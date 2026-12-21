@@ -6,7 +6,7 @@
 drawing, no user data), shunt 2512, 5 mΩ, pads 1.4 mm × 3.4 mm, gap 4.7 mm,
 INA in SOT-23-8 6 mm away:
 
-- `kelvin_good.kicad_pcb`: net ties at the inner-edge middles, sense pair 0.25 mm tracks, gap 0.5 mm, equal length.
+- `kelvin_good.kicad_pcb`: net ties at the inner-edge middles, sense pair 0.25 mm tracks, equal length. Each track runs from its tap straight towards the shunt axis to ±0.25 mm (2.1 mm), then 6.0 mm parallel to the `meas` pad, centre distance 0.5 mm.
 - `kelvin_outer.kicad_pcb`: same, tap of pad 2 on the outer edge.
 - `kelvin_offset.kicad_pcb`: tap of pad 1 on the inner edge, 1.2 mm from the middle.
 - `kelvin_wide.kicad_pcb`: taps good, sense tracks 4 mm apart, length difference 5 mm.
@@ -22,7 +22,7 @@ INA in SOT-23-8 6 mm away:
 | C3 | R4 | negative | `kelvin kelvin_offset.kicad_pcb` | finding `kelvin_tap_position` for pad 1, offset 35.2941 % (1.2 / 3.4) |
 | C4 | R5 | positive | C1 | no `kelvin_asymmetric` |
 | C5 | R5 | negative | C3 | finding `shunt R1: taps not symmetric (35.2941 % / 0.0000 %)` |
-| C6 | R6 | positive | C1 with `meas` | `gap_mm` = 0.5000 ± 0.0500, `diff_mm` ≤ 0.1000, no pair finding |
+| C6 | R6 | positive | C1 with `meas` | `gap_mm` = 0.7720 ± 0.0500 (mean over the whole path, lead-in included), `diff_mm` ≤ 0.1000, no pair finding |
 | C7 | R6 | negative | `kelvin kelvin_wide.kicad_pcb` with `meas` | findings `kelvin_pair_gap` and `kelvin_pair_length` |
 | C8 | R6 | negative | C1 without `meas` | warning `shunt R1: no meas pads; sense pair not checked`, `pair` = null |
 | C9 | R7 | positive | C1 | no `kelvin_shared_net` |
@@ -38,6 +38,11 @@ INA in SOT-23-8 6 mm away:
 | C19 | R4 | positive | `kelvin_good` rotated 37° (fixture copy) | same `offset_pct` as C1 within 0.5 % |
 | C20 | R2 | negative | `lohuwika layout nosuch x.kicad_pcb` | E0706 tool list contains `kelvin` |
 | C21 | R10 | positive | doc test (`tests/doc.rs`) | `docs/layout/kelvin.md` exists, links valid, names E0740, E0741 |
+| C22 | R1 | positive | C1 config with `max_gap_mm = 0.5` | finding `kelvin_pair_gap` (limit from config used) |
+| C23 | R1 | negative | `shunt = "R99"` | exit 1, `error E0703: unknown ref 'R99'` |
+| C24 | R2 | positive | `lohuwika layout kelvin kelvin_good.kicad_pcb --json` | tool accepted, exit 0 |
+| C25 | R3 | negative | `kelvin_good` copy without net ties and without sense tracks, `sense` set | finding `shunt R1 pad 1: no sense tap found` |
+| C26 | R10 | negative | temporary copy of `kelvin.md` without E0741 | doc test fails |
 
 ## Required tests
 

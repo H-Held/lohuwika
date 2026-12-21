@@ -8,11 +8,11 @@
 
 | # | Req | Kind | Step | Pass when |
 |---|---|---|---|---|
-| C1 | R1 | positive | `lohuwika-libcheck library/` | part passes, reference tests run |
+| C1 | R1 | positive | `lohuwika-libcheck check library/` | part passes, reference tests run |
 | C2 | R1 | negative | temp copy of the part data with ADCRANGE `7` | libcheck fails with the existing invalid-field code and names the field |
 | C3 | R2 | positive | 5.000 mV across IN+/IN−, ADCRANGE 0, read VSHUNT | raw value 16000 (5 mV / 312.5 nV) ±1 LSB |
-| C4 | R2 | negative | 200 mV across shunt, ADCRANGE 0 | VSHUNT at full scale, overflow flag set in DIAG_ALRT, run exit 0 |
-| C5 | R2 | positive | step on the shunt voltage, conversion time 1052 µs | register changes only after the conversion ends (±1 conversion time) |
+| C4 | R2 | negative | 200 mV across shunt, ADCRANGE 0 | VSHUNT at full scale, the DIAG_ALRT flag recorded in the part data is set, run exit 0 |
+| C5 | R2 | positive | step on the shunt voltage, conversion time 1052 µs, no averaging | register unchanged until the first conversion end after the step; full new value at the latest at the second conversion end |
 | C6 | R3 | positive | example R7: CURRENT_LSB, SHUNT_CAL as datasheet, read CURRENT | 10 A ± 0.5 % |
 | C7 | R3 | negative | SHUNT_CAL = 0 | CURRENT reads 0, as the real chip |
 | C8 | R3 | positive | constant 10 A, 12 V for 1 s, read ENERGY and CHARGE | 120 J and 10 C ± 1 % |

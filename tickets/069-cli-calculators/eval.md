@@ -11,8 +11,8 @@
 | C1 | R1 | positive | `calc trace-width --current 2` | width equals IPC-2221 hand value ±0.01 mm |
 | C2 | R2 | positive | `calc divider --vin 12 --vout 3.3 --series E24` | pair with error < 1 %, error printed |
 | C3 | R3 | positive | `calc rc --r 1k --c 1u` | τ 1.000 ms, f 159.2 Hz |
-| C4 | R4 | positive | `calc led --vs 5 --vf 2 --i 10m --series E12` | 330 Ω (next E12 ≥ 300 Ω), power 30 mW ±5 % |
-| C5 | R5 | positive | `calc via --drill 0.3` | resistance within 5 % of hand formula |
+| C4 | R4 | positive | `calc led --vs 5 --vf 2 --i 10m --series E12` | 330 Ω (next E12 ≥ 300 Ω), current 9.09 mA ±1 %, power 27.3 mW ±1 % |
+| C5 | R5 | positive | `calc via --drill 0.3` | resistance 1.24 mΩ ±5 %, current 0.84 A ±5 % |
 | C6 | R6 | positive | any tool `--json` | valid JSON with same values |
 | C7 | R3 | negative | `calc rc --r 1k` | exit 2, `error: calc rc needs --c` (or `--f`) |
 | C8 | R1 | negative | `calc trace-width --current -1` | exit 2, `error E1080: --current must be > 0` |

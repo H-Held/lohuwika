@@ -24,7 +24,8 @@ mutants.
 ## Requirements
 
 - R1: `scripts/mutants.sh <crate>...` runs `cargo mutants` per crate with a
-  pinned `cargo-mutants` version, release profile, output in
+  pinned `cargo-mutants` version, release profile, tests of the whole workspace
+  for every mutant (`--test-workspace true`, verify against the pinned version), output in
   `target/mutants/<crate>/`. Prints per crate one line
   `mutants: <crate>: caught N, missed N, unviable N, timeout N`.
 - R2: Baseline tests of a crate fail before mutation: script stops with exit
@@ -39,7 +40,8 @@ mutants.
   by both. Exit 0.
 - R5: `.github/workflows/mutants.yml`: nightly `lohuwika-core`,
   `lohuwika-spice`, `lohuwika-math`, `lohuwika-cosim`; weekly all other crates;
-  also `workflow_dispatch`. Reports as artifact. Missed mutants never fail the
+  also `workflow_dispatch`. Split into shards so that no job exceeds the CI job
+  time limit (measure the runtime first). Reports as artifact. Missed mutants never fail the
   job. R2 case fails the job.
 - R6: `docs/TESTING.md` section "Mutation tests": commands, meaning of the four
   counts, rule "replace old tests only if new tests catch ≥ as many mutants
@@ -68,3 +70,4 @@ mutants.
 - 2026-12-21: core crates nightly, rest weekly, report only (Henry).
 - 2026-12-21: `cargo-mutants` is a CI tool, not a crate dependency; installed with `cargo install --locked` and pinned version (assumed).
 - 2026-12-21: licence of `cargo-mutants` to check from its repository before use and write in `THIRD_PARTY.md` (assumed MIT, not verified).
+- 2026-12-21: whole-workspace tests, because tests of 212 sit in `lohuwika-cli`; shards because of the size of `core` and `spice` (assumed).

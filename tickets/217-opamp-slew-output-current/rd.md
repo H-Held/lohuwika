@@ -21,8 +21,8 @@ described. Source: gap list of the Lichtmodul v1.3 part library (Henry, 2026-12-
 
 ## Requirements
 
-- R1: New optional parameters `slew_rate` (V/s, default none = unlimited) and
-  `i_out_max` (A, default none = unlimited) in `library/parts/generic_opamp.toml`.
+- R1: New optional parameters `slew_rate` (V/s, default 0 = unlimited) and
+  `i_out_max` (A, default 0 = unlimited) in `library/parts/generic_opamp.toml`.
 - R2: Large step in a buffer: output slope ≤ `slew_rate` (max over run, 1 %
   margin), and equal to `slew_rate` within 2 % on the linear part of the ramp.
 - R3: Output into 0 Ω load: |I(out)| ≤ `i_out_max` (1 % margin), output
@@ -33,7 +33,7 @@ described. Source: gap list of the Lichtmodul v1.3 part library (Henry, 2026-12-
 
 ## Edge cases and errors
 
-- `slew_rate <= 0` or `i_out_max <= 0`: existing parameter range error of
+- `slew_rate < 0` or `i_out_max < 0`: existing parameter range error of
   libcheck with the parameter name, file unchanged.
 
 ## Affected areas
@@ -47,3 +47,5 @@ described. Source: gap list of the Lichtmodul v1.3 part library (Henry, 2026-12-
 ## Decisions and assumptions
 
 - 2026-12-21: defaults keep today's behaviour (R4) (assumed).
+- 2026-12-21: default 0 = unlimited, because every parameter needs a `default` (SPEC section 8) (assumed).
+- 2026-12-21: C4: at most 13.5 V / `r_out` 50 Ohm = 0.27 A flows.

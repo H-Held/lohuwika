@@ -29,7 +29,8 @@ A cache hit must be faster than running again. Today a hit of a large entry is s
 - R1: Measure first: where the time of a hit goes (checksum, unpack, column select, write).
   Record in `PROGRESS.md`.
 - R2: Hit of the 191 entry with `--save v(n1)`: at least 300 MB/s, or faster than the new
-  run, median of 5, release build. If not reachable, record why and the best result.
+  run, median of 5, release build. If not reachable: open a decision with the
+  reason and the best result; the ticket is not done without the answer.
 - R3: Output of a hit byte-identical to `dev`. Damaged entries still found (W1460, E1012).
 
 ## Edge cases and errors
@@ -48,4 +49,4 @@ A cache hit must be faster than running again. Today a hit of a large entry is s
 
 ## Decisions and assumptions
 
-- none
+- 2026-12-21: C2 without "else reason recorded", which could not fail; 10 % rest in C5 (assumed).

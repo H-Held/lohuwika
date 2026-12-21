@@ -17,6 +17,7 @@ actions. Copy of `demos/`.
 | C5 | R2 | positive | `watch --json` | lines equal the events byte for byte |
 | C6 | R3 | negative | MCP HTTP request for `activity_read` without token | HTTP 401 `missing or wrong token` |
 | C20 | R3 | positive | MCP HTTP request for `activity_read` with the correct token and level `read` | HTTP 200, events returned |
+| C21 | R3 | negative | `watch` with a wrong owner token | refused `wrong token`; no events printed |
 | C7 | R4 | positive | start with `--share-activity`, AI client calls `activity_read` | events returned |
 | C8 | R4 | negative | start without `--share-activity` | `activity_read` answers `activity sharing is off; start with --share-activity`; no events |
 | C9 | R5 | positive | edit over the own MCP client | event has `by: "ai"` |

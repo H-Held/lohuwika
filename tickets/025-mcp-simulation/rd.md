@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/025-mcp-simulation
 - Merge into: dev
-- Needs: LoHuWiKa#021: lohuwika-eda core with MCP server and permission levels; INT-01 on `dev`: read-only KiCad project import (no ticket yet); INT-09 on `dev`: `lohuwika test` with JSON output (no ticket yet)
+- Needs: LoHuWiKa#021: lohuwika-eda core with MCP server and permission levels; INT-01 on `dev`: read-only KiCad project import (no ticket yet)
 - Related: LoHuWiKa#020, studio#007
 - Decision: none
 - Version impact: Y
@@ -26,8 +26,9 @@ process (`lohuwika`), never linked into the fork.
   summary.
 - R2: Tool `sim_read_waveform(run_id, signal, max_points)`: decimated values
   (time, value), at most `max_points` (default 2000, limit 20000).
-- R3: Tool `sim_run_tests(filter)`: runs `lohuwika test` with JSON output, returns
-  per test: name, measured value, expectation, pass or fail.
+- R3: Tool `sim_run_tests(filter)`: runs `lohuwika test --json` (#141), returns
+  per test: name and status; for a failed test also the measured value, probe,
+  time and the broken check.
 - R4: Tool `sim_stop(run_id)` stops a running simulation.
 - R5: A run longer than 60 s returns the run id at once with status `running`;
   the AI polls `sim_status(run_id)`. Progress in percent when LoHuWiKa reports it.
@@ -58,3 +59,5 @@ process (`lohuwika`), never linked into the fork.
 
 - 2026-12-03: INT-01 and INT-09 have no ticket yet. Create them first. Names of
   the CLI options of `lohuwika test` come from INT-09 and are not known yet.
+  (Superseded 2026-12-21 for `lohuwika test`.)
+- 2026-12-21: `lohuwika test <project> [--test <name>]... [--json]` exists since #141 (`crates/lohuwika-cli/src/test_cmd.rs`); only INT-01 still blocks. The JSON report has a measured value only for failed tests.

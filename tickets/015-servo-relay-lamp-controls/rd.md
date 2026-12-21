@@ -148,3 +148,5 @@ No new codes; engine codes of LoHuWiKa#010-012 (E0202, E0203, E0267, W0260).
 - 2026-12-03: relay id `generic_relay` (coil plus contacts) instead of `generic_relay_coil` of CATALOG_PLAN (assumed).
 - 2026-12-03: LED becomes `subcircuit` so it can have signals (primitive parts cannot) (assumed; old pins and test unchanged).
 - 2026-12-03: audio taper law `(10^(2x)-1)/99` is a common textbook form, chosen here (assumed).
+- 2026-12-21: C11: speed is proportional below 15 deg error (`kp` 20/s), so the full travel takes 0.72 s; 90 % lies in the rate-limited part.
+- 2026-12-21: C42: 24 V on 10 kOhm is only 58 mW; 60 V gives 0.36 W > `p_rated` 0.25 W.

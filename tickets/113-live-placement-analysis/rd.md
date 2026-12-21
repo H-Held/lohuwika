@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/113-live-placement-analysis
 - Merge into: dev
-- Needs: 112 (live stream format on `dev`)
+- Needs: 112 (live stream format on `dev`), 034 (decoupling check), 035 (crossings check), 085 (kelvin check)
 - Related: eda#004 (live editor events), eda#007 (panel), studio#022, 034, 035, 085, 101 (layout checks), 049 (layout parasitics)
 - Decision: none
 - Version impact: Y
@@ -56,3 +56,4 @@ Carlo yield of the circuit with layout-dependent values.
 - 2026-12-11: Henry: "Monte Carlo live view beim Platzieren und beim Simulieren" read as: live layout checks plus Monte Carlo with layout-dependent values, rerun on every placement change (assumed).
 - 2026-12-11: File-save fallback so this works without the fork (assumed).
 - 2026-12-11: E1420 to E1429 reserved (assumed).
+- 2026-12-21: moves 100 ms apart are merged by the 300 ms debounce, so no cancel is tested; C6 uses 500 ms. C1 needs the checks of 034, 035 and 085, added to `Needs`.

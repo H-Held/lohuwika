@@ -28,9 +28,9 @@ Output and input-referred noise of amplifiers and filters.
 
 ## Edge cases and errors
 
-- Input source is not an independent source: `error E1073: .noise: '<s>' is not an independent source`, exit 1.
+- Input source is not an independent source: `error E1170: .noise: '<s>' is not an independent source`, exit 1.
 - Gain to output is 0 at a frequency: `inoise` value `inf`, notice line, exit 0.
-- `fstart` ≤ 0: `error E1075: .noise: fstart must be > 0`, exit 1.
+- `fstart` ≤ 0: `error E1171: .noise: fstart must be > 0`, exit 1.
 
 ## Affected areas
 
@@ -42,4 +42,7 @@ Output and input-referred noise of amplifiers and filters.
 
 ## Decisions and assumptions
 
+- 2026-12-21: error range E1170 to E1179. Codes moved from E1073 (taken by `--record none`) and E1075 (197).
 - 2026-12-09: Temperature 27 °C default, `.temp` respected (assumed).
+- 2026-12-21: C1 needs a current source as input, else the resistor is shorted. With a current input `inoise` is in A/√Hz; column name unchanged (assumed).
+- 2026-12-21: C3 checked a current density in a voltage column: onoise = sqrt(2qI)·rd, rd = 0.02585/1e-3 = 25.85 Ohm.

@@ -25,9 +25,12 @@ compare the board with it.
 - R1: `[[decoupling]]` (034) accepts a list of pins per IC: `power_pins =
   ["U1.1", "U1.24", ...]` with one cap each or a shared list; output per pin.
 - R2: New config `[[hot_loop]]` for DC-DC converters: `ic`, `input_cap`,
-  `switch_pin`, `gnd_pin`, optional `output_cap`, `inductor`. Measures the
-  input hot loop (cap + to switch pin to gnd pin to cap −) and the output
-  loop with area, length, vias and L estimate (033). Ratings like 034 R4,
+  `vin_pin`, `gnd_pin`, optional `switch_pin`, `output_cap`, `inductor`.
+  Measures the input hot loop (cap + to vin pin to gnd pin to cap −, buck)
+  and, when `switch_pin`, `inductor` and `output_cap` are given, the output
+  loop (switch pin to inductor to output cap + to output cap − to gnd pin)
+  with area, length, vias and L estimate (033; pads of one footprint are
+  crossed through the part, 033 R2). Ratings like 034 R4,
   own thresholds in `[hot_loop_rules]` (default good ≤ 20 mm², ok ≤ 50 mm²,
   assumed).
 - R3: Library field `reference_layout` (optional) per part: `source` (document
@@ -46,7 +49,8 @@ compare the board with it.
 ## Edge cases and errors
 
 - `power_pins` names a pad that does not exist: exit 1, `error E1320: pad '<ref.pad>' not found on the board`.
-- `[[hot_loop]]` with `switch_pin` not on the same net as the inductor: finding `hot_loop_net_mismatch`, loop still measured.
+- `[[hot_loop]]` with `vin_pin` not on a net of `input_cap`, or `switch_pin` not on the same net as the inductor: finding `hot_loop_net_mismatch`, loop still measured.
+- `[[hot_loop]]` without `vin_pin`: exit 1, `error E0705: invalid config <file>:<line>: <problem>` (existing config error).
 - `reference_layout` with a role not in the config: finding, not an error.
 - Invalid `reference_layout` data: libcheck error with the existing invalid-field code.
 
@@ -63,3 +67,4 @@ compare the board with it.
 - 2026-12-11: Henry: hint at least, automatic use best (automatic use in 102).
 - 2026-12-11: Hot loop thresholds 20/50 mm² (assumed, configurable).
 - 2026-12-11: E1320 to E1329 reserved (assumed).
+- 2026-12-21: the input hot loop of a buck goes over VIN, not over the switch node (cap + sits on VIN); `vin_pin` added, `switch_pin` only for the output loop (buck topology assumed).

@@ -22,8 +22,14 @@ Skip redundant nonlinear device evaluations (`exp`, MOS, BJT) during Newton iter
 - R1: Add `pub bypass: bool` (default `false`) to `Settings` in `crates/lohuwika-core/src/sim/circuit/settings.rs`. When `false`, solver behavior and output are bit-identical to the current implementation.
 - R2: Add `pub device_bypasses: u64` (default `0`) to `SimResult` in `crates/lohuwika-core/src/sim/circuit/mod.rs`. When `Settings::bypass` is `false`, `device_bypasses` is always `0`.
 - R3: When `Settings::bypass` is `true`, `Engine::step_with` in `crates/lohuwika-core/src/sim/circuit/transient.rs` caches the stamped linearized MNA contributions of nonlinear semiconductor devices (`Kind::D`, `Kind::Nmos`, `Kind::Pmos`, `Kind::Npn`, `Kind::Pnp`) from the previous Newton iteration. On Newton iterations `it >= 1`, if all terminal voltages of a device changed by at most `abs_tol + rel_tol * max(|v_old|, |v_new|)` compared to the iteration where it was last evaluated, reuse the cached stamp instead of re-evaluating the device model and increment `SimResult::device_bypasses`.
-- R4: Never bypass a device on the first Newton iteration of a step (`it == 0`), during `operating_point` / `frozen` pseudo-transient solves, or when `state.restart` is `true`. If Newton converges after bypassing any device, perform one final check or non-bypassed verification if the step residual exceeds tolerance so false convergence is prevented.
+- R4: Never bypass a device on the first Newton iteration of a step (`it == 0`), during `operating_point` / `frozen` pseudo-transient solves, or when `state.restart` is `true`. An iteration that bypassed a device never accepts the step: if it converges, run one more iteration with every device evaluated and accept only if that one converges too.
 - R5: Add unit tests in `crates/lohuwika-core/src/sim/circuit/transient.rs` verifying bit-identical output when `bypass == false`, `device_bypasses > 0` with accurate waveforms on a multi-device circuit when `bypass == true`, and no bypass on large terminal voltage steps.
+
+## Findings
+
+- Adaptive trapezoid runs use the compiled solver (162, `compiled/run.rs`), which does not call `step_with`.
+  Bypassing acts only on the general solver (`--fixed-step`, Gear, `Settings::compiled = false`).
+- The speed gain is not measured.
 
 ## Edge cases and errors
 
@@ -47,3 +53,5 @@ Skip redundant nonlinear device evaluations (`exp`, MOS, BJT) during Newton iter
 
 - 2026-12-17: `Settings::bypass` defaults to `false` (assumed) so existing golden tests remain bit-identical until explicitly enabled or wired into a fast-mode preset (`164`).
 - 2026-12-17: Scope limited to semiconductor devices (`D`, `Nmos`, `Pmos`, `Npn`, `Pnp`) because their `exp`/MOS/BJT evaluations dominate per-device nonlinear cost and depend solely on terminal node voltages (assumed).
+- 2026-12-21: R4 named a "step residual" that the code does not have (only update norms); replaced by one unbypassed iteration.
+- 2026-12-21: scope stays the general solver; extending to the compiled solver is not part of this ticket (assumed).

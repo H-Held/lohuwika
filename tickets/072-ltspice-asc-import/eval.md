@@ -21,6 +21,8 @@
 | C11 | R2 | negative | symbol with `R45` | exit 1, `error E1103: <file> line <n>: unknown orientation 'R45'` |
 | C12 | R5 | negative | FLAG `0` | net named `0`, no other ground name |
 | C13 | R6 | negative | `.asc` with `.four` | produced netlist still runs, exit 0 |
+| C14 | R6 | positive | RC with capacitor value `1µ`, saved once as UTF-8 and once as Windows-1252 (byte 0xB5), import and run | both netlists have `1u`, run exit 0, same result |
+| C15 | R6 | negative | non-UTF-8 file with byte 0x81 | exit 1, `error E1101: <file>: unknown text encoding`, no output file |
 
 ## Required tests
 

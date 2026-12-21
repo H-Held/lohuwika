@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/038-fuse-parts
 - Merge into: dev
-- Needs: LoHuWiKa#011: state machines in the engine (fuse states intact / blown)
+- Needs: LoHuWiKa#011: state machines in the engine (fuse states intact / blown); LoHuWiKa#037: board temperature at the fuse pads (R4)
 - Related: LoHuWiKa#037, LoHuWiKa#039, LoHuWiKa#010
 - Decision: none
 - Version impact: Y
@@ -45,9 +45,10 @@ time-current curve (I²t), and heat around it makes it blow earlier.
   during a run.
 - R6: Selectable: listed by `lohuwika-libcheck` and in the library index, so
   studio and the MCP tools can offer them.
-- R7: Option `--datasheet-points <csv>` for a user part: fit `R_th`, `C_th`
-  to the user's own measured or datasheet points (user supplies them, not in
-  the repository).
+- R7: `lohuwika-libcheck check --datasheet-points <csv> <part.toml>` for a user
+  part: fit `R_th`, `C_th` to the user's own measured or datasheet points
+  (columns `multiple_in,t_blow_s`; user supplies them, not in the repository).
+  Prints the fitted values, the part file stays unchanged.
 
 ## Edge cases and errors
 
@@ -67,3 +68,6 @@ time-current curve (I²t), and heat around it makes it blow earlier.
 
 - 2026-12-08: Henry: all common families selectable: blade, glass small and long, larger types, SMD.
 - (assumed) Standard limit values are facts, not copyrighted figures. Values typed in by hand with source name only.
+- 2026-12-21: `Needs` 037 added: R4 reads the board temperature from it.
+- 2026-12-21: command for `--datasheet-points` and CSV columns (assumed).
+- 2026-12-21: open for Henry: 24 A is not a usual blade fuse rating (assumed, verify against ISO 8820-3).

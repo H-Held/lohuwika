@@ -8,8 +8,8 @@
 - Base: dev
 - Branch: ticket/110-layout-inductor-stray-field
 - Merge into: dev
-- Needs: 109 (stray-field fields `stray_dipole`, `gap_position`, `gap_width_mm`, `winding_return` on `dev`)
-- Related: 033 (loops), 047/049 (near field, PEEC), 085 (Kelvin sense lines are typical victims)
+- Needs: 109 (stray-field fields `stray_dipole`, `gap_position`, `gap_width_mm`, `winding_return` on `dev`, done); 085 (Kelvin sense nets, R1 victims)
+- Related: 033 (loops), 047/049 (near field, PEEC)
 - Decision: none
 - Version impact: Y
 
@@ -61,3 +61,4 @@ LoHuWiKa shall rate this on the board and name the bad spots.
 
 - 2026-12-11: Ratios from the video notes (source in 109) are plausibility targets within factor 2, not exact values.
 - 2026-12-11: E1380 to E1389 reserved (assumed).
+- 2026-12-21: added checks for `outer_gap`, `toroid_return_outside` and the top/outside ratio of R5. The "about 2× the baseline" value of R5 has no defined baseline and no check.

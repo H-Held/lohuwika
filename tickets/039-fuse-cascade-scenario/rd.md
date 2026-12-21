@@ -34,10 +34,10 @@ Henry also runs it on his PC (Windows) and passes it on as a demo.
   blow order follows distance to the screw (1, 2, 3, ... allowed: neighbours
   in the middle may swap, test allows swap of direct neighbours only after
   the 2nd blow); all 10 blew before 600 s.
-- R4: Physics checks in both scenarios: after each blow, sum of fuse currents
+- R4: Physics checks in both scenarios: after each blow except the last one, sum of fuse currents
   = 200 A within 0.1 %; current of a blown fuse < 10⁻⁶ A; copper temperature
   rise shown per time; energy balance of LoHuWiKa#037 R6.
-- R5: Scenario `n8`: 8 fuses, screw centred. Pass: all blow (25 A each > 24 A).
+- R5: Scenario `n8`: 8 fuses, screw centred, 300 A. Pass: all blow (37.5 A each = 1.56 × I_N).
   Shows the threshold works both ways.
 - R6: Command `lohuwika layout scenario examples/fuse-cascade/<name>.toml`. Report
   `report.md` with blow times, order, max temperatures, plots
@@ -46,6 +46,8 @@ Henry also runs it on his PC (Windows) and passes it on as a demo.
   desktop (assumed limit). Test class `speed_slow`.
 
 ## Edge cases and errors
+
+- All fuses blown: the scenario stops there (no path left for the source current).
 
 - Scenario stops at 1000 °C (E0911 of 037): scenario fails with that error, report says so.
 - Two fuses blow in the same time step: both logged with same `t`, order by distance (assumed).
@@ -63,3 +65,5 @@ Henry also runs it on his PC (Windows) and passes it on as a demo.
 - 2026-12-08: 10 × 24 A at 200 A chosen. Reason: 200 A / 24 A = 8.3. With 4 to 8 fuses each one is overloaded already with a centred screw, so the test shows nothing about asymmetry. With 10: centred 20 A each (83 %), after 1st blow 22.2 A average (93 %), after 2nd 25 A (104 %).
 - Current divides inverse to resistance; it does not take only the path of least resistance.
 - (assumed) Screw contact resistance 50 µΩ, config value.
+- 2026-12-21: `n8` at 300 A: 25 A is 1.04 × I_N and a blade fuse does not blow within 600 s there (assumed, verify against ISO 8820-3); C7 (180 A) unchanged.
+- 2026-12-21: open for Henry: 24 A is not a usual rating (assumed). The `edge` cascade has the same weakness (1.04 × I_N after two blows); compute it with the 038 model before building, change current or fuse only by Henry's decision.

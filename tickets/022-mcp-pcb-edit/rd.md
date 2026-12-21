@@ -36,12 +36,15 @@ never written directly.
   (LoHuWiKa#027 uses this.)
 - R4: Confirmation: with `--confirm` (default on) an edit call waits until the
   user confirms it with `lohuwika-eda confirm <call id>` on the local control
-  channel. This channel needs the owner token, which the AI client never gets.
+  channel. This channel needs the owner token (#021 R10), which the AI client
+  never gets. While a call waits, the server log (stderr) names the command
+  with its call id.
   No confirmation within 60 s: error `edit not confirmed within 60 s`, nothing
   changed.
 - R5: KiCad rejects or fails: the commit is dropped and the KiCad error text is
   returned unchanged. No half edit remains.
-- R6: Locked items (KiCad item lock) are refused before any request.
+- R6: Locked items (KiCad item lock) are refused before any write request
+  (reading the lock state is allowed).
 - R7: Without level `edit` every tool is refused as in LoHuWiKa#021 R6.
 
 ## Edge cases and errors
@@ -67,3 +70,4 @@ never written directly.
 
 - 2026-12-03: confirmation on by default, because INT-15 requires it for AI
   edits. `--confirm=off` is allowed only by explicit start option.
+- 2026-12-21: the lock state is only known after `GetItems`, so only write requests are excluded.

@@ -1,6 +1,6 @@
 # 037 - PCB thermal: heat spread and electro-thermal coupling over time
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (transient heat solver, coupling with 036, validation against analytic cases)
 - Task: none
 - Requested by: Henry
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/037-pcb-thermal
 - Merge into: dev
-- Needs: LoHuWiKa#036: DC current solver with loss output and temperature hook
+- Needs: LoHuWiKa#036 (done): DC current solver with loss output and temperature hook
 - Related: LoHuWiKa#039, LoHuWiKa#046 (viewer), OPEN_QUESTIONS "Thermal coupling between parts"
 - Decision: none
 - Version impact: Y
@@ -64,3 +64,4 @@ how heat spreads.
 
 - 2026-12-08: Henry: temperature rise and spread in the board must be visible.
 - (assumed) Copper tempco 0.00393 1/K. Both effects needed: hotter copper evens currents, hotter fuses blow earlier (038).
+- 2026-12-21: C1 has no analytic solution with radiation (non-linear) and FR4 in-plane conduction, so the fin config switches both off. Estimate for the fin: h_eff ≈ 19.5 W/(m²·K), m ≈ 27 1/m, rise at the source ≈ 140 K (computed, not run). Defaults unchanged.

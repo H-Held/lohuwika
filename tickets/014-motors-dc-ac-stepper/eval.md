@@ -36,9 +36,9 @@ cargo build --release --locked -p lohuwika-cli
 | C16 | R7 | positive | `+thermal`, `r_th`=2 K/W, `c_th`=10 J/K, `tc_cu`=0.0039, 20 degC ambient, constant copper loss 5 W | `temp_winding` at 5 x (r_th*c_th = 20 s) = 20 + 5*2 = 30 degC within 2 %; `r` rises with temperature |
 | C17 | R7 | negative | `+thermal` with `c_th`=0 | `error[E0202]` (min of `c_th` > 0) |
 | C18 | R9,R11 | positive | 3ph test machine, load torque = `T(s=0.04)` from reference.json, 400 V 50 Hz, 3 s | steady `slip` in 0.038 .. 0.042; `torque_el` mean within 3 % of `T(0.04)`; `speed` within 0.5 % of `w_sync*(1-slip)` |
-| C19 | R11 | positive | Same, load `T(s=0.15)` (below breakdown) | steady slip 0.15 +- 0.008 |
+| C19 | R11 | positive | Same, `.stim X1 load_torque steps 0:0 1:<T(s=0.15)>`, 4 s | steady slip 0.15 +- 0.008 |
 | C20 | R11 | negative | Load torque 1.3 x breakdown torque | rotor stalls: `speed` < 10 % of `w_sync` at the end (limit check), no engine error |
-| C21 | R9 | positive | Same machine with `+delta`, 230 V line | currents/torque equal to wye at 400 V within 1 % (same winding voltage) |
+| C21 | R9 | positive | Same machine with `+delta`, 230 V line | `torque_el` equal to wye at 400 V within 1 %; terminal current `i_u` amplitude = sqrt(3) x wye value within 1 % |
 | C22 | R9 | negative | Supply only `u`, `v` (w open) | no crash; `i_w` = 0 within 1e-9 A; torque pulsates (peak-to-peak > 20 % of mean) |
 | C23 | R10 | positive | C18 energy closure (R5, 1 %) | `p_el = p_loss_cu_s + p_loss_cu_r + p_loss_fric + p_mech` within 1 % of `p_el` |
 | C24 | R12,R13 | positive | 1ph symmetric case (a=1, aux fed 90 degrees late), 2 s | mean torque within 2 % of 2-phase reference `T(s)` at the steady slip; torque ripple pk-pk < 1 % of mean |

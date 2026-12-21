@@ -1,6 +1,6 @@
 # 108 - Autorouter: differential pairs, length matching, priorities, post-processing
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (coupled routing, length tuning, interaction with negotiated congestion)
 - Task: none
 - Requested by: Henry
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/108-autorouter-extensions
 - Merge into: dev
-- Needs: 107 (`lohuwika route` core on `dev`)
+- Needs: none (107 done: `lohuwika route` core on `dev`)
 - Related: 049 (return paths), 047 (EMC)
 - Decision: none
 - Version impact: Y
@@ -50,3 +50,4 @@ need (USB pairs, matched buses), as parts of `lohuwika route`.
 
 - 2026-12-11: Post steps follow the modes of Henry's prototype script (zone vias, stitching, shielding, via pullback).
 - 2026-12-11: Codes from the block of 107 (assumed).
+- 2026-12-21: added checks for `--zone-vias` and `--shield`; ground net in C13 is `GND` (assumed).

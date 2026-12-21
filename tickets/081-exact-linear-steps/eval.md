@@ -15,7 +15,7 @@
 | C5 | R3 | positive | (phase 2) `linexact=1` on LC filter | run time as in report ±10 % |
 | C6 | R3 | negative | (phase 2) floating capacitor loop | notice `linexact: ... not eligible: ...`, result as default |
 | C7 | R4 | positive | (phase 2) all golden circuits with `linexact=1` | within engine tolerances |
-| C8 | R4 | negative | (phase 2) temp change of Padé order to 1 | golden test fails |
+| C8 | R4 | negative | (phase 2) temp change: the matrix exponential returns `I + A·h` (no scaling and squaring); repeat C7 | the comparison of C7 (run with `linexact=1`) fails |
 
 ## Required tests
 

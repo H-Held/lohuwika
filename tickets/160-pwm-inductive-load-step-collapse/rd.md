@@ -58,7 +58,8 @@ More findings from the speed work (2026-12-17, netlists in `scripts/bench/suite5
 - `smps_s2` with `reltol=3e-3` ends with `Newton iteration failed`.
 - Reported by the authors of the netlists, not checked again: Newton failures at `reltol=1e-6` with ESR plus ESL in series
   with a capacitor, a diode parallel to a switch, a body diode at the high side switch, a floating NMOS gate.
-- If 162 is merged first, the fix is needed in `transient.rs` and in `compiled/run.rs`.
+- 162 is merged: adaptive trapezoid runs use `compiled/run.rs`, `--fixed-step` and Gear use the general solver
+  (`transient.rs`). Fix and check both (general adaptive: `Settings::compiled = false` in a Rust test).
 
 ## Requirements
 
@@ -78,7 +79,7 @@ More findings from the speed work (2026-12-17, netlists in `scripts/bench/suite5
 
 ## Affected areas
 
-- `crates/lohuwika-core/src/sim/circuit/transient.rs`: step control, Newton.
+- `crates/lohuwika-core/src/sim/circuit/transient.rs` and `compiled/run.rs`: step control, Newton.
 - `crates/lohuwika-cli/tests/`: new tests with both netlists.
 - `docs/api/transient.md`, `docs/TASKS.md`, `CHANGELOG.md`.
 

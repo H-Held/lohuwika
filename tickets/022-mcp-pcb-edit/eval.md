@@ -22,7 +22,7 @@ with `--allow read,edit`.
 | C10 | R5 | positive | KiCad rejects an item (fake server returns `AS_BAD_REQUEST`) | KiCad text returned unchanged; `EndCommit` sent with drop |
 | C11 | R5 | negative | KiCad closes between `CreateItems` and `EndCommit` | error `KiCad closed during the request`; no crash |
 | C12 | R6 | positive | edit an unlocked footprint | works |
-| C13 | R6 | negative | edit a locked footprint | error `item <uuid> is locked`; no request sent to KiCad |
+| C13 | R6 | negative | edit a locked footprint | error `item <uuid> is locked`; no `BeginCommit` or item write request sent to KiCad |
 | C14 | R7 | negative | session `--allow read`; call `pcb_add_via` | `permission denied: tool pcb_add_via needs level edit, session has read` |
 | C17 | R7 | positive | session `--allow read,edit`; call `pcb_add_via` | via is created; no permission error |
 | C15 | R1 | negative | `pcb_add_track` with net `NOPE` | `net 'NOPE' not found`; board unchanged |

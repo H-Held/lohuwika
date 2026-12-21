@@ -126,3 +126,5 @@ No new codes; existing validator and engine codes (E0033, E0050, E0060, E0202 fr
 - 2026-12-03: "symmetric AC motor" = 3-phase induction motor with symmetric windings; "asymmetric" = single-phase induction motor with unequal main and auxiliary winding (capacitor-run/start) (assumed; Henry did not define it, confirm).
 - 2026-12-03: induction machines only; synchronous AC motors are not asked for (assumed). PMSM stays in LIB-05 backlog.
 - 2026-12-03: test machine values are round textbook-style numbers chosen here, not from a datasheet.
+- 2026-12-21: C19 loads after run-up: standstill torque of the test machine is 64 N*m, T(0.15) is 105 N*m.
+- 2026-12-21: `i_u`, `i_v`, `i_w` are terminal currents, also with `+delta` (assumed); C22 already reads them so.

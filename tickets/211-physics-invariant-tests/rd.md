@@ -43,6 +43,8 @@ an invariant at once, and nobody can "fix" the expected value.
 - R8: Formulas, circuits and tolerances in `crates/lohuwika-core/tests/oracle/`
   (data + derivation in comments). Test code in
   `crates/lohuwika-core/tests/invariants.rs` and `mms.rs`.
+  Each circuit sets `reltol`, `abstol` and `vntol` in its oracle data tight
+  enough for the limits above (default `reltol` 1e-4 is not).
 - R9: Every check fails with one line: `<INVARIANT>: <circuit>: t=<s>,
   node|branch=<name>, value=<x>, limit=<y>`.
 - R10: Each test fast class (≤ 2 s, release, median of 3).
@@ -76,3 +78,4 @@ an invariant at once, and nobody can "fix" the expected value.
   tighter, never looser without Henry's decision.
 - 2026-12-21: invariants check computing, models are a separate check against
   measurements (Henry).
+- 2026-12-21: solver tolerances per circuit, invariant limits unchanged (assumed).

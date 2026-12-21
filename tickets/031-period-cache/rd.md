@@ -35,7 +35,7 @@ Henry wants this for recurring cycles.
 - R3: Guard recomputes a share (`--cache-guard`, default 0.05) of hits by real simulation; deviation above tolerance drops the entry.
 - R4: Skipped periods appear in the CSV as interpolated/replayed samples flagged by header comment `# cache: periods <a>..<b> replayed`; peaks (min/max per period) are kept.
 - R5: Progress JSON of #019: `patterns.cache` = `{"enabled":true,"hits":..,"misses":..,"recomputed":..,"dropped":..,"skipped_periods":..}` (field `skipped_periods` added; fields only added, schema 1 stays). `enabled` false when option off or study deferred.
-- R6: Acceptance (approximate): 1 s of a PWM test circuit and 30 s of an astable multivibrator, each against a full reference run at 100 sample points: error <= profile tolerance (`reltol` 1e-3, `abstol` 1e-6; peaks 2e-3). Runtime recorded; cache run at least 3x faster in the PWM case or the ticket reports why not.
+- R6: Acceptance (approximate): 1 s of a PWM test circuit and 30 s of an astable multivibrator, each against a full reference run at 100 sample points: error <= profile tolerance (`reltol` 1e-3, `abstol` 1e-6; peaks 2e-3). For the free-running astable the samples are compared at the same offset from the matching rising edge of the probe; the phase error is checked on its own (<= 1 % of the period). Runtime recorded; cache run at least 3x faster in the PWM case or the ticket reports why not.
 
 ## Edge cases and errors
 
@@ -43,7 +43,7 @@ Codes E0370-E0379 reserved (assumed).
 
 - E0370 `--period-cache needs --steady <probe>`.
 - E0371 `--cache-q must be 1, 3 or 10`; `--cache-guard` outside (0, 1]: `E0372 --cache-guard must be in (0, 1]`.
-- E0373 `period cache: guard deviation <d> exceeds tolerance, entry dropped` is a warning W0370 in output, not an error.
+- W0370 `period cache: guard deviation <d> exceeds tolerance, entry dropped` is a warning, not an error.
 - Circuit never settles (#018 `not_settled`/`no_pattern`): cache stays off, W0371 `period cache: no recurring pattern, running without cache`, exit 0.
 
 ## Affected areas
@@ -60,3 +60,4 @@ Codes E0370-E0379 reserved (assumed).
   bit-identical.
 - 2026-12-03: `skipped_periods` added to the cache object (assumed).
 - 2026-12-03: guard share default 0.05 (assumed).
+- 2026-12-21: C14 compared point by point in time, which a 1 % phase error cannot pass at a flank; now edge-aligned. C15 demanded a differing sample and failed a more exact cache; replaced by a checker test.

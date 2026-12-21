@@ -30,8 +30,8 @@ Design: section 9b of [KICAD_FORK.md](../../docs/integration/KICAD_FORK.md).
 - R2: `lohuwika-eda watch` prints every event as one readable line, live, for
   a human. Example: `14:03:11.204 pcb user move R5 (102.1, 55.0) -> (104.2,
   55.0)`. Option `--json` prints the JSON lines unchanged.
-- R3: Security: `watch` and the MCP stream need the owner token (human) or an
-  MCP client with level `read`. Without it the stream is refused (LoHuWiKa#021 R4).
+- R3: Security: `watch` and the MCP stream need the owner token (human, #021
+  R10) or an MCP client with level `read`. Without it the stream is refused (LoHuWiKa#021 R4).
 - R4: MCP tools `activity_subscribe` and `activity_read(since, limit)` (level
   `read`). The AI gets events only after the user enabled it
   (`--share-activity`). Default off.

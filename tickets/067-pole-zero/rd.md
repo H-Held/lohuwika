@@ -27,9 +27,9 @@ Stability of control loops and power supplies: poles, zeros, phase margin.
 
 ## Edge cases and errors
 
-- Circuit too large for dense eigen solve (> 2000 nodes): `error E1074: .pz: <n> nodes, limit 2000`, exit 1.
+- Circuit too large for dense eigen solve (> 2000 nodes): `error E1180: .pz: <n> nodes, limit 2000`, exit 1.
 - No crossing of 0 dB in loop gain: margins printed as `none`, exit 0.
-- Unknown node: `error E1076: .pz: unknown node '<n>'`, exit 1.
+- Unknown node: `error E1181: .pz: unknown node '<n>'`, exit 1.
 
 ## Affected areas
 
@@ -41,4 +41,6 @@ Stability of control loops and power supplies: poles, zeros, phase margin.
 
 ## Decisions and assumptions
 
+- 2026-12-21: error range E1180 to E1189. Codes moved from E1074 (taken by `--record none`) and E1076 (197).
 - 2026-12-09: Dense QZ algorithm, limit 2000 nodes (assumed).
+- 2026-12-21: C3 fixture made exact: |T| = 1 at w = p2/sqrt(3) gives K = 2·p2/3 and phase margin 90° - atan(1/sqrt(3)) = 60°.

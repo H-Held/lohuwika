@@ -30,6 +30,12 @@ test code. Dummy `lohuwika` stub that prints `--version --json` for version test
 | C17 | R8 | negative | call a tool with a missing argument | error names the argument, for example `missing argument 'sheet'` |
 | C18 | R2 | negative | kill the fake IPC server during a call | answer `KiCad closed during the request` within 30 s; process still alive |
 | C19 | R7 | negative | no `lohuwika` binary, `LOHUWIKA_BIN` not set | `LoHuWiKa not found: install it or set LOHUWIKA_BIN` |
+| C20 | R10 | positive | request on the control channel with the owner token | accepted |
+| C21 | R10 | negative | session token, then no token, on the control channel | `wrong token` both times |
+| C22 | R4, R10 | positive | permissions of both token files (Linux mode, Windows ACL) | only the current user can read them |
+| C23 | R10 | negative | search stdout, stderr, log and all MCP answers of a full `--stdio` run for the owner token | not found |
+| C24 | R9 | positive | `serve --trace <dir>`, one tool call | trace record with tool, redacted args, answer bytes, token estimate, time |
+| C25 | R9 | negative | no `--trace`, `LOHUWIKA_TRACE` unset | no trace file written |
 
 ## Required tests
 

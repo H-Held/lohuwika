@@ -55,10 +55,9 @@ other people and their AIs follow the normal rules.
   or changed golden data; changes to protected files.
 - **Small deviations from a ticket** (texts, names, order, another way to the
   same result): no question. Record them in `SUMMARY.md`.
-- **Releases on `main`.** Dennis and his AI may merge `dev` into `main` and set
-  the release tag for a release, following `docs/RELEASING.md` in LoHuWiKa, only
-  after all tests pass. Version 1.0.0 stays Henry's decision. Never force-push,
-  never delete a permanent branch.
+- **No merge into `main`, no tags.** Dennis's AI does neither, also not for a
+  release (Henry, 2026-12-21). Only Henry, or his AI on his explicit order:
+  WORKFLOW.md, "Branches". Never force-push, never delete a permanent branch.
 
 ## Most important rules
 

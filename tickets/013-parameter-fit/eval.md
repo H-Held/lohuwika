@@ -8,12 +8,14 @@ extends it, check uses only `r_winding`, `k_e`, `k_t`, `inertia` which exist tod
 
 Test data (committed): `motor.cir` = 12 V step on `X1` with true values
 `r_winding=3.3`, `k_e=k_t=0.021`, `inertia=2.2e-5`, `friction=1e-6`;
-`measurement_clean.csv` = engine result (`i(X1.Lw)[A]`, `v(X1.omega)[rad/s]`,
-200 points over 0.5 s); `measurement_noisy.csv` = same plus Gaussian noise of
+`motor_fit.cir` = same circuit, only `k_t=0.021` and `friction=1e-6` set on `X1`
+(not fitted), the rest part defaults; `measurement_clean.csv` = engine result of
+`motor.cir` (`current[A]` = `i(X1.Lw)`, `speed[rad/s]` = `v(X1.omega)`, 200
+points over 0.5 s); `measurement_noisy.csv` = same plus Gaussian noise of
 1 % of each column RMS, seed 1 (script `gen_noise.py` committed, fixed seed).
 
 ```sh
-./target/release/lohuwika fit motor.cir --library library/ --measurement measurement_clean.csv \
+./target/release/lohuwika fit motor_fit.cir --library library/ --measurement measurement_clean.csv \
   --param X1.r_winding --param X1.k_e --param X1.inertia \
   --target "i(X1.Lw)=current" --target "v(X1.omega)=speed" -o report.json
 ```
@@ -28,7 +30,7 @@ Test data (committed): `motor.cir` = 12 V step on `X1` with true values
 | C4 | R1 | negative | `--target "v(X1.omega)=wrongcol"` | `error[E0292]: measurement column 'wrongcol' not found in '...'` |
 | C5 | R2 | positive | Run C1 twice | `report.json` byte-identical |
 | C6 | R2 | positive | Noisy file, same command | each parameter within 5 % of truth; `nrmse` of both targets within 0.5 .. 2 % (noise level 1 %) |
-| C7 | R2 | negative | Bounds `--param X1.r_winding=5..10` (truth 3.3 outside) | `at_bound` true for `r_winding`, `W0290` on stderr, `identifiable: false`, no value outside [5, 10] |
+| C7 | R2 | negative | `motor_fit.cir` with `r_winding=7` on `X1`, bounds `--param X1.r_winding=5..10` (truth 3.3 outside) | `at_bound` true for `r_winding`, `W0290` on stderr, `identifiable: false`, no value outside [5, 10] |
 | C8 | R3 | positive | Report of C1 | JSON valid, has `"fit_report": 1`, per-parameter `std_err` > 0 and finite, `r2` >= 0.999 per target |
 | C9 | R4 | positive | C1 | `stop_reason` is `converged`, `iterations` <= 50 |
 | C10 | R4 | negative | `--max-iter 1` | `error[E0295]: no convergence after 1 iterations, cost ...`, exit 1, report still written with `stop_reason: max_iter` |
@@ -41,7 +43,7 @@ Test data (committed): `motor.cir` = 12 V step on `X1` with true values
 | C17 | R1 | negative | Measurement with 3 points, 3 parameters | `error[E0293]: 3 measurement points for 3 parameters (need at least 4)` |
 | C18 | R4 | negative | `--param X1.r_winding=5..2` | `error[E0294]` |
 | C19 | R8 | positive | C1 wall time, release build | <= 60 s, recorded in `SUMMARY.md` |
-| C20 | R2 | negative | Start values where the circuit is singular (test netlist with `r_winding=0` start, min 0) | `error[E0297] simulation failed at start values: ...`, exit 1 |
+| C20 | R2 | negative | Test part (tests data) with parameter `p` without `min`, used as a resistance; netlist `p=0`, `--param X1.p=0..10` | `error[E0297] simulation failed at start values: <engine message>`, exit 1 |
 | C21 | R3 | negative | `-o /nonexistent_dir/report.json` | `error[E0298]: cannot write report '/nonexistent_dir/report.json'`, exit 1, no partial file, inputs unchanged |
 | C22 | R8 | negative | Round trip with a measurement made at `r_winding` 50 Ohm, bounds 1..10 | `at_bound` true, `W0290`, `nrmse` of the current target > 0.05 (poor fit is reported, not hidden) |
 

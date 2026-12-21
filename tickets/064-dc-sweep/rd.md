@@ -43,3 +43,4 @@ Transfer curves and I-V curves: sweep a source, solve DC per point.
 ## Decisions and assumptions
 
 - 2026-12-09: Errors share E1040 range with 061 (assumed).
+- 2026-12-21: `.dc temp` changes results only with temperature effects (LoHuWiKa#218); C13 runs only then (assumed). LoHuWiKa#054 is archived, so C5 and C11 always run.

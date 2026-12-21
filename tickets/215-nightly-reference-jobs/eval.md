@@ -16,6 +16,8 @@ Fork or branch with Actions enabled; run `nightly.yml` by `workflow_dispatch`.
 | C6 | R3 | negative | temp branch: run step as root (`sudo -E cargo test ...`) | step fails with `silent skip in CI: ` |
 | C7 | R4 | positive | `docs/TESTING.md` | section with jobs and rule |
 | C8 | R4 | negative | doc link test with broken link in temp copy | fails |
+| C9 | R1 | positive | read the input lists, run both tests | at least 30 netlists listed, every listed file exists, every left-out netlist has a reason |
+| C10 | R1 | negative | temp copy: add a netlist with `.step` (newer than `759ab38`) to the list | differential test fails |
 
 ## Required tests
 

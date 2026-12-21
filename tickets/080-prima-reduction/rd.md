@@ -20,7 +20,7 @@ to a small passive model it can run inside a transient circuit simulation.
 
 ## Requirements
 
-- R1: `lohuwika layout peec <board> --reduce <order> --ports <list> -o <model.cir>`:
+- R1: `lohuwika layout peec <board> --reduce <order> --ports <list> [--fmax <hz>] -o <model.cir>`:
   PRIMA (block Arnoldi, congruence transform) of the PEEC network to `order`
   states, ports = named pads/nets.
 - R2: Result is passive by construction; written as subcircuit (state-space
@@ -47,3 +47,4 @@ to a small passive model it can run inside a transient circuit simulation.
 ## Decisions and assumptions
 
 - 2026-12-09: Release: later (Henry). Error range E1140–E1149 (assumed).
+- 2026-12-21: C4: a non-congruent projection does not surely give Re(Z) < 0, so the check could not fail reliably; now a known non-passive model.

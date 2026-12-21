@@ -83,3 +83,5 @@ Codes E0290-E0319 reserved (assumed). Exit code 1 for E-errors (input problem).
 - 2026-12-03: Levenberg-Marquardt, no external optimisation crate (licence and size; assumed).
 - 2026-12-03: `std_err` is a linearised estimate, documented as such (assumed).
 - 2026-12-03: TASKS.md has no row for this; the merger adds `LIB-09` (assumed, AGENTS.md says update TASKS.md in the same merge).
+- 2026-12-21: measurement columns are `current` and `speed`; data netlist and fit netlist are separate, because `k_t` (default 0.01, truth 0.021) is not fitted.
+- 2026-12-21: C7 start 7 Ohm: the default 2 Ohm lies outside 5..10 and would give E0294. C20: `r_winding` has `min` 1 mOhm, so a test part is used.

@@ -50,3 +50,4 @@ cells (`raster.rs` `set()`): a cell painted with three nets counts 2.
 ## Decisions and assumptions
 
 - 2026-12-09: found by review in 084, reproduced by the reviewer; code path verified (pads paint after via lands).
+- 2026-12-21: C6 compares the R1 results. Via position differs by ≤ 0.8 mm on a 200 mm strip = 0.4 % (assumed estimate); 4 vias across the width keep the spreading resistance small.

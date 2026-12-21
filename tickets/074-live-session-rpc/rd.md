@@ -1,6 +1,6 @@
 # 074 - Live session: change values while the simulation runs
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (engine state across parameter changes, versioned RPC, concurrency with Studio)
 - Task: INT-14 (part: JSON-RPC session), ENG-11 user
 - Requested by: Henry
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/074-live-session
 - Merge into: dev
-- Needs: 029 (`advance_to`, snapshot, restore on `dev`)
+- Needs: none (029 done: `advance_to`, snapshot, restore on `dev`)
 - Related: studio#012 (live edit UI), 020 (API version), 057
 - Decision: none
 - Version impact: Y
