@@ -7,9 +7,74 @@
 
 use std::fs::File;
 use std::io;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-/// RAM that stays free for the system and other programs, in bytes.
+/// RAM that stays free for the system and other programs when packed blocks must stay in RAM
+/// (temporary file full), in bytes.
 const RESERVE: u64 = 1 << 30;
+
+/// Share of the free room that the budget `auto` gives the results, in percent
+/// (LoHuWiKa#194 R3). Chosen by measurement, see `tickets/archive/194-max-ram-budget/SUMMARY.md`.
+pub(super) const AUTO_SHARE_PERCENT: u64 = 60;
+
+/// Bytes of the RAM blocks of every table of this process: one budget per process
+/// (LoHuWiKa#194 R6).
+static IN_RAM: AtomicU64 = AtomicU64::new(0);
+
+/// Bytes of results in RAM blocks, all tables of the process.
+pub(super) fn results_in_ram() -> u64 {
+    IN_RAM.load(Ordering::Relaxed)
+}
+
+/// Share of [`IN_RAM`] of one table; gives it back when dropped.
+#[derive(Debug, Default)]
+pub(super) struct RamUse(u64);
+
+impl RamUse {
+    pub(super) fn add(&mut self, bytes: u64) {
+        self.0 += bytes;
+        IN_RAM.fetch_add(bytes, Ordering::Relaxed);
+    }
+
+    pub(super) fn sub(&mut self, bytes: u64) {
+        let bytes = bytes.min(self.0);
+        self.0 -= bytes;
+        IN_RAM.fetch_sub(bytes, Ordering::Relaxed);
+    }
+
+    /// Bytes of this table.
+    pub(super) fn bytes(&self) -> u64 {
+        self.0
+    }
+}
+
+impl Drop for RamUse {
+    fn drop(&mut self) {
+        IN_RAM.fetch_sub(self.0, Ordering::Relaxed);
+    }
+}
+
+/// Free RAM: the smallest of machine, cgroup v2 (Linux) and job object (Windows), in bytes.
+/// `None`: unknown.
+pub(super) fn free_room() -> Option<u64> {
+    os::available()
+}
+
+/// RAM budget of the results: `max_ram`, or for `auto` (`None`) [`AUTO_SHARE_PERCENT`] of the
+/// free room plus the results already in RAM. `None`: `auto` and the free room is unknown.
+pub(super) fn budget(max_ram: Option<u64>) -> Option<u64> {
+    match max_ram {
+        Some(m) => Some(m),
+        None => free_room().map(|free| auto_budget(free, results_in_ram())),
+    }
+}
+
+/// [`AUTO_SHARE_PERCENT`] of `free + in_ram`. The results in RAM count as room: else the budget
+/// would shrink while they fill the RAM.
+pub(super) fn auto_budget(free: u64, in_ram: u64) -> u64 {
+    let room = u128::from(free) + u128::from(in_ram);
+    u64::try_from(room * u128::from(AUTO_SHARE_PERCENT) / 100).unwrap_or(u64::MAX)
+}
 
 /// Temporary file of packed blocks; only this value writes and reads it.
 #[derive(Debug)]
@@ -66,15 +131,15 @@ pub(super) fn free_ram() -> Option<u64> {
 }
 
 fn temporary_name() -> String {
-    use std::sync::atomic::{AtomicU64, Ordering};
     static COUNT: AtomicU64 = AtomicU64::new(0);
     let k = COUNT.fetch_add(1, Ordering::Relaxed);
     format!("lohuwika-{}-{k}.samples", std::process::id())
 }
 
 #[cfg(windows)]
-#[allow(unsafe_code)] // free RAM of the system
+#[allow(unsafe_code)] // free RAM of the system and of the job object
 mod os {
+    use core::ffi::c_void;
     use std::fs::{File, OpenOptions};
     use std::io;
     use std::os::windows::fs::{FileExt, OpenOptionsExt};
@@ -83,7 +148,22 @@ mod os {
     #[link(name = "kernel32")]
     extern "system" {
         fn GlobalMemoryStatusEx(status: *mut MemoryStatus) -> i32;
+        fn QueryInformationJobObject(
+            job: *mut c_void,
+            class: i32,
+            info: *mut c_void,
+            length: u32,
+            returned: *mut u32,
+        ) -> i32;
+        fn GetCurrentProcess() -> *mut c_void;
+        fn K32GetProcessMemoryInfo(process: *mut c_void, counters: *mut Counters, cb: u32) -> i32;
     }
+    /// `JobObjectExtendedLimitInformation`.
+    const EXTENDED_LIMITS: i32 = 9;
+    /// `JobObjectMemoryUsageInformation` (Windows 10 and later).
+    const MEMORY_USAGE: i32 = 28;
+    const LIMIT_PROCESS_MEMORY: u32 = 0x100;
+    const LIMIT_JOB_MEMORY: u32 = 0x200;
     const TEMPORARY: u32 = 0x100;
     const DELETE_ON_CLOSE: u32 = 0x0400_0000;
 
@@ -95,6 +175,97 @@ mod os {
         total: u64,
         available: u64,
         rest: [u64; 5],
+    }
+
+    /// `JOBOBJECT_EXTENDED_LIMIT_INFORMATION`.
+    #[repr(C)]
+    #[derive(Default)]
+    struct JobLimits {
+        process_time: i64,
+        job_time: i64,
+        flags: u32,
+        min_working_set: usize,
+        max_working_set: usize,
+        process_count: u32,
+        affinity: usize,
+        priority: u32,
+        scheduling: u32,
+        io: [u64; 6],
+        process_memory: usize,
+        job_memory: usize,
+        peak_process_memory: usize,
+        peak_job_memory: usize,
+    }
+
+    /// `JOBOBJECT_MEMORY_USAGE_INFORMATION`.
+    #[repr(C)]
+    #[derive(Default)]
+    struct JobUse {
+        job_memory: u64,
+        peak_job_memory: u64,
+    }
+
+    /// `PROCESS_MEMORY_COUNTERS_EX`.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Counters {
+        cb: u32,
+        page_faults: u32,
+        sizes: [usize; 8],
+        private: usize,
+    }
+
+    /// One class of `QueryInformationJobObject` for the job of this process (handle null:
+    /// the innermost job). `None`: no job, or the call failed.
+    fn job_info<T: Default>(class: i32) -> Option<T> {
+        let mut info = T::default();
+        let length = u32::try_from(size_of::<T>()).ok()?;
+        // SAFETY: `info` is a writable `T` of `length` bytes, the layout of the class asked for;
+        // a null job handle means the job of the calling process.
+        let ok = unsafe {
+            QueryInformationJobObject(
+                std::ptr::null_mut(),
+                class,
+                std::ptr::addr_of_mut!(info).cast(),
+                length,
+                std::ptr::null_mut(),
+            )
+        };
+        (ok != 0).then_some(info)
+    }
+
+    /// Committed bytes of this process.
+    fn own_commit() -> Option<u64> {
+        let cb = u32::try_from(size_of::<Counters>()).ok()?;
+        let mut c = Counters {
+            cb,
+            ..Counters::default()
+        };
+        // SAFETY: `c` is a writable `PROCESS_MEMORY_COUNTERS_EX` of `cb` bytes; the pseudo
+        // handle of the current process needs no closing.
+        let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, cb) };
+        (ok != 0).then_some(c.private as u64)
+    }
+
+    /// Free room under the memory limits of the job object of this process (LoHuWiKa#194 R2):
+    /// process limit minus own committed bytes, job limit minus the committed bytes of the
+    /// job (older Windows: of this process). `None`: no job or no memory limit.
+    fn job_room() -> Option<u64> {
+        let limits: JobLimits = job_info(EXTENDED_LIMITS)?;
+        let mut room: Option<u64> = None;
+        let mut take = |r: u64| room = Some(room.map_or(r, |old| old.min(r)));
+        if limits.flags & LIMIT_PROCESS_MEMORY != 0 {
+            let used = own_commit().unwrap_or(0);
+            take((limits.process_memory as u64).saturating_sub(used));
+        }
+        if limits.flags & LIMIT_JOB_MEMORY != 0 {
+            let used = job_info::<JobUse>(MEMORY_USAGE)
+                .map(|u| u.job_memory)
+                .or_else(own_commit)
+                .unwrap_or(0);
+            take((limits.job_memory as u64).saturating_sub(used));
+        }
+        room
     }
 
     pub(super) fn create(folder: &Path) -> Option<File> {
@@ -139,7 +310,8 @@ mod os {
             ..MemoryStatus::default()
         };
         // SAFETY: `s` has the size its first field says.
-        (unsafe { GlobalMemoryStatusEx(&mut s) } != 0).then_some(s.available)
+        let machine = (unsafe { GlobalMemoryStatusEx(&mut s) } != 0).then_some(s.available)?;
+        Some(job_room().map_or(machine, |job| machine.min(job)))
     }
 }
 
@@ -261,6 +433,29 @@ mod tests {
         // Nothing to read past the end.
         let mut far = [0_u8; 4];
         assert!(f.read(3, &mut far).is_err());
+    }
+
+    /// LoHuWiKa#194 R3: 60 % of free room plus results in RAM; never an overflow.
+    #[test]
+    fn auto_budget_is_sixty_percent_of_the_room() {
+        assert_eq!(auto_budget(10 << 30, 0), 6 << 30);
+        assert_eq!(auto_budget(6 << 30, 4 << 30), 6 << 30);
+        assert_eq!(auto_budget(0, 0), 0);
+        assert_eq!(auto_budget(u64::MAX, u64::MAX), u64::MAX);
+        assert_eq!(auto_budget(u64::MAX, 0), u64::MAX / 10 * 6 + 3);
+    }
+
+    #[test]
+    fn ram_use_gives_back_its_bytes() {
+        let mut a = RamUse::default();
+        a.add(1000);
+        a.sub(400);
+        assert_eq!(a.bytes(), 600);
+        // Never more back than it took.
+        a.sub(5000);
+        assert_eq!(a.bytes(), 0);
+        a.add(7);
+        drop(a);
     }
 
     #[test]

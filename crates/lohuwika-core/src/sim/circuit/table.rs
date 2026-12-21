@@ -4,7 +4,7 @@
 
 use super::compiled::{self, Stop};
 use super::pack::{Packer, ALL_BITS};
-use super::spill::{free_ram, SpillFile};
+use super::spill::{self, free_ram, RamUse, SpillFile};
 use super::transient::{self, Rows};
 use super::{Circuit, Sample, Settings, SimResult};
 use crate::error::{Error, Result};
@@ -13,7 +13,7 @@ use std::time::Duration;
 
 /// Values per block, about 1 MiB: the table grows without copying.
 const BLOCK_VALUES: usize = 1 << 17;
-/// The free RAM is asked for after this many blocks.
+/// The free RAM is asked for after this many blocks (budget `auto`).
 const ASK_EVERY: usize = 64;
 /// Packed blocks kept in RAM (disk full) may use the RAM down to this many free bytes.
 const LAST_RAM: u64 = 64 << 20;
@@ -36,8 +36,8 @@ enum Block {
 }
 
 /// Result of [`Circuit::run_table`]: rows `time, node voltages without ground, probed
-/// currents`. Rows stay in RAM while it is free; then blocks are packed without loss into a
-/// temporary file (LoHuWiKa#165).
+/// currents`. Rows stay in RAM while they fit the RAM budget ([`Settings::max_ram`],
+/// LoHuWiKa#194); then blocks are packed without loss into a temporary file (LoHuWiKa#165).
 #[derive(Debug, Default)]
 pub struct Table {
     /// Names and counters of the run; `samples` is empty.
@@ -63,13 +63,17 @@ pub struct Table {
     /// Columns of a full row the table keeps (LoHuWiKa#165); `None`: all.
     keep: Option<Vec<usize>>,
     picked: Vec<f64>,
+    /// RAM budget of the results, [`Settings::max_ram`]; `None`: `auto`.
+    max_ram: Option<u64>,
+    /// Bytes of the RAM blocks, counted for the whole process.
+    ram: RamUse,
 }
 
 impl Clone for Table {
     /// Blocks of the temporary file become packed blocks in RAM; a block the file cannot
     /// give back becomes an empty packed block, which gives `NaN` rows.
     fn clone(&self) -> Self {
-        let blocks = self
+        let blocks: Vec<Block> = self
             .blocks
             .iter()
             .map(|b| match b {
@@ -80,6 +84,8 @@ impl Clone for Table {
                 other => other.clone(),
             })
             .collect();
+        let mut ram = RamUse::default();
+        ram.add(ram_bytes(&blocks));
         Self {
             result: self.result.clone(),
             plan: self.plan,
@@ -95,6 +101,8 @@ impl Clone for Table {
             bytes: Vec::new(),
             keep: self.keep.clone(),
             picked: Vec::new(),
+            max_ram: self.max_ram,
+            ram,
         }
     }
 }
@@ -130,9 +138,18 @@ impl Table {
         if fits {
             return;
         }
-        if self.blocks.len() % ASK_EVERY == ASK_EVERY - 1 && !self.to_file {
-            let need = (ASK_EVERY * BLOCK_VALUES * 8) as u64;
-            self.to_file = free_ram().is_some_and(|free| free < need);
+        let capacity = (BLOCK_VALUES / columns).max(1) * columns;
+        if !self.to_file {
+            self.to_file = match self.max_ram {
+                // A given budget: checked for every block, the counter is cheap.
+                Some(max) => over_budget(spill::results_in_ram(), block_bytes(capacity), max),
+                None if self.blocks.len() % ASK_EVERY == ASK_EVERY - 1 => {
+                    let need = ASK_EVERY as u64 * block_bytes(capacity);
+                    spill::budget(None)
+                        .is_some_and(|b| over_budget(spill::results_in_ram(), need, b))
+                }
+                None => false,
+            };
         }
         if self.to_file {
             if let Some(last) = self.blocks.len().checked_sub(1) {
@@ -142,8 +159,9 @@ impl Table {
                 }
             }
         }
-        let mut v = Vec::with_capacity((BLOCK_VALUES / columns).max(1) * columns);
+        let mut v = Vec::with_capacity(capacity);
         v.extend_from_slice(row);
+        self.ram.add(block_bytes(v.capacity()));
         self.blocks.push(Block::Ram(v));
     }
 
@@ -155,6 +173,7 @@ impl Table {
         };
         let columns = self.columns.max(1);
         let rows = v.len() / columns;
+        let in_ram = block_bytes(v.capacity());
         self.bytes.clear();
         self.packer.pack(v, columns, ALL_BITS, &mut self.bytes);
         if !self.no_file && self.spill.is_none() {
@@ -183,6 +202,7 @@ impl Table {
                 }
             }
         };
+        self.ram.sub(in_ram);
         true
     }
 
@@ -192,6 +212,24 @@ impl Table {
         let mut out = vec![0; bytes];
         self.spill.as_ref()?.read(at, &mut out).ok()?;
         Some(out)
+    }
+
+    /// Bytes of the rows still in RAM blocks (unpacked).
+    #[must_use]
+    pub fn ram_bytes(&self) -> u64 {
+        self.ram.bytes()
+    }
+
+    /// Bytes of the packed blocks in the temporary file (LoHuWiKa#194: `--timing`).
+    #[must_use]
+    pub fn spilled_bytes(&self) -> u64 {
+        self.blocks
+            .iter()
+            .map(|b| match b {
+                Block::File { bytes, .. } => *bytes as u64,
+                _ => 0,
+            })
+            .sum()
     }
 
     /// Columns of a full row in this table (time first), when it keeps only some.
@@ -312,6 +350,54 @@ impl Table {
 /// Start of the error text when the results fit neither into RAM nor into the temporary file.
 pub const OUT_OF_ROOM: &str = "out of memory for results";
 
+/// RAM budget of the results for [`Settings::max_ram`] `max_ram` (LoHuWiKa#194), in bytes:
+/// `max_ram` itself, or for `auto` (`None`) 60 % of the free RAM plus the results all tables
+/// of this process hold in RAM now. `None`: `auto` and the free RAM is unknown (then nothing
+/// leaves the RAM). One budget for the whole process: [`results_in_ram`] counts every table.
+///
+/// ```
+/// use lohuwika_core::sim::circuit::table::ram_budget;
+/// assert_eq!(ram_budget(Some(512 << 20)), Some(512 << 20));
+/// ```
+#[must_use]
+pub fn ram_budget(max_ram: Option<u64>) -> Option<u64> {
+    spill::budget(max_ram)
+}
+
+/// Free RAM of this process in bytes: the smallest of the machine, the cgroup v2 limits
+/// (Linux) and the memory limits of the job object (Windows). `None`: unknown.
+#[must_use]
+pub fn free_ram_room() -> Option<u64> {
+    spill::free_room()
+}
+
+/// Bytes of unpacked rows in RAM, all tables of this process.
+#[must_use]
+pub fn results_in_ram() -> u64 {
+    spill::results_in_ram()
+}
+
+/// Bytes of a RAM block of `values` values.
+fn block_bytes(values: usize) -> u64 {
+    values as u64 * 8
+}
+
+/// Bytes of the RAM blocks among `blocks`.
+fn ram_bytes(blocks: &[Block]) -> u64 {
+    blocks
+        .iter()
+        .map(|b| match b {
+            Block::Ram(v) => block_bytes(v.capacity()),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// A new block of `need` bytes does not fit: `in_ram + need` above `budget`.
+fn over_budget(in_ram: u64, need: u64, budget: u64) -> bool {
+    in_ram.saturating_add(need) > budget
+}
+
 /// Rows of a packed block. A block the system gave back damaged, also one whose bytes are
 /// not all used (LoHuWiKa#186), gives `NaN` rows: never silently other numbers.
 fn unpacked(packer: &mut Packer, raw: &[u8], rows: usize, columns: usize) -> Vec<f64> {
@@ -337,6 +423,7 @@ pub(super) fn run(
 ) -> Result<Table> {
     let fresh = || Table {
         keep: keep.clone(),
+        max_ram: cfg.max_ram,
         ..Table::default()
     };
     let mut table = fresh();
@@ -427,6 +514,60 @@ mod tests {
             let joined: Vec<f64> = table.blocks().flat_map(|b| b.to_vec()).collect();
             assert_eq!(joined.len(), 600_000);
         }
+    }
+
+    /// LoHuWiKa#194: a budget below one block spills every block but the last one; rows
+    /// unchanged; the RAM count of the table holds only that block.
+    #[test]
+    #[cfg(any(windows, unix))]
+    fn a_budget_below_one_block_spills_at_once() {
+        let mut table = Table {
+            max_ram: Some(1),
+            ..Table::default()
+        };
+        let total = 3 * 43_690 + 10;
+        for k in 0..total {
+            table.push_row(&row(k));
+        }
+        let files = table
+            .blocks
+            .iter()
+            .filter(|b| matches!(b, Block::File { .. }))
+            .count();
+        assert_eq!(files, 3);
+        assert!(matches!(table.blocks[3], Block::Ram(_)));
+        assert_eq!(table.ram_bytes(), ram_bytes(&table.blocks));
+        assert_eq!(table.ram_bytes(), block_bytes(43_690 * 3));
+        assert!(table.spilled_bytes() > 0);
+        assert!(results_in_ram() >= table.ram_bytes());
+        assert!(table.rows().enumerate().all(|(k, r)| *r == row(k)));
+    }
+
+    /// LoHuWiKa#194: a budget above the results keeps every block in RAM; the clone counts its
+    /// own blocks.
+    #[test]
+    fn a_large_budget_keeps_every_block_in_ram() {
+        let mut table = Table {
+            max_ram: Some(u64::MAX),
+            ..Table::default()
+        };
+        for k in 0..3 * 43_690 + 10 {
+            table.push_row(&row(k));
+        }
+        assert!(table.blocks.iter().all(|b| matches!(b, Block::Ram(_))));
+        assert_eq!(table.spilled_bytes(), 0);
+        assert_eq!(table.ram_bytes(), 4 * block_bytes(43_690 * 3));
+        let copy = table.clone();
+        assert_eq!(copy.ram_bytes(), ram_bytes(&copy.blocks));
+        assert!(copy.ram_bytes() > 0);
+    }
+
+    #[test]
+    fn a_block_fits_up_to_the_budget_exactly() {
+        assert!(!over_budget(3, 5, 8));
+        assert!(over_budget(4, 5, 8));
+        assert!(over_budget(u64::MAX, 1, u64::MAX - 1));
+        assert_eq!(ram_budget(Some(512 << 20)), Some(512 << 20));
     }
 
     #[test]

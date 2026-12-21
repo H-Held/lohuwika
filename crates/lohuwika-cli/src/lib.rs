@@ -29,6 +29,7 @@ mod op_cmd;
 mod parts_cmd;
 mod pdf_report;
 mod power_cmd;
+mod ram;
 mod report;
 mod robust_cmd;
 mod route_cmd;
@@ -150,6 +151,10 @@ Options of run:
   --max-step <seconds>  largest time step, also with a unit (2u); wins over the .tran tmax
   --max-steps <n>       stop after n step attempts, n >= 1 (default: the larger of
                         3000000 and 100 * tstop / maximum step)
+  --max-ram <size|auto> RAM for the results, e.g. 512M or 8G (K, M, G, T: times 1024);
+                        rows above it go packed to a temporary file, the output does not
+                        change. auto (default): 60 % of the free RAM. With --jobs one
+                        budget for all runs. Also '[simulation] max_ram' in the project file
   --threads <n|auto>    at most n threads for the solver and the CSV, never more than
                         cores allowed for the process (default: threads of the project
                         file, else auto); the result is the same for any n
@@ -457,6 +462,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut mc: Option<usize> = None;
     let mut seed: Option<u64> = None;
     let mut wc = false;
+    let mut max_ram: Option<Option<u64>> = None;
     let mut k = 0;
     while k < args.len() {
         let a = args[k].as_str();
@@ -573,6 +579,12 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             };
         } else if a == "--timing" {
             show_timing = true;
+        } else if a == "--max-ram" {
+            k += 1;
+            match args.get(k).and_then(|v| ram::parse(v)) {
+                Some(m) => max_ram = Some(m),
+                None => return report::usage_code(err, ram::CODE, ram::USAGE),
+            }
         } else if a == "--jobs" {
             k += 1;
             match args.get(k).and_then(|v| v.parse::<usize>().ok()) {
@@ -669,6 +681,12 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     if seed.is_some() && mc.is_none() {
         return usage_error(err, "--seed needs --mc");
     }
+    // LoHuWiKa#194: `--max-ram` > project file > auto; one budget for all runs of the process.
+    let step_ram = || {
+        max_ram
+            .or_else(|| cache::read_sidecar(&netlist).ok().and_then(|s| s.max_ram))
+            .flatten()
+    };
     if mc.is_some() || wc {
         let what = if wc { "--wc" } else { "--mc" };
         if let Some(option) = conflict {
@@ -714,6 +732,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             output: &output,
             jobs,
             threads,
+            max_ram: step_ram(),
         };
         return step_cmd::run(&steps, out, err).code;
     }
@@ -752,6 +771,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 output: &output,
                 jobs,
                 threads,
+                max_ram: step_ram(),
             };
             return step_cmd::run(&steps, out, err).code;
         }
@@ -772,6 +792,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             cache: use_cache,
             reuse,
             threads: threads_given,
+            max_ram,
         },
         &cosim,
         &libraries,
@@ -860,6 +881,8 @@ struct Written {
     reuse: Option<String>,
     /// `--threads` was given: it wins over `threads` of the project file (LoHuWiKa#008).
     threads: bool,
+    /// `--max-ram` (LoHuWiKa#194): `Some(None)` for `auto`; wins over the project file.
+    max_ram: Option<Option<u64>>,
 }
 
 /// Columns of `--save` (or else `.save`) in the result table, time first and then in table
@@ -1087,6 +1110,8 @@ fn simulate(
         sidecar.threads.unwrap_or(threads)
     };
     simulation.settings.threads = threads.unwrap_or(0);
+    simulation.settings.max_ram = written.max_ram.or(sidecar.max_ram).flatten();
+    timing.max_ram = simulation.settings.max_ram;
     let solver_only = cosim.config.is_empty() && power.is_empty() && simulation.transient;
     let want_cache = written.cache.unwrap_or(sidecar.cache) && simulation.transient;
     if want_cache && !solver_only {
@@ -1184,6 +1209,7 @@ fn simulate(
                 timing.solve = begin.elapsed().saturating_sub(t.plan);
                 timing.samples = t.len();
                 timing.fallback = t.fallback;
+                timing.spilled = t.spilled_bytes();
                 if plain {
                     let result = std::mem::take(&mut t.result);
                     t.result.nodes.clone_from(&result.nodes);
