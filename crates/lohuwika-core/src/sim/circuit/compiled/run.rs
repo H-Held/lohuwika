@@ -296,7 +296,8 @@ enum Failure {
     None,
     /// The iterations did not converge.
     Newton,
-    /// Singular also with pivoting.
+    /// Singular also with pivoting, or a solution that is not finite (the general solver:
+    /// `non-finite MNA result`, no retry either).
     Singular,
     /// A voltage source does not hold in the accepted solution.
     Source,
@@ -1165,8 +1166,8 @@ mod tests {
     use super::*;
     use crate::sim::circuit::{Circuit, DiodeParams, LteMethod, Settings, Waveform};
 
-    /// Operating point of `c` (with retries) on the compiled solver: the [`Sim`] after its
-    /// continuation, and whether it found a solution.
+    /// Operating point of `c` (with retries) on the compiled solver: whether the continuation
+    /// found a solution, why the last step failed, the shortened steps and the iterations.
     fn continued(mut c: Circuit) -> (bool, Failure, u32, u32) {
         c.retry_operating_point();
         let cfg = Settings {
