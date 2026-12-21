@@ -205,8 +205,12 @@ fn one_way(points: &Path, line: &Path) -> Result<(Vec<String>, Distance), String
         let dt = last_t.map_or(0.0, |l| t - l);
         for i in 1..n {
             let e = (low[i] - r[i]).max(r[i] - high[i]).max(0.0);
-            if !(low[i].is_finite() && high[i].is_finite() && r[i].is_finite()) {
+            // Name the file with the value; `points` first, its row was read first.
+            if !r[i].is_finite() {
                 return Err(format!("{}: value not finite at t = {t}", points.display()));
+            }
+            if !(low[i].is_finite() && high[i].is_finite()) {
+                return Err(format!("{}: value not finite at t = {t}", line.rows.path));
             }
             // Trapezoid rule of e^2.
             d.square[i] += 0.5 * (before[i] * before[i] + e * e) * dt;
@@ -324,6 +328,22 @@ mod tests {
                 format!("{}: line 2: no rows after the header", header.display())
             );
         }
+    }
+
+    // LoHuWiKa#190 C2: "value not finite" names the file with the value, in both argument
+    // orders; both files bad: the first one read (the reference) is named.
+    #[test]
+    fn a_value_that_is_not_finite_names_its_file() {
+        let r = file("r11.csv", "time,v(a)\n0,0\n1,1\n2,2\n");
+        let t = file("t11.csv", "time,v(a)\n0,0\n1,NaN\n2,2\n");
+        for (test, reference) in [(&t, &r), (&r, &t)] {
+            let e = compare(test, reference).unwrap_err().0;
+            assert_eq!(e, format!("{}: value not finite at t = 1", t.display()));
+        }
+        let inf = file("r12.csv", "time,v(a)\n0,0\n1,inf\n2,2\n");
+        let e = compare(&t, &inf).unwrap_err().0;
+        assert_eq!(e, format!("{}: value not finite at t = 1", inf.display()));
+        assert!(compare(&r, &r).unwrap()[0].nrms == 0.0);
     }
 
     #[test]

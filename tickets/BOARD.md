@@ -88,7 +88,6 @@ counts.
 | 187 | [`run --reuse` of a file with `.tran` start: measurements differ without error](187-reuse-with-tran-start-wrong-measurements/rd.md) | ready | medium | - | dev | none (008 done) |
 | 188 | [Cache key misses part library dependencies outside the `--library` folder](188-cache-key-library-dependencies/rd.md) | ready | medium | - | dev | none |
 | 189 | [Cache entries readable only by the user](189-cache-entries-private/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 190 | [suite50 tool: `case` gives exit 2 for a CSV error, a NaN error names the other file](190-suite50-tool-exit-and-file-names/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 191 | [Cache: compare the key from the head of a file, not from every block](191-cache-lookup-reads-head-only/rd.md) | ready | medium | - | dev | none |
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
 | 194 | [Memory budget `--max-ram`](194-max-ram-budget/rd.md) | ready | medium | - | dev | none |
