@@ -1,6 +1,6 @@
 # 187 - Progress
 
-Updated: 2026-12-21 12:20 UTC
+Updated: 2026-12-21 12:41 UTC
 
 ## State
 
@@ -10,7 +10,7 @@ it. Tests C1 (negative) and C2 (positive) in `crates/lohuwika-cli/tests/cache.rs
 
 ## Next step
 
-Full run, clippy, merge.
+Full run running (fmt, clippy pass). Then SUMMARY, archive, merge.
 
 ## Decisions and assumptions
 
