@@ -316,6 +316,7 @@ fn run_umask_022(p: &Project) {
 }
 
 /// Only cache entry of the project.
+#[cfg(unix)]
 fn only_entry(p: &Project) -> PathBuf {
     let all: Vec<PathBuf> = fs::read_dir(p.cache())
         .expect("cache folder")

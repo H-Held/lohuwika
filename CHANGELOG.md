@@ -23,6 +23,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- `lohuwika run --thin` faster, CSV byte-identical: output phase of 2 million rows 0.119 s
+  to 0.091 s, and 2.67 s to 1.96 s for a smooth signal. Cleanup after 204 to 207, 186, 190,
+  185, 189: one helper of the solver team, docs, a test helper only on Unix; no behaviour
+  change (LoHuWiKa#208). (Z)
 - `lohuwika run --threads auto`: runs of fewer than 1000 steps at the largest step stay on one
   core; before, planning the cores and the trial made `opamp_s3` 0.91 times as fast as
   `--threads 1`. With `auto` the run is now never slower than with one thread on suite50
