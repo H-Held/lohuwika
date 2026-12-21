@@ -383,7 +383,8 @@ impl Thinner {
     fn rows(&mut self, rows: &[f64], columns: usize) -> Vec<f64> {
         let mut kept = Vec::new();
         for r in rows.chunks_exact(columns) {
-            let Some(a) = self.anchor.clone() else {
+            // Taken out and put back: no copy of the anchor per row.
+            let Some(mut a) = self.anchor.take() else {
                 kept.extend_from_slice(r);
                 self.anchor = Some(r.to_vec());
                 continue;
@@ -391,12 +392,13 @@ impl Thinner {
             let waiting = self.pending.len() / columns;
             if waiting == 0 || (waiting < THIN_WINDOW && self.covers(&a, r, columns)) {
                 self.pending.extend_from_slice(r);
+                self.anchor = Some(a);
                 continue;
             }
             // The last pending row is kept; the ones before it lie on the line to it.
-            let last = self.pending.split_off(self.pending.len() - columns);
-            kept.extend_from_slice(&last);
-            self.anchor = Some(last);
+            a.copy_from_slice(&self.pending[self.pending.len() - columns..]);
+            kept.extend_from_slice(&a);
+            self.anchor = Some(a);
             self.pending.clear();
             self.pending.extend_from_slice(r);
         }
