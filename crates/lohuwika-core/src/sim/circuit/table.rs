@@ -457,8 +457,10 @@ mod tests {
     #[test]
     #[cfg(any(windows, unix))]
     fn a_block_the_file_cannot_give_back_gives_nan_rows() {
-        let mut table = Table::default();
-        table.to_file = true;
+        let mut table = Table {
+            to_file: true,
+            ..Table::default()
+        };
         // Blocks of 43 690 rows: blocks 0 to 2 go to the file, block 3 stays in RAM.
         let total = 3 * 43_690 + 10;
         for k in 0..total {
