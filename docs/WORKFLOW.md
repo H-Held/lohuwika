@@ -319,6 +319,11 @@ do not ask about them. They do not belong in the public repositories.
 `LICENSE*` (in every folder), `NOTICE`, `deny.toml`, `AGENTS.md`, `CLAUDE.md`,
 `docs/WORKFLOW.md`, `docs/PRODUCT_PLAN.md`, `.github/`.
 
+Test oracle data (LoHuWiKa): `crates/*/tests/oracle/**` and `engine-golden/**`.
+Reference formulas, target values and tolerances live there. Test code
+(`crates/*/tests/*.rs`) is not protected. Rule:
+[TESTING.md](TESTING.md#oracle-data).
+
 - A change needs Henry's order or a file in `decisions/closed/`. The commit
   names it with the trailer `Decision: <file or "Henry, YYYY-MM-DD">`.
 - **Rust rewrite exception:** ended with the merge on 2026-11-30.
