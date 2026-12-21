@@ -1,10 +1,10 @@
 # 185 - `--thin`: tolerance without the absolute 1e-6 of the documentation
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one formula, tests)
 - Task: none
 - Requested by: cleanup 184 (review)
-- Locked by: dennisclaude1
+- Locked by: -
 - Base: dev
 - Branch: ticket/185-thin-absolute-floor
 - Merge into: dev

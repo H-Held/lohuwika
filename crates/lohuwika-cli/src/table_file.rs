@@ -48,6 +48,8 @@ pub(crate) const BIN_ROWS: usize = 4096;
 const BLOCK_HEAD: usize = 16;
 /// Rows that `--thin` keeps back at most before it writes one (bounds its work per row).
 const THIN_WINDOW: usize = 1000;
+/// Absolute part of the `--thin` tolerance, in V or A.
+const THIN_FLOOR: f64 = 1e-6;
 
 /// Values that `convert` holds at once, 64 MiB.
 const PART_VALUES: usize = 1 << 23;
@@ -144,7 +146,8 @@ pub(crate) fn write(
                 }
             }
         }
-        Thinner::new(top.iter().map(|t| e * t).collect())
+        // Absolute floor 1e-6 (V or A), as documented (LoHuWiKa#185).
+        Thinner::new(top.iter().map(|t| e * t + THIN_FLOOR).collect())
     });
     let mut sink: Box<dyn Sink<'_> + '_> = match output.format {
         Format::Csv => {
@@ -985,6 +988,52 @@ mod tests {
             assert!(times.contains(&kept), "{kept} in {times:?}");
         }
         assert!(csv.contains("0.0005,4"), "peak value");
+    }
+
+    /// Rows `--thin 1e-3` writes of 3000 rows: time, and `v(a)` = `mid` +- `ripple`.
+    fn thinned_ripple(mid: f64, ripple: f64) -> Written {
+        use lohuwika_core::sim::circuit::{Sample, SimResult};
+        let samples = (0..3000)
+            .map(|i| Sample {
+                time: f64::from(i) * 1e-6,
+                volts: vec![
+                    0.0,
+                    if i % 2 == 0 {
+                        mid + ripple
+                    } else {
+                        mid - ripple
+                    },
+                ],
+                amps: vec![],
+            })
+            .collect();
+        let r = SimResult {
+            nodes: vec!["0".into(), "a".into()],
+            samples,
+            ..SimResult::default()
+        };
+        let o = Output {
+            thin: Some(1e-3),
+            save: Some(vec![0, 1]),
+            ..Output::default()
+        };
+        written(&Table::from_samples(&r), &o).1
+    }
+
+    // LoHuWiKa#185: tolerance is `e` x largest magnitude + 1e-6, so a 1e-10 ripple on a
+    // 1e-9 peak goes. Without the 1e-6 every row stayed.
+    #[test]
+    fn thinning_tolerance_has_the_absolute_1e_6() {
+        let w = thinned_ripple(0.9e-9, 1e-10);
+        assert_eq!(w.before, 3000);
+        assert_eq!(w.after, 4, "kept {} of {}", w.after, w.before);
+    }
+
+    // LoHuWiKa#185: a ripple above 1e-6 + e x peak still keeps every row.
+    #[test]
+    fn thinning_keeps_ripple_above_the_tolerance() {
+        let w = thinned_ripple(0.0, 2e-6);
+        assert_eq!((w.before, w.after), (3000, 3000));
     }
 
     /// Times of the rows `Thinner` keeps out of `rows` (2 columns), the last row included.
