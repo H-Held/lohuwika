@@ -28,9 +28,10 @@ Two engines to compare, for example the base `dev` and a branch, each built with
 | `$S case <base> netlists/x.cir` | checks a new netlist: class time, nRMS against a reference run with 100 times tighter tolerances, LTspice if `LTSPICE_EXE` is set | class and nRMS hold |
 
 Exit 1: a comparison failed, or a CSV file cannot be compared (missing, empty, only the
-header, a row with more or fewer cells than the header; the error names file and line).
+header, a row with more or fewer cells than the header, a value that is not finite; the
+error names the file with the problem, and the line or time). Also so for `case`.
 Exit 2: usage (also an option the command does not take, such as `--runs` for `same`; the
-usage text follows the error) or a run failed.
+usage text follows the error) or a run failed. `case` checks the other netlists first.
 
 `case` shows the memory as `unknown` when the engine gives `"peak_rss_bytes":null`
 (`docs/api/timing.md`).

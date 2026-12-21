@@ -1,6 +1,6 @@
 # Ticket board
 
-Last updated: 2026-12-17. Rules: [README.md](README.md). Only the state on `dev`
+Last updated: 2026-12-21. Rules: [README.md](README.md). Only the state on `dev`
 counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
@@ -84,11 +84,9 @@ counts.
 | 177 | [Parts report use outside their defined range (damage, malfunction) as an error](177-part-limit-errors/rd.md) | blocked | hard | - | dev | 070 (rating check on `dev`) |
 | 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | ready | expert | - | dev | none (032, 036 done) |
 | 185 | [`--thin`: tolerance without the absolute 1e-6 of the documentation](185-thin-absolute-floor/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 186 | [Results moved to the temporary file: a failed read gives zeros instead of NaN](186-spill-read-error-gives-zeros/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 187 | [`run --reuse` of a file with `.tran` start: measurements differ without error](187-reuse-with-tran-start-wrong-measurements/rd.md) | ready | medium | - | dev | none (008 done) |
 | 188 | [Cache key misses part library dependencies outside the `--library` folder](188-cache-key-library-dependencies/rd.md) | ready | medium | - | dev | none |
 | 189 | [Cache entries readable only by the user](189-cache-entries-private/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 190 | [suite50 tool: `case` gives exit 2 for a CSV error, a NaN error names the other file](190-suite50-tool-exit-and-file-names/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 191 | [Cache: compare the key from the head of a file, not from every block](191-cache-lookup-reads-head-only/rd.md) | ready | medium | - | dev | none |
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
 | 194 | [Memory budget `--max-ram`](194-max-ram-budget/rd.md) | ready | medium | - | dev | none |

@@ -678,6 +678,7 @@ tool `same` and `speed`; LoHuWiKa#161).
   `run --format bin`, `--digits`, `--save`, `--thin`
   ([docs/api/table-file.md](api/table-file.md)). Not tried: packing on a second core
   (now only when the RAM runs short), zstd (3 to 6 points smaller, needs a C library).
+  A block the temporary file cannot give back gives `NaN` rows (LoHuWiKa#186).
 
 ---
 

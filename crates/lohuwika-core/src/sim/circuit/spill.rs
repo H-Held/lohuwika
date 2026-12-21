@@ -42,6 +42,12 @@ impl SpillFile {
     pub(super) fn read(&self, at: u64, out: &mut [u8]) -> io::Result<()> {
         os::read_at(&self.file, out, at)
     }
+
+    /// Cut the file to `len` bytes: a temporary file someone else shortened (tests only).
+    #[cfg(test)]
+    pub(super) fn cut(&self, len: u64) {
+        self.file.set_len(len).expect("set_len");
+    }
 }
 
 fn folder() -> std::path::PathBuf {
