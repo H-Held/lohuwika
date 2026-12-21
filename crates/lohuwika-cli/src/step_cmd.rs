@@ -52,6 +52,8 @@ pub(crate) struct Runs<'a> {
     pub save: &'a [String],
     /// `-o`; empty: standard output.
     pub output: &'a str,
+    /// `--record none` (LoHuWiKa#196): no CSV, only the measurement tables and statistics.
+    pub record_none: bool,
     /// `--jobs`; `None`: the allowed cores.
     pub jobs: Option<usize>,
     /// `--threads` (one run): used only with one job.
@@ -212,6 +214,22 @@ impl Runs<'_> {
         simulation.settings.max_steps = self.max_steps;
         simulation.settings.threads = threads.unwrap_or(0);
         let mut warning = String::new();
+        if self.record_none {
+            let measured = crate::record_cmd::run(&simulation, &mut warning);
+            print_warnings(&mut d.text, "", &warning);
+            match measured {
+                Ok(m) => d.outcomes = m.outcomes,
+                Err(crate::record_cmd::Failed::Refused((code, _), line)) => {
+                    let _ = writeln!(d.text, "{line}");
+                    d.failed = Some(code);
+                }
+                Err(crate::record_cmd::Failed::Run(e)) => {
+                    let failed = simulation_failed(&mut d.text, self.netlist, &e);
+                    return stopped(d, &failed);
+                }
+            }
+            return d;
+        }
         let ran = simulation
             .circuit
             .run_table_with_warning(&simulation.settings, &mut warning);
@@ -328,6 +346,9 @@ impl Runs<'_> {
         out: &mut dyn Write,
         err: &mut dyn Write,
     ) -> Result<(), RunOutcome> {
+        if self.record_none {
+            return Ok(());
+        }
         if self.output.is_empty() {
             let _ = out.write_all(csv);
         } else if std::fs::write(self.output, csv).is_err() {
@@ -598,6 +619,7 @@ mod tests {
             libraries: &[],
             save: &[],
             output: "",
+            record_none: false,
             jobs: Some(1),
             threads: None,
         };
