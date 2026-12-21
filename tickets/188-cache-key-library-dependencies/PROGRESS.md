@@ -1,6 +1,6 @@
 # 188 - Progress
 
-Updated: 2026-12-21 12:10 UTC
+Updated: 2026-12-21 12:35 UTC
 
 ## State
 
@@ -10,7 +10,7 @@ folders. `library_lines` skips directory links. docs/api/cache.md, CHANGELOG upd
 
 ## Next step
 
-Full run, eval, merge.
+Full fast run running (build slow, shared machine). Then eval, merge.
 
 ## Decisions and assumptions
 
