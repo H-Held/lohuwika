@@ -1,10 +1,10 @@
 # 186 - Results moved to the temporary file: a failed read gives zeros instead of NaN
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (error path, tests)
 - Task: none
 - Requested by: cleanup 184 (review)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/186-spill-read-error-gives-zeros
 - Merge into: dev

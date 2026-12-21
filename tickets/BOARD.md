@@ -84,7 +84,7 @@ counts.
 | 177 | [Parts report use outside their defined range (damage, malfunction) as an error](177-part-limit-errors/rd.md) | blocked | hard | - | dev | 070 (rating check on `dev`) |
 | 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | ready | expert | - | dev | none (032, 036 done) |
 | 185 | [`--thin`: tolerance without the absolute 1e-6 of the documentation](185-thin-absolute-floor/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 186 | [Results moved to the temporary file: a failed read gives zeros instead of NaN](186-spill-read-error-gives-zeros/rd.md) | ready | easy | - | dev | none |
+| 186 | [Results moved to the temporary file: a failed read gives zeros instead of NaN](186-spill-read-error-gives-zeros/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 187 | [`run --reuse` of a file with `.tran` start: measurements differ without error](187-reuse-with-tran-start-wrong-measurements/rd.md) | ready | medium | - | dev | none (008 done) |
 | 188 | [Cache key misses part library dependencies outside the `--library` folder](188-cache-key-library-dependencies/rd.md) | ready | medium | - | dev | none |
 | 189 | [Cache entries readable only by the user](189-cache-entries-private/rd.md) | ready | easy | - | dev | none |
