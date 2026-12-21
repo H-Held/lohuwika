@@ -1,15 +1,16 @@
 # 186 - Progress
 
-Updated: 2026-12-21 07:50 UTC
+Updated: 2026-12-21 09:00 UTC
 
 ## State
 
-Started. Read rd.md, eval.md, `table.rs`, `spill.rs`, `pack.rs`.
+Fix done (`5164773`): `file_bytes` gives `None` on a failed or short read -> NaN rows (also
+in `Clone`: empty packed block); `unpacked` wants all bytes used. Doc: `docs/api/table-file.md`,
+"Memory during the run". Tests failed before the fix (`69a4f69`): zero buffer gave 300 zeros; cut file gave real-looking values in block 2.
 
 ## Next step
 
-Tests that fail on `dev`: truncated temporary file (C1), zero buffer of a real block (C2).
-Then fix in `file_bytes` and `unpacked`.
+Full test run, clippy, then merge.
 
 ## Decisions and assumptions
 
@@ -26,6 +27,8 @@ Then fix in `file_bytes` and `unpacked`.
 
 | Command | Result (summary line) |
 |---|---|
+| `cargo test --release --locked -p lohuwika-core --lib -- sim::circuit` | ok. 45 passed; 0 failed |
+| suite50 `same` dev `787012a` vs branch, `--threads 2` | same: 50 of 50 equal |
 
 ## Test changes
 
