@@ -121,3 +121,4 @@
 | 208 | Cleanup after 204, 205, 206, 207, 186, 190, 185, 189 | done | 2026-12-21 | dev | [SUMMARY](208-cleanup/SUMMARY.md) |
 | 188 | Cache key misses part library dependencies outside the `--library` folder | done | 2026-12-21 | dev | [SUMMARY](188-cache-key-library-dependencies/SUMMARY.md) |
 | 187 | `run --reuse` of a file with `.tran` start: measurements differ without error | done | 2026-12-21 | dev | [SUMMARY](187-reuse-with-tran-start-wrong-measurements/SUMMARY.md) |
+| 191 | Cache: compare the key from the head of a file, not from every block | done | 2026-12-21 | dev | [SUMMARY](191-cache-lookup-reads-head-only/SUMMARY.md) |

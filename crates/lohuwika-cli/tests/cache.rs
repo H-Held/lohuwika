@@ -252,6 +252,47 @@ fn damaged_entry_is_simulated_again() {
     assert!(hit(&p.run(&["--cache"]).err));
 }
 
+/// LoHuWiKa#191 R3: a cut entry (end block missing) is found while reading the rows of the hit:
+/// W1460, simulated again, same output.
+#[test]
+fn cut_entry_is_simulated_again() {
+    let p = Project::new(PROJECT);
+    let first = p.run(&["--cache"]);
+    let entry = only_entry(&p);
+    let bytes = fs::read(&entry).expect("entry");
+    fs::write(&entry, &bytes[..bytes.len() - 1]).expect("cut");
+    let r = p.run(&["--cache"]);
+    assert_eq!(
+        r.err,
+        "lohuwika: warning W1460: cache entry damaged, simulated again\ncache: stored\n"
+    );
+    assert_eq!(r.out, first.out);
+    assert!(hit(&p.run(&["--cache"]).err));
+}
+
+/// LoHuWiKa#191 R3: `--reuse` of a file with a damaged block: same error as before, exit 1, no
+/// output file. A fitting file of the same run is taken.
+#[test]
+fn reuse_of_a_damaged_file_is_the_damaged_file_error() {
+    let p = Project::new("");
+    let (bin, csv) = (p.path("old.bin"), p.path("new.csv"));
+    p.run(&["--format", "bin", "-o", &bin]);
+    let mut bytes = fs::read(&bin).expect("file");
+    let at = bytes.len() / 2;
+    bytes[at] ^= 0x40;
+    fs::write(&bin, &bytes).expect("damage");
+    let r = cli(&["run", "--reuse", &bin, "-o", &csv, &p.path("rc.cir")]);
+    assert_eq!(r.code, 1);
+    assert_eq!(
+        r.err,
+        format!("lohuwika: error E1012: {bin}: table file is damaged or incomplete\n")
+    );
+    assert!(!Path::new(&csv).exists());
+    bytes[at] ^= 0x40;
+    fs::write(&bin, &bytes).expect("repair");
+    assert_eq!(p.run(&["--reuse", &bin]).out, p.run(&[]).out);
+}
+
 /// C10: short runs are not stored by default.
 #[test]
 fn short_runs_are_not_stored() {
@@ -360,7 +401,6 @@ fn run_umask_022(p: &Project) {
 }
 
 /// Only cache entry of the project.
-#[cfg(unix)]
 fn only_entry(p: &Project) -> PathBuf {
     let all: Vec<PathBuf> = fs::read_dir(p.cache())
         .expect("cache folder")
