@@ -47,8 +47,8 @@ New in `crates/lohuwika-cli/tests/cache.rs`:
 
 | Command | Result |
 |---|---|
-| `cargo test --release --locked -p lohuwika-cli --test cache` | `test result: ok. 16 passed; 0 failed; 0 ignored` |
-| `cargo test --workspace --release --locked --no-fail-fast` (all time classes, merged state) | sum of `test result` lines: 1738 passed, 4 failed, 14 ignored; the 4 = `lohuwika-layout --test field` c1, c4, c5, c6: `no headless browser` (see Decisions) |
+| `cargo test --release --locked -p lohuwika-cli --test cache` | `test result: ok. 16 passed; 0 failed; 0 ignored`; with 188 merged: `19 passed; 0 failed` |
+| `cargo test --workspace --release --locked --no-fail-fast` (all time classes, state with `dev` incl. 188 merged) | sum of `test result` lines: 1742 passed, 4 failed, 14 ignored (before 188: 1738 passed); the 4 = `lohuwika-layout --test field` c1, c4, c5, c6: `no headless browser` (see Decisions) |
 | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` | pass |
 
 ## Test changes
