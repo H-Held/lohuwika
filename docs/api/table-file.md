@@ -157,6 +157,11 @@ vanishes with the process, also after Ctrl+C or a crash. If the folder is full, 
 stay in RAM. If that runs out too: exit 1,
 `<netlist>: error: out of memory for results at t = <t> s; use --save, --digits or --thin`.
 
+A block the temporary file cannot give back (read error, file shortened) gives `NaN` in every
+value of its rows; the run goes on, the other blocks stay unchanged (LoHuWiKa#186). Never zeros
+or other numbers. No stop with an error: the rest of the result stays usable, and `NaN` marks
+exactly the lost rows.
+
 ## Errors of `convert`
 
 Exit code 1, an existing output file stays unchanged: `not a LoHuWiKa table file`,

@@ -66,7 +66,8 @@ pub struct Table {
 }
 
 impl Clone for Table {
-    /// Blocks of the temporary file become packed blocks in RAM.
+    /// Blocks of the temporary file become packed blocks in RAM; a block the file cannot
+    /// give back becomes an empty packed block, which gives `NaN` rows.
     fn clone(&self) -> Self {
         let blocks = self
             .blocks
@@ -74,7 +75,7 @@ impl Clone for Table {
             .map(|b| match b {
                 Block::File { rows, at, bytes } => Block::Packed {
                     rows: *rows,
-                    bytes: self.file_bytes(*at, *bytes),
+                    bytes: self.file_bytes(*at, *bytes).unwrap_or_default(),
                 },
                 other => other.clone(),
             })
@@ -185,13 +186,12 @@ impl Table {
         true
     }
 
-    fn file_bytes(&self, at: u64, bytes: usize) -> Vec<u8> {
+    /// Bytes of a block in the temporary file; `None` when the read fails or the file is too
+    /// short (LoHuWiKa#186).
+    fn file_bytes(&self, at: u64, bytes: usize) -> Option<Vec<u8>> {
         let mut out = vec![0; bytes];
-        // A read error leaves zeros; `unpack` then refuses them.
-        if let Some(f) = &self.spill {
-            let _ = f.read(at, &mut out);
-        }
-        out
+        self.spill.as_ref()?.read(at, &mut out).ok()?;
+        Some(out)
     }
 
     /// Columns of a full row in this table (time first), when it keeps only some.
@@ -248,7 +248,7 @@ impl Table {
         self.blocks.iter().map(move |b| match b {
             Block::Ram(v) => Cow::Borrowed(&v[..]),
             Block::File { rows, at, bytes } => {
-                let raw = self.file_bytes(*at, *bytes);
+                let raw = self.file_bytes(*at, *bytes).unwrap_or_default();
                 Cow::Owned(unpacked(&mut packer, &raw, *rows, columns))
             }
             Block::Packed { rows, bytes } => {
@@ -312,14 +312,11 @@ impl Table {
 /// Start of the error text when the results fit neither into RAM nor into the temporary file.
 pub const OUT_OF_ROOM: &str = "out of memory for results";
 
-/// Rows of a packed block. A block the system gave back damaged gives `NaN` rows: never
-/// silently other numbers.
+/// Rows of a packed block. A block the system gave back damaged, also one whose bytes are
+/// not all used (LoHuWiKa#186), gives `NaN` rows: never silently other numbers.
 fn unpacked(packer: &mut Packer, raw: &[u8], rows: usize, columns: usize) -> Vec<f64> {
     let mut out = Vec::with_capacity(rows * columns);
-    if packer
-        .unpack(raw, rows, columns, ALL_BITS, &mut out)
-        .is_none()
-    {
+    if packer.unpack(raw, rows, columns, ALL_BITS, &mut out) != Some(raw.len()) {
         out.clear();
         out.resize(rows * columns, f64::NAN);
     }
@@ -471,7 +468,11 @@ mod tests {
             panic!("block 2 not in the file: {:?}", table.blocks[2]);
         };
         assert!(matches!(table.blocks[3], Block::Ram(_)));
-        table.spill.as_ref().expect("file").cut(at + bytes as u64 / 2);
+        table
+            .spill
+            .as_ref()
+            .expect("file")
+            .cut(at + bytes as u64 / 2);
         let lost = 2 * 43_690..3 * 43_690;
         let check = |t: &Table| {
             assert_eq!(t.len(), total);
