@@ -119,3 +119,4 @@
 | 185 | `--thin`: tolerance without the absolute 1e-6 of the documentation | done | 2026-12-21 | dev | [SUMMARY](185-thin-absolute-floor/SUMMARY.md) |
 | 189 | Cache entries readable only by the user | done | 2026-12-21 | dev | [SUMMARY](189-cache-entries-private/SUMMARY.md) |
 | 208 | Cleanup after 204, 205, 206, 207, 186, 190, 185, 189 | done | 2026-12-21 | dev | [SUMMARY](208-cleanup/SUMMARY.md) |
+| 187 | `run --reuse` of a file with `.tran` start: measurements differ without error | done | 2026-12-21 | dev | [SUMMARY](187-reuse-with-tran-start-wrong-measurements/SUMMARY.md) |

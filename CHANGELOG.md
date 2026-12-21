@@ -133,6 +133,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run --reuse`: a `--format bin` file of a run with a `.tran` start above 0 has no
+  key and ends with E1461; before, `.meas` values differed from a new run with exit 0. The
+  file lacks the rows before the start (LoHuWiKa#187). (Z)
 - `run --cache`: new cache entries are readable by the user only (mode 600 on Linux and
   macOS, whatever the umask); an existing folder keeps its rights. Windows: entries inherit
   the folder ACL, documented in docs/api/cache.md (LoHuWiKa#189). (Z)
