@@ -1,6 +1,6 @@
 # 191 - Progress
 
-- State: R2 done (`1c0c` commit "cache key compare reads only the head"), docs, benchmark done.
+- State: R2 done (commit `3b6647e`), docs, benchmark done.
 - Next: merge `origin/dev`, full run, fmt, clippy, merge.
 
 ## R1 measurement (base `3b9ed2b`, first look, 1 run)
