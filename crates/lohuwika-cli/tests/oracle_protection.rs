@@ -12,7 +12,9 @@ const GOLDEN: &str = "`engine-golden/**`";
 /// Text of the section `## Protected files` of `docs/WORKFLOW.md`.
 fn protected_section() -> String {
     let (text, _) = repo_doc("docs/WORKFLOW.md");
-    let start = text.find("\n## Protected files").expect("section Protected files");
+    let start = text
+        .find("\n## Protected files")
+        .expect("section Protected files");
     let rest = &text[start + 1..];
     let end = rest[3..].find("\n## ").map_or(rest.len(), |e| e + 3);
     rest[..end].to_owned()
@@ -60,7 +62,10 @@ fn c5_testing_states_the_oracle_rule() {
     assert!(s.contains("No limit literal in test code"));
     assert_eq!(broken_links(&text, &base), Vec::<String>::new());
     let (workflow, _) = repo_doc("docs/WORKFLOW.md");
-    let docs = [("WORKFLOW.md", workflow.as_str()), ("TESTING.md", text.as_str())];
+    let docs = [
+        ("WORKFLOW.md", workflow.as_str()),
+        ("TESTING.md", text.as_str()),
+    ];
     assert_eq!(broken_anchors(&text, &docs), Vec::<String>::new());
     assert_eq!(broken_anchors(&workflow, &docs), Vec::<String>::new());
 }
