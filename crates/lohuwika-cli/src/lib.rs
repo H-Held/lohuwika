@@ -1308,12 +1308,7 @@ fn simulate(
         timing.solve = begin.elapsed();
         timing.samples = result.samples.len();
     }
-    timing.solver.clone_from(&result.backend);
-    timing.unknowns = result.nodes.len() - 1;
-    timing.accepted = result.accepted;
-    timing.rejected = result.rejected;
-    timing.newton_iterations = result.newton_iterations;
-    timing.threads = result.threads;
+    timing.counters(&result);
     let begin = Instant::now();
     let table = table.unwrap_or_else(|| Table::from_samples(&simulation.shown(&result)));
     let mut options = written.output.clone();

@@ -42,6 +42,9 @@ pub struct Stream {
     /// Columns of node voltages plus one (ground): the first current is at this index.
     nodes: usize,
     items: Vec<Item>,
+    /// Indices of the items that still take rows, ascending: a finished item is not fed again
+    /// (its value is fixed), so a long run costs only the measurements still open.
+    live: Vec<usize>,
 }
 
 impl Stream {
@@ -64,24 +67,29 @@ impl Stream {
                 ),
             ));
         }
-        Ok(Self {
+        let mut stream = Self {
             measures: measures.to_vec(),
             nodes,
-            items: measures.iter().map(|m| Item::new(&m.spec)).collect(),
-        })
+            items: Vec::new(),
+            live: Vec::new(),
+        };
+        stream.restart();
+        Ok(stream)
     }
 
     /// Use one row.
     pub fn push(&mut self, row: &[f64]) {
-        let nodes = self.nodes;
-        for item in &mut self.items {
-            item.feed(row, nodes);
-        }
+        let (nodes, items) = (self.nodes, &mut self.items);
+        self.live.retain(|&k| {
+            items[k].feed(row, nodes);
+            !items[k].done()
+        });
     }
 
     /// Forget every row: the run starts again (another solver or fast level).
     pub fn restart(&mut self) {
         self.items = self.measures.iter().map(|m| Item::new(&m.spec)).collect();
+        self.live = (0..self.items.len()).collect();
     }
 
     /// Outcomes in netlist order, as [`evaluate`](super::evaluate) gives them.
@@ -172,7 +180,8 @@ impl Item {
                 }
             }
             Spec::Step { sig, at, span } => {
-                // As `compute`: windows `[at - span, at]` and `[at, at + span]`, length `to - from`.
+                // As `compute`: windows `[at - span, at]` and `[at, at + span]`, length
+                // `to - from`.
                 let mean =
                     |from: f64, to: f64| (to - from, Window::new(from, to), StatAcc::default());
                 Item::Step {
@@ -197,7 +206,7 @@ impl Item {
             Item::Find { probe, at } => at.feed((time, row_value(probe, row, nodes))),
             Item::Trig { trig, targ } => {
                 for (probe, window, edge) in [trig, targ] {
-                    if edge.found.is_none() {
+                    if edge.found.is_none() && !window.done {
                         let p = (time, row_value(probe, row, nodes));
                         window.feed(p, &mut |q| edge.feed(q));
                     }
@@ -214,6 +223,17 @@ impl Item {
                     window.feed(p, &mut |q| acc.feed(q));
                 }
             }
+        }
+    }
+
+    /// No later row can change the value: [`Item::feed`] would do nothing.
+    fn done(&self) -> bool {
+        let edge_done = |(_, w, e): &(Probe, Window, EdgeAcc)| e.found.is_some() || w.done;
+        match self {
+            Item::Stat { window, .. } => window.done,
+            Item::Find { at, .. } => at.value.is_some(),
+            Item::Trig { trig, targ } => edge_done(trig) && edge_done(targ),
+            Item::Step { before, after, .. } => before.1.done && after.1.done,
         }
     }
 
@@ -760,6 +780,78 @@ mod tests {
         assert_eq!(bits(&s.finish()), bits(&evaluate(&m, &result(&b))));
         // A wrong evaluator is found: the rows of `a` give other values.
         assert_ne!(bits(&streamed(&m, &a)), bits(&evaluate(&m, &result(&b))));
+    }
+
+    /// Cleanup 209: a measurement whose value is fixed takes no more rows; one with an open
+    /// window does. Values stay the bits of `evaluate`.
+    #[test]
+    fn finished_measurements_take_no_more_rows() {
+        let probe = || sig(Probe::Diff(1, 0));
+        let m = [
+            measure(
+                "early",
+                Spec::Stat {
+                    f: Stat::Max,
+                    sig: probe(),
+                    from: 0.0,
+                    to: 1.5,
+                },
+            ),
+            measure(
+                "at",
+                Spec::Find {
+                    sig: probe(),
+                    at: 0.5,
+                },
+            ),
+            measure(
+                "edge",
+                Spec::Trig {
+                    trig: Edge {
+                        sig: probe(),
+                        val: 0.5,
+                        dir: Dir::Rise,
+                        n: 1,
+                    },
+                    targ: Edge {
+                        sig: probe(),
+                        val: 0.5,
+                        dir: Dir::Fall,
+                        n: 1,
+                    },
+                    from: 0.0,
+                    to: 100.0,
+                },
+            ),
+            measure(
+                "open",
+                Spec::Stat {
+                    f: Stat::Avg,
+                    sig: probe(),
+                    from: 0.0,
+                    to: 100.0,
+                },
+            ),
+        ];
+        let rows: Vec<Vec<f64>> = (0..10)
+            .map(|k| vec![f64::from(k), f64::from(k % 2), 0.0, 0.0])
+            .collect();
+        let mut s = Stream::new(&m, 3).expect("streamable");
+        for row in &rows[..4] {
+            s.push(row);
+        }
+        // `early` ended at t = 2, `at` at t = 1, `edge` fell at t = 2; `open` runs on.
+        assert_eq!(s.live, [3]);
+        for row in &rows[4..] {
+            s.push(row);
+        }
+        assert_eq!(s.live, [3]);
+        assert_eq!(bits(&s.finish()), bits(&evaluate(&m, &result(&rows))));
+        // Negative: a restart opens every measurement again.
+        let mut s = Stream::new(&m, 3).expect("streamable");
+        s.push(&rows[0]);
+        s.restart();
+        assert_eq!(s.live, [0, 1, 2, 3]);
     }
 
     #[test]

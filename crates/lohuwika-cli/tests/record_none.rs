@@ -7,9 +7,8 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use support::{cli, Run, Scratch, SOLVERS};
+use support::{cli, Run, Scratch, ROOT, SOLVERS};
 
-const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 const DOC: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../docs/api/measurements.md"
@@ -316,6 +315,64 @@ fn options_that_need_the_rows_are_usage_errors() {
     assert!(r
         .err
         .starts_with("lohuwika: error: option --record needs all or none\n"));
+}
+
+/// Cleanup 209: `--digits` and `--events`, the two options of the list in `run_command` that
+/// `options_that_need_the_rows_are_usage_errors` does not name.
+#[test]
+fn digits_and_events_are_usage_errors_with_record_none() {
+    let mut s = Scratch::new();
+    let path = s.write("rc.cir", ALL_FUNCTIONS);
+    let file = s.path("events.txt");
+    let file = file.to_string_lossy();
+    for (extra, option) in [
+        (vec!["--digits", "8"], "--digits"),
+        (vec!["--events", &file], "--events"),
+    ] {
+        let mut args = vec!["run", &path, "--record", "none"];
+        args.extend(extra);
+        let r = cli(&args);
+        assert_eq!(r.code, 2, "{option}");
+        assert_eq!(
+            r.err,
+            format!(
+                "lohuwika: error: {option} cannot be used with --record none\n\
+                 Run 'lohuwika --help' for usage.\n"
+            )
+        );
+        assert!(r.out.is_empty(), "{option}");
+        assert!(!Path::new(file.as_ref()).exists());
+    }
+    // Positive: the same values are fine without `--record none`.
+    let r = cli(&["run", &path, "--digits", "8"]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert!(r.out.starts_with("time,"));
+}
+
+/// Cleanup 209: `--cache` with `--record none` says that the cache is off and stores nothing;
+/// the rest of standard error and the exit code are those of `--record none` alone.
+#[test]
+fn cache_is_off_with_record_none() {
+    let mut s = Scratch::new();
+    let path = s.write("rc.cir", ALL_FUNCTIONS);
+    s.write(
+        "rc.lohuwika.toml",
+        "[simulation]\ncache_min_seconds = 0\ncache_dir = \"cache\"\n",
+    );
+    let plain = cli(&["run", &path, "--record", "none"]);
+    let cached = cli(&["run", &path, "--record", "none", "--cache"]);
+    assert_eq!(cached.code, plain.code, "{}", cached.err);
+    assert_eq!(
+        cached.err,
+        format!("cache: off for --record none\n{}", plain.err)
+    );
+    assert!(cached.out.is_empty());
+    assert!(!s.path("cache").exists(), "no cache folder");
+    // Negative check of the check: a normal run with `--cache` does store.
+    let stored = cli(&["run", &path, "--cache"]);
+    assert_eq!(stored.code, 0, "{}", stored.err);
+    assert!(s.path("cache").is_dir());
+    let _ = std::fs::remove_dir_all(s.path("cache"));
 }
 
 #[test]

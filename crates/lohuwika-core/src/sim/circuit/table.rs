@@ -4,7 +4,7 @@
 
 use super::compiled::{self, Stop};
 use super::pack::{Packer, ALL_BITS};
-use super::spill::{self, free_ram, RamUse, SpillFile};
+use super::spill::{self, free_above_reserve, RamUse, SpillFile};
 use super::transient::{self, Rows};
 use super::{Circuit, Sample, Settings, SimResult};
 use crate::error::{Error, Result};
@@ -193,7 +193,9 @@ impl Table {
             },
             None => {
                 self.no_file = true;
-                if free_ram().is_some_and(|free| free < LAST_RAM + self.bytes.len() as u64) {
+                if free_above_reserve()
+                    .is_some_and(|free| free < LAST_RAM + self.bytes.len() as u64)
+                {
                     return false;
                 }
                 Block::Packed {
