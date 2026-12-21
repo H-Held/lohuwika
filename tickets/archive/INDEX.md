@@ -124,3 +124,4 @@
 | 191 | Cache: compare the key from the head of a file, not from every block | done | 2026-12-21 | dev | [SUMMARY](191-cache-lookup-reads-head-only/SUMMARY.md) |
 | 196 | Pass/fail mode: measurements while running, no waveform | done | 2026-12-21 | dev | [SUMMARY](196-record-pass-fail/SUMMARY.md) |
 | 194 | Memory budget `--max-ram` | done | 2026-12-21 | dev | [SUMMARY](194-max-ram-budget/SUMMARY.md) |
+| 209 | Cleanup after 188, 187, 191, 196, 194 | done | 2026-12-21 | dev | [SUMMARY](209-cleanup/SUMMARY.md) |

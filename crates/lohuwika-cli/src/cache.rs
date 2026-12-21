@@ -4,10 +4,11 @@
 //!
 //! The key is one text of everything that decides the values: logical netlist lines (includes
 //! expanded, comments, spaces, title and output-only directives left out), files of the part
-//! libraries and of their dependencies, every [`Settings`] field, `.tran` start, engine version and a checksum of the
-//! running program. The file name holds only a hash of it; a hit compares the whole text, so a
-//! hash collision gives a miss, never a wrong result. Entries are binary tables
-//! (`LHWKTAB2`, docs/api/table-file.md) with the key and the counters of the run.
+//! libraries and of their dependencies, every [`Settings`] field, `.tran` start, engine
+//! version and a checksum of the running program. The file name holds only a hash of it; a
+//! hit compares the whole text, so a hash collision gives a miss, never a wrong result.
+//! Entries are binary tables (`LHWKTAB2`, docs/api/table-file.md) with the key and the
+//! counters of the run.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -356,9 +357,16 @@ enum Refused {
     Damaged(String),
 }
 
+impl Refused {
+    /// A read or check error of the file.
+    fn damaged(e: io::Error) -> Self {
+        Self::Damaged(e.to_string())
+    }
+}
+
 /// Read `path` if its key is `key`.
 fn load(path: &Path, key: &str) -> Result<Loaded, Refused> {
-    let damaged = |e: io::Error| Refused::Damaged(e.to_string());
+    let damaged = Refused::damaged;
     let file = fs::File::open(path).map_err(damaged)?;
     let length = file.metadata().map_err(damaged)?.len();
     load_from(io::BufReader::new(file), length, key)
@@ -367,7 +375,7 @@ fn load(path: &Path, key: &str) -> Result<Loaded, Refused> {
 /// Read the table file `input` of `length` bytes if its key is `key`. The key is compared from
 /// the head alone; the blocks are read and checked once, only for a fitting key (LoHuWiKa#191).
 fn load_from<R: io::Read + io::Seek>(input: R, length: u64, key: &str) -> Result<Loaded, Refused> {
-    let damaged = |e: io::Error| Refused::Damaged(e.to_string());
+    let damaged = Refused::damaged;
     let table = AnyTable::open_head(input, length).map_err(damaged)?;
     let Some(extra) = table.extra() else {
         return Err(Refused::NoKey);

@@ -792,11 +792,8 @@ impl<R: Read + Seek> AnyTable<R> {
     ///
     /// # Errors
     /// As [`Stored::open`] and [`Packed::open`].
-    pub(crate) fn open(mut input: R, length: u64) -> io::Result<Self> {
-        if magic(&mut input)? == Some(*MAGIC2) {
-            return Packed::open(input, length).map(Self::V2);
-        }
-        Stored::open(input, length).map(Self::V1)
+    pub(crate) fn open(input: R, length: u64) -> io::Result<Self> {
+        Self::by_magic(input, length, Packed::open)
     }
 
     /// Open a table file of `length` bytes by its magic; a version 2 file with
@@ -804,9 +801,18 @@ impl<R: Read + Seek> AnyTable<R> {
     ///
     /// # Errors
     /// As [`Stored::open`] and [`Packed::open_head`].
-    pub(crate) fn open_head(mut input: R, length: u64) -> io::Result<Self> {
+    pub(crate) fn open_head(input: R, length: u64) -> io::Result<Self> {
+        Self::by_magic(input, length, Packed::open_head)
+    }
+
+    /// A version 2 file by its magic opened with `v2`, else a version 1 file.
+    fn by_magic(
+        mut input: R,
+        length: u64,
+        v2: fn(R, u64) -> io::Result<Packed<R>>,
+    ) -> io::Result<Self> {
         if magic(&mut input)? == Some(*MAGIC2) {
-            return Packed::open_head(input, length).map(Self::V2);
+            return v2(input, length).map(Self::V2);
         }
         Stored::open(input, length).map(Self::V1)
     }
