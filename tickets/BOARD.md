@@ -92,10 +92,6 @@ counts.
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 202 | [Fast mode: oscillators and resonators do not drift](202-fast-mode-oscillator-drift/rd.md) | ready | medium | - | dev | none |
 | 209 | [Cleanup after 188, 187, 191, 196, 194](209-cleanup/rd.md) | ready | medium | - | dev | none |
-| 210 | [`method=gear` with a `pulse` source: step limit on a plain RC](210-gear-pulse-step-limit/rd.md) | ready | hard | - | dev | none |
-| 211 | [Cache hit slower than a new run: entry read at 70 MB/s](211-cache-hit-read-speed/rd.md) | ready | medium | - | dev | none |
-| 212 | [Program checksum: 40 MB hashed on every run that builds a key](212-engine-checksum-per-run/rd.md) | ready | medium | - | dev | none |
-| 213 | [`cache_min_seconds` counts the cache lookup as run time](213-cache-min-seconds-lookup-time/rd.md) | ready | easy | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | ready | medium | - | dev | none 
 | 211 | [Physics invariant tests and manufactured solutions](211-physics-invariant-tests/rd.md) | ready | expert | - | dev | none 
 | 212 | [Generic models with exact target values](212-generic-model-exact-targets/rd.md) | ready | hard | - | dev | none 
@@ -111,6 +107,10 @@ counts.
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | ready | expert | - | dev | none |
 | 224 | [Bug: step collapse with opamp, 2.5 µH wiring and 50 nF strip capacitance](224-step-collapse-opamp-lc/rd.md) | ready | hard | - | dev | none |
+| 225 | [`method=gear` with a `pulse` source: step limit on a plain RC](225-gear-pulse-step-limit/rd.md) | ready | hard | - | dev | none |
+| 226 | [Cache hit slower than a new run: entry read at 70 MB/s](226-cache-hit-read-speed/rd.md) | ready | medium | - | dev | none |
+| 227 | [Program checksum: 40 MB hashed on every run that builds a key](227-engine-checksum-per-run/rd.md) | ready | medium | - | dev | none |
+| 228 | [`cache_min_seconds` counts the cache lookup as run time](228-cache-min-seconds-lookup-time/rd.md) | ready | easy | - | dev | none |
 
 ## Releases
 
@@ -130,7 +130,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 216 to 222: gaps from the Lichtmodul v1.3 part library (Henry, 2026-12-21). Covered by open tickets, no new ticket: L1, L2, L21, L22 by 177 (`[[limits]]`, pin limits, differential and common-mode, lower LED bound); L4, L5, L13 by 011 (curves, loads, noise); L18 by 064 (`.dc`). L14, L20, B1, B2 are project-library items.
 - **Priority (Henry, 2026-12-21): 210 to 215 right after cleanup 209, before all other tickets. Order: 213 (merge early) → 210 → 211, 212, 214, 215.** Test rebuild (audit audit `2026-12-21`): 210 mutation yardstick first; 211, 212 maths/physics oracles; 213 protects `tests/oracle/`, `engine-golden/` (merge early, 211, 212, 214 write there); 214 cross-check of TC-137-1; 215 nightly C++ differential, KiCad DRC, skip check. Old tests replaced only after 210 shows new ones catch ≥ as many mutants.
 - 209: cleanup, due (5 tickets merged since 208). Takes priority over new feature tickets.
-- 210 to 213: found by 196 and 191 (2026-12-21). 210: gear with pulse source hits the step limit. 211, 212: cache speed, measure first. 213: `cache_min_seconds` includes the lookup. 211, 212, 213 share `cache.rs`: merge early.
+- 225 to 228: found by 196 and 191 (2026-12-21). 225: gear with pulse source hits the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
 - 185 to 191: found by cleanup 184 (2026-12-18). Bugs: 185 (`--thin` without 1e-6), 186 (failed spill read gives zeros), 187 (`--reuse` with `.tran` start, wrong `.meas`), 188 (cache key misses library dependencies), 189 (cache entries not private). 190: suite50 tool. 191: cache lookup speed, measure first.
 - 178: PCB copper as a coil (Lucas, 2026-12-17). Shares partial-inductance formulas with 049.

@@ -1,4 +1,4 @@
-# 210 - `method=gear` with a `pulse` source: step limit on a plain RC
+# 225 - `method=gear` with a `pulse` source: step limit on a plain RC
 
 - Status: ready
 - Difficulty: hard (cause unknown, step control)
@@ -6,7 +6,7 @@
 - Requested by: ticket 196 (found while testing)
 - Locked by: none
 - Base: dev
-- Branch: ticket/210-gear-pulse-step-limit
+- Branch: ticket/225-gear-pulse-step-limit
 - Merge into: dev
 - Needs: none
 - Related: 196

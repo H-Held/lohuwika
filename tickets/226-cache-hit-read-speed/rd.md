@@ -1,4 +1,4 @@
-# 211 - Cache hit slower than a new run: entry read at 70 MB/s
+# 226 - Cache hit slower than a new run: entry read at 70 MB/s
 
 - Status: ready
 - Difficulty: medium (performance, measure first)
@@ -6,7 +6,7 @@
 - Requested by: ticket 191 (found while measuring)
 - Locked by: none
 - Base: dev
-- Branch: ticket/211-cache-hit-read-speed
+- Branch: ticket/226-cache-hit-read-speed
 - Merge into: dev
 - Needs: none
 - Related: 166, 191

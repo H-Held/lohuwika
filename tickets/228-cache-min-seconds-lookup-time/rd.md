@@ -1,4 +1,4 @@
-# 213 - `cache_min_seconds` counts the cache lookup as run time
+# 228 - `cache_min_seconds` counts the cache lookup as run time
 
 - Status: ready
 - Difficulty: easy (timer position, tests)
@@ -6,7 +6,7 @@
 - Requested by: ticket 191 (found while measuring)
 - Locked by: none
 - Base: dev
-- Branch: ticket/213-cache-min-seconds-lookup-time
+- Branch: ticket/228-cache-min-seconds-lookup-time
 - Merge into: dev
 - Needs: none
 - Related: 166, 191
