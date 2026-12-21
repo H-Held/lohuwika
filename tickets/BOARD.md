@@ -91,7 +91,7 @@ counts.
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | - | dev | 030 |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 202 | [Fast mode: oscillators and resonators do not drift](202-fast-mode-oscillator-drift/rd.md) | ready | medium | - | dev | none |
-| 209 | [Cleanup after 188, 187, 191, 196, 194](209-cleanup/rd.md) | ready | medium | - | dev | none |
+| 209 | [Cleanup after 188, 187, 191, 196, 194](209-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | ready | medium | - | dev | none 
 | 211 | [Physics invariant tests and manufactured solutions](211-physics-invariant-tests/rd.md) | ready | expert | - | dev | none 
 | 212 | [Generic models with exact target values](212-generic-model-exact-targets/rd.md) | ready | hard | - | dev | none 
