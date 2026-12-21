@@ -92,6 +92,12 @@ counts.
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 202 | [Fast mode: oscillators and resonators do not drift](202-fast-mode-oscillator-drift/rd.md) | ready | medium | - | dev | none |
 | 209 | [Cleanup after 188, 187, 191, 196, 194](209-cleanup/rd.md) | ready | medium | - | dev | none |
+| 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | ready | medium | - | dev | none 
+| 211 | [Physics invariant tests and manufactured solutions](211-physics-invariant-tests/rd.md) | ready | expert | - | dev | none 
+| 212 | [Generic models with exact target values](212-generic-model-exact-targets/rd.md) | ready | hard | - | dev | none 
+| 213 | [Protect test oracle folders](213-protect-test-oracles/rd.md) | ready | easy | - | dev | none 
+| 214 | [Independent cross-check of the 4 golden cases of TC-137-1](214-golden-crosscheck-tc137/rd.md) | ready | hard | - | dev | none 
+| 215 | [Nightly reference jobs and CI check for silent skips](215-nightly-reference-jobs/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
@@ -107,6 +113,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 210 to 215: test rebuild (Henry, 2026-12-21, audit `2026-12-21`): 210 mutation yardstick first; 211, 212 maths/physics oracles; 213 protects `tests/oracle/`, `engine-golden/` (merge early, 211, 212, 214 write there); 214 cross-check of TC-137-1; 215 nightly C++ differential, KiCad DRC, skip check. Old tests replaced only after 210 shows new ones catch ≥ as many mutants.
 - 209: cleanup, due (5 tickets merged since 208). Takes priority over new feature tickets.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
 - 185 to 191: found by cleanup 184 (2026-12-18). Bugs: 185 (`--thin` without 1e-6), 186 (failed spill read gives zeros), 187 (`--reuse` with `.tran` start, wrong `.meas`), 188 (cache key misses library dependencies), 189 (cache entries not private). 190: suite50 tool. 191: cache lookup speed, measure first.
