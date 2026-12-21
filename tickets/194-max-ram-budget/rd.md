@@ -1,10 +1,10 @@
 # 194 - Memory budget `--max-ram`
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (option, Windows job limit, measurement)
 - Task: none
 - Requested by: Dennis (2026-12-18, performance order: resources, recording, parallel runs)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/194-max-ram-budget
 - Merge into: dev

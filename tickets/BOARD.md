@@ -85,7 +85,7 @@ counts.
 | 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | ready | expert | - | dev | none (032, 036 done) |
 | 191 | [Cache: compare the key from the head of a file, not from every block](191-cache-lookup-reads-head-only/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
-| 194 | [Memory budget `--max-ram`](194-max-ram-budget/rd.md) | ready | medium | - | dev | none |
+| 194 | [Memory budget `--max-ram`](194-max-ram-budget/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 195 | [Recording only the signals of the checks, and a time window](195-record-checks-window/rd.md) | ready | medium | - | dev | none |
 | 196 | [Pass/fail mode: measurements while running, no waveform](196-record-pass-fail/rd.md) | ready | hard | - | dev | none |
 | 197 | [Keep only failed runs, ring buffer around the failure](197-record-on-fail-ring/rd.md) | blocked | hard | - | dev | 196 |
