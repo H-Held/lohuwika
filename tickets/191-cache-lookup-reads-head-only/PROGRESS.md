@@ -54,3 +54,4 @@ session scratchpad only.
 - `cargo test --release --locked -p lohuwika-cli --lib -- cache:: table_file::`: 20 passed.
 - `key_compare_reads_the_head_and_a_hit_reads_once` with `AnyTable::open` in `load_from`
   (state before): FAILED, `89444 of 89436 bytes read for another key`.
+- 2026-12-21 15:35: full fast run still compiling test targets (load average 7, 2 jobs).
