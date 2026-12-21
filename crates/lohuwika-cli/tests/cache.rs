@@ -294,6 +294,63 @@ fn unwritable_cache_folder_is_a_warning() {
     fs::set_permissions(&ro, fs::Permissions::from_mode(0o755)).expect("writable");
 }
 
+/// Mode bits of `path` (rights only).
+#[cfg(unix)]
+fn mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    fs::metadata(path).expect("metadata").permissions().mode() & 0o777
+}
+
+/// Run the built binary with `--cache` under umask 022 (usual default: files 644).
+#[cfg(unix)]
+fn run_umask_022(p: &Project) {
+    let out = std::process::Command::new("sh")
+        .args(["-c", "umask 022; exec \"$0\" run --cache \"$1\""])
+        .arg(env!("CARGO_BIN_EXE_lohuwika"))
+        .arg(p.path("rc.cir"))
+        .output()
+        .expect("run lohuwika under sh");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{err}");
+    assert_eq!(err, "cache: stored\n");
+}
+
+/// Only cache entry of the project.
+fn only_entry(p: &Project) -> PathBuf {
+    let all: Vec<PathBuf> = fs::read_dir(p.cache())
+        .expect("cache folder")
+        .map(|e| e.expect("entry").path())
+        .collect();
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert!(all[0].extension().is_some_and(|x| x == "bin"), "{all:?}");
+    all[0].clone()
+}
+
+/// LoHuWiKa#189 C1: under umask 022 a new entry is readable by the user only (600), a new
+/// folder too (700). Mode bits are checked by metadata, so this also holds as root.
+#[cfg(unix)]
+#[test]
+fn entries_are_readable_by_the_user_only() {
+    let p = Project::new(PROJECT);
+    run_umask_022(&p);
+    assert_eq!(mode(&p.cache()), 0o700);
+    assert_eq!(mode(&only_entry(&p)), 0o600);
+}
+
+/// LoHuWiKa#189: an existing folder with wider rights keeps them (no change of the user's
+/// folder); entries in it still get 600, no temporary file stays.
+#[cfg(unix)]
+#[test]
+fn existing_wide_folder_keeps_its_rights_entries_stay_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let p = Project::new(PROJECT);
+    fs::create_dir(p.cache()).expect("folder");
+    fs::set_permissions(p.cache(), fs::Permissions::from_mode(0o755)).expect("mode");
+    run_umask_022(&p);
+    assert_eq!(mode(&p.cache()), 0o755);
+    assert_eq!(mode(&only_entry(&p)), 0o600);
+}
+
 /// C13: no cache for co-simulation.
 #[test]
 fn no_cache_for_co_simulation() {
