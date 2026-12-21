@@ -1,8 +1,7 @@
 # 191 - Progress
 
-- State: R2 implemented (uncommitted at time of writing, then committed). Unit tests pass.
-  Integration tests and A/B benchmark running.
-- Next: benchmark base vs branch (interleaved, median of 5), full run, merge.
+- State: R2 done (`1c0c` commit "cache key compare reads only the head"), docs, benchmark done.
+- Next: merge `origin/dev`, full run, fmt, clippy, merge.
 
 ## R1 measurement (base `3b9ed2b`, first look, 1 run)
 
@@ -17,6 +16,27 @@ Load average about 2.5 (two other agents building).
 | `engine()` (40 MB binary): `--format bin` minus CSV run, tiny netlist | 0.057 s | per run that builds a key |
 
 Median of 5, interleaved with the branch: see "Benchmark".
+
+## Benchmark (release, median of 5, A B A B interleaved, page cache warm)
+
+Base = `3b9ed2b` (A), branch (B). Each has its own 1 GB entry (other build = other key).
+Load average 3.5 to 3.6 during the run (two other agents building). Script and logs in the
+session scratchpad only.
+
+| Case | Base wall / CPU | Branch wall / CPU |
+|---|---|---|
+| miss with changed line | 1.552 s / 1.547 s | 0.068 s / 0.068 s (4.4 %) |
+| hit, `--save v(n1) -o /dev/null` | 14.366 s / 14.603 s | 14.642 s / 14.928 s (noise, walls 11.9 to 15.2 s both) |
+| `--format bin`, tiny netlist (`engine()` + key) | 0.069 s | 0.069 s |
+| CSV, tiny netlist (no key) | 0.002 s | 0.002 s |
+
+- Miss: the 1 GB read and checksum for the changed line is gone. eval C1 (< 10 %): pass.
+- Hit: no measurable gain. The checksum pass over 1 GB moved from `open` into `rows`; only
+  the second read from the page cache is saved. Bytes read: 1x file + 8 (unit test), was 2x.
+- Branch miss of 0.068 s is mostly `engine()` (0.067 s on a tiny netlist).
+- Seen: a hit of this entry (14 s) is slower than a new run with `--save v(n1)` (6.2 s, base,
+  no cache entry for that path). R9 assumes 300 MB/s; this hit loads at about 70 MB/s
+  (checksum, unpack, rows into the table, `room`). Open point, not in this ticket.
 
 ## Decisions and assumptions
 
