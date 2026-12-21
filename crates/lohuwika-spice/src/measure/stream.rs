@@ -668,7 +668,10 @@ mod tests {
         }
     }
 
-    fn bits(o: &[Outcome]) -> Vec<(String, Option<u64>, Option<u64>, Option<String>)> {
+    /// Name and verdict, bits of value and time, reason.
+    type Bits = (String, Option<u64>, Option<u64>, Option<String>);
+
+    fn bits(o: &[Outcome]) -> Vec<Bits> {
         o.iter()
             .map(|o| {
                 (
