@@ -153,6 +153,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `.options method=gear` with step control: the step grows again after a corner of a source;
+  before, a `pulse` source on a plain RC ended with `maximum step count 3000000 exceeded`
+  (LoHuWiKa#225). Rows of runs with `method=gear` change. (Z)
 - `run --cache` with `--library`: part files, manifests and data files of a library
   dependency outside the `--library` folder are in the cache key; before, a changed part
   there gave a hit with the old result. Directory links in a library folder are no longer
