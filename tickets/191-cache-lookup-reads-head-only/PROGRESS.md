@@ -1,7 +1,7 @@
 # 191 - Progress
 
 - State: R2 done (commit `3b6647e`), docs, benchmark done.
-- Next: merge `origin/dev`, full run, fmt, clippy, merge.
+- Next: full fast run (running, `dev` merged: no change), clippy, merge. fmt: pass.
 
 ## R1 measurement (base `3b9ed2b`, first look, 1 run)
 
