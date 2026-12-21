@@ -345,7 +345,14 @@ fn load(path: &Path, key: &str) -> Result<Loaded, Refused> {
     let damaged = |e: io::Error| Refused::Damaged(e.to_string());
     let file = fs::File::open(path).map_err(damaged)?;
     let length = file.metadata().map_err(damaged)?.len();
-    let table = AnyTable::open(io::BufReader::new(file), length).map_err(damaged)?;
+    load_from(io::BufReader::new(file), length, key)
+}
+
+/// Read the table file `input` of `length` bytes if its key is `key`. The key is compared from
+/// the head alone; the blocks are read and checked once, only for a fitting key (LoHuWiKa#191).
+fn load_from<R: io::Read + io::Seek>(input: R, length: u64, key: &str) -> Result<Loaded, Refused> {
+    let damaged = |e: io::Error| Refused::Damaged(e.to_string());
+    let table = AnyTable::open_head(input, length).map_err(damaged)?;
     let Some(extra) = table.extra() else {
         return Err(Refused::NoKey);
     };
@@ -881,6 +888,101 @@ mod tests {
         )) {
             assert!(free.is_some_and(|f| f > 0), "{free:?}");
         }
+    }
+
+    /// Reader that counts the bytes read (LoHuWiKa#191).
+    struct Counted<'a> {
+        inner: io::Cursor<&'a [u8]>,
+        read: u64,
+    }
+
+    impl io::Read for Counted<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let n = self.inner.read(buf)?;
+            self.read += n as u64;
+            Ok(n)
+        }
+    }
+
+    impl io::Seek for Counted<'_> {
+        fn seek(&mut self, to: io::SeekFrom) -> io::Result<u64> {
+            self.inner.seek(to)
+        }
+    }
+
+    /// An entry of `rows` rows with the key `key`, as [`Store::write`] writes it.
+    fn entry(key: &str, rows: usize) -> Vec<u8> {
+        let r = SimResult {
+            nodes: vec!["0".into(), "a".into()],
+            currents: Vec::new(),
+            samples: (0..rows)
+                .map(|k| lohuwika_core::sim::circuit::Sample {
+                    time: k as f64 * 1e-9,
+                    volts: vec![0.0, (k % 997) as f64 * 1e-3],
+                    amps: Vec::new(),
+                })
+                .collect(),
+            ..SimResult::default()
+        };
+        let t = Table::from_samples(&r);
+        let output = Output {
+            format: Format::Binary,
+            extra: Some(extra(key, "x.cir", &t, "", Duration::from_secs(1))),
+            ..Output::default()
+        };
+        let mut bytes = Vec::new();
+        table_file::write(&t, f64::NEG_INFINITY, &output, None, &mut bytes).expect("memory");
+        bytes
+    }
+
+    /// Bytes `load_from` reads of `bytes` for `key`, and its outcome.
+    fn read_for(bytes: &[u8], key: &str) -> (u64, Result<Loaded, Refused>) {
+        let mut input = Counted {
+            inner: io::Cursor::new(bytes),
+            read: 0,
+        };
+        let loaded = load_from(&mut input, bytes.len() as u64, key);
+        (input.read, loaded)
+    }
+
+    /// LoHuWiKa#191 R2: another key is found from the head; a hit reads every byte once.
+    #[test]
+    fn key_compare_reads_the_head_and_a_hit_reads_once() {
+        let bytes = entry("key one", 50_000);
+        let length = bytes.len() as u64;
+        let (read, loaded) = read_for(&bytes, "key two");
+        assert!(matches!(loaded, Err(Refused::Changed(ref l)) if l == "key two"));
+        assert!(read < 4096, "{read} of {length} bytes read for another key");
+        let (read, loaded) = read_for(&bytes, "key one");
+        let loaded = loaded.ok().expect("hit");
+        assert_eq!(loaded.table.rows().count(), 50_000);
+        // 8 bytes of magic, then the file once.
+        assert_eq!(read, length + 8);
+    }
+
+    /// LoHuWiKa#191 R3: a damaged block of a fitting entry is still found (W1460 in
+    /// `lookup`); a damaged key text too, also for another key.
+    #[test]
+    fn damage_is_found_from_the_head_or_while_reading_the_rows() {
+        let bytes = entry("key one", 50_000);
+        let damaged = "table file is damaged or incomplete";
+        let refused = |b: &[u8], key: &str| match read_for(b, key).1 {
+            Err(Refused::Damaged(why)) => why,
+            Err(Refused::Changed(l)) => format!("changed: {l}"),
+            Err(Refused::NoKey) => "no key".to_owned(),
+            Ok(_) => "loaded".to_owned(),
+        };
+        let mut block = bytes.clone();
+        let at = block.len() / 2;
+        block[at] ^= 0x40;
+        assert_eq!(refused(&block, "key one"), damaged);
+        assert_eq!(refused(&bytes[..bytes.len() - 1], "key one"), damaged);
+        // Key text: 24 bytes fixed part, then header, then checksum and text.
+        let head = u32::from_le_bytes(bytes[12..16].try_into().expect("4")) as usize;
+        let mut text = bytes.clone();
+        text[24 + head + 8] ^= 0x40;
+        assert_eq!(refused(&text, "key one"), damaged);
+        assert_eq!(refused(&text, "key two"), damaged);
     }
 
     /// C9: two circuits with the same file name: each gets its own result.
