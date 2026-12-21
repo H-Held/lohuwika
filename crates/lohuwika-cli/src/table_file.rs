@@ -553,7 +553,8 @@ impl<R: Read> Stored<R> {
     }
 }
 
-/// An opened version 2 table (LoHuWiKa#165): every block was read and checked once.
+/// An opened version 2 table (LoHuWiKa#165). [`Packed::open`] checked every block once;
+/// [`Packed::open_head`] only the head, then [`Packed::rows`] checks the blocks (LoHuWiKa#191).
 pub(crate) struct Packed<R> {
     input: R,
     header: String,
@@ -563,6 +564,8 @@ pub(crate) struct Packed<R> {
     bits: u32,
     /// Offset of the first block.
     first: u64,
+    /// Bytes of the file.
+    length: u64,
 }
 
 impl<R: Read + Seek> Packed<R> {
@@ -572,7 +575,20 @@ impl<R: Read + Seek> Packed<R> {
     /// # Errors
     /// `InvalidData` with a message for a file that is no complete table, else the error of the
     /// reader.
-    pub(crate) fn open(mut input: R, length: u64) -> io::Result<Self> {
+    pub(crate) fn open(input: R, length: u64) -> io::Result<Self> {
+        let mut table = Self::open_head(input, length)?;
+        let mut blocks = table.blocks(true)?;
+        while blocks.skip()? {}
+        table.input.seek(SeekFrom::Start(table.first))?;
+        Ok(table)
+    }
+
+    /// Check only the head of a version 2 file of `length` bytes: fixed part, header, key and
+    /// result text with its checksum (LoHuWiKa#191). The blocks are checked by [`Packed::rows`].
+    ///
+    /// # Errors
+    /// As [`Packed::open`], for the head only.
+    pub(crate) fn open_head(mut input: R, length: u64) -> io::Result<Self> {
         let mut fixed = [0; FIXED];
         if length < FIXED as u64 {
             return Err(damaged());
@@ -608,36 +624,14 @@ impl<R: Read + Seek> Packed<R> {
             let text = String::from_utf8(raw.split_off(8)).map_err(|_| damaged())?;
             extra = Some(text.trim_end_matches(' ').to_owned());
         }
-        let first = FIXED as u64 + head + extra_len;
-        let mut at = first;
-        let mut rows = 0_u64;
-        let mut bytes = Vec::new();
-        loop {
-            let (n, size, sum) = read_block_head(&mut input, at, length).ok_or_else(damaged)?;
-            at += BLOCK_HEAD as u64;
-            bytes.resize(size, 0);
-            input.read_exact(&mut bytes)?;
-            at += size as u64;
-            if fnv(&bytes) != sum {
-                return Err(damaged());
-            }
-            if n == 0 {
-                let total = <[u8; 8]>::try_from(&bytes[..]).map_err(|_| damaged())?;
-                if u64::from_le_bytes(total) != rows || at != length {
-                    return Err(damaged());
-                }
-                break;
-            }
-            rows += u64::from(n);
-        }
-        input.seek(SeekFrom::Start(first))?;
         Ok(Self {
             input,
             header,
             extra,
             columns,
             bits: digits_to_bits(digits),
-            first,
+            first: FIXED as u64 + head + extra_len,
+            length,
         })
     }
 
@@ -649,7 +643,8 @@ impl<R: Read + Seek> Packed<R> {
     ) -> io::Result<()> {
         writeln!(out, "{}", self.header.trim_end())?;
         let columns = self.columns;
-        let mut blocks = self.blocks()?;
+        // Checked by `open`.
+        let mut blocks = self.blocks(false)?;
         let mut rows = Vec::new();
         loop {
             let more = blocks.next(&mut rows)?;
@@ -663,13 +658,15 @@ impl<R: Read + Seek> Packed<R> {
         }
     }
 
-    /// Every row in order to `row` (LoHuWiKa#166). The blocks were checked by `open`.
+    /// Every row in order to `row` (LoHuWiKa#166), checking every block and the end block as
+    /// [`Packed::open`] does, in the same pass (LoHuWiKa#191). Rows of a block are given only
+    /// after its check; rows before a damaged block are given.
     ///
     /// # Errors
-    /// The error of the reader, or `InvalidData` for a block that does not unpack.
+    /// The error of the reader, or `InvalidData` for a damaged block or end block.
     pub(crate) fn rows(mut self, row: &mut dyn FnMut(&[f64])) -> io::Result<()> {
         let columns = self.columns;
-        let mut blocks = self.blocks()?;
+        let mut blocks = self.blocks(true)?;
         let mut values = Vec::new();
         while blocks.next(&mut values)? {
             values.chunks_exact(columns).for_each(&mut *row);
@@ -678,8 +675,8 @@ impl<R: Read + Seek> Packed<R> {
         Ok(())
     }
 
-    /// The blocks from the first one on.
-    fn blocks(&mut self) -> io::Result<Blocks<'_, R>> {
+    /// The blocks from the first one on; `check`: compare checksums and the end block.
+    fn blocks(&mut self, check: bool) -> io::Result<Blocks<'_, R>> {
         self.input.seek(SeekFrom::Start(self.first))?;
         Ok(Blocks {
             input: &mut self.input,
@@ -687,6 +684,10 @@ impl<R: Read + Seek> Packed<R> {
             bits: self.bits,
             packer: Packer::default(),
             bytes: Vec::new(),
+            at: self.first,
+            length: self.length,
+            rows: 0,
+            check,
         })
     }
 
@@ -708,20 +709,47 @@ struct Blocks<'a, R> {
     bits: u32,
     packer: Packer,
     bytes: Vec<u8>,
+    /// Offset of the next block.
+    at: u64,
+    length: u64,
+    /// Rows of the blocks read so far.
+    rows: u64,
+    /// Compare checksums and the end block.
+    check: bool,
 }
 
 impl<R: Read> Blocks<'_, R> {
-    /// Append the rows of the next block to `values`; `false` at the end block.
-    fn next(&mut self, values: &mut Vec<f64>) -> io::Result<bool> {
-        let mut head = [0; BLOCK_HEAD];
-        self.input.read_exact(&mut head)?;
-        let n = u32::from_le_bytes([head[0], head[1], head[2], head[3]]) as usize;
-        let size = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
+    /// Read the next block into `bytes`; its rows, `None` at the end block.
+    fn read(&mut self) -> io::Result<Option<usize>> {
+        let (n, size, sum) =
+            read_block_head(self.input, self.at, self.length).ok_or_else(damaged)?;
+        self.at += (BLOCK_HEAD + size) as u64;
         self.bytes.resize(size, 0);
         self.input.read_exact(&mut self.bytes)?;
-        if n == 0 {
-            return Ok(false);
+        if self.check && fnv(&self.bytes) != sum {
+            return Err(damaged());
         }
+        if n == 0 {
+            let total = <[u8; 8]>::try_from(&self.bytes[..]).map_err(|_| damaged())?;
+            if self.check && (u64::from_le_bytes(total) != self.rows || self.at != self.length) {
+                return Err(damaged());
+            }
+            return Ok(None);
+        }
+        self.rows += u64::from(n);
+        Ok(Some(n as usize))
+    }
+
+    /// Check the next block without unpacking it; `false` at the end block.
+    fn skip(&mut self) -> io::Result<bool> {
+        Ok(self.read()?.is_some())
+    }
+
+    /// Append the rows of the next block to `values`; `false` at the end block.
+    fn next(&mut self, values: &mut Vec<f64>) -> io::Result<bool> {
+        let Some(n) = self.read()? else {
+            return Ok(false);
+        };
         self.packer
             .unpack(&self.bytes, n, self.columns, self.bits, values)
             .ok_or_else(damaged)?;
@@ -745,6 +773,14 @@ fn read_block_head<R: Read>(input: &mut R, at: u64, length: u64) -> Option<(u32,
     Some((n, size as usize, sum))
 }
 
+/// The first 8 bytes of `input`, if it has 8; `input` is back at its start.
+fn magic<R: Read + Seek>(input: &mut R) -> io::Result<Option<[u8; 8]>> {
+    let mut magic = [0; 8];
+    let n = input.read(&mut magic)?;
+    input.seek(SeekFrom::Start(0))?;
+    Ok((n == 8).then_some(magic))
+}
+
 /// A table file of either version.
 pub(crate) enum AnyTable<R> {
     V1(Stored<R>),
@@ -757,11 +793,20 @@ impl<R: Read + Seek> AnyTable<R> {
     /// # Errors
     /// As [`Stored::open`] and [`Packed::open`].
     pub(crate) fn open(mut input: R, length: u64) -> io::Result<Self> {
-        let mut magic = [0; 8];
-        let n = input.read(&mut magic)?;
-        input.seek(SeekFrom::Start(0))?;
-        if n == 8 && &magic == MAGIC2 {
+        if magic(&mut input)? == Some(*MAGIC2) {
             return Packed::open(input, length).map(Self::V2);
+        }
+        Stored::open(input, length).map(Self::V1)
+    }
+
+    /// Open a table file of `length` bytes by its magic; a version 2 file with
+    /// [`Packed::open_head`] (LoHuWiKa#191).
+    ///
+    /// # Errors
+    /// As [`Stored::open`] and [`Packed::open_head`].
+    pub(crate) fn open_head(mut input: R, length: u64) -> io::Result<Self> {
+        if magic(&mut input)? == Some(*MAGIC2) {
+            return Packed::open_head(input, length).map(Self::V2);
         }
         Stored::open(input, length).map(Self::V1)
     }
@@ -940,6 +985,73 @@ mod tests {
             let e = converted(&b).expect_err("changed byte");
             assert_eq!(e.to_string(), damaged, "byte {at}");
         }
+    }
+
+    /// All rows of a packed file through `open_head` and `rows` (LoHuWiKa#191).
+    fn rows_after_head(bin: &[u8]) -> io::Result<Vec<f64>> {
+        let AnyTable::V2(t) = AnyTable::open_head(io::Cursor::new(bin), bin.len() as u64)? else {
+            panic!("version 2 expected");
+        };
+        let mut values = Vec::new();
+        t.rows(&mut |r| values.extend_from_slice(r))?;
+        Ok(values)
+    }
+
+    #[test]
+    fn rows_after_the_head_give_every_value() {
+        let t = table(10_000);
+        let bin = Output {
+            format: Format::Binary,
+            extra: Some("key".to_owned()),
+            ..Output::default()
+        };
+        let (packed, _) = written(&t, &bin);
+        let all: Vec<f64> = t.rows().flat_map(|r| r.into_owned()).collect();
+        let values = rows_after_head(&packed).expect("valid");
+        assert!(values
+            .iter()
+            .map(|v| v.to_bits())
+            .eq(all.iter().map(|v| v.to_bits())));
+    }
+
+    /// LoHuWiKa#191: `open_head` reads no block; `rows` finds every damage `open` finds.
+    #[test]
+    fn rows_after_the_head_refuse_damaged_blocks() {
+        let bin = Output {
+            format: Format::Binary,
+            extra: Some("key".to_owned()),
+            ..Output::default()
+        };
+        let (packed, _) = written(&table(10_000), &bin);
+        let damaged = "table file is damaged or incomplete";
+        let head = u32::from_le_bytes(packed[12..16].try_into().expect("4")) as usize;
+        let extra = u32::from_le_bytes(packed[20..24].try_into().expect("4")) as usize;
+        let first = FIXED + head + extra;
+        let end = packed.len() - BLOCK_HEAD - 8;
+        // Head of the first block, one byte of its data, a byte of the last data block, the end
+        // block (rows and count), a cut file.
+        let mut cases: Vec<Vec<u8>> = [first, first + BLOCK_HEAD + 100, end - 1, end, end + 20]
+            .iter()
+            .map(|&at| {
+                let mut b = packed.clone();
+                b[at] ^= 0x10;
+                b
+            })
+            .collect();
+        cases.push(packed[..packed.len() - 1].to_vec());
+        cases.push(packed[..first].to_vec());
+        for (i, b) in cases.iter().enumerate() {
+            let opened = AnyTable::open_head(io::Cursor::new(b), b.len() as u64);
+            assert!(opened.is_ok(), "case {i}: head is fine");
+            let e = rows_after_head(b).expect_err("damaged");
+            assert_eq!(e.to_string(), damaged, "case {i}");
+            assert_eq!(converted(b).expect_err("damaged").to_string(), damaged);
+        }
+        // A changed byte of the key text is found by `open_head` itself.
+        let mut b = packed.clone();
+        b[FIXED + head + 8] ^= 0x10;
+        let e = AnyTable::open_head(io::Cursor::new(&b), b.len() as u64).err();
+        assert_eq!(e.map(|e| e.to_string()).as_deref(), Some(damaged));
     }
 
     #[test]

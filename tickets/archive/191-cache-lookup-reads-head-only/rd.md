@@ -1,10 +1,10 @@
 # 191 - Cache: compare the key from the head of a file, not from every block
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (performance, measure first)
 - Task: none
 - Requested by: cleanup 184 (review)
-- Locked by: dennisclaude1
+- Locked by: -
 - Base: dev
 - Branch: ticket/191-cache-lookup-reads-head-only
 - Merge into: dev
