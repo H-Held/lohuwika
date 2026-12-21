@@ -32,10 +32,13 @@ ringing and EMI.
     (shoelace, mm²), perimeter (mm). Works before routing.
   - `routed`: path along real tracks, arcs and vias of the board between
     consecutive pads (shortest path on copper of the net, Dijkstra on track
-    graph). Zone (pour) of the net counts as a direct straight connection on
-    its layer (assumed). Area of the 2D projection, length, via count. If a
-    pair is not connected on copper: `routed` is `null` plus finding
-    `pads <a> and <b> not connected on copper`.
+    graph). Two consecutive pads of the same footprint on different nets
+    (current passes through the part: capacitor, FET, IC) are joined by a
+    straight segment between the pad centres: no copper needed, no finding,
+    no via (assumed). Zone (pour) of the net counts as a direct straight
+    connection on its layer (assumed). Area of the 2D projection, length, via
+    count. If any other pair is not connected on copper: `routed` is `null`
+    plus finding `pads <a> and <b> not connected on copper`.
 - R3: Estimated inductance per loop: equivalent circle with same area,
   `L = µ0 · R · (ln(8R/a) − 2)`, `R = sqrt(A/π)`, `a` = half the narrowest
   track width in the loop (placement: config `default_width_mm`, default
@@ -69,3 +72,4 @@ ringing and EMI.
 
 - 2026-12-08: Henry: loops for chosen parts or nets, in groups, saved in config, rerun and compare.
 - (assumed) Circle formula as estimate. Good for trend (bigger or smaller), not for absolute value. Docs say so.
+- 2026-12-21: a real loop changes the net inside a part, so no copper joins those two pads; without the straight through-part segment `routed` is always `null`. Same-net pairs still need copper. C2: one removed edge leaves the other three as a path, so both tracks of one pad are removed.

@@ -33,12 +33,15 @@ redrawing.
   kept as comments with note `* not supported by lohuwika: <line>`.
 - R5: Net names from `FLAG`; ground `0`.
 - R6: The produced netlist runs with `lohuwika run` for the test circuits.
+  Encodings read: UTF-8, UTF-16LE, else Windows-1252 (assumed). Micro sign
+  `µ` (U+00B5, also U+03BC) in values and directives is written as `u`.
 
 ## Edge cases and errors
 
 - Symbol without pin table and without `.asy`: `error E1100: symbol '<name>' at (<x>, <y>): no pin data; put <name>.asy next to the file or use --symbols`, exit 1, no output file.
 - Pin not on any wire end or other pin: warning `pin <ref>.<n> at (<x>, <y>) unconnected`.
-- File not UTF-8 or UTF-16LE (LTspice writes both): `error E1101: <file>: unknown text encoding`, exit 1.
+- File not UTF-8, UTF-16LE or Windows-1252 (for example bytes undefined in
+  Windows-1252 such as 0x81 in a non-UTF-8 file): `error E1101: <file>: unknown text encoding`, exit 1.
 - Not an `.asc` (no `Version` line): `error E1102: <file>: not an LTspice schematic`, exit 1.
 - Unknown orientation: `error E1103: <file> line <n>: unknown orientation '<o>'`, exit 1.
 
@@ -54,3 +57,4 @@ redrawing.
 
 - 2026-12-09: Pin positions of standard symbols as own table of coordinates; no LTspice file is copied (assumed).
 - 2026-12-09: Error range E1100–E1109 (assumed).
+- 2026-12-21: LTspice files often contain `µ`, older ones in Windows-1252; the number parser takes ASCII suffixes only (`expr/number.rs`).

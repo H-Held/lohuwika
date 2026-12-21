@@ -1,4 +1,4 @@
-# 067 - Pole-zero analysis `.pz` and loop gain
+# 067 - Pole-zero analysis `.pz`
 
 - Status: blocked
 - Difficulty: expert (generalised eigenvalue problem, numerics of near-cancelling roots)
@@ -15,20 +15,17 @@
 
 ## Goal
 
-Stability of control loops and power supplies: poles, zeros, phase margin.
+Stability of linear circuits: poles and zeros. Loop gain and margins: 239.
 
 ## Requirements
 
 - R1: `.pz <in+> <in-> <out+> <out-> vol|cur pol|zer|pz`.
 - R2: Poles and zeros as CSV `kind,real_hz,imag_hz` (rad/s / 2π), sorted.
-- R3: Loop gain with `.loop <probe>` (probe element breaks the loop, Middlebrook
-  method): CSV like `.ac`, plus phase margin and gain margin on stderr.
 - R4: Docs `docs/api/pole-zero.md` with method and limits.
 
 ## Edge cases and errors
 
 - Circuit too large for dense eigen solve (> 2000 nodes): `error E1180: .pz: <n> nodes, limit 2000`, exit 1.
-- No crossing of 0 dB in loop gain: margins printed as `none`, exit 0.
 - Unknown node: `error E1181: .pz: unknown node '<n>'`, exit 1.
 
 ## Affected areas
@@ -37,9 +34,10 @@ Stability of control loops and power supplies: poles, zeros, phase margin.
 
 ## Out of scope
 
-- Symbolic transfer functions.
+- Symbolic transfer functions. Loop gain (239).
 
 ## Decisions and assumptions
 
+- 2026-12-21: split (Henry: his AI decides which tickets to split). Loop gain: 239. Reason: other method (AC solver, no eigenvalues), useful on its own.
 - 2026-12-21: error range E1180 to E1189. Codes moved from E1074 (taken by `--record none`) and E1076 (197).
 - 2026-12-09: Dense QZ algorithm, limit 2000 nodes (assumed).

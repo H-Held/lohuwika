@@ -15,7 +15,7 @@ part.
 | C3 | R2 | negative | `--checks foo` | exit 2, `error E1421: unknown live check 'foo'` |
 | C4 | R3 | positive | `--netlist` with `[[live.param]]` trace resistance, `--mc 100`; make the trace longer | new `mc_stats` with higher mean drop |
 | C5 | R3 | negative | `[[live.param]]` element `R99` | exit 1, `error E1422: live param element 'R99' not in netlist` |
-| C6 | R4 | positive | two moves 100 ms apart during a long MC | lines of the first `board_rev` stop within 200 ms; final lines only for the second |
+| C6 | R4 | positive | two moves 500 ms apart (longer than the 300 ms debounce) while the MC of the first runs longer than 2 s | lines of the first `board_rev` stop within 200 ms after the second change is seen; final lines only for the second |
 | C7 | R4 | negative | single move | its results complete (not cancelled) |
 | C8 | R5 | positive | every line | has `board_rev`, rising |
 | C9 | - | negative | board file locked for 500 ms by the helper | error line with `E1420`, watching continues, next change processed |

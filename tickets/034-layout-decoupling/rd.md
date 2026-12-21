@@ -28,7 +28,8 @@ placement. Far away or large loop = cap barely works at high frequency.
   config (AI use). `--save-config` writes them into the config file.
 - R3: Per entry: `distance_mm` (centre of cap power pad to IC power pin),
   loop via LoHuWiKa#033 (`placement` and `routed`, area, length, vias, L
-  estimate), `rating` `good`, `ok`, `bad`.
+  estimate; cap and IC pin pairs of one footprint are crossed through the
+  part, as #033 R2), `rating` `good`, `ok`, `bad`.
 - R4: Rating defaults: `good` distance ≤ 2.0 mm and routed loop ≤ 10 mm²;
   `ok` distance ≤ 5.0 mm and loop ≤ 30 mm²; else `bad` (assumed values,
   config `[decoupling_rules]`). Unrouted: rating from placement values only,
@@ -56,3 +57,4 @@ placement. Far away or large loop = cap barely works at high frequency.
 
 - 2026-12-08: Henry: AI or human marks decoupling caps; distance and small loop are measured and rated.
 - (assumed) Thresholds of R4 are a start. Changing them in config is allowed and shown in output (`rules: custom`).
+- 2026-12-21: the loop cap → VCC pin → GND pin → cap has no copper through the IC or the cap; it uses the through-part rule of 033 R2, else every entry is `placement only`.

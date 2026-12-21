@@ -22,6 +22,7 @@ cargo build --release --locked
 | C10 | R5 | negative | `... other_parts_detect_wrong_target` | wrong target rejected |
 | C11 | R6 | positive | release, median of 3 | each test ≤ 2 s |
 | C12 | R6 | negative | grep test file | no target number literal outside `tests/oracle/` |
+| C13 | R7 | positive | message of C2 | line has part, case, `param=`, `t=`, `want=`, `got=`, `limit=` |
 
 ## Required tests
 

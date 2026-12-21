@@ -8,7 +8,8 @@ Release build, `CARGO_TARGET_DIR` of its own, idle machine for timings.
 
 | # | Req | Kind | Step | Pass when |
 |---|---|---|---|---|
-| C1 | R1 | positive | to be written after the decision | - |
+| C1 | R1 | positive | to be written when GPU work is decided | - |
+| C2 | R1 | negative | `--gpu` on a machine without GPU | error, no silent CPU fallback |
 
 ## Required tests
 

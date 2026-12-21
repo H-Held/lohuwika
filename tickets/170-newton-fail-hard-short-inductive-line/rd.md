@@ -9,7 +9,7 @@
 - Branch: ticket/170-newton-fail-hard-short-inductive-line
 - Merge into: dev
 - Needs: none
-- Related: 160
+- Related: 160, 169, 223 (assumed same Newton damping; diagnose together)
 - Decision: none
 - Version impact: Z
 
@@ -46,3 +46,7 @@ Measured 2026-12-17 on `a8a37ee` (same code as `d02ca2d`), Windows native build.
 
 Reference ngspice 44.2, TMAX 2 ns: `short_no_trip` max v(drain) 73.6 V, max shunt current 233 A;
 `long_line_1pct` max v(drain) 26.2 V, max shunt current 0.39 A. ngspice changes spike currents with TMAX, so treat them as approximate.
+
+## Decisions and assumptions
+
+- 2026-12-21: C1 named ngspice TMAX 0.5 ns without values; it now uses the values recorded in "Findings" (TMAX 2 ns, the max step of the netlists). C2 got the recorded values.

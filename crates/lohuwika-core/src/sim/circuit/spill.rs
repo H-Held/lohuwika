@@ -125,9 +125,10 @@ fn folder() -> std::path::PathBuf {
     std::env::temp_dir()
 }
 
-/// Bytes the samples may still take in RAM. `None`: unknown.
-pub(super) fn free_ram() -> Option<u64> {
-    os::available().map(|free| free.saturating_sub(RESERVE))
+/// [`free_room`] minus [`RESERVE`]: bytes packed blocks may still take in RAM when the
+/// temporary file is full. `None`: unknown.
+pub(super) fn free_above_reserve() -> Option<u64> {
+    free_room().map(|free| free.saturating_sub(RESERVE))
 }
 
 fn temporary_name() -> String {

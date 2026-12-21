@@ -37,8 +37,8 @@ impl Record {
     }
 }
 
-/// Usage error of `run --record none` with an option that writes a file or needs the
-/// rows: `-o` is E1074, the others a plain usage error. `None`: no conflict.
+/// The first given option of `given` that `run --record none` refuses (it writes a file or
+/// needs the rows): a plain usage error. `None`: no conflict. `-o` is checked before (E1074).
 pub(crate) fn conflict(given: &[(bool, &'static str)]) -> Option<&'static str> {
     given.iter().find(|(g, _)| *g).map(|(_, o)| *o)
 }
@@ -124,17 +124,11 @@ pub(crate) fn simulate(
         fast_changed(err, m.ran.fast, m.ran.fallback);
         mode.used = m.ran.fast;
     }
-    let r = &m.ran.result;
     timing.plan = m.ran.plan;
     timing.solve = begin.elapsed().saturating_sub(m.ran.plan);
     timing.samples = m.rows;
     timing.fallback = m.ran.fallback;
-    timing.solver.clone_from(&r.backend);
-    timing.unknowns = r.nodes.len() - 1;
-    timing.accepted = r.accepted;
-    timing.rejected = r.rejected;
-    timing.newton_iterations = r.newton_iterations;
-    timing.threads = r.threads;
+    timing.counters(&m.ran.result);
     if !simulation.power.is_empty() {
         let _ = writeln!(
             err,

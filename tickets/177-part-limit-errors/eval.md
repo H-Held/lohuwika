@@ -29,10 +29,13 @@ limit `v_work`, `malfunction`, `V(p, n)`, min 2 V, `when` pin `en` above 1 V,
 | C16 | R1 | negative | libcheck: `min` 6 V, `max` 5 V | `error E1472: lim_test: limit 'v_max': min must not be above max` |
 | C17 | R1 | negative | libcheck: `effect = "broken"` | E0007, names file and line |
 | C18 | R7 | positive | `lohuwika-libcheck library/`, all reference tests | exit 0; LDO, MOSFET, diode, capacitor have limits |
-| C19 | R7 | negative | electrolytic capacitor with reversed polarity | exit 3, `damage` |
+| C19 | R7 | negative | `generic_capacitor_electrolytic`, 2 V reversed | exit 3, `damage` |
 | C20 | R8 | positive | C1 output with and without `--ratings off`; golden tests | byte-identical; golden unchanged |
 | C21 | R8 | positive | benchmark, median of 5, release build | within R8, recorded in `SUMMARY.md` |
 | C22 | R4 | positive | two instances and one in a subcircuit, all at 10 V | three lines, names `X1`, `X2`, `X3.U1` |
+| C23 | R3 | negative | C2 run, violation data | no row for `v_max` |
+| C24 | R8 | negative | netlist with violations, with and without `--ratings off`: compare step statistics | same accepted and rejected steps (check adds no step) |
+| C25 | R7 | positive | `generic_capacitor_electrolytic`, 5 V in correct polarity | exit 0, no violation |
 
 ## Required tests
 

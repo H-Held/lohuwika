@@ -43,6 +43,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   a hit, while the rows load. Miss with `cache: miss, changed:` line against a 1 GB entry
   1.552 s to 0.068 s; hit unchanged. A file with another key and a damaged block now gives
   the miss line or E1460 instead of W1460 or the damaged-file error (LoHuWiKa#191). (Z)
+- Cleanup after 188, 187, 191, 196, 194: one table file dispatch, one counter helper of
+  `--timing`, docs, two tests of `--record none`; no behaviour change, suite50 outputs
+  byte-identical (LoHuWiKa#209). (Z)
 - `lohuwika run --thin` faster, CSV byte-identical: output phase of 2 million rows 0.119 s
   to 0.091 s, and 2.67 s to 1.96 s for a smooth signal. Cleanup after 204 to 207, 186, 190,
   185, 189: one helper of the solver team, docs, a test helper only on Unix; no behaviour

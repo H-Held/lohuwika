@@ -1,6 +1,6 @@
 # 221 - Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage
 
-- Status: ready
+- Status: blocked
 - Difficulty: expert (new device model, Newton stability at switching, reference data)
 - Task: none
 - Requested by: Henry
@@ -8,8 +8,8 @@
 - Base: dev
 - Branch: ticket/221-vdmos
 - Merge into: dev
-- Needs: none
-- Related: 216 (charge elements), 218 (temperature), 223 (Newton failure with a power FET)
+- Needs: LoHuWiKa#216 (charge element `Q(V)` in the engine, for R3), LoHuWiKa#223 (commutation Newton fix, for R6)
+- Related: 218 (temperature)
 - Decision: none
 - Version impact: Y
 
@@ -23,14 +23,17 @@ VDMOS parameters, so old models of `bauteile.lib` can be used 1:1. Source: gap l
 ## Requirements
 
 - R1: `.model <name> VDMOS (...)` with at least ngspice parameters `vto kp lambda rd rs rg cgdmin cgdmax a cgs cjo is n bv rb`
-  and leakage `idss` (or ngspice name, documented). Unknown parameter: existing model-parameter error.
+  and for leakage `rds` (drain-source shunt) and `ksubthres` (weak inversion). Unknown parameter: existing model-parameter error.
 - R2: Output characteristic Id(Vds) for 3 Vgs and transfer Id(Vgs) match an
   ngspice VDMOS run of the same model (offline CSV with version and command in
   the test folder) ≤ 1e-6 relative.
 - R3: Gate charge: constant gate current into a VDMOS with drain load shows
   the Miller plateau; Qg total matches ngspice ≤ 2 %.
 - R4: Body diode conducts reverse current as diode with `is n rb`.
-- R5: Below threshold: Id at Vgs = 0, Vds = 48 V equals `idss` rule ≤ 1e-9 relative.
+- R5: Below threshold: drain current at Vgs = 0, Vds = 48 V and the slope of
+  log(Id) over Vgs match an ngspice run of the same model ≤ 1 % relative, after
+  subtracting GMIN·Vds on both sides. Defaults as ngspice: `ksubthres` 0.1,
+  `rds` 1e15 Ohm.
 - R6: Switching transient (inductive load, freewheel diode, 80 kHz) runs to
   the end without Newton failure.
 - R7: Docs: netlist subset in `crates/README.md`, `docs/api/`.
@@ -54,3 +57,5 @@ VDMOS parameters, so old models of `bauteile.lib` can be used 1:1. Source: gap l
 - 2026-12-21: ngspice VDMOS parameter names, so old models work (assumed).
 - 2026-12-21: ngspice reference generated offline, CI does not need ngspice (same rule as 214).
 - 2026-12-21: codes E0540, E0541 free on 2026-12-21 (assumed).
+- 2026-12-21: `Needs` 216 and 223: R3 needs the charge element, R6 the Newton fix.
+- 2026-12-21: `idss` removed: ngspice has no such VDMOS parameter (source `vdmos.c`), so old models could not use it. ngspice describes leakage with `rds`, `ksubthres` and body diode `is`.

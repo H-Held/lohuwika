@@ -172,7 +172,8 @@ impl Item {
                 }
             }
             Spec::Step { sig, at, span } => {
-                // As `compute`: windows `[at - span, at]` and `[at, at + span]`, length `to - from`.
+                // As `compute`: windows `[at - span, at]` and `[at, at + span]`, length
+                // `to - from`.
                 let mean =
                     |from: f64, to: f64| (to - from, Window::new(from, to), StatAcc::default());
                 Item::Step {

@@ -78,14 +78,14 @@ compiled solver of 162.
 
 ## Edge cases and errors
 
-Codes E0320-E0329 and W0320 reserved (assumed). Text format as in LoHuWiKa#010. Exit codes: E-errors 1, success 0.
+Codes E0320-E0329 and W0320 reserved (assumed). Text format as in LoHuWiKa#010. Exit codes: E0321 (option value) 2, other E-errors 1, success 0.
 
 - E0320 `steady: probe '<p>' not found` (before the run starts, exit 1, no CSV).
 - E0321 `steady: --steady-cycles must be at least 2` ; `--steady-tol` <= 0: `steady: --steady-tol must be > 0`.
 - W0320 `steady: no recurring pattern on '<p>': <n> rising edges, <2*cycles+1> needed` printed at the end when the watched signal has too few edges (DC circuit, no clock net); run result and exit code stay as without the option (0), status `no_pattern`.
 - `--steady-stop` without `--steady`: usage error `--steady-stop needs --steady`.
 - A signal that never settles (growing oscillation): `not_settled` at the end, exit 0, message of R4.
-- Probe with fewer than 3 edges before the end: `no_pattern`.
+- Probe with fewer than `2*cycles+1` rising edges before the end: `no_pattern` and W0320.
 
 ## Affected areas
 
@@ -105,3 +105,6 @@ Codes E0320-E0329 and W0320 reserved (assumed). Text format as in LoHuWiKa#010. 
 - 2026-12-03: also `auto` mode and generic metrics (TASKS.md ENG-12 only names clock-net edges; Henry asked for recurring electrical patterns) (assumed).
 - 2026-12-03: defaults `tol` 1e-3, `abstol` 1e-6, `cycles` 3 (assumed).
 - 2026-12-03: no-pattern case is a warning, not an error (a valid run must not fail because of an optional diagnostic) (assumed; TASKS.md only says "clear message").
+- 2026-12-21: one edge rule: `no_pattern` below `2*cycles+1` rising edges (7 by default), as W0320, C7 and C20 state.
+- 2026-12-21: limit of R3: it compares neighbouring periods only. With a time constant tau much longer than the period T, `settled` comes while the value is still about (last change)*tau/T from the final value. Document this in the rustdoc of `PatternReport`; LoHuWiKa#031 and LoHuWiKa#173 must not treat `settled` as the final value.
+- 2026-12-21: invalid option values give exit 2 like every other option (`--jobs 0`: E1052, exit 2).

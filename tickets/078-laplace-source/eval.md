@@ -22,6 +22,9 @@
 | C12 | - | negative | order 25 | exit 1, `E1123` |
 | C13 | R5 | positive | link check docs | valid |
 | C14 | R5 | negative | temp copy with broken link | check fails |
+| C15 | R4 | positive | `laplace=1/(1+s*1u)^20`, 1 V step, max step 10 ns | v(out) at 20 µs = 1 − e^(−20)·Σ_{k<20} 20^k/k! = 0.530 ±0.5 % |
+| C16 | R4 | negative | curve check of C1 fed the solution with τ = 1.01 ms | rejected |
+| C17 | R1 | negative | `E1 out 0 laplace=1/(1+s)` (no control nodes, no input expression) | exit 1, parse error names `E1`, no CSV |
 
 ## Required tests
 

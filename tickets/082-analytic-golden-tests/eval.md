@@ -16,6 +16,7 @@
 | C6 | R4 | negative | grep module for `speed_medium`/`speed_slow` | none (fast class) |
 | C7 | R5 | positive | `docs/TESTING.md` | module and rule listed, link valid |
 | C8 | R5 | negative | temp copy with broken link | link check fails |
+| C9 | R1 | negative | temp removal of one required case from the module; run the test that compares the case names with the R1 list | fails and names the missing case |
 
 ## Required tests
 

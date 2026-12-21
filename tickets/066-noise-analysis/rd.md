@@ -44,3 +44,5 @@ Output and input-referred noise of amplifiers and filters.
 
 - 2026-12-21: error range E1170 to E1179. Codes moved from E1073 (taken by `--record none`) and E1075 (197).
 - 2026-12-09: Temperature 27 °C default, `.temp` respected (assumed).
+- 2026-12-21: C1 needs a current source as input, else the resistor is shorted. With a current input `inoise` is in A/√Hz; column name unchanged (assumed).
+- 2026-12-21: C3 checked a current density in a voltage column: onoise = sqrt(2qI)·rd, rd = 0.02585/1e-3 = 25.85 Ohm.

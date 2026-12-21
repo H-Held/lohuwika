@@ -29,12 +29,13 @@ Messages seen (`.ic v(rail)=24 v(ledp)=24`, `uic`, max step `0.5n`, `reltol=1e-3
 
 ## Requirements
 
-- R1: Repro netlists K1–K4 and the project parts they use (`generic_nfet_60v_25a`,
-  `generic_diode_200v_1a`, `generic_led_strip_2000k`) in
-  `crates/lohuwika-cli/tests/data/regress_223/` (parts are Henry's project files).
+- R1: Repro netlists K1–K4 (`repro/cir/`) and the project part library
+  (`repro/lib/`) in `crates/lohuwika-cli/tests/data/regress_223/` (parts are
+  Henry's project files).
 - R2: K1–K4 run to their end time, exit 0, within 60 s each (release).
-- R3: Result of K1 at the end of 3 periods: LED current and rail voltage
-  match an ngspice run (offline CSV) within 1 %.
+- R3: K1 `.meas` results (window 188.5 to 201 us) match the ngspice values of
+  `repro/ERGEBNIS.md` within 1 %: `iled` 1.120 A, `vdsmax` 24.90 V, `vgmax`
+  11.69 V.
 - R4: Cause found and written in `SUMMARY.md` (which element and why).
 - R5: The diagnostic variants (no `uic`, FET as 0.02 Ω, no diode) also run.
 
@@ -56,3 +57,4 @@ Messages seen (`.ic v(rail)=24 v(ledp)=24`, `uic`, max step `0.5n`, `reltol=1e-3
 - 2026-12-21: repro files (K1–K4 netlists, project parts, ngspice values in `ERGEBNIS.md`) in `repro/` of this ticket (Henry). Builder copies them to the test data folder of R1.
 
 - 2026-12-21: time limit 60 s per case = medium class (assumed).
+- 2026-12-21: no ngspice CSV exists; R3 and C4 use the values of `repro/ERGEBNIS.md` (no rail voltage recorded there). The ngspice netlists differ in method and part models; 1 % assumed reachable (steady state S24 differs by 0.12 %).

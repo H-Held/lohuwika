@@ -27,6 +27,8 @@ otherwise. Session `--allow read,edit`, `--confirm=off` for tests.
 | C15 | R7 | negative | Ctrl+Z of a user edit that is not an AI step | no status line is written |
 | C16 | R8 | negative | session `--allow read`, `step_undo(10)` | `permission denied: tool step_undo needs level edit, session has read` |
 | C21 | R8 | positive | session `--allow read,edit`, `--confirm=off`, unlocked item; `step_undo(10)` | undo applied, no permission or lock error |
+| C22 | R4 | negative | user moves the item of step 10 by hand; `step_undo(10)` | error `cannot remove step 10: item <uuid> was changed later by the user`; board unchanged |
+| C23 | R6 | negative | user moves the item of step 8 by hand; `steps_undo_since(6)` | steps 10 and 9 undone, stops at 8 with that conflict error; hand move kept |
 | C17 | R9 | positive | kill `lohuwika-eda` between `pending` line and KiCad commit; restart | step marked `failed`; board unchanged |
 | C18 | R9 | negative | kill after the commit but before `applied` is written; restart | step shown as `failed` but KiCad has the item; restart output names step and warns `step <n> may be applied in KiCad; check the board` |
 | C19 | R1 | negative | log folder read-only, make an edit | `cannot write step log <path>: <reason>`; board unchanged |

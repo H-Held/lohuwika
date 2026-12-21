@@ -16,6 +16,9 @@
 | C6 | R3 | negative | test of C1 with the clamp diode removed from the netlist | `vdmax` check fails |
 | C7 | R6 | negative | `git diff` of `engine-golden/`, default `Settings`, existing tests against base | no change |
 | C8 | R5 | positive | read `SUMMARY.md` | cause and measurement named |
+| C9 | R6 | positive | all existing tests and golden tests | pass |
+| C10 | R5 | negative | the measurement named in `SUMMARY.md`, repeated on the base commit and with the fix | the value named as cause differs; if it is the same, the named cause is rejected |
+| C11 | R1, R2 | positive | Rust test: both netlists, adaptive, `Settings::compiled = false`, `max_steps` 1000000 | both reach 384 us |
 
 ## Required tests
 

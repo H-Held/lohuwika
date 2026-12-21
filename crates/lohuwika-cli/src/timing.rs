@@ -42,6 +42,16 @@ pub(crate) struct Timing {
 }
 
 impl Timing {
+    /// Backend and counters of the run `r`.
+    pub(crate) fn counters(&mut self, r: &lohuwika_core::sim::circuit::SimResult) {
+        self.solver.clone_from(&r.backend);
+        self.unknowns = r.nodes.len() - 1;
+        self.accepted = r.accepted;
+        self.rejected = r.rejected;
+        self.newton_iterations = r.newton_iterations;
+        self.threads = r.threads;
+    }
+
     /// The JSON line on `err`.
     pub(crate) fn write(&self, total: Duration, err: &mut dyn Write) {
         let compute = self.parse + self.plan + self.solve;

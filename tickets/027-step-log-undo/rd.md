@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/027-step-log-undo
 - Merge into: dev
-- Needs: LoHuWiKa#022: PCB edit tools with commit and before/after values; LoHuWiKa#026: event listener (detects user changes and user undo)
+- Needs: LoHuWiKa#022: PCB edit tools with commit and before/after values; LoHuWiKa#026: event stream; 241: events from the fork (client name, user undo)
 - Related: LoHuWiKa#028, eda#004
 - Decision: none
 - Version impact: Y
@@ -39,14 +39,16 @@ touches the same items. Otherwise it is refused with the conflict named.
 - R3: Tool `steps_list(from, to, status)` (level `read`) returns steps with
   status.
 - R4: Tool `step_undo(step)` (level `edit`) applies the inverse of the newest
-  `applied` step as one commit. Older step: refused, see R5.
+  `applied` step as one commit, only if each of its items still equals its
+  `after` value in KiCad (a deleted item must still be absent). Otherwise the
+  conflict error of R5 and nothing changed. Older step: refused, use R5.
 - R5: Tool `step_remove(step)` (level `edit`) removes an older step if no
   later `applied` step has the same item UUID and each of its items still equals
   its `after` value in KiCad. Otherwise error `cannot remove step <n>: item
   <uuid> was changed later by step <m>` or `... by the user`. Nothing changed.
 - R6: Tool `steps_undo_since(step)` undoes all `applied` steps from the newest
-  down to `step`, newest first. It stops at the first failure and reports which
-  steps were undone.
+  down to `step`, newest first, each with the conflict check of R4. It stops at
+  the first failure and reports which steps were undone.
 - R7: If the user undoes a step in KiCad (Ctrl+Z, event `undo` with the
   `commit_id`), the status becomes `undone_by_user`.
 - R8: Edits and undo follow the same rules as LoHuWiKa#022 R4 to R7:
@@ -80,3 +82,4 @@ touches the same items. Otherwise it is refused with the conflict named.
 - 2026-12-03: log must be written even when the activity log (LoHuWiKa#026) is off.
   It is the safety record of AI edits. It contains design data only, stays
   local. (assumed)
+- 2026-12-21: `step_undo` and `steps_undo_since` had no conflict check and could overwrite hand edits; same rule and error text as `step_remove`.

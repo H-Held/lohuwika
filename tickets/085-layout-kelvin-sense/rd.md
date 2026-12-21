@@ -99,3 +99,4 @@ against this rule. Found during layout of Lichtsteuerung v1.3 (4 shunts).
 - 2026-12-09: Henry: Kelvin rule as ticket in LoHuWiKa, "überall einbauen". Split: geometry check here, error in percent from `layout dc` in LoHuWiKa#086.
 - (assumed) `center_tol` 0.15 of edge length and `depth` 0.5 mm: inner-edge middle with normal net tie size. Reversible by config.
 - (assumed) Pair limits 1.0 mm gap, 2.0 mm length difference, 10 mm² area: typical INA layouts in TI app notes stay below. Reversible by config.
+- 2026-12-21: `gap_mm` of the good fixture: lead-in 2.1 mm with mean distance 1.55 mm plus 6.0 mm at 0.5 mm = (2.1 · 1.55 + 6.0 · 0.5) / 8.1 = 0.772 mm (below `max_gap_mm` 1.0; computed, not measured). 0.5 mm is not reachable with taps 4.7 mm apart. R6 unchanged.

@@ -25,6 +25,12 @@ and without plane.
 | C13 | R2 | positive | one drum inductor, ripple 1 A at 500 kHz, victim 5 mm | induced voltage equals the dipole hand value ±20 % |
 | C14 | R4 | negative | board with 3 victim segments | 3 listed (not padded to 10) |
 | C15 | R6 | negative | `--compare` board with itself | `same` |
+| C16 | R3 | positive | `gap_position = outer_leg`, victim 8 mm away | finding `outer_gap` |
+| C17 | R3 | negative | same, victim 15 mm away | no `outer_gap` |
+| C18 | R3 | positive | toroid with `winding_return = outside` | finding `toroid_return_outside` |
+| C19 | R3 | negative | toroid with `winding_return = top` | no `toroid_return_outside` |
+| C20 | R3 | negative | PCB spiral over a solid plane | no `spiral_no_ground` |
+| C21 | R5 | positive | toroid return top vs outside | induced voltage outside / top > 10 |
 
 ## Required tests
 

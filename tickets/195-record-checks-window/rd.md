@@ -34,7 +34,8 @@ runs, regressions and long sweeps a user wants less RAM and I/O: only the signal
 
 ## Affected areas
 
-- `crates/lohuwika-cli/src/lib.rs` (`save_columns`), `table_file.rs`; `crates/lohuwika-core/src/sim/circuit/table.rs`; docs.
+- `crates/lohuwika-cli/src/lib.rs` (`save_columns`; today the full table is kept
+  as soon as `.meas` exists), `record_cmd.rs`, `step_cmd.rs`, `table_file.rs`; `crates/lohuwika-core/src/sim/circuit/table.rs`; docs.
 
 ## Out of scope
 
@@ -43,3 +44,4 @@ runs, regressions and long sweeps a user wants less RAM and I/O: only the signal
 ## Decisions and assumptions
 
 - 2026-12-18: option names `--record` and `--window` instead of one `--output-mode` (each answers one question; assumed).
+- 2026-12-21: R3 needs streaming like 196 when `.meas` is present; half of the table size as limit (assumed).

@@ -27,10 +27,12 @@ charge-conserving. Source: gap list of the Lichtmodul v1.3 part library (Henry, 
   integrated as charge, not as C(V)·dV/dt.
 - R2: `ddt(<expression>)` allowed in branch expressions of parts.
 - R3: Charge conservation: nonlinear `q = c0*v + k*v^3` driven by a periodic
-  source returns to the same charge after each period, |ΔQ| ≤ 1e-12 C over 100
-  periods (trapezoidal).
+  source is integrated as charge: at every accepted point
+  |∫i dt − (q(v(t)) − q(v(t1)))| ≤ 1e-12 C over 100 periods, ∫ by the
+  trapezoid rule on the accepted steps from the first step after the start
+  (t1).
 - R4: Constant `q = C*v` gives the same waveform as a linear capacitor C,
-  ≤ 1e-9 relative, every time point.
+  ≤ 1e-9 relative (plus 1e-12 V or A absolute), every time point.
 - R5: Gate charge check: a part with `Qgs`, `Qgd(Vdg)` driven by a constant gate
   current I shows the Miller plateau; plateau length = Qgd/I within 1 %.
 - R6: Docs: `library/SPEC.md`, `docs/api/library.md`, one example part.
@@ -55,3 +57,4 @@ charge-conserving. Source: gap list of the Lichtmodul v1.3 part library (Henry, 
 - 2026-12-21: exit 1, not 2: `lohuwika --help` defines 1 = netlist or simulation error, 2 = invalid command line. `lohuwika-libcheck` uses 1 for errors found.
 - 2026-12-21: charge element instead of only C(V), because C(V)·dV/dt does not conserve charge (assumed, standard practice).
 - 2026-12-21: codes E0500, E0501 were free on 2026-12-21 (assumed).
+- 2026-12-21: q(v) is a state function, so comparing Q after each period could not fail. Now the integral of the current is compared with q(v). Endpoint `C(v)·ΔV` at T/50 errs by about 1e-10 C per step, far above 1e-12 C (assumed).

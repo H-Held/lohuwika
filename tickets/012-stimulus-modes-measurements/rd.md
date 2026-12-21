@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/012-stimulus-modes-measurements
 - Merge into: dev
-- Needs: LoHuWiKa#011: loads, state machines, breakpoints and noise on `dev`
+- Needs: 229: state machines and breakpoints in the engine on `dev`
 - Related: LoHuWiKa#013 (uses measurement files), 014-017 (use driving quantities)
 - Decision: none
 - Version impact: Y
@@ -48,7 +48,7 @@ measurement files with units, used by LoHuWiKa#013 and by `[[tests.expect]]`.
   (km/h, 600 s, stop-and-go, max 25).
 - R6: Measurement file reader (library `lohuwika-libformat`, section 19 of
   `SPEC.md`): CSV with `# Source:` comment, header `time[s]` or `time[ms]` then
-  columns `name[unit]`. Units: `V mV A mA W mW rad/s rpm N*m mN*m m/s km/h Hz degC K % 1 s ms us`. Values are
+  columns `name[unit]`. Units: `V mV A mA W mW W/m2 rad/s rpm N*m mN*m m/s km/h Hz degC K % 1 s ms us`. Values are
   converted to SI (`rpm` x 2*pi/60 -> rad/s, `km/h` / 3.6, `mV` x 1e-3, ...).
   Time strictly increasing.
 - R7: `[[tests.expect]]` with `file`/`column` accepts the same format and
@@ -92,3 +92,4 @@ Codes E0260-E0289 reserved (assumed).
 - 2026-12-03: name `[[drives]]` and format 0.2 (assumed; needs no decision because 0.1 stays valid).
 - 2026-12-03: random = low-pass filtered white Gaussian, RNG algorithm fixed in code and documented (assumed).
 - 2026-12-03: day profile is synthetic; no measured weather data (licence).
+- 2026-12-21: `W/m2` added to the unit list (spelled exactly so); profile `day_irradiance` needs it.

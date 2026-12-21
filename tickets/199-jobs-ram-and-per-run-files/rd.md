@@ -26,6 +26,9 @@ and one `--timing` record per run.
 - R3: `--timing` with several runs: one record per run plus the sum (today refused).
 - R4: `--max-ram 1G --jobs 12` on a run that needs 400 MB each: at most 2 at once, no out-of-memory.
 
+Cause today: each run ends in `t.into_samples()` (`step_cmd.rs`), so all results
+sit in RAM despite the budget of 194. C1 must fail on the base.
+
 ## Edge cases and errors
 
 - Expected size of one run larger than the budget: one run at a time, notice `notice: --jobs 1 because of --max-ram`.
