@@ -98,6 +98,15 @@ counts.
 | 213 | [Protect test oracle folders](213-protect-test-oracles/rd.md) | ready | easy | - | dev | none 
 | 214 | [Independent cross-check of the 4 golden cases of TC-137-1](214-golden-crosscheck-tc137/rd.md) | ready | hard | - | dev | none 
 | 215 | [Nightly reference jobs and CI check for silent skips](215-nightly-reference-jobs/rd.md) | ready | medium | - | dev | none |
+| 216 | [Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts](216-charge-ddt-nonlinear-capacitance/rd.md) | ready | expert | - | dev | none |
+| 217 | [`generic_opamp`: slew-rate limit and output current limit](217-opamp-slew-output-current/rd.md) | ready | hard | - | dev | none |
+| 218 | [Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters](218-temperature-effects/rd.md) | ready | expert | - | dev | none |
+| 219 | [Pin currents of subcircuit and part instances in the netlist](219-pin-currents-in-netlist/rd.md) | ready | hard | - | dev | none |
+| 220 | [`.meas` on expressions (power, energy)](220-meas-expressions/rd.md) | ready | medium | - | dev | none |
+| 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | ready | expert | - | dev | none |
+| 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
+| 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | draft | expert | - | dev | none |
+| 224 | [Bug: step collapse with opamp, 2.5 µH wiring and 50 nF strip capacitance](224-step-collapse-opamp-lc/rd.md) | draft | hard | - | dev | none |
 
 ## Releases
 
@@ -113,6 +122,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 216 to 222: gaps from the Lichtmodul v1.3 part library (Henry, 2026-12-21). Covered by open tickets, no new ticket: L1, L2, L21, L22 by 177 (`[[limits]]`, pin limits, differential and common-mode, lower LED bound); L4, L5, L13 by 011 (curves, loads, noise); L18 by 064 (`.dc`). L14, L20, B1, B2 are project-library items.
 - **Priority (Henry, 2026-12-21): 210 to 215 right after cleanup 209, before all other tickets. Order: 213 (merge early) → 210 → 211, 212, 214, 215.** Test rebuild (audit audit `2026-12-21`): 210 mutation yardstick first; 211, 212 maths/physics oracles; 213 protects `tests/oracle/`, `engine-golden/` (merge early, 211, 212, 214 write there); 214 cross-check of TC-137-1; 215 nightly C++ differential, KiCad DRC, skip check. Old tests replaced only after 210 shows new ones catch ≥ as many mutants.
 - 209: cleanup, due (5 tickets merged since 208). Takes priority over new feature tickets.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -163,6 +173,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Waiting (and why)
 
+- 223, 224: draft. Repro netlists and project part files of the Lichtmodul run are not in the repository; Henry adds them or allows copying (see `Open before ready`).
 - 194 to 202: performance order of Dennis (2026-12-18), approved by Henry 2026-12-21: Dennis' order stays. 199: ready (194 done). 200: needs 030. 201: `paused`, no GPU for now ([decision](../decisions/closed/2026-12-18-201-gpu-batching.md), Henry 2026-12-21, A); first 198 and 199 on the CPU and measure. 197: ready (196 done).
 - 177: needs 070 (Lucas, 2026-12-17). 070 is `ready`.
 - 172: needs emu#063, emu#064 (light sleep and radio states in the emulator) (Henry, 2026-12-17).

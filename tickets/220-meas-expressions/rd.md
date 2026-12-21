@@ -1,0 +1,48 @@
+# 220 - `.meas` on expressions (power, energy)
+
+- Status: ready
+- Difficulty: medium (expression of signals per time point, reuse of spice_expr)
+- Task: none
+- Requested by: Henry
+- Locked by: none
+- Base: dev
+- Branch: ticket/220-meas-expressions
+- Merge into: dev
+- Needs: none
+- Related: 219 (pin currents)
+- Decision: none
+- Version impact: Y
+
+## Goal
+
+`.meas` takes only one signal. Loss energy ∫ v·i dt needs post-processing in
+Python today. Allow an expression of signals in every `.meas` function. Source: gap list of the Lichtmodul v1.3 part library (Henry, 2026-12-21), item L17.
+
+## Requirements
+
+- R1: `.meas tran <name> <func> {<expression>} [from] [to]` with `func` in
+  `max min avg rms pp integ find`; expression of `v(..)`, `i(..)`, numbers,
+  `+ - * / ^ abs sqrt`.
+- R2: `integ {v(a,b)*i(v1)}` equals the trapezoidal integral of the product of
+  the CSV columns, ≤ 1e-12 relative.
+- R3: Plain signal syntax unchanged (old `.meas` lines give the same output bytes).
+- R4: `docs/api/measurements.md` updated with a power/energy example.
+
+## Edge cases and errors
+
+- Unknown signal in expression: existing unknown-signal error of `.meas` with the name.
+- Division by zero at a time point: `E0530` `.meas <name>: division by zero at t=<s>`, exit 2.
+- Syntax error: existing expression error code of `lohuwika-spice` with column.
+
+## Affected areas
+
+- `crates/lohuwika-cli/` (measure), `crates/lohuwika-spice/` (expression), `docs/api/measurements.md`
+
+## Out of scope
+
+- `.meas ac`, `.meas dc`.
+
+## Decisions and assumptions
+
+- 2026-12-21: braces `{}` mark the expression, like `.param` (assumed).
+- 2026-12-21: code E0530 free on 2026-12-21 (assumed).

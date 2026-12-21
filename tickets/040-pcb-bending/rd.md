@@ -9,7 +9,7 @@
 - Branch: ticket/040-pcb-bending
 - Merge into: dev
 - Needs: LoHuWiKa#032: board reader
-- Related: LoHuWiKa#037 (thermal expansion later)
+- Related: LoHuWiKa#037 (thermal expansion, part of this ticket)
 - Decision: none
 - Version impact: Y
 
@@ -35,7 +35,7 @@ part and warns. Henry: very late ticket.
 
 - Strain limits per part type and their sources.
 - Which loads first (screws only, or also connector).
-- Thermal expansion with LoHuWiKa#037: answered 2026-12-21, see decisions.
+- Thermal expansion with LoHuWiKa#037: yes, part of this ticket (Henry, 2026-12-21).
 
 ## Edge cases and errors
 
@@ -52,4 +52,4 @@ part and warns. Henry: very late ticket.
 ## Decisions and assumptions
 
 - 2026-12-08: Henry: wanted, but as a very late ticket.
-- 2026-12-21: Henry: all strain topics later, together. Thermal expansion (LoHuWiKa#037) is looked at separately first, not part of this ticket for now.
+- 2026-12-21: Henry: thermal expansion belongs to strain. All strain topics (screws, connector, thermal expansion with LoHuWiKa#037) later, together in this ticket.
