@@ -87,7 +87,7 @@ counts.
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
 | 194 | [Memory budget `--max-ram`](194-max-ram-budget/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 195 | [Recording only the signals of the checks, and a time window](195-record-checks-window/rd.md) | ready | medium | - | dev | none |
-| 196 | [Pass/fail mode: measurements while running, no waveform](196-record-pass-fail/rd.md) | ready | hard | - | dev | none |
+| 196 | [Pass/fail mode: measurements while running, no waveform](196-record-pass-fail/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 197 | [Keep only failed runs, ring buffer around the failure](197-record-on-fail-ring/rd.md) | blocked | hard | - | dev | 196 |
 | 198 | [Plan once for all runs of `.step`, `--mc`, `--wc`](198-plan-once-for-runs/rd.md) | ready | hard | - | dev | none |
 | 199 | [`--jobs` limited by the RAM budget, files and timing per run](199-jobs-ram-and-per-run-files/rd.md) | blocked | medium | - | dev | 194 |
