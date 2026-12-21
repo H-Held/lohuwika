@@ -1257,7 +1257,7 @@ fn simulate(
             }
         }
     }
-    if cache::key_for_file(&options, &table) {
+    if cache::key_for_file(&options, &table, simulation.start) {
         // LoHuWiKa#166 R2: a complete binary result can be given to `--reuse`.
         options.extra = file_extra;
     }

@@ -34,7 +34,7 @@ threads = 4                  # cores of one run, or "auto" (docs/api/timing.md);
 | `lohuwika: warning W1460: cache entry damaged, simulated again` | the entry fails its checksums; it is deleted |
 | `lohuwika: warning W1461: cache not writable: <reason>` | the run succeeds without storing |
 | `lohuwika: error E1460: stored result does not fit: changed: <line>` | `--reuse` with a file of another circuit or other settings; exit 1, no output file |
-| `lohuwika: error E1461: result file has no circuit information` | `--reuse` with a version 1 file or one written with `--save`, `--digits` or `--thin`; exit 1 |
+| `lohuwika: error E1461: result file has no circuit information` | `--reuse` with a version 1 file or one written with `--save`, `--digits`, `--thin` or a `.tran` start above 0; exit 1 |
 | `lohuwika: error: --reuse needs a .tran analysis and excludes --cosim and --power` | `--reuse` without `.tran`, or with `--cosim` or `--power`; exit 1 |
 
 ## What decides a hit
@@ -53,6 +53,10 @@ with the same hash never share a result):
 
 Not in it: thread count, output file and format, `--save`, `--thin`, `--digits`. Changed
 measurements are computed from the stored waveforms.
+
+A binary file of a run with a `.tran` start above 0 has no key: it lacks the rows before the
+start, but measurements use them, so `--reuse` would give other values (LoHuWiKa#187). Run
+without the start, or use `--cache`: entries keep all rows.
 
 ## Where and how much
 

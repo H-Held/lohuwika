@@ -399,13 +399,15 @@ pub(crate) fn extra(key: &str, netlist: &str, t: &Table, warning: &str, solve: D
 }
 
 /// The binary table of `run --format bin` with key and result text, so that `--reuse` can
-/// take it (R2). Only a complete result: all columns, all bits, no thinning.
-pub(crate) fn key_for_file(output: &Output, table: &Table) -> bool {
+/// take it (R2). Only a complete result: all columns, all bits, no thinning, and no rows
+/// dropped before the `.tran` start `start`, because measurements use them (LoHuWiKa#187).
+pub(crate) fn key_for_file(output: &Output, table: &Table, start: f64) -> bool {
     output.format == Format::Binary
         && output.digits >= 17
         && output.thin.is_none()
         && output.save.is_none()
         && table.kept().is_none()
+        && table.rows().next().map_or(true, |r| r[0] >= start)
 }
 
 /// Lines of `run --reuse`: the result of `file`, or the error of R2.
