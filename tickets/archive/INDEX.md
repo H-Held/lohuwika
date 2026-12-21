@@ -115,3 +115,4 @@
 | 206 | `.step`: run count overflows, wrong count for dec/oct | done | 2026-12-18 | dev | [SUMMARY](206-step-run-count-overflow/SUMMARY.md) |
 | 207 | `.step` in an include next to one in the netlist; silent run failures | done | 2026-12-18 | dev | [SUMMARY](207-step-include-and-silent-failures/SUMMARY.md) |
 | 186 | Results moved to the temporary file: a failed read gives zeros instead of NaN | done | 2026-12-21 | dev | [SUMMARY](186-spill-read-error-gives-zeros/SUMMARY.md) |
+| 190 | suite50 tool: `case` gives exit 2 for a CSV error, a NaN error names the other file | done | 2026-12-21 | dev | [SUMMARY](190-suite50-tool-exit-and-file-names/SUMMARY.md) |
