@@ -27,6 +27,10 @@ Updated: 2026-12-22 UTC
 ## Next step
 
 - Measure build and whole-workspace test time per mutant, then estimate run time.
+- First measure: clean `cargo test --workspace --release --locked --no-run`, `CARGO_BUILD_JOBS=4`,
+  machine shared with other agents (load 8-12): over 35 min, still linking (fat LTO,
+  `codegen-units = 1`, 143 test binaries). Fat LTO per mutant is not feasible.
+- Draft `scripts/mutants.sh`, `scripts/mutants-compare.py` (not committed yet).
 
 ## Decisions and assumptions
 
