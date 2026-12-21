@@ -107,7 +107,7 @@ counts.
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | ready | expert | - | dev | none |
 | 224 | [Bug: step collapse with opamp, 2.5 µH wiring and 50 nF strip capacitance](224-step-collapse-opamp-lc/rd.md) | ready | hard | - | dev | none |
-| 225 | [`method=gear` with a `pulse` source: step limit on a plain RC](225-gear-pulse-step-limit/rd.md) | ready | hard | - | dev | none |
+| 225 | [`method=gear` with a `pulse` source: step limit on a plain RC](225-gear-pulse-step-limit/rd.md) | in-progress | hard | H-Held | dev | none |
 | 226 | [Cache hit slower than a new run: entry read at 70 MB/s](226-cache-hit-read-speed/rd.md) | ready | medium | - | dev | none |
 | 227 | [Program checksum: 40 MB hashed on every run that builds a key](227-engine-checksum-per-run/rd.md) | ready | medium | - | dev | none |
 | 228 | [`cache_min_seconds` counts the cache lookup as run time](228-cache-min-seconds-lookup-time/rd.md) | ready | easy | - | dev | none |
