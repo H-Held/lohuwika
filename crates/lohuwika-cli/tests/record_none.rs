@@ -343,10 +343,15 @@ fn digits_and_events_are_usage_errors_with_record_none() {
         assert!(r.out.is_empty(), "{option}");
         assert!(!Path::new(file.as_ref()).exists());
     }
-    // Positive: the same values are fine without `--record none`.
-    let r = cli(&["run", &path, "--digits", "8"]);
+    // Positive: the same `--digits` is fine with `--record all`.
+    let bin = s.path("rc.bin");
+    let bin = bin.to_string_lossy();
+    let r = cli(&[
+        "run", &path, "--record", "all", "--format", "bin", "--digits", "8", "-o", &bin,
+    ]);
     assert_eq!(r.code, 0, "{}", r.err);
-    assert!(r.out.starts_with("time,"));
+    assert!(Path::new(bin.as_ref()).is_file());
+    let _ = std::fs::remove_file(bin.as_ref());
 }
 
 /// Cleanup 209: `--cache` with `--record none` says that the cache is off and stores nothing;
