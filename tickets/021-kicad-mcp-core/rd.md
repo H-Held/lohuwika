@@ -63,6 +63,15 @@ or fork code.
   error). Off by default. Tools with large answers follow LoHuWiKa#045 R7
   (`detail`, paging on request, never cut silently). No hard answer size
   limit (Henry, 2026-12-08).
+- R10: Two tokens, both new random values per `serve` start (also with
+  `--stdio`): the session token (AI clients, R4) and the owner token (human:
+  `lohuwika-eda confirm` of #022, `watch` of #026). Each is written to its own
+  file readable only by the current user. The local control channel (loopback
+  only) accepts only the owner token; anything else gets `wrong token`. The
+  owner token is never sent to an MCP client and never printed or logged. This
+  does not protect against a process of the same OS user that reads the file;
+  `docs/api/` says so. (assumed)
+
 ## Edge cases and errors
 
 - KiCad not running: tools that need it answer `KiCad is not running or its API
@@ -94,3 +103,4 @@ or fork code.
 - 2026-12-03: INT-10 lists INT-01 and RST-04 as dependencies. This ticket
   needs neither: it has no netlist and no project model. Tools that need INT-01
   are in LoHuWiKa#025.
+- 2026-12-21: 022 and 026 need an owner token and a control channel that no ticket defined; R10 defines the minimum. Limit: same OS user can read the token file.

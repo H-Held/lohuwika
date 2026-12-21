@@ -57,3 +57,4 @@ field above the board, as with a near-field probe.
 - 2026-12-21: E0942 is taken by `field` (cannot write). Empty frequency list gets E0944.
 - 2026-12-08: Henry: EMC view together with the vector field. His AI: own ticket after 046 and 049, because HF needs PEEC; the DC picture can mislead for EMC.
 - Error range shared with 046 (E0940 to E0949).
+- 2026-12-21: added checks for R1, R2, R4, R5. Distances 2 mm and 5 mm in C14, C15 are test margins (assumed).

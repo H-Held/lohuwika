@@ -23,6 +23,8 @@ cargo install --locked cargo-mutants@<version pinned in scripts/mutants.sh>
 | C11 | R5 | negative | same file | no `continue-on-error` on the R2 step; missed count not used as exit code |
 | C12 | R6 | positive | `docs/TESTING.md` | section "Mutation tests" with commands and replace rule |
 | C13 | R6 | negative | link check of `docs/` (existing doc test) | passes; temp copy with broken link to `MUTATION_BASELINE.md` fails |
+| C14 | R1 | positive | log of C1 | cargo-mutants ran the tests of the whole workspace |
+| C15 | R5 | negative | dispatch run of the core crates | no job ends by the CI time limit; shard counts add up to the mutant total |
 
 ## Required tests
 

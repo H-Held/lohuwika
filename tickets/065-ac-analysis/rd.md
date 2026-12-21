@@ -50,6 +50,8 @@ analysis after transient.
 
 - 2026-12-21: codes moved from E1070, E1071, E1072, E1077: E1070 is taken by `--max-ram`, E1071 and E1072 by 195.
 - 2026-12-09: Error range E1160–E1169 (assumed).
+- 2026-12-21: C9: a capacitor-only node is not singular at f > 0 (jωC != 0) and fails earlier at the OP; singularity is now forced by a test model.
+- 2026-12-21: C2/C3 reference values use the engine thermal voltage 0.02585 V.
 
 ## Team
 

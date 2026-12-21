@@ -92,7 +92,7 @@ Batteries (`generic_battery_*`): pins `p`, `n`.
 `generic_wind_turbine`: pins `p`, `n` (DC output).
 
 - R17: Parameters `rotor_diameter` (m, 1.5), `air_density` (kg/m3, 1.225), `cp_max` (0.42, max 0.593),
-  `lambda_opt` (7), `lambda_width` (5), `cq_start` (0.03, torque coefficient at standstill), `inertia`
+  `lambda_opt` (7), `lambda_width` (7), `cq_start` (0.03, torque coefficient at standstill), `inertia`
   (kg*m2, 2), `gear_ratio` (1), `k_e` (V*s/rad, 0.3), `r_gen` (Ohm, 1), `l_gen` (H, 5 mH),
   `friction` (N*m*s/rad, 0.01). Drive `wind_speed` (m/s, default 8, 0..60).
 - R18: `cp(lambda) = max(0, cp_max * (1 - ((lambda - lambda_opt)/lambda_width)^2))`,
@@ -135,3 +135,7 @@ No new codes; engine codes of LoHuWiKa#010-012 (E0202, E0203, E0267, W0260).
 - 2026-12-03: OCV curves are synthetic and plausible, not copied; `quality = "draft"` until Henry supplies measurements (fit with LoHuWiKa#013).
 - 2026-12-03: wind turbine uses a parabolic `cp(lambda)`, not a published coefficient set (assumed; simple, fit-friendly).
 - 2026-12-03: solar `Rs` closed form neglects the shunt term at Voc (assumed, error budget in checks).
+- 2026-12-21: C6, C31 (and the sweeps of C35, C37, C55) run without `.dc` (LoHuWiKa#064): separate runs or a PWL ramp in `.tran`.
+- 2026-12-21: C16 uses a resistor: a forced 1 A would drive `v_term` below 0. C18: 1 - 0.1 * 20^0.2 = 0.818.
+- 2026-12-21: `lambda_width` 7 instead of 5: with 5, `cp` is 0 up to tip speed ratio 2 and the rotor cannot start (assumed).
+- 2026-12-21: C43/C44: with 50 Ohm the load takes under 200 W; 1 Ohm gives about 1.2 kW at 14 m/s.

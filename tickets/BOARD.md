@@ -5,7 +5,7 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 003 | [Find and add missing positive or negative tests](003-test-pairs/rd.md) | ready | medium | - | dev | none (002 done) |
+| 003 | [Find and add missing positive or negative tests](003-test-pairs/rd.md) | ready | hard | - | dev | none (002 done) |
 | 011 | [Loads, state machines and noise sources in the engine](011-loads-state-machines-noise/rd.md) | ready | expert | - | dev | none (010 done) |
 | 012 | [Stimulus modes for driving quantities and measurement files](012-stimulus-modes-measurements/rd.md) | blocked | hard | - | dev | 011 |
 | 013 | [Fit unknown part parameters to measurements (`lohuwika fit`)](013-parameter-fit/rd.md) | blocked | expert | - | dev | 012 |
@@ -19,7 +19,7 @@ counts.
 | 022 | [MCP tools: edit the PCB](022-mcp-pcb-edit/rd.md) | blocked | hard | - | dev | 021 |
 | 023 | [MCP tools: images of schematic sheets and PCB areas](023-mcp-render/rd.md) | blocked | hard | - | dev | 021 |
 | 024 | [MCP tools: run KiCad DRC and ERC](024-mcp-checks/rd.md) | blocked | medium | - | dev | 021 |
-| 025 | [MCP tools: run LoHuWiKa simulation and simulation tests](025-mcp-simulation/rd.md) | blocked | hard | - | dev | 021, INT-01, INT-09 |
+| 025 | [MCP tools: run LoHuWiKa simulation and simulation tests](025-mcp-simulation/rd.md) | blocked | hard | - | dev | 021, INT-01 |
 | 026 | [Live event stream for humans and AI, activity log](026-event-listener-log/rd.md) | blocked | hard | - | dev | 021, eda#004 |
 | 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022, 026 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021, eda#002 |
@@ -29,14 +29,14 @@ counts.
 | 034 | [Layout tool: decoupling capacitors (distance and loop to their IC)](034-layout-decoupling/rd.md) | blocked | medium | - | dev | 033 |
 | 035 | [Layout tool: "Mikado" crossings of straight connections](035-layout-crossings/rd.md) | ready | medium | - | dev | 032 (done) |
 | 037 | [PCB thermal: heat spread and electro-thermal coupling over time](037-pcb-thermal/rd.md) | ready | expert | - | dev | 036 (done) |
-| 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | blocked | hard | - | dev | 011 |
+| 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | blocked | hard | - | dev | 011, 037 |
 | 039 | [Test scenario: 200 A by screw into 10 fuses of 24 A, cascade](039-fuse-cascade-scenario/rd.md) | blocked | expert | - | dev | 037, 038 |
 | 040 | [PCB bending from screws and connector force (late, draft)](040-pcb-bending/rd.md) | draft | expert | - | dev | 032 |
 | 041 | [Timing tolerance per communication protocol (UART, I2C, SPI, CAN, LIN, USB)](041-comm-timing-tolerance/rd.md) | ready | hard | - | dev | none |
 | 042 | [MCP tools: layout analysis for AI](042-mcp-layout-tools/rd.md) | blocked | medium | - | dev | 021, 032 (done) |
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | blocked | hard | - | dev | 046 (done), 049 |
 | 049 | [PEEC: high-frequency current distribution on the board (R + jωL)](049-peec-hf-current/rd.md) | ready | expert | - | dev | 036 (done) |
-| 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, 020 (done), legal question "Joint installer" |
+| 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
 | 060 | [FFT of transient results: spectrum, THD, SNR, SINAD, SFDR, ENOB](060-fft-analysis/rd.md) | ready | hard | - | dev | none |
 | 064 | [DC sweep `.dc`](064-dc-sweep/rd.md) | ready | hard | - | dev | none |
 | 065 | [AC small-signal analysis `.ac`](065-ac-analysis/rd.md) | ready | expert | - | dev | 061 (done) |
@@ -71,7 +71,7 @@ counts.
 | 110 | [Layout check: stray field of inductors into nearby traces](110-layout-inductor-stray-field/rd.md) | blocked | expert | - | dev | 085 (109 done) |
 | 111 | [More calculators: wire cross-section, shunt, inductor ripple, decoupling](111-calc-wire-shunt/rd.md) | blocked | medium | - | dev | 069 |
 | 112 | [Monte Carlo live: results and statistics as a stream while the runs go](112-monte-carlo-live-stream/rd.md) | ready | hard | - | dev | none (063 done) |
-| 113 | [Live analysis while placing: layout checks and Monte Carlo rerun on every board change](113-live-placement-analysis/rd.md) | blocked | expert | - | dev | 112 |
+| 113 | [Live analysis while placing: layout checks and Monte Carlo rerun on every board change](113-live-placement-analysis/rd.md) | blocked | expert | - | dev | 112, 034, 035, 085 |
 | 114 | [MCP tool: create a new part (library, symbol, footprint, manufacturer reference layout)](114-mcp-create-part/rd.md) | blocked | hard | - | dev | 021, 101 |
 | 150 | [Part format: state limit for `tau` signals (anti-wind-up), use in `generic_opamp`](150-signal-state-limit/rd.md) | ready | hard | - | dev | none (010 done) |
 | 156 | [Co-simulation: endpoint that answers a late UART byte](156-cosim-late-uart-byte-answered/rd.md) | ready | hard | - | dev | none |
@@ -103,7 +103,7 @@ counts.
 | 218 | [Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters](218-temperature-effects/rd.md) | ready | expert | - | dev | none |
 | 219 | [Pin currents of subcircuit and part instances in the netlist](219-pin-currents-in-netlist/rd.md) | ready | hard | - | dev | none |
 | 220 | [`.meas` on expressions (power, energy)](220-meas-expressions/rd.md) | ready | medium | - | dev | none |
-| 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | ready | expert | - | dev | none |
+| 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | blocked | expert | - | dev | 216, 223 |
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | ready | expert | - | dev | none |
 | 224 | [Bug: step collapse with opamp, 2.5 µH wiring and 50 nF strip capacitance](224-step-collapse-opamp-lc/rd.md) | ready | hard | - | dev | none |
@@ -183,7 +183,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 177: needs 070 (Lucas, 2026-12-17). 070 is `ready`.
 - 172: needs emu#063, emu#064 (light sleep and radio states in the emulator) (Henry, 2026-12-17).
 - 166: needs 165 (Henry, 2026-12-17).
-- 112: needs 063. 113: needs 112. 114: needs 021 and 101 (Henry, 2026-12-11).
+- 112: needs 063. 113: needs 112, 034, 035 and 085. 114: needs 021 and 101 (Henry, 2026-12-11).
 - 098: needs 011. 099: needs 098. 101: needs 034. 102: needs 101 and
   022. 105: needs 060. 110: needs 085.
   111: needs 069 (all Henry, 2026-12-11).
@@ -191,10 +191,10 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 014, 015, 016: need 011 and 012. 017: needs 014 and 016.
 - 019: needs 018.
 - 022, 023, 024: need 021.
-- 025: needs 021, and INT-01 and INT-09 on `dev` (no tickets yet).
+- 025: needs 021, and INT-01 on `dev` (no ticket yet).
 - 026: needs 021 and eda#004. 027: needs 022 and 026. 028: needs 021 and
   eda#002.
-- 034: needs 033. 038: needs 011.
+- 034: needs 033. 038: needs 011 and 037.
   039: needs 037 and 038. 042: needs 021.
 - 040: draft (late, Henry 2026-12-08). Open points in its `rd.md`.
 - 053: main installer (Henry, 2026-12-09); needs emu#018 (prebuilt emulator
@@ -203,6 +203,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 047: needs 049 (046 merged).
 - 031: needs 030, 018 and 019 (029 done). 031 may end deferred by its
   own hit-rate measurement (R1).
+- 221: needs 216 and 223.
 - 173: `--shoot auto`, split from 030 (Henry, 2026-12-17); needs 018 and 030.
 
 Same files, no `Needs`: 007, 008, 011, 018, 029 change the transient loop or

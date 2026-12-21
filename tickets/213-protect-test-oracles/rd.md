@@ -24,8 +24,8 @@ session check shows every change.
 
 - R1: `docs/WORKFLOW.md`, "Protected files": add `crates/*/tests/oracle/**` and
   `engine-golden/**`.
-- R2: `.github/CODEOWNERS` (create if missing): same paths, owner Henry's
-  GitHub account as in existing rules.
+- R2: `.github/CODEOWNERS` (create if missing): same paths, owner `@H-Held`
+  (no CODEOWNERS file exists yet).
 - R3: `docs/TESTING.md`: rule "Oracle data only in `tests/oracle/`; test code
   reads it; no limit literal in test code".
 - R4: Commit with trailer `Decision: Henry, 2026-12-21`.
@@ -45,3 +45,4 @@ session check shows every change.
 ## Decisions and assumptions
 
 - 2026-12-21: `engine-golden/` protected too, it holds the C++ reference (assumed, matches plan 7.4).
+- 2026-12-21: owner `@H-Held`, the account that owns the repository (assumed to be Henry's).

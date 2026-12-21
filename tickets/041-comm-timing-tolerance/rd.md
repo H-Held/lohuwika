@@ -17,7 +17,7 @@
 
 Sender and receiver never run at exactly the same rate. Example: ATmega328P
 at 16 MHz with `UBRR` = 103 sends 16 MHz / (16 · 104) = 9615.4 baud, +0.16 %
-against 9600. Fine for UART, which tolerates about ±2 %. LoHuWiKa must know such
+against 9600. Fine for UART, which tolerates about ±2 % per side. LoHuWiKa must know such
 limits per protocol, check them in simulations and tests, and report every
 violation. The user may change a limit, but never silently.
 
@@ -27,8 +27,9 @@ violation. The user may change a limit, but never silently.
   the allowed value, unit, and `source` (standard or document name, section).
   Start set:
   - UART async, 8 data bits, no parity, 1 stop bit, 16× oversampling: total
-    rate mismatch ±2.0 % (recommended max receiver error, AVR datasheet
-    USART chapter; verify and name exact table).
+    rate mismatch ±4.0 % = ±2.0 % for each side (recommended max error per
+    side, AVR datasheet USART chapter; verify and name exact table)
+    (assumed: the check compares both sides, R6 formula).
   - UART other frame lengths: own row each, from the same source.
   - I2C: max SCL frequency 100 kHz (standard), 400 kHz (fast), 1 MHz (fast
     plus); clock is sent, so no rate mismatch check.
@@ -64,7 +65,7 @@ violation. The user may change a limit, but never silently.
 
 ## Affected areas
 
-- `library/comm/` (new), `crates/lohuwika-libformat/` (table format), `crates/lohuwika-core/` (check API, run summary), `crates/lohuwika-cli/` (`comm check`, `--strict`), `docs/api/comm-tolerance.md`, `CHANGELOG.md`.
+- `library/comm/` (new), `crates/lohuwika-libformat/` (table format), `crates/lohuwika-core/` (check API, run summary), `crates/lohuwika-cli/` (`comm check`, `--strict`, override list in the `lohuwika test` report, `test_cmd.rs`), `docs/api/comm-tolerance.md`, `CHANGELOG.md`.
 
 ## Out of scope
 
@@ -76,3 +77,4 @@ violation. The user may change a limit, but never silently.
 - 2026-12-08: Henry: default limit per protocol, user may change it but only with notice; used in tests; violations logged and listed at the end.
 - 2026-12-08: error range E0800 to E0809.
 - (assumed) Simulation continues after a violation, so the user sees the effect. Strict mode for tests.
+- 2026-12-21: ±2.0 % is the recommendation for one side, not for the sum (specialist knowledge, datasheet not opened). Check compares both sides, so limit 2 × 2.0 = 4.0 %, below the physical ≈ ±4.5 %. Example: 117647 against 115200 = +2.12 % works on real hardware and was a `violation` before.

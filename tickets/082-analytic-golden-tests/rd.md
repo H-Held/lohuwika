@@ -25,8 +25,9 @@ transform of simple linear circuits gives closed-form curves.
   parallel RLC current step, 2-stage RC ladder.
 - R2: Each case: netlist, closed formula in a comment with derivation source
   (H(s) and inverse transform), compared at ≥ 200 time points.
-- R3: Tolerance per case derived from `.tran` max step and method order
-  (documented formula), not a fixed loose number.
+- R3: Tolerance per case derived from `.tran` max step and method order, plus
+  `reltol`·|value| + `abstol` of the run and the error of the first step (backward
+  Euler after start and breakpoints) (documented formula), not a fixed loose number.
 - R4: Runs in fast test class (< 1 s each).
 - R5: `docs/TESTING.md` lists the module and the tolerance rule.
 
@@ -45,3 +46,4 @@ transform of simple linear circuits gives closed-form curves.
 ## Decisions and assumptions
 
 - 2026-12-09: Release: later (Henry).
+- 2026-12-21: a tolerance from method order alone ignores step control (`reltol`, `abstol`) and the backward-Euler restart step (`transient.rs`, `restart`).

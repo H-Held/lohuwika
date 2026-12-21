@@ -50,3 +50,4 @@ need (USB pairs, matched buses), as parts of `lohuwika route`.
 
 - 2026-12-11: Post steps follow the modes of Henry's prototype script (zone vias, stitching, shielding, via pullback).
 - 2026-12-11: Codes from the block of 107 (assumed).
+- 2026-12-21: added checks for `--zone-vias` and `--shield`; ground net in C13 is `GND` (assumed).

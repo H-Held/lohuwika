@@ -3,7 +3,8 @@
 ## Setup
 
 `cargo build --release --locked`; MCP server of 021 started against a temp
-project; `kicad-cli` (KiCad 10) on PATH.
+project; `kicad-cli` (KiCad 10) on PATH. Session `--allow read,edit` unless a
+check says otherwise.
 
 ## Checks
 
@@ -21,6 +22,8 @@ project; `kicad-cli` (KiCad 10) on PATH.
 | C10 | R5 | negative | `get_part_template("nope")` | MCP error with the list of categories |
 | C11 | R6 | negative | `source` with 400 characters | `E1434` `source text over 300 characters; cite, do not copy` |
 | C12 | R6 | positive | `source` "Datasheet X rev C, section 7.3" | accepted |
+| C13 | R7 | negative | session `--allow read` calls `create_part` | `permission denied: tool create_part needs level edit, session has read`; no file written |
+| C14 | R7 | positive | session `--allow read` calls `get_part_template("opamp")` | template returned |
 
 ## Required tests
 

@@ -22,7 +22,8 @@ thickness, next to the trace width calculator of 069.
 
 - R1: `lohuwika calc wire --current <A> --length <m> [--max-drop <V|%>] [--voltage <V>] [--material cu|al] [--temp <°C>] [--round-trip]`:
   smallest standard cross-section (IEC 60228 series 0.14 to 240 mm²) that
-  meets the drop, and the matching AWG; prints drop, power loss and
+  meets the drop, and the thinnest AWG size that itself meets the drop
+  (not a rounding of the mm² value); prints drop, power loss and
   conductor temperature coefficient used. `--round-trip` doubles the length.
 - R2: `lohuwika calc awg --awg <n>` and `--mm2 <a>`: conversion both ways,
   diameter and resistance per metre at 20 °C.
@@ -54,3 +55,4 @@ thickness, next to the trace width calculator of 069.
 
 - 2026-12-11: Copper resistivity 0.017241 Ω·mm²/m at 20 °C, α 0.00393 /K; aluminium 0.02826, α 0.00403 /K (standard values).
 - 2026-12-11: E1390 to E1399 reserved (assumed).
+- 2026-12-21: AWG 10 (5.26 mm²) is smaller than 6 mm²; the AWG size is picked by the drop limit itself: 10 A · 0.017241 · 10 m / 5.26 mm² = 0.328 V.

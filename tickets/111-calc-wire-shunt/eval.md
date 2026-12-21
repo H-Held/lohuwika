@@ -8,7 +8,7 @@
 
 | # | Req | Kind | Step | Pass when |
 |---|---|---|---|---|
-| C1 | R1 | positive | `calc wire --current 10 --length 5 --max-drop 3% --voltage 12 --round-trip` | 6 mm², drop 0.287 V ±1 % (4 mm² would give 0.431 V > 0.36 V); AWG 10 printed |
+| C1 | R1 | positive | `calc wire --current 10 --length 5 --max-drop 3% --voltage 12 --round-trip` | 6 mm², drop 0.287 V ±1 % (4 mm² would give 0.431 V > 0.36 V); AWG 10 printed (5.26 mm², 0.328 V ≤ 0.36 V), not AWG 9 |
 | C2 | R1 | negative | `calc wire --current 1000 --length 100 --max-drop 0.1` | exit 1, `error E1390: no standard cross-section up to 240 mm² meets the drop of 0.1 V` |
 | C3 | R1 | negative | `--max-drop 3%` without `--voltage` | exit 2, `error E1391: --max-drop in % needs --voltage` |
 | C4 | R2 | positive | `calc awg --awg 12` | 3.31 mm² ±1 %, diameter 2.053 mm ±1 % |

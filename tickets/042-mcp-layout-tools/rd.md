@@ -51,3 +51,4 @@ CLI. Human uses CLI, AI uses MCP; both read and write the same config file.
 ## Decisions and assumptions
 
 - 2026-12-08: Henry: CLI first, MCP after LoHuWiKa#021.
+- 2026-12-21: `dc` is always built into `lohuwika-layout`, a build without it does not exist; C2 uses an unknown tool name.

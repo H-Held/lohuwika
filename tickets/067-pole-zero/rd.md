@@ -43,3 +43,4 @@ Stability of control loops and power supplies: poles, zeros, phase margin.
 
 - 2026-12-21: error range E1180 to E1189. Codes moved from E1074 (taken by `--record none`) and E1076 (197).
 - 2026-12-09: Dense QZ algorithm, limit 2000 nodes (assumed).
+- 2026-12-21: C3 fixture made exact: |T| = 1 at w = p2/sqrt(3) gives K = 2·p2/3 and phase margin 90° - atan(1/sqrt(3)) = 60°.

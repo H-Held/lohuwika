@@ -64,3 +64,4 @@ how heat spreads.
 
 - 2026-12-08: Henry: temperature rise and spread in the board must be visible.
 - (assumed) Copper tempco 0.00393 1/K. Both effects needed: hotter copper evens currents, hotter fuses blow earlier (038).
+- 2026-12-21: C1 has no analytic solution with radiation (non-linear) and FR4 in-plane conduction, so the fin config switches both off. Estimate for the fin: h_eff ≈ 19.5 W/(m²·K), m ≈ 27 1/m, rise at the source ≈ 140 K (computed, not run). Defaults unchanged.

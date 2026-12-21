@@ -23,6 +23,7 @@ width).
 | C11 | R5 | negative | `KICAD_CLI` points to a script that sleeps 130 s | after 120 s error `DRC did not finish within 120 s`; child process killed |
 | C12 | R1 | negative | `kicad-cli` prints invalid JSON (stub) | `cannot read DRC report: <reason>`; no findings |
 | C13 | R1 | negative | no board open | `no open document` |
+| C14 | R1 | positive | project with a custom rule in `.kicad_dru` that only one item violates, `run_drc` | that violation is reported, same count as `kicad-cli` on the original project |
 
 ## Required tests
 

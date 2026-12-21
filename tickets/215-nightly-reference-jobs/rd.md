@@ -28,6 +28,10 @@ first nightly. Make a skip in CI visible as failure.
   `cargo test -p lohuwika-cli --release --test differential -- --ignored` and
   `cargo test -p lohuwika-libcheck --release --test differential -- --ignored`
   with `LOHUWIKA_CPP` and `LOHUWIKA_LIBCHECK_CPP`.
+  Inputs are limited to what `759ab38` knows: netlists and library files without
+  newer directives, parts or format keys, listed in a committed file next to
+  each test. A netlist with an intended result change is left out with its
+  reason. Run both locally before the workflow is written.
 - R2: Same workflow runs `kicad_drc` with `-- --ignored` like
   `kicad-drc.yml`, without path filter.
 - R3: Linux job of `rust.yml` runs the tests of TC-121 (`mech_cli`,
@@ -43,13 +47,16 @@ first nightly. Make a skip in CI visible as failure.
 ## Affected areas
 
 - `.github/workflows/nightly.yml` (new), `.github/workflows/rust.yml`, `docs/TESTING.md`
+- `crates/lohuwika-cli/tests/differential.rs`, `crates/lohuwika-libcheck/tests/differential.rs` (inputs)
 
 ## Out of scope
 
-- No test change. TC-121 skips stay for local root runs.
+- No test change except the input lists of the two differential tests. No
+  comparison rule changes. TC-121 skips stay for local root runs.
 - studio (own ticket studio#032).
 
 ## Decisions and assumptions
 
 - 2026-12-21: skip rule "CI fails on skip line" (Henry).
 - 2026-12-21: C++ reference commit `759ab38` as named in `engine-golden/README.md`.
+- 2026-12-21: input lists instead of every `.cir`: the C++ engine cannot know newer features. This is a test change of this ticket; record it under "Test changes".

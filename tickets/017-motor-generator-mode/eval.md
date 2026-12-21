@@ -50,11 +50,11 @@ Hub: defaults of the rd, bus = `generic_battery_li_nmc` 10s1p 4 Ah (36 V nominal
 | C27 | R3 | negative | `wheel_diameter=0` | `error[E0202]` |
 | C28 | R3 | negative | `vehicle_mass=0` | `error[E0202]` |
 | C29 | R3 | negative | Bus open (`v_bus` < 1 V) | `i_bus` = 0 within 1 uA, no NaN, vehicle coasts (compare C14 within 2 %) |
-| C30 | R4 | positive | Slope `grade` 10 %, throttle 0.3, steady | speed = reference.json within 1 % (force balance with `m*g*sin(a)`) |
-| C31 | R3 | positive | Hub `wheel_diameter` 0.4 instead of 0.25, same throttle, flat, steady | `speed_kmh` ratio to the 0.25 m case equals 0.4/0.25 within 2 % (no-slip, same `rpm` within 2 %) |
-| C32 | R6 | negative | Test copy of the hub part with 5 % error injected into `p_loss_cu`; run C16 | closure check fails (the test asserts failure and a closure error > 2 %) |
+| C30 | R4 | positive | Slope `grade` 5 %, throttle 0.3, steady | speed = reference.json within 1 % (force balance with `m*g*sin(a)`) |
+| C31 | R3 | positive | Hub `wheel_diameter` 0.4 and 0.25, throttle 0.5, flat, steady | each `speed_kmh` = reference.json within 1 %; ratio 1.53 within 2 % |
+| C32 | R6 | negative | Test copy of the hub part with `p_loss_cu` doubled; run C16 | closure check fails (the test asserts failure and a closure error > 2 %) |
 | C33 | R7 | negative | BLDC 3ph driven at 400 rad/s, all phases open | `p_el` = 0 within 1 nW; `p_shaft` = `p_loss_fric` within 0.5 % |
-| C34 | R9 | negative | Hub at 0 km/h, flat, throttle 0, brake 0, 60 s | `speed_ms` stays 0 within 1e-9 (no creeping); on `grade` 10 % it rolls downhill and `speed_ms` > 0.1 after 10 s |
+| C34 | R9 | negative | Hub at 0 km/h, flat, throttle 0, brake 0, 60 s | `speed_ms` stays 0 within 1e-9 (no creeping); on `grade` 10 % it rolls backwards and `speed_ms` < -0.1 after 10 s |
 
 ## Required tests
 

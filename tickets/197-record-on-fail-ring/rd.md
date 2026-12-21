@@ -42,3 +42,4 @@ failure.
 ## Decisions and assumptions
 
 - 2026-12-18: repeat instead of a ring buffer of the whole run when the failure is known only at the end (performance order allows both; repeat needs no RAM).
+- 2026-12-21: R4 measured with `--jobs 1` and at least 2 GB full output (20 MB per run), so the process base load does not decide (assumed).

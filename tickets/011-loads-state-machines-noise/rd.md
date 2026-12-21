@@ -34,8 +34,8 @@ batteries (014-017) need state machines and breakpoints.
 - R4: Threshold crossings and `after` timeouts are time-step breakpoints. The
   state change lands within 1 ns of the true crossing/timeout, independent of
   the maximum step (tested with max step 1 ms).
-- R5: Noise sources: time series generated before the run from `seed` and
-  parameters, applied as independent source with breakpoints. Same seed gives
+- R5: Noise sources: time series generated before the run from `seed` (integer
+  in `[model.noise]`) and parameters, applied as independent source with breakpoints. Same seed gives
   the same series bit for bit; different seed gives a different series.
 - R6: Curves from CSV ([SPEC.md](../../library/SPEC.md) section 13) with the
   declared interpolation.
@@ -52,7 +52,7 @@ Codes E0230-E0259 reserved for this ticket (assumed). Text format as in LoHuWiKa
 
 - Curve x not strictly increasing: existing E0092 with its text (`crates/lohuwika-libformat/src/csv.rs`).
 - State not reachable: existing E0101 with its text (`part/state.rs`).
-- E0232 `noise source '<n>': seed required` (a part parameter `seed` without default and not given).
+- E0232 `noise source '<n>': seed required` (noise type `white`, `pink` or `burst` without `seed` in `[model.noise]`).
 - Curve file missing: existing E0090 with its text (`part/checker.rs`).
 - E0234 `state machine '<m>': transition loop without time advance (>1000 transitions at t=<t>)`.
 - No silent skip of any part kind.
@@ -76,3 +76,5 @@ Codes E0230-E0259 reserved for this ticket (assumed). Text format as in LoHuWiKa
 - 2026-12-03: `Needs` is 010 only; LIB-02 in TASKS.md says `LIB-01` too (same thing).
 - 2026-12-03: state column names as R8 (assumed).
 - 2026-12-03: loop limit of 1000 transitions per time point (assumed).
+- 2026-12-21: `seed` is a literal integer in `[model.noise]` (no instance parameter; `generic_noise_ripple` is periodic and has none). Seed tests use test parts (assumed).
+- 2026-12-21: C3 uses a PWL ramp: `.dc` is LoHuWiKa#064 and not needed here.

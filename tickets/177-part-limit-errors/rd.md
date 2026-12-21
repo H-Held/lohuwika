@@ -58,7 +58,8 @@ with effect and condition.
 - R7: Generic parts get limits where the values already have a source in the
   part file: at least LDO (input voltage max: `damage`; input too low for
   regulation while enabled: `malfunction`), one MOSFET, one diode, one
-  capacitor (voltage, reverse polarity for the electrolytic type). Values are
+  capacitor (voltage, reverse polarity for the electrolytic type: new part
+  `generic_capacitor_electrolytic`). Values are
   generic estimates, no copied datasheet text.
 - R8: The check only reads the solution. Waveforms are identical with and
   without it. Cost: at most 3 % run time on a netlist with 50 limits, 0 %
@@ -106,3 +107,4 @@ with effect and condition.
 - 2026-12-17: Run continues to the end: the user sees all violations and the
   waveforms. (assumed)
 - 2026-12-17: codes E1470 to E1479 and W1470 to W1479 (assumed, free on `dev`).
+- 2026-12-21: `generic_capacitor` has no electrolytic type or polarity; C19 uses a new part with reverse limit 1 V (assumed).

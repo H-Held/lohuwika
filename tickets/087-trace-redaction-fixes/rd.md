@@ -30,9 +30,11 @@ Traces may be shared, so secrets and user paths must not leak:
 - R1: A string value starting (after leading spaces, any case) with
   `Authorization` is redacted like the other prefixes of
   `docs/api/trace.md`.
-- R2: The home path is only replaced where it starts a path: at the start of
-  the string or after a character that cannot be part of a path (space,
-  quote, `=`, `:`, `(`, `[`, `,`, `;`). `/tmp/home/al/x` stays unchanged.
+- R2: The home path is not replaced only where it continues a longer path: the
+  character before it is a letter, digit, `_`, `-`, `.`, `/` or `\`. After any
+  other character (also line break, tab, quote, `=`) and at the start it is
+  replaced. It is also replaced directly after `file://`, `\\?\` and the
+  compiler flags `-I` and `-L`. `/tmp/home/al/x` stays unchanged.
 - R3: Every prefix of the redaction list has a positive test (redacted) and
   a near miss has a negative test (kept, e.g. `Authorisation` or `sk` alone).
 
@@ -53,3 +55,4 @@ Traces may be shared, so secrets and user paths must not leak:
 ## Decisions and assumptions
 
 - 2026-12-09: found by review in 084, verified by reading the code (`take(12)`).
+- 2026-12-21: a list of allowed characters missed line break and tab and would leak home paths in multi-line stderr; the rule is turned around.

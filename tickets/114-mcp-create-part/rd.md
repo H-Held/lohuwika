@@ -21,6 +21,8 @@ an example layout, that layout stored with the part so 101/102 can use it.
 
 ## Requirements
 
+- R7: `create_part` needs permission level `edit` (021 R6);
+  `get_part_template` needs `read`. (assumed)
 - R1: MCP tool `create_part` with input: `id` (`generic_*`), `compatible`
   (real part numbers), category, pins (number, name, type), model data per
   the library schema, `package` (IPC-7351 name such as `SOIC-8_3.9x4.9mm_P1.27mm`,
@@ -61,3 +63,4 @@ an example layout, that layout stored with the part so 101/102 can use it.
 
 - 2026-12-11: Henry: "maybe sogar mit hinterlegten Hersteller-Beispiel-Layout" → optional `reference_layout` input.
 - 2026-12-11: E1430 to E1439 reserved (assumed).
+- 2026-12-21: `create_part` writes files, so it needs level `edit`.

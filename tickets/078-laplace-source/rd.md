@@ -29,7 +29,9 @@ function H(s). Same syntax as LTspice so imported circuits run.
 - R3: Optional pure delay factor `exp(-s*<T>)` (one, multiplied) realised as
   delay line in transient, exact phase in AC.
 - R4: Transient: controllable canonical state-space realisation, states as
-  extra MNA unknowns, same integration method as the engine. OP: H(0).
+  extra MNA unknowns, same integration method as the engine. States are
+  frequency-scaled (s' = s/w0, w0 = |a0/aN|^(1/N) for N/D with D = a0..aN s^N) so that
+  orders up to 20 stay numerically usable. OP: H(0).
   AC (if 065 merged): exact H(jω).
 - R5: Docs `docs/api/laplace.md`: syntax, limits, examples.
 
@@ -52,3 +54,4 @@ function H(s). Same syntax as LTspice so imported circuits run.
 ## Decisions and assumptions
 
 - 2026-12-09: Release: later (Henry). Error range E1120–E1129 (assumed).
+- 2026-12-21: controllable canonical form up to order 20 without scaling spans coefficients of many decades (tau = 1 us: 1 to 1e-120); R4 requires scaled states, C15 checks it (assumed).

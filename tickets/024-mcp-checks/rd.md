@@ -21,7 +21,10 @@ gets a structured list with positions, to fix findings.
 ## Requirements
 
 - R1: Tool `run_drc(severity)` (level `read`): copy of the live board by IPC
-  `SaveCopyOfDocument`, then `kicad-cli pcb drc --format json --units mm`
+  `SaveCopyOfDocument` into a temporary folder, with the project's
+  `.kicad_pro` and `.kicad_dru` next to it under the copy's base name (so
+  project rules apply; verify what `SaveCopyOfDocument` writes itself), then
+  `kicad-cli pcb drc --format json --units mm`
   (options `--severity-all`, `--severity-error`, `--severity-warning` as in
   `kicad/cli/command_pcb_drc.cpp`). Answer: list of findings with `severity`,
   `type`, `description`, position (mm), item UUIDs, plus counts per severity
@@ -57,3 +60,4 @@ gets a structured list with positions, to fix findings.
 
 - 2026-12-03: exact JSON field names of the report: verify against a real
   `kicad-cli pcb drc --format json` run and write them in `docs/api/`.
+- 2026-12-21: a DRC on a board copy without project files may use default rules and report `clean` wrongly (assumed).

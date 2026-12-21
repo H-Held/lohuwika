@@ -24,7 +24,8 @@ the trapezoid rule. First measure if it pays off; build only then.
 - R1: Phase 1 (measure): prototype on 5 benchmark circuits (RC ladder 100,
   LC filter 7th order, buck converter with LC output, 080-style reduced model
   if present, mixed circuit 30 % linear). Report `docs/design/081-exact-steps.md`:
-  run time and accuracy vs current engine, at equal max error.
+  run time and accuracy vs current engine, at equal max error. Start from the existing
+  propagator `ExactStepper` (`crates/lohuwika-core/src/sim/linear_exact.rs`).
 - R2: Decision rule: phase 2 only if run time −30 % or better on at least 2
   circuits at equal accuracy; else ticket ends `done` with the report and
   status note "not built".
@@ -50,3 +51,4 @@ the trapezoid rule. First measure if it pays off; build only then.
 ## Decisions and assumptions
 
 - 2026-12-09: Release: later (Henry). Measure-first rule from ENG-20.
+- 2026-12-21: R1 names the existing `ExactStepper`. C8 runs with `linexact=1`; Padé order 1 with scaling and squaring could still pass, so the break is now `I + A·h`.

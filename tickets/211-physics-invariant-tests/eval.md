@@ -30,6 +30,7 @@ cargo build --release --locked
 | C18 | R10 | negative | same | no test > 2 s without `speed_medium` module |
 | C19 | R11 | positive | `docs/TESTING.md` | section lists R1–R7 and rule |
 | C20 | R11 | negative | doc link test with broken link in temp copy | fails |
+| C21 | R9 | positive | messages of the `*_detects_*` tests | one line each with invariant, circuit, `t=`, `node=` or `branch=`, `value=`, `limit=` |
 
 ## Required tests
 

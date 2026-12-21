@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/053-main-installer
 - Merge into: dev
-- Needs: emu#018 (prebuilt emulator package), 020 (version and API version), legal question "Joint installer" in `docs/OPEN_QUESTIONS.md` settled before the first release
+- Needs: emu#018 (prebuilt emulator package), 020 (version and API version), eda#006 (eda installer in `lohuwika-eda/installer/`), legal question "Joint installer" in `docs/OPEN_QUESTIONS.md` settled before the first release
 - Related: PRODUCT_PLAN "Installer", `docs/VERSIONING.md`, emu#019 (RTL on Windows), eda#001 (Windows build of the KiCad fork), eda#006, studio#007
 - Decision: emu [2026-12-09-008](https://github.com/H-Held/lohuwika-emu/blob/dev/decisions/closed/2026-12-09-008-rtl-licence-ci-finish.md) point 1 (licence and link matrix)
 - Version impact: Y
@@ -111,3 +111,4 @@ library they link (from their `THIRD_PARTY.md`).
 - 2026-12-09: Henry: emu#018 does not ship the ESP32-S3 ROM until its terms
   are settled; emu downloads it on first start (emu#018 R10). The installer
   works offline (R7); offline, `esp32s3` needs `ESP32S3_ROM_PATH`.
+- 2026-12-21: R1 takes the eda installer from eda#006, so eda#006 is in `Needs`. Added missing positive and negative checks.

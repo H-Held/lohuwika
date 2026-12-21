@@ -15,9 +15,9 @@
 
 ## Goal
 
-`lohuwika-studio` shows run progress. `--progress=json` does not exist in
-`lohuwika-cli` yet (checked: no `--progress` in `crates/lohuwika-cli/src`). This
-ticket adds it with progress fields from ENG-18 and the detected pattern
+`lohuwika-studio` shows run progress. `lohuwika run` has no `--progress` yet; only
+`lohuwika route` has `--progress text|json` (`route_cmd.rs`). This
+ticket adds it to `run` with progress fields from ENG-18 and the detected pattern
 information from LoHuWiKa#018. It also fixes the schema for cache hits of the
 future period cache (ENG-14): fields exist now, values stay zero and
 `enabled` false until ENG-14.
@@ -43,7 +43,7 @@ compiled solver of 162. 25 long circuits, remaining time estimated as in R2
 ## Requirements
 
 - R1: `lohuwika run --progress=json` writes one JSON object per line to
-  stderr (CSV on stdout/file unchanged). `--progress=none` (default) writes nothing. Other
+  stderr (CSV on stdout/file unchanged). Like `route`, both `--progress json` and `--progress=json` are accepted. `--progress=none` (default) writes nothing. Other
   values: usage error. `--progress-interval <seconds>` (wall time, default 0.5, > 0).
 - R2: Line `progress`: `{"schema":1,"event":"progress","wall_s":..,"t":..,"t_stop":..,
   "fraction":..,"steps":..,"rejected":..,"newton_iters":..,"eta_s":..,"patterns":{..}}`.
@@ -93,3 +93,4 @@ Codes E0340-E0349 reserved (assumed).
 - 2026-12-03: `schema` 1; field names above are the contract for lohuwika-studio (assumed, to be confirmed by Henry when studio reads it).
 - 2026-12-03: ETA by linear extrapolation of wall time over simulated time (assumed).
 - 2026-12-03: the `cache` fields get real values with LoHuWiKa#031 (`enabled` true, hits, misses, recomputed, dropped, plus `skipped_periods`); until then they stay 0.
+- 2026-12-21: option form aligned with `route` (space and `=` form). Values stay `none|json` with default `none`: `run` prints no progress text today (assumed).

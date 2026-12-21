@@ -10,7 +10,7 @@
 - Merge into: dev
 - Needs: none
 - Related: 063, 112, 198
-- Decision: [GPU batching](../../decisions/open/2026-12-18-201-gpu-batching.md) (open)
+- Decision: [GPU batching](../../decisions/closed/2026-12-18-201-gpu-batching.md) (closed: no GPU for now)
 - Version impact: Y
 
 ## Goal
@@ -22,7 +22,7 @@ GPU solver.
 
 ## Requirements
 
-- R1: (to be set after decision 201) `--mc`/`.step` with `--gpu`: results equal to the CPU within a documented limit, or bit for bit if the decision asks for it.
+- R1: (to be set when GPU work is decided) `--mc`/`.step` with `--gpu`: results equal to the CPU within a documented limit, or bit for bit if the decision asks for it.
 
 ## Edge cases and errors
 
@@ -38,4 +38,5 @@ GPU solver.
 
 ## Decisions and assumptions
 
-- 2026-12-18: decision 201 open (dependency, bit equality, which GPU API).
+- 2026-12-18: decision 201 asked (dependency, bit equality, which GPU API).
+- 2026-12-21: Henry answered A: no GPU for now. Stays `paused`; first 198 and 199 on the CPU.
