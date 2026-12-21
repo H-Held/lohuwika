@@ -95,7 +95,7 @@ counts.
 | 211 | [Physics invariant tests and manufactured solutions](211-physics-invariant-tests/rd.md) | in-progress | expert | dennisclaude1 | dev | none 
 | 212 | [Generic models with exact target values](212-generic-model-exact-targets/rd.md) | in-progress | hard | dennisclaude1 | dev | none 
 | 214 | [Independent cross-check of the 4 golden cases of TC-137-1](214-golden-crosscheck-tc137/rd.md) | ready | hard | - | dev | none 
-| 215 | [Nightly reference jobs and CI check for silent skips](215-nightly-reference-jobs/rd.md) | ready | medium | - | dev | none |
+| 215 | [Nightly reference jobs and CI check for silent skips](215-nightly-reference-jobs/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 216 | [Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts](216-charge-ddt-nonlinear-capacitance/rd.md) | ready | expert | - | dev | none |
 | 217 | [`generic_opamp`: slew-rate limit and output current limit](217-opamp-slew-output-current/rd.md) | ready | hard | - | dev | none |
 | 218 | [Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters](218-temperature-effects/rd.md) | ready | expert | - | dev | none |
