@@ -454,4 +454,50 @@ mod tests {
         assert_eq!(rows.len(), 6);
         assert!(rows.iter().all(|v| v.is_nan()), "{rows:?}");
     }
+
+    // LoHuWiKa#186: a block the temporary file cannot give back (here: file cut in the middle
+    // of block 2) gives NaN rows; the blocks before and after stay unchanged.
+    #[test]
+    #[cfg(any(windows, unix))]
+    fn a_block_the_file_cannot_give_back_gives_nan_rows() {
+        let mut table = Table::default();
+        table.to_file = true;
+        // Blocks of 43 690 rows: blocks 0 to 2 go to the file, block 3 stays in RAM.
+        let total = 3 * 43_690 + 10;
+        for k in 0..total {
+            table.push_row(&row(k));
+        }
+        let Block::File { at, bytes, .. } = table.blocks[2] else {
+            panic!("block 2 not in the file: {:?}", table.blocks[2]);
+        };
+        assert!(matches!(table.blocks[3], Block::Ram(_)));
+        table.spill.as_ref().expect("file").cut(at + bytes as u64 / 2);
+        let lost = 2 * 43_690..3 * 43_690;
+        let check = |t: &Table| {
+            assert_eq!(t.len(), total);
+            for (k, r) in t.rows().enumerate() {
+                if lost.contains(&k) {
+                    assert!(r.iter().all(|v| v.is_nan()), "row {k}: {r:?}");
+                } else {
+                    assert_eq!(*r, row(k), "row {k}");
+                }
+            }
+        };
+        check(&table);
+        check(&table.clone());
+    }
+
+    // LoHuWiKa#186: the zero buffer of a real block's length (what a failed read left) is
+    // damaged, not 300 zeros; the real bytes give the rows back.
+    #[test]
+    fn a_zero_buffer_of_a_real_block_gives_nan_rows() {
+        let values: Vec<f64> = (0..100).flat_map(row).collect();
+        let mut bytes = Vec::new();
+        Packer::default().pack(&values, 3, ALL_BITS, &mut bytes);
+        let back = super::unpacked(&mut Packer::default(), &bytes, 100, 3);
+        assert_eq!(back, values);
+        let zeros = super::unpacked(&mut Packer::default(), &vec![0; bytes.len()], 100, 3);
+        assert_eq!(zeros.len(), 300);
+        assert!(zeros.iter().all(|v| v.is_nan()), "{zeros:?}");
+    }
 }
