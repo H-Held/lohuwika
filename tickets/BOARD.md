@@ -163,7 +163,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Waiting (and why)
 
-- 194 to 202: performance order of Dennis (2026-12-18), order asked from Henry. 199: ready (194 done). 200: needs 030. 201: `paused`, no GPU for now ([decision](../decisions/closed/2026-12-18-201-gpu-batching.md), Henry 2026-12-21, A); first 198 and 199 on the CPU and measure. 197: ready (196 done).
+- 194 to 202: performance order of Dennis (2026-12-18), approved by Henry 2026-12-21: Dennis' order stays. 199: ready (194 done). 200: needs 030. 201: `paused`, no GPU for now ([decision](../decisions/closed/2026-12-18-201-gpu-batching.md), Henry 2026-12-21, A); first 198 and 199 on the CPU and measure. 197: ready (196 done).
 - 177: needs 070 (Lucas, 2026-12-17). 070 is `ready`.
 - 172: needs emu#063, emu#064 (light sleep and radio states in the emulator) (Henry, 2026-12-17).
 - 166: needs 165 (Henry, 2026-12-17).

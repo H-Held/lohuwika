@@ -35,7 +35,7 @@ part and warns. Henry: very late ticket.
 
 - Strain limits per part type and their sources.
 - Which loads first (screws only, or also connector).
-- Thermal expansion with LoHuWiKa#037: yes or later.
+- Thermal expansion with LoHuWiKa#037: answered 2026-12-21, see decisions.
 
 ## Edge cases and errors
 
@@ -52,3 +52,4 @@ part and warns. Henry: very late ticket.
 ## Decisions and assumptions
 
 - 2026-12-08: Henry: wanted, but as a very late ticket.
+- 2026-12-21: Henry: all strain topics later, together. Thermal expansion (LoHuWiKa#037) is looked at separately first, not part of this ticket for now.
