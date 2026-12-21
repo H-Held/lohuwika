@@ -1,4 +1,4 @@
-# 108 - Autorouter: differential pairs, length matching, priorities, post-processing
+# 108 - Autorouter: differential pairs, length matching, priorities
 
 - Status: ready
 - Difficulty: expert (coupled routing, length tuning, interaction with negotiated congestion)
@@ -15,8 +15,8 @@
 
 ## Goal
 
-The features Henry's prototype had as extra scripts, plus what real boards
-need (USB pairs, matched buses), as parts of `lohuwika route`.
+What real boards need (USB pairs, matched buses, net priorities), as parts of
+`lohuwika route`. Post steps: 240.
 
 ## Requirements
 
@@ -26,17 +26,11 @@ need (USB pairs, matched buses), as parts of `lohuwika route`.
 - R2: Length matching groups (config `[[route.match]] nets, tolerance_mm`):
   serpentines added after routing; result lists length per net.
 - R3: Priorities: config net order and `fixed` tracks (never ripped up).
-- R4: Post steps as options: `--stitch <net>` (via stitching of a zone net,
-  pitch from config), `--zone-vias` (one via per SMD pad of a zone net with
-  a rework clearance, default 0.6 mm), `--shield <victim>,<aggressor>`
-  (ground vias between them), `--via-pullback` (move vias off pads).
-- R5: Each post step can run alone on an existing board.
 
 ## Edge cases and errors
 
 - Pair partner net missing: finding `pair_incomplete: <net>`, net routed as single net.
 - Matching impossible in the free area: finding `match_failed: <group>: <shortfall> mm`, exit 3.
-- `--stitch` on a net without a zone: exit 2, `error E1365: net '<n>' has no zone`.
 
 ## Affected areas
 
@@ -44,10 +38,9 @@ need (USB pairs, matched buses), as parts of `lohuwika route`.
 
 ## Out of scope
 
-- Placement; impedance calculation (069 calc may add it).
+- Post steps (240); placement; impedance calculation (069 calc may add it).
 
 ## Decisions and assumptions
 
-- 2026-12-11: Post steps follow the modes of Henry's prototype script (zone vias, stitching, shielding, via pullback).
+- 2026-12-21: split (Henry: his AI decides which tickets to split). Post steps: 240. Reason: they work on finished boards and need no change of the router core.
 - 2026-12-11: Codes from the block of 107 (assumed).
-- 2026-12-21: added checks for `--zone-vias` and `--shield`; ground net in C13 is `GND` (assumed).

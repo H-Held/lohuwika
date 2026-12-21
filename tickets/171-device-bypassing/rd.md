@@ -55,3 +55,4 @@ Skip redundant nonlinear device evaluations (`exp`, MOS, BJT) during Newton iter
 - 2026-12-17: Scope limited to semiconductor devices (`D`, `Nmos`, `Pmos`, `Npn`, `Pnp`) because their `exp`/MOS/BJT evaluations dominate per-device nonlinear cost and depend solely on terminal node voltages (assumed).
 - 2026-12-21: R4 named a "step residual" that the code does not have (only update norms); replaced by one unbypassed iteration.
 - 2026-12-21: scope stays the general solver; extending to the compiled solver is not part of this ticket (assumed).
+- 2026-12-21: netlist runs use the compiled solver (`import/directives.rs`: `s.compiled = true`), so this ticket gives them no speed-up. Low value; build last or drop (decision Henry).

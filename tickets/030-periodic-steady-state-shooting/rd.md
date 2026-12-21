@@ -70,3 +70,4 @@ Pitfalls found:
 - State used: `v(out)`, `i(L1)`, `v(sw)` (capacitor, inductor, diode junction capacitance). Algebraic nodes follow from them. Finite differences over all MNA unknowns cost n+1 periods per iteration; restrict to dynamic states (capacitor voltages, inductor currents) or use sensitivities.
 - `stepwise::Snapshot` is opaque: it restores a state, it cannot set or perturb one. `shooting.rs` needs crate-internal access to the transient state `x`.
 - Inductor initial current is not available through the netlist (`ic of an inductor is not supported with uic`). The prototype used an equivalent DC current source parallel to L; inside the core this workaround is not needed.
+- 2026-12-21: invalid option values give exit 2 like every other option (`--jobs 0`: E1052, exit 2).

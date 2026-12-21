@@ -61,3 +61,4 @@ Codes E0370-E0379 reserved (assumed).
 - 2026-12-03: `skipped_periods` added to the cache object (assumed).
 - 2026-12-03: guard share default 0.05 (assumed).
 - 2026-12-21: C14 compared point by point in time, which a 1 % phase error cannot pass at a flank; now edge-aligned. C15 demanded a differing sample and failed a more exact cache; replaced by a checker test.
+- 2026-12-21: invalid option values give exit 2 like every other option (`--jobs 0`: E1052, exit 2).

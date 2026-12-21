@@ -19,8 +19,8 @@ cargo build --release --locked -p lohuwika-cli
 |---|---|---|---|---|
 | C1 | R1,R4 | positive | `--steady "v(out)"` on `buck.cir` | stderr has `steady: settled at t=... s, period=1e-05 s ...` with period within 1e-3 relative of 10 us; `settled_at_s` after the last 5 % output change time (reference.json) and before run end |
 | C2 | R1 | negative | `--steady "v(nothing)"` | `error[E0320]: steady: probe 'v(nothing)' not found`, exit 1, no CSV written |
-| C3 | R1 | negative | `--steady-cycles 1` | `error[E0321]: steady: --steady-cycles must be at least 2`, exit 1 |
-| C4 | R1 | negative | `--steady-tol 0` | `error[E0321]: steady: --steady-tol must be > 0`, exit 1 |
+| C3 | R1 | negative | `--steady-cycles 1` | `error[E0321]: steady: --steady-cycles must be at least 2`, exit 2 |
+| C4 | R1 | negative | `--steady-tol 0` | `error[E0321]: steady: --steady-tol must be > 0`, exit 2 |
 | C5 | R1 | negative | `--steady-stop` without `--steady` | usage error `--steady-stop needs --steady`, exit 2 |
 | C6 | R2 | positive | `--steady auto` on `astable.cir` | picks a node with edges; status settled; period within 1e-3 of the circuit's period (reference.json) |
 | C7 | R2 | negative | `--steady auto` on `dc.cir` | `no_pattern`; stderr has `W0320 steady: no recurring pattern on ...: 0 rising edges, 7 needed`; exit 0; CSV equals run without option |

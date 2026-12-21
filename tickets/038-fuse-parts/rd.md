@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/038-fuse-parts
 - Merge into: dev
-- Needs: LoHuWiKa#011: state machines in the engine (fuse states intact / blown); LoHuWiKa#037: board temperature at the fuse pads (R4)
+- Needs: 229: state machines in the engine (fuse states intact / blown); LoHuWiKa#037: board temperature at the fuse pads (R4)
 - Related: LoHuWiKa#037, LoHuWiKa#039, LoHuWiKa#010
 - Decision: none
 - Version impact: Y
@@ -70,4 +70,4 @@ time-current curve (I²t), and heat around it makes it blow earlier.
 - (assumed) Standard limit values are facts, not copyrighted figures. Values typed in by hand with source name only.
 - 2026-12-21: `Needs` 037 added: R4 reads the board temperature from it.
 - 2026-12-21: command for `--datasheet-points` and CSV columns (assumed).
-- 2026-12-21: open for Henry: 24 A is not a usual blade fuse rating (assumed, verify against ISO 8820-3).
+- 2026-12-21: open for Henry: 24 A does not fit R1 of 038 (standard ratings are 20, 25, 30 A; E0920 would refuse it). Proposal: 25 A and 300 A in `edge`: 1.2, 1.33, 1.5 × I_N after 0, 1, 2 blows. With 200 A it is 0.8, 0.89, 1.0 on average, and a blade fuse does not open below 1.1 × I_N within 100 h (manufacturer data), so the cascade can stop.

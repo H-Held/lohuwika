@@ -78,7 +78,7 @@ compiled solver of 162.
 
 ## Edge cases and errors
 
-Codes E0320-E0329 and W0320 reserved (assumed). Text format as in LoHuWiKa#010. Exit codes: E-errors 1, success 0.
+Codes E0320-E0329 and W0320 reserved (assumed). Text format as in LoHuWiKa#010. Exit codes: E0321 (option value) 2, other E-errors 1, success 0.
 
 - E0320 `steady: probe '<p>' not found` (before the run starts, exit 1, no CSV).
 - E0321 `steady: --steady-cycles must be at least 2` ; `--steady-tol` <= 0: `steady: --steady-tol must be > 0`.
@@ -107,3 +107,4 @@ Codes E0320-E0329 and W0320 reserved (assumed). Text format as in LoHuWiKa#010. 
 - 2026-12-03: no-pattern case is a warning, not an error (a valid run must not fail because of an optional diagnostic) (assumed; TASKS.md only says "clear message").
 - 2026-12-21: one edge rule: `no_pattern` below `2*cycles+1` rising edges (7 by default), as W0320, C7 and C20 state.
 - 2026-12-21: limit of R3: it compares neighbouring periods only. With a time constant tau much longer than the period T, `settled` comes while the value is still about (last change)*tau/T from the final value. Document this in the rustdoc of `PatternReport`; LoHuWiKa#031 and LoHuWiKa#173 must not treat `settled` as the final value.
+- 2026-12-21: invalid option values give exit 2 like every other option (`--jobs 0`: E1052, exit 2).

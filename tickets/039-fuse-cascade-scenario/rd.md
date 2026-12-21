@@ -66,4 +66,4 @@ Henry also runs it on his PC (Windows) and passes it on as a demo.
 - Current divides inverse to resistance; it does not take only the path of least resistance.
 - (assumed) Screw contact resistance 50 µΩ, config value.
 - 2026-12-21: `n8` at 300 A: 25 A is 1.04 × I_N and a blade fuse does not blow within 600 s there (assumed, verify against ISO 8820-3); C7 (180 A) unchanged.
-- 2026-12-21: open for Henry: 24 A is not a usual rating (assumed). The `edge` cascade has the same weakness (1.04 × I_N after two blows); compute it with the 038 model before building, change current or fuse only by Henry's decision.
+- 2026-12-21: open for Henry: 24 A does not fit R1 of 038 (standard ratings are 20, 25, 30 A; E0920 would refuse it). Proposal: 25 A and 300 A in `edge`: 1.2, 1.33, 1.5 × I_N after 0, 1, 2 blows. With 200 A it is 0.8, 0.89, 1.0 on average, and a blade fuse does not open below 1.1 × I_N within 100 h (manufacturer data), so the cascade can stop.

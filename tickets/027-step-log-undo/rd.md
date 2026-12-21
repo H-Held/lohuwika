@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/027-step-log-undo
 - Merge into: dev
-- Needs: LoHuWiKa#022: PCB edit tools with commit and before/after values; LoHuWiKa#026: event listener (detects user changes and user undo)
+- Needs: LoHuWiKa#022: PCB edit tools with commit and before/after values; LoHuWiKa#026: event stream; 241: events from the fork (client name, user undo)
 - Related: LoHuWiKa#028, eda#004
 - Decision: none
 - Version impact: Y

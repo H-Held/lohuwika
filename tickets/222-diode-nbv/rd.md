@@ -21,13 +21,14 @@ Missing: part format, part builder, ngspice cross-check, E0545, SPEC. Source: ga
 
 ## Requirements
 
-- R1: `D` model and part parameter `nbv`, default 1.0 as today (assumed, so old
-  results stay), breakdown current uses emission coefficient `nbv` as in ngspice.
+- R1: `D` model and part parameter `nbv`, default = `n` as in
+  ngspice (today 1.0), breakdown current uses emission coefficient `nbv` as in ngspice.
 - R2: Reverse I(V) around `bv` (21 points) equals an ngspice run of the same
   model ≤ 1e-6 relative (offline CSV in test folder). The engine thermal voltage
   is fixed at 0.02585 V: run ngspice with `.temp` and `tnom` = 26.82685 °C so
   its kT/q matches (assumed, verify with the ngspice constants).
-- R3: Without `nbv`: all existing tests and golden data unchanged.
+- R3: Models with `n` = 1 or without `bv`: results unchanged, same bytes.
+  Models with `n` != 1, `bv` and no `nbv` change; name this in `CHANGELOG.md`.
 - R4: `library/SPEC.md` 9.2 lists `nbv` and parts pass it to the engine;
   `crates/README.md` keeps listing it.
 
@@ -46,4 +47,4 @@ Missing: part format, part builder, ngspice cross-check, E0545, SPEC. Source: ga
 ## Decisions and assumptions
 
 - 2026-12-21: exit 1, not 2: `lohuwika --help` defines 1 = netlist or simulation error, 2 = invalid command line.
-- 2026-12-21: default stays 1.0: `nbv = n` (ngspice default, assumed) would change results of every model with `n` != 1 and `bv`, against R3 (assumed, open for Henry). Code E0545 free on 2026-12-21 (assumed).
+- 2026-12-21: default is `n`, not 1.0: ngspice does so (`diosetup.c`: `DIObrkdEmissionCoeff = DIOemissionCoeff`), and the goal is the ngspice knee. In the library only `generic_led` (`n` = 2) has `n` != 1 with `bv`; golden data has none. Code E0545 free on 2026-12-21.
