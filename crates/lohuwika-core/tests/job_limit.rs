@@ -70,16 +70,25 @@ fn auto_budget_is_at_most_sixty_percent_of_a_job_limit() {
     let assigned = unsafe { AssignProcessToJobObject(job, GetCurrentProcess()) };
     assert_ne!(assigned, 0, "AssignProcessToJobObject failed");
     let free = free_ram_room().expect("free RAM known");
-    assert!(free <= LIMIT, "free room {free} above the job limit {LIMIT}");
+    assert!(
+        free <= LIMIT,
+        "free room {free} above the job limit {LIMIT}"
+    );
     assert!(free > 0, "the test process uses far less than {LIMIT}");
     let budget = ram_budget(None).expect("budget known");
     let in_ram = results_in_ram();
     assert_eq!(in_ram, 0, "no table in this process");
-    assert!(budget <= LIMIT * 6 / 10, "budget {budget} above 60 % of {LIMIT}");
+    assert!(
+        budget <= LIMIT * 6 / 10,
+        "budget {budget} above 60 % of {LIMIT}"
+    );
     assert!(budget > 0);
     // Negative check: the job really lowered the room (only visible when the machine had
     // more free RAM than the limit).
     if free_before > LIMIT {
-        assert!(free < free_before, "the job limit did not lower the free room");
+        assert!(
+            free < free_before,
+            "the job limit did not lower the free room"
+        );
     }
 }
