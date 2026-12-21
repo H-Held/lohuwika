@@ -118,3 +118,4 @@
 | 190 | suite50 tool: `case` gives exit 2 for a CSV error, a NaN error names the other file | done | 2026-12-21 | dev | [SUMMARY](190-suite50-tool-exit-and-file-names/SUMMARY.md) |
 | 185 | `--thin`: tolerance without the absolute 1e-6 of the documentation | done | 2026-12-21 | dev | [SUMMARY](185-thin-absolute-floor/SUMMARY.md) |
 | 189 | Cache entries readable only by the user | done | 2026-12-21 | dev | [SUMMARY](189-cache-entries-private/SUMMARY.md) |
+| 208 | Cleanup after 204, 205, 206, 207, 186, 190, 185, 189 | done | 2026-12-21 | dev | [SUMMARY](208-cleanup/SUMMARY.md) |
