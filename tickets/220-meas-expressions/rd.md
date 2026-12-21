@@ -31,7 +31,7 @@ Python today. Allow an expression of signals in every `.meas` function. Source: 
 ## Edge cases and errors
 
 - Unknown signal in expression: existing unknown-signal error of `.meas` with the name.
-- Division by zero at a time point: `E0530` `.meas <name>: division by zero at t=<s>`, exit 2.
+- Division by zero at a time point: `E0530` `.meas <name>: division by zero at t=<s>`, exit 1.
 - Syntax error: existing expression error code of `lohuwika-spice` with column.
 
 ## Affected areas
@@ -44,5 +44,6 @@ Python today. Allow an expression of signals in every `.meas` function. Source: 
 
 ## Decisions and assumptions
 
+- 2026-12-21: exit 1, not 2: `lohuwika --help` defines 1 = netlist or simulation error, 2 = invalid command line.
 - 2026-12-21: braces `{}` mark the expression, like `.param` (assumed).
 - 2026-12-21: code E0530 free on 2026-12-21 (assumed).

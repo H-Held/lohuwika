@@ -37,8 +37,8 @@ VDMOS parameters, so old models of `bauteile.lib` can be used 1:1. Source: gap l
 
 ## Edge cases and errors
 
-- `cgdmin > cgdmax`: `E0540` `VDMOS <model>: cgdmin > cgdmax`, exit 2.
-- `kp <= 0`: `E0541` `VDMOS <model>: kp must be > 0`, exit 2.
+- `cgdmin > cgdmax`: `E0540` `VDMOS <model>: cgdmin > cgdmax`, exit 1.
+- `kp <= 0`: `E0541` `VDMOS <model>: kp must be > 0`, exit 1.
 
 ## Affected areas
 
@@ -50,6 +50,7 @@ VDMOS parameters, so old models of `bauteile.lib` can be used 1:1. Source: gap l
 
 ## Decisions and assumptions
 
+- 2026-12-21: exit 1, not 2: `lohuwika --help` defines 1 = netlist or simulation error, 2 = invalid command line.
 - 2026-12-21: ngspice VDMOS parameter names, so old models work (assumed).
 - 2026-12-21: ngspice reference generated offline, CI does not need ngspice (same rule as 214).
 - 2026-12-21: codes E0540, E0541 free on 2026-12-21 (assumed).

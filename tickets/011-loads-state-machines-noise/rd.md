@@ -50,10 +50,10 @@ batteries (014-017) need state machines and breakpoints.
 
 Codes E0230-E0259 reserved for this ticket (assumed). Text format as in LoHuWiKa#010.
 
-- E0230 `curve '<name>': x not strictly increasing at row <n>` (CSV file read at instantiation).
-- E0231 `state machine '<m>': state '<s>' is not reachable from '<initial>'`.
+- Curve x not strictly increasing: existing E0092 with its text (`crates/lohuwika-libformat/src/csv.rs`).
+- State not reachable: existing E0101 with its text (`part/state.rs`).
 - E0232 `noise source '<n>': seed required` (a part parameter `seed` without default and not given).
-- E0233 `curve file '<f>' not found or unreadable`.
+- Curve file missing: existing E0090 with its text (`part/checker.rs`).
 - E0234 `state machine '<m>': transition loop without time advance (>1000 transitions at t=<t>)`.
 - No silent skip of any part kind.
 
@@ -62,7 +62,7 @@ Codes E0230-E0259 reserved for this ticket (assumed). Text format as in LoHuWiKa
 - `crates/lohuwika-core/src/sim/circuit/transient.rs`: breakpoints and event hook (merge order with 008: whoever is second rebases).
 - `crates/lohuwika-core/src/` new modules: loads, state machine, noise, curves.
 - `crates/lohuwika-cli/`: no new option; `library-test` extended.
-- `docs/` explain texts E0230-E0234, `CHANGELOG.md`, `docs/TASKS.md` row LIB-02.
+- `docs/` explain texts E0232, E0234, `CHANGELOG.md`, `docs/TASKS.md` row LIB-02.
 
 ## Out of scope
 
@@ -72,6 +72,7 @@ Codes E0230-E0259 reserved for this ticket (assumed). Text format as in LoHuWiKa
 
 ## Decisions and assumptions
 
+- 2026-12-21: E0230, E0231, E0233 dropped: `library/SPEC.md` has E0092, E0101, E0090 for the same cases.
 - 2026-12-03: `Needs` is 010 only; LIB-02 in TASKS.md says `LIB-01` too (same thing).
 - 2026-12-03: state column names as R8 (assumed).
 - 2026-12-03: loop limit of 1000 transitions per time point (assumed).

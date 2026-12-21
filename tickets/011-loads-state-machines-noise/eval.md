@@ -28,9 +28,9 @@ cargo build --release --locked -p lohuwika-cli
 | C11 | R5 | negative | Same part, `seed=8` | CSV differs from seed 7 in at least 1 sample |
 | C12 | R5 | negative | Noise part without `seed` where none has a default | `error[E0232]: noise source '...': seed required` |
 | C13 | R6 | positive | `generic_fan_4pin` with duty 50 % | current = linear interpolation of its CSV at 50 % within 1e-6 relative |
-| C14 | R6 | negative | Curve file with x column 0, 2, 1 | `error[E0230]: curve '...': x not strictly increasing at row 3` |
-| C15 | R6 | negative | Curve file missing | `error[E0233]` |
-| C16 | R3 | negative | State machine with state never reached | `error[E0231]: state machine '...': state '...' is not reachable from '...'` |
+| C14 | R6 | negative | Curve file with x column 0, 2, 1 | `error[E0092]`, text names the column and `2 is followed by 1` |
+| C15 | R6 | negative | Curve file missing | `error[E0090]`, text names the file |
+| C16 | R3 | negative | State machine with state never reached | `error[E0101]`, text names the state and the initial state |
 | C17 | R3 | negative | Test part with two states that switch each other at the same time point | `error[E0234]` after 1000 transitions, run stops, no hang (test timeout 10 s) |
 | C18 | R7 | positive | `lohuwika library-test library/` | all parts `PASS`, no `SKIP` line |
 | C19 | R7 | negative | Copy `library/`, change an expected value of `generic_fan_4pin` by +10 %, run on the copy | `error[E0206]` (from LoHuWiKa#010), exit 1 |

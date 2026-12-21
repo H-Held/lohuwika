@@ -11,8 +11,8 @@ cargo build --release --locked
 | # | Req | Kind | Step | Pass when |
 |---|---|---|---|---|
 | C1 | R1, R2 | positive | R with `tc1=1e-3 tc2=1e-6`, `.temp 100`, `.op` | R = R0·(1+0.073+0.005329) ≤ 1e-9 relative |
-| C2 | R1 | negative | `.temp -300` | exit 2, `E0510 temperature below absolute zero: -300` , no CSV |
-| C3 | R1 | negative | two `.temp` lines | exit 2, `E0511 .temp given twice (line <a>, line <b>)` |
+| C2 | R1 | negative | `.temp -300` | exit 1, `E0510 temperature below absolute zero: -300` , no CSV |
+| C3 | R1 | negative | two `.temp` lines | exit 1, `E0511 .temp given twice (line <a>, line <b>)` |
 | C4 | R3 | positive | diode reverse current at 25 and 100 °C | ratio matches formula ≤ 1e-9 |
 | C5 | R3 | negative | checker fed ratio with `xti` ignored | rejected |
 | C6 | R4 | positive | NMOS Id at 27 and 125 °C vs documented formula | ≤ 1e-9 relative |

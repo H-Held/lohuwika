@@ -1,6 +1,6 @@
 # 108 - Autorouter: differential pairs, length matching, priorities, post-processing
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (coupled routing, length tuning, interaction with negotiated congestion)
 - Task: none
 - Requested by: Henry
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/108-autorouter-extensions
 - Merge into: dev
-- Needs: 107 (`lohuwika route` core on `dev`)
+- Needs: none (107 done: `lohuwika route` core on `dev`)
 - Related: 049 (return paths), 047 (EMC)
 - Decision: none
 - Version impact: Y

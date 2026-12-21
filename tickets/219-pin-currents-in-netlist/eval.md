@@ -11,8 +11,8 @@ cargo build --release --locked
 | # | Req | Kind | Step | Pass when |
 |---|---|---|---|---|
 | C1 | R1, R3 | positive | `cargo test -p lohuwika-cli --release --test pin_current same_as_zero_volt_source` | ≤ 1e-9 relative at all points |
-| C2 | R1 | negative | `i(xnone.p)` | exit 2, `E0520 unknown instance in i(): xnone` |
-| C3 | R1 | negative | `i(x1.nopin)` | exit 2, `E0521 instance x1 has no pin nopin` |
+| C2 | R1 | negative | `i(xnone.p)` | exit 1, `E0520 unknown instance in i(): xnone` |
+| C3 | R1 | negative | `i(x1.nopin)` | exit 1, `E0521 instance x1 has no pin nopin` |
 | C4 | R2 | positive | `.meas tran m max i(x1.p)` and `.check m max=1` | value printed, exit 0 |
 | C5 | R2 | negative | same with `.check m max=1e-6` | exit 3, check line names `m` |
 | C6 | R3 | positive | run with and without probe | all other columns same bytes |

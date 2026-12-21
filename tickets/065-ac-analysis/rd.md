@@ -24,7 +24,7 @@ analysis after transient.
 - R2: Linearisation at the operating point of 061 for every device model the
   engine has (R, L, C, sources, controlled sources, diode, BJT, MOSFET,
   behavioural sources by derivative). A model without small-signal form:
-  error E1071.
+  error E1161.
 - R3: Complex sparse LU solve per frequency (complex version of the own
   sparse LU, or a separate complex solver).
 - R4: CSV: `freq_hz`, then per node `mag_db(<net>)`, `phase_deg(<net>)`;
@@ -33,10 +33,10 @@ analysis after transient.
 
 ## Edge cases and errors
 
-- No `ac` source: `error E1070: .ac: no source with ac magnitude`, exit 1.
-- Model without small-signal form: `error E1071: .ac: element <e> (model <m>) has no small-signal model`, exit 1.
-- Singular matrix at a frequency: `error E1072: .ac: singular matrix at <f> Hz`, exit 1, CSV up to last good frequency.
-- `--ac-format` other than `db`, `ri`: `error E1077: --ac-format must be db or ri`, exit 2.
+- No `ac` source: `error E1160: .ac: no source with ac magnitude`, exit 1.
+- Model without small-signal form: `error E1161: .ac: element <e> (model <m>) has no small-signal model`, exit 1.
+- Singular matrix at a frequency: `error E1162: .ac: singular matrix at <f> Hz`, exit 1, CSV up to last good frequency.
+- `--ac-format` other than `db`, `ri`: `error E1163: --ac-format must be db or ri`, exit 2.
 
 ## Affected areas
 
@@ -48,7 +48,8 @@ analysis after transient.
 
 ## Decisions and assumptions
 
-- 2026-12-09: Error range E1070–E1079 (assumed).
+- 2026-12-21: codes moved from E1070, E1071, E1072, E1077: E1070 is taken by `--max-ram`, E1071 and E1072 by 195.
+- 2026-12-09: Error range E1160–E1169 (assumed).
 
 ## Team
 

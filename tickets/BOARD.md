@@ -47,7 +47,7 @@ counts.
 | 070 | [Part ratings: voltage, current, power limits and violation count](070-part-ratings-warnings/rd.md) | ready | hard | - | dev | none |
 | 071 | [HTML report of a simulation run](071-html-run-report/rd.md) | ready | medium | - | dev | 055 (done) |
 | 072 | [Import LTspice schematics (`.asc`)](072-ltspice-asc-import/rd.md) | ready | hard | - | dev | none |
-| 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | blocked | expert | - | dev | 029 (`advance_to`, snapshot, restore on `dev`) |
+| 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
 | 075 | [Trace log as HTML page (`lohuwika trace ... --html`)](075-trace-html-report/rd.md) | ready | easy | - | dev | none (045 done) |
 | 078 | [Laplace controlled sources (`laplace=`)](078-laplace-source/rd.md) | ready | hard | - | dev | none |
 | 079 | [Vector fitting: rational models from frequency data](079-vector-fitting/rd.md) | blocked | expert | - | dev | 078 (Laplace source on `dev`, carries the result) |
@@ -67,8 +67,8 @@ counts.
 | 101 | [Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop](101-decoupling-reference-layout/rd.md) | blocked | hard | - | dev | 034 |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
 | 105 | [Conducted emissions: LISN, receiver detectors, limit lines](105-conducted-emissions/rd.md) | blocked | hard | - | dev | 060 |
-| 108 | [Autorouter: differential pairs, length matching, priorities, post-processing](108-autorouter-extensions/rd.md) | blocked | expert | - | dev | 107 |
-| 110 | [Layout check: stray field of inductors into nearby traces](110-layout-inductor-stray-field/rd.md) | blocked | expert | - | dev | 109 |
+| 108 | [Autorouter: differential pairs, length matching, priorities, post-processing](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
+| 110 | [Layout check: stray field of inductors into nearby traces](110-layout-inductor-stray-field/rd.md) | blocked | expert | - | dev | 085 (109 done) |
 | 111 | [More calculators: wire cross-section, shunt, inductor ripple, decoupling](111-calc-wire-shunt/rd.md) | blocked | medium | - | dev | 069 |
 | 112 | [Monte Carlo live: results and statistics as a stream while the runs go](112-monte-carlo-live-stream/rd.md) | ready | hard | - | dev | none (063 done) |
 | 113 | [Live analysis while placing: layout checks and Monte Carlo rerun on every board change](113-live-placement-analysis/rd.md) | blocked | expert | - | dev | 112 |
@@ -185,7 +185,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 166: needs 165 (Henry, 2026-12-17).
 - 112: needs 063. 113: needs 112. 114: needs 021 and 101 (Henry, 2026-12-11).
 - 098: needs 011. 099: needs 098. 101: needs 034. 102: needs 101 and
-  022. 105: needs 060. 108: needs 107. 110: needs 109.
+  022. 105: needs 060. 110: needs 085.
   111: needs 069 (all Henry, 2026-12-11).
 - 012: needs 011. 013: needs 012.
 - 014, 015, 016: need 011 and 012. 017: needs 014 and 016.

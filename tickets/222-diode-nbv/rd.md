@@ -28,7 +28,7 @@ Zener knee cannot be shaped like in ngspice (`nbv`). Add `nbv` to `D`. Source: g
 
 ## Edge cases and errors
 
-- `nbv <= 0`: `E0545` `diode <model>: nbv must be > 0`, exit 2.
+- `nbv <= 0`: `E0545` `diode <model>: nbv must be > 0`, exit 1.
 
 ## Affected areas
 
@@ -40,4 +40,5 @@ Zener knee cannot be shaped like in ngspice (`nbv`). Add `nbv` to `D`. Source: g
 
 ## Decisions and assumptions
 
+- 2026-12-21: exit 1, not 2: `lohuwika --help` defines 1 = netlist or simulation error, 2 = invalid command line.
 - 2026-12-21: default `nbv = n` like ngspice (assumed). Code E0545 free on 2026-12-21 (assumed).

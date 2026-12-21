@@ -32,7 +32,7 @@ curves, checks, warnings. Opens offline in any browser.
 ## Edge cases and errors
 
 - More than 20 signals without selection: first 20 plotted, note `20 of <n> signals shown; use --report-signals`.
-- Signal in `--report-signals` unknown: `error E1012: --report-signals: unknown signal '<s>'`, exit 2.
+- Signal in `--report-signals` unknown: `error E1015: --report-signals: unknown signal '<s>'`, exit 2.
 - File errors: E1011 as in 055.
 
 ## Affected areas
@@ -45,4 +45,5 @@ curves, checks, warnings. Opens offline in any browser.
 
 ## Decisions and assumptions
 
+- 2026-12-21: E1012 is taken by the run report (netlist error without own code). Unknown signal gets E1015.
 - 2026-12-09: SVG plots, no JS (assumed). Small inline JS allowed only for show/hide of sections.

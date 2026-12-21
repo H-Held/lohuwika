@@ -18,7 +18,7 @@ cargo build --release --locked
 | C6 | R4 | positive | `SUMMARY.md` | cause named |
 | C7 | R5 | positive | diagnostic variants | exit 0 |
 | C8 | edge | negative | tests of 169 and 170 negative cases | still pass (unsolvable circuits still fail with message) |
-| C9 | R1 | negative | `lohuwika library check` on the 3 part files | exit 0 (repro parts are valid, bug is not in the files) |
+| C9 | R1 | negative | `lohuwika-libcheck check` on the 3 part files | exit 0 (repro parts are valid, bug is not in the files) |
 | C10 | R4 | negative | revert the fix in a temp branch | C2 fails again (cause in SUMMARY is the real one) |
 | C11 | R5 | negative | diagnostic variants on `origin/dev` before the fix | fail as described in rd.md |
 

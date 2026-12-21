@@ -1,6 +1,6 @@
 # 049 - PEEC: high-frequency current distribution on the board (R + jωL)
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (partial inductances, dense complex solve, size limits, validation)
 - Task: INT-04 (field part; export to the engine later with ENG-08)
 - Requested by: Henry
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/049-peec-hf-current
 - Merge into: dev
-- Needs: LoHuWiKa#036: DC current solver (grid, conductivity, ports) in `lohuwika-layout`
+- Needs: LoHuWiKa#036 (done): DC current solver (grid, conductivity, ports) in `lohuwika-layout`
 - Related: LoHuWiKa#047 (viewer HF mode), LoHuWiKa#046, INT-03, INT-08, ENG-08
 - Decision: none
 - Version impact: Y

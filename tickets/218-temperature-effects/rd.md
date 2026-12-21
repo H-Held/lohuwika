@@ -32,8 +32,8 @@ FET leakage and opamp offset over temperature cannot be simulated. Source: gap l
 
 ## Edge cases and errors
 
-- `.temp` below −273.15 °C: `E0510` `temperature below absolute zero: <value>`, exit 2, no output file.
-- Two different `.temp` lines: `E0511` `.temp given twice (line <a>, line <b>)`, exit 2.
+- `.temp` below −273.15 °C: `E0510` `temperature below absolute zero: <value>`, exit 1, no output file.
+- Two different `.temp` lines: `E0511` `.temp given twice (line <a>, line <b>)`, exit 1.
 
 ## Affected areas
 
@@ -45,5 +45,6 @@ FET leakage and opamp offset over temperature cannot be simulated. Source: gap l
 
 ## Decisions and assumptions
 
+- 2026-12-21: exit 1, not 2: `lohuwika --help` defines 1 = netlist or simulation error, 2 = invalid command line.
 - 2026-12-21: formulas as SPICE level 1 / ngspice, so ngspice is an independent cross-check (assumed).
 - 2026-12-21: codes E0510, E0511 free on 2026-12-21 (assumed).

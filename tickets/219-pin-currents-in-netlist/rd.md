@@ -31,8 +31,8 @@ Users insert 0 V sources by hand. Allow `i(xN.pin)` as output signal, in
 
 ## Edge cases and errors
 
-- Unknown instance: `E0520` `unknown instance in i(): <name>`, exit 2.
-- Unknown pin: `E0521` `instance <name> has no pin <pin>`, exit 2.
+- Unknown instance: `E0520` `unknown instance in i(): <name>`, exit 1.
+- Unknown pin: `E0521` `instance <name> has no pin <pin>`, exit 1.
 - Nested subcircuits `i(x1.x2.pin)`: supported, same rule.
 
 ## Affected areas
@@ -45,5 +45,6 @@ Users insert 0 V sources by hand. Allow `i(xN.pin)` as output signal, in
 
 ## Decisions and assumptions
 
+- 2026-12-21: exit 1, not 2: `lohuwika --help` defines 1 = netlist or simulation error, 2 = invalid command line.
 - 2026-12-21: sign "into the part" like SPICE device currents (assumed).
 - 2026-12-21: codes E0520, E0521 free on 2026-12-21 (assumed).

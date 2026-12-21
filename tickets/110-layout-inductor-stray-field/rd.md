@@ -8,8 +8,8 @@
 - Base: dev
 - Branch: ticket/110-layout-inductor-stray-field
 - Merge into: dev
-- Needs: 109 (stray-field fields `stray_dipole`, `gap_position`, `gap_width_mm`, `winding_return` on `dev`)
-- Related: 033 (loops), 047/049 (near field, PEEC), 085 (Kelvin sense lines are typical victims)
+- Needs: 109 (stray-field fields `stray_dipole`, `gap_position`, `gap_width_mm`, `winding_return` on `dev`, done); 085 (Kelvin sense nets, R1 victims)
+- Related: 033 (loops), 047/049 (near field, PEEC)
 - Decision: none
 - Version impact: Y
 

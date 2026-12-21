@@ -14,11 +14,11 @@
 | C4 | R2 | positive | RLC series resonance | peak at 1/(2π√LC) ±0.5 % |
 | C5 | R4 | positive | `--ac-format ri` | `re² + im²` equals mag² within 1e-9 rel |
 | C6 | R5 | positive | (if 054 merged) `.meas ac f3db when mag_db(out)=-3` | 1000 Hz ±1 % |
-| C7 | R1 | negative | no `ac` source | exit 1, `error E1070: .ac: no source with ac magnitude` |
-| C8 | R2 | negative | element model without small-signal form (test model) | exit 1, `E1071` names element and model |
-| C9 | R3 | negative | floating capacitor-only node | exit 1, `E1072` with frequency |
+| C7 | R1 | negative | no `ac` source | exit 1, `error E1160: .ac: no source with ac magnitude` |
+| C8 | R2 | negative | element model without small-signal form (test model) | exit 1, `E1161` names element and model |
+| C9 | R3 | negative | floating capacitor-only node | exit 1, `E1162` with frequency |
 | C10 | R3 | positive | RC ladder 5000 nodes, 100 points | exit 0, < 10 s |
-| C11 | R4 | negative | `--ac-format xyz` | exit 2, `error E1077: --ac-format must be db or ri` |
+| C11 | R4 | negative | `--ac-format xyz` | exit 2, `error E1163: --ac-format must be db or ri` |
 | C12 | R5 | negative | (if 054 merged) `when mag_db(out)=-200` | value `undefined` |
 
 ## Required tests

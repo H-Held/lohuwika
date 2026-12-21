@@ -17,7 +17,7 @@
 | C5 | R4 | positive | `slot_cross --json --freq 1e7` | hotspot at the slot crossing with position |
 | C6 | R4 | negative | same board without slot | no hotspot there |
 | C7 | R5 | positive | C1 twice | identical HTML and JSON |
-| C8 | edge | negative | `--freq ""` | exit 1, `error E0942: no frequency given` |
+| C8 | edge | negative | `--freq ""` | exit 1, `error E0944: no frequency given` |
 | C9 | edge | negative | near-field height 0 | exit 1, `error E0943: near-field height must be > 0 mm above the copper` |
 
 ## Required tests

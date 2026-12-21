@@ -40,7 +40,7 @@ charge-conserving. Source: gap list of the Lichtmodul v1.3 part library (Henry, 
 - `q` not differentiable at a point (abs, step): Newton uses one-sided slope; no
   NaN. Test with `q = c*abs(v)`.
 - `ddt` outside a part (netlist expression): `E0500` `ddt() is only allowed in part expressions`.
-- `charge` element without `q`: `E0501` `charge element <name>: missing q`, file unchanged, exit 2.
+- `charge` element without `q`: `E0501` `charge element <name>: missing q`, file unchanged, exit 1.
 
 ## Affected areas
 
@@ -52,5 +52,6 @@ charge-conserving. Source: gap list of the Lichtmodul v1.3 part library (Henry, 
 
 ## Decisions and assumptions
 
+- 2026-12-21: exit 1, not 2: `lohuwika --help` defines 1 = netlist or simulation error, 2 = invalid command line. `lohuwika-libcheck` uses 1 for errors found.
 - 2026-12-21: charge element instead of only C(V), because C(V)·dV/dt does not conserve charge (assumed, standard practice).
 - 2026-12-21: codes E0500, E0501 were free on 2026-12-21 (assumed).

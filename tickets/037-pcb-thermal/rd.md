@@ -1,6 +1,6 @@
 # 037 - PCB thermal: heat spread and electro-thermal coupling over time
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (transient heat solver, coupling with 036, validation against analytic cases)
 - Task: none
 - Requested by: Henry
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/037-pcb-thermal
 - Merge into: dev
-- Needs: LoHuWiKa#036: DC current solver with loss output and temperature hook
+- Needs: LoHuWiKa#036 (done): DC current solver with loss output and temperature hook
 - Related: LoHuWiKa#039, LoHuWiKa#046 (viewer), OPEN_QUESTIONS "Thermal coupling between parts"
 - Decision: none
 - Version impact: Y

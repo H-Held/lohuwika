@@ -16,7 +16,7 @@ cargo build --release --locked
 | C4 | R3 | positive | LED current at 80 ms vs ngspice CSV | ≤ 1 % |
 | C5 | R3 | negative | checker fed value + 2 % | rejected |
 | C6 | R4 | positive | `SUMMARY.md` | cause named |
-| C7 | R1 | negative | `lohuwika library check` on the part files | exit 0 |
+| C7 | R1 | negative | `lohuwika-libcheck check` on the part files | exit 0 |
 | C8 | R4 | negative | revert the fix in a temp branch | C2 fails again |
 
 ## Required tests
