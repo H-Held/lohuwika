@@ -1,10 +1,10 @@
 # 187 - `run --reuse` of a file with `.tran` start: measurements differ without error
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (needs `lib.rs`, locked by 008 now)
 - Task: none
 - Requested by: cleanup 184 (review)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/187-reuse-with-tran-start-wrong-measurements
 - Merge into: dev
