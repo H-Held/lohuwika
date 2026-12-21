@@ -1,10 +1,10 @@
 # 210 - Mutation test baseline (cargo-mutants)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (new tool, long runs, CI file, report format)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/210-mutation-baseline
 - Merge into: dev
