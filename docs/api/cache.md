@@ -21,6 +21,7 @@ cache_min_seconds = 1        # shorter runs are not stored (default 1)
 cache_max_megabytes = 500    # lower limit than the default
 cache_dir = "results-cache"  # relative to this file
 threads = 4                  # cores of one run, or "auto" (docs/api/timing.md); --threads wins
+max_ram = "8G"               # RAM for the results, or "auto" (docs/api/transient.md); --max-ram wins
 ```
 
 ## Messages on standard error

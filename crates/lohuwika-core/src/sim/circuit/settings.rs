@@ -92,6 +92,11 @@ pub struct Settings {
     /// ([`SimResult::threads`] tells how many were used). The result is the same for every
     /// value, bit for bit.
     pub threads: usize,
+    /// RAM budget of the results in bytes (LoHuWiKa#194, `lohuwika run --max-ram`); `None`:
+    /// `auto`, see [`table::ram_budget`](super::table::ram_budget). Rows above the budget go
+    /// packed to a temporary file; the values do not change. All tables of the process share
+    /// one budget: give every run the same value.
+    pub max_ram: Option<u64>,
 }
 
 impl Settings {
@@ -133,6 +138,8 @@ impl Settings {
             fast,
             // Not part of the key: every number of cores gives the same bits (LoHuWiKa#008).
             threads: _,
+            // Not part of the key: where the rows are kept does not change them (LoHuWiKa#194).
+            max_ram: _,
         } = self;
         let fast = fast.map(|f| {
             let Fast {
@@ -184,6 +191,7 @@ impl Default for Settings {
             compiled: false,
             fast: None,
             threads: 0,
+            max_ram: None,
         }
     }
 }

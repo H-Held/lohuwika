@@ -17,6 +17,10 @@ One JSON line on standard error after the run. The CSV does not change. Times in
 | `fallback` | why the general solver did the run, else `null` |
 | `unknowns`, `samples`, `accepted`, `rejected`, `newton_iterations` | counters of the run |
 | `threads` | cores the solver really used (LoHuWiKa#008), see [Cores of one run](#cores-of-one-run) |
+| `ram_budget` | `max-ram` (given by `--max-ram` or the project file) or `auto` (LoHuWiKa#194) |
+| `ram_budget_bytes` | RAM budget of the results at the end of the command, `null` if unknown ([transient.md](transient.md#ram-budget---max-ram)) |
+| `ram_free_bytes` | free RAM at the end of the command: smallest of machine, cgroup, job object; `null` if unknown |
+| `spilled_bytes` | bytes of packed rows the run put into the temporary file; `0`: all in RAM |
 
 Values of `fallback` (LoHuWiKa#162, #163):
 

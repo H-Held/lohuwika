@@ -7,6 +7,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika run --max-ram <size|auto>`: RAM budget of the results (LoHuWiKa#194), e.g. `512M`,
+  `8G`; rows above it go packed to the temporary file, output byte-identical. `auto`
+  (default) now keeps 60 % of the free room for results (before: free RAM minus 1 GiB); free
+  room also from the memory limits of the Windows job object. One budget for all runs of a
+  process (`.step`, `--mc`, `--wc`, `--jobs`). Project file `[simulation] max_ram`. Bad
+  value: E1070, exit 2. `--timing`: `ram_budget`, `ram_budget_bytes`, `ram_free_bytes`,
+  `spilled_bytes`. Engine: `Settings::max_ram`, `table::ram_budget`, `table::results_in_ram`
+  (docs/api/transient.md). (Y)
 - `lohuwika run --record none`: pass/fail mode without waveform (LoHuWiKa#196). Each row goes
   to the `.meas` lines and is dropped; peak memory does not grow with the simulated time
   (RC netlist, 2 s at 1 µs: 407 MB to 5 MB). Only the table and the exit code, values with

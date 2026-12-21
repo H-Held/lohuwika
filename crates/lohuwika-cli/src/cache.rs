@@ -55,6 +55,8 @@ pub(crate) struct Sidecar {
     pub dir: Option<PathBuf>,
     /// `threads` (LoHuWiKa#008): `Some(None)` for `"auto"`; `None`: not given.
     pub threads: Option<Option<usize>>,
+    /// `max_ram` (LoHuWiKa#194): `Some(None)` for `"auto"`; `None`: not given.
+    pub max_ram: Option<Option<u64>>,
 }
 
 /// Error in the project file: usage (exit code 2: `threads`, LoHuWiKa#008 R7) or input.
@@ -72,6 +74,7 @@ impl Default for Sidecar {
             max_bytes: None,
             dir: None,
             threads: None,
+            max_ram: None,
         }
     }
 }
@@ -151,6 +154,19 @@ pub(crate) fn read_sidecar(netlist: &str) -> Result<Sidecar, SidecarError> {
                     SidecarError::Usage(format!("{name}:{line}: {m}"))
                 };
                 s.threads = Some(n.ok_or_else(usage)?);
+            }
+            "max_ram" => {
+                // A size text as for `--max-ram`, or a whole number of bytes.
+                let m = match (e.value.as_str(), e.value.as_i64()) {
+                    (Some(text), _) => crate::ram::parse(text),
+                    (None, Some(n)) if n >= 1 => u64::try_from(n).ok().map(Some),
+                    _ => None,
+                };
+                let usage = || {
+                    let m = "max_ram needs a size like 512M or 8G, or auto";
+                    SidecarError::Usage(format!("{name}:{line}: {m}"))
+                };
+                s.max_ram = Some(m.ok_or_else(usage)?);
             }
             other => return Err(bad(line, &format!("unknown key '{other}' in [simulation]"))),
         }

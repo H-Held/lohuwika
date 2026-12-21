@@ -58,6 +58,8 @@ pub(crate) struct Runs<'a> {
     pub jobs: Option<usize>,
     /// `--threads` (one run): used only with one job.
     pub threads: Option<usize>,
+    /// RAM budget of the results (LoHuWiKa#194), the same for every run; `None`: auto.
+    pub max_ram: Option<u64>,
 }
 
 /// Measurements of each run that ran, with its 1-based index.
@@ -213,6 +215,7 @@ impl Runs<'_> {
         }
         simulation.settings.max_steps = self.max_steps;
         simulation.settings.threads = threads.unwrap_or(0);
+        simulation.settings.max_ram = self.max_ram;
         let mut warning = String::new();
         if self.record_none {
             let measured = crate::record_cmd::run(&simulation, &mut warning);
@@ -622,6 +625,7 @@ mod tests {
             record_none: false,
             jobs: Some(1),
             threads: None,
+            max_ram: None,
         };
         let done = vec![
             Done {

@@ -150,7 +150,8 @@ The Python reader is slow (about 1 MB/s) and skips the checksum check. For large
 
 ## Memory during the run
 
-Rows stay in RAM while it is free. When it runs short, blocks of about 1 MiB are packed the
+Rows stay in RAM while they fit the RAM budget (`--max-ram`, default 60 % of the free RAM,
+[transient.md](transient.md#ram-budget---max-ram), LoHuWiKa#194). Above it, blocks of about 1 MiB are packed the
 same way (all bits) into a temporary file in `TMPDIR` (Windows: `TEMP`; Linux without
 `TMPDIR`: `/var/tmp`, because `/tmp` is often in RAM). The file has no name in the folder and
 vanishes with the process, also after Ctrl+C or a crash. If the folder is full, packed blocks

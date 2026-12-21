@@ -38,6 +38,38 @@ r2_step_limit.cir: error: simulation failed: maximum step count 1000 exceeded at
 
 `<time>`: simulation time of the last accepted step, 7 significant digits.
 
+## RAM budget (`--max-ram`)
+
+LoHuWiKa#194. Rows of the result stay in RAM while they fit the budget; then blocks of about
+1 MiB go packed to a temporary file ([table-file.md](table-file.md#memory-during-the-run)).
+Output byte for byte the same with any budget.
+
+- `--max-ram <size>`: bytes, or with `K`, `M`, `G`, `T` (either case) times 1024, 1024^2,
+  1024^3, 1024^4; decimal point allowed (`1.5G`). At least 1 byte. Budget below one block:
+  every block but the current one leaves the RAM, no error.
+- `auto` (default): 60 % of the free room plus the results already in RAM. Free room: the
+  smallest of `MemAvailable`, every cgroup v2 limit of the process (Linux), and the memory
+  limits of the job object of the process (Windows: process and job limit minus committed
+  bytes). Asked every 64 blocks.
+- Project file: `max_ram = "8G"`, `"auto"` or a whole number of bytes in `[simulation]`
+  ([cache.md](cache.md)). `--max-ram` wins, also `--max-ram auto`.
+- One budget per process: with `.step`, `--mc`, `--wc` and `--jobs` all runs together.
+- `--timing` shows `ram_budget_bytes`, `ram_free_bytes` and `spilled_bytes`
+  ([timing.md](timing.md)).
+- Only the unpacked rows count. Measurements (`.meas`) and library parts still copy the
+  whole result into RAM after the run.
+- API: `Settings::max_ram` (`None`: auto), `table::ram_budget`, `table::results_in_ram`.
+
+Why 60 %: measured, see `tickets/archive/194-max-ram-budget/SUMMARY.md`.
+
+| Case | Message | Exit |
+|---|---|---|
+| E1070: `--max-ram 0`, `-1`, `8X`, no value | `lohuwika: error E1070: --max-ram needs a size like 512M or 8G, or auto` | 2 |
+| `max_ram` in the project file invalid | `lohuwika: error: <file>:<line>: max_ram needs a size like 512M or 8G, or auto` | 2 |
+
+E1070 explained: the value is not a size. Give a positive number of bytes, optionally with
+`K`, `M`, `G` or `T`, or `auto`.
+
 ## Output file (`-o`)
 
 LoHuWiKa#175. `run -o <file>` writes the file in place, after the simulation, as

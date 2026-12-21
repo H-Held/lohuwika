@@ -35,6 +35,10 @@ pub(crate) struct Timing {
     pub newton_iterations: u32,
     /// CPU cores of the run (LoHuWiKa#008).
     pub threads: usize,
+    /// RAM budget of the results asked for (LoHuWiKa#194); `None`: auto.
+    pub max_ram: Option<u64>,
+    /// Bytes of packed rows in the temporary file.
+    pub spilled: u64,
 }
 
 impl Timing {
@@ -59,6 +63,10 @@ impl Timing {
             "rejected": self.rejected,
             "newton_iterations": self.newton_iterations,
             "threads": self.threads,
+            "ram_budget_bytes": lohuwika_core::sim::circuit::table::ram_budget(self.max_ram),
+            "ram_budget": if self.max_ram.is_some() { "max-ram" } else { "auto" },
+            "ram_free_bytes": lohuwika_core::sim::circuit::table::free_ram_room(),
+            "spilled_bytes": self.spilled,
         });
         let _ = writeln!(err, "{json}");
     }
