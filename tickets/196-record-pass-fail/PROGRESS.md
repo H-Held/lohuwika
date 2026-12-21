@@ -1,6 +1,6 @@
 # 196 - Progress
 
-Updated: 2026-12-21 14:00 UTC
+Updated: 2026-12-21 14:28 UTC
 
 ## State
 
@@ -10,7 +10,7 @@ shared with `run_table`), `--record all|none` (`record_cmd.rs`, `step_cmd.rs`), 
 
 ## Next step
 
-Benchmark, CHANGELOG, full test run, merge.
+Full test run (running), suite50 same, merge. Benchmark done: see SUMMARY draft.
 
 ## Decisions and assumptions
 
@@ -30,6 +30,10 @@ Benchmark, CHANGELOG, full test run, merge.
 
 | Command | Result (summary line) |
 |---|---|
+| `cargo test --release -p lohuwika-spice --lib measure` | 11 passed |
+| `cargo test --release -p lohuwika-cli --test record_none` | 12 passed |
+| affected: spice, core, cli measure/step/tolerance/fast_mode/timing/report/cache/... | 57 result lines ok, 0 failed |
+| clippy `--workspace --all-targets -D warnings` | clean |
 
 ## Test changes
 
