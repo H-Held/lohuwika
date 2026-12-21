@@ -1,6 +1,6 @@
 # 201 - GPU: many runs of one small circuit at once
 
-- Status: blocked
+- Status: paused
 - Difficulty: expert (new dependency, new platform code)
 - Task: none
 - Requested by: Dennis (2026-12-18, performance order: resources, recording, parallel runs)
