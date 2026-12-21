@@ -1,10 +1,10 @@
 # 190 - suite50 tool: `case` gives exit 2 for a CSV error, a NaN error names the other file
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (developer tool)
 - Task: none
 - Requested by: cleanup 184 (review)
-- Locked by: dennisclaude1
+- Locked by: -
 - Base: dev
 - Branch: ticket/190-suite50-tool-exit-and-file-names
 - Merge into: dev
