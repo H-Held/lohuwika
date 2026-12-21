@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/017-motor-generator-mode
 - Merge into: dev
-- Needs: LoHuWiKa#014: DC motor with energy signals on `dev`; LoHuWiKa#016: batteries and lab supply on `dev`
+- Needs: LoHuWiKa#014: DC motor with energy signals on `dev`; LoHuWiKa#016: batteries on `dev`; 235: lab supply on `dev`
 - Related: LoHuWiKa#013 (fit hub motor to measured coast-down), LoHuWiKa#012 (profile `urban_scooter_drive`)
 - Decision: none
 - Version impact: Y

@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/012-stimulus-modes-measurements
 - Merge into: dev
-- Needs: LoHuWiKa#011: loads, state machines, breakpoints and noise on `dev`
+- Needs: 229: state machines and breakpoints in the engine on `dev`
 - Related: LoHuWiKa#013 (uses measurement files), 014-017 (use driving quantities)
 - Decision: none
 - Version impact: Y

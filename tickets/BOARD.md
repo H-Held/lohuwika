@@ -6,13 +6,13 @@ counts.
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
 | 003 | [Find and add missing positive or negative tests](003-test-pairs/rd.md) | ready | hard | - | dev | none (002 done) |
-| 011 | [Loads, state machines and noise sources in the engine](011-loads-state-machines-noise/rd.md) | ready | expert | - | dev | none (010 done) |
-| 012 | [Stimulus modes for driving quantities and measurement files](012-stimulus-modes-measurements/rd.md) | blocked | hard | - | dev | 011 |
+| 011 | [Loads and curves in the engine](011-loads-state-machines-noise/rd.md) | ready | hard | - | dev | none (010 done) |
+| 012 | [Stimulus modes for driving quantities and measurement files](012-stimulus-modes-measurements/rd.md) | blocked | hard | - | dev | 229 |
 | 013 | [Fit unknown part parameters to measurements (`lohuwika fit`)](013-parameter-fit/rd.md) | blocked | expert | - | dev | 012 |
-| 014 | [Motors: DC, AC (symmetric and asymmetric), stepper](014-motors-dc-ac-stepper/rd.md) | blocked | hard | - | dev | 011, 012 |
-| 015 | [Servo, relay, lamps, LED, push button, potentiometer](015-servo-relay-lamp-controls/rd.md) | blocked | hard | - | dev | 011, 012 |
-| 016 | [Sources and storage: lab supply, batteries, solar panel, wind turbine](016-sources-lab-battery-solar-wind/rd.md) | blocked | expert | - | dev | 011, 012 |
-| 017 | [Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking](017-motor-generator-mode/rd.md) | blocked | expert | - | dev | 014, 016 |
+| 014 | [DC motor and common motor rules](014-motors-dc-ac-stepper/rd.md) | blocked | hard | - | dev | 011, 012 |
+| 015 | [Relay and push button with contact bounce](015-servo-relay-lamp-controls/rd.md) | blocked | hard | - | dev | 229, 012 |
+| 016 | [Batteries: Li-ion, LiFePO4, lead acid, NiMH, alkaline](016-sources-lab-battery-solar-wind/rd.md) | blocked | hard | - | dev | 229, 012 |
+| 017 | [Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking](017-motor-generator-mode/rd.md) | blocked | expert | - | dev | 014, 016, 235 |
 | 018 | [Steady-state and recurring-pattern detection](018-steady-state-detection/rd.md) | ready | hard | - | dev | none |
 | 019 | [Progress output `--progress=json` with pattern and cache info](019-progress-json-patterns/rd.md) | blocked | medium | - | dev | 018 |
 | 021 | [lohuwika-eda core: MCP server, KiCad connection, security, version check](021-kicad-mcp-core/rd.md) | ready | expert | - | dev | 020 (done) |
@@ -20,8 +20,8 @@ counts.
 | 023 | [MCP tools: images of schematic sheets and PCB areas](023-mcp-render/rd.md) | blocked | hard | - | dev | 021 |
 | 024 | [MCP tools: run KiCad DRC and ERC](024-mcp-checks/rd.md) | blocked | medium | - | dev | 021 |
 | 025 | [MCP tools: run LoHuWiKa simulation and simulation tests](025-mcp-simulation/rd.md) | blocked | hard | - | dev | 021, INT-01 |
-| 026 | [Live event stream for humans and AI, activity log](026-event-listener-log/rd.md) | blocked | hard | - | dev | 021, eda#004 |
-| 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022, 026 |
+| 026 | [Live event stream for humans and AI, activity log (polling)](026-event-listener-log/rd.md) | blocked | hard | - | dev | 021 |
+| 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022, 026, 241 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021, eda#002 |
 | 030 | [Periodic steady state by shooting](030-periodic-steady-state-shooting/rd.md) | ready | expert | - | dev | 029 (done) |
 | 031 | [Period cache](031-period-cache/rd.md) | blocked | expert | - | dev | 029 (done), 030, 018, 019 |
@@ -29,8 +29,8 @@ counts.
 | 034 | [Layout tool: decoupling capacitors (distance and loop to their IC)](034-layout-decoupling/rd.md) | blocked | medium | - | dev | 033 |
 | 035 | [Layout tool: "Mikado" crossings of straight connections](035-layout-crossings/rd.md) | ready | medium | - | dev | 032 (done) |
 | 037 | [PCB thermal: heat spread and electro-thermal coupling over time](037-pcb-thermal/rd.md) | ready | expert | - | dev | 036 (done) |
-| 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | blocked | hard | - | dev | 011, 037 |
-| 039 | [Test scenario: 200 A by screw into 10 fuses of 24 A, cascade](039-fuse-cascade-scenario/rd.md) | blocked | expert | - | dev | 037, 038 |
+| 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | blocked | hard | - | dev | 229, 037 |
+| 039 | [Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade](039-fuse-cascade-scenario/rd.md) | blocked | expert | - | dev | 037, 038 |
 | 040 | [PCB bending from screws and connector force (late, draft)](040-pcb-bending/rd.md) | draft | expert | - | dev | 032 |
 | 041 | [Timing tolerance per communication protocol (UART, I2C, SPI, CAN, LIN, USB)](041-comm-timing-tolerance/rd.md) | ready | hard | - | dev | none |
 | 042 | [MCP tools: layout analysis for AI](042-mcp-layout-tools/rd.md) | blocked | medium | - | dev | 021, 032 (done) |
@@ -41,7 +41,7 @@ counts.
 | 064 | [DC sweep `.dc`](064-dc-sweep/rd.md) | ready | hard | - | dev | none |
 | 065 | [AC small-signal analysis `.ac`](065-ac-analysis/rd.md) | ready | expert | - | dev | 061 (done) |
 | 066 | [Noise analysis `.noise`](066-noise-analysis/rd.md) | blocked | expert | - | dev | 065 (AC solver on `dev`) |
-| 067 | [Pole-zero analysis `.pz` and loop gain](067-pole-zero/rd.md) | blocked | expert | - | dev | 065 (small-signal stamps on `dev`) |
+| 067 | [Pole-zero analysis `.pz`](067-pole-zero/rd.md) | blocked | expert | - | dev | 065 (small-signal stamps on `dev`) |
 | 068 | [Layout: IPC-2221 trace width check from `layout dc` currents](068-layout-ipc-check/rd.md) | ready | medium | - | dev | none (036 done) |
 | 069 | [CLI calculators `lohuwika calc`](069-cli-calculators/rd.md) | ready | easy | - | dev | none |
 | 070 | [Part ratings: voltage, current, power limits and violation count](070-part-ratings-warnings/rd.md) | ready | hard | - | dev | none |
@@ -62,12 +62,12 @@ counts.
 | 089 | [Layout `--compare`: unchanged is `same`; all lists compared and cut](089-layout-compare-precision-lists/rd.md) | ready | medium | - | dev | none |
 | 090 | [Layout `dc`: via inside a pad joins the layers](090-dc-via-in-pad/rd.md) | ready | medium | - | dev | none |
 | 093 | [Action: report name of a netlist without extension in a dotted directory](093-action-report-name/rd.md) | ready | easy | - | dev | none |
-| 098 | [20-bit power monitor with I²C (compatible INA228), full simulation](098-ina228-power-monitor-i2c/rd.md) | blocked | expert | - | dev | 011 |
+| 098 | [Power monitor core (INA228, INA229): ADC, registers, energy and charge](098-ina228-power-monitor-i2c/rd.md) | ready | hard | - | dev | none (010 done) |
 | 099 | [20-bit power monitor with SPI (compatible INA229)](099-ina229-power-monitor-spi/rd.md) | blocked | hard | - | dev | 098 |
 | 101 | [Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop](101-decoupling-reference-layout/rd.md) | blocked | hard | - | dev | 034 |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
 | 105 | [Conducted emissions: LISN, receiver detectors, limit lines](105-conducted-emissions/rd.md) | blocked | hard | - | dev | 060 |
-| 108 | [Autorouter: differential pairs, length matching, priorities, post-processing](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
+| 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
 | 110 | [Layout check: stray field of inductors into nearby traces](110-layout-inductor-stray-field/rd.md) | blocked | expert | - | dev | 085 (109 done) |
 | 111 | [More calculators: wire cross-section, shunt, inductor ripple, decoupling](111-calc-wire-shunt/rd.md) | blocked | medium | - | dev | 069 |
 | 112 | [Monte Carlo live: results and statistics as a stream while the runs go](112-monte-carlo-live-stream/rd.md) | ready | hard | - | dev | none (063 done) |
@@ -110,6 +110,19 @@ counts.
 | 226 | [Cache hit slower than a new run: entry read at 70 MB/s](226-cache-hit-read-speed/rd.md) | ready | medium | - | dev | none |
 | 227 | [Program checksum: 40 MB hashed on every run that builds a key](227-engine-checksum-per-run/rd.md) | ready | medium | - | dev | none |
 | 228 | [`cache_min_seconds` counts the cache lookup as run time](228-cache-min-seconds-lookup-time/rd.md) | ready | easy | - | dev | none |
+| 229 | [State machines in the engine](229-state-machines-in-engine/rd.md) | blocked | expert | - | dev | 011 (load branches and curves on `dev`) |
+| 230 | [Noise sources in the engine](230-noise-sources-in-engine/rd.md) | ready | hard | - | dev | none (010 done) |
+| 231 | [AC motors: 3-phase and single-phase induction machine](231-motors-ac-induction/rd.md) | blocked | hard | - | dev | 014 (common motor rules and test setup on `dev`) |
+| 232 | [Stepper motor: signals, detent torque, step loss](232-motor-stepper-signals/rd.md) | blocked | medium | - | dev | 014 (common motor rules and test setup on `dev`) |
+| 233 | [Hobby servo](233-servo-hobby/rd.md) | blocked | hard | - | dev | 229 (state machines on `dev`), 012 (drives on `dev`) |
+| 234 | [LED, LED strip, incandescent lamp, potentiometer](234-led-lamp-potentiometer/rd.md) | blocked | hard | - | dev | 011 (loads and curves on `dev`), 012 (drives on `dev`) |
+| 235 | [Lab supply with current limit](235-lab-supply/rd.md) | blocked | medium | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
+| 236 | [Solar panel: irradiance, temperature, shading](236-solar-panel/rd.md) | blocked | hard | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
+| 237 | [Wind turbine with generator](237-wind-turbine/rd.md) | blocked | hard | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
+| 238 | [INA228 part: I²C slave, ALERT pin, example](238-ina228-i2c-alert/rd.md) | blocked | expert | - | dev | 098 (measurement core and register map on `dev`), 229 (state machines on `dev`) |
+| 239 | [Loop gain: phase margin and gain margin (`.loop`)](239-loop-gain/rd.md) | blocked | hard | - | dev | 065 (small-signal stamps on `dev`) |
+| 240 | [Autorouter post steps: stitching, zone vias, shield, via pullback](240-autorouter-post-steps/rd.md) | ready | hard | - | dev | none (107 done: `lohuwika route` core on `dev`) |
+| 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
 
 ## Releases
 
@@ -145,7 +158,8 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 008: own sparse LU of 006 on `dev` since 2026-12-08.
 - 007 and 006 merged 2026-12-08 (own sparse LU on `dev`).
 - 003
-- 011, 106, 150, 151: 010 (library parts in the engine) merged 2026-12-16. 011 starts the part chain 012 to 017.
+- 011, 106, 150, 151: 010 (library parts in the engine) merged 2026-12-16. 011 starts the part chain 229, 012 to 017.
+- 229 to 241: split from 011, 014, 015, 016, 026, 067, 098, 108 (Henry: his AI decides, 2026-12-21).
 - 018: pattern detection. Start of 019 and the cache chain.
 - 030: shooting with given period (029 done). Own test circuits since 2026-12-17, no wait for 018. Feasibility test in its `rd.md`: buck x82 fewer steps.
 - 020 merged 2026-12-11: `lohuwika --version --json`, `check_compat`. 021 ready; eda#006, studio#007 can use it.
@@ -182,17 +196,17 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 172: needs emu#063, emu#064 (light sleep and radio states in the emulator) (Henry, 2026-12-17).
 - 166: needs 165 (Henry, 2026-12-17).
 - 112: needs 063. 113: needs 112, 034, 035 and 085. 114: needs 021 and 101 (Henry, 2026-12-11).
-- 098: needs 011. 099: needs 098. 101: needs 034. 102: needs 101 and
+- 229: needs 011. 238: needs 098 and 229. 239: needs 065. 241: needs 026 and eda#004. 099: needs 098. 101: needs 034. 102: needs 101 and
   022. 105: needs 060. 110: needs 085.
   111: needs 069 (all Henry, 2026-12-11).
-- 012: needs 011. 013: needs 012.
-- 014, 015, 016: need 011 and 012. 017: needs 014 and 016.
+- 012: needs 229. 013: needs 012.
+- 014, 234 to 237: need 011 and 012. 015, 016, 233: need 229 and 012. 231, 232: need 014. 017: needs 014, 016 and 235.
 - 019: needs 018.
 - 022, 023, 024: need 021.
 - 025: needs 021, and INT-01 on `dev` (no ticket yet).
-- 026: needs 021 and eda#004. 027: needs 022 and 026. 028: needs 021 and
+- 026: needs 021. 027: needs 022, 026 and 241. 028: needs 021 and
   eda#002.
-- 034: needs 033. 038: needs 011 and 037.
+- 034: needs 033. 038: needs 229 and 037.
   039: needs 037 and 038. 042: needs 021.
 - 040: draft (late, Henry 2026-12-08). Open points in its `rd.md`.
 - 053: main installer (Henry, 2026-12-09); needs emu#018 (prebuilt emulator

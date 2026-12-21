@@ -11,9 +11,9 @@ Windows GNU: linker as in [TESTING.md](../../docs/TESTING.md). Circuits `pwm_rc.
 | C1 | R1 | positive | Study run for q 1, 3, 10, both circuits | table with hit rates with/without linear correction in `SUMMARY.md` |
 | C2 | R1 | negative | Circuit with chaotic/never-repeating state (test circuit) | hit rate < 30 %, cache reported deferred/off, run completes unchanged |
 | C3 | R2 | positive | `--period-cache --steady "v(out)"` on PWM | exit 0, `hits` > 0 |
-| C4 | R2 | negative | `--period-cache` without `--steady` | `error[E0370]: --period-cache needs --steady <probe>`, exit 1 |
-| C5 | R2 | negative | `--cache-q 5` | `error[E0371]: --cache-q must be 1, 3 or 10` |
-| C6 | R3 | negative | `--cache-guard 0` | `error[E0372]: --cache-guard must be in (0, 1]` |
+| C4 | R2 | negative | `--period-cache` without `--steady` | `error[E0370]: --period-cache needs --steady <probe>`, exit 2 |
+| C5 | R2 | negative | `--cache-q 5` | `error[E0371]: --cache-q must be 1, 3 or 10`, exit 2 |
+| C6 | R3 | negative | `--cache-guard 0` | `error[E0372]: --cache-guard must be in (0, 1]`, exit 2 |
 | C7 | R3 | positive | Forced deviation injected into one entry (test hook) | guard detects it, entry dropped, `dropped` >= 1, warning W0370 |
 | C8 | R3 | negative | No injection | `dropped` = 0 on PWM run |
 | C9 | R4 | positive | CSV of cached run | header has `# cache: periods ...`; min/max per period equal reference within 2e-3 |

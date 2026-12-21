@@ -78,3 +78,4 @@ violation. The user may change a limit, but never silently.
 - 2026-12-08: error range E0800 to E0809.
 - (assumed) Simulation continues after a violation, so the user sees the effect. Strict mode for tests.
 - 2026-12-21: ±2.0 % is the recommendation for one side, not for the sum (specialist knowledge, datasheet not opened). Check compares both sides, so limit 2 × 2.0 = 4.0 %, below the physical ≈ ±4.5 %. Example: 117647 against 115200 = +2.12 % works on real hardware and was a `violation` before.
+- 2026-12-21: 4.0 % checked against Microchip data sheets: 8N1 normal speed total error +4.58/-4.54 %, recommended ±2.0 % per side when both sides share it. Double speed (8×): ±1.5 % per side, so an own row with 3.0 %.

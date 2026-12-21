@@ -21,7 +21,7 @@
 | C11 | R1 | negative | LISN impedance at 10 kHz | below 50 Ω (filter part of the LISN), as CISPR 16 curve ±10 % |
 | C12 | R5 | negative | signal 20 dB below the limit everywhere | verdict PASS for all detectors |
 | C13 | R6 | negative | temp copy of the example with the filter shorted | improvement < 20 dB, example check FAIL |
-| C14 | R1 | positive | `generic_lisn_5uh` impedance at 1 MHz | magnitude 26.6 Ω ± 10 % |
+| C14 | R1 | positive | `generic_lisn_5uh` impedance at 1 MHz | magnitude 26.2 Ω ± 10 % |
 | C15 | R4, R5 | positive | `--limit cispr25-5` | class 5 values used; output has `limit cispr25-5 assumes generic_lisn_5uh` |
 | C16 | R5 | negative | `--limit cispr32-b` | network line names `generic_lisn_50uh`, not the 5 µH part |
 | C17 | R3 | negative | run shorter than 1 s without `--period` | QP `not available` with the notice of R3, no QP verdict; peak and average reported |
