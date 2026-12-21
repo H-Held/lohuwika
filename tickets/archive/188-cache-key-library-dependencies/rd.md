@@ -1,10 +1,10 @@
 # 188 - Cache key misses part library dependencies outside the `--library` folder
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (key from the files the library loader reads)
 - Task: none
 - Requested by: cleanup 184 (review)
-- Locked by: dennisclaude1
+- Locked by: -
 - Base: dev
 - Branch: ticket/188-cache-key-library-dependencies
 - Merge into: dev

@@ -133,6 +133,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `run --cache` with `--library`: part files, manifests and data files of a library
+  dependency outside the `--library` folder are in the cache key; before, a changed part
+  there gave a hit with the old result. Directory links in a library folder are no longer
+  followed for the key: two links to a parent folder hung the run. Affected old entries are
+  misses once (LoHuWiKa#188, docs/api/cache.md). (Z)
 - `run --cache`: new cache entries are readable by the user only (mode 600 on Linux and
   macOS, whatever the umask); an existing folder keeps its rights. Windows: entries inherit
   the folder ACL, documented in docs/api/cache.md (LoHuWiKa#189). (Z)
