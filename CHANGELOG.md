@@ -129,6 +129,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Results moved to the temporary file: a block that cannot be read back gives `NaN` rows
+  instead of zeros or other numbers; a packed block whose bytes are not all used counts as
+  damaged (LoHuWiKa#186). (Z)
 - `.step` in an include file next to one in the netlist file: one E1053 error before any
   run instead of every step failing; a run whose rows cannot be written says so
   (LoHuWiKa#207). (Z)
