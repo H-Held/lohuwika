@@ -96,7 +96,7 @@ counts.
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | - | dev | 030 |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | blocked | expert | - | dev | decision 201 (GPU) |
 | 202 | [Fast mode: oscillators and resonators do not drift](202-fast-mode-oscillator-drift/rd.md) | ready | medium | - | dev | none |
-| 208 | [Cleanup after 204, 205, 206, 207, 186, 190, 185, 189](208-cleanup/rd.md) | ready | medium | - | dev | none |
+| 208 | [Cleanup after 204, 205, 206, 207, 186, 190, 185, 189](208-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 

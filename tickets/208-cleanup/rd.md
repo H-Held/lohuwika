@@ -1,10 +1,10 @@
 # 208 - Cleanup after 204, 205, 206, 207, 186, 190, 185, 189
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (review and refactor of 8 tickets, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/208-cleanup
 - Merge into: dev
