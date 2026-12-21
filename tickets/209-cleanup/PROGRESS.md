@@ -1,11 +1,11 @@
 # 209 - Progress
 
-Updated: 2026-12-21 22:52 UTC
+Updated: 2026-12-21 23:03 UTC
 
 ## State
 
 - Base commit: `e6186b9` (`dev` at lock time). Base binary saved for benchmarks.
-- Review done, refactors done. Affected tests, clippy, suite50 `same` pass. Next: full run.
+- Review done, refactors done. Affected tests, clippy, suite50 `same` pass. Full run on `78be5ce` (dev merged) running.
 - Locked tickets besides 209: none. Skipped files: none.
 
 ## Next step
@@ -32,7 +32,7 @@ Updated: 2026-12-21 22:52 UTC
 | C2 | 191 | cli `cache.rs` `load`, `load_from` | duplication | same `damaged` closure twice | fixed: `Refused::damaged` |
 | D1 | 196 | cli `record_cmd.rs`, `lib.rs` | duplication | 6 counter lines into `Timing` twice | fixed: `Timing::counters` |
 | D2 | 196 | cli `record_cmd.rs` `conflict` | wrong doc | says `-o` is E1074 there; the caller checks `-o` | fixed |
-| D3 | 196 | spice `measure/stream.rs` `Stream::push` | performance | every row goes to every measurement, also finished ones | kept: skip measured in 4 variants, 60 early `.meas` 1.8x faster but 60 whole-run `.meas` 10 to 21 % slower; reverted |
+| D3 | 196 | spice `measure/stream.rs` `Stream::push` | performance | every row goes to every measurement, also finished ones | kept: skip measured in 6 variants, 60 early `.meas` up to 1.8x faster but 60 whole-run `.meas` 5 to 60 % slower; reverted |
 | D4 | 196 | spice `measure/stream.rs` | other | comment of 101 characters | fixed |
 | D5 | 196 | cli `tests/record_none.rs` | duplication | own `ROOT` = `support::ROOT` | fixed |
 | D6 | 196 | cli `tests/record_none.rs` | missing test | `--digits`, `--events` with `--record none` | fixed: new test |
@@ -57,7 +57,7 @@ Updated: 2026-12-21 22:52 UTC
 
 - D3 skip of finished measurements in `Stream::push`: `Vec::retain` over an index list,
   `filter` on `done()`, checks hoisted into `Item::feed`, finished items moved out (also
-  `#[inline(always)]`). Each slower with 60 whole-run `.meas` (+5 to +21 %).
+  `#[inline(always)]`). Each slower with 60 whole-run `.meas` (+5 to +60 %).
 
 ## Tests
 
