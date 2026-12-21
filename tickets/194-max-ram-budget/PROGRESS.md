@@ -1,10 +1,10 @@
 # 194 - Progress
 
-Updated: 2026-12-21 14:20 UTC
+Updated: 2026-12-21 14:30 UTC
 
 ## State
 
-Code, tests, docs committed (`e0091cc`). Measurements running.
+Code, tests, docs done. Measurements done (all pass, see below). Full test run running.
 
 ## Next step
 
@@ -43,6 +43,10 @@ Then full test run, SUMMARY, merge.
 | `cargo test --release --locked -p lohuwika-cli --test max_ram` | 8 passed; 0 failed |
 | `cargo test --release --locked -p lohuwika-cli --lib ram` | 2 passed |
 | `cargo clippy -p lohuwika-core -p lohuwika-cli --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings` | pass (check only, not run) |
+
+Measurements (details go to SUMMARY): share sweep in 1 GiB cgroup: 90 % peak 1002 MiB,
+100 % killed, 60 % 697 MiB; C4 RSS(2T)/RSS(T) 1.003 CSV, 1.000 bin; C5 suite50 `same`
+50 of 50 for default, `--max-ram 1G`, `--max-ram 64M`; C1 SHA-256 equal; speed geomean 1.00.
 
 ## Test changes
 
