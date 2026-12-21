@@ -85,7 +85,6 @@ counts.
 | 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | ready | expert | - | dev | none (032, 036 done) |
 | 187 | [`run --reuse` of a file with `.tran` start: measurements differ without error](187-reuse-with-tran-start-wrong-measurements/rd.md) | ready | medium | - | dev | none (008 done) |
 | 188 | [Cache key misses part library dependencies outside the `--library` folder](188-cache-key-library-dependencies/rd.md) | ready | medium | - | dev | none |
-| 189 | [Cache entries readable only by the user](189-cache-entries-private/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 191 | [Cache: compare the key from the head of a file, not from every block](191-cache-lookup-reads-head-only/rd.md) | ready | medium | - | dev | none |
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
 | 194 | [Memory budget `--max-ram`](194-max-ram-budget/rd.md) | ready | medium | - | dev | none |

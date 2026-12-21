@@ -58,9 +58,13 @@ measurements are computed from the stored waveforms.
 
 - Folder: `LOHUWIKA_CACHE_DIR`, else `$XDG_CACHE_HOME/lohuwika` or `~/.cache/lohuwika`
   (Linux), `~/Library/Caches/lohuwika` (macOS), `%LOCALAPPDATA%\lohuwika\cache` (Windows).
-  A folder LoHuWiKa creates is readable by the user only (mode 700, Linux and macOS); an
-  existing folder keeps its rights, and entries get the usual file rights (umask). The key
-  holds the netlist. Nothing leaves the machine.
+  The key holds the netlist, so entries are for the user only. Nothing leaves the machine.
+  - Linux and macOS: new entries have mode 600, whatever the umask. A folder LoHuWiKa
+    creates gets mode 700. An existing folder (for example `LOHUWIKA_CACHE_DIR`) keeps its
+    rights. Entries written before LoHuWiKa#189 keep their rights until replaced.
+  - Windows: no own rights. Entries inherit the ACL of the folder. The default folder under
+    `%LOCALAPPDATA%` is in the user's profile, readable by the user (and administrators)
+    only. Another folder: its rights are the user's choice.
 - Entries are binary tables ([table-file.md](table-file.md)) with all rows and all bits, plus
   key and counters of the run. Written under a temporary name and renamed at the end: two
   processes with the same circuit leave one complete entry.

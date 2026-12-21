@@ -129,6 +129,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `run --cache`: new cache entries are readable by the user only (mode 600 on Linux and
+  macOS, whatever the umask); an existing folder keeps its rights. Windows: entries inherit
+  the folder ACL, documented in docs/api/cache.md (LoHuWiKa#189). (Z)
 - `lohuwika run --thin <e>`: tolerance is `e` x largest magnitude of the column + 1e-6, as
   documented; before, the 1e-6 was missing and a 1e-10 ripple on a 1 nA peak kept every row
   (LoHuWiKa#185). Runs without `--thin` unchanged. (Z)
