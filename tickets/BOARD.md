@@ -94,7 +94,7 @@ counts.
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | ready | medium | - | dev | none 
 | 211 | [Physics invariant tests and manufactured solutions](211-physics-invariant-tests/rd.md) | ready | expert | - | dev | none 
 | 212 | [Generic models with exact target values](212-generic-model-exact-targets/rd.md) | ready | hard | - | dev | none 
-| 213 | [Protect test oracle folders](213-protect-test-oracles/rd.md) | ready | easy | - | dev | none 
+| 213 | [Protect test oracle folders](213-protect-test-oracles/rd.md) | in-progress | easy | dennisclaude1 | dev | none 
 | 214 | [Independent cross-check of the 4 golden cases of TC-137-1](214-golden-crosscheck-tc137/rd.md) | ready | hard | - | dev | none 
 | 215 | [Nightly reference jobs and CI check for silent skips](215-nightly-reference-jobs/rd.md) | ready | medium | - | dev | none |
 | 216 | [Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts](216-charge-ddt-nonlinear-capacitance/rd.md) | ready | expert | - | dev | none |
