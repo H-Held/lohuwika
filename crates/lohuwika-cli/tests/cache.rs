@@ -185,6 +185,50 @@ fn reuse_takes_a_fitting_file_only() {
     );
 }
 
+/// LoHuWiKa#187 C1: the file of a run with a `.tran` start lacks the rows before it, which
+/// measurements need: `--reuse` refuses it with E1461 instead of other values.
+#[test]
+fn reuse_refuses_a_file_without_the_rows_before_the_start() {
+    let p = Project::new("");
+    p.edit(
+        "rc.cir",
+        ".tran 10n 40u",
+        ".meas tran vmax max v(out)\n.tran 10n 40u 20u",
+    );
+    let (bin, csv) = (p.path("old.bin"), p.path("new.csv"));
+    p.run(&["--format", "bin", "-o", &bin]);
+    let before = fs::read(&bin).expect("file");
+    let r = cli(&["run", "--reuse", &bin, "-o", &csv, &p.path("rc.cir")]);
+    assert_eq!(r.code, 1);
+    assert_eq!(
+        r.err,
+        "lohuwika: error E1461: result file has no circuit information\n"
+    );
+    assert!(!Path::new(&csv).exists());
+    assert_eq!(fs::read(&bin).expect("file"), before);
+}
+
+/// LoHuWiKa#187 C2, edge cases: no start or start 0 (the first sample; a start below 0 is
+/// refused by `.tran`) drops no row; `--reuse` gives the output and measurement of a new run.
+#[test]
+fn reuse_takes_a_file_whose_start_drops_no_row() {
+    for start in ["", " 0"] {
+        let p = Project::new("");
+        let tran = format!(".meas tran vmax max v(out)\n.tran 10n 40u{start}");
+        p.edit("rc.cir", ".tran 10n 40u", &tran);
+        let bin = p.path("old.bin");
+        p.run(&["--format", "bin", "-o", &bin]);
+        let r = p.run(&["--reuse", &bin]);
+        let fresh = p.run(&[]);
+        assert_eq!(r.out, fresh.out, "start '{start}'");
+        assert_eq!(
+            meas_value(&r.err, "vmax"),
+            meas_value(&fresh.err, "vmax"),
+            "start '{start}'"
+        );
+    }
+}
+
 /// C8: a damaged entry is simulated again.
 #[test]
 fn damaged_entry_is_simulated_again() {
