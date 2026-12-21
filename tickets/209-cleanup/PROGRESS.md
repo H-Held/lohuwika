@@ -1,16 +1,16 @@
 # 209 - Progress
 
-Updated: 2026-12-21 23:45 UTC
+Updated: 2026-12-21 22:52 UTC
 
 ## State
 
 - Base commit: `e6186b9` (`dev` at lock time). Base binary saved for benchmarks.
-- Review done (findings below). Refactors and new tests in work, not yet tested in full.
+- Review done, refactors done. Affected tests, clippy, suite50 `same` pass. Next: full run.
 - Locked tickets besides 209: none. Skipped files: none.
 
 ## Next step
 
-- Affected tests, clippy (Linux and `x86_64-pc-windows-gnu`), benchmark D3, full run.
+- Windows clippy, full run, report, merge.
 
 ## Decisions and assumptions
 
@@ -32,7 +32,7 @@ Updated: 2026-12-21 23:45 UTC
 | C2 | 191 | cli `cache.rs` `load`, `load_from` | duplication | same `damaged` closure twice | fixed: `Refused::damaged` |
 | D1 | 196 | cli `record_cmd.rs`, `lib.rs` | duplication | 6 counter lines into `Timing` twice | fixed: `Timing::counters` |
 | D2 | 196 | cli `record_cmd.rs` `conflict` | wrong doc | says `-o` is E1074 there; the caller checks `-o` | fixed |
-| D3 | 196 | spice `measure/stream.rs` `Stream::push` | performance | every row goes to every measurement, also finished ones | fixed: list of open items |
+| D3 | 196 | spice `measure/stream.rs` `Stream::push` | performance | every row goes to every measurement, also finished ones | kept: skip measured in 4 variants, 60 early `.meas` 1.8x faster but 60 whole-run `.meas` 10 to 21 % slower; reverted |
 | D4 | 196 | spice `measure/stream.rs` | other | comment of 101 characters | fixed |
 | D5 | 196 | cli `tests/record_none.rs` | duplication | own `ROOT` = `support::ROOT` | fixed |
 | D6 | 196 | cli `tests/record_none.rs` | missing test | `--digits`, `--events` with `--record none` | fixed: new test |
@@ -53,6 +53,12 @@ Updated: 2026-12-21 23:45 UTC
 - D3 base, `--record none`, RC `.tran 1u 2` (2.05 M rows), `solve_s` median of 5: no
   `.meas` 0.327 s, 1 `.meas` 0.350 s, 60 `.meas` 0.669 s.
 
+## Rejected approaches
+
+- D3 skip of finished measurements in `Stream::push`: `Vec::retain` over an index list,
+  `filter` on `done()`, checks hoisted into `Item::feed`, finished items moved out (also
+  `#[inline(always)]`). Each slower with 60 whole-run `.meas` (+5 to +21 %).
+
 ## Tests
 
 | Command | Result (summary line) |
@@ -60,7 +66,11 @@ Updated: 2026-12-21 23:45 UTC
 | base `e6186b9`: `cargo test --workspace --release --locked --no-fail-fast` | 146 binaries: 1784 passed, 4 failed, 14 ignored; the 4 = `field.rs` c1, c4, c5, c6 `no headless browser` |
 | `cargo test --release --locked -p lohuwika-spice --lib measure` | 12 passed; 0 failed |
 
-Mutation check D3: `done()` of `find` true too early: 3 stream tests fail.
+| `cargo test --release --locked -p lohuwika-cli --test record_none --test cache --test max_ram --test timing` | 14, 21, 8, 2 passed; 0 failed |
+| `cargo test --release --locked -p lohuwika-cli --lib`; core `--lib -- sim::circuit` | 56 passed; 50 passed |
+| `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` | pass |
+| suite50 `same` base vs branch (own `XDG_CACHE_HOME`) | `same: 50 of 50 equal` |
+| `cargo clippy -p lohuwika-core -p lohuwika-cli --all-targets --locked --target x86_64-pc-windows-gnu -- -D warnings` | pass |
 
 ## Test changes
 
