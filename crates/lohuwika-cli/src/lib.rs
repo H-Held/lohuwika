@@ -30,6 +30,7 @@ mod parts_cmd;
 mod pdf_report;
 mod power_cmd;
 mod ram;
+mod record_cmd;
 mod report;
 mod robust_cmd;
 mod route_cmd;
@@ -126,6 +127,10 @@ Options of run:
                         (default: 17, every bit); time always exact
   --save <list>         write only time and these columns, e.g. v(out),i(l1); also
                         '.save v(out)' in the netlist; measurements see every signal
+  --record all|none     none: pass/fail mode, no waveform: each row goes to the .meas
+                        lines and is dropped, so the memory does not grow with the
+                        simulated time; only the table and the exit code, values as
+                        with all (default: all; docs/api/measurements.md)
   --thin <e>            drop rows that a straight line between kept rows gives back
                         within e * largest magnitude of the column + 1e-6, 0 < e < 1
   --cache               use a stored result if nothing that decides the values changed,
@@ -463,6 +468,8 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut seed: Option<u64> = None;
     let mut wc = false;
     let mut max_ram: Option<Option<u64>> = None;
+    let mut record = record_cmd::Record::All;
+    let mut format_given = false;
     let mut k = 0;
     while k < args.len() {
         let a = args[k].as_str();
@@ -571,7 +578,14 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                     .map(|n| n.trim().to_ascii_lowercase())
                     .filter(|n| !n.is_empty()),
             );
+        } else if a == "--record" {
+            k += 1;
+            record = match args.get(k).and_then(|v| record_cmd::Record::parse(v)) {
+                Some(r) => r,
+                None => return usage_error(err, "option --record needs all or none"),
+            };
         } else if a == "--format" {
+            format_given = true;
             k += 1;
             format = match args.get(k).and_then(|v| Format::parse(v)) {
                 Some(f) => f,
@@ -648,6 +662,27 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     }
     if netlist.is_empty() {
         return usage_error(err, "run needs a netlist file");
+    }
+    let record_none = record == record_cmd::Record::None;
+    if record_none {
+        // LoHuWiKa#196: no waveform, so no file and nothing that needs the rows.
+        if !output.is_empty() {
+            return report::usage_code(err, "E1074", record_cmd::NO_FILE);
+        }
+        let given = [
+            (!save.is_empty(), "--save"),
+            (format_given, "--format"),
+            (digits_given, "--digits"),
+            (written.thin.is_some(), "--thin"),
+            (!op_out.is_empty(), "--op-out"),
+            (!cosim.config.is_empty(), "--cosim"),
+            (!cosim.events.is_empty(), "--events"),
+            (!cosim.power.is_empty(), "--power"),
+            (reuse.is_some(), "--reuse"),
+        ];
+        if let Some(option) = record_cmd::conflict(&given) {
+            return usage_error(err, &format!("{option} cannot be used with --record none"));
+        }
     }
     if opt.fast.is_some() && !opt.adaptive {
         return usage_error(err, "--fast cannot be used with --fixed-step");
@@ -730,6 +765,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             libraries: &libraries,
             save: &save,
             output: &output,
+            record_none,
             jobs,
             threads,
             max_ram: step_ram(),
@@ -769,6 +805,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 libraries: &libraries,
                 save: &save,
                 output: &output,
+                record_none,
                 jobs,
                 threads,
                 max_ram: step_ram(),
@@ -793,6 +830,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             reuse,
             threads: threads_given,
             max_ram,
+            record_none,
         },
         &cosim,
         &libraries,
@@ -883,6 +921,8 @@ struct Written {
     threads: bool,
     /// `--max-ram` (LoHuWiKa#194): `Some(None)` for `auto`; wins over the project file.
     max_ram: Option<Option<u64>>,
+    /// `--record none` (LoHuWiKa#196): measurements on the stream, no rows kept or written.
+    record_none: bool,
 }
 
 /// Columns of `--save` (or else `.save`) in the result table, time first and then in table
@@ -1067,7 +1107,9 @@ fn simulate(
             Err(failed) => return failed,
         };
         let text = op_cmd::csv(&op, simulation.parts.as_ref());
-        if output.is_empty() {
+        if written.record_none {
+            // LoHuWiKa#196: no table of values either.
+        } else if output.is_empty() {
             let _ = out.write_all(text.as_bytes());
         } else if op_cmd::write_file(output, &text).is_err() {
             return cannot_write(err, output);
@@ -1126,6 +1168,12 @@ fn simulate(
         let text = "--reuse needs a .tran analysis and excludes --cosim and --power";
         let _ = writeln!(err, "lohuwika: error: {text}");
         return RunOutcome::error(report::INPUT, text.to_owned());
+    }
+    if written.record_none {
+        if want_cache {
+            let _ = writeln!(err, "cache: off for --record none");
+        }
+        return record_cmd::simulate(netlist, &simulation, mode, timing, err);
     }
     let store = (want_cache && solver_only && written.reuse.is_none()).then(|| cache::Store {
         dir: sidecar.dir.clone().unwrap_or_else(cache::default_dir),

@@ -1,10 +1,10 @@
 # 196 - Pass/fail mode: measurements while running, no waveform
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (measurements on the stream)
 - Task: none
 - Requested by: Dennis (2026-12-18, performance order: resources, recording, parallel runs)
-- Locked by: dennisclaude1
+- Locked by: -
 - Base: dev
 - Branch: ticket/196-record-pass-fail
 - Merge into: dev

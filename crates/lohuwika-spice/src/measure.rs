@@ -28,6 +28,9 @@
 
 use lohuwika_core::sim::circuit::{Sample, SimResult};
 
+mod stream;
+pub use stream::Stream;
+
 /// One `.meas tran` line, with the limits of its `.check` (if any).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Measure {
@@ -284,28 +287,31 @@ impl Spec {
 pub fn evaluate(measures: &[Measure], result: &SimResult) -> Vec<Outcome> {
     measures
         .iter()
-        .map(|m| {
-            let (value, time, reason) = match compute(&m.spec, result) {
-                Ok((v, t)) if v.is_finite() => (Some(v), t, None),
-                Ok(_) => (None, None, Some("value not finite".to_owned())),
-                Err(r) => (None, None, Some(r)),
-            };
-            let verdict = match (&m.check, value) {
-                (None, _) => Verdict::Unchecked,
-                (Some(c), Some(v)) if c.holds(v) => Verdict::Pass,
-                (Some(_), _) => Verdict::Fail,
-            };
-            Outcome {
-                name: m.name.clone(),
-                value,
-                time,
-                unit: m.unit.clone(),
-                check: m.check,
-                verdict,
-                reason,
-            }
-        })
+        .map(|m| outcome(m, compute(&m.spec, result)))
         .collect()
+}
+
+/// Outcome of `m` from its computed value and time, or why it is undefined.
+fn outcome(m: &Measure, computed: Result<(f64, Option<f64>), String>) -> Outcome {
+    let (value, time, reason) = match computed {
+        Ok((v, t)) if v.is_finite() => (Some(v), t, None),
+        Ok(_) => (None, None, Some("value not finite".to_owned())),
+        Err(r) => (None, None, Some(r)),
+    };
+    let verdict = match (&m.check, value) {
+        (None, _) => Verdict::Unchecked,
+        (Some(c), Some(v)) if c.holds(v) => Verdict::Pass,
+        (Some(_), _) => Verdict::Fail,
+    };
+    Outcome {
+        name: m.name.clone(),
+        value,
+        time,
+        unit: m.unit.clone(),
+        check: m.check,
+        verdict,
+        reason,
+    }
 }
 
 /// Value of one measurement and the time it belongs to, or why it is undefined.

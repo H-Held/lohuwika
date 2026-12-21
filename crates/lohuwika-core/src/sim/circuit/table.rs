@@ -421,36 +421,89 @@ pub(super) fn run(
     warning: &mut String,
     keep: Option<Vec<usize>>,
 ) -> Result<Table> {
-    let fresh = || Table {
-        keep: keep.clone(),
+    let mut table = Table {
+        keep,
         max_ram: cfg.max_ram,
         ..Table::default()
     };
-    let mut table = fresh();
+    let ran = drive(c, cfg, warning, &mut table)?;
+    table.result = ran.result;
+    table.plan = ran.plan;
+    table.fast = ran.fast;
+    table.fallback = ran.fallback;
+    table.room()?;
+    Ok(table)
+}
+
+impl RowSink for Table {
+    fn row(&mut self, row: &[f64]) {
+        self.push_row(row);
+    }
+
+    fn restart(&mut self) {
+        *self = Table {
+            keep: self.keep.take(),
+            max_ram: self.max_ram,
+            ..Table::default()
+        };
+    }
+}
+
+/// Receiver of the rows of [`Circuit::run_stream`] (LoHuWiKa#196): rows `time, node
+/// voltages without ground, probed currents`, in time order.
+pub trait RowSink {
+    /// One row.
+    fn row(&mut self, row: &[f64]);
+    /// The rows so far are void: the run starts again (next fast level, general solver).
+    fn restart(&mut self);
+}
+
+/// Result of [`Circuit::run_stream`]: a [`Table`] without its rows.
+#[derive(Debug, Default)]
+pub struct Streamed {
+    /// Names and counters of the run; `samples` is empty.
+    pub result: SimResult,
+    /// As [`Table::plan`].
+    pub plan: Duration,
+    /// As [`Table::fallback`].
+    pub fallback: Option<&'static str>,
+    /// As [`Table::fast`].
+    pub fast: Option<u8>,
+}
+
+/// Run on the compiled solver if asked (fast levels down after a Newton failure), else or
+/// after an unsupported circuit on the general solver; rows to `sink`.
+pub(super) fn drive(
+    c: &Circuit,
+    cfg: &Settings,
+    warning: &mut String,
+    sink: &mut dyn RowSink,
+) -> Result<Streamed> {
     let mut fallback = None;
     let mut cfg = std::borrow::Cow::Borrowed(cfg);
     if cfg.compiled {
         loop {
-            let mut sink = |row: &[f64]| table.push_row(row);
+            let mut push = |row: &[f64]| sink.row(row);
             let mut rows = Rows {
-                sink: &mut sink,
+                sink: &mut push,
                 row: Vec::new(),
             };
             let level = cfg.fast.map(|f| f.level);
             match compiled::run(c, &cfg, warning, &mut rows) {
                 Ok((result, plan)) => {
-                    table.result = result;
-                    table.plan = plan;
-                    table.fast = level;
-                    table.room()?;
-                    return Ok(table);
+                    return Ok(Streamed {
+                        result,
+                        plan,
+                        fallback: None,
+                        fast: level,
+                    });
                 }
                 Err(Stop::Failed(e)) => return Err(with_hint(e, level)),
                 // Fast mode: after a Newton failure the next finer level, then the normal
                 // mode, before the general solver (the general solver at the same loose
                 // tolerances was 8 % off on `smps_s2`).
                 Err(Stop::Unsupported(why)) if why == NEWTON_FAILED && level.is_some() => {
-                    table = fresh();
+                    sink.restart();
                     let finer = level.unwrap_or(0) - 1;
                     cfg = std::borrow::Cow::Owned(cfg.fast_level(finer));
                 }
@@ -460,14 +513,17 @@ pub(super) fn run(
                 }
             }
         }
-        table = fresh();
+        sink.restart();
     }
     // The general solver has no guard against drifting oscillations: normal mode.
     let cfg = cfg.fast_level(0);
-    table.result = transient::run_rows(c, &cfg, warning, &mut |row| table.push_row(row))?;
-    table.fallback = fallback;
-    table.room()?;
-    Ok(table)
+    let result = transient::run_rows(c, &cfg, warning, &mut |row| sink.row(row))?;
+    Ok(Streamed {
+        result,
+        plan: Duration::ZERO,
+        fallback,
+        fast: None,
+    })
 }
 
 /// `e` with [`FAST_HINT`] when it happened at a fast level.

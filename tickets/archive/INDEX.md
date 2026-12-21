@@ -122,3 +122,4 @@
 | 188 | Cache key misses part library dependencies outside the `--library` folder | done | 2026-12-21 | dev | [SUMMARY](188-cache-key-library-dependencies/SUMMARY.md) |
 | 187 | `run --reuse` of a file with `.tran` start: measurements differ without error | done | 2026-12-21 | dev | [SUMMARY](187-reuse-with-tran-start-wrong-measurements/SUMMARY.md) |
 | 191 | Cache: compare the key from the head of a file, not from every block | done | 2026-12-21 | dev | [SUMMARY](191-cache-lookup-reads-head-only/SUMMARY.md) |
+| 196 | Pass/fail mode: measurements while running, no waveform | done | 2026-12-21 | dev | [SUMMARY](196-record-pass-fail/SUMMARY.md) |
