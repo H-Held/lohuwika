@@ -83,7 +83,6 @@ counts.
 | 173 | [Shooting with detected period (`--shoot auto`)](173-shooting-auto-period/rd.md) | blocked | medium | - | dev | 018, 030 |
 | 177 | [Parts report use outside their defined range (damage, malfunction) as an error](177-part-limit-errors/rd.md) | blocked | hard | - | dev | 070 (rating check on `dev`) |
 | 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | ready | expert | - | dev | none (032, 036 done) |
-| 188 | [Cache key misses part library dependencies outside the `--library` folder](188-cache-key-library-dependencies/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 191 | [Cache: compare the key from the head of a file, not from every block](191-cache-lookup-reads-head-only/rd.md) | ready | medium | - | dev | none |
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
 | 194 | [Memory budget `--max-ram`](194-max-ram-budget/rd.md) | ready | medium | - | dev | none |
@@ -93,7 +92,7 @@ counts.
 | 198 | [Plan once for all runs of `.step`, `--mc`, `--wc`](198-plan-once-for-runs/rd.md) | ready | hard | - | dev | none |
 | 199 | [`--jobs` limited by the RAM budget, files and timing per run](199-jobs-ram-and-per-run-files/rd.md) | blocked | medium | - | dev | 194 |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | - | dev | 030 |
-| 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | blocked | expert | - | dev | decision 201 (GPU) |
+| 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 202 | [Fast mode: oscillators and resonators do not drift](202-fast-mode-oscillator-drift/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
@@ -158,7 +157,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Waiting (and why)
 
-- 194 to 202: performance order of Dennis (2026-12-18), order asked from Henry. 199: needs 194. 200: needs 030. 201: decision open (GPU). 197: needs 196.
+- 194 to 202: performance order of Dennis (2026-12-18), order asked from Henry. 199: needs 194. 200: needs 030. 201: `paused`, no GPU for now ([decision](../decisions/closed/2026-12-18-201-gpu-batching.md), Henry 2026-12-21, A); first 198 and 199 on the CPU and measure. 197: needs 196.
 - 177: needs 070 (Lucas, 2026-12-17). 070 is `ready`.
 - 172: needs emu#063, emu#064 (light sleep and radio states in the emulator) (Henry, 2026-12-17).
 - 166: needs 165 (Henry, 2026-12-17).
@@ -201,6 +200,8 @@ None.
 ## Open decisions
 
 None.
+
+Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
 ## Test changes
 

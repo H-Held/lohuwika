@@ -133,6 +133,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `run --cache` with `--library`: part files, manifests and data files of a library
+  dependency outside the `--library` folder are in the cache key; before, a changed part
+  there gave a hit with the old result. Directory links in a library folder are no longer
+  followed for the key: two links to a parent folder hung the run. Affected old entries are
+  misses once (LoHuWiKa#188, docs/api/cache.md). (Z)
 - `lohuwika run --reuse`: a `--format bin` file of a run with a `.tran` start above 0 has no
   key and ends with E1461; before, `.meas` values differed from a new run with exit 0. The
   file lacks the rows before the start (LoHuWiKa#187). (Z)

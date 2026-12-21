@@ -434,3 +434,138 @@ fn bad_project_and_option_errors() {
         .err
         .starts_with("lohuwika: error: option --reuse needs a result file\n"));
 }
+
+/// Part file of a resistor `id` with `value` (LoHuWiKa#188).
+fn part_toml(id: &str, value: &str) -> String {
+    format!(
+        "format_version = \"0.1\"\n\n[part]\nid = \"{id}\"\nname = \"Load\"\nversion = \"0.1.0\"\n\
+         category = \"test/valid\"\ndescription = \"Cache test load.\"\n\
+         author = \"The LoHuWiKa Authors\"\nlicense = \"CC-BY-4.0\"\nquality = \"draft\"\n\n\
+         [part.source]\nkind = \"estimate\"\ntitle = \"Cache test fixture\"\n\n\
+         [[pins]]\nname = \"p\"\nrole = \"analog\"\n\n[[pins]]\nname = \"n\"\nrole = \"analog\"\n\n\
+         [[parameters]]\nname = \"resistance\"\ntype = \"real\"\nunit = \"Ohm\"\n\
+         default = \"{value}\"\n\n[model]\nkind = \"primitive\"\nelement = \"R\"\n\
+         nodes = [\"p\", \"n\"]\nparams = {{ r = \"{{resistance}}\" }}\n"
+    )
+}
+
+/// Manifest of library `name`; `dependency` is a `[[dependencies]]` path.
+fn manifest(name: &str, dependency: Option<(&str, &str)>) -> String {
+    let mut text = format!(
+        "format_version = \"0.1\"\n\n[library]\nname = \"{name}\"\nversion = \"1.0.0\"\n\
+         description = \"Cache test library\"\nlicense = \"CC0-1.0\"\nparts = [\"parts/*.toml\"]\n"
+    );
+    if let Some((dep, path)) = dependency {
+        text.push_str(&format!(
+            "\n[[dependencies]]\nname = \"{dep}\"\npath = \"{path}\"\n"
+        ));
+    }
+    text
+}
+
+/// Library `lib/app` with a dependency `lib/base` outside it; the netlist uses the part of
+/// `lib/base`. Returns the `--library` folder.
+fn dependency_project() -> (Project, String) {
+    let p = Project::new(PROJECT);
+    for d in ["lib/app/parts", "lib/base/parts"] {
+        fs::create_dir_all(p.dir.join(d)).expect("folder");
+    }
+    p.write(
+        "lib/app/library.toml",
+        &manifest("cache-app", Some(("cache-base", "../base"))),
+    );
+    p.write(
+        "lib/app/parts/generic_cache_marker.toml",
+        &part_toml("generic_cache_marker", "1 kOhm"),
+    );
+    p.write("lib/base/library.toml", &manifest("cache-base", None));
+    p.write(
+        "lib/base/parts/generic_cache_load.toml",
+        &part_toml("generic_cache_load", "100 kOhm"),
+    );
+    p.write("part.inc", "X2 out 0 generic_cache_load\n");
+    let app = p.path("lib/app");
+    (p, app)
+}
+
+/// 188 C1, C2: a changed part in a dependency outside the `--library` folder is a miss with
+/// the new values; unchanged, a hit.
+#[test]
+fn changed_part_of_a_library_dependency_is_a_miss() {
+    let (p, app) = dependency_project();
+    let first = p.run(&["--cache", "--library", &app]);
+    assert_eq!(first.err, "cache: stored\n");
+    let second = p.run(&["--cache", "--library", &app]);
+    assert!(hit(&second.err), "{}", second.err);
+    assert_eq!(second.out, first.out);
+    p.edit(
+        "lib/base/parts/generic_cache_load.toml",
+        "100 kOhm",
+        "2 kOhm",
+    );
+    let r = p.run(&["--cache", "--library", &app]);
+    let file = p
+        .path("lib/base/parts/generic_cache_load.toml")
+        .replace('\\', "/");
+    let line = r.err.lines().next().unwrap_or_default();
+    let sum = line
+        .strip_prefix(&format!("cache: miss, changed: {file} "))
+        .unwrap_or_else(|| panic!("{}", r.err));
+    assert!(
+        sum.len() == 16 && sum.bytes().all(|b| b.is_ascii_hexdigit()),
+        "{line}"
+    );
+    assert_eq!(r.err.lines().nth(1), Some("cache: stored"));
+    assert_ne!(r.out, first.out);
+    assert_eq!(r.out, p.run(&["--library", &app]).out);
+}
+
+/// 188: a missing dependency gives the error of the library loader, as without `--cache`; no
+/// entry is stored.
+#[test]
+fn missing_library_dependency_is_the_loader_error() {
+    let (p, app) = dependency_project();
+    fs::remove_dir_all(p.dir.join("lib/base")).expect("remove");
+    let net = p.path("rc.cir");
+    let plain = cli(&["run", "--library", &app, &net]);
+    let cached = cli(&["run", "--cache", "--library", &app, &net]);
+    assert_eq!(plain.code, 1);
+    let lib = p.path("lib").replace('\\', "/");
+    assert_eq!(
+        plain.err,
+        format!(
+            "{lib}/app/library.toml:12:8: error[E0121]: dependency `cache-base`: no library \
+             manifest at `{lib}/base`\n"
+        )
+    );
+    assert_eq!((cached.code, cached.err), (plain.code, plain.err));
+    assert_eq!(p.entries(), 0);
+}
+
+/// 188 C3: links to the parent folder inside a library neither crash nor hang (two links: the
+/// old walk followed 2^40 paths); the key is built.
+#[cfg(unix)]
+#[test]
+fn link_loop_in_a_library_folder_builds_the_key() {
+    let (p, app) = dependency_project();
+    for name in ["up", "up2"] {
+        std::os::unix::fs::symlink("..", p.dir.join("lib/app").join(name)).expect("link");
+    }
+    let net = p.path("rc.cir");
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let runs: Vec<(i32, String)> = (0..2)
+            .map(|_| {
+                let r = cli(&["run", "--cache", "--library", &app, &net]);
+                (r.code, r.err)
+            })
+            .collect();
+        let _ = send.send(runs);
+    });
+    let runs = receive
+        .recv_timeout(std::time::Duration::from_secs(60))
+        .expect("runs end within 60 s");
+    assert_eq!(runs[0], (0, "cache: stored\n".to_owned()));
+    assert_eq!(runs[1].0, 0);
+    assert!(hit(&runs[1].1), "{}", runs[1].1);
+}

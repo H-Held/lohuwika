@@ -45,7 +45,12 @@ with the same hash never share a result):
 - logical netlist lines after includes, without comments, title and repeated spaces; not in
   it: `.meas`, `.measure`, `.check`, `.save`, `.print`, `.plot`, `.probe`, `.width`, `.title`,
   `.end`;
-- every file below the part library folders (`--library`), by checksum;
+- every file below the part library folders (`--library`), by checksum; directory links in
+  them are not followed (like the part globs of the library loader);
+- every file the library loader reads outside these folders, by checksum: manifests, part
+  files and data files of `[[dependencies]]`, each file once (LoHuWiKa#188). Libraries without
+  such files keep their key text. Entries stored before LoHuWiKa#188 with such a dependency, or
+  with a directory link in a library folder, are misses once;
 - all solver settings after command line and netlist (stop, steps, tolerances, method, fast
   level) and the `.tran` start;
 - version of LoHuWiKa and a checksum of the running program: another build never takes the

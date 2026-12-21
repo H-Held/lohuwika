@@ -4,11 +4,12 @@
 //!
 //! The key is one text of everything that decides the values: logical netlist lines (includes
 //! expanded, comments, spaces, title and output-only directives left out), files of the part
-//! libraries, every [`Settings`] field, `.tran` start, engine version and a checksum of the
+//! libraries and of their dependencies, every [`Settings`] field, `.tran` start, engine version and a checksum of the
 //! running program. The file name holds only a hash of it; a hit compares the whole text, so a
 //! hash collision gives a miss, never a wrong result. Entries are binary tables
 //! (`LHWKTAB2`, docs/api/table-file.md) with the key and the counters of the run.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -16,6 +17,9 @@ use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use lohuwika_core::sim::circuit::{SimResult, Table};
+use lohuwika_libformat::diag::Diagnostics;
+use lohuwika_libformat::library::LibrarySet;
+use lohuwika_libformat::paths::lexically_normal;
 use lohuwika_libformat::toml;
 use lohuwika_spice::import::Simulation;
 use lohuwika_spice::netlist::{read_spice_file, ReadOptions};
@@ -212,7 +216,9 @@ fn limit(dir: &Path, max_bytes: Option<u64>) -> u64 {
     max_bytes.unwrap_or(MAX_BYTES).min(MAX_BYTES).min(disk)
 }
 
-/// Files below `dir`, sorted, with their checksum.
+/// Files below `dir`, sorted, with their checksum. Directory links are not followed, like the
+/// part globs of the library loader: a link to a parent folder cannot loop (LoHuWiKa#188 R2).
+/// Files the loader reads through such a link come from [`dependency_lines`].
 fn library_lines(dir: &Path, out: &mut Vec<String>) {
     let Ok(read) = fs::read_dir(dir) else {
         out.push(format!("{} missing", dir.display()));
@@ -222,11 +228,61 @@ fn library_lines(dir: &Path, out: &mut Vec<String>) {
     paths.sort();
     for p in paths {
         if p.is_dir() {
-            library_lines(&p, out);
+            if !p.is_symlink() {
+                library_lines(&p, out);
+            }
         } else if let Ok(b) = fs::read(&p) {
             out.push(format!("{} {:016x}", p.display(), fnv(&b)));
         }
     }
+}
+
+/// Files the part library loader reads for `dirs` outside these folders, with their checksum:
+/// manifests, part files and data files of dependencies (LoHuWiKa#188 R1). Each file once, by
+/// its real path; sorted. Nothing for libraries without such files, so their key stays as
+/// before (R3). Loader errors are left to the run.
+fn dependency_lines(dirs: &[String], out: &mut Vec<String>) {
+    let roots: Vec<PathBuf> = dirs
+        .iter()
+        .filter_map(|d| fs::canonicalize(d).ok())
+        .collect();
+    let mut diags = Diagnostics::new();
+    let mut set = LibrarySet::new();
+    for d in dirs {
+        let manifest = Path::new(d).join("library.toml");
+        if manifest.is_file() {
+            let m = manifest.to_string_lossy();
+            set.load(&mut diags, &m, &m);
+        }
+    }
+    let mut files: BTreeMap<PathBuf, String> = BTreeMap::new();
+    for lib in &set.libs {
+        let mut read = vec![PathBuf::from(&lib.manifest_path)];
+        for part in &lib.parts {
+            let file = PathBuf::from(&part.path);
+            let folder = file.parent().map(Path::to_path_buf).unwrap_or_default();
+            read.extend(part.data_files.iter().map(|d| folder.join(d)));
+            read.push(file);
+        }
+        for f in read {
+            let Ok(real) = fs::canonicalize(&f) else {
+                continue;
+            };
+            if !roots.iter().any(|r| real.starts_with(r)) {
+                let shown = lexically_normal(&f.to_string_lossy().replace('\\', "/"));
+                files.entry(real).or_insert(shown);
+            }
+        }
+    }
+    let mut lines: Vec<String> = files
+        .into_iter()
+        .map(|(real, shown)| match fs::read(&real) {
+            Ok(b) => format!("{shown} {:016x}", fnv(&b)),
+            Err(_) => format!("{shown} missing"),
+        })
+        .collect();
+    lines.sort();
+    out.extend(lines);
 }
 
 /// The key of the run of `netlist` as `simulation` will do it.
@@ -243,6 +299,9 @@ pub(crate) fn key_text(netlist: &str, simulation: &Simulation, libraries: &[Stri
     k.push("[library]".to_owned());
     for d in libraries {
         library_lines(Path::new(d), &mut k);
+    }
+    if !libraries.is_empty() {
+        dependency_lines(libraries, &mut k);
     }
     k.push("[settings]".to_owned());
     let mut text = k.join("\n");
@@ -769,6 +828,41 @@ mod tests {
         assert_eq!(key_line(".end"), None);
         assert_eq!(key_line(".tran 1u 1m").as_deref(), Some(".tran 1u 1m"));
         assert_eq!(key_line("   "), None);
+    }
+
+    /// 188: a dependency of two libraries is in the key once; a dependency inside a given
+    /// folder adds nothing; without the dependency nothing is added.
+    #[test]
+    fn dependency_files_are_in_the_key_once() {
+        let dir = std::env::temp_dir().join(format!("lohuwika-cache-188-{}", std::process::id()));
+        let manifest = |name: &str, dep: &str| {
+            format!(
+                "format_version = \"0.1\"\n[library]\nname = \"{name}\"\nversion = \"1.0.0\"\n\
+                 description = \"d\"\nlicense = \"CC0-1.0\"\nparts = []\n{dep}"
+            )
+        };
+        let dep = "[[dependencies]]\nname = \"base\"\npath = \"../base\"\n";
+        for (lib, text) in [
+            ("a", manifest("a", dep)),
+            ("b", manifest("b", dep)),
+            ("base", manifest("base", "")),
+        ] {
+            fs::create_dir_all(dir.join(lib)).expect("folder");
+            fs::write(dir.join(lib).join("library.toml"), text).expect("write");
+        }
+        let path = |lib: &str| dir.join(lib).to_string_lossy().into_owned();
+        let mut lines = Vec::new();
+        dependency_lines(&[path("a"), path("b")], &mut lines);
+        let base = format!("{}/library.toml ", path("base").replace('\\', "/"));
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].starts_with(&base), "{lines:?}");
+        let mut lines = Vec::new();
+        dependency_lines(&[path("a"), path("base")], &mut lines);
+        assert_eq!(lines, Vec::<String>::new());
+        let mut lines = Vec::new();
+        dependency_lines(&[path("base")], &mut lines);
+        assert_eq!(lines, Vec::<String>::new());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
