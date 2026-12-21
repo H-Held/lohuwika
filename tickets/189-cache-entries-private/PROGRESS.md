@@ -1,14 +1,14 @@
 # 189 - Progress
 
-Updated: 2026-12-21 07:50 UTC
+Updated: 2026-12-21 07:55 UTC
 
 ## State
 
-Started. Worktree from `origin/dev` at `787012a`.
+Fix and docs done. C1 test failed before fix (mode 644), passes after. Next: merge `dev`, full fast run, fmt, clippy, merge.
 
 ## Next step
 
-Test C1 (`cfg(unix)`, umask 022) that fails on `dev`, then fix in `cache.rs`.
+Merge `origin/dev`, full fast run, fmt, clippy, archive, merge.
 
 ## Decisions and assumptions
 
@@ -24,6 +24,8 @@ Test C1 (`cfg(unix)`, umask 022) that fails on `dev`, then fix in `cache.rs`.
 
 | Command | Result (summary line) |
 |---|---|
+| `cargo test --release --locked -p lohuwika-cli --test cache`, before fix (test commit `7844cae`) | `test result: FAILED. 12 passed; 2 failed` (mode 420 = 0o644) |
+| same, after fix | `test result: ok. 14 passed; 0 failed; 0 ignored` |
 
 ## Test changes
 

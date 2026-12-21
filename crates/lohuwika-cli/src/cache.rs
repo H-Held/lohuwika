@@ -543,7 +543,7 @@ impl Store {
             extra: Some(extra(key, netlist, t, warning, solve)),
             ..Output::default()
         };
-        let written = fs::File::create(&temp).and_then(|f| {
+        let written = create_private_file(&temp).and_then(|f| {
             let mut w = BufWriter::new(f);
             // All rows, also before the `.tran` start: measurements may use them.
             table_file::write(t, f64::NEG_INFINITY, &output, None, &mut w)?;
@@ -617,6 +617,19 @@ fn create_private_dir(dir: &Path) -> io::Result<()> {
     {
         fs::create_dir_all(dir)
     }
+}
+
+/// New file only the user may read (mode 600, Linux and macOS; LoHuWiKa#189); rename keeps it.
+/// Windows: the file inherits the ACL of its folder.
+fn create_private_file(path: &Path) -> io::Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
 }
 
 /// `lohuwika cache info|clear [<netlist>]`.
