@@ -1,10 +1,10 @@
 # 213 - Protect test oracle folders
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (two protected files, path rule, docs)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/213-protect-oracles
 - Merge into: dev
