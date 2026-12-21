@@ -34,7 +34,8 @@
 |---|---|
 | `cargo test --release --locked -p lohuwika-core --lib -- sim::circuit` | ok. 45 passed; 0 failed |
 | `cargo test --workspace --release --locked --no-fail-fast` | 1732 passed, 4 failed, 14 ignored |
-| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` | CLIPPY_RESULT |
+| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` | pass (Rust 1.100.1) |
+| after the clippy fix in the C1 test (struct init, no change of what it checks): `cargo test --release --locked -p lohuwika-core --no-fail-fast` | 361 passed, 0 failed, 0 ignored |
 
 The 4 failures: `crates/lohuwika-layout/tests/field.rs` (c1, c4, c5, c6), `no headless browser:
 install Chromium, Chrome or Edge, or set LOHUWIKA_TEST_BROWSER`. This machine has no
