@@ -126,3 +126,4 @@
 | 194 | Memory budget `--max-ram` | done | 2026-12-21 | dev | [SUMMARY](194-max-ram-budget/SUMMARY.md) |
 | 209 | Cleanup after 188, 187, 191, 196, 194 | done | 2026-12-21 | dev | [SUMMARY](209-cleanup/SUMMARY.md) |
 | 213 | Protect test oracle folders | done | 2026-12-21 | dev | [SUMMARY](213-protect-test-oracles/SUMMARY.md) |
+| 225 | `method=gear` with a `pulse` source: step limit on a plain RC | done | 2026-12-22 | dev | [SUMMARY](225-gear-pulse-step-limit/SUMMARY.md) |
