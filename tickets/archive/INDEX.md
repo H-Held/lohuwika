@@ -117,3 +117,4 @@
 | 186 | Results moved to the temporary file: a failed read gives zeros instead of NaN | done | 2026-12-21 | dev | [SUMMARY](186-spill-read-error-gives-zeros/SUMMARY.md) |
 | 190 | suite50 tool: `case` gives exit 2 for a CSV error, a NaN error names the other file | done | 2026-12-21 | dev | [SUMMARY](190-suite50-tool-exit-and-file-names/SUMMARY.md) |
 | 185 | `--thin`: tolerance without the absolute 1e-6 of the documentation | done | 2026-12-21 | dev | [SUMMARY](185-thin-absolute-floor/SUMMARY.md) |
+| 189 | Cache entries readable only by the user | done | 2026-12-21 | dev | [SUMMARY](189-cache-entries-private/SUMMARY.md) |

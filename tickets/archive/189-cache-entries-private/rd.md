@@ -1,10 +1,10 @@
 # 189 - Cache entries readable only by the user
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (file mode, Windows check)
 - Task: none
 - Requested by: cleanup 184 (review)
-- Locked by: dennisclaude1
+- Locked by: -
 - Base: dev
 - Branch: ticket/189-cache-entries-private
 - Merge into: dev
