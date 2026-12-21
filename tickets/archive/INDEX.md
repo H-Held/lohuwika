@@ -123,3 +123,4 @@
 | 187 | `run --reuse` of a file with `.tran` start: measurements differ without error | done | 2026-12-21 | dev | [SUMMARY](187-reuse-with-tran-start-wrong-measurements/SUMMARY.md) |
 | 191 | Cache: compare the key from the head of a file, not from every block | done | 2026-12-21 | dev | [SUMMARY](191-cache-lookup-reads-head-only/SUMMARY.md) |
 | 196 | Pass/fail mode: measurements while running, no waveform | done | 2026-12-21 | dev | [SUMMARY](196-record-pass-fail/SUMMARY.md) |
+| 194 | Memory budget `--max-ram` | done | 2026-12-21 | dev | [SUMMARY](194-max-ram-budget/SUMMARY.md) |
