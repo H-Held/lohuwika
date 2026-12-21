@@ -198,6 +198,14 @@ impl Team {
         }
     }
 
+    /// Panic text of the first core that failed. Nobody panics while holding the lock, so a
+    /// poisoned lock still holds a whole value.
+    fn first_failure(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.failure
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// Wait for `done`; panics when a core failed.
     fn wait(&self, done: impl Fn() -> bool) {
         self.wait_until(done, true);
@@ -252,11 +260,7 @@ impl Team {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.run(parts, work, lead)))
             .map_err(|payload| {
                 // The first core that failed; the leader's own text when it failed first.
-                let first = self
-                    .failure
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .take();
+                let first = self.first_failure().take();
                 let text = first.unwrap_or_else(|| panic_text(&*payload));
                 Error::Solver(format!("{FAILED}: {text}"))
             })
@@ -301,10 +305,7 @@ impl Team {
                         Err(payload) => {
                             let text = panic_text(&*payload);
                             if text != FAILED {
-                                self.failure
-                                    .lock()
-                                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                    .get_or_insert(text);
+                                self.first_failure().get_or_insert(text);
                             }
                         }
                     }
