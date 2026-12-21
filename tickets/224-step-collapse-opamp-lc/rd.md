@@ -1,6 +1,6 @@
 # 224 - Bug: step collapse with opamp, 2.5 µH wiring and 50 nF strip capacitance
 
-- Status: draft
+- Status: ready
 - Difficulty: hard (cause between opamp macromodel and LC, ngspice runs fine)
 - Task: none
 - Requested by: Henry
@@ -42,10 +42,8 @@ Lichtmodul v1.3 part library (Henry, 2026-12-21), item L16.
 
 - Slew-rate (217).
 
-## Open before `ready`
-
-- R1 files: netlists `FP_tran50n_0.1mA`, `FP_tran50n_1mA` and project parts of the Lichtmodul run are not in this repository. Henry adds them or allows copying.
-
 ## Decisions and assumptions
+
+- 2026-12-21: repro files (`FP_tran50n_*` netlists, project parts, ngspice values in `ERGEBNIS.md`) in `repro/` of this ticket (Henry). Builder copies them to the test data folder of R1.
 
 - 2026-12-21: time limit 60 s per case (assumed).

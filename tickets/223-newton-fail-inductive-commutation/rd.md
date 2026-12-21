@@ -1,6 +1,6 @@
 # 223 - Bug: Newton fails when current commutates through inductances and a freewheel diode
 
-- Status: draft
+- Status: ready
 - Difficulty: expert (convergence at switching events, unclear cause)
 - Task: none
 - Requested by: Henry
@@ -51,10 +51,8 @@ Messages seen (`.ic v(rail)=24 v(ledp)=24`, `uic`, max step `0.5n`, `reltol=1e-3
 
 - VDMOS model (221).
 
-## Open before `ready`
-
-- R1 files: netlists `sim/mspice_lauf_2026-12-21/cir/mspice/K1..K4*.cir` and the 3 part files of the Lichtmodul project are not in this repository. Henry adds them (or allows copying them) to `tests/data/regress_223/`.
-
 ## Decisions and assumptions
+
+- 2026-12-21: repro files (K1–K4 netlists, project parts, ngspice values in `ERGEBNIS.md`) in `repro/` of this ticket (Henry). Builder copies them to the test data folder of R1.
 
 - 2026-12-21: time limit 60 s per case = medium class (assumed).

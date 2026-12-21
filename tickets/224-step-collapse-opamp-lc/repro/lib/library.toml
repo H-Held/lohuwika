@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# Projekteigene MSpice-Bauteilbibliothek des Lichtmoduls v1.3 (Kanalmodul, Feinpfad).
+# Baut auf der generischen Bibliothek lohuwika-generic (MSpice/library) auf.
+# Pfad zur generischen Bibliothek: relativ zu diesem Verzeichnis, Checkout unter
+# Repro copy in LoHuWiKa: path points to library/ of this repository.
+format_version = "0.1"
+
+[library]
+name = "lichtmodul-v13"
+version = "0.1.0"
+description = "Bauteile des Lichtmoduls v1.3 aus Herstellerdatenblaettern (Entwurf)"
+license = "CC-BY-4.0"
+authors = ["Lichtmodul v1.3 Projektteam"]
+parts = ["parts/*.toml"]
+
+[[dependencies]]
+name = "lohuwika-generic"
+path = "../../../../library"
+version = ">=0.1.0"
