@@ -295,24 +295,38 @@ fn case(args: &[String]) -> Result<bool, Failure> {
         return Err(Failure::usage(CASE_USAGE, "case needs a baseline binary"));
     };
     let (_, _, netlists) = options(rest, &[], CASE_USAGE)?;
-    let baseline = Path::new(baseline);
-    let data = data_dir()?;
+    case_in(Path::new(baseline), netlists, &data_dir()?)
+}
+
+/// `case` with the data folder `data`.
+fn case_in(baseline: &Path, netlists: &[String], data: &Path) -> Result<bool, Failure> {
     let out_dir = data.join("out");
     std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
-    let mut ok = true;
+    let (mut ok, mut failed_runs) = (true, 0);
+    // The other netlists still run after a failed run; a failed run gives exit 2 at the end.
     for n in netlists {
-        match one_case(baseline, Path::new(n), &data, &out_dir) {
+        match one_case(baseline, Path::new(n), data, &out_dir) {
             Ok(good) => ok &= good,
-            Err(e) => {
+            Err(Failure::Csv(e)) => {
                 println!("{n}: FAIL {e}");
                 ok = false;
             }
+            Err(Failure::Run(e) | Failure::Usage { message: e, .. }) => {
+                println!("{n}: FAIL {e}");
+                failed_runs += 1;
+            }
         }
+    }
+    if failed_runs > 0 {
+        return Err(Failure::Run(format!(
+            "{failed_runs} of {} netlists failed to run",
+            netlists.len()
+        )));
     }
     Ok(ok)
 }
 
-fn one_case(baseline: &Path, netlist: &Path, data: &Path, out_dir: &Path) -> Result<bool, String> {
+fn one_case(baseline: &Path, netlist: &Path, data: &Path, out_dir: &Path) -> Result<bool, Failure> {
     let m = meta(netlist)?;
     let name = stem(netlist);
     let out = out_dir.join(format!("{name}.base.csv"));
@@ -322,7 +336,7 @@ fn one_case(baseline: &Path, netlist: &Path, data: &Path, out_dir: &Path) -> Res
     let wall = median(runs.iter().map(|r| r.wall).collect());
     let compute = median(runs.iter().map(|r| r.compute).collect());
     let reference = reference(baseline, netlist, data)?;
-    let errors = compare::compare(&out, &reference).map_err(|e| e.0)?;
+    let errors = compare::compare(&out, &reference)?;
     let size = std::fs::metadata(&out).map_or(0, |f| f.len());
     let worst = errors
         .iter()
@@ -752,6 +766,65 @@ mod tests {
         let e = Failure::from(compare::CsvError("x.csv: line 3: 2 cells".into()));
         assert_eq!(e.exit_code(), 1);
         assert_eq!(Failure::from("run failed".to_owned()).exit_code(), 2);
+    }
+
+    /// Data folder and fake baseline for `case`: the script writes `ref` rows for a reference
+    /// run (netlist in `ref/`), else `out` rows; exit 3 when `out` is `fail`.
+    #[cfg(unix)]
+    fn fake_case(name: &str, reference: &str, out: &str) -> (PathBuf, PathBuf, String) {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("suite50-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("engine");
+        let body = if out == "fail" {
+            "echo 'engine failed' >&2\nexit 3".to_owned()
+        } else {
+            format!(
+                "while [ \"$1\" != -o ]; do shift; done\n\
+                 case \"$3\" in */ref/*) printf '{reference}' > \"$2\";; *) printf '{out}' > \"$2\";; esac\n\
+                 echo '{{\"timing\":{{\"compute_s\":0.001,\"peak_rss_bytes\":null,\"samples\":3}}}}' >&2"
+            )
+        };
+        std::fs::write(&script, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let netlist = dir.join(format!("{name}.cir"));
+        std::fs::write(&netlist, "t\n* suite50: class=long category=rc\n.end\n").unwrap();
+        (dir, script, netlist.to_string_lossy().into_owned())
+    }
+
+    // LoHuWiKa#190 C1: a reference CSV with a short row ends `case` with exit 1 and names the
+    // file and line; a good pair still runs to the check (class long fails on time: exit 1
+    // without an error).
+    #[cfg(unix)]
+    #[test]
+    fn case_with_a_short_reference_row_ends_with_exit_one() {
+        let good = "time,v(a)\\n0,0\\n1,1\\n2,2\\n";
+        let (dir, engine, netlist) = fake_case("c1ok", good, good);
+        assert!(!case_in(&engine, &[netlist], &dir).unwrap());
+        let short = "time,v(a)\\n0,0\\n1\\n2,2\\n";
+        let (dir, engine, netlist) = fake_case("c1", short, good);
+        assert!(!case_in(&engine, std::slice::from_ref(&netlist), &dir).unwrap());
+        let e = one_case(&engine, Path::new(&netlist), &dir, &dir.join("out")).unwrap_err();
+        assert_eq!(e.exit_code(), 1);
+        let Failure::Csv(m) = e else { panic!("{e:?}") };
+        let reference = dir.join("ref").join("c1.csv");
+        assert_eq!(
+            m,
+            format!("{}: line 3: 1 cells, the header has 2", reference.display())
+        );
+    }
+
+    // LoHuWiKa#190: a failed engine run in `case` stays a run error (exit 2, README), also when
+    // more netlists follow.
+    #[cfg(unix)]
+    #[test]
+    fn case_with_a_failed_run_ends_with_exit_two() {
+        let (dir, engine, netlist) = fake_case("run", "", "fail");
+        let e = case_in(&engine, &[netlist.clone(), netlist], &dir).unwrap_err();
+        assert_eq!(e.exit_code(), 2);
+        let Failure::Run(m) = e else { panic!("{e:?}") };
+        assert_eq!(m, "2 of 2 netlists failed to run");
     }
 
     #[test]
