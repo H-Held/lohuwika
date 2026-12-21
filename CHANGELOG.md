@@ -7,6 +7,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika run --record none`: pass/fail mode without waveform (LoHuWiKa#196). Each row goes
+  to the `.meas` lines and is dropped; peak memory does not grow with the simulated time
+  (RC netlist, 2 s at 1 µs: 407 MB to 5 MB). Only the table and the exit code, values with
+  the same bits as a normal run; `.step`, `--mc`, `--wc`: only tables and statistics.
+  `duty` refused (E1073); `-o` is E1074; `--save`, `--format`, `--digits`, `--thin`,
+  `--op-out`, `--cosim`, `--events`, `--power`, `--reuse` are usage errors. Default
+  `--record all` unchanged. Engine: `Circuit::run_stream` with `RowSink`;
+  `measure::Stream` (docs/api/measurements.md). (Y)
 - `lohuwika run --mc <n> [--seed <s>]` and `--wc`: tolerance analysis (LoHuWiKa#063).
   `.tol <element|type> <percent> [dist=uniform|gauss]`, defaults R 1 %, C 10 %, L 20 %.
   Monte Carlo with a seeded generator (same seed, same CSV on every system); worst case

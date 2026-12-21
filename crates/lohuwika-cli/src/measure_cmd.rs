@@ -52,7 +52,15 @@ pub(crate) fn report(
     if measures.is_empty() {
         return (EXIT_OK, Vec::new());
     }
-    let outcomes = evaluate(measures, result);
+    report_outcomes(evaluate(measures, result), err)
+}
+
+/// [`report`] of outcomes already evaluated (`--record none`, LoHuWiKa#196); nothing when
+/// empty.
+pub(crate) fn report_outcomes(outcomes: Vec<Outcome>, err: &mut dyn Write) -> (i32, Vec<Outcome>) {
+    if outcomes.is_empty() {
+        return (EXIT_OK, outcomes);
+    }
     for o in &outcomes {
         if let (None, Verdict::Unchecked, Some(reason)) = (o.value, o.verdict, &o.reason) {
             let _ = writeln!(err, "warning: .meas {}: {reason}", o.name);

@@ -55,7 +55,7 @@ pub use settings::{
     MIN_DEFAULT_STEPS, NORMAL_REL_TOL,
 };
 pub use stepwise::{Snapshot, Transient};
-pub use table::Table;
+pub use table::{RowSink, Streamed, Table};
 pub use waveform::{WavePoint, Waveform};
 
 /// Largest control count that gets an exact dual-number gradient; larger expressions keep
@@ -1614,6 +1614,47 @@ impl Circuit {
         warning: &mut String,
     ) -> Result<Table> {
         table::run(self, settings, warning, None)
+    }
+
+    /// [`run_table`](Self::run_table) without a table (LoHuWiKa#196): the same rows, solver
+    /// choice and fast-level steps, but each row goes to `sink` and is not kept; the memory
+    /// does not grow with the simulated time. [`RowSink::restart`] voids the rows before it.
+    /// `warning` as in [`Circuit::run_with_warning`].
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::{Circuit, RowSink, Settings, Waveform};
+    /// struct Last(Vec<f64>, usize);
+    /// impl RowSink for Last {
+    ///     fn row(&mut self, row: &[f64]) {
+    ///         self.0 = row.to_vec();
+    ///         self.1 += 1;
+    ///     }
+    ///     fn restart(&mut self) {
+    ///         self.1 = 0;
+    ///     }
+    /// }
+    /// let mut c = Circuit::new();
+    /// c.voltage("in", "0", Waveform { high: 1.0, ..Waveform::default() }, "").unwrap();
+    /// c.resistor("in", "out", 1e3).unwrap();
+    /// c.capacitor("out", "0", 1e-6).unwrap();
+    /// let s = Settings { stop: 1e-3, compiled: true, ..Settings::default() };
+    /// let mut last = Last(Vec::new(), 0);
+    /// let ran = c.run_stream(&s, &mut String::new(), &mut last).unwrap();
+    /// let table = c.run_table(&s).unwrap();
+    /// assert!(ran.result.samples.is_empty());
+    /// assert_eq!(last.1, table.len());
+    /// assert_eq!(last.0[..], table.rows().last().unwrap()[..]);
+    /// ```
+    ///
+    /// # Errors
+    /// As [`Circuit::run`].
+    pub fn run_stream(
+        &self,
+        settings: &Settings,
+        warning: &mut String,
+        sink: &mut dyn RowSink,
+    ) -> Result<Streamed> {
+        table::drive(self, settings, warning, sink)
     }
 
     /// As [`Circuit::run_table_with_warning`], but the table keeps only the columns `keep`

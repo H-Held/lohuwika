@@ -1,6 +1,6 @@
 # 197 - Keep only failed runs, ring buffer around the failure
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (ring buffer, rerun)
 - Task: none
 - Requested by: Dennis (2026-12-18, performance order: resources, recording, parallel runs)
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/197-record-on-fail-ring
 - Merge into: dev
-- Needs: 196
+- Needs: none (196 done)
 - Related: 062, 063, 195, 112
 - Decision: none
 - Version impact: Y
