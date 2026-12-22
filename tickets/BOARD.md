@@ -95,7 +95,7 @@ counts.
 | 243 | [Protocol: analog outputs (DAC) and touch inputs](243-protocol-dac-touch/rd.md) | ready | hard | - | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 250 | [Cleanup after 249, 060, 111, 082, 070, 195, 199, 202, 071, 217](250-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 251 | [HTML report shows the folder of included files](251-html-report-folder/rd.md) | ready | easy | - | dev | none (071 on `dev`) |
+| 251 | [HTML report shows the folder of included files](251-html-report-folder/rd.md) | in-progress | easy | dennisclaude1 | dev | none (071 on `dev`) |
 
 ## Releases
 
