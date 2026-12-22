@@ -46,6 +46,43 @@ pub struct Config {
     pub dc: DcConfig,
     /// `[field]` (LoHuWiKa#046).
     pub field: FieldConfig,
+    /// `[crossings]`, `[[crossings.class]]` (LoHuWiKa#035).
+    pub crossings: CrossingsConfig,
+}
+
+/// `[[crossings.class]]`: nets that need wider sticks. Both widths given: the larger one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NetClass {
+    pub name: String,
+    pub nets: Vec<String>,
+    pub width_mm: Option<f64>,
+    /// Width from IPC-2221 for this current.
+    pub current_a: Option<f64>,
+    pub line: usize,
+}
+
+/// `[crossings]`: widths and clearance of the sticks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CrossingsConfig {
+    pub default_width_mm: f64,
+    pub clearance_mm: f64,
+    pub copper_um: f64,
+    pub delta_t_k: f64,
+    pub exclude_nets: Vec<String>,
+    pub classes: Vec<NetClass>,
+}
+
+impl Default for CrossingsConfig {
+    fn default() -> Self {
+        CrossingsConfig {
+            default_width_mm: 0.25,
+            clearance_mm: 0.2,
+            copper_um: 35.0,
+            delta_t_k: 10.0,
+            exclude_nets: Vec::new(),
+            classes: Vec::new(),
+        }
+    }
 }
 
 /// Default via current limit in A for a 0.3 mm drill (LoHuWiKa#046 R5, assumed).
@@ -160,6 +197,7 @@ impl Config {
             groups: Vec::new(),
             dc: DcConfig::default(),
             field: FieldConfig::default(),
+            crossings: CrossingsConfig::default(),
         }
     }
 
@@ -204,6 +242,12 @@ impl Config {
                 if board.footprint(r).is_none() {
                     return Err(unknown("ref", r));
                 }
+            }
+        }
+        let classes = self.crossings.classes.iter().flat_map(|c| &c.nets);
+        for n in self.crossings.exclude_nets.iter().chain(classes) {
+            if !nets.contains(n.as_str()) {
+                return Err(unknown("net", n));
             }
         }
         let dc_ports = self.dc.sources.iter().chain(&self.dc.sinks);
@@ -399,6 +443,9 @@ pub fn load(explicit: Option<&Path>, board: &Path) -> Result<Config, LayoutError
                     }
                 }
             }
+            "crossings" => {
+                cfg.crossings = crossings(&path, table(&path, &top.value, "crossings")?)?
+            }
             "dc_source" | "dc_sink" => {
                 let source = top.key == "dc_source";
                 for t in tables(&path, &top.value, &top.key)? {
@@ -433,6 +480,7 @@ pub fn load(explicit: Option<&Path>, board: &Path) -> Result<Config, LayoutError
         .iter()
         .map(|e| (&e.name, e.line))
         .chain(cfg.groups.iter().map(|g| (&g.name, g.line)))
+        .chain(cfg.crossings.classes.iter().map(|c| (&c.name, c.line)))
         .chain(dc_names)
     {
         if !seen.insert(name.clone()) {
@@ -520,6 +568,71 @@ const PORT_KEYS: [&str; 8] = [
     "voltage",
     "resistance",
 ];
+
+/// `[crossings]` with its `[[crossings.class]]` (E0730 for a current of 0 or below).
+fn crossings(path: &Path, t: &Table) -> Result<CrossingsConfig, LayoutError> {
+    let mut c = CrossingsConfig::default();
+    for e in &t.entries {
+        let line = e.key_span.start.line;
+        let slot = match e.key.as_str() {
+            "default_width_mm" => &mut c.default_width_mm,
+            "clearance_mm" => &mut c.clearance_mm,
+            "copper_um" => &mut c.copper_um,
+            "delta_t_k" => &mut c.delta_t_k,
+            "exclude_nets" => {
+                c.exclude_nets = str_list(path, t, "exclude_nets")?;
+                continue;
+            }
+            "class" => {
+                for t in tables(path, &e.value, "crossings.class")? {
+                    c.classes.push(net_class(path, t)?);
+                }
+                continue;
+            }
+            other => return Err(unknown_key(path, other, line)),
+        };
+        // Only the clearance may be 0.
+        let zero = e.key == "clearance_mm";
+        let ok = |v: &f64| v.is_finite() && (*v > 0.0 || zero && *v == 0.0);
+        *slot = e.value.as_f64().filter(ok).ok_or_else(|| {
+            let sign = if zero { ">=" } else { ">" };
+            invalid(path, line, &format!("{} must be a number {sign} 0", e.key))
+        })?;
+    }
+    Ok(c)
+}
+
+fn net_class(path: &Path, t: &Table) -> Result<NetClass, LayoutError> {
+    for k in &t.entries {
+        if !["name", "nets", "width_mm", "current_a"].contains(&k.key.as_str()) {
+            return Err(unknown_key(path, &k.key, k.key_span.start.line));
+        }
+    }
+    let line = t.span.start.line;
+    let name = req_str(path, t, "name", line)?;
+    let nets = str_list(path, t, "nets")?;
+    let (width_mm, current_a) = (number(path, t, "width_mm")?, number(path, t, "current_a")?);
+    let bad = |why: &str| invalid(path, line, &format!("crossings.class '{name}' needs {why}"));
+    let Some(first) = nets.first() else {
+        return Err(bad("'nets'"));
+    };
+    if current_a.is_some_and(|i| i <= 0.0) {
+        return Err(LayoutError::input(
+            "E0730",
+            format!("current_a must be > 0 for net '{first}'"),
+        ));
+    }
+    if width_mm.is_some_and(|w| w <= 0.0) || width_mm.or(current_a).is_none() {
+        return Err(bad("'width_mm' > 0 or 'current_a' > 0"));
+    }
+    Ok(NetClass {
+        name,
+        nets,
+        width_mm,
+        current_a,
+        line,
+    })
+}
 
 /// One `[[dc_source]]` (`source`) or `[[dc_sink]]`.
 fn dc_port(path: &Path, t: &Table, source: bool) -> Result<DcPort, LayoutError> {
