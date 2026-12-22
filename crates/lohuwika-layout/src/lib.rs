@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 //! Layout analysis on the saved KiCad 10 board file (LoHuWiKa#032): reader, config file, stable
-//! JSON, baseline compare. Tools: `info` (032); loops, decoupling, crossings, copper follow
-//! (033 to 036). CLI and format: `docs/api/layout.md`.
+//! JSON, baseline compare. One module per tool, see [`TOOLS`]. CLI and format: `docs/api/layout.md`.
 //!
 //! ```no_run
 //! use lohuwika_layout::{run, Options};
@@ -21,6 +20,7 @@ pub mod info;
 pub mod ipc2221;
 pub mod json;
 pub mod kelvin;
+pub mod loops;
 pub mod mech;
 pub mod png;
 pub mod sexpr;
@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 5] = ["info", "dc", "field", "crossings", "kelvin"];
+pub const TOOLS: [&str; 6] = ["info", "dc", "field", "crossings", "kelvin", "loops"];
 /// Entries kept per list with `--detail summary`.
 pub const SUMMARY_ENTRIES: usize = 10;
 /// Hint in a shortened answer.
@@ -135,8 +135,12 @@ pub struct Options {
     /// the temperature rise in K (`--delta-t`), above 0 and at most 100.
     pub ipc_check: Option<f64>,
     /// `kelvin`: `[[kelvin]]` blocks for the parts that look like shunts (`--suggest`,
-    /// LoHuWiKa#085) instead of the check.
+    /// LoHuWiKa#085) instead of the check. `loops`: the pads of [`Options::nets`].
     pub suggest: bool,
+    /// `loops --suggest`: nets whose pads are wanted (`--nets`, LoHuWiKa#033).
+    pub nets: Vec<String>,
+    /// `loops`: CSV of `lohuwika run` with the currents (`--sim`).
+    pub sim: Option<PathBuf>,
     /// `--strict`: [`Outcome::exit`] is [`EXIT_FINDINGS`] when there are findings.
     pub strict: bool,
 }
@@ -159,6 +163,8 @@ impl Options {
             ref_net: None,
             ipc_check: None,
             suggest: false,
+            nets: Vec::new(),
+            sim: None,
             strict: false,
         }
     }
@@ -255,9 +261,9 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         });
     }
     if opts.suggest {
-        if opts.tool != "kelvin" {
+        if !["kelvin", "loops"].contains(&opts.tool.as_str()) {
             return Err(usage(format!(
-                "--suggest is an option of the tool kelvin, not '{}'",
+                "--suggest is an option of the tools kelvin and loops, not '{}'",
                 opts.tool
             )));
         }
@@ -266,6 +272,20 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 "--suggest does not work with --compare or --save-baseline".to_owned(),
             ));
         }
+    }
+    if opts.tool != "loops" && (opts.sim.is_some() || !opts.nets.is_empty()) {
+        return Err(usage(format!(
+            "--sim and --nets are options of the tool loops, not '{}'",
+            opts.tool
+        )));
+    }
+    if opts.tool == "loops" && opts.suggest == opts.nets.is_empty() {
+        let (a, b) = if opts.suggest {
+            ("--suggest", "--nets <n1,n2,...>")
+        } else {
+            ("--nets", "--suggest")
+        };
+        return Err(usage(format!("{a} needs {b}")));
     }
     let entries = cfg.entries_for(&opts.tool, opts.group.as_deref())?;
     let (out, direction): (ToolOutput, fn(&str) -> Direction) = match opts.tool.as_str() {
@@ -290,8 +310,12 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             field::direction,
         ),
         "crossings" => (crossings::run(&board, &cfg.crossings), crossings::direction),
-        "kelvin" if opts.suggest => {
-            let (text, results) = kelvin::suggest(&board);
+        "kelvin" | "loops" if opts.suggest => {
+            let (text, results) = if opts.tool == "loops" {
+                loops::suggest(&board, &opts.nets)?
+            } else {
+                kelvin::suggest(&board)
+            };
             if !opts.json {
                 return Ok(Outcome {
                     stdout: text,
@@ -309,6 +333,13 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         "kelvin" => {
             let shunts = cfg.kelvin_for(opts.group.as_deref())?;
             (kelvin::run(&board, &shunts)?, kelvin::direction)
+        }
+        "loops" => {
+            let list = cfg.loops_for(opts.group.as_deref())?;
+            (
+                loops::run(&board, &list, opts.sim.as_deref())?,
+                loops::direction,
+            )
         }
         _ => (info::run(&board, &entries), info::direction),
     };

@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout loops`: area, length and estimated inductance of current loops, through the pad
+  centres and along the copper; `--suggest --nets` lists the pads, `--sim` takes the slope of the
+  current from a simulation. New codes E0710, E0711, E0712
+  ([docs/api/layout.md](docs/api/layout.md#tool-loops-current-loops-lohuwika033), LoHuWiKa#033). (Y)
 - `lohuwika layout kelvin <board>`: checks where the sense tracks leave the pads of a current shunt,
   their symmetry and how they run to the measuring part; `--suggest` writes the config entries.
   Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
