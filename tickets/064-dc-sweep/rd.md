@@ -1,10 +1,10 @@
 # 064 - DC sweep `.dc`
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (continuation from point to point, nested sweep, hysteresis circuits)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/064-dc-sweep
 - Merge into: dev

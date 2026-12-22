@@ -1,10 +1,10 @@
 # 085 - Layout tool: Kelvin sense check for shunts (tap position, symmetry, sense pair)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (tap point from net ties and tracks, edge geometry, pair metrics on real tracks)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/085-layout-kelvin-sense
 - Merge into: dev
