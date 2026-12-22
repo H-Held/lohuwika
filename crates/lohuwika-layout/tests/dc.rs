@@ -387,18 +387,9 @@ fn via_board(with_via: bool) -> Board {
     }
 }
 
-#[test]
-fn via_joins_layers_with_its_barrel_resistance() {
-    // R = rho h / (pi (ro^2 - ri^2)), ro = 0.15 mm, ri = 0.125 mm, h = 1.6 mm.
-    let r = dc::via_resistance(0.3, 25.0, 1.6, 20.0);
-    assert!((r - 1.24295e-3).abs() < 1e-8, "{r}");
-    let hot = dc::via_resistance(0.3, 25.0, 1.6, 120.0);
-    assert!((hot / r - 1.393).abs() < 1e-12);
-    let solid = dc::via_resistance(0.04, 25.0, 1.6, 20.0);
-    let area = std::f64::consts::PI * 0.02e-3 * 0.02e-3;
-    assert!((solid - 1.6e-3 / (dc::SIGMA_20 * area)).abs() < 1e-12);
-
-    let c = DcConfig {
+/// 1 A from pad J1 to pad J2 at 0 V.
+fn one_amp() -> DcConfig {
+    DcConfig {
         sources: vec![config::DcPort {
             name: "in".into(),
             place: config::DcPlace::Pad("J1.1".into()),
@@ -416,7 +407,21 @@ fn via_joins_layers_with_its_barrel_resistance() {
             line: 5,
         }],
         ..DcConfig::default()
-    };
+    }
+}
+
+#[test]
+fn via_joins_layers_with_its_barrel_resistance() {
+    // R = rho h / (pi (ro^2 - ri^2)), ro = 0.15 mm, ri = 0.125 mm, h = 1.6 mm.
+    let r = dc::via_resistance(0.3, 25.0, 1.6, 20.0);
+    assert!((r - 1.24295e-3).abs() < 1e-8, "{r}");
+    let hot = dc::via_resistance(0.3, 25.0, 1.6, 120.0);
+    assert!((hot / r - 1.393).abs() < 1e-12);
+    let solid = dc::via_resistance(0.04, 25.0, 1.6, 20.0);
+    let area = std::f64::consts::PI * 0.02e-3 * 0.02e-3;
+    assert!((solid - 1.6e-3 / (dc::SIGMA_20 * area)).abs() < 1e-12);
+
+    let c = one_amp();
     let s = dc::solve(&via_board(true), &c, None).expect("solve");
     let (_, v) = port(&s, "in");
     // Two 10 mm strips (0.959 mOhm each) plus the barrel, plus spreading at the via.
@@ -428,6 +433,143 @@ fn via_joins_layers_with_its_barrel_resistance() {
         e.to_string(),
         "error E0900: no path from source 'in' to any sink"
     );
+}
+
+/// Strip 200 mm x 5 mm on B.Cu to J2, J1 on F.Cu above its start, vias at `x` for each `y`,
+/// F.Cu track from J1 to the vias.
+fn pad_via_strip(x: f64, ys: &[f64]) -> Board {
+    let mut b = via_board(false);
+    let mut outline = BBox::of((0.0, 0.0));
+    outline.add((200.0, 10.0));
+    b.outline = Some(outline);
+    b.footprints[1].pos.0 = 197.5;
+    b.footprints[1].pads[0].pos.0 = 197.5;
+    b.tracks[0].end.0 = x;
+    b.tracks[1].start.0 = 2.5;
+    b.tracks[1].end.0 = 197.5;
+    b.vias = ys
+        .iter()
+        .map(|y| Via {
+            pos: (x, *y),
+            size: 0.6,
+            drill: 0.3,
+            layers: vec!["F.Cu".into(), "B.Cu".into()],
+            net: Some("S".into()),
+        })
+        .collect();
+    b
+}
+
+/// Four vias across the 5 mm width.
+const ACROSS: [f64; 4] = [3.125, 4.375, 5.625, 6.875];
+
+// LoHuWiKa#090 C1, C2, C3.
+#[test]
+fn vias_inside_a_pad_join_the_layers() {
+    let one = dc::solve(&pad_via_strip(2.5, &[5.0]), &one_amp(), None).expect("solve");
+    assert!(
+        (one.via_current[0] - 1.0).abs() < 1e-9,
+        "{:?}",
+        one.via_current
+    );
+    assert!((port(&one, "out").0 - 1.0).abs() < 1e-9);
+    assert!(one.conservation_error < 1e-9 && one.warnings.is_empty());
+
+    let four = dc::solve(&pad_via_strip(4.5, &ACROSS), &one_amp(), None).expect("solve");
+    assert_eq!(four.via_current.len(), 4);
+    assert!(
+        four.via_current.iter().all(|i| *i > 0.1),
+        "{:?}",
+        four.via_current
+    );
+    assert!((four.via_current.iter().sum::<f64>() - 1.0).abs() < 1e-9);
+
+    let e = dc::solve(&pad_via_strip(2.5, &[]), &one_amp(), None).expect_err("no via");
+    assert_eq!(
+        e.to_string(),
+        "error E0900: no path from source 'in' to any sink"
+    );
+}
+
+// LoHuWiKa#090 C3, C7: `hotspots.vias` of the tool `field`.
+#[test]
+fn field_lists_the_vias_inside_a_pad() {
+    let listed = |b: &Board| -> Vec<f64> {
+        let s = dc::solve(b, &one_amp(), None).expect("solve");
+        let limit = config::FieldConfig {
+            via_limit_a: 1e-6,
+            ..config::FieldConfig::default()
+        };
+        let f = lohuwika_layout::field::analyse(b, &s, &limit).expect("field");
+        f.vias.iter().map(|v| v.current_a).collect()
+    };
+    let i = listed(&pad_via_strip(4.5, &ACROSS));
+    assert_eq!(i.len(), 4);
+    assert!((i.iter().sum::<f64>() - 1.0).abs() < 1e-9, "{i:?}");
+
+    let mut flat = pad_via_strip(2.5, &[]);
+    flat.tracks[1].layer = "F.Cu".into();
+    flat.footprints[1].pads[0].layers = vec!["F.Cu".into()];
+    assert!(listed(&flat).is_empty());
+}
+
+// LoHuWiKa#090 C6: vias at the edge of J1 (right edge x = 5 mm), inside and just outside.
+#[test]
+fn via_in_pad_equals_a_via_just_outside() {
+    let drop = |x: f64| {
+        let s = dc::solve(&pad_via_strip(x, &ACROSS), &one_amp(), None).expect("solve");
+        port(&s, "in").1
+    };
+    let (inside, outside) = (drop(4.6), drop(5.4));
+    // 190 mm of strip, 18.2 mOhm, is the larger part of both.
+    assert!(inside > 18e-3, "{inside}");
+    assert!((inside / outside - 1.0).abs() < 0.01, "{inside} {outside}");
+}
+
+// LoHuWiKa#090 edge cases: a pad of another net does not take the via, a pad on both layers
+// joins them itself.
+#[test]
+fn via_in_a_pad_of_another_net_or_on_both_layers() {
+    let mut b = pad_via_strip(2.5, &[5.0]);
+    b.vias[0].net = Some("T".into());
+    let e = dc::solve(&b, &one_amp(), None).expect_err("other net");
+    assert_eq!(e.code, "E0900");
+
+    let mut b = pad_via_strip(2.5, &[5.0]);
+    b.footprints[0].pads[0].layers = vec!["*.Cu".into()];
+    let s = dc::solve(&b, &one_amp(), None).expect("solve");
+    assert_eq!(s.via_current, [0.0]);
+    assert!((port(&s, "out").0 - 1.0).abs() < 1e-9);
+}
+
+// LoHuWiKa#090 C4, C5.
+#[test]
+fn a_cell_of_three_nets_counts_once() {
+    let warnings = |nets: &[&str]| {
+        let mut b = via_board(true);
+        // Tracks of one cell on the same place, away from the others.
+        for n in nets {
+            b.tracks.push(Track {
+                start: (25.0, 1.0),
+                end: (25.0, 1.0),
+                mid: None,
+                width: 0.01,
+                layer: "F.Cu".into(),
+                net: Some((*n).into()),
+            });
+        }
+        dc::solve(&b, &one_amp(), None).expect("solve").warnings
+    };
+    let two_nets = |w: &[String]| {
+        w.iter()
+            .filter(|w| w.contains("two nets"))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let text = "1 cells have copper of two nets; lower grid_mm";
+    assert_eq!(two_nets(&warnings(&["A", "B", "C"])), [text]);
+    assert_eq!(two_nets(&warnings(&["A", "B", "A"])), [text]);
+    assert_eq!(two_nets(&warnings(&["A", "A"])), Vec::<String>::new());
 }
 
 #[test]

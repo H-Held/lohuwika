@@ -156,6 +156,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika layout dc` and `field`: a via inside a pad (via in pad, thermal vias) joins its
+  layers; before, E0900 `no path from source`. The warning `cells have copper of two nets`
+  counts each cell once. New in the crate: `dc::Solution::via_current` (LoHuWiKa#090). (Z)
 - `lohuwika run --cosim`: system texts in the errors E1020 and E1028 are one line; German
   Windows breaks the text of a lost connection into two (LoHuWiKa#244). (Z)
 - `.options method=gear` with step control: the step grows again after a corner of a source;

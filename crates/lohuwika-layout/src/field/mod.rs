@@ -186,24 +186,9 @@ pub fn analyse(board: &Board, s: &Solution, cfg: &FieldConfig) -> Result<Field, 
         }
     }
 
-    // Vias: barrel current between neighbouring lands.
-    let mut lands: Vec<Vec<(usize, f64)>> = vec![Vec::new(); board.vias.len()];
-    for gr in &s.groups {
-        if let (Some(v), Some(l)) = (gr.via, gr.layer) {
-            if gr.cells > 0 {
-                lands[v].push((l, gr.current_a));
-            }
-        }
-    }
+    // Vias above their limit.
     let mut vias = Vec::new();
-    for (vi, mut ls) in lands.into_iter().enumerate() {
-        ls.sort_by_key(|x| x.0);
-        let mut barrel: f64 = 0.0;
-        let mut most: f64 = 0.0;
-        for (_, i) in ls.iter().take(ls.len().saturating_sub(1)) {
-            barrel -= i;
-            most = most.max(barrel.abs());
-        }
+    for (vi, &most) in s.via_current.iter().enumerate() {
         let v = &board.vias[vi];
         let limit = cfg.via_limit_a * v.drill / VIA_LIMIT_DRILL_MM;
         if most > limit {
