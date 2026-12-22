@@ -1,0 +1,4 @@
+code: E0004
+message: unknown key `vmaxx` in [ratings]
+file: tests/invalid/E0004_rating_key.toml
+line: 33

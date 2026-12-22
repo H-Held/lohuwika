@@ -9,8 +9,8 @@
 
 use super::describe::format_g;
 use super::device::{
-    junction_charge, limited_exp, mos_id, pmos_id, BehaviourGrad, Device, Junction, Kind, Term,
-    BDF2_MAX_RATIO, GMIN, HUGE, NEWTON_STEP_LIMIT,
+    bjt_terminal, junction_charge, limited_exp, mos_id, pmos_id, BehaviourGrad, Device, Junction,
+    Kind, Term, BDF2_MAX_RATIO, GMIN, HUGE, NEWTON_STEP_LIMIT,
 };
 use super::drive::{Driver, Schedule};
 use super::settings::{LteMethod, Method, Settings};
@@ -968,26 +968,9 @@ fn stamp_device(
             mna.conduct(d.a, d.b, GMIN);
         }
         Kind::Npn | Kind::Pnp => {
-            // Ebers-Moll transport model; v = {collector, base, emitter}-terminal values.
-            // The PNP is the mirror: junction voltages and terminal currents change sign.
-            let sgn = if d.kind() == Kind::Npn { 1.0 } else { -1.0 };
             let terms = [Term::Node(d.a), Term::Node(d.c), Term::Node(d.b)];
-            let terminal = move |v: &[f64], base: bool| {
-                let vbe = sgn * (v[1] - v[2]);
-                let vbc = sgn * (v[1] - v[0]);
-                let icc = d.v * (limited_exp(vbe / d.s) - 1.0);
-                let iec = d.v * (limited_exp(vbc / d.s) - 1.0);
-                sgn * if base {
-                    icc / d.p + iec / d.q
-                } else if d.r != 0.0 || d.t != 0.0 {
-                    // Early effect (SPICE Gummel-Poon with IKF = IKR = infinity).
-                    (icc - iec) * (1.0 - vbc * d.r - vbe * d.t) - iec / d.q
-                } else {
-                    icc - iec * (1.0 + 1.0 / d.q)
-                }
-            };
-            let f_c = |v: &[f64]| terminal(v, false);
-            let f_b = |v: &[f64]| terminal(v, true);
+            let f_c = |v: &[f64]| bjt_terminal(d, v, false);
+            let f_b = |v: &[f64]| bjt_terminal(d, v, true);
             nlcurrent(mna, ctl, guess, ts, d.a, d.b, &terms, &f_c, None, scratch);
             nlcurrent(mna, ctl, guess, ts, d.c, d.b, &terms, &f_b, None, scratch);
             mna.conduct(d.c, d.b, GMIN);

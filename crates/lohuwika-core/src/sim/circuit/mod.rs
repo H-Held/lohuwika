@@ -31,6 +31,7 @@ pub mod drive;
 pub mod interference;
 pub mod load;
 pub mod pack;
+pub mod ratings;
 pub mod settings;
 mod spill;
 pub mod stepwise;
@@ -50,6 +51,7 @@ pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
 pub use interference::{Dip, Harmonic, Interference};
 pub use load::{LoadPeak, LoadSegment, PeakShape};
+pub use ratings::{Limits, Quantity, RatingCheck, Violation};
 pub use settings::{
     BjtParams, DiodeParams, Fast, GateDriver, LedCurve, LteMethod, Method, Settings, FAST_LEVELS,
     MIN_DEFAULT_STEPS, NORMAL_REL_TOL,
@@ -255,6 +257,8 @@ pub struct Circuit {
     pub(crate) meter_nodes: Vec<usize>,
     /// See [`Circuit::retry_operating_point`].
     pub(crate) op_retry: bool,
+    /// Limits of devices and parts (LoHuWiKa#070); the solver does not read them.
+    pub(crate) ratings: Vec<ratings::Rating>,
 }
 
 /// Source of [`Circuit`] ids.
@@ -310,6 +314,7 @@ impl Circuit {
             aliases: BTreeMap::new(),
             meter_nodes: Vec::new(),
             op_retry: false,
+            ratings: Vec::new(),
         }
     }
 
@@ -1705,12 +1710,7 @@ impl Circuit {
                 let currents = self
                     .devices
                     .iter()
-                    .filter(|d| {
-                        matches!(
-                            d.kind(),
-                            Kind::Led | Kind::Bi | Kind::V | Kind::Bv | Kind::L
-                        ) && !d.probe.is_empty()
-                    })
+                    .filter(|d| d.is_probed())
                     .zip(sample.amps.iter().copied())
                     .filter(|(d, _)| d.kind() == Kind::V)
                     .map(|(d, a)| (d.probe.clone(), a))
@@ -1751,12 +1751,7 @@ impl Circuit {
     pub fn current_names(&self) -> Vec<String> {
         self.devices
             .iter()
-            .filter(|d| {
-                matches!(
-                    d.kind(),
-                    Kind::Led | Kind::Bi | Kind::V | Kind::Bv | Kind::L
-                ) && !d.probe.is_empty()
-            })
+            .filter(|d| d.is_probed())
             .map(|d| d.probe.clone())
             .collect()
     }

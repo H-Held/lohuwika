@@ -28,7 +28,7 @@ pub const API_VERSION: &str = "0.1";
 pub const PROTOCOL_VERSION: u32 = 0;
 
 /// Library format version `MAJOR.MINOR` the library validator reads.
-pub const LIBRARY_FORMAT: &str = "0.1";
+pub const LIBRARY_FORMAT: &str = "0.2";
 
 /// JSON-RPC error code of an incompatible API version (server range -32000 to -32099).
 pub const RPC_INCOMPATIBLE: i32 = -32010;

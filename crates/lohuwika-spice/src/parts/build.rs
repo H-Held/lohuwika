@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use lohuwika_core::sim::circuit::{BjtParams, Circuit, DiodeParams, Waveform};
 
-use super::expand::{Item, ItemKind, Plan};
+use super::expand::{Item, ItemKind, Plan, RatingPlan};
 use super::library::{PartError, Place};
 use super::power::PowerPart;
 use crate::expr::{compile, node, number, CompileOptions, ControlKind, ExprKind, ExprPtr};
@@ -105,6 +105,11 @@ impl Builder<'_> {
                 errors.push(e);
             }
         }
+        for r in &plan.ratings {
+            if let Err(e) = self.rate(r) {
+                errors.push(e);
+            }
+        }
         for p in &plan.power {
             match PowerPart::build(p, self.circuit) {
                 Ok(part) => self.power.push(part),
@@ -119,6 +124,24 @@ impl Builder<'_> {
         } else {
             Err(errors)
         }
+    }
+
+    /// Limits of an instance; the currents of its meters become (hidden) result columns.
+    fn rate(&mut self, r: &RatingPlan) -> Built<()> {
+        let bad = |e: lohuwika_core::Error| {
+            PartError::new("E0211", &r.place, format!("{}: {}", r.name, e.message()))
+        };
+        let mut pins = Vec::with_capacity(r.pins.len());
+        for (net, meter) in &r.pins {
+            let control = meter.as_ref().and_then(|m| self.meters.get(m));
+            if let (Some(control), Some(m)) = (control, meter) {
+                self.circuit.probe_current(control, m).map_err(bad)?;
+            }
+            pins.push((net.as_str(), control.map(String::as_str)));
+        }
+        self.circuit
+            .rate_part(&r.name, &pins, r.limits)
+            .map_err(bad)
     }
 
     /// DC paths of the item on the nets outside of its meter.

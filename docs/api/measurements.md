@@ -150,7 +150,7 @@ grow with the simulated time (RC netlist, 2 s at 1 µs: 407 MB with the CSV,
 | 0 | run ok, all checks pass (or no check) |
 | 1 | netlist error (also E1000, E1002 to E1004), failed simulation, or operating point not converged (E1040, [operating-point.md](operating-point.md)) |
 | 2 | invalid command line |
-| 3 | run ok, at least one `.check` failed (E1001) |
+| 3 | run ok, at least one `.check` failed (E1001), or a part rating exceeded with `--ratings strict` (E1090, [ratings.md](ratings.md)) |
 
 ## Errors
 

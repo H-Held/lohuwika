@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Part ratings: `vmax=`, `imax=`, `pmax=`, `pavg=` on R, C, L, D, Q, M, V, I and the table
+  `[ratings]` of library parts; `lohuwika run` prints every exceeded limit with its worst value
+  and time. Option `--ratings warn|strict|off`, `strict` gives exit 3. New errors E1090, E1091.
+  Library format 0.2; files with 0.1 stay valid. New in the crates: `Circuit::rate_device`,
+  `Circuit::rate_part`, `RatingCheck`, `PartDef::ratings` (LoHuWiKa#070). (Y)
 - `lohuwika layout crossings`: crossings and near-collisions of straight connections between the
   pads, to compare placements. New error E0730 (LoHuWiKa#035). (Y)
 - `lohuwika layout dc --ipc-check [--delta-t <K>] [--strict]`: every track width against
