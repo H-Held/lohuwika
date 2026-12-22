@@ -29,7 +29,7 @@ Merge `dev`, full run, `SUMMARY.md`, merge.
 
 | Command | Result (summary line) |
 |---|---|
-| `cargo test --release -p lohuwika-cli --test signal_state_limit` (C1 to C6) | `9 passed; 0 failed` |
+| `cargo test --release -p lohuwika-cli --test signal_state_limit` (C1 to C6) | `10 passed; 0 failed` |
 | C2: CSV of a part without the keys, base and branch | same SHA-256 |
 | `lohuwika library-test library` | `43 passed, 0 failed, 8 parts skipped, 0 parts without test` |
 | fast tests of libformat, libcheck, spice, cli | the two tests below failed as expected, rest passed |
