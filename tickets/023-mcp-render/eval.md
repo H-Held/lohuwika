@@ -34,7 +34,7 @@ Fake IPC server for the error tests.
 
 ## Required tests
 
-- `cargo test -p lohuwika-eda`, plus all fast tests.
+- `cargo test -p lohuwika-mcp`, plus all fast tests.
 
 ## Done when
 

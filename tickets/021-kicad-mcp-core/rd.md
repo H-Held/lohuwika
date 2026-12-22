@@ -1,4 +1,4 @@
-# 021 - lohuwika-eda core: MCP server, KiCad connection, security, version check
+# 021 - lohuwika-mcp core: MCP server, KiCad connection, security, version check
 
 - Status: ready
 - Difficulty: expert (new process, MCP and IPC protocols, security, several repositories)
@@ -15,27 +15,27 @@
 
 ## Goal
 
-The base of `lohuwika-eda`: one local process that connects KiCad (IPC API),
+The base of `lohuwika-mcp`: one local process that connects KiCad (IPC API),
 LoHuWiKa and AI clients over MCP. All later MCP tickets (022 to 028) add tools to
 it. Security (INT-15) and version checks are built in from the first release,
 not added later. See [KICAD_FORK.md](../../docs/integration/KICAD_FORK.md)
 sections 3, 10 and 12.
 
-The repository `lohuwika-eda` does not exist yet (D3). Until INT-10 starts, the
-code lives in this repository as crate `crates/lohuwika-eda/` and moves later.
+The repository `lohuwika-mcp` does not exist yet (D3). Until INT-10 starts, the
+code lives in this repository as crate `crates/lohuwika-mcp/` and moves later.
 (assumed; moving a crate is cheap, a licence decision stays with Henry, D3)
-`lohuwika-eda` talks to KiCad only over the IPC socket. It never links KiCad
+`lohuwika-mcp` talks to KiCad only over the IPC socket. It never links KiCad
 or fork code.
 
 ## Requirements
 
-- R1: Binary `lohuwika-eda serve --stdio` and `lohuwika-eda serve --http
+- R1: Binary `lohuwika-mcp serve --stdio` and `lohuwika-mcp serve --http
   127.0.0.1:<port>`. Both speak MCP (`initialize`, `tools/list`, `tools/call`).
 - R2: KiCad connection: find the IPC socket of the running KiCad, `Ping`,
   `GetVersion`. Supported KiCad: `10.x` (assumed, verify with the API version).
 - R3: Tool `get_status` returns: KiCad version, fork or plain KiCad, available
   features (for example `schematic_edit`, `events`), LoHuWiKa version and API
-  version, `lohuwika-eda` version, and every compatibility problem.
+  version, `lohuwika-mcp` version, and every compatibility problem.
 - R4: Security, HTTP: binds to `127.0.0.1` only (any other address is refused at
   start). Random session token. Every request needs `Authorization: Bearer
   <token>`. The token is written only to a file readable by the current user,
@@ -65,7 +65,7 @@ or fork code.
   limit (Henry, 2026-12-08).
 - R10: Two tokens, both new random values per `serve` start (also with
   `--stdio`): the session token (AI clients, R4) and the owner token (human:
-  `lohuwika-eda confirm` of #022, `watch` of #026). Each is written to its own
+  `lohuwika-mcp confirm` of #022, `watch` of #026). Each is written to its own
   file readable only by the current user. The local control channel (loopback
   only) accepts only the owner token; anything else gets `wrong token`. The
   owner token is never sent to an MCP client and never printed or logged. This
@@ -85,7 +85,7 @@ or fork code.
 
 ## Affected areas
 
-- `crates/lohuwika-eda/` (new), `Cargo.toml` workspace member, `docs/api/`
+- `crates/lohuwika-mcp/` (new), `Cargo.toml` workspace member, `docs/api/`
   (tool list), `README.md` compatibility table.
 
 ## Out of scope
@@ -95,8 +95,8 @@ or fork code.
 
 ## Decisions and assumptions
 
-- 2026-12-03: Henry confirmed: `lohuwika-eda` lives as crate
-  `crates/lohuwika-eda/` in LoHuWiKa until its own repository exists (D3).
+- 2026-12-03: Henry confirmed: `lohuwika-mcp` lives as crate
+  `crates/lohuwika-mcp/` in LoHuWiKa until its own repository exists (D3).
 - 2026-12-03: MCP over stdio and HTTP as in TASKS INT-10. Rust crate for MCP:
   choose a permissively licensed one; record the choice and its licence in
   `PROGRESS.md` and `THIRD_PARTY.md`.
@@ -104,3 +104,4 @@ or fork code.
   needs neither: it has no netlist and no project model. Tools that need INT-01
   are in LoHuWiKa#025.
 - 2026-12-21: 022 and 026 need an owner token and a control channel that no ticket defined; R10 defines the minimum. Limit: same OS user can read the token file.
+- 2026-12-22: name `lohuwika-mcp` instead of `lohuwika-eda` (Henry): the KiCad fork is called `lohuwika-eda`.

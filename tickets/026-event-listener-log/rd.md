@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/026-event-listener-log
 - Merge into: dev
-- Needs: LoHuWiKa#021: lohuwika-eda core with MCP server, token and permission levels
+- Needs: LoHuWiKa#021: lohuwika-mcp core with MCP server, token and permission levels
 - Related: 241 (events from the fork), LoHuWiKa#027
 - Decision: none
 - Version impact: Y
@@ -17,14 +17,14 @@
 
 A human can watch what happens in KiCad live, for example "user selected R5,
 then moved it from (102.1, 55.0) to (104.2, 55.0)", and so can the AI.
-Listener, local stream and log live in `lohuwika-eda`. Event source here:
+Listener, local stream and log live in `lohuwika-mcp`. Event source here:
 polling of KiCad 10 (PCB only). The event channel of the fork is 241. Format of
 events: field list of eda#004 R4.
 Design: section 9b of [KICAD_FORK.md](../../docs/integration/KICAD_FORK.md).
 
 ## Requirements
 
-- R2: `lohuwika-eda watch` prints every event as one readable line, live, for
+- R2: `lohuwika-mcp watch` prints every event as one readable line, live, for
   a human. Example: `14:03:11.204 pcb user move R5 (102.1, 55.0) -> (104.2,
   55.0)`. Option `--json` prints the JSON lines unchanged.
 - R3: Security: `watch` and the MCP stream need the owner token (human, #021
@@ -53,7 +53,7 @@ Design: section 9b of [KICAD_FORK.md](../../docs/integration/KICAD_FORK.md).
 
 ## Affected areas
 
-- `crates/lohuwika-eda/`, `docs/api/` (event tools).
+- `crates/lohuwika-mcp/`, `docs/api/` (event tools).
 
 ## Out of scope
 

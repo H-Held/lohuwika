@@ -24,6 +24,20 @@ lohuwika-emu checkout with `downloads/` (QEMU and the built examples):
 `examples/esp32-demo` with its firmware (LoHuWiKa#058) need the same:
 `cargo test --release -p lohuwika-cli --test esp32_demo -- --ignored`.
 
+## Oracle data
+
+Reference formulas, target values and tolerances of physics, target and
+cross-check tests (LoHuWiKa#211, #212, #214).
+
+- Oracle data only in `crates/<crate>/tests/oracle/` or `engine-golden/`. Test
+  code reads it from there.
+- No limit literal in test code: every tolerance and target value comes from
+  the oracle files.
+- Both folders are [protected files](WORKFLOW.md#protected-files). A change
+  needs Henry's decision, also for "this looks like a bug". Owner in
+  `.github/CODEOWNERS`.
+- Existing test data stays where it is. Only new oracle data uses the folders.
+
 ## Windows GNU: linker
 
 Only for the target `x86_64-pc-windows-gnu`. Rust uses the first

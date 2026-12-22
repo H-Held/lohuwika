@@ -1,0 +1,4 @@
+# Protected test oracle data (LoHuWiKa#213, docs/WORKFLOW.md "Protected files").
+# A change needs Henry's decision.
+/crates/*/tests/oracle/ @H-Held
+/engine-golden/ @H-Held

@@ -1,6 +1,6 @@
 # Version numbers and API compatibility
 
-How other programs (installer, `lohuwika-eda`, Studio, emulators) read the
+How other programs (installer, `lohuwika-mcp`, Studio, emulators) read the
 LoHuWiKa version and check that they can work with it. Ticket: LoHuWiKa#020.
 Rules for all version numbers: [VERSIONING.md](../VERSIONING.md).
 
@@ -74,7 +74,7 @@ now.
 Request:
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "method": "lohuwika.version", "expect_api": "0.1", "client": {"name": "lohuwika-eda", "version": "0.1.0"}}
+{"jsonrpc": "2.0", "id": 1, "method": "lohuwika.version", "expect_api": "0.1", "client": {"name": "lohuwika-mcp", "version": "0.1.0"}}
 ```
 
 Response:
@@ -88,13 +88,13 @@ Response:
 Request (client built for api 1.0):
 
 ```json
-{"jsonrpc": "2.0", "id": 2, "method": "lohuwika.version", "expect_api": "1.0", "client": {"name": "lohuwika-eda", "version": "1.2.0"}}
+{"jsonrpc": "2.0", "id": 2, "method": "lohuwika.version", "expect_api": "1.0", "client": {"name": "lohuwika-mcp", "version": "1.2.0"}}
 ```
 
 Response:
 
 ```json
-{"jsonrpc": "2.0", "id": 2, "lohuwika_api": "0.1", "error": {"code": -32010, "message": "incompatible versions: lohuwika-eda 1.2.0 needs LoHuWiKa api 1.0, found api 0.1 (LoHuWiKa 0.1.0). Update LoHuWiKa or lohuwika-eda."}}
+{"jsonrpc": "2.0", "id": 2, "lohuwika_api": "0.1", "error": {"code": -32010, "message": "incompatible versions: lohuwika-mcp 1.2.0 needs LoHuWiKa api 1.0, found api 0.1 (LoHuWiKa 0.1.0). Update LoHuWiKa or lohuwika-mcp."}}
 ```
 
 The examples show release 0.1.0; a build of `dev` reports `0.1.0-dev` in

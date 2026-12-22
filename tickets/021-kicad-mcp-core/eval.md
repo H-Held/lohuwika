@@ -1,8 +1,8 @@
-# 021 - lohuwika-eda core - Eval
+# 021 - lohuwika-mcp core - Eval
 
 ## Setup
 
-`cargo build -p lohuwika-eda`. A recorded KiCad IPC session (fixture file, made
+`cargo build -p lohuwika-mcp`. A recorded KiCad IPC session (fixture file, made
 once from a running KiCad 10.0.8, no user data) replayed by a fake IPC server for
 tests. One manual run against a real KiCad. MCP client: a script in the
 test code. Dummy `lohuwika` stub that prints `--version --json` for version tests.
@@ -12,7 +12,7 @@ test code. Dummy `lohuwika` stub that prints `--version --json` for version test
 | # | Req | Kind | Step | Pass when |
 |---|---|---|---|---|
 | C1 | R1 | positive | send `initialize` and `tools/list` over stdio | valid MCP answers; `get_status` listed |
-| C2 | R1 | negative | `lohuwika-eda serve --http 0.0.0.0:7000` | exit not 0, text `refusing to bind 0.0.0.0: only 127.0.0.1 is allowed` ; no socket opened |
+| C2 | R1 | negative | `lohuwika-mcp serve --http 0.0.0.0:7000` | exit not 0, text `refusing to bind 0.0.0.0: only 127.0.0.1 is allowed` ; no socket opened |
 | C3 | R2 | positive | start against the fake IPC server | `GetVersion` answer shown in `get_status` |
 | C4 | R2 | negative | fake server reports KiCad 11.0.0 | `get_status` shows `unsupported KiCad API version 11.0.0`, supported range named |
 | C5 | R3 | positive | call `get_status` with all peers fine | JSON with all fields of R3, `problems` empty |
@@ -25,7 +25,7 @@ test code. Dummy `lohuwika` stub that prints `--version --json` for version test
 | C12 | R6 | positive | start with `--allow read`; call a read tool | works |
 | C13 | R6 | negative | same session calls a tool of level `edit` | MCP error `permission denied: tool <tool> needs level edit, session has read` ; KiCad receives no request |
 | C14 | R7 | positive | stub `lohuwika` with api `0.1`, supported | `get_status` `problems` empty |
-| C15 | R7 | negative | stub `lohuwika` with api `9.0` | `get_status` has `incompatible versions: lohuwika-eda <v> needs LoHuWiKa api <range>, found api 9.0 (LoHuWiKa <v>). Update LoHuWiKa or lohuwika-eda.`; tools needing LoHuWiKa answer `component incompatible: ` plus that text; read tools of KiCad still work |
+| C15 | R7 | negative | stub `lohuwika` with api `9.0` | `get_status` has `incompatible versions: lohuwika-mcp <v> needs LoHuWiKa api <range>, found api 9.0 (LoHuWiKa <v>). Update LoHuWiKa or lohuwika-mcp.`; tools needing LoHuWiKa answer `component incompatible: ` plus that text; read tools of KiCad still work |
 | C16 | R8 | positive | call a tool with valid arguments | no error |
 | C17 | R8 | negative | call a tool with a missing argument | error names the argument, for example `missing argument 'sheet'` |
 | C18 | R2 | negative | kill the fake IPC server during a call | answer `KiCad closed during the request` within 30 s; process still alive |
@@ -39,7 +39,7 @@ test code. Dummy `lohuwika` stub that prints `--version --json` for version test
 
 ## Required tests
 
-- `cargo test -p lohuwika-eda`, plus all fast tests.
+- `cargo test -p lohuwika-mcp`, plus all fast tests.
 
 ## Done when
 

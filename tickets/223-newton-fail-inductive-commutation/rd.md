@@ -9,7 +9,7 @@
 - Branch: ticket/223-newton-commutation
 - Merge into: dev
 - Needs: none
-- Related: 169 (Newton fails at t=0, diode string), 170 (hard short on inductive line), 171 (device bypassing), 221
+- Related: 169 (Newton fails at t=0, diode string), 170 (hard short on inductive line), 171 (device bypassing, dropped), 221
 - Decision: none
 - Version impact: Z
 

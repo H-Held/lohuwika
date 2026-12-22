@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/022-mcp-pcb-edit
 - Merge into: dev
-- Needs: LoHuWiKa#021: lohuwika-eda core with MCP server, token and permission levels
+- Needs: LoHuWiKa#021: lohuwika-mcp core with MCP server, token and permission levels
 - Related: LoHuWiKa#027, LoHuWiKa#026, LoHuWiKa#028
 - Decision: none
 - Version impact: Y
@@ -29,13 +29,13 @@ never written directly.
   diameter_mm, drill_mm)`, `pcb_delete_items(uuids)`, `pcb_set_field(uuid, name,
   value)`. (list is a start, may grow)
 - R2: One tool call is exactly one KiCad commit (`BeginCommit`, items,
-  `EndCommit`) with the message `lohuwika-eda: <tool>`. One Ctrl+Z in the
+  `EndCommit`) with the message `lohuwika-mcp: <tool>`. One Ctrl+Z in the
   editor undoes one tool call.
 - R3: Every successful call returns `commit_id`, the UUIDs of created, changed
   and deleted items and, for changed items, the values before and after.
   (LoHuWiKa#027 uses this.)
 - R4: Confirmation: with `--confirm` (default on) an edit call waits until the
-  user confirms it with `lohuwika-eda confirm <call id>` on the local control
+  user confirms it with `lohuwika-mcp confirm <call id>` on the local control
   channel. This channel needs the owner token (#021 R10), which the AI client
   never gets. While a call waits, the server log (stderr) names the command
   with its call id.
@@ -58,7 +58,7 @@ never written directly.
 
 ## Affected areas
 
-- `crates/lohuwika-eda/`, `docs/api/` (tool list with arguments and errors).
+- `crates/lohuwika-mcp/`, `docs/api/` (tool list with arguments and errors).
 
 ## Out of scope
 
