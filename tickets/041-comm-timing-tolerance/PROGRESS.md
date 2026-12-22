@@ -9,7 +9,7 @@ the engine, `lohuwika comm check`, `[[comm_tolerance]]`, `run --strict`, reports
 
 ## Next step
 
-Merge after 033.
+Merge after 033. The branch contains 018 and 033.
 
 ## Decisions and assumptions
 
