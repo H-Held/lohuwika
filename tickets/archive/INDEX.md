@@ -160,3 +160,4 @@
 | 195 | Recording only the signals of the checks, and a time window | done | 2026-12-22 | dev | [SUMMARY](195-record-checks-window/SUMMARY.md) |
 | 199 | `--jobs` limited by the RAM budget, files and timing per run | done | 2026-12-22 | dev | [SUMMARY](199-jobs-ram-and-per-run-files/SUMMARY.md) |
 | 202 | Fast mode: amplitude and frequency of oscillators | done | 2026-12-22 | dev | [SUMMARY](202-fast-mode-oscillator-drift/SUMMARY.md) |
+| 071 | Run report as one HTML page | done | 2026-12-22 | dev | [SUMMARY](071-html-run-report/SUMMARY.md) |
