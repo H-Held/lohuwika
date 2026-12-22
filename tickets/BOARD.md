@@ -41,7 +41,7 @@ counts.
 | 065 | [AC small-signal analysis `.ac`](065-ac-analysis/rd.md) | ready | expert | - | dev | 061 (done) |
 | 066 | [Noise analysis `.noise`](066-noise-analysis/rd.md) | blocked | expert | - | dev | 065 (AC solver on `dev`) |
 | 067 | [Pole-zero analysis `.pz`](067-pole-zero/rd.md) | blocked | expert | - | dev | 065 (small-signal stamps on `dev`) |
-| 070 | [Part ratings: voltage, current, power limits and violation count](070-part-ratings-warnings/rd.md) | ready | hard | - | dev | none |
+| 070 | [Part ratings: voltage, current, power limits and violation count](070-part-ratings-warnings/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 071 | [HTML report of a simulation run](071-html-run-report/rd.md) | ready | medium | - | dev | 055 (done) |
 | 072 | [Import LTspice schematics (`.asc`)](072-ltspice-asc-import/rd.md) | ready | hard | - | dev | none |
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
