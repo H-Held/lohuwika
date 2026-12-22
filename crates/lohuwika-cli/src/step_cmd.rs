@@ -13,7 +13,7 @@ use std::io::Write;
 use std::sync::mpsc::{channel, Sender};
 use std::time::{Duration, Instant};
 
-use lohuwika_core::sim::circuit::{Table, Violation};
+use lohuwika_core::sim::circuit::Table;
 use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
 use lohuwika_spice::measure::{evaluate, Outcome, Verdict};
 use lohuwika_spice::netlist::{
@@ -23,7 +23,7 @@ use lohuwika_spice::parts::PartLibrary;
 
 use crate::csv::push_g10;
 use crate::many_file::{Unwritten, Wave, Waves};
-use crate::ratings_cmd::{self, Ratings};
+use crate::ratings_cmd::{self, Found, Ratings};
 use crate::record_cmd::{self, Choice, Record};
 use crate::room::Room;
 use crate::timing::Timing;
@@ -91,6 +91,8 @@ struct Done {
     outcomes: Vec<Outcome>,
     /// Number of exceeded limits; `None`: not checked.
     violations: Option<usize>,
+    /// Number of violated limits of library parts.
+    limits: usize,
     /// Code of the error that stopped it.
     failed: Option<String>,
     /// Its rows could not be written (LoHuWiKa#207).
@@ -98,20 +100,25 @@ struct Done {
 }
 
 impl Done {
-    /// Count the exceeded limits of the run and add their table to its messages.
-    fn exceeded(&mut self, found: Option<&[Violation]>) {
-        self.violations = found.map(<[Violation]>::len);
-        if let Some(list @ [_, ..]) = found {
+    /// Count the exceeded limits of the run and add their table and lines to its messages.
+    fn exceeded(&mut self, mode: Ratings, found: &Found) {
+        self.violations = found.ratings.as_ref().map(Vec::len);
+        if let Some(list @ [_, ..]) = found.ratings.as_deref() {
             ratings_cmd::table(list, &mut self.text);
         }
+        let limits = found.limits.as_deref().unwrap_or_default();
+        self.limits = limits.len();
+        mode.limit_lines(limits, &mut self.text);
     }
 }
 
-/// Sum over the runs; `None`: no run was checked.
-fn violations(done: &[Done]) -> Option<usize> {
-    done.iter()
+/// Exceeded ratings (`None`: no run was checked) and violated part limits over the runs.
+fn violations(done: &[Done]) -> (Option<usize>, usize) {
+    let ratings = done
+        .iter()
         .filter_map(|d| d.violations)
-        .reduce(|a, b| a + b)
+        .reduce(|a, b| a + b);
+    (ratings, done.iter().map(|d| d.limits).sum())
 }
 
 /// The result of run `k` on its way; also of a run that panicked: nobody waits for it forever.
@@ -429,12 +436,9 @@ impl Runs<'_> {
             print_warnings(&mut d.text, "", &warning);
             match measured {
                 Ok(m) => {
+                    m.time(begin, &mut d.timing);
                     d.outcomes = m.outcomes;
-                    d.exceeded(m.violations.as_deref());
-                    d.timing.plan = m.ran.plan;
-                    d.timing.fallback = m.ran.fallback;
-                    d.timing.samples = m.rows;
-                    d.timing.counters(&m.ran.result);
+                    d.exceeded(self.ratings, &m.violations);
                     m.table
                 }
                 Err(record_cmd::Failed::Refused((code, _), line)) => {
@@ -442,7 +446,9 @@ impl Runs<'_> {
                     d.failed = Some(code);
                     return d;
                 }
-                Err(record_cmd::Failed::Run(e)) => {
+                Err(record_cmd::Failed::Run(e, found)) => {
+                    d.exceeded(self.ratings, &found);
+                    d.violations = None;
                     let failed = simulation_failed(&mut d.text, self.netlist, &e);
                     return stopped(d, &failed);
                 }
@@ -464,6 +470,7 @@ impl Runs<'_> {
                     t.into_samples()
                 }
                 Err(e) => {
+                    ratings_cmd::before_failure(self.ratings, &simulation, &mut d.text);
                     let failed = simulation_failed(&mut d.text, self.netlist, &e);
                     return stopped(d, &failed);
                 }
@@ -471,8 +478,8 @@ impl Runs<'_> {
             d.timing.counters(&result);
             let table = Table::from_samples(&simulation.shown(&result));
             d.outcomes = evaluate(&simulation.measures, &result);
-            let check = self.ratings.check(&simulation.circuit);
-            d.exceeded(ratings_cmd::found(check, None, &result).as_deref());
+            let check = self.ratings.check(&simulation);
+            d.exceeded(self.ratings, &ratings_cmd::found(check, None, &result));
             Some(table)
         };
         d.timing.solve = begin.elapsed().saturating_sub(d.timing.plan);
@@ -570,7 +577,7 @@ impl Runs<'_> {
     /// returns the exit code.
     fn rated(
         &self,
-        exceeded: Option<usize>,
+        (exceeded, limits): (Option<usize>, usize),
         code: i32,
         errors: &mut Vec<(String, String)>,
         err: &mut dyn Write,
@@ -578,6 +585,7 @@ impl Runs<'_> {
         if exceeded == Some(0) {
             ratings_cmd::no_violations(err);
         }
+        let code = self.ratings.conclude_runs(limits, code, errors);
         self.ratings
             .verdict(exceeded.unwrap_or(0), code, errors, err)
     }
@@ -647,6 +655,7 @@ fn run_steps(
         outcomes,
         errors,
         power: Vec::new(),
+        limits: None,
     }
 }
 
@@ -763,6 +772,7 @@ fn run_tolerance(
         outcomes: Vec::new(),
         errors,
         power: Vec::new(),
+        limits: None,
     }
 }
 

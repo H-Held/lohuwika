@@ -1,0 +1,4 @@
+code: E0031
+message: `5 A` is in `A`, but `max` in limit `v_max` expects `V`
+file: tests/invalid/E0031_limit_unit.toml
+line: 37

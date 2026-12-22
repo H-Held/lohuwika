@@ -1,0 +1,4 @@
+code: E0013
+message: limit `v_max` is defined twice
+file: tests/invalid/E0013_limit_name.toml
+line: 40

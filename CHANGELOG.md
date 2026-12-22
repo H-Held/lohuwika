@@ -9,6 +9,16 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 - `generic_opamp` 0.2.0: features `slew_limit` (`slew_rate`) and `current_limit` (`i_out_max`), both off
   by default ([docs/api/library.md](docs/api/library.md#operational-amplifier), LoHuWiKa#217). (Y)
+- Library parts know the range in which they work: `[[limits]]` in the part file with effect
+  (`damage`, `malfunction`), condition and shortest time, and `abs_max_voltage`,
+  `abs_min_voltage` and `abs_max_current` of the pins, which were read but not checked until
+  now. `lohuwika run` reports a violation as error E1470 and ends with exit code 3, also for
+  circuits that ran without a message before; `--ratings warn` gives warning W1470, `off` no
+  check. Run report 1.4 and test report 1.1 with the field `limits`. `lohuwika test
+  --library <dir>`, `--ratings`. New part `generic_capacitor_electrolytic`; limits in
+  `generic_ldo_regulator`, `generic_nmos` and `generic_diode`. New errors E1471, E1472. New in
+  the crates: `LimitCheck`, `PartDef::limits`
+  ([docs/api/ratings.md](docs/api/ratings.md#limits-a-part-declares), LoHuWiKa#177). (Y)
 - `lohuwika run --report html <file>`: one page with result, checks, ratings, curves and netlist, to
   open offline ([docs/api/report.md](docs/api/report.md#html-page)). `--report-signals <list>` chooses
   the curves. New error E1015. New in the crates: `Simulation::signal`, `measure::Signal`
@@ -35,9 +45,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   CSV ([docs/api/fft.md](docs/api/fft.md)). New errors E1005, E1030, E1031, E1032. New in the
   crates: `lohuwika_math::fft`, `measure::{Fft, Spectrum, Bin}`, `Simulation::ffts`
   (LoHuWiKa#060). (Y)
-- `lohuwika calc wire`, `awg`, `shunt`, `ripple`, `decap`: cable cross-section by voltage drop, AWG
-  conversion, shunt, ripple of a buck converter, decoupling. New errors E1390, E1391, E1392
-  (LoHuWiKa#111). (Y)
 - `docs/TEST_PAIRS.md`: positive and negative test of every feature, command, option and code,
   checked in every test run (LoHuWiKa#003). (Z)
 - `lohuwika layout crossings`: crossings and near-collisions of straight connections between the
@@ -240,8 +247,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   missing (LoHuWiKa#169), e.g. a leakage current through a blocked LED string: before the
   adaptive run gives up at the smallest step, that step gets one attempt with 200 Newton
   iterations instead of 10. Runs that worked before keep their bits. (Z)
-- CI action: report name of a netlist without extension in a folder with a dot (`tests/a.b/net`
-  gives `net.*`, before: `a.*` or a wrong "two netlists named" error) (LoHuWiKa#093). (Z)
 - `lohuwika layout dc` and `field`: a via inside a pad (via in pad, thermal vias) joins its
   layers; before, E0900 `no path from source`. The warning `cells have copper of two nets`
   counts each cell once. New in the crate: `dc::Solution::via_current` (LoHuWiKa#090). (Z)
@@ -377,10 +382,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `lohuwika_cli::run`) Ctrl+C now stops the running command, and a `route`
   after an interrupted one routes normally. New `lohuwika_cli::request_stop`;
   `lohuwika_route::STOP` removed (LoHuWiKa#124). (Z)
-- `--fixed-step`: a PULSE/PWL ramp into a B source with a threshold no longer
-  stops with `source-ramp interpolation tolerance not reached`; the jump is
-  placed to `1e-9` of the maximum step. Runs that worked before are
-  bit-identical (LoHuWiKa#117). (Z)
 - Tests: read-only folder tests no longer fail as root (Docker, CI); they
   probe first and print `skipped: folder writable (root?)` (LoHuWiKa#121). (Z)
 - Version tests compare with the Cargo version instead of `0.1.0-dev`, so a
@@ -522,10 +523,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   of a fixed 3 000 000; long switching runs finish. Error text names the
   limit, the time reached and the option. `Settings::max_steps`,
   `Settings::step_limit` (docs/api/transient.md). (Y)
-- SPICE import: diode `rs` and BJT `rb`, `re`, `rc` (ohm, default 0). A value
-  above 0 adds a series resistor and an internal node with the ngspice name
-  (`d1#internal`, `q1#base` ...), also a CSV column; negative values are an
-  import error. Matches ngspice within 0.5 % (LoHuWiKa#120, TC-120-1). (Y)
 - Interference sources (LoHuWiKa#104): source functions `mains` (harmonics,
   dips), `eft`, `surge`, `esd`, `rfam`, `wifi`, `telegraph` for V and I
   elements; subcircuit library `library/spice/interference.lib` with mains

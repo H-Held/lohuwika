@@ -7,7 +7,8 @@
 //! `--version`, `--help` (full list: `lohuwika --help`); global option `--trace <dir>` (or env
 //! `LOHUWIKA_TRACE`). Exit codes:
 //! [`EXIT_OK`] (0), [`EXIT_INPUT`] (1: netlist or simulation error), [`EXIT_USAGE`] (2),
-//! [`EXIT_CHECK`] (3: a `.check` failed, or `--ratings strict` found a violation).
+//! [`EXIT_CHECK`] (3: a `.check` failed, a library part was used outside its
+//! limits, or `--ratings strict` found a violation).
 //!
 //! ```
 //! let mut out = Vec::new();
@@ -56,7 +57,7 @@ use lohuwika_spice::import::{build_simulation, ImportOptions};
 use lohuwika_spice::netlist::{load_spice_file, take_file_read_time, FlattenOptions, ReadOptions};
 
 pub use csv::{format_g10, write_csv};
-use ratings_cmd::Ratings;
+use ratings_cmd::{Found, Ratings};
 use table_file::Format;
 
 /// Shared `main` of every binary of this crate (`lohuwika`, `lhw` and the old-name alias):
@@ -105,6 +106,7 @@ const USAGE_TEXT: &str = "Usage:
                                    print the selectable checks with their source
                                    (--library <dir>: part library of the netlist)
   lohuwika test <project|folder> [--test <name>]... [--json] [-o <csv>]
+              [--library <dir>]... [--ratings warn|strict|off]
                                    run the [[tests]] of the project file (docs/api/test.md)
   lohuwika library-test <dir> [--part <id>]
                                    run the reference tests of a part library
@@ -160,9 +162,10 @@ Options of run:
                         whole run (docs/api/table-file.md)
   --ratings warn|strict|off
                         limits of parts (vmax=, imax=, pmax=, pavg= on R, C, L, D, Q, M,
-                        V, I; [ratings] of library parts): warn (default) prints a table
+                        V, I; [ratings] of library parts): default and warn print a table
                         of the exceeded ones, strict also gives exit code 3, off checks
-                        nothing (docs/api/ratings.md)
+                        nothing. Limits a library part declares (LoHuWiKa#177): exit code
+                        3, with warn a warning (docs/api/ratings.md)
   --thin <e>            drop rows that a straight line between kept rows gives back
                         within e * largest magnitude of the column + 1e-6, 0 < e < 1
   --cache               use a stored result if nothing that decides the values changed,
@@ -253,7 +256,10 @@ Options of report (docs/api/report.md):
 
 Options of test (docs/api/test.md):
   --test <name>         run only this test; may repeat (default: all, in file order)
-  --json                test report 1.0 as JSON on standard output instead of text
+  --library <dir>       part library of the netlist (as run --library); may repeat
+  --ratings <mode>      limits of library parts: strict (default) fails the test, warn
+                        prints a line, off checks nothing
+  --json                test report 1.1 as JSON on standard output instead of text
   -o, --output <file>   waveform CSV of the test run (as run -o); needs exactly one --test
 
 Options of mech modal (docs/api/mech.md):
@@ -274,7 +280,8 @@ Options of route (docs/api/route.md):
   --config <file>       config with [route.layers] (default lohuwika-layout.toml next to the board)
 
 Exit codes: 0 success, 1 netlist or simulation error, 2 invalid command line,
-3 at least one .check failed, or a part rating exceeded with --ratings strict.
+3 at least one .check failed, a library part outside its limits, or a part rating
+exceeded with --ratings strict.
 robust: 0 report written (also when faults break checks), 1 netlist error, no
 .check or baseline fails a check, 2 invalid command line.
 layout: 0 run ok (findings are not errors), 1 input or config error, 2 invalid
@@ -516,7 +523,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut record = record_cmd::Record::All;
     let mut window = None;
     let mut format_given = false;
-    let mut ratings = Ratings::Warn;
+    let mut ratings = Ratings::Unset;
     let mut report_signals = Vec::new();
     let mut k = 0;
     while k < args.len() {
@@ -813,6 +820,22 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             .or_else(|| cache::read_sidecar(&netlist).ok().and_then(|s| s.max_ram))
             .flatten()
     };
+    let runs = |vary| step_cmd::Runs {
+        netlist: &netlist,
+        vary,
+        opt: &opt,
+        max_steps,
+        libraries: &libraries,
+        save: &save,
+        output: &output,
+        format,
+        choice,
+        ratings,
+        jobs,
+        threads,
+        max_ram: step_ram(),
+        timing: show_timing,
+    };
     if mc.is_some() || wc {
         let what = if wc { "--wc" } else { "--mc" };
         if let Some(option) = conflict {
@@ -847,27 +870,12 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             ),
             None => step_cmd::Method::WorstCase,
         };
-        let steps = step_cmd::Runs {
-            netlist: &netlist,
-            vary: step_cmd::Vary::Elements {
-                flat: &flat,
-                tol: &tol,
-                method,
-            },
-            opt: &opt,
-            max_steps,
-            libraries: &libraries,
-            save: &save,
-            output: &output,
-            format,
-            choice,
-            ratings,
-            jobs,
-            threads,
-            max_ram: step_ram(),
-            timing: show_timing,
+        let vary = step_cmd::Vary::Elements {
+            flat: &flat,
+            tol: &tol,
+            method,
         };
-        return step_cmd::run(&steps, out, err).code;
+        return step_cmd::run(&runs(vary), out, err).code;
     }
     // LoHuWiKa#062: `.step` in the netlist file. Only files that name it are read twice.
     let stepped = std::fs::read(&netlist)
@@ -896,26 +904,11 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             if deck.lines.iter().any(word) {
                 fft_cmd::not_with(".step", err);
             }
-            let steps = step_cmd::Runs {
-                netlist: &netlist,
-                vary: step_cmd::Vary::Params {
-                    deck: &deck,
-                    sweep: &sweep,
-                },
-                opt: &opt,
-                max_steps,
-                libraries: &libraries,
-                save: &save,
-                output: &output,
-                format,
-                choice,
-                ratings,
-                jobs,
-                threads,
-                max_ram: step_ram(),
-                timing: show_timing,
+            let vary = step_cmd::Vary::Params {
+                deck: &deck,
+                sweep: &sweep,
             };
-            return step_cmd::run(&steps, out, err).code;
+            return step_cmd::run(&runs(vary), out, err).code;
         }
     }
     let started = Instant::now();
@@ -983,6 +976,33 @@ pub(crate) struct FastMode {
     pub used: Option<u8>,
 }
 
+impl FastMode {
+    /// The run ended at level `used` (`None`: normal mode); a notice when it is another one than
+    /// asked for (LoHuWiKa#164).
+    pub(crate) fn ran(&mut self, used: Option<u8>, fallback: Option<&str>, err: &mut dyn Write) {
+        if self.asked.is_none() || used == self.used {
+            return;
+        }
+        self.used = used;
+        let _ = match (used, fallback) {
+            (Some(level), _) => writeln!(
+                err,
+                "notice: fast mode: Newton iteration failed, result computed at level {level}"
+            ),
+            (None, None) => writeln!(
+                err,
+                "notice: fast mode off: Newton iteration failed at every level, result computed \
+                 in normal mode"
+            ),
+            (None, Some(why)) => writeln!(
+                err,
+                "notice: fast mode off: the general solver ({why}) has no guard against \
+                 drifting oscillations, result computed in normal mode"
+            ),
+        };
+    }
+}
+
 /// Outcome of one `run`: exit code, measurements, errors with their codes (report files).
 pub(crate) struct RunOutcome {
     pub code: i32,
@@ -990,6 +1010,8 @@ pub(crate) struct RunOutcome {
     pub errors: Vec<(String, String)>,
     /// Time and energy per power state (LoHuWiKa#106).
     pub power: Vec<lohuwika_spice::parts::power::StateUse>,
+    /// Violated limits of library parts (LoHuWiKa#177); `None`: not checked.
+    pub limits: Option<Vec<lohuwika_spice::parts::LimitViolation>>,
 }
 
 impl RunOutcome {
@@ -1000,6 +1022,7 @@ impl RunOutcome {
             outcomes: Vec::new(),
             errors,
             power: Vec::new(),
+            limits: None,
         }
     }
 
@@ -1095,26 +1118,6 @@ pub(crate) fn simulation_failed(
     let text = format!("simulation failed: {}", e.message());
     let _ = writeln!(err, "{netlist}: error: {text}");
     RunOutcome::error(report::RUN, text)
-}
-
-/// Notice when a fast run ended at another level than asked for (LoHuWiKa#164).
-fn fast_changed(err: &mut dyn Write, used: Option<u8>, fallback: Option<&str>) {
-    let _ = match (used, fallback) {
-        (Some(level), _) => writeln!(
-            err,
-            "notice: fast mode: Newton iteration failed, result computed at level {level}"
-        ),
-        (None, None) => writeln!(
-            err,
-            "notice: fast mode off: Newton iteration failed at every level, result computed \
-             in normal mode"
-        ),
-        (None, Some(why)) => writeln!(
-            err,
-            "notice: fast mode off: the general solver ({why}) has no guard against \
-             drifting oscillations, result computed in normal mode"
-        ),
-    };
 }
 
 /// Print the engine warnings (one per line of `warnings`) as `<prefix>warning: <text>`.
@@ -1243,7 +1246,7 @@ fn simulate(
     }
     if !simulation.transient {
         // `.op` alone (LoHuWiKa#061): the operating point CSV instead of the transient.
-        if written.ratings.check(&simulation.circuit).is_some() {
+        if written.ratings != Ratings::Off && simulation.circuit.is_rated() {
             let _ = writeln!(err, "notice: ratings are checked in a .tran analysis only");
         }
         let op = match op_cmd::compute(&simulation, netlist, err) {
@@ -1261,11 +1264,20 @@ fn simulate(
         if !op_out.is_empty() && op_cmd::write_file(op_out, &text).is_err() {
             return cannot_write(err, op_out);
         }
+        let mut errors = Vec::new();
+        let mut found = Found::default();
+        if let Some(mut check) = written.ratings.check(&simulation) {
+            check.operating_point(&op);
+            // The ratings need a run, see the notice.
+            found.limits = check.finish().limits;
+        }
+        let code = written.ratings.conclude(&found, EXIT_OK, &mut errors, err);
         return RunOutcome {
-            code: EXIT_OK,
+            code,
             outcomes: Vec::new(),
-            errors: Vec::new(),
+            errors,
             power: Vec::new(),
+            limits: found.limits,
         };
     }
 
@@ -1334,7 +1346,7 @@ fn simulate(
     let mut file_extra = None;
     let begin = Instant::now();
     // The ratings and the HTML report see every column.
-    let every = written.ratings.check(&simulation.circuit).is_some() || page.wanted.is_some();
+    let every = written.ratings.check(&simulation).is_some() || page.wanted.is_some();
     // Measurements, spectra and library parts need the samples one by one.
     let plain =
         simulation.parts.is_none() && simulation.measures.is_empty() && simulation.ffts.is_empty();
@@ -1363,21 +1375,19 @@ fn simulate(
                 let _ = writeln!(err, "{line}");
                 return RunOutcome::failed(vec![code]);
             }
-            Err(record_cmd::Failed::Run(e)) if e.message().starts_with(OUT_OF_ROOM) => {
+            Err(record_cmd::Failed::Run(e, _)) if e.message().starts_with(OUT_OF_ROOM) => {
                 let _ = writeln!(err, "{netlist}: error: {}", e.message());
                 return RunOutcome::error(report::RUN, e.message().to_owned());
             }
-            Err(record_cmd::Failed::Run(e)) => return simulation_failed(err, netlist, &e),
+            Err(record_cmd::Failed::Run(e, found)) => {
+                written
+                    .ratings
+                    .limit_lines(&found.limits.unwrap_or_default(), err);
+                return simulation_failed(err, netlist, &e);
+            }
         };
-        if mode.asked.is_some() && m.ran.fast != mode.used {
-            fast_changed(err, m.ran.fast, m.ran.fallback);
-            mode.used = m.ran.fast;
-        }
-        timing.plan = m.ran.plan;
-        timing.solve = begin.elapsed().saturating_sub(m.ran.plan);
-        timing.samples = m.rows;
-        timing.fallback = m.ran.fallback;
-        timing.spilled = m.table.as_ref().map_or(0, Table::spilled_bytes);
+        mode.ran(m.ran.fast, m.ran.fallback, err);
+        m.time(begin, timing);
         table = m.table;
         seen = Some((m.outcomes, m.violations));
         m.ran.result
@@ -1440,10 +1450,7 @@ fn simulate(
                         file_extra = Some(cache::extra(key, &path, &t, &warning, solve));
                     }
                 }
-                if mode.asked.is_some() && t.fast != mode.used {
-                    fast_changed(err, t.fast, t.fallback);
-                    mode.used = t.fast;
-                }
+                mode.ran(t.fast, t.fallback, err);
                 timing.plan = t.plan;
                 timing.solve = begin.elapsed().saturating_sub(t.plan);
                 timing.samples = t.len();
@@ -1464,7 +1471,10 @@ fn simulate(
                 let _ = writeln!(err, "{netlist}: error: {}", e.message());
                 return RunOutcome::error(report::RUN, e.message().to_owned());
             }
-            Err(e) => return simulation_failed(err, netlist, &e),
+            Err(e) => {
+                ratings_cmd::before_failure(written.ratings, &simulation, err);
+                return simulation_failed(err, netlist, &e);
+            }
         }
     } else {
         match cosim_cmd::run(netlist, &mut simulation, cosim, &power, err) {
@@ -1503,7 +1513,7 @@ fn simulate(
     let (outcomes, violations) = match seen {
         Some((outcomes, violations)) => (Some(outcomes), violations),
         None => {
-            let check = written.ratings.check(&simulation.circuit);
+            let check = written.ratings.check(&simulation);
             (None, ratings_cmd::found(check, table.as_ref(), &result))
         }
     };
@@ -1511,7 +1521,7 @@ fn simulate(
         .choice
         .window
         .unwrap_or((simulation.start, simulation.settings.stop));
-    page.fill(span, violations.as_deref(), table.as_ref(), &result);
+    page.fill(span, &violations, table.as_ref(), &result);
     let begin = Instant::now();
     let table = table.unwrap_or_else(|| Table::from_samples(&simulation.shown(&result)));
     let mut options = written.output.clone();
@@ -1568,8 +1578,9 @@ fn simulate(
         None => measure_cmd::report(&simulation.measures, &result, err),
     };
     let mut errors = measure_cmd::errors(code, &outcomes);
-    let count = ratings_cmd::report(violations.as_deref(), err);
-    let code = written.ratings.verdict(count, code, &mut errors, err);
+    let code = written
+        .ratings
+        .conclude(&violations, code, &mut errors, err);
     let (failed, fft_errors) = fft_cmd::report(&simulation.ffts, &result, &written.fft_out, err);
     errors.extend(fft_errors);
     RunOutcome {
@@ -1577,5 +1588,6 @@ fn simulate(
         outcomes,
         errors,
         power: power_cmd::usage(&simulation.power, &result),
+        limits: violations.limits,
     }
 }

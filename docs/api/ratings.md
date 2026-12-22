@@ -41,7 +41,30 @@ same keys. They apply to the whole part: `vmax` between any two pins, `imax` int
 `pavg` the circuit gets a 0 V source in series with each pin of the part; it is no result
 column.
 
+## Limits a part declares
+
+LoHuWiKa#177. A library part knows the range in which it works: `[[limits]]` of the part file
+([SPEC 6.2](../../library/SPEC.md#62-limits-limits)) and `abs_max_voltage`, `abs_min_voltage`
+and `abs_max_current` of its pins. Outside of it the part may be destroyed (`damage`) or does
+not work as specified (`malfunction`). The run then ends with an error, also without
+`--ratings`. It goes on to the end and writes all results first. One line per violated limit,
+sorted by first time:
+
+```text
+error E1470: x1 (generic_ldo_regulator): damage: vin.abs_max_voltage: 18 V above max 16 V, first at 0 s
+```
+
+- The value is the one furthest outside. A text of the part follows at the end after `: `.
+- Checked at every time step of `.tran` and at the solution of `.op`.
+- A run that stops with an error of the solver prints the violations until then before that
+  error and keeps exit code 1. With `--cosim` and `--power` such a run prints none.
+- `.step`, `--mc`, `--wc`: the lines are part of the messages of each run.
+- JSON report: field [`limits`](report.md#json). HTML page: section "Part limits".
+  [`lohuwika test`](test.md) fails the test.
+
 ## Output
+
+This section is about the ratings `vmax`, `imax`, `pmax` and `pavg`.
 
 After the run, on standard error, one row per exceeded limit:
 
@@ -58,27 +81,35 @@ r1      | power    | 0.25 W | 1.000 W | 0 s | 0.001 s
 - No limit exceeded: `ratings: no violations`. No limit given: no output.
 - The whole run counts, also the time before `tstart` of `.tran`.
 
-| `--ratings` | Table | Exit code |
-|---|---|---|
-| `warn` (default) | yes | unchanged |
-| `strict` | yes, then `error E1090: <n> rating violations` | 3 with a violation |
-| `off` | no check | unchanged |
+| `--ratings` | Table | Exit code | Limits a part declares |
+|---|---|---|---|
+| not given | yes | unchanged | `error E1470`, exit code 3 |
+| `warn` | yes | unchanged | `warning W1470` with the same text, exit code unchanged |
+| `strict` | yes, then `error E1090: <n> rating violations` | 3 with a violation | `error E1470`, exit code 3 |
+| `off` | no check | unchanged | no check |
 
 `<n>` counts the exceeded limits, not the peaks. A run that ends with exit code 1 stays at 1.
 
 `.step`, `--mc` and `--wc`: the table is part of the messages of each run, `<n>` counts all
 runs. `--record none` checks too. `.op` without `.tran` is not checked, a notice says so.
-`lohuwika robust`, `test` and `report` do not check ratings.
+`lohuwika robust`, `test` and `report` do not check ratings; `test` checks the limits a part
+declares.
 
 ## Errors
 
 | Code | Text | Exit |
 |---|---|---|
 | E1090 | `error E1090: <n> rating violations` (last line, only with `--ratings strict`) | 3 |
+| E1470 | `error E1470: <instance> (<part>): <effect>: <limit>: <worst> above max <max>, first at <time>` (or `below min <min>`) | 3 |
+| W1470 | `warning W1470: ` and the same text (`--ratings warn`) | unchanged |
 | E1091 | `<file>:<line>: error E1091: <element>: <key> must be > 0` (nothing run) | 1 |
 
 E1090 explained: at least one part is used above its limit. Take a part with higher ratings,
 or change the circuit.
+
+E1470, W1470 explained: the circuit drives a library part out of the range its part file
+declares. Change the circuit, take a part for this range, or correct the limit where it is a
+parameter of the part (`v_ds_max=100`).
 
 E1091 explained: a limit is a magnitude; 0 or a negative value would forbid any use.
 

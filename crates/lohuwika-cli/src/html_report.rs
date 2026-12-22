@@ -8,14 +8,14 @@ use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::path::Path;
 
-use lohuwika_core::sim::circuit::{Method, SimResult, Table, Violation};
+use lohuwika_core::sim::circuit::{Method, SimResult, Table};
 use lohuwika_spice::import::Simulation;
 use lohuwika_spice::measure::{Outcome, Signal};
 
 use crate::measure_cmd::{num, row};
 use crate::pdf_report::plot::{si, ticks};
 use crate::pdf_report::project::Utc;
-use crate::ratings_cmd;
+use crate::ratings_cmd::{self, Found};
 use crate::report::{attr, Report};
 
 /// Code of an unknown signal in `--report-signals`.
@@ -141,7 +141,7 @@ pub(crate) struct Page {
     note: String,
     /// Time range of the plots; `None`: the run gave no waveform.
     span: Option<(f64, f64)>,
-    violations: Option<Vec<Violation>>,
+    violations: Found,
     messages: Vec<String>,
 }
 
@@ -209,18 +209,18 @@ impl Page {
     pub(crate) fn fill(
         &mut self,
         span: (f64, f64),
-        violations: Option<&[Violation]>,
+        violations: &Found,
         table: Option<&Table>,
         result: &SimResult,
     ) {
         if self.wanted.is_none() {
             return;
         }
-        self.violations = violations.map(<[_]>::to_vec);
+        self.violations = violations.clone();
         self.span = Some(span);
         let (from, to) = span;
         let curves = &mut self.curves;
-        let mut push = |row: &[f64]| {
+        ratings_cmd::each_row(table, result, |row| {
             if (from..=to).contains(&row[0]) {
                 let x = (row[0] - from) / (to - from) * WIDTH;
                 for c in curves.iter_mut() {
@@ -228,19 +228,7 @@ impl Page {
                     c.push(x, v);
                 }
             }
-        };
-        if let Some(table) = table {
-            table.rows().for_each(|row| push(&row));
-        } else {
-            let mut row = Vec::new();
-            for s in &result.samples {
-                row.clear();
-                row.push(s.time);
-                row.extend_from_slice(&s.volts[1..]);
-                row.extend_from_slice(&s.amps);
-                push(&row);
-            }
-        }
+        });
         self.curves.iter_mut().for_each(Curve::close);
     }
 
@@ -297,12 +285,25 @@ impl Page {
             t.push_str("</ul>\n");
         }
         checks(&report.outcomes, &mut t);
-        if let Some(list) = &self.violations {
+        if let Some(list) = &self.violations.ratings {
             t.push_str("<h2>Part ratings</h2>\n");
             if list.is_empty() {
                 t.push_str("<p>no violations</p>\n");
             } else {
                 rows(&ratings_cmd::rows(list), "over", &mut t);
+            }
+        }
+        if let Some(list) = &self.violations.limits {
+            t.push_str("<h2>Part limits</h2>\n");
+            if list.is_empty() {
+                t.push_str("<p>no violations</p>\n");
+            } else {
+                t.push_str("<ul>\n");
+                for v in list {
+                    let text = ratings_cmd::limit_text(v);
+                    let _ = writeln!(t, "<li class=\"over\">{}</li>", attr(&text));
+                }
+                t.push_str("</ul>\n");
             }
         }
         if !self.messages.is_empty() {

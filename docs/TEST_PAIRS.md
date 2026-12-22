@@ -120,6 +120,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `test --test` | `cli/test_cmd::c6_one_test` | `cli/test_cmd::c7_unknown_test` |
 | `test --json` | `cli/test_cmd::c14_json_report` | `cli/test_cmd::c15_unknown_probe_json` |
 | `test --output` | `cli/test_cmd::c16_output_csv` | `cli/test_cmd::c17_output_needs_one_test` |
+| `test --library` | `cli/part_limits::c13_c14_the_test_command_fails_on_a_violated_limit` | `cli/part_limits::the_test_command_takes_ratings_and_library` |
+| `test --ratings` | `cli/part_limits::the_test_command_takes_ratings_and_library` | `cli/part_limits::the_test_command_takes_ratings_and_library` |
 | `mech modal --modes` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c10_modes_zero_is_e1331_exit_2` |
 | `mech modal --config` | `layout/mech::c5_fixed_holes_give_a_higher_first_frequency_than_pinned` | `layout/mech::invalid_config_is_e1334` |
 | `mech modal --json` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c9_schema_check_finds_a_broken_document` |
@@ -174,6 +176,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | operating point | `core/operating_point::c4_operating_point_equals_the_transient_start` | `core/operating_point::not_converged_names_the_node` |
 | part ratings (`vmax`, `imax`, `pmax`, `pavg`) | `cli/ratings::c1_c4_power_above_the_limit_gives_a_row_and_exit_0` | `cli/ratings::c11_exactly_the_limit_is_no_violation` |
 | `[ratings]` of a library part | `cli/ratings::c7_a_library_part_with_ratings_is_checked` | `cli/ratings::c8_a_negative_rating_of_a_part_is_refused` |
+| `[[limits]]` of a library part | `cli/part_limits::c3_c4_a_limit_with_when_counts_only_while_it_is_true` | `cli/part_limits::c5_c6_a_violation_counts_only_when_it_is_longer_than_min_time` |
+| pin limits `abs_max_voltage`, `abs_min_voltage`, `abs_max_current` | `cli/part_limits::c8_c9_the_pin_limits_of_the_ldo_are_checked` | `cli/part_limits::the_pin_current_of_the_led_is_checked` |
 | trapezoidal method | `core/mms::mms_trapezoid` | `core/invariants::lc_energy_detects_gain` |
 | backward Euler method | `core/mms::mms_backward_euler` | `core/invariants::lc_energy_detects_no_decrease` |
 | gear method | `cli/gear_pulse::gear_runs_a_pulse_like_the_trapezoidal_method` | `cli/gear_pulse::gear_keeps_the_step_limit_error` |
@@ -371,6 +375,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1370 | `core/inductor_types::c3_saturable_inductor_integrates_the_flux_of_the_table` | `library/invalid/E1370_l_vs_current_rises` |
 | E1371 | `core/inductor_types::c5_inverse_coupling_lowers_the_phase_ripple` | `library/invalid/E1371_coupling_k` |
 | E1372 | `core/inductor_types::c9_spiral_inductance_from_geometry` | `library/invalid/E1372_spiral_diameters` |
+| E1471 | `library/valid/limits` | `library/invalid/E1471_limit_without_bound` |
+| E1472 | `library/valid/limits` | `library/invalid/E1472_limit_min_above_max` |
 | E1390 | `cli/calc_sizing::wire_material_temperature_and_default_drop` | `cli/calc_sizing::c2_c3_drop_that_cannot_be_met` |
 | E1391 | `cli/calc_sizing::c1_wire_by_voltage_drop` | `cli/calc_sizing::c2_c3_drop_that_cannot_be_met` |
 | E1392 | `cli/calc_sizing::c8_ripple_and_inductance` | `cli/calc_sizing::c9_buck_only_lowers` |
@@ -385,3 +391,5 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | W1460 | `cli/cache::second_run_is_a_hit_with_the_same_output` | `cli/cache::damaged_entry_is_simulated_again` |
 | E1461 | `cli/cache::reuse_takes_a_file_whose_start_drops_no_row` | `cli/cache::reuse_refuses_a_file_without_the_rows_before_the_start` |
 | W1461 | `cli/cache::second_run_is_a_hit_with_the_same_output` | `cli/cache::unwritable_cache_folder_is_a_warning` |
+| E1470 | `cli/part_limits::c1_a_value_above_the_limit_is_an_error_and_the_run_goes_on` | `cli/part_limits::c2_c7_below_and_at_the_limit_is_no_violation` |
+| W1470 | `cli/part_limits::c10_c11_ratings_warn_and_off` | `cli/part_limits::c2_c7_below_and_at_the_limit_is_no_violation` |

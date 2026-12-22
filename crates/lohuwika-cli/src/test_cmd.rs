@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! `lohuwika test <project> [--test <name>]... [--json] [-o <csv>]`: run the `[[tests]]` of
-//! the project file, text lines or JSON test report 1.0 (LoHuWiKa#141). Docs:
+//! `lohuwika test <project> [--test <name>]... [--library <dir>]... [--ratings <mode>]
+//! [--json] [-o <csv>]`: run the `[[tests]]` of
+//! the project file, text lines or JSON test report 1.1 (LoHuWiKa#141). Docs:
 //! `docs/api/test.md`.
 
 use std::fs::File;
@@ -12,16 +13,18 @@ use std::time::Instant;
 use lohuwika_core::sim::circuit::SimResult;
 use lohuwika_libformat::toml::{self, Data, Node, Table};
 use lohuwika_libformat::units::{parse_quantity, QuantityError};
-use lohuwika_spice::import::{build_simulation, ImportOptions};
+use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
 use lohuwika_spice::netlist::{load_spice_file, FlattenOptions, ReadOptions};
+use lohuwika_spice::parts::LimitViolation;
 
 use crate::csv::{push_g, write_csv};
 use crate::pdf_report::project;
 use crate::pdf_report::Failure;
-use crate::{report, usage_error, EXIT_CHECK, EXIT_INPUT, EXIT_OK, EXIT_USAGE};
+use crate::ratings_cmd::{self, Ratings};
+use crate::{parts_cmd, report, usage_error, EXIT_CHECK, EXIT_INPUT, EXIT_OK, EXIT_USAGE};
 
 /// Version of the JSON test report.
-pub(crate) const TEST_REPORT_VERSION: &str = "1.0";
+pub(crate) const TEST_REPORT_VERSION: &str = "1.1";
 
 /// Options of `lohuwika test`.
 #[derive(Default)]
@@ -30,10 +33,16 @@ struct Options {
     tests: Vec<String>,
     json: bool,
     output: Option<String>,
+    /// Part libraries (LoHuWiKa#177), as `run --library`.
+    libraries: Vec<String>,
+    ratings: Ratings,
 }
 
 fn parse_args(args: &[String], err: &mut dyn Write) -> Result<Options, i32> {
-    let mut o = Options::default();
+    let mut o = Options {
+        ratings: Ratings::Unset,
+        ..Options::default()
+    };
     let mut k = 0;
     while k < args.len() {
         let a = args[k].as_str();
@@ -43,6 +52,23 @@ fn parse_args(args: &[String], err: &mut dyn Write) -> Result<Options, i32> {
                     return Err(usage_error(err, "option --test needs a test name"));
                 };
                 o.tests.push(name.clone());
+                k += 1;
+            }
+            "--library" => {
+                let Some(dir) = args.get(k + 1) else {
+                    return Err(usage_error(err, "option --library needs a directory"));
+                };
+                o.libraries.push(dir.clone());
+                k += 1;
+            }
+            "--ratings" => {
+                let Some(mode) = args.get(k + 1).and_then(|v| Ratings::parse(v)) else {
+                    return Err(usage_error(
+                        err,
+                        "option --ratings needs warn, strict or off",
+                    ));
+                };
+                o.ratings = mode;
                 k += 1;
             }
             "-o" | "--output" => {
@@ -447,7 +473,7 @@ struct Failed {
     check: String,
     probe: String,
     value: f64,
-    unit: &'static str,
+    unit: String,
     time: f64,
 }
 
@@ -534,7 +560,7 @@ fn check(r: &SimResult, c: Column, e: &Expect) -> Option<Failed> {
         check: format!("{} {which}", e.probe),
         probe: e.probe.clone(),
         value,
-        unit: e.kind.unit(),
+        unit: e.kind.unit().to_owned(),
         time,
     };
     match e.when {
@@ -564,29 +590,68 @@ fn check(r: &SimResult, c: Column, e: &Expect) -> Option<Failed> {
     }
 }
 
-/// Simulate `netlist` up to the test's stop and check it. `output`: CSV path, written only
-/// for pass and fail.
-fn run_test(netlist: &Path, spec: &Spec, output: Option<&str>, err: &mut dyn Write) -> Status {
+/// A violated limit of a library part as the failing check of a test.
+fn limit_failed(v: &LimitViolation) -> Failed {
+    let probe = format!("{} {}", v.instance, v.name);
+    Failed {
+        check: format!("{probe} {}", if v.below { "min" } else { "max" }),
+        probe,
+        value: v.worst,
+        unit: v.unit.clone(),
+        time: v.first,
+    }
+}
+
+/// Result of a test and the violated limits of its library parts; `None`: not checked.
+type Tested = (Status, Option<Vec<LimitViolation>>);
+
+/// Simulate `netlist` up to the test's stop and check it. The CSV of `-o` is written only for
+/// pass and fail.
+fn run_test(netlist: &Path, spec: &Spec, o: &Options, err: &mut dyn Write) -> Tested {
+    let mut limits = None;
+    let status = run_checks(netlist, spec, o, &mut limits, err);
+    (status, limits)
+}
+
+/// The simulation of `netlist`; `Err`: the test status.
+fn import(path: &str, o: &Options, err: &mut dyn Write) -> Result<Simulation, Status> {
+    let failed = |errors: Vec<(String, String)>| {
+        let parts: Vec<String> = errors.iter().map(|(c, t)| format!("{c} {t}")).collect();
+        Status::Error(parts.join("; "))
+    };
+    if !o.libraries.is_empty() {
+        return parts_cmd::build(path, &o.libraries, &ImportOptions::default(), err)
+            .map_err(|r| failed(r.errors));
+    }
+    let flat = load_spice_file(path, &ReadOptions::default(), &FlattenOptions::default());
+    build_simulation(&flat, &ImportOptions::default()).map_err(|e| {
+        let mut errors = Vec::new();
+        for d in e.diagnostics() {
+            let _ = writeln!(err, "{}", d.format());
+            errors.push(report::diagnostic(d));
+        }
+        if errors.is_empty() {
+            errors.push((report::INPUT.to_owned(), e.to_string()));
+        }
+        failed(errors)
+    })
+}
+
+fn run_checks(
+    netlist: &Path,
+    spec: &Spec,
+    o: &Options,
+    limits: &mut Option<Vec<LimitViolation>>,
+    err: &mut dyn Write,
+) -> Status {
     let path = netlist.display().to_string();
     if File::open(netlist).is_err() {
         let _ = writeln!(err, "lohuwika: error: cannot read '{path}'");
         return Status::Error(format!("{} cannot read '{path}'", report::INPUT));
     }
-    let flat = load_spice_file(&path, &ReadOptions::default(), &FlattenOptions::default());
-    let mut simulation = match build_simulation(&flat, &ImportOptions::default()) {
+    let mut simulation = match import(&path, o, err) {
         Ok(s) => s,
-        Err(e) => {
-            let mut parts = Vec::new();
-            for d in e.diagnostics() {
-                let _ = writeln!(err, "{}", d.format());
-                let (code, text) = report::diagnostic(d);
-                parts.push(format!("{code} {text}"));
-            }
-            if parts.is_empty() {
-                parts.push(format!("{} {e}", report::INPUT));
-            }
-            return Status::Error(parts.join("; "));
-        }
+        Err(status) => return status,
     };
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
@@ -605,6 +670,7 @@ fn run_test(netlist: &Path, spec: &Spec, output: Option<&str>, err: &mut dyn Wri
     let result = match run {
         Ok(r) => r,
         Err(e) => {
+            ratings_cmd::before_failure(o.ratings, &simulation, err);
             let _ = writeln!(err, "{path}: error: simulation failed: {}", e.message());
             return Status::Error(format!(
                 "{} simulation failed: {}",
@@ -613,6 +679,10 @@ fn run_test(netlist: &Path, spec: &Spec, output: Option<&str>, err: &mut dyn Wri
             ));
         }
     };
+    *limits = ratings_cmd::found(o.ratings.check(&simulation), None, &result).limits;
+    let violated = limits.as_deref().unwrap_or_default();
+    o.ratings.limit_lines(violated, err);
+    let result = simulation.shown(&result);
     let mut columns = Vec::with_capacity(spec.expect.len());
     for e in &spec.expect {
         match column(&result, e) {
@@ -630,8 +700,12 @@ fn run_test(netlist: &Path, spec: &Spec, output: Option<&str>, err: &mut dyn Wri
         .iter()
         .zip(&columns)
         .find_map(|(e, c)| check(&result, *c, e))
+        .or_else(|| {
+            let first = violated.first().filter(|_| o.ratings != Ratings::Warn);
+            first.map(limit_failed)
+        })
         .map_or(Status::Pass, Status::Fail);
-    if let Some(file) = output {
+    if let Some(file) = &o.output {
         let written = File::create(file).and_then(|f| {
             let mut w = BufWriter::new(f);
             write_csv(&result, simulation.start, &mut w)?;
@@ -662,9 +736,9 @@ fn json_str(s: &str) -> String {
 }
 
 /// One entry of `tests[]` of the JSON report (keys in the order of the spec).
-fn json_entry(name: &str, status: &Status, ms: u128) -> String {
+fn json_entry(name: &str, (status, limits): &Tested, ms: u128) -> String {
     let head = format!("{{\"name\":{},\"status\":", json_str(name));
-    match status {
+    let mut entry = match status {
         Status::Pass => format!("{head}\"pass\",\"duration_ms\":{ms},\"failure\":null}}"),
         Status::Fail(f) => format!(
             "{head}\"fail\",\"duration_ms\":{ms},\"failure\":{{\"check\":{},\"probe\":{},\
@@ -672,14 +746,21 @@ fn json_entry(name: &str, status: &Status, ms: u128) -> String {
             json_str(&f.check),
             json_str(&f.probe),
             json_num(f.value),
-            json_str(f.unit),
+            json_str(&f.unit),
             json_num(f.time)
         ),
         Status::Error(m) => format!(
             "{head}\"error\",\"duration_ms\":{ms},\"failure\":null,\"message\":{}}}",
             json_str(m)
         ),
+    };
+    // Only with library parts that declare limits (LoHuWiKa#177).
+    if let Some(limits) = limits {
+        let list: serde_json::Value = limits.iter().map(report::limit_json).collect();
+        entry.pop();
+        entry.push_str(&format!(",\"limits\":{list}}}"));
     }
+    entry
 }
 
 /// The `test` command.
@@ -749,18 +830,19 @@ pub(crate) fn test_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
     let mut entries = Vec::with_capacity(chosen.len());
     for spec in chosen {
         let started = Instant::now();
-        let status = run_test(&netlist, spec, o.output.as_deref(), err);
+        let tested = run_test(&netlist, spec, &o, err);
         let ms = started.elapsed().as_millis();
-        match &status {
+        let status = &tested.0;
+        match status {
             Status::Pass => passed += 1,
             Status::Fail(_) => failed += 1,
             Status::Error(_) => errors += 1,
         }
         if o.json {
-            entries.push(json_entry(&spec.name, &status, ms));
+            entries.push(json_entry(&spec.name, &tested, ms));
             continue;
         }
-        let line = match &status {
+        let line = match status {
             Status::Pass => format!("PASS {} ({ms} ms)", spec.name),
             Status::Fail(f) => format!(
                 "FAIL {}: {} = {} {} at {} s ({ms} ms)",

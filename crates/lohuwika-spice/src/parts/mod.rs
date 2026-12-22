@@ -26,12 +26,14 @@ mod expand;
 mod expr;
 mod instance;
 mod library;
+mod limits;
 pub mod power;
 mod view;
 
 use std::fmt;
 
 pub use library::{PartError, PartFile, PartLibrary};
+pub use limits::{LimitCheck, LimitViolation, PartLimit};
 pub use view::PartView;
 
 pub(crate) use build::{join, Builder};
