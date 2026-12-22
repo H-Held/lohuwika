@@ -1,6 +1,6 @@
 # Product plan
 
-Shared plan for LoHuWiKa, lohuwika-studio, lohuwika-emu, lohuwika-eda, `lohuwika-eda`.
+Shared plan for LoHuWiKa, lohuwika-studio, lohuwika-emu, lohuwika-eda, `lohuwika-mcp`.
 Same file in every repository and on every permanent branch. Master copy:
 LoHuWiKa, branch `dev`. Protected file, see [WORKFLOW.md](WORKFLOW.md).
 
@@ -14,8 +14,8 @@ simulates different microcontrollers. Together they are the product.
 | LoHuWiKa | Computes circuits, is the time master. Contains library and CLI | Rust | - | Apache-2.0 + Commons Clause |
 | lohuwika-studio | GUI for circuit simulation, oscilloscope, parts, tests, firmware | Rust, `egui`/`eframe` with `wgpu` | LoHuWiKa CLI as its own process (Henry, 2026-12-03). Remote runs by JSON-RPC later. emu as its own process | like LoHuWiKa |
 | lohuwika-emu | Runs firmware for ESP32 (QEMU), AVR (simavr), STM32 (Renode). Later FPGA/RTL (Verilator, stage E7) | Rust for bridge and CLI. Emulator adapters in the emulator's language. QEMU devices: C, with Rust through a C ABI | Only the SIL-00 protocol over a socket | GPL, depends on the folder |
-| lohuwika-eda | Optional KiCad fork | C++ | IPC with `lohuwika-eda` | GPLv3 |
-| `lohuwika-eda` | Connects KiCad and LoHuWiKa. Later MCP and AI chat. Repository does not exist yet (D3) | Rust | IPC and JSON-RPC | Proposal: like LoHuWiKa (D3) |
+| lohuwika-eda | Optional KiCad fork | C++ | IPC with `lohuwika-mcp` | GPLv3 |
+| `lohuwika-mcp` | Connects KiCad and LoHuWiKa. Later MCP and AI chat. Repository does not exist yet (D3) | Rust | IPC and JSON-RPC | Proposal: like LoHuWiKa (D3) |
 
 D numbers: [open questions](https://github.com/H-Held/lohuwika/blob/dev/docs/OPEN_QUESTIONS.md).
 
@@ -33,7 +33,7 @@ D numbers: [open questions](https://github.com/H-Held/lohuwika/blob/dev/docs/OPE
   DLL. The fork starts Studio as a separate program, or shows data in its own
   thin panel.
 - **KiCad core stays C++.** A rewrite would make every KiCad update harder. Own
-  logic goes to `lohuwika-eda` (Rust, own process). The fork keeps only the
+  logic goes to `lohuwika-mcp` (Rust, own process). The fork keeps only the
   panel, menu entries and missing IPC calls.
 - **Rust where it makes sense,** including the GUI.
 
@@ -64,7 +64,7 @@ UART are visible.
 
 ## Installer
 
-- LoHuWiKa and Studio together. emu, `lohuwika-eda` and eda as separate optional
+- LoHuWiKa and Studio together. emu, `lohuwika-mcp` and eda as separate optional
   components. Each with a fixed version and SHA-256.
 - The eda repository contains no LoHuWiKa source code, no submodule and no LoHuWiKa
   binaries.

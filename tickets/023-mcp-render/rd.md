@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/023-mcp-render
 - Merge into: dev
-- Needs: LoHuWiKa#021: lohuwika-eda core with MCP server, token and permission levels
+- Needs: LoHuWiKa#021: lohuwika-mcp core with MCP server, token and permission levels
 - Related: eda#002, LoHuWiKa#024
 - Decision: none
 - Version impact: Y
@@ -19,7 +19,7 @@ The AI can look at the design: one schematic sheet, the whole schematic, and a
 zoomed area of the PCB, to check the layout visually. Plan: section 2 of
 [KICAD_FORK.md](../../docs/integration/KICAD_FORK.md), "KiCad 10 path": PCB copy
 by IPC `SaveCopyOfDocument` into a temporary folder, then `kicad-cli`, then PNG
-inside `lohuwika-eda`. The user's files are never written.
+inside `lohuwika-mcp`. The user's files are never written.
 
 ## Requirements
 
@@ -59,7 +59,7 @@ inside `lohuwika-eda`. The user's files are never written.
 
 ## Affected areas
 
-- `crates/lohuwika-eda/`, `THIRD_PARTY.md`, `docs/api/`.
+- `crates/lohuwika-mcp/`, `THIRD_PARTY.md`, `docs/api/`.
 
 ## Out of scope
 

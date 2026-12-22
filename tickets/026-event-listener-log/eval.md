@@ -2,7 +2,7 @@
 
 ## Setup
 
-Fork build with eda#004 and `lohuwika-eda` from this branch. Fake event server
+Fork build with eda#004 and `lohuwika-mcp` from this branch. Fake event server
 (script) for tests without GUI. One manual run with real KiCad and mouse
 actions. Copy of `demos/`.
 
@@ -30,7 +30,7 @@ actions. Copy of `demos/`.
 
 ## Required tests
 
-- `cargo test -p lohuwika-eda`, plus all fast tests.
+- `cargo test -p lohuwika-mcp`, plus all fast tests.
 
 ## Done when
 

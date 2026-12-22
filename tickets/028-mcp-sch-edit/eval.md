@@ -20,7 +20,7 @@ otherwise.
 | C8 | R2 | negative | recorded session of one call | exactly one `BeginCommit` and one `EndCommit` |
 | C9 | R3 | positive | `sch_move_item` | answer has `commit_id`, uuid, before, after |
 | C10 | R3 | negative | failing call | no `commit_id` |
-| C11 | R4 | positive | confirm on, `lohuwika-eda confirm <id>` | edit applied |
+| C11 | R4 | positive | confirm on, `lohuwika-mcp confirm <id>` | edit applied |
 | C12 | R4 | negative | confirm on, no confirm | after 60 s `edit not confirmed within 60 s`; schematic unchanged |
 | C13 | R4 | negative | session `--allow read`; `sch_delete_items` | `permission denied: tool sch_delete_items needs level edit, session has read` |
 | C14 | R5 | positive | on the fork `get_status` | features include `schematic_edit` |
@@ -29,7 +29,7 @@ otherwise.
 
 ## Required tests
 
-- `cargo test -p lohuwika-eda`, plus all fast tests.
+- `cargo test -p lohuwika-mcp`, plus all fast tests.
 
 ## Done when
 

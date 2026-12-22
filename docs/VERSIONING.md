@@ -12,7 +12,7 @@ clearly why not.
 | lohuwika-studio | standalone GUI (Rust) | Apache-2.0 + Commons Clause |
 | lohuwika-emu | emulator endpoints (ESP32, AVR, STM32) | GPL-2.0-or-later (simavr/ GPL-3.0-or-later) |
 | lohuwika-eda | optional KiCad fork (C++), base KiCad 10.0.8 | GPLv3 |
-| lohuwika-eda (does not exist yet) | connects KiCad and LoHuWiKa, API/MCP server, AI chat (Rust) | proposal: like LoHuWiKa (D3) |
+| lohuwika-mcp (does not exist yet) | connects KiCad and LoHuWiKa, API/MCP server, AI chat (Rust) | proposal: like LoHuWiKa (D3) |
 
 ## What carries a version
 
