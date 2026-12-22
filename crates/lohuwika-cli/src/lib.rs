@@ -169,12 +169,15 @@ Options of run:
                         (default: 17, every bit); time always exact
   --save <list>         write only time and these columns, e.g. v(out),i(l1); also
                         '.save v(out)' in the netlist; measurements see every signal
-  --record all|none|checks
+  --record all|none|checks|on-fail|pre-post=<x>,<y>
                         checks: write only time and the signals of the .meas lines, the
                         others need no memory; none: pass/fail mode, no waveform: each row goes to the .meas
                         lines and is dropped, so the memory does not grow with the
                         simulated time; only the table and the exit code, values as
-                        with all (default: all; docs/api/measurements.md)
+                        with all (default: all; docs/api/measurements.md); on-fail: with
+                        .step, --mc, --wc only the rows of runs with a failed .check;
+                        pre-post: of these only x rows before and y after the row where
+                        it fails (docs/api/table-file.md)
   --window <t1>,<t2>    write only rows from time t1 to t2; measurements still see the
                         whole run (docs/api/table-file.md)
   --steady <signal>|auto
@@ -728,8 +731,16 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         } else if a == "--record" {
             k += 1;
             record = match args.get(k).and_then(|v| record_cmd::Record::parse(v)) {
+                Some(record_cmd::Record::PrePost(0, 0)) => {
+                    return report::usage_code(err, "E1076", record_cmd::NO_ROWS)
+                }
                 Some(r) => r,
-                None => return usage_error(err, "option --record needs all, none or checks"),
+                None => {
+                    return usage_error(
+                        err,
+                        "option --record needs all, none, checks, on-fail or pre-post=<x>,<y>",
+                    )
+                }
             };
         } else if a == "--window" {
             k += 1;
@@ -879,6 +890,10 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     if record == record_cmd::Record::Checks && !save.is_empty() {
         return usage_error(err, "--save cannot be used with --record checks");
     }
+    let pre_post = matches!(record, record_cmd::Record::PrePost(..));
+    if pre_post && window.is_some() {
+        return usage_error(err, "--window cannot be used with --record pre-post");
+    }
     let choice = record_cmd::Choice { record, window };
     let html = reports.iter().any(|(f, _)| *f == report::Format::Html);
     if !report_signals.is_empty() && !html {
@@ -1025,6 +1040,9 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     }
     if live.is_some() {
         return live::needs_runs(err);
+    }
+    if pre_post {
+        return usage_error(err, "--record pre-post needs --mc, --wc or .step");
     }
     let started = Instant::now();
     let mut timing = timing::Timing::default();
@@ -1598,7 +1616,14 @@ fn simulate(
     let mut table = None;
     let result = if let Some(part) = part {
         let mut warning = String::new();
-        let ran = record_cmd::run(&simulation, written.ratings, Some(part), None, &mut warning);
+        let ran = record_cmd::run(
+            &simulation,
+            written.ratings,
+            Some(part),
+            record_cmd::Record::All,
+            None,
+            &mut warning,
+        );
         print_warnings(err, "", &warning);
         let m = match ran {
             Ok(m) => m,

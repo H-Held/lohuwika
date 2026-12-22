@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika run --record on-fail` and `--record pre-post=<x>,<y>` with `.step`, `--mc`, `--wc`: only the rows
+  of runs with a failed `.check`, or only those around the failure. New errors E1075, E1076
+  ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#197). (Y)
+- `lohuwika-spice`: `measure::Watch` tells while a run goes that a check is sure to fail (LoHuWiKa#197). (Y)
 - `lohuwika layout loops`: area, length and estimated inductance of current loops, through the pad
   centres and along the copper; `--suggest --nets` lists the pads, `--sim` takes the slope of the
   current from a simulation. New codes E0710, E0711, E0712
@@ -150,6 +154,7 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- CSV output of rows from the temporary file needs 8 MiB instead of 64 MiB, same speed (LoHuWiKa#197). (Z)
 - `lohuwika run` with `--cache`, `--reuse` or `--format bin`: the checksum of the program costs
   about 5 ms instead of 45 to 70 ms per run (LoHuWiKa#227). (Z)
 - Fast mode: amplitude and period of oscillators and resonators measured and tested, within 1 % of

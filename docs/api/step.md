@@ -67,6 +67,9 @@ Not with `.step`: `--cosim`, `--power`, `--reuse`, `--cache`, `--digits`, `--op-
 `--report`, `--thin` (exit 2, `lohuwika: error: <option> cannot be used with
 .step`). A project file with `cache = true` is ignored for steps.
 
+`--record on-fail` keeps only the rows of steps with a failed check
+([table-file.md](table-file.md#only-failed-runs)).
+
 ### RAM budget
 
 LoHuWiKa#199. A step starts only when the budget of `--max-ram`

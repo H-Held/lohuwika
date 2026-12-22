@@ -25,7 +25,7 @@ use crate::csv::push_g10;
 use crate::live::Live;
 use crate::many_file::{Unwritten, Wave, Waves};
 use crate::ratings_cmd::{self, Found, Ratings};
-use crate::record_cmd::{self, Choice, Record};
+use crate::record_cmd::{self, Around, Choice, Kept, Record};
 use crate::room::Room;
 use crate::timing::Timing;
 use crate::{
@@ -417,7 +417,8 @@ impl Runs<'_> {
         simulation.settings.threads = threads.unwrap_or(0);
         simulation.settings.max_ram = self.max_ram;
         let mut warning = String::new();
-        let none = self.choice.record == Record::None;
+        let record = self.choice.record;
+        let none = record == Record::None;
         let plan = self
             .choice
             .plan(&simulation, self.save)
@@ -443,12 +444,15 @@ impl Runs<'_> {
             let expect = |bytes| room.expect(bytes);
             if none {
                 expect(0);
+            } else if record.failed_only() {
+                expect(record_cmd::SHORT);
             }
             let measured = record_cmd::run(
                 &simulation,
                 self.ratings,
                 (!none).then_some(&kept),
-                Some(&expect),
+                record,
+                (!record.failed_only()).then_some(&expect),
                 &mut warning,
             );
             print_warnings(&mut d.text, "", &warning);
@@ -457,7 +461,21 @@ impl Runs<'_> {
                     m.time(begin, &mut d.timing);
                     d.outcomes = m.outcomes;
                     d.exceeded(self.ratings, &m.violations);
-                    m.table
+                    if m.repeat {
+                        let _ = writeln!(
+                            d.text,
+                            "notice: a check failed: the run is repeated to record all its rows"
+                        );
+                        match self.again(&mut simulation, &kept) {
+                            Ok(t) => t,
+                            Err(e) => {
+                                let failed = simulation_failed(&mut d.text, self.netlist, &e);
+                                return stopped(d, &failed);
+                            }
+                        }
+                    } else {
+                        m.table
+                    }
                 }
                 Err(record_cmd::Failed::Refused((code, _), line)) => {
                     let _ = writeln!(d.text, "{line}");
@@ -494,19 +512,35 @@ impl Runs<'_> {
                 }
             };
             d.timing.counters(&result);
-            let table = Table::from_samples(&simulation.shown(&result));
             d.outcomes = evaluate(&simulation.measures, &result);
+            let table = if let Record::PrePost(x, y) = record {
+                let mut around = Around::new(&simulation, &kept, x, y);
+                Table::from_samples(&result)
+                    .rows()
+                    .for_each(|r| around.row(&r));
+                around.table()
+            } else {
+                Table::from_samples(&simulation.shown(&result))
+            };
             let check = self.ratings.check(&simulation);
             d.exceeded(self.ratings, &ratings_cmd::found(check, None, &result));
             Some(table)
         };
         d.timing.solve = begin.elapsed().saturating_sub(d.timing.plan);
+        if record.failed_only() && passed(&d.outcomes) {
+            d.wave = Some(Wave::Passed(kept.head));
+            return d;
+        }
         let Some(table) = table else {
             return d;
         };
         d.timing.spilled = table.spilled_bytes();
-        // Its full size, also of rows in the temporary file.
-        d.bytes += (table.len() * table.columns() * 8) as u64;
+        d.bytes += if record.failed_only() {
+            table.ram_bytes()
+        } else {
+            // Its full size, also of rows in the temporary file.
+            (table.len() * table.columns() * 8) as u64
+        };
         let options = table_file::Output {
             format: self.format,
             window: kept.window,
@@ -524,6 +558,33 @@ impl Runs<'_> {
         }
         d.timing.output = begin.elapsed();
         d
+    }
+
+    /// All rows of a run that has already ended once, with little RAM.
+    fn again(
+        &self,
+        simulation: &mut Simulation,
+        kept: &Kept,
+    ) -> Result<Option<Table>, lohuwika_core::Error> {
+        let few = self
+            .max_ram
+            .map_or(record_cmd::SHORT, |m| m.min(record_cmd::SHORT));
+        simulation.settings.max_ram = Some(few);
+        let nothing = &mut String::new();
+        let ran = record_cmd::run(
+            simulation,
+            self.ratings,
+            Some(kept),
+            Record::All,
+            None,
+            nothing,
+        );
+        match ran {
+            Ok(m) => Ok(m.table),
+            Err(record_cmd::Failed::Run(e, _)) => Err(e),
+            // Not after the first run.
+            Err(record_cmd::Failed::Refused(..)) => Ok(None),
+        }
     }
 
     /// Progress, warnings and errors of all runs to `err`, in run order. Returns the measurements
