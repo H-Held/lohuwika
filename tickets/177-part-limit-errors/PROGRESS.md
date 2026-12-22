@@ -1,7 +1,7 @@
 # 177 - Progress
 
-- State: code, tests and docs done; adapting older tests, then benchmark C21.
-- Next step: benchmark, clippy, summary.
+- State: code, tests and docs done; benchmark done, waiting for the merge.
+- Next step: full run, merge.
 
 ## Decisions
 
@@ -19,3 +19,7 @@
 
 TC-177-1 (report versions), TC-177-2 (`--ratings off` in `regress_223.rs`), TC-177-3 (number of codes,
 list of fixtures the old program does not know): [docs/TEST_CHANGES.md](../../docs/TEST_CHANGES.md).
+
+## Benchmark
+
+50 limits, median of 7: 2.3 % and 1.5 % with real parts, 22 % in a linear RC ladder whose step takes 0.5 us.

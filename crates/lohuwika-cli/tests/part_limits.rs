@@ -416,3 +416,19 @@ fn the_pin_current_of_the_led_is_checked() {
     let r = led("330");
     assert_eq!((r.code, r.err.as_str()), (0, ""));
 }
+
+/// Value and condition can be any expression: a power that counts only after 1 ms.
+#[test]
+fn a_limit_of_a_longer_expression() {
+    let power = |volts: &str| {
+        let text = format!("t\nV1 a 0 {volts}\nX1 a 0 generic_lim_power\n.tran 10u 2m\n.end\n");
+        run(&text, &[])
+    };
+    let r = power("20");
+    assert_eq!(r.code, 3, "{}", r.err);
+    let head = "error E1470: x1 (generic_lim_power): damage: power: 4 W above max 2 W, first at ";
+    let t = first_at(&r.err, head);
+    assert!((1e-3..=1.02e-3).contains(&t), "{t}");
+    let r = power("10");
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+}

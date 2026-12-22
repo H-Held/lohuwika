@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_lim_power"
+name = "Resistor with a power limit"
+version = "0.1.0"
+category = "passive/resistor"
+description = "100 Ohm between p and n; value and condition of the limit are longer expressions."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Test fixture of LoHuWiKa#177"
+
+[[pins]]
+name = "p"
+role = "analog"
+
+[[pins]]
+name = "n"
+role = "ground"
+
+[[limits]]
+name = "power"
+effect = "damage"
+value = "V(p, n) * I(p)"
+unit = "W"
+max = "2 W"
+when = "V(p, n) > 1 && time > 1e-3"
+
+[model]
+kind = "primitive"
+element = "R"
+nodes = ["p", "n"]
+params = { r = "100 Ohm" }

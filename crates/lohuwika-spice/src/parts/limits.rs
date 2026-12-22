@@ -7,7 +7,7 @@
 
 use lohuwika_core::sim::circuit::{Circuit, OperatingPoint};
 
-use crate::expr::{evaluate, ControlKind, Tape};
+use crate::expr::{evaluate, ControlKind, Instr, OpCode, Tape};
 
 /// A value counts as outside from this relative distance on: rounding of the solver at
 /// exactly the limit is no violation.
@@ -92,23 +92,18 @@ pub struct LimitViolation {
     pub message: Option<String>,
 }
 
-/// Where a tape finds a value in a row.
-#[derive(Debug, Clone, Copy)]
-enum Column {
-    Row(usize),
-    /// Ground.
-    Zero,
-}
-
-/// Tape with the columns of its controls.
+/// Tape with the columns of its controls in a [`LimitCheck`] row. The last column holds 0 V.
 struct Probe<'a> {
     tape: &'a Tape,
-    columns: Vec<Column>,
+    columns: Vec<usize>,
+    /// Columns `a`, `b` of a tape that is only `row[a] - row[b]`.
+    pair: Option<(usize, usize)>,
 }
 
 impl<'a> Probe<'a> {
     fn new(tape: &'a Tape, circuit: &Circuit, currents: &[String]) -> Self {
         let nodes = circuit.node_names();
+        let zero = nodes.len() + currents.len();
         let column = |kind: &ControlKind, name: &str| match kind {
             ControlKind::Time => Some(0),
             ControlKind::Node => {
@@ -121,21 +116,130 @@ impl<'a> Probe<'a> {
                 .position(|c| c == name)
                 .map(|k| nodes.len() + k),
         };
-        let columns = tape
+        let columns: Vec<usize> = tape
             .controls
             .iter()
-            .map(|c| column(&c.kind, &c.name).map_or(Column::Zero, Column::Row))
+            .map(|c| column(&c.kind, &c.name).unwrap_or(zero))
             .collect();
-        Self { tape, columns }
+        let mut probe = Self {
+            tape,
+            columns,
+            pair: None,
+        };
+        if let Some((a, b, [])) = difference(&probe, zero) {
+            probe.pair = Some((a, b));
+        }
+        probe
     }
 
-    fn value(&self, row: &[f64], controls: &mut Vec<f64>) -> f64 {
-        controls.clear();
-        controls.extend(self.columns.iter().map(|c| match c {
-            Column::Row(k) => row.get(*k).copied().unwrap_or(0.0),
-            Column::Zero => 0.0,
-        }));
-        evaluate::<f64>(self.tape, controls)
+    fn value(&self, row: &[f64]) -> f64 {
+        if let Some((a, b)) = self.pair {
+            return row[a] - row[b];
+        }
+        let controls: Vec<f64> = self.columns.iter().map(|&k| row[k]).collect();
+        evaluate::<f64>(self.tape, &controls)
+    }
+}
+
+/// The columns `a` and `b` of a tape that starts with `row[a]` or `row[a] - row[b]`, and the
+/// rest of its operations. `zero`: the column that holds 0 V.
+fn difference<'t>(probe: &Probe<'t>, zero: usize) -> Option<(usize, usize, &'t [Instr])> {
+    let code = probe.tape.code.as_slice();
+    let column = |i: &Instr| probe.columns[i.arg as usize];
+    match code {
+        [a, b, op, rest @ ..]
+            if (a.op, b.op, op.op) == (OpCode::Control, OpCode::Control, OpCode::Sub) =>
+        {
+            Some((column(a), column(b), rest))
+        }
+        [a, rest @ ..] if a.op == OpCode::Control => Some((column(a), zero, rest)),
+        _ => None,
+    }
+}
+
+/// Condition `row[a] - row[b] > level`, or `<` with `less`.
+#[derive(Debug, Clone, Copy)]
+struct Level {
+    a: usize,
+    b: usize,
+    level: f64,
+    less: bool,
+}
+
+impl Level {
+    /// `None`: another condition.
+    fn new(probe: &Probe<'_>, zero: usize) -> Option<Self> {
+        let (a, b, rest) = difference(probe, zero)?;
+        let [c, op] = rest else { return None };
+        let less = match (c.op, op.op) {
+            (OpCode::Const, OpCode::Gt) => false,
+            (OpCode::Const, OpCode::Lt) => true,
+            _ => return None,
+        };
+        let level = probe.tape.constants[c.arg as usize];
+        Some(Self { a, b, level, less })
+    }
+
+    fn holds(&self, row: &[f64]) -> bool {
+        let x = row[self.a] - row[self.b];
+        if self.less {
+            x < self.level
+        } else {
+            x > self.level
+        }
+    }
+}
+
+/// Fast look at a limit: nothing to do while `low <= row[a] - row[b] <= high` or while its
+/// condition does not hold. Nearly every
+/// limit is a voltage, a difference of two or the magnitude of a current, and nearly every row
+/// is inside.
+#[derive(Debug, Clone, Copy)]
+struct Quick {
+    a: usize,
+    b: usize,
+    low: f64,
+    high: f64,
+    when: Option<Level>,
+    /// Number of the limit.
+    k: usize,
+    /// The value was outside in the row before.
+    open: bool,
+}
+
+impl Quick {
+    /// `zero`: the column that holds 0 V.
+    /// `zero`: the column that holds 0 V.
+    fn new(k: usize, w: &Watch<'_>, zero: usize) -> Self {
+        let l = w.limit;
+        let low = l.min.unwrap_or(f64::NEG_INFINITY);
+        let high = l.max.unwrap_or(f64::INFINITY);
+        let (a, b, low, high) = match difference(&w.value, zero) {
+            Some((a, b, [])) => (a, b, low, high),
+            Some((a, b, [op])) if op.op == OpCode::Abs && l.min.is_none() => (a, b, -high, high),
+            // Any other expression: always a full look.
+            _ => (zero, zero, f64::INFINITY, f64::NEG_INFINITY),
+        };
+        Self {
+            a,
+            b,
+            low,
+            high,
+            when: w.level,
+            k,
+            open: false,
+        }
+    }
+
+    fn inside(&self, row: &[f64]) -> bool {
+        let x = row[self.a] - row[self.b];
+        // No branch: this runs for every limit in every row.
+        (x >= self.low) & (x <= self.high)
+    }
+
+    /// Nothing to do for `row`.
+    fn quiet(&self, row: &[f64]) -> bool {
+        !self.open && (self.inside(row) || self.when.is_some_and(|w| !w.holds(row)))
     }
 }
 
@@ -151,8 +255,6 @@ struct Stretch {
 
 #[derive(Debug, Clone, Default)]
 struct State {
-    /// Row before: time, value, whether the limit counted.
-    last: Option<(f64, f64, bool)>,
     now: Option<Stretch>,
     first: Option<f64>,
     worst: Option<Worst>,
@@ -173,44 +275,77 @@ impl State {
             self.worst = Some(s.worst);
         }
     }
+}
 
-    /// Value `x` at `t`; straight line from the row before.
-    fn feed(&mut self, l: &PartLimit, t: f64, x: f64, counts: bool) {
-        let distance = l.beyond(x);
-        // Share of the way from `inside` to `outside` at which the value leaves the range.
-        let leaves = |inside: f64, outside: f64| {
-            ((l.side(outside) - inside) / (outside - inside)).clamp(0.0, 1.0)
+/// One limit with its expressions and its state.
+struct Watch<'a> {
+    limit: &'a PartLimit,
+    value: Probe<'a>,
+    when: Option<Probe<'a>>,
+    /// `when` as a [`Level`], if it is one.
+    level: Option<Level>,
+    state: State,
+}
+
+impl Watch<'_> {
+    /// Full look at `row` after the row `before`; a straight line between the two. Returns
+    /// whether the value is outside.
+    fn look(&mut self, before: Option<&[f64]>, row: &[f64]) -> bool {
+        let l = self.limit;
+        let counts = |row: &[f64]| match (&self.level, &self.when) {
+            (Some(level), _) => level.holds(row),
+            (None, Some(when)) => when.value(row) != 0.0,
+            (None, None) => true,
         };
-        if counts && distance > 0.0 {
-            let start = match self.last {
-                Some((t0, x0, true)) if self.now.is_none() => t0 + leaves(x0, x) * (t - t0),
-                _ => t,
-            };
-            let s = self.now.get_or_insert(Stretch {
-                start,
-                worst: (distance, x, t),
-            });
-            if distance > s.worst.0 {
-                s.worst = (distance, x, t);
+        let t = row[0];
+        let x = self.value.value(row);
+        let distance = l.beyond(x);
+        // Time at which the value crosses the limit between the two rows.
+        let crossing = |before: &[f64], outside: f64, x0: f64| {
+            let share = ((l.side(outside) - x0) / (x - x0)).clamp(0.0, 1.0);
+            before[0] + share * (t - before[0])
+        };
+        let s = &mut self.state;
+        if distance > 0.0 && counts(row) {
+            let worst = (distance, x, t);
+            if let Some(now) = &mut s.now {
+                if distance > now.worst.0 {
+                    now.worst = worst;
+                }
+            } else {
+                let start = match before.filter(|b| counts(b)) {
+                    Some(b) => crossing(b, x, self.value.value(b)),
+                    None => t,
+                };
+                s.now = Some(Stretch { start, worst });
             }
-        } else if self.now.is_some() {
-            let end = match self.last {
-                Some((t0, x0, _)) if counts => t - leaves(x, x0) * (t - t0),
-                _ => t,
+        } else if s.now.is_some() {
+            let end = match before.filter(|_| counts(row)) {
+                Some(b) => {
+                    let x0 = self.value.value(b);
+                    crossing(b, x0, x0)
+                }
+                None => t,
             };
-            self.close(l.min_time, end);
+            s.close(l.min_time, end);
         }
-        self.last = Some((t, x, counts));
+        s.now.is_some()
     }
 }
 
 /// Checks the rows of a run against the limits of its parts.
 pub struct LimitCheck<'a> {
-    limits: &'a [PartLimit],
-    probes: Vec<(Probe<'a>, Option<Probe<'a>>)>,
-    states: Vec<State>,
+    /// Limits without a [`Level`], which are inside in nearly every row, and those with one,
+    /// which may be outside for a long time while it does not hold.
+    always: Vec<Quick>,
+    sometimes: Vec<Quick>,
+    watches: Vec<Watch<'a>>,
+    /// Number of limits whose value was outside in the row before.
+    open: usize,
     currents: Vec<String>,
-    controls: Vec<f64>,
+    /// This row and the one before, each with a last column 0; empty: no row yet.
+    row: Vec<f64>,
+    before: Vec<f64>,
 }
 
 impl<'a> LimitCheck<'a> {
@@ -218,28 +353,52 @@ impl<'a> LimitCheck<'a> {
     #[must_use]
     pub fn new(limits: &'a [PartLimit], circuit: &Circuit) -> Self {
         let currents = circuit.current_names();
+        let zero = circuit.node_names().len() + currents.len();
         let probe = |t| Probe::new(t, circuit, &currents);
+        let watches: Vec<Watch<'a>> = limits
+            .iter()
+            .map(|limit| {
+                let when = limit.when.as_ref().map(probe);
+                Watch {
+                    limit,
+                    value: probe(&limit.value),
+                    level: when.as_ref().and_then(|w| Level::new(w, zero)),
+                    when,
+                    state: State::default(),
+                }
+            })
+            .collect();
+        let quick = watches.iter().enumerate();
+        let (always, sometimes) = quick
+            .map(|(k, w)| Quick::new(k, w, zero))
+            .partition(|q| q.when.is_none());
         Self {
-            limits,
-            probes: limits
-                .iter()
-                .map(|l| (probe(&l.value), l.when.as_ref().map(probe)))
-                .collect(),
-            states: vec![State::default(); limits.len()],
+            always,
+            sometimes,
+            watches,
+            open: 0,
             currents,
-            controls: Vec::new(),
+            row: Vec::new(),
+            before: Vec::new(),
         }
     }
 
     /// Use one row.
     pub fn row(&mut self, row: &[f64]) {
-        let Some(&t) = row.first() else { return };
-        for ((l, (value, when)), s) in self.limits.iter().zip(&self.probes).zip(&mut self.states) {
-            let x = value.value(row, &mut self.controls);
-            let counts = when
-                .as_ref()
-                .map_or(true, |w| w.value(row, &mut self.controls) != 0.0);
-            s.feed(l, t, x, counts);
+        std::mem::swap(&mut self.row, &mut self.before);
+        self.row.clear();
+        self.row.extend_from_slice(row);
+        self.row.push(0.0);
+        let row = self.row.as_slice();
+        let before = (!self.before.is_empty()).then_some(self.before.as_slice());
+        let calm = self.open == 0 && self.always.iter().fold(true, |all, q| all & q.inside(row));
+        let always = self.always.iter_mut().filter(|_| !calm);
+        for q in always.chain(&mut self.sometimes) {
+            if !q.quiet(row) {
+                self.open -= usize::from(q.open);
+                q.open = self.watches[q.k].look(before, row);
+                self.open += usize::from(q.open);
+            }
         }
     }
 
@@ -256,22 +415,32 @@ impl<'a> LimitCheck<'a> {
             .collect();
         self.row(&row);
         // This state lasts: longer than any `min_time`.
-        self.states.iter_mut().for_each(|s| s.close(0.0, 0.0));
+        for w in &mut self.watches {
+            w.state.close(0.0, 0.0);
+        }
     }
 
     /// Forget every row: the run starts again.
     pub fn restart(&mut self) {
-        self.states.fill(State::default());
+        self.row.clear();
+        self.before.clear();
+        self.open = 0;
+        for q in self.always.iter_mut().chain(&mut self.sometimes) {
+            q.open = false;
+        }
+        for w in &mut self.watches {
+            w.state = State::default();
+        }
     }
 
     /// Violated limits, sorted by their first time.
     #[must_use]
     pub fn finish(self) -> Vec<LimitViolation> {
         let mut found = Vec::new();
-        for (l, mut s) in self.limits.iter().zip(self.states) {
-            if let Some((t, ..)) = s.last {
-                s.close(l.min_time, t);
-            }
+        let end = self.row.first().copied().unwrap_or(0.0);
+        for w in self.watches {
+            let (l, mut s) = (w.limit, w.state);
+            s.close(l.min_time, end);
             let (Some(first), Some((_, worst, worst_at))) = (s.first, s.worst) else {
                 continue;
             };
