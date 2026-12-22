@@ -406,6 +406,8 @@ mod tests {
             limits: None,
             // TC-164-2: new field (LoHuWiKa#164); normal mode, expected text unchanged.
             mode: FastMode::default(),
+            // TC-041-1: new field (LoHuWiKa#041); no change, expected text unchanged.
+            comm: Vec::new(),
         };
         assert_eq!(
             report.junit(),
@@ -429,6 +431,7 @@ mod tests {
             power: Vec::new(),
             limits: None,
             mode: FastMode::default(),
+            comm: Vec::new(),
         };
         assert_eq!(
             report.junit(),
