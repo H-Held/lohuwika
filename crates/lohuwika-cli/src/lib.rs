@@ -18,6 +18,7 @@
 //! ```
 
 mod cache;
+mod calc_cmd;
 mod cores;
 mod cosim_cmd;
 mod csv;
@@ -106,6 +107,13 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika route <board.kicad_pcb> [options]
                                    route the nets of a KiCad 10 board (PathFinder);
                                    writes <board>-routed.kicad_pcb
+  lohuwika calc trace-width --current <A> [--delta-t <K>] [--copper-um <um>] [--inner]
+  lohuwika calc divider --vin <V> --vout <V> [--series E12|E24|E96]
+  lohuwika calc rc --r <Ohm> --c <F>  (or --f <Hz> instead of --r or --c)
+  lohuwika calc led --vs <V> --vf <V> --i <A> [--series E12|E24|E96]
+  lohuwika calc via --drill <mm> [--plating-um <um>] [--length-mm <mm>]
+                                   design calculators, values like 4k7 or 100n; --json:
+                                   one JSON line (docs/api/calc.md)
   lohuwika trace stats <file|dir> [--json]
                                    calls, answer sizes, times and errors per tool
   lohuwika trace compare <old> <new> [--json] [--fail-above <percent>]
@@ -329,6 +337,7 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         [cmd, rest @ ..] if cmd == "layout" => layout_cmd::layout_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "mech" => mech_cmd::mech_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "route" => route_cmd::route_command(rest, out, err),
+        [cmd, rest @ ..] if cmd == "calc" => calc_cmd::calc_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "trace" => trace_cmd::trace_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "report" => pdf_report::report_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "library-test" => {
@@ -1225,6 +1234,8 @@ fn simulate(
             }
         }
         let hit = loaded.is_some();
+        // The lookup is no run time (LoHuWiKa#228).
+        let after_lookup = Instant::now();
         let c = &simulation.circuit;
         let ran = match (loaded, keep.filter(|_| plain && store.is_none())) {
             (Some(l), _) => {
@@ -1239,7 +1250,7 @@ fn simulate(
         match ran {
             Ok(mut t) => {
                 if let Some(key) = &key {
-                    let solve = begin.elapsed();
+                    let solve = if hit { begin } else { after_lookup }.elapsed();
                     if let (Some(st), false) = (&store, hit) {
                         if st.store(&path, key, &t, &warning, solve, err) {
                             let _ = writeln!(err, "cache: stored");

@@ -13,7 +13,7 @@ Exact commands.
 
 ## Required tests
 
-- Test names, in addition to all fast tests. `all`: run every test.
+- Test names, run on every commit. Before a merge all tests run anyway.
 
 ## Done when
 
