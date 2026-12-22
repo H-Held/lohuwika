@@ -275,6 +275,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Co-simulation: an endpoint with `checkpoint` that answers a late UART byte keeps the right byte, and a
+  short answer time no longer gives thousands of windows. Without `checkpoint` the notice
+  `UART byte sent before an output event changed its frame` also comes when the frame is bad or gone at
+  the end. A late byte with `checkpoint` now arrives one window later (LoHuWiKa#156). (Z)
 - `lohuwika run`: a hit of `--cache` or `--reuse` with `--save` unpacks only the saved columns,
   and blocks are checked and unpacked on several threads: about 10 times as fast for one of 100
   signals, before slower than a new run. New in the crate: `Packer::unpack_columns`,

@@ -21,8 +21,9 @@
 //!    `t_e` stays as it is (notices).
 //!
 //! UART input (LoHuWiKa#154): a byte has the time of its start bit, but an output event
-//! inside the frame can still change it. With checkpoint step 4 takes the byte back. Without,
-//! a byte that is late anyway goes out only when the engine run with its whole frame is kept.
+//! inside the frame can still change it. With checkpoint step 4 takes the byte back.
+//! A byte that is late anyway goes out only when the engine run with its whole frame is kept
+//! (LoHuWiKa#156): an answer to it then changes nothing before it.
 
 use std::io::Write;
 
@@ -200,6 +201,20 @@ fn half_frame(cfg: &PinConfig) -> u64 {
 /// `applied`. Value and start can have changed since.
 fn has_byte(applied: &[InEvent], f: &InEvent, cfg: &PinConfig) -> bool {
     applied.last().is_some_and(|a| f.t <= a.t + half_frame(cfg))
+}
+
+/// The event of the frame of byte `a` in `events` (ascending times).
+fn same_frame<'a>(events: &'a [InEvent], a: &InEvent, cfg: &PinConfig) -> Option<&'a InEvent> {
+    let half = half_frame(cfg);
+    let k = events.partition_point(|f| f.t + half < a.t);
+    events.get(k).filter(|f| f.t <= a.t + half)
+}
+
+/// Notice for a byte of `pin` that differs from the final engine run, whose frame starts at `t`.
+fn changed_frame(notices: &mut Vec<String>, pin: &str, t: u64) {
+    let head = format!("cosim: {pin}: UART byte sent before an output event changed its frame");
+    let rest = format!("at {} s (no checkpoint)", ps_to_s(t));
+    notice_once(notices, &head, &rest);
 }
 
 /// Add the notice `<head> <rest>`, unless one with the same `head` is there.
@@ -526,13 +541,19 @@ impl Loop<'_, '_, '_> {
     }
 
     /// Notices at the end of the run for inputs that came when their endpoint was at the stop
-    /// time already.
+    /// time already, and for bytes without a frame in the final engine run.
     fn lost_inputs(&mut self) {
         for ep in self.eps.iter().filter(|ep| !ep.checkpoint) {
             for (&k, applied) in ep.inputs.iter().zip(&ep.applied) {
                 let cfg = ep.pins[self.owner[k].1].cfg;
                 let events = &self.inputs[k].events;
                 let lost = if cfg.uart_baud.is_some() {
+                    // The final frame is bad or gone (LoHuWiKa#156).
+                    let gone = |a: &&InEvent| same_frame(events, a, cfg).is_none();
+                    if let Some(a) = applied.iter().find(gone) {
+                        let pin = format!("{}.{}", ep.s.name, cfg.pin);
+                        changed_frame(&mut self.notices, &pin, a.t);
+                    }
                     events.iter().find(|f| !has_byte(applied, f, cfg))
                 } else {
                     lost_level(applied, events)
@@ -644,7 +665,7 @@ impl Loop<'_, '_, '_> {
                         continue;
                     };
                     // At the checkpoint itself there is no time to grant.
-                    if s.at <= te && (at >= te || self.matches(ei, s, &saved_applied[ei])) {
+                    if s.at <= te && (at >= te || self.matches(ei, s, at, &saved_applied[ei])) {
                         continue;
                     }
                     self.restore_endpoint(ei, at, &saved_applied[ei])?;
@@ -686,9 +707,9 @@ impl Loop<'_, '_, '_> {
     }
 
     /// Whether the inputs and `sample` answers endpoint `ei` got in this window up to `stop`
-    /// are those of the engine run up to there. `before`: its applied inputs at the start of
-    /// the window.
-    fn matches(&self, ei: usize, stop: &Stop, before: &[Vec<InEvent>]) -> bool {
+    /// are those of the engine run up to there. `at`, `before`: its time and applied inputs at
+    /// the start of the window.
+    fn matches(&self, ei: usize, stop: &Stop, at: u64, before: &[Vec<InEvent>]) -> bool {
         let ep = &self.eps[ei];
         let inputs = ep.inputs.iter().zip(&ep.applied).zip(before);
         let same_inputs = inputs.into_iter().all(|((&k, applied), before)| {
@@ -696,8 +717,13 @@ impl Loop<'_, '_, '_> {
             let new = before.len().min(applied.len());
             // An input exactly at an own event can still go out at the new `t_acc`.
             let missing = |f: &InEvent| f.t < stop.at || f.t == stop.at && stop.events.is_empty();
+            // From a byte that waits on, nothing went out.
+            let sent = |&(i, f): &(usize, &InEvent)| !self.waits(ep, k, i, f, at);
             events.get(new..applied.len()) == Some(&applied[new..])
-                && !events[applied.len()..].iter().any(missing)
+                && !(applied.len()..)
+                    .zip(&events[applied.len()..])
+                    .take_while(sent)
+                    .any(|(_, f)| missing(f))
         });
         let samples = samples(&self.tr);
         same_inputs
@@ -706,7 +732,16 @@ impl Loop<'_, '_, '_> {
             })
     }
 
-    /// Whether an endpoint without checkpoint has to wait for a UART byte before its last ps:
+    /// Whether event `i` of input `k`, `f`, is a late byte that an early stop can still change:
+    /// it waits for the next window. `t_acc`: time of its endpoint `ep`. With checkpoint also a
+    /// byte exactly there: an answer at once leaves no time to take it back.
+    fn waits(&self, ep: &Ep<'_>, k: usize, i: usize, f: &InEvent, t_acc: u64) -> bool {
+        matches!(f.p, Payload::Byte(_))
+            && (f.t < t_acc || ep.checkpoint && f.t == t_acc)
+            && i >= self.settled[k]
+    }
+
+    /// Whether an endpoint has to wait for a UART byte before its last ps:
     /// the byte is late and found in this window, or an output event of another endpoint can
     /// still make a byte of a wrong frame.
     fn waiting_byte(&self) -> bool {
@@ -714,14 +749,14 @@ impl Loop<'_, '_, '_> {
         self.eps.iter().any(|ep| {
             let waits = |(&k, applied): (&usize, &Vec<InEvent>)| {
                 let cfg = ep.pins[self.owner[k].1].cfg;
-                let new = &self.inputs[k].events[self.settled[k]..];
-                let is_late = |f: &InEvent| f.t < ep.s.t_acc && !has_byte(applied, f, cfg);
+                let mut events = self.inputs[k].events.iter().enumerate();
+                let is_late = |(i, f): (usize, &InEvent)| {
+                    self.waits(ep, k, i, f, ep.s.t_acc) && !has_byte(applied, f, cfg)
+                };
                 cfg.uart_baud.is_some()
-                    && (new.iter().any(is_late) || several && !self.inputs[k].dropped.is_empty())
+                    && (events.any(is_late) || several && !self.inputs[k].dropped.is_empty())
             };
-            !ep.checkpoint
-                && ep.s.t_acc < self.stop_ps
-                && ep.inputs.iter().zip(&ep.applied).any(waits)
+            ep.s.t_acc < self.stop_ps && ep.inputs.iter().zip(&ep.applied).any(waits)
         })
     }
 
@@ -759,14 +794,9 @@ impl Loop<'_, '_, '_> {
                     continue;
                 }
                 for f in &self.inputs[k].events[self.settled[k]..] {
-                    let same = |a: &&InEvent| a.t.abs_diff(f.t) <= half_frame(cfg);
-                    if applied.iter().rev().find(same).is_some_and(|a| a.p != f.p) {
-                        let head = format!(
-                            "cosim: {}.{}: UART byte sent before an output event changed its frame",
-                            ep.s.name, cfg.pin
-                        );
-                        let rest = format!("at {} s (no checkpoint)", ps_to_s(f.t));
-                        notice_once(&mut self.notices, &head, &rest);
+                    if same_frame(applied, f, cfg).is_some_and(|a| a.p != f.p) {
+                        let pin = format!("{}.{}", ep.s.name, cfg.pin);
+                        changed_frame(&mut self.notices, &pin, f.t);
                     }
                 }
             }
@@ -887,12 +917,7 @@ impl Loop<'_, '_, '_> {
             };
             for i in first..self.inputs[k].events.len() {
                 let f = self.inputs[k].events[i];
-                // A late byte that an early stop can still change waits for the next window.
-                let open = cfg.uart_baud.is_some()
-                    && !self.eps[ei].checkpoint
-                    && f.t < t_acc
-                    && i >= self.settled[k];
-                if f.t > until || open {
+                if f.t > until || self.waits(&self.eps[ei], k, i, &f, t_acc) {
                     break;
                 }
                 if f.t < t_acc {
