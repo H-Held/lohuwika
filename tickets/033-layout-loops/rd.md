@@ -1,10 +1,10 @@
 # 033 - Layout tool: current loops (area, length, estimated inductance)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (loop path on real tracks, geometry, optional link to simulation results)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/033-layout-loops
 - Merge into: dev
