@@ -1,10 +1,10 @@
 # 220 - `.meas` on expressions (power, energy)
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (expression of signals per time point, reuse of spice_expr)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/220-meas-expressions
 - Merge into: dev

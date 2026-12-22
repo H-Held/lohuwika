@@ -327,3 +327,57 @@ fn field_through_the_cli_writes_view_png_and_json() {
     assert_eq!(code, 2);
     assert!(err.contains("option --view needs a value"), "{err}");
 }
+
+/// LoHuWiKa#068 C4, C5, C7, C9: options and exit codes of `--ipc-check`.
+#[test]
+fn ipc_check_options_and_exit_codes() {
+    let dir = Dir::new("ipc");
+    let board = dir.0.join("strip.kicad_pcb");
+    fs::copy(fixture("strip.kicad_pcb"), &board).expect("copy");
+    // 5 mm strip: 7.7 A at 10 K. 1 A is fine, 20 A is not.
+    let config = |amps: f64| {
+        let text = format!(
+            "[[dc_source]]\nname = \"in\"\npad = \"J1.1\"\ncurrent = {amps:.1}\n\n\
+             [[dc_sink]]\nname = \"out\"\npad = \"J2.1\"\n"
+        );
+        fs::write(dir.0.join("lohuwika-layout.toml"), text).expect("config");
+    };
+    let board = board.to_string_lossy().into_owned();
+    let dc = |more: &[&str]| cli(&[&["layout", "dc", board.as_str()], more].concat());
+    config(1.0);
+    let (code, out, err) = dc(&["--ipc-check", "--strict"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert!(out.contains("findings: none"), "{out}");
+    config(20.0);
+    let (code, out, _) = dc(&["--ipc-check"]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("A needs ") && out.contains("(IPC-2221, ΔT 10 K), has 5.0000 mm"),
+        "{out}"
+    );
+    let (code, strict, _) = dc(&["--ipc-check", "--strict"]);
+    assert_eq!((code, strict), (3, out));
+    let (code, out, _) = dc(&["--ipc-check", "--strict", "--delta-t", "100"]);
+    assert_eq!(code, 0, "{out}");
+    let hint = "Run 'lohuwika --help' for usage.\n";
+    for (args, want) in [
+        (
+            &["--strict"][..],
+            format!("lohuwika: error: --strict needs --ipc-check\n{hint}"),
+        ),
+        (
+            &["--delta-t", "10"][..],
+            format!("lohuwika: error: --delta-t needs --ipc-check\n{hint}"),
+        ),
+        (
+            &["--ipc-check", "--delta-t", "x"][..],
+            format!("lohuwika: error: --delta-t: cannot read value 'x'\n{hint}"),
+        ),
+        (
+            &["--ipc-check", "--delta-t", "0"][..],
+            "error E0960: --delta-t must be in (0, 100] K\n".to_owned(),
+        ),
+    ] {
+        assert_eq!(dc(args), (2, String::new(), want));
+    }
+}

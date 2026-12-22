@@ -120,6 +120,16 @@ impl J {
         }
     }
 
+    /// Numbers as [`J::to_text`] writes them: 4 decimals, not finite as null.
+    pub fn as_written(&self) -> J {
+        match self {
+            J::Num(x) => fmt4(*x).parse().map_or(J::Null, J::Num),
+            J::Arr(items) => J::Arr(items.iter().map(J::as_written).collect()),
+            J::Obj(m) => J::Obj(m.iter().map(|(k, v)| (k.clone(), v.as_written())).collect()),
+            other => other.clone(),
+        }
+    }
+
     /// From parsed JSON (baseline files). Integers stay integers.
     pub fn from_value(v: &serde_json::Value) -> J {
         use serde_json::Value as V;
@@ -162,6 +172,21 @@ mod tests {
             j.to_text(),
             "{\n  \"a\": [\n    2,\n    0.0000\n  ],\n  \"b\": 1.0000,\n  \"c\": \"x\\\"y\"\n}\n"
         );
+    }
+
+    #[test]
+    fn as_written_equals_the_text_read_again() {
+        let j = J::obj([
+            (
+                "a",
+                J::Arr(vec![J::Num(0.00004), J::Num(-0.00001), J::Num(12.34566)]),
+            ),
+            ("b", J::Num(f64::NAN)),
+            ("c", J::Int(3)),
+        ]);
+        let read: serde_json::Value = serde_json::from_str(&j.to_text()).expect("JSON");
+        assert_eq!(j.as_written(), J::from_value(&read));
+        assert_ne!(j, j.as_written());
     }
 
     #[test]

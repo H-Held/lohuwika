@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout dc --ipc-check [--delta-t <K>] [--strict]`: every track width against
+  IPC-2221 with the current of the solution. New error E0960, exit 3 with `--strict`
+  (LoHuWiKa#068). (Y)
+- `.meas tran` with an expression of signals: `integ {v(a,b)*i(v1)}`, also `max`, `min`, `avg`,
+  `rms`, `pp`, `find`. New error E0530 (division by zero). New in the crate:
+  `measure::Outcome::error` (LoHuWiKa#220). (Y)
 - `lohuwika trace stats|compare --html <file>`: the report as one HTML page with tables and bars.
   New in the crate: `lohuwika_trace::html` (LoHuWiKa#075). (Y)
 - `lohuwika calc`: design calculators without a netlist (LoHuWiKa#069): `trace-width` and `via`
@@ -161,6 +167,22 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Trace log: texts starting with `Authorization` are redacted (before: never); the home path is
+  no longer cut out of a longer path (`/tmp/home/al/x`), and is shortened before a line
+  break too (LoHuWiKa#087). (Z)
+- `lohuwika layout --compare`: an unchanged board gives trend `same` and `delta` 0 for every
+  value; the numbers of `hotspots` in `field` are compared too, by position; pads with the
+  same number pair in their order. `--detail summary` cuts lists at any depth
+  (LoHuWiKa#089). (Z)
+- CI action: report name of a netlist without extension in a folder with a dot (`tests/a.b/net`
+  gives `net.*`, before: `a.*` or a wrong "two netlists named" error) (LoHuWiKa#093). (Z)
+- `lohuwika run`: a hard short on an inductive line runs (LoHuWiKa#170). The last attempt at the
+  smallest step accepts an update that is only rounding, e.g. the current of a voltage source
+  next to a large diffusion capacitance. Runs that worked before keep their bits. (Z)
+- `lohuwika run` no longer stops with `Newton iteration failed` where only more iterations are
+  missing (LoHuWiKa#169), e.g. a leakage current through a blocked LED string: before the
+  adaptive run gives up at the smallest step, that step gets one attempt with 200 Newton
+  iterations instead of 10. Runs that worked before keep their bits. (Z)
 - CI action: report name of a netlist without extension in a folder with a dot (`tests/a.b/net`
   gives `net.*`, before: `a.*` or a wrong "two netlists named" error) (LoHuWiKa#093). (Z)
 - `lohuwika layout dc` and `field`: a via inside a pad (via in pad, thermal vias) joins its
