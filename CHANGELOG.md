@@ -7,6 +7,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika trace stats|compare --html <file>`: the report as one HTML page with tables and bars.
+  New in the crate: `lohuwika_trace::html` (LoHuWiKa#075). (Y)
 - `lohuwika calc`: design calculators without a netlist (LoHuWiKa#069): `trace-width` and `via`
   (IPC-2221), `divider` (best pair of E12, E24, E96), `rc`, `led`. Values like `4k7`, `100n`.
   `--json`. Errors E1080 to E1082, exit 2 ([docs/api/calc.md](docs/api/calc.md)). (Y)
