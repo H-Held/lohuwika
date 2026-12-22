@@ -81,7 +81,7 @@ impl Default for Sidecar {
 }
 
 /// Project file next to `netlist`.
-fn sidecar_path(netlist: &str) -> PathBuf {
+pub(crate) fn sidecar_path(netlist: &str) -> PathBuf {
     let p = Path::new(netlist);
     let stem = p
         .file_stem()
@@ -480,6 +480,8 @@ fn load_from<R: io::Read + io::Seek>(
             operating_point: meta["operating_point"].as_bool()?,
             // Entries of 166 have no `threads`; a stored run had at least one.
             threads: meta["threads"].as_u64().map_or(1, |t| t.max(1) as usize),
+            // Only a co-simulation has links, and it is not stored.
+            link_violations: Vec::new(),
             pattern: None,
         })
     })()

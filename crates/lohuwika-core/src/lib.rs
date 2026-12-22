@@ -5,6 +5,7 @@
 //! Modules follow the C++ headers: [`version`] (`core/version.hpp`), [`firmware`]
 //! (`firmware/pin_bridge.hpp`), [`dual`] (`sim/dual.hpp`) and the solver and circuit modules.
 
+pub mod comm;
 pub mod dual;
 pub mod error;
 pub mod ext;

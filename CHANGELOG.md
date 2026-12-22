@@ -16,6 +16,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
   `Footprint::value`, `Footprint::net_ties` ([docs/layout/kelvin.md](docs/layout/kelvin.md),
   LoHuWiKa#085). (Y)
+- Timing tolerance of communication links (UART, I2C, SPI, USB, CAN, LIN): table with sources
+  `library/comm/tolerances.toml`, `lohuwika comm check`, own limits with a reason in
+  `[[comm_tolerance]]` of the project file, named in every run and report (`comm_overrides`).
+  Engine: `Transient::check_link`, `SimResult::link_violations`; `lohuwika run --strict`. New errors
+  E0800 to E0803 ([docs/api/comm-tolerance.md](docs/api/comm-tolerance.md), LoHuWiKa#041). (Y)
 - `lohuwika run --steady <signal>|auto` tells when a circuit has settled and repeats its cycle, with the
   period; `--steady-stop` ends the run there. Options `--steady-tol`, `--steady-abstol`,
   `--steady-cycles`, `--steady-extra-cycles`. New codes E0320, E0321, W0320. New in the crates: module

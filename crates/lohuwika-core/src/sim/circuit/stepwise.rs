@@ -38,6 +38,7 @@ mod pins;
 
 use super::transient::{Run, RunState};
 use super::{Circuit, Settings, SimResult};
+use crate::comm::{Limit, LinkViolation};
 use crate::error::{invalid, Error, Result};
 
 /// A transient run in pieces: [`start`](Self::start), then [`advance_to`](Self::advance_to)
@@ -266,6 +267,30 @@ impl<'a> Transient<'a> {
         run.apply(&snapshot.run);
         self.now = snapshot.now;
         Ok(())
+    }
+
+    /// Compare the rates of both sides of the communication link `link` at the time reached
+    /// (LoHuWiKa#041). Outside of `limit`: `false`, and the violation is kept in
+    /// [`SimResult::link_violations`]; the run goes on. [`restore`](Self::restore) removes
+    /// violations after the snapshot.
+    ///
+    /// # Errors
+    /// - `E0352: check_link called before start`
+    /// - `E0803` as [`Limit::check`]; nothing is kept.
+    pub fn check_link(&mut self, link: &str, limit: &Limit, f_tx: f64, f_rx: f64) -> Result<bool> {
+        let Some(run) = self.run.as_mut() else {
+            return not_started("check_link");
+        };
+        let checked = limit.check(f_tx, f_rx)?;
+        if !checked.ok {
+            run.add_link_violation(LinkViolation {
+                time: self.now,
+                link: link.to_owned(),
+                limit: limit.clone(),
+                measured: checked.measured,
+            });
+        }
+        Ok(checked.ok)
     }
 
     /// Samples, counters and warnings so far.

@@ -166,6 +166,8 @@ pub struct SimResult {
     pub operating_point: bool,
     /// CPU cores the run used (LoHuWiKa#008), at least 1 after a run.
     pub threads: usize,
+    /// Communication links outside of their timing tolerance (LoHuWiKa#041), in time order.
+    pub link_violations: Vec<crate::comm::LinkViolation>,
 }
 
 /// Information about one behavioural source (see [`Circuit::behavioural_sources`]).

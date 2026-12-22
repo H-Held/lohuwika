@@ -1,0 +1,218 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# Timing tolerance per communication protocol (LoHuWiKa#041). Rules: docs/api/comm-tolerance.md.
+#
+# unit "%":  limit of |f_tx - f_rx| / f_rx between both sides.
+# unit "Hz": highest clock of the transmitting side.
+# hard_limit: frames fail above it. Missing: no such value in the source.
+# also: other modes with the same limit.
+comm_format = "0.1"
+
+# UART: the receiver looks for the start bit and samples every bit in its middle, so only the
+# number of bits before the stop bit counts. The source gives the recommended error of the
+# receiver under the assumption that both sides share the total error equally: limit = 2 x that
+# value. Further stop bits change nothing.
+
+[[tolerance]]
+protocol = "uart"
+mode = "5N1"
+also = ["5N2"]
+unit = "%"
+limit = 6.0
+hard_limit = 6.67
+source = "Microchip ATmega8A data sheet, section 24.8.3, table 24-2 (16 samples per bit), 5 bits"
+
+[[tolerance]]
+protocol = "uart"
+mode = "6N1"
+also = ["6N2", "5E1", "5O1", "5E2", "5O2"]
+unit = "%"
+limit = 5.0
+hard_limit = 5.79
+source = "Microchip ATmega8A data sheet, section 24.8.3, table 24-2 (16 samples per bit), 6 bits"
+
+[[tolerance]]
+protocol = "uart"
+mode = "7N1"
+also = ["7N2", "6E1", "6O1", "6E2", "6O2"]
+unit = "%"
+limit = 4.0
+hard_limit = 5.11
+source = "Microchip ATmega8A data sheet, section 24.8.3, table 24-2 (16 samples per bit), 7 bits"
+
+[[tolerance]]
+protocol = "uart"
+mode = "8N1"
+also = ["8N2", "7E1", "7O1", "7E2", "7O2"]
+unit = "%"
+limit = 4.0
+hard_limit = 4.54
+source = "Microchip ATmega8A data sheet, section 24.8.3, table 24-2 (16 samples per bit), 8 bits"
+
+[[tolerance]]
+protocol = "uart"
+mode = "9N1"
+also = ["9N2", "8E1", "8O1", "8E2", "8O2"]
+unit = "%"
+limit = 3.0
+hard_limit = 4.14
+source = "Microchip ATmega8A data sheet, section 24.8.3, table 24-2 (16 samples per bit), 9 bits"
+
+[[tolerance]]
+protocol = "uart"
+mode = "9E1"
+also = ["9O1", "9E2", "9O2"]
+unit = "%"
+limit = 3.0
+hard_limit = 3.78
+source = "Microchip ATmega8A data sheet, section 24.8.3, table 24-2 (16 samples per bit), 10 bits"
+
+# The same with 8 samples per bit (double speed mode of AVR parts).
+
+[[tolerance]]
+protocol = "uart"
+mode = "5N1-x8"
+also = ["5N2-x8"]
+unit = "%"
+limit = 5.0
+hard_limit = 5.66
+source = "Microchip ATmega8A data sheet, section 24.8.3, table 24-3 (8 samples per bit), 5 bits"
+
+[[tolerance]]
+protocol = "uart"
+mode = "6N1-x8"
+also = ["6N2-x8", "5E1-x8", "5O1-x8", "5E2-x8", "5O2-x8"]
+unit = "%"
+limit = 4.0
+hard_limit = 4.92
+source = "Microchip ATmega8A data sheet, section 24.8.3, table 24-3 (8 samples per bit), 6 bits"
+
+[[tolerance]]
+protocol = "uart"
+mode = "7N1-x8"
+also = ["7N2-x8", "6E1-x8", "6O1-x8", "6E2-x8", "6O2-x8"]
+unit = "%"
+limit = 3.0
+hard_limit = 4.35
+source = "Microchip ATmega8A data sheet, section 24.8.3, table 24-3 (8 samples per bit), 7 bits"
+
+[[tolerance]]
+protocol = "uart"
+mode = "8N1-x8"
+also = ["8N2-x8", "7E1-x8", "7O1-x8", "7E2-x8", "7O2-x8"]
+unit = "%"
+limit = 3.0
+hard_limit = 3.9
+source = "Microchip ATmega8A data sheet, section 24.8.3, table 24-3 (8 samples per bit), 8 bits"
+
+[[tolerance]]
+protocol = "uart"
+mode = "9N1-x8"
+also = ["9N2-x8", "8E1-x8", "8O1-x8", "8E2-x8", "8O2-x8"]
+unit = "%"
+limit = 3.0
+hard_limit = 3.53
+source = "Microchip ATmega8A data sheet, section 24.8.3, table 24-3 (8 samples per bit), 9 bits"
+
+[[tolerance]]
+protocol = "uart"
+mode = "9E1-x8"
+also = ["9O1-x8", "9E2-x8", "9O2-x8"]
+unit = "%"
+limit = 2.0
+hard_limit = 3.23
+source = "Microchip ATmega8A data sheet, section 24.8.3, table 24-3 (8 samples per bit), 10 bits"
+
+# I2C and SPI send their clock: no mismatch, only a highest rate.
+
+[[tolerance]]
+protocol = "i2c"
+mode = "standard"
+unit = "Hz"
+limit = 100000
+source = "NXP UM10204 Rev. 7.0, table 11, SCL clock frequency"
+
+[[tolerance]]
+protocol = "i2c"
+mode = "fast"
+unit = "Hz"
+limit = 400000
+source = "NXP UM10204 Rev. 7.0, table 11, SCL clock frequency"
+
+[[tolerance]]
+protocol = "i2c"
+mode = "fast-plus"
+unit = "Hz"
+limit = 1000000
+source = "NXP UM10204 Rev. 7.0, table 11, SCL clock frequency"
+
+[[tolerance]]
+protocol = "spi"
+mode = "any"
+unit = "Hz"
+status = "part"
+source = "data sheet of the receiving part, highest clock"
+
+# USB: the source limits the transmitter against the nominal rate. Give the nominal rate as f_rx.
+
+[[tolerance]]
+protocol = "usb"
+mode = "low-speed"
+unit = "%"
+limit = 1.5
+source = "Universal Serial Bus Specification Revision 2.0, section 7.1.11, low-speed functions"
+
+[[tolerance]]
+protocol = "usb"
+mode = "full-speed"
+unit = "%"
+limit = 0.25
+source = "Universal Serial Bus Specification Revision 2.0, section 7.1.11, full-speed only functions"
+
+[[tolerance]]
+protocol = "usb"
+mode = "high-speed"
+unit = "%"
+limit = 0.05
+source = "Universal Serial Bus Specification Revision 2.0, section 7.1.11, high-speed"
+
+# CAN: 1.58 % per node is the largest value that any bit timing allows, usable up to 125 kbit/s.
+# Both nodes together: 3.16 %. Faster buses need the value of their own bit timing.
+
+[[tolerance]]
+protocol = "can"
+mode = "125k"
+also = ["100k", "83k3", "50k", "33k3", "20k", "10k"]
+unit = "%"
+limit = 3.16
+hard_limit = 3.16
+source = "STMicroelectronics AN2352 Rev 2, section 1.4, largest system clock tolerance"
+
+[[tolerance]]
+protocol = "can"
+mode = "250k"
+also = ["500k", "800k", "1M", "fd"]
+unit = "%"
+status = "missing"
+
+# LIN: f_rx is the rate of the master (synced, slave-slave) or the nominal rate.
+
+[[tolerance]]
+protocol = "lin"
+mode = "synced"
+unit = "%"
+limit = 2.0
+source = "LIN Specification Package Revision 2.2A, section 6.3, table 6.2, parameter 4"
+
+[[tolerance]]
+protocol = "lin"
+mode = "slave-slave"
+unit = "%"
+limit = 2.0
+source = "LIN Specification Package Revision 2.2A, section 6.3, table 6.3, parameter 5"
+
+[[tolerance]]
+protocol = "lin"
+mode = "unsynced"
+unit = "%"
+limit = 14.0
+source = "LIN Specification Package Revision 2.2A, section 6.3, table 6.1, parameter 3"
