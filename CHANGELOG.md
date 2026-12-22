@@ -159,6 +159,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `--cache`: the time compared with `cache_min_seconds` is the simulation alone. Before, a slow
+  lookup counted too and a short run was stored (LoHuWiKa#228). (Z)
 - `lohuwika run --cosim`: system texts in the errors E1020 and E1028 are one line; German
   Windows breaks the text of a lost connection into two (LoHuWiKa#244). (Z)
 - `.options method=gear` with step control: the step grows again after a corner of a source;

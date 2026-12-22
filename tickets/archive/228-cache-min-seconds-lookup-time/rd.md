@@ -1,10 +1,10 @@
 # 228 - `cache_min_seconds` counts the cache lookup as run time
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (timer position, tests)
 - Task: none
 - Requested by: ticket 191 (found while measuring)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/228-cache-min-seconds-lookup-time
 - Merge into: dev

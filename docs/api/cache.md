@@ -17,7 +17,7 @@ Off by default. Per project in `<netlist stem>.lohuwika.toml`:
 ```toml
 [simulation]
 cache = true                 # like --cache; --no-cache wins
-cache_min_seconds = 1        # shorter runs are not stored (default 1)
+cache_min_seconds = 1        # shorter runs are not stored (default 1); time without the cache lookup
 cache_max_megabytes = 500    # lower limit than the default
 cache_dir = "results-cache"  # relative to this file
 threads = 4                  # cores of one run, or "auto" (docs/api/timing.md); --threads wins
@@ -85,4 +85,4 @@ without the start, or use `--cache`: entries keep all rows.
   of it is damaged.
 - Limit: 2 GB or 10 % of the free disk, the smaller one. The entries used longest ago go first.
 - Not stored: runs below `cache_min_seconds` and results that would load slower than the run
-  took (reading at 300 MB/s assumed).
+  took (reading at 300 MB/s assumed). Both use the simulation time, without the cache lookup.

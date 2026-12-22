@@ -356,6 +356,63 @@ fn eviction_removes_the_entry_used_longest_ago() {
     assert!(!hit(&p.run(&["--cache"]).err), "B was kept");
 }
 
+/// LoHuWiKa#228 C1: a slow lookup does not count as run time. The newest entry of the netlist is
+/// a named pipe: the lookup waits until its other end opens.
+#[cfg(target_os = "linux")]
+#[test]
+fn slow_lookup_is_no_run_time() {
+    use std::time::{Duration, Instant};
+    const WAIT: Duration = Duration::from_millis(1500);
+    let p = Project::new(PROJECT);
+    p.run(&["--cache"]);
+    let entry = fs::read_dir(p.cache())
+        .expect("cache")
+        .next()
+        .expect("one entry")
+        .expect("entry")
+        .path();
+    fs::remove_file(&entry).expect("remove");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&entry)
+        .status()
+        .expect("mkfifo");
+    assert!(made.success());
+    p.edit("rc.cir", "R1 in out 1k", "R1 in out 2k");
+    p.edit("rc.lohuwika.toml", "= 0", "= 1");
+    let pipe = entry.clone();
+    let other_end = std::thread::spawn(move || {
+        std::thread::sleep(WAIT);
+        // Without a reader this fails at once: try again, so the run never waits for good.
+        use std::os::unix::fs::OpenOptionsExt;
+        const O_NONBLOCK: i32 = 0o4000;
+        (0..300).any(|_| {
+            let open = fs::File::options()
+                .write(true)
+                .custom_flags(O_NONBLOCK)
+                .open(&pipe)
+                .is_ok();
+            if !open {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            open
+        })
+    });
+    let start = Instant::now();
+    let r = p.run(&["--cache"]);
+    assert!(other_end.join().expect("thread"), "no lookup of the entry");
+    assert!(start.elapsed() >= WAIT, "the lookup did not wait");
+    assert_eq!(r.err, "", "nothing stored");
+    assert_eq!(p.entries(), 1, "only the pipe");
+}
+
+/// LoHuWiKa#228 C2: a run above the limit is stored.
+#[test]
+fn run_above_the_limit_is_stored() {
+    let p = Project::new(&PROJECT.replace("= 0", "= 1e-9"));
+    assert_eq!(p.run(&["--cache"]).err, "cache: stored\n");
+    assert_eq!(p.entries(), 1);
+}
+
 /// C12: a folder that cannot be written gives a warning, the run succeeds.
 #[cfg(unix)]
 #[test]

@@ -1234,6 +1234,8 @@ fn simulate(
             }
         }
         let hit = loaded.is_some();
+        // The lookup is no run time (LoHuWiKa#228).
+        let after_lookup = Instant::now();
         let c = &simulation.circuit;
         let ran = match (loaded, keep.filter(|_| plain && store.is_none())) {
             (Some(l), _) => {
@@ -1248,7 +1250,7 @@ fn simulate(
         match ran {
             Ok(mut t) => {
                 if let Some(key) = &key {
-                    let solve = begin.elapsed();
+                    let solve = if hit { begin } else { after_lookup }.elapsed();
                     if let (Some(st), false) = (&store, hit) {
                         if st.store(&path, key, &t, &warning, solve, err) {
                             let _ = writeln!(err, "cache: stored");
