@@ -28,8 +28,11 @@
 
 use lohuwika_core::sim::circuit::{Sample, SimResult};
 
+mod fft;
 mod formula;
 mod stream;
+pub use fft::{Bin, Fft, Spectrum};
+pub(crate) use fft::{Figure, Setup, Shape, POINTS};
 pub(crate) use formula::Formula;
 pub use stream::Stream;
 
@@ -38,8 +41,8 @@ pub use stream::Stream;
 pub struct Measure {
     /// Name (lower case, as in the netlist).
     pub name: String,
-    /// Unit of the value: `V`, `A`, `W`, `Ohm`, the same with `*s`, `s`, `%`, or `-` (expression
-    /// without one of these units).
+    /// Unit of the value: `V`, `A`, `W`, `Ohm`, the same with `*s`, `s`, `%`, `dB`, `bit`, or `-`
+    /// (expression without one of these units).
     pub unit: String,
     /// Netlist line of the `.meas`.
     pub line: usize,
@@ -62,7 +65,7 @@ pub struct SignalRef {
 
 impl Measure {
     /// The function of the `.meas` line: `max`, `min`, `avg`, `rms`, `pp`, `integ`, `find`,
-    /// `trig/targ`, `duty`, `i_step` or `i_peak`.
+    /// `trig/targ`, `duty`, `i_step`, `i_peak`, `thd`, `snr`, `sinad`, `sfdr` or `enob`.
     #[must_use]
     pub fn function(&self) -> &'static str {
         match &self.spec {
@@ -79,6 +82,7 @@ impl Measure {
             Spec::Trig { .. } => "trig/targ",
             Spec::Duty { .. } => "duty",
             Spec::Step { .. } => "i_step",
+            Spec::Spectrum { figure, .. } => figure.name(),
         }
     }
 
@@ -107,7 +111,8 @@ impl Measure {
             Spec::Stat { sig, .. }
             | Spec::Find { sig, .. }
             | Spec::Duty { sig, .. }
-            | Spec::Step { sig, .. } => vec![sig],
+            | Spec::Step { sig, .. }
+            | Spec::Spectrum { sig, .. } => vec![sig],
             Spec::Trig { trig, targ, .. } => vec![&trig.sig, &targ.sig],
         };
         // The signals of an expression, not the expression (LoHuWiKa#220).
@@ -192,7 +197,8 @@ pub struct Outcome {
 
 impl Outcome {
     /// Code and text of a measurement that is an error, not only undefined (LoHuWiKa#220):
-    /// `E0530`, `.meas <name>: division by zero at t=<s>`.
+    /// `E0530`, `.meas <name>: division by zero at t=<s>`; of a spectrum `E1005`, `E1030`,
+    /// `E1031`.
     #[must_use]
     pub fn error(&self) -> Option<(&str, String)> {
         let (code, text) = self.reason.as_deref()?.split_once(": ")?;
@@ -290,6 +296,12 @@ pub(crate) enum Spec {
         at: f64,
         span: f64,
     },
+    /// Figure of the spectrum (LoHuWiKa#060).
+    Spectrum {
+        figure: Figure,
+        sig: Sig,
+        setup: Setup,
+    },
 }
 
 impl Spec {
@@ -299,7 +311,8 @@ impl Spec {
             Spec::Stat { sig, .. }
             | Spec::Find { sig, .. }
             | Spec::Duty { sig, .. }
-            | Spec::Step { sig, .. } => vec![sig],
+            | Spec::Step { sig, .. }
+            | Spec::Spectrum { sig, .. } => vec![sig],
             Spec::Trig { trig, targ, .. } => vec![&mut trig.sig, &mut targ.sig],
         };
         let mut out = Vec::new();
@@ -320,7 +333,7 @@ impl Spec {
         let (sig, from, to) = match self {
             Spec::Stat { sig, from, to, .. } => (sig, *from, *to),
             Spec::Find { sig, at } => (sig, *at, *at),
-            Spec::Trig { .. } | Spec::Duty { .. } | Spec::Step { .. } => return None,
+            _ => return None,
         };
         match &sig.probe {
             Probe::Formula(f) => Some((f, formula::ZeroSearch::new(from, to))),
@@ -399,6 +412,10 @@ fn compute(spec: &Spec, r: &SimResult) -> Result<(f64, Option<f64>), String> {
             let c = curve(&sig.probe, r);
             let mean = |from: f64, to: f64| stat(Stat::Avg, &window(&c, from, to), to - from);
             Ok((mean(*at, at + span) - mean(at - span, *at), Some(*at)))
+        }
+        Spec::Spectrum { figure, sig, setup } => {
+            let s = fft::spectrum(&curve(&sig.probe, r), setup)?;
+            Ok((figure.of(&s), None))
         }
         Spec::Duty { sig, val, from, to } => {
             let w = window(&curve(&sig.probe, r), *from, *to);

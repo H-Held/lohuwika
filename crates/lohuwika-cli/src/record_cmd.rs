@@ -108,6 +108,11 @@ pub(crate) fn simulate(
     timing: &mut timing::Timing,
     err: &mut dyn Write,
 ) -> RunOutcome {
+    if let Some(f) = simulation.ffts.first() {
+        let d = f.needs_rows();
+        let _ = writeln!(err, "{}", d.format());
+        return RunOutcome::failed(vec![report::diagnostic(&d)]);
+    }
     let begin = Instant::now();
     let mut warning = String::new();
     let measured = run(simulation, &mut warning);
