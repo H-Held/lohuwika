@@ -1,10 +1,10 @@
 # 195 - Recording only the signals of the checks, and a time window
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (column choice exists in 165, window new)
 - Task: none
 - Requested by: Dennis (2026-12-18, performance order: resources, recording, parallel runs)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/195-record-checks-window
 - Merge into: dev

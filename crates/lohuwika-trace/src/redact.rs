@@ -117,7 +117,9 @@ fn shorten_home(text: &str, home: &str) -> String {
         out.push_str(&text[done..pos]);
         done = end;
         let next = text[end..].chars().next();
-        if continues_path(&text[..pos]) || next.is_some_and(is_name_char) {
+        // Full stops belong to a name only if the name goes on after them (LoHuWiKa#249).
+        let name = text[end..].trim_start_matches('.').chars().next();
+        if continues_path(&text[..pos]) || name.is_some_and(is_name_char) {
             out.push_str(home);
         } else {
             out.push('~');
@@ -253,6 +255,28 @@ mod tests {
         }
         let w = Redactor::new(Some(r"C:\Users\al"));
         assert_eq!(w.text(r"\\?\C:\Users\al\x"), r"\\?\~/x");
+    }
+
+    // LoHuWiKa#249 C1, C2.
+    #[test]
+    fn home_before_a_full_stop_is_shortened() {
+        let r = Redactor::new(Some("/home/al"));
+        for (text, want) in [
+            ("cannot open /home/al.", "cannot open ~."),
+            ("in /home/al. Next", "in ~. Next"),
+            ("(/home/al...)", "(~...)"),
+            ("/home/al./x", "~./x"),
+        ] {
+            assert_eq!(r.text(text), want);
+        }
+        for text in [
+            "/home/al.old/x",
+            "/home/al..old",
+            "/home/al.7",
+            "/home/al.-",
+        ] {
+            assert_eq!(r.text(text), text);
+        }
     }
 
     // LoHuWiKa#087 C4.
