@@ -956,6 +956,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         threads,
         max_ram: step_ram(),
         timing: show_timing,
+        reuse: step_cmd::Reuse::default(),
     };
     if mc.is_some() || wc {
         let what = if wc { "--wc" } else { "--mc" };
