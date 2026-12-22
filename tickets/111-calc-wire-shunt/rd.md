@@ -1,6 +1,6 @@
 # 111 - More calculators: wire cross-section, shunt, inductor ripple, decoupling
 
-- Status: blocked
+- Status: ready
 - Difficulty: medium (formulas with sources, follows the pattern of 069)
 - Task: none
 - Requested by: Henry
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/111-calc-wire-shunt
 - Merge into: dev
-- Needs: 069 (`lohuwika calc` framework and value parser on `dev`)
+- Needs: none (069 done)
 - Related: 068 (IPC-2221 trace width), 098 (shunt with power monitor)
 - Decision: none
 - Version impact: Y
