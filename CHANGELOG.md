@@ -7,6 +7,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout crossings`: crossings and near-collisions of straight connections between the
+  pads, to compare placements. New error E0730 (LoHuWiKa#035). (Y)
 - `lohuwika layout dc --ipc-check [--delta-t <K>] [--strict]`: every track width against
   IPC-2221 with the current of the solution. New error E0960, exit 3 with `--strict`
   (LoHuWiKa#068). (Y)

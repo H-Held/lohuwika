@@ -91,7 +91,8 @@ const USAGE_TEXT: &str = "Usage:
                                    open, short and drift of every part, one at a time:
                                    which fault breaks which .check (docs/api/robust.md)
   lohuwika layout <tool> <board.kicad_pcb> [options]
-                                   analyse a saved KiCad 10 board (tools: info, dc, field)
+                                   analyse a saved KiCad 10 board (tools: info, dc, field,
+                                   crossings)
   lohuwika report <project|netlist|folder> --pdf <file> [options]
                                    PDF report of the check results (docs/api/report.md)
   lohuwika report <project|netlist|folder> --list-checks
