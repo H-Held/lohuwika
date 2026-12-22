@@ -150,9 +150,14 @@ fn load(path: &str, err: &mut dyn Write) -> Result<Loaded, i32> {
     }
 }
 
-/// Write the page of `--html`; the error is printed (LoHuWiKa#075).
-fn write_page(path: &str, page: &str, err: &mut dyn Write) -> Result<(), i32> {
-    std::fs::write(path, page).map_err(|e| {
+/// Write the page of `--html`, if given; the error is printed (LoHuWiKa#075).
+fn write_page(
+    to: Option<&str>,
+    page: impl FnOnce() -> String,
+    err: &mut dyn Write,
+) -> Result<(), i32> {
+    let Some(path) = to else { return Ok(()) };
+    std::fs::write(path, page()).map_err(|e| {
         let _ = writeln!(err, "lohuwika: error E1013: cannot write {path}: {e}");
         EXIT_INPUT
     })
@@ -209,10 +214,8 @@ pub(crate) fn trace_command(args: &[String], out: &mut dyn Write, err: &mut dyn 
             Err(code) => return code,
         };
         let s = stats::stats(&loaded);
-        if let Some(to) = html_to {
-            if let Err(code) = write_page(to, &html::stats_page(&s, &loaded), err) {
-                return code;
-            }
+        if let Err(code) = write_page(html_to, || html::stats_page(&s, &loaded), err) {
+            return code;
         }
         let _ = if json {
             writeln!(out, "{:#}", s.to_json(&loaded))
@@ -234,10 +237,8 @@ pub(crate) fn trace_command(args: &[String], out: &mut dyn Write, err: &mut dyn 
         Err(code) => return code,
     };
     let changes = stats::compare(&old, &new);
-    if let Some(to) = html_to {
-        if let Err(code) = write_page(to, &html::compare_page(&changes, fail_above), err) {
-            return code;
-        }
+    if let Err(code) = write_page(html_to, || html::compare_page(&changes, fail_above), err) {
+        return code;
     }
     let _ = if json {
         writeln!(out, "{:#}", stats::compare_json(&changes))
