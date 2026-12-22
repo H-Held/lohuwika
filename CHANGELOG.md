@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika run --record checks` writes only the signals of the `.meas` lines, `--window <t1>,<t2>`
+  only the rows of a time window; the rest needs no memory. `--format bin` works with `.step`,
+  `--mc` and `--wc`. New errors E1071, E1072. New in the crates: `Table::keeping`,
+  `Measure::columns`, `Simulation::shown_columns`, `PartView::columns` (LoHuWiKa#195). (Y)
 - Part ratings: `vmax=`, `imax=`, `pmax=`, `pavg=` on R, C, L, D, Q, M, V, I and the table
   `[ratings]` of library parts; `lohuwika run` prints every exceeded limit with its worst value
   and time. Option `--ratings warn|strict|off`, `strict` gives exit 3. New errors E1090, E1091.

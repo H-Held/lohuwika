@@ -82,6 +82,10 @@ pub(crate) struct Output {
     pub thin: Option<f64>,
     /// `--save` and `.save`: columns to write, time first; `None`: all.
     pub save: Option<Vec<usize>>,
+    /// `--window` (LoHuWiKa#195): first and last time to write.
+    pub window: Option<(f64, f64)>,
+    /// Column names when the table has its own columns; `None`: from its result.
+    pub head: Option<Vec<String>>,
     /// Key and result text of the run (LoHuWiKa#166), version 2 only.
     pub extra: Option<String>,
 }
@@ -93,6 +97,8 @@ impl Default for Output {
             digits: 17,
             thin: None,
             save: None,
+            window: None,
+            head: None,
             extra: None,
         }
     }
@@ -114,6 +120,8 @@ pub(crate) fn write(
     out: &mut dyn Write,
 ) -> io::Result<Written> {
     let all = table.columns().max(1);
+    let (from, end) = output.window.unwrap_or((start, f64::INFINITY));
+    let start = start.max(from);
     let full_head = header(&table.result.nodes, &table.result.currents);
     // A table that kept only some columns has them already; else they are chosen here.
     let keep = table
@@ -123,6 +131,10 @@ pub(crate) fn write(
         .flatten();
     let named = table.kept().or(keep);
     let (head, columns) = match named {
+        _ if output.head.is_some() => {
+            let names = output.head.as_deref().unwrap_or_default();
+            (format!("{}\n", names.join(",")), names.len())
+        }
         Some(named) => {
             let names: Vec<&str> = full_head.trim_end().split(',').collect();
             let picked: Vec<&str> = named
@@ -138,7 +150,7 @@ pub(crate) fn write(
         // Largest magnitude of every written column, for the tolerance.
         let mut top = vec![0.0_f64; columns];
         for b in table.blocks() {
-            for r in chosen(after_start(b, all, start), all, keep).chunks_exact(columns) {
+            for r in chosen(inside(b, all, start, end), all, keep).chunks_exact(columns) {
                 for (t, v) in top.iter_mut().zip(r) {
                     if v.is_finite() {
                         *t = t.max(v.abs());
@@ -194,7 +206,7 @@ pub(crate) fn write(
     };
     let mut written = Written::default();
     for b in table.blocks() {
-        let b = chosen(after_start(b, all, start), all, keep);
+        let b = chosen(inside(b, all, start, end), all, keep);
         written.before += b.len() / columns;
         let b = match &mut thinner {
             None => b,
@@ -212,14 +224,42 @@ pub(crate) fn write(
     Ok(written)
 }
 
-/// Rows from time `start` on: the times ascend, so whole blocks and the beginning of one
-/// block are left out.
-fn after_start(b: Cow<'_, [f64]>, all: usize, start: f64) -> Cow<'_, [f64]> {
+/// The rows and columns that [`write`] would write, with their names, as a table of its own
+/// (LoHuWiKa#195: many runs in one binary file).
+pub(crate) fn part(table: &Table, start: f64, output: &Output) -> (Vec<String>, Table) {
+    let (from, end) = output.window.unwrap_or((start, f64::INFINITY));
+    let all = table.columns().max(1);
+    let named = table.kept().or(output.save.as_deref());
+    let head = output.head.clone().unwrap_or_else(|| {
+        let full = header(&table.result.nodes, &table.result.currents);
+        let names: Vec<&str> = full.trim_end().split(',').collect();
+        match named {
+            Some(named) => named.iter().map(|&k| names[k].to_owned()).collect(),
+            None => names.into_iter().map(str::to_owned).collect(),
+        }
+    });
+    let keep = table.kept().is_none().then_some(output.save.as_deref());
+    let mut out = Table::default();
+    for b in table.blocks() {
+        let rows = chosen(inside(b, all, start.max(from), end), all, keep.flatten());
+        for row in rows.chunks_exact(head.len()) {
+            out.push_row(row);
+        }
+    }
+    (head, out)
+}
+
+/// Rows from time `start` to `end`: the times ascend, so whole blocks and the beginning and
+/// the end of one block are left out.
+fn inside(b: Cow<'_, [f64]>, all: usize, start: f64, end: f64) -> Cow<'_, [f64]> {
     let early = b.chunks_exact(all).take_while(|r| r[0] < start).count();
+    let late = b.chunks_exact(all).rev().take_while(|r| r[0] > end).count();
+    let (first, last) = (early * all, (b.len() - late * all).max(early * all));
     match b {
-        Cow::Borrowed(s) => Cow::Borrowed(&s[early * all..]),
+        Cow::Borrowed(s) => Cow::Borrowed(&s[first..last]),
         Cow::Owned(mut v) => {
-            v.drain(..early * all);
+            v.truncate(last);
+            v.drain(..first);
             Cow::Owned(v)
         }
     }
