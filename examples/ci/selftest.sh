@@ -74,6 +74,16 @@ check same-name 1 "lohuwika-action: two netlists named 'rc'" -- LOHUWIKA_BINARY=
   LOHUWIKA_NETLISTS="$tmp/d1/*.cir $tmp/d2/*.cir" LOHUWIKA_REPORT_DIR="$tmp/r7"
 test ! -e "$tmp/r7"
 
+# Report names (LoHuWiKa#093): the extension is cut from the file name, not from the path.
+mkdir -p "$tmp/n/a.b" "$tmp/n/x"
+for n in a.b/net a.b/other x/rc.v2.cir x/.cir; do cp examples/ci/pass/rc.cir "$tmp/n/$n"; done
+check names 0 "4 netlists, 0 failed" -- LOHUWIKA_BINARY="$bin" \
+  LOHUWIKA_NETLISTS="$tmp/n/a.b/net $tmp/n/a.b/other $tmp/n/x/rc.v2.cir $tmp/n/x/.cir" \
+  LOHUWIKA_REPORT_DIR="$tmp/r11"
+for n in net other rc.v2 .cir; do
+  for e in csv xml json; do test -s "$tmp/r11/$n.$e" || { echo "selftest names: no $n.$e" >&2; exit 1; }; done
+done
+
 # Input netlists empty.
 check no-input 1 "lohuwika-action: input netlists is required" -- LOHUWIKA_BINARY="$bin" \
   LOHUWIKA_NETLISTS= LOHUWIKA_REPORT_DIR="$tmp/r8"

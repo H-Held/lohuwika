@@ -13,6 +13,7 @@
 //! // Recorded when `call` is dropped; with `Trace::off()` nothing happens.
 //! ```
 
+pub mod html;
 pub mod redact;
 pub mod stats;
 pub mod time;
