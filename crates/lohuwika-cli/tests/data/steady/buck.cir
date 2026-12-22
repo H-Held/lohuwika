@@ -1,0 +1,16 @@
+Buck converter 12 V to 5 V, 100 kHz, open loop (LoHuWiKa#018)
+* The capacitance of the diode and the snubber take the current of L1 between switch and diode.
+* Start from 0 V: L1 and C1 with the load settle without ringing (Q = 0.7).
+VIN vin 0 12
+VG gate 0 PULSE(0 5 0 20n 20n 4.3u 10u)
+S1 vin sw gate 0 swi
+.model swi SW(Ron=10m Roff=1Meg Vt=2.5 Vh=0.5)
+D1 0 sw dsch
+.model dsch D(Is=1u N=1.05 Rs=5m Cjo=300p)
+RS sw sn 5
+CS sn 0 1n
+L1 sw out 47u
+C1 out 0 22u
+R1 out 0 1
+.tran 200n 2m 0 200n UIC
+.end

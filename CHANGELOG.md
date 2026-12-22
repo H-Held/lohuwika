@@ -12,6 +12,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
   `Footprint::value`, `Footprint::net_ties` ([docs/layout/kelvin.md](docs/layout/kelvin.md),
   LoHuWiKa#085). (Y)
+- `lohuwika run --steady <signal>|auto` tells when a circuit has settled and repeats its cycle, with the
+  period; `--steady-stop` ends the run there. Options `--steady-tol`, `--steady-abstol`,
+  `--steady-cycles`, `--steady-extra-cycles`. New codes E0320, E0321, W0320. New in the crates: module
+  `pattern`, `Settings::pattern`, `SimResult::pattern`, `RowSink::done`
+  ([docs/api/steady.md](docs/api/steady.md), LoHuWiKa#018). (Y)
 - Parts of kind `load` without a state machine run: branches with fixed value, curve or formula for
   current, resistance and power, curves from CSV files in every expression, a result column
   `s(<instance>.<branch>)` per branch. `library-test` runs `generic_led_strip` and

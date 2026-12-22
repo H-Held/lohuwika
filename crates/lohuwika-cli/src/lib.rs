@@ -42,6 +42,7 @@ mod report;
 mod robust_cmd;
 mod room;
 mod route_cmd;
+mod steady_cmd;
 mod step_cmd;
 mod table_file;
 mod test_cmd;
@@ -52,6 +53,7 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::time::Instant;
 
+use lohuwika_core::pattern::PatternSettings;
 use lohuwika_core::sim::circuit::table::OUT_OF_ROOM;
 use lohuwika_core::sim::circuit::Table;
 use lohuwika_spice::import::{build_simulation, ImportOptions};
@@ -161,6 +163,17 @@ Options of run:
                         with all (default: all; docs/api/measurements.md)
   --window <t1>,<t2>    write only rows from time t1 to t2; measurements still see the
                         whole run (docs/api/table-file.md)
+  --steady <signal>|auto
+                        tell when the circuit has settled and repeats its cycle, with the
+                        period, as one line on standard error; the signal, e.g. v(out),
+                        gives the edges, auto: the node with the most. Values do not
+                        change (docs/api/steady.md)
+  --steady-tol <rel>    largest change from cycle to cycle (default: 1e-3)
+  --steady-abstol <x>   added to it, in V or A (default: 1e-6)
+  --steady-cycles <n>   cycles in a row within the tolerance, n >= 2 (default: 3)
+  --steady-stop         end the run when settled
+  --steady-extra-cycles <n>
+                        with --steady-stop: n more cycles first (default: 0)
   --ratings warn|strict|off
                         limits of parts (vmax=, imax=, pmax=, pavg= on R, C, L, D, Q, M,
                         V, I; [ratings] of library parts): default and warn print a table
@@ -529,6 +542,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut format_given = false;
     let mut ratings = Ratings::Unset;
     let mut report_signals = Vec::new();
+    let mut steady = steady_cmd::Steady::default();
     let mut k = 0;
     while k < args.len() {
         let a = args[k].as_str();
@@ -743,6 +757,11 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                     )
                 }
             }
+        } else if let Some(taken) = steady.option(a, args.get(k + 1)) {
+            match taken {
+                Ok(value) => k += usize::from(value),
+                Err(wrong) => return wrong.print(err),
+            }
         } else if a.starts_with('-') {
             return usage_error(err, &format!("unknown option '{a}'"));
         } else if netlist.is_empty() {
@@ -754,6 +773,21 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     }
     if netlist.is_empty() {
         return usage_error(err, "run needs a netlist file");
+    }
+    let pattern = match steady.settings() {
+        Ok(s) => s,
+        Err(wrong) => return wrong.print(err),
+    };
+    if steady.given() {
+        // Other loops, or no run at all.
+        let given = [
+            (!cosim.config.is_empty(), "--cosim"),
+            (!cosim.power.is_empty(), "--power"),
+            (reuse.is_some(), "--reuse"),
+        ];
+        if let Some(option) = record_cmd::conflict(&given) {
+            return usage_error(err, &format!("--steady cannot be used with {option}"));
+        }
     }
     let record_none = record == record_cmd::Record::None;
     if record_none {
@@ -810,6 +844,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         (!fft_out.is_empty(), "--fft-out"),
         (!reports.is_empty(), "--report"),
         (written.thin.is_some(), "--thin"),
+        (steady.given(), "--steady"),
     ];
     let conflict = other.iter().find(|(given, _)| *given).map(|(_, o)| *o);
     if mc.is_some() && wc {
@@ -941,6 +976,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             choice,
             ratings,
             fft_out,
+            steady: pattern,
         },
         &cosim,
         &libraries,
@@ -1070,6 +1106,8 @@ struct Written {
     ratings: Ratings,
     /// `--fft-out` (LoHuWiKa#060); empty: not given.
     fft_out: String,
+    /// `--steady` and its options (LoHuWiKa#018).
+    steady: Option<PatternSettings>,
 }
 
 /// Columns of `--save` (or else `.save`) in the result table, time first and then in table
@@ -1211,6 +1249,7 @@ fn simulate(
         }
     }
     simulation.settings.max_steps = max_steps;
+    simulation.settings.pattern.clone_from(&written.steady);
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
@@ -1248,6 +1287,20 @@ fn simulate(
             code: report::usage_code(err, html_report::UNKNOWN, &text),
             ..RunOutcome::error(html_report::UNKNOWN, text)
         };
+    }
+    let steady = simulation.settings.pattern.clone();
+    if let Some(s) = &steady {
+        if !simulation.transient {
+            let text = "--steady needs a .tran analysis".to_owned();
+            return RunOutcome {
+                code: usage_error(err, &text),
+                ..RunOutcome::error(report::INPUT, text)
+            };
+        }
+        if let Err((code, text)) = steady_cmd::check(&simulation.circuit, s) {
+            let _ = writeln!(err, "lohuwika: error {code}: {text}");
+            return RunOutcome::error(code, text);
+        }
     }
     let record_none = written.choice.record == record_cmd::Record::None;
     if let Some(fast) = simulation.settings.fast.filter(|_| simulation.transient) {
@@ -1388,7 +1441,12 @@ fn simulate(
     simulation.settings.max_ram = written.max_ram.or(sidecar.max_ram).flatten();
     timing.max_ram = simulation.settings.max_ram;
     let solver_only = cosim.config.is_empty() && power.is_empty() && simulation.transient;
-    let want_cache = written.cache.unwrap_or(sidecar.cache) && simulation.transient;
+    let mut want_cache = written.cache.unwrap_or(sidecar.cache) && simulation.transient;
+    if want_cache && steady.is_some() {
+        // A stored result has no report of the detection.
+        let _ = writeln!(err, "cache: off for --steady");
+        want_cache = false;
+    }
     if want_cache && !solver_only {
         let what = if cosim.config.is_empty() {
             "--power"
@@ -1591,6 +1649,7 @@ fn simulate(
         timing.samples = result.samples.len();
     }
     timing.counters(&result);
+    steady_cmd::print(result.pattern.as_deref(), steady.as_ref(), err);
     let (outcomes, violations) = match seen {
         Some((outcomes, violations)) => (Some(outcomes), violations),
         None => {
