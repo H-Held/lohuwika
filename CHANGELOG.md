@@ -12,6 +12,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
   `Footprint::value`, `Footprint::net_ties` ([docs/layout/kelvin.md](docs/layout/kelvin.md),
   LoHuWiKa#085). (Y)
+- Parts of kind `load` without a state machine run: branches with fixed value, curve or formula for
+  current, resistance and power, curves from CSV files in every expression, a result column
+  `s(<instance>.<branch>)` per branch. `library-test` runs `generic_led_strip` and
+  `generic_load_custom`. Docs: [docs/api/library.md](docs/api/library.md#loads-and-curves)
+  (LoHuWiKa#011). (Y)
 - Part format 0.2: signals with `tau` take `min` and `max`, limits of the low-pass state
   ([library/SPEC.md](library/SPEC.md#94-signals-modelsignals)). `generic_opamp` 0.3.0 uses them: after
   an overdrive the output is linear again within microseconds, before it took up to 100 ms. Results

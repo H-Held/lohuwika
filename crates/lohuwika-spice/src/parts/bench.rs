@@ -18,16 +18,19 @@ use lohuwika_core::sim::circuit::{Circuit, OpOutcome, Settings, WavePoint, Wavef
 use lohuwika_libformat::csv::load_csv;
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::def::{
-    AnalysisDef, ElementKind, ExpectDef, ExpectedDef, ModelKind, NodeList, PartDef, RawValue,
-    StimulusWave, TestDef,
+    AnalysisDef, ElementKind, ExpectDef, ExpectedDef, NodeList, PartDef, RawValue, StimulusWave,
+    TestDef,
 };
 use lohuwika_libformat::util::fmt_g;
 
 use super::build::{join, Builder};
-use super::expand::{at, currents_used, Call, Expander, Item, ItemKind};
+use super::expand::{
+    at, currents_used, curves, not_simulated, Call, Expander, Item, ItemKind, CURVE_RANGE,
+};
 use super::expr::{self, Current, Scope};
 use super::instance::{is_part, Given};
 use super::library::{PartError, PartFile, PartLibrary, Place};
+use super::limits::{LimitCheck, PartLimit};
 use crate::expr::{compile, evaluate, CompileOptions, ControlKind, Tape};
 use crate::import::{step_control, NetGraph};
 use crate::netlist::SourceLoc;
@@ -44,8 +47,13 @@ const MAX_SWEEP: f64 = 100_000.0;
 pub enum Outcome {
     /// Every expectation holds.
     Pass,
-    /// The model kind is not simulated yet; the word is the kind.
-    Skip(&'static str),
+    /// The part is not simulated yet.
+    Skip {
+        /// What is missing.
+        what: &'static str,
+        /// Ticket that adds it.
+        ticket: &'static str,
+    },
     /// The part has no `[[tests]]`.
     NoTests,
     /// What is wrong: expectations not met, or errors of the part.
@@ -84,8 +92,8 @@ fn part_tests(library: &PartLibrary, file: &PartFile) -> Vec<TestResult> {
     let Some(def) = &file.def else {
         return vec![line("", Outcome::Fail(file.errors.clone()))];
     };
-    if matches!(def.model.kind, ModelKind::Load | ModelKind::NoiseSource) {
-        return vec![line("", Outcome::Skip(def.model.kind.name()))];
+    if let Some((what, ticket)) = not_simulated(def) {
+        return vec![line("", Outcome::Skip { what, ticket })];
     }
     if def.tests.is_empty() {
         return vec![line("", Outcome::NoTests)];
@@ -251,7 +259,8 @@ impl<'a> Bench<'a> {
                 }
             }
             AnalysisDef::Tran { stop, step } => {
-                let circuit = self.circuit(None, probes)?;
+                let (circuit, ranges) = self.circuit(None, probes)?;
+                let mut check = LimitCheck::new(&ranges, &circuit);
                 let mut s = Settings {
                     stop: *stop,
                     max_step: step.unwrap_or(stop / 50.0),
@@ -269,12 +278,18 @@ impl<'a> Bench<'a> {
                 let amps = names(&r.currents);
                 for sample in &r.samples {
                     x.push(sample.time);
+                    if !ranges.is_empty() {
+                        let mut row = vec![sample.time];
+                        row.extend(sample.volts.iter().skip(1).chain(&sample.amps));
+                        check.row(&row);
+                    }
                     let node = |n: &str| volts.get(circuit.canonical(n)).map(|&k| sample.volts[k]);
                     let amp = |n: &str| amps.get(n).map(|&k| sample.amps[k]);
                     for ((_, p), y) in probes.iter().zip(&mut y) {
                         y.push(value(p, node, amp, sample.time));
                     }
                 }
+                self.in_range(check)?;
             }
         }
         Ok(y.into_iter().map(|y| Curve { x: x.clone(), y }).collect())
@@ -287,7 +302,7 @@ impl<'a> Bench<'a> {
         probes: &[(&ExpectDef, Probe)],
         y: &mut [Vec<f64>],
     ) -> Result<(), Vec<PartError>> {
-        let circuit = self.circuit(sweep, probes)?;
+        let (circuit, ranges) = self.circuit(sweep, probes)?;
         let mut s = Settings::default();
         step_control(&mut s, true);
         let op = match circuit.operating_point(&s) {
@@ -297,6 +312,9 @@ impl<'a> Bench<'a> {
             }
             Err(e) => return Err(self.broken(&format!("simulation failed: {}", e.message()))),
         };
+        let mut check = LimitCheck::new(&ranges, &circuit);
+        check.operating_point(&op);
+        self.in_range(check)?;
         let volts: BTreeMap<&str, f64> =
             op.voltages.iter().map(|(n, v)| (n.as_str(), *v)).collect();
         let amps: BTreeMap<&str, f64> = op.currents.iter().map(|(n, v)| (n.as_str(), *v)).collect();
@@ -307,12 +325,26 @@ impl<'a> Bench<'a> {
         Ok(())
     }
 
-    /// Circuit of the bench, with the currents of the probes as `I()` columns.
+    /// Error when a curve with `extrapolation = "error"` was used outside of its points.
+    fn in_range(&self, check: LimitCheck<'_>) -> Result<(), Vec<PartError>> {
+        match check.finish().first() {
+            None => Ok(()),
+            Some(v) => Err(self.broken(&format!(
+                "{} used at {} {}, outside of its data",
+                v.name,
+                fmt_g(v.worst),
+                v.unit
+            ))),
+        }
+    }
+
+    /// Circuit of the bench, with the currents of the probes as `I()` columns, and the ranges
+    /// of the curves.
     fn circuit(
         &self,
         sweep: Option<(&str, f64)>,
         probes: &[(&ExpectDef, Probe)],
-    ) -> Result<Circuit, Vec<PartError>> {
+    ) -> Result<(Circuit, Vec<PartLimit>), Vec<PartError>> {
         let (def, test) = (self.def, self.test);
         let mut x = Expander::new(self.library);
         // The bench around the part: elements, stimuli and meters have no path.
@@ -393,6 +425,8 @@ impl<'a> Bench<'a> {
         };
         builder.add(&x.plan)?;
         let meters = builder.meters;
+        let mut ranges = builder.limits;
+        ranges.retain(|l| l.name.starts_with(CURVE_RANGE));
         // An open pin or an isolated part of the bench has no defined potential otherwise.
         for pin in &def.pins {
             graph.touch(&self.scope.nodes[pin], &SourceLoc::default());
@@ -412,7 +446,7 @@ impl<'a> Bench<'a> {
                 }
             }
         }
-        Ok(circuit)
+        Ok((circuit, ranges))
     }
 
     /// Compare one probe with its expectation.
@@ -546,7 +580,10 @@ fn value(
 ///
 /// Bench nets are written `n(<node>)`: a pin called `gnd` is not the ground of the circuit.
 fn scope(def: &PartDef, test: &TestDef) -> Scope {
-    let mut s = Scope::default();
+    let mut s = Scope {
+        curves: curves(def),
+        ..Scope::default()
+    };
     let mut nodes: BTreeSet<&String> = def.pins.iter().collect();
     nodes.extend(test.stimuli.iter().flat_map(|t| &t.nodes));
     for e in &test.elements {
