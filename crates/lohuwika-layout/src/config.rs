@@ -48,6 +48,25 @@ pub struct Config {
     pub field: FieldConfig,
     /// `[crossings]`, `[[crossings.class]]` (LoHuWiKa#035).
     pub crossings: CrossingsConfig,
+    /// `[[kelvin]]` (LoHuWiKa#085).
+    pub kelvin: Vec<KelvinShunt>,
+}
+
+/// `[[kelvin]]`: a current shunt, its sense connection and the limits.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KelvinShunt {
+    pub name: String,
+    pub shunt: String,
+    /// Pads where the sense signal starts, for example of the net ties.
+    pub sense: Option<[String; 2]>,
+    /// Pads of the measuring part.
+    pub meas: Option<[String; 2]>,
+    /// Largest distance of a tap from the edge middle, as a part of the edge length.
+    pub center_tol: f64,
+    pub max_gap_mm: f64,
+    pub max_length_diff_mm: f64,
+    pub max_pair_area_mm2: f64,
+    pub line: usize,
 }
 
 /// `[[crossings.class]]`: nets that need wider sticks. Both widths given: the larger one.
@@ -198,30 +217,34 @@ impl Config {
             dc: DcConfig::default(),
             field: FieldConfig::default(),
             crossings: CrossingsConfig::default(),
+            kelvin: Vec::new(),
         }
     }
 
     /// Entries of `tool`, limited to the members of `group` if given (E0703 for an unknown
     /// group).
     pub fn entries_for(&self, tool: &str, group: Option<&str>) -> Result<Vec<&Entry>, LayoutError> {
-        let members: Option<&Group> = match group {
-            Some(g) => Some(
-                self.groups
-                    .iter()
-                    .find(|x| x.name == g)
-                    .ok_or_else(|| LayoutError::input("E0703", format!("unknown group '{g}'")))?,
-            ),
-            None => None,
+        let of_tool = self.entries.iter().filter(|e| e.tool == tool);
+        self.in_group(of_tool, |e| &e.name, group)
+    }
+
+    /// `[[kelvin]]` entries, limited to the members of `group` like [`Config::entries_for`].
+    pub fn kelvin_for(&self, group: Option<&str>) -> Result<Vec<&KelvinShunt>, LayoutError> {
+        self.in_group(self.kelvin.iter(), |k| &k.name, group)
+    }
+
+    fn in_group<'a, T>(
+        &self,
+        items: impl Iterator<Item = &'a T>,
+        name: impl Fn(&T) -> &String,
+        group: Option<&str>,
+    ) -> Result<Vec<&'a T>, LayoutError> {
+        let Some(g) = group else {
+            return Ok(items.collect());
         };
-        Ok(self
-            .entries
-            .iter()
-            .filter(|e| e.tool == tool)
-            .filter(|e| match members {
-                Some(g) => g.members.contains(&e.name),
-                None => true,
-            })
-            .collect())
+        let group = self.groups.iter().find(|x| x.name == g);
+        let members = &group.ok_or_else(|| unknown("group", g))?.members;
+        Ok(items.filter(|i| members.contains(name(i))).collect())
     }
 
     /// Check every name against the board (R4, E0703).
@@ -267,7 +290,20 @@ impl Config {
                 }
             }
         }
-        let names: BTreeSet<&str> = self.entries.iter().map(|e| e.name.as_str()).collect();
+        for k in &self.kelvin {
+            if board.footprint(&k.shunt).is_none() {
+                return Err(unknown("ref", &k.shunt));
+            }
+            for p in k.sense.iter().chain(&k.meas).flatten() {
+                if board.pad(p).is_none() {
+                    return Err(unknown("pad", p));
+                }
+            }
+        }
+        let names = self.entries.iter().map(|e| e.name.as_str());
+        let names: BTreeSet<&str> = names
+            .chain(self.kelvin.iter().map(|k| k.name.as_str()))
+            .collect();
         for g in &self.groups {
             for m in &g.members {
                 if !names.contains(m.as_str()) {
@@ -446,6 +482,11 @@ pub fn load(explicit: Option<&Path>, board: &Path) -> Result<Config, LayoutError
             "crossings" => {
                 cfg.crossings = crossings(&path, table(&path, &top.value, "crossings")?)?
             }
+            "kelvin" => {
+                for t in tables(&path, &top.value, "kelvin")? {
+                    cfg.kelvin.push(kelvin(&path, t)?);
+                }
+            }
             "dc_source" | "dc_sink" => {
                 let source = top.key == "dc_source";
                 for t in tables(&path, &top.value, &top.key)? {
@@ -481,6 +522,7 @@ pub fn load(explicit: Option<&Path>, board: &Path) -> Result<Config, LayoutError
         .map(|e| (&e.name, e.line))
         .chain(cfg.groups.iter().map(|g| (&g.name, g.line)))
         .chain(cfg.crossings.classes.iter().map(|c| (&c.name, c.line)))
+        .chain(cfg.kelvin.iter().map(|k| (&k.name, k.line)))
         .chain(dc_names)
     {
         if !seen.insert(name.clone()) {
@@ -632,6 +674,49 @@ fn net_class(path: &Path, t: &Table) -> Result<NetClass, LayoutError> {
         current_a,
         line,
     })
+}
+
+/// One `[[kelvin]]` (E0741 for a wrong number of pads).
+fn kelvin(path: &Path, t: &Table) -> Result<KelvinShunt, LayoutError> {
+    let line = t.span.start.line;
+    let name = req_str(path, t, "name", line)?;
+    let pads = |key: &str| -> Result<Option<[String; 2]>, LayoutError> {
+        if t.get(key).is_none() {
+            return Ok(None);
+        }
+        let pads = <[String; 2]>::try_from(str_list(path, t, key)?);
+        pads.map(Some).map_err(|_| {
+            let what = format!("kelvin '{name}': {key} needs exactly 2 pads");
+            LayoutError::input("E0741", what)
+        })
+    };
+    let mut k = KelvinShunt {
+        shunt: req_str(path, t, "shunt", line)?,
+        sense: pads("sense")?,
+        meas: pads("meas")?,
+        center_tol: 0.15,
+        max_gap_mm: 1.0,
+        max_length_diff_mm: 2.0,
+        max_pair_area_mm2: 10.0,
+        line,
+        name: name.clone(),
+    };
+    for e in &t.entries {
+        let slot = match e.key.as_str() {
+            "name" | "shunt" | "sense" | "meas" => continue,
+            "center_tol" => &mut k.center_tol,
+            "max_gap_mm" => &mut k.max_gap_mm,
+            "max_length_diff_mm" => &mut k.max_length_diff_mm,
+            "max_pair_area_mm2" => &mut k.max_pair_area_mm2,
+            other => return Err(unknown_key(path, other, e.key_span.start.line)),
+        };
+        let ok = |v: &f64| v.is_finite() && *v > 0.0;
+        *slot = e.value.as_f64().filter(ok).ok_or_else(|| {
+            let what = format!("{} must be a number > 0", e.key);
+            invalid(path, e.key_span.start.line, &what)
+        })?;
+    }
+    Ok(k)
 }
 
 /// One `[[dc_source]]` (`source`) or `[[dc_sink]]`.
