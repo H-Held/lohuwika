@@ -56,7 +56,6 @@ counts.
 | 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | ready | expert | - | dev | none |
 | 085 | [Layout tool: Kelvin sense check for shunts (tap position, symmetry, sense pair)](085-layout-kelvin-sense/rd.md) | ready | hard | - | dev | none (032 done) |
 | 086 | [Kelvin sense error in percent from `layout dc` (shunts, voltage taps, feedback)](086-kelvin-error-dc/rd.md) | blocked | hard | - | dev | 085 (`[[kelvin]]` config and taps on `dev`) |
-| 087 | [Trace redaction: `Authorization` values and home paths inside other paths](087-trace-redaction-fixes/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 088 | [Trace record of the CLI matches what the command did](088-trace-cli-record-fields/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 089 | [Layout `--compare`: unchanged is `same`; all lists compared and cut](089-layout-compare-precision-lists/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 090 | [Layout `dc`: via inside a pad joins the layers](090-dc-via-in-pad/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
@@ -142,6 +141,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 214 done 2026-12-22: closed solutions of the 4 golden cases of TC-137-1 in `engine-golden/crosscheck/`.
 - 246 done 2026-12-22: cleanup, no bug. Merged since then: 215, 214.
 - 069 done 2026-12-22: `lohuwika calc`, IPC-2221 formula in `lohuwika-layout`. 068 can use it.
+- 087 done 2026-12-22.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
