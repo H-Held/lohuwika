@@ -6,7 +6,7 @@
 //! values are the bits of [`evaluate`](super::evaluate) on the kept samples: every number is
 //! computed with the same operations in the same order (window ends, folds, sums, crossings).
 //! `duty` needs the samples between the first and the last rise, and the last rise is known
-//! only at the end: refused (E1073).
+//! only at the end: refused (E1073). So are the figures of a spectrum.
 
 use super::formula::ZeroSearch;
 use super::{cross_time, outcome, Dir, Edge, Formula, Measure, Outcome, Probe, Spec, Stat};
@@ -58,12 +58,12 @@ impl Stream {
     /// included).
     ///
     /// # Errors
-    /// The first measurement that needs the whole run (`duty`): `E1073: .meas <name>: needs
+    /// The first measurement that needs the whole run (`duty`, `thd` and the like): `E1073: .meas <name>: needs
     /// the whole run, not with --record none` at its netlist line.
     pub fn new(measures: &[Measure], nodes: usize) -> Result<Self, Diagnostic> {
         if let Some(m) = measures
             .iter()
-            .find(|m| matches!(m.spec, Spec::Duty { .. }))
+            .find(|m| matches!(m.spec, Spec::Duty { .. } | Spec::Spectrum { .. }))
         {
             return Err(Diagnostic::new(
                 &m.loc,
@@ -206,7 +206,7 @@ impl Item {
                     after: mean(*at, at + span),
                 }
             }
-            Spec::Duty { .. } => unreachable!("refused by Stream::new"),
+            Spec::Duty { .. } | Spec::Spectrum { .. } => unreachable!("refused by Stream::new"),
         }
     }
 

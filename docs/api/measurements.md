@@ -45,9 +45,10 @@ with LoHuWiKa#065 and LoHuWiKa#064).
 | `.meas tran <name> duty <signal> val=<v> [from] [to]` | time above `val` in % between the first and the last rise through `val` (whole periods) | % |
 | `.meas tran <name> i_step i(<element>) at=<t> window=<w>` | mean current in `w` after `t` minus the mean in `w` before `t`: change after an event, negative for a drop | A |
 | `.meas tran <name> i_peak i(<element>) [from] [to]` | largest absolute current | A |
+| `.meas tran <name> thd\|snr\|sinad\|sfdr\|enob <signal> [from] [to] [n=<points>] [window=rect\|hann\|blackman] [fund=<f>]` | figure of the spectrum, see [fft.md](fft.md) | %, dB or bit |
 
 Function names for search: `max`, `min`, `avg`, `rms`, `pp`, `integ`, `find`,
-`trig`, `duty`, `i_step`, `i_peak`.
+`trig`, `duty`, `i_step`, `i_peak`, `thd`, `snr`, `sinad`, `sfdr`, `enob`.
 
 - Signals: `v(<net>)`, `v(<a>,<b>)` (= `v(a) − v(b)`), `i(<element>)`.
   Currents: the currents of the CSV (voltage sources, inductors, B sources,
@@ -98,7 +99,7 @@ r_dc  | 1000        | Ohm  | -   | -   | -
 - Division by zero at a time point the window uses (the points next to its ends included):
   E0530, no table, exit 1. Choose `from` and `to` so that the divisor is not 0. With `--mc` and
   `--wc` such a run counts as undefined.
-- `trig`/`targ`, `duty`, `i_step`, `i_peak` take only a signal.
+- `trig`/`targ`, `duty`, `i_step`, `i_peak` and the figures of the spectrum take only a signal.
 
 ## `.check`
 
@@ -133,9 +134,9 @@ grow with the simulated time (RC netlist, 2 s at 1 µs: 407 MB with the CSV,
 - Values: the same bits as a normal run (same operations in the same order).
 - Default `--record all`: every row, unchanged.
 - `.step`, `--mc`, `--wc`: only the step table or the statistics and yield.
-- Every function streams except `duty`: it needs the samples between the first
-  and the last rise, and the last rise is known only at the end. `duty` is
-  refused before the run (E1073). `find ... at=` late in the run and
+- Every function streams except `duty`, `thd`, `snr`, `sinad`, `sfdr` and `enob`: `duty` needs
+  the samples between the first and the last rise, and the last rise is known only at the end;
+  the others need the whole window. They are refused before the run (E1073). `find ... at=` late in the run and
   `trig`/`targ` over long spans work.
 - Not with `-o` (E1074), `--save`, `--format`, `--digits`, `--thin`,
   `--op-out`, `--cosim`, `--events`, `--power`, `--reuse` (usage error, exit
@@ -168,6 +169,7 @@ Netlist errors stop before the simulation; format
 | E1073 | `<file>:<line>: error E1073: .meas <name>: needs the whole run, not with --record none` (exit 1, nothing run) |
 | E1074 | `lohuwika: error E1074: --record none writes no file` (exit 2, nothing run, no file) |
 
-E1005 to E1009 are free for later measurement errors.
+E1005, E1030 and E1031 of the figures of the spectrum: [fft.md](fft.md). E1006 to E1009 are free
+for later measurement errors.
 
 See also: [CLI usage](../../README.md), [changelog](../../CHANGELOG.md).
