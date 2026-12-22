@@ -7,6 +7,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika trace stats|compare --html <file>`: the report as one HTML page with tables and bars.
+  New in the crate: `lohuwika_trace::html` (LoHuWiKa#075). (Y)
 - `lohuwika calc`: design calculators without a netlist (LoHuWiKa#069): `trace-width` and `via`
   (IPC-2221), `divider` (best pair of E12, E24, E96), `rc`, `led`. Values like `4k7`, `100n`.
   `--json`. Errors E1080 to E1082, exit 2 ([docs/api/calc.md](docs/api/calc.md)). (Y)
@@ -161,6 +163,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 - Trace log of the CLI: `detail` is the last `--detail`, a refused `--version x` is recorded as
   `usage`, `result_bytes` counts the bytes written also with `store_results` (LoHuWiKa#088). (Z)
+- `lohuwika run` no longer stops with `Newton iteration failed` where only more iterations are
+  missing (LoHuWiKa#169), e.g. a leakage current through a blocked LED string: before the
+  adaptive run gives up at the smallest step, that step gets one attempt with 200 Newton
+  iterations instead of 10. Runs that worked before keep their bits. (Z)
 - CI action: report name of a netlist without extension in a folder with a dot (`tests/a.b/net`
   gives `net.*`, before: `a.*` or a wrong "two netlists named" error) (LoHuWiKa#093). (Z)
 - `lohuwika layout dc` and `field`: a via inside a pad (via in pad, thermal vias) joins its

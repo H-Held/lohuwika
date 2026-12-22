@@ -139,3 +139,5 @@
 | 090 | Layout `dc`: a via inside a pad joins the layers; count of cells with two nets | done | 2026-12-22 | dev | [SUMMARY](090-dc-via-in-pad/SUMMARY.md) |
 | 093 | Action: report name of a netlist without extension in a dotted directory | done | 2026-12-22 | dev | [SUMMARY](093-action-report-name/SUMMARY.md) |
 | 088 | Trace record of the CLI matches what the command did | done | 2026-12-22 | dev | [SUMMARY](088-trace-cli-record-fields/SUMMARY.md) |
+| 075 | Trace log as HTML page (`lohuwika trace ... --html`) | done | 2026-12-22 | dev | [SUMMARY](075-trace-html-report/SUMMARY.md) |
+| 169 | Transient: Newton fails at t=0 with a current source on a diode string | done | 2026-12-22 | dev | [SUMMARY](169-newton-fail-t0-current-source-diode-string/SUMMARY.md) |

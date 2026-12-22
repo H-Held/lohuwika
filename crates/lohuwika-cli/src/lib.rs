@@ -114,10 +114,11 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika calc via --drill <mm> [--plating-um <um>] [--length-mm <mm>]
                                    design calculators, values like 4k7 or 100n; --json:
                                    one JSON line (docs/api/calc.md)
-  lohuwika trace stats <file|dir> [--json]
+  lohuwika trace stats <file|dir> [--json] [--html <file>]
                                    calls, answer sizes, times and errors per tool
-  lohuwika trace compare <old> <new> [--json] [--fail-above <percent>]
-                                   change of answer sizes per tool between two traces
+  lohuwika trace compare <old> <new> [--json] [--html <file>] [--fail-above <percent>]
+                                   change of answer sizes per tool between two traces;
+                                   --html: also write the report as an HTML page
   lohuwika --version [--json]        print the version; --json: version, api, protocol
                                    and library format as JSON (docs/api/VERSION.md)
   lohuwika --help                    print this help
