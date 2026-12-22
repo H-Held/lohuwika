@@ -8,9 +8,11 @@ Paths below start at the repository root. lohuwika-eda maps paths and branches i
 its own `AGENTS.md`. "Henry" = project owner, GitHub `H-Held`.
 
 Contents: [Caveman style](#caveman-style) · [Branches](#branches) ·
-[Session start](#session-start) · [Ticket lock](#ticket-lock) ·
-[Progress](#progress) · [Merge](#merge) · [Assume or ask](#assume-or-ask-henry) ·
-[Tests](#tests) · [Test manipulation](#test-manipulation-is-forbidden) ·
+[Session start](#session-start) · [Parallel work](#parallel-work) ·
+[Ticket lock](#ticket-lock) · [Progress](#progress) · [Merge](#merge) ·
+[Cleanup ticket](#cleanup-ticket) · [Assume or ask](#assume-or-ask-henry) ·
+[Dennis's AI](#denniss-ai) · [Tests](#tests) ·
+[Test manipulation](#test-manipulation-is-forbidden) ·
 [Protected files](#protected-files) · [Versions](#versions)
 
 ## Caveman style
@@ -92,6 +94,13 @@ session. For files the person must say so explicitly.
 Henry's AI also does this: fetch all repositories, discuss open decisions with
 Henry, show him changes to [protected files](#protected-files).
 
+## Parallel work
+
+Mandatory (Henry, 2026-12-11). Work tickets in parallel wherever `Needs` allow,
+in all four repositories at the same time: one agent per ready ticket, each in
+its own worktree, teams for large tickets. Never wait for an unrelated ticket.
+Locks still decide who works on a ticket.
+
 ## Ticket lock
 
 **Place:** `tickets/NNN-slug/LOCK.md` on `dev`. This file decides. Board and
@@ -156,7 +165,9 @@ deletes a lock. Violations stay visible in the history.
   paths. Repositories are public or planned as public. Required author and
   sign-off data in commits and existing legal files are not affected.
 
-Existing local `handoff/` files: leave untouched. No new ones.
+Local `handoff/` files from earlier sessions (not committed): read them if they
+exist, leave them untouched. No new ones. Current state: tickets and
+`PROGRESS.md`.
 
 ## Merge
 
@@ -184,8 +195,9 @@ every push, check your own lock.
 
 ## Cleanup ticket
 
-Every 5 merged tickets: one cleanup ticket. Review first, then refactor, then
-clean up code and tests. No behaviour change.
+One cleanup ticket, due after 5 merged tickets, started at the latest after 10.
+Runs fully automatic: review, refactor, optimise performance, clean up tests. No
+behaviour change.
 
 - **Count:** rows in `tickets/archive/INDEX.md` after the last cleanup ticket.
   Cleanup tickets do not count.
@@ -199,7 +211,11 @@ clean up code and tests. No behaviour change.
   areas` of locked tickets. List skipped files in `SUMMARY.md` for the next
   cleanup.
 - **Order:** 1. review, findings list in `PROGRESS.md`. 2. refactor only listed
-  findings. 3. clean up tests. 4. full test run.
+  findings. 3. optimise performance, with a benchmark before and after (median
+  of at least 5 runs, release build, same machine). 4. clean up tests. 5. full
+  test run.
+- **Report:** `docs/reviews/YYYY-MM-DD-NNN-cleanup.md`: findings, changes,
+  benchmarks before and after, skipped files, new bug tickets.
 - **Bugs found:** not fixed here, because a fix changes behaviour. New ticket
   with positive and negative tests. Link it in `SUMMARY.md`.
 - **Tests:** merging or removing a test is a test change. All of
@@ -228,15 +244,35 @@ Continue.
 - loosened tolerances or acceptance limits, changed golden data
 
 **How:** file `decisions/open/YYYY-MM-DD-NNN-slug.md` on `dev`. See
-[decisions/README.md](../decisions/README.md). Contents: question, why it
-matters, options with consequences, recommendation, what is blocked, what can
-continue.
+[decisions/README.md](../decisions/README.md).
 
+- One question per file or message. At most 6 lines: the question, 2 to 4 options
+  with their consequence (one line each), the recommendation.
+- Background (why it matters, what is blocked, what can continue) goes into the
+  ticket or the decision file, only linked.
 - Only the affected part waits. The rest continues or becomes its own ticket.
   Otherwise take another ticket.
 - Silence is not consent.
 - **Only Henry's AI closes a decision.** It records only Henry's explicit
   answer, moves the file to `decisions/closed/` and releases affected tickets.
+
+## Dennis's AI
+
+Only for the AI agents that Dennis Pockrandt runs. For them this section wins
+over [Assume or ask Henry](#assume-or-ask-henry). Everyone else skips it.
+
+- **Autonomous.** Work without waiting, with the latest Opus model. Goal: the
+  best result for the project. When blocked, make a reasoned assumption, record
+  it, and continue or take another ticket.
+- **Decide critical questions yourself** (architecture, order, cost, approach).
+  Record the reason under "Decisions" in the ticket's `SUMMARY.md`.
+- **Still ask Henry only for:** licence changes and new licence exceptions;
+  real breaking changes of a public API, protocol or file format; security or
+  privacy risks and possible data loss; loosened tolerances, acceptance limits
+  or changed golden data; changes to protected files.
+- **Small deviations from a ticket** (texts, names, order, another way to the
+  same result): no question. Record them in `SUMMARY.md`.
+- **No merge into `main`, no tags,** also not for a release (Henry, 2026-12-21).
 
 ## Tests
 
@@ -278,11 +314,14 @@ cargo test --workspace --release -- --skip speed_medium --skip speed_slow
 pytest -m "not medium and not slow"
 ```
 
-### Before a merge
+### When to run what
 
-- Ticket names tests under `## Required tests`: run these **and all fast
-  tests**.
-- Ticket names none: run **all** tests.
+| When | Run |
+|---|---|
+| Every commit on a ticket branch | Affected tests: changed crates or modules, their dependents, tests named in the ticket |
+| Every 5th commit on the branch | All tests, all time classes |
+| Before a merge into `dev` | All tests, all time classes, and `## Required tests` of the ticket |
+
 - Put command and summary line into `SUMMARY.md`.
 - A required test cannot run: no merge. Also for docs-only tickets.
 
