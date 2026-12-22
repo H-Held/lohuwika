@@ -107,6 +107,12 @@ fn check(
     }
 }
 
+/// [`check`] of an operating point value within the relative DC limit of the rules.
+fn dc_check(part: &str, case: &str, set: &Set, want: f64, got: f64) -> Result<(), String> {
+    let limit = rule("dc_rel_limit") * want.abs();
+    check(part, case, set, 0.0, want, got, limit)
+}
+
 /// Template `file` with every `{key}` replaced; fails on a placeholder left over.
 fn fill(file: &str, values: &[(String, f64)]) -> String {
     let mut text = fs::read_to_string(format!("{DATA}/{file}")).expect("template");
@@ -179,6 +185,14 @@ fn run(netlist: &str) -> Bin {
     read_bin(&out)
 }
 
+/// Run template `file` with the numbers of `case`, the values of `set` and `extra`.
+fn run_case(file: &str, case: &Value, set: &Set, extra: &[(String, f64)]) -> Bin {
+    let mut values = case_values(case);
+    values.extend(set.values.iter().cloned());
+    values.extend_from_slice(extra);
+    run(&fill(file, &values))
+}
+
 /// Values of the operating point (row t = 0) of `bin`.
 fn op_row(bin: &Bin) -> &[f64] {
     let row = &bin.rows[0];
@@ -232,11 +246,12 @@ fn step_case(
 ) -> Result<usize, String> {
     let stop = rule("stop_in_tau") * real.tau;
     let h = stop / rule("points");
-    let mut values = case_values(case);
-    values.extend(set.values.iter().cloned());
-    values.push(("stop".into(), stop));
-    values.push(("tmax".into(), h));
-    let bin = run(&fill(file, &values));
+    let bin = run_case(
+        file,
+        case,
+        set,
+        &[("stop".into(), stop), ("tmax".into(), h)],
+    );
     let p = bin.col(probe);
     let mut n = 0;
     for row in bin.rows.iter().filter(|r| r[0] > 0.0) {
@@ -292,15 +307,12 @@ fn inverting_want(set: &Set) -> f64 {
 
 /// Output of the inverting amplifier at the operating point.
 fn inverting_got(set: &Set) -> f64 {
-    let mut values = case_values(&opamp()["inverting"]);
-    values.extend(set.values.iter().cloned());
-    let bin = run(&fill("opamp_inverting.cir", &values));
+    let bin = run_case("opamp_inverting.cir", &opamp()["inverting"], set, &[]);
     op_row(&bin)[bin.col("v(out)")]
 }
 
 fn inverting_check(set: &Set, want: f64, got: f64) -> Result<(), String> {
-    let limit = rule("dc_rel_limit") * want.abs();
-    check("generic_opamp", "inverting_dc", set, 0.0, want, got, limit)
+    dc_check("generic_opamp", "inverting_dc", set, want, got)
 }
 
 /// R2: buffer, `V_inf = Vin A0 / (1 + A0)`, `tau = A0 / ((1 + A0) 2 pi GBW)`.
@@ -345,9 +357,7 @@ fn rail_want(set: &Set) -> (f64, f64) {
 
 /// Compare both outputs at every transient row t > 0 with `high`, `low`.
 fn rail_case(set: &Set, high: f64, low: f64) -> Result<usize, String> {
-    let mut values = case_values(&opamp()["rail"]);
-    values.extend(set.values.iter().cloned());
-    let bin = run(&fill("opamp_rail.cir", &values));
+    let bin = run_case("opamp_rail.cir", &opamp()["rail"], set, &[]);
     let (ph, pl) = (bin.col("v(high)"), bin.col("v(low)"));
     let limit = rule("rail_abs_limit");
     let mut n = 0;
@@ -616,23 +626,19 @@ const STEP_CASES: [(&str, &str, &str, &str); 3] = [
 ];
 
 fn divider_got(set: &Set) -> f64 {
-    let mut values = case_values(&oracle()["resistor_divider"]);
-    values.extend(set.values.iter().cloned());
-    let bin = run(&fill("resistor_divider.cir", &values));
+    let bin = run_case(
+        "resistor_divider.cir",
+        &oracle()["resistor_divider"],
+        set,
+        &[],
+    );
     op_row(&bin)[bin.col("v(mid)")]
 }
 
 fn switch_got(set: &Set) -> (f64, f64) {
-    let mut values = case_values(&oracle()["switch_states"]);
-    values.extend(set.values.iter().cloned());
-    let bin = run(&fill("switch_states.cir", &values));
+    let bin = run_case("switch_states.cir", &oracle()["switch_states"], set, &[]);
     let row = op_row(&bin);
     (row[bin.col("v(on)")], row[bin.col("v(off)")])
-}
-
-fn dc_check(part: &str, case: &str, set: &Set, want: f64, got: f64) -> Result<(), String> {
-    let limit = rule("dc_rel_limit") * want.abs();
-    check(part, case, set, 0.0, want, got, limit)
 }
 
 #[test]

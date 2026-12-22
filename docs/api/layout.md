@@ -290,7 +290,7 @@ Results (units A, mV, A/mm², mm):
 |---|---|
 | `reference` | `from` (`sink <name>` or `net <net>`), `voltage_mv`: absolute voltage shown as 0 mV |
 | `layers` | `name`, `current` (false: only other nets or no copper; warning `no current on <layer>`) |
-| `pads` | `name`, `current_a` from the pad into the copper (negative: out of it); pads with current only; largest first |
+| `pads` | `name`, `current_a` from the pad into the copper around it (negative: out of it), without vias inside the pad; pads with current only; largest first |
 | `areas` | same fields for the areas of `[[dc_source]]` and `[[dc_sink]]` (`from`/`to`): `name` of the source or sink; empty without areas |
 | `hotspots.density` | the 10 largest |J| of free copper, at least 1 mm (and 2 cells) apart on a layer: `layer`, `x_mm`, `y_mm`, `density_a_mm2`, `net` |
 | `hotspots.vias` | vias whose barrel current is above `via_limit_a · drill / 0.3 mm`: `via` (index in the board), `x_mm`, `y_mm`, `drill_mm`, `current_a`, `limit_a`, `net`; largest first |

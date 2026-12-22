@@ -1,10 +1,10 @@
 # 075 - Trace log as HTML page (`lohuwika trace ... --html`)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (renders existing `trace stats` / `trace compare` data)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/075-trace-html
 - Merge into: dev

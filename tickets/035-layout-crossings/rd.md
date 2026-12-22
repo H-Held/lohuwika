@@ -1,10 +1,10 @@
 # 035 - Layout tool: "Mikado" crossings of straight connections
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (geometry, minimum spanning tree per net, width rules)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/035-layout-crossings
 - Merge into: dev

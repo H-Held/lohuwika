@@ -57,8 +57,8 @@ Tickets of other repositories: `LoHuWiKa#002`, `emu#001`, `studio#001`, `eda#001
 
 Columns: `# | Req | Kind | Step | Pass when`. Every testable requirement has at
 least one `positive` **and** one `negative` check. A ticket without both is not
-`ready`. `## Required tests` names the tests to run in addition to all fast
-tests. `all` or an empty section: run all tests.
+`ready`. `## Required tests` names the tests to run on every commit of the ticket.
+Before a merge all tests run anyway, see WORKFLOW.md, "When to run what".
 
 ## Status
 
