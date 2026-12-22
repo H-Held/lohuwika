@@ -917,6 +917,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut page = html_report::Page::default();
     if html {
         page.wanted = Some(report_signals);
+        page.libraries.clone_from(&libraries);
     }
     let mut tee = html_report::Tee::new(err, page.wanted.is_some());
     let run = simulate(

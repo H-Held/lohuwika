@@ -215,6 +215,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- The page of `lohuwika run --report html` showed the whole folder of included files and library
+  files in its messages, for example the home folder with the user name (LoHuWiKa#251). (Z)
 - Trace log: the home path before a full stop (`cannot open /home/al.`) is shortened to `~` too
   (LoHuWiKa#249). (Z)
 - Trace log of the CLI: `detail` is the last `--detail`, a refused `--version x` is recorded as

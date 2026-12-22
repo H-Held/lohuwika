@@ -148,8 +148,9 @@ lohuwika run buck.cir -o buck.csv --report html buck.html --report-signals "v(ou
   columns, so a short spike stays visible. 20 signals with 100 000 points: below 5 MB.
 - `--window` limits the plots too. `--save` and `--record checks` only change the CSV; the run then
   keeps every signal in memory. `--record none`, `.op` alone and a failed run have no curves.
-- Paths: the page shows the file name of the netlist without its folder. The netlist text is not
-  changed: look at it before you share the page.
+- Paths: messages name files in the folder of the netlist without this folder, files of a `--library`
+  folder with its last part only, any other file below the home folder with `~`. Other absolute paths
+  and the netlist text are not changed: look at them before you share the page.
 
 ## Codes
 
