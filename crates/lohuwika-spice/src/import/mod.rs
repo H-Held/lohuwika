@@ -103,6 +103,8 @@ pub struct Simulation {
     /// `.save` signals as written (`v(out)`, `i(l1)`, lower case) with their line
     /// (LoHuWiKa#165); empty: all columns.
     pub save: Vec<(String, crate::netlist::SourceLoc)>,
+    /// Nets and resistance of the resistors, for `i(<resistor>)`.
+    pub(crate) resistors: measure::Resistors,
 }
 
 impl Simulation {
@@ -177,12 +179,12 @@ pub(crate) fn build(
             parts: None,
             power: Vec::new(),
             save: Vec::new(),
+            resistors: measure::Resistors::new(),
         },
         tran: Tran::default(),
         given: directives::Given::default(),
         ic: Vec::new(),
         nets: NetGraph::default(),
-        resistors: measure::Resistors::new(),
     }
     .run(library)
 }
@@ -198,8 +200,6 @@ pub(crate) struct Importer<'a> {
     /// `.ic` entries: net, voltage and the location of the `.ic` line.
     pub(super) ic: Vec<directives::InitialCondition>,
     pub(super) nets: NetGraph,
-    /// Resistors by name, for `i(<resistor>)` in `.meas`.
-    pub(super) resistors: measure::Resistors,
 }
 
 impl Importer<'_> {

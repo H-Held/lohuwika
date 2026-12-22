@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika run --report html <file>`: one page with result, checks, ratings, curves and netlist, to
+  open offline ([docs/api/report.md](docs/api/report.md#html-page)). `--report-signals <list>` chooses
+  the curves. New error E1015. New in the crates: `Simulation::signal`, `measure::Signal`
+  (LoHuWiKa#071). (Y)
 - `.step`, `--mc`, `--wc`: a run starts only when its result fits into the RAM budget, rows are
   written run by run. `-o <dir>/`: one file per run. `--timing`: one record per run and the sum
   ([docs/api/step.md](docs/api/step.md)) (LoHuWiKa#199). (Y)
@@ -19,6 +23,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   and time. Option `--ratings warn|strict|off`, `strict` gives exit 3. New errors E1090, E1091.
   Library format 0.2; files with 0.1 stay valid. New in the crates: `Circuit::rate_device`,
   `Circuit::rate_part`, `RatingCheck`, `PartDef::ratings` (LoHuWiKa#070). (Y)
+- `generic_opamp` 0.2.0: features `slew_limit` (`slew_rate`) and `current_limit` (`i_out_max`), both off
+  by default ([docs/api/library.md](docs/api/library.md#operational-amplifier), LoHuWiKa#217). (Y)
 - Transient tests against exact Laplace solutions of nine linear circuits, with a derived error
   bound ([docs/TESTING.md](docs/TESTING.md#exact-solutions), LoHuWiKa#082). (Z)
 - `lohuwika calc wire`, `awg`, `shunt`, `ripple`, `decap`: cable cross-section by voltage drop, AWG
@@ -29,9 +35,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   CSV ([docs/api/fft.md](docs/api/fft.md)). New errors E1005, E1030, E1031, E1032. New in the
   crates: `lohuwika_math::fft`, `measure::{Fft, Spectrum, Bin}`, `Simulation::ffts`
   (LoHuWiKa#060). (Y)
-- `lohuwika calc wire`, `awg`, `shunt`, `ripple`, `decap`: cable cross-section by voltage drop, AWG
-  conversion, shunt, ripple of a buck converter, decoupling. New errors E1390, E1391, E1392
-  (LoHuWiKa#111). (Y)
 - `docs/TEST_PAIRS.md`: positive and negative test of every feature, command, option and code,
   checked in every test run (LoHuWiKa#003). (Z)
 - `lohuwika layout crossings`: crossings and near-collisions of straight connections between the
@@ -79,6 +82,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- Fast mode: amplitude and period of oscillators and resonators measured and tested, within 1 % of
+  the normal mode; table and advice on `tmax` in [docs/api/fast-mode.md](docs/api/fast-mode.md)
+  (LoHuWiKa#202). (Z)
 - Cleanup after 169, 170, 087, 088, 089, 220, 068, 224, 035, 160: no change in results. Faster:
   `layout crossings` with 4000 pads 14.992 s to 0.545 s, `layout dc --ipc-check` with 60 nets
   0.578 s to 0.264 s, `.meas` expressions without a division (LoHuWiKa#248). (Z)
@@ -231,8 +237,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   missing (LoHuWiKa#169), e.g. a leakage current through a blocked LED string: before the
   adaptive run gives up at the smallest step, that step gets one attempt with 200 Newton
   iterations instead of 10. Runs that worked before keep their bits. (Z)
-- CI action: report name of a netlist without extension in a folder with a dot (`tests/a.b/net`
-  gives `net.*`, before: `a.*` or a wrong "two netlists named" error) (LoHuWiKa#093). (Z)
 - `lohuwika layout dc` and `field`: a via inside a pad (via in pad, thermal vias) joins its
   layers; before, E0900 `no path from source`. The warning `cells have copper of two nets`
   counts each cell once. New in the crate: `dc::Solution::via_current` (LoHuWiKa#090). (Z)
@@ -368,10 +372,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `lohuwika_cli::run`) Ctrl+C now stops the running command, and a `route`
   after an interrupted one routes normally. New `lohuwika_cli::request_stop`;
   `lohuwika_route::STOP` removed (LoHuWiKa#124). (Z)
-- `--fixed-step`: a PULSE/PWL ramp into a B source with a threshold no longer
-  stops with `source-ramp interpolation tolerance not reached`; the jump is
-  placed to `1e-9` of the maximum step. Runs that worked before are
-  bit-identical (LoHuWiKa#117). (Z)
 - Tests: read-only folder tests no longer fail as root (Docker, CI); they
   probe first and print `skipped: folder writable (root?)` (LoHuWiKa#121). (Z)
 - Version tests compare with the Cargo version instead of `0.1.0-dev`, so a
@@ -513,10 +513,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   of a fixed 3 000 000; long switching runs finish. Error text names the
   limit, the time reached and the option. `Settings::max_steps`,
   `Settings::step_limit` (docs/api/transient.md). (Y)
-- SPICE import: diode `rs` and BJT `rb`, `re`, `rc` (ohm, default 0). A value
-  above 0 adds a series resistor and an internal node with the ngspice name
-  (`d1#internal`, `q1#base` ...), also a CSV column; negative values are an
-  import error. Matches ngspice within 0.5 % (LoHuWiKa#120, TC-120-1). (Y)
 - Interference sources (LoHuWiKa#104): source functions `mains` (harmonics,
   dips), `eft`, `surge`, `esd`, `rfam`, `wifi`, `telegraph` for V and I
   elements; subcircuit library `library/spice/interference.lib` with mains

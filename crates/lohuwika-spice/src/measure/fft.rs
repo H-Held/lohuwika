@@ -301,7 +301,7 @@ impl Lines {
         bins.iter().map(|&b| self.power[b]).sum()
     }
 
-    /// Sum and largest value of the bins that belong to no line.
+    /// Sum of the bins that belong to no line.
     fn rest(&self) -> f64 {
         let free = self.power.iter().zip(&self.taken).filter(|(_, t)| !**t);
         free.map(|(p, _)| p).sum()

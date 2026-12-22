@@ -53,6 +53,28 @@ above). The guard never makes the step finer than the normal mode would. Sine so
 the step to a tenth of their period. Edges of pulse and PWL sources are hit as in normal
 mode.
 
+### Oscillators and resonators, measured
+
+LoHuWiKa#202, 2026-12-22, Linux. Fast against normal mode: largest difference of the peak-to-peak
+value and of the period over the second half of the run. Counted are the nodes that swing: at
+least 10 % of the largest peak-to-peak value of the circuit. The limit for the netlists as they are
+is 1 % (`crates/lohuwika-cli/tests/fast_drift.rs`).
+
+| Circuit | Amplitude, level 1 / 2 / 3 | Period, level 1 / 2 / 3 |
+|---|---|---|
+| lossless LC tank, 1000 periods, no tmax | 0.000 / 0.000 / 0.002 % | 0.023 / 0.022 / 0.098 % |
+| the same, tmax = period / 100 | 0.000 / 0.000 / 0.000 % | 0.003 / 0.005 / 0.005 % |
+| 6 `osc_*` netlists of suite50, worst | 0.14 / 0.20 / 0.28 % | 0.009 / 0.073 / 0.084 % |
+| 6 `lc_*` netlists of suite50, worst | 0.34 / 0.42 / 0.27 % | 0.008 / 0.004 / 0.003 % |
+
+Without the `tmax` of the netlist the steps are larger, and so is the drift: `osc_l1_ring_lc` 0.5 /
+0.8 / 2.2 %, `osc_l2_colpitts_ring` (24 coupled oscillators, beating) 14 / 11 / 11 % of amplitude.
+Give a `tmax` of about a hundredth of a period for coupled oscillators.
+
+Nodes with little ripple can differ more than the oscillation: a blocked base with 9 mV in
+`osc_l2_colpitts_ring`, whose tanks swing 17 V, differs by 1.2 % at level 2. There the normal mode is
+17 % away from a run with `reltol=1e-6` and a tenth of the step.
+
 ## When the run gets into trouble
 
 | Case | What happens |

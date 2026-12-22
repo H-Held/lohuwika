@@ -119,7 +119,7 @@ impl Stream {
 
 /// Value of a probe in a row, as `value` gives it on the sample `Table::into_samples` makes
 /// of the row: ground 0, node `k` in column `k`, current `k` in column `nodes + k`.
-fn row_value(p: &Probe, row: &[f64], nodes: usize) -> f64 {
+pub(super) fn row_value(p: &Probe, row: &[f64], nodes: usize) -> f64 {
     let v = |k: usize| {
         if k == 0 || k >= nodes {
             0.0
