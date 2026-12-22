@@ -1,10 +1,10 @@
 # 170 - Transient: Newton fails on a hard short on an inductive line
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (step control and Newton, golden data must stay)
 - Task: ENG-01
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/170-newton-fail-hard-short-inductive-line
 - Merge into: dev

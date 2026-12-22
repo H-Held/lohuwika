@@ -8,7 +8,7 @@ use lohuwika_core::sim::circuit::SimResult;
 use lohuwika_spice::measure::{evaluate, Measure, Outcome, Verdict};
 
 use crate::csv::push_g;
-use crate::{EXIT_CHECK, EXIT_OK};
+use crate::{EXIT_CHECK, EXIT_INPUT, EXIT_OK};
 
 /// Significant digits of the table values.
 const DIGITS: i32 = 6;
@@ -61,6 +61,9 @@ pub(crate) fn report_outcomes(outcomes: Vec<Outcome>, err: &mut dyn Write) -> (i
     if outcomes.is_empty() {
         return (EXIT_OK, outcomes);
     }
+    if print_errors("", &outcomes, err) {
+        return (EXIT_INPUT, outcomes);
+    }
     for o in &outcomes {
         if let (None, Verdict::Unchecked, Some(reason)) = (o.value, o.verdict, &o.reason) {
             let _ = writeln!(err, "warning: .meas {}: {reason}", o.name);
@@ -78,12 +81,43 @@ pub(crate) fn report_outcomes(outcomes: Vec<Outcome>, err: &mut dyn Write) -> (i
     (EXIT_CHECK, outcomes)
 }
 
+/// Print `error <code>: <step>.meas <name>: ...` for measurements that are errors (E0530,
+/// LoHuWiKa#220); whether there was one.
+fn print_errors(step: &str, outcomes: &[Outcome], err: &mut dyn Write) -> bool {
+    let mut any = false;
+    for (code, text) in outcomes.iter().filter_map(Outcome::error) {
+        let _ = writeln!(err, "error {code}: {step}{text}");
+        any = true;
+    }
+    any
+}
+
+/// Codes and texts for the report files after [`report`] or [`report_steps`] gave `code`.
+pub(crate) fn errors(code: i32, outcomes: &[Outcome]) -> Vec<(String, String)> {
+    match code {
+        EXIT_CHECK => vec![("E1001".to_owned(), failed_text(outcomes))],
+        EXIT_INPUT => outcomes
+            .iter()
+            .filter_map(Outcome::error)
+            .map(|(code, text)| (code.to_owned(), text))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// Table of the measurements of a `.step` (LoHuWiKa#062 R3): a first column `step`, one row per
 /// measurement and step, in step order; warnings name their step. Returns [`EXIT_CHECK`] with a
 /// last line `error E1001: ...` when a check of any step failed (every step check counts).
 pub(crate) fn report_steps(steps: &[(usize, Vec<Outcome>)], err: &mut dyn Write) -> i32 {
     if steps.iter().all(|(_, o)| o.is_empty()) {
         return EXIT_OK;
+    }
+    let mut failed = false;
+    for (k, outcomes) in steps {
+        failed |= print_errors(&format!("step {k}: "), outcomes, err);
+    }
+    if failed {
+        return EXIT_INPUT;
     }
     for (k, outcomes) in steps {
         for o in outcomes {

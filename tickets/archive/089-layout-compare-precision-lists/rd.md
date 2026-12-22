@@ -1,10 +1,10 @@
 # 089 - Layout `--compare`: same value is `same`; numbers in every list and nested list compared; `--detail summary` cuts nested lists
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (compare walk, rounding, summary walk)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 084)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/089-layout-compare-precision-lists
 - Merge into: dev

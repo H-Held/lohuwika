@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 use super::diagnostic::{fail, Result};
 use super::Importer;
-use crate::expr::parse_spice_number;
-use crate::measure::{Check, Dir, Edge, Measure, Probe, Sig, Spec, Stat};
+use crate::expr::{parse_expression, parse_spice_number};
+use crate::measure::{Check, Dir, Edge, Formula, Measure, Probe, Sig, Spec, Stat};
 use crate::netlist::{Directive, SourceLoc};
 
 /// A resistor by name: nets and resistance, for `i(<resistor>)`.
@@ -82,6 +82,34 @@ impl Cursor<'_> {
             nets,
             probe: Probe::Unresolved,
         })
+    }
+
+    /// A signal with its unit, or an expression `{...}` of signals (LoHuWiKa#220; the netlist
+    /// has checked its syntax and replaced its parameters).
+    fn signal_or_formula(&mut self) -> Result<(Sig, &'static str)> {
+        let Some(text) = self.peek().filter(|t| t.starts_with('{')) else {
+            let sig = self.signal()?;
+            let unit = unit_of(&sig);
+            return Ok((sig, unit));
+        };
+        let text = text.to_owned();
+        self.k += 1;
+        let formula = parse_expression(&text)
+            .map_err(|e| e.message().to_owned())
+            .and_then(|e| Formula::new(&e));
+        match formula {
+            Ok(f) => {
+                let unit = f.unit();
+                let sig = Sig {
+                    text,
+                    volts: false,
+                    nets: Vec::new(),
+                    probe: Probe::Formula(Box::new(f)),
+                };
+                Ok((sig, unit))
+            }
+            Err(why) => self.err(why),
+        }
     }
 
     /// `key = value` pairs until a token that is not followed by `=`.
@@ -303,21 +331,25 @@ fn parse_meas(d: &Directive, start: f64, stop: f64) -> Result<Measure> {
                 "i_peak" => Stat::Peak,
                 _ => Stat::Integ,
             };
-            let sig = c.signal()?;
+            let (sig, unit) = if f == Stat::Peak {
+                (c.signal()?, "A")
+            } else {
+                c.signal_or_formula()?
+            };
             if f == Stat::Peak && sig.volts {
                 return c.err("i_peak needs a current i(<element>)");
             }
             let p = c.pairs()?;
             c.only(&p, &["from", "to"])?;
             let (from, to) = window(&c, &p)?;
-            let mut unit = unit_of(&sig).to_owned();
-            if f == Stat::Integ {
+            let mut unit = unit.to_owned();
+            if f == Stat::Integ && unit != "-" {
                 unit.push_str("*s");
             }
             (Spec::Stat { f, sig, from, to }, unit)
         }
         Some("find") => {
-            let sig = c.signal()?;
+            let (sig, unit) = c.signal_or_formula()?;
             let p = c.pairs()?;
             c.only(&p, &["at"])?;
             let Some(at) = get(&p, "at") else {
@@ -326,8 +358,7 @@ fn parse_meas(d: &Directive, start: f64, stop: f64) -> Result<Measure> {
             if at < start || at > stop {
                 return c.err("empty window");
             }
-            let unit = unit_of(&sig).to_owned();
-            (Spec::Find { sig, at }, unit)
+            (Spec::Find { sig, at }, unit.to_owned())
         }
         Some("i_step") => {
             let sig = c.signal()?;
