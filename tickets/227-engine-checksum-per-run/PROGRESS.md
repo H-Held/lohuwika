@@ -8,7 +8,7 @@ Faster checksum, tests, docs done.
 
 ## Next step
 
-Measure again on an idle machine (median of 5, C1). CI green, then merge.
+Full test run after the merge of `dev`, then merge.
 
 ## Decisions and assumptions
 
@@ -29,6 +29,7 @@ Measure again on an idle machine (median of 5, C1). CI green, then merge.
 | `cargo test -p lohuwika-cli --test cache` | 22 passed |
 | `cargo test -p lohuwika-cli --lib cache` | 8 passed |
 | best of 15, 40 MB program, loaded machine at 2.1 GHz | old 85.1 ms, new 11.2 ms, of it 6 ms reading |
+| median of 15, 46 MB program, idle machine (C1) | old 55.5 ms, new 6.0 ms |
 
 ## Test changes
 
