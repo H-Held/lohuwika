@@ -2086,13 +2086,12 @@ impl<'a> Run<'a> {
                 match engine.step(state, dt, &mut result.newton_iterations, next) {
                     Ok(()) => engine.patient = false,
                     Err(Error::Solver(message)) => {
-                        if engine.tiny || dt < cfg.max_step * 1e-6 {
-                            if engine.last_attempt() {
-                                *h = dt;
-                                continue;
-                            }
+                        let smallest = dt < cfg.max_step * 1e-6;
+                        if (engine.tiny || smallest) && engine.last_attempt() {
+                            *h = dt;
+                            continue;
                         }
-                        if dt < cfg.max_step * 1e-6 {
+                        if smallest {
                             return Err(step_error(&message, state.t, dt));
                         }
                         *h = dt / engine.newton_cut;
@@ -2177,13 +2176,12 @@ impl<'a> Run<'a> {
                 match attempt {
                     Ok(()) => engine.patient = false,
                     Err(Error::Solver(message)) => {
-                        if engine.tiny || dt < cfg.max_step * 1e-6 {
-                            if engine.last_attempt() {
-                                *h = dt;
-                                continue;
-                            }
+                        let smallest = dt < cfg.max_step * 1e-6;
+                        if (engine.tiny || smallest) && engine.last_attempt() {
+                            *h = dt;
+                            continue;
                         }
-                        if dt < cfg.max_step * 1e-6 {
+                        if smallest {
                             return Err(step_error(&message, state.t, dt));
                         }
                         *h = dt / engine.newton_cut;
