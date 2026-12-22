@@ -44,12 +44,12 @@ One JSON object per line, fields in this order:
 | `t_start` | string | call start, UTC, ms: `2026-12-09T09:28:53.123Z` |
 | `duration_ms` | number | wall time of the call, 3 decimals |
 | `client` | string | `cli`, `mcp`, or the name of the MCP client if known |
-| `tool` | string | tool name. CLI: the command (`run`, `trace stats`, `calc rc`, `version`, `help`) |
+| `tool` | string | tool name. CLI: the command (`run`, `trace stats`, `calc rc`, `version`, `help`); `usage` when an option in its place is refused |
 | `args` | JSON | arguments, redacted (see below). CLI: argv after global options, as array |
 | `args_bytes` | integer | bytes of the compact JSON of the arguments before redaction |
 | `result_bytes` | integer | bytes of the answer. CLI: bytes on standard output |
 | `result_tokens_est` | integer | `ceil(result_bytes / 4)`. **Estimate.** Good for trends, not exact |
-| `detail` | string | `summary`, `full` or `none` (tool has no `detail` argument) |
+| `detail` | string | `summary`, `full` or `none` (tool has no `detail` argument). CLI: the last `--detail` |
 | `paged` | bool | answer is one page of a longer result |
 | `error_code` | string or null | tool error code. CLI: `exit <code>` for exit codes other than 0 |
 | `error_text` | string or null | first 200 characters of the error. CLI: standard error |
@@ -74,7 +74,9 @@ Applied to `args`, `error_code` and `error_text` before writing. Not to
   `Authorization`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `sk-`:
   `"<redacted>"`.
 - Absolute paths below the user's home (`HOME`, else `USERPROFILE`):
-  `~/...`, also inside longer texts.
+  `~/...`, also inside longer texts. Not where the home path continues a longer path:
+  after a letter, digit, `_`, `-`, `.`, `/` or `\`, `/tmp/home/al/x` stays. After `file://`,
+  `\\?\`, `-I` and `-L` it is shortened.
 
 Limit: a secret written as free text into an ordinary value (e.g. an error
 message) is not found. Tools must not put secrets into arguments or error
@@ -100,7 +102,7 @@ simulation results), CLI and MCP:
 5. The tool reports `detail` and `paged` to the trace (`Guard::detail`,
    `Guard::paged`).
 
-## `lohuwika trace stats <file|dir> [--json]`
+## `lohuwika trace stats <file|dir> [--json] [--html <file>]`
 
 Reads one trace file or every `*.jsonl` file of a directory.
 
@@ -114,7 +116,7 @@ Reads one trace file or every `*.jsonl` file of a directory.
 - Exit codes: 0 report, 1 trace not readable or directory without
   `*.jsonl`, 2 invalid command line.
 
-## `lohuwika trace compare <old> <new> [--json] [--fail-above <percent>]`
+## `lohuwika trace compare <old> <new> [--json] [--html <file>] [--fail-above <percent>]`
 
 Per tool: total and median `result_bytes` in both traces and their change in
 percent. A tool in only one trace is listed as `new` or `gone`, no error.
@@ -125,6 +127,21 @@ percent. A tool in only one trace is listed as `new` or `gone`, no error.
   of a tool in both traces grew more than `<percent>`; growth from 0 counts
   as infinite. One line per finding, e.g.
   `lohuwika: error: tool A grew +50 % in total result_bytes, more than --fail-above 20 %`.
+
+## HTML page (`--html <file>`)
+
+LoHuWiKa#075. Writes the report also as one HTML page; standard output and exit code stay the
+same, also with `--json`.
+
+- `stats`: the tables of the JSON answer, and bars (SVG) of the answer size and the median time
+  per tool. Trace files appear with their name only.
+- `compare`: one row per tool. A row that `--fail-above` reports is red.
+- One file without scripts, links and network access. All texts of the trace are escaped.
+- Trace without calls: the page says `no calls in trace`.
+- Exit 1, nothing on standard output: `lohuwika: error E1013: cannot write <path>: <reason>`.
+- Exit 2: `lohuwika: error: option --html needs a file name`.
+
+The page holds the arguments of repeated calls and the error texts, redacted as above.
 
 ## API (Rust)
 

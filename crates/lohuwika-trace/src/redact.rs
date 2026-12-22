@@ -22,8 +22,10 @@ const SECRET_KEYS: [&str; 8] = [
 /// Key suffixes after `_` or `-` that mark a secret, e.g. `api_key`, `client-secret`.
 const SECRET_SUFFIXES: [&str; 4] = ["token", "password", "secret", "key"];
 
-/// Prefixes of strings that are credentials themselves (HTTP auth schemes, common token forms).
-const SECRET_PREFIXES: [&str; 8] = [
+/// Prefixes of strings that are credentials themselves (HTTP auth schemes, common token
+/// forms), compared without case.
+const SECRET_PREFIXES: [&str; 9] = [
+    "authorization",
     "bearer ",
     "basic ",
     "ghp_",
@@ -49,9 +51,11 @@ pub fn is_secret_key(key: &str) -> bool {
 
 /// Whether a string value is a credential (see [`SECRET_PREFIXES`]).
 fn is_secret_text(text: &str) -> bool {
-    let t = text.trim_start();
-    let lower: String = t.chars().take(12).collect::<String>().to_ascii_lowercase();
-    SECRET_PREFIXES.iter().any(|p| lower.starts_with(p)) || lower.starts_with("authorization")
+    let t = text.trim_start().as_bytes();
+    SECRET_PREFIXES.iter().any(|p| {
+        t.get(..p.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(p.as_bytes()))
+    })
 }
 
 /// Redacts secrets and shortens home paths to `~/...`.
@@ -103,31 +107,50 @@ impl Redactor {
     }
 }
 
-/// Replace every `home` followed by a separator or the end of a path with `~`, separator `/`.
+/// Replace `home` with `~` (a separator after it with `/`), but not inside a longer path
+/// (`/tmp/home/al/x`) and not as the start of a longer name (`/home/alice`).
 fn shorten_home(text: &str, home: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(pos) = rest.find(home) {
-        let after = &rest[pos + home.len()..];
-        out.push_str(&rest[..pos]);
-        match after.chars().next() {
-            Some('/' | '\\') => {
-                out.push_str("~/");
-                rest = &after[1..];
-            }
-            None | Some('\'' | '"' | ' ' | ':' | ';' | ',' | ')' | ']') => {
-                out.push('~');
-                rest = after;
-            }
-            Some(_) => {
-                // Only a prefix of a longer name, e.g. `/home/al` in `/home/alice`.
-                out.push_str(home);
-                rest = after;
+    let mut done = 0;
+    while let Some(k) = text[done..].find(home) {
+        let (pos, end) = (done + k, done + k + home.len());
+        out.push_str(&text[done..pos]);
+        done = end;
+        let next = text[end..].chars().next();
+        if continues_path(&text[..pos]) || next.is_some_and(is_name_char) {
+            out.push_str(home);
+        } else {
+            out.push('~');
+            if matches!(next, Some('/' | '\\')) {
+                out.push('/');
+                done += 1;
             }
         }
     }
-    out.push_str(rest);
+    out.push_str(&text[done..]);
     out
+}
+
+/// Whether a path right after `before` continues a longer path.
+fn continues_path(before: &str) -> bool {
+    if ["file://", r"\\?\"].iter().any(|p| before.ends_with(p)) {
+        return false;
+    }
+    let inside = |s: &str| {
+        s.chars()
+            .next_back()
+            .is_some_and(|c| is_name_char(c) || matches!(c, '/' | '\\'))
+    };
+    // Compiler flags -I<path>, -L<path>.
+    match ["-I", "-L"].iter().find_map(|f| before.strip_suffix(f)) {
+        Some(flag_start) => inside(flag_start),
+        None => inside(before),
+    }
+}
+
+/// Character that belongs to a file name next to it.
+fn is_name_char(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '_' | '-' | '.')
 }
 
 #[cfg(test)]
@@ -180,5 +203,75 @@ mod tests {
         assert_eq!(r.text("/home/alice/x"), "/home/alice/x");
         assert_eq!(r.text("/tmp/home/al2"), "/tmp/home/al2");
         assert_eq!(Redactor::new(Some("/")).text("/x"), "/x");
+    }
+
+    // LoHuWiKa#087 C1, C2, C5, C7: every prefix of the list, and a near miss of each.
+    #[test]
+    fn every_secret_prefix_is_redacted_and_a_near_miss_stays() {
+        let cases = [
+            (
+                "authorization",
+                "Authorization: Basic abc",
+                "Authorisation: x",
+            ),
+            ("bearer ", "Bearer abc", "Bearer"),
+            ("basic ", "BASIC abc", "basics abc"),
+            ("ghp_", "ghp_123", "ghp-123"),
+            ("gho_", "gho_123", "gho"),
+            ("ghs_", "GHS_123", "ghs 123"),
+            ("ghu_", "ghu_123", "ghua_123"),
+            ("github_pat_", "github_pat_1", "github_path"),
+            ("sk-", "sk-123", "sk"),
+        ];
+        assert_eq!(cases.map(|c| c.0), SECRET_PREFIXES);
+        let r = Redactor::new(None);
+        for (prefix, secret, near) in cases {
+            assert_eq!(r.text(secret), REDACTED, "{prefix}");
+            assert_eq!(r.text(&format!(" \t{secret}")), REDACTED, "{prefix}");
+            assert_eq!(r.text(near), near, "{prefix}");
+        }
+        assert_eq!(r.text("authorization"), REDACTED, "without a value");
+        assert_eq!(r.text("\u{e4}uthorization: x"), "\u{e4}uthorization: x");
+    }
+
+    // LoHuWiKa#087 C3, C6.
+    #[test]
+    fn home_is_shortened_after_any_other_character() {
+        let r = Redactor::new(Some("/home/al"));
+        for (text, want) in [
+            ("cfg=/home/al/x", "cfg=~/x"),
+            ("err\n/home/al/x", "err\n~/x"),
+            ("err\t/home/al/x", "err\t~/x"),
+            ("file:///home/al/x", "file://~/x"),
+            ("-I/home/al/inc", "-I~/inc"),
+            ("cc -L/home/al/lib -I/home/al/inc", "cc -L~/lib -I~/inc"),
+            ("(/home/al)", "(~)"),
+            ("/home/al\nnext", "~\nnext"),
+            ("/home/al/a:/home/al/b", "~/a:~/b"),
+        ] {
+            assert_eq!(r.text(text), want, "{text:?}");
+        }
+        let w = Redactor::new(Some(r"C:\Users\al"));
+        assert_eq!(w.text(r"\\?\C:\Users\al\x"), r"\\?\~/x");
+    }
+
+    // LoHuWiKa#087 C4.
+    #[test]
+    fn home_inside_a_longer_path_stays() {
+        let r = Redactor::new(Some("/home/al"));
+        for text in [
+            "/tmp/home/al/x",
+            "/srv/home/al",
+            "//home/al/x",
+            "a-/home/al",
+            "/x-I/home/al",
+            "/tmp/home/al/home/al",
+            "/home/al.old/x",
+        ] {
+            assert_eq!(r.text(text), text);
+        }
+        let w = Redactor::new(Some(r"C:\Users\al"));
+        let text = r"D:\backup\C:\Users\al";
+        assert_eq!(w.text(text), text);
     }
 }

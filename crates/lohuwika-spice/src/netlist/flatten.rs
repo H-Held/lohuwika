@@ -18,7 +18,8 @@ use super::model::{
     ReportItem, ReportKind,
 };
 use crate::expr::{
-    evaluate_parameter_expression, fmt_g17, fold, parse_expression, resolve, ExprError, Resolver,
+    evaluate_parameter_expression, fmt_g17, fold, parse_expression, resolve, to_string, ExprError,
+    Resolver,
 };
 use crate::lexer::{split_assignments, tokenize_line, trim, Line, SourceLoc};
 
@@ -134,6 +135,18 @@ fn keyed_expression(text: &str, offset: usize) -> Option<(String, String)> {
         return None;
     }
     Some((key, expr.to_owned()))
+}
+
+/// Index of the expression of signals in `.meas tran <name> <function> {...}` (LoHuWiKa#220).
+/// Every other `{...}` of a directive is a number.
+fn measured_expression(tokens: &[String]) -> Option<usize> {
+    let word = |k: usize| tokens.get(k).map_or("", String::as_str);
+    let measures = matches!(word(0), ".meas" | ".measure") && word(1) == "tran";
+    let takes = matches!(
+        word(3),
+        "max" | "min" | "avg" | "rms" | "pp" | "integ" | "find"
+    );
+    (measures && takes && word(4).starts_with('{')).then_some(4)
 }
 
 /// Flattening state.
@@ -255,6 +268,35 @@ impl Flattener {
                     loc,
                     element,
                     format!("parameter expression {tok}"),
+                    ReportKind::Unsupported,
+                    e.message().to_owned(),
+                );
+                tok.to_owned()
+            }
+        }
+    }
+
+    /// Expression `{...}` of signals (LoHuWiKa#220): parameters become numbers, signals stay.
+    fn signal_expression(
+        &mut self,
+        f: &Frame,
+        tok: &str,
+        loc: &SourceLoc,
+        element: &str,
+    ) -> String {
+        let r = Resolver {
+            param: Some(Box::new(|n: &str| lookup(&self.params, f.params, n))),
+            ..Default::default()
+        };
+        let resolved = parse_expression(tok).and_then(|e| resolve(&e, &r));
+        drop(r);
+        match resolved {
+            Ok(e) => format!("{{{}}}", to_string(&e)),
+            Err(e) => {
+                self.note(
+                    loc,
+                    element,
+                    format!("expression {tok}"),
                     ReportKind::Unsupported,
                     e.message().to_owned(),
                 );
@@ -873,8 +915,13 @@ impl Flattener {
     fn directive(&mut self, l: &Line, top: &Rc<Frame>) {
         let mut tokens = tokenize_line(&l.text);
         let name = tokens.first().cloned().unwrap_or_default();
-        for t in tokens.iter_mut().skip(1) {
-            let v = self.value_token(top, t.as_str(), &l.loc, &name);
+        let formula = measured_expression(&tokens);
+        for (k, t) in tokens.iter_mut().enumerate().skip(1) {
+            let v = if formula == Some(k) {
+                self.signal_expression(top, t.as_str(), &l.loc, &name)
+            } else {
+                self.value_token(top, t.as_str(), &l.loc, &name)
+            };
             *t = v;
         }
         if !directive_known(&name) {
