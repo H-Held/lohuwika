@@ -38,6 +38,8 @@
 use std::path::{Path, PathBuf};
 
 use super::info::PartInfo;
+use crate::csv::load_csv;
+use crate::diag::Diagnostics;
 use crate::toml::{self, Data, Node, Pos, Table};
 use crate::units::{parse_quantity, QuantityError};
 
@@ -199,6 +201,10 @@ pub struct SignalDef {
     pub expr: String,
     /// Low-pass time constant in s.
     pub tau: Option<RawValue>,
+    /// Lowest and highest value of the low-pass state (LoHuWiKa#150).
+    pub min: Option<RawValue>,
+    /// See [`min`](Self::min).
+    pub max: Option<RawValue>,
     /// Unit, `1` when not given.
     pub unit: String,
     /// Position in the part file.
@@ -239,6 +245,96 @@ pub struct OutputDef {
     pub pos: Pos,
 }
 
+/// Value of a curve between two points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Interpolation {
+    /// Straight line.
+    Linear,
+    /// Value of the left point.
+    Step,
+    /// Monotone cubic (Fritsch-Carlson).
+    Cubic,
+}
+
+/// Value of a curve outside of its points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Extrapolation {
+    /// Value of the nearest end point.
+    Clamp,
+    /// Continues the first or last segment.
+    Linear,
+    /// 0.
+    Zero,
+    /// Not allowed.
+    Error,
+}
+
+/// `[[curves]]` with the two columns of its data file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CurveDef {
+    /// Name.
+    pub name: String,
+    /// Strictly increasing, at least two.
+    pub x: Vec<f64>,
+    /// As many as `x`.
+    pub y: Vec<f64>,
+    /// Unit of `x`.
+    pub x_unit: String,
+    /// Between the points.
+    pub interpolation: Interpolation,
+    /// Outside of the points.
+    pub extrapolation: Extrapolation,
+}
+
+/// Quantity a load branch sets.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BranchQuantity {
+    /// Current in A.
+    Current,
+    /// Resistance in Ohm.
+    Resistance,
+    /// Power in W; a resistor below `v_min`, 0.5 V when not given.
+    Power {
+        /// Lowest voltage with the full power.
+        v_min: Option<RawValue>,
+    },
+}
+
+/// Where the value of a load branch comes from.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BranchMode {
+    /// Constant of the run.
+    Fixed(RawValue),
+    /// Curve `curve` at `input`.
+    Curve {
+        /// Name of the curve.
+        curve: String,
+        /// Expression.
+        input: String,
+    },
+    /// Expression.
+    Formula(String),
+    /// Set by the states of the state machine.
+    StateMachine,
+}
+
+/// `[[model.branches]]` of a load. The current flows from the first node into the load.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BranchDef {
+    /// Name.
+    pub name: String,
+    /// The two nodes.
+    pub nodes: Vec<String>,
+    /// Quantity.
+    pub quantity: BranchQuantity,
+    /// Source of the value.
+    pub mode: BranchMode,
+    /// Feature the branch belongs to.
+    pub feature: Option<String>,
+    /// Position in the part file.
+    pub pos: Pos,
+}
+
 /// `[model]`. A `primitive` model is one entry in `elements`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelDef {
@@ -252,6 +348,10 @@ pub struct ModelDef {
     pub signals: Vec<SignalDef>,
     /// Outputs.
     pub outputs: Vec<OutputDef>,
+    /// Branches of a load.
+    pub branches: Vec<BranchDef>,
+    /// The model has a `[model.state_machine]`.
+    pub state_machine: bool,
 }
 
 /// Waveform of a stimulus, values in SI units.
@@ -408,8 +508,8 @@ pub struct PartDef {
     pub params: Vec<ParamDef>,
     /// Features in file order.
     pub features: Vec<FeatureDef>,
-    /// Names of the curves.
-    pub curves: Vec<String>,
+    /// Curves in file order.
+    pub curves: Vec<CurveDef>,
     /// Model.
     pub model: ModelDef,
     /// Reference tests in file order.
@@ -421,6 +521,8 @@ pub struct PartDef {
     /// Range in which the part works (LoHuWiKa#177): `[[limits]]`, then the limits of the
     /// pins, both in file order.
     pub limits: Vec<LimitDef>,
+    /// Built-in model with registers (LoHuWiKa#098), with `[registers]`.
+    pub registers: Option<RegistersDef>,
 }
 
 /// Quantity of a [`LimitDef`].
@@ -458,6 +560,17 @@ pub struct LimitDef {
     pub message: Option<String>,
     /// Position in the part file.
     pub pos: Pos,
+}
+
+/// `[registers]` with `model = "power_monitor_20bit"`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegistersDef {
+    /// Nodes of IN+ and IN-.
+    pub shunt: [String; 2],
+    /// Nodes of VBUS and GND.
+    pub bus: [String; 2],
+    /// Content of MANUFACTURER_ID and DEVICE_ID.
+    pub ids: [u16; 2],
 }
 
 /// `[ratings]`; `None`: no limit.
@@ -538,12 +651,13 @@ impl PartDef {
             pins: tables(&root, "pins").map(|t| text(t, "name")).collect(),
             params: tables(&root, "parameters").map(param).collect(),
             features: tables(&root, "features").map(feature).collect(),
-            curves: tables(&root, "curves").map(|t| text(t, "name")).collect(),
+            curves: tables(&root, "curves").map(|t| curve(t, dir)).collect(),
             model,
             tests: tables(&root, "tests").map(|t| test(t, dir)).collect(),
             power: power(&root),
             ratings: ratings(&root),
             limits: limits(&root),
+            registers: registers(&root),
         })
     }
 
@@ -552,6 +666,21 @@ impl PartDef {
     pub fn param(&self, name: &str) -> Option<&ParamDef> {
         self.params.iter().find(|p| p.name == name)
     }
+}
+
+fn registers(root: &Table) -> Option<RegistersDef> {
+    let t = root.get("registers")?.as_table()?;
+    let pair = |key: &str| -> Option<[String; 2]> {
+        let nodes = t.get(key)?.as_array()?.iter();
+        let nodes = nodes.map(|n| n.as_str().map(str::to_owned));
+        nodes.collect::<Option<Vec<_>>>()?.try_into().ok()
+    };
+    let id = |key: &str| u16::try_from(t.get(key)?.as_i64()?).ok();
+    Some(RegistersDef {
+        shunt: pair("shunt")?,
+        bus: pair("bus")?,
+        ids: [id("manufacturer_id")?, id("device_id")?],
+    })
 }
 
 fn ratings(root: &Table) -> Option<RatingsDef> {
@@ -764,6 +893,8 @@ fn model(t: &Table) -> Option<ModelDef> {
         elements,
         signals: tables(t, "signals").map(signal).collect(),
         outputs: tables(t, "outputs").map(output).collect(),
+        branches: tables(t, "branches").map(branch).collect(),
+        state_machine: t.contains("state_machine"),
     })
 }
 
@@ -809,6 +940,8 @@ fn signal(t: &Table) -> SignalDef {
         name: text(t, "name"),
         expr: text(t, "expr"),
         tau: raw(t, "tau"),
+        min: raw(t, "min"),
+        max: raw(t, "max"),
         unit: word(t, "unit").unwrap_or_else(|| "1".to_owned()),
         pos: t.span.start,
     }
@@ -827,6 +960,58 @@ fn output(t: &Table) -> OutputDef {
         r_out: raw(t, "r_out"),
         ron: raw(t, "ron"),
         roff: raw(t, "roff"),
+        feature: word(t, "feature"),
+        pos: t.span.start,
+    }
+}
+
+fn curve(t: &Table, dir: &Path) -> CurveDef {
+    let file = dir.join(text(t, "file")).to_string_lossy().into_owned();
+    let data = load_csv(&file, &file, &mut Diagnostics::new());
+    let column = |key: &str| {
+        let k = data.column_index(&text(t, key));
+        k.and_then(|k| data.columns.get(k).cloned())
+            .unwrap_or_default()
+    };
+    CurveDef {
+        name: text(t, "name"),
+        x: column("x"),
+        y: column("y"),
+        x_unit: text(t, "x_unit"),
+        interpolation: match text(t, "interpolation").as_str() {
+            "step" => Interpolation::Step,
+            "cubic" => Interpolation::Cubic,
+            _ => Interpolation::Linear,
+        },
+        extrapolation: match text(t, "extrapolation").as_str() {
+            "linear" => Extrapolation::Linear,
+            "zero" => Extrapolation::Zero,
+            "error" => Extrapolation::Error,
+            _ => Extrapolation::Clamp,
+        },
+    }
+}
+
+fn branch(t: &Table) -> BranchDef {
+    BranchDef {
+        name: text(t, "name"),
+        nodes: words(t.get("nodes")),
+        quantity: match text(t, "quantity").as_str() {
+            "resistance" => BranchQuantity::Resistance,
+            "power" => BranchQuantity::Power {
+                v_min: raw(t, "v_min"),
+            },
+            _ => BranchQuantity::Current,
+        },
+        mode: match text(t, "mode").as_str() {
+            "curve" => BranchMode::Curve {
+                curve: text(t, "curve"),
+                input: text(t, "input"),
+            },
+            "formula" => BranchMode::Formula(text(t, "expr")),
+            "state_machine" => BranchMode::StateMachine,
+            _ => BranchMode::Fixed(raw(t, "value").unwrap_or(RawValue::Number(0.0))),
+        },
         feature: word(t, "feature"),
         pos: t.span.start,
     }

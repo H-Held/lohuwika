@@ -92,6 +92,32 @@ pub fn arc_length(start: Pt, mid: Pt, end: Pt) -> f64 {
     }
 }
 
+/// `n + 1` points along an arc, start and end included. Degenerate arc: start, mid, end.
+pub fn arc_points(start: Pt, mid: Pt, end: Pt, n: usize) -> Vec<Pt> {
+    let Some((c, r, a0, sweep)) = arc_params(start, mid, end) else {
+        return vec![start, mid, end];
+    };
+    let mut out = vec![start];
+    out.extend((1..n).map(|k| {
+        let a = a0 + sweep * k as f64 / n as f64;
+        (c.0 + r * cos(a), c.1 + r * sin(a))
+    }));
+    out.push(end);
+    out
+}
+
+/// Nearest point to `p` on the segment `a`-`b`.
+pub fn foot(p: Pt, a: Pt, b: Pt) -> Pt {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let square = dx * dx + dy * dy;
+    if square == 0.0 {
+        return a;
+    }
+    let t = ((p.0 - a.0) * dx + (p.1 - a.1) * dy) / square;
+    let t = t.clamp(0.0, 1.0);
+    (a.0 + t * dx, a.1 + t * dy)
+}
+
 /// Axis-aligned box.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BBox {

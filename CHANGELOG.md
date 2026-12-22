@@ -7,6 +7,64 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout loops`: area, length and estimated inductance of current loops, through the pad
+  centres and along the copper; `--suggest --nets` lists the pads, `--sim` takes the slope of the
+  current from a simulation. New codes E0710, E0711, E0712
+  ([docs/api/layout.md](docs/api/layout.md#tool-loops-current-loops-lohuwika033), LoHuWiKa#033). (Y)
+- `lohuwika layout kelvin <board>`: checks where the sense tracks leave the pads of a current shunt,
+  their symmetry and how they run to the measuring part; `--suggest` writes the config entries.
+  Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
+  `Footprint::value`, `Footprint::net_ties` ([docs/layout/kelvin.md](docs/layout/kelvin.md),
+  LoHuWiKa#085). (Y)
+- `lohuwika run --live stdout|file:<path>|tcp:127.0.0.1:<port>` with `--mc` or `.step`: one JSON line per
+  finished run and running statistics with histogram, yield and worst runs. New errors E1410 to E1412
+  ([docs/api/live.md](docs/api/live.md), LoHuWiKa#112). (Y)
+- `lohuwika emi <result> --probe <node>`: conducted emissions from 150 kHz to 30 MHz with a receiver of
+  9 kHz bandwidth (peak, quasi-peak, average), limits of CISPR 32 class A and B and CISPR 25 class 5 or
+  an own file, image and JSON, also as source of `lohuwika report`. New errors E1350 to E1355. New parts
+  `generic_lisn_50uh` and `generic_lisn_5uh`, example `emi-buck`. New in the crates:
+  `lohuwika_core::emi`, `lohuwika_math::fft::Plan` ([docs/api/emi.md](docs/api/emi.md), LoHuWiKa#105). (Y)
+- Power monitor `generic_power_monitor_20bit` (compatible with INA228): conversion times, averaging and
+  all registers as in the chip, with current, power, energy and charge. New in the part format:
+  `[registers]`. New in the crates: `lohuwika_core::power_monitor`, `Circuit::power_monitor`,
+  `Transient::power_monitor`, error E0358 ([docs/api/power-monitor.md](docs/api/power-monitor.md),
+  LoHuWiKa#098). (Y)
+- Transfer functions as controlled sources: `E` and `G` with `laplace=<H(s)>` up to order 20, with one
+  delay factor `exp(-s*T)`. New errors E1120 to E1124. New in the crates: `Circuit::delayed_voltage`,
+  `Resolver::laplace` ([docs/api/laplace.md](docs/api/laplace.md), LoHuWiKa#078). (Y)
+- `lohuwika import asc <file.asc> [-o <file.cir>] [--symbols <dir>]`: LTspice schematics as netlists,
+  with the standard symbols, `.asy` files, net names and directives; lines LoHuWiKa does not run stay as
+  comments. New errors E1100 to E1106. New in the crates: module `asc` in `lohuwika-spice`
+  ([docs/api/import-asc.md](docs/api/import-asc.md), LoHuWiKa#072). (Y)
+- Timing tolerance of communication links (UART, I2C, SPI, USB, CAN, LIN): table with sources
+  `library/comm/tolerances.toml`, `lohuwika comm check`, own limits with a reason in
+  `[[comm_tolerance]]` of the project file, named in every run and report (`comm_overrides`).
+  Engine: `Transient::check_link`, `SimResult::link_violations`; `lohuwika run --strict`. New errors
+  E0800 to E0803 ([docs/api/comm-tolerance.md](docs/api/comm-tolerance.md), LoHuWiKa#041). (Y)
+- `lohuwika run --steady <signal>|auto` tells when a circuit has settled and repeats its cycle, with the
+  period; `--steady-stop` ends the run there. Options `--steady-tol`, `--steady-abstol`,
+  `--steady-cycles`, `--steady-extra-cycles`. New codes E0320, E0321, W0320. New in the crates: module
+  `pattern`, `Settings::pattern`, `SimResult::pattern`, `RowSink::done`
+  ([docs/api/steady.md](docs/api/steady.md), LoHuWiKa#018). (Y)
+- Parts of kind `load` without a state machine run: branches with fixed value, curve or formula for
+  current, resistance and power, curves from CSV files in every expression, a result column
+  `s(<instance>.<branch>)` per branch. `library-test` runs `generic_led_strip` and
+  `generic_load_custom`. Docs: [docs/api/library.md](docs/api/library.md#loads-and-curves)
+  (LoHuWiKa#011). (Y)
+- Part format 0.2: signals with `tau` take `min` and `max`, limits of the low-pass state
+  ([library/SPEC.md](library/SPEC.md#94-signals-modelsignals)). `generic_opamp` 0.3.0 uses them: after
+  an overdrive the output is linear again within microseconds, before it took up to 100 ms. Results
+  change only for circuits that drive it into its output limits (LoHuWiKa#150). (Y)
+- DC sweep `.dc <source> <start> <stop> <incr>`, also with two sources, `param <name>` and `temp`:
+  one CSV row per value, each point starts from the one before, so hysteresis shows. Measurements
+  `.meas dc` with the new function `when`. New errors E1041, E1042, E1043. New in the crates:
+  `Circuit::set_source`, `Circuit::sweep_point`, `Simulation::dc`
+  ([docs/api/dc-sweep.md](docs/api/dc-sweep.md), LoHuWiKa#064). (Y)
+- Signal `i(<instance>.<pin>)`: the current into a pin of a subcircuit or library part, in `.meas`,
+  `.check`, `.fft`, `.save`, `--save`, `--report-signals` and the new line `.probe`. No 0 V source
+  needed, all other columns stay the same. New errors E0520, E0521, E0522. New in the crates:
+  `Circuit::probe_terminals`, `Simulation::add_pin_current`, `pins`
+  ([docs/api/measurements.md](docs/api/measurements.md#pin-currents), LoHuWiKa#219). (Y)
 - `generic_opamp` 0.2.0: features `slew_limit` (`slew_rate`) and `current_limit` (`i_out_max`), both off
   by default ([docs/api/library.md](docs/api/library.md#operational-amplifier), LoHuWiKa#217). (Y)
 - Library parts know the range in which they work: `[[limits]]` in the part file with effect
@@ -217,6 +275,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Co-simulation: an endpoint with `checkpoint` that answers a late UART byte keeps the right byte, and a
+  short answer time no longer gives thousands of windows. Without `checkpoint` the notice
+  `UART byte sent before an output event changed its frame` also comes when the frame is bad or gone at
+  the end. A late byte with `checkpoint` now arrives one window later (LoHuWiKa#156). (Z)
 - `lohuwika run`: a hit of `--cache` or `--reuse` with `--save` unpacks only the saved columns,
   and blocks are checked and unpacked on several threads: about 10 times as fast for one of 100
   signals, before slower than a new run. New in the crate: `Packer::unpack_columns`,
