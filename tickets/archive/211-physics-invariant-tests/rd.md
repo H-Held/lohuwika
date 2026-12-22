@@ -1,10 +1,10 @@
 # 211 - Physics invariant tests and manufactured solutions
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (numerics, branch currents of every device, tolerance from method order)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/211-physics-invariants
 - Merge into: dev
