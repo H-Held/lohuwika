@@ -230,8 +230,7 @@ impl Case {
         for (&t, &got) in time.iter().zip(got.iter()) {
             let want = (self.exact)(t);
             let limit = self.tolerance(t, want);
-            // Not `>`: NaN is an error too.
-            if !((got - want).abs() <= limit) {
+            if (got - want).abs() > limit || got.is_nan() {
                 return Err(format!(
                     "ANALYTIC: {}: t={t}, expected={want}, got={got}, tolerance={limit}",
                     self.name
