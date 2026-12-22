@@ -27,6 +27,7 @@ mod csv;
 mod dc_cmd;
 mod fft_cmd;
 mod html_report;
+mod import_cmd;
 mod interrupt;
 mod layout_cmd;
 mod many_file;
@@ -96,6 +97,9 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika convert <file> [-o <csv>] [--threads <n|auto>]
                                    turn a binary table (run --format bin) into CSV
                                    (docs/api/table-file.md)
+  lohuwika import asc <file.asc> [-o <file.cir>] [--symbols <dir>]
+                                   turn an LTspice schematic into a netlist
+                                   (docs/api/import-asc.md)
   lohuwika cache info|clear [<netlist>]
                                    size or removal of stored results (docs/api/cache.md)
   lohuwika robust <netlist> [options]
@@ -289,6 +293,11 @@ Options of test (docs/api/test.md):
   --json                test report 1.1 as JSON on standard output instead of text
   -o, --output <file>   waveform CSV of the test run (as run -o); needs exactly one --test
 
+Options of import asc (docs/api/import-asc.md):
+  -o, --output <file>   netlist file (default: standard output)
+  --symbols <dir>       further folder with .asy symbol files, also more than once;
+                        the folder of the schematic is always read
+
 Options of comm check (docs/api/comm-tolerance.md):
   --protocol <p>        uart, i2c, spi, usb, can or lin
   --mode <m>            for example 8N1, fast, full-speed; an unknown one prints the list
@@ -411,6 +420,7 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         [a, rest @ ..] if a == "--version" => version_json(rest, out, err),
         [cmd, rest @ ..] if cmd == "run" => run_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "convert" => convert_command(rest, out, err),
+        [cmd, rest @ ..] if cmd == "import" => import_cmd::import_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "cache" => cache::command(rest, out, err),
         [cmd, rest @ ..] if cmd == "robust" => robust_cmd::robust_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "layout" => layout_cmd::layout_command(rest, out, err),

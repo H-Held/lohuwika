@@ -19,6 +19,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 |---|---|---|
 | `lohuwika run` | `cli/cli::rc_low_pass_matches_the_analytic_step_response` | `cli/cli::usage_errors_and_help` |
 | `lohuwika convert` | `cli/stream_output::converted_binary_file_equals_the_csv_of_the_run` | `cli/stream_output::damaged_table_keeps_the_old_csv` |
+| `lohuwika import asc` | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::wrong_command_lines` |
 | `lohuwika cache` | `cli/cache::size_limit_info_and_clear` | `cli/usage_errors::cache_command_knows_info_and_clear` |
 | `lohuwika robust` | `cli/robust::c1_open_and_short_of_both_resistors_break_the_check` | `cli/robust::c5_netlist_without_check_is_e1310` |
 | `lohuwika layout` | `cli/layout_cli::c1_info_json_through_the_binary` | `cli/layout_cli::layout_usage_errors` |
@@ -107,6 +108,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `robust --parts` | `cli/robust::parts_limits_the_faults` | `cli/robust::c4_unknown_part_is_e1312` |
 | `robust --json` | `cli/robust::c7_json_is_valid_and_summary_printed` | `cli/robust::c8_schema_rejects_a_missing_required_field` |
 | `robust --threads` | `cli/robust::c10_json_is_the_same_for_1_and_8_threads` | `cli/robust::c11_zero_threads_is_e1314` |
+| `import asc --output` | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::wrong_command_lines` |
+| `import asc --symbols` | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_command_lines` |
 | `comm check --protocol` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
 | `comm check --mode` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
 | `comm check --tx-baud` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::wrong_command_lines` |
@@ -380,6 +383,13 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1082 | `cli/calc_cli::c4_led_takes_the_next_series_value_up` | `cli/calc_cli::c9_c10_voltages_in_the_wrong_order` |
 | E1090 | `cli/ratings::c2_c12_no_violation_is_one_line` | `cli/ratings::c3_strict_gives_exit_3_and_e1090` |
 | E1091 | `cli/ratings::c11_exactly_the_limit_is_no_violation` | `cli/ratings::c9_a_limit_that_is_not_positive_is_e1091` |
+| E1100 | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::c5_symbol_without_pin_data` |
+| E1101 | `cli/import_asc::c9_c14_c15_text_encodings` | `cli/import_asc::c9_c14_c15_text_encodings` |
+| E1102 | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::c10_c11_files_that_are_no_schematic` |
+| E1103 | `cli/import_asc::c2_resistor_in_eight_orientations` | `cli/import_asc::c10_c11_files_that_are_no_schematic` |
+| E1104 | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::c10_c11_files_that_are_no_schematic` |
+| E1105 | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_symbol_files` |
+| E1106 | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::c10_c11_files_that_are_no_schematic` |
 | E1300 | `cli/pdf_report::c3_config_checks_choose_by_pattern` | `cli/pdf_report::c4_pattern_without_match_gives_e1300` |
 | E1301 | `cli/pdf_report::c1_failed_check_is_shown_as_fail` | `cli/pdf_report::c2_unwritable_output_gives_e1301_and_no_file` |
 | E1302 | `cli/pdf_report::c6_run_and_layout_sources_on_the_title_page` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
