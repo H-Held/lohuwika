@@ -27,6 +27,37 @@ impl PartView {
         }
     }
 
+    /// Names of the result columns of a circuit with the nets `nodes` and `currents`, and for
+    /// each the column of a solver row (`0` is the time) (LoHuWiKa#195).
+    #[must_use]
+    pub fn columns(&self, nodes: &[String], currents: &[String]) -> (SimResult, Vec<usize>) {
+        // The row number of every column as its value: [`PartView::result`] only chooses.
+        let number = |k: usize| k as f64;
+        let row = SimResult {
+            nodes: nodes.to_vec(),
+            currents: currents.to_vec(),
+            samples: vec![lohuwika_core::sim::circuit::Sample {
+                time: 0.0,
+                volts: (0..nodes.len()).map(number).collect(),
+                amps: (nodes.len()..nodes.len() + currents.len())
+                    .map(number)
+                    .collect(),
+            }],
+            ..SimResult::default()
+        };
+        let mut names = self.result(&row);
+        let from = names
+            .samples
+            .drain(..)
+            .flat_map(|s| {
+                let volts = s.volts.into_iter().skip(1);
+                std::iter::once(0.0).chain(volts).chain(s.amps)
+            })
+            .map(|v| v as usize)
+            .collect();
+        (names, from)
+    }
+
     /// `r` with the node columns (shorted nets after the others), the current columns, then
     /// one `s(<instance>.<signal>)` column per signal.
     #[must_use]
@@ -46,14 +77,17 @@ impl PartView {
             ..SimResult::default()
         };
         out.nodes = names;
-        out.currents.clone_from(&r.currents);
+        let amps: Vec<usize> = (0..r.currents.len())
+            .filter(|&k| !is_hidden(&r.currents[k]))
+            .collect();
+        out.currents = amps.iter().map(|&k| r.currents[k].clone()).collect();
         out.currents
             .extend(self.signals.iter().map(|s| s.net.clone()));
         for s in &r.samples {
             let mut t = lohuwika_core::sim::circuit::Sample {
                 time: s.time,
                 volts: nodes.iter().map(|&k| s.volts[k]).collect(),
-                amps: s.amps.clone(),
+                amps: amps.iter().map(|&k| s.amps[k]).collect(),
             };
             t.amps.extend(signals.iter().map(|&k| s.volts[k]));
             out.samples.push(t);
@@ -73,6 +107,7 @@ impl PartView {
         };
         let mut shown = op.clone();
         shown.voltages.retain(|(n, _)| !is_hidden(n));
+        shown.currents.retain(|(n, _)| !is_hidden(n));
         for (net, target) in &self.aliases {
             shown.voltages.push((net.clone(), value(target)));
         }

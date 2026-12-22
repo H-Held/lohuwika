@@ -10,11 +10,11 @@
 //! exit 1 at the end.
 
 use std::io::Write;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::mpsc::{channel, Sender};
+use std::time::{Duration, Instant};
 
-use lohuwika_core::sim::circuit::Table;
-use lohuwika_spice::import::{build_simulation, ImportOptions};
+use lohuwika_core::sim::circuit::{Table, Violation};
+use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
 use lohuwika_spice::measure::{evaluate, Outcome, Verdict};
 use lohuwika_spice::netlist::{
     collect_definitions, flatten_stepped, Deck, FlatNetlist, FlattenOptions, StepSweep, Toleranced,
@@ -22,9 +22,14 @@ use lohuwika_spice::netlist::{
 use lohuwika_spice::parts::PartLibrary;
 
 use crate::csv::push_g10;
+use crate::many_file::{Unwritten, Wave, Waves};
+use crate::ratings_cmd::{self, Ratings};
+use crate::record_cmd::{self, Choice, Record};
+use crate::room::Room;
+use crate::timing::Timing;
 use crate::{
-    measure_cmd, parts_cmd, print_warnings, report, save_columns, simulation_failed, table_file,
-    RunOutcome, EXIT_CHECK, EXIT_INPUT,
+    measure_cmd, parts_cmd, print_warnings, report, simulation_failed, table_file, RunOutcome,
+    EXIT_CHECK, EXIT_INPUT,
 };
 
 /// What changes from run to run.
@@ -52,14 +57,21 @@ pub(crate) struct Runs<'a> {
     pub save: &'a [String],
     /// `-o`; empty: standard output.
     pub output: &'a str,
-    /// `--record none` (LoHuWiKa#196): no CSV, only the measurement tables and statistics.
-    pub record_none: bool,
+    /// `--format`.
+    pub format: table_file::Format,
+    /// `--record` and `--window`; `none` (LoHuWiKa#196): no CSV, only the measurement tables
+    /// and statistics.
+    pub choice: Choice,
     /// `--jobs`; `None`: the allowed cores.
     pub jobs: Option<usize>,
     /// `--threads` (one run): used only with one job.
     pub threads: Option<usize>,
     /// RAM budget of the results (LoHuWiKa#194), the same for every run; `None`: auto.
     pub max_ram: Option<u64>,
+    /// `--ratings` (LoHuWiKa#070).
+    pub ratings: Ratings,
+    /// `--timing` (LoHuWiKa#199): one record per run and the sum.
+    pub timing: bool,
 }
 
 /// Measurements of each run that ran, with its 1-based index.
@@ -68,15 +80,56 @@ type Measured = Vec<(usize, Vec<Outcome>)>;
 /// Result of one run.
 #[derive(Default)]
 struct Done {
-    /// Header line and rows of its CSV (without the step columns).
-    csv: Vec<u8>,
+    /// Its rows (without the step columns), until they are written.
+    wave: Option<Wave>,
+    /// The most bytes its result takes without a temporary file.
+    bytes: u64,
+    timing: Timing,
+    total: Duration,
     /// Its warnings and errors, in the order of a single run.
     text: Vec<u8>,
     outcomes: Vec<Outcome>,
+    /// Number of exceeded limits; `None`: not checked.
+    violations: Option<usize>,
     /// Code of the error that stopped it.
     failed: Option<String>,
     /// Its rows could not be written (LoHuWiKa#207).
     unwritten: bool,
+}
+
+impl Done {
+    /// Count the exceeded limits of the run and add their table to its messages.
+    fn exceeded(&mut self, found: Option<&[Violation]>) {
+        self.violations = found.map(<[Violation]>::len);
+        if let Some(list @ [_, ..]) = found {
+            ratings_cmd::table(list, &mut self.text);
+        }
+    }
+}
+
+/// Sum over the runs; `None`: no run was checked.
+fn violations(done: &[Done]) -> Option<usize> {
+    done.iter()
+        .filter_map(|d| d.violations)
+        .reduce(|a, b| a + b)
+}
+
+/// The result of run `k` on its way; also of a run that panicked: nobody waits for it forever.
+struct Delivery<'a> {
+    k: usize,
+    done: Option<Done>,
+    room: &'a Room,
+    send: &'a Sender<(usize, Option<Done>)>,
+}
+
+impl Drop for Delivery<'_> {
+    fn drop(&mut self) {
+        let done = self.done.take();
+        let ran = done.as_ref().filter(|d| d.failed.is_none());
+        let held = ran.and_then(|d| d.wave.as_ref()).map_or(0, Wave::bytes);
+        self.room.ended(self.k, held, ran.map(|d| d.bytes));
+        let _ = self.send.send((self.k, done));
+    }
 }
 
 /// The result of a run; a run without a result failed, it never passed (LoHuWiKa#207).
@@ -124,52 +177,126 @@ impl Runs<'_> {
         }
     }
 
-    /// Run `runs` on `--jobs` cores; results in run order.
-    fn execute(&self, library: Option<&PartLibrary>, runs: &[Vec<f64>]) -> Vec<Done> {
+    /// Run `runs` on `--jobs` cores, each as soon as the RAM budget has room for its result
+    /// (LoHuWiKa#199). The rows go to `waves` in run order, `first` is the number of the first
+    /// run. Results without their rows, in run order.
+    fn execute(
+        &self,
+        library: Option<&PartLibrary>,
+        runs: &[Vec<f64>],
+        first: usize,
+        waves: &mut Waves<'_>,
+        err: &mut dyn Write,
+    ) -> Result<Vec<Done>, RunOutcome> {
         let n = runs.len();
-        if n == 0 {
-            return Vec::new();
-        }
-        let jobs = self
-            .jobs
-            .unwrap_or_else(crate::cores::allowed_cores)
-            .clamp(1, n);
-        // With several jobs each run takes one core, output included (062 Findings).
+        let jobs = self.jobs(n);
+        // With several jobs each run takes one core (062 Findings).
         let threads = if jobs > 1 { Some(1) } else { self.threads };
-        let done: Vec<Mutex<Option<Done>>> = (0..n).map(|_| Mutex::new(None)).collect();
-        let next = AtomicUsize::new(0);
-        let work = || loop {
-            let k = next.fetch_add(1, Ordering::Relaxed);
-            if k >= n {
-                break;
+        let room = Room::new(n, self.max_ram, None);
+        let mut done: Vec<Option<Done>> = (0..n).map(|_| None).collect();
+        let mut unwritten = None;
+        std::thread::scope(|scope| {
+            let (send, results) = channel();
+            for _ in 0..jobs {
+                let send = send.clone();
+                let room = &room;
+                scope.spawn(move || {
+                    while let Some(k) = room.take() {
+                        let mut result = Delivery {
+                            k,
+                            done: None,
+                            room,
+                            send: &send,
+                        };
+                        result.done = Some(self.one(library, &runs[k], threads, room));
+                    }
+                });
             }
-            let d = self.one(library, &runs[k], threads);
-            *done[k]
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(d);
-        };
-        if jobs == 1 {
-            work();
-        } else {
-            std::thread::scope(|scope| {
-                for _ in 0..jobs {
-                    scope.spawn(work);
+            drop(send);
+            let mut next = 0;
+            for (k, result) in results {
+                done[k] = Some(or_failed(result));
+                while let Some(Some(d)) = done.get_mut(next) {
+                    let begin = Instant::now();
+                    let wave = d.wave.take();
+                    let wave = match (&d.failed, &wave) {
+                        (Some(code), _) => Err(code.as_str()),
+                        (None, Some(w)) => Ok(w),
+                        // `--record none`.
+                        (None, None) => Err(""),
+                    };
+                    match waves.write(first + next, &runs[next], wave) {
+                        Ok(()) => {}
+                        Err(Unwritten::Run) => {
+                            d.failed = Some(report::RUN.to_owned());
+                            d.unwritten = true;
+                            if let Err(Unwritten::File(path)) =
+                                waves.write(first + next, &runs[next], Err(report::RUN))
+                            {
+                                unwritten.get_or_insert(path);
+                                room.stop();
+                            }
+                        }
+                        Err(Unwritten::File(path)) => {
+                            unwritten.get_or_insert(path);
+                            room.stop();
+                        }
+                    }
+                    d.timing.output += begin.elapsed();
+                    d.total += begin.elapsed();
+                    room.written(next);
+                    next += 1;
                 }
-            });
+            }
+        });
+        if let Some(path) = unwritten {
+            return Err(crate::cannot_write(err, &path));
         }
-        done.into_iter()
-            .map(|slot| {
-                or_failed(
-                    slot.into_inner()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner),
-                )
-            })
-            .collect()
+        if jobs > 1 && room.too_small() {
+            let _ = writeln!(err, "notice: --jobs 1 because of --max-ram");
+        }
+        Ok(done.into_iter().map(or_failed).collect())
     }
 
-    /// One run with `values`: build, run, CSV and measurements.
-    fn one(&self, library: Option<&PartLibrary>, values: &[f64], threads: Option<usize>) -> Done {
-        let mut d = Done::default();
+    /// Jobs for `n` runs.
+    fn jobs(&self, n: usize) -> usize {
+        let jobs = self.jobs.unwrap_or_else(crate::cores::allowed_cores);
+        jobs.clamp(1, n.max(1))
+    }
+
+    /// Receiver of the waveforms of at most `n` runs at once.
+    fn waves<'w>(
+        &'w self,
+        n: usize,
+        out: &'w mut dyn Write,
+        err: &mut dyn Write,
+    ) -> Result<Waves<'w>, RunOutcome> {
+        let names = std::iter::once(self.label().to_owned())
+            .chain(self.columns().iter().cloned())
+            .collect();
+        let jobs = self.jobs(n);
+        let threads = if jobs > 1 { Some(jobs) } else { self.threads };
+        let record = self.choice.record != Record::None;
+        Waves::new(self.output, record, self.format, names, threads, out)
+            .map_err(|e| self.lost(&e, err))
+    }
+
+    /// Outcome of a waveform file that cannot be written.
+    fn lost(&self, e: &Unwritten, err: &mut dyn Write) -> RunOutcome {
+        let path = match e {
+            Unwritten::File(path) => path,
+            Unwritten::Run => self.output,
+        };
+        crate::cannot_write(err, path)
+    }
+
+    /// The simulation of the run with `values`; `text` gets the import errors.
+    fn build(
+        &self,
+        library: Option<&PartLibrary>,
+        values: &[f64],
+        text: &mut Vec<u8>,
+    ) -> Result<Simulation, RunOutcome> {
         let flat = match &self.vary {
             Vary::Params { deck, sweep } => {
                 let named: Vec<(String, f64)> = sweep
@@ -182,21 +309,69 @@ impl Runs<'_> {
             }
             Vary::Elements { flat, tol, .. } => tol.apply(flat, values),
         };
-        let built = match library {
+        match library {
             None => build_simulation(&flat, self.opt).map_err(|e| {
                 let mut errors = Vec::new();
                 for diag in e.diagnostics() {
-                    let _ = writeln!(d.text, "{}", diag.format());
+                    let _ = writeln!(text, "{}", diag.format());
                     errors.push(report::diagnostic(diag));
                 }
                 RunOutcome::failed(errors)
             }),
-            Some(lib) => parts_cmd::from_flat(&flat, lib, self.opt, &mut d.text),
+            Some(lib) => parts_cmd::from_flat(&flat, lib, self.opt, text),
+        }
+    }
+
+    /// Usage error when `--record checks` or `--window` does not fit the first run
+    /// (LoHuWiKa#195). A run that cannot be built reports its own error later.
+    fn fits(
+        &self,
+        library: Option<&PartLibrary>,
+        runs: &[Vec<f64>],
+        err: &mut dyn Write,
+    ) -> Result<(), RunOutcome> {
+        let (Some(first), true) = (runs.first(), self.choice != Choice::default()) else {
+            return Ok(());
         };
-        let mut simulation = match built {
+        let Ok(simulation) = self.build(library, first, &mut Vec::new()) else {
+            return Ok(());
+        };
+        self.choice
+            .fits(&simulation)
+            .map_err(|(code, text)| RunOutcome {
+                code: report::usage_code(err, code, text),
+                ..RunOutcome::error(code, text.to_owned())
+            })
+    }
+
+    /// One run with `values`: build, run, rows and measurements.
+    fn one(
+        &self,
+        library: Option<&PartLibrary>,
+        values: &[f64],
+        threads: Option<usize>,
+        room: &Room,
+    ) -> Done {
+        let begin = Instant::now();
+        let mut d = self.simulate(library, values, threads, room);
+        d.total = begin.elapsed();
+        d
+    }
+
+    fn simulate(
+        &self,
+        library: Option<&PartLibrary>,
+        values: &[f64],
+        threads: Option<usize>,
+        room: &Room,
+    ) -> Done {
+        let mut d = Done::default();
+        let begin = Instant::now();
+        let mut simulation = match self.build(library, values, &mut d.text) {
             Ok(sim) => sim,
             Err(failed) => return stopped(d, &failed),
         };
+        d.timing.parse = begin.elapsed();
         for w in &simulation.warnings {
             let _ = writeln!(d.text, "{}", w.format_with("warning"));
         }
@@ -217,87 +392,144 @@ impl Runs<'_> {
         simulation.settings.threads = threads.unwrap_or(0);
         simulation.settings.max_ram = self.max_ram;
         let mut warning = String::new();
-        if self.record_none {
-            let measured = crate::record_cmd::run(&simulation, &mut warning);
-            print_warnings(&mut d.text, "", &warning);
-            match measured {
-                Ok(m) => d.outcomes = m.outcomes,
-                Err(crate::record_cmd::Failed::Refused((code, _), line)) => {
-                    let _ = writeln!(d.text, "{line}");
-                    d.failed = Some(code);
-                }
-                Err(crate::record_cmd::Failed::Run(e)) => {
-                    let failed = simulation_failed(&mut d.text, self.netlist, &e);
-                    return stopped(d, &failed);
-                }
-            }
-            return d;
-        }
-        let ran = simulation
-            .circuit
-            .run_table_with_warning(&simulation.settings, &mut warning);
-        print_warnings(&mut d.text, "", &warning);
-        let result = match ran {
-            Ok(t) => t.into_samples(),
-            Err(e) => {
-                let failed = simulation_failed(&mut d.text, self.netlist, &e);
-                return stopped(d, &failed);
-            }
-        };
-        let table = Table::from_samples(&simulation.shown(&result));
-        let mut options = table_file::Output::default();
-        match save_columns(
-            &table.result.nodes,
-            &table.result.currents,
-            &simulation,
-            self.save,
-        ) {
-            Ok(columns) => options.save = columns,
+        let none = self.choice.record == Record::None;
+        let plan = self
+            .choice
+            .plan(&simulation, self.save)
+            .and_then(|p| match p {
+                Some(p) => Ok((p, true)),
+                // All rows, but row by row to the measurements: one copy in RAM.
+                None => Ok((self.choice.kept(&simulation, self.save, None)?, false)),
+            });
+        let (kept, part) = match plan {
+            Ok(k) => k,
             Err((code, text)) => {
                 let _ = writeln!(d.text, "{text}");
                 d.failed = Some(code);
                 return d;
             }
-        }
-        if table_file::write(&table, simulation.start, &options, threads, &mut d.csv).is_err() {
-            d.failed = Some(report::RUN.to_owned());
-            d.unwritten = true;
+        };
+        // The notice is for a chosen part only.
+        let mut quiet = Vec::new();
+        let notices = if part { &mut d.text } else { &mut quiet };
+        let row_by_row = none || record_cmd::streams(&simulation, notices);
+        let begin = Instant::now();
+        let table = if row_by_row {
+            let expect = |bytes| room.expect(bytes);
+            if none {
+                expect(0);
+            }
+            let measured = record_cmd::run(
+                &simulation,
+                self.ratings,
+                (!none).then_some(&kept),
+                Some(&expect),
+                &mut warning,
+            );
+            print_warnings(&mut d.text, "", &warning);
+            match measured {
+                Ok(m) => {
+                    d.outcomes = m.outcomes;
+                    d.exceeded(m.violations.as_deref());
+                    d.timing.plan = m.ran.plan;
+                    d.timing.fallback = m.ran.fallback;
+                    d.timing.samples = m.rows;
+                    d.timing.counters(&m.ran.result);
+                    m.table
+                }
+                Err(record_cmd::Failed::Refused((code, _), line)) => {
+                    let _ = writeln!(d.text, "{line}");
+                    d.failed = Some(code);
+                    return d;
+                }
+                Err(record_cmd::Failed::Run(e)) => {
+                    let failed = simulation_failed(&mut d.text, self.netlist, &e);
+                    return stopped(d, &failed);
+                }
+            }
+        } else {
+            // Its size shows only at the end; the others do not wait for it.
+            room.expect(0);
+            let ran = simulation
+                .circuit
+                .run_table_with_warning(&simulation.settings, &mut warning);
+            print_warnings(&mut d.text, "", &warning);
+            let result = match ran {
+                Ok(t) => {
+                    d.timing.plan = t.plan;
+                    d.timing.fallback = t.fallback;
+                    d.timing.samples = t.len();
+                    // Each sample has two lists besides its values.
+                    d.bytes = (t.len() * (t.columns() * 8 + 96)) as u64;
+                    t.into_samples()
+                }
+                Err(e) => {
+                    let failed = simulation_failed(&mut d.text, self.netlist, &e);
+                    return stopped(d, &failed);
+                }
+            };
+            d.timing.counters(&result);
+            let table = Table::from_samples(&simulation.shown(&result));
+            d.outcomes = evaluate(&simulation.measures, &result);
+            let check = self.ratings.check(&simulation.circuit);
+            d.exceeded(ratings_cmd::found(check, None, &result).as_deref());
+            Some(table)
+        };
+        d.timing.solve = begin.elapsed().saturating_sub(d.timing.plan);
+        let Some(table) = table else {
             return d;
+        };
+        d.timing.spilled = table.spilled_bytes();
+        // Its full size, also of rows in the temporary file.
+        d.bytes += (table.len() * table.columns() * 8) as u64;
+        let options = table_file::Output {
+            format: self.format,
+            window: kept.window,
+            save: table.kept().is_none().then_some(kept.shown),
+            head: Some(kept.head),
+            ..table_file::Output::default()
+        };
+        let begin = Instant::now();
+        match Wave::new(table, simulation.start, options) {
+            Ok(w) => d.wave = Some(w),
+            Err(_) => {
+                d.failed = Some(report::RUN.to_owned());
+                d.unwritten = true;
+            }
         }
-        d.outcomes = evaluate(&simulation.measures, &result);
+        d.timing.output = begin.elapsed();
         d
     }
 
-    /// CSV of all runs in run order; writes progress and warnings to `err`. Returns the
-    /// CSV, the measurements of each run that ran (1-based index) and the failed runs.
+    /// Progress, warnings and errors of all runs to `err`, in run order. Returns the measurements
+    /// of each run that ran (1-based index) and the failed runs. `values`: also the values of
+    /// tolerance runs, whose files do not have them.
     fn collect(
         &self,
         runs: &[Vec<f64>],
         done: Vec<Done>,
+        values: bool,
         err: &mut dyn Write,
-    ) -> (Vec<u8>, Measured, Vec<usize>) {
+    ) -> (Measured, Vec<usize>) {
         let n = runs.len();
         let label = self.label();
-        let mut csv = Vec::new();
-        let mut header = false;
         let mut failed = Vec::new();
         let mut measured = Vec::new();
         for (k, d) in done.into_iter().enumerate() {
-            let values = &runs[k];
             // `.step`: one progress line per step with its values; tolerance runs: a line
             // only before the messages of a run (the values are in the CSV).
-            if matches!(self.vary, Vary::Params { .. }) {
+            if values || matches!(self.vary, Vary::Params { .. }) {
                 let named: Vec<String> = self
                     .columns()
                     .iter()
-                    .zip(values)
+                    .zip(&runs[k])
                     .map(|(p, v)| {
                         let mut t = format!("{p}=");
                         push_g10(&mut t, *v);
                         t
                     })
                     .collect();
-                let _ = writeln!(err, "step {}/{n}: {}", k + 1, named.join(" "));
+                let _ = writeln!(err, "{label} {}/{n}: {}", k + 1, named.join(" "));
             } else if !d.text.is_empty() {
                 let _ = writeln!(err, "run {}/{n}:", k + 1);
             }
@@ -309,59 +541,45 @@ impl Runs<'_> {
                     k + 1
                 );
             }
-            if let Some(code) = &d.failed {
+            if d.failed.is_some() {
                 failed.push(k + 1);
-                csv.extend_from_slice(format!("{label} {}: error {code}\n", k + 1).as_bytes());
-                continue;
+            } else {
+                measured.push((k + 1, d.outcomes));
             }
-            let mut lines = d.csv.split_inclusive(|&b| b == b'\n');
-            let head = lines.next().unwrap_or_default();
-            if !header {
-                header = true;
-                let mut h = String::from(label);
-                for p in self.columns() {
-                    h.push(',');
-                    h.push_str(p);
-                }
-                h.push(',');
-                csv.extend_from_slice(h.as_bytes());
-                csv.extend_from_slice(head);
-            }
-            let mut prefix = (k + 1).to_string();
-            for v in values {
-                prefix.push(',');
-                push_g10(&mut prefix, *v);
-            }
-            prefix.push(',');
-            for line in lines {
-                csv.extend_from_slice(prefix.as_bytes());
-                csv.extend_from_slice(line);
-            }
-            measured.push((k + 1, d.outcomes));
         }
-        (csv, measured, failed)
+        (measured, failed)
     }
 
-    /// Write the CSV to `-o` or `out`.
-    fn write(
+    /// `--timing`: one record per run, then their sum with the time since `begin` as total.
+    fn times(&self, times: &[(Timing, Duration)], begin: Instant, err: &mut dyn Write) {
+        if !self.timing {
+            return;
+        }
+        let mut sum = Timing {
+            max_ram: self.max_ram,
+            ..Timing::default()
+        };
+        for (k, (t, total)) in times.iter().enumerate() {
+            sum.add(t);
+            t.write_as(Some(("run", k + 1)), *total, err);
+        }
+        sum.write_as(Some(("runs", times.len())), begin.elapsed(), err);
+    }
+
+    /// Result of the ratings over all runs (their tables are in the messages of each run);
+    /// returns the exit code.
+    fn rated(
         &self,
-        csv: &[u8],
-        out: &mut dyn Write,
+        exceeded: Option<usize>,
+        code: i32,
+        errors: &mut Vec<(String, String)>,
         err: &mut dyn Write,
-    ) -> Result<(), RunOutcome> {
-        if self.record_none {
-            return Ok(());
+    ) -> i32 {
+        if exceeded == Some(0) {
+            ratings_cmd::no_violations(err);
         }
-        if self.output.is_empty() {
-            let _ = out.write_all(csv);
-        } else if std::fs::write(self.output, csv).is_err() {
-            let _ = writeln!(err, "lohuwika: error: cannot write '{}'", self.output);
-            return Err(RunOutcome::error(
-                report::RUN,
-                format!("cannot write '{}'", self.output),
-            ));
-        }
-        Ok(())
+        self.ratings
+            .verdict(exceeded.unwrap_or(0), code, errors, err)
     }
 }
 
@@ -376,16 +594,25 @@ fn failed_runs(err: &mut dyn Write, what: &str, label: &str, failed: &[usize]) -
 /// Run every step (`.step`) or tolerance run (`--mc`, `--wc`) and write CSV, progress,
 /// warnings and the measurements.
 pub(crate) fn run(s: &Runs<'_>, out: &mut dyn Write, err: &mut dyn Write) -> RunOutcome {
-    match &s.vary {
-        Vary::Params { sweep, .. } => run_steps(s, sweep, out, err),
-        Vary::Elements { flat, tol, method } => run_tolerance(s, flat, tol, *method, out, err),
+    let begin = Instant::now();
+    let mut times = Vec::new();
+    let ran = match &s.vary {
+        Vary::Params { sweep, .. } => run_steps(s, sweep, &mut times, out, err),
+        Vary::Elements { flat, tol, method } => {
+            run_tolerance(s, flat, tol, *method, &mut times, out, err)
+        }
+    };
+    if !times.is_empty() {
+        s.times(&times, begin, err);
     }
+    ran
 }
 
 /// `.step`: CSV, progress and the measurement table per step.
 fn run_steps(
     s: &Runs<'_>,
     sweep: &StepSweep,
+    times: &mut Vec<(Timing, Duration)>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> RunOutcome {
@@ -393,17 +620,28 @@ fn run_steps(
         Ok(l) => l,
         Err(failed) => return failed,
     };
-    let done = s.execute(library.as_ref(), &sweep.runs);
-    let (csv, measured, failed) = s.collect(&sweep.runs, done, err);
-    if let Err(failed) = s.write(&csv, out, err) {
+    if let Err(failed) = s.fits(library.as_ref(), &sweep.runs, err) {
         return failed;
     }
+    let ran = s.waves(sweep.runs.len(), out, err).and_then(|mut w| {
+        let done = s.execute(library.as_ref(), &sweep.runs, 0, &mut w, err)?;
+        w.finish().map_err(|e| s.lost(&e, err))?;
+        Ok(done)
+    });
+    let done = match ran {
+        Ok(d) => d,
+        Err(failed) => return failed,
+    };
+    times.extend(done.iter().map(|d| (d.timing.clone(), d.total)));
+    let exceeded = violations(&done);
+    let (measured, failed) = s.collect(&sweep.runs, done, false, err);
     let code = measure_cmd::report_steps(&measured, err);
     if !failed.is_empty() {
         return failed_runs(err, ".step", "step", &failed);
     }
     let outcomes: Vec<Outcome> = measured.into_iter().flat_map(|(_, o)| o).collect();
-    let errors = measure_cmd::errors(code, &outcomes);
+    let mut errors = measure_cmd::errors(code, &outcomes);
+    let code = s.rated(exceeded, code, &mut errors, err);
     RunOutcome {
         code,
         outcomes,
@@ -438,6 +676,7 @@ fn run_tolerance(
     flat: &FlatNetlist,
     tol: &Toleranced,
     method: Method,
+    times: &mut Vec<(Timing, Duration)>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> RunOutcome {
@@ -445,55 +684,66 @@ fn run_tolerance(
         Ok(l) => l,
         Err(failed) => return failed,
     };
-    let (runs, done) = match method {
-        Method::MonteCarlo(n, seed) => {
-            let runs = tol.monte_carlo(n, seed);
-            let done = s.execute(library.as_ref(), &runs);
-            (runs, done)
-        }
-        Method::WorstCase => {
-            if let Some(corners) = tol.corners() {
-                let _ = writeln!(
-                    err,
-                    "notice: worst case: method corners, {} runs",
-                    corners.len()
-                );
-                let done = s.execute(library.as_ref(), &corners);
-                (corners, done)
-            } else {
-                if !flat
-                    .directives
-                    .iter()
-                    .any(|d| d.name == ".meas" || d.name == ".measure")
-                {
-                    let text = format!(
-                        "--wc with more than {} corners needs a .meas",
-                        lohuwika_spice::netlist::MAX_CORNERS
-                    );
-                    let _ = writeln!(err, "{}: error E1064: {text}", s.netlist);
-                    return RunOutcome {
-                        code: EXIT_INPUT,
-                        ..RunOutcome::error("E1064", text)
-                    };
-                }
-                let (mut runs, varied) = tol.sensitivity();
-                let mut done = s.execute(library.as_ref(), &runs);
-                let corners = final_corners(tol, &varied, &done);
-                let _ = writeln!(
-                    err,
-                    "notice: worst case: method sensitivity, {} runs",
-                    runs.len() + corners.len()
-                );
-                done.extend(s.execute(library.as_ref(), &corners));
-                runs.extend(corners);
-                (runs, done)
-            }
-        }
-    };
-    let (csv, measured, failed) = s.collect(&runs, done, err);
-    if let Err(failed) = s.write(&csv, out, err) {
+    let nominal = [tol.corner(&[], &[], true)];
+    if let Err(failed) = s.fits(library.as_ref(), &nominal, err) {
         return failed;
     }
+    let corners = match method {
+        Method::MonteCarlo(..) => None,
+        Method::WorstCase => tol.corners(),
+    };
+    let sensitivity = method == Method::WorstCase && corners.is_none();
+    if sensitivity
+        && !flat
+            .directives
+            .iter()
+            .any(|d| d.name == ".meas" || d.name == ".measure")
+    {
+        let text = format!(
+            "--wc with more than {} corners needs a .meas",
+            lohuwika_spice::netlist::MAX_CORNERS
+        );
+        let _ = writeln!(err, "{}: error E1064: {text}", s.netlist);
+        return RunOutcome {
+            code: EXIT_INPUT,
+            ..RunOutcome::error("E1064", text)
+        };
+    }
+    let (mut runs, varied) = match (method, corners) {
+        (Method::MonteCarlo(n, seed), _) => (tol.monte_carlo(n, seed), Vec::new()),
+        (Method::WorstCase, Some(corners)) => {
+            let _ = writeln!(
+                err,
+                "notice: worst case: method corners, {} runs",
+                corners.len()
+            );
+            (corners, Vec::new())
+        }
+        (Method::WorstCase, None) => tol.sensitivity(),
+    };
+    let ran = s.waves(runs.len(), out, err).and_then(|mut w| {
+        let mut done = s.execute(library.as_ref(), &runs, 0, &mut w, err)?;
+        if sensitivity {
+            let corners = final_corners(tol, &varied, &done);
+            let _ = writeln!(
+                err,
+                "notice: worst case: method sensitivity, {} runs",
+                runs.len() + corners.len()
+            );
+            done.extend(s.execute(library.as_ref(), &corners, runs.len(), &mut w, err)?);
+            runs.extend(corners);
+        }
+        let values = w.separate();
+        w.finish().map_err(|e| s.lost(&e, err))?;
+        Ok((done, values))
+    });
+    let (done, values) = match ran {
+        Ok(d) => d,
+        Err(failed) => return failed,
+    };
+    times.extend(done.iter().map(|d| (d.timing.clone(), d.total)));
+    let exceeded = violations(&done);
+    let (measured, failed) = s.collect(&runs, done, values, err);
     let what = match method {
         Method::MonteCarlo(..) => "--mc",
         Method::WorstCase => "--wc",
@@ -502,11 +752,12 @@ fn run_tolerance(
     if !failed.is_empty() {
         return failed_runs(err, what, "run", &failed);
     }
-    let errors = if code == EXIT_CHECK {
+    let mut errors = if code == EXIT_CHECK {
         vec![("E1001".to_owned(), yield_text)]
     } else {
         Vec::new()
     };
+    let code = s.rated(exceeded, code, &mut errors, err);
     RunOutcome {
         code,
         outcomes: Vec::new(),
@@ -586,6 +837,7 @@ pub(crate) fn passed(outcomes: &[Outcome]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::table_file::Format;
     use lohuwika_spice::netlist::{read_spice_text, step_sweep, ReadOptions};
 
     /// LoHuWiKa#207 R3: a run without a result is a failed run.
@@ -618,14 +870,19 @@ mod tests {
             libraries: &[],
             save: &[],
             output: "",
-            record_none: false,
+            format: Format::Csv,
+            choice: Choice::default(),
             jobs: Some(1),
             threads: None,
             max_ram: None,
+            // TC-070-3: new field, default value.
+            ratings: Ratings::Warn,
+            timing: false,
         };
+        // TC-199-1: the rows go through the writer of many runs, same expected text.
         let done = vec![
             Done {
-                csv: b"time,v(a)\n0,1\n".to_vec(),
+                wave: Some(Wave::Text(b"time,v(a)\n0,1\n".to_vec())),
                 ..Done::default()
             },
             Done {
@@ -635,7 +892,14 @@ mod tests {
             },
         ];
         let mut err = Vec::new();
-        let (csv, _, failed) = runs.collect(&sweep.runs, done, &mut err);
+        let mut csv = Vec::new();
+        let mut waves = runs.waves(2, &mut csv, &mut err).ok().expect("stdout");
+        for (k, d) in done.iter().enumerate() {
+            let wave = d.wave.as_ref().ok_or(report::RUN);
+            waves.write(k, &sweep.runs[k], wave).expect("memory");
+        }
+        drop(waves);
+        let (_, failed) = runs.collect(&sweep.runs, done, false, &mut err);
         let err = String::from_utf8(err).expect("text");
         assert_eq!(
             err,

@@ -7,6 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use lohuwika_core::sim::circuit::Limits;
 use lohuwika_libformat::expr::{parse_expression, UseKind};
 use lohuwika_libformat::part::def::{
     ElementDef, ElementKind, ModelKind, NodeList, OutputDef, OutputSource, PartDef, RawValue,
@@ -75,6 +76,17 @@ pub(crate) struct SignalColumn {
     pub unit: String,
 }
 
+/// Limits of one instance (LoHuWiKa#070).
+#[derive(Debug, Clone)]
+pub(crate) struct RatingPlan {
+    /// Flattened instance name.
+    pub name: String,
+    /// Net per pin and, when a limit needs the current, the name of its meter.
+    pub pins: Vec<(String, Option<String>)>,
+    pub limits: Limits,
+    pub place: Place,
+}
+
 /// Everything the instances add to a circuit.
 #[derive(Debug, Default)]
 pub(crate) struct Plan {
@@ -84,6 +96,8 @@ pub(crate) struct Plan {
     pub signals: Vec<SignalColumn>,
     /// Supply currents per power state.
     pub power: Vec<PowerPlan>,
+    /// Instances with `[ratings]`.
+    pub ratings: Vec<RatingPlan>,
     pub warnings: Vec<PartError>,
 }
 
@@ -203,7 +217,8 @@ impl<'a> Expander<'a> {
                     .map(|o| o.expr.as_str()),
             );
         let used = currents_used(texts);
-        for (pin, net) in def.pins.iter().zip(&call.nets) {
+        let outer = self.ratings(call);
+        for (pin, net) in def.pins.iter().zip(&outer) {
             let mut net = net.clone();
             if used.contains(pin) {
                 let inner = format!("#({path}.{pin})");
@@ -273,6 +288,39 @@ impl<'a> Expander<'a> {
         for o in model.outputs.iter().filter(|o| on(&o.feature)) {
             self.output(call, o, &scope);
         }
+    }
+
+    /// Limits of `call` and the nets of its pins behind the meters of the limits: for `imax`,
+    /// `pmax` and `pavg` every pin gets one.
+    fn ratings(&mut self, call: &Call<'_>) -> Vec<String> {
+        let Some(r) = &call.def.ratings else {
+            return call.nets.clone();
+        };
+        let limits = Limits {
+            vmax: r.vmax,
+            imax: r.imax,
+            pmax: r.pmax,
+            pavg: r.pavg,
+        };
+        let mut pins = Vec::new();
+        let mut inside = Vec::new();
+        for (pin, net) in call.def.pins.iter().zip(&call.nets) {
+            let meter = limits
+                .needs_current()
+                .then(|| format!("#({}.{pin} rating)", call.path));
+            if let Some(m) = &meter {
+                self.meter(m, net, m, &call.place);
+            }
+            inside.push(meter.clone().unwrap_or_else(|| net.clone()));
+            pins.push((net.clone(), meter));
+        }
+        self.plan.ratings.push(RatingPlan {
+            name: call.path.clone(),
+            pins,
+            limits,
+            place: call.place.clone(),
+        });
+        inside
     }
 
     /// Netlist names have no case: names of a part that differ only in case would be one.

@@ -7,7 +7,7 @@
 //! `--version`, `--help` (full list: `lohuwika --help`); global option `--trace <dir>` (or env
 //! `LOHUWIKA_TRACE`). Exit codes:
 //! [`EXIT_OK`] (0), [`EXIT_INPUT`] (1: netlist or simulation error), [`EXIT_USAGE`] (2),
-//! [`EXIT_CHECK`] (3: a `.check` failed).
+//! [`EXIT_CHECK`] (3: a `.check` failed, or `--ratings strict` found a violation).
 //!
 //! ```
 //! let mut out = Vec::new();
@@ -22,8 +22,10 @@ mod calc_cmd;
 mod cores;
 mod cosim_cmd;
 mod csv;
+mod fft_cmd;
 mod interrupt;
 mod layout_cmd;
+mod many_file;
 mod measure_cmd;
 mod mech_cmd;
 mod op_cmd;
@@ -31,9 +33,11 @@ mod parts_cmd;
 mod pdf_report;
 mod power_cmd;
 mod ram;
+mod ratings_cmd;
 mod record_cmd;
 mod report;
 mod robust_cmd;
+mod room;
 mod route_cmd;
 mod step_cmd;
 mod table_file;
@@ -51,6 +55,7 @@ use lohuwika_spice::import::{build_simulation, ImportOptions};
 use lohuwika_spice::netlist::{load_spice_file, take_file_read_time, FlattenOptions, ReadOptions};
 
 pub use csv::{format_g10, write_csv};
+use ratings_cmd::Ratings;
 use table_file::Format;
 
 /// Shared `main` of every binary of this crate (`lohuwika`, `lhw` and the old-name alias):
@@ -113,6 +118,12 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika calc rc --r <Ohm> --c <F>  (or --f <Hz> instead of --r or --c)
   lohuwika calc led --vs <V> --vf <V> --i <A> [--series E12|E24|E96]
   lohuwika calc via --drill <mm> [--plating-um <um>] [--length-mm <mm>]
+  lohuwika calc wire --current <A> --length <m> [--max-drop <V|%>] [--voltage <V>]
+                [--material cu|al] [--temp <C>] [--round-trip]
+  lohuwika calc awg --awg <n>  (or --mm2 <mm2>)
+  lohuwika calc shunt --current <A> --range <V> [--power-margin <x>] [--series E12|E24|E96]
+  lohuwika calc ripple --vin <V> --vout <V> --f <Hz> --l <H>  (or --ripple <A>)
+  lohuwika calc decap --i-step <A> --dv <V> --t <s> [--f-max <Hz> --esl <H>]
                                    design calculators, values like 4k7 or 100n; --json:
                                    one JSON line (docs/api/calc.md)
   lohuwika trace stats <file|dir> [--json] [--html <file>]
@@ -129,7 +140,8 @@ Global options:
                         docs/api/trace.md); also env LOHUWIKA_TRACE=<dir>
 
 Options of run:
-  -o, --output <file>   write the CSV to <file> instead of standard output
+  -o, --output <file>   write the CSV to <file> instead of standard output; <dir>/ with
+                        .step, --mc, --wc: one file per run, <dir>/<run>.csv
   --format csv|bin      format of the -o file (default: csv); bin is packed without loss
                         (about 43 % of 8 bytes per value) and turned into CSV by
                         'lohuwika convert' (docs/api/table-file.md)
@@ -137,10 +149,19 @@ Options of run:
                         (default: 17, every bit); time always exact
   --save <list>         write only time and these columns, e.g. v(out),i(l1); also
                         '.save v(out)' in the netlist; measurements see every signal
-  --record all|none     none: pass/fail mode, no waveform: each row goes to the .meas
+  --record all|none|checks
+                        checks: write only time and the signals of the .meas lines, the
+                        others need no memory; none: pass/fail mode, no waveform: each row goes to the .meas
                         lines and is dropped, so the memory does not grow with the
                         simulated time; only the table and the exit code, values as
                         with all (default: all; docs/api/measurements.md)
+  --window <t1>,<t2>    write only rows from time t1 to t2; measurements still see the
+                        whole run (docs/api/table-file.md)
+  --ratings warn|strict|off
+                        limits of parts (vmax=, imax=, pmax=, pavg= on R, C, L, D, Q, M,
+                        V, I; [ratings] of library parts): warn (default) prints a table
+                        of the exceeded ones, strict also gives exit code 3, off checks
+                        nothing (docs/api/ratings.md)
   --thin <e>            drop rows that a straight line between kept rows gives back
                         within e * largest magnitude of the column + 1e-6, 0 < e < 1
   --cache               use a stored result if nothing that decides the values changed,
@@ -169,13 +190,15 @@ Options of run:
   --max-ram <size|auto> RAM for the results, e.g. 512M or 8G (K, M, G, T: times 1024);
                         rows above it go packed to a temporary file, the output does not
                         change. auto (default): 60 % of the free RAM. With --jobs one
-                        budget for all runs. Also '[simulation] max_ram' in the project file
+                        budget for all runs, a run waits until its result fits. Also '[simulation] max_ram' in the project file
   --threads <n|auto>    at most n threads for the solver and the CSV, never more than
                         cores allowed for the process (default: threads of the project
                         file, else auto); the result is the same for any n
   --timing              print phase times and peak memory as one JSON line on standard
                         error (docs/api/timing.md)
   --op-out <file>       also write the DC operating point as CSV (name,value,unit)
+  --fft-out <file>      spectrum of each .fft line as CSV (freq_hz,magnitude_db,phase_deg);
+                        second line: <file>-2 and so on (docs/api/fft.md)
   --report json|junit <file>
                         also write a run report (docs/api/report.md); may repeat
   --library <dir>       part library for X cards (directory with library.toml); may
@@ -184,8 +207,11 @@ Options of run:
   --events <file>       with --cosim: write every pin event as a JSON line
   --power <file.csv>    power states of library parts over time (docs/api/power.md)
   Measurements in the netlist (docs/api/measurements.md): .meas tran <name> ...
-  (max, min, avg, rms, pp, integ, find, trig/targ, duty) and .check <name>
+  (max, min, avg, rms, pp, integ, find, trig/targ, duty, thd, snr, sinad, sfdr,
+  enob) and .check <name>
   [min=<v>] [max=<v>]; table on standard error, exit code 3 when a .check fails.
+  Spectrum: .fft <signal> [from=] [to=] [n=] [window=rect|hann|blackman] [fund=]
+  prints THD, SNR, SINAD, SFDR and ENOB on standard error (docs/api/fft.md).
   DC operating point: a netlist with .op and without .tran prints the CSV
   name,value,unit (node voltages, voltage source currents) instead of the transient.
 
@@ -244,7 +270,7 @@ Options of route (docs/api/route.md):
   --config <file>       config with [route.layers] (default lohuwika-layout.toml next to the board)
 
 Exit codes: 0 success, 1 netlist or simulation error, 2 invalid command line,
-3 at least one .check failed.
+3 at least one .check failed, or a part rating exceeded with --ratings strict.
 robust: 0 report written (also when faults break checks), 1 netlist error, no
 .check or baseline fails a check, 2 invalid command line.
 layout: 0 run ok (findings are not errors), 1 input or config error, 2 invalid
@@ -463,6 +489,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut netlist = String::new();
     let mut output = String::new();
     let mut op_out = String::new();
+    let mut fft_out = String::new();
     let mut opt = ImportOptions::default();
     let mut reports: Vec<(report::Format, String)> = Vec::new();
     let mut max_steps = None;
@@ -483,7 +510,9 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut wc = false;
     let mut max_ram: Option<Option<u64>> = None;
     let mut record = record_cmd::Record::All;
+    let mut window = None;
     let mut format_given = false;
+    let mut ratings = Ratings::Warn;
     let mut k = 0;
     while k < args.len() {
         let a = args[k].as_str();
@@ -518,6 +547,12 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             match args.get(k) {
                 Some(file) => op_out = file.clone(),
                 None => return usage_error(err, "option --op-out needs a file name"),
+            }
+        } else if a == "--fft-out" {
+            k += 1;
+            match args.get(k) {
+                Some(file) => fft_out = file.clone(),
+                None => return usage_error(err, "option --fft-out needs a file name"),
             }
         } else if a == "--cosim" || a == "--events" {
             k += 1;
@@ -596,7 +631,22 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             k += 1;
             record = match args.get(k).and_then(|v| record_cmd::Record::parse(v)) {
                 Some(r) => r,
-                None => return usage_error(err, "option --record needs all or none"),
+                None => return usage_error(err, "option --record needs all, none or checks"),
+            };
+        } else if a == "--window" {
+            k += 1;
+            window = match record_cmd::window(args.get(k)) {
+                Some(w) => Some(w),
+                None => {
+                    let (code, text) = record_cmd::BAD_WINDOW;
+                    return report::usage_code(err, code, text);
+                }
+            };
+        } else if a == "--ratings" {
+            k += 1;
+            ratings = match args.get(k).and_then(|v| Ratings::parse(v)) {
+                Some(r) => r,
+                None => return usage_error(err, "option --ratings needs warn, strict or off"),
             };
         } else if a == "--format" {
             format_given = true;
@@ -688,7 +738,9 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             (format_given, "--format"),
             (digits_given, "--digits"),
             (written.thin.is_some(), "--thin"),
+            (window.is_some(), "--window"),
             (!op_out.is_empty(), "--op-out"),
+            (!fft_out.is_empty(), "--fft-out"),
             (!cosim.config.is_empty(), "--cosim"),
             (!cosim.events.is_empty(), "--events"),
             (!cosim.power.is_empty(), "--power"),
@@ -698,6 +750,10 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             return usage_error(err, &format!("{option} cannot be used with --record none"));
         }
     }
+    if record == record_cmd::Record::Checks && !save.is_empty() {
+        return usage_error(err, "--save cannot be used with --record checks");
+    }
+    let choice = record_cmd::Choice { record, window };
     if opt.fast.is_some() && !opt.adaptive {
         return usage_error(err, "--fast cannot be used with --fixed-step");
     }
@@ -717,11 +773,11 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         (!cosim.power.is_empty(), "--power"),
         (reuse.is_some(), "--reuse"),
         (use_cache == Some(true), "--cache"),
-        (format == Format::Binary, "--format bin"),
+        (digits_given, "--digits"),
         (!op_out.is_empty(), "--op-out"),
+        (!fft_out.is_empty(), "--fft-out"),
         (!reports.is_empty(), "--report"),
         (written.thin.is_some(), "--thin"),
-        (show_timing, "--timing"),
     ];
     let conflict = other.iter().find(|(given, _)| *given).map(|(_, o)| *o);
     if mc.is_some() && wc {
@@ -750,6 +806,9 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         } else {
             lohuwika_spice::netlist::flatten_with_parts(&deck, &FlattenOptions::default())
         };
+        if flat.directives.iter().any(|d| d.name == ".fft") {
+            fft_cmd::not_with(what, err);
+        }
         let tol = match lohuwika_spice::netlist::tolerances(&flat) {
             Ok(t) => t,
             Err(e) => {
@@ -779,10 +838,13 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             libraries: &libraries,
             save: &save,
             output: &output,
-            record_none,
+            format,
+            choice,
+            ratings,
             jobs,
             threads,
             max_ram: step_ram(),
+            timing: show_timing,
         };
         return step_cmd::run(&steps, out, err).code;
     }
@@ -808,6 +870,11 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 let text = format!(".step: unknown parameter '{p}'");
                 return step_cmd::refused(err, "E1051", &loc.file, loc.line, &text).code;
             }
+            let word =
+                |l: &lohuwika_spice::lexer::Line| l.text.split_whitespace().next() == Some(".fft");
+            if deck.lines.iter().any(word) {
+                fft_cmd::not_with(".step", err);
+            }
             let steps = step_cmd::Runs {
                 netlist: &netlist,
                 vary: step_cmd::Vary::Params {
@@ -819,10 +886,13 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 libraries: &libraries,
                 save: &save,
                 output: &output,
-                record_none,
+                format,
+                choice,
+                ratings,
                 jobs,
                 threads,
                 max_ram: step_ram(),
+                timing: show_timing,
             };
             return step_cmd::run(&steps, out, err).code;
         }
@@ -844,7 +914,9 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             reuse,
             threads: threads_given,
             max_ram,
-            record_none,
+            choice,
+            ratings,
+            fft_out,
         },
         &cosim,
         &libraries,
@@ -935,8 +1007,12 @@ struct Written {
     threads: bool,
     /// `--max-ram` (LoHuWiKa#194): `Some(None)` for `auto`; wins over the project file.
     max_ram: Option<Option<u64>>,
-    /// `--record none` (LoHuWiKa#196): measurements on the stream, no rows kept or written.
-    record_none: bool,
+    /// `--record` and `--window`.
+    choice: record_cmd::Choice,
+    /// `--ratings` (LoHuWiKa#070).
+    ratings: Ratings,
+    /// `--fft-out` (LoHuWiKa#060); empty: not given.
+    fft_out: String,
 }
 
 /// Columns of `--save` (or else `.save`) in the result table, time first and then in table
@@ -1068,6 +1144,20 @@ fn simulate(
     for n in &simulation.notices {
         let _ = writeln!(err, "{}", n.format_with("notice"));
     }
+    if !written.fft_out.is_empty() && simulation.ffts.is_empty() {
+        let (code, text) = fft_cmd::NO_FFT;
+        return RunOutcome {
+            code: report::usage_code(err, code, text),
+            ..RunOutcome::error(code, text.to_owned())
+        };
+    }
+    if let Err((code, text)) = written.choice.fits(&simulation) {
+        return RunOutcome {
+            code: report::usage_code(err, code, text),
+            ..RunOutcome::error(code, text.to_owned())
+        };
+    }
+    let record_none = written.choice.record == record_cmd::Record::None;
     if let Some(fast) = simulation.settings.fast.filter(|_| simulation.transient) {
         mode.asked = Some(fast.level);
         mode.used = Some(fast.level);
@@ -1116,12 +1206,15 @@ fn simulate(
     }
     if !simulation.transient {
         // `.op` alone (LoHuWiKa#061): the operating point CSV instead of the transient.
+        if written.ratings.check(&simulation.circuit).is_some() {
+            let _ = writeln!(err, "notice: ratings are checked in a .tran analysis only");
+        }
         let op = match op_cmd::compute(&simulation, netlist, err) {
             Ok(op) => op,
             Err(failed) => return failed,
         };
         let text = op_cmd::csv(&op, simulation.parts.as_ref());
-        if written.record_none {
+        if record_none {
             // LoHuWiKa#196: no table of values either.
         } else if output.is_empty() {
             let _ = out.write_all(text.as_bytes());
@@ -1183,11 +1276,11 @@ fn simulate(
         let _ = writeln!(err, "lohuwika: error: {text}");
         return RunOutcome::error(report::INPUT, text.to_owned());
     }
-    if written.record_none {
+    if record_none {
         if want_cache {
             let _ = writeln!(err, "cache: off for --record none");
         }
-        return record_cmd::simulate(netlist, &simulation, mode, timing, err);
+        return record_cmd::simulate(netlist, &simulation, written.ratings, mode, timing, err);
     }
     let store = (want_cache && solver_only && written.reuse.is_none()).then(|| cache::Store {
         dir: sidecar.dir.clone().unwrap_or_else(cache::default_dir),
@@ -1203,10 +1296,55 @@ fn simulate(
         .then(|| cache::key_text(netlist, &simulation, libraries));
     let mut file_extra = None;
     let begin = Instant::now();
-    // Measurements and library parts need the samples one by one.
-    let plain = simulation.parts.is_none() && simulation.measures.is_empty();
+    // The ratings see every column.
+    let every = written.ratings.check(&simulation.circuit).is_some();
+    // Measurements, spectra and library parts need the samples one by one.
+    let plain =
+        simulation.parts.is_none() && simulation.measures.is_empty() && simulation.ffts.is_empty();
+    // LoHuWiKa#195: a part of the waveform. Row by row where nothing needs the other rows.
+    let chosen = match written.choice.plan(&simulation, &written.save) {
+        Ok(c) => c,
+        Err(failed) => {
+            let _ = writeln!(err, "{}", failed.1);
+            return RunOutcome::error(&failed.0, failed.1);
+        }
+    };
+    let whole = !solver_only || store.is_some() || written.reuse.is_some();
+    let part = chosen
+        .as_ref()
+        .filter(|_| !whole && record_cmd::streams(&simulation, err));
+    // Measurements and ratings of such a run.
+    let mut seen = None;
     let mut table = None;
-    let result = if cosim.config.is_empty() && !power.is_empty() {
+    let result = if let Some(part) = part {
+        let mut warning = String::new();
+        let ran = record_cmd::run(&simulation, written.ratings, Some(part), None, &mut warning);
+        print_warnings(err, "", &warning);
+        let m = match ran {
+            Ok(m) => m,
+            Err(record_cmd::Failed::Refused(code, line)) => {
+                let _ = writeln!(err, "{line}");
+                return RunOutcome::failed(vec![code]);
+            }
+            Err(record_cmd::Failed::Run(e)) if e.message().starts_with(OUT_OF_ROOM) => {
+                let _ = writeln!(err, "{netlist}: error: {}", e.message());
+                return RunOutcome::error(report::RUN, e.message().to_owned());
+            }
+            Err(record_cmd::Failed::Run(e)) => return simulation_failed(err, netlist, &e),
+        };
+        if mode.asked.is_some() && m.ran.fast != mode.used {
+            fast_changed(err, m.ran.fast, m.ran.fallback);
+            mode.used = m.ran.fast;
+        }
+        timing.plan = m.ran.plan;
+        timing.solve = begin.elapsed().saturating_sub(m.ran.plan);
+        timing.samples = m.rows;
+        timing.fallback = m.ran.fallback;
+        timing.spilled = m.table.as_ref().map_or(0, Table::spilled_bytes);
+        table = m.table;
+        seen = Some((m.outcomes, m.violations));
+        m.ran.result
+    } else if cosim.config.is_empty() && !power.is_empty() {
         match power_cmd::run(netlist, &mut simulation, &power, err) {
             Ok(r) => r,
             Err(failed) => return failed,
@@ -1242,7 +1380,7 @@ fn simulate(
         // The lookup is no run time (LoHuWiKa#228).
         let after_lookup = Instant::now();
         let c = &simulation.circuit;
-        let ran = match (loaded, keep.filter(|_| plain && store.is_none())) {
+        let ran = match (loaded, keep.filter(|_| plain && store.is_none() && !every)) {
             (Some(l), _) => {
                 warning = l.warning;
                 Ok(l.table)
@@ -1325,10 +1463,21 @@ fn simulate(
         timing.samples = result.samples.len();
     }
     timing.counters(&result);
+    let (outcomes, violations) = match seen {
+        Some((outcomes, violations)) => (Some(outcomes), violations),
+        None => {
+            let check = written.ratings.check(&simulation.circuit);
+            (None, ratings_cmd::found(check, table.as_ref(), &result))
+        }
+    };
     let begin = Instant::now();
     let table = table.unwrap_or_else(|| Table::from_samples(&simulation.shown(&result)));
     let mut options = written.output.clone();
-    if table.kept().is_none() {
+    if let Some(c) = chosen {
+        options.window = c.window;
+        options.save = table.kept().is_none().then_some(c.shown);
+        options.head = Some(c.head);
+    } else if table.kept().is_none() {
         match save_columns(
             &table.result.nodes,
             &table.result.currents,
@@ -1372,10 +1521,17 @@ fn simulate(
             return cannot_write(err, op_out);
         }
     }
-    let (code, outcomes) = measure_cmd::report(&simulation.measures, &result, err);
-    let errors = measure_cmd::errors(code, &outcomes);
+    let (code, outcomes) = match outcomes {
+        Some(outcomes) => measure_cmd::report_outcomes(outcomes, err),
+        None => measure_cmd::report(&simulation.measures, &result, err),
+    };
+    let mut errors = measure_cmd::errors(code, &outcomes);
+    let count = ratings_cmd::report(violations.as_deref(), err);
+    let code = written.ratings.verdict(count, code, &mut errors, err);
+    let (failed, fft_errors) = fft_cmd::report(&simulation.ffts, &result, &written.fft_out, err);
+    errors.extend(fft_errors);
     RunOutcome {
-        code,
+        code: if failed == EXIT_OK { code } else { failed },
         outcomes,
         errors,
         power: power_cmd::usage(&simulation.power, &result),

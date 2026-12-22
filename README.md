@@ -78,7 +78,7 @@ numbers. `lohuwika --version --json` prints them; rules in
 
 | LoHuWiKa | api | protocol | library format |
 |---|---|---|---|
-| 0.1.0 | 0.1 | 0 (no co-simulation yet) | 0.1 |
+| 0.1.0 | 0.1 | 0 (no co-simulation yet) | 0.2 |
 
 ## Contributing
 

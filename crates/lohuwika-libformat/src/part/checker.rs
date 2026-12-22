@@ -18,7 +18,9 @@ use crate::util::{
 };
 
 use super::info::{NamedLoc, PartInfo};
-use super::spec::{ACCEPTED_PART_LICENSES, OPEN_MODEL_LICENSES, QUALITIES, SOURCE_KINDS};
+use super::spec::{
+    ACCEPTED_PART_LICENSES, FORMAT_VERSIONS, OPEN_MODEL_LICENSES, QUALITIES, SOURCE_KINDS,
+};
 
 /// Kind of an expression: plain, edge trigger (`on`) or action (`on_enter`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,7 +168,7 @@ impl<'a> PartChecker<'a> {
         match root.get("format_version") {
             Some(fv) => {
                 let s = fv.as_str();
-                if s != Some("0.1") {
+                if !s.is_some_and(|s| FORMAT_VERSIONS.contains(&s)) {
                     let what = match s {
                         Some(s) => format!("`{s}`"),
                         None => fv.type_name().to_string(),
@@ -177,7 +179,7 @@ impl<'a> PartChecker<'a> {
                         "E0003",
                         loc,
                         format!("unsupported format_version {what}"),
-                        "this validator reads format_version = \"0.1\"",
+                        "this validator reads format_version = \"0.1\" and \"0.2\"",
                         len,
                     );
                 }
@@ -188,7 +190,7 @@ impl<'a> PartChecker<'a> {
                     "E0003",
                     loc,
                     "missing `format_version`",
-                    "add `format_version = \"0.1\"` at the top of the file",
+                    "add `format_version = \"0.2\"` at the top of the file",
                 );
             }
         }
@@ -209,6 +211,7 @@ impl<'a> PartChecker<'a> {
                 opt("power", VT::Table),
                 opt("power_states", VT::ArrayOfTables),
                 opt("peaks", VT::ArrayOfTables),
+                opt("ratings", VT::Table),
                 req("model", VT::Table),
                 opt("tests", VT::ArrayOfTables),
             ],
@@ -238,6 +241,7 @@ impl<'a> PartChecker<'a> {
             self.check_inductor(t);
         }
         self.check_power(&root);
+        self.check_ratings(&root);
 
         let errors_before_model = self.ctx.diags.errors();
         let model = root.get("model").and_then(Node::as_table);
