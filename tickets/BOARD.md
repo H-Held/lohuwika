@@ -64,7 +64,7 @@ counts.
 | 173 | [Shooting with detected period (`--shoot auto`)](173-shooting-auto-period/rd.md) | blocked | medium | - | dev | 018, 030 |
 | 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | ready | expert | - | dev | none (032, 036 done) |
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
-| 197 | [Keep only failed runs, ring buffer around the failure](197-record-on-fail-ring/rd.md) | ready | hard | - | dev | none (196 done) |
+| 197 | [Keep only failed runs, ring buffer around the failure](197-record-on-fail-ring/rd.md) | in-progress | hard | dennisclaude1 | dev | none (196 done) |
 | 198 | [Plan once for all runs of `.step`, `--mc`, `--wc`](198-plan-once-for-runs/rd.md) | ready | hard | - | dev | none |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | - | dev | 030 |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
