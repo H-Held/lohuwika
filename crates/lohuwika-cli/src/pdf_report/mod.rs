@@ -4,7 +4,7 @@
 //! Docs: `docs/api/report.md`.
 
 mod document;
-mod font;
+pub(crate) mod font;
 mod pdf;
 pub(crate) mod plot;
 pub(crate) mod project;

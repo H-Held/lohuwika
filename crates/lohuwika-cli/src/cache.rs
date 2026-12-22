@@ -81,7 +81,7 @@ impl Default for Sidecar {
 }
 
 /// Project file next to `netlist`.
-fn sidecar_path(netlist: &str) -> PathBuf {
+pub(crate) fn sidecar_path(netlist: &str) -> PathBuf {
     let p = Path::new(netlist);
     let stem = p
         .file_stem()
@@ -354,6 +354,9 @@ pub(crate) fn key_text(netlist: &str, simulation: &Simulation, libraries: &[Stri
     if !libraries.is_empty() {
         dependency_lines(libraries, &mut k);
     }
+    // Columns of the result, although the lines that ask for them are not in the key.
+    let pins = simulation.pin_columns();
+    k.extend(pins.iter().map(|p| format!("pin current {p}")));
     k.push("[settings]".to_owned());
     let mut text = k.join("\n");
     text.push('\n');
@@ -477,6 +480,9 @@ fn load_from<R: io::Read + io::Seek>(
             operating_point: meta["operating_point"].as_bool()?,
             // Entries of 166 have no `threads`; a stored run had at least one.
             threads: meta["threads"].as_u64().map_or(1, |t| t.max(1) as usize),
+            // Only a co-simulation has links, and it is not stored.
+            link_violations: Vec::new(),
+            pattern: None,
         })
     })()
     .ok_or_else(bad)?;

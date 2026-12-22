@@ -1,0 +1,474 @@
+// SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+// Copyright 2026 The LoHuWiKa Authors
+//! LoHuWiKa#085: sense connection of current shunts (eval C1 to C25). Boards: `fixtures/README.md`.
+
+mod common;
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use common::{error, fixture, json, Dir};
+use lohuwika_layout::{run, Options};
+use serde_json::{json as value, Value};
+
+const MEAS: &str = "meas = [\"U1.1\", \"U1.2\"]\n";
+
+/// `[[kelvin]]` entry `k1` for R1 with `more` keys.
+fn entry(more: &str) -> String {
+    format!("[[kelvin]]\nname = \"k1\"\nshunt = \"R1\"\n{more}")
+}
+
+/// JSON run on `board` in `dir` with `config`.
+fn options(dir: &Dir, board: PathBuf, config: &str) -> Options {
+    dir.write("lohuwika-layout.toml", config);
+    let mut o = Options::new("kelvin", board);
+    o.json = true;
+    o
+}
+
+/// Answer for the fixture `kelvin_<name>`; the board file stays as it is.
+fn answer(name: &str, config: &str) -> Value {
+    // Tests run at the same time: every call has its own folder.
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let dir = Dir::new(&format!("kelvin-{name}-{n}"));
+    let board = dir.copy(&format!("kelvin_{name}.kicad_pcb"));
+    let before = std::fs::read(&board).expect("board");
+    let v = json(&options(&dir, board.clone(), config));
+    assert_eq!(std::fs::read(&board).expect("board"), before);
+    v
+}
+
+/// Answer for the text of a changed board.
+fn changed(name: &str, text: &str, config: &str) -> Value {
+    let dir = Dir::new(&format!("kelvin-{name}"));
+    let board = dir.write("b.kicad_pcb", text);
+    json(&options(&dir, board, config))
+}
+
+fn good() -> String {
+    std::fs::read_to_string(fixture("kelvin_good.kicad_pcb")).expect("fixture")
+}
+
+/// `text` without the top level items that start with `head`.
+fn without(text: &str, head: &str) -> String {
+    let mut out = String::new();
+    let mut skip = false;
+    for l in text.lines() {
+        if l.starts_with("  (") {
+            skip = l.starts_with(&format!("  ({head}"));
+        }
+        if !skip || l == ")" {
+            out += l;
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// `kind`: `message` of every finding.
+fn findings(v: &Value) -> Vec<String> {
+    let text = |f: &Value, k: &str| f[k].as_str().expect("text").to_owned();
+    let list = v["findings"].as_array().expect("findings");
+    list.iter()
+        .map(|f| format!("{}: {}", text(f, "kind"), text(f, "message")))
+        .collect()
+}
+
+fn kinds(v: &Value) -> Vec<String> {
+    let kind = |f: String| f.split(':').next().expect("kind").to_owned();
+    findings(v).into_iter().map(kind).collect()
+}
+
+fn number(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_else(|| panic!("no number: {v}"))
+}
+
+#[test]
+fn c1_c4_c6_c9_a_good_connection_has_no_finding() {
+    let v = answer("good", &entry(MEAS));
+    let r = &v["results"][0];
+    assert_eq!(findings(&v), Vec::<String>::new());
+    assert_eq!((&r["ok"], &v["warnings"]), (&value!(true), &value!([])));
+    for (k, pad, x) in [(0, "1", 27.55), (1, "2", 32.45)] {
+        let t = &r["taps"][k];
+        assert_eq!(t["pad"], pad);
+        assert_eq!((&t["x_mm"], &t["y_mm"]), (&value!(x), &value!(20.0)));
+        assert!(number(&t["offset_pct"]) <= 1.0 && number(&t["depth_mm"]) <= 0.5);
+    }
+    let p = &r["pair"];
+    assert!((number(&p["gap_mm"]) - 0.772).abs() <= 0.05, "{p}");
+    assert!(number(&p["diff_mm"]) <= 0.1);
+    // 6 mm parallel at 0.5 mm.
+    assert_eq!(p["area_mm2"], 3.0);
+}
+
+#[test]
+fn c2_a_tap_on_the_outer_edge_is_found() {
+    let v = answer("outer", &entry(""));
+    assert_eq!(
+        findings(&v),
+        [
+            "kelvin_tap_position: shunt R1 pad 2: tap 0.0000 % off the inner edge middle, \
+          1.3000 mm inside (limit 15.0000 %, 0.5000 mm)"
+        ]
+    );
+    assert!(number(&v["results"][0]["taps"][1]["depth_mm"]) > 1.0);
+}
+
+#[test]
+fn c3_c5_a_tap_beside_the_middle_is_found() {
+    let v = answer("offset", &entry(""));
+    assert_eq!(
+        findings(&v),
+        [
+            "kelvin_tap_position: shunt R1 pad 1: tap 35.2941 % off the inner edge middle, \
+             0.1000 mm inside (limit 15.0000 %, 0.5000 mm)",
+            "kelvin_asymmetric: shunt R1: taps not symmetric (35.2941 % / 0.0000 %)",
+        ]
+    );
+    assert_eq!(v["results"][0]["ok"], false);
+    // A wide limit from the config accepts it.
+    let v = answer("offset", &entry("center_tol = 0.4\n"));
+    assert_eq!(findings(&v), Vec::<String>::new());
+}
+
+/// Both taps 20 % off: on the same side they are symmetric, on two sides not.
+#[test]
+fn c5_symmetry_looks_at_the_side() {
+    // Net tie k at another height; y grows downwards.
+    let moved = |tie: &str, dy: f64| {
+        good().replace(
+            &format!("(at {tie}"),
+            &format!("(at {} {:.6}", &tie[..9], 20.0 + dy),
+        )
+    };
+    let two = |a: f64, b: f64| {
+        let first = moved("27.550000 20.000000", a);
+        first.replace(
+            "(at 32.450000 20.000000",
+            &format!("(at 32.450000 {:.6}", 20.0 + b),
+        )
+    };
+    let same = changed("same", &two(0.68, 0.68), &entry(""));
+    assert_eq!(kinds(&same), ["kelvin_tap_position"; 2]);
+    let other = changed("other", &two(0.68, -0.68), &entry(""));
+    let text = findings(&other);
+    assert_eq!(text.len(), 3);
+    assert_eq!(
+        text[2],
+        "kelvin_asymmetric: shunt R1: taps not symmetric (-20.0000 % / 20.0000 %)"
+    );
+}
+
+#[test]
+fn c7_c22_the_limits_of_the_pair() {
+    let v = answer("wide", &entry(MEAS));
+    let text = findings(&v);
+    assert_eq!(
+        kinds(&v),
+        ["kelvin_pair_gap", "kelvin_pair_length", "kelvin_pair_area"]
+    );
+    assert_eq!(
+        text[1],
+        "kelvin_pair_length: shunt R1: sense pair length difference 5.0000 mm exceeds 2.0000 mm"
+    );
+    assert!(number(&v["results"][0]["pair"]["gap_mm"]) > 1.0);
+    // Limits from the config.
+    let v = answer("good", &entry(&format!("{MEAS}max_gap_mm = 0.5\n")));
+    assert_eq!(kinds(&v), ["kelvin_pair_gap"]);
+    assert!(findings(&v)[0].ends_with(" mm exceeds 0.5000 mm"));
+    let wide = "max_gap_mm = 9\nmax_length_diff_mm = 9\nmax_pair_area_mm2 = 99\n";
+    let v = answer("wide", &entry(&format!("{MEAS}{wide}")));
+    assert_eq!(findings(&v), Vec::<String>::new());
+}
+
+#[test]
+fn c8_without_meas_pads_the_pair_is_not_checked() {
+    let v = answer("good", &entry(""));
+    let text = "shunt R1: no meas pads; sense pair not checked";
+    assert_eq!(v["warnings"], value!([text]));
+    assert_eq!(v["results"][0]["pair"], Value::Null);
+    // The same with an open sense track.
+    let open = without(&good(), "segment (start 30.250000 20.000000");
+    let v = changed("open", &open, &entry(MEAS));
+    let text = "shunt R1: no track to meas pad U1.2; sense pair not checked";
+    assert_eq!(v["warnings"], value!([text]));
+}
+
+#[test]
+fn c10_a_sense_pad_on_the_current_track_is_found() {
+    let sense = "sense = [\"U1.1\", \"U1.2\"]\n";
+    for keys in [MEAS, sense] {
+        let v = answer("shared", &entry(keys));
+        assert_eq!(
+            findings(&v),
+            [
+                "kelvin_shared_net: shunt R1: sense pad U1.1 is on current net VBUS; tap position \
+              unknown, use a net tie or a 4-terminal shunt"
+            ]
+        );
+        // Input 2 has its own track that ends in the shunt pad.
+        let taps = &v["results"][0]["taps"];
+        assert_eq!(
+            (&taps[0]["x_mm"], &taps[1]["x_mm"]),
+            (&Value::Null, &value!(32.45))
+        );
+    }
+    // A zone over the own track of input 2 carries current too.
+    let text = std::fs::read_to_string(fixture("kelvin_shared.kicad_pcb")).expect("fixture");
+    let zone = "  (zone (net \"VOUT\") (layer \"F.Cu\") (polygon (pts (xy 30 22) (xy 31 22) \
+                (xy 31 27) (xy 30 27))))\n)\n";
+    let end = text.rfind(')').expect("end");
+    let v = changed("zone", &format!("{}{zone}", &text[..end]), &entry(MEAS));
+    assert_eq!(kinds(&v), ["kelvin_shared_net"; 2]);
+}
+
+#[test]
+fn c11_the_sense_pads_of_a_4_terminal_shunt_are_the_taps() {
+    // From the nets of the measuring part, or without it from the pad size.
+    for (keys, pair) in [(MEAS, true), ("", false)] {
+        let v = answer("4t", &entry(keys));
+        let r = &v["results"][0];
+        assert_eq!(findings(&v), Vec::<String>::new());
+        let pads = [&r["taps"][0]["pad"], &r["taps"][1]["pad"]];
+        assert_eq!(pads, ["2", "3"]);
+        assert_eq!(r["taps"][0]["offset_pct"], Value::Null);
+        assert_eq!(r["pair"].is_object(), pair);
+    }
+    // Four equal pads and no hint: no guess.
+    let text = std::fs::read_to_string(fixture("kelvin_4t.kicad_pcb")).expect("fixture");
+    let v = changed(
+        "4t-equal",
+        &text.replace("(size 0.6 0.6)", "(size 1.4 3.4)"),
+        &entry(""),
+    );
+    assert_eq!(
+        findings(&v),
+        ["kelvin_no_tap: shunt R1 pad 1, 2, 3, 4: no sense tap found"]
+    );
+}
+
+#[test]
+fn c12_c13_suggestions_for_the_config() {
+    let dir = Dir::new("kelvin-suggest");
+    let board = dir.copy("kelvin_good.kicad_pcb");
+    let mut o = Options::new("kelvin", &board);
+    o.suggest = true;
+    let text = run(&o).expect("suggest").stdout;
+    assert_eq!(
+        text,
+        "# value 5m, nets VBUS, VOUT\n[[kelvin]]\nname = \"R1\"\nshunt = \"R1\"\n\
+         sense = [\"NT1.2\", \"NT2.2\"]\n"
+    );
+    // It is a valid config.
+    let v = json(&options(&dir, board.clone(), &text));
+    assert_eq!(v["results"][0]["ok"], true);
+    o.json = true;
+    let row = &json(&o)["results"][0];
+    assert_eq!(
+        (&row["shunt"], &row["toml"]),
+        (&value!("R1"), &value!(text))
+    );
+    // 10 ohm is no shunt.
+    let ten = good().replace("\"Value\" \"5m\"", "\"Value\" \"10\"");
+    o.board = dir.write("ten.kicad_pcb", &ten);
+    o.json = false;
+    assert_eq!(
+        run(&o).expect("suggest").stdout,
+        "# no current shunt found\n"
+    );
+    // Options that do not fit.
+    o.compare = true;
+    let e = error(&o);
+    let text = "error E0706: --suggest does not work with --compare or --save-baseline";
+    assert_eq!((e.to_string().as_str(), e.exit), (text, 2));
+    o.tool = "info".to_owned();
+    let e = error(&o);
+    // TC-033-2: the tool `loops` has the option too (LoHuWiKa#033).
+    let text = "error E0706: --suggest is an option of the tools kelvin and loops, not 'info'";
+    assert_eq!((e.to_string().as_str(), e.exit), (text, 2));
+}
+
+#[test]
+fn c14_c24_the_answer_is_stable_and_has_the_documented_keys() {
+    let dir = Dir::new("kelvin-keys");
+    let board = dir.copy("kelvin_good.kicad_pcb");
+    let mut o = options(&dir, board, &entry(MEAS));
+    let first = run(&o).expect("run");
+    assert_eq!((first.exit, &first), (0, &run(&o).expect("run")));
+    let v = json(&o);
+    let keys =
+        |v: &Value| -> Vec<String> { v.as_object().expect("object").keys().cloned().collect() };
+    let r = &v["results"][0];
+    assert_eq!(keys(r), ["name", "ok", "pair", "shunt", "taps"]);
+    assert_eq!(
+        keys(&r["taps"][0]),
+        ["depth_mm", "offset_pct", "pad", "x_mm", "y_mm"]
+    );
+    assert_eq!(
+        keys(&r["pair"]),
+        ["area_mm2", "diff_mm", "gap_mm", "len1_mm", "len2_mm"]
+    );
+    o.json = false;
+    let text = run(&o).expect("run").stdout;
+    assert!(text.contains("results:\n  - k1\n    name: k1\n"), "{text}");
+}
+
+#[test]
+fn c15_c16_compare_with_a_baseline() {
+    let dir = Dir::new("kelvin-compare");
+    for (base, now, trend) in [("outer", "good", "better"), ("good", "outer", "worse")] {
+        let text = |n: &str| {
+            std::fs::read_to_string(fixture(&format!("kelvin_{n}.kicad_pcb"))).expect("fixture")
+        };
+        let board = dir.write("b.kicad_pcb", &text(base));
+        let mut o = options(&dir, board, &entry(MEAS));
+        o.save_baseline = true;
+        run(&o).expect("baseline");
+        dir.write("b.kicad_pcb", &text(now));
+        o.save_baseline = false;
+        o.compare = true;
+        let v = json(&o);
+        let r = &v["results"][0];
+        assert_eq!(r["taps"][1]["depth_mm"]["trend"], trend);
+        for key in ["gap_mm", "diff_mm", "area_mm2"] {
+            assert_eq!(r["pair"][key]["trend"], trend, "{key}");
+        }
+    }
+}
+
+#[test]
+fn c17_c18_c23_wrong_entries() {
+    let dir = Dir::new("kelvin-wrong");
+    let pads: String = (1..=3)
+        .map(|n| format!("(pad \"{n}\" smd rect (at {n} 0) (size 0.5 0.5) (layers \"F.Cu\"))"))
+        .collect();
+    let q1 = format!(
+        "(footprint \"own:Q\" (layer \"F.Cu\") (at 15 30) (property \"Reference\" \"Q1\") {pads})\n)\n"
+    );
+    let text = good();
+    let board = dir.write(
+        "b.kicad_pcb",
+        &format!("{}{q1}", &text[..text.rfind(')').expect("end")]),
+    );
+    let kelvin = |keys: &str| format!("[[kelvin]]\nname = \"k1\"\n{keys}");
+    let config = dir.path().join("lohuwika-layout.toml");
+    let config = config.display();
+    for (keys, want) in [
+        (
+            "shunt = \"Q1\"",
+            "error E0740: kelvin 'k1': shunt Q1 has 3 pads; need 2 or 4".to_owned(),
+        ),
+        (
+            "shunt = \"R1\"\nsense = [\"NT1.2\"]",
+            "error E0741: kelvin 'k1': sense needs exactly 2 pads".to_owned(),
+        ),
+        (
+            "shunt = \"R1\"\nmeas = [\"U1.1\", \"U1.2\", \"U1.3\"]",
+            "error E0741: kelvin 'k1': meas needs exactly 2 pads".to_owned(),
+        ),
+        (
+            "shunt = \"R99\"",
+            "error E0703: unknown ref 'R99'".to_owned(),
+        ),
+        (
+            "shunt = \"R1\"\nmeas = [\"U1.1\", \"U1.99\"]",
+            "error E0703: unknown pad 'U1.99'".to_owned(),
+        ),
+        (
+            "shunt = \"R1\"\ncenter_tol = 0",
+            format!("error E0705: invalid config {config}:4: center_tol must be a number > 0"),
+        ),
+        (
+            "shunt = \"R1\"\nmax_gap = 1",
+            format!("error E0702: unknown key 'max_gap' in {config}:4"),
+        ),
+        (
+            "",
+            format!("error E0705: invalid config {config}:1: 'shunt' missing"),
+        ),
+    ] {
+        let e = error(&options(&dir, board.clone(), &kelvin(keys)));
+        assert_eq!((e.to_string(), e.exit), (want, 1));
+    }
+}
+
+#[test]
+fn c19_a_turned_shunt_gives_the_same_answer() {
+    let (a, b) = (
+        answer("good", &entry(MEAS)),
+        answer("rotated", &entry(MEAS)),
+    );
+    assert_eq!(findings(&b), Vec::<String>::new());
+    let (a, b) = (&a["results"][0], &b["results"][0]);
+    for k in 0..2 {
+        for (key, tol) in [("offset_pct", 0.5), ("depth_mm", 1e-3)] {
+            let d = number(&a["taps"][k][key]) - number(&b["taps"][k][key]);
+            assert!(d.abs() < tol, "{key} {d}");
+        }
+    }
+    assert!((number(&a["pair"]["gap_mm"]) - number(&b["pair"]["gap_mm"])).abs() < 1e-3);
+}
+
+#[test]
+fn c25_a_shunt_without_a_tap_does_not_stop_the_others() {
+    // R1 without net ties and sense tracks, R2 as before.
+    let part = |text: &str, r: &str| text.replace("\"R1\"", &format!("\"{r}\""));
+    let bare = without(&good(), "footprint \"own:NetTie");
+    let bare = without(&bare, "segment (start 27.950000");
+    let bare = without(&bare, "segment (start 32.050000");
+    let sense = "sense = [\"U1.1\", \"U1.2\"]\n";
+    let v = changed("no-tap", &bare, &entry(sense));
+    assert_eq!(
+        findings(&v),
+        [
+            "kelvin_no_tap: shunt R1 pad 1: no sense tap found",
+            "kelvin_no_tap: shunt R1 pad 2: no sense tap found",
+        ]
+    );
+    // A second shunt with a tap of its own: the worst first, both in the answer.
+    let start = good().find("  (footprint").expect("part");
+    let more = good()[start..]
+        .replace("(at ", "(at 1")
+        .replace("(start ", "(start 1")
+        .replace("(end ", "(end 1")
+        .replace("\"NT", "\"NX")
+        .replace("\"U1", "\"U2")
+        .replace("\"SENSE", "\"SENSE2");
+    // Pad positions inside the parts are not on the board: undo the shift there.
+    let more = more.replace("rect (at 1", "rect (at ");
+    let text = format!(
+        "{}{}",
+        &bare[..bare.rfind(')').expect("end")],
+        part(&more, "R2")
+    );
+    let two = format!(
+        "[[kelvin]]\nname = \"k2\"\nshunt = \"R2\"\n{}",
+        entry(sense)
+    );
+    let v = changed("two", &text, &two);
+    let names = [&v["results"][0]["name"], &v["results"][1]["name"]];
+    assert_eq!(names, ["k1", "k2"]);
+    assert_eq!(v["results"][1]["ok"], true, "{v}");
+}
+
+#[test]
+fn groups_and_boards_without_entries() {
+    let none = value!(["no kelvin entries in config; try --suggest"]);
+    let v = answer("good", "");
+    assert_eq!((&v["warnings"], &v["results"]), (&none, &value!([])));
+    let dir = Dir::new("kelvin-group");
+    let board = dir.copy("kelvin_good.kicad_pcb");
+    let config = format!(
+        "{}[[kelvin]]\nname = \"k2\"\nshunt = \"R1\"\n[[group]]\nname = \"g\"\nmembers = [\"k2\"]\n",
+        entry("")
+    );
+    let mut o = options(&dir, board, &config);
+    o.group = Some("g".to_owned());
+    let v = json(&o);
+    assert_eq!(v["results"].as_array().map(Vec::len), Some(1));
+    assert_eq!(v["results"][0]["name"], "k2");
+    o.group = Some("h".to_owned());
+    assert_eq!(error(&o).to_string(), "error E0703: unknown group 'h'");
+}

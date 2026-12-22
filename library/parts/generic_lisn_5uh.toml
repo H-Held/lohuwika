@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.1"
+
+[part]
+id = "generic_lisn_5uh"
+name = "Artificial network 5 uH"
+version = "0.1.0"
+category = "passive/lisn"
+description = """
+Artificial network (LISN) for one supply line of a vehicle: (5 uH + 1 Ohm) parallel
+to 50 Ohm, as CISPR 16-1-2 and CISPR 25. `meas` is the port for `lohuwika emi`; the
+receiver with its 50 Ohm is part of the model. A choke parallel to the 1 Ohm carries
+the DC current, so there is no DC drop. Assumes a supply without impedance."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["passive", "lisn", "emc"]
+
+[part.source]
+kind = "textbook"
+title = "Artificial network 5 uH / 50 Ohm of CISPR 16-1-2"
+notes = "Nominal values as facts (LoHuWiKa#105). The standard itself was not opened. The choke is an assumption. See docs/api/emi.md."
+
+[[pins]]
+name = "line"
+role = "analog"
+description = "Supply side"
+
+[[pins]]
+name = "eut"
+role = "analog"
+description = "Side of the equipment under test"
+
+[[pins]]
+name = "meas"
+role = "analog"
+description = "Port of the measuring receiver, loaded with its 50 Ohm"
+
+[[pins]]
+name = "gnd"
+role = "ground"
+description = "Reference ground"
+
+[[parameters]]
+name = "inductance"
+type = "real"
+unit = "H"
+default = "5 uH"
+min = "1 nH"
+description = "Inductance of the network"
+
+[[parameters]]
+name = "receiver"
+type = "real"
+unit = "Ohm"
+default = "50 Ohm"
+min = "1 Ohm"
+description = "Input resistance of the receiver"
+
+[[parameters]]
+name = "coupling"
+type = "real"
+unit = "F"
+default = "0.1 uF"
+min = "1 pF"
+description = "Coupling capacitor to the receiver"
+
+[[parameters]]
+name = "resistance"
+type = "real"
+unit = "Ohm"
+default = "1 Ohm"
+min = "1 uOhm"
+description = "Resistance in series with the inductance"
+
+[[parameters]]
+name = "choke"
+type = "real"
+unit = "H"
+default = "50 uH"
+min = "1 nH"
+description = "Choke that carries the DC current past the resistance"
+
+[model]
+kind = "subcircuit"
+internal_nodes = ["n1"]
+
+[[model.elements]]
+name = "R1"
+type = "R"
+nodes = ["line", "n1"]
+params = { r = "{resistance}" }
+
+[[model.elements]]
+name = "Lb"
+type = "L"
+nodes = ["line", "n1"]
+params = { l = "{choke}" }
+
+[[model.elements]]
+name = "L1"
+type = "L"
+nodes = ["n1", "eut"]
+params = { l = "{inductance}" }
+
+[[model.elements]]
+name = "Cc"
+type = "C"
+nodes = ["eut", "meas"]
+params = { c = "{coupling}" }
+
+[[model.elements]]
+name = "Rm"
+type = "R"
+nodes = ["meas", "gnd"]
+params = { r = "{receiver}" }
+
+[[tests]]
+name = "dc_through"
+description = "DC passes without a drop and does not reach the receiver"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vs"
+nodes = ["line", "0"]
+source = "voltage"
+waveform = "dc"
+value = "12 V"
+
+[[tests.stimulus]]
+name = "vg"
+nodes = ["gnd", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "load"
+nodes = ["eut", "0"]
+source = "current"
+waveform = "dc"
+value = "1 A"
+
+[[tests.expect]]
+probe = "V(eut)"
+value = "12 V"
+abs_tol = "1 mV"
+
+[[tests.expect]]
+probe = "V(meas)"
+value = 0
+abs_tol = "1 uV"

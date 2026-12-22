@@ -10,7 +10,7 @@
 //! exit 1 at the end.
 
 use std::io::Write;
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use lohuwika_core::sim::circuit::Table;
@@ -22,14 +22,15 @@ use lohuwika_spice::netlist::{
 use lohuwika_spice::parts::PartLibrary;
 
 use crate::csv::push_g10;
+use crate::live::Live;
 use crate::many_file::{Unwritten, Wave, Waves};
 use crate::ratings_cmd::{self, Found, Ratings};
-use crate::record_cmd::{self, Choice, Record};
+use crate::record_cmd::{self, Around, Choice, Kept, Record};
 use crate::room::Room;
 use crate::timing::Timing;
 use crate::{
-    measure_cmd, parts_cmd, print_warnings, report, simulation_failed, table_file, RunOutcome,
-    EXIT_CHECK, EXIT_INPUT,
+    live, measure_cmd, parts_cmd, print_warnings, report, simulation_failed, table_file,
+    RunOutcome, EXIT_CHECK, EXIT_INPUT, EXIT_OK,
 };
 
 /// What changes from run to run.
@@ -193,6 +194,7 @@ impl Runs<'_> {
         runs: &[Vec<f64>],
         first: usize,
         waves: &mut Waves<'_>,
+        mut live: Option<&mut Live<'_>>,
         err: &mut dyn Write,
     ) -> Result<Vec<Done>, RunOutcome> {
         let n = runs.len();
@@ -221,8 +223,11 @@ impl Runs<'_> {
             }
             drop(send);
             let mut next = 0;
-            for (k, result) in results {
-                done[k] = Some(or_failed(result));
+            while let Some((k, result)) = next_result(&results, live.as_deref_mut()) {
+                let d = done[k].insert(or_failed(result));
+                if let Some(live) = &mut live {
+                    live.run(first + k, &runs[k], &d.outcomes, d.failed.as_deref());
+                }
                 while let Some(Some(d)) = done.get_mut(next) {
                     let begin = Instant::now();
                     let wave = d.wave.take();
@@ -263,6 +268,17 @@ impl Runs<'_> {
             let _ = writeln!(err, "notice: --jobs 1 because of --max-ram");
         }
         Ok(done.into_iter().map(or_failed).collect())
+    }
+
+    /// Names of the measurements of the run with `values` and whether they have a check; none for
+    /// a run that cannot be built.
+    fn measures(&self, library: Option<&PartLibrary>, values: &[f64]) -> Vec<(String, bool)> {
+        let simulation = self.build(library, values, &mut Vec::new());
+        let measures = simulation.map(|s| s.measures).unwrap_or_default();
+        measures
+            .into_iter()
+            .map(|m| (m.name, m.check.is_some()))
+            .collect()
     }
 
     /// Jobs for `n` runs.
@@ -316,7 +332,7 @@ impl Runs<'_> {
             }
             Vary::Elements { flat, tol, .. } => tol.apply(flat, values),
         };
-        match library {
+        let mut simulation = match library {
             None => build_simulation(&flat, self.opt).map_err(|e| {
                 let mut errors = Vec::new();
                 for diag in e.diagnostics() {
@@ -326,7 +342,9 @@ impl Runs<'_> {
                 RunOutcome::failed(errors)
             }),
             Some(lib) => parts_cmd::from_flat(&flat, lib, self.opt, text),
-        }
+        }?;
+        crate::add_pin_currents(&mut simulation, self.save, text)?;
+        Ok(simulation)
     }
 
     /// Usage error when `--record checks` or `--window` does not fit the first run
@@ -399,7 +417,8 @@ impl Runs<'_> {
         simulation.settings.threads = threads.unwrap_or(0);
         simulation.settings.max_ram = self.max_ram;
         let mut warning = String::new();
-        let none = self.choice.record == Record::None;
+        let record = self.choice.record;
+        let none = record == Record::None;
         let plan = self
             .choice
             .plan(&simulation, self.save)
@@ -425,12 +444,15 @@ impl Runs<'_> {
             let expect = |bytes| room.expect(bytes);
             if none {
                 expect(0);
+            } else if record.failed_only() {
+                expect(record_cmd::SHORT);
             }
             let measured = record_cmd::run(
                 &simulation,
                 self.ratings,
                 (!none).then_some(&kept),
-                Some(&expect),
+                record,
+                (!record.failed_only()).then_some(&expect),
                 &mut warning,
             );
             print_warnings(&mut d.text, "", &warning);
@@ -439,7 +461,21 @@ impl Runs<'_> {
                     m.time(begin, &mut d.timing);
                     d.outcomes = m.outcomes;
                     d.exceeded(self.ratings, &m.violations);
-                    m.table
+                    if m.repeat {
+                        let _ = writeln!(
+                            d.text,
+                            "notice: a check failed: the run is repeated to record all its rows"
+                        );
+                        match self.again(&mut simulation, &kept) {
+                            Ok(t) => t,
+                            Err(e) => {
+                                let failed = simulation_failed(&mut d.text, self.netlist, &e);
+                                return stopped(d, &failed);
+                            }
+                        }
+                    } else {
+                        m.table
+                    }
                 }
                 Err(record_cmd::Failed::Refused((code, _), line)) => {
                     let _ = writeln!(d.text, "{line}");
@@ -476,19 +512,35 @@ impl Runs<'_> {
                 }
             };
             d.timing.counters(&result);
-            let table = Table::from_samples(&simulation.shown(&result));
             d.outcomes = evaluate(&simulation.measures, &result);
+            let table = if let Record::PrePost(x, y) = record {
+                let mut around = Around::new(&simulation, &kept, x, y);
+                Table::from_samples(&result)
+                    .rows()
+                    .for_each(|r| around.row(&r));
+                around.table()
+            } else {
+                Table::from_samples(&simulation.shown(&result))
+            };
             let check = self.ratings.check(&simulation);
             d.exceeded(self.ratings, &ratings_cmd::found(check, None, &result));
             Some(table)
         };
         d.timing.solve = begin.elapsed().saturating_sub(d.timing.plan);
+        if record.failed_only() && passed(&d.outcomes) {
+            d.wave = Some(Wave::Passed(kept.head));
+            return d;
+        }
         let Some(table) = table else {
             return d;
         };
         d.timing.spilled = table.spilled_bytes();
-        // Its full size, also of rows in the temporary file.
-        d.bytes += (table.len() * table.columns() * 8) as u64;
+        d.bytes += if record.failed_only() {
+            table.ram_bytes()
+        } else {
+            // Its full size, also of rows in the temporary file.
+            (table.len() * table.columns() * 8) as u64
+        };
         let options = table_file::Output {
             format: self.format,
             window: kept.window,
@@ -506,6 +558,33 @@ impl Runs<'_> {
         }
         d.timing.output = begin.elapsed();
         d
+    }
+
+    /// All rows of a run that has already ended once, with little RAM.
+    fn again(
+        &self,
+        simulation: &mut Simulation,
+        kept: &Kept,
+    ) -> Result<Option<Table>, lohuwika_core::Error> {
+        let few = self
+            .max_ram
+            .map_or(record_cmd::SHORT, |m| m.min(record_cmd::SHORT));
+        simulation.settings.max_ram = Some(few);
+        let nothing = &mut String::new();
+        let ran = record_cmd::run(
+            simulation,
+            self.ratings,
+            Some(kept),
+            Record::All,
+            None,
+            nothing,
+        );
+        match ran {
+            Ok(m) => Ok(m.table),
+            Err(record_cmd::Failed::Run(e, _)) => Err(e),
+            // Not after the first run.
+            Err(record_cmd::Failed::Refused(..)) => Ok(None),
+        }
     }
 
     /// Progress, warnings and errors of all runs to `err`, in run order. Returns the measurements
@@ -591,6 +670,23 @@ impl Runs<'_> {
     }
 }
 
+/// The next finished run; `None` after the last one. `live` writes its statistics meanwhile.
+fn next_result(
+    results: &Receiver<(usize, Option<Done>)>,
+    mut live: Option<&mut Live<'_>>,
+) -> Option<(usize, Option<Done>)> {
+    loop {
+        let Some(live) = live.as_deref_mut() else {
+            return results.recv().ok();
+        };
+        match results.recv_timeout(live.wait()) {
+            Ok(r) => return Some(r),
+            Err(RecvTimeoutError::Timeout) => live.tick(),
+            Err(RecvTimeoutError::Disconnected) => return None,
+        }
+    }
+}
+
 /// Exit for failed runs: `lohuwika: error: .step: step 2, 5 failed`.
 fn failed_runs(err: &mut dyn Write, what: &str, label: &str, failed: &[usize]) -> RunOutcome {
     let list: Vec<String> = failed.iter().map(ToString::to_string).collect();
@@ -600,14 +696,50 @@ fn failed_runs(err: &mut dyn Write, what: &str, label: &str, failed: &[usize]) -
 }
 
 /// Run every step (`.step`) or tolerance run (`--mc`, `--wc`) and write CSV, progress,
-/// warnings and the measurements.
-pub(crate) fn run(s: &Runs<'_>, out: &mut dyn Write, err: &mut dyn Write) -> RunOutcome {
+/// warnings and the measurements. `target`: `--live` (LoHuWiKa#112); on standard output it takes
+/// the place of the CSV.
+pub(crate) fn run(
+    s: &Runs<'_>,
+    target: Option<&live::Target>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> RunOutcome {
+    let mut nowhere = std::io::sink();
+    let (csv, other): (&mut dyn Write, &mut dyn Write) = match target {
+        Some(live::Target::Stdout) => (&mut nowhere, out),
+        _ => (out, &mut nowhere),
+    };
+    let mut live = match target.map(|t| Live::open(t, other, err)).transpose() {
+        Ok(l) => l,
+        Err(code) => {
+            return RunOutcome {
+                code,
+                ..RunOutcome::error(report::RUN, String::new())
+            }
+        }
+    };
+    let ran = run_all(s, live.as_mut(), csv, err);
+    match live.map(|l| l.finish(err)) {
+        Some(true) if ran.code == EXIT_OK => RunOutcome {
+            code: EXIT_INPUT,
+            ..ran
+        },
+        _ => ran,
+    }
+}
+
+fn run_all(
+    s: &Runs<'_>,
+    live: Option<&mut Live<'_>>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> RunOutcome {
     let begin = Instant::now();
     let mut times = Vec::new();
     let ran = match &s.vary {
-        Vary::Params { sweep, .. } => run_steps(s, sweep, &mut times, out, err),
+        Vary::Params { sweep, .. } => run_steps(s, sweep, live, &mut times, out, err),
         Vary::Elements { flat, tol, method } => {
-            run_tolerance(s, flat, tol, *method, &mut times, out, err)
+            run_tolerance(s, flat, tol, *method, live, &mut times, out, err)
         }
     };
     if !times.is_empty() {
@@ -620,6 +752,7 @@ pub(crate) fn run(s: &Runs<'_>, out: &mut dyn Write, err: &mut dyn Write) -> Run
 fn run_steps(
     s: &Runs<'_>,
     sweep: &StepSweep,
+    mut live: Option<&mut Live<'_>>,
     times: &mut Vec<(Timing, Duration)>,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -631,8 +764,12 @@ fn run_steps(
     if let Err(failed) = s.fits(library.as_ref(), &sweep.runs, err) {
         return failed;
     }
+    if let (Some(live), Some(first)) = (&mut live, sweep.runs.first()) {
+        let measures = s.measures(library.as_ref(), first);
+        live.begin(sweep.runs.len(), None, s.columns(), measures);
+    }
     let ran = s.waves(sweep.runs.len(), out, err).and_then(|mut w| {
-        let done = s.execute(library.as_ref(), &sweep.runs, 0, &mut w, err)?;
+        let done = s.execute(library.as_ref(), &sweep.runs, 0, &mut w, live, err)?;
         w.finish().map_err(|e| s.lost(&e, err))?;
         Ok(done)
     });
@@ -679,12 +816,15 @@ pub(crate) enum Method {
     WorstCase,
 }
 
-/// Monte Carlo or worst case: runs, CSV, statistics and yield (LoHuWiKa#063).
+/// Monte Carlo or worst case: runs, CSV, statistics and yield (LoHuWiKa#063). `live` only with
+/// Monte Carlo.
+#[allow(clippy::too_many_arguments, reason = "one caller")]
 fn run_tolerance(
     s: &Runs<'_>,
     flat: &FlatNetlist,
     tol: &Toleranced,
     method: Method,
+    mut live: Option<&mut Live<'_>>,
     times: &mut Vec<(Timing, Duration)>,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -730,8 +870,12 @@ fn run_tolerance(
         }
         (Method::WorstCase, None) => tol.sensitivity(),
     };
+    if let (Some(live), Method::MonteCarlo(n, seed)) = (&mut live, method) {
+        let measures = s.measures(library.as_ref(), &nominal[0]);
+        live.begin(n, Some(seed), s.columns(), measures);
+    }
     let ran = s.waves(runs.len(), out, err).and_then(|mut w| {
-        let mut done = s.execute(library.as_ref(), &runs, 0, &mut w, err)?;
+        let mut done = s.execute(library.as_ref(), &runs, 0, &mut w, live, err)?;
         if sensitivity {
             let corners = final_corners(tol, &varied, &done);
             let _ = writeln!(
@@ -739,7 +883,7 @@ fn run_tolerance(
                 "notice: worst case: method sensitivity, {} runs",
                 runs.len() + corners.len()
             );
-            done.extend(s.execute(library.as_ref(), &corners, runs.len(), &mut w, err)?);
+            done.extend(s.execute(library.as_ref(), &corners, runs.len(), &mut w, None, err)?);
             runs.extend(corners);
         }
         let values = w.separate();

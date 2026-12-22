@@ -216,6 +216,7 @@ rel_tol = 1e-6
 | `features` | array of tables | no | optional behaviours |
 | `curves` | array of tables | no | CSV-based curves |
 | `model` | table | yes | how the part is simulated |
+| `registers` | table | no | built-in model with registers, see 9.6 |
 | `tests` | array of tables | no (warning [W0110] if absent) | reference tests |
 
 ### 4.2 `[part]`
@@ -557,11 +558,29 @@ Named internal quantities, usable in all expressions of the part:
 | `name` | string | required, `^[a-z][a-z0-9_]*$` |
 | `expr` | string | required, expression |
 | `tau` | value (s) | optional first-order low-pass time constant applied to the result |
+| `min`, `max` | value (unit of the signal) | optional limits of the low-pass state, only with `tau` [E0004, E0034]; expressions may use `V()` and `I()` |
 | `unit` | string | optional, documentation and checking of the unit name [E0030] |
 | `description` | string | optional |
 
 Example: the duty cycle of a PWM input, `expr = "V(pwm, gnd) > 1.4 ? 100 : 0"`,
 `tau = "5 ms"`.
+
+`min` and `max` (needs `format_version = "0.2"` [E0003]) limit the state, not the target: the signal
+follows `tau dx/dt = expr - x` between the limits, stops at a limit and leaves it at once when `expr`
+comes back inside. `limit()` after the low-pass does not do that: the state runs on behind the limit
+and has to come back first (wind-up). The signal is never outside the limits. In the operating point
+it is `expr` between the limits. The limits are computed at every step. While `min` is above `max`,
+both count as their middle; constant limits in this order are an error [E0034, E0211].
+
+```toml
+[[model.signals]]
+name = "v_int"
+expr = "a_ol * V(inp, inn)"
+tau = "16 ms"
+min = "{V(vneg) + 1}"
+max = "{V(vpos) - 1}"
+unit = "V"
+```
 
 ### 9.5 Outputs (`[[model.outputs]]`)
 
@@ -576,6 +595,24 @@ Used by `behavioral` and `load`:
 | `r_out` | value (Ohm) | `voltage` only: series output resistance |
 | `ron`, `roff` | value (Ohm) | `switch` only, defaults 1 Ohm and 1 GOhm |
 | `feature` | string | optional |
+
+### 9.6 Register models (`[registers]`)
+
+```toml
+[registers]
+model = "power_monitor_20bit"    # required, built-in model
+shunt = ["inp", "inn"]           # required, nodes of IN+ and IN-
+bus = ["vbus", "gnd"]            # required, nodes of VBUS and GND
+manufacturer_id = 0x5449         # required, content of the register, 0 to 65535
+device_id = 0x2281               # required, content of the register, 0 to 65535
+```
+
+- A model built into the engine that measures voltages and keeps registers as the chip does.
+  It loads no node: currents are part of `[model]`.
+- `power_monitor_20bit` [E0007]: compatible with INA228 and INA229. Registers, their reading
+  and writing, and what is assumed: [docs/api/power-monitor.md](../docs/api/power-monitor.md).
+- Nodes as in section 9.1 [E0040, E0042]. An ID outside of 16 bits is [E0033].
+- Needs `format_version = "0.2"` [E0003].
 
 ## 10. Loads
 
@@ -997,7 +1034,7 @@ the engine documentation will be the reference.
    automatically. Voltage outputs with `r_out` get a series resistor.
    Switch outputs become a resistor that changes between `ron` and `roff`.
 6. **Signals.** Auxiliary unknowns of the circuit; with `tau` a first-order
-   filter state is added.
+   filter state is added, held between `min` and `max` if given.
 7. **Load branches.** A controlled current source between the branch nodes.
    `quantity = "resistance"` becomes `I = V / R`; `quantity = "power"`
    becomes `I = P / V` above `v_min` and a resistor below.
@@ -1053,3 +1090,6 @@ XC12 VCC GND generic_capacitor capacitance=10u +esr
 - 0.2 (2026-12-22): optional `[ratings]` (section 6.1, LoHuWiKa#070). Additive; files with
   `format_version = "0.1"` stay valid.
 - 0.2 (2026-12-22): optional `[[limits]]` (section 6.2, LoHuWiKa#177). Additive.
+- 0.2 (2026-12-22): optional `min` and `max` of a signal with `tau` (section 9.4,
+  LoHuWiKa#150). Additive.
+- 0.2 (2026-12-22): optional `[registers]` (section 9.6, LoHuWiKa#098). Additive.

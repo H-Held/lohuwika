@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_power_monitor_20bit"
+name = "20-bit power monitor (measurement core)"
+version = "0.1.0"
+category = "sensor/power_monitor"
+description = """
+Measures the voltage across a shunt resistor and the bus voltage with a
+20-bit converter and calculates current, power, energy and charge. Conversion
+times, averaging, all registers and flags work as in the chip; the registers
+are read and written through the Rust interface. Not modelled: the bus
+interface and the ALERT pin, noise, offset and gain errors, start-up time,
+the lower supply current in shutdown, reset by a low supply voltage."""
+compatible = ["INA228"]
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "datasheet"
+tags = ["current", "voltage", "power", "energy", "charge", "shunt", "monitor"]
+
+[part.source]
+kind = "datasheet"
+title = "INA228 85-V, 20-Bit, Ultra-Precise Power/Energy/Charge Monitor With I2C Interface"
+vendor = "Texas Instruments"
+document_id = "SLYS021A"
+revision = "A, May 2022"
+section = "6.1, 6.3, 6.5, 7.3, 7.6, 8.1"
+url = "https://www.ti.com/lit/ds/symlink/ina228.pdf"
+notes = """
+Shunt voltage above the range: VSHUNT stays at full scale and DIAG_ALRT sets
+SHNTOL (bit 6), because full scale is above the largest limit in SOVL
+(7FFFh, 16 LSB of VSHUNT each). Below the range no flag is set: the lowest
+SUVL is exactly full scale."""
+
+[[pins]]
+name = "inp"
+role = "analog"
+description = "IN+, supply side of the shunt"
+abs_max_voltage = "85 V"
+abs_min_voltage = "-0.3 V"
+
+[[pins]]
+name = "inn"
+role = "analog"
+description = "IN-, load side of the shunt"
+abs_max_voltage = "85 V"
+abs_min_voltage = "-0.3 V"
+
+[[pins]]
+name = "vbus"
+role = "analog"
+description = "Bus voltage"
+abs_max_voltage = "85 V"
+abs_min_voltage = "-0.3 V"
+
+[[pins]]
+name = "vs"
+role = "power"
+reference = "gnd"
+description = "Supply"
+abs_max_voltage = "6 V"
+
+[[pins]]
+name = "gnd"
+role = "ground"
+
+[[parameters]]
+name = "i_q"
+type = "real"
+unit = "A"
+default = "640 uA"
+min = 0
+description = "Supply current while it measures"
+
+[[parameters]]
+name = "r_vbus"
+type = "real"
+unit = "Ohm"
+default = "1 MOhm"
+min = "1 kOhm"
+description = "Input resistance of the pin vbus"
+
+[[parameters]]
+name = "r_diff"
+type = "real"
+unit = "Ohm"
+default = "92 kOhm"
+min = "1 kOhm"
+description = "Input resistance between inp and inn"
+
+[[limits]]
+name = "supply_range"
+effect = "malfunction"
+value = "V(vs, gnd)"
+unit = "V"
+min = "2.7 V"
+max = "5.5 V"
+message = "supply voltage outside of the operating range"
+
+[[limits]]
+name = "shunt_voltage"
+effect = "damage"
+value = "V(inp, inn)"
+unit = "V"
+min = "-40 V"
+max = "40 V"
+
+[registers]
+model = "power_monitor_20bit"
+shunt = ["inp", "inn"]
+bus = ["vbus", "gnd"]
+manufacturer_id = 0x5449
+device_id = 0x2281
+
+[model]
+kind = "load"
+
+[[model.branches]]
+name = "supply"
+nodes = ["vs", "gnd"]
+quantity = "current"
+mode = "fixed"
+value = "{i_q}"
+
+[[model.elements]]
+name = "Rvbus"
+type = "R"
+nodes = ["vbus", "gnd"]
+params = { r = "{r_vbus}" }
+
+[[model.elements]]
+name = "Rdiff"
+type = "R"
+nodes = ["inp", "inn"]
+params = { r = "{r_diff}" }
+
+[[tests]]
+name = "supply_and_input_currents"
+description = "Section 6.5: 640 uA, 1 MOhm, 92 kOhm"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vs1"
+nodes = ["vs", "0"]
+source = "voltage"
+waveform = "dc"
+value = "3.3 V"
+
+[[tests.stimulus]]
+name = "vgnd"
+nodes = ["gnd", "0"]
+source = "voltage"
+waveform = "dc"
+value = "0 V"
+
+[[tests.stimulus]]
+name = "vbus1"
+nodes = ["vbus", "0"]
+source = "voltage"
+waveform = "dc"
+value = "48 V"
+
+[[tests.stimulus]]
+name = "vinn"
+nodes = ["inn", "0"]
+source = "voltage"
+waveform = "dc"
+value = "48 V"
+
+[[tests.stimulus]]
+name = "vshunt"
+nodes = ["inp", "inn"]
+source = "voltage"
+waveform = "dc"
+value = "92 mV"
+
+[[tests.expect]]
+probe = "I(vs)"
+value = "640 uA"
+rel_tol = 0.001
+
+[[tests.expect]]
+probe = "I(vbus)"
+value = "48 uA"
+rel_tol = 0.001
+
+[[tests.expect]]
+probe = "I(inp)"
+value = "1 uA"
+rel_tol = 0.001
