@@ -1,0 +1,28 @@
+* LED line driven by 78 kHz PWM, clamp diode at the drain
+.model dfast d(is=1e-9 n=1.6 rs=0.06 cjo=15p tt=25n)
+.model dbody d(is=1e-14 n=1 rs=0.01)
+.model nm nmos(level=1 vto=1.7 kp=25)
+V1 vp 0 24
+Vg gi 0 PULSE(0 11.7 1u 20n 20n 6.4u 12.8u)
+Rg gi g 22
+M1 drain g s s nm
+Cgs g s 1.2n
+Cgd g drain 60p
+Cds drain s 300p
+Dbd s drain dbody
+Rs s 0 10m
+Vd drain da 0
+D1 da vp dfast
+Lk1 vp a 5u
+Rk1 a b 0.12
+* LED strip: no current below 19 V, then 1.4 Ohm
+Bl b n2 I=max(0,v(b,n2)-19)/1.4
+Cst b n2 10n
+Lk2 n2 c 5u
+Rk2 c drain 0.12
+.tran 10n 384u 0 10n
+.meas tran vdmax max v(drain)
+.meas tran ilk max i(Lk1)
+.meas tran idmax max i(Vd)
+.meas tran idavg avg i(Vd) from=256u to=384u
+.end
