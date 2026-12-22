@@ -16,6 +16,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
   `Footprint::value`, `Footprint::net_ties` ([docs/layout/kelvin.md](docs/layout/kelvin.md),
   LoHuWiKa#085). (Y)
+- Transfer functions as controlled sources: `E` and `G` with `laplace=<H(s)>` up to order 20, with one
+  delay factor `exp(-s*T)`. New errors E1120 to E1124. New in the crates: `Circuit::delayed_voltage`,
+  `Resolver::laplace` ([docs/api/laplace.md](docs/api/laplace.md), LoHuWiKa#078). (Y)
 - `lohuwika import asc <file.asc> [-o <file.cir>] [--symbols <dir>]`: LTspice schematics as netlists,
   with the standard symbols, `.asy` files, net names and directives; lines LoHuWiKa does not run stay as
   comments. New errors E1100 to E1106. New in the crates: module `asc` in `lohuwika-spice`

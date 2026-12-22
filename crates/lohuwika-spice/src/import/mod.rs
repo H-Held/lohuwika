@@ -32,6 +32,7 @@ mod diagnostic;
 mod directives;
 mod elements;
 mod interference;
+mod laplace;
 mod measure;
 mod nets;
 mod sources;
