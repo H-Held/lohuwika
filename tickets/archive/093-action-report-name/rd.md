@@ -1,10 +1,10 @@
 # 093 - Action: report name of a netlist without extension in a dotted directory
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one shell function, self-test)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 092)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/093-action-report-name
 - Merge into: dev

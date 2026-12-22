@@ -15,8 +15,13 @@ set -euo pipefail
 
 say() { echo "lohuwika-action: $*" >&2; }
 fail() { say "$*"; exit 1; }
-# Report file name of a netlist: file name without extension.
-report_name() { basename "${1%.*}"; }
+# Report file name of a netlist: file name without its last extension. A name that only starts
+# with a dot (`.cir`) stays whole.
+report_name() {
+  local file="${1##*/}"
+  local name="${file%.*}"
+  echo "${name:-$file}"
+}
 
 # Variables of the former tool name still work; the new name wins when both are set.
 for v in VERSION NETLISTS REPORT_DIR BINARY RELEASE_URL; do
