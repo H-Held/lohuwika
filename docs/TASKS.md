@@ -125,8 +125,8 @@ need no task. V28c was replaced by V39.
 | RST-04 | Engine, SPICE import and CLI in Rust, same results and speed (phase R3), C++ removed (phase R4) | 0 | done | RST-02, RST-03 | Rust plan |
 | RST-05 | Continue with the tasks below in Rust (phase R5) | 0 | open | RST-04 | Rust plan |
 | LIB-01 | Engine instantiates library parts and runs their reference tests | 2 | done | - | roadmap |
-| LIB-02 | Loads, state machines and noise sources in the engine | 2 | open | LIB-01 | roadmap |
-| LIB-03 | Pin-pair limits and derating in the part format | 1 | open | - | V30a |
+| LIB-02 | Loads, state machines and noise sources in the engine | 2 | in progress | LIB-01 | roadmap |
+| LIB-03 | Pin-pair limits and derating in the part format | 1 | in progress | - | V30a |
 | LIB-04 | Connector and cable part kinds | 1 | open | - | V38, V39 |
 | LIB-05 | Generic loads: lamp, pump, hub/PMSM/induction motors, solenoid, heater | 2 | open | LIB-01, LIB-02 | catalogue plan |
 | LIB-06 | Generic sources and storage: batteries by chemistry, supercapacitor, solar panel, wind turbine, hub generator, mains, lab supply | 2 | open | LIB-01, LIB-02 | catalogue plan |
@@ -217,6 +217,10 @@ need no task. V28c was replaced by V39.
 
 ### LIB-03 Pin-pair limits and derating in the part format
 
+- **Done (LoHuWiKa#177).** `[[limits]]` with an expression over pins, effect, condition and
+  shortest time ([SPEC 6.2](../library/SPEC.md#62-limits-limits)); limits in the generic LDO,
+  N-channel MOSFET, diode and electrolytic capacitor. Open: derating, source per limit, limits
+  in the bipolar transistors.
 - **Goal.** Today a part can declare absolute limits per pin against one
   reference pin. Many datasheet limits are between two pins (drain-source,
   gate-source, reverse voltage, capacitor rating, reverse polarity of an
@@ -554,8 +558,8 @@ need no task. V28c was replaced by V39.
 
 - **Done (LoHuWiKa#070).** Voltage, current, power and average power per element and library
   part, worst value, first time and time above, `--ratings strict`
-  ([api/ratings.md](api/ratings.md)). Open: limits between single pins, count of events with
-  hysteresis, utilisation, source of a limit, JSON findings.
+  ([api/ratings.md](api/ratings.md)). LoHuWiKa#177: limits a library part declares, as errors.
+  Open: count of events with hysteresis, utilisation, source of a limit, JSON findings.
 - **Goal.** For each part, say whether limits are violated, how often, how
   strongly and for how long, without storing whole waveforms.
 - **Scope.**

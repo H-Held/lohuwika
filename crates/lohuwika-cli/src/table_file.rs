@@ -758,17 +758,60 @@ impl<R: Read + Seek> Packed<R> {
     /// [`Packed::open`] does, in the same pass (LoHuWiKa#191). Rows of a block are given only
     /// after its check; rows before a damaged block are given.
     ///
+    /// `keep`: only these columns, ascending (`None`: all); the check still covers every byte.
+    /// `threads` blocks are checked and unpacked at a time (LoHuWiKa#226).
+    ///
     /// # Errors
     /// The error of the reader, or `InvalidData` for a damaged block or end block.
-    pub(crate) fn rows(mut self, row: &mut dyn FnMut(&[f64])) -> io::Result<()> {
-        let columns = self.columns;
+    pub(crate) fn rows(
+        mut self,
+        keep: Option<&[usize]>,
+        threads: usize,
+        row: &mut dyn FnMut(&[f64]),
+    ) -> io::Result<()> {
+        let (columns, bits) = (self.columns, self.bits);
+        let width = keep.map_or(columns, <[usize]>::len).max(1);
+        let mut parts: Vec<Part> = Vec::new();
+        parts.resize_with(threads.max(1), Part::default);
         let mut blocks = self.blocks(true)?;
-        let mut values = Vec::new();
-        while blocks.next(&mut values)? {
-            values.chunks_exact(columns).for_each(&mut *row);
-            values.clear();
+        loop {
+            let mut count = 0;
+            let mut end = None;
+            while count < parts.len() && end.is_none() {
+                let part = &mut parts[count];
+                match blocks.fetch(&mut part.bytes) {
+                    Ok(Some((rows, sum))) => {
+                        (part.rows, part.sum) = (rows, sum);
+                        count += 1;
+                    }
+                    Ok(None) => end = Some(Ok(())),
+                    Err(e) => end = Some(Err(e)),
+                }
+            }
+            let parts = &mut parts[..count];
+            std::thread::scope(|s| {
+                let mut own = None;
+                for part in parts.iter_mut() {
+                    if own.is_none() {
+                        own = Some(part);
+                    } else {
+                        s.spawn(move || part.unpack(columns, bits, keep));
+                    }
+                }
+                if let Some(part) = own {
+                    part.unpack(columns, bits, keep);
+                }
+            });
+            for part in parts {
+                if !part.good {
+                    return Err(damaged());
+                }
+                part.values.chunks_exact(width).for_each(&mut *row);
+            }
+            if let Some(end) = end {
+                return end;
+            }
         }
-        Ok(())
     }
 
     /// The blocks from the first one on; `check`: compare checksums and the end block.
@@ -798,6 +841,37 @@ impl<R: Read + Seek> Packed<R> {
     }
 }
 
+/// One block on its way through [`Packed::rows`].
+#[derive(Default)]
+struct Part {
+    bytes: Vec<u8>,
+    rows: usize,
+    /// Checksum in the file.
+    sum: u64,
+    packer: Packer,
+    values: Vec<f64>,
+    /// The checksum fits and the rows are in `values`.
+    good: bool,
+}
+
+impl Part {
+    fn unpack(&mut self, columns: usize, bits: u32, keep: Option<&[usize]>) {
+        self.values.clear();
+        self.good = fnv(&self.bytes) == self.sum
+            && self
+                .packer
+                .unpack_columns(
+                    &self.bytes,
+                    self.rows,
+                    columns,
+                    bits,
+                    keep,
+                    &mut self.values,
+                )
+                .is_some();
+    }
+}
+
 /// Reader of the packed blocks of a [`Packed`] table, one after the other.
 struct Blocks<'a, R> {
     input: &'a mut R,
@@ -815,25 +889,37 @@ struct Blocks<'a, R> {
 }
 
 impl<R: Read> Blocks<'_, R> {
-    /// Read the next block into `bytes`; its rows, `None` at the end block.
-    fn read(&mut self) -> io::Result<Option<usize>> {
+    /// Read the next block into `bytes`: its rows and the checksum it must have; `None` at the
+    /// end block, which is checked here.
+    fn fetch(&mut self, bytes: &mut Vec<u8>) -> io::Result<Option<(usize, u64)>> {
         let (n, size, sum) =
             read_block_head(self.input, self.at, self.length).ok_or_else(damaged)?;
         self.at += (BLOCK_HEAD + size) as u64;
-        self.bytes.resize(size, 0);
-        self.input.read_exact(&mut self.bytes)?;
-        if self.check && fnv(&self.bytes) != sum {
-            return Err(damaged());
-        }
+        bytes.resize(size, 0);
+        self.input.read_exact(bytes)?;
         if n == 0 {
-            let total = <[u8; 8]>::try_from(&self.bytes[..]).map_err(|_| damaged())?;
-            if self.check && (u64::from_le_bytes(total) != self.rows || self.at != self.length) {
+            let total = <[u8; 8]>::try_from(&bytes[..]).map_err(|_| damaged())?;
+            let good = fnv(bytes) == sum
+                && u64::from_le_bytes(total) == self.rows
+                && self.at == self.length;
+            if self.check && !good {
                 return Err(damaged());
             }
             return Ok(None);
         }
         self.rows += u64::from(n);
-        Ok(Some(n as usize))
+        Ok(Some((n as usize, sum)))
+    }
+
+    /// Read the next block into `self.bytes`; its rows, `None` at the end block.
+    fn read(&mut self) -> io::Result<Option<usize>> {
+        let mut bytes = std::mem::take(&mut self.bytes);
+        let head = self.fetch(&mut bytes);
+        self.bytes = bytes;
+        match head? {
+            Some((_, sum)) if self.check && fnv(&self.bytes) != sum => Err(damaged()),
+            head => Ok(head.map(|(rows, _)| rows)),
+        }
     }
 
     /// Check the next block without unpacking it; `false` at the end block.
@@ -1095,8 +1181,55 @@ mod tests {
             panic!("version 2 expected");
         };
         let mut values = Vec::new();
-        t.rows(&mut |r| values.extend_from_slice(r))?;
+        t.rows(None, 1, &mut |r| values.extend_from_slice(r))?;
         Ok(values)
+    }
+
+    /// LoHuWiKa#226: any number of threads and any choice of columns give the values of one
+    /// thread; a damaged block is found also when none of its columns is chosen, after the rows
+    /// of the blocks before it.
+    #[test]
+    fn rows_do_not_depend_on_threads_and_choice() {
+        let t = table(5 * BIN_ROWS + 7);
+        let (packed, _) = written(
+            &t,
+            &Output {
+                format: Format::Binary,
+                ..Output::default()
+            },
+        );
+        let read = |bin: &[u8], keep: Option<&[usize]>, threads: usize| {
+            let AnyTable::V2(t) =
+                AnyTable::open_head(io::Cursor::new(bin), bin.len() as u64).expect("head")
+            else {
+                panic!("version 2 expected");
+            };
+            let mut values = Vec::new();
+            let end = t.rows(keep, threads, &mut |r| {
+                values.extend(r.iter().map(|v| v.to_bits()));
+            });
+            (values, end.map_err(|e| e.to_string()))
+        };
+        let (all, end) = read(&packed, None, 1);
+        assert_eq!(end, Ok(()));
+        assert_eq!(all.len(), 4 * (5 * BIN_ROWS + 7));
+        // Last byte before the end block: last column of the last block.
+        let mut bad = packed.clone();
+        let at = bad.len() - BLOCK_HEAD - 8 - 1;
+        bad[at] ^= 1;
+        for threads in [1, 2, 3, 6, 7, 40] {
+            for keep in [None, Some(&[0, 2][..]), Some(&[0])] {
+                let columns = keep.unwrap_or(&[0, 1, 2, 3]);
+                let want: Vec<u64> = all
+                    .chunks(4)
+                    .flat_map(|r| columns.iter().map(|&j| r[j]))
+                    .collect();
+                assert!(read(&packed, keep, threads) == (want.clone(), Ok(())));
+                let (rows, end) = read(&bad, keep, threads);
+                assert_eq!(end, Err("table file is damaged or incomplete".to_owned()));
+                assert!(rows == want[..5 * BIN_ROWS * columns.len()]);
+            }
+        }
     }
 
     #[test]

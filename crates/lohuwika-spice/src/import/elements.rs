@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Element mapping: one flattened element onto the circuit.
 
-use lohuwika_core::sim::circuit::{BjtParams, DiodeParams, Limits};
+use lohuwika_core::sim::circuit::{BjtParams, DiodeParams, Limits, Terminal};
 use lohuwika_core::Error as CoreError;
 
 use super::behaviour;
@@ -52,8 +52,28 @@ impl Importer<'_> {
         core(e, self.sim.circuit.rate_device(&e.name, &nets, limits))
     }
 
+    /// `terminal` of the device added last is node `k` of the element (LoHuWiKa#219).
+    fn tap(&mut self, e: &FlatElement, k: usize, terminal: Terminal) {
+        let device = self.sim.circuit.devices() - 1;
+        self.sim.pins.tap(e.pins[k], device, terminal);
+    }
+
     /// Map one element without limits onto the circuit.
     fn device(&mut self, e: &FlatElement) -> Result<()> {
+        self.add(e)?;
+        if matches!(e.kind, 'v' | 'i') {
+            let unit = if e.kind == 'v' { "V" } else { "A" };
+            let device = self.sim.circuit.devices() - 1;
+            self.sources.insert(e.name.clone(), (device, unit));
+        }
+        if !matches!(e.kind, 'd' | 'q' | 'm') {
+            self.tap(e, 0, Terminal::A);
+            self.tap(e, 1, Terminal::B);
+        }
+        Ok(())
+    }
+
+    fn add(&mut self, e: &FlatElement) -> Result<()> {
         match e.kind {
             'r' => {
                 let n = nodes(e, 2)?;
@@ -141,18 +161,19 @@ impl Importer<'_> {
         }
     }
 
-    /// Net the device terminal connects to behind a series resistance of `ohms` from `net`
+    /// Net the device terminal connects to behind a series resistance of `ohms` from node `k`
     /// (LoHuWiKa#120): `net` itself for `0`, otherwise the internal node `<element>#<suffix>`
-    /// (ngspice names) with a resistor to `net`. A netlist net of that name is an error.
+    /// (ngspice names) with a resistor to the node. A netlist net of that name is an error.
     fn behind_series(
         &mut self,
         e: &FlatElement,
-        net: &str,
+        k: usize,
         ohms: f64,
         suffix: &str,
     ) -> Result<String> {
+        let net = &e.nodes[k];
         if ohms == 0.0 {
-            return Ok(net.to_owned());
+            return Ok(net.clone());
         }
         let inner = format!("{}#{suffix}", e.name);
         if self.net.elements.iter().any(|x| x.nodes.contains(&inner)) {
@@ -165,6 +186,7 @@ impl Importer<'_> {
             );
         }
         core(e, self.sim.circuit.resistor(net, &inner, ohms))?;
+        self.tap(e, k, Terminal::A);
         Ok(inner)
     }
 
@@ -199,8 +221,13 @@ impl Importer<'_> {
             self.sim.circuit.node(&n[0]);
             self.sim.circuit.node(&n[1]);
         }
-        let anode = self.behind_series(e, &n[0], rs, "internal")?;
-        core(e, self.sim.circuit.diode_model(&anode, &n[1], &d))
+        let anode = self.behind_series(e, 0, rs, "internal")?;
+        core(e, self.sim.circuit.diode_model(&anode, &n[1], &d))?;
+        if rs == 0.0 {
+            self.tap(e, 0, Terminal::A);
+        }
+        self.tap(e, 1, Terminal::B);
+        Ok(())
     }
 
     fn bjt(&mut self, e: &FlatElement) -> Result<()> {
@@ -247,14 +274,21 @@ impl Importer<'_> {
             }
         }
         // ngspice names of the internal nodes; the junctions and charges sit behind them.
-        let c = self.behind_series(e, &n[0], rc, "collector")?;
-        let bn = self.behind_series(e, &n[1], rb, "base")?;
-        let en = self.behind_series(e, &n[2], re, "emitter")?;
+        let c = self.behind_series(e, 0, rc, "collector")?;
+        let bn = self.behind_series(e, 1, rb, "base")?;
+        let en = self.behind_series(e, 2, re, "emitter")?;
         if m.model_type == "npn" {
-            core(e, self.sim.circuit.npn_model(&c, &bn, &en, &b))
+            core(e, self.sim.circuit.npn_model(&c, &bn, &en, &b))?;
         } else {
-            core(e, self.sim.circuit.pnp_model(&c, &bn, &en, &b))
+            core(e, self.sim.circuit.pnp_model(&c, &bn, &en, &b))?;
         }
+        let ends = [(rc, Terminal::A), (rb, Terminal::C), (re, Terminal::B)];
+        for (k, (ohms, terminal)) in ends.into_iter().enumerate() {
+            if ohms == 0.0 {
+                self.tap(e, k, terminal);
+            }
+        }
+        Ok(())
     }
 
     fn mosfet(&mut self, e: &FlatElement) -> Result<()> {
@@ -297,15 +331,23 @@ impl Importer<'_> {
                 self.sim
                     .circuit
                     .nmos(&n[0], &n[1], &n[2], kp * w / l, vto, lambda),
-            )
+            )?;
         } else {
             core(
                 e,
                 self.sim
                     .circuit
                     .pmos(&n[0], &n[1], &n[2], kp * w / l, vto, lambda),
-            )
+            )?;
         }
+        // No current flows into the bulk node.
+        for (k, terminal) in [Terminal::A, Terminal::C, Terminal::B]
+            .into_iter()
+            .enumerate()
+        {
+            self.tap(e, k, terminal);
+        }
+        Ok(())
     }
 
     /// `S a b ctrl+ ctrl- model [on|off]`

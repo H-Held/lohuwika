@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_lim_test"
+name = "Resistor with limits"
+version = "0.1.0"
+category = "passive/resistor"
+description = "100 Ohm between p and n; en only switches a limit."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Test fixture of LoHuWiKa#177"
+
+[[pins]]
+name = "p"
+role = "analog"
+
+[[pins]]
+name = "n"
+role = "ground"
+
+[[pins]]
+name = "en"
+role = "input"
+
+[[parameters]]
+name = "v_min"
+type = "real"
+unit = "V"
+default = "2 V"
+
+[[parameters]]
+name = "en_min"
+type = "real"
+unit = "V"
+default = "-100 V"
+
+[[limits]]
+name = "v_max"
+effect = "damage"
+value = "V(p, n)"
+unit = "V"
+max = "5 V"
+
+[[limits]]
+name = "v_work"
+effect = "malfunction"
+value = "V(p, n)"
+unit = "V"
+min = "{v_min}"
+when = "V(en, n) > 1"
+min_time = "1 us"
+
+[[limits]]
+name = "en_range"
+effect = "damage"
+value = "V(en, n)"
+unit = "V"
+min = "{en_min}"
+max = "100 V"
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "R1"
+type = "R"
+nodes = ["p", "n"]
+params = { r = "100 Ohm" }
+
+[[model.elements]]
+name = "Ren"
+type = "R"
+nodes = ["en", "n"]
+params = { r = "1 MOhm" }

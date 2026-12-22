@@ -7,6 +7,7 @@
 //! or `Dual<N>` (exact gradients). Semantics follow ngspice B sources (port of the former
 //! C++ `spice_expr`; details in the module docs and tests of this crate).
 
+mod curve;
 mod eval;
 mod format;
 mod func;
@@ -15,6 +16,7 @@ pub(crate) mod parse;
 mod tape;
 mod tree;
 
+pub use curve::CurveTable;
 pub use eval::{evaluate, ExprScalar};
 pub use format::fmt_g17;
 pub use func::known_functions;

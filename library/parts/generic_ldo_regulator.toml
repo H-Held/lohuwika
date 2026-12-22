@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: CC-BY-4.0
-format_version = "0.1"
+format_version = "0.2"
 
 [part]
 id = "generic_ldo_regulator"
 name = "Low-dropout linear regulator"
-version = "0.1.0"
+version = "0.2.0"
 category = "power/linear_regulator"
 description = """
 Fixed-output low-dropout regulator as a behavioral model. The output follows
@@ -76,6 +76,24 @@ type = "real"
 unit = "s"
 default = "5 us"
 min = "1 ns"
+
+[[parameters]]
+name = "t_undervoltage"
+type = "real"
+unit = "s"
+default = "10 ms"
+min = 0
+description = "Longest time below v_out + v_dropout that is no malfunction, for example the ramp of the supply"
+
+[[limits]]
+name = "undervoltage"
+effect = "malfunction"
+value = "V(vin, gnd)"
+unit = "V"
+min = "{v_out + v_dropout}"
+when = "V(vin, gnd) > 0.5 * v_out"
+min_time = "{t_undervoltage}"
+message = "input too low, the output is not regulated"
 
 [model]
 kind = "behavioral"

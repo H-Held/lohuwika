@@ -43,6 +43,9 @@ pub const ROLES: &[&str] = &[
     "analog",
 ];
 
+/// Effects of a value outside `[[limits]]`.
+pub const LIMIT_EFFECTS: &[&str] = &["damage", "malfunction"];
+
 /// Output drivers.
 pub const DRIVERS: &[&str] = &["push_pull", "open_drain", "tristate"];
 

@@ -73,6 +73,8 @@ all codes for programs.
 | [E1370](errors/E1370.md) | error | inductance rises with current |
 | [E1371](errors/E1371.md) | error | coupling factor out of range |
 | [E1372](errors/E1372.md) | error | spiral outer diameter not above inner |
+| [E1471](errors/E1471.md) | error | limit without min and max |
+| [E1472](errors/E1472.md) | error | limit with min above max |
 
 Code ranges: E0001-E0007 file and key structure; E0010-E0014 identity and
 versions; E0020-E0022 provenance and licence; E0030-E0035 units and values;
@@ -80,7 +82,7 @@ E0040-E0042 pins and nodes; E0050 parameters; E0060-E0061 features;
 E0070-E0075 elements and part references; E0080-W0083 expressions;
 E0090-E0095 data files; E0100-E0103 state machines; W0110-E0113 reference
 tests; W0120-E0126 libraries and merging; E1370-E1372 inductor data
-(`[inductor]`, LoHuWiKa#109).
+(`[inductor]`, LoHuWiKa#109); E1471-E1472 limits (`[[limits]]`, LoHuWiKa#177).
 
 ## Adding a code
 

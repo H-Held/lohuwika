@@ -9,6 +9,7 @@ use lohuwika_core::sim::circuit::Limits;
 
 use crate::expr::ExprPtr;
 pub use crate::lexer::{Line, SourceLoc};
+use crate::pins::Pins;
 
 /// Kind of a report entry.
 ///
@@ -136,6 +137,9 @@ pub struct FlatElement {
     pub local_name: String,
     /// Flattened node names.
     pub nodes: Vec<String>,
+    /// Per node the pin of the instance around the element that it is written as, a number in
+    /// [`FlatNetlist::pins`] (LoHuWiKa#219).
+    pub pins: Vec<Option<usize>>,
     /// Key into [`FlatNetlist::models`] (D, Q, M, S, W, J); empty when none.
     pub model: String,
     /// Flattened device names (F, H controlling sources; K inductors; W controlling source).
@@ -172,6 +176,8 @@ pub struct PartCard {
     pub part: String,
     /// Flattened node names in card order.
     pub nodes: Vec<String>,
+    /// As [`FlatElement::pins`].
+    pub pins: Vec<Option<usize>>,
     /// Parameters in card order.
     pub params: Vec<CardParam>,
     /// `+feature` (true) and `-feature` (false) in card order.
@@ -214,6 +220,8 @@ pub struct FlatNetlist {
     pub report: Vec<ReportItem>,
     /// Library parts; only filled by [`flatten_with_parts`](super::flatten_with_parts).
     pub parts: Vec<PartCard>,
+    /// Pins of the subcircuit instances (LoHuWiKa#219).
+    pub pins: Pins,
 }
 
 impl FlatNetlist {

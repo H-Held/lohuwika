@@ -6,19 +6,24 @@
 //! can: `s(x1.sig)` holds a signal, `#(x1.name)` is a helper (see [`is_hidden`]).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use lohuwika_core::sim::circuit::Limits;
 use lohuwika_libformat::expr::{parse_expression, UseKind};
 use lohuwika_libformat::part::def::{
-    ElementDef, ElementKind, ModelKind, NodeList, OutputDef, OutputSource, PartDef, RawValue,
+    BranchDef, BranchMode, BranchQuantity, ElementDef, ElementKind, LimitDef, LimitValue,
+    ModelKind, NodeList, OutputDef, OutputSource, PartDef, RawValue,
 };
 
 use super::expr::{self, Current, Scope};
 use super::instance::{is_part, settings, Given};
 use super::library::{PartError, PartLibrary, Place};
 use super::power::PowerPlan;
-use crate::expr::ExprPtr;
+use crate::expr::{node, number, CurveTable, ExprKind, ExprPtr};
+use crate::pins::{End, Pins};
 
+/// Voltage below which a power branch is a resistor, when the part does not give it.
+const DEFAULT_V_MIN: f64 = 0.5;
 /// Deepest nesting of parts in parts.
 const MAX_DEPTH: usize = 50;
 
@@ -46,8 +51,12 @@ pub(crate) enum ItemKind {
     },
     /// Switch that is closed while the expression is not 0.
     Switch { expr: ExprPtr, ron: f64, roff: f64 },
-    /// Signal on its own net against ground.
-    Signal { expr: ExprPtr, tau: Option<f64> },
+    /// Signal on its own net against ground. `state`: limits of the low-pass state, only with `tau`.
+    Signal {
+        expr: ExprPtr,
+        tau: Option<f64>,
+        state: [Option<ExprPtr>; 2],
+    },
     /// Source with a waveform (test bench).
     Wave {
         voltage: bool,
@@ -61,6 +70,8 @@ pub(crate) struct Item {
     /// Flattened name, for example `x1.r2`.
     pub name: String,
     pub nets: Vec<String>,
+    /// Per net the pin of the instance around the item that it is (LoHuWiKa#219).
+    pub pins: Vec<Option<usize>>,
     pub kind: ItemKind,
     /// Meter in series with the first net, when an expression reads the current.
     pub meter: Option<String>,
@@ -87,17 +98,34 @@ pub(crate) struct RatingPlan {
     pub place: Place,
 }
 
+/// One of `[[limits]]` or of the limits of a pin (LoHuWiKa#177).
+#[derive(Debug, Clone)]
+pub(crate) struct LimitPlan {
+    /// Flattened instance name.
+    pub instance: String,
+    /// Part id.
+    pub part: String,
+    pub def: LimitDef,
+    pub value: ExprPtr,
+    pub when: Option<ExprPtr>,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub min_time: f64,
+    pub place: Place,
+}
+
 /// Everything the instances add to a circuit.
 #[derive(Debug, Default)]
 pub(crate) struct Plan {
     pub items: Vec<Item>,
     /// Nets that are one node.
-    pub shorts: Vec<(String, String)>,
+    pub shorts: Vec<(End, End)>,
     pub signals: Vec<SignalColumn>,
     /// Supply currents per power state.
     pub power: Vec<PowerPlan>,
     /// Instances with `[ratings]`.
     pub ratings: Vec<RatingPlan>,
+    pub limits: Vec<LimitPlan>,
     pub warnings: Vec<PartError>,
 }
 
@@ -108,6 +136,8 @@ pub(crate) struct Call<'a> {
     pub path: String,
     /// Net per pin.
     pub nets: Vec<String>,
+    /// Per net the pin of the instance around this one that it is.
+    pub pins: Vec<Option<usize>>,
     pub given: Vec<Given>,
     pub switches: Vec<(String, bool)>,
     /// Card or element of the instance.
@@ -128,6 +158,10 @@ pub(crate) struct Expander<'a> {
     pub library: &'a PartLibrary,
     pub plan: Plan,
     pub errors: Vec<PartError>,
+    /// Pins of all instances so far.
+    pub pins: Pins,
+    /// Curves of the instance at hand with `extrapolation = "error"`, and their arguments.
+    ranges: Vec<(Arc<CurveTable>, ExprPtr)>,
 }
 
 impl<'a> Expander<'a> {
@@ -136,6 +170,8 @@ impl<'a> Expander<'a> {
             library,
             plan: Plan::default(),
             errors: Vec::new(),
+            pins: Pins::default(),
+            ranges: Vec::new(),
         }
     }
 
@@ -160,9 +196,8 @@ impl<'a> Expander<'a> {
     pub(crate) fn expand(&mut self, call: &Call<'_>, depth: usize) {
         let def = call.def;
         let id = &def.id;
-        if matches!(def.model.kind, ModelKind::Load | ModelKind::NoiseSource) {
-            let kind = def.model.kind.name();
-            let text = format!("part '{id}': model kind '{kind}' not supported yet (LoHuWiKa#011)");
+        if let Some((what, ticket)) = not_simulated(def) {
+            let text = format!("part '{id}': {what} not supported yet ({ticket})");
             return self.error("E0208", &call.place, text);
         }
         if call.nets.len() != def.pins.len() {
@@ -186,7 +221,7 @@ impl<'a> Expander<'a> {
         let mut scope = Scope {
             params: set.params,
             disabled: set.disabled,
-            curves: def.curves.iter().cloned().collect(),
+            curves: curves(def),
             ..Scope::default()
         };
         scope.nodes.insert("0".to_owned(), "0".to_owned());
@@ -208,32 +243,64 @@ impl<'a> Expander<'a> {
                 ElementKind::Source { expr, .. } => Some(expr.as_str()),
                 _ => None,
             })
-            .chain(model.signals.iter().map(|s| s.expr.as_str()))
+            .chain(model.signals.iter().flat_map(|s| {
+                let state = [&s.min, &s.max].into_iter().filter_map(|raw| match raw {
+                    Some(RawValue::Expr(e)) => Some(e.as_str()),
+                    _ => None,
+                });
+                state.chain([s.expr.as_str()])
+            }))
             .chain(
                 model
                     .outputs
                     .iter()
                     .filter(|o| on(&o.feature))
                     .map(|o| o.expr.as_str()),
-            );
-        let used = currents_used(texts);
-        let outer = self.ratings(call);
-        for (pin, net) in def.pins.iter().zip(&outer) {
+            )
+            .chain(model.branches.iter().filter(|b| on(&b.feature)).filter_map(
+                |b| match &b.mode {
+                    BranchMode::Curve { input: e, .. } | BranchMode::Formula(e) => Some(e.as_str()),
+                    BranchMode::Fixed(_) | BranchMode::StateMachine => None,
+                },
+            ));
+        let limits = def.limits.iter().flat_map(|l| {
+            let value = match &l.value {
+                LimitValue::Expr(e) => Some(e.as_str()),
+                _ => None,
+            };
+            value.into_iter().chain(l.when.as_deref())
+        });
+        let mut used = currents_used(texts.chain(limits));
+        used.extend(def.limits.iter().filter_map(|l| match &l.value {
+            LimitValue::Current(pin) => Some(pin.clone()),
+            _ => None,
+        }));
+        self.pins.add_instance(path);
+        let mut numbers = Vec::new();
+        for ((pin, net), outer) in def.pins.iter().zip(&call.nets).zip(&call.pins) {
+            numbers.push(self.pins.add(path, pin, net, *outer));
+        }
+        let outer = self.ratings(call, &numbers);
+        for ((pin, net), number) in def.pins.iter().zip(&outer).zip(numbers) {
             let mut net = net.clone();
+            // Behind the meters of the ratings the net is no longer the pin.
+            let mut number = call.nets.contains(&net).then_some(number);
             if used.contains(pin) {
                 let inner = format!("#({path}.{pin})");
-                self.meter(&inner, &net, &inner, &call.place);
+                self.meter(&inner, (&net, number.take()), (&inner, None), &call.place);
                 scope
                     .currents
                     .insert(pin.clone(), Current::Meter(inner.clone()));
                 net = inner;
             }
             scope.nodes.insert(pin.clone(), net);
+            scope.pins.extend(number.map(|k| (pin.clone(), k)));
         }
         let parts = model.elements.iter().filter(|e| !is_part(&e.kind));
         let components = parts
             .map(|e| (&e.name, on(&e.feature) || e.short))
-            .chain(model.outputs.iter().map(|o| (&o.name, on(&o.feature))));
+            .chain(model.outputs.iter().map(|o| (&o.name, on(&o.feature))))
+            .chain(model.branches.iter().map(|b| (&b.name, on(&b.feature))));
         for (name, live) in components {
             if used.contains(name) && !scope.currents.contains_key(name) {
                 let c = if live {
@@ -245,11 +312,12 @@ impl<'a> Expander<'a> {
             }
         }
 
+        let around = std::mem::take(&mut self.ranges);
         self.plan.power.push(PowerPlan {
             name: path.clone(),
             supply: def.power.as_ref().map(|power| {
-                let nets = power.nodes.clone().map(|pin| scope.nodes[&pin].clone());
-                (nets, power.clone())
+                let end = |pin: String| (scope.nodes[&pin].clone(), scope.pins.get(&pin).copied());
+                (power.nodes.clone().map(end), power.clone())
             }),
         });
         for e in &model.elements {
@@ -272,6 +340,26 @@ impl<'a> Expander<'a> {
                     None => continue,
                 },
             };
+            let mut state = [None, None];
+            for ((raw, key), to) in [(&s.min, "min"), (&s.max, "max")].iter().zip(&mut state) {
+                let what = format!("{key} of {what}");
+                *to = match raw {
+                    None => None,
+                    Some(RawValue::Expr(text)) => self.expression(text, &scope, &what, &place),
+                    Some(raw) => self.number(raw, &scope, &what, &place).map(number),
+                };
+            }
+            let constant = |e: &Option<ExprPtr>| match e.as_ref()?.kind {
+                ExprKind::Number(v) => Some(v),
+                _ => None,
+            };
+            if let (Some(min), Some(max)) = (constant(&state[0]), constant(&state[1])) {
+                if min > max {
+                    let text = format!("min of {what} must not be above max");
+                    self.error("E0211", &place, text);
+                    continue;
+                }
+            }
             let net = scope.signals[&s.name].clone();
             self.plan.signals.push(SignalColumn {
                 net: net.clone(),
@@ -280,7 +368,8 @@ impl<'a> Expander<'a> {
             self.plan.items.push(Item {
                 name: format!("{path}.{}", s.name),
                 nets: vec![net],
-                kind: ItemKind::Signal { expr, tau },
+                pins: vec![None],
+                kind: ItemKind::Signal { expr, tau, state },
                 meter: None,
                 place,
             });
@@ -288,11 +377,210 @@ impl<'a> Expander<'a> {
         for o in model.outputs.iter().filter(|o| on(&o.feature)) {
             self.output(call, o, &scope);
         }
+        for b in model.branches.iter().filter(|b| on(&b.feature)) {
+            self.branch(call, b, &scope);
+        }
+        for l in &def.limits {
+            self.limit(call, l, &scope);
+        }
+        for (curve, input) in std::mem::replace(&mut self.ranges, around) {
+            self.range(call, &curve, input);
+        }
+    }
+
+    /// Current source of one load branch, and its result column.
+    fn branch(&mut self, call: &Call<'_>, b: &BranchDef, scope: &Scope) {
+        let place = at(call.def, b.pos);
+        let what = format!("branch '{}'", b.name);
+        if scope.signals.contains_key(&b.name) {
+            let text = format!("{what}: a signal has the same name, both are one result column");
+            return self.error("E0209", &place, text);
+        }
+        let nets = self.nets(&b.nodes, scope, &what, &place);
+        let expr = match &b.mode {
+            BranchMode::Fixed(raw) => self.number(raw, scope, &what, &place).map(number),
+            BranchMode::Formula(e) => self.expression(e, scope, &what, &place),
+            BranchMode::Curve { curve, input } => {
+                self.expression(&format!("{curve}({input})"), scope, &what, &place)
+            }
+            // Refused by `not_simulated`.
+            BranchMode::StateMachine => None,
+        };
+        let Some(expr) = expr else { return };
+        let v_min = match &b.quantity {
+            BranchQuantity::Power { v_min: Some(raw) } => {
+                self.number(raw, scope, &format!("v_min of {what}"), &place)
+            }
+            _ => Some(DEFAULT_V_MIN),
+        };
+        let Some(v_min) = v_min else { return };
+        let positive = |v: f64| v > 0.0 && v.is_finite();
+        if !positive(v_min) {
+            return self.error("E0211", &place, format!("v_min of {what} must be positive"));
+        }
+        let [from, to] = nets.as_slice() else { return };
+        let kind = ExprKind::Voltage {
+            name: from.clone(),
+            name2: Some(to.clone()),
+        };
+        let volts = node(kind, Vec::new());
+        let bin = |op, a, b| node(ExprKind::Binary(op), vec![a, b]);
+        let amps = match &b.quantity {
+            BranchQuantity::Current => expr,
+            BranchQuantity::Resistance => {
+                if matches!(expr.kind, ExprKind::Number(r) if !positive(r)) {
+                    let text = format!("resistance of {what} must be positive");
+                    return self.error("E0211", &place, text);
+                }
+                bin("/", volts, expr)
+            }
+            BranchQuantity::Power { .. } => {
+                let above = bin(">", volts.clone(), number(v_min));
+                let full = bin("/", expr.clone(), volts.clone());
+                let resistor = bin("/", bin("*", expr, volts), number(v_min * v_min));
+                node(ExprKind::Ternary, vec![above, full, resistor])
+            }
+        };
+        let column = format!("s({}.{})", call.path, b.name);
+        self.plan.signals.push(SignalColumn {
+            net: column.clone(),
+            unit: "A".to_owned(),
+        });
+        let name = format!("{}.{}", call.path, b.name);
+        self.plan.items.push(Item {
+            name: name.clone(),
+            nets: vec![column],
+            pins: vec![None],
+            kind: ItemKind::Signal {
+                expr: amps.clone(),
+                tau: None,
+                state: [None, None],
+            },
+            meter: None,
+            place: place.clone(),
+        });
+        let meter = match scope.currents.get(&b.name) {
+            Some(Current::Meter(m)) if !call.def.pins.contains(&b.name) => Some(m.clone()),
+            _ => None,
+        };
+        self.plan.items.push(Item {
+            name,
+            nets,
+            pins: b.nodes.iter().map(|n| scope.pins.get(n).copied()).collect(),
+            kind: ItemKind::Source {
+                voltage: false,
+                expr: amps,
+                r_out: 0.0,
+            },
+            meter,
+            place,
+        });
+    }
+
+    /// Limit for the argument of a curve with `extrapolation = "error"`.
+    fn range(&mut self, call: &Call<'_>, curve: &CurveTable, input: ExprPtr) {
+        let Some((min, max)) = curve.required_range() else {
+            return;
+        };
+        let name = format!("{CURVE_RANGE}'{}'", curve.name());
+        let known = |l: &LimitPlan| {
+            l.instance == call.path && l.def.name == name && l.value.as_ref() == input.as_ref()
+        };
+        if self.plan.limits.iter().any(known) {
+            return;
+        }
+        self.plan.limits.push(LimitPlan {
+            instance: call.path.clone(),
+            part: call.def.id.clone(),
+            def: LimitDef {
+                name,
+                effect: "malfunction".to_owned(),
+                value: LimitValue::Expr(String::new()),
+                unit: curve.x_unit().to_owned(),
+                min: None,
+                max: None,
+                when: None,
+                min_time: None,
+                message: Some("the data of the curve ends there".to_owned()),
+                pos: call.def.pos,
+            },
+            value: input,
+            when: None,
+            min: Some(min),
+            max: Some(max),
+            min_time: 0.0,
+            place: call.place.clone(),
+        });
+    }
+
+    /// One limit of the part. A bound that names a parameter of a disabled feature does not
+    /// apply, as for the parameters of an element.
+    fn limit(&mut self, call: &Call<'_>, l: &LimitDef, scope: &Scope) {
+        let place = at(call.def, l.pos);
+        let what = format!("limit '{}'", l.name);
+        let net = |pin: &str| scope.nodes.get(pin).cloned().unwrap_or_default();
+        let value = match &l.value {
+            LimitValue::Expr(text) => self.expression(text, scope, &what, &place),
+            LimitValue::Voltage(pin, reference) => {
+                let kind = ExprKind::Voltage {
+                    name: net(pin),
+                    name2: reference.as_deref().map(net),
+                };
+                Some(node(kind, Vec::new()))
+            }
+            LimitValue::Current(pin) => scope.currents.get(pin).and_then(|c| match c {
+                Current::Meter(m) => {
+                    let amps = node(ExprKind::Current(m.clone()), Vec::new());
+                    Some(node(ExprKind::Call("abs".to_owned()), vec![amps]))
+                }
+                Current::Off => None,
+            }),
+        };
+        let when = match &l.when {
+            None => None,
+            Some(text) => {
+                let what = format!("when of {what}");
+                match self.expression(text, scope, &what, &place) {
+                    None => return,
+                    when => when,
+                }
+            }
+        };
+        let mut bound = |key: &str, raw: &Option<RawValue>| match raw {
+            Some(raw) if !removed(raw, scope) => {
+                self.number(raw, scope, &format!("{key} of {what}"), &place)
+            }
+            _ => None,
+        };
+        let (min, max) = (bound("min", &l.min), bound("max", &l.max));
+        let min_time = bound("min_time", &l.min_time).unwrap_or(0.0);
+        let Some(value) = value else { return };
+        if min.zip(max).is_some_and(|(min, max)| min > max) {
+            let text = format!(
+                "{}: limit '{}': min must not be above max",
+                call.def.id, l.name
+            );
+            return self.error("E1472", &place, text);
+        }
+        if min.is_none() && max.is_none() {
+            return;
+        }
+        self.plan.limits.push(LimitPlan {
+            instance: call.path.clone(),
+            part: call.def.id.clone(),
+            def: l.clone(),
+            value,
+            when,
+            min,
+            max,
+            min_time,
+            place,
+        });
     }
 
     /// Limits of `call` and the nets of its pins behind the meters of the limits: for `imax`,
     /// `pmax` and `pavg` every pin gets one.
-    fn ratings(&mut self, call: &Call<'_>) -> Vec<String> {
+    fn ratings(&mut self, call: &Call<'_>, numbers: &[usize]) -> Vec<String> {
         let Some(r) = &call.def.ratings else {
             return call.nets.clone();
         };
@@ -304,12 +592,12 @@ impl<'a> Expander<'a> {
         };
         let mut pins = Vec::new();
         let mut inside = Vec::new();
-        for (pin, net) in call.def.pins.iter().zip(&call.nets) {
+        for ((pin, net), number) in call.def.pins.iter().zip(&call.nets).zip(numbers) {
             let meter = limits
                 .needs_current()
                 .then(|| format!("#({}.{pin} rating)", call.path));
             if let Some(m) = &meter {
-                self.meter(m, net, m, &call.place);
+                self.meter(m, (net, Some(*number)), (m, None), &call.place);
             }
             inside.push(meter.clone().unwrap_or_else(|| net.clone()));
             pins.push((net.clone(), meter));
@@ -327,7 +615,9 @@ impl<'a> Expander<'a> {
     fn check_case(&mut self, call: &Call<'_>) {
         let m = &call.def.model;
         let elements = m.elements.iter().map(|e| &e.name);
-        let components: Vec<&String> = elements.chain(m.outputs.iter().map(|o| &o.name)).collect();
+        let outputs = m.outputs.iter().map(|o| &o.name);
+        let branches = m.branches.iter().map(|b| &b.name);
+        let components: Vec<&String> = elements.chain(outputs).chain(branches).collect();
         for names in [m.internal_nodes.iter().collect(), components] {
             let mut seen = BTreeSet::new();
             for n in names {
@@ -342,10 +632,17 @@ impl<'a> Expander<'a> {
         }
     }
 
-    fn meter(&mut self, name: &str, from: &str, to: &str, place: &Place) {
+    fn meter(
+        &mut self,
+        name: &str,
+        from: (&str, Option<usize>),
+        to: (&str, Option<usize>),
+        place: &Place,
+    ) {
         self.plan.items.push(Item {
             name: name.to_owned(),
-            nets: vec![from.to_owned(), to.to_owned()],
+            nets: vec![from.0.to_owned(), to.0.to_owned()],
+            pins: vec![from.1, to.1],
             kind: ItemKind::Meter,
             meter: None,
             place: place.clone(),
@@ -360,11 +657,27 @@ impl<'a> Expander<'a> {
         place: &Place,
     ) -> Option<ExprPtr> {
         match expr::parse(text, scope) {
-            Ok(e) => Some(e),
+            Ok(e) => {
+                self.find_ranges(&e);
+                Some(e)
+            }
             Err(e) => {
                 self.error("E0209", place, format!("{what}: {e}"));
                 None
             }
+        }
+    }
+
+    /// Note the curves of `e` that must stay inside of their points.
+    fn find_ranges(&mut self, e: &ExprPtr) {
+        let mut todo = vec![e];
+        while let Some(e) = todo.pop() {
+            if let ExprKind::Curve(c) = &e.kind {
+                if c.required_range().is_some() {
+                    self.ranges.push((Arc::clone(c), e.args[0].clone()));
+                }
+            }
+            todo.extend(&e.args);
         }
     }
 
@@ -429,6 +742,7 @@ impl<'a> Expander<'a> {
         if nets.len() != nodes.len() {
             return;
         }
+        let pins: Vec<Option<usize>> = nodes.iter().map(|n| scope.pins.get(n).copied()).collect();
         let meter = match scope.currents.get(&e.name) {
             Some(Current::Meter(m)) if !call.def.pins.contains(&e.name) => Some(m.clone()),
             _ => None,
@@ -436,8 +750,11 @@ impl<'a> Expander<'a> {
         if !on {
             if let (true, [a, b]) = (e.short, nets.as_slice()) {
                 match meter {
-                    Some(m) => self.meter(&m, a, b, &place),
-                    None => self.plan.shorts.push((a.clone(), b.clone())),
+                    Some(m) => self.meter(&m, (a, pins[0]), (b, pins[1]), &place),
+                    None => {
+                        let short = ((a.clone(), pins[0]), (b.clone(), pins[1]));
+                        self.plan.shorts.push(short);
+                    }
                 }
             }
             return;
@@ -476,6 +793,7 @@ impl<'a> Expander<'a> {
         self.plan.items.push(Item {
             name,
             nets,
+            pins,
             kind,
             meter,
             place,
@@ -530,6 +848,7 @@ impl<'a> Expander<'a> {
             def,
             path: name.to_owned(),
             nets,
+            pins: nodes.iter().map(|n| scope.pins.get(n).copied()).collect(),
             given,
             switches: features.to_vec(),
             place,
@@ -577,11 +896,34 @@ impl<'a> Expander<'a> {
         self.plan.items.push(Item {
             name: format!("{}.{}", call.path, o.name.to_ascii_lowercase()),
             nets,
+            pins: o.nodes.iter().map(|n| scope.pins.get(n).copied()).collect(),
             kind,
             meter,
             place,
         });
     }
+}
+
+/// Start of the name of a limit that a curve with `extrapolation = "error"` sets.
+pub(crate) const CURVE_RANGE: &str = "curve ";
+
+/// What of the part the engine does not simulate yet, and the ticket that adds it.
+pub(crate) fn not_simulated(def: &PartDef) -> Option<(&'static str, &'static str)> {
+    if def.model.kind == ModelKind::NoiseSource {
+        return Some(("model kind 'noise_source'", "LoHuWiKa#230"));
+    }
+    def.model
+        .state_machine
+        .then_some(("state machine", "LoHuWiKa#229"))
+}
+
+/// Curves of a part by name.
+pub(crate) fn curves(def: &PartDef) -> BTreeMap<String, Arc<CurveTable>> {
+    let table = |c: &_| Arc::new(CurveTable::new(Clone::clone(c)));
+    def.curves
+        .iter()
+        .map(|c| (c.name.clone(), table(c)))
+        .collect()
 }
 
 /// True when a value uses a parameter of a disabled feature: the parameter is removed with
