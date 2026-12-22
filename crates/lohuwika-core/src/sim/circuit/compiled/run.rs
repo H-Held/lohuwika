@@ -12,8 +12,8 @@ use crate::error::Error;
 use crate::sim::circuit::device::NEWTON_STEP_LIMIT;
 use crate::sim::circuit::transient::{
     behaviour, doubtful, eval_with_gradient, partial, refuted, smax as max, smin as min,
-    start_solution, Rows, Scratch, NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK,
-    OP_NEWTON_MAX, OP_RETRIES, OP_STEP_MIN,
+    start_solution, Rows, Scratch, Storage, NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP,
+    OP_LEAK, OP_NEWTON_MAX, OP_RETRIES, OP_STEP_MIN, TINY_LEAVE,
 };
 use crate::sim::circuit::{Method, SimResult, Waveform, NORMAL_REL_TOL};
 use crate::sim::linear_solver::{LinearBackend, LinearSolver};
@@ -259,6 +259,9 @@ struct Sim<'a> {
     rings: Vec<(f64, f64)>,
     /// Per inductor: the notice beyond its table is out (saturating inductors).
     noted: Vec<bool>,
+    /// As `Engine::tiny` and `Engine::storage` of the general solver.
+    tiny: bool,
+    storage: Storage,
 }
 
 /// Derivatives and companion current of a behavioural source at `x` (ground first).
@@ -326,6 +329,8 @@ impl<'a> Sim<'a> {
             ring_points: c.cfg.fast.map_or(0.0, |f| f.points()),
             rings: vec![(0.0, f64::NEG_INFINITY); 184],
             noted: vec![false; c.inductors.len()],
+            tiny: false,
+            storage: Storage::of(c.circuit),
             c,
         }
     }
@@ -856,7 +861,7 @@ impl<'a> Sim<'a> {
     }
 
     /// Largest scaled difference to the quadratic extrapolation over the last three points.
-    fn predictor_ratio(&self, s: &State, next: &State, dt: f64) -> f64 {
+    fn predictor_ratio(&mut self, s: &State, next: &State, dt: f64) -> f64 {
         let (h1, h2) = (s.h, s.h2);
         let l0 = (dt + h1) * (dt + h1 + h2) / (h1 * (h1 + h2));
         let l1 = -dt * (dt + h1 + h2) / (h1 * h2);
@@ -871,7 +876,11 @@ impl<'a> Sim<'a> {
             let xp = l0 * a[i] + l1 * b[i] + l2 * c[i];
             (y[i] - xp).abs() / (cfg.abs_of(i <= nodes) + cfg.rel_tol * y[i].abs())
         });
-        worst * scale / cfg.trtol
+        let ratio = worst * scale / cfg.trtol;
+        let xp = |i: usize| l0 * a[i] + l1 * b[i] + l2 * c[i];
+        let by = (dt, scale / cfg.trtol);
+        self.storage
+            .judge(&mut self.tiny, ratio, by, |i| y[i], xp, cfg)
     }
 
     /// Largest step that still resolves the fastest visible oscillation, infinity without one.
@@ -1050,6 +1059,10 @@ impl<'a> Sim<'a> {
             if let Some(&bp) = self.c.circuit.breakpoints.iter().find(|&&b| b > after) {
                 limit = min(limit, bp - s.t);
             }
+            if self.tiny && self.storage.loose && h >= TINY_LEAVE * max_step {
+                self.tiny = false;
+                s.restart = true;
+            }
             let mut dt = min(min(h, limit), wave_step);
             if s.restart && s.steps > 0 {
                 dt = min(dt, max(0.1 * h, max_step * 1e-6));
@@ -1115,11 +1128,14 @@ impl<'a> Sim<'a> {
                     result.rejected += 1;
                     continue;
                 }
-                let worst = self.largest(|i| {
+                let mut worst = self.largest(|i| {
                     let (a, b) = (next.x[i], half2.x[i]);
                     (a - b).abs()
                         / (cfg.abs_of(i <= self.c.nodes) + cfg.rel_tol * max(a.abs(), b.abs()))
                 }) / cfg.trtol;
+                let (x, y) = (|i: usize| half2.x[i], |i: usize| next.x[i]);
+                let by = (dt, 1.0 / cfg.trtol);
+                worst = self.storage.judge(&mut self.tiny, worst, by, x, y, cfg);
                 if worst > 1.0 && dt > max_step * 1e-6 {
                     result.rejected += 1;
                     h = dt * (0.85 / worst.sqrt()).clamp(0.2, 0.8);

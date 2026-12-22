@@ -29,7 +29,7 @@ pub enum LteMethod {
 /// Smallest absolute tolerance of a node voltage in the step control, in V: the rounding of a
 /// 24 V circuit moved its nodes by up to 2e-11 V, and the steps followed that noise down to
 /// 1e-13 s (LoHuWiKa#224).
-const VOLT_TOL: f64 = 1e-11;
+const VOLT_TOL: f64 = 2e-11;
 
 /// Transient solver settings (C++ `Settings`, same defaults).
 ///
@@ -45,7 +45,7 @@ pub struct Settings {
     /// Largest (and initial) step in seconds.
     pub max_step: f64,
     /// Absolute tolerance of the local error control and of Newton's method, in A for currents
-    /// and in V for node voltages. The local error of a node voltage gets at least 1e-11 V.
+    /// and in V for node voltages. The local error of a node voltage gets at least 2e-11 V.
     pub abs_tol: f64,
     /// Relative tolerance of the local error control.
     pub rel_tol: f64,
@@ -514,7 +514,7 @@ mod tests {
     use super::Settings;
 
     /// LoHuWiKa#224: the step control never asks a node voltage for less than
-    /// 1e-11 V. Negative: a current keeps the given tolerance, and a larger one stays as it is.
+    /// 2e-11 V. Negative: a current keeps the given tolerance, and a larger one stays as it is.
     #[test]
     fn a_small_abs_tol_holds_for_currents_only() {
         let s = |abs_tol| Settings {
@@ -523,9 +523,9 @@ mod tests {
         };
         assert_eq!(
             (s(1e-12).abs_of(true), s(1e-12).abs_of(false)),
-            (1e-11, 1e-12)
+            (2e-11, 1e-12)
         );
-        for abs_tol in [1e-11, 1e-8, 1e-3] {
+        for abs_tol in [2e-11, 1e-8, 1e-3] {
             assert_eq!(
                 (s(abs_tol).abs_of(true), s(abs_tol).abs_of(false)),
                 (abs_tol, abs_tol)

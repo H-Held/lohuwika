@@ -427,3 +427,124 @@ fn json_has_the_documented_fields() {
     // 100 x 80 x 1.6 mm FR-4 minus the drill of H1 (a few cells at most).
     assert!((board_mass - 24.32).abs() < 0.2, "{board_mass}");
 }
+
+/// Code, exit code and text of a run that fails; `{dir}` stands for its folder.
+fn failure(name: &str, pcb: &str, cfg: &str) -> (&'static str, i32, String) {
+    let folder = std::env::temp_dir().join(format!("lohuwika-mech-{}-{name}", std::process::id()));
+    let e = try_run(name, pcb, Some(cfg), 1).expect_err(name);
+    let place = format!("{}{}", folder.display(), std::path::MAIN_SEPARATOR);
+    (e.code, e.exit, e.to_string().replace(&place, "{dir}/"))
+}
+
+/// LoHuWiKa#003: E1334 names file, line and problem.
+#[test]
+fn invalid_config_is_e1334() {
+    let pcb = board(20.0, 20.0, "");
+    for (cfg, line, problem) in [
+        (
+            "[mech]\nnu = 0.5\n",
+            2,
+            "'nu' must be a number 0 <= nu < 0.5",
+        ),
+        ("[mech]\ne_gpa = 0\n", 2, "'e_gpa' must be a number > 0"),
+        ("[mech]\n\nyoung = 1\n", 3, "unknown key 'young'"),
+        ("[plate]\n", 1, "unknown key 'plate'"),
+        (
+            "[hole]\nref = \"H1\"\n",
+            1,
+            "'hole' must be an array of tables ([[hole]])",
+        ),
+        ("[[hole]]\nsupport = \"free\"\n", 1, "'ref' missing"),
+        (
+            "[[clamp]]\nfrom = [0, 0]\nto = [1, 0]\nsupport = \"free\"\n",
+            4,
+            "'support' must be 'fixed' or 'pinned'",
+        ),
+        (
+            "[[clamp]]\nfrom = [0]\nto = [1, 0]\n",
+            2,
+            "'from' must be [x, y] in mm",
+        ),
+        ("[[mass]]\nref = \"U1\"\n", 1, "'mass_g' missing"),
+        (
+            "[[mass]]\nref = \"U1\"\nmass_g = -1\n",
+            3,
+            "'mass_g' must be a number >= 0",
+        ),
+        (
+            "\n[[mass]]\nref = \"U9\"\nmass_g = 1\n",
+            2,
+            "part 'U9' not found",
+        ),
+    ] {
+        let want = format!("error E1334: invalid config {{dir}}/mech.toml:{line}: {problem}");
+        assert_eq!(failure("e1334", &pcb, cfg), ("E1334", 1, want), "{cfg}");
+    }
+    // The same keys with valid values run.
+    let valid = "[mech]\nnu = 0.49\ne_gpa = 1\n\n[[clamp]]\nfrom = [0, 0]\nto = [0, 20]\n\
+                 support = \"fixed\"\n\n[[mass]]\nref = \"U1\"\nmass_g = 0\n";
+    let pcb = board(20.0, 20.0, &part("U1", 10.0, 10.0, None));
+    assert_eq!(run("e1334-valid", &pcb, Some(valid), 1).modes.len(), 1);
+}
+
+#[test]
+fn config_that_cannot_be_read_is_e1334() {
+    let d = dir("e1334-gone");
+    let b = d.join("board.kicad_pcb");
+    std::fs::write(&b, board(20.0, 20.0, "")).expect("board");
+    let gone = d.join("gone.toml");
+    let reason = std::fs::read(&gone).expect_err("missing file");
+    let mut o = ModalOptions::new(&b);
+    o.config = Some(gone.clone());
+    let e = modal(&o).expect_err("no config");
+    let _ = std::fs::remove_dir_all(&d);
+    assert_eq!(
+        (e.code, e.exit, e.to_string()),
+        (
+            "E1334",
+            1,
+            format!(
+                "error E1334: cannot read config '{}': {reason}",
+                gone.display()
+            )
+        )
+    );
+}
+
+/// LoHuWiKa#003: E1335 on both sides of the element size.
+#[test]
+fn mesh_limits_are_e1335() {
+    let pcb = board(100.0, 80.0, "");
+    let want = "error E1335: mesh has 800000 cells; raise element_mm (limit 200000)";
+    assert_eq!(
+        failure("e1335-fine", &pcb, "[mech]\nelement_mm = 0.1\n"),
+        ("E1335", 1, want.to_owned())
+    );
+    // An L of 1 mm arms: the middle of the only cell is outside.
+    let corners = [(0, 0), (40, 0), (40, 1), (1, 1), (1, 40), (0, 40)];
+    let lines: String = (0..corners.len())
+        .map(|k| {
+            let ((ax, ay), (bx, by)) = (corners[k], corners[(k + 1) % corners.len()]);
+            format!("\t(gr_line (start {ax} {ay}) (end {bx} {by}) (layer \"Edge.Cuts\"))\n")
+        })
+        .collect();
+    let want = "error E1335: mesh has no elements; element_mm 40.0000 is too large for the board";
+    assert_eq!(
+        failure(
+            "e1335-coarse",
+            &format!("{HEADER}{lines})\n"),
+            "[mech]\nelement_mm = 40\n"
+        ),
+        ("E1335", 1, want.to_owned())
+    );
+}
+
+/// LoHuWiKa#003: a stiffness beyond the number range ends with E1336, not with numbers.
+#[test]
+fn stiffness_out_of_range_is_e1336() {
+    let want = "error E1336: eigen solver failed: matrix not positive definite";
+    assert_eq!(
+        failure("e1336", &board(20.0, 20.0, ""), "[mech]\ne_gpa = 1e300\n"),
+        ("E1336", 1, want.to_owned())
+    );
+}

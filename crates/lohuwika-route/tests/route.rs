@@ -6,6 +6,7 @@
 mod common;
 
 use std::fs;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use common::{fixture, own_drc, route, route_text, segments, Dir, PLANES};
@@ -333,6 +334,37 @@ fn c14_out_equal_to_input_is_refused() {
         "error E1363: --out must differ from the input board"
     );
     assert_eq!(fs::read(&board).expect("read"), before);
+}
+
+/// LoHuWiKa#003: E1366 for the board, the JSON result and the state file.
+#[test]
+fn files_that_cannot_be_written_are_e1366() {
+    let d = Dir::new("e1366");
+    let board = d.copy("small.kicad_pcb");
+    let before = fs::read(&board).expect("read");
+    let want = |p: &Path| {
+        let reason = fs::write(p, "").expect_err("cannot be written");
+        format!("error E1366: cannot write '{}': {reason}", p.display())
+    };
+    let mut o = Options::new(&board);
+
+    // The board: a folder has its name.
+    let folder = d.path().join("r.kicad_pcb");
+    fs::create_dir(&folder).expect("folder");
+    o.out = Some(folder.clone());
+    let e = route(&o).expect_err("board");
+    assert_eq!((e.exit, e.to_string()), (1, want(&folder)));
+
+    o.out = None;
+    let json = d.path().join("none").join("r.json");
+    o.json = Some(json.clone());
+    let e = route(&o).expect_err("json");
+    assert_eq!((e.exit, e.to_string()), (1, want(&json)));
+
+    let state = d.path().join("none").join("s.route-state");
+    let e = lohuwika_route::state::save(&state, b"x").expect_err("state");
+    assert_eq!((e.exit, e.to_string()), (1, want(&state)));
+    assert_eq!(fs::read(&board).expect("read"), before, "input unchanged");
 }
 
 #[test]

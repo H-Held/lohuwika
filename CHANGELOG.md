@@ -7,6 +7,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `docs/TEST_PAIRS.md`: positive and negative test of every feature, command, option and code,
+  checked in every test run (LoHuWiKa#003). (Z)
 - `lohuwika layout crossings`: crossings and near-collisions of straight connections between the
   pads, to compare placements. New error E0730 (LoHuWiKa#035). (Y)
 - `lohuwika layout dc --ipc-check [--delta-t <K>] [--strict]`: every track width against
@@ -52,6 +54,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- Cleanup after 169, 170, 087, 088, 089, 220, 068, 224, 035, 160: no change in results. Faster:
+  `layout crossings` with 4000 pads 14.992 s to 0.545 s, `layout dc --ipc-check` with 60 nets
+  0.578 s to 0.264 s, `.meas` expressions without a division (LoHuWiKa#248). (Z)
 - `lohuwika run --cache`: lookup reads only the head of an entry; blocks are checked once, on
   a hit, while the rows load. Miss with `cache: miss, changed:` line against a 1 GB entry
   1.552 s to 0.068 s; hit unchanged. A file with another key and a damaged block now gives
@@ -182,9 +187,18 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   (LoHuWiKa#089). (Z)
 - CI action: report name of a netlist without extension in a folder with a dot (`tests/a.b/net`
   gives `net.*`, before: `a.*` or a wrong "two netlists named" error) (LoHuWiKa#093). (Z)
+- `lohuwika run`: PWM into an LED strip on an inductive line runs (LoHuWiKa#160). At steps below
+  1 % of the maximum step, nodes that only inductors join to ground do not limit the step; the
+  voltages of the capacitances and the currents of the inductors do. `--fixed-step`: a step in
+  which a diode turns on is redone with finer steps if the current of a capacitance would ring.
+  (Z)
 - `lohuwika run`: a current sink with opamp on 2.5 uH and 50 nF runs with `abstol=1e-12`
-  (LoHuWiKa#224). The step control follows node voltages only down to 1e-11 V, below that is
+  (LoHuWiKa#224). The step control follows node voltages only down to 2e-11 V, below that is
   rounding. The rounding estimate of the last Newton attempt uses 16 sign patterns, not 4. (Z)
+- `lohuwika run`: a power stage with large capacitors, small series resistances and wiring
+  inductances runs (LoHuWiKa#223); before, `Newton iteration failed` or `maximum step count`
+  at the start. Steps below 1e-5 of the maximum step are judged by the voltages across the
+  capacitances, not by node voltages. (Z)
 - `lohuwika run`: a hard short on an inductive line runs (LoHuWiKa#170). The last attempt at the
   smallest step accepts an update that is only rounding, e.g. the current of a voltage source
   next to a large diffusion capacitance. Runs that worked before keep their bits. (Z)
