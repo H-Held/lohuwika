@@ -103,6 +103,14 @@ fn num(key: &'static str, label: &'static str, v: f64, unit: Unit) -> Row {
     }
 }
 
+fn word(key: &'static str, text: &'static str) -> Row {
+    Row {
+        key,
+        label: key,
+        value: Cell::Text(text),
+    }
+}
+
 /// Options of one call; the last one of a name counts.
 struct Opts<'a> {
     tool: &'static str,
@@ -255,11 +263,7 @@ fn trace_width(o: &Opts) -> Result<Vec<Row>, Bad> {
         num("current_a", "current", current, Unit::Si("A")),
         num("delta_t_k", "temperature rise", delta_t, Unit::Plain("K")),
         num("copper_um", "copper thickness", copper, Unit::Plain("um")),
-        Row {
-            key: "layer",
-            label: "layer",
-            value: Cell::Text(layer),
-        },
+        word("layer", layer),
         num("area_mm2", "copper area", area, Unit::Plain("mm2")),
         num(
             "width_mm",
@@ -300,16 +304,17 @@ fn divider(o: &Opts) -> Result<Vec<Row>, Bad> {
     Ok(vec![
         num("vin_v", "input voltage", vin, Unit::Si("V")),
         num("vout_target_v", "wanted output", vout, Unit::Si("V")),
-        Row {
-            key: "series",
-            label: "series",
-            value: Cell::Text(name),
-        },
+        word("series", name),
         num("r1_ohm", "R1 (input to output)", r1, Unit::Si("Ohm")),
         num("r2_ohm", "R2 (output to ground)", r2, Unit::Si("Ohm")),
         num("vout_v", "output voltage", v, Unit::Si("V")),
         num("error_percent", "error", e, Unit::Plain("%")),
     ])
+}
+
+/// `1 / (2 pi a b)`: the third of R, C and f from the other two.
+fn rc_third(a: f64, b: f64) -> f64 {
+    1.0 / (2.0 * PI * a * b)
 }
 
 fn rc(o: &Opts) -> Result<Vec<Row>, Bad> {
@@ -321,8 +326,8 @@ fn rc(o: &Opts) -> Result<Vec<Row>, Bad> {
             ))
         }
         (Some(r), Some(c), None) => (r, c),
-        (Some(r), None, Some(f)) => (r, 1.0 / (2.0 * PI * f * r)),
-        (None, Some(c), Some(f)) => (1.0 / (2.0 * PI * f * c), c),
+        (Some(r), None, Some(f)) => (r, rc_third(f, r)),
+        (None, Some(c), Some(f)) => (rc_third(f, c), c),
         (Some(_), None, None) => return Err(o.needs("--c or --f")),
         (None, Some(_), None) => return Err(o.needs("--r or --f")),
         (None, None, Some(_)) => return Err(o.needs("--r or --c")),
@@ -335,7 +340,7 @@ fn rc(o: &Opts) -> Result<Vec<Row>, Bad> {
         num(
             "f_hz",
             "-3 dB frequency",
-            f.unwrap_or(1.0 / (2.0 * PI * r * c)),
+            f.unwrap_or(rc_third(r, c)),
             Unit::Si("Hz"),
         ),
     ])
@@ -355,11 +360,7 @@ fn led(o: &Opts) -> Result<Vec<Row>, Bad> {
         num("vf_v", "LED voltage", vf, Unit::Si("V")),
         num("i_target_a", "wanted current", i, Unit::Si("A")),
         num("r_exact_ohm", "exact resistor", exact, Unit::Si("Ohm")),
-        Row {
-            key: "series",
-            label: "series",
-            value: Cell::Text(name),
-        },
+        word("series", name),
         num("r_ohm", "resistor", r, Unit::Si("Ohm")),
         num("i_a", "current", real, Unit::Si("A")),
         num(

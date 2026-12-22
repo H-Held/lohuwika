@@ -80,6 +80,16 @@ fn table(head: &[&str], rows: &[(&str, Vec<Cell>)]) -> String {
     t
 }
 
+/// Table without row classes; `none` when it has no rows.
+fn plain_table(head: &[&str], rows: impl Iterator<Item = Vec<Cell>>) -> String {
+    let rows: Vec<_> = rows.map(|cells| ("", cells)).collect();
+    if rows.is_empty() {
+        "<p>none</p>\n".to_owned()
+    } else {
+        table(head, &rows)
+    }
+}
+
 /// Horizontal bars, the largest value over the whole width.
 fn bars(label: &str, unit: &str, values: &[(&str, f64)]) -> String {
     const ROW: usize = 22;
@@ -138,22 +148,6 @@ pub fn stats_page(s: &Stats, loaded: &Loaded) -> String {
         return page(title, &b);
     }
     b.push_str("<h2>Tools</h2>\n");
-    let rows: Vec<_> = s
-        .tools
-        .iter()
-        .map(|t| {
-            let cells = vec![
-                text(&t.tool),
-                number(t.calls),
-                number(t.total_bytes),
-                number(t.max_bytes),
-                number(t.tokens_est),
-                number(t.median_ms),
-                number(t.errors),
-            ];
-            ("", cells)
-        })
-        .collect();
     let head = [
         "tool",
         "calls",
@@ -163,7 +157,18 @@ pub fn stats_page(s: &Stats, loaded: &Loaded) -> String {
         "median_duration_ms",
         "errors",
     ];
-    b.push_str(&table(&head, &rows));
+    let rows = s.tools.iter().map(|t| {
+        vec![
+            text(&t.tool),
+            number(t.calls),
+            number(t.total_bytes),
+            number(t.max_bytes),
+            number(t.tokens_est),
+            number(t.median_ms),
+            number(t.errors),
+        ]
+    });
+    b.push_str(&plain_table(&head, rows));
     let of = |f: fn(&crate::stats::ToolStats) -> f64| -> Vec<(&str, f64)> {
         s.tools.iter().map(|t| (t.tool.as_str(), f(t))).collect()
     };
@@ -175,75 +180,48 @@ pub fn stats_page(s: &Stats, loaded: &Loaded) -> String {
     b.push_str(&bars("Median time per call", "ms", &of(|t| t.median_ms)));
 
     let _ = writeln!(b, "<h2>Largest answers (top {TOP_N})</h2>");
-    let rows: Vec<_> = s
-        .largest
-        .iter()
-        .map(|e| {
-            let file = loaded.files.get(e.file).and_then(|f| f.file_name());
-            let file = file.map(|f| f.to_string_lossy().into_owned());
-            let cells = vec![
-                text(&e.tool),
-                number(e.seq),
-                number(e.result_bytes),
-                text(file.unwrap_or_default()),
-                number(e.line),
-            ];
-            ("", cells)
-        })
-        .collect();
-    b.push_str(&table(
-        &["tool", "seq", "result_bytes", "file", "line"],
-        &rows,
-    ));
+    let rows = s.largest.iter().map(|e| {
+        let file = loaded.files.get(e.file).and_then(|f| f.file_name());
+        let file = file.map(|f| f.to_string_lossy().into_owned());
+        vec![
+            text(&e.tool),
+            number(e.seq),
+            number(e.result_bytes),
+            text(file.unwrap_or_default()),
+            number(e.line),
+        ]
+    });
+    let head = ["tool", "seq", "result_bytes", "file", "line"];
+    b.push_str(&plain_table(&head, rows));
 
     b.push_str("<h2>Repeated identical calls (at most 60 s apart)</h2>\n");
-    if s.repeats.is_empty() {
-        b.push_str("<p>none</p>\n");
-    } else {
-        let rows: Vec<_> = s
-            .repeats
-            .iter()
-            .map(|r| {
-                let cells = vec![
-                    text(&r.tool),
-                    text(&r.args),
-                    number(r.count),
-                    number(r.first_seq),
-                    number(r.span_ms),
-                ];
-                ("", cells)
-            })
-            .collect();
-        b.push_str(&table(
-            &["tool", "args", "count", "first_seq", "span_ms"],
-            &rows,
-        ));
-    }
+    let rows = s.repeats.iter().map(|r| {
+        vec![
+            text(&r.tool),
+            text(&r.args),
+            number(r.count),
+            number(r.first_seq),
+            number(r.span_ms),
+        ]
+    });
+    let head = ["tool", "args", "count", "first_seq", "span_ms"];
+    b.push_str(&plain_table(&head, rows));
 
     let _ = writeln!(
         b,
         "<h2>Error loops (same error {ERROR_LOOP_MIN} or more times in a row)</h2>"
     );
-    if s.error_loops.is_empty() {
-        b.push_str("<p>none</p>\n");
-    } else {
-        let rows: Vec<_> = s
-            .error_loops
-            .iter()
-            .map(|l| {
-                let cells = vec![
-                    text(&l.tool),
-                    text(&l.error_code),
-                    text(&l.error_text),
-                    number(l.count),
-                    number(l.first_seq),
-                ];
-                ("", cells)
-            })
-            .collect();
-        let head = ["tool", "error_code", "error_text", "count", "first_seq"];
-        b.push_str(&table(&head, &rows));
-    }
+    let rows = s.error_loops.iter().map(|l| {
+        vec![
+            text(&l.tool),
+            text(&l.error_code),
+            text(&l.error_text),
+            number(l.count),
+            number(l.first_seq),
+        ]
+    });
+    let head = ["tool", "error_code", "error_text", "count", "first_seq"];
+    b.push_str(&plain_table(&head, rows));
     page(title, &b)
 }
 
