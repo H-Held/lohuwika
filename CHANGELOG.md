@@ -169,6 +169,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Trace log: the home path before a full stop (`cannot open /home/al.`) is shortened to `~` too
+  (LoHuWiKa#249). (Z)
 - Trace log of the CLI: `detail` is the last `--detail`, a refused `--version x` is recorded as
   `usage`, `result_bytes` counts the bytes written also with `store_results` (LoHuWiKa#088). (Z)
 - Trace log: texts starting with `Authorization` are redacted (before: never); the home path is
