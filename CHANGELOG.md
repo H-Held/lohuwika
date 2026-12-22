@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `.meas tran` with an expression of signals: `integ {v(a,b)*i(v1)}`, also `max`, `min`, `avg`,
+  `rms`, `pp`, `find`. New error E0530 (division by zero). New in the crate:
+  `measure::Outcome::error` (LoHuWiKa#220). (Y)
 - `lohuwika run --max-ram <size|auto>`: RAM budget of the results (LoHuWiKa#194), e.g. `512M`,
   `8G`; rows above it go packed to the temporary file, output byte-identical. `auto`
   (default) now keeps 60 % of the free room for results (before: free RAM minus 1 GiB); free
