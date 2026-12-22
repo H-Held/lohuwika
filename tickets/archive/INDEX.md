@@ -162,4 +162,6 @@
 | 202 | Fast mode: amplitude and frequency of oscillators | done | 2026-12-22 | dev | [SUMMARY](202-fast-mode-oscillator-drift/SUMMARY.md) |
 | 071 | Run report as one HTML page | done | 2026-12-22 | dev | [SUMMARY](071-html-run-report/SUMMARY.md) |
 | 217 | Slew-rate and output current limit of generic_opamp | done | 2026-12-22 | dev | [SUMMARY](217-opamp-slew-output-current/SUMMARY.md) |
+| 250 | Cleanup after 249, 060, 111, 082, 070, 195, 199, 202, 071, 217 | done | 2026-12-22 | dev | [SUMMARY](250-cleanup/SUMMARY.md) |
+| 251 | HTML report shows the folder of included files | done | 2026-12-22 | dev | [SUMMARY](251-html-report-folder/SUMMARY.md) |
 | 177 | Parts report use outside their defined range (damage, malfunction) as an error | done | 2026-12-22 | dev | [SUMMARY](177-part-limit-errors/SUMMARY.md) |

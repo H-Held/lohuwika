@@ -29,6 +29,7 @@
 | `lohuwika-libcheck check library`; `library-test library` | 0 errors, 0 warnings; 42 passed, 0 failed |
 | clippy, whole workspace | clean |
 | full local run after the merge of `dev`, without 4 browser tests (no Chromium here, CI runs them) | 2123 passed 0 failed 16 ignored |
+| state merged into `dev`: outside of `tickets/` the same files as `dev` at `27b51e4` (`git diff` empty); 251 was built on this ticket and its full run and CI tested this code | 2124 passed 0 failed 16 ignored |
 
 Benchmark (C21), CPU time of `run --record none --threads 1`, median of 7, release build, 50 limits,
 with and without `--ratings off`:

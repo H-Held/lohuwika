@@ -143,6 +143,82 @@ pub(crate) struct Page {
     span: Option<(f64, f64)>,
     violations: Found,
     messages: Vec<String>,
+    /// `--library`.
+    pub libraries: Vec<String>,
+}
+
+/// Folders of this machine and what the page shows for them (LoHuWiKa#251).
+struct Folders(Vec<(String, String)>);
+
+impl Folders {
+    /// Nothing for the folder of `netlist`, the last part of a library folder, `~` for the home
+    /// folder. Longest first: they can be inside of each other.
+    fn new(netlist: &str, libraries: &[String]) -> Self {
+        let mut list = Vec::new();
+        let mut add = |folder: &Path, shown: &str| {
+            let real = std::fs::canonicalize(folder);
+            for f in [Some(folder), real.as_deref().ok()].into_iter().flatten() {
+                let f = f.to_string_lossy();
+                let f = f.trim_end_matches(['/', '\\']);
+                if !f.is_empty() && f != "." {
+                    list.push((f.to_owned(), shown.to_owned()));
+                }
+            }
+        };
+        match Path::new(netlist).parent() {
+            Some(p) if !p.as_os_str().is_empty() => add(p, ""),
+            _ => add(Path::new("."), ""),
+        }
+        for l in libraries {
+            add(Path::new(l), &file_name(l.trim_end_matches(['/', '\\'])));
+        }
+        let var = |name| std::env::var(name).ok().filter(|h| !h.is_empty());
+        if let Some(home) = var("HOME").or_else(|| var("USERPROFILE")) {
+            add(Path::new(&home), "~");
+        }
+        list.sort_by_key(|(f, _)| std::cmp::Reverse(f.len()));
+        Self(list)
+    }
+
+    fn shorten(&self, text: &str) -> String {
+        self.0.iter().fold(text.to_owned(), |t, (f, shown)| {
+            without_folder(&t, f, shown)
+        })
+    }
+}
+
+/// `text` with every path below `folder` starting at `shown` instead. `/` and `\` are the same.
+fn without_folder(text: &str, folder: &str, shown: &str) -> String {
+    let separator = |c: char| c == '/' || c == '\\';
+    let same = |a: u8, b: u8| a == b || (separator(a.into()) && separator(b.into()));
+    let mut out = String::with_capacity(text.len());
+    let mut last = None;
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        // Not in the middle of a longer path.
+        let starts = last.map_or(true, |l: char| {
+            !(l.is_alphanumeric() || separator(l) || "._-~".contains(l))
+        });
+        let head = rest.as_bytes().get(..folder.len()).unwrap_or_default();
+        let hit = starts
+            && head.len() == folder.len()
+            && head
+                .iter()
+                .zip(folder.as_bytes())
+                .all(|(&a, &b)| same(a, b));
+        if let Some(after) = rest.get(folder.len()..).filter(|_| hit) {
+            if after.starts_with(separator) {
+                out.push_str(shown);
+                rest = if shown.is_empty() { &after[1..] } else { after };
+                last = Some('/');
+                continue;
+            }
+        }
+        out.push(c);
+        last = Some(c);
+        rest = &rest[c.len_utf8()..];
+    }
+    out
 }
 
 impl Page {
@@ -247,7 +323,8 @@ impl Page {
     pub(crate) fn html(&self, report: &Report) -> String {
         let name = file_name(&report.netlist);
         // A shared page holds no local folders.
-        let local = |text: &str| attr(&text.replace(&report.netlist, &name));
+        let folders = Folders::new(&report.netlist, &self.libraries);
+        let local = |text: &str| attr(&folders.shorten(&text.replace(&report.netlist, &name)));
         let title = format!("LoHuWiKa: {}", attr(&name));
         let mut t = format!(
             "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n\
