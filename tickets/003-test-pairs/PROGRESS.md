@@ -29,6 +29,7 @@ Merge `dev` after the running tickets, add the rows of their new codes, full run
 | `cargo test --release -p lohuwika-cli --test test_pairs --test usage_errors` | 3 passed, 2 passed |
 | `cargo test --release -p lohuwika-layout --test mech -- e133` | 8 passed |
 | `cargo test --release -p lohuwika-route --test route -- e1366` | 1 passed |
+| C4: temporary copy with wrong code in `layout`, `route`, `cli` | `invalid_config_is_e1334`, `files_that_cannot_be_written_are_e1366`, both tests of `usage_errors.rs` fail |
 
 ## Test changes
 
