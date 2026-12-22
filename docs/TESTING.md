@@ -25,6 +25,15 @@ lohuwika-emu checkout with `downloads/` (QEMU and the built examples):
 `cargo test --release -p lohuwika-cli --test esp32_demo -- --ignored`. 2 KCL tests of
 [Physics invariants](#physics-invariants) wait for LoHuWiKa#245.
 
+## Test pairs
+
+[TEST_PAIRS.md](TEST_PAIRS.md) names the positive and the negative test of every public feature,
+command, option and diagnostic code (LoHuWiKa#003). `crates/lohuwika-cli/tests/test_pairs.rs` checks
+it in every test run:
+
+- `TEST_PAIRS: <feature>: missing <positive|negative> test`: no test in the row, or no row.
+- `TEST_PAIRS: <feature>: unknown test <name>`: no such test, or it is ignored.
+
 ## Oracle data
 
 Reference formulas, target values and tolerances of physics, target and
