@@ -1,6 +1,6 @@
 # 075 - Trace log as HTML page (`lohuwika trace ... --html`)
 
-- Status: ready
+- Status: done
 - Difficulty: easy (renders existing `trace stats` / `trace compare` data)
 - Task: none
 - Requested by: Henry
