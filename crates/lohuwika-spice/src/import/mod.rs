@@ -35,6 +35,7 @@ mod interference;
 mod measure;
 mod nets;
 mod sources;
+mod sweep;
 mod values;
 
 use std::borrow::Cow;
@@ -51,6 +52,7 @@ use directives::Tran;
 pub(crate) use elements::THERMAL_VOLTAGE;
 pub(crate) use interference::{MAINS_RMS, TELEGRAPH_HIGH, TELEGRAPH_LOW, WIFI_AMP};
 pub(crate) use nets::{is_ground, NetGraph};
+pub use sweep::{DcAxis, DcSweep, DcTarget, MAX_DC_POINTS};
 
 /// Options of [`build_simulation`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -93,7 +95,9 @@ pub struct Simulation {
     pub ffts: Vec<crate::measure::Fft>,
     /// The netlist has `.op`: DC operating point wanted (LoHuWiKa#061).
     pub op: bool,
-    /// The netlist has `.tran`. Without it (only with `.op`) `settings` holds the defaults
+    /// The `.dc` line (LoHuWiKa#064): points for [`Circuit::sweep_point`] instead of a run.
+    pub dc: Option<DcSweep>,
+    /// The netlist has `.tran`. Without it (only with `.op` or `.dc`) `settings` holds the defaults
     /// plus `.options`, and only [`Circuit::operating_point`] applies.
     pub transient: bool,
     /// Result columns of a netlist with library parts (LoHuWiKa#010).
@@ -179,6 +183,7 @@ pub(crate) fn build(
             measures: Vec::new(),
             ffts: Vec::new(),
             op: false,
+            dc: None,
             transient: false,
             parts: None,
             power: Vec::new(),
@@ -192,6 +197,7 @@ pub(crate) fn build(
         ic: Vec::new(),
         nets: NetGraph::default(),
         probes: Vec::new(),
+        sources: std::collections::HashMap::new(),
     }
     .run(library)
 }
@@ -209,6 +215,8 @@ pub(crate) struct Importer<'a> {
     pub(super) nets: NetGraph,
     /// Signals of `.probe`.
     pub(super) probes: Vec<(String, crate::netlist::SourceLoc)>,
+    /// Device index and unit of the V and I sources, for `.dc`.
+    pub(super) sources: std::collections::HashMap<String, (usize, &'static str)>,
 }
 
 impl Importer<'_> {
@@ -235,6 +243,7 @@ impl Importer<'_> {
             self.parts(plan)?;
         }
         self.nets.check_floating()?;
+        self.resolve_sweep()?;
         self.pin_currents()?;
         self.resolve_measurements()?;
         self.apply_initial_conditions()?;

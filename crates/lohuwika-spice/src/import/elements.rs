@@ -61,6 +61,11 @@ impl Importer<'_> {
     /// Map one element without limits onto the circuit.
     fn device(&mut self, e: &FlatElement) -> Result<()> {
         self.add(e)?;
+        if matches!(e.kind, 'v' | 'i') {
+            let unit = if e.kind == 'v' { "V" } else { "A" };
+            let device = self.sim.circuit.devices() - 1;
+            self.sources.insert(e.name.clone(), (device, unit));
+        }
         if !matches!(e.kind, 'd' | 'q' | 'm') {
             self.tap(e, 0, Terminal::A);
             self.tap(e, 1, Terminal::B);

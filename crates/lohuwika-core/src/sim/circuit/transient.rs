@@ -441,6 +441,12 @@ struct Engine<'a> {
     leak: f64,
     /// Hold the nets of [`Circuit::initial_voltage`] at their value while `frozen`.
     hold: bool,
+    /// Point of a `.dc` sweep: every switch settles, not only the marked ones, and a failed
+    /// step is repeated shorter as with [`Circuit::op_retry`].
+    sweep: bool,
+    /// Capacitance in F from every node to ground while `frozen`, charged to the previous step.
+    /// It lets nets without storage move in small steps; it does not change the solution.
+    inertia: f64,
     cache: LinearSolver,
     reused: u32,
     matrix: Matrix,
@@ -618,6 +624,13 @@ impl<'a> Engine<'a> {
                 for k in 1..=self.nodes {
                     if c.meter_nodes.is_empty() || !c.meter_nodes.contains(&k) {
                         mna.conduct(k, 0, self.leak);
+                    }
+                }
+                if self.inertia > 0.0 {
+                    let g = self.inertia / h;
+                    for k in 1..=self.nodes {
+                        mna.conduct(k, 0, g);
+                        mna.inject(k, 0, g * input.x[k - 1]);
                     }
                 }
                 if self.hold {
@@ -1110,6 +1123,8 @@ struct Setup<'a> {
 /// Conductance from every node to ground in the operating point: keeps capacitor-only nodes
 /// solvable.
 pub(super) const OP_LEAK: f64 = 1e-12;
+/// Helper capacitance of a sweep point that did not converge without it.
+const OP_INERTIA: f64 = 1e-12;
 /// Part of the maximum step below which a rejected step is judged by [`Storage`].
 const TINY_ENTER: f64 = 1e-5;
 /// Part of the maximum step from which the node voltages count again.
@@ -1452,6 +1467,8 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         frozen: None,
         leak: OP_LEAK,
         hold: false,
+        sweep: false,
+        inertia: 0.0,
         cache: LinearSolver::new(),
         reused: 0,
         matrix: Matrix::new(n, Vec::new()),
@@ -1579,7 +1596,7 @@ fn continuation(
 ) -> Result<Option<Error>> {
     engine.frozen = Some(0.0);
     let mut stopped = None;
-    let mut retries = if engine.circuit.op_retry {
+    let mut retries = if engine.circuit.op_retry || engine.sweep {
         OP_RETRIES
     } else {
         0
@@ -1623,7 +1640,10 @@ fn settle_op_switches(
 ) -> Result<Option<Error>> {
     let c = engine.circuit;
     let switches: Vec<usize> = (0..c.devices.len())
-        .filter(|&i| c.devices[i].settles)
+        .filter(|&i| {
+            let d = &c.devices[i];
+            d.settles || (engine.sweep && d.kind() == Kind::Sw)
+        })
         .collect();
     // Every round changes at least one switch; a longer chain than this has no stable state.
     for _ in 0..2 * switches.len() + 8 {
@@ -1698,6 +1718,41 @@ pub(crate) fn operating_point(circuit: &Circuit, cfg: &Settings) -> Result<OpRun
             None => Err(e),
         },
     }
+}
+
+/// One point of a DC sweep (LoHuWiKa#064): the operating point reached from the solution and the
+/// switch states of `from`, by the same steps as [`operating_point`].
+pub(crate) fn sweep_point(
+    circuit: &Circuit,
+    cfg: &Settings,
+    from: Option<(&[f64], &[bool])>,
+) -> Result<(SimResult, Vec<f64>, Vec<bool>)> {
+    let Setup {
+        mut engine,
+        mut state,
+        branch,
+        mut result,
+        ..
+    } = setup(circuit, cfg)?;
+    engine.sweep = true;
+    if let Some((x, on)) = from {
+        if x.len() != state.x.len() || on.len() != state.on.len() {
+            return invalid("sweep: the circuit is not the one of the previous point");
+        }
+        state.x.copy_from_slice(x);
+        state.x2.copy_from_slice(x);
+        state.x3.copy_from_slice(x);
+        state.on.copy_from_slice(on);
+        state.charge_junctions(&circuit.junctions);
+    }
+    if find_operating_point(&mut engine, &mut state, &mut result)?.is_err() {
+        // At a threshold the nearby solution is gone, and nets without storage would have to
+        // jump to the other one.
+        engine.inertia = OP_INERTIA;
+        find_operating_point(&mut engine, &mut state, &mut result)??;
+    }
+    record(circuit, &branch, &state, &mut result, None);
+    Ok((result, state.x, state.on))
 }
 
 /// Solver failure at the smallest step: `message` with the time and the step size.

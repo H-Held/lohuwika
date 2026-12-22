@@ -107,6 +107,7 @@ fn directive_known(d: &str) -> bool {
             | ".temp"
             | ".nodeset"
             | ".op"
+            | ".dc"
             | ".meas"
             | ".measure"
             | ".check"
@@ -143,11 +144,11 @@ fn keyed_expression(text: &str, offset: usize) -> Option<(String, String)> {
     Some((key, expr.to_owned()))
 }
 
-/// Index of the expression of signals in `.meas tran <name> <function> {...}` (LoHuWiKa#220).
+/// Index of the expression of signals in `.meas tran|dc <name> <function> {...}` (LoHuWiKa#220).
 /// Every other `{...}` of a directive is a number.
 fn measured_expression(tokens: &[String]) -> Option<usize> {
     let word = |k: usize| tokens.get(k).map_or("", String::as_str);
-    let measures = matches!(word(0), ".meas" | ".measure") && word(1) == "tran";
+    let measures = matches!(word(0), ".meas" | ".measure") && matches!(word(1), "tran" | "dc");
     let takes = matches!(
         word(3),
         "max" | "min" | "avg" | "rms" | "pp" | "integ" | "find"
