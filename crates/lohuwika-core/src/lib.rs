@@ -11,6 +11,7 @@ pub mod error;
 pub mod ext;
 pub mod firmware;
 pub mod magnetics;
+pub mod pattern;
 pub mod sim;
 pub mod version;
 

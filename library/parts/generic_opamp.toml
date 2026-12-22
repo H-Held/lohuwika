@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: CC-BY-4.0
-format_version = "0.1"
+format_version = "0.2"
 
 [part]
 id = "generic_opamp"
 name = "Operational amplifier"
-version = "0.2.0"
+version = "0.3.0"
 category = "analog/opamp"
 description = """
 Voltage-feedback operational amplifier as a behavioral macromodel: open-loop
 gain with one dominant pole (set by the gain-bandwidth product), output
 limited to the supply rails minus a headroom, output resistance and a
 constant supply current. The output stage is referenced to global ground and
-does not draw its load current from the supply pins. The output is limited
-after the pole, so recovery from saturation is slow: the internal state runs
-far past the limit and has to come back first. Measured with gain 10 at
-+-15 V, 2 V input (20 V asked for), then back to 1 V: the output stays at the
-limit for another 188 us after 100 us of overdrive and for 17 ms after 100 ms;
-84 ms when the input only goes back to 1.34 V, just inside the linear range. A
-real amplifier recovers within microseconds (LoHuWiKa#150 adds a state limit).
+does not draw its load current from the supply pins. The pole stops at the
+output limits (`min` and `max` of the signal), so the output leaves saturation
+at once when the input comes back.
 Two features, both off by default: `slew_limit` limits how fast the output
 changes (`slew_rate`), `current_limit` limits the output current in both
-directions (`i_out_max`). Both need `r_out` above 0. With `slew_limit` the
-output recovers from saturation at the slew rate, without the delay above. Not modelled:
+directions (`i_out_max`). Both need `r_out` above 0. Not modelled:
 input offset, bias currents, common-mode range, noise."""
 author = "The LoHuWiKa Authors"
 license = "CC-BY-4.0"
@@ -139,14 +134,16 @@ internal_nodes = ["drive", "slewed"]
 name = "v_target"
 expr = "a_ol * V(inp, inn) + (V(vpos) + V(vneg)) / 2"
 tau = "{a_ol / (2 * pi * gbw)}"
+min = "{V(vneg) + v_headroom}"
+max = "{V(vpos) - v_headroom}"
 unit = "V"
-description = "Amplified input with the dominant pole, before the output limit"
+description = "Amplified input with the dominant pole, inside the output limits"
 
 [[model.outputs]]
 name = "out_stage"
 source = "voltage"
 nodes = ["out", "0"]
-expr = "limit(v_target, V(vneg) + v_headroom, V(vpos) - v_headroom)"
+expr = "v_target"
 r_out = "{r_out}"
 
 [[model.elements]]
@@ -157,10 +154,7 @@ nodes = ["vpos", "vneg"]
 expr = "i_supply"
 
 # The features leave out_stage as it is and add a current at `out`: a source E1 behind r_out
-# is the source E0 behind r_out plus the current (E1 - E0) / r_out. V(drive) is E1. With a
-# supply below 2 * v_headroom, E1 is in the middle of the supply. The first iteration of the
-# operating point sees 0 V supply: with the limits of E0, which then cross, the current
-# limit would jump between both signs for ever.
+# is the source E0 behind r_out plus the current (E1 - E0) / r_out. V(drive) is E1.
 [[model.elements]]
 name = "Rdrive"
 type = "R"
@@ -173,7 +167,7 @@ name = "Bdrive"
 type = "B"
 source = "current"
 nodes = ["0", "drive"]
-expr = "limit(v_target, min(V(vneg) + v_headroom, (V(vpos) + V(vneg)) / 2), max(V(vpos) - v_headroom, (V(vpos) + V(vneg)) / 2))"
+expr = "v_target"
 feature = "output_drive"
 
 [[model.elements]]
@@ -181,7 +175,7 @@ name = "Bout"
 type = "B"
 source = "current"
 nodes = ["0", "out"]
-expr = "(V(drive) - limit(v_target, V(vneg) + v_headroom, V(vpos) - v_headroom)) / r_out"
+expr = "(V(drive) - v_target) / r_out"
 feature = "output_drive"
 
 # The pole of v_target, tau dv/dt = x - v, with |x - v| limited to slew_rate * tau. The second
@@ -211,7 +205,7 @@ name = "Bswap"
 type = "B"
 source = "current"
 nodes = ["0", "drive"]
-expr = "limit(V(slewed), min(V(vneg) + v_headroom, (V(vpos) + V(vneg)) / 2), max(V(vpos) - v_headroom, (V(vpos) + V(vneg)) / 2)) - limit(v_target, min(V(vneg) + v_headroom, (V(vpos) + V(vneg)) / 2), max(V(vpos) - v_headroom, (V(vpos) + V(vneg)) / 2))"
+expr = "limit(V(slewed), min(V(vneg) + v_headroom, (V(vpos) + V(vneg)) / 2), max(V(vpos) - v_headroom, (V(vpos) + V(vneg)) / 2)) - v_target"
 feature = "slew_limit"
 
 [[model.elements]]
@@ -333,6 +327,68 @@ probe = "V(out)"
 at = "2 ms"
 value = "-10.05 mV"
 abs_tol = "2 mV"
+
+# Saturated: (15 V - 1.5 V) * 10000 / 10050 (r_out and R1 + R2) = 13.4328 V. Afterwards
+# 0.1 V * A k / (1 + A k / 10) = 0.9999 V with A = 1e5, k = 10000 / 10050, reached with the time
+# constant 1.6 us of closed_loop_gain_10. A state beyond the output limit comes back with
+# tau = 15.9 ms: the output is still saturated at 10.1 ms.
+[[tests]]
+name = "overdrive_recovery"
+description = "Gain 10, 10 ms with ten times the input the output can follow, then 0.1 V: linear again within 100 us"
+analysis = "tran"
+stop = "10.2 ms"
+step = "10 us"
+
+[[tests.elements]]
+name = "R1"
+type = "R"
+nodes = ["inn", "0"]
+params = { r = "1 kOhm" }
+
+[[tests.elements]]
+name = "R2"
+type = "R"
+nodes = ["out", "inn"]
+params = { r = "9 kOhm" }
+
+[[tests.stimulus]]
+name = "vin"
+nodes = ["inp", "0"]
+source = "voltage"
+waveform = "pulse"
+v1 = "13.5 V"
+v2 = "0.1 V"
+delay = "10 ms"
+rise = "10 ns"
+fall = "10 ns"
+width = "1 s"
+period = "2 s"
+
+[[tests.stimulus]]
+name = "vp"
+nodes = ["vpos", "0"]
+source = "voltage"
+waveform = "dc"
+value = "15 V"
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["vneg", "0"]
+source = "voltage"
+waveform = "dc"
+value = "-15 V"
+
+[[tests.expect]]
+probe = "V(out)"
+at = "5 ms"
+value = "13.4328 V"
+abs_tol = "1 mV"
+
+[[tests.expect]]
+probe = "V(out)"
+at = "10.1 ms"
+value = "0.9999 V"
+abs_tol = "1 mV"
 
 # Ramp from -5 V to 5 V at 0.5 V/us, starting at 5 us: -5 V + 0.5 V/us * (t - 5 us).
 # Without the feature the output is at 5 V after about 2 us.

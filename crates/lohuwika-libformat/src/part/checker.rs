@@ -95,6 +95,8 @@ pub(crate) struct PartChecker<'a> {
     pub(crate) model_exprs: Vec<PendingExpr>,
     pub(crate) nodes_used: BTreeSet<String>,
     pub(crate) has_sm: bool,
+    /// The file has `format_version = "0.1"`.
+    pub(crate) old_format: bool,
     pub(crate) test_count: usize,
 }
 
@@ -127,6 +129,7 @@ impl<'a> PartChecker<'a> {
             model_exprs: Vec::new(),
             nodes_used: BTreeSet::new(),
             has_sm: false,
+            old_format: false,
             test_count: 0,
         }
     }
@@ -165,6 +168,7 @@ impl<'a> PartChecker<'a> {
         };
 
         // format_version
+        self.old_format = root.get("format_version").and_then(Node::as_str) == Some("0.1");
         match root.get("format_version") {
             Some(fv) => {
                 let s = fv.as_str();

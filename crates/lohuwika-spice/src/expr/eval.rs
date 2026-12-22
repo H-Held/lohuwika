@@ -19,6 +19,10 @@ pub trait ExprScalar: Scalar + PartialEq + PartialOrd {
     fn powabsc(self, c: f64) -> Self {
         self.abs().powf(c)
     }
+    /// Value `f` of a function of `self` with the slope `df`.
+    fn with_slope(self, f: f64, _df: f64) -> Self {
+        Self::from(f)
+    }
     /// `ln 10` in this type (the divisor of `log10`).
     fn ln10() -> Self {
         Self::from(core::f64::consts::LN_10)
@@ -68,6 +72,9 @@ impl<const N: usize> ExprScalar for Dual<N> {
         } else {
             0.0
         };
+        self.with_slope(f, df)
+    }
+    fn with_slope(self, f: f64, df: f64) -> Self {
         lohuwika_core::dual::chain(&self, f, df)
     }
     fn ln10() -> Self {
@@ -160,6 +167,11 @@ pub fn evaluate<T: ExprScalar>(t: &Tape, controls: &[T]) -> T {
                     x
                 };
                 sp -= 2;
+            }
+            OpCode::Curve => {
+                let x = s[sp - 1];
+                let (f, df) = t.curves[arg].at(x.value());
+                s[sp - 1] = x.with_slope(f, df);
             }
             OpCode::PowC => s[sp - 1] = s[sp - 1].powabsc(t.constants[arg]),
             OpCode::PwrC => {

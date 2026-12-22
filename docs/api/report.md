@@ -164,6 +164,7 @@ lohuwika run buck.cir -o buck.csv --report html buck.html --report-signals "v(ou
 | E1014 | `lohuwika: error E1014: --report path <p> given twice` | 2, nothing written |
 | E1015 | `lohuwika: error E1015: --report-signals: unknown signal '<s>'` | 2, nothing written |
 | E1040 | operating point did not converge ([operating-point.md](operating-point.md)) | 1 |
+| E1041 to E1043 | DC sweep ([dc-sweep.md](dc-sweep.md)) | 1 |
 
 Errors with their own code (E1000, E1002 to E1004) keep it in the report.
 
