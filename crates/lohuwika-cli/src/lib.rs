@@ -146,10 +146,14 @@ Options of run:
                         (default: 17, every bit); time always exact
   --save <list>         write only time and these columns, e.g. v(out),i(l1); also
                         '.save v(out)' in the netlist; measurements see every signal
-  --record all|none     none: pass/fail mode, no waveform: each row goes to the .meas
+  --record all|none|checks
+                        checks: write only time and the signals of the .meas lines, the
+                        others need no memory; none: pass/fail mode, no waveform: each row goes to the .meas
                         lines and is dropped, so the memory does not grow with the
                         simulated time; only the table and the exit code, values as
                         with all (default: all; docs/api/measurements.md)
+  --window <t1>,<t2>    write only rows from time t1 to t2; measurements still see the
+                        whole run (docs/api/table-file.md)
   --ratings warn|strict|off
                         limits of parts (vmax=, imax=, pmax=, pavg= on R, C, L, D, Q, M,
                         V, I; [ratings] of library parts): warn (default) prints a table
@@ -503,6 +507,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut wc = false;
     let mut max_ram: Option<Option<u64>> = None;
     let mut record = record_cmd::Record::All;
+    let mut window = None;
     let mut format_given = false;
     let mut ratings = Ratings::Warn;
     let mut k = 0;
@@ -623,7 +628,16 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             k += 1;
             record = match args.get(k).and_then(|v| record_cmd::Record::parse(v)) {
                 Some(r) => r,
-                None => return usage_error(err, "option --record needs all or none"),
+                None => return usage_error(err, "option --record needs all, none or checks"),
+            };
+        } else if a == "--window" {
+            k += 1;
+            window = match record_cmd::window(args.get(k)) {
+                Some(w) => Some(w),
+                None => {
+                    let (code, text) = record_cmd::BAD_WINDOW;
+                    return report::usage_code(err, code, text);
+                }
             };
         } else if a == "--ratings" {
             k += 1;
@@ -721,6 +735,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             (format_given, "--format"),
             (digits_given, "--digits"),
             (written.thin.is_some(), "--thin"),
+            (window.is_some(), "--window"),
             (!op_out.is_empty(), "--op-out"),
             (!fft_out.is_empty(), "--fft-out"),
             (!cosim.config.is_empty(), "--cosim"),
@@ -732,6 +747,10 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             return usage_error(err, &format!("{option} cannot be used with --record none"));
         }
     }
+    if record == record_cmd::Record::Checks && !save.is_empty() {
+        return usage_error(err, "--save cannot be used with --record checks");
+    }
+    let choice = record_cmd::Choice { record, window };
     if opt.fast.is_some() && !opt.adaptive {
         return usage_error(err, "--fast cannot be used with --fixed-step");
     }
@@ -751,7 +770,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         (!cosim.power.is_empty(), "--power"),
         (reuse.is_some(), "--reuse"),
         (use_cache == Some(true), "--cache"),
-        (format == Format::Binary, "--format bin"),
+        (digits_given, "--digits"),
         (!op_out.is_empty(), "--op-out"),
         (!fft_out.is_empty(), "--fft-out"),
         (!reports.is_empty(), "--report"),
@@ -817,7 +836,8 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             libraries: &libraries,
             save: &save,
             output: &output,
-            record_none,
+            format,
+            choice,
             ratings,
             jobs,
             threads,
@@ -863,7 +883,8 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 libraries: &libraries,
                 save: &save,
                 output: &output,
-                record_none,
+                format,
+                choice,
                 ratings,
                 jobs,
                 threads,
@@ -889,7 +910,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             reuse,
             threads: threads_given,
             max_ram,
-            record_none,
+            choice,
             ratings,
             fft_out,
         },
@@ -982,8 +1003,8 @@ struct Written {
     threads: bool,
     /// `--max-ram` (LoHuWiKa#194): `Some(None)` for `auto`; wins over the project file.
     max_ram: Option<Option<u64>>,
-    /// `--record none` (LoHuWiKa#196): measurements on the stream, no rows kept or written.
-    record_none: bool,
+    /// `--record` and `--window`.
+    choice: record_cmd::Choice,
     /// `--ratings` (LoHuWiKa#070).
     ratings: Ratings,
     /// `--fft-out` (LoHuWiKa#060); empty: not given.
@@ -1126,6 +1147,13 @@ fn simulate(
             ..RunOutcome::error(code, text.to_owned())
         };
     }
+    if let Err((code, text)) = written.choice.fits(&simulation) {
+        return RunOutcome {
+            code: report::usage_code(err, code, text),
+            ..RunOutcome::error(code, text.to_owned())
+        };
+    }
+    let record_none = written.choice.record == record_cmd::Record::None;
     if let Some(fast) = simulation.settings.fast.filter(|_| simulation.transient) {
         mode.asked = Some(fast.level);
         mode.used = Some(fast.level);
@@ -1182,7 +1210,7 @@ fn simulate(
             Err(failed) => return failed,
         };
         let text = op_cmd::csv(&op, simulation.parts.as_ref());
-        if written.record_none {
+        if record_none {
             // LoHuWiKa#196: no table of values either.
         } else if output.is_empty() {
             let _ = out.write_all(text.as_bytes());
@@ -1244,7 +1272,7 @@ fn simulate(
         let _ = writeln!(err, "lohuwika: error: {text}");
         return RunOutcome::error(report::INPUT, text.to_owned());
     }
-    if written.record_none {
+    if record_none {
         if want_cache {
             let _ = writeln!(err, "cache: off for --record none");
         }
@@ -1269,8 +1297,50 @@ fn simulate(
     // Measurements, spectra and library parts need the samples one by one.
     let plain =
         simulation.parts.is_none() && simulation.measures.is_empty() && simulation.ffts.is_empty();
+    // LoHuWiKa#195: a part of the waveform. Row by row where nothing needs the other rows.
+    let chosen = match written.choice.plan(&simulation, &written.save) {
+        Ok(c) => c,
+        Err(failed) => {
+            let _ = writeln!(err, "{}", failed.1);
+            return RunOutcome::error(&failed.0, failed.1);
+        }
+    };
+    let whole = !solver_only || store.is_some() || written.reuse.is_some();
+    let part = chosen
+        .as_ref()
+        .filter(|_| !whole && record_cmd::streams(&simulation, err));
+    // Measurements and ratings of such a run.
+    let mut seen = None;
     let mut table = None;
-    let result = if cosim.config.is_empty() && !power.is_empty() {
+    let result = if let Some(part) = part {
+        let mut warning = String::new();
+        let ran = record_cmd::run(&simulation, written.ratings, Some(part), &mut warning);
+        print_warnings(err, "", &warning);
+        let m = match ran {
+            Ok(m) => m,
+            Err(record_cmd::Failed::Refused(code, line)) => {
+                let _ = writeln!(err, "{line}");
+                return RunOutcome::failed(vec![code]);
+            }
+            Err(record_cmd::Failed::Run(e)) if e.message().starts_with(OUT_OF_ROOM) => {
+                let _ = writeln!(err, "{netlist}: error: {}", e.message());
+                return RunOutcome::error(report::RUN, e.message().to_owned());
+            }
+            Err(record_cmd::Failed::Run(e)) => return simulation_failed(err, netlist, &e),
+        };
+        if mode.asked.is_some() && m.ran.fast != mode.used {
+            fast_changed(err, m.ran.fast, m.ran.fallback);
+            mode.used = m.ran.fast;
+        }
+        timing.plan = m.ran.plan;
+        timing.solve = begin.elapsed().saturating_sub(m.ran.plan);
+        timing.samples = m.rows;
+        timing.fallback = m.ran.fallback;
+        timing.spilled = m.table.as_ref().map_or(0, Table::spilled_bytes);
+        table = m.table;
+        seen = Some((m.outcomes, m.violations));
+        m.ran.result
+    } else if cosim.config.is_empty() && !power.is_empty() {
         match power_cmd::run(netlist, &mut simulation, &power, err) {
             Ok(r) => r,
             Err(failed) => return failed,
@@ -1389,15 +1459,21 @@ fn simulate(
         timing.samples = result.samples.len();
     }
     timing.counters(&result);
-    let violations = ratings_cmd::found(
-        written.ratings.check(&simulation.circuit),
-        table.as_ref(),
-        &result,
-    );
+    let (outcomes, violations) = match seen {
+        Some((outcomes, violations)) => (Some(outcomes), violations),
+        None => {
+            let check = written.ratings.check(&simulation.circuit);
+            (None, ratings_cmd::found(check, table.as_ref(), &result))
+        }
+    };
     let begin = Instant::now();
     let table = table.unwrap_or_else(|| Table::from_samples(&simulation.shown(&result)));
     let mut options = written.output.clone();
-    if table.kept().is_none() {
+    if let Some(c) = chosen {
+        options.window = c.window;
+        options.save = table.kept().is_none().then_some(c.shown);
+        options.head = Some(c.head);
+    } else if table.kept().is_none() {
         match save_columns(
             &table.result.nodes,
             &table.result.currents,
@@ -1441,7 +1517,10 @@ fn simulate(
             return cannot_write(err, op_out);
         }
     }
-    let (code, outcomes) = measure_cmd::report(&simulation.measures, &result, err);
+    let (code, outcomes) = match outcomes {
+        Some(outcomes) => measure_cmd::report_outcomes(outcomes, err),
+        None => measure_cmd::report(&simulation.measures, &result, err),
+    };
     let mut errors = measure_cmd::errors(code, &outcomes);
     let count = ratings_cmd::report(violations.as_deref(), err);
     let code = written.ratings.verdict(count, code, &mut errors, err);

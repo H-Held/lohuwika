@@ -63,7 +63,7 @@ Default: the cores the process may use. The output is byte for byte the same for
 `n`, in step order. With `--jobs 1` a step uses `--threads` like a single run. Without
 `.step`, `--jobs` does nothing.
 
-Not with `.step`: `--cosim`, `--power`, `--reuse`, `--cache`, `--format bin`, `--op-out`,
+Not with `.step`: `--cosim`, `--power`, `--reuse`, `--cache`, `--digits`, `--op-out`,
 `--report`, `--thin`, `--timing` (exit 2, `lohuwika: error: <option> cannot be used with
 .step`). A project file with `cache = true` is ignored for steps.
 

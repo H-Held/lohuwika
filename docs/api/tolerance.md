@@ -70,7 +70,7 @@ every check; below n it is `error E1001: yield <p>/<n>`, exit 3. When a run fail
 line `lohuwika: error: --mc: run <i>, ... failed` (or `--wc`) follows, exit 1.
 
 `--jobs` as for `.step`. Not with `--mc` and `--wc`: `.step`, `--cosim`, `--power`,
-`--reuse`, `--cache`, `--format bin`, `--op-out`, `--report`, `--thin`, `--timing`
+`--reuse`, `--cache`, `--digits`, `--op-out`, `--report`, `--thin`, `--timing`
 (exit 2, `lohuwika: error: <option> cannot be used with --mc`).
 
 ## Errors
