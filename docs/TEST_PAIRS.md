@@ -66,6 +66,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --wc` | `cli/tolerance::worst_case_corners` | `cli/tolerance::tolerance_without_tran_fails` |
 | `run --fixed-step` | `cli/fixed_step_ramp::c1_fixed_step_ramp_into_threshold_runs_and_hits_the_crossing` | `cli/fast_mode::c17_fast_and_fixed_step_exclude_each_other` |
 | `run --fast` | `cli/fast_mode::c1_levels_run_and_fast_alone_is_level_2` | `cli/fast_mode::c3_bad_level_is_a_usage_error_and_writes_nothing` |
+| `run --fast`: amplitude and period | `cli/fast_drift::c1_a_lossless_tank_keeps_amplitude_and_frequency` | `cli/fast_drift::c2_a_drifting_run_is_found` |
 | `run --max-step` | `cli/fast_mode::c7_largest_step_without_tmax_and_by_hand` | `cli/fast_mode::c8_bad_max_step_is_a_usage_error` |
 | `run --max-steps` | `cli/max_steps::r1_large_max_steps_runs_adaptive_and_fixed` | `cli/max_steps::r3_invalid_values_are_usage_errors` |
 | `run --max-ram` | `cli/max_ram::a_small_budget_spills_and_gives_the_same_csv` | `cli/max_ram::invalid_sizes_give_e1070` |

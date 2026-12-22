@@ -54,6 +54,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- Fast mode: amplitude and period of oscillators and resonators measured and tested, within 1 % of
+  the normal mode; table and advice on `tmax` in [docs/api/fast-mode.md](docs/api/fast-mode.md)
+  (LoHuWiKa#202). (Z)
 - Cleanup after 169, 170, 087, 088, 089, 220, 068, 224, 035, 160: no change in results. Faster:
   `layout crossings` with 4000 pads 14.992 s to 0.545 s, `layout dc --ipc-check` with 60 nets
   0.578 s to 0.264 s, `.meas` expressions without a division (LoHuWiKa#248). (Z)
