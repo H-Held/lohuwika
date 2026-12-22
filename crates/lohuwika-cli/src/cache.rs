@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{self, BufWriter, Write};
+use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -81,7 +81,7 @@ impl Default for Sidecar {
 }
 
 /// Project file next to `netlist`.
-fn sidecar_path(netlist: &str) -> PathBuf {
+pub(crate) fn sidecar_path(netlist: &str) -> PathBuf {
     let p = Path::new(netlist);
     let stem = p
         .file_stem()
@@ -204,13 +204,47 @@ fn fnv(bytes: &[u8]) -> u64 {
     })
 }
 
+/// Checksum of a program file (LoHuWiKa#227): four lanes of 64-bit words and the length, for
+/// 40 MB about 7 times as fast as [`fnv`]. Read on every run: a stored checksum could be the one
+/// of a replaced program. Every step can be inverted, so one changed word always changes the
+/// sum; the rotation brings high bits down, which a multiplication alone never does.
+fn program_sum(path: &Path) -> io::Result<u64> {
+    const LANES: usize = 4;
+    const PART: u64 = 1 << 18;
+    let file = fs::File::open(path)?;
+    let mut lanes: [u64; LANES] = std::array::from_fn(|i| fnv(&[i as u8]));
+    let mut bytes = Vec::with_capacity(PART as usize);
+    let mut length = 0_u64;
+    loop {
+        bytes.clear();
+        let n = (&file).take(PART).read_to_end(&mut bytes)?;
+        if n == 0 {
+            break;
+        }
+        length += n as u64;
+        bytes.resize(n.next_multiple_of(8 * LANES), 0);
+        for words in bytes.chunks_exact(8 * LANES) {
+            for (h, w) in lanes.iter_mut().zip(words.chunks_exact(8)) {
+                let w = u64::from_le_bytes([w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]]);
+                *h = (*h ^ w).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29);
+            }
+        }
+    }
+    let end: Vec<u8> = lanes
+        .iter()
+        .chain([&length])
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
+    Ok(fnv(&end))
+}
+
 /// Version and checksum of the running program: another build is another engine.
 fn engine() -> &'static str {
     static ENGINE: OnceLock<String> = OnceLock::new();
     ENGINE.get_or_init(|| {
         let sum = std::env::current_exe()
-            .and_then(fs::read)
-            .map_or_else(|_| "unknown".to_owned(), |b| format!("{:016x}", fnv(&b)));
+            .and_then(|p| program_sum(&p))
+            .map_or_else(|_| "unknown".to_owned(), |sum| format!("{sum:016x}"));
         format!("{} {sum}", env!("CARGO_PKG_VERSION"))
     })
 }
@@ -320,6 +354,9 @@ pub(crate) fn key_text(netlist: &str, simulation: &Simulation, libraries: &[Stri
     if !libraries.is_empty() {
         dependency_lines(libraries, &mut k);
     }
+    // Columns of the result, although the lines that ask for them are not in the key.
+    let pins = simulation.pin_columns();
+    k.extend(pins.iter().map(|p| format!("pin current {p}")));
     k.push("[settings]".to_owned());
     let mut text = k.join("\n");
     text.push('\n');
@@ -364,17 +401,31 @@ impl Refused {
     }
 }
 
+/// How a stored result is read (LoHuWiKa#226).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Take {
+    /// Only these columns of a row, time first (`--save` without measurements); `None`: all.
+    pub keep: Option<Vec<usize>>,
+    /// Threads that check and unpack; 0 as 1.
+    pub threads: usize,
+}
+
 /// Read `path` if its key is `key`.
-fn load(path: &Path, key: &str) -> Result<Loaded, Refused> {
+fn load(path: &Path, key: &str, take: &Take) -> Result<Loaded, Refused> {
     let damaged = Refused::damaged;
     let file = fs::File::open(path).map_err(damaged)?;
     let length = file.metadata().map_err(damaged)?.len();
-    load_from(io::BufReader::new(file), length, key)
+    load_from(io::BufReader::new(file), length, key, take)
 }
 
 /// Read the table file `input` of `length` bytes if its key is `key`. The key is compared from
 /// the head alone; the blocks are read and checked once, only for a fitting key (LoHuWiKa#191).
-fn load_from<R: io::Read + io::Seek>(input: R, length: u64, key: &str) -> Result<Loaded, Refused> {
+fn load_from<R: io::Read + io::Seek>(
+    input: R,
+    length: u64,
+    key: &str,
+    take: &Take,
+) -> Result<Loaded, Refused> {
     let damaged = Refused::damaged;
     let table = AnyTable::open_head(input, length).map_err(damaged)?;
     let Some(extra) = table.extra() else {
@@ -429,6 +480,9 @@ fn load_from<R: io::Read + io::Seek>(input: R, length: u64, key: &str) -> Result
             operating_point: meta["operating_point"].as_bool()?,
             // Entries of 166 have no `threads`; a stored run had at least one.
             threads: meta["threads"].as_u64().map_or(1, |t| t.max(1) as usize),
+            // Only a co-simulation has links, and it is not stored.
+            link_violations: Vec::new(),
+            pattern: None,
         })
     })()
     .ok_or_else(bad)?;
@@ -441,7 +495,10 @@ fn load_from<R: io::Read + io::Seek>(input: R, length: u64, key: &str) -> Result
     // The few reasons of the general solver are texts of the engine: one leak per run.
     t.fallback = text("fallback").map(|f| &*Box::leak(f.into_boxed_str()));
     t.fast = meta["fast"].as_u64().and_then(|v| u8::try_from(v).ok());
-    packed.rows(&mut |r| t.push_row(r)).map_err(damaged)?;
+    t.keep_columns(take.keep.clone());
+    packed
+        .rows(take.keep.as_deref(), take.threads, &mut |r| t.push_kept(r))
+        .map_err(damaged)?;
     t.room()
         .map_err(|e| Refused::Damaged(e.message().to_owned()))?;
     Ok(Loaded {
@@ -502,8 +559,8 @@ pub(crate) fn key_for_file(output: &Output, table: &Table, start: f64) -> bool {
 }
 
 /// Lines of `run --reuse`: the result of `file`, or the error of R2.
-pub(crate) fn reuse(file: &str, key: &str) -> Result<Loaded, (String, String)> {
-    match load(Path::new(file), key) {
+pub(crate) fn reuse(file: &str, key: &str, take: &Take) -> Result<Loaded, (String, String)> {
+    match load(Path::new(file), key, take) {
         Ok(l) => Ok(l),
         Err(Refused::Changed(line)) => Err((
             "E1460".to_owned(),
@@ -546,10 +603,16 @@ pub(crate) enum Lookup {
 
 impl Store {
     /// Look for the result of `key`. Damaged entries are deleted (W1460).
-    pub(crate) fn lookup(&self, netlist: &str, key: &str, err: &mut dyn Write) -> Lookup {
+    pub(crate) fn lookup(
+        &self,
+        netlist: &str,
+        key: &str,
+        take: &Take,
+        err: &mut dyn Write,
+    ) -> Lookup {
         let path = self.dir.join((self.name)(netlist, key));
         if path.exists() {
-            match load(&path, key) {
+            match load(&path, key, take) {
                 Ok(l) => {
                     // The last use decides which entries go first (R7).
                     let _ = fs::File::options()
@@ -583,7 +646,7 @@ impl Store {
             .filter(|e| e.file_name().to_string_lossy().ends_with(".bin"))
             .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
             .max()?;
-        match load(&newest.1, key) {
+        match load(&newest.1, key, &Take::default()) {
             Err(Refused::Changed(line)) => Some(format!("cache: miss, changed: {line}")),
             _ => None,
         }
@@ -862,6 +925,46 @@ mod tests {
         assert_eq!(key_line("   "), None);
     }
 
+    /// 227 R2: every change of a program file changes its checksum, also changes of top bits
+    /// that a multiplication alone would cancel, swapped blocks and added zeros.
+    #[test]
+    fn program_checksum_changes_with_the_file() {
+        let file = std::env::temp_dir().join(format!("lohuwika-cache-227-{}", std::process::id()));
+        let sum = |b: &[u8]| {
+            fs::write(&file, b).expect("write");
+            program_sum(&file).expect("checksum")
+        };
+        let base: Vec<u8> = (0..600_000_u32).map(|i| (i * 7 / 3) as u8).collect();
+        let mut variants = vec![base.clone()];
+        for at in [0, 63, 64, 262_143, 262_144, 599_999] {
+            let mut b = base.clone();
+            b[at] ^= 1;
+            variants.push(b);
+        }
+        // Top bit of two words of one lane.
+        for (a, b) in [(7, 39), (15, 262_159)] {
+            let mut v = base.clone();
+            v[a] ^= 0x80;
+            v[b] ^= 0x80;
+            variants.push(v);
+        }
+        let mut swapped = base.clone();
+        swapped.swap(3, 70_000);
+        variants.push(swapped);
+        variants.push(base[..599_999].to_vec());
+        for zeros in [1, 40, 64] {
+            let mut v = base.clone();
+            v.resize(base.len() + zeros, 0);
+            variants.push(v);
+        }
+        variants.push(Vec::new());
+        let sums: std::collections::BTreeSet<u64> = variants.iter().map(|v| sum(v)).collect();
+        assert_eq!(sums.len(), variants.len());
+        assert_eq!(sum(&base), sum(&base));
+        fs::remove_file(&file).expect("remove");
+        assert!(program_sum(&file).is_err());
+    }
+
     /// 188: a dependency of two libraries is in the key once; a dependency inside a given
     /// folder adds nothing; without the dependency nothing is added.
     #[test]
@@ -966,7 +1069,7 @@ mod tests {
             inner: io::Cursor::new(bytes),
             read: 0,
         };
-        let loaded = load_from(&mut input, bytes.len() as u64, key);
+        let loaded = load_from(&mut input, bytes.len() as u64, key, &Take::default());
         (input.read, loaded)
     }
 
@@ -1038,22 +1141,22 @@ mod tests {
         let mut sink = Vec::new();
         let one = Duration::from_secs(1);
         assert!(store.store("x.cir", "key one", &table(1.0), "", one, &mut sink));
-        let Lookup::Hit(hit) = store.lookup("x.cir", "key one", &mut sink) else {
+        let Lookup::Hit(hit) = store.lookup("x.cir", "key one", &Take::default(), &mut sink) else {
             panic!("hit expected");
         };
         assert_eq!(hit.table.rows().nth(2).expect("row")[1], 1.0);
         // Same name, other key: a miss, the entry of circuit one stays until replaced.
         assert!(matches!(
-            store.lookup("y.cir", "key two", &mut sink),
+            store.lookup("y.cir", "key two", &Take::default(), &mut sink),
             Lookup::Miss(None)
         ));
         assert!(store.store("y.cir", "key two", &table(2.0), "", one, &mut sink));
-        let Lookup::Hit(hit) = store.lookup("y.cir", "key two", &mut sink) else {
+        let Lookup::Hit(hit) = store.lookup("y.cir", "key two", &Take::default(), &mut sink) else {
             panic!("hit expected");
         };
         assert_eq!(hit.table.rows().nth(2).expect("row")[1], 2.0);
         assert!(matches!(
-            store.lookup("x.cir", "key one", &mut sink),
+            store.lookup("x.cir", "key one", &Take::default(), &mut sink),
             Lookup::Miss(_)
         ));
         assert!(sink.is_empty(), "{}", String::from_utf8_lossy(&sink));

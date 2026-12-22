@@ -7,9 +7,10 @@
 //! and `min`/`max` with more than two arguments exist. Names are replaced while parsing,
 //! so the tree needs no resolve step; folding, tapes and gradients are the shared ones.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use crate::expr::{fold, node, number, parse_spice_number, ExprKind, ExprPtr};
+use crate::expr::{fold, node, number, parse_spice_number, CurveTable, ExprKind, ExprPtr};
 
 /// Circuit temperature in degC; the engine has one fixed temperature.
 const TEMPERATURE: f64 = 27.0;
@@ -36,10 +37,12 @@ pub(crate) struct Scope {
     pub signals: BTreeMap<String, String>,
     /// Nodes: name -> net.
     pub nodes: BTreeMap<String, String>,
+    /// Nodes that are a pin of the instance: name -> number in [`crate::pins::Pins`].
+    pub pins: BTreeMap<String, usize>,
     /// Pins and elements for `I()`.
     pub currents: BTreeMap<String, Current>,
-    /// Curve names (not supported yet, for the message).
-    pub curves: BTreeSet<String>,
+    /// Curves by name.
+    pub curves: BTreeMap<String, Arc<CurveTable>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -326,10 +329,12 @@ impl Parser<'_> {
                     }
                     self.expect(")")?;
                 }
-                if self.scope.curves.contains(name) {
-                    return Err(format!(
-                        "curve '{name}' in an expression is not supported yet (LoHuWiKa#011)"
-                    ));
+                if let Some(c) = self.scope.curves.get(name) {
+                    if args.len() != 1 {
+                        let n = args.len();
+                        return Err(format!("curve '{name}' takes 1 argument, got {n}"));
+                    }
+                    return Ok(node(ExprKind::Curve(Arc::clone(c)), args));
                 }
                 Ok(desugar(name, args))
             }
@@ -383,6 +388,8 @@ pub(crate) fn constant(text: &str, scope: &Scope) -> Result<f64, String> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use lohuwika_libformat::part::def::{CurveDef, Extrapolation, Interpolation};
+
     use super::*;
 
     fn value(text: &str) -> f64 {
@@ -432,16 +439,22 @@ mod tests {
     fn errors_name_the_problem() {
         let mut s = Scope::default();
         s.disabled.insert("esr".into(), "esr_f".into());
-        s.curves.insert("droop".into());
+        let droop = CurveTable::new(CurveDef {
+            name: "droop".into(),
+            x: vec![0.0, 2.0],
+            y: vec![4.0, 8.0],
+            x_unit: "V".into(),
+            interpolation: Interpolation::Linear,
+            extrapolation: Extrapolation::Clamp,
+        });
+        s.curves.insert("droop".into(), Arc::new(droop));
+        assert_eq!(constant("droop(1) + 1", &s), Ok(7.0));
         for (text, want) in [
             ("foo", "unknown name 'foo'"),
             ("V(x)", "unknown node 'x'"),
             ("I(x)", "unknown pin or element 'x' in I()"),
             ("esr", "parameter 'esr' needs the feature 'esr_f'"),
-            (
-                "droop(1)",
-                "curve 'droop' in an expression is not supported yet (LoHuWiKa#011)",
-            ),
+            ("droop(1, 2)", "curve 'droop' takes 1 argument, got 2"),
             ("time", "the value must not depend on time, V() or I()"),
             ("1 +", "operand expected"),
             ("(1", "')' expected"),

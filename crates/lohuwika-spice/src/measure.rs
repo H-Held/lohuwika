@@ -65,7 +65,7 @@ pub struct SignalRef {
 
 impl Measure {
     /// The function of the `.meas` line: `max`, `min`, `avg`, `rms`, `pp`, `integ`, `find`,
-    /// `trig/targ`, `duty`, `i_step`, `i_peak`, `thd`, `snr`, `sinad`, `sfdr` or `enob`.
+    /// `trig/targ`, `when`, `duty`, `i_step`, `i_peak`, `thd`, `snr`, `sinad`, `sfdr` or `enob`.
     #[must_use]
     pub fn function(&self) -> &'static str {
         match &self.spec {
@@ -80,6 +80,7 @@ impl Measure {
             },
             Spec::Find { .. } => "find",
             Spec::Trig { .. } => "trig/targ",
+            Spec::When { .. } => "when",
             Spec::Duty { .. } => "duty",
             Spec::Step { .. } => "i_step",
             Spec::Spectrum { figure, .. } => figure.name(),
@@ -135,6 +136,7 @@ impl Measure {
             | Spec::Step { sig, .. }
             | Spec::Spectrum { sig, .. } => vec![sig],
             Spec::Trig { trig, targ, .. } => vec![&trig.sig, &targ.sig],
+            Spec::When { edge, .. } => vec![&edge.sig],
         };
         // The signals of an expression, not the expression (LoHuWiKa#220).
         let sigs = sigs.into_iter().flat_map(|s| match &s.probe {
@@ -332,6 +334,12 @@ pub(crate) enum Spec {
         from: f64,
         to: f64,
     },
+    /// Value of the axis at a crossing (LoHuWiKa#064, only `.meas dc`).
+    When {
+        edge: Edge,
+        from: f64,
+        to: f64,
+    },
     Duty {
         sig: Sig,
         val: f64,
@@ -362,6 +370,7 @@ impl Spec {
             | Spec::Step { sig, .. }
             | Spec::Spectrum { sig, .. } => vec![sig],
             Spec::Trig { trig, targ, .. } => vec![&mut trig.sig, &mut targ.sig],
+            Spec::When { edge, .. } => vec![&mut edge.sig],
         };
         let mut out = Vec::new();
         for sig in sigs {
@@ -455,6 +464,11 @@ fn compute(spec: &Spec, r: &SimResult) -> Result<(f64, Option<f64>), String> {
             let t1 = crossing(&window(&curve(&targ.sig.probe, r), *from, *to), targ)
                 .ok_or("targ not reached")?;
             Ok((t1 - t0, Some(t1)))
+        }
+        Spec::When { edge, from, to } => {
+            let w = window(&curve(&edge.sig.probe, r), *from, *to);
+            let at = crossing(&w, edge).ok_or("value not reached")?;
+            Ok((at, Some(at)))
         }
         Spec::Step { sig, at, span } => {
             let c = curve(&sig.probe, r);

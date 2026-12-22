@@ -18,8 +18,11 @@ impl PartChecker<'_> {
         let Some(a) = array_of_tables(root, "limits").and_then(Node::as_array) else {
             return;
         };
-        let old = root.get("format_version").and_then(Node::as_str) == Some("0.1");
-        if let Some(t) = a.first().and_then(Node::as_table).filter(|_| old) {
+        if let Some(t) = a
+            .first()
+            .and_then(Node::as_table)
+            .filter(|_| self.old_format)
+        {
             let loc = self.ctx.at_table(t);
             self.ctx.report(
                 "E0003",
@@ -117,7 +120,7 @@ impl PartChecker<'_> {
     }
 
     /// Place and length of the value of `key`, or else of the table.
-    fn place(&self, t: &Table, key: &str) -> (crate::diag::Loc, usize) {
+    pub(super) fn place(&self, t: &Table, key: &str) -> (crate::diag::Loc, usize) {
         match t.get(key) {
             Some(n) => (self.ctx.at(n), self.ctx.value_len(n)),
             None => (self.ctx.at_table(t), 1),

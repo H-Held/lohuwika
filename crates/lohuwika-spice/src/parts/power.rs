@@ -7,8 +7,9 @@
 
 use std::fmt;
 
+use crate::pins::{End, Pins};
 use lohuwika_core::sim::circuit::{
-    ps_to_s, Circuit, LoadPeak, LoadSegment, PeakShape, SimResult, Transient, Waveform,
+    ps_to_s, Circuit, LoadPeak, LoadSegment, PeakShape, SimResult, Terminal, Transient, Waveform,
 };
 use lohuwika_libformat::part::def::{PeakDef, PowerDef, PowerStateDef};
 
@@ -21,7 +22,7 @@ pub(crate) struct PowerPlan {
     /// Flattened instance name.
     pub name: String,
     /// Nets of `nodes` and the data, with `[power]`.
-    pub supply: Option<([String; 2], PowerDef)>,
+    pub supply: Option<([End; 2], PowerDef)>,
 }
 
 /// One state of a domain.
@@ -116,7 +117,11 @@ impl Domain {
 impl PowerPart {
     /// Add the instance to `circuit`: one load driver per domain, one for the peaks that are
     /// always there.
-    pub(crate) fn build(plan: &PowerPlan, circuit: &mut Circuit) -> lohuwika_core::Result<Self> {
+    pub(crate) fn build(
+        plan: &PowerPlan,
+        circuit: &mut Circuit,
+        pins: &mut Pins,
+    ) -> lohuwika_core::Result<Self> {
         let Some((nets, def)) = &plan.supply else {
             return Ok(Self {
                 name: plan.name.clone(),
@@ -124,10 +129,16 @@ impl PowerPart {
                 domains: Vec::new(),
             });
         };
-        let [supply, ground] = nets;
+        let [(supply, supply_pin), (ground, ground_pin)] = nets;
         let inner = format!("#({}.supply)", plan.name);
         let probe = format!("i({})", plan.name);
         circuit.voltage(supply, &inner, Waveform::default(), &probe)?;
+        pins.tap(*supply_pin, circuit.devices() - 1, Terminal::A);
+        let mut load = |segment: LoadSegment| {
+            let driver = circuit.load_driver(&inner, ground, segment, EDGE);
+            pins.tap(*ground_pin, circuit.devices() - 1, Terminal::B);
+            driver
+        };
         let peaks = |domain: Option<(&str, &str)>| -> Vec<LoadPeak> {
             let of = |p: &&PeakDef| p.state.as_ref().map(|(d, s)| (&**d, &**s)) == domain;
             def.peaks.iter().filter(of).map(peak).collect()
@@ -139,7 +150,7 @@ impl PowerPart {
                 amps: 0.0,
                 peaks: always,
             };
-            circuit.load_driver(&inner, ground, first, EDGE)?;
+            load(first)?;
         }
         let mut domains: Vec<Domain> = Vec::new();
         for s in &def.states {
@@ -164,12 +175,12 @@ impl PowerPart {
         for d in &mut domains {
             let state = d.states.iter().position(|s| s.def.default).unwrap_or(0);
             let current = d.segment(0, state);
-            d.driver = circuit.load_driver(&inner, ground, current.clone(), EDGE)?;
+            d.driver = load(current.clone())?;
             d.log.push(Change { state, current });
         }
         Ok(Self {
             name: plan.name.clone(),
-            nets: nets.clone(),
+            nets: [supply.clone(), ground.clone()],
             domains,
         })
     }

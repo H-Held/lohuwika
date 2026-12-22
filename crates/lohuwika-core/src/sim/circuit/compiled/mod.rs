@@ -377,6 +377,9 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
         if d.drive.is_some() {
             return no("driven source");
         }
+        if d.delay.is_some() {
+            return no("delayed source");
+        }
         match d.kind() {
             Kind::R => st.conduct(d.a, d.b, 0, 1.0 / d.v),
             Kind::C => {

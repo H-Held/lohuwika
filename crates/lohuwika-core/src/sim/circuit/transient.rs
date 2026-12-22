@@ -7,12 +7,14 @@
 //! The arithmetic follows the C++ `Circuit::run` expression by expression; only the
 //! structure (one `Engine` object instead of captured lambdas) is new.
 
+use super::delay::Past;
 use super::describe::format_g;
 use super::device::{
     bjt_terminal, junction_charge, limited_exp, mos_id, pmos_id, BehaviourGrad, Device, Junction,
     Kind, Term, BDF2_MAX_RATIO, GMIN, HUGE, NEWTON_STEP_LIMIT,
 };
 use super::drive::{Driver, Schedule};
+use super::pin_current::Solved;
 use super::settings::{LteMethod, Method, Settings};
 use super::{Circuit, Sample, SimResult};
 use crate::error::{invalid, Error, Result};
@@ -54,7 +56,7 @@ pub(super) fn smin(a: f64, b: f64) -> f64 {
 }
 
 /// Unknown index of a node (ground has no unknown).
-fn v_at(x: &[f64], node: usize) -> f64 {
+pub(super) fn v_at(x: &[f64], node: usize) -> f64 {
     if node > 0 {
         x[node - 1]
     } else {
@@ -101,6 +103,8 @@ struct State {
     /// Junction charge at `x` and at `x2` per junction, see [`State::charge_junctions`].
     charge: Vec<f64>,
     charge2: Vec<f64>,
+    /// Pin currents ([`Circuit::probe_terminals`]).
+    pins: Vec<f64>,
 }
 
 impl State {
@@ -135,24 +139,36 @@ impl State {
         self.junction_current.clone_from(&src.junction_current);
         self.charge.clone_from(&src.charge);
         self.charge2.clone_from(&src.charge2);
+        self.pins.clone_from(&src.pins);
     }
 }
 
 /// Behavioural control values and the matrix column of a control term.
-struct Controls<'a> {
-    branch: &'a [usize],
+pub(super) struct Controls<'a> {
+    pub(super) branch: &'a [usize],
     /// Pin drivers and their schedules (LoHuWiKa#057).
-    drivers: &'a [Driver],
-    drives: &'a [Schedule],
+    pub(super) drivers: &'a [Driver],
+    pub(super) drives: &'a [Schedule],
+    /// Memory of the delayed sources; `None` in the operating point: no delay there.
+    pub(super) past: Option<&'a [Past]>,
 }
 
 impl Controls<'_> {
     /// Value of a control at state `x` and time `t`.
-    fn value(&self, x: &[f64], term: Term, t: f64) -> f64 {
+    pub(super) fn value(&self, x: &[f64], term: Term, t: f64) -> f64 {
         match term {
             Term::Time => t,
             Term::Node(k) => v_at(x, k),
             Term::Current(dev) => x[self.branch[dev]],
+        }
+    }
+
+    /// Current of the current source `d` from its first terminal through it at time `t`.
+    pub(super) fn source(&self, d: &Device, t: f64) -> f64 {
+        match d.drive {
+            _ if !d.shaped => d.v,
+            Some(k) => self.drivers[k].amps(&self.drives[k], t),
+            None => d.wave.at(t),
         }
     }
 
@@ -428,6 +444,12 @@ struct Engine<'a> {
     leak: f64,
     /// Hold the nets of [`Circuit::initial_voltage`] at their value while `frozen`.
     hold: bool,
+    /// Point of a `.dc` sweep: every switch settles, not only the marked ones, and a failed
+    /// step is repeated shorter as with [`Circuit::op_retry`].
+    sweep: bool,
+    /// Capacitance in F from every node to ground while `frozen`, charged to the previous step.
+    /// It lets nets without storage move in small steps; it does not change the solution.
+    inertia: f64,
     cache: LinearSolver,
     reused: u32,
     matrix: Matrix,
@@ -455,6 +477,8 @@ struct Engine<'a> {
     newton_failure: Option<(f64, usize)>,
     /// Level schedule per pin driver (LoHuWiKa#057).
     drives: Vec<Schedule>,
+    /// Memory of the delayed sources (LoHuWiKa#078).
+    past: Vec<Past>,
 }
 
 impl<'a> Engine<'a> {
@@ -529,6 +553,7 @@ impl<'a> Engine<'a> {
             branch: &self.branch,
             drivers: &c.drivers,
             drives: &self.drives,
+            past: self.frozen.is_none().then_some(&self.past[..]),
         };
         // Last attempt only: rounding of each equation, and what it does to each unknown.
         let (mut equation, mut noise) = (Vec::new(), vec![0.0; if self.patient { n } else { 0 }]);
@@ -605,6 +630,13 @@ impl<'a> Engine<'a> {
                 for k in 1..=self.nodes {
                     if c.meter_nodes.is_empty() || !c.meter_nodes.contains(&k) {
                         mna.conduct(k, 0, self.leak);
+                    }
+                }
+                if self.inertia > 0.0 {
+                    let g = self.inertia / h;
+                    for k in 1..=self.nodes {
+                        mna.conduct(k, 0, g);
+                        mna.inject(k, 0, g * input.x[k - 1]);
                     }
                 }
                 if self.hold {
@@ -785,6 +817,29 @@ impl<'a> Engine<'a> {
                     out.charge[ji] = q;
                 }
                 out.charge2.clone_from(&input.charge);
+                if !c.pins.is_empty() {
+                    let trapezoid = scheme == Method::Trapezoid;
+                    let charge = |ji: usize, q: f64| {
+                        if trapezoid {
+                            2.0 / h * (q - q_prev[ji]) - input.junction_current[ji]
+                        } else {
+                            alpha * q + beta * q_prev[ji] + gamma * q_prev2[ji]
+                        }
+                    };
+                    let solved = Solved {
+                        ctl,
+                        // The guess of the last iteration.
+                        guess: if self.linear { &out.x } else { solved },
+                        x: &out.x,
+                        t: ts,
+                        on: &|k| input.on[k],
+                        cap: &|k| out.cap_current[k],
+                        charge: &charge,
+                        rate: if trapezoid { 2.0 / h } else { alpha },
+                        exact: false,
+                    };
+                    solved.pins(c, &mut self.scratch, &mut out.pins);
+                }
                 self.log_step(input.t, h, scheme, *iterations - iterations_at_start, true);
                 return Ok(());
             }
@@ -804,6 +859,27 @@ impl<'a> Engine<'a> {
         Err(Error::Solver(
             "Newton iteration failed; decrease max-step or relax tolerances".into(),
         ))
+    }
+
+    /// Keep the inputs of the delayed sources at the accepted point `s`; `event`: the step ended
+    /// at an event.
+    fn remember(&mut self, s: &State, event: bool) {
+        if self.past.is_empty() {
+            return;
+        }
+        let sources = self.circuit.devices.iter().filter(|d| d.delay.is_some());
+        for (past, d) in self.past.iter_mut().zip(sources) {
+            let ctl = Controls {
+                branch: &self.branch,
+                drivers: &[],
+                drives: &[],
+                past: None,
+            };
+            if let [plus, minus] = d.terms[..] {
+                let input = ctl.value(&s.x, plus, s.t) - ctl.value(&s.x, minus, s.t);
+                past.push(s.t, input, event);
+            }
+        }
     }
 
     /// After a failure at the smallest step: `true` if the step gets one more attempt with
@@ -859,6 +935,32 @@ fn spread(solver: &mut LinearSolver, equation: &[f64], noise: &mut [f64]) -> Res
     Ok(())
 }
 
+/// Current and conductance of the diode `d` at the voltage `vd`.
+pub(super) fn diode_law(d: &Device, vd: f64) -> (f64, f64) {
+    if d.r > 0.0 && vd < -d.r {
+        // Reverse breakdown (ngspice dioload): -is*exp(-(v+bv)/(nbv*Vt)).
+        let ar = -(vd + d.r) / d.s;
+        return (
+            -d.v * limited_exp(ar),
+            d.v * lohuwika_math::exp(ar.clamp(-50.0, 100.0)) / d.s,
+        );
+    }
+    (
+        d.v * (limited_exp(vd / d.p) - 1.0),
+        d.v * lohuwika_math::exp((vd / d.p).clamp(-50.0, 100.0)) / d.p,
+    )
+}
+
+/// Drain current of the MOSFET `d` at the voltages of drain, gate and source.
+pub(super) fn mosfet_law(d: &Device, v: &[f64]) -> f64 {
+    let law = if d.kind() == Kind::Nmos {
+        mos_id
+    } else {
+        pmos_id
+    };
+    law(v[0], v[1], v[2], d.v, d.p, d.q)
+}
+
 /// Stamp one device into the Newton matrix (the body of the C++ device loop).
 #[allow(clippy::too_many_arguments)]
 fn stamp_device(
@@ -882,15 +984,7 @@ fn stamp_device(
     match d.kind() {
         Kind::R => mna.conduct(d.a, d.b, 1.0 / d.v),
         Kind::I => {
-            let value = if d.shaped {
-                -match d.drive {
-                    Some(k) => ctl.drivers[k].amps(&ctl.drives[k], ts),
-                    None => d.wave.at(ts),
-                }
-            } else {
-                -d.v
-            };
-            mna.inject(d.a, d.b, value);
+            mna.inject(d.a, d.b, -ctl.source(d, ts));
         }
         Kind::C => {
             let (g, inj) = if scheme == Method::Trapezoid {
@@ -945,27 +1039,13 @@ fn stamp_device(
         }
         Kind::D => {
             let vd = v_at(guess, d.a) - v_at(guess, d.b);
-            let mut current = d.v * (limited_exp(vd / d.p) - 1.0);
-            let mut gd = d.v * lohuwika_math::exp((vd / d.p).clamp(-50.0, 100.0)) / d.p;
-            if d.r > 0.0 && vd < -d.r {
-                // Reverse breakdown (ngspice dioload): -is*exp(-(v+bv)/(nbv*Vt)).
-                let ar = -(vd + d.r) / d.s;
-                current = -d.v * limited_exp(ar);
-                gd = d.v * lohuwika_math::exp(ar.clamp(-50.0, 100.0)) / d.s;
-            }
+            let (current, gd) = diode_law(d, vd);
             mna.conduct(d.a, d.b, gd + GMIN);
             mna.inject(d.a, d.b, gd * vd - current);
         }
         Kind::Nmos | Kind::Pmos => {
             let terms = [Term::Node(d.a), Term::Node(d.c), Term::Node(d.b)];
-            let (k, vth, lambda) = (d.v, d.p, d.q);
-            let f = move |v: &[f64]| {
-                if d.kind() == Kind::Nmos {
-                    mos_id(v[0], v[1], v[2], k, vth, lambda)
-                } else {
-                    pmos_id(v[0], v[1], v[2], k, vth, lambda)
-                }
-            };
+            let f = |v: &[f64]| mosfet_law(d, v);
             nlcurrent(mna, ctl, guess, ts, d.a, d.b, &terms, &f, None, scratch);
             mna.conduct(d.a, d.b, GMIN);
         }
@@ -1017,6 +1097,18 @@ fn stamp_device(
             // Branch row: v(a) - v(b) - f(v) = 0, linearised around the Newton guess.
             let br = branch[pi];
             mna.branch_rows(d.a, d.b, br);
+            if let (Some((k, _)), Some(past), [plus, minus]) = (d.delay, ctl.past, &d.terms[..]) {
+                let start = ctl.value(&input.x, *plus, ts) - ctl.value(&input.x, *minus, ts);
+                let (known, share) = past[k].output((input.t, start), ts);
+                for (&term, sign) in [(plus, -share), (minus, share)] {
+                    let col = ctl.column(term);
+                    if col >= 0 {
+                        mna.mat(br as isize, col, sign);
+                    }
+                }
+                mna.rhs[br] += known;
+                return Ok(());
+            }
             scratch.values.clear();
             for &term in &d.terms {
                 scratch.values.push(ctl.value(guess, term, ts));
@@ -1070,6 +1162,8 @@ struct Setup<'a> {
 /// Conductance from every node to ground in the operating point: keeps capacitor-only nodes
 /// solvable.
 pub(super) const OP_LEAK: f64 = 1e-12;
+/// Helper capacitance of a sweep point that did not converge without it.
+const OP_INERTIA: f64 = 1e-12;
 /// Part of the maximum step below which a rejected step is judged by [`Storage`].
 const TINY_ENTER: f64 = 1e-5;
 /// Part of the maximum step from which the node voltages count again.
@@ -1130,7 +1224,7 @@ fn fed_nodes<'a>(c: &'a Circuit, x: &'a [f64]) -> impl Iterator<Item = usize> + 
 
 /// Unknown of the branch current of every device (L, V, Bv: after the nodes, in device
 /// order), `usize::MAX` for the others. Unknowns without ground.
-fn branch_unknowns(c: &Circuit) -> Vec<usize> {
+pub(super) fn branch_unknowns(c: &Circuit) -> Vec<usize> {
     let mut next = c.names.len() - 1;
     let number = |d: &Device| {
         if matches!(d.kind(), Kind::L | Kind::V | Kind::Bv) {
@@ -1364,6 +1458,7 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         junction_current: vec![0.0; c.junctions.len()],
         charge: Vec::new(),
         charge2: Vec::new(),
+        pins: vec![0.0; c.pins.len()],
     };
     for (p, d) in c.devices.iter().enumerate() {
         if d.kind() == Kind::Sw {
@@ -1411,6 +1506,8 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         frozen: None,
         leak: OP_LEAK,
         hold: false,
+        sweep: false,
+        inertia: 0.0,
         cache: LinearSolver::new(),
         reused: 0,
         matrix: Matrix::new(n, Vec::new()),
@@ -1427,6 +1524,12 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         lte_hits: vec![0; n],
         newton_failure: None,
         drives: c.drivers.iter().map(Schedule::of).collect(),
+        past: c
+            .devices
+            .iter()
+            .filter_map(|d| d.delay)
+            .map(|(_, seconds)| Past::new(seconds))
+            .collect(),
     };
     let result = SimResult {
         nodes: c.names.clone(),
@@ -1476,6 +1579,7 @@ fn find_operating_point(
         )));
     }
     state.on.clone_from(&op.on);
+    state.pins.clone_from(&op.pins);
     state.x.clone_from(&op.x);
     state.x2.clone_from(&op.x);
     state.charge_junctions(&engine.circuit.junctions);
@@ -1510,8 +1614,12 @@ fn check_operating_point(
     refuted(engine.circuit, &op.x, solved.then_some(&next.x[..]))
 }
 
-/// Unknowns of the DC operating point every transient starts from, `None` if not found.
-pub(super) fn start_solution(circuit: &Circuit, cfg: &Settings) -> Result<Option<Vec<f64>>> {
+/// Unknowns and pin currents of the DC operating point every transient starts from, `None` if
+/// not found.
+pub(super) fn start_solution(
+    circuit: &Circuit,
+    cfg: &Settings,
+) -> Result<Option<(Vec<f64>, Vec<f64>)>> {
     let Setup {
         mut engine,
         mut state,
@@ -1520,7 +1628,7 @@ pub(super) fn start_solution(circuit: &Circuit, cfg: &Settings) -> Result<Option
     } = setup(circuit, cfg)?;
     engine.hold = true;
     let found = find_operating_point(&mut engine, &mut state, &mut result)?;
-    Ok(found.is_ok().then_some(state.x))
+    Ok(found.is_ok().then_some((state.x, state.pins)))
 }
 
 /// The pseudo-transient steps of [`find_operating_point`] from `op` to the solution in `op`.
@@ -1533,7 +1641,7 @@ fn continuation(
 ) -> Result<Option<Error>> {
     engine.frozen = Some(0.0);
     let mut stopped = None;
-    let mut retries = if engine.circuit.op_retry {
+    let mut retries = if engine.circuit.op_retry || engine.sweep {
         OP_RETRIES
     } else {
         0
@@ -1577,7 +1685,10 @@ fn settle_op_switches(
 ) -> Result<Option<Error>> {
     let c = engine.circuit;
     let switches: Vec<usize> = (0..c.devices.len())
-        .filter(|&i| c.devices[i].settles)
+        .filter(|&i| {
+            let d = &c.devices[i];
+            d.settles || (engine.sweep && d.kind() == Kind::Sw)
+        })
         .collect();
     // Every round changes at least one switch; a longer chain than this has no stable state.
     for _ in 0..2 * switches.len() + 8 {
@@ -1609,7 +1720,10 @@ fn settle_op_switches(
 pub(crate) enum OpRun {
     /// Converged: `samples[0]` of the result holds the operating point; `direct` tells
     /// whether a plain Newton solve converged too (no aid needed).
-    Converged { result: SimResult, direct: bool },
+    Converged {
+        result: Box<SimResult>,
+        direct: bool,
+    },
     /// Newton did not converge: largest scaled update and its unknown (node index from 0
     /// without ground, then branch currents).
     NotConverged { residual: f64, unknown: usize },
@@ -1645,13 +1759,51 @@ pub(crate) fn operating_point(circuit: &Circuit, cfg: &Settings) -> Result<OpRun
     match find_operating_point(&mut engine, &mut state, &mut result)? {
         Ok(()) => {
             record(circuit, &branch, &state, &mut result, None);
-            Ok(OpRun::Converged { result, direct })
+            Ok(OpRun::Converged {
+                result: Box::new(result),
+                direct,
+            })
         }
         Err(e) => match engine.newton_failure {
             Some((residual, unknown)) => Ok(OpRun::NotConverged { residual, unknown }),
             None => Err(e),
         },
     }
+}
+
+/// One point of a DC sweep (LoHuWiKa#064): the operating point reached from the solution and the
+/// switch states of `from`, by the same steps as [`operating_point`].
+pub(crate) fn sweep_point(
+    circuit: &Circuit,
+    cfg: &Settings,
+    from: Option<(&[f64], &[bool])>,
+) -> Result<(SimResult, Vec<f64>, Vec<bool>)> {
+    let Setup {
+        mut engine,
+        mut state,
+        branch,
+        mut result,
+        ..
+    } = setup(circuit, cfg)?;
+    engine.sweep = true;
+    if let Some((x, on)) = from {
+        if x.len() != state.x.len() || on.len() != state.on.len() {
+            return invalid("sweep: the circuit is not the one of the previous point");
+        }
+        state.x.copy_from_slice(x);
+        state.x2.copy_from_slice(x);
+        state.x3.copy_from_slice(x);
+        state.on.copy_from_slice(on);
+        state.charge_junctions(&circuit.junctions);
+    }
+    if find_operating_point(&mut engine, &mut state, &mut result)?.is_err() {
+        // At a threshold the nearby solution is gone, and nets without storage would have to
+        // jump to the other one.
+        engine.inertia = OP_INERTIA;
+        find_operating_point(&mut engine, &mut state, &mut result)??;
+    }
+    record(circuit, &branch, &state, &mut result, None);
+    Ok((result, state.x, state.on))
 }
 
 /// Solver failure at the smallest step: `message` with the time and the step size.
@@ -1685,11 +1837,12 @@ fn behaviour_jump(
         branch,
         drivers: &[],
         drives: &[],
+        past: None,
     };
     let tm = 0.5 * (before.t + after.t);
     let JumpBuf { v0, v1, mid } = buf;
     for d in &c.devices {
-        if !matches!(d.kind(), Kind::Bv | Kind::Bi) {
+        if !matches!(d.kind(), Kind::Bv | Kind::Bi) || d.delay.is_some() {
             continue;
         }
         let Some(f) = d.fn_.as_ref() else { continue };
@@ -1775,8 +1928,11 @@ pub(super) struct Run<'a> {
 
 /// Samples handed out row by row instead of being kept (see [`Circuit::run_rows`]).
 pub(super) struct Rows<'a> {
-    pub(super) sink: &'a mut dyn FnMut(&[f64]),
+    /// Returns whether the run can end after the row.
+    pub(super) sink: &'a mut dyn FnMut(&[f64]) -> bool,
     pub(super) row: Vec<f64>,
+    /// The answer of `sink` to the last row.
+    pub(super) done: bool,
 }
 
 /// Copy of everything a [`Run`] needs to continue from one point (LoHuWiKa#029). Scratch
@@ -1790,6 +1946,8 @@ pub(super) struct RunState {
     stops: Vec<f64>,
     /// Samples recorded up to this point.
     samples: usize,
+    /// Link violations up to this point.
+    link_violations: usize,
     switch_events: u32,
     accepted: u32,
     rejected: u32,
@@ -1808,6 +1966,7 @@ pub(super) struct RunState {
     newton_failure: Option<(f64, usize)>,
     tiny: bool,
     drives: Vec<Schedule>,
+    past: Vec<Past>,
 }
 
 impl RunState {
@@ -1833,6 +1992,7 @@ impl RunState {
             + bytes(&s.junction_current)
             + bytes(&s.charge)
             + bytes(&s.charge2)
+            + bytes(&s.pins)
             + bytes(&self.stops)
             + self.warning.len()
             + self
@@ -1845,6 +2005,7 @@ impl RunState {
             + bytes(&self.lte_hits)
             + bytes(&self.drives)
             + self.drives.iter().map(Schedule::heap_bytes).sum::<usize>()
+            + self.past.iter().map(Past::heap_bytes).sum::<usize>()
     }
 }
 
@@ -1884,6 +2045,7 @@ impl<'a> Run<'a> {
                 "Coarse fixed step: fast dynamics may be lost; use adaptive mode or smaller step.",
             );
         }
+        engine.remember(&state, true);
         record(circuit, &branch, &state, &mut result, rows.as_mut());
         Ok(Self {
             circuit,
@@ -1936,6 +2098,11 @@ impl<'a> Run<'a> {
         &self.result
     }
 
+    /// Keep a violation of a communication link.
+    pub(super) fn add_link_violation(&mut self, v: crate::comm::LinkViolation) {
+        self.result.link_violations.push(v);
+    }
+
     /// Take the result out of the run.
     pub(super) fn into_result(self) -> SimResult {
         self.result
@@ -1981,6 +2148,7 @@ impl<'a> Run<'a> {
             settling: self.settling,
             stops: self.stops.clone(),
             samples: r.samples.len(),
+            link_violations: r.link_violations.len(),
             switch_events: r.switch_events,
             accepted: r.accepted,
             rejected: r.rejected,
@@ -1996,6 +2164,7 @@ impl<'a> Run<'a> {
             newton_failure: e.newton_failure,
             tiny: e.tiny,
             drives: e.drives.clone(),
+            past: e.past.clone(),
         }
     }
 
@@ -2009,6 +2178,7 @@ impl<'a> Run<'a> {
         self.stops.clone_from(&s.stops);
         let r = &mut self.result;
         r.samples.truncate(s.samples);
+        r.link_violations.truncate(s.link_violations);
         r.switch_events = s.switch_events;
         r.accepted = s.accepted;
         r.rejected = s.rejected;
@@ -2026,6 +2196,7 @@ impl<'a> Run<'a> {
         e.patient = false;
         e.tiny = s.tiny;
         e.drives.clone_from(&s.drives);
+        e.past.clone_from(&s.past);
         self.finish();
     }
 
@@ -2056,7 +2227,7 @@ impl<'a> Run<'a> {
             rows,
         } = self;
         let (c, cfg, n, nodes, max_steps) = (*c, *cfg, *n, *nodes, *max_steps);
-        while state.t < until - 1e-14 {
+        while state.t < until - 1e-14 && !rows.as_ref().is_some_and(|r| r.done) {
             *count += 1;
             if *count > max_steps {
                 return Err(Error::Solver(format!(
@@ -2068,6 +2239,7 @@ impl<'a> Run<'a> {
             let mut limit = cfg.stop - state.t;
             // Interference sources (LoHuWiKa#104) need fine steps on their pulse fronts.
             let mut wave_step = f64::INFINITY;
+            let mut past_step = f64::INFINITY;
             // Same tolerance as Waveform::next_event: a boundary just reached is not hit again.
             let after = state.t + smax(1e-15, state.t.abs() * 1e-12);
             for d in &c.devices {
@@ -2080,6 +2252,11 @@ impl<'a> Run<'a> {
                     limit = smin(limit, d.wave.next_event(state.t) - state.t);
                     wave_step = smin(wave_step, d.wave.step_limit(state.t));
                 }
+            }
+            for past in &engine.past {
+                let (kink, third) = past.limits(after);
+                limit = smin(limit, kink - state.t);
+                past_step = smin(past_step, third - state.t);
             }
             for &due in &state.pending {
                 if due > state.t {
@@ -2102,7 +2279,7 @@ impl<'a> Run<'a> {
                 engine.tiny = false;
                 state.restart = true;
             }
-            let mut dt = smin(smin(*h, limit), wave_step);
+            let mut dt = smin(smin(smin(*h, limit), wave_step), past_step);
             // As ngspice after a breakpoint: the first-order restart step is kept short.
             if state.restart && state.steps > 0 {
                 dt = smin(dt, smax(0.1 * *h, cfg.max_step * 1e-6));
@@ -2113,7 +2290,9 @@ impl<'a> Run<'a> {
                 let halves = if cfg.adaptive || *settling { 2.0 } else { 1.0 };
                 dt = smin(dt, halves * BDF2_MAX_RATIO * state.previous_h);
             }
-            let hits_event = limit < *h && limit < cfg.stop - state.t;
+            // `hits_event` misses a largest step that ends exactly at the event.
+            let event = (state.t + limit, 1e-9 * limit + 4.0 * f64::EPSILON * state.t);
+            let hits_event = limit < *h && limit < cfg.stop - state.t && limit <= past_step;
             if dt <= 0.0 {
                 return Err(Error::Solver("non-positive simulation timestep".into()));
             }
@@ -2382,6 +2561,10 @@ impl<'a> Run<'a> {
                 settle(c, next, state, result);
             }
             result.accepted += 1;
+            engine.remember(
+                state,
+                state.restart || event.0.is_finite() && (state.t - event.0).abs() <= event.1,
+            );
             record(c, branch, state, result, rows.as_mut());
             if result.switch_events != events_before && state.t < cfg.stop - 1e-14 {
                 // A switch or gate driver changed at the end of this step: re-solve the algebraic
@@ -2393,6 +2576,7 @@ impl<'a> Run<'a> {
                         next.restart = true;
                         std::mem::swap(state, next);
                         result.accepted += 1;
+                        engine.remember(state, true);
                         record(c, branch, state, result, rows.as_mut());
                     }
                     Err(Error::Solver(_)) => {
@@ -2467,11 +2651,12 @@ pub(crate) fn run_rows(
     circuit: &Circuit,
     cfg: &Settings,
     warning: &mut String,
-    sink: &mut dyn FnMut(&[f64]),
+    sink: &mut dyn FnMut(&[f64]) -> bool,
 ) -> Result<SimResult> {
     let rows = Rows {
         sink,
         row: Vec::new(),
+        done: false,
     };
     let mut run = Run::start_with(circuit, cfg, Some(rows))?;
     warning.clone_from(&run.result().warning);
@@ -2491,12 +2676,12 @@ fn record(
     rows: Option<&mut Rows<'_>>,
 ) {
     let volts = &s.x[..c.names.len() - 1];
-    if let Some(Rows { sink, row }) = rows {
+    if let Some(Rows { sink, row, done }) = rows {
         row.clear();
         row.push(s.t);
         row.extend_from_slice(volts);
         probed_currents(c, branch, s, &mut result.notices, row);
-        sink(row);
+        *done = sink(row);
         return;
     }
     let mut sample = Sample {
@@ -2523,6 +2708,7 @@ fn probed_currents(
         branch,
         drivers: &[],
         drives: &[],
+        past: None,
     };
     for (pi, p) in c.devices.iter().enumerate() {
         if let Some(curve) = &p.curve {
@@ -2549,6 +2735,7 @@ fn probed_currents(
             _ => {}
         }
     }
+    amps.extend_from_slice(&s.pins);
 }
 
 /// Update switch and gate-driver states after an accepted step (C++ `settle`).
