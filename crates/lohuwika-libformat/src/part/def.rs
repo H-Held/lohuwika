@@ -521,6 +521,8 @@ pub struct PartDef {
     /// Range in which the part works (LoHuWiKa#177): `[[limits]]`, then the limits of the
     /// pins, both in file order.
     pub limits: Vec<LimitDef>,
+    /// Built-in model with registers (LoHuWiKa#098), with `[registers]`.
+    pub registers: Option<RegistersDef>,
 }
 
 /// Quantity of a [`LimitDef`].
@@ -558,6 +560,17 @@ pub struct LimitDef {
     pub message: Option<String>,
     /// Position in the part file.
     pub pos: Pos,
+}
+
+/// `[registers]` with `model = "power_monitor_20bit"`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegistersDef {
+    /// Nodes of IN+ and IN-.
+    pub shunt: [String; 2],
+    /// Nodes of VBUS and GND.
+    pub bus: [String; 2],
+    /// Content of MANUFACTURER_ID and DEVICE_ID.
+    pub ids: [u16; 2],
 }
 
 /// `[ratings]`; `None`: no limit.
@@ -644,6 +657,7 @@ impl PartDef {
             power: power(&root),
             ratings: ratings(&root),
             limits: limits(&root),
+            registers: registers(&root),
         })
     }
 
@@ -652,6 +666,21 @@ impl PartDef {
     pub fn param(&self, name: &str) -> Option<&ParamDef> {
         self.params.iter().find(|p| p.name == name)
     }
+}
+
+fn registers(root: &Table) -> Option<RegistersDef> {
+    let t = root.get("registers")?.as_table()?;
+    let pair = |key: &str| -> Option<[String; 2]> {
+        let nodes = t.get(key)?.as_array()?.iter();
+        let nodes = nodes.map(|n| n.as_str().map(str::to_owned));
+        nodes.collect::<Option<Vec<_>>>()?.try_into().ok()
+    };
+    let id = |key: &str| u16::try_from(t.get(key)?.as_i64()?).ok();
+    Some(RegistersDef {
+        shunt: pair("shunt")?,
+        bus: pair("bus")?,
+        ids: [id("manufacturer_id")?, id("device_id")?],
+    })
 }
 
 fn ratings(root: &Table) -> Option<RatingsDef> {

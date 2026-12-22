@@ -18,6 +18,7 @@ use super::pin_current::Solved;
 use super::settings::{LteMethod, Method, Settings};
 use super::{Circuit, Sample, SimResult};
 use crate::error::{invalid, Error, Result};
+use crate::power_monitor::{Input, PowerMonitor};
 use crate::sim::linear_solver::{LinearBackend, LinearSolver};
 use std::fs::File;
 use std::io::Write;
@@ -28,6 +29,10 @@ pub(super) const OP_NEWTON_MAX: usize = 200;
 pub(super) const OP_RETRIES: u32 = 200;
 /// Smallest step in s that is shortened again.
 pub(super) const OP_STEP_MIN: f64 = 1e-13;
+/// Die temperature of a part in °C while no thermal model gives one: the nominal temperature of
+/// the engine.
+const DIE_TEMPERATURE: f64 = 27.0;
+
 /// Simplified-Newton acceptance (`Settings::reuse_jacobian`): a reused-LU iteration is kept
 /// only well inside the tolerance.
 const REUSED_ACCEPT: f64 = 0.1;
@@ -479,6 +484,8 @@ struct Engine<'a> {
     drives: Vec<Schedule>,
     /// Memory of the delayed sources (LoHuWiKa#078).
     past: Vec<Past>,
+    /// Registers of the power monitors (LoHuWiKa#098).
+    monitors: Vec<PowerMonitor>,
 }
 
 impl<'a> Engine<'a> {
@@ -861,9 +868,18 @@ impl<'a> Engine<'a> {
         ))
     }
 
-    /// Keep the inputs of the delayed sources at the accepted point `s`; `event`: the step ended
-    /// at an event.
+    /// Give the accepted point `s` to the power monitors and the delayed sources; `event`: the
+    /// step ended at an event.
     fn remember(&mut self, s: &State, event: bool) {
+        for (monitor, at) in self.monitors.iter_mut().zip(&self.circuit.monitors) {
+            let [plus, minus, bus, ground] = at.nodes.map(|n| v_at(&s.x, n));
+            let input = Input {
+                shunt: plus - minus,
+                bus: bus - ground,
+                temperature: DIE_TEMPERATURE,
+            };
+            monitor.advance(s.t, input);
+        }
         if self.past.is_empty() {
             return;
         }
@@ -1530,6 +1546,11 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
             .filter_map(|d| d.delay)
             .map(|(_, seconds)| Past::new(seconds))
             .collect(),
+        monitors: c
+            .monitors
+            .iter()
+            .map(|m| PowerMonitor::new(m.ids[0], m.ids[1]))
+            .collect(),
     };
     let result = SimResult {
         nodes: c.names.clone(),
@@ -1967,6 +1988,7 @@ pub(super) struct RunState {
     tiny: bool,
     drives: Vec<Schedule>,
     past: Vec<Past>,
+    monitors: Vec<PowerMonitor>,
 }
 
 impl RunState {
@@ -2006,6 +2028,7 @@ impl RunState {
             + bytes(&self.drives)
             + self.drives.iter().map(Schedule::heap_bytes).sum::<usize>()
             + self.past.iter().map(Past::heap_bytes).sum::<usize>()
+            + self.monitors.len() * std::mem::size_of::<PowerMonitor>()
     }
 }
 
@@ -2103,6 +2126,13 @@ impl<'a> Run<'a> {
         self.result.link_violations.push(v);
     }
 
+    /// The power monitor `name`.
+    pub(super) fn power_monitor(&mut self, name: &str) -> Option<&mut PowerMonitor> {
+        let engine = &mut self.engine;
+        let k = engine.circuit.monitors.iter().position(|m| m.name == name);
+        k.and_then(|k| engine.monitors.get_mut(k))
+    }
+
     /// Take the result out of the run.
     pub(super) fn into_result(self) -> SimResult {
         self.result
@@ -2165,6 +2195,7 @@ impl<'a> Run<'a> {
             tiny: e.tiny,
             drives: e.drives.clone(),
             past: e.past.clone(),
+            monitors: e.monitors.clone(),
         }
     }
 
@@ -2197,6 +2228,7 @@ impl<'a> Run<'a> {
         e.tiny = s.tiny;
         e.drives.clone_from(&s.drives);
         e.past.clone_from(&s.past);
+        e.monitors.clone_from(&s.monitors);
         self.finish();
     }
 

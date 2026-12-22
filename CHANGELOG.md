@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Power monitor `generic_power_monitor_20bit` (compatible with INA228): conversion times, averaging and
+  all registers as in the chip, with current, power, energy and charge. New in the part format:
+  `[registers]`. New in the crates: `lohuwika_core::power_monitor`, `Circuit::power_monitor`,
+  `Transient::power_monitor`, error E0358 ([docs/api/power-monitor.md](docs/api/power-monitor.md),
+  LoHuWiKa#098). (Y)
 - Transfer functions as controlled sources: `E` and `G` with `laplace=<H(s)>` up to order 20, with one
   delay factor `exp(-s*T)`. New errors E1120 to E1124. New in the crates: `Circuit::delayed_voltage`,
   `Resolver::laplace` ([docs/api/laplace.md](docs/api/laplace.md), LoHuWiKa#078). (Y)
