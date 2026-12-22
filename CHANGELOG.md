@@ -167,6 +167,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Trace log of the CLI: `detail` is the last `--detail`, a refused `--version x` is recorded as
+  `usage`, `result_bytes` counts the bytes written also with `store_results` (LoHuWiKa#088). (Z)
 - Trace log: texts starting with `Authorization` are redacted (before: never); the home path is
   no longer cut out of a longer path (`/tmp/home/al/x`), and is shortened before a line
   break too (LoHuWiKa#087). (Z)
