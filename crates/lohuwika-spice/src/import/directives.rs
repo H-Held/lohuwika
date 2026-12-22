@@ -69,9 +69,11 @@ impl Importer<'_> {
         let net = self.net;
         let mut method: Option<Method> = None;
         let mut measures = Vec::new();
+        let mut ffts = Vec::new();
         for d in &net.directives {
             match d.name.as_str() {
                 ".meas" | ".measure" | ".check" => measures.push(d),
+                ".fft" => ffts.push(d),
                 ".tran" => self.transient(d)?,
                 ".options" | ".option" | ".opt" => {
                     if let Some(m) = self.options(d)? {
@@ -104,7 +106,7 @@ impl Importer<'_> {
             }
         }
         self.sim.transient = self.tran.present;
-        if !self.tran.present && self.sim.op && measures.is_empty() {
+        if !self.tran.present && self.sim.op && measures.is_empty() && ffts.is_empty() {
             // `.op` alone (LoHuWiKa#061): default settings plus `.options`, Newton control
             // as with `.tran`, so the values equal the transient start.
             let s = &mut self.sim.settings;
@@ -126,6 +128,7 @@ impl Importer<'_> {
             }]));
         }
         self.measurements(&measures)?;
+        self.ffts(&ffts)?;
         let (uic, max_step, stop, adaptive) = (
             self.tran.uic,
             self.tran.max_step,

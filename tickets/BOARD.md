@@ -35,7 +35,6 @@ counts.
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | blocked | hard | - | dev | 046 (done), 049 |
 | 049 | [PEEC: high-frequency current distribution on the board (R + jωL)](049-peec-hf-current/rd.md) | ready | expert | - | dev | 036 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
-| 060 | [FFT of transient results: spectrum, THD, SNR, SINAD, SFDR, ENOB](060-fft-analysis/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 064 | [DC sweep `.dc`](064-dc-sweep/rd.md) | ready | hard | - | dev | none |
 | 065 | [AC small-signal analysis `.ac`](065-ac-analysis/rd.md) | ready | expert | - | dev | 061 (done) |
 | 066 | [Noise analysis `.noise`](066-noise-analysis/rd.md) | blocked | expert | - | dev | 065 (AC solver on `dev`) |
@@ -146,6 +145,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 003 done 2026-12-22: `docs/TEST_PAIRS.md`, checked by a test. A new command, option or code needs a row.
 - 248 done 2026-12-22: cleanup, `layout crossings` 27 times faster, bug found: 249.
 - 249 done 2026-12-22: trace shortens the home path before a full stop.
+- 060 done 2026-12-22: `.fft`, `run --fft-out` and spectrum figures in `.meas`; docs/api/fft.md.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).

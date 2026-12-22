@@ -56,6 +56,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --digits` | `cli/compact_results::fewer_digits_give_a_smaller_file_within_the_digits` | `cli/compact_results::bad_options_are_usage_errors` |
 | `run --save` | `cli/compact_results::save_keeps_time_and_the_chosen_columns` | `cli/compact_results::unknown_saved_signals_are_errors` |
 | `run --record` | `cli/record_none::c1_every_measurement_netlist_gives_the_same_bits` | `cli/record_none::options_that_need_the_rows_are_usage_errors` |
+| `run --fft-out` | `cli/fft::c4_the_spectrum_as_a_file` | `cli/fft::c10_a_file_without_a_spectrum` |
 | `run --thin` | `cli/compact_results::thinning_drops_rows_keeps_edges_and_tells_the_counts` | `cli/compact_results::bad_options_are_usage_errors` |
 | `run --cache` | `cli/cache::second_run_is_a_hit_with_the_same_output` | `cli/cache::changes_that_can_change_values_are_misses` |
 | `run --no-cache` | `cli/cache::second_run_is_a_hit_with_the_same_output` | `cli/cache::no_cache_folder_without_the_option` |
@@ -140,6 +141,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.tol` | `cli/tolerance::capacitor_default_tolerance` | `spice/netlist/tolerance::errors` |
 | `.meas` | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::syntax_errors_are_e1002` |
 | `.meas` with an expression | `cli/measure::every_function_takes_an_expression` | `cli/measure::expression_errors_name_the_reason` |
+| `.fft` | `cli/fft::c1_a_second_harmonic_of_one_percent` | `cli/fft::wrong_lines_stop_before_the_run` |
+| `.meas` of a spectrum figure | `cli/fft::c8_c9_figures_as_measurements_with_limits` | `cli/fft::wrong_lines_stop_before_the_run` |
 | `.check` | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::c10_failed_check_exits_3_with_e1001_last` |
 | R, C, L | `core/invariants::tellegen_rlc` | `core/coverage::passive_element_negative_paths` |
 | coupled inductors | `core/invariants::tellegen_transformer` | `core/inductor_types::c6_coupling_of_one_is_e1371` |
@@ -277,6 +280,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1002 | `cli/measure::rms_pp_min_and_fall_cross_edges` | `cli/measure::syntax_errors_are_e1002` |
 | E1003 | `cli/measure::rms_pp_min_and_fall_cross_edges` | `cli/measure::c13_duplicate_measurement_names_both_lines` |
 | E1004 | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::c12_check_of_an_unknown_measurement` |
+| E1005 | `cli/fft::c1_a_second_harmonic_of_one_percent` | `cli/fft::a_fundamental_outside_the_spectrum` |
 | E1010 | `cli/report::c1_passing_run_json_validates` | `cli/report::c7_unknown_format_is_e1010` |
 | E1011 | `cli/report::c3_passing_run_junit` | `cli/report::c8_unwritable_report_is_e1011_and_csv_is_complete` |
 | E1012 | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c19_netlist_error_in_every_test` |
@@ -292,6 +296,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1027 | `cli/cosim::t146_c2_all_events_are_in_the_file` | `cli/cosim::c02_config_without_address` |
 | E1028 | `cli/cosim::t144_c2_event_at_the_last_ps` | `cli/cosim::endpoint_protocol_error_is_answered_with_bye` |
 | E1029 | `cli/cosim::t148_c1_sample_after_an_edge_of_another_endpoint` | `cli/cosim::adc_sample_gets_the_node_voltage` |
+| E1030 | `cli/fft::c1_a_second_harmonic_of_one_percent` | `cli/fft::c5_too_few_samples` |
+| E1031 | `cli/fft::c2_a_pure_sine` | `cli/fft::c6_noise_has_no_fundamental` |
+| E1032 | `cli/fft::c4_the_spectrum_as_a_file` | `cli/fft::c10_a_file_without_a_spectrum` |
 | E1040 | `cli/op::c1_divider` | `cli/op::c7_no_convergence_is_e1040` |
 | E1050 | `cli/step::list_and_decade_steps` | `spice/netlist/step::no_step_and_bad_steps` |
 | E1051 | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` |

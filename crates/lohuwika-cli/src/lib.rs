@@ -22,6 +22,7 @@ mod calc_cmd;
 mod cores;
 mod cosim_cmd;
 mod csv;
+mod fft_cmd;
 mod interrupt;
 mod layout_cmd;
 mod measure_cmd;
@@ -176,6 +177,8 @@ Options of run:
   --timing              print phase times and peak memory as one JSON line on standard
                         error (docs/api/timing.md)
   --op-out <file>       also write the DC operating point as CSV (name,value,unit)
+  --fft-out <file>      spectrum of each .fft line as CSV (freq_hz,magnitude_db,phase_deg);
+                        second line: <file>-2 and so on (docs/api/fft.md)
   --report json|junit <file>
                         also write a run report (docs/api/report.md); may repeat
   --library <dir>       part library for X cards (directory with library.toml); may
@@ -184,8 +187,11 @@ Options of run:
   --events <file>       with --cosim: write every pin event as a JSON line
   --power <file.csv>    power states of library parts over time (docs/api/power.md)
   Measurements in the netlist (docs/api/measurements.md): .meas tran <name> ...
-  (max, min, avg, rms, pp, integ, find, trig/targ, duty) and .check <name>
+  (max, min, avg, rms, pp, integ, find, trig/targ, duty, thd, snr, sinad, sfdr,
+  enob) and .check <name>
   [min=<v>] [max=<v>]; table on standard error, exit code 3 when a .check fails.
+  Spectrum: .fft <signal> [from=] [to=] [n=] [window=rect|hann|blackman] [fund=]
+  prints THD, SNR, SINAD, SFDR and ENOB on standard error (docs/api/fft.md).
   DC operating point: a netlist with .op and without .tran prints the CSV
   name,value,unit (node voltages, voltage source currents) instead of the transient.
 
@@ -463,6 +469,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut netlist = String::new();
     let mut output = String::new();
     let mut op_out = String::new();
+    let mut fft_out = String::new();
     let mut opt = ImportOptions::default();
     let mut reports: Vec<(report::Format, String)> = Vec::new();
     let mut max_steps = None;
@@ -518,6 +525,12 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             match args.get(k) {
                 Some(file) => op_out = file.clone(),
                 None => return usage_error(err, "option --op-out needs a file name"),
+            }
+        } else if a == "--fft-out" {
+            k += 1;
+            match args.get(k) {
+                Some(file) => fft_out = file.clone(),
+                None => return usage_error(err, "option --fft-out needs a file name"),
             }
         } else if a == "--cosim" || a == "--events" {
             k += 1;
@@ -689,6 +702,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             (digits_given, "--digits"),
             (written.thin.is_some(), "--thin"),
             (!op_out.is_empty(), "--op-out"),
+            (!fft_out.is_empty(), "--fft-out"),
             (!cosim.config.is_empty(), "--cosim"),
             (!cosim.events.is_empty(), "--events"),
             (!cosim.power.is_empty(), "--power"),
@@ -719,6 +733,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         (use_cache == Some(true), "--cache"),
         (format == Format::Binary, "--format bin"),
         (!op_out.is_empty(), "--op-out"),
+        (!fft_out.is_empty(), "--fft-out"),
         (!reports.is_empty(), "--report"),
         (written.thin.is_some(), "--thin"),
         (show_timing, "--timing"),
@@ -750,6 +765,9 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         } else {
             lohuwika_spice::netlist::flatten_with_parts(&deck, &FlattenOptions::default())
         };
+        if flat.directives.iter().any(|d| d.name == ".fft") {
+            fft_cmd::not_with(what, err);
+        }
         let tol = match lohuwika_spice::netlist::tolerances(&flat) {
             Ok(t) => t,
             Err(e) => {
@@ -808,6 +826,11 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 let text = format!(".step: unknown parameter '{p}'");
                 return step_cmd::refused(err, "E1051", &loc.file, loc.line, &text).code;
             }
+            let word =
+                |l: &lohuwika_spice::lexer::Line| l.text.split_whitespace().next() == Some(".fft");
+            if deck.lines.iter().any(word) {
+                fft_cmd::not_with(".step", err);
+            }
             let steps = step_cmd::Runs {
                 netlist: &netlist,
                 vary: step_cmd::Vary::Params {
@@ -845,6 +868,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             threads: threads_given,
             max_ram,
             record_none,
+            fft_out,
         },
         &cosim,
         &libraries,
@@ -937,6 +961,8 @@ struct Written {
     max_ram: Option<Option<u64>>,
     /// `--record none` (LoHuWiKa#196): measurements on the stream, no rows kept or written.
     record_none: bool,
+    /// `--fft-out` (LoHuWiKa#060); empty: not given.
+    fft_out: String,
 }
 
 /// Columns of `--save` (or else `.save`) in the result table, time first and then in table
@@ -1067,6 +1093,13 @@ fn simulate(
     }
     for n in &simulation.notices {
         let _ = writeln!(err, "{}", n.format_with("notice"));
+    }
+    if !written.fft_out.is_empty() && simulation.ffts.is_empty() {
+        let (code, text) = fft_cmd::NO_FFT;
+        return RunOutcome {
+            code: report::usage_code(err, code, text),
+            ..RunOutcome::error(code, text.to_owned())
+        };
     }
     if let Some(fast) = simulation.settings.fast.filter(|_| simulation.transient) {
         mode.asked = Some(fast.level);
@@ -1203,8 +1236,9 @@ fn simulate(
         .then(|| cache::key_text(netlist, &simulation, libraries));
     let mut file_extra = None;
     let begin = Instant::now();
-    // Measurements and library parts need the samples one by one.
-    let plain = simulation.parts.is_none() && simulation.measures.is_empty();
+    // Measurements, spectra and library parts need the samples one by one.
+    let plain =
+        simulation.parts.is_none() && simulation.measures.is_empty() && simulation.ffts.is_empty();
     let mut table = None;
     let result = if cosim.config.is_empty() && !power.is_empty() {
         match power_cmd::run(netlist, &mut simulation, &power, err) {
@@ -1373,9 +1407,11 @@ fn simulate(
         }
     }
     let (code, outcomes) = measure_cmd::report(&simulation.measures, &result, err);
-    let errors = measure_cmd::errors(code, &outcomes);
+    let mut errors = measure_cmd::errors(code, &outcomes);
+    let (failed, fft_errors) = fft_cmd::report(&simulation.ffts, &result, &written.fft_out, err);
+    errors.extend(fft_errors);
     RunOutcome {
-        code,
+        code: if failed == EXIT_OK { code } else { failed },
         outcomes,
         errors,
         power: power_cmd::usage(&simulation.power, &result),
