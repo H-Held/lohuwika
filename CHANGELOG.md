@@ -92,6 +92,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- `lohuwika run` with `--cache`, `--reuse` or `--format bin`: the checksum of the program costs
+  about 5 ms instead of 45 to 70 ms per run (LoHuWiKa#227). (Z)
 - Fast mode: amplitude and period of oscillators and resonators measured and tested, within 1 % of
   the normal mode; table and advice on `tmax` in [docs/api/fast-mode.md](docs/api/fast-mode.md)
   (LoHuWiKa#202). (Z)

@@ -55,7 +55,9 @@ with the same hash never share a result):
 - all solver settings after command line and netlist (stop, steps, tolerances, method, fast
   level) and the `.tran` start;
 - version of LoHuWiKa and a checksum of the running program: another build never takes the
-  result of an older one.
+  result of an older one. The program file is read on every run that builds a key (about
+  5 ms for 40 MB), no checksum is stored. Entries and files stored before LoHuWiKa#227 are
+  misses once: another checksum, and another build anyway.
 
 Not in it: thread count, output file and format, `--save`, `--thin`, `--digits`. Changed
 measurements are computed from the stored waveforms.

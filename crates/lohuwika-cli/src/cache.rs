@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{self, BufWriter, Write};
+use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -204,13 +204,47 @@ fn fnv(bytes: &[u8]) -> u64 {
     })
 }
 
+/// Checksum of a program file (LoHuWiKa#227): four lanes of 64-bit words and the length, for
+/// 40 MB about 7 times as fast as [`fnv`]. Read on every run: a stored checksum could be the one
+/// of a replaced program. Every step can be inverted, so one changed word always changes the
+/// sum; the rotation brings high bits down, which a multiplication alone never does.
+fn program_sum(path: &Path) -> io::Result<u64> {
+    const LANES: usize = 4;
+    const PART: u64 = 1 << 18;
+    let file = fs::File::open(path)?;
+    let mut lanes: [u64; LANES] = std::array::from_fn(|i| fnv(&[i as u8]));
+    let mut bytes = Vec::with_capacity(PART as usize);
+    let mut length = 0_u64;
+    loop {
+        bytes.clear();
+        let n = (&file).take(PART).read_to_end(&mut bytes)?;
+        if n == 0 {
+            break;
+        }
+        length += n as u64;
+        bytes.resize(n.next_multiple_of(8 * LANES), 0);
+        for words in bytes.chunks_exact(8 * LANES) {
+            for (h, w) in lanes.iter_mut().zip(words.chunks_exact(8)) {
+                let w = u64::from_le_bytes([w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]]);
+                *h = (*h ^ w).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29);
+            }
+        }
+    }
+    let end: Vec<u8> = lanes
+        .iter()
+        .chain([&length])
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
+    Ok(fnv(&end))
+}
+
 /// Version and checksum of the running program: another build is another engine.
 fn engine() -> &'static str {
     static ENGINE: OnceLock<String> = OnceLock::new();
     ENGINE.get_or_init(|| {
         let sum = std::env::current_exe()
-            .and_then(fs::read)
-            .map_or_else(|_| "unknown".to_owned(), |b| format!("{:016x}", fnv(&b)));
+            .and_then(|p| program_sum(&p))
+            .map_or_else(|_| "unknown".to_owned(), |sum| format!("{sum:016x}"));
         format!("{} {sum}", env!("CARGO_PKG_VERSION"))
     })
 }
@@ -883,6 +917,46 @@ mod tests {
         assert_eq!(key_line(".end"), None);
         assert_eq!(key_line(".tran 1u 1m").as_deref(), Some(".tran 1u 1m"));
         assert_eq!(key_line("   "), None);
+    }
+
+    /// 227 R2: every change of a program file changes its checksum, also changes of top bits
+    /// that a multiplication alone would cancel, swapped blocks and added zeros.
+    #[test]
+    fn program_checksum_changes_with_the_file() {
+        let file = std::env::temp_dir().join(format!("lohuwika-cache-227-{}", std::process::id()));
+        let sum = |b: &[u8]| {
+            fs::write(&file, b).expect("write");
+            program_sum(&file).expect("checksum")
+        };
+        let base: Vec<u8> = (0..600_000_u32).map(|i| (i * 7 / 3) as u8).collect();
+        let mut variants = vec![base.clone()];
+        for at in [0, 63, 64, 262_143, 262_144, 599_999] {
+            let mut b = base.clone();
+            b[at] ^= 1;
+            variants.push(b);
+        }
+        // Top bit of two words of one lane.
+        for (a, b) in [(7, 39), (15, 262_159)] {
+            let mut v = base.clone();
+            v[a] ^= 0x80;
+            v[b] ^= 0x80;
+            variants.push(v);
+        }
+        let mut swapped = base.clone();
+        swapped.swap(3, 70_000);
+        variants.push(swapped);
+        variants.push(base[..599_999].to_vec());
+        for zeros in [1, 40, 64] {
+            let mut v = base.clone();
+            v.resize(base.len() + zeros, 0);
+            variants.push(v);
+        }
+        variants.push(Vec::new());
+        let sums: std::collections::BTreeSet<u64> = variants.iter().map(|v| sum(v)).collect();
+        assert_eq!(sums.len(), variants.len());
+        assert_eq!(sum(&base), sum(&base));
+        fs::remove_file(&file).expect("remove");
+        assert!(program_sum(&file).is_err());
     }
 
     /// 188: a dependency of two libraries is in the key once; a dependency inside a given
