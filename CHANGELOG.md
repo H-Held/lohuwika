@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika run --live stdout|file:<path>|tcp:127.0.0.1:<port>` with `--mc` or `.step`: one JSON line per
+  finished run and running statistics with histogram, yield and worst runs. New errors E1410 to E1412
+  ([docs/api/live.md](docs/api/live.md), LoHuWiKa#112). (Y)
 - `lohuwika emi <result> --probe <node>`: conducted emissions from 150 kHz to 30 MHz with a receiver of
   9 kHz bandwidth (peak, quasi-peak, average), limits of CISPR 32 class A and B and CISPR 25 class 5 or
   an own file, image and JSON, also as source of `lohuwika report`. New errors E1350 to E1355. New parts
