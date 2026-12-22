@@ -1,10 +1,10 @@
 # 090 - Layout `dc`: a via inside a pad joins the layers; count of cells with two nets
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (paint order of groups, barrels)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 084)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/090-dc-via-in-pad
 - Merge into: dev

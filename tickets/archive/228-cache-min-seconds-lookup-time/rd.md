@@ -1,6 +1,6 @@
 # 228 - `cache_min_seconds` counts the cache lookup as run time
 
-- Status: ready
+- Status: done
 - Difficulty: easy (timer position, tests)
 - Task: none
 - Requested by: ticket 191 (found while measuring)
