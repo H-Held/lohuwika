@@ -1,30 +1,30 @@
 # 215 - Progress
 
-Updated: 2026-12-22 00:00 UTC
+Updated: 2026-12-22
 
 ## State
 
-- Started. Read rd, eval, engine-golden/README, RUST_MIGRATION, workflows.
-- Found: `759ab38` engine still named MSpice (targets `mspice_core`,
-  `mspice_cli`, binary `mspice`; libcheck `mspice-libcheck`).
-  `engine-golden/gen/CMakeLists.txt` was renamed mechanically (`0e4a59d`) and
-  names `lohuwika_core`/`lohuwika_cli`: does not configure against `759ab38`
-  as is.
+Jobs, input lists, docs done. Eval run on a temporary branch done (run 51015821855).
 
 ## Next step
 
-- Build C++ CLI (with maths routing) and libcheck from `759ab38` locally, run
-  both differential tests, build input lists.
+CI green on the ticket branch, then merge.
 
 ## Decisions and assumptions
+
+- 2026-12-22: `759ab38` still names the targets `mspice_*`: own script `scripts/cpp-reference.sh`.
+- 2026-12-22: `meas/rc.cir` left out, reason assumed: compiled solver of 162.
 
 ## Tests
 
 | Command | Result (summary line) |
 |---|---|
+| both differential tests against `759ab38` | `4 passed`, `3 passed`; 0 differences |
 
 ## Test changes
 
-None yet. Planned: input lists of the two differential tests (rd decision).
+TC-215-1.
 
 ## Open problems
+
+- Temporary root job in CI failed, log not readable without login. Check proven locally with `unshare -r`.
