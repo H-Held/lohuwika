@@ -55,7 +55,9 @@ with the same hash never share a result):
 - all solver settings after command line and netlist (stop, steps, tolerances, method, fast
   level) and the `.tran` start;
 - version of LoHuWiKa and a checksum of the running program: another build never takes the
-  result of an older one.
+  result of an older one. The program file is read on every run that builds a key (about
+  5 ms for 40 MB), no checksum is stored. Entries and files stored before LoHuWiKa#227 are
+  misses once: another checksum, and another build anyway.
 
 Not in it: thread count, output file and format, `--save`, `--thin`, `--digits`. Changed
 measurements are computed from the stored waveforms.
@@ -80,7 +82,9 @@ without the start, or use `--cache`: entries keep all rows.
   processes with the same circuit leave one complete entry.
 - Lookup reads only the head of an entry: fixed part, header, key text with its checksum
   (LoHuWiKa#191). The blocks are read and checked once, only for a fitting key, while the rows
-  are loaded. A damaged block of a fitting entry gives W1460 (`--reuse`: the damaged-file
+  are loaded; several blocks at a time (`--threads`). With `--save` or `.save` and without
+  measurements only the saved columns are unpacked, the check still covers every byte
+  (LoHuWiKa#226). A damaged block of a fitting entry gives W1460 (`--reuse`: the damaged-file
   error); an entry with another key gives the miss line (`--reuse`: E1460), also if a block
   of it is damaged.
 - Limit: 2 GB or 10 % of the free disk, the smaller one. The entries used longest ago go first.

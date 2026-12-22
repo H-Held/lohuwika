@@ -236,6 +236,69 @@ fn ratings_and_warnings_are_shown() {
     assert!(html.contains("<p>no violations</p>"));
 }
 
+/// LoHuWiKa#251: messages about included files and library parts show no folder of the
+/// command line, and `~` for the home folder. Standard error and the JSON report show it.
+#[test]
+fn messages_show_no_local_folder() {
+    let mut s = Scratch::new();
+    let root = s
+        .path("")
+        .to_string_lossy()
+        .trim_end_matches(['/', '\\'])
+        .to_owned();
+    for sub in ["net/sub", "away", "lib/parts"] {
+        std::fs::create_dir_all(s.path(sub)).expect("folder");
+    }
+    let broken = "* one\n* two\nR1 a 0 abc\n";
+    for file in ["net/inc.lib", "net/sub/inc.lib", "away/inc.lib"] {
+        s.write(file, broken);
+    }
+    s.write(
+        "lib/library.toml",
+        "format_version = \"0.2\"\n[library]\nname = 5\n",
+    );
+    let library = format!("{root}/lib");
+    for (body, more, want) in [
+        (".include inc.lib", &[][..], "<li>E1012: inc.lib:3: "),
+        (".include sub/inc.lib", &[], "<li>E1012: sub/inc.lib:3: "),
+        (
+            &format!(".include {root}/away/inc.lib"),
+            &[],
+            "<li>E1012: ~/away/inc.lib:3: ",
+        ),
+        (
+            "R1 a 0 1",
+            &["--library", library.as_str()],
+            ": lib/library.toml:",
+        ),
+    ] {
+        let net = s.write("net/n.cir", &format!("t\n{body}\n.tran 1u 1m\n.end\n"));
+        let (page, json) = (s.path("r.html"), s.path("r.json"));
+        let (page, json) = (page.to_string_lossy(), json.to_string_lossy());
+        let r = std::process::Command::new(env!("CARGO_BIN_EXE_lohuwika"))
+            .env("HOME", &root)
+            .args([
+                "run", &net, "--report", "html", &page, "--report", "json", &json,
+            ])
+            .args(more)
+            .output()
+            .expect("run");
+        assert_eq!(r.status.code(), Some(1), "{body}");
+        let html = std::fs::read_to_string(&*page).expect("page");
+        let messages = html.split("<h2>Netlist</h2>").next().expect("messages");
+        assert!(!messages.contains(&root), "{messages}");
+        // Windows writes the same paths with `\`.
+        let messages = messages.replace('\\', "/");
+        assert!(messages.contains(want), "{want}\n{messages}");
+        let err = String::from_utf8_lossy(&r.stderr);
+        let json = std::fs::read_to_string(&*json).expect("json");
+        assert!(
+            err.contains(&root) && json.contains(&root.replace('\\', "\\\\")),
+            "{err}"
+        );
+    }
+}
+
 /// Without a waveform the page still tells what happened.
 #[test]
 fn runs_without_a_waveform_have_a_page() {

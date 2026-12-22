@@ -12,6 +12,7 @@ pub mod def;
 mod features;
 mod inductor;
 mod info;
+mod limits;
 mod model;
 mod params;
 mod partset;
