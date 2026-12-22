@@ -95,7 +95,7 @@ counts.
 | 217 | [`generic_opamp`: slew-rate limit and output current limit](217-opamp-slew-output-current/rd.md) | ready | hard | - | dev | none |
 | 218 | [Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters](218-temperature-effects/rd.md) | ready | expert | - | dev | none |
 | 219 | [Pin currents of subcircuit and part instances in the netlist](219-pin-currents-in-netlist/rd.md) | ready | hard | - | dev | none |
-| 220 | [`.meas` on expressions (power, energy)](220-meas-expressions/rd.md) | ready | medium | - | dev | none |
+| 220 | [`.meas` on expressions (power, energy)](220-meas-expressions/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | blocked | expert | - | dev | 216, 223 |
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | ready | expert | - | dev | none |
