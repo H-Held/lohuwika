@@ -138,3 +138,4 @@
 | 228 | `cache_min_seconds` counts the cache lookup as run time | done | 2026-12-22 | dev | [SUMMARY](228-cache-min-seconds-lookup-time/SUMMARY.md) |
 | 090 | Layout `dc`: a via inside a pad joins the layers; count of cells with two nets | done | 2026-12-22 | dev | [SUMMARY](090-dc-via-in-pad/SUMMARY.md) |
 | 093 | Action: report name of a netlist without extension in a dotted directory | done | 2026-12-22 | dev | [SUMMARY](093-action-report-name/SUMMARY.md) |
+| 068 | Layout: IPC-2221 trace width check from `layout dc` currents | done | 2026-12-22 | dev | [SUMMARY](068-layout-ipc-check/SUMMARY.md) |
