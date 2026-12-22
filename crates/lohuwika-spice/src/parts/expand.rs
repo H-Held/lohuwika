@@ -7,16 +7,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use lohuwika_core::sim::circuit::Limits;
 use lohuwika_libformat::expr::{parse_expression, UseKind};
 use lohuwika_libformat::part::def::{
-    ElementDef, ElementKind, ModelKind, NodeList, OutputDef, OutputSource, PartDef, RawValue,
+    ElementDef, ElementKind, LimitDef, LimitValue, ModelKind, NodeList, OutputDef, OutputSource,
+    PartDef, RawValue,
 };
 
 use super::expr::{self, Current, Scope};
 use super::instance::{is_part, settings, Given};
 use super::library::{PartError, PartLibrary, Place};
 use super::power::PowerPlan;
-use crate::expr::ExprPtr;
+use crate::expr::{node, ExprKind, ExprPtr};
 
 /// Deepest nesting of parts in parts.
 const MAX_DEPTH: usize = 50;
@@ -75,6 +77,33 @@ pub(crate) struct SignalColumn {
     pub unit: String,
 }
 
+/// Limits of one instance (LoHuWiKa#070).
+#[derive(Debug, Clone)]
+pub(crate) struct RatingPlan {
+    /// Flattened instance name.
+    pub name: String,
+    /// Net per pin and, when a limit needs the current, the name of its meter.
+    pub pins: Vec<(String, Option<String>)>,
+    pub limits: Limits,
+    pub place: Place,
+}
+
+/// One of `[[limits]]` or of the limits of a pin (LoHuWiKa#177).
+#[derive(Debug, Clone)]
+pub(crate) struct LimitPlan {
+    /// Flattened instance name.
+    pub instance: String,
+    /// Part id.
+    pub part: String,
+    pub def: LimitDef,
+    pub value: ExprPtr,
+    pub when: Option<ExprPtr>,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub min_time: f64,
+    pub place: Place,
+}
+
 /// Everything the instances add to a circuit.
 #[derive(Debug, Default)]
 pub(crate) struct Plan {
@@ -84,6 +113,9 @@ pub(crate) struct Plan {
     pub signals: Vec<SignalColumn>,
     /// Supply currents per power state.
     pub power: Vec<PowerPlan>,
+    /// Instances with `[ratings]`.
+    pub ratings: Vec<RatingPlan>,
+    pub limits: Vec<LimitPlan>,
     pub warnings: Vec<PartError>,
 }
 
@@ -202,8 +234,20 @@ impl<'a> Expander<'a> {
                     .filter(|o| on(&o.feature))
                     .map(|o| o.expr.as_str()),
             );
-        let used = currents_used(texts);
-        for (pin, net) in def.pins.iter().zip(&call.nets) {
+        let limits = def.limits.iter().flat_map(|l| {
+            let value = match &l.value {
+                LimitValue::Expr(e) => Some(e.as_str()),
+                _ => None,
+            };
+            value.into_iter().chain(l.when.as_deref())
+        });
+        let mut used = currents_used(texts.chain(limits));
+        used.extend(def.limits.iter().filter_map(|l| match &l.value {
+            LimitValue::Current(pin) => Some(pin.clone()),
+            _ => None,
+        }));
+        let outer = self.ratings(call);
+        for (pin, net) in def.pins.iter().zip(&outer) {
             let mut net = net.clone();
             if used.contains(pin) {
                 let inner = format!("#({path}.{pin})");
@@ -273,6 +317,107 @@ impl<'a> Expander<'a> {
         for o in model.outputs.iter().filter(|o| on(&o.feature)) {
             self.output(call, o, &scope);
         }
+        for l in &def.limits {
+            self.limit(call, l, &scope);
+        }
+    }
+
+    /// One limit of the part. A bound that names a parameter of a disabled feature does not
+    /// apply, as for the parameters of an element.
+    fn limit(&mut self, call: &Call<'_>, l: &LimitDef, scope: &Scope) {
+        let place = at(call.def, l.pos);
+        let what = format!("limit '{}'", l.name);
+        let net = |pin: &str| scope.nodes.get(pin).cloned().unwrap_or_default();
+        let value = match &l.value {
+            LimitValue::Expr(text) => self.expression(text, scope, &what, &place),
+            LimitValue::Voltage(pin, reference) => {
+                let kind = ExprKind::Voltage {
+                    name: net(pin),
+                    name2: reference.as_deref().map(net),
+                };
+                Some(node(kind, Vec::new()))
+            }
+            LimitValue::Current(pin) => scope.currents.get(pin).and_then(|c| match c {
+                Current::Meter(m) => {
+                    let amps = node(ExprKind::Current(m.clone()), Vec::new());
+                    Some(node(ExprKind::Call("abs".to_owned()), vec![amps]))
+                }
+                Current::Off => None,
+            }),
+        };
+        let when = match &l.when {
+            None => None,
+            Some(text) => {
+                let what = format!("when of {what}");
+                match self.expression(text, scope, &what, &place) {
+                    None => return,
+                    when => when,
+                }
+            }
+        };
+        let mut bound = |key: &str, raw: &Option<RawValue>| match raw {
+            Some(raw) if !removed(raw, scope) => {
+                self.number(raw, scope, &format!("{key} of {what}"), &place)
+            }
+            _ => None,
+        };
+        let (min, max) = (bound("min", &l.min), bound("max", &l.max));
+        let min_time = bound("min_time", &l.min_time).unwrap_or(0.0);
+        let Some(value) = value else { return };
+        if min.zip(max).is_some_and(|(min, max)| min > max) {
+            let text = format!(
+                "{}: limit '{}': min must not be above max",
+                call.def.id, l.name
+            );
+            return self.error("E1472", &place, text);
+        }
+        if min.is_none() && max.is_none() {
+            return;
+        }
+        self.plan.limits.push(LimitPlan {
+            instance: call.path.clone(),
+            part: call.def.id.clone(),
+            def: l.clone(),
+            value,
+            when,
+            min,
+            max,
+            min_time,
+            place,
+        });
+    }
+
+    /// Limits of `call` and the nets of its pins behind the meters of the limits: for `imax`,
+    /// `pmax` and `pavg` every pin gets one.
+    fn ratings(&mut self, call: &Call<'_>) -> Vec<String> {
+        let Some(r) = &call.def.ratings else {
+            return call.nets.clone();
+        };
+        let limits = Limits {
+            vmax: r.vmax,
+            imax: r.imax,
+            pmax: r.pmax,
+            pavg: r.pavg,
+        };
+        let mut pins = Vec::new();
+        let mut inside = Vec::new();
+        for (pin, net) in call.def.pins.iter().zip(&call.nets) {
+            let meter = limits
+                .needs_current()
+                .then(|| format!("#({}.{pin} rating)", call.path));
+            if let Some(m) = &meter {
+                self.meter(m, net, m, &call.place);
+            }
+            inside.push(meter.clone().unwrap_or_else(|| net.clone()));
+            pins.push((net.clone(), meter));
+        }
+        self.plan.ratings.push(RatingPlan {
+            name: call.path.clone(),
+            pins,
+            limits,
+            place: call.place.clone(),
+        });
+        inside
     }
 
     /// Netlist names have no case: names of a part that differ only in case would be one.

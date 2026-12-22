@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.1"
+
+[part]
+id = "generic_diode_200v_1a"
+name = "Superschnelle Gleichrichterdiode 200 V / 1 A (ES1D, Freilauf D601)"
+version = "0.1.0"
+category = "semiconductor/diode"
+description = """
+Freilaufdiode D601 des Kanalmoduls. SPICE-Diodenmodell (D) mit Is, N, Rs an
+VF max. 0,95 V @ 1 A angepasst, Tt an trr max. 35 ns, Cjo an CJ typ. 7 pF @ 4 V.
+Sperrstrom als parallel geschalteter Widerstand 200 V / 1 uA (Feature
+"sperrstrom", Standard an); die Temperaturabhaengigkeit des Sperrstroms ist
+NICHT modelliert (Engine: Temperatur fix 27 degC, tc1/tc2 ohne Wirkung).
+Die Zweitquelle onsemi ES1A-ES1D (Rev. 5, 2022) nennt IR typ. 5 uA @ 25 C und
+100 uA @ 100 C bei VR = 200 V; das PANJIT-Datenblatt konnte nicht gelesen
+werden. Abweichungen siehe LIESMICH.md.
+"""
+author = "Lichtmodul v1.3 Projektteam"
+license = "CC-BY-4.0"
+quality = "draft"
+compatible = ["ES1D"]
+tags = ["diode", "freilauf", "schnell"]
+
+[part.source]
+kind = "datasheet"
+title = "ES1D Superfast Rectifier (PANJIT)"
+vendor = "PANJIT"
+revision = "unbekannt (PANJIT-PDF nicht lesbar)"
+section = "Werte lt. Kommentar in sim_kanal/bauteile.lib (DB S. 1: VRRM 200 V, IF(AV) 1 A, IFSM 30 A, VF max 0,95 V @ 1 A, trr max 35 ns, CJ typ 7 pF @ 4 V); IR 1 uA @ 200 V aus LCSC-Listing C313141"
+notes = "Quelle nicht vollstaendig geprueft: Hersteller-PDF nicht erreichbar. Zweitquelle onsemi ES1A-ES1D Rev. 5 (ES1D/D) gelesen, Werte weichen bei IR ab."
+
+[[pins]]
+name = "a"
+role = "analog"
+description = "Anode"
+reference = "k"
+abs_min_voltage = "-200 V"
+abs_max_current = "1 A"
+
+[[pins]]
+name = "k"
+role = "analog"
+description = "Kathode"
+reference = "a"
+abs_max_voltage = "200 V"
+abs_max_current = "1 A"
+
+[[parameters]]
+name = "i_s"
+type = "real"
+unit = "A"
+default = "2 nA"
+min = 0
+description = "Saettigungsstrom (Fit an VF 0,95 V @ 1 A, N = 1,75, Rs = 40 mOhm)"
+
+[[parameters]]
+name = "n_emission"
+type = "real"
+unit = "1"
+default = 1.75
+min = 1
+max = 2
+description = "Emissionskoeffizient (Fit)"
+
+[[parameters]]
+name = "r_s"
+type = "real"
+unit = "Ohm"
+default = "40 mOhm"
+min = 0
+description = "Serienwiderstand (Fit an VF)"
+
+[[parameters]]
+name = "c_j0"
+type = "real"
+unit = "F"
+default = "15 pF"
+min = 0
+description = "Sperrschichtkapazitaet bei 0 V, Fit: 7 pF typ. bei 4 V (Vj 0,7 V, M 0,4)"
+
+[[parameters]]
+name = "t_rr"
+type = "real"
+unit = "s"
+default = "80 ns"
+min = 0
+max = "200 ns"
+description = "Speicherzeit Tt; Fit: trr im Testkreis ca. 33 ns, Datenblatt max. 35 ns"
+
+[[parameters]]
+name = "r_leak"
+type = "real"
+unit = "Ohm"
+default = "200 MOhm"
+min = "1 MOhm"
+feature = "sperrstrom"
+description = "Ersatzwiderstand fuer den Sperrstrom: 200 V / 1 uA = 200 MOhm (LCSC-Listing, 25 C). Nur bei 25 C sinnvoll."
+
+[[features]]
+name = "sperrstrom"
+description = "Sperrstrom 1 uA bei 200 V als Widerstand parallel zur Diode"
+default = true
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "Dfw"
+type = "D"
+nodes = ["a", "k"]
+params = { is = "{i_s}", n = "{n_emission}", rs = "{r_s}", cjo = "{c_j0}", vj = "0.7 V", m = 0.4, tt = "{t_rr}", bv = "220 V", ibv = "1 uA" }
+
+[[model.elements]]
+name = "Rleck"
+type = "R"
+nodes = ["a", "k"]
+params = { r = "{r_leak}" }
+feature = "sperrstrom"
+
+[[tests]]
+name = "durchlassspannung_1a"
+description = "Durchlassrichtung mit 1 A: Quelle 1 V ueber 54 mOhm Vorwiderstand (Testelement) auf die Anode, Kathode auf 0 V. Strom = (1 V - VF) / 54 mOhm = 1 A bei VF = 0,946 V. VF nach Modell: N Vt ln(1/Is) + Rs = 0,0453 * 20,03 + 0,04 = 0,946 V; Datenblatt max. 0,95 V @ 1 A. Eine ideale 1-A-Stromquelle konvergiert in der Engine nicht."
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vquelle"
+nodes = ["x", "0"]
+source = "voltage"
+waveform = "dc"
+value = "1 V"
+
+[[tests.stimulus]]
+name = "vk"
+nodes = ["k", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.elements]]
+name = "Rvor"
+type = "R"
+nodes = ["x", "a"]
+params = { r = "0.054 Ohm" }
+
+[[tests.expect]]
+probe = "V(a,k)"
+value = "0.946 V"
+abs_tol = "0.02 V"

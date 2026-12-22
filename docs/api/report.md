@@ -1,17 +1,18 @@
-# Run report files (`--report json|junit`)
+# Run report files (`--report json|junit|html`)
 
 PDF report of chosen checks (`lohuwika report`): see
 [PDF report](#pdf-report-lohuwika-report) below.
 
 Results of `lohuwika run` as files for CI systems and AI: JSON with a versioned
-schema, and JUnit XML that GitHub, GitLab and Jenkins show as test results.
+schema, JUnit XML that GitHub, GitLab and Jenkins show as test results, and one
+[HTML page](#html-page) for people.
 Tickets: LoHuWiKa#055, LoHuWiKa#142 (report 1.1, `time`). Measurements and checks: [measurements.md](measurements.md).
 
 ```sh
 lohuwika run rc.cir -o rc.csv --report json rc.json --report junit rc.xml
 ```
 
-- `--report <format> <file>`, formats `json` and `junit`. The option may
+- `--report <format> <file>`, formats `json`, `junit` and `html`. The option may
   repeat; each path only once.
 - The files are written after the run, also when a check fails (exit 3) or
   the netlist or the simulation fails (exit 1). The exit code stays as
@@ -52,14 +53,14 @@ Schema: [report.schema.json](report.schema.json) (JSON Schema 2020-12).
   ],
   "lohuwika": "0.1.0-dev",
   "netlist": "rc.cir",
-  "report_version": "1.3",
+  "report_version": "1.4",
   "status": "ok"
 }
 ```
 
 | Field | Meaning |
 |---|---|
-| `report_version` | `"1.3"` |
+| `report_version` | `"1.4"` |
 | `lohuwika` | version of LoHuWiKa |
 | `netlist` | netlist path as given on the command line |
 | `status` | `ok` (exit 0), `failed` (exit 3, a check failed), `error` (exit 1) |
@@ -68,6 +69,7 @@ Schema: [report.schema.json](report.schema.json) (JSON Schema 2020-12).
 | `errors` | `{code, message}`: E1001 when checks failed, the netlist errors, or the simulation error |
 | `mode`, `fast_level_asked`, `fast_level` | only in fast mode ([fast-mode.md](fast-mode.md)): `"fast"`, the level asked for (1 to 3) and the level of the result (lower after a Newton failure, `null` when the run went back to the normal mode) |
 | `power_states` | only with library parts that have power states ([power.md](power.md)): one entry per part, domain and state with `part`, `domain`, `state`, `time_s` (s), `energy_j` (J, from the supply pins into this domain) |
+| `limits` | only with library parts that [declare limits](ratings.md#limits-a-part-declares) and without `--ratings off`: one entry per violated limit, sorted by first time; `[]` without a violation; absent for `.step`, `--mc` and `--wc`. `instance`, `part` (id), `effect` (`damage` or `malfunction`), `name`, `unit`, `worst` (value furthest outside) at the time `worst_at`, `limit` that it violates, `side` of it (`min` or `max`), `first` (s, start of the first violation), `outside` (s, total time), `message` (text of the part or `null`) |
 
 Keys are sorted by name. Numbers are JSON numbers with full precision.
 
@@ -95,8 +97,9 @@ cursor there.
 | 1.1 | new field `time` in every entry of `measurements` (LoHuWiKa#142); all 1.0 fields unchanged |
 | 1.2 | new optional field `power_states` (LoHuWiKa#106); all 1.1 fields unchanged |
 | 1.3 | new optional fields `mode`, `fast_level_asked`, `fast_level` (LoHuWiKa#164); all 1.2 fields unchanged |
+| 1.4 | new optional field `limits` (LoHuWiKa#177); all 1.3 fields unchanged |
 
-The schema describes the current version (1.3); a 1.0 report has no `time`.
+The schema describes the current version (1.4); a 1.0 report has no `time`.
 `lohuwika report` reads all.
 
 ## JUnit XML
@@ -124,15 +127,41 @@ The schema describes the current version (1.3); a 1.0 report has no `time`.
   when the run went back to the normal mode). Without fast mode no `<properties>`.
 - Attribute values are escaped (`&`, `<`, `>`, `"`, `'`, tab and line breaks).
 
+## HTML page
+
+LoHuWiKa#071. One file to send to a colleague or to keep with a CI run. It opens offline in every
+browser: no scripts, no links to other files, every text escaped.
+
+```sh
+lohuwika run buck.cir -o buck.csv --report html buck.html --report-signals "v(out),i(R1)"
+```
+
+- Content: result, LoHuWiKa version, date (UTC), run time, analysis settings; errors; the table of
+  the measurements with PASS and FAIL; violated [part ratings and limits](ratings.md); warnings and notices;
+  curves; the text of the netlist file (not of its include files).
+- `--report-signals <list>`: the signals of the curves, separated by commas: `v(<net>)`,
+  `v(<a>,<b>)`, `i(<element>)` (also of a resistor). Without it: the node voltages in the order of
+  the CSV, at most 20. When there are more, the page and standard error say
+  `20 of <n> signals shown; use --report-signals`.
+- Plots: one row of plots per unit (V, then A), at most 5 signals in each, time axis and value axis
+  with units, grid, legend. A curve keeps the largest and smallest value of each of its 2000 pixel
+  columns, so a short spike stays visible. 20 signals with 100 000 points: below 5 MB.
+- `--window` limits the plots too. `--save` and `--record checks` only change the CSV; the run then
+  keeps every signal in memory. `--record none`, `.op` alone and a failed run have no curves.
+- Paths: messages name files in the folder of the netlist without this folder, files of a `--library`
+  folder with its last part only, any other file below the home folder with `~`. Other absolute paths
+  and the netlist text are not changed: look at them before you share the page.
+
 ## Codes
 
 | Code | Text | Exit |
 |---|---|---|
-| E1010 | `lohuwika: error E1010: unknown report format '<f>'; known: json, junit` | 2, nothing written |
+| E1010 | `lohuwika: error E1010: unknown report format '<f>'; known: json, junit, html` | 2, nothing written |
 | E1011 | `lohuwika: error E1011: cannot write report <path>: <reason>` | 1; CSV and other reports are still written |
 | E1012 | in the report: netlist error without own code (file not readable, invalid line) | 1 |
 | E1013 | in the report: simulation failed, or CSV file (`-o`) not writable | 1 |
 | E1014 | `lohuwika: error E1014: --report path <p> given twice` | 2, nothing written |
+| E1015 | `lohuwika: error E1015: --report-signals: unknown signal '<s>'` | 2, nothing written |
 | E1040 | operating point did not converge ([operating-point.md](operating-point.md)) | 1 |
 
 Errors with their own code (E1000, E1002 to E1004) keep it in the report.

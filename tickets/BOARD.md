@@ -5,7 +5,6 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 003 | [Find and add missing positive or negative tests](003-test-pairs/rd.md) | ready | hard | - | dev | none (002 done) |
 | 011 | [Loads and curves in the engine](011-loads-state-machines-noise/rd.md) | ready | hard | - | dev | none (010 done) |
 | 012 | [Stimulus modes for driving quantities and measurement files](012-stimulus-modes-measurements/rd.md) | blocked | hard | - | dev | 229 |
 | 013 | [Fit unknown part parameters to measurements (`lohuwika fit`)](013-parameter-fit/rd.md) | blocked | expert | - | dev | 012 |
@@ -27,7 +26,6 @@ counts.
 | 031 | [Period cache](031-period-cache/rd.md) | blocked | expert | - | dev | 029 (done), 030, 018, 019 |
 | 033 | [Layout tool: current loops (area, length, estimated inductance)](033-layout-loops/rd.md) | ready | hard | - | dev | 032 (done) |
 | 034 | [Layout tool: decoupling capacitors (distance and loop to their IC)](034-layout-decoupling/rd.md) | blocked | medium | - | dev | 033 |
-| 035 | [Layout tool: "Mikado" crossings of straight connections](035-layout-crossings/rd.md) | ready | medium | - | dev | 032 (done) |
 | 037 | [PCB thermal: heat spread and electro-thermal coupling over time](037-pcb-thermal/rd.md) | ready | expert | - | dev | 036 (done) |
 | 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | blocked | hard | - | dev | 229, 037 |
 | 039 | [Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade](039-fuse-cascade-scenario/rd.md) | blocked | expert | - | dev | 037, 038 |
@@ -37,72 +35,49 @@ counts.
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | blocked | hard | - | dev | 046 (done), 049 |
 | 049 | [PEEC: high-frequency current distribution on the board (R + jωL)](049-peec-hf-current/rd.md) | ready | expert | - | dev | 036 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
-| 060 | [FFT of transient results: spectrum, THD, SNR, SINAD, SFDR, ENOB](060-fft-analysis/rd.md) | ready | hard | - | dev | none |
 | 064 | [DC sweep `.dc`](064-dc-sweep/rd.md) | ready | hard | - | dev | none |
 | 065 | [AC small-signal analysis `.ac`](065-ac-analysis/rd.md) | ready | expert | - | dev | 061 (done) |
 | 066 | [Noise analysis `.noise`](066-noise-analysis/rd.md) | blocked | expert | - | dev | 065 (AC solver on `dev`) |
 | 067 | [Pole-zero analysis `.pz`](067-pole-zero/rd.md) | blocked | expert | - | dev | 065 (small-signal stamps on `dev`) |
-| 068 | [Layout: IPC-2221 trace width check from `layout dc` currents](068-layout-ipc-check/rd.md) | ready | medium | - | dev | none (036 done) |
-| 069 | [CLI calculators `lohuwika calc`](069-cli-calculators/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 070 | [Part ratings: voltage, current, power limits and violation count](070-part-ratings-warnings/rd.md) | ready | hard | - | dev | none |
-| 071 | [HTML report of a simulation run](071-html-run-report/rd.md) | ready | medium | - | dev | 055 (done) |
 | 072 | [Import LTspice schematics (`.asc`)](072-ltspice-asc-import/rd.md) | ready | hard | - | dev | none |
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
-| 075 | [Trace log as HTML page (`lohuwika trace ... --html`)](075-trace-html-report/rd.md) | ready | easy | - | dev | none (045 done) |
 | 078 | [Laplace controlled sources (`laplace=`)](078-laplace-source/rd.md) | ready | hard | - | dev | none |
 | 079 | [Vector fitting: rational models from frequency data](079-vector-fitting/rd.md) | blocked | expert | - | dev | 078 (Laplace source on `dev`, carries the result) |
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
 | 081 | [Exact time steps for linear subcircuits (matrix exponential), measure first](081-exact-linear-steps/rd.md) | ready | expert | - | dev | none |
-| 082 | [Golden tests from exact Laplace solutions](082-analytic-golden-tests/rd.md) | ready | medium | - | dev | none |
 | 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | ready | expert | - | dev | none |
 | 085 | [Layout tool: Kelvin sense check for shunts (tap position, symmetry, sense pair)](085-layout-kelvin-sense/rd.md) | ready | hard | - | dev | none (032 done) |
 | 086 | [Kelvin sense error in percent from `layout dc` (shunts, voltage taps, feedback)](086-kelvin-error-dc/rd.md) | blocked | hard | - | dev | 085 (`[[kelvin]]` config and taps on `dev`) |
-| 087 | [Trace redaction: `Authorization` values and home paths inside other paths](087-trace-redaction-fixes/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 088 | [Trace record of the CLI matches what the command did](088-trace-cli-record-fields/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 089 | [Layout `--compare`: unchanged is `same`; all lists compared and cut](089-layout-compare-precision-lists/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 090 | [Layout `dc`: via inside a pad joins the layers](090-dc-via-in-pad/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 093 | [Action: report name of a netlist without extension in a dotted directory](093-action-report-name/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 098 | [Power monitor core (INA228, INA229): ADC, registers, energy and charge](098-ina228-power-monitor-i2c/rd.md) | ready | hard | - | dev | none (010 done) |
 | 099 | [20-bit power monitor with SPI (compatible INA229)](099-ina229-power-monitor-spi/rd.md) | blocked | hard | - | dev | 098 |
 | 101 | [Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop](101-decoupling-reference-layout/rd.md) | blocked | hard | - | dev | 034 |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
-| 105 | [Conducted emissions: LISN, receiver detectors, limit lines](105-conducted-emissions/rd.md) | blocked | hard | - | dev | 060 |
+| 105 | [Conducted emissions: LISN, receiver detectors, limit lines](105-conducted-emissions/rd.md) | ready | hard | - | dev | none (060 done) |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
 | 110 | [Layout check: stray field of inductors into nearby traces](110-layout-inductor-stray-field/rd.md) | blocked | expert | - | dev | 085 (109 done) |
-| 111 | [More calculators: wire cross-section, shunt, inductor ripple, decoupling](111-calc-wire-shunt/rd.md) | blocked | medium | - | dev | 069 |
 | 112 | [Monte Carlo live: results and statistics as a stream while the runs go](112-monte-carlo-live-stream/rd.md) | ready | hard | - | dev | none (063 done) |
 | 113 | [Live analysis while placing: layout checks and Monte Carlo rerun on every board change](113-live-placement-analysis/rd.md) | blocked | expert | - | dev | 112, 034, 035, 085 |
 | 114 | [MCP tool: create a new part (library, symbol, footprint, manufacturer reference layout)](114-mcp-create-part/rd.md) | blocked | hard | - | dev | 021, 101 |
 | 150 | [Part format: state limit for `tau` signals (anti-wind-up), use in `generic_opamp`](150-signal-state-limit/rd.md) | ready | hard | - | dev | none (010 done) |
 | 156 | [Co-simulation: endpoint that answers a late UART byte](156-cosim-late-uart-byte-answered/rd.md) | ready | hard | - | dev | none |
-| 160 | [Transient: PWM into an inductive LED line stops with a step collapse](160-pwm-inductive-load-step-collapse/rd.md) | ready | expert | - | dev | none |
-| 169 | [Transient: Newton fails at t=0 with a current source on a diode string](169-newton-fail-t0-current-source-diode-string/rd.md) | ready | medium | - | dev | none |
-| 170 | [Transient: Newton fails on a hard short on an inductive line](170-newton-fail-hard-short-inductive-line/rd.md) | ready | expert | - | dev | none |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
 | 173 | [Shooting with detected period (`--shoot auto`)](173-shooting-auto-period/rd.md) | blocked | medium | - | dev | 018, 030 |
-| 177 | [Parts report use outside their defined range (damage, malfunction) as an error](177-part-limit-errors/rd.md) | blocked | hard | - | dev | 070 (rating check on `dev`) |
+| 177 | [Parts report use outside their defined range (damage, malfunction) as an error](177-part-limit-errors/rd.md) | in-progress | hard | dennisclaude1 | dev | none (070 done) |
 | 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | ready | expert | - | dev | none (032, 036 done) |
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
-| 195 | [Recording only the signals of the checks, and a time window](195-record-checks-window/rd.md) | ready | medium | - | dev | none |
 | 197 | [Keep only failed runs, ring buffer around the failure](197-record-on-fail-ring/rd.md) | ready | hard | - | dev | none (196 done) |
 | 198 | [Plan once for all runs of `.step`, `--mc`, `--wc`](198-plan-once-for-runs/rd.md) | ready | hard | - | dev | none |
-| 199 | [`--jobs` limited by the RAM budget, files and timing per run](199-jobs-ram-and-per-run-files/rd.md) | ready | medium | - | dev | none (194 done) |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | - | dev | 030 |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
-| 202 | [Fast mode: oscillators and resonators do not drift](202-fast-mode-oscillator-drift/rd.md) | ready | medium | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
 | 216 | [Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts](216-charge-ddt-nonlinear-capacitance/rd.md) | ready | expert | - | dev | none |
-| 217 | [`generic_opamp`: slew-rate limit and output current limit](217-opamp-slew-output-current/rd.md) | ready | hard | - | dev | none |
 | 218 | [Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters](218-temperature-effects/rd.md) | ready | expert | - | dev | none |
 | 219 | [Pin currents of subcircuit and part instances in the netlist](219-pin-currents-in-netlist/rd.md) | ready | hard | - | dev | none |
-| 220 | [`.meas` on expressions (power, energy)](220-meas-expressions/rd.md) | ready | medium | - | dev | none |
 | 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | blocked | expert | - | dev | 216, 223 |
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
-| 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | ready | expert | - | dev | none |
-| 224 | [Bug: step collapse with opamp, 2.5 µH wiring and 50 nF strip capacitance](224-step-collapse-opamp-lc/rd.md) | ready | hard | - | dev | none |
+| 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 226 | [Cache hit slower than a new run: entry read at 70 MB/s](226-cache-hit-read-speed/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 227 | [Program checksum: 40 MB hashed on every run that builds a key](227-engine-checksum-per-run/rd.md) | ready | medium | - | dev | none |
-| 228 | [`cache_min_seconds` counts the cache lookup as run time](228-cache-min-seconds-lookup-time/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 227 | [Program checksum: 40 MB hashed on every run that builds a key](227-engine-checksum-per-run/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 229 | [State machines in the engine](229-state-machines-in-engine/rd.md) | blocked | expert | - | dev | 011 (load branches and curves on `dev`) |
 | 230 | [Noise sources in the engine](230-noise-sources-in-engine/rd.md) | ready | hard | - | dev | none (010 done) |
 | 231 | [AC motors: 3-phase and single-phase induction machine](231-motors-ac-induction/rd.md) | blocked | hard | - | dev | 014 (common motor rules and test setup on `dev`) |
@@ -119,7 +94,8 @@ counts.
 | 242 | [Read-only KiCad project import: schematic to netlist](242-kicad-project-import/rd.md) | ready | expert | - | dev | none |
 | 243 | [Protocol: analog outputs (DAC) and touch inputs](243-protocol-dac-touch/rd.md) | ready | hard | - | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
-| 246 | [Cleanup after 213, 225, 244, 211, 212](246-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 250 | [Cleanup after 249, 060, 111, 082, 070, 195, 199, 202, 071, 217](250-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 251 | [HTML report shows the folder of included files](251-html-report-folder/rd.md) | in-progress | easy | dennisclaude1 | dev | none (071 on `dev`) |
 
 ## Releases
 
@@ -135,7 +111,6 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
-- **246: cleanup, due after 212 (2026-12-22).** Before new feature tickets.
 - 223, 224: ready since 2026-12-21, repro files in `repro/` of each ticket.
 - 216 to 222: gaps from the Lichtmodul v1.3 part library (Henry, 2026-12-21). Covered by open tickets, no new ticket: L1, L2, L21, L22 by 177 (`[[limits]]`, pin limits, differential and common-mode, lower LED bound); L4, L5, L13 by 011 (curves, loads, noise); L18 by 064 (`.dc`). L14, L20, B1, B2 are project-library items.
 - **Priority (Henry, 2026-12-21): 210 to 215 right after cleanup 209, before all other tickets. Order: 213 (merge early) → 210 → 211, 212, 214, 215.** Test rebuild (audit audit `2026-12-21`): 210 mutation yardstick first; 211, 212 maths/physics oracles; 213 protects `tests/oracle/`, `engine-golden/` (merge early, 211, 212, 214 write there); 214 cross-check of TC-137-1; 215 nightly C++ differential, KiCad DRC, skip check. Old tests replaced only after 210 shows new ones catch ≥ as many mutants.
@@ -143,6 +118,36 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 212 done 2026-12-22: exact targets of generic parts in `crates/lohuwika-cli/tests/oracle/`.
 - 215 done 2026-12-22: `nightly.yml` (C++ differential, KiCad DRC). The schedule starts when Henry merges it to `main`.
 - 214 done 2026-12-22: closed solutions of the 4 golden cases of TC-137-1 in `engine-golden/crosscheck/`.
+- 246 done 2026-12-22: cleanup, no bug. Merged since then: 215, 214.
+- 069 done 2026-12-22: `lohuwika calc`, IPC-2221 formula in `lohuwika-layout`. 068 can use it.
+- 087 done 2026-12-22.
+- 228 done 2026-12-22.
+- 090 done 2026-12-22.
+- 093 done 2026-12-22.
+- 075 done 2026-12-22: `lohuwika trace stats|compare --html`.
+- 223: fixed on its branch, waits for a [decision](../decisions/open/2026-12-22-223-k1-led-current-limit.md) (limit of one value).
+- 169 done 2026-12-22: last Newton attempt with 200 iterations; also lets 170 run.
+- 170 done 2026-12-22: rounding floor in the last Newton attempt.
+- 089 done 2026-12-22.
+- 220 done 2026-12-22: `.meas` on expressions, E0530.
+- 068 done 2026-12-22: `layout dc --ipc-check`, E0960.
+- 247 done 2026-12-22: cleanup, no bug found.
+- 088 done 2026-12-22.
+- 224 done 2026-12-22: step control ignores rounding of node voltages.
+- 035 done 2026-12-22: `lohuwika layout crossings`.
+- 160 done 2026-12-22: nodes between inductors do not limit small steps; brings the engine part of 223.
+- 003 done 2026-12-22: `docs/TEST_PAIRS.md`, checked by a test. A new command, option or code needs a row.
+- 248 done 2026-12-22: cleanup, `layout crossings` 27 times faster, bug found: 249.
+- 249 done 2026-12-22: trace shortens the home path before a full stop.
+- 060 done 2026-12-22: `.fft`, `run --fft-out` and spectrum figures in `.meas`; docs/api/fft.md.
+- 111 done 2026-12-22: `calc wire`, `awg`, `shunt`, `ripple`, `decap`; docs/api/calc.md.
+- 082 done 2026-12-22: nine linear circuits against exact Laplace solutions; docs/TESTING.md.
+- 070 done 2026-12-22: `vmax`, `imax`, `pmax`, `pavg`, `[ratings]`, `--ratings`; docs/api/ratings.md. 177 can start.
+- 195 done 2026-12-22: `--record checks`, `--window`, `--format bin` with many runs; docs/api/table-file.md.
+- 199 done 2026-12-22: RAM budget of many runs, `-o <dir>/`, `--timing` per run; docs/api/step.md.
+- 202 done 2026-12-22: within 1 % of the normal mode, measured and tested; docs/api/fast-mode.md.
+- 071 done 2026-12-22: `run --report html`, `--report-signals`; docs/api/report.md.
+- 217 done 2026-12-22: `generic_opamp` features `slew_limit`, `current_limit`; docs/api/library.md.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -268,3 +273,10 @@ Entries stay after archiving.
 - 165: TC-165-1, `spill.rs` tests of the mapped pages removed, `table.rs` test runs RAM, temporary file and packed RAM, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md) (archived)
 - 163: TC-163-1, the Early effect test of 162 asserted the fallback; now compiled within the limit of R3, same-bits fallback checked with `integration method`, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 215: TC-215-1, inputs of the two differential tests come from committed lists (archived)
+- 068: TC-068-1, `E0960` in the expected code list of the layout doc test (archived)
+- 035: TC-035-1, `crossings` in the expected tool list (archived)
+- TC-111-1 (2026-12-22): tool list of `calc` with the five new names. Details: docs/TEST_CHANGES.md.
+- TC-070-1, TC-070-2, TC-070-3 (2026-12-22): library format 0.2, new struct field. Details: docs/TEST_CHANGES.md.
+- TC-195-1, TC-195-2 (2026-12-22): values of `--record`, refused options of `.step`. Details: docs/TEST_CHANGES.md.
+- TC-199-1 (2026-12-22): writer of many runs in a unit test. Details: docs/TEST_CHANGES.md.
+- TC-217-1: `opamp_gain_test_detects_a_limit_before_the_pole` lists three new reference tests of `generic_opamp`

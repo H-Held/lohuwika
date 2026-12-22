@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! Directives `.meas tran` and `.check` (LoHuWiKa#054): syntax, windows, names (E1002 to E1004),
+//! Directives `.meas tran`, `.check` (LoHuWiKa#054) and `.fft` (LoHuWiKa#060): syntax, windows, names (E1002 to E1004),
 //! then the signal lookup after the elements (E1000).
 
 use std::collections::HashMap;
 
 use super::diagnostic::{fail, Result};
 use super::Importer;
-use crate::expr::parse_spice_number;
-use crate::measure::{Check, Dir, Edge, Measure, Probe, Sig, Spec, Stat};
+use crate::expr::{parse_expression, parse_spice_number};
+use crate::measure::{
+    Check, Dir, Edge, Fft, Figure, Formula, Measure, Probe, Setup, Shape, Sig, Signal, Spec, Stat,
+    POINTS,
+};
 use crate::netlist::{Directive, SourceLoc};
 
 /// A resistor by name: nets and resistance, for `i(<resistor>)`.
@@ -84,24 +87,127 @@ impl Cursor<'_> {
         })
     }
 
+    /// A signal with its unit, or an expression `{...}` of signals (LoHuWiKa#220; the netlist
+    /// has checked its syntax and replaced its parameters).
+    fn signal_or_formula(&mut self) -> Result<(Sig, &'static str)> {
+        let Some(text) = self.peek().filter(|t| t.starts_with('{')) else {
+            let sig = self.signal()?;
+            let unit = unit_of(&sig);
+            return Ok((sig, unit));
+        };
+        let text = text.to_owned();
+        self.k += 1;
+        let formula = parse_expression(&text)
+            .map_err(|e| e.message().to_owned())
+            .and_then(|e| Formula::new(&e));
+        match formula {
+            Ok(f) => {
+                let unit = f.unit();
+                let sig = Sig {
+                    text,
+                    volts: false,
+                    nets: Vec::new(),
+                    probe: Probe::Formula(Box::new(f)),
+                };
+                Ok((sig, unit))
+            }
+            Err(why) => self.err(why),
+        }
+    }
+
+    /// The next `key = value`; `None`: another token or the end.
+    fn pair(&mut self) -> Result<Option<(String, f64)>> {
+        if self.k + 1 >= self.t.len() || self.t[self.k + 1] != "=" {
+            return Ok(None);
+        }
+        let key = self.t[self.k].clone();
+        let Some(raw) = self.t.get(self.k + 2) else {
+            return self.err(format!("{key}= needs a value"));
+        };
+        let Some(v) = parse_spice_number(raw).filter(|v| v.is_finite()) else {
+            return self.err(format!("{key}: invalid number '{raw}'"));
+        };
+        self.k += 3;
+        Ok(Some((key, v)))
+    }
+
     /// `key = value` pairs until a token that is not followed by `=`.
     fn pairs(&mut self) -> Result<Vec<(String, f64)>> {
         let mut out = Vec::new();
-        while self.k + 1 < self.t.len() && self.t[self.k + 1] == "=" {
-            let key = self.t[self.k].clone();
-            let Some(raw) = self.t.get(self.k + 2) else {
-                return self.err(format!("{key}= needs a value"));
-            };
-            let Some(v) = parse_spice_number(raw).filter(|v| v.is_finite()) else {
-                return self.err(format!("{key}: invalid number '{raw}'"));
-            };
-            if out.iter().any(|(k, _)| *k == key) {
-                return self.err(format!("{key}= given twice"));
-            }
-            out.push((key, v));
-            self.k += 3;
+        while let Some((key, v)) = self.pair()? {
+            self.keep(&mut out, key, v)?;
         }
         Ok(out)
+    }
+
+    /// Add a pair; no key twice.
+    fn keep(&self, out: &mut Vec<(String, f64)>, key: String, v: f64) -> Result<()> {
+        if out.iter().any(|(k, _)| *k == key) {
+            return self.err(format!("{key}= given twice"));
+        }
+        out.push((key, v));
+        Ok(())
+    }
+
+    /// Window `from` to `to` of `pairs` inside `range`, by default all of it.
+    fn window(&self, pairs: &[(String, f64)], range: (f64, f64)) -> Result<(f64, f64)> {
+        let from = get(pairs, "from").unwrap_or(range.0);
+        let to = get(pairs, "to").unwrap_or(range.1);
+        if from >= to || from < range.0 || to > range.1 {
+            return self.err("empty window");
+        }
+        Ok((from, to))
+    }
+
+    /// `[from=<t>] [to=<t>] [n=<points>] [window=<name>] [fund=<f>]` (LoHuWiKa#060).
+    fn spectrum(&mut self, range: (f64, f64)) -> Result<Setup> {
+        let mut shape = None;
+        let mut p = Vec::new();
+        while self.peek().is_some() {
+            if self.peek() == Some("window") && self.t.get(self.k + 1).is_some_and(|t| t == "=") {
+                self.k += 2;
+                let name = self.next().unwrap_or("nothing").to_owned();
+                let Some(s) = Shape::parse(&name) else {
+                    return self.err(format!(
+                        "window= needs rect, hann or blackman, got '{name}'"
+                    ));
+                };
+                if shape.replace(s).is_some() {
+                    return self.err("window= given twice");
+                }
+                continue;
+            }
+            match self.pair()? {
+                Some((key, v)) => self.keep(&mut p, key, v)?,
+                None => break,
+            }
+        }
+        self.end()?;
+        self.only(&p, &["from", "to", "n", "window", "fund"])?;
+        let (from, to) = self.window(&p, range)?;
+        let points = match get(&p, "n") {
+            None => None,
+            // Compared as numbers first: every value left is a whole number up to 2^20.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            Some(n) if n.fract() == 0.0 && n >= 1.0 && n <= *POINTS.end() as f64 => {
+                Some(n as usize)
+            }
+            Some(_) => Some(0),
+        };
+        if points.is_some_and(|n| !POINTS.contains(&n) || !n.is_power_of_two()) {
+            return self.err("n= needs a power of 2 from 64 to 1048576");
+        }
+        let fund = get(&p, "fund");
+        if fund.is_some_and(|f| f <= 0.0) {
+            return self.err("fund= needs a frequency above 0");
+        }
+        Ok(Setup {
+            from,
+            to,
+            points,
+            shape: shape.unwrap_or(Shape::Hann),
+            fund,
+        })
     }
 
     fn end(&self) -> Result<()> {
@@ -163,6 +269,97 @@ fn get(pairs: &[(String, f64)], key: &str) -> Option<f64> {
     pairs.iter().find(|(k, _)| k == key).map(|(_, v)| *v)
 }
 
+impl super::Simulation {
+    /// Where `sig` is in the result; `None`: unknown net or element.
+    fn probe(&self, sig: &Sig) -> Option<Probe> {
+        let circuit = &self.circuit;
+        let node = |net: &str| -> Option<usize> {
+            // A net shorted inside a library part is another name of a node (LoHuWiKa#010).
+            let net = circuit.canonical(net);
+            if net == "0" || net.eq_ignore_ascii_case("gnd") {
+                return Some(0);
+            }
+            circuit.node_names().iter().position(|n| n == net)
+        };
+        if sig.volts {
+            let a = node(&sig.nets[0]);
+            let b = sig.nets.get(1).map_or(Some(0), |n| node(n));
+            return a.zip(b).map(|(a, b)| Probe::Diff(a, b));
+        }
+        let el = &sig.nets[0];
+        let col = format!("i({el})");
+        let currents = circuit.current_names();
+        if let Some(k) = currents.iter().position(|c| c.eq_ignore_ascii_case(&col)) {
+            return Some(Probe::Column(k));
+        }
+        let (a, b, ohms) = self.resistors.get(el)?;
+        Some(Probe::Resistor(node(a)?, node(b)?, *ohms))
+    }
+
+    /// The signal `v(<net>)`, `v(<a>,<b>)` or `i(<element>)`, also the current of a resistor and
+    /// the columns of library parts; `None`: no such signal (LoHuWiKa#071).
+    ///
+    /// ```
+    /// use lohuwika_spice::import::{build_simulation, ImportOptions};
+    /// use lohuwika_spice::netlist::{flatten, read_spice_text, FlattenOptions, ReadOptions};
+    ///
+    /// let deck = read_spice_text(
+    ///     "t\nV1 a 0 DC 2\nR1 a 0 1k\n.tran 1u 1m\n.end\n",
+    ///     ".",
+    ///     "m.cir",
+    ///     &ReadOptions::default(),
+    /// );
+    /// let sim = build_simulation(&flatten(&deck, &FlattenOptions::default()), &ImportOptions::default())
+    ///     .expect("valid netlist");
+    /// let i = sim.signal("i(R1)").expect("resistor");
+    /// // Row: time, v(a), i(v1).
+    /// assert_eq!((i.unit(), i.value(&[0.0, 2.0, -0.002])), ("A", 0.002));
+    /// assert!(sim.signal("v(nope)").is_none());
+    /// ```
+    #[must_use]
+    pub fn signal(&self, name: &str) -> Option<Signal> {
+        let text: String = name.to_ascii_lowercase().split_whitespace().collect();
+        let (kind, rest) = text.split_once('(')?;
+        let nets: Vec<String> = rest
+            .strip_suffix(')')?
+            .split(',')
+            .map(str::to_owned)
+            .collect();
+        let volts = kind == "v";
+        let most = if volts { 2 } else { 1 };
+        if !(volts || kind == "i") || nets.len() > most || nets.iter().any(String::is_empty) {
+            return None;
+        }
+        let nodes = self.circuit.node_names().len();
+        let mut sig = Sig {
+            text,
+            volts,
+            nets,
+            probe: Probe::Unresolved,
+        };
+        sig.probe = self.probe(&sig).or_else(|| {
+            // A column that only the view of the library parts has.
+            let (names, from) = self.shown_columns();
+            let same = |n: &String| n.eq_ignore_ascii_case(&sig.nets[0]);
+            let k = if volts {
+                names.nodes.iter().skip(1).position(same)? + 1
+            } else {
+                let same = |n: &String| n.eq_ignore_ascii_case(&sig.text);
+                names.nodes.len() + names.currents.iter().position(same)?
+            };
+            let k = *from.get(k)?;
+            (sig.nets.len() == 1).then(|| {
+                if k < nodes {
+                    Probe::Diff(k, 0)
+                } else {
+                    Probe::Column(k - nodes)
+                }
+            })
+        })?;
+        Some(Signal { sig, nodes })
+    }
+}
+
 impl Importer<'_> {
     /// Parse every `.meas` and `.check` (after `.tran`, which gives the default window).
     pub(super) fn measurements(&mut self, lines: &[&Directive]) -> Result<()> {
@@ -218,46 +415,53 @@ impl Importer<'_> {
         Ok(())
     }
 
-    /// Find every signal of the measurements in the circuit (E1000 when unknown).
+    /// Parse every `.fft` line (LoHuWiKa#060).
+    pub(super) fn ffts(&mut self, lines: &[&Directive]) -> Result<()> {
+        for d in lines {
+            let mut c = Cursor {
+                t: &d.tokens,
+                k: 1,
+                name: "?".to_owned(),
+                what: ".fft",
+                loc: &d.loc,
+            };
+            let sig = c.signal()?;
+            c.name.clone_from(&sig.text);
+            let setup = c.spectrum((self.tran.start, self.tran.stop))?;
+            self.sim.ffts.push(Fft {
+                sig,
+                setup,
+                loc: d.loc.clone(),
+            });
+        }
+        Ok(())
+    }
+
+    /// Find every signal of the measurements and of `.fft` in the circuit (E1000 when unknown).
     pub(super) fn resolve_measurements(&mut self) -> Result<()> {
         let mut measures = std::mem::take(&mut self.sim.measures);
-        let circuit = &self.sim.circuit;
-        let nodes = circuit.node_names();
-        let currents = circuit.current_names();
-        let node = |net: &str| -> Option<usize> {
-            // A net shorted inside a library part is another name of a node (LoHuWiKa#010).
-            let net = circuit.canonical(net);
-            if net == "0" || net.eq_ignore_ascii_case("gnd") {
-                return Some(0);
-            }
-            nodes.iter().position(|n| n == net)
-        };
+        let mut ffts = std::mem::take(&mut self.sim.ffts);
+        let sim = &self.sim;
+        let probe = |sig: &Sig| sim.probe(sig);
         for m in &mut measures {
             for sig in m.spec.signals_mut() {
-                let probe = if sig.volts {
-                    let a = node(&sig.nets[0]);
-                    let b = sig.nets.get(1).map_or(Some(0), |n| node(n));
-                    a.zip(b).map(|(a, b)| Probe::Diff(a, b))
-                } else {
-                    let el = &sig.nets[0];
-                    let col = format!("i({el})");
-                    if let Some(k) = currents.iter().position(|c| c.eq_ignore_ascii_case(&col)) {
-                        Some(Probe::Column(k))
-                    } else {
-                        self.resistors.get(el).and_then(|(a, b, ohms)| {
-                            Some(Probe::Resistor(node(a)?, node(b)?, *ohms))
-                        })
-                    }
-                };
-                let Some(probe) = probe else {
+                let Some(found) = probe(sig) else {
                     return fail(
                         &m.loc,
                         format!("E1000: .meas {}: unknown signal '{}'", m.name, sig.text),
                     );
                 };
-                sig.probe = probe;
+                sig.probe = found;
             }
         }
+        for f in &mut ffts {
+            let Some(found) = probe(&f.sig) else {
+                let text = format!("E1000: .fft: unknown signal '{}'", f.sig.text);
+                return fail(&f.loc, text);
+            };
+            f.sig.probe = found;
+        }
+        self.sim.ffts = ffts;
         self.sim.measures = measures;
         Ok(())
     }
@@ -284,14 +488,7 @@ fn parse_meas(d: &Directive, start: f64, stop: f64) -> Result<Measure> {
         return c.err("name missing");
     };
     let func = c.next().map(str::to_owned);
-    let window = |c: &Cursor, p: &[(String, f64)]| -> Result<(f64, f64)> {
-        let from = get(p, "from").unwrap_or(start);
-        let to = get(p, "to").unwrap_or(stop);
-        if from >= to || from < start || to > stop {
-            return c.err("empty window");
-        }
-        Ok((from, to))
-    };
+    let range = (start, stop);
     let (spec, unit) = match func.as_deref() {
         Some(f @ ("max" | "min" | "avg" | "rms" | "pp" | "integ" | "i_peak")) => {
             let f = match f {
@@ -303,21 +500,25 @@ fn parse_meas(d: &Directive, start: f64, stop: f64) -> Result<Measure> {
                 "i_peak" => Stat::Peak,
                 _ => Stat::Integ,
             };
-            let sig = c.signal()?;
+            let (sig, unit) = if f == Stat::Peak {
+                (c.signal()?, "A")
+            } else {
+                c.signal_or_formula()?
+            };
             if f == Stat::Peak && sig.volts {
                 return c.err("i_peak needs a current i(<element>)");
             }
             let p = c.pairs()?;
             c.only(&p, &["from", "to"])?;
-            let (from, to) = window(&c, &p)?;
-            let mut unit = unit_of(&sig).to_owned();
-            if f == Stat::Integ {
+            let (from, to) = c.window(&p, range)?;
+            let mut unit = unit.to_owned();
+            if f == Stat::Integ && unit != "-" {
                 unit.push_str("*s");
             }
             (Spec::Stat { f, sig, from, to }, unit)
         }
         Some("find") => {
-            let sig = c.signal()?;
+            let (sig, unit) = c.signal_or_formula()?;
             let p = c.pairs()?;
             c.only(&p, &["at"])?;
             let Some(at) = get(&p, "at") else {
@@ -326,8 +527,7 @@ fn parse_meas(d: &Directive, start: f64, stop: f64) -> Result<Measure> {
             if at < start || at > stop {
                 return c.err("empty window");
             }
-            let unit = unit_of(&sig).to_owned();
-            (Spec::Find { sig, at }, unit)
+            (Spec::Find { sig, at }, unit.to_owned())
         }
         Some("i_step") => {
             let sig = c.signal()?;
@@ -365,14 +565,20 @@ fn parse_meas(d: &Directive, start: f64, stop: f64) -> Result<Measure> {
             let Some(val) = get(&p, "val") else {
                 return c.err("duty needs val=<v>");
             };
-            let (from, to) = window(&c, &p)?;
+            let (from, to) = c.window(&p, range)?;
             (Spec::Duty { sig, val, from, to }, "%".to_owned())
         }
         Some(other) => {
-            return c.err(format!(
-                "unknown function '{other}' (max, min, avg, rms, pp, integ, find, trig, duty, \
-                 i_step, i_peak)"
-            ))
+            let Some(figure) = Figure::parse(other) else {
+                return c.err(format!(
+                    "unknown function '{other}' (max, min, avg, rms, pp, integ, find, trig, \
+                     duty, i_step, i_peak, thd, snr, sinad, sfdr, enob)"
+                ));
+            };
+            let sig = c.signal()?;
+            let setup = c.spectrum(range)?;
+            let unit = figure.unit().to_owned();
+            (Spec::Spectrum { figure, sig, setup }, unit)
         }
         None => return c.err("function missing"),
     };

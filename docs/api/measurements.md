@@ -45,9 +45,10 @@ with LoHuWiKa#065 and LoHuWiKa#064).
 | `.meas tran <name> duty <signal> val=<v> [from] [to]` | time above `val` in % between the first and the last rise through `val` (whole periods) | % |
 | `.meas tran <name> i_step i(<element>) at=<t> window=<w>` | mean current in `w` after `t` minus the mean in `w` before `t`: change after an event, negative for a drop | A |
 | `.meas tran <name> i_peak i(<element>) [from] [to]` | largest absolute current | A |
+| `.meas tran <name> thd\|snr\|sinad\|sfdr\|enob <signal> [from] [to] [n=<points>] [window=rect\|hann\|blackman] [fund=<f>]` | figure of the spectrum, see [fft.md](fft.md) | %, dB or bit |
 
 Function names for search: `max`, `min`, `avg`, `rms`, `pp`, `integ`, `find`,
-`trig`, `duty`, `i_step`, `i_peak`.
+`trig`, `duty`, `i_step`, `i_peak`, `thd`, `snr`, `sinad`, `sfdr`, `enob`.
 
 - Signals: `v(<net>)`, `v(<a>,<b>)` (= `v(a) − v(b)`), `i(<element>)`.
   Currents: the currents of the CSV (voltage sources, inductors, B sources,
@@ -62,6 +63,43 @@ Function names for search: `max`, `min`, `avg`, `rms`, `pp`, `integ`, `find`,
 - `rise=<n>`: the n-th crossing of `val` upward, `fall` downward, `cross`
   either way; `n` from 1.
 - Values use the SI suffixes of other netlist values (`2m`, `4.5`, `1meg`).
+
+## Expressions
+
+LoHuWiKa#220. `max`, `min`, `avg`, `rms`, `pp`, `integ` and `find` take an expression in braces
+instead of a signal: power, energy, efficiency.
+
+```spice
+* RC low-pass: loss in R1
+V1 in 0 pulse(0 5 1u 1u 1u 1 2)
+R1 in out 1k
+C1 out 0 10n
+.tran 0.1u 200u
+.meas tran p_max max {v(in,out)*i(r1)}
+.meas tran e_r1 integ {v(in,out)*i(r1)}
+.meas tran r_dc avg {v(in,out)/i(r1)} from=3u to=20u
+.end
+```
+
+```text
+$ lohuwika run rc.cir -o rc.csv
+name  | value       | unit | min | max | result
+p_max | 0.02264     | W    | -   | -   | -
+e_r1  | 1.20963e-07 | W*s  | -   | -   | -
+r_dc  | 1000        | Ohm  | -   | -   | -
+```
+
+- Allowed: `v(<net>)`, `v(<a>,<b>)`, `i(<element>)`, numbers, parameters of `.param`,
+  `+ - * / ^`, `abs(x)`, `sqrt(x)`, parentheses. Others: E1002. `x^y` is `|x|^y`, as in B
+  sources. At least one signal.
+- The expression is computed at the accepted time points; between them the curve is a straight
+  line, as for a signal. So `integ` is the trapezoidal integral of the product.
+- Unit: `V`, `A`, `W`, `Ohm` (with `integ`: `W*s` and so on), else `-`, also for a sum of
+  different units.
+- Division by zero at a time point the window uses (the points next to its ends included):
+  E0530, no table, exit 1. Choose `from` and `to` so that the divisor is not 0. With `--mc` and
+  `--wc` such a run counts as undefined.
+- `trig`/`targ`, `duty`, `i_step`, `i_peak` and the figures of the spectrum take only a signal.
 
 ## `.check`
 
@@ -96,9 +134,9 @@ grow with the simulated time (RC netlist, 2 s at 1 µs: 407 MB with the CSV,
 - Values: the same bits as a normal run (same operations in the same order).
 - Default `--record all`: every row, unchanged.
 - `.step`, `--mc`, `--wc`: only the step table or the statistics and yield.
-- Every function streams except `duty`: it needs the samples between the first
-  and the last rise, and the last rise is known only at the end. `duty` is
-  refused before the run (E1073). `find ... at=` late in the run and
+- Every function streams except `duty`, `thd`, `snr`, `sinad`, `sfdr` and `enob`: `duty` needs
+  the samples between the first and the last rise, and the last rise is known only at the end;
+  the others need the whole window. They are refused before the run (E1073). `find ... at=` late in the run and
   `trig`/`targ` over long spans work.
 - Not with `-o` (E1074), `--save`, `--format`, `--digits`, `--thin`,
   `--op-out`, `--cosim`, `--events`, `--power`, `--reuse` (usage error, exit
@@ -113,7 +151,7 @@ grow with the simulated time (RC netlist, 2 s at 1 µs: 407 MB with the CSV,
 | 0 | run ok, all checks pass (or no check) |
 | 1 | netlist error (also E1000, E1002 to E1004), failed simulation, or operating point not converged (E1040, [operating-point.md](operating-point.md)) |
 | 2 | invalid command line |
-| 3 | run ok, at least one `.check` failed (E1001) |
+| 3 | run ok, at least one `.check` failed (E1001), or a part rating exceeded with `--ratings strict` (E1090, [ratings.md](ratings.md)) |
 
 ## Errors
 
@@ -122,6 +160,7 @@ Netlist errors stop before the simulation; format
 
 | Code | Text |
 |---|---|
+| E0530 | `error E0530: .meas <name>: division by zero at t=<s>`; with `.step`: `error E0530: step <k>: .meas ...` (after the run, exit 1, no table) |
 | E1000 | `.meas <name>: unknown signal '<signal>'` |
 | E1001 | `error E1001: <n> of <m> checks failed` (last line, exit 3) |
 | E1002 | `.meas <name>: <reason> (line <n>)` or `.check <name>: <reason> (line <n>)`; reasons e.g. `empty window`, `unknown function '<f>'`, `needs min=<v> or max=<v>`, `min above max`, `checked twice (lines <a>, <b>)` |
@@ -130,6 +169,7 @@ Netlist errors stop before the simulation; format
 | E1073 | `<file>:<line>: error E1073: .meas <name>: needs the whole run, not with --record none` (exit 1, nothing run) |
 | E1074 | `lohuwika: error E1074: --record none writes no file` (exit 2, nothing run, no file) |
 
-E1005 to E1009 are free for later measurement errors.
+E1005, E1030 and E1031 of the figures of the spectrum: [fft.md](fft.md). E1006 to E1009 are free
+for later measurement errors.
 
 See also: [CLI usage](../../README.md), [changelog](../../CHANGELOG.md).

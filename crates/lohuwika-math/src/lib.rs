@@ -22,6 +22,7 @@
 
 mod aor;
 mod fdlibm;
+pub mod fft;
 pub mod random;
 
 /// `e^x`. `exp(710)` is infinity, `exp(-746)` is 0.

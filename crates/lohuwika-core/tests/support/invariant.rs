@@ -369,31 +369,38 @@ impl Net {
     /// Build the circuit; every terminal of R, C, I, D, M, S and X gets a 0 V meter.
     #[must_use]
     pub fn build(&self) -> Probed {
-        let hidden = self.elems.iter().any(|e| matches!(e, Elem::X(..)));
-        if hidden {
-            let (mut c, terms) = self.spice();
-            for (net, v) in &self.ics {
-                c.initial_voltage(net, *v).unwrap();
-                for t in terms.iter().filter(|t| t.node == *net && t.at != *net) {
-                    c.initial_voltage(&t.at, *v).unwrap();
-                }
+        let parts: Vec<String> = self
+            .elems
+            .iter()
+            .filter_map(|e| match e {
+                Elem::X(id, ..) => Some(id.clone()),
+                _ => None,
+            })
+            .collect();
+        let (mut circuit, terms) = if parts.is_empty() {
+            self.plain()
+        } else {
+            self.spice()
+        };
+        for (net, v) in &self.ics {
+            circuit.initial_voltage(net, *v).unwrap();
+            // The meter is 0 V: the device side of the net starts at the same value.
+            for t in terms.iter().filter(|t| t.node == *net && t.at != *net) {
+                circuit.initial_voltage(&t.at, *v).unwrap();
             }
-            return Probed {
-                name: self.name.clone(),
-                circuit: c,
-                settings: self.settings.clone(),
-                terms,
-                hidden_ground: true,
-                parts: self
-                    .elems
-                    .iter()
-                    .filter_map(|e| match e {
-                        Elem::X(id, ..) => Some(id.clone()),
-                        _ => None,
-                    })
-                    .collect(),
-            };
         }
+        Probed {
+            name: self.name.clone(),
+            circuit,
+            settings: self.settings.clone(),
+            terms,
+            hidden_ground: !parts.is_empty(),
+            parts,
+        }
+    }
+
+    /// Circuit without library parts, built with the engine API.
+    fn plain(&self) -> (Circuit, Vec<Terminal>) {
         let mut terms = Vec::new();
         let mut c = Circuit::new();
         let mut meter = |c: &mut Circuit, dev: &str, pin: &str, outer: &str| -> String {
@@ -479,21 +486,7 @@ impl Net {
             }
         }
         push_direct(&mut terms, direct);
-        for (net, v) in &self.ics {
-            c.initial_voltage(net, *v).unwrap();
-            // The meter is 0 V: the device side of the net starts at the same value.
-            for t in terms.iter().filter(|t| t.node == *net && t.at != *net) {
-                c.initial_voltage(&t.at, *v).unwrap();
-            }
-        }
-        Probed {
-            name: self.name.clone(),
-            circuit: c,
-            settings: self.settings.clone(),
-            terms,
-            hidden_ground: false,
-            parts: Vec::new(),
-        }
+        (c, terms)
     }
 
     /// Circuit with library parts (`X` lines): the whole netlist goes through
@@ -664,7 +657,6 @@ impl Trace {
     /// Column of node `name`.
     #[must_use]
     pub fn node(&self, name: &str) -> usize {
-        let name = if name == "0" { "0" } else { name };
         self.result
             .nodes
             .iter()
@@ -715,23 +707,27 @@ impl Trace {
             })
             .collect()
     }
-
-    /// Devices whose terminal currents are complete (all devices without a hidden ground).
-    fn devices(&self) -> Vec<String> {
-        let mut d: Vec<String> = Vec::new();
-        for t in &self.terms {
-            if !d.contains(&t.device) {
-                d.push(t.device.clone());
-            }
-        }
-        d
-    }
 }
 
 /// R9 line.
 #[must_use]
 pub fn line(inv: &str, circuit: &str, t: f64, at: &str, value: f64, limit: &str) -> String {
     format!("{inv}: {circuit}: t={t:e}, {at}, value={value:e}, limit={limit}")
+}
+
+/// `Err` with the R9 line when `|value| > limit` or `value` is not finite.
+fn within(
+    inv: &str,
+    circuit: &str,
+    t: f64,
+    at: &str,
+    value: f64,
+    limit: f64,
+) -> Result<(), String> {
+    if value.abs() > limit || !value.is_finite() {
+        return Err(line(inv, circuit, t, at, value, &format!("{limit:e}")));
+    }
+    Ok(())
 }
 
 /// Worst `|sum| / limit` of a check and its R9 line (NaN counts as infinite).
@@ -868,16 +864,7 @@ pub fn energy_kept(
 ) -> Result<(), String> {
     for k in from..e.len() {
         let drift = (e[k] - e_ref) / e_ref;
-        if drift.abs() > rel || !drift.is_finite() {
-            return Err(line(
-                "ENERGY",
-                circuit,
-                t[k],
-                "node=E",
-                drift,
-                &format!("{rel:e}"),
-            ));
-        }
+        within("ENERGY", circuit, t[k], "node=E", drift, rel)?;
     }
     Ok(())
 }
@@ -969,16 +956,7 @@ pub fn superposition(both: &Trace, a: &Trace, b: &Trace, rel: f64) -> Result<(),
             );
             let d = x - (xa + xb);
             let limit = rel * (xa.abs() + xb.abs());
-            if d.abs() > limit || !d.is_finite() {
-                return Err(line(
-                    "SUPERPOSITION",
-                    name,
-                    s.time,
-                    label,
-                    d,
-                    &format!("{limit:e}"),
-                ));
-            }
+            within("SUPERPOSITION", name, s.time, label, d, limit)?;
         }
     }
     Ok(())
@@ -999,16 +977,7 @@ pub fn scaling(base: &Trace, scaled: &Trace, k: f64, rel: f64) -> Result<(), Str
             let xk = value(sk, *volts, *col) * if *volts { 1.0 } else { k };
             let d = xk - x;
             let limit = rel * x.abs();
-            if d.abs() > limit || !d.is_finite() {
-                return Err(line(
-                    "SCALING",
-                    &name,
-                    s.time,
-                    label,
-                    d,
-                    &format!("{limit:e}"),
-                ));
-            }
+            within("SCALING", &name, s.time, label, d, limit)?;
         }
     }
     Ok(())
@@ -1069,16 +1038,7 @@ pub fn mms(
 ) -> Result<(), String> {
     for (&ti, &vi) in t.iter().zip(v) {
         let d = vi - exact(ti);
-        if d.abs() > bound || !d.is_finite() {
-            return Err(line(
-                "MMS",
-                circuit,
-                ti,
-                &format!("node={node}"),
-                d,
-                &format!("{bound:e}"),
-            ));
-        }
+        within("MMS", circuit, ti, &format!("node={node}"), d, bound)?;
     }
     Ok(())
 }

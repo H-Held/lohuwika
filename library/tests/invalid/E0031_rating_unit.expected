@@ -1,0 +1,4 @@
+code: E0031
+message: `5 V` is in `V`, but `imax` in [ratings] expects `A`
+file: tests/invalid/E0031_rating_unit.toml
+line: 33

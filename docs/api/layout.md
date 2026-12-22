@@ -11,7 +11,7 @@ time, no KiCad code linked. Base of all layout tools; MCP wrapper later
 lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--json] [--detail full|summary] [--save-baseline] [--compare]
               [--loss-out <file>] [--png <file>] [--png-dir <dir>] [--view <file>]
-              [--ref-net <net>]
+              [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]]
 ```
 
 | Option | Meaning |
@@ -25,6 +25,9 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--compare` | compare with the saved baseline |
 | `--loss-out <file>` | `dc` only: loss per grid cell (format below) |
 | `--png <file>` | `dc` only: image of the current density |
+| `--ipc-check` | `dc` only: compare every track width with IPC-2221 ([below](#track-width-check---ipc-check)) |
+| `--delta-t <K>` | with `--ipc-check`: temperature rise, above 0, at most 100; default 10 |
+| `--strict` | with `--ipc-check`: exit 3 when there are findings |
 | `--png-dir <dir>` | `field` only: one image per copper layer |
 | `--view <file>` | `field` only: interactive HTML viewer |
 | `--ref-net <net>` | `field` only: net whose lowest voltage is 0 mV (wins over `[field] ref_net`) |
@@ -38,7 +41,8 @@ with `detail` `full` or `summary`.
 |---|---|
 | 0 | run ok. Findings are not errors |
 | 1 | input or config error (E0700 to E0703, E0705 to E0708), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
-| 2 | `--compare` without baseline (E0704), an option of another tool (E0706), or invalid command line |
+| 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), or invalid command line |
+| 3 | findings with `--strict` |
 
 Errors go to standard error, one line, exact text:
 
@@ -50,9 +54,10 @@ Errors go to standard error, one line, exact text:
 | E0703 | `error E0703: unknown <kind> '<name>'`, kind `pad`, `net`, `ref`, `group`, `entry` |
 | E0704 | `error E0704: no baseline at '<path>'; run with --save-baseline first` |
 | E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name) |
-| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'` |
+| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'` |
 | E0707 | `error E0707: baseline '<path>' is not valid JSON: <reason>` |
 | E0708 | `error E0708: cannot write baseline '<path>': <reason>` |
+| E0730 | `error E0730: current_a must be > 0 for net '<net>'` (config of `crossings`) |
 | E0900 | `error E0900: no path from source '<name>' to any sink` (also when the config has no `[[dc_sink]]`) |
 | E0901 | `error E0901: grid has <n> cells; raise grid_mm` (more than 50 million cells over all copper layers) |
 | E0902 | `error E0902: solver did not converge (residual <r>)`; no output file is written |
@@ -61,6 +66,7 @@ Errors go to standard error, one line, exact text:
 | E0940 | `error E0940: reference net '<net>' not found` |
 | E0941 | `error E0941: reference net '<net>' carries no current (no path to a sink)` |
 | E0942 | `error E0942: cannot write '<path>': <reason>` (`field`: `--view`, `--png-dir`) |
+| E0960 | `error E0960: --delta-t must be in (0, 100] K`, exit 2 |
 
 KiCad 10 check: `(version n)` with `n >= 20250000`. KiCad 9.0 writes
 20241229, KiCad 10.0.8 writes 20260206.
@@ -149,6 +155,23 @@ resistance = 0.01
 A source has `current` or `voltage`, never both, and no `resistance`. A sink
 has no `current`. Unknown pad or layer: E0703.
 
+Tool `crossings` (LoHuWiKa#035):
+
+```toml
+[crossings]
+default_width_mm = 0.25     # stick width; default 0.25
+clearance_mm = 0.2          # smallest free distance; default 0.2, may be 0
+copper_um = 35              # for current_a; default 35
+delta_t_k = 10              # for current_a; default 10
+exclude_nets = ["GND"]      # in addition to all nets with a zone
+
+[[crossings.class]]
+name = "power"
+nets = ["VCC", "/SW"]       # needed
+width_mm = 1.0              # one of the two is needed; both: the larger width counts
+current_a = 5.0             # width from IPC-2221, outer layer
+```
+
 Tool `field` (LoHuWiKa#046) uses the `dc` items above and:
 
 ```toml
@@ -195,7 +218,7 @@ pad with a number that is not `np_thru_hole`.
 
 ## Summary (`--detail summary`)
 
-Same fields. Every list in `results` and `findings` keeps its first 10
+Same fields. `findings` and every list in `results`, at any depth, keep their first 10
 entries (lists are ordered worst first). `counts` keep the full totals. Then
 `truncated: true` and `hint: "use --detail full"`. Nothing is cut silently.
 
@@ -208,11 +231,14 @@ entries (lists are ordered worst first). `counts` keep the full totals. Then
   `{baseline, now, delta, delta_percent, trend}`.
 - `delta_percent` = `(now - baseline) / |baseline| * 100`; null when the
   baseline is 0 and `now` is not.
-- `trend`: `same` when `|delta_percent| < same_percent`. Otherwise by the
+- `trend`: `same` when `delta` is 0 or `|delta_percent| < same_percent`. Otherwise by the
   tool's direction for that value: `better` or `worse`. Values without a
   direction (all of `info`): `changed`. List entries only in the new answer:
   `new`; only in the baseline: `gone` (appended).
-- Lists are matched by `name`, `ref` or `item`.
+- Both sides are compared with the 4 decimals of the JSON answer.
+- Lists are matched by `name`, `ref` or `item`; entries with the same key in
+  their order. Lists without such a key (`hotspots` of `field`) are matched
+  by position.
 - Board or config changed since the baseline (SHA-256 differs): warning
   `board changed since baseline (sha256 differs)` or
   `config changed since baseline (sha256 differs)`. This is the normal case,
@@ -278,6 +304,34 @@ below the other with 4 grey rows between. Grey: no copper; black to red to
 yellow: current density 0 to the largest, square-root scale. Pads, vias and
 areas show black (ideal conductors).
 
+### Track width check (`--ipc-check`)
+
+LoHuWiKa#068. Quick plausibility check with the currents that `dc` found:
+
+```sh
+lohuwika layout dc board.kicad_pcb --ipc-check --delta-t 20 --strict
+```
+
+- **Current:** the flux through a cut across the track at the centre of the segment. When a
+  pad, via or source/sink area covers the centre, the next free place on the segment counts.
+  A segment that they cover completely is not checked (warning with the number).
+- **Required width:** `A = (I / (k · ΔT^0.44))^(1 / 0.725)` in mil², width = A / copper
+  thickness. `k` = 0.048 on the first and last copper layer, 0.024 on inner layers. Source:
+  IPC-2221, formula of the current-carrying capacity charts; the same function as
+  [`lohuwika calc trace-width`](calc.md#trace-width).
+- **Copper thickness** from the stack-up. Without it: 35 µm and the warning
+  `no copper thickness in stack-up: 35 µm assumed`.
+- **Result:** `ipc_check`, one entry per track segment on solved copper, largest ratio of
+  required to actual width first: `net`, `layer`, `x_mm`, `y_mm` (the cut), `current_a`,
+  `required_mm`, `actual_mm`, `ok`.
+- **Finding** `ipc2221_width` when the track is narrower:
+  `track <net> <layer> at (<x>, <y>): <I> A needs <req> mm (IPC-2221, ΔT <dT> K), has <act> mm`.
+- **Exit code:** 0 also with findings; with `--strict` 3.
+
+Limits: IPC-2221 is conservative. It describes one straight track without planes or neighbours.
+Zones are not checked. Where a zone lies on a track, only the current within the track width
+counts. IPC-2152 is not used.
+
 ## Tool `field`: current flow on the board (LoHuWiKa#046)
 
 Solves as `dc` (same config, same errors, then no file written) and shows
@@ -290,7 +344,7 @@ Results (units A, mV, A/mm², mm):
 |---|---|
 | `reference` | `from` (`sink <name>` or `net <net>`), `voltage_mv`: absolute voltage shown as 0 mV |
 | `layers` | `name`, `current` (false: only other nets or no copper; warning `no current on <layer>`) |
-| `pads` | `name`, `current_a` from the pad into the copper (negative: out of it); pads with current only; largest first |
+| `pads` | `name`, `current_a` from the pad into the copper around it (negative: out of it), without vias inside the pad; pads with current only; largest first |
 | `areas` | same fields for the areas of `[[dc_source]]` and `[[dc_sink]]` (`from`/`to`): `name` of the source or sink; empty without areas |
 | `hotspots.density` | the 10 largest |J| of free copper, at least 1 mm (and 2 cells) apart on a layer: `layer`, `x_mm`, `y_mm`, `density_a_mm2`, `net` |
 | `hotspots.vias` | vias whose barrel current is above `via_limit_a · drill / 0.3 mm`: `via` (index in the board), `x_mm`, `y_mm`, `drill_mm`, `current_a`, `limit_a`, `net`; largest first |
@@ -332,3 +386,38 @@ Henry 2026-12-09: `--png <file>` is a file in every tool):
 colours as the view, 1 to 8 pixels per cell (long side about 1600 px),
 black arrows every 16 px, length by the square root of |J| / largest |J|.
 
+## Tool `crossings`: straight connections (LoHuWiKa#035)
+
+Score for a placement, before routing. Every needed connection is a straight stick between
+two pads. Fewer crossings mean fewer vias, jumpers or detours.
+
+```sh
+lohuwika layout crossings board.kicad_pcb --save-baseline
+lohuwika layout crossings board.kicad_pcb --compare     # after moving parts
+```
+
+- **Sticks:** the shortest tree over the pads of a net (like the KiCad ratsnest). A net with
+  n pads has n − 1 sticks. Tracks, vias and layers do not matter. Two pads in the same place:
+  no stick, warning `zero-length stick in net '<net>'`.
+- **Width:** `default_width_mm`, or `width_mm` / `current_a` of a `[[crossings.class]]`. From the
+  current: IPC-2221, the same function as [`lohuwika calc trace-width`](calc.md#trace-width).
+  A net in several classes gets the largest width.
+- **Left out:** nets with a copper zone, and `exclude_nets`.
+- **Crossing:** the centre lines of two sticks of different nets meet. Two sticks on one line
+  that overlap count as one crossing.
+- **Collision:** no crossing, but the distance of the centre lines is below half of both widths
+  plus `clearance_mm`.
+
+| Key | Content |
+|---|---|
+| `crossings`, `collisions` | number of pairs |
+| `sticks`, `total_length_mm` | all sticks |
+| `nets` | `name`, `pads`, `sticks`, `width_mm`, `length_mm`, `crossings`, `collisions`; most crossings first |
+| `worst` | at most 20 pairs, crossings first, then the largest missing distance: `name` (`<net> <pad>-<pad> / <net> <pad>-<pad>`), `kind` (`crossing` or `collision`), `x_mm`, `y_mm`, `distance_mm`, `missing_mm` |
+| `excluded_nets` | names of the nets left out |
+
+`--compare` directions: `crossings`, `collisions`, `total_length_mm`, `length_mm` lower is better;
+all others `changed`.
+
+**Limit:** the number of crossings is not the number of vias the board needs. Real tracks bend
+and change layers. Use it to compare two versions of a placement, not as an absolute value.

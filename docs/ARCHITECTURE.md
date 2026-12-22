@@ -79,7 +79,17 @@ voltage source, inductor and behavioural voltage source) and integrates it in ti
   failed attempt (`newton_cut`), a Newton start extrapolated from the last two points
   (`predict_guess`), the charge tolerance `lte_chgtol` (SPICE CHGTOL) and a truncation
   error factor `trtol`. `lohuwika run` enables the predictor estimate, `newton_max = 10`,
-  `newton_cut = 8` and `predict_guess` for adaptive runs.
+  `newton_cut = 8` and `predict_guess` for adaptive runs. If the smallest step still fails, it
+  gets one more attempt with 200 iterations before the run stops: nodes without a capacitance
+  (inside a diode string) are as far from their solution in a short step as in a long one.
+  In this attempt an update that no longer shrinks counts as converged if the rounding of the
+  equations explains it (node voltages: at most 0.1 mV): at a step of 1e-16 s the last bit of a
+  node voltage is a visible current in a large capacitance.
+- **Tiny steps:** the error estimate looks at node voltages and inductor currents. After a step
+  below 1e-5 of the maximum step is rejected, it looks at the voltages across capacitances and
+  junctions instead, until the steps are above 1e-2 of the maximum step again. A node between
+  a large capacitor and its small series resistance is only rounding at such steps, so shorter
+  steps would never satisfy the tolerance.
 - **DC operating point:** with `Settings::operating_point` a DC solution at t = 0 is solved
   first (capacitors open, inductors shorted).
 - **Events:** switches and the gate driver change state at the interpolated crossing time

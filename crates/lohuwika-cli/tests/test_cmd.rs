@@ -107,7 +107,8 @@ fn c1_c2_doc() {
         "## Command line",
         "## `[[tests]]` keys",
         "## Text output",
-        "## Test report 1.0 (`--json`)",
+        // TC-177-1: was "1.0".
+        "## Test report 1.1 (`--json`)",
         "## Exit codes",
         "## Errors",
     ] {
@@ -472,7 +473,8 @@ fn c14_json_report() {
     assert_eq!(r.code, 3);
     assert_eq!(r.out.lines().count(), 1, "{}", r.out);
     let v = json(&r);
-    assert_eq!(v["test_report_version"], "1.0");
+    // TC-177-1: test report 1.1 (LoHuWiKa#177), was "1.0".
+    assert_eq!(v["test_report_version"], "1.1");
     let tests = v["tests"].as_array().expect("tests");
     assert_eq!(tests.len(), 2);
     assert_eq!(tests[0]["name"], "settles");
@@ -573,9 +575,10 @@ fn c18_exit_codes() {
     assert_eq!(r.out, format!("no [[tests]] in {file}\n"));
     let r = test(&[&file, "--json"]);
     assert_eq!(r.code, 0);
+    // TC-177-1: test report 1.1 (LoHuWiKa#177), was "1.0".
     assert_eq!(
         json(&r),
-        serde_json::json!({"test_report_version": "1.0", "tests": []})
+        serde_json::json!({"test_report_version": "1.1", "tests": []})
     );
     // --test on a file without tests is an unknown test.
     assert_eq!(test(&[&file, "--test", "x"]).code, 2);

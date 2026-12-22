@@ -12,13 +12,15 @@ pub mod def;
 mod features;
 mod inductor;
 mod info;
+mod limits;
 mod model;
 mod params;
 mod partset;
 mod pins;
 mod power;
+mod ratings;
 mod resolve;
-mod spec;
+pub(crate) mod spec;
 mod state;
 
 pub use checker::check_part_file;

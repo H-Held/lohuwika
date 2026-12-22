@@ -1,0 +1,4 @@
+code: E1471
+message: generic_lim_test: limit 'v_max' needs min or max
+file: tests/invalid/E1471_limit_without_bound.toml
+line: 32

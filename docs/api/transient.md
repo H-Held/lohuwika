@@ -53,7 +53,8 @@ Output byte for byte the same with any budget.
   bytes). Asked every 64 blocks.
 - Project file: `max_ram = "8G"`, `"auto"` or a whole number of bytes in `[simulation]`
   ([cache.md](cache.md)). `--max-ram` wins, also `--max-ram auto`.
-- One budget per process: with `.step`, `--mc`, `--wc` and `--jobs` all runs together.
+- One budget per process: with `.step`, `--mc`, `--wc` and `--jobs` all runs together. A run waits
+  until its result fits ([step.md](step.md#ram-budget)).
 - `--timing` shows `ram_budget_bytes`, `ram_free_bytes` and `spilled_bytes`
   ([timing.md](timing.md)).
 - Only the unpacked rows count. Measurements (`.meas`) and library parts still copy the
@@ -117,6 +118,26 @@ Shorter steps only where needed:
   [2026-12-11-119-switch-settling](../../decisions/closed/2026-12-11-119-switch-settling.md)).
   Without anything reactive behind the switch the steps only grow back from
   the restart step (doubling), a few extra samples per event.
+- A diode turns on inside the step (`trap` only): the step is repeated as two
+  half steps. If the current of a capacitance differs by more than 10 % of the
+  largest one, the run settles the same way (LoHuWiKa#160). Without this that
+  current changes its sign at every step.
+
+## Small steps
+
+Tickets: LoHuWiKa#223, LoHuWiKa#224, LoHuWiKa#160. Adaptive steps, both solvers.
+
+- The local error is checked at the nodes with a capacitance and at the
+  inductor currents. For a node voltage the absolute tolerance is at least
+  2e-11 V, a smaller `abstol` holds for currents and for Newton's method.
+- A rejected step below 1e-5 of the maximum step is judged by what the circuit
+  stores: voltages of the capacitances, currents of the inductors. Node
+  voltages are mostly rounding there. This holds until a step reaches 1 % of the
+  maximum step.
+- Nodes with a capacitance that only inductors join to ground: the same
+  already below 1 % of the maximum step, if no other node misses the tolerance.
+  Back at 1 %, one step of backward Euler clears the ringing of the trapezoid
+  rule at these nodes.
 
 ## Stepwise run (Rust API)
 

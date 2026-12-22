@@ -28,7 +28,12 @@
 
 use lohuwika_core::sim::circuit::{Sample, SimResult};
 
+mod fft;
+mod formula;
 mod stream;
+pub use fft::{Bin, Fft, Spectrum};
+pub(crate) use fft::{Figure, Setup, Shape, POINTS};
+pub(crate) use formula::Formula;
 pub use stream::Stream;
 
 /// One `.meas tran` line, with the limits of its `.check` (if any).
@@ -36,7 +41,8 @@ pub use stream::Stream;
 pub struct Measure {
     /// Name (lower case, as in the netlist).
     pub name: String,
-    /// Unit of the value: `V`, `A`, `V*s`, `A*s`, `s` or `%`.
+    /// Unit of the value: `V`, `A`, `W`, `Ohm`, the same with `*s`, `s`, `%`, `dB`, `bit`, or `-`
+    /// (expression without one of these units).
     pub unit: String,
     /// Netlist line of the `.meas`.
     pub line: usize,
@@ -59,7 +65,7 @@ pub struct SignalRef {
 
 impl Measure {
     /// The function of the `.meas` line: `max`, `min`, `avg`, `rms`, `pp`, `integ`, `find`,
-    /// `trig/targ`, `duty`, `i_step` or `i_peak`.
+    /// `trig/targ`, `duty`, `i_step`, `i_peak`, `thd`, `snr`, `sinad`, `sfdr` or `enob`.
     #[must_use]
     pub fn function(&self) -> &'static str {
         match &self.spec {
@@ -76,7 +82,29 @@ impl Measure {
             Spec::Trig { .. } => "trig/targ",
             Spec::Duty { .. } => "duty",
             Spec::Step { .. } => "i_step",
+            Spec::Spectrum { figure, .. } => figure.name(),
         }
+    }
+
+    /// Columns of a solver row (`time, node voltages without ground, currents`) that this
+    /// measurement reads, ascending; `nodes` is the number of node names with ground
+    /// (LoHuWiKa#195). The current of a resistor is computed from its two node voltages.
+    #[must_use]
+    pub fn columns(&self, nodes: usize) -> Vec<usize> {
+        let mut out = Vec::new();
+        let mut spec = self.spec.clone();
+        for sig in spec.signals_mut() {
+            match sig.probe {
+                Probe::Diff(a, b) | Probe::Resistor(a, b, _) => {
+                    out.extend([a, b].into_iter().filter(|&k| k > 0));
+                }
+                Probe::Column(k) => out.push(nodes + k),
+                Probe::Unresolved | Probe::Formula(_) => {}
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
     }
 
     /// The signals of this measurement in the order of the `.meas` line, each once.
@@ -104,9 +132,15 @@ impl Measure {
             Spec::Stat { sig, .. }
             | Spec::Find { sig, .. }
             | Spec::Duty { sig, .. }
-            | Spec::Step { sig, .. } => vec![sig],
+            | Spec::Step { sig, .. }
+            | Spec::Spectrum { sig, .. } => vec![sig],
             Spec::Trig { trig, targ, .. } => vec![&trig.sig, &targ.sig],
         };
+        // The signals of an expression, not the expression (LoHuWiKa#220).
+        let sigs = sigs.into_iter().flat_map(|s| match &s.probe {
+            Probe::Formula(f) => f.sigs.iter().collect(),
+            _ => vec![s],
+        });
         let mut out: Vec<SignalRef> = Vec::new();
         for s in sigs {
             if out.iter().all(|o| o.text != s.text) {
@@ -118,6 +152,33 @@ impl Measure {
             }
         }
         out
+    }
+}
+
+/// A signal by name, for programs that show curves (LoHuWiKa#071). From
+/// [`Simulation::signal`](crate::import::Simulation::signal).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Signal {
+    pub(crate) sig: Sig,
+    /// Node names with ground.
+    pub(crate) nodes: usize,
+}
+
+impl Signal {
+    /// `V` or `A`.
+    #[must_use]
+    pub fn unit(&self) -> &'static str {
+        if self.sig.volts {
+            "V"
+        } else {
+            "A"
+        }
+    }
+
+    /// Value in a solver row `time, node voltages without ground, currents`.
+    #[must_use]
+    pub fn value(&self, row: &[f64]) -> f64 {
+        stream::row_value(&self.sig.probe, row, self.nodes)
     }
 }
 
@@ -182,6 +243,20 @@ pub struct Outcome {
     pub reason: Option<String>,
 }
 
+impl Outcome {
+    /// Code and text of a measurement that is an error, not only undefined (LoHuWiKa#220):
+    /// `E0530`, `.meas <name>: division by zero at t=<s>`; of a spectrum `E1005`, `E1030`,
+    /// `E1031`.
+    #[must_use]
+    pub fn error(&self) -> Option<(&str, String)> {
+        let (code, text) = self.reason.as_deref()?.split_once(": ")?;
+        let coded = code.len() == 5
+            && code.starts_with('E')
+            && code[1..].bytes().all(|b| b.is_ascii_digit());
+        coded.then(|| (code, format!(".meas {}: {text}", self.name)))
+    }
+}
+
 /// Statistic over a window (R1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Stat {
@@ -214,9 +289,11 @@ pub(crate) enum Probe {
     Column(usize),
     /// Current of a resistor: `(v(a) - v(b)) / ohms`.
     Resistor(usize, usize, f64),
+    /// Expression of signals (LoHuWiKa#220).
+    Formula(Box<Formula>),
 }
 
-/// A signal of a `.meas` line.
+/// A signal of a `.meas` line, or an expression of signals (then `nets` is empty).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Sig {
     /// As written, for messages: `v(out)`, `v(a,b)`, `i(r1)`.
@@ -267,17 +344,48 @@ pub(crate) enum Spec {
         at: f64,
         span: f64,
     },
+    /// Figure of the spectrum (LoHuWiKa#060).
+    Spectrum {
+        figure: Figure,
+        sig: Sig,
+        setup: Setup,
+    },
 }
 
 impl Spec {
     /// Every signal, for the lookup at the end of the import.
     pub(crate) fn signals_mut(&mut self) -> Vec<&mut Sig> {
-        match self {
+        let sigs = match self {
             Spec::Stat { sig, .. }
             | Spec::Find { sig, .. }
             | Spec::Duty { sig, .. }
-            | Spec::Step { sig, .. } => vec![sig],
+            | Spec::Step { sig, .. }
+            | Spec::Spectrum { sig, .. } => vec![sig],
             Spec::Trig { trig, targ, .. } => vec![&mut trig.sig, &mut targ.sig],
+        };
+        let mut out = Vec::new();
+        for sig in sigs {
+            if matches!(sig.probe, Probe::Formula(_)) {
+                if let Probe::Formula(f) = &mut sig.probe {
+                    out.extend(&mut f.sigs);
+                }
+            } else {
+                out.push(sig);
+            }
+        }
+        out
+    }
+
+    /// The expression and the window it is used in, if it can divide by zero.
+    fn dividing(&self) -> Option<(&Formula, formula::ZeroSearch)> {
+        let (sig, from, to) = match self {
+            Spec::Stat { sig, from, to, .. } => (sig, *from, *to),
+            Spec::Find { sig, at } => (sig, *at, *at),
+            _ => return None,
+        };
+        match &sig.probe {
+            Probe::Formula(f) if f.divides() => Some((f, formula::ZeroSearch::new(from, to))),
+            _ => None,
         }
     }
 }
@@ -316,6 +424,14 @@ fn outcome(m: &Measure, computed: Result<(f64, Option<f64>), String>) -> Outcome
 
 /// Value of one measurement and the time it belongs to, or why it is undefined.
 fn compute(spec: &Spec, r: &SimResult) -> Result<(f64, Option<f64>), String> {
+    if let Some((f, mut zero)) = spec.dividing() {
+        for s in &r.samples {
+            zero.feed(s.time, f.value(|p| value(p, s)).1);
+        }
+        if let Some(why) = zero.finish() {
+            return Err(why);
+        }
+    }
     match spec {
         Spec::Stat { f, sig, from, to } => {
             let w = window(&curve(&sig.probe, r), *from, *to);
@@ -345,6 +461,10 @@ fn compute(spec: &Spec, r: &SimResult) -> Result<(f64, Option<f64>), String> {
             let mean = |from: f64, to: f64| stat(Stat::Avg, &window(&c, from, to), to - from);
             Ok((mean(*at, at + span) - mean(at - span, *at), Some(*at)))
         }
+        Spec::Spectrum { figure, sig, setup } => {
+            let s = fft::spectrum(&curve(&sig.probe, r), setup)?;
+            Ok((figure.of(&s), None))
+        }
         Spec::Duty { sig, val, from, to } => {
             let w = window(&curve(&sig.probe, r), *from, *to);
             duty(&w, *val)
@@ -357,10 +477,11 @@ fn compute(spec: &Spec, r: &SimResult) -> Result<(f64, Option<f64>), String> {
 /// Value of a probe in one sample.
 fn value(p: &Probe, s: &Sample) -> f64 {
     let v = |k: usize| s.volts.get(k).copied().unwrap_or(0.0);
-    match *p {
-        Probe::Diff(a, b) => v(a) - v(b),
-        Probe::Column(k) => s.amps.get(k).copied().unwrap_or(f64::NAN),
-        Probe::Resistor(a, b, ohms) => (v(a) - v(b)) / ohms,
+    match p {
+        &Probe::Diff(a, b) => v(a) - v(b),
+        &Probe::Column(k) => s.amps.get(k).copied().unwrap_or(f64::NAN),
+        &Probe::Resistor(a, b, ohms) => (v(a) - v(b)) / ohms,
+        Probe::Formula(f) => f.value(|p| value(p, s)).0,
         Probe::Unresolved => f64::NAN,
     }
 }

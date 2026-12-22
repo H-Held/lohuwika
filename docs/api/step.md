@@ -63,9 +63,33 @@ Default: the cores the process may use. The output is byte for byte the same for
 `n`, in step order. With `--jobs 1` a step uses `--threads` like a single run. Without
 `.step`, `--jobs` does nothing.
 
-Not with `.step`: `--cosim`, `--power`, `--reuse`, `--cache`, `--format bin`, `--op-out`,
-`--report`, `--thin`, `--timing` (exit 2, `lohuwika: error: <option> cannot be used with
+Not with `.step`: `--cosim`, `--power`, `--reuse`, `--cache`, `--digits`, `--op-out`,
+`--report`, `--thin` (exit 2, `lohuwika: error: <option> cannot be used with
 .step`). A project file with `cache = true` is ignored for steps.
+
+### RAM budget
+
+LoHuWiKa#199. A step starts only when the budget of `--max-ram`
+([transient.md](transient.md#ram-budget---max-ram)) has room for its result; else it waits. A
+result leaves the RAM as soon as its rows are written, in step order. Expected size: the largest
+result so far. With `--max-ram` the first step runs alone and gives it; with `auto` the first step
+estimates it after 5 % of its time. One result larger than `--max-ram`: one step at a time, rows
+above the budget go to the temporary file, `notice: --jobs 1 because of --max-ram`.
+
+## One file per run: `-o <dir>/`
+
+LoHuWiKa#199. `-o` with a `/` at the end (Windows also `\`) and `.step`, `--mc` or `--wc`:
+`<dir>/<run>.csv` (`--format bin`: `<run>.bin`), numbered from 1, each as the file of a single
+run, without the columns of the step. The folder is made if it is missing; other files in it stay.
+The values of the runs are on standard error, `--mc` and `--wc` too: `run <i>/<n>: <element>=<value>`.
+A failed run: the CSV has only its line `step <i>: error <code>`, a binary file is not written and
+an old one is removed.
+
+The files are written while other runs go on. Ctrl+C leaves the rows written so far.
+
+## Phase times: `--timing`
+
+One JSON line per run, then one with the sum ([timing.md](timing.md#several-runs)).
 
 ## Errors
 
@@ -78,3 +102,5 @@ Not with `.step`: `--cosim`, `--power`, `--reuse`, `--cache`, `--format bin`, `-
 | E1053 | `<file>:<line>: error E1053: .step: only in the netlist file, not in an include`, when the netlist file has a `.step` too; nothing runs | 1 |
 | - | `<file>:<line>: error: .step: only in the netlist file, not in an include` (netlist file without `.step`: message of the single run) | 1 |
 | - | `lohuwika: error: step <i>: cannot write its rows` (that step failed) | 1 |
+| - | `lohuwika: error: cannot write '<dir>/'`: a file has that name, or no permission | 1, nothing run |
+| - | `lohuwika: error: cannot write '<file>'`: no further run starts | 1 |

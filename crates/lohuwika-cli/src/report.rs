@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! Run report files of `lohuwika run --report json|junit <file>` (LoHuWiKa#055). Format:
+//! Run report files of `lohuwika run --report json|junit|html <file>` (LoHuWiKa#055). Format:
 //! `docs/api/report.md`, schema `docs/api/report.schema.json`.
 
 use std::fmt::Write as _;
@@ -11,13 +11,15 @@ use std::time::Duration;
 use lohuwika_spice::import::Diagnostic;
 use lohuwika_spice::measure::{Outcome, Verdict};
 use lohuwika_spice::parts::power::StateUse;
+use lohuwika_spice::parts::LimitViolation;
 use serde_json::{json, Value};
 
+use crate::html_report::Page;
 use crate::measure_cmd::{num, value_text};
 use crate::{FastMode, RunOutcome, EXIT_CHECK, EXIT_OK, EXIT_USAGE};
 
 /// Version of the report format.
-pub(crate) const REPORT_VERSION: &str = "1.3";
+pub(crate) const REPORT_VERSION: &str = "1.4";
 /// Code of netlist errors that have no own code (file not readable, invalid line).
 pub(crate) const INPUT: &str = "E1012";
 /// Code of a failed simulation or an unwritable CSV file.
@@ -28,6 +30,8 @@ pub(crate) const RUN: &str = "E1013";
 pub(crate) enum Format {
     Json,
     Junit,
+    /// LoHuWiKa#071.
+    Html,
 }
 
 impl Format {
@@ -35,6 +39,7 @@ impl Format {
         match text {
             "json" => Some(Format::Json),
             "junit" => Some(Format::Junit),
+            "html" => Some(Format::Html),
             _ => None,
         }
     }
@@ -69,14 +74,33 @@ pub(crate) fn diagnostic(d: &Diagnostic) -> (String, String) {
     (code, format!("{place}{text}"))
 }
 
+/// A violated limit of a library part.
+pub(crate) fn limit_json(v: &LimitViolation) -> Value {
+    json!({
+        "instance": v.instance,
+        "part": v.part,
+        "effect": v.effect,
+        "name": v.name,
+        "unit": v.unit,
+        "worst": v.worst,
+        "worst_at": v.worst_at,
+        "limit": v.limit,
+        "side": if v.below { "min" } else { "max" },
+        "first": v.first,
+        "outside": v.outside,
+        "message": v.message,
+    })
+}
+
 /// Everything a report file holds.
 pub(crate) struct Report {
-    netlist: String,
-    status: &'static str,
-    duration_ms: u64,
-    outcomes: Vec<Outcome>,
-    errors: Vec<(String, String)>,
+    pub(crate) netlist: String,
+    pub(crate) status: &'static str,
+    pub(crate) duration_ms: u64,
+    pub(crate) outcomes: Vec<Outcome>,
+    pub(crate) errors: Vec<(String, String)>,
     power: Vec<StateUse>,
+    limits: Option<Vec<LimitViolation>>,
     mode: FastMode,
 }
 
@@ -94,6 +118,7 @@ impl Report {
             outcomes: run.outcomes.clone(),
             errors: run.errors.clone(),
             power: run.power.clone(),
+            limits: run.limits.clone(),
             mode,
         }
     }
@@ -147,6 +172,10 @@ impl Report {
                 })
             };
             doc["power_states"] = self.power.iter().map(row).collect();
+        }
+        // Only with library parts that declare limits (LoHuWiKa#177).
+        if let Some(limits) = &self.limits {
+            doc["limits"] = limits.iter().map(limit_json).collect();
         }
         doc
     }
@@ -265,8 +294,8 @@ pub(crate) fn attr(text: &str) -> String {
     s
 }
 
-/// Write the report in `format` to `path`.
-pub(crate) fn write(report: &Report, format: Format, path: &str) -> io::Result<()> {
+/// Write the report in `format` to `path`; `page`: what only the HTML page shows.
+pub(crate) fn write(report: &Report, page: &Page, format: Format, path: &str) -> io::Result<()> {
     let text = match format {
         Format::Json => {
             let mut t = serde_json::to_string_pretty(&report.json()).map_err(io::Error::other)?;
@@ -274,6 +303,7 @@ pub(crate) fn write(report: &Report, format: Format, path: &str) -> io::Result<(
             t
         }
         Format::Junit => report.junit(),
+        Format::Html => page.html(report),
     };
     std::fs::write(path, text)
 }
@@ -354,6 +384,7 @@ mod tests {
             ],
             errors: Vec::new(),
             power: Vec::new(),
+            limits: None,
             // TC-164-2: new field (LoHuWiKa#164); normal mode, expected text unchanged.
             mode: FastMode::default(),
         };
@@ -377,6 +408,7 @@ mod tests {
                 ("E1013".into(), "z".into()),
             ],
             power: Vec::new(),
+            limits: None,
             mode: FastMode::default(),
         };
         assert_eq!(

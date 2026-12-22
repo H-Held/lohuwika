@@ -35,7 +35,7 @@ Full workflow: [examples/ci/github-workflow.yml](../examples/ci/github-workflow.
 |---|---|---|
 | `netlists` | required | glob, `**` allowed; several separated by spaces |
 | `version` | `latest` | LoHuWiKa release to download, e.g. `0.1.0` |
-| `report-dir` | `lohuwika-reports` | per netlist `<name>.xml` (JUnit), `<name>.json`, `<name>.csv` |
+| `report-dir` | `lohuwika-reports` | per netlist `<name>.xml` (JUnit), `<name>.json`, `<name>.csv`; `<name>` = file name without its last extension |
 | `binary` | empty | path of an `lohuwika` binary; no download |
 
 | Output | Meaning |

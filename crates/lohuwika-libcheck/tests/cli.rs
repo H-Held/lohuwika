@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{describe, run, scratch_dir};
+use common::{describe, library_dir, run, scratch_dir};
 
 const USAGE_HINT: &str = "\n\nRun `lohuwika-libcheck --help` for usage.\n";
 
@@ -270,7 +270,8 @@ fn codes_text_lists_all_codes() {
     );
     assert!(text.contains("W0041  warning pin not used by the model"));
     // TC-109-1: 58 -> 61, LoHuWiKa#109 adds E1370 to E1372 (docs/TEST_CHANGES.md).
-    assert_eq!(text.lines().count(), 61);
+    // TC-177-3: 61 -> 63, LoHuWiKa#177 adds E1471 and E1472.
+    assert_eq!(text.lines().count(), 63);
     assert!(text.contains("E1370  error   inductance rises with current"));
 }
 
@@ -279,8 +280,8 @@ fn codes_json_lists_all_codes() {
     let o = run(&["codes", "--format=json"]);
     assert_eq!(code(&o), Some(0));
     let v: serde_json::Value = serde_json::from_str(&stdout(&o)).expect("valid JSON");
-    // TC-109-1: 58 -> 61 (docs/TEST_CHANGES.md).
-    assert_eq!(v.as_array().map(Vec::len), Some(61));
+    // TC-109-1: 58 -> 61, TC-177-3: 61 -> 63 (docs/TEST_CHANGES.md).
+    assert_eq!(v.as_array().map(Vec::len), Some(63));
     assert_eq!(v[0]["code"], "E0001");
 }
 
@@ -494,4 +495,34 @@ fn merge_identical_part_is_warning_and_fails_with_deny_warnings() {
     assert_eq!(code(&deny), Some(1), "{}", describe(&deny));
     assert!(stderr(&deny).contains("merge: nothing written because of the errors above"));
     assert!(!deny_out.join("library.toml").exists());
+}
+
+/// LoHuWiKa#217 C6, C9: mistakes in a copy of `generic_opamp` name the parameter.
+#[test]
+fn check_names_the_wrong_opamp_parameter() {
+    let part = library_dir().join("parts/generic_opamp.toml");
+    let part = std::fs::read_to_string(part).expect("part file");
+    let dir = scratch_dir("opamp_parameter");
+    std::fs::create_dir_all(&dir).expect("folder");
+    let file = dir.join("generic_opamp.toml");
+    for (old, new, text) in [
+        (
+            "default = 0.5e6",
+            "default = 0",
+            "error[E0033]: `default` (0) of parameter `slew_rate` is outside [1, inf]",
+        ),
+        (
+            "params = { i_out_max",
+            "params = { slewrate = 1, i_out_max",
+            "error[E0075]: unknown parameter `slewrate` in `params` of test `short_circuit_current`",
+        ),
+    ] {
+        assert!(part.contains(old));
+        let changed = part.replacen(old, new, 1);
+        std::fs::write(&file, &changed).expect("write");
+        let o = run(&["check", &file.to_string_lossy()]);
+        assert_eq!(code(&o), Some(1), "{}", describe(&o));
+        assert!(stdout(&o).contains(text), "{}", describe(&o));
+        assert_eq!(std::fs::read_to_string(&file).expect("read"), changed);
+    }
 }

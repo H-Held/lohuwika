@@ -5,7 +5,7 @@ validator, generic parts, load models and guides.
 
 | Path | Content |
 |---|---|
-| [SPEC.md](SPEC.md) | Format specification 0.1 (TOML) |
+| [SPEC.md](SPEC.md) | Format specification 0.2 (TOML) |
 | [schema/](schema/) | JSON Schemas of part files and manifests, for editors and tools |
 | [library.toml](library.toml) | Manifest of the generic library |
 | [parts/](parts/) | Generic standard parts (`generic_*`) |
@@ -66,7 +66,7 @@ yet (roadmap stage 2); reference tests are checked for structure only.
 
 | Group | Parts |
 |---|---|
-| Passive | `generic_resistor`, `generic_capacitor` (features `esr`, `esl`), `generic_inductor` (feature `dcr`) |
+| Passive | `generic_resistor`, `generic_capacitor` (features `esr`, `esl`), `generic_capacitor_electrolytic`, `generic_inductor` (feature `dcr`) |
 | Semiconductors | `generic_diode`, `generic_led`, `generic_zener`, `generic_npn`, `generic_pnp`, `generic_nmos`, `generic_pmos` |
 | Analog and power | `generic_opamp`, `generic_comparator`, `generic_ldo_regulator`, `generic_switch` |
 | Loads | `generic_rgb_led_addressable`, `generic_temp_sensor_1wire`, `generic_fan_4pin`, `generic_motor_dc`, `generic_motor_bldc`, `generic_motor_stepper`, `generic_led_strip`, `generic_load_custom` |

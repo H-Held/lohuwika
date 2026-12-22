@@ -41,8 +41,8 @@ const MIN_SECONDS: f64 = 1.0;
 /// (165): an entry that would load slower than its run took is not stored (R9).
 const LOAD_BYTES_PER_SECOND: f64 = 300e6;
 /// Directives that only choose what is written or measured: not in the key (R4).
-const OUTPUT_ONLY: [&str; 9] = [
-    ".meas", ".measure", ".check", ".save", ".print", ".plot", ".probe", ".width", ".title",
+const OUTPUT_ONLY: [&str; 10] = [
+    ".meas", ".measure", ".check", ".save", ".print", ".plot", ".probe", ".width", ".title", ".fft",
 ];
 
 /// `[simulation]` of the project file `<netlist stem>.lohuwika.toml`.
@@ -513,6 +513,7 @@ pub(crate) fn key_for_file(output: &Output, table: &Table, start: f64) -> bool {
         && output.digits >= 17
         && output.thin.is_none()
         && output.save.is_none()
+        && output.window.is_none()
         && table.kept().is_none()
         && table.rows().next().map_or(true, |r| r[0] >= start)
 }

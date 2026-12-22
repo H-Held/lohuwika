@@ -133,3 +133,32 @@
 | 212 | Generic models with exact target values | done | 2026-12-22 | dev | [SUMMARY](212-generic-model-exact-targets/SUMMARY.md) |
 | 215 | Nightly reference jobs and CI check for silent skips | done | 2026-12-22 | dev | [SUMMARY](215-nightly-reference-jobs/SUMMARY.md) |
 | 214 | Independent cross-check of the 4 golden cases of TC-137-1 | done | 2026-12-22 | dev | [SUMMARY](214-golden-crosscheck-tc137/SUMMARY.md) |
+| 246 | Cleanup after 213, 225, 244, 211, 212 | done | 2026-12-22 | dev | [SUMMARY](246-cleanup/SUMMARY.md) |
+| 069 | CLI calculators `lohuwika calc` | done | 2026-12-22 | dev | [SUMMARY](069-cli-calculators/SUMMARY.md) |
+| 087 | Trace redaction: `Authorization` values and home paths inside other paths | done | 2026-12-22 | dev | [SUMMARY](087-trace-redaction-fixes/SUMMARY.md) |
+| 228 | `cache_min_seconds` counts the cache lookup as run time | done | 2026-12-22 | dev | [SUMMARY](228-cache-min-seconds-lookup-time/SUMMARY.md) |
+| 089 | Layout `--compare`: same value is `same`; numbers in every list and nested list compared; `--detail summary` cuts nested lists | done | 2026-12-22 | dev | [SUMMARY](089-layout-compare-precision-lists/SUMMARY.md) |
+| 090 | Layout `dc`: a via inside a pad joins the layers; count of cells with two nets | done | 2026-12-22 | dev | [SUMMARY](090-dc-via-in-pad/SUMMARY.md) |
+| 093 | Action: report name of a netlist without extension in a dotted directory | done | 2026-12-22 | dev | [SUMMARY](093-action-report-name/SUMMARY.md) |
+| 088 | Trace record of the CLI matches what the command did | done | 2026-12-22 | dev | [SUMMARY](088-trace-cli-record-fields/SUMMARY.md) |
+| 068 | Layout: IPC-2221 trace width check from `layout dc` currents | done | 2026-12-22 | dev | [SUMMARY](068-layout-ipc-check/SUMMARY.md) |
+| 075 | Trace log as HTML page (`lohuwika trace ... --html`) | done | 2026-12-22 | dev | [SUMMARY](075-trace-html-report/SUMMARY.md) |
+| 169 | Transient: Newton fails at t=0 with a current source on a diode string | done | 2026-12-22 | dev | [SUMMARY](169-newton-fail-t0-current-source-diode-string/SUMMARY.md) |
+| 170 | Transient: Newton fails on a hard short on an inductive line | done | 2026-12-22 | dev | [SUMMARY](170-newton-fail-hard-short-inductive-line/SUMMARY.md) |
+| 220 | `.meas` on expressions | done | 2026-12-22 | dev | [SUMMARY](220-meas-expressions/SUMMARY.md) |
+| 247 | Cleanup after 214, 215, 069, 228, 090, 093, 075 | done | 2026-12-22 | dev | [SUMMARY](247-cleanup/SUMMARY.md) |
+| 224 | Transient: step collapse with opamp, 2.5 uH and 50 nF | done | 2026-12-22 | dev | [SUMMARY](224-step-collapse-opamp-lc/SUMMARY.md) |
+| 035 | Layout tool: "Mikado" crossings of straight connections | done | 2026-12-22 | dev | [SUMMARY](035-layout-crossings/SUMMARY.md) |
+| 160 | Transient: PWM into an inductive LED line stops with a step collapse | done | 2026-12-22 | dev | [SUMMARY](160-pwm-inductive-load-step-collapse/SUMMARY.md) |
+| 003 | Find and add missing positive or negative tests | done | 2026-12-22 | dev | [SUMMARY](003-test-pairs/SUMMARY.md) |
+| 248 | Cleanup after 169, 170, 087, 088, 089, 220, 068, 224, 035, 160 | done | 2026-12-22 | dev | [SUMMARY](248-cleanup/SUMMARY.md) |
+| 249 | Trace: home path before a full stop is not shortened | done | 2026-12-22 | dev | [SUMMARY](249-trace-home-full-stop/SUMMARY.md) |
+| 060 | FFT of transient results: spectrum, THD, SNR, SINAD, SFDR, ENOB | done | 2026-12-22 | dev | [SUMMARY](060-fft-analysis/SUMMARY.md) |
+| 111 | More calculators: wire cross-section, shunt, inductor ripple, decoupling | done | 2026-12-22 | dev | [SUMMARY](111-calc-wire-shunt/SUMMARY.md) |
+| 082 | Golden tests from exact Laplace solutions | done | 2026-12-22 | dev | [SUMMARY](082-analytic-golden-tests/SUMMARY.md) |
+| 070 | Part ratings: voltage, current, power limits and violation count | done | 2026-12-22 | dev | [SUMMARY](070-part-ratings-warnings/SUMMARY.md) |
+| 195 | Recording only the signals of the checks, and a time window | done | 2026-12-22 | dev | [SUMMARY](195-record-checks-window/SUMMARY.md) |
+| 199 | `--jobs` limited by the RAM budget, files and timing per run | done | 2026-12-22 | dev | [SUMMARY](199-jobs-ram-and-per-run-files/SUMMARY.md) |
+| 202 | Fast mode: amplitude and frequency of oscillators | done | 2026-12-22 | dev | [SUMMARY](202-fast-mode-oscillator-drift/SUMMARY.md) |
+| 071 | Run report as one HTML page | done | 2026-12-22 | dev | [SUMMARY](071-html-run-report/SUMMARY.md) |
+| 217 | Slew-rate and output current limit of generic_opamp | done | 2026-12-22 | dev | [SUMMARY](217-opamp-slew-output-current/SUMMARY.md) |

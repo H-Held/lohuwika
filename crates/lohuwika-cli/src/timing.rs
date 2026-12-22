@@ -52,10 +52,41 @@ impl Timing {
         self.threads = r.threads;
     }
 
+    /// Add the times and counters of `other`: the sum of many runs (LoHuWiKa#199).
+    pub(crate) fn add(&mut self, other: &Self) {
+        self.read += other.read;
+        self.parse += other.parse;
+        self.plan += other.plan;
+        self.solve += other.solve;
+        self.output += other.output;
+        self.samples += other.samples;
+        self.accepted += other.accepted;
+        self.rejected += other.rejected;
+        self.newton_iterations += other.newton_iterations;
+        self.threads = self.threads.max(other.threads);
+        self.unknowns = self.unknowns.max(other.unknowns);
+        self.spilled += other.spilled;
+        if self.solver.is_empty() {
+            self.solver.clone_from(&other.solver);
+        }
+        self.fallback = self.fallback.or(other.fallback);
+    }
+
     /// The JSON line on `err`.
     pub(crate) fn write(&self, total: Duration, err: &mut dyn Write) {
+        self.write_as(None, total, err);
+    }
+
+    /// [`Timing::write`] with the key `run` (number of a run) or `runs` (their count, for the
+    /// sum) in front.
+    pub(crate) fn write_as(
+        &self,
+        run: Option<(&str, usize)>,
+        total: Duration,
+        err: &mut dyn Write,
+    ) {
         let compute = self.parse + self.plan + self.solve;
-        let json = serde_json::json!({
+        let mut json = serde_json::json!({
             "timing": 1,
             "read_s": self.read.as_secs_f64(),
             "parse_s": self.parse.as_secs_f64(),
@@ -78,6 +109,9 @@ impl Timing {
             "ram_free_bytes": lohuwika_core::sim::circuit::table::free_ram_room(),
             "spilled_bytes": self.spilled,
         });
+        if let Some((key, n)) = run {
+            json[key] = n.into();
+        }
         let _ = writeln!(err, "{json}");
     }
 }

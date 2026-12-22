@@ -89,6 +89,8 @@ pub struct Simulation {
     /// `.meas tran` lines with their `.check` limits, in netlist order (LoHuWiKa#054); see
     /// [`crate::measure::evaluate`].
     pub measures: Vec<crate::measure::Measure>,
+    /// `.fft` lines in netlist order (LoHuWiKa#060).
+    pub ffts: Vec<crate::measure::Fft>,
     /// The netlist has `.op`: DC operating point wanted (LoHuWiKa#061).
     pub op: bool,
     /// The netlist has `.tran`. Without it (only with `.op`) `settings` holds the defaults
@@ -98,12 +100,33 @@ pub struct Simulation {
     pub parts: Option<PartView>,
     /// Library parts with a supply current per power state (LoHuWiKa#106).
     pub power: Vec<crate::parts::power::PowerPart>,
+    /// Limits the library parts declare (LoHuWiKa#177), for [`crate::parts::LimitCheck`].
+    pub limits: Vec<crate::parts::PartLimit>,
     /// `.save` signals as written (`v(out)`, `i(l1)`, lower case) with their line
     /// (LoHuWiKa#165); empty: all columns.
     pub save: Vec<(String, crate::netlist::SourceLoc)>,
+    /// Nets and resistance of the resistors, for `i(<resistor>)`.
+    pub(crate) resistors: measure::Resistors,
 }
 
 impl Simulation {
+    /// Names of the result columns the user sees, and for each its column in a solver row
+    /// (`0` is the time) (LoHuWiKa#195).
+    #[must_use]
+    pub fn shown_columns(&self) -> (SimResult, Vec<usize>) {
+        let (nodes, currents) = (self.circuit.node_names(), self.circuit.current_names());
+        if let Some(view) = &self.parts {
+            return view.columns(nodes, &currents);
+        }
+        let from = (0..nodes.len() + currents.len()).collect();
+        let names = SimResult {
+            nodes: nodes.to_vec(),
+            currents,
+            ..SimResult::default()
+        };
+        (names, from)
+    }
+
     /// The solver result with the columns the user sees; `r` itself without library parts.
     #[must_use]
     pub fn shown<'a>(&self, r: &'a SimResult) -> Cow<'a, SimResult> {
@@ -152,17 +175,19 @@ pub(crate) fn build(
             warnings: Vec::new(),
             notices: Vec::new(),
             measures: Vec::new(),
+            ffts: Vec::new(),
             op: false,
             transient: false,
             parts: None,
             power: Vec::new(),
+            limits: Vec::new(),
             save: Vec::new(),
+            resistors: measure::Resistors::new(),
         },
         tran: Tran::default(),
         given: directives::Given::default(),
         ic: Vec::new(),
         nets: NetGraph::default(),
-        resistors: measure::Resistors::new(),
     }
     .run(library)
 }
@@ -178,8 +203,6 @@ pub(crate) struct Importer<'a> {
     /// `.ic` entries: net, voltage and the location of the `.ic` line.
     pub(super) ic: Vec<directives::InitialCondition>,
     pub(super) nets: NetGraph,
-    /// Resistors by name, for `i(<resistor>)` in `.meas`.
-    pub(super) resistors: measure::Resistors,
 }
 
 impl Importer<'_> {
@@ -221,9 +244,11 @@ impl Importer<'_> {
             uic: self.tran.uic,
             meters: std::collections::BTreeMap::new(),
             power: Vec::new(),
+            limits: Vec::new(),
         };
         builder.add(plan).map_err(BuildError::Parts)?;
         self.sim.power = builder.power;
+        self.sim.limits = builder.limits;
         self.sim.parts = Some(PartView::new(plan, &self.sim.circuit));
         self.sim
             .warnings

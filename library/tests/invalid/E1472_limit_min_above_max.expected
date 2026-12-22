@@ -1,0 +1,4 @@
+code: E1472
+message: generic_lim_test: limit 'v_max': min must not be above max
+file: tests/invalid/E1472_limit_min_above_max.toml
+line: 38
