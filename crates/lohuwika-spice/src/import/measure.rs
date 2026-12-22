@@ -13,6 +13,7 @@ use crate::measure::{
     POINTS,
 };
 use crate::netlist::{Directive, SourceLoc};
+use crate::pins::{pin_signal, PinError};
 
 /// A resistor by name: nets and resistance, for `i(<resistor>)`.
 pub(crate) type Resistors = HashMap<String, (String, String, f64)>;
@@ -296,6 +297,56 @@ impl super::Simulation {
         Some(Probe::Resistor(node(a)?, node(b)?, *ohms))
     }
 
+    /// Make the current `i(<instance>.<pin>)` into a pin a result column (LoHuWiKa#219); other
+    /// signals and columns that exist change nothing. Call it before the run. The equations
+    /// stay as they are: all other columns keep their bits.
+    ///
+    /// ```
+    /// use lohuwika_spice::import::{build_simulation, ImportOptions};
+    /// use lohuwika_spice::netlist::{flatten, read_spice_text, FlattenOptions, ReadOptions};
+    ///
+    /// let deck = read_spice_text(
+    ///     "t\n.subckt two p n\nR1 p n 1k\nR2 p n 1k\n.ends\nV1 a 0 DC 2\nX1 a 0 two\n.tran 1u 1m\n",
+    ///     ".",
+    ///     "m.cir",
+    ///     &ReadOptions::default(),
+    /// );
+    /// let mut sim =
+    ///     build_simulation(&flatten(&deck, &FlattenOptions::default()), &ImportOptions::default())
+    ///         .expect("valid netlist");
+    /// sim.add_pin_current("i(x1.p)").expect("pin of X1");
+    /// assert_eq!(sim.circuit.current_names(), ["i(v1)", "i(x1.p)"]);
+    /// let e = sim.add_pin_current("i(x1.q)").unwrap_err();
+    /// assert_eq!(e.to_string(), "E0521: instance x1 has no pin q");
+    /// ```
+    ///
+    /// # Errors
+    /// No such instance (E0520) or pin (E0521), or a pin without a defined current (E0522).
+    pub fn add_pin_current(&mut self, signal: &str) -> std::result::Result<(), PinError> {
+        let text: String = signal.to_ascii_lowercase().split_whitespace().collect();
+        let Some(name) = pin_signal(&text) else {
+            return Ok(());
+        };
+        let currents = self.circuit.current_names();
+        if currents.iter().any(|c| c.eq_ignore_ascii_case(&text)) {
+            return Ok(());
+        }
+        let terminals = self.pins.terminals(name)?;
+        self.circuit
+            .probe_terminals(&text, &terminals)
+            .map_err(|e| PinError {
+                code: "E0521",
+                message: e.message().to_owned(),
+            })
+    }
+
+    /// Names of the pin currents that are result columns, see
+    /// [`add_pin_current`](Self::add_pin_current).
+    #[must_use]
+    pub fn pin_columns(&self) -> Vec<String> {
+        self.circuit.terminal_probes().map(str::to_owned).collect()
+    }
+
     /// The signal `v(<net>)`, `v(<a>,<b>)` or `i(<element>)`, also the current of a resistor and
     /// the columns of library parts; `None`: no such signal (LoHuWiKa#071).
     ///
@@ -433,6 +484,28 @@ impl Importer<'_> {
                 setup,
                 loc: d.loc.clone(),
             });
+        }
+        Ok(())
+    }
+
+    /// Pin currents named by `.save`, `.probe`, `.meas` and `.fft` as result columns.
+    pub(super) fn pin_currents(&mut self) -> Result<()> {
+        let mut wanted = std::mem::take(&mut self.probes);
+        wanted.extend(self.sim.save.iter().cloned());
+        for m in &mut self.sim.measures {
+            let texts = m.spec.signals_mut().into_iter().map(|s| s.text.clone());
+            wanted.extend(texts.map(|text| (text, m.loc.clone())));
+        }
+        wanted.extend(
+            self.sim
+                .ffts
+                .iter()
+                .map(|f| (f.sig.text.clone(), f.loc.clone())),
+        );
+        for (signal, loc) in wanted {
+            if let Err(e) = self.sim.add_pin_current(&signal) {
+                return fail(&loc, e.to_string());
+            }
         }
         Ok(())
     }

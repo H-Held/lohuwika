@@ -12,6 +12,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
   `Footprint::value`, `Footprint::net_ties` ([docs/layout/kelvin.md](docs/layout/kelvin.md),
   LoHuWiKa#085). (Y)
+- Signal `i(<instance>.<pin>)`: the current into a pin of a subcircuit or library part, in `.meas`,
+  `.check`, `.fft`, `.save`, `--save`, `--report-signals` and the new line `.probe`. No 0 V source
+  needed, all other columns stay the same. New errors E0520, E0521, E0522. New in the crates:
+  `Circuit::probe_terminals`, `Simulation::add_pin_current`, `pins`
+  ([docs/api/measurements.md](docs/api/measurements.md#pin-currents), LoHuWiKa#219). (Y)
 - `generic_opamp` 0.2.0: features `slew_limit` (`slew_rate`) and `current_limit` (`i_out_max`), both off
   by default ([docs/api/library.md](docs/api/library.md#operational-amplifier), LoHuWiKa#217). (Y)
 - Library parts know the range in which they work: `[[limits]]` in the part file with effect

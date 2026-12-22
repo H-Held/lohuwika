@@ -31,6 +31,7 @@ pub mod drive;
 pub mod interference;
 pub mod load;
 pub mod pack;
+mod pin_current;
 pub mod ratings;
 pub mod settings;
 mod spill;
@@ -51,6 +52,7 @@ pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
 pub use interference::{Dip, Harmonic, Interference};
 pub use load::{LoadPeak, LoadSegment, PeakShape};
+pub use pin_current::Terminal;
 pub use ratings::{Limits, Quantity, RatingCheck, Violation};
 pub use settings::{
     BjtParams, DiodeParams, Fast, GateDriver, LedCurve, LteMethod, Method, Settings, FAST_LEVELS,
@@ -259,6 +261,8 @@ pub struct Circuit {
     pub(crate) op_retry: bool,
     /// Limits of devices and parts (LoHuWiKa#070); the solver does not read them.
     pub(crate) ratings: Vec<ratings::Rating>,
+    /// Pin currents, columns after the other currents (LoHuWiKa#219).
+    pub(crate) pins: Vec<pin_current::PinProbe>,
 }
 
 /// Source of [`Circuit`] ids.
@@ -315,6 +319,7 @@ impl Circuit {
             meter_nodes: Vec::new(),
             op_retry: false,
             ratings: Vec::new(),
+            pins: Vec::new(),
         }
     }
 
@@ -1707,6 +1712,8 @@ impl Circuit {
                     .cloned()
                     .zip(sample.volts[1..].iter().copied())
                     .collect();
+                let pins = sample.amps[sample.amps.len() - self.pins.len()..].iter();
+                let pins = pins.copied();
                 let currents = self
                     .devices
                     .iter()
@@ -1714,6 +1721,7 @@ impl Circuit {
                     .zip(sample.amps.iter().copied())
                     .filter(|(d, _)| d.kind() == Kind::V)
                     .map(|(d, a)| (d.probe.clone(), a))
+                    .chain(self.pins.iter().map(|p| p.name.clone()).zip(pins))
                     .collect();
                 Ok(OpOutcome::Converged(OperatingPoint {
                     voltages,
@@ -1753,6 +1761,7 @@ impl Circuit {
             .iter()
             .filter(|d| d.is_probed())
             .map(|d| d.probe.clone())
+            .chain(self.pins.iter().map(|p| p.name.clone()))
             .collect()
     }
 

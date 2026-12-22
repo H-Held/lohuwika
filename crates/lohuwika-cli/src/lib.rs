@@ -1129,6 +1129,22 @@ pub(crate) fn print_warnings(err: &mut dyn Write, prefix: &str, warnings: &str) 
     }
 }
 
+/// Make the pin currents `i(<instance>.<pin>)` in `signals` result columns (LoHuWiKa#219).
+/// The error goes to `err`; other unknown signals are found later.
+pub(crate) fn add_pin_currents(
+    simulation: &mut lohuwika_spice::import::Simulation,
+    signals: &[String],
+    err: &mut dyn Write,
+) -> Result<(), RunOutcome> {
+    for s in signals {
+        if let Err(e) = simulation.add_pin_current(s) {
+            let _ = writeln!(err, "lohuwika: error {e}");
+            return Err(RunOutcome::error(e.code, e.message));
+        }
+    }
+    Ok(())
+}
+
 /// Read, import and simulate `netlist`; CSV to `out` or `output`, table to `err`.
 #[allow(clippy::too_many_arguments)]
 fn simulate(
@@ -1172,6 +1188,12 @@ fn simulate(
         Ok(s) => s,
         Err(failed) => return failed,
     };
+    let shown = page.wanted.clone().unwrap_or_default();
+    for signals in [&written.save, &shown] {
+        if let Err(failed) = add_pin_currents(&mut simulation, signals, err) {
+            return failed;
+        }
+    }
     simulation.settings.max_steps = max_steps;
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
