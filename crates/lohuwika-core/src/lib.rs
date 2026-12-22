@@ -7,6 +7,7 @@
 
 pub mod comm;
 pub mod dual;
+pub mod emi;
 pub mod error;
 pub mod ext;
 pub mod firmware;
