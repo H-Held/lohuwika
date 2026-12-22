@@ -1,10 +1,10 @@
 # 199 - `--jobs` limited by the RAM budget, files and timing per run
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (scheduler, file names)
 - Task: none
 - Requested by: Dennis (2026-12-18, performance order: resources, recording, parallel runs)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/199-jobs-ram-and-per-run-files
 - Merge into: dev

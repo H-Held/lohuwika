@@ -1,10 +1,10 @@
 # 177 - Parts report use outside their defined range (damage, malfunction) as an error
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (part format, check in the time loop, start-up without false alarms)
 - Task: LIB-03, ENG-15 (part: limits declared by the part, no derating)
 - Requested by: Lucas
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/177-part-limit-errors
 - Merge into: dev
