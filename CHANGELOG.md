@@ -7,6 +7,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `docs/TEST_PAIRS.md`: positive and negative test of every feature, command, option and code,
+  checked in every test run (LoHuWiKa#003). (Z)
 - `lohuwika trace stats|compare --html <file>`: the report as one HTML page with tables and bars.
   New in the crate: `lohuwika_trace::html` (LoHuWiKa#075). (Y)
 - `lohuwika calc`: design calculators without a netlist (LoHuWiKa#069): `trace-width` and `via`
