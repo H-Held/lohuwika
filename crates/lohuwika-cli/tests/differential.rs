@@ -8,8 +8,8 @@
 //! LOHUWIKA_CPP=/path/to/engine/lohuwika.exe cargo test -p lohuwika-cli --test differential -- --ignored
 //! ```
 //!
-//! Inputs: every `.cir` file of the repository and the malformed netlists of
-//! `tests/malformed`, each in `run` (adaptive) and `run --fixed-step`. Every case runs in the
+//! Inputs: the `run` lines of `differential_inputs.txt` (LoHuWiKa#215: the C++ tool of commit
+//! 759ab38 does not know newer features), each in `run` (adaptive) and `run --fixed-step`. Every case runs in the
 //! netlist's directory with the basename on the command line (the convention of the golden
 //! files). The C++ tool writes CRLF on Windows; its output is compared after CRLF is turned into
 //! LF. Standard output, standard error and exit code must be identical.
@@ -22,10 +22,81 @@ use std::process::Command;
 
 use support::MALFORMED;
 
-/// Inputs on which the C++ tool does not finish: `std::stod` throws `std::out_of_range`
-/// for `1e400`, the exception is not caught and the process terminates (exit 127). The Rust
-/// tool reports `invalid number`; the case is checked on its own, not compared.
-const CPP_ABORTS: [&str; 1] = ["huge_number.cir"];
+/// Path of the input list.
+const INPUTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/differential_inputs.txt");
+
+/// Input list: netlists to compare and left out ones with their reason.
+#[derive(Debug, PartialEq, Eq)]
+struct Inputs {
+    run: Vec<String>,
+    skip: Vec<(String, String)>,
+}
+
+/// Parse the input list; an unknown line or a `skip` without a reason is an error.
+fn parse_inputs(text: &str) -> Result<Inputs, String> {
+    let mut inputs = Inputs {
+        run: Vec::new(),
+        skip: Vec::new(),
+    };
+    for (n, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(path) = line.strip_prefix("run ") {
+            inputs.run.push(path.trim().to_owned());
+        } else if let Some((path, reason)) =
+            line.strip_prefix("skip ").and_then(|l| l.split_once('|'))
+        {
+            if reason.trim().is_empty() {
+                return Err(format!("line {}: skip without a reason", n + 1));
+            }
+            inputs
+                .skip
+                .push((path.trim().to_owned(), reason.trim().to_owned()));
+        } else {
+            return Err(format!("line {}: not `run` or `skip`: {line}", n + 1));
+        }
+    }
+    Ok(inputs)
+}
+
+/// The committed list.
+fn inputs() -> Inputs {
+    parse_inputs(&fs::read_to_string(INPUTS).expect("input list")).expect("valid input list")
+}
+
+/// Repository root.
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// Lists only netlists that exist, at least 30, none twice; every left out one has a reason.
+#[test]
+fn input_list_is_valid() {
+    let list = inputs();
+    assert!(list.run.len() >= 30, "{} netlists listed", list.run.len());
+    let mut all: Vec<&String> = list.run.iter().collect();
+    all.extend(list.skip.iter().map(|(p, _)| p));
+    for path in &all {
+        assert!(root().join(path).exists(), "no such input: {path}");
+    }
+    let count = all.len();
+    all.sort();
+    all.dedup();
+    assert_eq!(all.len(), count, "input listed twice");
+}
+
+#[test]
+fn input_list_errors_are_found() {
+    let err = |text: &str| parse_inputs(text).expect_err("invalid list accepted");
+    assert_eq!(
+        err("run a.cir\nskip b.cir |  "),
+        "line 2: skip without a reason"
+    );
+    assert_eq!(err("skip b.cir"), "line 1: not `run` or `skip`: skip b.cir");
+    assert_eq!(err("c.cir"), "line 1: not `run` or `skip`: c.cir");
+}
 
 /// Every `.cir` file under `dir`, recursively, skipping build and VCS directories.
 fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -110,16 +181,19 @@ fn rust_cli_matches_cpp_cli_on_all_netlists() {
     let cpp = PathBuf::from(cpp);
     let rust = PathBuf::from(env!("CARGO_BIN_EXE_lohuwika"));
 
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut files = Vec::new();
-    collect(&root, &mut files);
-    files.sort();
-    files.dedup();
-    assert!(
-        files.len() >= 30,
-        "expected the repository netlists, found {}",
-        files.len()
-    );
+    let list = inputs();
+    let files: Vec<PathBuf> = list.run.iter().map(|p| root().join(p)).collect();
+    let mut found = Vec::new();
+    collect(&root(), &mut found);
+    for file in &found {
+        let rel = file.strip_prefix(root()).expect("below the root");
+        let rel = rel.to_string_lossy().replace('\\', "/");
+        let skipped =
+            |(p, _): &(String, String)| *p == rel || (p.ends_with('/') && rel.starts_with(p));
+        if !list.run.contains(&rel) && !list.skip.iter().any(skipped) {
+            println!("not in differential_inputs.txt: {rel}");
+        }
+    }
 
     let mut cases = 0;
     let mut differences = Vec::new();
@@ -131,9 +205,6 @@ fn rust_cli_matches_cpp_cli_on_all_netlists() {
             .expect("file name")
             .to_string_lossy()
             .into_owned();
-        if CPP_ABORTS.contains(&name.as_str()) {
-            continue;
-        }
         for args in [
             vec!["run", name.as_str()],
             vec!["run", name.as_str(), "--fixed-step"],
@@ -186,6 +257,8 @@ fn rust_cli_matches_cpp_cli_on_all_netlists() {
     );
 }
 
+/// `std::stod` throws `std::out_of_range` for `1e400` in the C++ tool, the exception is not
+/// caught and the process terminates. The Rust tool reports `invalid number`.
 #[test]
 #[ignore = "needs the C++ lohuwika binary in LOHUWIKA_CPP"]
 fn known_cpp_abort_is_reported_as_an_error_by_rust() {

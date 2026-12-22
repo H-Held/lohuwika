@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# Copyright 2026 The LoHuWiKa Authors
+#
+# Nightly reference jobs (LoHuWiKa#215): differential tests against the C++ reference of
+# commit 759ab38 and the KiCad DRC acceptance tests, without path filter. See
+# docs/TESTING.md, "Nightly jobs".
+name: nightly
+
+# Schedules run the workflow file of the default branch (`main`). The scheduled run tests
+# `dev`, the integration branch; a manual run tests the branch it is started on.
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: "1.100.0"
+  # Last commit with the C++ engine and validator (engine-golden/README.md).
+  CPP_REFERENCE: 759ab381a12420819ce2c802605e0c0095c946d1
+
+jobs:
+  differential:
+    name: differential tests against the C++ reference (759ab38)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
+      - name: Install Rust
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends cmake ninja-build g++
+      - name: Cache the C++ reference binaries
+        id: cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: target/cpp-reference/bin
+          key: cpp-reference-${{ env.CPP_REFERENCE }}-${{ runner.os }}-${{ hashFiles('scripts/cpp-reference.sh', 'engine-golden/gen/**', 'crates/lohuwika-math/**') }}
+      - name: Build the C++ reference
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: scripts/cpp-reference.sh target/cpp-reference
+      - name: Check the reference commit
+        run: |
+          echo "C++ reference commit: $(cat target/cpp-reference/bin/COMMIT)"
+          [ "$(cat target/cpp-reference/bin/COMMIT)" = "$CPP_REFERENCE" ] ||
+            { echo "error: C++ reference is not $CPP_REFERENCE"; exit 1; }
+      - name: Differential test of the CLI
+        env:
+          LOHUWIKA_CPP: ${{ github.workspace }}/target/cpp-reference/bin/lohuwika
+        run: cargo test -p lohuwika-cli --release --locked --test differential -- --ignored
+      - name: Differential test of the library validator
+        env:
+          LOHUWIKA_LIBCHECK_CPP: ${{ github.workspace }}/target/cpp-reference/bin/lohuwika-libcheck
+        run: cargo test -p lohuwika-libcheck --release --locked --test differential -- --ignored
+
+  kicad-drc:
+    name: route acceptance with kicad-cli (KiCad 10)
+    # Same steps as kicad-drc.yml, which runs only on changes in crates/lohuwika-route/.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
+      - name: Install KiCad 10
+        run: |
+          sudo add-apt-repository --yes ppa:kicad/kicad-10.0-releases
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends kicad
+          kicad-cli version
+          kicad-cli version | grep -q '^10\.' || { echo "error: kicad-cli is not KiCad 10"; exit 1; }
+      - name: Install Rust
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      - name: KiCad DRC of the routed reference boards
+        run: cargo test -p lohuwika-route --release --locked --test kicad_drc -- --ignored

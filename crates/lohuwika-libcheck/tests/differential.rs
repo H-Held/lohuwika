@@ -5,7 +5,8 @@
 //!   LOHUWIKA_LIBCHECK_CPP=<path to lohuwika-libcheck.exe> \
 //!     cargo test -p lohuwika-libcheck --test differential -- --ignored --nocapture
 //!
-//! Every fixture of library/tests is checked in text and JSON mode, with and
+//! Every fixture of library/tests, except the lines of `differential_skip.txt`
+//! (LoHuWiKa#215), is checked in text and JSON mode, with and
 //! without --deny-warnings; stdout, stderr and the exit code must match byte
 //! by byte. Merge outputs (library.toml, MERGE_REPORT.json and the copied
 //! parts) must match too.
@@ -132,6 +133,40 @@ fn fixture_args() -> Vec<(String, Vec<String>)> {
     cases
 }
 
+/// Left out cases: fixture path below library/tests or case label, and the reason.
+fn skipped() -> Vec<(String, String)> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/differential_skip.txt");
+    let text = std::fs::read_to_string(path).expect("skip list");
+    text.lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|l| {
+            let (case, reason) = l.split_once('|').expect("`<case> | <reason>`");
+            (case.trim().to_owned(), reason.trim().to_owned())
+        })
+        .collect()
+}
+
+/// True when `case` names this run: its label or its fixture file.
+fn names(case: &str, label: &str, args: &[String]) -> bool {
+    case == label || args.last() == Some(&format!("tests/{case}"))
+}
+
+/// Every left out case exists and has a reason; most cases stay in.
+#[test]
+fn skip_list_is_valid() {
+    let (cases, skip) = (fixture_args(), skipped());
+    for (case, reason) in &skip {
+        assert!(!reason.is_empty(), "{case}: no reason");
+        assert!(
+            cases.iter().any(|(l, a)| names(case, l, a)),
+            "no such case: {case}"
+        );
+    }
+    let left_out = |(l, a): &&(String, Vec<String>)| skip.iter().any(|(c, _)| names(c, l, a));
+    let out = cases.iter().filter(left_out).count();
+    assert!(out * 4 < cases.len(), "{out} of {} left out", cases.len());
+}
+
 #[test]
 #[ignore = "needs LOHUWIKA_LIBCHECK_CPP (path to the C++ lohuwika-libcheck)"]
 fn differential_against_cpp_reference() {
@@ -141,7 +176,11 @@ fn differential_against_cpp_reference() {
     let rust = common::tool();
     let mut compared = 0usize;
     let mut differences: Vec<String> = Vec::new();
+    let skip = skipped();
     for (label, args) in fixture_args() {
+        if skip.iter().any(|(case, _)| names(case, &label, &args)) {
+            continue;
+        }
         let c = run_tool(&cpp, &args);
         let r = run_tool(rust, &args);
         compared += 1;
