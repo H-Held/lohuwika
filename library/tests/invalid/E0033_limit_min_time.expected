@@ -1,0 +1,4 @@
+code: E0033
+message: `min_time` of limit `v_max` is negative
+file: tests/invalid/E0033_limit_min_time.toml
+line: 38

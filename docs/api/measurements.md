@@ -50,7 +50,8 @@ with LoHuWiKa#065 and LoHuWiKa#064).
 Function names for search: `max`, `min`, `avg`, `rms`, `pp`, `integ`, `find`,
 `trig`, `duty`, `i_step`, `i_peak`, `thd`, `snr`, `sinad`, `sfdr`, `enob`.
 
-- Signals: `v(<net>)`, `v(<a>,<b>)` (= `v(a) − v(b)`), `i(<element>)`.
+- Signals: `v(<net>)`, `v(<a>,<b>)` (= `v(a) − v(b)`), `i(<element>)`,
+  `i(<instance>.<pin>)` ([pin currents](#pin-currents)).
   Currents: the currents of the CSV (voltage sources, inductors, B sources,
   LEDs, supply of parts with [power states](power.md)) and resistors (`(v(a) − v(b)) / R`). Other currents (e.g. of a
   capacitor) are E1000.
@@ -100,6 +101,31 @@ r_dc  | 1000        | Ohm  | -   | -   | -
   E0530, no table, exit 1. Choose `from` and `to` so that the divisor is not 0. With `--mc` and
   `--wc` such a run counts as undefined.
 - `trig`/`targ`, `duty`, `i_step`, `i_peak` and the figures of the spectrum take only a signal.
+
+## Pin currents
+
+`i(<instance>.<pin>)` is the current into a pin of a subcircuit (`X`) or of a
+[library part](library.md), positive into the part. Pin: name in `.subckt` or in the part.
+Instances inside instances: `i(x1.x2.p)`.
+
+```text
+.probe i(x1.vcc)
+.meas tran i_max max i(x1.vcc)
+.check i_max max=0.1
+```
+
+- `.probe i(<instance>.<pin>) ...` adds a column to the CSV. `.meas`, `.fft`, `.save`, `--save`
+  and `--report-signals` add the column of their signal too. The column is after the other
+  currents.
+- Nothing is added to the circuit: all other columns keep their bytes. The value is that of a
+  0 V source in series with the pin, to 1e-9 relative and 1e-12 A. Large capacitances at very
+  short steps (100 uF at 35 ns) reach the rounding limit of both.
+- The sum over all pins of an instance is 0, except: the instance uses node `0` inside, or a
+  net of it is used outside. At t = 0 the operating point has 1 pS from every node to ground.
+- Name used twice: `i(x1.l1)` is the element `L1` of a library part, not its pin `l1`.
+- A pin that is one node with another pin or ground inside a library part has no defined
+  current: E0522.
+- Not in `lohuwika test` files and not in the expression of an element (`B`, `E`, `G`).
 
 ## `.check`
 
@@ -160,6 +186,9 @@ Netlist errors stop before the simulation; format
 
 | Code | Text |
 |---|---|
+| E0520 | `unknown instance in i(): <instance>` |
+| E0521 | `instance <instance> has no pin <pin>` |
+| E0522 | `pin <pin> of instance <instance> is one node with another pin or ground inside the part: its current is not defined` |
 | E0530 | `error E0530: .meas <name>: division by zero at t=<s>`; with `.step`: `error E0530: step <k>: .meas ...` (after the run, exit 1, no table) |
 | E1000 | `.meas <name>: unknown signal '<signal>'` |
 | E1001 | `error E1001: <n> of <m> checks failed` (last line, exit 3) |

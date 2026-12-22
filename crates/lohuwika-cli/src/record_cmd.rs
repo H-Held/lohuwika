@@ -8,11 +8,11 @@
 use std::io::Write;
 use std::time::Instant;
 
-use lohuwika_core::sim::circuit::{RatingCheck, RowSink, Streamed, Table, Violation};
+use lohuwika_core::sim::circuit::{RowSink, Streamed, Table};
 use lohuwika_spice::import::Simulation;
 use lohuwika_spice::measure::{Outcome, Stream};
 
-use crate::ratings_cmd::{self, Ratings};
+use crate::ratings_cmd::{Check, Found, Ratings};
 use crate::{
     csv, measure_cmd, print_warnings, report, save_columns, simulation_failed, timing, FastMode,
     RunOutcome,
@@ -178,7 +178,7 @@ pub(crate) fn streams(simulation: &Simulation, err: &mut dyn Write) -> bool {
 /// the waveform.
 struct Sink<'a> {
     stream: Stream,
-    ratings: Option<RatingCheck<'a>>,
+    ratings: Option<Check<'a>>,
     rows: usize,
     kept: Option<(&'a Kept, Table)>,
     max_ram: Option<u64>,
@@ -231,8 +231,8 @@ impl RowSink for Sink<'_> {
 pub(crate) struct Measured {
     pub ran: Streamed,
     pub outcomes: Vec<Outcome>,
-    /// Exceeded limits; `None`: not checked.
-    pub violations: Option<Vec<Violation>>,
+    /// Exceeded limits.
+    pub violations: Found,
     /// Rows the run gave (`--timing`).
     pub rows: usize,
     /// The chosen part of the waveform.
@@ -256,8 +256,8 @@ pub(crate) enum Failed {
     /// A measurement needs the whole run (E1073): code and text for the report, line for
     /// standard error.
     Refused((String, String), String),
-    /// The simulation stopped.
-    Run(lohuwika_core::Error),
+    /// The simulation stopped; what it exceeded until then.
+    Run(lohuwika_core::Error, Found),
 }
 
 /// Run `simulation` with every row going to the measurements and the ratings; `warning` gets the
@@ -276,7 +276,7 @@ pub(crate) fn run(
     let max_ram = simulation.settings.max_ram;
     let mut sink = Sink {
         stream,
-        ratings: ratings.check(&simulation.circuit),
+        ratings: ratings.check(simulation),
         rows: 0,
         kept: kept.map(|k| (k, Table::keeping(k.columns.clone(), max_ram))),
         max_ram,
@@ -292,17 +292,21 @@ pub(crate) fn run(
     };
     let ran = simulation
         .circuit
-        .run_stream(&simulation.settings, warning, &mut sink)
-        .map_err(Failed::Run)?;
+        .run_stream(&simulation.settings, warning, &mut sink);
+    let violations = sink.ratings.map(Check::finish).unwrap_or_default();
+    let ran = match ran {
+        Ok(r) => r,
+        Err(e) => return Err(Failed::Run(e, violations)),
+    };
     let table = sink.kept.map(|(_, t)| t);
-    if let Some(t) = &table {
-        t.room().map_err(Failed::Run)?;
+    if let Some(Err(e)) = table.as_ref().map(Table::room) {
+        return Err(Failed::Run(e, violations));
     }
     Ok(Measured {
         table,
         ran,
         outcomes: sink.stream.finish(),
-        violations: sink.ratings.map(RatingCheck::finish),
+        violations,
         rows: sink.rows,
     })
 }
@@ -332,7 +336,10 @@ pub(crate) fn simulate(
             let _ = writeln!(err, "{line}");
             return RunOutcome::failed(vec![code]);
         }
-        Err(Failed::Run(e)) => return simulation_failed(err, netlist, &e),
+        Err(Failed::Run(e, found)) => {
+            ratings.limit_lines(&found.limits.unwrap_or_default(), err);
+            return simulation_failed(err, netlist, &e);
+        }
     };
     mode.ran(m.ran.fast, m.ran.fallback, err);
     m.time(begin, timing);
@@ -344,13 +351,13 @@ pub(crate) fn simulate(
     }
     let (code, outcomes) = measure_cmd::report_outcomes(m.outcomes, err);
     let mut errors = measure_cmd::errors(code, &outcomes);
-    let count = ratings_cmd::report(m.violations.as_deref(), err);
-    let code = ratings.verdict(count, code, &mut errors, err);
+    let code = ratings.conclude(&m.violations, code, &mut errors, err);
     RunOutcome {
         code,
         outcomes,
         errors,
         power: Vec::new(),
+        limits: m.violations.limits,
     }
 }
 

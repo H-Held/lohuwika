@@ -100,11 +100,15 @@ pub struct Simulation {
     pub parts: Option<PartView>,
     /// Library parts with a supply current per power state (LoHuWiKa#106).
     pub power: Vec<crate::parts::power::PowerPart>,
+    /// Limits the library parts declare (LoHuWiKa#177), for [`crate::parts::LimitCheck`].
+    pub limits: Vec<crate::parts::PartLimit>,
     /// `.save` signals as written (`v(out)`, `i(l1)`, lower case) with their line
     /// (LoHuWiKa#165); empty: all columns.
     pub save: Vec<(String, crate::netlist::SourceLoc)>,
     /// Nets and resistance of the resistors, for `i(<resistor>)`.
     pub(crate) resistors: measure::Resistors,
+    /// Pins of all instances, for `i(<instance>.<pin>)` (LoHuWiKa#219).
+    pub(crate) pins: crate::pins::Pins,
 }
 
 impl Simulation {
@@ -178,13 +182,16 @@ pub(crate) fn build(
             transient: false,
             parts: None,
             power: Vec::new(),
+            limits: Vec::new(),
             save: Vec::new(),
             resistors: measure::Resistors::new(),
+            pins: netlist.pins.clone(),
         },
         tran: Tran::default(),
         given: directives::Given::default(),
         ic: Vec::new(),
         nets: NetGraph::default(),
+        probes: Vec::new(),
     }
     .run(library)
 }
@@ -200,6 +207,8 @@ pub(crate) struct Importer<'a> {
     /// `.ic` entries: net, voltage and the location of the `.ic` line.
     pub(super) ic: Vec<directives::InitialCondition>,
     pub(super) nets: NetGraph,
+    /// Signals of `.probe`.
+    pub(super) probes: Vec<(String, crate::netlist::SourceLoc)>,
 }
 
 impl Importer<'_> {
@@ -208,10 +217,13 @@ impl Importer<'_> {
         self.directives()?;
         let net = self.net;
         let plan = match library {
-            Some(library) if !net.parts.is_empty() => Some(parts::plan(&net.parts, library)?),
+            Some(library) if !net.parts.is_empty() => {
+                Some(parts::plan(&net.parts, library, &mut self.sim.pins)?)
+            }
             _ => None,
         };
         if let Some(plan) = &plan {
+            self.sim.pins.join(&plan.shorts);
             parts::join(plan, &mut self.sim.circuit, &mut self.nets)
                 .map_err(|e| BuildError::Parts(vec![e]))?;
         }
@@ -223,6 +235,7 @@ impl Importer<'_> {
             self.parts(plan)?;
         }
         self.nets.check_floating()?;
+        self.pin_currents()?;
         self.resolve_measurements()?;
         self.apply_initial_conditions()?;
         self.sim.start = self.tran.start;
@@ -238,12 +251,15 @@ impl Importer<'_> {
         let mut builder = parts::Builder {
             circuit: &mut self.sim.circuit,
             nets: &mut self.nets,
+            pins: &mut self.sim.pins,
             uic: self.tran.uic,
             meters: std::collections::BTreeMap::new(),
             power: Vec::new(),
+            limits: Vec::new(),
         };
         builder.add(plan).map_err(BuildError::Parts)?;
         self.sim.power = builder.power;
+        self.sim.limits = builder.limits;
         self.sim.parts = Some(PartView::new(plan, &self.sim.circuit));
         self.sim
             .warnings
