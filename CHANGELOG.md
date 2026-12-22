@@ -167,6 +167,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Trace log: texts starting with `Authorization` are redacted (before: never); the home path is
+  no longer cut out of a longer path (`/tmp/home/al/x`), and is shortened before a line
+  break too (LoHuWiKa#087). (Z)
 - `lohuwika layout --compare`: an unchanged board gives trend `same` and `delta` 0 for every
   value; the numbers of `hotspots` in `field` are compared too, by position; pads with the
   same number pair in their order. `--detail summary` cuts lists at any depth

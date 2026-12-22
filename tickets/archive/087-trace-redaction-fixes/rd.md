@@ -1,10 +1,10 @@
 # 087 - Trace redaction: `Authorization` values and home paths inside other paths
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (two string functions, tests)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 084)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/087-trace-redaction-fixes
 - Merge into: dev
