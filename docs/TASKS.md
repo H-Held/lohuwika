@@ -147,7 +147,7 @@ need no task. V28c was replaced by V39.
 | ENG-12 | Steady-state detection | 3 | open | - | V20a |
 | ENG-13 | Periodic steady state by shooting | 3 | open | ENG-11 | V20 |
 | ENG-14 | Period cache | 3 | open | ENG-11, ENG-13 | V19 |
-| ENG-15 | Voltage and current limits per part, violation counting | 3 | open | LIB-03 | V30a |
+| ENG-15 | Voltage and current limits per part, violation counting | 3 | in progress | LIB-03 | V30a |
 | ENG-16 | Peak watcher with error band and traffic light | 3 | open | ENG-11, ENG-15 | V30b |
 | ENG-17 | Behavioural block models for system runs | 3 | open | ENG-09 | V27-3/4 |
 | ENG-18 | Progress output, parallel sweeps, Monte Carlo, fault injection | 3 | open | - | roadmap, V23, V32 |
@@ -552,6 +552,10 @@ need no task. V28c was replaced by V39.
 
 ### ENG-15 Voltage and current limits per part, violation counting
 
+- **Done (LoHuWiKa#070).** Voltage, current, power and average power per element and library
+  part, worst value, first time and time above, `--ratings strict`
+  ([api/ratings.md](api/ratings.md)). Open: limits between single pins, count of events with
+  hysteresis, utilisation, source of a limit, JSON findings.
 - **Goal.** For each part, say whether limits are violated, how often, how
   strongly and for how long, without storing whole waveforms.
 - **Scope.**

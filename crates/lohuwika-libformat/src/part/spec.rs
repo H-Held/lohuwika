@@ -2,6 +2,9 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Fixed vocabularies of the part format (SPEC sections 4-11).
 
+/// Values of `format_version` the validator reads.
+pub const FORMAT_VERSIONS: &[&str] = &["0.1", "0.2"];
+
 /// Licences accepted for part data.
 pub const ACCEPTED_PART_LICENSES: &[&str] = &["CC-BY-4.0", "CC0-1.0"];
 

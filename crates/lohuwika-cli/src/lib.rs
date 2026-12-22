@@ -7,7 +7,7 @@
 //! `--version`, `--help` (full list: `lohuwika --help`); global option `--trace <dir>` (or env
 //! `LOHUWIKA_TRACE`). Exit codes:
 //! [`EXIT_OK`] (0), [`EXIT_INPUT`] (1: netlist or simulation error), [`EXIT_USAGE`] (2),
-//! [`EXIT_CHECK`] (3: a `.check` failed).
+//! [`EXIT_CHECK`] (3: a `.check` failed, or `--ratings strict` found a violation).
 //!
 //! ```
 //! let mut out = Vec::new();
@@ -32,6 +32,7 @@ mod parts_cmd;
 mod pdf_report;
 mod power_cmd;
 mod ram;
+mod ratings_cmd;
 mod record_cmd;
 mod report;
 mod robust_cmd;
@@ -52,6 +53,7 @@ use lohuwika_spice::import::{build_simulation, ImportOptions};
 use lohuwika_spice::netlist::{load_spice_file, take_file_read_time, FlattenOptions, ReadOptions};
 
 pub use csv::{format_g10, write_csv};
+use ratings_cmd::Ratings;
 use table_file::Format;
 
 /// Shared `main` of every binary of this crate (`lohuwika`, `lhw` and the old-name alias):
@@ -148,6 +150,11 @@ Options of run:
                         lines and is dropped, so the memory does not grow with the
                         simulated time; only the table and the exit code, values as
                         with all (default: all; docs/api/measurements.md)
+  --ratings warn|strict|off
+                        limits of parts (vmax=, imax=, pmax=, pavg= on R, C, L, D, Q, M,
+                        V, I; [ratings] of library parts): warn (default) prints a table
+                        of the exceeded ones, strict also gives exit code 3, off checks
+                        nothing (docs/api/ratings.md)
   --thin <e>            drop rows that a straight line between kept rows gives back
                         within e * largest magnitude of the column + 1e-6, 0 < e < 1
   --cache               use a stored result if nothing that decides the values changed,
@@ -256,7 +263,7 @@ Options of route (docs/api/route.md):
   --config <file>       config with [route.layers] (default lohuwika-layout.toml next to the board)
 
 Exit codes: 0 success, 1 netlist or simulation error, 2 invalid command line,
-3 at least one .check failed.
+3 at least one .check failed, or a part rating exceeded with --ratings strict.
 robust: 0 report written (also when faults break checks), 1 netlist error, no
 .check or baseline fails a check, 2 invalid command line.
 layout: 0 run ok (findings are not errors), 1 input or config error, 2 invalid
@@ -497,6 +504,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut max_ram: Option<Option<u64>> = None;
     let mut record = record_cmd::Record::All;
     let mut format_given = false;
+    let mut ratings = Ratings::Warn;
     let mut k = 0;
     while k < args.len() {
         let a = args[k].as_str();
@@ -616,6 +624,12 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             record = match args.get(k).and_then(|v| record_cmd::Record::parse(v)) {
                 Some(r) => r,
                 None => return usage_error(err, "option --record needs all or none"),
+            };
+        } else if a == "--ratings" {
+            k += 1;
+            ratings = match args.get(k).and_then(|v| Ratings::parse(v)) {
+                Some(r) => r,
+                None => return usage_error(err, "option --ratings needs warn, strict or off"),
             };
         } else if a == "--format" {
             format_given = true;
@@ -804,6 +818,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             save: &save,
             output: &output,
             record_none,
+            ratings,
             jobs,
             threads,
             max_ram: step_ram(),
@@ -849,6 +864,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 save: &save,
                 output: &output,
                 record_none,
+                ratings,
                 jobs,
                 threads,
                 max_ram: step_ram(),
@@ -874,6 +890,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             threads: threads_given,
             max_ram,
             record_none,
+            ratings,
             fft_out,
         },
         &cosim,
@@ -967,6 +984,8 @@ struct Written {
     max_ram: Option<Option<u64>>,
     /// `--record none` (LoHuWiKa#196): measurements on the stream, no rows kept or written.
     record_none: bool,
+    /// `--ratings` (LoHuWiKa#070).
+    ratings: Ratings,
     /// `--fft-out` (LoHuWiKa#060); empty: not given.
     fft_out: String,
 }
@@ -1155,6 +1174,9 @@ fn simulate(
     }
     if !simulation.transient {
         // `.op` alone (LoHuWiKa#061): the operating point CSV instead of the transient.
+        if written.ratings.check(&simulation.circuit).is_some() {
+            let _ = writeln!(err, "notice: ratings are checked in a .tran analysis only");
+        }
         let op = match op_cmd::compute(&simulation, netlist, err) {
             Ok(op) => op,
             Err(failed) => return failed,
@@ -1226,7 +1248,7 @@ fn simulate(
         if want_cache {
             let _ = writeln!(err, "cache: off for --record none");
         }
-        return record_cmd::simulate(netlist, &simulation, mode, timing, err);
+        return record_cmd::simulate(netlist, &simulation, written.ratings, mode, timing, err);
     }
     let store = (want_cache && solver_only && written.reuse.is_none()).then(|| cache::Store {
         dir: sidecar.dir.clone().unwrap_or_else(cache::default_dir),
@@ -1242,6 +1264,8 @@ fn simulate(
         .then(|| cache::key_text(netlist, &simulation, libraries));
     let mut file_extra = None;
     let begin = Instant::now();
+    // The ratings see every column.
+    let every = written.ratings.check(&simulation.circuit).is_some();
     // Measurements, spectra and library parts need the samples one by one.
     let plain =
         simulation.parts.is_none() && simulation.measures.is_empty() && simulation.ffts.is_empty();
@@ -1282,7 +1306,7 @@ fn simulate(
         // The lookup is no run time (LoHuWiKa#228).
         let after_lookup = Instant::now();
         let c = &simulation.circuit;
-        let ran = match (loaded, keep.filter(|_| plain && store.is_none())) {
+        let ran = match (loaded, keep.filter(|_| plain && store.is_none() && !every)) {
             (Some(l), _) => {
                 warning = l.warning;
                 Ok(l.table)
@@ -1365,6 +1389,11 @@ fn simulate(
         timing.samples = result.samples.len();
     }
     timing.counters(&result);
+    let violations = ratings_cmd::found(
+        written.ratings.check(&simulation.circuit),
+        table.as_ref(),
+        &result,
+    );
     let begin = Instant::now();
     let table = table.unwrap_or_else(|| Table::from_samples(&simulation.shown(&result)));
     let mut options = written.output.clone();
@@ -1414,6 +1443,8 @@ fn simulate(
     }
     let (code, outcomes) = measure_cmd::report(&simulation.measures, &result, err);
     let mut errors = measure_cmd::errors(code, &outcomes);
+    let count = ratings_cmd::report(violations.as_deref(), err);
+    let code = written.ratings.verdict(count, code, &mut errors, err);
     let (failed, fft_errors) = fft_cmd::report(&simulation.ffts, &result, &written.fft_out, err);
     errors.extend(fft_errors);
     RunOutcome {

@@ -15,6 +15,7 @@ mod tolerance;
 
 pub use definitions::{collect_definitions, Definitions, ModelDef, Scope, SubcktDef};
 pub use flatten::{flatten, flatten_stepped, flatten_with_parts, load_spice_file};
+pub(crate) use model::split_ratings;
 pub use model::{
     CardParam, Deck, Directive, FlatElement, FlatModel, FlatNetlist, FlattenOptions, PartCard,
     ReadOptions, ReportItem, ReportKind,
