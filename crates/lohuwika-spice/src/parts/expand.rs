@@ -114,6 +114,18 @@ pub(crate) struct LimitPlan {
     pub place: Place,
 }
 
+/// `[registers]` of one instance (LoHuWiKa#098).
+#[derive(Debug, Clone)]
+pub(crate) struct RegisterPlan {
+    /// Flattened instance name.
+    pub name: String,
+    /// Nets of IN+ and IN-, and of VBUS and GND.
+    pub shunt: [String; 2],
+    pub bus: [String; 2],
+    pub ids: [u16; 2],
+    pub place: Place,
+}
+
 /// Everything the instances add to a circuit.
 #[derive(Debug, Default)]
 pub(crate) struct Plan {
@@ -126,6 +138,7 @@ pub(crate) struct Plan {
     /// Instances with `[ratings]`.
     pub ratings: Vec<RatingPlan>,
     pub limits: Vec<LimitPlan>,
+    pub registers: Vec<RegisterPlan>,
     pub warnings: Vec<PartError>,
 }
 
@@ -379,6 +392,19 @@ impl<'a> Expander<'a> {
         }
         for b in model.branches.iter().filter(|b| on(&b.feature)) {
             self.branch(call, b, &scope);
+        }
+        if let Some(r) = &def.registers {
+            let nets = |pair: &[String; 2]| {
+                pair.each_ref()
+                    .map(|n| scope.nodes.get(n).cloned().unwrap_or_else(|| n.clone()))
+            };
+            self.plan.registers.push(RegisterPlan {
+                name: path.to_owned(),
+                shunt: nets(&r.shunt),
+                bus: nets(&r.bus),
+                ids: r.ids,
+                place: call.place.clone(),
+            });
         }
         for l in &def.limits {
             self.limit(call, l, &scope);

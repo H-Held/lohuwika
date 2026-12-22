@@ -12,6 +12,7 @@ pub mod ext;
 pub mod firmware;
 pub mod magnetics;
 pub mod pattern;
+pub mod power_monitor;
 pub mod sim;
 pub mod version;
 

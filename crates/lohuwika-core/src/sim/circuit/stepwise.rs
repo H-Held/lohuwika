@@ -48,7 +48,7 @@ use crate::error::{invalid, Error, Result};
 /// Every method except [`new`](Self::new) and [`start`](Self::start) fails with `E0352`
 /// before the first successful `start`.
 pub struct Transient<'a> {
-    run: Option<Run<'a>>,
+    pub(super) run: Option<Run<'a>>,
     /// Time reached: 0 after `start`, then the last `advance_to` target.
     now: f64,
 }
@@ -116,7 +116,7 @@ impl Default for Transient<'_> {
 }
 
 /// `E0352`: `what` used before [`Transient::start`].
-fn not_started<T>(what: &str) -> Result<T> {
+pub(super) fn not_started<T>(what: &str) -> Result<T> {
     invalid(format!("E0352: {what} called before start"))
 }
 
