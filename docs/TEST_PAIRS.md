@@ -27,6 +27,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika layout field` | `layout/field::c2_strip_arrows_point_from_source_to_sink` | `layout/field::c10_unknown_reference_net_is_e0940` |
 | `lohuwika layout crossings` | `layout/crossings::c1_c2_crossing_sticks_are_counted_once` | `layout/crossings::config_errors_name_file_and_line` |
 | `lohuwika layout kelvin` | `layout/kelvin::c1_c4_c6_c9_a_good_connection_has_no_finding` | `layout/kelvin::c2_a_tap_on_the_outer_edge_is_found` |
+| `lohuwika layout loops` | `layout/loops::c13_way_along_the_copper_of_a_converter` | `layout/loops::c2_a_pad_without_tracks_is_found` |
 | `lohuwika report` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
 | `lohuwika test` | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c9_invalid_tests` |
 | `lohuwika library-test` | `cli/library_parts::library_reference_tests` | `cli/library_parts::library_reference_tests_detects_wrong_value` |
@@ -108,6 +109,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --png` | `layout/dc::loss_file_and_png` | `layout/dc::png_and_loss_out_need_the_dc_tool` |
 | `layout --png-dir` | `layout/field::png_dir_holds_one_image_per_layer` | `layout/field::png_dir_that_cannot_be_created_is_e0942` |
 | `layout --suggest` | `layout/kelvin::c12_c13_suggestions_for_the_config` | `layout/kelvin::c12_c13_suggestions_for_the_config` |
+| `layout --nets` | `layout/loops::c11_c14_pads_of_nets_for_the_config` | `layout/loops::options_belong_to_their_tool` |
+| `layout --sim` | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` |
 | `layout --view` | `cli/layout_cli::field_through_the_cli_writes_view_png_and_json` | `layout/field::write_errors_are_e0942_and_options_belong_to_their_tool` |
 | `layout --ref-net` | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | `layout --ipc-check` | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::other_tools_refuse_the_check` |
@@ -283,6 +286,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0706 | `layout/dc::loss_file_and_png` | `layout/dc::png_and_loss_out_need_the_dc_tool` |
 | E0707 | `layout/config_baseline::c9_baseline_compare_after_moving_a_footprint` | `layout/config_baseline::broken_baseline_is_an_input_error` |
 | E0708 | `layout/config_baseline::c9_group_baseline_has_its_own_file` | `layout/config_baseline::baseline_that_cannot_be_written_is_e0708` |
+| E0710 | `layout/loops::c1_c3_c5_square_with_four_tracks` | `layout/loops::c12_wrong_entries` |
+| E0711 | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` |
+| E0712 | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` |
 | E0730 | `layout/crossings::c7_c8_width_from_the_current` | `layout/crossings::c7_c8_width_from_the_current` |
 | E0740 | `layout/kelvin::c11_the_sense_pads_of_a_4_terminal_shunt_are_the_taps` | `layout/kelvin::c17_c18_c23_wrong_entries` |
 | E0741 | `layout/kelvin::c1_c4_c6_c9_a_good_connection_has_no_finding` | `layout/kelvin::c17_c18_c23_wrong_entries` |

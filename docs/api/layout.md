@@ -3,7 +3,7 @@
 Analyses the saved KiCad 10 board file (`.kicad_pcb`). No KiCad needed at run
 time, no KiCad code linked. Base of all layout tools; MCP wrapper later
 (LoHuWiKa#042). Tickets: LoHuWiKa#032 (core, `info`), LoHuWiKa#036 (`dc`), LoHuWiKa#046
-(`field`), LoHuWiKa#035 (`crossings`), LoHuWiKa#085 (`kelvin`).
+(`field`), LoHuWiKa#035 (`crossings`), LoHuWiKa#085 (`kelvin`), LoHuWiKa#033 (`loops`).
 
 ## Command line
 
@@ -12,11 +12,12 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--json] [--detail full|summary] [--save-baseline] [--compare]
               [--loss-out <file>] [--png <file>] [--png-dir <dir>] [--view <file>]
               [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]] [--suggest]
+              [--nets <n1,n2,...>] [--sim <result.csv>]
 ```
 
 | Option | Meaning |
 |---|---|
-| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085). Loops and decoupling follow with 033 and 034 |
+| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033). Decoupling follows with 034 |
 | `--config <file>` | config file. Default: `lohuwika-layout.toml` next to the board, if it exists |
 | `--group <name>` | only the entries of this config group |
 | `--json` | one JSON object (below) instead of text |
@@ -31,7 +32,9 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--png-dir <dir>` | `field` only: one image per copper layer |
 | `--view <file>` | `field` only: interactive HTML viewer |
 | `--ref-net <net>` | `field` only: net whose lowest voltage is 0 mV (wins over `[field] ref_net`) |
-| `--suggest` | `kelvin` only: print config entries for the current shunts of the board instead of the check |
+| `--suggest` | `kelvin`: print config entries for the current shunts of the board instead of the check. `loops`: list the pads of `--nets` per part |
+| `--nets <n1,n2,...>` | with `loops --suggest`: the nets |
+| `--sim <file>` | `loops` only: CSV of `lohuwika run` with the currents of the loops |
 
 With `--trace <dir>` (LoHuWiKa#045) the call is recorded as tool `layout <tool>`
 with `detail` `full` or `summary`.
@@ -41,7 +44,7 @@ with `detail` `full` or `summary`.
 | Exit | When |
 |---|---|
 | 0 | run ok. Findings are not errors |
-| 1 | input or config error (E0700 to E0703, E0705 to E0708, E0740, E0741), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
+| 1 | input or config error (E0700 to E0703, E0705 to E0708, E0710 to E0712, E0740, E0741), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
 | 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), or invalid command line |
 | 3 | findings with `--strict` |
 
@@ -55,9 +58,12 @@ Errors go to standard error, one line, exact text:
 | E0703 | `error E0703: unknown <kind> '<name>'`, kind `pad`, `net`, `ref`, `group`, `entry` |
 | E0704 | `error E0704: no baseline at '<path>'; run with --save-baseline first` |
 | E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name) |
-| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --compare or --save-baseline` |
+| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --suggest does not work with --compare or --save-baseline` |
 | E0707 | `error E0707: baseline '<path>' is not valid JSON: <reason>` |
 | E0708 | `error E0708: cannot write baseline '<path>': <reason>` |
+| E0710 | `error E0710: loop '<name>' needs at least 3 pads` |
+| E0711 | `error E0711: signal '<s>' not in '<file>'` (`--sim`): `current_signal` is no column of the file |
+| E0712 | `error E0712: cannot read simulation result '<file>': <reason>` (`--sim`) |
 | E0730 | `error E0730: current_a must be > 0 for net '<net>'` (config of `crossings`) |
 | E0740 | `error E0740: kelvin '<name>': shunt <ref> has <n> pads; need 2 or 4` |
 | E0741 | `error E0741: kelvin '<name>': <key> needs exactly 2 pads`, key `sense` or `meas` |
@@ -198,6 +204,17 @@ max_length_diff_mm = 2.0        # default 2.0
 max_pair_area_mm2 = 10.0        # default 10.0
 ```
 
+Tool `loops` (LoHuWiKa#033), one entry per current loop:
+
+```toml
+[[loop]]
+name = "hot loop"
+pads = ["C1.1", "Q1.D", "Q1.S", "Q2.D", "Q2.S", "C1.2"]  # in the order of the current, at least 3
+max_area_mm2 = 40               # optional: finding above it
+current_signal = "i(q1)"        # optional: column of the --sim file
+default_width_mm = 0.25         # track width for the estimate where there is no track; default 0.25
+```
+
 ## JSON (`--json`)
 
 One object, keys sorted, numbers in mm, degrees, mm2 and percent always with
@@ -209,7 +226,7 @@ One object, keys sorted, numbers in mm, degrees, mm2 and percent always with
 | `board`, `config` | file names only (no directories); `config` null without config |
 | `board_sha256`, `config_sha256` | SHA-256 of the files; `config_sha256` null without config |
 | `group` | `--group` or null |
-| `results` | tool values (below), an object; for `kelvin` a list. Lists are ordered worst first |
+| `results` | tool values (below), an object; for `kelvin` and `loops` a list. Lists are ordered worst first |
 | `findings` | list of `{kind, item, message}` |
 | `warnings` | list of texts |
 | `detail` | `full` or `summary` |
@@ -488,3 +505,52 @@ all others `changed`.
 2 or 4 pads, and parts with 4 pads and `Kelvin` or `4-terminal` in the footprint name. References
 starting with C, L, D or F are left out. `sense` holds the net ties on the shunt pads. With
 `--json`, `results` is a list of `name`, `shunt`, `value`, `nets`, `sense`, `toml`.
+
+## Tool `loops`: current loops (LoHuWiKa#033)
+
+Area, length and estimated inductance of a loop that a switched current takes, for example input
+capacitor, high side and low side switch of a converter. A small loop rings and radiates less.
+
+```sh
+lohuwika layout loops board.kicad_pcb --suggest --nets VIN,SW,GND   # pads for the config
+lohuwika layout loops board.kicad_pcb --save-baseline
+lohuwika layout loops board.kicad_pcb --compare --sim result.csv    # after a change
+```
+
+- **`placement`:** straight lines through the pad centres in the given order. Works before routing.
+- **`routed`:** shortest way along tracks, arcs and vias of the net between each pad and the next.
+  Two pads of one part on different nets are joined by a straight line: the current goes through
+  the part. A zone of the net is a straight way between everything it joins, on its layer; its fill
+  counts, or the outline when the file has no fill. Any other pair without copper: `routed` is null, finding `loop_open`.
+- **Area:** seen from above, also over several layers. A line that crosses itself: the sum of the
+  parts, each positive.
+- **`L_nH`, `score`: estimates.** The inductance is that of a round loop with the same area,
+  `L = µ0 R (ln(8 R / a) - 2)`, `a` half of the narrowest track on the way. It ignores planes below
+  the loop, which make it smaller. Use it to see whether a change is better or worse, not as a value for a
+  calculation. Null when the loop is smaller than its track.
+- **`--sim`:** `max_di_dt` is the steepest slope of `current_signal` between two rows at least 1 ps apart.
+  `score` is `L_nH * max_di_dt`, the estimated peak of the induced voltage. An ideal switch without
+  rise time gives a much too large slope.
+
+`results` is a list, loops with a finding first, then the largest:
+
+| Key | Content |
+|---|---|
+| `name`, `pads` | from the config |
+| `placement` | `area_mm2`, `perimeter_mm`, `width_mm`, `L_nH` (2 decimals used), `estimate` (always true), `score` in V with `--sim` |
+| `routed` | the same with `length_mm` instead of `perimeter_mm`, and `vias`; or null |
+| `max_di_dt` | A/ns, with `--sim` and `current_signal` |
+
+| Finding | Message |
+|---|---|
+| `loop_open` | `pads <a> and <b> not connected on copper` |
+| `loop_area` | `loop '<name>' area <a> mm² exceeds <max> mm²`; the routed area, or the one of the placement when `routed` is null |
+
+Warnings: `loop '<name>' uses both sides; area is the projection`,
+`loop '<name>' crosses itself; check pad order` (placement), `no loop entries in config; --suggest --nets lists the pads`.
+
+`--compare` directions: `area_mm2`, `perimeter_mm`, `length_mm`, `vias`, `L_nH`, `score` lower is better;
+all others `changed`.
+
+`--suggest --nets`: per part one line, `C1 (10u): C1.1 VIN C1.2 GND`. With `--json`, `results` is a
+list of `ref`, `value`, `pads` (`pad`, `net`, `x_mm`, `y_mm`). Unknown net: E0703.
