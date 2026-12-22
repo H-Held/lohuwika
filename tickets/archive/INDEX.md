@@ -135,9 +135,15 @@
 | 214 | Independent cross-check of the 4 golden cases of TC-137-1 | done | 2026-12-22 | dev | [SUMMARY](214-golden-crosscheck-tc137/SUMMARY.md) |
 | 246 | Cleanup after 213, 225, 244, 211, 212 | done | 2026-12-22 | dev | [SUMMARY](246-cleanup/SUMMARY.md) |
 | 069 | CLI calculators `lohuwika calc` | done | 2026-12-22 | dev | [SUMMARY](069-cli-calculators/SUMMARY.md) |
+| 087 | Trace redaction: `Authorization` values and home paths inside other paths | done | 2026-12-22 | dev | [SUMMARY](087-trace-redaction-fixes/SUMMARY.md) |
 | 228 | `cache_min_seconds` counts the cache lookup as run time | done | 2026-12-22 | dev | [SUMMARY](228-cache-min-seconds-lookup-time/SUMMARY.md) |
+| 089 | Layout `--compare`: same value is `same`; numbers in every list and nested list compared; `--detail summary` cuts nested lists | done | 2026-12-22 | dev | [SUMMARY](089-layout-compare-precision-lists/SUMMARY.md) |
 | 090 | Layout `dc`: a via inside a pad joins the layers; count of cells with two nets | done | 2026-12-22 | dev | [SUMMARY](090-dc-via-in-pad/SUMMARY.md) |
 | 093 | Action: report name of a netlist without extension in a dotted directory | done | 2026-12-22 | dev | [SUMMARY](093-action-report-name/SUMMARY.md) |
 | 088 | Trace record of the CLI matches what the command did | done | 2026-12-22 | dev | [SUMMARY](088-trace-cli-record-fields/SUMMARY.md) |
+| 068 | Layout: IPC-2221 trace width check from `layout dc` currents | done | 2026-12-22 | dev | [SUMMARY](068-layout-ipc-check/SUMMARY.md) |
 | 075 | Trace log as HTML page (`lohuwika trace ... --html`) | done | 2026-12-22 | dev | [SUMMARY](075-trace-html-report/SUMMARY.md) |
 | 169 | Transient: Newton fails at t=0 with a current source on a diode string | done | 2026-12-22 | dev | [SUMMARY](169-newton-fail-t0-current-source-diode-string/SUMMARY.md) |
+| 170 | Transient: Newton fails on a hard short on an inductive line | done | 2026-12-22 | dev | [SUMMARY](170-newton-fail-hard-short-inductive-line/SUMMARY.md) |
+| 220 | `.meas` on expressions | done | 2026-12-22 | dev | [SUMMARY](220-meas-expressions/SUMMARY.md) |
+| 247 | Cleanup after 214, 215, 069, 228, 090, 093, 075 | done | 2026-12-22 | dev | [SUMMARY](247-cleanup/SUMMARY.md) |

@@ -5,6 +5,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
+use lohuwika_layout::dc::ipc::DEFAULT_DELTA_T;
 use lohuwika_layout::{run, Detail, Options};
 
 use crate::usage_error;
@@ -12,6 +13,8 @@ use crate::usage_error;
 pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut positional: Vec<&str> = Vec::new();
     let mut opts = Options::new("", "");
+    let mut ipc_check = false;
+    let mut delta_t = None;
     let mut k = 0;
     while k < args.len() {
         let a = args[k].as_str();
@@ -50,6 +53,17 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
                 }
                 Err(code) => return *code,
             },
+            "--delta-t" => match value(a) {
+                Ok(v) => match v.parse::<f64>() {
+                    Ok(t) => delta_t = Some(t),
+                    Err(_) => {
+                        return usage_error(err, &format!("--delta-t: cannot read value '{v}'"))
+                    }
+                },
+                Err(code) => return code,
+            },
+            "--ipc-check" => ipc_check = true,
+            "--strict" => opts.strict = true,
             "--json" => opts.json = true,
             "--save-baseline" => opts.save_baseline = true,
             "--compare" => opts.compare = true,
@@ -64,12 +78,18 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             "layout needs a tool and a board file: lohuwika layout <tool> <board.kicad_pcb>",
         );
     };
+    for (name, given) in [("--strict", opts.strict), ("--delta-t", delta_t.is_some())] {
+        if given && !ipc_check {
+            return usage_error(err, &format!("{name} needs --ipc-check"));
+        }
+    }
+    opts.ipc_check = ipc_check.then(|| delta_t.unwrap_or(DEFAULT_DELTA_T));
     opts.tool = tool.to_owned();
     opts.board = PathBuf::from(board);
     match run(&opts) {
         Ok(o) => {
             let _ = out.write_all(o.stdout.as_bytes());
-            lohuwika_layout::EXIT_OK
+            o.exit
         }
         Err(e) => {
             let _ = writeln!(err, "{e}");

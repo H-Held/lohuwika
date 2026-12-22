@@ -74,7 +74,9 @@ Applied to `args`, `error_code` and `error_text` before writing. Not to
   `Authorization`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `sk-`:
   `"<redacted>"`.
 - Absolute paths below the user's home (`HOME`, else `USERPROFILE`):
-  `~/...`, also inside longer texts.
+  `~/...`, also inside longer texts. Not where the home path continues a longer path:
+  after a letter, digit, `_`, `-`, `.`, `/` or `\`, `/tmp/home/al/x` stays. After `file://`,
+  `\\?\`, `-I` and `-L` it is shortened.
 
 Limit: a secret written as free text into an ordinary value (e.g. an error
 message) is not found. Tools must not put secrets into arguments or error

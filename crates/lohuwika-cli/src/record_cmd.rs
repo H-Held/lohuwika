@@ -13,7 +13,7 @@ use lohuwika_spice::measure::{Outcome, Stream};
 
 use crate::{
     fast_changed, measure_cmd, print_warnings, report, simulation_failed, timing, FastMode,
-    RunOutcome, EXIT_CHECK,
+    RunOutcome,
 };
 
 /// Value of `--record`: what `run` keeps of the waveform.
@@ -136,11 +136,7 @@ pub(crate) fn simulate(
         );
     }
     let (code, outcomes) = measure_cmd::report_outcomes(m.outcomes, err);
-    let errors = if code == EXIT_CHECK {
-        vec![("E1001".to_owned(), measure_cmd::failed_text(&outcomes))]
-    } else {
-        Vec::new()
-    };
+    let errors = measure_cmd::errors(code, &outcomes);
     RunOutcome {
         code,
         outcomes,
