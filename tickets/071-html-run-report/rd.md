@@ -1,10 +1,10 @@
 # 071 - HTML report of a simulation run
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (one self-contained HTML file, SVG plots, escaping)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/071-html-report
 - Merge into: dev
