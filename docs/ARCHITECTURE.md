@@ -82,6 +82,9 @@ voltage source, inductor and behavioural voltage source) and integrates it in ti
   `newton_cut = 8` and `predict_guess` for adaptive runs. If the smallest step still fails, it
   gets one more attempt with 200 iterations before the run stops: nodes without a capacitance
   (inside a diode string) are as far from their solution in a short step as in a long one.
+  In this attempt an update that no longer shrinks counts as converged if the rounding of the
+  equations explains it (node voltages: at most 0.1 mV): at a step of 1e-16 s the last bit of a
+  node voltage is a visible current in a large capacitance.
 - **DC operating point:** with `Settings::operating_point` a DC solution at t = 0 is solved
   first (capacitors open, inductors shorted).
 - **Events:** switches and the gate driver change state at the interpolated crossing time
