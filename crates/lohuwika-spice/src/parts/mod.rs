@@ -26,12 +26,14 @@ mod expand;
 mod expr;
 mod instance;
 mod library;
+mod limits;
 pub mod power;
 mod view;
 
 use std::fmt;
 
 pub use library::{PartError, PartFile, PartLibrary};
+pub use limits::{LimitCheck, LimitViolation, PartLimit};
 pub use view::PartView;
 
 pub(crate) use build::{join, Builder};
@@ -39,6 +41,7 @@ pub(crate) use expand::Plan;
 
 use crate::import::{Diagnostic, ImportError, ImportOptions, Simulation};
 use crate::netlist::{FlatNetlist, PartCard};
+use crate::pins::Pins;
 use expand::{Call, Expander};
 use instance::Given;
 use library::Place;
@@ -102,9 +105,14 @@ pub fn build_simulation_with_parts(
     crate::import::build(netlist, Some(library), opt)
 }
 
-/// Expand all cards of a netlist.
-pub(crate) fn plan(cards: &[PartCard], library: &PartLibrary) -> Result<Plan, BuildError> {
+/// Expand all cards of a netlist; their pins go to `pins`, which has those of the netlist.
+pub(crate) fn plan(
+    cards: &[PartCard],
+    library: &PartLibrary,
+    pins: &mut Pins,
+) -> Result<Plan, BuildError> {
     let mut x = Expander::new(library);
+    x.pins = std::mem::take(pins);
     for card in cards {
         let place = Place {
             file: card.loc.file.clone(),
@@ -123,12 +131,14 @@ pub(crate) fn plan(cards: &[PartCard], library: &PartLibrary) -> Result<Plan, Bu
             def,
             path: card.name.clone(),
             nets: card.nodes.clone(),
+            pins: card.pins.clone(),
             given: given.collect(),
             switches: card.features.clone(),
             place,
         };
         x.expand(&call, 0);
     }
+    *pins = x.pins;
     if x.errors.is_empty() {
         Ok(x.plan)
     } else {

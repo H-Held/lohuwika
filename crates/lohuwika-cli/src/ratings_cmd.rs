@@ -5,18 +5,28 @@
 
 use std::io::Write;
 
-use lohuwika_core::sim::circuit::{Circuit, RatingCheck, SimResult, Table, Violation};
+use lohuwika_core::sim::circuit::{
+    OperatingPoint, RatingCheck, RowSink, SimResult, Table, Violation,
+};
+use lohuwika_spice::import::Simulation;
+use lohuwika_spice::parts::{LimitCheck, LimitViolation};
 
+use crate::csv::push_g;
 use crate::measure_cmd::{num, write_table};
 use crate::{EXIT_CHECK, EXIT_INPUT};
 
 /// Error code of `--ratings strict`.
 const CODE: &str = "E1090";
+/// Code of a violated limit of a library part (LoHuWiKa#177).
+const LIMIT: &str = "E1470";
 
 /// Value of `--ratings`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Ratings {
-    /// Report violations, exit code unchanged (default).
+    /// Not given: `warn` for ratings, `strict` for the limits a library part declares
+    /// (LoHuWiKa#177).
+    Unset,
+    /// Report violations, exit code unchanged.
     #[default]
     Warn,
     /// A violation gives exit code 3.
@@ -36,9 +46,62 @@ impl Ratings {
         }
     }
 
-    /// Check for the rows of `circuit`; `None`: off, or no limit is given.
-    pub(crate) fn check(self, circuit: &Circuit) -> Option<RatingCheck<'_>> {
-        (self != Self::Off && circuit.is_rated()).then(|| RatingCheck::new(circuit))
+    /// Check for the rows of `simulation`; `None`: off, or no limit is given.
+    pub(crate) fn check(self, simulation: &Simulation) -> Option<Check<'_>> {
+        let circuit = &simulation.circuit;
+        let limits = &simulation.limits;
+        (self != Self::Off && (circuit.is_rated() || !limits.is_empty())).then(|| Check {
+            ratings: circuit.is_rated().then(|| RatingCheck::new(circuit)),
+            limits: (!limits.is_empty()).then(|| LimitCheck::new(limits, circuit)),
+        })
+    }
+
+    /// Print everything `found`; the exit code after `code` and the errors for the report
+    /// files.
+    pub(crate) fn conclude(
+        self,
+        found: &Found,
+        code: i32,
+        errors: &mut Vec<(String, String)>,
+        err: &mut dyn Write,
+    ) -> i32 {
+        let count = report(found.ratings.as_deref(), err);
+        let list = found.limits.as_deref().unwrap_or_default();
+        self.limit_lines(list, err);
+        let code = if self == Self::Warn {
+            code
+        } else {
+            errors.extend(list.iter().map(|v| (LIMIT.to_owned(), limit_text(v))));
+            limits_code(list.len(), code)
+        };
+        self.verdict(count, code, errors, err)
+    }
+
+    /// One line per violated limit: `error E1470: ...`, with `warn` `warning W1470: ...`.
+    pub(crate) fn limit_lines(self, list: &[LimitViolation], err: &mut dyn Write) {
+        let head = if self == Self::Warn {
+            "warning W1470"
+        } else {
+            "error E1470"
+        };
+        for v in list {
+            let _ = writeln!(err, "{head}: {}", limit_text(v));
+        }
+    }
+
+    /// As [`conclude`](Self::conclude) for `count` violated limits of many runs, whose lines
+    /// are printed.
+    pub(crate) fn conclude_runs(
+        self,
+        count: usize,
+        code: i32,
+        errors: &mut Vec<(String, String)>,
+    ) -> i32 {
+        if self == Self::Warn || count == 0 {
+            return code;
+        }
+        errors.push((LIMIT.to_owned(), format!("{count} part limits violated")));
+        limits_code(count, code)
     }
 
     /// With `strict` and `count` violations: last line `error E1090: ...`, exit code 3 and
@@ -60,6 +123,114 @@ impl Ratings {
     }
 }
 
+/// Exit code `code` of a run that violated `count` limits; an input error stays.
+fn limits_code(count: usize, code: i32) -> i32 {
+    if count == 0 || code == EXIT_INPUT {
+        code
+    } else {
+        EXIT_CHECK
+    }
+}
+
+/// `x1 (generic_x): damage: v_max: 10 V above max 5 V, first at 0.0005 s: <message>`.
+pub(crate) fn limit_text(v: &LimitViolation) -> String {
+    let show = |x: f64, digits| {
+        let mut s = String::new();
+        push_g(&mut s, x, digits);
+        s
+    };
+    // More digits when 6 would not show the difference.
+    let digits = (6..17)
+        .find(|&d| show(v.worst, d) != show(v.limit, d))
+        .unwrap_or(17);
+    let (side, bound) = if v.below {
+        ("below", "min")
+    } else {
+        ("above", "max")
+    };
+    let mut text = format!(
+        "{} ({}): {}: {}: {} {unit} {side} {bound} {} {unit}, first at {} s",
+        v.instance,
+        v.part,
+        v.effect,
+        v.name,
+        show(v.worst, digits),
+        show(v.limit, digits),
+        show(v.first, 6),
+        unit = v.unit,
+    );
+    if let Some(m) = &v.message {
+        text.push_str(": ");
+        text.push_str(m);
+    }
+    text
+}
+
+/// Check of the ratings and of the limits of library parts on the rows of a run.
+pub(crate) struct Check<'a> {
+    ratings: Option<RatingCheck<'a>>,
+    limits: Option<LimitCheck<'a>>,
+}
+
+/// What a run exceeded; `None`: not checked.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Found {
+    pub ratings: Option<Vec<Violation>>,
+    pub limits: Option<Vec<LimitViolation>>,
+}
+
+impl RowSink for Check<'_> {
+    fn row(&mut self, row: &[f64]) {
+        if let Some(r) = &mut self.ratings {
+            r.row(row);
+        }
+        if let Some(l) = &mut self.limits {
+            l.row(row);
+        }
+    }
+
+    fn restart(&mut self) {
+        if let Some(r) = &mut self.ratings {
+            r.restart();
+        }
+        if let Some(l) = &mut self.limits {
+            l.restart();
+        }
+    }
+}
+
+impl Check<'_> {
+    /// Check the limits of library parts at an operating point.
+    pub(crate) fn operating_point(&mut self, op: &OperatingPoint) {
+        if let Some(l) = &mut self.limits {
+            l.operating_point(op);
+        }
+    }
+
+    pub(crate) fn finish(self) -> Found {
+        Found {
+            ratings: self.ratings.map(RatingCheck::finish),
+            limits: self.limits.map(LimitCheck::finish),
+        }
+    }
+}
+
+/// The limits that `simulation` violated until it stopped with an error, on `err`. The run
+/// that failed kept no rows: it runs again up to the same error.
+pub(crate) fn before_failure(mode: Ratings, simulation: &Simulation, err: &mut dyn Write) {
+    if simulation.limits.is_empty() {
+        return;
+    }
+    let Some(mut check) = mode.check(simulation) else {
+        return;
+    };
+    let mut warning = String::new();
+    let _ = simulation
+        .circuit
+        .run_stream(&simulation.settings, &mut warning, &mut check);
+    mode.limit_lines(&check.finish().limits.unwrap_or_default(), err);
+}
+
 /// Give every solver row `time, node voltages without ground, currents` of a finished run to
 /// `take`: the rows of `table`, or else the samples of `result`.
 pub(crate) fn each_row(table: Option<&Table>, result: &SimResult, mut take: impl FnMut(&[f64])) {
@@ -78,14 +249,12 @@ pub(crate) fn each_row(table: Option<&Table>, result: &SimResult, mut take: impl
 }
 
 /// Violations of a finished run: the rows of `table`, or else the samples of `result`.
-pub(crate) fn found(
-    check: Option<RatingCheck<'_>>,
-    table: Option<&Table>,
-    result: &SimResult,
-) -> Option<Vec<Violation>> {
-    let mut check = check?;
+pub(crate) fn found(check: Option<Check<'_>>, table: Option<&Table>, result: &SimResult) -> Found {
+    let Some(mut check) = check else {
+        return Found::default();
+    };
     each_row(table, result, |row| check.row(row));
-    Some(check.finish())
+    check.finish()
 }
 
 /// Print the table, or `ratings: no violations`; nothing for `None`. Returns the number of

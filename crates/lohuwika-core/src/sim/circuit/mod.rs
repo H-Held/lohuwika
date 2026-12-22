@@ -31,6 +31,7 @@ pub mod drive;
 pub mod interference;
 pub mod load;
 pub mod pack;
+mod pin_current;
 pub mod ratings;
 pub mod settings;
 mod spill;
@@ -51,6 +52,7 @@ pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
 pub use interference::{Dip, Harmonic, Interference};
 pub use load::{LoadPeak, LoadSegment, PeakShape};
+pub use pin_current::Terminal;
 pub use ratings::{Limits, Quantity, RatingCheck, Violation};
 pub use settings::{
     BjtParams, DiodeParams, Fast, GateDriver, LedCurve, LteMethod, Method, Settings, FAST_LEVELS,
@@ -107,6 +109,16 @@ pub enum OpOutcome {
         /// Node name or branch probe name.
         at: String,
     },
+}
+
+/// One point of a DC sweep, from [`Circuit::sweep_point`]; the start of the next one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SweepPoint {
+    /// Node voltages and probed currents, in the order of a [`SimResult`]; time 0.
+    pub sample: Sample,
+    /// Solver unknowns and switch states.
+    unknowns: Vec<f64>,
+    on: Vec<bool>,
 }
 
 /// Result of [`Circuit::run`]: nodes, probes, samples and numerical statistics.
@@ -259,6 +271,8 @@ pub struct Circuit {
     pub(crate) op_retry: bool,
     /// Limits of devices and parts (LoHuWiKa#070); the solver does not read them.
     pub(crate) ratings: Vec<ratings::Rating>,
+    /// Pin currents, columns after the other currents (LoHuWiKa#219).
+    pub(crate) pins: Vec<pin_current::PinProbe>,
 }
 
 /// Source of [`Circuit`] ids.
@@ -315,6 +329,7 @@ impl Circuit {
             meter_nodes: Vec::new(),
             op_retry: false,
             ratings: Vec::new(),
+            pins: Vec::new(),
         }
     }
 
@@ -1707,6 +1722,8 @@ impl Circuit {
                     .cloned()
                     .zip(sample.volts[1..].iter().copied())
                     .collect();
+                let pins = sample.amps[sample.amps.len() - self.pins.len()..].iter();
+                let pins = pins.copied();
                 let currents = self
                     .devices
                     .iter()
@@ -1714,6 +1731,7 @@ impl Circuit {
                     .zip(sample.amps.iter().copied())
                     .filter(|(d, _)| d.kind() == Kind::V)
                     .map(|(d, a)| (d.probe.clone(), a))
+                    .chain(self.pins.iter().map(|p| p.name.clone()).zip(pins))
                     .collect();
                 Ok(OpOutcome::Converged(OperatingPoint {
                     voltages,
@@ -1740,6 +1758,70 @@ impl Circuit {
         }
     }
 
+    /// Give the voltage or current source with index `device` the constant `value`, instead of
+    /// its value or waveform (LoHuWiKa#064). The index is [`devices`](Self::devices)` - 1` right
+    /// after the source was added.
+    ///
+    /// # Errors
+    /// No such source, or `value` is not finite.
+    pub fn set_source(&mut self, device: usize, value: f64) -> Result<()> {
+        if !value.is_finite() {
+            return invalid("source value must be finite");
+        }
+        match self.devices.get_mut(device) {
+            Some(d) if d.kind() == Kind::V => {
+                d.wave = Waveform {
+                    high: value,
+                    ..Waveform::default()
+                };
+            }
+            Some(d) if d.kind() == Kind::I => {
+                d.v = value;
+                d.shaped = false;
+                d.wave = Waveform::default();
+            }
+            _ => return invalid("set_source needs a voltage or current source"),
+        }
+        Ok(())
+    }
+
+    /// One point of a DC sweep (LoHuWiKa#064): the operating point reached from the `previous`
+    /// point, so circuits with hysteresis stay in their state until their threshold. Every
+    /// switch follows its control voltage.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::{Circuit, Settings, Waveform};
+    /// let mut c = Circuit::new();
+    /// c.voltage("in", "0", Waveform::default(), "i(v1)").unwrap();
+    /// let v1 = c.devices() - 1;
+    /// c.resistor("in", "mid", 1e3).unwrap();
+    /// c.resistor("mid", "0", 1e3).unwrap();
+    /// let mut last = None;
+    /// for volts in [0.0, 5.0, 10.0] {
+    ///     c.set_source(v1, volts).unwrap();
+    ///     let point = c.sweep_point(&Settings::default(), last.as_ref()).unwrap();
+    ///     assert!((point.sample.volts[2] - volts / 2.0).abs() < 1e-8);
+    ///     last = Some(point);
+    /// }
+    /// ```
+    ///
+    /// # Errors
+    /// As [`Circuit::run`]; [`Error::Solver`](crate::Error::Solver) when the point does not
+    /// converge. Invalid: `previous` belongs to a circuit with other nodes or devices.
+    pub fn sweep_point(
+        &self,
+        settings: &Settings,
+        previous: Option<&SweepPoint>,
+    ) -> Result<SweepPoint> {
+        let from = previous.map(|p| (&p.unknowns[..], &p.on[..]));
+        let (mut result, unknowns, on) = transient::sweep_point(self, settings, from)?;
+        Ok(SweepPoint {
+            sample: result.samples.swap_remove(0),
+            unknowns,
+            on,
+        })
+    }
+
     /// Node names (index 0 is ground), as [`SimResult::nodes`] of a run will hold them.
     #[must_use]
     pub fn node_names(&self) -> &[String] {
@@ -1753,6 +1835,7 @@ impl Circuit {
             .iter()
             .filter(|d| d.is_probed())
             .map(|d| d.probe.clone())
+            .chain(self.pins.iter().map(|p| p.name.clone()))
             .collect()
     }
 

@@ -14,7 +14,18 @@ const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/regress_223")
 /// Values of the `.meas` lines `names` after a run to the end.
 fn measured<const N: usize>(net: &str, names: [&str; N]) -> [f64; N] {
     let lib = format!("{DIR}/lib");
-    let r = cli(&["run", net, "--library", &lib, "--record", "none"]);
+    // TC-177-2: `--ratings off`. The pins of these parts have current limits, which are checked
+    // since LoHuWiKa#177. This test is about the values.
+    let r = cli(&[
+        "run",
+        net,
+        "--library",
+        &lib,
+        "--record",
+        "none",
+        "--ratings",
+        "off",
+    ]);
     assert_eq!(r.code, 0, "{net}: {}", r.err);
     names.map(|n| meas_value(&r.err, n))
 }

@@ -1,0 +1,4 @@
+code: E0003
+message: `[[limits]]` needs format_version `0.2`
+file: tests/invalid/E0003_limits_old_format.toml
+line: 32

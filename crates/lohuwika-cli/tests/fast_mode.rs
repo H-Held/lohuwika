@@ -210,7 +210,8 @@ fn c9_report_names_mode_and_level() {
     assert_eq!(r.err, notice(2, "1e-3"));
     let v: Value =
         serde_json::from_str(&std::fs::read_to_string(&*json).expect("json")).expect("JSON");
-    assert_eq!(v["report_version"], "1.3");
+    // TC-177-1: report 1.4 (LoHuWiKa#177), was "1.3".
+    assert_eq!(v["report_version"], "1.4");
     assert_eq!(v["mode"], "fast");
     assert_eq!(v["fast_level_asked"], 2);
     assert_eq!(v["fast_level"], 2);

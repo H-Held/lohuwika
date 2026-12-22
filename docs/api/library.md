@@ -42,6 +42,7 @@ Names are lower case, as all netlist names:
 |---|---|
 | `v(x1.n1)` | internal node `n1` of `X1` |
 | `i(x1.l1)` | current of element `L1` (voltage sources, inductors, B sources) |
+| `i(x1.<pin>)` | current into a pin, only when asked for ([pin currents](measurements.md#pin-currents)); an element of that name wins |
 | `v(x1.u1.n1)` | part `U1` inside of `X1` |
 | `s(x1.<signal>)` | signal of the part, after all other columns |
 
@@ -63,12 +64,14 @@ invalid command line. A pin without a connection gets 1 TOhm to ground.
 
 ## Operational amplifier
 
-`generic_opamp` is linear up to the supply limits. Two features, off by default, add limits of real
+`generic_opamp` is linear up to the supply limits. After an overdrive the output is linear again within
+microseconds: its pole stops at the output limits (`min` and `max` of a signal,
+[SPEC](../../library/SPEC.md#94-signals-modelsignals), LoHuWiKa#150). Two features, off by default, add limits of real
 parts (LoHuWiKa#217). They need `r_out` above 0 (else E0211).
 
 | Feature | Parameter | Effect |
 |---|---|---|
-| `slew_limit` | `slew_rate` (V/s, 0.5e6) | The output changes at most this fast, and leaves saturation without delay |
+| `slew_limit` | `slew_rate` (V/s, 0.5e6) | The output changes at most this fast |
 | `current_limit` | `i_out_max` (A, 40 mA) | The output sources and sinks at most this current; a short circuit is `(vpos - v_headroom) / r_out` without it |
 
 ```spice
