@@ -10,7 +10,7 @@
 - Merge into: dev
 - Needs: none
 - Related: 169 (Newton fails at t=0, diode string), 170 (hard short on inductive line), 171 (device bypassing, dropped), 221
-- Decision: none
+- Decision: [open](../../decisions/open/2026-12-22-223-k1-led-current-limit.md)
 - Version impact: Z
 
 ## Goal
