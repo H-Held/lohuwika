@@ -200,7 +200,7 @@ pad with a number that is not `np_thru_hole`.
 
 ## Summary (`--detail summary`)
 
-Same fields. Every list in `results` and `findings` keeps its first 10
+Same fields. `findings` and every list in `results`, at any depth, keep their first 10
 entries (lists are ordered worst first). `counts` keep the full totals. Then
 `truncated: true` and `hint: "use --detail full"`. Nothing is cut silently.
 
@@ -213,11 +213,14 @@ entries (lists are ordered worst first). `counts` keep the full totals. Then
   `{baseline, now, delta, delta_percent, trend}`.
 - `delta_percent` = `(now - baseline) / |baseline| * 100`; null when the
   baseline is 0 and `now` is not.
-- `trend`: `same` when `|delta_percent| < same_percent`. Otherwise by the
+- `trend`: `same` when `delta` is 0 or `|delta_percent| < same_percent`. Otherwise by the
   tool's direction for that value: `better` or `worse`. Values without a
   direction (all of `info`): `changed`. List entries only in the new answer:
   `new`; only in the baseline: `gone` (appended).
-- Lists are matched by `name`, `ref` or `item`.
+- Both sides are compared with the 4 decimals of the JSON answer.
+- Lists are matched by `name`, `ref` or `item`; entries with the same key in
+  their order. Lists without such a key (`hotspots` of `field`) are matched
+  by position.
 - Board or config changed since the baseline (SHA-256 differs): warning
   `board changed since baseline (sha256 differs)` or
   `config changed since baseline (sha256 differs)`. This is the normal case,

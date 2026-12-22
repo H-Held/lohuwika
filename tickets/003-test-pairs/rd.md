@@ -1,10 +1,10 @@
 # 003 - Find and add missing positive or negative tests
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (175 diagnostic codes plus all features, about 1600 tests)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/003-test-pairs
 - Merge into: dev
