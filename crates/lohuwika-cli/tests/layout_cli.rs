@@ -381,3 +381,26 @@ fn ipc_check_options_and_exit_codes() {
         assert_eq!(dc(args), (2, String::new(), want));
     }
 }
+
+/// LoHuWiKa#085 C20, C24: the tool and `--suggest` on the command line.
+#[test]
+fn kelvin_through_the_cli() {
+    let dir = Dir::new("kelvin");
+    let board = dir.0.join("b.kicad_pcb");
+    fs::copy(fixture("kelvin_good.kicad_pcb"), &board).expect("copy");
+    let board = board.to_string_lossy();
+    let (code, out, err) = cli(&["layout", "kelvin", &board, "--suggest"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    fs::write(dir.0.join("lohuwika-layout.toml"), out).expect("config");
+    let (code, out, err) = cli(&["layout", "kelvin", &board, "--json"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let v: Value = serde_json::from_str(&out).expect("JSON");
+    assert_eq!(
+        (&v["tool"], &v["results"][0]["shunt"]),
+        (&"kelvin".into(), &"R1".into())
+    );
+    let (code, _, err) = cli(&["layout", "nosuch", &board]);
+    let text =
+        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin)\n";
+    assert_eq!((code, err.as_str()), (1, text));
+}

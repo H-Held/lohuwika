@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout kelvin <board>`: checks where the sense tracks leave the pads of a current shunt,
+  their symmetry and how they run to the measuring part; `--suggest` writes the config entries.
+  Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
+  `Footprint::value`, `Footprint::net_ties` ([docs/layout/kelvin.md](docs/layout/kelvin.md),
+  LoHuWiKa#085). (Y)
 - `generic_opamp` 0.2.0: features `slew_limit` (`slew_rate`) and `current_limit` (`i_out_max`), both off
   by default ([docs/api/library.md](docs/api/library.md#operational-amplifier), LoHuWiKa#217). (Y)
 - `lohuwika run --report html <file>`: one page with result, checks, ratings, curves and netlist, to
