@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/042-mcp-layout-tools
 - Merge into: dev
-- Needs: LoHuWiKa#021: lohuwika-eda core with MCP server, token and permission levels; LoHuWiKa#032: crate `lohuwika-layout`
+- Needs: LoHuWiKa#021: lohuwika-mcp core with MCP server, token and permission levels; LoHuWiKa#032: crate `lohuwika-layout`
 - Related: LoHuWiKa#033, LoHuWiKa#034, LoHuWiKa#035, LoHuWiKa#036
 - Decision: none
 - Version impact: Y
@@ -42,7 +42,7 @@ CLI. Human uses CLI, AI uses MCP; both read and write the same config file.
 
 ## Affected areas
 
-- `crates/lohuwika-eda/`, `docs/api/`, `CHANGELOG.md`.
+- `crates/lohuwika-mcp/`, `docs/api/`, `CHANGELOG.md`.
 
 ## Out of scope
 

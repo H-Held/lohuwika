@@ -2,7 +2,7 @@
 
 ## Setup
 
-Fork build with eda#004 and `lohuwika-eda` from this branch. Fake event server
+Fork build with eda#004 and `lohuwika-mcp` from this branch. Fake event server
 (script) for tests without GUI. One manual run with real KiCad and mouse
 actions. Copy of `demos/`.
 
@@ -10,7 +10,7 @@ actions. Copy of `demos/`.
 
 | # | Req | Kind | Step | Pass when |
 |---|---|---|---|---|
-| C1 | R1 | positive | start `lohuwika-eda` with fake server, compatible `hello` | stream on; `get_status` `events: fork` |
+| C1 | R1 | positive | start `lohuwika-mcp` with fake server, compatible `hello` | stream on; `get_status` `events: fork` |
 | C2 | R1 | negative | fake server `hello` with `compatible: false` and a text | text shown; `get_status` `events: off`; no events forwarded |
 | C5 | R2 | positive | `watch --json` | lines equal the events byte for byte |
 | C9 | R5 | positive | edit over the own MCP client | event has `by: "ai"` |
@@ -18,7 +18,7 @@ actions. Copy of `demos/`.
 
 ## Required tests
 
-- `cargo test -p lohuwika-eda`, plus all fast tests.
+- `cargo test -p lohuwika-mcp`, plus all fast tests.
 
 ## Done when
 

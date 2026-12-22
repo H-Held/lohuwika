@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/024-mcp-checks
 - Merge into: dev
-- Needs: LoHuWiKa#021: lohuwika-eda core with MCP server, token and permission levels
+- Needs: LoHuWiKa#021: lohuwika-mcp core with MCP server, token and permission levels
 - Related: LoHuWiKa#023, eda#002
 - Decision: none
 - Version impact: Y
@@ -49,7 +49,7 @@ gets a structured list with positions, to fix findings.
 
 ## Affected areas
 
-- `crates/lohuwika-eda/`, `docs/api/`.
+- `crates/lohuwika-mcp/`, `docs/api/`.
 
 ## Out of scope
 

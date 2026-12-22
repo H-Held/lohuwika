@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/025-mcp-simulation
 - Merge into: dev
-- Needs: LoHuWiKa#021: lohuwika-eda core with MCP server and permission levels; INT-01 on `dev`: read-only KiCad project import (no ticket yet)
+- Needs: LoHuWiKa#021: lohuwika-mcp core with MCP server and permission levels; LoHuWiKa#242: read-only KiCad project import (INT-01)
 - Related: LoHuWiKa#020, studio#007
 - Decision: none
 - Version impact: Y
@@ -48,7 +48,7 @@ process (`lohuwika`), never linked into the fork.
 
 ## Affected areas
 
-- `crates/lohuwika-eda/`, `docs/api/`.
+- `crates/lohuwika-mcp/`, `docs/api/`.
 
 ## Out of scope
 
