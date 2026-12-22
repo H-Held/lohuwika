@@ -54,9 +54,10 @@ Errors go to standard error, one line, exact text:
 | E0703 | `error E0703: unknown <kind> '<name>'`, kind `pad`, `net`, `ref`, `group`, `entry` |
 | E0704 | `error E0704: no baseline at '<path>'; run with --save-baseline first` |
 | E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name) |
-| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'` |
+| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'` |
 | E0707 | `error E0707: baseline '<path>' is not valid JSON: <reason>` |
 | E0708 | `error E0708: cannot write baseline '<path>': <reason>` |
+| E0730 | `error E0730: current_a must be > 0 for net '<net>'` (config of `crossings`) |
 | E0900 | `error E0900: no path from source '<name>' to any sink` (also when the config has no `[[dc_sink]]`) |
 | E0901 | `error E0901: grid has <n> cells; raise grid_mm` (more than 50 million cells over all copper layers) |
 | E0902 | `error E0902: solver did not converge (residual <r>)`; no output file is written |
@@ -153,6 +154,23 @@ resistance = 0.01
 
 A source has `current` or `voltage`, never both, and no `resistance`. A sink
 has no `current`. Unknown pad or layer: E0703.
+
+Tool `crossings` (LoHuWiKa#035):
+
+```toml
+[crossings]
+default_width_mm = 0.25     # stick width; default 0.25
+clearance_mm = 0.2          # smallest free distance; default 0.2, may be 0
+copper_um = 35              # for current_a; default 35
+delta_t_k = 10              # for current_a; default 10
+exclude_nets = ["GND"]      # in addition to all nets with a zone
+
+[[crossings.class]]
+name = "power"
+nets = ["VCC", "/SW"]       # needed
+width_mm = 1.0              # one of the two is needed; both: the larger width counts
+current_a = 5.0             # width from IPC-2221, outer layer
+```
 
 Tool `field` (LoHuWiKa#046) uses the `dc` items above and:
 
@@ -368,3 +386,38 @@ Henry 2026-12-09: `--png <file>` is a file in every tool):
 colours as the view, 1 to 8 pixels per cell (long side about 1600 px),
 black arrows every 16 px, length by the square root of |J| / largest |J|.
 
+## Tool `crossings`: straight connections (LoHuWiKa#035)
+
+Score for a placement, before routing. Every needed connection is a straight stick between
+two pads. Fewer crossings mean fewer vias, jumpers or detours.
+
+```sh
+lohuwika layout crossings board.kicad_pcb --save-baseline
+lohuwika layout crossings board.kicad_pcb --compare     # after moving parts
+```
+
+- **Sticks:** the shortest tree over the pads of a net (like the KiCad ratsnest). A net with
+  n pads has n − 1 sticks. Tracks, vias and layers do not matter. Two pads in the same place:
+  no stick, warning `zero-length stick in net '<net>'`.
+- **Width:** `default_width_mm`, or `width_mm` / `current_a` of a `[[crossings.class]]`. From the
+  current: IPC-2221, the same function as [`lohuwika calc trace-width`](calc.md#trace-width).
+  A net in several classes gets the largest width.
+- **Left out:** nets with a copper zone, and `exclude_nets`.
+- **Crossing:** the centre lines of two sticks of different nets meet. Two sticks on one line
+  that overlap count as one crossing.
+- **Collision:** no crossing, but the distance of the centre lines is below half of both widths
+  plus `clearance_mm`.
+
+| Key | Content |
+|---|---|
+| `crossings`, `collisions` | number of pairs |
+| `sticks`, `total_length_mm` | all sticks |
+| `nets` | `name`, `pads`, `sticks`, `width_mm`, `length_mm`, `crossings`, `collisions`; most crossings first |
+| `worst` | at most 20 pairs, crossings first, then the largest missing distance: `name` (`<net> <pad>-<pad> / <net> <pad>-<pad>`), `kind` (`crossing` or `collision`), `x_mm`, `y_mm`, `distance_mm`, `missing_mm` |
+| `excluded_nets` | names of the nets left out |
+
+`--compare` directions: `crossings`, `collisions`, `total_length_mm`, `length_mm` lower is better;
+all others `changed`.
+
+**Limit:** the number of crossings is not the number of vias the board needs. Real tracks bend
+and change layers. Use it to compare two versions of a placement, not as an absolute value.

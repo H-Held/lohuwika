@@ -12,6 +12,7 @@
 
 pub mod board;
 pub mod config;
+pub mod crossings;
 pub mod dc;
 pub mod field;
 pub mod geom;
@@ -30,7 +31,7 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 3] = ["info", "dc", "field"];
+pub const TOOLS: [&str; 4] = ["info", "dc", "field", "crossings"];
 /// Entries kept per list with `--detail summary`.
 pub const SUMMARY_ENTRIES: usize = 10;
 /// Hint in a shortened answer.
@@ -226,7 +227,9 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             opts.tool
         )));
     }
-    if opts.tool == "info" && (opts.loss_out.is_some() || opts.png.is_some()) {
+    if !["dc", "field"].contains(&opts.tool.as_str())
+        && (opts.loss_out.is_some() || opts.png.is_some())
+    {
         return Err(usage(format!(
             "--loss-out and --png are options of the tool dc, not '{}'",
             opts.tool
@@ -267,6 +270,7 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             )?,
             field::direction,
         ),
+        "crossings" => (crossings::run(&board, &cfg.crossings), crossings::direction),
         _ => (info::run(&board, &entries), info::direction),
     };
 
