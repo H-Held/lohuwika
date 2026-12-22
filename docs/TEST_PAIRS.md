@@ -63,6 +63,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --record` | `cli/record_none::c1_every_measurement_netlist_gives_the_same_bits` | `cli/record_none::options_that_need_the_rows_are_usage_errors` |
 | `run --record checks` | `cli/record_checks::c1_only_time_and_the_measured_signals` | `cli/record_checks::c2_c9_checks_without_a_measurement_is_e1071` |
 | `run --window` | `cli/record_checks::c3_window_cuts_rows_not_measurements` | `cli/record_checks::c4_bad_windows_are_e1072` |
+| `run --steady` | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |
+| `run --steady-tol` | `cli/steady::steady018_c10_slow_drift_needs_a_strict_tolerance` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
+| `run --steady-abstol` | `cli/steady::a_large_absolute_tolerance_settles_earlier_more_cycles_later` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
+| `run --steady-cycles` | `cli/steady::a_large_absolute_tolerance_settles_earlier_more_cycles_later` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
+| `run --steady-stop` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
+| `run --steady-extra-cycles` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
 | `run --ratings` | `cli/ratings::c1_c4_power_above_the_limit_gives_a_row_and_exit_0` | `cli/ratings::option_needs_one_of_its_values` |
 | `run --fft-out` | `cli/fft::c4_the_spectrum_as_a_file` | `cli/fft::c10_a_file_without_a_spectrum` |
 | `run --thin` | `cli/compact_results::thinning_drops_rows_keeps_edges_and_tells_the_counts` | `cli/compact_results::bad_options_are_usage_errors` |
@@ -257,6 +263,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0122 | `library/valid/manifest_dependencies` | `library/invalid/E0122_dependency_version` |
 | E0123 | `libcheck/ctest::merge_override_result_validates` | `library/invalid/E0123_merge_conflict` |
 | W0124 | `libcheck/ctest::merge_override_result_validates` | `library/invalid/W0124_identical_part` |
+| W0320 | `cli/steady::steady018_c06_auto_finds_the_astable_period` | `cli/steady::steady018_c20_two_edges_are_too_few` |
 | E0125 | `library/valid/manifest_dependencies` | `library/invalid/E0125_invalid_override` |
 | E0126 | `library/valid/manifest_dependencies` | `library/invalid/E0126_dependency_cycle` |
 | E0200 | `cli/library_parts::lib010_c01_divider` | `cli/library_parts::lib010_c02_unknown_part` |
@@ -271,6 +278,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0209 | `spice/compiled_parts::library_parts_run_on_the_compiled_solver` | `cli/library_parts::model_the_engine_does_not_support` |
 | E0210 | `cli/generic_targets::opamp_parameter_sets` | `cli/library_parts::bad_parameter_values` |
 | E0211 | `cli/library_parts::part_in_part` | `cli/library_parts::value_the_engine_rejects` |
+| E0320 | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |
+| E0321 | `cli/steady::steady018_c10_slow_drift_needs_a_strict_tolerance` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
 | E0350 | `core/stepwise::step029_same_time_is_a_no_op` | `core/stepwise::step029_c06_backwards_fails_with_e0350_state_unchanged` |
 | E0351 | `core/stepwise::step029_c07_restore_reproduces_the_run` | `core/stepwise::step029_c08_snapshot_of_another_circuit_fails_with_e0351` |
 | E0352 | `core/stepwise::step029_run_equals_one_piece` | `core/stepwise::step029_c02_methods_before_start_fail_with_e0352` |

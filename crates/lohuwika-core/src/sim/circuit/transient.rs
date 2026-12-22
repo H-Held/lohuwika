@@ -1876,8 +1876,11 @@ pub(super) struct Run<'a> {
 
 /// Samples handed out row by row instead of being kept (see [`Circuit::run_rows`]).
 pub(super) struct Rows<'a> {
-    pub(super) sink: &'a mut dyn FnMut(&[f64]),
+    /// Returns whether the run can end after the row.
+    pub(super) sink: &'a mut dyn FnMut(&[f64]) -> bool,
     pub(super) row: Vec<f64>,
+    /// The answer of `sink` to the last row.
+    pub(super) done: bool,
 }
 
 /// Copy of everything a [`Run`] needs to continue from one point (LoHuWiKa#029). Scratch
@@ -2158,7 +2161,7 @@ impl<'a> Run<'a> {
             rows,
         } = self;
         let (c, cfg, n, nodes, max_steps) = (*c, *cfg, *n, *nodes, *max_steps);
-        while state.t < until - 1e-14 {
+        while state.t < until - 1e-14 && !rows.as_ref().is_some_and(|r| r.done) {
             *count += 1;
             if *count > max_steps {
                 return Err(Error::Solver(format!(
@@ -2569,11 +2572,12 @@ pub(crate) fn run_rows(
     circuit: &Circuit,
     cfg: &Settings,
     warning: &mut String,
-    sink: &mut dyn FnMut(&[f64]),
+    sink: &mut dyn FnMut(&[f64]) -> bool,
 ) -> Result<SimResult> {
     let rows = Rows {
         sink,
         row: Vec::new(),
+        done: false,
     };
     let mut run = Run::start_with(circuit, cfg, Some(rows))?;
     warning.clone_from(&run.result().warning);
@@ -2593,12 +2597,12 @@ fn record(
     rows: Option<&mut Rows<'_>>,
 ) {
     let volts = &s.x[..c.names.len() - 1];
-    if let Some(Rows { sink, row }) = rows {
+    if let Some(Rows { sink, row, done }) = rows {
         row.clear();
         row.push(s.t);
         row.extend_from_slice(volts);
         probed_currents(c, branch, s, &mut result.notices, row);
-        sink(row);
+        *done = sink(row);
         return;
     }
     let mut sample = Sample {

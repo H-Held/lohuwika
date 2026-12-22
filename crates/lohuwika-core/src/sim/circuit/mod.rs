@@ -43,6 +43,7 @@ pub mod waveform;
 use crate::dual::{make_variables, Dual, Scalar};
 use crate::error::{invalid, Result};
 use crate::ext::LongDouble;
+use crate::pattern::PatternReport;
 use device::{is_ground, valid_charge, Device, Junction, Kind, Term};
 use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut};
@@ -159,6 +160,8 @@ pub struct SimResult {
     /// Notices of the run, at most one per device (LoHuWiKa#109: inductor current above the
     /// last `l_vs_current` point).
     pub notices: Vec<String>,
+    /// Recurring pattern, when [`Settings::pattern`] asked for it (LoHuWiKa#018).
+    pub pattern: Option<Box<PatternReport>>,
     /// True when [`Settings::operating_point`] found a DC solution.
     pub operating_point: bool,
     /// CPU cores the run used (LoHuWiKa#008), at least 1 after a run.
@@ -1527,7 +1530,7 @@ impl Circuit {
     /// # Errors
     /// As [`Circuit::run`].
     pub fn run_with_warning(&self, settings: &Settings, warning: &mut String) -> Result<SimResult> {
-        if settings.compiled {
+        if settings.compiled || settings.pattern.is_some() {
             return Ok(table::run(self, settings, warning, None)?.into_samples());
         }
         transient::run(self, settings, warning)
@@ -1591,7 +1594,10 @@ impl Circuit {
             table.rows().for_each(|r| sink(&r));
             return Ok(table.result);
         }
-        transient::run_rows(self, settings, warning, sink)
+        transient::run_rows(self, settings, warning, &mut |row| {
+            sink(row);
+            false
+        })
     }
 
     /// [`run`](Self::run) with the samples in one flat [`Table`] in memory: the fast way to
