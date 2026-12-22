@@ -807,11 +807,9 @@ impl<'a> Engine<'a> {
     }
 
     /// After a failure at the smallest step: `true` if the step gets one more attempt with
-    /// [`OP_NEWTON_MAX`] iterations, `false` if it had it or more iterations cannot help.
+    /// [`OP_NEWTON_MAX`] iterations and the rule for rounding, `false` if it had it.
     fn last_attempt(&mut self) -> bool {
-        let again = !self.patient
-            && self.newton_failure.take().is_some()
-            && self.newton_max_default < OP_NEWTON_MAX;
+        let again = !self.patient && self.newton_failure.take().is_some();
         self.patient = again;
         again
     }
@@ -1092,7 +1090,7 @@ pub(super) const OP_LEAK: f64 = 1e-12;
 /// Part of the maximum step below which a rejected step is judged by [`Storage`].
 const TINY_ENTER: f64 = 1e-5;
 /// Part of the maximum step from which the node voltages count again.
-const TINY_LEAVE: f64 = 1e-2;
+pub(super) const TINY_LEAVE: f64 = 1e-2;
 /// Rounding of one equation relative to the sum of its terms.
 const ROUNDING: f64 = f64::EPSILON;
 /// Largest node voltage update taken as rounding, in V.
@@ -1213,6 +1211,14 @@ pub(super) struct Storage {
     pairs: Vec<(usize, usize)>,
     /// Branch unknowns of the inductors, counted from 1 as the nodes.
     branches: Vec<usize>,
+    /// Nodes with a capacitance that something other than inductors joins to ground.
+    held: Vec<usize>,
+    /// There are nodes with a capacitance that only inductors join to ground. Nothing stores
+    /// their voltage to ground: it is `L di/dt`, at small steps mostly rounding.
+    ///
+    /// The trapezoid rule keeps an error of `L di/dt` and only changes its sign, so a run leaves
+    /// the small steps with one step of backward Euler, which forgets it (LoHuWiKa#160).
+    pub(super) loose: bool,
 }
 
 impl Storage {
@@ -1224,41 +1230,73 @@ impl Storage {
                 .enumerate()
                 .filter(move |d| d.1.kind() == kind)
         };
+        let pairs: Vec<(usize, usize)> = of(Kind::C)
+            .map(|(_, d)| (d.a, d.b))
+            .chain(c.junctions.iter().map(|j| (j.a, j.b)))
+            .collect();
+        // Smallest node of each group joined by anything but inductors and current sources.
+        let mut group: Vec<usize> = (0..c.names.len()).collect();
+        loop {
+            let mut changed = false;
+            for d in &c.devices {
+                if matches!(d.kind(), Kind::L | Kind::I) {
+                    continue;
+                }
+                let least = group[d.a].min(group[d.b]);
+                changed |= group[d.a] != group[d.b];
+                (group[d.a], group[d.b]) = (least, least);
+            }
+            if !changed {
+                break;
+            }
+        }
+        let mut nodes: Vec<usize> = pairs.iter().flat_map(|&(a, b)| [a, b]).collect();
+        nodes.sort_unstable();
+        nodes.dedup();
+        let (held, loose): (Vec<usize>, Vec<usize>) =
+            nodes.into_iter().partition(|&k| group[k] == 0);
         Self {
-            pairs: of(Kind::C)
-                .map(|(_, d)| (d.a, d.b))
-                .chain(c.junctions.iter().map(|j| (j.a, j.b)))
-                .collect(),
+            pairs,
             branches: of(Kind::L).map(|(p, _)| branch[p] + 1).collect(),
+            held,
+            loose: !loose.is_empty(),
         }
     }
 
-    /// Largest scaled difference between the solution `x` and its estimate `y`; both give the
-    /// value of an unknown, 0 is ground.
-    pub(super) fn error(
+    /// Error of the step `dt` from the solution `x` and its estimate `y`; both give the value of
+    /// an unknown, 0 is ground. `ratio` is the error at the nodes, `factor` scales a difference
+    /// to an error. `tiny`: the stored quantities judged the step before, and judge this one.
+    pub(super) fn judge(
         &self,
+        tiny: &mut bool,
+        ratio: f64,
+        (dt, factor): (f64, f64),
         x: impl Fn(usize) -> f64,
         y: impl Fn(usize) -> f64,
         cfg: &Settings,
     ) -> f64 {
-        let scaled = |x: f64, y: f64| (x - y).abs() / (cfg.abs_tol + cfg.rel_tol * x.abs());
-        let across = self
-            .pairs
-            .iter()
-            .map(|&(a, b)| scaled(x(a) - x(b), y(a) - y(b)));
-        let through = self.branches.iter().map(|&i| scaled(x(i), y(i)));
-        across.chain(through).fold(0.0, smax)
-    }
-}
-
-/// Whether [`Storage::error`] judges the step `dt` with the error `ratio` at the nodes; `tiny`:
-/// it judged the step before.
-pub(super) fn tiny_step(tiny: bool, ratio: f64, dt: f64, cfg: &Settings) -> bool {
-    let part = dt / cfg.max_step;
-    if tiny {
-        part < TINY_LEAVE
-    } else {
-        part < TINY_ENTER && ratio > 1.0
+        let scaled =
+            |x: f64, y: f64| (x - y).abs() / (cfg.abs_tol + cfg.rel_tol * x.abs()) * factor;
+        let at = |list: &[usize]| list.iter().map(|&i| scaled(x(i), y(i))).fold(0.0, smax);
+        if dt >= TINY_LEAVE * cfg.max_step {
+            *tiny = false;
+            return ratio;
+        }
+        if !*tiny {
+            if ratio <= 1.0 {
+                return ratio;
+            }
+            let only_loose = self.loose && at(&self.held) <= 1.0;
+            if dt >= TINY_ENTER * cfg.max_step && !only_loose {
+                return ratio;
+            }
+            *tiny = true;
+        }
+        let across = |&(a, b): &(usize, usize)| scaled(x(a) - x(b), y(a) - y(b));
+        smax(
+            self.pairs.iter().map(across).fold(0.0, smax),
+            at(&self.branches),
+        )
     }
 }
 
@@ -1697,6 +1735,24 @@ fn behaviour_jump(
     false
 }
 
+/// A diode that blocks at the start of the step conducts at its end (LoHuWiKa#160).
+fn diode_turned_on(c: &Circuit, before: &State, after: &State) -> bool {
+    let volts = |s: &State, d: &Device| v_at(&s.x, d.a) - v_at(&s.x, d.b);
+    c.devices
+        .iter()
+        .any(|d| d.kind() == Kind::D && volts(before, d) < 0.0 && volts(after, d) > 0.4)
+}
+
+/// The currents of the capacitors after one step (`full`) and after two half steps (`halves`)
+/// differ by more than a tenth of the largest one: the trapezoid rule would ring from here on.
+fn charge_rings(full: &State, halves: &State) -> bool {
+    let currents = |s: &State| [s.cap_current.clone(), s.junction_current.clone()].concat();
+    let (full, halves) = (currents(full), currents(halves));
+    let size = |v: &[f64]| v.iter().fold(0.0, |m, i| smax(m, i.abs()));
+    let limit = 0.1 * smax(size(&full), size(&halves));
+    full.iter().zip(&halves).any(|(a, b)| (a - b).abs() > limit)
+}
+
 /// A transient run in progress: everything the time loop carries from one step to the next
 /// (LoHuWiKa#029). [`run`] drives it to `Settings::stop` in one piece, the public
 /// [`Transient`](super::stepwise::Transient) in pieces.
@@ -2059,6 +2115,10 @@ impl<'a> Run<'a> {
                     limit = smin(limit, bp - state.t);
                 }
             }
+            if engine.tiny && engine.storage.loose && *h >= TINY_LEAVE * cfg.max_step {
+                engine.tiny = false;
+                state.restart = true;
+            }
             let mut dt = smin(smin(*h, limit), wave_step);
             // As ngspice after a breakpoint: the first-order restart step is kept short.
             if state.restart && state.steps > 0 {
@@ -2133,14 +2193,13 @@ impl<'a> Run<'a> {
                         engine.lte_hits[i] += 1;
                     }
                 }
-                engine.tiny = tiny_step(engine.tiny, ratio, dt, cfg);
-                if engine.tiny {
-                    let xp = |k: usize| {
-                        l0 * v_at(&state.x, k) + l1 * v_at(&state.x2, k) + l2 * v_at(&state.x3, k)
-                    };
-                    let x = |k: usize| v_at(&next.x, k);
-                    ratio = engine.storage.error(x, xp, cfg) * scale / cfg.trtol;
-                }
+                let xp = |k: usize| {
+                    l0 * v_at(&state.x, k) + l1 * v_at(&state.x2, k) + l2 * v_at(&state.x3, k)
+                };
+                let (x, by) = (|k: usize| v_at(&next.x, k), (dt, scale / cfg.trtol));
+                ratio = engine
+                    .storage
+                    .judge(&mut engine.tiny, ratio, by, x, xp, cfg);
                 if ratio > 1.0 && dt > cfg.max_step * 1e-6 {
                     result.rejected += 1;
                     *h = dt * (0.9 / lohuwika_math::cbrt(ratio)).clamp(0.2, 0.8);
@@ -2202,11 +2261,9 @@ impl<'a> Run<'a> {
                     worst = smax(worst, (next.x[i] - half2.x[i]).abs() / norm);
                 }
                 worst /= cfg.trtol;
-                engine.tiny = tiny_step(engine.tiny, worst, dt, cfg);
-                if engine.tiny {
-                    let (x, y) = (|k| v_at(&half2.x, k), |k| v_at(&next.x, k));
-                    worst = engine.storage.error(x, y, cfg) / cfg.trtol;
-                }
+                let (x, y) = (|k| v_at(&half2.x, k), |k| v_at(&next.x, k));
+                let by = (dt, 1.0 / cfg.trtol);
+                worst = engine.storage.judge(&mut engine.tiny, worst, by, x, y, cfg);
                 if worst > 1.0 && dt > cfg.max_step * 1e-6 {
                     result.rejected += 1;
                     *h = dt * (0.85 / worst.sqrt()).clamp(0.2, 0.8);
@@ -2311,6 +2368,15 @@ impl<'a> Run<'a> {
                             // Redo this step with adaptive steps (LoHuWiKa#119).
                             *settling = true;
                             break;
+                        }
+                        if cfg.method == Method::Trapezoid && diode_turned_on(c, state, next) {
+                            let its = &mut result.newton_iterations;
+                            engine.step(state, dt / 2.0, its, half)?;
+                            engine.step(half, dt / 2.0, its, half2)?;
+                            if charge_rings(next, half2) {
+                                *settling = true;
+                                break;
+                            }
                         }
                         // `next` now holds the point before the step.
                         std::mem::swap(state, next);

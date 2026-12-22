@@ -12,8 +12,8 @@ use crate::error::Error;
 use crate::sim::circuit::device::NEWTON_STEP_LIMIT;
 use crate::sim::circuit::transient::{
     behaviour, doubtful, eval_with_gradient, partial, refuted, smax as max, smin as min,
-    start_solution, tiny_step, Rows, Scratch, Storage, NO_OPERATING_POINT, OP_CHECK_LEAK,
-    OP_CHECK_STEP, OP_LEAK, OP_NEWTON_MAX, OP_RETRIES, OP_STEP_MIN,
+    start_solution, Rows, Scratch, Storage, NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP,
+    OP_LEAK, OP_NEWTON_MAX, OP_RETRIES, OP_STEP_MIN, TINY_LEAVE,
 };
 use crate::sim::circuit::{Method, SimResult, Waveform, NORMAL_REL_TOL};
 use crate::sim::linear_solver::{LinearBackend, LinearSolver};
@@ -877,12 +877,10 @@ impl<'a> Sim<'a> {
             (y[i] - xp).abs() / (cfg.abs_of(i <= nodes) + cfg.rel_tol * y[i].abs())
         });
         let ratio = worst * scale / cfg.trtol;
-        self.tiny = tiny_step(self.tiny, ratio, dt, cfg);
-        if !self.tiny {
-            return ratio;
-        }
         let xp = |i: usize| l0 * a[i] + l1 * b[i] + l2 * c[i];
-        self.storage.error(|i| y[i], xp, cfg) * scale / cfg.trtol
+        let by = (dt, scale / cfg.trtol);
+        self.storage
+            .judge(&mut self.tiny, ratio, by, |i| y[i], xp, cfg)
     }
 
     /// Largest step that still resolves the fastest visible oscillation, infinity without one.
@@ -1061,6 +1059,10 @@ impl<'a> Sim<'a> {
             if let Some(&bp) = self.c.circuit.breakpoints.iter().find(|&&b| b > after) {
                 limit = min(limit, bp - s.t);
             }
+            if self.tiny && self.storage.loose && h >= TINY_LEAVE * max_step {
+                self.tiny = false;
+                s.restart = true;
+            }
             let mut dt = min(min(h, limit), wave_step);
             if s.restart && s.steps > 0 {
                 dt = min(dt, max(0.1 * h, max_step * 1e-6));
@@ -1131,10 +1133,9 @@ impl<'a> Sim<'a> {
                     (a - b).abs()
                         / (cfg.abs_of(i <= self.c.nodes) + cfg.rel_tol * max(a.abs(), b.abs()))
                 }) / cfg.trtol;
-                self.tiny = tiny_step(self.tiny, worst, dt, cfg);
-                if self.tiny {
-                    worst = self.storage.error(|i| half2.x[i], |i| next.x[i], cfg) / cfg.trtol;
-                }
+                let (x, y) = (|i: usize| half2.x[i], |i: usize| next.x[i]);
+                let by = (dt, 1.0 / cfg.trtol);
+                worst = self.storage.judge(&mut self.tiny, worst, by, x, y, cfg);
                 if worst > 1.0 && dt > max_step * 1e-6 {
                     result.rejected += 1;
                     h = dt * (0.85 / worst.sqrt()).clamp(0.2, 0.8);
