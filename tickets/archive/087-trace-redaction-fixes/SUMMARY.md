@@ -19,7 +19,7 @@
 | `cargo test -p lohuwika-trace` | 12, 2, 2, 7, 15, 1 passed; 0 failed |
 | new tests with the old functions | all 3 fail |
 | CI on `2cddd73` (full run: Linux, Windows, cargo deny) | pass |
-| full local run after the merge of `dev` (release, no LTO, without the 4 browser tests of `field.rs`, which CI runs) | 1871 passed 0 failed 16 ignored |
+| full local run after the merge of `dev` (release, no LTO, without the 4 browser tests of `field.rs`, which CI runs) | 1904 passed 0 failed 16 ignored |
 
 eval.md: C1 to C7 pass.
 
