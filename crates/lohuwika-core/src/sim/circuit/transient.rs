@@ -237,6 +237,16 @@ impl Matrix {
         slot
     }
 
+    /// Rounding of each equation of `A x = rhs`: [`ROUNDING`] times the sum of its terms.
+    fn rounding(&self, x: &[f64], rhs: &[f64], out: &mut Vec<f64>) {
+        out.clear();
+        out.extend(rhs.iter().map(|b| b.abs()));
+        for (&at, &a) in self.at.iter().zip(&self.value) {
+            out[at / self.n] += (a * x[at % self.n]).abs();
+        }
+        out.iter_mut().for_each(|v| *v *= ROUNDING);
+    }
+
     /// Bring the entries into ascending order after new positions.
     fn sort(&mut self) {
         if self.sorted {
@@ -516,6 +526,10 @@ impl<'a> Engine<'a> {
             drivers: &c.drivers,
             drives: &self.drives,
         };
+        // Last attempt only: rounding of each equation, and what it does to each unknown.
+        let (mut equation, mut noise) = (Vec::new(), vec![0.0; if self.patient { n } else { 0 }]);
+        // Iterations since the largest scaled update last fell.
+        let (mut best, mut stalled) = (HUGE, 0_u32);
         for it in 0..newton_max {
             *iterations += 1;
             self.matrix.clear();
@@ -599,6 +613,10 @@ impl<'a> Engine<'a> {
             self.matrix.sort();
             let reuse_lu = self.cfg.reuse_jacobian && !refactor;
             // `solved` holds the right-hand side here; the solve overwrites it.
+            let noisy = self.patient && stalled >= STALLED;
+            if noisy {
+                self.matrix.rounding(guess, solved, &mut equation);
+            }
             if reuse_lu {
                 // Residual form with the old factors: x = guess + LU_old^-1 (rhs - A guess).
                 for (&at, &a) in self.matrix.at.iter().zip(&self.matrix.value) {
@@ -619,6 +637,10 @@ impl<'a> Engine<'a> {
                 self.cache.solve_in_place(solved)?;
                 lu_reuses = 0;
             }
+            if noisy {
+                spread(&mut self.cache, &equation, &mut noise)?;
+            }
+            let mut damped = false;
             // Damped Newton: scale the whole update so no PN junction moves more than the limit.
             if !self.linear {
                 let mut biggest = 0.0_f64;
@@ -655,6 +677,7 @@ impl<'a> Engine<'a> {
                     }
                 }
                 if biggest > NEWTON_STEP_LIMIT {
+                    damped = true;
                     let lambda = NEWTON_STEP_LIMIT / biggest;
                     for i in 0..n {
                         solved[i] = guess[i] + lambda * (solved[i] - guess[i]);
@@ -666,6 +689,27 @@ impl<'a> Engine<'a> {
                 let scale =
                     self.cfg.abs_tol + self.cfg.rel_tol * smax(guess[i].abs(), solved[i].abs());
                 worst = smax(worst, (solved[i] - guess[i]).abs() / scale);
+            }
+            if self.patient {
+                stalled = if worst < best { 0 } else { stalled + 1 };
+                best = smin(best, worst);
+                // A stalled update within the rounding of the equations is as good as it gets:
+                // at a step of 1e-16 s the last bit of a node voltage is a current in a large
+                // capacitance (LoHuWiKa#170). Not while damping holds the update back, and not
+                // for nodes that the rounding could move visibly.
+                let within = |i: usize| {
+                    let scale =
+                        self.cfg.abs_tol + self.cfg.rel_tol * smax(guess[i].abs(), solved[i].abs());
+                    let floor = if i < self.nodes {
+                        smin(noise[i], ROUNDING_VOLTS)
+                    } else {
+                        noise[i]
+                    };
+                    (solved[i] - guess[i]).abs() < scale + floor
+                };
+                if noisy && !damped && (0..n).all(within) {
+                    worst = 0.0;
+                }
             }
             let contracting = worst <= 0.5 * previous_worst;
             if self.cfg.reuse_jacobian {
@@ -783,6 +827,34 @@ impl<'a> Engine<'a> {
             );
         }
     }
+}
+
+/// What errors of the size `equation` in the equations do to each unknown: the largest change
+/// over [`SPREADS`] fixed patterns of signs, with the factors of the last solve.
+fn spread(solver: &mut LinearSolver, equation: &[f64], noise: &mut [f64]) -> Result<()> {
+    noise.fill(0.0);
+    let mut bits = 0x9e37_79b9_7f4a_7c15_u64;
+    for _ in 0..SPREADS {
+        let mut change: Vec<f64> = equation
+            .iter()
+            .map(|&e| {
+                // xorshift64: signs that do not follow the order of the equations.
+                bits ^= bits << 13;
+                bits ^= bits >> 7;
+                bits ^= bits << 17;
+                if bits >> 63 == 0 {
+                    e
+                } else {
+                    -e
+                }
+            })
+            .collect();
+        solver.solve_in_place(&mut change)?;
+        for (n, c) in noise.iter_mut().zip(&change) {
+            *n = smax(*n, c.abs());
+        }
+    }
+    Ok(())
 }
 
 /// Stamp one device into the Newton matrix (the body of the C++ device loop).
@@ -1013,6 +1085,14 @@ struct Setup<'a> {
 /// Conductance from every node to ground in the operating point: keeps capacitor-only nodes
 /// solvable.
 pub(super) const OP_LEAK: f64 = 1e-12;
+/// Rounding of one equation relative to the sum of its terms.
+const ROUNDING: f64 = f64::EPSILON;
+/// Largest node voltage update taken as rounding, in V.
+const ROUNDING_VOLTS: f64 = 1e-4;
+/// Iterations without a smaller update before the last attempt looks at the rounding.
+const STALLED: u32 = 10;
+/// Sign patterns of [`spread`].
+const SPREADS: usize = 4;
 /// Conductance that holds a net at its initial voltage in the operating point.
 const OP_HOLD: f64 = 1e9;
 /// Node voltage up to which an operating point is taken without a further check, in V.
