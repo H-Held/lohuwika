@@ -30,7 +30,7 @@ pub(crate) fn value_text(o: &Outcome) -> String {
 }
 
 /// One table row: name, value, unit, min, max, result.
-fn row(o: &Outcome) -> [String; 6] {
+pub(crate) fn row(o: &Outcome) -> [String; 6] {
     [
         o.name.clone(),
         value_text(o),

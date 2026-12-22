@@ -7,9 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
-- `lohuwika calc wire`, `awg`, `shunt`, `ripple`, `decap`: cable cross-section by voltage drop, AWG
-  conversion, shunt, ripple of a buck converter, decoupling. New errors E1390, E1391, E1392
-  (LoHuWiKa#111). (Y)
+- `lohuwika run --report html <file>`: one page with result, checks, ratings, curves and netlist, to
+  open offline ([docs/api/report.md](docs/api/report.md#html-page)). `--report-signals <list>` chooses
+  the curves. New error E1015. New in the crates: `Simulation::signal`, `measure::Signal`
+  (LoHuWiKa#071). (Y)
 - `.step`, `--mc`, `--wc`: a run starts only when its result fits into the RAM budget, rows are
   written run by run. `-o <dir>/`: one file per run. `--timing`: one record per run and the sum
   ([docs/api/step.md](docs/api/step.md)) (LoHuWiKa#199). (Y)

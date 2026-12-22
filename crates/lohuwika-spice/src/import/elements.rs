@@ -58,7 +58,8 @@ impl Importer<'_> {
             'r' => {
                 let n = nodes(e, 2)?;
                 let v = value(e)?;
-                self.resistors
+                self.sim
+                    .resistors
                     .insert(e.name.clone(), (n[0].clone(), n[1].clone(), v));
                 core(e, self.sim.circuit.resistor(&n[0], &n[1], v))
             }
