@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# Test data, not measured.
+voltage,current
+V,A
+0,0
+1,0.02
+3,0.03
+4,0.03

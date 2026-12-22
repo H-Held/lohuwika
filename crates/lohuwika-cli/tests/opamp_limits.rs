@@ -139,7 +139,7 @@ fn the_load_line_and_the_operating_points() {
     }
 }
 
-/// With the slew limit the output leaves saturation at once.
+/// The output leaves saturation at once, with the slew limit at the slew rate.
 #[test]
 fn recovery_from_saturation_at_the_slew_rate() {
     let gain_10 = |settings: &str| {
@@ -152,7 +152,9 @@ fn recovery_from_saturation_at_the_slew_rate() {
     };
     // 13.4 V to 10 V take 7 us at 0.5 V/us.
     assert!((gain_10("+slew_limit") - 10.0).abs() < 0.01);
-    assert!(gain_10("") > 13.0);
+    // TC-150-1: the pole stops at the output limits now (LoHuWiKa#150); before, the output was
+    // still above 13 V here. `signal_state_limit.rs` checks that case on a copy without limits.
+    assert!((gain_10("") - 10.0).abs() < 0.01);
 }
 
 /// C6 and the other values out of range, on the instance.

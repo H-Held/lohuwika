@@ -10,6 +10,7 @@ validator, generic parts, load models and guides.
 | [library.toml](library.toml) | Manifest of the generic library |
 | [parts/](parts/) | Generic standard parts (`generic_*`) |
 | [parts/loads/](parts/loads/) | Consumers: addressable LED, 1-Wire sensor, fan, motors, LED strip, template |
+| [comm/tolerances.toml](comm/tolerances.toml) | Timing tolerance per communication protocol ([docs](../docs/api/comm-tolerance.md)) |
 | [parts/noise/](parts/noise/) | Interference sources |
 | [spice/interference.lib](spice/interference.lib) | Mains, odd mains loads, burst, surge, ESD, RF and Wi-Fi coupling as SPICE subcircuits ([docs](../docs/parts/interference.md), LoHuWiKa#104) |
 | [../crates/lohuwika-libcheck/](../crates/lohuwika-libcheck/) | Validator `lohuwika-libcheck` (Rust; format and validation in [../crates/lohuwika-libformat/](../crates/lohuwika-libformat/)) |
