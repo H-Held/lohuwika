@@ -14,6 +14,24 @@ Rebuild the KiCad 10 boards: `python3 make_fixtures.py` in this folder (needs
 KiCad 10 with `pcbnew` and the standard footprints). The script prints the
 reference values below from KiCad's own API.
 
+## kelvin_*.kicad_pcb (LoHuWiKa#085)
+
+Written by `python3 make_kelvin.py` as text; not opened in KiCad (not available on that machine).
+Shunt R1 (5 mOhm, 2512) with its middle at (30, 20): pads 1.4 x 3.4 mm, 4.7 mm between the inner
+edges, so pad centres at x = 26.95 and 33.05. Load tracks from J1 and J2. U1 in SOT-23-8, 6 mm below,
+inputs on pins 1 and 2. Net ties NT1, NT2: pad 1 0.2 x 0.3 mm on the shunt pad at the inner edge,
+centre 0.1 mm inside. Sense tracks 0.25 mm wide, to 0.25 mm beside the middle, then 6 mm parallel.
+
+| File | Difference |
+|---|---|
+| `kelvin_good` | - |
+| `kelvin_outer` | tap 2 at the outer edge, 1.3 mm inside |
+| `kelvin_offset` | tap 1 1.2 mm beside the middle: 1.2 / 3.4 = 35.2941 % |
+| `kelvin_wide` | sense tracks 4 mm apart, one 5 mm longer |
+| `kelvin_shared` | no net ties; U1.1 on the load track, U1.2 on an own track from the shunt pad |
+| `kelvin_4t` | R1 with 4 pads, sense pads 2 and 3 |
+| `kelvin_rotated` | `kelvin_good` turned by 37 degrees |
+
 ## two_layer_small.kicad_pcb: reference counts
 
 Counted once by hand from `make_fixtures.py` and confirmed with KiCad 10.0.8
@@ -73,3 +91,13 @@ Built by `python3 make_fixtures.py plane_slot plane_plain tracks_only`.
   15), (25, 15) to (40, 15) on B.Cu, via at (40, 15), (40, 15) to (45, 15)
   on F.Cu; all 1 mm. Vias 0.6 mm, drill 0.3 mm. Edge.Cuts 50 x 20 mm.
 
+## loop_square, buck_good, buck_bad (LoHuWiKa#033)
+
+Written by `python3 make_loops.py` as text; not opened in KiCad (not available on that machine).
+All pads are 1 x 1 mm on the front.
+
+| Board | Content |
+|---|---|
+| `loop_square` | J1 to J4 with one pad each at the corners of a 10 x 10 mm square, net `N`, one 0.5 mm track per edge |
+| `buck_good` | C1, Q1, Q2, L1. Hot loop 7 x 4 mm plus 2 x 4 mm at the switch node; tracks 1 mm, ground 0.8 mm |
+| `buck_bad` | same parts, C1 10 mm further away; ground over the back, 6 mm below, 2 vias, 0.6 mm wide there |

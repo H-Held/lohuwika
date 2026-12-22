@@ -36,6 +36,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   needed, all other columns stay the same. New errors E0520, E0521, E0522. New in the crates:
   `Circuit::probe_terminals`, `Simulation::add_pin_current`, `pins`
   ([docs/api/measurements.md](docs/api/measurements.md#pin-currents), LoHuWiKa#219). (Y)
+- `lohuwika layout loops`: area, length and estimated inductance of current loops, through the pad
+  centres and along the copper; `--suggest --nets` lists the pads, `--sim` takes the slope of the
+  current from a simulation. New codes E0710, E0711, E0712
+  ([docs/api/layout.md](docs/api/layout.md#tool-loops-current-loops-lohuwika033), LoHuWiKa#033). (Y)
+- `lohuwika layout kelvin <board>`: checks where the sense tracks leave the pads of a current shunt,
+  their symmetry and how they run to the measuring part; `--suggest` writes the config entries.
+  Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
+  `Footprint::value`, `Footprint::net_ties` ([docs/layout/kelvin.md](docs/layout/kelvin.md),
+  LoHuWiKa#085). (Y)
 - `generic_opamp` 0.2.0: features `slew_limit` (`slew_rate`) and `current_limit` (`i_out_max`), both off
   by default ([docs/api/library.md](docs/api/library.md#operational-amplifier), LoHuWiKa#217). (Y)
 - Library parts know the range in which they work: `[[limits]]` in the part file with effect
