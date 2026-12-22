@@ -156,6 +156,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run --cosim`: system texts in the errors E1020 and E1028 are one line; German
+  Windows breaks the text of a lost connection into two (LoHuWiKa#244). (Z)
 - `.options method=gear` with step control: the step grows again after a corner of a source;
   before, a `pulse` source on a plain RC ended with `maximum step count 3000000 exceeded`
   (LoHuWiKa#225). Rows of runs with `method=gear` change. (Z)
