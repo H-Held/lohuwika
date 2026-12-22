@@ -1,19 +1,13 @@
-# 060 - Progress
+# 060 - Summary
 
-Updated: 2026-12-22 UTC
+- Result: `.fft <signal>` prints THD, SNR, SINAD, SFDR and ENOB of a transient result; the same
+  figures as `.meas tran <name> thd` and so on, usable with `.check`. `run --fft-out <file>` writes
+  the spectrum. Docs: [docs/api/fft.md](../../../docs/api/fft.md)
+- Merged into: dev
+- Version impact: Y
+- Last complete progress: commit `79d8c14`, `tickets/060-fft-analysis/PROGRESS.md`
 
-## State
-
-- Done: transform in `lohuwika-math`, spectrum and figures in `lohuwika-spice`
-  (`measure/fft.rs`), `.fft`, `.meas tran <name> thd|snr|sinad|sfdr|enob`, `--fft-out`, docs.
-- Checks C1 to C12 pass (`crates/lohuwika-cli/tests/fft.rs`).
-
-## Next step
-
-After 003: rows in `docs/TEST_PAIRS.md` for `.fft`, `--fft-out`, E1005, E1030, E1031, E1032. Then
-merge `dev`, full run, merge.
-
-## Decisions and assumptions
+## Decisions
 
 - 2026-12-22: own radix-2 transform, no crate `rustfft`: 50 lines, same bits on every system
   (`lohuwika-math`), no new dependency.
@@ -35,15 +29,18 @@ merge `dev`, full run, merge.
 
 | Command | Result (summary line) |
 |---|---|
-| `cargo test --release -p lohuwika-cli --test fft` | `13 passed; 0 failed` |
-| `cargo test --release -p lohuwika-spice` | all pass (6 new unit tests) |
-| `measure`, `record_none`, `cache`, `cli`, `step`, `tolerance`, `docs_commands` | all pass |
-| `cargo clippy -p lohuwika-math -p lohuwika-spice -p lohuwika-cli --all-targets` | clean |
+| `cargo test --release -p lohuwika-cli --test fft` (C1 to C12) | `13 passed; 0 failed` |
+| `lohuwika-math`, `lohuwika-spice` | all pass |
+| full local run after the merge of `dev`, without 4 browser tests (no Chromium here, CI runs them) | 1969 passed 0 failed 16 ignored |
+
+Measured: 1 % second harmonic gives THD 0.99999 %; 8 bit steps give ENOB 8.0 within 0.3.
 
 ## Test changes
 
 None: only new tests.
 
-## Open problems
+## Not verified, open points
 
-None.
+- No comparison with another simulator. References are signals with known lines and the sum of the
+  definition of the transform.
+- `.fft` takes a signal, not an expression `{...}`.

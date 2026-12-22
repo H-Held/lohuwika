@@ -1,10 +1,10 @@
 # 217 - `generic_opamp`: slew-rate limit and output current limit
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (macromodel change, interaction with state limit of 150)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/217-opamp-slew-isc
 - Merge into: dev
