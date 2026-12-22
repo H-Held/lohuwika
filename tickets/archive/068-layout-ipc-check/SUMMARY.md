@@ -23,7 +23,7 @@
 | `cargo test -p lohuwika-cli --test layout_cli` | 10 passed; 0 failed |
 | C11: `k` 0.05 instead of 0.048 | 3 tests of `dc_ipc` and 1 of `calc_cli` fail |
 | CI on the last commit (full run: Linux, Windows, cargo deny) | pass |
-| full local run after the merge of `dev` (release, no LTO, without the 4 browser tests of `field.rs`, which CI runs) | 1872 passed 0 failed 16 ignored |
+| full local run after the merge of `dev` (release, no LTO, without the 4 browser tests of `field.rs`, which CI runs) | 1901 passed 0 failed 16 ignored |
 
 eval.md: C1 to C13 pass. C6: 035 is not merged yet.
 
