@@ -98,7 +98,7 @@ const USAGE_TEXT: &str = "Usage:
                                    which fault breaks which .check (docs/api/robust.md)
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
-                                   crossings)
+                                   crossings, kelvin)
   lohuwika report <project|netlist|folder> --pdf <file> [options]
                                    PDF report of the check results (docs/api/report.md)
   lohuwika report <project|netlist|folder> --list-checks
@@ -241,6 +241,7 @@ Options of layout (docs/api/layout.md):
   --png-dir <dir>       field: one image per copper layer in <dir>
   --view <file>         field: interactive HTML viewer of the current flow
   --ref-net <net>       field: net whose lowest voltage shows as 0 mV
+  --suggest             kelvin: print config entries for the current shunts of the board
 
 Options of report (docs/api/report.md):
   --pdf <file>          write the PDF report (A4) to <file>
