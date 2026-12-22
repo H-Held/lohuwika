@@ -108,7 +108,6 @@ counts.
 | 242 | [Read-only KiCad project import: schematic to netlist](242-kicad-project-import/rd.md) | ready | expert | - | dev | none |
 | 243 | [Protocol: analog outputs (DAC) and touch inputs](243-protocol-dac-touch/rd.md) | ready | hard | - | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
-| 247 | [Cleanup after 214, 215, 069, 228, 090, 093, 075](247-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
@@ -138,13 +137,13 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 090 done 2026-12-22.
 - 093 done 2026-12-22.
 - 075 done 2026-12-22: `lohuwika trace stats|compare --html`.
-- **247: cleanup, due after 075 (2026-12-22).** Before new feature tickets.
 - 223: fixed on its branch, waits for a [decision](../decisions/open/2026-12-22-223-k1-led-current-limit.md) (limit of one value).
 - 169 done 2026-12-22: last Newton attempt with 200 iterations; also lets 170 run.
 - 170 done 2026-12-22: rounding floor in the last Newton attempt.
 - 089 done 2026-12-22.
 - 220 done 2026-12-22: `.meas` on expressions, E0530.
 - 068 done 2026-12-22: `layout dc --ipc-check`, E0960.
+- 247 done 2026-12-22: cleanup, no bug found.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
