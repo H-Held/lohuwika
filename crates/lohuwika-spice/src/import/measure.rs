@@ -13,6 +13,7 @@ use crate::measure::{
     POINTS,
 };
 use crate::netlist::{Directive, SourceLoc};
+use crate::pins::{pin_signal, PinError};
 
 /// A resistor by name: nets and resistance, for `i(<resistor>)`.
 pub(crate) type Resistors = HashMap<String, (String, String, f64)>;
@@ -296,6 +297,56 @@ impl super::Simulation {
         Some(Probe::Resistor(node(a)?, node(b)?, *ohms))
     }
 
+    /// Make the current `i(<instance>.<pin>)` into a pin a result column (LoHuWiKa#219); other
+    /// signals and columns that exist change nothing. Call it before the run. The equations
+    /// stay as they are: all other columns keep their bits.
+    ///
+    /// ```
+    /// use lohuwika_spice::import::{build_simulation, ImportOptions};
+    /// use lohuwika_spice::netlist::{flatten, read_spice_text, FlattenOptions, ReadOptions};
+    ///
+    /// let deck = read_spice_text(
+    ///     "t\n.subckt two p n\nR1 p n 1k\nR2 p n 1k\n.ends\nV1 a 0 DC 2\nX1 a 0 two\n.tran 1u 1m\n",
+    ///     ".",
+    ///     "m.cir",
+    ///     &ReadOptions::default(),
+    /// );
+    /// let mut sim =
+    ///     build_simulation(&flatten(&deck, &FlattenOptions::default()), &ImportOptions::default())
+    ///         .expect("valid netlist");
+    /// sim.add_pin_current("i(x1.p)").expect("pin of X1");
+    /// assert_eq!(sim.circuit.current_names(), ["i(v1)", "i(x1.p)"]);
+    /// let e = sim.add_pin_current("i(x1.q)").unwrap_err();
+    /// assert_eq!(e.to_string(), "E0521: instance x1 has no pin q");
+    /// ```
+    ///
+    /// # Errors
+    /// No such instance (E0520) or pin (E0521), or a pin without a defined current (E0522).
+    pub fn add_pin_current(&mut self, signal: &str) -> std::result::Result<(), PinError> {
+        let text: String = signal.to_ascii_lowercase().split_whitespace().collect();
+        let Some(name) = pin_signal(&text) else {
+            return Ok(());
+        };
+        let currents = self.circuit.current_names();
+        if currents.iter().any(|c| c.eq_ignore_ascii_case(&text)) {
+            return Ok(());
+        }
+        let terminals = self.pins.terminals(name)?;
+        self.circuit
+            .probe_terminals(&text, &terminals)
+            .map_err(|e| PinError {
+                code: "E0521",
+                message: e.message().to_owned(),
+            })
+    }
+
+    /// Names of the pin currents that are result columns, see
+    /// [`add_pin_current`](Self::add_pin_current).
+    #[must_use]
+    pub fn pin_columns(&self) -> Vec<String> {
+        self.circuit.terminal_probes().map(str::to_owned).collect()
+    }
+
     /// The signal `v(<net>)`, `v(<a>,<b>)` or `i(<element>)`, also the current of a resistor and
     /// the columns of library parts; `None`: no such signal (LoHuWiKa#071).
     ///
@@ -363,10 +414,14 @@ impl super::Simulation {
 impl Importer<'_> {
     /// Parse every `.meas` and `.check` (after `.tran`, which gives the default window).
     pub(super) fn measurements(&mut self, lines: &[&Directive]) -> Result<()> {
-        let (start, stop) = (self.tran.start, self.tran.stop);
+        let sweep = self.sweep_range();
+        let nested = self.sim.dc.as_ref().is_some_and(|s| s.axes.len() > 1);
         let mut measures: Vec<Measure> = Vec::new();
         for d in lines.iter().filter(|d| d.name != ".check") {
-            let m = parse_meas(d, start, stop)?;
+            let m = match sweep {
+                Some(axis) => parse_meas_dc(d, axis, nested)?,
+                None => parse_meas(d, self.tran.start, self.tran.stop)?,
+            };
             if let Some(first) = measures.iter().find(|o| o.name == m.name) {
                 return fail(
                     &d.loc,
@@ -437,6 +492,28 @@ impl Importer<'_> {
         Ok(())
     }
 
+    /// Pin currents named by `.save`, `.probe`, `.meas` and `.fft` as result columns.
+    pub(super) fn pin_currents(&mut self) -> Result<()> {
+        let mut wanted = std::mem::take(&mut self.probes);
+        wanted.extend(self.sim.save.iter().cloned());
+        for m in &mut self.sim.measures {
+            let texts = m.spec.signals_mut().into_iter().map(|s| s.text.clone());
+            wanted.extend(texts.map(|text| (text, m.loc.clone())));
+        }
+        wanted.extend(
+            self.sim
+                .ffts
+                .iter()
+                .map(|f| (f.sig.text.clone(), f.loc.clone())),
+        );
+        for (signal, loc) in wanted {
+            if let Err(e) = self.sim.add_pin_current(&signal) {
+                return fail(&loc, e.to_string());
+            }
+        }
+        Ok(())
+    }
+
     /// Find every signal of the measurements and of `.fft` in the circuit (E1000 when unknown).
     pub(super) fn resolve_measurements(&mut self) -> Result<()> {
         let mut measures = std::mem::take(&mut self.sim.measures);
@@ -465,6 +542,82 @@ impl Importer<'_> {
         self.sim.measures = measures;
         Ok(())
     }
+}
+
+/// One `.meas dc` line; windows are values of the swept quantity `(lowest, highest, unit)`.
+fn parse_meas_dc(d: &Directive, axis: (f64, f64, &str), nested: bool) -> Result<Measure> {
+    let mut c = Cursor {
+        t: &d.tokens,
+        k: 1,
+        name: d.tokens.get(2).cloned().unwrap_or_else(|| "?".to_owned()),
+        what: ".meas",
+        loc: &d.loc,
+    };
+    match c.next().map(str::to_owned).as_deref() {
+        Some("dc") => {}
+        Some(other) if c.peek().is_some() => {
+            return c.err(format!("only '.meas dc' works with .dc, got '{other}'"))
+        }
+        _ => return c.err("expected .meas dc <name> <function> ..."),
+    }
+    if nested {
+        return c.err("needs a .dc with one source");
+    }
+    let Some(name) = c.next().map(str::to_owned) else {
+        return c.err("name missing");
+    };
+    let range = (axis.0, axis.1);
+    let func = c.next().map(str::to_owned);
+    let stat = match func.as_deref() {
+        Some("max") => Some(Stat::Max),
+        Some("min") => Some(Stat::Min),
+        Some("avg") => Some(Stat::Avg),
+        Some("rms") => Some(Stat::Rms),
+        Some("pp") => Some(Stat::Pp),
+        _ => None,
+    };
+    let (spec, unit) = match (func.as_deref(), stat) {
+        (_, Some(f)) => {
+            let (sig, unit) = c.signal_or_formula()?;
+            let p = c.pairs()?;
+            c.only(&p, &["from", "to"])?;
+            let (from, to) = c.window(&p, range)?;
+            (Spec::Stat { f, sig, from, to }, unit)
+        }
+        (Some("find"), _) => {
+            let (sig, unit) = c.signal_or_formula()?;
+            let p = c.pairs()?;
+            c.only(&p, &["at"])?;
+            let Some(at) = get(&p, "at") else {
+                return c.err("find needs at=<value>");
+            };
+            if at < range.0 || at > range.1 {
+                return c.err("empty window");
+            }
+            (Spec::Find { sig, at }, unit)
+        }
+        (Some("when"), _) => {
+            let edge = c.edge("when")?;
+            let (from, to) = range;
+            (Spec::When { edge, from, to }, axis.2)
+        }
+        (Some(other), _) => {
+            return c.err(format!(
+                "unknown function '{other}' for .meas dc (max, min, avg, rms, pp, find, when)"
+            ))
+        }
+        (None, _) => return c.err("function missing"),
+    };
+    let unit = unit.to_owned();
+    c.end()?;
+    Ok(Measure {
+        name,
+        unit,
+        line: d.loc.line,
+        check: None,
+        spec,
+        loc: d.loc.clone(),
+    })
 }
 
 /// One `.meas` line. Windows must lie inside `[start, stop]` of `.tran`.

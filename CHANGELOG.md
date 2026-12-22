@@ -7,6 +7,44 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Timing tolerance of communication links (UART, I2C, SPI, USB, CAN, LIN): table with sources
+  `library/comm/tolerances.toml`, `lohuwika comm check`, own limits with a reason in
+  `[[comm_tolerance]]` of the project file, named in every run and report (`comm_overrides`).
+  Engine: `Transient::check_link`, `SimResult::link_violations`; `lohuwika run --strict`. New errors
+  E0800 to E0803 ([docs/api/comm-tolerance.md](docs/api/comm-tolerance.md), LoHuWiKa#041). (Y)
+- `lohuwika run --steady <signal>|auto` tells when a circuit has settled and repeats its cycle, with the
+  period; `--steady-stop` ends the run there. Options `--steady-tol`, `--steady-abstol`,
+  `--steady-cycles`, `--steady-extra-cycles`. New codes E0320, E0321, W0320. New in the crates: module
+  `pattern`, `Settings::pattern`, `SimResult::pattern`, `RowSink::done`
+  ([docs/api/steady.md](docs/api/steady.md), LoHuWiKa#018). (Y)
+- Parts of kind `load` without a state machine run: branches with fixed value, curve or formula for
+  current, resistance and power, curves from CSV files in every expression, a result column
+  `s(<instance>.<branch>)` per branch. `library-test` runs `generic_led_strip` and
+  `generic_load_custom`. Docs: [docs/api/library.md](docs/api/library.md#loads-and-curves)
+  (LoHuWiKa#011). (Y)
+- Part format 0.2: signals with `tau` take `min` and `max`, limits of the low-pass state
+  ([library/SPEC.md](library/SPEC.md#94-signals-modelsignals)). `generic_opamp` 0.3.0 uses them: after
+  an overdrive the output is linear again within microseconds, before it took up to 100 ms. Results
+  change only for circuits that drive it into its output limits (LoHuWiKa#150). (Y)
+- DC sweep `.dc <source> <start> <stop> <incr>`, also with two sources, `param <name>` and `temp`:
+  one CSV row per value, each point starts from the one before, so hysteresis shows. Measurements
+  `.meas dc` with the new function `when`. New errors E1041, E1042, E1043. New in the crates:
+  `Circuit::set_source`, `Circuit::sweep_point`, `Simulation::dc`
+  ([docs/api/dc-sweep.md](docs/api/dc-sweep.md), LoHuWiKa#064). (Y)
+- Signal `i(<instance>.<pin>)`: the current into a pin of a subcircuit or library part, in `.meas`,
+  `.check`, `.fft`, `.save`, `--save`, `--report-signals` and the new line `.probe`. No 0 V source
+  needed, all other columns stay the same. New errors E0520, E0521, E0522. New in the crates:
+  `Circuit::probe_terminals`, `Simulation::add_pin_current`, `pins`
+  ([docs/api/measurements.md](docs/api/measurements.md#pin-currents), LoHuWiKa#219). (Y)
+- `lohuwika layout loops`: area, length and estimated inductance of current loops, through the pad
+  centres and along the copper; `--suggest --nets` lists the pads, `--sim` takes the slope of the
+  current from a simulation. New codes E0710, E0711, E0712
+  ([docs/api/layout.md](docs/api/layout.md#tool-loops-current-loops-lohuwika033), LoHuWiKa#033). (Y)
+- `lohuwika layout kelvin <board>`: checks where the sense tracks leave the pads of a current shunt,
+  their symmetry and how they run to the measuring part; `--suggest` writes the config entries.
+  Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
+  `Footprint::value`, `Footprint::net_ties` ([docs/layout/kelvin.md](docs/layout/kelvin.md),
+  LoHuWiKa#085). (Y)
 - `generic_opamp` 0.2.0: features `slew_limit` (`slew_rate`) and `current_limit` (`i_out_max`), both off
   by default ([docs/api/library.md](docs/api/library.md#operational-amplifier), LoHuWiKa#217). (Y)
 - Library parts know the range in which they work: `[[limits]]` in the part file with effect
@@ -92,6 +130,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- `lohuwika run` with `--cache`, `--reuse` or `--format bin`: the checksum of the program costs
+  about 5 ms instead of 45 to 70 ms per run (LoHuWiKa#227). (Z)
 - Fast mode: amplitude and period of oscillators and resonators measured and tested, within 1 % of
   the normal mode; table and advice on `tmax` in [docs/api/fast-mode.md](docs/api/fast-mode.md)
   (LoHuWiKa#202). (Z)
@@ -215,6 +255,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run`: a hit of `--cache` or `--reuse` with `--save` unpacks only the saved columns,
+  and blocks are checked and unpacked on several threads: about 10 times as fast for one of 100
+  signals, before slower than a new run. New in the crate: `Packer::unpack_columns`,
+  `Table::keep_columns`, `Table::push_kept` (LoHuWiKa#226). (Z)
 - The page of `lohuwika run --report html` showed the whole folder of included files and library
   files in its messages, for example the home folder with the user name (LoHuWiKa#251). (Z)
 - Trace log: the home path before a full stop (`cannot open /home/al.`) is shortened to `~` too

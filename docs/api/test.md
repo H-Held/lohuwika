@@ -141,6 +141,7 @@ One JSON object on standard output, nothing else on standard output:
 | `duration_ms` | wall time of the test (simulation and checks), whole ms |
 | `failure` | `null`, or for `fail`: `check`, `probe`, `value`, `unit` (`V`, `A`, or that of a limit), `time` (s) |
 | `message` | only for `error`: `<code> <text>`, the code first |
+| `comm_overrides` | next to `tests`, only with `[[comm_tolerance]]` in the project file: changed [timing tolerances](comm-tolerance.md#own-limits) with `protocol`, `mode`, `unit`, `old`, `new`, `reason`. The text report has one `notice:` line each before the last line |
 | `limits` | since 1.1, only with library parts that declare limits: the violated ones, fields as in the [run report](report.md#json) |
 
 Real output is one line. Readers ignore unknown fields.

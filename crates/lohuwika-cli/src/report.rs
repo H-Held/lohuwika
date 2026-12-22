@@ -14,6 +14,7 @@ use lohuwika_spice::parts::power::StateUse;
 use lohuwika_spice::parts::LimitViolation;
 use serde_json::{json, Value};
 
+use crate::comm_cmd::Override;
 use crate::html_report::Page;
 use crate::measure_cmd::{num, value_text};
 use crate::{FastMode, RunOutcome, EXIT_CHECK, EXIT_OK, EXIT_USAGE};
@@ -102,6 +103,8 @@ pub(crate) struct Report {
     power: Vec<StateUse>,
     limits: Option<Vec<LimitViolation>>,
     mode: FastMode,
+    /// Changed timing tolerances (LoHuWiKa#041).
+    pub(crate) comm: Vec<Override>,
 }
 
 impl Report {
@@ -120,6 +123,7 @@ impl Report {
             power: run.power.clone(),
             limits: run.limits.clone(),
             mode,
+            comm: Vec::new(),
         }
     }
 
@@ -159,6 +163,10 @@ impl Report {
             doc["mode"] = json!("fast");
             doc["fast_level_asked"] = json!(asked);
             doc["fast_level"] = json!(self.mode.used);
+        }
+        // Only with changed timing tolerances (LoHuWiKa#041).
+        if !self.comm.is_empty() {
+            doc["comm_overrides"] = self.comm.iter().map(Override::json).collect();
         }
         // Only with parts that have power states (LoHuWiKa#106).
         if !self.power.is_empty() {
@@ -223,19 +231,30 @@ impl Report {
                 }
             }
         }
-        // Fast mode (LoHuWiKa#164): JUnit properties of the suite.
-        let properties = match self.mode.asked {
-            Some(asked) => {
-                let used = self
-                    .mode
-                    .used
-                    .map_or_else(|| "normal".to_owned(), |l| l.to_string());
-                format!(
-                    "  <properties>\n    <property name=\"mode\" value=\"fast\"/>\n    <property name=\"fast_level_asked\" value=\"{asked}\"/>\n    <property name=\"fast_level\" value=\"{used}\"/>\n  </properties>\n"
-                )
-            }
-            None => String::new(),
-        };
+        // JUnit properties of the suite: fast mode (LoHuWiKa#164), changed timing tolerances
+        // (LoHuWiKa#041).
+        let mut list = Vec::new();
+        if let Some(asked) = self.mode.asked {
+            let used = self
+                .mode
+                .used
+                .map_or_else(|| "normal".to_owned(), |l| l.to_string());
+            list.push(("mode", "fast".to_owned()));
+            list.push(("fast_level_asked", asked.to_string()));
+            list.push(("fast_level", used));
+        }
+        list.extend(self.comm.iter().map(|o| ("comm_tolerance", o.notice())));
+        let mut properties = String::new();
+        for (name, value) in &list {
+            let value = attr(value);
+            let _ = writeln!(
+                properties,
+                "    <property name=\"{name}\" value=\"{value}\"/>"
+            );
+        }
+        if !list.is_empty() {
+            properties = format!("  <properties>\n{properties}  </properties>\n");
+        }
         // Milliseconds as seconds with 3 decimals: no float rounding.
         let time = format!("{}.{:03}", self.duration_ms / 1000, self.duration_ms % 1000);
         format!(
@@ -387,6 +406,8 @@ mod tests {
             limits: None,
             // TC-164-2: new field (LoHuWiKa#164); normal mode, expected text unchanged.
             mode: FastMode::default(),
+            // TC-041-1: new field (LoHuWiKa#041); no change, expected text unchanged.
+            comm: Vec::new(),
         };
         assert_eq!(
             report.junit(),
@@ -410,6 +431,7 @@ mod tests {
             power: Vec::new(),
             limits: None,
             mode: FastMode::default(),
+            comm: Vec::new(),
         };
         assert_eq!(
             report.junit(),

@@ -70,6 +70,7 @@ Schema: [report.schema.json](report.schema.json) (JSON Schema 2020-12).
 | `mode`, `fast_level_asked`, `fast_level` | only in fast mode ([fast-mode.md](fast-mode.md)): `"fast"`, the level asked for (1 to 3) and the level of the result (lower after a Newton failure, `null` when the run went back to the normal mode) |
 | `power_states` | only with library parts that have power states ([power.md](power.md)): one entry per part, domain and state with `part`, `domain`, `state`, `time_s` (s), `energy_j` (J, from the supply pins into this domain) |
 | `limits` | only with library parts that [declare limits](ratings.md#limits-a-part-declares) and without `--ratings off`: one entry per violated limit, sorted by first time; `[]` without a violation; absent for `.step`, `--mc` and `--wc`. `instance`, `part` (id), `effect` (`damage` or `malfunction`), `name`, `unit`, `worst` (value furthest outside) at the time `worst_at`, `limit` that it violates, `side` of it (`min` or `max`), `first` (s, start of the first violation), `outside` (s, total time), `message` (text of the part or `null`) |
+| `comm_overrides` | only with `[[comm_tolerance]]` in the project file ([comm-tolerance.md](comm-tolerance.md#own-limits)): `protocol`, `mode`, `unit` (`%` or `Hz`), `old` (`null` when not known), `new`, `reason` |
 
 Keys are sorted by name. Numbers are JSON numbers with full precision.
 
@@ -97,7 +98,7 @@ cursor there.
 | 1.1 | new field `time` in every entry of `measurements` (LoHuWiKa#142); all 1.0 fields unchanged |
 | 1.2 | new optional field `power_states` (LoHuWiKa#106); all 1.1 fields unchanged |
 | 1.3 | new optional fields `mode`, `fast_level_asked`, `fast_level` (LoHuWiKa#164); all 1.2 fields unchanged |
-| 1.4 | new optional field `limits` (LoHuWiKa#177); all 1.3 fields unchanged |
+| 1.4 | new optional fields `limits` (LoHuWiKa#177) and `comm_overrides` (LoHuWiKa#041); all 1.3 fields unchanged |
 
 The schema describes the current version (1.4); a 1.0 report has no `time`.
 `lohuwika report` reads all.
@@ -163,6 +164,7 @@ lohuwika run buck.cir -o buck.csv --report html buck.html --report-signals "v(ou
 | E1014 | `lohuwika: error E1014: --report path <p> given twice` | 2, nothing written |
 | E1015 | `lohuwika: error E1015: --report-signals: unknown signal '<s>'` | 2, nothing written |
 | E1040 | operating point did not converge ([operating-point.md](operating-point.md)) | 1 |
+| E1041 to E1043 | DC sweep ([dc-sweep.md](dc-sweep.md)) | 1 |
 
 Errors with their own code (E1000, E1002 to E1004) keep it in the report.
 

@@ -9,6 +9,7 @@ use super::diagnostic::{fail, Diagnostic, ImportError, Result};
 use super::values::{is_positive, number};
 use super::Importer;
 use crate::netlist::{Directive, SourceLoc};
+use crate::pins::pin_signal;
 
 /// Values of a `.tran` directive.
 #[derive(Debug, Clone, Copy, Default)]
@@ -64,6 +65,29 @@ pub(crate) fn step_control(s: &mut Settings, adaptive: bool) {
     s.compiled = true;
 }
 
+/// Signals of `.save v(net) i(name) ...` (LoHuWiKa#165), the columns to write, or of `.probe`;
+/// `lohuwika run` checks them against the result columns.
+fn signals(d: &Directive) -> Result<Vec<(String, SourceLoc)>> {
+    let t = &d.tokens;
+    let bad = || fail(&d.loc, format!("{}: expected v(net) or i(name)", d.name));
+    if t.len() < 2 {
+        return bad();
+    }
+    let mut found = Vec::new();
+    let mut k = 1;
+    while k < t.len() {
+        let kind = t[k].to_ascii_lowercase();
+        let token = |n: usize| t.get(k + n).map(String::as_str);
+        if !matches!(kind.as_str(), "v" | "i") || token(1) != Some("(") || token(3) != Some(")") {
+            return bad();
+        }
+        let name = format!("{kind}({})", t[k + 2].to_ascii_lowercase());
+        found.push((name, d.loc.clone()));
+        k += 4;
+    }
+    Ok(found)
+}
+
 impl Importer<'_> {
     pub(super) fn directives(&mut self) -> Result<()> {
         let net = self.net;
@@ -90,7 +114,19 @@ impl Importer<'_> {
                 }
                 // LoHuWiKa#063: `lohuwika run --mc` / `--wc` read `.tol`; a single run ignores it.
                 ".tol" => {}
-                ".save" => self.save(d)?,
+                ".save" => {
+                    let signals = signals(d)?;
+                    self.sim.save.extend(signals);
+                }
+                // LoHuWiKa#219: a pin current is no column unless something asks for it.
+                ".probe" => {
+                    let signals = signals(d)?;
+                    if signals.iter().any(|(s, _)| pin_signal(s).is_none()) {
+                        return fail(&d.loc, ".probe: expected i(<instance>.<pin>)");
+                    }
+                    self.probes.extend(signals);
+                }
+                ".dc" => self.sweep(d)?,
                 ".op" => {
                     if let Some(extra) = d.tokens.get(1) {
                         return fail(&d.loc, format!(".op: unexpected argument '{extra}'"));
@@ -106,8 +142,18 @@ impl Importer<'_> {
             }
         }
         self.sim.transient = self.tran.present;
-        if !self.tran.present && self.sim.op && measures.is_empty() && ffts.is_empty() {
-            // `.op` alone (LoHuWiKa#061): default settings plus `.options`, Newton control
+        if let Some(dc) = &self.sim.dc {
+            if self.tran.present {
+                return fail(&dc.loc, ".dc: not together with .tran in one netlist");
+            }
+            if let Some(d) = ffts.first() {
+                return fail(&d.loc, ".fft: needs a .tran analysis, not .dc");
+            }
+            self.measurements(&measures)?;
+        }
+        let op_alone = self.sim.op && measures.is_empty() && ffts.is_empty();
+        if !self.tran.present && (op_alone || self.sim.dc.is_some()) {
+            // `.dc`, or `.op` alone (LoHuWiKa#061): default settings plus `.options`, Newton control
             // as with `.tran`, so the values equal the transient start.
             let s = &mut self.sim.settings;
             if let Some(m) = method {
@@ -276,28 +322,6 @@ impl Importer<'_> {
             return fail(&d.loc, ".tran: tmax must be positive");
         }
         self.tran = tr;
-        Ok(())
-    }
-
-    /// `.save v(net) i(name) ...` (LoHuWiKa#165): the columns to write; `lohuwika run` checks
-    /// them against the result columns.
-    fn save(&mut self, d: &Directive) -> Result<()> {
-        let t = &d.tokens;
-        if t.len() < 2 {
-            return fail(&d.loc, ".save: expected v(net) or i(name)");
-        }
-        let mut k = 1;
-        while k < t.len() {
-            let kind = t[k].to_ascii_lowercase();
-            let token = |n: usize| t.get(k + n).map(String::as_str);
-            if !matches!(kind.as_str(), "v" | "i") || token(1) != Some("(") || token(3) != Some(")")
-            {
-                return fail(&d.loc, ".save: expected v(net) or i(name)");
-            }
-            let name = format!("{kind}({})", t[k + 2].to_ascii_lowercase());
-            self.sim.save.push((name, d.loc.clone()));
-            k += 4;
-        }
         Ok(())
     }
 

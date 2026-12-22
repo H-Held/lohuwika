@@ -61,10 +61,12 @@ impl Stream {
     /// The first measurement that needs the whole run (`duty`, `thd` and the like): `E1073: .meas <name>: needs
     /// the whole run, not with --record none` at its netlist line.
     pub fn new(measures: &[Measure], nodes: usize) -> Result<Self, Diagnostic> {
-        if let Some(m) = measures
-            .iter()
-            .find(|m| matches!(m.spec, Spec::Duty { .. } | Spec::Spectrum { .. }))
-        {
+        if let Some(m) = measures.iter().find(|m| {
+            matches!(
+                m.spec,
+                Spec::Duty { .. } | Spec::Spectrum { .. } | Spec::When { .. }
+            )
+        }) {
             return Err(Diagnostic::new(
                 &m.loc,
                 format!(
@@ -206,7 +208,9 @@ impl Item {
                     after: mean(*at, at + span),
                 }
             }
-            Spec::Duty { .. } | Spec::Spectrum { .. } => unreachable!("refused by Stream::new"),
+            Spec::Duty { .. } | Spec::Spectrum { .. } | Spec::When { .. } => {
+                unreachable!("refused by Stream::new")
+            }
         }
     }
 

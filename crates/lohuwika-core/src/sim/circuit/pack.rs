@@ -156,6 +156,21 @@ fn get_groups(b: &[u8], at: &mut usize, count: usize, r: &mut Vec<u64>) -> Optio
     Some(())
 }
 
+/// Go past `count` values of [`put_groups`] at `*at`; `None` as [`get_groups`].
+fn skip_groups(b: &[u8], at: &mut usize, count: usize) -> Option<()> {
+    let mut left = count;
+    while left > 0 {
+        let w = usize::from(*b.get(*at)?);
+        if w > 64 {
+            return None;
+        }
+        let m = left.min(GROUP);
+        *at += 1 + (m * w).div_ceil(8);
+        left -= m;
+    }
+    (*at <= b.len()).then_some(())
+}
+
 /// Scratch buffers of [`pack`] and [`unpack`].
 #[derive(Debug, Default)]
 pub struct Packer {
@@ -216,17 +231,49 @@ impl Packer {
         bits: u32,
         values: &mut Vec<f64>,
     ) -> Option<usize> {
+        self.unpack_columns(bytes, rows, columns, bits, None, values)
+    }
+
+    /// [`Packer::unpack`] of the columns `keep` only (ascending, below `columns`; `None`: all).
+    /// The others are not computed (LoHuWiKa#226), but their length is checked: the bytes read
+    /// are the same.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::pack::{Packer, ALL_BITS};
+    /// let rows = [0.0, 1.0, 2.0, 0.5, 3.0, 4.0]; // two rows: time, a, b
+    /// let (mut p, mut bytes, mut kept) = (Packer::default(), Vec::new(), Vec::new());
+    /// p.pack(&rows, 3, ALL_BITS, &mut bytes);
+    /// let read = p.unpack_columns(&bytes, 2, 3, ALL_BITS, Some(&[0, 2]), &mut kept);
+    /// assert_eq!(read, Some(bytes.len()));
+    /// assert_eq!(kept, [0.0, 2.0, 0.5, 4.0]);
+    /// ```
+    pub fn unpack_columns(
+        &mut self,
+        bytes: &[u8],
+        rows: usize,
+        columns: usize,
+        bits: u32,
+        keep: Option<&[usize]>,
+        values: &mut Vec<f64>,
+    ) -> Option<usize> {
         let count = rows.checked_mul(columns)?;
         // Every group of 32 values takes at least its width byte.
         if count.div_ceil(GROUP) > bytes.len().saturating_add(columns) {
             return None;
         }
+        let width = keep.map_or(columns, <[usize]>::len);
         let start = values.len();
-        values.resize(start + count, 0.0);
+        values.resize(start + rows * width, 0.0);
         self.index(rows);
         let mut at = 0;
         self.t.clear();
         for j in 0..columns {
+            let place = keep.map_or(Some(j), |k| k.iter().position(|&c| c == j));
+            // The time is needed for the other columns.
+            if place.is_none() && j > 0 {
+                skip_groups(bytes, &mut at, rows)?;
+                continue;
+            }
             let b = if j == 0 { ALL_BITS } else { bits.min(ALL_BITS) };
             let d = ALL_BITS - b;
             get_groups(bytes, &mut at, rows, &mut self.residuals)?;
@@ -240,8 +287,10 @@ impl Packer {
             if j == 0 {
                 self.t.extend_from_slice(&self.column);
             }
-            for (k, &y) in self.column.iter().enumerate() {
-                values[start + k * columns + j] = y;
+            if let Some(place) = place {
+                for (k, &y) in self.column.iter().enumerate() {
+                    values[start + k * width + place] = y;
+                }
             }
         }
         Some(at)
@@ -351,6 +400,52 @@ mod tests {
                 assert!((a - b).abs() <= 1e-9 * b.abs(), "{a} {b}");
             }
         }
+    }
+
+    /// LoHuWiKa#226: chosen columns have the bits of the full unpacking, for every choice; a cut
+    /// or a bad width in a column that is not chosen is found.
+    #[test]
+    fn chosen_columns_equal_the_full_rows() {
+        let mut state = 11;
+        for rows in [1, 31, 32, 33, 4096] {
+            let values: Vec<f64> = (0..rows)
+                .flat_map(|k| {
+                    let t = k as f64 * 1e-6;
+                    [t, t * t, f64::from_bits(random(&mut state)), 0.0]
+                })
+                .collect();
+            for bits in [ALL_BITS, digits_to_bits(9)] {
+                let mut p = Packer::default();
+                let (mut bytes, mut full) = (Vec::new(), Vec::new());
+                p.pack(&values, 4, bits, &mut bytes);
+                p.unpack(&bytes, rows, 4, bits, &mut full).expect("unpack");
+                for mask in 0..16_usize {
+                    let keep: Vec<usize> = (0..4).filter(|j| mask >> j & 1 == 1).collect();
+                    let mut got = vec![7.0];
+                    let read = p.unpack_columns(&bytes, rows, 4, bits, Some(&keep), &mut got);
+                    assert_eq!(read, Some(bytes.len()));
+                    let want = full.chunks(4).flat_map(|r| keep.iter().map(|&j| r[j]));
+                    assert!(got[1..]
+                        .iter()
+                        .map(|v| v.to_bits())
+                        .eq(want.map(f64::to_bits)));
+                }
+                let mut out = Vec::new();
+                let cut = &bytes[..bytes.len() - 1];
+                assert!(p
+                    .unpack_columns(cut, rows, 4, bits, Some(&[0]), &mut out)
+                    .is_none());
+            }
+        }
+        let mut p = Packer::default();
+        let mut bytes = Vec::new();
+        p.pack(&[0.0, 1.0], 2, ALL_BITS, &mut bytes);
+        // Time 0: one width byte. Then the width of the second column.
+        assert_eq!(bytes[0], 0);
+        bytes[1] = 65;
+        assert!(p
+            .unpack_columns(&bytes, 1, 2, ALL_BITS, Some(&[0]), &mut Vec::new())
+            .is_none());
     }
 
     #[test]

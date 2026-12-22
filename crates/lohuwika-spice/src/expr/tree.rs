@@ -5,6 +5,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use super::curve::CurveTable;
 use super::func::find_func;
 use super::tape::{apply_constant, compile, CompileOptions, OpCode};
 
@@ -64,6 +65,8 @@ pub enum ExprKind {
     Ternary,
     /// Function call with `args`.
     Call(String),
+    /// Curve of a part file at `args[0]`.
+    Curve(Arc<CurveTable>),
 }
 
 /// Node of the expression tree (immutable once built).
@@ -237,7 +240,9 @@ fn resolve_leaf(e: &ExprPtr, r: &Resolver<'_>) -> Result<Option<ExprPtr>, ExprEr
             }
             return Ok(None);
         }
-        ExprKind::Unary(_) | ExprKind::Binary(_) | ExprKind::Ternary => return Ok(None),
+        ExprKind::Unary(_) | ExprKind::Binary(_) | ExprKind::Ternary | ExprKind::Curve(_) => {
+            return Ok(None)
+        }
     };
     Ok(Some(leaf))
 }
@@ -372,6 +377,15 @@ fn fold_node(e: &ExprPtr, args: Vec<ExprPtr>) -> Result<ExprPtr, ExprError> {
             _ => f64::NAN,
         })
         .collect();
+    if let ExprKind::Curve(c) = &e.kind {
+        // Outside of a required range the node stays: the run has to report it.
+        let inside = |(low, high)| (low..=high).contains(&values[0]);
+        return Ok(if c.required_range().map_or(true, inside) {
+            number(c.at(values[0]).0)
+        } else {
+            with_args(e, args)
+        });
+    }
     let op = match &e.kind {
         ExprKind::Call(name) => find_func(name)
             .map(|f| f.op)
@@ -475,6 +489,12 @@ pub fn to_string(e: &ExprPtr) -> String {
                 Item::Node(&n.args[1]),
                 Item::Text(" : "),
                 Item::Node(&n.args[2]),
+                Item::Text(")"),
+            ],
+            ExprKind::Curve(c) => vec![
+                Item::Text(c.name()),
+                Item::Text("("),
+                Item::Node(&n.args[0]),
                 Item::Text(")"),
             ],
             ExprKind::Call(name) => {
