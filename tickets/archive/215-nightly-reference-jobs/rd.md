@@ -1,10 +1,10 @@
 # 215 - Nightly reference jobs and CI check for silent skips
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (CI, C++ reference build, output check)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/215-nightly-reference
 - Merge into: dev

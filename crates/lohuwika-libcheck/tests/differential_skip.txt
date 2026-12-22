@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# Cases of `differential.rs` left out (LoHuWiKa#215): the C++ `lohuwika-libcheck` of commit
+# 759ab38 does not know them. `<fixture below library/tests or case label> | <reason>`. Every other
+# fixture is compared.
+
+invalid/E0005_power_nodes.toml | [power] is newer than 759ab38
+invalid/E0007_inductor_construction.toml | [inductor] is newer than 759ab38
+invalid/E0033_bead_zero_frequency.toml | [inductor] is newer than 759ab38
+invalid/E0033_inductor_gap_width.toml | [inductor] is newer than 759ab38
+invalid/E0033_peak_width.toml | [power] is newer than 759ab38
+invalid/E0033_power_current.toml | [power] is newer than 759ab38
+invalid/E0040_power_pin.toml | [power] is newer than 759ab38
+invalid/E0100_peak_state.toml | [power] is newer than 759ab38
+invalid/E1370_l_vs_current_rises.toml | [inductor] is newer than 759ab38
+invalid/E1371_coupling_k.toml | [inductor] is newer than 759ab38
+invalid/E1372_spiral_diameters.toml | [inductor] is newer than 759ab38
+valid/inductor_stray_field.toml | [inductor] is newer than 759ab38
+valid/power_states.toml | [power] is newer than 759ab38
+library . | parts with [inductor], newer than 759ab38
+library json | parts with [inductor], newer than 759ab38
+codes | E1370 to E1372 are newer than 759ab38
+codes json | E1370 to E1372 are newer than 759ab38
+selftest | prints the number of codes, E1370 to E1372 are newer than 759ab38

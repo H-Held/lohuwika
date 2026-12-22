@@ -131,3 +131,5 @@
 | 244 | E1028 text has two lines on German Windows | done | 2026-12-22 | dev | [SUMMARY](244-cosim-error-one-line/SUMMARY.md) |
 | 211 | Physics invariant tests and manufactured solutions | done | 2026-12-22 | dev | [SUMMARY](211-physics-invariant-tests/SUMMARY.md) |
 | 212 | Generic models with exact target values | done | 2026-12-22 | dev | [SUMMARY](212-generic-model-exact-targets/SUMMARY.md) |
+| 215 | Nightly reference jobs and CI check for silent skips | done | 2026-12-22 | dev | [SUMMARY](215-nightly-reference-jobs/SUMMARY.md) |
+| 214 | Independent cross-check of the 4 golden cases of TC-137-1 | done | 2026-12-22 | dev | [SUMMARY](214-golden-crosscheck-tc137/SUMMARY.md) |

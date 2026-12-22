@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# Inputs of `differential.rs` (LoHuWiKa#215): netlists that the C++ `lohuwika` of commit
+# 759ab38 knows. `run <path>`: compared byte by byte. `skip <path> | <reason>`: left out; a path
+# with `/` at the end is a folder. A netlist in no line is printed by the test, not compared.
+# New netlist without a feature newer than 759ab38: add a `run` line.
+
+run crates/lohuwika-cli/tests/data/cli/floating_node.cir
+run crates/lohuwika-cli/tests/data/cli/ic_unknown_node.cir
+run crates/lohuwika-cli/tests/data/cli/invalid_number.cir
+run crates/lohuwika-cli/tests/data/cli/malformed_paren.cir
+run crates/lohuwika-cli/tests/data/cli/malformed_subckt.cir
+run crates/lohuwika-cli/tests/data/cli/missing_node.cir
+run crates/lohuwika-cli/tests/data/cli/rc_ok.cir
+run crates/lohuwika-cli/tests/data/cli/unknown_element.cir
+run crates/lohuwika-cli/tests/data/library_parts/divider.cir
+run crates/lohuwika-cli/tests/data/library_parts/esr.cir
+run crates/lohuwika-cli/tests/data/library_parts/motors.cir
+run crates/lohuwika-cli/tests/data/library_parts/rc.cir
+run crates/lohuwika-cli/tests/data/library_parts/signal.cir
+run crates/lohuwika-cli/tests/fixtures/test_cmd/cases/simfail.cir
+run crates/lohuwika-cli/tests/fixtures/test_cmd/rc/rc.cir
+run crates/lohuwika-cli/tests/malformed/b_expr_bad.cir
+run crates/lohuwika-cli/tests/malformed/badnum.cir
+run crates/lohuwika-cli/tests/malformed/binary_bytes.cir
+run crates/lohuwika-cli/tests/malformed/bsrc_i.cir
+run crates/lohuwika-cli/tests/malformed/continuation_bad.cir
+run crates/lohuwika-cli/tests/malformed/crlf_ok.cir
+run crates/lohuwika-cli/tests/malformed/dc.cir
+run crates/lohuwika-cli/tests/malformed/diode_param.cir
+run crates/lohuwika-cli/tests/malformed/diode_type.cir
+run crates/lohuwika-cli/tests/malformed/e_gain0.cir
+run crates/lohuwika-cli/tests/malformed/e_gain_missing.cir
+run crates/lohuwika-cli/tests/malformed/empty.cir
+run crates/lohuwika-cli/tests/malformed/exp.cir
+run crates/lohuwika-cli/tests/malformed/f_elem.cir
+run crates/lohuwika-cli/tests/malformed/floating.cir
+run crates/lohuwika-cli/tests/malformed/ic_bad.cir
+run crates/lohuwika-cli/tests/malformed/ic_unknown.cir
+run crates/lohuwika-cli/tests/malformed/include_missing.cir
+run crates/lohuwika-cli/tests/malformed/method.cir
+run crates/lohuwika-cli/tests/malformed/mos.cir
+run crates/lohuwika-cli/tests/malformed/nan_token.cir
+run crates/lohuwika-cli/tests/malformed/negative_cap.cir
+run crates/lohuwika-cli/tests/malformed/no_final_newline.cir
+run crates/lohuwika-cli/tests/malformed/no_tran.cir
+run crates/lohuwika-cli/tests/malformed/options_repeat.cir
+run crates/lohuwika-cli/tests/malformed/optneedval.cir
+run crates/lohuwika-cli/tests/malformed/optunknown.cir
+run crates/lohuwika-cli/tests/malformed/param_empty.cir
+run crates/lohuwika-cli/tests/malformed/pulse_np.cir
+run crates/lohuwika-cli/tests/malformed/pulse_zero_period.cir
+run crates/lohuwika-cli/tests/malformed/pwl_order.cir
+run crates/lohuwika-cli/tests/malformed/reltol0.cir
+run crates/lohuwika-cli/tests/malformed/sin_ac.cir
+run crates/lohuwika-cli/tests/malformed/subckt_open.cir
+run crates/lohuwika-cli/tests/malformed/tabs.cir
+run crates/lohuwika-cli/tests/malformed/title_only.cir
+run crates/lohuwika-cli/tests/malformed/tstart.cir
+run crates/lohuwika-cli/tests/malformed/tstep0.cir
+run crates/lohuwika-cli/tests/malformed/v_junk.cir
+run crates/lohuwika-spice/tests/data/spice/basic.cir
+run crates/lohuwika-spice/tests/fixtures/basic_all.cir
+run crates/lohuwika-spice/tests/fixtures/bom.cir
+run crates/lohuwika-spice/tests/fixtures/comments.cir
+run crates/lohuwika-spice/tests/fixtures/deep/chain.cir
+run crates/lohuwika-spice/tests/fixtures/garbage.cir
+run crates/lohuwika-spice/tests/fixtures/include_chain/b.cir
+run crates/lohuwika-spice/tests/fixtures/include_chain/c.cir
+run crates/lohuwika-spice/tests/fixtures/include_chain_top.cir
+run crates/lohuwika-spice/tests/fixtures/missing_include.cir
+run crates/lohuwika-spice/tests/fixtures/quoted.cir
+run crates/lohuwika-spice/tests/fixtures/recursive/mutual.cir
+run crates/lohuwika-spice/tests/fixtures/recursive/self.cir
+run crates/lohuwika-spice/tests/fixtures/recursive/subckt.cir
+run crates/lohuwika-spice/tests/fixtures/recursive/top.cir
+
+skip crates/lohuwika-cli/tests/data/cli/ramp_threshold.cir | newer than 759ab38: .meas
+skip crates/lohuwika-cli/tests/data/cli/small_current_b_jump.cir | newer than 759ab38: .meas
+skip crates/lohuwika-cli/tests/data/cli/small_current_ramp.cir | newer than 759ab38: .meas
+skip crates/lohuwika-cli/tests/data/cli/small_current_switch.cir | newer than 759ab38: .meas
+skip crates/lohuwika-cli/tests/data/meas/dc_duty.cir | newer than 759ab38: .meas
+skip crates/lohuwika-cli/tests/data/meas/duty.cir | newer than 759ab38: .meas
+skip crates/lohuwika-cli/tests/data/meas/rc.cir | intended result change: compiled solver, last printed digit of i(v1) (LoHuWiKa#162)
+skip crates/lohuwika-cli/tests/data/meas/rc_check_fail.cir | newer than 759ab38: .check
+skip crates/lohuwika-cli/tests/data/meas/rc_check_pass.cir | newer than 759ab38: .check
+skip crates/lohuwika-cli/tests/data/meas/rc_meas.cir | newer than 759ab38: .check
+skip crates/lohuwika-cli/tests/data/meas/times.cir | newer than 759ab38: .meas
+skip crates/lohuwika-cli/tests/malformed/huge_number.cir | C++ aborts on 1e400 (std::out_of_range); checked by known_cpp_abort_is_reported_as_an_error_by_rust
+skip crates/lohuwika-spice/tests/data/series/bjt_rb_re_rc.cir | newer than 759ab38: model parameter `rb`
+skip crates/lohuwika-spice/tests/data/series/diode_rs.cir | newer than 759ab38: model parameter `rs`
+skip examples/buck-12v-to-5v/circuit.cir | newer than 759ab38: .check
+skip examples/ci/fail/rc_slow.cir | newer than 759ab38: .check
+skip examples/ci/pass/rc.cir | newer than 759ab38: .check
+skip examples/emc-immunity/circuit.cir | newer than 759ab38: .check
+skip examples/esp32-demo/circuit.cir | newer than 759ab38: .check
+skip examples/esp32s3-power/circuit.cir | newer than 759ab38: .check, library parts
+skip examples/esp32s3-power/firmware.cir | newer than 759ab38: .check, library parts
+skip examples/led-pwm/circuit.cir | newer than 759ab38: .check
+skip examples/opamp-inverting/circuit.cir | newer than 759ab38: .check
+skip examples/rc-lowpass/circuit.cir | newer than 759ab38: .check
+skip scripts/bench/ | benchmark netlists, minutes per run in the C++ tool
+skip tickets/ | repro files, they move to the archive
