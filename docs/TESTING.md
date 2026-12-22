@@ -65,6 +65,40 @@ covered devices: [tests/oracle](../crates/lohuwika-core/tests/oracle/README.md).
   limit=<y>`. A broken invariant is a bug ticket, not a looser limit.
 - Every checker has a `*_detects_*` test with corrupted data.
 
+## Mutation tests
+
+[cargo-mutants](https://github.com/sourcefrog/cargo-mutants) changes the source in one place
+(mutant) and runs the tests. A mutant that no test notices shows a gap. State:
+[MUTATION_BASELINE.md](MUTATION_BASELINE.md). Needs `bash` and
+`cargo install --locked cargo-mutants --version 27.1.0`.
+
+```sh
+scripts/mutants.sh --spread --shard 1/50 lohuwika-math   # sample: every 50th mutant
+scripts/mutants.sh --shard 0/54 lohuwika-math            # block 0 of 54
+python scripts/mutants-summary.py target/mutants/*/outcomes.json
+python scripts/mutants-compare.py old/outcomes.json new/outcomes.json
+```
+
+Each mutant runs the fast tests of the whole workspace, release profile without LTO. About
+35 s per caught and 85 s per missed mutant on 8 cores; all 25 938 mutants: about 500 hours.
+So run samples or shards.
+
+| Count | Meaning |
+|---|---|
+| caught | a test failed: good |
+| missed | all tests passed: gap, or the change makes no difference |
+| unviable | does not compile: no statement |
+| timeout | tests hang, for example an endless loop: counts as found |
+
+- **Replace old tests** only if the new tests catch at least as many mutants: same source, same
+  shards, before and after, `mutants-compare.py` shows nothing under "only A". The rules of
+  [WORKFLOW.md](WORKFLOW.md#test-manipulation-is-forbidden) stay.
+- **CI:** `.github/workflows/mutants.yml` takes the next shards on `dev`. Core crates
+  (`lohuwika-core`, `lohuwika-spice`, `lohuwika-math`, `lohuwika-cosim`) every night, once around in
+  9 nights. All others every Saturday, once around in 7 weeks. Reports as artifacts. A missed
+  mutant never fails a job, a failing baseline test does. The schedule starts only when the
+  file is on `main`.
+
 ## Windows GNU: linker
 
 Only for the target `x86_64-pc-windows-gnu`. Rust uses the first

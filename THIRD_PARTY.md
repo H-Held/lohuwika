@@ -46,6 +46,12 @@ Transitive dependencies of the direct dependencies (roxmltree has none):
 | windows-sys | 0.61.2 | MIT OR Apache-2.0 (ctrlc, socket2; Windows only) |
 | windows-link | 0.2.1 | MIT OR Apache-2.0 (windows-sys) |
 
+## Tools (not linked, not shipped)
+
+| Tool | Version | Licence | How it is used |
+|---|---|---|---|
+| cargo-mutants | 27.1.0 | MIT | Mutation tests by hand and in CI, `scripts/mutants.sh` (LoHuWiKa#210). Installed from crates.io, no dependency of any crate |
+
 ## Ported source code (lohuwika-math)
 
 `crates/lohuwika-math` has no dependencies. It contains source code ported from
