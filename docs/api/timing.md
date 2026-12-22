@@ -22,6 +22,20 @@ One JSON line on standard error after the run. The CSV does not change. Times in
 | `ram_free_bytes` | free RAM at the end of the command: smallest of machine, cgroup, job object; `null` if unknown |
 | `spilled_bytes` | bytes of packed rows the run put into the temporary file; `0`: all in RAM |
 
+## Several runs
+
+LoHuWiKa#199. With `.step`, `--mc`, `--wc`: one line per run in run order, with the key `run`
+(from 1), then one line with the key `runs` (their number) for the sum. A single run has neither
+key.
+
+- Line of a run: its own times and counters. `total_s` is the time of its own work, without
+  waiting. `read_s` is 0: the netlist is read once.
+- Sum: phase times and counters added up, `unknowns` and `threads` the largest of any run,
+  `solver` of the first run, `fallback` the first one. With `--jobs` the added times can be larger
+  than `total_s`, the time of all runs together.
+- `peak_rss_bytes`, `ram_budget_bytes` and `ram_free_bytes` are of the process at the end, the
+  same in every line.
+
 Values of `fallback` (LoHuWiKa#162, #163):
 
 | Value | Cause |

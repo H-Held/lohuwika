@@ -214,10 +214,13 @@ fn step_errors() {
         "{}",
         r.err
     );
+    // TC-195-2: `--format bin` works with many runs since LoHuWiKa#195, `--digits` does not.
     let r = cli(&[
         "run",
         "--format",
         "bin",
+        "--digits",
+        "9",
         "-o",
         &out,
         &s.write("bin.cir", &rc(".step param R 1 2 1\n", "")),
@@ -225,7 +228,7 @@ fn step_errors() {
     assert_eq!(r.code, 2);
     assert!(
         r.err
-            .starts_with("lohuwika: error: --format bin cannot be used with .step\n"),
+            .starts_with("lohuwika: error: --digits cannot be used with .step\n"),
         "{}",
         r.err
     );

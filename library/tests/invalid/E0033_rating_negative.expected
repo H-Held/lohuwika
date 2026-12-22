@@ -1,0 +1,4 @@
+code: E0033
+message: `vmax` (-5) in [ratings] must be positive
+file: tests/invalid/E0033_rating_negative.toml
+line: 33

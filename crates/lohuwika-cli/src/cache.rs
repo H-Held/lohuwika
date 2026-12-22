@@ -496,6 +496,7 @@ pub(crate) fn key_for_file(output: &Output, table: &Table, start: f64) -> bool {
         && output.digits >= 17
         && output.thin.is_none()
         && output.save.is_none()
+        && output.window.is_none()
         && table.kept().is_none()
         && table.rows().next().map_or(true, |r| r[0] >= start)
 }

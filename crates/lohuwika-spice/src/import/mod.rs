@@ -106,6 +106,23 @@ pub struct Simulation {
 }
 
 impl Simulation {
+    /// Names of the result columns the user sees, and for each its column in a solver row
+    /// (`0` is the time) (LoHuWiKa#195).
+    #[must_use]
+    pub fn shown_columns(&self) -> (SimResult, Vec<usize>) {
+        let (nodes, currents) = (self.circuit.node_names(), self.circuit.current_names());
+        if let Some(view) = &self.parts {
+            return view.columns(nodes, &currents);
+        }
+        let from = (0..nodes.len() + currents.len()).collect();
+        let names = SimResult {
+            nodes: nodes.to_vec(),
+            currents,
+            ..SimResult::default()
+        };
+        (names, from)
+    }
+
     /// The solver result with the columns the user sees; `r` itself without library parts.
     #[must_use]
     pub fn shown<'a>(&self, r: &'a SimResult) -> Cow<'a, SimResult> {

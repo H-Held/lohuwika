@@ -61,12 +61,18 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --digits` | `cli/compact_results::fewer_digits_give_a_smaller_file_within_the_digits` | `cli/compact_results::bad_options_are_usage_errors` |
 | `run --save` | `cli/compact_results::save_keeps_time_and_the_chosen_columns` | `cli/compact_results::unknown_saved_signals_are_errors` |
 | `run --record` | `cli/record_none::c1_every_measurement_netlist_gives_the_same_bits` | `cli/record_none::options_that_need_the_rows_are_usage_errors` |
+| `run --record checks` | `cli/record_checks::c1_only_time_and_the_measured_signals` | `cli/record_checks::c2_c9_checks_without_a_measurement_is_e1071` |
+| `run --window` | `cli/record_checks::c3_window_cuts_rows_not_measurements` | `cli/record_checks::c4_bad_windows_are_e1072` |
+| `run --ratings` | `cli/ratings::c1_c4_power_above_the_limit_gives_a_row_and_exit_0` | `cli/ratings::option_needs_one_of_its_values` |
 | `run --fft-out` | `cli/fft::c4_the_spectrum_as_a_file` | `cli/fft::c10_a_file_without_a_spectrum` |
 | `run --thin` | `cli/compact_results::thinning_drops_rows_keeps_edges_and_tells_the_counts` | `cli/compact_results::bad_options_are_usage_errors` |
 | `run --cache` | `cli/cache::second_run_is_a_hit_with_the_same_output` | `cli/cache::changes_that_can_change_values_are_misses` |
 | `run --no-cache` | `cli/cache::second_run_is_a_hit_with_the_same_output` | `cli/cache::no_cache_folder_without_the_option` |
 | `run --reuse` | `cli/cache::reuse_takes_a_file_whose_start_drops_no_row` | `cli/cache::reuse_refuses_a_file_without_the_rows_before_the_start` |
 | `run --jobs` | `cli/step::jobs_do_not_change_the_output` | `cli/step::step_errors` |
+| `run -o <dir>/` | `cli/many_runs::c2_one_file_per_run` | `cli/many_runs::c4_a_file_in_place_of_the_folder_is_an_error` |
+| RAM budget of `--jobs` | `cli/many_runs::c1_c5_the_budget_limits_the_runs_at_once` | `cli/many_runs::c6_c8_notice_only_for_a_budget_below_one_result` |
+| `--timing` of several runs | `cli/many_runs::c3_timing_gives_a_record_per_run_and_the_sum` | `cli/many_runs::c7_a_single_run_has_one_record` |
 | `run --mc` | `cli/tolerance::monte_carlo_divider` | `cli/tolerance::tolerance_errors` |
 | `run --seed` | `cli/tolerance::seed_decides_the_values` | `cli/usage_errors::seed_needs_a_whole_number_and_monte_carlo` |
 | `run --wc` | `cli/tolerance::worst_case_corners` | `cli/tolerance::tolerance_without_tran_fails` |
@@ -163,6 +169,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | LED curve | `core/models::led_curve_matches_formula_and_temperature` | `core/finite_params::c4_led_curve_rejects_infinite_k_s_p` |
 | pin bridge | `core/pin_bridge::edges_pwm_and_hysteresis` | `core/pin_bridge::negative_inputs_are_rejected_with_messages` |
 | operating point | `core/operating_point::c4_operating_point_equals_the_transient_start` | `core/operating_point::not_converged_names_the_node` |
+| part ratings (`vmax`, `imax`, `pmax`, `pavg`) | `cli/ratings::c1_c4_power_above_the_limit_gives_a_row_and_exit_0` | `cli/ratings::c11_exactly_the_limit_is_no_violation` |
+| `[ratings]` of a library part | `cli/ratings::c7_a_library_part_with_ratings_is_checked` | `cli/ratings::c8_a_negative_rating_of_a_part_is_refused` |
 | trapezoidal method | `core/mms::mms_trapezoid` | `core/invariants::lc_energy_detects_gain` |
 | backward Euler method | `core/mms::mms_backward_euler` | `core/invariants::lc_energy_detects_no_decrease` |
 | gear method | `cli/gear_pulse::gear_runs_a_pulse_like_the_trapezoidal_method` | `cli/gear_pulse::gear_keeps_the_step_limit_error` |
@@ -315,11 +323,15 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1063 | `cli/tolerance::zero_tolerance_keeps_the_value` | `cli/tolerance::tolerance_errors` |
 | E1064 | `cli/tolerance::worst_case_sensitivity` | `cli/tolerance::worst_case_sensitivity` |
 | E1070 | `cli/max_ram::a_large_budget_keeps_the_results_in_ram` | `cli/max_ram::invalid_sizes_give_e1070` |
+| E1071 | `cli/record_checks::c1_only_time_and_the_measured_signals` | `cli/record_checks::c2_c9_checks_without_a_measurement_is_e1071` |
+| E1072 | `cli/record_checks::c3_window_cuts_rows_not_measurements` | `cli/record_checks::c4_bad_windows_are_e1072` |
 | E1073 | `cli/record_none::c1_every_measurement_netlist_gives_the_same_bits` | `cli/record_none::c3_duty_needs_the_whole_run_e1073` |
 | E1074 | `cli/record_none::record_all_is_the_default_byte_for_byte` | `cli/record_none::c4_record_none_with_output_is_e1074_and_writes_no_file` |
 | E1080 | `cli/calc_cli::c6_values_with_suffix` | `cli/calc_cli::c8_c11_values_must_be_positive` |
 | E1081 | `cli/calc_cli::c2_divider_takes_the_best_pair_of_the_series` | `cli/calc_cli::c9_c10_voltages_in_the_wrong_order` |
 | E1082 | `cli/calc_cli::c4_led_takes_the_next_series_value_up` | `cli/calc_cli::c9_c10_voltages_in_the_wrong_order` |
+| E1090 | `cli/ratings::c2_c12_no_violation_is_one_line` | `cli/ratings::c3_strict_gives_exit_3_and_e1090` |
+| E1091 | `cli/ratings::c11_exactly_the_limit_is_no_violation` | `cli/ratings::c9_a_limit_that_is_not_positive_is_e1091` |
 | E1300 | `cli/pdf_report::c3_config_checks_choose_by_pattern` | `cli/pdf_report::c4_pattern_without_match_gives_e1300` |
 | E1301 | `cli/pdf_report::c1_failed_check_is_shown_as_fail` | `cli/pdf_report::c2_unwritable_output_gives_e1301_and_no_file` |
 | E1302 | `cli/pdf_report::c6_run_and_layout_sources_on_the_title_page` | `cli/pdf_report::c7_project_without_results_gives_e1302` |

@@ -302,19 +302,20 @@ fn options_that_need_the_rows_are_usage_errors() {
         );
         assert!(!Path::new(file.as_ref()).exists());
     }
-    for bad in ["checks", "None", ""] {
+    // TC-195-1: `checks` is a value since LoHuWiKa#195.
+    for bad in ["check", "None", ""] {
         let r = cli(&["run", &path, "--record", bad]);
         assert_eq!(r.code, 2);
         assert_eq!(
             r.err,
-            "lohuwika: error: option --record needs all or none\nRun 'lohuwika --help' for usage.\n"
+            "lohuwika: error: option --record needs all, none or checks\nRun 'lohuwika --help' for usage.\n"
         );
     }
     let r = cli(&["run", &path, "--record"]);
     assert_eq!(r.code, 2);
     assert!(r
         .err
-        .starts_with("lohuwika: error: option --record needs all or none\n"));
+        .starts_with("lohuwika: error: option --record needs all, none or checks\n"));
 }
 
 /// Cleanup 209: `--digits` and `--events`, the two options of the list in `run_command` that

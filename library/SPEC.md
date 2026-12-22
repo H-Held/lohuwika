@@ -1,6 +1,7 @@
-# LoHuWiKa part library format, version 0.1
+# LoHuWiKa part library format, version 0.2
 
-Status: draft for review. Format version string: `"0.1"`.
+Status: draft for review. Format version string: `"0.2"`; files with `"0.1"`
+stay valid.
 
 This document is normative for the part library. Where it says "must", the
 validator `lohuwika-libcheck` reports an error when the rule is broken; where it
@@ -44,8 +45,8 @@ Contents:
 - Every file starts with a licence comment, for part data
   `# SPDX-License-Identifier: CC-BY-4.0`. The validator does not read
   comments; the `license` key is what counts (section 4.2).
-- Every file has a top-level `format_version = "0.1"`. A missing or
-  unsupported version is [E0003].
+- Every file has a top-level `format_version`, `"0.2"` or `"0.1"`. A missing or
+  unsupported version is [E0003]. `[ratings]` (section 6.1) needs `"0.2"` [E0003].
 - Keys are lower case with underscores. A key that is not defined by this
   specification is an error [E0004]; the validator suggests the closest known
   key. Unknown keys are never ignored silently.
@@ -205,9 +206,10 @@ rel_tol = 1e-6
 
 | Key | Type | Required | Meaning |
 |---|---|---|---|
-| `format_version` | string | yes | `"0.1"` |
+| `format_version` | string | yes | `"0.2"` or `"0.1"` |
 | `part` | table | yes | identity and provenance |
 | `pins` | array of tables | yes | at least one pin |
+| `ratings` | table | no | highest voltage, current and power, see 6.1 |
 | `parameters` | array of tables | no | user-visible parameters |
 | `features` | array of tables | no | optional behaviours |
 | `curves` | array of tables | no | CSV-based curves |
@@ -360,6 +362,22 @@ driver = "push_pull"         # optional, outputs only
   conditions; the engine will report a violation during simulation
   (stage 3). Expressions are not allowed here [E0006].
 - Every pin should be used by the model [W0041].
+
+### 6.1 Ratings (`[ratings]`)
+
+```toml
+[ratings]
+vmax = "50 V"       # optional, highest voltage between any two pins
+imax = "200 mA"     # optional, highest current into any pin
+pmax = "1 W"        # optional, highest power into the part at any time
+pavg = "250 mW"     # optional, highest power into the part averaged over the run
+```
+
+- Limits of the whole part, as magnitudes. `lohuwika run` reports every limit a run
+  exceeds ([docs/api/ratings.md](../docs/api/ratings.md)); the results do not depend
+  on them.
+- Each value is positive [E0033]. Expressions are not allowed [E0032].
+- Needs `format_version = "0.2"` [E0003].
 
 ## 7. Parameters
 
@@ -1000,3 +1018,5 @@ XC12 VCC GND generic_capacitor capacitance=10u +esr
   codes E1370 to E1372 (LoHuWiKa#109). Additive; old files stay valid.
 - 0.1 (2026-12-16): optional `[power]`, `[[power_states]]` and `[[peaks]]` (section 13.5,
   LoHuWiKa#106). Additive; old files stay valid.
+- 0.2 (2026-12-22): optional `[ratings]` (section 6.1, LoHuWiKa#070). Additive; files with
+  `format_version = "0.1"` stay valid.
