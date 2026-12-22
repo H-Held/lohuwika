@@ -1,10 +1,10 @@
 # 212 - Generic models with exact target values
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (closed forms for macromodels, parameter overrides, step-size tolerance)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/212-generic-model-targets
 - Merge into: dev
