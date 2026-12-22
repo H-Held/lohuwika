@@ -1,10 +1,10 @@
 # 111 - More calculators: wire cross-section, shunt, inductor ripple, decoupling
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (formulas with sources, follows the pattern of 069)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/111-calc-wire-shunt
 - Merge into: dev
