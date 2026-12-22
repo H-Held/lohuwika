@@ -1,10 +1,10 @@
 # 249 - Trace: home path before a full stop is not shortened
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one function in `lohuwika-trace`)
 - Task: none
 - Requested by: cleanup 248
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/249-trace-home-full-stop
 - Merge into: dev
