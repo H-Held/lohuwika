@@ -1,10 +1,9 @@
-# 169 - Progress
+# 169 - Summary
 
-Updated: 2026-12-22 11:50 UTC
-
-## State
-
-Done, waits for the full run and the merge.
+- Result: a leakage current through a blocked diode string runs. The smallest step gets one attempt with 200 Newton iterations before an adaptive run stops.
+- Merged into: dev
+- Version impact: Z
+- Last complete progress: commit `9a29828`, `tickets/169-newton-fail-t0-current-source-diode-string/PROGRESS.md`
 
 ## Cause
 
@@ -13,7 +12,7 @@ diode string have no capacitance: they must move about 7 V in the first step, ho
 Newton iteration moves a junction by at most 0.3 V, and adaptive runs allow 10 iterations. So every
 step cut failed the same way. With 200 iterations the same step converges.
 
-## Decisions and assumptions
+## Decisions
 
 | When | What | Why |
 |---|---|---|
@@ -35,12 +34,13 @@ step cut failed the same way. With 200 iterations the same step converges.
 | `cargo test --release -p lohuwika-core` | 38 result lines, all ok; 0 failed (golden data included) |
 | `cargo test -p lohuwika-cli --test newton_last_attempt` | 3 passed; 0 failed |
 | `cargo clippy -p lohuwika-core -p lohuwika-cli --all-targets -- -D warnings` | no findings |
+| full local run after the merge of `dev` (release, no LTO, without the 4 browser tests, which CI runs) | 1871 passed 0 failed 16 ignored |
 
 ## Test changes
 
-None.
+None. New tests only.
 
-## Related tickets
+## Related tickets, open points
 
 - 170: `short_no_trip.cir` stopped before, both netlists of 170 now end with exit 0. Values not compared here.
 - 223: K1 to K4 still stop (t about 3e-14 s), also with 200 iterations. Another cause; stays its own ticket.
