@@ -1,10 +1,10 @@
 # 226 - Cache hit slower than a new run: entry read at 70 MB/s
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (performance, measure first)
 - Task: none
 - Requested by: ticket 191 (found while measuring)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/226-cache-hit-read-speed
 - Merge into: dev
