@@ -1,10 +1,10 @@
 # 169 - Transient: Newton fails at t=0 with a current source on a diode string
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (one small netlist reproduces it)
 - Task: ENG-01
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/169-newton-fail-t0-current-source-diode-string
 - Merge into: dev

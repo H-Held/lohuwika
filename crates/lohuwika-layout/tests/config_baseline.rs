@@ -342,6 +342,182 @@ fn c9_new_and_gone_entries_and_same_percent() {
     assert_eq!(r1["x_mm"]["trend"], "same");
 }
 
+/// Port config of `strip.kicad_pcb`: `current` A from J1 to J2.
+fn strip_ports(current: f64) -> String {
+    format!(
+        "[[dc_source]]\nname = \"in\"\npad = \"J1.1\"\ncurrent = {current:?}\n\n\
+         [[dc_sink]]\nname = \"out\"\npad = \"J2.1\"\n"
+    )
+}
+
+/// `--json` options of `tool` on `board`, `save` or compare.
+fn tool_opts(tool: &str, board: &std::path::Path, save: bool) -> lohuwika_layout::Options {
+    let mut o = lohuwika_layout::Options::new(tool, board);
+    o.json = true;
+    o.save_baseline = save;
+    o.compare = !save;
+    o
+}
+
+/// Every compared value (path, value) below `v`; panics on a number that is not compared.
+fn compared_values(v: &Value, path: &str, out: &mut Vec<(String, Value)>) {
+    match v {
+        Value::Object(m) if m.contains_key("trend") => out.push((path.to_owned(), v.clone())),
+        Value::Object(m) => {
+            for (k, x) in m {
+                compared_values(x, &format!("{path}.{k}"), out);
+            }
+        }
+        Value::Array(a) => {
+            for (i, x) in a.iter().enumerate() {
+                compared_values(x, &format!("{path}[{i}]"), out);
+            }
+        }
+        Value::Number(_) => panic!("{path} is not compared"),
+        _ => {}
+    }
+}
+
+// LoHuWiKa#089 C1, C3.
+#[test]
+fn unchanged_board_is_same_in_every_tool() {
+    for (tool, board, text, at_least) in [
+        ("info", "two_layer_small.kicad_pcb", String::new(), 40),
+        ("dc", "strip.kicad_pcb", strip_ports(1.0), 15),
+        // same_percent 0: no difference is still `same`.
+        (
+            "dc",
+            "strip.kicad_pcb",
+            format!("[compare]\nsame_percent = 0\n\n{}", strip_ports(1.0)),
+            15,
+        ),
+        ("field", "strip.kicad_pcb", strip_ports(1.0), 30),
+    ] {
+        let d = Dir::new("same");
+        let b = d.copy(board);
+        d.write("lohuwika-layout.toml", &text);
+        run(&tool_opts(tool, &b, true)).expect("save");
+        let v = json(&tool_opts(tool, &b, false));
+        let warnings = v["warnings"].to_string();
+        assert!(!warnings.contains("since baseline"), "{tool}: {warnings}");
+        let mut all = Vec::new();
+        compared_values(&v["results"], tool, &mut all);
+        assert!(all.len() >= at_least, "{tool}: {} values", all.len());
+        for (path, x) in all {
+            assert_eq!(x["trend"], "same", "{path}: {x}");
+            assert_eq!(x["delta"].as_f64(), Some(0.0), "{path}: {x}");
+        }
+        if tool == "field" {
+            let first = &v["results"]["hotspots"]["density"][0]["density_a_mm2"];
+            assert_eq!(first["baseline"], first["now"]);
+            assert!(first["now"].as_f64().is_some_and(|x| x > 5.0), "{first}");
+        }
+    }
+}
+
+// LoHuWiKa#089 C2.
+#[test]
+fn changed_current_is_not_same() {
+    let d = Dir::new("current");
+    let b = d.copy("strip.kicad_pcb");
+    d.write("lohuwika-layout.toml", &strip_ports(1.0));
+    for tool in ["dc", "field"] {
+        run(&tool_opts(tool, &b, true)).expect("save");
+    }
+    d.write("lohuwika-layout.toml", &strip_ports(2.0));
+    let v = json(&tool_opts("dc", &b, false));
+    let i = &v["results"]["sources"][0]["current_a"];
+    assert_eq!(
+        *i,
+        json!({"baseline": 1.0, "now": 2.0, "delta": 1.0, "delta_percent": 100.0, "trend": "changed"})
+    );
+    assert_eq!(v["results"]["copper_loss_mw"]["trend"], "worse");
+    assert_eq!(v["results"]["temperature_c"]["trend"], "same");
+    let v = json(&tool_opts("field", &b, false));
+    let j = &v["results"]["hotspots"]["density"][0]["density_a_mm2"];
+    assert_eq!(j["trend"], "worse", "{j}");
+}
+
+// LoHuWiKa#089 edge cases: lists without a key pair by position, equal keys in their order.
+#[test]
+fn list_entries_pair_by_position_or_key_order() {
+    use lohuwika_layout::json::J;
+    use lohuwika_layout::{compare, Direction};
+    let read = |v: Value| J::from_value(&v);
+    let cmp = |now: Value, base: Value| {
+        let c = compare(&read(now), Some(&read(base)), 1.0, &|_| Direction::None);
+        serde_json::from_str::<Value>(&c.to_text()).expect("JSON")
+    };
+    let trends = |v: &Value, key: &str| -> Vec<String> {
+        v["l"]
+            .as_array()
+            .expect("list")
+            .iter()
+            .map(|x| x[key]["trend"].as_str().unwrap_or("-").to_owned())
+            .collect()
+    };
+    let longer = cmp(json!({"l": [{"a": 1}, {"a": 2}]}), json!({"l": [{"a": 1}]}));
+    assert_eq!(trends(&longer, "a"), ["same", "new"]);
+    let shorter = cmp(json!({"l": [{"a": 3}]}), json!({"l": [{"a": 1}, {"a": 2}]}));
+    assert_eq!(trends(&shorter, "a"), ["changed", "gone"]);
+    assert_eq!(shorter["l"][1]["a"]["baseline"], 2);
+    let numbers = cmp(json!({"l": [1, 5]}), json!({"l": [1, 2, 3]}));
+    let t: Vec<_> = (0..3).map(|k| numbers["l"][k]["trend"].clone()).collect();
+    assert_eq!(t, ["same", "changed", "gone"]);
+    let twice = json!({"l": [{"name": "U1.9", "a": 1}, {"name": "U1.9", "a": 2}]});
+    assert_eq!(trends(&cmp(twice.clone(), twice), "a"), ["same", "same"]);
+    // From 0: no percent, trend by direction.
+    let zero = cmp(json!({"x": 1, "y": 0}), json!({"x": 0, "y": 0}));
+    assert_eq!(zero["x"]["delta_percent"], Value::Null);
+    assert_eq!(zero["x"]["trend"], "changed");
+    assert_eq!(zero["y"]["trend"], "same");
+}
+
+// LoHuWiKa#089 C4, C5.
+#[test]
+fn summary_cuts_nested_lists() {
+    for (vias, cut) in [(10, false), (11, true)] {
+        let d = Dir::new(&format!("summary-{vias}"));
+        let b = d.copy("strip.kicad_pcb");
+        // Second strip on B.Cu, joined by a row of vias that is not symmetric.
+        let mut items = String::from(
+            "\t(segment (start 8 5) (end 45 5) (width 5) (layer \"B.Cu\") (net \"S\"))\n",
+        );
+        for k in 0..vias {
+            items.push_str(&format!(
+                "\t(via (at {} 5) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net \"S\"))\n",
+                9 + 3 * k
+            ));
+        }
+        let text = fs::read_to_string(&b).expect("board");
+        let end = "\t(embedded_fonts no)";
+        let at = text.rfind(end).expect("end of the board");
+        fs::write(&b, format!("{}{items}{}", &text[..at], &text[at..])).expect("write");
+        d.write(
+            "lohuwika-layout.toml",
+            &format!("[field]\nvia_limit_a = 1e-9\n\n{}", strip_ports(1.0)),
+        );
+        let mut o = lohuwika_layout::Options::new("field", &b);
+        o.json = true;
+        let count = |v: &Value| v["results"]["hotspots"]["vias"].as_array().map(Vec::len);
+        let full = json(&o);
+        assert_eq!(count(&full), Some(vias));
+        assert_eq!(full["truncated"], false);
+        o.detail = lohuwika_layout::Detail::Summary;
+        let short = json(&o);
+        assert_eq!(count(&short), Some(10));
+        assert_eq!(short["truncated"], cut);
+        assert_eq!(
+            short["hint"],
+            if cut {
+                json!("use --detail full")
+            } else {
+                Value::Null
+            }
+        );
+    }
+}
+
 #[test]
 fn c9_group_baseline_has_its_own_file() {
     let d = Dir::new("c9-group");

@@ -1,0 +1,70 @@
+* Kanalmodul, ein Kanal (Vorlage: short_no_trip)
+.param vin=24 duty=0.95 llen=2 vref=1.24 vos=0
+.param r04=10m r10=30k r11=1k vk=19 rled=1.6 tkurz=60u
+.model es1d d(is=1e-9 n=1.6 rs=0.06 cjo=15p tt=25n)
+.model dbody d(is=1e-14 n=1 rs=0.01)
+* Durchbruch des 60-V-MOSFET (Annahme 65 V)
+.model dava d(is=1e-14 n=1 rs=0.05 bv=65 ibv=1m)
+* IPD25N06S4L-30, typisch: vto/kp aus Bild 5/7 (20 A bei 4 V, 90 A bei 6 V),
+* mit Rbahn zusammen 23 mOhm bei 10 V (Datenblatt Seite 2)
+.model qnm nmos(level=1 vto=2.22 kp=12.6)
+.model skurz sw(vt=0.5 vh=0.1 ron=0.02 roff=10meg)
+* Versorgung, Referenz
+V24 v24 0 {vin}
+Vsup v24 ledp 0
+Vref vref 0 {vref}
+V33 v33 0 3.3
+* PWM 78,125 kHz, Freigabe ueber den Ausloesespeicher
+Vpwm pwm 0 PULSE(0 1 5u 20n 20n {duty*12.8u} 12.8u)
+Vrst rst 0 PULSE(0 1 2u 10n 10n 1 2)
+Bdrv gs 0 V=(v(pwm) > 0.5 && v(lat) < 0.5) ? 11.7 : 0
+Rdrv gs gdrv 7
+Cdrv gdrv 0 1n
+* Leistungspfad
+R02 gdrv g 15
+R03 g s 100k
+Rbahn ds di 12.8m
+M1 di g s s qnm
+Cgs g s 1.2n
+Cgd g ds 60p
+Cds ds s 300p
+Dbd s ds dbody
+Dav s ds dava
+Vsh s sh 0
+R04 sh 0 {r04}
+R05 drain sn 100
+C01 sn s 1n
+R06 ledp drain 100k
+*
+Vd drain da 0
+D01 da ledp es1d
+* Ueberstrom: Messfilter, Schwelle, LM393LV (Open Drain)
+R09 s cn 1g
+C04 cn 0 1n
+R10 vref cp {r10}
+R11 cp 0 {r11}
+C05 cp 0 100n
+Bcmp c1 0 V=(v(cp) - v(cn) + {vos} < 0) ? 1 : 0
+Rcmp c1 c2 1k
+Ccmp c2 0 0.6n
+Boc oc 0 I=(v(c2) > 0.5) ? v(oc)/60 : v(oc)/1e9
+Roc v33 oc 10k
+Coc oc 0 20p
+Blat l1 0 V=(v(rst) > 0.5 && (v(oc) < 1.5 || v(lat) > 0.5)) ? 1 : 0
+Rlat l1 lat 1k
+Clat lat 0 20p
+* Streuinduktivitaet Schleife D01/Q01 (angenommen 15 nH, gedaempft)
+Lstr ds drain 15n
+Rstr ds drain 22
+* LED-Leitung (je Ader 0,5 uH/m, 12 mOhm/m) und Streifen
+L1 ledp a {llen*0.5u}
+Rl1 a p {llen*0.012+0.001}
+Bled p n I=max(0, v(p,n) - {vk})/{rled}
+Cled p n 10n
+Vk kz 0 PULSE(0 1 {tkurz} 10n 10n 1 2)
+Sk p n kz 0 skurz
+L2 n b {llen*0.5u}
+Rl2 b drain {llen*0.012+0.001}
+.options reltol=1e-3 abstol=1e-6
+.tran 10n 205u 0 2n
+.end
