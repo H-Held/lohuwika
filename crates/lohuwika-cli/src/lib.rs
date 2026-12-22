@@ -25,6 +25,7 @@ mod cores;
 mod cosim_cmd;
 mod csv;
 mod dc_cmd;
+mod emi_cmd;
 mod fft_cmd;
 mod html_report;
 mod import_cmd;
@@ -141,6 +142,9 @@ const USAGE_TEXT: &str = "Usage:
                 [--config <file>] [--json]
                                    rates of sender and receiver against the timing
                                    tolerance (docs/api/comm-tolerance.md)
+  lohuwika emi <result> --probe <node> [options]
+                                   conducted emissions of a finished run (run -o) from
+                                   150 kHz to 30 MHz against limit lines (docs/api/emi.md)
   lohuwika trace stats <file|dir> [--json] [--html <file>]
                                    calls, answer sizes, times and errors per tool
   lohuwika trace compare <old> <new> [--json] [--html <file>] [--fail-above <percent>]
@@ -306,6 +310,17 @@ Options of comm check (docs/api/comm-tolerance.md):
   --config <file>       project file with [[comm_tolerance]]
   --json                one JSON line instead of text
 
+Options of emi (docs/api/emi.md):
+  --probe <node>        measured node, the receiver port of the artificial network
+  --detector <list>     comma list of peak, qp, avg (default: all)
+  --limit <name|file>   cispr32-a, cispr32-b (mains port), cispr25-5 or an own CSV file:
+                        the 10 worst margins and a verdict per detector
+  --period <s>          repeat the last period of the run without end; without it qp needs
+                        a run of 1 s
+  --json <file>         also write levels, margins and verdicts as JSON, a source of
+                        'lohuwika report'
+  --png <file>          image of the spectrum with the limits
+
 Options of mech modal (docs/api/mech.md):
   --modes <n>           number of modes, 1..100 (default 6)
   --config <file>       config file (default: lohuwika-mech.toml next to the board)
@@ -338,6 +353,8 @@ test: 0 all tests pass (or no tests), 1 project file error or a test with status
 error, 2 invalid command line or unknown test, 3 a test failed and none has an error.
 comm check: 0 inside the limit or not checked, 1 input error, 2 invalid command line,
 3 outside of the limit.
+emi: 0 no level above the limit, 1 input or output error, 2 invalid command line or unknown
+limit, 3 a level above the limit.
 mech: 0 run ok, 1 input, config or output error, 2 invalid command line.
 route: 0 all nets routed, 1 input error, 2 invalid command line, 3 nets unrouted
 (routed nets are written), 130 stopped by Ctrl+C (state saved).
@@ -428,6 +445,7 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         [cmd, rest @ ..] if cmd == "route" => route_cmd::route_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "calc" => calc_cmd::calc_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "comm" => comm_cmd::comm_command(rest, out, err),
+        [cmd, rest @ ..] if cmd == "emi" => emi_cmd::emi_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "trace" => trace_cmd::trace_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "report" => pdf_report::report_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "library-test" => {

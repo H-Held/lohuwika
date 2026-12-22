@@ -45,6 +45,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika calc ripple` | `cli/calc_sizing::c8_ripple_and_inductance` | `cli/calc_sizing::c9_buck_only_lowers` |
 | `lohuwika calc decap` | `cli/calc_sizing::c10_decoupling` | `cli/calc_sizing::c5_c7_c11_values_must_be_positive` |
 | `lohuwika comm check` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c2_rate_outside_of_the_limit` |
+| `lohuwika emi` | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c6_c9_c10_errors` |
 | `lohuwika trace stats` | `trace/stats::c6_repeats_error_loops_and_top_10` | `cli/trace_cli::c11_stats_skips_corrupt_lines` |
 | `lohuwika trace compare` | `cli/trace_cli::c7_compare_reports_and_exits_0` | `cli/trace_cli::c8_fail_above_exits_1_and_names_the_tool` |
 | `lohuwika --version` | `cli/version::c3_plain_version_unchanged` | `cli/version::c4_other_arguments_after_version_are_usage_errors` |
@@ -116,6 +117,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `comm check --rx-baud` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::wrong_command_lines` |
 | `comm check --config` | `cli/comm::c5_override_with_reason_and_notice` | `cli/comm::c6_wrong_overrides` |
 | `comm check --json` | `cli/comm::c5_override_with_reason_and_notice` | `cli/comm::c2_rate_outside_of_the_limit` |
+| `emi --probe` | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c6_c9_c10_errors` |
+| `emi --detector` | `cli/emi::own_limit_file_and_chosen_detectors` | `cli/emi::wrong_command_lines` |
+| `emi --limit` | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::c6_c9_c10_errors` |
+| `emi --period` | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c17_short_run_has_no_quasi_peak` |
+| `emi --json` | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::wrong_command_lines` |
+| `emi --png` | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::wrong_command_lines` |
 | `layout --config` | `layout/config_baseline::c4_default_config_next_to_the_board` | `layout/config_baseline::invalid_config_values` |
 | `layout --group` | `layout/config_baseline::c4_group_limits_the_entries` | `layout/config_baseline::c4_unknown_group` |
 | `layout --json` | `layout/info::c7_same_input_gives_byte_identical_json_equal_to_the_golden_file` | `layout/info::c8_unfixed_float_format_would_be_caught` |
@@ -420,6 +427,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1336 | `layout/mech::c1_simply_supported_rectangle_matches_navier` | `layout/mech::stiffness_out_of_range_is_e1336` |
 | E1340 | `cli/interference::mains_harmonics_give_expected_thd` | `cli/interference::mains_harmonics_above_100_percent_is_e1340` |
 | E1341 | `cli/interference::telegraph_with_1000_toggles_runs` | `cli/interference::telegraph_above_the_toggle_limit_is_e1341` |
+| E1350 | `cli/emi::c17_short_run_has_no_quasi_peak` | `cli/emi::c6_c9_c10_errors` |
+| E1351 | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c6_c9_c10_errors` |
+| E1352 | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::c6_c9_c10_errors` |
+| E1353 | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c6_c9_c10_errors` |
+| E1354 | `cli/emi::own_limit_file_and_chosen_detectors` | `cli/emi::c6_c9_c10_errors` |
+| E1355 | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::files_that_are_no_result` |
 | E1360 | `route/route::up_to_63_copper_layers_read_and_route` | `route/route::c12_missing_and_broken_boards` |
 | E1361 | `route/route::c1_c6_small_board_routes_completely_and_input_stays` | `route/route::c11_grid_limits` |
 | E1362 | `route/route::c7_resume_after_pass_2_equals_an_uninterrupted_run` | `route/route::c8_resume_with_the_state_of_another_board` |

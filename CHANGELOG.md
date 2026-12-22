@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika emi <result> --probe <node>`: conducted emissions from 150 kHz to 30 MHz with a receiver of
+  9 kHz bandwidth (peak, quasi-peak, average), limits of CISPR 32 class A and B and CISPR 25 class 5 or
+  an own file, image and JSON, also as source of `lohuwika report`. New errors E1350 to E1355. New parts
+  `generic_lisn_50uh` and `generic_lisn_5uh`, example `emi-buck`. New in the crates:
+  `lohuwika_core::emi`, `lohuwika_math::fft::Plan` ([docs/api/emi.md](docs/api/emi.md), LoHuWiKa#105). (Y)
 - Power monitor `generic_power_monitor_20bit` (compatible with INA228): conversion times, averaging and
   all registers as in the chip, with current, power, energy and charge. New in the part format:
   `[registers]`. New in the crates: `lohuwika_core::power_monitor`, `Circuit::power_monitor`,
