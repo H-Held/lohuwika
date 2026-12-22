@@ -105,10 +105,15 @@ pub(crate) fn no_violations(err: &mut dyn Write) {
 
 /// The table of `list`.
 pub(crate) fn table(list: &[Violation], err: &mut dyn Write) {
+    write_table(&rows(list), err);
+}
+
+/// Header and rows of the table of `list`.
+pub(crate) fn rows(list: &[Violation]) -> Vec<[String; 6]> {
     let head = ["element", "quantity", "limit", "worst", "at", "time above"].map(str::to_owned);
     let seconds =
         |t: Option<f64>| t.map_or_else(|| "-".to_owned(), |t| format!("{} s", num(Some(t))));
-    let rows: Vec<[String; 6]> = std::iter::once(head)
+    std::iter::once(head)
         .chain(list.iter().map(|v| {
             let unit = v.quantity.unit();
             [
@@ -120,8 +125,7 @@ pub(crate) fn table(list: &[Violation], err: &mut dyn Write) {
                 seconds(v.above),
             ]
         }))
-        .collect();
-    write_table(&rows, err);
+        .collect()
 }
 
 /// `value` with 4 significant digits; with 6 when 4 would not show that it is above `limit`.
