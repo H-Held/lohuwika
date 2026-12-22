@@ -92,6 +92,53 @@ fn second_run_is_a_hit_with_the_same_output() {
     assert_eq!(p.run(&["--no-cache"]).err, "");
 }
 
+/// LoHuWiKa#227 C2, C3: a copy of the program hits the entry of the original, a changed program
+/// with the same version and the same path does not.
+#[cfg(unix)]
+#[test]
+fn another_build_never_takes_the_entry() {
+    use std::io::Write;
+    use std::process::Command;
+    let p = Project::new(PROJECT);
+    let program = p.dir.join("lohuwika-copy");
+    fs::copy(env!("CARGO_BIN_EXE_lohuwika"), &program).expect("copy");
+    let run = |program: &Path| {
+        // Another test that starts a process can hold the just written file for a moment
+        // (`Text file busy`, 26).
+        let out = (0..500)
+            .find_map(|_| {
+                let r = Command::new(program)
+                    .args(["run", "--cache", &p.path("rc.cir")])
+                    .output();
+                match r {
+                    Err(e) if e.raw_os_error() == Some(26) => {
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                        None
+                    }
+                    r => Some(r.expect("start")),
+                }
+            })
+            .expect("program file stays busy");
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stderr).expect("UTF-8")
+    };
+    assert_eq!(
+        run(Path::new(env!("CARGO_BIN_EXE_lohuwika"))),
+        "cache: stored\n"
+    );
+    assert!(hit(&run(&program)));
+    let mut f = fs::OpenOptions::new()
+        .append(true)
+        .open(&program)
+        .expect("open");
+    f.write_all(b"x").expect("append");
+    drop(f);
+    let err = run(&program);
+    assert!(err.starts_with("cache: miss, changed: engine "), "{err}");
+    assert!(err.ends_with("cache: stored\n"), "{err}");
+    assert!(hit(&run(&program)));
+}
+
 /// C2: without the option no folder appears.
 #[test]
 fn no_cache_folder_without_the_option() {

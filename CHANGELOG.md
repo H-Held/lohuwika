@@ -39,6 +39,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- `lohuwika run` with `--cache`, `--reuse` or `--format bin`: the checksum of the program costs
+  about 5 ms instead of 45 to 70 ms per run (LoHuWiKa#227). (Z)
 - `lohuwika run --cache`: lookup reads only the head of an entry; blocks are checked once, on
   a hit, while the rows load. Miss with `cache: miss, changed:` line against a 1 GB entry
   1.552 s to 0.068 s; hit unchanged. A file with another key and a damaged block now gives
