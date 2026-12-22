@@ -7,6 +7,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Transient tests against exact Laplace solutions of nine linear circuits, with a derived error
+  bound ([docs/TESTING.md](docs/TESTING.md#exact-solutions), LoHuWiKa#082). (Z)
 - `lohuwika calc wire`, `awg`, `shunt`, `ripple`, `decap`: cable cross-section by voltage drop, AWG
   conversion, shunt, ripple of a buck converter, decoupling. New errors E1390, E1391, E1392
   (LoHuWiKa#111). (Y)
