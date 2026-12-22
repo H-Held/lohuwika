@@ -26,6 +26,8 @@ Merge after 018. The branch contains 085 (graph of the copper).
 | Command | Result (summary line) |
 |---|---|
 | `cargo test --release -p lohuwika-layout --test loops` | 13 passed; 0 failed |
+| C4: the formula with the full width | `c1_c3_c5_square_with_four_tracks` fails, as wanted |
+| fast tests of layout, route, cli | 1049 passed; 4 browser tests failed (no Chromium here) |
 
 ## Test changes
 
