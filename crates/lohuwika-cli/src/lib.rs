@@ -1380,7 +1380,9 @@ fn simulate(
                 return RunOutcome::error(report::RUN, e.message().to_owned());
             }
             Err(record_cmd::Failed::Run(e, found)) => {
-                written.ratings.limit_lines(&found.limits.unwrap_or_default(), err);
+                written
+                    .ratings
+                    .limit_lines(&found.limits.unwrap_or_default(), err);
                 return simulation_failed(err, netlist, &e);
             }
         };
@@ -1576,7 +1578,9 @@ fn simulate(
         None => measure_cmd::report(&simulation.measures, &result, err),
     };
     let mut errors = measure_cmd::errors(code, &outcomes);
-    let code = written.ratings.conclude(&violations, code, &mut errors, err);
+    let code = written
+        .ratings
+        .conclude(&violations, code, &mut errors, err);
     let (failed, fft_errors) = fft_cmd::report(&simulation.ffts, &result, &written.fft_out, err);
     errors.extend(fft_errors);
     RunOutcome {

@@ -10,7 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use lohuwika_core::sim::circuit::Limits;
 use lohuwika_libformat::expr::{parse_expression, UseKind};
 use lohuwika_libformat::part::def::{
-    ElementDef, ElementKind, LimitDef, LimitValue, ModelKind, NodeList, OutputDef, OutputSource, PartDef, RawValue,
+    ElementDef, ElementKind, LimitDef, LimitValue, ModelKind, NodeList, OutputDef, OutputSource,
+    PartDef, RawValue,
 };
 
 use super::expr::{self, Current, Scope};

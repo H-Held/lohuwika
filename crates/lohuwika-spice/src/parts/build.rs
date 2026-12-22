@@ -165,7 +165,8 @@ impl Builder<'_> {
             for c in &tape.controls {
                 if c.kind == ControlKind::Current {
                     let control = self.meters.get(&c.name);
-                    let control = control.ok_or_else(|| bad(&format!("no current '{}'", c.name)))?;
+                    let control =
+                        control.ok_or_else(|| bad(&format!("no current '{}'", c.name)))?;
                     self.circuit
                         .probe_current(control, &c.name)
                         .map_err(|e| bad(e.message()))?;

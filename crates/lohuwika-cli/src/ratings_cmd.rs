@@ -5,7 +5,9 @@
 
 use std::io::Write;
 
-use lohuwika_core::sim::circuit::{OperatingPoint, RatingCheck, RowSink, SimResult, Table, Violation};
+use lohuwika_core::sim::circuit::{
+    OperatingPoint, RatingCheck, RowSink, SimResult, Table, Violation,
+};
 use lohuwika_spice::import::Simulation;
 use lohuwika_spice::parts::{LimitCheck, LimitViolation};
 

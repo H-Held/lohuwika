@@ -184,7 +184,12 @@ fn c13_c14_c23_the_json_report_lists_the_violated_limits() {
     ] {
         assert_eq!(l[key], want, "{key}");
     }
-    for (key, want) in [("worst", 10.0), ("limit", 5.0), ("first", 0.5e-3), ("outside", 1.5e-3)] {
+    for (key, want) in [
+        ("worst", 10.0),
+        ("limit", 5.0),
+        ("first", 0.5e-3),
+        ("outside", 1.5e-3),
+    ] {
         let got = l[key].as_f64().expect(key);
         assert!((got - want).abs() <= want * 1e-6, "{key}: {got}");
     }
@@ -220,7 +225,10 @@ fn c13_c14_the_test_command_fails_on_a_violated_limit() {
     assert_eq!(r.code, 3, "{}", r.err);
     let v: Value = serde_json::from_str(&r.out).expect("json");
     let t = &v["tests"][0];
-    assert_eq!((t["status"].as_str(), t["limits"][0]["name"].as_str()), (Some("fail"), Some("v_max")));
+    assert_eq!(
+        (t["status"].as_str(), t["limits"][0]["name"].as_str()),
+        (Some("fail"), Some("v_max"))
+    );
     assert_eq!(t["failure"]["check"], "x1 v_max max");
     assert_eq!(t["failure"]["value"], 10.0);
     first_at(&r.err, C1);
@@ -241,9 +249,15 @@ fn the_test_command_takes_ratings_and_library() {
     assert_eq!((r.code, r.err.as_str()), (0, ""));
     let usage = |what: &str| format!("lohuwika: error: {what}\nRun 'lohuwika --help' for usage.\n");
     let r = project("10", &["--ratings", "loud"]);
-    assert_eq!((r.code, r.err), (2, usage("option --ratings needs warn, strict or off")));
+    assert_eq!(
+        (r.code, r.err),
+        (2, usage("option --ratings needs warn, strict or off"))
+    );
     let r = project("10", &["--library"]);
-    assert_eq!((r.code, r.err), (2, usage("option --library needs a directory")));
+    assert_eq!(
+        (r.code, r.err),
+        (2, usage("option --library needs a directory"))
+    );
 }
 
 #[test]
@@ -298,10 +312,21 @@ fn c22_one_line_per_instance() {
 fn other_ways_to_run_check_too() {
     let text = netlist(RAMP, "0", ".tran 10u 2m");
     let want = run(&text, &[]).err;
-    for more in [&["--record", "none"][..], &["--fixed-step"], &["--window", "0,0.1m"]] {
+    for more in [
+        &["--record", "none"][..],
+        &["--fixed-step"],
+        &["--window", "0,0.1m"],
+    ] {
         let r = run(&text, more);
         assert_eq!(r.code, 3, "{more:?}");
-        first_at(&r.err.lines().last().map(|l| format!("{l}\n")).expect("line"), C1);
+        first_at(
+            &r.err
+                .lines()
+                .last()
+                .map(|l| format!("{l}\n"))
+                .expect("line"),
+            C1,
+        );
     }
     assert_eq!(run(&text, &["--save", "v(a)"]).err, want);
 }
@@ -327,7 +352,10 @@ fn a_sweep_reports_the_runs_outside() {
 #[test]
 fn violations_come_before_the_error_of_the_solver() {
     let text = netlist(RAMP, "0", ".tran 10u 2m");
-    for more in [&["--max-steps", "150"][..], &["--max-steps", "150", "--record", "none"]] {
+    for more in [
+        &["--max-steps", "150"][..],
+        &["--max-steps", "150", "--record", "none"],
+    ] {
         let mut args = vec!["--fixed-step"];
         args.extend(more);
         let r = run(&text, &args);
@@ -343,7 +371,10 @@ fn the_html_page_shows_the_limits() {
     let page = |source: &str| {
         let s = Scratch::new();
         let file = s.path("r.html").display().to_string();
-        run(&netlist(source, "0", ".tran 10u 2m"), &["--report", "html", &file]);
+        run(
+            &netlist(source, "0", ".tran 10u 2m"),
+            &["--report", "html", &file],
+        );
         std::fs::read_to_string(&file).expect("page")
     };
     let bad = page(RAMP);
@@ -377,7 +408,11 @@ fn the_pin_current_of_the_led_is_checked() {
     assert_eq!(r.code, 3, "{}", r.err);
     let head = "error E1470: x1 (generic_led): damage: a.abs_max_current: 0.0";
     assert!(r.err.starts_with(head), "{}", r.err);
-    assert!(r.err.ends_with(" A above max 0.03 A, first at 0 s\n"), "{}", r.err);
+    assert!(
+        r.err.ends_with(" A above max 0.03 A, first at 0 s\n"),
+        "{}",
+        r.err
+    );
     let r = led("330");
     assert_eq!((r.code, r.err.as_str()), (0, ""));
 }
