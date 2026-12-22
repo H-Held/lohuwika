@@ -157,3 +157,4 @@
 | 111 | More calculators: wire cross-section, shunt, inductor ripple, decoupling | done | 2026-12-22 | dev | [SUMMARY](111-calc-wire-shunt/SUMMARY.md) |
 | 082 | Golden tests from exact Laplace solutions | done | 2026-12-22 | dev | [SUMMARY](082-analytic-golden-tests/SUMMARY.md) |
 | 070 | Part ratings: voltage, current, power limits and violation count | done | 2026-12-22 | dev | [SUMMARY](070-part-ratings-warnings/SUMMARY.md) |
+| 195 | Recording only the signals of the checks, and a time window | done | 2026-12-22 | dev | [SUMMARY](195-record-checks-window/SUMMARY.md) |
