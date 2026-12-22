@@ -31,6 +31,7 @@ mod html_report;
 mod import_cmd;
 mod interrupt;
 mod layout_cmd;
+mod live;
 mod many_file;
 mod measure_cmd;
 mod mech_cmd;
@@ -207,6 +208,10 @@ Options of run:
   --mc <n>              Monte Carlo: n runs with random values of the toleranced R, C
                         and L (.tol, docs/api/tolerance.md); statistics and yield
   --seed <s>            with --mc: random numbers from seed s (default: printed)
+  --live stdout|file:<path>|tcp:127.0.0.1:<port>
+                        with --mc or .step: one JSON line per finished run and running
+                        statistics every 250 ms; stdout: instead of the CSV there
+                        (docs/api/live.md)
   --wc                  worst case: all corners of the tolerances, or with more than
                         1024 corners per measurement from its sensitivities
   --fixed-step          fixed steps of the .tran maximum step instead of adaptive steps
@@ -583,6 +588,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut show_timing = false;
     let mut jobs = None;
     let mut mc: Option<usize> = None;
+    let mut live: Option<live::Target> = None;
     let mut seed: Option<u64> = None;
     let mut wc = false;
     let mut max_ram: Option<Option<u64>> = None;
@@ -769,6 +775,12 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 Some(n) if (1..=lohuwika_spice::netlist::MAX_MC_RUNS).contains(&n) => mc = Some(n),
                 _ => return report::usage_code(err, "E1061", "--mc needs 1 to 100000 runs"),
             }
+        } else if a == "--live" {
+            k += 1;
+            match live::Target::parse(args.get(k), err) {
+                Ok(t) => live = Some(t),
+                Err(code) => return code,
+            }
         } else if a == "--seed" {
             k += 1;
             match args.get(k).and_then(|v| v.parse::<u64>().ok()) {
@@ -905,6 +917,9 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     if seed.is_some() && mc.is_none() {
         return usage_error(err, "--seed needs --mc");
     }
+    if live.is_some() && wc {
+        return live::needs_runs(err);
+    }
     // LoHuWiKa#194: `--max-ram` > project file > auto; one budget for all runs of the process.
     let step_ram = || {
         max_ram
@@ -969,7 +984,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         if let Err(f) = comm_cmd::of_netlist(&netlist, err) {
             return comm_failed(&f, err).code;
         }
-        return step_cmd::run(&runs(vary), out, err).code;
+        return step_cmd::run(&runs(vary), live.as_ref(), out, err).code;
     }
     // LoHuWiKa#062: `.step` in the netlist file. Only files that name it are read twice.
     let stepped = std::fs::read(&netlist)
@@ -1005,8 +1020,11 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             if let Err(f) = comm_cmd::of_netlist(&netlist, err) {
                 return comm_failed(&f, err).code;
             }
-            return step_cmd::run(&runs(vary), out, err).code;
+            return step_cmd::run(&runs(vary), live.as_ref(), out, err).code;
         }
+    }
+    if live.is_some() {
+        return live::needs_runs(err);
     }
     let started = Instant::now();
     let mut timing = timing::Timing::default();

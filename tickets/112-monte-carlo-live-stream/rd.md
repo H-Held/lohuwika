@@ -1,10 +1,10 @@
 # 112 - Monte Carlo live: results and statistics as a stream while the runs go
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (stable running statistics in parallel runs, stream format shared by Studio and the KiCad fork)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/112-monte-carlo-live-stream
 - Merge into: dev
