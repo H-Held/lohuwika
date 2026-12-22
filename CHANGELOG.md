@@ -178,6 +178,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   (LoHuWiKa#089). (Z)
 - CI action: report name of a netlist without extension in a folder with a dot (`tests/a.b/net`
   gives `net.*`, before: `a.*` or a wrong "two netlists named" error) (LoHuWiKa#093). (Z)
+- `lohuwika run`: a current sink with opamp on 2.5 uH and 50 nF runs with `abstol=1e-12`
+  (LoHuWiKa#224). The step control follows node voltages only down to 1e-11 V, below that is
+  rounding. The rounding estimate of the last Newton attempt uses 16 sign patterns, not 4. (Z)
 - `lohuwika run`: a hard short on an inductive line runs (LoHuWiKa#170). The last attempt at the
   smallest step accepts an update that is only rounding, e.g. the current of a voltage source
   next to a large diffusion capacitance. Runs that worked before keep their bits. (Z)

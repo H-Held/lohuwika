@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.1"
+
+[part]
+id = "generic_led_strip_2000k"
+name = "LED-Streifen 2000 K (WW), Lasttypische Kennlinie U -> I (Lichtmodul)"
+version = "0.1.0"
+category = "led/strip"
+description = """
+LED-Streifen als Zweipol: Strom in Abhaengigkeit der Spannung, aus einer
+Messkennlinie (Fit-Formel der Projektdatei sim_kanal/bauteile.lib, 20 C).
+Die Tabelle liegt als parts/data/streifen_2000k_iv.csv (0,1-V-Raster, Bereich
+14,5 bis 24,6 V) und ist im Modell als stueckweise lineare Funktion mit
+uramp() nachgebildet (Stuetzstellen alle 0,5 V; Abweichung zur Formel unter
+16 V bis 0,9 % relativ, 7 mA absolut). LUECKE: Die Kurve selbst ist als
+Funktion in Ausdruecken noch nicht nutzbar (LoHuWiKa#011), daher auch keine
+Sperre ausserhalb des Bereichs (extrapolation = error waere die Ziel-Einstellung
+in der [[curves]]-Angabe). Oberhalb 24,6 V greift stattdessen die Pinpruefung
+(grenzen.py, Pin p max. 24,6 V). Unterhalb 14,5 V liefert das Modell den
+Wert bei 14,5 V (kein Fehler). Eine Temperaturabhaengigkeit (-12 mV/K) ist
+nicht enthalten. NICHT MODELLIERT: Parallelkapazitaet des Streifens,
+Einschaltverhalten, Leitungsinduktivitaet (liegt im Netz).
+"""
+author = "Lichtmodul v1.3 Projektteam"
+license = "CC-BY-4.0"
+quality = "draft"
+compatible = []
+tags = ["led", "streifen", "last", "2000k"]
+
+[part.source]
+kind = "estimate"
+title = "Messkennlinie LED-Streifen 2000K (WW), Fit-Formel aus sim_kanal/bauteile.lib"
+notes = "Messung von Henry (Projekt) bei 20 C, Datum der Messung unbekannt; Fit-Parameter k 230,347, s 0,22424, U0 15,3842 V, p 1,10663. Die CSV enthaelt Stuetzstellen dieser Formel, keine Rohmesswerte. Temperatur 50 C ist nur eine Schaetzung (Henry). Der Messbereich 14,5 bis 24,6 V ist die einzige Gueltigkeitsangabe."
+
+[[pins]]
+name = "p"
+role = "analog"
+description = "Plus (Anode der Kette)"
+reference = "n"
+abs_max_voltage = "24.6 V"
+
+[[pins]]
+name = "n"
+role = "analog"
+description = "Minus (Kathode der Kette)"
+
+[[curves]]
+name = "streifen_iv"
+file = "data/streifen_2000k_iv.csv"
+x = "u"
+y = "i"
+x_unit = "V"
+y_unit = "A"
+interpolation = "linear"
+extrapolation = "error"
+description = "Strom ueber Spannung, 2000K WW, 20 C, Messbereich 14,5 bis 24,6 V"
+
+[model]
+kind = "behavioral"
+
+[[model.outputs]]
+name = "strom"
+source = "current"
+nodes = ["p", "n"]
+expr = "0.001109698774 * (uramp(V(p, n) - 14.0) - uramp(V(p, n) - 14.5)) + 0.0109428037 * uramp(V(p, n) - 14.5) + (0.0635609468) * uramp(V(p, n) - 15) + (0.11510207) * uramp(V(p, n) - 15.5) + (0.0551112268) * uramp(V(p, n) - 16) + (0.0179597994) * uramp(V(p, n) - 16.5) + (0.00960349509) * uramp(V(p, n) - 17) + (0.00708424838) * uramp(V(p, n) - 17.5) + (0.00579439902) * uramp(V(p, n) - 18) + (0.0049426391) * uramp(V(p, n) - 18.5) + (0.00432253303) * uramp(V(p, n) - 19) + (0.00384776124) * uramp(V(p, n) - 19.5) + (0.00347165955) * uramp(V(p, n) - 20) + (0.00316591175) * uramp(V(p, n) - 20.5) + (0.00291218524) * uramp(V(p, n) - 21) + (0.00269805413) * uramp(V(p, n) - 21.5) + (0.00251478588) * uramp(V(p, n) - 22) + (0.00235605813) * uramp(V(p, n) - 22.5) + (0.00221717729) * uramp(V(p, n) - 23) + (0.0020945836) * uramp(V(p, n) - 23.5) + (0.0019855268) * uramp(V(p, n) - 24) + (0.00114743902) * uramp(V(p, n) - 24.5)"
+
+[[tests]]
+name = "strom_bei_20v"
+description = "Spannung 20 V: I = 1,2516 A nach Fit-Formel (230,347 * (0,22424 * ln(1+exp((20-15,3842)/0,22424)))^1,10663 = 1,2516 A). Stuetzstelle, Toleranz 1 %."
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vled"
+nodes = ["p", "n"]
+source = "voltage"
+waveform = "dc"
+value = "20 V"
+
+[[tests.expect]]
+probe = "I(p)"
+value = "1.2516 A"
+rel_tol = 0.01
