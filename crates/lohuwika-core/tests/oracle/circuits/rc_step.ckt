@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# R6: RC step from 0 V. Exact: v(out) = V1 (1 - exp(-t / (R1 C1))), tau = 1 ms.
+# max_step = largest step h (h / tau = 0.1); the test runs h, h/2, h/4, h/8 with fixed steps.
+option adaptive false
+option stop 5e-3
+option max_step 1e-4
+option reltol 1e-6
+option abstol 1e-12
+V v1 in 0 dc 1
+R r1 in out 1e3
+C c1 out 0 1e-6

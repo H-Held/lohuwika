@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# R1, R2: NMOS low-side switch, 12 V over 100 Ohm and 10 nF, gate 0/10 V at 10 kHz.
+option method trap
+option adaptive true
+option stop 3e-4
+option max_step 1e-6
+option reltol 1e-6
+option abstol 1e-12
+V vdd vdd 0 dc 12
+V vg g0 0 pulse 0 10 1e-5 1e-6 1e-6 4e-5 1e-4
+R rg g0 g 100
+R rd vdd d 100
+C cd d 0 10e-9
+M m1 d g 0 nmos 0.5 2 0.01

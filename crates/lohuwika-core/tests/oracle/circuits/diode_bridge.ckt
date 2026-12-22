@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# R1, R2: full-wave diode bridge, 10 V 50 Hz, 1 kOhm parallel 10 uF.
+option method trap
+option adaptive true
+option stop 40e-3
+option max_step 1e-4
+option reltol 1e-6
+option abstol 1e-12
+V v1 ac1 ac2 sin 0 10 50
+R rs ac2 0 1
+D d1 ac1 p 1e-14 0.02585
+D d2 ac2 p 1e-14 0.02585
+D d3 n ac1 1e-14 0.02585
+D d4 n ac2 1e-14 0.02585
+R rl p n 1e3
+C cl p n 10e-6
+R rn n 0 1e6
