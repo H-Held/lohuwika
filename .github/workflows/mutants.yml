@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# Copyright 2026 The LoHuWiKa Authors
+#
+# Mutation tests (LoHuWiKa#210): docs/TESTING.md, "Mutation tests". Report only: a missed
+# mutant never fails a job, failing baseline tests do. All mutants at once need about 500
+# runner hours, so each run takes the next shards of a ring (scripts/mutants-plan.py):
+# core crates nightly, once around in 9 nights; other crates weekly, once around in 7 weeks.
+name: mutants
+
+# Schedules run the workflow file of the default branch (`main`). The scheduled run tests
+# `dev`; a manual run tests the branch it is started on.
+on:
+  schedule:
+    - cron: "23 21 * * *"
+    - cron: "23 9 * * 6"
+  workflow_dispatch:
+    inputs:
+      crates:
+        description: "core or other"
+        type: choice
+        options: [core, other]
+        default: core
+      turn:
+        description: "which part of the ring (0, 1, ...)"
+        default: "0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.schedule || github.run_id }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: "1.100.0"
+  REF: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ env.REF }}
+      - name: Install Rust and cargo-mutants
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+          version="$(sed -n 's/^CARGO_MUTANTS_VERSION="\(.*\)"$/\1/p' scripts/mutants.sh)"
+          cargo install --locked cargo-mutants --version "$version"
+      - name: Choose the shards
+        id: plan
+        env:
+          GROUP: ${{ inputs.crates || (github.event.schedule == '23 9 * * 6' && 'other' || 'core') }}
+          TURN: ${{ inputs.turn }}
+        run: |
+          if [ "$GROUP" = core ]; then
+            crates="lohuwika-core lohuwika-spice lohuwika-math lohuwika-cosim"
+            jobs=12
+            turn="${TURN:-$(($(date +%s) / 86400))}"
+          else
+            crates="lohuwika-cli lohuwika-libformat lohuwika-libcheck lohuwika-layout lohuwika-trace lohuwika-route"
+            jobs=12
+            turn="${TURN:-$(($(date +%s) / 604800))}"
+          fi
+          args=()
+          for c in $crates; do args+=("$c=$(cargo mutants --list -p "$c" | wc -l)"); done
+          echo "mutants: $GROUP, turn $turn: ${args[*]}"
+          matrix="$(python3 scripts/mutants-plan.py --jobs "$jobs" --turn "$turn" "${args[@]}")"
+          echo "$matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  mutants:
+    name: ${{ matrix.crate }} ${{ matrix.shard }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ env.REF }}
+      - name: Install Rust and cargo-mutants
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+          version="$(sed -n 's/^CARGO_MUTANTS_VERSION="\(.*\)"$/\1/p' scripts/mutants.sh)"
+          cargo install --locked cargo-mutants --version "$version"
+      # Exit 1: baseline tests fail. Missed mutants: exit 0.
+      - name: Mutation tests
+        run: scripts/mutants.sh --in-place --shard "${{ matrix.shard }}" "${{ matrix.crate }}"
+      - name: Report name
+        id: name
+        if: always()
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: echo "shard=${SHARD/\//-of-}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: mutants-${{ matrix.crate }}-${{ steps.name.outputs.shard }}
+          path: |
+            target/mutants/*/outcomes.json
+            target/mutants/*/*.txt
+          if-no-files-found: warn
