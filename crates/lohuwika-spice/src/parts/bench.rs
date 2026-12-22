@@ -384,6 +384,7 @@ impl<'a> Bench<'a> {
             uic: false,
             meters: BTreeMap::new(),
             power: Vec::new(),
+            limits: Vec::new(),
         };
         builder.add(&x.plan)?;
         let meters = builder.meters;

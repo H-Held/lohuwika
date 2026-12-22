@@ -100,6 +100,8 @@ pub struct Simulation {
     pub parts: Option<PartView>,
     /// Library parts with a supply current per power state (LoHuWiKa#106).
     pub power: Vec<crate::parts::power::PowerPart>,
+    /// Limits the library parts declare (LoHuWiKa#177), for [`crate::parts::LimitCheck`].
+    pub limits: Vec<crate::parts::PartLimit>,
     /// `.save` signals as written (`v(out)`, `i(l1)`, lower case) with their line
     /// (LoHuWiKa#165); empty: all columns.
     pub save: Vec<(String, crate::netlist::SourceLoc)>,
@@ -178,6 +180,7 @@ pub(crate) fn build(
             transient: false,
             parts: None,
             power: Vec::new(),
+            limits: Vec::new(),
             save: Vec::new(),
             resistors: measure::Resistors::new(),
         },
@@ -241,9 +244,11 @@ impl Importer<'_> {
             uic: self.tran.uic,
             meters: std::collections::BTreeMap::new(),
             power: Vec::new(),
+            limits: Vec::new(),
         };
         builder.add(plan).map_err(BuildError::Parts)?;
         self.sim.power = builder.power;
+        self.sim.limits = builder.limits;
         self.sim.parts = Some(PartView::new(plan, &self.sim.circuit));
         self.sim
             .warnings
