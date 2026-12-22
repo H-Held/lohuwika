@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout dc --ipc-check [--delta-t <K>] [--strict]`: every track width against
+  IPC-2221 with the current of the solution. New error E0960, exit 3 with `--strict`
+  (LoHuWiKa#068). (Y)
 - `.meas tran` with an expression of signals: `integ {v(a,b)*i(v1)}`, also `max`, `min`, `avg`,
   `rms`, `pp`, `find`. New error E0530 (division by zero). New in the crate:
   `measure::Outcome::error` (LoHuWiKa#220). (Y)

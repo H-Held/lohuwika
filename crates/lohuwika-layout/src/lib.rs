@@ -44,6 +44,8 @@ pub const EXIT_OK: i32 = 0;
 pub const EXIT_INPUT: i32 = 1;
 /// Exit code: `--compare` without baseline.
 pub const EXIT_NO_BASELINE: i32 = 2;
+/// Exit code: findings with `--strict`.
+pub const EXIT_FINDINGS: i32 = 3;
 /// Exit code: option that the tool does not have.
 pub const EXIT_USAGE: i32 = 2;
 
@@ -126,6 +128,11 @@ pub struct Options {
     pub view: Option<PathBuf>,
     /// `field`: reference net of the potential (`--ref-net`).
     pub ref_net: Option<String>,
+    /// `dc`: check the track widths with IPC-2221 (`--ipc-check`, LoHuWiKa#068); the value is
+    /// the temperature rise in K (`--delta-t`), above 0 and at most 100.
+    pub ipc_check: Option<f64>,
+    /// `--strict`: [`Outcome::exit`] is [`EXIT_FINDINGS`] when there are findings.
+    pub strict: bool,
 }
 
 impl Options {
@@ -144,6 +151,8 @@ impl Options {
             png_dir: None,
             view: None,
             ref_net: None,
+            ipc_check: None,
+            strict: false,
         }
     }
 }
@@ -153,6 +162,8 @@ impl Options {
 pub struct Outcome {
     pub stdout: String,
     pub warnings: Vec<String>,
+    /// Exit code: [`EXIT_OK`], or [`EXIT_FINDINGS`].
+    pub exit: i32,
 }
 
 /// Baseline path: `<board dir>/.lohuwika-layout/baseline-<tool>[-<group>].json` (R6).
@@ -221,6 +232,19 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             opts.tool
         )));
     }
+    if opts.tool != "dc" && opts.ipc_check.is_some() {
+        return Err(usage(format!(
+            "--ipc-check is an option of the tool dc, not '{}'",
+            opts.tool
+        )));
+    }
+    if opts.ipc_check.is_some_and(|t| !(t > 0.0 && t <= 100.0)) {
+        return Err(LayoutError {
+            code: "E0960",
+            message: "--delta-t must be in (0, 100] K".to_owned(),
+            exit: EXIT_USAGE,
+        });
+    }
     let entries = cfg.entries_for(&opts.tool, opts.group.as_deref())?;
     let (out, direction): (ToolOutput, fn(&str) -> Direction) = match opts.tool.as_str() {
         "dc" => (
@@ -229,6 +253,7 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 &cfg.dc,
                 opts.loss_out.as_deref(),
                 opts.png.as_deref(),
+                opts.ipc_check,
             )?,
             dc::direction,
         ),
@@ -324,6 +349,11 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
     }
 
     let mut findings = out.findings;
+    let exit = if opts.strict && !findings.is_empty() {
+        EXIT_FINDINGS
+    } else {
+        EXIT_OK
+    };
     let mut truncated = false;
     if opts.detail == Detail::Summary {
         truncated |= shorten(&mut findings);
@@ -358,7 +388,11 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
     } else {
         text_report(&doc)
     };
-    Ok(Outcome { stdout, warnings })
+    Ok(Outcome {
+        stdout,
+        warnings,
+        exit,
+    })
 }
 
 /// Keep the first [`SUMMARY_ENTRIES`]; true if something was cut.
