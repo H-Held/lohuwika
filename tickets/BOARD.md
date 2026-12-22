@@ -72,7 +72,6 @@ counts.
 | 150 | [Part format: state limit for `tau` signals (anti-wind-up), use in `generic_opamp`](150-signal-state-limit/rd.md) | ready | hard | - | dev | none (010 done) |
 | 156 | [Co-simulation: endpoint that answers a late UART byte](156-cosim-late-uart-byte-answered/rd.md) | ready | hard | - | dev | none |
 | 160 | [Transient: PWM into an inductive LED line stops with a step collapse](160-pwm-inductive-load-step-collapse/rd.md) | ready | expert | - | dev | none |
-| 169 | [Transient: Newton fails at t=0 with a current source on a diode string](169-newton-fail-t0-current-source-diode-string/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 170 | [Transient: Newton fails on a hard short on an inductive line](170-newton-fail-hard-short-inductive-line/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
 | 173 | [Shooting with detected period (`--shoot auto`)](173-shooting-auto-period/rd.md) | blocked | medium | - | dev | 018, 030 |
@@ -145,6 +144,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 075 done 2026-12-22: `lohuwika trace stats|compare --html`.
 - **247: cleanup, due after 075 (2026-12-22).** Before new feature tickets.
 - 223: fixed on its branch, waits for a [decision](../decisions/open/2026-12-22-223-k1-led-current-limit.md) (limit of one value).
+- 169 done 2026-12-22: last Newton attempt with 200 iterations; also lets 170 run.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).

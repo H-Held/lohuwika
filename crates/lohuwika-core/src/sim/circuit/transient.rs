@@ -426,6 +426,10 @@ struct Engine<'a> {
     buffers: StepBuffers,
     /// Newton iteration limit of a transient step (`Settings::newton_max`, at least 2).
     newton_max_default: usize,
+    /// The smallest step failed with `newton_max_default` iterations: its last attempt gets
+    /// [`OP_NEWTON_MAX`]. Nodes without a capacitance move as far in a short step as in a long
+    /// one, so cutting the step never brings them closer (LoHuWiKa#169).
+    patient: bool,
     newton_cut: f64,
     predict_guess: bool,
     /// Largest step ratio of a BDF2 step; larger runs as backward Euler.
@@ -502,7 +506,7 @@ impl<'a> Engine<'a> {
         let mut refactor = true;
         let mut lu_reuses = 0_u32;
         let mut previous_worst = HUGE;
-        let newton_max = if self.frozen.is_some() {
+        let newton_max = if self.frozen.is_some() || self.patient {
             OP_NEWTON_MAX
         } else {
             self.newton_max_default
@@ -752,6 +756,16 @@ impl<'a> Engine<'a> {
         Err(Error::Solver(
             "Newton iteration failed; decrease max-step or relax tolerances".into(),
         ))
+    }
+
+    /// After a failure at the smallest step: `true` if the step gets one more attempt with
+    /// [`OP_NEWTON_MAX`] iterations, `false` if it had it or more iterations cannot help.
+    fn last_attempt(&mut self) -> bool {
+        let again = !self.patient
+            && self.newton_failure.take().is_some()
+            && self.newton_max_default < OP_NEWTON_MAX;
+        self.patient = again;
+        again
     }
 
     /// One CSV line of the step log (if enabled).
@@ -1236,6 +1250,7 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         scratch: Scratch::default(),
         buffers: StepBuffers::default(),
         newton_max_default: cfg.newton_max.max(2) as usize,
+        patient: false,
         newton_cut: cfg.newton_cut.max(1.5),
         bdf2_ratio: BDF2_MAX_RATIO,
         predict_guess: cfg.predict_guess,
@@ -1818,6 +1833,7 @@ impl<'a> Run<'a> {
         e.matrix = Matrix::new(self.n, s.stamped.clone());
         e.lte_hits.clone_from(&s.lte_hits);
         e.newton_failure = s.newton_failure;
+        e.patient = false;
         e.drives.clone_from(&s.drives);
         self.finish();
     }
@@ -1917,9 +1933,13 @@ impl<'a> Run<'a> {
             if predict {
                 // `next` is the corrected solution; `state` stays the previous point until accepted.
                 match engine.step(state, dt, &mut result.newton_iterations, next) {
-                    Ok(()) => {}
+                    Ok(()) => engine.patient = false,
                     Err(Error::Solver(message)) => {
                         if dt < cfg.max_step * 1e-6 {
+                            if engine.last_attempt() {
+                                *h = dt;
+                                continue;
+                            }
                             return Err(step_error(&message, state.t, dt));
                         }
                         *h = dt / engine.newton_cut;
@@ -1994,9 +2014,13 @@ impl<'a> Run<'a> {
                         engine.step(half, dt / 2.0, &mut result.newton_iterations, half2)
                     });
                 match attempt {
-                    Ok(()) => {}
+                    Ok(()) => engine.patient = false,
                     Err(Error::Solver(message)) => {
                         if dt < cfg.max_step * 1e-6 {
+                            if engine.last_attempt() {
+                                *h = dt;
+                                continue;
+                            }
                             return Err(step_error(&message, state.t, dt));
                         }
                         *h = dt / engine.newton_cut;
