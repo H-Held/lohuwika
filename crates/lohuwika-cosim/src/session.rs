@@ -9,7 +9,7 @@
 use std::time::{Duration, Instant};
 
 use crate::config::{EndpointConfig, Mode};
-use crate::error::CosimError;
+use crate::error::{io_text, CosimError};
 use crate::protocol::{
     self, capability_of, decode, message_type, EndpointHello, Incoming, ProtocolError, TargetInfo,
     Uart, PROTOCOL_MAX, PROTOCOL_MIN,
@@ -101,8 +101,10 @@ impl Session {
             CosimError::new(
                 "E1020",
                 format!(
-                    "endpoint {}: cannot connect to {}: {e}",
-                    cfg.name, cfg.address_text
+                    "endpoint {}: cannot connect to {}: {}",
+                    cfg.name,
+                    cfg.address_text,
+                    io_text(&e)
                 ),
             )
         })?;
@@ -260,7 +262,7 @@ impl Session {
         self.wire.stream.shutdown();
         Err(CosimError::new(
             "E1028",
-            format!("endpoint {}: connection lost: {e}", self.name),
+            format!("endpoint {}: connection lost: {}", self.name, io_text(&e)),
         ))
     }
 

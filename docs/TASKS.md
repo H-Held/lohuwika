@@ -62,9 +62,9 @@ elsewhere.
 | LoHuWiKa | RST-01..05, LIB-01..08, ENG-01..20, INT-01..09 (computation and file reading), INT-14, SIL-00, SIL-01 (engine side) | V13, V15, V16, V17b, V18, V19, V20, V20a, V21, V24, V26, V27-3/4, V28a/b, V29, V30a, V30b (computation), V31, V33, V34, V35, V36, V37, V38, V39, V40, L1e/f, P2 |
 | lohuwika-emu | EMU-01..04 (formerly MCU-01..04), emulator side of SIL-01, stages E0-E6 | V22 (emulator side), tickets 004-007 |
 | lohuwika-studio | Display and editing of the results above: limit violations and traffic light (V30b), parasitics switch (V28, V40), progress and sweeps (V23), test runner (INT-09) | - |
-| lohuwika-eda (KiCad fork) / lohuwika-eda | INT-10, INT-11 (event channel patch), INT-12, INT-13, INT-15; in KiCad: choosing part limits as symbol fields (V30a), parasitics switch per net (V28), dock panel, AI chat | - |
+| lohuwika-eda (KiCad fork) / lohuwika-mcp | INT-10, INT-11 (event channel patch), INT-12, INT-13, INT-15; in KiCad: choosing part limits as symbol fields (V30a), parasitics switch per net (V28), dock panel, AI chat | - |
 
-`lohuwika-eda` (the separate process with API and MCP server, see
+`lohuwika-mcp` (the separate process with API and MCP server, see
 [KICAD_FORK.md](integration/KICAD_FORK.md)) is planned in Rust. Proposal (D3): its own repository under the
 LoHuWiKa licence once INT-10 starts; until then INT-10 is tracked here.
 
@@ -153,7 +153,7 @@ need no task. V28c was replaced by V39.
 | ENG-18 | Progress output, parallel sweeps, Monte Carlo, fault injection | 3 | open | - | roadmap, V23, V32 |
 | ENG-19 | Reference circuits and benchmark table | 3 | open | ENG-07 | 2.3 |
 | ENG-20 | Speed ideas that need a measurement first | 3 | deferred | ENG-11 | V13, V16, V17b, V18, V21, V24, V26 |
-| INT-01 | Read-only KiCad project import | 4 | open | - | roadmap |
+| INT-01 | Read-only KiCad project import | 4 | open | - | roadmap, ticket 242 |
 | INT-02 | Multi-board assembly | 4 | open | INT-01 | ticket 025, V37 |
 | INT-03 | Trace parasitics R and L from the PCB, switchable | 4 | open | INT-01 | V28a |
 | INT-04 | PEEC parasitics with mutual inductance and capacitance | 4 | open | INT-03, ENG-08 | V28b, ticket 024 |
@@ -162,7 +162,7 @@ need no task. V28c was replaced by V39.
 | INT-07 | Automatic parasitic detection, crosstalk, windowed computation | 4 | open | INT-03, ENG-11 | V40 |
 | INT-08 | EMC near field from simulated currents | 4 | open | INT-03 | tickets 023, 024 |
 | INT-09 | Project sidecar file: off-board devices, probes, tests; `lohuwika test` (`[[tests]]` and `lohuwika test` done by 141) | 4 | in progress | LIB-01, INT-01 | KiCad fork plan |
-| INT-10 | `lohuwika-eda` process: KiCad IPC API client, JSON-RPC API, MCP server | 4 | open | INT-01, RST-04 | KiCad fork plan |
+| INT-10 | `lohuwika-mcp` process: KiCad IPC API client, JSON-RPC API, MCP server | 4 | open | INT-01, RST-04 | KiCad fork plan |
 | INT-11 | Event channel in the fork and activity log (fallbacks: polling, file diff) | 4 | open | INT-10 | KiCad fork plan |
 | INT-13 | Watch mode: user watches the AI edit live (follow view, narration, step mode, undo) | 4 | open | INT-10, INT-11 | KiCad fork plan |
 | INT-14 | Engine API specification (C ABI and JSON-RPC, versioned) | 4 | in progress | RST-04 | open questions |
@@ -919,7 +919,7 @@ tool `same` and `speed`; LoHuWiKa#161).
   an unknown probe, expectation without tolerance.
 - **Depends on.** LIB-01, INT-01.
 
-### INT-10 `lohuwika-eda` process with API and MCP server
+### INT-10 `lohuwika-mcp` process with API and MCP server
 
 - **Goal.** One process that connects KiCad (IPC API), LoHuWiKa and AI clients.
 - **Scope.** As in [KICAD_FORK.md](integration/KICAD_FORK.md) sections 3 and
@@ -969,7 +969,7 @@ tool `same` and `speed`; LoHuWiKa#161).
 ### INT-14 Engine API specification
 
 - **Goal.** A stable, versioned interface for front ends (studio,
-  lohuwika-eda, third parties).
+  lohuwika-mcp, third parties).
 - **Scope.** C ABI and JSON-RPC methods: load project/netlist/library, run,
   progress, stop, read waveforms (decimated and full), measurements, tests,
   co-simulation endpoint control. Versioning per [VERSIONING.md](VERSIONING.md).

@@ -11,7 +11,7 @@ document. Ticket questions to Henry go to [decisions/](../decisions/README.md).
 |---|---|---|
 | D1 | Fork name: `lohuwika-eda`. Owner H-Held, remote: GitHub fork of the KiCad mirror, [H-Held/lohuwika-eda](https://github.com/H-Held/lohuwika-eda), branches `mspice-eda/10.0-dev` and `mspice-eda/10.0` (2026-12-03) | GitLab fork only for upstream merge requests, when needed |
 | D2 | Base: KiCad 10.0.8 | - |
-| D3 | `lohuwika-eda` in Rust | own repository, licence (below) |
+| D3 | `lohuwika-mcp` in Rust | own repository, licence (below) |
 | D5 | `egui`/`eframe` with `wgpu` | - |
 | D6 | `lohuwika-emu/bridge` in Rust with a C ABI | - |
 
@@ -19,7 +19,7 @@ document. Ticket questions to Henry go to [decisions/](../decisions/README.md).
 
 | # | Question | Proposal | Affects |
 |---|---|---|---|
-| D3 | Repository and licence of `lohuwika-eda` (language decided: Rust) | own repository under the LoHuWiKa licence (protobuf with `prost`, transport with an `nng` binding, both permissively licensed) | INT-10 |
+| D3 | Repository and licence of `lohuwika-mcp` (language decided: Rust) | own repository under the LoHuWiKa licence (protobuf with `prost`, transport with an `nng` binding, both permissively licensed) | INT-10 |
 | D4 | Company prefix for library ids | `<company>_*` next to `generic_*` | library SPEC, VERSIONING |
 | D7 | Default AI provider and model in the chat, cost limits per session | no default; user chooses; configurable token/cost limit with warning | KICAD_FORK.md section 9 |
 | D8 | First release: when to tag v0.1.0 and what it contains | **Decided (Henry, 2026-12-09):** first tag `v0.1.0` in all four repositories (eda: `lohuwika-eda-v0.1.0`), content and order in [RELEASE_0.1.0.md](RELEASE_0.1.0.md) | VERSIONING |

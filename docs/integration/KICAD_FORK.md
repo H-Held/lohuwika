@@ -28,7 +28,7 @@ Most features do not need to live inside KiCad's code:
   process read and edit schematics and boards while KiCad is running.
 - Therefore the plan is **external first**: the simulation front end, the MCP
   server, the AI chat backend and the API run as a separate process
-  (`lohuwika-eda`, see section 3) that talks to KiCad through the IPC API and
+  (`lohuwika-mcp`, see section 3) that talks to KiCad through the IPC API and
   to LoHuWiKa through its API.
 - The fork only carries what cannot be done from outside: a dockable panel that
   hosts the chat and the oscilloscope inside KiCad's window, menu entries, and
@@ -59,12 +59,12 @@ Checked on 2026-11-27 against the API definitions in KiCad's repository
 
 Plan, so that a model can see both the schematic and the routing:
 
-1. **KiCad 10 path (works now):** `lohuwika-eda` asks the PCB editor for a
+1. **KiCad 10 path (works now):** `lohuwika-mcp` asks the PCB editor for a
    copy of the open board (`SaveCopyOfDocument` to a temporary folder), then
    calls `kicad-cli pcb export svg` (chosen layers, for routing) or
    `kicad-cli pcb render` (3D). For the schematic it uses the saved file with
    `kicad-cli sch export svg`, and reads its content read-only. SVG is turned
-   into PNG inside `lohuwika-eda` (`resvg`, permissive licence). The user's
+   into PNG inside `lohuwika-mcp` (`resvg`, permissive licence). The user's
    files are never written.
 2. **Fork on KiCad 10:** cherry-pick the upstream schematic commands and the
    export jobs from KiCad's development branch into `mspice-eda/10.0-dev`. Then the
@@ -85,7 +85,7 @@ zoom)`, each returning an image plus the KiCad version and path used.
 | Fork | Two branches per KiCad major version, both started at tag `10.0.8`: `mspice-eda/10.0` (like `main`) and `mspice-eda/10.0-dev` (like `dev`). Moving to another KiCad version needs a ticket ordered by Henry. For 11: create new branches `lohuwika-eda/11.0` and `lohuwika-eda/11.0-dev` and move the own commits from the old base tag to `11.0.0` there, fix conflicts, run CI. Never rewrite the 10.0 branches. |
 | Own code in the fork | Lives in its own directory (`lohuwika-eda/`) with its own CMake subdirectory; it only uses public KiCad classes. |
 | Hooks into KiCad code | Kept to a few touch points (panel registration, menu entries, missing IPC calls), each listed in `lohuwika-eda/PATCHES.md` with file, reason and upstream status. Only these can conflict. |
-| `lohuwika-eda` | Talks to KiCad through the IPC API only. A thin adapter per KiCad major version (`kicad_ipc::v10`, `v11`) and a capability check at start-up; unknown versions get a clear message instead of wrong behaviour. |
+| `lohuwika-mcp` | Talks to KiCad through the IPC API only. A thin adapter per KiCad major version (`kicad_ipc::v10`, `v11`) and a capability check at start-up; unknown versions get a clear message instead of wrong behaviour. |
 | Stored data | Unaffected: LoHuWiKa never writes KiCad files; symbol fields `Sim.*` and the sidecar file are independent of the KiCad file format version. |
 | Early warning | CI builds the fork against KiCad's development branch every night, so changes for the next major version show up months before its release (KiCad publishes release candidates first). |
 | Support policy | The current KiCad major version and the one before it. |
@@ -99,11 +99,11 @@ short and missing IPC calls are contributed upstream.
 ```
 +------------------------------- KiCad fork (GPLv3) --------------------------+
 |  Schematic / PCB editor   |  dock panel: chat, oscilloscope, test results   |
-|  (unchanged core)         |  (thin UI, talks to lohuwika-eda)               |
+|  (unchanged core)         |  (thin UI, talks to lohuwika-mcp)               |
 +------------------+--------+----------------------+--------------------------+
                    | KiCad IPC API                 | local socket
 +------------------v-------------------------------v--------------------------+
-|  lohuwika-eda (separate process)                                            |
+|  lohuwika-mcp (separate process)                                            |
 |  - project model: reads schematic/board through IPC, reads sidecar file     |
 |  - netlist builder: symbols + off-board devices -> LoHuWiKa circuit           |
 |  - API server (JSON-RPC over local socket / HTTP on localhost)              |
@@ -117,14 +117,14 @@ short and missing IPC calls are contributed upstream.
             +-------------+                      +----------------------+
 ```
 
-Licence boundary: `lohuwika-eda` talks to KiCad only over the IPC API, so it
+Licence boundary: `lohuwika-mcp` talks to KiCad only over the IPC API, so it
 can stay under the LoHuWiKa licence (proposal, D3); code compiled into KiCad is
 GPLv3. LoHuWiKa and Studio code (Commons Clause) must not be built into or linked
 with KiCad, not even as a DLL. The fork starts lohuwika-studio as a separate
 program, or shows data in its own thin panel. This is our assessment, not legal
 advice.
 
-Language: KiCad core stays C++. Own logic goes to `lohuwika-eda` (Rust, own
+Language: KiCad core stays C++. Own logic goes to `lohuwika-mcp` (Rust, own
 process). The fork keeps only the panel, menu entries and missing IPC calls.
 
 ## 4. Where data is stored
@@ -213,7 +213,7 @@ waveform at the failing time.
 
 ## 9. AI chat with selectable providers
 
-- Chat panel docked in the editor; the backend lives in `lohuwika-eda`.
+- Chat panel docked in the editor; the backend lives in `lohuwika-mcp`.
 - Provider interface with adapters: Anthropic, OpenAI, Google, Mistral, and
   any OpenAI-compatible endpoint (local models through Ollama, LM Studio,
   vLLM). The user chooses provider and model in the settings.
@@ -244,7 +244,7 @@ editor, can follow, pause, stop and undo it.
 - **Before/after:** a render of the affected area before and after a group of
   steps (section 2, rendering), shown in the chat.
 - **Limits:** the AI works inside an area or a list of nets the user allows;
-  locked items and anything outside are refused by `lohuwika-eda`.
+  locked items and anything outside are refused by `lohuwika-mcp`.
 
 ## 9b. Activity stream and log (both directions)
 
@@ -331,7 +331,7 @@ The earlier task list used V-numbers. Those related to KiCad are now INT tasks:
 ## 12. Order of work
 
 1. LoHuWiKa Rust migration (RST-01 to RST-04) and the engine API (INT-14).
-2. `lohuwika-eda` external process: project model through IPC API, netlist
+2. `lohuwika-mcp` external process: project model through IPC API, netlist
    builder, JSON-RPC API, MCP server with token security (INT-10, INT-15):
    read functions, run simulation, render.
 3. Sidecar file with off-board devices and tests; CLI `lohuwika test` (INT-09).

@@ -21,7 +21,7 @@ As LoHuWiKa#021 eval (fake IPC server, MCP test client). Fixtures of 033 to 036.
 
 ## Required tests
 
-- all tests of `lohuwika-eda` and `lohuwika-layout`.
+- all tests of `lohuwika-mcp` and `lohuwika-layout`.
 
 ## Done when
 
