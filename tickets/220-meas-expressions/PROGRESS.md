@@ -20,3 +20,5 @@
 ## Open problems
 
 None.
+
+- 2026-12-22: an expression never gives `-0` (`f64::max` may return either zero); test `zero_has_no_sign`.

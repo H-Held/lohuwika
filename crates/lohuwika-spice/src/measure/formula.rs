@@ -161,7 +161,8 @@ impl Formula {
                 _ => a.powabs(b),
             },
         );
-        (v, zero)
+        // `-0` becomes `0`: `max` may return either of the two.
+        (v + 0.0, zero)
     }
 
     /// Unit of the value: `V`, `A`, `W`, `Ohm`, or `-` for all others and for sums of different
@@ -284,6 +285,13 @@ mod tests {
         let f = formula("{1/(1/v(a))}").expect("valid");
         assert!(f.value(|_| 0.0).1);
         assert!(!f.value(|_| 2.0).1);
+    }
+
+    #[test]
+    fn zero_has_no_sign() {
+        let f = formula("-v(a)").expect("formula");
+        assert_eq!(f.value(|_| 0.0).0.to_bits(), 0.0_f64.to_bits());
+        assert_eq!(f.value(|_| 1.0).0.to_bits(), (-1.0_f64).to_bits());
     }
 
     #[test]
