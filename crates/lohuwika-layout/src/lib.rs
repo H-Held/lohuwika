@@ -303,7 +303,13 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         if base.get("config_sha256") != doc.get("config_sha256") {
             warnings.push("config changed since baseline (sha256 differs)".to_owned());
         }
-        results = compare(&results, base.get("results"), cfg.same_percent, &direction);
+        // The baseline holds written numbers: compare the same precision.
+        results = compare(
+            &results.as_written(),
+            base.get("results"),
+            cfg.same_percent,
+            &direction,
+        );
         doc.insert(
             "compare".to_owned(),
             J::obj([
@@ -320,13 +326,7 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
     let mut truncated = false;
     if opts.detail == Detail::Summary {
         truncated |= shorten(&mut findings);
-        if let J::Obj(m) = &mut results {
-            for v in m.values_mut() {
-                if let J::Arr(items) = v {
-                    truncated |= shorten(items);
-                }
-            }
-        }
+        truncated |= shorten_all(&mut results);
     }
     let doc = with_body(
         &doc,
@@ -368,6 +368,26 @@ fn shorten(items: &mut Vec<J>) -> bool {
     } else {
         false
     }
+}
+
+/// [`shorten`] every list in `v`, at any depth.
+fn shorten_all(v: &mut J) -> bool {
+    let mut cut = false;
+    match v {
+        J::Arr(items) => {
+            cut = shorten(items);
+            for i in items {
+                cut |= shorten_all(i);
+            }
+        }
+        J::Obj(m) => {
+            for x in m.values_mut() {
+                cut |= shorten_all(x);
+            }
+        }
+        _ => {}
+    }
+    cut
 }
 
 /// Key that identifies an entry of a list for the compare.
@@ -428,7 +448,7 @@ fn compared(
         (Some(b), Some(n)) => {
             let pct = percent(b, n);
             let trend = match pct {
-                Some(p) if p.abs() < same => "same",
+                Some(p) if p == 0.0 || p.abs() < same => "same",
                 _ => match dir(key) {
                     Direction::Lower if n < b => "better",
                     Direction::Lower => "worse",
@@ -456,7 +476,8 @@ fn compared(
 }
 
 /// Add the baseline to every number of `now` (R6). Lists of objects are matched by `name`,
-/// `ref` or `item`; entries only in the baseline are appended with trend `gone`.
+/// `ref` or `item` (entries with the same key in their order), all other lists by position;
+/// entries only in the baseline are appended with trend `gone`.
 pub fn compare(now: &J, base: Option<&J>, same: f64, dir: &dyn Fn(&str) -> Direction) -> J {
     compare_at(now, base, "", same, dir)
 }
@@ -486,74 +507,42 @@ fn compare_at(
                 })
                 .collect(),
         ),
-        J::Arr(items) if keyed(items, base) => {
-            let base_items: Vec<&J> = match base {
+        J::Arr(items) => {
+            let mut left: Vec<&J> = match base {
                 Some(J::Arr(b)) => b.iter().collect(),
                 _ => Vec::new(),
-            };
-            let find = |id: &str| {
-                base_items
-                    .iter()
-                    .copied()
-                    .find(|b| identity(b).as_deref() == Some(id))
             };
             let mut out: Vec<J> = items
                 .iter()
                 .map(|i| {
-                    let id = identity(i).unwrap_or_default();
-                    match find(&id) {
-                        Some(b) => compare_at(i, Some(b), key, same, dir),
-                        None => new_item(i, key, same, dir),
+                    let id = identity(i);
+                    match left.iter().position(|b| identity(b) == id) {
+                        Some(k) => compare_at(i, Some(left.remove(k)), key, same, dir),
+                        None => one_sided(i, true, key, same, dir),
                     }
                 })
                 .collect();
-            let now_ids: Vec<String> = items.iter().filter_map(identity).collect();
-            for b in base_items {
-                if let Some(id) = identity(b) {
-                    if !now_ids.contains(&id) {
-                        out.push(gone_item(b, same, dir));
-                    }
-                }
-            }
+            out.extend(left.iter().map(|b| one_sided(b, false, key, same, dir)));
             J::Arr(out)
         }
         other => other.clone(),
     }
 }
 
-/// A list of entries with identity (now, or the baseline when the list is empty now).
-fn keyed(items: &[J], base: Option<&J>) -> bool {
-    let all = |v: &[J]| !v.is_empty() && v.iter().all(|i| identity(i).is_some());
-    match (items.is_empty(), base) {
-        (false, _) => all(items),
-        (true, Some(J::Arr(b))) => all(b),
-        _ => false,
-    }
-}
-
-fn new_item(item: &J, key: &str, same: f64, dir: &dyn Fn(&str) -> Direction) -> J {
+/// A list entry that is only in the new answer (`new`) or only in the baseline (`gone`).
+fn one_sided(item: &J, new: bool, key: &str, same: f64, dir: &dyn Fn(&str) -> Direction) -> J {
     match item {
-        J::Int(_) | J::Num(_) => compared(None, Some(item), key, same, dir),
+        J::Int(_) | J::Num(_) if new => compared(None, Some(item), key, same, dir),
+        J::Int(_) | J::Num(_) => compared(Some(item), None, key, same, dir),
         J::Obj(m) => J::Obj(
             m.iter()
-                .map(|(k, v)| (k.clone(), new_item(v, k, same, dir)))
+                .map(|(k, v)| (k.clone(), one_sided(v, new, k, same, dir)))
                 .collect(),
         ),
-        other => other.clone(),
-    }
-}
-
-fn gone_item(item: &J, same: f64, dir: &dyn Fn(&str) -> Direction) -> J {
-    match item {
-        J::Obj(m) => J::Obj(
-            m.iter()
-                .map(|(k, v)| {
-                    let v = match v {
-                        J::Int(_) | J::Num(_) => compared(Some(v), None, k, same, dir),
-                        other => other.clone(),
-                    };
-                    (k.clone(), v)
-                })
+        J::Arr(items) => J::Arr(
+            items
+                .iter()
+                .map(|i| one_sided(i, new, key, same, dir))
                 .collect(),
         ),
         other => other.clone(),

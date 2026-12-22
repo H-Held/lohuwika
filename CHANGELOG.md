@@ -156,6 +156,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika layout --compare`: an unchanged board gives trend `same` and `delta` 0 for every
+  value; the numbers of `hotspots` in `field` are compared too, by position; pads with the
+  same number pair in their order. `--detail summary` cuts lists at any depth
+  (LoHuWiKa#089). (Z)
 - `lohuwika run --cosim`: system texts in the errors E1020 and E1028 are one line; German
   Windows breaks the text of a lost connection into two (LoHuWiKa#244). (Z)
 - `.options method=gear` with step control: the step grows again after a corner of a source;
