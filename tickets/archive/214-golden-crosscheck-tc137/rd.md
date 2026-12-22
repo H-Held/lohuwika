@@ -1,10 +1,10 @@
 # 214 - Independent cross-check of the 4 golden cases of TC-137-1
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (switch events, two engines, tolerance derivation)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/214-golden-crosscheck
 - Merge into: dev
