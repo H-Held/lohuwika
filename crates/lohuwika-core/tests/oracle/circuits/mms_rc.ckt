@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# R7: manufactured solution on an RC node.
+#   v(t) = v0 + va sin(2 pi f t) + vd exp(-t / tau)
+#   v(0) = v0 + vd = 2 V (ic below)
+# The test adds the current source from ground into n (mms.rs):
+#   i(t) = C1 v'(t) + v(t) / R1,  v'(t) = 2 pi f va cos(2 pi f t) - vd / tau exp(-t / tau)
+# so that v(t) solves C1 v' + v / R1 = i(t) exactly.
+param v0 1
+param va 0.5
+param f 1e3
+param vd 1
+param tau 1e-3
+option adaptive false
+option stop 5e-3
+option max_step 1e-6
+option reltol 1e-6
+option abstol 1e-12
+ic n 2
+R r1 n 0 1e3
+C c1 n 0 1e-6

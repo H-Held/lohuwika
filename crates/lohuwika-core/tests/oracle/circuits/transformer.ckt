@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# R1, R2: coupled windings 1 mH : 4 mH, k = 0.95, 10 V 1 kHz, 100 Ohm load.
+option method trap
+option adaptive true
+option stop 3e-3
+option max_step 1e-5
+option reltol 1e-6
+option abstol 1e-12
+V v1 in 0 sin 0 10 1e3
+R rs in p 10
+T t1 p 0 1e-3 s 0 4e-3 0.95
+R rl s 0 100
