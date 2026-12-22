@@ -268,7 +268,8 @@ Continue.
 ## Dennis's AI
 
 Only for the AI agents that Dennis Pockrandt runs. For them this section wins
-over [Assume or ask Henry](#assume-or-ask-henry). Everyone else skips it.
+over [Assume or ask Henry](#assume-or-ask-henry) and
+[When to run what](#when-to-run-what). Everyone else skips it.
 
 - **Autonomous.** Work without waiting, with the latest Opus model. Goal: the
   best result for the project. When blocked, make a reasoned assumption, record
@@ -282,6 +283,39 @@ over [Assume or ask Henry](#assume-or-ask-henry). Everyone else skips it.
 - **Small deviations from a ticket** (texts, names, order, another way to the
   same result): no question. Record them in `SUMMARY.md`.
 - **No merge into `main`, no tags,** also not for a release (Henry, 2026-12-21).
+
+### Agent teams
+
+Always work in parallel with agent teams. One agent working alone through the
+board is the exception and needs a reason: only one ticket is ready.
+
+- **Start:** list all `ready` tickets of all four repositories. Start one agent
+  per ticket at the same time, each with its own lock and worktree.
+- **Large ticket:** a team. Split it by files or modules, one
+  `ticket/NNN-slug--part` branch per agent. Agree on the interfaces first. Two
+  agents never edit the same file.
+- **Coordinator:** one agent hands out work, merges and starts the next ready
+  ticket as soon as an agent is free. It does not wait for the whole group.
+- **Machine limit:** only one full test run at a time per machine. Affected tests
+  may run in parallel as long as CPU and memory allow it.
+
+### Full test runs with Opus 5.6
+
+Only when the agent runs on Opus 5.6. Other models follow
+[When to run what](#when-to-run-what).
+
+- **Every commit:** affected tests, as for everyone.
+- **All tests, all time classes:** every 50th commit on the branch, and always
+  before a merge into `dev`.
+- **Earlier after a risky change:** numerics, solver, file format, protocol, or a
+  crate or module that many others use. Then one full run right after the change.
+- **Batch merge:** up to 5 finished tickets may share one full run. Merge them
+  with `--no-ff` into `ticket/NNN-slug--batch` (number of the first ticket, from
+  current `dev`), run all tests and the `## Required tests` of every ticket there,
+  then merge exactly this state into `dev`. The steps of [Merge](#merge) and the
+  lock check apply to every ticket.
+- **Batch red:** find the ticket that breaks it, take it out, build the batch again
+  and repeat the full run. Never merge a red batch.
 
 ## Tests
 
