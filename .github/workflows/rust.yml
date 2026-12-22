@@ -44,6 +44,17 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --workspace --release --locked
+      # LoHuWiKa#215 R3: the read-only tests of LoHuWiKa#121 skip as root. In CI a skip is a
+      # failure: `silent skip in CI: <test>`.
+      - name: No silent skip of the read-only tests
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -o pipefail
+          { cargo test -p lohuwika-cli --release --locked --test mech_cli -- --show-output
+            cargo test -p lohuwika-trace --release --locked --test trace_log -- --show-output
+          } 2>&1 | tee "$RUNNER_TEMP/read-only-tests.log"
+          scripts/ci-silent-skip.sh "$RUNNER_TEMP/read-only-tests.log"
       - name: Validate the part library
         shell: bash
         run: cargo run --release --locked -p lohuwika-libcheck -- check --deny-warnings library/

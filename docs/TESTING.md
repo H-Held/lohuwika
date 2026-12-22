@@ -65,6 +65,34 @@ covered devices: [tests/oracle](../crates/lohuwika-core/tests/oracle/README.md).
   limit=<y>`. A broken invariant is a bug ticket, not a looser limit.
 - Every checker has a `*_detects_*` test with corrupted data.
 
+## Nightly jobs
+
+`.github/workflows/nightly.yml` (LoHuWiKa#215), every night on `dev`, or by hand:
+
+| Job | Runs | Needs |
+|---|---|---|
+| Differential tests | `--test differential -- --ignored` of `lohuwika-cli` and `lohuwika-libcheck` against the C++ programs of commit `759ab38` | `scripts/cpp-reference.sh`: `cmake`, `ninja`, `g++`, `cargo`; cached per commit |
+| KiCad DRC | `--test kicad_drc -- --ignored` of `lohuwika-route`, without path filter | KiCad 10 |
+
+Schedules start only when the file is on `main`. Locally:
+
+```sh
+scripts/cpp-reference.sh target/cpp-reference
+export LOHUWIKA_CPP=$PWD/target/cpp-reference/bin/lohuwika
+export LOHUWIKA_LIBCHECK_CPP=$PWD/target/cpp-reference/bin/lohuwika-libcheck
+cargo test -p lohuwika-cli --release --test differential -- --ignored
+cargo test -p lohuwika-libcheck --release --test differential -- --ignored
+```
+
+- **Inputs:** `crates/lohuwika-cli/tests/differential_inputs.txt` and
+  `crates/lohuwika-libcheck/tests/differential_skip.txt`. The C++ programs do not know newer
+  features. Every left out input has a reason there. New netlist without a newer feature: add a
+  `run` line.
+- **Skip rule:** in CI a skipped test is a failure. The Linux job of `rust.yml` runs `mech_cli`
+  and `trace_log` with `--show-output`; `scripts/ci-silent-skip.sh` fails with
+  `silent skip in CI: <test>` on a line `skipped: folder writable (root?)`. Local runs as root
+  still skip.
+
 ## Windows GNU: linker
 
 Only for the target `x86_64-pc-windows-gnu`. Rust uses the first
