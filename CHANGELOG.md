@@ -161,6 +161,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 - CI action: report name of a netlist without extension in a folder with a dot (`tests/a.b/net`
   gives `net.*`, before: `a.*` or a wrong "two netlists named" error) (LoHuWiKa#093). (Z)
+- `lohuwika run`: a power stage with large capacitors, small series resistances and wiring
+  inductances runs (LoHuWiKa#223); before, `Newton iteration failed` or `maximum step count`
+  at the start. Steps below 1e-5 of the maximum step are judged by the voltages across the
+  capacitances, not by node voltages. (Z)
 - `lohuwika run`: a hard short on an inductive line runs (LoHuWiKa#170). The last attempt at the
   smallest step accepts an update that is only rounding, e.g. the current of a voltage source
   next to a large diffusion capacitance. Runs that worked before keep their bits. (Z)

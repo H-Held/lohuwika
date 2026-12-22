@@ -1,0 +1,39 @@
+* pwm80k_d50_24V: Kanalmodul, MSpice dev, Bibliothek lichtmodul-v13, Vrail 24 V, Gate 15 Ohm + 7 Ohm Treiber
+Vrail rail0 0 DC 24
+Rsrc rail0 r1 20m
+Rlsrc r1 rail 1m
+C103 rail c103 470u
+R103 c103 0 50m
+Rf rail ledp 10m
+C411 ledp c411 10u
+R411 c411 0 5m
+C412 ledp c412 10u
+R412 c412 0 5m
+Lkp ledp kp1 1u
+Rkp kp1 sp 0.05
+Vmled sp spi 0
+XLED spi sm generic_led_strip_2000k
+Lkm sm km1 1u
+Rkm km1 klm 0.05
+Lstr klm dr 10n
+Vmq dr dq 0
+XM dq gate src generic_nfet_60v_25a
+Rsh src 0 10m
+Rsn dr sn 100
+Csn sn src 1n
+Vmd dr dd 0
+XD dd ledp generic_diode_200v_1a
+Vdrv drv 0 PULSE(0 11.7 1u 10n 10n 6.25u 12.5u)
+Rdrv drv g1 7
+R602 g1 gate 15
+R603 gate src 100k
+* Vorladung: Kondensatoren liegen mit ESR gegen Masse, daher Knoten vor dem ESR (rail, ledp) auf V setzen
+.ic v(rail)=24 v(ledp)=24
+* Methode: MSpice-Standard (trap). method=gear der Vorlage bricht hier mit Schrittkollaps ab (MSPICE_LUECKEN.md L15)
+.options reltol=1e-3 abstol=1e-9
+.tran 0.5n 201u 0 0.5n uic
+.meas tran iled avg i(vmled) from=188.5u to=201u
+.meas tran vdsmax max v(dr,src) from=188.5u to=201u
+.meas tran vgmax max v(gate,src) from=188.5u to=201u
+.meas tran vgmin min v(gate,src) from=188.5u to=201u
+.end

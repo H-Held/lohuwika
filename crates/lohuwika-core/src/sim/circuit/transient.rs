@@ -440,6 +440,10 @@ struct Engine<'a> {
     /// [`OP_NEWTON_MAX`]. Nodes without a capacitance move as far in a short step as in a long
     /// one, so cutting the step never brings them closer (LoHuWiKa#169).
     patient: bool,
+    /// Judge the step by `storage`: from a rejected step below [`TINY_ENTER`] until the steps
+    /// are above [`TINY_LEAVE`] again.
+    tiny: bool,
+    storage: Storage,
     newton_cut: f64,
     predict_guess: bool,
     /// Largest step ratio of a BDF2 step; larger runs as backward Euler.
@@ -1085,6 +1089,10 @@ struct Setup<'a> {
 /// Conductance from every node to ground in the operating point: keeps capacitor-only nodes
 /// solvable.
 pub(super) const OP_LEAK: f64 = 1e-12;
+/// Part of the maximum step below which a rejected step is judged by [`Storage`].
+const TINY_ENTER: f64 = 1e-5;
+/// Part of the maximum step from which the node voltages count again.
+const TINY_LEAVE: f64 = 1e-2;
 /// Rounding of one equation relative to the sum of its terms.
 const ROUNDING: f64 = f64::EPSILON;
 /// Largest node voltage update taken as rounding, in V.
@@ -1194,6 +1202,64 @@ pub(super) fn refuted(c: &Circuit, x: &[f64], check: Option<&[f64]>) -> Option<&
 
 /// Warning of a transient that starts without its operating point.
 pub(super) const NO_OPERATING_POINT: &str = "Operating point not found; transient starts from 0 V.";
+
+/// The quantities a circuit stores: voltages across capacitances and junctions, inductor
+/// currents. At a tiny step a node voltage is mostly rounding: between 10 uF and its 5 mOhm it
+/// is `C / h * 30 V * 1e-16 * 5 mOhm`, 1e-6 V at 1e-16 s. The voltage across the capacitance is
+/// exact at every step, and SPICE judges the step by it too (LoHuWiKa#223).
+pub(super) struct Storage {
+    /// Nodes of the capacitances, 0 is ground.
+    pairs: Vec<(usize, usize)>,
+    /// Branch unknowns of the inductors, counted from 1 as the nodes.
+    branches: Vec<usize>,
+}
+
+impl Storage {
+    pub(super) fn of(c: &Circuit) -> Self {
+        let branch = branch_unknowns(c);
+        let of = |kind: Kind| {
+            c.devices
+                .iter()
+                .enumerate()
+                .filter(move |d| d.1.kind() == kind)
+        };
+        Self {
+            pairs: of(Kind::C)
+                .map(|(_, d)| (d.a, d.b))
+                .chain(c.junctions.iter().map(|j| (j.a, j.b)))
+                .collect(),
+            branches: of(Kind::L).map(|(p, _)| branch[p] + 1).collect(),
+        }
+    }
+
+    /// Largest scaled difference between the solution `x` and its estimate `y`; both give the
+    /// value of an unknown, 0 is ground.
+    pub(super) fn error(
+        &self,
+        x: impl Fn(usize) -> f64,
+        y: impl Fn(usize) -> f64,
+        cfg: &Settings,
+    ) -> f64 {
+        let scaled = |x: f64, y: f64| (x - y).abs() / (cfg.abs_tol + cfg.rel_tol * x.abs());
+        let across = self
+            .pairs
+            .iter()
+            .map(|&(a, b)| scaled(x(a) - x(b), y(a) - y(b)));
+        let through = self.branches.iter().map(|&i| scaled(x(i), y(i)));
+        across.chain(through).fold(0.0, smax)
+    }
+}
+
+/// Whether [`Storage::error`] judges the step `dt` with the error `ratio` at the nodes; `tiny`:
+/// it judged the step before.
+pub(super) fn tiny_step(tiny: bool, ratio: f64, dt: f64, cfg: &Settings) -> bool {
+    let part = dt / cfg.max_step;
+    if tiny {
+        part < TINY_LEAVE
+    } else {
+        part < TINY_ENTER && ratio > 1.0
+    }
+}
 
 /// Validate the settings and build the engine and the start state of a run.
 fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
@@ -1331,6 +1397,8 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         buffers: StepBuffers::default(),
         newton_max_default: cfg.newton_max.max(2) as usize,
         patient: false,
+        tiny: false,
+        storage: Storage::of(circuit),
         newton_cut: cfg.newton_cut.max(1.5),
         bdf2_ratio: BDF2_MAX_RATIO,
         predict_guess: cfg.predict_guess,
@@ -1698,6 +1766,7 @@ pub(super) struct RunState {
     stamped: Vec<usize>,
     lte_hits: Vec<u32>,
     newton_failure: Option<(f64, usize)>,
+    tiny: bool,
     drives: Vec<Schedule>,
 }
 
@@ -1885,6 +1954,7 @@ impl<'a> Run<'a> {
             stamped: e.matrix.at.clone(),
             lte_hits: e.lte_hits.clone(),
             newton_failure: e.newton_failure,
+            tiny: e.tiny,
             drives: e.drives.clone(),
         }
     }
@@ -1914,6 +1984,7 @@ impl<'a> Run<'a> {
         e.lte_hits.clone_from(&s.lte_hits);
         e.newton_failure = s.newton_failure;
         e.patient = false;
+        e.tiny = s.tiny;
         e.drives.clone_from(&s.drives);
         self.finish();
     }
@@ -2015,11 +2086,13 @@ impl<'a> Run<'a> {
                 match engine.step(state, dt, &mut result.newton_iterations, next) {
                     Ok(()) => engine.patient = false,
                     Err(Error::Solver(message)) => {
-                        if dt < cfg.max_step * 1e-6 {
+                        if engine.tiny || dt < cfg.max_step * 1e-6 {
                             if engine.last_attempt() {
                                 *h = dt;
                                 continue;
                             }
+                        }
+                        if dt < cfg.max_step * 1e-6 {
                             return Err(step_error(&message, state.t, dt));
                         }
                         *h = dt / engine.newton_cut;
@@ -2056,6 +2129,14 @@ impl<'a> Run<'a> {
                     if let Some(i) = worst_i {
                         engine.lte_hits[i] += 1;
                     }
+                }
+                engine.tiny = tiny_step(engine.tiny, ratio, dt, cfg);
+                if engine.tiny {
+                    let xp = |k: usize| {
+                        l0 * v_at(&state.x, k) + l1 * v_at(&state.x2, k) + l2 * v_at(&state.x3, k)
+                    };
+                    let x = |k: usize| v_at(&next.x, k);
+                    ratio = engine.storage.error(x, xp, cfg) * scale / cfg.trtol;
                 }
                 if ratio > 1.0 && dt > cfg.max_step * 1e-6 {
                     result.rejected += 1;
@@ -2096,11 +2177,13 @@ impl<'a> Run<'a> {
                 match attempt {
                     Ok(()) => engine.patient = false,
                     Err(Error::Solver(message)) => {
-                        if dt < cfg.max_step * 1e-6 {
+                        if engine.tiny || dt < cfg.max_step * 1e-6 {
                             if engine.last_attempt() {
                                 *h = dt;
                                 continue;
                             }
+                        }
+                        if dt < cfg.max_step * 1e-6 {
                             return Err(step_error(&message, state.t, dt));
                         }
                         *h = dt / engine.newton_cut;
@@ -2116,6 +2199,11 @@ impl<'a> Run<'a> {
                     worst = smax(worst, (next.x[i] - half2.x[i]).abs() / norm);
                 }
                 worst /= cfg.trtol;
+                engine.tiny = tiny_step(engine.tiny, worst, dt, cfg);
+                if engine.tiny {
+                    let (x, y) = (|k| v_at(&half2.x, k), |k| v_at(&next.x, k));
+                    worst = engine.storage.error(x, y, cfg) / cfg.trtol;
+                }
                 if worst > 1.0 && dt > cfg.max_step * 1e-6 {
                     result.rejected += 1;
                     *h = dt * (0.85 / worst.sqrt()).clamp(0.2, 0.8);
