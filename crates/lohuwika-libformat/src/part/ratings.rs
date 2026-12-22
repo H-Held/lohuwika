@@ -17,7 +17,7 @@ impl PartChecker<'_> {
             return;
         };
         let where_ = "[ratings]";
-        if root.get("format_version").and_then(Node::as_str) == Some("0.1") {
+        if self.old_format {
             let loc = self.ctx.at_table(t);
             self.ctx.report(
                 "E0003",

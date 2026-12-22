@@ -199,6 +199,10 @@ pub struct SignalDef {
     pub expr: String,
     /// Low-pass time constant in s.
     pub tau: Option<RawValue>,
+    /// Lowest and highest value of the low-pass state (LoHuWiKa#150).
+    pub min: Option<RawValue>,
+    /// See [`min`](Self::min).
+    pub max: Option<RawValue>,
     /// Unit, `1` when not given.
     pub unit: String,
     /// Position in the part file.
@@ -809,6 +813,8 @@ fn signal(t: &Table) -> SignalDef {
         name: text(t, "name"),
         expr: text(t, "expr"),
         tau: raw(t, "tau"),
+        min: raw(t, "min"),
+        max: raw(t, "max"),
         unit: word(t, "unit").unwrap_or_else(|| "1".to_owned()),
         pos: t.span.start,
     }

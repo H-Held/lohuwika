@@ -278,15 +278,29 @@ impl Builder<'_> {
                     .and_then(|()| self.circuit.settle_switch())
                     .map(|()| 0.0)
             }
-            ItemKind::Signal { expr, tau: None } => {
-                return self.source(item, a, "0", expr, true, "")
-            }
+            ItemKind::Signal {
+                expr, tau: None, ..
+            } => return self.source(item, a, "0", expr, true, ""),
             ItemKind::Signal {
                 expr,
                 tau: Some(tau),
+                state,
             } => {
                 // tau dv/dt = f - v: current f into 1 Ohm parallel to tau farad.
-                self.source(item, "0", a, expr, false, "")?;
+                let limited = state.iter().any(Option::is_some);
+                let (signal, own) = (a, helper(item, "state"));
+                let a = if limited { own.as_str() } else { a };
+                let mut drive = expr.clone();
+                if limited {
+                    // The state may pass its limit by drive / STATE_STOP; the signal does not.
+                    let v = net_voltage(a);
+                    let inside = clamp(&v, state);
+                    let beyond = binary("-", inside.clone(), v);
+                    let back = binary("*", number(STATE_STOP), beyond);
+                    drive = binary("+", drive, back);
+                    self.source(item, signal, "0", &inside, true, "")?;
+                }
+                self.source(item, "0", a, &drive, false, "")?;
                 return self
                     .circuit
                     .resistor(a, "0", 1.0)
@@ -639,6 +653,39 @@ fn meter_of(item: &Item) -> Option<(&str, &str, &str)> {
 /// Helper net of an item.
 fn helper(item: &Item, what: &str) -> String {
     format!("#({} {what})", item.name)
+}
+
+/// Conductance that holds the low-pass state of a signal at its limits, next to 1 S of the
+/// low-pass itself.
+const STATE_STOP: f64 = 1e6;
+
+fn binary(op: &'static str, a: ExprPtr, b: ExprPtr) -> ExprPtr {
+    node(ExprKind::Binary(op), vec![a, b])
+}
+
+fn net_voltage(net: &str) -> ExprPtr {
+    let kind = ExprKind::Voltage {
+        name: net.to_owned(),
+        name2: None,
+    };
+    node(kind, Vec::new())
+}
+
+/// `v` between the limits `[min, max]`. Limits that cross (supply of a part still at 0 V) both
+/// become their middle.
+fn clamp(v: &ExprPtr, limits: &[Option<ExprPtr>; 2]) -> ExprPtr {
+    let call = |name: &str, args| node(ExprKind::Call(name.to_owned()), args);
+    match limits {
+        [Some(lo), Some(hi)] => {
+            let middle = binary("*", number(0.5), binary("+", lo.clone(), hi.clone()));
+            let lo = call("min", vec![lo.clone(), middle.clone()]);
+            let hi = call("max", vec![hi.clone(), middle]);
+            call("limit", vec![v.clone(), lo, hi])
+        }
+        [Some(lo), None] => call("max", vec![v.clone(), lo.clone()]),
+        [None, Some(hi)] => call("min", vec![v.clone(), hi.clone()]),
+        [None, None] => v.clone(),
+    }
 }
 
 /// Value the engine does not accept.

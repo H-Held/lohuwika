@@ -18,7 +18,7 @@ use super::expr::{self, Current, Scope};
 use super::instance::{is_part, settings, Given};
 use super::library::{PartError, PartLibrary, Place};
 use super::power::PowerPlan;
-use crate::expr::{node, ExprKind, ExprPtr};
+use crate::expr::{node, number, ExprKind, ExprPtr};
 use crate::pins::{End, Pins};
 
 /// Deepest nesting of parts in parts.
@@ -48,8 +48,12 @@ pub(crate) enum ItemKind {
     },
     /// Switch that is closed while the expression is not 0.
     Switch { expr: ExprPtr, ron: f64, roff: f64 },
-    /// Signal on its own net against ground.
-    Signal { expr: ExprPtr, tau: Option<f64> },
+    /// Signal on its own net against ground. `state`: limits of the low-pass state, only with `tau`.
+    Signal {
+        expr: ExprPtr,
+        tau: Option<f64>,
+        state: [Option<ExprPtr>; 2],
+    },
     /// Source with a waveform (test bench).
     Wave {
         voltage: bool,
@@ -317,6 +321,26 @@ impl<'a> Expander<'a> {
                     None => continue,
                 },
             };
+            let mut state = [None, None];
+            for ((raw, key), to) in [(&s.min, "min"), (&s.max, "max")].iter().zip(&mut state) {
+                let what = format!("{key} of {what}");
+                *to = match raw {
+                    None => None,
+                    Some(RawValue::Expr(text)) => self.expression(text, &scope, &what, &place),
+                    Some(raw) => self.number(raw, &scope, &what, &place).map(number),
+                };
+            }
+            let constant = |e: &Option<ExprPtr>| match e.as_ref()?.kind {
+                ExprKind::Number(v) => Some(v),
+                _ => None,
+            };
+            if let (Some(min), Some(max)) = (constant(&state[0]), constant(&state[1])) {
+                if min > max {
+                    let text = format!("min of {what} must not be above max");
+                    self.error("E0211", &place, text);
+                    continue;
+                }
+            }
             let net = scope.signals[&s.name].clone();
             self.plan.signals.push(SignalColumn {
                 net: net.clone(),
@@ -326,7 +350,7 @@ impl<'a> Expander<'a> {
                 name: format!("{path}.{}", s.name),
                 nets: vec![net],
                 pins: vec![None],
-                kind: ItemKind::Signal { expr, tau },
+                kind: ItemKind::Signal { expr, tau, state },
                 meter: None,
                 place,
             });

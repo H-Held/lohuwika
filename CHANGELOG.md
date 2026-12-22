@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Part format 0.2: signals with `tau` take `min` and `max`, limits of the low-pass state
+  ([library/SPEC.md](library/SPEC.md#94-signals-modelsignals)). `generic_opamp` 0.3.0 uses them: after
+  an overdrive the output is linear again within microseconds, before it took up to 100 ms. Results
+  change only for circuits that drive it into its output limits (LoHuWiKa#150). (Y)
 - DC sweep `.dc <source> <start> <stop> <incr>`, also with two sources, `param <name>` and `temp`:
   one CSV row per value, each point starts from the one before, so hysteresis shows. Measurements
   `.meas dc` with the new function `when`. New errors E1041, E1042, E1043. New in the crates:
