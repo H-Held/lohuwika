@@ -1,6 +1,6 @@
 # 170 - Transient: Newton fails on a hard short on an inductive line
 
-- Status: ready
+- Status: done
 - Difficulty: expert (step control and Newton, golden data must stay)
 - Task: ENG-01
 - Requested by: Henry

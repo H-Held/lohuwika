@@ -1,16 +1,16 @@
 # 223 - Bug: Newton fails when current commutates through inductances and a freewheel diode
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (convergence at switching events, unclear cause)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/223-newton-commutation
 - Merge into: dev
 - Needs: none
 - Related: 169 (Newton fails at t=0, diode string), 170 (hard short on inductive line), 171 (device bypassing, dropped), 221
-- Decision: none
+- Decision: [open](../../decisions/open/2026-12-22-223-k1-led-current-limit.md)
 - Version impact: Z
 
 ## Goal

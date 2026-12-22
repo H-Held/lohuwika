@@ -7,7 +7,7 @@ use std::io::Write;
 use std::path::Path;
 
 use lohuwika_trace::stats::{self, Loaded};
-use lohuwika_trace::{apply_config, Detail, Trace, TraceOptions};
+use lohuwika_trace::{apply_config, html, Detail, Trace, TraceOptions};
 use serde_json::Value;
 
 use crate::{usage_error, EXIT_INPUT, EXIT_OK};
@@ -145,9 +145,18 @@ fn load(path: &str, err: &mut dyn Write) -> Result<Loaded, i32> {
     }
 }
 
+/// Write the page of `--html`; the error is printed (LoHuWiKa#075).
+fn write_page(path: &str, page: &str, err: &mut dyn Write) -> Result<(), i32> {
+    std::fs::write(path, page).map_err(|e| {
+        let _ = writeln!(err, "lohuwika: error E1013: cannot write {path}: {e}");
+        EXIT_INPUT
+    })
+}
+
 /// `lohuwika trace stats|compare ...`.
 pub(crate) fn trace_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut json = false;
+    let mut html_to: Option<&str> = None;
     let mut fail_above: Option<f64> = None;
     let mut paths: Vec<&str> = Vec::new();
     let (sub, rest) = match args.split_first() {
@@ -160,6 +169,12 @@ pub(crate) fn trace_command(args: &[String], out: &mut dyn Write, err: &mut dyn 
         let a = rest[k].as_str();
         if a == "--json" {
             json = true;
+        } else if a == "--html" {
+            k += 1;
+            match rest.get(k).filter(|v| !v.is_empty() && !v.starts_with('-')) {
+                Some(v) => html_to = Some(v),
+                None => return usage_error(err, "option --html needs a file name"),
+            }
         } else if a == "--fail-above" && sub == "compare" {
             k += 1;
             let v = rest.get(k).map(String::as_str).unwrap_or("");
@@ -189,6 +204,11 @@ pub(crate) fn trace_command(args: &[String], out: &mut dyn Write, err: &mut dyn 
             Err(code) => return code,
         };
         let s = stats::stats(&loaded);
+        if let Some(to) = html_to {
+            if let Err(code) = write_page(to, &html::stats_page(&s, &loaded), err) {
+                return code;
+            }
+        }
         let _ = if json {
             writeln!(out, "{:#}", s.to_json(&loaded))
         } else {
@@ -209,6 +229,11 @@ pub(crate) fn trace_command(args: &[String], out: &mut dyn Write, err: &mut dyn 
         Err(code) => return code,
     };
     let changes = stats::compare(&old, &new);
+    if let Some(to) = html_to {
+        if let Err(code) = write_page(to, &html::compare_page(&changes, fail_above), err) {
+            return code;
+        }
+    }
     let _ = if json {
         writeln!(out, "{:#}", stats::compare_json(&changes))
     } else {

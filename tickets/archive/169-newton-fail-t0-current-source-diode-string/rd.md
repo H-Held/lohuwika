@@ -1,6 +1,6 @@
 # 169 - Transient: Newton fails at t=0 with a current source on a diode string
 
-- Status: ready
+- Status: done
 - Difficulty: medium (one small netlist reproduces it)
 - Task: ENG-01
 - Requested by: Henry
