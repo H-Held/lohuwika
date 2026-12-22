@@ -78,7 +78,6 @@ counts.
 | 160 | [Transient: PWM into an inductive LED line stops with a step collapse](160-pwm-inductive-load-step-collapse/rd.md) | ready | expert | - | dev | none |
 | 169 | [Transient: Newton fails at t=0 with a current source on a diode string](169-newton-fail-t0-current-source-diode-string/rd.md) | ready | medium | - | dev | none |
 | 170 | [Transient: Newton fails on a hard short on an inductive line](170-newton-fail-hard-short-inductive-line/rd.md) | ready | expert | - | dev | none |
-| 171 | [Classic SPICE device bypassing in Newton iterations](171-device-bypassing/rd.md) | ready | medium | - | dev | none |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
 | 173 | [Shooting with detected period (`--shoot auto`)](173-shooting-auto-period/rd.md) | blocked | medium | - | dev | 018, 030 |
 | 177 | [Parts report use outside their defined range (damage, malfunction) as an error](177-part-limit-errors/rd.md) | blocked | hard | - | dev | 070 (rating check on `dev`) |
