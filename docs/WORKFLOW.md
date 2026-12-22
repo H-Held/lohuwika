@@ -328,7 +328,7 @@ pytest -m "not medium and not slow"
 | When | Run |
 |---|---|
 | Every commit on a ticket branch | Affected tests: changed crates or modules, their dependents, tests named in the ticket |
-| Every 5th commit on the branch | All tests, all time classes |
+| Every 20th commit on the branch | All tests, all time classes |
 | Before a merge into `dev` | All tests, all time classes, and `## Required tests` of the ticket |
 
 - **Once is enough.** Do not repeat passing tests without a change to code, test
