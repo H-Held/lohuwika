@@ -1,0 +1,238 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.1"
+
+[part]
+id = "generic_nfet_60v_25a"
+name = "N-Kanal-Leistungs-MOSFET 60 V / 25 A (Kanalmodul)"
+version = "0.1.0"
+category = "semiconductor/mosfet"
+description = """
+Kanal-FET des Kanalmoduls. Modell: SPICE-Level-1-Kern (M, Kp/Rd/Rs an
+RDS(on) 23 mOhm @ 10 V, 25 A und 36 mOhm @ 4.5 V, 12.5 A des Datenblatts
+angepasst), Drain-Source-Kapazitaet Cds als konstante C, Body-Diode als D.
+NICHT MODELLIERT: nichtlineare Gate-Drain-Kapazitaet (Miller-Effekt; die Engine
+hat keine Ladungsfunktion/ddt, daher konstante Cgd = Crss typ.), Gate-Ladung,
+Temperaturabhaengigkeit (Engine: Temperatur fix 27 degC), Lawinen (EAS).
+Lambda = 0,005 1/V ist Annahme (nicht im Datenblatt). Die Schaltenergie
+gegenueber dem VDMOS-Modell aus bauteile.lib ist NICHT verifiziert.
+Die Absolutgrenzen (Pins) werden von der Engine noch nicht ausgewertet; sie
+werden ueber sim/mspice_bib/grenzen.py geprueft.
+"""
+author = "Lichtmodul v1.3 Projektteam"
+license = "CC-BY-4.0"
+quality = "draft"
+compatible = ["IPD25N06S4L-30"]
+tags = ["mosfet", "nmos", "leistung", "kanal"]
+
+[part.source]
+kind = "datasheet"
+title = "IPD25N06S4L-30 OptiMOS-T2 Power-Transistor"
+vendor = "Infineon Technologies"
+revision = "Rev. 1.1, 2015-10-07"
+section = "S. 1 Maximum ratings (VDS 60 V, ID 25 A, VGS +-16 V); S. 2 Static (V(BR)DSS, VGS(th), RDS(on)); S. 3 Dynamic (Ciss, Coss, Crss), Reverse diode (VSD, trr)"
+notes = "Lokal gelesen: doku/datenblaetter/infineon-ipd25n06s4l-30-ds-en.pdf. Modellwerte sind Fit-Werte, nicht Datenblattwerte; Abweichungen siehe LIESMICH.md."
+
+[[pins]]
+name = "d"
+role = "analog"
+description = "Drain"
+reference = "s"
+abs_max_voltage = "60 V"
+abs_max_current = "25 A"
+
+[[pins]]
+name = "g"
+role = "analog"
+description = "Gate"
+reference = "s"
+abs_max_voltage = "16 V"
+abs_min_voltage = "-16 V"
+
+[[pins]]
+name = "s"
+role = "analog"
+description = "Source (Body intern mit Source verbunden)"
+abs_max_current = "25 A"
+
+[[parameters]]
+name = "v_threshold"
+type = "real"
+unit = "V"
+default = "1.7 V"
+min = "1.2 V"
+max = "2.2 V"
+tolerance = { absolute = "0.5 V", distribution = "uniform" }
+description = "Schwellspannung VGS(th), typ. 1.7 V (Datenblatt S. 2, 8 uA, min 1.2 / max 2.2 V)"
+
+[[parameters]]
+name = "k_p"
+type = "real"
+unit = "A/V^2"
+default = 13.7
+min = 0
+description = "Transkonduktanz Kp (W/L = 1), Fit: Kanalwiderstand 1/(Kp*(VGS-VT)) plus Rd+Rs ergibt 23 mOhm @ 10 V (Datenblatt typ.)"
+
+[[parameters]]
+name = "lambda"
+type = "real"
+unit = "1/V"
+default = 0.005
+min = 0
+description = "Kanallaengenmodulation, ANNAHME (nicht im Datenblatt)"
+
+[[parameters]]
+name = "r_d"
+type = "real"
+unit = "Ohm"
+default = "9 mOhm"
+min = 0
+description = "Drainbahnwiderstand (Fit)"
+
+[[parameters]]
+name = "r_s"
+type = "real"
+unit = "Ohm"
+default = "5 mOhm"
+min = 0
+description = "Sourcebahnwiderstand (Fit)"
+
+[[parameters]]
+name = "c_gs"
+type = "real"
+unit = "F"
+default = "922 pF"
+min = 0
+description = "Gate-Source-Kapazitaet, konstant. Ciss typ. 935 pF minus Crss typ. 13 pF (Datenblatt S. 3)"
+
+[[parameters]]
+name = "c_gd"
+type = "real"
+unit = "F"
+default = "13 pF"
+min = 0
+description = "Gate-Drain-Kapazitaet, konstant = Crss typ. 13 pF (Datenblatt S. 3, VDS 25 V). Miller-Nichtlinearitaet fehlt."
+
+[[parameters]]
+name = "c_ds"
+type = "real"
+unit = "F"
+default = "252 pF"
+min = 0
+description = "Drain-Source-Kapazitaet = Coss typ. 265 pF minus Crss typ. 13 pF (Datenblatt S. 3, VDS 25 V)"
+
+[[parameters]]
+name = "i_s"
+type = "real"
+unit = "A"
+default = "1 pA"
+min = 0
+description = "Sperrsaettigungsstrom der Body-Diode (Annahme)"
+
+[[parameters]]
+name = "n_body"
+type = "real"
+unit = "1"
+default = 1.0
+min = 0.5
+max = 3
+description = "Emissionskoeffizient Body-Diode (Annahme)"
+
+[[parameters]]
+name = "r_body"
+type = "real"
+unit = "Ohm"
+default = "13 mOhm"
+min = 0
+description = "Serienwiderstand Body-Diode, Fit: VSD typ. 0,95 V bei 25 A (Datenblatt S. 3, VGS 0, TJ 25 C)"
+
+[[parameters]]
+name = "t_rr"
+type = "real"
+unit = "s"
+default = "8 ns"
+min = 0
+description = "Speicherzeit Body-Diode, trr typ. 8 ns (Datenblatt S. 3, IF = IS = 25 A, diF/dt 100 A/us)"
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "M1"
+type = "M"
+polarity = "nmos"
+nodes = ["d", "g", "s"]
+params = { vto = "{v_threshold}", kp = "{k_p}", lambda = "{lambda}", rd = "{r_d}", rs = "{r_s}", cgso = "{c_gs}", cgdo = "{c_gd}", w = "1 m", l = "1 m" }
+
+[[model.elements]]
+name = "Cds"
+type = "C"
+nodes = ["d", "s"]
+params = { c = "{c_ds}" }
+
+[[model.elements]]
+name = "Dbody"
+type = "D"
+nodes = ["s", "d"]
+params = { is = "{i_s}", n = "{n_body}", rs = "{r_body}", tt = "{t_rr}" }
+
+[[tests]]
+name = "rdson_10v_kleiner_strom"
+description = "VGS 10 V, VDS 0,1 V: Ron = 1/(Kp*(VGS-VT)) + Rd + Rs = 1/(13,7*8,3) + 14 mOhm = 22,8 mOhm; I = 0,1 V / 22,8 mOhm = 4,39 A. Datenblatt: RDS(on) typ. 23 mOhm @ 10 V, 25 A."
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vds"
+nodes = ["d", "s"]
+source = "voltage"
+waveform = "dc"
+value = "0.1 V"
+
+[[tests.stimulus]]
+name = "vgs"
+nodes = ["g", "s"]
+source = "voltage"
+waveform = "dc"
+value = "10 V"
+
+[[tests.stimulus]]
+name = "vs"
+nodes = ["s", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(d)"
+value = "4.39 A"
+rel_tol = 0.02
+
+[[tests]]
+name = "rdson_4v5"
+description = "VGS 4,5 V, VDS 0,1 V: Ron = 1/(13,7*2,8) + 14 mOhm = 40,0 mOhm; I = 2,50 A. Datenblatt: RDS(on) typ. 36 mOhm @ 4,5 V, 12,5 A. Modell liegt 11 % darueber (dokumentiert)."
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vds"
+nodes = ["d", "s"]
+source = "voltage"
+waveform = "dc"
+value = "0.1 V"
+
+[[tests.stimulus]]
+name = "vgs"
+nodes = ["g", "s"]
+source = "voltage"
+waveform = "dc"
+value = "4.5 V"
+
+[[tests.stimulus]]
+name = "vs"
+nodes = ["s", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(d)"
+value = "2.50 A"
+rel_tol = 0.02
