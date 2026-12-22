@@ -18,6 +18,7 @@
     "power_states": { "type": "array", "items": { "$ref": "#/$defs/power_state" } },
     "peaks": { "type": "array", "items": { "$ref": "#/$defs/peak" } },
     "ratings": { "$ref": "#/$defs/ratings" },
+    "limits": { "type": "array", "items": { "$ref": "#/$defs/limit" } },
     "model": { "$ref": "#/$defs/model" },
     "tests": { "type": "array", "items": { "$ref": "#/$defs/test" } }
   },
@@ -158,6 +159,24 @@
         "imax": { "$ref": "#/$defs/fixed_value" },
         "pmax": { "$ref": "#/$defs/fixed_value" },
         "pavg": { "$ref": "#/$defs/fixed_value" }
+      }
+    },
+    "limit": {
+      "description": "Range in which the part works, checked by lohuwika run (SPEC 6.2). Needs format_version 0.2.",
+      "type": "object",
+      "required": ["name", "effect", "value", "unit"],
+      "anyOf": [ { "required": ["min"] }, { "required": ["max"] } ],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/lower_name" },
+        "effect": { "enum": ["damage", "malfunction"] },
+        "value": { "type": "string" },
+        "unit": { "$ref": "#/$defs/unit" },
+        "min": { "$ref": "#/$defs/value" },
+        "max": { "$ref": "#/$defs/value" },
+        "when": { "type": "string" },
+        "min_time": { "$ref": "#/$defs/value" },
+        "message": { "type": "string" }
       }
     },
     "power_name": { "type": "string", "minLength": 1, "maxLength": 32 },

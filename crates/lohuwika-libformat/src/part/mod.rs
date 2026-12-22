@@ -17,6 +17,7 @@ mod params;
 mod partset;
 mod pins;
 mod power;
+mod limits;
 mod ratings;
 mod resolve;
 pub(crate) mod spec;

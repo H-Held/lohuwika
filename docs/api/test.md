@@ -15,7 +15,7 @@ FAIL too fast: v(out) min = 0.632 V at 0.001 s (1 ms)
 ## Command line
 
 ```text
-lohuwika test <project> [--test <name>]... [--json] [-o <csv>]
+lohuwika test <project> [--test <name>]... [--library <dir>]... [--ratings <mode>] [--json] [-o <csv>]
 ```
 
 - `<project>`: project file `<name>.lohuwika.toml`, a folder with exactly one
@@ -26,6 +26,11 @@ lohuwika test <project> [--test <name>]... [--json] [-o <csv>]
   netlist given on the command line wins.
 - Without `--test`: all tests, in file order, in one call.
 - `--test <name>`: only this test. May repeat. Tests still run in file order.
+- `--library <dir>`: part library, as `lohuwika run --library` ([library.md](library.md)).
+  May repeat. Without it a netlist with library parts is an error.
+- `--ratings warn|strict|off`: [limits of library parts](ratings.md#limits-a-part-declares).
+  Without it, or with `strict`, a violated limit fails the test. `warn`: only a line on
+  standard error. `off`: no check. The ratings `vmax=` and so on are not checked.
 - `--json`: JSON test report on standard output instead of text.
 - `-o <csv>`, `--output <csv>`: waveform CSV of the test run, same format as
   `lohuwika run -o` ([transient.md](transient.md)). Only with exactly one
@@ -91,6 +96,9 @@ remove them.
 - `failure.value` = probe value at `failure.time`.
 - A test passes when all its `expect` entries pass. The first failing entry in
   file order is reported.
+- When all entries pass, the violated limit of a library part that comes first in time
+  fails the test: `check` = `<instance> <limit> min` or `max`, `value` = the value furthest
+  outside, `time` = start of the violation.
 
 ## Text output
 
@@ -108,12 +116,12 @@ ERROR <name>: <code> <message>
   JSON report has the full values.
 - No `[[tests]]` in the file: one line `no [[tests]] in <file>`, exit 0.
 
-## Test report 1.0 (`--json`)
+## Test report 1.1 (`--json`)
 
 One JSON object on standard output, nothing else on standard output:
 
 ```json
-{"test_report_version": "1.0",
+{"test_report_version": "1.1",
  "tests": [
   {"name": "settles", "status": "pass", "duration_ms": 2, "failure": null},
   {"name": "too fast", "status": "fail", "duration_ms": 1,
@@ -126,13 +134,14 @@ One JSON object on standard output, nothing else on standard output:
 
 | Field | Meaning |
 |---|---|
-| `test_report_version` | `"1.0"`. MAJOR changes when a field changes meaning or goes away; MINOR adds fields |
+| `test_report_version` | `"1.1"`. MAJOR changes when a field changes meaning or goes away; MINOR adds fields |
 | `tests[]` | one entry per test run, in run order; `[]` without tests |
 | `name` | test name |
 | `status` | `pass`, `fail` or `error` |
 | `duration_ms` | wall time of the test (simulation and checks), whole ms |
-| `failure` | `null`, or for `fail`: `check`, `probe`, `value`, `unit` (`V`, `A`), `time` (s) |
+| `failure` | `null`, or for `fail`: `check`, `probe`, `value`, `unit` (`V`, `A`, or that of a limit), `time` (s) |
 | `message` | only for `error`: `<code> <text>`, the code first |
+| `limits` | since 1.1, only with library parts that declare limits: the violated ones, fields as in the [run report](report.md#json) |
 
 Real output is one line. Readers ignore unknown fields.
 

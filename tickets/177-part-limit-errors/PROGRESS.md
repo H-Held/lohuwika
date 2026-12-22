@@ -1,0 +1,16 @@
+# 177 - Progress
+
+- State: code, tests and docs done; adapting older tests, then benchmark C21.
+- Next step: benchmark, clippy, summary.
+
+## Decisions
+
+| When | What | Why |
+|---|---|---|
+| 2026-12-22 | The check is in `lohuwika-spice` (`parts/limits.rs`), not in `lohuwika-core` | expression tapes live there; it only reads rows, so every solver has it |
+| 2026-12-22 | `lohuwika test` gets `--library` and `--ratings` | without it no netlist with library parts runs there, C13 could not be checked |
+| 2026-12-22 | Instance names in lower case (`x1`) | as in every other output of `run` |
+| 2026-12-22 | `[[limits]]` needs `format_version = "0.2"` | as `[ratings]` of 070; an old reader must refuse it |
+| 2026-12-22 | `.op`: `min_time` counts as passed | an operating point lasts |
+| 2026-12-22 | LDO without enable pin: `undervoltage` counts above half of `v_out` and after 10 ms | supply ramps give no false alarm |
+| 2026-12-22 | A failed run runs again to find the violations before the error | rows of a failed run are not kept; only failed runs with limits pay |

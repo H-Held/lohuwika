@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_lim_test"
+name = "Test resistor"
+version = "0.1.0"
+category = "passive/resistor"
+description = "Fixture for validator tests."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Validator test fixture"
+
+[[pins]]
+name = "p"
+role = "analog"
+
+[[pins]]
+name = "n"
+role = "analog"
+
+[[parameters]]
+name = "resistance"
+type = "real"
+unit = "Ohm"
+default = "1 kOhm"
+
+[[limits]]
+name = "v_max"
+effect = "damage"
+value = "V(p, n)"
+unit = "V"
+max = "5 V"
+
+[[limits]]
+name = "v_max"
+effect = "damage"
+value = "V(p, n)"
+unit = "V"
+max = "5 V"
+
+[model]
+kind = "primitive"
+element = "R"
+nodes = ["p", "n"]
+params = { r = "{resistance}" }
+
+[[tests]]
+name = "ohms_law"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["p", "n"]
+source = "voltage"
+waveform = "dc"
+value = "1 V"
+
+[[tests.expect]]
+probe = "I(p)"
+value = "1 mA"
+rel_tol = 0.001

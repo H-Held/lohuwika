@@ -7,6 +7,16 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Library parts know the range in which they work: `[[limits]]` in the part file with effect
+  (`damage`, `malfunction`), condition and shortest time, and `abs_max_voltage`,
+  `abs_min_voltage` and `abs_max_current` of the pins, which were read but not checked until
+  now. `lohuwika run` reports a violation as error E1470 and ends with exit code 3, also for
+  circuits that ran without a message before; `--ratings warn` gives warning W1470, `off` no
+  check. Run report 1.4 and test report 1.1 with the field `limits`. `lohuwika test
+  --library <dir>`, `--ratings`. New part `generic_capacitor_electrolytic`; limits in
+  `generic_ldo_regulator`, `generic_nmos` and `generic_diode`. New errors E1471, E1472. New in
+  the crates: `LimitCheck`, `PartDef::limits`
+  ([docs/api/ratings.md](docs/api/ratings.md#limits-a-part-declares), LoHuWiKa#177). (Y)
 - `lohuwika run --report html <file>`: one page with result, checks, ratings, curves and netlist, to
   open offline ([docs/api/report.md](docs/api/report.md#html-page)). `--report-signals <list>` chooses
   the curves. New error E1015. New in the crates: `Simulation::signal`, `measure::Signal`

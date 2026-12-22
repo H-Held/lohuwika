@@ -1,0 +1,4 @@
+code: E0040
+message: unknown node `q` in V() in `value` in limit `v_max`
+file: tests/invalid/E0040_limit_unknown_pin.toml
+line: 35
