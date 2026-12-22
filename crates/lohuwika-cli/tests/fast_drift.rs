@@ -46,7 +46,7 @@ fn waves(netlist: &str, signals: &[&str], args: &[&str]) -> Vec<Wave> {
     assert_eq!(r.code, 0, "{args:?}: {}", r.err);
     let table = Table::parse(&r.out);
     let t = table.col("time");
-    signals.iter().map(|s| wave(&t, &table.col(s))).collect()
+    signals.iter().map(|s| wave(t, table.col(s))).collect()
 }
 
 /// What of `b` is more than [`LIMIT`] away from `a`.
