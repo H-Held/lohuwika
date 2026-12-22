@@ -70,6 +70,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --no-cache` | `cli/cache::second_run_is_a_hit_with_the_same_output` | `cli/cache::no_cache_folder_without_the_option` |
 | `run --reuse` | `cli/cache::reuse_takes_a_file_whose_start_drops_no_row` | `cli/cache::reuse_refuses_a_file_without_the_rows_before_the_start` |
 | `run --jobs` | `cli/step::jobs_do_not_change_the_output` | `cli/step::step_errors` |
+| `run -o <dir>/` | `cli/many_runs::c2_one_file_per_run` | `cli/many_runs::c4_a_file_in_place_of_the_folder_is_an_error` |
+| RAM budget of `--jobs` | `cli/many_runs::c1_c5_the_budget_limits_the_runs_at_once` | `cli/many_runs::c6_c8_notice_only_for_a_budget_below_one_result` |
+| `--timing` of several runs | `cli/many_runs::c3_timing_gives_a_record_per_run_and_the_sum` | `cli/many_runs::c7_a_single_run_has_one_record` |
 | `run --mc` | `cli/tolerance::monte_carlo_divider` | `cli/tolerance::tolerance_errors` |
 | `run --seed` | `cli/tolerance::seed_decides_the_values` | `cli/usage_errors::seed_needs_a_whole_number_and_monte_carlo` |
 | `run --wc` | `cli/tolerance::worst_case_corners` | `cli/tolerance::tolerance_without_tran_fails` |
