@@ -416,6 +416,21 @@ pub struct PartDef {
     pub tests: Vec<TestDef>,
     /// Supply current per power state (LoHuWiKa#106), with `[power]`.
     pub power: Option<PowerDef>,
+    /// Highest allowed voltage, current and power (LoHuWiKa#070), with `[ratings]`.
+    pub ratings: Option<RatingsDef>,
+}
+
+/// `[ratings]`; `None`: no limit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RatingsDef {
+    /// Highest voltage between two pins in V.
+    pub vmax: Option<f64>,
+    /// Highest current into a pin in A.
+    pub imax: Option<f64>,
+    /// Highest power at any time in W.
+    pub pmax: Option<f64>,
+    /// Highest average power in W.
+    pub pavg: Option<f64>,
 }
 
 /// `[power]`, `[[power_states]]` and `[[peaks]]`.
@@ -487,6 +502,7 @@ impl PartDef {
             model,
             tests: tables(&root, "tests").map(|t| test(t, dir)).collect(),
             power: power(&root),
+            ratings: ratings(&root),
         })
     }
 
@@ -495,6 +511,16 @@ impl PartDef {
     pub fn param(&self, name: &str) -> Option<&ParamDef> {
         self.params.iter().find(|p| p.name == name)
     }
+}
+
+fn ratings(root: &Table) -> Option<RatingsDef> {
+    let t = root.get("ratings")?.as_table()?;
+    Some(RatingsDef {
+        vmax: num(t, "vmax"),
+        imax: num(t, "imax"),
+        pmax: num(t, "pmax"),
+        pavg: num(t, "pavg"),
+    })
 }
 
 fn power(root: &Table) -> Option<PowerDef> {

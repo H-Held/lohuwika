@@ -108,6 +108,24 @@ impl Clone for Table {
 }
 
 impl Table {
+    /// Empty table for [`Table::push_row`] that keeps only the columns `keep` of each row (time
+    /// is `0`), with the RAM budget `max_ram` as [`Settings::max_ram`] (LoHuWiKa#195).
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::Table;
+    /// let mut t = Table::keeping(vec![0, 2], None);
+    /// t.push_row(&[1.0, 2.0, 3.0]);
+    /// assert_eq!(t.rows().next().unwrap()[..], [1.0, 3.0]);
+    /// ```
+    #[must_use]
+    pub fn keeping(keep: Vec<usize>, max_ram: Option<u64>) -> Self {
+        Self {
+            keep: Some(keep),
+            max_ram,
+            ..Self::default()
+        }
+    }
+
     /// Append one row of [`Table::columns`] values: from a run, or from a table read back
     /// from a file (LoHuWiKa#166). Kept in RAM, then in packed blocks.
     pub fn push_row(&mut self, row: &[f64]) {

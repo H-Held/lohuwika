@@ -138,6 +138,15 @@ impl Device {
         self.kind.unwrap_or(Kind::R)
     }
 
+    /// The current of this device is a result column.
+    pub(crate) fn is_probed(&self) -> bool {
+        let branch = matches!(
+            self.kind(),
+            Kind::Led | Kind::Bi | Kind::V | Kind::Bv | Kind::L
+        );
+        branch && !self.probe.is_empty()
+    }
+
     /// New device of `kind` between nodes `a` and `b` with the given parameters.
     pub(crate) fn new(kind: Kind, a: usize, b: usize) -> Self {
         Self {
@@ -214,6 +223,26 @@ pub(crate) fn mos_id(vd: f64, vg: f64, vs: f64, k: f64, threshold: f64, lambda: 
 /// P-channel drain-to-source current as the voltage-mirrored N-channel law.
 pub(crate) fn pmos_id(vd: f64, vg: f64, vs: f64, k: f64, threshold: f64, lambda: f64) -> f64 {
     -mos_id(-vd, -vg, -vs, k, -threshold, lambda)
+}
+
+/// Current into the collector, or with `base` into the base, of a bipolar transistor
+/// (Ebers-Moll transport model); `v` = collector, base, emitter potentials. The PNP is the
+/// mirror: junction voltages and terminal currents change sign.
+#[inline]
+pub(crate) fn bjt_terminal(d: &Device, v: &[f64], base: bool) -> f64 {
+    let sgn = if d.kind() == Kind::Npn { 1.0 } else { -1.0 };
+    let vbe = sgn * (v[1] - v[2]);
+    let vbc = sgn * (v[1] - v[0]);
+    let icc = d.v * (limited_exp(vbe / d.s) - 1.0);
+    let iec = d.v * (limited_exp(vbc / d.s) - 1.0);
+    sgn * if base {
+        icc / d.p + iec / d.q
+    } else if d.r != 0.0 || d.t != 0.0 {
+        // Early effect (SPICE Gummel-Poon with IKF = IKR = infinity).
+        (icc - iec) * (1.0 - vbc * d.r - vbe * d.t) - iec / d.q
+    } else {
+        icc - iec * (1.0 + 1.0 / d.q)
+    }
 }
 
 /// Numerically stable `ln(1 + exp(x))`.

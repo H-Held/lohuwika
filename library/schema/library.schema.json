@@ -7,7 +7,7 @@
   "required": ["format_version", "library"],
   "additionalProperties": false,
   "properties": {
-    "format_version": { "const": "0.1" },
+    "format_version": { "enum": ["0.1", "0.2"] },
     "library": {
       "type": "object",
       "required": ["name", "version", "description", "license", "parts"],

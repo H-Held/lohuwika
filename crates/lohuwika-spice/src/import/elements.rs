@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Element mapping: one flattened element onto the circuit.
 
-use lohuwika_core::sim::circuit::{BjtParams, DiodeParams};
+use lohuwika_core::sim::circuit::{BjtParams, DiodeParams, Limits};
 use lohuwika_core::Error as CoreError;
 
 use super::behaviour;
@@ -13,7 +13,7 @@ use super::values::{
 };
 use super::Importer;
 use crate::expr::{compile, CompileOptions, ControlKind};
-use crate::netlist::{FlatElement, FlatModel};
+use crate::netlist::{split_ratings, FlatElement, FlatModel};
 use std::collections::BTreeMap;
 
 /// Thermal voltage at 300 K used by the diode and BJT stamps.
@@ -30,13 +30,36 @@ fn core<T>(e: &FlatElement, r: lohuwika_core::Result<T>) -> Result<T> {
 }
 
 impl Importer<'_> {
-    /// Map one element onto the circuit.
+    /// Map one element with its limits (LoHuWiKa#070) onto the circuit.
     pub(super) fn element(&mut self, e: &FlatElement) -> Result<()> {
+        let Some((args, given)) = split_ratings(e) else {
+            return self.device(e);
+        };
+        let mut limits = Limits::default();
+        for (key, text) in given {
+            let v = number(&e.loc, &format!("{} {key}", e.name), &text)?;
+            if !is_positive(v) {
+                return fail(&e.loc, format!("E1091: {}: {key} must be > 0", e.name));
+            }
+            limits.set(&key, v);
+        }
+        self.device(&FlatElement { args, ..e.clone() })?;
+        // Q: collector, emitter, base. M: drain, source, gate.
+        let nets: Vec<&str> = match e.kind {
+            'q' | 'm' => [0, 2, 1].map(|k| e.nodes[k].as_str()).to_vec(),
+            _ => e.nodes.iter().map(String::as_str).collect(),
+        };
+        core(e, self.sim.circuit.rate_device(&e.name, &nets, limits))
+    }
+
+    /// Map one element without limits onto the circuit.
+    fn device(&mut self, e: &FlatElement) -> Result<()> {
         match e.kind {
             'r' => {
                 let n = nodes(e, 2)?;
                 let v = value(e)?;
-                self.resistors
+                self.sim
+                    .resistors
                     .insert(e.name.clone(), (n[0].clone(), n[1].clone(), v));
                 core(e, self.sim.circuit.resistor(&n[0], &n[1], v))
             }

@@ -5,7 +5,7 @@ validator, generic parts, load models and guides.
 
 | Path | Content |
 |---|---|
-| [SPEC.md](SPEC.md) | Format specification 0.1 (TOML) |
+| [SPEC.md](SPEC.md) | Format specification 0.2 (TOML) |
 | [schema/](schema/) | JSON Schemas of part files and manifests, for editors and tools |
 | [library.toml](library.toml) | Manifest of the generic library |
 | [parts/](parts/) | Generic standard parts (`generic_*`) |

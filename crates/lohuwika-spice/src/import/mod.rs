@@ -103,9 +103,28 @@ pub struct Simulation {
     /// `.save` signals as written (`v(out)`, `i(l1)`, lower case) with their line
     /// (LoHuWiKa#165); empty: all columns.
     pub save: Vec<(String, crate::netlist::SourceLoc)>,
+    /// Nets and resistance of the resistors, for `i(<resistor>)`.
+    pub(crate) resistors: measure::Resistors,
 }
 
 impl Simulation {
+    /// Names of the result columns the user sees, and for each its column in a solver row
+    /// (`0` is the time) (LoHuWiKa#195).
+    #[must_use]
+    pub fn shown_columns(&self) -> (SimResult, Vec<usize>) {
+        let (nodes, currents) = (self.circuit.node_names(), self.circuit.current_names());
+        if let Some(view) = &self.parts {
+            return view.columns(nodes, &currents);
+        }
+        let from = (0..nodes.len() + currents.len()).collect();
+        let names = SimResult {
+            nodes: nodes.to_vec(),
+            currents,
+            ..SimResult::default()
+        };
+        (names, from)
+    }
+
     /// The solver result with the columns the user sees; `r` itself without library parts.
     #[must_use]
     pub fn shown<'a>(&self, r: &'a SimResult) -> Cow<'a, SimResult> {
@@ -160,12 +179,12 @@ pub(crate) fn build(
             parts: None,
             power: Vec::new(),
             save: Vec::new(),
+            resistors: measure::Resistors::new(),
         },
         tran: Tran::default(),
         given: directives::Given::default(),
         ic: Vec::new(),
         nets: NetGraph::default(),
-        resistors: measure::Resistors::new(),
     }
     .run(library)
 }
@@ -181,8 +200,6 @@ pub(crate) struct Importer<'a> {
     /// `.ic` entries: net, voltage and the location of the `.ic` line.
     pub(super) ic: Vec<directives::InitialCondition>,
     pub(super) nets: NetGraph,
-    /// Resistors by name, for `i(<resistor>)` in `.meas`.
-    pub(super) resistors: measure::Resistors,
 }
 
 impl Importer<'_> {

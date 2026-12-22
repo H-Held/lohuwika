@@ -86,6 +86,27 @@ impl Measure {
         }
     }
 
+    /// Columns of a solver row (`time, node voltages without ground, currents`) that this
+    /// measurement reads, ascending; `nodes` is the number of node names with ground
+    /// (LoHuWiKa#195). The current of a resistor is computed from its two node voltages.
+    #[must_use]
+    pub fn columns(&self, nodes: usize) -> Vec<usize> {
+        let mut out = Vec::new();
+        let mut spec = self.spec.clone();
+        for sig in spec.signals_mut() {
+            match sig.probe {
+                Probe::Diff(a, b) | Probe::Resistor(a, b, _) => {
+                    out.extend([a, b].into_iter().filter(|&k| k > 0));
+                }
+                Probe::Column(k) => out.push(nodes + k),
+                Probe::Unresolved | Probe::Formula(_) => {}
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
     /// The signals of this measurement in the order of the `.meas` line, each once.
     ///
     /// ```
@@ -131,6 +152,33 @@ impl Measure {
             }
         }
         out
+    }
+}
+
+/// A signal by name, for programs that show curves (LoHuWiKa#071). From
+/// [`Simulation::signal`](crate::import::Simulation::signal).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Signal {
+    pub(crate) sig: Sig,
+    /// Node names with ground.
+    pub(crate) nodes: usize,
+}
+
+impl Signal {
+    /// `V` or `A`.
+    #[must_use]
+    pub fn unit(&self) -> &'static str {
+        if self.sig.volts {
+            "V"
+        } else {
+            "A"
+        }
+    }
+
+    /// Value in a solver row `time, node voltages without ground, currents`.
+    #[must_use]
+    pub fn value(&self, row: &[f64]) -> f64 {
+        stream::row_value(&self.sig.probe, row, self.nodes)
     }
 }
 

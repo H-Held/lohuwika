@@ -9,6 +9,22 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 - `generic_opamp` 0.2.0: features `slew_limit` (`slew_rate`) and `current_limit` (`i_out_max`), both off
   by default ([docs/api/library.md](docs/api/library.md#operational-amplifier), LoHuWiKa#217). (Y)
+- `lohuwika run --report html <file>`: one page with result, checks, ratings, curves and netlist, to
+  open offline ([docs/api/report.md](docs/api/report.md#html-page)). `--report-signals <list>` chooses
+  the curves. New error E1015. New in the crates: `Simulation::signal`, `measure::Signal`
+  (LoHuWiKa#071). (Y)
+- `.step`, `--mc`, `--wc`: a run starts only when its result fits into the RAM budget, rows are
+  written run by run. `-o <dir>/`: one file per run. `--timing`: one record per run and the sum
+  ([docs/api/step.md](docs/api/step.md)) (LoHuWiKa#199). (Y)
+- `lohuwika run --record checks` writes only the signals of the `.meas` lines, `--window <t1>,<t2>`
+  only the rows of a time window; the rest needs no memory. `--format bin` works with `.step`,
+  `--mc` and `--wc`. New errors E1071, E1072. New in the crates: `Table::keeping`,
+  `Measure::columns`, `Simulation::shown_columns`, `PartView::columns` (LoHuWiKa#195). (Y)
+- Part ratings: `vmax=`, `imax=`, `pmax=`, `pavg=` on R, C, L, D, Q, M, V, I and the table
+  `[ratings]` of library parts; `lohuwika run` prints every exceeded limit with its worst value
+  and time. Option `--ratings warn|strict|off`, `strict` gives exit 3. New errors E1090, E1091.
+  Library format 0.2; files with 0.1 stay valid. New in the crates: `Circuit::rate_device`,
+  `Circuit::rate_part`, `RatingCheck`, `PartDef::ratings` (LoHuWiKa#070). (Y)
 - Transient tests against exact Laplace solutions of nine linear circuits, with a derived error
   bound ([docs/TESTING.md](docs/TESTING.md#exact-solutions), LoHuWiKa#082). (Z)
 - `lohuwika calc wire`, `awg`, `shunt`, `ripple`, `decap`: cable cross-section by voltage drop, AWG
@@ -19,6 +35,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   CSV ([docs/api/fft.md](docs/api/fft.md)). New errors E1005, E1030, E1031, E1032. New in the
   crates: `lohuwika_math::fft`, `measure::{Fft, Spectrum, Bin}`, `Simulation::ffts`
   (LoHuWiKa#060). (Y)
+- `lohuwika calc wire`, `awg`, `shunt`, `ripple`, `decap`: cable cross-section by voltage drop, AWG
+  conversion, shunt, ripple of a buck converter, decoupling. New errors E1390, E1391, E1392
+  (LoHuWiKa#111). (Y)
 - `docs/TEST_PAIRS.md`: positive and negative test of every feature, command, option and code,
   checked in every test run (LoHuWiKa#003). (Z)
 - `lohuwika layout crossings`: crossings and near-collisions of straight connections between the
@@ -66,6 +85,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- Fast mode: amplitude and period of oscillators and resonators measured and tested, within 1 % of
+  the normal mode; table and advice on `tmax` in [docs/api/fast-mode.md](docs/api/fast-mode.md)
+  (LoHuWiKa#202). (Z)
 - Cleanup after 169, 170, 087, 088, 089, 220, 068, 224, 035, 160: no change in results. Faster:
   `layout crossings` with 4000 pads 14.992 s to 0.545 s, `layout dc --ipc-check` with 60 nets
   0.578 s to 0.264 s, `.meas` expressions without a division (LoHuWiKa#248). (Z)
