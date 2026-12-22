@@ -27,12 +27,25 @@ struct State {
     next: usize,
     /// Bytes per started run: expected, then real, 0 when written.
     held: Vec<u64>,
+    /// Their sum.
+    total: u64,
     /// Runs started and not written.
     open: usize,
     /// Most runs open at once (tests).
     most: usize,
     /// Expected bytes of a result; `None`: not known yet.
     expected: Option<u64>,
+}
+
+impl State {
+    /// Run `k` holds `bytes` now.
+    fn hold(&mut self, k: usize, bytes: u64) {
+        self.total = self
+            .total
+            .saturating_sub(self.held[k])
+            .saturating_add(bytes);
+        self.held[k] = bytes;
+    }
 }
 
 impl Room {
@@ -60,9 +73,8 @@ impl Room {
             if s.next >= self.n {
                 return None;
             }
-            let held: u64 = s.held.iter().sum();
             let fits = s.expected.is_some_and(|e| {
-                ram_budget(self.max_ram).map_or(true, |b| held.saturating_add(e) <= b)
+                ram_budget(self.max_ram).map_or(true, |b| s.total.saturating_add(e) <= b)
             });
             if s.open == 0 || fits {
                 let k = s.next;
@@ -70,7 +82,8 @@ impl Room {
                 s.open += 1;
                 s.most = s.most.max(s.open);
                 let expected = s.expected.unwrap_or(0);
-                s.held.push(expected);
+                s.held.push(0);
+                s.hold(k, expected);
                 return Some(k);
             }
             s = self.changed.wait(s).unwrap_or_else(PoisonError::into_inner);
@@ -90,7 +103,7 @@ impl Room {
     /// run that failed.
     pub(crate) fn ended(&self, k: usize, bytes: u64, most: Option<u64>) {
         let mut s = self.lock();
-        s.held[k] = bytes;
+        s.hold(k, bytes);
         s.expected = match (most, s.expected) {
             (Some(m), e) => Some(m.max(e.unwrap_or(0))),
             (None, None) if self.max_ram.is_none() => Some(0),
@@ -102,7 +115,7 @@ impl Room {
     /// The result of run `k` is written.
     pub(crate) fn written(&self, k: usize) {
         let mut s = self.lock();
-        s.held[k] = 0;
+        s.hold(k, 0);
         s.open -= 1;
         self.changed.notify_all();
     }

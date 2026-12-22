@@ -429,12 +429,9 @@ impl Runs<'_> {
             print_warnings(&mut d.text, "", &warning);
             match measured {
                 Ok(m) => {
+                    m.time(begin, &mut d.timing);
                     d.outcomes = m.outcomes;
                     d.exceeded(m.violations.as_deref());
-                    d.timing.plan = m.ran.plan;
-                    d.timing.fallback = m.ran.fallback;
-                    d.timing.samples = m.rows;
-                    d.timing.counters(&m.ran.result);
                     m.table
                 }
                 Err(record_cmd::Failed::Refused((code, _), line)) => {

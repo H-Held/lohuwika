@@ -60,6 +60,23 @@ impl Ratings {
     }
 }
 
+/// Give every solver row `time, node voltages without ground, currents` of a finished run to
+/// `take`: the rows of `table`, or else the samples of `result`.
+pub(crate) fn each_row(table: Option<&Table>, result: &SimResult, mut take: impl FnMut(&[f64])) {
+    if let Some(table) = table {
+        table.rows().for_each(|row| take(&row));
+        return;
+    }
+    let mut row = Vec::new();
+    for s in &result.samples {
+        row.clear();
+        row.push(s.time);
+        row.extend_from_slice(&s.volts[1..]);
+        row.extend_from_slice(&s.amps);
+        take(&row);
+    }
+}
+
 /// Violations of a finished run: the rows of `table`, or else the samples of `result`.
 pub(crate) fn found(
     check: Option<RatingCheck<'_>>,
@@ -67,18 +84,7 @@ pub(crate) fn found(
     result: &SimResult,
 ) -> Option<Vec<Violation>> {
     let mut check = check?;
-    if let Some(table) = table {
-        table.rows().for_each(|row| check.row(&row));
-    } else {
-        let mut row = Vec::new();
-        for s in &result.samples {
-            row.clear();
-            row.push(s.time);
-            row.extend_from_slice(&s.volts[1..]);
-            row.extend_from_slice(&s.amps);
-            check.row(&row);
-        }
-    }
+    each_row(table, result, |row| check.row(row));
     Some(check.finish())
 }
 

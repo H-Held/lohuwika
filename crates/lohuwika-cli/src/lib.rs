@@ -813,6 +813,22 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             .or_else(|| cache::read_sidecar(&netlist).ok().and_then(|s| s.max_ram))
             .flatten()
     };
+    let runs = |vary| step_cmd::Runs {
+        netlist: &netlist,
+        vary,
+        opt: &opt,
+        max_steps,
+        libraries: &libraries,
+        save: &save,
+        output: &output,
+        format,
+        choice,
+        ratings,
+        jobs,
+        threads,
+        max_ram: step_ram(),
+        timing: show_timing,
+    };
     if mc.is_some() || wc {
         let what = if wc { "--wc" } else { "--mc" };
         if let Some(option) = conflict {
@@ -847,27 +863,12 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             ),
             None => step_cmd::Method::WorstCase,
         };
-        let steps = step_cmd::Runs {
-            netlist: &netlist,
-            vary: step_cmd::Vary::Elements {
-                flat: &flat,
-                tol: &tol,
-                method,
-            },
-            opt: &opt,
-            max_steps,
-            libraries: &libraries,
-            save: &save,
-            output: &output,
-            format,
-            choice,
-            ratings,
-            jobs,
-            threads,
-            max_ram: step_ram(),
-            timing: show_timing,
+        let vary = step_cmd::Vary::Elements {
+            flat: &flat,
+            tol: &tol,
+            method,
         };
-        return step_cmd::run(&steps, out, err).code;
+        return step_cmd::run(&runs(vary), out, err).code;
     }
     // LoHuWiKa#062: `.step` in the netlist file. Only files that name it are read twice.
     let stepped = std::fs::read(&netlist)
@@ -896,26 +897,11 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             if deck.lines.iter().any(word) {
                 fft_cmd::not_with(".step", err);
             }
-            let steps = step_cmd::Runs {
-                netlist: &netlist,
-                vary: step_cmd::Vary::Params {
-                    deck: &deck,
-                    sweep: &sweep,
-                },
-                opt: &opt,
-                max_steps,
-                libraries: &libraries,
-                save: &save,
-                output: &output,
-                format,
-                choice,
-                ratings,
-                jobs,
-                threads,
-                max_ram: step_ram(),
-                timing: show_timing,
+            let vary = step_cmd::Vary::Params {
+                deck: &deck,
+                sweep: &sweep,
             };
-            return step_cmd::run(&steps, out, err).code;
+            return step_cmd::run(&runs(vary), out, err).code;
         }
     }
     let started = Instant::now();
@@ -981,6 +967,33 @@ pub(crate) struct FastMode {
     pub asked: Option<u8>,
     /// Level of the result: lower after a Newton failure, `None` on the general solver.
     pub used: Option<u8>,
+}
+
+impl FastMode {
+    /// The run ended at level `used` (`None`: normal mode); a notice when it is another one than
+    /// asked for (LoHuWiKa#164).
+    pub(crate) fn ran(&mut self, used: Option<u8>, fallback: Option<&str>, err: &mut dyn Write) {
+        if self.asked.is_none() || used == self.used {
+            return;
+        }
+        self.used = used;
+        let _ = match (used, fallback) {
+            (Some(level), _) => writeln!(
+                err,
+                "notice: fast mode: Newton iteration failed, result computed at level {level}"
+            ),
+            (None, None) => writeln!(
+                err,
+                "notice: fast mode off: Newton iteration failed at every level, result computed \
+                 in normal mode"
+            ),
+            (None, Some(why)) => writeln!(
+                err,
+                "notice: fast mode off: the general solver ({why}) has no guard against \
+                 drifting oscillations, result computed in normal mode"
+            ),
+        };
+    }
 }
 
 /// Outcome of one `run`: exit code, measurements, errors with their codes (report files).
@@ -1095,26 +1108,6 @@ pub(crate) fn simulation_failed(
     let text = format!("simulation failed: {}", e.message());
     let _ = writeln!(err, "{netlist}: error: {text}");
     RunOutcome::error(report::RUN, text)
-}
-
-/// Notice when a fast run ended at another level than asked for (LoHuWiKa#164).
-fn fast_changed(err: &mut dyn Write, used: Option<u8>, fallback: Option<&str>) {
-    let _ = match (used, fallback) {
-        (Some(level), _) => writeln!(
-            err,
-            "notice: fast mode: Newton iteration failed, result computed at level {level}"
-        ),
-        (None, None) => writeln!(
-            err,
-            "notice: fast mode off: Newton iteration failed at every level, result computed \
-             in normal mode"
-        ),
-        (None, Some(why)) => writeln!(
-            err,
-            "notice: fast mode off: the general solver ({why}) has no guard against \
-             drifting oscillations, result computed in normal mode"
-        ),
-    };
 }
 
 /// Print the engine warnings (one per line of `warnings`) as `<prefix>warning: <text>`.
@@ -1369,15 +1362,8 @@ fn simulate(
             }
             Err(record_cmd::Failed::Run(e)) => return simulation_failed(err, netlist, &e),
         };
-        if mode.asked.is_some() && m.ran.fast != mode.used {
-            fast_changed(err, m.ran.fast, m.ran.fallback);
-            mode.used = m.ran.fast;
-        }
-        timing.plan = m.ran.plan;
-        timing.solve = begin.elapsed().saturating_sub(m.ran.plan);
-        timing.samples = m.rows;
-        timing.fallback = m.ran.fallback;
-        timing.spilled = m.table.as_ref().map_or(0, Table::spilled_bytes);
+        mode.ran(m.ran.fast, m.ran.fallback, err);
+        m.time(begin, timing);
         table = m.table;
         seen = Some((m.outcomes, m.violations));
         m.ran.result
@@ -1440,10 +1426,7 @@ fn simulate(
                         file_extra = Some(cache::extra(key, &path, &t, &warning, solve));
                     }
                 }
-                if mode.asked.is_some() && t.fast != mode.used {
-                    fast_changed(err, t.fast, t.fallback);
-                    mode.used = t.fast;
-                }
+                mode.ran(t.fast, t.fallback, err);
                 timing.plan = t.plan;
                 timing.solve = begin.elapsed().saturating_sub(t.plan);
                 timing.samples = t.len();
