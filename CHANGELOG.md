@@ -17,6 +17,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `generic_ldo_regulator`, `generic_nmos` and `generic_diode`. New errors E1471, E1472. New in
   the crates: `LimitCheck`, `PartDef::limits`
   ([docs/api/ratings.md](docs/api/ratings.md#limits-a-part-declares), LoHuWiKa#177). (Y)
+- `generic_opamp` 0.2.0: features `slew_limit` (`slew_rate`) and `current_limit` (`i_out_max`), both off
+  by default ([docs/api/library.md](docs/api/library.md#operational-amplifier), LoHuWiKa#217). (Y)
 - `lohuwika run --report html <file>`: one page with result, checks, ratings, curves and netlist, to
   open offline ([docs/api/report.md](docs/api/report.md#html-page)). `--report-signals <list>` chooses
   the curves. New error E1015. New in the crates: `Simulation::signal`, `measure::Signal`
@@ -33,8 +35,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   and time. Option `--ratings warn|strict|off`, `strict` gives exit 3. New errors E1090, E1091.
   Library format 0.2; files with 0.1 stay valid. New in the crates: `Circuit::rate_device`,
   `Circuit::rate_part`, `RatingCheck`, `PartDef::ratings` (LoHuWiKa#070). (Y)
-- `generic_opamp` 0.2.0: features `slew_limit` (`slew_rate`) and `current_limit` (`i_out_max`), both off
-  by default ([docs/api/library.md](docs/api/library.md#operational-amplifier), LoHuWiKa#217). (Y)
 - Transient tests against exact Laplace solutions of nine linear circuits, with a derived error
   bound ([docs/TESTING.md](docs/TESTING.md#exact-solutions), LoHuWiKa#082). (Z)
 - `lohuwika calc wire`, `awg`, `shunt`, `ripple`, `decap`: cable cross-section by voltage drop, AWG
