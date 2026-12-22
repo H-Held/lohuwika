@@ -7,6 +7,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `docs/TEST_PAIRS.md`: positive and negative test of every feature, command, option and code,
+  checked in every test run (LoHuWiKa#003). (Z)
 - `lohuwika layout crossings`: crossings and near-collisions of straight connections between the
   pads, to compare placements. New error E0730 (LoHuWiKa#035). (Y)
 - `lohuwika layout dc --ipc-check [--delta-t <K>] [--strict]`: every track width against

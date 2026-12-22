@@ -150,3 +150,4 @@
 | 224 | Transient: step collapse with opamp, 2.5 uH and 50 nF | done | 2026-12-22 | dev | [SUMMARY](224-step-collapse-opamp-lc/SUMMARY.md) |
 | 035 | Layout tool: "Mikado" crossings of straight connections | done | 2026-12-22 | dev | [SUMMARY](035-layout-crossings/SUMMARY.md) |
 | 160 | Transient: PWM into an inductive LED line stops with a step collapse | done | 2026-12-22 | dev | [SUMMARY](160-pwm-inductive-load-step-collapse/SUMMARY.md) |
+| 003 | Find and add missing positive or negative tests | done | 2026-12-22 | dev | [SUMMARY](003-test-pairs/SUMMARY.md) |
