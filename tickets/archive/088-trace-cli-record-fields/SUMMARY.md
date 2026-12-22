@@ -18,7 +18,7 @@
 | `cargo test -p lohuwika-cli --lib --test trace_cli --test layout_cli` | 58, 9, 16 passed; 0 failed |
 | new tests with the old functions | all 3 fail |
 | CI on `fefee7a` (full run: Linux, Windows, cargo deny) | pass |
-| full local run after the merge of `dev` (release, no LTO, without the 4 browser tests of `field.rs`, which CI runs) | 1874 passed 0 failed 16 ignored |
+| full local run after the merge of `dev` (release, no LTO, without the 4 browser tests of `field.rs`, which CI runs) | 1907 passed 0 failed 16 ignored |
 
 eval.md: C1 to C5 pass.
 
