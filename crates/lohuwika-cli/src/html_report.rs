@@ -265,6 +265,9 @@ impl Page {
             ("abstol", num(Some(s.abs_tol))),
             ("method", method.to_owned()),
         ];
+        if simulation.dc.is_some() {
+            self.settings[0].1 = "DC sweep".to_owned();
+        }
         if simulation.transient {
             self.settings[0].1 = "transient".to_owned();
             let times = [

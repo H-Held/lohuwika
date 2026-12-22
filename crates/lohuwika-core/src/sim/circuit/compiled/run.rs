@@ -9,13 +9,14 @@ use super::lu::{ITER, PREP, STEP};
 use super::team::{Frame, Job, Part, Places, Team};
 use super::{Check, Compiled, Formula, Probe, Stop, CA, GOP};
 use crate::error::Error;
-use crate::sim::circuit::device::NEWTON_STEP_LIMIT;
+use crate::sim::circuit::device::{Device, Kind, NEWTON_STEP_LIMIT};
+use crate::sim::circuit::pin_current::Solved;
 use crate::sim::circuit::transient::{
-    behaviour, doubtful, eval_with_gradient, partial, refuted, smax as max, smin as min,
-    start_solution, Rows, Scratch, Storage, NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP,
-    OP_LEAK, OP_NEWTON_MAX, OP_RETRIES, OP_STEP_MIN, TINY_LEAVE,
+    behaviour, branch_unknowns, doubtful, eval_with_gradient, partial, refuted, smax as max,
+    smin as min, start_solution, Controls, Rows, Scratch, Storage, NO_OPERATING_POINT,
+    OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK, OP_NEWTON_MAX, OP_RETRIES, OP_STEP_MIN, TINY_LEAVE,
 };
-use crate::sim::circuit::{Method, SimResult, Waveform, NORMAL_REL_TOL};
+use crate::sim::circuit::{Circuit, Method, SimResult, Waveform, NORMAL_REL_TOL};
 use crate::sim::linear_solver::{LinearBackend, LinearSolver};
 use crate::sim::sparse_lu::PIVOT_MIN;
 use std::time::Instant;
@@ -75,6 +76,8 @@ struct State {
     cap_current: Vec<f64>,
     charge: Vec<f64>,
     charge_current: Vec<f64>,
+    /// Pin currents ([`crate::sim::circuit::Circuit::probe_terminals`]).
+    pins: Vec<f64>,
     on: Vec<bool>,
     /// Per gate driver: sensed input level, time and level of the next output change.
     sensed: Vec<bool>,
@@ -262,6 +265,37 @@ struct Sim<'a> {
     /// As `Engine::tiny` and `Engine::storage` of the general solver.
     tiny: bool,
     storage: Storage,
+    /// Only with pin currents.
+    pins: Option<Slots>,
+}
+
+/// Where the general description of a device is in the vectors of this solver.
+struct Slots {
+    /// Unknown of the branch current per device.
+    branch: Vec<usize>,
+    /// Number of a capacitor or switch among its kind, per device.
+    local: Vec<usize>,
+}
+
+impl Slots {
+    fn of(c: &Circuit) -> Self {
+        let (mut caps, mut switches) = (0, 0);
+        let mut next = |d: &Device| {
+            // A gate driver has two switches.
+            let (count, n) = match d.kind() {
+                Kind::C => (&mut caps, 1),
+                Kind::Sw => (&mut switches, 1),
+                Kind::Drv => (&mut switches, 2),
+                _ => return 0,
+            };
+            *count += n;
+            *count - n
+        };
+        Self {
+            local: c.devices.iter().map(&mut next).collect(),
+            branch: branch_unknowns(c),
+        }
+    }
 }
 
 /// Derivatives and companion current of a behavioural source at `x` (ground first).
@@ -331,6 +365,7 @@ impl<'a> Sim<'a> {
             noted: vec![false; c.inductors.len()],
             tiny: false,
             storage: Storage::of(c.circuit),
+            pins: (!c.circuit.pins.is_empty()).then(|| Slots::of(c.circuit)),
             c,
         }
     }
@@ -497,7 +532,7 @@ impl<'a> Sim<'a> {
                 return self.failed(Failure::Singular);
             }
             self.guess[1..].copy_from_slice(&self.c.memory[at_x..at_x + n]);
-            return self.accepted(input, h, ca, trap, out);
+            return self.accepted(input, h, (ca, trap), out, frozen);
         }
         let limit = if frozen {
             OP_NEWTON_MAX
@@ -555,7 +590,7 @@ impl<'a> Sim<'a> {
             }
             std::mem::swap(&mut self.guess, &mut self.solved);
             if done {
-                return self.accepted(input, h, ca, trap, out);
+                return self.accepted(input, h, (ca, trap), out, frozen);
             }
         }
         self.failed(Failure::Newton)
@@ -568,8 +603,42 @@ impl<'a> Sim<'a> {
     }
 
     /// [`Sim::accept`]; a refused solution is [`Failure::Source`].
-    fn accepted(&mut self, input: &State, h: f64, ca: f64, trap: f64, out: &mut State) -> bool {
-        self.accept(input, h, ca, trap, out) || self.failed(Failure::Source)
+    fn accepted(
+        &mut self,
+        input: &State,
+        h: f64,
+        (ca, trap): (f64, f64),
+        out: &mut State,
+        frozen: bool,
+    ) -> bool {
+        if !self.accept(input, h, ca, trap, out) {
+            return self.failed(Failure::Source);
+        }
+        if let Some(places) = &self.pins {
+            let solved = Solved {
+                ctl: Controls {
+                    branch: &places.branch,
+                    drivers: &[],
+                    drives: &[],
+                    past: None,
+                },
+                // The guess of the last iteration.
+                guess: &if self.c.nonlinear {
+                    &self.solved
+                } else {
+                    &out.x
+                }[1..],
+                x: &out.x[1..],
+                t: if frozen { 0.0 } else { out.t },
+                on: &|k| input.on[places.local[k]],
+                cap: &|k| out.cap_current[places.local[k]],
+                charge: &|n, q| ca * (q - input.charge[n]) - trap * input.charge_current[n],
+                rate: ca,
+                exact: true,
+            };
+            solved.pins(self.c.circuit, &mut self.scratch, &mut out.pins);
+        }
+        true
     }
 
     /// Damped solution of iteration `it` into `solved`; `true` if converged. As ngspice
@@ -755,6 +824,7 @@ impl<'a> Sim<'a> {
         state.x2.copy_from_slice(&op.x);
         state.charge.copy_from_slice(&op.charge);
         state.on.copy_from_slice(&op.on);
+        state.pins.copy_from_slice(&op.pins);
         state.restart = true;
         true
     }
@@ -857,7 +927,8 @@ impl<'a> Sim<'a> {
             Probe::Unknown(k) => s.x[k],
             Probe::Led(a, k, curve) => curve.amps(s.x[a] - s.x[k]),
         }));
-        (rows.sink)(&rows.row);
+        rows.row.extend_from_slice(&s.pins);
+        rows.done = (rows.sink)(&rows.row);
     }
 
     /// Largest scaled difference to the quadratic extrapolation over the last three points.
@@ -979,6 +1050,7 @@ impl<'a> Sim<'a> {
             cap_current: vec![0.0; self.c.caps.len()],
             charge: self.c.devices.charges.q.clone(),
             charge_current: vec![0.0; self.c.charges],
+            pins: vec![0.0; self.c.circuit.pins.len()],
             on: self.c.switches.iter().map(|s| s.initial).collect(),
             sensed: vec![false; self.c.drivers.len()],
             pending: vec![(f64::INFINITY, false); self.c.drivers.len()],
@@ -1006,7 +1078,8 @@ impl<'a> Sim<'a> {
             if !found {
                 // The general solver also searches with other pivots and derivatives.
                 let general = start_solution(self.c.circuit, cfg).map_err(Stop::Failed)?;
-                if let Some(x) = &general {
+                if let Some((x, pins)) = &general {
+                    s.pins.copy_from_slice(pins);
                     s.x[1..].copy_from_slice(x);
                     s.x2[1..].copy_from_slice(x);
                     self.c.devices.charge(&s.x);
@@ -1025,7 +1098,7 @@ impl<'a> Sim<'a> {
         let mut h = max_step;
         let mut count = 0_u64;
         let max_steps = cfg.step_limit();
-        while s.t < stop - 1e-14 {
+        while s.t < stop - 1e-14 && !rows.done {
             self.choose_cores();
             count += 1;
             if count > max_steps {

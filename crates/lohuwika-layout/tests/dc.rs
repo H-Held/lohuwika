@@ -339,7 +339,9 @@ fn via_board(with_via: bool) -> Board {
     };
     let pad = |r: &str, x: f64, l: &str| Footprint {
         reference: r.into(),
+        value: String::new(),
         lib_id: String::new(),
+        net_ties: Vec::new(),
         pos: (x, 5.0),
         rotation: 0.0,
         side: Side::Front,

@@ -48,8 +48,8 @@ struct Frame {
     scope: usize,
     /// Instance path, empty at top level.
     path: String,
-    /// Port name -> connected net (already flattened).
-    ports: BTreeMap<String, String>,
+    /// Port name -> connected net (already flattened) and number of the pin.
+    ports: BTreeMap<String, (String, usize)>,
     /// Parameter level (index into the parameter arena).
     params: usize,
     /// Calling instance level.
@@ -63,14 +63,19 @@ fn node_name(f: &Frame, n: &str) -> String {
     if n == "0" {
         return n.to_owned();
     }
-    if let Some(p) = f.ports.get(n) {
-        return p.clone();
+    if let Some((net, _)) = f.ports.get(n) {
+        return net.clone();
     }
     if f.path.is_empty() {
         n.to_owned()
     } else {
         format!("{}.{n}", f.path)
     }
+}
+
+/// Pin of the instance of frame `f` that its local node `n` is.
+fn pin_of(f: &Frame, n: &str) -> Option<usize> {
+    f.ports.get(n).filter(|_| n != "0").map(|&(_, pin)| pin)
 }
 
 /// Flattened device name (ngspice form `r.xk6.r01`) of local device `n` in frame `f`.
@@ -102,6 +107,7 @@ fn directive_known(d: &str) -> bool {
             | ".temp"
             | ".nodeset"
             | ".op"
+            | ".dc"
             | ".meas"
             | ".measure"
             | ".check"
@@ -138,11 +144,11 @@ fn keyed_expression(text: &str, offset: usize) -> Option<(String, String)> {
     Some((key, expr.to_owned()))
 }
 
-/// Index of the expression of signals in `.meas tran <name> <function> {...}` (LoHuWiKa#220).
+/// Index of the expression of signals in `.meas tran|dc <name> <function> {...}` (LoHuWiKa#220).
 /// Every other `{...}` of a directive is a number.
 fn measured_expression(tokens: &[String]) -> Option<usize> {
     let word = |k: usize| tokens.get(k).map_or("", String::as_str);
-    let measures = matches!(word(0), ".meas" | ".measure") && word(1) == "tran";
+    let measures = matches!(word(0), ".meas" | ".measure") && matches!(word(1), "tran" | "dc");
     let takes = matches!(
         word(3),
         "max" | "min" | "avg" | "rms" | "pp" | "integ" | "find"
@@ -412,10 +418,14 @@ impl Flattener {
                 node: Some(Box::new(move |n: &str| node_name(f, n))),
                 device: Some(Box::new(move |n: &str| device_name(f, n))),
                 constant_only: false,
+                laplace: e.expr_key == "laplace",
             };
-            parse_expression(text)
-                .and_then(|x| resolve(&x, &r))
-                .and_then(|x| fold(&x))
+            let resolved = parse_expression(text).and_then(|x| resolve(&x, &r));
+            if r.laplace {
+                resolved // an error names the term as written
+            } else {
+                resolved.and_then(|x| fold(&x))
+            }
         };
         match res {
             Ok(x) => e.expr = Some(x),
@@ -460,6 +470,7 @@ impl Flattener {
     ) {
         for t in tok.iter().skip(1).take(n) {
             e.nodes.push(node_name(f, t));
+            e.pins.push(pin_of(f, t));
         }
         if tok.len() <= n {
             let name = e.name.clone();
@@ -518,6 +529,7 @@ impl Flattener {
             path: f.path.clone(),
             local_name: local.to_owned(),
             nodes: Vec::new(),
+            pins: Vec::new(),
             model: String::new(),
             refs: Vec::new(),
             args: Vec::new(),
@@ -551,6 +563,9 @@ impl Flattener {
                 if matches!(kw, "value" | "vol" | "cur") {
                     self.nodes(f, &mut e, &tok, 2, loc);
                     self.keyed(f, &mut e, &l.text, 3, loc);
+                } else if tok.get(5) == Some(&"laplace") {
+                    self.nodes(f, &mut e, &tok, 4, loc);
+                    self.keyed(f, &mut e, &l.text, 5, loc);
                 } else if matches!(kw, "poly" | "table" | "laplace" | "freq") {
                     self.nodes(f, &mut e, &tok, 2, loc);
                     self.store_args(f, &mut e, &tok, 3, loc);
@@ -560,7 +575,12 @@ impl Flattener {
                         &name,
                         format!("{kind} {kw}"),
                         ReportKind::Unsupported,
-                        "form not supported".to_owned(),
+                        if kw == "laplace" {
+                            "laplace needs four nets: <out+> <out-> <in+> <in-> laplace=<expr>"
+                        } else {
+                            "form not supported"
+                        }
+                        .to_owned(),
                     );
                 } else {
                     self.nodes(f, &mut e, &tok, 4, loc);
@@ -732,6 +752,7 @@ impl Flattener {
             name: iname.to_owned(),
             part: w[w.len() - 1].to_owned(),
             nodes: w[1..w.len() - 1].iter().map(|n| node_name(f, n)).collect(),
+            pins: w[1..w.len() - 1].iter().map(|n| pin_of(f, n)).collect(),
             params,
             features,
             loc: l.loc.clone(),
@@ -813,9 +834,12 @@ impl Flattener {
                 "duplicate instance name after flattening".to_owned(),
             );
         }
+        self.out.pins.add_instance(&iname);
         let mut ports = BTreeMap::new();
         for (k, p) in def.ports.iter().enumerate() {
-            ports.insert(p.clone(), node_name(f, w[k + 1]));
+            let (net, outer) = (node_name(f, w[k + 1]), pin_of(f, w[k + 1]));
+            let pin = self.out.pins.add(&iname, p, &net, outer);
+            ports.insert(p.clone(), (net, pin));
         }
         let nf = Rc::new(Frame {
             scope: def.body,

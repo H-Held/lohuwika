@@ -125,7 +125,7 @@ need no task. V28c was replaced by V39.
 | RST-04 | Engine, SPICE import and CLI in Rust, same results and speed (phase R3), C++ removed (phase R4) | 0 | done | RST-02, RST-03 | Rust plan |
 | RST-05 | Continue with the tasks below in Rust (phase R5) | 0 | open | RST-04 | Rust plan |
 | LIB-01 | Engine instantiates library parts and runs their reference tests | 2 | done | - | roadmap |
-| LIB-02 | Loads, state machines and noise sources in the engine | 2 | open | LIB-01 | roadmap |
+| LIB-02 | Loads, state machines and noise sources in the engine | 2 | in progress | LIB-01 | roadmap |
 | LIB-03 | Pin-pair limits and derating in the part format | 1 | in progress | - | V30a |
 | LIB-04 | Connector and cable part kinds | 1 | open | - | V38, V39 |
 | LIB-05 | Generic loads: lamp, pump, hub/PMSM/induction motors, solenoid, heater | 2 | open | LIB-01, LIB-02 | catalogue plan |
@@ -144,7 +144,7 @@ need no task. V28c was replaced by V39.
 | ENG-09 | Event-driven logic gates | 3 | open | - | V15 |
 | ENG-10 | Event location in behavioural sources | 3 | open | - | V29, V33 |
 | ENG-11 | Stepwise engine (`advance_to`, snapshot, restore) | 3 | done | ENG-10 | F3 |
-| ENG-12 | Steady-state detection | 3 | open | - | V20a |
+| ENG-12 | Steady-state detection | 3 | done | - | V20a |
 | ENG-13 | Periodic steady state by shooting | 3 | open | ENG-11 | V20 |
 | ENG-14 | Period cache | 3 | open | ENG-11, ENG-13 | V19 |
 | ENG-15 | Voltage and current limits per part, violation counting | 3 | in progress | LIB-03 | V30a |

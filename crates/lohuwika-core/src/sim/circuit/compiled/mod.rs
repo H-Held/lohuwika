@@ -300,6 +300,7 @@ fn unsupported(c: &Circuit, cfg: &Settings) -> Option<&'static str> {
         (cfg.reuse_jacobian || cfg.lte_chgtol > 0.0, "solver option"),
         (!cfg.steplog.is_empty(), "step log"),
         (!c.drivers.is_empty(), "pin drivers"),
+        (!c.monitors.is_empty(), "part with registers"),
     ];
     checks.iter().find(|c| c.0).map(|c| c.1)
 }
@@ -376,6 +377,9 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
         let s = slot as Slot;
         if d.drive.is_some() {
             return no("driven source");
+        }
+        if d.delay.is_some() {
+            return no("delayed source");
         }
         match d.kind() {
             Kind::R => st.conduct(d.a, d.b, 0, 1.0 / d.v),

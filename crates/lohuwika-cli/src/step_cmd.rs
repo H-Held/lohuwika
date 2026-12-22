@@ -316,7 +316,7 @@ impl Runs<'_> {
             }
             Vary::Elements { flat, tol, .. } => tol.apply(flat, values),
         };
-        match library {
+        let mut simulation = match library {
             None => build_simulation(&flat, self.opt).map_err(|e| {
                 let mut errors = Vec::new();
                 for diag in e.diagnostics() {
@@ -326,7 +326,9 @@ impl Runs<'_> {
                 RunOutcome::failed(errors)
             }),
             Some(lib) => parts_cmd::from_flat(&flat, lib, self.opt, text),
-        }
+        }?;
+        crate::add_pin_currents(&mut simulation, self.save, text)?;
+        Ok(simulation)
     }
 
     /// Usage error when `--record checks` or `--window` does not fit the first run
