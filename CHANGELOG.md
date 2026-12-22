@@ -162,6 +162,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- CI action: report name of a netlist without extension in a folder with a dot (`tests/a.b/net`
+  gives `net.*`, before: `a.*` or a wrong "two netlists named" error) (LoHuWiKa#093). (Z)
+- `lohuwika layout dc` and `field`: a via inside a pad (via in pad, thermal vias) joins its
+  layers; before, E0900 `no path from source`. The warning `cells have copper of two nets`
+  counts each cell once. New in the crate: `dc::Solution::via_current` (LoHuWiKa#090). (Z)
 - `--cache`: the time compared with `cache_min_seconds` is the simulation alone. Before, a slow
   lookup counted too and a short run was stored (LoHuWiKa#228). (Z)
 - `lohuwika run --cosim`: system texts in the errors E1020 and E1028 are one line; German

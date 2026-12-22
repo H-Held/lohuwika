@@ -143,8 +143,10 @@ pub struct Raster {
     pub group: Vec<u32>,
     /// Net names; `""` = copper without net.
     pub nets: Vec<String>,
-    /// Cells that got copper of two nets (the later item wins).
+    /// Cells that got copper of two or more nets (the later item wins).
     pub conflicts: usize,
+    /// Cells counted in `conflicts`.
+    in_conflict: Vec<bool>,
 }
 
 impl Raster {
@@ -156,6 +158,7 @@ impl Raster {
             group: vec![NONE; n],
             nets: Vec::new(),
             conflicts: 0,
+            in_conflict: vec![false; n],
         }
     }
 
@@ -171,7 +174,8 @@ impl Raster {
     }
 
     fn set(&mut self, c: usize, net: u32, group: u32) {
-        if self.net[c] != NONE && self.net[c] != net {
+        if self.net[c] != NONE && self.net[c] != net && !self.in_conflict[c] {
+            self.in_conflict[c] = true;
             self.conflicts += 1;
         }
         self.net[c] = net;
