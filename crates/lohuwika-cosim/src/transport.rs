@@ -7,6 +7,7 @@ use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
+use crate::error::io_text;
 use crate::value::{from_cbor, from_json, to_cbor, to_json, Value};
 
 /// Largest payload or line, bytes (DRAFT 3.1, 3.2).
@@ -270,7 +271,7 @@ impl Wire {
         };
         self.stream
             .set_read_timeout(wait)
-            .map_err(|e| ReadError::Io(e.to_string()))?;
+            .map_err(|e| ReadError::Io(io_text(&e)))?;
         match self.stream.read(chunk) {
             Ok(0) => Err(ReadError::Closed(frame_start.is_some())),
             Ok(k) => {
@@ -290,7 +291,7 @@ impl Wire {
             {
                 Ok(())
             }
-            Err(e) => Err(ReadError::Io(e.to_string())),
+            Err(e) => Err(ReadError::Io(io_text(&e))),
         }
     }
 

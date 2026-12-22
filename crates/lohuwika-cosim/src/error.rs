@@ -31,3 +31,43 @@ impl std::fmt::Display for CosimError {
         write!(f, "error {}: {}", self.code, self.text)
     }
 }
+
+/// Text of `e` on one line: Windows breaks long texts itself, for example the German one of
+/// error 10053 (LoHuWiKa#244). A text without line break stays as it is.
+pub(crate) fn io_text(e: &std::io::Error) -> String {
+    let text = e.to_string();
+    if text.contains(['\r', '\n']) {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    } else {
+        text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::io_text;
+    use std::io::Error;
+
+    // 244 C1.
+    #[test]
+    fn io_text_puts_a_broken_text_on_one_line() {
+        let e = Error::other(
+            "Eine bestehende Verbindung wurde softwaregesteuert\r\ndurch den \
+             Hostcomputer abgebrochen. (os error 10053)",
+        );
+        assert_eq!(
+            io_text(&e),
+            "Eine bestehende Verbindung wurde softwaregesteuert durch den Hostcomputer \
+             abgebrochen. (os error 10053)"
+        );
+        assert_eq!(io_text(&Error::other("a \n\n b\n")), "a b");
+    }
+
+    // 244 C2 (negative): nothing to change.
+    #[test]
+    fn io_text_keeps_a_text_without_line_break() {
+        for text in ["Broken pipe (os error 32)", "two  spaces ", ""] {
+            assert_eq!(io_text(&Error::other(text)), text);
+        }
+    }
+}
