@@ -41,6 +41,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika calc shunt` | `cli/calc_sizing::c6_shunt` | `cli/calc_sizing::c5_c7_c11_values_must_be_positive` |
 | `lohuwika calc ripple` | `cli/calc_sizing::c8_ripple_and_inductance` | `cli/calc_sizing::c9_buck_only_lowers` |
 | `lohuwika calc decap` | `cli/calc_sizing::c10_decoupling` | `cli/calc_sizing::c5_c7_c11_values_must_be_positive` |
+| `lohuwika comm check` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c2_rate_outside_of_the_limit` |
 | `lohuwika trace stats` | `trace/stats::c6_repeats_error_loops_and_top_10` | `cli/trace_cli::c11_stats_skips_corrupt_lines` |
 | `lohuwika trace compare` | `cli/trace_cli::c7_compare_reports_and_exits_0` | `cli/trace_cli::c8_fail_above_exits_1_and_names_the_tool` |
 | `lohuwika --version` | `cli/version::c3_plain_version_unchanged` | `cli/version::c4_other_arguments_after_version_are_usage_errors` |
@@ -64,6 +65,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --record checks` | `cli/record_checks::c1_only_time_and_the_measured_signals` | `cli/record_checks::c2_c9_checks_without_a_measurement_is_e1071` |
 | `run --window` | `cli/record_checks::c3_window_cuts_rows_not_measurements` | `cli/record_checks::c4_bad_windows_are_e1072` |
 | `run --ratings` | `cli/ratings::c1_c4_power_above_the_limit_gives_a_row_and_exit_0` | `cli/ratings::option_needs_one_of_its_values` |
+| `run --strict` | `cli/comm_cmd::c7_violations_are_listed_and_the_exit_code_stays` | `cli/comm_cmd::c8_strict_ends_with_e0800` |
 | `run --fft-out` | `cli/fft::c4_the_spectrum_as_a_file` | `cli/fft::c10_a_file_without_a_spectrum` |
 | `run --thin` | `cli/compact_results::thinning_drops_rows_keeps_edges_and_tells_the_counts` | `cli/compact_results::bad_options_are_usage_errors` |
 | `run --cache` | `cli/cache::second_run_is_a_hit_with_the_same_output` | `cli/cache::changes_that_can_change_values_are_misses` |
@@ -97,6 +99,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `robust --parts` | `cli/robust::parts_limits_the_faults` | `cli/robust::c4_unknown_part_is_e1312` |
 | `robust --json` | `cli/robust::c7_json_is_valid_and_summary_printed` | `cli/robust::c8_schema_rejects_a_missing_required_field` |
 | `robust --threads` | `cli/robust::c10_json_is_the_same_for_1_and_8_threads` | `cli/robust::c11_zero_threads_is_e1314` |
+| `comm check --protocol` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
+| `comm check --mode` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
+| `comm check --tx-baud` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::wrong_command_lines` |
+| `comm check --rx-baud` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::wrong_command_lines` |
+| `comm check --config` | `cli/comm::c5_override_with_reason_and_notice` | `cli/comm::c6_wrong_overrides` |
+| `comm check --json` | `cli/comm::c5_override_with_reason_and_notice` | `cli/comm::c2_rate_outside_of_the_limit` |
 | `layout --config` | `layout/config_baseline::c4_default_config_next_to_the_board` | `layout/config_baseline::invalid_config_values` |
 | `layout --group` | `layout/config_baseline::c4_group_limits_the_entries` | `layout/config_baseline::c4_unknown_group` |
 | `layout --json` | `layout/info::c7_same_input_gives_byte_identical_json_equal_to_the_golden_file` | `layout/info::c8_unfixed_float_format_would_be_caught` |
@@ -286,6 +294,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0707 | `layout/config_baseline::c9_baseline_compare_after_moving_a_footprint` | `layout/config_baseline::broken_baseline_is_an_input_error` |
 | E0708 | `layout/config_baseline::c9_group_baseline_has_its_own_file` | `layout/config_baseline::baseline_that_cannot_be_written_is_e0708` |
 | E0730 | `layout/crossings::c7_c8_width_from_the_current` | `layout/crossings::c7_c8_width_from_the_current` |
+| E0800 | `cli/comm_cmd::c7_violations_are_listed_and_the_exit_code_stays` | `cli/comm_cmd::c8_strict_ends_with_e0800` |
+| E0801 | `cli/comm::c5_override_with_reason_and_notice` | `cli/comm::c6_wrong_overrides` |
+| E0802 | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
+| E0803 | `core/comm::violations_have_time_link_and_value_and_restore_removes_them` | `core/comm::wrong_rates_and_calls_are_errors_and_keep_nothing` |
 | E0900 | `layout/dc::c3_current_is_conserved` | `layout/dc::c8_source_without_sink_is_e0900` |
 | E0901 | `layout/dc::c1_strip_resistance_equals_rho_l_over_wt` | `layout/dc::c9_too_fine_grid_is_e0901` |
 | E0902 | `layout/dc::c3_current_is_conserved` | `layout/dc::e0902_solver_limit` |

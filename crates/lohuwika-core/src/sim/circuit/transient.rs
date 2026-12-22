@@ -1609,7 +1609,10 @@ fn settle_op_switches(
 pub(crate) enum OpRun {
     /// Converged: `samples[0]` of the result holds the operating point; `direct` tells
     /// whether a plain Newton solve converged too (no aid needed).
-    Converged { result: SimResult, direct: bool },
+    Converged {
+        result: Box<SimResult>,
+        direct: bool,
+    },
     /// Newton did not converge: largest scaled update and its unknown (node index from 0
     /// without ground, then branch currents).
     NotConverged { residual: f64, unknown: usize },
@@ -1645,7 +1648,10 @@ pub(crate) fn operating_point(circuit: &Circuit, cfg: &Settings) -> Result<OpRun
     match find_operating_point(&mut engine, &mut state, &mut result)? {
         Ok(()) => {
             record(circuit, &branch, &state, &mut result, None);
-            Ok(OpRun::Converged { result, direct })
+            Ok(OpRun::Converged {
+                result: Box::new(result),
+                direct,
+            })
         }
         Err(e) => match engine.newton_failure {
             Some((residual, unknown)) => Ok(OpRun::NotConverged { residual, unknown }),
@@ -1790,6 +1796,8 @@ pub(super) struct RunState {
     stops: Vec<f64>,
     /// Samples recorded up to this point.
     samples: usize,
+    /// Link violations up to this point.
+    link_violations: usize,
     switch_events: u32,
     accepted: u32,
     rejected: u32,
@@ -1936,6 +1944,11 @@ impl<'a> Run<'a> {
         &self.result
     }
 
+    /// Keep a violation of a communication link.
+    pub(super) fn add_link_violation(&mut self, v: crate::comm::LinkViolation) {
+        self.result.link_violations.push(v);
+    }
+
     /// Take the result out of the run.
     pub(super) fn into_result(self) -> SimResult {
         self.result
@@ -1981,6 +1994,7 @@ impl<'a> Run<'a> {
             settling: self.settling,
             stops: self.stops.clone(),
             samples: r.samples.len(),
+            link_violations: r.link_violations.len(),
             switch_events: r.switch_events,
             accepted: r.accepted,
             rejected: r.rejected,
@@ -2009,6 +2023,7 @@ impl<'a> Run<'a> {
         self.stops.clone_from(&s.stops);
         let r = &mut self.result;
         r.samples.truncate(s.samples);
+        r.link_violations.truncate(s.link_violations);
         r.switch_events = s.switch_events;
         r.accepted = s.accepted;
         r.rejected = s.rejected;

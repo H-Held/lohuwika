@@ -17,6 +17,7 @@ use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
 use lohuwika_spice::netlist::{load_spice_file, FlattenOptions, ReadOptions};
 use lohuwika_spice::parts::LimitViolation;
 
+use crate::comm_cmd;
 use crate::csv::{push_g, write_csv};
 use crate::pdf_report::project;
 use crate::pdf_report::Failure;
@@ -682,6 +683,9 @@ fn run_checks(
     *limits = ratings_cmd::found(o.ratings.check(&simulation), None, &result).limits;
     let violated = limits.as_deref().unwrap_or_default();
     o.ratings.limit_lines(violated, err);
+    let links = &result.link_violations;
+    comm_cmd::report(links, false, EXIT_OK, &mut Vec::new(), err);
+    let links = links.clone();
     let result = simulation.shown(&result);
     let mut columns = Vec::with_capacity(spec.expect.len());
     for e in &spec.expect {
@@ -694,6 +698,9 @@ fn run_checks(
                 ))
             }
         }
+    }
+    if !links.is_empty() {
+        return Status::Error(format!("E0800 {}", comm_cmd::failed(links.len())));
     }
     let status = spec
         .expect
@@ -794,6 +801,10 @@ pub(crate) fn test_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
         Ok(s) => s,
         Err(f) => return fail(err, &f),
     };
+    let comm = match comm_cmd::read(&file) {
+        Ok(list) => list,
+        Err(f) => return fail(err, &f),
+    };
     if let Some(bad) = o
         .tests
         .iter()
@@ -826,6 +837,7 @@ pub(crate) fn test_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
         );
         return fail(err, &f);
     };
+    comm_cmd::print(&comm, err);
     let (mut passed, mut failed, mut errors) = (0, 0, 0);
     let mut entries = Vec::with_capacity(chosen.len());
     for spec in chosen {
@@ -858,12 +870,21 @@ pub(crate) fn test_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
         let _ = out.flush();
     }
     if o.json {
+        // Only with changed timing tolerances (LoHuWiKa#041).
+        let mut overrides = String::new();
+        if !comm.is_empty() {
+            let list: serde_json::Value = comm.iter().map(comm_cmd::Override::json).collect();
+            overrides = format!(",\"comm_overrides\":{list}");
+        }
         let _ = writeln!(
             out,
-            "{{\"test_report_version\":\"{TEST_REPORT_VERSION}\",\"tests\":[{}]}}",
+            "{{\"test_report_version\":\"{TEST_REPORT_VERSION}\",\"tests\":[{}]{overrides}}}",
             entries.join(",")
         );
     } else {
+        for c in &comm {
+            let _ = writeln!(out, "{}", c.notice());
+        }
         let _ = writeln!(out, "{passed} passed, {failed} failed, {errors} errors");
     }
     if errors > 0 {
