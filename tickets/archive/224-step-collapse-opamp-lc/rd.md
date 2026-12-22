@@ -1,10 +1,10 @@
 # 224 - Bug: step collapse with opamp, 2.5 µH wiring and 50 nF strip capacitance
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (cause between opamp macromodel and LC, ngspice runs fine)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/224-step-collapse-opamp-lc
 - Merge into: dev
