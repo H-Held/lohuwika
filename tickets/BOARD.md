@@ -27,7 +27,7 @@ counts.
 | 031 | [Period cache](031-period-cache/rd.md) | blocked | expert | - | dev | 029 (done), 030, 018, 019 |
 | 033 | [Layout tool: current loops (area, length, estimated inductance)](033-layout-loops/rd.md) | ready | hard | - | dev | 032 (done) |
 | 034 | [Layout tool: decoupling capacitors (distance and loop to their IC)](034-layout-decoupling/rd.md) | blocked | medium | - | dev | 033 |
-| 035 | [Layout tool: "Mikado" crossings of straight connections](035-layout-crossings/rd.md) | ready | medium | - | dev | 032 (done) |
+| 035 | [Layout tool: "Mikado" crossings of straight connections](035-layout-crossings/rd.md) | in-progress | medium | dennisclaude1 | dev | 032 (done) |
 | 037 | [PCB thermal: heat spread and electro-thermal coupling over time](037-pcb-thermal/rd.md) | ready | expert | - | dev | 036 (done) |
 | 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | blocked | hard | - | dev | 229, 037 |
 | 039 | [Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade](039-fuse-cascade-scenario/rd.md) | blocked | expert | - | dev | 037, 038 |
@@ -42,12 +42,12 @@ counts.
 | 065 | [AC small-signal analysis `.ac`](065-ac-analysis/rd.md) | ready | expert | - | dev | 061 (done) |
 | 066 | [Noise analysis `.noise`](066-noise-analysis/rd.md) | blocked | expert | - | dev | 065 (AC solver on `dev`) |
 | 067 | [Pole-zero analysis `.pz`](067-pole-zero/rd.md) | blocked | expert | - | dev | 065 (small-signal stamps on `dev`) |
-| 068 | [Layout: IPC-2221 trace width check from `layout dc` currents](068-layout-ipc-check/rd.md) | ready | medium | - | dev | none (036 done) |
+| 068 | [Layout: IPC-2221 trace width check from `layout dc` currents](068-layout-ipc-check/rd.md) | in-progress | medium | dennisclaude1 | dev | none (036 done) |
 | 070 | [Part ratings: voltage, current, power limits and violation count](070-part-ratings-warnings/rd.md) | ready | hard | - | dev | none |
 | 071 | [HTML report of a simulation run](071-html-run-report/rd.md) | ready | medium | - | dev | 055 (done) |
 | 072 | [Import LTspice schematics (`.asc`)](072-ltspice-asc-import/rd.md) | ready | hard | - | dev | none |
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
-| 075 | [Trace log as HTML page (`lohuwika trace ... --html`)](075-trace-html-report/rd.md) | ready | easy | - | dev | none (045 done) |
+| 075 | [Trace log as HTML page (`lohuwika trace ... --html`)](075-trace-html-report/rd.md) | in-progress | easy | dennisclaude1 | dev | none (045 done) |
 | 078 | [Laplace controlled sources (`laplace=`)](078-laplace-source/rd.md) | ready | hard | - | dev | none |
 | 079 | [Vector fitting: rational models from frequency data](079-vector-fitting/rd.md) | blocked | expert | - | dev | 078 (Laplace source on `dev`, carries the result) |
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
@@ -59,8 +59,6 @@ counts.
 | 087 | [Trace redaction: `Authorization` values and home paths inside other paths](087-trace-redaction-fixes/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 088 | [Trace record of the CLI matches what the command did](088-trace-cli-record-fields/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 089 | [Layout `--compare`: unchanged is `same`; all lists compared and cut](089-layout-compare-precision-lists/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 090 | [Layout `dc`: via inside a pad joins the layers](090-dc-via-in-pad/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 093 | [Action: report name of a netlist without extension in a dotted directory](093-action-report-name/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 098 | [Power monitor core (INA228, INA229): ADC, registers, energy and charge](098-ina228-power-monitor-i2c/rd.md) | ready | hard | - | dev | none (010 done) |
 | 099 | [20-bit power monitor with SPI (compatible INA229)](099-ina229-power-monitor-spi/rd.md) | blocked | hard | - | dev | 098 |
 | 101 | [Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop](101-decoupling-reference-layout/rd.md) | blocked | hard | - | dev | 034 |
@@ -75,7 +73,7 @@ counts.
 | 150 | [Part format: state limit for `tau` signals (anti-wind-up), use in `generic_opamp`](150-signal-state-limit/rd.md) | ready | hard | - | dev | none (010 done) |
 | 156 | [Co-simulation: endpoint that answers a late UART byte](156-cosim-late-uart-byte-answered/rd.md) | ready | hard | - | dev | none |
 | 160 | [Transient: PWM into an inductive LED line stops with a step collapse](160-pwm-inductive-load-step-collapse/rd.md) | ready | expert | - | dev | none |
-| 169 | [Transient: Newton fails at t=0 with a current source on a diode string](169-newton-fail-t0-current-source-diode-string/rd.md) | ready | medium | - | dev | none |
+| 169 | [Transient: Newton fails at t=0 with a current source on a diode string](169-newton-fail-t0-current-source-diode-string/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 170 | [Transient: Newton fails on a hard short on an inductive line](170-newton-fail-hard-short-inductive-line/rd.md) | ready | expert | - | dev | none |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
 | 173 | [Shooting with detected period (`--shoot auto`)](173-shooting-auto-period/rd.md) | blocked | medium | - | dev | 018, 030 |
@@ -142,6 +140,8 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 246 done 2026-12-22: cleanup, no bug. Merged since then: 215, 214.
 - 069 done 2026-12-22: `lohuwika calc`, IPC-2221 formula in `lohuwika-layout`. 068 can use it.
 - 228 done 2026-12-22.
+- 090 done 2026-12-22.
+- 093 done 2026-12-22.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).

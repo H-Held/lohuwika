@@ -1,10 +1,10 @@
 # 068 - Layout: IPC-2221 trace width check from `layout dc` currents
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (current per track from the cell field, one formula, findings)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/068-layout-ipc-check
 - Merge into: dev
