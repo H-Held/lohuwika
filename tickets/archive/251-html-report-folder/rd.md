@@ -1,10 +1,10 @@
 # 251 - HTML report shows the folder of included files
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: cleanup 250
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/251-html-report-folder
 - Merge into: dev
