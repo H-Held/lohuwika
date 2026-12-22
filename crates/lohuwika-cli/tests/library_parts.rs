@@ -703,9 +703,13 @@ fn opamp_gain_test_detects_a_limit_before_the_pole() {
         "current_limit_load_line",
     ];
     assert_eq!(l["PASS"], pass.map(|t| format!("PASS generic_opamp {t}")));
-    assert_eq!(l["FAIL"].len(), 3, "{}", r.out);
-    for x in &l["FAIL"] {
-        let text = "error[E0206]: part generic_opamp test closed_loop_gain_10 probe V(out): got ";
-        assert!(x.contains(text), "{x}");
+    // TC-150-2: the new reference test `overdrive_recovery` (LoHuWiKa#150) finds the fault too.
+    assert_eq!(l["FAIL"].len(), 4, "{}", r.out);
+    let tests = ["closed_loop_gain_10"; 3]
+        .into_iter()
+        .chain(["overdrive_recovery"]);
+    for (x, test) in l["FAIL"].iter().zip(tests) {
+        let text = format!("error[E0206]: part generic_opamp test {test} probe V(out): got ");
+        assert!(x.contains(&text), "{x}");
     }
 }
