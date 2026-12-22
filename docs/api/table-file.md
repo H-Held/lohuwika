@@ -20,8 +20,33 @@ standard output. It reads version 2 (below) and version 1 (`LHWKTAB1`, LoHuWiKa 
 | `--save v(out),i(l1)` | Only time and these columns. In the netlist: `.save v(out) i(l1)`; `--save` wins. Measurements still see all signals. |
 | `--thin <e>` | Drops rows that a straight line between the kept neighbours gives back within `e` x largest magnitude of the column + 1e-6. Peaks and edges stay. Off by default; stderr notice `--thin kept K of N rows`. |
 
-`--save` and `--thin` work for CSV as well. Unknown signal: exit 1,
+| `--record checks` | Only time and the signals of the `.meas` lines (LoHuWiKa#195). The current of a resistor counts as its two node voltages. Wins over `.save`, not with `--save`. |
+| `--window <t1>,<t2>` | Only rows with `t1 <= time <= t2`, for example `--window 1m,2m`. Measurements and ratings still see the whole run. |
+
+`--save`, `--thin`, `--record checks` and `--window` work for CSV as well. Unknown signal: exit 1,
 `<file>:<line>: error: .save: unknown signal 'v(x)'` (or `--save: unknown signal`).
+
+With `--record checks` and `--window` every row goes to the measurements and only the chosen part
+is kept, so the rest needs no memory. Exception: `duty`, the figures of a spectrum and `.fft` need
+the whole run (notice), as do `--cache`, `--reuse`, `--cosim`, `--power` and parts with
+`[power]`. The file is then as small, the memory is not. A file with a part of the run is not
+for `--reuse`.
+
+| Code | Text (exit 2, nothing run) |
+|---|---|
+| E1071 | `lohuwika: error E1071: --record checks needs a .meas` |
+| E1072 | `lohuwika: error E1072: --window needs t1 < t2 inside the .tran time` |
+
+- **E1071 explained:** without a measurement no signal is chosen. Use `--save`.
+- **E1072 explained:** from 0 to the `tstop` of `.tran`. With `.step`, `--mc` and `--wc` the first
+  run counts.
+
+## Many runs in one file
+
+`--format bin` with `.step`, `--mc` or `--wc`: the columns of the CSV, first `step` or `run`, then the
+values of the run, then its waveform. `convert` gives the CSV of the runs. A failed run has no rows
+(its error is on standard error, exit 1); when every run fails, no file is written. Not with
+`--digits`.
 
 ## Layout of version 2, little endian
 

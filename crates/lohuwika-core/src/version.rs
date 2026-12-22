@@ -28,7 +28,7 @@ pub const API_VERSION: &str = "0.1";
 pub const PROTOCOL_VERSION: u32 = 0;
 
 /// Library format version `MAJOR.MINOR` the library validator reads.
-pub const LIBRARY_FORMAT: &str = "0.1";
+pub const LIBRARY_FORMAT: &str = "0.2";
 
 /// JSON-RPC error code of an incompatible API version (server range -32000 to -32099).
 pub const RPC_INCOMPATIBLE: i32 = -32010;
@@ -303,12 +303,13 @@ mod tests {
         assert!(check_against("2.0", "2.0.0", "c", "1.0.0", "1.3").is_err());
     }
 
+    /// TC-070-1: library format 0.2 (LoHuWiKa#070 R1).
     #[test]
     fn current_info_uses_the_constants() {
         let v = VersionInfo::current();
         assert_eq!(
             (v.name, v.version, v.api, v.protocol, v.library_format),
-            ("lohuwika", PACKAGE_VERSION, API_VERSION, 0, "0.1")
+            ("lohuwika", PACKAGE_VERSION, API_VERSION, 0, "0.2")
         );
         assert_eq!(RPC_INCOMPATIBLE, -32010);
     }

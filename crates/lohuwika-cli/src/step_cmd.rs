@@ -13,8 +13,8 @@ use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use lohuwika_core::sim::circuit::Table;
-use lohuwika_spice::import::{build_simulation, ImportOptions};
+use lohuwika_core::sim::circuit::{Table, Violation};
+use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
 use lohuwika_spice::measure::{evaluate, Outcome, Verdict};
 use lohuwika_spice::netlist::{
     collect_definitions, flatten_stepped, Deck, FlatNetlist, FlattenOptions, StepSweep, Toleranced,
@@ -22,6 +22,9 @@ use lohuwika_spice::netlist::{
 use lohuwika_spice::parts::PartLibrary;
 
 use crate::csv::push_g10;
+use crate::ratings_cmd::{self, Ratings};
+use crate::record_cmd::{self, Choice, Record};
+use crate::table_file::Format;
 use crate::{
     measure_cmd, parts_cmd, print_warnings, report, save_columns, simulation_failed, table_file,
     RunOutcome, EXIT_CHECK, EXIT_INPUT,
@@ -52,14 +55,19 @@ pub(crate) struct Runs<'a> {
     pub save: &'a [String],
     /// `-o`; empty: standard output.
     pub output: &'a str,
-    /// `--record none` (LoHuWiKa#196): no CSV, only the measurement tables and statistics.
-    pub record_none: bool,
+    /// `--format`.
+    pub format: table_file::Format,
+    /// `--record` and `--window`; `none` (LoHuWiKa#196): no CSV, only the measurement tables
+    /// and statistics.
+    pub choice: Choice,
     /// `--jobs`; `None`: the allowed cores.
     pub jobs: Option<usize>,
     /// `--threads` (one run): used only with one job.
     pub threads: Option<usize>,
     /// RAM budget of the results (LoHuWiKa#194), the same for every run; `None`: auto.
     pub max_ram: Option<u64>,
+    /// `--ratings` (LoHuWiKa#070).
+    pub ratings: Ratings,
 }
 
 /// Measurements of each run that ran, with its 1-based index.
@@ -70,13 +78,34 @@ type Measured = Vec<(usize, Vec<Outcome>)>;
 struct Done {
     /// Header line and rows of its CSV (without the step columns).
     csv: Vec<u8>,
+    /// `--format bin`: the same as numbers.
+    rows: Option<(Vec<String>, Table)>,
     /// Its warnings and errors, in the order of a single run.
     text: Vec<u8>,
     outcomes: Vec<Outcome>,
+    /// Number of exceeded limits; `None`: not checked.
+    violations: Option<usize>,
     /// Code of the error that stopped it.
     failed: Option<String>,
     /// Its rows could not be written (LoHuWiKa#207).
     unwritten: bool,
+}
+
+impl Done {
+    /// Count the exceeded limits of the run and add their table to its messages.
+    fn exceeded(&mut self, found: Option<&[Violation]>) {
+        self.violations = found.map(<[Violation]>::len);
+        if let Some(list @ [_, ..]) = found {
+            ratings_cmd::table(list, &mut self.text);
+        }
+    }
+}
+
+/// Sum over the runs; `None`: no run was checked.
+fn violations(done: &[Done]) -> Option<usize> {
+    done.iter()
+        .filter_map(|d| d.violations)
+        .reduce(|a, b| a + b)
 }
 
 /// The result of a run; a run without a result failed, it never passed (LoHuWiKa#207).
@@ -167,9 +196,13 @@ impl Runs<'_> {
             .collect()
     }
 
-    /// One run with `values`: build, run, CSV and measurements.
-    fn one(&self, library: Option<&PartLibrary>, values: &[f64], threads: Option<usize>) -> Done {
-        let mut d = Done::default();
+    /// The simulation of the run with `values`; `text` gets the import errors.
+    fn build(
+        &self,
+        library: Option<&PartLibrary>,
+        values: &[f64],
+        text: &mut Vec<u8>,
+    ) -> Result<Simulation, RunOutcome> {
         let flat = match &self.vary {
             Vary::Params { deck, sweep } => {
                 let named: Vec<(String, f64)> = sweep
@@ -182,18 +215,45 @@ impl Runs<'_> {
             }
             Vary::Elements { flat, tol, .. } => tol.apply(flat, values),
         };
-        let built = match library {
+        match library {
             None => build_simulation(&flat, self.opt).map_err(|e| {
                 let mut errors = Vec::new();
                 for diag in e.diagnostics() {
-                    let _ = writeln!(d.text, "{}", diag.format());
+                    let _ = writeln!(text, "{}", diag.format());
                     errors.push(report::diagnostic(diag));
                 }
                 RunOutcome::failed(errors)
             }),
-            Some(lib) => parts_cmd::from_flat(&flat, lib, self.opt, &mut d.text),
+            Some(lib) => parts_cmd::from_flat(&flat, lib, self.opt, text),
+        }
+    }
+
+    /// Usage error when `--record checks` or `--window` does not fit the first run
+    /// (LoHuWiKa#195). A run that cannot be built reports its own error later.
+    fn fits(
+        &self,
+        library: Option<&PartLibrary>,
+        runs: &[Vec<f64>],
+        err: &mut dyn Write,
+    ) -> Result<(), RunOutcome> {
+        let (Some(first), true) = (runs.first(), self.choice != Choice::default()) else {
+            return Ok(());
         };
-        let mut simulation = match built {
+        let Ok(simulation) = self.build(library, first, &mut Vec::new()) else {
+            return Ok(());
+        };
+        self.choice
+            .fits(&simulation)
+            .map_err(|(code, text)| RunOutcome {
+                code: report::usage_code(err, code, text),
+                ..RunOutcome::error(code, text.to_owned())
+            })
+    }
+
+    /// One run with `values`: build, run, rows and measurements.
+    fn one(&self, library: Option<&PartLibrary>, values: &[f64], threads: Option<usize>) -> Done {
+        let mut d = Done::default();
+        let mut simulation = match self.build(library, values, &mut d.text) {
             Ok(sim) => sim,
             Err(failed) => return stopped(d, &failed),
         };
@@ -217,54 +277,88 @@ impl Runs<'_> {
         simulation.settings.threads = threads.unwrap_or(0);
         simulation.settings.max_ram = self.max_ram;
         let mut warning = String::new();
-        if self.record_none {
-            let measured = crate::record_cmd::run(&simulation, &mut warning);
-            print_warnings(&mut d.text, "", &warning);
-            match measured {
-                Ok(m) => d.outcomes = m.outcomes,
-                Err(crate::record_cmd::Failed::Refused((code, _), line)) => {
-                    let _ = writeln!(d.text, "{line}");
-                    d.failed = Some(code);
-                }
-                Err(crate::record_cmd::Failed::Run(e)) => {
-                    let failed = simulation_failed(&mut d.text, self.netlist, &e);
-                    return stopped(d, &failed);
-                }
-            }
-            return d;
-        }
-        let ran = simulation
-            .circuit
-            .run_table_with_warning(&simulation.settings, &mut warning);
-        print_warnings(&mut d.text, "", &warning);
-        let result = match ran {
-            Ok(t) => t.into_samples(),
-            Err(e) => {
-                let failed = simulation_failed(&mut d.text, self.netlist, &e);
-                return stopped(d, &failed);
-            }
-        };
-        let table = Table::from_samples(&simulation.shown(&result));
-        let mut options = table_file::Output::default();
-        match save_columns(
-            &table.result.nodes,
-            &table.result.currents,
-            &simulation,
-            self.save,
-        ) {
-            Ok(columns) => options.save = columns,
+        let none = self.choice.record == Record::None;
+        let kept = match self.choice.plan(&simulation, self.save) {
+            Ok(k) => k,
             Err((code, text)) => {
                 let _ = writeln!(d.text, "{text}");
                 d.failed = Some(code);
                 return d;
             }
+        };
+        let row_by_row = none || (kept.is_some() && record_cmd::streams(&simulation, &mut d.text));
+        let mut options = table_file::Output::default();
+        let table = if row_by_row {
+            let part = kept.as_ref().filter(|_| !none);
+            let measured = record_cmd::run(&simulation, self.ratings, part, &mut warning);
+            print_warnings(&mut d.text, "", &warning);
+            match measured {
+                Ok(m) => {
+                    d.outcomes = m.outcomes;
+                    d.exceeded(m.violations.as_deref());
+                    m.table
+                }
+                Err(record_cmd::Failed::Refused((code, _), line)) => {
+                    let _ = writeln!(d.text, "{line}");
+                    d.failed = Some(code);
+                    return d;
+                }
+                Err(record_cmd::Failed::Run(e)) => {
+                    let failed = simulation_failed(&mut d.text, self.netlist, &e);
+                    return stopped(d, &failed);
+                }
+            }
+        } else {
+            let ran = simulation
+                .circuit
+                .run_table_with_warning(&simulation.settings, &mut warning);
+            print_warnings(&mut d.text, "", &warning);
+            let result = match ran {
+                Ok(t) => t.into_samples(),
+                Err(e) => {
+                    let failed = simulation_failed(&mut d.text, self.netlist, &e);
+                    return stopped(d, &failed);
+                }
+            };
+            let table = Table::from_samples(&simulation.shown(&result));
+            if kept.is_none() {
+                match save_columns(
+                    &table.result.nodes,
+                    &table.result.currents,
+                    &simulation,
+                    self.save,
+                ) {
+                    Ok(columns) => options.save = columns,
+                    Err((code, text)) => {
+                        let _ = writeln!(d.text, "{text}");
+                        d.failed = Some(code);
+                        return d;
+                    }
+                }
+            }
+            d.outcomes = evaluate(&simulation.measures, &result);
+            let check = self.ratings.check(&simulation.circuit);
+            d.exceeded(ratings_cmd::found(check, None, &result).as_deref());
+            Some(table)
+        };
+        let Some(table) = table.filter(|_| !none) else {
+            return d;
+        };
+        if let Some(k) = kept {
+            options.window = k.window;
+            options.save = table.kept().is_none().then_some(k.shown);
+            options.head = Some(k.head);
         }
-        if table_file::write(&table, simulation.start, &options, threads, &mut d.csv).is_err() {
+        if self.format == Format::Binary {
+            d.rows = Some(table_file::part(&table, simulation.start, &options));
+        } else if table_file::write(&table, simulation.start, &options, threads, &mut d.csv)
+            .is_err()
+        {
             d.failed = Some(report::RUN.to_owned());
             d.unwritten = true;
-            return d;
+            d.outcomes.clear();
+            d.violations = None;
         }
-        d.outcomes = evaluate(&simulation.measures, &result);
         d
     }
 
@@ -279,6 +373,7 @@ impl Runs<'_> {
         let n = runs.len();
         let label = self.label();
         let mut csv = Vec::new();
+        let mut all: Option<(Vec<String>, Table)> = None;
         let mut header = false;
         let mut failed = Vec::new();
         let mut measured = Vec::new();
@@ -314,6 +409,25 @@ impl Runs<'_> {
                 csv.extend_from_slice(format!("{label} {}: error {code}\n", k + 1).as_bytes());
                 continue;
             }
+            if let Some((head, rows)) = d.rows {
+                let (_, table) = all.get_or_insert_with(|| {
+                    let names = std::iter::once(label.to_owned())
+                        .chain(self.columns().iter().cloned())
+                        .chain(head);
+                    (names.collect(), Table::default())
+                });
+                let mut line: Vec<f64> = std::iter::once((k + 1) as f64)
+                    .chain(values.iter().copied())
+                    .collect();
+                let own = line.len();
+                for row in rows.rows() {
+                    line.truncate(own);
+                    line.extend_from_slice(&row);
+                    table.push_row(&line);
+                }
+                measured.push((k + 1, d.outcomes));
+                continue;
+            }
             let mut lines = d.csv.split_inclusive(|&b| b == b'\n');
             let head = lines.next().unwrap_or_default();
             if !header {
@@ -339,7 +453,36 @@ impl Runs<'_> {
             }
             measured.push((k + 1, d.outcomes));
         }
+        if self.format == Format::Binary {
+            csv.clear();
+        }
+        // Failed runs have no rows in a binary file.
+        if let Some((head, table)) = all {
+            let options = table_file::Output {
+                format: Format::Binary,
+                head: Some(head),
+                ..table_file::Output::default()
+            };
+            // Into memory: this cannot fail.
+            let _ = table_file::write(&table, f64::NEG_INFINITY, &options, None, &mut csv);
+        }
         (csv, measured, failed)
+    }
+
+    /// Result of the ratings over all runs (their tables are in the messages of each run);
+    /// returns the exit code.
+    fn rated(
+        &self,
+        exceeded: Option<usize>,
+        code: i32,
+        errors: &mut Vec<(String, String)>,
+        err: &mut dyn Write,
+    ) -> i32 {
+        if exceeded == Some(0) {
+            ratings_cmd::no_violations(err);
+        }
+        self.ratings
+            .verdict(exceeded.unwrap_or(0), code, errors, err)
     }
 
     /// Write the CSV to `-o` or `out`.
@@ -349,7 +492,8 @@ impl Runs<'_> {
         out: &mut dyn Write,
         err: &mut dyn Write,
     ) -> Result<(), RunOutcome> {
-        if self.record_none {
+        // No waveform, or no run for a binary file (its CSV has at least the error lines).
+        if self.choice.record == Record::None || csv.is_empty() {
             return Ok(());
         }
         if self.output.is_empty() {
@@ -393,7 +537,11 @@ fn run_steps(
         Ok(l) => l,
         Err(failed) => return failed,
     };
+    if let Err(failed) = s.fits(library.as_ref(), &sweep.runs, err) {
+        return failed;
+    }
     let done = s.execute(library.as_ref(), &sweep.runs);
+    let exceeded = violations(&done);
     let (csv, measured, failed) = s.collect(&sweep.runs, done, err);
     if let Err(failed) = s.write(&csv, out, err) {
         return failed;
@@ -403,7 +551,8 @@ fn run_steps(
         return failed_runs(err, ".step", "step", &failed);
     }
     let outcomes: Vec<Outcome> = measured.into_iter().flat_map(|(_, o)| o).collect();
-    let errors = measure_cmd::errors(code, &outcomes);
+    let mut errors = measure_cmd::errors(code, &outcomes);
+    let code = s.rated(exceeded, code, &mut errors, err);
     RunOutcome {
         code,
         outcomes,
@@ -445,6 +594,10 @@ fn run_tolerance(
         Ok(l) => l,
         Err(failed) => return failed,
     };
+    let nominal = [tol.corner(&[], &[], true)];
+    if let Err(failed) = s.fits(library.as_ref(), &nominal, err) {
+        return failed;
+    }
     let (runs, done) = match method {
         Method::MonteCarlo(n, seed) => {
             let runs = tol.monte_carlo(n, seed);
@@ -490,6 +643,7 @@ fn run_tolerance(
             }
         }
     };
+    let exceeded = violations(&done);
     let (csv, measured, failed) = s.collect(&runs, done, err);
     if let Err(failed) = s.write(&csv, out, err) {
         return failed;
@@ -502,11 +656,12 @@ fn run_tolerance(
     if !failed.is_empty() {
         return failed_runs(err, what, "run", &failed);
     }
-    let errors = if code == EXIT_CHECK {
+    let mut errors = if code == EXIT_CHECK {
         vec![("E1001".to_owned(), yield_text)]
     } else {
         Vec::new()
     };
+    let code = s.rated(exceeded, code, &mut errors, err);
     RunOutcome {
         code,
         outcomes: Vec::new(),
@@ -618,10 +773,13 @@ mod tests {
             libraries: &[],
             save: &[],
             output: "",
-            record_none: false,
+            format: Format::Csv,
+            choice: Choice::default(),
             jobs: Some(1),
             threads: None,
             max_ram: None,
+            // TC-070-3: new field, default value.
+            ratings: Ratings::Warn,
         };
         let done = vec![
             Done {

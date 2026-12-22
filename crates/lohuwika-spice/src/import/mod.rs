@@ -89,6 +89,8 @@ pub struct Simulation {
     /// `.meas tran` lines with their `.check` limits, in netlist order (LoHuWiKa#054); see
     /// [`crate::measure::evaluate`].
     pub measures: Vec<crate::measure::Measure>,
+    /// `.fft` lines in netlist order (LoHuWiKa#060).
+    pub ffts: Vec<crate::measure::Fft>,
     /// The netlist has `.op`: DC operating point wanted (LoHuWiKa#061).
     pub op: bool,
     /// The netlist has `.tran`. Without it (only with `.op`) `settings` holds the defaults
@@ -104,6 +106,23 @@ pub struct Simulation {
 }
 
 impl Simulation {
+    /// Names of the result columns the user sees, and for each its column in a solver row
+    /// (`0` is the time) (LoHuWiKa#195).
+    #[must_use]
+    pub fn shown_columns(&self) -> (SimResult, Vec<usize>) {
+        let (nodes, currents) = (self.circuit.node_names(), self.circuit.current_names());
+        if let Some(view) = &self.parts {
+            return view.columns(nodes, &currents);
+        }
+        let from = (0..nodes.len() + currents.len()).collect();
+        let names = SimResult {
+            nodes: nodes.to_vec(),
+            currents,
+            ..SimResult::default()
+        };
+        (names, from)
+    }
+
     /// The solver result with the columns the user sees; `r` itself without library parts.
     #[must_use]
     pub fn shown<'a>(&self, r: &'a SimResult) -> Cow<'a, SimResult> {
@@ -152,6 +171,7 @@ pub(crate) fn build(
             warnings: Vec::new(),
             notices: Vec::new(),
             measures: Vec::new(),
+            ffts: Vec::new(),
             op: false,
             transient: false,
             parts: None,
