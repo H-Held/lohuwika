@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.1"
+
+[part]
+id = "generic_nfet_60v_115ma"
+name = "Kleinsignal-N-MOSFET 60 V / 115 mA (2N7002, Feinpfad-Senke)"
+version = "0.1.0"
+category = "semiconductor/mosfet"
+description = """
+Senken-Transistor des Feinpfads (Schalter der Stromsenke, Ausgangsstrom 0,1 bis 4 mA
+ueber Shunt). Modell: SPICE-Level-1-Kern (M) mit Kp und Rd an RDS(on) max. 7,5 Ohm
+bei VGS 5 V und 10 V (500 mA bzw. 50 mA) angepasst, Ciss/Coss/Crss als konstante C
+aus den Maximalwerten des Datenblatts (Ciss = Crss + Cgd usw.).
+NICHT MODELLIERT: Body-Diode (im Datenblatt nicht ausgewertet), Temperatur (Engine
+fix 27 degC), Leckstrom bei 125 C (IDSS max 500 uA), Gate-Ladung, Miller-
+Nichtlinearitaet, Gate-Eingangskapazitaet bei VGS-Abhaengigkeit.
+VGS-Absolutgrenze +-20 V ist die Pruefbedingung IGSS des Datenblatts; die Zeile
+Maximum Ratings wurde in diesem Lauf nicht vollstaendig gelesen (siehe source.notes).
+"""
+author = "Lichtmodul v1.3 Projektteam"
+license = "CC-BY-4.0"
+quality = "draft"
+compatible = ["2N7002", "2N7002LT1G"]
+tags = ["mosfet", "nmos", "feinpfad", "kleinsignal"]
+
+[part.source]
+kind = "datasheet"
+title = "2N7002L MOSFET N-Channel, Small Signal SOT-23 60 V, 115 mA"
+vendor = "onsemi"
+document_id = "2N7002L/D"
+revision = "Rev. 11 (06/2024) lt. Projektliste halbleiter_auswahl.md; Datei onsemi 2n7002l-d.pdf, Stand 2025-12-11"
+section = "Off Characteristics (V(BR)DSS 60 V, IDSS 1 uA / 500 uA, IGSS 100 nA bei +-20 V); On Characteristics (VGS(th) 1,0 bis 2,5 V, RDS(on) 7,5 Ohm bei 10 V und 5 V, 500 mA bzw. 50 mA, 125 C: 13,5 Ohm); Capacitance (Ciss 50 pF, Coss 25 pF, Crss 5 pF, jeweils max.)"
+notes = "Ciss/Coss/Crss sind im Datenblatt nur als Maximalwerte angegeben, Typwerte fehlen. Modellwerte sind daher Obergrenzen (konservativ). Kp und Rd sind Annahmen, die die Maximalwerte RDS(on) einhalten, nicht Typwerte. Die Zweitquelle Nexperia (C65189) im alten bauteile.lib nutzte andere Werte (Ciss 31 pF typ.)."
+
+[[pins]]
+name = "d"
+role = "analog"
+description = "Drain"
+reference = "s"
+abs_max_voltage = "60 V"
+abs_max_current = "115 mA"
+
+[[pins]]
+name = "g"
+role = "analog"
+description = "Gate"
+reference = "s"
+abs_max_voltage = "20 V"
+abs_min_voltage = "-20 V"
+
+[[pins]]
+name = "s"
+role = "analog"
+description = "Source (Body intern mit Source verbunden)"
+abs_max_current = "115 mA"
+
+[[parameters]]
+name = "v_threshold"
+type = "real"
+unit = "V"
+default = "1.75 V"
+min = "1 V"
+max = "2.5 V"
+tolerance = { absolute = "0.75 V", distribution = "uniform" }
+description = "Schwellspannung VGS(th) 1,0 bis 2,5 V (Datenblatt); Mitte 1,75 V ist Annahme"
+
+[[parameters]]
+name = "k_p"
+type = "real"
+unit = "A/V^2"
+default = 0.05
+min = 0
+description = "Transkonduktanz Kp (W/L = 1), Annahme: RDS(on) max. 7,5 Ohm bei 5 V und 10 V eingehalten"
+
+[[parameters]]
+name = "r_d"
+type = "real"
+unit = "Ohm"
+default = "0.5 Ohm"
+min = 0
+description = "Drainbahnwiderstand (Annahme)"
+
+[[parameters]]
+name = "c_gs"
+type = "real"
+unit = "F"
+default = "45 pF"
+min = 0
+description = "Gate-Source-Kapazitaet = Ciss max. 50 pF minus Crss max. 5 pF"
+
+[[parameters]]
+name = "c_gd"
+type = "real"
+unit = "F"
+default = "5 pF"
+min = 0
+description = "Gate-Drain-Kapazitaet = Crss max. 5 pF, konstant"
+
+[[parameters]]
+name = "c_ds"
+type = "real"
+unit = "F"
+default = "20 pF"
+min = 0
+description = "Drain-Source-Kapazitaet = Coss max. 25 pF minus Crss max. 5 pF"
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "M1"
+type = "M"
+polarity = "nmos"
+nodes = ["d", "g", "s"]
+params = { vto = "{v_threshold}", kp = "{k_p}", lambda = 0.01, rd = "{r_d}", rs = 0, cgso = "{c_gs}", cgdo = "{c_gd}", w = "1 m", l = "1 m" }
+
+[[model.elements]]
+name = "Cds"
+type = "C"
+nodes = ["d", "s"]
+params = { c = "{c_ds}" }
+
+[[tests]]
+name = "ron_10v_100ma_bereich"
+description = "VGS 10 V, VDS 0,1 V: Ron = 1/(0,05*8,25) + 0,5 Ohm = 2,92 Ohm; I = 0,1 V / 2,92 Ohm = 34,2 mA. Ron liegt unter dem Datenblatt-Maximum 7,5 Ohm."
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vds"
+nodes = ["d", "s"]
+source = "voltage"
+waveform = "dc"
+value = "0.1 V"
+
+[[tests.stimulus]]
+name = "vgs"
+nodes = ["g", "s"]
+source = "voltage"
+waveform = "dc"
+value = "10 V"
+
+[[tests.stimulus]]
+name = "vs"
+nodes = ["s", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(d)"
+value = "34.2 mA"
+rel_tol = 0.02
+
+[[tests]]
+name = "ron_5v_bei_7_5_ohm_grenze"
+description = "VGS 5 V, VDS 0,1 V: Ron = 1/(0,05*3,25) + 0,5 Ohm = 6,65 Ohm (Datenblatt max. 7,5 Ohm bei 50 mA, 5 V). I = 0,1 V / 6,65 Ohm = 15,0 mA."
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vds"
+nodes = ["d", "s"]
+source = "voltage"
+waveform = "dc"
+value = "0.1 V"
+
+[[tests.stimulus]]
+name = "vgs"
+nodes = ["g", "s"]
+source = "voltage"
+waveform = "dc"
+value = "5 V"
+
+[[tests.stimulus]]
+name = "vs"
+nodes = ["s", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(d)"
+value = "15.0 mA"
+rel_tol = 0.02

@@ -1,0 +1,34 @@
+* FP_tran50n_0.1mA: Feinpfad Senke 2 (Baustand, 510 Ohm), MSpice dev, Bibliothek lichtmodul-v13, 25 C
+V3V3 v3v3 0 3.3
+VOPV opv 0 11.7
+V24 p24 0 24
+Rc1 p24 pc 0.25
+Lc1 pc ledp 2.5u
+XLED ledp kat generic_led_strip_2000k
+Rpar ledp kat 1000meg
+Cstr ledp kat 5.05e-08
+VMESS kat ausg2 0
+Rc2 ausg2 ausg 0.25
+XKF ausg gk src generic_nfet_60v_25a
+R604 src 0 10m
+R602 gk 0 15
+R605 ausg snub 100
+C601 snub 0 1n
+XD601 ausg ledp generic_diode_200v_1a
+VDAC2 dac2 0 PWL(0 0 2m 0 2.01m 0.0831683168)
+R21 dac2 p2 10k
+XU2 p2 n2 o2 opv 0 generic_opamp_36v
+R23 v3v3 n2 10meg
+R22 n2 sh2 100k
+C21 o2 n2 220p
+R24 o2 g2 1k
+R25 g2 0 100k
+XDZ2 g2 0 generic_zener_6v2
+XM2 d2 g2 sh2 generic_nfet_60v_115ma
+R26 sh2 0 510
+R27 ausg d2 1m
+.options method=gear reltol=1e-4 abstol=1e-12
+.tran 2u 80m 0 2u
+.meas tran m_vled min v(ledp,kat) from=1u to=80m
+.check m_vled min=14.5
+.end
