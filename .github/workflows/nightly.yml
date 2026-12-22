@@ -45,23 +45,23 @@ jobs:
         id: cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: build/cpp-reference/bin
+          path: target/cpp-reference/bin
           key: cpp-reference-${{ env.CPP_REFERENCE }}-${{ runner.os }}-${{ hashFiles('scripts/cpp-reference.sh', 'engine-golden/gen/**', 'crates/lohuwika-math/**') }}
       - name: Build the C++ reference
         if: steps.cache.outputs.cache-hit != 'true'
-        run: scripts/cpp-reference.sh build/cpp-reference
+        run: scripts/cpp-reference.sh target/cpp-reference
       - name: Check the reference commit
         run: |
-          echo "C++ reference commit: $(cat build/cpp-reference/bin/COMMIT)"
-          [ "$(cat build/cpp-reference/bin/COMMIT)" = "$CPP_REFERENCE" ] ||
+          echo "C++ reference commit: $(cat target/cpp-reference/bin/COMMIT)"
+          [ "$(cat target/cpp-reference/bin/COMMIT)" = "$CPP_REFERENCE" ] ||
             { echo "error: C++ reference is not $CPP_REFERENCE"; exit 1; }
       - name: Differential test of the CLI
         env:
-          LOHUWIKA_CPP: ${{ github.workspace }}/build/cpp-reference/bin/lohuwika
+          LOHUWIKA_CPP: ${{ github.workspace }}/target/cpp-reference/bin/lohuwika
         run: cargo test -p lohuwika-cli --release --locked --test differential -- --ignored
       - name: Differential test of the library validator
         env:
-          LOHUWIKA_LIBCHECK_CPP: ${{ github.workspace }}/build/cpp-reference/bin/lohuwika-libcheck
+          LOHUWIKA_LIBCHECK_CPP: ${{ github.workspace }}/target/cpp-reference/bin/lohuwika-libcheck
         run: cargo test -p lohuwika-libcheck --release --locked --test differential -- --ignored
 
   kicad-drc:
