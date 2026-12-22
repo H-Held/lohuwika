@@ -36,6 +36,11 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika calc rc` | `cli/calc_cli::c3_rc_and_its_missing_part` | `cli/calc_cli::c7_missing_option` |
 | `lohuwika calc led` | `cli/calc_cli::c4_led_takes_the_next_series_value_up` | `cli/calc_cli::c9_c10_voltages_in_the_wrong_order` |
 | `lohuwika calc via` | `cli/calc_cli::c5_via` | `cli/calc_cli::c8_c11_values_must_be_positive` |
+| `lohuwika calc wire` | `cli/calc_sizing::c1_wire_by_voltage_drop` | `cli/calc_sizing::c2_c3_drop_that_cannot_be_met` |
+| `lohuwika calc awg` | `cli/calc_sizing::c4_awg_both_ways` | `cli/calc_sizing::c5_c7_c11_values_must_be_positive` |
+| `lohuwika calc shunt` | `cli/calc_sizing::c6_shunt` | `cli/calc_sizing::c5_c7_c11_values_must_be_positive` |
+| `lohuwika calc ripple` | `cli/calc_sizing::c8_ripple_and_inductance` | `cli/calc_sizing::c9_buck_only_lowers` |
+| `lohuwika calc decap` | `cli/calc_sizing::c10_decoupling` | `cli/calc_sizing::c5_c7_c11_values_must_be_positive` |
 | `lohuwika trace stats` | `trace/stats::c6_repeats_error_loops_and_top_10` | `cli/trace_cli::c11_stats_skips_corrupt_lines` |
 | `lohuwika trace compare` | `cli/trace_cli::c7_compare_reports_and_exits_0` | `cli/trace_cli::c8_fail_above_exits_1_and_names_the_tool` |
 | `lohuwika --version` | `cli/version::c3_plain_version_unchanged` | `cli/version::c4_other_arguments_after_version_are_usage_errors` |
@@ -350,6 +355,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1370 | `core/inductor_types::c3_saturable_inductor_integrates_the_flux_of_the_table` | `library/invalid/E1370_l_vs_current_rises` |
 | E1371 | `core/inductor_types::c5_inverse_coupling_lowers_the_phase_ripple` | `library/invalid/E1371_coupling_k` |
 | E1372 | `core/inductor_types::c9_spiral_inductance_from_geometry` | `library/invalid/E1372_spiral_diameters` |
+| E1390 | `cli/calc_sizing::wire_material_temperature_and_default_drop` | `cli/calc_sizing::c2_c3_drop_that_cannot_be_met` |
+| E1391 | `cli/calc_sizing::c1_wire_by_voltage_drop` | `cli/calc_sizing::c2_c3_drop_that_cannot_be_met` |
+| E1392 | `cli/calc_sizing::c8_ripple_and_inductance` | `cli/calc_sizing::c9_buck_only_lowers` |
 | E1400 | `cli/power::file_and_firmware_together` | `cli/power::c13_stimulus_file_errors` |
 | E1401 | `cli/power::c04_clock_scales_the_current` | `cli/power::c13_stimulus_file_errors` |
 | E1402 | `cli/power::messages_of_the_firmware` | `cli/power::c12_part_without_data` |

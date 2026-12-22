@@ -114,6 +114,12 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika calc rc --r <Ohm> --c <F>  (or --f <Hz> instead of --r or --c)
   lohuwika calc led --vs <V> --vf <V> --i <A> [--series E12|E24|E96]
   lohuwika calc via --drill <mm> [--plating-um <um>] [--length-mm <mm>]
+  lohuwika calc wire --current <A> --length <m> [--max-drop <V|%>] [--voltage <V>]
+                [--material cu|al] [--temp <C>] [--round-trip]
+  lohuwika calc awg --awg <n>  (or --mm2 <mm2>)
+  lohuwika calc shunt --current <A> --range <V> [--power-margin <x>] [--series E12|E24|E96]
+  lohuwika calc ripple --vin <V> --vout <V> --f <Hz> --l <H>  (or --ripple <A>)
+  lohuwika calc decap --i-step <A> --dv <V> --t <s> [--f-max <Hz> --esl <H>]
                                    design calculators, values like 4k7 or 100n; --json:
                                    one JSON line (docs/api/calc.md)
   lohuwika trace stats <file|dir> [--json] [--html <file>]

@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika calc wire`, `awg`, `shunt`, `ripple`, `decap`: cable cross-section by voltage drop, AWG
+  conversion, shunt, ripple of a buck converter, decoupling. New errors E1390, E1391, E1392
+  (LoHuWiKa#111). (Y)
 - `.fft <signal>`: spectrum of a transient result with THD, SNR, SINAD, SFDR and ENOB, and the same
   figures as `.meas tran <name> thd|snr|sinad|sfdr|enob`. `run --fft-out <file>`: the spectrum as
   CSV ([docs/api/fft.md](docs/api/fft.md)). New errors E1005, E1030, E1031, E1032. New in the
