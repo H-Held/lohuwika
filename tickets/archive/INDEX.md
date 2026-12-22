@@ -136,3 +136,4 @@
 | 246 | Cleanup after 213, 225, 244, 211, 212 | done | 2026-12-22 | dev | [SUMMARY](246-cleanup/SUMMARY.md) |
 | 069 | CLI calculators `lohuwika calc` | done | 2026-12-22 | dev | [SUMMARY](069-cli-calculators/SUMMARY.md) |
 | 228 | `cache_min_seconds` counts the cache lookup as run time | done | 2026-12-22 | dev | [SUMMARY](228-cache-min-seconds-lookup-time/SUMMARY.md) |
+| 089 | Layout `--compare`: same value is `same`; numbers in every list and nested list compared; `--detail summary` cuts nested lists | done | 2026-12-22 | dev | [SUMMARY](089-layout-compare-precision-lists/SUMMARY.md) |
