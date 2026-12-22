@@ -1,10 +1,10 @@
 # 069 - CLI calculators `lohuwika calc`
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (closed formulas, table output)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/069-calculators
 - Merge into: dev
