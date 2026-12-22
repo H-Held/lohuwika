@@ -286,16 +286,15 @@ fn messages_show_no_local_folder() {
         assert_eq!(r.status.code(), Some(1), "{body}");
         let html = std::fs::read_to_string(&*page).expect("page");
         let messages = html.split("<h2>Netlist</h2>").next().expect("messages");
+        // Windows writes some paths with `\`, messages about libraries always have `/`.
+        let slashes = |text: &str| text.replace("\\\\", "/").replace('\\', "/");
+        let (messages, root) = (slashes(messages), slashes(&root));
         assert!(!messages.contains(&root), "{messages}");
-        // Windows writes the same paths with `\`.
-        let messages = messages.replace('\\', "/");
         assert!(messages.contains(want), "{want}\n{messages}");
-        let err = String::from_utf8_lossy(&r.stderr);
-        let json = std::fs::read_to_string(&*json).expect("json");
-        assert!(
-            err.contains(&root) && json.contains(&root.replace('\\', "\\\\")),
-            "{err}"
-        );
+        let err = slashes(&String::from_utf8_lossy(&r.stderr));
+        let json = slashes(&std::fs::read_to_string(&*json).expect("json"));
+        assert!(err.contains(&root), "{err}");
+        assert!(json.contains(&root), "{json}");
     }
 }
 

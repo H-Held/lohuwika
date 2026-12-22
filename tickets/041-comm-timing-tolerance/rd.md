@@ -1,10 +1,10 @@
 # 041 - Timing tolerance per communication protocol (UART, I2C, SPI, CAN, LIN, USB)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (sourced default table, user override with notice, report path used by later co-simulation)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/041-comm-timing-tolerance
 - Merge into: dev
