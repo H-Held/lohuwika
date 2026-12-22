@@ -694,7 +694,15 @@ fn opamp_gain_test_detects_a_limit_before_the_pole() {
     let r = cli(&["library-test", &c.dir(), "--part", "generic_opamp"]);
     assert_eq!(r.code, 1);
     let l = lines(&r);
-    assert_eq!(l["PASS"], ["PASS generic_opamp voltage_follower"]);
+    // TC-217-1: the part has three more reference tests (LoHuWiKa#217). They do not use the gain
+    // over frequency, so they pass here too.
+    let pass = [
+        "voltage_follower",
+        "slew_rate_ramp",
+        "short_circuit_current",
+        "current_limit_load_line",
+    ];
+    assert_eq!(l["PASS"], pass.map(|t| format!("PASS generic_opamp {t}")));
     assert_eq!(l["FAIL"].len(), 3, "{}", r.out);
     for x in &l["FAIL"] {
         let text = "error[E0206]: part generic_opamp test closed_loop_gain_10 probe V(out): got ";
