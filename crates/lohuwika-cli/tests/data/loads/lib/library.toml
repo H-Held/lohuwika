@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[library]
+name = "loads-test"
+version = "0.1.0"
+description = "Loads and curves for the tests of LoHuWiKa#011."
+license = "CC-BY-4.0"
+authors = ["The LoHuWiKa Authors"]
+parts = ["parts/*.toml"]

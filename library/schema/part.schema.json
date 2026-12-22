@@ -19,6 +19,7 @@
     "peaks": { "type": "array", "items": { "$ref": "#/$defs/peak" } },
     "ratings": { "$ref": "#/$defs/ratings" },
     "limits": { "type": "array", "items": { "$ref": "#/$defs/limit" } },
+    "registers": { "$ref": "#/$defs/registers" },
     "model": { "$ref": "#/$defs/model" },
     "tests": { "type": "array", "items": { "$ref": "#/$defs/test" } }
   },
@@ -159,6 +160,19 @@
         "imax": { "$ref": "#/$defs/fixed_value" },
         "pmax": { "$ref": "#/$defs/fixed_value" },
         "pavg": { "$ref": "#/$defs/fixed_value" }
+      }
+    },
+    "registers": {
+      "description": "Built-in model with registers (SPEC 9.6). Needs format_version 0.2.",
+      "type": "object",
+      "required": ["model", "shunt", "bus", "manufacturer_id", "device_id"],
+      "additionalProperties": false,
+      "properties": {
+        "model": { "enum": ["power_monitor_20bit"] },
+        "shunt": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 },
+        "bus": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 },
+        "manufacturer_id": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "device_id": { "type": "integer", "minimum": 0, "maximum": 65535 }
       }
     },
     "limit": {

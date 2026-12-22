@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 //! Layout analysis on the saved KiCad 10 board file (LoHuWiKa#032): reader, config file, stable
-//! JSON, baseline compare. Tools: `info` (032); loops, decoupling, crossings, copper follow
-//! (033 to 036). CLI and format: `docs/api/layout.md`.
+//! JSON, baseline compare. One module per tool, see [`TOOLS`]. CLI and format: `docs/api/layout.md`.
 //!
 //! ```no_run
 //! use lohuwika_layout::{run, Options};
@@ -12,6 +11,7 @@
 
 pub mod board;
 pub mod config;
+pub mod copper;
 pub mod crossings;
 pub mod dc;
 pub mod field;
@@ -19,6 +19,8 @@ pub mod geom;
 pub mod info;
 pub mod ipc2221;
 pub mod json;
+pub mod kelvin;
+pub mod loops;
 pub mod mech;
 pub mod png;
 pub mod sexpr;
@@ -31,7 +33,7 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 4] = ["info", "dc", "field", "crossings"];
+pub const TOOLS: [&str; 6] = ["info", "dc", "field", "crossings", "kelvin", "loops"];
 /// Entries kept per list with `--detail summary`.
 pub const SUMMARY_ENTRIES: usize = 10;
 /// Hint in a shortened answer.
@@ -102,7 +104,7 @@ pub enum Direction {
 /// What a tool returns before the common fields are added.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ToolOutput {
-    /// Object; lists in it are ordered worst first.
+    /// Object, or a list (`kelvin`); lists are ordered worst first.
     pub results: J,
     pub findings: Vec<J>,
     pub warnings: Vec<String>,
@@ -132,6 +134,13 @@ pub struct Options {
     /// `dc`: check the track widths with IPC-2221 (`--ipc-check`, LoHuWiKa#068); the value is
     /// the temperature rise in K (`--delta-t`), above 0 and at most 100.
     pub ipc_check: Option<f64>,
+    /// `kelvin`: `[[kelvin]]` blocks for the parts that look like shunts (`--suggest`,
+    /// LoHuWiKa#085) instead of the check. `loops`: the pads of [`Options::nets`].
+    pub suggest: bool,
+    /// `loops --suggest`: nets whose pads are wanted (`--nets`, LoHuWiKa#033).
+    pub nets: Vec<String>,
+    /// `loops`: CSV of `lohuwika run` with the currents (`--sim`).
+    pub sim: Option<PathBuf>,
     /// `--strict`: [`Outcome::exit`] is [`EXIT_FINDINGS`] when there are findings.
     pub strict: bool,
 }
@@ -153,6 +162,9 @@ impl Options {
             view: None,
             ref_net: None,
             ipc_check: None,
+            suggest: false,
+            nets: Vec::new(),
+            sim: None,
             strict: false,
         }
     }
@@ -248,6 +260,33 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             exit: EXIT_USAGE,
         });
     }
+    if opts.suggest {
+        if !["kelvin", "loops"].contains(&opts.tool.as_str()) {
+            return Err(usage(format!(
+                "--suggest is an option of the tools kelvin and loops, not '{}'",
+                opts.tool
+            )));
+        }
+        if opts.compare || opts.save_baseline {
+            return Err(usage(
+                "--suggest does not work with --compare or --save-baseline".to_owned(),
+            ));
+        }
+    }
+    if opts.tool != "loops" && (opts.sim.is_some() || !opts.nets.is_empty()) {
+        return Err(usage(format!(
+            "--sim and --nets are options of the tool loops, not '{}'",
+            opts.tool
+        )));
+    }
+    if opts.tool == "loops" && opts.suggest == opts.nets.is_empty() {
+        let (a, b) = if opts.suggest {
+            ("--suggest", "--nets <n1,n2,...>")
+        } else {
+            ("--nets", "--suggest")
+        };
+        return Err(usage(format!("{a} needs {b}")));
+    }
     let entries = cfg.entries_for(&opts.tool, opts.group.as_deref())?;
     let (out, direction): (ToolOutput, fn(&str) -> Direction) = match opts.tool.as_str() {
         "dc" => (
@@ -271,6 +310,37 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             field::direction,
         ),
         "crossings" => (crossings::run(&board, &cfg.crossings), crossings::direction),
+        "kelvin" | "loops" if opts.suggest => {
+            let (text, results) = if opts.tool == "loops" {
+                loops::suggest(&board, &opts.nets)?
+            } else {
+                kelvin::suggest(&board)
+            };
+            if !opts.json {
+                return Ok(Outcome {
+                    stdout: text,
+                    warnings: Vec::new(),
+                    exit: EXIT_OK,
+                });
+            }
+            let out = ToolOutput {
+                results,
+                findings: Vec::new(),
+                warnings: Vec::new(),
+            };
+            (out, kelvin::direction)
+        }
+        "kelvin" => {
+            let shunts = cfg.kelvin_for(opts.group.as_deref())?;
+            (kelvin::run(&board, &shunts)?, kelvin::direction)
+        }
+        "loops" => {
+            let list = cfg.loops_for(opts.group.as_deref())?;
+            (
+                loops::run(&board, &list, opts.sim.as_deref())?,
+                loops::direction,
+            )
+        }
         _ => (info::run(&board, &entries), info::direction),
     };
 
@@ -628,8 +698,10 @@ fn text_report(doc: &J) -> String {
         let b = c.get("baseline").and_then(J::as_str).unwrap_or("-");
         out.push_str(&format!("compared with {b}\n"));
     }
-    if let Some(r) = doc.get("results") {
-        write_text(&mut out, r, 0);
+    match doc.get("results") {
+        Some(r @ J::Arr(_)) => write_text(&mut out, &J::obj([("results", r.clone())]), 0),
+        Some(r) => write_text(&mut out, r, 0),
+        None => {}
     }
     match doc.get("findings") {
         Some(J::Arr(f)) if !f.is_empty() => {

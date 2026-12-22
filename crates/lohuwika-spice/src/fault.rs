@@ -251,14 +251,18 @@ pub fn faults(net: &FlatNetlist, parts: &[usize], kinds: &[FaultKind], drift: f6
     out
 }
 
+/// Net of a resistor terminal and the instance pin it is written as.
+type End<'a> = (&'a str, Option<usize>);
+
 /// Resistor element `name` between `a` and `b`, at the place of `like`.
-fn resistor(like: &FlatElement, name: String, a: &str, b: &str, ohms: f64) -> FlatElement {
+fn resistor(like: &FlatElement, name: String, a: End<'_>, b: End<'_>, ohms: f64) -> FlatElement {
     FlatElement {
         kind: 'r',
         name,
         path: like.path.clone(),
         local_name: String::new(),
-        nodes: vec![a.to_owned(), b.to_owned()],
+        nodes: vec![a.0.to_owned(), b.0.to_owned()],
+        pins: vec![a.1, b.1],
         model: String::new(),
         refs: Vec::new(),
         args: vec![format!("{ohms:e}")],
@@ -277,9 +281,10 @@ pub fn apply(net: &FlatNetlist, fault: &Fault) -> FlatNetlist {
         return out;
     };
     let added = format!("r{ADDED}");
+    let end = |k: usize| (e.nodes[k].as_str(), e.pins[k]);
     match fault.change {
         Change::Replace(ohms) => {
-            let mut r = resistor(&e, e.name.clone(), &e.nodes[0], &e.nodes[1], ohms);
+            let mut r = resistor(&e, e.name.clone(), end(0), end(1), ohms);
             r.local_name.clone_from(&e.local_name);
             out.elements[fault.element] = r;
         }
@@ -288,16 +293,17 @@ pub fn apply(net: &FlatNetlist, fault: &Fault) -> FlatNetlist {
             let new = format!("{ADDED}.{}.{}", e.name, p + 1);
             let moved = &mut out.elements[fault.element];
             moved.nodes[p].clone_from(&new);
+            moved.pins[p] = None;
             // MOSFET bulk on the source net follows the source.
             if e.kind == 'm' && p == 2 && e.nodes.len() == 4 && e.nodes[3] == old {
                 moved.nodes[3].clone_from(&new);
             }
             out.elements
-                .push(resistor(&e, added, &new, &old, OPEN_OHMS));
+                .push(resistor(&e, added, (&new, None), end(p), OPEN_OHMS));
         }
         Change::ShortPins(a, b) => {
             out.elements
-                .push(resistor(&e, added, &e.nodes[a], &e.nodes[b], SHORT_OHMS));
+                .push(resistor(&e, added, end(a), end(b), SHORT_OHMS));
         }
         Change::Scale(f) => scale(&mut out.elements[fault.element], f),
     }

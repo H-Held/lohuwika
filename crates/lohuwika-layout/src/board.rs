@@ -67,11 +67,37 @@ pub struct Pad {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Footprint {
     pub reference: String,
+    /// `(property "Value" ..)`; empty without one.
+    pub value: String,
     pub lib_id: String,
     pub pos: Pt,
     pub rotation: f64,
     pub side: Side,
     pub pads: Vec<Pad>,
+    /// Pad numbers that a net tie connects, per `(net_tie_pad_groups "1, 2" ..)`.
+    pub net_ties: Vec<Vec<String>>,
+}
+
+impl Pad {
+    /// Corners of the box `size` around the pad, turned with it.
+    pub fn corners(&self) -> [Pt; 4] {
+        let (w, h) = (self.size.0 / 2.0, self.size.1 / 2.0);
+        [(-w, -h), (w, -h), (w, h), (-w, h)].map(|p| geom::to_board(p, self.pos, self.rotation))
+    }
+
+    /// Whether the pad has copper on `layer`: `F.Cu`, or a pattern like `*.Cu` and `F&B.Cu`.
+    pub fn on_layer(&self, layer: &str) -> bool {
+        self.layers.iter().any(|l| match l.as_str() {
+            "*.Cu" => layer.ends_with(".Cu"),
+            "F&B.Cu" => layer == "F.Cu" || layer == "B.Cu",
+            l => l == layer,
+        })
+    }
+
+    /// Whether the pad has copper at all (not only paste, mask or a hole).
+    pub fn is_copper(&self) -> bool {
+        self.kind != "np_thru_hole" && self.layers.iter().any(|l| l.ends_with(".Cu"))
+    }
 }
 
 /// A straight track or an arc track.
@@ -332,10 +358,12 @@ fn parse_footprint(item: &Sx, outline: &mut Option<BBox>) -> Option<Footprint> {
     } else {
         Side::Front
     };
-    let reference = item
-        .children("property")
-        .find(|p| p.str_arg(0) == Some("Reference"))
-        .and_then(|p| p.str_arg(1))
+    let property = |name: &str| {
+        item.children("property")
+            .find(|p| p.str_arg(0) == Some(name))
+            .and_then(|p| p.str_arg(1))
+    };
+    let reference = property("Reference")
         .or_else(|| {
             item.children("fp_text")
                 .find(|t| t.str_arg(0) == Some("reference"))
@@ -374,13 +402,21 @@ fn parse_footprint(item: &Sx, outline: &mut Option<BBox>) -> Option<Footprint> {
             add_edge(outline, g, &|p| geom::to_board(p, pos, rotation));
         }
     }
+    let net_ties = item.child("net_tie_pad_groups").map_or(Vec::new(), |g| {
+        let groups = g.items().iter().skip(1).filter_map(Sx::text);
+        groups
+            .map(|g| g.split(',').map(|n| n.trim().to_owned()).collect())
+            .collect()
+    });
     Some(Footprint {
         reference,
+        value: property("Value").unwrap_or("").to_owned(),
         lib_id: item.str_arg(0).unwrap_or("").to_owned(),
         pos,
         rotation,
         side,
         pads,
+        net_ties,
     })
 }
 
