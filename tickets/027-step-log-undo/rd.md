@@ -20,7 +20,7 @@ the log, trace what the AI did, and undo or remove steps one by one. Part of
 INT-13 (watch mode, [KICAD_FORK.md](../../docs/integration/KICAD_FORK.md) section 9a).
 
 KiCad's undo is one linear stack (Ctrl+Z). Removing a step from the middle is
-not what that stack does. So this ticket does not use it: `lohuwika-eda` undoes
+not what that stack does. So this ticket does not use it: `lohuwika-mcp` undoes
 a step with a new commit that applies the inverse (assumed; verify that IPC
 has no undo call). Removal of an older step works only when no later change
 touches the same items. Otherwise it is refused with the conflict named.
@@ -70,7 +70,7 @@ touches the same items. Otherwise it is refused with the conflict named.
 
 ## Affected areas
 
-- `crates/lohuwika-eda/`, `docs/api/` (log format, tools).
+- `crates/lohuwika-mcp/`, `docs/api/` (log format, tools).
 
 ## Out of scope
 

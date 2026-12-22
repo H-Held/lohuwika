@@ -1,10 +1,10 @@
 # 225 - `method=gear` with a `pulse` source: step limit on a plain RC
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (cause unknown, step control)
 - Task: none
 - Requested by: ticket 196 (found while testing)
-- Locked by: H-Held
+- Locked by: none
 - Base: dev
 - Branch: ticket/225-gear-pulse-step-limit
 - Merge into: dev

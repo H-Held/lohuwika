@@ -428,6 +428,8 @@ struct Engine<'a> {
     newton_max_default: usize,
     newton_cut: f64,
     predict_guess: bool,
+    /// Largest step ratio of a BDF2 step; larger runs as backward Euler.
+    bdf2_ratio: f64,
     /// Counters of the predictor diagnostics (per unknown).
     lte_hits: Vec<u32>,
     /// Largest scaled Newton update and its unknown when the last step failed to
@@ -483,7 +485,7 @@ impl<'a> Engine<'a> {
             self.cfg.method
         };
         if scheme == Method::BDF2
-            && (input.previous_h <= 0.0 || h / input.previous_h > BDF2_MAX_RATIO)
+            && (input.previous_h <= 0.0 || h / input.previous_h > self.bdf2_ratio)
         {
             scheme = Method::BackwardEuler;
         }
@@ -1235,6 +1237,7 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         buffers: StepBuffers::default(),
         newton_max_default: cfg.newton_max.max(2) as usize,
         newton_cut: cfg.newton_cut.max(1.5),
+        bdf2_ratio: BDF2_MAX_RATIO,
         predict_guess: cfg.predict_guess,
         lte_hits: vec![0; n],
         newton_failure: None,
@@ -1894,7 +1897,10 @@ impl<'a> Run<'a> {
                 dt = smin(dt, smax(0.1 * *h, cfg.max_step * 1e-6));
             }
             if cfg.method == Method::BDF2 && state.previous_h > 0.0 {
-                dt = smin(dt, BDF2_MAX_RATIO * state.previous_h);
+                // Step doubling accepts two half steps: the ratio limit holds for those. A limit
+                // on the full step would never let the step grow (LoHuWiKa#225).
+                let halves = if cfg.adaptive || *settling { 2.0 } else { 1.0 };
+                dt = smin(dt, halves * BDF2_MAX_RATIO * state.previous_h);
             }
             let hits_event = limit < *h && limit < cfg.stop - state.t;
             if dt <= 0.0 {
@@ -1975,8 +1981,12 @@ impl<'a> Run<'a> {
                 settle(c, next, state, result);
             } else if cfg.adaptive || *settling {
                 // `next` = one full step, `half2` = two half steps; `state` stays the previous point.
-                let attempt = engine
-                    .step(state, dt, &mut result.newton_iterations, next)
+                // The full step only estimates the error, it is never accepted: no stability
+                // limit, but the same method as the half steps.
+                engine.bdf2_ratio = 2.0 * BDF2_MAX_RATIO;
+                let full = engine.step(state, dt, &mut result.newton_iterations, next);
+                engine.bdf2_ratio = BDF2_MAX_RATIO;
+                let attempt = full
                     .and_then(|()| {
                         engine.step(state, dt / 2.0, &mut result.newton_iterations, half)
                     })

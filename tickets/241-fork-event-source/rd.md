@@ -22,7 +22,7 @@ schematic events, the client name and user undo.
 
 Split from 026 on 2026-12-21. Numbers of requirements and checks as in 026.
 
-- R1: `lohuwika-eda` subscribes to the fork's event endpoint with the session
+- R1: `lohuwika-mcp` subscribes to the fork's event endpoint with the session
   token, checks the version (the `hello` message of eda#004) and re-publishes
   events. A `compatible: false` reply is shown to the user with its text and the
   stream stays off.
@@ -35,7 +35,7 @@ Split from 026 on 2026-12-21. Numbers of requirements and checks as in 026.
 
 ## Affected areas
 
-- `crates/lohuwika-eda/`, `docs/api/` (event tools).
+- `crates/lohuwika-mcp/`, `docs/api/` (event tools).
 
 ## Out of scope
 

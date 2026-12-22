@@ -16,7 +16,7 @@ with `--allow read,edit`.
 | C4 | R2 | negative | in the recorded session check the request order for one call | exactly one `BeginCommit` and one `EndCommit`; no item request outside |
 | C5 | R3 | positive | `pcb_move_item` from (50, 50) to (52, 50) | answer has `commit_id`, uuid, before (50, 50), after (52, 50) |
 | C6 | R3 | negative | call that fails | no `commit_id` in the answer |
-| C7 | R4 | positive | call with confirm on, run `lohuwika-eda confirm <id>` within 60 s | edit applied |
+| C7 | R4 | positive | call with confirm on, run `lohuwika-mcp confirm <id>` within 60 s | edit applied |
 | C8 | R4 | negative | call with confirm on, no confirm | after 60 s error `edit not confirmed within 60 s`; board unchanged (SHA-256 of saved copy equal) |
 | C9 | R4 | negative | AI client token used on the control channel | refused `wrong token`; edit still pending |
 | C10 | R5 | positive | KiCad rejects an item (fake server returns `AS_BAD_REQUEST`) | KiCad text returned unchanged; `EndCommit` sent with drop |
@@ -30,7 +30,7 @@ with `--allow read,edit`.
 
 ## Required tests
 
-- `cargo test -p lohuwika-eda`, plus all fast tests.
+- `cargo test -p lohuwika-mcp`, plus all fast tests.
 
 ## Done when
 

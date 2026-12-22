@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/028-mcp-sch-edit
 - Merge into: dev
-- Needs: LoHuWiKa#021: lohuwika-eda core with MCP server, token and permission levels; eda#002: schematic IPC commands in the fork
+- Needs: LoHuWiKa#021: lohuwika-mcp core with MCP server, token and permission levels; eda#002: schematic IPC commands in the fork
 - Related: LoHuWiKa#022, LoHuWiKa#027, eda#003
 - Decision: none
 - Version impact: Y
@@ -27,7 +27,7 @@ error. Same rules as the PCB tools (LoHuWiKa#022).
   value)`, `sch_add_wire(points)`, `sch_add_label(text, x_mm, y_mm)`,
   `sch_delete_items(uuids)`. Read tools (level `read`): `sch_list_sheets`,
   `sch_get_netlist`.
-- R2: One tool call is one KiCad commit with message `lohuwika-eda: <tool>`. One
+- R2: One tool call is one KiCad commit with message `lohuwika-mcp: <tool>`. One
   Ctrl+Z undoes it.
 - R3: Answers have `commit_id`, UUIDs and before and after values, as in
   LoHuWiKa#022 R3.
@@ -46,7 +46,7 @@ error. Same rules as the PCB tools (LoHuWiKa#022).
 
 ## Affected areas
 
-- `crates/lohuwika-eda/`, `docs/api/`.
+- `crates/lohuwika-mcp/`, `docs/api/`.
 
 ## Out of scope
 

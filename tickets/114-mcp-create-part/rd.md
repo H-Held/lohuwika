@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/114-mcp-create-part
 - Merge into: dev
-- Needs: 021 (lohuwika-eda MCP core on `dev`), 101 (`reference_layout` library field on `dev`)
+- Needs: 021 (lohuwika-mcp MCP core on `dev`), 101 (`reference_layout` library field on `dev`)
 - Related: studio#018 (part editor), 102 (apply reference layout), 106 (`power_states`)
 - Decision: none
 - Version impact: Y
@@ -53,7 +53,7 @@ an example layout, that layout stored with the part so 101/102 can use it.
 
 ## Affected areas
 
-- lohuwika-eda MCP server (021) new tools; footprint generator module; `docs/api/mcp.md`; `CHANGELOG.md`.
+- lohuwika-mcp MCP server (021) new tools; footprint generator module; `docs/api/mcp.md`; `CHANGELOG.md`.
 
 ## Out of scope
 
