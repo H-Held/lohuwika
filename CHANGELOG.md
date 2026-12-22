@@ -7,6 +7,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `generic_opamp` 0.2.0: features `slew_limit` (`slew_rate`) and `current_limit` (`i_out_max`), both off
+  by default ([docs/api/library.md](docs/api/library.md#operational-amplifier), LoHuWiKa#217). (Y)
 - `lohuwika run --report html <file>`: one page with result, checks, ratings, curves and netlist, to
   open offline ([docs/api/report.md](docs/api/report.md#html-page)). `--report-signals <list>` chooses
   the curves. New error E1015. New in the crates: `Simulation::signal`, `measure::Signal`
