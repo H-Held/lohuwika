@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use lohuwika_core::sim::circuit::{BjtParams, Circuit, DiodeParams, Waveform};
+use lohuwika_core::sim::circuit::{BjtParams, Circuit, DiodeParams, Terminal, Waveform};
 
 use super::expand::{Item, ItemKind, LimitPlan, Plan, RatingPlan};
 use super::library::{PartError, Place};
@@ -13,6 +13,7 @@ use super::power::PowerPart;
 use crate::expr::{compile, node, number, CompileOptions, ControlKind, ExprKind, ExprPtr};
 use crate::import::{behaviour, is_ground, NetGraph, THERMAL_VOLTAGE};
 use crate::netlist::SourceLoc;
+use crate::pins::Pins;
 
 /// Control voltage above which an output switch is closed (the control net is 0 or 1).
 const SWITCH_LEVEL: f64 = 0.5;
@@ -41,7 +42,7 @@ fn rank(net: &str) -> (u8, usize) {
 /// Join the shorted nets of `plan`. Must run before any device is added.
 pub(crate) fn join(plan: &Plan, circuit: &mut Circuit, nets: &mut NetGraph) -> Built<()> {
     let mut groups: Vec<Vec<&str>> = Vec::new();
-    for (a, b) in &plan.shorts {
+    for ((a, _), (b, _)) in &plan.shorts {
         let mut group = vec![a.as_str()];
         if a != b {
             group.push(b);
@@ -67,7 +68,7 @@ pub(crate) fn join(plan: &Plan, circuit: &mut Circuit, nets: &mut NetGraph) -> B
                 .map_err(|e| PartError::new("E0211", &Place::default(), e.message()))?;
         }
     }
-    for (a, b) in &plan.shorts {
+    for ((a, _), (b, _)) in &plan.shorts {
         nets.join(a, b);
     }
     Ok(())
@@ -77,6 +78,8 @@ pub(crate) fn join(plan: &Plan, circuit: &mut Circuit, nets: &mut NetGraph) -> B
 pub(crate) struct Builder<'a> {
     pub circuit: &'a mut Circuit,
     pub nets: &'a mut NetGraph,
+    /// Pins of the instances, [`Pins::join`] done.
+    pub pins: &'a mut Pins,
     /// The transient starts from initial conditions: `ic` of C and L counts.
     pub uic: bool,
     /// Control name (`#I<n>`) per meter.
@@ -96,6 +99,11 @@ impl Builder<'_> {
             if let Some((name, a, b)) = meter_of(item) {
                 match self.circuit.meter(a, b) {
                     Ok(control) => {
+                        // Item::meter lies before the first net, a meter item between two.
+                        self.tap_last(item, 0, Terminal::A);
+                        if matches!(item.kind, ItemKind::Meter) {
+                            self.tap_last(item, 1, Terminal::B);
+                        }
                         self.meters.insert(name.to_owned(), control);
                     }
                     Err(e) => errors.push(reject(item, e.message())),
@@ -119,8 +127,16 @@ impl Builder<'_> {
                 Err(e) => errors.push(e),
             }
         }
+        for r in &plan.registers {
+            let [a, b] = r.shunt.each_ref().map(String::as_str);
+            let bus = r.bus.each_ref().map(String::as_str);
+            if let Err(e) = self.circuit.power_monitor(&r.name, [a, b], bus, r.ids) {
+                let text = format!("{}: {}", r.name, e.message());
+                errors.push(PartError::new("E0211", &r.place, text));
+            }
+        }
         for p in &plan.power {
-            match PowerPart::build(p, self.circuit) {
+            match PowerPart::build(p, self.circuit, self.pins) {
                 Ok(part) => self.power.push(part),
                 Err(e) => {
                     let text = format!("{}: {}", p.name, e.message());
@@ -232,28 +248,32 @@ impl Builder<'_> {
             return Ok(());
         };
         let probe = format!("i({})", item.name);
-        let r = match &item.kind {
+        // Resistance in series with the first net, already added.
+        let r: lohuwika_core::Result<f64> = match &item.kind {
             ItemKind::Meter => return Ok(()),
             ItemKind::Element {
                 letter,
                 polarity,
                 params,
             } => return self.element(item, a, b, letter, polarity, params),
-            ItemKind::Wave { voltage, wave } => {
-                if *voltage {
-                    self.circuit.voltage(a, b, wave.clone(), &probe)
-                } else {
-                    self.circuit.current_wave(a, b, wave.clone())
-                }
+            ItemKind::Wave { voltage, wave } => if *voltage {
+                self.circuit.voltage(a, b, wave.clone(), &probe)
+            } else {
+                self.circuit.current_wave(a, b, wave.clone())
             }
+            .map(|()| 0.0),
             ItemKind::Source {
                 voltage: false,
                 expr,
                 ..
-            } => return self.source(item, a, b, expr, false, ""),
+            } => {
+                self.source(item, a, b, expr, false, "")?;
+                Ok(0.0)
+            }
             ItemKind::Source { expr, r_out, .. } => {
-                let a = self.series(item, a, *r_out, "r_out")?;
-                return self.source(item, &a, b, expr, true, &probe);
+                let a = self.series(item, 0, a, *r_out, "r_out")?;
+                self.source(item, &a, b, expr, true, &probe)?;
+                Ok(*r_out)
             }
             ItemKind::Switch { expr, ron, roff } => {
                 let control = helper(item, "closed");
@@ -264,26 +284,68 @@ impl Builder<'_> {
                 self.circuit
                     .voltage_switch(a, b, &control, "0", *ron, *roff, SWITCH_LEVEL, 0.0, false)
                     .and_then(|()| self.circuit.settle_switch())
+                    .map(|()| 0.0)
             }
-            ItemKind::Signal { expr, tau: None } => {
-                return self.source(item, a, "0", expr, true, "")
-            }
+            ItemKind::Signal {
+                expr, tau: None, ..
+            } => return self.source(item, a, "0", expr, true, ""),
             ItemKind::Signal {
                 expr,
                 tau: Some(tau),
+                state,
             } => {
                 // tau dv/dt = f - v: current f into 1 Ohm parallel to tau farad.
-                self.source(item, "0", a, expr, false, "")?;
-                self.circuit
+                let limited = state.iter().any(Option::is_some);
+                let (signal, own) = (a, helper(item, "state"));
+                let a = if limited { own.as_str() } else { a };
+                let mut drive = expr.clone();
+                if limited {
+                    // The state may pass its limit by drive / STATE_STOP; the signal does not.
+                    let v = net_voltage(a);
+                    let inside = clamp(&v, state);
+                    let beyond = binary("-", inside.clone(), v);
+                    let back = binary("*", number(STATE_STOP), beyond);
+                    drive = binary("+", drive, back);
+                    self.source(item, signal, "0", &inside, true, "")?;
+                }
+                self.source(item, "0", a, &drive, false, "")?;
+                return self
+                    .circuit
                     .resistor(a, "0", 1.0)
                     .and_then(|()| self.circuit.capacitor(a, "0", *tau))
+                    .map_err(|e| reject(item, e.message()));
             }
         };
-        r.map_err(|e| reject(item, e.message()))
+        let ohms = r.map_err(|e| reject(item, e.message()))?;
+        self.tap_behind(item, 0, ohms, Terminal::A);
+        self.tap(item, 1, Terminal::B);
+        Ok(())
     }
 
-    /// Net behind a series resistance from `net`; `net` itself for 0 Ohm.
-    fn series(&mut self, item: &Item, net: &str, ohms: f64, what: &str) -> Built<String> {
+    /// `terminal` of the device added last is net `k` of the item (LoHuWiKa#219).
+    fn tap_last(&mut self, item: &Item, k: usize, terminal: Terminal) {
+        let inner = || self.pins.of_inner(item.nets.get(k)?);
+        let pin = item.pins.get(k).copied().flatten().or_else(inner);
+        self.pins.tap(pin, self.circuit.devices() - 1, terminal);
+    }
+
+    /// [`Self::tap_last`]; a meter of the item takes the current of its first net.
+    fn tap(&mut self, item: &Item, k: usize, terminal: Terminal) {
+        if k > 0 || item.meter.is_none() {
+            self.tap_last(item, k, terminal);
+        }
+    }
+
+    /// [`Self::tap`] for a net that has the resistance `ohms` in series ([`Self::series`]).
+    fn tap_behind(&mut self, item: &Item, k: usize, ohms: f64, terminal: Terminal) {
+        if ohms == 0.0 {
+            self.tap(item, k, terminal);
+        }
+    }
+
+    /// Net behind a series resistance from `net`, which is net `k` of the item; `net` itself
+    /// for 0 Ohm.
+    fn series(&mut self, item: &Item, k: usize, net: &str, ohms: f64, what: &str) -> Built<String> {
         if ohms == 0.0 {
             return Ok(net.to_owned());
         }
@@ -291,6 +353,7 @@ impl Builder<'_> {
         self.circuit
             .resistor(net, &inner, ohms)
             .map_err(|_| reject(item, format!("{what} must be finite and not negative")))?;
+        self.tap(item, k, Terminal::A);
         Ok(inner)
     }
 
@@ -354,8 +417,35 @@ impl Builder<'_> {
     }
 
     /// Built-in element of SPEC section 9.2 between `a`, `b` and the further nets.
-    #[allow(clippy::too_many_lines)]
     fn element(
+        &mut self,
+        item: &Item,
+        a: &str,
+        b: &str,
+        letter: &str,
+        polarity: &str,
+        params: &BTreeMap<String, f64>,
+    ) -> Built<()> {
+        self.add_element(item, a, b, letter, polarity, params)?;
+        let ohms = |key: &str| params.get(key).copied().unwrap_or(0.0);
+        match letter {
+            "M" => {}
+            "Q" => {
+                self.tap_behind(item, 0, ohms("rc"), Terminal::A);
+                self.tap_behind(item, 1, ohms("rb"), Terminal::C);
+                self.tap_behind(item, 2, ohms("re"), Terminal::B);
+            }
+            _ => {
+                let series = if letter == "D" { ohms("rs") } else { 0.0 };
+                self.tap_behind(item, 0, series, Terminal::A);
+                self.tap(item, 1, Terminal::B);
+            }
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn add_element(
         &mut self,
         item: &Item,
         a: &str,
@@ -431,7 +521,7 @@ impl Builder<'_> {
                 .and_then(|()| self.circuit.settle_switch()),
             "D" => {
                 // eg and xti only matter away from the reference temperature.
-                let anode = self.series(item, a, get("rs", 0.0), "rs")?;
+                let anode = self.series(item, 0, a, get("rs", 0.0), "rs")?;
                 let d = DiodeParams {
                     is: get("is", 1e-14),
                     vt: get("n", 1.0) * THERMAL_VOLTAGE,
@@ -470,9 +560,9 @@ impl Builder<'_> {
                     var: get("var", 0.0),
                     ..BjtParams::default()
                 };
-                let c = self.series(item, a, get("rc", 0.0), "rc")?;
-                let base = self.series(item, b, get("rb", 0.0), "rb")?;
-                let e = self.series(item, net(2), get("re", 0.0), "re")?;
+                let c = self.series(item, 0, a, get("rc", 0.0), "rc")?;
+                let base = self.series(item, 1, b, get("rb", 0.0), "rb")?;
+                let e = self.series(item, 2, net(2), get("re", 0.0), "re")?;
                 if polarity == "pnp" {
                     self.circuit.pnp_model(&c, &base, &e, &m)
                 } else {
@@ -510,18 +600,25 @@ impl Builder<'_> {
         }
         let k = get("kp", 2e-5) * w / l;
         let (vto, lambda) = (get("vto", 0.0), get("lambda", 0.0));
-        let di = self.series(item, d, get("rd", 0.0), "rd")?;
-        let si = self.series(item, s, get("rs", 0.0), "rs")?;
-        let c = &mut *self.circuit;
-        let mut r = if pmos {
-            c.pmos(&di, g, &si, k, vto, lambda)
+        let (rd, rs) = (get("rd", 0.0), get("rs", 0.0));
+        let di = self.series(item, 0, d, rd, "rd")?;
+        let si = self.series(item, 2, s, rs, "rs")?;
+        let failed = |e: lohuwika_core::Error| reject(item, e.message());
+        if pmos {
+            self.circuit.pmos(&di, g, &si, k, vto, lambda)
         } else {
-            c.nmos(&di, g, &si, k, vto, lambda)
-        };
-        for (key, net) in [("cgso", &si), ("cgdo", &di)] {
+            self.circuit.nmos(&di, g, &si, k, vto, lambda)
+        }
+        .map_err(failed)?;
+        self.tap_behind(item, 0, rd, Terminal::A);
+        self.tap(item, 1, Terminal::C);
+        self.tap_behind(item, 2, rs, Terminal::B);
+        for (key, net, at, ohms) in [("cgso", &si, 2, rs), ("cgdo", &di, 0, rd)] {
             let farad = get(key, 0.0) * w;
             if farad != 0.0 && net != g {
-                r = r.and_then(|()| c.capacitor(g, net, farad));
+                self.circuit.capacitor(g, net, farad).map_err(failed)?;
+                self.tap(item, 1, Terminal::A);
+                self.tap_behind(item, at, ohms, Terminal::B);
             }
         }
         if params.contains_key("is") || params.contains_key("cbd") {
@@ -537,9 +634,18 @@ impl Builder<'_> {
             } else {
                 (s, di.as_str())
             };
-            r = r.and_then(|()| c.diode_model(anode, cathode, &m));
+            self.circuit
+                .diode_model(anode, cathode, &m)
+                .map_err(failed)?;
+            let (drain, source) = if pmos {
+                (Terminal::A, Terminal::B)
+            } else {
+                (Terminal::B, Terminal::A)
+            };
+            self.tap_behind(item, 0, rd, drain);
+            self.tap(item, 2, source);
         }
-        r.map_err(|e| reject(item, e.message()))
+        Ok(())
     }
 }
 
@@ -555,6 +661,39 @@ fn meter_of(item: &Item) -> Option<(&str, &str, &str)> {
 /// Helper net of an item.
 fn helper(item: &Item, what: &str) -> String {
     format!("#({} {what})", item.name)
+}
+
+/// Conductance that holds the low-pass state of a signal at its limits, next to 1 S of the
+/// low-pass itself.
+const STATE_STOP: f64 = 1e6;
+
+fn binary(op: &'static str, a: ExprPtr, b: ExprPtr) -> ExprPtr {
+    node(ExprKind::Binary(op), vec![a, b])
+}
+
+fn net_voltage(net: &str) -> ExprPtr {
+    let kind = ExprKind::Voltage {
+        name: net.to_owned(),
+        name2: None,
+    };
+    node(kind, Vec::new())
+}
+
+/// `v` between the limits `[min, max]`. Limits that cross (supply of a part still at 0 V) both
+/// become their middle.
+fn clamp(v: &ExprPtr, limits: &[Option<ExprPtr>; 2]) -> ExprPtr {
+    let call = |name: &str, args| node(ExprKind::Call(name.to_owned()), args);
+    match limits {
+        [Some(lo), Some(hi)] => {
+            let middle = binary("*", number(0.5), binary("+", lo.clone(), hi.clone()));
+            let lo = call("min", vec![lo.clone(), middle.clone()]);
+            let hi = call("max", vec![hi.clone(), middle]);
+            call("limit", vec![v.clone(), lo, hi])
+        }
+        [Some(lo), None] => call("max", vec![v.clone(), lo.clone()]),
+        [None, Some(hi)] => call("min", vec![v.clone(), hi.clone()]),
+        [None, None] => v.clone(),
+    }
 }
 
 /// Value the engine does not accept.

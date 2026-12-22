@@ -42,6 +42,7 @@ Names are lower case, as all netlist names:
 |---|---|
 | `v(x1.n1)` | internal node `n1` of `X1` |
 | `i(x1.l1)` | current of element `L1` (voltage sources, inductors, B sources) |
+| `i(x1.<pin>)` | current into a pin, only when asked for ([pin currents](measurements.md#pin-currents)); an element of that name wins |
 | `v(x1.u1.n1)` | part `U1` inside of `X1` |
 | `s(x1.<signal>)` | signal of the part, after all other columns |
 
@@ -55,7 +56,8 @@ One line per test on standard output, then a summary.
 | `PASS <part> <test>` | all expectations hold |
 | `<file>:<line>:<col>: error[E0206]: ...` | expectation not met; the line points to it |
 | `<file>:<line>:<col>: error[...]: ...` | part broken, the other parts still run |
-| `SKIP <part> model kind '<kind>' needs LoHuWiKa#011` | loads and noise sources are not simulated yet |
+| `SKIP <part> state machine needs LoHuWiKa#229` | parts with a state machine are not simulated yet |
+| `SKIP <part> model kind 'noise_source' needs LoHuWiKa#230` | noise sources are not simulated yet |
 | `NONE <part> has no reference test` | nothing to run |
 
 Exit code: 0 no failure, 1 a failure or a library that cannot be loaded, 2
@@ -63,12 +65,14 @@ invalid command line. A pin without a connection gets 1 TOhm to ground.
 
 ## Operational amplifier
 
-`generic_opamp` is linear up to the supply limits. Two features, off by default, add limits of real
+`generic_opamp` is linear up to the supply limits. After an overdrive the output is linear again within
+microseconds: its pole stops at the output limits (`min` and `max` of a signal,
+[SPEC](../../library/SPEC.md#94-signals-modelsignals), LoHuWiKa#150). Two features, off by default, add limits of real
 parts (LoHuWiKa#217). They need `r_out` above 0 (else E0211).
 
 | Feature | Parameter | Effect |
 |---|---|---|
-| `slew_limit` | `slew_rate` (V/s, 0.5e6) | The output changes at most this fast, and leaves saturation without delay |
+| `slew_limit` | `slew_rate` (V/s, 0.5e6) | The output changes at most this fast |
 | `current_limit` | `i_out_max` (A, 40 mA) | The output sources and sinks at most this current; a short circuit is `(vpos - v_headroom) / r_out` without it |
 
 ```spice
@@ -77,6 +81,20 @@ X1 inp inn out vcc 0 generic_opamp +slew_limit +current_limit slew_rate=0.3meg i
 
 Not modelled: input offset, bias currents, common-mode range, noise. The output current does not
 flow through the supply pins.
+
+## Loads and curves
+
+Parts of kind `load` run when they have no state machine, for example `generic_led_strip` and
+`generic_load_custom` (LoHuWiKa#011). Rules: [SPEC](../../library/SPEC.md), sections 10 and 13.
+
+- Every branch has a result column `s(<instance>.<branch>)`: its current in A, positive from the first
+  node into the load. For `quantity` `resistance` and `power` it is the resulting current too.
+- `quantity = "power"`: `I = P / V` above `v_min`, a resistor `v_min^2 / P` below. A supply that cannot
+  give `P / v_min` stays below `v_min` when it starts from 0 V. Then raise `v_min` in the part.
+- A curve is a function in every expression of the part. A curve over `time` sets time steps at its
+  points.
+- `extrapolation = "error"`: a value outside of the data ends the run with E1470 and exit code 3, as a
+  violated limit of the part. `--ratings off` switches this check off; the end point counts then.
 
 ## Errors
 
@@ -94,7 +112,7 @@ Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
 | E0205 | Model uses an element type, node or probe that does not exist | `type = "Q9"` | `type = "Q"` |
 | E0206 | Reference test: result outside of the tolerance, or no result | - | Fix the model, or the value if its source says so |
 | E0207 | No `library.toml` in the folder, or the library has errors | `--library library/parts` | `--library library` |
-| E0208 | Model kind `load` or `noise_source`: comes with LoHuWiKa#011 | `X1 ... generic_fan_4pin` | B source or resistor as a load |
+| E0208 | Part with a state machine (LoHuWiKa#229) or model kind `noise_source` (LoHuWiKa#230) | `X1 ... generic_fan_4pin` | B source or resistor as a load |
 | E0209 | Valid model that the engine does not simulate, for example an element value that depends on `V()` | `r = "{1 + V(a, b)}"` | B source with the same law |
 | E0210 | Parameter value is no number or no allowed word, or given twice | `r=1k r=2k` | `r=1k` |
 | E0211 | Engine rejects the value of an element, for example a negative resistance | `r = "{0 - 5}"` | `r = "{5}"` |

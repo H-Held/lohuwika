@@ -61,6 +61,8 @@ impl PartChecker<'_> {
                     req("name", VT::String),
                     req("expr", VT::String),
                     opt("tau", VT::Value),
+                    opt("min", VT::Value),
+                    opt("max", VT::Value),
                     opt("unit", VT::String),
                     opt("description", VT::String),
                 ],
@@ -99,7 +101,52 @@ impl PartChecker<'_> {
                     );
                 }
             }
+            self.check_state_limit(s, &where_);
             self.expression(s, "expr", &where_, ExprKind::Normal);
+        }
+    }
+
+    /// `min` and `max` of a signal: limits of its low-pass state (LoHuWiKa#150).
+    fn check_state_limit(&mut self, s: &Table, where_: &str) {
+        let Some(first) = ["min", "max"].into_iter().find(|k| s.contains(k)) else {
+            return;
+        };
+        let (loc, len) = self.place(s, first);
+        if self.old_format {
+            self.ctx.report(
+                "E0003",
+                loc.clone(),
+                format!("`{first}` of {where_} needs format_version `0.2`"),
+                "write `format_version = \"0.2\"` at the top of the file",
+                len,
+            );
+        }
+        if !s.contains("tau") {
+            self.ctx.report(
+                "E0004",
+                loc,
+                format!("`{first}` of {where_} needs `tau`: there is no state to limit"),
+                "add `tau`, or use `limit()` in `expr`",
+                len,
+            );
+        }
+        let unit = self.ctx.str(s, "unit").unwrap_or_else(|| "1".to_owned());
+        let unit = if is_known_unit(&unit) {
+            unit.as_str()
+        } else {
+            "*"
+        };
+        let min = self.value(s, "min", unit, true, where_, ExprKind::Normal);
+        let max = self.value(s, "max", unit, true, where_, ExprKind::Normal);
+        if min.ok && max.ok && !min.is_expr && !max.is_expr && min.num > max.num {
+            let (loc, len) = self.place(s, "min");
+            self.ctx.report(
+                "E0034",
+                loc,
+                format!("`min` of {where_} is above its `max`"),
+                "check the order of the two limits",
+                len,
+            );
         }
     }
 

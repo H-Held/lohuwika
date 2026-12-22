@@ -4,6 +4,7 @@
 //! validation rules of the LoHuWiKa part library (port of the C++ reference
 //! `library/tools/libcheck`, see docs/RUST_MIGRATION.md phase R1).
 
+pub mod comm;
 pub mod csv;
 pub mod ctx;
 pub mod diag;

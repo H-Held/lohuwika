@@ -32,9 +32,11 @@ mod diagnostic;
 mod directives;
 mod elements;
 mod interference;
+mod laplace;
 mod measure;
 mod nets;
 mod sources;
+mod sweep;
 mod values;
 
 use std::borrow::Cow;
@@ -51,6 +53,7 @@ use directives::Tran;
 pub(crate) use elements::THERMAL_VOLTAGE;
 pub(crate) use interference::{MAINS_RMS, TELEGRAPH_HIGH, TELEGRAPH_LOW, WIFI_AMP};
 pub(crate) use nets::{is_ground, NetGraph};
+pub use sweep::{DcAxis, DcSweep, DcTarget, MAX_DC_POINTS};
 
 /// Options of [`build_simulation`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -93,7 +96,9 @@ pub struct Simulation {
     pub ffts: Vec<crate::measure::Fft>,
     /// The netlist has `.op`: DC operating point wanted (LoHuWiKa#061).
     pub op: bool,
-    /// The netlist has `.tran`. Without it (only with `.op`) `settings` holds the defaults
+    /// The `.dc` line (LoHuWiKa#064): points for [`Circuit::sweep_point`] instead of a run.
+    pub dc: Option<DcSweep>,
+    /// The netlist has `.tran`. Without it (only with `.op` or `.dc`) `settings` holds the defaults
     /// plus `.options`, and only [`Circuit::operating_point`] applies.
     pub transient: bool,
     /// Result columns of a netlist with library parts (LoHuWiKa#010).
@@ -107,6 +112,8 @@ pub struct Simulation {
     pub save: Vec<(String, crate::netlist::SourceLoc)>,
     /// Nets and resistance of the resistors, for `i(<resistor>)`.
     pub(crate) resistors: measure::Resistors,
+    /// Pins of all instances, for `i(<instance>.<pin>)` (LoHuWiKa#219).
+    pub(crate) pins: crate::pins::Pins,
 }
 
 impl Simulation {
@@ -177,17 +184,21 @@ pub(crate) fn build(
             measures: Vec::new(),
             ffts: Vec::new(),
             op: false,
+            dc: None,
             transient: false,
             parts: None,
             power: Vec::new(),
             limits: Vec::new(),
             save: Vec::new(),
             resistors: measure::Resistors::new(),
+            pins: netlist.pins.clone(),
         },
         tran: Tran::default(),
         given: directives::Given::default(),
         ic: Vec::new(),
         nets: NetGraph::default(),
+        probes: Vec::new(),
+        sources: std::collections::HashMap::new(),
     }
     .run(library)
 }
@@ -203,6 +214,10 @@ pub(crate) struct Importer<'a> {
     /// `.ic` entries: net, voltage and the location of the `.ic` line.
     pub(super) ic: Vec<directives::InitialCondition>,
     pub(super) nets: NetGraph,
+    /// Signals of `.probe`.
+    pub(super) probes: Vec<(String, crate::netlist::SourceLoc)>,
+    /// Device index and unit of the V and I sources, for `.dc`.
+    pub(super) sources: std::collections::HashMap<String, (usize, &'static str)>,
 }
 
 impl Importer<'_> {
@@ -211,10 +226,13 @@ impl Importer<'_> {
         self.directives()?;
         let net = self.net;
         let plan = match library {
-            Some(library) if !net.parts.is_empty() => Some(parts::plan(&net.parts, library)?),
+            Some(library) if !net.parts.is_empty() => {
+                Some(parts::plan(&net.parts, library, &mut self.sim.pins)?)
+            }
             _ => None,
         };
         if let Some(plan) = &plan {
+            self.sim.pins.join(&plan.shorts);
             parts::join(plan, &mut self.sim.circuit, &mut self.nets)
                 .map_err(|e| BuildError::Parts(vec![e]))?;
         }
@@ -226,6 +244,8 @@ impl Importer<'_> {
             self.parts(plan)?;
         }
         self.nets.check_floating()?;
+        self.resolve_sweep()?;
+        self.pin_currents()?;
         self.resolve_measurements()?;
         self.apply_initial_conditions()?;
         self.sim.start = self.tran.start;
@@ -241,6 +261,7 @@ impl Importer<'_> {
         let mut builder = parts::Builder {
             circuit: &mut self.sim.circuit,
             nets: &mut self.nets,
+            pins: &mut self.sim.pins,
             uic: self.tran.uic,
             meters: std::collections::BTreeMap::new(),
             power: Vec::new(),

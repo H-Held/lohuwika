@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_pin_inner"
+name = "Transistors with series resistance"
+version = "0.1.0"
+category = "passive/resistor"
+description = "Transistors and a diode with inner resistances, and a source that reads the current of a pin."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Test fixture of LoHuWiKa#219"
+
+[[pins]]
+name = "D"
+role = "analog"
+
+[[pins]]
+name = "G"
+role = "analog"
+
+[[pins]]
+name = "S"
+role = "analog"
+
+[[pins]]
+name = "J"
+role = "analog"
+
+[model]
+kind = "subcircuit"
+internal_nodes = ["m"]
+
+[[model.elements]]
+name = "M1"
+type = "M"
+polarity = "nmos"
+nodes = ["D", "G", "S", "S"]
+params = { vto = "1 V", kp = "0.1", w = "1", l = "1", rd = "1 Ohm", rs = "0.5 Ohm", cgso = "100 pF", cgdo = "50 pF", cbd = "50 pF", is = "1e-14" }
+
+[[model.elements]]
+name = "Q1"
+type = "Q"
+polarity = "npn"
+nodes = ["D", "G", "S"]
+params = { is = "1e-15", bf = "100", cje = "10 pF", cjc = "5 pF", rb = "10 Ohm", rc = "1 Ohm", re = "0.5 Ohm" }
+
+[[model.elements]]
+name = "D1"
+type = "D"
+nodes = ["S", "m"]
+params = { is = "1e-12", rs = "2 Ohm" }
+
+[[model.elements]]
+name = "R1"
+type = "R"
+nodes = ["m", "D"]
+params = { r = "100 Ohm" }
+
+[[model.elements]]
+name = "RJ"
+type = "R"
+nodes = ["J", "D"]
+params = { r = "1 kOhm" }
+
+[[model.elements]]
+name = "Bsense"
+type = "B"
+source = "current"
+nodes = ["D", "S"]
+expr = "I(G) * 2"
