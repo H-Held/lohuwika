@@ -1,0 +1,283 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.1"
+
+[part]
+id = "generic_opamp_36v"
+name = "Operationsverstaerker 36 V, GBW 1,2 MHz (je ein Verstaerker von LM2902B, Feinpfad)"
+version = "0.1.1"
+category = "analog/opamp"
+description = """
+Ein Verstaerker des Quad-OPV LM2902B (Feinpfad U2, Senken-Regelung). Verhaltensmodell:
+Differenzverstaerkung Aol = 100 V/mV mit Eingangs-Offset Vos und Ruhe-Eingangsstrom
+Ib aus einem Tiefpass mit GBW 1,2 MHz (closed-loop bandwidth folgt aus GBW),
+Ausgang begrenzt auf V- + 0,1 V bis V+ - 1,4 V, Ruhestrom Iq = 240 uA bei 5 V.
+NICHT MODELLIERT: Slew-Rate 0,5 V/us (die Engine hat kein Ratenbegrenzer/ddt, das
+Modell ist linear bis zur Ausgangsklemmung), Ausgangsstrombegrenzung (ISC +-40 bis
++-60 mA ist Bedingung, kein Absolutwert), Common-Mode-Abhaengigkeit (CMRR 70 bis
+80 dB), Rauschen (en 35 nV/sqrt(Hz)), Temperatur. Eingaenge sind nach Datenblatt
+bis 40 V absolut belastbar (Gegentakt bis 40 V); die Gleichtaktspannung soll
+zwischen V- und V+ - 1,5 V liegen. Das Modell selbst ist keine Kopie eines
+Herstellermodells.
+"""
+author = "Lichtmodul v1.3 Projektteam"
+license = "CC-BY-4.0"
+quality = "draft"
+compatible = ["LM2902B", "LM2902BIDR"]
+tags = ["opamp", "feinpfad", "quad"]
+
+[part.source]
+kind = "datasheet"
+title = "LMx24, LMx24x, LMx24xx, LM2902, LM2902x, LM2902xx, LM2902xxx Quadruple Operational Amplifiers"
+vendor = "Texas Instruments"
+document_id = "SLOS066AE"
+revision = "SLOS066AE, August 1975, revised September 2025"
+section = "6.1 Absolute Maximum Ratings (LM2902B: Vsupply 40 V, Vid +-40 V, Vi -0,3 bis 40 V); 6.3 Recommended Operating Conditions (VCC 3 bis 36 V, VCM 0 bis VCC-2); 6.6 Electrical Characteristics LM2902B/BA (VOS 0,6 mV typ, 3 mV max 25 C, 4 mV max -40 bis 125 C; IB -10 nA typ, -35 nA max; AOL 100 V/mV typ, 50 V/mV min; GBW 1,2 MHz; SR 0,5 V/us; VOH/VOL; IQ 240 uA typ, 300 uA max bei 5 V, 750 uA max bei 36 V)"
+notes = "Datenblatt lokal gelesen (Seite 5, 9, 10 der TI-PDF). Die Vendor-SPICE-Datei LMx24B_LM2902B.lib aus sim/lc_kanal/modelle wurde NICHT verwendet. Im Datenblatt steht 'LM2902BIDR' nicht; der Stand 2025 nennt die Gruppe LM2902B. Quelle: TI-Dokument SLOS066AE, Stand September 2025."
+
+[[pins]]
+name = "inp"
+role = "input"
+description = "Nicht invertierender Eingang"
+reference = "vn"
+abs_max_voltage = "40 V"
+abs_min_voltage = "-0.3 V"
+
+[[pins]]
+name = "inn"
+role = "input"
+description = "Invertierender Eingang"
+reference = "vn"
+abs_max_voltage = "40 V"
+abs_min_voltage = "-0.3 V"
+
+[[pins]]
+name = "out"
+role = "output"
+driver = "push_pull"
+description = "Ausgang (keine Absolutgrenze im Datenblatt; Kurzschluss unbegrenzt)"
+
+[[pins]]
+name = "vp"
+role = "power"
+description = "V+ (Versorgung, hoechstes Potential)"
+reference = "vn"
+abs_max_voltage = "40 V"
+
+[[pins]]
+name = "vn"
+role = "ground"
+description = "V- bzw. Masse bei Einfachversorgung"
+
+[[parameters]]
+name = "vos"
+type = "real"
+unit = "V"
+default = "0.6 mV"
+min = "-4 mV"
+max = "4 mV"
+description = "Eingangs-Offsetspannung; typ. 0,6 mV, max. 3 mV bei 25 C, 4 mV bei -40 bis 125 C (Datenblatt 6.6)"
+
+[[parameters]]
+name = "ib"
+type = "real"
+unit = "A"
+default = "10 nA"
+min = 0
+max = "60 nA"
+description = "Eingangsruhestrom je Eingang, typ. 10 nA, max. 35 nA bei 25 C, 60 nA bei -40 bis 125 C. Fliesst aus dem Eingang heraus."
+
+[[parameters]]
+name = "i_q"
+type = "real"
+unit = "A"
+default = "240 uA"
+min = 0
+max = "750 uA"
+description = "Ruhestrom je Verstaerker bei 5 V, typ. 240 uA; max. 750 uA bei 36 V (ueber Temperatur)"
+
+[[parameters]]
+name = "aol"
+type = "real"
+unit = "1"
+default = 100000
+min = 50000
+description = "Leerlaufverstaerkung in V/V (100 V/mV typ., 50 V/mV min., Datenblatt 6.6)"
+
+[[parameters]]
+name = "gbw"
+type = "real"
+unit = "Hz"
+default = "1.2 MHz"
+min = 0
+description = "Verstaerkungs-Bandbreite-Produkt, typ. 1,2 MHz (RL 1 MOhm, CL 20 pF)"
+
+[[parameters]]
+name = "v_lo"
+type = "real"
+unit = "V"
+default = "0.1 V"
+min = 0
+max = "1 V"
+description = "Ausgangshub nach V- (VOL), typ. 100 mV bei 50 uA, 0,75 V bei 1 mA (Datenblatt 6.6)"
+
+[[parameters]]
+name = "v_hi"
+type = "real"
+unit = "V"
+default = "1.4 V"
+min = "1.35 V"
+max = "1.75 V"
+description = "Ausgangshub unter V+ (VOH), typ. 1,35 V bei 50 uA, 1,4 V bei 1 mA, 1,5 V bei 5 mA (Datenblatt 6.6)"
+
+[model]
+kind = "behavioral"
+
+[[model.signals]]
+name = "amp"
+expr = "aol * (V(inp, inn) + vos)"
+tau = "{aol / (2 * pi * gbw)}"
+unit = "V"
+description = "Verstaerkte Differenzspannung mit Pol bei GBW/Aol (Tiefpass)"
+
+[[model.outputs]]
+name = "out"
+source = "voltage"
+nodes = ["out", "vn"]
+# Ausgang ist eine Quelle zwischen out und vn: Grenzen daher relativ zu V-.
+# Ohne Versorgung (V+ - V- < v_lo + v_hi) liegt der Ausgang auf V- + v_lo statt unter V-.
+expr = "limit(amp, v_lo, max(V(vp, vn) - v_hi, v_lo))"
+
+[[model.elements]]
+name = "Ibp"
+type = "B"
+source = "current"
+nodes = ["inp", "vn"]
+expr = "ib * min(max(V(vp, vn) / 3, 0), 1)"
+
+[[model.elements]]
+name = "Ibn"
+type = "B"
+source = "current"
+nodes = ["inn", "vn"]
+expr = "ib * min(max(V(vp, vn) / 3, 0), 1)"
+
+[[model.elements]]
+name = "Iq"
+type = "B"
+source = "current"
+nodes = ["vp", "vn"]
+expr = "i_q * min(max(V(vp, vn) / 5, 0), 1)"
+
+[[tests]]
+name = "buffer_offset"
+description = "Spannungsfolger: Eingang 2 V, Ausgang auf invertierenden Eingang. Erwartung 2 V + Vos (0,6 mV) + 2 V/Aol (20 uV). Toleranz 5 mV."
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vin"
+nodes = ["inp", "vn"]
+source = "voltage"
+waveform = "dc"
+value = "2 V"
+
+[[tests.stimulus]]
+name = "vfb"
+nodes = ["inn", "out"]
+source = "voltage"
+waveform = "dc"
+value = "0 V"
+
+[[tests.stimulus]]
+name = "vplus"
+nodes = ["vp", "vn"]
+source = "voltage"
+waveform = "dc"
+value = "5 V"
+
+[[tests.stimulus]]
+name = "vminus"
+nodes = ["vn", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(out,vn)"
+value = "2 V"
+abs_tol = "0.005 V"
+
+[[tests]]
+name = "ausgang_oben_begrenzt"
+description = "Eingang plus 2 V, minus 0 V, V+ 5 V: Ausgang geht in die obere Begrenzung V+ - 1,4 V = 3,6 V (Datenblatt: VOH 1,4 V typ. bei 1 mA)."
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vp_in"
+nodes = ["inp", "vn"]
+source = "voltage"
+waveform = "dc"
+value = "2 V"
+
+[[tests.stimulus]]
+name = "vn_in"
+nodes = ["inn", "vn"]
+source = "voltage"
+waveform = "dc"
+value = "0 V"
+
+[[tests.stimulus]]
+name = "vplus"
+nodes = ["vp", "vn"]
+source = "voltage"
+waveform = "dc"
+value = "5 V"
+
+[[tests.stimulus]]
+name = "vminus"
+nodes = ["vn", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(out,vn)"
+value = "3.6 V"
+abs_tol = "0.05 V"
+
+[[tests]]
+name = "ausgang_unten_begrenzt"
+description = "Eingang plus 0 V, minus 1 V: Ausgang auf untere Begrenzung V- + 0,1 V = 0,1 V (VOL 100 mV typ. bei 50 uA)."
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vp_in"
+nodes = ["inp", "vn"]
+source = "voltage"
+waveform = "dc"
+value = "0 V"
+
+[[tests.stimulus]]
+name = "vn_in"
+nodes = ["inn", "vn"]
+source = "voltage"
+waveform = "dc"
+value = "1 V"
+
+[[tests.stimulus]]
+name = "vplus"
+nodes = ["vp", "vn"]
+source = "voltage"
+waveform = "dc"
+value = "5 V"
+
+[[tests.stimulus]]
+name = "vminus"
+nodes = ["vn", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(out,vn)"
+value = "0.1 V"
+abs_tol = "0.02 V"

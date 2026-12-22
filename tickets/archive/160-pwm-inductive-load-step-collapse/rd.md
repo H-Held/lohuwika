@@ -1,10 +1,10 @@
 # 160 - Transient: PWM into an inductive LED line stops with a step collapse
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (step control and Newton in `transient.rs`, golden data must stay)
 - Task: ENG-01
 - Requested by: Lucas
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/160-pwm-inductive-load-step-collapse
 - Merge into: dev
