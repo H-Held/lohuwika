@@ -44,7 +44,7 @@ One JSON object per line, fields in this order:
 | `t_start` | string | call start, UTC, ms: `2026-12-09T09:28:53.123Z` |
 | `duration_ms` | number | wall time of the call, 3 decimals |
 | `client` | string | `cli`, `mcp`, or the name of the MCP client if known |
-| `tool` | string | tool name. CLI: the command (`run`, `trace stats`, `version`, `help`) |
+| `tool` | string | tool name. CLI: the command (`run`, `trace stats`, `calc rc`, `version`, `help`) |
 | `args` | JSON | arguments, redacted (see below). CLI: argv after global options, as array |
 | `args_bytes` | integer | bytes of the compact JSON of the arguments before redaction |
 | `result_bytes` | integer | bytes of the answer. CLI: bytes on standard output |

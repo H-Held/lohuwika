@@ -1,10 +1,10 @@
 # 088 - Trace record of the CLI matches what the command did (`detail`, tool name, `result_bytes`)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (three small fixes in `trace_cmd.rs`)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 084)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/088-trace-cli-record-fields
 - Merge into: dev
