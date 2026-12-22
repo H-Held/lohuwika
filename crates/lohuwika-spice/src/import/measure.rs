@@ -414,10 +414,14 @@ impl super::Simulation {
 impl Importer<'_> {
     /// Parse every `.meas` and `.check` (after `.tran`, which gives the default window).
     pub(super) fn measurements(&mut self, lines: &[&Directive]) -> Result<()> {
-        let (start, stop) = (self.tran.start, self.tran.stop);
+        let sweep = self.sweep_range();
+        let nested = self.sim.dc.as_ref().is_some_and(|s| s.axes.len() > 1);
         let mut measures: Vec<Measure> = Vec::new();
         for d in lines.iter().filter(|d| d.name != ".check") {
-            let m = parse_meas(d, start, stop)?;
+            let m = match sweep {
+                Some(axis) => parse_meas_dc(d, axis, nested)?,
+                None => parse_meas(d, self.tran.start, self.tran.stop)?,
+            };
             if let Some(first) = measures.iter().find(|o| o.name == m.name) {
                 return fail(
                     &d.loc,
@@ -538,6 +542,82 @@ impl Importer<'_> {
         self.sim.measures = measures;
         Ok(())
     }
+}
+
+/// One `.meas dc` line; windows are values of the swept quantity `(lowest, highest, unit)`.
+fn parse_meas_dc(d: &Directive, axis: (f64, f64, &str), nested: bool) -> Result<Measure> {
+    let mut c = Cursor {
+        t: &d.tokens,
+        k: 1,
+        name: d.tokens.get(2).cloned().unwrap_or_else(|| "?".to_owned()),
+        what: ".meas",
+        loc: &d.loc,
+    };
+    match c.next().map(str::to_owned).as_deref() {
+        Some("dc") => {}
+        Some(other) if c.peek().is_some() => {
+            return c.err(format!("only '.meas dc' works with .dc, got '{other}'"))
+        }
+        _ => return c.err("expected .meas dc <name> <function> ..."),
+    }
+    if nested {
+        return c.err("needs a .dc with one source");
+    }
+    let Some(name) = c.next().map(str::to_owned) else {
+        return c.err("name missing");
+    };
+    let range = (axis.0, axis.1);
+    let func = c.next().map(str::to_owned);
+    let stat = match func.as_deref() {
+        Some("max") => Some(Stat::Max),
+        Some("min") => Some(Stat::Min),
+        Some("avg") => Some(Stat::Avg),
+        Some("rms") => Some(Stat::Rms),
+        Some("pp") => Some(Stat::Pp),
+        _ => None,
+    };
+    let (spec, unit) = match (func.as_deref(), stat) {
+        (_, Some(f)) => {
+            let (sig, unit) = c.signal_or_formula()?;
+            let p = c.pairs()?;
+            c.only(&p, &["from", "to"])?;
+            let (from, to) = c.window(&p, range)?;
+            (Spec::Stat { f, sig, from, to }, unit)
+        }
+        (Some("find"), _) => {
+            let (sig, unit) = c.signal_or_formula()?;
+            let p = c.pairs()?;
+            c.only(&p, &["at"])?;
+            let Some(at) = get(&p, "at") else {
+                return c.err("find needs at=<value>");
+            };
+            if at < range.0 || at > range.1 {
+                return c.err("empty window");
+            }
+            (Spec::Find { sig, at }, unit)
+        }
+        (Some("when"), _) => {
+            let edge = c.edge("when")?;
+            let (from, to) = range;
+            (Spec::When { edge, from, to }, axis.2)
+        }
+        (Some(other), _) => {
+            return c.err(format!(
+                "unknown function '{other}' for .meas dc (max, min, avg, rms, pp, find, when)"
+            ))
+        }
+        (None, _) => return c.err("function missing"),
+    };
+    let unit = unit.to_owned();
+    c.end()?;
+    Ok(Measure {
+        name,
+        unit,
+        line: d.loc.line,
+        check: None,
+        spec,
+        loc: d.loc.clone(),
+    })
 }
 
 /// One `.meas` line. Windows must lie inside `[start, stop]` of `.tran`.

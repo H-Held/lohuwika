@@ -12,6 +12,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
   `Footprint::value`, `Footprint::net_ties` ([docs/layout/kelvin.md](docs/layout/kelvin.md),
   LoHuWiKa#085). (Y)
+- DC sweep `.dc <source> <start> <stop> <incr>`, also with two sources, `param <name>` and `temp`:
+  one CSV row per value, each point starts from the one before, so hysteresis shows. Measurements
+  `.meas dc` with the new function `when`. New errors E1041, E1042, E1043. New in the crates:
+  `Circuit::set_source`, `Circuit::sweep_point`, `Simulation::dc`
+  ([docs/api/dc-sweep.md](docs/api/dc-sweep.md), LoHuWiKa#064). (Y)
 - Signal `i(<instance>.<pin>)`: the current into a pin of a subcircuit or library part, in `.meas`,
   `.check`, `.fft`, `.save`, `--save`, `--report-signals` and the new line `.probe`. No 0 V source
   needed, all other columns stay the same. New errors E0520, E0521, E0522. New in the crates:

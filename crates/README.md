@@ -144,7 +144,7 @@ time,v(in),v(out),i(v1)
   appears as a `v(...)` column after the netlist nodes.
 - Directives: `.tran tstep tstop [tstart [tmax]] [uic]`, `.options reltol= abstol=
   method=trap|gear|euler`, `.ic v(node)=value`, `.param`, `.model`, `.include`, `.lib`,
-  `.probe i(<instance>.<pin>)`, `.end`; measurements `.meas tran` and limits `.check`
+  `.probe i(<instance>.<pin>)`, `.op`, `.dc` ([docs/api/dc-sweep.md](../docs/api/dc-sweep.md)), `.end`; measurements `.meas tran` and limits `.check`
   ([docs/api/measurements.md](../docs/api/measurements.md)).
 - Without `uic` a DC operating point is computed first; with `uic` the transient starts
   from 0 V or from the `.ic` values.
@@ -152,7 +152,7 @@ time,v(in),v(out),i(v1)
   (for example only a current source or a MOSFET gate attached) are reported by name
   before the run instead of a singular matrix.
 
-Anything else (for example `K`, `J`, `T`, `.ac`, `.dc`, `i(...)` in the
+Anything else (for example `K`, `J`, `T`, `.ac`, `i(...)` in the
 expression of an element, model
 parameters the engine does not implement) is reported as an error with file, line and
 element name; nothing is ignored silently. Exit codes: `0` success, `1` netlist or

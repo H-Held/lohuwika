@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+// Copyright 2026 The LoHuWiKa Authors
+//! DC sweep of `lohuwika run` (`.dc`, LoHuWiKa#064). Format: `docs/api/dc-sweep.md`.
+
+use std::fs::File;
+use std::io::{BufWriter, Write};
+
+use lohuwika_core::sim::circuit::{Sample, SimResult, SweepPoint};
+use lohuwika_core::Error;
+use lohuwika_spice::import::{DcAxis, DcSweep, DcTarget, ImportOptions, Simulation};
+use lohuwika_spice::netlist::{
+    collect_definitions, flatten_stepped, read_spice_file, Deck, FlattenOptions, ReadOptions,
+};
+use lohuwika_spice::parts::PartLibrary;
+
+use crate::csv::{push_g10, write_g10};
+use crate::record_cmd::{Choice, Kept};
+use crate::{measure_cmd, parts_cmd, report, RunOutcome};
+
+/// Code of a point that did not converge.
+const NOT_CONVERGED: &str = "E1041";
+
+/// What a sweep needs besides the simulation.
+pub(crate) struct Sweep<'a> {
+    pub netlist: &'a str,
+    pub libraries: &'a [String],
+    pub opt: &'a ImportOptions,
+    /// `--save` and `--report-signals`.
+    pub save: &'a [String],
+    pub shown: &'a [String],
+    pub choice: Choice,
+    /// `-o`; empty: standard output.
+    pub output: &'a str,
+}
+
+/// The netlist of a parameter sweep, built again for every value.
+struct Rebuild<'a> {
+    run: &'a Sweep<'a>,
+    deck: Deck,
+    library: Option<PartLibrary>,
+}
+
+impl<'a> Rebuild<'a> {
+    fn new(run: &'a Sweep<'a>, dc: &DcSweep, err: &mut dyn Write) -> Result<Self, RunOutcome> {
+        let deck = read_spice_file(run.netlist, &ReadOptions::default());
+        let defs = collect_definitions(&deck, &mut Vec::new());
+        let known = &defs.scopes[0].params;
+        let unknown = |a: &&DcAxis| {
+            a.target == DcTarget::Param && !known.iter().any(|(name, _)| *name == a.name)
+        };
+        if let Some(a) = dc.axes.iter().find(unknown) {
+            let text = format!(".dc: unknown parameter '{}'", a.name);
+            let _ = writeln!(err, "{}:{}: error E1043: {text}", dc.loc.file, dc.loc.line);
+            return Err(RunOutcome::error("E1043", text));
+        }
+        let library = if run.libraries.is_empty() {
+            None
+        } else {
+            Some(parts_cmd::load(run.libraries, err)?)
+        };
+        Ok(Self { run, deck, library })
+    }
+
+    fn build(
+        &self,
+        dc: &DcSweep,
+        point: &[f64],
+        err: &mut dyn Write,
+    ) -> Result<Simulation, RunOutcome> {
+        let values: Vec<(String, f64)> = dc
+            .axes
+            .iter()
+            .zip(point)
+            .filter(|(a, _)| a.target == DcTarget::Param)
+            .map(|(a, v)| (a.name.clone(), *v))
+            .collect();
+        let opt = FlattenOptions::default();
+        let flat = flatten_stepped(&self.deck, &opt, self.library.is_some(), &values);
+        let mut simulation = crate::import(&flat, self.library.as_ref(), self.run.opt, err)?;
+        for signals in [self.run.save, self.run.shown] {
+            crate::add_pin_currents(&mut simulation, signals, err)?;
+        }
+        Ok(simulation)
+    }
+}
+
+/// The value of `point` as text: `0.5`, with two axes `0.5, 1`.
+fn text_of(point: &[f64]) -> String {
+    let mut text = String::new();
+    for v in point {
+        if !text.is_empty() {
+            text.push_str(", ");
+        }
+        push_g10(&mut text, *v);
+    }
+    text
+}
+
+/// Points that converged, and why the sweep stopped before its end.
+struct Solved {
+    points: Vec<Vec<f64>>,
+    samples: Vec<Sample>,
+    failed: Option<RunOutcome>,
+}
+
+fn solve(run: &Sweep, simulation: &mut Simulation, dc: &DcSweep, err: &mut dyn Write) -> Solved {
+    let mut done = Solved {
+        points: Vec::new(),
+        samples: Vec::new(),
+        failed: None,
+    };
+    let rebuild = if dc.axes.iter().any(|a| a.target == DcTarget::Param) {
+        match Rebuild::new(run, dc, err) {
+            Ok(r) => Some(r),
+            Err(failed) => {
+                done.failed = Some(failed);
+                return done;
+            }
+        }
+    } else {
+        None
+    };
+    let names = |s: &Simulation| (s.circuit.node_names().to_vec(), s.circuit.current_names());
+    let columns = rebuild.is_some().then(|| names(simulation));
+    let mut before: Option<Vec<f64>> = None;
+    let mut last: Option<SweepPoint> = None;
+    for point in dc.points() {
+        // Only a new parameter value needs a new circuit.
+        let changed = dc.axes.iter().enumerate().any(|(k, a)| {
+            a.target == DcTarget::Param && before.as_ref().map_or(true, |b| b[k] != point[k])
+        });
+        if let Some(r) = rebuild.as_ref().filter(|_| changed) {
+            let built = match r.build(dc, &point, err) {
+                Ok(s) => s,
+                Err(failed) => {
+                    done.failed = Some(failed);
+                    return done;
+                }
+            };
+            if columns.as_ref() != Some(&names(&built)) {
+                let text = format!(
+                    ".dc: the circuit has other nets at {} than in the netlist",
+                    text_of(&point)
+                );
+                let _ = writeln!(err, "{}:{}: error: {text}", dc.loc.file, dc.loc.line);
+                done.failed = Some(RunOutcome::error(report::INPUT, text));
+                return done;
+            }
+            *simulation = built;
+        }
+        let mut solved = Ok(());
+        for (a, v) in dc.axes.iter().zip(&point) {
+            if let DcTarget::Source(device) = a.target {
+                solved = solved.and_then(|()| simulation.circuit.set_source(device, *v));
+            }
+        }
+        let next = solved.and_then(|()| {
+            simulation
+                .circuit
+                .sweep_point(&simulation.settings, last.as_ref())
+        });
+        match next {
+            Ok(p) => {
+                done.samples.push(p.sample.clone());
+                done.points.push(point.clone());
+                last = Some(p);
+            }
+            Err(Error::Solver(why)) => {
+                let text = format!(".dc point {} did not converge ({why})", text_of(&point));
+                let _ = writeln!(err, "{}: error {NOT_CONVERGED}: {text}", run.netlist);
+                done.failed = Some(RunOutcome::error(NOT_CONVERGED, text));
+                return done;
+            }
+            Err(e) => {
+                done.failed = Some(crate::simulation_failed(err, run.netlist, &e));
+                return done;
+            }
+        }
+        before = Some(point);
+    }
+    done
+}
+
+/// CSV: the swept values, then the chosen columns.
+fn write_rows(
+    dc: &DcSweep,
+    points: &[Vec<f64>],
+    result: &SimResult,
+    kept: &Kept,
+    out: &mut dyn Write,
+) -> std::io::Result<()> {
+    let names = dc.axes.iter().map(|a| a.name.as_str());
+    let head = kept.head.iter().skip(1).map(String::as_str);
+    let head: Vec<&str> = names.chain(head).collect();
+    writeln!(out, "{}", head.join(","))?;
+    let volts = result.nodes.len();
+    let mut row = Vec::new();
+    for (point, s) in points.iter().zip(&result.samples) {
+        row.clear();
+        // Column 0 is the time, then the nets without ground, then the currents.
+        let columns = kept.shown.iter().filter(|&&k| k > 0).map(|&k| {
+            if k < volts {
+                s.volts[k]
+            } else {
+                s.amps[k - volts]
+            }
+        });
+        for v in point.iter().copied().chain(columns) {
+            if !row.is_empty() {
+                row.push(b',');
+            }
+            write_g10(&mut row, v);
+        }
+        row.push(b'\n');
+        out.write_all(&row)?;
+    }
+    out.flush()
+}
+
+/// Run the sweep `dc`: CSV of all points that converged, then the measurements.
+pub(crate) fn run(
+    run: &Sweep,
+    simulation: &mut Simulation,
+    dc: &DcSweep,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> RunOutcome {
+    let kept = match run.choice.kept(simulation, run.save, None) {
+        Ok(k) => k,
+        Err((code, text)) => {
+            let _ = writeln!(err, "{text}");
+            return RunOutcome::error(&code, text);
+        }
+    };
+    let done = solve(run, simulation, dc, err);
+    if done.failed.is_some() && done.points.is_empty() {
+        return done
+            .failed
+            .unwrap_or_else(|| RunOutcome::failed(Vec::new()));
+    }
+    let mut result = SimResult {
+        nodes: simulation.circuit.node_names().to_vec(),
+        currents: simulation.circuit.current_names(),
+        samples: done.samples,
+        ..SimResult::default()
+    };
+    if run.choice.record != crate::record_cmd::Record::None {
+        let shown = simulation.shown(&result);
+        let written = if run.output.is_empty() {
+            // Like the transient, a failing standard output is not checked.
+            let _ = write_rows(dc, &done.points, &shown, &kept, out);
+            Ok(())
+        } else {
+            File::create(run.output)
+                .and_then(|f| write_rows(dc, &done.points, &shown, &kept, &mut BufWriter::new(f)))
+        };
+        if written.is_err() {
+            return crate::cannot_write(err, run.output);
+        }
+    }
+    if let Some(failed) = done.failed {
+        return failed;
+    }
+    // The measurements read the curve along the rising axis.
+    for (s, p) in result.samples.iter_mut().zip(&done.points) {
+        s.time = p[0];
+    }
+    if done.points.first() > done.points.last() {
+        result.samples.reverse();
+    }
+    let (code, mut outcomes) = measure_cmd::report(&simulation.measures, &result, err);
+    for o in &mut outcomes {
+        // The place is no time.
+        o.time = None;
+    }
+    RunOutcome {
+        code,
+        errors: measure_cmd::errors(code, &outcomes),
+        outcomes,
+        power: Vec::new(),
+        limits: None,
+    }
+}

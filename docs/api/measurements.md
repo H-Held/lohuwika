@@ -65,6 +65,8 @@ Function names for search: `max`, `min`, `avg`, `rms`, `pp`, `integ`, `find`,
   either way; `n` from 1.
 - Values use the SI suffixes of other netlist values (`2m`, `4.5`, `1meg`).
 
+For a DC sweep: [`.meas dc`](dc-sweep.md#meas-dc).
+
 ## Expressions
 
 LoHuWiKa#220. `max`, `min`, `avg`, `rms`, `pp`, `integ` and `find` take an expression in braces
