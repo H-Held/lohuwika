@@ -100,6 +100,16 @@ impl Choice {
         if self.record != Record::Checks && window.is_none() {
             return Ok(None);
         }
+        self.kept(simulation, save, window).map(Some)
+    }
+
+    /// As [`Choice::plan`], also for all columns and rows.
+    pub(crate) fn kept(
+        self,
+        simulation: &Simulation,
+        save: &[String],
+        window: Option<(f64, f64)>,
+    ) -> Result<Kept, (String, String)> {
         let (names, from) = simulation.shown_columns();
         let shown = if self.record == Record::Checks {
             let nodes = simulation.circuit.node_names().len();
@@ -119,12 +129,12 @@ impl Choice {
         };
         let head = csv::header(&names.nodes, &names.currents);
         let head: Vec<&str> = head.trim_end().split(',').collect();
-        Ok(Some(Kept {
+        Ok(Kept {
             head: shown.iter().map(|&k| head[k].to_owned()).collect(),
             columns: shown.iter().map(|&k| from[k]).collect(),
             shown,
             window,
-        }))
+        })
     }
 }
 
@@ -172,6 +182,19 @@ struct Sink<'a> {
     rows: usize,
     kept: Option<(&'a Kept, Table)>,
     max_ram: Option<u64>,
+    /// Early size of the rows to keep, asked once.
+    early: Option<Early<'a>>,
+}
+
+/// Receiver of the expected bytes of the kept rows, called after 5 % of the simulated time
+/// (LoHuWiKa#199).
+pub(crate) type Expect<'a> = &'a (dyn Fn(u64) + Sync);
+
+struct Early<'a> {
+    /// Time of the call, and the time the kept rows cover, s.
+    at: f64,
+    span: f64,
+    tell: Expect<'a>,
 }
 
 impl RowSink for Sink<'_> {
@@ -184,6 +207,10 @@ impl RowSink for Sink<'_> {
         if let Some((kept, table)) = &mut self.kept {
             if kept.window.map_or(true, |(a, b)| (a..=b).contains(&row[0])) {
                 table.push_row(row);
+            }
+            if let Some(e) = self.early.take_if(|e| row[0] >= e.at) {
+                let bytes = (self.rows * kept.columns.len() * 8) as f64;
+                (e.tell)((bytes * e.span / row[0]) as u64);
             }
         }
     }
@@ -222,11 +249,13 @@ pub(crate) enum Failed {
 }
 
 /// Run `simulation` with every row going to the measurements and the ratings; `warning` gets the engine
-/// warnings (also of a failed run). `kept`: rows and columns to keep.
+/// warnings (also of a failed run). `kept`: rows and columns to keep, `expect`: gets their
+/// expected size early.
 pub(crate) fn run(
     simulation: &Simulation,
     ratings: Ratings,
     kept: Option<&Kept>,
+    expect: Option<Expect<'_>>,
     warning: &mut String,
 ) -> Result<Measured, Failed> {
     let nodes = simulation.circuit.node_names().len();
@@ -239,6 +268,15 @@ pub(crate) fn run(
         rows: 0,
         kept: kept.map(|k| (k, Table::keeping(k.columns.clone(), max_ram))),
         max_ram,
+        early: expect.map(|tell| {
+            let stop = simulation.settings.stop;
+            let window = kept.and_then(|k| k.window);
+            Early {
+                at: 0.05 * stop,
+                span: window.map_or(stop, |(a, b)| b - a),
+                tell,
+            }
+        }),
     };
     let ran = simulation
         .circuit
@@ -274,7 +312,7 @@ pub(crate) fn simulate(
     }
     let begin = Instant::now();
     let mut warning = String::new();
-    let measured = run(simulation, ratings, None, &mut warning);
+    let measured = run(simulation, ratings, None, None, &mut warning);
     print_warnings(err, "", &warning);
     let m = match measured {
         Ok(m) => m,

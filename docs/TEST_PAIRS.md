@@ -70,6 +70,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --no-cache` | `cli/cache::second_run_is_a_hit_with_the_same_output` | `cli/cache::no_cache_folder_without_the_option` |
 | `run --reuse` | `cli/cache::reuse_takes_a_file_whose_start_drops_no_row` | `cli/cache::reuse_refuses_a_file_without_the_rows_before_the_start` |
 | `run --jobs` | `cli/step::jobs_do_not_change_the_output` | `cli/step::step_errors` |
+| `run -o <dir>/` | `cli/many_runs::c2_one_file_per_run` | `cli/many_runs::c4_a_file_in_place_of_the_folder_is_an_error` |
+| RAM budget of `--jobs` | `cli/many_runs::c1_c5_the_budget_limits_the_runs_at_once` | `cli/many_runs::c6_c8_notice_only_for_a_budget_below_one_result` |
+| `--timing` of several runs | `cli/many_runs::c3_timing_gives_a_record_per_run_and_the_sum` | `cli/many_runs::c7_a_single_run_has_one_record` |
 | `run --mc` | `cli/tolerance::monte_carlo_divider` | `cli/tolerance::tolerance_errors` |
 | `run --seed` | `cli/tolerance::seed_decides_the_values` | `cli/usage_errors::seed_needs_a_whole_number_and_monte_carlo` |
 | `run --wc` | `cli/tolerance::worst_case_corners` | `cli/tolerance::tolerance_without_tran_fails` |
@@ -82,6 +85,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --timing` | `cli/timing::timing_is_one_json_line_and_leaves_the_csv_unchanged` | `cli/timing::timing_takes_no_value_and_a_failed_run_keeps_its_error` |
 | `run --op-out` | `cli/op::c3_c8_op_out_writes_the_file_and_keeps_the_transient` | `cli/op::unwritable_op_out_is_an_error` |
 | `run --report` | `cli/report::c1_passing_run_json_validates` | `cli/report::c7_unknown_format_is_e1010` |
+| `run --report html` | `cli/html_report::c1_c3_c9_one_page_with_the_checks` | `cli/html_report::c5_c11_the_netlist_is_escaped` |
+| `run --report-signals` | `cli/html_report::c10_currents_have_the_unit_ampere` | `cli/html_report::c7_an_unknown_signal_is_e1015` |
 | `run --library` | `cli/library_parts::lib010_c01_divider` | `cli/library_parts::lib010_c17_no_library` |
 | `run --cosim` | `cli/cosim::c01_handshake_and_run` | `cli/cosim::c02_config_without_address` |
 | `run --events` | `cli/cosim::t146_c2_all_events_are_in_the_file` | `cli/cosim::c19_no_events_file_without_option` |
@@ -296,6 +301,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1012 | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c19_netlist_error_in_every_test` |
 | E1013 | `cli/max_steps::r1_exact_limit_is_enough` | `cli/max_steps::r2_limit_reached_in_report_as_e1013` |
 | E1014 | `cli/report::c6_both_formats_agree` | `cli/report::c11_same_path_twice_is_e1014_and_nothing_written` |
+| E1015 | `cli/html_report::c10_currents_have_the_unit_ampere` | `cli/html_report::c7_an_unknown_signal_is_e1015` |
 | E1020 | `cli/cosim::c01_handshake_and_run` | `cli/cosim::c10_c11_bye_and_unreachable_endpoint` |
 | E1021 | `cli/cosim::c01_handshake_and_run` | `cli/cosim::c12_no_common_version` |
 | E1022 | `cli/cosim::t144_c1_run_ends_at_the_stop_time` | `cli/cosim::c13_c20_timeout` |

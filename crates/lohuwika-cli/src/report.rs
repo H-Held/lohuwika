@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! Run report files of `lohuwika run --report json|junit <file>` (LoHuWiKa#055). Format:
+//! Run report files of `lohuwika run --report json|junit|html <file>` (LoHuWiKa#055). Format:
 //! `docs/api/report.md`, schema `docs/api/report.schema.json`.
 
 use std::fmt::Write as _;
@@ -13,6 +13,7 @@ use lohuwika_spice::measure::{Outcome, Verdict};
 use lohuwika_spice::parts::power::StateUse;
 use serde_json::{json, Value};
 
+use crate::html_report::Page;
 use crate::measure_cmd::{num, value_text};
 use crate::{FastMode, RunOutcome, EXIT_CHECK, EXIT_OK, EXIT_USAGE};
 
@@ -28,6 +29,8 @@ pub(crate) const RUN: &str = "E1013";
 pub(crate) enum Format {
     Json,
     Junit,
+    /// LoHuWiKa#071.
+    Html,
 }
 
 impl Format {
@@ -35,6 +38,7 @@ impl Format {
         match text {
             "json" => Some(Format::Json),
             "junit" => Some(Format::Junit),
+            "html" => Some(Format::Html),
             _ => None,
         }
     }
@@ -71,11 +75,11 @@ pub(crate) fn diagnostic(d: &Diagnostic) -> (String, String) {
 
 /// Everything a report file holds.
 pub(crate) struct Report {
-    netlist: String,
-    status: &'static str,
-    duration_ms: u64,
-    outcomes: Vec<Outcome>,
-    errors: Vec<(String, String)>,
+    pub(crate) netlist: String,
+    pub(crate) status: &'static str,
+    pub(crate) duration_ms: u64,
+    pub(crate) outcomes: Vec<Outcome>,
+    pub(crate) errors: Vec<(String, String)>,
     power: Vec<StateUse>,
     mode: FastMode,
 }
@@ -265,8 +269,8 @@ pub(crate) fn attr(text: &str) -> String {
     s
 }
 
-/// Write the report in `format` to `path`.
-pub(crate) fn write(report: &Report, format: Format, path: &str) -> io::Result<()> {
+/// Write the report in `format` to `path`; `page`: what only the HTML page shows.
+pub(crate) fn write(report: &Report, page: &Page, format: Format, path: &str) -> io::Result<()> {
     let text = match format {
         Format::Json => {
             let mut t = serde_json::to_string_pretty(&report.json()).map_err(io::Error::other)?;
@@ -274,6 +278,7 @@ pub(crate) fn write(report: &Report, format: Format, path: &str) -> io::Result<(
             t
         }
         Format::Junit => report.junit(),
+        Format::Html => page.html(report),
     };
     std::fs::write(path, text)
 }

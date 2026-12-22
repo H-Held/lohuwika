@@ -7,6 +7,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika run --report html <file>`: one page with result, checks, ratings, curves and netlist, to
+  open offline ([docs/api/report.md](docs/api/report.md#html-page)). `--report-signals <list>` chooses
+  the curves. New error E1015. New in the crates: `Simulation::signal`, `measure::Signal`
+  (LoHuWiKa#071). (Y)
+- `.step`, `--mc`, `--wc`: a run starts only when its result fits into the RAM budget, rows are
+  written run by run. `-o <dir>/`: one file per run. `--timing`: one record per run and the sum
+  ([docs/api/step.md](docs/api/step.md)) (LoHuWiKa#199). (Y)
 - `lohuwika run --record checks` writes only the signals of the `.meas` lines, `--window <t1>,<t2>`
   only the rows of a time window; the rest needs no memory. `--format bin` works with `.step`,
   `--mc` and `--wc`. New errors E1071, E1072. New in the crates: `Table::keeping`,

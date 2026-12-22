@@ -23,8 +23,10 @@ mod cores;
 mod cosim_cmd;
 mod csv;
 mod fft_cmd;
+mod html_report;
 mod interrupt;
 mod layout_cmd;
+mod many_file;
 mod measure_cmd;
 mod mech_cmd;
 mod op_cmd;
@@ -36,6 +38,7 @@ mod ratings_cmd;
 mod record_cmd;
 mod report;
 mod robust_cmd;
+mod room;
 mod route_cmd;
 mod step_cmd;
 mod table_file;
@@ -138,7 +141,8 @@ Global options:
                         docs/api/trace.md); also env LOHUWIKA_TRACE=<dir>
 
 Options of run:
-  -o, --output <file>   write the CSV to <file> instead of standard output
+  -o, --output <file>   write the CSV to <file> instead of standard output; <dir>/ with
+                        .step, --mc, --wc: one file per run, <dir>/<run>.csv
   --format csv|bin      format of the -o file (default: csv); bin is packed without loss
                         (about 43 % of 8 bytes per value) and turned into CSV by
                         'lohuwika convert' (docs/api/table-file.md)
@@ -187,7 +191,7 @@ Options of run:
   --max-ram <size|auto> RAM for the results, e.g. 512M or 8G (K, M, G, T: times 1024);
                         rows above it go packed to a temporary file, the output does not
                         change. auto (default): 60 % of the free RAM. With --jobs one
-                        budget for all runs. Also '[simulation] max_ram' in the project file
+                        budget for all runs, a run waits until its result fits. Also '[simulation] max_ram' in the project file
   --threads <n|auto>    at most n threads for the solver and the CSV, never more than
                         cores allowed for the process (default: threads of the project
                         file, else auto); the result is the same for any n
@@ -196,8 +200,11 @@ Options of run:
   --op-out <file>       also write the DC operating point as CSV (name,value,unit)
   --fft-out <file>      spectrum of each .fft line as CSV (freq_hz,magnitude_db,phase_deg);
                         second line: <file>-2 and so on (docs/api/fft.md)
-  --report json|junit <file>
+  --report json|junit|html <file>
                         also write a run report (docs/api/report.md); may repeat
+  --report-signals <list>
+                        curves of the HTML report, for example v(out),i(R1) (default:
+                        the first 20 node voltages)
   --library <dir>       part library for X cards (directory with library.toml); may
                         repeat, later ones build on earlier ones (docs/api/library.md)
   --cosim <file.toml>   co-simulation with firmware endpoints (docs/api/cosim.md)
@@ -510,6 +517,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut window = None;
     let mut format_given = false;
     let mut ratings = Ratings::Warn;
+    let mut report_signals = Vec::new();
     let mut k = 0;
     while k < args.len() {
         let a = args[k].as_str();
@@ -519,6 +527,18 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 Some(file) => output = file.clone(),
                 None => return usage_error(err, &format!("option {a} needs a file name")),
             }
+        } else if a == "--report-signals" {
+            k += 1;
+            let names = args.get(k).map(|v| html_report::split(v));
+            match names.filter(|n| !n.is_empty()) {
+                Some(names) => report_signals = names,
+                None => {
+                    return usage_error(
+                        err,
+                        "option --report-signals needs signals like v(out),i(R1)",
+                    )
+                }
+            }
         } else if a == "--report" {
             let (Some(format), Some(path)) = (args.get(k + 1), args.get(k + 2)) else {
                 return usage_error(err, "option --report needs a format and a file name");
@@ -527,7 +547,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 return report::usage_code(
                     err,
                     "E1010",
-                    &format!("unknown report format '{format}'; known: json, junit"),
+                    &format!("unknown report format '{format}'; known: json, junit, html"),
                 );
             };
             if reports.iter().any(|(_, p)| p == path) {
@@ -751,6 +771,10 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         return usage_error(err, "--save cannot be used with --record checks");
     }
     let choice = record_cmd::Choice { record, window };
+    let html = reports.iter().any(|(f, _)| *f == report::Format::Html);
+    if !report_signals.is_empty() && !html {
+        return usage_error(err, "option --report-signals needs --report html");
+    }
     if opt.fast.is_some() && !opt.adaptive {
         return usage_error(err, "--fast cannot be used with --fixed-step");
     }
@@ -775,7 +799,6 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         (!fft_out.is_empty(), "--fft-out"),
         (!reports.is_empty(), "--report"),
         (written.thin.is_some(), "--thin"),
-        (show_timing, "--timing"),
     ];
     let conflict = other.iter().find(|(given, _)| *given).map(|(_, o)| *o);
     if mc.is_some() && wc {
@@ -842,6 +865,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             jobs,
             threads,
             max_ram: step_ram(),
+            timing: show_timing,
         };
         return step_cmd::run(&steps, out, err).code;
     }
@@ -889,6 +913,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 jobs,
                 threads,
                 max_ram: step_ram(),
+                timing: show_timing,
             };
             return step_cmd::run(&steps, out, err).code;
         }
@@ -896,6 +921,11 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let started = Instant::now();
     let mut timing = timing::Timing::default();
     let mut mode = FastMode::default();
+    let mut page = html_report::Page::default();
+    if html {
+        page.wanted = Some(report_signals);
+    }
+    let mut tee = html_report::Tee::new(err, page.wanted.is_some());
     let run = simulate(
         &netlist,
         &output,
@@ -918,19 +948,22 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         &libraries,
         &mut timing,
         &mut mode,
+        &mut page,
         out,
-        err,
+        &mut tee,
     );
+    page.messages(&tee.text);
     if show_timing {
         timing.write(started.elapsed(), err);
     }
-    if reports.is_empty() {
+    // A command line error (E1015) writes no report.
+    if reports.is_empty() || page.refused {
         return run.code;
     }
     let doc = report::Report::new(&netlist, &run, mode, started.elapsed());
     let mut code = run.code;
     for (format, path) in &reports {
-        if let Err(e) = report::write(&doc, *format, path) {
+        if let Err(e) = report::write(&doc, &page, *format, path) {
             let _ = writeln!(
                 err,
                 "lohuwika: error E1011: cannot write report {path}: {e}"
@@ -1105,6 +1138,7 @@ fn simulate(
     libraries: &[String],
     timing: &mut timing::Timing,
     mode: &mut FastMode,
+    page: &mut html_report::Page,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> RunOutcome {
@@ -1151,6 +1185,13 @@ fn simulate(
         return RunOutcome {
             code: report::usage_code(err, code, text),
             ..RunOutcome::error(code, text.to_owned())
+        };
+    }
+    if let Err(name) = page.choose(&simulation, err) {
+        let text = format!("--report-signals: unknown signal '{name}'");
+        return RunOutcome {
+            code: report::usage_code(err, html_report::UNKNOWN, &text),
+            ..RunOutcome::error(html_report::UNKNOWN, text)
         };
     }
     let record_none = written.choice.record == record_cmd::Record::None;
@@ -1292,8 +1333,8 @@ fn simulate(
         .then(|| cache::key_text(netlist, &simulation, libraries));
     let mut file_extra = None;
     let begin = Instant::now();
-    // The ratings see every column.
-    let every = written.ratings.check(&simulation.circuit).is_some();
+    // The ratings and the HTML report see every column.
+    let every = written.ratings.check(&simulation.circuit).is_some() || page.wanted.is_some();
     // Measurements, spectra and library parts need the samples one by one.
     let plain =
         simulation.parts.is_none() && simulation.measures.is_empty() && simulation.ffts.is_empty();
@@ -1305,7 +1346,7 @@ fn simulate(
             return RunOutcome::error(&failed.0, failed.1);
         }
     };
-    let whole = !solver_only || store.is_some() || written.reuse.is_some();
+    let whole = !solver_only || store.is_some() || written.reuse.is_some() || page.wanted.is_some();
     let part = chosen
         .as_ref()
         .filter(|_| !whole && record_cmd::streams(&simulation, err));
@@ -1314,7 +1355,7 @@ fn simulate(
     let mut table = None;
     let result = if let Some(part) = part {
         let mut warning = String::new();
-        let ran = record_cmd::run(&simulation, written.ratings, Some(part), &mut warning);
+        let ran = record_cmd::run(&simulation, written.ratings, Some(part), None, &mut warning);
         print_warnings(err, "", &warning);
         let m = match ran {
             Ok(m) => m,
@@ -1466,6 +1507,11 @@ fn simulate(
             (None, ratings_cmd::found(check, table.as_ref(), &result))
         }
     };
+    let span = written
+        .choice
+        .window
+        .unwrap_or((simulation.start, simulation.settings.stop));
+    page.fill(span, violations.as_deref(), table.as_ref(), &result);
     let begin = Instant::now();
     let table = table.unwrap_or_else(|| Table::from_samples(&simulation.shown(&result)));
     let mut options = written.output.clone();

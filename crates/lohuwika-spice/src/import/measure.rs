@@ -9,7 +9,8 @@ use super::diagnostic::{fail, Result};
 use super::Importer;
 use crate::expr::{parse_expression, parse_spice_number};
 use crate::measure::{
-    Check, Dir, Edge, Fft, Figure, Formula, Measure, Probe, Setup, Shape, Sig, Spec, Stat, POINTS,
+    Check, Dir, Edge, Fft, Figure, Formula, Measure, Probe, Setup, Shape, Sig, Signal, Spec, Stat,
+    POINTS,
 };
 use crate::netlist::{Directive, SourceLoc};
 
@@ -268,6 +269,97 @@ fn get(pairs: &[(String, f64)], key: &str) -> Option<f64> {
     pairs.iter().find(|(k, _)| k == key).map(|(_, v)| *v)
 }
 
+impl super::Simulation {
+    /// Where `sig` is in the result; `None`: unknown net or element.
+    fn probe(&self, sig: &Sig) -> Option<Probe> {
+        let circuit = &self.circuit;
+        let node = |net: &str| -> Option<usize> {
+            // A net shorted inside a library part is another name of a node (LoHuWiKa#010).
+            let net = circuit.canonical(net);
+            if net == "0" || net.eq_ignore_ascii_case("gnd") {
+                return Some(0);
+            }
+            circuit.node_names().iter().position(|n| n == net)
+        };
+        if sig.volts {
+            let a = node(&sig.nets[0]);
+            let b = sig.nets.get(1).map_or(Some(0), |n| node(n));
+            return a.zip(b).map(|(a, b)| Probe::Diff(a, b));
+        }
+        let el = &sig.nets[0];
+        let col = format!("i({el})");
+        let currents = circuit.current_names();
+        if let Some(k) = currents.iter().position(|c| c.eq_ignore_ascii_case(&col)) {
+            return Some(Probe::Column(k));
+        }
+        let (a, b, ohms) = self.resistors.get(el)?;
+        Some(Probe::Resistor(node(a)?, node(b)?, *ohms))
+    }
+
+    /// The signal `v(<net>)`, `v(<a>,<b>)` or `i(<element>)`, also the current of a resistor and
+    /// the columns of library parts; `None`: no such signal (LoHuWiKa#071).
+    ///
+    /// ```
+    /// use lohuwika_spice::import::{build_simulation, ImportOptions};
+    /// use lohuwika_spice::netlist::{flatten, read_spice_text, FlattenOptions, ReadOptions};
+    ///
+    /// let deck = read_spice_text(
+    ///     "t\nV1 a 0 DC 2\nR1 a 0 1k\n.tran 1u 1m\n.end\n",
+    ///     ".",
+    ///     "m.cir",
+    ///     &ReadOptions::default(),
+    /// );
+    /// let sim = build_simulation(&flatten(&deck, &FlattenOptions::default()), &ImportOptions::default())
+    ///     .expect("valid netlist");
+    /// let i = sim.signal("i(R1)").expect("resistor");
+    /// // Row: time, v(a), i(v1).
+    /// assert_eq!((i.unit(), i.value(&[0.0, 2.0, -0.002])), ("A", 0.002));
+    /// assert!(sim.signal("v(nope)").is_none());
+    /// ```
+    #[must_use]
+    pub fn signal(&self, name: &str) -> Option<Signal> {
+        let text: String = name.to_ascii_lowercase().split_whitespace().collect();
+        let (kind, rest) = text.split_once('(')?;
+        let nets: Vec<String> = rest
+            .strip_suffix(')')?
+            .split(',')
+            .map(str::to_owned)
+            .collect();
+        let volts = kind == "v";
+        let most = if volts { 2 } else { 1 };
+        if !(volts || kind == "i") || nets.len() > most || nets.iter().any(String::is_empty) {
+            return None;
+        }
+        let nodes = self.circuit.node_names().len();
+        let mut sig = Sig {
+            text,
+            volts,
+            nets,
+            probe: Probe::Unresolved,
+        };
+        sig.probe = self.probe(&sig).or_else(|| {
+            // A column that only the view of the library parts has.
+            let (names, from) = self.shown_columns();
+            let same = |n: &String| n.eq_ignore_ascii_case(&sig.nets[0]);
+            let k = if volts {
+                names.nodes.iter().skip(1).position(same)? + 1
+            } else {
+                let same = |n: &String| n.eq_ignore_ascii_case(&sig.text);
+                names.nodes.len() + names.currents.iter().position(same)?
+            };
+            let k = *from.get(k)?;
+            (sig.nets.len() == 1).then(|| {
+                if k < nodes {
+                    Probe::Diff(k, 0)
+                } else {
+                    Probe::Column(k - nodes)
+                }
+            })
+        })?;
+        Some(Signal { sig, nodes })
+    }
+}
+
 impl Importer<'_> {
     /// Parse every `.meas` and `.check` (after `.tran`, which gives the default window).
     pub(super) fn measurements(&mut self, lines: &[&Directive]) -> Result<()> {
@@ -349,31 +441,8 @@ impl Importer<'_> {
     pub(super) fn resolve_measurements(&mut self) -> Result<()> {
         let mut measures = std::mem::take(&mut self.sim.measures);
         let mut ffts = std::mem::take(&mut self.sim.ffts);
-        let circuit = &self.sim.circuit;
-        let nodes = circuit.node_names();
-        let currents = circuit.current_names();
-        let node = |net: &str| -> Option<usize> {
-            // A net shorted inside a library part is another name of a node (LoHuWiKa#010).
-            let net = circuit.canonical(net);
-            if net == "0" || net.eq_ignore_ascii_case("gnd") {
-                return Some(0);
-            }
-            nodes.iter().position(|n| n == net)
-        };
-        let probe = |sig: &Sig| {
-            if sig.volts {
-                let a = node(&sig.nets[0]);
-                let b = sig.nets.get(1).map_or(Some(0), |n| node(n));
-                return a.zip(b).map(|(a, b)| Probe::Diff(a, b));
-            }
-            let el = &sig.nets[0];
-            let col = format!("i({el})");
-            if let Some(k) = currents.iter().position(|c| c.eq_ignore_ascii_case(&col)) {
-                return Some(Probe::Column(k));
-            }
-            let (a, b, ohms) = self.resistors.get(el)?;
-            Some(Probe::Resistor(node(a)?, node(b)?, *ohms))
-        };
+        let sim = &self.sim;
+        let probe = |sig: &Sig| sim.probe(sig);
         for m in &mut measures {
             for sig in m.spec.signals_mut() {
                 let Some(found) = probe(sig) else {
