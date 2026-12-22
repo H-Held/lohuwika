@@ -5,14 +5,14 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 011 | [Loads and curves in the engine](011-loads-state-machines-noise/rd.md) | ready | hard | - | dev | none (010 done) |
+| 011 | [Loads and curves in the engine](011-loads-state-machines-noise/rd.md) | in-progress | hard | dennisclaude1 | dev | none (010 done) |
 | 012 | [Stimulus modes for driving quantities and measurement files](012-stimulus-modes-measurements/rd.md) | blocked | hard | - | dev | 229 |
 | 013 | [Fit unknown part parameters to measurements (`lohuwika fit`)](013-parameter-fit/rd.md) | blocked | expert | - | dev | 012 |
 | 014 | [DC motor and common motor rules](014-motors-dc-ac-stepper/rd.md) | blocked | hard | - | dev | 011, 012 |
 | 015 | [Relay and push button with contact bounce](015-servo-relay-lamp-controls/rd.md) | blocked | hard | - | dev | 229, 012 |
 | 016 | [Batteries: Li-ion, LiFePO4, lead acid, NiMH, alkaline](016-sources-lab-battery-solar-wind/rd.md) | blocked | hard | - | dev | 229, 012 |
 | 017 | [Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking](017-motor-generator-mode/rd.md) | blocked | expert | - | dev | 014, 016, 235 |
-| 018 | [Steady-state and recurring-pattern detection](018-steady-state-detection/rd.md) | ready | hard | - | dev | none |
+| 018 | [Steady-state and recurring-pattern detection](018-steady-state-detection/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 019 | [Progress output `--progress=json` with pattern and cache info](019-progress-json-patterns/rd.md) | blocked | medium | - | dev | 018 |
 | 021 | [lohuwika-mcp core: MCP server, KiCad connection, security, version check](021-kicad-mcp-core/rd.md) | ready | expert | - | dev | 020 (done) |
 | 022 | [MCP tools: edit the PCB](022-mcp-pcb-edit/rd.md) | blocked | hard | - | dev | 021 |
@@ -24,31 +24,31 @@ counts.
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021, eda#002 |
 | 030 | [Periodic steady state by shooting](030-periodic-steady-state-shooting/rd.md) | ready | expert | - | dev | 029 (done) |
 | 031 | [Period cache](031-period-cache/rd.md) | blocked | expert | - | dev | 029 (done), 030, 018, 019 |
-| 033 | [Layout tool: current loops (area, length, estimated inductance)](033-layout-loops/rd.md) | ready | hard | - | dev | 032 (done) |
+| 033 | [Layout tool: current loops (area, length, estimated inductance)](033-layout-loops/rd.md) | in-progress | hard | dennisclaude1 | dev | 032 (done) |
 | 034 | [Layout tool: decoupling capacitors (distance and loop to their IC)](034-layout-decoupling/rd.md) | blocked | medium | - | dev | 033 |
 | 037 | [PCB thermal: heat spread and electro-thermal coupling over time](037-pcb-thermal/rd.md) | ready | expert | - | dev | 036 (done) |
 | 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | blocked | hard | - | dev | 229, 037 |
 | 039 | [Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade](039-fuse-cascade-scenario/rd.md) | blocked | expert | - | dev | 037, 038 |
 | 040 | [PCB bending from screws and connector force (late, draft)](040-pcb-bending/rd.md) | draft | expert | - | dev | 032 |
-| 041 | [Timing tolerance per communication protocol (UART, I2C, SPI, CAN, LIN, USB)](041-comm-timing-tolerance/rd.md) | ready | hard | - | dev | none |
+| 041 | [Timing tolerance per communication protocol (UART, I2C, SPI, CAN, LIN, USB)](041-comm-timing-tolerance/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 042 | [MCP tools: layout analysis for AI](042-mcp-layout-tools/rd.md) | blocked | medium | - | dev | 021, 032 (done) |
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | blocked | hard | - | dev | 046 (done), 049 |
 | 049 | [PEEC: high-frequency current distribution on the board (R + jωL)](049-peec-hf-current/rd.md) | ready | expert | - | dev | 036 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
-| 064 | [DC sweep `.dc`](064-dc-sweep/rd.md) | ready | hard | - | dev | none |
+| 064 | [DC sweep `.dc`](064-dc-sweep/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 065 | [AC small-signal analysis `.ac`](065-ac-analysis/rd.md) | ready | expert | - | dev | 061 (done) |
 | 066 | [Noise analysis `.noise`](066-noise-analysis/rd.md) | blocked | expert | - | dev | 065 (AC solver on `dev`) |
 | 067 | [Pole-zero analysis `.pz`](067-pole-zero/rd.md) | blocked | expert | - | dev | 065 (small-signal stamps on `dev`) |
-| 072 | [Import LTspice schematics (`.asc`)](072-ltspice-asc-import/rd.md) | ready | hard | - | dev | none |
+| 072 | [Import LTspice schematics (`.asc`)](072-ltspice-asc-import/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
-| 078 | [Laplace controlled sources (`laplace=`)](078-laplace-source/rd.md) | ready | hard | - | dev | none |
+| 078 | [Laplace controlled sources (`laplace=`)](078-laplace-source/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 079 | [Vector fitting: rational models from frequency data](079-vector-fitting/rd.md) | blocked | expert | - | dev | 078 (Laplace source on `dev`, carries the result) |
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
 | 081 | [Exact time steps for linear subcircuits (matrix exponential), measure first](081-exact-linear-steps/rd.md) | ready | expert | - | dev | none |
 | 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | ready | expert | - | dev | none |
-| 085 | [Layout tool: Kelvin sense check for shunts (tap position, symmetry, sense pair)](085-layout-kelvin-sense/rd.md) | ready | hard | - | dev | none (032 done) |
+| 085 | [Layout tool: Kelvin sense check for shunts (tap position, symmetry, sense pair)](085-layout-kelvin-sense/rd.md) | in-progress | hard | dennisclaude1 | dev | none (032 done) |
 | 086 | [Kelvin sense error in percent from `layout dc` (shunts, voltage taps, feedback)](086-kelvin-error-dc/rd.md) | blocked | hard | - | dev | 085 (`[[kelvin]]` config and taps on `dev`) |
-| 098 | [Power monitor core (INA228, INA229): ADC, registers, energy and charge](098-ina228-power-monitor-i2c/rd.md) | ready | hard | - | dev | none (010 done) |
+| 098 | [Power monitor core (INA228, INA229): ADC, registers, energy and charge](098-ina228-power-monitor-i2c/rd.md) | in-progress | hard | dennisclaude1 | dev | none (010 done) |
 | 099 | [20-bit power monitor with SPI (compatible INA229)](099-ina229-power-monitor-spi/rd.md) | blocked | hard | - | dev | 098 |
 | 101 | [Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop](101-decoupling-reference-layout/rd.md) | blocked | hard | - | dev | 034 |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
@@ -58,11 +58,10 @@ counts.
 | 112 | [Monte Carlo live: results and statistics as a stream while the runs go](112-monte-carlo-live-stream/rd.md) | ready | hard | - | dev | none (063 done) |
 | 113 | [Live analysis while placing: layout checks and Monte Carlo rerun on every board change](113-live-placement-analysis/rd.md) | blocked | expert | - | dev | 112, 034, 035, 085 |
 | 114 | [MCP tool: create a new part (library, symbol, footprint, manufacturer reference layout)](114-mcp-create-part/rd.md) | blocked | hard | - | dev | 021, 101 |
-| 150 | [Part format: state limit for `tau` signals (anti-wind-up), use in `generic_opamp`](150-signal-state-limit/rd.md) | ready | hard | - | dev | none (010 done) |
+| 150 | [Part format: state limit for `tau` signals (anti-wind-up), use in `generic_opamp`](150-signal-state-limit/rd.md) | in-progress | hard | dennisclaude1 | dev | none (010 done) |
 | 156 | [Co-simulation: endpoint that answers a late UART byte](156-cosim-late-uart-byte-answered/rd.md) | ready | hard | - | dev | none |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
 | 173 | [Shooting with detected period (`--shoot auto`)](173-shooting-auto-period/rd.md) | blocked | medium | - | dev | 018, 030 |
-| 177 | [Parts report use outside their defined range (damage, malfunction) as an error](177-part-limit-errors/rd.md) | in-progress | hard | dennisclaude1 | dev | none (070 done) |
 | 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | ready | expert | - | dev | none (032, 036 done) |
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
 | 197 | [Keep only failed runs, ring buffer around the failure](197-record-on-fail-ring/rd.md) | ready | hard | - | dev | none (196 done) |
@@ -72,11 +71,10 @@ counts.
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
 | 216 | [Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts](216-charge-ddt-nonlinear-capacitance/rd.md) | ready | expert | - | dev | none |
 | 218 | [Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters](218-temperature-effects/rd.md) | ready | expert | - | dev | none |
-| 219 | [Pin currents of subcircuit and part instances in the netlist](219-pin-currents-in-netlist/rd.md) | ready | hard | - | dev | none |
+| 219 | [Pin currents of subcircuit and part instances in the netlist](219-pin-currents-in-netlist/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | blocked | expert | - | dev | 216, 223 |
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 226 | [Cache hit slower than a new run: entry read at 70 MB/s](226-cache-hit-read-speed/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 227 | [Program checksum: 40 MB hashed on every run that builds a key](227-engine-checksum-per-run/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 229 | [State machines in the engine](229-state-machines-in-engine/rd.md) | blocked | expert | - | dev | 011 (load branches and curves on `dev`) |
 | 230 | [Noise sources in the engine](230-noise-sources-in-engine/rd.md) | ready | hard | - | dev | none (010 done) |
@@ -94,8 +92,7 @@ counts.
 | 242 | [Read-only KiCad project import: schematic to netlist](242-kicad-project-import/rd.md) | ready | expert | - | dev | none |
 | 243 | [Protocol: analog outputs (DAC) and touch inputs](243-protocol-dac-touch/rd.md) | ready | hard | - | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
-| 250 | [Cleanup after 249, 060, 111, 082, 070, 195, 199, 202, 071, 217](250-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 251 | [HTML report shows the folder of included files](251-html-report-folder/rd.md) | in-progress | easy | dennisclaude1 | dev | none (071 on `dev`) |
+| 252 | [Bug: Newton fails in a mains rectifier with an inductor and default diodes](252-newton-fail-mains-rectifier/rd.md) | ready | expert | - | dev | none |
 
 ## Releases
 
@@ -148,6 +145,10 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 202 done 2026-12-22: within 1 % of the normal mode, measured and tested; docs/api/fast-mode.md.
 - 071 done 2026-12-22: `run --report html`, `--report-signals`; docs/api/report.md.
 - 217 done 2026-12-22: `generic_opamp` features `slew_limit`, `current_limit`; docs/api/library.md.
+- 250 done 2026-12-22: cleanup, repeated code of many runs in one place, bug found: 251.
+- 251 done 2026-12-22: the page of `run --report html` shows no local folders in its messages.
+- 177 done 2026-12-22: `[[limits]]` of library parts, E1470; docs/api/ratings.md.
+- 226 done 2026-12-22: a cache hit unpacks only the saved columns, 1 GB entry 16.2 s to 2.3 s.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -280,3 +281,4 @@ Entries stay after archiving.
 - TC-195-1, TC-195-2 (2026-12-22): values of `--record`, refused options of `.step`. Details: docs/TEST_CHANGES.md.
 - TC-199-1 (2026-12-22): writer of many runs in a unit test. Details: docs/TEST_CHANGES.md.
 - TC-217-1: `opamp_gain_test_detects_a_limit_before_the_pole` lists three new reference tests of `generic_opamp`
+- TC-177-1, TC-177-2, TC-177-3: report versions 1.4 and 1.1, `--ratings off` in `regress_223.rs`, 63 codes in `lohuwika-libcheck`

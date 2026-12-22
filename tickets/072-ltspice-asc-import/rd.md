@@ -1,10 +1,10 @@
 # 072 - Import LTspice schematics (`.asc`)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (geometry to netlist, symbol pin tables, many edge cases)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/072-asc-import
 - Merge into: dev
