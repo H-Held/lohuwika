@@ -19,3 +19,5 @@ lohuwika-math = { path = "../lohuwika-math" }
 [dev-dependencies]
 # Inductor tests read the generic library parts (LoHuWiKa#109); workspace crate, no new package.
 lohuwika-libformat = { path = "../lohuwika-libformat" }
+# Invariant tests build the library part `generic_opamp` (LoHuWiKa#211); workspace crate, no new package.
+lohuwika-spice = { path = "../lohuwika-spice" }

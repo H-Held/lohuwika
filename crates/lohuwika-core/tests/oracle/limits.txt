@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# LoHuWiKa#211: limits of the physics invariant tests. Derivation per key.
+# Values of tickets/archive/211-physics-invariant-tests/rd.md R1 to R7 (start values of
+# 2026-12-21). Tighter is allowed, looser only with Henry's decision.
+
+# R1 Tellegen: |sum v_k i_k| <= tellegen_rel * sum |v_k i_k| + tellegen_abs_w.
+# Exact for any network that satisfies KCL with node potentials. 1e-9 leaves 7 decades
+# above double rounding (2.2e-16 per operation); 1e-15 W covers all-zero samples.
+tellegen_rel = 1e-9
+tellegen_abs_w = 1e-15
+
+# R2 KCL: |sum i| <= kcl_rel * sum |i| + kcl_abs_a, every net and every device cut set.
+# Same reasoning as R1.
+kcl_rel = 1e-9
+kcl_abs_a = 1e-15
+
+# R3 lossless LC, trapezoid: |E_n / E_ref - 1| <= energy_rel over 100 periods.
+# The trapezoid rule maps x' = A x with A skew in the energy norm through the Cayley
+# transform (I - hA/2)^-1 (I + hA/2), which is orthogonal in that norm: E is kept exactly,
+# for every step size. What remains is rounding, about sqrt(steps) * 2.2e-16 = 3e-14.
+energy_rel = 1e-6
+# rd.md R3: at least 100 periods.
+energy_periods = 100
+# Backward Euler: (I - hA) x1 = x0 gives |x0|^2 = (1 + (omega h)^2) |x1|^2 in the energy
+# norm: E falls by the factor 1 / (1 + (omega h)^2) per step, strictly. No limit needed.
+# The engine takes its first step with backward Euler also in trapezoid mode (transient.rs:
+# `first || input.restart`). R3 checks this step against that exact factor, with energy_rel.
+
+# R4 superposition: |x_both - (x_1 + x_2)| <= superposition_rel * (|x_1| + |x_2|).
+# Every step solves the same linear system; the map sources -> solution is linear, only
+# rounding differs.
+superposition_rel = 1e-9
+
+# R5 impedance scaling: R, L times k, C divided by k (and current sources divided by k):
+# every time constant R C, L / R, sqrt(L C) stays, node voltages stay, currents divide by k.
+# |x_k - x| <= scaling_rel * |x| (currents times k before the comparison).
+scaling_rel = 1e-9
+scaling_k1 = 10
+scaling_k2 = 1e3
+
+# R6 convergence order: log2(e_h / e_(h/2)) within order_tol of the method order.
+# Trapezoid: global error O(h^2) (local error h^3 / 12 y'''); backward Euler O(h) (local
+# error h^2 / 2 y''). The one backward-Euler start step of the trapezoid run adds
+# h^2 / 2 y'' once: still O(h^2).
+order_trap = 2
+order_be = 1
+order_tol = 0.3
+
+# R7 manufactured solution: |v - v_exact| <= bound at every sample. C v' = i(t) - v / R, so
+# lambda = -1 / (R C); z = h / (R C). Per step the old error shrinks by g, the new defect d
+# (Taylor remainder, divided by the solve) is added: |e| <= d / (1 - g), a geometric series.
+#   backward Euler: d = h^2 / 2 M2 / (1 + z), g = 1 / (1 + z)      -> R C h / 2 M2
+#   trapezoid:      d = h^3 / 12 M3 / (1 + z/2), g = (1 - z/2) / (1 + z/2) (z < 2)
+#                   -> R C h^2 / 12 M3, plus h^2 / 2 M2 (backward-Euler start step)
+# M2 = va w^2 + vd / tau^2 >= max |v''|, M3 = va w^3 + vd / tau^3 >= max |v'''|, w = 2 pi f.
+# No factor: the bound is an upper bound, not an estimate. A bound without the decay g
+# (stop time instead of R C) is 5 times larger for backward Euler and misses the 1 % source
+# error of C14.
+
+# Corruptions of the negative tests (must be found).
+# R3: energy gain of rd.md C6.
+corrupt_energy_gain = 1e-5
+# R4: offset of rd.md C8.
+corrupt_offset_v = 1e-6
+# R7: source error of rd.md C14.
+corrupt_source_rel = 0.01

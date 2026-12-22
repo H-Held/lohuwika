@@ -14,7 +14,7 @@ repository root.
 | Fast tests | `cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow` |
 | Library data | `cargo run --release --locked -p lohuwika-libcheck -- check --deny-warnings library/` |
 
-13 tests are `#[ignore]`. The tests that compare with C++ binaries are described
+16 tests are `#[ignore]`. The tests that compare with C++ binaries are described
 in [RUST_MIGRATION.md](RUST_MIGRATION.md#using-the-c-reference-after-r4). The
 KiCad DRC tests need `kicad-cli`. The co-simulation test against a real
 endpoint needs env `LOHUWIKA_EMU` (path of a `lohuwika-emu` binary); the ESP32-S3
@@ -22,7 +22,8 @@ test (C16 of LoHuWiKa#057, `speed_slow`, Linux) also needs `LOHUWIKA_EMU_ROOT`, 
 lohuwika-emu checkout with `downloads/` (QEMU and the built examples):
 `cargo test --release -p lohuwika-cli --test cosim -- --ignored`. The 3 tests of
 `examples/esp32-demo` with its firmware (LoHuWiKa#058) need the same:
-`cargo test --release -p lohuwika-cli --test esp32_demo -- --ignored`.
+`cargo test --release -p lohuwika-cli --test esp32_demo -- --ignored`. 2 KCL tests of
+[Physics invariants](#physics-invariants) wait for LoHuWiKa#245.
 
 ## Oracle data
 
@@ -37,6 +38,32 @@ cross-check tests (LoHuWiKa#211, #212, #214).
   needs Henry's decision, also for "this looks like a bug". Owner in
   `.github/CODEOWNERS`.
 - Existing test data stays where it is. Only new oracle data uses the folders.
+
+## Physics invariants
+
+Reference is maths and physics, not another simulator and not own output
+(LoHuWiKa#211). They check the solver, not the part models. Tests:
+`crates/lohuwika-core/tests/invariants.rs`, `mms.rs`. Circuits, limits, derivations and
+covered devices: [tests/oracle](../crates/lohuwika-core/tests/oracle/README.md).
+
+| Req | Invariant | Line starts with | Limit |
+|---|---|---|---|
+| R1 | Tellegen: Σ v·i over all branches is 0, every time point | `TELLEGEN:` | 1e-9 · Σ \|v·i\| + 1e-15 W |
+| R2 | Kirchhoff current law: every node, every time point | `KCL:` | 1e-9 · Σ \|i\| + 1e-15 A |
+| R3 | Lossless LC: trapezoid keeps the energy over 100 periods, backward Euler loses energy in every step | `ENERGY:` | 1e-6 relative; strictly decreasing |
+| R4 | Superposition of two sources | `SUPERPOSITION:` | 1e-9 relative |
+| R5 | Impedance scaling: R, L · k, C / k: same voltages, currents / k | `SCALING:` | 1e-9 relative |
+| R6 | Convergence order: trapezoid 2, backward Euler 1 | `ORDER:` | ± 0.3 |
+| R7 | Manufactured solution on an RC node | `MMS:` | error bound of the method for step h |
+
+- **Tolerance rule:** limits come from the maths of the method, never from the
+  current output. Tighter is allowed, looser only with Henry's decision. Solver
+  tolerances are set per circuit, tight enough for the limit.
+- **R6 method:** fixed steps h, h/2, h/4, h/8 against the closed solution. e = largest
+  error over all time points. Observed order = log2(e(h) / e(h/2)), each pair must fit.
+- **Failure:** one line `<INVARIANT>: <circuit>: t=<s>, node|branch=<name>, value=<x>,
+  limit=<y>`. A broken invariant is a bug ticket, not a looser limit.
+- Every checker has a `*_detects_*` test with corrupted data.
 
 ## Windows GNU: linker
 

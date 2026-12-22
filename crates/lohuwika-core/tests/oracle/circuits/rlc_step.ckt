@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# R6: series RLC step from rest, underdamped. alpha = R1 / (2 L1) = 5000 1/s,
+# omega0 = 1/sqrt(L1 C1) = 31623 rad/s, omega_d = sqrt(omega0^2 - alpha^2) = 31225 rad/s.
+# Exact (Laplace, V1/s through 1/(s^2 L C + s R C + 1)):
+#   v(b) = V1 (1 - exp(-alpha t) (cos(omega_d t) + alpha / omega_d sin(omega_d t))).
+# max_step = largest step h; test runs h, h/2, h/4, h/8. Asymptotic range as rc_step:
+# omega0 h <= 0.1 (rc_step: h / tau = 0.1), here 0.079. Not at h = 1e-5 (omega0 h = 0.32):
+# the h^3 term then still moves the observed order by 0.3 (README.md, R6).
+option adaptive false
+option stop 1e-3
+option max_step 2.5e-6
+option reltol 1e-6
+option abstol 1e-12
+V v1 in 0 dc 1
+R r1 in a 10
+L l1 a b 1e-3
+C c1 b 0 1e-6

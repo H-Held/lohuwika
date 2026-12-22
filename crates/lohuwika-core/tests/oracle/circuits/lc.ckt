@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# R3: lossless LC, no R. omega = 1/sqrt(L C) = 31623 rad/s, period T = 198.7 us.
+# stop 20 ms = 100.7 periods. Fixed step 1 us: omega h = 0.0316, 199 steps per period.
+# E = C v^2 / 2 + L i^2 / 2; start v(a) = 1 V, i = 0: E0 = 0.5 uJ.
+option method trap
+option adaptive false
+option stop 20e-3
+option max_step 1e-6
+option reltol 1e-6
+option abstol 1e-12
+ic a 1
+C c1 a 0 1e-6
+L l1 a 0 1e-3
