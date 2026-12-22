@@ -389,16 +389,29 @@ fn library_reference_tests_detects_wrong_value() {
     assert!(l["FAIL"][0].ends_with(WRONG_VALUE), "{}", r.out);
 }
 
+/// Loads with a state machine.
+const STATE_MACHINES: [&str; 4] = [
+    "generic_fan_4pin",
+    "generic_motor_bldc",
+    "generic_rgb_led_addressable",
+    "generic_temp_sensor_1wire",
+];
+
 /// Every part of a simulated kind passes; no part is missing.
 #[test]
 fn lib010_c20_every_simulated_part_passes() {
     let r = shipped();
+    // TC-011-1: loads are simulated too (LoHuWiKa#011), except these with a state machine
+    // (LoHuWiKa#229).
     let l = lines(&r);
     for (id, kind) in parts_by_kind() {
         let passes = l["PASS"]
             .iter()
             .any(|x| x.starts_with(&format!("PASS {id} ")));
-        let simulated = matches!(kind.as_str(), "primitive" | "subcircuit" | "behavioral");
+        let simulated = match kind.as_str() {
+            "load" => !STATE_MACHINES.contains(&id.as_str()),
+            kind => matches!(kind, "primitive" | "subcircuit" | "behavioral"),
+        };
         assert_eq!(passes, simulated, "{id} ({kind})");
     }
 }
@@ -421,10 +434,11 @@ fn capacitor_esr_step_detects_a_wrong_esr() {
 
 #[test]
 fn lib010_c21_load_is_not_supported_yet() {
+    // TC-011-1: only loads with a state machine are refused now.
     expect_error(
         "V1 a 0 12\nX1 a 0 t p generic_fan_4pin\n.op",
-        "t.cir:3:1: error[E0208]: part 'generic_fan_4pin': model kind 'load' not supported yet \
-         (LoHuWiKa#011)",
+        "t.cir:3:1: error[E0208]: part 'generic_fan_4pin': state machine not supported yet \
+         (LoHuWiKa#229)",
     );
 }
 
@@ -433,10 +447,18 @@ fn lib010_c22_skipped_parts_are_visible() {
     let r = shipped();
     let want: Vec<String> = parts_by_kind()
         .into_iter()
-        .filter(|(_, k)| k == "load" || k == "noise_source")
-        .map(|(id, k)| format!("SKIP {id} model kind '{k}' needs LoHuWiKa#011"))
+        .filter_map(|(id, k)| {
+            // TC-011-1: the two loads without a state machine are no longer skipped.
+            if STATE_MACHINES.contains(&id.as_str()) {
+                Some(format!("SKIP {id} state machine needs LoHuWiKa#229"))
+            } else if k == "noise_source" {
+                Some(format!("SKIP {id} model kind '{k}' needs LoHuWiKa#230"))
+            } else {
+                None
+            }
+        })
         .collect();
-    assert_eq!(want.len(), 8);
+    assert_eq!(want.len(), 6);
     assert_eq!(lines(&r)["SKIP"], want);
 }
 
