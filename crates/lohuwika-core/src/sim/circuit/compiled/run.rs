@@ -620,6 +620,7 @@ impl<'a> Sim<'a> {
                     branch: &places.branch,
                     drivers: &[],
                     drives: &[],
+                    past: None,
                 },
                 // The guess of the last iteration.
                 guess: &if self.c.nonlinear {

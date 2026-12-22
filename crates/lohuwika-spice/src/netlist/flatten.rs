@@ -418,10 +418,14 @@ impl Flattener {
                 node: Some(Box::new(move |n: &str| node_name(f, n))),
                 device: Some(Box::new(move |n: &str| device_name(f, n))),
                 constant_only: false,
+                laplace: e.expr_key == "laplace",
             };
-            parse_expression(text)
-                .and_then(|x| resolve(&x, &r))
-                .and_then(|x| fold(&x))
+            let resolved = parse_expression(text).and_then(|x| resolve(&x, &r));
+            if r.laplace {
+                resolved // an error names the term as written
+            } else {
+                resolved.and_then(|x| fold(&x))
+            }
         };
         match res {
             Ok(x) => e.expr = Some(x),
@@ -559,6 +563,9 @@ impl Flattener {
                 if matches!(kw, "value" | "vol" | "cur") {
                     self.nodes(f, &mut e, &tok, 2, loc);
                     self.keyed(f, &mut e, &l.text, 3, loc);
+                } else if tok.get(5) == Some(&"laplace") {
+                    self.nodes(f, &mut e, &tok, 4, loc);
+                    self.keyed(f, &mut e, &l.text, 5, loc);
                 } else if matches!(kw, "poly" | "table" | "laplace" | "freq") {
                     self.nodes(f, &mut e, &tok, 2, loc);
                     self.store_args(f, &mut e, &tok, 3, loc);
@@ -568,7 +575,12 @@ impl Flattener {
                         &name,
                         format!("{kind} {kw}"),
                         ReportKind::Unsupported,
-                        "form not supported".to_owned(),
+                        if kw == "laplace" {
+                            "laplace needs four nets: <out+> <out-> <in+> <in-> laplace=<expr>"
+                        } else {
+                            "form not supported"
+                        }
+                        .to_owned(),
                     );
                 } else {
                     self.nodes(f, &mut e, &tok, 4, loc);

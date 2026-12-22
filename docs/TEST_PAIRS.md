@@ -390,6 +390,11 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1104 | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::c10_c11_files_that_are_no_schematic` |
 | E1105 | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_symbol_files` |
 | E1106 | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::c10_c11_files_that_are_no_schematic` |
+| E1120 | `cli/laplace::c1_c2_c16_first_order_low_pass` | `cli/laplace::c4_c6_c9_c10_c12_c17_refused_expressions` |
+| E1121 | `cli/laplace::numerator_of_full_degree_and_two_sources` | `cli/laplace::c4_c6_c9_c10_c12_c17_refused_expressions` |
+| E1122 | `cli/laplace::c3_second_order_overshoot` | `cli/laplace::c4_c6_c9_c10_c12_c17_refused_expressions` |
+| E1123 | `cli/laplace::c15_order_20` | `cli/laplace::c4_c6_c9_c10_c12_c17_refused_expressions` |
+| E1124 | `cli/laplace::c15_order_20` | `cli/laplace::c4_c6_c9_c10_c12_c17_refused_expressions` |
 | E1300 | `cli/pdf_report::c3_config_checks_choose_by_pattern` | `cli/pdf_report::c4_pattern_without_match_gives_e1300` |
 | E1301 | `cli/pdf_report::c1_failed_check_is_shown_as_fail` | `cli/pdf_report::c2_unwritable_output_gives_e1301_and_no_file` |
 | E1302 | `cli/pdf_report::c6_run_and_layout_sources_on_the_title_page` | `cli/pdf_report::c7_project_without_results_gives_e1302` |

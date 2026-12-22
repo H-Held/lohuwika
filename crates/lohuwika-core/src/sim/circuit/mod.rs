@@ -25,6 +25,7 @@
 //! ```
 
 mod compiled;
+mod delay;
 pub mod describe;
 pub mod device;
 pub mod drive;
@@ -1446,6 +1447,40 @@ impl Circuit {
         }
         if let Some(d) = self.devices.last_mut() {
             d.gain = Some(gain);
+        }
+        Ok(())
+    }
+
+    /// Voltage source `v(a) - v(b)` that repeats `v(plus) - v(minus)` after `seconds`
+    /// (LoHuWiKa#078). In the operating point both are equal; before t = 0 the input is taken as
+    /// constant.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::{Circuit, Settings, Waveform};
+    /// let mut c = Circuit::new();
+    /// let ramp = Waveform { pulse: true, high: 1.0, rise: 1e-3, on: 1.0, period: 2.0, ..Waveform::default() };
+    /// c.voltage("in", "0", ramp, "").unwrap();
+    /// c.delayed_voltage(["out", "0"], ["in", "0"], 0.5e-3).unwrap();
+    /// let r = c.run(&Settings { stop: 1e-3, max_step: 1e-4, ..Settings::default() }).unwrap();
+    /// assert!((r.samples.last().unwrap().volts[2] - 0.5).abs() < 1e-9);
+    /// ```
+    ///
+    /// # Errors
+    /// Equal nets, invalid control names, or `seconds` is not above 0 and finite.
+    pub fn delayed_voltage(
+        &mut self,
+        [a, b]: [&str; 2],
+        controls: [&str; 2],
+        seconds: f64,
+    ) -> Result<()> {
+        if !(seconds > 0.0 && seconds.is_finite()) {
+            return invalid("delay must be above 0 and finite");
+        }
+        self.controlled_source(true, [a, b], controls, 1.0)?;
+        let number = self.devices.iter().filter(|d| d.delay.is_some()).count();
+        if let Some(d) = self.devices.last_mut() {
+            d.gain = None;
+            d.delay = Some((number, seconds));
         }
         Ok(())
     }
