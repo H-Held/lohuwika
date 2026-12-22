@@ -18,6 +18,10 @@
 - `cargo test -p lohuwika-cli --test layout_cli`: 10 passed; 0 failed.
 - C1 by hand: 42.393 mil², 0.78144 mm for 2 A, 10 K, 35 µm, outer layer (separate calculation).
 
+## Test changes
+
+- TC-068-1: `E0960` in the expected code list of `doc_covers_the_dc_tool_and_its_codes`.
+
 ## Open problems
 
 None.

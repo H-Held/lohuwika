@@ -80,7 +80,11 @@ fn doc_covers_the_dc_tool_and_its_codes() {
     // LoHuWiKa#036: every `E09nn` of the source has a row, and the dc sections exist.
     let dc_dir = format!("{SRC}/dc");
     let codes = codes(&[SRC, &dc_dir], "E09");
-    assert_eq!(codes, ["E0900", "E0901", "E0902", "E0903", "E0904"]);
+    // TC-068-1: E0960 of `--ipc-check` (LoHuWiKa#068).
+    assert_eq!(
+        codes,
+        ["E0900", "E0901", "E0902", "E0903", "E0904", "E0960"]
+    );
     let doc = fs::read_to_string(DOC).expect("docs/api/layout.md");
     for need in codes.iter().map(|c| format!("| {c} |")).chain(
         [
