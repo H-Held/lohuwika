@@ -123,6 +123,15 @@ fn a_limit_follows_the_supply() {
 }
 
 #[test]
+fn a_limit_follows_a_current() {
+    // The output drives 1 kOhm: V(out) = x, so x = 1 + 500 Ohm * x / 1 kOhm = 2 V at the limit.
+    let limits = "max = \"{1 - 500 * I(out)}\"\n";
+    let x = signal(&run(limits, "", "10", ".tran 10u 12m\n"));
+    let last = x.last().expect("row").1;
+    assert!((last - 2.0).abs() < 1e-6, "{last}");
+}
+
+#[test]
 fn the_operating_point_is_the_limited_target() {
     for (drive, want) in [("10", 5.0), ("3", 3.0), ("-7", -2.0)] {
         let r = run(BOTH, "", drive, ".op\n");

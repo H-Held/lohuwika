@@ -238,7 +238,13 @@ impl<'a> Expander<'a> {
                 ElementKind::Source { expr, .. } => Some(expr.as_str()),
                 _ => None,
             })
-            .chain(model.signals.iter().map(|s| s.expr.as_str()))
+            .chain(model.signals.iter().flat_map(|s| {
+                let state = [&s.min, &s.max].into_iter().filter_map(|raw| match raw {
+                    Some(RawValue::Expr(e)) => Some(e.as_str()),
+                    _ => None,
+                });
+                state.chain([s.expr.as_str()])
+            }))
             .chain(
                 model
                     .outputs
