@@ -1,10 +1,10 @@
 # 244 - Bug: E1028 text has two lines on German Windows
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (one place where the system text enters the message)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: H-Held
 - Base: dev
 - Branch: ticket/244-cosim-error-one-line
 - Merge into: dev

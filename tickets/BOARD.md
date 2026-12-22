@@ -122,7 +122,7 @@ counts.
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
 | 242 | [Read-only KiCad project import: schematic to netlist](242-kicad-project-import/rd.md) | ready | expert | - | dev | none |
 | 243 | [Protocol: analog outputs (DAC) and touch inputs](243-protocol-dac-touch/rd.md) | ready | hard | - | dev | none |
-| 244 | [Bug: E1028 text has two lines on German Windows](244-cosim-error-one-line/rd.md) | ready | easy | - | dev | none |
+| 244 | [Bug: E1028 text has two lines on German Windows](244-cosim-error-one-line/rd.md) | in-progress | easy | H-Held | dev | none |
 
 ## Releases
 
