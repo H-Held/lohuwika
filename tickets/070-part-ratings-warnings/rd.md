@@ -1,10 +1,10 @@
 # 070 - Part ratings: voltage, current, power limits and violation count
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (part format change, per-element limit check in the time loop, derating)
 - Task: ENG-15, LIB-03 (part: max values, no pin-pair derating curves)
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/070-part-ratings
 - Merge into: dev
