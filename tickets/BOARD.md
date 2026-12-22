@@ -5,7 +5,7 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 003 | [Find and add missing positive or negative tests](003-test-pairs/rd.md) | ready | hard | - | dev | none (002 done) |
+| 003 | [Find and add missing positive or negative tests](003-test-pairs/rd.md) | in-progress | hard | dennisclaude1 | dev | none (002 done) |
 | 011 | [Loads and curves in the engine](011-loads-state-machines-noise/rd.md) | ready | hard | - | dev | none (010 done) |
 | 012 | [Stimulus modes for driving quantities and measurement files](012-stimulus-modes-measurements/rd.md) | blocked | hard | - | dev | 229 |
 | 013 | [Fit unknown part parameters to measurements (`lohuwika fit`)](013-parameter-fit/rd.md) | blocked | expert | - | dev | 012 |
