@@ -11,6 +11,7 @@
 //! [`solve`] takes an optional temperature per cell (`ρ(T) = ρ20·(1 + 0.00393·(T − 20))`);
 //! LoHuWiKa#037 uses it. Format and codes: `docs/api/layout.md`.
 
+pub mod ipc;
 pub mod raster;
 pub mod solver;
 
@@ -838,19 +839,23 @@ pub fn solve(
 /// Values of `dc` with a direction for `--compare`.
 pub fn direction(key: &str) -> Direction {
     match key {
-        "max_current_density_a_mm2" | "copper_loss_mw" | "loss_mw" | "conservation_error_ppb" => {
-            Direction::Lower
-        }
+        "max_current_density_a_mm2"
+        | "copper_loss_mw"
+        | "loss_mw"
+        | "conservation_error_ppb"
+        | "required_mm" => Direction::Lower,
         _ => Direction::None,
     }
 }
 
-/// Run the tool: solve, write `--loss-out` and `--png`, build the JSON results.
+/// Run the tool: solve, write `--loss-out` and `--png`, build the JSON results. `ipc`: the
+/// temperature rise of `--ipc-check`.
 pub fn run(
     board: &Board,
     dc: &DcConfig,
     loss_out: Option<&Path>,
     png_out: Option<&Path>,
+    ipc: Option<f64>,
 ) -> Result<ToolOutput, LayoutError> {
     let s = solve(board, dc, None)?;
     if let Some(p) = loss_out {
@@ -859,7 +864,11 @@ pub fn run(
     if let Some(p) = png_out {
         write_file(p, &density_png(&s))?;
     }
-    Ok(results(&s, dc))
+    let mut out = results(&s, dc);
+    if let Some(delta_t) = ipc {
+        ipc::add(&mut out, board, &s, delta_t, dc.temperature_c);
+    }
+    Ok(out)
 }
 
 fn write_file(path: &Path, bytes: &[u8]) -> Result<(), LayoutError> {

@@ -11,7 +11,7 @@ time, no KiCad code linked. Base of all layout tools; MCP wrapper later
 lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--json] [--detail full|summary] [--save-baseline] [--compare]
               [--loss-out <file>] [--png <file>] [--png-dir <dir>] [--view <file>]
-              [--ref-net <net>]
+              [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]]
 ```
 
 | Option | Meaning |
@@ -25,6 +25,9 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--compare` | compare with the saved baseline |
 | `--loss-out <file>` | `dc` only: loss per grid cell (format below) |
 | `--png <file>` | `dc` only: image of the current density |
+| `--ipc-check` | `dc` only: compare every track width with IPC-2221 ([below](#track-width-check---ipc-check)) |
+| `--delta-t <K>` | with `--ipc-check`: temperature rise, above 0, at most 100; default 10 |
+| `--strict` | with `--ipc-check`: exit 3 when there are findings |
 | `--png-dir <dir>` | `field` only: one image per copper layer |
 | `--view <file>` | `field` only: interactive HTML viewer |
 | `--ref-net <net>` | `field` only: net whose lowest voltage is 0 mV (wins over `[field] ref_net`) |
@@ -38,7 +41,8 @@ with `detail` `full` or `summary`.
 |---|---|
 | 0 | run ok. Findings are not errors |
 | 1 | input or config error (E0700 to E0703, E0705 to E0708), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
-| 2 | `--compare` without baseline (E0704), an option of another tool (E0706), or invalid command line |
+| 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), or invalid command line |
+| 3 | findings with `--strict` |
 
 Errors go to standard error, one line, exact text:
 
@@ -50,7 +54,7 @@ Errors go to standard error, one line, exact text:
 | E0703 | `error E0703: unknown <kind> '<name>'`, kind `pad`, `net`, `ref`, `group`, `entry` |
 | E0704 | `error E0704: no baseline at '<path>'; run with --save-baseline first` |
 | E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name) |
-| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'` |
+| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'` |
 | E0707 | `error E0707: baseline '<path>' is not valid JSON: <reason>` |
 | E0708 | `error E0708: cannot write baseline '<path>': <reason>` |
 | E0900 | `error E0900: no path from source '<name>' to any sink` (also when the config has no `[[dc_sink]]`) |
@@ -61,6 +65,7 @@ Errors go to standard error, one line, exact text:
 | E0940 | `error E0940: reference net '<net>' not found` |
 | E0941 | `error E0941: reference net '<net>' carries no current (no path to a sink)` |
 | E0942 | `error E0942: cannot write '<path>': <reason>` (`field`: `--view`, `--png-dir`) |
+| E0960 | `error E0960: --delta-t must be in (0, 100] K`, exit 2 |
 
 KiCad 10 check: `(version n)` with `n >= 20250000`. KiCad 9.0 writes
 20241229, KiCad 10.0.8 writes 20260206.
@@ -277,6 +282,34 @@ half its loss to each of its two cells.
 below the other with 4 grey rows between. Grey: no copper; black to red to
 yellow: current density 0 to the largest, square-root scale. Pads, vias and
 areas show black (ideal conductors).
+
+### Track width check (`--ipc-check`)
+
+LoHuWiKa#068. Quick plausibility check with the currents that `dc` found:
+
+```sh
+lohuwika layout dc board.kicad_pcb --ipc-check --delta-t 20 --strict
+```
+
+- **Current:** the flux through a cut across the track at the centre of the segment. When a
+  pad, via or source/sink area covers the centre, the next free place on the segment counts.
+  A segment that they cover completely is not checked (warning with the number).
+- **Required width:** `A = (I / (k · ΔT^0.44))^(1 / 0.725)` in mil², width = A / copper
+  thickness. `k` = 0.048 on the first and last copper layer, 0.024 on inner layers. Source:
+  IPC-2221, formula of the current-carrying capacity charts; the same function as
+  [`lohuwika calc trace-width`](calc.md#trace-width).
+- **Copper thickness** from the stack-up. Without it: 35 µm and the warning
+  `no copper thickness in stack-up: 35 µm assumed`.
+- **Result:** `ipc_check`, one entry per track segment on solved copper, largest ratio of
+  required to actual width first: `net`, `layer`, `x_mm`, `y_mm` (the cut), `current_a`,
+  `required_mm`, `actual_mm`, `ok`.
+- **Finding** `ipc2221_width` when the track is narrower:
+  `track <net> <layer> at (<x>, <y>): <I> A needs <req> mm (IPC-2221, ΔT <dT> K), has <act> mm`.
+- **Exit code:** 0 also with findings; with `--strict` 3.
+
+Limits: IPC-2221 is conservative. It describes one straight track without planes or neighbours.
+Zones are not checked. Where a zone lies on a track, only the current within the track width
+counts. IPC-2152 is not used.
 
 ## Tool `field`: current flow on the board (LoHuWiKa#046)
 

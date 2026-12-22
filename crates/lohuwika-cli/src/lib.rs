@@ -203,6 +203,9 @@ Options of layout (docs/api/layout.md):
   --compare             compare with the saved baseline
   --loss-out <file>     dc: loss per grid cell (JSON header line, then f64 values)
   --png <file>          dc: image of the current density per copper layer
+  --ipc-check           dc: compare every track width with IPC-2221
+  --delta-t <K>         with --ipc-check: temperature rise, > 0 and <= 100 (default 10)
+  --strict              with --ipc-check: exit code 3 when there are findings
   --png-dir <dir>       field: one image per copper layer in <dir>
   --view <file>         field: interactive HTML viewer of the current flow
   --ref-net <net>       field: net whose lowest voltage shows as 0 mV
@@ -243,7 +246,7 @@ Exit codes: 0 success, 1 netlist or simulation error, 2 invalid command line,
 robust: 0 report written (also when faults break checks), 1 netlist error, no
 .check or baseline fails a check, 2 invalid command line.
 layout: 0 run ok (findings are not errors), 1 input or config error, 2 invalid
-command line or --compare without baseline.
+command line or --compare without baseline, 3 findings with --strict.
 report: 0 report written (also with FAIL checks), 1 input error or report not
 writable, 2 invalid command line.
 library-test: 0 all tests pass, 1 a test fails or the library has errors, 2 invalid

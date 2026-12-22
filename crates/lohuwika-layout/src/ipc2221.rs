@@ -3,7 +3,7 @@
 //! IPC-2221 current of a copper cross-section: `I = k * dT^0.44 * A^0.725`, `A` in mil^2.
 //!
 //! The only place of this formula (LoHuWiKa#068 R5): `lohuwika calc` (069) uses it, the layout
-//! checks (035, 068) will. Conservative, for one straight trace without planes.
+//! check `dc --ipc-check` (068) too, 035 will. Conservative, for one straight trace without planes.
 
 use lohuwika_math::powf;
 
