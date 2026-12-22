@@ -23,6 +23,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   and time. Option `--ratings warn|strict|off`, `strict` gives exit 3. New errors E1090, E1091.
   Library format 0.2; files with 0.1 stay valid. New in the crates: `Circuit::rate_device`,
   `Circuit::rate_part`, `RatingCheck`, `PartDef::ratings` (LoHuWiKa#070). (Y)
+- Transient tests against exact Laplace solutions of nine linear circuits, with a derived error
+  bound ([docs/TESTING.md](docs/TESTING.md#exact-solutions), LoHuWiKa#082). (Z)
+- `lohuwika calc wire`, `awg`, `shunt`, `ripple`, `decap`: cable cross-section by voltage drop, AWG
+  conversion, shunt, ripple of a buck converter, decoupling. New errors E1390, E1391, E1392
+  (LoHuWiKa#111). (Y)
 - `.fft <signal>`: spectrum of a transient result with THD, SNR, SINAD, SFDR and ENOB, and the same
   figures as `.meas tran <name> thd|snr|sinad|sfdr|enob`. `run --fft-out <file>`: the spectrum as
   CSV ([docs/api/fft.md](docs/api/fft.md)). New errors E1005, E1030, E1031, E1032. New in the
@@ -78,6 +83,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- Fast mode: amplitude and period of oscillators and resonators measured and tested, within 1 % of
+  the normal mode; table and advice on `tmax` in [docs/api/fast-mode.md](docs/api/fast-mode.md)
+  (LoHuWiKa#202). (Z)
 - Cleanup after 169, 170, 087, 088, 089, 220, 068, 224, 035, 160: no change in results. Faster:
   `layout crossings` with 4000 pads 14.992 s to 0.545 s, `layout dc --ipc-check` with 60 nets
   0.578 s to 0.264 s, `.meas` expressions without a division (LoHuWiKa#248). (Z)

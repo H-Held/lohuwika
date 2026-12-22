@@ -155,3 +155,8 @@
 | 249 | Trace: home path before a full stop is not shortened | done | 2026-12-22 | dev | [SUMMARY](249-trace-home-full-stop/SUMMARY.md) |
 | 060 | FFT of transient results: spectrum, THD, SNR, SINAD, SFDR, ENOB | done | 2026-12-22 | dev | [SUMMARY](060-fft-analysis/SUMMARY.md) |
 | 111 | More calculators: wire cross-section, shunt, inductor ripple, decoupling | done | 2026-12-22 | dev | [SUMMARY](111-calc-wire-shunt/SUMMARY.md) |
+| 082 | Golden tests from exact Laplace solutions | done | 2026-12-22 | dev | [SUMMARY](082-analytic-golden-tests/SUMMARY.md) |
+| 070 | Part ratings: voltage, current, power limits and violation count | done | 2026-12-22 | dev | [SUMMARY](070-part-ratings-warnings/SUMMARY.md) |
+| 195 | Recording only the signals of the checks, and a time window | done | 2026-12-22 | dev | [SUMMARY](195-record-checks-window/SUMMARY.md) |
+| 199 | `--jobs` limited by the RAM budget, files and timing per run | done | 2026-12-22 | dev | [SUMMARY](199-jobs-ram-and-per-run-files/SUMMARY.md) |
+| 202 | Fast mode: amplitude and frequency of oscillators | done | 2026-12-22 | dev | [SUMMARY](202-fast-mode-oscillator-drift/SUMMARY.md) |
