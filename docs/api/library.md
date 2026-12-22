@@ -61,6 +61,23 @@ One line per test on standard output, then a summary.
 Exit code: 0 no failure, 1 a failure or a library that cannot be loaded, 2
 invalid command line. A pin without a connection gets 1 TOhm to ground.
 
+## Operational amplifier
+
+`generic_opamp` is linear up to the supply limits. Two features, off by default, add limits of real
+parts (LoHuWiKa#217). They need `r_out` above 0 (else E0211).
+
+| Feature | Parameter | Effect |
+|---|---|---|
+| `slew_limit` | `slew_rate` (V/s, 0.5e6) | The output changes at most this fast, and leaves saturation without delay |
+| `current_limit` | `i_out_max` (A, 40 mA) | The output sources and sinks at most this current; a short circuit is `(vpos - v_headroom) / r_out` without it |
+
+```spice
+X1 inp inn out vcc 0 generic_opamp +slew_limit +current_limit slew_rate=0.3meg i_out_max=20m
+```
+
+Not modelled: input offset, bias currents, common-mode range, noise. The output current does not
+flow through the supply pins.
+
 ## Errors
 
 Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
