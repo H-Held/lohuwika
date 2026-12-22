@@ -178,6 +178,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | operating point | `core/operating_point::c4_operating_point_equals_the_transient_start` | `core/operating_point::not_converged_names_the_node` |
 | part ratings (`vmax`, `imax`, `pmax`, `pavg`) | `cli/ratings::c1_c4_power_above_the_limit_gives_a_row_and_exit_0` | `cli/ratings::c11_exactly_the_limit_is_no_violation` |
 | `[ratings]` of a library part | `cli/ratings::c7_a_library_part_with_ratings_is_checked` | `cli/ratings::c8_a_negative_rating_of_a_part_is_refused` |
+| load branches and curves of a library part | `cli/loads::lib011_c03_c24_constant_power_and_its_column` | `cli/loads::values_the_engine_refuses` |
 | `min`, `max` of a signal | `cli/signal_state_limit::c1_the_signal_stops_at_its_limits` | `cli/signal_state_limit::c2_without_limits_the_state_winds_up` |
 | `[[limits]]` of a library part | `cli/part_limits::c3_c4_a_limit_with_when_counts_only_while_it_is_true` | `cli/part_limits::c5_c6_a_violation_counts_only_when_it_is_longer_than_min_time` |
 | pin limits `abs_max_voltage`, `abs_min_voltage`, `abs_max_current` | `cli/part_limits::c8_c9_the_pin_limits_of_the_ldo_are_checked` | `cli/part_limits::the_pin_current_of_the_led_is_checked` |
