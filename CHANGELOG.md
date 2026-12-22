@@ -16,6 +16,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
   `Footprint::value`, `Footprint::net_ties` ([docs/layout/kelvin.md](docs/layout/kelvin.md),
   LoHuWiKa#085). (Y)
+- `lohuwika import asc <file.asc> [-o <file.cir>] [--symbols <dir>]`: LTspice schematics as netlists,
+  with the standard symbols, `.asy` files, net names and directives; lines LoHuWiKa does not run stay as
+  comments. New errors E1100 to E1106. New in the crates: module `asc` in `lohuwika-spice`
+  ([docs/api/import-asc.md](docs/api/import-asc.md), LoHuWiKa#072). (Y)
 - Timing tolerance of communication links (UART, I2C, SPI, USB, CAN, LIN): table with sources
   `library/comm/tolerances.toml`, `lohuwika comm check`, own limits with a reason in
   `[[comm_tolerance]]` of the project file, named in every run and report (`comm_overrides`).
