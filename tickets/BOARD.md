@@ -75,7 +75,6 @@ counts.
 | 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | blocked | expert | - | dev | 216, 223 |
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 226 | [Cache hit slower than a new run: entry read at 70 MB/s](226-cache-hit-read-speed/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 227 | [Program checksum: 40 MB hashed on every run that builds a key](227-engine-checksum-per-run/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 229 | [State machines in the engine](229-state-machines-in-engine/rd.md) | blocked | expert | - | dev | 011 (load branches and curves on `dev`) |
 | 230 | [Noise sources in the engine](230-noise-sources-in-engine/rd.md) | ready | hard | - | dev | none (010 done) |
@@ -149,6 +148,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 250 done 2026-12-22: cleanup, repeated code of many runs in one place, bug found: 251.
 - 251 done 2026-12-22: the page of `run --report html` shows no local folders in its messages.
 - 177 done 2026-12-22: `[[limits]]` of library parts, E1470; docs/api/ratings.md.
+- 226 done 2026-12-22: a cache hit unpacks only the saved columns, 1 GB entry 16.2 s to 2.3 s.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).

@@ -215,6 +215,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run`: a hit of `--cache` or `--reuse` with `--save` unpacks only the saved columns,
+  and blocks are checked and unpacked on several threads: about 10 times as fast for one of 100
+  signals, before slower than a new run. New in the crate: `Packer::unpack_columns`,
+  `Table::keep_columns`, `Table::push_kept` (LoHuWiKa#226). (Z)
 - The page of `lohuwika run --report html` showed the whole folder of included files and library
   files in its messages, for example the home folder with the user name (LoHuWiKa#251). (Z)
 - Trace log: the home path before a full stop (`cannot open /home/al.`) is shortened to `~` too

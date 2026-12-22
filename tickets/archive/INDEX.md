@@ -165,3 +165,4 @@
 | 250 | Cleanup after 249, 060, 111, 082, 070, 195, 199, 202, 071, 217 | done | 2026-12-22 | dev | [SUMMARY](250-cleanup/SUMMARY.md) |
 | 251 | HTML report shows the folder of included files | done | 2026-12-22 | dev | [SUMMARY](251-html-report-folder/SUMMARY.md) |
 | 177 | Parts report use outside their defined range (damage, malfunction) as an error | done | 2026-12-22 | dev | [SUMMARY](177-part-limit-errors/SUMMARY.md) |
+| 226 | Cache hit slower than a new run: entry read at 70 MB/s | done | 2026-12-22 | dev | [SUMMARY](226-cache-hit-read-speed/SUMMARY.md) |
