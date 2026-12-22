@@ -69,7 +69,7 @@ DIVIDER = {"v": 1.0}
 DIVIDER_SETS = [
     {"name": "d1", "r1": 10.0, "r2": 20.0},
     {"name": "d2", "r1": 47.0, "r2": 33.0},
-    {"name": "d3_limit", "r1": 1e-6, "r2": 1.0},
+    {"name": "d3_limit", "r1": 1.0, "r2": 1e-6},
 ]
 INDUCTOR = {"v": 1.0, "rs": 10.0}
 INDUCTOR_SETS = [
@@ -77,11 +77,11 @@ INDUCTOR_SETS = [
     {"name": "l2", "inductance": 1e-3, "dcr": 2.0},
     {"name": "l3_limit", "inductance": 100e-9, "dcr": 1e-6},
 ]
-CAP_ESR = {"v": 2.0, "rs": 1000.0}
+CAP_ESR = {"v": 2.0, "rs": 10.0}
 CAP_ESR_SETS = [
     {"name": "c1", "capacitance": 100e-9, "esr": 0.02},
     {"name": "c2", "capacitance": 1e-6, "esr": 10.0},
-    {"name": "c3_limit", "capacitance": 10e-12, "esr": 1e-6},
+    {"name": "c3_limit", "capacitance": 1e-9, "esr": 1e-6},
 ]
 CAP_INIT = {"v": 2.0, "rs": 1000.0}
 CAP_INIT_SETS = [

@@ -35,8 +35,9 @@ Sets: `s1_default` (part defaults), `s2_fast`, `s3_rail_to_rail` (`r_out` = 0,
 | `buffer` (R2) | `out` tied to `inn`, `Vin` DC, `.tran ... uic` (state 0 at t = 0) | `y = V_inf (1 - e^(-t/tau))`, `V_inf = Vin A0 / (1 + A0)`, `tau = A0 / ((1 + A0) 2 pi gbw)` | No current in `r_out`, so `Vout = v`. `tau_ol dv/dt = A0 (Vin - v) - v`: first order, pole `(1 + A0) / tau_ol` |
 | `rail` (R3) | `inp` = +-`vd`, `inn` = 0, outputs unloaded, supplies 12 V, -5 V | `high = vpos - v_headroom`, `low = vneg + v_headroom` | `A0 vd` beyond both limits for every set (checked in the script); no output current, so no drop in `r_out` |
 
-`generic_resistor` (`resistor_divider`): two instances, `resistance` = `r1`, `r2`, from `v`:
-`V(mid) = v r2 / (r1 + r2)`. Set `d3_limit`: `r1` = 1 uOhm (minimum).
+`generic_resistor` (`resistor_divider`): `v` - SPICE resistor `r1` - `mid` - part with
+`resistance` = `r2` to ground: `V(mid) = v r2 / (r1 + r2)`. Only one part instance: with two, a
+common factor on `resistance` cancels. Set `d3_limit`: `r2` = 1 uOhm (minimum).
 
 `generic_inductor` (`inductor_step`): `v` - `rs` - `p`, part with `dcr` (feature on by default),
 `uic` (current 0). `L di/dt = v - (rs + dcr) i`: `V(p) = v dcr / R + (v rs / R) e^(-t/tau)`,
@@ -45,6 +46,7 @@ Sets: `s1_default` (part defaults), `s2_fast`, `s3_rail_to_rail` (`r_out` = 0,
 `generic_capacitor` (`capacitor_esr_step`): `+esr`, `uic` (charge 0). `C dvc/dt = (v - vc) / R`,
 `R = rs + esr`; `V(p) = v - rs i`: `V(p) = v - (v rs / R) e^(-t/tau)`, `tau = R capacitance`
 (jump to `v esr / R` at t = 0+). Set `c3_limit`: `esr` = 1 uOhm (minimum).
+`rs` = 10 Ohm, as large as `esr` of `c2`: an `esr` wrong by 1 % misses the limit.
 
 `generic_capacitor` (`capacitor_initial`): no ESR (capacitor to ground), `v_initial` with `uic`:
 `V(p) = v + (v_initial - v) e^(-t/tau)`, `tau = rs capacitance`.

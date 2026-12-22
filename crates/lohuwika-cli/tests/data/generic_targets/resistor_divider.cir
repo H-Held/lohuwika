@@ -1,7 +1,7 @@
 generic_resistor divider, DC (LoHuWiKa#212 R5); values from tests/oracle/generic_targets.json
 .options reltol={reltol} abstol={abstol}
 V1 in 0 {v}
-X1 in mid generic_resistor resistance={r1}
-X2 mid 0 generic_resistor resistance={r2}
+R1 in mid {r1}
+X1 mid 0 generic_resistor resistance={r2}
 .tran 1u 2u
 .end
