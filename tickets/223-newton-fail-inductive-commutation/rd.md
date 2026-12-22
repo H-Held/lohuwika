@@ -1,10 +1,10 @@
 # 223 - Bug: Newton fails when current commutates through inductances and a freewheel diode
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (convergence at switching events, unclear cause)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/223-newton-commutation
 - Merge into: dev
