@@ -68,7 +68,6 @@ counts.
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
 | 197 | [Keep only failed runs, ring buffer around the failure](197-record-on-fail-ring/rd.md) | ready | hard | - | dev | none (196 done) |
 | 198 | [Plan once for all runs of `.step`, `--mc`, `--wc`](198-plan-once-for-runs/rd.md) | ready | hard | - | dev | none |
-| 199 | [`--jobs` limited by the RAM budget, files and timing per run](199-jobs-ram-and-per-run-files/rd.md) | in-progress | medium | dennisclaude1 | dev | none (194 done) |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | - | dev | 030 |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 202 | [Fast mode: oscillators and resonators do not drift](202-fast-mode-oscillator-drift/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
@@ -146,6 +145,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 082 done 2026-12-22: nine linear circuits against exact Laplace solutions; docs/TESTING.md.
 - 070 done 2026-12-22: `vmax`, `imax`, `pmax`, `pavg`, `[ratings]`, `--ratings`; docs/api/ratings.md. 177 can start.
 - 195 done 2026-12-22: `--record checks`, `--window`, `--format bin` with many runs; docs/api/table-file.md.
+- 199 done 2026-12-22: RAM budget of many runs, `-o <dir>/`, `--timing` per run; docs/api/step.md.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -276,3 +276,4 @@ Entries stay after archiving.
 - TC-111-1 (2026-12-22): tool list of `calc` with the five new names. Details: docs/TEST_CHANGES.md.
 - TC-070-1, TC-070-2, TC-070-3 (2026-12-22): library format 0.2, new struct field. Details: docs/TEST_CHANGES.md.
 - TC-195-1, TC-195-2 (2026-12-22): values of `--record`, refused options of `.step`. Details: docs/TEST_CHANGES.md.
+- TC-199-1 (2026-12-22): writer of many runs in a unit test. Details: docs/TEST_CHANGES.md.
