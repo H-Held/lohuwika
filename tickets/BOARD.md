@@ -73,7 +73,7 @@ counts.
 | 195 | [Recording only the signals of the checks, and a time window](195-record-checks-window/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 197 | [Keep only failed runs, ring buffer around the failure](197-record-on-fail-ring/rd.md) | ready | hard | - | dev | none (196 done) |
 | 198 | [Plan once for all runs of `.step`, `--mc`, `--wc`](198-plan-once-for-runs/rd.md) | ready | hard | - | dev | none |
-| 199 | [`--jobs` limited by the RAM budget, files and timing per run](199-jobs-ram-and-per-run-files/rd.md) | ready | medium | - | dev | none (194 done) |
+| 199 | [`--jobs` limited by the RAM budget, files and timing per run](199-jobs-ram-and-per-run-files/rd.md) | in-progress | medium | dennisclaude1 | dev | none (194 done) |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | - | dev | 030 |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 202 | [Fast mode: oscillators and resonators do not drift](202-fast-mode-oscillator-drift/rd.md) | ready | medium | - | dev | none |
