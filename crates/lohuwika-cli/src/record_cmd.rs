@@ -14,8 +14,8 @@ use lohuwika_spice::measure::{Outcome, Stream};
 
 use crate::ratings_cmd::{self, Ratings};
 use crate::{
-    csv, fast_changed, measure_cmd, print_warnings, report, save_columns, simulation_failed,
-    timing, FastMode, RunOutcome,
+    csv, measure_cmd, print_warnings, report, save_columns, simulation_failed, timing, FastMode,
+    RunOutcome,
 };
 
 /// Value of `--record`: what `run` keeps of the waveform.
@@ -239,6 +239,18 @@ pub(crate) struct Measured {
     pub table: Option<Table>,
 }
 
+impl Measured {
+    /// Times and counters of the run that started at `begin`.
+    pub(crate) fn time(&self, begin: Instant, timing: &mut timing::Timing) {
+        timing.plan = self.ran.plan;
+        timing.solve = begin.elapsed().saturating_sub(self.ran.plan);
+        timing.samples = self.rows;
+        timing.fallback = self.ran.fallback;
+        timing.spilled = self.table.as_ref().map_or(0, Table::spilled_bytes);
+        timing.counters(&self.ran.result);
+    }
+}
+
 /// Why a streamed run gave no measurements.
 pub(crate) enum Failed {
     /// A measurement needs the whole run (E1073): code and text for the report, line for
@@ -248,8 +260,8 @@ pub(crate) enum Failed {
     Run(lohuwika_core::Error),
 }
 
-/// Run `simulation` with every row going to the measurements and the ratings; `warning` gets the engine
-/// warnings (also of a failed run). `kept`: rows and columns to keep, `expect`: gets their
+/// Run `simulation` with every row going to the measurements and the ratings; `warning` gets the
+/// engine warnings (also of a failed run). `kept`: rows and columns to keep, `expect`: gets their
 /// expected size early.
 pub(crate) fn run(
     simulation: &Simulation,
@@ -322,15 +334,8 @@ pub(crate) fn simulate(
         }
         Err(Failed::Run(e)) => return simulation_failed(err, netlist, &e),
     };
-    if mode.asked.is_some() && m.ran.fast != mode.used {
-        fast_changed(err, m.ran.fast, m.ran.fallback);
-        mode.used = m.ran.fast;
-    }
-    timing.plan = m.ran.plan;
-    timing.solve = begin.elapsed().saturating_sub(m.ran.plan);
-    timing.samples = m.rows;
-    timing.fallback = m.ran.fallback;
-    timing.counters(&m.ran.result);
+    mode.ran(m.ran.fast, m.ran.fallback, err);
+    m.time(begin, timing);
     if !simulation.power.is_empty() {
         let _ = writeln!(
             err,

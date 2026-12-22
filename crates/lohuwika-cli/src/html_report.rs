@@ -220,7 +220,7 @@ impl Page {
         self.span = Some(span);
         let (from, to) = span;
         let curves = &mut self.curves;
-        let mut push = |row: &[f64]| {
+        ratings_cmd::each_row(table, result, |row| {
             if (from..=to).contains(&row[0]) {
                 let x = (row[0] - from) / (to - from) * WIDTH;
                 for c in curves.iter_mut() {
@@ -228,19 +228,7 @@ impl Page {
                     c.push(x, v);
                 }
             }
-        };
-        if let Some(table) = table {
-            table.rows().for_each(|row| push(&row));
-        } else {
-            let mut row = Vec::new();
-            for s in &result.samples {
-                row.clear();
-                row.push(s.time);
-                row.extend_from_slice(&s.volts[1..]);
-                row.extend_from_slice(&s.amps);
-                push(&row);
-            }
-        }
+        });
         self.curves.iter_mut().for_each(Curve::close);
     }
 
