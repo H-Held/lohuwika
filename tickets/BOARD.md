@@ -106,6 +106,7 @@ counts.
 | 243 | [Protocol: analog outputs (DAC) and touch inputs](243-protocol-dac-touch/rd.md) | ready | hard | - | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 248 | [Cleanup after 169, 170, 087, 088, 089, 220, 068, 224, 035, 160](248-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 249 | [Trace: home path before a full stop is not shortened](249-trace-home-full-stop/rd.md) | ready | easy | - | dev | none |
 
 ## Releases
 
