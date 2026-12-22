@@ -13,7 +13,7 @@ use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use lohuwika_core::sim::circuit::Table;
+use lohuwika_core::sim::circuit::{Table, Violation};
 use lohuwika_spice::import::{build_simulation, ImportOptions};
 use lohuwika_spice::measure::{evaluate, Outcome, Verdict};
 use lohuwika_spice::netlist::{
@@ -22,6 +22,7 @@ use lohuwika_spice::netlist::{
 use lohuwika_spice::parts::PartLibrary;
 
 use crate::csv::push_g10;
+use crate::ratings_cmd::{self, Ratings};
 use crate::{
     measure_cmd, parts_cmd, print_warnings, report, save_columns, simulation_failed, table_file,
     RunOutcome, EXIT_CHECK, EXIT_INPUT,
@@ -60,6 +61,8 @@ pub(crate) struct Runs<'a> {
     pub threads: Option<usize>,
     /// RAM budget of the results (LoHuWiKa#194), the same for every run; `None`: auto.
     pub max_ram: Option<u64>,
+    /// `--ratings` (LoHuWiKa#070).
+    pub ratings: Ratings,
 }
 
 /// Measurements of each run that ran, with its 1-based index.
@@ -73,10 +76,29 @@ struct Done {
     /// Its warnings and errors, in the order of a single run.
     text: Vec<u8>,
     outcomes: Vec<Outcome>,
+    /// Number of exceeded limits; `None`: not checked.
+    violations: Option<usize>,
     /// Code of the error that stopped it.
     failed: Option<String>,
     /// Its rows could not be written (LoHuWiKa#207).
     unwritten: bool,
+}
+
+impl Done {
+    /// Count the exceeded limits of the run and add their table to its messages.
+    fn exceeded(&mut self, found: Option<&[Violation]>) {
+        self.violations = found.map(<[Violation]>::len);
+        if let Some(list @ [_, ..]) = found {
+            ratings_cmd::table(list, &mut self.text);
+        }
+    }
+}
+
+/// Sum over the runs; `None`: no run was checked.
+fn violations(done: &[Done]) -> Option<usize> {
+    done.iter()
+        .filter_map(|d| d.violations)
+        .reduce(|a, b| a + b)
 }
 
 /// The result of a run; a run without a result failed, it never passed (LoHuWiKa#207).
@@ -218,10 +240,13 @@ impl Runs<'_> {
         simulation.settings.max_ram = self.max_ram;
         let mut warning = String::new();
         if self.record_none {
-            let measured = crate::record_cmd::run(&simulation, &mut warning);
+            let measured = crate::record_cmd::run(&simulation, self.ratings, &mut warning);
             print_warnings(&mut d.text, "", &warning);
             match measured {
-                Ok(m) => d.outcomes = m.outcomes,
+                Ok(m) => {
+                    d.outcomes = m.outcomes;
+                    d.exceeded(m.violations.as_deref());
+                }
                 Err(crate::record_cmd::Failed::Refused((code, _), line)) => {
                     let _ = writeln!(d.text, "{line}");
                     d.failed = Some(code);
@@ -265,6 +290,8 @@ impl Runs<'_> {
             return d;
         }
         d.outcomes = evaluate(&simulation.measures, &result);
+        let check = self.ratings.check(&simulation.circuit);
+        d.exceeded(ratings_cmd::found(check, None, &result).as_deref());
         d
     }
 
@@ -342,6 +369,22 @@ impl Runs<'_> {
         (csv, measured, failed)
     }
 
+    /// Result of the ratings over all runs (their tables are in the messages of each run);
+    /// returns the exit code.
+    fn rated(
+        &self,
+        exceeded: Option<usize>,
+        code: i32,
+        errors: &mut Vec<(String, String)>,
+        err: &mut dyn Write,
+    ) -> i32 {
+        if exceeded == Some(0) {
+            ratings_cmd::no_violations(err);
+        }
+        self.ratings
+            .verdict(exceeded.unwrap_or(0), code, errors, err)
+    }
+
     /// Write the CSV to `-o` or `out`.
     fn write(
         &self,
@@ -394,6 +437,7 @@ fn run_steps(
         Err(failed) => return failed,
     };
     let done = s.execute(library.as_ref(), &sweep.runs);
+    let exceeded = violations(&done);
     let (csv, measured, failed) = s.collect(&sweep.runs, done, err);
     if let Err(failed) = s.write(&csv, out, err) {
         return failed;
@@ -403,7 +447,8 @@ fn run_steps(
         return failed_runs(err, ".step", "step", &failed);
     }
     let outcomes: Vec<Outcome> = measured.into_iter().flat_map(|(_, o)| o).collect();
-    let errors = measure_cmd::errors(code, &outcomes);
+    let mut errors = measure_cmd::errors(code, &outcomes);
+    let code = s.rated(exceeded, code, &mut errors, err);
     RunOutcome {
         code,
         outcomes,
@@ -490,6 +535,7 @@ fn run_tolerance(
             }
         }
     };
+    let exceeded = violations(&done);
     let (csv, measured, failed) = s.collect(&runs, done, err);
     if let Err(failed) = s.write(&csv, out, err) {
         return failed;
@@ -502,11 +548,12 @@ fn run_tolerance(
     if !failed.is_empty() {
         return failed_runs(err, what, "run", &failed);
     }
-    let errors = if code == EXIT_CHECK {
+    let mut errors = if code == EXIT_CHECK {
         vec![("E1001".to_owned(), yield_text)]
     } else {
         Vec::new()
     };
+    let code = s.rated(exceeded, code, &mut errors, err);
     RunOutcome {
         code,
         outcomes: Vec::new(),
@@ -622,6 +669,8 @@ mod tests {
             jobs: Some(1),
             threads: None,
             max_ram: None,
+            // TC-070-3: new field, default value.
+            ratings: Ratings::Warn,
         };
         let done = vec![
             Done {

@@ -7,10 +7,11 @@
 use std::io::Write;
 use std::time::Instant;
 
-use lohuwika_core::sim::circuit::{RowSink, Streamed};
+use lohuwika_core::sim::circuit::{RatingCheck, RowSink, Streamed, Violation};
 use lohuwika_spice::import::Simulation;
 use lohuwika_spice::measure::{Outcome, Stream};
 
+use crate::ratings_cmd::{self, Ratings};
 use crate::{
     fast_changed, measure_cmd, print_warnings, report, simulation_failed, timing, FastMode,
     RunOutcome,
@@ -46,21 +47,28 @@ pub(crate) fn conflict(given: &[(bool, &'static str)]) -> Option<&'static str> {
 /// Text of E1074.
 pub(crate) const NO_FILE: &str = "--record none writes no file";
 
-/// Evaluator of the measurements plus the row count.
-struct Sink {
+/// Evaluators of the measurements and the ratings plus the row count.
+struct Sink<'a> {
     stream: Stream,
+    ratings: Option<RatingCheck<'a>>,
     rows: usize,
 }
 
-impl RowSink for Sink {
+impl RowSink for Sink<'_> {
     fn row(&mut self, row: &[f64]) {
         self.rows += 1;
         self.stream.push(row);
+        if let Some(r) = &mut self.ratings {
+            r.row(row);
+        }
     }
 
     fn restart(&mut self) {
         self.rows = 0;
         self.stream.restart();
+        if let Some(r) = &mut self.ratings {
+            r.restart();
+        }
     }
 }
 
@@ -68,6 +76,8 @@ impl RowSink for Sink {
 pub(crate) struct Measured {
     pub ran: Streamed,
     pub outcomes: Vec<Outcome>,
+    /// Exceeded limits; `None`: not checked.
+    pub violations: Option<Vec<Violation>>,
     /// Rows the run gave (`--timing`).
     pub rows: usize,
 }
@@ -81,13 +91,21 @@ pub(crate) enum Failed {
     Run(lohuwika_core::Error),
 }
 
-/// Run `simulation` with every row going to the measurements; `warning` gets the engine
+/// Run `simulation` with every row going to the measurements and the ratings; `warning` gets the engine
 /// warnings (also of a failed run).
-pub(crate) fn run(simulation: &Simulation, warning: &mut String) -> Result<Measured, Failed> {
+pub(crate) fn run(
+    simulation: &Simulation,
+    ratings: Ratings,
+    warning: &mut String,
+) -> Result<Measured, Failed> {
     let nodes = simulation.circuit.node_names().len();
     let stream = Stream::new(&simulation.measures, nodes)
         .map_err(|d| Failed::Refused(report::diagnostic(&d), d.format()))?;
-    let mut sink = Sink { stream, rows: 0 };
+    let mut sink = Sink {
+        stream,
+        ratings: ratings.check(&simulation.circuit),
+        rows: 0,
+    };
     let ran = simulation
         .circuit
         .run_stream(&simulation.settings, warning, &mut sink)
@@ -95,6 +113,7 @@ pub(crate) fn run(simulation: &Simulation, warning: &mut String) -> Result<Measu
     Ok(Measured {
         ran,
         outcomes: sink.stream.finish(),
+        violations: sink.ratings.map(RatingCheck::finish),
         rows: sink.rows,
     })
 }
@@ -104,13 +123,19 @@ pub(crate) fn run(simulation: &Simulation, warning: &mut String) -> Result<Measu
 pub(crate) fn simulate(
     netlist: &str,
     simulation: &Simulation,
+    ratings: Ratings,
     mode: &mut FastMode,
     timing: &mut timing::Timing,
     err: &mut dyn Write,
 ) -> RunOutcome {
+    if let Some(f) = simulation.ffts.first() {
+        let d = f.needs_rows();
+        let _ = writeln!(err, "{}", d.format());
+        return RunOutcome::failed(vec![report::diagnostic(&d)]);
+    }
     let begin = Instant::now();
     let mut warning = String::new();
-    let measured = run(simulation, &mut warning);
+    let measured = run(simulation, ratings, &mut warning);
     print_warnings(err, "", &warning);
     let m = match measured {
         Ok(m) => m,
@@ -136,7 +161,9 @@ pub(crate) fn simulate(
         );
     }
     let (code, outcomes) = measure_cmd::report_outcomes(m.outcomes, err);
-    let errors = measure_cmd::errors(code, &outcomes);
+    let mut errors = measure_cmd::errors(code, &outcomes);
+    let count = ratings_cmd::report(m.violations.as_deref(), err);
+    let code = ratings.verdict(count, code, &mut errors, err);
     RunOutcome {
         code,
         outcomes,

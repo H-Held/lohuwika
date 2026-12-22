@@ -5,6 +5,8 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use lohuwika_core::sim::circuit::Limits;
+
 use crate::expr::ExprPtr;
 pub use crate::lexer::{Line, SourceLoc};
 
@@ -243,4 +245,39 @@ impl FlatNetlist {
     pub fn find(&self, name: &str) -> Option<&FlatElement> {
         self.elements.iter().find(|e| e.name == name)
     }
+}
+
+/// Element letters that take limits.
+const RATED: [char; 8] = ['r', 'c', 'l', 'd', 'q', 'm', 'v', 'i'];
+
+/// Arguments without the limits, and the limits as `(key, value)`.
+type SplitArgs = (Vec<String>, Vec<(String, String)>);
+
+/// Arguments of `e` without its limits, and the limits as `(key, value)` (LoHuWiKa#070):
+/// `vmax`, `imax`, `pmax`, `pavg` as `key = value` after the value of the element. `None`:
+/// no limits, or an element type that takes none.
+pub(crate) fn split_ratings(e: &FlatElement) -> Option<SplitArgs> {
+    if !RATED.contains(&e.kind) {
+        return None;
+    }
+    // R, C, L, V and I start with their value.
+    let first = usize::from(!matches!(e.kind, 'd' | 'q' | 'm'));
+    let mut rest = Vec::new();
+    let mut given = Vec::new();
+    let mut k = 0;
+    while k < e.args.len() {
+        match &e.args[k..] {
+            [key, eq, value, ..]
+                if k >= first && eq == "=" && Limits::KEYS.contains(&key.as_str()) =>
+            {
+                given.push((key.clone(), value.clone()));
+                k += 3;
+            }
+            _ => {
+                rest.push(e.args[k].clone());
+                k += 1;
+            }
+        }
+    }
+    (!given.is_empty()).then_some((rest, given))
 }

@@ -7,6 +7,19 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Part ratings: `vmax=`, `imax=`, `pmax=`, `pavg=` on R, C, L, D, Q, M, V, I and the table
+  `[ratings]` of library parts; `lohuwika run` prints every exceeded limit with its worst value
+  and time. Option `--ratings warn|strict|off`, `strict` gives exit 3. New errors E1090, E1091.
+  Library format 0.2; files with 0.1 stay valid. New in the crates: `Circuit::rate_device`,
+  `Circuit::rate_part`, `RatingCheck`, `PartDef::ratings` (LoHuWiKa#070). (Y)
+- `.fft <signal>`: spectrum of a transient result with THD, SNR, SINAD, SFDR and ENOB, and the same
+  figures as `.meas tran <name> thd|snr|sinad|sfdr|enob`. `run --fft-out <file>`: the spectrum as
+  CSV ([docs/api/fft.md](docs/api/fft.md)). New errors E1005, E1030, E1031, E1032. New in the
+  crates: `lohuwika_math::fft`, `measure::{Fft, Spectrum, Bin}`, `Simulation::ffts`
+  (LoHuWiKa#060). (Y)
+- `lohuwika calc wire`, `awg`, `shunt`, `ripple`, `decap`: cable cross-section by voltage drop, AWG
+  conversion, shunt, ripple of a buck converter, decoupling. New errors E1390, E1391, E1392
+  (LoHuWiKa#111). (Y)
 - `docs/TEST_PAIRS.md`: positive and negative test of every feature, command, option and code,
   checked in every test run (LoHuWiKa#003). (Z)
 - `lohuwika layout crossings`: crossings and near-collisions of straight connections between the

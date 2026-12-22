@@ -46,14 +46,17 @@ impl PartView {
             ..SimResult::default()
         };
         out.nodes = names;
-        out.currents.clone_from(&r.currents);
+        let amps: Vec<usize> = (0..r.currents.len())
+            .filter(|&k| !is_hidden(&r.currents[k]))
+            .collect();
+        out.currents = amps.iter().map(|&k| r.currents[k].clone()).collect();
         out.currents
             .extend(self.signals.iter().map(|s| s.net.clone()));
         for s in &r.samples {
             let mut t = lohuwika_core::sim::circuit::Sample {
                 time: s.time,
                 volts: nodes.iter().map(|&k| s.volts[k]).collect(),
-                amps: s.amps.clone(),
+                amps: amps.iter().map(|&k| s.amps[k]).collect(),
             };
             t.amps.extend(signals.iter().map(|&k| s.volts[k]));
             out.samples.push(t);
@@ -73,6 +76,7 @@ impl PartView {
         };
         let mut shown = op.clone();
         shown.voltages.retain(|(n, _)| !is_hidden(n));
+        shown.currents.retain(|(n, _)| !is_hidden(n));
         for (net, target) in &self.aliases {
             shown.voltages.push((net.clone(), value(target)));
         }

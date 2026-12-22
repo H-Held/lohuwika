@@ -9,7 +9,7 @@
 
 use lohuwika_math::random::Random;
 
-use super::model::FlatNetlist;
+use super::model::{split_ratings, FlatNetlist};
 use super::step::StepError;
 use crate::expr::parse_spice_number;
 
@@ -123,7 +123,9 @@ pub fn tolerances(flat: &FlatNetlist) -> Result<Toleranced, StepError> {
         tolerance: Vec::new(),
     };
     for (k, e) in flat.elements.iter().enumerate() {
-        if !matches!(e.kind, 'r' | 'c' | 'l') || e.args.len() != 1 {
+        // Limits (`pmax=0.25`) stay as they are.
+        let words = split_ratings(e).map_or(e.args.len(), |(rest, _)| rest.len());
+        if !matches!(e.kind, 'r' | 'c' | 'l') || words != 1 {
             continue;
         }
         let Some(v) = parse_spice_number(&e.args[0]).filter(|v| v.is_finite()) else {

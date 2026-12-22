@@ -6,6 +6,7 @@ use std::path::Path;
 
 use crate::ctx::{opt, req, Ctx, Misplaced, VT};
 use crate::diag::{Diagnostics, Loc};
+use crate::part::spec::FORMAT_VERSIONS;
 use crate::part::{check_part_file, PartInfo};
 use crate::paths::{canonical_key, fs_join, join_display, parent_dir, parent_display};
 use crate::toml::{self, Node, Table};
@@ -141,7 +142,7 @@ impl LibrarySet {
         match root.get("format_version") {
             Some(fv) => {
                 let s = fv.as_str();
-                if s != Some("0.1") {
+                if !s.is_some_and(|s| FORMAT_VERSIONS.contains(&s)) {
                     let what = match s {
                         Some(s) => format!("`{s}`"),
                         None => fv.type_name().to_string(),
@@ -152,7 +153,7 @@ impl LibrarySet {
                         "E0003",
                         loc,
                         format!("unsupported format_version {what}"),
-                        "this validator reads format_version = \"0.1\"",
+                        "this validator reads format_version = \"0.1\" and \"0.2\"",
                         len,
                     );
                 }
@@ -161,7 +162,7 @@ impl LibrarySet {
                 "E0003",
                 Loc::new(ctx.file.clone(), 1, 1),
                 "missing `format_version`",
-                "add `format_version = \"0.1\"` at the top of the file",
+                "add `format_version = \"0.2\"` at the top of the file",
             ),
         }
     }

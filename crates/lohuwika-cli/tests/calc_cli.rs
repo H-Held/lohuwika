@@ -195,7 +195,8 @@ fn c12_unreadable_values() {
 
 #[test]
 fn usage_errors_name_the_tool_and_the_option() {
-    let tools = "trace-width, divider, rc, led, via";
+    // TC-111-1: five tools more since LoHuWiKa#111.
+    let tools = "trace-width, divider, rc, led, via, wire, awg, shunt, ripple, decap";
     refused("", &format!("error: calc needs a tool: {tools}"));
     refused(
         "impedance",

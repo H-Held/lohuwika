@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! `lohuwika calc <tool>` (LoHuWiKa#069): small design calculators without a netlist. Formulas,
+//! `lohuwika calc <tool>` (LoHuWiKa#069, #111): small design calculators without a netlist. Formulas,
 //! output and error codes: `docs/api/calc.md`.
 
+use std::borrow::Cow;
 use std::f64::consts::PI;
 use std::io::Write;
 
@@ -11,7 +12,9 @@ use lohuwika_layout::ipc2221::{area_mm2, current_a, K_INNER, K_OUTER};
 use serde_json::{Map, Value};
 
 use crate::report::usage_code;
-use crate::{usage_error, EXIT_OK};
+use crate::{usage_error, EXIT_INPUT, EXIT_OK};
+
+mod sizing;
 
 /// Default temperature rise, K.
 const DELTA_T: f64 = 10.0;
@@ -26,7 +29,10 @@ const VIA_C: f64 = 20.0;
 /// A value this close (relative) to a series value is that value: `3 / 0.01` is 300 Ohm.
 const ROUNDING: f64 = 1e-9;
 
-/// Usage error: code (empty: none) and text.
+/// No standard wire is thick enough: the input is valid, so exit 1 and no hint on the usage.
+const E_NO_WIRE: &str = "E1390";
+
+/// Error: code (empty: none) and text.
 struct Bad(&'static str, String);
 
 impl Bad {
@@ -43,7 +49,7 @@ struct Tool {
     run: fn(&Opts) -> Result<Vec<Row>, Bad>,
 }
 
-const TOOLS: [Tool; 5] = [
+const TOOLS: [Tool; 10] = [
     Tool {
         name: "trace-width",
         values: &["--current", "--delta-t", "--copper-um"],
@@ -74,6 +80,43 @@ const TOOLS: [Tool; 5] = [
         flags: &[],
         run: via,
     },
+    Tool {
+        name: "wire",
+        values: &[
+            "--current",
+            "--length",
+            "--max-drop",
+            "--voltage",
+            "--material",
+            "--temp",
+        ],
+        flags: &["--round-trip"],
+        run: sizing::wire,
+    },
+    Tool {
+        name: "awg",
+        values: &["--awg", "--mm2"],
+        flags: &[],
+        run: sizing::awg,
+    },
+    Tool {
+        name: "shunt",
+        values: &["--current", "--range", "--power-margin", "--series"],
+        flags: &[],
+        run: sizing::shunt,
+    },
+    Tool {
+        name: "ripple",
+        values: &["--vin", "--vout", "--f", "--l", "--ripple"],
+        flags: &[],
+        run: sizing::ripple,
+    },
+    Tool {
+        name: "decap",
+        values: &["--i-step", "--dv", "--t", "--f-max", "--esl"],
+        flags: &[],
+        run: sizing::decap,
+    },
 ];
 
 /// How a number is printed: SI prefix before the unit, or the unit as it is.
@@ -92,7 +135,7 @@ struct Row {
 
 enum Cell {
     Num(f64, Unit),
-    Text(&'static str),
+    Text(Cow<'static, str>),
 }
 
 fn num(key: &'static str, label: &'static str, v: f64, unit: Unit) -> Row {
@@ -103,11 +146,11 @@ fn num(key: &'static str, label: &'static str, v: f64, unit: Unit) -> Row {
     }
 }
 
-fn word(key: &'static str, text: &'static str) -> Row {
+fn word(key: &'static str, text: impl Into<Cow<'static, str>>) -> Row {
     Row {
         key,
         label: key,
-        value: Cell::Text(text),
+        value: Cell::Text(text.into()),
     }
 }
 
@@ -132,12 +175,15 @@ impl Opts<'_> {
         let Some(text) = self.text(name) else {
             return Ok(None);
         };
-        let v = si_number(text)
-            .ok_or_else(|| Bad::plain(format!("{name}: cannot read value '{text}'")))?;
-        if v > 0.0 {
-            Ok(Some(v))
-        } else {
-            Err(Bad("E1080", format!("{name} must be > 0")))
+        Self::positive(name, text, si_number(text)).map(Some)
+    }
+
+    /// `v` read from `text` when it is a number above 0.
+    fn positive(name: &str, text: &str, v: Option<f64>) -> Result<f64, Bad> {
+        match v {
+            None => Err(Bad::plain(format!("{name}: cannot read value '{text}'"))),
+            Some(v) if v > 0.0 => Ok(v),
+            Some(_) => Err(Bad("E1080", format!("{name} must be > 0"))),
         }
     }
 
@@ -432,10 +478,11 @@ fn si_text(v: f64, unit: &str) -> String {
 fn text(tool: &str, rows: &[Row]) -> String {
     let mut out = format!("calc {tool}\n");
     for r in rows {
-        let v = match r.value {
-            Cell::Num(v, Unit::Si(u)) => si_text(v, u),
-            Cell::Num(v, Unit::Plain(u)) => format!("{} {u}", digits4(v)),
-            Cell::Text(t) => t.to_owned(),
+        let v = match &r.value {
+            Cell::Num(v, Unit::Si(u)) => si_text(*v, u),
+            Cell::Num(v, Unit::Plain("")) => digits4(*v),
+            Cell::Num(v, Unit::Plain(u)) => format!("{} {u}", digits4(*v)),
+            Cell::Text(t) => t.to_string(),
         };
         out.push_str(&format!("  {:<22} {v}\n", r.label));
     }
@@ -446,9 +493,9 @@ fn json(tool: &str, rows: &[Row]) -> String {
     let mut m = Map::new();
     m.insert("tool".to_owned(), Value::from(tool));
     for r in rows {
-        let v = match r.value {
-            Cell::Num(v, _) => Value::from(v),
-            Cell::Text(t) => Value::from(t),
+        let v = match &r.value {
+            Cell::Num(v, _) => Value::from(*v),
+            Cell::Text(t) => Value::from(&**t),
         };
         m.insert(r.key.to_owned(), v);
     }
@@ -518,6 +565,10 @@ pub(crate) fn calc_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
             EXIT_OK
         }
         Err(Bad("", msg)) => usage_error(err, &msg),
+        Err(Bad(E_NO_WIRE, msg)) => {
+            let _ = writeln!(err, "lohuwika: error {E_NO_WIRE}: {msg}");
+            EXIT_INPUT
+        }
         Err(Bad(code, msg)) => usage_code(err, code, &msg),
     }
 }
