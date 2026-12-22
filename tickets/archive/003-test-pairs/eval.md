@@ -2,7 +2,7 @@
 
 ## Setup
 
-Rust setup in [TESTING.md](../../docs/TESTING.md).
+Rust setup in [TESTING.md](../../../docs/TESTING.md).
 
 ## Checks
 
