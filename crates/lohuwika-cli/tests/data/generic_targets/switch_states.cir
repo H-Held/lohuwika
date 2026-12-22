@@ -1,0 +1,10 @@
+generic_switch closed and open, DC (LoHuWiKa#212 R5); values from tests/oracle/generic_targets.json
+.options reltol={reltol} abstol={abstol}
+VC con 0 {v_control}
+VO 0 coff {v_control}
+I1 0 on {i}
+I2 0 off {i}
+XON on 0 con 0 generic_switch r_on={r_on} r_off={r_off}
+XOFF off 0 coff 0 generic_switch r_on={r_on} r_off={r_off}
+.tran 1u 2u
+.end

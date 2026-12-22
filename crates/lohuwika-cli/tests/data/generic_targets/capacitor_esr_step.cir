@@ -1,0 +1,7 @@
+generic_capacitor with ESR, step from zero charge (LoHuWiKa#212 R5); values from tests/oracle/generic_targets.json
+.options reltol={reltol} abstol={abstol}
+V1 in 0 {v}
+RS in p {rs}
+X1 p 0 generic_capacitor capacitance={capacitance} esr={esr} +esr
+.tran {tmax} {stop} 0 {tmax} uic
+.end

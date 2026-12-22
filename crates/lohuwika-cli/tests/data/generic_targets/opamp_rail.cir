@@ -1,0 +1,10 @@
+generic_opamp input beyond both rails, no load (LoHuWiKa#212 R3); values from tests/oracle/generic_targets.json
+.options reltol={reltol} abstol={abstol}
+VP vp 0 {vpos}
+VN vn 0 {vneg}
+VH h 0 {vd}
+VL 0 l {vd}
+XH h 0 high vp vn generic_opamp a_ol={a_ol} gbw={gbw} r_out={r_out} v_headroom={v_headroom}
+XL l 0 low vp vn generic_opamp a_ol={a_ol} gbw={gbw} r_out={r_out} v_headroom={v_headroom}
+.tran 1u 10u
+.end
