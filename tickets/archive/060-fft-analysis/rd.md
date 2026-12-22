@@ -1,10 +1,10 @@
 # 060 - FFT of transient results: spectrum, THD, SNR, SINAD, SFDR, ENOB
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (windowing, coherent sampling, exact definitions of the figures)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/060-fft
 - Merge into: dev
