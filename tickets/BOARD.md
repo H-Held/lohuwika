@@ -60,7 +60,7 @@ counts.
 | 087 | [Trace redaction: `Authorization` values and home paths inside other paths](087-trace-redaction-fixes/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 088 | [Trace record of the CLI matches what the command did](088-trace-cli-record-fields/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 089 | [Layout `--compare`: unchanged is `same`; all lists compared and cut](089-layout-compare-precision-lists/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 090 | [Layout `dc`: via inside a pad joins the layers](090-dc-via-in-pad/rd.md) | ready | medium | - | dev | none |
+| 090 | [Layout `dc`: via inside a pad joins the layers](090-dc-via-in-pad/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 093 | [Action: report name of a netlist without extension in a dotted directory](093-action-report-name/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 098 | [Power monitor core (INA228, INA229): ADC, registers, energy and charge](098-ina228-power-monitor-i2c/rd.md) | ready | hard | - | dev | none (010 done) |
 | 099 | [20-bit power monitor with SPI (compatible INA229)](099-ina229-power-monitor-spi/rd.md) | blocked | hard | - | dev | 098 |
