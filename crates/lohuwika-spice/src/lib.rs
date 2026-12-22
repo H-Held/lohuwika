@@ -9,3 +9,4 @@ pub mod lexer;
 pub mod measure;
 pub mod netlist;
 pub mod parts;
+pub mod pins;

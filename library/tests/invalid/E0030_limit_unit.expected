@@ -1,0 +1,4 @@
+code: E0030
+message: unknown unit `Volt` for limit `v_max`
+file: tests/invalid/E0030_limit_unit.toml
+line: 36

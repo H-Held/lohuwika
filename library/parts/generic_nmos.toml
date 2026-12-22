@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: CC-BY-4.0
-format_version = "0.1"
+format_version = "0.2"
 
 [part]
 id = "generic_nmos"
 name = "N-channel MOSFET"
-version = "0.1.0"
+version = "0.2.0"
 category = "semiconductor/mosfet"
 description = """
 N-channel enhancement MOSFET with the SPICE level 1 (Shichman-Hodges) model,
@@ -73,6 +73,37 @@ type = "real"
 unit = "F"
 default = "10 pF"
 min = 0
+
+[[parameters]]
+name = "v_ds_max"
+type = "real"
+unit = "V"
+default = "60 V"
+min = "1 V"
+description = "Highest drain-source voltage; round example value, only for the limit"
+
+[[parameters]]
+name = "v_gs_max"
+type = "real"
+unit = "V"
+default = "20 V"
+min = "1 V"
+description = "Highest gate-source voltage in both directions; round example value, only for the limit"
+
+[[limits]]
+name = "drain_source_voltage"
+effect = "damage"
+value = "V(d, s)"
+unit = "V"
+max = "{v_ds_max}"
+
+[[limits]]
+name = "gate_source_voltage"
+effect = "damage"
+value = "V(g, s)"
+unit = "V"
+min = "{-v_gs_max}"
+max = "{v_gs_max}"
 
 [model]
 kind = "primitive"

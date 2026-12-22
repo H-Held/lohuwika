@@ -143,7 +143,26 @@ impl Table {
         self.push_kept(row);
     }
 
-    fn push_kept(&mut self, row: &[f64]) {
+    /// Keep only the columns `keep` of a full row (time first; `None`: all) in an empty table
+    /// that is read back from a file (LoHuWiKa#226). Fill it with [`Table::push_kept`].
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::Table;
+    /// let mut t = Table::default();
+    /// t.keep_columns(Some(vec![0, 2]));
+    /// t.push_kept(&[0.5, 4.0]);
+    /// assert_eq!(t.kept(), Some(&[0, 2][..]));
+    /// assert_eq!(t.rows().next().as_deref(), Some(&[0.5, 4.0][..]));
+    /// ```
+    pub fn keep_columns(&mut self, keep: Option<Vec<usize>>) {
+        self.keep = keep;
+    }
+
+    /// Append one row that has only the kept columns ([`Table::kept`]).
+    pub fn push_kept(&mut self, row: &[f64]) {
+        if self.full_at.is_some() {
+            return;
+        }
         self.columns = row.len();
         let columns = row.len().max(1);
         let fits = match self.blocks.last_mut() {

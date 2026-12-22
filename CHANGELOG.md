@@ -7,8 +7,28 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- DC sweep `.dc <source> <start> <stop> <incr>`, also with two sources, `param <name>` and `temp`:
+  one CSV row per value, each point starts from the one before, so hysteresis shows. Measurements
+  `.meas dc` with the new function `when`. New errors E1041, E1042, E1043. New in the crates:
+  `Circuit::set_source`, `Circuit::sweep_point`, `Simulation::dc`
+  ([docs/api/dc-sweep.md](docs/api/dc-sweep.md), LoHuWiKa#064). (Y)
+- Signal `i(<instance>.<pin>)`: the current into a pin of a subcircuit or library part, in `.meas`,
+  `.check`, `.fft`, `.save`, `--save`, `--report-signals` and the new line `.probe`. No 0 V source
+  needed, all other columns stay the same. New errors E0520, E0521, E0522. New in the crates:
+  `Circuit::probe_terminals`, `Simulation::add_pin_current`, `pins`
+  ([docs/api/measurements.md](docs/api/measurements.md#pin-currents), LoHuWiKa#219). (Y)
 - `generic_opamp` 0.2.0: features `slew_limit` (`slew_rate`) and `current_limit` (`i_out_max`), both off
   by default ([docs/api/library.md](docs/api/library.md#operational-amplifier), LoHuWiKa#217). (Y)
+- Library parts know the range in which they work: `[[limits]]` in the part file with effect
+  (`damage`, `malfunction`), condition and shortest time, and `abs_max_voltage`,
+  `abs_min_voltage` and `abs_max_current` of the pins, which were read but not checked until
+  now. `lohuwika run` reports a violation as error E1470 and ends with exit code 3, also for
+  circuits that ran without a message before; `--ratings warn` gives warning W1470, `off` no
+  check. Run report 1.4 and test report 1.1 with the field `limits`. `lohuwika test
+  --library <dir>`, `--ratings`. New part `generic_capacitor_electrolytic`; limits in
+  `generic_ldo_regulator`, `generic_nmos` and `generic_diode`. New errors E1471, E1472. New in
+  the crates: `LimitCheck`, `PartDef::limits`
+  ([docs/api/ratings.md](docs/api/ratings.md#limits-a-part-declares), LoHuWiKa#177). (Y)
 - `lohuwika run --report html <file>`: one page with result, checks, ratings, curves and netlist, to
   open offline ([docs/api/report.md](docs/api/report.md#html-page)). `--report-signals <list>` chooses
   the curves. New error E1015. New in the crates: `Simulation::signal`, `measure::Signal`
@@ -82,6 +102,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- `lohuwika run` with `--cache`, `--reuse` or `--format bin`: the checksum of the program costs
+  about 5 ms instead of 45 to 70 ms per run (LoHuWiKa#227). (Z)
 - Fast mode: amplitude and period of oscillators and resonators measured and tested, within 1 % of
   the normal mode; table and advice on `tmax` in [docs/api/fast-mode.md](docs/api/fast-mode.md)
   (LoHuWiKa#202). (Z)
@@ -205,6 +227,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run`: a hit of `--cache` or `--reuse` with `--save` unpacks only the saved columns,
+  and blocks are checked and unpacked on several threads: about 10 times as fast for one of 100
+  signals, before slower than a new run. New in the crate: `Packer::unpack_columns`,
+  `Table::keep_columns`, `Table::push_kept` (LoHuWiKa#226). (Z)
+- The page of `lohuwika run --report html` showed the whole folder of included files and library
+  files in its messages, for example the home folder with the user name (LoHuWiKa#251). (Z)
 - Trace log: the home path before a full stop (`cannot open /home/al.`) is shortened to `~` too
   (LoHuWiKa#249). (Z)
 - Trace log of the CLI: `detail` is the last `--detail`, a refused `--version x` is recorded as

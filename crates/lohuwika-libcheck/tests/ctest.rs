@@ -35,7 +35,8 @@ fn every_code_has_negative_test() {
         })
         .collect();
     // TC-109-1: 58 -> 61, LoHuWiKa#109 adds E1370 to E1372 (docs/TEST_CHANGES.md).
-    assert_eq!(listed.len(), 61, "codes listed: {listed:?}");
+    // TC-177-3: 61 -> 63, LoHuWiKa#177 adds E1471 and E1472.
+    assert_eq!(listed.len(), 63, "codes listed: {listed:?}");
 
     let mut tested: Vec<String> = Vec::new();
     let dir = library_dir().join("tests/invalid");

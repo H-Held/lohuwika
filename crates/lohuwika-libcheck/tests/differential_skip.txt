@@ -21,8 +21,18 @@ invalid/E1372_spiral_diameters.toml | [inductor] is newer than 759ab38
 valid/inductor_stray_field.toml | [inductor] is newer than 759ab38
 valid/power_states.toml | [power] is newer than 759ab38
 valid/ratings.toml | [ratings] is newer than 759ab38
+invalid/E0003_limits_old_format.toml | [[limits]] is newer than 759ab38
+invalid/E0007_limit_effect.toml | [[limits]] is newer than 759ab38
+invalid/E0013_limit_name.toml | [[limits]] is newer than 759ab38
+invalid/E0030_limit_unit.toml | [[limits]] is newer than 759ab38
+invalid/E0031_limit_unit.toml | [[limits]] is newer than 759ab38
+invalid/E0033_limit_min_time.toml | [[limits]] is newer than 759ab38
+invalid/E0040_limit_unknown_pin.toml | [[limits]] is newer than 759ab38
+invalid/E1471_limit_without_bound.toml | [[limits]] is newer than 759ab38
+invalid/E1472_limit_min_above_max.toml | [[limits]] is newer than 759ab38
+valid/limits.toml | [[limits]] is newer than 759ab38
 library . | parts with [inductor], newer than 759ab38
 library json | parts with [inductor], newer than 759ab38
-codes | E1370 to E1372 are newer than 759ab38
-codes json | E1370 to E1372 are newer than 759ab38
-selftest | prints the number of codes, E1370 to E1372 are newer than 759ab38
+codes | E1370 to E1372, E1471 and E1472 are newer than 759ab38
+codes json | E1370 to E1372, E1471 and E1472 are newer than 759ab38
+selftest | prints the number of codes, E1370 to E1372, E1471 and E1472 are newer than 759ab38

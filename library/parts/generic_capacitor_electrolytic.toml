@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_capacitor_electrolytic"
+name = "Electrolytic capacitor"
+version = "0.1.0"
+category = "passive/capacitor"
+description = """
+Polarised capacitor with a constant equivalent series resistance. The part
+reports a voltage above the rated one and a reverse voltage. Not modelled:
+leakage current, equivalent series inductance, ageing, and the change of
+capacitance and resistance over temperature and frequency."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["passive", "capacitor", "electrolytic"]
+
+[part.source]
+kind = "estimate"
+title = "Series R-C equivalent circuit; round order-of-magnitude values for a small aluminium electrolytic capacitor"
+
+[[pins]]
+name = "p"
+role = "analog"
+description = "Positive terminal"
+
+[[pins]]
+name = "n"
+role = "analog"
+description = "Negative terminal"
+
+[[parameters]]
+name = "capacitance"
+type = "real"
+unit = "F"
+default = "100 uF"
+min = "1 nF"
+tolerance = { relative = 0.2, distribution = "uniform" }
+
+[[parameters]]
+name = "esr"
+type = "real"
+unit = "Ohm"
+default = "0.2 Ohm"
+min = "1 uOhm"
+description = "Equivalent series resistance"
+
+[[parameters]]
+name = "v_initial"
+type = "real"
+unit = "V"
+default = 0
+description = "Initial voltage, used when a transient analysis starts from initial conditions"
+
+[[parameters]]
+name = "v_rated"
+type = "real"
+unit = "V"
+default = "25 V"
+min = "1 V"
+description = "Rated voltage"
+
+[[parameters]]
+name = "v_reverse"
+type = "real"
+unit = "V"
+default = "1 V"
+min = 0
+description = "Highest reverse voltage"
+
+[[limits]]
+name = "rated_voltage"
+effect = "damage"
+value = "V(p, n)"
+unit = "V"
+max = "{v_rated}"
+
+[[limits]]
+name = "reverse_voltage"
+effect = "damage"
+value = "V(p, n)"
+unit = "V"
+min = "{-v_reverse}"
+message = "reversed polarity"
+
+[model]
+kind = "subcircuit"
+internal_nodes = ["n1"]
+
+[[model.elements]]
+name = "C1"
+type = "C"
+nodes = ["p", "n1"]
+params = { c = "{capacitance}", ic = "{v_initial}" }
+
+[[model.elements]]
+name = "Resr"
+type = "R"
+nodes = ["n1", "n"]
+params = { r = "{esr}" }
+
+[[tests]]
+name = "rc_charge"
+description = "10 V step through 100 Ohm + 0.2 Ohm into 100 uF: 63.2 % after one time constant (10.02 ms)"
+analysis = "tran"
+stop = "20 ms"
+step = "20 us"
+
+[[tests.elements]]
+name = "Rs"
+type = "R"
+nodes = ["vin", "p"]
+params = { r = "100 Ohm" }
+
+[[tests.stimulus]]
+name = "vstep"
+nodes = ["vin", "0"]
+source = "voltage"
+waveform = "pulse"
+v1 = 0
+v2 = "10 V"
+delay = 0
+rise = "1 ns"
+fall = "1 ns"
+width = "1 s"
+period = "2 s"
+
+[[tests.stimulus]]
+name = "vref"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(p, n)"
+at = "10.02 ms"
+value = "6.33 V"
+abs_tol = "50 mV"
