@@ -163,7 +163,7 @@ fn event_distance(phases: &[Phase], i: usize, t: &[f64], y: &[f64], abs: f64) ->
     if (to - from).abs() <= abs {
         return None;
     }
-    let middle = f64::midpoint(old.start, new.start);
+    let middle = 0.5 * (old.start + new.start);
     let first = (0..y.len())
         .filter(|&k| t[k] > middle)
         .find(|&k| (y[k] - from).abs() > 0.5 * (to - from).abs());
