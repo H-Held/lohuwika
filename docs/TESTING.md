@@ -74,6 +74,26 @@ covered devices: [tests/oracle](../crates/lohuwika-core/tests/oracle/README.md).
   limit=<y>`. A broken invariant is a bug ticket, not a looser limit.
 - Every checker has a `*_detects_*` test with corrupted data.
 
+## Exact solutions
+
+[`crates/lohuwika-cli/tests/analytic.rs`](../crates/lohuwika-cli/tests/analytic.rs) compares
+`lohuwika run` with closed inverse Laplace transforms (LoHuWiKa#082): RC and RL step, RC ramp, RC
+sine from t = 0, series RLC (under-, over- and critically damped), parallel RLC with a current step,
+two RC stages. Run: `cargo test --release -p lohuwika-cli --test analytic`.
+
+**Tolerance** at time t, h = largest step of `.tran`:
+
+`reltol · |x| + abstol + h² / 2 · M2 + t · h² / 12 · M3`
+
+- `M2`, `M3`: bounds of the second and third derivative of the exact solution.
+- `h² / 2 · M2`: the one backward Euler step after the start. `h³ / 12 · M3`: local error of one
+  trapezoid step, at most `t / h` steps of size h. Shorter steps give less.
+- Why the errors only add up: in a passive linear circuit with the state scaled to energy
+  (`√C · v`, `√L · i`) the free response never grows, and neither method makes an error grow. So the
+  derivatives are taken in this norm too.
+- `reltol · |x| + abstol`: limit of the step control.
+- Never a chosen number: a new case brings its formula, its derivation and its derivatives.
+
 ## Nightly jobs
 
 `.github/workflows/nightly.yml` (LoHuWiKa#215), every night on `dev`, or by hand:
