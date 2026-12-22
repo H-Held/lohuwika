@@ -53,7 +53,8 @@ Output byte for byte the same with any budget.
   bytes). Asked every 64 blocks.
 - Project file: `max_ram = "8G"`, `"auto"` or a whole number of bytes in `[simulation]`
   ([cache.md](cache.md)). `--max-ram` wins, also `--max-ram auto`.
-- One budget per process: with `.step`, `--mc`, `--wc` and `--jobs` all runs together.
+- One budget per process: with `.step`, `--mc`, `--wc` and `--jobs` all runs together. A run waits
+  until its result fits ([step.md](step.md#ram-budget)).
 - `--timing` shows `ram_budget_bytes`, `ram_free_bytes` and `spilled_bytes`
   ([timing.md](timing.md)).
 - Only the unpacked rows count. Measurements (`.meas`) and library parts still copy the

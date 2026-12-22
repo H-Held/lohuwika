@@ -25,6 +25,7 @@ mod csv;
 mod fft_cmd;
 mod interrupt;
 mod layout_cmd;
+mod many_file;
 mod measure_cmd;
 mod mech_cmd;
 mod op_cmd;
@@ -36,6 +37,7 @@ mod ratings_cmd;
 mod record_cmd;
 mod report;
 mod robust_cmd;
+mod room;
 mod route_cmd;
 mod step_cmd;
 mod table_file;
@@ -138,7 +140,8 @@ Global options:
                         docs/api/trace.md); also env LOHUWIKA_TRACE=<dir>
 
 Options of run:
-  -o, --output <file>   write the CSV to <file> instead of standard output
+  -o, --output <file>   write the CSV to <file> instead of standard output; <dir>/ with
+                        .step, --mc, --wc: one file per run, <dir>/<run>.csv
   --format csv|bin      format of the -o file (default: csv); bin is packed without loss
                         (about 43 % of 8 bytes per value) and turned into CSV by
                         'lohuwika convert' (docs/api/table-file.md)
@@ -187,7 +190,7 @@ Options of run:
   --max-ram <size|auto> RAM for the results, e.g. 512M or 8G (K, M, G, T: times 1024);
                         rows above it go packed to a temporary file, the output does not
                         change. auto (default): 60 % of the free RAM. With --jobs one
-                        budget for all runs. Also '[simulation] max_ram' in the project file
+                        budget for all runs, a run waits until its result fits. Also '[simulation] max_ram' in the project file
   --threads <n|auto>    at most n threads for the solver and the CSV, never more than
                         cores allowed for the process (default: threads of the project
                         file, else auto); the result is the same for any n
@@ -775,7 +778,6 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         (!fft_out.is_empty(), "--fft-out"),
         (!reports.is_empty(), "--report"),
         (written.thin.is_some(), "--thin"),
-        (show_timing, "--timing"),
     ];
     let conflict = other.iter().find(|(given, _)| *given).map(|(_, o)| *o);
     if mc.is_some() && wc {
@@ -842,6 +844,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             jobs,
             threads,
             max_ram: step_ram(),
+            timing: show_timing,
         };
         return step_cmd::run(&steps, out, err).code;
     }
@@ -889,6 +892,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 jobs,
                 threads,
                 max_ram: step_ram(),
+                timing: show_timing,
             };
             return step_cmd::run(&steps, out, err).code;
         }
@@ -1314,7 +1318,7 @@ fn simulate(
     let mut table = None;
     let result = if let Some(part) = part {
         let mut warning = String::new();
-        let ran = record_cmd::run(&simulation, written.ratings, Some(part), &mut warning);
+        let ran = record_cmd::run(&simulation, written.ratings, Some(part), None, &mut warning);
         print_warnings(err, "", &warning);
         let m = match ran {
             Ok(m) => m,

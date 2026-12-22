@@ -69,8 +69,8 @@ yield `<passed>/<n>`. With a `.check` the last line is `yield <p>/<n>`, the runs
 every check; below n it is `error E1001: yield <p>/<n>`, exit 3. When a run failed, the
 line `lohuwika: error: --mc: run <i>, ... failed` (or `--wc`) follows, exit 1.
 
-`--jobs` as for `.step`. Not with `--mc` and `--wc`: `.step`, `--cosim`, `--power`,
-`--reuse`, `--cache`, `--digits`, `--op-out`, `--report`, `--thin`, `--timing`
+`--jobs`, the RAM budget, `-o <dir>/` and `--timing` as for `.step` ([step.md](step.md)). Not with `--mc` and `--wc`: `.step`, `--cosim`, `--power`,
+`--reuse`, `--cache`, `--digits`, `--op-out`, `--report`, `--thin`
 (exit 2, `lohuwika: error: <option> cannot be used with --mc`).
 
 ## Errors
