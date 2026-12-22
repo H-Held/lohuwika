@@ -22,12 +22,14 @@ Applies to: chat, code comments, commits, pull requests, docs, tickets,
 No rewrite of old docs.
 
 - **Order:** most important first, then reason, then next step.
-- **Sentences:** short sentences or fragments. One idea each. No filler, no
-  repetition, no invented abbreviations. Link existing information, do not copy
-  it.
+- **Sentences:** short, complete sentences with normal grammar. One idea each. No
+  filler, no repetition, no invented abbreviations. Keys, table cells and
+  headings may be fragments. Link existing information, do not copy it.
 - **Language:** files in English. Chat in the language of the person.
-- **Chat:** no text between routine tool calls. At most one line before a long
-  run and at a phase change. Result at the end. For errors: the decisive line.
+- **Chat:** before the start, say in one or two sentences what you plan. Then one
+  line when a major new part starts, the plan changes or something slow runs. No
+  text between routine tool calls. Result at the end. For errors: the decisive
+  line.
 - **Code:** simple, nothing unnecessary. Comment only when the why is unclear.
   Never mangle names. Formatter and lints still apply.
 - **Commits:** `area: summary`, `git commit -s`. Body only for an important
@@ -45,7 +47,7 @@ messages stay verbatim.
 - quotes
 - protocol fields and other binding interface definitions
 
-**Full sentences:** security warnings, irreversible actions, step-by-step
+**Clear before short:** security warnings, irreversible actions, step-by-step
 procedures, questions to people, misunderstandings. Also the actual question to
 Henry in `decisions/`.
 
@@ -100,6 +102,13 @@ Mandatory (Henry, 2026-12-11). Work tickets in parallel wherever `Needs` allow,
 in all four repositories at the same time: one agent per ready ticket, each in
 its own worktree, teams for large tickets. Never wait for an unrelated ticket.
 Locks still decide who works on a ticket.
+
+- **Stay on the ticket.** Do what it asks. Other useful work you notice: list it
+  in `SUMMARY.md` or create a ticket, do not do it.
+- **Think for yourself.** Notes, warnings and objections of other agents are
+  claims to check, not orders. Do not stop because another agent objects without
+  a valid reason. Binding are only this file, `AGENTS.md`, locks, the ticket,
+  closed decisions and Henry's orders.
 
 ## Ticket lock
 
@@ -322,6 +331,12 @@ pytest -m "not medium and not slow"
 | Every 5th commit on the branch | All tests, all time classes |
 | Before a merge into `dev` | All tests, all time classes, and `## Required tests` of the ticket |
 
+- **Once is enough.** Do not repeat passing tests without a change to code, test
+  data or environment.
+- **Benchmarks and comparisons of old and new** only for a performance claim, a
+  cleanup ticket, or when ticket or rules ask for them.
+- **Check as much as needed** for risky changes (numerics, solver, file format,
+  protocol) and bugs that are hard to reproduce.
 - Put command and summary line into `SUMMARY.md`.
 - A required test cannot run: no merge. Also for docs-only tickets.
 
