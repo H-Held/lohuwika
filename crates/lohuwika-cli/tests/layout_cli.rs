@@ -399,9 +399,10 @@ fn kelvin_through_the_cli() {
         (&v["tool"], &v["results"][0]["shunt"]),
         (&"kelvin".into(), &"R1".into())
     );
+    // TC-033-3: the list names `loops` (LoHuWiKa#033).
     let (code, _, err) = cli(&["layout", "nosuch", &board]);
     let text =
-        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin)\n";
+        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops)\n";
     assert_eq!((code, err.as_str()), (1, text));
 }
 
