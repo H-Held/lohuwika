@@ -1369,11 +1369,7 @@ fn simulate(
         }
     }
     let (code, outcomes) = measure_cmd::report(&simulation.measures, &result, err);
-    let errors = if code == EXIT_CHECK {
-        vec![("E1001".to_owned(), measure_cmd::failed_text(&outcomes))]
-    } else {
-        Vec::new()
-    };
+    let errors = measure_cmd::errors(code, &outcomes);
     RunOutcome {
         code,
         outcomes,

@@ -142,3 +142,4 @@
 | 075 | Trace log as HTML page (`lohuwika trace ... --html`) | done | 2026-12-22 | dev | [SUMMARY](075-trace-html-report/SUMMARY.md) |
 | 169 | Transient: Newton fails at t=0 with a current source on a diode string | done | 2026-12-22 | dev | [SUMMARY](169-newton-fail-t0-current-source-diode-string/SUMMARY.md) |
 | 170 | Transient: Newton fails on a hard short on an inductive line | done | 2026-12-22 | dev | [SUMMARY](170-newton-fail-hard-short-inductive-line/SUMMARY.md) |
+| 220 | `.meas` on expressions | done | 2026-12-22 | dev | [SUMMARY](220-meas-expressions/SUMMARY.md) |

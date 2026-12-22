@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `.meas tran` with an expression of signals: `integ {v(a,b)*i(v1)}`, also `max`, `min`, `avg`,
+  `rms`, `pp`, `find`. New error E0530 (division by zero). New in the crate:
+  `measure::Outcome::error` (LoHuWiKa#220). (Y)
 - `lohuwika trace stats|compare --html <file>`: the report as one HTML page with tables and bars.
   New in the crate: `lohuwika_trace::html` (LoHuWiKa#075). (Y)
 - `lohuwika calc`: design calculators without a netlist (LoHuWiKa#069): `trace-width` and `via`

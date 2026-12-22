@@ -8,7 +8,8 @@
 //! `duty` needs the samples between the first and the last rise, and the last rise is known
 //! only at the end: refused (E1073).
 
-use super::{cross_time, outcome, Dir, Edge, Measure, Outcome, Probe, Spec, Stat};
+use super::formula::ZeroSearch;
+use super::{cross_time, outcome, Dir, Edge, Formula, Measure, Outcome, Probe, Spec, Stat};
 use crate::import::Diagnostic;
 
 /// Point of a curve: `(time, value)`.
@@ -42,6 +43,14 @@ pub struct Stream {
     /// Columns of node voltages plus one (ground): the first current is at this index.
     nodes: usize,
     items: Vec<Item>,
+    /// Search for divisions by zero, for measurements of an expression.
+    zeros: Vec<Option<(Formula, ZeroSearch)>>,
+}
+
+/// The search of [`Stream::zeros`] at its start.
+fn zeros(measures: &[Measure]) -> Vec<Option<(Formula, ZeroSearch)>> {
+    let search = |m: &Measure| m.spec.formula().map(|(f, z)| (f.clone(), z));
+    measures.iter().map(search).collect()
 }
 
 impl Stream {
@@ -68,6 +77,7 @@ impl Stream {
             measures: measures.to_vec(),
             nodes,
             items: measures.iter().map(|m| Item::new(&m.spec)).collect(),
+            zeros: zeros(measures),
         })
     }
 
@@ -77,11 +87,17 @@ impl Stream {
         for item in &mut self.items {
             item.feed(row, nodes);
         }
+        for (f, zero) in self.zeros.iter_mut().flatten() {
+            if let Some(&time) = row.first() {
+                zero.feed(time, f.value(|p| row_value(p, row, nodes)).1);
+            }
+        }
     }
 
     /// Forget every row: the run starts again (another solver or fast level).
     pub fn restart(&mut self) {
         self.items = self.measures.iter().map(|m| Item::new(&m.spec)).collect();
+        self.zeros = zeros(&self.measures);
     }
 
     /// Outcomes in netlist order, as [`evaluate`](super::evaluate) gives them.
@@ -90,7 +106,13 @@ impl Stream {
         self.measures
             .iter()
             .zip(self.items)
-            .map(|(m, item)| outcome(m, item.finish()))
+            .zip(self.zeros)
+            .map(
+                |((m, item), zero)| match zero.and_then(|(_, z)| z.finish()) {
+                    Some(why) => outcome(m, Err(why)),
+                    None => outcome(m, item.finish()),
+                },
+            )
             .collect()
     }
 }
@@ -105,10 +127,11 @@ fn row_value(p: &Probe, row: &[f64], nodes: usize) -> f64 {
             row.get(k).copied().unwrap_or(0.0)
         }
     };
-    match *p {
-        Probe::Diff(a, b) => v(a) - v(b),
-        Probe::Column(k) => row.get(nodes + k).copied().unwrap_or(f64::NAN),
-        Probe::Resistor(a, b, ohms) => (v(a) - v(b)) / ohms,
+    match p {
+        &Probe::Diff(a, b) => v(a) - v(b),
+        &Probe::Column(k) => row.get(nodes + k).copied().unwrap_or(f64::NAN),
+        &Probe::Resistor(a, b, ohms) => (v(a) - v(b)) / ohms,
+        Probe::Formula(f) => f.value(|p| row_value(p, row, nodes)).0,
         Probe::Unresolved => f64::NAN,
     }
 }
@@ -707,6 +730,41 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// LoHuWiKa#220: the same for expressions, also with divisions by zero.
+    #[test]
+    fn stream_gives_the_bits_of_evaluate_for_expressions() {
+        let mut r = Lcg(220);
+        let (mut errors, mut values) = (0, 0);
+        for n in [0, 1, 2, 5, 40] {
+            for _ in 0..40 {
+                let rows = rows(&mut r, n);
+                let end = rows.last().map_or(1e-3, |row| row[0].max(1e-3));
+                let mut m = measures(&mut r, end);
+                m.retain(|m| matches!(m.spec, Spec::Stat { .. } | Spec::Find { .. }));
+                for (k, m) in m.iter_mut().enumerate() {
+                    let text = ["{v(a)*i(r1)-v(b)}", "{i(r1)/v(a)}"][k % 2];
+                    let e = crate::expr::parse_expression(text).expect("syntax");
+                    let mut f = Formula::new(&e).expect("valid");
+                    for s in &mut f.sigs {
+                        s.probe = match s.text.as_str() {
+                            "v(a)" => Probe::Diff(1, 0),
+                            "v(b)" => Probe::Diff(2, 0),
+                            _ => Probe::Column(0),
+                        };
+                    }
+                    for s in m.spec.signals_mut() {
+                        s.probe = Probe::Formula(Box::new(f.clone()));
+                    }
+                }
+                let all = evaluate(&m, &result(&rows));
+                assert_eq!(bits(&streamed(&m, &rows)), bits(&all));
+                errors += all.iter().filter(|o| o.error().is_some()).count();
+                values += all.iter().filter(|o| o.value.is_some()).count();
+            }
+        }
+        assert!(errors > 100 && values > 100, "{errors} {values}");
     }
 
     #[test]

@@ -403,11 +403,7 @@ fn run_steps(
         return failed_runs(err, ".step", "step", &failed);
     }
     let outcomes: Vec<Outcome> = measured.into_iter().flat_map(|(_, o)| o).collect();
-    let errors = if code == EXIT_CHECK {
-        vec![("E1001".to_owned(), measure_cmd::failed_text(&outcomes))]
-    } else {
-        Vec::new()
-    };
+    let errors = measure_cmd::errors(code, &outcomes);
     RunOutcome {
         code,
         outcomes,
