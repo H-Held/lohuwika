@@ -11,6 +11,7 @@
 //! [`solve`] takes an optional temperature per cell (`ρ(T) = ρ20·(1 + 0.00393·(T − 20))`);
 //! LoHuWiKa#037 uses it. Format and codes: `docs/api/layout.md`.
 
+pub mod ipc;
 pub mod raster;
 pub mod solver;
 
@@ -113,6 +114,9 @@ pub struct Solution {
     pub groups: Vec<Group>,
     pub ports: Vec<PortResult>,
     pub elements: Vec<ElementResult>,
+    /// Largest barrel current of every via of the board, A; 0 when it joins no layers or lies
+    /// in a pad that joins them itself.
+    pub via_current: Vec<f64>,
     /// `REF.PAD` and voltage in V of every pad on solved copper.
     pub pads: Vec<(String, f64)>,
     pub copper_loss_w: f64,
@@ -485,6 +489,20 @@ pub fn solve(
             }
         }
     }
+    // A via in a pad (LoHuWiKa#090): the pad covers its land and takes its place.
+    let land = |vi: usize, l: usize| {
+        lands.get(&(vi, l)).copied().or_else(|| {
+            let v = &board.vias[vi];
+            let (ix, iy) = grid.cell_of(v.pos);
+            let c = grid.index(l, ix, iy);
+            let same_net = r
+                .nets
+                .get(r.net[c] as usize)
+                .is_some_and(|n| n == v.net.as_deref().unwrap_or(""));
+            (same_net && r.group[c] != NONE).then_some(r.group[c] as usize)
+        })
+    };
+    let mut barrels: Vec<(usize, usize)> = Vec::new();
     let mut no_drill = 0;
     for (vi, v) in board.vias.iter().enumerate() {
         let span = via_span(&grid, &v.layers);
@@ -493,14 +511,19 @@ pub fn solve(
             continue;
         }
         for w in span.windows(2) {
-            let (Some(&ga), Some(&gb)) = (lands.get(&(vi, w[0])), lands.get(&(vi, w[1]))) else {
+            let (Some(ga), Some(gb)) = (land(vi, w[0]), land(vi, w[1])) else {
                 continue;
             };
+            if ga == gb {
+                // Inside a pad that is on both layers.
+                continue;
+            }
             let (ix, iy) = grid.cell_of(v.pos);
             let ca = grid.index(w[0], ix, iy);
             let cb = grid.index(w[1], ix, iy);
             let t = (temp(ca) + temp(cb)) / 2.0;
             let res = via_resistance(v.drill, dc.plating_um, seg_m * 1e3, t);
+            barrels.push((edges.len(), vi));
             edges.push(Edge {
                 a: ga,
                 b: gb,
@@ -711,6 +734,13 @@ pub fn solve(
             }
         }
     }
+    let mut via_current = vec![0.0f64; board.vias.len()];
+    for (k, vi) in barrels {
+        let e = &edges[k];
+        let i = (e.g * (v_node[e.a] - v_node[e.b])).abs();
+        // `max` keeps the old value for the NaN of copper without a sink.
+        via_current[vi] = via_current[vi].max(i);
+    }
     let mut density = vec![f64::NAN; grid.cells()];
     let mut jx_all = vec![f64::NAN; grid.cells()];
     let mut jy_all = vec![f64::NAN; grid.cells()];
@@ -820,6 +850,7 @@ pub fn solve(
         groups,
         ports,
         elements,
+        via_current,
         pads,
         copper_loss_w: copper_loss,
         max_density: best,
@@ -838,19 +869,23 @@ pub fn solve(
 /// Values of `dc` with a direction for `--compare`.
 pub fn direction(key: &str) -> Direction {
     match key {
-        "max_current_density_a_mm2" | "copper_loss_mw" | "loss_mw" | "conservation_error_ppb" => {
-            Direction::Lower
-        }
+        "max_current_density_a_mm2"
+        | "copper_loss_mw"
+        | "loss_mw"
+        | "conservation_error_ppb"
+        | "required_mm" => Direction::Lower,
         _ => Direction::None,
     }
 }
 
-/// Run the tool: solve, write `--loss-out` and `--png`, build the JSON results.
+/// Run the tool: solve, write `--loss-out` and `--png`, build the JSON results. `ipc`: the
+/// temperature rise of `--ipc-check`.
 pub fn run(
     board: &Board,
     dc: &DcConfig,
     loss_out: Option<&Path>,
     png_out: Option<&Path>,
+    ipc: Option<f64>,
 ) -> Result<ToolOutput, LayoutError> {
     let s = solve(board, dc, None)?;
     if let Some(p) = loss_out {
@@ -859,7 +894,11 @@ pub fn run(
     if let Some(p) = png_out {
         write_file(p, &density_png(&s))?;
     }
-    Ok(results(&s, dc))
+    let mut out = results(&s, dc);
+    if let Some(delta_t) = ipc {
+        ipc::add(&mut out, board, &s, delta_t, dc.temperature_c);
+    }
+    Ok(out)
 }
 
 fn write_file(path: &Path, bytes: &[u8]) -> Result<(), LayoutError> {

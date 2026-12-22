@@ -9,8 +9,8 @@
 
 use super::describe::format_g;
 use super::device::{
-    junction_charge, limited_exp, mos_id, pmos_id, BehaviourGrad, Device, Junction, Kind, Term,
-    BDF2_MAX_RATIO, GMIN, HUGE, NEWTON_STEP_LIMIT,
+    bjt_terminal, junction_charge, limited_exp, mos_id, pmos_id, BehaviourGrad, Device, Junction,
+    Kind, Term, BDF2_MAX_RATIO, GMIN, HUGE, NEWTON_STEP_LIMIT,
 };
 use super::drive::{Driver, Schedule};
 use super::settings::{LteMethod, Method, Settings};
@@ -237,6 +237,16 @@ impl Matrix {
         slot
     }
 
+    /// Rounding of each equation of `A x = rhs`: [`ROUNDING`] times the sum of its terms.
+    fn rounding(&self, x: &[f64], rhs: &[f64], out: &mut Vec<f64>) {
+        out.clear();
+        out.extend(rhs.iter().map(|b| b.abs()));
+        for (&at, &a) in self.at.iter().zip(&self.value) {
+            out[at / self.n] += (a * x[at % self.n]).abs();
+        }
+        out.iter_mut().for_each(|v| *v *= ROUNDING);
+    }
+
     /// Bring the entries into ascending order after new positions.
     fn sort(&mut self) {
         if self.sorted {
@@ -426,6 +436,14 @@ struct Engine<'a> {
     buffers: StepBuffers,
     /// Newton iteration limit of a transient step (`Settings::newton_max`, at least 2).
     newton_max_default: usize,
+    /// The smallest step failed with `newton_max_default` iterations: its last attempt gets
+    /// [`OP_NEWTON_MAX`]. Nodes without a capacitance move as far in a short step as in a long
+    /// one, so cutting the step never brings them closer (LoHuWiKa#169).
+    patient: bool,
+    /// Judge the step by `storage`: from a rejected step below [`TINY_ENTER`] until the steps
+    /// are above [`TINY_LEAVE`] again.
+    tiny: bool,
+    storage: Storage,
     newton_cut: f64,
     predict_guess: bool,
     /// Largest step ratio of a BDF2 step; larger runs as backward Euler.
@@ -502,7 +520,7 @@ impl<'a> Engine<'a> {
         let mut refactor = true;
         let mut lu_reuses = 0_u32;
         let mut previous_worst = HUGE;
-        let newton_max = if self.frozen.is_some() {
+        let newton_max = if self.frozen.is_some() || self.patient {
             OP_NEWTON_MAX
         } else {
             self.newton_max_default
@@ -512,6 +530,10 @@ impl<'a> Engine<'a> {
             drivers: &c.drivers,
             drives: &self.drives,
         };
+        // Last attempt only: rounding of each equation, and what it does to each unknown.
+        let (mut equation, mut noise) = (Vec::new(), vec![0.0; if self.patient { n } else { 0 }]);
+        // Iterations since the largest scaled update last fell.
+        let (mut best, mut stalled) = (HUGE, 0_u32);
         for it in 0..newton_max {
             *iterations += 1;
             self.matrix.clear();
@@ -595,6 +617,10 @@ impl<'a> Engine<'a> {
             self.matrix.sort();
             let reuse_lu = self.cfg.reuse_jacobian && !refactor;
             // `solved` holds the right-hand side here; the solve overwrites it.
+            let noisy = self.patient && stalled >= STALLED;
+            if noisy {
+                self.matrix.rounding(guess, solved, &mut equation);
+            }
             if reuse_lu {
                 // Residual form with the old factors: x = guess + LU_old^-1 (rhs - A guess).
                 for (&at, &a) in self.matrix.at.iter().zip(&self.matrix.value) {
@@ -615,6 +641,10 @@ impl<'a> Engine<'a> {
                 self.cache.solve_in_place(solved)?;
                 lu_reuses = 0;
             }
+            if noisy {
+                spread(&mut self.cache, &equation, &mut noise)?;
+            }
+            let mut damped = false;
             // Damped Newton: scale the whole update so no PN junction moves more than the limit.
             if !self.linear {
                 let mut biggest = 0.0_f64;
@@ -651,6 +681,7 @@ impl<'a> Engine<'a> {
                     }
                 }
                 if biggest > NEWTON_STEP_LIMIT {
+                    damped = true;
                     let lambda = NEWTON_STEP_LIMIT / biggest;
                     for i in 0..n {
                         solved[i] = guess[i] + lambda * (solved[i] - guess[i]);
@@ -662,6 +693,27 @@ impl<'a> Engine<'a> {
                 let scale =
                     self.cfg.abs_tol + self.cfg.rel_tol * smax(guess[i].abs(), solved[i].abs());
                 worst = smax(worst, (solved[i] - guess[i]).abs() / scale);
+            }
+            if self.patient {
+                stalled = if worst < best { 0 } else { stalled + 1 };
+                best = smin(best, worst);
+                // A stalled update within the rounding of the equations is as good as it gets:
+                // at a step of 1e-16 s the last bit of a node voltage is a current in a large
+                // capacitance (LoHuWiKa#170). Not while damping holds the update back, and not
+                // for nodes that the rounding could move visibly.
+                let within = |i: usize| {
+                    let scale =
+                        self.cfg.abs_tol + self.cfg.rel_tol * smax(guess[i].abs(), solved[i].abs());
+                    let floor = if i < self.nodes {
+                        smin(noise[i], ROUNDING_VOLTS)
+                    } else {
+                        noise[i]
+                    };
+                    (solved[i] - guess[i]).abs() < scale + floor
+                };
+                if noisy && !damped && (0..n).all(within) {
+                    worst = 0.0;
+                }
             }
             let contracting = worst <= 0.5 * previous_worst;
             if self.cfg.reuse_jacobian {
@@ -754,6 +806,14 @@ impl<'a> Engine<'a> {
         ))
     }
 
+    /// After a failure at the smallest step: `true` if the step gets one more attempt with
+    /// [`OP_NEWTON_MAX`] iterations and the rule for rounding, `false` if it had it.
+    fn last_attempt(&mut self) -> bool {
+        let again = !self.patient && self.newton_failure.take().is_some();
+        self.patient = again;
+        again
+    }
+
     /// One CSV line of the step log (if enabled).
     fn log_step(&mut self, t: f64, h: f64, scheme: Method, iterations: u32, converged: bool) {
         if let Some(f) = self.steplog.as_mut() {
@@ -769,6 +829,34 @@ impl<'a> Engine<'a> {
             );
         }
     }
+}
+
+/// What errors of the size `equation` in the equations do to each unknown: the largest change
+/// over [`SPREADS`] fixed patterns of signs, with the factors of the last solve.
+fn spread(solver: &mut LinearSolver, equation: &[f64], noise: &mut [f64]) -> Result<()> {
+    noise.fill(0.0);
+    let mut bits = 0x9e37_79b9_7f4a_7c15_u64;
+    for _ in 0..SPREADS {
+        let mut change: Vec<f64> = equation
+            .iter()
+            .map(|&e| {
+                // xorshift64: signs that do not follow the order of the equations.
+                bits ^= bits << 13;
+                bits ^= bits >> 7;
+                bits ^= bits << 17;
+                if bits >> 63 == 0 {
+                    e
+                } else {
+                    -e
+                }
+            })
+            .collect();
+        solver.solve_in_place(&mut change)?;
+        for (n, c) in noise.iter_mut().zip(&change) {
+            *n = smax(*n, c.abs());
+        }
+    }
+    Ok(())
 }
 
 /// Stamp one device into the Newton matrix (the body of the C++ device loop).
@@ -882,26 +970,9 @@ fn stamp_device(
             mna.conduct(d.a, d.b, GMIN);
         }
         Kind::Npn | Kind::Pnp => {
-            // Ebers-Moll transport model; v = {collector, base, emitter}-terminal values.
-            // The PNP is the mirror: junction voltages and terminal currents change sign.
-            let sgn = if d.kind() == Kind::Npn { 1.0 } else { -1.0 };
             let terms = [Term::Node(d.a), Term::Node(d.c), Term::Node(d.b)];
-            let terminal = move |v: &[f64], base: bool| {
-                let vbe = sgn * (v[1] - v[2]);
-                let vbc = sgn * (v[1] - v[0]);
-                let icc = d.v * (limited_exp(vbe / d.s) - 1.0);
-                let iec = d.v * (limited_exp(vbc / d.s) - 1.0);
-                sgn * if base {
-                    icc / d.p + iec / d.q
-                } else if d.r != 0.0 || d.t != 0.0 {
-                    // Early effect (SPICE Gummel-Poon with IKF = IKR = infinity).
-                    (icc - iec) * (1.0 - vbc * d.r - vbe * d.t) - iec / d.q
-                } else {
-                    icc - iec * (1.0 + 1.0 / d.q)
-                }
-            };
-            let f_c = |v: &[f64]| terminal(v, false);
-            let f_b = |v: &[f64]| terminal(v, true);
+            let f_c = |v: &[f64]| bjt_terminal(d, v, false);
+            let f_b = |v: &[f64]| bjt_terminal(d, v, true);
             nlcurrent(mna, ctl, guess, ts, d.a, d.b, &terms, &f_c, None, scratch);
             nlcurrent(mna, ctl, guess, ts, d.c, d.b, &terms, &f_b, None, scratch);
             mna.conduct(d.c, d.b, GMIN);
@@ -999,6 +1070,19 @@ struct Setup<'a> {
 /// Conductance from every node to ground in the operating point: keeps capacitor-only nodes
 /// solvable.
 pub(super) const OP_LEAK: f64 = 1e-12;
+/// Part of the maximum step below which a rejected step is judged by [`Storage`].
+const TINY_ENTER: f64 = 1e-5;
+/// Part of the maximum step from which the node voltages count again.
+pub(super) const TINY_LEAVE: f64 = 1e-2;
+/// Rounding of one equation relative to the sum of its terms.
+const ROUNDING: f64 = f64::EPSILON;
+/// Largest node voltage update taken as rounding, in V.
+const ROUNDING_VOLTS: f64 = 1e-4;
+/// Iterations without a smaller update before the last attempt looks at the rounding.
+const STALLED: u32 = 10;
+/// Sign patterns of [`spread`]. Errors of two nodes that a large capacitor joins only show with
+/// equal signs: with 4 patterns the two signs differed in all of them (LoHuWiKa#224).
+const SPREADS: usize = 16;
 /// Conductance that holds a net at its initial voltage in the operating point.
 const OP_HOLD: f64 = 1e9;
 /// Node voltage up to which an operating point is taken without a further check, in V.
@@ -1100,6 +1184,104 @@ pub(super) fn refuted(c: &Circuit, x: &[f64], check: Option<&[f64]>) -> Option<&
 
 /// Warning of a transient that starts without its operating point.
 pub(super) const NO_OPERATING_POINT: &str = "Operating point not found; transient starts from 0 V.";
+
+/// The quantities a circuit stores: voltages across capacitances and junctions, inductor
+/// currents. At a tiny step a node voltage is mostly rounding: between 10 uF and its 5 mOhm it
+/// is `C / h * 30 V * 1e-16 * 5 mOhm`, 1e-6 V at 1e-16 s. The voltage across the capacitance is
+/// exact at every step, and SPICE judges the step by it too (LoHuWiKa#223).
+pub(super) struct Storage {
+    /// Nodes of the capacitances, 0 is ground.
+    pairs: Vec<(usize, usize)>,
+    /// Branch unknowns of the inductors, counted from 1 as the nodes.
+    branches: Vec<usize>,
+    /// Nodes with a capacitance that something other than inductors joins to ground.
+    held: Vec<usize>,
+    /// There are nodes with a capacitance that only inductors join to ground. Nothing stores
+    /// their voltage to ground: it is `L di/dt`, at small steps mostly rounding.
+    ///
+    /// The trapezoid rule keeps an error of `L di/dt` and only changes its sign, so a run leaves
+    /// the small steps with one step of backward Euler, which forgets it (LoHuWiKa#160).
+    pub(super) loose: bool,
+}
+
+impl Storage {
+    pub(super) fn of(c: &Circuit) -> Self {
+        let branch = branch_unknowns(c);
+        let of = |kind: Kind| {
+            c.devices
+                .iter()
+                .enumerate()
+                .filter(move |d| d.1.kind() == kind)
+        };
+        let pairs: Vec<(usize, usize)> = of(Kind::C)
+            .map(|(_, d)| (d.a, d.b))
+            .chain(c.junctions.iter().map(|j| (j.a, j.b)))
+            .collect();
+        // Smallest node of each group joined by anything but inductors and current sources.
+        let mut group: Vec<usize> = (0..c.names.len()).collect();
+        loop {
+            let mut changed = false;
+            for d in &c.devices {
+                if matches!(d.kind(), Kind::L | Kind::I) {
+                    continue;
+                }
+                let least = group[d.a].min(group[d.b]);
+                changed |= group[d.a] != group[d.b];
+                (group[d.a], group[d.b]) = (least, least);
+            }
+            if !changed {
+                break;
+            }
+        }
+        let mut nodes: Vec<usize> = pairs.iter().flat_map(|&(a, b)| [a, b]).collect();
+        nodes.sort_unstable();
+        nodes.dedup();
+        let (held, loose): (Vec<usize>, Vec<usize>) =
+            nodes.into_iter().partition(|&k| group[k] == 0);
+        Self {
+            pairs,
+            branches: of(Kind::L).map(|(p, _)| branch[p] + 1).collect(),
+            held,
+            loose: !loose.is_empty(),
+        }
+    }
+
+    /// Error of the step `dt` from the solution `x` and its estimate `y`; both give the value of
+    /// an unknown, 0 is ground. `ratio` is the error at the nodes, `factor` scales a difference
+    /// to an error. `tiny`: the stored quantities judged the step before, and judge this one.
+    pub(super) fn judge(
+        &self,
+        tiny: &mut bool,
+        ratio: f64,
+        (dt, factor): (f64, f64),
+        x: impl Fn(usize) -> f64,
+        y: impl Fn(usize) -> f64,
+        cfg: &Settings,
+    ) -> f64 {
+        let scaled =
+            |x: f64, y: f64| (x - y).abs() / (cfg.abs_tol + cfg.rel_tol * x.abs()) * factor;
+        let at = |list: &[usize]| list.iter().map(|&i| scaled(x(i), y(i))).fold(0.0, smax);
+        if dt >= TINY_LEAVE * cfg.max_step {
+            *tiny = false;
+            return ratio;
+        }
+        if !*tiny {
+            if ratio <= 1.0 {
+                return ratio;
+            }
+            let only_loose = self.loose && at(&self.held) <= 1.0;
+            if dt >= TINY_ENTER * cfg.max_step && !only_loose {
+                return ratio;
+            }
+            *tiny = true;
+        }
+        let across = |&(a, b): &(usize, usize)| scaled(x(a) - x(b), y(a) - y(b));
+        smax(
+            self.pairs.iter().map(across).fold(0.0, smax),
+            at(&self.branches),
+        )
+    }
+}
 
 /// Validate the settings and build the engine and the start state of a run.
 fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
@@ -1236,6 +1418,9 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         scratch: Scratch::default(),
         buffers: StepBuffers::default(),
         newton_max_default: cfg.newton_max.max(2) as usize,
+        patient: false,
+        tiny: false,
+        storage: Storage::of(circuit),
         newton_cut: cfg.newton_cut.max(1.5),
         bdf2_ratio: BDF2_MAX_RATIO,
         predict_guess: cfg.predict_guess,
@@ -1533,6 +1718,24 @@ fn behaviour_jump(
     false
 }
 
+/// A diode that blocks at the start of the step conducts at its end (LoHuWiKa#160).
+fn diode_turned_on(c: &Circuit, before: &State, after: &State) -> bool {
+    let volts = |s: &State, d: &Device| v_at(&s.x, d.a) - v_at(&s.x, d.b);
+    c.devices
+        .iter()
+        .any(|d| d.kind() == Kind::D && volts(before, d) < 0.0 && volts(after, d) > 0.4)
+}
+
+/// The currents of the capacitors after one step (`full`) and after two half steps (`halves`)
+/// differ by more than a tenth of the largest one: the trapezoid rule would ring from here on.
+fn charge_rings(full: &State, halves: &State) -> bool {
+    let currents = |s: &State| [s.cap_current.clone(), s.junction_current.clone()].concat();
+    let (full, halves) = (currents(full), currents(halves));
+    let size = |v: &[f64]| v.iter().fold(0.0, |m, i| smax(m, i.abs()));
+    let limit = 0.1 * smax(size(&full), size(&halves));
+    full.iter().zip(&halves).any(|(a, b)| (a - b).abs() > limit)
+}
+
 /// A transient run in progress: everything the time loop carries from one step to the next
 /// (LoHuWiKa#029). [`run`] drives it to `Settings::stop` in one piece, the public
 /// [`Transient`](super::stepwise::Transient) in pieces.
@@ -1603,6 +1806,7 @@ pub(super) struct RunState {
     stamped: Vec<usize>,
     lte_hits: Vec<u32>,
     newton_failure: Option<(f64, usize)>,
+    tiny: bool,
     drives: Vec<Schedule>,
 }
 
@@ -1790,6 +1994,7 @@ impl<'a> Run<'a> {
             stamped: e.matrix.at.clone(),
             lte_hits: e.lte_hits.clone(),
             newton_failure: e.newton_failure,
+            tiny: e.tiny,
             drives: e.drives.clone(),
         }
     }
@@ -1818,6 +2023,8 @@ impl<'a> Run<'a> {
         e.matrix = Matrix::new(self.n, s.stamped.clone());
         e.lte_hits.clone_from(&s.lte_hits);
         e.newton_failure = s.newton_failure;
+        e.patient = false;
+        e.tiny = s.tiny;
         e.drives.clone_from(&s.drives);
         self.finish();
     }
@@ -1891,6 +2098,10 @@ impl<'a> Run<'a> {
                     limit = smin(limit, bp - state.t);
                 }
             }
+            if engine.tiny && engine.storage.loose && *h >= TINY_LEAVE * cfg.max_step {
+                engine.tiny = false;
+                state.restart = true;
+            }
             let mut dt = smin(smin(*h, limit), wave_step);
             // As ngspice after a breakpoint: the first-order restart step is kept short.
             if state.restart && state.steps > 0 {
@@ -1917,9 +2128,14 @@ impl<'a> Run<'a> {
             if predict {
                 // `next` is the corrected solution; `state` stays the previous point until accepted.
                 match engine.step(state, dt, &mut result.newton_iterations, next) {
-                    Ok(()) => {}
+                    Ok(()) => engine.patient = false,
                     Err(Error::Solver(message)) => {
-                        if dt < cfg.max_step * 1e-6 {
+                        let smallest = dt < cfg.max_step * 1e-6;
+                        if (engine.tiny || smallest) && engine.last_attempt() {
+                            *h = dt;
+                            continue;
+                        }
+                        if smallest {
                             return Err(step_error(&message, state.t, dt));
                         }
                         *h = dt / engine.newton_cut;
@@ -1944,7 +2160,10 @@ impl<'a> Run<'a> {
                         continue;
                     }
                     let xp = l0 * state.x[i] + l1 * state.x2[i] + l2 * state.x3[i];
-                    let norm = smax(cfg.abs_tol + cfg.rel_tol * next.x[i].abs(), lte_floor[i]);
+                    let norm = smax(
+                        cfg.abs_of(i < nodes) + cfg.rel_tol * next.x[i].abs(),
+                        lte_floor[i],
+                    );
                     let r = (next.x[i] - xp).abs() * scale / norm;
                     if r > ratio {
                         ratio = r;
@@ -1957,6 +2176,13 @@ impl<'a> Run<'a> {
                         engine.lte_hits[i] += 1;
                     }
                 }
+                let xp = |k: usize| {
+                    l0 * v_at(&state.x, k) + l1 * v_at(&state.x2, k) + l2 * v_at(&state.x3, k)
+                };
+                let (x, by) = (|k: usize| v_at(&next.x, k), (dt, scale / cfg.trtol));
+                ratio = engine
+                    .storage
+                    .judge(&mut engine.tiny, ratio, by, x, xp, cfg);
                 if ratio > 1.0 && dt > cfg.max_step * 1e-6 {
                     result.rejected += 1;
                     *h = dt * (0.9 / lohuwika_math::cbrt(ratio)).clamp(0.2, 0.8);
@@ -1994,9 +2220,14 @@ impl<'a> Run<'a> {
                         engine.step(half, dt / 2.0, &mut result.newton_iterations, half2)
                     });
                 match attempt {
-                    Ok(()) => {}
+                    Ok(()) => engine.patient = false,
                     Err(Error::Solver(message)) => {
-                        if dt < cfg.max_step * 1e-6 {
+                        let smallest = dt < cfg.max_step * 1e-6;
+                        if (engine.tiny || smallest) && engine.last_attempt() {
+                            *h = dt;
+                            continue;
+                        }
+                        if smallest {
                             return Err(step_error(&message, state.t, dt));
                         }
                         *h = dt / engine.newton_cut;
@@ -2008,10 +2239,14 @@ impl<'a> Run<'a> {
                 // Local error only on node potentials and inductor currents.
                 let mut worst = 0.0_f64;
                 for i in (0..n).filter(|&i| lte_unknown[i]) {
-                    let norm = cfg.abs_tol + cfg.rel_tol * smax(next.x[i].abs(), half2.x[i].abs());
+                    let norm = cfg.abs_of(i < nodes)
+                        + cfg.rel_tol * smax(next.x[i].abs(), half2.x[i].abs());
                     worst = smax(worst, (next.x[i] - half2.x[i]).abs() / norm);
                 }
                 worst /= cfg.trtol;
+                let (x, y) = (|k| v_at(&half2.x, k), |k| v_at(&next.x, k));
+                let by = (dt, 1.0 / cfg.trtol);
+                worst = engine.storage.judge(&mut engine.tiny, worst, by, x, y, cfg);
                 if worst > 1.0 && dt > cfg.max_step * 1e-6 {
                     result.rejected += 1;
                     *h = dt * (0.85 / worst.sqrt()).clamp(0.2, 0.8);
@@ -2083,7 +2318,7 @@ impl<'a> Run<'a> {
                         engine.step(state, dt / 2.0, &mut result.newton_iterations, middle)?;
                         for i in 0..nodes {
                             let interpolated = (state.x[i] + next.x[i]) / 2.0;
-                            let scale = cfg.abs_tol
+                            let scale = cfg.abs_of(true)
                                 + cfg.rel_tol
                                     * state.x[i].abs().max(next.x[i].abs()).max(middle.x[i].abs());
                             let e = (middle.x[i] - interpolated).abs() / scale;
@@ -2116,6 +2351,15 @@ impl<'a> Run<'a> {
                             // Redo this step with adaptive steps (LoHuWiKa#119).
                             *settling = true;
                             break;
+                        }
+                        if cfg.method == Method::Trapezoid && diode_turned_on(c, state, next) {
+                            let its = &mut result.newton_iterations;
+                            engine.step(state, dt / 2.0, its, half)?;
+                            engine.step(half, dt / 2.0, its, half2)?;
+                            if charge_rings(next, half2) {
+                                *settling = true;
+                                break;
+                            }
                         }
                         // `next` now holds the point before the step.
                         std::mem::swap(state, next);
@@ -2391,7 +2635,8 @@ fn switch_crossing(c: &Circuit, before: &State, after: &State) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::super::{Circuit, Method, Settings, Waveform};
-    use super::{Matrix, Run};
+    use super::{spread, Matrix, Run};
+    use crate::sim::linear_solver::{LinearBackend, LinearSolver};
 
     /// Entries of `m` as `(row, column, value)`, in its order.
     fn entries(m: &Matrix) -> Vec<(usize, usize, f64)> {
@@ -2432,6 +2677,35 @@ mod tests {
             entries(&m),
             [(0, 0, 0.0), (0, 2, 0.0), (1, 1, 1.0), (2, 2, 0.0)]
         );
+    }
+
+    /// LoHuWiKa#224: the rounding of two joined nodes moves both by `e / g`, wherever they
+    /// are in the matrix. Negative: an exact equation moves nothing.
+    #[test]
+    fn spread_finds_the_common_error_of_two_joined_nodes() {
+        const N: usize = 32;
+        let (leak, joint, e) = (1.0, 1e6, 1e-9);
+        for k in 0..N - 1 {
+            let mut a = vec![0.0; N * N];
+            (0..N).for_each(|i| a[i * N + i] = leak);
+            for i in [k, k + 1] {
+                a[i * N + i] += joint;
+                a[i * N + (2 * k + 1 - i)] = -joint;
+            }
+            let at: Vec<usize> = (0..N * N).collect();
+            let mut solver = LinearSolver::new();
+            solver
+                .factor_entries(&a, &at, N, LinearBackend::Dense)
+                .expect("factor");
+            let mut equation = [0.0; N];
+            (equation[k], equation[k + 1]) = (e, e);
+            let mut noise = [0.0; N];
+            spread(&mut solver, &equation, &mut noise).expect("spread");
+            for (i, &v) in noise.iter().enumerate() {
+                let want = if i == k || i == k + 1 { e / leak } else { 0.0 };
+                assert!((v - want).abs() <= 1e-6 * e, "pair {k}, node {i}: {v}");
+            }
+        }
     }
 
     /// Bits of every sample value after `from`.

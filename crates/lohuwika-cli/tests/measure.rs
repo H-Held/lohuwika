@@ -412,3 +412,165 @@ fn check_twice_and_window_before_start_are_e1002() {
     );
     expect_error(&cli(&["run", &net]), "error E1002: .meas a: empty window");
 }
+
+/// LoHuWiKa#220: netlist of the expression tests; `gnd0` stays at 0 V.
+const POWER: &str = "* power\nV1 a 0 pulse(0 5 1u 1u 1u 20u 50u)\nR1 a b 100\nC1 b 0 100n\n\
+                     R2 gnd0 0 1k\n.param gain=2\n.tran 0.1u 100u\n@@\n.end\n";
+
+fn power_with(s: &mut Scratch, lines: &str) -> Run {
+    let path = s.write(&unique("p.cir"), &POWER.replace("@@", lines));
+    cli(&["run", &path])
+}
+
+/// LoHuWiKa#220 C1, C9: the energy of the source equals the trapezoid over the samples of the
+/// run; a curve with one sample less does not.
+#[test]
+fn expression_integral_is_the_trapezoid_over_the_samples() {
+    use lohuwika_spice::import::{build_simulation, ImportOptions};
+    use lohuwika_spice::measure::evaluate;
+    use lohuwika_spice::netlist::{flatten, read_spice_text, FlattenOptions, ReadOptions};
+    let text = POWER.replace("@@", ".meas tran e integ {v(a,b)*i(v1)}");
+    let deck = read_spice_text(&text, ".", "p.cir", &ReadOptions::default());
+    let flat = flatten(&deck, &FlattenOptions::default());
+    let sim = build_simulation(&flat, &ImportOptions::default()).expect("valid netlist");
+    let result = sim.circuit.run(&sim.settings).expect("run");
+    let node = |n: &str| result.nodes.iter().position(|x| x == n).expect("node");
+    let column = result.currents.iter().position(|c| c == "i(v1)");
+    let (a, b, i) = (node("a"), node("b"), column.expect("current"));
+    let mut points: Vec<(f64, f64)> = result
+        .samples
+        .iter()
+        .map(|s| (s.time, (s.volts[a] - s.volts[b]) * s.amps[i]))
+        .collect();
+    let trapezoid = |p: &[(f64, f64)]| -> f64 {
+        p.windows(2)
+            .map(|w| (w[0].1 + w[1].1) / 2.0 * (w[1].0 - w[0].0))
+            .sum()
+    };
+    let got = evaluate(&sim.measures, &result);
+    let e = got[0].value.expect("defined");
+    assert_eq!(got[0].unit, "W*s");
+    let close = |want: f64| (e - want).abs() <= 1e-12 * want.abs();
+    assert!(close(trapezoid(&points)), "{e} {}", trapezoid(&points));
+    // Each edge of 5 V turns C*V^2/2 = 1.25 uJ into heat in R1; the source gives it, so < 0.
+    assert!(e < -3e-6 && e > -6e-6, "{e}");
+    let largest = (1..points.len() - 1)
+        .max_by(|&x, &y| points[x].1.abs().total_cmp(&points[y].1.abs()))
+        .expect("samples");
+    points.remove(largest);
+    assert!(!close(trapezoid(&points)));
+}
+
+/// C5: every function on `{2*v(a)}` gives twice the value of `v(a)`; parameters work; `.step`
+/// and `--record none` give the same table.
+#[test]
+fn every_function_takes_an_expression() {
+    let mut s = Scratch::new();
+    let mut lines = String::new();
+    for f in ["max", "min", "avg", "rms", "pp", "integ", "find"] {
+        let at = if f == "find" {
+            " at=1.5u"
+        } else {
+            " from=1.2u to=30u"
+        };
+        lines += &format!(".meas tran {f}1 {f} v(b){at}\n.meas tran {f}2 {f} {{gain*v(b)}}{at}\n");
+    }
+    let r = power_with(&mut s, &lines);
+    assert_eq!(r.code, 0, "{}", r.err);
+    for f in ["max", "min", "avg", "rms", "pp", "integ", "find"] {
+        let (one, two) = (
+            value(&r.err, &format!("{f}1")),
+            value(&r.err, &format!("{f}2")),
+        );
+        assert!(one > 0.0, "{f}");
+        // 6 digits in the table.
+        near(two, 2.0 * one, 1e-5);
+        assert_eq!(
+            row(&r.err, &format!("{f}1"))[2],
+            row(&r.err, &format!("{f}2"))[2]
+        );
+    }
+    let path = s.write(&unique("p.cir"), &POWER.replace("@@", &lines));
+    let streamed = cli(&["run", "--record", "none", &path]);
+    assert_eq!((streamed.code, streamed.err), (0, r.err));
+}
+
+/// C2, C3, C4, C10 and the refused forms: exact texts, exit 1.
+#[test]
+fn expression_errors_name_the_reason() {
+    let mut s = Scratch::new();
+    let cases = [
+        (
+            "max {v(nonode)*2}",
+            "p.cir:8: error E1000: .meas m: unknown signal 'v(nonode)'\n",
+        ),
+        (
+            "max {v(a)*}",
+            "p.cir:8: error: .meas: operand expected, found '}' at position 6 in '{v(a)*}'\n",
+        ),
+        (
+            "max {v(a)",
+            "p.cir:8: error: .meas: expected ')', found '<end>' at position 5 in '{v(a)'\n",
+        ),
+        (
+            "max {sin(v(a))}",
+            "p.cir:8: error E1002: .meas m: 'sin(v(a))' not possible in an expression (only v(..), \
+             i(..), numbers, + - * / ^, abs, sqrt) (line 8)\n",
+        ),
+        (
+            "max {2*gain}",
+            "p.cir:8: error E1002: .meas m: expression without v(..) or i(..) (line 8)\n",
+        ),
+        // Only the functions of a curve take an expression.
+        (
+            "duty {2*v(a)} val=1",
+            "p.cir:8: error: .meas: v(a) in a parameter expression\n",
+        ),
+    ];
+    for (line, want) in cases {
+        let r = power_with(&mut s, &format!(".meas tran m {line}"));
+        expect_error(&r, want);
+        assert!(r.err.ends_with(want), "{line}: {}", r.err);
+    }
+}
+
+/// C3: a division by zero is an error with its time, only when the window uses the sample.
+#[test]
+fn division_by_zero_is_e0530() {
+    let mut s = Scratch::new();
+    let r = power_with(
+        &mut s,
+        ".meas tran m max {1/v(gnd0)}\n.meas tran n max v(a)",
+    );
+    let want = "error E0530: .meas m: division by zero at t=0\n";
+    assert_eq!((r.code, r.err.as_str()), (1, want));
+    // v(a) is 0 before 1 us and 5 V from 2 us to 22 us.
+    let r = power_with(&mut s, ".meas tran m max {10/v(a)} from=3u to=20u");
+    assert_eq!(r.code, 0, "{}", r.err);
+    near(value(&r.err, "m"), 2.0, 1e-9);
+    let step = ".step param gain list 1 2\n.meas tran m max {gain/v(gnd0)}";
+    let r = power_with(&mut s, step);
+    let line = |k: u8| format!("error E0530: step {k}: .meas m: division by zero at t=0\n");
+    let runs = "step 1/2: gain=1\nstep 2/2: gain=2\n";
+    assert_eq!(
+        (r.code, r.err),
+        (1, format!("{runs}{}{}", line(1), line(2)))
+    );
+}
+
+/// C7: the example of the documentation runs and gives the table it shows.
+#[test]
+fn power_example_of_the_documentation() {
+    let doc = std::fs::read_to_string(DOC).expect("measurements.md");
+    let part = &doc[doc.find("## Expressions").expect("section")..];
+    let block = |fence: &str| {
+        let a = part.find(fence).expect("block") + fence.len();
+        &part[a..a + part[a..].find("```").expect("end")]
+    };
+    let mut s = Scratch::new();
+    let path = s.write(&unique("doc.cir"), block("```spice\n"));
+    let r = cli(&["run", &path]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let table = block("```text\n").split_once('\n').expect("command line").1;
+    assert_eq!(r.err, table);
+}

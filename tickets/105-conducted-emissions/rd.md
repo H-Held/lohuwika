@@ -1,6 +1,6 @@
 # 105 - Conducted emissions: LISN, receiver detectors, limit lines
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (EMI receiver behaviour: RBW, quasi-peak and average detectors; long runs for 150 kHz resolution)
 - Task: none
 - Requested by: Henry
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/105-conducted-emissions
 - Merge into: dev
-- Needs: 060 (FFT of transient results on `dev`)
+- Needs: none (060 done)
 - Related: 104 (interference sources), 047 (near field), 031 (period cache shortens runs)
 - Decision: none
 - Version impact: Y

@@ -1,14 +1,14 @@
 # 177 - Parts report use outside their defined range (damage, malfunction) as an error
 
-- Status: blocked
+- Status: in-progress
 - Difficulty: hard (part format, check in the time loop, start-up without false alarms)
 - Task: LIB-03, ENG-15 (part: limits declared by the part, no derating)
 - Requested by: Lucas
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/177-part-limit-errors
 - Merge into: dev
-- Needs: 070: rating check in the time loop, violation table and `--ratings` on `dev`
+- Needs: none (070 done)
 - Related: 010 (library parts in the engine), 038 (fuses), 063, 071 (HTML report)
 - Decision: none
 - Version impact: Y

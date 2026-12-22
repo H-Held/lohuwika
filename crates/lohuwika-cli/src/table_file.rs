@@ -82,6 +82,10 @@ pub(crate) struct Output {
     pub thin: Option<f64>,
     /// `--save` and `.save`: columns to write, time first; `None`: all.
     pub save: Option<Vec<usize>>,
+    /// `--window` (LoHuWiKa#195): first and last time to write.
+    pub window: Option<(f64, f64)>,
+    /// Column names when the table has its own columns; `None`: from its result.
+    pub head: Option<Vec<String>>,
     /// Key and result text of the run (LoHuWiKa#166), version 2 only.
     pub extra: Option<String>,
 }
@@ -93,6 +97,8 @@ impl Default for Output {
             digits: 17,
             thin: None,
             save: None,
+            window: None,
+            head: None,
             extra: None,
         }
     }
@@ -114,6 +120,8 @@ pub(crate) fn write(
     out: &mut dyn Write,
 ) -> io::Result<Written> {
     let all = table.columns().max(1);
+    let (from, end) = output.window.unwrap_or((start, f64::INFINITY));
+    let start = start.max(from);
     let full_head = header(&table.result.nodes, &table.result.currents);
     // A table that kept only some columns has them already; else they are chosen here.
     let keep = table
@@ -123,6 +131,10 @@ pub(crate) fn write(
         .flatten();
     let named = table.kept().or(keep);
     let (head, columns) = match named {
+        _ if output.head.is_some() => {
+            let names = output.head.as_deref().unwrap_or_default();
+            (format!("{}\n", names.join(",")), names.len())
+        }
         Some(named) => {
             let names: Vec<&str> = full_head.trim_end().split(',').collect();
             let picked: Vec<&str> = named
@@ -138,7 +150,7 @@ pub(crate) fn write(
         // Largest magnitude of every written column, for the tolerance.
         let mut top = vec![0.0_f64; columns];
         for b in table.blocks() {
-            for r in chosen(after_start(b, all, start), all, keep).chunks_exact(columns) {
+            for r in chosen(inside(b, all, start, end), all, keep).chunks_exact(columns) {
                 for (t, v) in top.iter_mut().zip(r) {
                     if v.is_finite() {
                         *t = t.max(v.abs());
@@ -161,40 +173,16 @@ pub(crate) fn write(
             })
         }
         Format::Binary => {
-            let mut text = head.trim_end().to_owned();
-            while text.len() % 8 != 0 {
-                text.push(' ');
-            }
-            out.write_all(MAGIC2)?;
-            out.write_all(&(columns as u32).to_le_bytes())?;
-            out.write_all(&(text.len() as u32).to_le_bytes())?;
-            let mut extra = Vec::new();
-            if let Some(e) = &output.extra {
-                let mut e = e.clone().into_bytes();
-                while e.len() % 8 != 0 {
-                    e.push(b' ');
-                }
-                extra.extend(fnv(&e).to_le_bytes());
-                extra.extend(e);
-            }
-            out.write_all(&output.digits.to_le_bytes())?;
-            out.write_all(&(extra.len() as u32).to_le_bytes())?;
-            out.write_all(text.as_bytes())?;
-            out.write_all(&extra)?;
+            write_head(head.trim_end(), columns, output, out)?;
             Box::new(BinSink {
-                columns,
-                bits: digits_to_bits(output.digits),
-                rows: Vec::new(),
-                total: 0,
-                packer: Packer::default(),
-                bytes: Vec::new(),
+                pack: Packing::new(columns, output.digits),
                 out,
             })
         }
     };
     let mut written = Written::default();
     for b in table.blocks() {
-        let b = chosen(after_start(b, all, start), all, keep);
+        let b = chosen(inside(b, all, start, end), all, keep);
         written.before += b.len() / columns;
         let b = match &mut thinner {
             None => b,
@@ -212,14 +200,99 @@ pub(crate) fn write(
     Ok(written)
 }
 
-/// Rows from time `start` on: the times ascend, so whole blocks and the beginning of one
-/// block are left out.
-fn after_start(b: Cow<'_, [f64]>, all: usize, start: f64) -> Cow<'_, [f64]> {
+/// Start of a version 2 file, up to the first block.
+fn write_head(head: &str, columns: usize, output: &Output, out: &mut dyn Write) -> io::Result<()> {
+    let mut text = head.to_owned();
+    while text.len() % 8 != 0 {
+        text.push(' ');
+    }
+    out.write_all(MAGIC2)?;
+    out.write_all(&(columns as u32).to_le_bytes())?;
+    out.write_all(&(text.len() as u32).to_le_bytes())?;
+    let mut extra = Vec::new();
+    if let Some(e) = &output.extra {
+        let mut e = e.clone().into_bytes();
+        while e.len() % 8 != 0 {
+            e.push(b' ');
+        }
+        extra.extend(fnv(&e).to_le_bytes());
+        extra.extend(e);
+    }
+    out.write_all(&output.digits.to_le_bytes())?;
+    out.write_all(&(extra.len() as u32).to_le_bytes())?;
+    out.write_all(text.as_bytes())?;
+    out.write_all(&extra)
+}
+
+/// One binary file with the rows of many runs, written run by run (LoHuWiKa#195, #199).
+#[derive(Default)]
+pub(crate) struct ManyRuns {
+    pack: Option<Packing>,
+}
+
+impl ManyRuns {
+    /// Append the rows of one run that [`write`] would write, each with `values` in front;
+    /// `names` are the names of `values`.
+    pub(crate) fn push(
+        &mut self,
+        names: &[String],
+        values: &[f64],
+        table: &Table,
+        start: f64,
+        output: &Output,
+        out: &mut dyn Write,
+    ) -> io::Result<()> {
+        let (from, end) = output.window.unwrap_or((start, f64::INFINITY));
+        let all = table.columns().max(1);
+        let head = part_head(table, output);
+        if self.pack.is_none() {
+            let names: Vec<&str> = names.iter().chain(&head).map(String::as_str).collect();
+            write_head(&names.join(","), names.len(), &Output::default(), out)?;
+            self.pack = Some(Packing::new(names.len(), Output::default().digits));
+        }
+        let pack = self.pack.get_or_insert_with(Packing::default);
+        let keep = table.kept().is_none().then_some(output.save.as_deref());
+        for b in table.blocks() {
+            let rows = chosen(inside(b, all, start.max(from), end), all, keep.flatten());
+            for row in rows.chunks_exact(head.len()) {
+                pack.rows.extend_from_slice(values);
+                pack.rows.extend_from_slice(row);
+                pack.full(out)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Write the end of the file; nothing when no run was written.
+    pub(crate) fn finish(&mut self, out: &mut dyn Write) -> io::Result<()> {
+        self.pack.take().map_or(Ok(()), |mut p| p.finish(out))
+    }
+}
+
+/// Names of the columns that [`write`] would write.
+fn part_head(table: &Table, output: &Output) -> Vec<String> {
+    let named = table.kept().or(output.save.as_deref());
+    output.head.clone().unwrap_or_else(|| {
+        let full = header(&table.result.nodes, &table.result.currents);
+        let names: Vec<&str> = full.trim_end().split(',').collect();
+        match named {
+            Some(named) => named.iter().map(|&k| names[k].to_owned()).collect(),
+            None => names.into_iter().map(str::to_owned).collect(),
+        }
+    })
+}
+
+/// Rows from time `start` to `end`: the times ascend, so whole blocks and the beginning and
+/// the end of one block are left out.
+fn inside(b: Cow<'_, [f64]>, all: usize, start: f64, end: f64) -> Cow<'_, [f64]> {
     let early = b.chunks_exact(all).take_while(|r| r[0] < start).count();
+    let late = b.chunks_exact(all).rev().take_while(|r| r[0] > end).count();
+    let (first, last) = (early * all, (b.len() - late * all).max(early * all));
     match b {
-        Cow::Borrowed(s) => Cow::Borrowed(&s[early * all..]),
+        Cow::Borrowed(s) => Cow::Borrowed(&s[first..last]),
         Cow::Owned(mut v) => {
-            v.drain(..early * all);
+            v.truncate(last);
+            v.drain(..first);
             Cow::Owned(v)
         }
     }
@@ -285,19 +358,44 @@ impl<'t> Sink<'t> for CsvSink<'t, '_> {
     }
 }
 
-/// Version 2 binary file: packed blocks of [`BIN_ROWS`] rows.
+/// Version 2 binary file.
 struct BinSink<'w> {
+    pack: Packing,
+    out: &'w mut dyn Write,
+}
+
+impl<'t> Sink<'t> for BinSink<'_> {
+    fn take(&mut self, rows: Cow<'t, [f64]>) -> io::Result<()> {
+        self.pack.rows.extend_from_slice(&rows);
+        self.pack.full(self.out)
+    }
+
+    fn finish(&mut self) -> io::Result<()> {
+        self.pack.finish(self.out)
+    }
+}
+
+/// Packed blocks of [`BIN_ROWS`] rows.
+#[derive(Default)]
+struct Packing {
     columns: usize,
     bits: u32,
     rows: Vec<f64>,
     total: u64,
     packer: Packer,
     bytes: Vec<u8>,
-    out: &'w mut dyn Write,
 }
 
-impl BinSink<'_> {
-    fn block(&mut self, values: usize) -> io::Result<()> {
+impl Packing {
+    fn new(columns: usize, digits: u32) -> Self {
+        Self {
+            columns,
+            bits: digits_to_bits(digits),
+            ..Self::default()
+        }
+    }
+
+    fn block(&mut self, values: usize, out: &mut dyn Write) -> io::Result<()> {
         let n = values / self.columns;
         self.bytes.clear();
         self.packer.pack(
@@ -306,29 +404,27 @@ impl BinSink<'_> {
             self.bits,
             &mut self.bytes,
         );
-        write_block(self.out, n as u32, &self.bytes)?;
+        write_block(out, n as u32, &self.bytes)?;
         self.rows.drain(..values);
         self.total += n as u64;
         Ok(())
     }
-}
 
-impl<'t> Sink<'t> for BinSink<'_> {
-    fn take(&mut self, rows: Cow<'t, [f64]>) -> io::Result<()> {
-        self.rows.extend_from_slice(&rows);
+    /// Write the full blocks.
+    fn full(&mut self, out: &mut dyn Write) -> io::Result<()> {
         let full = BIN_ROWS * self.columns;
         while self.rows.len() >= full {
-            self.block(full)?;
+            self.block(full, out)?;
         }
         Ok(())
     }
 
-    fn finish(&mut self) -> io::Result<()> {
+    fn finish(&mut self, out: &mut dyn Write) -> io::Result<()> {
         if !self.rows.is_empty() {
-            self.block(self.rows.len())?;
+            self.block(self.rows.len(), out)?;
         }
-        write_block(self.out, 0, &self.total.to_le_bytes())?;
-        self.out.flush()
+        write_block(out, 0, &self.total.to_le_bytes())?;
+        out.flush()
     }
 }
 
@@ -662,17 +758,60 @@ impl<R: Read + Seek> Packed<R> {
     /// [`Packed::open`] does, in the same pass (LoHuWiKa#191). Rows of a block are given only
     /// after its check; rows before a damaged block are given.
     ///
+    /// `keep`: only these columns, ascending (`None`: all); the check still covers every byte.
+    /// `threads` blocks are checked and unpacked at a time (LoHuWiKa#226).
+    ///
     /// # Errors
     /// The error of the reader, or `InvalidData` for a damaged block or end block.
-    pub(crate) fn rows(mut self, row: &mut dyn FnMut(&[f64])) -> io::Result<()> {
-        let columns = self.columns;
+    pub(crate) fn rows(
+        mut self,
+        keep: Option<&[usize]>,
+        threads: usize,
+        row: &mut dyn FnMut(&[f64]),
+    ) -> io::Result<()> {
+        let (columns, bits) = (self.columns, self.bits);
+        let width = keep.map_or(columns, <[usize]>::len).max(1);
+        let mut parts: Vec<Part> = Vec::new();
+        parts.resize_with(threads.max(1), Part::default);
         let mut blocks = self.blocks(true)?;
-        let mut values = Vec::new();
-        while blocks.next(&mut values)? {
-            values.chunks_exact(columns).for_each(&mut *row);
-            values.clear();
+        loop {
+            let mut count = 0;
+            let mut end = None;
+            while count < parts.len() && end.is_none() {
+                let part = &mut parts[count];
+                match blocks.fetch(&mut part.bytes) {
+                    Ok(Some((rows, sum))) => {
+                        (part.rows, part.sum) = (rows, sum);
+                        count += 1;
+                    }
+                    Ok(None) => end = Some(Ok(())),
+                    Err(e) => end = Some(Err(e)),
+                }
+            }
+            let parts = &mut parts[..count];
+            std::thread::scope(|s| {
+                let mut own = None;
+                for part in parts.iter_mut() {
+                    if own.is_none() {
+                        own = Some(part);
+                    } else {
+                        s.spawn(move || part.unpack(columns, bits, keep));
+                    }
+                }
+                if let Some(part) = own {
+                    part.unpack(columns, bits, keep);
+                }
+            });
+            for part in parts {
+                if !part.good {
+                    return Err(damaged());
+                }
+                part.values.chunks_exact(width).for_each(&mut *row);
+            }
+            if let Some(end) = end {
+                return end;
+            }
         }
-        Ok(())
     }
 
     /// The blocks from the first one on; `check`: compare checksums and the end block.
@@ -702,6 +841,37 @@ impl<R: Read + Seek> Packed<R> {
     }
 }
 
+/// One block on its way through [`Packed::rows`].
+#[derive(Default)]
+struct Part {
+    bytes: Vec<u8>,
+    rows: usize,
+    /// Checksum in the file.
+    sum: u64,
+    packer: Packer,
+    values: Vec<f64>,
+    /// The checksum fits and the rows are in `values`.
+    good: bool,
+}
+
+impl Part {
+    fn unpack(&mut self, columns: usize, bits: u32, keep: Option<&[usize]>) {
+        self.values.clear();
+        self.good = fnv(&self.bytes) == self.sum
+            && self
+                .packer
+                .unpack_columns(
+                    &self.bytes,
+                    self.rows,
+                    columns,
+                    bits,
+                    keep,
+                    &mut self.values,
+                )
+                .is_some();
+    }
+}
+
 /// Reader of the packed blocks of a [`Packed`] table, one after the other.
 struct Blocks<'a, R> {
     input: &'a mut R,
@@ -719,25 +889,37 @@ struct Blocks<'a, R> {
 }
 
 impl<R: Read> Blocks<'_, R> {
-    /// Read the next block into `bytes`; its rows, `None` at the end block.
-    fn read(&mut self) -> io::Result<Option<usize>> {
+    /// Read the next block into `bytes`: its rows and the checksum it must have; `None` at the
+    /// end block, which is checked here.
+    fn fetch(&mut self, bytes: &mut Vec<u8>) -> io::Result<Option<(usize, u64)>> {
         let (n, size, sum) =
             read_block_head(self.input, self.at, self.length).ok_or_else(damaged)?;
         self.at += (BLOCK_HEAD + size) as u64;
-        self.bytes.resize(size, 0);
-        self.input.read_exact(&mut self.bytes)?;
-        if self.check && fnv(&self.bytes) != sum {
-            return Err(damaged());
-        }
+        bytes.resize(size, 0);
+        self.input.read_exact(bytes)?;
         if n == 0 {
-            let total = <[u8; 8]>::try_from(&self.bytes[..]).map_err(|_| damaged())?;
-            if self.check && (u64::from_le_bytes(total) != self.rows || self.at != self.length) {
+            let total = <[u8; 8]>::try_from(&bytes[..]).map_err(|_| damaged())?;
+            let good = fnv(bytes) == sum
+                && u64::from_le_bytes(total) == self.rows
+                && self.at == self.length;
+            if self.check && !good {
                 return Err(damaged());
             }
             return Ok(None);
         }
         self.rows += u64::from(n);
-        Ok(Some(n as usize))
+        Ok(Some((n as usize, sum)))
+    }
+
+    /// Read the next block into `self.bytes`; its rows, `None` at the end block.
+    fn read(&mut self) -> io::Result<Option<usize>> {
+        let mut bytes = std::mem::take(&mut self.bytes);
+        let head = self.fetch(&mut bytes);
+        self.bytes = bytes;
+        match head? {
+            Some((_, sum)) if self.check && fnv(&self.bytes) != sum => Err(damaged()),
+            head => Ok(head.map(|(rows, _)| rows)),
+        }
     }
 
     /// Check the next block without unpacking it; `false` at the end block.
@@ -999,8 +1181,55 @@ mod tests {
             panic!("version 2 expected");
         };
         let mut values = Vec::new();
-        t.rows(&mut |r| values.extend_from_slice(r))?;
+        t.rows(None, 1, &mut |r| values.extend_from_slice(r))?;
         Ok(values)
+    }
+
+    /// LoHuWiKa#226: any number of threads and any choice of columns give the values of one
+    /// thread; a damaged block is found also when none of its columns is chosen, after the rows
+    /// of the blocks before it.
+    #[test]
+    fn rows_do_not_depend_on_threads_and_choice() {
+        let t = table(5 * BIN_ROWS + 7);
+        let (packed, _) = written(
+            &t,
+            &Output {
+                format: Format::Binary,
+                ..Output::default()
+            },
+        );
+        let read = |bin: &[u8], keep: Option<&[usize]>, threads: usize| {
+            let AnyTable::V2(t) =
+                AnyTable::open_head(io::Cursor::new(bin), bin.len() as u64).expect("head")
+            else {
+                panic!("version 2 expected");
+            };
+            let mut values = Vec::new();
+            let end = t.rows(keep, threads, &mut |r| {
+                values.extend(r.iter().map(|v| v.to_bits()));
+            });
+            (values, end.map_err(|e| e.to_string()))
+        };
+        let (all, end) = read(&packed, None, 1);
+        assert_eq!(end, Ok(()));
+        assert_eq!(all.len(), 4 * (5 * BIN_ROWS + 7));
+        // Last byte before the end block: last column of the last block.
+        let mut bad = packed.clone();
+        let at = bad.len() - BLOCK_HEAD - 8 - 1;
+        bad[at] ^= 1;
+        for threads in [1, 2, 3, 6, 7, 40] {
+            for keep in [None, Some(&[0, 2][..]), Some(&[0])] {
+                let columns = keep.unwrap_or(&[0, 1, 2, 3]);
+                let want: Vec<u64> = all
+                    .chunks(4)
+                    .flat_map(|r| columns.iter().map(|&j| r[j]))
+                    .collect();
+                assert!(read(&packed, keep, threads) == (want.clone(), Ok(())));
+                let (rows, end) = read(&bad, keep, threads);
+                assert_eq!(end, Err("table file is damaged or incomplete".to_owned()));
+                assert!(rows == want[..5 * BIN_ROWS * columns.len()]);
+            }
+        }
     }
 
     #[test]

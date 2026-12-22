@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 
 use lohuwika_core::sim::circuit::{BjtParams, Circuit, DiodeParams, Waveform};
 
-use super::expand::{Item, ItemKind, Plan};
+use super::expand::{Item, ItemKind, LimitPlan, Plan, RatingPlan};
 use super::library::{PartError, Place};
+use super::limits::PartLimit;
 use super::power::PowerPart;
 use crate::expr::{compile, node, number, CompileOptions, ControlKind, ExprKind, ExprPtr};
 use crate::import::{behaviour, is_ground, NetGraph, THERMAL_VOLTAGE};
@@ -82,6 +83,8 @@ pub(crate) struct Builder<'a> {
     pub meters: BTreeMap<String, String>,
     /// Instances with `[power]`.
     pub power: Vec<PowerPart>,
+    /// Limits of the instances.
+    pub limits: Vec<PartLimit>,
 }
 
 impl Builder<'_> {
@@ -105,6 +108,17 @@ impl Builder<'_> {
                 errors.push(e);
             }
         }
+        for r in &plan.ratings {
+            if let Err(e) = self.rate(r) {
+                errors.push(e);
+            }
+        }
+        for l in &plan.limits {
+            match self.limit(l) {
+                Ok(l) => self.limits.push(l),
+                Err(e) => errors.push(e),
+            }
+        }
         for p in &plan.power {
             match PowerPart::build(p, self.circuit) {
                 Ok(part) => self.power.push(part),
@@ -119,6 +133,60 @@ impl Builder<'_> {
         } else {
             Err(errors)
         }
+    }
+
+    /// Limits of an instance; the currents of its meters become (hidden) result columns.
+    fn rate(&mut self, r: &RatingPlan) -> Built<()> {
+        let bad = |e: lohuwika_core::Error| {
+            PartError::new("E0211", &r.place, format!("{}: {}", r.name, e.message()))
+        };
+        let mut pins = Vec::with_capacity(r.pins.len());
+        for (net, meter) in &r.pins {
+            let control = meter.as_ref().and_then(|m| self.meters.get(m));
+            if let (Some(control), Some(m)) = (control, meter) {
+                self.circuit.probe_current(control, m).map_err(bad)?;
+            }
+            pins.push((net.as_str(), control.map(String::as_str)));
+        }
+        self.circuit
+            .rate_part(&r.name, &pins, r.limits)
+            .map_err(bad)
+    }
+
+    /// Limit with its expressions compiled; the currents they read become (hidden) result
+    /// columns.
+    fn limit(&mut self, l: &LimitPlan) -> Built<PartLimit> {
+        let bad = |text: &str| {
+            let text = format!("{}: limit '{}': {text}", l.instance, l.def.name);
+            PartError::new("E0211", &l.place, text)
+        };
+        let mut tape = |e: &ExprPtr| {
+            let tape = compile(e, &CompileOptions::default()).map_err(|e| bad(e.message()))?;
+            for c in &tape.controls {
+                if c.kind == ControlKind::Current {
+                    let control = self.meters.get(&c.name);
+                    let control =
+                        control.ok_or_else(|| bad(&format!("no current '{}'", c.name)))?;
+                    self.circuit
+                        .probe_current(control, &c.name)
+                        .map_err(|e| bad(e.message()))?;
+                }
+            }
+            Ok(tape)
+        };
+        Ok(PartLimit {
+            instance: l.instance.clone(),
+            part: l.part.clone(),
+            effect: l.def.effect.clone(),
+            name: l.def.name.clone(),
+            unit: l.def.unit.clone(),
+            min: l.min,
+            max: l.max,
+            min_time: l.min_time,
+            message: l.def.message.clone(),
+            value: tape(&l.value)?,
+            when: l.when.as_ref().map(tape).transpose()?,
+        })
     }
 
     /// DC paths of the item on the nets outside of its meter.

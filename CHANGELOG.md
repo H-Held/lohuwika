@@ -7,6 +7,59 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `generic_opamp` 0.2.0: features `slew_limit` (`slew_rate`) and `current_limit` (`i_out_max`), both off
+  by default ([docs/api/library.md](docs/api/library.md#operational-amplifier), LoHuWiKa#217). (Y)
+- Library parts know the range in which they work: `[[limits]]` in the part file with effect
+  (`damage`, `malfunction`), condition and shortest time, and `abs_max_voltage`,
+  `abs_min_voltage` and `abs_max_current` of the pins, which were read but not checked until
+  now. `lohuwika run` reports a violation as error E1470 and ends with exit code 3, also for
+  circuits that ran without a message before; `--ratings warn` gives warning W1470, `off` no
+  check. Run report 1.4 and test report 1.1 with the field `limits`. `lohuwika test
+  --library <dir>`, `--ratings`. New part `generic_capacitor_electrolytic`; limits in
+  `generic_ldo_regulator`, `generic_nmos` and `generic_diode`. New errors E1471, E1472. New in
+  the crates: `LimitCheck`, `PartDef::limits`
+  ([docs/api/ratings.md](docs/api/ratings.md#limits-a-part-declares), LoHuWiKa#177). (Y)
+- `lohuwika run --report html <file>`: one page with result, checks, ratings, curves and netlist, to
+  open offline ([docs/api/report.md](docs/api/report.md#html-page)). `--report-signals <list>` chooses
+  the curves. New error E1015. New in the crates: `Simulation::signal`, `measure::Signal`
+  (LoHuWiKa#071). (Y)
+- `.step`, `--mc`, `--wc`: a run starts only when its result fits into the RAM budget, rows are
+  written run by run. `-o <dir>/`: one file per run. `--timing`: one record per run and the sum
+  ([docs/api/step.md](docs/api/step.md)) (LoHuWiKa#199). (Y)
+- `lohuwika run --record checks` writes only the signals of the `.meas` lines, `--window <t1>,<t2>`
+  only the rows of a time window; the rest needs no memory. `--format bin` works with `.step`,
+  `--mc` and `--wc`. New errors E1071, E1072. New in the crates: `Table::keeping`,
+  `Measure::columns`, `Simulation::shown_columns`, `PartView::columns` (LoHuWiKa#195). (Y)
+- Part ratings: `vmax=`, `imax=`, `pmax=`, `pavg=` on R, C, L, D, Q, M, V, I and the table
+  `[ratings]` of library parts; `lohuwika run` prints every exceeded limit with its worst value
+  and time. Option `--ratings warn|strict|off`, `strict` gives exit 3. New errors E1090, E1091.
+  Library format 0.2; files with 0.1 stay valid. New in the crates: `Circuit::rate_device`,
+  `Circuit::rate_part`, `RatingCheck`, `PartDef::ratings` (LoHuWiKa#070). (Y)
+- Transient tests against exact Laplace solutions of nine linear circuits, with a derived error
+  bound ([docs/TESTING.md](docs/TESTING.md#exact-solutions), LoHuWiKa#082). (Z)
+- `lohuwika calc wire`, `awg`, `shunt`, `ripple`, `decap`: cable cross-section by voltage drop, AWG
+  conversion, shunt, ripple of a buck converter, decoupling. New errors E1390, E1391, E1392
+  (LoHuWiKa#111). (Y)
+- `.fft <signal>`: spectrum of a transient result with THD, SNR, SINAD, SFDR and ENOB, and the same
+  figures as `.meas tran <name> thd|snr|sinad|sfdr|enob`. `run --fft-out <file>`: the spectrum as
+  CSV ([docs/api/fft.md](docs/api/fft.md)). New errors E1005, E1030, E1031, E1032. New in the
+  crates: `lohuwika_math::fft`, `measure::{Fft, Spectrum, Bin}`, `Simulation::ffts`
+  (LoHuWiKa#060). (Y)
+- `docs/TEST_PAIRS.md`: positive and negative test of every feature, command, option and code,
+  checked in every test run (LoHuWiKa#003). (Z)
+- `lohuwika layout crossings`: crossings and near-collisions of straight connections between the
+  pads, to compare placements. New error E0730 (LoHuWiKa#035). (Y)
+- `lohuwika layout dc --ipc-check [--delta-t <K>] [--strict]`: every track width against
+  IPC-2221 with the current of the solution. New error E0960, exit 3 with `--strict`
+  (LoHuWiKa#068). (Y)
+- `.meas tran` with an expression of signals: `integ {v(a,b)*i(v1)}`, also `max`, `min`, `avg`,
+  `rms`, `pp`, `find`. New error E0530 (division by zero). New in the crate:
+  `measure::Outcome::error` (LoHuWiKa#220). (Y)
+- `lohuwika trace stats|compare --html <file>`: the report as one HTML page with tables and bars.
+  New in the crate: `lohuwika_trace::html` (LoHuWiKa#075). (Y)
+- `lohuwika calc`: design calculators without a netlist (LoHuWiKa#069): `trace-width` and `via`
+  (IPC-2221), `divider` (best pair of E12, E24, E96), `rc`, `led`. Values like `4k7`, `100n`.
+  `--json`. Errors E1080 to E1082, exit 2 ([docs/api/calc.md](docs/api/calc.md)). (Y)
 - `lohuwika run --max-ram <size|auto>`: RAM budget of the results (LoHuWiKa#194), e.g. `512M`,
   `8G`; rows above it go packed to the temporary file, output byte-identical. `auto`
   (default) now keeps 60 % of the free room for results (before: free RAM minus 1 GiB); free
@@ -41,6 +94,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 - `lohuwika run` with `--cache`, `--reuse` or `--format bin`: the checksum of the program costs
   about 5 ms instead of 45 to 70 ms per run (LoHuWiKa#227). (Z)
+- Fast mode: amplitude and period of oscillators and resonators measured and tested, within 1 % of
+  the normal mode; table and advice on `tmax` in [docs/api/fast-mode.md](docs/api/fast-mode.md)
+  (LoHuWiKa#202). (Z)
+- Cleanup after 169, 170, 087, 088, 089, 220, 068, 224, 035, 160: no change in results. Faster:
+  `layout crossings` with 4000 pads 14.992 s to 0.545 s, `layout dc --ipc-check` with 60 nets
+  0.578 s to 0.264 s, `.meas` expressions without a division (LoHuWiKa#248). (Z)
 - `lohuwika run --cache`: lookup reads only the head of an entry; blocks are checked once, on
   a hit, while the rows load. Miss with `cache: miss, changed:` line against a 1 GB entry
   1.552 s to 0.068 s; hit unchanged. A file with another key and a damaged block now gives
@@ -158,6 +217,49 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run`: a hit of `--cache` or `--reuse` with `--save` unpacks only the saved columns,
+  and blocks are checked and unpacked on several threads: about 10 times as fast for one of 100
+  signals, before slower than a new run. New in the crate: `Packer::unpack_columns`,
+  `Table::keep_columns`, `Table::push_kept` (LoHuWiKa#226). (Z)
+- The page of `lohuwika run --report html` showed the whole folder of included files and library
+  files in its messages, for example the home folder with the user name (LoHuWiKa#251). (Z)
+- Trace log: the home path before a full stop (`cannot open /home/al.`) is shortened to `~` too
+  (LoHuWiKa#249). (Z)
+- Trace log of the CLI: `detail` is the last `--detail`, a refused `--version x` is recorded as
+  `usage`, `result_bytes` counts the bytes written also with `store_results` (LoHuWiKa#088). (Z)
+- Trace log: texts starting with `Authorization` are redacted (before: never); the home path is
+  no longer cut out of a longer path (`/tmp/home/al/x`), and is shortened before a line
+  break too (LoHuWiKa#087). (Z)
+- `lohuwika layout --compare`: an unchanged board gives trend `same` and `delta` 0 for every
+  value; the numbers of `hotspots` in `field` are compared too, by position; pads with the
+  same number pair in their order. `--detail summary` cuts lists at any depth
+  (LoHuWiKa#089). (Z)
+- CI action: report name of a netlist without extension in a folder with a dot (`tests/a.b/net`
+  gives `net.*`, before: `a.*` or a wrong "two netlists named" error) (LoHuWiKa#093). (Z)
+- `lohuwika run`: PWM into an LED strip on an inductive line runs (LoHuWiKa#160). At steps below
+  1 % of the maximum step, nodes that only inductors join to ground do not limit the step; the
+  voltages of the capacitances and the currents of the inductors do. `--fixed-step`: a step in
+  which a diode turns on is redone with finer steps if the current of a capacitance would ring.
+  (Z)
+- `lohuwika run`: a current sink with opamp on 2.5 uH and 50 nF runs with `abstol=1e-12`
+  (LoHuWiKa#224). The step control follows node voltages only down to 2e-11 V, below that is
+  rounding. The rounding estimate of the last Newton attempt uses 16 sign patterns, not 4. (Z)
+- `lohuwika run`: a power stage with large capacitors, small series resistances and wiring
+  inductances runs (LoHuWiKa#223); before, `Newton iteration failed` or `maximum step count`
+  at the start. Steps below 1e-5 of the maximum step are judged by the voltages across the
+  capacitances, not by node voltages. (Z)
+- `lohuwika run`: a hard short on an inductive line runs (LoHuWiKa#170). The last attempt at the
+  smallest step accepts an update that is only rounding, e.g. the current of a voltage source
+  next to a large diffusion capacitance. Runs that worked before keep their bits. (Z)
+- `lohuwika run` no longer stops with `Newton iteration failed` where only more iterations are
+  missing (LoHuWiKa#169), e.g. a leakage current through a blocked LED string: before the
+  adaptive run gives up at the smallest step, that step gets one attempt with 200 Newton
+  iterations instead of 10. Runs that worked before keep their bits. (Z)
+- `lohuwika layout dc` and `field`: a via inside a pad (via in pad, thermal vias) joins its
+  layers; before, E0900 `no path from source`. The warning `cells have copper of two nets`
+  counts each cell once. New in the crate: `dc::Solution::via_current` (LoHuWiKa#090). (Z)
+- `--cache`: the time compared with `cache_min_seconds` is the simulation alone. Before, a slow
+  lookup counted too and a short run was stored (LoHuWiKa#228). (Z)
 - `lohuwika run --cosim`: system texts in the errors E1020 and E1028 are one line; German
   Windows breaks the text of a lost connection into two (LoHuWiKa#244). (Z)
 - `.options method=gear` with step control: the step grows again after a corner of a source;
@@ -288,10 +390,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `lohuwika_cli::run`) Ctrl+C now stops the running command, and a `route`
   after an interrupted one routes normally. New `lohuwika_cli::request_stop`;
   `lohuwika_route::STOP` removed (LoHuWiKa#124). (Z)
-- `--fixed-step`: a PULSE/PWL ramp into a B source with a threshold no longer
-  stops with `source-ramp interpolation tolerance not reached`; the jump is
-  placed to `1e-9` of the maximum step. Runs that worked before are
-  bit-identical (LoHuWiKa#117). (Z)
 - Tests: read-only folder tests no longer fail as root (Docker, CI); they
   probe first and print `skipped: folder writable (root?)` (LoHuWiKa#121). (Z)
 - Version tests compare with the Cargo version instead of `0.1.0-dev`, so a
@@ -433,10 +531,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   of a fixed 3 000 000; long switching runs finish. Error text names the
   limit, the time reached and the option. `Settings::max_steps`,
   `Settings::step_limit` (docs/api/transient.md). (Y)
-- SPICE import: diode `rs` and BJT `rb`, `re`, `rc` (ohm, default 0). A value
-  above 0 adds a series resistor and an internal node with the ngspice name
-  (`d1#internal`, `q1#base` ...), also a CSV column; negative values are an
-  import error. Matches ngspice within 0.5 % (LoHuWiKa#120, TC-120-1). (Y)
 - Interference sources (LoHuWiKa#104): source functions `mains` (harmonics,
   dips), `eft`, `surge`, `esd`, `rfam`, `wifi`, `telegraph` for V and I
   elements; subcircuit library `library/spice/interference.lib` with mains

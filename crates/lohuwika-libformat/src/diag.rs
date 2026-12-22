@@ -340,6 +340,16 @@ pub const CODES: &[CodeInfo] = &[
         severity: E,
         title: "spiral outer diameter not above inner",
     },
+    CodeInfo {
+        code: "E1471",
+        severity: E,
+        title: "limit without min and max",
+    },
+    CodeInfo {
+        code: "E1472",
+        severity: E,
+        title: "limit with min above max",
+    },
 ];
 
 /// Looks up a code, ignoring ASCII case.

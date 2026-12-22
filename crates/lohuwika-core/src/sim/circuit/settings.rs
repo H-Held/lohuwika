@@ -26,6 +26,11 @@ pub enum LteMethod {
     Predictor,
 }
 
+/// Smallest absolute tolerance of a node voltage in the step control, in V: the rounding of a
+/// 24 V circuit moved its nodes by up to 2e-11 V, and the steps followed that noise down to
+/// 1e-13 s (LoHuWiKa#224).
+const VOLT_TOL: f64 = 2e-11;
+
 /// Transient solver settings (C++ `Settings`, same defaults).
 ///
 /// ```
@@ -39,7 +44,8 @@ pub struct Settings {
     pub stop: f64,
     /// Largest (and initial) step in seconds.
     pub max_step: f64,
-    /// Absolute tolerance of the local error control.
+    /// Absolute tolerance of the local error control and of Newton's method, in A for currents
+    /// and in V for node voltages. The local error of a node voltage gets at least 2e-11 V.
     pub abs_tol: f64,
     /// Relative tolerance of the local error control.
     pub rel_tol: f64,
@@ -273,6 +279,17 @@ impl Settings {
         self.max_step = max_step;
     }
 
+    /// Absolute tolerance of the local error of an unknown: `abs_tol`, for a node voltage at
+    /// least [`VOLT_TOL`].
+    #[inline]
+    pub(crate) fn abs_of(&self, voltage: bool) -> f64 {
+        if voltage && self.abs_tol < VOLT_TOL {
+            VOLT_TOL
+        } else {
+            self.abs_tol
+        }
+    }
+
     /// These settings at another fast level, `0`: normal mode. Without fast mode: a copy.
     #[must_use]
     pub fn fast_level(&self, level: u8) -> Self {
@@ -488,6 +505,31 @@ impl Default for GateDriver {
             hysteresis: 0.0,
             delay_on: 20e-9,
             delay_off: 40e-9,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Settings;
+
+    /// LoHuWiKa#224: the step control never asks a node voltage for less than
+    /// 2e-11 V. Negative: a current keeps the given tolerance, and a larger one stays as it is.
+    #[test]
+    fn a_small_abs_tol_holds_for_currents_only() {
+        let s = |abs_tol| Settings {
+            abs_tol,
+            ..Settings::default()
+        };
+        assert_eq!(
+            (s(1e-12).abs_of(true), s(1e-12).abs_of(false)),
+            (2e-11, 1e-12)
+        );
+        for abs_tol in [2e-11, 1e-8, 1e-3] {
+            assert_eq!(
+                (s(abs_tol).abs_of(true), s(abs_tol).abs_of(false)),
+                (abs_tol, abs_tol)
+            );
         }
     }
 }

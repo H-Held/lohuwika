@@ -12,7 +12,7 @@ lohuwika --version --json   # one JSON line, exit code 0
 ```
 
 ```json
-{"api":"0.1","library_format":"0.1","name":"lohuwika","protocol":0,"version":"0.1.0"}
+{"api":"0.1","library_format":"0.2","name":"lohuwika","protocol":0,"version":"0.1.0"}
 ```
 
 | Field | Type | Meaning |
@@ -80,7 +80,7 @@ Request:
 Response:
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "lohuwika_api": "0.1", "result": {"name": "lohuwika", "version": "0.1.0", "api": "0.1", "protocol": 0, "library_format": "0.1"}}
+{"jsonrpc": "2.0", "id": 1, "lohuwika_api": "0.1", "result": {"name": "lohuwika", "version": "0.1.0", "api": "0.1", "protocol": 0, "library_format": "0.2"}}
 ```
 
 ### Invalid example

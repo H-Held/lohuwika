@@ -139,6 +139,47 @@ fn another_build_never_takes_the_entry() {
     assert!(hit(&run(&program)));
 }
 
+/// LoHuWiKa#226 R3: a hit that reads only the saved columns writes what a run without cache
+/// writes: CSV, binary, thinned, one thread, `.save` in the netlist, with a measurement.
+#[test]
+fn hit_with_chosen_columns_has_the_same_output() {
+    let p = Project::new(PROJECT);
+    let file = p.path("out.bin");
+    let cases: [&[&str]; 6] = [
+        &["--save", "v(out)"],
+        &["--save", "v(out)", "--threads", "1"],
+        &["--save", "i(v1)", "--save", "v(in)"],
+        &["--save", "v(out)", "--thin", "1e-3"],
+        &["--save", "v(out)", "--format", "bin", "-o", &file],
+        &["--format", "bin", "--digits", "9", "-o", &file],
+    ];
+    let both = |args: &[&str], meas: &str| {
+        let written = |r: &support::Run| {
+            let bytes = fs::read(&file).unwrap_or_default();
+            let _ = fs::remove_file(&file);
+            (r.out.clone(), bytes)
+        };
+        let run = p.run(args);
+        let fresh = written(&run);
+        let mut cached = args.to_vec();
+        cached.push("--cache");
+        let r = p.run(&cached);
+        assert!(hit(&r.err), "{args:?}: {}", r.err);
+        assert!(r.err.contains(meas), "{args:?}: {}", r.err);
+        assert!(written(&r) == fresh, "{args:?}");
+        assert!(fresh.0.len() + fresh.1.len() > 1000, "{args:?}");
+    };
+    p.run(&["--cache"]);
+    for args in cases {
+        both(args, "");
+    }
+    p.edit("rc.cir", ".tran", ".save v(out)\n.tran");
+    both(&[], "");
+    // The measurement needs a column that is not saved.
+    p.edit("rc.cir", ".tran", ".meas tran top max v(in)\n.tran");
+    both(&[], "top");
+}
+
 /// C2: without the option no folder appears.
 #[test]
 fn no_cache_folder_without_the_option() {
@@ -401,6 +442,63 @@ fn eviction_removes_the_entry_used_longest_ago() {
     assert!(hit(&p.run(&["--cache"]).err), "A was removed");
     p.edit("rc.cir", "R1 in out 1k", "R1 in out 2k");
     assert!(!hit(&p.run(&["--cache"]).err), "B was kept");
+}
+
+/// LoHuWiKa#228 C1: a slow lookup does not count as run time. The newest entry of the netlist is
+/// a named pipe: the lookup waits until its other end opens.
+#[cfg(target_os = "linux")]
+#[test]
+fn slow_lookup_is_no_run_time() {
+    use std::time::{Duration, Instant};
+    const WAIT: Duration = Duration::from_millis(1500);
+    let p = Project::new(PROJECT);
+    p.run(&["--cache"]);
+    let entry = fs::read_dir(p.cache())
+        .expect("cache")
+        .next()
+        .expect("one entry")
+        .expect("entry")
+        .path();
+    fs::remove_file(&entry).expect("remove");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&entry)
+        .status()
+        .expect("mkfifo");
+    assert!(made.success());
+    p.edit("rc.cir", "R1 in out 1k", "R1 in out 2k");
+    p.edit("rc.lohuwika.toml", "= 0", "= 1");
+    let pipe = entry.clone();
+    let other_end = std::thread::spawn(move || {
+        std::thread::sleep(WAIT);
+        // Without a reader this fails at once: try again, so the run never waits for good.
+        use std::os::unix::fs::OpenOptionsExt;
+        const O_NONBLOCK: i32 = 0o4000;
+        (0..300).any(|_| {
+            let open = fs::File::options()
+                .write(true)
+                .custom_flags(O_NONBLOCK)
+                .open(&pipe)
+                .is_ok();
+            if !open {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            open
+        })
+    });
+    let start = Instant::now();
+    let r = p.run(&["--cache"]);
+    assert!(other_end.join().expect("thread"), "no lookup of the entry");
+    assert!(start.elapsed() >= WAIT, "the lookup did not wait");
+    assert_eq!(r.err, "", "nothing stored");
+    assert_eq!(p.entries(), 1, "only the pipe");
+}
+
+/// LoHuWiKa#228 C2: a run above the limit is stored.
+#[test]
+fn run_above_the_limit_is_stored() {
+    let p = Project::new(&PROJECT.replace("= 0", "= 1e-9"));
+    assert_eq!(p.run(&["--cache"]).err, "cache: stored\n");
+    assert_eq!(p.entries(), 1);
 }
 
 /// C12: a folder that cannot be written gives a warning, the run succeeds.

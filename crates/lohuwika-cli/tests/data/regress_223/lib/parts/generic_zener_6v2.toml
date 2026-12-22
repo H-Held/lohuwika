@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.1"
+
+[part]
+id = "generic_zener_6v2"
+name = "Zenerdiode 6,2 V 500 mW (BZT52C6V2, Gate-Klemme Feinpfad)"
+version = "0.1.0"
+category = "semiconductor/zener"
+description = """
+Zenerdiode der Gate-Klemme DZ1..DZ3 (Feinpfad). Modell: SPICE-Diode mit
+Durchbruch bei Bv = 6,2 V, Ibv = 5 mA (Pruefstrom IZT). Nur die Klemmfunktion
+ist relevant. NICHT modelliert: dynamischer Widerstand als Kennlinie (ZZT, 10 bis
+50 Ohm je nach Hersteller), Sperrstrom bei Temperatur, Kapazitaet (Fit-Rest).
+Die Strombegrenzung ist aus der Verlustleistung 500 mW / 6,2 V abgeleitet, nicht
+direkt als Absolutwert im Datenblatt. Der Zenerknick-Parameter Nbv des alten
+ngspice-Modells existiert in der MSpice-Diode nicht (siehe MSPICE_LUECKEN.md).
+"""
+author = "Lichtmodul v1.3 Projektteam"
+license = "CC-BY-4.0"
+quality = "draft"
+compatible = ["BZT52C6V2"]
+tags = ["zener", "klemme", "feinpfad"]
+
+[part.source]
+kind = "datasheet"
+title = "BZT52C6V2 Zener Diode 500 mW (Hersteller je nach Bestellnummer)"
+vendor = "Diodes Incorporated / Diotec (Varianten)"
+revision = "unbekannt"
+section = "Vz nominal 6,2 V bei IZT 5 mA, Tol. +-5 % (Diotec) bzw. +-6 % (Diodes Inc. -7-F); Ptot 500 mW; Zzt 10 bis 50 Ohm je nach Variante"
+notes = "Nur Haendler-Listings und Herstellerseite gesichtet, kein Hersteller-PDF in diesem Lauf gelesen. Vz-Toleranz und Zzt schwanken je Hersteller; vor Bestellung gegen die gewaehlte Variante pruefen."
+
+[[pins]]
+name = "k"
+role = "analog"
+description = "Kathode (Zener-Seite)"
+reference = "a"
+abs_max_current = "80 mA"
+
+[[pins]]
+name = "a"
+role = "analog"
+description = "Anode"
+abs_max_current = "80 mA"
+
+[[parameters]]
+name = "v_z"
+type = "real"
+unit = "V"
+default = "6.2 V"
+min = "5.8 V"
+max = "6.6 V"
+description = "Zenerspannung bei IZT = 5 mA; Bereich 5,8 bis 6,6 V nach Toleranz +-5 %"
+
+[[parameters]]
+name = "i_zt"
+type = "real"
+unit = "A"
+default = "5 mA"
+min = "1 mA"
+max = "50 mA"
+description = "Pruefstrom Zenerspannung (Datenblatt IZT 5 mA)"
+
+[[parameters]]
+name = "r_s"
+type = "real"
+unit = "Ohm"
+default = "5 Ohm"
+min = 0
+description = "Serienwiderstand (Annahme, fuer Konvergenz und Klemmverhalten)"
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "Dz"
+type = "D"
+nodes = ["a", "k"]
+params = { is = "1e-14 A", n = 1.1, rs = "{r_s}", cjo = "100 pF", m = 0.4, bv = "{v_z}", ibv = "{i_zt}" }
+
+[[tests]]
+name = "zenerspannung_5ma"
+description = "Strom 5 mA in Sperrrichtung (Stromquelle von a nach k, also Durchbruchsrichtung): V(k,a) = Vz = 6,2 V nach Modell, Toleranz 0,2 V (Modell-Naeherung um den Knick)."
+analysis = "op"
+
+[[tests.stimulus]]
+name = "va"
+nodes = ["a", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "iz"
+nodes = ["a", "k"]
+source = "current"
+waveform = "dc"
+value = "5 mA"
+
+[[tests.elements]]
+name = "Rpull"
+type = "R"
+nodes = ["k", "0"]
+params = { r = "100 kOhm" }
+
+[[tests.expect]]
+probe = "V(k,a)"
+value = "6.2 V"
+abs_tol = "0.2 V"

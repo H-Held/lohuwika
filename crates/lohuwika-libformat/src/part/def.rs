@@ -416,6 +416,61 @@ pub struct PartDef {
     pub tests: Vec<TestDef>,
     /// Supply current per power state (LoHuWiKa#106), with `[power]`.
     pub power: Option<PowerDef>,
+    /// Highest allowed voltage, current and power (LoHuWiKa#070), with `[ratings]`.
+    pub ratings: Option<RatingsDef>,
+    /// Range in which the part works (LoHuWiKa#177): `[[limits]]`, then the limits of the
+    /// pins, both in file order.
+    pub limits: Vec<LimitDef>,
+}
+
+/// Quantity of a [`LimitDef`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum LimitValue {
+    /// Expression over pins, parameters and signals.
+    Expr(String),
+    /// Voltage of a pin against another one; `None`: against the ground of the simulation.
+    Voltage(String, Option<String>),
+    /// Magnitude of the current into a pin.
+    Current(String),
+}
+
+/// One entry of `[[limits]]`, or `abs_max_voltage`, `abs_min_voltage` or `abs_max_current`
+/// of a pin.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LimitDef {
+    /// Name; `<pin>.abs_max_voltage` and so on for a pin.
+    pub name: String,
+    /// `damage` or `malfunction`.
+    pub effect: String,
+    /// What is limited.
+    pub value: LimitValue,
+    /// Unit of `value`, `min` and `max`.
+    pub unit: String,
+    /// Lowest allowed value.
+    pub min: Option<RawValue>,
+    /// Highest allowed value.
+    pub max: Option<RawValue>,
+    /// The limit counts only while this expression is not 0.
+    pub when: Option<String>,
+    /// Shorter violations do not count, in s.
+    pub min_time: Option<RawValue>,
+    /// Text for the user.
+    pub message: Option<String>,
+    /// Position in the part file.
+    pub pos: Pos,
+}
+
+/// `[ratings]`; `None`: no limit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RatingsDef {
+    /// Highest voltage between two pins in V.
+    pub vmax: Option<f64>,
+    /// Highest current into a pin in A.
+    pub imax: Option<f64>,
+    /// Highest power at any time in W.
+    pub pmax: Option<f64>,
+    /// Highest average power in W.
+    pub pavg: Option<f64>,
 }
 
 /// `[power]`, `[[power_states]]` and `[[peaks]]`.
@@ -487,6 +542,8 @@ impl PartDef {
             model,
             tests: tables(&root, "tests").map(|t| test(t, dir)).collect(),
             power: power(&root),
+            ratings: ratings(&root),
+            limits: limits(&root),
         })
     }
 
@@ -495,6 +552,78 @@ impl PartDef {
     pub fn param(&self, name: &str) -> Option<&ParamDef> {
         self.params.iter().find(|p| p.name == name)
     }
+}
+
+fn ratings(root: &Table) -> Option<RatingsDef> {
+    let t = root.get("ratings")?.as_table()?;
+    Some(RatingsDef {
+        vmax: num(t, "vmax"),
+        imax: num(t, "imax"),
+        pmax: num(t, "pmax"),
+        pavg: num(t, "pavg"),
+    })
+}
+
+/// Expression without its optional braces.
+fn bare(t: &Table, key: &str) -> Option<String> {
+    let text = word(t, key)?;
+    let s = text.trim();
+    let inner = s.strip_prefix('{').and_then(|s| s.strip_suffix('}'));
+    Some(inner.unwrap_or(s).to_owned())
+}
+
+fn limits(root: &Table) -> Vec<LimitDef> {
+    let mut out: Vec<LimitDef> = tables(root, "limits")
+        .map(|t| LimitDef {
+            name: text(t, "name"),
+            effect: text(t, "effect"),
+            value: LimitValue::Expr(bare(t, "value").unwrap_or_default()),
+            unit: text(t, "unit"),
+            min: raw(t, "min"),
+            max: raw(t, "max"),
+            when: bare(t, "when"),
+            min_time: raw(t, "min_time"),
+            message: word(t, "message"),
+            pos: t.span.start,
+        })
+        .collect();
+    let ground = tables(root, "pins")
+        .find(|t| text(t, "role") == "ground")
+        .map(|t| text(t, "name"));
+    for t in tables(root, "pins") {
+        let pin = text(t, "name");
+        for (key, unit) in [
+            ("abs_max_voltage", "V"),
+            ("abs_min_voltage", "V"),
+            ("abs_max_current", "A"),
+        ] {
+            let Some(limit) = raw(t, key) else { continue };
+            let (min, max) = if key == "abs_min_voltage" {
+                (Some(limit), None)
+            } else {
+                (None, Some(limit))
+            };
+            let value = if unit == "A" {
+                LimitValue::Current(pin.clone())
+            } else {
+                let reference = word(t, "reference").or_else(|| ground.clone());
+                LimitValue::Voltage(pin.clone(), reference)
+            };
+            out.push(LimitDef {
+                name: format!("{pin}.{key}"),
+                effect: "damage".to_owned(),
+                value,
+                unit: unit.to_owned(),
+                min,
+                max,
+                when: None,
+                min_time: None,
+                message: None,
+                pos: t.span.start,
+            });
+        }
+    }
+    out
 }
 
 fn power(root: &Table) -> Option<PowerDef> {

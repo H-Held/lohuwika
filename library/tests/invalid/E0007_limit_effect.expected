@@ -1,0 +1,4 @@
+code: E0007
+message: `effect` in limit `v_max` must be one of `damage`, `malfunction`, found `broken`
+file: tests/invalid/E0007_limit_effect.toml
+line: 34

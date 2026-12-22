@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: CC-BY-4.0
-format_version = "0.2"
+format_version = "0.3"
 
 [part]
 id = "generic_test_resistor"
@@ -50,3 +50,4 @@ value = "1 V"
 probe = "I(p)"
 value = "1 mA"
 rel_tol = 0.001
+# TC-070-2: 0.3 is the unsupported version, 0.2 is valid since LoHuWiKa#070.

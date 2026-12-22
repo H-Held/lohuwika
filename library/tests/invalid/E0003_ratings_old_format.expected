@@ -1,0 +1,4 @@
+code: E0003
+message: `[ratings]` needs format_version `0.2`
+file: tests/invalid/E0003_ratings_old_format.toml
+line: 32

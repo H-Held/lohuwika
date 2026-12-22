@@ -4,7 +4,7 @@ format_version = "0.1"
 [part]
 id = "generic_opamp"
 name = "Operational amplifier"
-version = "0.1.0"
+version = "0.2.0"
 category = "analog/opamp"
 description = """
 Voltage-feedback operational amplifier as a behavioral macromodel: open-loop
@@ -17,9 +17,12 @@ far past the limit and has to come back first. Measured with gain 10 at
 +-15 V, 2 V input (20 V asked for), then back to 1 V: the output stays at the
 limit for another 188 us after 100 us of overdrive and for 17 ms after 100 ms;
 84 ms when the input only goes back to 1.34 V, just inside the linear range. A
-real amplifier recovers within microseconds (LoHuWiKa#150 adds a state limit). Not modelled:
-slew-rate limit, input offset, bias currents, common-mode range, output
-current limit, noise."""
+real amplifier recovers within microseconds (LoHuWiKa#150 adds a state limit).
+Two features, both off by default: `slew_limit` limits how fast the output
+changes (`slew_rate`), `current_limit` limits the output current in both
+directions (`i_out_max`). Both need `r_out` above 0. With `slew_limit` the
+output recovers from saturation at the slew rate, without the delay above. Not modelled:
+input offset, bias currents, common-mode range, noise."""
 author = "The LoHuWiKa Authors"
 license = "CC-BY-4.0"
 quality = "draft"
@@ -93,8 +96,44 @@ default = "1 mA"
 min = 0
 description = "Quiescent supply current from vpos to vneg"
 
+[[parameters]]
+name = "slew_rate"
+type = "real"
+unit = "V/s"
+default = 0.5e6
+min = 1
+feature = "slew_limit"
+description = "Largest rate of change of the output (0.5e6 = 0.5 V/us)"
+
+[[parameters]]
+name = "i_out_max"
+type = "real"
+unit = "A"
+default = "40 mA"
+min = "1 nA"
+feature = "current_limit"
+description = "Largest output current, sourced or sunk"
+
+[[features]]
+name = "slew_limit"
+description = "Output changes at most with slew_rate"
+default = false
+requires = ["output_drive"]
+
+[[features]]
+name = "current_limit"
+description = "Output current at most i_out_max"
+default = false
+requires = ["output_drive"]
+
+[[features]]
+name = "output_drive"
+description = "Helper of slew_limit and current_limit, no effect of its own"
+default = false
+
 [model]
 kind = "behavioral"
+internal_nodes = ["drive", "slewed"]
 
 [[model.signals]]
 name = "v_target"
@@ -116,6 +155,72 @@ type = "B"
 source = "current"
 nodes = ["vpos", "vneg"]
 expr = "i_supply"
+
+# The features leave out_stage as it is and add a current at `out`: a source E1 behind r_out
+# is the source E0 behind r_out plus the current (E1 - E0) / r_out. V(drive) is E1. With a
+# supply below 2 * v_headroom, E1 is in the middle of the supply. The first iteration of the
+# operating point sees 0 V supply: with the limits of E0, which then cross, the current
+# limit would jump between both signs for ever.
+[[model.elements]]
+name = "Rdrive"
+type = "R"
+nodes = ["drive", "0"]
+params = { r = "{r_out > 0 ? 1 : -1}" }  # refuses r_out = 0
+feature = "output_drive"
+
+[[model.elements]]
+name = "Bdrive"
+type = "B"
+source = "current"
+nodes = ["0", "drive"]
+expr = "limit(v_target, min(V(vneg) + v_headroom, (V(vpos) + V(vneg)) / 2), max(V(vpos) - v_headroom, (V(vpos) + V(vneg)) / 2))"
+feature = "output_drive"
+
+[[model.elements]]
+name = "Bout"
+type = "B"
+source = "current"
+nodes = ["0", "out"]
+expr = "(V(drive) - limit(v_target, V(vneg) + v_headroom, V(vpos) - v_headroom)) / r_out"
+feature = "output_drive"
+
+# The pole of v_target, tau dv/dt = x - v, with |x - v| limited to slew_rate * tau. The second
+# term (1e-6) keeps the operating point solvable where the limit is active; it adds at most
+# 1e-6 * a_ol * V(inp, inn) / tau to the rate. The third one holds the state at the supply
+# limits: no wind-up.
+[[model.elements]]
+name = "Cslew"
+type = "C"
+nodes = ["slewed", "0"]
+params = { c = "{a_ol / (2 * pi * gbw)}" }
+feature = "slew_limit"
+
+[[model.elements]]
+name = "Bslew"
+type = "B"
+source = "current"
+nodes = ["0", "slewed"]
+expr = """
+limit(a_ol * V(inp, inn) + (V(vpos) + V(vneg)) / 2 - V(slewed), -slew_rate * a_ol / (2 * pi * gbw), slew_rate * a_ol / (2 * pi * gbw))
++ 1e-6 * (a_ol * V(inp, inn) + (V(vpos) + V(vneg)) / 2 - V(slewed))
+- 1000 * slew_rate * a_ol / (2 * pi * gbw) * (V(slewed) - limit(V(slewed), min(V(vneg) + v_headroom, (V(vpos) + V(vneg)) / 2), max(V(vpos) - v_headroom, (V(vpos) + V(vneg)) / 2)))"""
+feature = "slew_limit"
+
+[[model.elements]]
+name = "Bswap"
+type = "B"
+source = "current"
+nodes = ["0", "drive"]
+expr = "limit(V(slewed), min(V(vneg) + v_headroom, (V(vpos) + V(vneg)) / 2), max(V(vpos) - v_headroom, (V(vpos) + V(vneg)) / 2)) - limit(v_target, min(V(vneg) + v_headroom, (V(vpos) + V(vneg)) / 2), max(V(vpos) - v_headroom, (V(vpos) + V(vneg)) / 2))"
+feature = "slew_limit"
+
+[[model.elements]]
+name = "Blimit"
+type = "B"
+source = "current"
+nodes = ["0", "out"]
+expr = "limit((V(drive) - V(out)) / r_out, -i_out_max, i_out_max) - (V(drive) - V(out)) / r_out"
+feature = "current_limit"
 
 [[tests]]
 name = "voltage_follower"
@@ -228,3 +333,163 @@ probe = "V(out)"
 at = "2 ms"
 value = "-10.05 mV"
 abs_tol = "2 mV"
+
+# Ramp from -5 V to 5 V at 0.5 V/us, starting at 5 us: -5 V + 0.5 V/us * (t - 5 us).
+# Without the feature the output is at 5 V after about 2 us.
+[[tests]]
+name = "slew_rate_ramp"
+description = "Buffer, 10 V step: the output needs 20 us at 0.5 V/us"
+analysis = "tran"
+stop = "40 us"
+step = "50 ns"
+features = { slew_limit = true }
+
+[[tests.elements]]
+name = "Rfb"
+type = "R"
+nodes = ["out", "inn"]
+params = { r = "1 Ohm" }
+
+[[tests.stimulus]]
+name = "vin"
+nodes = ["inp", "0"]
+source = "voltage"
+waveform = "pulse"
+v1 = "-5 V"
+v2 = "5 V"
+delay = "5 us"
+rise = "10 ns"
+fall = "10 ns"
+width = "1 ms"
+period = "2 ms"
+
+[[tests.stimulus]]
+name = "vp"
+nodes = ["vpos", "0"]
+source = "voltage"
+waveform = "dc"
+value = "15 V"
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["vneg", "0"]
+source = "voltage"
+waveform = "dc"
+value = "-15 V"
+
+[[tests.expect]]
+probe = "V(out)"
+at = "10 us"
+value = "-2.5 V"
+abs_tol = "30 mV"
+
+[[tests.expect]]
+probe = "V(out)"
+at = "15 us"
+value = "0 V"
+abs_tol = "30 mV"
+
+[[tests.expect]]
+probe = "V(out)"
+at = "20 us"
+value = "2.5 V"
+abs_tol = "30 mV"
+
+[[tests.expect]]
+probe = "V(out)"
+at = "40 us"
+value = "5 V"
+abs_tol = "1 mV"
+
+# Without the feature: (15 V - 1.5 V) / 50 Ohm = 270 mA.
+[[tests]]
+name = "short_circuit_current"
+description = "Saturated output shorted to ground: 50 mA flow out of the pin"
+analysis = "op"
+params = { i_out_max = "50 mA" }
+features = { current_limit = true }
+
+[[tests.stimulus]]
+name = "vin"
+nodes = ["inp", "0"]
+source = "voltage"
+waveform = "dc"
+value = "1 V"
+
+[[tests.stimulus]]
+name = "vref"
+nodes = ["inn", "0"]
+source = "voltage"
+waveform = "dc"
+value = "0 V"
+
+[[tests.stimulus]]
+name = "vshort"
+nodes = ["out", "0"]
+source = "voltage"
+waveform = "dc"
+value = "0 V"
+
+[[tests.stimulus]]
+name = "vp"
+nodes = ["vpos", "0"]
+source = "voltage"
+waveform = "dc"
+value = "15 V"
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["vneg", "0"]
+source = "voltage"
+waveform = "dc"
+value = "-15 V"
+
+[[tests.expect]]
+probe = "I(out)"
+value = "-50 mA"
+abs_tol = "0.5 mA"
+
+# Load line: 40 mA * 100 Ohm = 4 V. Without the feature: 13.5 V * 100 / 150 = 9 V.
+[[tests]]
+name = "current_limit_load_line"
+description = "Buffer asked for 10 V at 100 Ohm gives the current limit times the load"
+analysis = "op"
+features = { current_limit = true }
+
+[[tests.elements]]
+name = "Rfb"
+type = "R"
+nodes = ["out", "inn"]
+params = { r = "1 Ohm" }
+
+[[tests.elements]]
+name = "Rload"
+type = "R"
+nodes = ["out", "0"]
+params = { r = "100 Ohm" }
+
+[[tests.stimulus]]
+name = "vin"
+nodes = ["inp", "0"]
+source = "voltage"
+waveform = "dc"
+value = "10 V"
+
+[[tests.stimulus]]
+name = "vp"
+nodes = ["vpos", "0"]
+source = "voltage"
+waveform = "dc"
+value = "15 V"
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["vneg", "0"]
+source = "voltage"
+waveform = "dc"
+value = "-15 V"
+
+[[tests.expect]]
+probe = "V(out)"
+value = "4 V"
+abs_tol = "40 mV"

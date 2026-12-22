@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: CC-BY-4.0
-format_version = "0.1"
+format_version = "0.2"
 
 [part]
 id = "generic_diode"
 name = "Small-signal silicon diode"
-version = "0.1.0"
+version = "0.2.0"
 category = "semiconductor/diode"
 description = """
 Silicon junction diode with the SPICE diode equation, series resistance,
@@ -74,6 +74,14 @@ type = "real"
 unit = "V"
 default = "100 V"
 min = "0.1 V"
+
+[[limits]]
+name = "reverse_voltage"
+effect = "malfunction"
+value = "V(k, a)"
+unit = "V"
+max = "{v_breakdown}"
+message = "the diode no longer blocks"
 
 [model]
 kind = "primitive"

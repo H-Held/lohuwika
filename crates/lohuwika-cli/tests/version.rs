@@ -53,7 +53,8 @@ fn c1_version_json_fields() {
     assert_eq!(v["version"], cargo_version().as_str());
     assert_eq!(v["api"], API_VERSION);
     assert_eq!(v["protocol"], 0);
-    assert_eq!(v["library_format"], "0.1");
+    // TC-070-1: library format 0.2 (LoHuWiKa#070 R1).
+    assert_eq!(v["library_format"], "0.2");
 }
 
 #[test]
