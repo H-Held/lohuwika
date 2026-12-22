@@ -8,7 +8,7 @@ Column choice and parallel check done, tests, docs done.
 
 ## Next step
 
-Final measurement with the 1 GB entry on an idle machine (C2, C6). CI green, then merge.
+Full test run after the merge of `dev`, then merge.
 
 ## Measurements
 
@@ -33,6 +33,9 @@ So: unpacking. 101 columns are unpacked to write 2.
 | hit `--save v(n1)` | 5.24 s | 0.46 s |
 | new run `--save v(n1)` | - | 3.13 s |
 | hit, all columns to `--format bin` | 8.35 s | 6.31 s (most of it packing the output again) |
+
+Final (C2, C6): 1 GB entry, idle machine (load average 1), interleaved, median of 5, `--save v(n1)`:
+hit on the base 16.21 s (62 MB/s), hit on the branch 2.28 s (439 MB/s), new run 7.76 s.
 
 ## Decisions and assumptions
 
