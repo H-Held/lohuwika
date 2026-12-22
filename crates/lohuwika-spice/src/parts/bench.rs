@@ -320,6 +320,7 @@ impl<'a> Bench<'a> {
             def,
             path: String::new(),
             nets: Vec::new(),
+            pins: Vec::new(),
             given: Vec::new(),
             switches: Vec::new(),
             place: self.place.clone(),
@@ -337,6 +338,7 @@ impl<'a> Bench<'a> {
             x.plan.items.push(Item {
                 name: s.name.clone(),
                 nets: nets.collect(),
+                pins: vec![None; s.nodes.len()],
                 kind: ItemKind::Wave {
                     voltage: s.voltage,
                     wave: waveform(&s.wave, swept),
@@ -353,6 +355,7 @@ impl<'a> Bench<'a> {
                 x.plan.items.push(Item {
                     name: m.clone(),
                     nets: vec![net, m.clone()],
+                    pins: vec![None; 2],
                     kind: ItemKind::Meter,
                     meter: None,
                     place: self.place.clone(),
@@ -365,6 +368,7 @@ impl<'a> Bench<'a> {
         let call = Call {
             def,
             path: DUT.to_owned(),
+            pins: vec![None; nets.len()],
             nets,
             given: test.params.iter().map(given).collect(),
             switches: test.features.clone(),
@@ -381,6 +385,7 @@ impl<'a> Bench<'a> {
         let mut builder = Builder {
             circuit: &mut circuit,
             nets: &mut graph,
+            pins: &mut x.pins,
             uic: false,
             meters: BTreeMap::new(),
             power: Vec::new(),

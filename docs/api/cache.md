@@ -45,7 +45,7 @@ with the same hash never share a result):
 
 - logical netlist lines after includes, without comments, title and repeated spaces; not in
   it: `.meas`, `.measure`, `.check`, `.save`, `.print`, `.plot`, `.probe`, `.width`, `.title`,
-  `.end`;
+  `.end`; the [pin currents](measurements.md#pin-currents) they ask for are in it;
 - every file below the part library folders (`--library`), by checksum; directory links in
   them are not followed (like the part globs of the library loader);
 - every file the library loader reads outside these folders, by checksum: manifests, part

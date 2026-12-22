@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_pin_outer"
+name = "Part in a part with joined nets"
+version = "0.1.0"
+category = "passive/resistor"
+description = "Without its features n is one node with c, and d with e."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Test fixture of LoHuWiKa#219"
+
+[[pins]]
+name = "a"
+role = "analog"
+
+[[pins]]
+name = "b"
+role = "analog"
+
+[[pins]]
+name = "c"
+role = "analog"
+
+[[pins]]
+name = "d"
+role = "analog"
+
+[[pins]]
+name = "e"
+role = "analog"
+
+[[features]]
+name = "apart"
+description = "Resistances between the joined nets"
+default = false
+
+[model]
+kind = "subcircuit"
+internal_nodes = ["n"]
+
+[[model.elements]]
+name = "U1"
+part = "generic_pin_inner"
+nodes = { D = "a", G = "b", S = "n", J = "c" }
+
+[[model.elements]]
+name = "Rn"
+type = "R"
+nodes = ["n", "c"]
+params = { r = "1 Ohm" }
+feature = "apart"
+when_disabled = "short"
+
+[[model.elements]]
+name = "Rde"
+type = "R"
+nodes = ["d", "e"]
+params = { r = "1 Ohm" }
+feature = "apart"
+when_disabled = "short"
+
+[[model.elements]]
+name = "Rda"
+type = "R"
+nodes = ["d", "a"]
+params = { r = "1 kOhm" }

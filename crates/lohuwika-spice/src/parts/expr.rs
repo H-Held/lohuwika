@@ -36,6 +36,8 @@ pub(crate) struct Scope {
     pub signals: BTreeMap<String, String>,
     /// Nodes: name -> net.
     pub nodes: BTreeMap<String, String>,
+    /// Nodes that are a pin of the instance: name -> number in [`crate::pins::Pins`].
+    pub pins: BTreeMap<String, usize>,
     /// Pins and elements for `I()`.
     pub currents: BTreeMap<String, Current>,
     /// Curve names (not supported yet, for the message).

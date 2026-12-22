@@ -42,6 +42,7 @@ Names are lower case, as all netlist names:
 |---|---|
 | `v(x1.n1)` | internal node `n1` of `X1` |
 | `i(x1.l1)` | current of element `L1` (voltage sources, inductors, B sources) |
+| `i(x1.<pin>)` | current into a pin, only when asked for ([pin currents](measurements.md#pin-currents)); an element of that name wins |
 | `v(x1.u1.n1)` | part `U1` inside of `X1` |
 | `s(x1.<signal>)` | signal of the part, after all other columns |
 
