@@ -44,12 +44,12 @@ One JSON object per line, fields in this order:
 | `t_start` | string | call start, UTC, ms: `2026-12-09T09:28:53.123Z` |
 | `duration_ms` | number | wall time of the call, 3 decimals |
 | `client` | string | `cli`, `mcp`, or the name of the MCP client if known |
-| `tool` | string | tool name. CLI: the command (`run`, `trace stats`, `calc rc`, `version`, `help`) |
+| `tool` | string | tool name. CLI: the command (`run`, `trace stats`, `calc rc`, `version`, `help`); `usage` when an option in its place is refused |
 | `args` | JSON | arguments, redacted (see below). CLI: argv after global options, as array |
 | `args_bytes` | integer | bytes of the compact JSON of the arguments before redaction |
 | `result_bytes` | integer | bytes of the answer. CLI: bytes on standard output |
 | `result_tokens_est` | integer | `ceil(result_bytes / 4)`. **Estimate.** Good for trends, not exact |
-| `detail` | string | `summary`, `full` or `none` (tool has no `detail` argument) |
+| `detail` | string | `summary`, `full` or `none` (tool has no `detail` argument). CLI: the last `--detail` |
 | `paged` | bool | answer is one page of a longer result |
 | `error_code` | string or null | tool error code. CLI: `exit <code>` for exit codes other than 0 |
 | `error_text` | string or null | first 200 characters of the error. CLI: standard error |
@@ -74,7 +74,9 @@ Applied to `args`, `error_code` and `error_text` before writing. Not to
   `Authorization`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `sk-`:
   `"<redacted>"`.
 - Absolute paths below the user's home (`HOME`, else `USERPROFILE`):
-  `~/...`, also inside longer texts.
+  `~/...`, also inside longer texts. Not where the home path continues a longer path:
+  after a letter, digit, `_`, `-`, `.`, `/` or `\`, `/tmp/home/al/x` stays. After `file://`,
+  `\\?\`, `-I` and `-L` it is shortened.
 
 Limit: a secret written as free text into an ordinary value (e.g. an error
 message) is not found. Tools must not put secrets into arguments or error

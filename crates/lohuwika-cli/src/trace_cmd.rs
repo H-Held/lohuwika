@@ -69,12 +69,15 @@ pub(crate) fn open_trace(dir: &str, err: &mut dyn Write) -> Trace {
     }
 }
 
-/// Tool name of a command line in the trace: the command, `trace stats`, `help`, `version`.
+/// Tool name of a command line in the trace: the command, `trace stats`, `help`, `version`; an
+/// option in the place of the command that `dispatch` refuses is `usage` (LoHuWiKa#088).
 pub(crate) fn tool_name(args: &[String]) -> String {
     match args {
         [] => "help".to_owned(),
-        [a, ..] if a == "--help" || a == "-h" => "help".to_owned(),
-        [a, ..] if a == "--version" => "version".to_owned(),
+        [a] if a == "--help" || a == "-h" => "help".to_owned(),
+        [a] if a == "--version" => "version".to_owned(),
+        [a, json] if a == "--version" && json == "--json" => "version".to_owned(),
+        [a, ..] if a.starts_with('-') => "usage".to_owned(),
         [a, sub, ..]
             if ["trace", "layout", "calc"].contains(&a.as_str()) && !sub.starts_with('-') =>
         {
@@ -96,10 +99,12 @@ pub(crate) fn traced(
     let argv = Value::Array(args.iter().map(|a| Value::String(a.clone())).collect());
     let mut call = trace.call(&tool_name(args), &argv);
     if args.first().is_some_and(|a| a == "layout") {
-        // Layout tools default to `full` on the CLI (LoHuWiKa#032 R8).
+        // Layout tools default to `full` on the CLI (LoHuWiKa#032 R8); the last option counts.
         let summary = args
             .windows(2)
-            .any(|w| w[0] == "--detail" && w[1] == "summary");
+            .rev()
+            .find(|w| w[0] == "--detail")
+            .is_some_and(|w| w[1] == "summary");
         call.detail(if summary {
             Detail::Summary
         } else {
@@ -114,9 +119,9 @@ pub(crate) fn traced(
         code = body(&mut t_out, &mut t_err);
         if store {
             call.result(&String::from_utf8_lossy(&t_out.captured));
-        } else {
-            call.result_bytes(t_out.bytes);
         }
+        // The bytes written, not the length of the text in `result`.
+        call.result_bytes(t_out.bytes);
         if code != EXIT_OK {
             let text = String::from_utf8_lossy(&t_err.captured);
             call.error(&format!("exit {code}"), text.trim_end());
@@ -261,5 +266,58 @@ pub(crate) fn trace_command(args: &[String], out: &mut dyn Write, err: &mut dyn 
         EXIT_INPUT
     } else {
         EXIT_OK
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Record of a traced call of `args` whose command writes `answer`.
+    fn record(name: &str, store: bool, args: &[&str], answer: &[u8]) -> Value {
+        let dir = std::env::temp_dir().join(format!("lhw-088-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch directory");
+        let mut opts = TraceOptions::new("cli");
+        opts.store_results = store;
+        let trace = Trace::open(&dir, opts).expect("trace");
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = traced(&trace, &args, &mut out, &mut err, |o, _| {
+            o.write_all(answer).expect("write");
+            EXIT_OK
+        });
+        assert_eq!(
+            (code, out.as_slice(), err.as_slice()),
+            (0, answer, &b""[..])
+        );
+        let text = std::fs::read_to_string(trace.file().expect("file")).expect("read");
+        let _ = std::fs::remove_dir_all(&dir);
+        serde_json::from_str(&text).expect("one record")
+    }
+
+    // 088 C5: bytes on standard output, also when they are not UTF-8.
+    #[test]
+    fn result_bytes_are_the_bytes_written() {
+        let answer = b"v(\xe4),\xff\n";
+        let plain = record("plain", false, &["run"], answer);
+        let stored = record("stored", true, &["run"], answer);
+        assert_eq!(plain["result_bytes"], answer.len());
+        assert_eq!(stored["result_bytes"], answer.len());
+        assert_eq!(plain.get("result"), None);
+        assert_eq!(stored["result"], "v(\u{fffd}),\u{fffd}\n");
+    }
+
+    // 088 C1, C2.
+    #[test]
+    fn detail_is_the_last_option() {
+        let detail = |name: &str, options: &[&str]| {
+            let args = [&["layout", "info", "b"], options].concat();
+            record(name, false, &args, b"")["detail"].clone()
+        };
+        let (full, summary) = (["--detail", "full"], ["--detail", "summary"]);
+        assert_eq!(detail("sf", &[summary, full].concat()), "full");
+        assert_eq!(detail("fs", &[full, summary].concat()), "summary");
+        assert_eq!(detail("none", &[]), "full");
     }
 }

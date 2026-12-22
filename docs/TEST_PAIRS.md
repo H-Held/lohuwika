@@ -25,6 +25,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika layout info` | `layout/info::c1_counts_equal_the_hand_counts` | `layout/info::c11_missing_board_file` |
 | `lohuwika layout dc` | `layout/dc::c1_strip_resistance_equals_rho_l_over_wt` | `layout/dc::c8_source_without_sink_is_e0900` |
 | `lohuwika layout field` | `layout/field::c2_strip_arrows_point_from_source_to_sink` | `layout/field::c10_unknown_reference_net_is_e0940` |
+| `lohuwika layout crossings` | `layout/crossings::c1_c2_crossing_sticks_are_counted_once` | `layout/crossings::config_errors_name_file_and_line` |
 | `lohuwika report` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
 | `lohuwika test` | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c9_invalid_tests` |
 | `lohuwika library-test` | `cli/library_parts::library_reference_tests` | `cli/library_parts::library_reference_tests_detects_wrong_value` |
@@ -92,6 +93,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --png-dir` | `layout/field::png_dir_holds_one_image_per_layer` | `layout/field::png_dir_that_cannot_be_created_is_e0942` |
 | `layout --view` | `cli/layout_cli::field_through_the_cli_writes_view_png_and_json` | `layout/field::write_errors_are_e0942_and_options_belong_to_their_tool` |
 | `layout --ref-net` | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
+| `layout --ipc-check` | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::other_tools_refuse_the_check` |
+| `layout --strict` | `layout/dc_ipc::c3_c4_c5_narrow_track_is_a_finding_and_strict_exits_3` | `cli/layout_cli::ipc_check_options_and_exit_codes` |
+| `layout --delta-t` | `cli/layout_cli::ipc_check_options_and_exit_codes` | `layout/dc_ipc::c7_delta_t_out_of_range_is_e0960` |
 | `report --pdf` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c2_unwritable_output_gives_e1301_and_no_file` |
 | `report --checks` | `cli/pdf_report::c3_config_checks_choose_by_pattern` | `cli/pdf_report::c4_pattern_without_match_gives_e1300` |
 | `report --exclude` | `cli/pdf_report::c5_exclude_wins_with_a_notice` | `cli/pdf_report::exclude_of_every_check_gives_e1306` |
@@ -135,6 +139,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.step` | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` |
 | `.tol` | `cli/tolerance::capacitor_default_tolerance` | `spice/netlist/tolerance::errors` |
 | `.meas` | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::syntax_errors_are_e1002` |
+| `.meas` with an expression | `cli/measure::every_function_takes_an_expression` | `cli/measure::expression_errors_name_the_reason` |
 | `.check` | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::c10_failed_check_exits_3_with_e1001_last` |
 | R, C, L | `core/invariants::tellegen_rlc` | `core/coverage::passive_element_negative_paths` |
 | coupled inductors | `core/invariants::tellegen_transformer` | `core/inductor_types::c6_coupling_of_one_is_e1371` |
@@ -247,6 +252,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0355 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0356 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0357 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
+| E0530 | `cli/measure::every_function_takes_an_expression` | `cli/measure::division_by_zero_is_e0530` |
 | E0700 | `layout/info::c1_counts_equal_the_hand_counts` | `layout/info::c11_missing_board_file` |
 | E0701 | `layout/info::c3_unknown_tokens_are_skipped` | `layout/info::c2_kicad6_board_is_rejected` |
 | E0702 | `layout/config_baseline::route_section_is_left_to_lohuwika_route` | `layout/config_baseline::c5_unknown_key_names_file_and_line` |
@@ -256,6 +262,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0706 | `layout/dc::loss_file_and_png` | `layout/dc::png_and_loss_out_need_the_dc_tool` |
 | E0707 | `layout/config_baseline::c9_baseline_compare_after_moving_a_footprint` | `layout/config_baseline::broken_baseline_is_an_input_error` |
 | E0708 | `layout/config_baseline::c9_group_baseline_has_its_own_file` | `layout/config_baseline::baseline_that_cannot_be_written_is_e0708` |
+| E0730 | `layout/crossings::c7_c8_width_from_the_current` | `layout/crossings::c7_c8_width_from_the_current` |
 | E0900 | `layout/dc::c3_current_is_conserved` | `layout/dc::c8_source_without_sink_is_e0900` |
 | E0901 | `layout/dc::c1_strip_resistance_equals_rho_l_over_wt` | `layout/dc::c9_too_fine_grid_is_e0901` |
 | E0902 | `layout/dc::c3_current_is_conserved` | `layout/dc::e0902_solver_limit` |
@@ -264,6 +271,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0940 | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::c10_unknown_reference_net_is_e0940` |
 | E0941 | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | E0942 | `layout/field::png_dir_holds_one_image_per_layer` | `layout/field::png_dir_that_cannot_be_created_is_e0942` |
+| E0960 | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::c7_delta_t_out_of_range_is_e0960` |
 | E1000 | `cli/measure::differential_voltage_source_current_and_alias` | `cli/measure::c2_unknown_signal_is_e1000_before_the_run` |
 | E1001 | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::c10_failed_check_exits_3_with_e1001_last` |
 | E1002 | `cli/measure::rms_pp_min_and_fall_cross_edges` | `cli/measure::syntax_errors_are_e1002` |

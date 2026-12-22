@@ -11,7 +11,8 @@ Updated: 2026-12-22
 
 ## Next step
 
-Merge `dev` after the running tickets, add the rows of their new codes, full run, merge.
+Rows of 035, 068, 220 are added: E0530, E0730, E0960, `layout crossings`, `--ipc-check`, `--strict`,
+`--delta-t`, `.meas` with an expression. Full run, then merge.
 
 ## Decisions and assumptions
 

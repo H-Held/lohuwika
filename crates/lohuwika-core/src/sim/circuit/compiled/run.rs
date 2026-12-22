@@ -863,13 +863,13 @@ impl<'a> Sim<'a> {
         let l2 = dt * (dt + h1) / (h2 * (h1 + h2));
         let trap = dt * dt * dt / 12.0;
         let scale = trap / (trap + dt * (dt + h1) * (dt + h1 + h2) / 6.0);
-        let cfg = self.c.cfg;
+        let (cfg, nodes) = (self.c.cfg, self.c.nodes);
         let len = self.c.n + 1;
         let (y, a) = (&next.x[..len], &s.x[..len]);
         let (b, c) = (&s.x2[..len], &s.x3[..len]);
         let worst = self.largest(|i| {
             let xp = l0 * a[i] + l1 * b[i] + l2 * c[i];
-            (y[i] - xp).abs() / (cfg.abs_tol + cfg.rel_tol * y[i].abs())
+            (y[i] - xp).abs() / (cfg.abs_of(i <= nodes) + cfg.rel_tol * y[i].abs())
         });
         worst * scale / cfg.trtol
     }
@@ -883,7 +883,7 @@ impl<'a> Sim<'a> {
     fn oscillation_limit(&mut self, s: &State, next: &State, dt: f64) -> f64 {
         let points = self.ring_points;
         let (h1, h2) = (s.h, s.h2);
-        let cfg = self.c.cfg;
+        let (cfg, nodes) = (self.c.cfg, self.c.nodes);
         let (p0, p1) = (dt + h1, dt + h1 + h2);
         let len = self.c.n + 1;
         let (y, a) = (&next.x[..len], &s.x[..len]);
@@ -894,7 +894,7 @@ impl<'a> Sim<'a> {
             let d12 = (a[i] - b[i]) / h1;
             let d23 = (b[i] - c[i]) / h2;
             let third = 6.0 * ((d01 - d12) / p0 - (d12 - d23) / (h1 + h2)) / p1;
-            let visible = cfg.abs_tol + cfg.rel_tol * a[i].abs();
+            let visible = cfg.abs_of(i <= nodes) + cfg.rel_tol * a[i].abs();
             if third * d12 < 0.0 && d12.abs() * h1 > visible {
                 -third / d12
             } else {
@@ -1117,7 +1117,8 @@ impl<'a> Sim<'a> {
                 }
                 let worst = self.largest(|i| {
                     let (a, b) = (next.x[i], half2.x[i]);
-                    (a - b).abs() / (cfg.abs_tol + cfg.rel_tol * max(a.abs(), b.abs()))
+                    (a - b).abs()
+                        / (cfg.abs_of(i <= self.c.nodes) + cfg.rel_tol * max(a.abs(), b.abs()))
                 }) / cfg.trtol;
                 if worst > 1.0 && dt > max_step * 1e-6 {
                     result.rejected += 1;
