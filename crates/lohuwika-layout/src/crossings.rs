@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::board::Board;
-use crate::config::CrossingsConfig;
+use crate::config::{CrossingsConfig, NetClass};
 use crate::geom::{self, Pt};
 use crate::info::natural_cmp;
 use crate::ipc2221::{area_mm2, K_OUTER};
@@ -116,7 +116,7 @@ fn between(s: &Stick, t: &Stick) -> (f64, Pt) {
 
 /// Stick width of `net`: the default, or the largest of its classes (R2).
 fn width(net: &str, c: &CrossingsConfig) -> f64 {
-    let of = |x: &crate::config::NetClass| {
+    let of = |x: &NetClass| {
         let by_current = x
             .current_a
             .map(|i| area_mm2(K_OUTER, c.delta_t_k, i) / (c.copper_um * 1e-3));
@@ -226,29 +226,31 @@ pub fn direction(key: &str) -> Direction {
 /// Run the tool: JSON results of [`analyse`].
 pub fn run(board: &Board, c: &CrossingsConfig) -> ToolOutput {
     let f = analyse(board, c);
-    let count = |net: Option<&str>, crossing: bool| {
-        let hit = |p: &&Pair| {
-            p.crossing == crossing
-                && net.map_or(true, |n| p.sticks.iter().any(|s| f.sticks[*s].net == n))
-        };
-        f.pairs.iter().filter(hit).count()
-    };
-    let length = |net: Option<&str>| -> f64 {
-        let of = f.sticks.iter().filter(|s| net.map_or(true, |n| s.net == n));
-        of.map(|s| geom::dist(s.a, s.b)).sum()
-    };
+    // Per net: sticks, their length, crossings, collisions.
+    let mut sums: BTreeMap<&str, (usize, f64, usize, usize)> = BTreeMap::new();
+    for s in &f.sticks {
+        let e = sums.entry(&s.net).or_default();
+        e.0 += 1;
+        e.1 += geom::dist(s.a, s.b);
+    }
+    for p in &f.pairs {
+        // The two sticks are of different nets.
+        for k in p.sticks {
+            let e = sums.entry(&f.sticks[k].net).or_default();
+            *(if p.crossing { &mut e.2 } else { &mut e.3 }) += 1;
+        }
+    }
     let mut nets: Vec<(usize, usize, &str, J)> = f
         .nets
         .iter()
         .map(|(net, pads)| {
-            let (x, near) = (count(Some(net), true), count(Some(net), false));
-            let sticks = f.sticks.iter().filter(|s| s.net == *net).count();
+            let (sticks, length, x, near) = sums.get(net.as_str()).copied().unwrap_or_default();
             let row = J::obj([
                 ("name", J::str(net)),
                 ("pads", J::count(*pads)),
                 ("sticks", J::count(sticks)),
                 ("width_mm", J::Num(width(net, c))),
-                ("length_mm", J::Num(length(Some(net)))),
+                ("length_mm", J::Num(length)),
                 ("crossings", J::count(x)),
                 ("collisions", J::count(near)),
             ]);
@@ -274,11 +276,13 @@ pub fn run(board: &Board, c: &CrossingsConfig) -> ToolOutput {
             ])
         })
         .collect();
+    let crossings = f.pairs.iter().filter(|p| p.crossing).count();
+    let total: f64 = f.sticks.iter().map(|s| geom::dist(s.a, s.b)).sum();
     let results = J::obj([
-        ("crossings", J::count(count(None, true))),
-        ("collisions", J::count(count(None, false))),
+        ("crossings", J::count(crossings)),
+        ("collisions", J::count(f.pairs.len() - crossings)),
         ("sticks", J::count(f.sticks.len())),
-        ("total_length_mm", J::Num(length(None))),
+        ("total_length_mm", J::Num(total)),
         ("nets", J::Arr(nets.into_iter().map(|n| n.3).collect())),
         ("worst", J::Arr(worst)),
         (

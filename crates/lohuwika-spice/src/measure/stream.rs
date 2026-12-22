@@ -43,13 +43,13 @@ pub struct Stream {
     /// Columns of node voltages plus one (ground): the first current is at this index.
     nodes: usize,
     items: Vec<Item>,
-    /// Search for divisions by zero, for measurements of an expression.
+    /// Search for divisions by zero, for measurements of an expression with a division.
     zeros: Vec<Option<(Formula, ZeroSearch)>>,
 }
 
 /// The search of [`Stream::zeros`] at its start.
 fn zeros(measures: &[Measure]) -> Vec<Option<(Formula, ZeroSearch)>> {
-    let search = |m: &Measure| m.spec.formula().map(|(f, z)| (f.clone(), z));
+    let search = |m: &Measure| m.spec.dividing().map(|(f, z)| (f.clone(), z));
     measures.iter().map(search).collect()
 }
 

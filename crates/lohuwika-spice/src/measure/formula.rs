@@ -93,6 +93,11 @@ impl Formula {
         Ok(f)
     }
 
+    /// Whether it holds a division: all others never divide by zero.
+    pub(super) fn divides(&self) -> bool {
+        self.ops.contains(&Op::Div)
+    }
+
     fn signal(&mut self, volts: bool, nets: Vec<String>) {
         let c = if volts { 'v' } else { 'i' };
         let text = format!("{c}({})", nets.join(","));

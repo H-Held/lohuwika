@@ -328,15 +328,15 @@ impl Spec {
         out
     }
 
-    /// The expression and the window it is used in.
-    fn formula(&self) -> Option<(&Formula, formula::ZeroSearch)> {
+    /// The expression and the window it is used in, if it can divide by zero.
+    fn dividing(&self) -> Option<(&Formula, formula::ZeroSearch)> {
         let (sig, from, to) = match self {
             Spec::Stat { sig, from, to, .. } => (sig, *from, *to),
             Spec::Find { sig, at } => (sig, *at, *at),
             _ => return None,
         };
         match &sig.probe {
-            Probe::Formula(f) => Some((f, formula::ZeroSearch::new(from, to))),
+            Probe::Formula(f) if f.divides() => Some((f, formula::ZeroSearch::new(from, to))),
             _ => None,
         }
     }
@@ -376,7 +376,7 @@ fn outcome(m: &Measure, computed: Result<(f64, Option<f64>), String>) -> Outcome
 
 /// Value of one measurement and the time it belongs to, or why it is undefined.
 fn compute(spec: &Spec, r: &SimResult) -> Result<(f64, Option<f64>), String> {
-    if let Some((f, mut zero)) = spec.formula() {
+    if let Some((f, mut zero)) = spec.dividing() {
         for s in &r.samples {
             zero.feed(s.time, f.value(|p| value(p, s)).1);
         }
