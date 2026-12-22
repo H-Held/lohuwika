@@ -156,6 +156,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Trace log of the CLI: `detail` is the last `--detail`, a refused `--version x` is recorded as
+  `usage`, `result_bytes` counts the bytes written also with `store_results` (LoHuWiKa#088). (Z)
 - `lohuwika run --cosim`: system texts in the errors E1020 and E1028 are one line; German
   Windows breaks the text of a lost connection into two (LoHuWiKa#244). (Z)
 - `.options method=gear` with step control: the step grows again after a corner of a source;

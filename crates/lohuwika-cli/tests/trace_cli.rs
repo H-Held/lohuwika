@@ -462,3 +462,28 @@ fn trace_equals_form_records_a_run() {
     assert_eq!(recs.len(), 1);
     assert_eq!(recs[0]["tool"], "run");
 }
+
+// 088 C3, C4: `version` and `help` only when they ran.
+#[test]
+fn tool_name_is_the_command_that_ran() {
+    for (args, code, tool) in [
+        (&["--version"][..], 0, "version"),
+        (&["--version", "--json"], 0, "version"),
+        (&["--help"], 0, "help"),
+        (&[], 0, "help"),
+        (&["--version", "x"], 2, "usage"),
+        (&["--version", "--json", "x"], 2, "usage"),
+        (&["--help", "x"], 2, "usage"),
+        (&["--nope"], 2, "usage"),
+        (&["nope"], 2, "nope"),
+    ] {
+        let d = Dir::new("tool");
+        let path = d.s();
+        let r = cli(&[&["--trace", path.as_str()], args].concat());
+        assert_eq!(r.code, code, "{args:?}");
+        let recs = records(d.path());
+        assert_eq!(recs.len(), 1);
+        assert_eq!(recs[0]["tool"], tool, "{args:?}");
+        assert_eq!(recs[0]["result_bytes"], r.out.len(), "{args:?}");
+    }
+}
