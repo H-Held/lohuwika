@@ -1,10 +1,10 @@
 # 227 - Program checksum: 40 MB hashed on every run that builds a key
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (performance, measure first)
 - Task: none
 - Requested by: ticket 191 (found while measuring)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/227-engine-checksum-per-run
 - Merge into: dev
