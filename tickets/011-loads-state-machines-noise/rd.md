@@ -1,10 +1,10 @@
 # 011 - Loads and curves in the engine
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (nonlinear loads in Newton, curves)
 - Task: LIB-02
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/011-loads-state-machines-noise
 - Merge into: dev
