@@ -16,6 +16,7 @@ pub mod dc;
 pub mod field;
 pub mod geom;
 pub mod info;
+pub mod ipc2221;
 pub mod json;
 pub mod mech;
 pub mod png;

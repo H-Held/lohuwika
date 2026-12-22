@@ -75,7 +75,9 @@ pub(crate) fn tool_name(args: &[String]) -> String {
         [] => "help".to_owned(),
         [a, ..] if a == "--help" || a == "-h" => "help".to_owned(),
         [a, ..] if a == "--version" => "version".to_owned(),
-        [a, sub, ..] if (a == "trace" || a == "layout") && !sub.starts_with('-') => {
+        [a, sub, ..]
+            if ["trace", "layout", "calc"].contains(&a.as_str()) && !sub.starts_with('-') =>
+        {
             format!("{a} {sub}")
         }
         [a, ..] => a.clone(),

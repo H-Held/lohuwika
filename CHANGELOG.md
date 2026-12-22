@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika calc`: design calculators without a netlist (LoHuWiKa#069): `trace-width` and `via`
+  (IPC-2221), `divider` (best pair of E12, E24, E96), `rc`, `led`. Values like `4k7`, `100n`.
+  `--json`. Errors E1080 to E1082, exit 2 ([docs/api/calc.md](docs/api/calc.md)). (Y)
 - `lohuwika run --max-ram <size|auto>`: RAM budget of the results (LoHuWiKa#194), e.g. `512M`,
   `8G`; rows above it go packed to the temporary file, output byte-identical. `auto`
   (default) now keeps 60 % of the free room for results (before: free RAM minus 1 GiB); free
@@ -160,6 +163,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   value; the numbers of `hotspots` in `field` are compared too, by position; pads with the
   same number pair in their order. `--detail summary` cuts lists at any depth
   (LoHuWiKa#089). (Z)
+- `--cache`: the time compared with `cache_min_seconds` is the simulation alone. Before, a slow
+  lookup counted too and a short run was stored (LoHuWiKa#228). (Z)
 - `lohuwika run --cosim`: system texts in the errors E1020 and E1028 are one line; German
   Windows breaks the text of a lost connection into two (LoHuWiKa#244). (Z)
 - `.options method=gear` with step control: the step grows again after a corner of a source;
