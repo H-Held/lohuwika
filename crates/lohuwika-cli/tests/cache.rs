@@ -92,6 +92,47 @@ fn second_run_is_a_hit_with_the_same_output() {
     assert_eq!(p.run(&["--no-cache"]).err, "");
 }
 
+/// LoHuWiKa#226 R3: a hit that reads only the saved columns writes what a run without cache
+/// writes: CSV, binary, thinned, one thread, `.save` in the netlist, with a measurement.
+#[test]
+fn hit_with_chosen_columns_has_the_same_output() {
+    let p = Project::new(PROJECT);
+    let file = p.path("out.bin");
+    let cases: [&[&str]; 6] = [
+        &["--save", "v(out)"],
+        &["--save", "v(out)", "--threads", "1"],
+        &["--save", "i(v1)", "--save", "v(in)"],
+        &["--save", "v(out)", "--thin", "1e-3"],
+        &["--save", "v(out)", "--format", "bin", "-o", &file],
+        &["--format", "bin", "--digits", "9", "-o", &file],
+    ];
+    let both = |args: &[&str], meas: &str| {
+        let written = |r: &support::Run| {
+            let bytes = fs::read(&file).unwrap_or_default();
+            let _ = fs::remove_file(&file);
+            (r.out.clone(), bytes)
+        };
+        let run = p.run(args);
+        let fresh = written(&run);
+        let mut cached = args.to_vec();
+        cached.push("--cache");
+        let r = p.run(&cached);
+        assert!(hit(&r.err), "{args:?}: {}", r.err);
+        assert!(r.err.contains(meas), "{args:?}: {}", r.err);
+        assert!(written(&r) == fresh, "{args:?}");
+        assert!(fresh.0.len() + fresh.1.len() > 1000, "{args:?}");
+    };
+    p.run(&["--cache"]);
+    for args in cases {
+        both(args, "");
+    }
+    p.edit("rc.cir", ".tran", ".save v(out)\n.tran");
+    both(&[], "");
+    // The measurement needs a column that is not saved.
+    p.edit("rc.cir", ".tran", ".meas tran top max v(in)\n.tran");
+    both(&[], "top");
+}
+
 /// C2: without the option no folder appears.
 #[test]
 fn no_cache_folder_without_the_option() {

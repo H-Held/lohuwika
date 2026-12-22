@@ -80,7 +80,9 @@ without the start, or use `--cache`: entries keep all rows.
   processes with the same circuit leave one complete entry.
 - Lookup reads only the head of an entry: fixed part, header, key text with its checksum
   (LoHuWiKa#191). The blocks are read and checked once, only for a fitting key, while the rows
-  are loaded. A damaged block of a fitting entry gives W1460 (`--reuse`: the damaged-file
+  are loaded; several blocks at a time (`--threads`). With `--save` or `.save` and without
+  measurements only the saved columns are unpacked, the check still covers every byte
+  (LoHuWiKa#226). A damaged block of a fitting entry gives W1460 (`--reuse`: the damaged-file
   error); an entry with another key gives the miss line (`--reuse`: E1460), also if a block
   of it is damaged.
 - Limit: 2 GB or 10 % of the free disk, the smaller one. The entries used longest ago go first.

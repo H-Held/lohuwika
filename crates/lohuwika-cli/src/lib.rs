@@ -1200,8 +1200,12 @@ fn simulate(
     } else if cosim.config.is_empty() {
         let mut warning = String::new();
         let mut loaded = None;
+        let take = cache::Take {
+            keep: keep.clone().filter(|_| plain),
+            threads: threads.unwrap_or(usize::MAX).min(cores::allowed_cores()),
+        };
         if let (Some(file), Some(key)) = (&written.reuse, &key) {
-            match cache::reuse(file, key) {
+            match cache::reuse(file, key, &take) {
                 Ok(l) => loaded = Some(l),
                 Err((code, text)) => {
                     let _ = if code.starts_with('E') {
@@ -1213,7 +1217,7 @@ fn simulate(
                 }
             }
         } else if let (Some(st), Some(key)) = (&store, &key) {
-            match st.lookup(&path, key, err) {
+            match st.lookup(&path, key, &take, err) {
                 cache::Lookup::Hit(l) => {
                     let _ = writeln!(err, "cache: hit, result of {}", l.date.text());
                     loaded = Some(*l);

@@ -364,17 +364,31 @@ impl Refused {
     }
 }
 
+/// How a stored result is read (LoHuWiKa#226).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Take {
+    /// Only these columns of a row, time first (`--save` without measurements); `None`: all.
+    pub keep: Option<Vec<usize>>,
+    /// Threads that check and unpack; 0 as 1.
+    pub threads: usize,
+}
+
 /// Read `path` if its key is `key`.
-fn load(path: &Path, key: &str) -> Result<Loaded, Refused> {
+fn load(path: &Path, key: &str, take: &Take) -> Result<Loaded, Refused> {
     let damaged = Refused::damaged;
     let file = fs::File::open(path).map_err(damaged)?;
     let length = file.metadata().map_err(damaged)?.len();
-    load_from(io::BufReader::new(file), length, key)
+    load_from(io::BufReader::new(file), length, key, take)
 }
 
 /// Read the table file `input` of `length` bytes if its key is `key`. The key is compared from
 /// the head alone; the blocks are read and checked once, only for a fitting key (LoHuWiKa#191).
-fn load_from<R: io::Read + io::Seek>(input: R, length: u64, key: &str) -> Result<Loaded, Refused> {
+fn load_from<R: io::Read + io::Seek>(
+    input: R,
+    length: u64,
+    key: &str,
+    take: &Take,
+) -> Result<Loaded, Refused> {
     let damaged = Refused::damaged;
     let table = AnyTable::open_head(input, length).map_err(damaged)?;
     let Some(extra) = table.extra() else {
@@ -441,7 +455,10 @@ fn load_from<R: io::Read + io::Seek>(input: R, length: u64, key: &str) -> Result
     // The few reasons of the general solver are texts of the engine: one leak per run.
     t.fallback = text("fallback").map(|f| &*Box::leak(f.into_boxed_str()));
     t.fast = meta["fast"].as_u64().and_then(|v| u8::try_from(v).ok());
-    packed.rows(&mut |r| t.push_row(r)).map_err(damaged)?;
+    t.keep_columns(take.keep.clone());
+    packed
+        .rows(take.keep.as_deref(), take.threads, &mut |r| t.push_kept(r))
+        .map_err(damaged)?;
     t.room()
         .map_err(|e| Refused::Damaged(e.message().to_owned()))?;
     Ok(Loaded {
@@ -501,8 +518,8 @@ pub(crate) fn key_for_file(output: &Output, table: &Table, start: f64) -> bool {
 }
 
 /// Lines of `run --reuse`: the result of `file`, or the error of R2.
-pub(crate) fn reuse(file: &str, key: &str) -> Result<Loaded, (String, String)> {
-    match load(Path::new(file), key) {
+pub(crate) fn reuse(file: &str, key: &str, take: &Take) -> Result<Loaded, (String, String)> {
+    match load(Path::new(file), key, take) {
         Ok(l) => Ok(l),
         Err(Refused::Changed(line)) => Err((
             "E1460".to_owned(),
@@ -545,10 +562,16 @@ pub(crate) enum Lookup {
 
 impl Store {
     /// Look for the result of `key`. Damaged entries are deleted (W1460).
-    pub(crate) fn lookup(&self, netlist: &str, key: &str, err: &mut dyn Write) -> Lookup {
+    pub(crate) fn lookup(
+        &self,
+        netlist: &str,
+        key: &str,
+        take: &Take,
+        err: &mut dyn Write,
+    ) -> Lookup {
         let path = self.dir.join((self.name)(netlist, key));
         if path.exists() {
-            match load(&path, key) {
+            match load(&path, key, take) {
                 Ok(l) => {
                     // The last use decides which entries go first (R7).
                     let _ = fs::File::options()
@@ -582,7 +605,7 @@ impl Store {
             .filter(|e| e.file_name().to_string_lossy().ends_with(".bin"))
             .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
             .max()?;
-        match load(&newest.1, key) {
+        match load(&newest.1, key, &Take::default()) {
             Err(Refused::Changed(line)) => Some(format!("cache: miss, changed: {line}")),
             _ => None,
         }
@@ -965,7 +988,7 @@ mod tests {
             inner: io::Cursor::new(bytes),
             read: 0,
         };
-        let loaded = load_from(&mut input, bytes.len() as u64, key);
+        let loaded = load_from(&mut input, bytes.len() as u64, key, &Take::default());
         (input.read, loaded)
     }
 
@@ -1037,22 +1060,22 @@ mod tests {
         let mut sink = Vec::new();
         let one = Duration::from_secs(1);
         assert!(store.store("x.cir", "key one", &table(1.0), "", one, &mut sink));
-        let Lookup::Hit(hit) = store.lookup("x.cir", "key one", &mut sink) else {
+        let Lookup::Hit(hit) = store.lookup("x.cir", "key one", &Take::default(), &mut sink) else {
             panic!("hit expected");
         };
         assert_eq!(hit.table.rows().nth(2).expect("row")[1], 1.0);
         // Same name, other key: a miss, the entry of circuit one stays until replaced.
         assert!(matches!(
-            store.lookup("y.cir", "key two", &mut sink),
+            store.lookup("y.cir", "key two", &Take::default(), &mut sink),
             Lookup::Miss(None)
         ));
         assert!(store.store("y.cir", "key two", &table(2.0), "", one, &mut sink));
-        let Lookup::Hit(hit) = store.lookup("y.cir", "key two", &mut sink) else {
+        let Lookup::Hit(hit) = store.lookup("y.cir", "key two", &Take::default(), &mut sink) else {
             panic!("hit expected");
         };
         assert_eq!(hit.table.rows().nth(2).expect("row")[1], 2.0);
         assert!(matches!(
-            store.lookup("x.cir", "key one", &mut sink),
+            store.lookup("x.cir", "key one", &Take::default(), &mut sink),
             Lookup::Miss(_)
         ));
         assert!(sink.is_empty(), "{}", String::from_utf8_lossy(&sink));
