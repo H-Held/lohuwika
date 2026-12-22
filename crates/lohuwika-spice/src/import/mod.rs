@@ -89,6 +89,8 @@ pub struct Simulation {
     /// `.meas tran` lines with their `.check` limits, in netlist order (LoHuWiKa#054); see
     /// [`crate::measure::evaluate`].
     pub measures: Vec<crate::measure::Measure>,
+    /// `.fft` lines in netlist order (LoHuWiKa#060).
+    pub ffts: Vec<crate::measure::Fft>,
     /// The netlist has `.op`: DC operating point wanted (LoHuWiKa#061).
     pub op: bool,
     /// The netlist has `.tran`. Without it (only with `.op`) `settings` holds the defaults
@@ -152,6 +154,7 @@ pub(crate) fn build(
             warnings: Vec::new(),
             notices: Vec::new(),
             measures: Vec::new(),
+            ffts: Vec::new(),
             op: false,
             transient: false,
             parts: None,

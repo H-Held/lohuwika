@@ -1,10 +1,10 @@
 # 202 - Fast mode: oscillators and resonators do not drift
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (measure first)
 - Task: none
 - Requested by: Dennis (2026-12-18, performance order: resources, recording, parallel runs)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/202-fast-mode-oscillator-drift
 - Merge into: dev

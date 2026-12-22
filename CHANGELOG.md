@@ -10,6 +10,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika calc wire`, `awg`, `shunt`, `ripple`, `decap`: cable cross-section by voltage drop, AWG
   conversion, shunt, ripple of a buck converter, decoupling. New errors E1390, E1391, E1392
   (LoHuWiKa#111). (Y)
+- `.fft <signal>`: spectrum of a transient result with THD, SNR, SINAD, SFDR and ENOB, and the same
+  figures as `.meas tran <name> thd|snr|sinad|sfdr|enob`. `run --fft-out <file>`: the spectrum as
+  CSV ([docs/api/fft.md](docs/api/fft.md)). New errors E1005, E1030, E1031, E1032. New in the
+  crates: `lohuwika_math::fft`, `measure::{Fft, Spectrum, Bin}`, `Simulation::ffts`
+  (LoHuWiKa#060). (Y)
 - `docs/TEST_PAIRS.md`: positive and negative test of every feature, command, option and code,
   checked in every test run (LoHuWiKa#003). (Z)
 - `lohuwika layout crossings`: crossings and near-collisions of straight connections between the
@@ -177,6 +182,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Trace log: the home path before a full stop (`cannot open /home/al.`) is shortened to `~` too
+  (LoHuWiKa#249). (Z)
 - Trace log of the CLI: `detail` is the last `--detail`, a refused `--version x` is recorded as
   `usage`, `result_bytes` counts the bytes written also with `store_results` (LoHuWiKa#088). (Z)
 - Trace log: texts starting with `Authorization` are redacted (before: never); the home path is

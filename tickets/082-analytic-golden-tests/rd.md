@@ -1,10 +1,10 @@
 # 082 - Golden tests from exact Laplace solutions
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (formulas, tolerance per step size, test data)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/082-analytic-golden
 - Merge into: dev

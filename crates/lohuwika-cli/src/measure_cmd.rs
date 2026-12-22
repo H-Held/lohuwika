@@ -210,7 +210,7 @@ pub(crate) fn report_tolerance(
 
 /// Rows as a table: each column as wide as its widest cell, cells joined by ` | `, no
 /// spaces at the end of a line.
-fn write_table<const N: usize>(rows: &[[String; N]], err: &mut dyn Write) {
+pub(crate) fn write_table<const N: usize>(rows: &[[String; N]], err: &mut dyn Write) {
     let mut width = [0usize; N];
     for r in rows {
         for (w, cell) in width.iter_mut().zip(r) {
