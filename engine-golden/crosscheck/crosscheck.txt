@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# LoHuWiKa#214: written by crosscheck.py, do not edit. Format and formulas: README.md.
+limit abs_v 1e-09
+limit event_steps 1
+limit skip_steps 2
+limit wrong_factor 1.001
+
+case models_switch 1e-07 trap
+phase OUT 0.0 9.99000999000999 0.0 0.0
+phase OUT 6e-05 0.00999000999000999 0.0 0.0
+phase OUT 0.00016 9.99000999000999 0.0 0.0
+
+case models_switch_timing_fixed 1e-05 trap
+phase o 0.0 9.99999000001e-07 0.0 0.0
+phase o 0.0005137 0.999999000001 0.0 0.0
+
+case models_gate_driver_load 1e-09 be
+phase OUT 0.0 0.0 0.0 0.0
+phase OUT 1.0204848484848485e-06 6.0 0.0 0.0
+phase OUT 6.041515151515151e-06 0.0 0.0 0.0
+
+case models_gate_driver_gate 1e-09 be
+phase G 0.0 0.0 0.0 0.0
+phase G 1.0204848484848485e-06 12.0 -12.0 4.4e-08
+phase G 6.041515151515151e-06 0.0 12.0 4.4e-08
+phase OUT 0.0 0.0 0.0 0.0
+phase OUT 1.0204848484848485e-06 12.0 -3.8181818181818183 4.4e-08
+phase OUT 6.041515151515151e-06 0.0 3.8181818181818183 4.4e-08
