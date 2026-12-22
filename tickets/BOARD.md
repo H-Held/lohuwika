@@ -105,6 +105,7 @@ counts.
 | 242 | [Read-only KiCad project import: schematic to netlist](242-kicad-project-import/rd.md) | ready | expert | - | dev | none |
 | 243 | [Protocol: analog outputs (DAC) and touch inputs](243-protocol-dac-touch/rd.md) | ready | hard | - | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
+| 248 | [Cleanup after 169, 170, 087, 088, 089, 220, 068, 224, 035, 160](248-cleanup/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
