@@ -122,7 +122,6 @@ counts.
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
 | 242 | [Read-only KiCad project import: schematic to netlist](242-kicad-project-import/rd.md) | ready | expert | - | dev | none |
 | 243 | [Protocol: analog outputs (DAC) and touch inputs](243-protocol-dac-touch/rd.md) | ready | hard | - | dev | none |
-| 244 | [Bug: E1028 text has two lines on German Windows](244-cosim-error-one-line/rd.md) | in-progress | easy | H-Held | dev | none |
 
 ## Releases
 
@@ -205,7 +204,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 019: needs 018.
 - 022, 023, 024: need 021.
 - 025: needs 021 and 242.
-- 242 to 244: found by the ticket review (Henry, 2026-12-22). 242: KiCad import (INT-01). 243: DAC and touch for emu#074. 244: two-line E1028 on German Windows.
+- 242 to 244: found by the ticket review (Henry, 2026-12-22). 242: KiCad import (INT-01). 243: DAC and touch for emu#074. 244 done: two-line E1028 on German Windows.
 - 026: needs 021. 027: needs 022, 026 and 241. 028: needs 021 and
   eda#002.
 - 034: needs 033. 038: needs 229 and 037.
