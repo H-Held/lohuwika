@@ -1,10 +1,10 @@
 # 247 - Cleanup after 214, 215, 069, 228, 090, 093, 075
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (review and refactor of 7 tickets, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/247-cleanup
 - Merge into: dev

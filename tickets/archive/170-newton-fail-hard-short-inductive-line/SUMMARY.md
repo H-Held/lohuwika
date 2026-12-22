@@ -1,10 +1,9 @@
-# 170 - Progress
+# 170 - Summary
 
-Updated: 2026-12-22 12:05 UTC
-
-## State
-
-Done, waits for the full run and the merge (after 169).
+- Result: both netlists run with default settings, also with half the maximum step.
+- Merged into: dev
+- Version impact: Z
+- Last complete progress: commit `84276f2`, `tickets/170-newton-fail-hard-short-inductive-line/PROGRESS.md`
 
 ## Cause
 
@@ -17,7 +16,7 @@ Two causes, one after the other:
    charge of the diode D01 at 233 A is a capacitance of about 1e-4 F; divided by the step this is about
    1e11 S, and the last bit of 24 V times that is milliamperes. Every step cut makes it worse.
 
-## Decisions and assumptions
+## Decisions
 
 | When | What | Why |
 |---|---|---|
@@ -43,12 +42,13 @@ Two causes, one after the other:
 | `cargo test --release -p lohuwika-core` | 400 passed; 0 failed; 2 ignored |
 | `cargo test --release -p lohuwika-cli --test short_on_line --test newton_last_attempt` | 4 passed, 3 passed; 0 failed |
 | `cargo clippy -p lohuwika-core -p lohuwika-cli --all-targets -- -D warnings` | no findings |
+| full local run after the merge of `dev` (release, no LTO, without the 4 browser tests, which CI runs) | 1875 passed 0 failed 16 ignored |
 
 ## Test changes
 
-None.
+None. New tests only.
 
-## Open problems
+## Open points
 
 - At 69.1 us `v(drain)` goes to -564 V for 0.1 ns, in the old engine too (byte-identical): the diode model
   drops its stored charge at once and 25 A go through the 22 Ohm across `Lstr`. Not part of this ticket.

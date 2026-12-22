@@ -63,6 +63,43 @@ Function names for search: `max`, `min`, `avg`, `rms`, `pp`, `integ`, `find`,
   either way; `n` from 1.
 - Values use the SI suffixes of other netlist values (`2m`, `4.5`, `1meg`).
 
+## Expressions
+
+LoHuWiKa#220. `max`, `min`, `avg`, `rms`, `pp`, `integ` and `find` take an expression in braces
+instead of a signal: power, energy, efficiency.
+
+```spice
+* RC low-pass: loss in R1
+V1 in 0 pulse(0 5 1u 1u 1u 1 2)
+R1 in out 1k
+C1 out 0 10n
+.tran 0.1u 200u
+.meas tran p_max max {v(in,out)*i(r1)}
+.meas tran e_r1 integ {v(in,out)*i(r1)}
+.meas tran r_dc avg {v(in,out)/i(r1)} from=3u to=20u
+.end
+```
+
+```text
+$ lohuwika run rc.cir -o rc.csv
+name  | value       | unit | min | max | result
+p_max | 0.02264     | W    | -   | -   | -
+e_r1  | 1.20963e-07 | W*s  | -   | -   | -
+r_dc  | 1000        | Ohm  | -   | -   | -
+```
+
+- Allowed: `v(<net>)`, `v(<a>,<b>)`, `i(<element>)`, numbers, parameters of `.param`,
+  `+ - * / ^`, `abs(x)`, `sqrt(x)`, parentheses. Others: E1002. `x^y` is `|x|^y`, as in B
+  sources. At least one signal.
+- The expression is computed at the accepted time points; between them the curve is a straight
+  line, as for a signal. So `integ` is the trapezoidal integral of the product.
+- Unit: `V`, `A`, `W`, `Ohm` (with `integ`: `W*s` and so on), else `-`, also for a sum of
+  different units.
+- Division by zero at a time point the window uses (the points next to its ends included):
+  E0530, no table, exit 1. Choose `from` and `to` so that the divisor is not 0. With `--mc` and
+  `--wc` such a run counts as undefined.
+- `trig`/`targ`, `duty`, `i_step`, `i_peak` take only a signal.
+
 ## `.check`
 
 `.check <name> [min=<v>] [max=<v>]`: limits on the measurement `<name>`. At
@@ -122,6 +159,7 @@ Netlist errors stop before the simulation; format
 
 | Code | Text |
 |---|---|
+| E0530 | `error E0530: .meas <name>: division by zero at t=<s>`; with `.step`: `error E0530: step <k>: .meas ...` (after the run, exit 1, no table) |
 | E1000 | `.meas <name>: unknown signal '<signal>'` |
 | E1001 | `error E1001: <n> of <m> checks failed` (last line, exit 3) |
 | E1002 | `.meas <name>: <reason> (line <n>)` or `.check <name>: <reason> (line <n>)`; reasons e.g. `empty window`, `unknown function '<f>'`, `needs min=<v> or max=<v>`, `min above max`, `checked twice (lines <a>, <b>)` |
