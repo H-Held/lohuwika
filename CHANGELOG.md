@@ -59,6 +59,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- Cleanup after 169, 170, 087, 088, 089, 220, 068, 224, 035, 160: no change in results. Faster:
+  `layout crossings` with 4000 pads 14.992 s to 0.545 s, `layout dc --ipc-check` with 60 nets
+  0.578 s to 0.264 s, `.meas` expressions without a division (LoHuWiKa#248). (Z)
 - `lohuwika run --cache`: lookup reads only the head of an entry; blocks are checked once, on
   a hit, while the rows load. Miss with `cache: miss, changed:` line against a 1 GB entry
   1.552 s to 0.068 s; hit unchanged. A file with another key and a damaged block now gives
@@ -176,6 +179,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Trace log: the home path before a full stop (`cannot open /home/al.`) is shortened to `~` too
+  (LoHuWiKa#249). (Z)
 - Trace log of the CLI: `detail` is the last `--detail`, a refused `--version x` is recorded as
   `usage`, `result_bytes` counts the bytes written also with `store_results` (LoHuWiKa#088). (Z)
 - Trace log: texts starting with `Authorization` are redacted (before: never); the home path is

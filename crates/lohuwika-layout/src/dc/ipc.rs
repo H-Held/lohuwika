@@ -106,11 +106,12 @@ fn current(
 /// temperature `t_c`, as in [`super::run`].
 pub fn check(board: &Board, s: &Solution, delta_t: f64, t_c: f64) -> (Vec<Checked>, usize) {
     let g = &s.grid;
-    let solved = |net: u32| {
-        let known = |c: usize| s.cell_net[c] == net && !s.voltage[c].is_nan();
-        (0..g.cells()).any(known)
-    };
-    let nets: Vec<bool> = (0..s.nets.len()).map(|n| solved(n as u32)).collect();
+    let mut nets = vec![false; s.nets.len()];
+    for (net, v) in s.cell_net.iter().zip(&s.voltage) {
+        if let (Some(known), false) = (nets.get_mut(*net as usize), v.is_nan()) {
+            *known = true;
+        }
+    }
     let mut out = Vec::new();
     let mut covered = 0;
     let one = |t: &Track| -> Option<Option<Checked>> {
