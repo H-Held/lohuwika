@@ -95,7 +95,7 @@ counts.
 | 259 | [HTML report shows a folder named in a message itself](259-html-report-folder-itself/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 260 | [Part limits: false violations at 0 and in unused branches, `.dc` checks no curve range](260-false-part-limits/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 261 | [Nested `round`, `asin`, `acos`, `atan2` in part files take exponential time](261-nested-functions-time/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 262 | [`.dc` with a parameter: bound of a `.check` and equal names](262-dc-sweep-check-bounds/rd.md) | ready | easy | - | dev | none |
+| 262 | [`.dc` with a parameter: bound of a `.check` and equal names](262-dc-sweep-check-bounds/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 263 | [Currents of pins are slow with many diodes](263-pin-current-speed/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
