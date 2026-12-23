@@ -188,7 +188,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `mech modal --modes` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c10_modes_zero_is_e1331_exit_2` |
 | `mech modal --config` | `layout/mech::c5_fixed_holes_give_a_higher_first_frequency_than_pinned` | `layout/mech::invalid_config_is_e1334` |
 | `mech modal --json` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c9_schema_check_finds_a_broken_document` |
-| `mech modal --png-dir` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c14_image_that_cannot_be_written_is_e1333_and_no_json` |
+| `mech modal --png-dir` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c14_image_that_cannot_be_written_is_e1333_and_no_json` `cli/mech_cli::an_image_never_replaces_the_config_or_the_board` `cli/mech_cli::an_image_and_the_json_are_two_files` |
 | `route --out` | `route/route::c1_c6_small_board_routes_completely_and_input_stays` | `route/route::c14_out_equal_to_input_is_refused` |
 | `route --threads` | `route/route::c9_result_does_not_depend_on_threads` | `cli/route_cli::usage_errors` |
 | `route --grid` | `route/route::c1_c6_small_board_routes_completely_and_input_stays` | `route/route::c11_grid_limits` |

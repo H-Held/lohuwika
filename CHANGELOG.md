@@ -406,6 +406,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika mech modal --png-dir`: an image never replaces the board, the config or the file of `--json`. Such a call
+  is a usage error (exit 2) and writes nothing. All commands now also see that two outputs are one file in a folder
+  that is not there yet ([docs/api/mech.md](docs/api/mech.md#exit-codes-and-errors), LoHuWiKa#320). (Z)
 - `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
   before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
   without a question. A part from outside of its library gets the place `<library>/external/<part id>/`

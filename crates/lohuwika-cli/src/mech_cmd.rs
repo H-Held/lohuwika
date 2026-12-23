@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use lohuwika_layout::mech::config::{DEFAULT_NAME, OLD_DEFAULT_NAME};
-use lohuwika_layout::mech::{modal, ModalOptions, MAX_MODES};
+use lohuwika_layout::mech::{image_name, modal, ModalOptions, MAX_MODES};
 
 use crate::outputs::Files;
 use crate::usage_error;
@@ -51,7 +51,7 @@ pub(crate) fn mech_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
         return usage_error(err, &format!("unknown mech tool '{tool}' (tools: modal)"));
     }
     opts.board = PathBuf::from(board);
-    let files = Files::default()
+    let mut files = Files::default()
         .output("--json", opts.json.clone().unwrap_or_default())
         .input("the board", &opts.board)
         .config(
@@ -59,6 +59,13 @@ pub(crate) fn mech_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
             &opts.board,
             [DEFAULT_NAME, OLD_DEFAULT_NAME],
         );
+    if let Some(dir) = &opts.png_dir {
+        // Another number of modes is E1331.
+        let modes = usize::try_from(opts.modes).map_or(0, |n| n.min(MAX_MODES));
+        for k in 1..=modes {
+            files = files.output("--png-dir", dir.join(image_name(k)));
+        }
+    }
     if let Some(text) = files.clash() {
         return usage_error(err, &text);
     }
