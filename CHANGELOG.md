@@ -293,6 +293,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   the load there; tracks on the back of a shunt with plated holes give the same result as on the front; `--suggest`
   no longer proposes two net ties on the same pad ([docs/layout/kelvin.md](docs/layout/kelvin.md),
   LoHuWiKa#258). (Z)
+- `--report html`: a message about a folder of the command line itself, for example `--library` without
+  `library.toml`, no longer shows its whole path ([docs/api/report.md](docs/api/report.md), LoHuWiKa#259). (Z)
 - Co-simulation: an endpoint with `checkpoint` that answers a late UART byte keeps the right byte, and a
   short answer time no longer gives thousands of windows. Without `checkpoint` the notice
   `UART byte sent before an output event changed its frame` also comes when the frame is bad or gone at

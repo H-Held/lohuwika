@@ -187,7 +187,14 @@ impl Folders {
     }
 }
 
-/// `text` with every path below `folder` starting at `shown` instead. `/` and `\` are the same.
+/// A path in a text ends before `rest`. A dot belongs to it only if the name goes on after it.
+fn ends_path(rest: &str) -> bool {
+    let part = |c: char| c.is_alphanumeric() || "_-~".contains(c);
+    !rest.trim_start_matches('.').starts_with(part)
+}
+
+/// `text` with `folder` and every path below it starting at `shown` instead; the folder itself is
+/// `.` if `shown` is empty. `/` and `\` are the same.
 fn without_folder(text: &str, folder: &str, shown: &str) -> String {
     let separator = |c: char| c == '/' || c == '\\';
     let same = |a: u8, b: u8| a == b || (separator(a.into()) && separator(b.into()));
@@ -211,6 +218,13 @@ fn without_folder(text: &str, folder: &str, shown: &str) -> String {
                 out.push_str(shown);
                 rest = if shown.is_empty() { &after[1..] } else { after };
                 last = Some('/');
+                continue;
+            }
+            // The folder itself (LoHuWiKa#259). A name without separator may be any word.
+            if folder.contains(separator) && ends_path(after) {
+                out.push_str(if shown.is_empty() { "." } else { shown });
+                rest = after;
+                last = Some('.');
                 continue;
             }
         }
@@ -603,5 +617,44 @@ impl Write for Tee<'_> {
 
     fn flush(&mut self) -> io::Result<()> {
         self.err.flush()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_folder;
+
+    #[test]
+    fn the_folder_itself_is_shortened() {
+        for (text, want) in [
+            ("/home/me/lib", "lib"),
+            ("/home/me/lib: no library.toml", "lib: no library.toml"),
+            (
+                "in '/home/me/lib' and \"/home/me/lib\"",
+                "in 'lib' and \"lib\"",
+            ),
+            ("not in /home/me/lib.", "not in lib."),
+            ("\\home\\me\\lib (E1)", "lib (E1)"),
+            ("/home/me/lib/a.toml", "lib/a.toml"),
+        ] {
+            assert_eq!(without_folder(text, "/home/me/lib", "lib"), want);
+        }
+        assert_eq!(without_folder("/a/net: x", "/a/net", ""), ".: x");
+    }
+
+    #[test]
+    fn other_folders_and_words_stay() {
+        for text in [
+            "/home/me/lib2: x",
+            "/home/me/lib-old",
+            "/home/me/lib.old/a",
+            "/home/me/lib_x",
+            "/mnt/home/me/lib",
+        ] {
+            assert_eq!(without_folder(text, "/home/me/lib", "lib"), text);
+        }
+        // A netlist `out/n.cir`: the word is no path.
+        assert_eq!(without_folder("net 'out'", "out", ""), "net 'out'");
+        assert_eq!(without_folder("out/a.cir", "out", ""), "a.cir");
     }
 }

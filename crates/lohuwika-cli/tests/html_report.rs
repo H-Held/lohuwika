@@ -246,7 +246,7 @@ fn messages_show_no_local_folder() {
         .to_string_lossy()
         .trim_end_matches(['/', '\\'])
         .to_owned();
-    for sub in ["net/sub", "away", "lib/parts"] {
+    for sub in ["net/sub", "away", "lib/parts", "none"] {
         std::fs::create_dir_all(s.path(sub)).expect("folder");
     }
     let broken = "* one\n* two\nR1 a 0 abc\n";
@@ -258,6 +258,7 @@ fn messages_show_no_local_folder() {
         "format_version = \"0.2\"\n[library]\nname = 5\n",
     );
     let library = format!("{root}/lib");
+    let empty = format!("{root}/none");
     for (body, more, want) in [
         (".include inc.lib", &[][..], "<li>E1012: inc.lib:3: "),
         (".include sub/inc.lib", &[], "<li>E1012: sub/inc.lib:3: "),
@@ -270,6 +271,12 @@ fn messages_show_no_local_folder() {
             "R1 a 0 1",
             &["--library", library.as_str()],
             ": lib/library.toml:",
+        ),
+        // LoHuWiKa#259: the folder itself.
+        (
+            "R1 a 0 1",
+            &["--library", empty.as_str()],
+            "<li>E0207: none: no library.toml<",
         ),
     ] {
         let net = s.write("net/n.cir", &format!("t\n{body}\n.tran 1u 1m\n.end\n"));

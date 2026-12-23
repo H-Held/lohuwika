@@ -150,7 +150,8 @@ lohuwika run buck.cir -o buck.csv --report html buck.html --report-signals "v(ou
 - `--window` limits the plots too. `--save` and `--record checks` only change the CSV; the run then
   keeps every signal in memory. `--record none`, `.op` alone and a failed run have no curves.
 - Paths: messages name files in the folder of the netlist without this folder, files of a `--library`
-  folder with its last part only, any other file below the home folder with `~`. Other absolute paths
+  folder with its last part only, any other file below the home folder with `~`. The same holds for these
+  folders themselves; the folder of the netlist is `.`. Other absolute paths
   and the netlist text are not changed: look at them before you share the page.
 
 ## Codes
