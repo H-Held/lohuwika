@@ -398,6 +398,16 @@ pub fn solve(
     dc: &DcConfig,
     temperature: Option<&[f64]>,
 ) -> Result<Solution, LayoutError> {
+    solve_until(board, dc, temperature, &|| false)
+}
+
+/// As [`solve`]. The solver ends early with E0902 as soon as `stop` says so.
+pub fn solve_until(
+    board: &Board,
+    dc: &DcConfig,
+    temperature: Option<&[f64]>,
+    stop: &dyn Fn() -> bool,
+) -> Result<Solution, LayoutError> {
     if dc.sources.is_empty() {
         return Err(setup(
             "dc needs at least one [[dc_source]] in the config".to_owned(),
@@ -678,7 +688,7 @@ pub fn solve(
         }
     }
     let a = solver::Csr::from_edges(count, &links, ground);
-    let res = solver::cg(&a, &rhs, TOLERANCE, FLOOR, dc.max_iterations);
+    let res = solver::cg_until(&a, &rhs, (TOLERANCE, FLOOR), dc.max_iterations, stop);
     if !res.converged {
         return Err(LayoutError::input(
             "E0902",
