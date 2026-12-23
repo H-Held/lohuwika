@@ -129,7 +129,7 @@ need no task. V28c was replaced by V39.
 | LIB-03 | Pin-pair limits and derating in the part format | 1 | in progress | - | V30a |
 | LIB-04 | Connector and cable part kinds | 1 | open | - | V38, V39 |
 | LIB-05 | Generic loads: lamp, pump, hub/PMSM/induction motors, solenoid, heater (lamp, LED and potentiometer done by 234; relay and push button done by 015) | 2 | in progress | LIB-01, LIB-02 | catalogue plan |
-| LIB-06 | Generic sources and storage: batteries by chemistry, supercapacitor, solar panel, wind turbine, hub generator, mains, lab supply (lab supply done by 235) | 2 | in progress | LIB-01, LIB-02 | catalogue plan |
+| LIB-06 | Generic sources and storage: batteries by chemistry, supercapacitor, solar panel, wind turbine, hub generator, mains, lab supply (lab supply done by 235; solar panel done by 236) | 2 | in progress | LIB-01, LIB-02 | catalogue plan |
 | LIB-07 | Interference sources: surge, ESD, fast transients; external magnetic field sources | 2 | open | LIB-02 (fields: INT-04) | catalogue plan |
 | LIB-08 | Stimulus modes for driving quantities and shipped profiles | 2 | done | LIB-01 | catalogue plan |
 | LIB-09 | Parameter fit from measurements (`lohuwika fit`), measured profiles for real parts | 2 | open | LIB-08 | Henry 2026-12-03, ticket 013 |
