@@ -1,8 +1,8 @@
-# 260 - Progress
+# 260 - Summary
 
 - Result: no false violation at a limit of 0 or for a curve in a branch that is not used; `.dc` reports a curve
   used outside of its data.
-- State: done, waits for the full run and the merge
+- Merged into: `dev`
 - Version impact: Z
 
 ## Decisions
@@ -15,9 +15,10 @@
 
 ## Tests
 
+- 2442 passed 0 failed 16 ignored (batch of 254 258 259 260 261)
 - `a_limit_of_zero_has_a_tolerance`, `strict_curve_counts_only_in_the_used_branch`, `dc_sweep_beyond_the_data_of_a_strict_curve`,
   `dc_sweep_beyond_the_data_with_warn_and_off`. The wrong results before are in the report of
-  [cleanup 254](../../docs/reviews/2026-12-23-254-cleanup.md).
+  [cleanup 254](../../../docs/reviews/2026-12-23-254-cleanup.md).
 
 ## Test changes
 
