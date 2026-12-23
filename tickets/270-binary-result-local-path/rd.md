@@ -1,10 +1,10 @@
 # 270 - Binary result file holds the full local path of the netlist
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy
 - Task: none
 - Requested by: cleanup 264
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/270-binary-result-local-path
 - Merge into: dev
