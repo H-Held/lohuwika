@@ -1,10 +1,10 @@
 # 267 - `--record on-fail` does not keep `--max-ram`
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: cleanup 264
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/267-on-fail-memory-limit
 - Merge into: dev

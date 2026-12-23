@@ -33,7 +33,6 @@ counts.
 | 066 | [Noise analysis `.noise`](066-noise-analysis/rd.md) | blocked | expert | - | dev | 065 (AC solver on `dev`) |
 | 067 | [Pole-zero analysis `.pz`](067-pole-zero/rd.md) | blocked | expert | - | dev | 065 (small-signal stamps on `dev`) |
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
-| 079 | [Vector fitting: rational models from frequency data](079-vector-fitting/rd.md) | in-progress | expert | dennisclaude1 | dev | 078 (Laplace source on `dev`, carries the result) |
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
 | 081 | [Exact time steps for linear subcircuits (matrix exponential), measure first](081-exact-linear-steps/rd.md) | ready | expert | - | dev | none |
 | 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | ready | expert | - | dev | none |
@@ -67,10 +66,8 @@ counts.
 | 240 | [Autorouter post steps: stitching, zone vias, shield, via pullback](240-autorouter-post-steps/rd.md) | ready | hard | - | dev | none (107 done: `lohuwika route` core on `dev`) |
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
 | 242 | [Read-only KiCad project import: schematic to netlist](242-kicad-project-import/rd.md) | ready | expert | - | dev | none |
-| 243 | [Protocol: analog outputs (DAC) and touch inputs](243-protocol-dac-touch/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 252 | [Bug: Newton fails in a mains rectifier with an inductor and default diodes](252-newton-fail-mains-rectifier/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 267 | [`--record on-fail` does not keep `--max-ram`](267-on-fail-memory-limit/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 278 | [Cleanup after 262 to 277 (19 tickets)](278-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
@@ -175,6 +172,9 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 272 done 2026-12-23: message and docs name 33.4 ns.
 - 268 done 2026-12-23: names of the measurements come from the `.meas` lines, not from run 1; `yield` is 0 when no run can be built.
 - 274 done 2026-12-23: the means stay as given; E0211 when `rise_time` is not shorter than burst and gap.
+- 267 done 2026-12-23: rows of passed runs count for the budget, also with `pre-post`.
+- 243 done 2026-12-23: capabilities `dac` and `touch`, message `analog`, protocol version stays 0; emu#074 can start, an endpoint lists the modes only when the engine offers them.
+- 079 done 2026-12-23: `lohuwika fit rational`; one `laplace=` source per pole in series; `--passive` checked on a grid, no proof; docs/api/fit-rational.md. The `.ac` part of C4 waits for 065.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -320,3 +320,4 @@ Entries stay after archiving.
 - TC-034-1, TC-034-2: message texts name the new layout tool `decoupling`
 - TC-229-1, TC-229-2: parts with a state machine must pass, no `SKIP` line
 - TC-272-1: message text E1353 names 3.34e-8 s, 1 / 30 MHz rounded up
+- TC-243-1, TC-243-2: message lists name the new modes and the 15th message

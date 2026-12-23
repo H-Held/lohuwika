@@ -51,4 +51,5 @@ G<name> <out+> <out-> <in+> <in-> laplace=<H(s)>     current from out+ through t
 - Fewer than four nets: `<element>: laplace needs four nets: <out+> <out-> <in+> <in-> laplace=<expr>`.
 - AC analysis comes with LoHuWiKa#065.
 
-Import from LTspice schematics: [import-asc.md](import-asc.md).
+Import from LTspice schematics: [import-asc.md](import-asc.md). H(s) from measured data:
+[fit-rational.md](fit-rational.md).

@@ -27,6 +27,7 @@ mod csv;
 mod dc_cmd;
 mod emi_cmd;
 mod fft_cmd;
+mod fit_cmd;
 mod html_report;
 mod import_cmd;
 mod interrupt;
@@ -150,6 +151,9 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika emi <result> --probe <node> [options]
                                    conducted emissions of a finished run (run -o) from
                                    150 kHz to 30 MHz against limit lines (docs/api/emi.md)
+  lohuwika fit rational <data.csv> --order <n> [-o <model.cir>] [options]
+                                   impedance or transfer curve over the frequency as a
+                                   subcircuit for .tran (docs/api/fit-rational.md)
   lohuwika trace stats <file|dir> [--json] [--html <file>]
                                    calls, answer sizes, times and errors per tool
   lohuwika trace compare <old> <new> [--json] [--html <file>] [--fail-above <percent>]
@@ -341,6 +345,17 @@ Options of emi (docs/api/emi.md):
                         'lohuwika report'
   --png <file>          image of the spectrum with the limits
 
+Options of fit rational (docs/api/fit-rational.md):
+  --order <n>           number of poles, 1 to 100; needs 3 * n points
+  -o, --output <file>   write the subcircuit; its name is the file name without ending
+  --form laplace|rlc    laplace= sources (default), or R, L and C, with controlled
+                        sources only where a value would be negative
+  --kind impedance|transfer
+                        impedance: two pins p n (default); transfer: four pins
+                        outp outn inp inn, volt per volt
+  --passive             impedance: change the residues until the real part is not below 0
+                        at any checked frequency
+
 Options of mech modal (docs/api/mech.md):
   --modes <n>           number of modes, 1..100 (default 6)
   --config <file>       config file (default: lohuwika-mech.toml next to the board)
@@ -375,6 +390,8 @@ comm check: 0 inside the limit or not checked, 1 input error, 2 invalid command 
 3 outside of the limit.
 emi: 0 no level above the limit, 1 input or output error, 2 invalid command line or unknown
 limit, 3 a level above the limit.
+fit: 0 fit done (also when the model is not passive), 1 input or output error, 2 invalid
+command line.
 mech: 0 run ok, 1 input, config or output error, 2 invalid command line.
 route: 0 all nets routed, 1 input error, 2 invalid command line, 3 nets unrouted
 (routed nets are written), 130 stopped by Ctrl+C (state saved).
@@ -466,6 +483,7 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         [cmd, rest @ ..] if cmd == "calc" => calc_cmd::calc_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "comm" => comm_cmd::comm_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "emi" => emi_cmd::emi_command(rest, out, err),
+        [cmd, rest @ ..] if cmd == "fit" => fit_cmd::fit_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "trace" => trace_cmd::trace_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "report" => pdf_report::report_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "library-test" => {

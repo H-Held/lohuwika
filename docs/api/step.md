@@ -83,7 +83,8 @@ LoHuWiKa#199. A step starts only when the budget of `--max-ram`
 ([transient.md](transient.md#ram-budget---max-ram)) has room for its result; else it waits. A
 result leaves the RAM as soon as its rows are written, in step order. Expected size: the largest
 result so far. With `--max-ram` the first step runs alone and gives it; with `auto` the first step
-estimates it after 5 % of its time. One result larger than `--max-ram`: one step at a time, rows
+estimates it after 5 % of its time. `--record on-fail` and `pre-post`: the rows a run holds until its
+checks are known count too, also when it passes (LoHuWiKa#267). One result larger than `--max-ram`: one step at a time, rows
 above the budget go to the temporary file, `notice: --jobs 1 because of --max-ram`.
 
 ## One file per run: `-o <dir>/`

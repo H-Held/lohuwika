@@ -9,7 +9,7 @@
 //!    [`Transient::advance_past`] to `T + max step` (no breakpoint), longer while a UART
 //!    frame on an input pin is open. `until` = time reached, rounded up to ps.
 //! 2. Input events from the new samples (threshold crossings, UART bytes).
-//! 3. Per endpoint: `checkpoint` (capability agreed, and an `in` or `adc` pin or a second
+//! 3. Per endpoint: `checkpoint` (capability agreed, and an `in`, `touch` or `adc` pin or a second
 //!    endpoint), inputs in `[t_acc, until]`, `advance`. An early stop at `t_e` shrinks
 //!    `until` for the endpoints after it.
 //! 4. Early stop: restore `S`, land on `t_e`. An endpoint with checkpoint that ran past
@@ -28,7 +28,8 @@
 use std::io::Write;
 
 use lohuwika_core::sim::circuit::{
-    ps_to_s, Circuit, DriveSegment, PinDrive, Sample, Settings, SimResult, Snapshot, Transient,
+    ps_to_s, AnalogSegment, Circuit, DriveSegment, PinDrive, Sample, Settings, SimResult, Snapshot,
+    Transient,
 };
 
 use crate::config::{Config, Mode, PinConfig};
@@ -39,7 +40,7 @@ use crate::pins::{
 use crate::protocol::{Incoming, Uart};
 use crate::session::Session;
 
-/// Node of a pin and its driver index (`out` pins).
+/// Node of a pin and its driver index (`out` and `dac` pins).
 type PinNode = (usize, Option<usize>);
 /// Notices of a run and the first error of its events sink.
 type Reports = (Vec<String>, Option<std::io::Error>);
@@ -130,7 +131,7 @@ struct Pin<'c> {
     cfg: &'c PinConfig,
     /// Node index of the net.
     node: usize,
-    /// Pin driver (`out`).
+    /// Pin driver (`out`) or analog driver (`dac`).
     driver: Option<usize>,
 }
 
@@ -261,7 +262,7 @@ pub fn connect_pins(circuit: &mut Circuit, cfg: &Config) -> Result<Vec<Vec<PinNo
                     format!("cosim pin {}: unknown net '{}'", p.pin, p.net),
                 ));
             };
-            if p.mode == Mode::Out {
+            if p.mode.drives() {
                 let me = format!("{}.{}", e.name, p.pin);
                 if let Some((_, other)) = drivers.iter().find(|(n, _)| *n == node) {
                     return Err(CosimError::new(
@@ -283,26 +284,23 @@ pub fn connect_pins(circuit: &mut Circuit, cfg: &Config) -> Result<Vec<Vec<PinNo
     for (e, row) in cfg.endpoints.iter().zip(nodes) {
         let mut r = Vec::new();
         for (p, node) in e.pins.iter().zip(row) {
-            let driver = if p.mode == Mode::Out {
-                let name = circuit.node_names()[node].clone();
-                let d = circuit
-                    .pin_driver(
-                        &name,
-                        PinDrive {
-                            low: p.v_low,
-                            high: p.v_high,
-                            ohms: p.r_out,
-                            edge: p.t_edge,
-                        },
-                        false,
-                    )
-                    .map_err(|err| {
-                        CosimError::new("E1027", format!("cosim pin {}: {}", p.pin, err.message()))
-                    })?;
-                Some(d)
-            } else {
-                None
+            let name = circuit.node_names()[node].clone();
+            let driver = match p.mode {
+                Mode::Out => {
+                    let drive = PinDrive {
+                        low: p.v_low,
+                        high: p.v_high,
+                        ohms: p.r_out,
+                        edge: p.t_edge,
+                    };
+                    Some(circuit.pin_driver(&name, drive, false))
+                }
+                Mode::Dac => Some(circuit.analog_driver(&name, p.r_out, p.t_edge)),
+                Mode::In | Mode::Adc | Mode::Touch => None,
             };
+            let driver = driver.transpose().map_err(|err| {
+                CosimError::new("E1027", format!("cosim pin {}: {}", p.pin, err.message()))
+            })?;
             r.push((node, driver));
         }
         out.push(r);
@@ -374,10 +372,10 @@ fn run_loop<'c>(
     let mut eps = eps;
     let several = eps.len() > 1;
     for (ei, ep) in eps.iter_mut().enumerate() {
-        let reads = ep.pins.iter().any(|p| p.cfg.mode != Mode::Out);
+        let reads = ep.pins.iter().any(|p| !p.cfg.mode.drives());
         ep.checkpoint = ep.s.agreed("checkpoint") && (several || reads);
         for (pi, p) in ep.pins.iter().enumerate() {
-            if p.cfg.mode == Mode::In {
+            if p.cfg.mode.has_thresholds() {
                 ep.inputs.push(inputs.len());
                 inputs.push(InPin {
                     det: Detector::new(p.cfg.threshold_low, p.cfg.threshold_high),
@@ -1031,6 +1029,20 @@ impl Loop<'_, '_, '_> {
                     v["clock_hz"] = (*hz).into();
                 }
                 self.log_event(&ep, domain, *t, "power", v);
+            }
+            Incoming::Analog { t, pin, volts } => {
+                if let Some(d) = driver(&self.eps[ei].pins, pin) {
+                    let segment = AnalogSegment {
+                        start_ps: *t,
+                        volts: *volts,
+                    };
+                    self.tr.analog(d, segment).map_err(|e| sim_error(&e))?;
+                }
+                let mut v = serde_json::json!({ "on": volts.is_some() });
+                if let Some(volts) = volts {
+                    v["volts"] = (*volts).into();
+                }
+                self.log_event(&ep, pin, *t, "analog", v);
             }
             _ => {}
         }

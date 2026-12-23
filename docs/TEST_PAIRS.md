@@ -47,6 +47,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika calc decap` | `cli/calc_sizing::c10_decoupling` | `cli/calc_sizing::c5_c7_c11_values_must_be_positive` |
 | `lohuwika comm check` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c2_rate_outside_of_the_limit` |
 | `lohuwika emi` | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c6_c9_c10_errors` |
+| `lohuwika fit rational` | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | `lohuwika trace stats` | `trace/stats::c6_repeats_error_loops_and_top_10` | `cli/trace_cli::c11_stats_skips_corrupt_lines` |
 | `lohuwika trace compare` | `cli/trace_cli::c7_compare_reports_and_exits_0` | `cli/trace_cli::c8_fail_above_exits_1_and_names_the_tool` |
 | `lohuwika --version` | `cli/version::c3_plain_version_unchanged` | `cli/version::c4_other_arguments_after_version_are_usage_errors` |
@@ -98,7 +99,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --fast`: amplitude and period | `cli/fast_drift::c1_a_lossless_tank_keeps_amplitude_and_frequency` | `cli/fast_drift::c2_a_drifting_run_is_found` |
 | `run --max-step` | `cli/fast_mode::c7_largest_step_without_tmax_and_by_hand` | `cli/fast_mode::c8_bad_max_step_is_a_usage_error` |
 | `run --max-steps` | `cli/max_steps::r1_large_max_steps_runs_adaptive_and_fixed` | `cli/max_steps::r3_invalid_values_are_usage_errors` |
-| `run --max-ram` | `cli/max_ram::a_small_budget_spills_and_gives_the_same_csv` | `cli/max_ram::invalid_sizes_give_e1070` |
+| `run --max-ram` | `cli/max_ram::a_small_budget_spills_and_gives_the_same_csv` `cli/record_on_fail::the_budget_does_not_change_the_output` | `cli/max_ram::invalid_sizes_give_e1070` `cli/record_on_fail::rows_above_the_budget_go_to_the_temporary_file` |
 | `run --threads` | `cli/threads::every_thread_count_gives_the_same_output` | `cli/threads::threads_option_needs_a_positive_integer_or_auto` |
 | `run --timing` | `cli/timing::timing_is_one_json_line_and_leaves_the_csv_unchanged` | `cli/timing::timing_takes_no_value_and_a_failed_run_keeps_its_error` |
 | `run --op-out` | `cli/op::c3_c8_op_out_writes_the_file_and_keeps_the_transient` | `cli/op::unwritable_op_out_is_an_error` |
@@ -130,6 +131,11 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `emi --period` | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c17_short_run_has_no_quasi_peak` |
 | `emi --json` | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::wrong_command_lines` |
 | `emi --png` | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::wrong_command_lines` |
+| `fit rational --order` | `cli/fit::orders_beside_the_true_one` | `cli/fit::wrong_command_lines` |
+| `fit rational --output` | `cli/fit::c4_c5_model_beside_the_circuit_in_a_transient` | `cli/fit::output_equal_to_the_input_is_refused` |
+| `fit rational --form` | `cli/fit::c4_c5_sines_match_the_data` | `cli/fit::wrong_command_lines` |
+| `fit rational --kind` | `cli/fit::c4_c5_sines_match_the_data` | `cli/fit::wrong_command_lines` |
+| `fit rational --passive` | `cli/fit::c6_passive_model_of_a_capacitor` | `cli/fit::c7_model_that_is_not_passive_is_reported` |
 | `layout --config` | `layout/config_baseline::c4_default_config_next_to_the_board` | `layout/config_baseline::invalid_config_values` |
 | `layout --group` | `layout/config_baseline::c4_group_limits_the_entries` | `layout/config_baseline::c4_unknown_group` |
 | `layout --json` | `layout/info::c7_same_input_gives_byte_identical_json_equal_to_the_golden_file` | `layout/info::c8_unfixed_float_format_would_be_caught` |
@@ -238,6 +244,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | outputs never replace inputs | `cli/outputs::different_files_are_written` | `cli/outputs::an_output_that_is_the_netlist_is_refused` `cli/outputs::two_outputs_in_one_file_are_refused` |
 | project file | `cli/max_ram::project_file_sets_the_budget_and_the_option_wins` | `cli/max_ram::invalid_project_values_are_usage_errors` |
 | UART pins of the co-simulation | `cli/cosim::t154_c1_c2_c3_c6_bit_by_bit_byte_arrives_once` | `cli/cosim::t154_c4_wrong_stop_bit_is_one_notice` |
+| pin mode `dac` of the co-simulation | `cli/cosim_pin_modes::c1_c9_dac_drives_the_net` | `cli/cosim_pin_modes::c10_faulty_analog` |
+| pin mode `touch` of the co-simulation | `cli/cosim_pin_modes::c3_touch_sends_the_crossings` | `cli/cosim_pin_modes::c4_touch_between_the_thresholds_sends_nothing` |
+| analog driver of a circuit | `core/analog_driver::ramp_between_two_voltages` | `core/analog_driver::errors_leave_the_schedule_unchanged` |
+| protocol message `analog` | `cosim/pin_modes::c9_c11_analog_and_touch_vectors` | `cosim/pin_modes::faulty_analog_ends_the_session` |
 | trace files | `trace/trace_log::c1_three_calls_give_three_complete_records` | `trace/trace_log::c10_unwritable_trace_path_is_reported` |
 | secrets in trace files | `trace/trace_log::c4_store_results_keeps_the_full_answer` | `trace/trace_log::c3_secrets_and_home_paths_never_reach_the_file` |
 | release archive | `cli/package::c1_c2_c3_c6_archive_contents_checksum_and_run` | `cli/package::c8_dirty_tree_stops_and_writes_nothing` |
@@ -429,6 +439,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1122 | `cli/laplace::c3_second_order_overshoot` | `cli/laplace::c4_c6_c9_c10_c12_c17_refused_expressions` |
 | E1123 | `cli/laplace::c15_order_20` | `cli/laplace::c4_c6_c9_c10_c12_c17_refused_expressions` |
 | E1124 | `cli/laplace::c15_order_20` | `cli/laplace::c4_c6_c9_c10_c12_c17_refused_expressions` |
+| E1130 | `cli/fit::orders_beside_the_true_one` | `cli/fit::c8_c9_wrong_data` |
+| E1131 | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
+| E1132 | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
+| E1133 | `cli/fit::c4_c5_model_beside_the_circuit_in_a_transient` | `cli/fit::output_equal_to_the_input_is_refused` |
 | E1300 | `cli/pdf_report::c3_config_checks_choose_by_pattern` | `cli/pdf_report::c4_pattern_without_match_gives_e1300` |
 | E1301 | `cli/pdf_report::c1_failed_check_is_shown_as_fail` | `cli/pdf_report::c2_unwritable_output_gives_e1301_and_no_file` |
 | E1302 | `cli/pdf_report::c6_run_and_layout_sources_on_the_title_page` | `cli/pdf_report::c7_project_without_results_gives_e1302` |

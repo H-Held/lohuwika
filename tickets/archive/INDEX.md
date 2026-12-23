@@ -213,3 +213,6 @@
 | 272 | E1353 names an accepted shortest period | done | 2026-12-23 | dev | [SUMMARY](272-emi-shortest-period/SUMMARY.md) |
 | 268 | `--live`: runs that cannot be built count | done | 2026-12-23 | dev | [SUMMARY](268-live-first-run-fails/SUMMARY.md) |
 | 274 | Burst noise: mean rate and duration with long edges | done | 2026-12-23 | dev | [SUMMARY](274-burst-noise-rise-time/SUMMARY.md) |
+| 267 | `--record on-fail` keeps `--max-ram` | done | 2026-12-23 | dev | [SUMMARY](267-on-fail-memory-limit/SUMMARY.md) |
+| 243 | Protocol: analog outputs (DAC) and touch inputs | done | 2026-12-23 | dev | [SUMMARY](243-protocol-dac-touch/SUMMARY.md) |
+| 079 | Vector fitting: rational models from frequency data | done | 2026-12-23 | dev | [SUMMARY](079-vector-fitting/SUMMARY.md) |

@@ -23,6 +23,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `s(<instance>.<variable>)`, new error E0234; E0208 is not used any more. New in the crates:
   `Circuit::machine_slots`, `Circuit::state_machine`, `StateMachineDef`
   ([docs/api/library.md](docs/api/library.md#state-machines), LoHuWiKa#229). (Y)
+- `lohuwika run --cosim`: pin modes `dac` (the endpoint sets a voltage or switches the output off with the
+  new message `analog`) and `touch` (the engine sends `edge` from thresholds). Two new capabilities, protocol
+  version stays `0`, runs without such pins are unchanged. `lohuwika-core`: `Circuit::analog_driver`,
+  `Transient::analog`, `AnalogSegment` ([docs/api/cosim.md](docs/api/cosim.md#pins),
+  [DRAFT.md](docs/protocol/DRAFT.md#915-analog), LoHuWiKa#243). (Y)
+- `lohuwika fit rational <data.csv> --order <n>`: a measured or computed impedance or transfer curve over
+  the frequency becomes a subcircuit for `.tran`, by vector fitting; `--form rlc`, `--kind transfer`,
+  `--passive`. New errors E1130 to E1133. New in the crates: modules `linalg` and `vector_fit` in
+  `lohuwika-math` ([docs/api/fit-rational.md](docs/api/fit-rational.md), LoHuWiKa#079). (Y)
 - Noise sources of parts (`kind = "noise_source"`: white, pink, burst, ripple, esd) run in the engine and in
   `lohuwika library-test`; the same `seed` gives the same series. New error E0232, module
   `lohuwika_core::noise` ([docs/api/library.md](docs/api/library.md#noise-sources), LoHuWiKa#230). (Y)
@@ -352,6 +361,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   a gap. A longer rise time is refused with E0211, and the default is at most half of the mean gap. A
   series in which no time is shorter than the rise time stays the same
   ([docs/api/library.md](docs/api/library.md#noise-sources), LoHuWiKa#274). (Z)
+- `lohuwika run --record on-fail` and `pre-post` keep `--max-ram`: the rows a run holds until its checks are known
+  count, also when it passes. 51 steps with `--max-ram 8M --jobs 32` took about 100 MiB
+  ([docs/api/step.md](docs/api/step.md#ram-budget), LoHuWiKa#267). (Z)
 - `lohuwika layout kelvin`: the tap is the end of the sense track on the pad, also with corners, arcs or a track of
   the load there; tracks on the back of a shunt with plated holes give the same result as on the front; `--suggest`
   no longer proposes two net ties on the same pad ([docs/layout/kelvin.md](docs/layout/kelvin.md),

@@ -33,6 +33,10 @@ struct State {
     open: usize,
     /// Most runs open at once (tests).
     most: usize,
+    /// Runs that go now; the most at once and the most bytes held at once (tests).
+    running: usize,
+    most_running: usize,
+    peak: u64,
     /// Expected bytes of a result; `None`: not known yet.
     expected: Option<u64>,
 }
@@ -45,6 +49,7 @@ impl State {
             .saturating_sub(self.held[k])
             .saturating_add(bytes);
         self.held[k] = bytes;
+        self.peak = self.peak.max(self.total);
     }
 }
 
@@ -81,6 +86,8 @@ impl Room {
                 s.next += 1;
                 s.open += 1;
                 s.most = s.most.max(s.open);
+                s.running += 1;
+                s.most_running = s.most_running.max(s.running);
                 let expected = s.expected.unwrap_or(0);
                 s.held.push(0);
                 s.hold(k, expected);
@@ -104,6 +111,7 @@ impl Room {
     pub(crate) fn ended(&self, k: usize, bytes: u64, most: Option<u64>) {
         let mut s = self.lock();
         s.hold(k, bytes);
+        s.running -= 1;
         s.expected = match (most, s.expected) {
             (Some(m), e) => Some(m.max(e.unwrap_or(0))),
             (None, None) if self.max_ram.is_none() => Some(0),
@@ -137,6 +145,13 @@ impl Room {
         self.max_ram
             .zip(self.expected())
             .is_some_and(|(m, e)| e > m)
+    }
+
+    /// Most runs that went at once and most bytes held at once.
+    #[cfg(test)]
+    pub(crate) fn most(&self) -> (usize, u64) {
+        let s = self.lock();
+        (s.most_running, s.peak)
     }
 }
 

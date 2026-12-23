@@ -16,6 +16,7 @@
 //! Newton without a solution at any step size, a ramp cannot (057). Boundaries and ramp
 //! ends are breakpoints of the run.
 
+use super::analog::AnalogSchedule;
 use super::load::{LoadSchedule, LoadSegment};
 
 /// Levels and output resistance of a [`Circuit::pin_driver`](super::Circuit::pin_driver).
@@ -215,6 +216,8 @@ pub(crate) struct Schedule {
     segments: Vec<DriveSegment>,
     /// Set for a load driver: its schedule, instead of the levels.
     pub(super) load: Option<LoadSchedule>,
+    /// Set for an analog driver: its schedule, instead of the levels.
+    pub(super) analog: Option<AnalogSchedule>,
 }
 
 impl Schedule {
@@ -223,6 +226,7 @@ impl Schedule {
             initial,
             segments: Vec::new(),
             load: None,
+            analog: None,
         }
     }
 
@@ -231,6 +235,7 @@ impl Schedule {
         let load = d.load.clone().map(|first| LoadSchedule::new(first, d.edge));
         Self {
             load,
+            analog: d.analog.map(|ohms| AnalogSchedule::new(ohms, d.edge)),
             ..Self::new(d.high_at_start)
         }
     }
@@ -293,6 +298,7 @@ impl Schedule {
                 .map(|s| std::mem::size_of_val(s.items.as_slice()))
                 .sum::<usize>()
             + self.load.as_ref().map_or(0, LoadSchedule::heap_bytes)
+            + self.analog.as_ref().map_or(0, AnalogSchedule::heap_bytes)
     }
 }
 
@@ -305,6 +311,8 @@ pub(crate) struct Driver {
     pub edge: f64,
     /// Load driver: current from the start on.
     pub load: Option<LoadSegment>,
+    /// Analog driver: output resistance in ohms.
+    pub analog: Option<f64>,
 }
 
 /// Most boundaries looked at to find the ramp at a time; more inside one edge length
@@ -349,6 +357,9 @@ impl Driver {
         if let Some(load) = &s.load {
             return load.amps(t);
         }
+        if let Some(analog) = &s.analog {
+            return analog.amps(t);
+        }
         let to = self.level_amps(s.level(t));
         match self.ramp_at(s, t) {
             Some((b, len)) => {
@@ -363,6 +374,9 @@ impl Driver {
     pub(crate) fn next_break(&self, s: &Schedule, after: f64) -> f64 {
         if let Some(load) = &s.load {
             return load.next_break(after);
+        }
+        if let Some(analog) = &s.analog {
+            return analog.next_break(after);
         }
         let next = s.next_event(after);
         match self.ramp_at(s, after) {
