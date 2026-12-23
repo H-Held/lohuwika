@@ -1,10 +1,10 @@
 # 236 - Solar panel: irradiance, temperature, shading
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (single-diode model from four data values, bypass diodes)
 - Task: LIB-06
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/236-solar-panel
 - Merge into: dev

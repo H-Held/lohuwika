@@ -58,7 +58,7 @@ counts.
 | 233 | [Hobby servo](233-servo-hobby/rd.md) | ready | hard | - | dev | 229 (state machines on `dev`), 012 (drives on `dev`) |
 | 234 | [LED, LED strip, incandescent lamp, potentiometer](234-led-lamp-potentiometer/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads and curves on `dev`), 012 (drives on `dev`) |
 | 235 | [Lab supply with current limit](235-lab-supply/rd.md) | in-progress | medium | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
-| 236 | [Solar panel: irradiance, temperature, shading](236-solar-panel/rd.md) | ready | hard | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
+| 236 | [Solar panel: irradiance, temperature, shading](236-solar-panel/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
 | 237 | [Wind turbine with generator](237-wind-turbine/rd.md) | ready | hard | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
 | 238 | [INA228 part: I²C slave, ALERT pin, example](238-ina228-i2c-alert/rd.md) | ready | expert | - | dev | 098 (measurement core and register map on `dev`), 229 (state machines on `dev`) |
 | 239 | [Loop gain: phase margin and gain margin (`.loop`)](239-loop-gain/rd.md) | blocked | hard | - | dev | 065 (small-signal stamps on `dev`) |
