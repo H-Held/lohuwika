@@ -7,7 +7,7 @@ mod common;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use common::{error, fixture, json, Dir};
+use common::{error, fixture, json, line, shunt_board, Dir, Segment};
 use lohuwika_layout::{run, Options};
 use serde_json::{json as value, Value};
 
@@ -666,4 +666,119 @@ fn no_suggestion_with_both_net_ties_on_one_pad() {
         "# value 5m, nets VBUS, VOUT\n[[kelvin]]\nname = \"R1\"\nshunt = \"R1\"\n\
          # sense needs a net tie on each shunt pad, one pad has \"NT1.2\", \"NT2.2\"\n"
     );
+}
+
+/// Repeatable random numbers.
+struct Random(u64);
+
+impl Random {
+    /// From `from` to `to`.
+    fn next(&mut self, from: f64, to: f64) -> f64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        from + (to - from) * ((self.0 >> 33) as f64 / (1_u64 << 31) as f64)
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next(0.0, n as f64) as usize).min(n - 1)
+    }
+}
+
+/// The same tracks in more pieces, in another order and direction. A cut is rounded to 1 nm as KiCad
+/// does; every second one is close to an end.
+fn cut(tracks: &[Segment], cuts: usize, random: &mut Random) -> Vec<Segment> {
+    let nm = |v: f64| (v * 1e6).round() / 1e6;
+    let mut out = tracks.to_vec();
+    for k in 0..cuts {
+        let i = random.below(out.len());
+        let (a, b, width, net) = out[i];
+        let length = ((b.0 - a.0) * (b.0 - a.0) + (b.1 - a.1) * (b.1 - a.1)).sqrt();
+        let near = if k % 2 == 0 { 0.02 / length } else { 0.95 };
+        let t = random.next(0.05, 0.95).min(1.0) * near.min(1.0);
+        let at = (nm(a.0 + t * (b.0 - a.0)), nm(a.1 + t * (b.1 - a.1)));
+        out[i] = (a, at, width, net);
+        out.push((at, b, width, net));
+    }
+    for k in (1..out.len()).rev() {
+        out.swap(k, random.below(k + 1));
+    }
+    for t in &mut out {
+        if random.below(2) == 1 {
+            (t.0, t.1) = (t.1, t.0);
+        }
+    }
+    out
+}
+
+/// Track of the load of both sides, 3 mm wide.
+fn loads() -> Vec<Segment> {
+    let mut t = line(&[(18.0, 20.0), (26.95, 20.0)], 3.0, "A");
+    t.extend(line(&[(42.0, 20.0), (33.05, 20.0)], 3.0, "B"));
+    t
+}
+
+/// LoHuWiKa#284: a sense track that turns back on the shunt pad, with a cut 5 um behind the corner. The
+/// cut lies on both arms of the corner.
+#[test]
+fn a_cut_next_to_a_sharp_corner_does_not_move_the_tap() {
+    let mut tracks = loads();
+    let a = [(29.65, 28.0), (29.65, 23.95), (28.2, 23.95), (27.15, 19.4)];
+    let b = [(30.35, 28.0), (30.35, 22.9), (32.1, 22.9), (33.55, 19.35)];
+    tracks.extend(line(&a, 0.5, "A"));
+    tracks.extend(line(&b, 0.5, "B"));
+    let mut whole = tracks.clone();
+    whole.extend(line(&[b[3], (33.5, 19.45)], 0.5, "B"));
+    let near = (33.547713, 19.354573);
+    tracks.extend(line(&[b[3], near], 0.5, "B"));
+    tracks.extend(line(&[(33.5, 19.45), near], 0.5, "B"));
+    for (name, tracks) in [("whole", whole), ("cut", tracks)] {
+        let text = shunt_board(29.65, 28.0, &tracks);
+        let v = changed(&format!("sharp-{name}"), &text, &entry(MEAS));
+        let tap = &v["results"][0]["taps"][1];
+        assert_eq!(
+            (&tap["x_mm"], &tap["y_mm"]),
+            (&value!(33.5), &value!(19.45))
+        );
+        assert_eq!(tap["offset_pct"], 16.1765, "{name}");
+    }
+}
+
+/// LoHuWiKa#284: random sense tracks with one to four places on the shunt pad, each in one piece and
+/// with three cuts: the whole answer is the same.
+#[test]
+fn random_cuts_do_not_change_the_answer() {
+    let mut random = Random(284);
+    let mut taps = 0;
+    for n in 0..400 {
+        let mut tracks = loads();
+        for (side, net) in [(-1.0, "A"), (1.0, "B")] {
+            let step = |v: f64| (v * 20.0).round() / 20.0;
+            let (x, y) = (step(random.next(1.8, 4.0)), step(random.next(22.5, 25.0)));
+            let mut places = vec![(0.35, 28.0), (0.35, y), (x, y)];
+            for _ in 0..=random.below(4) {
+                let at = (random.next(2.4, 3.7), random.next(18.35, 21.65));
+                places.push((step(at.0), step(at.1)));
+            }
+            places.dedup();
+            let places: Vec<_> = places.iter().map(|p| (30.0 + side * p.0, p.1)).collect();
+            tracks.extend(line(&places, 0.5, net));
+        }
+        let answer = |name: &str, tracks: &[Segment]| {
+            let text = shunt_board(29.65, 28.0, tracks);
+            let v = changed(&format!("random-{n}-{name}"), &text, &entry(MEAS));
+            [
+                v["results"].clone(),
+                v["findings"].clone(),
+                v["warnings"].clone(),
+            ]
+        };
+        let whole = answer("whole", &tracks);
+        taps += usize::from(whole[0][0]["pair"].is_object());
+        let pieces = cut(&tracks, 3, &mut random);
+        assert_eq!(answer("cut", &pieces), whole, "{n}: {pieces:?}");
+    }
+    // Nearly all have a tap on both sides.
+    assert!(taps > 350, "{taps}");
 }

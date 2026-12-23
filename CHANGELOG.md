@@ -334,6 +334,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   included file or a CSV of a part library, `--fft-out` with `.fft` lines in included files, a config with the old
   default name (`layout`, `mech`, `route`), and `report --pdf` over the waveforms or a netlist of a result
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#283). (Z)
+- `lohuwika layout kelvin --dc`: a measuring part on the current nets that is turned by 180 degrees gives the same
+  sense error as a straight one; before, -220.75 % instead of 20.75 %. `layout kelvin`: the tap and the length of the
+  sense pair no longer depend on the pieces of a track that turns back on the shunt pad. `layout decoupling
+  --save-config`: a call that fails, for example with E0704, no longer changes the config. New in the crate:
+  `Graph::of_whole_tracks` ([docs/layout/kelvin.md](docs/layout/kelvin.md#limits-of-the-check), LoHuWiKa#284). (Z)
 - `lohuwika import asc`: no default model `D`, `NPN`, ... when an included file defines it (the default won, wrong
   results without a warning), and a warning for an included file that cannot be read; names like `3p3` in `V(3p3)` stay;
   text after `;` is a comment; `4K7` also in `TEXT` elements, parameters of `X`, `.model` and `.subckt`

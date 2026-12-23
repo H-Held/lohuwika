@@ -27,7 +27,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika layout dc` | `layout/dc::c1_strip_resistance_equals_rho_l_over_wt` | `layout/dc::c8_source_without_sink_is_e0900` |
 | `lohuwika layout field` | `layout/field::c2_strip_arrows_point_from_source_to_sink` | `layout/field::c10_unknown_reference_net_is_e0940` |
 | `lohuwika layout crossings` | `layout/crossings::c1_c2_crossing_sticks_are_counted_once` | `layout/crossings::config_errors_name_file_and_line` |
-| `lohuwika layout kelvin` | `layout/kelvin::c1_c4_c6_c9_a_good_connection_has_no_finding` | `layout/kelvin::c2_a_tap_on_the_outer_edge_is_found` |
+| `lohuwika layout kelvin` | `layout/kelvin::c1_c4_c6_c9_a_good_connection_has_no_finding` `layout/kelvin::a_cut_next_to_a_sharp_corner_does_not_move_the_tap` | `layout/kelvin::c2_a_tap_on_the_outer_edge_is_found` `layout/kelvin::random_cuts_do_not_change_the_answer` |
 | `lohuwika layout loops` | `layout/loops::c13_way_along_the_copper_of_a_converter` | `layout/loops::c2_a_pad_without_tracks_is_found` |
 | `lohuwika layout decoupling` | `layout/decoupling::c1_c3_c13_a_close_capacitor_is_good` | `layout/decoupling::c7_a_capacitor_on_other_nets_is_a_finding` |
 | `lohuwika report` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
@@ -146,11 +146,11 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --png` | `layout/dc::loss_file_and_png` | `layout/dc::png_and_loss_out_need_the_dc_tool` |
 | `layout --png-dir` | `layout/field::png_dir_holds_one_image_per_layer` | `layout/field::png_dir_that_cannot_be_created_is_e0942` |
 | `layout --suggest` | `layout/kelvin::c12_c13_suggestions_for_the_config` | `layout/kelvin::c12_c13_suggestions_for_the_config` |
-| `layout --dc` | `layout/kelvin_dc::c1_a_good_tap_measures_the_shunt` | `layout/kelvin_dc::wrong_entries_and_options` |
+| `layout --dc` | `layout/kelvin_dc::c1_a_good_tap_measures_the_shunt` `layout/kelvin_dc::a_turned_measuring_part_has_the_same_error` | `layout/kelvin_dc::wrong_entries_and_options` |
 | `layout --nets` | `layout/loops::c11_c14_pads_of_nets_for_the_config` | `layout/loops::options_belong_to_their_tool` |
 | `layout --sim` | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` |
 | `layout --assign` | `layout/decoupling::c4_assigned_entries_are_saved_in_the_config` | `layout/decoupling::c5_bad_assign_values` |
-| `layout --save-config` | `layout/decoupling::saved_entries_are_added_to_a_config` | `layout/decoupling::a_config_that_cannot_be_written_is_e0705` |
+| `layout --save-config` | `layout/decoupling::saved_entries_are_added_to_a_config` | `layout/decoupling::a_config_that_cannot_be_written_is_e0705` `layout/decoupling::a_failed_call_does_not_save_the_config` |
 | `layout --view` | `cli/layout_cli::field_through_the_cli_writes_view_png_and_json` | `layout/field::write_errors_are_e0942_and_options_belong_to_their_tool` |
 | `layout --ref-net` | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | `layout --ipc-check` | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::other_tools_refuse_the_check` |

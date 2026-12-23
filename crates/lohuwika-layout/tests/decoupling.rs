@@ -9,7 +9,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use common::{error, fixture, json, Dir};
-use lohuwika_layout::{run, Options, EXIT_INPUT, EXIT_OK, EXIT_USAGE};
+use lohuwika_layout::{baseline_path, run, Options};
+use lohuwika_layout::{EXIT_INPUT, EXIT_NO_BASELINE, EXIT_OK, EXIT_USAGE};
 use serde_json::{json as value, Value};
 
 const CONFIG: &str = "lohuwika-layout.toml";
@@ -171,6 +172,45 @@ fn a_config_that_cannot_be_written_is_e0705() {
     let want = format!("error E0705: cannot write config '{path}': ");
     assert!(e.to_string().starts_with(&want), "{e}");
     assert_eq!(e.exit, EXIT_INPUT);
+}
+
+/// LoHuWiKa#284: a call that fails changes no file.
+#[test]
+fn a_failed_call_does_not_save_the_config() {
+    let dir = Dir::new("decap-failed-save");
+    let mut o = options(&dir, dir.copy("decap.kicad_pcb"), "");
+    let config = dir.path().join(CONFIG);
+    let _ = fs::remove_file(&config);
+    (o.assign, o.save_config, o.compare) = (Some("C1:U1".to_owned()), true, true);
+    let e = error(&o);
+    assert_eq!((e.code, e.exit), ("E0704", EXIT_NO_BASELINE));
+    let baseline = baseline_path(&o.board, "decoupling", None);
+    let want = format!(
+        "error E0704: no baseline at '{}'; run with --save-baseline first",
+        baseline.display()
+    );
+    assert_eq!(e.to_string(), want);
+    assert!(!config.exists());
+    // A baseline that cannot be written: a new config goes, an old one is as before.
+    (o.compare, o.save_baseline) = (false, true);
+    fs::create_dir_all(&baseline).expect("folder");
+    assert_eq!(error(&o).code, "E0708");
+    assert!(!config.exists());
+    let old = "# mine\r\n[compare]\r\nsame_percent = 1.0";
+    fs::write(&config, old).expect("config");
+    assert_eq!(error(&o).code, "E0708");
+    assert_eq!(fs::read_to_string(&config).expect("config"), old);
+    // With a baseline the same call saves the entry.
+    fs::remove_dir(&baseline).expect("folder");
+    o.save_config = false;
+    run(&o).expect("baseline");
+    (o.compare, o.save_baseline, o.save_config) = (true, false, true);
+    run(&o).expect("compare");
+    let saved = fs::read_to_string(&config).expect("config");
+    assert!(
+        saved.starts_with(old) && saved.contains("cap = \"C1\""),
+        "{saved}"
+    );
 }
 
 #[test]
