@@ -1,10 +1,10 @@
 # 260 - Part limits: false violations at 0 and in unused branches, `.dc` checks no curve range
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium
 - Task: none
 - Requested by: cleanup 254
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/260-false-part-limits
 - Merge into: dev
