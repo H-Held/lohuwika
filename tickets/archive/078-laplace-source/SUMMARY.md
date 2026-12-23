@@ -1,10 +1,10 @@
-# 078 - Progress
-
-- State: done, waits for the full run and the merge
+# 078 - Summary
 
 - Result: `E` and `G` take `laplace=<H(s)>` up to order 20, with one delay factor `exp(-s*T)`.
-  Docs: [laplace.md](../../docs/api/laplace.md).
+  Docs: [laplace.md](../../../docs/api/laplace.md).
+- Merged into: dev
 - Version impact: Y
+- Last complete progress: `tickets/078-laplace-source/PROGRESS.md` on the ticket branch, the
   commit before the archive commit
 
 ## Decisions
@@ -26,6 +26,7 @@
 | `cargo test --release -p lohuwika-cli --test laplace` (C1 to C7, C9 to C17) | 9 passed; 0 failed |
 | `cargo test --release -p lohuwika-core --test delayed_voltage` | 5 passed; 0 failed |
 | unit tests `import::laplace` and `circuit::delay` | 6 passed; 0 failed |
+| full local run after the merge of `dev`, without 4 browser tests (no Chromium here, CI runs them) | 2327 passed 0 failed 16 ignored (batch of 018 033 041 072 078) |
 
 ## Test changes
 

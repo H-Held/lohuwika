@@ -1,10 +1,10 @@
 # 078 - Laplace controlled sources (`laplace=`)
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (expression in s to rational function, state-space stamps, transient/OP/AC consistency)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/078-laplace-source
 - Merge into: dev

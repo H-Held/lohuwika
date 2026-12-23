@@ -180,3 +180,4 @@
 | 033 | Layout tool: current loops (area, length, estimated inductance) | done | 2026-12-23 | dev | [SUMMARY](033-layout-loops/SUMMARY.md) |
 | 041 | Timing tolerance per communication protocol (UART, I2C, SPI, CAN, LIN, USB) | done | 2026-12-23 | dev | [SUMMARY](041-comm-timing-tolerance/SUMMARY.md) |
 | 072 | Import LTspice schematics (`.asc`) | done | 2026-12-23 | dev | [SUMMARY](072-ltspice-asc-import/SUMMARY.md) |
+| 078 | Laplace sources (`laplace=` for E and G) | done | 2026-12-23 | dev | [SUMMARY](078-laplace-source/SUMMARY.md) |
