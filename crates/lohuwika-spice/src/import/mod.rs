@@ -66,6 +66,9 @@ pub struct ImportOptions {
     pub fast: Option<u8>,
     /// Largest step in seconds (`--max-step`); wins over the `.tran` tmax.
     pub max_step: Option<f64>,
+    /// The caller runs up to this time in s, not to the `.tran` tstop: random sources are made
+    /// for it.
+    pub stop: Option<f64>,
 }
 
 impl Default for ImportOptions {
@@ -74,6 +77,7 @@ impl Default for ImportOptions {
             adaptive: true,
             fast: None,
             max_step: None,
+            stop: None,
         }
     }
 }
@@ -109,6 +113,10 @@ pub struct Simulation {
     pub power: Vec<crate::parts::power::PowerPart>,
     /// Limits the library parts declare (LoHuWiKa#177), for [`crate::parts::LimitCheck`].
     pub limits: Vec<crate::parts::PartLimit>,
+    /// Drives whose stimulus leaves their limits (LoHuWiKa#012).
+    pub clamps: Vec<crate::parts::DriveClamp>,
+    /// Files the `.stim` lines read, in the order of the drives (LoHuWiKa#012).
+    pub stimulus_files: Vec<crate::parts::StimulusFile>,
     /// `.save` signals as written (`v(out)`, `i(l1)`, lower case) with their line
     /// (LoHuWiKa#165); empty: all columns.
     pub save: Vec<(String, crate::netlist::SourceLoc)>,
@@ -194,6 +202,8 @@ pub(crate) fn build(
             parts: None,
             power: Vec::new(),
             limits: Vec::new(),
+            clamps: Vec::new(),
+            stimulus_files: Vec::new(),
             save: Vec::new(),
             resistors: measure::Resistors::new(),
             pins: netlist.pins.clone(),
@@ -231,9 +241,17 @@ impl Importer<'_> {
         self.check_report()?;
         self.directives()?;
         let net = self.net;
+        let stimuli = parts::stimuli(net).map_err(BuildError::Parts)?;
         let plan = match library {
-            Some(library) if !net.parts.is_empty() => {
-                Some(parts::plan(&net.parts, library, &mut self.sim.pins)?)
+            Some(library) if !net.parts.is_empty() => Some(parts::plan(
+                &net.parts,
+                stimuli,
+                library,
+                &mut self.sim.pins,
+            )?),
+            _ if !stimuli.is_empty() => {
+                let errors = stimuli.iter().map(parts::no_instance);
+                return Err(BuildError::Parts(errors.collect()));
             }
             _ => None,
         };
@@ -274,16 +292,19 @@ impl Importer<'_> {
             nets: &mut self.nets,
             pins: &mut self.sim.pins,
             uic: self.tran.uic,
-            stop: self.tran.stop,
+            stop: self.opt.stop.unwrap_or(self.tran.stop),
             meters: std::collections::BTreeMap::new(),
             memory: std::collections::BTreeMap::new(),
             machines: Vec::new(),
             power: Vec::new(),
             limits: Vec::new(),
+            clamps: Vec::new(),
         };
         builder.add(plan).map_err(BuildError::Parts)?;
         self.sim.power = builder.power;
         self.sim.limits = builder.limits;
+        self.sim.clamps = builder.clamps;
+        self.sim.stimulus_files = plan.items.iter().filter_map(parts::file_of).collect();
         self.sim.parts = Some(PartView::new(plan, &self.sim.circuit));
         self.sim
             .warnings

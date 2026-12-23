@@ -29,16 +29,19 @@ mod library;
 mod limits;
 mod machine;
 pub mod power;
+mod stimulus;
 mod view;
 
 use std::fmt;
 
 pub use library::{PartError, PartFile, PartLibrary};
 pub use limits::{LimitCheck, LimitViolation, PartLimit};
+pub use stimulus::{DriveClamp, StimulusFile};
 pub use view::PartView;
 
 pub(crate) use build::{join, Builder};
-pub(crate) use expand::Plan;
+pub(crate) use expand::{file_of, Plan};
+pub(crate) use stimulus::{no_instance, stimuli};
 
 use crate::import::{Diagnostic, ImportError, ImportOptions, Simulation};
 use crate::netlist::{FlatNetlist, PartCard};
@@ -106,14 +109,17 @@ pub fn build_simulation_with_parts(
     crate::import::build(netlist, Some(library), opt)
 }
 
-/// Expand all cards of a netlist; their pins go to `pins`, which has those of the netlist.
+/// Expand all cards of a netlist with the stimuli of its drives; their pins go to `pins`, which
+/// has those of the netlist.
 pub(crate) fn plan(
     cards: &[PartCard],
+    stimuli: Vec<stimulus::Stimulus>,
     library: &PartLibrary,
     pins: &mut Pins,
 ) -> Result<Plan, BuildError> {
     let mut x = Expander::new(library);
     x.pins = std::mem::take(pins);
+    x.stimuli = stimuli;
     for card in cards {
         let place = Place {
             file: card.loc.file.clone(),
@@ -139,6 +145,7 @@ pub(crate) fn plan(
         };
         x.expand(&call, 0);
     }
+    x.unused_stimuli();
     *pins = x.pins;
     if x.errors.is_empty() {
         Ok(x.plan)

@@ -2,7 +2,7 @@
 
 ## Setup
 
-Windows GNU: linker as in [TESTING.md](../../docs/TESTING.md). New
+Windows GNU: linker as in [TESTING.md](../../../docs/TESTING.md). New
 `CARGO_TARGET_DIR`. Test part `generic_test_drive` (test data only, in
 `crates/lohuwika-cli/tests/data/stimulus/`): a voltage source whose value is the
 drive `x`, signal `s(X1.x)` mirrors it.

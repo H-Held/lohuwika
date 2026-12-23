@@ -13,15 +13,17 @@
 //! ```
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use lohuwika_core::sim::circuit::{Circuit, OpOutcome, Settings, WavePoint, Waveform};
 use lohuwika_libformat::csv::load_csv;
 use lohuwika_libformat::diag::Diagnostics;
+use lohuwika_libformat::measurement::{self, is_measurement};
 use lohuwika_libformat::part::def::{
     AnalysisDef, ElementKind, ExpectDef, ExpectedDef, NodeList, PartDef, RawValue, StimulusWave,
     TestDef,
 };
-use lohuwika_libformat::util::fmt_g;
+use lohuwika_libformat::util::{fmt_g, read_text};
 
 use super::build::{join, Builder};
 use super::expand::{at, currents_used, curves, Call, Expander, Item, ItemKind};
@@ -29,6 +31,7 @@ use super::expr::{self, Current, Scope};
 use super::instance::{is_part, Given};
 use super::library::{PartError, PartFile, PartLibrary, Place};
 use super::limits::{LimitCheck, PartLimit};
+use super::stimulus::Stimulus;
 use crate::expr::{compile, evaluate, CompileOptions, ControlKind, Tape};
 use crate::import::{step_control, NetGraph};
 use crate::netlist::SourceLoc;
@@ -148,6 +151,21 @@ enum Column {
     Node(String),
     Current(String),
     Time,
+}
+
+/// Axis and values of `column` in the reference file `path`: a measurement in the unit of the
+/// probe (LoHuWiKa#012) or a data file.
+fn reference(path: &Path, column: &str, unit: Option<&str>) -> Option<(Vec<f64>, Vec<f64>)> {
+    let text = read_text(path)?;
+    if is_measurement(&text) {
+        let m = measurement::parse(&text, "").ok()?;
+        let values = m.column(column)?.in_unit(unit?)?;
+        return Some((m.time, values));
+    }
+    let file = path.to_string_lossy();
+    let table = load_csv(&file, &file, &mut Diagnostics::new());
+    let data = table.columns.get(table.column_index(column)?)?;
+    table.ok.then(|| (table.columns[0].clone(), data.clone()))
 }
 
 struct Bench<'a> {
@@ -398,7 +416,14 @@ impl<'a> Bench<'a> {
             switches: test.features.clone(),
             place: self.place.clone(),
         };
+        for t in &test.drives {
+            match Stimulus::of_test(t, DUT, at(def, t.pos)) {
+                Ok(s) => x.stimuli.push(s),
+                Err(e) => x.errors.push(e),
+            }
+        }
         x.expand(&call, 0);
+        x.unused_stimuli();
         if !x.errors.is_empty() {
             return Err(x.errors);
         }
@@ -420,6 +445,7 @@ impl<'a> Bench<'a> {
             machines: Vec::new(),
             power: Vec::new(),
             limits: Vec::new(),
+            clamps: Vec::new(),
         };
         builder.add(&x.plan)?;
         let meters = builder.meters;
@@ -507,17 +533,13 @@ impl<'a> Bench<'a> {
                     None => fail("no value".to_owned()),
                 }
             }
-            ExpectedDef::File { path, column } => {
+            ExpectedDef::File { path, column, unit } => {
                 let file = path.to_string_lossy();
-                let table = load_csv(&file, &file, &mut Diagnostics::new());
-                let data = table
-                    .column_index(column)
-                    .and_then(|k| table.columns.get(k));
-                let (Some(x), Some(y), true) = (table.columns.first(), data, table.ok) else {
+                let Some((x, y)) = reference(path, column, unit.as_deref()) else {
                     return fail(format!("cannot read column {column} of {file}"));
                 };
                 let mut worst: Option<(f64, f64, f64)> = None;
-                for (&x, &want) in x.iter().zip(y) {
+                for (&x, &want) in x.iter().zip(&y) {
                     let Some(got) = c.at(x) else {
                         return fail(format!("{file}: {} is outside of the analysis", fmt_g(x)));
                     };

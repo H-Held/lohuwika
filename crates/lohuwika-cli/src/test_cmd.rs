@@ -615,18 +615,21 @@ fn run_test(netlist: &Path, spec: &Spec, o: &Options, err: &mut dyn Write) -> Te
     (status, limits)
 }
 
-/// The simulation of `netlist`; `Err`: the test status.
-fn import(path: &str, o: &Options, err: &mut dyn Write) -> Result<Simulation, Status> {
+/// The simulation of `netlist` for a run up to `stop`; `Err`: the test status.
+fn import(path: &str, stop: f64, o: &Options, err: &mut dyn Write) -> Result<Simulation, Status> {
+    let opt = ImportOptions {
+        stop: Some(stop),
+        ..ImportOptions::default()
+    };
     let failed = |errors: Vec<(String, String)>| {
         let parts: Vec<String> = errors.iter().map(|(c, t)| format!("{c} {t}")).collect();
         Status::Error(parts.join("; "))
     };
     if !o.libraries.is_empty() {
-        return parts_cmd::build(path, &o.libraries, &ImportOptions::default(), err)
-            .map_err(|r| failed(r.errors));
+        return parts_cmd::build(path, &o.libraries, &opt, err).map_err(|r| failed(r.errors));
     }
     let flat = load_spice_file(path, &ReadOptions::default(), &FlattenOptions::default());
-    build_simulation(&flat, &ImportOptions::default()).map_err(|e| {
+    build_simulation(&flat, &opt).map_err(|e| {
         let mut errors = Vec::new();
         for d in e.diagnostics() {
             let _ = writeln!(err, "{}", d.format());
@@ -651,7 +654,7 @@ fn run_checks(
         let _ = writeln!(err, "lohuwika: error: cannot read '{path}'");
         return Status::Error(format!("{} cannot read '{path}'", report::INPUT));
     }
-    let mut simulation = match import(&path, o, err) {
+    let mut simulation = match import(&path, spec.stop, o, err) {
         Ok(s) => s,
         Err(status) => return status,
     };
@@ -682,7 +685,9 @@ fn run_checks(
         }
     };
     crate::print_notices(err, &format!("{}: ", spec.name), &result.notices);
-    *limits = ratings_cmd::found(o.ratings.check(&simulation), None, &result).limits;
+    let found = ratings_cmd::found(o.ratings.check(&simulation), None, &result);
+    ratings_cmd::clamp_lines(&found.clamps, err);
+    *limits = found.limits;
     let violated = limits.as_deref().unwrap_or_default();
     o.ratings.limit_lines(violated, err);
     let links = &result.link_violations;

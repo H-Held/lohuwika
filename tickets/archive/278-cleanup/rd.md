@@ -1,10 +1,10 @@
 # 278 - Cleanup after 262, 263, 034, 086, 099, 019, 229, 266, 275, 273, 277, 265, 269, 270, 271, 276, 272, 268, 274
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (review and refactor of 19 tickets, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/278-cleanup
 - Merge into: dev

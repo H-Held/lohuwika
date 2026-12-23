@@ -155,6 +155,32 @@ example `generic_fan_4pin` and `generic_temp_sensor_1wire`. The machine runs nex
 - `--steady` compares all columns: a variable that counts up never settles.
 - Runs with a state machine use the general solver, not the compiled one.
 
+## Driving quantities
+
+A part with `[[drives]]` ([SPEC section 6.3](../../library/SPEC.md#63-driving-quantities-drives),
+LoHuWiKa#012) takes values that are no voltages, for example irradiance or speed.
+
+```spice
+X1 a 0 my_part
+.stim X1 x steps 0:1 1m:3 2m:2
+.stim X1 y pwl file=meas/run1.csv col=sun
+```
+
+- Modes: `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile`, `random`. Without `.stim` the drive has its
+  `default`. The result column is `s(<instance>.<drive>)`.
+- Instances in subcircuits have the name of the result columns: `.stim xk.x1 x constant 1`. A `.stim` line
+  inside of `.subckt` is an error.
+- Values can be `{expressions}` of parameters, also with `.step`, `--mc` and `.dc`. `.op` and `.dc` take the
+  value at 0 s.
+- File paths are relative to the file with the `.stim` line. `--cache` and `--reuse` know the content of the
+  files.
+- Before 0 s nothing counts: a `pwl` file or `steps` with negative times starts with its value at 0 s.
+- `random` is a first-order low-pass with the given bandwidth. `sigma` is the standard deviation. A longer
+  run only continues the series.
+- Outside of `min` and `max` the value is clamped. The run ends with
+  `warning: W0260 drive '<drive>' of '<instance>' clamped to [<min>, <max>] <n> times`, `<n>` is the number of
+  result rows with the stimulus outside. The exit code stays. `lohuwika library-test` does not print it.
+
 ## Errors
 
 Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
@@ -176,6 +202,20 @@ Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
 | E0211 | Engine rejects the value of an element, for example a negative resistance | `r = "{0 - 5}"` | `r = "{5}"` |
 | E0232 | Noise source of type `white`, `pink` or `burst` without `seed`: the run could not be repeated | `type = "white"` alone | `type = "white"` and `seed = 1` |
 | E0234 | A state machine made more than 1000 transitions at one time: its states switch each other, no state is stable | `when = "1"` from `a` to `b` and from `b` to `a` | `after = "1 us"` in one of them |
+| E0260 | Measurement file: time does not increase strictly | `0,1` then `0,2` | `0,1` then `1,2` |
+| E0261 | Measurement file: unit is not in the [list](../../library/SPEC.md#19-measurement-files) | `x[furlong]` | `x[m/s]` |
+| E0262 | Measurement file: a row has more or fewer fields than the header | `time[s],x[V]` and `0,1,2` | `0,1` |
+| E0263 | Measurement file: a field is no finite number | `1,nan` | `1,0.5` |
+| E0264 | Measurement file or profile not found or not readable | `pwl file=no.csv` | path relative to the netlist |
+| E0265 | Unit of the file does not fit the drive | `W/m2` drive with `profile gusty_wind` | `profile day_irradiance` |
+| E0266 | `random` without seed: the run could not be repeated | `random 5 0.5 100` | `random 5 0.5 100 seed=1` |
+| E0267 | The part has no such drive | `.stim X1 speed constant 1` | a name of `[[drives]]` |
+| E0268 | Unknown stimulus mode | `.stim X1 x wobble` | `.stim X1 x sine 5 1 50` |
+| E0269 | Times of `steps` or `ramp` do not increase | `ramp 0 10 3m 1m` | `ramp 0 10 1m 3m` |
+| E0270 | Wrong number or kind of arguments of `.stim`, or a profile name in several libraries | `constant 1 2` | `constant 1` |
+| E0271 | `.stim` for an instance that is no library part of the circuit | `.stim X9 x constant 1` | `.stim X1 x constant 1` |
+| E0272 | Two `.stim` lines for one drive | the line twice | one line |
+| E0273 | Measurement file: header, missing rows or unclear column | `time,x` | `time[s],x[V]` |
 
 E0234 comes from the run, not from a file: `<netlist>: error[E0234]: state machine '<instance>': transition loop without
 time advance (>1000 transitions at t=<t>)`, exit code 1. E0208 (kind of part not supported) is not used any more.

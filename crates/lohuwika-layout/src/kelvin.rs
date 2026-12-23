@@ -10,12 +10,13 @@
 use std::collections::BTreeSet;
 
 use crate::board::{Board, Footprint, Pad};
-use crate::config::{DcConfig, DcElement, KelvinShunt, SenseTap};
+use crate::config::{quoted, DcConfig, DcElement, KelvinShunt, SenseTap};
 use crate::copper::{in_polygon, inside, Graph, SAME};
 use crate::dc::{self, raster, Solution};
 use crate::geom::{self, Pt};
 use crate::info::natural_cmp;
 use crate::json::{fmt4, J};
+use crate::loops::{address, Place};
 use crate::{Direction, LayoutError, ToolOutput};
 
 /// Deepest good tap below the inner edge, mm.
@@ -28,12 +29,6 @@ const STRAIGHT: f64 = 1e-3;
 const MAX_SHUNT_OHM: f64 = 0.1;
 /// Below this ideal voltage a shunt has no current, V.
 const MIN_IDEAL_V: f64 = 1e-6;
-
-type Place<'a> = (&'a Footprint, &'a Pad);
-
-fn address((f, p): Place<'_>) -> String {
-    format!("{}.{}", f.reference, p.number)
-}
 
 /// Corners of `a` that lie in the convex polygon `b`, plus the crossings: the common area.
 fn overlap(a: &[Pt], b: &[Pt]) -> Vec<Pt> {
@@ -1068,7 +1063,6 @@ pub fn suggest(board: &Board) -> (String, J) {
         let one_each = on_pads.iter().all(|t| t.len() < 2);
         let on_pads = on_pads.iter().flatten();
         let sense: Vec<String> = on_pads.map(|t| address(t.sense)).collect();
-        let quoted = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
         let list: Vec<String> = sense.iter().map(|s| quoted(s)).collect();
         let list = list.join(", ");
         let r = quoted(&f.reference);

@@ -1,10 +1,10 @@
 # 012 - Stimulus modes for driving quantities and measurement files
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (format extension, 7 stimulus modes, breakpoints, unit-aware CSV reader; clear numeric checks)
 - Task: LIB-08
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/012-stimulus-modes-measurements
 - Merge into: dev
@@ -20,7 +20,7 @@ torque, throttle, button position, temperature. Henry wants to drive them with
 constant values, steps, ramps, measured curves and profiles, and to compare
 results with real measurements. This ticket adds (a) driving quantities in the
 part format, (b) the 7 stimulus modes of
-[CATALOG_PLAN.md](../../library/docs/CATALOG_PLAN.md), (c) a reader for
+[CATALOG_PLAN.md](../../../library/docs/CATALOG_PLAN.md), (c) a reader for
 measurement files with units, used by LoHuWiKa#013 and by `[[tests.expect]]`.
 
 ## Requirements

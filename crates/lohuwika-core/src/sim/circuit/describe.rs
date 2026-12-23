@@ -4,8 +4,8 @@
 //!
 //! Format: `{"nets":[names], "parts":[{"id","type","nodes":{pin:net},"value","params",
 //! "controls","instance","model"}]}`. Primitive ids are the type plus the device index (the
-//! index also used by `#I<n>` controls; `#S<n>` is a slot of a state machine). Each instance with ports adds a part of type `X`
-//! whose id is the instance name. Ground is reported as `"0"`.
+//! index also used by `#I<n>` controls; `#S<n>` is a slot of a state machine). Each instance with
+//! ports adds a part of type `X` whose id is the instance name. Ground is reported as `"0"`.
 
 use super::device::{is_ground, Kind, Term};
 use super::{Circuit, TIME_CONTROL};

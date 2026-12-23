@@ -1,0 +1,11 @@
+bridge rectifier, inductor on the mains side, voltage load
+V1 s b SIN(0 325 50)
+L1 s a 10m
+D1 a p D
+D2 0 b D
+D3 b p D
+D4 0 a D
+V2 p 0 200
+.model D D
+.tran 30u 30m
+.end

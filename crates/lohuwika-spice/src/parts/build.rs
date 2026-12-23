@@ -13,11 +13,11 @@ use super::expr::{bin, voltage};
 use super::library::{PartError, Place};
 use super::limits::PartLimit;
 use super::power::PowerPart;
+use super::stimulus::DriveClamp;
 use crate::expr::{
     compile, node, number, CompileOptions, ControlKind, ControlRef, ExprKind, ExprPtr, Tape,
 };
 use crate::import::{behaviour, is_ground, NetGraph, THERMAL_VOLTAGE};
-use crate::netlist::SourceLoc;
 use crate::pins::Pins;
 
 /// Control voltage above which an output switch is closed (the control net is 0 or 1).
@@ -99,6 +99,8 @@ pub(crate) struct Builder<'a> {
     pub power: Vec<PowerPart>,
     /// Limits of the instances.
     pub limits: Vec<PartLimit>,
+    /// Drives whose stimulus leaves their limits (LoHuWiKa#012).
+    pub clamps: Vec<DriveClamp>,
 }
 
 impl Builder<'_> {
@@ -173,11 +175,7 @@ impl Builder<'_> {
         let shunt = r.shunt.each_ref().map(String::as_str);
         let bus = r.bus.each_ref().map(String::as_str);
         self.circuit.power_monitor(&r.name, shunt, bus, r.ids)?;
-        let loc = SourceLoc {
-            file: r.place.file.clone(),
-            line: r.place.line,
-            col: r.place.col,
-        };
+        let loc = r.place.loc();
         if let Some(s) = &r.spi {
             let [cs, sclk, sdi] = s.inputs.each_ref().map(String::as_str);
             let pins = SpiPins {
@@ -279,18 +277,14 @@ impl Builder<'_> {
 
     /// DC paths of the item on the nets outside of its meter.
     fn connect(&mut self, item: &Item) {
-        let loc = SourceLoc {
-            file: item.place.file.clone(),
-            line: item.place.line,
-            col: item.place.col,
-        };
+        let loc = item.place.loc();
         let n = &item.nets;
         for net in n {
             self.nets.touch(net, &loc);
         }
         let letter = match &item.kind {
             ItemKind::Element { letter, .. } => letter.as_str(),
-            ItemKind::Signal { .. } => return self.nets.join(&n[0], "0"),
+            ItemKind::Signal { .. } | ItemKind::Drive(_) => return self.nets.join(&n[0], "0"),
             ItemKind::Wave { voltage: false, .. } | ItemKind::Noise { voltage: false, .. } => "I",
             _ => "",
         };
@@ -346,6 +340,14 @@ impl Builder<'_> {
             ItemKind::Wave { voltage, wave } => self
                 .wave(a, b, *voltage, wave.clone(), &probe)
                 .map(|()| 0.0),
+            ItemKind::Drive(d) => {
+                let (wave, clamp) = d
+                    .waveform(self.stop)
+                    .map_err(|e| reject(item, e.message()))?;
+                self.clamps.extend(clamp);
+                let r = self.circuit.voltage(a, "0", wave, "");
+                return r.map_err(|e| reject(item, e.message()));
+            }
             ItemKind::Noise { voltage, noise } => noise
                 .waveform(self.stop)
                 .and_then(|wave| self.wave(a, b, *voltage, wave, &probe))

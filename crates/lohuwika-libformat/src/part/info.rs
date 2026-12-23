@@ -64,6 +64,8 @@ pub struct PartInfo {
     pub id_len: usize,
     pub pins: Vec<String>,
     pub params: BTreeMap<String, ParamInfo>,
+    /// Unit per driving quantity (LoHuWiKa#012).
+    pub drives: BTreeMap<String, String>,
     pub features: Vec<String>,
     pub refs: Vec<PartRef>,
     /// Data files relative to the part file directory.

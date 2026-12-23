@@ -385,7 +385,14 @@ pub(crate) fn key_text(netlist: &str, simulation: &Simulation, libraries: &[Stri
     if !libraries.is_empty() {
         dependency_lines(libraries, &mut lines);
     }
-    let short = lines.iter().map(|l| line_without_folder(l)).collect();
+    let mut short: Vec<String> = lines.iter().map(|l| line_without_folder(l)).collect();
+    // Files of the `.stim` lines (LoHuWiKa#012), as they were read; also a file with the same
+    // name that changed.
+    for f in &simulation.stimulus_files {
+        let line = format!("{} {:016x}", f.path, f.sum);
+        short.push(format!("stimulus {}", line_without_folder(&line)));
+        lines.push(format!("stimulus {line}"));
+    }
     Key {
         file: key_with(FILE_KEY_FORMAT, short, netlist, simulation),
         text: key_with(KEY_FORMAT, lines, netlist, simulation),
@@ -540,6 +547,19 @@ fn load_from<R: io::Read + io::Seek>(
     if result.nodes.len() + result.currents.len() != packed.columns() {
         return Err(bad());
     }
+    // LoHuWiKa#012: with library parts the user sees the columns in another order.
+    let order = match &meta["order"] {
+        Value::Null => None,
+        list => {
+            let list: Option<Vec<usize>> = list.as_array().and_then(|l| {
+                let index = |v: &Value| v.as_u64().and_then(|v| usize::try_from(v).ok());
+                l.iter().map(index).collect()
+            });
+            let width = packed.columns();
+            let fits = |l: &Vec<usize>| l.len() == width && l.iter().all(|&k| k < width);
+            Some(list.filter(fits).ok_or_else(bad)?)
+        }
+    };
     let mut t = Table::default();
     t.result = result;
     t.plan = meta["plan_s"]
@@ -550,9 +570,22 @@ fn load_from<R: io::Read + io::Seek>(
     t.fallback = text("fallback").map(|f| &*Box::leak(f.into_boxed_str()));
     t.fast = meta["fast"].as_u64().and_then(|v| u8::try_from(v).ok());
     t.keep_columns(take.keep.clone());
-    packed
-        .rows(take.keep.as_deref(), take.threads, &mut |r| t.push_kept(r))
-        .map_err(damaged)?;
+    if let Some(order) = order {
+        let from: Vec<usize> = match &take.keep {
+            Some(keep) => keep.iter().map(|&k| order.get(k).copied()).collect(),
+            None => Some(order),
+        }
+        .ok_or_else(bad)?;
+        let mut row = Vec::with_capacity(from.len());
+        packed.rows(None, take.threads, &mut |r| {
+            row.clear();
+            row.extend(from.iter().map(|&k| r[k]));
+            t.push_kept(&row);
+        })
+    } else {
+        packed.rows(take.keep.as_deref(), take.threads, &mut |r| t.push_kept(r))
+    }
+    .map_err(damaged)?;
     t.room()
         .map_err(|e| Refused::Damaged(e.message().to_owned()))?;
     Ok(Loaded {
@@ -563,7 +596,17 @@ fn load_from<R: io::Read + io::Seek>(
 }
 
 /// Key plus the result text of a finished run.
-pub(crate) fn extra(key: &str, netlist: &str, t: &Table, warning: &str, solve: Duration) -> String {
+///
+/// `order`: for each column of a solver row its column in the file ([`order_in_file`]); `None`:
+/// the file has the solver rows.
+pub(crate) fn extra(
+    key: &str,
+    netlist: &str,
+    t: &Table,
+    warning: &str,
+    solve: Duration,
+    order: Option<&[usize]>,
+) -> String {
     let r = &t.result;
     let date = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -595,8 +638,21 @@ pub(crate) fn extra(key: &str, netlist: &str, t: &Table, warning: &str, solve: D
         "fallback": t.fallback,
         "fast": t.fast,
         "run_warning": warning,
+        "order": order,
     });
     format!("{key}{MARK}{meta}\n")
+}
+
+/// For each column of a solver row its column in a file of the columns the user sees: the
+/// inverse of `shown` ([`lohuwika_spice::import::Simulation::shown_columns`]). `None`: the file
+/// lacks a solver column, so that it cannot be taken again (LoHuWiKa#012).
+pub(crate) fn order_in_file(shown: &[usize], width: usize) -> Option<Vec<usize>> {
+    if shown.len() != width {
+        return None;
+    }
+    (0..width)
+        .map(|k| shown.iter().position(|&s| s == k))
+        .collect()
 }
 
 /// The binary table of `run --format bin` with key and result text, so that `--reuse` can
@@ -619,8 +675,10 @@ pub(crate) fn extra_for_file(
     t: &Table,
     warning: &str,
     solve: Duration,
+    order: &[usize],
 ) -> String {
-    extra(&key.file, last_part(netlist), t, warning, solve)
+    let netlist = last_part(netlist);
+    extra(&key.file, netlist, t, warning, solve, Some(order))
 }
 
 /// Lines of `run --reuse`: the result of `file`, or the error of R2.
@@ -799,7 +857,7 @@ impl Store {
             .join(format!("{name}.{}-{nanos}.tmp", std::process::id()));
         let output = Output {
             format: Format::Binary,
-            extra: Some(extra(key, netlist, t, warning, solve)),
+            extra: Some(extra(key, netlist, t, warning, solve, None)),
             ..Output::default()
         };
         let written = create_private_file(&temp).and_then(|f| {
@@ -1159,7 +1217,7 @@ mod tests {
         let t = Table::from_samples(&r);
         let output = Output {
             format: Format::Binary,
-            extra: Some(extra(key, "x.cir", &t, "", Duration::from_secs(1))),
+            extra: Some(extra(key, "x.cir", &t, "", Duration::from_secs(1), None)),
             ..Output::default()
         };
         let mut bytes = Vec::new();

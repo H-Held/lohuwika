@@ -9,7 +9,7 @@ use lohuwika_core::sim::circuit::{
     OperatingPoint, RatingCheck, RowSink, SimResult, Table, Violation,
 };
 use lohuwika_spice::import::Simulation;
-use lohuwika_spice::parts::{LimitCheck, LimitViolation};
+use lohuwika_spice::parts::{DriveClamp, LimitCheck, LimitViolation};
 
 use crate::csv::push_g;
 use crate::measure_cmd::{num, write_table};
@@ -46,13 +46,19 @@ impl Ratings {
         }
     }
 
-    /// Check for the rows of `simulation`; `None`: off, or no limit is given.
+    /// Check for the rows of `simulation`; `None`: nothing to look at. Clamped drives
+    /// (LoHuWiKa#012) are counted in every mode, also with `off`.
     pub(crate) fn check(self, simulation: &Simulation) -> Option<Check<'_>> {
         let circuit = &simulation.circuit;
         let limits = &simulation.limits;
-        (self != Self::Off && (circuit.is_rated() || !limits.is_empty())).then(|| Check {
-            ratings: circuit.is_rated().then(|| RatingCheck::new(circuit)),
-            limits: (!limits.is_empty()).then(|| LimitCheck::new(limits, circuit)),
+        let on = self != Self::Off;
+        let rated = on && circuit.is_rated();
+        let limited = on && !limits.is_empty();
+        let clamps = Clamps::new(simulation);
+        (rated || limited || !clamps.0.is_empty()).then(|| Check {
+            ratings: rated.then(|| RatingCheck::new(circuit)),
+            limits: limited.then(|| LimitCheck::new(limits, circuit)),
+            clamps,
         })
     }
 
@@ -65,6 +71,7 @@ impl Ratings {
         errors: &mut Vec<(String, String)>,
         err: &mut dyn Write,
     ) -> i32 {
+        clamp_lines(&found.clamps, err);
         let count = report(found.ratings.as_deref(), err);
         let list = found.limits.as_deref().unwrap_or_default();
         self.limit_lines(list, err);
@@ -198,10 +205,40 @@ fn limit_text_at(v: &LimitViolation, place: &str) -> String {
     text
 }
 
+/// Number of time points at which each drive was clamped (LoHuWiKa#012).
+pub(crate) struct Clamps<'a>(Vec<(&'a DriveClamp, usize)>);
+
+impl<'a> Clamps<'a> {
+    pub(crate) fn new(simulation: &'a Simulation) -> Self {
+        Self(simulation.clamps.iter().map(|c| (c, 0)).collect())
+    }
+
+    /// Count the point at the time `t`.
+    fn point(&mut self, t: f64) {
+        for (c, n) in &mut self.0 {
+            *n += usize::from(c.clamps_at(t));
+        }
+    }
+
+    /// Text per drive that was clamped.
+    fn finish(self) -> Vec<String> {
+        let hit = self.0.into_iter().filter(|(_, n)| *n > 0);
+        hit.map(|(c, n)| c.text(n)).collect()
+    }
+}
+
+/// One line `warning: W0260 ...` per clamped drive.
+pub(crate) fn clamp_lines(clamps: &[String], err: &mut dyn Write) {
+    for text in clamps {
+        let _ = writeln!(err, "warning: {text}");
+    }
+}
+
 /// Check of the ratings and of the limits of library parts on the rows of a run.
 pub(crate) struct Check<'a> {
     ratings: Option<RatingCheck<'a>>,
     limits: Option<LimitCheck<'a>>,
+    clamps: Clamps<'a>,
 }
 
 /// What a run exceeded; `None`: not checked.
@@ -209,6 +246,8 @@ pub(crate) struct Check<'a> {
 pub(crate) struct Found {
     pub ratings: Option<Vec<Violation>>,
     pub limits: Option<Vec<LimitViolation>>,
+    /// Clamped drives, one text each.
+    pub clamps: Vec<String>,
 }
 
 impl RowSink for Check<'_> {
@@ -219,6 +258,7 @@ impl RowSink for Check<'_> {
         if let Some(l) = &mut self.limits {
             l.row(row);
         }
+        self.clamps.point(row[0]);
     }
 
     fn restart(&mut self) {
@@ -228,6 +268,7 @@ impl RowSink for Check<'_> {
         if let Some(l) = &mut self.limits {
             l.restart();
         }
+        self.clamps.0.iter_mut().for_each(|(_, n)| *n = 0);
     }
 }
 
@@ -237,12 +278,14 @@ impl Check<'_> {
         if let Some(l) = &mut self.limits {
             l.operating_point(op);
         }
+        self.clamps.point(0.0);
     }
 
     pub(crate) fn finish(self) -> Found {
         Found {
             ratings: self.ratings.map(RatingCheck::finish),
             limits: self.limits.map(LimitCheck::finish),
+            clamps: self.clamps.finish(),
         }
     }
 }

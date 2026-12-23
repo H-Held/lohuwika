@@ -7,6 +7,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
+  `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
+  (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`
+  and `urban_scooter_drive`. New errors E0260 to E0273, warning W0260. New in the crates:
+  `lohuwika_libformat::measurement`, `lohuwika_libformat::stimulus`, `Interference::CutSine`, `noise::low_pass`,
+  `ImportOptions::stop`, `Simulation::clamps`, `Simulation::stimulus_files`
+  ([docs/api/library.md](docs/api/library.md#driving-quantities), LoHuWiKa#012). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:
@@ -416,6 +423,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   voltages of the capacitances and the currents of the inductors do. `--fixed-step`: a step in
   which a diode turns on is redone with finer steps if the current of a capacitance would ring.
   (Z)
+- `lohuwika run`: a bridge rectifier with an inductor on the mains side and diodes without
+  capacitance runs (LoHuWiKa#252); before, `Newton iteration failed` when the diodes stop the
+  current. Where the run stopped, the step gets one more try with backward Euler from the last
+  point. Runs that worked before keep their bits. (Z)
 - `lohuwika run`: a current sink with opamp on 2.5 uH and 50 nF runs with `abstol=1e-12`
   (LoHuWiKa#224). The step control follows node voltages only down to 2e-11 V, below that is
   rounding. The rounding estimate of the last Newton attempt uses 16 sign patterns, not 4. (Z)

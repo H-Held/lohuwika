@@ -4,13 +4,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use lohuwika_libformat::diag::{self, Diagnostics, Severity};
 use lohuwika_libformat::library::{ConflictPolicy, LibrarySet};
 use lohuwika_libformat::part::def::PartDef;
 use lohuwika_libformat::part::{check_part_set, PartInfo};
+use lohuwika_libformat::paths::{fs_join, join_display, parent_display};
 use lohuwika_libformat::util::display_path;
+
+use crate::netlist::SourceLoc;
 
 /// Error in a part, a library or the card of a part instance.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +97,17 @@ pub(crate) struct Place {
     pub col: usize,
 }
 
+impl Place {
+    /// As the position of a netlist line.
+    pub fn loc(&self) -> SourceLoc {
+        SourceLoc {
+            file: self.file.clone(),
+            line: self.line,
+            col: self.col,
+        }
+    }
+}
+
 /// One part file of the merged libraries.
 #[derive(Debug, Clone)]
 pub struct PartFile {
@@ -112,6 +126,8 @@ pub struct PartFile {
 pub struct PartLibrary {
     files: Vec<PartFile>,
     by_id: BTreeMap<String, usize>,
+    /// Folder per library and the same for messages, the libraries of the caller last.
+    folders: Vec<(String, String)>,
 }
 
 impl PartLibrary {
@@ -170,7 +186,14 @@ impl PartLibrary {
                 found.entry(d.loc.file.clone()).or_default().push(e);
             }
         }
-        let mut lib = Self::default();
+        let mut lib = Self {
+            folders: ordered
+                .iter()
+                .map(|&l| &libs.libs[l])
+                .map(|l| (l.dir.clone(), parent_display(&l.manifest_display)))
+                .collect(),
+            ..Self::default()
+        };
         let mut data_used = BTreeSet::new();
         for info in infos {
             let mut errors = found.remove(&info.display).unwrap_or_default();
@@ -231,6 +254,34 @@ impl PartLibrary {
     /// Errors of all part files.
     pub fn errors(&self) -> impl Iterator<Item = &PartError> {
         self.files.iter().flat_map(|f| &f.errors)
+    }
+
+    /// Path of the profile `name` (LoHuWiKa#012) and the same for messages: `profiles/<name>.csv`
+    /// of the library that has it, else of the last library.
+    ///
+    /// # Errors
+    /// Text of the problem when several libraries have the profile.
+    pub(crate) fn profile(&self, name: &str) -> Result<(PathBuf, String), String> {
+        let file = format!("profiles/{name}.csv");
+        let paths: Vec<_> = self
+            .folders
+            .iter()
+            .map(|(dir, shown)| (fs_join(dir, &file), join_display(shown, &file)))
+            .collect();
+        let mut found: Vec<_> = paths.iter().filter(|(p, _)| p.is_file()).collect();
+        if found.len() > 1 {
+            let list: Vec<&str> = found.iter().map(|(_, s)| s.as_str()).collect();
+            return Err(format!(
+                "profile: '{name}' is in several libraries: {}",
+                list.join(", ")
+            ));
+        }
+        let nowhere = || (PathBuf::from(&file), file.clone());
+        Ok(found
+            .pop()
+            .or(paths.last())
+            .cloned()
+            .unwrap_or_else(nowhere))
     }
 
     /// Part file by id.

@@ -21,6 +21,7 @@ use super::instance::{is_part, settings, Given};
 use super::library::{PartError, PartLibrary, Place};
 use super::machine::{self, MachinePlan};
 use super::power::PowerPlan;
+use super::stimulus::{DrivePlan, Stimulus, StimulusFile};
 use crate::expr::{node, number, CurveTable, ExprKind, ExprPtr};
 use crate::pins::{End, Pins};
 
@@ -61,6 +62,8 @@ pub(crate) enum ItemKind {
         tau: Option<f64>,
         state: [Option<ExprPtr>; 2],
     },
+    /// Driving quantity on its own net against ground (LoHuWiKa#012).
+    Drive(DrivePlan),
     /// Source with a waveform (test bench).
     Wave {
         voltage: bool,
@@ -81,6 +84,14 @@ pub(crate) struct Item {
     pub meter: Option<String>,
     /// Where errors of this item point to.
     pub place: Place,
+}
+
+/// The file that the drive `item` read.
+pub(crate) fn file_of(item: &Item) -> Option<StimulusFile> {
+    match &item.kind {
+        ItemKind::Drive(d) => d.file.clone(),
+        _ => None,
+    }
 }
 
 /// Result column of a signal.
@@ -194,6 +205,10 @@ pub(crate) struct Expander<'a> {
     pub library: &'a PartLibrary,
     pub plan: Plan,
     pub errors: Vec<PartError>,
+    /// Stimuli of drives; each is taken out by its drive.
+    pub stimuli: Vec<Stimulus>,
+    /// Part id per instance so far, by flattened name.
+    instances: BTreeMap<String, String>,
     /// Pins of all instances so far.
     pub pins: Pins,
     /// Curves of the instance at hand with `extrapolation = "error"`.
@@ -206,6 +221,8 @@ impl<'a> Expander<'a> {
             library,
             plan: Plan::default(),
             errors: Vec::new(),
+            stimuli: Vec::new(),
+            instances: BTreeMap::new(),
             pins: Pins::default(),
             ranges: Vec::new(),
         }
@@ -226,6 +243,56 @@ impl<'a> Expander<'a> {
             self.error("E0207", place, text);
         }
         file.def.as_ref()
+    }
+
+    /// Errors of the stimuli that no drive took. A broken part has hidden its instances: then its
+    /// own errors are enough.
+    pub(crate) fn unused_stimuli(&mut self) {
+        if !self.errors.is_empty() {
+            return;
+        }
+        for s in std::mem::take(&mut self.stimuli) {
+            let e = match self.instances.get(&s.instance) {
+                Some(id) => {
+                    let text = format!("unknown drive '{}' for part '{id}'", s.drive);
+                    PartError::new("E0267", &s.place, text)
+                }
+                None => super::no_instance(&s),
+            };
+            self.errors.push(e);
+        }
+    }
+
+    /// The drives of an instance: a source on the net of each (LoHuWiKa#012).
+    fn drives(&mut self, call: &Call<'_>, scope: &Scope) {
+        for d in &call.def.drives {
+            let mine = |s: &Stimulus| s.instance == call.path && s.drive == d.name;
+            let given = self.stimuli.iter().position(mine);
+            let plan = match given.map(|k| self.stimuli.remove(k)) {
+                None => Ok((DrivePlan::default_of(d, &call.path), at(call.def, d.pos))),
+                Some(s) => s.plan(d, self.library).map(|p| (p, s.place)),
+            };
+            let (plan, place) = match plan {
+                Ok(p) => p,
+                Err(e) => {
+                    self.errors.push(e);
+                    continue;
+                }
+            };
+            let net = scope.signals[&d.name].clone();
+            self.plan.signals.push(SignalColumn {
+                net: net.clone(),
+                unit: d.unit.clone(),
+            });
+            self.plan.items.push(Item {
+                name: format!("{}.{}", call.path, d.name),
+                nets: vec![net],
+                pins: vec![None],
+                kind: ItemKind::Drive(plan),
+                meter: None,
+                place,
+            });
+        }
     }
 
     /// Expand one instance; `depth` counts the parts around it.
@@ -266,11 +333,13 @@ impl<'a> Expander<'a> {
             let net = format!("{path}.{}", n.to_ascii_lowercase());
             scope.nodes.insert(n.clone(), net);
         }
-        for s in &def.model.signals {
+        let names = def.model.signals.iter().map(|s| &s.name);
+        for name in names.chain(def.drives.iter().map(|d| &d.name)) {
             scope
                 .signals
-                .insert(s.name.clone(), format!("s({path}.{})", s.name));
+                .insert(name.clone(), format!("s({path}.{name})"));
         }
+        self.instances.insert(path.clone(), id.clone());
         let model = &def.model;
         let texts =
             model
@@ -364,6 +433,7 @@ impl<'a> Expander<'a> {
                 (power.nodes.clone().map(end), power.clone())
             }),
         });
+        self.drives(call, &scope);
         for e in &model.elements {
             self.element(call, e, on(&e.feature), &scope, depth);
         }
