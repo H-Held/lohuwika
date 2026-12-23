@@ -185,3 +185,4 @@
 | 105 | Conducted emissions: LISN, receiver detectors, limit lines | done | 2026-12-23 | dev | [SUMMARY](105-conducted-emissions/SUMMARY.md) |
 | 112 | Monte Carlo live: results and statistics as a stream while the runs go | done | 2026-12-23 | dev | [SUMMARY](112-monte-carlo-live-stream/SUMMARY.md) |
 | 156 | Co-simulation: endpoint that answers a late UART byte | done | 2026-12-23 | dev | [SUMMARY](156-cosim-late-uart-byte-answered/SUMMARY.md) |
+| 197 | Keep only failed runs, ring buffer around the failure | done | 2026-12-23 | dev | [SUMMARY](197-record-on-fail-ring/SUMMARY.md) |

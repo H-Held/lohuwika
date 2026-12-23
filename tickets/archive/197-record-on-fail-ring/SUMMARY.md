@@ -1,11 +1,12 @@
-# 197 - Progress
-
-- State: done, waits for the full run and the merge
+# 197 - Summary
 
 - Result: `--record on-fail` keeps only the rows of runs with a failed `.check`, `--record
   pre-post=<x>,<y>` only those around the failure. Docs:
-  [table-file.md](../../docs/api/table-file.md#only-failed-runs).
+  [table-file.md](../../../docs/api/table-file.md#only-failed-runs).
+- Merged into: dev
 - Version impact: Y
+- Last complete progress: `tickets/197-record-on-fail-ring/PROGRESS.md` on the ticket branch, the
+  commit before the archive commit
 
 ## Decisions
 
@@ -39,6 +40,7 @@ they are written. So a sweep of short runs cannot reach a factor of 50 in RAM (1
 | `cargo test --release -p lohuwika-cli --test record_on_fail` (C1 to C7) | 8 passed; 0 failed |
 | `cargo test --release -p lohuwika-spice --lib watch` | 3 passed; 0 failed |
 | suite50 `same` against the base | same: 50 of 50 equal |
+| full local run after the merge of `dev`, without 4 browser tests (no Chromium here, CI runs them) | 2430 passed 0 failed 16 ignored (batch of 156 197 198 230) |
 
 ## Test changes
 
