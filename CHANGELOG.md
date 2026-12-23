@@ -445,6 +445,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   ([library/SPEC.md](library/SPEC.md#8-features), LoHuWiKa#308). (Z)
 - `generic_servo_hobby` 0.1.1: an `angle_start` above `angle_range` stops the run with E1472, as the other pairs that do not fit
   each other; before, the servo started outside of its range ([docs/parts/servo.md](docs/parts/servo.md), LoHuWiKa#310). (Z)
+- `--record pre-post` with `.step`, `--mc` and `--wc`: a net that a library part shorts to ground (`v(x1.t_rise)` of
+  `generic_motor_dc`) is 0; before, its column had the time. `Table::keeping` of `lohuwika_core` treats a later column 0 the
+  same way ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#314). (Z)
 - `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
   before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
   without a question. A part from outside of its library gets the place `<library>/external/<part id>/`

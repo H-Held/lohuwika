@@ -169,7 +169,7 @@ pub(crate) struct Kept {
     pub head: Vec<String>,
     /// Their columns in the table the user sees.
     pub shown: Vec<usize>,
-    /// Their columns in a row of the solver.
+    /// Their columns in a row of the solver; `0` after the first one: a net at ground.
     pub columns: Vec<usize>,
     pub window: Option<(f64, f64)>,
 }
@@ -246,8 +246,10 @@ impl Around {
                 }
             }
         }
-        self.rows
-            .push_back(self.columns.iter().map(|&k| row[k]).collect());
+        // Column 0 is the time only in front; later it is a net at ground (LoHuWiKa#314).
+        let columns = self.columns.iter().enumerate();
+        let value = |(at, &k)| if at > 0 && k == 0 { 0.0 } else { row[k] };
+        self.rows.push_back(columns.map(value).collect());
     }
 
     fn restart(&mut self) {
