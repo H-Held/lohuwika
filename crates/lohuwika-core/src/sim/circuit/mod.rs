@@ -31,6 +31,7 @@ pub mod device;
 pub mod drive;
 pub mod interference;
 pub mod load;
+mod machine;
 mod monitor;
 pub mod pack;
 mod pin_current;
@@ -56,6 +57,10 @@ pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
 pub use interference::{Dip, Harmonic, Interference};
 pub use load::{LoadPeak, LoadSegment, PeakShape};
+pub use machine::{
+    Machine, MachineAction, MachineEvent, MachineFn, MachineInput, MachineSlots, MachineState,
+    MachineTransition,
+};
 pub use monitor::SpiPins;
 pub use pin_current::Terminal;
 pub use ratings::{Limits, Quantity, RatingCheck, Violation};
@@ -284,6 +289,9 @@ pub struct Circuit {
     pub(crate) pins: Vec<pin_current::PinProbe>,
     /// Parts with registers (LoHuWiKa#098); the solver only sees the switches of their outputs.
     pub(crate) monitors: Vec<monitor::MonitorAt>,
+    /// State machines (LoHuWiKa#229) and the start values of their slots.
+    pub(crate) machines: Vec<machine::MachineAt>,
+    pub(crate) slots: Vec<f64>,
 }
 
 /// Source of [`Circuit`] ids.
@@ -341,6 +349,8 @@ impl Circuit {
             op_retry: false,
             ratings: Vec::new(),
             monitors: Vec::new(),
+            machines: Vec::new(),
+            slots: Vec::new(),
             pins: Vec::new(),
         }
     }
@@ -1281,6 +1291,12 @@ impl Circuit {
     fn control_term(&mut self, control: &str) -> Result<Term> {
         if control == TIME_CONTROL {
             return Ok(Term::Time);
+        }
+        if let Some(k) = machine::slot_index(control) {
+            return match k? {
+                k if k < self.slots.len() => Ok(Term::Slot(k)),
+                _ => invalid(format!("no slot {control}")),
+            };
         }
         if let Some(rest) = control.strip_prefix("#I") {
             let k = parse_index(rest)?;

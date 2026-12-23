@@ -1299,12 +1299,18 @@ pub(crate) fn save_columns(
     Ok(Some(keep))
 }
 
-/// Error of a simulation that stopped: `<netlist>: error: simulation failed: <message>`.
+/// Error of a simulation that stopped: `<netlist>: error: simulation failed: <message>`, or
+/// `<netlist>: error[E0234]: <message>`.
 pub(crate) fn simulation_failed(
     err: &mut dyn Write,
     netlist: &str,
     e: &lohuwika_core::Error,
 ) -> RunOutcome {
+    if let Some(text) = e.message().strip_prefix("E0234: ") {
+        // LoHuWiKa#229: a state machine that finds no stable state.
+        let _ = writeln!(err, "{netlist}: error[E0234]: {text}");
+        return RunOutcome::error("E0234", text.to_owned());
+    }
     let text = format!("simulation failed: {}", e.message());
     let _ = writeln!(err, "{netlist}: error: {text}");
     RunOutcome::error(report::RUN, text)

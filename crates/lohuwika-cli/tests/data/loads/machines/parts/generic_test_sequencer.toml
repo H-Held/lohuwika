@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_test_sequencer"
+name = "Sequence of states for the tests"
+version = "0.1.0"
+category = "test/loads"
+description = "Every kind of trigger and action, and a resistance per state."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Test fixture"
+
+[[pins]]
+name = "ctl"
+role = "input"
+
+[[pins]]
+name = "p"
+role = "power"
+
+[[pins]]
+name = "n"
+role = "ground"
+
+[[parameters]]
+name = "t_step"
+type = "real"
+unit = "s"
+default = "1 ms"
+
+[[limits]]
+name = "left_time"
+value = "in_state(left) ? time_in_state : 0"
+unit = "s"
+max = "10 ms"
+effect = "malfunction"
+
+[model]
+kind = "load"
+
+[[model.branches]]
+name = "ohms"
+nodes = ["p", "n"]
+quantity = "resistance"
+mode = "state_machine"
+value = "1 kOhm"
+
+[model.state_machine]
+initial = "start"
+
+[[model.state_machine.variables]]
+name = "order"
+init = 0
+
+[[model.state_machine.variables]]
+name = "stay"
+init = 0
+
+[[model.state_machine.states]]
+name = "start"
+on_exit = ["order = 10 * order + 1"]
+
+[[model.state_machine.states]]
+name = "left"
+values = { ohms = "{500 + 0 * V(ctl, n)}" }
+
+[[model.state_machine.states]]
+name = "right"
+values = { ohms = "250 Ohm" }
+on_enter = ["order = 10 * order + 3"]
+
+[[model.state_machine.states]]
+name = "dead"
+final = true
+
+[[model.state_machine.transitions]]
+from = "start"
+to = "left"
+after = "{t_step}"
+
+[[model.state_machine.transitions]]
+from = "start"
+to = "right"
+after = "{t_step}"
+actions = ["order = 10 * order + 2", "stay = time_in_state"]
+priority = 1
+
+[[model.state_machine.transitions]]
+from = "right"
+to = "left"
+after = "{t_step / 2}"
+when = "V(ctl, n) > 1"
+guard = "V(ctl, n) > 2"
+
+[[model.state_machine.transitions]]
+from = "*"
+to = "dead"
+when = "V(ctl, n) > 3"

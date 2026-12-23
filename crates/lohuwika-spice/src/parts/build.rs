@@ -4,14 +4,18 @@
 
 use std::collections::BTreeMap;
 
-use lohuwika_core::sim::circuit::{BjtParams, Circuit, DiodeParams, SpiPins, Terminal, Waveform};
+use lohuwika_core::sim::circuit::{
+    BjtParams, Circuit, DiodeParams, MachineSlots, SpiPins, Terminal, Waveform,
+};
 
 use super::expand::{Item, ItemKind, LimitPlan, Plan, RatingPlan, RegisterPlan};
 use super::expr::{bin, voltage};
 use super::library::{PartError, Place};
 use super::limits::PartLimit;
 use super::power::PowerPart;
-use crate::expr::{compile, node, number, CompileOptions, ControlKind, ExprKind, ExprPtr};
+use crate::expr::{
+    compile, node, number, CompileOptions, ControlKind, ControlRef, ExprKind, ExprPtr, Tape,
+};
 use crate::import::{behaviour, is_ground, NetGraph, THERMAL_VOLTAGE};
 use crate::netlist::SourceLoc;
 use crate::pins::Pins;
@@ -87,6 +91,10 @@ pub(crate) struct Builder<'a> {
     pub stop: f64,
     /// Control name (`#I<n>`) per meter.
     pub meters: BTreeMap<String, String>,
+    /// Control name (`#S<n>`) per memory name of a state machine.
+    pub memory: BTreeMap<String, String>,
+    /// Slots of the state machines, in the order of the plan.
+    pub machines: Vec<MachineSlots>,
     /// Instances with `[power]`.
     pub power: Vec<PowerPart>,
     /// Limits of the instances.
@@ -113,9 +121,17 @@ impl Builder<'_> {
                 }
             }
         }
+        for m in &plan.machines {
+            self.machine_slots(m);
+        }
         for item in &plan.items {
             self.connect(item);
             if let Err(e) = self.item(item) {
+                errors.push(e);
+            }
+        }
+        for (k, m) in plan.machines.iter().enumerate() {
+            if let Err(e) = self.machine(k, m) {
                 errors.push(e);
             }
         }
@@ -226,6 +242,15 @@ impl Builder<'_> {
         let mut tape = |e: &ExprPtr| {
             let tape = compile(e, &CompileOptions::default()).map_err(|e| bad(e.message()))?;
             for c in &tape.controls {
+                if let Some(slot) = self.memory.get(&c.name) {
+                    // The check reads result columns: a hidden net holds the slot.
+                    if !self.circuit.node_names().contains(&c.name) {
+                        let value = Box::new(|v: &[f64]| v[0]);
+                        self.circuit
+                            .behavioural_voltage(&c.name, "0", &[slot], value, None)
+                            .map_err(|e| bad(e.message()))?;
+                    }
+                }
                 if c.kind == ControlKind::Current {
                     let control = self.meters.get(&c.name);
                     let control =
@@ -420,6 +445,19 @@ impl Builder<'_> {
         Ok(inner)
     }
 
+    /// Names of the controls of `tape` for the circuit.
+    pub(super) fn controls(&self, tape: &Tape) -> Result<Vec<String>, String> {
+        let name = |c: &ControlRef| match c.kind {
+            ControlKind::Time => Ok("#T".to_owned()),
+            ControlKind::Node => Ok(self.memory.get(&c.name).unwrap_or(&c.name).clone()),
+            ControlKind::Current => {
+                let control = self.meters.get(&c.name).cloned();
+                control.ok_or_else(|| format!("no current '{}'", c.name))
+            }
+        };
+        tape.controls.iter().map(name).collect()
+    }
+
     /// Source from `a` to `b` with the value of `expr`.
     fn source(
         &mut self,
@@ -435,18 +473,7 @@ impl Builder<'_> {
         }
         let tape =
             compile(expr, &CompileOptions::default()).map_err(|e| reject(item, e.message()))?;
-        let mut controls = Vec::new();
-        for c in &tape.controls {
-            controls.push(match c.kind {
-                ControlKind::Time => "#T".to_owned(),
-                ControlKind::Node => c.name.clone(),
-                ControlKind::Current => self
-                    .meters
-                    .get(&c.name)
-                    .cloned()
-                    .ok_or_else(|| reject(item, format!("no current '{}'", c.name)))?,
-            });
-        }
+        let controls = self.controls(&tape).map_err(|e| reject(item, e))?;
         let circuit = &mut *self.circuit;
         let r = if controls.is_empty() {
             let value = crate::expr::evaluate::<f64>(&tape, &[]);

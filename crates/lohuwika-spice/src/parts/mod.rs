@@ -27,6 +27,7 @@ mod expr;
 mod instance;
 mod library;
 mod limits;
+mod machine;
 pub mod power;
 mod view;
 

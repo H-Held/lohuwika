@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_test_receiver"
+name = "Receiver for the tests"
+version = "0.1.0"
+category = "test/loads"
+description = "Busy for a time after each rising edge of din."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Test fixture"
+
+[[pins]]
+name = "din"
+role = "input"
+
+[[pins]]
+name = "vdd"
+role = "power"
+
+[[pins]]
+name = "gnd"
+role = "ground"
+
+[[parameters]]
+name = "t_busy"
+type = "real"
+unit = "s"
+default = "1 ms"
+
+[model]
+kind = "load"
+
+[[model.branches]]
+name = "supply"
+nodes = ["vdd", "gnd"]
+quantity = "current"
+mode = "state_machine"
+
+[model.state_machine]
+initial = "idle"
+
+[[model.state_machine.variables]]
+name = "edges"
+init = 0
+
+[[model.state_machine.inputs]]
+name = "data"
+expr = "V(din, gnd)"
+high = "2.5 V"
+low = "1.5 V"
+
+[[model.state_machine.states]]
+name = "idle"
+values = { supply = "2 mA" }
+
+[[model.state_machine.states]]
+name = "busy"
+values = { supply = "10 mA" }
+on_enter = ["edges = edges + 1"]
+
+[[model.state_machine.transitions]]
+from = "idle"
+to = "busy"
+on = "rising(data)"
+
+[[model.state_machine.transitions]]
+from = "busy"
+to = "idle"
+after = "{t_busy}"

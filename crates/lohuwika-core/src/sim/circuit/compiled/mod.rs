@@ -303,6 +303,7 @@ fn unsupported(c: &Circuit, cfg: &Settings) -> Option<&'static str> {
         (!cfg.steplog.is_empty(), "step log"),
         (!c.drivers.is_empty(), "pin drivers"),
         (!c.monitors.is_empty(), "part with registers"),
+        (!c.slots.is_empty(), "state machine"),
     ];
     checks.iter().find(|c| c.0).map(|c| c.1)
 }
@@ -549,7 +550,8 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
                 let column = |t: &Term| match *t {
                     Term::Node(k) => Some(k),
                     Term::Current(dev) => Some(br[dev]),
-                    Term::Time => None,
+                    // No slots: see `unsupported`.
+                    Term::Time | Term::Slot(_) => None,
                 };
                 let controls: Vec<_> = d.terms.iter().map(column).collect();
                 let voltage = d.kind() == Kind::Bv;
