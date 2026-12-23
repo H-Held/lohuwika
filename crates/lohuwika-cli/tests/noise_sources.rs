@@ -53,7 +53,7 @@ fn run(library: &str, settings: &str, analysis: &str) -> Run {
     let body = format!("X1 a 0 generic_test_noise {settings}\nR1 a 0 1k\n{analysis}");
     let path = s.write("t.cir", &format!("test\n{body}\n.end\n"));
     let mut r = cli(&["run", "--library", library, &path]);
-    r.err = r.err.replace(&path, "t.cir").replace(library, "LIB");
+    r.err = r.err.replace(&path, "t.cir");
     r
 }
 
@@ -101,7 +101,7 @@ fn lib230_c12_seed_is_required() {
         error(
             &keys.replace("\nseed = 7", ""),
             ".tran 1m 10m",
-            "LIB/parts/generic_test_noise.toml:35:1: error[E0232]: noise source 'x1': seed required",
+            "parts/generic_test_noise.toml:35:1: error[E0232]: noise source 'x1': seed required",
         );
     }
 }
