@@ -59,6 +59,12 @@ error E1470: x1 (generic_ldo_regulator): damage: vin.abs_max_voltage: 18 V above
 - Checked at every time step of `.tran` and at the solution of `.op`.
 - Rounding of the solver is no violation: up to 1e-9 of the limit, with a limit of 0 up to 1 uV (unit `V`) or
   1e-9 (other units).
+- A value that is not a number, for example `sqrt(0 - V(p, n))` at a positive voltage, is a violation: nothing shows
+  that the part works. The same holds for a `min` or `max` that is not a number. It is one line per limit, with the
+  time of the first step without a number, and it comes before any other value outside:
+  `x1 (my_part): damage: drop: value is not a number, max 0.5 V, first at 0 s`, or `drop: 3 V, max is not a number, ...`.
+  `min_time` counts from the first step without a number to the first step with one. A `when` that is false hides it
+  too; a `when` that is itself not a number counts as true.
 - A run that stops with an error of the solver prints the violations until then before that
   error and keeps exit code 1. With `--cosim` and `--power` such a run prints none.
 - `.step`, `--mc`, `--wc`: the lines are part of the messages of each run.
@@ -103,7 +109,7 @@ declares.
 | Code | Text | Exit |
 |---|---|---|
 | E1090 | `error E1090: <n> rating violations` (last line, only with `--ratings strict`) | 3 |
-| E1470 | `error E1470: <instance> (<part>): <effect>: <limit>: <worst> above max <max>, first at <time>` (or `below min <min>`) | 3 |
+| E1470 | `error E1470: <instance> (<part>): <effect>: <limit>: <worst> above max <max>, first at <time>` (or `below min <min>`, `value is not a number, max <max>`, `<worst>, max is not a number`) | 3 |
 | W1470 | `warning W1470: ` and the same text (`--ratings warn`) | unchanged |
 | E1091 | `<file>:<line>: error E1091: <element>: <key> must be > 0` (nothing run) | 1 |
 

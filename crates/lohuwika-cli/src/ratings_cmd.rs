@@ -188,15 +188,18 @@ fn limit_text_at(v: &LimitViolation, place: &str) -> String {
     } else {
         ("above", "max")
     };
+    let (worst, limit) = (show(v.worst, digits), show(v.limit, digits));
+    let unit = &v.unit;
+    // LoHuWiKa#318.
+    let what = match (v.worst.is_nan(), v.limit.is_nan()) {
+        (false, false) => format!("{worst} {unit} {side} {bound} {limit} {unit}"),
+        (true, false) => format!("value is not a number, {bound} {limit} {unit}"),
+        (false, true) => format!("{worst} {unit}, {bound} is not a number"),
+        (true, true) => format!("value and {bound} are not a number"),
+    };
     let mut text = format!(
-        "{} ({}): {}: {}: {} {unit} {side} {bound} {} {unit}, first at {place}",
-        v.instance,
-        v.part,
-        v.effect,
-        v.name,
-        show(v.worst, digits),
-        show(v.limit, digits),
-        unit = v.unit,
+        "{} ({}): {}: {}: {what}, first at {place}",
+        v.instance, v.part, v.effect, v.name,
     );
     if let Some(m) = &v.message {
         text.push_str(": ");

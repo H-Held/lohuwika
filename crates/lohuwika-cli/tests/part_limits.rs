@@ -470,3 +470,158 @@ fn a_limit_of_zero_has_a_tolerance() {
     }
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// Library with `generic_lim_test`, whose only limit is `limit`; removed at the end.
+struct OneLimit(std::path::PathBuf);
+
+impl OneLimit {
+    fn new(limit: &str) -> Self {
+        let dir = unique_temp_dir("lohuwika-lib318");
+        fs::create_dir_all(dir.join("parts")).expect("folder");
+        let old = Path::new(LIB);
+        fs::copy(old.join("library.toml"), dir.join("library.toml")).expect("copy");
+        let part = "parts/generic_lim_test.toml";
+        let text = fs::read_to_string(old.join(part)).expect("part");
+        let (head, rest) = text.split_once("[[limits]]").expect("limits");
+        let model = &rest[rest.find("\n[model]").expect("model")..];
+        let limit = format!("[[limits]]\nname = \"lim\"\nunit = \"1\"\n{limit}\n");
+        fs::write(dir.join(part), format!("{head}{limit}{model}")).expect("write");
+        Self(dir)
+    }
+
+    /// `run` with `a` and `en` as sources.
+    fn run(&self, a: &str, en: &str, analysis: &str, more: &[&str]) -> Run {
+        let mut s = Scratch::new();
+        let f = s.write("t.cir", &netlist(a, en, analysis));
+        let library = self.0.to_string_lossy();
+        let mut args = vec!["run", f.as_str(), "--library", &library];
+        args.extend(more);
+        cli(&args)
+    }
+}
+
+impl Drop for OneLimit {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The line of `OneLimit` with `what`.
+fn lim(effect: &str, what: &str) -> String {
+    format!("error E1470: x1 (generic_lim_test): {effect}: lim: {what}, first at ")
+}
+
+/// LoHuWiKa#318 C1, C2: the limits of the report, one line whatever the number of steps.
+#[test]
+fn a_limit_without_a_number_is_violated() {
+    for effect in ["damage", "malfunction"] {
+        let l = OneLimit::new(&format!(
+            "effect = \"{effect}\"\nvalue = \"sqrt(0 - V(p, n))\"\nmax = 0.5"
+        ));
+        let line = lim(effect, "value is not a number, max 0.5 1") + "0 s\n";
+        for analysis in [".op", ".tran 1u 10u"] {
+            let r = l.run("10", "0", analysis, &[]);
+            assert_eq!((r.code, r.err.as_str()), (3, line.as_str()), "{analysis}");
+        }
+        let r = l.run("10", "0", ".op", &["--ratings", "warn"]);
+        let warning = line.replace("error E1470", "warning W1470");
+        assert_eq!((r.code, r.err), (0, warning));
+    }
+    let l = OneLimit::new("effect = \"damage\"\nvalue = \"sqrt(V(p, n))\"\nmax = 0.5");
+    let r = l.run("0.16", "0", ".tran 1u 10u", &[]);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    let r = l.run("10", "0", ".tran 1u 10u", &[]);
+    let line = lim("damage", "3.16228 1 above max 0.5 1") + "0 s\n";
+    assert_eq!((r.code, r.err), (3, line));
+}
+
+/// A limit that is not a number: nothing is inside of it.
+#[test]
+fn a_bound_without_a_number_is_violated() {
+    for (bounds, what) in [
+        ("max = \"{sqrt(0 - v_min)}\"", "3 1, max is not a number"),
+        ("min = \"{sqrt(0 - v_min)}\"", "3 1, min is not a number"),
+        (
+            "min = \"{sqrt(0 - v_min)}\"\nmax = 5",
+            "3 1, min is not a number",
+        ),
+    ] {
+        let l = OneLimit::new(&format!(
+            "effect = \"damage\"\nvalue = \"V(p, n)\"\n{bounds}"
+        ));
+        let r = l.run("3", "0", ".tran 1u 10u", &[]);
+        let line = lim("damage", what) + "0 s\n";
+        assert_eq!((r.code, r.err), (3, line), "{bounds}");
+    }
+    let l = OneLimit::new("effect = \"damage\"\nvalue = \"V(p, n)\"\nmax = \"{sqrt(v_min)}\"");
+    let r = l.run("1.4", "0", ".tran 1u 10u", &[]);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+}
+
+/// `when` and `min_time` count as for any other value; the time is that of a step.
+#[test]
+fn a_limit_without_a_number_keeps_when_and_min_time() {
+    let l = OneLimit::new(
+        "effect = \"damage\"\nvalue = \"sqrt(V(p, n))\"\nmax = 2\nwhen = \"V(en, n) > 1\"\n\
+         min_time = \"1 us\"",
+    );
+    let dip = |width: &str, en: &str| {
+        let source = format!("PULSE(1 -1 10u 1n 1n {width} 1)");
+        l.run(&source, en, ".tran 50n 50u", &[])
+    };
+    for (width, en) in [("0.5u", "3"), ("5u", "0")] {
+        let r = dip(width, en);
+        assert_eq!((r.code, r.err.as_str()), (0, ""), "{width} {en}");
+    }
+    let r = dip("5u", "3");
+    assert_eq!(r.code, 3);
+    let t = first_at(&r.err, &lim("damage", "value is not a number, max 2 1"));
+    assert!((10e-6..=10.1e-6).contains(&t), "{t}");
+    // First above the limit, later without a number: the line names the later time.
+    let r = l.run("PWL(0 9 10u 9 11u -9)", "3", ".tran 50n 50u", &[]);
+    assert_eq!((r.code, r.err.lines().count()), (3, 1), "{}", r.err);
+    let t = first_at(&r.err, &lim("damage", "value is not a number, max 2 1"));
+    assert!((10.4e-6..=10.7e-6).contains(&t), "{t}");
+}
+
+/// The JSON report and `lohuwika test`: `null` for a value that is not a number.
+#[test]
+fn reports_show_a_limit_without_a_number() {
+    let l = OneLimit::new("effect = \"damage\"\nvalue = \"sqrt(0 - V(p, n))\"\nmax = 0.5");
+    let mut s = Scratch::new();
+    let report = s.write("r.json", "");
+    let r = l.run("10", "0", ".tran 1u 10u", &["--report", "json", &report]);
+    assert_eq!(r.code, 3, "{}", r.err);
+    let v: Value =
+        serde_json::from_str(&fs::read_to_string(&report).expect("report")).expect("JSON");
+    let limit = &v["limits"][0];
+    assert_eq!(
+        (&limit["worst"], &limit["limit"]),
+        (&Value::Null, &0.5.into())
+    );
+    assert_eq!(
+        (&limit["side"], &limit["first"]),
+        (&"max".into(), &0.0.into())
+    );
+    let schema = format!("{ROOT}/docs/api/report.schema.json");
+    let schema: Value =
+        serde_json::from_str(&fs::read_to_string(schema).expect("schema")).expect("JSON");
+    assert_eq!(support::validate_schema(&schema, &v), Vec::<String>::new());
+
+    let library = l.0.to_string_lossy();
+    let r = project("10", &["--library", &library]);
+    let line = lim("damage", "value is not a number, max 0.5 1");
+    assert_eq!(r.code, 3, "{}", r.out);
+    assert!(r.err.starts_with(&line), "{}", r.err);
+    assert!(
+        r.out.starts_with("FAIL ramp: x1 lim max = nan 1 at "),
+        "{}",
+        r.out
+    );
+    let r = project("10", &["--library", &library, "--json"]);
+    let v: Value = serde_json::from_str(&r.out).expect("json");
+    assert_eq!(v["tests"][0]["status"], "fail");
+    assert_eq!(v["tests"][0]["failure"]["value"], Value::Null);
+    let r = project("-10", &["--library", &library, "--ratings", "off"]);
+    assert_eq!(r.err, "");
+}

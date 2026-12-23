@@ -418,6 +418,7 @@ message = "input too low"        # optional, text for the user
   series with the pin.
 - `min` and `max` are quantities or expressions of parameters. At least one is needed
   [E1471], and `min` must not be above `max` [E1472]. A value at the limit is allowed.
+- A `value`, `min` or `max` that is not a number (`sqrt(-1)`) is a violation while `when` is true.
 - A bound that names a parameter of a disabled feature does not apply.
 - `min_time`: a violation counts only when it lasts longer without a break. At an operating
   point (`.op`) it counts at once, because that state lasts.

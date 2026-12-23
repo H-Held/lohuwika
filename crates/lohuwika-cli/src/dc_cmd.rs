@@ -157,9 +157,14 @@ fn same_limit(a: &LimitViolation, b: &LimitViolation) -> bool {
     (&a.instance, &a.name) == (&b.instance, &b.name)
 }
 
-/// Distance of the worst value from its limit.
+/// Distance of the worst value from its limit; infinite when one of them is not a number.
 fn far(v: &LimitViolation) -> f64 {
-    (v.worst - v.limit).abs()
+    let distance = (v.worst - v.limit).abs();
+    if distance.is_nan() {
+        f64::INFINITY
+    } else {
+        distance
+    }
 }
 
 /// One entry per limit: the side with the value furthest outside and the first point there
