@@ -277,6 +277,16 @@ pub(crate) fn limited_exp(a: f64) -> f64 {
     }
 }
 
+/// [`limited_exp`] of `a` and its slope, with one exponential in the usual range.
+pub(crate) fn limited_exp_slope(a: f64) -> (f64, f64) {
+    if (-50.0..=100.0).contains(&a) {
+        let e = lohuwika_math::exp(a);
+        (e, e)
+    } else {
+        (limited_exp(a), lohuwika_math::exp(a.clamp(-50.0, 100.0)))
+    }
+}
+
 /// Junction charge `q(v)` and capacitance `dq/dv` (SPICE dioload/bjtload).
 ///
 /// Depletion charge with the SPICE forward linearisation above `fc * vj`, plus the diffusion
@@ -302,8 +312,9 @@ pub(crate) fn junction_charge(j: &Junction, v: f64) -> (f64, f64) {
         }
     }
     if j.tt > 0.0 {
-        let mut current = j.is * (limited_exp(v / j.vt) - 1.0);
-        let mut g = j.is * lohuwika_math::exp((v / j.vt).clamp(-50.0, 100.0)) / j.vt;
+        let (e, slope) = limited_exp_slope(v / j.vt);
+        let mut current = j.is * (e - 1.0);
+        let mut g = j.is * slope / j.vt;
         if j.knee > 0.0 && v < -j.knee {
             let ar = -(v + j.knee) / j.slope;
             current = -j.is * limited_exp(ar);
@@ -330,4 +341,30 @@ pub(crate) fn valid_charge(cj0: f64, vj: f64, m: f64, fc: f64, tt: f64) -> bool 
 /// Ground test of a net name: `0` or `GND` (any case).
 pub(crate) fn is_ground(name: &str) -> bool {
     name == "0" || name.eq_ignore_ascii_case("GND")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// LoHuWiKa#263: the shared exponential gives the same bits as two of them.
+    #[test]
+    fn limited_exp_slope_keeps_the_bits() {
+        let edges = [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            -0.0,
+            -50.0,
+            100.0,
+        ];
+        let around = [-50.0, 100.0f64].map(|v| [v * (1.0 - 1e-15), v * (1.0 + 1e-15)]);
+        let grid = (-600..1200).map(|k| f64::from(k) * 0.1);
+        for a in grid.chain(edges).chain(around.concat()) {
+            let (value, slope) = limited_exp_slope(a);
+            assert_eq!(value.to_bits(), limited_exp(a).to_bits(), "{a}");
+            let want = lohuwika_math::exp(a.clamp(-50.0, 100.0));
+            assert_eq!(slope.to_bits(), want.to_bits(), "{a}");
+        }
+    }
 }

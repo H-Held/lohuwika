@@ -8,6 +8,8 @@
 //! device laws at its solution. The same is done here: each device current is its value at
 //! the Newton guess plus its slope times the last change.
 
+use std::ops::Range;
+
 use super::device::{bjt_terminal, junction_charge, Device, Junction, Kind, Term, GMIN};
 use super::transient::{
     behaviour, diode_law, eval_with_gradient, mosfet_law, partial, v_at, Controls, Scratch,
@@ -33,7 +35,8 @@ pub enum Terminal {
 #[derive(Debug, Clone)]
 pub(crate) struct PinProbe {
     pub name: String,
-    pub terminals: Vec<(usize, Terminal)>,
+    /// Device, terminal, junctions of the device.
+    pub terminals: Vec<(usize, Terminal, Range<usize>)>,
 }
 
 /// The last Newton iteration of an accepted step.
@@ -164,9 +167,9 @@ impl Solved<'_> {
         }
     }
 
-    /// Charge currents of the junctions of device `k` into its terminals.
-    fn charges(&self, k: usize, d: &Device, junctions: &[Junction], sum: &mut [f64; 4]) {
-        for (n, j) in junctions.iter().enumerate().filter(|(_, j)| j.part == k) {
+    /// Charge currents of the junctions `own` of a device into its terminals.
+    fn charges(&self, own: &Range<usize>, d: &Device, junctions: &[Junction], sum: &mut [f64; 4]) {
+        for (n, j) in own.clone().zip(&junctions[own.clone()]) {
             let (v, change) = self.across(j.a, j.b);
             let (q, farads) = junction_charge(j, v);
             let amps = (self.charge)(n, q) + self.rate * farads * change;
@@ -188,15 +191,20 @@ impl Solved<'_> {
         out.clear();
         for p in &c.pins {
             let mut total = 0.0;
-            for &(k, terminal) in &p.terminals {
-                let d = &c.devices[k];
-                let mut amps = self.device(k, d, scratch);
-                self.charges(k, d, &c.junctions, &mut amps);
-                total += amps[terminal as usize];
+            for (k, terminal, own) in &p.terminals {
+                let d = &c.devices[*k];
+                let mut amps = self.device(*k, d, scratch);
+                self.charges(own, d, &c.junctions, &mut amps);
+                total += amps[*terminal as usize];
             }
             out.push(total);
         }
     }
+}
+
+/// Numbers of the junctions of device `k`. They are in the order of the devices (LoHuWiKa#263).
+fn junctions_of(junctions: &[Junction], k: usize) -> Range<usize> {
+    junctions.partition_point(|j| j.part < k)..junctions.partition_point(|j| j.part <= k)
 }
 
 impl Circuit {
@@ -239,8 +247,46 @@ impl Circuit {
         }
         self.pins.push(PinProbe {
             name: name.to_owned(),
-            terminals: terminals.to_vec(),
+            terminals: terminals
+                .iter()
+                .map(|&(k, terminal)| (k, terminal, junctions_of(&self.junctions, k)))
+                .collect(),
         });
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{BjtParams, DiodeParams};
+    use super::*;
+
+    /// LoHuWiKa#263: the search needs the junctions in the order of the devices.
+    #[test]
+    fn junctions_are_found_by_their_device() {
+        let mut c = Circuit::new();
+        let charged = DiodeParams {
+            cjo: 1e-12,
+            ..DiodeParams::default()
+        };
+        let bjt = BjtParams {
+            cje: 1e-12,
+            cjc: 1e-12,
+            ..BjtParams::default()
+        };
+        c.diode_model("a", "0", &charged).expect("diode");
+        c.resistor("a", "0", 1e3).expect("resistor");
+        c.npn_model("a", "b", "0", &bjt).expect("npn");
+        c.diode_model("a", "0", &DiodeParams::default())
+            .expect("diode");
+        c.diode_model("b", "0", &charged).expect("diode");
+        assert!(c.junctions.windows(2).all(|j| j[0].part <= j[1].part));
+        assert_eq!(c.junctions.len(), 4);
+        for k in 0..=c.devices() {
+            let found = junctions_of(&c.junctions, k);
+            let all = c.junctions.iter().enumerate();
+            let want = all.filter(|(_, j)| j.part == k).map(|(n, _)| n);
+            assert!(found.eq(want), "device {k}");
+        }
     }
 }
