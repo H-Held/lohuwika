@@ -3,6 +3,7 @@
 //! Config file `lohuwika-layout.toml` (R3) and name addressing (R4).
 
 use std::collections::BTreeSet;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use lohuwika_libformat::toml::{self, Data, Node, Table};
@@ -14,6 +15,8 @@ use crate::{sha256, LayoutError};
 pub const DEFAULT_NAME: &str = "lohuwika-layout.toml";
 /// Name of the config file before the rename; used when `lohuwika-layout.toml` is missing.
 pub const OLD_DEFAULT_NAME: &str = "mspice-layout.toml"; // alter-name-fallback
+/// Track width for an inductance where there is no track, mm.
+pub const DEFAULT_WIDTH_MM: f64 = 0.25;
 /// Default of `compare.same_percent`.
 pub const SAME_PERCENT: f64 = 1.0;
 
@@ -50,8 +53,73 @@ pub struct Config {
     pub crossings: CrossingsConfig,
     /// `[[kelvin]]` (LoHuWiKa#085).
     pub kelvin: Vec<KelvinShunt>,
+    /// `[[sense]]` (LoHuWiKa#086).
+    pub sense: Vec<SenseTap>,
     /// `[[loop]]` (LoHuWiKa#033).
     pub loops: Vec<CurrentLoop>,
+    /// `[[decoupling]]` (LoHuWiKa#034).
+    pub decoupling: Vec<Decoupling>,
+    /// `[decoupling_rules]` (LoHuWiKa#034).
+    pub decoupling_rules: DecouplingRules,
+}
+
+/// `[[decoupling]]`: a capacitor and the IC that it serves.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Decoupling {
+    /// `<cap>:<ic>`, for groups and the compare.
+    pub name: String,
+    pub cap: String,
+    pub ic: String,
+    /// `REF.PAD` of the IC; `None`: the nearest on the net of the capacitor pad.
+    pub power_pin: Option<String>,
+    pub gnd_pin: Option<String>,
+    pub line: usize,
+}
+
+impl Decoupling {
+    pub fn new(cap: &str, ic: &str) -> Self {
+        Self {
+            name: format!("{cap}:{ic}"),
+            cap: cap.to_owned(),
+            ic: ic.to_owned(),
+            power_pin: None,
+            gnd_pin: None,
+            line: 0,
+        }
+    }
+}
+
+/// `[decoupling_rules]`: largest distance and loop area for `good` and `ok`. The defaults are
+/// assumed values (LoHuWiKa#034 R4).
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecouplingRules {
+    pub good_distance_mm: f64,
+    pub good_area_mm2: f64,
+    pub ok_distance_mm: f64,
+    pub ok_area_mm2: f64,
+}
+
+impl Default for DecouplingRules {
+    fn default() -> Self {
+        Self {
+            good_distance_mm: 2.0,
+            good_area_mm2: 10.0,
+            ok_distance_mm: 5.0,
+            ok_area_mm2: 30.0,
+        }
+    }
+}
+
+/// `[[sense]]`: a voltage tap, the pad where the voltage is meant, and the same for its ground.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SenseTap {
+    pub name: String,
+    pub tap: String,
+    pub reference: String,
+    /// `gnd_tap` and `gnd_ref`.
+    pub gnd: Option<[String; 2]>,
+    pub max_error_mv: f64,
+    pub line: usize,
 }
 
 /// `[[loop]]`: the pads of a current loop in order; it closes from the last to the first.
@@ -82,6 +150,8 @@ pub struct KelvinShunt {
     pub max_gap_mm: f64,
     pub max_length_diff_mm: f64,
     pub max_pair_area_mm2: f64,
+    /// Limit of the sense error of `--dc` (LoHuWiKa#086).
+    pub max_error_pct: f64,
     pub line: usize,
 }
 
@@ -234,7 +304,10 @@ impl Config {
             field: FieldConfig::default(),
             crossings: CrossingsConfig::default(),
             kelvin: Vec::new(),
+            sense: Vec::new(),
             loops: Vec::new(),
+            decoupling: Vec::new(),
+            decoupling_rules: DecouplingRules::default(),
         }
     }
 
@@ -250,9 +323,19 @@ impl Config {
         self.in_group(self.kelvin.iter(), |k| &k.name, group)
     }
 
+    /// `[[sense]]` entries, limited to the members of `group` like [`Config::entries_for`].
+    pub fn sense_for(&self, group: Option<&str>) -> Result<Vec<&SenseTap>, LayoutError> {
+        self.in_group(self.sense.iter(), |s| &s.name, group)
+    }
+
     /// `[[loop]]` entries, limited to the members of `group` like [`Config::entries_for`].
     pub fn loops_for(&self, group: Option<&str>) -> Result<Vec<&CurrentLoop>, LayoutError> {
         self.in_group(self.loops.iter(), |l| &l.name, group)
+    }
+
+    /// `[[decoupling]]` entries, limited to the members of `group` like [`Config::entries_for`].
+    pub fn decoupling_for(&self, group: Option<&str>) -> Result<Vec<&Decoupling>, LayoutError> {
+        self.in_group(self.decoupling.iter(), |d| &d.name, group)
     }
 
     fn in_group<'a, T>(
@@ -322,15 +405,39 @@ impl Config {
                 }
             }
         }
+        for s in &self.sense {
+            for p in [&s.tap, &s.reference]
+                .into_iter()
+                .chain(s.gnd.iter().flatten())
+            {
+                if board.pad(p).is_none() {
+                    return Err(unknown("pad", p));
+                }
+            }
+        }
         for p in self.loops.iter().flat_map(|l| &l.pads) {
             if board.pad(p).is_none() {
                 return Err(unknown("pad", p));
             }
         }
+        for d in &self.decoupling {
+            for r in [&d.cap, &d.ic] {
+                if board.footprint(r).is_none() {
+                    return Err(unknown("ref", r));
+                }
+            }
+            for p in d.power_pin.iter().chain(&d.gnd_pin) {
+                if board.pad(p).is_none() {
+                    return Err(unknown("pad", p));
+                }
+            }
+        }
         let names = self.entries.iter().map(|e| e.name.as_str());
         let names: BTreeSet<&str> = names
             .chain(self.kelvin.iter().map(|k| k.name.as_str()))
+            .chain(self.sense.iter().map(|s| s.name.as_str()))
             .chain(self.loops.iter().map(|l| l.name.as_str()))
+            .chain(self.decoupling.iter().map(|d| d.name.as_str()))
             .collect();
         for g in &self.groups {
             for m in &g.members {
@@ -368,11 +475,66 @@ pub fn load(explicit: Option<&Path>, board: &Path) -> Result<Config, LayoutError
             format!("cannot read config '{}': {e}", path.display()),
         )
     })?;
-    let text = String::from_utf8_lossy(&bytes);
+    parse(path, &bytes)
+}
+
+/// Add `[[decoupling]]` entries at the end of the config file, or of a new one next to the board
+/// (`--save-config`, LoHuWiKa#034). Returns the config as it is read again. Nothing is written
+/// when the result would not be a valid config.
+pub fn append_decoupling(
+    cfg: &Config,
+    new: &[Decoupling],
+    board: &Path,
+) -> Result<Config, LayoutError> {
+    let fails = |path: &Path, what: &str, e: std::io::Error| {
+        LayoutError::input(
+            "E0705",
+            format!("cannot {what} config '{}': {e}", path.display()),
+        )
+    };
+    let exists = !cfg.path.as_os_str().is_empty();
+    let (path, mut bytes) = if exists {
+        let bytes = std::fs::read(&cfg.path).map_err(|e| fails(&cfg.path, "read", e))?;
+        (cfg.path.clone(), bytes)
+    } else {
+        (board.with_file_name(DEFAULT_NAME), Vec::new())
+    };
+    let before = bytes.len();
+    let end = if bytes.windows(2).any(|w| w == b"\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let quoted = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
+    let mut text = String::new();
+    if !bytes.is_empty() && !bytes.ends_with(b"\n") {
+        text += end;
+    }
+    for d in new {
+        if before + text.len() > 0 {
+            text += end;
+        }
+        let (cap, ic) = (quoted(&d.cap), quoted(&d.ic));
+        text += &format!("[[decoupling]]{end}cap = {cap}{end}ic = {ic}{end}");
+    }
+    bytes.extend(text.as_bytes());
+    let result = parse(path.clone(), &bytes)?;
+    // Only add to the file: a failure cannot lose what is in it.
+    let write = || -> std::io::Result<()> {
+        let mut open = std::fs::OpenOptions::new();
+        let mut file = open.append(true).create(true).open(&path)?;
+        file.write_all(text.as_bytes())
+    };
+    write().map_err(|e| fails(&path, "write", e))?;
+    Ok(result)
+}
+
+fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
+    let text = String::from_utf8_lossy(bytes);
     let doc = toml::parse(&text).map_err(|e| invalid(&path, e.pos.line, &e.message))?;
     let mut cfg = Config::none();
     cfg.path = path.clone();
-    cfg.sha256 = sha256::hex(&bytes);
+    cfg.sha256 = sha256::hex(bytes);
     for top in &doc.entries {
         match top.key.as_str() {
             "compare" => {
@@ -515,10 +677,24 @@ pub fn load(explicit: Option<&Path>, board: &Path) -> Result<Config, LayoutError
                     cfg.kelvin.push(kelvin(&path, t)?);
                 }
             }
+            "sense" => {
+                for t in tables(&path, &top.value, "sense")? {
+                    cfg.sense.push(sense_tap(&path, t)?);
+                }
+            }
             "loop" => {
                 for t in tables(&path, &top.value, "loop")? {
                     cfg.loops.push(current_loop(&path, t)?);
                 }
+            }
+            "decoupling" => {
+                for t in tables(&path, &top.value, "decoupling")? {
+                    cfg.decoupling.push(decoupling(&path, t)?);
+                }
+            }
+            "decoupling_rules" => {
+                let t = table(&path, &top.value, "decoupling_rules")?;
+                cfg.decoupling_rules = decoupling_rules(&path, t)?;
             }
             "dc_source" | "dc_sink" => {
                 let source = top.key == "dc_source";
@@ -556,7 +732,9 @@ pub fn load(explicit: Option<&Path>, board: &Path) -> Result<Config, LayoutError
         .chain(cfg.groups.iter().map(|g| (&g.name, g.line)))
         .chain(cfg.crossings.classes.iter().map(|c| (&c.name, c.line)))
         .chain(cfg.kelvin.iter().map(|k| (&k.name, k.line)))
+        .chain(cfg.sense.iter().map(|s| (&s.name, s.line)))
         .chain(cfg.loops.iter().map(|l| (&l.name, l.line)))
+        .chain(cfg.decoupling.iter().map(|d| (&d.name, d.line)))
         .chain(dc_names)
     {
         if !seen.insert(name.clone()) {
@@ -732,6 +910,7 @@ fn kelvin(path: &Path, t: &Table) -> Result<KelvinShunt, LayoutError> {
         max_gap_mm: 1.0,
         max_length_diff_mm: 2.0,
         max_pair_area_mm2: 10.0,
+        max_error_pct: 1.0,
         line,
         name: name.clone(),
     };
@@ -742,6 +921,7 @@ fn kelvin(path: &Path, t: &Table) -> Result<KelvinShunt, LayoutError> {
             "max_gap_mm" => &mut k.max_gap_mm,
             "max_length_diff_mm" => &mut k.max_length_diff_mm,
             "max_pair_area_mm2" => &mut k.max_pair_area_mm2,
+            "max_error_pct" => &mut k.max_error_pct,
             other => return Err(unknown_key(path, other, e.key_span.start.line)),
         };
         let ok = |v: &f64| v.is_finite() && *v > 0.0;
@@ -751,6 +931,39 @@ fn kelvin(path: &Path, t: &Table) -> Result<KelvinShunt, LayoutError> {
         })?;
     }
     Ok(k)
+}
+
+/// One `[[sense]]`.
+fn sense_tap(path: &Path, t: &Table) -> Result<SenseTap, LayoutError> {
+    let known = ["name", "tap", "ref", "gnd_tap", "gnd_ref", "max_error_mv"];
+    if let Some(k) = t.entries.iter().find(|k| !known.contains(&k.key.as_str())) {
+        return Err(unknown_key(path, &k.key, k.key_span.start.line));
+    }
+    let line = t.span.start.line;
+    let name = req_str(path, t, "name", line)?;
+    let gnd = match (t.get("gnd_tap"), t.get("gnd_ref")) {
+        (None, None) => None,
+        (Some(_), Some(_)) => Some([
+            req_str(path, t, "gnd_tap", line)?,
+            req_str(path, t, "gnd_ref", line)?,
+        ]),
+        _ => {
+            let what = format!("sense '{name}' needs both 'gnd_tap' and 'gnd_ref' or none");
+            return Err(invalid(path, line, &what));
+        }
+    };
+    let max_error_mv = number(path, t, "max_error_mv")?.unwrap_or(5.0);
+    if max_error_mv <= 0.0 {
+        return Err(invalid(path, line, "max_error_mv must be a number > 0"));
+    }
+    Ok(SenseTap {
+        tap: req_str(path, t, "tap", line)?,
+        reference: req_str(path, t, "ref", line)?,
+        gnd,
+        max_error_mv,
+        line,
+        name,
+    })
 }
 
 /// One `[[loop]]` (E0710 for fewer than 3 pads).
@@ -778,7 +991,7 @@ fn current_loop(path: &Path, t: &Table) -> Result<CurrentLoop, LayoutError> {
         current_signal: signal
             .then(|| req_str(path, t, "current_signal", line))
             .transpose()?,
-        default_width_mm: positive("default_width_mm")?.unwrap_or(0.25),
+        default_width_mm: positive("default_width_mm")?.unwrap_or(DEFAULT_WIDTH_MM),
         line,
     };
     if l.pads.len() < 3 {
@@ -786,6 +999,66 @@ fn current_loop(path: &Path, t: &Table) -> Result<CurrentLoop, LayoutError> {
         return Err(LayoutError::input("E0710", what));
     }
     Ok(l)
+}
+
+/// One `[[decoupling]]`.
+fn decoupling(path: &Path, t: &Table) -> Result<Decoupling, LayoutError> {
+    let known = ["cap", "ic", "power_pin", "gnd_pin"];
+    if let Some(k) = t.entries.iter().find(|k| !known.contains(&k.key.as_str())) {
+        return Err(unknown_key(path, &k.key, k.key_span.start.line));
+    }
+    let line = t.span.start.line;
+    let mut d = Decoupling::new(
+        &req_str(path, t, "cap", line)?,
+        &req_str(path, t, "ic", line)?,
+    );
+    if d.cap == d.ic {
+        return Err(invalid(path, line, "'cap' and 'ic' must be two parts"));
+    }
+    let pin = |key: &str| -> Result<Option<String>, LayoutError> {
+        if t.get(key).is_none() {
+            return Ok(None);
+        }
+        let pin = req_str(path, t, key, line)?;
+        if pin.split_once('.').map(|p| p.0) != Some(d.ic.as_str()) {
+            let what = format!("'{key}' must be a pad of {}, got '{pin}'", d.ic);
+            return Err(invalid(path, line, &what));
+        }
+        Ok(Some(pin))
+    };
+    let pins = (pin("power_pin")?, pin("gnd_pin")?);
+    (d.power_pin, d.gnd_pin) = pins;
+    d.line = line;
+    Ok(d)
+}
+
+fn decoupling_rules(path: &Path, t: &Table) -> Result<DecouplingRules, LayoutError> {
+    let mut r = DecouplingRules::default();
+    for e in &t.entries {
+        let line = e.key_span.start.line;
+        let slot = match e.key.as_str() {
+            "good_distance_mm" => &mut r.good_distance_mm,
+            "good_area_mm2" => &mut r.good_area_mm2,
+            "ok_distance_mm" => &mut r.ok_distance_mm,
+            "ok_area_mm2" => &mut r.ok_area_mm2,
+            other => return Err(unknown_key(path, other, line)),
+        };
+        let ok = |v: &f64| v.is_finite() && *v > 0.0;
+        *slot = e.value.as_f64().filter(ok).ok_or_else(|| {
+            let what = format!("{} must be a number > 0", e.key);
+            invalid(path, line, &what)
+        })?;
+    }
+    for (key, good, ok) in [
+        ("distance_mm", r.good_distance_mm, r.ok_distance_mm),
+        ("area_mm2", r.good_area_mm2, r.ok_area_mm2),
+    ] {
+        if ok < good {
+            let what = format!("ok_{key} ({ok}) must not be below good_{key} ({good})");
+            return Err(invalid(path, t.span.start.line, &what));
+        }
+    }
+    Ok(r)
 }
 
 /// One `[[dc_source]]` (`source`) or `[[dc_sink]]`.

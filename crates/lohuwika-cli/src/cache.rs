@@ -664,14 +664,16 @@ impl Store {
     /// `cache: miss, changed: …` against the newest entry of the same netlist path.
     fn changed_line(&self, netlist: &str, key: &str) -> Option<String> {
         let prefix = format!("{:016x}-", fnv(netlist.as_bytes()));
-        let newest = fs::read_dir(&self.dir)
-            .ok()?
-            .filter_map(Result::ok)
-            .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix))
-            .filter(|e| e.file_name().to_string_lossy().ends_with(".bin"))
-            .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        let same = |p: &Path| {
+            let name = p.file_name().unwrap_or_default();
+            name.to_string_lossy().starts_with(&prefix)
+        };
+        let (_, newest) = entries(&self.dir)
+            .into_iter()
+            .filter(|(_, _, path)| same(path))
+            .map(|(used, _, path)| (used, path))
             .max()?;
-        match load(&newest.1, key, &Take::default()) {
+        match load(&newest, key, &Take::default()) {
             Err(Refused::Changed(line)) => Some(format!("cache: miss, changed: {line}")),
             _ => None,
         }

@@ -14,6 +14,7 @@ pub mod config;
 pub mod copper;
 pub mod crossings;
 pub mod dc;
+pub mod decoupling;
 pub mod field;
 pub mod geom;
 pub mod info;
@@ -33,7 +34,15 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 6] = ["info", "dc", "field", "crossings", "kelvin", "loops"];
+pub const TOOLS: [&str; 7] = [
+    "info",
+    "dc",
+    "field",
+    "crossings",
+    "kelvin",
+    "loops",
+    "decoupling",
+];
 /// Entries kept per list with `--detail summary`.
 pub const SUMMARY_ENTRIES: usize = 10;
 /// Hint in a shortened answer.
@@ -97,6 +106,8 @@ impl Detail {
 pub enum Direction {
     Lower,
     Higher,
+    /// The value closer to 0 (errors with a sign).
+    NearZero,
     /// Neither: a change beyond `same_percent` is `changed`.
     None,
 }
@@ -137,10 +148,17 @@ pub struct Options {
     /// `kelvin`: `[[kelvin]]` blocks for the parts that look like shunts (`--suggest`,
     /// LoHuWiKa#085) instead of the check. `loops`: the pads of [`Options::nets`].
     pub suggest: bool,
+    /// `kelvin`: sense errors from the DC current distribution (`--dc`, LoHuWiKa#086).
+    pub dc: bool,
     /// `loops --suggest`: nets whose pads are wanted (`--nets`, LoHuWiKa#033).
     pub nets: Vec<String>,
     /// `loops`: CSV of `lohuwika run` with the currents (`--sim`).
     pub sim: Option<PathBuf>,
+    /// `decoupling`: more entries `CAP:IC,CAP:IC` for this run (`--assign`, LoHuWiKa#034).
+    pub assign: Option<String>,
+    /// `decoupling`: write the entries of [`Options::assign`] into the config file
+    /// (`--save-config`).
+    pub save_config: bool,
     /// `--strict`: [`Outcome::exit`] is [`EXIT_FINDINGS`] when there are findings.
     pub strict: bool,
 }
@@ -163,8 +181,11 @@ impl Options {
             ref_net: None,
             ipc_check: None,
             suggest: false,
+            dc: false,
             nets: Vec::new(),
             sim: None,
+            assign: None,
+            save_config: false,
             strict: false,
         }
     }
@@ -209,7 +230,7 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         });
     }
     let (board, bytes) = board::read(&opts.board)?;
-    let cfg = config::load(opts.config.as_deref(), &opts.board)?;
+    let mut cfg = config::load(opts.config.as_deref(), &opts.board)?;
     cfg.check_names(&board)?;
     let usage = |message: String| LayoutError {
         code: "E0706",
@@ -273,6 +294,15 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             ));
         }
     }
+    if opts.dc && opts.tool != "kelvin" {
+        return Err(usage(format!(
+            "--dc is an option of the tool kelvin, not '{}'",
+            opts.tool
+        )));
+    }
+    if opts.dc && opts.suggest {
+        return Err(usage("--suggest does not work with --dc".to_owned()));
+    }
     if opts.tool != "loops" && (opts.sim.is_some() || !opts.nets.is_empty()) {
         return Err(usage(format!(
             "--sim and --nets are options of the tool loops, not '{}'",
@@ -286,6 +316,32 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             ("--nets", "--suggest")
         };
         return Err(usage(format!("{a} needs {b}")));
+    }
+    let assign = opts.assign.as_deref();
+    if opts.tool != "decoupling" && (assign.is_some() || opts.save_config) {
+        return Err(usage(format!(
+            "--assign and --save-config are options of the tool decoupling, not '{}'",
+            opts.tool
+        )));
+    }
+    if opts.save_config && assign.is_none() {
+        return Err(usage(
+            "--save-config needs --assign <CAP:IC,...>".to_owned(),
+        ));
+    }
+    if assign.is_some() && opts.group.is_some() {
+        return Err(usage("--assign does not work with --group".to_owned()));
+    }
+    let mut added = Vec::new();
+    if let Some(list) = assign {
+        // An entry of the config wins: it may name the pins.
+        for d in decoupling::assigned(list)? {
+            if !cfg.decoupling.iter().any(|c| c.name == d.name) {
+                cfg.decoupling.push(d.clone());
+                added.push(d);
+            }
+        }
+        cfg.check_names(&board)?;
     }
     let entries = cfg.entries_for(&opts.tool, opts.group.as_deref())?;
     let (out, direction): (ToolOutput, fn(&str) -> Direction) = match opts.tool.as_str() {
@@ -332,7 +388,13 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         }
         "kelvin" => {
             let shunts = cfg.kelvin_for(opts.group.as_deref())?;
-            (kelvin::run(&board, &shunts)?, kelvin::direction)
+            let out = if opts.dc {
+                let taps = cfg.sense_for(opts.group.as_deref())?;
+                kelvin::run_dc(&board, &shunts, &taps, &cfg.dc)?
+            } else {
+                kelvin::run(&board, &shunts)?
+            };
+            (out, kelvin::direction)
         }
         "loops" => {
             let list = cfg.loops_for(opts.group.as_deref())?;
@@ -341,8 +403,19 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 loops::direction,
             )
         }
+        "decoupling" => {
+            let list = cfg.decoupling_for(opts.group.as_deref())?;
+            (
+                decoupling::run(&board, &list, &cfg.decoupling_rules)?,
+                decoupling::direction,
+            )
+        }
         _ => (info::run(&board, &entries), info::direction),
     };
+    if opts.save_config && !added.is_empty() {
+        // Before the answer, which names the config file and its hash.
+        cfg = config::append_decoupling(&cfg, &added, &opts.board)?;
+    }
 
     let mut doc = BTreeMap::new();
     doc.insert("tool".to_owned(), J::str(&opts.tool));
@@ -556,13 +629,21 @@ fn compared(
     let (delta, pct, trend) = match (b, n) {
         (Some(b), Some(n)) => {
             let pct = percent(b, n);
-            let trend = match pct {
+            let nearer = dir(key) == Direction::NearZero;
+            let change = if nearer {
+                percent(b.abs(), n.abs())
+            } else {
+                pct
+            };
+            let trend = match change {
                 Some(p) if p == 0.0 || p.abs() < same => "same",
                 _ => match dir(key) {
                     Direction::Lower if n < b => "better",
                     Direction::Lower => "worse",
                     Direction::Higher if n > b => "better",
                     Direction::Higher => "worse",
+                    Direction::NearZero if n.abs() < b.abs() => "better",
+                    Direction::NearZero => "worse",
                     Direction::None => "changed",
                 },
             };

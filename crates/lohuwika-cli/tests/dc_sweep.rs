@@ -257,6 +257,40 @@ fn c12_parameter() {
     }
 }
 
+/// LoHuWiKa#262 C1: the last value of the sweep must not change the bound.
+#[test]
+fn a_check_uses_the_parameter_of_the_netlist() {
+    let net = |dc: &str, max: &str| {
+        format!(
+            "t\n.param rv=5k\nV1 a 0 10\nR1 a mid 1k\nR2 mid 0 {{rv}}\n.dc param rv {dc}\n\
+             .meas dc m max v(mid)\n.check m max={max}\n"
+        )
+    };
+    for dc in ["1k 3k 1k", "3k 1k -1k"] {
+        // The highest voltage is 7.5 V.
+        let r = run(&net(dc, "{rv/1000}"), &[]);
+        assert_eq!(r.code, 3, "{}", r.err);
+        let row = r.err.lines().find(|l| l.starts_with("m ")).expect("row");
+        let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+        assert_eq!(cells[4], "5", "{row}");
+        let r = run(&net(dc, "{rv/500}"), &[]);
+        assert_eq!(r.code, 0, "{}", r.err);
+    }
+}
+
+/// LoHuWiKa#262 C2.
+#[test]
+fn a_source_and_a_parameter_with_the_same_name() {
+    let net = "t\n.param v1=1\nV1 a 0 0\nR1 a 0 {1k*v1}\n";
+    let (t, _) = table(&format!("{net}.dc V1 0 1 1 param v1 1 2 1\n"));
+    assert_eq!(t.names, ["v1", "param(v1)", "v(a)", "i(v1)"]);
+    let points: Vec<_> = t.rows.iter().map(|r| (r[0], r[1])).collect();
+    assert_eq!(points, [(0.0, 1.0), (1.0, 1.0), (0.0, 2.0), (1.0, 2.0)]);
+    for r in &t.rows {
+        assert!((r[3] + r[0] / (1e3 * r[1])).abs() < 1e-9, "{r:?}");
+    }
+}
+
 #[test]
 fn a_parameter_that_changes_the_nets_is_refused() {
     let r = run(
@@ -291,6 +325,7 @@ fn malformed_lines() {
         (" V1 0 10 0", lead),
         (" V1 0 10 -1", lead),
         (" V1 0 1 1 V1 0 1 1", ".dc: v1 given twice"),
+        (" param rv 0 1 1 param rv 0 1 1", ".dc: rv given twice"),
     ] {
         refused(
             &format!("{DIVIDER}.dc{dc}\n"),

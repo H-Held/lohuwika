@@ -400,10 +400,30 @@ fn kelvin_through_the_cli() {
         (&"kelvin".into(), &"R1".into())
     );
     // TC-033-3: the list names `loops` (LoHuWiKa#033).
+    // TC-034-2: and `decoupling` (LoHuWiKa#034).
     let (code, _, err) = cli(&["layout", "nosuch", &board]);
     let text =
-        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops)\n";
+        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops, decoupling)\n";
     assert_eq!((code, err.as_str()), (1, text));
+}
+
+/// LoHuWiKa#086: `kelvin --dc`.
+#[test]
+fn kelvin_dc_through_the_cli() {
+    let dir = Dir::new("kelvin-dc");
+    let config = dir.0.join("c.toml");
+    let text = "[[dc_source]]\nname = \"in\"\npad = \"J1.1\"\ncurrent = 10\n\
+                [[dc_sink]]\nname = \"out\"\npad = \"J2.1\"\n\
+                [[sense]]\nname = \"fb\"\ntap = \"R71.2\"\nref = \"C3.1\"\n";
+    fs::write(&config, text).expect("config");
+    let (board, config) = (fixture("divider.kicad_pcb"), config.to_string_lossy());
+    let (code, out, err) = cli(&["layout", "kelvin", &board, "--config", &config, "--dc"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert!(out.contains("\n  sense 'fb': 2"), "{out}");
+    fs::write(&*config, "").expect("config");
+    let (code, out, err) = cli(&["layout", "kelvin", &board, "--config", &config, "--dc"]);
+    let want = "error E0742: kelvin --dc needs [[dc_source]] and [[dc_sink]] items in the config\n";
+    assert_eq!((code, out.as_str(), err.as_str()), (1, "", want));
 }
 
 /// LoHuWiKa#033: `loops` with its own options.
@@ -422,4 +442,28 @@ fn loops_through_the_cli() {
     let (code, _, err) = cli(&["layout", "loops", board, "--sim", "missing.csv"]);
     let start = "error E0712: cannot read simulation result 'missing.csv': ";
     assert!(code == 1 && err.starts_with(start), "{err}");
+}
+
+/// LoHuWiKa#034: `decoupling` with its own options.
+#[test]
+fn decoupling_through_the_cli() {
+    let dir = Dir::new("decap");
+    let board = dir.0.join("b.kicad_pcb");
+    fs::copy(fixture("decap.kicad_pcb"), &board).expect("copy");
+    let board = board.to_string_lossy();
+    let tool = ["layout", "decoupling", &board, "--json"];
+    let with = |more: &[&str]| cli(&[&tool[..], more].concat());
+    let (code, first, err) = with(&["--assign", "C1:U1,C2:U1", "--save-config"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let v: Value = serde_json::from_str(&first).expect("JSON");
+    assert_eq!(v["results"]["caps"][1]["rating"], "good");
+    assert_eq!(with(&[]), (0, first, String::new()));
+    let want = "error E0721: bad --assign value 'C1-U1'; use CAP:IC\n";
+    let bad = with(&["--assign", "C1-U1"]);
+    assert_eq!(bad, (1, String::new(), want.to_owned()));
+    let (code, _, err) = with(&["--assign"]);
+    assert!(
+        code == 2 && err.contains("option --assign needs a value"),
+        "{err}"
+    );
 }

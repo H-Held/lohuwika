@@ -16,6 +16,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   of runs with a failed `.check`, or only those around the failure. New errors E1075, E1076
   ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#197). (Y)
 - `lohuwika-spice`: `measure::Watch` tells while a run goes that a check is sure to fail (LoHuWiKa#197). (Y)
+- `lohuwika layout decoupling`: distance and loop of decoupling capacitors to their IC, rated `good`, `ok`
+  or `bad`; `--assign C5:U3 --save-config` writes the config entries. Config `[[decoupling]]`,
+  `[decoupling_rules]`, new codes E0720, E0721
+  ([docs/api/layout.md](docs/api/layout.md#tool-decoupling-capacitors-at-their-ic-lohuwika034), LoHuWiKa#034). (Y)
+- `lohuwika layout kelvin <board> --dc`: sense error of current shunts in percent and of voltage taps in mV
+  (feedback, comparator references) from the DC current distribution. Config `[[sense]]`,
+  `max_error_pct` in `[[kelvin]]`, new errors E0742, E0743. New in the crate: `Options::dc`, `kelvin::run_dc`,
+  `config::SenseTap`, `Direction::NearZero`
+  ([docs/layout/kelvin.md](docs/layout/kelvin.md#what-a-wrong-tap-costs---dc), LoHuWiKa#086). (Y)
 - `lohuwika layout loops`: area, length and estimated inductance of current loops, through the pad
   centres and along the copper; `--suggest --nets` lists the pads, `--sim` takes the slope of the
   current from a simulation. New codes E0710, E0711, E0712
@@ -297,9 +306,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `library.toml`, no longer shows its whole path ([docs/api/report.md](docs/api/report.md), LoHuWiKa#259). (Z)
 - Expressions of part files: nested `round`, `asin`, `acos` and `atan2` no longer take a time that doubles with
   each level; `round` nested 20 times took 18 s (LoHuWiKa#261). (Z)
+- `.dc param`: the bounds of `.check` use the parameter value of the netlist, not the last one of the sweep;
+  a source and a parameter with the same name can be swept together, column `param(<name>)`
+  ([docs/api/dc-sweep.md](docs/api/dc-sweep.md), LoHuWiKa#262). (Z)
 - Limits of library parts: a limit of 0 has a tolerance for the leakage of the solver; a curve with
   `extrapolation = "error"` in a branch of `c ? a : b` counts only while the branch is used; `.dc` reports a
   curve used outside of its data with E1470 ([docs/api/ratings.md](docs/api/ratings.md), LoHuWiKa#260). (Z)
+- Currents of pins (`.probe i(x1.p)`) with many diodes behind the pin: 400 diodes with `cjo` take 1.3 s instead of
+  4.2 s, same results (LoHuWiKa#263). (Z)
 - Co-simulation: an endpoint with `checkpoint` that answers a late UART byte keeps the right byte, and a
   short answer time no longer gives thousands of windows. Without `checkpoint` the notice
   `UART byte sent before an output event changed its frame` also comes when the frame is bad or gone at

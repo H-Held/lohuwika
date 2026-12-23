@@ -31,6 +31,17 @@ centre 0.1 mm inside. Sense tracks 0.25 mm wide, to 0.25 mm beside the middle, t
 | `kelvin_shared` | no net ties; U1.1 on the load track, U1.2 on an own track from the shunt pad |
 | `kelvin_4t` | R1 with 4 pads, sense pads 2 and 3 |
 | `kelvin_rotated` | `kelvin_good` turned by 37 degrees |
+| `kelvin_track` | tap 2 at the lower edge of the current track, 2 mm outside of the pad (LoHuWiKa#086) |
+
+The round ends of the 3 mm load tracks reach 0.8 mm over the inner pad edge and touch the net ties. `dc` warns about
+cells of two nets there. No load current flows there.
+
+## divider.kicad_pcb (LoHuWiKa#086)
+
+Written by `make_kelvin.py`, not opened in KiCad. Two tracks 30 x 3 mm between the inner edges of 3 x 3 mm pads:
+VOUT from J1 to J2, GND from J3 to J4, 8 mm below. 35 um copper at 20 degrees: 15 mm are
+0.015 / (5.96e7 * 0.003 * 35e-6) = 2.397 mOhm. Taps with 0.5 mm tracks that carry no current: R71.2 (VOUT) and
+R72.2 (GND) in the middle; R73.2 and C3.1 (VOUT), C3.2 (GND) at J2 and J4. The net FB has no tracks.
 
 ## two_layer_small.kicad_pcb: reference counts
 
@@ -101,3 +112,13 @@ All pads are 1 x 1 mm on the front.
 | `loop_square` | J1 to J4 with one pad each at the corners of a 10 x 10 mm square, net `N`, one 0.5 mm track per edge |
 | `buck_good` | C1, Q1, Q2, L1. Hot loop 7 x 4 mm plus 2 x 4 mm at the switch node; tracks 1 mm, ground 0.8 mm |
 | `buck_bad` | same parts, C1 10 mm further away; ground over the back, 6 mm below, 2 vias, 0.6 mm wide there |
+
+## decap (LoHuWiKa#034)
+
+Written by `python3 make_decap.py` as text; not opened in KiCad (not available on that machine).
+All pads are 1 x 1 mm on the front, all tracks 0.5 mm wide.
+
+- U1: 8 pads. VCC on pins 7 (26, 16) and 1 (20, 14), GND on pins 8 (26, 14) and 4 (20, 20).
+- C1: 1.5 mm from pin 7, straight tracks to pins 7 and 8. Loop 1.5 x 2 mm.
+- C2: 12 mm from pin 7, tracks on from C1. Loop 12 x 2 mm.
+- C3: nets `A` and `B`, which U1 does not have.
