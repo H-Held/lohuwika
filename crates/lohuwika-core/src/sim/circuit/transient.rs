@@ -514,6 +514,8 @@ struct Engine<'a> {
     monitors: Vec<PowerMonitor>,
     /// Their bus pins (LoHuWiKa#099).
     interfaces: Vec<monitor::Interface>,
+    /// Sources at these pins that can hide a pulse in a step (LoHuWiKa#279).
+    bus_sources: Vec<monitor::BusSources>,
 }
 
 impl<'a> Engine<'a> {
@@ -951,6 +953,19 @@ impl<'a> Engine<'a> {
             (after.t, &after.x),
         );
         smin(switch_crossing(self.circuit, before, after), edge)
+    }
+
+    /// Longest step from `s`, at most `window`, that hides no pulse at a bus pin (LoHuWiKa#279).
+    fn pulse_step(&mut self, s: &State, window: f64, notices: &mut Vec<String>) -> f64 {
+        let ctl = Controls {
+            branch: &self.branch,
+            drivers: &[],
+            drives: &[],
+            past: None,
+            slots: &s.slots,
+        };
+        let bus = (&mut self.interfaces[..], &self.bus_sources[..]);
+        monitor::pulse_step(self.circuit, bus, &ctl, (s.t, &s.x), window, notices)
     }
 
     /// After a failure at the smallest step: `true` if the step gets one more attempt with
@@ -1615,6 +1630,7 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
             .map(|m| PowerMonitor::new(m.ids[0], m.ids[1]))
             .collect(),
         interfaces: vec![monitor::Interface::default(); c.monitors.len()],
+        bus_sources: monitor::bus_sources(c),
     };
     let result = SimResult {
         nodes: c.names.clone(),
@@ -2451,7 +2467,12 @@ impl<'a> Run<'a> {
                 engine.tiny = false;
                 state.restart = true;
             }
-            let mut dt = smin(smin(smin(*h, limit), wave_step), past_step);
+            let window = smin(smin(smin(*h, limit), wave_step), past_step);
+            past_step = smin(
+                past_step,
+                engine.pulse_step(state, window, &mut result.notices),
+            );
+            let mut dt = smin(window, past_step);
             // As ngspice after a breakpoint: the first-order restart step is kept short.
             if state.restart && state.steps > 0 {
                 dt = smin(dt, smax(0.1 * *h, cfg.max_step * 1e-6));

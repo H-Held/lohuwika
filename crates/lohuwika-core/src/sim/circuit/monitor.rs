@@ -7,8 +7,9 @@
 //! effect at the end of the step that reaches its cause, as for a voltage switch.
 
 use super::describe::format_g;
+use super::pulses::{self, Source, Watch};
 use super::stepwise::not_started;
-use super::transient::v_at;
+use super::transient::{v_at, Controls};
 use super::{positive, Circuit, Transient};
 use crate::error::{invalid, Result};
 use crate::power_monitor::spi::SpiSlave;
@@ -63,6 +64,71 @@ pub(crate) struct Interface {
     rise: Option<f64>,
     /// The notice about the clock was given.
     too_fast: bool,
+    /// The notice about pulses that can be missed was given.
+    lost: bool,
+}
+
+/// Sources without corners at CS and at SCLK of one power monitor (LoHuWiKa#279).
+pub(super) type BusSources = [Vec<Source>; 2];
+
+/// [`BusSources`] of all monitors.
+pub(super) fn bus_sources(c: &Circuit) -> Vec<BusSources> {
+    let of = |at: &MonitorAt| match &at.spi {
+        Some(spi) => [0, 1].map(|k| pulses::sources(c, spi.inputs[k], at.nodes[3])),
+        None => BusSources::default(),
+    };
+    c.monitors.iter().map(of).collect()
+}
+
+/// Longest step from the point (`t`, solution `x`) that hides no pulse at CS, or at SCLK of a
+/// selected monitor; infinity: a step of the length `window` hides none.
+pub(super) fn pulse_step(
+    c: &Circuit,
+    (interfaces, sources): (&mut [Interface], &[BusSources]),
+    ctl: &Controls<'_>,
+    (t, x): (f64, &[f64]),
+    window: f64,
+    notices: &mut Vec<String>,
+) -> f64 {
+    let mut step = f64::INFINITY;
+    let all = c.monitors.iter().zip(interfaces).zip(sources);
+    for ((at, interface), sources) in all {
+        let Some(spi) = &at.spi else { continue };
+        let selected = interface.slave.selected();
+        let period = 1.0 / spi.max_clock;
+        let watch = Watch {
+            window,
+            // CS stays low for at least 24 clocks.
+            spacing: if selected { 0.125 } else { 4.0 } * period,
+            swing: spi.high - spi.low,
+            shortest: 0.25 * period,
+        };
+        for (pin, sources) in ["CS", "SCLK"]
+            .iter()
+            .zip(sources)
+            .take(1 + usize::from(selected))
+        {
+            for source in sources {
+                let demand = source.demand(c, ctl, (t, x), &watch);
+                step = step.min(demand.step);
+                if demand.lost && !std::mem::replace(&mut interface.lost, true) {
+                    notices.push(format!(
+                        "{}: SPI pulses can be missed: a source at {pin} changes faster than {} Hz \
+                         at {} s",
+                        at.name,
+                        format_g(2.0 * spi.max_clock, 4),
+                        format_g(t, 6)
+                    ));
+                }
+            }
+        }
+    }
+    // An event at the end of the step stays the event.
+    if step < window * (1.0 - 1e-6) {
+        step
+    } else {
+        f64::INFINITY
+    }
 }
 
 /// Level of an input that had the level `was`.

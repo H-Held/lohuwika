@@ -69,7 +69,8 @@ Facts from the data sheet SLYS023A:
 - Clock above the maximum: `notice: <ref>: SPI clock <f> Hz above maximum <fmax> Hz at <t> s`, once per
   instance. The frame is decoded all the same. `<f>` is the frequency between two rising edges.
 - The run gets a point at every edge of CS and SCLK while the part is selected, and at every end of a
-  conversion. An edge is found to 1e-6 of the largest step: 1 ns with 1 ms.
+  conversion. An edge is found to 1e-6 of the largest step: 1 ns with 1 ms. See
+  [pulses inside of a step](#pulses-inside-of-a-step).
 - Without a part of the library: `Circuit::power_monitor_spi`, `Circuit::power_monitor_alert`. The slave
   alone: `lohuwika_core::power_monitor::spi::SpiSlave`.
 
@@ -90,6 +91,35 @@ Assumptions, not in the data sheet:
 
 Not modelled: delay and rise time of SDO (at most 25 ns and 15 ns in section 6.6), setup and hold times,
 shortest high and low times of SCLK.
+
+### Pulses inside of a step
+
+An edge is seen from the two ends of a step, so no step may hide a whole pulse of CS or SCLK
+(LoHuWiKa#279). The largest step of `.tran` does not matter for these sources:
+
+| Source of CS or SCLK | How |
+|---|---|
+| `PULSE`, `PWL`, a pin of `--cosim` | the run has a point at every corner |
+| `SIN` | a point at every highest and lowest value |
+| B source of the time | looked at in steps of at most 19 ns; a point where it turns from rising to falling or back |
+| `SIN` or B source behind other parts (filter, comparator, E source) | the same, and more points before each turn, because the parts can delay it |
+
+Before CS falls only the sources of CS count, and B sources are looked at every 0.6 µs or closer. Only circuits
+with this part take these points, and only when such a source acts on CS or SCLK. The look at a B source costs
+time also when it is quiet: about 7 s for each simulated second with CS low.
+
+A source that is too fast for this gives, once per instance,
+`notice: <ref>: SPI pulses can be missed: a source at <CS|SCLK> changes faster than <f> Hz at <t> s`.
+`<f>` is twice the highest clock of the part: 20 MHz. A `SIN` directly at the pin has no such limit.
+
+Still possible, without a notice. Set the largest step below half of the shortest pulse then:
+
+- a single pulse of a B source that is shorter than 19 ns, or shorter than 0.6 µs at CS while CS is high
+- a clock that no source of the time drives (an oscillator of LC, RC or logic): its pulses are only as sure as the
+  error control of the step, and with a fixed step as the step
+- a part that makes more pulses than its source has (a frequency multiplier), or that delays by a time that changes
+- a clock that a state machine makes from such a source: see
+  [state machines](library.md#state-machines)
 
 ## What the data sheet leaves open
 
