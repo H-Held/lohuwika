@@ -28,6 +28,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   version stays `0`, runs without such pins are unchanged. `lohuwika-core`: `Circuit::analog_driver`,
   `Transient::analog`, `AnalogSegment` ([docs/api/cosim.md](docs/api/cosim.md#pins),
   [DRAFT.md](docs/protocol/DRAFT.md#915-analog), LoHuWiKa#243). (Y)
+- `lohuwika fit rational <data.csv> --order <n>`: a measured or computed impedance or transfer curve over
+  the frequency becomes a subcircuit for `.tran`, by vector fitting; `--form rlc`, `--kind transfer`,
+  `--passive`. New errors E1130 to E1133. New in the crates: modules `linalg` and `vector_fit` in
+  `lohuwika-math` ([docs/api/fit-rational.md](docs/api/fit-rational.md), LoHuWiKa#079). (Y)
 - Noise sources of parts (`kind = "noise_source"`: white, pink, burst, ripple, esd) run in the engine and in
   `lohuwika library-test`; the same `seed` gives the same series. New error E0232, module
   `lohuwika_core::noise` ([docs/api/library.md](docs/api/library.md#noise-sources), LoHuWiKa#230). (Y)
