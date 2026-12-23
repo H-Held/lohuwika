@@ -31,10 +31,12 @@ use lohuwika_core::sim::circuit::{Sample, SimResult};
 mod fft;
 mod formula;
 mod stream;
+mod watch;
 pub use fft::{Bin, Fft, Spectrum};
 pub(crate) use fft::{Figure, Setup, Shape, POINTS};
 pub(crate) use formula::Formula;
 pub use stream::Stream;
+pub use watch::Watch;
 
 /// One `.meas tran` line, with the limits of its `.check` (if any).
 #[derive(Debug, Clone, PartialEq)]

@@ -1,0 +1,6 @@
+Resistor divider, no pattern (LoHuWiKa#018)
+V1 in 0 5
+R1 in out 1k
+R2 out 0 1k
+.tran 10u 1m
+.end

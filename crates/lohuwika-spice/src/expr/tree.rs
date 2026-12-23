@@ -122,6 +122,9 @@ pub struct Resolver<'a> {
     pub device: Option<NameFn<'a>>,
     /// `true`: `v()`, `i()` and `time` are errors (parameter expressions).
     pub constant_only: bool,
+    /// `true`: the name `s` stays, as variable of a transfer function (LoHuWiKa#078). It wins
+    /// over a parameter `s`.
+    pub laplace: bool,
 }
 
 /// Replace parameters by constants, `pi` and `temper` by numbers, `time` by
@@ -183,6 +186,7 @@ fn resolve_leaf(e: &ExprPtr, r: &Resolver<'_>) -> Result<Option<ExprPtr>, ExprEr
             }
             e.clone()
         }
+        ExprKind::Name(name) if r.laplace && name == "s" => e.clone(),
         ExprKind::Name(name) => {
             if let Some(v) = r.param.as_ref().and_then(|p| p(name)) {
                 return Ok(Some(number(v)));

@@ -72,6 +72,7 @@ struct Entry {
 }
 
 /// Pivots in elimination order with the filled pattern.
+#[derive(PartialEq)]
 pub(super) struct Order {
     row: Vec<usize>,
     col: Vec<usize>,
@@ -216,6 +217,8 @@ impl Plan {
 /// Slots for numbers and results behind the symbols.
 struct Memory {
     value: Vec<f64>,
+    /// Equal numbers get one place.
+    share: bool,
     numbers: BTreeMap<u64, Slot>,
 }
 
@@ -227,6 +230,10 @@ impl Memory {
     fn number(&mut self, v: f64) -> Slot {
         if v == 1.0 {
             return 0;
+        }
+        if !self.share {
+            self.value.push(v);
+            return self.value.len() as Slot - 1;
         }
         let value = &mut self.value;
         *self.numbers.entry(v.to_bits()).or_insert_with(|| {
@@ -291,7 +298,8 @@ impl Sum {
 
 /// Plan factorization and solution for `ord`. `memory` holds the symbols, `level` tells when
 /// each is known, `x` is the slot of unknown 0. With `newton` the solution is computed in every
-/// iteration, else once per step.
+/// iteration, else once per step. Without `share` every number has a place of its own, in the
+/// order of the entries, so that a run with other values can fill them in ([`super::reuse`]).
 pub(super) fn plan(
     st: &Stamps,
     ord: &Order,
@@ -299,10 +307,12 @@ pub(super) fn plan(
     level: &dyn Fn(Slot) -> Level,
     x: Slot,
     newton: bool,
+    share: bool,
 ) -> Plan {
     let n = ord.row.len();
     let mut mem = Memory {
         value: memory,
+        share,
         numbers: BTreeMap::new(),
     };
     let mut code: [Vec<Stmt>; 4] = Default::default();

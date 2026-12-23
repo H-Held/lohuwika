@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.1"
+
+[part]
+id = "generic_lisn_50uh"
+name = "Artificial mains network 50 uH"
+version = "0.1.0"
+category = "passive/lisn"
+description = """
+Artificial network (LISN) for one line of a mains or DC supply: 50 uH parallel to
+50 Ohm, as CISPR 16-1-2 asks for from 150 kHz to 30 MHz. For the limits of
+CISPR 32. `meas` is the port for `lohuwika emi`; the receiver with its 50 Ohm is part
+of the model. Assumes a supply without impedance: the 5 Ohm branch for 9 kHz to
+150 kHz and the filter to the mains are not modelled."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["passive", "lisn", "emc"]
+
+[part.source]
+kind = "textbook"
+title = "Artificial mains V-network 50 uH / 50 Ohm of CISPR 16-1-2"
+notes = "Nominal values as facts (LoHuWiKa#105). The standard itself was not opened. See docs/api/emi.md."
+
+[[pins]]
+name = "line"
+role = "analog"
+description = "Supply side"
+
+[[pins]]
+name = "eut"
+role = "analog"
+description = "Side of the equipment under test"
+
+[[pins]]
+name = "meas"
+role = "analog"
+description = "Port of the measuring receiver, loaded with its 50 Ohm"
+
+[[pins]]
+name = "gnd"
+role = "ground"
+description = "Reference ground"
+
+[[parameters]]
+name = "inductance"
+type = "real"
+unit = "H"
+default = "50 uH"
+min = "1 nH"
+description = "Inductance of the network"
+
+[[parameters]]
+name = "receiver"
+type = "real"
+unit = "Ohm"
+default = "50 Ohm"
+min = "1 Ohm"
+description = "Input resistance of the receiver"
+
+[[parameters]]
+name = "coupling"
+type = "real"
+unit = "F"
+default = "0.25 uF"
+min = "1 pF"
+description = "Coupling capacitor to the receiver"
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "L1"
+type = "L"
+nodes = ["line", "eut"]
+params = { l = "{inductance}" }
+
+[[model.elements]]
+name = "Cc"
+type = "C"
+nodes = ["eut", "meas"]
+params = { c = "{coupling}" }
+
+[[model.elements]]
+name = "Rm"
+type = "R"
+nodes = ["meas", "gnd"]
+params = { r = "{receiver}" }
+
+[[tests]]
+name = "dc_through"
+description = "DC passes without a drop and does not reach the receiver"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vs"
+nodes = ["line", "0"]
+source = "voltage"
+waveform = "dc"
+value = "12 V"
+
+[[tests.stimulus]]
+name = "vg"
+nodes = ["gnd", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "load"
+nodes = ["eut", "0"]
+source = "current"
+waveform = "dc"
+value = "1 A"
+
+[[tests.expect]]
+probe = "V(eut)"
+value = "12 V"
+abs_tol = "1 mV"
+
+[[tests.expect]]
+probe = "V(meas)"
+value = 0
+abs_tol = "1 uV"

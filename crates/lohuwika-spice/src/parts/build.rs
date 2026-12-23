@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use lohuwika_core::sim::circuit::{BjtParams, Circuit, DiodeParams, Terminal, Waveform};
 
 use super::expand::{Item, ItemKind, LimitPlan, Plan, RatingPlan};
+use super::expr::{bin, voltage};
 use super::library::{PartError, Place};
 use super::limits::PartLimit;
 use super::power::PowerPart;
@@ -82,6 +83,8 @@ pub(crate) struct Builder<'a> {
     pub pins: &'a mut Pins,
     /// The transient starts from initial conditions: `ic` of C and L counts.
     pub uic: bool,
+    /// Length of the transient in s, 0 without one.
+    pub stop: f64,
     /// Control name (`#I<n>`) per meter.
     pub meters: BTreeMap<String, String>,
     /// Instances with `[power]`.
@@ -125,6 +128,14 @@ impl Builder<'_> {
             match self.limit(l) {
                 Ok(l) => self.limits.push(l),
                 Err(e) => errors.push(e),
+            }
+        }
+        for r in &plan.registers {
+            let [a, b] = r.shunt.each_ref().map(String::as_str);
+            let bus = r.bus.each_ref().map(String::as_str);
+            if let Err(e) = self.circuit.power_monitor(&r.name, [a, b], bus, r.ids) {
+                let text = format!("{}: {}", r.name, e.message());
+                errors.push(PartError::new("E0211", &r.place, text));
             }
         }
         for p in &plan.power {
@@ -211,7 +222,7 @@ impl Builder<'_> {
         let letter = match &item.kind {
             ItemKind::Element { letter, .. } => letter.as_str(),
             ItemKind::Signal { .. } => return self.nets.join(&n[0], "0"),
-            ItemKind::Wave { voltage: false, .. } => "I",
+            ItemKind::Wave { voltage: false, .. } | ItemKind::Noise { voltage: false, .. } => "I",
             _ => "",
         };
         match (letter, n.as_slice()) {
@@ -231,6 +242,21 @@ impl Builder<'_> {
         a == b || (is_ground(a) && is_ground(b))
     }
 
+    fn wave(
+        &mut self,
+        a: &str,
+        b: &str,
+        voltage: bool,
+        wave: Waveform,
+        probe: &str,
+    ) -> lohuwika_core::Result<()> {
+        if voltage {
+            self.circuit.voltage(a, b, wave, probe)
+        } else {
+            self.circuit.current_wave(a, b, wave)
+        }
+    }
+
     fn item(&mut self, item: &Item) -> Built<()> {
         let first = item
             .meter
@@ -248,12 +274,13 @@ impl Builder<'_> {
                 polarity,
                 params,
             } => return self.element(item, a, b, letter, polarity, params),
-            ItemKind::Wave { voltage, wave } => if *voltage {
-                self.circuit.voltage(a, b, wave.clone(), &probe)
-            } else {
-                self.circuit.current_wave(a, b, wave.clone())
-            }
-            .map(|()| 0.0),
+            ItemKind::Wave { voltage, wave } => self
+                .wave(a, b, *voltage, wave.clone(), &probe)
+                .map(|()| 0.0),
+            ItemKind::Noise { voltage, noise } => noise
+                .waveform(self.stop)
+                .and_then(|wave| self.wave(a, b, *voltage, wave, &probe))
+                .map(|()| 0.0),
             ItemKind::Source {
                 voltage: false,
                 expr,
@@ -293,11 +320,11 @@ impl Builder<'_> {
                 let mut drive = expr.clone();
                 if limited {
                     // The state may pass its limit by drive / STATE_STOP; the signal does not.
-                    let v = net_voltage(a);
+                    let v = voltage(a, None);
                     let inside = clamp(&v, state);
-                    let beyond = binary("-", inside.clone(), v);
-                    let back = binary("*", number(STATE_STOP), beyond);
-                    drive = binary("+", drive, back);
+                    let beyond = bin("-", inside.clone(), v);
+                    let back = bin("*", number(STATE_STOP), beyond);
+                    drive = bin("+", drive, back);
                     self.source(item, signal, "0", &inside, true, "")?;
                 }
                 self.source(item, "0", a, &drive, false, "")?;
@@ -487,13 +514,8 @@ impl Builder<'_> {
             "I" => self.circuit.current(a, b, get("dc", 0.0)),
             "E" | "G" => {
                 // gain * (v(cp) - v(cn))
-                let control = ExprKind::Voltage {
-                    name: net(2).to_owned(),
-                    name2: Some(net(3).to_owned()),
-                };
                 let gain = number(get(if letter == "E" { "gain" } else { "gm" }, 0.0));
-                let product = vec![gain, node(control, Vec::new())];
-                let expr = node(ExprKind::Binary("*"), product);
+                let expr = bin("*", gain, voltage(net(2), Some(net(3))));
                 let probe = if letter == "E" { probe.as_str() } else { "" };
                 return self.source(item, a, b, &expr, letter == "E", probe);
             }
@@ -659,25 +681,13 @@ fn helper(item: &Item, what: &str) -> String {
 /// low-pass itself.
 const STATE_STOP: f64 = 1e6;
 
-fn binary(op: &'static str, a: ExprPtr, b: ExprPtr) -> ExprPtr {
-    node(ExprKind::Binary(op), vec![a, b])
-}
-
-fn net_voltage(net: &str) -> ExprPtr {
-    let kind = ExprKind::Voltage {
-        name: net.to_owned(),
-        name2: None,
-    };
-    node(kind, Vec::new())
-}
-
 /// `v` between the limits `[min, max]`. Limits that cross (supply of a part still at 0 V) both
 /// become their middle.
 fn clamp(v: &ExprPtr, limits: &[Option<ExprPtr>; 2]) -> ExprPtr {
     let call = |name: &str, args| node(ExprKind::Call(name.to_owned()), args);
     match limits {
         [Some(lo), Some(hi)] => {
-            let middle = binary("*", number(0.5), binary("+", lo.clone(), hi.clone()));
+            let middle = bin("*", number(0.5), bin("+", lo.clone(), hi.clone()));
             let lo = call("min", vec![lo.clone(), middle.clone()]);
             let hi = call("max", vec![hi.clone(), middle]);
             call("limit", vec![v.clone(), lo, hi])

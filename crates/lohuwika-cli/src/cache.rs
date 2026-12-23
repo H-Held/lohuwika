@@ -27,7 +27,7 @@ use lohuwika_spice::netlist::{read_spice_file, ReadOptions};
 use serde_json::{json, Value};
 
 use crate::pdf_report::project::{Utc, PROJECT_SUFFIX};
-use crate::table_file::{self, AnyTable, Format, Output};
+use crate::table_file::{self, fnv, AnyTable, Format, Output};
 
 /// First line of every key; a new key layout gets a new number.
 const KEY_FORMAT: &str = "lohuwika result key 1";
@@ -81,7 +81,7 @@ impl Default for Sidecar {
 }
 
 /// Project file next to `netlist`.
-fn sidecar_path(netlist: &str) -> PathBuf {
+pub(crate) fn sidecar_path(netlist: &str) -> PathBuf {
     let p = Path::new(netlist);
     let stem = p
         .file_stem()
@@ -197,13 +197,6 @@ pub(crate) fn default_dir() -> PathBuf {
     base.unwrap_or_else(|| std::env::temp_dir().join("lohuwika-cache"))
 }
 
-/// FNV-1a 64.
-fn fnv(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-    })
-}
-
 /// Checksum of a program file (LoHuWiKa#227): four lanes of 64-bit words and the length, for
 /// 40 MB about 7 times as fast as [`fnv`]. Read on every run: a stored checksum could be the one
 /// of a replaced program. Every step can be inverted, so one changed word always changes the
@@ -269,7 +262,8 @@ fn limit(dir: &Path, max_bytes: Option<u64>) -> u64 {
 
 /// Files below `dir`, sorted, with their checksum. Directory links are not followed, like the
 /// part globs of the library loader: a link to a parent folder cannot loop (LoHuWiKa#188 R2).
-/// Files the loader reads through such a link come from [`dependency_lines`].
+/// Files the loader reads through such a link come from [`dependency_lines`]. The cache folder may
+/// lie in the library: its entries do not count (LoHuWiKa#257).
 fn library_lines(dir: &Path, out: &mut Vec<String>) {
     let Ok(read) = fs::read_dir(dir) else {
         out.push(format!("{} missing", dir.display()));
@@ -278,6 +272,10 @@ fn library_lines(dir: &Path, out: &mut Vec<String>) {
     let mut paths: Vec<PathBuf> = read.filter_map(|e| e.ok().map(|e| e.path())).collect();
     paths.sort();
     for p in paths {
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        if is_entry(&name) || is_unfinished(&name) {
+            continue;
+        }
         if p.is_dir() {
             if !p.is_symlink() {
                 library_lines(&p, out);
@@ -480,6 +478,9 @@ fn load_from<R: io::Read + io::Seek>(
             operating_point: meta["operating_point"].as_bool()?,
             // Entries of 166 have no `threads`; a stored run had at least one.
             threads: meta["threads"].as_u64().map_or(1, |t| t.max(1) as usize),
+            // Only a co-simulation has links, and it is not stored.
+            link_violations: Vec::new(),
+            pattern: None,
         })
     })()
     .ok_or_else(bad)?;
@@ -488,7 +489,10 @@ fn load_from<R: io::Read + io::Seek>(
     }
     let mut t = Table::default();
     t.result = result;
-    t.plan = Duration::from_secs_f64(meta["plan_s"].as_f64().ok_or_else(bad)?);
+    t.plan = meta["plan_s"]
+        .as_f64()
+        .and_then(|s| Duration::try_from_secs_f64(s).ok())
+        .ok_or_else(bad)?;
     // The few reasons of the general solver are texts of the engine: one leak per run.
     t.fallback = text("fallback").map(|f| &*Box::leak(f.into_boxed_str()));
     t.fast = meta["fast"].as_u64().and_then(|v| u8::try_from(v).ok());
@@ -591,6 +595,30 @@ pub(crate) fn entry_name(netlist: &str, key: &str) -> String {
     )
 }
 
+/// `name` is an entry the cache made ([`entry_name`]).
+fn is_entry(name: &str) -> bool {
+    let hash = |s: &str| {
+        let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+        s.len() == 16 && s.bytes().all(hex)
+    };
+    name.strip_suffix(".bin")
+        .and_then(|n| n.split_once('-'))
+        .is_some_and(|(netlist, key)| hash(netlist) && hash(key))
+}
+
+/// `name` is an entry that is not complete: `<entry>.<process>-<time>.tmp`.
+fn is_unfinished(name: &str) -> bool {
+    let number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    name.strip_suffix(".tmp")
+        .and_then(|n| n.rsplit_once('.'))
+        .is_some_and(|(entry, own)| {
+            is_entry(entry)
+                && own
+                    .split_once('-')
+                    .is_some_and(|(process, time)| number(process) && number(time))
+        })
+}
+
 /// Outcome of [`Store::lookup`].
 pub(crate) enum Lookup {
     Hit(Box<Loaded>),
@@ -665,7 +693,8 @@ impl Store {
         match self.write(netlist, key, t, warning, solve) {
             Ok(stored) => {
                 self.trim();
-                stored
+                // The size limit may have removed it again.
+                stored && self.dir.join((self.name)(netlist, key)).exists()
             }
             Err(e) => {
                 let _ = writeln!(err, "lohuwika: warning W1461: cache not writable: {e}");
@@ -742,13 +771,14 @@ impl Store {
     }
 }
 
-/// Entries of a cache folder: last use, size, path.
+/// Entries of a cache folder: last use, size, path. The folder may hold files of the user
+/// (LoHuWiKa#257).
 fn entries(dir: &Path) -> Vec<(SystemTime, u64, PathBuf)> {
     let Ok(read) = fs::read_dir(dir) else {
         return Vec::new();
     };
     read.filter_map(Result::ok)
-        .filter(|e| e.path().extension().is_some_and(|x| x == "bin"))
+        .filter(|e| is_entry(&e.file_name().to_string_lossy()))
         .filter_map(|e| {
             let m = e.metadata().ok()?;
             Some((m.modified().ok()?, m.len(), e.path()))
@@ -825,7 +855,7 @@ pub(crate) fn command(args: &[String], out: &mut dyn Write, err: &mut dyn Write)
             }
             if let Ok(read) = fs::read_dir(&dir) {
                 for e in read.filter_map(Result::ok) {
-                    if e.path().extension().is_some_and(|x| x == "tmp") {
+                    if is_unfinished(&e.file_name().to_string_lossy()) {
                         let _ = fs::remove_file(e.path());
                     }
                 }
@@ -1108,6 +1138,29 @@ mod tests {
         text[24 + head + 8] ^= 0x40;
         assert_eq!(refused(&text, "key one"), damaged);
         assert_eq!(refused(&text, "key two"), damaged);
+    }
+
+    /// LoHuWiKa#257: a time that no run can have is damage, no panic.
+    #[test]
+    fn impossible_plan_time_is_damage() {
+        let bytes = entry("key one", 10);
+        let at = bytes
+            .windows(8)
+            .position(|w| w == b"\"plan_s\"")
+            .expect("plan time");
+        let end = at + bytes[at..].iter().position(|b| *b == b',').expect("end");
+        let width = end - at - 9;
+        // Same length: only the checksum of the text changes.
+        let mut b = bytes;
+        b[at + 9..end].copy_from_slice(format!("{:>width$}", "-1").as_bytes());
+        let word = |k: usize| u32::from_le_bytes([b[k], b[k + 1], b[k + 2], b[k + 3]]) as usize;
+        let (from, length) = (24 + word(12), word(20));
+        let sum = fnv(&b[from + 8..from + length]);
+        b[from..from + 8].copy_from_slice(&sum.to_le_bytes());
+        assert!(matches!(
+            read_for(&b, "key one").1,
+            Err(Refused::Damaged(_))
+        ));
     }
 
     /// C9: two circuits with the same file name: each gets its own result.

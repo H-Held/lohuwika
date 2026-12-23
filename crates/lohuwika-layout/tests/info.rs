@@ -294,12 +294,16 @@ fn text_report_lists_counts_and_findings() {
 
 #[test]
 fn unknown_tool_is_an_error() {
-    let e = error(&Options::new("loops", fixture("two_layer_small.kicad_pcb")));
+    let e = error(&Options::new(
+        "nosuch",
+        fixture("two_layer_small.kicad_pcb"),
+    ));
     // TC-036-1: the tool list names `dc` (LoHuWiKa#036). TC-046-1: and `field` (LoHuWiKa#046).
     // TC-035-1: and `crossings` (LoHuWiKa#035). TC-085-1: and `kelvin` (LoHuWiKa#085).
+    // TC-033-1: and `loops` (LoHuWiKa#033), which was the unknown name here before.
     assert_eq!(
         e.to_string(),
-        "error E0706: unknown layout tool 'loops' (tools: info, dc, field, crossings, kelvin)"
+        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops)"
     );
     assert_eq!(e.exit, 1);
 }
