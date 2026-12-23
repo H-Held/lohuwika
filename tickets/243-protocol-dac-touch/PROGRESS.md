@@ -61,14 +61,9 @@ Coordinator: the test changes below, full run, merge.
 
 ## Test changes
 
-Needed, not made:
-
-- `crates/lohuwika-cosim/src/config.rs`, `faults_name_line_and_key`: expected text
-  `'mode' must be 'out', 'in' or 'adc', got 'bidir'` becomes
-  `'mode' must be 'out', 'in', 'adc', 'dac' or 'touch', got 'bidir'`. Reason: R4 adds two modes to the list.
-- `crates/lohuwika-cli/tests/protocol_draft.rs`, `c1_c13_draft_text_checks_find_faults`: `14 messages` becomes
-  `15 messages`, and `message count is not 14` becomes `message count is not 15`. Reason: R1 adds
-  message 15. The test still finds a wrong count.
+- TC-243-1, `faults_name_line_and_key`: the message lists `dac` and `touch` (R4).
+- TC-243-2, `c1_c13_draft_text_checks_find_faults`: 15 messages instead of 14 (R1).
+- Both still find a wrong value. Recorded in docs/TEST_CHANGES.md.
 
 ## Open problems
 

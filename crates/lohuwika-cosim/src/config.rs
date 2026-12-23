@@ -512,9 +512,10 @@ uart_baud = 115200
             fault(&GOOD.replace("timeout_ms = 500", "timeout_ms = 50")),
             "5:14: 'timeout_ms' must be 100 to 3600000, got 50"
         );
+        // TC-243-1: LoHuWiKa#243 R4 adds the modes `dac` and `touch`.
         assert_eq!(
             fault(&GOOD.replace("mode = \"out\"", "mode = \"bidir\"")),
-            "11:8: 'mode' must be 'out', 'in' or 'adc', got 'bidir'"
+            "11:8: 'mode' must be 'out', 'in', 'adc', 'dac' or 'touch', got 'bidir'"
         );
         assert_eq!(
             fault(&GOOD.replace("threshold_low = 1.0", "threshold_low = 2.5")),
