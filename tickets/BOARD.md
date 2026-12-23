@@ -34,7 +34,7 @@ counts.
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
 | 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | ready | expert | - | dev | none (032, 036 done) |
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
-| 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | in-progress | hard | dennisclaude1 | dev | 030 |
+| 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked0, [decision](../decisions/open/2026-12-23-200-speed-up-8-cores.md) |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
 | 216 | [Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts](216-charge-ddt-nonlinear-capacitance/rd.md) | ready | expert | - | dev | none |
@@ -316,6 +316,9 @@ None.
 ## Open decisions
 
 - [245](../decisions/open/2026-12-22-245-kcl-limit.md): rounding term in the KCL limit of the invariant tests (2026-12-22).
+- [290](../decisions/open/2026-12-23-290-toroid-ratios.md): toroid ratios of the notes (2026-12-23).
+- [223](../decisions/open/2026-12-22-223-k1-led-current-limit.md): limit of the LED current of K1 (2026-12-22).
+- [200](../decisions/open/2026-12-23-200-speed-up-8-cores.md): speed-up of parallel shooting needs a machine with 8 cores (2026-12-23).
 
 Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
