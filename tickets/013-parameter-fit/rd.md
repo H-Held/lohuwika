@@ -1,10 +1,10 @@
 # 013 - Fit unknown part parameters to measurements (`lohuwika fit`)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (nonlinear least squares over transient simulations, bounds, identifiability, reproducibility)
 - Task: none (new; suggest `LIB-09` in docs/TASKS.md)
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/013-parameter-fit
 - Merge into: dev
