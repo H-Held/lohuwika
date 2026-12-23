@@ -170,3 +170,4 @@
 | 253 | Release build without link time optimization | done | 2026-12-23 | dev | [SUMMARY](253-build-without-lto/SUMMARY.md) |
 | 085 | Layout tool: Kelvin sense check for shunts (tap position, symmetry, sense pair) | done | 2026-12-23 | dev | [SUMMARY](085-layout-kelvin-sense/SUMMARY.md) |
 | 219 | Pin currents of subcircuit and part instances in the netlist | done | 2026-12-23 | dev | [SUMMARY](219-pin-currents-in-netlist/SUMMARY.md) |
+| 064 | DC sweep `.dc` | done | 2026-12-23 | dev | [SUMMARY](064-dc-sweep/SUMMARY.md) |

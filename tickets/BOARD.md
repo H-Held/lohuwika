@@ -35,7 +35,6 @@ counts.
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | blocked | hard | - | dev | 046 (done), 049 |
 | 049 | [PEEC: high-frequency current distribution on the board (R + jωL)](049-peec-hf-current/rd.md) | ready | expert | - | dev | 036 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
-| 064 | [DC sweep `.dc`](064-dc-sweep/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 065 | [AC small-signal analysis `.ac`](065-ac-analysis/rd.md) | ready | expert | - | dev | 061 (done) |
 | 066 | [Noise analysis `.noise`](066-noise-analysis/rd.md) | blocked | expert | - | dev | 065 (AC solver on `dev`) |
 | 067 | [Pole-zero analysis `.pz`](067-pole-zero/rd.md) | blocked | expert | - | dev | 065 (small-signal stamps on `dev`) |
@@ -151,6 +150,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 253 done 2026-12-23: `lto = "off"`, test programs build in a fraction of the time.
 - 085 done 2026-12-22: `lohuwika layout kelvin`; docs/layout/kelvin.md. 086 can start.
 - 219 done 2026-12-22: `i(<instance>.<pin>)` and `.probe`, E0520 to E0522; docs/api/measurements.md.
+- 064 done 2026-12-22: `.dc`, `.meas dc`, E1041 to E1043; docs/api/dc-sweep.md. 218 runs its check C13.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -285,3 +285,4 @@ Entries stay after archiving.
 - TC-217-1: `opamp_gain_test_detects_a_limit_before_the_pole` lists three new reference tests of `generic_opamp`
 - TC-177-1, TC-177-2, TC-177-3: report versions 1.4 and 1.1, `--ratings off` in `regress_223.rs`, 63 codes in `lohuwika-libcheck`
 - TC-085-1: tool list in the message for an unknown layout tool
+- TC-064-1: `unsupported_directive_is_rejected` uses `.ac`
