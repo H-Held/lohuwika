@@ -289,6 +289,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run --record on-fail` and `pre-post` keep `--max-ram`: the rows a run holds until its checks are known
+  count, also when it passes. 51 steps with `--max-ram 8M --jobs 32` took about 100 MiB
+  ([docs/api/step.md](docs/api/step.md#ram-budget), LoHuWiKa#267). (Z)
 - `lohuwika layout kelvin`: the tap is the end of the sense track on the pad, also with corners, arcs or a track of
   the load there; tracks on the back of a shunt with plated holes give the same result as on the front; `--suggest`
   no longer proposes two net ties on the same pad ([docs/layout/kelvin.md](docs/layout/kelvin.md),

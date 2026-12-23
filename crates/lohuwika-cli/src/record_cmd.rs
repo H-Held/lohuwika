@@ -197,8 +197,9 @@ pub(crate) fn streams(simulation: &Simulation, err: &mut dyn Write) -> bool {
     false
 }
 
-/// With `--record on-fail` a run keeps so many bytes of rows until its end. A longer run with a
-/// failed check runs again; its rows above this go to the temporary file.
+/// With `--record on-fail` a run keeps so many bytes of rows until its end, less when the RAM
+/// budget is used up: then they go to the temporary file. A longer run with a failed check runs
+/// again; its rows above this go to the temporary file.
 pub(crate) const SHORT: u64 = 4 << 20;
 
 /// The rows `x` before and `y` after the first row at which a check fails (LoHuWiKa#197).
@@ -211,6 +212,8 @@ pub(crate) struct Around {
     columns: Vec<usize>,
     /// The last rows, only `columns`.
     rows: VecDeque<Vec<f64>>,
+    /// Rows of the run so far.
+    seen: usize,
 }
 
 impl Around {
@@ -223,10 +226,12 @@ impl Around {
             left: None,
             columns: kept.columns.clone(),
             rows: VecDeque::new(),
+            seen: 0,
         }
     }
 
     pub(crate) fn row(&mut self, row: &[f64]) {
+        self.seen += 1;
         match &mut self.left {
             Some(0) => return,
             Some(left) => *left -= 1,
@@ -248,6 +253,14 @@ impl Around {
         self.watch.restart();
         self.left = None;
         self.rows.clear();
+        self.seen = 0;
+    }
+
+    /// Bytes of the rows, with their lists, of a run of this length that fails: the next one may.
+    fn bytes(&self) -> u64 {
+        let most = self.before.saturating_add(self.after).saturating_add(1);
+        let row = self.columns.len() * 8 + std::mem::size_of::<Vec<f64>>();
+        (self.seen.min(most) * row) as u64
     }
 
     /// The rows of a run with a failed check. No failure on the way: it is known only after the
@@ -255,9 +268,15 @@ impl Around {
     pub(crate) fn table(self) -> Table {
         let mut t = Table::default();
         t.keep_columns(Some(self.columns));
-        self.rows.iter().for_each(|r| t.push_kept(r));
+        // Each row leaves the RAM when the table has it.
+        self.rows.into_iter().for_each(|r| t.push_kept(&r));
         t
     }
+}
+
+/// Bytes of all rows of `t`, wherever they are.
+pub(crate) fn table_bytes(t: &Table) -> u64 {
+    (t.len() * t.columns() * 8) as u64
 }
 
 /// Rows a run keeps.
@@ -265,8 +284,8 @@ enum Rows {
     All(Table),
     /// `--record on-fail`: a run that is short so far.
     Short(Table),
-    /// Its rows were dropped.
-    Long,
+    /// Its rows were dropped; the bytes they had.
+    Long(u64),
     Around(Around),
 }
 
@@ -274,7 +293,7 @@ impl Rows {
     fn new(simulation: &Simulation, kept: &Kept, record: Record) -> Self {
         let table = |max| Table::keeping(kept.columns.clone(), max);
         match record {
-            Record::OnFail => Self::Short(table(None)),
+            Record::OnFail => Self::Short(table(simulation.settings.max_ram)),
             Record::PrePost(x, y) => Self::Around(Around::new(simulation, kept, x, y)),
             _ => Self::All(table(simulation.settings.max_ram)),
         }
@@ -284,13 +303,25 @@ impl Rows {
         match self {
             Self::All(t) => t.push_row(row),
             Self::Short(t) => {
-                t.push_row(row);
-                if (t.len() * t.columns() * 8) as u64 > SHORT {
-                    *self = Self::Long;
+                // Before the row: it may need a new block.
+                let bytes = table_bytes(t);
+                if bytes + (t.columns() * 8) as u64 > SHORT {
+                    *self = Self::Long(bytes);
+                } else {
+                    t.push_row(row);
                 }
             }
-            Self::Long => {}
+            Self::Long(_) => {}
             Self::Around(a) => a.row(row),
+        }
+    }
+
+    /// The most bytes the rows took, also those in the temporary file (LoHuWiKa#267).
+    fn most(&self) -> u64 {
+        match self {
+            Self::All(t) | Self::Short(t) => table_bytes(t),
+            Self::Long(bytes) => *bytes,
+            Self::Around(a) => a.bytes(),
         }
     }
 }
@@ -362,6 +393,8 @@ pub(crate) struct Measured {
     pub rows: usize,
     /// The chosen part of the waveform.
     pub table: Option<Table>,
+    /// The most bytes of rows the run held, also of a run whose rows are not wanted.
+    pub held: u64,
     /// A check failed, but the run was too long to keep its rows: it has to run again.
     pub repeat: bool,
 }
@@ -430,11 +463,12 @@ pub(crate) fn run(
     let outcomes = sink.stream.finish();
     let failed = !crate::step_cmd::passed(&outcomes);
     let mut repeat = false;
+    let held = sink.kept.as_ref().map_or(0, |(_, rows)| rows.most());
     let table = match sink.kept.map(|(_, rows)| rows) {
         Some(Rows::All(t)) => Some(t),
         Some(Rows::Short(t)) if failed => Some(t),
         Some(Rows::Around(a)) if failed => Some(a.table()),
-        Some(Rows::Long) => {
+        Some(Rows::Long(_)) => {
             repeat = failed;
             None
         }
@@ -445,6 +479,7 @@ pub(crate) fn run(
     }
     Ok(Measured {
         table,
+        held,
         repeat,
         ran,
         outcomes,
