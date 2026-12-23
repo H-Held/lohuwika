@@ -23,21 +23,24 @@ pub struct ParamInfo {
     pub unit: String,
     pub adjustable: bool,
     pub choices: Vec<String>,
+    /// Limits, when both are right.
+    pub min: Option<f64>,
+    pub max: Option<f64>,
 }
 
-/// The kind of value given to a parameter of a [`PartRef`], as far as the declaration of the
-/// parameter decides about it.
+/// Value given to a parameter of a [`PartRef`]. Only the declaration of the parameter tells
+/// whether it is right.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub enum GivenKind {
-    /// Number, expression, or a value with an error that is already reported.
+    /// Value with an error that is already reported.
     #[default]
     Other,
-    Boolean,
-    /// Quantity string with a unit.
-    Quantity {
-        text: String,
-        unit: String,
-    },
+    Boolean(bool),
+    Number(f64),
+    /// String without braces: a quantity or a word.
+    Text(String),
+    /// Expression, without its braces.
+    Expression(String),
 }
 
 /// Value of an instance parameter of a [`PartRef`], with its place.

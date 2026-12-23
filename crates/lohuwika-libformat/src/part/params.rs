@@ -11,6 +11,18 @@ use super::checker::{ExprKind, PartChecker, Val};
 use super::info::ParamInfo;
 use super::spec::PARAM_TYPES;
 
+/// Message of E0033 for the value `v` of `key` outside of its limits.
+pub(crate) fn outside_text(
+    key: &str,
+    v: f64,
+    where_: &str,
+    (min, max): (Option<f64>, Option<f64>),
+) -> String {
+    let lo = min.map_or_else(|| "-inf".to_string(), fmt_g);
+    let hi = max.map_or_else(|| "inf".to_string(), fmt_g);
+    format!("`{key}` ({}) of {where_} is outside [{lo}, {hi}]", fmt_g(v))
+}
+
 impl PartChecker<'_> {
     pub(crate) fn check_parameters(&mut self, node: &Node) {
         let Some(a) = node.as_array() else { return };
@@ -225,7 +237,12 @@ impl PartChecker<'_> {
             if numeric {
                 let mn = self.value(p, "min", &unit, false, &where_, ExprKind::Normal);
                 let mx = self.value(p, "max", &unit, false, &where_, ExprKind::Normal);
-                if mn.ok && mx.ok && mn.num > mx.num {
+                let inverted = mn.ok && mx.ok && mn.num > mx.num;
+                if !inverted {
+                    pi.min = mn.ok.then_some(mn.num);
+                    pi.max = mx.ok.then_some(mx.num);
+                }
+                if inverted {
                     if let Some(n) = p.get("min") {
                         let loc = self.ctx.at(n);
                         let len = self.ctx.value_len(n);
@@ -241,22 +258,10 @@ impl PartChecker<'_> {
                     dv.ok && ((mn.ok && dv.num < mn.num) || (mx.ok && dv.num > mx.num)),
                     dn,
                 ) {
-                    let lo = if mn.ok {
-                        fmt_g(mn.num)
-                    } else {
-                        "-inf".to_string()
-                    };
-                    let hi = if mx.ok {
-                        fmt_g(mx.num)
-                    } else {
-                        "inf".to_string()
-                    };
                     let loc = self.ctx.at(dnode);
                     let len = self.ctx.value_len(dnode);
-                    let msg = format!(
-                        "`default` ({}) of {where_} is outside [{lo}, {hi}]",
-                        fmt_g(dv.num)
-                    );
+                    let limits = (mn.ok.then_some(mn.num), mx.ok.then_some(mx.num));
+                    let msg = outside_text("default", dv.num, &where_, limits);
                     self.ctx
                         .report("E0033", loc, msg, "change the default or the limits", len);
                 }

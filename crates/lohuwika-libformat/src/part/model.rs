@@ -8,7 +8,6 @@ use std::collections::BTreeSet;
 use crate::ctx::{matches, opt, req, vt_name, KeySpec, Misplaced, VT};
 use crate::diag::Loc;
 use crate::toml::{Node, Table};
-use crate::units::parse_quantity;
 use crate::util::{is_element_name, is_pin_name, join_quoted, suggest, suggestion_hint};
 
 use super::checker::{ExprKind, PartChecker};
@@ -379,19 +378,21 @@ impl PartChecker<'_> {
     /// Checks the parameter `key` of a nested part as far as this file decides about it. Type and
     /// unit belong to the other part: `check_part_set` compares them.
     fn given_value(&mut self, t: &Table, key: &str, v: &Node, where_: &str) -> GivenValue {
-        let kind = if v.is_bool() {
-            GivenKind::Boolean
+        let kind = if let Some(b) = v.as_bool() {
+            GivenKind::Boolean(b)
         } else if !matches(v, VT::Value) {
             self.no_value(key, v, where_);
             GivenKind::Other
+        } else if let Some(text) = v.as_str().filter(|s| !s.trim().starts_with('{')) {
+            GivenKind::Text(text.to_owned())
         } else {
-            let ok = self.value(t, key, "*", true, where_, ExprKind::Normal);
-            match v.as_str().filter(|_| ok.ok && !ok.is_expr) {
-                Some(text) => GivenKind::Quantity {
-                    text: text.to_owned(),
-                    unit: parse_quantity(text).q.unit,
-                },
-                None => GivenKind::Other,
+            let val = self.value(t, key, "*", true, where_, ExprKind::Normal);
+            let inner = v.as_str().map(str::trim);
+            let inner = inner.and_then(|s| s.strip_prefix('{')?.strip_suffix('}'));
+            match (val.ok, inner) {
+                (false, _) => GivenKind::Other,
+                (true, Some(e)) => GivenKind::Expression(e.to_owned()),
+                (true, None) => GivenKind::Number(val.num),
             }
         };
         GivenValue {
