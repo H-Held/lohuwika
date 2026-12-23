@@ -20,6 +20,7 @@ mod partset;
 mod pins;
 mod power;
 mod ratings;
+mod reference_layout;
 mod registers;
 mod resolve;
 pub(crate) mod spec;
@@ -29,6 +30,9 @@ pub use checker::check_part_file;
 pub use inductor::{
     modified_wheeler, CONSTRUCTIONS, GAP_POSITIONS, SPIRAL_SHAPES, STRAY_AXES, WINDING_RETURNS,
 };
-pub use info::{InductorInfo, NamedLoc, ParamInfo, PartInfo, PartRef, SpiralGeometry};
+pub use info::{
+    InductorInfo, NamedLoc, ParamInfo, PartInfo, PartRef, ReferenceLayout, ReferenceRole,
+    SpiralGeometry,
+};
 pub use partset::check_part_set;
 pub use power::PEAK_SHAPES;

@@ -214,6 +214,7 @@ rel_tol = 1e-6
 | `limits` | array of tables | no | range in which the part works, see 6.2 |
 | `parameters` | array of tables | no | user-visible parameters |
 | `drives` | array of tables | no | driving quantities such as irradiance or speed, see 6.3 |
+| `reference_layout` | table | no | places of the capacitors in the layout of the manufacturer, see 6.4 |
 | `features` | array of tables | no | optional behaviours |
 | `curves` | array of tables | no | CSV-based curves |
 | `model` | table | yes | how the part is simulated |
@@ -461,6 +462,39 @@ values in the unit of the drive.
 - Files of `pwl` and `profile` need a column of the same quantity as the drive; the unit is converted.
 - A profile is a measurement file with the lines `# SPDX-License-Identifier:` and `# Source:`. The same
   name in two of the given libraries is an error. `lohuwika-libcheck merge` does not copy profiles.
+
+### 6.4 Reference layout (`[reference_layout]`)
+
+Where the manufacturer of the IC places the capacitors around it. `lohuwika layout decoupling --reference`
+compares a board with it ([docs/api/layout.md](../docs/api/layout.md#hot-loops-and-reference-layout-lohuwika101)).
+The simulation does not use it.
+
+```toml
+[reference_layout.source]         # the example shows the form, not a real part
+title = "Application note of the manufacturer"
+revision = "rev. A"
+section = "section 8"
+
+[[reference_layout.roles]]
+role = "vin"                      # name for the config of the board
+pin = "1"                         # supply pad in the footprint of the IC
+offset_mm = [-7.0, 0.0]           # capacitor from the IC
+rotation_deg = 270                # optional
+max_distance_mm = 1.0             # largest deviation of a board
+```
+
+| Key | Rule |
+|---|---|
+| `source` | `title`, `revision` and `section`, all required and not empty [E0020] |
+| `role` | lower-case name [E0012], unique in the part [E0013] |
+| `pin` | number of a pad as in the footprint, a string. It need not be the name of a pin of the model |
+| `offset_mm` | `[x, y]` in mm from the origin of the footprint of the IC to the origin of the footprint of the capacitor, as in the KiCad footprint editor: IC on the front and not turned, x right, y down [E0006] |
+| `rotation_deg` | rotation of the capacitor while the IC is not turned, counter-clockwise as in KiCad |
+| `max_distance_mm` | positive [E0033] |
+
+- Write only facts of your own reading: distances, order, sides, which capacitor at which pin. Never copy a
+  figure, a layout file or a text of the manufacturer.
+- At least one role [E0005]. Needs `format_version = "0.2"` [E0003].
 
 ## 7. Parameters
 
@@ -1180,6 +1214,7 @@ XC12 VCC GND generic_capacitor capacitance=10u +esr
 - 0.2 (2026-12-23): optional `[[drives]]` with the stimulus modes (section 6.3), `stim` in `[[tests]]`,
   `unit` in `[[tests.expect]]` (section 14), measurement files (section 19), units `W/m2`, `m/s` and
   `km/h` (LoHuWiKa#012). Additive.
+- 0.2 (2026-12-23): optional `[reference_layout]` (section 6.4, LoHuWiKa#101). Additive.
 
 ## 19. Measurement files
 

@@ -219,6 +219,7 @@ impl<'a> PartChecker<'a> {
                 opt("ratings", VT::Table),
                 opt("limits", VT::ArrayOfTables),
                 opt("registers", VT::Table),
+                opt("reference_layout", VT::Table),
                 req("model", VT::Table),
                 opt("tests", VT::ArrayOfTables),
             ],
@@ -251,6 +252,7 @@ impl<'a> PartChecker<'a> {
         self.check_power(&root);
         self.check_ratings(&root);
         self.check_limits(&root);
+        self.check_reference_layout(&root);
 
         let errors_before_model = self.ctx.diags.errors();
         let model = root.get("model").and_then(Node::as_table);

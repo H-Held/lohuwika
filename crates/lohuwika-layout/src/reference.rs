@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+// Copyright 2026 The LoHuWiKa Authors
+//! `--reference` of the tool `decoupling` (LoHuWiKa#101): the capacitors against the reference
+//! layout in the library part of their IC, and the hint that there is one.
+
+use std::path::Path;
+
+use lohuwika_libformat::diag::{Diagnostics, Severity};
+use lohuwika_libformat::part::{check_part_file, PartInfo, ReferenceLayout, ReferenceRole};
+
+use crate::board::{Board, Footprint, Side};
+use crate::config::{Config, Decoupling, IcPart};
+use crate::decoupling::{chosen, written};
+use crate::geom::{self, Pt};
+use crate::info::natural_cmp;
+use crate::json::{fmt4, J};
+use crate::{LayoutError, ToolOutput};
+
+/// The part file of an IC (E1321 for a file with errors).
+fn read_part(cfg: &Config, ic: &IcPart) -> Result<PartInfo, LayoutError> {
+    let path = cfg.path.parent().unwrap_or(Path::new("")).join(&ic.part);
+    let mut found = Diagnostics::new();
+    let info = check_part_file(&path.to_string_lossy(), &ic.part, &mut found);
+    let error = found.items().iter().find(|d| d.severity == Severity::Error);
+    error.map_or(Ok(info), |d| {
+        let what = format!(
+            "cannot use part file '{}' of {}: {}: {}",
+            ic.part, ic.reference, d.code, d.message
+        );
+        Err(LayoutError::input("E1321", what))
+    })
+}
+
+/// Position and rotation of a capacitor of the reference layout on the board. The offset is as in
+/// the footprint on the front; KiCad mirrors y of a footprint on the back, and angles there run
+/// the other way round.
+fn target(ic: &Footprint, r: &ReferenceRole) -> (Pt, Option<f64>) {
+    let (x, y) = r.offset_mm;
+    let sign = match ic.side {
+        Side::Front => 1.0,
+        Side::Back => -1.0,
+    };
+    let turn = |deg: f64| (ic.rotation + sign * deg).rem_euclid(360.0);
+    let place = geom::to_board((x, sign * y), ic.pos, ic.rotation);
+    (place, r.rotation_deg.map(turn))
+}
+
+/// Smallest angle between two directions, 0 to 180 degrees.
+fn angle(a: f64, b: f64) -> f64 {
+    let d = (a - b).rem_euclid(360.0);
+    d.min(360.0 - d)
+}
+
+/// Whether an entry without a role fits: its supply pin, or without one a net of the capacitor.
+fn fits(board: &Board, d: &Decoupling, cap: &Footprint, r: &ReferenceRole) -> bool {
+    let address = format!("{}.{}", d.ic, r.pin);
+    if let Some(pin) = &d.power_pin {
+        return *pin == address;
+    }
+    let net = board.pad(&address).and_then(|(_, p)| p.net.as_ref());
+    net.is_some() && cap.pads.iter().any(|p| p.net.as_ref() == net)
+}
+
+/// The capacitor of every role of `layout`. `Err`: why there is none.
+fn assign<'a>(
+    board: &'a Board,
+    ic: &str,
+    layout: &ReferenceLayout,
+    entries: &[&Decoupling],
+) -> Vec<Result<&'a Footprint, String>> {
+    let named = |role: &str| entries.iter().find(|d| d.role.as_deref() == Some(role));
+    // Which capacitor without a role fits which free role, each pair once.
+    let mut pairs: Vec<(&str, &str)> = Vec::new();
+    for d in entries.iter().filter(|d| d.role.is_none()) {
+        let Some(cap) = chosen(board, d) else {
+            continue;
+        };
+        for r in layout.roles.iter().filter(|r| named(&r.role).is_none()) {
+            let pair = (cap.reference.as_str(), r.role.as_str());
+            if fits(board, d, cap, r) && !pairs.contains(&pair) {
+                pairs.push(pair);
+            }
+        }
+    }
+    let one = |r: &ReferenceRole| {
+        if let Some(cap) = named(&r.role).and_then(|d| chosen(board, d)) {
+            return Ok(cap);
+        }
+        let caps: Vec<&str> = pairs
+            .iter()
+            .filter(|p| p.1 == r.role)
+            .map(|p| p.0)
+            .collect();
+        let roles = |cap: &str| pairs.iter().filter(|p| p.0 == cap).count();
+        let found = match caps[..] {
+            [] => "has no capacitor in the config",
+            [cap] if roles(cap) == 1 => return board.footprint(cap).ok_or_else(String::new),
+            _ => "fits several entries; set role or power_pin in [[decoupling]]",
+        };
+        Err(format!("{ic}: role '{}' at pin {} {found}", r.role, r.pin))
+    };
+    layout.roles.iter().map(one).collect()
+}
+
+/// One role on the board; second: distance as a part of its limit, for the order.
+fn compare(
+    ic: &Footprint,
+    cap: &Footprint,
+    r: &ReferenceRole,
+    findings: &mut Vec<J>,
+) -> (f64, String, J) {
+    let name = format!("{}:{}", ic.reference, r.role);
+    let ((x, y), rotation) = target(ic, r);
+    let mm = written(geom::dist(cap.pos, (x, y)));
+    let same_side = cap.side == ic.side;
+    // On the other side an angle has no meaning.
+    let deg = rotation
+        .filter(|_| same_side)
+        .map(|a| angle(cap.rotation, a));
+    let what = format!("{}: {} (role '{}')", ic.reference, cap.reference, r.role);
+    let mut finding = |message: String| {
+        findings.push(J::obj([
+            ("kind", J::str("reference_deviation")),
+            ("item", J::str(&name)),
+            ("message", J::Str(message)),
+        ]));
+    };
+    if mm > r.max_distance_mm {
+        finding(format!(
+            "{what} is {} mm from its reference position, limit {} mm",
+            fmt4(mm),
+            fmt4(r.max_distance_mm)
+        ));
+    }
+    if !same_side {
+        finding(format!(
+            "{what} is on the other side of the board than the IC"
+        ));
+    }
+    let row = J::obj([
+        ("name", J::str(&name)),
+        ("ic", J::str(&ic.reference)),
+        ("role", J::str(&r.role)),
+        ("pin", J::Str(format!("{}.{}", ic.reference, r.pin))),
+        ("cap", J::str(&cap.reference)),
+        ("x_mm", J::Num(x)),
+        ("y_mm", J::Num(y)),
+        ("rotation_deg", J::opt_num(rotation)),
+        ("deviation_mm", J::Num(mm)),
+        ("deviation_deg", J::opt_num(deg)),
+        ("max_distance_mm", J::Num(r.max_distance_mm)),
+        ("same_side", J::Bool(same_side)),
+    ]);
+    (mm / r.max_distance_mm, name, row)
+}
+
+/// Add the hints, or with `wanted` (`--reference`) the comparison, to the answer `out` of the tool.
+/// `list`: the entries of the run; `group`: they are only those of a group.
+pub(crate) fn add(
+    board: &Board,
+    cfg: &Config,
+    (list, group): (&[&Decoupling], bool),
+    wanted: bool,
+    out: &mut ToolOutput,
+) -> Result<(), LayoutError> {
+    let mut rows = Vec::new();
+    let finding = |kind: &str, item: &str, message: String| {
+        J::obj([
+            ("kind", J::str(kind)),
+            ("item", J::str(item)),
+            ("message", J::Str(message)),
+        ])
+    };
+    for part in &cfg.ics {
+        let name = &part.reference;
+        if group && !list.iter().any(|d| d.ic == *name) {
+            continue;
+        }
+        // Checked by `Config::check_names`.
+        let Some(ic) = board.footprint(name) else {
+            continue;
+        };
+        let Some(layout) = read_part(cfg, part)?.reference_layout else {
+            if wanted {
+                let text = format!("{name}: '{}' has no [reference_layout]", part.part);
+                out.warnings.push(text);
+            }
+            continue;
+        };
+        if !wanted {
+            let text = format!(
+                "{name}: manufacturer reference layout available ({}, {}, {}); compare with \
+                 --reference",
+                layout.title, layout.revision, layout.section
+            );
+            out.findings
+                .push(finding("hint_reference_layout", name, text));
+            continue;
+        }
+        // All entries of the IC, also with a group: else a role could look clear.
+        let entries: Vec<&Decoupling> = cfg.decoupling.iter().filter(|d| d.ic == *name).collect();
+        for d in &entries {
+            let Some(role) = &d.role else { continue };
+            if !layout.roles.iter().any(|r| r.role == *role) {
+                let text = format!(
+                    "{name}: role '{role}' of {} is not in the reference layout",
+                    d.cap
+                );
+                out.findings.push(finding("reference_role", name, text));
+            }
+        }
+        let caps = assign(board, name, &layout, &entries);
+        for (r, cap) in layout.roles.iter().zip(caps) {
+            match cap {
+                Ok(cap) => {
+                    let of_run = |d: &&Decoupling| {
+                        d.ic == *name && chosen(board, d).is_some_and(|c| std::ptr::eq(c, cap))
+                    };
+                    if list.iter().any(of_run) {
+                        rows.push(compare(ic, cap, r, &mut out.findings));
+                    }
+                }
+                Err(text) if !group => {
+                    out.findings.push(finding("reference_role", name, text));
+                }
+                Err(_) => {}
+            }
+        }
+    }
+    if !wanted {
+        return Ok(());
+    }
+    if cfg.ics.is_empty() {
+        let text = "--reference needs [[ic]] entries with ref and part in the config";
+        out.warnings.push(text.to_owned());
+    }
+    // Worst first.
+    rows.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| natural_cmp(&a.1, &b.1)));
+    if let J::Obj(results) = &mut out.results {
+        let rows = rows.into_iter().map(|r| r.2).collect();
+        results.insert("reference".to_owned(), J::Arr(rows));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn angles_are_the_smaller_way() {
+        assert_eq!(angle(350.0, 10.0), 20.0);
+        assert_eq!(angle(-90.0, 90.0), 180.0);
+        assert_eq!(angle(0.0, 360.0), 0.0);
+    }
+}
