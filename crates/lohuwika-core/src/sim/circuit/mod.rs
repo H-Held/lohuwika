@@ -51,6 +51,7 @@ use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub use compiled::reuse::Plans;
 pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
 pub use interference::{Dip, Harmonic, Interference};
@@ -1830,6 +1831,32 @@ impl Circuit {
             _ => return invalid("set_source needs a voltage or current source"),
         }
         Ok(())
+    }
+
+    /// New value of the resistor, capacitor or linear inductor with index `device`, in ohms,
+    /// farads or henries (LoHuWiKa#198). Couplings to other inductors keep their value.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::Circuit;
+    /// let mut c = Circuit::new();
+    /// c.resistor("a", "0", 1e3).unwrap();
+    /// c.set_value(0, 2e3).unwrap();
+    /// assert!(c.set_value(0, 0.0).is_err());
+    /// ```
+    ///
+    /// # Errors
+    /// Another kind of device, or a value that is not positive and finite; nothing changed.
+    pub fn set_value(&mut self, device: usize, value: f64) -> Result<()> {
+        if !positive(value) {
+            return invalid("element value must be positive finite");
+        }
+        match self.devices.get_mut(device) {
+            Some(d) if matches!(d.kind(), Kind::R | Kind::C | Kind::L) && d.curve.is_none() => {
+                d.v = value;
+                Ok(())
+            }
+            _ => invalid("set_value needs a resistor, capacitor or linear inductor"),
+        }
     }
 
     /// One point of a DC sweep (LoHuWiKa#064): the operating point reached from the `previous`

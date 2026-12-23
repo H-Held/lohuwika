@@ -7,6 +7,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika-core`: `Plans`, `Settings::plans`, `Circuit::set_value`; `lohuwika-spice`: `changed_values`,
+  `Simulation::set_values` (LoHuWiKa#198). (Y)
 - `lohuwika run --record on-fail` and `--record pre-post=<x>,<y>` with `.step`, `--mc`, `--wc`: only the rows
   of runs with a failed `.check`, or only those around the failure. New errors E1075, E1076
   ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#197). (Y)
@@ -156,6 +158,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 - The release build uses no link time optimization: same speed and bytes, tests build in a fraction
   of the time (LoHuWiKa#253). (Z)
+- `.step`, `--mc`, `--wc`: runs that differ only in values of R, C and L share one import per job and one
+  plan of the solver. Same bytes, shorter runs (LoHuWiKa#198). (Z)
 - CSV output of rows from the temporary file needs 8 MiB instead of 64 MiB, same speed (LoHuWiKa#197). (Z)
 - `lohuwika run` with `--cache`, `--reuse` or `--format bin`: the checksum of the program costs
   about 5 ms instead of 45 to 70 ms per run (LoHuWiKa#227). (Z)

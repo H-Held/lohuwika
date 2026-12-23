@@ -19,6 +19,7 @@
 mod code;
 mod devices;
 mod lu;
+pub(super) mod reuse;
 mod run;
 mod split;
 mod team;
@@ -32,6 +33,7 @@ use crate::magnetics::InductorCurve;
 use code::{Program, Slot};
 use devices::Devices;
 use lu::{Level, Stamps, CONST, ITER, PREP, SAMPLES, STEP};
+use reuse::{Saved, Shape};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -164,7 +166,7 @@ struct Compiled<'a> {
     n: usize,
     nodes: usize,
     nonlinear: bool,
-    programs: [Program; 4],
+    programs: Arc<[Program; 4]>,
     memory: Vec<f64>,
     /// First slots: switches, conductances, companion currents, unknown 0.
     at: [usize; 4],
@@ -676,36 +678,79 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
     }
     let newton = |s: Slot| level(s) == ITER;
     let weights: &[usize] = if nonlinear { &[0, 1 << 20] } else { &[0] };
-    let plan = weights
+    let orders: Vec<lu::Order> = weights
         .iter()
         .filter_map(|&w| lu::order(&st, n, &sample, &newton, w))
-        .map(|o| lu::plan(&st, &o, memory.clone(), &level, at_x as Slot, nonlinear))
-        .min_by_key(|p| 4 * p.ops(ITER) + 2 * p.ops(STEP) + p.ops(PREP));
-    let Some(plan) = plan else {
-        return no("structurally singular matrix");
+        .collect();
+    let mut shared = cfg.plans.as_deref().map(|plans| {
+        let places = [at_sw, at_c, at_s, at_g, at_j, at_x, n, cfg.threads];
+        let mut sizes: Vec<u64> = places.iter().map(|&k| k as u64).collect();
+        // `cores` decides from the length of the run.
+        if cfg.threads != 1 {
+            sizes.extend([cfg.stop.to_bits(), cfg.max_step.to_bits()]);
+        }
+        (plans, Shape::of(&st, sizes))
+    });
+    let saved = shared
+        .as_ref()
+        .and_then(|(plans, shape)| plans.fitting(shape, &orders));
+    let (programs, mut memory, team) = if let Some(saved) = saved {
+        let memory = saved.memory(&memory, &st);
+        (Arc::clone(&saved.programs), memory, None)
+    } else {
+        let share = shared.is_none();
+        let plan = orders
+            .iter()
+            .map(|o| {
+                lu::plan(
+                    &st,
+                    o,
+                    memory.clone(),
+                    &level,
+                    at_x as Slot,
+                    nonlinear,
+                    share,
+                )
+            })
+            .min_by_key(|p| 4 * p.ops(ITER) + 2 * p.ops(STEP) + p.ops(PREP));
+        let Some(mut plan) = plan else {
+            return no("structurally singular matrix");
+        };
+        let native = !env("LOHUWIKA_CODE", "table");
+        let team = cores(
+            cfg,
+            &st,
+            n,
+            at_x + n,
+            &mut plan,
+            &devices,
+            native,
+            nonlinear,
+        );
+        let size = plan.memory.len();
+        let program = |k: usize| {
+            Program::new(&plan.code[k], size, native).ok_or(Stop::Unsupported("program too large"))
+        };
+        let programs = Arc::new([
+            program(CONST)?,
+            program(PREP)?,
+            program(STEP)?,
+            program(ITER)?,
+        ]);
+        if let Some((plans, shape)) = shared.take() {
+            plans.made_one();
+            // The plan of several cores is made for its values.
+            if team.is_none() {
+                plans.keep(Arc::new(Saved {
+                    shape,
+                    orders,
+                    programs: Arc::clone(&programs),
+                    memory: plan.memory.clone(),
+                }));
+            }
+        }
+        (programs, plan.memory, team)
     };
-    let native = !env("LOHUWIKA_CODE", "table");
-    let mut plan = plan;
-    let team = cores(
-        cfg,
-        &st,
-        n,
-        at_x + n,
-        &mut plan,
-        &devices,
-        native,
-        nonlinear,
-    );
-    let size = plan.memory.len();
-    let program = |k: usize| {
-        Program::new(&plan.code[k], size, native).ok_or(Stop::Unsupported("program too large"))
-    };
-    let programs = [
-        program(CONST)?,
-        program(PREP)?,
-        program(STEP)?,
-        program(ITER)?,
-    ];
 
     let (mut matrix, mut rhs) = (vec![], vec![]);
     let mut rows = Vec::with_capacity(n);
@@ -724,7 +769,6 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
     }
     lte.remove(0);
     let positions = st.a.keys().map(|&(r, c)| r * n + c).collect();
-    let mut memory = plan.memory;
     programs[CONST].run(&mut memory);
     Ok(Compiled {
         circuit: c,

@@ -10,11 +10,14 @@
 //! exit 1 at the end.
 
 use std::io::Write;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use lohuwika_core::sim::circuit::Table;
-use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
+use lohuwika_core::sim::circuit::{Plans, Settings, Table};
+use lohuwika_spice::expr::parse_spice_number;
+use lohuwika_spice::import::{build_simulation, changed_values, ImportOptions, Simulation};
 use lohuwika_spice::measure::{evaluate, Outcome, Verdict};
 use lohuwika_spice::netlist::{
     collect_definitions, flatten_stepped, Deck, FlatNetlist, FlattenOptions, StepSweep, Toleranced,
@@ -73,6 +76,25 @@ pub(crate) struct Runs<'a> {
     pub ratings: Ratings,
     /// `--timing` (LoHuWiKa#199): one record per run and the sum.
     pub timing: bool,
+    pub reuse: Reuse,
+}
+
+/// What all runs share (LoHuWiKa#198).
+#[derive(Default)]
+pub(crate) struct Reuse {
+    /// Plan of the solver.
+    plans: Arc<Plans>,
+    /// Imports of the runs, one per job when only values of R, C and L differ.
+    imports: AtomicUsize,
+}
+
+/// The netlist of the run before.
+struct Base {
+    simulation: Simulation,
+    /// Settings of the import.
+    settings: Settings,
+    /// Only for `.step`: its text form.
+    flat: Option<FlatNetlist>,
 }
 
 /// Measurements of each run that ran, with its 1-based index.
@@ -210,6 +232,7 @@ impl Runs<'_> {
                 let send = send.clone();
                 let room = &room;
                 scope.spawn(move || {
+                    let mut base = None;
                     while let Some(k) = room.take() {
                         let mut result = Delivery {
                             k,
@@ -217,7 +240,7 @@ impl Runs<'_> {
                             room,
                             send: &send,
                         };
-                        result.done = Some(self.one(library, &runs[k], threads, room));
+                        result.done = Some(self.one(library, &runs[k], threads, room, &mut base));
                     }
                 });
             }
@@ -320,7 +343,12 @@ impl Runs<'_> {
         values: &[f64],
         text: &mut Vec<u8>,
     ) -> Result<Simulation, RunOutcome> {
-        let flat = match &self.vary {
+        self.import(library, &self.flat(library, values), text)
+    }
+
+    /// The netlist of the run with `values`.
+    fn flat(&self, library: Option<&PartLibrary>, values: &[f64]) -> FlatNetlist {
+        match &self.vary {
             Vary::Params { deck, sweep } => {
                 let named: Vec<(String, f64)> = sweep
                     .params
@@ -331,9 +359,70 @@ impl Runs<'_> {
                 flatten_stepped(deck, &FlattenOptions::default(), library.is_some(), &named)
             }
             Vary::Elements { flat, tol, .. } => tol.apply(flat, values),
+        }
+    }
+
+    /// As [`Runs::build`], from the run before if only values of R, C and L differ.
+    fn build_shared<'s>(
+        &self,
+        library: Option<&PartLibrary>,
+        values: &[f64],
+        text: &mut Vec<u8>,
+        base: &'s mut Option<Base>,
+    ) -> Result<&'s mut Simulation, RunOutcome> {
+        let last = base.take();
+        let (flat, fits) = match &self.vary {
+            Vary::Params { .. } => {
+                let flat = self.flat(library, values);
+                let fits = last.and_then(|mut b| {
+                    let changed = changed_values(b.flat.as_ref()?, &flat)?;
+                    b.simulation.set_values(&changed).then_some(b)
+                });
+                (Some(flat), fits)
+            }
+            Vary::Elements { tol, .. } => {
+                let fits = last.and_then(|mut b| {
+                    // Through the text, as in `Toleranced::apply`.
+                    let read = |(&k, v): (&usize, &f64)| {
+                        parse_spice_number(&format!("{v:e}")).map(|v| (k, v))
+                    };
+                    let new: Option<Vec<_>> = tol.elements.iter().zip(values).map(read).collect();
+                    b.simulation.set_values(&new?).then_some(b)
+                });
+                (None, fits)
+            }
         };
+        let mut new = if let Some(b) = fits {
+            b
+        } else {
+            self.reuse.imports.fetch_add(1, Ordering::Relaxed);
+            let simulation = match &flat {
+                Some(f) => self.import(library, f, text),
+                None => self.build(library, values, text),
+            }?;
+            Base {
+                settings: Settings {
+                    plans: Some(Arc::clone(&self.reuse.plans)),
+                    ..simulation.settings.clone()
+                },
+                simulation,
+                flat: None,
+            }
+        };
+        new.flat = flat;
+        new.simulation.settings = new.settings.clone();
+        Ok(&mut base.insert(new).simulation)
+    }
+
+    /// Import `flat`; `text` gets the errors.
+    fn import(
+        &self,
+        library: Option<&PartLibrary>,
+        flat: &FlatNetlist,
+        text: &mut Vec<u8>,
+    ) -> Result<Simulation, RunOutcome> {
         let mut simulation = match library {
-            None => build_simulation(&flat, self.opt).map_err(|e| {
+            None => build_simulation(flat, self.opt).map_err(|e| {
                 let mut errors = Vec::new();
                 for diag in e.diagnostics() {
                     let _ = writeln!(text, "{}", diag.format());
@@ -341,7 +430,7 @@ impl Runs<'_> {
                 }
                 RunOutcome::failed(errors)
             }),
-            Some(lib) => parts_cmd::from_flat(&flat, lib, self.opt, text),
+            Some(lib) => parts_cmd::from_flat(flat, lib, self.opt, text),
         }?;
         crate::add_pin_currents(&mut simulation, self.save, text)?;
         Ok(simulation)
@@ -376,9 +465,10 @@ impl Runs<'_> {
         values: &[f64],
         threads: Option<usize>,
         room: &Room,
+        base: &mut Option<Base>,
     ) -> Done {
         let begin = Instant::now();
-        let mut d = self.simulate(library, values, threads, room);
+        let mut d = self.simulate(library, values, threads, room, base);
         d.total = begin.elapsed();
         d
     }
@@ -389,10 +479,11 @@ impl Runs<'_> {
         values: &[f64],
         threads: Option<usize>,
         room: &Room,
+        base: &mut Option<Base>,
     ) -> Done {
         let mut d = Done::default();
         let begin = Instant::now();
-        let mut simulation = match self.build(library, values, &mut d.text) {
+        let simulation = match self.build_shared(library, values, &mut d.text, base) {
             Ok(sim) => sim,
             Err(failed) => return stopped(d, &failed),
         };
@@ -421,11 +512,11 @@ impl Runs<'_> {
         let none = record == Record::None;
         let plan = self
             .choice
-            .plan(&simulation, self.save)
+            .plan(simulation, self.save)
             .and_then(|p| match p {
                 Some(p) => Ok((p, true)),
                 // All rows, but row by row to the measurements: one copy in RAM.
-                None => Ok((self.choice.kept(&simulation, self.save, None)?, false)),
+                None => Ok((self.choice.kept(simulation, self.save, None)?, false)),
             });
         let (kept, part) = match plan {
             Ok(k) => k,
@@ -438,7 +529,7 @@ impl Runs<'_> {
         // The notice is for a chosen part only.
         let mut quiet = Vec::new();
         let notices = if part { &mut d.text } else { &mut quiet };
-        let row_by_row = none || record_cmd::streams(&simulation, notices);
+        let row_by_row = none || record_cmd::streams(simulation, notices);
         let begin = Instant::now();
         let table = if row_by_row {
             let expect = |bytes| room.expect(bytes);
@@ -448,7 +539,7 @@ impl Runs<'_> {
                 expect(record_cmd::SHORT);
             }
             let measured = record_cmd::run(
-                &simulation,
+                simulation,
                 self.ratings,
                 (!none).then_some(&kept),
                 record,
@@ -466,7 +557,7 @@ impl Runs<'_> {
                             d.text,
                             "notice: a check failed: the run is repeated to record all its rows"
                         );
-                        match self.again(&mut simulation, &kept) {
+                        match self.again(simulation, &kept) {
                             Ok(t) => t,
                             Err(e) => {
                                 let failed = simulation_failed(&mut d.text, self.netlist, &e);
@@ -506,7 +597,7 @@ impl Runs<'_> {
                     t.into_samples()
                 }
                 Err(e) => {
-                    ratings_cmd::before_failure(self.ratings, &simulation, &mut d.text);
+                    ratings_cmd::before_failure(self.ratings, simulation, &mut d.text);
                     let failed = simulation_failed(&mut d.text, self.netlist, &e);
                     return stopped(d, &failed);
                 }
@@ -514,7 +605,7 @@ impl Runs<'_> {
             d.timing.counters(&result);
             d.outcomes = evaluate(&simulation.measures, &result);
             let table = if let Record::PrePost(x, y) = record {
-                let mut around = Around::new(&simulation, &kept, x, y);
+                let mut around = Around::new(simulation, &kept, x, y);
                 Table::from_samples(&result)
                     .rows()
                     .for_each(|r| around.row(&r));
@@ -522,7 +613,7 @@ impl Runs<'_> {
             } else {
                 Table::from_samples(&simulation.shown(&result))
             };
-            let check = self.ratings.check(&simulation);
+            let check = self.ratings.check(simulation);
             d.exceeded(self.ratings, &ratings_cmd::found(check, None, &result));
             Some(table)
         };
@@ -1032,6 +1123,8 @@ mod tests {
             // TC-070-3: new field, default value.
             ratings: Ratings::Warn,
             timing: false,
+            // TC-198-1: new field, default value.
+            reuse: Reuse::default(),
         };
         // TC-199-1: the rows go through the writer of many runs, same expected text.
         let done = vec![
@@ -1067,5 +1160,70 @@ mod tests {
                 report::RUN
             )
         );
+    }
+
+    /// Imports and plans of the steps of `text`, and their CSV.
+    fn steps(text: &str) -> (usize, usize, String) {
+        let deck = read_spice_text(text, ".", "x.cir", &ReadOptions::default());
+        let sweep = step_sweep(&deck).expect("valid").expect("steps");
+        let opt = ImportOptions::default();
+        let runs = Runs {
+            netlist: "x.cir",
+            vary: Vary::Params {
+                deck: &deck,
+                sweep: &sweep,
+            },
+            opt: &opt,
+            max_steps: None,
+            libraries: &[],
+            save: &[],
+            output: "",
+            format: Format::Csv,
+            choice: Choice::default(),
+            jobs: Some(1),
+            threads: None,
+            max_ram: None,
+            ratings: Ratings::Warn,
+            timing: false,
+            reuse: Reuse::default(),
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(run(&runs, None, &mut out, &mut err).code, EXIT_OK);
+        (
+            runs.reuse.imports.into_inner(),
+            runs.reuse.plans.made(),
+            String::from_utf8(out).expect("text"),
+        )
+    }
+
+    const LIST: &str = "1k 1.1k 1.2k 1.3k 1.4k 1.5k 1.6k 1.7k 1.8k 1.9k";
+
+    /// LoHuWiKa#198 C4, C7: ten element values, one import and one plan.
+    #[test]
+    fn new_element_values_need_no_new_import_or_plan() {
+        let text = format!(
+            "t\n.param r=1k\nV1 in 0 PULSE(0 1 0 1n 1n 5u 10u)\nR1 in a {{r}}\nD1 a out dm\n\
+             .model dm d(is=1e-14)\nR2 out 0 {{2*r}}\nC1 out 0 1n\n.tran 1u 20u\n\
+             .step param r list {LIST}\n"
+        );
+        let (imports, plans, csv) = steps(&text);
+        assert_eq!((imports, plans), (1, 1));
+        assert!(csv.contains("\n10,1900,"), "all ten steps ran");
+    }
+
+    /// LoHuWiKa#198 C3, C5: an element that comes and goes, and a changed model, need both again.
+    #[test]
+    fn another_structure_is_imported_and_planned_again() {
+        let head = "t\n.param n=1\nV1 in 0 DC 1\nR1 in a 1k\nC1 a 0 1n\n.tran 1u 20u\n";
+        // `rs = 0` has no resistor and no inner node.
+        let (imports, plans, _) = steps(&format!(
+            "{head}D1 a 0 dm\n.model dm d(rs={{n-1}})\n.step param n list 1 2 1\n"
+        ));
+        assert_eq!((imports, plans), (3, 3));
+        // Another diode law: a new import, but the equations have the same form.
+        let (imports, plans, _) = steps(&format!(
+            "{head}D1 a 0 dm\n.model dm d(is={{n*1e-14}})\n.step param n list 1 2 3\n"
+        ));
+        assert_eq!((imports, plans), (3, 1));
     }
 }
