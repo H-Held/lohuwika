@@ -432,10 +432,27 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   or `l_vs_current` gives a warning that names the key. `stray` and `loops` with `--sim`: a current without a slope
   (no row, one row, a value that is not finite) is E0712 with the column; before, the result was 0
   ([docs/api/layout.md](docs/api/layout.md#tool-stray-stray-field-of-inductors-lohuwika110), LoHuWiKa#307). (Z)
+- `.ac`: the table has a value for a net that a library part shorts to ground: 0, in dB `-inf`. Before, the value was
+  missing and all later columns stood under the wrong name, for example those of `generic_motor_dc` and of the batteries
+  ([docs/api/ac-analysis.md](docs/api/ac-analysis.md#output), LoHuWiKa#311). (Z)
+- Part libraries: `when_disabled = "short"` of an element with `part` and `nodes` as a table connects the two nodes when the
+  feature is off. Before, the nodes stayed open without a message, and a part with 3 pins gave no error E0042
+  ([library/SPEC.md](library/SPEC.md#8-features), LoHuWiKa#308). (Z)
+- `generic_servo_hobby` 0.1.1: an `angle_start` above `angle_range` stops the run with E1472, as the other pairs that do not fit
+  each other; before, the servo started outside of its range ([docs/parts/servo.md](docs/parts/servo.md), LoHuWiKa#310). (Z)
 - `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
   before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
   without a question. A part from outside of its library gets the place `<library>/external/<part id>/`
   ([library/docs/MERGING.md](library/docs/MERGING.md#merging-into-one-directory), LoHuWiKa#293). (Z)
+- Part libraries: errors that `lohuwika-libcheck` and the start of a run did not see. `params` of an element with `part`:
+  a list, a table or `true` for a number (E0006; before they counted as 0 or 1) and a wrong unit (E0031; before it was
+  ignored). `I()` of such an element (E0040; before the run stopped with E0209). `[power]` with the same pin twice
+  (E0042). `[[tests.elements]]` with a value of the wrong type (E0006). A cycle of features gives one message, no second
+  one for a feature that only leads to it ([library/SPEC.md](library/SPEC.md#93-elements-modelelements), LoHuWiKa#309). (Z)
+- Part libraries: `params` of an element with `part` take a word for an `enum` or `string` parameter (`mode = "fast"`), as an
+  `X` line does. Before, that was E0032. `lohuwika-libcheck` reports a word that is not in `choices` (E0007) and a fixed number
+  outside of `min` and `max` (E0033); before, only the run did
+  ([library/SPEC.md](library/SPEC.md#93-elements-modelelements), LoHuWiKa#312). (Z)
 - Part libraries: `nan`, `inf` and numbers that are too large (`"1e999 V"`, `"1e308 kV"`) are errors with file and line
   (E0033; E0080 in an expression, E0091 and E0263 in data files). Before, `[[limits]]` with `max = nan` never reported
   E1470, and other such values stopped the run without a hint at the part

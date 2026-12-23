@@ -218,6 +218,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.dc` | `cli/dc_sweep::c1_c5_c9_divider` `cli/loads::dc_sweep_that_stops_without_earlier_errors_has_one_error` | `cli/dc_sweep::malformed_lines` `cli/loads::dc_sweep_that_stops_tells_the_errors_of_the_points_before` |
 | `.dc` | `cli/dc_sweep::c1_c5_c9_divider` | `cli/dc_sweep::malformed_lines` |
 | `.ac` | `cli/ac_analysis::c1_low_pass` | `cli/ac_analysis::malformed_lines` |
+| `.ac`: nets that a part shorts to ground | `cli/ac_analysis::t311_c1_a_value_for_every_name` | `cli/ac_analysis::t311_c2_the_net_itself_and_signals_behind_it` |
 | `.loop` | `cli/loop_gain::c3_phase_margin_of_60_degrees` | `cli/loop_gain::malformed_lines` `cli/loop_gain::c9_unknown_probe` |
 | `.ac`: start values of parts, `time > 0` | `cli/ac_analysis::t301_c1_the_angle_of_the_motor_follows_the_speed` | `cli/ac_analysis::t301_a_law_without_a_solution_is_e1162` |
 | `.ac`: two `ac` values on a source line | `cli/ac_analysis::t302_c1_the_last_ac_value_counts` | `cli/ac_analysis::t302_c2_wrong_second_ac_value` |
@@ -239,10 +240,13 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | R, C, L | `core/invariants::tellegen_rlc` | `core/coverage::passive_element_negative_paths` |
 | coupled inductors | `core/invariants::tellegen_transformer` | `core/inductor_types::c6_coupling_of_one_is_e1371` |
 | `coupling` of a library part | `cli/coupled_inductor::c1_winding_2_has_k_times_the_voltage` | `cli/coupled_inductor::c3_a_part_with_one_inductor_is_refused` `libcheck/cli::coupling_without_two_inductors_is_e1371` |
+| `when_disabled = "short"` of a nested part | `cli/nested_part_short::c1_named_nodes_are_shorted_as_a_list` `libcheck/nested_part_short::short_with_two_nodes_is_accepted` | `cli/nested_part_short::c2_part_with_three_pins_is_e0042` `libcheck/nested_part_short::short_with_another_number_of_nodes_is_refused` |
 | inductor types (table, bead, spiral) | `core/inductor_types::c3_saturable_inductor_integrates_the_flux_of_the_table` | `core/inductor_types::bead_with_bad_table_is_rejected` |
 | V and I sources, waveforms | `core/coverage::waveform_positive_paths` | `core/coverage::waveform_validation_negative_paths` |
 | E and G sources | `spice/spice_import::controlled_gain_source_runs_with_the_expected_output` | `spice/spice_netlist_errors::controlled_elements_not_supported_are_reported` |
 | B sources | `core/coverage::behavioural_expression_positive_paths` | `core/coverage::behavioural_negative_paths` |
+| `params` of a nested part | `cli/nested_part_values::right_values_reach_the_nested_part` | `cli/nested_part_values::wrong_values_stop_the_run` |
+| words and limits in `params` of a nested part | `cli/nested_part_words::c1_c4_nested_part_equals_the_part_on_a_line` `libcheck/nested_part_words::c1_words_are_accepted` | `cli/nested_part_words::c2_c3_wrong_values_stop_the_run` `libcheck/nested_part_words::c2_unknown_words_are_refused` `libcheck/nested_part_words::c3_constants_outside_of_the_limits_are_refused` |
 | mains, interference and load sources | `cli/interference::mains_rms_and_frequency_into_1k` | `cli/interference::invalid_interference_arguments_are_e1341` |
 | diode, bipolar transistor | `core/coverage::diode_and_transistor_positive_paths` | `core/coverage::diode_and_transistor_negative_paths` |
 | MOSFET | `core/correctness::nmos_load_line_matches_oracle` | `core/finite_params::c1_nmos_rejects_each_non_finite_parameter` |
@@ -318,6 +322,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | part `generic_power_supply_lab` | `cli/lab_supply::src235_c04_constant_voltage` `cli/lab_supply::src235_c05_constant_current` | `cli/lab_supply::src235_c06_the_current_never_exceeds_the_limit` `cli/lab_supply::src235_c47_output_resistance_zero` |
 | part `generic_solar_panel` | `cli/solar_panel::src236_c31_standard_conditions` `cli/solar_panel::src236_c36_one_dark_substring` | `cli/solar_panel::src236_c34_values_that_do_not_fit_each_other` `cli/solar_panel::src236_c35_no_light_no_power` |
 | part `generic_servo_hobby`, pulse and motion | `cli/servo::ctl233_c07_angle_of_the_pulse` `cli/servo::ctl233_c11_travel_time` | `cli/servo::ctl233_c08_short_pulse_is_ignored` `cli/servo::ctl233_c09_supply_too_low` |
+| part `generic_servo_hobby`, `angle_start` | `cli/servo::ctl310_c02_start_at_the_end_of_the_range` | `cli/servo::ctl310_c01_start_above_the_range` |
 | part `generic_servo_hobby`, load and current | `cli/servo::ctl233_c13_supply_current` `cli/servo::power_balance_of_the_servo` | `cli/servo::ctl233_c12_load_above_the_stall_torque` `cli/servo::ctl233_c14_stalled_supply_current` |
 | part `generic_wind_turbine` | `cli/wind::src237_c39_c40_start_from_standstill` `cli/wind::src237_c45_energy_while_the_wind_rises` | `cli/wind::src237_c41_cp_max_above_the_betz_limit` `cli/wind::src237_c42_c57_no_wind` |
 | wind turbine `+rectifier` | `cli/wind::energy_balance_while_the_speed_rises` | `cli/wind::src237_c46_rectifier_blocks` |
@@ -345,7 +350,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0003 | `library/valid/part_minimal` | `library/invalid/E0003_format_version` |
 | E0004 | `library/valid/pins_all_keys` | `library/invalid/E0004_key_not_for_model_kind` `library/invalid/E0004_key_not_for_noise_type` `library/invalid/E0004_unknown_key` |
 | E0005 | `library/valid/part_minimal` | `library/invalid/E0005_branch_mode_key` `library/invalid/E0005_missing_key` `library/invalid/E0005_power_nodes` |
-| E0006 | `library/valid/parameters_all_types` | `library/invalid/E0006_expression_not_allowed` `library/invalid/E0006_wrong_type` |
+| E0006 | `library/valid/parameters_all_types` `libcheck/nested_part_checks::right_values_for_a_nested_part_are_accepted` | `library/invalid/E0006_expression_not_allowed` `library/invalid/E0006_wrong_type` `libcheck/nested_part_checks::c4_wrong_type_in_a_test_element_is_refused` |
 | E0007 | `library/valid/parameters_all_types` | `library/invalid/E0007_bad_choice` `library/invalid/E0007_inductor_construction` |
 | E0010 | `library/valid/part_minimal` | `library/invalid/E0010_part_id` |
 | E0011 | `library/valid/manifest_dependencies` | `library/invalid/E0011_duplicate_id` |
@@ -356,17 +361,17 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0021 | `library/valid/source_spice_model` | `library/invalid/E0021_license` `library/invalid/E0021_spice_model_license` |
 | E0022 | `library/valid/quality_datasheet` | `library/invalid/E0022_quality_datasheet` `library/invalid/E0022_vendor_verified` |
 | E0030 | `library/valid/quantities_prefixes` | `library/invalid/E0030_unknown_unit` |
-| E0031 | `library/valid/quantities_prefixes` | `library/invalid/E0031_unit_mismatch` |
+| E0031 | `library/valid/quantities_prefixes` `libcheck/nested_part_checks::right_values_for_a_nested_part_are_accepted` | `library/invalid/E0031_unit_mismatch` `libcheck/nested_part_checks::c1_wrong_values_for_a_nested_part_are_refused` |
 | E0032 | `library/valid/quantities_prefixes` | `library/invalid/E0032_malformed_quantity` |
 | E0033 | `library/valid/load_modes` | `libcheck/finite::values_must_be_finite` `library/invalid/E0033_bead_zero_frequency` `library/invalid/E0033_inductor_gap_width` `library/invalid/E0033_out_of_range` `library/invalid/E0033_peak_width` `library/invalid/E0033_power_current` |
 | E0034 | `library/valid/parameters_all_types` | `library/invalid/E0034_min_above_max` |
 | E0035 | `library/valid/parameters_all_types` | `library/invalid/E0035_tolerance` |
-| E0040 | `library/valid/pins_all_keys` | `library/invalid/E0040_power_pin` `library/invalid/E0040_unknown_node` `library/invalid/E0040_unknown_node_in_expression` |
+| E0040 | `library/valid/pins_all_keys` | `library/invalid/E0040_power_pin` `library/invalid/E0040_unknown_node` `library/invalid/E0040_unknown_node_in_expression` `libcheck/nested_part_checks::c2_current_of_a_nested_part_is_refused` |
 | W0041 | `library/valid/pins_all_keys` | `library/invalid/W0041_unused_pin` |
-| E0042 | `library/valid/subcircuit_all_element_types` | `library/invalid/E0042_node_count` `library/invalid/E0042_part_pin_unconnected` |
+| E0042 | `library/valid/subcircuit_all_element_types` | `library/invalid/E0042_node_count` `library/invalid/E0042_part_pin_unconnected` `libcheck/nested_part_checks::c3_power_needs_two_different_pins` |
 | E0050 | `library/valid/subcircuit_part_instances` | `library/invalid/E0050_not_adjustable` |
 | E0060 | `library/valid/features_requires` | `library/invalid/E0060_unknown_feature` |
-| E0061 | `library/valid/features_requires` | `library/invalid/E0061_feature_cycle` |
+| E0061 | `library/valid/features_requires` | `library/invalid/E0061_feature_cycle` `libcheck/nested_part_checks::c5_cycle_of_features_is_one_error` |
 | E0070 | `library/valid/subcircuit_all_element_types` | `library/invalid/E0070_unknown_element_param` |
 | E0071 | `library/valid/subcircuit_all_element_types` | `library/invalid/E0071_missing_element_param` |
 | E0072 | `library/valid/subcircuit_all_element_types` | `library/invalid/E0072_transition_without_trigger` `library/invalid/E0072_type_and_part` |

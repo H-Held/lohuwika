@@ -16,6 +16,7 @@ use lohuwika_libformat::part::def::{
     BranchDef, BranchMode, BranchQuantity, ElementDef, ElementKind, LimitDef, LimitValue, NodeList,
     NoiseDef, NoiseType, OutputDef, OutputSource, PartDef, RawValue, RegistersDef, I2C_TIMES,
 };
+use lohuwika_libformat::util::is_choice;
 
 use super::expr::{self, bin, voltage, Current, Scope};
 use super::instance::{is_part, settings, Given};
@@ -963,8 +964,10 @@ impl<'a> Expander<'a> {
                 return;
             }
         }
-        let NodeList::Ordered(nodes) = &e.nodes else {
-            return;
+        let nodes = &match &e.nodes {
+            NodeList::Ordered(nodes) => nodes.clone(),
+            // Only a part that is off comes here: a short needs no pin order.
+            NodeList::ByPin(map) => map.iter().map(|(_, node)| node.clone()).collect(),
         };
         let nets = self.nets(nodes, scope, &what, &place);
         if nets.len() != nodes.len() {
@@ -1066,6 +1069,13 @@ impl<'a> Expander<'a> {
                     return;
                 };
                 g.value = Ok(v);
+            }
+            // The word of an `enum` counts as written, also when it is a quantity (`10k`).
+            let written = e.texts.iter().find(|(name, _)| name == k);
+            if let (Some((_, text)), Some(p)) = (written, def.param(k)) {
+                if is_choice(&p.choices, text) {
+                    g.text.clone_from(text);
+                }
             }
             given.push(g);
         }
