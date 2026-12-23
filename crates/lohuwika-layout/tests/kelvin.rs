@@ -552,6 +552,79 @@ fn a_track_that_ends_too_deep_is_found_with_corners_and_arcs() {
     }
 }
 
+/// LoHuWiKa#269: into how many pieces a track is cut does not change the tap. The sense track comes
+/// from the middle, the load track goes to the terminal 12 mm away. Pads: 2.35 to 3.75 mm.
+#[test]
+fn a_track_in_several_pieces_has_the_same_tap() {
+    // Pieces of the load: from, to (mm from the middle of the shunt, mm down), width.
+    type Load<'a> = &'a [((f64, f64), (f64, f64), f64)];
+    let (tap, deep, end) = ((2.45, 0.0), (2.95, 0.0), (12.0, 0.0));
+    let (mid, down, up) = ((3.2, 0.0), (3.2, 9.0), (3.2, -9.0));
+    let cases: [(&str, &[f64], Load<'_>, f64); 15] = [
+        ("one", &[2.45], &[(tap, end, 1.5)], 0.1),
+        ("two", &[2.45], &[(tap, mid, 1.5), (mid, end, 1.5)], 0.1),
+        ("back", &[2.45], &[(mid, tap, 1.5), (end, mid, 1.5)], 0.1),
+        ("widths", &[2.45], &[(tap, mid, 1.0), (mid, end, 1.5)], 0.1),
+        ("bent", &[2.45], &[(tap, mid, 1.5), (mid, down, 1.5)], 0.1),
+        (
+            "fork",
+            &[2.45],
+            &[(tap, mid, 1.5), (mid, down, 1.5), (mid, up, 1.5)],
+            0.1,
+        ),
+        // The sense track goes on below the load track.
+        ("over", &[2.95], &[(tap, end, 1.5)], 0.6),
+        ("over-cut", &[2.95, 2.45], &[(tap, end, 1.5)], 0.6),
+        (
+            "over-two",
+            &[2.95, 2.45],
+            &[(tap, mid, 1.5), (mid, end, 1.5)],
+            0.6,
+        ),
+        // Too deep stays a finding.
+        ("deep", &[2.95], &[(deep, end, 1.5)], 0.6),
+        (
+            "deep-two",
+            &[2.95],
+            &[(deep, mid, 1.5), (mid, end, 1.5)],
+            0.6,
+        ),
+        // One width: a track through the pad, its place next to the centre counts.
+        ("through", &[12.0], &[], 0.7),
+        ("through-two", &[2.45], &[(tap, end, 0.25)], 0.7),
+        (
+            "through-three",
+            &[2.45],
+            &[(tap, mid, 0.25), (mid, end, 0.25)],
+            0.7,
+        ),
+        // Nothing leaves the pad: all of it is the sense track.
+        ("wide-end", &[2.45], &[(tap, mid, 1.5)], 0.85),
+    ];
+    for (name, sense, load, want) in cases {
+        let mut text = own_tracks(&segment, sense, false);
+        let mut tracks = String::new();
+        for (side, net) in [(-1.0, "VBUS"), (1.0, "VOUT")] {
+            for ((x, y), (u, v), width) in load {
+                let (x, u) = (30.0 + side * x, 30.0 + side * u);
+                let (y, v) = (20.0 + y, 20.0 + v);
+                tracks += &format!(
+                    "  (segment (start {x} {y}) (end {u} {v}) (width {width}) (layer \"F.Cu\") \
+                     (net \"{net}\"))\n"
+                );
+            }
+        }
+        text.insert_str(text.rfind(')').expect("end"), &tracks);
+        let v = changed(&format!("cut-{name}"), &text, &entry(MEAS));
+        for d in depths(&v) {
+            assert!((d - want).abs() < 1e-3, "{name}: {d}");
+        }
+        let found = kinds(&v);
+        let taps = found.iter().filter(|k| *k == "kelvin_tap_position");
+        assert_eq!(taps.count(), if want > 0.5 { 2 } else { 0 }, "{name}");
+    }
+}
+
 /// LoHuWiKa#258 C2: a shunt with plated holes, sense tracks on the front or the back.
 #[test]
 fn the_layer_of_the_track_does_not_change_the_tap_of_a_hole() {
