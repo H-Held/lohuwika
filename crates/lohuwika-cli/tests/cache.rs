@@ -421,7 +421,7 @@ fn only_own_files_are_removed() {
     let users = [
         "firmware.bin",
         "notes.tmp",
-        "0123456789ABCDEF-0123456789abcdef.bin",
+        "ABCDEF0123456789-0123456789abcdef.bin",
         "0123456789abcdef-0123456789abcdef.bin.old.tmp",
     ];
     for f in users {
