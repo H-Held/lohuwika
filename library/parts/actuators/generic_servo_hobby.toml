@@ -4,7 +4,7 @@ format_version = "0.2"
 [part]
 id = "generic_servo_hobby"
 name = "Hobby servo"
-version = "0.1.0"
+version = "0.1.1"
 category = "motor/servo"
 description = """
 Hobby servo: the width of each pulse at `sig` sets the angle, the supply current follows
@@ -129,7 +129,7 @@ unit = "1"
 default = 0
 min = 0
 max = 3600
-description = "Angle in deg at time 0"
+description = "Angle in deg at time 0; must not be above angle_range"
 
 [[parameters]]
 name = "speed_max"
@@ -259,6 +259,14 @@ value = "pulse_valid_min"
 unit = "s"
 min = "{pulse_valid_min}"
 max = "{pulse_valid_max * 0.999999}"
+
+[[limits]]
+name = "angle_start_inside_angle_range"
+effect = "malfunction"
+value = "angle_start"
+unit = "1"
+min = "{angle_start}"
+max = "{angle_range}"
 
 [model]
 kind = "load"

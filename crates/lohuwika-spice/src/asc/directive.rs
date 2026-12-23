@@ -12,12 +12,20 @@ use crate::lexer::path_argument;
 /// Element letters `lohuwika run` takes.
 const ELEMENTS: &str = "rclvidqmsbegx";
 
+/// Whether `line` is an `.ac` line in a form of `lohuwika run`; LTspice also has `.ac list`.
+pub(super) fn is_ac(line: &str) -> bool {
+    let (name, rest) = word(line);
+    let kind = word(rest).0.to_ascii_lowercase();
+    name.eq_ignore_ascii_case(".ac") && matches!(kind.as_str(), "dec" | "oct" | "lin")
+}
+
 pub(super) fn write(line: &str, out: &mut Netlist) {
     let (first, rest) = word(line);
     let name = first.to_ascii_lowercase();
     let new = match name.as_str() {
         ".tran" => tran(rest, out),
-        ".meas" | ".measure" => meas(first, rest),
+        ".ac" => is_ac(line).then(|| value::numbers(line)),
+        ".meas" | ".measure" => meas(first, rest, out.ac),
         ".options" | ".option" | ".opt" => return options(first, rest, out),
         ".lib" | ".include" | ".inc" => {
             let (file, section) = path_argument(line);
@@ -169,16 +177,68 @@ fn signal(text: &str) -> String {
 }
 
 /// `.meas` with the freedom of LTspice: analysis missing, `from 1m` for `from=1m`,
-/// `trig v(a)=1` for `trig v(a) val=1`, expressions without braces.
-fn meas(first: &str, rest: &str) -> Option<String> {
+/// `trig v(a)=1` for `trig v(a) val=1`, expressions without braces. `ac`: the sheet has an `.ac`
+/// line; without one LTspice skips `.meas ac`.
+fn meas(first: &str, rest: &str, ac: bool) -> Option<String> {
     let (analysis, rest) = word(rest);
     match analysis.to_ascii_lowercase().as_str() {
         "tran" | "dc" => {}
+        "ac" if ac => {
+            let (name, more) = word(rest);
+            return measure_ac(&format!("{first} {analysis} {name}"), more);
+        }
         "ac" | "op" | "tf" | "noise" => return None,
         _ => return measure(first, "tran", analysis, rest),
     }
     let (name, more) = word(rest);
     measure(first, analysis, name, more)
+}
+
+/// `mag_db(...)`, `phase_deg(...)`, `re(...)` or `im(...)` of one net, voltage or current.
+fn ac_signal(text: &str) -> bool {
+    let Some((part, rest)) = text.split_once('(') else {
+        return false;
+    };
+    let part = part.trim().to_ascii_lowercase();
+    let Some(of) = rest.trim_end().strip_suffix(')').map(str::trim) else {
+        return false;
+    };
+    let probe = of.split_once('(').map_or(Some(of), |(kind, name)| {
+        let known = ["v", "i"].contains(&kind.trim().to_ascii_lowercase().as_str());
+        name.strip_suffix(')').filter(|_| known)
+    });
+    matches!(part.as_str(), "mag_db" | "phase_deg" | "re" | "im")
+        && probe.is_some_and(|p| !p.is_empty() && !p.contains(['(', ')', '{', '}', '*', '/']))
+}
+
+/// `.meas ac` with the functions and signals of `lohuwika run`; `head`: the words up to the name.
+fn measure_ac(head: &str, text: &str) -> Option<String> {
+    let text = value::numbers(text);
+    let list = clauses(&text);
+    let ((function, arg), pairs) = list.split_first()?;
+    let (signal, level) = match function.to_ascii_lowercase().as_str() {
+        "max" | "min" | "pp" | "find" => (arg.as_str(), None),
+        "when" => match arg.rsplit_once('=') {
+            Some((signal, level)) => (signal.trim(), Some(level.trim())),
+            None => (arg.as_str(), None),
+        },
+        _ => return None,
+    };
+    if !ac_signal(signal) {
+        return None;
+    }
+    let mut out = format!("{head} {function} {signal}");
+    if let Some(level) = level {
+        out.push_str(&format!(" val={level}"));
+    }
+    for (key, arg) in pairs {
+        let low = key.to_ascii_lowercase();
+        if !["from", "to", "at", "val", "rise", "fall", "cross"].contains(&low.as_str()) {
+            return None;
+        }
+        out.push_str(&format!(" {key}={}", arg.trim_start_matches('=').trim()));
+    }
+    Some(out)
 }
 
 fn measure(first: &str, analysis: &str, name: &str, text: &str) -> Option<String> {
@@ -306,6 +366,67 @@ mod tests {
                 [format!("* not supported by lohuwika: {line}")]
             );
         }
+    }
+
+    /// LoHuWiKa#303: `run` has `.ac` and `.meas ac`.
+    #[test]
+    fn small_signal_forms() {
+        let ac_sheet = |line: &str| {
+            let mut out = Netlist {
+                ac: true,
+                ..Netlist::default()
+            };
+            write(line, &mut out);
+            (out.directives, out.warnings)
+        };
+        for (given, want) in [
+            (".ac dec 10 1 1Meg", ".ac dec 10 1 1Meg"),
+            (".AC oct 5 4k7 {F}", ".AC oct 5 4.7k {F}"),
+            (
+                ".meas AC g MAX mag_db(V(3p3)) FROM 1k TO 4k7",
+                ".meas AC g MAX mag_db(V(3p3)) FROM=1k TO=4.7k",
+            ),
+            (
+                ".meas ac g pp phase_deg(3p3)",
+                ".meas ac g pp phase_deg(3p3)",
+            ),
+            (
+                ".meas ac r find re(V(a,b)) at 1k",
+                ".meas ac r find re(V(a,b)) at=1k",
+            ),
+            (
+                ".meas ac f when mag_db(out)=-3 fall=1",
+                ".meas ac f when mag_db(out) val=-3 fall=1",
+            ),
+            (
+                ".meas ac f when im(I(R1)) val=1m",
+                ".meas ac f when im(I(R1)) val=1m",
+            ),
+        ] {
+            assert_eq!(ac_sheet(given), (vec![want.to_owned()], vec![]));
+        }
+        for line in [
+            ".ac",
+            ".ac list 1 2 3",
+            ".meas ac",
+            ".meas ac g max mag(v(out))",
+            ".meas ac g max v(out)",
+            ".meas ac g max mag_db(v(a)*v(b))",
+            ".meas ac g max mag_db(v(a))-mag_db(v(b))",
+            ".meas ac g avg mag_db(out)",
+            ".meas ac g find mag_db(out) when phase_deg(out)=0",
+            ".meas ac b trig mag_db(out)=-3 rise=1 targ mag_db(out)=-3 fall=1",
+            ".meas noise n integ v(onoise)",
+        ] {
+            let text = format!("not supported by lohuwika: {line}");
+            assert_eq!(ac_sheet(line), (vec![format!("* {text}")], vec![text]));
+        }
+        // Without `.ac` in the sheet the measurement would stop the run.
+        let line = ".meas ac g max mag_db(out)";
+        assert_eq!(
+            written(line),
+            [format!("* not supported by lohuwika: {line}")]
+        );
     }
 
     #[test]

@@ -85,6 +85,8 @@ pub(crate) struct PartChecker<'a> {
     pub(crate) internal_nodes: BTreeSet<String>,
     /// Elements, outputs and branches.
     pub(crate) components: BTreeSet<String>,
+    /// Elements that are other parts: `I()` does not take them.
+    pub(crate) nested: BTreeSet<String>,
     pub(crate) branch_mode: BTreeMap<String, String>,
     pub(crate) branch_unit: BTreeMap<String, String>,
     pub(crate) curves: BTreeSet<String>,
@@ -98,6 +100,23 @@ pub(crate) struct PartChecker<'a> {
     /// The file has `format_version = "0.1"`.
     pub(crate) old_format: bool,
     pub(crate) test_count: usize,
+}
+
+/// Message and hint of E0031: the quantity `text` in `found` for `key`, which is in `unit`.
+pub(crate) fn wrong_unit(
+    text: &str,
+    found: &str,
+    key: &str,
+    where_: &str,
+    unit: &str,
+) -> (String, String) {
+    let expected = if unit.is_empty() { "1" } else { unit };
+    let mut hint = format!("`{key}` is in `{expected}`");
+    if unit == "Ohm" && found == "m" {
+        hint += "; for milliohm write \"mOhm\"";
+    }
+    let msg = format!("`{text}` is in `{found}`, but `{key}` in {where_} expects `{expected}`");
+    (msg, hint)
 }
 
 impl<'a> PartChecker<'a> {
@@ -119,6 +138,7 @@ impl<'a> PartChecker<'a> {
             pin_set: BTreeSet::new(),
             internal_nodes: BTreeSet::new(),
             components: BTreeSet::new(),
+            nested: BTreeSet::new(),
             branch_mode: BTreeMap::new(),
             branch_unit: BTreeMap::new(),
             curves: BTreeSet::new(),
@@ -703,23 +723,10 @@ impl<'a> PartChecker<'a> {
             QuantityError::None => {}
         }
         if !q.q.unit.is_empty() && unit != "*" && q.q.unit != unit {
-            let expected = if unit.is_empty() { "1" } else { unit };
-            let mut hint = format!("`{key}` is in `{expected}`");
-            if unit == "Ohm" && q.q.unit == "m" {
-                hint += "; for milliohm write \"mOhm\"";
-            }
+            let (msg, hint) = wrong_unit(text, &q.q.unit, key, where_, unit);
             let loc = self.ctx.at(n);
             let len = self.ctx.value_len(n);
-            self.ctx.report(
-                "E0031",
-                loc,
-                format!(
-                    "`{text}` is in `{}`, but `{key}` in {where_} expects `{expected}`",
-                    q.q.unit
-                ),
-                hint,
-                len,
-            );
+            self.ctx.report("E0031", loc, msg, hint, len);
             return v;
         }
         if !q.q.value.is_finite() {

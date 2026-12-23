@@ -25,6 +25,29 @@ pub struct ParamInfo {
     pub choices: Vec<String>,
 }
 
+/// The kind of value given to a parameter of a [`PartRef`], as far as the declaration of the
+/// parameter decides about it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum GivenKind {
+    /// Number, expression, or a value with an error that is already reported.
+    #[default]
+    Other,
+    Boolean,
+    /// Quantity string with a unit.
+    Quantity {
+        text: String,
+        unit: String,
+    },
+}
+
+/// Value of an instance parameter of a [`PartRef`], with its place.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GivenValue {
+    pub kind: GivenKind,
+    pub loc: Loc,
+    pub len: usize,
+}
+
 /// A use of another part inside a model (`[[model.elements]]` with `part`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PartRef {
@@ -37,6 +60,8 @@ pub struct PartRef {
     pub len: usize,
     /// Instance parameter names.
     pub params: Vec<NamedLoc>,
+    /// Their values, in the same order.
+    pub values: Vec<GivenValue>,
     /// Instance feature names.
     pub features: Vec<NamedLoc>,
     pub nodes_is_table: bool,
