@@ -35,7 +35,7 @@ counts.
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
 | 081 | [Exact time steps for linear subcircuits (matrix exponential), measure first](081-exact-linear-steps/rd.md) | ready | expert | - | dev | none |
 | 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | ready | expert | - | dev | none |
-| 101 | [Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop](101-decoupling-reference-layout/rd.md) | ready | hard | - | dev | 034 |
+| 101 | [Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop](101-decoupling-reference-layout/rd.md) | in-progress | hard | dennisclaude1 | dev | 034 |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
 | 110 | [Layout check: stray field of inductors into nearby traces](110-layout-inductor-stray-field/rd.md) | in-progress | expert | dennisclaude1 | dev | 085 (109 done) |
@@ -60,7 +60,7 @@ counts.
 | 235 | [Lab supply with current limit](235-lab-supply/rd.md) | in-progress | medium | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
 | 236 | [Solar panel: irradiance, temperature, shading](236-solar-panel/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
 | 237 | [Wind turbine with generator](237-wind-turbine/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
-| 238 | [INA228 part: I²C slave, ALERT pin, example](238-ina228-i2c-alert/rd.md) | ready | expert | - | dev | 098 (measurement core and register map on `dev`), 229 (state machines on `dev`) |
+| 238 | [INA228 part: I²C slave, ALERT pin, example](238-ina228-i2c-alert/rd.md) | in-progress | expert | dennisclaude1 | dev | 098 (measurement core and register map on `dev`), 229 (state machines on `dev`) |
 | 239 | [Loop gain: phase margin and gain margin (`.loop`)](239-loop-gain/rd.md) | blocked | hard | - | dev | 065 (small-signal stamps on `dev`) |
 | 240 | [Autorouter post steps: stitching, zone vias, shield, via pullback](240-autorouter-post-steps/rd.md) | ready | hard | - | dev | none (107 done: `lohuwika route` core on `dev`) |
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
@@ -74,6 +74,7 @@ counts.
 | 287 | [Bug: `generic_inductor_coupled` ignores `coupling` in a netlist](287-coupled-inductor-ignores-coupling/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 288 | [`lohuwika-libcheck`: report a curve file without `# Source:` line](288-libcheck-curve-without-source/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 289 | [Cleanup after 252 to 285](289-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
 
 ## Releases
 

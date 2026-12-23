@@ -10,7 +10,7 @@ and without plane.
 
 | # | Req | Kind | Step | Pass when |
 |---|---|---|---|---|
-| C1 | R5 | positive | drum unshielded vs toroid | ratio 80 within factor 2 (40..160) |
+| C1 | R5 | positive | drum unshielded vs toroid | ratio 80 within factor 2 (40..160) ; moved to 290 on 2026-12-23, limit unchanged |
 | C2 | R5 | positive | outer vs centre gap | ratio 24 within factor 2 |
 | C3 | R5 | positive | spiral with vs without plane | reduction 93 % ±5 points |
 | C4 | R5 | negative | test helper: swap the two variants of C2 | test detects ratio < 1 and fails |
@@ -30,7 +30,7 @@ and without plane.
 | C18 | R3 | positive | toroid with `winding_return = outside` | finding `toroid_return_outside` |
 | C19 | R3 | negative | toroid with `winding_return = top` | no `toroid_return_outside` |
 | C20 | R3 | negative | PCB spiral over a solid plane | no `spiral_no_ground` |
-| C21 | R5 | positive | toroid return top vs outside | induced voltage outside / top > 10 |
+| C21 | R5 | positive | toroid return top vs outside | induced voltage outside / top > 10 ; moved to 290 on 2026-12-23, limit unchanged |
 
 ## Required tests
 
