@@ -612,8 +612,15 @@ impl PartChecker<'_> {
             scope.values.insert(name.clone(), "parameter".to_string());
         }
         scope.nodes = tnodes.clone();
-        scope.currents = self.pin_set.clone();
-        scope.currents.extend(tnames.iter().cloned());
+        let elements = t.get("elements").and_then(Node::as_array);
+        let elements = elements.unwrap_or_default().iter();
+        scope.nested = elements
+            .filter_map(Node::as_table)
+            .filter(|e| e.contains("part") && !e.contains("type"))
+            .filter_map(|e| Some(e.get("name")?.as_str()?.to_owned()))
+            .collect();
+        scope.currents = tnames - &scope.nested;
+        scope.currents.extend(self.pin_set.iter().cloned());
         let Some(xa) = t.get("expect").filter(|n| matches(n, VT::ArrayOfTables)) else {
             return;
         };
