@@ -1,0 +1,23 @@
+* LoHuWiKa example: buck converter 12 V to 5 V, 100 kHz, 1 A load
+* Ideal switch with 50 mOhm on-resistance, freewheeling diode, LC filter.
+V1 vin 0 12
+* Gate drive: 100 kHz; above the 2.5 V threshold for about 4.54 us of 10 us (duty 45.4 %)
+VG drive 0 pulse(0 5 0 10n 10n 4.53u 10u)
+S1 vin sw drive 0 swmod
+D1 0 sw dmod
+L1 sw out 47u
+C1 out 0 100u
+RL out 0 5
+.model swmod sw(vt=2.5 ron=0.05 roff=1meg)
+* Schottky-like diode; its junction capacitance cjo also smooths the switching edge
+.model dmod d(is=1e-9 n=1.5 cjo=100p)
+.tran 0.1u 6m
+* The LC filter rings for about 4 ms after start-up: measure in the last 0.5 ms
+.meas tran vout avg v(out) from=5.5m to=6m
+.meas tran ripple pp v(out) from=5.5m to=6m
+.meas tran iload avg i(RL) from=5.5m to=6m
+.meas tran iripple pp i(L1) from=5.5m to=6m
+.check vout min=4.9 max=5.1
+.check ripple max=20m
+.check iload min=0.98 max=1.02
+.end

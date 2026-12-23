@@ -1,0 +1,7 @@
+* LoHuWiKa test circuit: divider at a constant source, no time-dependent source
+V1 in 0 10
+R1 in out 1k
+R2 out 0 1k
+C1 out 0 1u
+.tran 10u 5m
+.end

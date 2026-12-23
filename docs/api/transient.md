@@ -4,7 +4,8 @@ Options of `lohuwika run` for the transient solver. Measurements:
 [measurements.md](measurements.md); operating point:
 [operating-point.md](operating-point.md); run report: [report.md](report.md);
 parameter step `.step`: [step.md](step.md); tolerances `--mc`, `--wc`:
-[tolerance.md](tolerance.md).
+[tolerance.md](tolerance.md); start in the periodic steady state `--shoot`:
+[shooting.md](shooting.md).
 
 ## Largest step (`--max-step`) and fast mode (`--fast`)
 

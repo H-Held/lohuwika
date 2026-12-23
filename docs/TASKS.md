@@ -145,7 +145,7 @@ need no task. V28c was replaced by V39.
 | ENG-10 | Event location in behavioural sources | 3 | open | - | V29, V33 |
 | ENG-11 | Stepwise engine (`advance_to`, snapshot, restore) | 3 | done | ENG-10 | F3 |
 | ENG-12 | Steady-state detection | 3 | done | - | V20a |
-| ENG-13 | Periodic steady state by shooting | 3 | open | ENG-11 | V20 |
+| ENG-13 | Periodic steady state by shooting | 3 | done | ENG-11 | V20 |
 | ENG-14 | Period cache | 3 | open | ENG-11, ENG-13 | V19 |
 | ENG-15 | Voltage and current limits per part, violation counting | 3 | in progress | LIB-03 | V30a |
 | ENG-16 | Peak watcher with error band and traffic light | 3 | open | ENG-11, ENG-15 | V30b |
@@ -532,6 +532,8 @@ need no task. V28c was replaced by V39.
 - **Tests.** Negative: non-convergence after the iteration limit is
   reported with the residual.
 - **Depends on.** ENG-11.
+- **State.** Done in LoHuWiKa#030: `run --shoot`, `Circuit::shoot`
+  ([shooting.md](api/shooting.md)). `--shoot auto` is LoHuWiKa#173.
 
 ### ENG-14 Period cache
 

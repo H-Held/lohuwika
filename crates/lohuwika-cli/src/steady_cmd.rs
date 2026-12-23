@@ -28,6 +28,8 @@ pub(crate) enum Wrong {
     /// E0321.
     Value(String),
     Usage(String),
+    /// E0362 (LoHuWiKa#030).
+    Period,
 }
 
 impl Wrong {
@@ -35,6 +37,7 @@ impl Wrong {
         match self {
             Self::Value(text) => report::usage_code(err, "E0321", text),
             Self::Usage(text) => crate::usage_error(err, text),
+            Self::Period => report::usage_code(err, "E0362", "shooting: period must be > 0"),
         }
     }
 }

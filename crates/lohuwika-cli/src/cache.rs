@@ -540,6 +540,8 @@ fn load_from<R: io::Read + io::Seek>(
             threads: meta["threads"].as_u64().map_or(1, |t| t.max(1) as usize),
             // Only a co-simulation has links, and it is not stored.
             link_violations: Vec::new(),
+            // Not stored either: `--shoot` runs without the cache.
+            shoot: None,
             pattern: None,
         })
     })()

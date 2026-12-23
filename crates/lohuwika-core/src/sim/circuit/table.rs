@@ -648,6 +648,15 @@ fn solve(
     warning: &mut String,
     sink: &mut dyn RowSink,
 ) -> Result<Streamed> {
+    if let Some(shoot) = &cfg.shoot {
+        let mut push = |row: &[f64], counts| hand_out(sink, row, counts);
+        let result = transient::shooting::run_rows(c, cfg, shoot, warning, &mut push)?;
+        return Ok(Streamed {
+            result,
+            fallback: Some("shooting"),
+            ..Streamed::default()
+        });
+    }
     let mut fallback = None;
     let mut cfg = std::borrow::Cow::Borrowed(cfg);
     if cfg.compiled {

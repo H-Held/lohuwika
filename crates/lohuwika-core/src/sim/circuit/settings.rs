@@ -109,6 +109,10 @@ pub struct Settings {
     /// `stop_after` the run can end early. Not for [`Transient`](super::Transient) and
     /// [`Circuit::run_rows`](super::Circuit::run_rows).
     pub pattern: Option<PatternSettings>,
+    /// Start in the periodic steady state (LoHuWiKa#030) instead of the operating point; it is
+    /// in [`SimResult::shoot`](super::SimResult::shoot). The run is on the general solver in
+    /// normal mode with at least 50 steps per period. Not for [`Transient`](super::Transient).
+    pub shoot: Option<super::ShootSettings>,
     /// Plan of the compiled solver shared by runs with other element values (LoHuWiKa#198).
     /// Values and steps do not change.
     pub plans: Option<std::sync::Arc<super::Plans>>,
@@ -156,6 +160,7 @@ impl Settings {
             // Not part of the key: where the rows are kept does not change them (LoHuWiKa#194).
             max_ram: _,
             pattern,
+            shoot,
             // Not part of the key: a shared plan gives the same bits (LoHuWiKa#198).
             plans: _,
         } = self;
@@ -173,6 +178,10 @@ impl Settings {
             Some(p) if p.stop_after.is_some() => format!("pattern = {p:?}\n"),
             _ => String::new(),
         };
+        let shoot = match shoot {
+            Some(s) => format!("shoot = {s:?}\n"),
+            None => String::new(),
+        };
         format!(
             "stop = {stop:?}\nmax_step = {max_step:?}\nabs_tol = {abs_tol:?}\n\
              rel_tol = {rel_tol:?}\nadaptive = {adaptive}\nreuse_matrix = {reuse_matrix}\n\
@@ -183,7 +192,7 @@ impl Settings {
              newton_cut = {newton_cut:?}\npredict_guess = {predict_guess}\n\
              lte_chgtol = {lte_chgtol:?}\nlte_chgtol_cmax = {lte_chgtol_cmax:?}\n\
              steplog = {steplog:?}\nmax_steps = {max_steps:?}\ncompiled = {compiled}\n\
-             fast = {fast:?}\n{pattern}"
+             fast = {fast:?}\n{pattern}{shoot}"
         )
     }
 }
@@ -216,6 +225,7 @@ impl Default for Settings {
             threads: 0,
             max_ram: None,
             pattern: None,
+            shoot: None,
             plans: None,
         }
     }

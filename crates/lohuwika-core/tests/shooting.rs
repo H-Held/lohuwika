@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+// Copyright 2026 The LoHuWiKa Authors
+//! LoHuWiKa#030: periodic steady state by shooting through the Rust interface. The checks of the
+//! ticket are in `crates/lohuwika-cli/tests/shooting.rs`.
+
+use lohuwika_core::magnetics::InductorCurve;
+use lohuwika_core::sim::circuit::{Circuit, GateDriver, Sample, Settings, ShootSettings, Waveform};
+use lohuwika_math::exp;
+
+fn dc(volts: f64) -> Waveform {
+    Waveform {
+        low: volts,
+        high: volts,
+        ..Waveform::default()
+    }
+}
+
+/// Pulse from 0 to 5 V with edges of 10 ns.
+fn pulse(on: f64, period: f64) -> Waveform {
+    Waveform {
+        pulse: true,
+        high: 5.0,
+        rise: 1e-8,
+        fall: 1e-8,
+        on,
+        period,
+        ..Waveform::default()
+    }
+}
+
+fn settings(stop: f64, max_step: f64) -> Settings {
+    Settings {
+        stop,
+        max_step,
+        ..Settings::default()
+    }
+}
+
+/// Node voltages and currents at the time `t`.
+fn at(samples: &[Sample], t: f64) -> Vec<f64> {
+    let k = samples.partition_point(|s| s.time < t).max(1);
+    let (a, b) = (&samples[k - 1], &samples[k]);
+    let part = (t - a.time) / (b.time - a.time);
+    let all = |s: &Sample| [s.volts.clone(), s.amps.clone()].concat();
+    let pairs = all(a).into_iter().zip(all(b));
+    pairs.map(|(a, b)| a + part * (b - a)).collect()
+}
+
+/// The first period of a run with shooting equals the last of `periods` periods without it, at 20
+/// times.
+fn matches_the_settled_run(c: &Circuit, period: f64, periods: u32, s: &Settings) {
+    let stop = period * f64::from(periods);
+    let long = c.run(&Settings { stop, ..s.clone() }).expect("long run");
+    let shoot = Settings {
+        stop: period,
+        shoot: Some(ShootSettings::new(period)),
+        ..s.clone()
+    };
+    let short = c.run(&shoot).expect("shooting");
+    let found = short.shoot.as_deref().expect("report");
+    assert!(found.residual <= 1.0, "{}", found.residual);
+    for k in 0..20 {
+        let phase = (f64::from(k) + 0.37) / 20.0 * period;
+        let a = at(&long.samples, stop - period + phase);
+        let b = at(&short.samples, phase);
+        for (a, b) in a.iter().zip(&b) {
+            let limit = 1e-6 + 2e-3 * a.abs().max(1e-2);
+            assert!((a - b).abs() <= limit, "{phase}: {a} {b}");
+        }
+    }
+}
+
+/// The input falls 10 ns before the end of the period, the driver follows 200 ns later: the change
+/// is still due when the period ends.
+#[test]
+fn a_gate_driver_keeps_a_change_that_is_due() {
+    let period = 1e-5;
+    let mut c = Circuit::new();
+    c.voltage("vdd", "0", dc(10.0), "").expect("vdd");
+    let input = Waveform {
+        delay: 5e-6,
+        ..pulse(4.97e-6, period)
+    };
+    c.voltage("in", "0", input, "").expect("input");
+    let m = GateDriver {
+        delay_on: 1e-7,
+        delay_off: 2e-7,
+        ..GateDriver::default()
+    };
+    c.gate_driver("in", "g", "vdd", "0", &m).expect("driver");
+    c.resistor("g", "out", 1e3).expect("r");
+    c.capacitor("out", "0", 5e-8).expect("c");
+    matches_the_settled_run(&c, period, 100, &settings(period, 1e-7));
+}
+
+/// An inductor whose inductance falls with the current, with fixed and with adaptive steps.
+#[test]
+fn a_saturating_inductor_settles() {
+    let period = 1e-5;
+    let mut c = Circuit::new();
+    c.voltage("in", "0", pulse(5e-6, period), "").expect("v");
+    let curve = InductorCurve::new("L1", &[(0.0, 2e-5), (1.0, 1.5e-5), (3.0, 5e-6)]);
+    c.saturable_inductor("in", "out", curve.expect("curve"), "i(l1)")
+        .expect("l");
+    c.capacitor("out", "0", 1e-5).expect("c");
+    c.resistor("out", "0", 2.0).expect("r");
+    matches_the_settled_run(&c, period, 100, &settings(period, 1e-7));
+    // The first step is of first order: a step longer than the edge would show.
+    let fixed = Settings {
+        adaptive: false,
+        ..settings(period, 2e-9)
+    };
+    matches_the_settled_run(&c, period, 60, &fixed);
+}
+
+/// A switch with hysteresis that is on at the end of the period and at its start.
+#[test]
+fn a_switch_starts_as_it_ended() {
+    let period = 1e-3;
+    let mut c = Circuit::new();
+    c.voltage("in", "0", pulse(5e-4, period), "").expect("v");
+    c.resistor("in", "c", 1e3).expect("r");
+    c.capacitor("c", "0", 4e-7).expect("c");
+    c.voltage("p", "0", dc(10.0), "").expect("p");
+    c.voltage_switch("p", "out", "c", "0", 10.0, 1e6, 2.5, 1.0, false)
+        .expect("switch");
+    c.resistor("out", "0", 1e3).expect("load");
+    c.capacitor("out", "0", 2e-6).expect("c2");
+    matches_the_settled_run(&c, period, 40, &settings(period, 2e-6));
+}
+
+/// Two independent low-passes: the matrix is diagonal with `exp(-T / tau)`.
+#[test]
+fn the_matrix_of_two_low_passes_is_known() {
+    let mut c = Circuit::new();
+    c.voltage("in", "0", pulse(4e-5, 1e-4), "").expect("v");
+    for (net, farads) in [("a", 1e-7), ("b", 1e-5)] {
+        c.resistor("in", net, 1e3).expect("r");
+        c.capacitor(net, "0", farads).expect("c");
+    }
+    let s = settings(1e-3, 1e-6);
+    let found = c.shoot(&s, &ShootSettings::new(1e-4)).expect("solution");
+    assert_eq!(found.states, ["v(a)", "v(b)"]);
+    let want = [[exp(-1.0), 0.0], [0.0, exp(-0.01)]];
+    for (row, want) in found.phi.iter().zip(&want) {
+        for (a, b) in row.iter().zip(want) {
+            assert!((a - b).abs() < 1e-4, "{:?}", found.phi);
+        }
+    }
+}
+
+#[test]
+fn wrong_settings_are_refused() {
+    let mut c = Circuit::new();
+    c.voltage("a", "0", dc(1.0), "").expect("v");
+    c.resistor("a", "0", 1.0).expect("r");
+    let s = settings(1e-3, 1e-6);
+    let usual = ShootSettings::new(1e-4);
+    let period = "E0362: shooting: period must be > 0";
+    let other = "invalid shooting settings";
+    let with = |change: &dyn Fn(&mut ShootSettings)| {
+        let mut shoot = usual.clone();
+        change(&mut shoot);
+        c.shoot(&s, &shoot)
+            .expect_err("refused")
+            .message()
+            .to_owned()
+    };
+    assert_eq!(with(&|s| s.period = f64::NAN), period);
+    assert_eq!(with(&|s| s.period = f64::INFINITY), period);
+    assert_eq!(with(&|s| s.max_iterations = 0), other);
+    assert_eq!(with(&|s| s.rel_tol = 0.0), other);
+    // Without any state there is nothing to look for.
+    let found = c.shoot(&s, &usual).expect("no state");
+    assert_eq!((found.x0.len(), found.iterations), (0, 1));
+}
