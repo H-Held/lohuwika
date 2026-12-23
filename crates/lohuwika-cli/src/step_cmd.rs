@@ -1208,6 +1208,8 @@ mod tests {
             timing: false,
             // TC-198-1: new field, default value.
             reuse: Reuse::default(),
+            // TC-113-1: new field, nothing cancels.
+            cancel: None,
         };
         // TC-199-1: the rows go through the writer of many runs, same expected text.
         let done = vec![
@@ -1269,6 +1271,8 @@ mod tests {
             ratings: Ratings::Warn,
             timing: false,
             reuse: Reuse::default(),
+            // TC-113-1: new field, nothing cancels.
+            cancel: None,
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         assert_eq!(run(&runs, None, &mut out, &mut err).code, EXIT_OK);
@@ -1342,6 +1346,8 @@ mod tests {
             ratings: Ratings::Warn,
             timing: false,
             reuse: Reuse::default(),
+            // TC-113-1: new field, nothing cancels.
+            cancel: None,
         };
         let room = Room::new(sweep.runs.len(), Some(ram), None);
         let (mut out, mut err) = (Vec::new(), Vec::new());
