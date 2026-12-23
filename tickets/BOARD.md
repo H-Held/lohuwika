@@ -66,7 +66,7 @@ counts.
 | 298 | [Cleanup after 286 to 235](298-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 299 | [Bug: `--shoot` writes a wrong source current in the first row](299-shoot-first-row-source-current/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 300 | [Bug: `lohuwika robust` runs a transient for `.ac` and `.dc` netlists](300-robust-ac-dc-netlist/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 301 | [Bug: `.ac` takes the start branch of `time > 0 ? ... : ...` in parts](301-ac-time-start-branch/rd.md) | ready | hard | - | dev | none |
+| 301 | [Bug: `.ac` takes the start branch of `time > 0 ? ... : ...` in parts](301-ac-time-start-branch/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 302 | [Bug: `V1 a 0 ac 1 ac 2` adds both values](302-source-two-ac-values/rd.md) | ready | easy | - | dev | none |
 | 303 | [Bug: `import asc` turns `.ac` into a comment](303-import-asc-ac-directive/rd.md) | ready | easy | - | dev | none |
 | 304 | [Cleanup after 279 to 101](304-cleanup/rd.md) | ready | medium | - | dev | none |
