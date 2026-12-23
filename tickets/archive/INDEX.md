@@ -190,3 +190,4 @@
 | 230 | Noise sources in the engine | done | 2026-12-23 | dev | [SUMMARY](230-noise-sources-in-engine/SUMMARY.md) |
 | 254 | Cleanup after 251, 177, 226, 227, 253, 085, 219, 064, 150, 011 | done | 2026-12-23 | dev | [SUMMARY](254-cleanup/SUMMARY.md) |
 | 258 | Kelvin check: depth of the tap is wrong for bent tracks and lower layers | done | 2026-12-23 | dev | [SUMMARY](258-kelvin-tap-position/SUMMARY.md) |
+| 259 | HTML report shows the folder of `--library` itself | done | 2026-12-23 | dev | [SUMMARY](259-html-report-folder-itself/SUMMARY.md) |

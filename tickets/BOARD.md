@@ -75,7 +75,6 @@ counts.
 | 243 | [Protocol: analog outputs (DAC) and touch inputs](243-protocol-dac-touch/rd.md) | ready | hard | - | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 252 | [Bug: Newton fails in a mains rectifier with an inductor and default diodes](252-newton-fail-mains-rectifier/rd.md) | ready | expert | - | dev | none |
-| 259 | [HTML report shows a folder named in a message itself](259-html-report-folder-itself/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 260 | [Part limits: false violations at 0 and in unused branches, `.dc` checks no curve range](260-false-part-limits/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 261 | [Nested `round`, `asin`, `acos`, `atan2` in part files take exponential time](261-nested-functions-time/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 262 | [`.dc` with a parameter: bound of a `.check` and equal names](262-dc-sweep-check-bounds/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
@@ -160,6 +159,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 230 done 2026-12-23: noise sources of parts (white, pink, burst, ripple, esd) run; same seed, same series; E0232.
 - 254 done 2026-12-23: cleanup, report docs/reviews/2026-12-23-254-cleanup.md; bug tickets 255 to 263.
 - 258 done 2026-12-23: Kelvin check takes the end of the sense track, on every layer; no `sense` with two ties on one pad.
+- 259 done 2026-12-23: HTML report shows no local folder in messages about a folder itself.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
