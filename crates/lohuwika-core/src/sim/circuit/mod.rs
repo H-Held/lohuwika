@@ -25,11 +25,13 @@
 //! ```
 
 mod compiled;
+mod delay;
 pub mod describe;
 pub mod device;
 pub mod drive;
 pub mod interference;
 pub mod load;
+mod monitor;
 pub mod pack;
 mod pin_current;
 pub mod ratings;
@@ -43,11 +45,13 @@ pub mod waveform;
 use crate::dual::{make_variables, Dual, Scalar};
 use crate::error::{invalid, Result};
 use crate::ext::LongDouble;
+use crate::pattern::PatternReport;
 use device::{is_ground, valid_charge, Device, Junction, Kind, Term};
 use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub use compiled::reuse::Plans;
 pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
 pub use interference::{Dip, Harmonic, Interference};
@@ -159,10 +163,14 @@ pub struct SimResult {
     /// Notices of the run, at most one per device (LoHuWiKa#109: inductor current above the
     /// last `l_vs_current` point).
     pub notices: Vec<String>,
+    /// Recurring pattern, when [`Settings::pattern`] asked for it (LoHuWiKa#018).
+    pub pattern: Option<Box<PatternReport>>,
     /// True when [`Settings::operating_point`] found a DC solution.
     pub operating_point: bool,
     /// CPU cores the run used (LoHuWiKa#008), at least 1 after a run.
     pub threads: usize,
+    /// Communication links outside of their timing tolerance (LoHuWiKa#041), in time order.
+    pub link_violations: Vec<crate::comm::LinkViolation>,
 }
 
 /// Information about one behavioural source (see [`Circuit::behavioural_sources`]).
@@ -273,6 +281,8 @@ pub struct Circuit {
     pub(crate) ratings: Vec<ratings::Rating>,
     /// Pin currents, columns after the other currents (LoHuWiKa#219).
     pub(crate) pins: Vec<pin_current::PinProbe>,
+    /// Parts with registers (LoHuWiKa#098); the solver does not read them.
+    pub(crate) monitors: Vec<monitor::MonitorAt>,
 }
 
 /// Source of [`Circuit`] ids.
@@ -329,6 +339,7 @@ impl Circuit {
             meter_nodes: Vec::new(),
             op_retry: false,
             ratings: Vec::new(),
+            monitors: Vec::new(),
             pins: Vec::new(),
         }
     }
@@ -1445,6 +1456,40 @@ impl Circuit {
         Ok(())
     }
 
+    /// Voltage source `v(a) - v(b)` that repeats `v(plus) - v(minus)` after `seconds`
+    /// (LoHuWiKa#078). In the operating point both are equal; before t = 0 the input is taken as
+    /// constant.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::{Circuit, Settings, Waveform};
+    /// let mut c = Circuit::new();
+    /// let ramp = Waveform { pulse: true, high: 1.0, rise: 1e-3, on: 1.0, period: 2.0, ..Waveform::default() };
+    /// c.voltage("in", "0", ramp, "").unwrap();
+    /// c.delayed_voltage(["out", "0"], ["in", "0"], 0.5e-3).unwrap();
+    /// let r = c.run(&Settings { stop: 1e-3, max_step: 1e-4, ..Settings::default() }).unwrap();
+    /// assert!((r.samples.last().unwrap().volts[2] - 0.5).abs() < 1e-9);
+    /// ```
+    ///
+    /// # Errors
+    /// Equal nets, invalid control names, or `seconds` is not above 0 and finite.
+    pub fn delayed_voltage(
+        &mut self,
+        [a, b]: [&str; 2],
+        controls: [&str; 2],
+        seconds: f64,
+    ) -> Result<()> {
+        if !(seconds > 0.0 && seconds.is_finite()) {
+            return invalid("delay must be above 0 and finite");
+        }
+        self.controlled_source(true, [a, b], controls, 1.0)?;
+        let number = self.devices.iter().filter(|d| d.delay.is_some()).count();
+        if let Some(d) = self.devices.last_mut() {
+            d.gain = None;
+            d.delay = Some((number, seconds));
+        }
+        Ok(())
+    }
+
     /// Store the `long double` reference evaluation of `expr` on the device added last.
     fn attach_reference<E: Expression + Clone>(&mut self, expr: E) {
         if let Some(d) = self.devices.last_mut() {
@@ -1527,7 +1572,7 @@ impl Circuit {
     /// # Errors
     /// As [`Circuit::run`].
     pub fn run_with_warning(&self, settings: &Settings, warning: &mut String) -> Result<SimResult> {
-        if settings.compiled {
+        if settings.compiled || settings.pattern.is_some() {
             return Ok(table::run(self, settings, warning, None)?.into_samples());
         }
         transient::run(self, settings, warning)
@@ -1591,7 +1636,10 @@ impl Circuit {
             table.rows().for_each(|r| sink(&r));
             return Ok(table.result);
         }
-        transient::run_rows(self, settings, warning, sink)
+        transient::run_rows(self, settings, warning, &mut |row| {
+            sink(row);
+            false
+        })
     }
 
     /// [`run`](Self::run) with the samples in one flat [`Table`] in memory: the fast way to
@@ -1783,6 +1831,32 @@ impl Circuit {
             _ => return invalid("set_source needs a voltage or current source"),
         }
         Ok(())
+    }
+
+    /// New value of the resistor, capacitor or linear inductor with index `device`, in ohms,
+    /// farads or henries (LoHuWiKa#198). Couplings to other inductors keep their value.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::Circuit;
+    /// let mut c = Circuit::new();
+    /// c.resistor("a", "0", 1e3).unwrap();
+    /// c.set_value(0, 2e3).unwrap();
+    /// assert!(c.set_value(0, 0.0).is_err());
+    /// ```
+    ///
+    /// # Errors
+    /// Another kind of device, or a value that is not positive and finite; nothing changed.
+    pub fn set_value(&mut self, device: usize, value: f64) -> Result<()> {
+        if !positive(value) {
+            return invalid("element value must be positive finite");
+        }
+        match self.devices.get_mut(device) {
+            Some(d) if matches!(d.kind(), Kind::R | Kind::C | Kind::L) && d.curve.is_none() => {
+                d.v = value;
+                Ok(())
+            }
+            _ => invalid("set_value needs a resistor, capacitor or linear inductor"),
+        }
     }
 
     /// One point of a DC sweep (LoHuWiKa#064): the operating point reached from the `previous`

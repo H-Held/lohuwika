@@ -210,6 +210,7 @@ its own.
 | E0355 | `E0355: drive: unknown pin driver <k>, the circuit has <n>` |
 | E0356 | `E0356: drive: start <t> is before current time <t0>` |
 | E0357 | `E0357: drive: <problem>`; problems: `item duration must be at least 1 ps`, `repeat needs at least one item`, `end of the items is beyond the time range` |
+| E0358 | `E0358: power_monitor: no power monitor '<name>'` |
 
 E0355 to E0357 also with `load` for `drive`; E0355: `E0355: load: unknown load driver <k>, the
 circuit has <n> drivers`. E0357 problems there: `current must be finite`, `peak current must be

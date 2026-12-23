@@ -65,6 +65,23 @@
         }
       }
     },
+    "comm_overrides": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["protocol", "mode", "unit", "old", "new", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "protocol": { "type": "string" },
+          "mode": { "type": "string" },
+          "unit": { "type": "string", "enum": ["%", "Hz"] },
+          "old": { "type": ["number", "null"] },
+          "new": { "type": "number" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
     "power_states": {
       "type": "array",
       "minItems": 1,

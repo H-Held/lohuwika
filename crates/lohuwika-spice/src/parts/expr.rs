@@ -10,6 +10,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use lohuwika_libformat::part::def::PartDef;
+
 use crate::expr::{fold, node, number, parse_spice_number, CurveTable, ExprKind, ExprPtr};
 
 /// Circuit temperature in degC; the engine has one fixed temperature.
@@ -43,6 +45,22 @@ pub(crate) struct Scope {
     pub currents: BTreeMap<String, Current>,
     /// Curves by name.
     pub curves: BTreeMap<String, Arc<CurveTable>>,
+}
+
+impl Scope {
+    /// Meter of the element or source `name`, when an expression reads its current. The meters
+    /// of pins are items of their own.
+    pub(crate) fn own_meter(&self, def: &PartDef, name: &String) -> Option<String> {
+        match self.currents.get(name) {
+            Some(Current::Meter(m)) if !def.pins.contains(name) => Some(m.clone()),
+            _ => None,
+        }
+    }
+
+    /// Per node the pin of the instance that it is.
+    pub(crate) fn pins_of(&self, nodes: &[String]) -> Vec<Option<usize>> {
+        nodes.iter().map(|n| self.pins.get(n).copied()).collect()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -101,8 +119,18 @@ fn call(name: &str, args: Vec<ExprPtr>) -> ExprPtr {
     node(ExprKind::Call(name.to_owned()), args)
 }
 
-fn bin(op: &'static str, a: ExprPtr, b: ExprPtr) -> ExprPtr {
+/// `a op b`.
+pub(crate) fn bin(op: &'static str, a: ExprPtr, b: ExprPtr) -> ExprPtr {
     node(ExprKind::Binary(op), vec![a, b])
+}
+
+/// Voltage of the net `a`, against `b` if given.
+pub(crate) fn voltage(a: &str, b: Option<&str>) -> ExprPtr {
+    let kind = ExprKind::Voltage {
+        name: a.to_owned(),
+        name2: b.map(str::to_owned),
+    };
+    node(kind, Vec::new())
 }
 
 fn select(c: ExprPtr, a: ExprPtr, b: ExprPtr) -> ExprPtr {

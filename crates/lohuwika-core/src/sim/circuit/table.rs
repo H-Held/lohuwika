@@ -8,6 +8,7 @@ use super::spill::{self, free_above_reserve, RamUse, SpillFile};
 use super::transient::{self, Rows};
 use super::{Circuit, Sample, Settings, SimResult};
 use crate::error::{Error, Result};
+use crate::pattern::PatternDetector;
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -495,6 +496,32 @@ pub trait RowSink {
     fn row(&mut self, row: &[f64]);
     /// The rows so far are void: the run starts again (next fast level, general solver).
     fn restart(&mut self);
+    /// The run can end after this row (LoHuWiKa#018).
+    fn done(&self) -> bool {
+        false
+    }
+}
+
+/// Rows for the receiver and for the detector of a pattern.
+struct Watched<'a> {
+    sink: &'a mut dyn RowSink,
+    detector: PatternDetector,
+}
+
+impl RowSink for Watched<'_> {
+    fn row(&mut self, row: &[f64]) {
+        self.sink.row(row);
+        self.detector.row(row);
+    }
+
+    fn restart(&mut self) {
+        self.sink.restart();
+        self.detector.restart();
+    }
+
+    fn done(&self) -> bool {
+        self.detector.done() || self.sink.done()
+    }
 }
 
 /// Result of [`Circuit::run_stream`]: a [`Table`] without its rows.
@@ -510,9 +537,29 @@ pub struct Streamed {
     pub fast: Option<u8>,
 }
 
+/// [`solve`], with the detector of a pattern if asked.
+pub(super) fn drive(
+    c: &Circuit,
+    cfg: &Settings,
+    warning: &mut String,
+    sink: &mut dyn RowSink,
+) -> Result<Streamed> {
+    let Some(pattern) = &cfg.pattern else {
+        return solve(c, cfg, warning, sink);
+    };
+    let detector = PatternDetector::new(c, pattern).ok_or_else(|| {
+        let probe = pattern.probe.as_deref().unwrap_or("auto");
+        Error::InvalidArgument(format!("pattern: signal '{probe}' not found"))
+    })?;
+    let mut watched = Watched { sink, detector };
+    let mut ran = solve(c, cfg, warning, &mut watched)?;
+    ran.result.pattern = Some(Box::new(watched.detector.report()));
+    Ok(ran)
+}
+
 /// Run on the compiled solver if asked (fast levels down after a Newton failure), else or
 /// after an unsupported circuit on the general solver; rows to `sink`.
-pub(super) fn drive(
+fn solve(
     c: &Circuit,
     cfg: &Settings,
     warning: &mut String,
@@ -522,10 +569,14 @@ pub(super) fn drive(
     let mut cfg = std::borrow::Cow::Borrowed(cfg);
     if cfg.compiled {
         loop {
-            let mut push = |row: &[f64]| sink.row(row);
+            let mut push = |row: &[f64]| {
+                sink.row(row);
+                sink.done()
+            };
             let mut rows = Rows {
                 sink: &mut push,
                 row: Vec::new(),
+                done: false,
             };
             let level = cfg.fast.map(|f| f.level);
             match compiled::run(c, &cfg, warning, &mut rows) {
@@ -556,7 +607,10 @@ pub(super) fn drive(
     }
     // The general solver has no guard against drifting oscillations: normal mode.
     let cfg = cfg.fast_level(0);
-    let result = transient::run_rows(c, &cfg, warning, &mut |row| sink.row(row))?;
+    let result = transient::run_rows(c, &cfg, warning, &mut |row| {
+        sink.row(row);
+        sink.done()
+    })?;
     Ok(Streamed {
         result,
         plan: Duration::ZERO,

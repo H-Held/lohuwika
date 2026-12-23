@@ -2065,6 +2065,122 @@ fn t154_edge_inside_a_uart_message() {
     }
 }
 
+/// Endpoint that sends 65 bit by bit on LED, reads it with IN and answers each byte on TX
+/// after `delay` ps.
+fn answering(delay: u64, cp: bool) -> Part {
+    let pins = out_pin("LED", "drv") + &out_pin("TX", "tx") + &uart_pin("8N1");
+    let mut a = part("a", cp, pins);
+    a.1.outputs = bit_edges(&frame(65, None, &[1]), FRAME);
+    a.1.on_uart = Some((delay, "TX"));
+    a
+}
+
+// LoHuWiKa#156 C1, C2: an endpoint with `checkpoint` that answers a late byte, also at once,
+// keeps it, and a shorter answer time gives no more windows.
+#[test]
+fn t156_c1_c2_answer_to_a_late_byte() {
+    let cir = BITBANG.replace(".tran", "R2 tx 0 1k\n.tran");
+    let mut windows = Vec::new();
+    for delay in [10_000_000, 10_000, 1, 0] {
+        let a = answering(delay, true);
+        let (r, events, recs) = run_parts(&cir, &[&a]);
+        assert_eq!(kept_bytes(&recs["a"]), [65], "{delay} {}", r.err);
+        assert!(!r.err.contains("(no checkpoint)"), "{delay} {}", r.err);
+        let count = |what: &str| events.lines().filter(|l| l.contains(what)).count();
+        assert_eq!(
+            (count("\"TX\""), count("\"uart\"")),
+            (1, 1),
+            "{delay}\n{events}"
+        );
+        let advances = recs["a"].of_type("advance");
+        windows.push(advances.len());
+    }
+    let (low, high) = (windows.iter().min(), windows.iter().max());
+    assert!(high.unwrap() - low.unwrap() <= 10, "{windows:?}");
+}
+
+// LoHuWiKa#156 R1: the same in the last window, and with a second endpoint in both orders.
+#[test]
+fn t156_answer_at_the_stop_time_and_with_a_second_endpoint() {
+    let cir = BITBANG.replace(".tran", "R2 tx 0 1k\n.tran");
+    for stop in ["132.5u", "300u"] {
+        let cir = cir.replace("300u", stop);
+        for delay in [0, 1] {
+            for other in [true, false] {
+                let a = answering(delay, true);
+                let b = part("b", other, uart_pin("8N1"));
+                for order in [vec![&a], vec![&a, &b], vec![&b, &a]] {
+                    let (r, events, recs) = run_parts(&cir, &order);
+                    let what = format!("{stop} {delay} {other} {}: {}", order.len(), r.err);
+                    assert_eq!(kept_bytes(&recs["a"]), [65], "{what}");
+                    let tx = events.lines().filter(|l| l.contains("\"TX\""));
+                    assert_eq!(tx.count(), 1, "{what}\n{events}");
+                    assert!(!r.err.contains("dropped"), "{what}");
+                }
+            }
+        }
+    }
+}
+
+/// Without `checkpoint`: the notice for the byte of the frame at [`FRAME`], once.
+fn assert_changed_frame(r: &Run, what: &str) {
+    let head = "cosim: a.IN: UART byte sent before an output event changed its frame at 0.0000";
+    let lines: Vec<&str> = r.err.lines().filter(|l| l.contains(head)).collect();
+    assert_eq!(lines.len(), 1, "{what} {}", r.err);
+    assert!(lines[0].ends_with(" s (no checkpoint)"), "{what} {}", r.err);
+}
+
+fn uart_65(t: u64) -> Value {
+    json!({"type": "uart", "t": t, "pin": "LED", "baud": 115_200, "format": "8N1", "data": [65]})
+}
+
+// LoHuWiKa#156 C3: the final frame is bad (stop bit low).
+#[test]
+fn t156_c3_byte_of_a_bad_frame() {
+    let outs = [
+        edge(1_000_000, "LED", 1),
+        uart_65(FRAME),
+        edge(FRAME + 75_000_000, "LED", 0),
+        edge(FRAME + 100_000_000, "LED", 1),
+    ];
+    for cp in [true, false] {
+        let mut a = part("a", cp, out_pin("LED", "drv") + &uart_pin("8N1"));
+        a.1.outputs = outs.to_vec();
+        let (r, _, recs) = run_parts(BITBANG, &[&a]);
+        assert_eq!(r.err.matches("dropped").count(), 1, "{cp} {}", r.err);
+        if cp {
+            assert_eq!(kept_bytes(&recs["a"]), [0_u64; 0], "{}", r.err);
+            assert!(!r.err.contains("UART byte sent before"), "{}", r.err);
+        } else {
+            assert_eq!(kept_bytes(&recs["a"]), [65], "{}", r.err);
+            assert_changed_frame(&r, "bad");
+        }
+    }
+}
+
+// LoHuWiKa#156 C4: another endpoint takes the frame back before its start bit.
+#[test]
+fn t156_c4_byte_of_a_frame_that_is_gone() {
+    // The byte comes from the netlist through R1. The switch holds the line high.
+    let switch = "R7 gate 0 1k\nS1 vh rx gate 0 hold\nV9 vh 0 3.3\n\
+         .model hold sw(vt=1.5 vh=0.1 ron=0.001 roff=1e9)\n.tran";
+    let cir = uart_pwl(0x41, 50.2e-6).replace(".tran", switch);
+    let pin = uart_pin("8N1").replace("\"drv\"", "\"rx\"");
+    for cp in [true, false] {
+        let a = part("a", cp, pin.clone());
+        let mut b = part("b", cp, out_pin("LED", "gate"));
+        b.1.outputs = vec![edge(50_100_000, "LED", 1)];
+        let (r, _, recs) = run_parts(&cir, &[&a, &b]);
+        if cp {
+            assert_eq!(kept_bytes(&recs["a"]), [0_u64; 0], "{}", r.err);
+            assert!(!r.err.contains("UART byte sent before"), "{}", r.err);
+        } else {
+            assert_eq!(kept_bytes(&recs["a"]), [65], "{}", r.err);
+            assert_changed_frame(&r, "gone");
+        }
+    }
+}
+
 // LoHuWiKa#157 C1: the byte of the last window goes out 1 ps before the stop time; an
 // answer at that ps, or at the stop time, ends the run normally.
 #[test]

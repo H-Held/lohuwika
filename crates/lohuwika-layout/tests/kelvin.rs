@@ -285,7 +285,8 @@ fn c12_c13_suggestions_for_the_config() {
     assert_eq!((e.to_string().as_str(), e.exit), (text, 2));
     o.tool = "info".to_owned();
     let e = error(&o);
-    let text = "error E0706: --suggest is an option of the tool kelvin, not 'info'";
+    // TC-033-2: the tool `loops` has the option too (LoHuWiKa#033).
+    let text = "error E0706: --suggest is an option of the tools kelvin and loops, not 'info'";
     assert_eq!((e.to_string().as_str(), e.exit), (text, 2));
 }
 

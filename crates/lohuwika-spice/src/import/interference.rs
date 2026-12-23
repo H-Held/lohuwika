@@ -9,6 +9,7 @@
 //! continues): test level outside the levels of the standard, and a `.tran` maximum step
 //! larger than the source needs (the solver then limits the step near the pulses).
 
+use lohuwika_core::noise::Random;
 use lohuwika_core::sim::circuit::interference::{
     format_g6, EFT_BURST_PERIOD, EFT_PULSES_PER_BURST,
 };
@@ -134,21 +135,6 @@ fn standard_levels(func: &str) -> Option<(&'static [f64], &'static str)> {
     }
 }
 
-/// Deterministic generator for `telegraph` (SplitMix64; same seed, same waveform).
-struct SplitMix(u64);
-
-impl SplitMix {
-    fn next(&mut self) -> f64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^= z >> 31;
-        // 53 random bits in (0, 1].
-        ((z >> 11) as f64 + 1.0) / (1u64 << 53) as f64
-    }
-}
-
 /// Most toggles a `telegraph` source may have up to the `.tran` stop time (LoHuWiKa#129).
 /// Each toggle is 2 trace points of 16 bytes: the limit caps the trace at about 32 MB.
 /// The waveform is built before the run, so without a limit `ton=1n toff=1n` with
@@ -164,12 +150,12 @@ fn telegraph_toggles(
     edge: f64,
     stop: f64,
 ) -> impl Iterator<Item = f64> {
-    let mut rng = SplitMix(seed);
+    let mut rng = Random::new(seed);
     let mut t = 0.0;
     let mut on = false;
     std::iter::from_fn(move || {
         let mean = if on { ton } else { toff };
-        let hold = (-lohuwika_math::ln(rng.next()) * mean).max(2.0 * edge);
+        let hold = rng.exponential(mean).max(2.0 * edge);
         t += hold;
         if t >= stop {
             return None;

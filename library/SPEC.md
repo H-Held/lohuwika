@@ -216,6 +216,7 @@ rel_tol = 1e-6
 | `features` | array of tables | no | optional behaviours |
 | `curves` | array of tables | no | CSV-based curves |
 | `model` | table | yes | how the part is simulated |
+| `registers` | table | no | built-in model with registers, see 9.6 |
 | `tests` | array of tables | no (warning [W0110] if absent) | reference tests |
 
 ### 4.2 `[part]`
@@ -595,6 +596,24 @@ Used by `behavioral` and `load`:
 | `ron`, `roff` | value (Ohm) | `switch` only, defaults 1 Ohm and 1 GOhm |
 | `feature` | string | optional |
 
+### 9.6 Register models (`[registers]`)
+
+```toml
+[registers]
+model = "power_monitor_20bit"    # required, built-in model
+shunt = ["inp", "inn"]           # required, nodes of IN+ and IN-
+bus = ["vbus", "gnd"]            # required, nodes of VBUS and GND
+manufacturer_id = 0x5449         # required, content of the register, 0 to 65535
+device_id = 0x2281               # required, content of the register, 0 to 65535
+```
+
+- A model built into the engine that measures voltages and keeps registers as the chip does.
+  It loads no node: currents are part of `[model]`.
+- `power_monitor_20bit` [E0007]: compatible with INA228 and INA229. Registers, their reading
+  and writing, and what is assumed: [docs/api/power-monitor.md](../docs/api/power-monitor.md).
+- Nodes as in section 9.1 [E0040, E0042]. An ID outside of 16 bits is [E0033].
+- Needs `format_version = "0.2"` [E0003].
+
 ## 10. Loads
 
 A load describes a consumer: something that draws current from its supply
@@ -719,12 +738,23 @@ shape = "full_wave"
 Waveforms start at time 0 at phase 0: `sine` at the offset, rising; `triangle`
 at the offset, rising, reaching `offset + amplitude` after a quarter period;
 `sawtooth` rising from `offset - amplitude`; `full_wave` and `half_wave` are
-rectified sines between `offset` and `offset + amplitude`. `phase` (rad)
-shifts the start. Burst noise switches between 0 and `amplitude`.
+rectified sines between `offset` and `offset + amplitude`; `frequency` is the
+one of the sine. `phase` (rad) shifts the start. A sawtooth falls in the last
+0.1 % of its period. Burst noise starts at 0 and switches between 0 and
+`amplitude`; both times are exponentially distributed, `duration` counts at
+half of the height and must be shorter than `1 / rate`. Default of `rise_time`:
+1 % of `duration`, at most 1 us.
+
+The power of pink noise falls with 1/f between `f_min` and `f_max` and is half
+of that at these two frequencies. White noise ends at `bandwidth` within about
+10 %. For `esd`, `rise_time` is the time from 10 % to 90 %, `decay_time` the
+time constant of the tail; it must be longer than `rise_time`. `interval` is
+required for `count` above 1 and not shorter than `decay_time`.
 
 All required keys of the chosen type are [E0005] when missing; keys of other
 types are [E0004]. `seed` is an integer; the same seed gives the same
-waveform. Values may be expressions of parameters.
+waveform, also in two instances of one part. The engine needs a `seed` for
+`white`, `pink` and `burst` (E0232). Values may be expressions of parameters.
 
 Noise sources are parts like any other: they have pins, parameters and
 tests, and can be placed in a circuit, or used inside a subcircuit as an
@@ -1073,3 +1103,4 @@ XC12 VCC GND generic_capacitor capacitance=10u +esr
 - 0.2 (2026-12-22): optional `[[limits]]` (section 6.2, LoHuWiKa#177). Additive.
 - 0.2 (2026-12-22): optional `min` and `max` of a signal with `tau` (section 9.4,
   LoHuWiKa#150). Additive.
+- 0.2 (2026-12-22): optional `[registers]` (section 9.6, LoHuWiKa#098). Additive.

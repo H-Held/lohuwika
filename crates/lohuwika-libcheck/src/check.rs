@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf, MAIN_SEPARATOR, MAIN_SEPARATOR_STR};
 
+use lohuwika_libformat::comm;
 use lohuwika_libformat::diag::{render_report_json, render_report_text, Diagnostics, Loc};
 use lohuwika_libformat::library::{ConflictPolicy, LibrarySet};
 use lohuwika_libformat::part::{check_part_file, check_part_set, PartInfo};
@@ -187,6 +188,8 @@ pub fn cmd_check(args: &[String]) -> i32 {
         } else if p.is_file() {
             if is_manifest(arg) {
                 roots.push(libs.load(&mut diags, arg, &disp));
+            } else if check_tolerances(arg, &disp, &mut diags) {
+                loose_count += 1;
             } else {
                 check_loose(
                     &[(arg.clone(), disp.clone())],
@@ -207,6 +210,22 @@ pub fn cmd_check(args: &[String]) -> i32 {
     }
     check_libraries(&libs, &roots, &mut diags);
     finish(&mut diags, loose_count + libs.files_read(), &o)
+}
+
+/// Check `path` as a table of timing tolerances (LoHuWiKa#041) if it is one.
+fn check_tolerances(path: &str, display: &str, diags: &mut Diagnostics) -> bool {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let Ok(doc) = lohuwika_libformat::toml::parse(&text) else {
+        return false;
+    };
+    if !doc.contains(comm::FORMAT_KEY) {
+        return false;
+    }
+    diags.add_source(display, &text);
+    comm::read(&doc, display, diags);
+    true
 }
 
 /// True if the path names a `library.toml` file.
