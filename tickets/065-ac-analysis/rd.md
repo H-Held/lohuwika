@@ -1,10 +1,10 @@
 # 065 - AC small-signal analysis `.ac`
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (linearisation of every device model, complex sparse solver, numerics)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/065-ac
 - Merge into: dev

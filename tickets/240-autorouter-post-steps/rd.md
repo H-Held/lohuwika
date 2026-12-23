@@ -46,3 +46,4 @@ Split from 108 on 2026-12-21. Numbers of requirements and checks as in 108.
 - 2026-12-11: Post steps follow the modes of Henry's prototype script (zone vias, stitching, shielding, via pullback).
 - 2026-12-11: Codes from the block of 107 (assumed).
 - 2026-12-21: added checks for `--zone-vias` and `--shield`; ground net in C13 is `GND` (assumed).
+- 2026-12-23: C6, C8, C11 and C13 need `kicad-cli pcb drc`: take this ticket only on a computer with KiCad 10.
