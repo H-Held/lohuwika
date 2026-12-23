@@ -1,10 +1,10 @@
 # 079 - Vector fitting: rational models from frequency data
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (iterative pole relocation, passivity, numerics)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/079-vector-fitting
 - Merge into: dev
