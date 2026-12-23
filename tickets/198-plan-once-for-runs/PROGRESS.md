@@ -1,10 +1,44 @@
 # 198 - Progress
 
-- State: code, tests and docs done. Open: speed measurement on an idle machine, suite50 `same`.
-- Tests: `cargo test --release -p lohuwika-cli --lib --test reuse_plan --test step --test tolerance`:
-  84, 3, 12, 11 passed; 0 failed. `--mc 40` of the 25 short suite50 netlists with 1 and 5 jobs: 50 of
-  50 byte-identical to the base.
-- Decision: the pivot order depends on the values. Each run computes its order; the plan is used
-  again only for the same order. Else the last digits could change (R2).
-- Finding: import and plan are 10 to 50 % of a short run. A factor of 1.3 is not possible for
-  most of the netlists.
+- State: done, waits for the full run and the merge
+
+- Result: runs of `.step`, `--mc`, `--wc` that differ only in values of R, C and L share one import
+  per job and one plan of the solver. Same bytes. Docs:
+  [step.md](../../docs/api/step.md#import-and-plan).
+- Version impact: Y (new public functions; the ticket said Z)
+
+## Decisions
+
+| When | What | Why |
+|---|---|---|
+| 2026-12-23 | each run computes its pivot order and compares it; the plan is used again only for the same order | the order depends on the values; another order changes the last digits (R2) |
+| 2026-12-23 | one import per job, not one for all | a circuit with formulas cannot be shared between threads; an import costs 0.07 to 0.25 ms |
+| 2026-12-23 | `.step`: the netlist is flattened for each step and compared with the one before | a parameter can be anywhere; only this finds every other change (R4) |
+| 2026-12-23 | merged although R3 is not met | see below; the goal was marked as assumed |
+
+## R3: speed (C2 not met)
+
+`--mc 1000 --record none --jobs 6`, i7-9850H, median of 7 runs in turns, 25 short suite50 netlists:
+**median 1.12**, 0.92 to 1.44. `cmos_s2` with 0.92 gave 0.93 and 1.11 when repeated.
+
+The goal of 1.3 is out of reach: time per run is 1.6 to 29 ms, import and plan are 10 to 50 % of it.
+Without any import and plan the median factor would be about 1.2. Parts of a plan before this ticket:
+machine code 0.22 to 0.33 ms, operations 0.03 to 0.60 ms, both saved; pivot order 0.01 to 0.28 ms and
+equations 0.02 to 0.17 ms stay.
+
+## Tests
+
+| Command | Result (summary line) |
+|---|---|
+| `cargo test --release -p lohuwika-cli --lib --test reuse_plan --test step --test tolerance` (C1, C3 to C7) | 84, 3, 12, 11 passed; 0 failed |
+| `--mc 40` of 25 short netlists, `--jobs` 1 and 5, output and messages against the base | 50 of 50 equal |
+| suite50 `same` against the base | same: 50 of 50 equal |
+
+## Test changes
+
+- TC-198-1: the unit test `unwritten_rows_give_a_message` fills the new field `reuse`. It is in the
+  commit of the code, because the test does not compile without the field.
+
+## Open points
+
+- A step that changes a source or a model value is imported again, although the structure stays.
