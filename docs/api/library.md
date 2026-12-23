@@ -291,7 +291,7 @@ Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
 | E0211 | Engine rejects the value of an element, for example a negative resistance | `r = "{0 - 5}"` | `r = "{5}"` |
 | E0232 | Noise source of type `white`, `pink` or `burst` without `seed`: the run could not be repeated | `type = "white"` alone | `type = "white"` and `seed = 1` |
 | E0234 | A state machine made more than 1000 transitions at one time: its states switch each other, no state is stable | `when = "1"` from `a` to `b` and from `b` to `a` | `after = "1 us"` in one of them |
-| E0260 | Measurement file: time does not increase strictly | `0,1` then `0,2` | `0,1` then `1,2` |
+| E0260 | Measurement file: the first column does not increase strictly | `0,1` then `0,2` | `0,1` then `1,2` |
 | E0261 | Measurement file: unit is not in the [list](../../library/SPEC.md#19-measurement-files) | `x[furlong]` | `x[m/s]` |
 | E0262 | Measurement file: a row has more or fewer fields than the header | `time[s],x[V]` and `0,1,2` | `0,1` |
 | E0263 | Measurement file: a field is no finite number | `1,nan` | `1,0.5` |
@@ -304,7 +304,7 @@ Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
 | E0270 | Wrong number or kind of arguments of `.stim`, or a profile name in several libraries | `constant 1 2` | `constant 1` |
 | E0271 | `.stim` for an instance that is no library part of the circuit | `.stim X9 x constant 1` | `.stim X1 x constant 1` |
 | E0272 | Two `.stim` lines for one drive | the line twice | one line |
-| E0273 | Measurement file: header, missing rows or unclear column | `time,x` | `time[s],x[V]` |
+| E0273 | Measurement file: header, first column that does not fit the analysis, missing rows or unclear column | `time,x` | `time[s],x[V]` |
 
 E0234 comes from the run, not from a file: `<netlist>: error[E0234]: state machine '<instance>': transition loop without
 time advance (>1000 transitions at t=<t>)`, exit code 1. E0208 (kind of part not supported) is not used any more.

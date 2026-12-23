@@ -18,7 +18,7 @@ use std::path::Path;
 use lohuwika_core::sim::circuit::{Circuit, OpOutcome, Settings, WavePoint, Waveform};
 use lohuwika_libformat::csv::load_csv;
 use lohuwika_libformat::diag::Diagnostics;
-use lohuwika_libformat::measurement::{self, is_measurement};
+use lohuwika_libformat::measurement::{self, is_measurement, Axis};
 use lohuwika_libformat::part::def::{
     AnalysisDef, ElementKind, ExpectDef, ExpectedDef, NodeList, PartDef, RawValue, StimulusWave,
     TestDef,
@@ -154,11 +154,16 @@ enum Column {
 }
 
 /// Axis and values of `column` in the reference file `path`: a measurement in the unit of the
-/// probe (LoHuWiKa#012) or a data file.
-fn reference(path: &Path, column: &str, unit: Option<&str>) -> Option<(Vec<f64>, Vec<f64>)> {
+/// probe (LoHuWiKa#012) with `axis` first, or a data file.
+fn reference(
+    path: &Path,
+    column: &str,
+    unit: Option<&str>,
+    axis: Axis<'_>,
+) -> Option<(Vec<f64>, Vec<f64>)> {
     let text = read_text(path)?;
     if is_measurement(&text) {
-        let m = measurement::parse(&text, "").ok()?;
+        let m = measurement::parse_axis(&text, "", axis).ok()?;
         let values = m.column(column)?.in_unit(unit?)?;
         return Some((m.time, values));
     }
@@ -185,6 +190,16 @@ impl<'a> Bench<'a> {
             scope: scope(def, test),
             place: at(def, test.pos),
         }
+    }
+
+    /// First column of a measurement for this test; the check of the part has the message.
+    fn axis(&self) -> Axis<'static> {
+        let AnalysisDef::Dc { stimulus, .. } = &self.test.analysis else {
+            return Axis::Time;
+        };
+        let mut stimuli = self.test.stimuli.iter();
+        let current = stimuli.any(|s| s.name == *stimulus && !s.voltage);
+        Axis::Sweep(if current { "A" } else { "V" })
     }
 
     /// Errors of the test, empty when it passes.
@@ -536,7 +551,7 @@ impl<'a> Bench<'a> {
             }
             ExpectedDef::File { path, column, unit } => {
                 let file = path.to_string_lossy();
-                let Some((x, y)) = reference(path, column, unit.as_deref()) else {
+                let Some((x, y)) = reference(path, column, unit.as_deref(), self.axis()) else {
                     return fail(format!("cannot read column {column} of {file}"));
                 };
                 let mut worst: Option<(f64, f64, f64)> = None;

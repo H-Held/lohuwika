@@ -561,6 +561,92 @@ fn every_expectation_kind_detects_a_wrong_value() {
     }
 }
 
+/// `library-test` of the test bench part with `file` in the test `sweep` or `ramp`.
+fn with_measurement(test: &str, column: &str, file: &str) -> Run {
+    let part = "generic_test_bench.toml";
+    let c = Copy::new(&test_library(), part, "\"0.1\"", "\"0.2\"");
+    let path = c.0.join("parts").join(part);
+    let mut text = fs::read_to_string(&path).expect("part");
+    if test == "ramp" {
+        text.push_str(&format!(
+            "\n[[tests.expect]]\nprobe = \"V(p, n)\"\nfile = \"m.csv\"\n\
+             column = \"{column}\"\nabs_tol = 1e-6\n"
+        ));
+    } else {
+        let old = "file = \"bench.csv\"\ncolumn = \"i\"";
+        assert!(text.contains(old));
+        text = text.replace(old, &format!("file = \"m.csv\"\ncolumn = \"{column}\""));
+    }
+    fs::write(&path, text).expect("part");
+    fs::write(c.0.join("parts/m.csv"), file).expect("file");
+    let dir = c.dir();
+    let mut r = cli(&["library-test", &dir, "--part", "generic_test_bench"]);
+    for t in [&mut r.out, &mut r.err] {
+        *t = t.replace(&dir, "lib").replace('\\', "/");
+    }
+    r
+}
+
+/// The first column of a measurement is the axis of the analysis (LoHuWiKa#292 C2).
+#[test]
+fn measurement_with_the_axis_of_the_analysis() {
+    for (test, column, file) in [
+        (
+            "sweep",
+            "i",
+            "v[mV],i[mA]\n-1000,-1\n0,0\n550,0.55\n1000,1\n",
+        ),
+        ("sweep", "i", "v[V],i[A]\n-1,-1e-3\n1,1e-3\n"),
+        (
+            "ramp",
+            "u",
+            "time[us],u[mV]\n0,0\n500,500\n1000,1000\n1500,500\n",
+        ),
+        ("ramp", "u", "time[ms],u[V]\n0,0\n0.5,0.5\n"),
+    ] {
+        let r = with_measurement(test, column, file);
+        assert_eq!(r.code, 0, "{file}: {}{}", r.out, r.err);
+        let line = format!("PASS generic_test_bench {test}");
+        assert!(lines(&r)["PASS"].contains(&line.as_str()), "{}", r.out);
+    }
+    // The axis is converted: 550 mV are not 550 V, and the wrong value is seen.
+    let r = with_measurement("sweep", "i", "v[mV],i[mA]\n0,0\n550,0.56\n");
+    assert_eq!(r.code, 1);
+    let want = "got 0.00055, expected 0.00056 +- 1e-09 (deviation -1e-05) at 0.55";
+    assert!(r.out.contains(want), "{}", r.out);
+}
+
+/// Another first column is an error, not a comparison of seconds with volts (LoHuWiKa#292 C1).
+#[test]
+fn measurement_with_another_axis() {
+    for (test, column, file, want) in [
+        (
+            "sweep",
+            "i",
+            "time[ms],i[mA]\n0,0\n500,0.5\n1000,1\n",
+            "the first column must be the sweep in V, not time[ms]",
+        ),
+        (
+            "sweep",
+            "i",
+            "x[A],i[mA]\n0,0\n1,1\n",
+            "the first column must be the sweep in V, not x[A]",
+        ),
+        (
+            "ramp",
+            "u",
+            "v[V],u[V]\n0,0\n0.001,1\n",
+            "the first column must be time[s], time[ms] or time[us]",
+        ),
+    ] {
+        let r = with_measurement(test, column, file);
+        assert_eq!(r.code, 1, "{file}: {}{}", r.out, r.err);
+        let want =
+            format!("lib/parts/m.csv:1:1: error[E0273]: measurement 'lib/parts/m.csv': {want}");
+        assert!(r.out.contains(&want), "{}{}", r.out, r.err);
+    }
+}
+
 #[test]
 fn part_in_part() {
     let v = op_values(&run_text(

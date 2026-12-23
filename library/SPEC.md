@@ -1113,6 +1113,10 @@ abs_tol = "0.1 V"
 - `file` can be a measurement file (section 19). Then the unit of the column is converted to the unit
   of the probe: V for a single `V(...)`, A for a single `I(...)`, for other probes the key `unit`. A
   column of another quantity is [E0031]. Format 0.2.
+- The first column of a measurement file fits the analysis, else [E0273]: the time for `tran`, for `dc`
+  the swept value in a unit of the swept source (`v[mV]` for a voltage, `i[A]` for a current), with any
+  name. It is converted to s, V or A. A data file (13.3) has no such check: its first column is taken as
+  a number in s, V or A.
 - `at` must lie inside the analysis range: `0 ≤ at ≤ stop` for `tran`,
   between `from` and `to` for `dc` [E0112].
 
@@ -1273,17 +1277,18 @@ time[ms],speed[rpm],current[mA]
 
 - UTF-8, comma as separator, point as decimal sign. Lines that start with `#` and empty lines are
   skipped. The first other line is the header. Rows are counted from 1 after it.
-- Every header cell is `name[unit]`. The first column is `time[s]` or `time[ms]`. Names are unique, upper
-  and lower case are the same.
+- Every header cell is `name[unit]`. The first column is `time[s]`, `time[ms]` or `time[us]`; only in a
+  test with `analysis = "dc"` (14) it is the swept value. Names are unique, upper and lower case are the
+  same.
 - Units: `V mV A mA W mW W/m2 rad/s rpm N*m mN*m m/s km/h Hz degC K % 1 s ms us`, no others. Values
   become basic SI units: `rpm` rad/s, `km/h` m/s, `degC` K, `%` as a fraction.
-- The time increases strictly. All values are finite numbers.
+- The first column increases strictly. All values are finite numbers.
 - A `# Source:` line should say where the data comes from. It is required for shipped profiles.
 - The program only reads these files.
 
 | Code | Text after `measurement '<file>': ` |
 |---|---|
-| E0260 | `time not strictly increasing at row <n>` |
+| E0260 | `<first column> not strictly increasing at row <n>` |
 | E0261 | `unknown unit '<u>' in column '<name>'` |
 | E0262 | `row <n> has <a> fields, header has <b>` |
 | E0263 | `value not a finite number at row <n>, column '<name>'` |
