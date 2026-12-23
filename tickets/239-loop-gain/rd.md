@@ -1,10 +1,10 @@
 # 239 - Loop gain: phase margin and gain margin (`.loop`)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (Middlebrook method on the AC solver)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/239-loop-gain
 - Merge into: dev
