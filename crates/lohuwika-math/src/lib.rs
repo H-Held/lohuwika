@@ -23,7 +23,9 @@
 mod aor;
 mod fdlibm;
 pub mod fft;
+pub mod linalg;
 pub mod random;
+pub mod vector_fit;
 
 /// `e^x`. `exp(710)` is infinity, `exp(-746)` is 0.
 #[inline]

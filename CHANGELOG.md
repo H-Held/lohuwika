@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika fit rational <data.csv> --order <n>`: a measured or computed impedance or transfer curve over
+  the frequency becomes a subcircuit for `.tran`, by vector fitting; `--form rlc`, `--kind transfer`,
+  `--passive`. New errors E1130 to E1133. New in the crates: modules `linalg` and `vector_fit` in
+  `lohuwika-math` ([docs/api/fit-rational.md](docs/api/fit-rational.md), LoHuWiKa#079). (Y)
 - Noise sources of parts (`kind = "noise_source"`: white, pink, burst, ripple, esd) run in the engine and in
   `lohuwika library-test`; the same `seed` gives the same series. New error E0232, module
   `lohuwika_core::noise` ([docs/api/library.md](docs/api/library.md#noise-sources), LoHuWiKa#230). (Y)
