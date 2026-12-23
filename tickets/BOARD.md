@@ -38,7 +38,6 @@ counts.
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
 | 081 | [Exact time steps for linear subcircuits (matrix exponential), measure first](081-exact-linear-steps/rd.md) | ready | expert | - | dev | none |
 | 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | ready | expert | - | dev | none |
-| 099 | [20-bit power monitor with SPI (compatible INA229)](099-ina229-power-monitor-spi/rd.md) | in-progress | hard | dennisclaude1 | dev | 098 |
 | 101 | [Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop](101-decoupling-reference-layout/rd.md) | blocked | hard | - | dev | 034 |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
@@ -174,6 +173,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 263 done 2026-12-23: pin currents with many diodes up to 3 times as fast, same bits; time goal of 50 % not reached.
 - 034 done 2026-12-23: `lohuwika layout decoupling`; docs/api/layout.md. 101 can start.
 - 086 done 2026-12-23: `layout kelvin --dc`, `[[sense]]`; docs/layout/kelvin.md. Pads are ideal conductors: a tap at the outer edge of a pad is only found by its position.
+- 099 done 2026-12-23: part `generic_power_monitor_20bit_spi`; docs/api/power-monitor.md. ALERT of 238 can use `[registers.alert]`.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).

@@ -198,3 +198,4 @@
 | 263 | Currents of pins are slow with many diodes | done | 2026-12-23 | dev | [SUMMARY](263-pin-current-speed/SUMMARY.md) |
 | 034 | Layout tool: decoupling capacitors (distance and loop to their IC) | done | 2026-12-23 | dev | [SUMMARY](034-layout-decoupling/SUMMARY.md) |
 | 086 | Layout: Kelvin sense error from the DC current distribution | done | 2026-12-23 | dev | [SUMMARY](086-kelvin-error-dc/SUMMARY.md) |
+| 099 | Power monitor INA229: SPI slave and ALERT | done | 2026-12-23 | dev | [SUMMARY](099-ina229-power-monitor-spi/SUMMARY.md) |
