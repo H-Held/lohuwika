@@ -983,3 +983,64 @@ fn usage_errors() {
         .out
         .contains("lohuwika test <project|folder> [--test <name>]... [--json] [-o <csv>]"));
 }
+
+/// LoHuWiKa#317 C1, C2: a divider whose limits hold for the `.param` value and not for the step
+/// of 9k. The test never passes without a look at the steps.
+#[test]
+fn a_netlist_with_steps_is_an_error() {
+    let d = Dir::new();
+    let project = d.write(
+        "p.lohuwika.toml",
+        "netlist = \"step.cir\"\n\n[[tests]]\nname = \"half\"\n\
+         run = { analysis = \"tran\", stop = \"10 us\" }\n\
+         expect = [{ probe = \"v(out)\", over = \"0..10 us\", min = \"4.9 V\", max = \"5.1 V\" }]\n",
+    );
+    let netlist = |steps: &str| {
+        let text = format!(
+            "step\n.param rr=1k\n.param cc=1n\nV1 in 0 10\nR1 in out {{rr}}\nR2 out 0 1k\n\
+             {steps}.tran 1u 10u\n.end\n"
+        );
+        d.write("step.cir", &text)
+    };
+    let dir = d.0.to_string_lossy().replace('\\', "/");
+    let shown = |r: &Run| r.err.replace('\\', "/").replace(&dir, "<dir>");
+    let refused = |file: &str, line: usize, code: &str, text: &str| {
+        let r = test(&[&project]);
+        let err = format!("<dir>/{file}:{line}: error {code}: {text}\n");
+        assert_eq!((r.code, shown(&r)), (1, err));
+        assert_eq!(
+            no_ms(&r.out),
+            format!("ERROR half: {code} {text}\n0 passed, 0 failed, 1 errors\n")
+        );
+        // The JSON report stays valid, `-o` writes nothing.
+        let csv = d.path("o.csv");
+        let r = test(&[&project, "--json", "--test", "half", "-o", &csv]);
+        let v = json(&r);
+        let half = entry(&v, "half");
+        assert_eq!((r.code, &half["status"]), (1, &"error".into()));
+        assert_eq!(half["message"], format!("{code} {text}"));
+        assert_eq!(half["failure"], Value::Null);
+        assert!(!Path::new(&csv).exists());
+    };
+    let steps = "lohuwika test does not run steps; use lohuwika run with .check";
+    for lines in [
+        ".step param rr list 1k 9k\n",
+        ".step param rr list 9k 20k\n",
+        ".STEP param rr list 1k 9k\n.step param cc list 1n 2n\n",
+    ] {
+        netlist(lines);
+        refused("step.cir", 7, "E1012", &format!(".step in line 7: {steps}"));
+    }
+    // Lines that `lohuwika run` refuses, with its text.
+    netlist(".step param rr list 1k x\n");
+    refused("step.cir", 7, "E1053", ".step: 'x' is no number");
+    d.write("steps.inc", "* steps\n.step param rr list 1k 9k\n");
+    netlist(".include steps.inc\n");
+    let include = ".step: only in the netlist file, not in an include";
+    refused("steps.inc", 2, "E1053", include);
+    // Without steps, also with the word in a comment.
+    netlist("* .step param rr list 1k 9k\n");
+    let r = test(&[&project]);
+    assert_eq!((r.code, r.err.as_str()), (0, ""), "{}", r.out);
+    assert!(r.out.starts_with("PASS half ("), "{}", r.out);
+}
