@@ -2,7 +2,7 @@
 
 ## Setup
 
-Windows GNU: linker as in [TESTING.md](../../docs/TESTING.md). Circuits `buck.cir`, `dc.cir` from `crates/lohuwika-cli/tests/data/shooting/` (LoHuWiKa#030).
+Windows GNU: linker as in [TESTING.md](../../../docs/TESTING.md). Circuits `buck.cir`, `dc.cir` from `crates/lohuwika-cli/tests/data/shooting/` (LoHuWiKa#030).
 
 ## Checks
 

@@ -1,10 +1,10 @@
 # 281 - Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step`
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (Newton, rounding, all results must stay)
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/281-newton-fail-rectifier-rs
 - Merge into: dev

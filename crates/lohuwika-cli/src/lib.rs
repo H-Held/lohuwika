@@ -153,6 +153,10 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika emi <result> --probe <node> [options]
                                    conducted emissions of a finished run (run -o) from
                                    150 kHz to 30 MHz against limit lines (docs/api/emi.md)
+  lohuwika fit <netlist> --library <dir> --measurement <csv> --param <inst>.<param>...
+               --target <probe>=<column>... [options]
+                                   part parameters with which the simulation matches a
+                                   measurement (docs/api/fit-parameters.md)
   lohuwika fit rational <data.csv> --order <n> [-o <model.cir>] [options]
                                    impedance or transfer curve over the frequency as a
                                    subcircuit for .tran (docs/api/fit-rational.md)
@@ -201,7 +205,8 @@ Options of run:
   --steady-stop         end the run when settled
   --steady-extra-cycles <n>
                         with --steady-stop: n more cycles first (default: 0)
-  --shoot <seconds>     start in the periodic steady state with this period, without a
+  --shoot <seconds|auto>
+                        start in the periodic steady state with this period, without a
                         simulation of the start-up; time starts at 0, and the first line of
                         the CSV is a comment (docs/api/shooting.md)
   --shoot-iter <n>      with --shoot: at most n iterations (default: 20)
@@ -360,6 +365,18 @@ Options of emi (docs/api/emi.md):
                         'lohuwika report'
   --png <file>          image of the spectrum with the limits
 
+Options of fit (docs/api/fit-parameters.md):
+  --library <dir>       part library of the netlist; may repeat
+  --measurement <csv>   measurement file, columns with units: time[s],current[A]
+  --param <inst>.<param>[=<min>..<max>]
+                        parameter to fit; may repeat (default bounds: those of the part)
+  --target <probe>=<column>
+                        result column, e.g. i(X1.Lw), and its measured column; may repeat
+  --weight <column>=<w> factor of the squared error of this column, > 0 (default: 1)
+  --max-iter <n>        most iterations (default: 50)
+  -o, --output <file>   write the report as JSON
+  --write-params <file> write the fitted values as TOML; the file must not exist
+
 Options of fit rational (docs/api/fit-rational.md):
   --order <n>           number of poles, 1 to 100; needs 3 * n points
   -o, --output <file>   write the subcircuit; its name is the file name without ending
@@ -405,8 +422,8 @@ comm check: 0 inside the limit or not checked, 1 input error, 2 invalid command 
 3 outside of the limit.
 emi: 0 no level above the limit, 1 input or output error, 2 invalid command line or unknown
 limit, 3 a level above the limit.
-fit: 0 fit done (also when the model is not passive), 1 input or output error, 2 invalid
-command line.
+fit: 0 fit done (also when the model is not passive or a parameter not identifiable),
+1 input or output error or no convergence, 2 invalid command line.
 mech: 0 run ok, 1 input, config or output error, 2 invalid command line.
 route: 0 all nets routed, 1 input error, 2 invalid command line, 3 nets unrouted
 (routed nets are written), 130 stopped by Ctrl+C (state saved).
@@ -933,8 +950,13 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         }
     }
     if shoot.given() {
+        if shoot.auto() && !steady.given() {
+            let (code, text) = shoot_cmd::NO_PROBE;
+            let _ = writeln!(err, "{netlist}: error[{code}]: {text}");
+            return EXIT_INPUT;
+        }
         let given = [
-            (steady.given(), "--steady"),
+            (steady.given() && !shoot.auto(), "--steady"),
             (!cosim.config.is_empty(), "--cosim"),
             (!cosim.power.is_empty(), "--power"),
             (reuse.is_some(), "--reuse"),
@@ -1192,6 +1214,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 fft_out,
                 steady: pattern,
                 shoot: shooting,
+                shoot_auto: shoot.auto(),
             },
             &cosim,
             &libraries,
@@ -1352,6 +1375,8 @@ struct Written {
     steady: Option<PatternSettings>,
     /// `--shoot` and its options (LoHuWiKa#030).
     shoot: Option<ShootSettings>,
+    /// `--shoot auto` (LoHuWiKa#173): the period comes from the pattern of `steady`.
+    shoot_auto: bool,
 }
 
 /// Columns of `--save` (or else `.save`) in the result table, time first and then in table
@@ -1513,7 +1538,8 @@ fn simulate(
     simulation.settings.shoot.clone_from(&written.shoot);
     if let Some(p) = &mut progress {
         let stop = simulation.transient.then_some(simulation.settings.stop);
-        let probe = written.steady.as_ref().map(|s| s.probe.as_deref());
+        let shown = written.steady.as_ref().filter(|_| !written.shoot_auto);
+        let probe = shown.map(|s| s.probe.as_deref());
         p.start(&simulation.circuit, stop, probe);
     }
     if let Some(p) = &mut simulation.settings.pattern {
@@ -1746,6 +1772,15 @@ fn simulate(
     timing.max_ram = simulation.settings.max_ram;
     let solver_only = cosim.config.is_empty() && power.is_empty() && simulation.transient;
     let mut want_cache = written.cache.unwrap_or(sidecar.cache) && simulation.transient;
+    // LoHuWiKa#173: the detection is a run of its own, before the shooting.
+    let mut probe = None;
+    if written.shoot_auto {
+        match shoot_cmd::find_period(&mut simulation, err) {
+            Ok(p) => probe = Some(p),
+            Err(e) => return simulation_failed(err, netlist, &e),
+        }
+    }
+    let steady = steady.filter(|_| probe.is_none());
     if want_cache && steady.is_some() {
         // A stored result has no report of the detection.
         let _ = writeln!(err, "cache: off for --steady");
@@ -2008,7 +2043,8 @@ fn simulate(
     let begin = Instant::now();
     let table = table.unwrap_or_else(|| Table::from_samples(&simulation.shown(&result)));
     let mut options = written.output.clone();
-    options.comment = result.shoot.as_deref().map(shoot_cmd::comment);
+    let found = result.shoot.as_deref();
+    options.comment = found.map(|f| shoot_cmd::comment(f, probe.as_deref()));
     if let Some(c) = chosen {
         options.window = c.window;
         options.save = table.kept().is_none().then_some(c.shown);

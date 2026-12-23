@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! `lohuwika run --shoot` (LoHuWiKa#030): options, and the comment line before the CSV.
+//! `lohuwika run --shoot` (LoHuWiKa#030): options, and the comment line before the CSV;
+//! `--shoot auto` (LoHuWiKa#173).
 //! Docs: `docs/api/shooting.md`.
+
+use std::io::Write;
 
 use lohuwika_core::sim::circuit::{ShootResult, ShootSettings};
 use lohuwika_spice::expr::parse_spice_number;
+use lohuwika_spice::import::Simulation;
 
 use crate::csv;
 use crate::steady_cmd::Wrong;
@@ -13,6 +17,8 @@ use crate::steady_cmd::Wrong;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Shoot {
     period: Option<f64>,
+    /// `--shoot auto`.
+    auto: bool,
     iterations: Option<usize>,
     rel_tol: Option<f64>,
 }
@@ -28,9 +34,13 @@ impl Shoot {
         let number = value.and_then(|v| parse_spice_number(v));
         let usage = |text: &str| Err(Wrong::Usage(format!("option {name} needs {text}")));
         Some(match name {
+            "--shoot" if value.is_some_and(|v| v.eq_ignore_ascii_case("auto")) => {
+                (self.period, self.auto) = (None, true);
+                Ok(())
+            }
             "--shoot" => match number {
                 Some(t) if t > 0.0 && t.is_finite() => {
-                    self.period = Some(t);
+                    (self.period, self.auto) = (Some(t), false);
                     Ok(())
                 }
                 Some(_) => Err(Wrong::Period),
@@ -55,12 +65,18 @@ impl Shoot {
     }
 
     pub(crate) fn given(&self) -> bool {
-        self.period.is_some()
+        self.period.is_some() || self.auto
     }
 
-    /// Settings of the shooting; `None`: no `--shoot`.
+    /// The period comes from the pattern of `--steady`.
+    pub(crate) fn auto(&self) -> bool {
+        self.auto
+    }
+
+    /// Settings of the shooting; `None`: no `--shoot`. With `auto` the period is 0 until
+    /// [`find_period`] sets it.
     pub(crate) fn settings(&self) -> Result<Option<ShootSettings>, Wrong> {
-        let Some(period) = self.period else {
+        let Some(period) = self.period.or(self.auto.then_some(0.0)) else {
             let given = [
                 (self.iterations.is_some(), "--shoot-iter"),
                 (self.rel_tol.is_some(), "--shoot-tol"),
@@ -79,10 +95,45 @@ impl Shoot {
     }
 }
 
-/// First line of the CSV.
-pub(crate) fn comment(found: &ShootResult) -> String {
-    let mut line = "# shooting: period=".to_owned();
-    csv::push_g10(&mut line, found.period);
-    line.push_str(&format!(" s, iterations={}", found.iterations));
-    line
+/// E0361: `--shoot auto` without `--steady`.
+pub(crate) const NO_PROBE: (&str, &str) = ("E0361", "--shoot auto needs --steady <probe>");
+
+fn g10(v: f64) -> String {
+    let mut text = String::new();
+    csv::push_g10(&mut text, v);
+    text
+}
+
+/// `--shoot auto`: take the period and the start of the shooting from the pattern that the
+/// settings ask for, and tell it. Returns the watched signal.
+pub(crate) fn find_period(
+    simulation: &mut Simulation,
+    err: &mut dyn Write,
+) -> Result<String, lohuwika_core::Error> {
+    let mut warning = String::new();
+    let found = simulation
+        .circuit
+        .find_period(&simulation.settings, &mut warning);
+    let found = found.inspect_err(|_| crate::print_warnings(err, "", &warning))?;
+    let probe = found.report.probe;
+    let _ = writeln!(
+        err,
+        "shooting: period {} s detected on '{probe}' at t={} s",
+        g10(found.period_s),
+        g10(found.report.settled_at_s.unwrap_or(f64::NAN)),
+    );
+    // The run itself has no detection: it is settled from the start.
+    simulation.settings.pattern = None;
+    if let Some(shoot) = &mut simulation.settings.shoot {
+        shoot.period = found.period_s;
+        shoot.start = Some(found.start);
+    }
+    Ok(probe)
+}
+
+/// First line of the CSV. `probe`: signal the period comes from.
+pub(crate) fn comment(found: &ShootResult, probe: Option<&str>) -> String {
+    let from = probe.map_or_else(String::new, |p| format!(" (auto, probe {p})"));
+    let (period, iterations) = (g10(found.period), found.iterations);
+    format!("# shooting: period={period} s{from}, iterations={iterations}")
 }

@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika fit <netlist>`: finds parameters of library parts with which the simulation matches a measurement file
+  (`--library`, `--measurement`, `--param`, `--target`, `--weight`, `--max-iter`, `--output`, `--write-params`). JSON
+  report with standard errors and the quality of every target; parameters that the data do not give are named with the
+  reason. New errors E0290 to E0298, E0300, E0301, warnings W0290, W0291. New in the crates:
+  `lohuwika_math::levenberg`, `PartLibrary::parameter`, `PartLibrary::set_parameter`, `PartParameter`,
+  `PartView::signal_unit` ([docs/api/fit-parameters.md](docs/api/fit-parameters.md), LoHuWiKa#013). (Y)
 - Library parts `generic_lamp_incandescent` (tungsten filament with inrush) and `generic_potentiometer` (linear and
   audio tapers). `generic_led` 0.2.0: features `datasheet_point` and `thermal`, drive `ambient_temp`, signals; it is a
   `subcircuit` now, so the short names `is`, `n`, `rs` of the diode are no parameters any more.
@@ -56,6 +62,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `lohuwika_libformat::measurement`, `lohuwika_libformat::stimulus`, `Interference::CutSine`, `noise::low_pass`,
   `ImportOptions::stop`, `Simulation::clamps`, `Simulation::stimulus_files`
   ([docs/api/library.md](docs/api/library.md#driving-quantities), LoHuWiKa#012). (Y)
+- `lohuwika run --shoot auto --steady <signal>`: the period comes from the pattern of a signal; the exact period of a
+  source is used when it fits. New errors E0361, E0364, E0368. New in the crates: `Circuit::find_period`,
+  `FoundPeriod`, `ShootStart`, `ShootSettings::start`
+  ([docs/api/shooting.md](docs/api/shooting.md#period-from-a-signal-auto), LoHuWiKa#173). (Y)
 - `lohuwika run --shoot <period>` starts a run in the periodic steady state, without a simulation of the
   start-up; options `--shoot-iter`, `--shoot-tol`. The first line of the CSV is then a comment, which `emi` and
   `layout loops --sim` skip. New errors E0360, E0362, E0363, E0365, E0366, E0367. New in the crates:
@@ -429,6 +439,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `lohuwika run` and `lohuwika library-test`; before, the second winding stayed at 0 V without a message. A part with
   `coupling` whose model has not exactly two `L` elements is refused with E1371. New in the crates: `Circuit::couple`,
   `PartDef::coupling` ([library/SPEC.md](library/SPEC.md#134-inductor-data-inductor), LoHuWiKa#287). (Z)
+- `lohuwika run`: the bridge rectifier of LoHuWiKa#252 also runs with a series resistance in the diodes
+  (`rs=10m`) and with `--fixed-step` (LoHuWiKa#281); before, `Newton iteration failed` or `source-ramp interpolation
+  tolerance not reached`. Where the run stopped, it goes on with the voltages across the resistors as unknowns, which
+  keep the leakage of the diodes. In a circuit with inductors, a fixed step that fails is redone
+  with adaptive steps ([docs/api/transient.md](docs/api/transient.md#fixed-steps---fixed-step)). Runs that worked
+  before keep their bits. (Z)
 - Four more ways in which an output replaced a file of the user are a usage error (exit code 2): `run -o <dir>/` over an
   included file or a CSV of a part library, `--fft-out` with `.fft` lines in included files, a config with the old
   default name (`layout`, `mech`, `route`), and `report --pdf` over the waveforms or a netlist of a result

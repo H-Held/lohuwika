@@ -48,6 +48,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika calc decap` | `cli/calc_sizing::c10_decoupling` | `cli/calc_sizing::c5_c7_c11_values_must_be_positive` |
 | `lohuwika comm check` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c2_rate_outside_of_the_limit` |
 | `lohuwika emi` | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c6_c9_c10_errors` |
+| `lohuwika fit` | `cli/fit::fit013_measurement_from_the_closed_solution` | `cli/fit::fit013_c22_poor_fit_is_reported` |
 | `lohuwika fit rational` | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | `lohuwika trace stats` | `trace/stats::c6_repeats_error_loops_and_top_10` | `cli/trace_cli::c11_stats_skips_corrupt_lines` |
 | `lohuwika trace compare` | `cli/trace_cli::c7_compare_reports_and_exits_0` | `cli/trace_cli::c8_fail_above_exits_1_and_names_the_tool` |
@@ -79,6 +80,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --steady-stop` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
 | `run --steady-extra-cycles` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
 | `run --shoot` | `cli/shooting::shoot030_c06_first_period_equals_the_settled_run` | `cli/shooting::shoot030_c11_wrong_period_is_no_silent_success` |
+| `run --shoot auto` | `cli/shooting_auto::shoot173_c03_same_solution_as_with_the_period` | `cli/shooting_auto::a_period_that_is_slightly_off_is_refused` `cli/shooting_auto::a_part_of_the_period_is_not_taken` |
 | `run --shoot-iter` | `cli/shooting::limits_can_be_changed` | `cli/shooting::shoot030_c04_one_iteration_is_too_few` |
 | `run --shoot-tol` | `cli/shooting::limits_can_be_changed` | `cli/shooting::wrong_values_and_options` |
 | `run --progress` | `cli/progress::prog019_c01_c09_c11_c13_buck_with_pattern` | `cli/progress::prog019_c02_unknown_mode_is_e0340` |
@@ -137,6 +139,14 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `emi --period` | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c17_short_run_has_no_quasi_peak` |
 | `emi --json` | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::wrong_command_lines` |
 | `emi --png` | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::wrong_command_lines` |
+| `fit --library` | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_wrong_command_lines` |
+| `fit --measurement` | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_wrong_command_lines` |
+| `fit --param` | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_c18_wrong_bounds` |
+| `fit --target` | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_c04_unknown_column_and_probe` |
+| `fit --weight` | `cli/fit::fit013_weights` | `cli/fit::fit013_wrong_command_lines` |
+| `fit --max-iter` | `cli/fit::fit013_c09_converged` | `cli/fit::fit013_c10_no_convergence` |
+| `fit --output` | `cli/fit::fit013_c08_report` | `cli/fit::fit013_c21_report_that_cannot_be_written` |
+| `fit --write-params` | `cli/fit::fit013_c13_c14_file_with_the_values` | `cli/fit::fit013_wrong_command_lines` |
 | `fit rational --order` | `cli/fit::orders_beside_the_true_one` | `cli/fit::wrong_command_lines` |
 | `fit rational --output` | `cli/fit::c4_c5_model_beside_the_circuit_in_a_transient` | `cli/fit::output_equal_to_the_input_is_refused` |
 | `fit rational --form` | `cli/fit::c4_c5_sines_match_the_data` | `cli/fit::wrong_command_lines` |
@@ -404,6 +414,33 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0271 | `cli/stimulus::case_parameters_and_subcircuits` | `cli/stimulus::malformed_lines_are_refused` `cli/stimulus_codes::every_fixture_gives_its_message` |
 | E0272 | `cli/stimulus::lib012_c30_files_are_only_read` | `cli/stimulus::malformed_lines_are_refused` `cli/stimulus_codes::every_fixture_gives_its_message` |
 | E0273 | `libformat/measurement::choice_of_a_column` | `libformat/measurement::header_problems_have_their_own_error` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0260 | `cli/stimulus::lib012_c06_measurement` | `cli/stimulus::lib012_c22_to_c26_broken_measurements` |
+| E0261 | `libformat/measurement::lib012_c21_units_become_si` | `libformat/measurement::lib012_c23_unknown_unit` |
+| E0262 | `cli/stimulus::lib012_c06_measurement` | `libformat/measurement::lib012_c24_number_of_fields` |
+| E0263 | `cli/stimulus::lib012_c06_measurement` | `libformat/measurement::lib012_c25_finite_numbers_only` |
+| E0264 | `cli/stimulus::lib012_c06_measurement` | `cli/stimulus::lib012_c26_missing_files` |
+| E0265 | `cli/stimulus::lib012_c20_wind` | `cli/stimulus::lib012_c19_unit_of_a_profile` |
+| E0266 | `cli/stimulus::lib012_c09_random` | `cli/stimulus::lib012_c10_random_without_seed` |
+| E0267 | `cli/stimulus::lib012_c03_constant` | `cli/stimulus::lib012_c12_unknown_drive` |
+| E0268 | `cli/stimulus::lib012_c07_sine` | `cli/stimulus::lib012_c11_unknown_mode` |
+| E0269 | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::lib012_c13_steps_in_wrong_order` |
+| E0270 | `cli/stimulus::lib012_c05_ramp` | `cli/stimulus::malformed_lines_are_refused` |
+| E0271 | `cli/stimulus::case_parameters_and_subcircuits` | `cli/stimulus::malformed_lines_are_refused` |
+| E0272 | `cli/stimulus::lib012_c30_files_are_only_read` | `cli/stimulus::malformed_lines_are_refused` |
+| E0273 | `libformat/measurement::choice_of_a_column` | `libformat/measurement::header_problems_have_their_own_error` |
+| E0290 | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_c02_c03_unknown_parameter_and_instance` |
+| E0291 | `cli/fit::fit013_c11_only_the_product_counts` | `cli/fit::fit013_c16_parameter_that_is_not_adjustable` |
+| E0292 | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_c04_unknown_column_and_probe` |
+| E0293 | `cli/fit::fit013_c17_too_few_points` | `cli/fit::fit013_c17_too_few_points` |
+| E0294 | `cli/fit::fit013_c07_truth_outside_of_the_bounds` | `cli/fit::fit013_c18_wrong_bounds` |
+| E0295 | `cli/fit::fit013_c09_converged` | `cli/fit::fit013_c10_no_convergence` |
+| E0296 | `cli/fit::fit013_c13_c14_file_with_the_values` | `cli/fit::fit013_c13_c14_file_with_the_values` |
+| E0297 | `cli/fit::fit013_part_in_a_subcircuit` | `cli/fit::fit013_c20_simulation_fails_at_the_start` |
+| E0298 | `cli/fit::fit013_c08_report` | `cli/fit::fit013_c21_report_that_cannot_be_written` |
+| E0300 | `cli/fit::fit013_time_and_unit_of_the_measurement` | `cli/fit::fit013_time_and_unit_of_the_measurement` |
+| E0301 | `cli/fit::fit013_measurement_from_the_closed_solution` | `cli/fit::fit013_time_and_unit_of_the_measurement` |
+| W0290 | `cli/fit::fit013_c12_all_parameters_identifiable` | `cli/fit::fit013_c11_only_the_product_counts` |
+| W0291 | `cli/fit::fit013_c09_converged` | `cli/fit::fit013_stop_before_convergence_is_a_warning` |
 | E0320 | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |
 | E0321 | `cli/steady::steady018_c10_slow_drift_needs_a_strict_tolerance` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
 | E0340 | `cli/progress::prog019_c04_none_and_no_option_write_nothing` | `cli/progress::prog019_c02_unknown_mode_is_e0340` |
@@ -415,11 +452,14 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0354 | `core/stepwise::step029_run_equals_one_piece` | `core/stepwise::step029_e0354_target_after_stop_or_nan` |
 | E0355 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0360 | `cli/shooting::shoot030_c01_buck_converges` | `cli/shooting::shoot030_c04_one_iteration_is_too_few` |
+| E0361 | `cli/shooting_auto::shoot173_c01_buck_converges` | `cli/shooting_auto::shoot173_c02_auto_needs_a_probe` |
 | E0362 | `cli/shooting::shoot030_c01_buck_converges` | `cli/shooting::shoot030_c02_period_zero_is_e0362` `cli/shooting::shoot030_c09_api_with_period_zero` |
 | E0363 | `cli/shooting::shoot030_c05_dc_needs_one_iteration` | `cli/shooting::shoot030_c07_growing_is_e0363` `cli/shooting::states_that_can_have_any_value_are_e0363` |
+| E0364 | `cli/shooting_auto::shoot173_c05_the_period_is_told_first` | `cli/shooting_auto::shoot173_c04_no_edges_is_e0364` |
 | E0365 | `cli/shooting::circuits_with_memory_match_the_settled_run` | `cli/shooting::parts_with_other_memory_are_e0365` |
 | E0366 | `cli/shooting::a_later_load_step_gives_a_notice` | `cli/shooting::a_source_with_another_period_is_e0366` |
 | E0367 | `cli/shooting::a_run_of_one_period_is_enough` | `cli/shooting::a_period_longer_than_the_run_is_e0367` |
+| E0368 | `cli/shooting_auto::a_free_running_circuit_needs_a_larger_tolerance` | `cli/shooting_auto::a_solution_that_stands_still_is_e0368` |
 | E0356 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0357 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0358 | `cli/power_monitor::c3_c5_c9_registers_of_the_part` | `cli/power_monitor::unknown_monitor_and_not_started` |

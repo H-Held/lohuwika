@@ -1,0 +1,5 @@
+12 V step on a motor with the true values
+V1 a 0 12
+X1 a 0 generic_motor_dc r_winding=3.3 k_e=0.021 k_t=0.021 inertia=2.2e-5 friction=1e-6
+.tran 500u 0.5 0 500u uic
+.end
