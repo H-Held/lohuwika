@@ -27,7 +27,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         };
         match a {
             "--config" | "--group" | "--loss-out" | "--png" | "--png-dir" | "--view"
-            | "--ref-net" | "--sim" | "--nets" => {
+            | "--ref-net" | "--sim" | "--nets" | "--assign" => {
                 let v = match value(a) {
                     Ok(v) => v,
                     Err(code) => return code,
@@ -39,6 +39,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
                     "--png" => opts.png = Some(PathBuf::from(v)),
                     "--png-dir" => opts.png_dir = Some(PathBuf::from(v)),
                     "--sim" => opts.sim = Some(PathBuf::from(v)),
+                    "--assign" => opts.assign = Some(v),
                     "--nets" => {
                         let names = v.split(',').map(|n| n.trim().to_owned());
                         opts.nets = names.filter(|n| !n.is_empty()).collect();
@@ -71,6 +72,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             "--suggest" => opts.suggest = true,
             "--strict" => opts.strict = true,
             "--json" => opts.json = true,
+            "--save-config" => opts.save_config = true,
             "--save-baseline" => opts.save_baseline = true,
             "--compare" => opts.compare = true,
             _ if a.starts_with('-') => return usage_error(err, &format!("unknown option '{a}'")),
