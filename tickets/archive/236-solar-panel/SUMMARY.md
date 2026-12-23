@@ -1,15 +1,11 @@
-# 236 - Progress
+# 236 - Summary
 
-Updated: 2026-12-23 05:48 UTC
-
-## State
-
-Done: part, tests, docs. library part `generic_solar_panel`: single-diode model from `voc`, `isc`, `vmp`, `imp` with irradiance and cell temperature as
-  drives, feature `shading` with bypass diodes, all signals of the ticket. Docs: [solar-panel.md](../../docs/parts/solar-panel.md).
-
-## Next step
-
-Review, full test run, merge.
+- Result: library part `generic_solar_panel`: single-diode model from `voc`, `isc`, `vmp`, `imp` with irradiance and cell temperature as
+  drives, feature `shading` with bypass diodes, all signals of the ticket. Docs: [solar-panel.md](../../../docs/parts/solar-panel.md).
+- Merged into: dev
+- Version impact: Y
+- Last complete progress: `tickets/236-solar-panel/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
 ## Decisions
 
@@ -37,13 +33,13 @@ Review, full test run, merge.
 | `cargo test --release -p lohuwika-cli` for `library_parts`, `loads`, `stimulus`, `part_limits`, `state_machines`, `test_pairs`, `docs_commands` | 152 passed; 0 failed; 0 ignored |
 | `cargo test --release -p lohuwika-libcheck -p lohuwika-libformat` with `skip_list_is_valid` | 320 passed; 0 failed; 2 ignored |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
-| full local run after the merge of `dev` | not yet |
+| full local run after the merge of `dev` | 2933 passed 0 failed 17 ignored (batch of 282 280 236 014 016) |
 
 ## Test changes
 
 None.
 
-## Open problems
+## Not verified, open points
 
 - C34 asks for a text in the style of E0206. The part gives E1472:
   `library/parts/sources/generic_solar_panel.toml:<line>:<col>: error[E1472]: generic_solar_panel: limit 'vmp_below_voc': min must not be above max`.

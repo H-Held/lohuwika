@@ -2,7 +2,7 @@
 
 ## Setup
 
-Windows GNU: linker as in [TESTING.md](../../docs/TESTING.md). New
+Windows GNU: linker as in [TESTING.md](../../../docs/TESTING.md). New
 `CARGO_TARGET_DIR`. Reference numbers by
 `crates/lohuwika-cli/tests/data/sources/reference.py` into `reference.json`
 (analytic formulas of the rd, OCV values read from the shipped CSV).
