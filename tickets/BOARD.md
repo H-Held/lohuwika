@@ -11,7 +11,7 @@ counts.
 | 015 | [Relay and push button with contact bounce](015-servo-relay-lamp-controls/rd.md) | blocked | hard | - | dev | 229, 012 |
 | 016 | [Batteries: Li-ion, LiFePO4, lead acid, NiMH, alkaline](016-sources-lab-battery-solar-wind/rd.md) | blocked | hard | - | dev | 229, 012 |
 | 017 | [Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking](017-motor-generator-mode/rd.md) | blocked | expert | - | dev | 014, 016, 235 |
-| 019 | [Progress output `--progress=json` with pattern and cache info](019-progress-json-patterns/rd.md) | ready | medium | - | dev | 018 |
+| 019 | [Progress output `--progress=json` with pattern and cache info](019-progress-json-patterns/rd.md) | in-progress | medium | dennisclaude1 | dev | 018 |
 | 021 | [lohuwika-mcp core: MCP server, KiCad connection, security, version check](021-kicad-mcp-core/rd.md) | ready | expert | - | dev | 020 (done) |
 | 022 | [MCP tools: edit the PCB](022-mcp-pcb-edit/rd.md) | blocked | hard | - | dev | 021 |
 | 023 | [MCP tools: images of schematic sheets and PCB areas](023-mcp-render/rd.md) | blocked | hard | - | dev | 021 |

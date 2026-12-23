@@ -1,10 +1,10 @@
 # 019 - Progress output `--progress=json` with pattern and cache info
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (new output channel, schema, monotonic and valid lines; hook into the transient loop)
 - Task: ENG-18 (progress part only; sweeps, Monte Carlo and fault injection stay open)
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/019-progress-json-patterns
 - Merge into: dev
