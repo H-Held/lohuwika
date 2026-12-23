@@ -1,10 +1,10 @@
 # 307 - Bug: `layout stray` and `loops` give 0 or too small values without a message
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/307-stray-silent-zero
 - Merge into: dev
