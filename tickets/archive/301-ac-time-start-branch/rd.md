@@ -1,10 +1,10 @@
 # 301 - Bug: `.ac` takes the start branch of `time > 0 ? ... : ...` in parts
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/301-ac-time-start-branch
 - Merge into: dev
