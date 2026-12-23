@@ -228,6 +228,13 @@ its own.
   `Burst(n)` (n triangles in the width); without `period_ps` one peak at the start
   of the segment. The current has no steps, all corners are breakpoints. Pin and
   load drivers share the index. Snapshots hold the schedule.
+- `Circuit::analog_driver(net, ohms, edge)` (LoHuWiKa#243): source with a free voltage behind
+  `ohms`, off at the start (no current, 1e-12 S to ground). `Transient::analog(driver,
+  AnalogSegment {start_ps, volts})` changes it, `volts` `None`: off. A change
+  takes `edge` seconds from the values at the start of the segment: the voltage in a linear
+  ramp, the conductance (on, off) by equal factors in equal times. `edge` 0: step. Shares the index with the other drivers. Snapshots
+  hold the schedule. Error texts: `analog driver needs a positive finite resistance`,
+  `analog driver needs a finite edge length of at least 0`.
 - `Transient::advance_past(t)`: run until the time reaches `t`, without a
   breakpoint at `t`; returns the time reached (the end of the last step).
   Pieces give the same samples, bit for bit, as one run without pieces.
@@ -244,3 +251,7 @@ E0355 to E0357 also with `load` for `drive`; E0355: `E0355: load: unknown load d
 circuit has <n> drivers`. E0357 problems there: `current must be finite`, `peak current must be
 finite`, `a burst needs at least one peak`, `peak width is too short for its shape`, `peak period
 must not be shorter than its width`.
+
+E0355 to E0357 also with `analog` for `drive`; E0355: `E0355: analog: unknown analog driver <k>, the
+circuit has <n> drivers`. E0357 problems there: `voltage must be finite`, `voltage divided by the
+resistance must be finite`.

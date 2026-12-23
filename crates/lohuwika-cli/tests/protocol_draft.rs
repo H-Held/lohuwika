@@ -423,8 +423,9 @@ fn c1_c13_draft_text_checks_find_faults() {
             "9.14 makes something a protocol error"
         ]
     );
-    let count = d.replace("14 messages. Directions", "13 messages. Directions");
-    assert_eq!(doc_problems(&count), ["message count is not 14"]);
+    // TC-243-2: LoHuWiKa#243 R1 adds the message `analog`.
+    let count = d.replace("15 messages. Directions", "13 messages. Directions");
+    assert_eq!(doc_problems(&count), ["message count is not 15"]);
 }
 
 #[test]

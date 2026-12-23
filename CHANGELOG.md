@@ -23,6 +23,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `s(<instance>.<variable>)`, new error E0234; E0208 is not used any more. New in the crates:
   `Circuit::machine_slots`, `Circuit::state_machine`, `StateMachineDef`
   ([docs/api/library.md](docs/api/library.md#state-machines), LoHuWiKa#229). (Y)
+- `lohuwika run --cosim`: pin modes `dac` (the endpoint sets a voltage or switches the output off with the
+  new message `analog`) and `touch` (the engine sends `edge` from thresholds). Two new capabilities, protocol
+  version stays `0`, runs without such pins are unchanged. `lohuwika-core`: `Circuit::analog_driver`,
+  `Transient::analog`, `AnalogSegment` ([docs/api/cosim.md](docs/api/cosim.md#pins),
+  [DRAFT.md](docs/protocol/DRAFT.md#915-analog), LoHuWiKa#243). (Y)
 - Noise sources of parts (`kind = "noise_source"`: white, pink, burst, ripple, esd) run in the engine and in
   `lohuwika library-test`; the same `seed` gives the same series. New error E0232, module
   `lohuwika_core::noise` ([docs/api/library.md](docs/api/library.md#noise-sources), LoHuWiKa#230). (Y)

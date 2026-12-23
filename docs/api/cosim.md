@@ -55,6 +55,20 @@ uart_format = "8N1"              # optional: 8N1 (default), 8E1, 8O1, 8N2
 pin = "PC0"
 net = "sense"
 mode = "adc"                     # endpoint asks the voltage with `sample`
+
+[[endpoint.pin]]
+pin = "DAC1"
+net = "vout"
+mode = "dac"                     # endpoint sets the voltage with `analog`
+r_out = 100.0                    # ohms, greater than 0
+t_edge = 1e-9                    # optional, as for `out`
+
+[[endpoint.pin]]
+pin = "T1"
+net = "finger"
+mode = "touch"                   # a source in the netlist is the finger
+threshold_low = 1.0              # released below this
+threshold_high = 2.0             # touched above this
 ```
 
 | Key | Table | Rule |
@@ -64,10 +78,11 @@ mode = "adc"                     # endpoint asks the voltage with `sample`
 | `timeout_ms` | endpoint | integer 100 to 3600000 |
 | `encoding`, `target` | endpoint | optional |
 | `part` | endpoint | optional: library part whose supply current follows the `power` messages, [power.md](power.md) |
-| `pin`, `net`, `mode` | pin | required; `mode` is `out`, `in` or `adc` |
-| `v_high`, `v_low`, `r_out` | pin | required for `out`, not allowed otherwise |
-| `t_edge` | pin | optional for `out` |
-| `threshold_low`, `threshold_high` | pin | required for `in`, low < high |
+| `pin`, `net`, `mode` | pin | required; `mode` is `out`, `in`, `adc`, `dac` or `touch` |
+| `v_high`, `v_low` | pin | required for `out`, not allowed otherwise |
+| `r_out` | pin | required for `out` and `dac`, not allowed otherwise |
+| `t_edge` | pin | optional for `out` and `dac` |
+| `threshold_low`, `threshold_high` | pin | required for `in` and `touch`, low < high |
 | `uart_baud`, `uart_format` | pin | optional for `in`; `uart_format` needs `uart_baud` |
 
 Unknown keys and wrong types are errors (E1027 with file, line and column).
@@ -100,9 +115,21 @@ A net is found by its exact name, else by a unique case-insensitive match.
   frame can make the byte late, see [Timing rules](#timing-rules).
 - `adc`: the endpoint sends `sample {t, pin}`; the engine answers `value`
   with the net voltage at `t` (linear between samples).
+- `dac` (LoHuWiKa#243): source with a free voltage behind `r_out`. Starts off. `analog`
+  `{t, pin, on, volts}` sets `volts` from `t` on, `on` `false` switches the output off: no
+  current, only 1e-12 S to ground stay. A change takes
+  `t_edge`: a linear ramp from one voltage to the next one; on and off change the
+  conductance by equal factors in equal times. A change
+  inside a ramp goes on from the value there. Of several `analog` at one time the last
+  one counts. No extra net in the CSV.
+- `touch` (LoHuWiKa#243): thresholds, hysteresis and times as for `in`. The engine sends
+  `edge` 1 (touched) and 0 (released). Nothing is sent before the first touch.
+
+`dac` and `touch` need the capability of the same name. The engine offers it only
+when the config has such a pin.
 
 The `pinmap` sends `v_il`/`v_ih` = `threshold_low`/`threshold_high` for
-`in` pins; `out` and `adc` pins go without levels.
+`in` and `touch` pins; `out`, `adc` and `dac` pins go without levels.
 
 ## Timing rules
 
@@ -117,8 +144,8 @@ seconds (`ps / 1e12`). One window:
 3. Per endpoint (in file order): `checkpoint`, inputs in `[t_acc, until]`,
    `advance {until}`. An early stop at `t_e` (output event) shrinks `until`
    for the next endpoints. `checkpoint` goes to every endpoint that offers
-   it and has an `in` or `adc` pin, and to all that offer it when the run
-   has a second endpoint. One endpoint with only `out` pins gets none.
+   it and has an `in`, `touch` or `adc` pin, and to all that offer it when the run
+   has a second endpoint. One endpoint with only `out` and `dac` pins gets none.
 4. Early stop: the engine goes back to its snapshot and lands on `t_e`. An
    endpoint with `checkpoint` that ran past `t_e`, or that got other inputs
    or `sample` answers than this engine run gives, goes back by `restore`
@@ -165,12 +192,13 @@ window. Both directions.
 {"endpoint":"u1","kind":"uart","pin":"TX","t":0.0001,"value":[65]}
 {"endpoint":"u1","kind":"pwm","pin":"LED","t":0.001,"value":{"channel":"t1","high_ps":250000000,"period_ps":1000000000,"polarity":"high"}}
 {"endpoint":"u1","kind":"power","pin":"cpu","t":0.05,"value":{"state":"light_sleep"}}
+{"endpoint":"u1","kind":"analog","pin":"DAC1","t":0.00001,"value":{"on":true,"volts":1.65}}
 {"endpoint":"u1","kind":"pulses","pin":"LED","t":0.002,"value":{"channel":"t1","idle":0,"items":[[1,1000],[0,1000]]}}
 ```
 
 `value`: `edge` 0 or 1; `uart` list of bytes; `pwm` the fields of the
 message (`dead_ps` only when not 0); `pulses` the items `[level, ps]` and
-the idle level.
+the idle level; `analog` `on`, and `volts` when it is on.
 
 ## Errors
 
@@ -193,7 +221,7 @@ second line.
 | E1023 | `endpoint <name> stopped: <code> <text>` | the endpoint sent `bye` with an error (`done` when it ended without one); also when it closed right after and the next message of the engine could not be sent |
 | E1024 | `endpoint <name>: unknown pin '<pin>'` | pin not in the target of the endpoint |
 | E1025 | `cosim pin <pin>: unknown net '<net>'` | net not in the netlist; nothing is connected |
-| E1026 | `net '<net>' driven by two endpoint pins (<a>, <b>)` | two `out` pins on one net |
+| E1026 | `net '<net>' driven by two endpoint pins (<a>, <b>)` | two `out` or `dac` pins on one net |
 | E1027 | `<file>:<line>:<col>: <problem>`, `<file>: cannot read: <reason>`, `<file>: --cosim needs a .tran analysis`, `cannot write events file <file>: <reason>`, `cosim pin <pin>: <driver problem>` | config file or events file |
 | E1028 | `endpoint <name>: error <Pcode>: <text>`, `endpoint <name>: connection lost: <reason>` | the endpoint broke the protocol (the endpoint gets `bye` with that code) or the connection broke |
 | E1029 | `endpoint <name>: unknown target '<id>', endpoint offers <list>`, `endpoint <name>: pin '<pin>' does not offer mode '<mode>'`, `endpoint <name>: pin '<pin>' needs capability '<cap>', which the endpoint does not offer` | target, mode or capability missing |
@@ -208,5 +236,10 @@ E1022.
 - lohuwika-emu does not offer `checkpoint` yet: inputs found late go out at
   `t_acc`, and `sample` answers after an output event of another endpoint stay
   as they are, both with a notice.
+- lohuwika-emu does not offer `dac` and `touch` yet: such a pin ends with E1029.
+- One net takes one `out` or `dac` pin. A pin that is a DAC and a digital output in turn
+  is not covered.
+- Write a negative `volts` of `analog` with a fraction (`-1.0`, not `-1`): a negative
+  integer has the wrong type (`P0004`).
 - `power` messages are checked and otherwise ignored (no supply current
   model yet).

@@ -25,7 +25,7 @@ Contents: [Terms](#1-terms) · [Transport](#2-transport) ·
 | target | One microcontroller model an endpoint can run, for example `scripted`, `atmega328p` |
 | accepted time `t_acc` | Time up to which the endpoint has run and the engine has accepted. Starts at `0` |
 | horizon | Interval `[t_acc, until]` granted by one `advance` |
-| output event | `edge`, `pwm`, `pulses`, `uart` or `power` sent by the endpoint |
+| output event | `edge`, `pwm`, `pulses`, `uart`, `power` or `analog` sent by the endpoint |
 | input | `edge` or `uart` sent by the engine |
 | ps | picosecond, 10^-12 s |
 
@@ -158,8 +158,15 @@ Capabilities in protocol version 0:
 | `uart` | `uart` |
 | `checkpoint` | `checkpoint`, `restore` |
 | `power` | `power` |
+| `dac` | `analog`, pin mode `dac` |
+| `touch` | pin mode `touch` |
 
-`hello`, `pinmap`, `advance`, `stopped`, `edge`, `bye` need no capability.
+`hello`, `pinmap`, `advance`, `stopped`, `edge`, `bye` need no capability. The
+engine maps a pin as `dac` or `touch` only when the capability of the same name
+is agreed. An endpoint lists these modes in its `hello` only when the engine
+`hello` offers that capability: an engine from before LoHuWiKa#243 rejects an
+unknown mode with `P0010`. An engine may offer `dac`, `touch` and `power` only
+when its configuration uses them.
 Unknown capability names are ignored (not an error), so that a newer side can
 list more.
 
@@ -176,13 +183,17 @@ and maps each used target pin to a circuit node and a mode.
 | `out` | `edge`, `pwm`, `pulses`, `uart` | - |
 | `in` | - | `edge`, `uart` |
 | `adc` | `sample` | `value` |
+| `dac` | `analog` | - |
+| `touch` | - | `edge` |
 
 - A pin name not in the target's `pins` list: `P0002`.
 - A mode the pin does not offer (`modes` in `hello`): `P0010`.
 - A pin used in a later message but not in `pinmap`: `P0002`.
 - A message on a mapped pin with the wrong mode (for example `edge` from the
   engine on an `out` pin): `P0010`.
-- Thresholds of `in` pins (`v_il`, `v_ih`) are used by the engine to turn node
+- `touch`: `edge` 1 = touched, 0 = released. Before the first `edge` the pin is
+  untouched. The endpoint chooses the raw counts of its touch peripheral.
+- Thresholds of `in` and `touch` pins (`v_il`, `v_ih`) are used by the engine to turn node
   voltages into levels. The endpoint receives them for logging and for hardware
   adapters with adjustable comparators.
 
@@ -206,7 +217,7 @@ and maps each used target pin to a circuit node and a mode.
 - **Never back.** `t_acc` never decreases, except by `restore`. The endpoint
   never runs backwards.
 - **Inputs.** In state `idle` the engine may send inputs (`edge`, `uart` on
-  `in` pins) with `t >= t_acc` (otherwise `P0003`). They are pending. They
+  `in` pins, `edge` on `touch` pins) with `t >= t_acc` (otherwise `P0003`). They are pending. They
   must not lie after the `until` of the next `advance` (otherwise `P0007`,
   checked when the `advance` arrives). The endpoint applies an input at its
   time `t`, before the firmware executes at `t`.
@@ -250,7 +261,7 @@ Both sides track the same state. A message not allowed in the current state:
 | `hello_sent` | engine sent `hello` | - | `hello`, `bye` |
 | `ready` | endpoint `hello` received | `pinmap`, `bye` | `bye` |
 | `idle` | `pinmap` sent; `stopped` received; `checkpoint` or `restore` reply received | `advance`, `edge`, `uart`, `checkpoint`, `restore`, `bye` | `bye` |
-| `running` | `advance` sent | `value` (only while a `sample` is open), `bye` | `edge`, `pwm`, `pulses`, `uart`, `power`, `sample`, `stopped`, `bye` |
+| `running` | `advance` sent | `value` (only while a `sample` is open), `bye` | `edge`, `pwm`, `pulses`, `uart`, `power`, `analog`, `sample`, `stopped`, `bye` |
 | `saving` | `checkpoint` sent | `bye` | `checkpoint`, `bye` |
 | `restoring` | `restore` sent | `bye` | `restore`, `bye` |
 | `closed` | `bye` sent or received, error, connection lost | - | - |
@@ -266,7 +277,7 @@ Both sides track the same state. A message not allowed in the current state:
 
 ## 9. Messages
 
-14 messages. Directions: E = engine, P = endpoint.
+15 messages. Directions: E = engine, P = endpoint.
 
 ### 9.1 `hello`
 
@@ -285,7 +296,8 @@ Direction: E to P, then P to E.
 
 Target entry: `id` (text, `[a-z0-9_]`, 1 to 64 bytes), `name` (text),
 `resolution_ps` (uint, at least 1), `pins` (list of 1 to 1024 maps:
-`name` text, `modes` list<text> from `out`, `in`, `adc`).
+`name` text, `modes` list<text> from `out`, `in`, `adc`, `dac`, `touch`; the last two only as
+[section 5](#5-handshake) allows).
 
 Example (engine):
 
@@ -338,8 +350,8 @@ names (`P0002`), modes and thresholds (`P0010`).
 | `pins` | list<map> | yes | - | 1 to 1024 entries, each pin once | mapped pins |
 
 Pin entry: `pin` (text, required), `node` (text, required, circuit node name),
-`mode` (text, required, `out`, `in` or `adc`), `v_il` and `v_ih` (float, V,
-required for `in`, not allowed otherwise, `v_il < v_ih`).
+`mode` (text, required, `out`, `in`, `adc`, `dac` or `touch`), `v_il` and `v_ih`
+(float, V, required for `in` and `touch`, not allowed otherwise, `v_il < v_ih`).
 
 Example:
 
@@ -396,15 +408,15 @@ Example:
 
 ### 9.5 `edge`
 
-Direction: P to E (pin mode `out`, state `running`), E to P (pin mode `in`,
-state `idle`).
+Direction: P to E (pin mode `out`, state `running`), E to P (pin mode `in`
+or `touch`, state `idle`).
 
 | Field | Type | Required | Unit | Limits | Meaning |
 |---|---|---|---|---|---|
 | `type` | text | yes | - | `"edge"` | message type |
 | `t` | uint | yes | ps | see [time model](#7-time-model) | time of the change |
 | `pin` | text | yes | - | mapped pin | pin |
-| `level` | uint | yes | - | `0` or `1` | new logic level |
+| `level` | uint | yes | - | `0` or `1` | new logic level; `touch`: `1` touched, `0` released |
 
 An `edge` on an `out` pin also ends a running `pwm` or `pulses` on that pin.
 
@@ -717,6 +729,40 @@ Invalid examples (JSON lines, horizon `[0, 2000]`, `>` and `<` as in
 > {"type":"bye","reason":"error","code":"P0008","text":"unexpected message 'power' in state 'ready'"}
 ```
 
+### 9.15 `analog`
+
+Direction: P to E. Capability `dac`. Pin mode `dac`. State `running`. The
+firmware set, changed or switched off an analog output (DAC). It is an output
+event: [time model](#7-time-model) rules as for `edge` (early stop, `P0003`,
+`P0007`, one time per `advance`).
+
+| Field | Type | Required | Unit | Limits | Meaning |
+|---|---|---|---|---|---|
+| `type` | text | yes | - | `"analog"` | message type |
+| `t` | uint | yes | ps | see [time model](#7-time-model) | time of the change |
+| `pin` | text | yes | - | mapped `dac` pin | pin |
+| `on` | bool | yes | - | - | `false`: output off, high impedance |
+| `volts` | float | `on` `true` only, required there | V | finite | output voltage without load, relative to ground |
+
+- A `dac` pin starts off. It keeps its output until the next `analog` on the pin.
+- `volts` is a voltage, not the code of the DAC: the endpoint knows resolution
+  and supply. The output resistance is a setting of the engine.
+- Several `analog` on one pin at the same `t`: the last one wins.
+- Errors, checked in this order: state (`P0008`), capability (`P0009`), fields
+  (`P0004`; `volts` with `on` `false` is an unknown field; `P0010` with reason
+  `must be finite`), pin (`P0002`; other mode: `P0010` with reason
+  `pin '<pin>' is mapped as '<mode>'`), time (`P0003`, `P0007`).
+
+Example:
+
+```json
+{"type": "analog", "t": 10000000, "pin": "DAC1", "on": true, "volts": 1.65}
+```
+
+Valid and invalid cases:
+[conformance/analog.jsonl](conformance/analog.jsonl). Cases of `touch` pins:
+[conformance/touch.jsonl](conformance/touch.jsonl).
+
 ## 10. Errors
 
 Protocol codes `P0001` to `P0014`. Own range, separate from the engine
@@ -994,7 +1040,6 @@ For the final version (SIL-00). Not blocking this draft.
   [10.1](#101-invalid-examples)).
 - High impedance and pull-ups: `edge` has only `0` and `1`. A pin that
   switches between `out` and `in` at run time is not covered.
-- Analog outputs (DAC): no message yet.
 - Several open `sample` requests (DMA ADC scans): one at a time for now.
 - Unknown fields are an error (strict). Alternative: ignore, for minor
   extensions without a new version.
@@ -1009,6 +1054,7 @@ Protocol version stays `0` for every change below.
 
 | Date | Ticket | Change |
 |---|---|---|
+| 2026-12-23 | LoHuWiKa#243 | New capability `dac` with pin mode `dac` and message `analog` ([9.15](#915-analog)), endpoint to engine, output event. New capability `touch` with pin mode `touch`: the engine sends `edge` ([section 6](#6-pin-map)). Additive: without the capabilities no message changes |
 | 2026-12-14 | LoHuWiKa#043 | New code `P0014` `endpoint error: <endpoint code>: <message>`: the endpoint reports its own error (example lohuwika-emu `EMU012`) with `bye`, in every state ([9.13](#913-bye), [section 10](#10-errors)); examples [11.7](#117-endpoint-error). Engine rule in [9.3](#93-advance): never `advance` with `until` = `t_acc` (`P0010`, unchanged); example [11.6](#116-advance-to-now). Additive. A receiver that does not know `P0014` yet rejects it as unknown code (lohuwika-emu until emu#010) |
 | 2026-12-11 | LoHuWiKa#123 | Early stop and `uart` inputs: the discard rule of [section 7](#7-time-model) holds per byte (start bit after `t_e`), the engine resends the discarded bytes as a new `uart` message; example [11.5](#115-uart-input-cut-by-an-early-stop). Clarification, no wire change; matches lohuwika-emu |
 | 2026-12-11 | LoHuWiKa#097 | New capability `power` and message `power` ([9.14](#914-power)), endpoint to engine, output event. Additive: a side without `power` never sends it and agrees no `power` |
