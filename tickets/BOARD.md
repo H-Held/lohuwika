@@ -50,7 +50,7 @@ counts.
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 231 | [AC motors: 3-phase and single-phase induction machine](231-motors-ac-induction/rd.md) | in-progress | hard | dennisclaude1 | dev | 014 (common motor rules and test setup on `dev`) |
-| 232 | [Stepper motor: signals, detent torque, step loss](232-motor-stepper-signals/rd.md) | ready | medium | - | dev | 014 (common motor rules and test setup on `dev`) |
+| 232 | [Stepper motor: signals, detent torque, step loss](232-motor-stepper-signals/rd.md) | in-progress | medium | dennisclaude1 | dev | 014 (common motor rules and test setup on `dev`) |
 | 233 | [Hobby servo](233-servo-hobby/rd.md) | in-progress | hard | dennisclaude1 | dev | 229 (state machines on `dev`), 012 (drives on `dev`) |
 | 237 | [Wind turbine with generator](237-wind-turbine/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
 | 238 | [INA228 part: I²C slave, ALERT pin, example](238-ina228-i2c-alert/rd.md) | in-progress | expert | dennisclaude1 | dev | 098 (measurement core and register map on `dev`), 229 (state machines on `dev`) |
