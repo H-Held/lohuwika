@@ -65,5 +65,6 @@ Errors: E0740, the part has not 2 or 4 pads. E0741, `sense` or `meas` does not h
 - A pad counts as its box (`size`), also when it is round or has another shape.
 - The way of the sense signal follows tracks, vias and pads. Zones are not a way: a sense track that
   meets a zone of the current net counts as shared.
+- The tap is the end of the sense track on the pad. If another track branches off there, the tap is at the branch.
 - A filter between the shunt and the measuring part splits the sense net. Give the pads of the filter
   as `meas`.

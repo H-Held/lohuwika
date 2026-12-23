@@ -15,6 +15,9 @@ use super::tree::{fold, op_of, ExprError, ExprKind, ExprNode, ExprPtr};
 pub const TAPE_MAX_STACK: usize = 64;
 /// Maximum number of common-subexpression registers of a tape.
 pub const TAPE_MAX_REGISTERS: usize = 64;
+/// Most instructions of a tape. Only an expression that needs far more registers than there
+/// are, each used by the next one, reaches it.
+const TAPE_MAX_CODE: usize = 1 << 20;
 
 /// Opcodes of the tape (postfix, fixed stack). Operands are read from the top of stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -271,6 +274,7 @@ pub fn compile(e: &ExprPtr, opt: &CompileOptions) -> Result<Tape, ExprError> {
         intern: HashMap::new(),
         uses: HashMap::new(),
         reg: HashMap::new(),
+        free: Vec::new(),
         consts: HashMap::new(),
         controls: HashMap::new(),
         depth: 0,
@@ -309,6 +313,8 @@ struct Compiler {
     uses: HashMap<u32, usize>,
     /// Register of each stored subtree, by id.
     reg: HashMap<u32, usize>,
+    /// Registers whose value is not needed any more (LoHuWiKa#261).
+    free: Vec<usize>,
     /// Index of each constant by bit pattern (NaN is never shared).
     consts: HashMap<u64, u32>,
     /// Index of each control by kind tag and name.
@@ -394,6 +400,11 @@ impl Compiler {
     }
 
     fn push(&mut self, op: OpCode, arg: u32, delta: isize) -> Result<(), ExprError> {
+        if self.t.code.len() >= TAPE_MAX_CODE {
+            return Err(ExprError::new(format!(
+                "expression nested too deeply (more than {TAPE_MAX_CODE} steps)"
+            )));
+        }
         self.t.code.push(Instr { op, arg });
         self.depth += delta;
         self.t.max_stack = self.t.max_stack.max(self.depth.max(0) as usize);
@@ -479,6 +490,15 @@ impl Compiler {
         if !e.args.is_empty() {
             let id = self.id(e);
             if let Some(&r) = self.reg.get(&id) {
+                let left = self.uses.get_mut(&id).map_or(0, |n| {
+                    *n = n.saturating_sub(1);
+                    *n
+                });
+                // `store` keeps one use for itself.
+                if left <= 1 {
+                    self.reg.remove(&id);
+                    self.free.push(r);
+                }
                 return self.push(OpCode::Load, r as u32, 1);
             }
         }
@@ -627,12 +647,16 @@ impl Compiler {
     fn store(&mut self, e: &ExprPtr) -> Result<(), ExprError> {
         let id = self.id(e);
         if self.uses.get(&id).copied().unwrap_or(0) > 1 {
-            let r = self.reg.len();
-            if r >= TAPE_MAX_REGISTERS {
+            // A used register only when no new one is left.
+            let r = if self.t.registers < TAPE_MAX_REGISTERS {
+                self.t.registers += 1;
+                self.t.registers - 1
+            } else if let Some(r) = self.free.pop() {
+                r
+            } else {
                 return Ok(());
-            }
+            };
             self.reg.insert(id, r);
-            self.t.registers = r + 1;
             self.push(OpCode::Store, r as u32, 0)?;
         }
         Ok(())

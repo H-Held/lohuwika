@@ -188,3 +188,8 @@
 | 197 | Keep only failed runs, ring buffer around the failure | done | 2026-12-23 | dev | [SUMMARY](197-record-on-fail-ring/SUMMARY.md) |
 | 198 | Plan once for all runs of `.step`, `--mc`, `--wc` | done | 2026-12-23 | dev | [SUMMARY](198-plan-once-for-runs/SUMMARY.md) |
 | 230 | Noise sources in the engine | done | 2026-12-23 | dev | [SUMMARY](230-noise-sources-in-engine/SUMMARY.md) |
+| 254 | Cleanup after 251, 177, 226, 227, 253, 085, 219, 064, 150, 011 | done | 2026-12-23 | dev | [SUMMARY](254-cleanup/SUMMARY.md) |
+| 258 | Kelvin check: depth of the tap is wrong for bent tracks and lower layers | done | 2026-12-23 | dev | [SUMMARY](258-kelvin-tap-position/SUMMARY.md) |
+| 259 | HTML report shows the folder of `--library` itself | done | 2026-12-23 | dev | [SUMMARY](259-html-report-folder-itself/SUMMARY.md) |
+| 260 | Part limits: false violations at 0 and in unused branches, `.dc` checks no curve range | done | 2026-12-23 | dev | [SUMMARY](260-false-part-limits/SUMMARY.md) |
+| 261 | Nested `round`, `asin`, `acos`, `atan2` in part files take exponential time | done | 2026-12-23 | dev | [SUMMARY](261-nested-functions-time/SUMMARY.md) |

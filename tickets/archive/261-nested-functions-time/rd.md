@@ -1,10 +1,10 @@
 # 261 - Nested `round`, `asin`, `acos`, `atan2` in part files take exponential time
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: cleanup 254
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/261-nested-functions-time
 - Merge into: dev

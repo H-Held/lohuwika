@@ -56,6 +56,8 @@ error E1470: x1 (generic_ldo_regulator): damage: vin.abs_max_voltage: 18 V above
 
 - The value is the one furthest outside. A text of the part follows at the end after `: `.
 - Checked at every time step of `.tran` and at the solution of `.op`.
+- Rounding of the solver is no violation: up to 1e-9 of the limit, with a limit of 0 up to 1 uV (unit `V`) or
+  1e-9 (other units).
 - A run that stops with an error of the solver prints the violations until then before that
   error and keeps exit code 1. With `--cosim` and `--power` such a run prints none.
 - `.step`, `--mc`, `--wc`: the lines are part of the messages of each run.

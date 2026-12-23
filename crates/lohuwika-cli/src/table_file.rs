@@ -122,29 +122,14 @@ pub(crate) fn write(
     let all = table.columns().max(1);
     let (from, end) = output.window.unwrap_or((start, f64::INFINITY));
     let start = start.max(from);
-    let full_head = header(&table.result.nodes, &table.result.currents);
     // A table that kept only some columns has them already; else they are chosen here.
     let keep = table
         .kept()
         .is_none()
         .then_some(output.save.as_deref())
         .flatten();
-    let named = table.kept().or(keep);
-    let (head, columns) = match named {
-        _ if output.head.is_some() => {
-            let names = output.head.as_deref().unwrap_or_default();
-            (format!("{}\n", names.join(",")), names.len())
-        }
-        Some(named) => {
-            let names: Vec<&str> = full_head.trim_end().split(',').collect();
-            let picked: Vec<&str> = named
-                .iter()
-                .filter_map(|&k| names.get(k).copied())
-                .collect();
-            (format!("{}\n", picked.join(",")), named.len())
-        }
-        None => (full_head, all),
-    };
+    let names = part_head(table, output);
+    let (head, columns) = (format!("{}\n", names.join(",")), names.len());
 
     let mut thinner = output.thin.map(|e| {
         // Largest magnitude of every written column, for the tolerance.
@@ -436,7 +421,7 @@ fn write_block(out: &mut dyn Write, rows: u32, bytes: &[u8]) -> io::Result<()> {
 }
 
 /// FNV-1a, 64 bits.
-fn fnv(bytes: &[u8]) -> u64 {
+pub(crate) fn fnv(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
         (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
     })

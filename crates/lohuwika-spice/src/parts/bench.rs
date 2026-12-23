@@ -24,9 +24,7 @@ use lohuwika_libformat::part::def::{
 use lohuwika_libformat::util::fmt_g;
 
 use super::build::{join, Builder};
-use super::expand::{
-    at, currents_used, curves, not_simulated, Call, Expander, Item, ItemKind, CURVE_RANGE,
-};
+use super::expand::{at, currents_used, curves, not_simulated, Call, Expander, Item, ItemKind};
 use super::expr::{self, Current, Scope};
 use super::instance::{is_part, Given};
 use super::library::{PartError, PartFile, PartLibrary, Place};
@@ -362,10 +360,7 @@ impl<'a> Bench<'a> {
         }
         for s in &test.stimuli {
             let nets = s.nodes.iter().map(|n| self.scope.nodes[n].clone());
-            let meter = match self.scope.currents.get(&s.name) {
-                Some(Current::Meter(m)) if !def.pins.contains(&s.name) => Some(m.clone()),
-                _ => None,
-            };
+            let meter = self.scope.own_meter(def, &s.name);
             let swept = sweep.filter(|(n, _)| *n == s.name).map(|(_, v)| v);
             x.plan.items.push(Item {
                 name: s.name.clone(),
@@ -430,7 +425,7 @@ impl<'a> Bench<'a> {
         builder.add(&x.plan)?;
         let meters = builder.meters;
         let mut ranges = builder.limits;
-        ranges.retain(|l| l.name.starts_with(CURVE_RANGE));
+        ranges.retain(PartLimit::is_curve_range);
         // An open pin or an isolated part of the bench has no defined potential otherwise.
         for pin in &def.pins {
             graph.touch(&self.scope.nodes[pin], &SourceLoc::default());

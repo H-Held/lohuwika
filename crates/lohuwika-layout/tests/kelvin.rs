@@ -472,3 +472,125 @@ fn groups_and_boards_without_entries() {
     o.group = Some("h".to_owned());
     assert_eq!(error(&o).to_string(), "error E0703: unknown group 'h'");
 }
+
+/// The good board without net ties: tracks of the current nets lead from the shunt pads to the
+/// measuring part. `item`: a piece from x to x (mm from the middle of the shunt) with a net.
+fn own_tracks(item: &dyn Fn(f64, f64, &str) -> String, inside: &[f64], load: bool) -> String {
+    let mut text = without(&good(), "footprint \"own:NetTie");
+    text = text
+        .lines()
+        .filter(|l| !(l.starts_with("  (segment") && (!load || l.contains("\"SENSE_"))))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    text = text.replace("\"SENSE_P\"", "\"VBUS\"");
+    text = text.replace("\"SENSE_N\"", "\"VOUT\"");
+    let mut tracks = String::new();
+    for (side, net) in [(-1.0, "VBUS"), (1.0, "VOUT")] {
+        // From inside of the pad to the middle, then to the measuring part.
+        let mut x = inside.to_vec();
+        x.push(0.25);
+        for w in x.windows(2) {
+            tracks += &item(side * w[0], side * w[1], net);
+        }
+        let x = 30.0 + side * 0.25;
+        tracks += &format!(
+            "  (segment (start {x} 20) (end {x} 26) (width 0.25) (layer \"F.Cu\") (net \"{net}\"))\n"
+        );
+    }
+    let end = text.rfind(')').expect("end");
+    text.insert_str(end, &tracks);
+    text
+}
+
+fn segment(a: f64, b: f64, net: &str) -> String {
+    let (a, b) = (30.0 + a, 30.0 + b);
+    format!(
+        "  (segment (start {a} 20) (end {b} 20) (width 0.25) (layer \"F.Cu\") (net \"{net}\"))\n"
+    )
+}
+
+/// Nearly straight.
+fn arc(a: f64, b: f64, net: &str) -> String {
+    let (a, b) = (30.0 + a, 30.0 + b);
+    let mid = (a + b) / 2.0;
+    format!(
+        "  (arc (start {a} 20) (mid {mid} 20.02) (end {b} 20) (width 0.25) (layer \"F.Cu\") \
+         (net \"{net}\"))\n"
+    )
+}
+
+fn depths(v: &Value) -> [f64; 2] {
+    [0, 1].map(|k| number(&v["results"][0]["taps"][k]["depth_mm"]))
+}
+
+/// LoHuWiKa#258 C1: the end of the track counts, not its first corner on the pad. The inner edge
+/// of the pads is 2.35 mm from the middle.
+#[test]
+fn a_track_that_ends_too_deep_is_found_with_corners_and_arcs() {
+    type Item = fn(f64, f64, &str) -> String;
+    let cases: [(&str, Item, &[f64]); 3] = [
+        ("one", segment, &[2.95]),
+        ("two", segment, &[2.95, 2.45]),
+        ("arc", arc, &[2.95]),
+    ];
+    for load in [true, false] {
+        for (name, item, inside) in cases {
+            let text = own_tracks(&item, inside, load);
+            let v = changed(&format!("deep-{name}-{load}"), &text, &entry(MEAS));
+            for d in depths(&v) {
+                assert!((d - 0.6).abs() < 1e-3, "{name} {load}: {d}");
+            }
+            let found = kinds(&v);
+            let taps = found.iter().filter(|k| *k == "kelvin_tap_position");
+            assert_eq!(taps.count(), 2, "{name} {load}: {found:?}");
+        }
+        // The same corner in a track that ends 0.4 mm inside is fine.
+        let text = own_tracks(&segment, &[2.75, 2.45], load);
+        let v = changed(&format!("deep-ok-{load}"), &text, &entry(MEAS));
+        assert!(!kinds(&v).contains(&"kelvin_tap_position".to_owned()));
+        assert!(depths(&v).iter().all(|d| (d - 0.4).abs() < 1e-3), "{v}");
+    }
+}
+
+/// LoHuWiKa#258 C2: a shunt with plated holes, sense tracks on the front or the back.
+#[test]
+fn the_layer_of_the_track_does_not_change_the_tap_of_a_hole() {
+    let front = own_tracks(&segment, &[2.45], true)
+        .replace(" smd rect", " thru_hole rect")
+        .replace(
+            "(layers \"F.Cu\" \"F.Mask\" \"F.Paste\")",
+            "(drill 0.3) (layers \"*.Cu\" \"*.Mask\")",
+        );
+    let thin = "(width 0.25) (layer \"F.Cu\")";
+    assert!(front.contains(thin));
+    let back = front.replace(thin, "(width 0.25) (layer \"B.Cu\")");
+    for (name, text) in [("front", front), ("back", back)] {
+        let v = changed(&format!("hole-{name}"), &text, &entry(MEAS));
+        assert_eq!(findings(&v), Vec::<String>::new(), "{name}");
+        assert!(depths(&v).iter().all(|d| (d - 0.1).abs() < 1e-3), "{v}");
+    }
+}
+
+/// LoHuWiKa#258 C3: two net ties on one pad and none on the other measure nothing.
+#[test]
+fn no_suggestion_with_both_net_ties_on_one_pad() {
+    let dir = Dir::new("kelvin-suggest-one-pad");
+    // NT2 beside NT1 on pad 1, on its net.
+    let text = good();
+    let start = text
+        .find("\"own:NetTie-2_0.2mm\" (layer \"F.Cu\") (at 32.45")
+        .expect("NT2");
+    let end = start + text[start..].find("\n  )\n").expect("end of NT2");
+    let moved = text[start..end]
+        .replace("(at 32.450000 20.000000 180)", "(at 27.550000 21.000000 0)")
+        .replace(" 180)", " 0)")
+        .replace("\"VOUT\"", "\"VBUS\"");
+    let text = format!("{}{moved}{}", &text[..start], &text[end..]);
+    let mut o = Options::new("kelvin", dir.write("b.kicad_pcb", &text));
+    o.suggest = true;
+    assert_eq!(
+        run(&o).expect("suggest").stdout,
+        "# value 5m, nets VBUS, VOUT\n[[kelvin]]\nname = \"R1\"\nshunt = \"R1\"\n\
+         # sense needs a net tie on each shunt pad, one pad has \"NT1.2\", \"NT2.2\"\n"
+    );
+}

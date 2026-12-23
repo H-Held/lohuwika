@@ -5,13 +5,18 @@
 //!
 //! The check reads the rows only. The solver, its steps and its results do not change.
 
-use lohuwika_core::sim::circuit::{Circuit, OperatingPoint};
+use lohuwika_core::sim::circuit::{Circuit, OperatingPoint, Sample};
 
 use crate::expr::{evaluate, ControlKind, Instr, OpCode, Tape};
 
 /// A value counts as outside from this relative distance on: rounding of the solver at
 /// exactly the limit is no violation.
 const ROUNDING: f64 = 1e-9;
+
+/// The same for a limit of 0: voltages in V, everything else. The solver connects every node to
+/// ground with 1 TOhm, so a pin at 0 V is some nanovolts away from it (LoHuWiKa#260).
+const ZERO_VOLTS: f64 = 1e-6;
+const ZERO_OTHER: f64 = 1e-9;
 
 /// One limit of one part instance.
 #[derive(Debug, Clone, PartialEq)]
@@ -39,10 +44,21 @@ pub struct PartLimit {
 }
 
 impl PartLimit {
+    /// The limit is the end of the data of a curve with `extrapolation = "error"`.
+    #[must_use]
+    pub fn is_curve_range(&self) -> bool {
+        self.name.starts_with(super::expand::CURVE_RANGE)
+    }
+
     /// Distance of `x` from the allowed range, 0 inside.
     fn beyond(&self, x: f64) -> f64 {
         let above = |over: f64, limit: f64| {
-            if over > limit.abs() * ROUNDING {
+            let rounding = match (limit == 0.0, self.unit.as_str()) {
+                (false, _) => limit.abs() * ROUNDING,
+                (true, "V") => ZERO_VOLTS,
+                (true, _) => ZERO_OTHER,
+            };
+            if over > rounding {
                 over
             } else {
                 0.0
@@ -208,7 +224,6 @@ struct Quick {
 }
 
 impl Quick {
-    /// `zero`: the column that holds 0 V.
     /// `zero`: the column that holds 0 V.
     fn new(k: usize, w: &Watch<'_>, zero: usize) -> Self {
         let l = w.limit;
@@ -413,8 +428,23 @@ impl<'a> LimitCheck<'a> {
             .chain(op.voltages.iter().map(|(_, v)| *v))
             .chain(self.currents.iter().map(amps))
             .collect();
-        self.row(&row);
-        // This state lasts: longer than any `min_time`.
+        self.lasting(&row);
+    }
+
+    /// Use a point of a sweep, as [`operating_point`](Self::operating_point).
+    pub fn sweep_point(&mut self, s: &Sample) {
+        let nodes = s.volts.iter().skip(1);
+        let row: Vec<f64> = std::iter::once(&0.0)
+            .chain(nodes)
+            .chain(&s.amps)
+            .copied()
+            .collect();
+        self.lasting(&row);
+    }
+
+    /// A state that lasts: longer than any `min_time`.
+    fn lasting(&mut self, row: &[f64]) {
+        self.row(row);
         for w in &mut self.watches {
             w.state.close(0.0, 0.0);
         }

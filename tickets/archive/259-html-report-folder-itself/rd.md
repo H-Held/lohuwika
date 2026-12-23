@@ -1,10 +1,10 @@
 # 259 - HTML report shows a folder named in a message itself
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: cleanup 254
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/259-html-report-folder-itself
 - Merge into: dev

@@ -10,6 +10,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use lohuwika_libformat::part::def::PartDef;
+
 use crate::expr::{fold, node, number, parse_spice_number, CurveTable, ExprKind, ExprPtr};
 
 /// Circuit temperature in degC; the engine has one fixed temperature.
@@ -43,6 +45,22 @@ pub(crate) struct Scope {
     pub currents: BTreeMap<String, Current>,
     /// Curves by name.
     pub curves: BTreeMap<String, Arc<CurveTable>>,
+}
+
+impl Scope {
+    /// Meter of the element or source `name`, when an expression reads its current. The meters
+    /// of pins are items of their own.
+    pub(crate) fn own_meter(&self, def: &PartDef, name: &String) -> Option<String> {
+        match self.currents.get(name) {
+            Some(Current::Meter(m)) if !def.pins.contains(name) => Some(m.clone()),
+            _ => None,
+        }
+    }
+
+    /// Per node the pin of the instance that it is.
+    pub(crate) fn pins_of(&self, nodes: &[String]) -> Vec<Option<usize>> {
+        nodes.iter().map(|n| self.pins.get(n).copied()).collect()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -101,8 +119,18 @@ fn call(name: &str, args: Vec<ExprPtr>) -> ExprPtr {
     node(ExprKind::Call(name.to_owned()), args)
 }
 
-fn bin(op: &'static str, a: ExprPtr, b: ExprPtr) -> ExprPtr {
+/// `a op b`.
+pub(crate) fn bin(op: &'static str, a: ExprPtr, b: ExprPtr) -> ExprPtr {
     node(ExprKind::Binary(op), vec![a, b])
+}
+
+/// Voltage of the net `a`, against `b` if given.
+pub(crate) fn voltage(a: &str, b: Option<&str>) -> ExprPtr {
+    let kind = ExprKind::Voltage {
+        name: a.to_owned(),
+        name2: b.map(str::to_owned),
+    };
+    node(kind, Vec::new())
 }
 
 fn select(c: ExprPtr, a: ExprPtr, b: ExprPtr) -> ExprPtr {
@@ -391,6 +419,9 @@ mod tests {
     use lohuwika_libformat::part::def::{CurveDef, Extrapolation, Interpolation};
 
     use super::*;
+    use crate::expr::{compile, evaluate, CompileOptions};
+    use std::ops::Add;
+    use std::time::Instant;
 
     fn value(text: &str) -> f64 {
         constant(text, &Scope::default()).unwrap()
@@ -472,5 +503,80 @@ mod tests {
             constant(&"-".repeat(100_000), &s).unwrap_err(),
             "expression nested too deeply"
         );
+    }
+
+    /// Scope with the node `a`.
+    fn with_node() -> Scope {
+        let mut s = Scope::default();
+        s.nodes.insert("a".into(), "a".into());
+        s
+    }
+
+    /// `depth` times `head`, then `V(a)`, then `depth` times `tail`.
+    fn nested(head: &str, tail: &str, depth: usize) -> String {
+        format!("{}V(a){}", head.repeat(depth), tail.repeat(depth))
+    }
+
+    /// Value of `text` at `V(a) = volts` through the tape.
+    fn at(text: &str, volts: f64) -> Result<f64, String> {
+        let e = parse(text, &with_node())?;
+        let tape = compile(&e, &CompileOptions::default()).map_err(|e| e.message().to_owned())?;
+        Ok(evaluate::<f64>(&tape, &[volts]))
+    }
+
+    /// LoHuWiKa#261: the time must not double with every level. Without the fix this test
+    /// does not end.
+    #[test]
+    fn deep_nesting_is_fast() {
+        let start = Instant::now();
+        assert_eq!(at(&nested("round(", ")", 100), 2.4), Ok(2.0));
+        assert_eq!(at(&nested("round(", ")", 100), -2.5), Ok(-3.0));
+        let mut want = 0.7;
+        for _ in 0..50 {
+            want = lohuwika_math::atan(want);
+        }
+        let got = at(&nested("atan2(", ", 1)", 50), 0.7).unwrap();
+        assert!((got - want).abs() < 1e-12, "{got} {want}");
+        let mut want: f64 = 0.7;
+        for _ in 0..50 {
+            want = lohuwika_math::atan(want / 2.0 / (1.0 - want * want / 4.0).sqrt());
+        }
+        let got = at(&nested("asin(", " / 2)", 50), 0.7).unwrap();
+        assert!((got - want).abs() < 1e-12, "{got} {want}");
+        // Constant arguments and the comparison of two trees.
+        assert_eq!(
+            value(&"round(".repeat(100).add("2.4").add(&")".repeat(100))),
+            2.0
+        );
+        let text = nested("round(", ")", 100);
+        let trees = [&text, &text, &text.replace("V(a)", "V(a, a)")]
+            .map(|t| parse(t, &with_node()).unwrap());
+        assert!(trees[0] == trees[1] && trees[0] != trees[2]);
+        assert!(start.elapsed().as_secs_f64() < 2.0, "{:?}", start.elapsed());
+    }
+
+    /// More values at once than there are registers: right, or refused in bounded time.
+    #[test]
+    fn more_shared_values_than_registers() {
+        let level = |k: usize| format!("atan2(V(a) + {k}, V(a) * {k} + ");
+        let text = |depth: usize| {
+            let head: String = (1..=depth).map(level).collect();
+            format!("{head}V(a){}", ")".repeat(depth))
+        };
+        let mut want = 0.7;
+        for k in (1..=30).rev() {
+            let k = f64::from(k);
+            want = lohuwika_math::atan((0.7 + k) / (0.7 * k + want));
+        }
+        let got = at(&text(30), 0.7).unwrap();
+        assert!((got - want).abs() < 1e-12, "{got} {want}");
+        let y = "atan2(".repeat(100) + "V(a)" + &", V(a) + 1)".repeat(100);
+        let start = Instant::now();
+        let refused = at(&y, 0.7).unwrap_err();
+        assert!(
+            refused.starts_with("expression nested too deeply ("),
+            "{refused}"
+        );
+        assert!(start.elapsed().as_secs_f64() < 2.0, "{:?}", start.elapsed());
     }
 }

@@ -10,7 +10,7 @@ use crate::geom::{self, Pt};
 /// Longest straight piece of an arc track, mm.
 const ARC_STEP: f64 = 0.1;
 /// Points closer than this are the same place.
-const SAME: f64 = 1e-3;
+pub const SAME: f64 = 1e-3;
 
 /// Straight piece of a track.
 struct Piece {
