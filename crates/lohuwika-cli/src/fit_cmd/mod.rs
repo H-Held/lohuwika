@@ -15,7 +15,7 @@ use lohuwika_math::vector_fit::{self, Model, Pole, Sample};
 
 use crate::csv::format_g10;
 use crate::pdf_report::Failure;
-use crate::{usage_error, EXIT_INPUT, EXIT_OK};
+use crate::{outputs, usage_error, EXIT_INPUT, EXIT_OK};
 use netlist::{Form, Kind};
 
 const ORDER_MAX: usize = 100;
@@ -111,9 +111,9 @@ pub(crate) fn fit_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
 
 fn rational(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Result<(), Failure> {
     // Before anything is written.
-    let real = |p: &str| std::fs::canonicalize(p).ok();
     if let Some(output) = &o.output {
-        if real(output).is_some() && real(output) == real(&o.input) {
+        let input = Path::new(&o.input);
+        if input.is_file() && outputs::same_file(Path::new(output), input) {
             return Err(Failure::code(
                 "E1133",
                 format!("fit: output '{output}' is the input file"),

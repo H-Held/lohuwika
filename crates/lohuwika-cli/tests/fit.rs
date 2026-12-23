@@ -470,6 +470,24 @@ fn output_equal_to_the_input_is_refused() {
     assert!(model.starts_with("* ") && model.ends_with("\n.ends z\n"));
 }
 
+/// A hard link is the input under another name; without an input file the text is another one.
+#[cfg(unix)]
+#[test]
+fn output_that_is_a_hard_link_to_the_input_is_refused() {
+    let mut dir = Scratch::new();
+    let text = cartesian(&sweep(10.0, 1e6, 30), capacitor);
+    let file = dir.write("z.csv", &text);
+    let link = dir.path("link.cir").to_string_lossy().into_owned();
+    std::fs::hard_link(&file, &link).expect("link");
+    let r = fit(&file, 1, &["-o", &link]);
+    let want = format!("error E1133: fit: output '{link}' is the input file\n");
+    assert_eq!((r.code, r.err), (1, want));
+    assert_eq!(std::fs::read_to_string(&file).expect("input"), text);
+    let none = dir.path("none.csv").to_string_lossy().into_owned();
+    let r = fit(&none, 1, &["-o", &none]);
+    assert!(r.code == 1 && r.err.contains("cannot read"), "{}", r.err);
+}
+
 #[test]
 fn files_that_cannot_be_read_or_written() {
     let mut dir = Scratch::new();
