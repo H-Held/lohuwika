@@ -47,6 +47,18 @@ pub struct DcSweep {
 }
 
 impl DcSweep {
+    /// Column names of the axes: their names. A parameter with the name of the other axis is
+    /// `param(<name>)` (LoHuWiKa#262).
+    #[must_use]
+    pub fn columns(&self) -> Vec<String> {
+        let same = matches!(self.axes.as_slice(), [a, b] if a.name == b.name);
+        let column = |a: &DcAxis| match a.target {
+            DcTarget::Param if same => format!("param({})", a.name),
+            _ => a.name.clone(),
+        };
+        self.axes.iter().map(column).collect()
+    }
+
     /// Values of all points in run order, one per axis: the first axis runs once for each value
     /// of the second.
     pub fn points(&self) -> impl Iterator<Item = Vec<f64>> + '_ {
@@ -110,7 +122,7 @@ impl Importer<'_> {
         if axes.is_empty() {
             return fail(&d.loc, SYNTAX);
         }
-        if axes.len() == 2 && axes[0].0 == axes[1].0 {
+        if axes.len() == 2 && (&axes[0].0, axes[0].1) == (&axes[1].0, axes[1].1) {
             return fail(&d.loc, format!(".dc: {} given twice", axes[0].0));
         }
         if total.is_nan() || total > MAX_DC_POINTS as f64 {

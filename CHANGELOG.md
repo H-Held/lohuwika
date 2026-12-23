@@ -289,6 +289,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `.dc param`: the bounds of `.check` use the parameter value of the netlist, not the last one of the sweep;
+  a source and a parameter with the same name can be swept together, column `param(<name>)`
+  ([docs/api/dc-sweep.md](docs/api/dc-sweep.md), LoHuWiKa#262). (Z)
 - Limits of library parts: a limit of 0 has a tolerance for the leakage of the solver; a curve with
   `extrapolation = "error"` in a branch of `c ? a : b` counts only while the branch is used; `.dc` reports a
   curve used outside of its data with E1470 ([docs/api/ratings.md](docs/api/ratings.md), LoHuWiKa#260). (Z)
