@@ -4,7 +4,7 @@ format_version = "0.2"
 [part]
 id = "generic_power_monitor_20bit_spi"
 name = "20-bit power monitor with SPI"
-version = "0.1.0"
+version = "0.1.1"
 category = "sensor/power_monitor"
 description = """
 Measures the voltage across a shunt resistor and the bus voltage with a
@@ -94,7 +94,6 @@ role = "output"
 driver = "tristate"
 description = "SPI data output, high impedance while cs is high"
 abs_min_voltage = "-0.3 V"
-abs_max_current = "10 mA"
 
 [[pins]]
 name = "alert"
@@ -102,7 +101,6 @@ role = "output"
 driver = "open_drain"
 description = "Alert, active low after reset; needs a pull-up resistor"
 abs_min_voltage = "-0.3 V"
-abs_max_current = "10 mA"
 
 [[parameters]]
 name = "i_q"
@@ -177,6 +175,23 @@ effect = "damage"
 value = "max(max(V(sclk, gnd), V(sdi, gnd)), max(V(sdo, gnd), V(alert, gnd))) - V(vs, gnd)"
 unit = "V"
 max = "0.3 V"
+
+# A peak that only charges or empties the capacitance of the bus does no harm (LoHuWiKa#297).
+[[limits]]
+name = "sdo_current"
+effect = "damage"
+value = "abs(I(sdo))"
+unit = "A"
+max = "10 mA"
+min_time = "1 us"
+
+[[limits]]
+name = "alert_current"
+effect = "damage"
+value = "abs(I(alert))"
+unit = "A"
+max = "10 mA"
+min_time = "1 us"
 
 [registers]
 model = "power_monitor_20bit"

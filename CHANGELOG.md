@@ -399,6 +399,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika-libcheck`: braces around a key that is always an expression, as in `expr = "{V(a, b) / 1k}"`, are the error
   E0080 with file, line and column. Before, the check accepted them and `lohuwika` stopped with E0209 "operand expected"
   ([library/SPEC.md](library/SPEC.md#51-value-forms), LoHuWiKa#295). (Z)
+- `generic_power_monitor_20bit_spi`: the capacitance of the bus at `sdo` or `alert` no longer ends the run with E1470.
+  The 10 mA limits count only from 1 µs on (LoHuWiKa#297). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)
