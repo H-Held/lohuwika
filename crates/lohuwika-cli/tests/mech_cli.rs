@@ -278,3 +278,89 @@ fn help_names_mech() {
         .out
         .contains("--modes <n>           number of modes, 1..100 (default 6)"));
 }
+
+/// Folder with a board, a config and an empty folder `q`.
+fn with_config(name: &str) -> (Dir, String) {
+    let d = Dir::new(name);
+    let b = d.write("b.kicad_pcb", &board(false, &four_holes()));
+    fs::create_dir_all(d.0.join("q")).expect("folder");
+    (d, b)
+}
+
+const CONFIG: &str = "[mech]\nelement_mm = 10.0\n";
+
+/// `mech modal <args>` is refused with exactly `text`; `<dir>` stands for the folder.
+fn refused(d: &Dir, args: &[&str], text: &str) {
+    let mut call = vec!["mech", "modal"];
+    call.extend(args);
+    let r = cli(&call);
+    let dir = d.0.to_string_lossy().replace('\\', "/");
+    let err = r.err.replace('\\', "/").replace(&dir, "<dir>");
+    let want = format!("lohuwika: error: {text}\nRun 'lohuwika --help' for usage.\n");
+    assert_eq!((r.code, r.out.as_str(), err), (2, "", want), "{args:?}");
+}
+
+/// LoHuWiKa#320 C1: no image replaces an input, with every spelling of its path.
+#[test]
+fn an_image_never_replaces_the_config_or_the_board() {
+    let (d, b) = with_config("320-config");
+    let config = d.write("q/mode_01.png", CONFIG);
+    let q = d.file("q");
+    let run = |dir: &str, shown: &str| {
+        let args = [&b, "--modes", "1", "--config", &config, "--png-dir", dir];
+        let text = format!("--png-dir: '<dir>/{shown}/mode_01.png' is the config file");
+        refused(&d, &args, &text);
+        assert_eq!(fs::read_to_string(&config).expect("config"), CONFIG);
+        assert_eq!(fs::read_dir(&q).expect("folder").count(), 1);
+    };
+    run(&q, "q");
+    run(&d.file("q/../q"), "q/../q");
+    // `new` would be made first.
+    run(&d.file("new/../q"), "new/../q");
+    assert!(!d.0.join("new").exists());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("q", d.0.join("link")).expect("link");
+        run(&d.file("link"), "link");
+    }
+    // Not the first image, and the board.
+    let two = d.write("q/mode_02.png", &board(false, &four_holes()));
+    let args = [&two, "--modes", "2", "--png-dir", &q];
+    let text = "--png-dir: '<dir>/q/mode_02.png' is the board";
+    refused(&d, &args, text);
+    assert_eq!(fs::read_to_string(&config).expect("config"), CONFIG);
+    // One mode makes no second image.
+    fs::remove_file(&config).expect("remove");
+    let r = cli(&["mech", "modal", &two, "--modes", "1", "--png-dir", &q]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let kept = fs::read_to_string(&two).expect("board");
+    assert_eq!(kept, board(false, &four_holes()));
+}
+
+/// LoHuWiKa#320 C1: also when the folder of both is not there yet.
+#[test]
+fn an_image_and_the_json_are_two_files() {
+    let (d, b) = with_config("320-json");
+    for (dir, there) in [("q", true), ("p", false), ("p/deep", false)] {
+        let (json, png) = (d.file(&format!("{dir}/mode_01.png")), d.file(dir));
+        let args = [&b, "--modes", "1", "--json", &json, "--png-dir", &png];
+        let text = format!("--json and --png-dir write the same file '<dir>/{dir}/mode_01.png'");
+        refused(&d, &args, &text);
+        assert_eq!(d.0.join(dir).exists(), there, "{dir}");
+        assert!(!d.0.join(dir).join("mode_01.png").exists(), "{dir}");
+    }
+    // C2: another name in the same new folder, twice.
+    let (json, png) = (d.file("p/m.json"), d.file("p"));
+    for _ in 0..2 {
+        let args = ["--modes", "1", "--json", &json, "--png-dir", &png];
+        let mut call = vec!["mech", "modal", &b];
+        call.extend(args);
+        let r = cli(&call);
+        assert_eq!(r.code, 0, "{}", r.err);
+        let v: Value =
+            serde_json::from_str(&fs::read_to_string(&json).expect("json")).expect("JSON");
+        assert_eq!(v["modes"][0]["png"], "mode_01.png");
+        let image = fs::read(d.0.join("p/mode_01.png")).expect("png");
+        assert!(image.starts_with(b"\x89PNG"));
+    }
+}

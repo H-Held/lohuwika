@@ -133,7 +133,12 @@ most 800 pixels.
 |---|---|
 | 0 | run ok (notices are not errors) |
 | 1 | board, config, mesh, solver or output error |
-| 2 | `--modes` out of range (E1331) or invalid command line |
+| 2 | `--modes` out of range (E1331), invalid command line, or an output that is an input or another output |
+
+The board, the config and the JSON are never replaced by an image, nor the board and the config by the JSON.
+All images of `--modes` count. The call then writes nothing
+([more on this check](transient.md#files-that-are-never-replaced)). Examples:
+`--png-dir: 'q/mode_01.png' is the config file`, `--json and --png-dir write the same file 'p/mode_01.png'`.
 
 Errors go to standard error, one line, exact text. Board read errors are the
 ones of `layout` (E0700, E0701).
