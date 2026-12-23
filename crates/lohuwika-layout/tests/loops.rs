@@ -394,8 +394,8 @@ fn a_way_that_crosses_itself_in_a_corner() {
     let warning = value!(["loop 'x' crosses itself; check pad order"]);
     let too_large = ["loop 'x' area 50.0000 mm² exceeds 20 mm²"];
     for (name, pads) in [
-        ("pad", &["P1.1", "P2.1", "P3.1", "P4.1", "P5.1"][..]),
-        ("corner", &["P1.1", "P3.1", "P4.1", "P5.1"]),
+        ("cross-pad", &["P1.1", "P2.1", "P3.1", "P4.1", "P5.1"][..]),
+        ("cross-corner", &["P1.1", "P3.1", "P4.1", "P5.1"]),
     ] {
         let v = answer(name, &eight, &entry("x", pads, limit));
         let r = &v["results"][0];
@@ -413,8 +413,8 @@ fn a_way_that_crosses_itself_in_a_corner() {
     let back = board(&[(1, 2), (1, 4), (4, 3), (3, 1)]);
     let there_and_back = ["P1.1", "P2.1", "P1.1", "P4.1", "P3.1"];
     for (name, board, pads) in [
-        ("touch", touch, &pads[..]),
-        ("back", back, &there_and_back[..]),
+        ("cross-touch", touch, &pads[..]),
+        ("cross-back", back, &there_and_back[..]),
     ] {
         let v = answer(name, &board, &entry("x", pads, ""));
         for way in ["placement", "routed"] {
