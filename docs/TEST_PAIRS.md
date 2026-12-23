@@ -260,8 +260,14 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `power_pins`, `caps`, `shared` of `[[decoupling]]` | `layout/reference_layout::c1_one_row_per_pin_of_the_list` `layout/reference_layout::a_shared_list_gives_the_nearest_capacitor` | `layout/reference_layout::c14_wrong_config_entries` |
 | `[registers]` of a library part | `cli/power_monitor::c8_energy_and_charge_of_one_second` | `cli/power_monitor::c4_shunt_voltage_beyond_the_range` |
 | `[registers.spi]` of a library part | `cli/power_monitor_spi::c3_c4_device_id_over_spi` | `libcheck/registers::errors_of_spi_and_alert` |
+| `[registers.i2c]` of a library part | `cli/power_monitor_i2c::c11_acknowledge_and_bytes_of_the_right_address` | `libcheck/registers::errors_of_i2c` |
 | `[registers.alert]` of a library part | `cli/power_monitor_spi::alert_falls_at_the_end_of_the_conversion` | `libcheck/registers::errors_of_spi_and_alert` |
 | SPI frames of the power monitor | `cli/power_monitor_spi::c5_current_of_the_example` | `cli/power_monitor_spi::c6_frame_cut_after_12_clocks` |
+| I²C transfers of the power monitor | `cli/power_monitor_i2c::c6_current_with_shunt_cal` | `cli/power_monitor_i2c::c12_no_acknowledge_for_another_address` |
+| I²C address pins | `cli/power_monitor_i2c::address_pins_at_gnd_vs_sda_and_scl` | `cli/power_monitor_i2c::two_monitors_on_one_bus` |
+| notice about the I²C timing | `cli/power_monitor_i2c::c13_hold_time_violated` | `cli/power_monitor_i2c::clock_of_1_mhz_needs_fast_plus` |
+| I²C clock without corners | `cli/power_monitor_i2c::clocks_without_corners` | `cli/power_monitor_i2c::notice_for_a_clock_that_is_too_fast_to_follow` |
+| pin ALERT of the part with I²C | `cli/power_monitor_i2c::c14_c15_alert_of_the_bus_limit` | `cli/power_monitor_i2c::alert_latch_polarity_and_conversion_ready` |
 | SPI clock and CS without corners | `cli/spi_clock_sources::t279_c1_frequencies_steps_and_phases` | `cli/spi_clock_sources::t279_c2_notice_for_a_source_that_is_too_fast` |
 | notice about the SPI clock | `cli/power_monitor_spi::c7_clock_above_the_maximum` | `cli/power_monitor_spi::the_notice_also_comes_without_rows_with_steps_and_in_tests` |
 | pin limits `abs_max_voltage`, `abs_min_voltage`, `abs_max_current` | `cli/part_limits::c8_c9_the_pin_limits_of_the_ldo_are_checked` | `cli/part_limits::the_pin_current_of_the_led_is_checked` |

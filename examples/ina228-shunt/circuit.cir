@@ -1,0 +1,27 @@
+* LoHuWiKa example: 10 A through 0.5 mOhm on a 12 V bus, read over I2C
+Vbus bus 0 12
+Vs vs 0 3.3
+Rshunt bus load 0.5m
+Iload load 0 10
+* Address pins at GND: address 40h
+XU1 bus load bus vs 0 sda scl alert 0 0 generic_power_monitor_20bit_i2c
+Ralert vs alert 10k
+Rsda vs sda 2.2k
+Rscl vs scl 2.2k
+* I2C master: writes SHUNT_CAL at 0.1 ms, reads CURRENT at 10, 20 and 30 ms
+.include i2c_master.inc
+* Its open-drain outputs: a line is low while the control voltage is 1 V
+Ssda sda 0 psda 0 drain
+Sscl scl 0 pscl 0 drain
+.model drain sw(ron=20 roff=1g vt=0.5 vh=0.1)
+* Receiver: the average of v(bits) over one read is the current, 1 V is 1 A
+Bbits bits 0 V={v(sda) > 1.65 ? v(weight) : 0}
+.tran 1u 31m 0 100u
+.save v(sda) v(scl) v(alert)
+.meas tran i_10ms avg v(bits) from=10m to=10.2m
+.meas tran i_20ms avg v(bits) from=20m to=20.2m
+.meas tran i_30ms avg v(bits) from=30m to=30.2m
+.check i_10ms min=9.95 max=10.05
+.check i_20ms min=9.95 max=10.05
+.check i_30ms min=9.95 max=10.05
+.end

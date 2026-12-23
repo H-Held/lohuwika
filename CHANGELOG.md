@@ -35,6 +35,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Library part `generic_wind_turbine`: rotor with power coefficient over tip speed ratio, inertia, gear, generator with DC
   output, drive `wind_speed`, features `rectifier` and `power_limit`
   ([docs/parts/wind-turbine.md](docs/parts/wind-turbine.md), LoHuWiKa#237). (Y)
+- Power monitor with I²C `generic_power_monitor_20bit_i2c` (compatible with INA228): the part decodes
+  transfers from the voltages at SDA and SCL, takes its address from A0 and A1, has the pin ALERT, and
+  ignores a transfer that breaks the bus timing, with the notice `I2C timing violation`. Example
+  `ina228-shunt`. New in the part format: `[registers.i2c]`. New in the crates:
+  `lohuwika_core::power_monitor::i2c`, `Circuit::power_monitor_i2c`
+  ([docs/api/power-monitor.md](docs/api/power-monitor.md#i2c), LoHuWiKa#238). (Y)
 - Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
   `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
   (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`

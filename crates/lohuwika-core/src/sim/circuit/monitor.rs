@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 //! Power monitors of a circuit (LoHuWiKa#098): the registers of [`crate::power_monitor`] at nodes,
-//! and the pins of SPI and ALERT (LoHuWiKa#099).
+//! and the pins of SPI, ALERT (LoHuWiKa#099) and I²C (LoHuWiKa#238).
 //!
 //! The outputs are switches of the circuit whose state only this module changes. A change takes
 //! effect at the end of the step that reaches its cause, as for a voltage switch.
+
+mod i2c;
+
+pub use i2c::I2cPins;
 
 use super::describe::format_g;
 use super::pulses::{self, Source, Watch};
@@ -40,13 +44,54 @@ pub struct SpiPins<'a> {
     pub ohms: f64,
 }
 
+/// Input levels of a bus: highest voltage of a 0 and lowest one of a 1. Between both an input
+/// keeps its level.
+#[derive(Debug, Clone, Copy)]
+struct Levels {
+    low: f64,
+    high: f64,
+}
+
+impl Levels {
+    fn new(low: f64, high: f64, bus: &str) -> Result<Self> {
+        if !(low.is_finite() && high.is_finite() && low < high) {
+            return invalid(format!(
+                "{bus} input levels must be finite, the low one below the high one"
+            ));
+        }
+        Ok(Self { low, high })
+    }
+
+    /// Level at the first point.
+    fn start(self, v: f64) -> bool {
+        v > 0.5 * (self.low + self.high)
+    }
+
+    /// Level of an input that had the level `was`.
+    fn next(self, was: bool, v: f64) -> bool {
+        if was {
+            v >= self.low
+        } else {
+            v > self.high
+        }
+    }
+
+    /// Part of the way from `v0` to `v1` where an input of the level `was` changes.
+    fn crossing(self, was: bool, v0: f64, v1: f64) -> f64 {
+        let limit = if was { self.low } else { self.high };
+        if v1 == v0 {
+            return 1.0;
+        }
+        ((limit - v0) / (v1 - v0)).clamp(0.0, 1.0)
+    }
+}
+
 /// [`SpiPins`] in a circuit.
 #[derive(Debug, Clone)]
 pub(crate) struct SpiAt {
     /// CS, SCLK, SDI.
     inputs: [usize; 3],
-    low: f64,
-    high: f64,
+    levels: Levels,
     max_clock: f64,
     /// Devices: switches from SDO to the supply and to GND.
     drivers: [usize; 2],
@@ -66,22 +111,68 @@ pub(crate) struct Interface {
     too_fast: bool,
     /// The notice about pulses that can be missed was given.
     lost: bool,
+    /// I²C, only of a monitor with these pins.
+    i2c: Option<i2c::State>,
 }
 
-/// Sources without corners at CS and at SCLK of one power monitor (LoHuWiKa#279).
+/// Sources without corners at CS and SCLK, or at SCL and SDA, of one power monitor
+/// (LoHuWiKa#279).
 pub(super) type BusSources = [Vec<Source>; 2];
 
 /// [`BusSources`] of all monitors.
 pub(super) fn bus_sources(c: &Circuit) -> Vec<BusSources> {
-    let of = |at: &MonitorAt| match &at.spi {
-        Some(spi) => [0, 1].map(|k| pulses::sources(c, spi.inputs[k], at.nodes[3])),
-        None => BusSources::default(),
+    let of = |at: &MonitorAt| {
+        let inputs = match (&at.spi, &at.i2c) {
+            (Some(spi), _) => [spi.inputs[0], spi.inputs[1]],
+            (None, Some(i2c)) => [i2c.inputs[0], i2c.inputs[1]],
+            (None, None) => return BusSources::default(),
+        };
+        inputs.map(|n| pulses::sources(c, n, at.nodes[3]))
     };
     c.monitors.iter().map(of).collect()
 }
 
-/// Longest step from the point (`t`, solution `x`) that hides no pulse at CS, or at SCLK of a
-/// selected monitor; infinity: a step of the length `window` hides none.
+/// What [`pulse_step`] has to know of a bus.
+struct Watched {
+    bus: &'static str,
+    /// Name of a pin, and the time between two looks at its sources.
+    pins: [(&'static str, f64); 2],
+    /// Pins that count now.
+    count: usize,
+    max_clock: f64,
+    levels: Levels,
+}
+
+impl MonitorAt {
+    fn watched(&self, interface: &Interface) -> Option<Watched> {
+        if let Some(spi) = &self.spi {
+            let selected = interface.slave.selected();
+            let period = 1.0 / spi.max_clock;
+            // CS stays low for at least 24 clocks.
+            let spacing = if selected { 0.125 } else { 4.0 } * period;
+            return Some(Watched {
+                bus: "SPI",
+                pins: [("CS", spacing), ("SCLK", spacing)],
+                count: 1 + usize::from(selected),
+                max_clock: spi.max_clock,
+                levels: spi.levels,
+            });
+        }
+        let i2c = self.i2c.as_ref()?;
+        // Four looks in the shortest pulse, as for a clock with SPI.
+        let [scl, sda] = i2c.timing.shortest().map(|pulse| 0.25 * pulse);
+        Some(Watched {
+            bus: "I2C",
+            pins: [("SCL", scl), ("SDA", sda)],
+            count: 2,
+            max_clock: i2c.timing.max_clock,
+            levels: i2c.levels,
+        })
+    }
+}
+
+/// Longest step from the point (`t`, solution `x`) that hides no pulse at CS, at SCLK of a
+/// selected monitor, or at SCL and SDA; infinity: a step of the length `window` hides none.
 pub(super) fn pulse_step(
     c: &Circuit,
     (interfaces, sources): (&mut [Interface], &[BusSources]),
@@ -93,30 +184,26 @@ pub(super) fn pulse_step(
     let mut step = f64::INFINITY;
     let all = c.monitors.iter().zip(interfaces).zip(sources);
     for ((at, interface), sources) in all {
-        let Some(spi) = &at.spi else { continue };
-        let selected = interface.slave.selected();
-        let period = 1.0 / spi.max_clock;
-        let watch = Watch {
-            window,
-            // CS stays low for at least 24 clocks.
-            spacing: if selected { 0.125 } else { 4.0 } * period,
-            swing: spi.high - spi.low,
-            shortest: 0.25 * period,
+        let Some(watched) = at.watched(interface) else {
+            continue;
         };
-        for (pin, sources) in ["CS", "SCLK"]
-            .iter()
-            .zip(sources)
-            .take(1 + usize::from(selected))
-        {
+        for (&(pin, spacing), sources) in watched.pins.iter().zip(sources).take(watched.count) {
+            let watch = Watch {
+                window,
+                spacing,
+                swing: watched.levels.high - watched.levels.low,
+                shortest: 0.25 / watched.max_clock,
+            };
             for source in sources {
                 let demand = source.demand(c, ctl, (t, x), &watch);
                 step = step.min(demand.step);
                 if demand.lost && !std::mem::replace(&mut interface.lost, true) {
                     notices.push(format!(
-                        "{}: SPI pulses can be missed: a source at {pin} changes faster than {} Hz \
+                        "{}: {} pulses can be missed: a source at {pin} changes faster than {} Hz \
                          at {} s",
                         at.name,
-                        format_g(2.0 * spi.max_clock, 4),
+                        watched.bus,
+                        format_g(2.0 * watched.max_clock, 4),
                         format_g(t, 6)
                     ));
                 }
@@ -131,25 +218,15 @@ pub(super) fn pulse_step(
     }
 }
 
-/// Level of an input that had the level `was`.
-fn level(was: bool, v: f64, at: &SpiAt) -> bool {
-    if was {
-        v >= at.low
-    } else {
-        v > at.high
-    }
-}
-
-/// Part of the way from `v0` to `v1` where an input of the level `was` changes.
-fn crossing(was: bool, v0: f64, v1: f64, at: &SpiAt) -> f64 {
-    let limit = if was { at.low } else { at.high };
-    if v1 == v0 {
-        return 1.0;
-    }
-    ((limit - v0) / (v1 - v0)).clamp(0.0, 1.0)
-}
-
 impl Interface {
+    /// Bus side of `at` before the run.
+    pub(super) fn new(at: &MonitorAt) -> Self {
+        Self {
+            i2c: at.i2c.as_ref().map(i2c::State::new),
+            ..Self::default()
+        }
+    }
+
     /// The accepted point at `t` with the solution `x`. Returns a notice.
     fn input(
         &mut self,
@@ -162,12 +239,12 @@ impl Interface {
         let (t0, v0) = std::mem::replace(&mut self.last, (t, v));
         let Some(was) = self.levels else {
             // CS may be low from the start on: section 6.6, note 1.
-            let now = v.map(|v| v > 0.5 * (at.low + at.high));
+            let now = v.map(|v| at.levels.start(v));
             self.levels = Some(now);
             self.slave.select(!now[0]);
             return None;
         };
-        let now = [0, 1, 2].map(|k| level(was[k], v[k], at));
+        let now = [0, 1, 2].map(|k| at.levels.next(was[k], v[k]));
         self.levels = Some(now);
         if now[0] != was[0] {
             self.slave.select(!now[0]);
@@ -181,7 +258,7 @@ impl Interface {
             return None;
         }
         self.slave.rise();
-        let edge = t0 + crossing(false, v0[1], v[1], at) * (t - t0);
+        let edge = t0 + at.levels.crossing(false, v0[1], v[1]) * (t - t0);
         let clock = 1.0 / (edge - self.rise.replace(edge)?);
         if self.too_fast || clock <= at.max_clock * (1.0 + CLOCK_ROUNDING) {
             return None;
@@ -220,6 +297,10 @@ pub(super) fn serve(
             set(spi.drivers[0], sdo == Some(true));
             set(spi.drivers[1], sdo == Some(false));
         }
+        if let (Some(i2c), Some(state)) = (&at.i2c, &mut interface.i2c) {
+            state.input((&at.name, at.nodes[3], i2c), monitor, (t, x), notices);
+            set(i2c.driver, state.slave.pulls_low());
+        }
         if let Some(switch) = at.alert {
             set(switch, monitor.alert_pulls_low());
         }
@@ -227,7 +308,7 @@ pub(super) fn serve(
     changed
 }
 
-/// Earliest time in a step where CS, or SCLK of a selected monitor, changes its level;
+/// Earliest time in a step where CS, SCLK of a selected monitor, SCL or SDA changes its level;
 /// infinity if none. `before` and `after`: time and solution at its ends.
 pub(super) fn first_edge(
     circuit: &Circuit,
@@ -237,27 +318,41 @@ pub(super) fn first_edge(
 ) -> f64 {
     let mut first = f64::INFINITY;
     for (at, interface) in circuit.monitors.iter().zip(interfaces) {
-        let (Some(spi), Some(levels)) = (&at.spi, interface.levels) else {
-            continue;
-        };
-        for k in 0..=usize::from(interface.slave.selected()) {
-            let [v0, v1] =
-                [before, after].map(|(_, x)| v_at(x, spi.inputs[k]) - v_at(x, at.nodes[3]));
-            if level(levels[k], v1, spi) != levels[k] {
-                let part = crossing(levels[k], v0, v1, spi);
+        let mut look = |input: usize, was: bool, levels: Levels| {
+            let [v0, v1] = [before, after].map(|(_, x)| v_at(x, input) - v_at(x, at.nodes[3]));
+            if levels.next(was, v1) != was {
+                let part = levels.crossing(was, v0, v1);
                 first = first.min(before.0 + part * (after.0 - before.0));
+            }
+        };
+        if let (Some(spi), Some(was)) = (&at.spi, interface.levels) {
+            for k in 0..=usize::from(interface.slave.selected()) {
+                look(spi.inputs[k], was[k], spi.levels);
+            }
+        }
+        let was = interface.i2c.as_ref().and_then(|i| i.levels);
+        if let (Some(i2c), Some(was)) = (&at.i2c, was) {
+            for k in 0..2 {
+                look(i2c.inputs[k], was[k], i2c.levels);
             }
         }
     }
     first
 }
 
-/// Next time after `t` at which the pin ALERT of a monitor can change: a conversion ends.
-pub(super) fn next_alert(circuit: &Circuit, monitors: &[PowerMonitor], t: f64) -> f64 {
+/// Next time after `t` at which an output of a monitor can change without an edge: a conversion
+/// ends (ALERT), or the delay of SDA is over.
+pub(super) fn next_output(
+    circuit: &Circuit,
+    (monitors, interfaces): (&[PowerMonitor], &[Interface]),
+    t: f64,
+) -> f64 {
     let with_pin = circuit.monitors.iter().zip(monitors);
     let ends = with_pin
         .filter(|(at, _)| at.alert.is_some())
         .filter_map(|(_, m)| m.next_conversion_end());
+    let buses = interfaces.iter().filter_map(|i| i.i2c.as_ref());
+    let ends = ends.chain(buses.filter_map(|i| i.slave.next_change()));
     // Just after the end: a point before it does not finish the conversion.
     ends.map(|end| end.max(t) + 1e-15 + t.abs() * 1e-12)
         .fold(f64::INFINITY, f64::min)
@@ -280,8 +375,21 @@ pub(crate) struct MonitorAt {
     pub nodes: [usize; 4],
     pub ids: [u16; 2],
     pub spi: Option<SpiAt>,
+    pub i2c: Option<i2c::I2cAt>,
     /// Device: switch from ALERT to GND.
     pub alert: Option<usize>,
+}
+
+impl MonitorAt {
+    /// Error if the monitor has a bus: one is enough for a chip.
+    fn no_bus(&self) -> Result<()> {
+        let bus = match (&self.spi, &self.i2c) {
+            (Some(_), _) => "SPI",
+            (None, Some(_)) => "I2C",
+            (None, None) => return Ok(()),
+        };
+        invalid(format!("power monitor '{}' has {bus} already", self.name))
+    }
 }
 
 impl Circuit {
@@ -322,6 +430,7 @@ impl Circuit {
             nodes,
             ids,
             spi: None,
+            i2c: None,
             alert: None,
         });
         Ok(())
@@ -352,16 +461,12 @@ impl Circuit {
     /// ```
     ///
     /// # Errors
-    /// No power monitor `name`, it has SPI already, `low` not below `high`, or a clock or
+    /// No power monitor `name`, it has a bus already, `low` not below `high`, or a clock or
     /// resistance that is not positive and finite.
     pub fn power_monitor_spi(&mut self, name: &str, pins: &SpiPins<'_>) -> Result<()> {
         let k = self.monitor_index(name)?;
-        if self.monitors[k].spi.is_some() {
-            return invalid(format!("power monitor '{name}' has SPI already"));
-        }
-        if !(pins.low.is_finite() && pins.high.is_finite() && pins.low < pins.high) {
-            return invalid("SPI input levels must be finite, the low one below the high one");
-        }
+        self.monitors[k].no_bus()?;
+        let levels = Levels::new(pins.low, pins.high, "SPI")?;
         if !(positive(pins.max_clock) && positive(pins.ohms)) {
             return invalid("SPI clock and output resistance must be positive and finite");
         }
@@ -373,8 +478,7 @@ impl Circuit {
         ];
         self.monitors[k].spi = Some(SpiAt {
             inputs,
-            low: pins.low,
-            high: pins.high,
+            levels,
             max_clock: pins.max_clock,
             drivers,
         });

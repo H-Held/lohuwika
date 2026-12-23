@@ -1649,7 +1649,7 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
             .iter()
             .map(|m| PowerMonitor::new(m.ids[0], m.ids[1]))
             .collect(),
-        interfaces: vec![monitor::Interface::default(); c.monitors.len()],
+        interfaces: c.monitors.iter().map(monitor::Interface::new).collect(),
         bus_sources: monitor::bus_sources(c),
     };
     let result = SimResult {
@@ -2488,8 +2488,8 @@ impl<'a> Run<'a> {
                 limit = smin(limit, kink - state.t);
                 past_step = smin(past_step, third - state.t);
             }
-            let alert = monitor::next_alert(c, &engine.monitors, state.t);
-            past_step = smin(past_step, alert - state.t);
+            let output = monitor::next_output(c, (&engine.monitors, &engine.interfaces), state.t);
+            past_step = smin(past_step, output - state.t);
             for &due in &state.pending {
                 if due > state.t {
                     limit = smin(limit, due - state.t);

@@ -209,6 +209,7 @@
         "manufacturer_id": { "type": "integer", "minimum": 0, "maximum": 65535 },
         "device_id": { "type": "integer", "minimum": 0, "maximum": 65535 },
         "spi": { "$ref": "#/$defs/registers_spi" },
+        "i2c": { "$ref": "#/$defs/registers_i2c" },
         "alert": { "$ref": "#/$defs/registers_alert" }
       }
     },
@@ -224,6 +225,31 @@
         "v_high": { "$ref": "#/$defs/value" },
         "f_max": { "$ref": "#/$defs/value" },
         "r_out": { "$ref": "#/$defs/value" }
+      }
+    },
+    "registers_i2c": {
+      "description": "I2C slave that reads and writes the registers (SPEC 9.6).",
+      "type": "object",
+      "required": [
+        "nodes", "v_low", "v_high", "f_max", "t_low", "t_high", "t_hd_sta", "t_su_sta",
+        "t_su_sto", "t_buf", "t_hd_dat", "t_su_dat", "t_out", "r_on"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "nodes": { "type": "array", "items": { "type": "string" }, "minItems": 4, "maxItems": 4 },
+        "v_low": { "$ref": "#/$defs/value" },
+        "v_high": { "$ref": "#/$defs/value" },
+        "f_max": { "$ref": "#/$defs/value" },
+        "t_low": { "$ref": "#/$defs/value" },
+        "t_high": { "$ref": "#/$defs/value" },
+        "t_hd_sta": { "$ref": "#/$defs/value" },
+        "t_su_sta": { "$ref": "#/$defs/value" },
+        "t_su_sto": { "$ref": "#/$defs/value" },
+        "t_buf": { "$ref": "#/$defs/value" },
+        "t_hd_dat": { "$ref": "#/$defs/value" },
+        "t_su_dat": { "$ref": "#/$defs/value" },
+        "t_out": { "$ref": "#/$defs/value" },
+        "r_on": { "$ref": "#/$defs/value" }
       }
     },
     "registers_alert": {

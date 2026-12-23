@@ -1,0 +1,542 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_power_monitor_20bit_i2c"
+name = "20-bit power monitor with I2C"
+version = "0.1.0"
+category = "sensor/power_monitor"
+description = """
+Measures the voltage across a shunt resistor and the bus voltage with a
+20-bit converter and calculates current, power, energy and charge. Conversion
+times, averaging, all registers and flags work as in the chip. The registers
+are read and written over I2C in standard and fast mode, decoded from the pin
+voltages; a0 and a1 at gnd, vs, sda or scl give one of 16 addresses. The
+open-drain pin alert shows limits and finished conversions. A transfer that
+breaks the bus timing is ignored, with a notice. Not modelled: high-speed
+mode, the SMBus alert response, spike filters, noise, offset and gain errors,
+start-up time, the lower supply current in shutdown, reset by a low supply
+voltage."""
+compatible = ["INA228"]
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "datasheet"
+tags = ["current", "voltage", "power", "energy", "charge", "shunt", "monitor", "i2c"]
+
+[part.source]
+kind = "datasheet"
+title = "INA228 85-V, 20-Bit, Ultra-Precise Power/Energy/Charge Monitor With I2C Interface"
+vendor = "Texas Instruments"
+document_id = "SLYS021A"
+revision = "A, May 2022"
+section = "5, 6.1, 6.3, 6.5, 6.6, 7.3, 7.5, 7.6, 8.1"
+url = "https://www.ti.com/lit/ds/symlink/ina228.pdf"
+notes = """
+Shunt voltage above the range: VSHUNT stays at full scale and DIAG_ALRT sets
+SHNTOL (bit 6), because full scale is above the largest limit in SOVL
+(7FFFh, 16 LSB of VSHUNT each). Below the range no flag is set: the lowest
+SUVL is exactly full scale.
+The data sheet gives 1.2 V as the lowest high level and 0.4 V as the highest
+low level; between both an input keeps its level (assumed). The pins a0 and a1
+have the same levels (assumed). Assumed values, inside of the limits of the
+data sheet: r_sda, r_alert, r_in, and the delay of sda after scl fell.
+The data sheet has no fast-mode plus. The parameter fast_plus takes the times
+of the I2C bus specification UM10204 for it, for buses with 1 MHz."""
+
+[[pins]]
+name = "inp"
+role = "analog"
+description = "IN+, supply side of the shunt"
+abs_max_voltage = "85 V"
+abs_min_voltage = "-0.3 V"
+
+[[pins]]
+name = "inn"
+role = "analog"
+description = "IN-, load side of the shunt"
+abs_max_voltage = "85 V"
+abs_min_voltage = "-0.3 V"
+
+[[pins]]
+name = "vbus"
+role = "analog"
+description = "Bus voltage"
+abs_max_voltage = "85 V"
+abs_min_voltage = "-0.3 V"
+
+[[pins]]
+name = "vs"
+role = "power"
+reference = "gnd"
+description = "Supply"
+abs_max_voltage = "6 V"
+
+[[pins]]
+name = "gnd"
+role = "ground"
+
+[[pins]]
+name = "sda"
+role = "bidirectional"
+driver = "open_drain"
+reference = "gnd"
+description = "I2C data; needs a pull-up resistor"
+abs_max_voltage = "6 V"
+abs_min_voltage = "-0.3 V"
+
+[[pins]]
+name = "scl"
+role = "input"
+reference = "gnd"
+description = "I2C clock"
+abs_max_voltage = "6 V"
+abs_min_voltage = "-0.3 V"
+
+[[pins]]
+name = "alert"
+role = "output"
+driver = "open_drain"
+description = "Alert, active low after reset; needs a pull-up resistor"
+abs_min_voltage = "-0.3 V"
+
+[[pins]]
+name = "a0"
+role = "input"
+description = "Address: connect to gnd, vs, sda or scl"
+
+[[pins]]
+name = "a1"
+role = "input"
+description = "Address: connect to gnd, vs, sda or scl"
+
+[[parameters]]
+name = "i_q"
+type = "real"
+unit = "A"
+default = "640 uA"
+min = 0
+description = "Supply current while it measures"
+
+[[parameters]]
+name = "r_vbus"
+type = "real"
+unit = "Ohm"
+default = "1 MOhm"
+min = "1 kOhm"
+description = "Input resistance of the pin vbus"
+
+[[parameters]]
+name = "r_diff"
+type = "real"
+unit = "Ohm"
+default = "92 kOhm"
+min = "1 kOhm"
+description = "Input resistance between inp and inn"
+
+[[parameters]]
+name = "r_sda"
+type = "real"
+unit = "Ohm"
+default = "50 Ohm"
+min = "1 Ohm"
+max = "133 Ohm"
+description = "Resistance of the pin sda to gnd while it is low"
+
+[[parameters]]
+name = "r_alert"
+type = "real"
+unit = "Ohm"
+default = "50 Ohm"
+min = "1 Ohm"
+max = "133 Ohm"
+description = "Resistance of the pin alert to gnd while it is low"
+
+[[parameters]]
+name = "r_in"
+type = "real"
+unit = "Ohm"
+default = "10 MOhm"
+min = "1 MOhm"
+description = "Input resistance of the pins sda, scl, a0 and a1"
+
+[[parameters]]
+name = "fast_plus"
+type = "integer"
+unit = "1"
+default = 0
+min = 0
+max = 1
+description = "1: bus times of fast-mode plus, 1 MHz; the data sheet allows 400 kHz"
+
+[[limits]]
+name = "supply_range"
+effect = "malfunction"
+value = "V(vs, gnd)"
+unit = "V"
+min = "2.7 V"
+max = "5.5 V"
+message = "supply voltage outside of the operating range"
+
+[[limits]]
+name = "shunt_voltage"
+effect = "damage"
+value = "V(inp, inn)"
+unit = "V"
+min = "-40 V"
+max = "40 V"
+
+[[limits]]
+name = "alert_above_supply"
+effect = "damage"
+value = "V(alert, gnd) - V(vs, gnd)"
+unit = "V"
+max = "0.3 V"
+
+# Longer than the discharge of the largest bus capacitance, 550 pF, through 133 Ohm.
+[[limits]]
+name = "sda_current"
+effect = "damage"
+value = "I(sda)"
+unit = "A"
+max = "10 mA"
+min_time = "1 us"
+
+[[limits]]
+name = "alert_current"
+effect = "damage"
+value = "I(alert)"
+unit = "A"
+max = "10 mA"
+min_time = "1 us"
+
+[registers]
+model = "power_monitor_20bit"
+shunt = ["inp", "inn"]
+bus = ["vbus", "gnd"]
+manufacturer_id = 0x5449
+device_id = 0x2281
+
+[registers.i2c]
+nodes = ["scl", "sda", "a0", "a1"]
+v_low = "0.4 V"
+v_high = "1.2 V"
+f_max = "{fast_plus > 0 ? 1e6 : 400e3}"
+t_low = "{fast_plus > 0 ? 500e-9 : 1300e-9}"
+t_high = "{fast_plus > 0 ? 260e-9 : 600e-9}"
+t_hd_sta = "{fast_plus > 0 ? 260e-9 : 100e-9}"
+t_su_sta = "{fast_plus > 0 ? 260e-9 : 100e-9}"
+t_su_sto = "{fast_plus > 0 ? 260e-9 : 100e-9}"
+t_buf = "{fast_plus > 0 ? 500e-9 : 600e-9}"
+t_hd_dat = "10 ns"
+t_su_dat = "{fast_plus > 0 ? 50e-9 : 100e-9}"
+t_out = "100 ns"
+r_on = "{r_sda}"
+
+[registers.alert]
+node = "alert"
+r_on = "{r_alert}"
+
+[model]
+kind = "load"
+
+[[model.branches]]
+name = "supply"
+nodes = ["vs", "gnd"]
+quantity = "current"
+mode = "fixed"
+value = "{i_q}"
+
+[[model.elements]]
+name = "Rvbus"
+type = "R"
+nodes = ["vbus", "gnd"]
+params = { r = "{r_vbus}" }
+
+[[model.elements]]
+name = "Rdiff"
+type = "R"
+nodes = ["inp", "inn"]
+params = { r = "{r_diff}" }
+
+[[model.elements]]
+name = "Rsda"
+type = "R"
+nodes = ["sda", "gnd"]
+params = { r = "{r_in}" }
+
+[[model.elements]]
+name = "Rscl"
+type = "R"
+nodes = ["scl", "gnd"]
+params = { r = "{r_in}" }
+
+[[model.elements]]
+name = "Ra0"
+type = "R"
+nodes = ["a0", "gnd"]
+params = { r = "{r_in}" }
+
+[[model.elements]]
+name = "Ra1"
+type = "R"
+nodes = ["a1", "gnd"]
+params = { r = "{r_in}" }
+
+[[tests]]
+name = "supply_and_input_currents"
+description = "Section 6.5: 640 uA, 1 MOhm, 92 kOhm"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vs1"
+nodes = ["vs", "0"]
+source = "voltage"
+waveform = "dc"
+value = "3.3 V"
+
+[[tests.stimulus]]
+name = "vgnd"
+nodes = ["gnd", "0"]
+source = "voltage"
+waveform = "dc"
+value = "0 V"
+
+[[tests.stimulus]]
+name = "vbus1"
+nodes = ["vbus", "0"]
+source = "voltage"
+waveform = "dc"
+value = "48 V"
+
+[[tests.stimulus]]
+name = "vinn"
+nodes = ["inn", "0"]
+source = "voltage"
+waveform = "dc"
+value = "48 V"
+
+[[tests.stimulus]]
+name = "vshunt"
+nodes = ["inp", "inn"]
+source = "voltage"
+waveform = "dc"
+value = "92 mV"
+
+[[tests.expect]]
+probe = "I(vs)"
+value = "640 uA"
+rel_tol = 0.001
+
+[[tests.expect]]
+probe = "I(vbus)"
+value = "48 uA"
+rel_tol = 0.001
+
+[[tests.expect]]
+probe = "I(inp)"
+value = "1 uA"
+rel_tol = 0.001
+
+[[tests]]
+name = "device_id_over_i2c"
+description = "Section 7.5.1: pointer 3Fh, repeated START, read of DEVICE_ID, 2281h, MSB first, 400 kHz"
+analysis = "tran"
+stop = "122.7 us"
+step = "100 ns"
+
+[[tests.elements]]
+name = "Rsda_up"
+type = "R"
+nodes = ["vs", "sda"]
+params = { r = "2.2 kOhm" }
+
+[[tests.elements]]
+name = "Rscl_up"
+type = "R"
+nodes = ["vs", "scl"]
+params = { r = "2.2 kOhm" }
+
+[[tests.elements]]
+name = "Ssda"
+type = "SW"
+nodes = ["sda", "0", "0", "msda"]
+params = { ron = "20 Ohm", roff = "1 GOhm", vt = "-1.65 V", vh = "0.1 V" }
+
+[[tests.elements]]
+name = "Sscl"
+type = "SW"
+nodes = ["scl", "0", "0", "mscl"]
+params = { ron = "20 Ohm", roff = "1 GOhm", vt = "-1.65 V", vh = "0.1 V" }
+
+[[tests.stimulus]]
+name = "vs1"
+nodes = ["vs", "0"]
+source = "voltage"
+waveform = "dc"
+value = "3.3 V"
+
+[[tests.stimulus]]
+name = "vgnd"
+nodes = ["gnd", "0"]
+source = "voltage"
+waveform = "dc"
+value = "0 V"
+
+[[tests.stimulus]]
+name = "va0"
+nodes = ["a0", "0"]
+source = "voltage"
+waveform = "dc"
+value = "0 V"
+
+[[tests.stimulus]]
+name = "va1"
+nodes = ["a1", "0"]
+source = "voltage"
+waveform = "dc"
+value = "0 V"
+
+[[tests.stimulus]]
+name = "vmsda"
+nodes = ["msda", "0"]
+source = "voltage"
+waveform = "pwl"
+points = [[0, 3.3], [2e-06, 3.3], [2.02e-06, 0], [3e-06, 0], [3.02e-06, 3.3], [5.5e-06, 3.3], [5.52e-06, 0], [2.3e-05, 0], [2.302e-05, 3.3], [2.55e-05, 3.3], [2.552e-05, 0], [3.05e-05, 0], [3.052e-05, 3.3], [5.01e-05, 3.3], [5.012e-05, 0], [5.11e-05, 0], [5.112e-05, 3.3], [5.36e-05, 3.3], [5.362e-05, 0], [6.86e-05, 0], [6.862e-05, 3.3], [9.36e-05, 3.3], [9.362e-05, 0], [9.61e-05, 0], [9.612e-05, 3.3], [0.0001186, 3.3], [0.00011862, 0], [0.0001207, 0], [0.00012072, 3.3]]
+
+[[tests.stimulus]]
+name = "vmscl"
+nodes = ["mscl", "0"]
+source = "voltage"
+waveform = "pwl"
+points = [[0, 3.3], [2.7e-06, 3.3], [2.72e-06, 0], [4.3e-06, 0], [4.32e-06, 3.3], [5.2e-06, 3.3], [5.22e-06, 0], [6.8e-06, 0], [6.82e-06, 3.3], [7.7e-06, 3.3], [7.72e-06, 0], [9.3e-06, 0], [9.32e-06, 3.3], [1.02e-05, 3.3], [1.022e-05, 0], [1.18e-05, 0], [1.182e-05, 3.3], [1.27e-05, 3.3], [1.272e-05, 0], [1.43e-05, 0], [1.432e-05, 3.3], [1.52e-05, 3.3], [1.522e-05, 0], [1.68e-05, 0], [1.682e-05, 3.3], [1.77e-05, 3.3], [1.772e-05, 0], [1.93e-05, 0], [1.932e-05, 3.3], [2.02e-05, 3.3], [2.022e-05, 0], [2.18e-05, 0], [2.182e-05, 3.3], [2.27e-05, 3.3], [2.272e-05, 0], [2.43e-05, 0], [2.432e-05, 3.3], [2.52e-05, 3.3], [2.522e-05, 0], [2.68e-05, 0], [2.682e-05, 3.3], [2.77e-05, 3.3], [2.772e-05, 0], [2.93e-05, 0], [2.932e-05, 3.3], [3.02e-05, 3.3], [3.022e-05, 0], [3.18e-05, 0], [3.182e-05, 3.3], [3.27e-05, 3.3], [3.272e-05, 0], [3.43e-05, 0], [3.432e-05, 3.3], [3.52e-05, 3.3], [3.522e-05, 0], [3.68e-05, 0], [3.682e-05, 3.3], [3.77e-05, 3.3], [3.772e-05, 0], [3.93e-05, 0], [3.932e-05, 3.3], [4.02e-05, 3.3], [4.022e-05, 0], [4.18e-05, 0], [4.182e-05, 3.3], [4.27e-05, 3.3], [4.272e-05, 0], [4.43e-05, 0], [4.432e-05, 3.3], [4.52e-05, 3.3], [4.522e-05, 0], [4.68e-05, 0], [4.682e-05, 3.3], [4.77e-05, 3.3], [4.772e-05, 0], [4.93e-05, 0], [4.932e-05, 3.3], [5.08e-05, 3.3], [5.082e-05, 0], [5.24e-05, 0], [5.242e-05, 3.3], [5.33e-05, 3.3], [5.332e-05, 0], [5.49e-05, 0], [5.492e-05, 3.3], [5.58e-05, 3.3], [5.582e-05, 0], [5.74e-05, 0], [5.742e-05, 3.3], [5.83e-05, 3.3], [5.832e-05, 0], [5.99e-05, 0], [5.992e-05, 3.3], [6.08e-05, 3.3], [6.082e-05, 0], [6.24e-05, 0], [6.242e-05, 3.3], [6.33e-05, 3.3], [6.332e-05, 0], [6.49e-05, 0], [6.492e-05, 3.3], [6.58e-05, 3.3], [6.582e-05, 0], [6.74e-05, 0], [6.742e-05, 3.3], [6.83e-05, 3.3], [6.832e-05, 0], [6.99e-05, 0], [6.992e-05, 3.3], [7.08e-05, 3.3], [7.082e-05, 0], [7.24e-05, 0], [7.242e-05, 3.3], [7.33e-05, 3.3], [7.332e-05, 0], [7.49e-05, 0], [7.492e-05, 3.3], [7.58e-05, 3.3], [7.582e-05, 0], [7.74e-05, 0], [7.742e-05, 3.3], [7.83e-05, 3.3], [7.832e-05, 0], [7.99e-05, 0], [7.992e-05, 3.3], [8.08e-05, 3.3], [8.082e-05, 0], [8.24e-05, 0], [8.242e-05, 3.3], [8.33e-05, 3.3], [8.332e-05, 0], [8.49e-05, 0], [8.492e-05, 3.3], [8.58e-05, 3.3], [8.582e-05, 0], [8.74e-05, 0], [8.742e-05, 3.3], [8.83e-05, 3.3], [8.832e-05, 0], [8.99e-05, 0], [8.992e-05, 3.3], [9.08e-05, 3.3], [9.082e-05, 0], [9.24e-05, 0], [9.242e-05, 3.3], [9.33e-05, 3.3], [9.332e-05, 0], [9.49e-05, 0], [9.492e-05, 3.3], [9.58e-05, 3.3], [9.582e-05, 0], [9.74e-05, 0], [9.742e-05, 3.3], [9.83e-05, 3.3], [9.832e-05, 0], [9.99e-05, 0], [9.992e-05, 3.3], [0.0001008, 3.3], [0.00010082, 0], [0.0001024, 0], [0.00010242, 3.3], [0.0001033, 3.3], [0.00010332, 0], [0.0001049, 0], [0.00010492, 3.3], [0.0001058, 3.3], [0.00010582, 0], [0.0001074, 0], [0.00010742, 3.3], [0.0001083, 3.3], [0.00010832, 0], [0.0001099, 0], [0.00010992, 3.3], [0.0001108, 3.3], [0.00011082, 0], [0.0001124, 0], [0.00011242, 3.3], [0.0001133, 3.3], [0.00011332, 0], [0.0001149, 0], [0.00011492, 3.3], [0.0001158, 3.3], [0.00011582, 0], [0.0001174, 0], [0.00011742, 3.3], [0.0001183, 3.3], [0.00011832, 0], [0.0001199, 0], [0.00011992, 3.3]]
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "25 us"
+value = "0 V"
+abs_tol = "100 mV"
+description = "ACK of address 40h"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "47.5 us"
+value = "0 V"
+abs_tol = "100 mV"
+description = "ACK of the pointer"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "73.1 us"
+value = "0 V"
+abs_tol = "100 mV"
+description = "ACK of the read address"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "75.6 us"
+value = "0 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "78.1 us"
+value = "0 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "80.6 us"
+value = "3.3 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "83.1 us"
+value = "0 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "85.6 us"
+value = "0 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "88.1 us"
+value = "0 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "90.6 us"
+value = "3.3 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "93.1 us"
+value = "0 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "98.1 us"
+value = "3.3 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "100.6 us"
+value = "0 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "103.1 us"
+value = "0 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "105.6 us"
+value = "0 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "108.1 us"
+value = "0 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "110.6 us"
+value = "0 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "113.1 us"
+value = "0 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "115.6 us"
+value = "3.3 V"
+abs_tol = "100 mV"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "118.1 us"
+value = "3.3 V"
+abs_tol = "100 mV"
+description = "the master gives no ACK"
+
+[[tests.expect]]
+probe = "V(sda)"
+at = "121.7 us"
+value = "3.3 V"
+abs_tol = "100 mV"
+description = "STOP: the bus is free"
