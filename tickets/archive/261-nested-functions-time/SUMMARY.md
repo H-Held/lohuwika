@@ -1,8 +1,8 @@
-# 261 - Progress
+# 261 - Summary
 
 - Result: nested `round`, `asin`, `acos` and `atan2` in part files take a time that grows with the length of the
   expression.
-- State: done, waits for the full run and the merge
+- Merged into: `dev`
 - Version impact: Z
 
 ## Decisions
@@ -24,6 +24,7 @@ One run each, `lohuwika run` with one part, `.op`:
 
 ## Tests
 
+- 2442 passed 0 failed 16 ignored (batch of 254 258 259 260 261)
 - `deep_nesting_is_fast` (does not end without the fix), `more_shared_values_than_registers`.
 
 ## Test changes
