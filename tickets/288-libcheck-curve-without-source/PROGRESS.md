@@ -50,7 +50,7 @@ Needed, not made (existing tests are not changed without a decision):
 | `code_table_is_sorted_and_complete` (libformat `tests/public_api.rs`), `codes_text_lists_all_codes`, `codes_json_lists_all_codes` (libcheck `tests/cli.rs`), `every_code_has_negative_test` (libcheck `tests/ctest.rs`) | fixed number of codes: 63, now 64. The last one also wants a fixture below `library/tests/invalid` for each code |
 | `valid_curves_interpolation`, `valid_load_modes`, `invalid_e0005_branch_mode_key`, `invalid_e0092_not_increasing`, `invalid_e0093_column_missing`, `invalid_e0094_unknown_curve` (libcheck `tests/fixtures.rs`) | their curve files have no `# Source:` line, so W0096 is one message too many |
 
-Proposal, ready as `target/288-test-changes.diff` in the worktree (`git apply target/288-test-changes.diff`):
+Changes:
 
 - TC-288-1: 63 becomes 64 in four places; new fixture `invalid/W0096_no_source`, left out of the comparison with the
   old C++ program in `differential_skip.txt`. `skip_list_is_valid` still passes (121 of 497 cases left out, limit
@@ -59,7 +59,7 @@ Proposal, ready as `target/288-test-changes.diff` in the worktree (`git apply ta
   `E0092_not_increasing.csv` (invalid). No `.expected` file changes, because the line stands at the end.
 - Rows for `docs/TEST_CHANGES.md` are in the diff.
 
-With the diff all tests of both crates passed (327 passed, 0 failed, 2 ignored). It is not applied now.
+With the diff all tests of both crates passed (327 passed, 0 failed, 2 ignored).
 
 ## Open problems
 
