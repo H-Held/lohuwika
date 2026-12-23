@@ -1,10 +1,10 @@
 # 110 - Layout check: stray field of inductors into nearby traces
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (magnetic dipole and gap fringing estimates, ground-plane shielding, validation against reference values)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/110-layout-inductor-stray-field
 - Merge into: dev
