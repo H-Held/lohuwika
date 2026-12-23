@@ -24,6 +24,7 @@
 //! assert!((v - 5.0 * (1.0 - (-1.0_f64).exp())).abs() < 0.03);
 //! ```
 
+pub mod ac;
 mod compiled;
 mod delay;
 pub mod describe;
@@ -52,6 +53,7 @@ use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub use ac::{AcError, Admittance, Linear};
 pub use compiled::reuse::Plans;
 pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
@@ -1507,9 +1509,11 @@ impl Circuit {
         Ok(())
     }
 
-    /// Store the `long double` reference evaluation of `expr` on the device added last.
+    /// Store the `long double` reference evaluation of `expr`, and its gradient for the
+    /// small-signal analysis, on the device added last.
     fn attach_reference<E: Expression + Clone>(&mut self, expr: E) {
         if let Some(d) = self.devices.last_mut() {
+            d.small = ac::wide_gradient(expr.clone(), d.terms.len());
             d.fr = Some(Box::new(move |v: &[LongDouble]| expr.eval::<LongDouble>(v)));
         }
     }
@@ -1841,22 +1845,26 @@ impl Circuit {
                 }))
             }
             transient::OpRun::NotConverged { residual, unknown } => {
-                let nodes = self.names.len() - 1;
-                let at = if unknown < nodes {
-                    self.names[unknown + 1].clone()
-                } else {
-                    // Branch unknowns follow the nodes in device order (L, V, Bv).
-                    self.devices
-                        .iter()
-                        .filter(|d| matches!(d.kind(), Kind::L | Kind::V | Kind::Bv))
-                        .nth(unknown - nodes)
-                        .map(|d| d.probe.clone())
-                        .filter(|p| !p.is_empty())
-                        .unwrap_or_else(|| format!("branch {}", unknown - nodes))
-                };
+                let at = self.unknown_name(unknown);
                 Ok(OpOutcome::NotConverged { residual, at })
             }
         }
+    }
+
+    /// Node name of an unknown, or the probe name of a branch current.
+    fn unknown_name(&self, unknown: usize) -> String {
+        let nodes = self.names.len() - 1;
+        if unknown < nodes {
+            return self.names[unknown + 1].clone();
+        }
+        // Branch unknowns follow the nodes in device order (L, V, Bv).
+        self.devices
+            .iter()
+            .filter(|d| matches!(d.kind(), Kind::L | Kind::V | Kind::Bv))
+            .nth(unknown - nodes)
+            .map(|d| d.probe.clone())
+            .filter(|p| !p.is_empty())
+            .unwrap_or_else(|| format!("branch {}", unknown - nodes))
     }
 
     /// Give the voltage or current source with index `device` the constant `value`, instead of

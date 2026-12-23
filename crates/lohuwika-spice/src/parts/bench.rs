@@ -420,6 +420,7 @@ impl<'a> Bench<'a> {
             machines: Vec::new(),
             power: Vec::new(),
             limits: Vec::new(),
+            owners: &mut Vec::new(),
         };
         builder.add(&x.plan)?;
         let meters = builder.meters;

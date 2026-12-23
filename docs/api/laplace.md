@@ -49,6 +49,6 @@ G<name> <out+> <out-> <in+> <in-> laplace=<H(s)>     current from out+ through t
 - `warning: <element>: unstable pole at <p> rad/s`: a pole has a real part above 0, so the output grows
   without end. The run continues. A complex pole is shown as `<real> +- <imaginary>j`.
 - Fewer than four nets: `<element>: laplace needs four nets: <out+> <out-> <in+> <in-> laplace=<expr>`.
-- AC analysis comes with LoHuWiKa#065.
+- [`.ac`](ac-analysis.md): the exact value H(j 2 pi f), also of the delay.
 
 Import from LTspice schematics: [import-asc.md](import-asc.md).

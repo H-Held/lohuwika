@@ -137,7 +137,7 @@ need no task. V28c was replaced by V39.
 | ENG-02 | Operating-point start with switchable start modes | 3 | open | ENG-01 | V31 |
 | ENG-03 | Step-count limit and error messages | 3 | open | - | V36 |
 | ENG-04 | Fast solver profile as library default | 3 | open | ENG-01, ENG-02 | 2.2 |
-| ENG-05 | Small-signal AC analysis `.ac` | 3 | open | ENG-02 | V35 |
+| ENG-05 | Small-signal AC analysis `.ac` | 3 | done (LoHuWiKa#065) | ENG-02 | V35 |
 | ENG-06 | DC sweep `.dc` | 3 | open | ENG-02 | L1 |
 | ENG-07 | SPICE import: BJT with Early effect, VDMOS, JFET | 3 | open | - | L1e, P2 |
 | ENG-08 | SPICE import: `K`, `F`, `H`, `T`, current probes in expressions | 3 | open | - | L1, L1f |

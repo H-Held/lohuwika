@@ -1901,6 +1901,37 @@ pub(crate) fn sweep_point(
     Ok((result, state.x, state.on))
 }
 
+/// Operating point of the small-signal analysis (LoHuWiKa#065).
+pub(super) struct Bias {
+    pub(super) x: Vec<f64>,
+    /// Switch or driver output closed to its first side, per device.
+    pub(super) on: Vec<bool>,
+    pub(super) slots: Vec<f64>,
+}
+
+/// The operating point with all switches settled, as the first of a sweep. `Err` inside: no
+/// convergence, with the largest scaled update and its unknown.
+pub(super) fn bias_point(
+    circuit: &Circuit,
+    cfg: &Settings,
+) -> Result<std::result::Result<Bias, (f64, usize)>> {
+    let Setup {
+        mut engine,
+        mut state,
+        mut result,
+        ..
+    } = setup(circuit, cfg)?;
+    engine.sweep = true;
+    match find_operating_point(&mut engine, &mut state, &mut result)? {
+        Ok(()) => Ok(Ok(Bias {
+            x: state.x,
+            on: state.on,
+            slots: state.slots,
+        })),
+        Err(e) => engine.newton_failure.map(Err).ok_or(e),
+    }
+}
+
 /// Solver failure at the smallest step: `message` with the time and the step size.
 fn step_error(message: &str, t: f64, dt: f64) -> Error {
     Error::Solver(format!(

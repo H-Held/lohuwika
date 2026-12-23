@@ -127,6 +127,7 @@ impl Importer<'_> {
                     self.probes.extend(signals);
                 }
                 ".dc" => self.sweep(d)?,
+                ".ac" => self.frequencies(d)?,
                 ".op" => {
                     if let Some(extra) = d.tokens.get(1) {
                         return fail(&d.loc, format!(".op: unexpected argument '{extra}'"));
@@ -151,9 +152,21 @@ impl Importer<'_> {
             }
             self.measurements(&measures)?;
         }
+        if let Some(ac) = &self.sim.ac {
+            for (other, given) in [(".tran", self.tran.present), (".dc", self.sim.dc.is_some())] {
+                if given {
+                    let text = format!(".ac: not together with {other} in one netlist");
+                    return fail(&ac.loc, text);
+                }
+            }
+            if let Some(d) = ffts.first() {
+                return fail(&d.loc, ".fft: needs a .tran analysis, not .ac");
+            }
+            self.measurements(&measures)?;
+        }
         let op_alone = self.sim.op && measures.is_empty() && ffts.is_empty();
-        if !self.tran.present && (op_alone || self.sim.dc.is_some()) {
-            // `.dc`, or `.op` alone (LoHuWiKa#061): default settings plus `.options`, Newton control
+        if !self.tran.present && (op_alone || self.sim.dc.is_some() || self.sim.ac.is_some()) {
+            // `.dc`, `.ac`, or `.op` alone (LoHuWiKa#061): default settings plus `.options`, Newton control
             // as with `.tran`, so the values equal the transient start.
             let s = &mut self.sim.settings;
             if let Some(m) = method {

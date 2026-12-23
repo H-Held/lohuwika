@@ -27,6 +27,7 @@
 //! assert!(sim.warnings.is_empty());
 //! ```
 
+mod ac;
 pub(crate) mod behaviour;
 mod diagnostic;
 mod directives;
@@ -47,6 +48,7 @@ use lohuwika_core::sim::circuit::{Circuit, Settings, SimResult};
 use crate::netlist::FlatNetlist;
 use crate::parts::{self, BuildError, PartLibrary, PartView, Plan};
 
+pub use ac::{AcSweep, MAX_AC_POINTS};
 pub(crate) use diagnostic::Result;
 pub use diagnostic::{Diagnostic, ImportError};
 pub(crate) use directives::step_control;
@@ -100,7 +102,9 @@ pub struct Simulation {
     pub op: bool,
     /// The `.dc` line (LoHuWiKa#064): points for [`Circuit::sweep_point`] instead of a run.
     pub dc: Option<DcSweep>,
-    /// The netlist has `.tran`. Without it (only with `.op` or `.dc`) `settings` holds the defaults
+    /// The `.ac` line (LoHuWiKa#065): frequencies for [`Circuit::small_signal`] instead of a run.
+    pub ac: Option<AcSweep>,
+    /// The netlist has `.tran`. Without it (only with `.op`, `.dc` or `.ac`) `settings` holds the defaults
     /// plus `.options`, and only [`Circuit::operating_point`] applies.
     pub transient: bool,
     /// Result columns of a netlist with library parts (LoHuWiKa#010).
@@ -119,9 +123,36 @@ pub struct Simulation {
     /// Per element of the netlist an R, C or L: its device, and the name of an R
     /// (LoHuWiKa#198).
     pub(crate) valued: Vec<Option<(usize, Option<String>)>>,
+    /// First device of each element and part item with its name and model, ascending.
+    pub(crate) owners: Vec<Owner>,
 }
 
+/// First device, name and model of an element.
+pub(crate) type Owner = (usize, String, String);
+
 impl Simulation {
+    /// Name and model of the element that made the device with this index, for messages
+    /// (LoHuWiKa#065). Elements without a model name have the letter of their kind.
+    ///
+    /// ```
+    /// use lohuwika_spice::import::{build_simulation, ImportOptions};
+    /// use lohuwika_spice::netlist::{flatten, read_spice_text, FlattenOptions, ReadOptions};
+    ///
+    /// let text = "t\nV1 a 0 1\nR1 a b 1k\nD1 b 0 dx\n.model dx D(rs=1)\n.op\n";
+    /// let deck = read_spice_text(text, ".", "m.cir", &ReadOptions::default());
+    /// let flat = flatten(&deck, &FlattenOptions::default());
+    /// let sim = build_simulation(&flat, &ImportOptions::default()).expect("valid netlist");
+    /// assert_eq!(sim.element_of(1), Some(("r1", "r")));
+    /// // The series resistance of the diode is a device of its own.
+    /// assert_eq!(sim.element_of(3), Some(("d1", "dx")));
+    /// ```
+    #[must_use]
+    pub fn element_of(&self, device: usize) -> Option<(&str, &str)> {
+        let after = self.owners.partition_point(|o| o.0 <= device);
+        let (_, name, model) = self.owners.get(after.checked_sub(1)?)?;
+        Some((name, model))
+    }
+
     /// Names of the result columns the user sees, and for each its column in a solver row
     /// (`0` is the time) (LoHuWiKa#195).
     #[must_use]
@@ -190,6 +221,7 @@ pub(crate) fn build(
             ffts: Vec::new(),
             op: false,
             dc: None,
+            ac: None,
             transient: false,
             parts: None,
             power: Vec::new(),
@@ -198,6 +230,7 @@ pub(crate) fn build(
             resistors: measure::Resistors::new(),
             pins: netlist.pins.clone(),
             valued: Vec::new(),
+            owners: Vec::new(),
         },
         tran: Tran::default(),
         given: directives::Given::default(),
@@ -205,6 +238,7 @@ pub(crate) fn build(
         nets: NetGraph::default(),
         probes: Vec::new(),
         sources: std::collections::HashMap::new(),
+        driven: Vec::new(),
     }
     .run(library)
 }
@@ -224,6 +258,8 @@ pub(crate) struct Importer<'a> {
     pub(super) probes: Vec<(String, crate::netlist::SourceLoc)>,
     /// Device index and unit of the V and I sources, for `.dc`.
     pub(super) sources: std::collections::HashMap<String, (usize, &'static str)>,
+    /// `ac` value per source that has one, with a `.ac` line.
+    pub(super) driven: Vec<(String, lohuwika_math::complex::Complex)>,
 }
 
 impl Importer<'_> {
@@ -243,6 +279,13 @@ impl Importer<'_> {
                 .map_err(|e| BuildError::Parts(vec![e]))?;
         }
         for e in &net.elements {
+            let model = if e.model.is_empty() {
+                e.kind.to_string()
+            } else {
+                e.model.clone()
+            };
+            let first = self.sim.circuit.devices();
+            self.sim.owners.push((first, e.name.clone(), model));
             self.element(e)?;
             let device = matches!(e.kind, 'r' | 'c' | 'l').then(|| {
                 let name = (e.kind == 'r').then(|| e.name.clone());
@@ -280,6 +323,7 @@ impl Importer<'_> {
             machines: Vec::new(),
             power: Vec::new(),
             limits: Vec::new(),
+            owners: &mut self.sim.owners,
         };
         builder.add(plan).map_err(BuildError::Parts)?;
         self.sim.power = builder.power;
