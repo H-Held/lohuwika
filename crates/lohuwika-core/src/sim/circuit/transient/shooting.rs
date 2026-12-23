@@ -368,8 +368,8 @@ impl<'a> Shooter<'a> {
         Ok(Matrix { phi, units })
     }
 
-    /// Newton from the start of the run to the periodic solution, and the state there.
-    fn solve(&mut self, start: State, most: usize) -> Result<(ShootResult, State)> {
+    /// Newton from the start of the run to the periodic solution, and its ends.
+    fn solve(&mut self, start: State, most: usize) -> Result<(ShootResult, Ends)> {
         let mut p = self.free(start).map_err(in_period)?;
         let mut matrix: Option<Matrix> = None;
         let mut residual = f64::INFINITY;
@@ -401,6 +401,7 @@ impl<'a> Shooter<'a> {
                 if off > 1.0 || second.is_infinite() {
                     return no_convergence(iterations, smax(second, off));
                 }
+                let row = self.state(&p.end, &x);
                 let c = self.run.circuit();
                 let names = self.states.iter().map(|&k| name(c, &self.run.branch, k));
                 let found = ShootResult {
@@ -411,7 +412,8 @@ impl<'a> Shooter<'a> {
                     residual,
                     iterations,
                 };
-                return Ok((found, p.start));
+                let start = p.start;
+                return Ok((found, Ends { start, row }));
             }
             if residual <= 1.0 {
                 residual = way;
@@ -534,6 +536,16 @@ struct Point {
     peak: Vec<f64>,
 }
 
+/// The periodic solution at t = 0.
+struct Ends {
+    /// Where the run starts. Unknowns that are no states, for example the current of a voltage
+    /// source, are of the iteration before: a run solves them again in its first step.
+    start: State,
+    /// For the first row (LoHuWiKa#299): the same states, all other unknowns from the end of the
+    /// period.
+    row: State,
+}
+
 /// The state-transition matrix, and the size of each state so that volts and amperes compare.
 struct Matrix {
     phi: Vec<Vec<f64>>,
@@ -651,7 +663,7 @@ fn find(
     cfg: &Settings,
     shoot: &ShootSettings,
     warning: &mut String,
-) -> Result<(ShootResult, State, Vec<String>)> {
+) -> Result<(ShootResult, Ends, Vec<String>)> {
     check_memory(c)?;
     let stop = cfg.stop;
     let free = Settings {
@@ -695,7 +707,7 @@ fn find(
         }
         (Ok((found, at)), None) => {
             let multiple = match &shoot.start {
-                Some(start) => start.check(c, &free, &at, shoot.period)?,
+                Some(start) => start.check(c, &free, &at.start, shoot.period)?,
                 None => None,
             };
             let notice = later.map(|source| {
@@ -737,24 +749,97 @@ pub(in crate::sim::circuit) fn run_rows(
     run.result.warning = kept.join("\n");
     run.result.notices.extend(notices);
     warning.clone_from(&run.result.warning);
-    begin(&mut run, &at, 0.0);
+    begin(&mut run, &at.start, 0.0);
+    // The run keeps its own first guess: every later row keeps its bits.
+    let first = State { t: 0.0, ..at.row };
     run.rows = Some(Rows {
         sink,
         row: Vec::new(),
         done: false,
     });
     let Run {
-        state,
         branch,
         result,
         rows,
         ..
     } = &mut run;
-    record(c, branch, state, result, rows.as_mut());
+    record(c, branch, &first, result, rows.as_mut());
     run.advance(cfg.stop)?;
     run.finish();
     run.print_lte_limits();
     let mut result = run.into_result();
     result.shoot = Some(Box::new(found));
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::circuit::Waveform;
+
+    /// Two states with a current between them, and a sine.
+    fn circuit() -> Circuit {
+        let mut c = Circuit::new();
+        let sine = Waveform {
+            sine: true,
+            high: 2.0,
+            freq: 1e4,
+            ..Waveform::default()
+        };
+        c.voltage("in", "0", sine, "").expect("v");
+        c.resistor("in", "a", 1e3).expect("r");
+        c.capacitor("a", "0", 1e-8).expect("c");
+        let half = Box::new(|v: &[f64]| 1e-3 * (v[0] - v[1]).max(0.0));
+        c.behavioural_current("a", "b", &["a", "b"], half, "")
+            .expect("b");
+        c.capacitor("b", "0", 1e-7).expect("c");
+        c.resistor("b", "0", 1e4).expect("r");
+        c
+    }
+    /// LoHuWiKa#299: only the first row differs from a run that starts in the state found; its
+    /// states are the same.
+    #[test]
+    fn the_first_row_changes_nothing_else() {
+        // The source of `circuit` is no state, and its node has no capacitance.
+        let mut c = circuit();
+        c.voltage("s", "0", Waveform::default(), "").expect("v");
+        c.resistor("s", "m", 1e3).expect("r");
+        c.resistor("m", "a", 1e3).expect("r");
+        let shoot = ShootSettings::new(1e-4);
+        let cfg = Settings {
+            stop: 3e-4,
+            max_step: 1e-6,
+            adaptive: true,
+            ..Settings::default()
+        };
+        let cfg = period_settings(&cfg, &shoot).expect("settings");
+        let mut rows: Vec<Vec<f64>> = Vec::new();
+        let mut sink = |row: &[f64], _: Counts| {
+            rows.push(row.to_vec());
+            false
+        };
+        run_rows(&c, &cfg, &shoot, &mut String::new(), &mut sink).expect("run");
+        let (_, at, _) = find(&c, &cfg, &shoot, &mut String::new()).expect("solution");
+        let mut plain: Vec<Vec<f64>> = Vec::new();
+        let mut sink = |row: &[f64], _: Counts| {
+            plain.push(row.to_vec());
+            false
+        };
+        let mut run = Run::start(&c, &cfg).expect("start");
+        begin(&mut run, &at.start, 0.0);
+        run.rows = Some(Rows {
+            sink: &mut sink,
+            row: Vec::new(),
+            done: false,
+        });
+        run.advance(cfg.stop).expect("run");
+        assert!(rows.len() > 300);
+        assert_eq!(rows[1..], plain[..]);
+        assert_eq!(rows[0][0], 0.0);
+        for k in states(&c) {
+            assert_eq!(rows[0][1 + k], at.start.x[k]);
+        }
+        // Negative: the old first row was another one.
+        assert!(rows[0][1..] != at.start.x[..c.names.len() - 1]);
+    }
 }
