@@ -67,7 +67,7 @@ counts.
 | 304 | [Cleanup after 279 to 101](304-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 305 | [Bug: peak memory with `--max-ram` varies by 20 MiB, CI fails now and then](305-max-ram-peak-varies/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 306 | [Bug: `lohuwika layout --save-baseline` replaces files elsewhere and the baseline of another board](306-layout-baseline-overwrites/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 307 | [Bug: `layout stray` and `loops` give 0 or too small values without a message](307-stray-silent-zero/rd.md) | ready | hard | - | dev | none |
+| 307 | [Bug: `layout stray` and `loops` give 0 or too small values without a message](307-stray-silent-zero/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 308 | [Bug: nested part with named nodes ignores `when_disabled = "short"`](308-nested-part-named-nodes-short/rd.md) | ready | medium | - | dev | none |
 | 309 | [Bug: `lohuwika-libcheck` misses errors in nested parts, `[power]`, test elements and features](309-libcheck-nested-part-checks/rd.md) | ready | hard | - | dev | none |
 | 310 | [Bug: `generic_servo_hobby` accepts `angle_start` above `angle_range`](310-servo-angle-start-range/rd.md) | ready | easy | - | dev | none |
