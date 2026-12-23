@@ -401,6 +401,11 @@ fn check(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, F
         let line = "notice: this limit is not verified against its source";
         let _ = writeln!(err, "{line}");
     }
+    // Of the limit in use (LoHuWiKa#276).
+    let source = match &changed {
+        Some(c) => format!("project file (reason: {})", c.reason),
+        None => row.source.clone(),
+    };
     if o.json {
         let doc = json!({
             "protocol": protocol,
@@ -411,8 +416,8 @@ fn check(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, F
             "measured": checked.map(|(c, _)| c.measured),
             "limit": checked.map(|(_, v)| v),
             "result": result,
-            "source": (!row.source.is_empty()).then_some(&row.source),
-            "verified": row.verified,
+            "source": (!source.is_empty()).then_some(&source),
+            "verified": row.verified && changed.is_none(),
             "override": changed.as_ref().map(Override::json),
         });
         let _ = writeln!(out, "{doc}");
@@ -427,10 +432,6 @@ fn check(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, F
             measured(c.measured, unit.name()),
             shown(v, unit.name())
         );
-        let source = match &changed {
-            Some(c) => format!("project file (reason: {})", c.reason),
-            None => row.source.clone(),
-        };
         let _ = writeln!(out, "source: {source}");
     } else {
         let _ = writeln!(out, "{protocol} {mode}: {result}");

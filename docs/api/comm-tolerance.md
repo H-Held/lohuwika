@@ -32,7 +32,8 @@ source: Microchip ATmega8A data sheet, section 24.8.3, table 24-2 (16 samples pe
 
 JSON keys: `protocol`, `mode`, `tx`, `rx`, `unit`, `measured`, `limit`, `result` (`ok`, `violation`,
 `not checked`), `source`, `verified`, `override` (null, or `protocol`, `mode`, `unit`, `old`, `new`, `reason`).
-`measured` and `limit` are null when not checked.
+`measured` and `limit` are null when not checked. `source` and `verified` belong to the limit in use: with
+an own limit `source` is `project file (reason: <reason>)` and `verified` is `false` (LoHuWiKa#276).
 
 | Exit code | When |
 |---|---|
