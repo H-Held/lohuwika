@@ -1,10 +1,10 @@
 # 285 - A failed `.dc` sweep hides the errors of the points before
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/285-dc-failed-sweep-hides-errors
 - Merge into: dev
