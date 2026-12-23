@@ -1,10 +1,10 @@
 # 311 - Bug: `.ac` table shifts its columns when a part shorts a net to ground
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/311-ac-csv-shifted-columns
 - Merge into: dev
