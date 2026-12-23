@@ -1,11 +1,211 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! Power monitors of a circuit (LoHuWiKa#098): the registers of [`crate::power_monitor`] at nodes.
+//! Power monitors of a circuit (LoHuWiKa#098): the registers of [`crate::power_monitor`] at nodes,
+//! and the pins of SPI and ALERT (LoHuWiKa#099).
+//!
+//! The outputs are switches of the circuit whose state only this module changes. A change takes
+//! effect at the end of the step that reaches its cause, as for a voltage switch.
 
+use super::describe::format_g;
 use super::stepwise::not_started;
-use super::{Circuit, Transient};
+use super::transient::v_at;
+use super::{positive, Circuit, Transient};
 use crate::error::{invalid, Result};
-use crate::power_monitor::PowerMonitor;
+use crate::power_monitor::spi::SpiSlave;
+use crate::power_monitor::{Input, PowerMonitor};
+
+/// Resistance of an output that does not drive, in Ohm.
+const OFF: f64 = 1e9;
+/// A clock this much above the maximum is still the maximum: rounding of the edge times.
+const CLOCK_ROUNDING: f64 = 1e-3;
+
+/// SPI pins of a power monitor for [`Circuit::power_monitor_spi`]. Voltages are against the GND
+/// node of the monitor.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpiPins<'a> {
+    pub cs: &'a str,
+    pub sclk: &'a str,
+    pub sdi: &'a str,
+    pub sdo: &'a str,
+    /// Supply: voltage of SDO for a 1.
+    pub supply: &'a str,
+    /// Highest input voltage of a 0 in V. Between `low` and `high` an input keeps its level.
+    pub low: f64,
+    /// Lowest input voltage of a 1 in V.
+    pub high: f64,
+    /// Highest frequency of SCLK in Hz.
+    pub max_clock: f64,
+    /// Output resistance of SDO in Ohm.
+    pub ohms: f64,
+}
+
+/// [`SpiPins`] in a circuit.
+#[derive(Debug, Clone)]
+pub(crate) struct SpiAt {
+    /// CS, SCLK, SDI.
+    inputs: [usize; 3],
+    low: f64,
+    high: f64,
+    max_clock: f64,
+    /// Devices: switches from SDO to the supply and to GND.
+    drivers: [usize; 2],
+}
+
+/// Bus side of one power monitor during a run.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Interface {
+    slave: SpiSlave,
+    /// Logic levels of CS, SCLK and SDI, `None` before the first point.
+    levels: Option<[bool; 3]>,
+    /// Time and input voltages of the last point.
+    last: (f64, [f64; 3]),
+    /// Last rising edge of SCLK in this selection.
+    rise: Option<f64>,
+    /// The notice about the clock was given.
+    too_fast: bool,
+}
+
+/// Level of an input that had the level `was`.
+fn level(was: bool, v: f64, at: &SpiAt) -> bool {
+    if was {
+        v >= at.low
+    } else {
+        v > at.high
+    }
+}
+
+/// Part of the way from `v0` to `v1` where an input of the level `was` changes.
+fn crossing(was: bool, v0: f64, v1: f64, at: &SpiAt) -> f64 {
+    let limit = if was { at.low } else { at.high };
+    if v1 == v0 {
+        return 1.0;
+    }
+    ((limit - v0) / (v1 - v0)).clamp(0.0, 1.0)
+}
+
+impl Interface {
+    /// The accepted point at `t` with the solution `x`. Returns a notice.
+    fn input(
+        &mut self,
+        (name, ground, at): (&str, usize, &SpiAt),
+        monitor: &mut PowerMonitor,
+        t: f64,
+        x: &[f64],
+    ) -> Option<String> {
+        let v = at.inputs.map(|n| v_at(x, n) - v_at(x, ground));
+        let (t0, v0) = std::mem::replace(&mut self.last, (t, v));
+        let Some(was) = self.levels else {
+            // CS may be low from the start on: section 6.6, note 1.
+            let now = v.map(|v| v > 0.5 * (at.low + at.high));
+            self.levels = Some(now);
+            self.slave.select(!now[0]);
+            return None;
+        };
+        let now = [0, 1, 2].map(|k| level(was[k], v[k], at));
+        self.levels = Some(now);
+        if now[0] != was[0] {
+            self.slave.select(!now[0]);
+            self.rise = None;
+        }
+        if now[1] == was[1] || !self.slave.selected() {
+            return None;
+        }
+        if !now[1] {
+            self.slave.fall(now[2], monitor);
+            return None;
+        }
+        self.slave.rise();
+        let edge = t0 + crossing(false, v0[1], v[1], at) * (t - t0);
+        let clock = 1.0 / (edge - self.rise.replace(edge)?);
+        if self.too_fast || clock <= at.max_clock * (1.0 + CLOCK_ROUNDING) {
+            return None;
+        }
+        self.too_fast = true;
+        Some(format!(
+            "{name}: SPI clock {} Hz above maximum {} Hz at {} s",
+            format_g(clock, 4),
+            format_g(at.max_clock, 4),
+            format_g(edge, 6)
+        ))
+    }
+}
+
+/// Give the accepted point (`t`, solution `x`) to the bus pins of all monitors and set their
+/// outputs in `on` (per device). Returns whether an output changed.
+pub(super) fn serve(
+    circuit: &Circuit,
+    monitors: &mut [PowerMonitor],
+    interfaces: &mut [Interface],
+    (t, x): (f64, &[f64]),
+    on: &mut [bool],
+    notices: &mut Vec<String>,
+) -> bool {
+    let mut changed = false;
+    let mut set = |device: usize, closed: bool| {
+        changed |= on[device] != closed;
+        on[device] = closed;
+    };
+    let all = circuit.monitors.iter().zip(monitors).zip(interfaces);
+    for ((at, monitor), interface) in all {
+        if let Some(spi) = &at.spi {
+            let place = (at.name.as_str(), at.nodes[3], spi);
+            notices.extend(interface.input(place, monitor, t, x));
+            let sdo = interface.slave.output();
+            set(spi.drivers[0], sdo == Some(true));
+            set(spi.drivers[1], sdo == Some(false));
+        }
+        if let Some(switch) = at.alert {
+            set(switch, monitor.alert_pulls_low());
+        }
+    }
+    changed
+}
+
+/// Earliest time in a step where CS, or SCLK of a selected monitor, changes its level;
+/// infinity if none. `before` and `after`: time and solution at its ends.
+pub(super) fn first_edge(
+    circuit: &Circuit,
+    interfaces: &[Interface],
+    before: (f64, &[f64]),
+    after: (f64, &[f64]),
+) -> f64 {
+    let mut first = f64::INFINITY;
+    for (at, interface) in circuit.monitors.iter().zip(interfaces) {
+        let (Some(spi), Some(levels)) = (&at.spi, interface.levels) else {
+            continue;
+        };
+        for k in 0..=usize::from(interface.slave.selected()) {
+            let [v0, v1] =
+                [before, after].map(|(_, x)| v_at(x, spi.inputs[k]) - v_at(x, at.nodes[3]));
+            if level(levels[k], v1, spi) != levels[k] {
+                let part = crossing(levels[k], v0, v1, spi);
+                first = first.min(before.0 + part * (after.0 - before.0));
+            }
+        }
+    }
+    first
+}
+
+/// Next time after `t` at which the pin ALERT of a monitor can change: a conversion ends.
+pub(super) fn next_alert(circuit: &Circuit, monitors: &[PowerMonitor], t: f64) -> f64 {
+    let with_pin = circuit.monitors.iter().zip(monitors);
+    let ends = with_pin
+        .filter(|(at, _)| at.alert.is_some())
+        .filter_map(|(_, m)| m.next_conversion_end());
+    // Just after the end: a point before it does not finish the conversion.
+    ends.map(|end| end.max(t) + 1e-15 + t.abs() * 1e-12)
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// What a monitor measures at the solution `x`.
+pub(super) fn measured(at: &MonitorAt, x: &[f64], temperature: f64) -> Input {
+    let [plus, minus, bus, ground] = at.nodes.map(|n| v_at(x, n));
+    Input {
+        shunt: plus - minus,
+        bus: bus - ground,
+        temperature,
+    }
+}
 
 /// A power monitor and its nodes: IN+, IN-, VBUS, GND.
 #[derive(Debug, Clone)]
@@ -13,6 +213,9 @@ pub(crate) struct MonitorAt {
     pub name: String,
     pub nodes: [usize; 4],
     pub ids: [u16; 2],
+    pub spi: Option<SpiAt>,
+    /// Device: switch from ALERT to GND.
+    pub alert: Option<usize>,
 }
 
 impl Circuit {
@@ -52,8 +255,97 @@ impl Circuit {
             name: name.to_owned(),
             nodes,
             ids,
+            spi: None,
+            alert: None,
         });
         Ok(())
+    }
+
+    /// Give the power monitor `name` an SPI slave (LoHuWiKa#099, [`crate::power_monitor::spi`])
+    /// at `pins`. It reads the pin voltages, so any part of the circuit can be the master. SDO
+    /// has a high impedance while CS is high. The inputs take no current. Adds two devices: the
+    /// switches from SDO to the supply and from SDO to GND.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::{Circuit, Settings, SpiPins, Waveform};
+    /// let mut c = Circuit::new();
+    /// for (net, high) in [("vs", 3.3), ("cs", 0.0), ("clk", 0.0), ("sdi", 0.0)] {
+    ///     c.voltage(net, "0", Waveform { high, ..Waveform::default() }, "").unwrap();
+    /// }
+    /// c.power_monitor("u1", ["vs", "vs"], ["vs", "0"], [0x5449, 0x2291]).unwrap();
+    /// let pins = SpiPins {
+    ///     cs: "cs", sclk: "clk", sdi: "sdi", sdo: "sdo", supply: "vs",
+    ///     low: 0.4, high: 1.2, max_clock: 10e6, ohms: 30.0,
+    /// };
+    /// c.power_monitor_spi("u1", &pins).unwrap();
+    /// c.resistor("sdo", "vs", 1e4).unwrap();
+    /// let settings = Settings { stop: 1e-6, max_step: 1e-7, ..Settings::default() };
+    /// let r = c.run(&settings).unwrap();
+    /// let sdo = r.nodes.iter().position(|n| n == "sdo").unwrap();
+    /// assert!(r.samples.last().unwrap().volts[sdo] < 0.02); // CS is low: SDO drives 0
+    /// ```
+    ///
+    /// # Errors
+    /// No power monitor `name`, it has SPI already, `low` not below `high`, or a clock or
+    /// resistance that is not positive and finite.
+    pub fn power_monitor_spi(&mut self, name: &str, pins: &SpiPins<'_>) -> Result<()> {
+        let k = self.monitor_index(name)?;
+        if self.monitors[k].spi.is_some() {
+            return invalid(format!("power monitor '{name}' has SPI already"));
+        }
+        if !(pins.low.is_finite() && pins.high.is_finite() && pins.low < pins.high) {
+            return invalid("SPI input levels must be finite, the low one below the high one");
+        }
+        if !(positive(pins.max_clock) && positive(pins.ohms)) {
+            return invalid("SPI clock and output resistance must be positive and finite");
+        }
+        let ground = self.names[self.monitors[k].nodes[3]].clone();
+        let inputs = [pins.cs, pins.sclk, pins.sdi].map(|n| self.node(n));
+        let drivers = [
+            self.output_switch(pins.sdo, pins.supply, pins.ohms)?,
+            self.output_switch(pins.sdo, &ground, pins.ohms)?,
+        ];
+        self.monitors[k].spi = Some(SpiAt {
+            inputs,
+            low: pins.low,
+            high: pins.high,
+            max_clock: pins.max_clock,
+            drivers,
+        });
+        Ok(())
+    }
+
+    /// Give the power monitor `name` the open-drain pin ALERT (LoHuWiKa#099) with `ohms` to GND
+    /// while it pulls low. The run gets a point at the end of every conversion. Adds one
+    /// device: the switch from `pin` to GND.
+    ///
+    /// # Errors
+    /// No power monitor `name`, it has the pin already, or `ohms` is not positive and finite.
+    pub fn power_monitor_alert(&mut self, name: &str, pin: &str, ohms: f64) -> Result<()> {
+        let k = self.monitor_index(name)?;
+        if self.monitors[k].alert.is_some() {
+            return invalid(format!("power monitor '{name}' has ALERT already"));
+        }
+        if !positive(ohms) {
+            return invalid("the resistance of ALERT must be positive and finite");
+        }
+        let ground = self.names[self.monitors[k].nodes[3]].clone();
+        self.monitors[k].alert = Some(self.output_switch(pin, &ground, ohms)?);
+        Ok(())
+    }
+
+    fn monitor_index(&self, name: &str) -> Result<usize> {
+        match self.monitors.iter().position(|m| m.name == name) {
+            Some(k) => Ok(k),
+            None => invalid(format!("no power monitor '{name}'")),
+        }
+    }
+
+    /// Open switch that keeps its state: its control voltage is 0 V, always inside of the
+    /// hysteresis from -1 V to 3 V. Returns its device index.
+    fn output_switch(&mut self, a: &str, b: &str, ohms: f64) -> Result<usize> {
+        self.voltage_switch(a, b, "0", "0", ohms, OFF, 1.0, 2.0, false)?;
+        Ok(self.devices.len() - 1)
     }
 }
 

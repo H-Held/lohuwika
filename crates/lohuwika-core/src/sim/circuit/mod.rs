@@ -56,6 +56,7 @@ pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
 pub use interference::{Dip, Harmonic, Interference};
 pub use load::{LoadPeak, LoadSegment, PeakShape};
+pub use monitor::SpiPins;
 pub use pin_current::Terminal;
 pub use ratings::{Limits, Quantity, RatingCheck, Violation};
 pub use settings::{
@@ -281,7 +282,7 @@ pub struct Circuit {
     pub(crate) ratings: Vec<ratings::Rating>,
     /// Pin currents, columns after the other currents (LoHuWiKa#219).
     pub(crate) pins: Vec<pin_current::PinProbe>,
-    /// Parts with registers (LoHuWiKa#098); the solver does not read them.
+    /// Parts with registers (LoHuWiKa#098); the solver only sees the switches of their outputs.
     pub(crate) monitors: Vec<monitor::MonitorAt>,
 }
 

@@ -32,8 +32,8 @@ use crate::record_cmd::{self, Around, Choice, Kept, Record};
 use crate::room::Room;
 use crate::timing::Timing;
 use crate::{
-    live, measure_cmd, parts_cmd, print_warnings, report, simulation_failed, table_file,
-    RunOutcome, EXIT_CHECK, EXIT_INPUT, EXIT_OK,
+    live, measure_cmd, parts_cmd, print_notices, print_warnings, report, simulation_failed,
+    table_file, RunOutcome, EXIT_CHECK, EXIT_INPUT, EXIT_OK,
 };
 
 /// What changes from run to run.
@@ -550,6 +550,7 @@ impl Runs<'_> {
             match measured {
                 Ok(m) => {
                     m.time(begin, &mut d.timing);
+                    print_notices(&mut d.text, "", &m.ran.result.notices);
                     d.outcomes = m.outcomes;
                     d.exceeded(self.ratings, &m.violations);
                     if m.repeat {
@@ -603,6 +604,7 @@ impl Runs<'_> {
                 }
             };
             d.timing.counters(&result);
+            print_notices(&mut d.text, "", &result.notices);
             d.outcomes = evaluate(&simulation.measures, &result);
             let table = if let Record::PrePost(x, y) = record {
                 let mut around = Around::new(simulation, &kept, x, y);

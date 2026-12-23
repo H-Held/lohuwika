@@ -600,7 +600,7 @@ pub struct LimitDef {
 }
 
 /// `[registers]` with `model = "power_monitor_20bit"`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RegistersDef {
     /// Nodes of IN+ and IN-.
     pub shunt: [String; 2],
@@ -608,6 +608,27 @@ pub struct RegistersDef {
     pub bus: [String; 2],
     /// Content of MANUFACTURER_ID and DEVICE_ID.
     pub ids: [u16; 2],
+    /// `[registers.spi]` (LoHuWiKa#099).
+    pub spi: Option<SpiDef>,
+    /// `[registers.alert]` (LoHuWiKa#099): node of the pin and its resistance to GND in Ohm.
+    pub alert: Option<(String, RawValue)>,
+}
+
+/// `[registers.spi]`: SPI slave of a part.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpiDef {
+    /// Nodes of CS, SCLK, SDI and SDO.
+    pub nodes: [String; 4],
+    /// Node of the supply: voltage of SDO for a 1.
+    pub supply: String,
+    /// Highest input voltage of a 0 in V.
+    pub v_low: RawValue,
+    /// Lowest input voltage of a 1 in V.
+    pub v_high: RawValue,
+    /// Highest clock frequency in Hz.
+    pub f_max: RawValue,
+    /// Output resistance of SDO in Ohm.
+    pub r_out: RawValue,
 }
 
 /// `[ratings]`; `None`: no limit.
@@ -707,17 +728,35 @@ impl PartDef {
 
 fn registers(root: &Table) -> Option<RegistersDef> {
     let t = root.get("registers")?.as_table()?;
-    let pair = |key: &str| -> Option<[String; 2]> {
-        let nodes = t.get(key)?.as_array()?.iter();
-        let nodes = nodes.map(|n| n.as_str().map(str::to_owned));
-        nodes.collect::<Option<Vec<_>>>()?.try_into().ok()
-    };
     let id = |key: &str| u16::try_from(t.get(key)?.as_i64()?).ok();
     Some(RegistersDef {
-        shunt: pair("shunt")?,
-        bus: pair("bus")?,
+        shunt: node_names(t, "shunt")?,
+        bus: node_names(t, "bus")?,
         ids: [id("manufacturer_id")?, id("device_id")?],
+        spi: t.get("spi").and_then(Node::as_table).and_then(spi),
+        alert: t
+            .get("alert")
+            .and_then(Node::as_table)
+            .and_then(|a| Some((word(a, "node")?, raw(a, "r_on")?))),
     })
+}
+
+fn spi(t: &Table) -> Option<SpiDef> {
+    Some(SpiDef {
+        nodes: node_names(t, "nodes")?,
+        supply: word(t, "supply")?,
+        v_low: raw(t, "v_low")?,
+        v_high: raw(t, "v_high")?,
+        f_max: raw(t, "f_max")?,
+        r_out: raw(t, "r_out")?,
+    })
+}
+
+/// Exactly `N` node names.
+fn node_names<const N: usize>(t: &Table, key: &str) -> Option<[String; N]> {
+    let nodes = t.get(key)?.as_array()?.iter();
+    let nodes = nodes.map(|n| n.as_str().map(str::to_owned));
+    nodes.collect::<Option<Vec<_>>>()?.try_into().ok()
 }
 
 fn ratings(root: &Table) -> Option<RatingsDef> {

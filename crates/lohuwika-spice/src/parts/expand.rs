@@ -13,7 +13,7 @@ use lohuwika_core::sim::circuit::Limits;
 use lohuwika_libformat::expr::{parse_expression, UseKind};
 use lohuwika_libformat::part::def::{
     BranchDef, BranchMode, BranchQuantity, ElementDef, ElementKind, LimitDef, LimitValue, NodeList,
-    NoiseDef, NoiseType, OutputDef, OutputSource, PartDef, RawValue,
+    NoiseDef, NoiseType, OutputDef, OutputSource, PartDef, RawValue, RegistersDef,
 };
 
 use super::expr::{self, bin, voltage, Current, Scope};
@@ -126,7 +126,25 @@ pub(crate) struct RegisterPlan {
     pub shunt: [String; 2],
     pub bus: [String; 2],
     pub ids: [u16; 2],
+    pub spi: Option<SpiPlan>,
+    /// Pin of GND, for its current.
+    pub ground: Option<usize>,
+    /// Net and pin of ALERT, and its resistance.
+    pub alert: Option<(End, f64)>,
     pub place: Place,
+}
+
+/// `[registers.spi]` of one instance (LoHuWiKa#099).
+#[derive(Debug, Clone)]
+pub(crate) struct SpiPlan {
+    /// CS, SCLK, SDI.
+    pub inputs: [String; 3],
+    pub sdo: End,
+    pub supply: End,
+    pub low: f64,
+    pub high: f64,
+    pub max_clock: f64,
+    pub ohms: f64,
 }
 
 /// Everything the instances add to a circuit.
@@ -400,17 +418,7 @@ impl<'a> Expander<'a> {
             self.noise(call, n, &scope);
         }
         if let Some(r) = &def.registers {
-            let nets = |pair: &[String; 2]| {
-                pair.each_ref()
-                    .map(|n| scope.nodes.get(n).cloned().unwrap_or_else(|| n.clone()))
-            };
-            self.plan.registers.push(RegisterPlan {
-                name: path.to_owned(),
-                shunt: nets(&r.shunt),
-                bus: nets(&r.bus),
-                ids: r.ids,
-                place: call.place.clone(),
-            });
+            self.registers(call, r, &scope);
         }
         for l in &def.limits {
             self.limit(call, l, &scope);
@@ -418,6 +426,49 @@ impl<'a> Expander<'a> {
         for strict in std::mem::replace(&mut self.ranges, around) {
             self.range(call, strict);
         }
+    }
+
+    /// `[registers]` of the part.
+    fn registers(&mut self, call: &Call<'_>, r: &RegistersDef, scope: &Scope) {
+        let place = &call.place;
+        let net = |n: &String| scope.nodes.get(n).cloned().unwrap_or_else(|| n.clone());
+        let end = |n: &String| (net(n), scope.pins.get(n).copied());
+        let mut number = |raw: &RawValue, key: &str| {
+            self.number(raw, scope, &format!("[registers] {key}"), place)
+        };
+        let spi = r.spi.as_ref().map(|s| {
+            let [cs, sclk, sdi, sdo] = &s.nodes;
+            Some(SpiPlan {
+                inputs: [cs, sclk, sdi].map(net),
+                sdo: end(sdo),
+                supply: end(&s.supply),
+                low: number(&s.v_low, "v_low")?,
+                high: number(&s.v_high, "v_high")?,
+                max_clock: number(&s.f_max, "f_max")?,
+                ohms: number(&s.r_out, "r_out")?,
+            })
+        });
+        let alert = r
+            .alert
+            .as_ref()
+            .map(|(n, r_on)| Some((end(n), number(r_on, "r_on")?)));
+        // `None` inside: the value has an error, already reported.
+        let (Some(spi), Some(alert)) = (
+            spi.map_or(Some(None), |s| s.map(Some)),
+            alert.map_or(Some(None), |a| a.map(Some)),
+        ) else {
+            return;
+        };
+        self.plan.registers.push(RegisterPlan {
+            name: call.path.clone(),
+            shunt: r.shunt.each_ref().map(net),
+            bus: r.bus.each_ref().map(net),
+            ids: r.ids,
+            ground: scope.pins.get(&r.bus[1]).copied(),
+            spi,
+            alert,
+            place: place.clone(),
+        });
     }
 
     /// Current source of one load branch, and its result column.
