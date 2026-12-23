@@ -68,7 +68,7 @@ counts.
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 279 | [Power monitor with SPI: clock pulses inside of one step are lost](279-spi-lost-clock-pulses/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 280 | [`import asc`: nets like `vol_p` in `E` and `G` lines are taken for keywords; E0209 twice](280-asc-keyword-like-nets/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 281 | [Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step`](281-newton-fail-rectifier-rs/rd.md) | ready | expert | - | dev | none |
+| 281 | [Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step`](281-newton-fail-rectifier-rs/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 282 | [Protocol: a negative integer is refused where a float is expected](282-protocol-negative-integer/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 286 | [Bug: `-o` replaces the measurement file of a `.stim` line](286-output-replaces-stim-file/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 287 | [Bug: `generic_inductor_coupled` ignores `coupling` in a netlist](287-coupled-inductor-ignores-coupling/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
