@@ -1,10 +1,10 @@
 # 319 - Bug: `[[tests]]` of parts accept wrong units, an empty `expect` and tests that can only fail
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/319-library-test-checks
 - Merge into: dev
