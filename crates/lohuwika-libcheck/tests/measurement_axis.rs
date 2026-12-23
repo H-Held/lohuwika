@@ -71,7 +71,9 @@ fn check(name: &str, analysis: &str, source: &str, header: &str) -> (Option<i32>
     let rows = format!("# Source: test\n{header},u[V]\n0,0\n1,1\n");
     std::fs::write(dir.join("m.csv"), rows).expect("file");
     let out = run(&["check", "--deny-warnings", &file.to_string_lossy()]);
-    (out.status.code(), describe(&out).replace('\\', "/"))
+    // On Windows the tool ends its lines with `\r\n`.
+    let text = describe(&out).replace("\r\n", "\n").replace('\\', "/");
+    (out.status.code(), text)
 }
 
 #[test]
