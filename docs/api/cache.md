@@ -31,7 +31,7 @@ max_ram = "8G"               # RAM for the results, or "auto" (docs/api/transien
 | `cache: hit, result of 2026-12-18 01:23:45 UTC` | the stored result is used |
 | `cache: stored` | the run was stored |
 | `cache: miss, changed: <line>` | an entry of the same netlist file exists; the first line of the key that differs |
-| `cache: off for co-simulation`, `cache: off for --power` | these runs are never stored |
+| `cache: off for co-simulation`, `cache: off for --power`, `cache: off for --steady`, `cache: off for --record none` | these runs are never stored |
 | `lohuwika: warning W1460: cache entry damaged, simulated again` | the entry fails its checksums; it is deleted |
 | `lohuwika: warning W1461: cache not writable: <reason>` | the run succeeds without storing |
 | `lohuwika: error E1460: stored result does not fit: changed: <line>` | `--reuse` with a file of another circuit or other settings; exit 1, no output file |
