@@ -202,3 +202,4 @@
 | 019 | Progress of a run as JSON lines | done | 2026-12-23 | dev | [SUMMARY](019-progress-json-patterns/SUMMARY.md) |
 | 229 | State machines in the engine | done | 2026-12-23 | dev | [SUMMARY](229-state-machines-in-engine/SUMMARY.md) |
 | 266 | `.asc` import: included models, net names like `3p3`, comments, `4K7` | done | 2026-12-23 | dev | [SUMMARY](266-asc-import-wrong-text/SUMMARY.md) |
+| 275 | `asin` and `acos` in part files at 1 and -1 | done | 2026-12-23 | dev | [SUMMARY](275-asin-acos-at-one/SUMMARY.md) |
