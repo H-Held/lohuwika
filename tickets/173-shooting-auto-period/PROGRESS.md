@@ -38,10 +38,14 @@ See the table in the summary.
 
 ## Test changes
 
-Needed, not done: `shoot030_c03_auto_is_a_usage_error` in `crates/lohuwika-cli/tests/shooting.rs` expects exit 2 and
+Was needed, done below as TC-173-1: `shoot030_c03_auto_is_a_usage_error` in `crates/lohuwika-cli/tests/shooting.rs` expects exit 2 and
 `option --shoot needs a period in seconds` for `--shoot auto` alone. This ticket asks for exit 1 and E0361.
 
 ## Open problems
 
 - LoHuWiKa#030: with `--shoot <period>` the first row (t = 0) can have a wrong current of a voltage source.
   `steady/pwm_rc.cir`, `--shoot 5e-5`: `i(vp)` 1.86e-4 A, right is 9.13e-4 A. States and the later rows are right.
+
+## Test changes
+
+TC-173-1 done 2026-12-23: [docs/TEST_CHANGES.md](../../docs/TEST_CHANGES.md).
