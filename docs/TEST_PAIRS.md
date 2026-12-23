@@ -277,6 +277,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | part `generic_solar_panel` | `cli/solar_panel::src236_c31_standard_conditions` `cli/solar_panel::src236_c36_one_dark_substring` | `cli/solar_panel::src236_c34_values_that_do_not_fit_each_other` `cli/solar_panel::src236_c35_no_light_no_power` |
 | part `generic_servo_hobby`, pulse and motion | `cli/servo::ctl233_c07_angle_of_the_pulse` `cli/servo::ctl233_c11_travel_time` | `cli/servo::ctl233_c08_short_pulse_is_ignored` `cli/servo::ctl233_c09_supply_too_low` |
 | part `generic_servo_hobby`, load and current | `cli/servo::ctl233_c13_supply_current` `cli/servo::power_balance_of_the_servo` | `cli/servo::ctl233_c12_load_above_the_stall_torque` `cli/servo::ctl233_c14_stalled_supply_current` |
+| part `generic_wind_turbine` | `cli/wind::src237_c39_c40_start_from_standstill` `cli/wind::src237_c45_energy_while_the_wind_rises` | `cli/wind::src237_c41_cp_max_above_the_betz_limit` `cli/wind::src237_c42_c57_no_wind` |
+| wind turbine `+rectifier` | `cli/wind::energy_balance_while_the_speed_rises` | `cli/wind::src237_c46_rectifier_blocks` |
+| wind turbine `+power_limit` | `cli/wind::src237_c43_power_limit` | `cli/wind::src237_c44_no_power_limit` |
 | outputs never replace inputs | `cli/outputs::different_files_are_written` | `cli/outputs::an_output_that_is_the_netlist_is_refused` `cli/outputs::two_outputs_in_one_file_are_refused` |
 | outputs in a folder, `.fft` in included files | `cli/outputs::runs_of_a_folder_are_written_again` `cli/outputs::spectra_of_included_files_are_counted` | `cli/outputs::a_run_of_a_folder_that_is_an_input_is_refused` `cli/outputs::a_run_of_a_folder_that_is_library_data_is_refused` |
 | config with the old default name, inputs of `test`, `robust`, `report` | `cli/outputs::test_robust_and_report_refuse_what_they_read` | `cli/outputs::a_config_with_the_old_name_is_refused` |

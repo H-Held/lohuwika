@@ -76,7 +76,7 @@ synthetic, in [profiles/](../profiles/): `day_irradiance` (W/m2, 24 h), `gusty_w
 | `generic_battery_primary_lithium` | lithium coin cell, as the alkaline part | capacity | |
 | `generic_supercapacitor` | capacitance with ESR and leakage, two-branch model | C, ESR, rated voltage | |
 | `generic_solar_panel` (exists) | single-diode model with irradiance and temperature, cells in series | Voc, Isc, Vmp, Imp, cells, temperature coefficients | shading (per substring), bypass diodes |
-| `generic_wind_turbine` | power coefficient vs. tip-speed ratio, rotor inertia, permanent-magnet generator, optional rectifier | rotor diameter, rated power and wind speed, generator Kv | stall, rectifier |
+| `generic_wind_turbine` (exists) | power coefficient over tip speed ratio (parabola), rotor inertia, gear, permanent-magnet generator with DC output | rotor diameter, `cp_max`, inertia, generator constant | rectifier, power limit |
 | `generic_generator_hub_bldc` | hub motor used as a generator (regenerative braking, bicycle dynamo) | as hub motor | |
 | `generic_mains_supply` | sine source with impedance, sags and swells | voltage, frequency, source impedance | flicker, harmonics |
 | `generic_power_supply_lab` (exists) | constant voltage / constant current with transitions | V, I limit, slew, sink current | |
