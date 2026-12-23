@@ -567,7 +567,8 @@ temperature dependence), `parasitics` (package capacitance and inductance),
 - A disabled two-terminal element is removed (`when_disabled = "open"`,
   default) or replaced by a connection between its nodes
   (`when_disabled = "short"`, for series parasitics such as ESR) [E0042 if
-  the element has not exactly two nodes].
+  the element has not exactly two nodes]. The same holds for an element with `part`, with `nodes` as
+  an array or as a table.
 - References to undefined features are errors [E0060]. `requires` must not
   form a cycle [E0061]. Enabling a feature enables everything it requires.
 
