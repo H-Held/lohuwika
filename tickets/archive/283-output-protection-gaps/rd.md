@@ -1,10 +1,10 @@
 # 283 - An output still replaces an included file, a CSV or a config with the old name
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/283-output-protection-gaps
 - Merge into: dev
