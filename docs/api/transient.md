@@ -158,6 +158,10 @@ Shorter steps only where needed:
   half steps. If the current of a capacitance differs by more than 10 % of the
   largest one, the run settles the same way (LoHuWiKa#160). Without this that
   current changes its sign at every step.
+- Newton's method fails in a circuit with inductors, or a node joined to an inductor never meets the
+  check of a source ramp: the step is redone with adaptive steps of backward Euler until a full
+  maximum step meets the error tolerance (LoHuWiKa#281). When diodes stop the current of an inductor, the voltage `L di/dt` jumps
+  at any step size. If the adaptive steps fail too, the run stops with the error of the fixed step.
 
 ## Small steps
 

@@ -69,6 +69,17 @@ pub fn error(opts: &Options) -> LayoutError {
     run(opts).expect_err("layout error expected")
 }
 
+/// `v` as a number.
+pub fn number(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_else(|| panic!("no number: {v}"))
+}
+
+/// `text` with the only `from` replaced by `to`.
+pub fn changed(text: &str, from: &str, to: &str) -> String {
+    assert_eq!(text.matches(from).count(), 1, "{from}");
+    text.replace(from, to)
+}
+
 /// Pads of a part: number, x, net.
 type Pads<'a> = &'a [(&'a str, f64, &'a str)];
 

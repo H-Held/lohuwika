@@ -58,11 +58,9 @@ struct Tool<'a, 'r> {
 
 impl<'a> Tool<'a, '_> {
     fn mismatch(&mut self, item: &str, message: String) {
-        self.out.findings.push(J::obj([
-            ("kind", J::str("hot_loop_net_mismatch")),
-            ("item", J::str(item)),
-            ("message", J::Str(message)),
-        ]));
+        self.out
+            .findings
+            .push(J::finding("hot_loop_net_mismatch", item, message));
     }
 
     /// Measure and rate the loop `kind` of `l` over `places`.

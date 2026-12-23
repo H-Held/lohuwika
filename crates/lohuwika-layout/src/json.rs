@@ -40,6 +40,15 @@ impl J {
         J::Str(s.to_owned())
     }
 
+    /// Entry of `findings`.
+    pub(crate) fn finding(kind: &str, item: &str, message: String) -> J {
+        J::obj([
+            ("kind", J::str(kind)),
+            ("item", J::str(item)),
+            ("message", J::Str(message)),
+        ])
+    }
+
     pub fn opt_num(v: Option<f64>) -> J {
         v.map_or(J::Null, J::Num)
     }

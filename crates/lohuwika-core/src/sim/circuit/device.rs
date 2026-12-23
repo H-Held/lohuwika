@@ -87,7 +87,8 @@ pub type BehaviourRef = Box<dyn Fn(&[LongDouble]) -> LongDouble>;
 /// - `D`: `a` anode, `b` cathode; `v` = IS, `p` = VT, `r` = breakdown knee (0 none),
 ///   `s` = breakdown slope (NBV*VT), `t` = BV and `u` = IBV as given, `q` = NBV
 ///   (`diode_model`).
-/// - `Nmos`/`Pmos`: `a` drain, `b` source, `c` gate; `v` = k, `p` = VTO, `q` = lambda.
+/// - `Nmos`/`Pmos`: `a` drain, `b` source, `c` gate; `v` = k, `p` = VTO, `q` = lambda,
+///   `r` = KF and `s` = AF of the flicker noise (LoHuWiKa#066; no other analysis reads them).
 /// - `Npn`/`Pnp`: `a` collector, `b` emitter, `c` base; `v` = IS, `p` = BF, `q` = BR,
 ///   `s` = VT, `r` = 1/VAF and `t` = 1/VAR (0: no Early effect).
 /// - `Sw`: `a`, `b` switch terminals, `c`/`d` control; `v` = Ron, `p` = Roff, `q` = threshold,

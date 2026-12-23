@@ -7,8 +7,11 @@ mod support;
 use std::f64::consts::{LN_10, PI};
 use std::fmt::Write as _;
 use std::fs;
+use std::sync::OnceLock;
 
+use lohuwika_libformat::toml::Node;
 use lohuwika_math::linalg::Complex;
+use serde_json::{json, Value};
 use support::{broken_links, cli, meas_value, repo_doc, Run, Scratch, Table};
 
 fn real(v: f64) -> Complex {
@@ -630,4 +633,711 @@ fn c10_c11_links_of_the_docs() {
     assert_ne!(broken, text);
     let found = broken_links(&broken, &base);
     assert!(found.iter().all(|l| l == "laplacian.md") && !found.is_empty());
+}
+
+// `lohuwika fit <netlist>` (LoHuWiKa#013): `fit013_cNN` is check CNN of the ticket.
+
+const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/fit");
+/// Values of `motor.cir`.
+const TRUTH: [f64; 3] = [3.3, 0.021, 2.2e-5];
+const MOTOR_TARGETS: [&str; 4] = [
+    "--target",
+    "i(X1.Lw)=current",
+    "--target",
+    "v(X1.omega)=speed",
+];
+const MOTOR_PARAMS: [&str; 6] = [
+    "--param",
+    "X1.r_winding",
+    "--param",
+    "X1.k_e",
+    "--param",
+    "X1.inertia",
+];
+
+fn data(name: &str) -> String {
+    format!("{DATA}/{name}")
+}
+
+fn library() -> String {
+    format!("{}/library", support::ROOT)
+}
+
+/// `lohuwika fit <netlist>` with the shipped library.
+fn fit_motor(netlist: &str, measurement: &str, more: &[&str]) -> Run {
+    let (library, netlist) = (library(), netlist.to_owned());
+    let head = ["fit", &netlist, "--library", &library, "--measurement"];
+    cli(&[&head, &[measurement][..], more].concat())
+}
+
+/// The command of C1 with `more`, and its report.
+fn motor(measurement: &str, more: &[&str]) -> (Run, Value) {
+    let dir = Scratch::new();
+    let report = dir.path("report.json").to_string_lossy().into_owned();
+    let args = [&MOTOR_PARAMS, &MOTOR_TARGETS[..], more, &["-o", &report]].concat();
+    let r = fit_motor(&data("motor_fit.cir"), &data(measurement), &args);
+    let json = json_file(&report);
+    let _ = fs::remove_file(&report);
+    (r, json)
+}
+
+fn json_file(path: &str) -> Value {
+    let text = fs::read_to_string(path).expect("report");
+    serde_json::from_str(&text).expect("JSON")
+}
+
+/// The run of C1, made once.
+fn clean() -> &'static (Run, Value) {
+    static RUN: OnceLock<(Run, Value)> = OnceLock::new();
+    RUN.get_or_init(|| motor("measurement_clean.csv", &[]))
+}
+
+fn number(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_else(|| panic!("no number: {v}"))
+}
+
+fn assert_near(got: f64, want: f64, tolerance: f64) {
+    let far = (got - want).abs() > tolerance * want.abs();
+    assert!(!far, "{got} instead of {want}");
+}
+
+/// The fit fails with exactly this line and exit code 1.
+fn assert_refused(r: &Run, want: &str) {
+    assert_eq!((r.code, r.err.as_str()), (1, format!("{want}\n").as_str()));
+}
+
+/// One resistor of the test library at a 1 A sine current source, so `v(a)` is linear in it.
+const OHM: &str = "resistor\nI1 0 a sin(0 1 10)\n{X1}\n.tran 100u 0.1 0 100u\n.end\n";
+
+/// 200 points over 0.1 s of `current(t)`-shaped values.
+fn curve(column: &str, value: impl Fn(usize, f64) -> f64) -> String {
+    let mut text = format!("time[s],{column}\n");
+    for k in 0..200 {
+        let t = 0.1 * k as f64 / 199.0;
+        let i = lohuwika_math::sin(2.0 * PI * 10.0 * t);
+        writeln!(text, "{t:e},{:e}", value(k, i)).expect("text");
+    }
+    text
+}
+
+/// Fit of [`OHM`] with `card` as its part, with the test library.
+fn fit_ohm(card: &str, measurement: &str, more: &[&str]) -> (Run, Value) {
+    let mut dir = Scratch::new();
+    let netlist = dir.write("ohm.cir", &OHM.replace("{X1}", card));
+    let measured = dir.write("m.csv", measurement);
+    let report = dir.path("r.json").to_string_lossy().into_owned();
+    let library = data("lib");
+    let head = ["fit", &netlist, "--library", &library, "-o", &report];
+    let mut r = cli(&[&head, &["--measurement", &measured][..], more].concat());
+    for (path, name) in [(&netlist, "ohm.cir"), (&measured, "m.csv")] {
+        r.err = r.err.replace(path.as_str(), name);
+    }
+    let json = fs::read_to_string(&report)
+        .map_or(Value::Null, |t| serde_json::from_str(&t).expect("JSON"));
+    let _ = fs::remove_file(&report);
+    (r, json)
+}
+
+/// Current and speed of a DC motor at time `t` after a step of 12 V from rest, the closed solution of
+/// `L i' = V - R i - k_e w`, `J w' = k_t i - b w`.
+fn motor_formula([r, ke, j]: [f64; 3], t: f64) -> (f64, f64) {
+    let (v, l, kt, b) = (12.0, 1e-3, 0.021, 1e-6);
+    let end = v * kt / (r * b + kt * ke);
+    let half = (r / l + b / j) / 2.0;
+    let root = (half * half - (r * b + kt * ke) / (l * j)).sqrt();
+    // The slow one without cancellation.
+    let fast = -half - root;
+    let slow = (r * b + kt * ke) / (l * j) / fast;
+    let (es, ef) = (lohuwika_math::exp(slow * t), lohuwika_math::exp(fast * t));
+    let w = end * (1.0 - (fast * es - slow * ef) / (fast - slow));
+    let slope = -end * fast * slow * (es - ef) / (fast - slow);
+    ((j * slope + b * w) / kt, w)
+}
+
+/// Measurement of [`motor_formula`] at 200 times.
+fn formula_file(values: [f64; 3]) -> String {
+    let mut text = "time[ms],current[mA],speed[rpm]\n".to_owned();
+    for k in 1..=200 {
+        let ms = 2.5 * f64::from(k);
+        let (i, w) = motor_formula(values, ms / 1e3);
+        writeln!(text, "{ms},{:e},{:e}", i * 1e3, w * 30.0 / PI).expect("text");
+    }
+    text
+}
+
+#[test]
+fn fit013_c01_true_values_are_found() {
+    let (r, report) = clean();
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    for (k, want) in TRUTH.iter().enumerate() {
+        assert_near(number(&report["parameters"][k]["value"]), *want, 0.01);
+    }
+    for k in 0..2 {
+        assert!(number(&report["targets"][k]["nrmse"]) <= 1e-3);
+    }
+    let head = "fit of 3 parameters to 200 points: converged after ";
+    assert!(r.out.starts_with(head), "{}", r.out);
+}
+
+/// The measurement does not come from the simulator, and it has other units.
+#[test]
+fn fit013_measurement_from_the_closed_solution() {
+    let mut dir = Scratch::new();
+    let m = dir.write("m.csv", &formula_file(TRUTH));
+    let args = [&MOTOR_PARAMS[..], &MOTOR_TARGETS].concat();
+    let report = dir.path("r.json").to_string_lossy().into_owned();
+    let args = [&args[..], &["-o", &report]].concat();
+    let r = fit_motor(&data("motor_fit.cir"), &m, &args);
+    let json = json_file(&report);
+    let _ = fs::remove_file(&report);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    for (k, want) in TRUTH.iter().enumerate() {
+        assert_near(number(&json["parameters"][k]["value"]), *want, 0.01);
+    }
+    for (k, unit) in ["A", "rad/s"].iter().enumerate() {
+        assert!(number(&json["targets"][k]["nrmse"]) <= 1e-3, "{json}");
+        assert_eq!(json["targets"][k]["unit"], *unit);
+    }
+}
+
+#[test]
+fn fit013_c02_c03_unknown_parameter_and_instance() {
+    let fit = |p: &str| {
+        let args = [&["--param", p], &MOTOR_TARGETS[..]].concat();
+        fit_motor(
+            &data("motor_fit.cir"),
+            &data("measurement_clean.csv"),
+            &args,
+        )
+    };
+    let want = "error[E0290]: unknown parameter 'nothing' for instance 'X1'";
+    assert_refused(&fit("X1.nothing"), want);
+    assert_refused(&fit("X9.r_winding"), "error[E0290]: unknown instance 'X9'");
+}
+
+#[test]
+fn fit013_c04_unknown_column_and_probe() {
+    let m = data("measurement_clean.csv");
+    let fit = |t: &str| {
+        let args = [&MOTOR_PARAMS[..], &["--target", t]].concat();
+        fit_motor(&data("motor_fit.cir"), &m, &args)
+    };
+    let want = format!("error[E0292]: measurement column 'wrongcol' not found in '{m}'");
+    assert_refused(&fit("v(X1.omega)=wrongcol"), &want);
+    let want = "error[E0292]: probe 'v(X1.nothing)' not found";
+    assert_refused(&fit("v(X1.nothing)=speed"), want);
+}
+
+#[test]
+fn fit013_c05_same_input_same_report() {
+    let again = motor("measurement_clean.csv", &[]);
+    assert_eq!(again.0.out, clean().0.out);
+    assert_eq!(again.1.to_string(), clean().1.to_string());
+}
+
+#[test]
+fn fit013_c06_noise_of_one_percent() {
+    let (r, report) = motor("measurement_noisy.csv", &[]);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    for (k, want) in TRUTH.iter().enumerate() {
+        let p = &report["parameters"][k];
+        assert_near(number(&p["value"]), *want, 0.05);
+        // The linear estimate has the right size.
+        let error = (number(&p["value"]) - want).abs();
+        assert!(error < 5.0 * number(&p["std_err"]), "{p}");
+    }
+    for k in 0..2 {
+        let nrmse = number(&report["targets"][k]["nrmse"]);
+        assert!((0.005..=0.02).contains(&nrmse), "{nrmse}");
+    }
+}
+
+/// Fit of the motor with `r_winding` in `card` and the bounds `bounds` to `measurement`.
+fn bounded(card: &str, bounds: &str, measurement: &str) -> (Run, Value) {
+    let mut dir = Scratch::new();
+    let text = fs::read_to_string(data("motor_fit.cir")).expect("netlist");
+    let text = text.replace("generic_motor_dc", &format!("generic_motor_dc {card}"));
+    let netlist = dir.write("motor.cir", &text);
+    let measured = dir.write("m.csv", measurement);
+    let report = dir.path("r.json").to_string_lossy().into_owned();
+    let p = format!("X1.r_winding={bounds}");
+    let own = ["--param", &p, "-o", &report];
+    let args = [&own, &MOTOR_PARAMS[2..], &MOTOR_TARGETS].concat();
+    let r = fit_motor(&netlist, &measured, &args);
+    let json = json_file(&report);
+    let _ = fs::remove_file(&report);
+    (r, json)
+}
+
+const AT_BOUND: &str = "warning: W0290 parameter 'X1.r_winding' not identifiable from the data\n\
+                        notice: 'X1.r_winding': the value is at a bound, the best one can be outside\n";
+
+#[test]
+fn fit013_c07_truth_outside_of_the_bounds() {
+    let clean = fs::read_to_string(data("measurement_clean.csv")).expect("data");
+    let (r, json) = bounded("r_winding=7", "5..10", &clean);
+    assert_eq!((r.code, r.err.as_str()), (0, AT_BOUND));
+    let p = &json["parameters"][0];
+    assert_eq!(number(&p["value"]), 5.0);
+    assert_eq!(
+        (&p["at_bound"], &p["std_err"]),
+        (&json!(true), &Value::Null)
+    );
+    assert_eq!(json["identifiable"], false);
+}
+
+#[test]
+fn fit013_c08_report() {
+    let report = &clean().1;
+    assert_eq!(report["fit_report"], 1);
+    for p in report["parameters"].as_array().expect("list") {
+        let e = number(&p["std_err"]);
+        assert!(e > 0.0 && e.is_finite(), "{p}");
+    }
+    for t in report["targets"].as_array().expect("list") {
+        assert!(number(&t["r2"]) >= 0.999, "{t}");
+    }
+    let first = &report["parameters"][0];
+    let want = json!([2.0, 1e-3, 1e5, false]);
+    let got = json!([
+        first["start"],
+        first["min"],
+        first["max"],
+        first["at_bound"]
+    ]);
+    assert_eq!(got, want);
+}
+
+#[test]
+fn fit013_c09_converged() {
+    let report = &clean().1;
+    assert_eq!(report["stop_reason"], "converged");
+    assert!(report["iterations"].as_u64().expect("count") <= 50);
+}
+
+#[test]
+fn fit013_c10_no_convergence() {
+    let dir = Scratch::new();
+    let toml = dir.path("p.toml").to_string_lossy().into_owned();
+    let more = ["--max-iter", "1", "--write-params", &toml];
+    let (r, report) = motor("measurement_clean.csv", &more);
+    let cost = report["cost"].as_f64().expect("cost");
+    let want = format!(
+        "error[E0295]: no convergence after 1 iterations, cost {}, best values written to report",
+        lohuwika_cli::format_g10(cost)
+    );
+    assert_refused(&r, &want);
+    assert_eq!(report["stop_reason"], "max_iter");
+    assert_eq!(report["iterations"], 1);
+    assert!(!dir.path("p.toml").exists());
+}
+
+const PRODUCT: &str = "X1 a 0 generic_test_product";
+
+#[test]
+fn fit013_c11_only_the_product_counts() {
+    // 1 A through 600 Ohm.
+    let args = "--param X1.p --param X1.q --param X1.extra --target v(a)=v";
+    let args: Vec<&str> = args.split(' ').collect();
+    let (r, json) = fit_ohm(PRODUCT, &curve("v[V]", |_, i| 600.0 * i), &args);
+    let warning = |p: &str, why: &str| {
+        format!(
+            "warning: W0290 parameter 'X1.{p}' not identifiable from the data\n\
+             notice: 'X1.{p}': {why}\n"
+        )
+    };
+    let instead = |o: &str| format!("a change of 'X1.{o}' can make up for a change of it");
+    let want = warning("p", &instead("q"))
+        + &warning("q", &instead("p"))
+        + &warning("extra", "it does not change the targets");
+    assert_eq!((r.code, r.err.as_str()), (0, want.as_str()));
+    assert_eq!(json["identifiable"], false);
+    let value = |k: usize| number(&json["parameters"][k]["value"]);
+    assert_near(value(0) * value(1), 600.0, 1e-3);
+    assert_eq!(value(2), 1.0);
+}
+
+#[test]
+fn fit013_c12_all_parameters_identifiable() {
+    let (r, report) = clean();
+    assert_eq!(r.err, "");
+    assert_eq!(report["identifiable"], true);
+}
+
+/// A new file name in a folder of its own.
+#[test]
+fn fit013_c13_c14_file_with_the_values() {
+    let mut dir = Scratch::new();
+    let path = dir.path("fitted.toml").to_string_lossy().into_owned();
+    let more = ["--write-params", &path];
+    let (r, report) = motor("measurement_clean.csv", &more);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    let text = fs::read_to_string(&path).expect("file");
+    let toml = lohuwika_libformat::toml::parse(&text).expect("TOML");
+    let list = toml.get("instances").and_then(Node::as_array);
+    let instance = list.expect("instances")[0].as_table().expect("table");
+    let word = |key: &str| instance.get(key).and_then(Node::as_str);
+    assert_eq!(word("name"), Some("X1"));
+    assert_eq!(word("part"), Some("generic_motor_dc"));
+    let params = instance.get("params").and_then(Node::as_table);
+    let params = params.expect("params");
+    for (k, name) in ["r_winding", "k_e", "inertia"].iter().enumerate() {
+        let value = params.get(name).and_then(Node::as_f64).expect("number");
+        assert_near(value, number(&report["parameters"][k]["value"]), 1e-9);
+    }
+    // Again: nothing is overwritten.
+    dir.write("fitted.toml", &text);
+    let args = [&MOTOR_PARAMS[..], &MOTOR_TARGETS, &more].concat();
+    let r = fit_motor(
+        &data("motor_fit.cir"),
+        &data("measurement_clean.csv"),
+        &args,
+    );
+    let want = format!("error[E0296]: '{path}' already exists, not overwritten");
+    assert_refused(&r, &want);
+    assert_eq!(fs::read_to_string(&path).expect("file"), text);
+}
+
+/// Content of all inputs of the fits.
+fn inputs() -> Vec<Vec<u8>> {
+    let part = format!("{}/parts/loads/generic_motor_dc.toml", library());
+    let names = ["motor_fit.cir", "measurement_clean.csv", "lib/library.toml"];
+    let own = names.iter().map(|n| data(n));
+    let own = own.chain([data("lib/parts/generic_test_product.toml"), part]);
+    own.map(|p| fs::read(p).expect("input")).collect()
+}
+
+#[test]
+fn fit013_c15_inputs_stay() {
+    let before = inputs();
+    assert_eq!(motor("measurement_clean.csv", &[]).0.code, 0);
+    assert!(before == inputs());
+    // An output that is an input is refused.
+    let mut dir = Scratch::new();
+    let m = dir.write("m.csv", "time[s],current[A],speed[rad/s]\n0,1,2\n");
+    let args = [&MOTOR_PARAMS[..], &MOTOR_TARGETS, &["-o", &m]].concat();
+    let r = fit_motor(&data("motor_fit.cir"), &m, &args);
+    assert_eq!(r.code, 2);
+    let want = format!("lohuwika: error: -o: '{m}' is the measurement\n");
+    assert!(r.err.starts_with(&want), "{}", r.err);
+}
+
+#[test]
+fn fit013_c16_parameter_that_is_not_adjustable() {
+    let before = inputs();
+    let fit = |p: &str| {
+        let args = ["--param", p, "--target", "v(a)=v"];
+        fit_ohm(PRODUCT, &curve("v[V]", |_, i| i), &args).0
+    };
+    let want = "error[E0291]: parameter 'X1.fixed' is not adjustable";
+    assert_refused(&fit("X1.fixed"), want);
+    let want =
+        "error[E0291]: parameter 'X1.count' is not adjustable: type integer, a fit needs real";
+    assert_refused(&fit("X1.count"), want);
+    assert!(before == inputs());
+}
+
+#[test]
+fn fit013_c17_too_few_points() {
+    let fit = |rows: usize| {
+        let text = formula_file(TRUTH);
+        let text: Vec<&str> = text.lines().take(rows + 1).collect();
+        let mut dir = Scratch::new();
+        let m = dir.write("m.csv", &text.join("\n"));
+        let args = [&MOTOR_PARAMS[..], &MOTOR_TARGETS].concat();
+        fit_motor(&data("motor_fit.cir"), &m, &args)
+    };
+    let want = "error[E0293]: 3 measurement points for 3 parameters (need at least 4)";
+    assert_refused(&fit(3), want);
+    assert_eq!(fit(4).code, 0);
+}
+
+#[test]
+fn fit013_c18_wrong_bounds() {
+    let fit = |p: &str| {
+        let args = [&["--param", p], &MOTOR_TARGETS[..]].concat();
+        let m = data("measurement_clean.csv");
+        fit_motor(&data("motor_fit.cir"), &m, &args)
+    };
+    let head = "error[E0294]: bounds of 'X1.r_winding':";
+    let want = format!("{head} min >= max");
+    assert_refused(&fit("X1.r_winding=5..2"), &want);
+    assert_refused(&fit("X1.r_winding=5..5"), &want);
+    let want = format!("{head} start value 2 outside [5, 10]");
+    assert_refused(&fit("X1.r_winding=5..10"), &want);
+    // Wider than the part allows.
+    let want = format!(
+        "notice: bounds of 'X1.r_winding': the part allows only [0.001, 100000]\n\
+         {head} start value 2 outside [0.001, 1]"
+    );
+    assert_refused(&fit("X1.r_winding=0..1"), &want);
+}
+
+#[test]
+fn fit013_c20_simulation_fails_at_the_start() {
+    let v = curve("v[V]", |_, i| 4.0 * i);
+    let args = ["--param", "X1.p=0..10", "--target", "v(a)=v"];
+    let (r, report) = fit_ohm("X1 a 0 generic_test_open p=0", &v, &args);
+    let head = "error[E0297]: simulation failed at start values: ";
+    assert!(r.code == 1 && r.err.starts_with(head), "{}", r.err);
+    assert!(r.err.trim_end().len() > head.len() && r.err.lines().count() == 1);
+    assert_eq!(report, Value::Null);
+    // From another start the bound 0 does no harm.
+    let (r, report) = fit_ohm("X1 a 0 generic_test_open p=9", &v, &args);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    assert_near(number(&report["parameters"][0]["value"]), 4.0, 1e-3);
+}
+
+#[test]
+fn fit013_c21_report_that_cannot_be_written() {
+    let before = inputs();
+    let fit = |file: &str| {
+        let args = [&MOTOR_PARAMS[..], &MOTOR_TARGETS, &["-o", file]].concat();
+        let m = data("measurement_clean.csv");
+        fit_motor(&data("motor_fit.cir"), &m, &args)
+    };
+    let file = "/nonexistent_dir/report.json";
+    let want = format!("error[E0298]: cannot write report '{file}'");
+    assert_refused(&fit(file), &want);
+    assert!(!std::path::Path::new("/nonexistent_dir").exists());
+    // A folder.
+    let want = format!("error[E0298]: cannot write report '{DATA}'");
+    assert_refused(&fit(DATA), &want);
+    assert!(before == inputs());
+}
+
+#[test]
+fn fit013_c22_poor_fit_is_reported() {
+    let measured = formula_file([50.0, 0.021, 2.2e-5]);
+    let (r, json) = bounded("r_winding=2", "1..10", &measured);
+    assert_eq!(r.code, 0);
+    assert!(r.err.contains(AT_BOUND), "{}", r.err);
+    assert_eq!(json["parameters"][0]["at_bound"], true);
+    assert_eq!(number(&json["parameters"][0]["value"]), 10.0);
+    assert!(number(&json["targets"][0]["nrmse"]) > 0.05, "{json}");
+}
+
+/// `v = p * i` with errors: value and standard error of the line through the origin.
+#[test]
+fn fit013_standard_error_of_a_resistor() {
+    let mut noise = noise(3);
+    let errors: Vec<f64> = (0..200).map(|_| 0.05 * noise().re).collect();
+    let v = |k: usize, i: f64| 4.0 * i + errors[k];
+    let (mut ii, mut iv, mut points) = (0.0, 0.0, Vec::new());
+    let text = curve("i[A]", |_, i| i);
+    for (k, line) in text.lines().skip(1).enumerate() {
+        let i: f64 = line
+            .split(',')
+            .nth(1)
+            .expect("cell")
+            .parse()
+            .expect("number");
+        ii += i * i;
+        iv += i * v(k, i);
+        points.push((i, v(k, i)));
+    }
+    let p = iv / ii;
+    let rest: f64 = points.iter().map(|(i, v)| (v - p * i) * (v - p * i)).sum();
+    let error = (rest / 199.0 / ii).sqrt();
+    let args = ["--param", "X1.p", "--target", "v(a)=v"];
+    let (r, json) = fit_ohm("X1 a 0 generic_test_open p=9", &curve("v[V]", v), &args);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    let got = &json["parameters"][0];
+    assert_near(number(&got["value"]), p, 1e-3);
+    assert_near(number(&got["std_err"]), error, 1e-2);
+    assert_near(
+        number(&json["targets"][0]["rmse"]),
+        (rest / 200.0).sqrt(),
+        1e-3,
+    );
+    // No limits in the part.
+    assert_eq!((&got["min"], &got["max"]), (&Value::Null, &Value::Null));
+}
+
+/// Two columns that contradict each other: the weights decide.
+#[test]
+fn fit013_weights() {
+    // Same probe against 10 Ohm and 20 Ohm. With x = p / 10 the cost is
+    // wa * (x - 1)^2 + wb * (x / 2 - 1)^2, so p = 10 * (wa + wb / 2) / (wa + wb / 4).
+    let mut text = "time[s],a[V],b[V]\n".to_owned();
+    for line in curve("i[A]", |_, i| i).lines().skip(1) {
+        let (t, i) = line.split_once(',').expect("cells");
+        let i: f64 = i.parse().expect("number");
+        writeln!(text, "{t},{:e},{:e}", 10.0 * i, 20.0 * i).expect("text");
+    }
+    let base = "--param X1.p --target v(a)=a --target v(a)=b";
+    for (weight, wa, wb) in [
+        ("", 1.0, 1.0),
+        (" --weight a=9", 9.0, 1.0),
+        (" --weight B=100", 1.0, 100.0),
+    ] {
+        let args = format!("{base}{weight}");
+        let args: Vec<&str> = args.split(' ').collect();
+        let (r, json) = fit_ohm("X1 a 0 generic_test_open p=9", &text, &args);
+        assert_eq!((r.code, r.err.as_str()), (0, ""));
+        let want = 10.0 * (wa + wb / 2.0) / (wa + wb / 4.0);
+        assert_near(number(&json["parameters"][0]["value"]), want, 1e-3);
+    }
+}
+
+/// A part inside of a `.subckt`, and a pin current as probe.
+#[test]
+fn fit013_part_in_a_subcircuit() {
+    let card = "X1 a 0 half\n.subckt half p n\nXr p n generic_test_open p={2*k}\n.ends\n.param k=2";
+    let args = ["--param", "X1.Xr.p", "--target", "v(a)=v"];
+    let (r, json) = fit_ohm(card, &curve("v[V]", |_, i| 7.0 * i), &args);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    let p = &json["parameters"][0];
+    assert_eq!(number(&p["start"]), 4.0);
+    assert_near(number(&p["value"]), 7.0, 1e-3);
+}
+
+/// The resistance is a stair of the parameter: no small step changes anything.
+#[test]
+fn fit013_stop_before_convergence_is_a_warning() {
+    let args = ["--param", "X1.p", "--target", "v(a)=v"];
+    let card = "X1 a 0 generic_test_stair";
+    let (r, json) = fit_ohm(card, &curve("v[V]", |_, i| 20.0 * i), &args);
+    let want =
+        "warning: W0291 the fit stopped before it converged: no smaller step lowers the cost\n";
+    assert!(r.code == 0 && r.err.ends_with(want), "{}", r.err);
+    assert_eq!(json["stop_reason"], "step_too_small");
+}
+
+#[test]
+fn fit013_time_and_unit_of_the_measurement() {
+    let args = ["--param", "X1.p", "--target", "v(a)=v"];
+    let fit = |text: &str| fit_ohm("X1 a 0 generic_test_open p=9", text, &args).0;
+    let want = "error[E0300]: measurement at 0.2 s, the simulation runs from 0 to 0.1 s";
+    assert_refused(&fit("time[s],v[V]\n0,0\n0.1,1\n0.2,1\n"), want);
+    let want = "error[E0300]: measurement at -0.01 s, the simulation runs from 0 to 0.1 s";
+    assert_refused(&fit("time[s],v[V]\n-0.01,0\n0.1,1\n"), want);
+    let want = "error[E0301]: measurement column 'v' in mA does not fit probe 'v(a)' in V";
+    assert_refused(&fit("time[s],v[mA]\n0,0\n0.1,1\n"), want);
+    let r = fit("time[s],v[V]\n0,0\n0.1,x\n");
+    assert!(
+        r.code == 1 && r.err.starts_with("error[E0263]: "),
+        "{}",
+        r.err
+    );
+    // The last time of the run is still inside.
+    assert_eq!(fit("time[ms],v[mV]\n0,0\n25,4000\n100,0\n").code, 0);
+}
+
+#[test]
+fn fit013_netlists_without_a_fit() {
+    let mut dir = Scratch::new();
+    let m = dir.write(
+        "m.csv",
+        "time[s],v[V]\n0,0\n1u,1\n".replace("1u", "1e-6").as_str(),
+    );
+    let library = data("lib");
+    let mut fit = |card: &str| {
+        let n = dir.write("n.cir", &format!("t\nI1 0 a 1\n{card}\n.end\n"));
+        let args = ["--param", "X1.p", "--target", "v(a)=v"];
+        let head = ["fit", &n, "--library", &library, "--measurement", &m];
+        let mut r = cli(&[&head, &args[..]].concat());
+        r.err = r.err.replace(&n, "n.cir");
+        r
+    };
+    let want = "error[E0297]: simulation failed at start values: the netlist has no .tran analysis";
+    assert_refused(&fit("X1 a 0 generic_test_open\n.op"), want);
+    let want = "n.cir: error: fit cannot be used with .step";
+    let step = "X1 a 0 generic_test_open\n.param k=1\n.step param k 1 2 1\n.tran 1u 1m";
+    assert_refused(&fit(step), want);
+    let want = "n.cir:3:1: error[E0200]: unknown part 'generic_nothing'";
+    assert_refused(&fit("X1 a 0 generic_nothing\n.tran 1u 1m"), want);
+}
+
+#[test]
+fn fit013_wrong_command_lines() {
+    let param = "option --param needs <instance>.<parameter>[=<min>..<max>]";
+    let target = "option --target needs <probe>=<column>";
+    let weight = "option --weight needs <column>=<number above 0>";
+    let iter = "option --max-iter needs a whole number, 1 or more";
+    let all = "--library l --measurement m --param x.p --target v(a)=c";
+    for (args, want) in [
+        ("--library l", "fit needs a netlist"),
+        ("n.cir --param x.p", "fit needs --library <dir>"),
+        ("n.cir --library l", "fit needs --measurement <csv>"),
+        (
+            "n.cir --library l --measurement m",
+            "fit needs --param <instance>.<parameter>",
+        ),
+        (
+            "n.cir --library l --measurement m --param x.p",
+            "fit needs --target <probe>=<column>",
+        ),
+        ("n.cir --library", "option --library needs a directory"),
+        (
+            "n.cir --measurement",
+            "option --measurement needs a file name",
+        ),
+        (
+            "n.cir --measurement a --measurement b",
+            "option --measurement given twice",
+        ),
+        ("n.cir --param p", param),
+        ("n.cir --param x.p=1", param),
+        ("n.cir --param x.p=1..b", param),
+        ("n.cir --target v(a)", target),
+        ("n.cir --target =c", target),
+        ("n.cir --param x.p --weight c", weight),
+        ("n.cir --param x.p --weight c=0", weight),
+        ("n.cir --param x.p --max-iter 0", iter),
+        ("n.cir --param x.p --max-iter 1.5", iter),
+        ("n.cir --param x.p -o", "option -o needs a file name"),
+        (
+            "n.cir --param x.p --write-params",
+            "option --write-params needs a file name",
+        ),
+        ("n.cir --param x.p --orders", "unknown option '--orders'"),
+        ("n.cir --param x.p b.cir", "unexpected argument 'b.cir'"),
+        (
+            &format!("n.cir {all} --weight d=2"),
+            "option --weight: column 'd' has no --target",
+        ),
+        (
+            &format!("n.cir {all} --weight c=2 --weight C=3"),
+            "option --weight: column 'C' given twice",
+        ),
+        (
+            &format!("n.cir {all} -o same --write-params same"),
+            "-o and --write-params write the same file 'same'",
+        ),
+    ] {
+        let list: Vec<&str> = ["fit"].into_iter().chain(args.split(' ')).collect();
+        let r = cli(&list);
+        let want = format!("lohuwika: error: {want}\nRun 'lohuwika --help' for usage.\n");
+        assert_eq!((r.code, r.err), (2, want), "{args}");
+    }
+    let r = cli(&[&["fit", "no.cir"][..], &all.split(' ').collect::<Vec<_>>()].concat());
+    assert_refused(&r, "lohuwika: error: cannot read 'no.cir'");
+    let args = ["--param", "X1.p", "--param", "x1.P", "--target", "v(a)=v"];
+    let (r, _) = fit_ohm("X1 a 0 generic_test_open", &curve("v[V]", |_, i| i), &args);
+    assert_refused(&r, "lohuwika: error: parameter 'x1.P' given twice");
+}
+
+#[test]
+fn fit013_links_of_the_docs() {
+    let (text, base) = repo_doc("docs/api/fit-parameters.md");
+    assert_eq!(broken_links(&text, &base), Vec::<String>::new());
+    for code in [
+        "E0290", "E0291", "E0298", "E0300", "E0301", "W0290", "W0291",
+    ] {
+        assert!(text.contains(&format!("| {code} |")), "{code}");
+    }
+}
+
+mod speed_medium {
+    use super::*;
+
+    /// Also a limit for the time of a fit, so in this class although it is fast.
+    #[test]
+    fn fit013_c19_time_of_a_fit() {
+        let begin = std::time::Instant::now();
+        assert_eq!(motor("measurement_clean.csv", &[]).0.code, 0);
+        let time = begin.elapsed().as_secs_f64();
+        assert!(time <= 60.0, "{time} s");
+    }
 }

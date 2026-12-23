@@ -403,11 +403,7 @@ pub fn run(
         }
         let before = findings.len();
         let mut finding = |kind: &str, message: String| {
-            findings.push(J::obj([
-                ("kind", J::str(kind)),
-                ("item", J::str(name)),
-                ("message", J::Str(message)),
-            ]));
+            findings.push(J::finding(kind, name, message));
         };
         let routed = match routed(board, &pads, &mut nets) {
             Ok(way) => {

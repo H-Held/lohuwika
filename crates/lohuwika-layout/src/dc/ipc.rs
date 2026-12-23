@@ -186,11 +186,11 @@ pub fn add(out: &mut ToolOutput, board: &Board, s: &Solution, delta_t: f64, t_c:
             fmt4(c.required_mm),
             fmt4(c.actual_mm)
         );
-        out.findings.push(J::obj([
-            ("kind", J::str("ipc2221_width")),
-            ("item", J::Str(format!("{} {}", c.net, c.layer))),
-            ("message", J::Str(message)),
-        ]));
+        out.findings.push(J::finding(
+            "ipc2221_width",
+            &format!("{} {}", c.net, c.layer),
+            message,
+        ));
     }
     let entry = |c: &Checked| {
         J::obj([

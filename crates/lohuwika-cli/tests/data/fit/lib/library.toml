@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# Test library of LoHuWiKa#013.
+format_version = "0.2"
+
+[library]
+name = "lohuwika-test-fit"
+version = "0.1.0"
+description = "Parts for the tests of LoHuWiKa#013."
+license = "CC-BY-4.0"
+authors = ["The LoHuWiKa Authors"]
+parts = ["parts/*.toml"]

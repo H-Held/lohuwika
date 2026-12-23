@@ -37,6 +37,7 @@ mod live;
 mod many_file;
 mod measure_cmd;
 mod mech_cmd;
+mod noise_cmd;
 mod op_cmd;
 mod outputs;
 mod parts_cmd;
@@ -153,6 +154,10 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika emi <result> --probe <node> [options]
                                    conducted emissions of a finished run (run -o) from
                                    150 kHz to 30 MHz against limit lines (docs/api/emi.md)
+  lohuwika fit <netlist> --library <dir> --measurement <csv> --param <inst>.<param>...
+               --target <probe>=<column>... [options]
+                                   part parameters with which the simulation matches a
+                                   measurement (docs/api/fit-parameters.md)
   lohuwika fit rational <data.csv> --order <n> [-o <model.cir>] [options]
                                    impedance or transfer curve over the frequency as a
                                    subcircuit for .tran (docs/api/fit-rational.md)
@@ -201,7 +206,8 @@ Options of run:
   --steady-stop         end the run when settled
   --steady-extra-cycles <n>
                         with --steady-stop: n more cycles first (default: 0)
-  --shoot <seconds>     start in the periodic steady state with this period, without a
+  --shoot <seconds|auto>
+                        start in the periodic steady state with this period, without a
                         simulation of the start-up; time starts at 0, and the first line of
                         the CSV is a comment (docs/api/shooting.md)
   --shoot-iter <n>      with --shoot: at most n iterations (default: 20)
@@ -260,6 +266,8 @@ Options of run:
                         error (docs/api/timing.md)
   --ac-format db|ri     columns of .ac: mag_db and phase_deg (default), or re and im
                         (docs/api/ac-analysis.md)
+  --noise-detail        with .noise: one more column per element with its part of the
+                        output noise (docs/api/noise-analysis.md)
   --op-out <file>       also write the DC operating point as CSV (name,value,unit)
   --fft-out <file>      spectrum of each .fft line as CSV (freq_hz,magnitude_db,phase_deg);
                         second line: <file>-2 and so on (docs/api/fft.md)
@@ -286,6 +294,11 @@ Options of run:
   Small-signal analysis: .ac dec|oct|lin <points> <fstart> <fstop> with sources
   'ac <mag> [<phase>]' prints the frequency response of every node; .meas ac measures
   over it (docs/api/ac-analysis.md).
+  Loop gain: .loop <probe> next to .ac prints the loop gain at a voltage source in the
+  loop, phase margin and gain margin on standard error (docs/api/loop-gain.md).
+  Noise: .noise v(<out>[,<ref>]) <source> dec|oct|lin <points> <fstart> <fstop> prints
+  the noise density at the output and as a signal of the source, the noise over the whole
+  range on standard error (docs/api/noise-analysis.md).
 
 Options of robust (docs/api/robust.md):
   --faults <list>       comma list of open, short, drift (default: open,short)
@@ -360,6 +373,18 @@ Options of emi (docs/api/emi.md):
                         'lohuwika report'
   --png <file>          image of the spectrum with the limits
 
+Options of fit (docs/api/fit-parameters.md):
+  --library <dir>       part library of the netlist; may repeat
+  --measurement <csv>   measurement file, columns with units: time[s],current[A]
+  --param <inst>.<param>[=<min>..<max>]
+                        parameter to fit; may repeat (default bounds: those of the part)
+  --target <probe>=<column>
+                        result column, e.g. i(X1.Lw), and its measured column; may repeat
+  --weight <column>=<w> factor of the squared error of this column, > 0 (default: 1)
+  --max-iter <n>        most iterations (default: 50)
+  -o, --output <file>   write the report as JSON
+  --write-params <file> write the fitted values as TOML; the file must not exist
+
 Options of fit rational (docs/api/fit-rational.md):
   --order <n>           number of poles, 1 to 100; needs 3 * n points
   -o, --output <file>   write the subcircuit; its name is the file name without ending
@@ -405,8 +430,8 @@ comm check: 0 inside the limit or not checked, 1 input error, 2 invalid command 
 3 outside of the limit.
 emi: 0 no level above the limit, 1 input or output error, 2 invalid command line or unknown
 limit, 3 a level above the limit.
-fit: 0 fit done (also when the model is not passive), 1 input or output error, 2 invalid
-command line.
+fit: 0 fit done (also when the model is not passive or a parameter not identifiable),
+1 input or output error or no convergence, 2 invalid command line.
 mech: 0 run ok, 1 input, config or output error, 2 invalid command line.
 route: 0 all nets routed, 1 input error, 2 invalid command line, 3 nets unrouted
 (routed nets are written), 130 stopped by Ctrl+C (state saved).
@@ -626,6 +651,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut digits_given = false;
     let mut save: Vec<String> = Vec::new();
     let mut ac_format: Option<ac_cmd::Format> = None;
+    let mut noise_detail = false;
     let mut use_cache: Option<bool> = None;
     let mut reuse: Option<String> = None;
     let mut cosim = Cosim::default();
@@ -815,6 +841,8 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 let (code, text) = ac_cmd::BAD_FORMAT;
                 return report::usage_code(err, code, text);
             }
+        } else if a == "--noise-detail" {
+            noise_detail = true;
         } else if a == "--strict" {
             strict = true;
         } else if a == "--timing" {
@@ -933,8 +961,13 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         }
     }
     if shoot.given() {
+        if shoot.auto() && !steady.given() {
+            let (code, text) = shoot_cmd::NO_PROBE;
+            let _ = writeln!(err, "{netlist}: error[{code}]: {text}");
+            return EXIT_INPUT;
+        }
         let given = [
-            (steady.given(), "--steady"),
+            (steady.given() && !shoot.auto(), "--steady"),
             (!cosim.config.is_empty(), "--cosim"),
             (!cosim.power.is_empty(), "--power"),
             (reuse.is_some(), "--reuse"),
@@ -1182,6 +1215,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 output: written,
                 save,
                 ac_format,
+                noise_detail,
                 cache: use_cache,
                 reuse,
                 threads: threads_given,
@@ -1192,6 +1226,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 fft_out,
                 steady: pattern,
                 shoot: shooting,
+                shoot_auto: shoot.auto(),
             },
             &cosim,
             &libraries,
@@ -1332,6 +1367,8 @@ struct Written {
     save: Vec<String>,
     /// `--ac-format`.
     ac_format: Option<ac_cmd::Format>,
+    /// `--noise-detail`.
+    noise_detail: bool,
     /// `--cache` (`Some(true)`), `--no-cache` (`Some(false)`) (LoHuWiKa#166).
     cache: Option<bool>,
     /// `--reuse <file.bin>` (LoHuWiKa#166).
@@ -1352,6 +1389,8 @@ struct Written {
     steady: Option<PatternSettings>,
     /// `--shoot` and its options (LoHuWiKa#030).
     shoot: Option<ShootSettings>,
+    /// `--shoot auto` (LoHuWiKa#173): the period comes from the pattern of `steady`.
+    shoot_auto: bool,
 }
 
 /// Columns of `--save` (or else `.save`) in the result table, time first and then in table
@@ -1513,7 +1552,8 @@ fn simulate(
     simulation.settings.shoot.clone_from(&written.shoot);
     if let Some(p) = &mut progress {
         let stop = simulation.transient.then_some(simulation.settings.stop);
-        let probe = written.steady.as_ref().map(|s| s.probe.as_deref());
+        let shown = written.steady.as_ref().filter(|_| !written.shoot_auto);
+        let probe = shown.map(|s| s.probe.as_deref());
         p.start(&simulation.circuit, stop, probe);
     }
     if let Some(p) = &mut simulation.settings.pattern {
@@ -1554,10 +1594,19 @@ fn simulate(
     let ac_text = match &simulation.ac {
         None if written.ac_format.is_some() => Some("--ac-format needs a .ac analysis".to_owned()),
         None => None,
+        Some(ac) if ac.probe.is_some() && !written.save.is_empty() => {
+            Some("--save cannot be used with .loop".to_owned())
+        }
         Some(_) => ac_cmd::conflict(&written.output, written.choice)
             .map(|option| format!("{option} cannot be used with .ac")),
     };
-    if let Some(text) = ac_text {
+    let noise_text = match &simulation.noise {
+        None if written.noise_detail => Some("--noise-detail needs a .noise analysis".to_owned()),
+        None => None,
+        Some(_) => noise_cmd::conflict(&written.output, written.choice, &written.save)
+            .map(|option| format!("{option} cannot be used with .noise")),
+    };
+    if let Some(text) = ac_text.or(noise_text) {
         return RunOutcome {
             code: usage_error(err, &text),
             ..RunOutcome::error(report::INPUT, text)
@@ -1642,14 +1691,15 @@ fn simulate(
         // `.op` alone (LoHuWiKa#061): the operating point CSV instead of the transient.
         let sweep = simulation.dc.take();
         let ac = simulation.ac.take();
+        let noise = simulation.noise.take();
         let unchecked = simulation.circuit.is_rated()
                 // The data of curves is checked in a sweep too (LoHuWiKa#260).
                 || (sweep.is_some() && !simulation.limits.iter().all(PartLimit::is_curve_range))
-                || (ac.is_some() && !simulation.limits.is_empty());
+                || ((ac.is_some() || noise.is_some()) && !simulation.limits.is_empty());
         if written.ratings != Ratings::Off && unchecked {
             let _ = writeln!(err, "notice: ratings are checked in a .tran analysis only");
         }
-        if !op_out.is_empty() && (sweep.is_some() || ac.is_some()) {
+        if !op_out.is_empty() && (sweep.is_some() || ac.is_some() || noise.is_some()) {
             let op = match op_cmd::compute(&simulation, netlist, err) {
                 Ok(op) => op,
                 Err(failed) => return failed,
@@ -1668,6 +1718,15 @@ fn simulate(
                 output,
             };
             return ac_cmd::run(&what, &simulation, &ac, out, err);
+        }
+        if let Some(noise) = noise {
+            let what = noise_cmd::Analysis {
+                netlist,
+                choice: written.choice,
+                detail: written.noise_detail,
+                output,
+            };
+            return noise_cmd::run(&what, &simulation, &noise, out, err);
         }
         if let Some(sweep) = sweep {
             let what = dc_cmd::Sweep {
@@ -1746,6 +1805,15 @@ fn simulate(
     timing.max_ram = simulation.settings.max_ram;
     let solver_only = cosim.config.is_empty() && power.is_empty() && simulation.transient;
     let mut want_cache = written.cache.unwrap_or(sidecar.cache) && simulation.transient;
+    // LoHuWiKa#173: the detection is a run of its own, before the shooting.
+    let mut probe = None;
+    if written.shoot_auto {
+        match shoot_cmd::find_period(&mut simulation, err) {
+            Ok(p) => probe = Some(p),
+            Err(e) => return simulation_failed(err, netlist, &e),
+        }
+    }
+    let steady = steady.filter(|_| probe.is_none());
     if want_cache && steady.is_some() {
         // A stored result has no report of the detection.
         let _ = writeln!(err, "cache: off for --steady");
@@ -2008,7 +2076,8 @@ fn simulate(
     let begin = Instant::now();
     let table = table.unwrap_or_else(|| Table::from_samples(&simulation.shown(&result)));
     let mut options = written.output.clone();
-    options.comment = result.shoot.as_deref().map(shoot_cmd::comment);
+    let found = result.shoot.as_deref();
+    options.comment = found.map(|f| shoot_cmd::comment(f, probe.as_deref()));
     if let Some(c) = chosen {
         options.window = c.window;
         options.save = table.kept().is_none().then_some(c.shown);

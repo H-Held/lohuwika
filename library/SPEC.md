@@ -531,6 +531,8 @@ description = "Nominal capacitance"
   integers for `integer`, `true`/`false` for `boolean`, one of `choices` for
   `enum` [E0006, E0007]. Expressions are not allowed in `default`, `min` and
   `max`.
+- Expressions read an `enum` as the place of its word in `choices`, from 0. With the list above, `1` stands
+  for `c0g`. `true` is 1 and `false` is 0. A `string` cannot be read (LoHuWiKa#017).
 - `default` must lie within `min`/`max` [E0033]; `min` ≤ `max` [E0034].
 - `adjustable = false` marks a parameter that describes the part and must not
   be changed per instance (for example a fixed internal reference voltage). An

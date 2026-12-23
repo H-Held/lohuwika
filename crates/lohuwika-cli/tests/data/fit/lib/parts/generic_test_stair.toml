@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_test_stair"
+name = "Resistor with whole numbers"
+version = "0.1.0"
+category = "test/fit"
+description = "Resistance floor(p): a small change of p has no effect."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Test fixture"
+
+[[pins]]
+name = "a"
+role = "analog"
+
+[[pins]]
+name = "b"
+role = "analog"
+
+[[parameters]]
+name = "p"
+type = "real"
+unit = "Ohm"
+default = 10
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "R1"
+type = "R"
+nodes = ["a", "b"]
+params = { r = "{floor(p)}" }

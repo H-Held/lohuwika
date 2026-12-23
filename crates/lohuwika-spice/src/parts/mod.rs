@@ -34,6 +34,7 @@ mod view;
 
 use std::fmt;
 
+pub use instance::PartParameter;
 pub use library::{PartError, PartFile, PartLibrary};
 pub use limits::{LimitCheck, LimitViolation, PartLimit};
 pub use stimulus::{DriveClamp, StimulusFile};

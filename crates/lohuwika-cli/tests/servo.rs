@@ -10,8 +10,10 @@ mod support;
 use std::fmt::Write as _;
 use std::fs;
 
-use part_file::{close, finite, reference, refused, run, table, value, PartFile};
-use support::{cli, unique_temp_dir, Table, ROOT};
+use part_file::{
+    close, finite, reference, refused, refuses_a_vendor_id, run, table, value, PartFile,
+};
+use support::{cli, Table, ROOT};
 
 const SERVO: &str = "actuators/generic_servo_hobby.toml";
 /// The columns that R8 names.
@@ -103,21 +105,7 @@ fn ctl233_c01_the_part_is_in_the_library() {
 
 #[test]
 fn ctl233_c02_an_id_without_generic_is_refused() {
-    let dir = unique_temp_dir("lohuwika-ctl233");
-    fs::create_dir_all(&dir).expect("folder");
-    let text = fs::read_to_string(format!("{ROOT}/library/parts/{SERVO}")).expect("part");
-    let text = text.replace("\"generic_servo_hobby\"", "\"servo_vendor_x\"");
-    fs::write(dir.join("part.toml"), text).expect("part");
-    let manifest = "format_version = \"0.2\"\n\n[library]\nname = \"copy\"\nversion = \"0.1.0\"\n\
-                    description = \"Copy.\"\nlicense = \"CC-BY-4.0\"\nauthors = [\"A\"]\n\
-                    parts = [\"part.toml\"]\n";
-    fs::write(dir.join("library.toml"), manifest).expect("manifest");
-    let r = cli(&["library-test", &dir.to_string_lossy()]);
-    let _ = fs::remove_dir_all(&dir);
-    assert_eq!((r.code, r.err.as_str()), (1, ""), "{}", r.out);
-    let shown = r.out.replace('\\', "/");
-    let text = "part.toml:5:6: error[E0010]: invalid part id `servo_vendor_x`\n";
-    assert!(shown.contains(text), "{shown}");
+    refuses_a_vendor_id(SERVO);
 }
 
 #[test]

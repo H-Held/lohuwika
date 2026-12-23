@@ -255,11 +255,7 @@ pub fn run(
         let (mut level, mut size) = (2, f64::INFINITY);
         let (mut distance, mut decisive) = (None, None);
         match pads_of_loop(board, d, (cap, pads), ic) {
-            Err(message) => findings.push(J::obj([
-                ("kind", J::str("decoupling_net")),
-                ("item", J::str(&d.name)),
-                ("message", J::Str(message)),
-            ])),
+            Err(message) => findings.push(J::finding("decoupling_net", &d.name, message)),
             Ok(places) => {
                 let mm = written(geom::dist(places[0].1.pos, places[1].1.pos));
                 let m = measure(board, &places, &mut nets);

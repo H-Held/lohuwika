@@ -51,11 +51,11 @@ pub fn run(board: &Board, entries: &[&Entry]) -> ToolOutput {
         for p in ps {
             if p.net.is_none() && !p.number.is_empty() && p.kind != "np_thru_hole" {
                 let item = format!("{}.{}", f.reference, p.number);
-                findings.push(J::obj([
-                    ("kind", J::str("pad_without_net")),
-                    ("item", J::str(&item)),
-                    ("message", J::Str(format!("pad {item} has no net"))),
-                ]));
+                findings.push(J::finding(
+                    "pad_without_net",
+                    &item,
+                    format!("pad {item} has no net"),
+                ));
             }
         }
     }

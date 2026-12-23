@@ -41,7 +41,7 @@ impl Importer<'_> {
         let mut w = Waveform::default();
         let mut dc: Option<f64> = None;
         let mut shaped = false;
-        let mut driven = false;
+        let mut driven = None;
         let a = &e.args;
         let mut i = 0;
         if a.is_empty() {
@@ -58,11 +58,9 @@ impl Importer<'_> {
                 i += 1;
             } else if tok == "ac" {
                 i += 1;
-                if self.sim.ac.is_some() {
+                if self.sim.ac.is_some() || self.sim.noise.is_some() {
                     // `V1 in 0 ac 1` alone has the DC value 0.
-                    let value = super::ac::stimulus(e, &mut i)?;
-                    self.drive(e, value);
-                    driven = true;
+                    driven = Some(super::ac::stimulus(e, &mut i)?);
                     continue;
                 }
                 for _ in 0..2 {
@@ -111,10 +109,14 @@ impl Importer<'_> {
                 return fail(&e.loc, format!("{}: unexpected argument '{tok}'", e.name));
             }
         }
+        // As with `dc`, the last value counts.
+        if let Some(value) = driven {
+            self.drive(e, value);
+        }
         if !shaped {
             match dc {
                 Some(v) => w.high = v,
-                None if driven => {}
+                None if driven.is_some() => {}
                 None => return fail(&e.loc, format!("{}: value missing", e.name)),
             }
         }

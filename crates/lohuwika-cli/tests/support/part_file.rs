@@ -12,7 +12,7 @@ use lohuwika_libformat::toml::{parse, Node, Table as Toml};
 use lohuwika_libformat::units::{parse_quantity, QuantityError};
 use serde_json::Value;
 
-use super::support::{cli, Run, Scratch, Table, ROOT};
+use super::support::{cli, unique_temp_dir, Run, Scratch, Table, ROOT};
 
 /// Run a netlist with the shipped library; paths in the messages are `t.cir` and `library`.
 pub fn run(body: &str) -> Run {
@@ -37,6 +37,32 @@ pub fn refused(body: &str, line: usize, text: &str) {
     let r = run(body);
     assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
     assert_eq!(r.err, format!("t.cir:{line}:1: {text}\n"));
+}
+
+/// A library with a copy of the part `file` under an id without `generic_` is refused with E0010.
+pub fn refuses_a_vendor_id(file: &str) {
+    let dir = unique_temp_dir("lohuwika-vendor-id");
+    fs::create_dir_all(&dir).expect("folder");
+    let text = fs::read_to_string(format!("{ROOT}/library/parts/{file}")).expect("part");
+    let name = file.rsplit('/').next().expect("name");
+    let id = name.strip_suffix(".toml").expect("part file");
+    let text = text.replace(&format!("\"{id}\""), "\"servo_vendor_x\"");
+    fs::write(dir.join("part.toml"), text).expect("part");
+    let manifest = "format_version = \"0.2\"\n\n[library]\nname = \"copy\"\nversion = \"0.1.0\"\n\
+                    description = \"Copy.\"\nlicense = \"CC-BY-4.0\"\nauthors = [\"A\"]\n\
+                    parts = [\"part.toml\"]\n";
+    fs::write(dir.join("library.toml"), manifest).expect("manifest");
+    let r = cli(&["library-test", &dir.to_string_lossy()]);
+    let _ = fs::remove_dir_all(&dir);
+    assert_eq!((r.code, r.err.as_str()), (1, ""), "{}", r.out);
+    let shown = r.out.replace('\\', "/");
+    let text = "part.toml:5:6: error[E0010]: invalid part id `servo_vendor_x`\n";
+    assert!(shown.contains(text), "{shown}");
+}
+
+/// Last value of a column.
+pub fn last(t: &Table, column: &str) -> f64 {
+    *t.col(column).last().expect("row")
 }
 
 /// `got` is `want` within `relative` of `want`.

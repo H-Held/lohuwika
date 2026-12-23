@@ -447,6 +447,11 @@ impl PatternDetector {
         }
     }
 
+    /// Column after the time of the watched signal; `None`: not chosen yet.
+    pub(crate) fn column(&self) -> Option<usize> {
+        self.watched.map(|k| self.candidates[k])
+    }
+
     /// The run can end: settled, and the further periods are over.
     #[must_use]
     pub fn done(&self) -> bool {

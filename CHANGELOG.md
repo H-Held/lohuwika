@@ -7,6 +7,17 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika fit <netlist>`: finds parameters of library parts with which the simulation matches a measurement file
+  (`--library`, `--measurement`, `--param`, `--target`, `--weight`, `--max-iter`, `--output`, `--write-params`). JSON
+  report with standard errors and the quality of every target; parameters that the data do not give are named with the
+  reason. New errors E0290 to E0298, E0300, E0301, warnings W0290, W0291. New in the crates:
+  `lohuwika_math::levenberg`, `PartLibrary::parameter`, `PartLibrary::set_parameter`, `PartParameter`,
+  `PartView::signal_unit` ([docs/api/fit-parameters.md](docs/api/fit-parameters.md), LoHuWiKa#013). (Y)
+- Motors as generators: `generic_motor_dc` 0.3.0 has the drives `shaft_torque` and `shaft_speed` (feature
+  `speed_input`) and the signals `torque_shaft`, `p_shaft` and `mode`; the results without them stay. New parts
+  `generic_motor_bldc_3ph` (phase voltages, sine or trapezoidal back-EMF) and `generic_motor_hub_bldc` (scooter with
+  controller, regenerative braking and speed control). Expressions of a part can read an `enum` parameter as the
+  place of its word ([docs/parts/generator-motors.md](docs/parts/generator-motors.md), LoHuWiKa#017). (Y)
 - Library parts `generic_lamp_incandescent` (tungsten filament with inrush) and `generic_potentiometer` (linear and
   audio tapers). `generic_led` 0.2.0: features `datasheet_point` and `thermal`, drive `ambient_temp`, signals; it is a
   `subcircuit` now, so the short names `is`, `n`, `rs` of the diode are no parameters any more.
@@ -56,6 +67,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `lohuwika_libformat::measurement`, `lohuwika_libformat::stimulus`, `Interference::CutSine`, `noise::low_pass`,
   `ImportOptions::stop`, `Simulation::clamps`, `Simulation::stimulus_files`
   ([docs/api/library.md](docs/api/library.md#driving-quantities), LoHuWiKa#012). (Y)
+- `lohuwika run --shoot auto --steady <signal>`: the period comes from the pattern of a signal; the exact period of a
+  source is used when it fits. New errors E0361, E0364, E0368. New in the crates: `Circuit::find_period`,
+  `FoundPeriod`, `ShootStart`, `ShootSettings::start`
+  ([docs/api/shooting.md](docs/api/shooting.md#period-from-a-signal-auto), LoHuWiKa#173). (Y)
 - `lohuwika run --shoot <period>` starts a run in the periodic steady state, without a simulation of the
   start-up; options `--shoot-iter`, `--shoot-tol`. The first line of the CSV is then a comment, which `emi` and
   `layout loops --sim` skip. New errors E0360, E0362, E0363, E0365, E0366, E0367. New in the crates:
@@ -72,6 +87,17 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `Circuit::small_signal_name`, `Circuit::small_signal_gradient`, `sim::complex_lu`, `AcSweep`,
   `Simulation::element_of`, `lohuwika_math::complex`
   ([docs/api/ac-analysis.md](docs/api/ac-analysis.md), LoHuWiKa#065). (Y)
+- Loop gain: `.loop <probe>` next to `.ac` prints the loop gain at a voltage source in the loop (double injection of
+  Middlebrook), phase margin and gain margin on standard error. New in the crates: `Linear::loop_gain`,
+  `LoopMargins`, `Margin`, `LoopProbe`, `AcSweep::probe`
+  ([docs/api/loop-gain.md](docs/api/loop-gain.md), LoHuWiKa#239). (Y)
+- Noise analysis: `.noise v(<out>[,<ref>]) <source> dec|oct|lin <points> <fstart> <fstop>` prints the noise density at
+  the output and as a signal of the source, `--noise-detail` the contribution of every element, and the noise
+  over the range goes to standard error. Thermal, shot and channel noise, flicker noise with the new MOSFET
+  model parameters `kf` and `af`; `.temp` for the thermal noise. New errors E1170, E1171. New in the crates:
+  `Linear::noise`, `Linear::noisy_devices`, `NoiseSetup`, `NoisePoint`, `Circuit::mosfet_flicker`,
+  `ComplexLu::solve_transposed`, `NoiseSweep`, `Simulation::noise`
+  ([docs/api/noise-analysis.md](docs/api/noise-analysis.md), LoHuWiKa#066). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:
@@ -422,6 +448,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   for `tran`; `time[us]` is a time column too, also for `.stim`. New in the crate `lohuwika-libformat`:
   `measurement::parse_axis`, `measurement::Axis` ([library/SPEC.md](library/SPEC.md#14-reference-tests),
   LoHuWiKa#292). (Z)
+- `.ac`: `time` in expressions is just after 0 instead of 0, so parts with `time > 0 ? ... : ...` have the model of
+  the running circuit. Before, the angle of `generic_motor_dc`, the state of charge of the batteries and the speed of
+  `generic_wind_turbine` stood still without a message
+  ([docs/api/ac-analysis.md](docs/api/ac-analysis.md#time), LoHuWiKa#301). (Z)
+- `.ac`: a source line with two `ac` values takes the last one, as with `dc`; before, it took their sum
+  ([docs/api/ac-analysis.md](docs/api/ac-analysis.md), LoHuWiKa#302). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)
@@ -429,6 +461,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `lohuwika run` and `lohuwika library-test`; before, the second winding stayed at 0 V without a message. A part with
   `coupling` whose model has not exactly two `L` elements is refused with E1371. New in the crates: `Circuit::couple`,
   `PartDef::coupling` ([library/SPEC.md](library/SPEC.md#134-inductor-data-inductor), LoHuWiKa#287). (Z)
+- `lohuwika run`: the bridge rectifier of LoHuWiKa#252 also runs with a series resistance in the diodes
+  (`rs=10m`) and with `--fixed-step` (LoHuWiKa#281); before, `Newton iteration failed` or `source-ramp interpolation
+  tolerance not reached`. Where the run stopped, it goes on with the voltages across the resistors as unknowns, which
+  keep the leakage of the diodes. In a circuit with inductors, a fixed step that fails is redone
+  with adaptive steps ([docs/api/transient.md](docs/api/transient.md#fixed-steps---fixed-step)). Runs that worked
+  before keep their bits. (Z)
 - Four more ways in which an output replaced a file of the user are a usage error (exit code 2): `run -o <dir>/` over an
   included file or a CSV of a part library, `--fft-out` with `.fft` lines in included files, a config with the old
   default name (`layout`, `mech`, `route`), and `report --pdf` over the waveforms or a netlist of a result

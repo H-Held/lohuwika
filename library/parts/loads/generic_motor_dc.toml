@@ -4,17 +4,20 @@ format_version = "0.2"
 [part]
 id = "generic_motor_dc"
 name = "Brushed DC motor"
-version = "0.2.0"
+version = "0.3.0"
 category = "motor/dc"
 description = """
 Brushed DC motor with permanent magnets:
   V(a, b) = R * i + L * di/dt + k_e * omega
-  J * d(omega)/dt = k_t * i - b * omega - t_load - load_torque
+  J * d(omega)/dt = k_t * i - b * omega - t_load - load_torque + shaft_torque
 The mechanical side is an analog circuit on the internal node `omega`
 (1 V = 1 rad/s): a capacitor J, a resistor 1/b and a torque current source.
-Features, all off by default: brush_drop, coulomb_friction, thermal.
+Features, all off by default: brush_drop, coulomb_friction, thermal, speed_input.
 Power balance in steady state:
-  p_el = p_loss_cu + p_loss_fric + p_loss_extra + p_mech.
+  p_el + p_shaft = p_loss_cu + p_loss_fric + p_loss_extra + p_mech.
+Generator: the drive shaft_torque turns the shaft from outside, or the feature speed_input
+forces the speed of the drive shaft_speed. p_el is negative while the terminals deliver power.
+With speed_input a jump of shaft_speed needs a very large torque, because of the inertia.
 Set k_t = k_e for an ideal conversion. With k_t below k_e the difference is a loss
 in p_loss_extra; k_t above k_e would be a source of energy.
 The load torque is active, like a hanging weight: positive values resist forward
@@ -167,6 +170,22 @@ max = 100
 description = "Load torque at the shaft, added to t_load; positive resists forward rotation"
 
 [[drives]]
+name = "shaft_torque"
+unit = "N*m"
+default = 0
+min = -100
+max = 100
+description = "Torque from outside that drives the shaft; positive drives forward"
+
+[[drives]]
+name = "shaft_speed"
+unit = "rad/s"
+default = 0
+min = -5000
+max = 5000
+description = "Speed of the shaft, only of effect with the feature speed_input"
+
+[[drives]]
 name = "ambient_temp"
 unit = "degC"
 default = 20
@@ -186,6 +205,10 @@ description = "Friction torque t_coulomb * tanh(speed / 0.5 rad/s)"
 name = "thermal"
 description = "Winding heats up from its copper loss, its resistance rises with tc_cu"
 
+[[features]]
+name = "speed_input"
+description = "The speed is that of the drive shaft_speed, whatever torque this needs"
+
 [model]
 kind = "subcircuit"
 internal_nodes = ["n1", "n2", "omega", "n3", "n4", "theta", "t_rise"]
@@ -202,19 +225,21 @@ type = "L"
 nodes = ["n1", "n2"]
 params = { l = "{l_winding}" }
 
+# Btorque stands before Bemf: the solver picks its pivots from the places of the formulas, and with
+# this order the tested default circuits give the same digits as version 0.1.0 (LoHuWiKa#017).
+[[model.elements]]
+name = "Btorque"
+type = "B"
+source = "current"
+nodes = ["0", "omega"]
+expr = "k_t * I(Lw) - t_load - load_torque + shaft_torque"
+
 [[model.elements]]
 name = "Bemf"
 type = "B"
 source = "voltage"
 nodes = ["n4", "b"]
 expr = "k_e * V(omega)"
-
-[[model.elements]]
-name = "Btorque"
-type = "B"
-source = "current"
-nodes = ["0", "omega"]
-expr = "k_t * I(Lw) - t_load - load_torque"
 
 [[model.elements]]
 name = "Cinertia"
@@ -228,7 +253,7 @@ type = "R"
 nodes = ["omega", "0"]
 params = { r = "{1 / friction}" }
 
-# The elements above are the motor of version 0.1.0 in its order, so the default results stay.
+# The elements above are the motor of version 0.1.0.
 [[model.elements]]
 name = "Btc"
 type = "B"
@@ -255,6 +280,15 @@ source = "current"
 nodes = ["omega", "0"]
 expr = "t_coulomb * tanh(V(omega) / 0.5)"
 feature = "coulomb_friction"
+
+# The current of this source is the torque that keeps the speed.
+[[model.elements]]
+name = "Bspeed"
+type = "B"
+source = "voltage"
+nodes = ["omega", "0"]
+expr = "shaft_speed"
+feature = "speed_input"
 
 # Angle: 1 V = 1e9 rad, so its error never limits the time step of the motor. At time 0
 # the source holds the angle at 0.
@@ -338,16 +372,28 @@ unit = "N*m"
 description = "Load torque at the shaft"
 
 [[model.signals]]
+name = "torque_shaft"
+expr = "shaft_torque - I(Bspeed)"
+unit = "N*m"
+description = "Torque from outside, without the load; positive drives the machine forward"
+
+[[model.signals]]
 name = "p_el"
 expr = "V(a, b) * I(Lw)"
 unit = "W"
-description = "Power into the terminals"
+description = "Power into the terminals, negative as a generator"
 
 [[model.signals]]
 name = "p_mech"
 expr = "(t_load + load_torque) * V(omega)"
 unit = "W"
 description = "Power into the load"
+
+[[model.signals]]
+name = "p_shaft"
+expr = "torque_shaft * V(omega)"
+unit = "W"
+description = "Power from outside into the shaft: torque_shaft * speed"
 
 [[model.signals]]
 name = "p_loss_cu"
@@ -372,6 +418,12 @@ name = "efficiency"
 expr = "abs(p_el) < 1e-9 ? 0 : 100 * p_mech / p_el"
 unit = "%"
 description = "p_mech / p_el; 0 while |p_el| is below 1 nW. Of use only in steady motor operation"
+
+[[model.signals]]
+name = "mode"
+expr = "abs(V(omega)) < 1e-3 ? 2 : (p_el < 0 - 1e-3 ? 1 : 0)"
+unit = "1"
+description = "0 motor, 1 generator: more than 1 mW out of the terminals, 2 standstill: below 1 mrad/s"
 
 [[model.signals]]
 name = "temp_winding"
@@ -545,4 +597,29 @@ value = 0
 [[tests.expect]]
 probe = "I(a)"
 value = "2.668190 A"
+rel_tol = 1e-4
+
+[[tests]]
+name = "generator_at_a_given_speed"
+description = "300 rad/s into 4 Ohm: i = k_e * w / (R + 4 Ohm) = 3 V / 6 Ohm, out of a"
+analysis = "op"
+features = { speed_input = true }
+stim = { shaft_speed = "constant 300" }
+
+[[tests.elements]]
+name = "Rload"
+type = "R"
+nodes = ["a", "b"]
+params = { r = "4 Ohm" }
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(a, b)"
+value = "2 V"
 rel_tol = 1e-4

@@ -3,33 +3,15 @@
 //! `--reference` of the tool `decoupling` (LoHuWiKa#101): the capacitors against the reference
 //! layout in the library part of their IC, and the hint that there is one.
 
-use std::path::Path;
-
-use lohuwika_libformat::diag::{Diagnostics, Severity};
-use lohuwika_libformat::part::{check_part_file, PartInfo, ReferenceLayout, ReferenceRole};
+use lohuwika_libformat::part::{ReferenceLayout, ReferenceRole};
 
 use crate::board::{Board, Footprint, Side};
-use crate::config::{Config, Decoupling, IcPart};
+use crate::config::{Config, Decoupling};
 use crate::decoupling::{chosen, written};
 use crate::geom::{self, Pt};
 use crate::info::natural_cmp;
 use crate::json::{fmt4, J};
 use crate::{LayoutError, ToolOutput};
-
-/// The part file of an IC (E1321 for a file with errors).
-fn read_part(cfg: &Config, ic: &IcPart) -> Result<PartInfo, LayoutError> {
-    let path = cfg.path.parent().unwrap_or(Path::new("")).join(&ic.part);
-    let mut found = Diagnostics::new();
-    let info = check_part_file(&path.to_string_lossy(), &ic.part, &mut found);
-    let error = found.items().iter().find(|d| d.severity == Severity::Error);
-    error.map_or(Ok(info), |d| {
-        let what = format!(
-            "cannot use part file '{}' of {}: {}: {}",
-            ic.part, ic.reference, d.code, d.message
-        );
-        Err(LayoutError::input("E1321", what))
-    })
-}
 
 /// Position and rotation of a capacitor of the reference layout on the board. The offset is as in
 /// the footprint on the front; KiCad mirrors y of a footprint on the back, and angles there run
@@ -119,11 +101,7 @@ fn compare(
         .map(|a| angle(cap.rotation, a));
     let what = format!("{}: {} (role '{}')", ic.reference, cap.reference, r.role);
     let mut finding = |message: String| {
-        findings.push(J::obj([
-            ("kind", J::str("reference_deviation")),
-            ("item", J::str(&name)),
-            ("message", J::Str(message)),
-        ]));
+        findings.push(J::finding("reference_deviation", &name, message));
     };
     if mm > r.max_distance_mm {
         finding(format!(
@@ -164,13 +142,6 @@ pub(crate) fn add(
     out: &mut ToolOutput,
 ) -> Result<(), LayoutError> {
     let mut rows = Vec::new();
-    let finding = |kind: &str, item: &str, message: String| {
-        J::obj([
-            ("kind", J::str(kind)),
-            ("item", J::str(item)),
-            ("message", J::Str(message)),
-        ])
-    };
     for part in &cfg.ics {
         let name = &part.reference;
         if group && !list.iter().any(|d| d.ic == *name) {
@@ -180,7 +151,10 @@ pub(crate) fn add(
         let Some(ic) = board.footprint(name) else {
             continue;
         };
-        let Some(layout) = read_part(cfg, part)?.reference_layout else {
+        let Some(layout) = cfg
+            .part_file(&part.part, &part.reference, "E1321")?
+            .reference_layout
+        else {
             if wanted {
                 let text = format!("{name}: '{}' has no [reference_layout]", part.part);
                 out.warnings.push(text);
@@ -194,7 +168,7 @@ pub(crate) fn add(
                 layout.title, layout.revision, layout.section
             );
             out.findings
-                .push(finding("hint_reference_layout", name, text));
+                .push(J::finding("hint_reference_layout", name, text));
             continue;
         }
         // All entries of the IC, also with a group: else a role could look clear.
@@ -206,7 +180,7 @@ pub(crate) fn add(
                     "{name}: role '{role}' of {} is not in the reference layout",
                     d.cap
                 );
-                out.findings.push(finding("reference_role", name, text));
+                out.findings.push(J::finding("reference_role", name, text));
             }
         }
         let caps = assign(board, name, &layout, &entries);
@@ -221,7 +195,7 @@ pub(crate) fn add(
                     }
                 }
                 Err(text) if !group => {
-                    out.findings.push(finding("reference_role", name, text));
+                    out.findings.push(J::finding("reference_role", name, text));
                 }
                 Err(_) => {}
             }

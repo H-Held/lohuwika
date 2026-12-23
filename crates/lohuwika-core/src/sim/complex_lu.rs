@@ -310,6 +310,46 @@ impl ComplexLu {
             b[column] = z;
         }
     }
+
+    /// Solve `A^T x = b` (transposed, not conjugated) in place with the factors of `A`. Without
+    /// valid factors `b` stays as it is.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::complex_lu::ComplexLu;
+    /// use lohuwika_math::complex::Complex;
+    /// // A = [0 2j; 1 3], A^T x = [1; 3 + 2j]  ->  x = [1; 1]
+    /// let mut lu = ComplexLu::new(2, &[(0, 1), (1, 0), (1, 1)]).unwrap();
+    /// lu.factor(&[Complex::new(0.0, 2.0), Complex::ONE, Complex::new(3.0, 0.0)]).unwrap();
+    /// let mut x = [Complex::ONE, Complex::new(3.0, 2.0)];
+    /// lu.solve_transposed(&mut x);
+    /// assert_eq!(x, [Complex::ONE; 2]);
+    /// ```
+    pub fn solve_transposed(&mut self, b: &mut [Complex]) {
+        if !self.ready || b.len() != self.n {
+            return;
+        }
+        let z = &mut self.z;
+        for (z, &column) in z.iter_mut().zip(&self.q) {
+            *z = b[column];
+        }
+        for k in 0..self.n {
+            let mut sum = z[k];
+            for p in self.u_ptr[k]..self.u_ptr[k + 1] {
+                sum -= self.u_val[p] * z[self.u_step[p]];
+            }
+            z[k] = sum / self.u_diag[k];
+        }
+        for k in (0..self.n).rev() {
+            let mut sum = z[k];
+            for p in self.l_ptr[k]..self.l_ptr[k + 1] {
+                sum -= self.l_val[p] * z[self.l_step[p]];
+            }
+            z[k] = sum;
+        }
+        for (&z, &row) in z.iter().zip(&self.perm) {
+            b[row] = z;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -359,6 +399,14 @@ mod tests {
                 let mut x = b.clone();
                 lu.solve(&mut x);
                 assert!(residual(n, &at, &a, &x, &b) < 1e-12, "{n}");
+                let turned: Vec<(usize, usize)> = at.iter().map(|&(r, c)| (c, r)).collect();
+                let mut y = b.clone();
+                lu.solve_transposed(&mut y);
+                assert!(residual(n, &turned, &a, &y, &b) < 1e-12, "{n}");
+                if n > 2 {
+                    // The solution of the matrix itself is another one.
+                    assert!(residual(n, &turned, &a, &x, &b) > 1e-3, "{n}");
+                }
             }
         }
     }
@@ -372,6 +420,7 @@ mod tests {
         assert_eq!(lu.factor(&[one; 4]).expect_err("rank 1").message(), text);
         let mut b = [one; 2];
         lu.solve(&mut b);
+        lu.solve_transposed(&mut b);
         assert_eq!(b, [one; 2], "no factors, no change");
         // Regular values after it, then a pivot that needs a new order, then no number.
         let j = Complex::new(0.0, 1.0);

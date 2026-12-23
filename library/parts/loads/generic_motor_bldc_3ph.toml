@@ -1,0 +1,499 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_motor_bldc_3ph"
+name = "BLDC machine with three phase terminals"
+version = "0.1.0"
+category = "motor/bldc"
+description = """
+Permanent-magnet machine with three phases in star, the star point is not brought out.
+Motor and generator. For each phase x = u, v, w with the shape f_x of the back-EMF:
+  V(x, star) = r_phase * i_x + l_phase * d(i_x)/dt + e_x,  e_x = k_e * f_x * speed
+  torque_el = k_e * sum(f_x * i_x), the same as sum(e_x * i_x) / speed
+  inertia * d(speed)/dt = torque_el - friction * speed - t_load - load_torque + shaft_torque
+The resistor r_core is parallel to l_phase, for the eddy currents. It damps the ringing of the
+winding with the capacitance of rectifier diodes.
+`emf_shape`: `sine` f_u = sin(pole_pairs * angle), or `trapezoid`: flat top of 120 electrical
+degrees, straight lines of 60 degrees between them. v and w follow by 120 and 240 degrees.
+Currents are positive into the terminals. As a generator `p_el` is negative.
+Feature `speed_input`, off by default: the speed is that of the drive `shaft_speed`.
+Power balance: p_el + p_shaft = p_loss_cu + p_loss_fric + p_loss_extra + p_mech, on average
+over an electrical period at a constant mean speed. In between, inductance and inertia store
+energy.
+A resistor of 10 GOhm to ground holds the star point, so open terminals are allowed.
+The time steps follow the back-EMF with about 15 points per electrical period. For the exact
+shape set the largest step of `.tran` to a hundredth of a period or less.
+The motor does not start by itself: it needs an inverter that follows the angle.
+Not modelled: mutual inductance of the phases (use l_phase = L - M), saliency, saturation,
+cogging, iron losses, temperature, Hall sensors, inverter."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["motor", "generator", "bldc", "pmsm", "electromechanical"]
+
+[part.source]
+kind = "estimate"
+title = "Phase equations of the permanent-magnet machine; assumed round values of a small machine, not from a data sheet"
+
+[[pins]]
+name = "u"
+role = "power"
+description = "Phase U"
+
+[[pins]]
+name = "v"
+role = "power"
+description = "Phase V"
+
+[[pins]]
+name = "w"
+role = "power"
+description = "Phase W"
+
+[[parameters]]
+name = "k_e"
+type = "real"
+unit = "V*s/rad"
+default = 0.05
+min = 0
+max = 100
+description = "Peak back-EMF of a phase against the star point per mechanical rad/s"
+
+[[parameters]]
+name = "r_phase"
+type = "real"
+unit = "Ohm"
+default = "0.2 Ohm"
+min = "1 mOhm"
+max = "100 kOhm"
+tolerance = { relative = 0.1, distribution = "uniform" }
+description = "Resistance of a phase, terminal to star point"
+
+[[parameters]]
+name = "l_phase"
+type = "real"
+unit = "H"
+default = "100 uH"
+min = "1 nH"
+max = "100 H"
+description = "Inductance of a phase"
+
+[[parameters]]
+name = "r_core"
+type = "real"
+unit = "Ohm"
+default = "1 kOhm"
+min = "1 Ohm"
+max = "1 GOhm"
+description = "Resistance parallel to l_phase; with a very large value a rectifier rings for long, so the run is slow"
+
+[[parameters]]
+name = "pole_pairs"
+type = "integer"
+unit = "1"
+default = 4
+min = 1
+max = 100
+description = "Electrical periods per revolution"
+
+[[parameters]]
+name = "inertia"
+type = "real"
+unit = "kg*m^2"
+default = 1e-4
+min = 1e-9
+max = 100
+description = "Moment of inertia of rotor and load"
+
+[[parameters]]
+name = "friction"
+type = "real"
+unit = "N*m*s/rad"
+default = 1e-5
+min = 1e-12
+max = 100
+tolerance = { relative = 0.3, distribution = "uniform" }
+description = "Viscous friction coefficient"
+
+[[parameters]]
+name = "t_load"
+type = "real"
+unit = "N*m"
+default = 0
+min = -100
+max = 100
+description = "Constant load torque, added to the drive load_torque"
+
+[[parameters]]
+name = "emf_shape"
+type = "enum"
+choices = ["sine", "trapezoid"]
+default = "sine"
+description = "Shape of the back-EMF over the angle"
+
+[[drives]]
+name = "load_torque"
+unit = "N*m"
+default = 0
+min = -100
+max = 100
+description = "Load torque at the shaft, added to t_load; positive resists forward rotation"
+
+[[drives]]
+name = "shaft_torque"
+unit = "N*m"
+default = 0
+min = -100
+max = 100
+description = "Torque from outside that drives the shaft; positive drives forward"
+
+[[drives]]
+name = "shaft_speed"
+unit = "rad/s"
+default = 0
+min = -5000
+max = 5000
+description = "Speed of the shaft, only of effect with the feature speed_input"
+
+[[features]]
+name = "speed_input"
+description = "The speed is that of the drive shaft_speed, whatever torque this needs"
+
+[model]
+kind = "subcircuit"
+internal_nodes = ["u1", "u2", "v1", "v2", "w1", "w2", "star", "omega", "theta", "turn"]
+
+[[model.elements]]
+name = "Ru"
+type = "R"
+nodes = ["u", "u1"]
+params = { r = "{r_phase}" }
+
+[[model.elements]]
+name = "Lu"
+type = "L"
+nodes = ["u1", "u2"]
+params = { l = "{l_phase}" }
+
+[[model.elements]]
+name = "Rcu"
+type = "R"
+nodes = ["u1", "u2"]
+params = { r = "{r_core}" }
+
+[[model.elements]]
+name = "Bu"
+type = "B"
+source = "voltage"
+nodes = ["u2", "star"]
+expr = "e_u"
+
+[[model.elements]]
+name = "Rv"
+type = "R"
+nodes = ["v", "v1"]
+params = { r = "{r_phase}" }
+
+[[model.elements]]
+name = "Lv"
+type = "L"
+nodes = ["v1", "v2"]
+params = { l = "{l_phase}" }
+
+[[model.elements]]
+name = "Rcv"
+type = "R"
+nodes = ["v1", "v2"]
+params = { r = "{r_core}" }
+
+[[model.elements]]
+name = "Bv"
+type = "B"
+source = "voltage"
+nodes = ["v2", "star"]
+expr = "e_v"
+
+[[model.elements]]
+name = "Rw"
+type = "R"
+nodes = ["w", "w1"]
+params = { r = "{r_phase}" }
+
+[[model.elements]]
+name = "Lw"
+type = "L"
+nodes = ["w1", "w2"]
+params = { l = "{l_phase}" }
+
+[[model.elements]]
+name = "Rcw"
+type = "R"
+nodes = ["w1", "w2"]
+params = { r = "{r_core}" }
+
+[[model.elements]]
+name = "Bw"
+type = "B"
+source = "voltage"
+nodes = ["w2", "star"]
+expr = "e_w"
+
+# Potential of the star point with open terminals.
+[[model.elements]]
+name = "Rstar"
+type = "R"
+nodes = ["star", "0"]
+params = { r = "10e9 Ohm" }
+
+# Speed: 1 V = 1 rad/s, 1 A = 1 N*m.
+[[model.elements]]
+name = "Btorque"
+type = "B"
+source = "current"
+nodes = ["0", "omega"]
+expr = "torque_el - t_load - load_torque + shaft_torque"
+
+[[model.elements]]
+name = "Cinertia"
+type = "C"
+nodes = ["omega", "0"]
+params = { c = "{inertia}" }
+
+[[model.elements]]
+name = "Rfriction"
+type = "R"
+nodes = ["omega", "0"]
+params = { r = "{1 / friction}" }
+
+# The current of this source is the torque that keeps the speed.
+[[model.elements]]
+name = "Bspeed"
+type = "B"
+source = "voltage"
+nodes = ["omega", "0"]
+expr = "shaft_speed"
+feature = "speed_input"
+
+# Angle: 1 V = 1 rad. At time 0 the source holds the angle at 0.
+[[model.elements]]
+name = "Btheta"
+type = "B"
+source = "current"
+nodes = ["0", "theta"]
+expr = "time > 0 ? V(omega) : 0 - V(theta)"
+
+[[model.elements]]
+name = "Ctheta"
+type = "C"
+nodes = ["theta", "0"]
+params = { c = 1 }
+
+# Only the voltages of capacitors limit the time step. This one follows the electrical angle, so
+# the steps also resolve the back-EMF of open terminals.
+[[model.elements]]
+name = "Bturn"
+type = "B"
+source = "voltage"
+nodes = ["turn", "0"]
+expr = "sin(pole_pairs * V(theta))"
+
+[[model.elements]]
+name = "Cturn"
+type = "C"
+nodes = ["turn", "0"]
+params = { c = "1 pF" }
+
+[[model.signals]]
+name = "speed"
+expr = "V(omega)"
+unit = "rad/s"
+description = "Angular speed, positive forward"
+
+[[model.signals]]
+name = "rpm"
+expr = "V(omega) * 30 / pi"
+unit = "rpm"
+description = "Speed"
+
+[[model.signals]]
+name = "angle"
+expr = "V(theta)"
+unit = "rad"
+description = "Mechanical angle of the shaft since time 0"
+
+# asin(limit(sin(a), -0.5, 0.5)) is a straight line within 30 degrees of the zero crossing and +-pi/6 elsewhere.
+[[model.signals]]
+name = "shape_u"
+expr = "emf_shape == 0 ? sin(pole_pairs * V(theta)) : asin(limit(sin(pole_pairs * V(theta)), 0 - 0.5, 0.5)) * 6 / pi"
+unit = "1"
+description = "Shape of the back-EMF of phase U, -1 to 1"
+
+[[model.signals]]
+name = "shape_v"
+expr = "emf_shape == 0 ? sin(pole_pairs * V(theta) - 2 * pi / 3) : asin(limit(sin(pole_pairs * V(theta) - 2 * pi / 3), 0 - 0.5, 0.5)) * 6 / pi"
+unit = "1"
+description = "Shape of the back-EMF of phase V, -1 to 1"
+
+[[model.signals]]
+name = "shape_w"
+expr = "emf_shape == 0 ? sin(pole_pairs * V(theta) + 2 * pi / 3) : asin(limit(sin(pole_pairs * V(theta) + 2 * pi / 3), 0 - 0.5, 0.5)) * 6 / pi"
+unit = "1"
+description = "Shape of the back-EMF of phase W, -1 to 1"
+
+[[model.signals]]
+name = "i_u"
+expr = "V(u, u1) / r_phase"
+unit = "A"
+description = "Current into terminal u"
+
+[[model.signals]]
+name = "i_v"
+expr = "V(v, v1) / r_phase"
+unit = "A"
+description = "Current into terminal v"
+
+[[model.signals]]
+name = "i_w"
+expr = "V(w, w1) / r_phase"
+unit = "A"
+description = "Current into terminal w"
+
+[[model.signals]]
+name = "e_u"
+expr = "k_e * shape_u * V(omega)"
+unit = "V"
+description = "Back-EMF of phase U against the star point"
+
+[[model.signals]]
+name = "e_v"
+expr = "k_e * shape_v * V(omega)"
+unit = "V"
+description = "Back-EMF of phase V against the star point"
+
+[[model.signals]]
+name = "e_w"
+expr = "k_e * shape_w * V(omega)"
+unit = "V"
+description = "Back-EMF of phase W against the star point"
+
+[[model.signals]]
+name = "v_ll_uv"
+expr = "V(u, v)"
+unit = "V"
+description = "Voltage between the terminals u and v"
+
+[[model.signals]]
+name = "torque_el"
+expr = "k_e * (shape_u * i_u + shape_v * i_v + shape_w * i_w)"
+unit = "N*m"
+description = "Torque of the windings"
+
+[[model.signals]]
+name = "torque_load"
+expr = "t_load + load_torque"
+unit = "N*m"
+description = "Load torque at the shaft"
+
+[[model.signals]]
+name = "torque_shaft"
+expr = "shaft_torque - I(Bspeed)"
+unit = "N*m"
+description = "Torque from outside, without the load; positive drives the machine forward"
+
+[[model.signals]]
+name = "p_el"
+expr = "V(u, star) * i_u + V(v, star) * i_v + V(w, star) * i_w"
+unit = "W"
+description = "Power into the terminals, negative as a generator"
+
+[[model.signals]]
+name = "p_mech"
+expr = "torque_load * V(omega)"
+unit = "W"
+description = "Power into the load"
+
+[[model.signals]]
+name = "p_shaft"
+expr = "torque_shaft * V(omega)"
+unit = "W"
+description = "Power from outside into the shaft: torque_shaft * speed"
+
+[[model.signals]]
+name = "p_loss_cu"
+expr = "V(u, u1) * i_u + V(v, v1) * i_v + V(w, w1) * i_w"
+unit = "W"
+description = "Loss in the winding resistances"
+
+[[model.signals]]
+name = "p_loss_fric"
+expr = "friction * V(omega)^2"
+unit = "W"
+description = "Viscous friction"
+
+[[model.signals]]
+name = "p_loss_extra"
+expr = "(V(u1, u2)^2 + V(v1, v2)^2 + V(w1, w2)^2) / r_core"
+unit = "W"
+description = "Eddy currents: loss in the three r_core"
+
+[[model.signals]]
+name = "mode"
+expr = "abs(V(omega)) < 1e-3 ? 2 : (p_el < 0 - 1e-3 ? 1 : 0)"
+unit = "1"
+description = "0 motor, 1 generator: more than 1 mW out of the terminals, 2 standstill: below 1 mrad/s. Momentary value"
+
+[[model.signals]]
+name = "efficiency"
+expr = "p_el > 1e-3 ? 100 * uramp(p_mech - p_shaft) / p_el : (p_el < 0 - 1e-3 && p_shaft - p_mech > 1e-3 ? 0 - 100 * p_el / (p_shaft - p_mech) : 0)"
+unit = "%"
+description = "Motor: (p_mech - p_shaft) / p_el; generator: -p_el / (p_shaft - p_mech); 0 below 1 mW. Momentary value, of use at constant speed"
+
+[[tests]]
+name = "locked_rotor_resistance"
+description = "Standstill, 1 V between u and v: i = 1 V / (2 * r_phase)"
+analysis = "op"
+features = { speed_input = true }
+
+[[tests.stimulus]]
+name = "vu"
+nodes = ["u", "v"]
+source = "voltage"
+waveform = "dc"
+value = "1 V"
+
+[[tests.stimulus]]
+name = "vv"
+nodes = ["v", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(u)"
+value = "2.5 A"
+rel_tol = 1e-4
+
+[[tests]]
+name = "line_voltage_of_the_generator"
+description = """
+100 rad/s with open terminals: V(u, v) = k_e * w * (sin(x) - sin(x - 120 deg)) with x = 4 * 100 rad/s * t;
+at 3 ms x = 1.2 rad, so V(u, v) = 5 V * sqrt(3) * sin(1.2 + pi / 6) = 8.55935 V"""
+analysis = "tran"
+stop = "3 ms"
+step = "10 us"
+features = { speed_input = true }
+stim = { shaft_speed = "constant 100" }
+
+[[tests.stimulus]]
+name = "vv"
+nodes = ["v", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(u, v)"
+at = "3 ms"
+value = "8.55935 V"
+rel_tol = 1e-3

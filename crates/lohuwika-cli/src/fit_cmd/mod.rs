@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 //! `lohuwika fit rational <data.csv>` (LoHuWiKa#079): a curve over the frequency as a subcircuit.
-//! Docs: `docs/api/fit-rational.md`.
+//! Docs: `docs/api/fit-rational.md`. `lohuwika fit <netlist>` is in [`parameters`].
 
 mod data;
 mod netlist;
+mod parameters;
 
 use std::f64::consts::{LN_10, PI};
 use std::io::Write;
@@ -91,6 +92,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
 pub(crate) fn fit_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     match args.first().map(String::as_str) {
         Some("rational") => {}
+        _ if parameters::meant(args) => return parameters::command(args, out, err),
         Some(a) => return usage_error(err, &format!("unknown fit '{a}'")),
         None => return usage_error(err, "fit needs a method: rational"),
     }

@@ -10,7 +10,7 @@ mod common;
 
 use std::fs;
 
-use common::{error, json, Dir};
+use common::{changed, error, json, number, Dir};
 use lohuwika_layout::{run, Options, EXIT_INPUT, EXIT_OK, EXIT_USAGE};
 use serde_json::Value;
 
@@ -106,12 +106,6 @@ fn library(name: &str) -> String {
     fs::read_to_string(file).expect("library part")
 }
 
-/// `text` with `from`, which must be there once, replaced.
-fn changed(text: &str, from: &str, to: &str) -> String {
-    assert_eq!(text.matches(from).count(), 1, "{from}");
-    text.replace(from, to)
-}
-
 fn outer_gap() -> String {
     let text = library("gapped_ferrite");
     changed(
@@ -152,10 +146,6 @@ fn answer(name: &str, board: &str, part: &str, more: &str) -> Value {
         part,
         &(SENSITIVE.to_owned() + &entry(more)),
     ))
-}
-
-fn number(v: &Value) -> f64 {
-    v.as_f64().unwrap_or_else(|| panic!("no number: {v}"))
 }
 
 fn worst(v: &Value) -> f64 {
