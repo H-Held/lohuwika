@@ -1,10 +1,10 @@
 # 312 - Bug: a nested part cannot get a word for an `enum` or `string` parameter
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/312-nested-part-enum-params
 - Merge into: dev
