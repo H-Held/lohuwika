@@ -1,33 +1,23 @@
-# 288 - Progress
+# 288 - Summary
 
-Updated: 2026-12-23 07:00 UTC
+- Result: `lohuwika-libcheck` warns with W0096 about a curve file without `# Source: <text>`, once per file, with file
+  and line. `library/SPEC.md` 13.3 names the rule. Two shipped curve files got the line (`generic_fan_4pin.csv`,
+  `generic_load_custom_iv.csv`).
+- Merged into: dev
+- Version impact: Z
+- Last complete progress: `tickets/288-libcheck-curve-without-source/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
-## State
+## Decisions
 
-R1 and R2 are done: code, `explain`, SPEC, the two shipped curve files without the line, new tests. Ten existing tests
-fail until the test changes below are accepted.
-
-## Next step
-
-Coordinator: accept or refuse the test changes, then `git apply target/288-test-changes.diff`, full test run, merge.
-
-## Decisions and assumptions
-
-- 2026-12-23: code W0096, next free number of the data files. Why: rule in `library/docs/ERRORS.md`.
-- 2026-12-23: the line of the message is the line with the empty `# Source:`, else line 1. Why: a missing line has no place.
-- 2026-12-23: only files of `[[curves]]`, not the reference data of `[[tests.expect]]`. Why: the ticket says curve file.
-- 2026-12-23: a file with a format error gets no W0096. Why: the error comes first, and no fixture output changes.
-- 2026-12-23: `# Source:` may stand in any comment line, also at the end; upper and lower case count. Why: R1 says "in its comment lines".
-- 2026-12-23: new public field `CsvCache::without_source`. Why: the text is read once, the message comes from the check of the curve.
-
-## Ideas
-
-- The same rule for the reference data of `[[tests.expect]]`.
-
-## Rejected approaches
-
-- Report the code without an entry in `CODES`: it would be an error and `explain` would not know it.
-- Make the rule weaker so that the fixtures pass: then R1 is not met.
+| When | What | Why |
+|---|---|---|
+| 2026-12-23 | code W0096, next free number of the data files | rule in `library/docs/ERRORS.md` |
+| 2026-12-23 | the line of the message is the line with the empty `# Source:`, else line 1 | a missing line has no place |
+| 2026-12-23 | only files of `[[curves]]`, not the reference data of `[[tests.expect]]` | the ticket says curve file |
+| 2026-12-23 | a file with a format error gets no W0096 | the error comes first, and no fixture output changes |
+| 2026-12-23 | `# Source:` may stand in any comment line, also at the end; upper and lower case count | R1 says "in its comment lines" |
+| 2026-12-23 | new public field `CsvCache::without_source` | the text is read once, the message comes from the check of the curve |
 
 ## Tests
 
@@ -39,11 +29,11 @@ Coordinator: accept or refuse the test changes, then `git apply target/288-test-
 | the same with `target/288-test-changes.diff` | 327 passed; 0 failed; 2 ignored |
 | `lohuwika-cli`: `test_pairs`, `loads`, `library_parts`, `docs_commands`, `regress_223`, `regress_224`, `package`, `generic_targets` | 97 passed; 0 failed |
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check` | clean |
-| full local run | @FULL@ |
+| full local run | 3098 passed 0 failed 17 ignored (batch of 233 237 288 101) |
 
 ## Test changes
 
-Needed, not made (existing tests are not changed without a decision):
+Made in a commit of their own (TC-288-1, TC-288-2). These ten tests failed without them:
 
 | Test | Why it fails |
 |---|---|
@@ -61,6 +51,7 @@ Changes:
 
 With the diff all tests of both crates passed (327 passed, 0 failed, 2 ignored).
 
-## Open problems
+## Not verified, open points
 
+- The comparison with the old C++ program was not run (the program is not here).
 - Users with own libraries and `--deny-warnings` get exit code 1 until they add the line.

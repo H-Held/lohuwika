@@ -1,10 +1,10 @@
 # 288 - `lohuwika-libcheck`: report a curve file without `# Source:` line
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/288-libcheck-curve-without-source
 - Merge into: dev

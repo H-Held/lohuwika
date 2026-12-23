@@ -239,3 +239,4 @@
 | 289 | Cleanup after 252 to 285 | done | 2026-12-23 | dev | [SUMMARY](289-cleanup/SUMMARY.md) |
 | 233 | Hobby servo | done | 2026-12-23 | dev | [SUMMARY](233-servo-hobby/SUMMARY.md) |
 | 237 | Wind turbine with generator | done | 2026-12-23 | dev | [SUMMARY](237-wind-turbine/SUMMARY.md) |
+| 288 | `lohuwika-libcheck`: report a curve file without `# Source:` line | done | 2026-12-23 | dev | [SUMMARY](288-libcheck-curve-without-source/SUMMARY.md) |
