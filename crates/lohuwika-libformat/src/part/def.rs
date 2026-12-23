@@ -35,6 +35,7 @@
 //! assert_eq!(def.model.elements[0].params[0].1, RawValue::Expr("r".into()));
 //! ```
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::info::PartInfo;
@@ -352,6 +353,42 @@ pub struct ModelDef {
     pub branches: Vec<BranchDef>,
     /// The model has a `[model.state_machine]`.
     pub state_machine: bool,
+    /// `[model.noise]` of a noise source.
+    pub noise: Option<NoiseDef>,
+}
+
+/// Type of a noise source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoiseType {
+    /// White noise.
+    White,
+    /// 1/f noise.
+    Pink,
+    /// Random telegraph noise.
+    Burst,
+    /// Periodic ripple.
+    Ripple,
+    /// Double exponential pulses.
+    Esd,
+}
+
+/// `[model.noise]`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NoiseDef {
+    /// Type.
+    pub ty: NoiseType,
+    /// Voltage source, else a current source.
+    pub voltage: bool,
+    /// The two nodes.
+    pub nodes: Vec<String>,
+    /// Values with a unit and `count`, by key.
+    pub values: BTreeMap<String, RawValue>,
+    /// Start of the random series.
+    pub seed: Option<i64>,
+    /// Shape of a ripple, as written.
+    pub shape: Option<String>,
+    /// Position in the part file.
+    pub pos: Pos,
 }
 
 /// Waveform of a stimulus, values in SI units.
@@ -895,6 +932,31 @@ fn model(t: &Table) -> Option<ModelDef> {
         outputs: tables(t, "outputs").map(output).collect(),
         branches: tables(t, "branches").map(branch).collect(),
         state_machine: t.contains("state_machine"),
+        noise: t.get("noise").and_then(Node::as_table).and_then(noise),
+    })
+}
+
+fn noise(t: &Table) -> Option<NoiseDef> {
+    let number = |e: &crate::toml::Entry| {
+        let value = RawValue::from_node(&e.value);
+        let text = ["type", "output", "nodes", "seed", "shape"].contains(&e.key.as_str());
+        (!text).then(|| (e.key.clone(), value))
+    };
+    Some(NoiseDef {
+        ty: match text(t, "type").as_str() {
+            "white" => NoiseType::White,
+            "pink" => NoiseType::Pink,
+            "burst" => NoiseType::Burst,
+            "ripple" => NoiseType::Ripple,
+            "esd" => NoiseType::Esd,
+            _ => return None,
+        },
+        voltage: text(t, "output") == "voltage",
+        nodes: words(t.get("nodes")),
+        values: t.entries.iter().filter_map(number).collect(),
+        seed: t.get("seed").and_then(Node::as_i64),
+        shape: word(t, "shape"),
+        pos: t.span.start,
     })
 }
 

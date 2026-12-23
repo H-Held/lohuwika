@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_test_noise"
+name = "Noise source for the tests"
+version = "0.1.0"
+category = "test/noise"
+description = "Burst noise. Tests replace the noise table."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Test fixture"
+
+[[pins]]
+name = "p"
+role = "analog"
+
+[[pins]]
+name = "n"
+role = "analog"
+
+[[parameters]]
+name = "level"
+type = "real"
+unit = "V"
+default = "1 V"
+
+[model]
+kind = "noise_source"
+
+[model.noise]
+output = "voltage"
+nodes = ["p", "n"]
+type = "burst"
+amplitude = "{level}"
+rate = "20 Hz"
+duration = "5 ms"
+seed = 7

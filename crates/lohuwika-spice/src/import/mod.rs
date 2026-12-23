@@ -274,6 +274,7 @@ impl Importer<'_> {
             nets: &mut self.nets,
             pins: &mut self.sim.pins,
             uic: self.tran.uic,
+            stop: self.tran.stop,
             meters: std::collections::BTreeMap::new(),
             power: Vec::new(),
             limits: Vec::new(),
