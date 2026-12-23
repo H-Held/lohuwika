@@ -83,3 +83,5 @@ None.
   it converges in 8 iterations. Documented.
 - Newton can find an unstable periodic solution. Documented, not detected.
 - The run after the shooting uses the general solver: 6 ms take about twice as long as without `--shoot`.
+
+Test change TC-030-1: see docs/TEST_CHANGES.md.
