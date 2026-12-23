@@ -228,6 +228,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | reference test of a part | `cli/library_parts::every_stimulus_and_expectation_kind` | `cli/library_parts::every_expectation_kind_detects_a_wrong_value` |
 | project file | `cli/max_ram::project_file_sets_the_budget_and_the_option_wins` | `cli/max_ram::invalid_project_values_are_usage_errors` |
 | UART pins of the co-simulation | `cli/cosim::t154_c1_c2_c3_c6_bit_by_bit_byte_arrives_once` | `cli/cosim::t154_c4_wrong_stop_bit_is_one_notice` |
+| pin mode `dac` of the co-simulation | `cli/cosim_pin_modes::c1_c9_dac_drives_the_net` | `cli/cosim_pin_modes::c10_faulty_analog` |
+| pin mode `touch` of the co-simulation | `cli/cosim_pin_modes::c3_touch_sends_the_crossings` | `cli/cosim_pin_modes::c4_touch_between_the_thresholds_sends_nothing` |
+| analog driver of a circuit | `core/analog_driver::ramp_between_two_voltages` | `core/analog_driver::errors_leave_the_schedule_unchanged` |
+| protocol message `analog` | `cosim/pin_modes::c9_c11_analog_and_touch_vectors` | `cosim/pin_modes::faulty_analog_ends_the_session` |
 | trace files | `trace/trace_log::c1_three_calls_give_three_complete_records` | `trace/trace_log::c10_unwritable_trace_path_is_reported` |
 | secrets in trace files | `trace/trace_log::c4_store_results_keeps_the_full_answer` | `trace/trace_log::c3_secrets_and_home_paths_never_reach_the_file` |
 | release archive | `cli/package::c1_c2_c3_c6_archive_contents_checksum_and_run` | `cli/package::c8_dirty_tree_stops_and_writes_nothing` |

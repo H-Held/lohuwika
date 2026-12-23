@@ -46,7 +46,15 @@ impl State {
             Self::HelloSent => matches!(ty, "hello" | "bye"),
             Self::Running => matches!(
                 ty,
-                "edge" | "pwm" | "pulses" | "uart" | "power" | "sample" | "stopped" | "bye"
+                "edge"
+                    | "pwm"
+                    | "pulses"
+                    | "uart"
+                    | "power"
+                    | "analog"
+                    | "sample"
+                    | "stopped"
+                    | "bye"
             ),
             Self::Saving => matches!(ty, "checkpoint" | "bye"),
             Self::Restoring => matches!(ty, "restore" | "bye"),
@@ -63,7 +71,7 @@ pub struct Stop {
     pub at: u64,
     /// Early stop on output events (`reason: "event"`).
     pub event: bool,
-    /// Output events in arrival order (`edge`, `pwm`, `pulses`, `uart`).
+    /// Output events in arrival order (`edge`, `pwm`, `pulses`, `uart`, `power`, `analog`).
     pub events: Vec<Incoming>,
 }
 
@@ -132,7 +140,13 @@ impl Session {
             mapped: Vec::new(),
             log: Vec::new(),
         };
-        let offered = protocol::offered(cfg.part.is_some());
+        let mut offered = protocol::offered(cfg.part.is_some());
+        // Only with such a pin: without it the messages stay as before (LoHuWiKa#243).
+        for mode in [Mode::Dac, Mode::Touch] {
+            if cfg.pins.iter().any(|p| p.mode == mode) {
+                offered.push(mode.as_str());
+            }
+        }
         s.send(&protocol::hello(version, cfg.timeout_ms, &offered))?;
         let hello = match s.recv(Some(Instant::now() + T_HELLO), "hello")? {
             Incoming::Hello(h) => h,
@@ -211,6 +225,7 @@ impl Session {
             let needs = match p.mode {
                 Mode::In if p.uart_baud.is_some() => Some("uart"),
                 Mode::Adc => Some("sample"),
+                Mode::Dac | Mode::Touch => Some(p.mode.as_str()),
                 _ => None,
             };
             if let Some(cap) = needs {
@@ -231,7 +246,9 @@ impl Session {
                     p.pin.clone(),
                     p.net.clone(),
                     p.mode.as_str().to_owned(),
-                    (p.mode == Mode::In).then_some((p.threshold_low, p.threshold_high)),
+                    p.mode
+                        .has_thresholds()
+                        .then_some((p.threshold_low, p.threshold_high)),
                 )
             })
             .collect();
@@ -406,25 +423,15 @@ impl Session {
 
     /// Pin check of a message of the endpoint: mapped (`P0002`), mode (`P0010`).
     fn check_pin(&self, ty: &str, pin: &str, want: Mode) -> Result<(), ProtocolError> {
-        match self.mode_of(pin) {
-            None => Err(ProtocolError::new(
-                "P0002",
-                format!("unknown pin '{pin}' for target '{}'", self.target.id),
-            )),
-            Some(m) if m == want => Ok(()),
-            Some(m) => Err(ProtocolError::invalid(
-                "pin",
-                ty,
-                format!("pin '{pin}' is mapped as '{}'", m.as_str()),
-            )),
-        }
+        let mapped = self.mode_of(pin).map(Mode::as_str);
+        protocol::check_pin(ty, pin, mapped, want.as_str(), &self.target.id)
     }
 
     fn check_time(&self, t: u64, until: u64) -> Result<(), ProtocolError> {
         protocol::check_time(t, self.t_acc, until)
     }
 
-    /// Send an input `edge` (state `idle`, pin mode `in`, `t >= t_acc`).
+    /// Send an input `edge` (state `idle`, pin mode `in` or `touch`, `t >= t_acc`).
     ///
     /// # Errors
     /// E1023 (endpoint `bye`), E1028 when the connection is lost.
@@ -478,6 +485,9 @@ impl Session {
                     .check_pin("uart", &u.pin, Mode::Out)
                     .and_then(|()| self.check_time(u.t, until)),
                 Incoming::Power { t, .. } => self.check_time(*t, until),
+                Incoming::Analog { t, pin, .. } => self
+                    .check_pin("analog", pin, Mode::Dac)
+                    .and_then(|()| self.check_time(*t, until)),
                 Incoming::Sample { t, pin, .. } => self
                     .check_pin("sample", pin, Mode::Adc)
                     .and_then(|()| self.check_time(*t, until)),
@@ -492,6 +502,7 @@ impl Session {
                     Incoming::Pwm(_) => "pwm",
                     Incoming::Pulses(_) => "pulses",
                     Incoming::Uart(_) => "uart",
+                    Incoming::Analog { .. } => "analog",
                     _ => "power",
                 };
                 if let Some(prev) = events.last().and_then(Incoming::event_time) {

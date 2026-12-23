@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 //! Co-simulation hooks of [`Transient`] (LoHuWiKa#057): run past a time without a breakpoint
-//! there, and set the level schedule of a pin driver.
+//! there, and set the schedule of a pin, load or analog driver.
 //!
 //! Codes `E0355` to `E0357`; texts in `docs/api/transient.md`.
 
 use super::{check_number, check_stop, not_started, step_failed, Transient};
 use crate::error::{invalid, Result};
+use crate::sim::circuit::analog::AnalogSegment;
 use crate::sim::circuit::drive::{ps_to_s, DriveSegment};
 use crate::sim::circuit::load::LoadSegment;
 
@@ -94,7 +95,7 @@ impl Transient<'_> {
             return not_started("drive");
         };
         let count = run.circuit().pin_drivers();
-        if driver >= count || run.is_load(driver) {
+        if driver >= count || run.is_load(driver) || run.analog(driver).is_some() {
             return invalid(format!(
                 "E0355: drive: unknown pin driver {driver}, the circuit has {count}"
             ));
@@ -124,6 +125,30 @@ impl Transient<'_> {
         }
         check_segment("load", segment.start_ps, self.now, segment.problem())?;
         run.load(driver, segment, self.now);
+        Ok(())
+    }
+
+    /// Add `segment` to the schedule of analog driver `driver`
+    /// ([`Circuit::analog_driver`](crate::sim::circuit::Circuit::analog_driver), example
+    /// there). It replaces the segments that start at or after its start; a change goes on
+    /// from the output at its start. Restored by [`restore`](Self::restore).
+    ///
+    /// # Errors
+    /// As [`drive`](Self::drive), with `analog` and `analog driver` in the text; E0357 for
+    /// `voltage must be finite` and `voltage divided by the resistance must be finite`.
+    pub fn analog(&mut self, driver: usize, segment: AnalogSegment) -> Result<()> {
+        let Some(run) = self.run.as_mut() else {
+            return not_started("analog");
+        };
+        let count = run.circuit().pin_drivers();
+        let Some(schedule) = run.analog(driver) else {
+            return invalid(format!(
+                "E0355: analog: unknown analog driver {driver}, the circuit has {count} drivers"
+            ));
+        };
+        let problem = schedule.problem(&segment);
+        check_segment("analog", segment.start_ps, self.now, problem)?;
+        schedule.push(segment, self.now);
         Ok(())
     }
 }

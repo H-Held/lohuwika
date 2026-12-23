@@ -24,6 +24,7 @@
 //! assert!((v - 5.0 * (1.0 - (-1.0_f64).exp())).abs() < 0.03);
 //! ```
 
+pub mod analog;
 mod compiled;
 mod delay;
 pub mod describe;
@@ -51,6 +52,7 @@ use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub use analog::AnalogSegment;
 pub use compiled::reuse::Plans;
 pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
@@ -266,7 +268,7 @@ pub struct Circuit {
     pub(crate) current_instance: Option<usize>,
     /// Magnetic couplings of linear inductors (LoHuWiKa#109).
     pub(crate) couplings: Vec<Coupling>,
-    /// Pin and load drivers (LoHuWiKa#057, LoHuWiKa#106), index = [`Device::drive`].
+    /// Pin, load and analog drivers (LoHuWiKa#057, LoHuWiKa#106, LoHuWiKa#243), index = [`Device::drive`].
     pub(crate) drivers: Vec<drive::Driver>,
     /// Unique per circuit object of the process: a [`Snapshot`] restores only into a run
     /// of the circuit it was taken from (LoHuWiKa#029).
@@ -751,6 +753,7 @@ impl Circuit {
             high_at_start,
             edge: drive.edge,
             load: None,
+            analog: None,
         });
         Ok(index)
     }
@@ -805,12 +808,62 @@ impl Circuit {
             high_at_start: false,
             edge,
             load: Some(first),
+            analog: None,
         });
         Ok(index)
     }
 
-    /// Number of drivers ([`pin_driver`](Self::pin_driver) and
-    /// [`load_driver`](Self::load_driver)).
+    /// Analog driver on `net` (LoHuWiKa#243): a source with a free voltage behind `ohms`, off at
+    /// t = 0. Off means no current: only 1e-12 S to ground stay, as for an open switch of a
+    /// gate driver. The output follows the schedule set with [`Transient::analog`]; a change
+    /// takes `edge` seconds (0: step), see [`analog`]. Returns the driver index for it; all drivers share
+    /// the count. No extra node.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::{AnalogSegment, Circuit, Settings, Transient};
+    /// let mut c = Circuit::new();
+    /// let dac = c.analog_driver("dac", 100.0, 1e-9).unwrap();
+    /// c.resistor("dac", "0", 100.0).unwrap();
+    /// let settings = Settings { stop: 3e-6, max_step: 1e-7, ..Settings::default() };
+    /// let mut t = Transient::new();
+    /// t.start(&c, &settings).unwrap();
+    /// t.analog(dac, AnalogSegment::on(1_000_000, 1.65)).unwrap(); // after 1 us
+    /// t.analog(dac, AnalogSegment::off(2_000_000)).unwrap();
+    /// t.advance_to(3e-6).unwrap();
+    /// let at = |us: f64| t.result().unwrap().samples.iter().find(|s| s.time >= us * 1e-6).unwrap().volts[1];
+    /// assert!(at(0.5).abs() < 1e-9);
+    /// assert!((at(1.5) - 0.825).abs() < 1e-6);
+    /// assert!(at(2.5).abs() < 1e-9);
+    /// ```
+    ///
+    /// # Errors
+    /// `ohms` or its reciprocal not positive and finite, or `edge` negative or not finite.
+    pub fn analog_driver(&mut self, net: &str, ohms: f64, edge: f64) -> Result<usize> {
+        if !(positive(ohms) && positive(1.0 / ohms)) {
+            return invalid("analog driver needs a positive finite resistance");
+        }
+        if !(edge.is_finite() && edge >= 0.0) {
+            return invalid("analog driver needs a finite edge length of at least 0");
+        }
+        let index = self.drivers.len();
+        let nb = self.node(net);
+        let mut d = Device::new(Kind::I, 0, nb);
+        d.shaped = true;
+        d.drive = Some(index);
+        self.add(d);
+        self.drivers.push(drive::Driver {
+            amps_low: 0.0,
+            amps_high: 0.0,
+            high_at_start: false,
+            edge,
+            load: None,
+            analog: Some(ohms),
+        });
+        Ok(index)
+    }
+
+    /// Number of drivers ([`pin_driver`](Self::pin_driver), [`load_driver`](Self::load_driver)
+    /// and [`analog_driver`](Self::analog_driver)).
     #[must_use]
     pub fn pin_drivers(&self) -> usize {
         self.drivers.len()

@@ -177,6 +177,13 @@ impl Controls<'_> {
         }
     }
 
+    /// Conductance across the current source `d` at time `t`: only an analog driver has one
+    /// (LoHuWiKa#243).
+    fn shunt(&self, d: &Device, t: f64) -> Option<f64> {
+        let analog = self.drives[d.drive?].analog.as_ref()?;
+        Some(analog.siemens(t))
+    }
+
     /// Matrix column of a control, -1 for ground and time.
     fn column(&self, term: Term) -> isize {
         match term {
@@ -999,6 +1006,9 @@ fn stamp_device(
         Kind::R => mna.conduct(d.a, d.b, 1.0 / d.v),
         Kind::I => {
             mna.inject(d.a, d.b, -ctl.source(d, ts));
+            if let Some(g) = ctl.shunt(d, ts) {
+                mna.conduct(d.a, d.b, g);
+            }
         }
         Kind::C => {
             let (g, inj) = if scheme == Method::Trapezoid {
@@ -2148,6 +2158,11 @@ impl<'a> Run<'a> {
         }
     }
 
+    /// Schedule of analog driver `k` (LoHuWiKa#243), `None` for another driver.
+    pub(super) fn analog(&mut self, k: usize) -> Option<&mut super::analog::AnalogSchedule> {
+        self.engine.drives.get_mut(k)?.analog.as_mut()
+    }
+
     /// Add `seg` to the schedule of pin driver `k` (LoHuWiKa#057); the caller checked both.
     pub(super) fn drive(&mut self, k: usize, seg: super::drive::DriveSegment, now: f64) {
         self.engine.drives[k].push(seg, now);
@@ -2505,9 +2520,11 @@ impl<'a> Run<'a> {
                         for part in c.devices.iter() {
                             if let Some(k) = part.drive {
                                 let (dr, s) = (&c.drivers[k], &engine.drives[k]);
-                                if dr.amps(s, state.t + dt * 0.25)
-                                    != dr.amps(s, state.t + dt * 0.75)
-                                {
+                                let at = |t: f64| {
+                                    let analog = s.analog.as_ref();
+                                    (dr.amps(s, t), analog.map(|a| a.siemens(t)))
+                                };
+                                if at(state.t + dt * 0.25) != at(state.t + dt * 0.75) {
                                     ramp = true;
                                 }
                             } else if (part.kind() == Kind::V

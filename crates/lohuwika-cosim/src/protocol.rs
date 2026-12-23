@@ -71,8 +71,8 @@ impl ProtocolError {
     }
 }
 
-/// The 14 message types of DRAFT section 9.
-pub const MESSAGE_TYPES: [&str; 14] = [
+/// The 15 message types of DRAFT section 9.
+pub const MESSAGE_TYPES: [&str; 15] = [
     "hello",
     "pinmap",
     "advance",
@@ -87,6 +87,7 @@ pub const MESSAGE_TYPES: [&str; 14] = [
     "restore",
     "bye",
     "power",
+    "analog",
 ];
 
 /// Capability a message needs (DRAFT section 5).
@@ -99,6 +100,7 @@ pub fn capability_of(ty: &str) -> Option<&'static str> {
         "uart" => Some("uart"),
         "checkpoint" | "restore" => Some("checkpoint"),
         "power" => Some("power"),
+        "analog" => Some("dac"),
         _ => None,
     }
 }
@@ -239,16 +241,22 @@ pub enum Incoming {
         state: String,
         clock_hz: Option<u64>,
     },
+    /// Output of a `dac` pin; `volts` is `None` when it is off.
+    Analog {
+        t: u64,
+        pin: String,
+        volts: Option<f64>,
+    },
     /// `None`: `done`; else code and text.
     Bye(Option<(String, String)>),
 }
 
 impl Incoming {
-    /// Time of an output event (`edge`, `pwm`, `pulses`, `uart`, `power`).
+    /// Time of an output event (`edge`, `pwm`, `pulses`, `uart`, `power`, `analog`).
     #[must_use]
     pub fn event_time(&self) -> Option<u64> {
         match self {
-            Self::Edge { t, .. } | Self::Power { t, .. } => Some(*t),
+            Self::Edge { t, .. } | Self::Power { t, .. } | Self::Analog { t, .. } => Some(*t),
             Self::Pwm(p) => Some(p.t),
             Self::Pulses(p) => Some(p.t),
             Self::Uart(u) => Some(u.t),
@@ -275,6 +283,32 @@ pub fn check_time(t: u64, t_acc: u64, until: u64) -> Result<(), ProtocolError> {
         ));
     }
     Ok(())
+}
+
+/// Pin check of the `ty` message of the endpoint: `pin` is mapped with the mode `want`.
+/// `mapped`: its mode in the `pinmap`, if any.
+///
+/// # Errors
+/// `P0002` for a pin that is not mapped, `P0010` for another mode.
+pub fn check_pin(
+    ty: &str,
+    pin: &str,
+    mapped: Option<&str>,
+    want: &str,
+    target: &str,
+) -> Result<(), ProtocolError> {
+    match mapped {
+        None => Err(ProtocolError::new(
+            "P0002",
+            format!("unknown pin '{pin}' for target '{target}'"),
+        )),
+        Some(m) if m == want => Ok(()),
+        Some(m) => Err(ProtocolError::invalid(
+            "pin",
+            ty,
+            format!("pin '{pin}' is mapped as '{m}'"),
+        )),
+    }
 }
 
 /// Agreed capabilities: offered by both sides, sorted (DRAFT section 5).
@@ -366,6 +400,22 @@ impl<'a> Obj<'a> {
     fn text(&self, key: &str) -> Result<String, ProtocolError> {
         match self.require(key)? {
             Value::Text(s) => Ok(s.clone()),
+            _ => Err(self.wrong(key)),
+        }
+    }
+
+    fn bool(&self, key: &str) -> Result<bool, ProtocolError> {
+        match self.require(key)? {
+            Value::Bool(b) => Ok(*b),
+            _ => Err(self.wrong(key)),
+        }
+    }
+
+    /// A float; an integer form counts too (DRAFT section 4).
+    fn float(&self, key: &str) -> Result<f64, ProtocolError> {
+        match self.require(key)? {
+            Value::Float(f) => Ok(*f),
+            Value::Uint(u) => Ok(*u as f64),
             _ => Err(self.wrong(key)),
         }
     }
@@ -516,10 +566,32 @@ pub fn decode(ty: &str, v: &Value) -> Result<Incoming, ProtocolError> {
                 clock_hz: clock,
             })
         }
+        "analog" => decode_analog(&obj),
         "bye" => decode_bye(&obj),
         // Types only the engine sends: the caller's state check rejects them first.
         other => Err(ProtocolError::unexpected(other, "running")),
     }
+}
+
+fn decode_analog(obj: &Obj<'_>) -> Result<Incoming, ProtocolError> {
+    obj.keys(&["t", "pin", "on", "volts"], &["t", "pin", "on"])?;
+    let t = obj.uint("t")?;
+    let pin = obj.text("pin")?;
+    let volts = if obj.bool("on")? {
+        Some(obj.float("volts")?)
+    } else if obj.get("volts").is_some() {
+        return Err(ProtocolError::malformed(
+            "unknown field 'volts' in 'analog'",
+        ));
+    } else {
+        None
+    };
+    obj.range("t", t, 0, MAX_TIME)?;
+    obj.text_len("pin", &pin, 0, 256)?;
+    if volts.is_some_and(|v| !v.is_finite()) {
+        return Err(obj.invalid("volts", "must be finite"));
+    }
+    Ok(Incoming::Analog { t, pin, volts })
 }
 
 fn decode_hello(obj: &Obj<'_>) -> Result<Incoming, ProtocolError> {
@@ -617,8 +689,15 @@ fn decode_hello(obj: &Obj<'_>) -> Result<Incoming, ProtocolError> {
             let modes = modes
                 .iter()
                 .map(|m| match m {
-                    Value::Text(s) if matches!(s.as_str(), "out" | "in" | "adc") => Ok(s.clone()),
-                    _ => Err(obj.invalid(&format!("{path}.modes"), "must be 'out', 'in' or 'adc'")),
+                    Value::Text(s)
+                        if matches!(s.as_str(), "out" | "in" | "adc" | "dac" | "touch") =>
+                    {
+                        Ok(s.clone())
+                    }
+                    _ => Err(obj.invalid(
+                        &format!("{path}.modes"),
+                        "must be 'out', 'in', 'adc', 'dac' or 'touch'",
+                    )),
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             pin_infos.push(PinInfo {
@@ -862,7 +941,7 @@ pub fn hello(version: &str, timeout_ms: u64, capabilities: &[&str]) -> Value {
     ])
 }
 
-/// One pin of `pinmap`: `(pin, node, mode, Some((v_il, v_ih)) for in)`.
+/// One pin of `pinmap`: `(pin, node, mode, Some((v_il, v_ih)) for in and touch)`.
 pub type PinmapEntry = (String, String, String, Option<(f64, f64)>);
 
 /// `pinmap`.

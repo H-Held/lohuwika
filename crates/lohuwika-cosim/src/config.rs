@@ -23,6 +23,10 @@ pub enum Mode {
     In,
     /// Endpoint samples the net voltage.
     Adc,
+    /// Endpoint sets a free voltage (LoHuWiKa#243).
+    Dac,
+    /// Engine reports a touch: threshold crossings as for `In` (LoHuWiKa#243).
+    Touch,
 }
 
 impl Mode {
@@ -32,7 +36,21 @@ impl Mode {
             Self::Out => "out",
             Self::In => "in",
             Self::Adc => "adc",
+            Self::Dac => "dac",
+            Self::Touch => "touch",
         }
+    }
+
+    /// The engine watches the net with thresholds and sends the crossings.
+    #[must_use]
+    pub fn has_thresholds(self) -> bool {
+        matches!(self, Self::In | Self::Touch)
+    }
+
+    /// The endpoint drives the net.
+    #[must_use]
+    pub fn drives(self) -> bool {
+        matches!(self, Self::Out | Self::Dac)
     }
 }
 
@@ -42,14 +60,14 @@ pub struct PinConfig {
     pub pin: String,
     pub net: String,
     pub mode: Mode,
-    /// `out`: `v_low`, `v_high`, `r_out`.
+    /// `out`: `v_low`, `v_high`; `out` and `dac`: `r_out`.
     pub v_low: f64,
     pub v_high: f64,
     pub r_out: f64,
-    /// `out`: length of a level change in seconds (optional `t_edge`, default
+    /// `out`, `dac`: length of a change in seconds (optional `t_edge`, default
     /// [`DEFAULT_T_EDGE`]).
     pub t_edge: f64,
-    /// `in`: hysteresis thresholds.
+    /// `in`, `touch`: hysteresis thresholds.
     pub threshold_low: f64,
     pub threshold_high: f64,
     /// `in`: decode UART at this baud rate instead of sending edges.
@@ -118,15 +136,14 @@ const PIN_KEYS: [&str; 11] = [
     "uart_baud",
     "uart_format",
 ];
-/// Keys only for `mode = "in"`.
-const IN_KEYS: [&str; 4] = [
-    "threshold_low",
-    "threshold_high",
-    "uart_baud",
-    "uart_format",
-];
 /// Keys only for `mode = "out"`.
-const OUT_KEYS: [&str; 4] = ["v_high", "v_low", "r_out", "t_edge"];
+const LEVEL_KEYS: [&str; 2] = ["v_high", "v_low"];
+/// Keys only for modes that drive the net.
+const DRIVE_KEYS: [&str; 2] = ["r_out", "t_edge"];
+/// Keys only for modes with thresholds.
+const THRESHOLD_KEYS: [&str; 2] = ["threshold_low", "threshold_high"];
+/// Keys only for `mode = "in"`.
+const UART_KEYS: [&str; 2] = ["uart_baud", "uart_format"];
 
 /// Key access of one table with positions.
 struct Tab<'a> {
@@ -323,10 +340,14 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
                 "out" => Mode::Out,
                 "in" => Mode::In,
                 "adc" => Mode::Adc,
+                "dac" => Mode::Dac,
+                "touch" => Mode::Touch,
                 other => {
                     return Err(at(
                         p.pos("mode"),
-                        format!("'mode' must be 'out', 'in' or 'adc', got '{other}'"),
+                        format!(
+                            "'mode' must be 'out', 'in', 'adc', 'dac' or 'touch', got '{other}'"
+                        ),
                     ))
                 }
             };
@@ -344,56 +365,60 @@ pub fn parse(text: &str) -> Result<Config, ConfigError> {
                 uart_format: UartFormat::N1,
                 line: pt.span.start.line,
             };
-            match mode {
-                Mode::Out => {
-                    p.only_for(&IN_KEYS, mode)?;
-                    cfg.v_high = p.float("v_high")?;
-                    cfg.v_low = p.float("v_low")?;
-                    cfg.r_out = p.float("r_out")?;
-                    if cfg.r_out <= 0.0 {
-                        return Err(at(p.pos("r_out"), "'r_out' must be greater than 0".into()));
-                    }
-                    if pt.contains("t_edge") {
-                        cfg.t_edge = p.float("t_edge")?;
-                        if cfg.t_edge < 0.0 {
-                            return Err(at(p.pos("t_edge"), "'t_edge' must be at least 0".into()));
-                        }
+            if mode != Mode::Out {
+                p.only_for(&LEVEL_KEYS, mode)?;
+            }
+            if !mode.drives() {
+                p.only_for(&DRIVE_KEYS, mode)?;
+            }
+            if !mode.has_thresholds() {
+                p.only_for(&THRESHOLD_KEYS, mode)?;
+            }
+            if mode != Mode::In {
+                p.only_for(&UART_KEYS, mode)?;
+            }
+            if mode == Mode::Out {
+                cfg.v_high = p.float("v_high")?;
+                cfg.v_low = p.float("v_low")?;
+            }
+            if mode.drives() {
+                cfg.r_out = p.float("r_out")?;
+                if cfg.r_out <= 0.0 {
+                    return Err(at(p.pos("r_out"), "'r_out' must be greater than 0".into()));
+                }
+                if pt.contains("t_edge") {
+                    cfg.t_edge = p.float("t_edge")?;
+                    if cfg.t_edge < 0.0 {
+                        return Err(at(p.pos("t_edge"), "'t_edge' must be at least 0".into()));
                     }
                 }
-                Mode::In => {
-                    p.only_for(&OUT_KEYS, mode)?;
-                    cfg.threshold_low = p.float("threshold_low")?;
-                    cfg.threshold_high = p.float("threshold_high")?;
-                    if cfg.threshold_low >= cfg.threshold_high {
-                        return Err(at(
-                            p.pos("threshold_high"),
-                            "'threshold_low' must be less than 'threshold_high'".into(),
-                        ));
-                    }
-                    if pt.contains("uart_baud") {
-                        cfg.uart_baud = Some(p.uint("uart_baud", 1, 100_000_000)?);
-                    }
-                    if let Some(f) = p.opt_text("uart_format")? {
-                        if cfg.uart_baud.is_none() {
-                            return Err(at(
-                                p.pos("uart_format"),
-                                "'uart_format' needs 'uart_baud'".into(),
-                            ));
-                        }
-                        cfg.uart_format = UartFormat::parse(&f).ok_or_else(|| {
-                            at(
-                                p.pos("uart_format"),
-                                format!(
-                                    "'uart_format' must be '8N1', '8E1', '8O1' or '8N2', got '{f}'"
-                                ),
-                            )
-                        })?;
-                    }
+            }
+            if mode.has_thresholds() {
+                cfg.threshold_low = p.float("threshold_low")?;
+                cfg.threshold_high = p.float("threshold_high")?;
+                if cfg.threshold_low >= cfg.threshold_high {
+                    return Err(at(
+                        p.pos("threshold_high"),
+                        "'threshold_low' must be less than 'threshold_high'".into(),
+                    ));
                 }
-                Mode::Adc => {
-                    p.only_for(&OUT_KEYS, mode)?;
-                    p.only_for(&IN_KEYS, mode)?;
+            }
+            if pt.contains("uart_baud") {
+                cfg.uart_baud = Some(p.uint("uart_baud", 1, 100_000_000)?);
+            }
+            if let Some(f) = p.opt_text("uart_format")? {
+                if cfg.uart_baud.is_none() {
+                    return Err(at(
+                        p.pos("uart_format"),
+                        "'uart_format' needs 'uart_baud'".into(),
+                    ));
                 }
+                cfg.uart_format = UartFormat::parse(&f).ok_or_else(|| {
+                    at(
+                        p.pos("uart_format"),
+                        format!("'uart_format' must be '8N1', '8E1', '8O1' or '8N2', got '{f}'"),
+                    )
+                })?;
             }
             pins.push(cfg);
         }
