@@ -1,10 +1,10 @@
 # 277 - Limit violated on both sides: time and value do not belong together
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: cleanup 264
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/277-limit-violated-both-sides
 - Merge into: dev
