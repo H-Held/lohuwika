@@ -56,7 +56,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika-libcheck check` | `libcheck/cli::check_valid_file_has_no_diagnostics` | `libcheck/cli::check_missing_path_reports_e0002` |
 | `lohuwika-libcheck explain` | `libcheck/cli::explain_known_code_prints_long_text` | `libcheck/cli::explain_unknown_code_is_usage_error` |
 | `lohuwika-libcheck codes` | `libcheck/cli::codes_json_lists_all_codes` | `libcheck/cli::codes_unknown_format_is_usage_error` |
-| `lohuwika-libcheck merge` | `libcheck/cli::merge_override_writes_library_and_report` | `libcheck/ctest::merge_conflict_is_error` |
+| `lohuwika-libcheck merge` | `libcheck/cli::merge_override_writes_library_and_report` `libcheck/cli::merge_keeps_a_part_from_outside_of_its_library_inside_of_the_output` | `libcheck/ctest::merge_conflict_is_error` `libcheck/cli::merge_replaces_a_part_file_only_with_force` |
 | `lohuwika-libcheck selftest` | `libcheck/ctest::selftest_passes` | `libcheck/cli::unknown_command_suggests_a_command` |
 
 ## Options
@@ -260,8 +260,14 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `power_pins`, `caps`, `shared` of `[[decoupling]]` | `layout/reference_layout::c1_one_row_per_pin_of_the_list` `layout/reference_layout::a_shared_list_gives_the_nearest_capacitor` | `layout/reference_layout::c14_wrong_config_entries` |
 | `[registers]` of a library part | `cli/power_monitor::c8_energy_and_charge_of_one_second` | `cli/power_monitor::c4_shunt_voltage_beyond_the_range` |
 | `[registers.spi]` of a library part | `cli/power_monitor_spi::c3_c4_device_id_over_spi` | `libcheck/registers::errors_of_spi_and_alert` |
+| `[registers.i2c]` of a library part | `cli/power_monitor_i2c::c11_acknowledge_and_bytes_of_the_right_address` | `libcheck/registers::errors_of_i2c` |
 | `[registers.alert]` of a library part | `cli/power_monitor_spi::alert_falls_at_the_end_of_the_conversion` | `libcheck/registers::errors_of_spi_and_alert` |
 | SPI frames of the power monitor | `cli/power_monitor_spi::c5_current_of_the_example` | `cli/power_monitor_spi::c6_frame_cut_after_12_clocks` |
+| I²C transfers of the power monitor | `cli/power_monitor_i2c::c6_current_with_shunt_cal` | `cli/power_monitor_i2c::c12_no_acknowledge_for_another_address` |
+| I²C address pins | `cli/power_monitor_i2c::address_pins_at_gnd_vs_sda_and_scl` | `cli/power_monitor_i2c::two_monitors_on_one_bus` |
+| notice about the I²C timing | `cli/power_monitor_i2c::c13_hold_time_violated` | `cli/power_monitor_i2c::clock_of_1_mhz_needs_fast_plus` |
+| I²C clock without corners | `cli/power_monitor_i2c::clocks_without_corners` | `cli/power_monitor_i2c::notice_for_a_clock_that_is_too_fast_to_follow` |
+| pin ALERT of the part with I²C | `cli/power_monitor_i2c::c14_c15_alert_of_the_bus_limit` | `cli/power_monitor_i2c::alert_latch_polarity_and_conversion_ready` |
 | SPI clock and CS without corners | `cli/spi_clock_sources::t279_c1_frequencies_steps_and_phases` | `cli/spi_clock_sources::t279_c2_notice_for_a_source_that_is_too_fast` |
 | notice about the SPI clock | `cli/power_monitor_spi::c7_clock_above_the_maximum` | `cli/power_monitor_spi::the_notice_also_comes_without_rows_with_steps_and_in_tests` |
 | pin limits `abs_max_voltage`, `abs_min_voltage`, `abs_max_current` | `cli/part_limits::c8_c9_the_pin_limits_of_the_ldo_are_checked` | `cli/part_limits::the_pin_current_of_the_led_is_checked` |
@@ -322,7 +328,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0030 | `library/valid/quantities_prefixes` | `library/invalid/E0030_unknown_unit` |
 | E0031 | `library/valid/quantities_prefixes` | `library/invalid/E0031_unit_mismatch` |
 | E0032 | `library/valid/quantities_prefixes` | `library/invalid/E0032_malformed_quantity` |
-| E0033 | `library/valid/load_modes` | `library/invalid/E0033_bead_zero_frequency` `library/invalid/E0033_inductor_gap_width` `library/invalid/E0033_out_of_range` `library/invalid/E0033_peak_width` `library/invalid/E0033_power_current` |
+| E0033 | `library/valid/load_modes` | `libcheck/finite::values_must_be_finite` `library/invalid/E0033_bead_zero_frequency` `library/invalid/E0033_inductor_gap_width` `library/invalid/E0033_out_of_range` `library/invalid/E0033_peak_width` `library/invalid/E0033_power_current` |
 | E0034 | `library/valid/parameters_all_types` | `library/invalid/E0034_min_above_max` |
 | E0035 | `library/valid/parameters_all_types` | `library/invalid/E0035_tolerance` |
 | E0040 | `library/valid/pins_all_keys` | `library/invalid/E0040_power_pin` `library/invalid/E0040_unknown_node` `library/invalid/E0040_unknown_node_in_expression` |
@@ -337,12 +343,13 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0073 | `library/valid/subcircuit_part_instances` | `library/invalid/E0073_unknown_part` |
 | E0074 | `library/valid/subcircuit_part_instances` | `library/invalid/E0074_part_contains_itself` |
 | E0075 | `library/valid/subcircuit_part_instances` | `library/invalid/E0075_unknown_instance_param` |
-| E0080 | `library/valid/expressions_syntax` | `library/invalid/E0080_expression_syntax` |
+| E0080 | `library/valid/expressions_syntax` | `library/invalid/E0080_expression_syntax` `libcheck/finite::numbers_in_expressions_must_be_finite` |
+| E0080 | `library/valid/expressions_syntax` `libcheck/braces::braces_stay_where_the_engine_takes_them` | `library/invalid/E0080_expression_syntax` `libcheck/braces::braces_around_an_expression_are_refused` |
 | E0081 | `library/valid/expressions_syntax` | `library/invalid/E0081_action_target` `library/invalid/E0081_unknown_name` |
 | E0082 | `library/valid/expressions_syntax` | `library/invalid/E0082_rising_outside_on` `library/invalid/E0082_unknown_function` |
 | W0083 | `library/valid/quantities_prefixes` | `library/invalid/W0083_suffix_m` |
 | E0090 | `library/valid/curves_interpolation` | `library/invalid/E0090_data_file_missing` |
-| E0091 | `library/valid/curves_interpolation` | `library/invalid/E0091_malformed_csv` |
+| E0091 | `library/valid/curves_interpolation` | `library/invalid/E0091_malformed_csv` `libcheck/finite::curve_cells_must_be_finite` |
 | E0092 | `library/valid/curves_interpolation` | `library/invalid/E0092_not_increasing` |
 | E0093 | `library/valid/curves_interpolation` | `library/invalid/E0093_column_missing` |
 | E0094 | `library/valid/curves_interpolation` | `library/invalid/E0094_unknown_curve` |

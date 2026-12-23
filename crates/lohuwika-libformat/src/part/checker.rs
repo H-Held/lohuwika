@@ -621,7 +621,7 @@ impl<'a> PartChecker<'a> {
         let mut v = Val::default();
         let Some(n) = t.get(key) else { return v };
         if n.is_number() {
-            v.ok = true;
+            v.ok = self.finite(t, key, where_);
             v.num = n.as_f64().unwrap_or(0.0);
             return v;
         }
@@ -722,9 +722,37 @@ impl<'a> PartChecker<'a> {
             );
             return v;
         }
+        if !q.q.value.is_finite() {
+            self.not_finite(n, key, where_);
+            return v;
+        }
         v.ok = true;
         v.num = q.q.value;
         v
+    }
+
+    /// False, with E0033, if the key holds the TOML number `nan`, `inf` or `-inf`.
+    pub(crate) fn finite(&mut self, t: &Table, key: &str, where_: &str) -> bool {
+        match t.get(key) {
+            Some(n) if n.as_f64().is_some_and(|v| !v.is_finite()) => {
+                self.not_finite(n, key, where_);
+                false
+            }
+            _ => true,
+        }
+    }
+
+    /// Reports the value `n` of `key`, which is no finite number.
+    pub(crate) fn not_finite(&mut self, n: &Node, key: &str, where_: &str) {
+        let loc = self.ctx.at(n);
+        let len = self.ctx.value_len(n);
+        self.ctx.report(
+            "E0033",
+            loc,
+            format!("`{key}` in {where_} is not a finite number"),
+            "`nan`, `inf` and numbers above 1.7e308 are not allowed",
+            len,
+        );
     }
 
     /// Records an expression at `offset` bytes into the node's text.
@@ -746,8 +774,33 @@ impl<'a> PartChecker<'a> {
         });
     }
 
-    /// Records an expression key (braces optional).
+    /// Records a key that is always an expression, so it has no braces (SPEC 5.1, E0080).
     pub(crate) fn expression(&mut self, t: &Table, key: &str, where_: &str, kind: ExprKind) {
+        let Some(n) = t.get(key) else { return };
+        let Some(s) = n.as_str() else { return };
+        let tr = trim(s);
+        if !(tr.starts_with('{') && tr.ends_with('}')) {
+            return self.expression_or_braced(t, key, where_, kind);
+        }
+        let mut loc = self.ctx.at(n);
+        loc.col += 1 + s.find('{').unwrap_or(0);
+        self.ctx.report(
+            "E0080",
+            loc,
+            format!("`{key}` in {where_} must be an expression without braces"),
+            "braces are only for keys that also take a number; remove `{` and `}`",
+            1,
+        );
+    }
+
+    /// Records an expression key of `[[limits]]`, where both programs also take braces.
+    pub(crate) fn expression_or_braced(
+        &mut self,
+        t: &Table,
+        key: &str,
+        where_: &str,
+        kind: ExprKind,
+    ) {
         let Some(n) = t.get(key) else { return };
         let Some(s) = n.as_str() else { return };
         let mut text = s.to_string();

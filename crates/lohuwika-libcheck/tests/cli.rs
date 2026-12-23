@@ -5,6 +5,8 @@
 
 mod common;
 
+use std::path::{Path, PathBuf};
+
 use common::{describe, library_dir, run, scratch_dir};
 
 const USAGE_HINT: &str = "\n\nRun `lohuwika-libcheck --help` for usage.\n";
@@ -497,6 +499,259 @@ fn merge_identical_part_is_warning_and_fails_with_deny_warnings() {
     assert_eq!(code(&deny), Some(1), "{}", describe(&deny));
     assert!(stderr(&deny).contains("merge: nothing written because of the errors above"));
     assert!(!deny_out.join("library.toml").exists());
+}
+
+/// Writes a file below a scratch directory.
+fn put(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().expect("a parent")).expect("directory");
+    std::fs::write(path, text).expect("file written");
+}
+
+/// Writes the library `name` with the given `parts` entries into `dir`.
+fn put_library(dir: &Path, name: &str, parts: &[&str]) {
+    let text = format!(
+        "format_version = \"0.1\"\n\n[library]\nname = \"{name}\"\nversion = \"0.1.0\"\n\
+         description = \"Merge test\"\nlicense = \"CC-BY-4.0\"\nparts = {parts:?}\n"
+    );
+    put(&dir.join("library.toml"), &text);
+}
+
+/// Text of a small valid part with the given id.
+fn part_text(id: &str) -> String {
+    let part = library_dir().join("tests/merge/base/parts/generic_merge_base_only.toml");
+    let part = std::fs::read_to_string(part).expect("part file");
+    part.replace("generic_merge_base_only", id)
+}
+
+/// [`part_text`] with a curve in the data file `data/curve.csv`.
+fn part_with_data(id: &str) -> String {
+    let curve = "\n[[curves]]\nname = \"i_v\"\nfile = \"data/curve.csv\"\nx = \"v\"\ny = \"i\"\nx_unit = \"V\"\ny_unit = \"A\"\n";
+    part_text(id) + curve
+}
+
+/// Libraries `p1` (part below `parts/`) and `p2` (part in `../common/`), an own file of the user in
+/// `work/common/x.toml`, where the merge into `work/out` wrote before LoHuWiKa#293.
+fn libraries_with_a_part_outside(name: &str) -> PathBuf {
+    let dir = scratch_dir(name);
+    put_library(&dir.join("p1"), "one", &["parts/a.toml"]);
+    put(&dir.join("p1/parts/a.toml"), &part_text("generic_merge_a"));
+    put_library(&dir.join("p2"), "two", &["../common/x.toml"]);
+    put(&dir.join("common/x.toml"), &part_text("generic_merge_x"));
+    put(&dir.join("work/common/x.toml"), "my own file\n");
+    dir
+}
+
+fn merge_in(cwd: &Path, args: &[&str]) -> std::process::Output {
+    std::process::Command::new(common::tool())
+        .current_dir(cwd)
+        .arg("merge")
+        .args(args)
+        .output()
+        .expect("the lohuwika-libcheck test binary must start")
+}
+
+fn read(path: PathBuf) -> String {
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// LoHuWiKa#293 C1, C4: a part from outside of its library gets a place inside of `-o`.
+#[test]
+fn merge_keeps_a_part_from_outside_of_its_library_inside_of_the_output() {
+    let dir = libraries_with_a_part_outside("cli-merge-outside");
+    let work = dir.join("work");
+    // `out3/two/../../common` would be `work/common`.
+    put_library(
+        &dir.join("p2"),
+        "two",
+        &["../../cli-merge-outside/common/x.toml"],
+    );
+    let o = merge_in(&work, &["-o", "out3", "../p1", "../p2"]);
+    assert_eq!(code(&o), Some(0), "{}", describe(&o));
+    assert_eq!(read(work.join("common/x.toml")), "my own file\n");
+    let names: Vec<_> = std::fs::read_dir(&work).expect("work").flatten().collect();
+    assert_eq!(names.len(), 2, "only `common` and `out3`: {names:?}");
+    let place = "two/external/generic_merge_x/x.toml";
+    assert_eq!(
+        read(work.join("out3").join(place)),
+        part_text("generic_merge_x")
+    );
+    assert!(read(work.join("out3/library.toml")).contains(&format!(
+        "parts = [\n  \"one/parts/a.toml\",\n  \"{place}\",\n]"
+    )));
+    let out = work.join("out3");
+    let c = run(&["check", "--deny-warnings", out.to_str().expect("UTF-8")]);
+    assert_eq!(code(&c), Some(0), "{}", describe(&c));
+}
+
+/// LoHuWiKa#293 C1: the example of the ticket, `two/../common` in the output directory itself.
+#[test]
+fn merge_replaces_no_file_next_to_the_library_directories() {
+    let dir = libraries_with_a_part_outside("cli-merge-outside-same");
+    let work = dir.join("work");
+    let o = merge_in(&work, &["-o", ".", "../p1", "../p2"]);
+    assert_eq!(code(&o), Some(0), "{}", describe(&o));
+    assert_eq!(read(work.join("common/x.toml")), "my own file\n");
+}
+
+/// LoHuWiKa#293 R3: outside parts with the same file name, and with data files, do not meet, also not
+/// in a directory `external` of the library itself.
+#[test]
+fn merge_gives_outside_parts_separate_places() {
+    let dir = scratch_dir("cli-merge-same-place");
+    put_library(&dir.join("p1"), "one", &["parts/a.toml"]);
+    put(&dir.join("p1/parts/a.toml"), &part_text("generic_merge_a"));
+    put_library(
+        &dir.join("p2"),
+        "two",
+        &["../c1/x.toml", "../c2/x.toml", "external/y.toml"],
+    );
+    for (folder, id, last) in [("c1", "generic_merge_x1", 1), ("c2", "generic_merge_x2", 2)] {
+        put(&dir.join(folder).join("x.toml"), &part_with_data(id));
+        put(
+            &dir.join(folder).join("data/curve.csv"),
+            &format!("v,i\nV,A\n0,0\n1,{last}\n"),
+        );
+    }
+    put(
+        &dir.join("p2/external/y.toml"),
+        &part_text("generic_merge_y"),
+    );
+    let o = merge_in(&dir, &["-o", "out", "p1", "p2"]);
+    assert_eq!(code(&o), Some(0), "{}", describe(&o));
+    let two = dir.join("out/two");
+    assert_eq!(
+        read(two.join("external-2/generic_merge_x1/data/curve.csv")),
+        "v,i\nV,A\n0,0\n1,1\n"
+    );
+    assert_eq!(
+        read(two.join("external-2/generic_merge_x2/data/curve.csv")),
+        "v,i\nV,A\n0,0\n1,2\n"
+    );
+    assert!(two.join("external/y.toml").is_file());
+    let c = merge_check(&dir.join("out"));
+    assert_eq!(code(&c), Some(0), "{}", describe(&c));
+}
+
+fn merge_check(out: &Path) -> std::process::Output {
+    run(&["check", out.to_str().expect("UTF-8")])
+}
+
+/// LoHuWiKa#293: names that differ only in case are one file on Windows. (Only a file system with
+/// both names can show it.)
+#[cfg(target_os = "linux")]
+#[test]
+fn merge_result_has_no_names_that_differ_only_in_case() {
+    let dir = scratch_dir("cli-merge-case");
+    put_library(&dir.join("p1"), "one", &["parts/a.toml", "parts/A.toml"]);
+    put(&dir.join("p1/parts/a.toml"), &part_text("generic_merge_a"));
+    put(&dir.join("p1/parts/A.toml"), &part_text("generic_merge_b"));
+    put_library(&dir.join("p2"), "two", &["c.toml"]);
+    put(&dir.join("p2/c.toml"), &part_text("generic_merge_c"));
+    let o = merge_in(&dir, &["-o", "out", "p1", "p2"]);
+    assert_eq!(code(&o), Some(0), "{}", describe(&o));
+    let one = dir.join("out/one");
+    assert_eq!(read(one.join("parts/a.toml")), part_text("generic_merge_a"));
+    assert!(!one.join("parts/A.toml").exists());
+    assert_eq!(
+        read(one.join("external/generic_merge_b/A.toml")),
+        part_text("generic_merge_b")
+    );
+}
+
+/// LoHuWiKa#293 C2, C3: a part file in the output directory is replaced only with `--force`.
+#[test]
+fn merge_replaces_a_part_file_only_with_force() {
+    let dir = libraries_with_a_part_outside("cli-merge-in-the-way");
+    let mine = dir.join("out/one/parts/a.toml");
+    put(&mine, "my own file\n");
+    let o = merge_in(&dir, &["-o", "out", "p1", "p2"]);
+    assert_eq!(code(&o), Some(3), "{}", describe(&o));
+    assert_eq!(
+        stderr(&o),
+        "lohuwika-libcheck: `out/one/parts/a.toml` already exists; use --force to overwrite\n"
+    );
+    assert_eq!(read(mine.clone()), "my own file\n");
+    assert!(!dir.join("out/library.toml").exists(), "nothing written");
+    assert!(!dir.join("out/two").exists(), "nothing written");
+
+    let o = merge_in(&dir, &["--force", "-o", "out", "p1", "p2"]);
+    assert_eq!(code(&o), Some(0), "{}", describe(&o));
+    assert_eq!(read(mine), part_text("generic_merge_a"));
+
+    // An empty output directory, and one with other files, need no `--force`.
+    put(&dir.join("other/notes.txt"), "notes\n");
+    let o = merge_in(&dir, &["-o", "other", "p1", "p2"]);
+    assert_eq!(code(&o), Some(0), "{}", describe(&o));
+    assert_eq!(read(dir.join("other/notes.txt")), "notes\n");
+}
+
+/// LoHuWiKa#293 R2: a report without `library.toml`, and a file or a directory in the wrong place.
+#[test]
+fn merge_names_what_is_in_the_way() {
+    let dir = libraries_with_a_part_outside("cli-merge-wrong-kind");
+    put(&dir.join("o1/MERGE_REPORT.json"), "mine");
+    put(&dir.join("o2/one"), "mine");
+    put(&dir.join("o3/one/parts/a.toml/mine"), "mine");
+    for (args, message) in [
+        (
+            vec!["-o", "o1"],
+            "`o1/MERGE_REPORT.json` already exists; use --force to overwrite",
+        ),
+        (vec!["--force", "-o", "o2"], "`o2/one` is not a directory"),
+        (
+            vec!["--force", "-o", "o3"],
+            "`o3/one/parts/a.toml` is a directory",
+        ),
+    ] {
+        let o = merge_in(&dir, &[&args[..], &["p1", "p2"]].concat());
+        assert_eq!(code(&o), Some(3), "{}", describe(&o));
+        assert_eq!(stderr(&o), format!("lohuwika-libcheck: {message}\n"));
+        let out = dir.join(args.last().expect("a directory"));
+        assert!(!out.join("library.toml").exists(), "nothing written");
+    }
+    assert_eq!(read(dir.join("o1/MERGE_REPORT.json")), "mine");
+    assert_eq!(read(dir.join("o2/one")), "mine");
+}
+
+/// LoHuWiKa#293 R1: links in the output directory do not lead outside, also with `--force`.
+#[cfg(unix)]
+#[test]
+fn merge_does_not_follow_links_in_the_output_directory() {
+    let dir = libraries_with_a_part_outside("cli-merge-links");
+    put(&dir.join("mine/parts/a.toml"), "my own file\n");
+    std::fs::create_dir_all(dir.join("o1")).expect("directory");
+    std::os::unix::fs::symlink("../mine", dir.join("o1/one")).expect("link");
+    std::fs::create_dir_all(dir.join("o2/one/parts")).expect("directory");
+    std::os::unix::fs::symlink(
+        "../../../mine/parts/a.toml",
+        dir.join("o2/one/parts/a.toml"),
+    )
+    .expect("link");
+    for (out, link) in [("o1", "o1/one"), ("o2", "o2/one/parts/a.toml")] {
+        let o = merge_in(&dir, &["--force", "-o", out, "p1", "p2"]);
+        assert_eq!(code(&o), Some(3), "{}", describe(&o));
+        assert_eq!(
+            stderr(&o),
+            format!(
+                "lohuwika-libcheck: `{link}` is a link; merge writes only inside of the output directory\n"
+            )
+        );
+        assert!(!dir.join(out).join("library.toml").exists());
+    }
+    // A hard link: the file in the output directory is replaced, the other name keeps its text.
+    std::fs::create_dir_all(dir.join("o3/one/parts")).expect("directory");
+    std::fs::hard_link(
+        dir.join("mine/parts/a.toml"),
+        dir.join("o3/one/parts/a.toml"),
+    )
+    .expect("hard link");
+    let o = merge_in(&dir, &["--force", "-o", "o3", "p1", "p2"]);
+    assert_eq!(code(&o), Some(0), "{}", describe(&o));
+    assert_eq!(read(dir.join("mine/parts/a.toml")), "my own file\n");
+    assert_eq!(
+        read(dir.join("o3/one/parts/a.toml")),
+        part_text("generic_merge_a")
+    );
 }
 
 /// LoHuWiKa#217 C6, C9: mistakes in a copy of `generic_opamp` name the parameter.

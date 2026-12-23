@@ -35,6 +35,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Library part `generic_wind_turbine`: rotor with power coefficient over tip speed ratio, inertia, gear, generator with DC
   output, drive `wind_speed`, features `rectifier` and `power_limit`
   ([docs/parts/wind-turbine.md](docs/parts/wind-turbine.md), LoHuWiKa#237). (Y)
+- Power monitor with I²C `generic_power_monitor_20bit_i2c` (compatible with INA228): the part decodes
+  transfers from the voltages at SDA and SCL, takes its address from A0 and A1, has the pin ALERT, and
+  ignores a transfer that breaks the bus timing, with the notice `I2C timing violation`. Example
+  `ina228-shunt`. New in the part format: `[registers.i2c]`. New in the crates:
+  `lohuwika_core::power_monitor::i2c`, `Circuit::power_monitor_i2c`
+  ([docs/api/power-monitor.md](docs/api/power-monitor.md#i2c), LoHuWiKa#238). (Y)
 - Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
   `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
   (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`
@@ -382,6 +388,19 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
+  before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
+  without a question. A part from outside of its library gets the place `<library>/external/<part id>/`
+  ([library/docs/MERGING.md](library/docs/MERGING.md#merging-into-one-directory), LoHuWiKa#293). (Z)
+- Part libraries: `nan`, `inf` and numbers that are too large (`"1e999 V"`, `"1e308 kV"`) are errors with file and line
+  (E0033; E0080 in an expression, E0091 and E0263 in data files). Before, `[[limits]]` with `max = nan` never reported
+  E1470, and other such values stopped the run without a hint at the part
+  ([library/SPEC.md](library/SPEC.md#52-quantity-strings), LoHuWiKa#294). (Z)
+- `lohuwika-libcheck`: braces around a key that is always an expression, as in `expr = "{V(a, b) / 1k}"`, are the error
+  E0080 with file, line and column. Before, the check accepted them and `lohuwika` stopped with E0209 "operand expected"
+  ([library/SPEC.md](library/SPEC.md#51-value-forms), LoHuWiKa#295). (Z)
+- `generic_power_monitor_20bit_spi`: the capacitance of the bus at `sdo` or `alert` no longer ends the run with E1470.
+  The 10 mA limits count only from 1 µs on (LoHuWiKa#297). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)

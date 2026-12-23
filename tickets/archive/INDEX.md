@@ -241,3 +241,8 @@
 | 237 | Wind turbine with generator | done | 2026-12-23 | dev | [SUMMARY](237-wind-turbine/SUMMARY.md) |
 | 288 | `lohuwika-libcheck`: report a curve file without `# Source:` line | done | 2026-12-23 | dev | [SUMMARY](288-libcheck-curve-without-source/SUMMARY.md) |
 | 101 | Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop | done | 2026-12-23 | dev | [SUMMARY](101-decoupling-reference-layout/SUMMARY.md) |
+| 238 | INA228 part: I²C slave, ALERT pin, example | done | 2026-12-23 | dev | [SUMMARY](238-ina228-i2c-alert/SUMMARY.md) |
+| 293 | Bug: `lohuwika-libcheck merge` writes outside of `-o` and replaces files | done | 2026-12-23 | dev | [SUMMARY](293-libcheck-merge-writes-outside/SUMMARY.md) |
+| 294 | Bug: library files accept `nan`, `inf` and `1e999` as values | done | 2026-12-23 | dev | [SUMMARY](294-library-values-nan-inf/SUMMARY.md) |
+| 295 | Bug: `lohuwika-libcheck` accepts braces in `expr`, the engine does not | done | 2026-12-23 | dev | [SUMMARY](295-library-expression-with-braces/SUMMARY.md) |
+| 297 | Bug: SPI power monitor ends the run with E1470 because of the bus capacitance | done | 2026-12-23 | dev | [SUMMARY](297-spi-monitor-limit-bus-capacitance/SUMMARY.md) |

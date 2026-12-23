@@ -1,10 +1,10 @@
 # 238 - INA228 part: I²C slave, ALERT pin, example
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (I²C decoded from analog pin voltages, bus timing)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/238-ina228-i2c-alert
 - Merge into: dev

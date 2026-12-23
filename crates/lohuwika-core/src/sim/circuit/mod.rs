@@ -66,7 +66,7 @@ pub use machine::{
     Machine, MachineAction, MachineEvent, MachineFn, MachineInput, MachineSlots, MachineState,
     MachineTransition,
 };
-pub use monitor::SpiPins;
+pub use monitor::{I2cPins, SpiPins};
 pub use pin_current::Terminal;
 pub use ratings::{Limits, Quantity, RatingCheck, Violation};
 pub use settings::{

@@ -1,10 +1,10 @@
 # 293 - Bug: `lohuwika-libcheck merge` writes outside of `-o` and replaces files
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/293-libcheck-merge-writes-outside
 - Merge into: dev

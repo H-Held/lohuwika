@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 //! `[registers]`: built-in model with registers of a part (LoHuWiKa#098, SPEC.md section 9.6),
-//! and its pins (LoHuWiKa#099).
+//! and its pins (LoHuWiKa#099, LoHuWiKa#238).
 
 use crate::ctx::{opt, req, VT};
 use crate::toml::{Node, Table};
 
 use super::checker::{ExprKind, PartChecker};
+use super::def::I2C_TIMES;
 use super::spec::REGISTER_MODELS;
 
 impl PartChecker<'_> {
@@ -28,6 +29,7 @@ impl PartChecker<'_> {
                 req("manufacturer_id", VT::Int),
                 req("device_id", VT::Int),
                 opt("spi", VT::Table),
+                opt("i2c", VT::Table),
                 opt("alert", VT::Table),
             ],
             &[],
@@ -50,6 +52,14 @@ impl PartChecker<'_> {
         }
         if let Some(spi) = t.get("spi").and_then(Node::as_table) {
             self.check_spi(spi);
+        }
+        if let Some(i2c) = t.get("i2c").and_then(Node::as_table) {
+            self.check_i2c(i2c);
+            if t.get("spi").is_some() {
+                let loc = self.ctx.at_table(i2c);
+                let text = "[registers] has `spi` and `i2c`";
+                self.ctx.report("E0004", loc, text, "keep one of them", 1);
+            }
         }
         if let Some(alert) = t.get("alert").and_then(Node::as_table) {
             let where_ = "[registers.alert]";
@@ -78,6 +88,36 @@ impl PartChecker<'_> {
         let nodes = "`nodes` of [registers.spi]";
         self.check_nodes_array(t, "nodes", nodes, 4, 4, "CS SCLK SDI SDO");
         self.node_of(t, "supply", where_);
+        self.input_levels(t, where_);
+        self.positive(t, "f_max", "Hz", where_);
+        self.positive(t, "r_out", "Ohm", where_);
+    }
+
+    fn check_i2c(&mut self, t: &Table) {
+        let where_ = "[registers.i2c]";
+        let mut keys = vec![req("nodes", VT::ArrayOfStrings)];
+        let values = ["v_low", "v_high", "f_max", "r_on"];
+        keys.extend(values.iter().chain(&I2C_TIMES).map(|k| req(k, VT::Value)));
+        self.ctx.keys(t, where_, &keys, &[]);
+        let nodes = "`nodes` of [registers.i2c]";
+        self.check_nodes_array(t, "nodes", nodes, 4, 4, "SCL SDA A0 A1");
+        self.input_levels(t, where_);
+        self.positive(t, "f_max", "Hz", where_);
+        self.positive(t, "r_on", "Ohm", where_);
+        let times = I2C_TIMES.map(|key| self.positive(t, key, "s", where_));
+        // `t_hd_dat` and `t_out`.
+        if let (Some(hold), Some(out)) = (times[6], times[8]) {
+            if out < hold {
+                let (loc, len) = self.place(t, "t_out");
+                let text = format!("`t_out` of {where_} must not be below `t_hd_dat`");
+                let hint = "the part has to keep the hold time too";
+                self.ctx.report("E0034", loc, text, hint, len);
+            }
+        }
+    }
+
+    /// `v_low` and `v_high` of a bus.
+    fn input_levels(&mut self, t: &Table, where_: &str) {
         let low = self.value(t, "v_low", "V", true, where_, ExprKind::Normal);
         let high = self.value(t, "v_high", "V", true, where_, ExprKind::Normal);
         let numbers = low.ok && high.ok && !low.is_expr && !high.is_expr;
@@ -87,8 +127,6 @@ impl PartChecker<'_> {
             let hint = "between both an input keeps its level";
             self.ctx.report("E0034", loc, text, hint, len);
         }
-        self.positive(t, "f_max", "Hz", where_);
-        self.positive(t, "r_out", "Ohm", where_);
     }
 
     /// The node name in `key`.
@@ -100,8 +138,8 @@ impl PartChecker<'_> {
         }
     }
 
-    /// The value of `key` is above 0.
-    fn positive(&mut self, t: &Table, key: &str, unit: &str, where_: &str) {
+    /// The value of `key` is above 0. Returns it if it is a number.
+    fn positive(&mut self, t: &Table, key: &str, unit: &str, where_: &str) -> Option<f64> {
         let v = self.value(t, key, unit, true, where_, ExprKind::Normal);
         if v.ok && !v.is_expr && v.num <= 0.0 {
             let (loc, len) = self.place(t, key);
@@ -109,5 +147,6 @@ impl PartChecker<'_> {
             self.ctx
                 .report("E0033", loc, text, "write a value above 0", len);
         }
+        (v.ok && !v.is_expr).then_some(v.num)
     }
 }

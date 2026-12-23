@@ -16,6 +16,7 @@ Examples with library parts need `--library library`; `esp32s3-power` also
 | [opamp-inverting](opamp-inverting/README.md) | inverting amplifier, gain −10 | op-amp as controlled source, sine input |
 | [emc-immunity](emc-immunity/README.md) | 5 V regulator, TVS diode, surge 1 kV line-line | interference sources (LoHuWiKa#104), protection check |
 | [emi-buck](emi-buck/README.md) | buck converter with input filter on an artificial network | conducted emissions against CISPR 25 class 5, with and without filter (LoHuWiKa#105) |
+| [ina228-shunt](ina228-shunt/README.md) | 10 A through a 0.5 mΩ shunt on 12 V, power monitor with I²C | I²C master made of sources and open-drain switches, current read from the registers (LoHuWiKa#238) |
 | [ina229-shunt](ina229-shunt/README.md) | 10 A through a 0.5 mΩ shunt on 12 V, power monitor with SPI | SPI master made of sources, current read from the registers (LoHuWiKa#099) |
 | [esp32-demo](esp32-demo/README.md) | ESP32-S3 with LED, UART and button line | real firmware in the emulator lohuwika-emu, co-simulation (LoHuWiKa#058) |
 | [esp32s3-power](esp32s3-power/README.md) | ESP32-S3 supply current: light sleep, Wi-Fi TX, CPU clock | supply current per power state, from a stimulus file and from real firmware (LoHuWiKa#106) |

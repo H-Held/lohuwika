@@ -23,11 +23,11 @@
 //! assert_eq!(got, 0x2291);
 //! ```
 
-use super::{PowerMonitor, DIAG_ALRT};
+use super::PowerMonitor;
 
 /// Bits of address, reserved bit and read bit.
 const COMMAND: u32 = 8;
-/// Data bits of a write, and of a read of a reserved address (assumed).
+/// Data bits of a write.
 const WORD: u32 = 16;
 
 /// State of the bus side of the chip. The registers are in the [`PowerMonitor`].
@@ -89,19 +89,16 @@ impl SpiSlave {
         let command = self.input >> (self.count - COMMAND) & 0xFF;
         let (address, read) = ((command >> 2) as u8, command & 1 != 0);
         if self.count == COMMAND {
-            self.size = PowerMonitor::bits(address).unwrap_or(WORD);
+            (self.size, self.latched) = monitor.latch(address);
             self.length = if read { self.size } else { WORD };
-            // A reserved address reads 0 (assumed).
-            self.latched = monitor.peek(address).unwrap_or(0);
         }
         if self.count < COMMAND + self.length {
             return;
         }
-        if !read {
+        if read {
+            monitor.finish_read(address, self.latched);
+        } else {
             monitor.write(address, self.input as u16);
-        } else if address != DIAG_ALRT || monitor.peek(address) == Some(self.latched) {
-            // Clears flags. A flag of DIAG_ALRT that the master did not see stays (assumed).
-            monitor.read(address);
         }
         (self.count, self.input, self.size) = (0, 0, 0);
     }
@@ -110,7 +107,8 @@ impl SpiSlave {
 #[cfg(test)]
 mod tests {
     use super::super::{
-        Input, CNVRF, CONFIG, CURRENT, DEVICE_ID, ENERGY, MEMSTAT, SHUNT_CAL, SOVL, VSHUNT,
+        Input, CNVRF, CONFIG, CURRENT, DEVICE_ID, DIAG_ALRT, ENERGY, MEMSTAT, SHUNT_CAL, SOVL,
+        VSHUNT,
     };
     use super::*;
 

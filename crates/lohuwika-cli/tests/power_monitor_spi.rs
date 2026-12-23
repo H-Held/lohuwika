@@ -461,3 +461,44 @@ fn flags_are_read_and_cleared_over_spi() {
     assert_eq!(words, [3, 1]);
     assert_eq!(CURRENT << 2 | 1, 0x1D, "command of READ_CURRENT");
 }
+
+/// LoHuWiKa#297: the capacitance of the bus takes more than 10 mA for some nanoseconds.
+#[test]
+fn bus_capacitance_is_no_damage() {
+    let mut m = Master::new(1e6);
+    m.frame(1e-6, READ_ID);
+    let load = "VC sdo c 0\nC1 c 0 100p\nC2 alert 0 100p\n.tran";
+    let (err, csv) = run(&m.netlist(30e-6).replace(".tran", load), &[]);
+    assert_eq!(err, "");
+    assert_eq!(sdo_bits(&csv, &m.samples[0]), 0x2291);
+    let peak = csv.cols["i(vc)"]
+        .iter()
+        .fold(0.0_f64, |m, i| m.max(i.abs()));
+    assert!(peak > 10e-3, "no peak above the limit: {peak} A");
+}
+
+/// LoHuWiKa#297, negative: a lasting current is still damage, in both directions.
+#[test]
+fn a_lasting_output_current_is_damage() {
+    let mut m = Master::new(1e6);
+    m.frame(1e-6, READ_ID);
+    // 3.3 V over the load of 100 Ohm and the output resistance of 30 Ohm: 25.4 mA.
+    for load in ["RL sdo 0 100", "RL vs sdo 100"] {
+        let mut dir = Scratch::new();
+        let text = m.netlist(30e-6).replace(".tran", &format!("{load}\n.tran"));
+        let file = dir.write("n.cir", &text);
+        let r = cli(&["run", &file, "--library", LIBRARY]);
+        let want = "error E1470: xu1 (generic_power_monitor_20bit_spi): damage: sdo_current: 0.025";
+        assert!(
+            r.code == 3 && r.err.starts_with(want),
+            "{load}: {} {}",
+            r.code,
+            r.err
+        );
+        assert!(
+            r.err.contains(" A above max 0.01 A, first at "),
+            "{}",
+            r.err
+        );
+    }
+}
