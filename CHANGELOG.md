@@ -382,6 +382,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `generic_power_monitor_20bit_spi`: the capacitance of the bus at `sdo` or `alert` no longer ends the run with E1470.
+  The 10 mA limits count only from 1 µs on (LoHuWiKa#297). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)
