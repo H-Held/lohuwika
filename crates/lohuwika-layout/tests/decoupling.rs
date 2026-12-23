@@ -8,7 +8,7 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 
-use common::{error, fixture, json, Dir};
+use common::{changed, error, fixture, json, number, Dir};
 use lohuwika_layout::{baseline_path, run, Options};
 use lohuwika_layout::{EXIT_INPUT, EXIT_NO_BASELINE, EXIT_OK, EXIT_USAGE};
 use serde_json::{json as value, Value};
@@ -24,12 +24,6 @@ fn entry(cap: &str, more: &str) -> String {
 
 fn board() -> String {
     fs::read_to_string(fixture("decap.kicad_pcb")).expect("fixture")
-}
-
-/// `text` with `from`, which must be there once, replaced.
-fn changed(text: &str, from: &str, to: &str) -> String {
-    assert_eq!(text.matches(from).count(), 1, "{from}");
-    text.replace(from, to)
 }
 
 fn without_line(text: &str, start: &str) -> String {
@@ -53,10 +47,6 @@ fn answer(dir: &str, text: &str, config: &str) -> Value {
     let dir = Dir::new(&format!("decap-{dir}"));
     let board = dir.write("b.kicad_pcb", text);
     json(&options(&dir, board, config))
-}
-
-fn number(v: &Value) -> f64 {
-    v.as_f64().unwrap_or_else(|| panic!("no number: {v}"))
 }
 
 /// Entry of the capacitor `cap`.

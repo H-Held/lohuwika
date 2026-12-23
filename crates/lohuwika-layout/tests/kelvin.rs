@@ -7,7 +7,7 @@ mod common;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use common::{error, fixture, json, line, shunt_board, Dir, Segment};
+use common::{error, fixture, json, line, number, shunt_board, Dir, Segment};
 use lohuwika_layout::{run, Options};
 use serde_json::{json as value, Value};
 
@@ -78,10 +78,6 @@ fn findings(v: &Value) -> Vec<String> {
 fn kinds(v: &Value) -> Vec<String> {
     let kind = |f: String| f.split(':').next().expect("kind").to_owned();
     findings(v).into_iter().map(kind).collect()
-}
-
-fn number(v: &Value) -> f64 {
-    v.as_f64().unwrap_or_else(|| panic!("no number: {v}"))
 }
 
 #[test]

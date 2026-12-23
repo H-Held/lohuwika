@@ -7,7 +7,7 @@ mod common;
 
 use std::path::PathBuf;
 
-use common::{error, fixture, json, Dir};
+use common::{error, fixture, json, number, Dir};
 use lohuwika_layout::{run, Options, EXIT_INPUT, EXIT_USAGE};
 use serde_json::{json as value, Value};
 
@@ -34,10 +34,6 @@ fn answer(dir: &str, text: &str, config: &str) -> Value {
     let dir = Dir::new(&format!("loops-{dir}"));
     let board = dir.write("b.kicad_pcb", text);
     json(&options(&dir, board, config))
-}
-
-fn number(v: &Value) -> f64 {
-    v.as_f64().unwrap_or_else(|| panic!("no number: {v}"))
 }
 
 fn close(v: &Value, want: f64, within: f64) {

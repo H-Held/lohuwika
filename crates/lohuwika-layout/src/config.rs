@@ -6,6 +6,8 @@ use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use lohuwika_libformat::diag::{Diagnostics, Severity};
+use lohuwika_libformat::part::{check_part_file, PartInfo};
 use lohuwika_libformat::toml::{self, Data, Node, Table};
 
 use crate::board::Board;
@@ -401,6 +403,26 @@ const ENTRY_TOOLS: [&str; 1] = ["info"];
 const ENTRY_KEYS: [&str; 4] = ["name", "nets", "pads", "refs"];
 
 impl Config {
+    /// The part file `part` of `reference`, relative to the config file. A file with errors gives `code`.
+    pub(crate) fn part_file(
+        &self,
+        part: &str,
+        reference: &str,
+        code: &'static str,
+    ) -> Result<PartInfo, LayoutError> {
+        let path = self.path.parent().unwrap_or(Path::new("")).join(part);
+        let mut found = Diagnostics::new();
+        let info = check_part_file(&path.to_string_lossy(), part, &mut found);
+        let error = found.items().iter().find(|d| d.severity == Severity::Error);
+        error.map_or(Ok(info), |d| {
+            let what = format!(
+                "cannot use part file '{part}' of {reference}: {}: {}",
+                d.code, d.message
+            );
+            Err(LayoutError::input(code, what))
+        })
+    }
+
     /// Empty config (no file).
     pub fn none() -> Self {
         Config {
@@ -928,9 +950,7 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
             }
             "sensitive" => {
                 for t in tables(&path, &top.value, "sensitive")? {
-                    if let Some(k) = t.entries.iter().find(|k| k.key != "net") {
-                        return Err(unknown_key(&path, &k.key, k.key_span.start.line));
-                    }
+                    only_keys(&path, t, &["net"])?;
                     let net = req_str(&path, t, "net", t.span.start.line)?;
                     cfg.sensitive.push(net);
                 }
@@ -998,6 +1018,14 @@ fn unknown_key(path: &Path, key: &str, line: usize) -> LayoutError {
     )
 }
 
+/// E0702 for the first key of `t` that is not in `known`.
+fn only_keys(path: &Path, t: &Table, known: &[&str]) -> Result<(), LayoutError> {
+    let wrong = t.entries.iter().find(|k| !known.contains(&k.key.as_str()));
+    wrong.map_or(Ok(()), |k| {
+        Err(unknown_key(path, &k.key, k.key_span.start.line))
+    })
+}
+
 fn invalid(path: &Path, line: usize, what: &str) -> LayoutError {
     LayoutError::input(
         "E0705",
@@ -1037,6 +1065,12 @@ fn req_str(path: &Path, t: &Table, key: &str, line: usize) -> Result<String, Lay
             }),
         None => Err(invalid(path, line, &format!("'{key}' missing"))),
     }
+}
+
+/// As [`req_str`], `None` without the key.
+fn opt_str(path: &Path, t: &Table, key: &str, line: usize) -> Result<Option<String>, LayoutError> {
+    let given = t.get(key).is_some();
+    given.then(|| req_str(path, t, key, line)).transpose()
 }
 
 fn str_list(path: &Path, t: &Table, key: &str) -> Result<Vec<String>, LayoutError> {
@@ -1104,11 +1138,7 @@ fn crossings(path: &Path, t: &Table) -> Result<CrossingsConfig, LayoutError> {
 }
 
 fn net_class(path: &Path, t: &Table) -> Result<NetClass, LayoutError> {
-    for k in &t.entries {
-        if !["name", "nets", "width_mm", "current_a"].contains(&k.key.as_str()) {
-            return Err(unknown_key(path, &k.key, k.key_span.start.line));
-        }
-    }
+    only_keys(path, t, &["name", "nets", "width_mm", "current_a"])?;
     let line = t.span.start.line;
     let name = req_str(path, t, "name", line)?;
     let nets = str_list(path, t, "nets")?;
@@ -1171,11 +1201,7 @@ fn kelvin(path: &Path, t: &Table) -> Result<KelvinShunt, LayoutError> {
             "max_error_pct" => &mut k.max_error_pct,
             other => return Err(unknown_key(path, other, e.key_span.start.line)),
         };
-        let ok = |v: &f64| v.is_finite() && *v > 0.0;
-        *slot = e.value.as_f64().filter(ok).ok_or_else(|| {
-            let what = format!("{} must be a number > 0", e.key);
-            invalid(path, e.key_span.start.line, &what)
-        })?;
+        *slot = above_zero(path, e)?;
     }
     Ok(k)
 }
@@ -1183,9 +1209,7 @@ fn kelvin(path: &Path, t: &Table) -> Result<KelvinShunt, LayoutError> {
 /// One `[[sense]]`.
 fn sense_tap(path: &Path, t: &Table) -> Result<SenseTap, LayoutError> {
     let known = ["name", "tap", "ref", "gnd_tap", "gnd_ref", "max_error_mv"];
-    if let Some(k) = t.entries.iter().find(|k| !known.contains(&k.key.as_str())) {
-        return Err(unknown_key(path, &k.key, k.key_span.start.line));
-    }
+    only_keys(path, t, &known)?;
     let line = t.span.start.line;
     let name = req_str(path, t, "name", line)?;
     let gnd = match (t.get("gnd_tap"), t.get("gnd_ref")) {
@@ -1222,22 +1246,14 @@ fn current_loop(path: &Path, t: &Table) -> Result<CurrentLoop, LayoutError> {
         "current_signal",
         "default_width_mm",
     ];
-    if let Some(k) = t.entries.iter().find(|k| !known.contains(&k.key.as_str())) {
-        return Err(unknown_key(path, &k.key, k.key_span.start.line));
-    }
+    only_keys(path, t, &known)?;
     let line = t.span.start.line;
-    let positive = |key: &str| match number(path, t, key)? {
-        Some(v) if v <= 0.0 => Err(invalid(path, line, &format!("{key} must be a number > 0"))),
-        v => Ok(v),
-    };
-    let signal = t.get("current_signal").is_some();
+    let positive = |key: &str| positive(path, t, key, line);
     let l = CurrentLoop {
         name: req_str(path, t, "name", line)?,
         pads: str_list(path, t, "pads")?,
         max_area_mm2: positive("max_area_mm2")?,
-        current_signal: signal
-            .then(|| req_str(path, t, "current_signal", line))
-            .transpose()?,
+        current_signal: opt_str(path, t, "current_signal", line)?,
         default_width_mm: positive("default_width_mm")?.unwrap_or(DEFAULT_WIDTH_MM),
         line,
     };
@@ -1279,9 +1295,7 @@ fn decoupling(path: &Path, t: &Table) -> Result<Vec<Decoupling>, LayoutError> {
         "shared",
         "role",
     ];
-    if let Some(k) = t.entries.iter().find(|k| !known.contains(&k.key.as_str())) {
-        return Err(unknown_key(path, &k.key, k.key_span.start.line));
-    }
+    only_keys(path, t, &known)?;
     let line = t.span.start.line;
     let bad = |what: &str| invalid(path, line, what);
     let caps = str_list(path, t, "caps")?;
@@ -1311,9 +1325,7 @@ fn decoupling(path: &Path, t: &Table) -> Result<Vec<Decoupling>, LayoutError> {
     if !several && (listed || t.get("shared").is_some()) {
         return Err(bad("'caps' and 'shared' need 'power_pins'"));
     }
-    let role = (t.get("role").is_some())
-        .then(|| req_str(path, t, "role", line))
-        .transpose()?;
+    let role = opt_str(path, t, "role", line)?;
     let power_pin = pin_of(path, t, "power_pin", &ic)?;
     let gnd_pin = pin_of(path, t, "gnd_pin", &ic)?;
     if !several {
@@ -1387,9 +1399,7 @@ fn hot_loop(path: &Path, t: &Table) -> Result<HotLoop, LayoutError> {
         "inductor",
         "output_cap",
     ];
-    if let Some(k) = t.entries.iter().find(|k| !known.contains(&k.key.as_str())) {
-        return Err(unknown_key(path, &k.key, k.key_span.start.line));
-    }
+    only_keys(path, t, &known)?;
     let line = t.span.start.line;
     let ic = req_str(path, t, "ic", line)?;
     let input_cap = req_str(path, t, "input_cap", line)?;
@@ -1398,10 +1408,7 @@ fn hot_loop(path: &Path, t: &Table) -> Result<HotLoop, LayoutError> {
         pad_of(path, t, key, &ic, &pin).map(|()| pin)
     };
     let (vin_pin, gnd_pin) = (pin("vin_pin")?, pin("gnd_pin")?);
-    let part = |key: &str| {
-        let given = t.get(key).is_some();
-        given.then(|| req_str(path, t, key, line)).transpose()
-    };
+    let part = |key: &str| opt_str(path, t, key, line);
     let l = HotLoop {
         name: format!("hot:{input_cap}:{vin_pin}"),
         switch_pin: pin_of(path, t, "switch_pin", &ic)?,
@@ -1432,11 +1439,7 @@ fn hot_loop_rules(path: &Path, t: &Table) -> Result<HotLoopRules, LayoutError> {
             "ok_area_mm2" => &mut r.ok_area_mm2,
             other => return Err(unknown_key(path, other, line)),
         };
-        let ok = |v: &f64| v.is_finite() && *v > 0.0;
-        *slot = e.value.as_f64().filter(ok).ok_or_else(|| {
-            let what = format!("{} must be a number > 0", e.key);
-            invalid(path, line, &what)
-        })?;
+        *slot = above_zero(path, e)?;
     }
     if r.ok_area_mm2 < r.good_area_mm2 {
         let what = format!(
@@ -1450,9 +1453,7 @@ fn hot_loop_rules(path: &Path, t: &Table) -> Result<HotLoopRules, LayoutError> {
 
 /// One `[[ic]]`.
 fn ic_part(path: &Path, t: &Table) -> Result<IcPart, LayoutError> {
-    if let Some(k) = t.entries.iter().find(|k| k.key != "ref" && k.key != "part") {
-        return Err(unknown_key(path, &k.key, k.key_span.start.line));
-    }
+    only_keys(path, t, &["ref", "part"])?;
     let line = t.span.start.line;
     Ok(IcPart {
         reference: req_str(path, t, "ref", line)?,
@@ -1472,11 +1473,7 @@ fn decoupling_rules(path: &Path, t: &Table) -> Result<DecouplingRules, LayoutErr
             "ok_area_mm2" => &mut r.ok_area_mm2,
             other => return Err(unknown_key(path, other, line)),
         };
-        let ok = |v: &f64| v.is_finite() && *v > 0.0;
-        *slot = e.value.as_f64().filter(ok).ok_or_else(|| {
-            let what = format!("{} must be a number > 0", e.key);
-            invalid(path, line, &what)
-        })?;
+        *slot = above_zero(path, e)?;
     }
     for (key, good, ok) in [
         ("distance_mm", r.good_distance_mm, r.ok_distance_mm),
@@ -1502,14 +1499,9 @@ fn inductor(path: &Path, t: &Table) -> Result<StrayInductor, LayoutError> {
         "height_mm",
         "gap_height_mm",
     ];
-    if let Some(k) = t.entries.iter().find(|k| !known.contains(&k.key.as_str())) {
-        return Err(unknown_key(path, &k.key, k.key_span.start.line));
-    }
+    only_keys(path, t, &known)?;
     let line = t.span.start.line;
-    let positive = |key: &str| match number(path, t, key)? {
-        Some(v) if v <= 0.0 => Err(invalid(path, line, &format!("{key} must be a number > 0"))),
-        v => Ok(v),
-    };
+    let positive = |key: &str| positive(path, t, key, line);
     let ripple = match (positive("ripple_a")?, positive("f_hz")?) {
         (Some(ripple), Some(f)) => Some((ripple, f)),
         (None, None) => None,
@@ -1518,7 +1510,6 @@ fn inductor(path: &Path, t: &Table) -> Result<StrayInductor, LayoutError> {
             return Err(invalid(path, line, what));
         }
     };
-    let signal = t.get("current_signal").is_some();
     let size = t.get("body_mm").is_some();
     let body_mm = size.then(|| point(path, t, "body_mm", line)).transpose()?;
     if body_mm.is_some_and(|(x, y)| x <= 0.0 || y <= 0.0) {
@@ -1532,9 +1523,7 @@ fn inductor(path: &Path, t: &Table) -> Result<StrayInductor, LayoutError> {
         reference: req_str(path, t, "ref", line)?,
         part: req_str(path, t, "part", line)?,
         ripple,
-        current_signal: signal
-            .then(|| req_str(path, t, "current_signal", line))
-            .transpose()?,
+        current_signal: opt_str(path, t, "current_signal", line)?,
         body_mm,
         height_mm: positive("height_mm")?,
         gap_height_mm,
@@ -1552,22 +1541,14 @@ fn stray(path: &Path, t: &Table) -> Result<StrayRules, LayoutError> {
             "outer_gap_mm" => &mut r.outer_gap_mm,
             other => return Err(unknown_key(path, other, line)),
         };
-        let ok = |v: &f64| v.is_finite() && *v > 0.0;
-        *slot = e.value.as_f64().filter(ok).ok_or_else(|| {
-            let what = format!("{} must be a number > 0", e.key);
-            invalid(path, line, &what)
-        })?;
+        *slot = above_zero(path, e)?;
     }
     Ok(r)
 }
 
 /// One `[[dc_source]]` (`source`) or `[[dc_sink]]`.
 fn dc_port(path: &Path, t: &Table, source: bool) -> Result<DcPort, LayoutError> {
-    for k in &t.entries {
-        if !PORT_KEYS.contains(&k.key.as_str()) {
-            return Err(unknown_key(path, &k.key, k.key_span.start.line));
-        }
-    }
+    only_keys(path, t, &PORT_KEYS)?;
     let line = t.span.start.line;
     let kind = if source { "dc_source" } else { "dc_sink" };
     let name = req_str(path, t, "name", line)?;
@@ -1629,11 +1610,7 @@ fn dc_port(path: &Path, t: &Table, source: bool) -> Result<DcPort, LayoutError> 
 }
 
 fn dc_element(path: &Path, t: &Table) -> Result<DcElement, LayoutError> {
-    for k in &t.entries {
-        if !["name", "pads", "resistance"].contains(&k.key.as_str()) {
-            return Err(unknown_key(path, &k.key, k.key_span.start.line));
-        }
-    }
+    only_keys(path, t, &["name", "pads", "resistance"])?;
     let line = t.span.start.line;
     let name = req_str(path, t, "name", line)?;
     let pads = str_list(path, t, "pads")?;
@@ -1676,6 +1653,23 @@ fn number(path: &Path, t: &Table, key: &str) -> Result<Option<f64>, LayoutError>
                 )
             }),
     }
+}
+
+/// As [`number`], but only above 0.
+fn positive(path: &Path, t: &Table, key: &str, line: usize) -> Result<Option<f64>, LayoutError> {
+    match number(path, t, key)? {
+        Some(v) if v <= 0.0 => Err(invalid(path, line, &format!("{key} must be a number > 0"))),
+        v => Ok(v),
+    }
+}
+
+/// The value of the entry `e`, a number above 0.
+fn above_zero(path: &Path, e: &toml::Entry) -> Result<f64, LayoutError> {
+    let ok = |v: &f64| v.is_finite() && *v > 0.0;
+    e.value.as_f64().filter(ok).ok_or_else(|| {
+        let what = format!("{} must be a number > 0", e.key);
+        invalid(path, e.key_span.start.line, &what)
+    })
 }
 
 fn point(path: &Path, t: &Table, key: &str, line: usize) -> Result<(f64, f64), LayoutError> {
