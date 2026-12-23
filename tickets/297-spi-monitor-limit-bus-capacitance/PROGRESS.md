@@ -24,3 +24,7 @@ Batch merge.
 |---|---|
 | `cargo test --release -p lohuwika-cli --test power_monitor_spi` (C1, C2) | 14 passed; 0 failed |
 | the same with the old part file | 12 passed; 2 failed: both new tests, C1 with `sdo.abs_max_current: 0.109963 A above max 0.01 A` |
+
+## Test changes
+
+TC-297-1: [docs/TEST_CHANGES.md](../../docs/TEST_CHANGES.md).

@@ -131,11 +131,12 @@ fn c1_spi_part_and_values_as_expressions() {
     assert_eq!(check_part(SPI, "spi_low", from, to), (Some(0), vec![]));
 }
 
+/// TC-297-1: the text of the pin has no `abs_max_current` any more (docs/TEST_CHANGES.md).
 #[test]
 fn c2_spi_part_without_the_pin_sdo() {
     let pin = "[[pins]]\nname = \"sdo\"\nrole = \"output\"\ndriver = \"tristate\"\n\
                description = \"SPI data output, high impedance while cs is high\"\n\
-               abs_min_voltage = \"-0.3 V\"\nabs_max_current = \"10 mA\"\n\n";
+               abs_min_voltage = \"-0.3 V\"\n\n";
     let (code, errors) = check_part(SPI, "spi_no_sdo", pin, "");
     let line = line_of(SPI, "nodes = [\"cs\"") - pin.lines().count();
     let want = format!("{line} error[E0040]: unknown node `sdo` in `nodes` of [registers.spi]");
