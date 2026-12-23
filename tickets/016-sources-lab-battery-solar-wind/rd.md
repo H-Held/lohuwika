@@ -1,10 +1,10 @@
 # 016 - Batteries: Li-ion, LiFePO4, lead acid, NiMH, alkaline
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (5 chemistries, charge and discharge limits, state of charge; many numeric checks)
 - Task: LIB-06
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/016-sources-lab-battery-solar-wind
 - Merge into: dev
