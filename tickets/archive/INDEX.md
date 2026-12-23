@@ -167,3 +167,4 @@
 | 177 | Parts report use outside their defined range (damage, malfunction) as an error | done | 2026-12-22 | dev | [SUMMARY](177-part-limit-errors/SUMMARY.md) |
 | 226 | Cache hit slower than a new run: entry read at 70 MB/s | done | 2026-12-22 | dev | [SUMMARY](226-cache-hit-read-speed/SUMMARY.md) |
 | 227 | Program checksum: 40 MB hashed on every run that builds a key | done | 2026-12-22 | dev | [SUMMARY](227-engine-checksum-per-run/SUMMARY.md) |
+| 253 | Release build without link time optimization | done | 2026-12-23 | dev | [SUMMARY](253-build-without-lto/SUMMARY.md) |

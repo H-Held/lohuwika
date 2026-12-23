@@ -1,10 +1,10 @@
 # 253 - Release build without link time optimization
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one build setting, measured)
 - Task: none
 - Requested by: dennisclaude1 (CI runs stopped by the time limit)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/253-build-without-lto
 - Merge into: dev
