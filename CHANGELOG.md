@@ -469,6 +469,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   ([docs/api/robust.md](docs/api/robust.md), LoHuWiKa#300). (Z)
 - `lohuwika import asc` keeps `.ac dec|oct|lin`, and `.meas ac` as far as `lohuwika run` reads it; before, both became
   a comment ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#303). (Z)
+- `lohuwika run --max-ram` with several jobs on Linux: the memory of written results goes back to the system. Before,
+  the process could hold up to 28 MiB more than the budget in the measured runs, more with more runs
+  ([docs/api/step.md](docs/api/step.md#ram-budget), LoHuWiKa#305). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)
