@@ -633,22 +633,30 @@ fn prog019_c19_c20_every_field_is_documented() {
 mod speed_medium {
     use super::*;
 
-    /// 20 times `buck.cir`: over 1 s of wall time.
+    /// `buck.cir` with a later stop time, until the run needs enough wall time on this machine:
+    /// 40 ms take 2.3 s on one and 0.7 s on another.
     #[test]
     fn prog019_c07_remaining_time() {
         let mut s = Scratch::new();
         let text = std::fs::read_to_string(circuit("buck.cir")).expect("netlist");
-        let net = s.write("long.cir", &text.replace(" 2m ", " 40m "));
-        let r = run(
-            &net,
-            &[JSON, "--progress-interval", "50m", "--record", "none"],
-        );
-        assert_eq!(r.code, 0, "{}", r.err);
-        // `lines` checks when `eta_s` is a number.
-        let all = lines(&r);
-        let last = &all[all.len() - 1];
-        let end = last["wall_s"].as_f64().expect("time");
+        let mut run_to = |stop: u32| {
+            let net = s.write("long.cir", &text.replace(" 2m ", &format!(" {stop}m ")));
+            let more = [JSON, "--progress-interval", "50m", "--record", "none"];
+            let r = run(&net, &more);
+            assert_eq!(r.code, 0, "{}", r.err);
+            // `lines` checks when `eta_s` is a number.
+            let all = lines(&r);
+            let end = all[all.len() - 1]["wall_s"].as_f64().expect("time");
+            (all, end)
+        };
+        let mut stop = 40;
+        let (mut all, mut end) = run_to(stop);
+        while end < 1.5 && stop < 5_000 {
+            stop *= 3;
+            (all, end) = run_to(stop);
+        }
         assert!(end > 1.0, "{end}: too short for this check");
+        let last = &all[all.len() - 1];
         assert_eq!(last["fraction"], 1.0);
         let late = &all[all.len() - 2];
         assert!(late["fraction"].as_f64() >= Some(0.9), "{late}");
