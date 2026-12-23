@@ -85,6 +85,31 @@ to it, also not after Ctrl+C.
 | file read-only, or folder read-only and no `<file>` yet | unchanged (missing); exit 1, `lohuwika: error: cannot write '<file>'` |
 | folder read-only, `<file>` writable | written in place (no new file needed) |
 
+### Files that are never replaced
+
+An output that is an input, or that another output of the same call writes too, is a usage error: exit
+code 2, before anything is written (LoHuWiKa#271).
+
+| Text after `lohuwika: error: ` | Example |
+|---|---|
+| `-o: 'x.cir' is the netlist` | `run x.cir -o x.cir` |
+| `--live: 'x.inc' is a file the netlist includes` | `run x.cir --mc 9 --live file:x.inc` |
+| `--live and -o write the same file 'x.csv'` | `run x.cir --mc 9 --live file:x.csv -o x.csv` |
+
+- **Outputs of `run`:** `-o`, `--live file:`, `--op-out`, `--fft-out` with the files of the further
+  spectra, `--events`, `--report`; with `-o <dir>/` the file of a run.
+- **Inputs of `run`:** the netlist, the files it includes, its project file, the files of `--reuse`,
+  `--cosim` and `--power`, the files of the part libraries.
+- **Other commands**, each with its own inputs: `convert -o`, `import asc -o`, `test -o`, `report --pdf`,
+  `robust --json`, `emi --json` and `--png`, `trace --html`, `mech --json`, `route --out` and `--json`,
+  `layout --loss-out`, `--png` and `--view`.
+- **Same file:** by the file, not by its name: `./x.cir`, a symbolic link, on Linux and macOS also a hard
+  link. Devices and pipes such as `/dev/null` and `/dev/stdout` are not checked.
+- **Not found:** a hard link on Windows; on a file system without upper and lower case two new files whose
+  names differ only in case; images in the folder of `--png-dir`; symbol files of `import asc`; a data file of a library
+  [dependency](library.md) outside of the `--library` folders; files named in the `--cosim` file. A file
+  that another program changes between the check and the writing is not protected.
+
 ## Warnings
 
 A doubtful result gives one line per reason on standard error, before any

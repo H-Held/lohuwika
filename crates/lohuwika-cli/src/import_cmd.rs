@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 
 use lohuwika_spice::asc;
 use lohuwika_spice::import::{build_simulation, ImportOptions};
-use lohuwika_spice::netlist::{flatten, read_spice_text, FlattenOptions, ReadOptions};
+use lohuwika_spice::netlist::{flatten, read_spice_text, Deck, FlattenOptions, ReadOptions};
 
+use crate::outputs::Files;
 use crate::{usage_error, EXIT_INPUT, EXIT_OK};
 
 pub(crate) fn import_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -41,6 +42,13 @@ pub(crate) fn import_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     if output.is_some_and(is_asc) {
         return usage_error(err, "the output is a netlist, not an .asc file");
     }
+    let mut files = Files::default().input("the schematic", input);
+    if let Some(output) = output {
+        files = files.output("-o", output);
+    }
+    if let Some(text) = files.clash() {
+        return usage_error(err, &text);
+    }
     let imported = match asc::import(input, &symbols) {
         Ok(i) => i,
         Err(e) => {
@@ -48,10 +56,24 @@ pub(crate) fn import_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             return EXIT_INPUT;
         }
     };
+    let place = output.unwrap_or(input);
+    let folder = place.parent().unwrap_or(Path::new(""));
+    let deck = read_spice_text(
+        &imported.netlist,
+        &folder.to_string_lossy(),
+        "netlist",
+        &ReadOptions::default(),
+    );
+    for f in deck.files.iter().skip(1) {
+        files = files.input("a file the netlist includes", f);
+    }
+    if let Some(text) = files.clash() {
+        return usage_error(err, &text);
+    }
     for w in &imported.warnings {
         let _ = writeln!(err, "warning: {w}");
     }
-    if let Some(problem) = problem(&imported.netlist, output.unwrap_or(input)) {
+    if let Some(problem) = problem(&deck) {
         let _ = writeln!(
             err,
             "warning: lohuwika run does not take the netlist yet: {problem}"
@@ -68,16 +90,9 @@ pub(crate) fn import_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     EXIT_OK
 }
 
-/// First reason why `lohuwika run` would refuse the netlist next to `place`.
-fn problem(netlist: &str, place: &Path) -> Option<String> {
-    let folder = place.parent().unwrap_or(Path::new(""));
-    let deck = read_spice_text(
-        netlist,
-        &folder.to_string_lossy(),
-        "netlist",
-        &ReadOptions::default(),
-    );
-    let flat = flatten(&deck, &FlattenOptions::default());
+/// First reason why `lohuwika run` would refuse the netlist.
+fn problem(deck: &Deck) -> Option<String> {
+    let flat = flatten(deck, &FlattenOptions::default());
     let e = build_simulation(&flat, &ImportOptions::default()).err()?;
     e.to_string().lines().next().map(str::to_owned)
 }

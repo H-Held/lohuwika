@@ -338,6 +338,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika run --format bin -o`: the file holds no folder of the netlist or of the part libraries, only file names;
   before, it held full paths, often with the user name. `--reuse` takes old and new files
   ([docs/api/cache.md](docs/api/cache.md#folders-in-the-files), LoHuWiKa#270). (Z)
+- An output option that names the netlist, another input or another output of the same call is a usage error (exit
+  code 2) before anything is written, for all commands; before, `lohuwika run x.cir -o x.cir` replaced the netlist
+  ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#271). (Z)
 - `lohuwika layout kelvin`: the tap is the end of the sense track on the pad, also with corners, arcs or a track of
   the load there; tracks on the back of a shunt with plated holes give the same result as on the front; `--suggest`
   no longer proposes two net ties on the same pad ([docs/layout/kelvin.md](docs/layout/kelvin.md),
