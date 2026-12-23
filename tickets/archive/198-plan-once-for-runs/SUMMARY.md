@@ -1,11 +1,12 @@
-# 198 - Progress
-
-- State: done, waits for the full run and the merge
+# 198 - Summary
 
 - Result: runs of `.step`, `--mc`, `--wc` that differ only in values of R, C and L share one import
   per job and one plan of the solver. Same bytes. Docs:
-  [step.md](../../docs/api/step.md#import-and-plan).
+  [step.md](../../../docs/api/step.md#import-and-plan).
+- Merged into: dev
 - Version impact: Y (new public functions; the ticket said Z)
+- Last complete progress: `tickets/198-plan-once-for-runs/PROGRESS.md` on the ticket branch, the
+  commit before the archive commit
 
 ## Decisions
 
@@ -33,6 +34,7 @@ equations 0.02 to 0.17 ms stay.
 | `cargo test --release -p lohuwika-cli --lib --test reuse_plan --test step --test tolerance` (C1, C3 to C7) | 84, 3, 12, 11 passed; 0 failed |
 | `--mc 40` of 25 short netlists, `--jobs` 1 and 5, output and messages against the base | 50 of 50 equal |
 | suite50 `same` against the base | same: 50 of 50 equal |
+| full local run after the merge of `dev`, without 4 browser tests (no Chromium here, CI runs them) | 2430 passed 0 failed 16 ignored (batch of 156 197 198 230) |
 
 ## Test changes
 
