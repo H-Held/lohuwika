@@ -1,10 +1,10 @@
 # 098 - Power monitor core (INA228, INA229): ADC, registers, energy and charge
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (ADC timing, register map, accumulation of energy and charge)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/098-ina228-power-monitor-i2c
 - Merge into: dev

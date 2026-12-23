@@ -1,11 +1,12 @@
-# 098 - Progress
-
-- State: done, waits for the full run and the merge
+# 098 - Summary
 
 - Result: `generic_power_monitor_20bit` converts and calculates like an INA228 and keeps all its
   registers. The core is `lohuwika_core::power_monitor`; I²C (238) and SPI (099) use it.
-  Docs: [power-monitor.md](../../docs/api/power-monitor.md).
+  Docs: [power-monitor.md](../../../docs/api/power-monitor.md).
+- Merged into: dev
 - Version impact: Y
+- Last complete progress: `tickets/098-ina228-power-monitor-i2c/PROGRESS.md` on the ticket branch, the
+  commit before the archive commit
 
 ## Decisions
 
@@ -28,6 +29,7 @@
 | `cargo test --release -p lohuwika-core --lib power_monitor` | 12 passed; 0 failed |
 | `cargo test --release -p lohuwika-libcheck --test registers` | 2 passed; 0 failed |
 | `lohuwika-libcheck check library` | 0 errors, 0 warnings |
+| full local run after the merge of `dev`, without 4 browser tests (no Chromium here, CI runs them) | 2386 passed 0 failed 16 ignored (batch of 098 105 112) |
 
 ## Test changes
 
