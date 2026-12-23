@@ -9,8 +9,10 @@ mod support;
 
 use std::fs;
 
-use part_file::{close, finite, reference, refused, run, table, value, PartFile};
-use support::{cli, unique_temp_dir, Table, ROOT};
+use part_file::{
+    close, finite, last, reference, refused, refuses_a_vendor_id, run, table, value, PartFile,
+};
+use support::{cli, Table, ROOT};
 
 const RELAY: &str = "controls/generic_relay.toml";
 const BUTTON: &str = "controls/generic_button_push.toml";
@@ -47,10 +49,6 @@ fn changes(t: &Table, column: &str) -> Vec<(f64, f64)> {
     k.map(|k| (time[k], y[k])).collect()
 }
 
-fn last(t: &Table, column: &str) -> f64 {
-    *t.col(column).last().expect("row")
-}
-
 fn all(t: &Table, column: &str, value: f64) {
     let bad = t.col(column).iter().find(|v| **v != value);
     assert!(bad.is_none(), "{column} = {bad:?}");
@@ -76,21 +74,7 @@ fn ctl015_c01_the_parts_are_in_the_library() {
 
 #[test]
 fn ctl015_c02_an_id_without_generic_is_refused() {
-    let dir = unique_temp_dir("lohuwika-ctl015");
-    fs::create_dir_all(&dir).expect("folder");
-    let text = fs::read_to_string(format!("{ROOT}/library/parts/{BUTTON}")).expect("part");
-    let text = text.replace("\"generic_button_push\"", "\"servo_vendor_x\"");
-    fs::write(dir.join("part.toml"), text).expect("part");
-    let manifest = "format_version = \"0.2\"\n\n[library]\nname = \"copy\"\nversion = \"0.1.0\"\n\
-                    description = \"Copy.\"\nlicense = \"CC-BY-4.0\"\nauthors = [\"A\"]\n\
-                    parts = [\"part.toml\"]\n";
-    fs::write(dir.join("library.toml"), manifest).expect("manifest");
-    let r = cli(&["library-test", &dir.to_string_lossy()]);
-    let _ = fs::remove_dir_all(&dir);
-    assert_eq!((r.code, r.err.as_str()), (1, ""), "{}", r.out);
-    let shown = r.out.replace('\\', "/");
-    let text = "part.toml:5:6: error[E0010]: invalid part id `servo_vendor_x`\n";
-    assert!(shown.contains(text), "{shown}");
+    refuses_a_vendor_id(BUTTON);
 }
 
 #[test]
