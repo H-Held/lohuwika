@@ -228,3 +228,4 @@
 | 015 | Relay and push button with contact bounce | done | 2026-12-23 | dev | [SUMMARY](015-servo-relay-lamp-controls/SUMMARY.md) |
 | 235 | Lab supply with current limit | done | 2026-12-23 | dev | [SUMMARY](235-lab-supply/SUMMARY.md) |
 | 282 | Protocol: a negative integer is refused where a float is expected | done | 2026-12-23 | dev | [SUMMARY](282-protocol-negative-integer/SUMMARY.md) |
+| 280 | `import asc`: nets like `vol_p` in `E` and `G` lines; E0209 twice | done | 2026-12-23 | dev | [SUMMARY](280-asc-keyword-like-nets/SUMMARY.md) |

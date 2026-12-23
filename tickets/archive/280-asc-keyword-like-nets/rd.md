@@ -1,10 +1,10 @@
 # 280 - `import asc`: nets like `vol_p` in `E` and `G` lines are taken for keywords; E0209 twice
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/280-asc-keyword-like-nets
 - Merge into: dev
