@@ -354,6 +354,14 @@ pub(crate) fn robust_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     for w in &sim.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
+    if !sim.transient {
+        // Every variant runs a transient; `.meas ac` and `.meas dc` have no value there.
+        let _ = writeln!(
+            err,
+            "{netlist}: error E1316: robust needs a .tran analysis in the netlist"
+        );
+        return EXIT_INPUT;
+    }
     if !sim.measures.iter().any(|m| m.check.is_some()) {
         let _ = writeln!(
             err,
