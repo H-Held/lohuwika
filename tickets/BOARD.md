@@ -55,7 +55,6 @@ counts.
 | 231 | [AC motors: 3-phase and single-phase induction machine](231-motors-ac-induction/rd.md) | blocked | hard | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 232 | [Stepper motor: signals, detent torque, step loss](232-motor-stepper-signals/rd.md) | blocked | medium | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 233 | [Hobby servo](233-servo-hobby/rd.md) | in-progress | hard | dennisclaude1 | dev | 229 (state machines on `dev`), 012 (drives on `dev`) |
-| 234 | [LED, LED strip, incandescent lamp, potentiometer](234-led-lamp-potentiometer/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads and curves on `dev`), 012 (drives on `dev`) |
 | 235 | [Lab supply with current limit](235-lab-supply/rd.md) | in-progress | medium | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
 | 236 | [Solar panel: irradiance, temperature, shading](236-solar-panel/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
 | 237 | [Wind turbine with generator](237-wind-turbine/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
@@ -187,6 +186,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 285 done 2026-12-23.
 - 286 done 2026-12-23.
 - 030 done 2026-12-23: `run --shoot`, `Circuit::shoot`; 031, 173, 200 can start.
+- 234 done 2026-12-23.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).

@@ -1,10 +1,10 @@
 # 234 - LED, LED strip, incandescent lamp, potentiometer
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (four parts, thermal lamp and LED checked against formulas)
 - Task: LIB-05
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/234-led-lamp-potentiometer
 - Merge into: dev
