@@ -1,10 +1,10 @@
 # 315 - Bug: libraries with the same part but other data files count as identical; `merge` replaces source files
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/315-libraries-same-part-other-data
 - Merge into: dev
