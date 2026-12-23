@@ -56,7 +56,7 @@ counts.
 | 231 | [AC motors: 3-phase and single-phase induction machine](231-motors-ac-induction/rd.md) | blocked | hard | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 232 | [Stepper motor: signals, detent torque, step loss](232-motor-stepper-signals/rd.md) | blocked | medium | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 233 | [Hobby servo](233-servo-hobby/rd.md) | ready | hard | - | dev | 229 (state machines on `dev`), 012 (drives on `dev`) |
-| 234 | [LED, LED strip, incandescent lamp, potentiometer](234-led-lamp-potentiometer/rd.md) | ready | hard | - | dev | 011 (loads and curves on `dev`), 012 (drives on `dev`) |
+| 234 | [LED, LED strip, incandescent lamp, potentiometer](234-led-lamp-potentiometer/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads and curves on `dev`), 012 (drives on `dev`) |
 | 235 | [Lab supply with current limit](235-lab-supply/rd.md) | ready | medium | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
 | 236 | [Solar panel: irradiance, temperature, shading](236-solar-panel/rd.md) | ready | hard | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
 | 237 | [Wind turbine with generator](237-wind-turbine/rd.md) | ready | hard | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
