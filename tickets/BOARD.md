@@ -5,7 +5,7 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 012 | [Stimulus modes for driving quantities and measurement files](012-stimulus-modes-measurements/rd.md) | ready | hard | - | dev | 229 |
+| 012 | [Stimulus modes for driving quantities and measurement files](012-stimulus-modes-measurements/rd.md) | in-progress | hard | dennisclaude1 | dev | 229 |
 | 013 | [Fit unknown part parameters to measurements (`lohuwika fit`)](013-parameter-fit/rd.md) | blocked | expert | - | dev | 012 |
 | 014 | [DC motor and common motor rules](014-motors-dc-ac-stepper/rd.md) | blocked | hard | - | dev | 011, 012 |
 | 015 | [Relay and push button with contact bounce](015-servo-relay-lamp-controls/rd.md) | blocked | hard | - | dev | 229, 012 |
