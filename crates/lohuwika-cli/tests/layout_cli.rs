@@ -401,9 +401,10 @@ fn kelvin_through_the_cli() {
     );
     // TC-033-3: the list names `loops` (LoHuWiKa#033).
     // TC-034-2: and `decoupling` (LoHuWiKa#034).
+    // TC-110-2: the list of tools gets `stray` (LoHuWiKa#110).
     let (code, _, err) = cli(&["layout", "nosuch", &board]);
     let text =
-        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops, decoupling)\n";
+        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray)\n";
     assert_eq!((code, err.as_str()), (1, text));
 }
 

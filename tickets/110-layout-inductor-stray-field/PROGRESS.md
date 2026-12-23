@@ -57,10 +57,10 @@ Change the two tool lists (Test changes), decide on C1 and C21, then the full te
 
 ## Test changes
 
-Needed, not done (brief: existing tests are not changed by the agent):
+TC-110-1 and TC-110-2, in a commit of their own:
 
 - `unknown_tool_is_an_error` (`lohuwika-layout`, `tests/info.rs`) and the last part of `kelvin_through_the_cli`
-  (`lohuwika-cli`, `tests/layout_cli.rs`): the tool list of E0706 gets `stray`, like TC-034-1 and TC-034-2. Both fail until then.
+  (`lohuwika-cli`, `tests/layout_cli.rs`): the tool list of E0706 gets `stray`, like TC-034-1 and TC-034-2.
 
 ## Open problems
 
