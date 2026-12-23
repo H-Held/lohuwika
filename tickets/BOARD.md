@@ -67,7 +67,7 @@ counts.
 | 314 | [Bug: `.step --record pre-post` writes the time for a net that a part shorts to ground](314-step-record-ground-net-time/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 315 | [Bug: libraries with the same part but other data files count as identical; `merge` replaces source files](315-libraries-same-part-other-data/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 316 | [Bug: `l_vs_current` and the bead tables of a part have no effect in a netlist](316-inductor-tables-no-effect/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 317 | [Bug: `lohuwika test` ignores `.step` and says PASS](317-project-test-ignores-step/rd.md) | ready | easy | - | dev | none |
+| 317 | [Bug: `lohuwika test` ignores `.step` and says PASS](317-project-test-ignores-step/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 318 | [Bug: a `[[limits]]` value that is NaN never violates the limit](318-limit-value-nan/rd.md) | ready | easy | - | dev | none |
 | 319 | [Bug: `[[tests]]` of parts accept wrong units, an empty `expect` and tests that can only fail](319-library-test-checks/rd.md) | ready | medium | - | dev | none |
 | 320 | [Bug: `lohuwika mech modal --png-dir` can replace its config and its JSON](320-mech-modal-overwrites/rd.md) | ready | easy | - | dev | none |
