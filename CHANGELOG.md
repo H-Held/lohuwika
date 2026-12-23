@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Library part `generic_solar_panel`: single-diode model from `voc`, `isc`, `vmp` and `imp`, with irradiance and cell
+  temperature as drives, feature `shading` with three substrings and bypass diodes
+  ([docs/parts/solar-panel.md](docs/parts/solar-panel.md), LoHuWiKa#236). (Y)
 - Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
   `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
   (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`
