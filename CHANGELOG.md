@@ -388,6 +388,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Part libraries: `when_disabled = "short"` of an element with `part` and `nodes` as a table connects the two nodes when the
+  feature is off. Before, the nodes stayed open without a message, and a part with 3 pins gave no error E0042
+  ([library/SPEC.md](library/SPEC.md#8-features), LoHuWiKa#308). (Z)
 - `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
   before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
   without a question. A part from outside of its library gets the place `<library>/external/<part id>/`
