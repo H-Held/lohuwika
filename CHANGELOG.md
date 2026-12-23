@@ -346,6 +346,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Part libraries: `nan`, `inf` and numbers that are too large (`"1e999 V"`, `"1e308 kV"`) are errors with file and line
+  (E0033; E0080 in an expression, E0091 and E0263 in data files). Before, `[[limits]]` with `max = nan` never reported
+  E1470, and other such values stopped the run without a hint at the part
+  ([library/SPEC.md](library/SPEC.md#52-quantity-strings), LoHuWiKa#294). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)

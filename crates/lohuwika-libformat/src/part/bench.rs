@@ -502,6 +502,14 @@ impl PartChecker<'_> {
                     .report("E0006", loc, msg, "e.g. points = [[0, 0], [1e-3, 5]]", len);
                 break;
             }
+            let bad = pa
+                .unwrap_or_default()
+                .iter()
+                .find(|v| v.as_f64().is_some_and(|v| !v.is_finite()));
+            if let Some(bad) = bad {
+                self.not_finite(bad, "points", sw);
+                break;
+            }
             let tv = pa.and_then(|a| a[0].as_f64()).unwrap_or(0.0);
             if tv.partial_cmp(&last) != Some(std::cmp::Ordering::Greater) {
                 let loc = self.ctx.at(pt);
@@ -696,7 +704,7 @@ impl PartChecker<'_> {
                 );
             }
             if let Some(rt) = x.get("rel_tol") {
-                if rt.as_f64().unwrap_or(0.0) < 0.0 {
+                if self.finite(x, "rel_tol", &xw) && rt.as_f64().unwrap_or(0.0) < 0.0 {
                     let loc = self.ctx.at(rt);
                     let len = self.ctx.value_len(rt);
                     self.ctx.report(

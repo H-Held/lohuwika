@@ -260,9 +260,10 @@ pub fn parse(text: &str, file: &str) -> Result<Measurement, MeasurementError> {
             );
             return Err(problem("E0262", file, line, &text));
         }
-        for ((cell, (name, _)), column) in cells.iter().zip(&head).zip(&mut values) {
+        for ((cell, (name, unit)), column) in cells.iter().zip(&head).zip(&mut values) {
             match cell.parse::<f64>() {
-                Ok(v) if v.is_finite() => column.push(v),
+                // In SI units too: 1e308 rpm have no finite value in rad/s.
+                Ok(v) if unit.to_si(v).is_finite() => column.push(v),
                 _ => {
                     let text =
                         format!("value not a finite number at row {row_number}, column '{name}'");

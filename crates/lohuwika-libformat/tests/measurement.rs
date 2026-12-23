@@ -71,6 +71,19 @@ fn lib012_c25_finite_numbers_only() {
     assert!(error("time[s],x[V]\nnan,1\n").contains("E0263"));
 }
 
+/// LoHuWiKa#294: also a number without a finite value in SI units; 1e300 is a number.
+#[test]
+fn numbers_must_be_finite_in_si_units() {
+    for (unit, v) in [("rpm", "1e308"), ("V", "1e999"), ("V", "-1e999")] {
+        assert_eq!(
+            error(&format!("time[s],x[{unit}]\n0,1\n1,{v}\n")),
+            "error[E0263]: measurement 'm.csv': value not a finite number at row 2, column 'x'"
+        );
+    }
+    let m = parse("time[s],x[rpm]\n0,1e300\n1,-0.0\n", "m.csv").expect("finite");
+    assert!(m.columns[0].si().iter().all(|v| v.is_finite()));
+}
+
 #[test]
 fn lib012_c26_file_not_found() {
     let e = read(Path::new("no/such.csv"), "no/such.csv").expect_err("missing");
