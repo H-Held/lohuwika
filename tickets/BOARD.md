@@ -64,7 +64,7 @@ counts.
 | 296 | [Bug: `explain` does not know the codes E0260 to E0273](296-explain-of-stimulus-codes/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 297 | [Bug: SPI power monitor ends the run with E1470 because of the bus capacitance](297-spi-monitor-limit-bus-capacitance/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 298 | [Cleanup after 286 to 235](298-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 299 | [Bug: `--shoot` writes a wrong source current in the first row](299-shoot-first-row-source-current/rd.md) | ready | medium | - | dev | none |
+| 299 | [Bug: `--shoot` writes a wrong source current in the first row](299-shoot-first-row-source-current/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 

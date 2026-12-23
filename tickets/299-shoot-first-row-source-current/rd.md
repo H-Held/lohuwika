@@ -1,10 +1,10 @@
 # 299 - Bug: `--shoot` writes a wrong source current in the first row
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/299-shoot-first-row-source-current
 - Merge into: dev
