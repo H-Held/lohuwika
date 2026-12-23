@@ -65,6 +65,7 @@ follow their control voltage, as in a `.dc` sweep and right after the start of a
 | Element | Small signal |
 |---|---|
 | `R`, `C`, `L` | as they are; a saturating inductor has its inductance at the bias current. The windings of a [library part](library.md) with `coupling` are coupled, as in a transient |
+| Ferrite bead | `L` and `R` with the impedance of [its tables](../parts/inductors.md#ferrite-bead) at the bias current |
 | `V`, `I` | only the `ac` value; DC, waveforms and interference functions are 0 |
 | `D`, `Q`, `M` | derivative of the current, and the junction capacitances (depletion and diffusion) at the bias voltage |
 | `B`, `E`, `G` | exact derivative of the expression; `time` is constant, [just after 0](#time); the slope of `u`, `sgn`, `floor`, `ceil` is 0 |

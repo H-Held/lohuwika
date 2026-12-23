@@ -390,3 +390,34 @@ fn c1_one_library_part_per_construction() {
     want.sort();
     assert_eq!(found, want);
 }
+
+// ---------------------------------------------------------------- LoHuWiKa#316
+
+/// Tables for devices that are in the circuit already: wrong devices are refused, nothing changes.
+#[test]
+fn tables_need_an_inductor_and_a_parallel_resistor() {
+    let curve = InductorCurve::new("L1", &[(0.0, 10e-6), (2.0, 5e-6)]).expect("table");
+    let mut c = Circuit::new();
+    for net in ["a", "b", "c"] {
+        c.inductor(net, "0", 10e-6, "").expect("inductor");
+    }
+    c.resistor("a", "0", 120.0).expect("resistor");
+    c.couple(0, 1, 0.5).expect("coupling");
+    c.saturate(2, curve.clone()).expect("free inductor");
+    let before = c.describe_json();
+    // Coupled, with a curve already, a resistor, no device.
+    for device in [0, 1, 2, 3, 4] {
+        let err = c.saturate(device, curve.clone()).expect_err("refused");
+        let want = "saturate needs a linear inductor without coupling";
+        assert_eq!(err.message(), want, "{device}");
+    }
+    for (l, r) in [(3, 3), (0, 1), (0, 4)] {
+        let err = c.ferrite_bead(l, r, bead(), [1e-6, 120.0]);
+        let want = "ferrite_bead needs an inductor and a resistor";
+        assert_eq!(err.expect_err("refused").message(), want, "{l} {r}");
+    }
+    let err = c.ferrite_bead(0, 3, bead(), [0.0, 120.0]);
+    let want = "ferrite_bead needs positive finite nominal values";
+    assert_eq!(err.expect_err("refused").message(), want);
+    assert_eq!(c.describe_json(), before);
+}

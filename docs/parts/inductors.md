@@ -3,7 +3,18 @@
 How inductor constructions differ, and how LoHuWiKa models it (LoHuWiKa#109).
 Format: [SPEC.md section 13.4](../../library/SPEC.md#134-inductor-data-inductor).
 Engine: [`magnetics.rs`](../../crates/lohuwika-core/src/magnetics.rs),
-`Circuit::saturable_inductor`, `Circuit::coupled_inductors`.
+`Circuit::saturable_inductor`, `Circuit::coupled_inductors`, `Circuit::ferrite_bead`.
+
+Which analysis uses which table in a netlist (LoHuWiKa#316):
+
+| | Transient (`.tran`, `--shoot`, `test`) | Small signal (`.ac`, `.loop`, `.noise`) |
+|---|---|---|
+| `l_vs_current` | yes | yes, at the operating point |
+| `l_vs_current` of coupled windings | no, warning | no, warning |
+| Bead tables | no, warning | yes, at the operating point |
+
+`.op` and `.dc` need no table: at DC an inductor is a short. Rules and formulas:
+[SPEC.md section 13.4](../../library/SPEC.md#134-inductor-data-inductor).
 
 All parts below are generic (`generic_*`, `quality = "draft"`, source kind
 `estimate`). Values are for comparing constructions, not data of real
@@ -29,12 +40,15 @@ products.
 `l_vs_current` lists the incremental inductance over DC current. The engine
 integrates it to the flux and solves `v = dPhi/dt` in the transient. Above
 the last point it uses the last value and adds one notice per inductor.
+The parameter `inductance` of an instance is the value at 0 A and scales the whole table.
+Example: `generic_inductor_gapped_ferrite` at 1 V reaches 5.858 A after 50 us. A constant 10 uH gives 5 A.
 
 ## Coupled inductor
 
 Two windings, `M = k sqrt(L1 L2)`, sign by dot convention. In a netlist
 (`lohuwika run --library`) the engine couples the two `L` elements of the part;
-pins `p1` and `p2` are the dotted ends (LoHuWiKa#287). With winding 2 open its
+pins `p1` and `p2` are the dotted ends (LoHuWiKa#287). The coupled inductances are constant:
+`l_vs_current` has no effect then, and the engine warns. With winding 2 open its
 voltage is `k sqrt(L2 / L1)` times the voltage across L1. In an ideal
 two-phase buck with equal self-inductance L, inverse coupling k < 0 and duty
 cycle D <= 0.5, the phase current rises in its own on-time with slope
@@ -51,9 +65,14 @@ set the C5 band to 0.625 +-10 % (2026-12-13, LoHuWiKa#136); see
 ## Ferrite bead
 
 `z_vs_frequency` (0 A) is scaled by `z_vs_current / z_vs_current(0 A)`
-(derating, measured at `z_reference_frequency`). The engine evaluates it at
+(derating, measured at `z_reference_frequency`). A small-signal analysis evaluates it at
 the DC operating current. Generic bead at 100 MHz: 105 Ohm at 0 A, 15 Ohm at
-1 A, 4 Ohm at the rated 3 A.
+1 A, 4 Ohm at the rated 3 A, each without the 50 mOhm of its DC resistance. The phase is that of the model,
+L parallel to R: the tables have no phase.
+
+A transient has no impedance over frequency. There the bead is its model with constant L and R, also at a high DC
+current, and the engine warns. For a high current, give the instance smaller values, for example
+`inductance=17.8n resistance=4.28` for 4 Ohm at 100 MHz.
 
 ## PCB spiral
 

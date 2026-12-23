@@ -534,6 +534,40 @@ impl Circuit {
         Ok(())
     }
 
+    /// Give a linear inductor that is in the circuit already the saturation `curve`, as
+    /// [`saturable_inductor`](Self::saturable_inductor) (LoHuWiKa#316). `device` is its index:
+    /// [`devices`](Self::devices)` - 1` right after the inductor was added.
+    ///
+    /// ```
+    /// use lohuwika_core::magnetics::InductorCurve;
+    /// use lohuwika_core::sim::circuit::Circuit;
+    /// let curve = InductorCurve::new("L1", &[(0.0, 10e-6), (2.0, 5e-6)]).unwrap();
+    /// let mut c = Circuit::new();
+    /// c.inductor("a", "0", 10e-6, "L1").unwrap();
+    /// c.resistor("a", "0", 1e3).unwrap();
+    /// c.saturate(0, curve.clone()).unwrap();
+    /// assert!(c.saturate(1, curve).is_err(), "a resistor");
+    /// ```
+    ///
+    /// # Errors
+    /// Another kind of device, or an inductor that is coupled or has a curve; nothing changed.
+    pub fn saturate(
+        &mut self,
+        device: usize,
+        curve: crate::magnetics::InductorCurve,
+    ) -> Result<()> {
+        let coupled = |c: &Coupling| c.l1 == device || c.l2 == device;
+        let free = !self.couplings.iter().any(coupled);
+        match self.devices.get_mut(device) {
+            Some(d) if free && d.kind() == Kind::L && d.curve.is_none() => {
+                d.v = curve.inductance(0.0);
+                d.curve = Some(curve);
+                Ok(())
+            }
+            _ => invalid("saturate needs a linear inductor without coupling"),
+        }
+    }
+
     /// Two magnetically coupled linear windings (LoHuWiKa#109): `v1 = L1 di1/dt + M di2/dt`,
     /// `v2 = M di1/dt + L2 di2/dt` with `M = k sqrt(L1 L2)`. Currents flow from `a` to `b`
     /// of each winding; `a` is the dotted end, so negative `k` is inverse coupling.

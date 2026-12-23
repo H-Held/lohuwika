@@ -356,13 +356,17 @@ impl Importer<'_> {
         self.sim.clamps = builder.clamps;
         self.sim.stimulus_files = plan.items.iter().filter_map(parts::file_of).collect();
         self.sim.parts = Some(PartView::new(plan, &self.sim.circuit));
-        self.sim
-            .warnings
-            .extend(plan.warnings.iter().map(|w| Diagnostic {
-                file: w.file.clone(),
-                line: w.line,
-                message: w.message.clone(),
-            }));
+        let small_signal = self.sim.ac.is_some() || self.sim.noise.is_some();
+        let unused = plan.unused_tables.iter().filter(|(needs, _)| match needs {
+            parts::Needs::Transient => self.sim.transient,
+            parts::Needs::SmallSignal => small_signal,
+        });
+        let warnings = plan.warnings.iter().chain(unused.map(|(_, w)| w));
+        self.sim.warnings.extend(warnings.map(|w| Diagnostic {
+            file: w.file.clone(),
+            line: w.line,
+            message: w.message.clone(),
+        }));
         Ok(())
     }
 }
