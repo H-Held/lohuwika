@@ -1,14 +1,10 @@
-# 281 - Progress
+# 281 - Summary
 
-Updated: 2026-12-23 08:55 UTC
-
-## State
-
-Done: code, tests, docs, changelog. All checks of `eval.md` pass. Cause: see below and `docs/ARCHITECTURE.md`.
-
-## Next step
-
-Review, full run after the merge of `dev`, merge.
+- Result: both netlists of 252 run to 30 ms with `rs=10m`, with `--fixed-step` and with both, `trap` and `gear`.
+- Merged into: dev
+- Version impact: Z
+- Last complete progress: `tickets/281-newton-fail-rectifier-rs/PROGRESS.md` on the ticket branch, the commit
+  before the archive commit
 
 ## Cause
 
@@ -27,18 +23,38 @@ Review, full run after the merge of `dev`, merge.
   inductor misses the ramp check, is redone with adaptive steps (the way of 119 and 160), all backward Euler, until a
   full step meets the tolerance. The next fixed step is backward Euler too. If the adaptive steps fail, the run stops with the old line.
 
-## Decisions and assumptions
+## Result
 
-- 2026-12-23: Other unknowns only after all tries of 169, 170 and 252 failed. Reason: runs that work today keep their bits.
-- 2026-12-23: From then on for the rest of the run. Reason: the same nodes fail again in every blocked phase.
-- 2026-12-23: All resistors take part, the smallest first, no limit in Ohm. Reason: no free number; the way also holds for wiring resistances.
-- 2026-12-23: The ramp check gives way only at nodes joined to an inductor. Reason: a source that no step resolves still stops (test `c4_unresolvable_ramp_still_fails`).
-- 2026-12-23: Second try of a fixed step after a Newton failure only with an inductor in the circuit. Reason: that is the cause found here; the test `newton_failure_is_reported_at_the_minimum_step` (diode and resistor, 2 iterations) asks for the error.
-- 2026-12-23: A fixed run that fails for good shows the line of the fixed step, without time. Reason: R4, edge case of `rd.md`.
+Reference: `rectifier.cir` of 252 with default settings, 46.4501 A, -46.4503 A, mean 7.26565 A; `rectifier_load.cir`
+by hand, mean `v(p)` 204.92 V, with `rs=10m` 204.72 V.
 
-## Ideas
+| Netlist (`trap`) | max `i(l1)` | min `i(l1)` | mean `i(l1)` | mean `v(p)` |
+|---|---|---|---|---|
+| `rectifier`, `rs=10m` | 46.1853 A | -46.1851 A | 7.22507 A | - |
+| `rectifier`, `--fixed-step` | 46.450 A | -46.451 A | 7.2656 A | - |
+| `rectifier`, both | 46.215 A | -46.186 A | 7.2326 A | - |
+| `rectifier_load`, `rs=10m` (ran before) | 10 A | -10 A | - | 204.730 V |
+| `rectifier_load`, `--fixed-step` | 10 A | -10 A | - | 204.914 V |
+| `rectifier_load`, both | 10 A | -10 A | - | 204.717 V |
 
-- Fixed steps without an inductor could get the same second try (own ticket).
+Sweep: 232 runs. Both netlists; `rs` 0, 1 uOhm to 10 Ohm (12 values); phase of the mains 0 to 271 degrees (8 values);
+maximum step 1 us to 100 us (6 values); `trap` and `gear`; adaptive and fixed. Of the 152 runs over `rs` and phase, 100
+stopped before the change. Now 227 of 232 end, 5 do not (see open points). Not every combination was run.
+
+Other netlists of the repository that stopped with `--fixed-step` and run now: `regress_160/led_line_no_clamp`
+(`vdmax` 173.76 V, `ilk` 2.2487 A; ngspice 175.25 V, 2.2551 A), `regress_170/short_no_trip`,
+`regress_252/rectifier_cjo`. The values of the last two were not checked.
+
+## Decisions
+
+| When | What | Why |
+|---|---|---|
+| 2026-12-23 | Other unknowns only after all tries of 169, 170 and 252 failed | runs that work today keep their bits |
+| 2026-12-23 | From then on for the rest of the run | the same nodes fail again in every blocked phase |
+| 2026-12-23 | All resistors take part, the smallest first, no limit in Ohm | no free number; the way also holds for wiring resistances |
+| 2026-12-23 | The ramp check gives way only at nodes joined to an inductor | a source that no step resolves still stops (test `c4_unresolvable_ramp_still_fails`) |
+| 2026-12-23 | Second try of a fixed step after a Newton failure only with an inductor in the circuit | that is the cause found here; the test `newton_failure_is_reported_at_the_minimum_step` (diode and resistor, 2 iterations) asks for the error |
+| 2026-12-23 | A fixed run that fails for good shows the line of the fixed step, without time | R4, edge case of `rd.md` |
 
 ## Rejected approaches
 
@@ -59,13 +75,14 @@ Review, full run after the merge of `dev`, merge.
 | cost, user instructions (perf counter), old and new: `osc_l3_phase_shift_line --fixed-step`, `rectifier_load` | 50.2e9 and 50.7e9, 11.8e9 and 11.95e9: about 1 % more. Times were too noisy (busy machine): `osc_l1_ring_lc --fixed-step`, median of 7, 21.0 s and 20.9 s |
 | `cargo test --release -p lohuwika-cli`, all time classes of `regress_160`, `regress_223`, `regress_224`, `regress_252`, `short_on_line`, `newton_last_attempt` | 26 passed; 0 failed |
 | clippy, whole workspace, and `cargo fmt --check` | clean |
+| full local run after the merge of `dev` | 3264 passed 0 failed 17 ignored (batch of 281 298 013 173 304) |
 
 ## Test changes
 
 None in expected values. The unit test `spread_finds_the_common_error_of_two_joined_nodes` passes one more argument (`None`),
 because the private function `spread` got one. It is no change of a limit, so it has no TC number.
 
-## Open problems
+## Not verified, open points
 
 - `rectifier_load` with `rs` of 1, 20 and 30 uOhm still stops, as before, with another error: `MNA voltage-source constraint
   violated`. 10 uOhm and 50 uOhm run. Assumed cause: damping makes the update so small that it counts as converged.

@@ -251,3 +251,4 @@
 | 292 | Bug: library test with `analysis = "dc"` compares a time column with the sweep | done | 2026-12-23 | dev | [SUMMARY](292-library-dc-test-with-time-column/SUMMARY.md) |
 | 231 | AC motors: 3-phase and single-phase induction machine | done | 2026-12-23 | dev | [SUMMARY](231-motors-ac-induction/SUMMARY.md) |
 | 232 | Stepper motor: signals, detent torque, step loss | done | 2026-12-23 | dev | [SUMMARY](232-motor-stepper-signals/SUMMARY.md) |
+| 281 | Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step` | done | 2026-12-23 | dev | [SUMMARY](281-newton-fail-rectifier-rs/SUMMARY.md) |
