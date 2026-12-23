@@ -92,7 +92,7 @@ counts.
 | 243 | [Protocol: analog outputs (DAC) and touch inputs](243-protocol-dac-touch/rd.md) | ready | hard | - | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 252 | [Bug: Newton fails in a mains rectifier with an inductor and default diodes](252-newton-fail-mains-rectifier/rd.md) | ready | expert | - | dev | none |
-| 253 | [Release build without link time optimization](253-build-without-lto/rd.md) | ready | easy | - | dev | none |
+| 253 | [Release build without link time optimization](253-build-without-lto/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
