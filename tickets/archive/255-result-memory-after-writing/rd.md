@@ -1,10 +1,10 @@
 # 255 - Many runs: a result keeps its memory after its place is free
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: cleanup 254
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/255-result-memory-after-writing
 - Merge into: dev

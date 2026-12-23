@@ -1,7 +1,7 @@
-# 255 - Progress
+# 255 - Summary
 
 - Result: the memory of a written result is free before the next run may start. `Room::written` takes the result and drops it first, so the order cannot be wrong again.
-- State: done, waits for the full run and the merge
+- Merged into: `dev`
 - Version impact: Z
 
 ## Decisions
@@ -12,6 +12,7 @@
 
 ## Tests
 
+- 2222 passed 0 failed 16 ignored (batch of 255 256 257)
 - `a_result_is_gone_before_its_place_is_free` fails with the old order (held bytes 0 instead of 70).
 - Peak memory of the netlist of `c1_c5`, 7 programs at once on 8 cores: before 372 runs, 95 % below 55.2 MB, 7 above 58 MB, most 61.9 MB; after 405 runs, 95 % below 52.1 MB, none above 58 MB, most 56.4 MB. Limit of the test: 67.1 MB.
 
