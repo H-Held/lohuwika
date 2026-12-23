@@ -1,10 +1,10 @@
 # 269 - Kelvin check: load track in two pieces gives a false finding
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium
 - Task: none
 - Requested by: cleanup 264
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/269-kelvin-tap-split-load-track
 - Merge into: dev
