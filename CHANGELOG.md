@@ -416,6 +416,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   voltages of the capacitances and the currents of the inductors do. `--fixed-step`: a step in
   which a diode turns on is redone with finer steps if the current of a capacitance would ring.
   (Z)
+- `lohuwika run`: a bridge rectifier with an inductor on the mains side and diodes without
+  capacitance runs (LoHuWiKa#252); before, `Newton iteration failed` when the diodes stop the
+  current. Where the run stopped, the step gets one more try with backward Euler from the last
+  point. Runs that worked before keep their bits. (Z)
 - `lohuwika run`: a current sink with opamp on 2.5 uH and 50 nF runs with `abstol=1e-12`
   (LoHuWiKa#224). The step control follows node voltages only down to 2e-11 V, below that is
   rounding. The rounding estimate of the last Newton attempt uses 16 sign patterns, not 4. (Z)
