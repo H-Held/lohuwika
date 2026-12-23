@@ -69,6 +69,10 @@ counts.
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 252 | [Bug: Newton fails in a mains rectifier with an inductor and default diodes](252-newton-fail-mains-rectifier/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 278 | [Cleanup after 262 to 277 (19 tickets)](278-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 279 | [Power monitor with SPI: clock pulses inside of one step are lost](279-spi-lost-clock-pulses/rd.md) | ready | hard | - | dev | none |
+| 280 | [`import asc`: nets like `vol_p` in `E` and `G` lines are taken for keywords; E0209 twice](280-asc-keyword-like-nets/rd.md) | ready | easy | - | dev | none |
+| 281 | [Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step`](281-newton-fail-rectifier-rs/rd.md) | ready | expert | - | dev | none |
+| 282 | [Protocol: a negative integer is refused where a float is expected](282-protocol-negative-integer/rd.md) | ready | easy | - | dev | none |
 
 ## Releases
 
