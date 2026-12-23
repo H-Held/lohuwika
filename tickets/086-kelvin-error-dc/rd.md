@@ -1,10 +1,10 @@
 # 086 - Kelvin sense error in percent from `layout dc` (shunts, voltage taps, feedback)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (couple `[[kelvin]]` entries to the dc cell field, ideal reference value, synthetic proof boards)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/086-kelvin-error-dc
 - Merge into: dev
