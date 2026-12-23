@@ -1,16 +1,15 @@
-# 019 - Progress
+# 019 - Summary
 
-Updated: 2026-12-23 02:45 UTC
+- Result: `lohuwika run --progress=json` writes JSON lines about the running simulation on standard error:
+  time, steps, rejected steps, Newton iterations, estimated remaining time and the state of `--steady`.
+  `--progress-interval` sets the distance. The result stays the same, bit for bit.
+  Docs: [PROGRESS_JSON.md](../../../docs/integration/PROGRESS_JSON.md).
+- Merged into: dev
+- Version impact: Y
+- Last complete progress: `tickets/019-progress-json-patterns/PROGRESS.md` on the ticket branch, the commit
+  before the archive commit
 
-## State
-
-Code, tests and docs are complete. Not committed.
-
-## Next step
-
-Review, merge of `dev`, full test run, C16 on a quiet machine.
-
-## Decisions and assumptions
+## Decisions
 
 | When | What | Why |
 |---|---|---|
@@ -27,12 +26,6 @@ Review, merge of `dev`, full test run, C16 on a quiet machine.
 | 2026-12-23 | Hook: `RowSink::step` after each row; the solver only hands over three counters it has | small change in both loops, 229 works there |
 | 2026-12-23 | The clock is read at most every 256 steps when steps are fast | cost |
 
-## Rejected approaches
-
-- Shared counters and a thread that prints: the tests and the program hand over a writer that cannot
-  go to another thread, and standard error is locked during the run.
-- `Transient::advance_to` in pieces for `--cosim` and `--power`: the ends of the pieces change the steps.
-
 ## Tests
 
 | Command | Result (summary line) |
@@ -45,12 +38,19 @@ Review, merge of `dev`, full test run, C16 on a quiet machine.
 | C16: the added work alone, 200 000 calls | 1.5 ms, about 0.3 % of the run |
 | C17: also `2>&-` in the shell | exit code 0, CSV equal to the one of the old program |
 | `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| full local run after the merge of `dev`, without 4 browser tests (no Chromium here, CI runs them) | 2577 passed 0 failed 17 ignored (batch of 099 019 229 266 275) |
 
 ## Test changes
 
-None.
+None. One new test is `#[ignore]`: the benchmark of C16, it needs a quiet machine.
 
-## Open problems
+## Not verified, open points
 
-- C16 was measured on a loaded machine only.
-- `cargo deny check` and the libcheck command of TESTING.md were not run. No dependency and no library file changed.
+- C16 was measured on a loaded machine only: the noise is larger than the limit of 1 %.
+- Windows was not tried; the closed pipe (C17) runs there in CI.
+- C7 first failed in the Linux CI: the run took 0.68 s there, an estimate needs 1 s. The test (new in this ticket)
+  now makes the run longer until it takes 1.5 s; its checks are the same.
+- lohuwika-studio does not read the lines yet. The field names wait for its check.
+- After an error `patterns` is as in the line before, not of the last step.
+- No lines during a long search for the operating point.
+- The cache fields get values with 031.

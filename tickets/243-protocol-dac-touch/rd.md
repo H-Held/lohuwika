@@ -1,10 +1,10 @@
 # 243 - Protocol: analog outputs (DAC) and touch inputs
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (two pin modes over protocol, session, engine)
 - Task: SIL-01
 - Requested by: emu#074
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/243-protocol-dac-touch
 - Merge into: dev

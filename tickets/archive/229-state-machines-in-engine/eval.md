@@ -2,7 +2,7 @@
 
 ## Setup
 
-Windows GNU: linker as in [TESTING.md](../../docs/TESTING.md). New
+Windows GNU: linker as in [TESTING.md](../../../docs/TESTING.md). New
 `CARGO_TARGET_DIR`. Test parts for edge cases live in
 `crates/lohuwika-cli/tests/data/loads/` (test-only parts, `generic_*` ids).
 

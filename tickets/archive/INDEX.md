@@ -198,3 +198,8 @@
 | 263 | Currents of pins are slow with many diodes | done | 2026-12-23 | dev | [SUMMARY](263-pin-current-speed/SUMMARY.md) |
 | 034 | Layout tool: decoupling capacitors (distance and loop to their IC) | done | 2026-12-23 | dev | [SUMMARY](034-layout-decoupling/SUMMARY.md) |
 | 086 | Layout: Kelvin sense error from the DC current distribution | done | 2026-12-23 | dev | [SUMMARY](086-kelvin-error-dc/SUMMARY.md) |
+| 099 | Power monitor INA229: SPI slave and ALERT | done | 2026-12-23 | dev | [SUMMARY](099-ina229-power-monitor-spi/SUMMARY.md) |
+| 019 | Progress of a run as JSON lines | done | 2026-12-23 | dev | [SUMMARY](019-progress-json-patterns/SUMMARY.md) |
+| 229 | State machines in the engine | done | 2026-12-23 | dev | [SUMMARY](229-state-machines-in-engine/SUMMARY.md) |
+| 266 | `.asc` import: included models, net names like `3p3`, comments, `4K7` | done | 2026-12-23 | dev | [SUMMARY](266-asc-import-wrong-text/SUMMARY.md) |
+| 275 | `asin` and `acos` in part files at 1 and -1 | done | 2026-12-23 | dev | [SUMMARY](275-asin-acos-at-one/SUMMARY.md) |
