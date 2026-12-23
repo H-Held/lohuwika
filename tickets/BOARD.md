@@ -91,7 +91,7 @@ counts.
 | 255 | [Many runs: a result keeps its memory after its place is free](255-result-memory-after-writing/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 256 | [Cache hit with `--save` gives wrong ratings and curves](256-cache-hit-ratings-columns/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 257 | [Cache deletes files that are not its own](257-cache-own-files/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 258 | [Kelvin check: depth of the tap is wrong for bent tracks and lower layers](258-kelvin-tap-position/rd.md) | ready | medium | - | dev | none |
+| 258 | [Kelvin check: depth of the tap is wrong for bent tracks and lower layers](258-kelvin-tap-position/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 259 | [HTML report shows a folder named in a message itself](259-html-report-folder-itself/rd.md) | ready | easy | - | dev | none |
 | 260 | [Part limits: false violations at 0 and in unused branches, `.dc` checks no curve range](260-false-part-limits/rd.md) | ready | medium | - | dev | none |
 | 261 | [Nested `round`, `asin`, `acos`, `atan2` in part files take exponential time](261-nested-functions-time/rd.md) | ready | medium | - | dev | none |
