@@ -39,7 +39,11 @@ lohuwika test <project> [--test <name>]... [--library <dir>]... [--ratings <mode
 
 Every test simulates the netlist on its own: `.tran` and `.options` of the
 netlist give step size and tolerances, `run.stop` of the test replaces the
-`.tran` stop time. `.meas` and `.check` lines of the netlist are not evaluated.
+`.tran` stop time. The result is that of `lohuwika run` with this stop time in
+`.tran`: the default width and period of `pulse`, the default frequency of `sin`,
+random sources and the largest step follow from it, and `.tran` and the windows of
+`.meas` and `.fft` must fit it. `.meas` and `.check` lines of the netlist are not
+evaluated.
 Warnings and simulation errors of the netlist go to standard error as in
 `lohuwika run`; a [warning of the engine](transient.md#warnings) starts with the
 name of the test.

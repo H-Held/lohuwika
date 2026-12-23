@@ -788,6 +788,137 @@ fn c23_changed_limit_is_seen() {
     assert_eq!(entry(&json(&r), "too fast")["status"], "pass");
 }
 
+/// The part library of the noise and stimulus tests.
+fn data(name: &str) -> String {
+    format!("{}/tests/data/{name}", env!("CARGO_MANIFEST_DIR"))
+}
+
+/// `body` with `.tran <tran>` as a test with `run.stop = stop`: result of the test, and its CSV.
+fn with_stop(d: &Dir, library: &str, body: &str, tran: &str, stop: &str) -> (Run, String) {
+    d.write("s.cir", &format!("t\n{body}\n.tran {tran}\n.end\n"));
+    let project = d.write(
+        "s.lohuwika.toml",
+        &format!(
+            "netlist = \"s.cir\"\n[[tests]]\nname = \"s\"\n\
+             run = {{ analysis = \"tran\", stop = \"{stop}\" }}\n\
+             expect = [{{ probe = \"v(a)\", at = \"0 s\", min = \"-1 GV\" }}]\n"
+        ),
+    );
+    let csv = d.path("test.csv");
+    let _ = fs::remove_file(&csv);
+    let r = test(&["--library", library, "--test", "s", "-o", &csv, &project]);
+    (r, fs::read_to_string(&csv).unwrap_or_default())
+}
+
+/// `lohuwika run` of `body` with `.tran <tran>`.
+fn run_of(d: &Dir, library: &str, body: &str, tran: &str) -> Run {
+    let path = d.write("s.cir", &format!("t\n{body}\n.tran {tran}\n.end\n"));
+    cli(&["run", "--library", library, &path])
+}
+
+// LoHuWiKa#291 C1, C2: `run.stop` gives the table of `run` with that stop time in `.tran`.
+#[test]
+fn stop_of_the_test_equals_the_stop_of_tran() {
+    let d = Dir::new();
+    let (noise, stimulus) = (data("loads/noise"), data("stimulus"));
+    let load = "R1 a 0 1k";
+    let telegraph = "V1 a 0 telegraph(seed=3 ton=0.2m toff=0.2m low=0 high=5)";
+    let cases = [
+        // Library, body, `.tran` of the netlist, stop of the test, `.tran` of the run.
+        (&noise, telegraph, "10u 1m", "10 ms", "10u 10m"),
+        (&noise, telegraph, "10u 10m", "1 ms", "10u 1m"),
+        (
+            &noise,
+            "V1 a 0 pulse(0 5 0 1n 1n)",
+            "10u 1m",
+            "3 ms",
+            "10u 3m",
+        ),
+        (&noise, "V1 a 0 pulse(0 5)", "50u 10m", "2 ms", "50u 2m"),
+        (&noise, "V1 a 0 sin(0 1)", "10u 1m", "4 ms", "10u 4m"),
+        (&noise, "V1 a 0 sin(0 1)", "100u 10m", "1 ms", "100u 1m"),
+        // The largest step follows from the stop time.
+        (&noise, "V1 a 0 sin(0 1 1k)", "1m 5m", "20 ms", "1m 20m"),
+        (
+            &noise,
+            "V1 a 0 sin(0 1 1k)",
+            "1m 5m 1m",
+            "20 ms",
+            "1m 20m 1m",
+        ),
+        (
+            &noise,
+            "V1 a 0 sin(0 1 10)\n.options fast=1",
+            "10u 5m",
+            "20 ms",
+            "10u 20m",
+        ),
+        (
+            &noise,
+            "X1 a 0 generic_test_noise",
+            "1m 100m",
+            "1 s",
+            "1m 1",
+        ),
+        (
+            &stimulus,
+            "X1 a b 0 generic_test_drives\n.stim X1 x random 5 0.5 100 seed=3",
+            "1m 100m",
+            "1 s",
+            "1m 1",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (library, source, tran, stop, same) in cases {
+        let body = format!("{source}\n{load}");
+        let (r, csv) = with_stop(&d, library, &body, tran, stop);
+        assert_eq!(r.code, 0, "{source}: {}{}", r.out, r.err);
+        let want = run_of(&d, library, &body, same);
+        assert_eq!(want.code, 0, "{source}: {}", want.err);
+        if csv != want.out {
+            wrong.push(format!(
+                "{source}, .tran {tran}, stop {stop}: not the table of .tran {same}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+// LoHuWiKa#291 C3: also the errors are those of that `.tran`.
+#[test]
+fn stop_of_the_test_gives_the_errors_of_that_tran() {
+    let d = Dir::new();
+    let library = data("loads/noise");
+    let body = "V1 a 0 1\nR1 a 0 1k\n.meas tran m avg v(a) from=1m to=4m";
+    for (body, tran, stop, same, want) in [
+        (
+            body,
+            "10u 5m",
+            "2 ms",
+            "10u 2m",
+            "s.cir:4: error E1002: .meas m: empty window (line 4)",
+        ),
+        (
+            "V1 a 0 1\nR1 a 0 1k",
+            "10u 5m 3m",
+            "2 ms",
+            "10u 2m 3m",
+            "s.cir:4: error: .tran: tstart must be at least 0 and below tstop",
+        ),
+    ] {
+        let (r, csv) = with_stop(&d, &library, body, tran, stop);
+        assert_eq!((r.code, csv.as_str()), (1, ""), "{}{}", r.out, r.err);
+        let run = run_of(&d, &library, body, same);
+        assert_eq!(run.code, 1);
+        for text in [&r.err, &run.err] {
+            assert!(text.contains(want), "{text}\nwanted: {want}");
+        }
+        // The window fits the longer stop, whatever `.tran` says.
+        let (r, _) = with_stop(&d, &library, body, "10u 3.5m", "5 ms");
+        assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    }
+}
+
 // R2: a netlist argument with the project file next to it; no project file at all.
 #[test]
 fn netlist_argument() {
