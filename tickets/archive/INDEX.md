@@ -179,3 +179,4 @@
 | 018 | Steady-state and recurring-pattern detection | done | 2026-12-23 | dev | [SUMMARY](018-steady-state-detection/SUMMARY.md) |
 | 033 | Layout tool: current loops (area, length, estimated inductance) | done | 2026-12-23 | dev | [SUMMARY](033-layout-loops/SUMMARY.md) |
 | 041 | Timing tolerance per communication protocol (UART, I2C, SPI, CAN, LIN, USB) | done | 2026-12-23 | dev | [SUMMARY](041-comm-timing-tolerance/SUMMARY.md) |
+| 072 | Import LTspice schematics (`.asc`) | done | 2026-12-23 | dev | [SUMMARY](072-ltspice-asc-import/SUMMARY.md) |
