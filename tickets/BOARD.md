@@ -72,7 +72,7 @@ counts.
 | 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
 | 291 | [Bug: `lohuwika test` with a longer `run.stop` keeps the `.tran` stop for some sources](291-test-stop-after-tran-stop/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 292 | [Bug: library test with `analysis = "dc"` compares a time column with the sweep](292-library-dc-test-with-time-column/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 293 | [Bug: `lohuwika-libcheck merge` writes outside of `-o` and replaces files](293-libcheck-merge-writes-outside/rd.md) | ready | medium | - | dev | none |
+| 293 | [Bug: `lohuwika-libcheck merge` writes outside of `-o` and replaces files](293-libcheck-merge-writes-outside/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 294 | [Bug: library files accept `nan`, `inf` and `1e999` as values](294-library-values-nan-inf/rd.md) | ready | medium | - | dev | none |
 | 295 | [Bug: `lohuwika-libcheck` accepts braces in `expr`, the engine does not](295-library-expression-with-braces/rd.md) | ready | easy | - | dev | none |
 | 296 | [Bug: `explain` does not know the codes E0260 to E0273](296-explain-of-stimulus-codes/rd.md) | ready | easy | - | dev | none |
