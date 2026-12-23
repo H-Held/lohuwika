@@ -1,10 +1,10 @@
 # 292 - Bug: library test with `analysis = "dc"` compares a time column with the sweep
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/292-library-dc-test-with-time-column
 - Merge into: dev

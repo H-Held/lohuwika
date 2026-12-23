@@ -248,3 +248,4 @@
 | 297 | Bug: SPI power monitor ends the run with E1470 because of the bus capacitance | done | 2026-12-23 | dev | [SUMMARY](297-spi-monitor-limit-bus-capacitance/SUMMARY.md) |
 | 296 | Bug: `explain` does not know the codes E0260 to E0273 | done | 2026-12-23 | dev | [SUMMARY](296-explain-of-stimulus-codes/SUMMARY.md) |
 | 291 | Bug: `lohuwika test` with a longer `run.stop` keeps the `.tran` stop for some sources | done | 2026-12-23 | dev | [SUMMARY](291-test-stop-after-tran-stop/SUMMARY.md) |
+| 292 | Bug: library test with `analysis = "dc"` compares a time column with the sweep | done | 2026-12-23 | dev | [SUMMARY](292-library-dc-test-with-time-column/SUMMARY.md) |
