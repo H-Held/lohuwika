@@ -246,6 +246,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `generic_motor_dc +brush_drop` | `cli/motors::mot014_c14_brush_drop` | `cli/motors::mot014_c10_supply_below_the_brush_drop` |
 | `generic_motor_dc +coulomb_friction` | `cli/motors::transient_with_all_features` | `cli/motors::mot014_c15_default_features_change_nothing` |
 | `generic_motor_dc +thermal` | `cli/motors::mot014_c16_winding_heats_up` | `cli/motors::mot014_c17_heat_capacity_of_zero` |
+| `generic_motor_dc` as a generator, `+speed_input` | `cli/generator::gen017_c02_c03_loaded_dc_generator` `cli/generator::gen017_c05_dc_generator_driven_by_a_torque` | `cli/generator::gen017_c04_shaft_speed_needs_its_feature` `cli/generator::gen017_c06_shaft_torque_is_clamped` |
+| `generic_motor_bldc_3ph` | `cli/generator::gen017_c08_sine_back_emf` `cli/generator::gen017_c10_bridge_with_a_resistor` | `cli/generator::gen017_c33_all_phases_open` `cli/generator::gen017_c12_unknown_shape` |
+| `generic_motor_hub_bldc` | `cli/generator::gen017_c13_steady_speed_at_half_throttle` `cli/generator::braking_follows_the_reference` | `cli/generator::gen017_c32_closure_detects_a_wrong_loss` `cli/generator::gen017_c27_c28_impossible_vehicle` `cli/generator::gen017_c29_bus_open_or_too_low` |
+| `generic_motor_hub_bldc`, `regeneration` | `cli/generator::gen017_c15_regenerative_braking_charges_the_battery` | `cli/generator::gen017_c18_without_regeneration` `cli/generator::gen017_c17_full_battery_takes_nothing` |
+| `generic_motor_hub_bldc +cruise` | `cli/generator::gen017_c23_c25_drive_cycle` | `cli/generator::gen017_c24_cruise_at_its_limits` |
+| `enum` in expressions of a library part | `cli/generator::enum_in_an_expression` | `cli/generator::gen017_c12_unknown_shape` |
 | shipped profiles | `cli/stimulus::lib012_c08_day` | `cli/stimulus::lib012_c19_unit_of_a_profile` |
 | battery parts, state of charge | `cli/sources::src016_c12_c30_discharge_counts_charge_and_energy` `cli/sources::profile_against_an_own_integration` | `cli/sources::src016_c16_c54_empty_cell_delivers_nothing` `cli/sources::src016_c17_full_cell_takes_no_charge` |
 | battery parts, limits | `cli/sources::src016_c15_c20_charge_with_losses` | `cli/sources::src016_c21_too_much_current_without_protection` `cli/sources::src016_c24_undervoltage_from_its_moment_on` |

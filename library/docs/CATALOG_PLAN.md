@@ -51,9 +51,10 @@ synthetic, in [profiles/](../profiles/): `day_irradiance` (W/m2, 24 h), `gusty_w
 | `generic_lamp_incandescent` (exists) | tungsten resistance vs. filament temperature, thermal time constant | rated voltage and power, cold/hot ratio | inrush (always on) |
 | `generic_potentiometer` (exists) | track with a moving tap, linear and audio tapers | total, end and wiper resistance, taper, rated power | |
 | `generic_pump_centrifugal` | DC or BLDC motor plus load torque proportional to speed squared | flow at rated speed, head, motor data | dry-run |
-| `generic_motor_dc` (exists) | R, L, kE/kT, inertia, load torque; powers and losses as signals | R, L, kE, kT, inertia, friction | brush_drop, coulomb_friction, thermal |
+| `generic_motor_dc` (exists) | R, L, kE/kT, inertia, load torque, driven shaft; powers and losses as signals | R, L, kE, kT, inertia, friction | brush_drop, coulomb_friction, thermal, speed_input |
 | `generic_motor_bldc` (exists) | trapezoidal back-EMF, three phases | Kv, phase R/L, poles | |
-| `generic_motor_hub_bldc` | e-scooter / e-bike hub motor, motoring and braking | rated power and voltage, wheel diameter, Kv | regeneration, thermal |
+| `generic_motor_bldc_3ph` (exists) | phase voltages and currents, sine or trapezoidal back-EMF, motor and generator | kE, phase R/L, pole pairs, inertia | speed_input |
+| `generic_motor_hub_bldc` (exists) | e-scooter / e-bike hub motor with controller and vehicle, motoring and braking | kE, R, wheel diameter, vehicle mass, current limits | regeneration, cruise |
 | `generic_motor_stepper` (exists) | two-phase hybrid stepper | step angle, phase R/L, holding torque | |
 | `generic_motor_pmsm` | synchronous motor (permanent magnet), dq model | Ld, Lq, flux, poles | saturation |
 | `generic_motor_induction` | asynchronous motor, dq model; steady-state equivalent circuit for fast runs | rated power, voltage, frequency, slip, Rs, Rr, Lm | thermal |
@@ -77,7 +78,7 @@ synthetic, in [profiles/](../profiles/): `day_irradiance` (W/m2, 24 h), `gusty_w
 | `generic_supercapacitor` | capacitance with ESR and leakage, two-branch model | C, ESR, rated voltage | |
 | `generic_solar_panel` (exists) | single-diode model with irradiance and temperature, cells in series | Voc, Isc, Vmp, Imp, cells, temperature coefficients | shading (per substring), bypass diodes |
 | `generic_wind_turbine` (exists) | power coefficient over tip speed ratio (parabola), rotor inertia, gear, permanent-magnet generator with DC output | rotor diameter, `cp_max`, inertia, generator constant | rectifier, power limit |
-| `generic_generator_hub_bldc` | hub motor used as a generator (regenerative braking, bicycle dynamo) | as hub motor | |
+| `generic_generator_hub_bldc` | no own part: `generic_motor_hub_bldc` with `regeneration`; dynamo: `generic_motor_bldc_3ph` | | |
 | `generic_mains_supply` | sine source with impedance, sags and swells | voltage, frequency, source impedance | flicker, harmonics |
 | `generic_power_supply_lab` (exists) | constant voltage / constant current with transitions | V, I limit, slew, sink current | |
 

@@ -269,6 +269,9 @@ X1 a 0 generic_motor_dc r_winding=1.2 k_e=0.03 k_t=0.03 inertia=1e-4 +brush_drop
   and, with `+thermal`, a warm winding.
 - With a very large `inertia` (from about 1000 kg*m^2 for the default motor) the engine finds no operating point and
   starts from 0 V with a warning.
+- As a generator: drives `shaft_torque` and, with `+speed_input`, `shaft_speed`; columns `torque_shaft`, `p_shaft`, `mode`.
+  See [Motors as generators](../parts/generator-motors.md), also for `generic_motor_bldc_3ph` (phase voltages) and
+  `generic_motor_hub_bldc` (scooter with regenerative braking) (LoHuWiKa#017).
 
 ## Errors
 

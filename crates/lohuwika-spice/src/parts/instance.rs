@@ -34,12 +34,23 @@ impl Given {
             value,
         }
     }
+
+    /// Number that expressions read for `p`: of an `enum` the place of the word in `choices`,
+    /// from 0. `None` for other words.
+    pub(crate) fn number(&self, p: &ParamDef) -> Option<f64> {
+        if p.ty == "enum" {
+            let is = |c: &String| c.eq_ignore_ascii_case(&self.text);
+            return p.choices.iter().position(is).map(|k| k as f64);
+        }
+        self.value.as_ref().ok().copied()
+    }
 }
 
 /// Values and switches of one instance.
 #[derive(Debug, Default)]
 pub(crate) struct Settings {
-    /// Numeric parameters (booleans as 0 and 1) without those of disabled features.
+    /// Numeric parameters (booleans as 0 and 1, `enum` as in [`Given::number`]) without those of
+    /// disabled features.
     pub params: BTreeMap<String, f64>,
     /// Parameters of disabled features: name -> feature.
     pub disabled: BTreeMap<String, String>,
@@ -101,7 +112,7 @@ fn find_param<'a>(def: &'a PartDef, name: &str) -> Option<&'a ParamDef> {
     }
 }
 
-/// Checked number of parameter `p` from `given`; words of an `enum` and strings give `None`.
+/// Checked number of parameter `p` from `given`; strings give `None`.
 fn check(
     def: &PartDef,
     p: &ParamDef,
@@ -118,14 +129,9 @@ fn check(
     match p.ty.as_str() {
         "string" => return Ok(None),
         "enum" => {
-            return if p
-                .choices
-                .iter()
-                .any(|c| c.eq_ignore_ascii_case(&given.text))
-            {
-                Ok(None)
-            } else {
-                bad(format!("expected one of {}", p.choices.join(", ")))
+            return match given.number(p) {
+                None => bad(format!("expected one of {}", p.choices.join(", "))),
+                place => Ok(place),
             };
         }
         "boolean" => {
@@ -216,7 +222,7 @@ pub(crate) fn settings(
         }
         let value = match set.get(p.name.as_str()) {
             Some(v) => *v,
-            None => Given::from_raw(&p.name, &p.default).value.ok(),
+            None => Given::from_raw(&p.name, &p.default).number(p),
         };
         if let Some(v) = value {
             s.params.insert(p.name.clone(), v);

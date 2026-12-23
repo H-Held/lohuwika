@@ -1,0 +1,949 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_motor_hub_bldc"
+name = "E-scooter hub motor with controller and vehicle"
+version = "0.1.0"
+category = "motor/bldc"
+description = """
+Direct-drive hub motor, its controller and the vehicle that it drives, seen from the battery
+terminals. It brakes electrically and feeds energy back. All quantities are averages over the
+switching period and the commutation: the motor is its equivalent DC motor, there is no ripple.
+r is half of wheel_diameter, v the speed of the vehicle, v_emf = k_e * v / r:
+  l_motor * di/dt = v_motor - v_emf - r_motor * i,  F_motor = k_e * i / r
+  vehicle_mass * dv/dt = F_motor - F_brake_mech - F_roll - F_drag - m * g * sin(slope)
+Throttle: v_motor = throttle * v_bus, while the current stays inside of its limits.
+Throttle and brake 0: the bridge is off, the vehicle coasts.
+Brake (wins against the throttle): the wanted force is brake * a_brake_max * vehicle_mass. The
+motor gives what its limits allow, the mechanical brake the rest.
+Limits of a current that brakes: i_regen_max, i_bus_charge_max at the battery, 0 above
+v_bus_regen_max with a linear decrease over v_regen_taper below it, and 0.4 * v_emf / r_motor,
+close to the highest recovered power. So electrical braking fades out at walking speed. The same
+limits apply when the throttle is too small for the speed.
+Throttle against the motion takes i_motor_max only while v_emf is below r_motor * i_motor_max.
+Rolling resistance and brake act against the motion and hold the vehicle at standstill.
+Below 1 V of bus voltage the controller is off and takes no current, for at least t_restart.
+Every run starts with the speed v_init_kmh, also `.op`: an operating point is not the steady state.
+Features: regeneration (on by default), cruise (off): a PI controller sets throttle and brake
+from the drive speed_ref_kmh; the drives throttle and brake then have no effect.
+Power balance: p_bus = p_quiescent + p_loss_conv + p_loss_cu + p_mech_wheel + energy change in
+l_motor, and p_mech_wheel = p_roll + p_drag + p_brake_mech + change of kinetic and height energy.
+The capacitor c_bus with r_bus_esr is outside of p_bus and i_bus.
+Throttle and brake below 0.1 % count as released.
+While the brake is released, the energy of l_motor can pass i_bus_charge_max for about l_motor / r_motor.
+Not modelled: switching, diodes of the bridge that conduct when v_emf is above the bus voltage, iron losses,
+temperature, inertia of the wheels (add it to vehicle_mass), tyre slip, wind, charge limits of the
+battery: its own signals show them."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["motor", "generator", "bldc", "hub", "e-scooter", "regeneration", "vehicle"]
+
+[part.source]
+kind = "estimate"
+title = "Equivalent DC motor, averaged converter and driving resistances of a vehicle; assumed round values of a small e-scooter, not from a data sheet"
+
+[[pins]]
+name = "bus_p"
+role = "power"
+description = "Battery, positive"
+
+[[pins]]
+name = "bus_n"
+role = "power"
+description = "Battery, negative"
+
+[[parameters]]
+name = "k_e"
+type = "real"
+unit = "V*s/rad"
+default = 0.6
+min = 0.001
+max = 100
+description = "Back-EMF per speed of the wheel, equal to the torque per current"
+
+[[parameters]]
+name = "r_motor"
+type = "real"
+unit = "Ohm"
+default = "0.2 Ohm"
+min = "1 mOhm"
+max = "100 Ohm"
+tolerance = { relative = 0.1, distribution = "uniform" }
+description = "Resistance of the equivalent DC motor"
+
+[[parameters]]
+name = "l_motor"
+type = "real"
+unit = "H"
+default = "200 uH"
+min = "1 uH"
+max = "1 H"
+description = "Inductance of the equivalent DC motor"
+
+[[parameters]]
+name = "pole_pairs"
+type = "integer"
+unit = "1"
+default = 15
+min = 1
+max = 200
+description = "Electrical periods per revolution, only of effect on f_electrical"
+
+[[parameters]]
+name = "wheel_diameter"
+type = "real"
+unit = "m"
+default = 0.25
+min = 0.05
+max = 3
+description = "Diameter of the driven wheel"
+
+[[parameters]]
+name = "vehicle_mass"
+type = "real"
+unit = "kg"
+default = 100
+min = 1
+max = 100000.0
+description = "Mass with rider"
+
+[[parameters]]
+name = "c_rr"
+type = "real"
+unit = "1"
+default = 0.01
+min = 0
+max = 1
+tolerance = { relative = 0.3, distribution = "uniform" }
+description = "Coefficient of rolling resistance"
+
+[[parameters]]
+name = "cd_a"
+type = "real"
+unit = "m^2"
+default = 0.5
+min = 0
+max = 100
+tolerance = { relative = 0.2, distribution = "uniform" }
+description = "Drag coefficient times frontal area"
+
+[[parameters]]
+name = "air_density"
+type = "real"
+unit = "1"
+default = 1.225
+min = 0
+max = 10
+description = "Density of the air in kg/m^3"
+
+[[parameters]]
+name = "eta_conv"
+type = "real"
+unit = "1"
+default = 0.97
+min = 0.5
+max = 1
+description = "Efficiency of the controller, in both directions"
+
+[[parameters]]
+name = "i_quiescent"
+type = "real"
+unit = "A"
+default = "20 mA"
+min = 0
+max = "10 A"
+description = "Current of the controller electronics"
+
+[[parameters]]
+name = "i_motor_max"
+type = "real"
+unit = "A"
+default = "20 A"
+min = 0
+max = "10 kA"
+description = "Highest motor current of the throttle"
+
+[[parameters]]
+name = "i_regen_max"
+type = "real"
+unit = "A"
+default = "15 A"
+min = 0
+max = "10 kA"
+description = "Highest motor current that brakes"
+
+[[parameters]]
+name = "i_bus_charge_max"
+type = "real"
+unit = "A"
+default = "8 A"
+min = 0
+max = "10 kA"
+description = "Highest current into the battery"
+
+[[parameters]]
+name = "v_bus_regen_max"
+type = "real"
+unit = "V"
+default = "42 V"
+min = "1 V"
+max = "1 kV"
+description = "Bus voltage from which on nothing is fed back"
+
+[[parameters]]
+name = "v_regen_taper"
+type = "real"
+unit = "V"
+default = "2 V"
+min = "10 mV"
+max = "100 V"
+description = "Range below v_bus_regen_max in which the limit of the charging current falls to 0"
+
+[[parameters]]
+name = "a_brake_max"
+type = "real"
+unit = "1"
+default = 2.5
+min = 0
+max = 20
+description = "Deceleration in m/s^2 at brake = 1"
+
+[[parameters]]
+name = "c_bus"
+type = "real"
+unit = "F"
+default = "470 uF"
+min = "1 uF"
+max = "10 mF"
+description = "Capacitor of the controller between the battery terminals; i_bus does not contain its current"
+
+[[parameters]]
+name = "r_bus_esr"
+type = "real"
+unit = "Ohm"
+default = "20 mOhm"
+min = "1 mOhm"
+max = "1 Ohm"
+description = "Series resistance of c_bus"
+
+[[parameters]]
+name = "t_restart"
+type = "real"
+unit = "s"
+default = "100 ms"
+min = "1 ms"
+max = "100 s"
+description = "Shortest time that the controller stays off after the bus voltage fell below 1 V"
+
+[[parameters]]
+name = "v_init_kmh"
+type = "real"
+unit = "km/h"
+default = 0
+min = 0
+max = 200
+description = "Speed at time 0"
+
+[[parameters]]
+name = "kp_cruise"
+type = "real"
+unit = "1"
+default = 0.5
+min = 0
+max = 100
+feature = "cruise"
+description = "Share of i_motor_max, or of a_brake_max, per km/h of speed error"
+
+[[parameters]]
+name = "ki_cruise"
+type = "real"
+unit = "1"
+default = 0.5
+min = 0
+max = 100
+feature = "cruise"
+description = "The same per second and km/h of speed error"
+
+[[drives]]
+name = "throttle"
+unit = "1"
+default = 0
+min = -1
+max = 1
+description = "Share of the bus voltage at the motor; negative drives backwards, 0 is freewheel"
+
+[[drives]]
+name = "brake"
+unit = "1"
+default = 0
+min = 0
+max = 1
+description = "Share of a_brake_max; above 0 the throttle is ignored"
+
+[[drives]]
+name = "grade"
+unit = "%"
+default = 0
+min = -30
+max = 30
+description = "Slope of the road, positive uphill"
+
+[[drives]]
+name = "speed_ref_kmh"
+unit = "km/h"
+default = 0
+min = 0
+max = 60
+description = "Wanted speed, only of effect with the feature cruise"
+
+[[features]]
+name = "regeneration"
+description = "The motor brakes and feeds energy into the battery"
+default = true
+
+[[features]]
+name = "cruise"
+description = "Speed controller: speed_ref_kmh sets throttle and brake"
+
+[model]
+kind = "load"
+internal_nodes = ["cap", "current", "ride", "way", "used", "fed", "regen_on", "cruise_on", "pilot", "pilot_i"]
+
+[[model.branches]]
+name = "i_bus"
+nodes = ["bus_p", "bus_n"]
+quantity = "current"
+mode = "formula"
+expr = "bus_on ? p_dc / max(v_bus, 0.5) + i_quiescent : 0"
+description = "Current from the battery, negative while feeding back"
+
+# Potential of an open bus. The capacitor takes the energy when the battery disconnects while braking.
+[[model.elements]]
+name = "Rbus"
+type = "R"
+nodes = ["bus_p", "bus_n"]
+params = { r = "1 GOhm" }
+
+# The series resistance also keeps the conductance of Cbus at a short step out of the current balance
+# of the bus, where its rounding would show in all currents.
+[[model.elements]]
+name = "Rbus_esr"
+type = "R"
+nodes = ["bus_p", "cap"]
+params = { r = "{r_bus_esr}" }
+
+[[model.elements]]
+name = "Cbus"
+type = "C"
+nodes = ["cap", "bus_n"]
+params = { c = "{c_bus}" }
+
+# Motor current: 1 V = 1 A. l_motor * di/dt = v_motor - v_emf - r_motor * i with
+# v_motor = v_emf + r_motor * i_ref: the current reaches i_ref with l_motor / r_motor.
+[[model.elements]]
+name = "Bcurrent"
+type = "B"
+source = "current"
+nodes = ["0", "current"]
+expr = "1e-6 * r_motor / l_motor * (i_ref - V(current))"
+
+[[model.elements]]
+name = "Ccurrent"
+type = "C"
+nodes = ["current", "0"]
+params = { c = "1 uF" }
+
+# Speed since time 0: 1 V = 1 m/s, 1 uA = 1 m/s^2. At time 0 the source holds it at 0, at standstill
+# it holds speed_ms at 0. A capacitance of 100 F for the mass would drown the other equations in
+# rounding at the short steps of the state machine.
+[[model.elements]]
+name = "Bride"
+type = "B"
+source = "current"
+nodes = ["0", "ride"]
+expr = "time > 0 ? (in_state(stopped) ? 0 - 1e-3 * speed_ms : 1e-6 * (f_push - f_drag - direction * f_hold) / vehicle_mass) : 0 - V(ride)"
+
+[[model.elements]]
+name = "Cride"
+type = "C"
+nodes = ["ride", "0"]
+params = { c = "1 uF" }
+
+# Distance and energies: 1 V = 1e9 m or 1e9 J, so their errors never limit the time step.
+[[model.elements]]
+name = "Bway"
+type = "B"
+source = "current"
+nodes = ["0", "way"]
+expr = "time > 0 ? 1e-15 * speed_ms : 0 - V(way)"
+
+[[model.elements]]
+name = "Cway"
+type = "C"
+nodes = ["way", "0"]
+params = { c = "1 uF" }
+
+[[model.elements]]
+name = "Bused"
+type = "B"
+source = "current"
+nodes = ["0", "used"]
+expr = "time > 0 ? 1e-15 * uramp(p_bus) : 0 - V(used)"
+
+[[model.elements]]
+name = "Cused"
+type = "C"
+nodes = ["used", "0"]
+params = { c = "1 uF" }
+
+[[model.elements]]
+name = "Bfed"
+type = "B"
+source = "current"
+nodes = ["0", "fed"]
+expr = "time > 0 ? 1e-15 * p_regen : 0 - V(fed)"
+
+[[model.elements]]
+name = "Cfed"
+type = "C"
+nodes = ["fed", "0"]
+params = { c = "1 uF" }
+
+# 1 V with the feature, 0 V without.
+[[model.elements]]
+name = "Bregen"
+type = "B"
+source = "voltage"
+nodes = ["regen_on", "0"]
+expr = "1"
+feature = "regeneration"
+when_disabled = "short"
+
+[[model.elements]]
+name = "Bcruise"
+type = "B"
+source = "voltage"
+nodes = ["cruise_on", "0"]
+expr = "1"
+feature = "cruise"
+when_disabled = "short"
+
+# PI controller: current as a share of i_motor_max above 0, brake below. The integral follows the limits. While
+# the vehicle waits it is 0 and the brake is on.
+[[model.elements]]
+name = "Bpilot"
+type = "B"
+source = "voltage"
+nodes = ["pilot", "0"]
+expr = "in_state(stopped) && speed_ref_kmh <= 0 ? 0 - 1 : limit(kp_cruise * (speed_ref_kmh - speed_kmh) + V(pilot_i), 0 - 1, 1)"
+feature = "cruise"
+when_disabled = "short"
+
+[[model.elements]]
+name = "Bpilot_i"
+type = "B"
+source = "current"
+nodes = ["0", "pilot_i"]
+expr = "time > 0 && !(in_state(stopped) && speed_ref_kmh <= 0) ? 1e-3 * ki_cruise * (speed_ref_kmh - speed_kmh) + 0.01 * (V(pilot) - kp_cruise * (speed_ref_kmh - speed_kmh) - V(pilot_i)) : 0 - 0.1 * V(pilot_i)"
+feature = "cruise"
+
+[[model.elements]]
+name = "Cpilot_i"
+type = "C"
+nodes = ["pilot_i", "0"]
+params = { c = "1 mF" }
+feature = "cruise"
+when_disabled = "short"
+
+[[model.signals]]
+name = "speed_ms"
+expr = "v_init_kmh / 3.6 + V(ride)"
+unit = "m/s"
+description = "Speed of the vehicle, positive forward"
+
+[[model.signals]]
+name = "speed_kmh"
+expr = "3.6 * speed_ms"
+unit = "km/h"
+description = "Speed of the vehicle"
+
+[[model.signals]]
+name = "speed"
+expr = "2 * speed_ms / wheel_diameter"
+unit = "rad/s"
+description = "Angular speed of the wheel"
+
+[[model.signals]]
+name = "rpm"
+expr = "speed * 30 / pi"
+unit = "rpm"
+description = "Speed of the wheel"
+
+[[model.signals]]
+name = "f_electrical"
+expr = "pole_pairs * abs(speed) / (2 * pi)"
+unit = "Hz"
+description = "Electrical frequency of the motor"
+
+[[model.signals]]
+name = "distance_m"
+expr = "V(way) * 1e9"
+unit = "m"
+description = "Distance since time 0, backwards negative"
+
+[[model.signals]]
+name = "direction"
+expr = "in_state(forward) || (in_state(start) && v_init_kmh > 0) ? 1 : (in_state(backward) ? 0 - 1 : 0)"
+unit = "1"
+description = "1 forward, 0 standstill, -1 backward"
+
+[[model.signals]]
+name = "v_bus"
+expr = "V(bus_p, bus_n)"
+unit = "V"
+description = "Voltage of the battery at the controller"
+
+[[model.signals]]
+name = "v_emf"
+expr = "k_e * speed"
+unit = "V"
+description = "Back-EMF"
+
+# The speed controller adds the back-EMF, so the motor current is proportional to its output and passes
+# through 0 without a jump.
+[[model.signals]]
+name = "throttle_cmd"
+expr = "V(cruise_on) > 0.5 ? (V(pilot) > 0 ? limit((v_emf + r_motor * i_motor_max * V(pilot)) / max(v_bus, 1), 0, 1) : 0) : (driving ? throttle : 0)"
+unit = "1"
+description = "Throttle in use"
+
+[[model.signals]]
+name = "brake_cmd"
+expr = "V(cruise_on) > 0.5 ? uramp(0 - V(pilot)) : (braking ? brake : 0)"
+unit = "1"
+description = "Brake in use"
+
+[[model.signals]]
+name = "p_charge_max"
+expr = "V(regen_on) * limit((v_bus_regen_max - v_bus) / v_regen_taper, 0, 1) * (i_bus_charge_max + i_quiescent) * uramp(v_bus) / eta_conv"
+unit = "W"
+description = "Highest power from the motor into the converter"
+
+# The smaller solution of (v_emf - r_motor * i) * i = p_charge_max, at most 0.4 * v_emf / r_motor. That gives 96 % of the
+# highest power; up to 0.5 the slope of the root would have no limit.
+[[model.signals]]
+name = "i_regen_limit"
+expr = "min(i_regen_max, V(regen_on) * abs(v_emf) / (2 * r_motor) * (1 - sqrt(1 - min(4 * r_motor * p_charge_max / max(v_emf^2, 1e-6), 0.96))))"
+unit = "A"
+description = "Highest motor current that brakes now"
+
+[[model.signals]]
+name = "i_brake_wanted"
+expr = "brake_cmd * a_brake_max * vehicle_mass * wheel_diameter / 2 / k_e"
+unit = "A"
+description = "Motor current for the whole braking force"
+
+[[model.signals]]
+name = "i_throttle"
+expr = "limit((throttle_cmd * v_bus - v_emf) / r_motor, 0 - i_motor_max, i_motor_max)"
+unit = "A"
+description = "Motor current of the throttle before the limits of braking"
+
+[[model.signals]]
+name = "i_against"
+expr = "plugging && !fast ? i_motor_max : (V(cruise_on) > 0.5 && direction > 0 ? 0 : i_regen_limit)"
+unit = "A"
+description = "Highest current of the throttle against the motion"
+
+[[model.signals]]
+name = "i_drive"
+expr = "direction > 0 ? max(i_throttle, 0 - i_against) : (direction < 0 ? min(i_throttle, i_against) : i_throttle)"
+unit = "A"
+description = "Motor current of the throttle"
+
+# braking and driving are slots of the state machine: a jump of the current must not lie inside of a time
+# step. V(pilot) is 0 without the speed controller; with it the current has no jump at 0.
+[[model.signals]]
+name = "i_ref"
+expr = "!bus_on ? 0 : (braking || V(pilot) < 0 ? 0 - direction * min(i_brake_wanted, i_regen_limit) : (driving || V(pilot) > 0 ? i_drive : 0))"
+unit = "A"
+description = "Motor current that the controller wants"
+
+[[model.signals]]
+name = "i_motor"
+expr = "V(current)"
+unit = "A"
+description = "Motor current, positive drives forward"
+
+[[model.signals]]
+name = "v_motor"
+expr = "v_emf + r_motor * i_ref"
+unit = "V"
+description = "Voltage at the motor; with the bridge off the back-EMF"
+
+[[model.signals]]
+name = "torque_motor"
+expr = "k_e * i_motor"
+unit = "N*m"
+description = "Torque of the motor"
+
+[[model.signals]]
+name = "p_motor"
+expr = "v_motor * i_motor"
+unit = "W"
+description = "Power from the converter into the motor, negative while recovering"
+
+[[model.signals]]
+name = "p_dc"
+expr = "p_motor > 0 ? p_motor / eta_conv : p_motor * eta_conv"
+unit = "W"
+description = "Power from the battery into the converter without its quiescent current"
+
+[[model.signals]]
+name = "f_push"
+expr = "(2 * torque_motor / wheel_diameter) - vehicle_mass * 9.80665 * grade / 100 / sqrt(1 + (grade / 100)^2)"
+unit = "N"
+description = "Force of motor and slope"
+
+[[model.signals]]
+name = "f_drag"
+expr = "0.5 * air_density * cd_a * speed_ms * abs(speed_ms)"
+unit = "N"
+description = "Drag"
+
+[[model.signals]]
+name = "f_roll"
+expr = "c_rr * vehicle_mass * 9.80665 / sqrt(1 + (grade / 100)^2)"
+unit = "N"
+description = "Rolling resistance, at standstill the highest"
+
+[[model.signals]]
+name = "f_brake_mech"
+expr = "uramp(brake_cmd * a_brake_max * vehicle_mass - uramp(0 - direction * 2 * torque_motor / wheel_diameter))"
+unit = "N"
+description = "Force of the mechanical brake, at standstill the highest"
+
+[[model.signals]]
+name = "f_hold"
+expr = "f_roll + f_brake_mech"
+unit = "N"
+description = "Force against the motion"
+
+[[model.signals]]
+name = "p_bus"
+expr = "v_bus * I(i_bus)"
+unit = "W"
+description = "Power from the battery, negative while feeding back"
+
+[[model.signals]]
+name = "p_regen"
+expr = "uramp(0 - p_bus)"
+unit = "W"
+description = "Power into the battery"
+
+[[model.signals]]
+name = "p_quiescent"
+expr = "bus_on ? i_quiescent * v_bus : 0"
+unit = "W"
+description = "Power of the controller electronics"
+
+[[model.signals]]
+name = "p_loss_conv"
+expr = "(bus_on ? p_dc : 0) - p_motor"
+unit = "W"
+description = "Loss of the converter"
+
+[[model.signals]]
+name = "p_loss_cu"
+expr = "r_motor * i_motor^2"
+unit = "W"
+description = "Loss in the winding"
+
+[[model.signals]]
+name = "p_mech_wheel"
+expr = "torque_motor * speed"
+unit = "W"
+description = "Power of the motor at the wheel, negative while it brakes"
+
+[[model.signals]]
+name = "p_brake_mech"
+expr = "f_brake_mech * abs(speed_ms)"
+unit = "W"
+description = "Heat of the mechanical brake"
+
+[[model.signals]]
+name = "p_roll"
+expr = "f_roll * abs(speed_ms)"
+unit = "W"
+description = "Loss of the rolling resistance"
+
+[[model.signals]]
+name = "p_drag"
+expr = "f_drag * speed_ms"
+unit = "W"
+description = "Loss of the drag"
+
+[[model.signals]]
+name = "e_regen_wh"
+expr = "V(fed) * 1e9 / 3600"
+unit = "1"
+description = "Energy into the battery since time 0 in Wh"
+
+[[model.signals]]
+name = "e_used_wh"
+expr = "V(used) * 1e9 / 3600"
+unit = "1"
+description = "Energy out of the battery since time 0 in Wh, without the recovered one"
+
+[[model.signals]]
+name = "kinetic_energy_j"
+expr = "0.5 * vehicle_mass * speed_ms^2"
+unit = "J"
+description = "Kinetic energy of the vehicle"
+
+[[model.signals]]
+name = "regen_excess"
+expr = "V(regen_on) * abs(direction) * (braking || V(pilot) < 0 ? i_brake_wanted : ((driving || V(pilot) > 0) && !plugging ? uramp(0 - direction * i_throttle) : 0)) - i_regen_limit"
+unit = "A"
+description = "Current that should brake, minus its limit"
+
+[model.state_machine]
+initial = "start"
+
+# regen_active and regen_limited are set at the time steps: an input would search for the exact time, and near a flat maximum
+# that takes thousands of steps.
+[[model.state_machine.variables]]
+name = "bus_on"
+init = 0
+description = "1 while the controller works"
+
+[[model.state_machine.variables]]
+name = "t_off"
+init = -1000
+description = "Time at which the controller went off last"
+
+[[model.state_machine.variables]]
+name = "regen_active"
+init = 0
+description = "1 while the motor feeds more than 50 mW into the converter, back to 0 below 10 mW"
+
+[[model.state_machine.variables]]
+name = "regen_limited"
+init = 0
+description = "1 while a limit cuts the current that brakes by more than 20 mA; 0 without the feature regeneration"
+
+[[model.state_machine.inputs]]
+name = "bus_ok"
+expr = "v_bus"
+high = "1.05 V"
+low = "1 V"
+
+[[model.state_machine.inputs]]
+name = "fast"
+expr = "abs(v_emf)"
+high = "{r_motor * i_motor_max}"
+low = "{0.95 * r_motor * i_motor_max}"
+
+# Dead zone of both levers: less than 0.1 % counts as released.
+[[model.state_machine.inputs]]
+name = "braking"
+expr = "V(cruise_on) > 0.5 ? 0 : brake"
+high = 1e-3
+low = 5e-4
+
+[[model.state_machine.inputs]]
+name = "driving"
+expr = "V(cruise_on) > 0.5 ? 0 : abs(throttle)"
+high = 1e-3
+low = 5e-4
+
+# Throttle against the motion.
+[[model.state_machine.inputs]]
+name = "plugging"
+expr = "0 - direction * (V(cruise_on) > 0.5 ? V(pilot) : throttle)"
+high = 2e-4
+low = 1e-4
+
+[[model.state_machine.inputs]]
+name = "end_forward"
+expr = "0 - speed_ms"
+high = 0
+low = -1e-6
+
+[[model.state_machine.inputs]]
+name = "end_backward"
+expr = "speed_ms"
+high = 0
+low = -1e-6
+
+# Force above the one that holds the vehicle. Constant while it moves: crossings without an
+# effect would only cost time steps.
+[[model.state_machine.inputs]]
+name = "push_forward"
+expr = "in_state(stopped) ? f_push - f_hold : 0 - 1"
+high = 1e-6
+low = 0
+
+[[model.state_machine.inputs]]
+name = "push_backward"
+expr = "in_state(stopped) ? 0 - f_push - f_hold : 0 - 1"
+high = 1e-6
+low = 0
+
+[[model.state_machine.states]]
+name = "start"
+on_enter = ["bus_on = bus_ok"]
+
+[[model.state_machine.states]]
+name = "stopped"
+on_enter = ["regen_active = 0", "regen_limited = 0"]
+
+[[model.state_machine.states]]
+name = "forward"
+
+[[model.state_machine.states]]
+name = "backward"
+
+[[model.state_machine.transitions]]
+from = "start"
+to = "forward"
+when = "v_init_kmh > 0"
+
+[[model.state_machine.transitions]]
+from = "start"
+to = "stopped"
+when = "v_init_kmh <= 0"
+
+# Not before standstill is reached, so there is no loop without time.
+[[model.state_machine.transitions]]
+from = "stopped"
+to = "forward"
+when = "push_forward && speed_ms > 0 - 1e-7"
+
+[[model.state_machine.transitions]]
+from = "stopped"
+to = "backward"
+when = "push_backward && speed_ms < 1e-7"
+
+[[model.state_machine.transitions]]
+from = "forward"
+to = "stopped"
+on = "rising(end_forward)"
+
+[[model.state_machine.transitions]]
+from = "backward"
+to = "stopped"
+on = "rising(end_backward)"
+
+# No edge when the vehicle turns before the inputs above went to 0.
+[[model.state_machine.transitions]]
+from = "forward"
+to = "stopped"
+when = "speed_ms < 0 - 1e-6"
+
+[[model.state_machine.transitions]]
+from = "backward"
+to = "stopped"
+when = "speed_ms > 1e-6"
+
+[[model.state_machine.transitions]]
+from = "stopped"
+to = "stopped"
+when = "bus_on != (bus_ok && (bus_on || time - t_off >= t_restart))"
+actions = ["t_off = bus_on && !bus_ok ? time : t_off", "bus_on = bus_ok && (bus_on || time - t_off >= t_restart)"]
+
+[[model.state_machine.transitions]]
+from = "forward"
+to = "forward"
+when = "bus_on != (bus_ok && (bus_on || time - t_off >= t_restart)) || regen_active != (0 - p_motor > (regen_active > 0 ? 0.01 : 0.05)) || regen_limited != (regen_excess > (regen_limited > 0 ? 0 : 0.02))"
+actions = ["t_off = bus_on && !bus_ok ? time : t_off", "bus_on = bus_ok && (bus_on || time - t_off >= t_restart)", "regen_active = 0 - p_motor > (regen_active > 0 ? 0.01 : 0.05)", "regen_limited = regen_excess > (regen_limited > 0 ? 0 : 0.02)"]
+
+[[model.state_machine.transitions]]
+from = "backward"
+to = "backward"
+when = "bus_on != (bus_ok && (bus_on || time - t_off >= t_restart)) || regen_active != (0 - p_motor > (regen_active > 0 ? 0.01 : 0.05)) || regen_limited != (regen_excess > (regen_limited > 0 ? 0 : 0.02))"
+actions = ["t_off = bus_on && !bus_ok ? time : t_off", "bus_on = bus_ok && (bus_on || time - t_off >= t_restart)", "regen_active = 0 - p_motor > (regen_active > 0 ? 0.01 : 0.05)", "regen_limited = regen_excess > (regen_limited > 0 ? 0 : 0.02)"]
+
+[[tests]]
+name = "driving_at_18_km_h"
+description = """
+v_emf = 0.6 * 40 rad/s = 24 V, throttle 0.7 * 36 V = 25.2 V: i = 1.2 V / 0.2 Ohm = 6 A,
+i_bus = 25.2 V * 6 A / 36 V / 0.97 + 20 mA"""
+analysis = "op"
+params = { v_init_kmh = 18 }
+stim = { throttle = "constant 0.7" }
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["bus_p", "bus_n"]
+source = "voltage"
+waveform = "dc"
+value = "36 V"
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["bus_n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(bus_p)"
+value = "4.3499 A"
+rel_tol = 1e-4
+
+[[tests]]
+name = "braking_at_18_km_h"
+description = """
+brake 0.048: 12 N, i = 12 N * 0.125 m / 0.6 = 2.5 A, i_bus = -(24 V - 0.5 V) * 2.5 A / 36 V * 0.97 + 20 mA"""
+analysis = "op"
+params = { v_init_kmh = 18 }
+stim = { brake = "constant 0.048" }
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["bus_p", "bus_n"]
+source = "voltage"
+waveform = "dc"
+value = "36 V"
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["bus_n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(bus_p)"
+value = "-1.56299 A"
+rel_tol = 1e-4
+
+[[tests]]
+name = "charging_limit"
+description = """
+brake 1 wants 52 A: the limit of 8 A into the battery counts"""
+analysis = "op"
+params = { v_init_kmh = 18 }
+stim = { brake = "constant 1" }
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["bus_p", "bus_n"]
+source = "voltage"
+waveform = "dc"
+value = "36 V"
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["bus_n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(bus_p)"
+value = "-8 A"
+rel_tol = 1e-4
