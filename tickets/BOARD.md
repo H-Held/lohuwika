@@ -45,7 +45,6 @@ counts.
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
 | 110 | [Layout check: stray field of inductors into nearby traces](110-layout-inductor-stray-field/rd.md) | blocked | expert | - | dev | 085 (109 done) |
-| 112 | [Monte Carlo live: results and statistics as a stream while the runs go](112-monte-carlo-live-stream/rd.md) | in-progress | hard | dennisclaude1 | dev | none (063 done) |
 | 113 | [Live analysis while placing: layout checks and Monte Carlo rerun on every board change](113-live-placement-analysis/rd.md) | blocked | expert | - | dev | 112, 034, 035, 085 |
 | 114 | [MCP tool: create a new part (library, symbol, footprint, manufacturer reference layout)](114-mcp-create-part/rd.md) | blocked | hard | - | dev | 021, 101 |
 | 156 | [Co-simulation: endpoint that answers a late UART byte](156-cosim-late-uart-byte-answered/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
@@ -160,6 +159,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 078 done 2026-12-22: `laplace=` with one delay factor, E1120 to E1124; docs/api/laplace.md.
 - 098 done 2026-12-22: `generic_power_monitor_20bit`, `[registers]`, E0358; docs/api/power-monitor.md. 099 can start.
 - 105 done 2026-12-22: `lohuwika emi`, `generic_lisn_50uh`, `generic_lisn_5uh`, E1350 to E1355; docs/api/emi.md.
+- 112 done 2026-12-22: `run --live`, E1410 to E1412; docs/api/live.md. studio#022 and eda#007 can use it.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).

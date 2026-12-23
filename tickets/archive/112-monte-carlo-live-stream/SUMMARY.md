@@ -1,10 +1,11 @@
-# 112 - Progress
-
-- State: done, waits for the full run and the merge
+# 112 - Summary
 
 - Result: `lohuwika run --live stdout|file:<path>|tcp:127.0.0.1:<port>` writes one JSON line per
-  finished run of `--mc` or `.step` and running statistics. Docs: [live.md](../../docs/api/live.md).
+  finished run of `--mc` or `.step` and running statistics. Docs: [live.md](../../../docs/api/live.md).
+- Merged into: dev
 - Version impact: Y
+- Last complete progress: `tickets/112-monte-carlo-live-stream/PROGRESS.md` on the ticket branch, the
+  commit before the archive commit
 
 ## Decisions
 
@@ -27,6 +28,7 @@
 | `cargo test --release -p lohuwika-cli --test live` (C1 to C15) | 9 passed; 0 failed |
 | `cargo test --release -p lohuwika-cli --lib` | 82 passed; 0 failed |
 | C7 by hand: 20 000 runs with 60 values, reader that never reads, 3 pairs | 6.68, 6.61, 6.63 s against 6.22, 6.53, 6.53 s without a reader: median +1.5 % |
+| full local run after the merge of `dev`, without 4 browser tests (no Chromium here, CI runs them) | 2386 passed 0 failed 16 ignored (batch of 098 105 112) |
 
 ## Test changes
 

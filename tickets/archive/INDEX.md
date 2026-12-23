@@ -183,3 +183,4 @@
 | 078 | Laplace sources (`laplace=` for E and G) | done | 2026-12-23 | dev | [SUMMARY](078-laplace-source/SUMMARY.md) |
 | 098 | Power monitor core (INA228, INA229): ADC, registers, energy and charge | done | 2026-12-23 | dev | [SUMMARY](098-ina228-power-monitor-i2c/SUMMARY.md) |
 | 105 | Conducted emissions: LISN, receiver detectors, limit lines | done | 2026-12-23 | dev | [SUMMARY](105-conducted-emissions/SUMMARY.md) |
+| 112 | Monte Carlo live: results and statistics as a stream while the runs go | done | 2026-12-23 | dev | [SUMMARY](112-monte-carlo-live-stream/SUMMARY.md) |
