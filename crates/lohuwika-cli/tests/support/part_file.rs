@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+// Copyright 2026 The LoHuWiKa Authors
+//! Helpers for tests of one shipped part: runs with the library of the repository, and the
+//! parameters, drives and signals of the part file.
+
+#![allow(dead_code)]
+
+use std::fs;
+use std::path::Path;
+
+use lohuwika_libformat::toml::{parse, Node, Table as Toml};
+use lohuwika_libformat::units::{parse_quantity, QuantityError};
+use serde_json::Value;
+
+use super::support::{cli, Run, Scratch, Table, ROOT};
+
+/// Run a netlist with the shipped library; paths in the messages are `t.cir` and `library`.
+pub fn run(body: &str) -> Run {
+    let library = format!("{ROOT}/library");
+    let mut s = Scratch::new();
+    let path = s.write("t.cir", &format!("test\n{body}\n.end\n"));
+    let mut r = cli(&["run", "--library", &library, &path]);
+    let shown = r.err.replace(&path, "t.cir").replace('\\', "/");
+    r.err = shown.replace(&library.replace('\\', "/"), "library");
+    r
+}
+
+/// Table of a run without any message.
+pub fn table(body: &str) -> Table {
+    let r = run(body);
+    assert_eq!((r.code, r.err.as_str()), (0, ""), "{body}");
+    Table::parse(&r.out)
+}
+
+/// The only message of a run that stops: `t.cir:<line>:1: <text>`.
+pub fn refused(body: &str, line: usize, text: &str) {
+    let r = run(body);
+    assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
+    assert_eq!(r.err, format!("t.cir:{line}:1: {text}\n"));
+}
+
+/// `got` is `want` within `relative` of `want`.
+pub fn close(got: f64, want: f64, relative: f64) {
+    let limit = relative * want.abs();
+    assert!((got - want).abs() <= limit, "{got}, not {want}");
+}
+
+/// Every value of the table is finite.
+pub fn finite(t: &Table) {
+    for (name, values) in &t.cols {
+        assert!(!values.is_empty(), "{name}: no row");
+        assert!(values.iter().all(|v| v.is_finite()), "{name}: not finite");
+    }
+}
+
+/// Parameter or drive of a part file.
+pub struct Quantity {
+    pub name: String,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub feature: Option<String>,
+}
+
+/// Tables of a part file.
+pub struct PartFile {
+    root: Toml,
+}
+
+fn text(t: &Toml, key: &str) -> Option<String> {
+    t.get(key).and_then(Node::as_str).map(str::to_owned)
+}
+
+fn number(t: &Toml, key: &str) -> Option<f64> {
+    let node = t.get(key)?;
+    node.as_f64().or_else(|| {
+        let q = parse_quantity(node.as_str()?);
+        (q.kind() == QuantityError::None).then_some(q.q.value)
+    })
+}
+
+impl PartFile {
+    /// Part file below `library/parts`.
+    pub fn read(name: &str) -> Self {
+        let path = Path::new(ROOT).join("library/parts").join(name);
+        let content = fs::read_to_string(path).expect("part file");
+        Self {
+            root: parse(&content).expect("TOML"),
+        }
+    }
+
+    fn tables(&self, root: Option<&Toml>, key: &str) -> Vec<Quantity> {
+        let entries = root.and_then(|r| r.get(key)).and_then(Node::as_array);
+        let entries = entries.unwrap_or(&[]).iter().filter_map(Node::as_table);
+        entries
+            .map(|t| Quantity {
+                name: text(t, "name").expect("name"),
+                min: number(t, "min"),
+                max: number(t, "max"),
+                feature: text(t, "feature"),
+            })
+            .collect()
+    }
+
+    pub fn parameters(&self) -> Vec<Quantity> {
+        self.tables(Some(&self.root), "parameters")
+    }
+
+    pub fn drives(&self) -> Vec<Quantity> {
+        self.tables(Some(&self.root), "drives")
+    }
+
+    /// Names of the signals and drives: the columns `s(<instance>.<name>)`.
+    pub fn columns(&self) -> Vec<String> {
+        let model = self.root.get("model").and_then(Node::as_table);
+        let signals = self.tables(model, "signals");
+        let all = signals.into_iter().chain(self.drives());
+        all.map(|q| q.name).collect()
+    }
+
+    /// Run `body(<parameter setting with the switch of its feature>, <.stim line>)` with every
+    /// parameter and every drive at its `min` and at its `max`. Returns the number of runs.
+    pub fn at_every_limit(&self, body: impl Fn(&str, &str) -> String) -> usize {
+        let mut runs = 0;
+        for p in self.parameters() {
+            let feature = p.feature.map(|f| format!(" +{f}")).unwrap_or_default();
+            for v in [p.min, p.max].into_iter().flatten() {
+                finite(&table(&body(&format!("{}={v:e}{feature}", p.name), "")));
+                runs += 1;
+            }
+        }
+        for d in self.drives() {
+            for v in [d.min, d.max].into_iter().flatten() {
+                let stim = format!(".stim X1 {} constant {v:e}", d.name);
+                finite(&table(&body("", &stim)));
+                runs += 1;
+            }
+        }
+        runs
+    }
+}
+
+/// Results of the reference script in `tests/data/<name>/reference.json`.
+pub fn reference(name: &str) -> Value {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data");
+    let path = Path::new(dir).join(name).join("reference.json");
+    let content = fs::read_to_string(path).expect("reference.json");
+    serde_json::from_str(&content).expect("JSON")
+}
+
+/// Number at the JSON pointer `at`.
+pub fn value(v: &Value, at: &str) -> f64 {
+    let found = v.pointer(at).and_then(Value::as_f64);
+    found.unwrap_or_else(|| panic!("no number {at}"))
+}
