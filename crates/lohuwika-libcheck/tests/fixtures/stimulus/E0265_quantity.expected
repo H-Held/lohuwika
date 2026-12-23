@@ -1,0 +1,5 @@
+stimulus: pwl file=data/quantity.csv
+code: E0265
+message: drive 'x' needs unit V, pwl gives W/m2
+file: part.toml
+line: 48

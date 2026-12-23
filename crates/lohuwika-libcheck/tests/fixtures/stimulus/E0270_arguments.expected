@@ -1,0 +1,5 @@
+stimulus: constant 1 2
+code: E0270
+message: constant: 2 values given; expected constant <v>
+file: part.toml
+line: 48

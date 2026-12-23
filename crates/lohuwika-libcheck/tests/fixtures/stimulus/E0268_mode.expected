@@ -1,0 +1,5 @@
+stimulus: wobble
+code: E0268
+message: unknown stimulus mode 'wobble'
+file: part.toml
+line: 48

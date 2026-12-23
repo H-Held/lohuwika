@@ -53,7 +53,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika --version` | `cli/version::c3_plain_version_unchanged` | `cli/version::c4_other_arguments_after_version_are_usage_errors` |
 | `lohuwika --help` | `cli/cli::usage_errors_and_help` | `cli/docs_commands::c5_options_exist_in_help` |
 | `lohuwika-libcheck check` | `libcheck/cli::check_valid_file_has_no_diagnostics` | `libcheck/cli::check_missing_path_reports_e0002` |
-| `lohuwika-libcheck explain` | `libcheck/cli::explain_known_code_prints_long_text` | `libcheck/cli::explain_unknown_code_is_usage_error` |
+| `lohuwika-libcheck explain` | `libcheck/cli::explain_known_code_prints_long_text` `libcheck/stimulus_codes::explain_knows_the_codes` | `libcheck/cli::explain_unknown_code_is_usage_error` |
 | `lohuwika-libcheck codes` | `libcheck/cli::codes_json_lists_all_codes` | `libcheck/cli::codes_unknown_format_is_usage_error` |
 | `lohuwika-libcheck merge` | `libcheck/cli::merge_override_writes_library_and_report` | `libcheck/ctest::merge_conflict_is_error` |
 | `lohuwika-libcheck selftest` | `libcheck/ctest::selftest_passes` | `libcheck/cli::unknown_command_suggests_a_command` |
@@ -347,20 +347,20 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0211 | `cli/library_parts::part_in_part` `cli/noise_sources::the_shipped_burst_source_keeps_rate_and_duty` | `cli/library_parts::value_the_engine_rejects` `cli/noise_sources::the_shipped_burst_source_refuses_a_long_edge` |
 | E0232 | `cli/noise_sources::lib230_c10_same_seed_same_bytes` | `cli/noise_sources::lib230_c12_seed_is_required` |
 | E0234 | `cli/state_machines::lib229_c05_busy_after_an_edge` | `cli/state_machines::lib229_c17_two_states_that_switch_each_other` |
-| E0260 | `cli/stimulus::lib012_c06_measurement` | `cli/stimulus::lib012_c22_to_c26_broken_measurements` |
-| E0261 | `libformat/measurement::lib012_c21_units_become_si` | `libformat/measurement::lib012_c23_unknown_unit` |
-| E0262 | `cli/stimulus::lib012_c06_measurement` | `libformat/measurement::lib012_c24_number_of_fields` |
-| E0263 | `cli/stimulus::lib012_c06_measurement` | `libformat/measurement::lib012_c25_finite_numbers_only` |
-| E0264 | `cli/stimulus::lib012_c06_measurement` | `cli/stimulus::lib012_c26_missing_files` |
-| E0265 | `cli/stimulus::lib012_c20_wind` | `cli/stimulus::lib012_c19_unit_of_a_profile` |
-| E0266 | `cli/stimulus::lib012_c09_random` | `cli/stimulus::lib012_c10_random_without_seed` |
-| E0267 | `cli/stimulus::lib012_c03_constant` | `cli/stimulus::lib012_c12_unknown_drive` |
-| E0268 | `cli/stimulus::lib012_c07_sine` | `cli/stimulus::lib012_c11_unknown_mode` |
-| E0269 | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::lib012_c13_steps_in_wrong_order` |
-| E0270 | `cli/stimulus::lib012_c05_ramp` | `cli/stimulus::malformed_lines_are_refused` |
-| E0271 | `cli/stimulus::case_parameters_and_subcircuits` | `cli/stimulus::malformed_lines_are_refused` |
-| E0272 | `cli/stimulus::lib012_c30_files_are_only_read` | `cli/stimulus::malformed_lines_are_refused` |
-| E0273 | `libformat/measurement::choice_of_a_column` | `libformat/measurement::header_problems_have_their_own_error` |
+| E0260 | `cli/stimulus::lib012_c06_measurement` | `cli/stimulus::lib012_c22_to_c26_broken_measurements` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0261 | `libformat/measurement::lib012_c21_units_become_si` | `libformat/measurement::lib012_c23_unknown_unit` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0262 | `cli/stimulus::lib012_c06_measurement` | `libformat/measurement::lib012_c24_number_of_fields` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0263 | `cli/stimulus::lib012_c06_measurement` | `libformat/measurement::lib012_c25_finite_numbers_only` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0264 | `cli/stimulus::lib012_c06_measurement` | `cli/stimulus::lib012_c26_missing_files` `cli/stimulus_codes::every_fixture_gives_its_message` |
+| E0265 | `cli/stimulus::lib012_c20_wind` | `cli/stimulus::lib012_c19_unit_of_a_profile` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0266 | `cli/stimulus::lib012_c09_random` | `cli/stimulus::lib012_c10_random_without_seed` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0267 | `cli/stimulus::lib012_c03_constant` | `cli/stimulus::lib012_c12_unknown_drive` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0268 | `cli/stimulus::lib012_c07_sine` | `cli/stimulus::lib012_c11_unknown_mode` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0269 | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::lib012_c13_steps_in_wrong_order` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0270 | `cli/stimulus::lib012_c05_ramp` | `cli/stimulus::malformed_lines_are_refused` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0271 | `cli/stimulus::case_parameters_and_subcircuits` | `cli/stimulus::malformed_lines_are_refused` `cli/stimulus_codes::every_fixture_gives_its_message` |
+| E0272 | `cli/stimulus::lib012_c30_files_are_only_read` | `cli/stimulus::malformed_lines_are_refused` `cli/stimulus_codes::every_fixture_gives_its_message` |
+| E0273 | `libformat/measurement::choice_of_a_column` | `libformat/measurement::header_problems_have_their_own_error` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
 | E0320 | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |
 | E0321 | `cli/steady::steady018_c10_slow_drift_needs_a_strict_tolerance` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
 | E0340 | `cli/progress::prog019_c04_none_and_no_option_write_nothing` | `cli/progress::prog019_c02_unknown_mode_is_e0340` |

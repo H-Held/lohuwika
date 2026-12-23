@@ -1,0 +1,5 @@
+stimulus: pwl file=data/order.csv
+code: E0260
+message: measurement 'data/order.csv': time not strictly increasing at row 3
+file: data/order.csv
+line: 4

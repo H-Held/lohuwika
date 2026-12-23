@@ -458,6 +458,9 @@ values in the unit of the drive.
 
 - The corners of `steps`, `ramp` and `pwl` are time steps of the solver. A step takes at most 1 ns
   (above 100 s: 1e-11 of the time) and ends at its time.
+- Errors: the file is missing [E0264], another quantity than the drive [E0265], `random` without seed
+  [E0266], unknown drive [E0267], unknown mode [E0268], times that do not increase [E0269], wrong
+  arguments [E0270], unknown instance [E0271], two lines for one drive [E0272]; files: section 19.
 - Files of `pwl` and `profile` need a column of the same quantity as the drive; the unit is converted.
 - A profile is a measurement file with the lines `# SPDX-License-Identifier:` and `# Source:`. The same
   name in two of the given libraries is an error. `lohuwika-libcheck merge` does not copy profiles.

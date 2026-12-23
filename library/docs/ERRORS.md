@@ -71,6 +71,20 @@ all codes for programs.
 | [W0124](errors/W0124.md) | warning | identical part defined twice |
 | [E0125](errors/E0125.md) | error | invalid override |
 | [E0126](errors/E0126.md) | error | dependency cycle |
+| [E0260](errors/E0260.md) | error | time does not increase |
+| [E0261](errors/E0261.md) | error | unknown unit in a measurement file |
+| [E0262](errors/E0262.md) | error | row with a wrong number of fields |
+| [E0263](errors/E0263.md) | error | value is no finite number |
+| [E0264](errors/E0264.md) | error | measurement file not found |
+| [E0265](errors/E0265.md) | error | unit does not fit the drive |
+| [E0266](errors/E0266.md) | error | random stimulus without seed |
+| [E0267](errors/E0267.md) | error | unknown drive |
+| [E0268](errors/E0268.md) | error | unknown stimulus mode |
+| [E0269](errors/E0269.md) | error | times of a stimulus do not increase |
+| [E0270](errors/E0270.md) | error | wrong arguments of a stimulus |
+| [E0271](errors/E0271.md) | error | stimulus for an unknown instance |
+| [E0272](errors/E0272.md) | error | two stimuli for one drive |
+| [E0273](errors/E0273.md) | error | malformed measurement file |
 | [E1370](errors/E1370.md) | error | inductance rises with current |
 | [E1371](errors/E1371.md) | error | coupling factor out of range |
 | [E1372](errors/E1372.md) | error | spiral outer diameter not above inner |
@@ -82,8 +96,10 @@ versions; E0020-E0022 provenance and licence; E0030-E0035 units and values;
 E0040-E0042 pins and nodes; E0050 parameters; E0060-E0061 features;
 E0070-E0075 elements and part references; E0080-W0083 expressions;
 E0090-W0096 data files; E0100-E0103 state machines; W0110-E0113 reference
-tests; W0120-E0126 libraries and merging; E1370-E1372 inductor data
-(`[inductor]`, LoHuWiKa#109); E1471-E1472 limits (`[[limits]]`, LoHuWiKa#177).
+tests; W0120-E0126 libraries and merging; E0260-E0273 stimuli and
+measurement files (`stim`, `.stim`, LoHuWiKa#012; E0264, E0271 and E0272 come
+only from `lohuwika`); E1370-E1372 inductor data (`[inductor]`, LoHuWiKa#109);
+E1471-E1472 limits (`[[limits]]`, LoHuWiKa#177).
 
 ## Adding a code
 
@@ -93,4 +109,7 @@ tests; W0120-E0126 libraries and merging; E1370-E1372 inductor data
    (the `selftest_passes` test of `lohuwika-libcheck` fails otherwise).
 3. Add a negative test `tests/invalid/<CODE>_<what>.toml` with a matching
    `.expected` file (the `every_code_has_negative_test` test fails otherwise).
+   Fixtures of E0260-E0273 are next to the tests of the programs:
+   `crates/lohuwika-libcheck/tests/fixtures/stimulus/` and
+   `crates/lohuwika-cli/tests/data/stimulus_codes/`.
 4. Add the row to this table and mention the code in SPEC.md.

@@ -348,6 +348,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika-libcheck explain` and `codes` know the codes of stimuli and measurement files, E0260 to E0273; before,
+  `explain E0267` said "unknown code" ([library/docs/ERRORS.md](library/docs/ERRORS.md), LoHuWiKa#296). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)
