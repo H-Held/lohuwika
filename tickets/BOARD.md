@@ -6,7 +6,7 @@ counts.
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
 | 013 | [Fit unknown part parameters to measurements (`lohuwika fit`)](013-parameter-fit/rd.md) | in-progress | expert | dennisclaude1 | dev | 012 |
-| 017 | [Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking](017-motor-generator-mode/rd.md) | ready | expert | - | dev | 014, 016, 235 |
+| 017 | [Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking](017-motor-generator-mode/rd.md) | in-progress | expert | dennisclaude1 | dev | 014, 016, 235 |
 | 021 | [lohuwika-mcp core: MCP server, KiCad connection, security, version check](021-kicad-mcp-core/rd.md) | ready | expert | - | dev | 020 (done) |
 | 022 | [MCP tools: edit the PCB](022-mcp-pcb-edit/rd.md) | blocked | hard | - | dev | 021 |
 | 023 | [MCP tools: images of schematic sheets and PCB areas](023-mcp-render/rd.md) | blocked | hard | - | dev | 021 |
