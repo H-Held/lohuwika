@@ -1,10 +1,10 @@
 # 291 - Bug: `lohuwika test` with a longer `run.stop` keeps the `.tran` stop for some sources
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/291-test-stop-after-tran-stop
 - Merge into: dev
