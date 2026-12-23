@@ -1,16 +1,13 @@
-# 233 - Progress
+# 233 - Summary
 
-Updated: 2026-12-23 06:29 UTC
+- Result: library part `generic_servo_hobby`: pulse width to angle, limited speed, stall, supply current.
+  Docs: [servo.md](../../../docs/parts/servo.md).
+- Merged into: dev
+- Version impact: Y
+- Last complete progress: `tickets/233-servo-hobby/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
-## State
-
-Done: part, tests, docs. Library part `generic_servo_hobby`. Docs: [servo.md](../../docs/parts/servo.md). Not committed.
-
-## Next step
-
-Review, full test run, merge.
-
-## Decisions and assumptions
+## Decisions
 
 | When | What | Why |
 |---|---|---|
@@ -27,11 +24,6 @@ Review, full test run, merge.
 | 2026-12-23 | `p_mech` and `p_loss` are additional signals | they state the power balance `p_supply = p_mech + p_loss` |
 | 2026-12-23 | `inertia` 1e-4 kg*m^2 and all other values are assumed | the ticket gives no number for `inertia`; no data sheet was used |
 
-## Rejected approaches
-
-- Pulse decoding in states of its own: `state` may only take 0 to 3 (C46). The edges are transitions of a state to itself.
-- Inertia in the normal motion: the ticket decides on a first-order model with limited speed.
-
 ## Tests
 
 | Command | Result (summary line) |
@@ -42,13 +34,13 @@ Review, full test run, merge.
 | `cargo test --release -p lohuwika-cli` for `library_parts`, `loads`, `stimulus`, `part_limits`, `state_machines`, `test_pairs`, `docs_commands`, `site`, `package`, `differential` | 173 passed; 0 failed; 2 ignored |
 | `cargo test --release -p lohuwika-libcheck -p lohuwika-libformat` | 320 passed; 0 failed; 2 ignored |
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check` | clean |
-| full local run after the merge of `dev` | not yet |
+| full local run after the merge of `dev` | 3098 passed 0 failed 17 ignored (batch of 233 237 288 101) |
 
 ## Test changes
 
 None.
 
-## Open problems
+## Not verified, open points
 
 - The solver error in the angle is that of `reltol`; the reference values are met within 0.01 deg.
 - C1 asks for 7 ids of 015; this ticket adds one of them.
