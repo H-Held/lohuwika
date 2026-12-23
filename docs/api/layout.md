@@ -71,7 +71,7 @@ Errors go to standard error, one line, exact text:
 | E0709 | `error E0709: baseline '<path>' belongs to board '<a>', not '<b>'; delete the file if the board was renamed` (`--save-baseline`, `--compare`) |
 | E0710 | `error E0710: loop '<name>' needs at least 3 pads` |
 | E0711 | `error E0711: signal '<s>' not in '<file>'` (`--sim`): `current_signal` is no column of the file |
-| E0712 | `error E0712: cannot read simulation result '<file>': <reason>` (`--sim`) |
+| E0712 | `error E0712: cannot read simulation result '<file>': <reason>` (`--sim`). For the column of a `current_signal` also `column '<c>' has no slope: it needs two rows at least 1 ps apart`, `line <n>, column '<c>': <value> is no finite number`, `column '<c>': the slope is too large for a number` |
 | E0720 | `error E0720: '<ref>' is not a two-pad part`: a capacitor of a `[[decoupling]]` entry, or a capacitor or the inductor of a `[[hot_loop]]`, has not exactly 2 copper pads |
 | E0721 | `error E0721: bad --assign value '<v>'; use CAP:IC` |
 | E0730 | `error E0730: current_a must be > 0 for net '<net>'` (config of `crossings`) |
@@ -684,7 +684,8 @@ lohuwika layout loops board.kicad_pcb --compare --sim result.csv    # after a ch
   calculation. Null when the loop is smaller than its track.
 - **`--sim`:** `max_di_dt` is the steepest slope of `current_signal` between two rows at least 1 ps apart.
   `score` is `L_nH * max_di_dt`, the estimated peak of the induced voltage. An ideal switch without
-  rise time gives a much too large slope.
+  rise time gives a much too large slope. A column without a slope (no row, one row, a value in it or in
+  `time` that is not finite) is E0712 (LoHuWiKa#307).
 
 `results` is a list, loops with a finding first, then the largest:
 
@@ -864,6 +865,8 @@ lohuwika layout stray board.kicad_pcb --victims FB,/SENSE --sim result.csv
 
 Warnings: `<ref>: no ripple_a and f_hz, and no current_signal with --sim; no induced voltage`,
 `<ref>: track '<net>' runs under the part; its voltage is only a rough value`,
+`<ref>: the part has an air gap but no <key>; the field of the gap is left out` (`gap_position`, `gap_width_mm` or
+`l_vs_current`; several with ` and no `; a gap of 0 is no gap, LoHuWiKa#307),
 `<ref>: no pads and no body_mm; skipped`, `zone without fill: its outline counts as copper`.
 
 `--compare` directions: `max_induced_uv`, `induced_uv` lower is better; all others `changed`.
@@ -871,7 +874,7 @@ Warnings: `<ref>: no ripple_a and f_hz, and no current_signal with --sim; no ind
 ### Model
 
 The peak voltage of a track is `|dI/dt| · |∫ A dl|` with the vector potential `A` of the inductor for 1 A.
-`dI/dt` is `π · f_hz · ripple_a` (sine), or the steepest slope of `current_signal`. Several inductors: the sum of
+`dI/dt` is `π · f_hz · ripple_a` (sine), or the steepest slope of `current_signal` (E0712 without one, as in `loops`). Several inductors: the sum of
 the amounts, as if all peaks came together. Assumptions:
 
 | Part | Model |

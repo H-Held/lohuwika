@@ -427,6 +427,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `.lohuwika-layout`. `--save-baseline` and `--compare` with the baseline of another board in the same folder stop with the
   new error E0709; before, the baseline was replaced or two different boards were compared without a message
   ([docs/api/layout.md](docs/api/layout.md#baseline---save-baseline---compare), LoHuWiKa#306). (Z)
+- `lohuwika layout stray`: `generic_inductor_coupled` 0.1.1 has `l_vs_current` (assumed round values), so the field of its air gap
+  counts; before, its voltage was about 100 times too small. A part with an air gap but without `gap_position`, `gap_width_mm`
+  or `l_vs_current` gives a warning that names the key. `stray` and `loops` with `--sim`: a current without a slope
+  (no row, one row, a value that is not finite) is E0712 with the column; before, the result was 0
+  ([docs/api/layout.md](docs/api/layout.md#tool-stray-stray-field-of-inductors-lohuwika110), LoHuWiKa#307). (Z)
 - `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
   before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
   without a question. A part from outside of its library gets the place `<library>/external/<part id>/`
