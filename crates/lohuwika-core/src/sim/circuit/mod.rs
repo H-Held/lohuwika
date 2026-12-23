@@ -75,7 +75,7 @@ pub use settings::{
 };
 pub use stepwise::{Snapshot, Transient};
 pub use table::{RowSink, Step, Streamed, Table};
-pub use transient::shooting::{CircuitCopies, ShootResult, ShootSettings};
+pub use transient::shooting::{CircuitCopies, FoundPeriod, ShootResult, ShootSettings, ShootStart};
 pub use waveform::{WavePoint, Waveform};
 
 /// Largest control count that gets an exact dual-number gradient; larger expressions keep
@@ -1916,9 +1916,40 @@ impl Circuit {
     /// # Errors
     /// `E0360` no convergence, `E0362` period not above 0, `E0363` no or no single periodic
     /// solution, `E0365` a part with a memory that is no state, `E0366` a source does not
-    /// repeat, `E0367` period after `stop` (`docs/api/shooting.md`); else as [`Circuit::run`].
+    /// repeat, `E0367` period after `stop`, `E0368` another pattern than at the start (`docs/api/shooting.md`); else as [`Circuit::run`].
     pub fn shoot(&self, settings: &Settings, shoot: &ShootSettings) -> Result<ShootResult> {
         transient::shooting::shoot(self, settings, shoot)
+    }
+
+    /// Period for [`Circuit::shoot`] when nobody knows it (LoHuWiKa#173): run `settings` until
+    /// the pattern of [`Settings::pattern`] is settled, and on to the next whole number of
+    /// periods. The run is on the general solver in normal mode. `warning` as in
+    /// [`Circuit::run_with_warning`].
+    ///
+    /// ```
+    /// use lohuwika_core::pattern::PatternSettings;
+    /// use lohuwika_core::sim::circuit::{Circuit, Settings, ShootSettings, Waveform};
+    /// let mut c = Circuit::new();
+    /// let square = Waveform {
+    ///     pulse: true, high: 1.0, rise: 1e-7, fall: 1e-7, on: 49.9e-6, period: 1e-4,
+    ///     ..Waveform::default()
+    /// };
+    /// c.voltage("in", "0", square, "").unwrap();
+    /// c.resistor("in", "out", 1e3).unwrap();
+    /// c.capacitor("out", "0", 1e-6).unwrap();
+    /// let pattern = PatternSettings { probe: Some("v(in)".into()), ..PatternSettings::default() };
+    /// let s = Settings { stop: 0.01, max_step: 1e-6, pattern: Some(pattern), ..Settings::default() };
+    /// let found = c.find_period(&s, &mut String::new()).unwrap();
+    /// assert_eq!((found.period_s, found.from_source), (1e-4, true));
+    /// let shoot = ShootSettings { start: Some(found.start), ..ShootSettings::new(found.period_s) };
+    /// assert!((c.shoot(&s, &shoot).unwrap().x0[0] - 0.4875).abs() < 1e-3);
+    /// ```
+    ///
+    /// # Errors
+    /// `E0320` no such signal, `E0364` no settled pattern before `settings.stop`, `E0365` a part
+    /// with a memory that shooting cannot set; else as [`Circuit::run`].
+    pub fn find_period(&self, settings: &Settings, warning: &mut String) -> Result<FoundPeriod> {
+        transient::shooting::auto::find_period(self, settings, warning)
     }
 
     /// DC operating point with the same code and values as the start of [`Circuit::run`]

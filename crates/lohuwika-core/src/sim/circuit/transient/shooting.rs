@@ -12,6 +12,8 @@
 //!
 //! The periods that share a grid run on several threads (LoHuWiKa#200): [`Pool`].
 
+pub(in crate::sim::circuit) mod auto;
+
 use std::cell::RefCell;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -22,6 +24,8 @@ use super::{
     Result, Rows, Run, RunState, Settings, SimResult, State, Term, NO_OPERATING_POINT,
 };
 
+pub use auto::{FoundPeriod, ShootStart};
+
 /// Shooting of [`Circuit::shoot`] and [`Settings::shoot`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShootSettings {
@@ -31,6 +35,9 @@ pub struct ShootSettings {
     pub max_iterations: usize,
     /// Largest `|x - Phi(x)|` relative to `|x|`, above 0. [`Settings::abs_tol`] is added.
     pub rel_tol: f64,
+    /// State to look from, of [`Circuit::find_period`] (LoHuWiKa#173); `None`: the start of the
+    /// run. The solution must then have the pattern found there.
+    pub start: Option<ShootStart>,
 }
 
 impl ShootSettings {
@@ -41,6 +48,7 @@ impl ShootSettings {
             period,
             max_iterations: 20,
             rel_tol: 1e-6,
+            start: None,
         }
     }
 }
@@ -618,8 +626,7 @@ impl<'a> Shooter<'a> {
     }
 
     /// Newton from the start of the run to the periodic solution, and the state there.
-    fn solve(&mut self, pool: &Pool, most: usize) -> Result<(ShootResult, State)> {
-        let start = self.run.state.clone();
+    fn solve(&mut self, pool: &Pool, start: State, most: usize) -> Result<(ShootResult, State)> {
         let mut p = self.free(pool, start).map_err(in_period)?;
         let mut matrix: Option<Matrix> = None;
         let mut residual = f64::INFINITY;
@@ -915,6 +922,7 @@ fn period_settings(cfg: &Settings, shoot: &ShootSettings) -> Result<Settings> {
 /// per state and one for the period itself.
 fn solve(
     shooter: &mut Shooter<'_>,
+    start: State,
     cfg: [&Settings; 2],
     shoot: &ShootSettings,
 ) -> Result<(ShootResult, State)> {
@@ -926,7 +934,7 @@ fn solve(
     };
     let threads = threads.min(useful);
     let Some(copies) = cfg[0].copies.as_ref().filter(|_| threads > 1) else {
-        return shooter.solve(&pool, shoot.max_iterations);
+        return shooter.solve(&pool, start, shoot.max_iterations);
     };
     let own = shooter.run.circuit().describe_json();
     let clean = shooter.clean.clone();
@@ -937,7 +945,7 @@ fn solve(
             // Without the thread the others do its work.
             let _ = std::thread::Builder::new().spawn_scoped(scope, work);
         }
-        shooter.solve(&pool, shoot.max_iterations)
+        shooter.solve(&pool, start, shoot.max_iterations)
     })
 }
 
@@ -981,7 +989,7 @@ fn find(
     cfg: &Settings,
     shoot: &ShootSettings,
     warning: &mut String,
-) -> Result<(ShootResult, State, Option<String>)> {
+) -> Result<(ShootResult, State, Vec<String>)> {
     check_memory(c)?;
     let stop = cfg.stop;
     let free = Settings {
@@ -998,7 +1006,10 @@ fn find(
     let times = RefCell::new(Grid::new());
     let mut sink = times_of(&times);
     let mut shooter = Shooter::new(c, [&free, &given], shoot, &times, &mut sink)?;
-    let start = shooter.run.state.clone();
+    let start = match &shoot.start {
+        Some(s) => s.state(&shooter.run.state)?,
+        None => shooter.run.state.clone(),
+    };
     let [odd, later] = shooter.sources(&start, stop);
     let what = odd.map(|source| {
         format!(
@@ -1006,21 +1017,29 @@ fn find(
             shoot.period
         )
     });
-    match (solve(&mut shooter, [&free, &given], shoot), what) {
+    match (solve(&mut shooter, start, [&free, &given], shoot), what) {
         (Ok(_), Some(what)) => invalid(format!("E0366: shooting: {what}")),
         (Err(e), Some(what)) => {
             warning.push_str(&format!("shooting: {what}"));
             Err(e)
         }
-        (Err(e), None) => Err(e),
+        (Err(e), None) => {
+            let doubt = shoot.start.as_ref().and_then(|s| s.doubt(shoot.period));
+            warning.push_str(&doubt.unwrap_or_default());
+            Err(e)
+        }
         (Ok((found, at)), None) => {
+            let multiple = match &shoot.start {
+                Some(start) => start.check(c, &free, &at, shoot.period)?,
+                None => None,
+            };
             let notice = later.map(|source| {
                 format!(
                     "shooting: source {source} changes after the second period; the run starts \
                      in the steady state before that"
                 )
             });
-            Ok((found, at, notice))
+            Ok((found, at, multiple.into_iter().chain(notice).collect()))
         }
     }
 }
@@ -1044,14 +1063,14 @@ pub(in crate::sim::circuit) fn run_rows(
     sink: &mut dyn FnMut(&[f64], Counts) -> bool,
 ) -> Result<SimResult> {
     let cfg = period_settings(cfg, shoot)?;
-    let (found, at, notice) = find(c, &cfg, shoot, warning)?;
+    let (found, at, notices) = find(c, &cfg, shoot, warning)?;
     let mut run = Run::start(c, &cfg)?;
     run.result.samples.clear();
     // It only was the first guess.
     let lines = run.result.warning.lines();
     let kept: Vec<&str> = lines.filter(|l| *l != NO_OPERATING_POINT).collect();
     run.result.warning = kept.join("\n");
-    run.result.notices.extend(notice);
+    run.result.notices.extend(notices);
     warning.clone_from(&run.result.warning);
     begin(&mut run, &at, 0.0);
     run.rows = Some(Rows {

@@ -201,7 +201,8 @@ Options of run:
   --steady-stop         end the run when settled
   --steady-extra-cycles <n>
                         with --steady-stop: n more cycles first (default: 0)
-  --shoot <seconds>     start in the periodic steady state with this period, without a
+  --shoot <seconds|auto>
+                        start in the periodic steady state with this period, without a
                         simulation of the start-up; time starts at 0, and the first line of
                         the CSV is a comment (docs/api/shooting.md)
   --shoot-iter <n>      with --shoot: at most n iterations (default: 20)
@@ -934,8 +935,13 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         }
     }
     if shoot.given() {
+        if shoot.auto() && !steady.given() {
+            let (code, text) = shoot_cmd::NO_PROBE;
+            let _ = writeln!(err, "{netlist}: error[{code}]: {text}");
+            return EXIT_INPUT;
+        }
         let given = [
-            (steady.given(), "--steady"),
+            (steady.given() && !shoot.auto(), "--steady"),
             (!cosim.config.is_empty(), "--cosim"),
             (!cosim.power.is_empty(), "--power"),
             (reuse.is_some(), "--reuse"),
@@ -1194,6 +1200,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 steady: pattern,
                 shoot: shooting,
                 jobs,
+                shoot_auto: shoot.auto(),
             },
             &cosim,
             &libraries,
@@ -1356,6 +1363,8 @@ struct Written {
     shoot: Option<ShootSettings>,
     /// `--jobs`, for `--shoot` (LoHuWiKa#200).
     jobs: Option<usize>,
+    /// `--shoot auto` (LoHuWiKa#173): the period comes from the pattern of `steady`.
+    shoot_auto: bool,
 }
 
 /// Columns of `--save` (or else `.save`) in the result table, time first and then in table
@@ -1529,7 +1538,8 @@ fn simulate(
     simulation.settings.shoot.clone_from(&written.shoot);
     if let Some(p) = &mut progress {
         let stop = simulation.transient.then_some(simulation.settings.stop);
-        let probe = written.steady.as_ref().map(|s| s.probe.as_deref());
+        let shown = written.steady.as_ref().filter(|_| !written.shoot_auto);
+        let probe = shown.map(|s| s.probe.as_deref());
         p.start(&simulation.circuit, stop, probe);
     }
     if let Some(p) = &mut simulation.settings.pattern {
@@ -1767,6 +1777,15 @@ fn simulate(
     timing.max_ram = simulation.settings.max_ram;
     let solver_only = cosim.config.is_empty() && power.is_empty() && simulation.transient;
     let mut want_cache = written.cache.unwrap_or(sidecar.cache) && simulation.transient;
+    // LoHuWiKa#173: the detection is a run of its own, before the shooting.
+    let mut probe = None;
+    if written.shoot_auto {
+        match shoot_cmd::find_period(&mut simulation, err) {
+            Ok(p) => probe = Some(p),
+            Err(e) => return simulation_failed(err, netlist, &e),
+        }
+    }
+    let steady = steady.filter(|_| probe.is_none());
     if want_cache && steady.is_some() {
         // A stored result has no report of the detection.
         let _ = writeln!(err, "cache: off for --steady");
@@ -2029,7 +2048,8 @@ fn simulate(
     let begin = Instant::now();
     let table = table.unwrap_or_else(|| Table::from_samples(&simulation.shown(&result)));
     let mut options = written.output.clone();
-    options.comment = result.shoot.as_deref().map(shoot_cmd::comment);
+    let found = result.shoot.as_deref();
+    options.comment = found.map(|f| shoot_cmd::comment(f, probe.as_deref()));
     if let Some(c) = chosen {
         options.window = c.window;
         options.save = table.kept().is_none().then_some(c.shown);

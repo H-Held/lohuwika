@@ -42,6 +42,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `lohuwika_libformat::measurement`, `lohuwika_libformat::stimulus`, `Interference::CutSine`, `noise::low_pass`,
   `ImportOptions::stop`, `Simulation::clamps`, `Simulation::stimulus_files`
   ([docs/api/library.md](docs/api/library.md#driving-quantities), LoHuWiKa#012). (Y)
+- `lohuwika run --shoot auto --steady <signal>`: the period comes from the pattern of a signal; the exact period of a
+  source is used when it fits. New errors E0361, E0364, E0368. New in the crates: `Circuit::find_period`,
+  `FoundPeriod`, `ShootStart`, `ShootSettings::start`
+  ([docs/api/shooting.md](docs/api/shooting.md#period-from-a-signal-auto), LoHuWiKa#173). (Y)
 - `lohuwika run --shoot <period>` starts a run in the periodic steady state, without a simulation of the
   start-up; options `--shoot-iter`, `--shoot-tol`. The first line of the CSV is then a comment, which `emi` and
   `layout loops --sim` skip. New errors E0360, E0362, E0363, E0365, E0366, E0367. New in the crates:
