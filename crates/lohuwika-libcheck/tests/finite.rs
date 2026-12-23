@@ -227,9 +227,11 @@ fn plain_numbers_must_be_finite() {
 fn curve_cells_must_be_finite() {
     let part = "curves_interpolation.toml";
     let csv = std::fs::read_to_string(library_dir().join("tests/valid/data/iv.csv")).expect("csv");
-    let last = csv.trim_end().lines().last().expect("a row");
+    // The last row with numbers: comment lines can follow.
+    let rows = (1..).zip(csv.lines());
+    let rows = rows.filter(|(_, l)| l.contains(',') && !l.starts_with('#'));
+    let (line, last) = rows.last().expect("a row");
     let (x, _) = last.split_once(',').expect("two cells");
-    let line = csv.trim_end().lines().count();
     for (n, (cell, text)) in [
         ("1e999", "`1e999` is too large"),
         ("-1e999", "`-1e999` is too large"),
