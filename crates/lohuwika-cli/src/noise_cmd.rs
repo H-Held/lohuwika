@@ -73,6 +73,7 @@ pub(crate) fn run(
         Ok(l) => l,
         Err(e) => return failure(e, err),
     };
+    crate::print_notices(err, "", &linear.notices());
     let mut file;
     let sink: Option<&mut dyn Write> = if what.choice.record == Record::None {
         None

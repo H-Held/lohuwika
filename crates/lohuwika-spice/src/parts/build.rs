@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use lohuwika_core::magnetics::{FerriteBead, InductorCurve};
 use lohuwika_core::sim::circuit::{
     BjtParams, Circuit, DiodeParams, I2cPins, MachineSlots, SpiPins, Terminal, Waveform,
 };
@@ -146,6 +147,21 @@ impl Builder<'_> {
                 if let Err(e) = self.circuit.couple(last[a], last[b], c.k) {
                     errors.push(reject(&plan.items[a], e.message()));
                 }
+            }
+            for c in &plan.curves {
+                let item = &plan.items[c.item];
+                let r = InductorCurve::new(&item.name, &c.points)
+                    .and_then(|curve| self.circuit.saturate(last[c.item], curve));
+                errors.extend(r.err().map(|e| reject(item, e.message())));
+            }
+            for b in &plan.beads {
+                let [l, r] = b.items;
+                let t = &b.tables;
+                // The frequency of `z_vs_current` has no effect on the values.
+                let hz = t.z_reference_frequency.unwrap_or(1.0);
+                let r = FerriteBead::new(&b.name, &t.z_vs_frequency, &t.z_vs_current, hz)
+                    .and_then(|t| self.circuit.ferrite_bead(last[l], last[r], t, b.nominal));
+                errors.extend(r.err().map(|e| reject(&plan.items[l], e.message())));
             }
         }
         for (k, m) in plan.machines.iter().enumerate() {

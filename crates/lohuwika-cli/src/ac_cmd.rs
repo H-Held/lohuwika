@@ -257,6 +257,7 @@ fn run_loop(
         shown: vec![0, 1],
         window: None,
     };
+    crate::print_notices(err, "", &linear.notices());
     let mut table = Table::new(what, kept);
     let solved = linear.loop_gain(probe.device, &ac.frequencies, &mut |hz, t| {
         table.row(hz, &[t], out);
@@ -300,6 +301,7 @@ pub(crate) fn run(
         Ok(l) => l,
         Err(e) => return failure(e, what.netlist, simulation, err),
     };
+    crate::print_notices(err, "", &linear.notices());
     let mut table = Table::new(what, kept);
     // Only the measurements need all points at once.
     let mut rows: Vec<Vec<Complex>> = Vec::new();

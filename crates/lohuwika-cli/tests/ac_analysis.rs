@@ -3,34 +3,16 @@
 //! LoHuWiKa#065: small-signal analysis `.ac` and `.meas ac`. C8 and C9 need a test model: unit
 //! tests of `ac_cmd`.
 
+#[path = "support/small_signal.rs"]
+mod small_signal;
 mod support;
 
 use lohuwika_math::complex::Complex;
+use small_signal::{refused, run, Table};
 use std::f64::consts::PI;
 use support::{cli, meas_row, meas_value, Run, Scratch, ROOT};
 
-/// Result by columns.
-struct Table {
-    names: Vec<String>,
-    rows: Vec<Vec<f64>>,
-}
-
 impl Table {
-    fn parse(csv: &str) -> Self {
-        let mut lines = csv.lines();
-        let head = lines.next().expect("header");
-        let row = |l: &str| l.split(',').map(|v| v.parse().expect("number")).collect();
-        Self {
-            names: head.split(',').map(str::to_owned).collect(),
-            rows: lines.map(row).collect(),
-        }
-    }
-
-    fn column(&self, name: &str) -> usize {
-        let k = self.names.iter().position(|n| n == name);
-        k.unwrap_or_else(|| panic!("no column {name} in {:?}", self.names))
-    }
-
     /// Value of `name` in the row of the frequency `hz`.
     fn at(&self, hz: f64, name: &str) -> f64 {
         let row = self.rows.iter().find(|r| (r[0] / hz - 1.0).abs() < 1e-9);
@@ -44,39 +26,11 @@ impl Table {
     }
 }
 
-/// `run` of `text` with the library of the repository and the options `more`; the file is
-/// called `t.cir` in the messages.
-fn run(text: &str, more: &[&str]) -> Run {
-    let mut s = Scratch::new();
-    let f = s.write("t.cir", text);
-    let library = format!("{ROOT}/library");
-    let mut args = vec!["run", f.as_str()];
-    if text.contains("generic_") && !more.contains(&"--library") {
-        args.extend(["--library", &library]);
-    }
-    args.extend(more);
-    let mut r = cli(&args);
-    r.err = r.err.replace(&f, "t.cir");
-    r
-}
-
 /// Exit code 0 and the table.
 fn table(text: &str, more: &[&str]) -> (Table, Run) {
     let r = run(text, more);
     assert_eq!(r.code, 0, "{}", r.err);
     (Table::parse(&r.out), r)
-}
-
-/// The exit code, exactly this message and no output.
-fn refused(text: &str, more: &[&str], code: i32, message: &str) {
-    let r = run(text, more);
-    let usage = "Run 'lohuwika --help' for usage.\n";
-    let err = r.err.replace(usage, "");
-    let line = format!("{message}\n");
-    assert_eq!(
-        (r.code, err.as_str(), r.out.as_str()),
-        (code, line.as_str(), "")
-    );
 }
 
 fn near(got: f64, want: f64, relative: f64) {

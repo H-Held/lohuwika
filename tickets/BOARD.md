@@ -13,7 +13,6 @@ counts.
 | 026 | [Live event stream for humans and AI, activity log (polling)](026-event-listener-log/rd.md) | blocked | hard | - | dev | 021 |
 | 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022, 026, 241 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021, eda#002 |
-| 031 | [Period cache](031-period-cache/rd.md) | in-progress | expert | dennisclaude1 | dev | 029 (done), 030, 018, 019 |
 | 037 | [PCB thermal: heat spread and electro-thermal coupling over time](037-pcb-thermal/rd.md) | in-progress | expert | dennisclaude1 | dev | 036 (done) |
 | 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | blocked | hard | - | dev | 229, 037 |
 | 039 | [Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade](039-fuse-cascade-scenario/rd.md) | blocked | expert | - | dev | 037, 038 |
@@ -46,9 +45,6 @@ counts.
 | 242 | [Read-only KiCad project import: schematic to netlist](242-kicad-project-import/rd.md) | ready | expert | - | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
-| 299 | [Bug: `--shoot` writes a wrong source current in the first row](299-shoot-first-row-source-current/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 316 | [Bug: `l_vs_current` and the bead tables of a part have no effect in a netlist](316-inductor-tables-no-effect/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 322 | [Cleanup after 281 to 066](322-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 323 | [Bug: `--reuse` is ignored without `.tran`; `fit --write-params` is refused only after the fit](323-reuse-and-write-params-checks/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 324 | [Bug: `lohuwika robust` ignores `.step` without a message](324-robust-ignores-step/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 325 | [Bug: silent wrong voltage behind diodes with a small `rs`; fixed steps stop there](325-diode-series-resistance-leakage/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
@@ -224,6 +220,10 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 319 done 2026-12-23: `[[tests]]` with wrong units, no `expect` or impossible values are errors.
 - 320 done 2026-12-23: images of `mech modal` never replace an input.
 - 321 done 2026-12-23: runs with library parts keep no rows in RAM when they are recorded in part.
+- 322 done 2026-12-23: cleanup, found 323 to 327.
+- 299 done 2026-12-23: first row of `--shoot` is right in every column.
+- 031 done 2026-12-23: `--period-cache`.
+- 316 done 2026-12-23: `l_vs_current` and the bead tables count in netlists, a warning where they cannot.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -383,3 +383,4 @@ Entries stay after archiving.
 - TC-173-1: `--shoot auto` without `--steady` is E0361
 - TC-310-1: the servo limit test gives `angle_start` a fitting `angle_range`
 - TC-319-1: a test input has the unit of its probe; TC-319-3: number of codes 79
+- TC-316-1: the test of a coupled inductor expects the warning about its table

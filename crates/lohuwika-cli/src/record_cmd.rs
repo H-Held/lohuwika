@@ -572,6 +572,11 @@ pub(crate) fn simulate(
         simulation.settings.pattern.as_ref(),
         err,
     );
+    crate::period_cmd::print(
+        m.ran.result.period_cache.as_deref(),
+        m.ran.result.pattern.as_deref(),
+        err,
+    );
     if power_states(simulation) {
         let _ = writeln!(
             err,

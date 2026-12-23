@@ -83,7 +83,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --steady-cycles` | `cli/steady::a_large_absolute_tolerance_settles_earlier_more_cycles_later` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
 | `run --steady-stop` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
 | `run --steady-extra-cycles` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
-| `run --shoot` | `cli/shooting::shoot030_c06_first_period_equals_the_settled_run` | `cli/shooting::shoot030_c11_wrong_period_is_no_silent_success` |
+| `run --period-cache` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` `cli/period_cache::cache031_c13_pwm_of_a_second` `cli/period_cache::cache031_c14_astable` `cli/period_cache::cache031_c14_astable_with_another_start` `cli/period_cache::cache031_c14_astable_with_other_values` `cli/period_cache::a_step_of_a_source_is_not_skipped` | `cli/period_cache::a_slow_drift_is_not_frozen` `cli/period_cache::circuits_without_the_cache` `cli/period_cache::options_that_do_not_fit` |
+| `run --cache-q` | `cli/period_cache::cache031_c13_pwm_of_a_second` | `cli/period_cache::cache031_c05_q_is_1_3_or_10` |
+| `run --cache-guard` | `cli/period_cache::cache031_c06_guard_is_a_share` `cli/period_cache::a_guard_of_1_replays_nothing` | `cli/period_cache::cache031_c06_guard_is_a_share` |
+| `run --shoot` | `cli/shooting::shoot030_c06_first_period_equals_the_settled_run` `cli/shooting::shoot299_c01_first_row_is_the_row_one_period_later` | `cli/shooting::shoot030_c11_wrong_period_is_no_silent_success` `cli/shooting::shoot299_c02_the_old_current_is_rejected` |
 | `run --shoot auto` | `cli/shooting_auto::shoot173_c03_same_solution_as_with_the_period` | `cli/shooting_auto::a_period_that_is_slightly_off_is_refused` `cli/shooting_auto::a_part_of_the_period_is_not_taken` |
 | `run --shoot-iter` | `cli/shooting::limits_can_be_changed` | `cli/shooting::shoot030_c04_one_iteration_is_too_few` |
 | `run --shoot-tol` | `cli/shooting::limits_can_be_changed` | `cli/shooting::wrong_values_and_options` |
@@ -245,6 +248,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | coupled inductors | `core/invariants::tellegen_transformer` | `core/inductor_types::c6_coupling_of_one_is_e1371` |
 | `coupling` of a library part | `cli/coupled_inductor::c1_winding_2_has_k_times_the_voltage` | `cli/coupled_inductor::c3_a_part_with_one_inductor_is_refused` `libcheck/cli::coupling_without_two_inductors_is_e1371` |
 | `when_disabled = "short"` of a nested part | `cli/nested_part_short::c1_named_nodes_are_shorted_as_a_list` `libcheck/nested_part_short::short_with_two_nodes_is_accepted` | `cli/nested_part_short::c2_part_with_three_pins_is_e0042` `libcheck/nested_part_short::short_with_another_number_of_nodes_is_refused` |
+| `l_vs_current` of a library part | `cli/inductor_tables::c1_the_current_follows_the_flux_of_the_table` | `cli/inductor_tables::c3_coupled_windings_keep_their_inductance_with_a_warning` `cli/inductor_tables::c3_a_table_for_two_inductors_gives_a_warning` |
+| bead tables of a library part | `cli/inductor_tables::c2_bead_impedance_of_the_tables` | `cli/inductor_tables::c3_bead_tables_in_a_transient_give_a_warning` `cli/inductor_tables::c3_bead_with_another_model_gives_a_warning` |
+| inductor tables in `.loop` | `cli/inductor_tables::the_loop_gain_uses_the_tables` | `cli/inductor_tables::the_loop_gain_uses_the_tables` |
+| inductor tables in `.pz` | `cli/inductor_tables::poles_with_the_inductance_at_the_operating_point` `cli/inductor_tables::poles_of_a_filter_with_a_bead_are_those_of_its_model` `cli/inductor_tables::poles_of_a_bead_with_l_vs_current` | `cli/inductor_tables::pole_zero_messages_of_other_parts` |
 | inductor types (table, bead, spiral) | `core/inductor_types::c3_saturable_inductor_integrates_the_flux_of_the_table` | `core/inductor_types::bead_with_bad_table_is_rejected` |
 | V and I sources, waveforms | `core/coverage::waveform_positive_paths` | `core/coverage::waveform_validation_negative_paths` |
 | E and G sources | `spice/spice_import::controlled_gain_source_runs_with_the_expected_output` | `spice/spice_netlist_errors::controlled_elements_not_supported_are_reported` |
@@ -409,6 +416,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | W0124 | `libcheck/ctest::merge_override_result_validates` | `library/invalid/W0124_identical_part` `libcheck/library_data::c2_same_data_is_used_once` |
 | W0260 | `cli/stimulus::lib012_c16_clamped_at_the_limit` | `cli/stimulus::lib012_c17_no_warning_inside_the_limits` |
 | W0320 | `cli/steady::steady018_c06_auto_finds_the_astable_period` | `cli/steady::steady018_c20_two_edges_are_too_few` |
+| W0370 | `cli/period_cache::cache031_c07_a_wrong_entry_is_dropped` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` |
+| W0371 | `cli/period_cache::cache031_c16_no_pattern` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` |
+| W0372 | `cli/period_cache::circuits_without_the_cache` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` |
 | E0125 | `library/valid/manifest_dependencies` | `library/invalid/E0125_invalid_override` |
 | E0126 | `library/valid/manifest_dependencies` | `library/invalid/E0126_dependency_cycle` |
 | E0200 | `cli/library_parts::lib010_c01_divider` | `cli/library_parts::lib010_c02_unknown_part` |
@@ -484,6 +494,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0366 | `cli/shooting::a_later_load_step_gives_a_notice` | `cli/shooting::a_source_with_another_period_is_e0366` |
 | E0367 | `cli/shooting::a_run_of_one_period_is_enough` | `cli/shooting::a_period_longer_than_the_run_is_e0367` |
 | E0368 | `cli/shooting_auto::a_free_running_circuit_needs_a_larger_tolerance` | `cli/shooting_auto::a_solution_that_stands_still_is_e0368` |
+| E0370 | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` | `cli/period_cache::cache031_c04_needs_steady` `cli/period_cache::settings_without_a_pattern_or_out_of_range` |
+| E0371 | `cli/period_cache::cache031_c05_q_is_1_3_or_10` | `cli/period_cache::cache031_c05_q_is_1_3_or_10` |
+| E0372 | `cli/period_cache::cache031_c06_guard_is_a_share` | `cli/period_cache::cache031_c06_guard_is_a_share` |
 | E0356 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0357 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0358 | `cli/power_monitor::c3_c5_c9_registers_of_the_part` | `cli/power_monitor::unknown_monitor_and_not_started` |

@@ -295,7 +295,15 @@ fn a_winding_that_is_off_gives_a_warning() {
         ),
     ]);
     let on = run_in(&lib.dir(), &format!("{SINE}{USE}"));
-    assert_eq!((on.code, on.err.as_str()), (0, ""));
+    // TC-316-1: the part has `l_vs_current`, and coupled windings do not use it. 1 V at 100 kHz
+    // gives at most 2 / (2 pi 100 kHz) = 3.18 uVs, so 1.06 A in 3 uH. The table has 2.985 uH
+    // there, the engine uses 3 uH: the table has no effect, and the message says so.
+    assert_eq!(on.code, 0, "{}", on.err);
+    assert_eq!(
+        on.err,
+        "t.cir:4: warning: x1: l_vs_current of part 'generic_inductor_coupled' has no effect: \
+         coupled inductances are constant\n"
+    );
     assert!((peak(&Table::parse(&on.out), "v(b)") - 0.6).abs() <= LIMIT);
     let card = USE.replace("coupled\n", "coupled -second\n");
     let off = run_in(&lib.dir(), &format!("{SINE}{card}"));

@@ -8,6 +8,7 @@ use std::io::{self, Write};
 use std::time::Instant;
 
 use lohuwika_core::pattern::{PatternReport, PatternStatus};
+use lohuwika_core::period_cache::PeriodCacheCounts;
 use lohuwika_core::sim::circuit::{Circuit, RowSink, SimResult, Step};
 use lohuwika_spice::expr::parse_spice_number;
 use serde_json::{json, Value};
@@ -265,6 +266,7 @@ impl<'a> Meter<'a> {
                 PatternStatus::NoPattern => "no_pattern",
             };
             self.patterns = patterns(status, Some(r));
+            self.patterns["cache"] = cache(result.period_cache.as_ref().map(|c| c.counts));
         }
     }
 
@@ -285,7 +287,7 @@ impl<'a> Meter<'a> {
     }
 }
 
-/// The object `patterns`. The cache of periods does not exist yet (ENG-14).
+/// The object `patterns`.
 fn patterns(status: &str, report: Option<&PatternReport>) -> Value {
     json!({
         "enabled": status != "off",
@@ -295,8 +297,24 @@ fn patterns(status: &str, report: Option<&PatternReport>) -> Value {
         "settled_at_s": report.and_then(|r| r.settled_at_s),
         "edges_seen": report.map_or(0, |r| r.edges_seen),
         "cycles_compared": report.map_or(0, |r| r.cycles_compared),
-        "cache": {"enabled": false, "hits": 0, "misses": 0, "recomputed": 0, "dropped": 0},
+        "cache": cache(None),
     })
+}
+
+/// The object `patterns.cache` (LoHuWiKa#031); `None`: no `--period-cache`, then as before it.
+fn cache(counts: Option<PeriodCacheCounts>) -> Value {
+    let c = counts.unwrap_or_default();
+    let mut v = json!({
+        "enabled": counts.is_some(),
+        "hits": c.hits,
+        "misses": c.misses,
+        "recomputed": c.recomputed,
+        "dropped": c.dropped,
+    });
+    if counts.is_some() {
+        v["skipped_periods"] = c.skipped_periods.into();
+    }
+    v
 }
 
 impl RowSink for Meter<'_> {
@@ -336,6 +354,7 @@ impl RowSink for Meter<'_> {
                 PatternStatus::NoPattern => "searching",
             };
             self.patterns = patterns(status, Some(&r));
+            self.patterns["cache"] = cache(step.cache);
             if self.auto && r.status == PatternStatus::NoPattern {
                 self.patterns["probe"] = Value::Null;
             }

@@ -157,6 +157,7 @@ pub(crate) fn run(
         Ok(l) => l,
         Err(e) => return ac_cmd::failure_of(".pz", e, what.netlist, simulation, err),
     };
+    crate::print_notices(err, "", &linear.pole_zero_notices());
     let poles = pz.poles.then(|| linear.poles(&pz.setup)).transpose();
     let mut table = "kind,real_hz,imag_hz\n".to_owned();
     let mut notes = String::new();

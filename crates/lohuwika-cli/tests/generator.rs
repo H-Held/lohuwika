@@ -12,7 +12,10 @@ use std::f64::consts::PI;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use part_file::{close, finite, reference, refused, run, table, value, PartFile};
+use part_file::{
+    close, finite, integral, reference, refused, run, signal as col, signal_last as last, table,
+    value, PartFile,
+};
 use support::{cli, unique_temp_dir, Scratch, Table, ROOT};
 
 const DC: &str = "r_winding=1.2 k_e=0.03 k_t=0.03 friction=1e-5 inertia=1e-4";
@@ -37,14 +40,6 @@ fn want(at: &str) -> f64 {
     value(&reference("generator"), at)
 }
 
-fn col<'a>(t: &'a Table, signal: &str) -> &'a [f64] {
-    t.col(&format!("s(x1.{signal})"))
-}
-
-fn last(t: &Table, signal: &str) -> f64 {
-    *col(t, signal).last().expect("row")
-}
-
 fn all(t: &Table, signal: &str, ok: impl Fn(f64) -> bool) {
     let bad = col(t, signal).iter().find(|v| !ok(**v));
     assert!(bad.is_none(), "{signal} = {bad:?}");
@@ -56,13 +51,6 @@ fn least(values: &[f64]) -> f64 {
 
 fn most(values: &[f64]) -> f64 {
     values.iter().fold(f64::NEG_INFINITY, |a, b| a.max(*b))
-}
-
-/// Integral of `f(row)` over the time from the row `from` on.
-fn integral(t: &Table, from: usize, f: impl Fn(usize) -> f64) -> f64 {
-    let time = t.col("time");
-    let part = |k: usize| (time[k] - time[k - 1]) * (f(k) + f(k - 1)) / 2.0;
-    (from + 1..time.len()).map(part).sum()
 }
 
 /// First row at the time `t0` or later.

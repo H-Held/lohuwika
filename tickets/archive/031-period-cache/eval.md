@@ -2,7 +2,7 @@
 
 ## Setup
 
-Windows GNU: linker as in [TESTING.md](../../docs/TESTING.md). Circuits `pwm_rc.cir` (1 s run) and `astable.cir` (30 s) in `crates/lohuwika-cli/tests/data/steady/`. Reference = same run without `--period-cache`.
+Windows GNU: linker as in [TESTING.md](../../../docs/TESTING.md). Circuits `pwm_rc.cir` (1 s run) and `astable.cir` (30 s) in `crates/lohuwika-cli/tests/data/steady/`. Reference = same run without `--period-cache`.
 
 ## Checks
 

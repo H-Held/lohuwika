@@ -41,7 +41,7 @@ pub use stimulus::{DriveClamp, StimulusFile};
 pub use view::PartView;
 
 pub(crate) use build::{join, Builder};
-pub(crate) use expand::{file_of, Plan};
+pub(crate) use expand::{file_of, Needs, Plan};
 pub(crate) use stimulus::{no_instance, stimuli};
 
 use crate::import::{Diagnostic, ImportError, ImportOptions, Simulation};

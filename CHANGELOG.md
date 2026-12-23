@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika run --steady <signal> --period-cache` replays the cycles of a settled circuit and simulates only a share of
+  them as a check; `--cache-q`, `--cache-guard`. Approximate within the tolerances of `--steady`; the first line of the
+  CSV is then a comment. `--progress=json`: `patterns.cache` with the counters and the new field `skipped_periods`. New
+  errors E0370, E0371, E0372, warnings W0370, W0371, W0372. New in the crates: module `period_cache`,
+  `Settings::period_cache`, `SimResult::period_cache`, `Step::cache`
+  ([docs/api/period-cache.md](docs/api/period-cache.md), LoHuWiKa#031). (Y)
 - `lohuwika fit <netlist>`: finds parameters of library parts with which the simulation matches a measurement file
   (`--library`, `--measurement`, `--param`, `--target`, `--weight`, `--max-iter`, `--output`, `--write-params`). JSON
   report with standard errors and the quality of every target; parameters that the data do not give are named with the
@@ -432,6 +438,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   E0005. `min` above `max` is E0034, a sweep downwards or with more than 100000 steps is E0206 as in `library-test`, `at`
   behind the last point of a sweep is E0112, a value in `params` outside of `min`/`max` of the parameter is E0033
   ([library/SPEC.md](library/SPEC.md#14-reference-tests), LoHuWiKa#319). (Z)
+- `l_vs_current` of a library part has an effect in a netlist: in a transient the inductance follows the table, in
+  `.ac`, `.loop`, `.noise` and `.pz` it is that at the operating point. `inductance` of the instance is the value at 0 A and scales
+  the table. The tables of a ferrite bead give its impedance in `.ac`, `.loop` and `.noise`. Both were ignored
+  without a message. Results of circuits with these parts change: `generic_inductor_gapped_ferrite` at 1 V has 5.858 A
+  after 50 us, not 5 A. New warnings where a table has no effect: bead tables in a transient and in `.pz`, `l_vs_current`
+  of coupled windings. New in the crates: `Circuit::saturate`, `Circuit::ferrite_bead`, `Linear::notices`,
+  `Linear::pole_zero_notices`, `PartDef::inductor`
+  ([docs/parts/inductors.md](docs/parts/inductors.md), LoHuWiKa#316). (Z)
 - `lohuwika layout`: a `[[group]]` name with `..`, `/`, `\`, `:` or another character that a file name cannot hold is E0705, as
   are two groups whose names differ only in case. Before, `--save-baseline` could replace a `.json` file outside of
   `.lohuwika-layout`. `--save-baseline` and `--compare` with the baseline of another board in the same folder stop with the
@@ -523,6 +537,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika run --max-ram` with several jobs on Linux: the memory of written results goes back to the system. Before,
   the process could hold up to 28 MiB more than the budget in the measured runs, more with more runs
   ([docs/api/step.md](docs/api/step.md#ram-budget), LoHuWiKa#305). (Z)
+- `lohuwika run --shoot`: every column of the first row belongs to the steady state now. Currents of voltage sources,
+  nodes without a capacitance and part signals had values of an earlier iteration there, so `.check` and
+  `--ratings strict` could fail wrongly. All later rows keep their bits (LoHuWiKa#299). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)

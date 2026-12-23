@@ -54,6 +54,7 @@ use crate::dual::{make_variables, Dual, Scalar};
 use crate::error::{invalid, Result};
 use crate::ext::LongDouble;
 use crate::pattern::PatternReport;
+use crate::period_cache::PeriodCacheReport;
 use device::{is_ground, valid_charge, Device, Junction, Kind, Term};
 use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut};
@@ -184,6 +185,8 @@ pub struct SimResult {
     pub notices: Vec<String>,
     /// Recurring pattern, when [`Settings::pattern`] asked for it (LoHuWiKa#018).
     pub pattern: Option<Box<PatternReport>>,
+    /// What the period cache did, when [`Settings::period_cache`] asked for it (LoHuWiKa#031).
+    pub period_cache: Option<Box<PeriodCacheReport>>,
     /// Periodic solution the run started in, with [`Settings::shoot`] (LoHuWiKa#030).
     pub shoot: Option<Box<ShootResult>>,
     /// True when [`Settings::operating_point`] found a DC solution.
@@ -534,6 +537,40 @@ impl Circuit {
         d.probe = probe.to_string();
         self.add(d);
         Ok(())
+    }
+
+    /// Give a linear inductor that is in the circuit already the saturation `curve`, as
+    /// [`saturable_inductor`](Self::saturable_inductor) (LoHuWiKa#316). `device` is its index:
+    /// [`devices`](Self::devices)` - 1` right after the inductor was added.
+    ///
+    /// ```
+    /// use lohuwika_core::magnetics::InductorCurve;
+    /// use lohuwika_core::sim::circuit::Circuit;
+    /// let curve = InductorCurve::new("L1", &[(0.0, 10e-6), (2.0, 5e-6)]).unwrap();
+    /// let mut c = Circuit::new();
+    /// c.inductor("a", "0", 10e-6, "L1").unwrap();
+    /// c.resistor("a", "0", 1e3).unwrap();
+    /// c.saturate(0, curve.clone()).unwrap();
+    /// assert!(c.saturate(1, curve).is_err(), "a resistor");
+    /// ```
+    ///
+    /// # Errors
+    /// Another kind of device, or an inductor that is coupled or has a curve; nothing changed.
+    pub fn saturate(
+        &mut self,
+        device: usize,
+        curve: crate::magnetics::InductorCurve,
+    ) -> Result<()> {
+        let coupled = |c: &Coupling| c.l1 == device || c.l2 == device;
+        let free = !self.couplings.iter().any(coupled);
+        match self.devices.get_mut(device) {
+            Some(d) if free && d.kind() == Kind::L && d.curve.is_none() => {
+                d.v = curve.inductance(0.0);
+                d.curve = Some(curve);
+                Ok(())
+            }
+            _ => invalid("saturate needs a linear inductor without coupling"),
+        }
     }
 
     /// Two magnetically coupled linear windings (LoHuWiKa#109): `v1 = L1 di1/dt + M di2/dt`,

@@ -971,8 +971,9 @@ duty,current,speed
 
 Optional top-level table of inductor parts (LoHuWiKa#109). It describes how the
 construction differs: saturation, coupling, bead impedance, spiral geometry
-and the stray field. The `[model]` stays the electrical model; the engine
-reads these values when it builds the part. Tables are arrays of `[x, y]`
+and the stray field. The `[model]` stays the electrical model. The engine
+applies `coupling`, `l_vs_current` and the bead tables to its elements, see below; the
+other keys have no effect in a simulation. Tables are arrays of `[x, y]`
 pairs; each value is a number in the SI unit or a quantity string. x must not
 be negative (`z_vs_frequency`: positive, the engine interpolates log-log [E0033])
 and strictly increasing [E0092], y positive [E0033].
@@ -981,7 +982,7 @@ and strictly increasing [E0092], y positive [E0033].
 |---|---|---|
 | `construction` | string, required | `drum_unshielded`, `drum_shielded`, `toroid`, `gapped_ferrite`, `pot_core`, `coupled`, `thin_film_chip`, `multilayer_chip`, `ferrite_bead`, `pcb_spiral` [E0007] |
 | `rated_current` | quantity `A` | rated current, positive |
-| `l_vs_current` | pairs `[A, H]` | incremental inductance over DC current; must not rise with current [E1370]. Above the last point the engine uses the last value and notes it once |
+| `l_vs_current` | pairs `[A, H]` | incremental inductance over DC current; must not rise with current [E1370]. Above the last point the engine uses the last value and notes it once. |
 | `coupling` | number | `coupled` only, required there: k = M / sqrt(L1 L2), sign by dot convention (negative = inverse coupling); \|k\| < 1 [E1371] |
 | `z_vs_frequency` | pairs `[Hz, Ohm]` | `ferrite_bead` only, required there: impedance magnitude at 0 A; frequencies above 0 Hz [E0033] |
 | `z_vs_current` | pairs `[A, Ohm]` | `ferrite_bead` only: impedance at `z_reference_frequency` over DC current (DC-bias derating) |
@@ -1007,6 +1008,32 @@ nested parts do not count [E1371].
   `coupling = 0` means no coupling.
 - Instances are never coupled with each other.
 - A winding whose `feature` is off is not there. Then `coupling` has no effect and the engine warns.
+
+**From the tables to the circuit** (LoHuWiKa#316):
+
+| Table | `.tran`, `--shoot`, `lohuwika test`, `library-test` | `.ac`, `.loop`, `.noise` | `.pz` | `.op`, `.dc` |
+|---|---|---|---|---|
+| `l_vs_current` | L(I) at every time | L at the operating point | L at the operating point | not needed: an inductor is a short |
+| `l_vs_current`, `coupling` not 0 | no effect, warning | no effect, warning | no effect, warning | not needed |
+| `z_vs_frequency`, `z_vs_current` | no effect, warning: the plain elements count | \|Z\| of the tables at the operating point | no effect, warning: the plain elements count | not needed |
+
+- `l_vs_current` belongs to the element of type `L` in `[model]`; elements inside of nested parts do not
+  count. With `coupling = 0`, or with one winding switched off, it counts for each winding. A part with no or
+  with several `L` elements gets a warning. A single `L` that its `feature` switches off needs no table.
+- The table counts for the magnitude of the current. The flux is its integral, so a closed current cycle
+  takes no energy.
+- The value `l` of the element, with the parameters of the instance, is the inductance at 0 A. The
+  table gives the shape: `L(I) = l * table(I) / table(first point)`.
+- The bead tables need one `L` and one `R` parallel to it in `[model]`, else the engine warns. The
+  impedance of both gets the same factor, so that with the default parameters its magnitude is
+  `z_vs_frequency(f) * z_vs_current(I) / z_vs_current(first point)`. The phase stays that of `L` and `R`,
+  because the tables have none. Other elements, for example the DC resistance, come on top. Other
+  parameters of the instance change the impedance as they change that of `L` parallel to `R`. Below
+  the first and above the last frequency the factor of that point holds.
+- When a part has bead tables, `.ac`, `.loop` and `.noise` use them and not its `l_vs_current`. `.pz` uses
+  `l_vs_current`.
+- A current above the last point of `l_vs_current` or `z_vs_current` gives one notice per inductor or bead.
+- Each warning names the instance. `library-test` does not print warnings.
 
 ```toml
 [inductor]
