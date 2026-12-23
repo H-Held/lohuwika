@@ -1,10 +1,10 @@
 # 295 - Bug: `lohuwika-libcheck` accepts braces in `expr`, the engine does not
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/295-library-expression-with-braces
 - Merge into: dev

@@ -244,3 +244,4 @@
 | 238 | INA228 part: I²C slave, ALERT pin, example | done | 2026-12-23 | dev | [SUMMARY](238-ina228-i2c-alert/SUMMARY.md) |
 | 293 | Bug: `lohuwika-libcheck merge` writes outside of `-o` and replaces files | done | 2026-12-23 | dev | [SUMMARY](293-libcheck-merge-writes-outside/SUMMARY.md) |
 | 294 | Bug: library files accept `nan`, `inf` and `1e999` as values | done | 2026-12-23 | dev | [SUMMARY](294-library-values-nan-inf/SUMMARY.md) |
+| 295 | Bug: `lohuwika-libcheck` accepts braces in `expr`, the engine does not | done | 2026-12-23 | dev | [SUMMARY](295-library-expression-with-braces/SUMMARY.md) |
