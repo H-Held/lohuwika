@@ -1,0 +1,527 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_relay"
+name = "Relay with changeover contact"
+version = "0.1.0"
+category = "switch/relay"
+description = """
+Relay with a coil and one changeover contact. The coil is `r_coil` and `l_coil` in series.
+The relay pulls in when the coil current reaches v_pull_in / r_coil and drops out when it
+falls to v_drop_out / r_coil. The contact switches `t_operate` after the pull-in and
+`t_release` after the drop-out. The coil has no polarity mark: only a positive current from
+`coil_p` to `coil_n` operates it. A relay that gets its coil voltage in the operating point
+is released there and operates from time 0 on.
+The feature `bounce` lets the contact toggle 2 * `bounce_count` more times within
+`bounce_time` after each switch; it ends in the new position. While it bounces, `com` touches
+`no` and `nc` in turn. A coil that switches back during the bounce ends it.
+`v_drop_out` must be below `v_pull_in`, else the part is refused (E1472).
+Not modelled: change of the inductance with the armature, travel time between the
+contacts, arcs, welding and wear, coil temperature, magnetic remanence."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["relay", "contact", "coil", "bounce"]
+
+[part.source]
+kind = "estimate"
+title = "R-L coil with two current thresholds and fixed times; synthetic values of a small 12 V relay"
+
+[[pins]]
+name = "coil_p"
+role = "analog"
+description = "Coil, positive end"
+
+[[pins]]
+name = "coil_n"
+role = "analog"
+description = "Coil, negative end"
+
+[[pins]]
+name = "com"
+role = "analog"
+description = "Common contact"
+
+[[pins]]
+name = "no"
+role = "analog"
+description = "Contact closed while operated"
+
+[[pins]]
+name = "nc"
+role = "analog"
+description = "Contact closed while released"
+
+[[parameters]]
+name = "r_coil"
+type = "real"
+unit = "Ohm"
+default = "360 Ohm"
+min = "1 Ohm"
+max = "100 kOhm"
+description = "Resistance of the coil"
+
+[[parameters]]
+name = "l_coil"
+type = "real"
+unit = "H"
+default = "0.5 H"
+min = "1 uH"
+max = "100 H"
+description = "Inductance of the coil"
+
+[[parameters]]
+name = "v_pull_in"
+type = "real"
+unit = "V"
+default = "8 V"
+min = "0.1 V"
+max = "500 V"
+description = "Coil voltage that operates the relay at rest: threshold v_pull_in / r_coil"
+
+[[parameters]]
+name = "v_drop_out"
+type = "real"
+unit = "V"
+default = "2 V"
+min = "0.01 V"
+max = "400 V"
+description = "Coil voltage at which it releases: threshold v_drop_out / r_coil"
+
+[[parameters]]
+name = "t_operate"
+type = "real"
+unit = "s"
+default = "7 ms"
+min = "1 us"
+max = "1 s"
+description = "Time from the pull-in to the switch of the contact"
+
+[[parameters]]
+name = "t_release"
+type = "real"
+unit = "s"
+default = "3 ms"
+min = "1 us"
+max = "1 s"
+description = "Time from the drop-out to the switch of the contact"
+
+[[parameters]]
+name = "r_on"
+type = "real"
+unit = "Ohm"
+default = "20 mOhm"
+min = "0.1 mOhm"
+max = "100 Ohm"
+description = "Resistance of the closed contact"
+
+[[parameters]]
+name = "r_off"
+type = "real"
+unit = "Ohm"
+default = "1 GOhm"
+min = "1 MOhm"
+max = "1 TOhm"
+description = "Resistance of the open contact"
+
+[[parameters]]
+name = "i_contact_max"
+type = "real"
+unit = "A"
+default = "10 A"
+min = "1 mA"
+max = "1 kA"
+description = "Rated current of the contact"
+
+[[parameters]]
+name = "bounce_time"
+type = "real"
+unit = "s"
+default = "1 ms"
+min = "1 us"
+max = "100 ms"
+feature = "bounce"
+description = "All bounces end within this time after the contact switches"
+
+[[parameters]]
+name = "bounce_count"
+type = "integer"
+unit = "1"
+default = 3
+min = 1
+max = 50
+feature = "bounce"
+description = "Times the contact opens again after it switched"
+
+[[parameters]]
+name = "seed"
+type = "integer"
+unit = "1"
+default = 1
+min = 1
+max = 2147483646
+feature = "bounce"
+description = "Start of the random times; the same seed gives the same times"
+
+[[features]]
+name = "bounce"
+description = "The contact toggles 2 * bounce_count more times after each switch"
+default = false
+
+# The bounds are constants, so a wrong pair stops before the run with E1472.
+[[limits]]
+name = "v_drop_out_below_v_pull_in"
+effect = "malfunction"
+value = "v_drop_out"
+unit = "V"
+min = "{v_drop_out}"
+max = "{v_pull_in * 0.999999}"
+
+[model]
+kind = "load"
+internal_nodes = ["winding", "htime", "hcount", "hseed"]
+
+[[model.elements]]
+name = "Rcoil"
+type = "R"
+nodes = ["coil_p", "winding"]
+params = { r = "{r_coil}" }
+
+[[model.elements]]
+name = "Lcoil"
+type = "L"
+nodes = ["winding", "coil_n"]
+params = { l = "{l_coil}" }
+
+# Bounce: `toggles` counts the changes still to come. The time to the next one is
+# bounce_time / (2 * bounce_count) * (0.1 + 0.9 * r) with r from a Lehmer generator
+# (16807 * x modulo 2^31 - 1; two steps at each switch), so all of them lie inside of bounce_time. -I(V...) are the
+# parameters of the feature `bounce`, 0 without it.
+[[model.elements]]
+name = "Vtime"
+type = "V"
+nodes = ["htime", "0"]
+params = { dc = "{bounce_time}" }
+feature = "bounce"
+
+[[model.elements]]
+name = "Rtime"
+type = "R"
+nodes = ["htime", "0"]
+params = { r = "1 Ohm" }
+feature = "bounce"
+
+[[model.elements]]
+name = "Vcount"
+type = "V"
+nodes = ["hcount", "0"]
+params = { dc = "{bounce_count}" }
+feature = "bounce"
+
+[[model.elements]]
+name = "Rcount"
+type = "R"
+nodes = ["hcount", "0"]
+params = { r = "1 Ohm" }
+feature = "bounce"
+
+[[model.elements]]
+name = "Vseed"
+type = "V"
+nodes = ["hseed", "0"]
+params = { dc = "{seed}" }
+feature = "bounce"
+
+[[model.elements]]
+name = "Rseed"
+type = "R"
+nodes = ["hseed", "0"]
+params = { r = "1 Ohm" }
+feature = "bounce"
+
+[[model.branches]]
+name = "i_no"
+nodes = ["com", "no"]
+quantity = "resistance"
+mode = "formula"
+expr = "contact ? r_on : r_off"
+description = "Contact com to no"
+
+[[model.branches]]
+name = "i_nc"
+nodes = ["com", "nc"]
+quantity = "resistance"
+mode = "formula"
+expr = "contact ? r_off : r_on"
+description = "Contact com to nc"
+
+[[model.signals]]
+name = "coil_current"
+expr = "I(Lcoil)"
+unit = "A"
+description = "Current of the coil from coil_p to coil_n"
+
+[[model.signals]]
+name = "coil_voltage"
+expr = "V(coil_p, coil_n)"
+unit = "V"
+description = "Voltage of the coil"
+
+[[model.signals]]
+name = "p_coil"
+expr = "coil_voltage * coil_current"
+unit = "W"
+description = "Power into the coil"
+
+[[model.signals]]
+name = "contact_closed"
+expr = "contact"
+unit = "1"
+description = "1 while com is connected to no"
+
+[[model.signals]]
+name = "i_contact"
+expr = "I(i_no)"
+unit = "A"
+description = "Current from com to no"
+
+[[model.signals]]
+name = "v_contact"
+expr = "V(com, no)"
+unit = "V"
+description = "Voltage from com to no"
+
+[[model.signals]]
+name = "p_contact"
+expr = "v_contact * i_contact"
+unit = "W"
+description = "Power lost in the contact com to no"
+
+[[model.signals]]
+name = "contact_overload"
+expr = "abs(i_contact) > i_contact_max ? 1 : 0"
+unit = "1"
+description = "1 while the contact com to no carries more than i_contact_max"
+
+# State 0 released, 1 operating, 2 operated, 3 releasing.
+[model.state_machine]
+initial = "released"
+
+[[model.state_machine.variables]]
+name = "contact"
+init = 0
+description = "1 while the arm touches no"
+
+[[model.state_machine.variables]]
+name = "toggles"
+init = 0
+description = "Bounces still to come"
+
+[[model.state_machine.variables]]
+name = "random"
+init = 0
+description = "State of the random generator"
+
+[[model.state_machine.inputs]]
+name = "pull"
+expr = "coil_current"
+high = "{v_pull_in / r_coil}"
+low = "{v_drop_out / r_coil}"
+
+[[model.state_machine.states]]
+name = "released"
+
+[[model.state_machine.states]]
+name = "operating"
+on_enter = ["contact = 0", "toggles = 0"]
+
+[[model.state_machine.states]]
+name = "operated"
+
+[[model.state_machine.states]]
+name = "releasing"
+on_enter = ["contact = 1", "toggles = 0"]
+
+[[model.state_machine.transitions]]
+from = "released"
+to = "operating"
+when = "pull"
+priority = 1
+
+[[model.state_machine.transitions]]
+from = "operating"
+to = "released"
+when = "!pull"
+priority = 1
+
+[[model.state_machine.transitions]]
+from = "operating"
+to = "operated"
+after = "{t_operate}"
+actions = ["contact = 1", "toggles = -2 * I(Vcount)", "random = random > 0 ? random : -I(Vseed)", "random = 16807 * random - 2147483647 * floor(16807 * random / 2147483647)", "random = 16807 * random - 2147483647 * floor(16807 * random / 2147483647)"]
+
+[[model.state_machine.transitions]]
+from = "operated"
+to = "releasing"
+when = "!pull"
+priority = 1
+
+[[model.state_machine.transitions]]
+from = "operated"
+to = "operated"
+after = "{-I(Vtime) / max(-2 * I(Vcount), 1) * (0.1 + 0.9 * random / 2147483647)}"
+when = "toggles > 0"
+actions = ["contact = 1 - contact", "toggles = toggles - 1", "random = 16807 * random - 2147483647 * floor(16807 * random / 2147483647)"]
+
+[[model.state_machine.transitions]]
+from = "releasing"
+to = "operated"
+when = "pull"
+priority = 1
+
+[[model.state_machine.transitions]]
+from = "releasing"
+to = "released"
+after = "{t_release}"
+actions = ["contact = 0", "toggles = -2 * I(Vcount)", "random = random > 0 ? random : -I(Vseed)", "random = 16807 * random - 2147483647 * floor(16807 * random / 2147483647)", "random = 16807 * random - 2147483647 * floor(16807 * random / 2147483647)"]
+
+[[model.state_machine.transitions]]
+from = "released"
+to = "released"
+after = "{-I(Vtime) / max(-2 * I(Vcount), 1) * (0.1 + 0.9 * random / 2147483647)}"
+when = "toggles > 0"
+actions = ["contact = 1 - contact", "toggles = toggles - 1", "random = 16807 * random - 2147483647 * floor(16807 * random / 2147483647)"]
+
+[[tests]]
+name = "operates_and_releases"
+description = "12 V coil: 8 V / 360 Ohm after L / R * ln(3) = 1.53 ms, contact 7 ms later; off after L / R * ln(6) = 2.49 ms and 3 ms"
+analysis = "tran"
+stop = "45 ms"
+step = "0.1 ms"
+
+[[tests.elements]]
+name = "Rno"
+type = "R"
+nodes = ["no", "0"]
+params = { r = "10 Ohm" }
+
+[[tests.elements]]
+name = "Rnc"
+type = "R"
+nodes = ["nc", "0"]
+params = { r = "10 Ohm" }
+
+[[tests.stimulus]]
+name = "vcoil"
+nodes = ["coil_p", "0"]
+source = "voltage"
+waveform = "pulse"
+v1 = 0
+v2 = "12 V"
+delay = "1 ms"
+rise = "1 us"
+fall = "1 us"
+width = "30 ms"
+period = "1 s"
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["coil_n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "vc"
+nodes = ["com", "0"]
+source = "voltage"
+waveform = "dc"
+value = "10 V"
+
+[[tests.expect]]
+probe = "V(no, 0)"
+value = 0
+at = "9.4 ms"
+abs_tol = "1 mV"
+
+[[tests.expect]]
+probe = "V(no, 0)"
+value = "9.98 V"
+at = "9.7 ms"
+rel_tol = 0.001
+
+[[tests.expect]]
+probe = "V(nc, 0)"
+value = 0
+at = "9.7 ms"
+abs_tol = "1 mV"
+
+[[tests.expect]]
+probe = "I(coil_p)"
+value = "33.33 mA"
+at = "30 ms"
+rel_tol = 0.001
+
+[[tests.expect]]
+probe = "V(no, 0)"
+value = "9.98 V"
+at = "36.4 ms"
+rel_tol = 0.001
+
+[[tests.expect]]
+probe = "V(nc, 0)"
+value = "9.98 V"
+at = "36.7 ms"
+rel_tol = 0.001
+
+[[tests]]
+name = "below_the_pull_in_voltage"
+description = "6 V is above the drop-out but below the pull-in voltage: nothing moves"
+analysis = "tran"
+stop = "30 ms"
+step = "0.1 ms"
+
+[[tests.elements]]
+name = "Rno"
+type = "R"
+nodes = ["no", "0"]
+params = { r = "10 Ohm" }
+
+[[tests.elements]]
+name = "Rnc"
+type = "R"
+nodes = ["nc", "0"]
+params = { r = "10 Ohm" }
+
+[[tests.stimulus]]
+name = "vcoil"
+nodes = ["coil_p", "0"]
+source = "voltage"
+waveform = "pulse"
+v1 = 0
+v2 = "6 V"
+delay = "1 ms"
+rise = "1 us"
+fall = "1 us"
+width = "30 ms"
+period = "1 s"
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["coil_n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "vc"
+nodes = ["com", "0"]
+source = "voltage"
+waveform = "dc"
+value = "10 V"
+
+[[tests.expect]]
+probe = "V(no, 0)"
+min = "-1 mV"
+max = "1 mV"

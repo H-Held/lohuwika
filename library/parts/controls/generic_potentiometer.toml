@@ -1,0 +1,241 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_potentiometer"
+name = "Potentiometer"
+version = "0.1.0"
+category = "passive/potentiometer"
+description = """
+Potentiometer with the drive `position`: 0 puts the wiper to `a`, 1 to `b`. The track
+between `a` and wiper is r_total * f + r_end, between wiper and `b`
+r_total * (1 - f) + r_end, with the fraction f of the law `taper`:
+0 linear: f = x; 1 audio (logarithmic): f = (10^(2 x) - 1) / 99; 2 reverse audio:
+f = 1 - (10^(2 (1 - x)) - 1) / 99. `taper` is a number, because expressions of a part
+cannot read a word.
+`p_total` is the heat of the track and the wiper, `overpower` is 1 while it is above
+`p_rated`.
+Not modelled: steps and noise of the track, temperature coefficient, the lower power
+rating of a part of the track."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["potentiometer", "trimmer", "divider", "control"]
+
+[part.source]
+kind = "textbook"
+title = "Voltage divider with a moving tap; exponential audio law"
+
+[[pins]]
+name = "a"
+role = "analog"
+description = "End of the track, position 0"
+
+[[pins]]
+name = "wiper"
+role = "analog"
+description = "Wiper"
+
+[[pins]]
+name = "b"
+role = "analog"
+description = "End of the track, position 1"
+
+[[parameters]]
+name = "r_total"
+type = "real"
+unit = "Ohm"
+default = "10 kOhm"
+min = "1 Ohm"
+max = "100 MOhm"
+description = "Resistance of the track"
+
+[[parameters]]
+name = "r_end"
+type = "real"
+unit = "Ohm"
+default = "5 Ohm"
+min = "1 mOhm"
+max = "1 kOhm"
+description = "Resistance left at each end"
+
+[[parameters]]
+name = "r_wiper"
+type = "real"
+unit = "Ohm"
+default = "100 Ohm"
+min = "1 mOhm"
+max = "10 kOhm"
+description = "Contact resistance of the wiper"
+
+[[parameters]]
+name = "taper"
+type = "integer"
+unit = "1"
+default = 0
+min = 0
+max = 2
+description = "Law of the track: 0 linear, 1 audio, 2 reverse audio"
+
+[[parameters]]
+name = "p_rated"
+type = "real"
+unit = "W"
+default = "0.25 W"
+min = "1 mW"
+max = "1 kW"
+description = "Rated power"
+
+[[drives]]
+name = "position"
+unit = "1"
+default = 0.5
+min = 0
+max = 1
+description = "Position of the wiper, 0 at a"
+
+[model]
+kind = "subcircuit"
+internal_nodes = ["tap"]
+
+[[model.signals]]
+name = "fraction"
+expr = "taper == 0 ? position : (taper == 1 ? (exp(2 * ln(10) * position) - 1) / 99 : 1 - (exp(2 * ln(10) * (1 - position)) - 1) / 99)"
+unit = "1"
+description = "Part of the track between a and the wiper"
+
+[[model.signals]]
+name = "r_aw"
+expr = "r_total * fraction + r_end"
+unit = "Ohm"
+description = "Track between a and the wiper"
+
+[[model.signals]]
+name = "r_wb"
+expr = "r_total * (1 - fraction) + r_end"
+unit = "Ohm"
+description = "Track between the wiper and b"
+
+[[model.signals]]
+name = "i_wiper"
+expr = "V(wiper, tap) / r_wiper"
+unit = "A"
+description = "Current into the wiper pin"
+
+[[model.signals]]
+name = "v_wiper"
+expr = "V(wiper, b)"
+unit = "V"
+description = "Voltage of the wiper against b"
+
+[[model.signals]]
+name = "p_total"
+expr = "V(a, tap)^2 / max(r_aw, r_end) + V(tap, b)^2 / max(r_wb, r_end) + V(wiper, tap)^2 / r_wiper"
+unit = "W"
+description = "Power turned into heat"
+
+[[model.signals]]
+name = "overpower"
+expr = "p_total > p_rated ? 1 : 0"
+unit = "1"
+description = "1 while p_total is above p_rated"
+
+[[model.elements]]
+name = "Baw"
+type = "B"
+nodes = ["a", "tap"]
+source = "current"
+expr = "V(a, tap) / max(r_aw, r_end)"
+
+[[model.elements]]
+name = "Bwb"
+type = "B"
+nodes = ["tap", "b"]
+source = "current"
+expr = "V(tap, b) / max(r_wb, r_end)"
+
+[[model.elements]]
+name = "Rwiper"
+type = "R"
+nodes = ["wiper", "tap"]
+params = { r = "{r_wiper}" }
+
+[[tests]]
+name = "linear"
+description = "5 V * (10 kOhm * 0.7 + 5 Ohm) / 10.01 kOhm"
+analysis = "op"
+stim = { position = "constant 0.3" }
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["a", "b"]
+source = "voltage"
+waveform = "dc"
+value = "5 V"
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(wiper, b)"
+value = "3.499 V"
+rel_tol = 0.0005
+
+[[tests.expect]]
+probe = "I(a)"
+value = "499.5 uA"
+rel_tol = 0.001
+
+[[tests]]
+name = "audio"
+description = "f = (10 - 1) / 99 = 1 / 11 at half way: 5 V * (10 kOhm * 10 / 11 + 5 Ohm) / 10.01 kOhm"
+analysis = "op"
+params = { taper = 1 }
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["a", "b"]
+source = "voltage"
+waveform = "dc"
+value = "5 V"
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(wiper, b)"
+value = "4.5434 V"
+rel_tol = 0.0005
+
+[[tests]]
+name = "reverse_audio"
+description = "f = 1 - 1 / 11 at half way: 5 V * (10 kOhm / 11 + 5 Ohm) / 10.01 kOhm"
+analysis = "op"
+params = { taper = 2 }
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["a", "b"]
+source = "voltage"
+waveform = "dc"
+value = "5 V"
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(wiper, b)"
+value = "0.4566 V"
+rel_tol = 0.0005

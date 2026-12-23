@@ -1,17 +1,25 @@
 # SPDX-License-Identifier: CC-BY-4.0
-format_version = "0.1"
+format_version = "0.2"
 
 [part]
 id = "generic_led"
 name = "Light-emitting diode"
-version = "0.1.0"
+version = "0.2.0"
 category = "led/single"
 description = """
 LED as a junction diode with a high emission coefficient. The defaults give
 about 2.0 V at 20 mA, typical for red and yellow LEDs. For other colours
 change `i_s` so that the forward voltage at the rated current fits the
-datasheet (roughly 2.9 V to 3.3 V for blue, green and white LEDs). Light
-output is not modelled; it is roughly proportional to the forward current."""
+datasheet (roughly 2.9 V to 3.3 V for blue, green and white LEDs), or switch
+on `datasheet_point`: then the forward voltage is `v_f` at `i_f`, and `i_s` has no
+effect. The feature `thermal` heats the junction to
+ambient_temp + p_el * r_th and shifts the forward voltage by `tc_vf` against 25 degC.
+The junction follows with the time constant `t_junction`. Above 300 degC the forward
+voltage does not fall any more: a thermal runaway ends there.
+`light_rel` is the light output relative to that at `i_f` and 25 degC,
+proportional to the forward current; with `thermal` it falls by `droop` per K.
+Not modelled: the lower efficiency at high current, colour, temperature
+dependence of the leakage current."""
 author = "The LoHuWiKa Authors"
 license = "CC-BY-4.0"
 quality = "draft"
@@ -61,14 +69,173 @@ name = "v_reverse_max"
 type = "real"
 unit = "V"
 default = "5 V"
-min = "0.1 V"
+min = "1 V"
 description = "Reverse breakdown voltage"
 
+[[parameters]]
+name = "i_f"
+type = "real"
+unit = "A"
+default = "20 mA"
+min = "10 uA"
+max = "10 A"
+description = "Rated forward current: reference of light_rel and of datasheet_point"
+
+[[parameters]]
+name = "v_f"
+type = "real"
+unit = "V"
+default = "2.04 V"
+min = "1 V"
+max = "10 V"
+feature = "datasheet_point"
+description = "Forward voltage at i_f"
+
+[[parameters]]
+name = "tc_vf"
+type = "real"
+unit = "V/K"
+default = "-2 mV/K"
+min = "-10 mV/K"
+max = 0
+feature = "thermal"
+description = "Change of the forward voltage with the junction temperature"
+
+[[parameters]]
+name = "r_th"
+type = "real"
+unit = "K/W"
+default = 200
+min = 0
+max = 1000
+feature = "thermal"
+description = "Thermal resistance from the junction to the ambient"
+
+[[parameters]]
+name = "droop"
+type = "real"
+unit = "1/K"
+default = 0.005
+min = 0
+max = 0.02
+feature = "thermal"
+description = "Loss of light per K of junction temperature above 25 degC"
+
+[[parameters]]
+name = "t_junction"
+type = "real"
+unit = "s"
+default = "1 ms"
+min = "1 us"
+max = "10 s"
+description = "Time constant of the junction temperature; counts only with the feature thermal"
+
+[[drives]]
+name = "ambient_temp"
+unit = "degC"
+default = 25
+min = -40
+max = 150
+description = "Ambient temperature; counts only with the feature thermal"
+
+[[features]]
+name = "datasheet_point"
+description = "Forward voltage v_f at the current i_f instead of i_s"
+default = false
+
+[[features]]
+name = "thermal"
+description = "Junction heats up; forward voltage and light fall with the temperature"
+default = false
+
 [model]
-kind = "primitive"
-element = "D"
-nodes = ["a", "k"]
+kind = "subcircuit"
+internal_nodes = ["die", "shifted", "rth", "loss"]
+
+[[model.elements]]
+name = "Dled"
+type = "D"
+nodes = ["a", "die"]
 params = { is = "{i_s}", n = "{n_ideality}", rs = "{r_series}", bv = "{v_reverse_max}", ibv = "10 uA", cjo = "20 pF" }
+
+# Another saturation current i_f / exp((v_f - i_f * r_series) / (n_ideality * Vt)) is the same as a
+# voltage in series with the diode. Vt = 25.85 mV as in the engine (300 K).
+[[model.elements]]
+name = "Vpoint"
+type = "V"
+nodes = ["die", "shifted"]
+params = { dc = "{v_f - i_f * r_series - n_ideality * 0.02585 * ln(i_f / i_s)}" }
+feature = "datasheet_point"
+when_disabled = "short"
+
+[[model.elements]]
+name = "Bthermal"
+type = "B"
+source = "voltage"
+nodes = ["shifted", "k"]
+expr = "tc_vf * (min(temp_junction, 300) - 25)"
+feature = "thermal"
+when_disabled = "short"
+
+# -I(Vrth) is r_th and -I(Vloss) is droop with the feature thermal, both are 0 without it.
+[[model.elements]]
+name = "Vrth"
+type = "V"
+nodes = ["rth", "0"]
+params = { dc = "{r_th}" }
+feature = "thermal"
+
+[[model.elements]]
+name = "Rrth"
+type = "R"
+nodes = ["rth", "0"]
+params = { r = "1 Ohm" }
+feature = "thermal"
+
+[[model.elements]]
+name = "Vloss"
+type = "V"
+nodes = ["loss", "0"]
+params = { dc = "{droop}" }
+feature = "thermal"
+
+[[model.elements]]
+name = "Rloss"
+type = "R"
+nodes = ["loss", "0"]
+params = { r = "1 Ohm" }
+feature = "thermal"
+
+[[model.signals]]
+name = "v_f_now"
+expr = "V(a, k)"
+unit = "V"
+description = "Forward voltage"
+
+[[model.signals]]
+name = "i_f_now"
+expr = "I(a)"
+unit = "A"
+description = "Forward current"
+
+[[model.signals]]
+name = "p_el"
+expr = "v_f_now * i_f_now"
+unit = "W"
+description = "Electrical power into the LED"
+
+[[model.signals]]
+name = "temp_junction"
+expr = "ambient_temp - I(Vrth) * max(p_el, 0)"
+tau = "{t_junction}"
+unit = "degC"
+description = "Junction temperature; the ambient temperature without the feature thermal"
+
+[[model.signals]]
+name = "light_rel"
+expr = "max(i_f_now, 0) / i_f * max(1 + I(Vloss) * (temp_junction - 25), 0)"
+unit = "1"
+description = "Light output relative to that at i_f and 25 degC"
 
 [[tests]]
 name = "forward_20ma"
@@ -93,3 +260,54 @@ value = 0
 probe = "V(a, k)"
 value = "2.04 V"
 abs_tol = "50 mV"
+
+[[tests]]
+name = "datasheet_point"
+description = "By definition v_f at i_f"
+analysis = "op"
+params = { v_f = "3 V", i_f = "10 mA" }
+features = { datasheet_point = true }
+
+[[tests.stimulus]]
+name = "i1"
+nodes = ["0", "a"]
+source = "current"
+waveform = "dc"
+value = "10 mA"
+
+[[tests.stimulus]]
+name = "vk"
+nodes = ["k", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(a, k)"
+value = "3 V"
+abs_tol = "5 mV"
+
+[[tests]]
+name = "thermal"
+description = "v = 2.04 V - 2 mV/K * 200 K/W * 20 mA * v: 2.04 V / 1.008"
+analysis = "op"
+features = { datasheet_point = true, thermal = true }
+
+[[tests.stimulus]]
+name = "i1"
+nodes = ["0", "a"]
+source = "current"
+waveform = "dc"
+value = "20 mA"
+
+[[tests.stimulus]]
+name = "vk"
+nodes = ["k", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(a, k)"
+value = "2.0238 V"
+abs_tol = "1 mV"

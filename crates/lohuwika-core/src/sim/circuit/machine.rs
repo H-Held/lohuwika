@@ -408,6 +408,10 @@ impl Input {
 }
 
 impl MachineAt {
+    pub(super) fn name(&self) -> &str {
+        &self.name
+    }
+
     fn state(&self, slots: &[f64]) -> usize {
         // Only numbers of states are ever stored there.
         slots[self.first] as usize

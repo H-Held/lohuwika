@@ -4,7 +4,8 @@ Options of `lohuwika run` for the transient solver. Measurements:
 [measurements.md](measurements.md); operating point:
 [operating-point.md](operating-point.md); run report: [report.md](report.md);
 parameter step `.step`: [step.md](step.md); tolerances `--mc`, `--wc`:
-[tolerance.md](tolerance.md).
+[tolerance.md](tolerance.md); start in the periodic steady state `--shoot`:
+[shooting.md](shooting.md).
 
 ## Largest step (`--max-step`) and fast mode (`--fast`)
 
@@ -96,11 +97,12 @@ code 2, before anything is written (LoHuWiKa#271).
 | `--live: 'x.inc' is a file the netlist includes` | `run x.cir --mc 9 --live file:x.inc` |
 | `--live and -o write the same file 'x.csv'` | `run x.cir --mc 9 --live file:x.csv -o x.csv` |
 | `-o: 'runs/2.csv' is a file the netlist includes` | `run x.cir --mc 9 -o runs/` |
+| `-o: 'm.csv' is a file of a '.stim' line` | `run x.cir -o m.csv` with `.stim X1 x pwl file=m.csv` |
 
 - **Outputs of `run`:** `-o`, `--live file:`, `--op-out`, `--fft-out` with the files of the further
   spectra (`.fft` lines in included files count), `--events`, `--report`; with `-o <dir>/` the files
   `<dir>/<run>.csv` or `.bin`, whatever the number of runs. Files of an earlier run are written again.
-- **Inputs of `run`:** the netlist, the files it includes, its project file, the files of `--reuse`,
+- **Inputs of `run`:** the netlist, the files it includes, the files of its `.stim` lines, its project file, the files of `--reuse`,
   `--cosim` and `--power`, the files of the part libraries.
 - **Other commands**, each with its own inputs: `convert -o`, `import asc -o`, `test -o`, `report --pdf`,
   `robust --json`, `emi --json` and `--png`, `trace --html`, `mech --json`, `route --out` and `--json`,

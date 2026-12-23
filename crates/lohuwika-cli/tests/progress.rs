@@ -239,7 +239,14 @@ fn prog019_c05_c06_lines_never_go_back() {
     assert_eq!(changed("steps", json!(0)), "steps");
     assert_eq!(changed("t", json!(0.0)), "t");
     assert_eq!(changed("fraction", json!(1.5)), "fraction");
-    assert_eq!(changed("eta_s", json!(1.0)), "eta_s");
+    // TC-030-1: a line after 1 s of a slow run has an estimate, there its absence is the damage.
+    let v: Value = serde_json::from_str(good[k]).expect("JSON");
+    let other = if v["eta_s"].is_null() {
+        json!(1.0)
+    } else {
+        Value::Null
+    };
+    assert_eq!(changed("eta_s", other), "eta_s");
 }
 
 /// A run that starts again at a finer fast level: time and counters do not go back.

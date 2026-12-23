@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: CC-BY-4.0
-format_version = "0.1"
+format_version = "0.2"
 
 [part]
 id = "generic_led_strip"
 name = "LED strip with series resistors, fed from one end"
-version = "0.1.0"
+version = "0.2.0"
 category = "load/led"
 description = """
 LED strip of the common kind with groups of LEDs and a series resistor per
@@ -16,7 +16,8 @@ voltage and the brightness drop along the strip.
 
 The strip is split into 4 equal segments (fixed in this version; the
 segment count cannot be a parameter in format 0.1). `brightness` scales the
-current, as a PWM dimmer would on average."""
+current, as a PWM dimmer would on average. The drive `dim` does the same during
+a run; both factors count."""
 author = "The LoHuWiKa Authors"
 license = "CC-BY-4.0"
 quality = "draft"
@@ -82,6 +83,14 @@ default = 1.0
 min = 0
 max = 1
 
+[[drives]]
+name = "dim"
+unit = "1"
+default = 1
+min = 0
+max = 1
+description = "Dimmer, scales the current of every segment"
+
 [model]
 kind = "load"
 internal_nodes = ["p1", "p2", "p3", "p4", "g1", "g2", "g3", "g4"]
@@ -138,25 +147,61 @@ params = { r = "{max(r_rail * length / 4, 1e-6)}" }
 name = "segment1"
 nodes = ["p1", "g1"]
 mode = "formula"
-expr = "i_per_metre * length / 4 * brightness * max(V(p1, g1) - v_knee, 0) / (v_nominal - v_knee)"
+expr = "i_per_metre * length / 4 * brightness * dim * max(V(p1, g1) - v_knee, 0) / (v_nominal - v_knee)"
 
 [[model.branches]]
 name = "segment2"
 nodes = ["p2", "g2"]
 mode = "formula"
-expr = "i_per_metre * length / 4 * brightness * max(V(p2, g2) - v_knee, 0) / (v_nominal - v_knee)"
+expr = "i_per_metre * length / 4 * brightness * dim * max(V(p2, g2) - v_knee, 0) / (v_nominal - v_knee)"
 
 [[model.branches]]
 name = "segment3"
 nodes = ["p3", "g3"]
 mode = "formula"
-expr = "i_per_metre * length / 4 * brightness * max(V(p3, g3) - v_knee, 0) / (v_nominal - v_knee)"
+expr = "i_per_metre * length / 4 * brightness * dim * max(V(p3, g3) - v_knee, 0) / (v_nominal - v_knee)"
 
 [[model.branches]]
 name = "segment4"
 nodes = ["p4", "g4"]
 mode = "formula"
-expr = "i_per_metre * length / 4 * brightness * max(V(p4, g4) - v_knee, 0) / (v_nominal - v_knee)"
+expr = "i_per_metre * length / 4 * brightness * dim * max(V(p4, g4) - v_knee, 0) / (v_nominal - v_knee)"
+
+[[model.signals]]
+name = "i_total"
+expr = "I(vplus)"
+unit = "A"
+description = "Supply current"
+
+[[model.signals]]
+name = "p_total"
+expr = "V(vplus, gnd) * i_total"
+unit = "W"
+description = "Power into the strip"
+
+[[model.signals]]
+name = "p_led"
+expr = "V(p1, g1) * I(segment1) + V(p2, g2) * I(segment2) + V(p3, g3) * I(segment3) + V(p4, g4) * I(segment4)"
+unit = "W"
+description = "Power of the LED groups with their series resistors"
+
+[[model.signals]]
+name = "p_rail"
+expr = "(V(vplus, p1)^2 + V(p1, p2)^2 + V(p2, p3)^2 + V(p3, p4)^2 + V(g1, gnd)^2 + V(g2, g1)^2 + V(g3, g2)^2 + V(g4, g3)^2) / max(r_rail * length / 4, 1e-6)"
+unit = "W"
+description = "Heat in the copper of both rails"
+
+[[model.signals]]
+name = "v_end"
+expr = "V(p4, g4)"
+unit = "V"
+description = "Voltage at the far segment"
+
+[[model.signals]]
+name = "v_drop_rail"
+expr = "V(vplus, gnd) - v_end"
+unit = "V"
+description = "Voltage lost in both rails up to the far segment"
 
 [[tests]]
 name = "one_metre_at_12v"
@@ -187,6 +232,32 @@ name = "half_brightness_short_strip"
 description = "0.5 m at brightness 0.5: about a quarter of the 1 m current"
 analysis = "op"
 params = { length = "0.5 m", brightness = 0.5 }
+
+[[tests.stimulus]]
+name = "vsup"
+nodes = ["vplus", "gnd"]
+source = "voltage"
+waveform = "dc"
+value = "12 V"
+
+[[tests.stimulus]]
+name = "vg"
+nodes = ["gnd", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(vplus)"
+min = "0.28 A"
+max = "0.30 A"
+
+[[tests]]
+name = "dimmed"
+description = "Drive dim 0.5 instead of brightness 0.5: same current as half_brightness_short_strip"
+analysis = "op"
+params = { length = "0.5 m" }
+stim = { dim = "constant 0.5" }
 
 [[tests.stimulus]]
 name = "vsup"

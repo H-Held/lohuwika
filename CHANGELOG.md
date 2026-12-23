@@ -7,6 +7,17 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Library parts `generic_lamp_incandescent` (tungsten filament with inrush) and `generic_potentiometer` (linear and
+  audio tapers). `generic_led` 0.2.0: features `datasheet_point` and `thermal`, drive `ambient_temp`, signals; it is a
+  `subcircuit` now, so the short names `is`, `n`, `rs` of the diode are no parameters any more.
+  `generic_led_strip` 0.2.0: drive `dim` and signals
+  ([docs/parts/led-lamp-potentiometer.md](docs/parts/led-lamp-potentiometer.md), LoHuWiKa#234). (Y)
+- Library parts `generic_relay` (coil, changeover contact, pull-in and drop-out, operate and release time) and
+  `generic_button_push` (drive `pressed`), both with the feature `bounce` whose times follow from a `seed`
+  ([docs/parts/relay-button.md](docs/parts/relay-button.md), LoHuWiKa#015). (Y)
+- Library part `generic_power_supply_lab`: laboratory supply with voltage, current limit and enable as drives,
+  slew rate, optional sink current and the signals `mode`, `v_out`, `i_out`, `p_out`, `v_set_eff`,
+  `i_limit_eff` ([docs/parts/lab-supply.md](docs/parts/lab-supply.md), LoHuWiKa#235). (Y)
 - Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
   `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
   (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`
@@ -14,6 +25,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `lohuwika_libformat::measurement`, `lohuwika_libformat::stimulus`, `Interference::CutSine`, `noise::low_pass`,
   `ImportOptions::stop`, `Simulation::clamps`, `Simulation::stimulus_files`
   ([docs/api/library.md](docs/api/library.md#driving-quantities), LoHuWiKa#012). (Y)
+- `lohuwika run --shoot <period>` starts a run in the periodic steady state, without a simulation of the
+  start-up; options `--shoot-iter`, `--shoot-tol`. The first line of the CSV is then a comment, which `emi` and
+  `layout loops --sim` skip. New errors E0360, E0362, E0363, E0365, E0366, E0367. New in the crates:
+  `Circuit::shoot`, `ShootSettings`, `ShootResult`, `Settings::shoot`, `SimResult::shoot`
+  ([docs/api/shooting.md](docs/api/shooting.md), LoHuWiKa#030). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:
@@ -330,6 +346,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
+  library; exit code 2, nothing is written
+  ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)
 - Four more ways in which an output replaced a file of the user are a usage error (exit code 2): `run -o <dir>/` over an
   included file or a CSV of a part library, `--fft-out` with `.fft` lines in included files, a config with the old
   default name (`layout`, `mech`, `route`), and `report --pdf` over the waveforms or a netlist of a result

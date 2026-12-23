@@ -9,6 +9,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use lohuwika_libformat::stimulus::{self, Mode};
+use lohuwika_spice::lexer::Line;
 use lohuwika_spice::netlist::{read_spice_file, take_file_read_time, ReadOptions};
 
 use crate::{cache, fft_cmd, many_file};
@@ -76,11 +78,48 @@ pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
     identity(a).is_some_and(|a| identity(b) == Some(a))
 }
 
+fn files_in(folder: &Path) -> Vec<PathBuf> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    entries.map(|e| e.path()).collect()
+}
+
+/// The measurement file of a `.stim` line. With `{...}` in its name every file that it can mean.
+fn measured_files(line: &Line) -> Vec<PathBuf> {
+    let mut words = line.orig.split_ascii_whitespace();
+    if !words
+        .next()
+        .is_some_and(|w| w.eq_ignore_ascii_case(".stim"))
+    {
+        return Vec::new();
+    }
+    // Behind the instance and the drive, as written: a name in quotes may have blanks.
+    let mut rest = line.orig.trim_start();
+    for _ in 0..3 {
+        rest = rest
+            .split_once(|c: char| c.is_ascii_whitespace())
+            .map_or("", |(_, r)| r.trim_start());
+    }
+    let Ok(Mode::Pwl { file, .. }) = stimulus::parse(rest) else {
+        return Vec::new();
+    };
+    let path = Path::new(&line.loc.file).with_file_name(file);
+    let name = path.file_name().and_then(OsStr::to_str).unwrap_or_default();
+    let (Some((start, _)), Some((_, end))) = (name.split_once('{'), name.rsplit_once('}')) else {
+        return vec![path];
+    };
+    let mut files = files_in(&Path::new(".").join(path.with_file_name("")));
+    let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().into_owned());
+    files.retain(|p| name(p).is_some_and(|n| n.starts_with(start) && n.ends_with(end)));
+    files
+}
+
 /// What the include lines of a netlist bring in.
 struct Included {
     netlist: String,
     /// Included files, also of included files.
     files: Vec<String>,
+    /// Measurement files of `.stim` lines (LoHuWiKa#286).
+    measured: Vec<PathBuf>,
     /// `.fft` lines in all files.
     ffts: usize,
 }
@@ -122,18 +161,20 @@ impl Files {
         self.input("the config file", explicit.unwrap_or(&default))
     }
 
-    /// `None`: `netlist` names no include. Only files that name one are read twice.
+    /// `None`: `netlist` names no include and no stimulus. Only files that name one are read
+    /// twice.
     fn included(&mut self, netlist: &str) -> Option<&Included> {
         if self.included.as_ref().is_some_and(|i| i.netlist != netlist) {
             self.included = None;
         }
-        if self.included.is_none() && has(netlist, &[b".inc", b".lib"]) {
+        if self.included.is_none() && has(netlist, &[b".inc", b".lib", b".stim"]) {
             let deck = read_spice_file(netlist, &ReadOptions::default());
             // Not the reading of the run (`--timing`).
             let _ = take_file_read_time();
             let fft = |text: &str| text.split_whitespace().next() == Some(".fft");
             self.included = Some(Included {
                 netlist: netlist.to_owned(),
+                measured: deck.lines.iter().flat_map(measured_files).collect(),
                 ffts: deck.lines.iter().filter(|l| fft(&l.text)).count(),
                 files: deck.files.into_iter().skip(1).collect(),
             });
@@ -155,9 +196,14 @@ impl Files {
         if replaced.is_empty() {
             return self;
         }
-        let included = self.included(netlist).map(|i| i.files.clone());
-        for f in included.unwrap_or_default() {
+        let included = self.included(netlist);
+        let (files, measured) =
+            included.map_or_else(Default::default, |i| (i.files.clone(), i.measured.clone()));
+        for f in files {
             self = self.input("a file the netlist includes", f);
+        }
+        for f in measured {
+            self = self.input("a file of a '.stim' line", f);
         }
         let folders: Vec<PathBuf> = libraries
             .iter()
@@ -167,6 +213,11 @@ impl Files {
         let inside = |p: &PathBuf| toml(p) || folders.iter().any(|d| p.starts_with(d));
         if !folders.is_empty() && replaced.iter().any(inside) {
             for f in cache::library_files(libraries) {
+                if f.file_name() == Some(OsStr::new("library.toml")) {
+                    for p in files_in(&f.with_file_name("profiles")) {
+                        self = self.input("a file of a part library", p);
+                    }
+                }
                 self = self.input("a file of a part library", f);
             }
         }

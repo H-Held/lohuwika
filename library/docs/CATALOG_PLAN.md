@@ -48,7 +48,8 @@ synthetic, in [profiles/](../profiles/): `day_irradiance` (W/m2, 24 h), `gusty_w
 | `generic_fan_4pin` (exists) | current vs. duty curve, tach output, PWM input | rated voltage, current, rpm | inrush |
 | `generic_fan_2pin`, `generic_fan_3pin` | DC fan, with and without tach | voltage, current | inrush |
 | `generic_led` (exists), `generic_led_strip` (exists), `generic_rgb_led_addressable` (exists) | diode curve, per-metre current, protocol state machine | Vf, If, length, segments | thermal, voltage drop |
-| `generic_lamp_incandescent` | tungsten resistance vs. filament temperature, thermal time constant | rated voltage and power, cold/hot ratio | inrush (always on) |
+| `generic_lamp_incandescent` (exists) | tungsten resistance vs. filament temperature, thermal time constant | rated voltage and power, cold/hot ratio | inrush (always on) |
+| `generic_potentiometer` (exists) | track with a moving tap, linear and audio tapers | total, end and wiper resistance, taper, rated power | |
 | `generic_pump_centrifugal` | DC or BLDC motor plus load torque proportional to speed squared | flow at rated speed, head, motor data | dry-run |
 | `generic_motor_dc` (exists) | R, L, kE/kT, inertia, load torque | | thermal |
 | `generic_motor_bldc` (exists) | trapezoidal back-EMF, three phases | Kv, phase R/L, poles | |
@@ -56,7 +57,9 @@ synthetic, in [profiles/](../profiles/): `day_irradiance` (W/m2, 24 h), `gusty_w
 | `generic_motor_stepper` (exists) | two-phase hybrid stepper | step angle, phase R/L, holding torque | |
 | `generic_motor_pmsm` | synchronous motor (permanent magnet), dq model | Ld, Lq, flux, poles | saturation |
 | `generic_motor_induction` | asynchronous motor, dq model; steady-state equivalent circuit for fast runs | rated power, voltage, frequency, slip, Rs, Rr, Lm | thermal |
-| `generic_solenoid`, `generic_relay_coil` | coil with plunger force, release time | R, L, pull-in/drop-out voltage | |
+| `generic_relay` (exists) | coil with pull-in and drop-out current, changeover contact, operate and release time | R, L, pull-in/drop-out voltage, times, contact resistance | bounce |
+| `generic_button_push` (exists) | contact with hysteresis, driven by the travel of the key | contact resistance, normally closed | bounce |
+| `generic_solenoid` | coil with plunger force, release time | R, L, pull-in/drop-out voltage | |
 | `generic_heater_resistive` | resistance with temperature coefficient and thermal mass | power, TCR | thermal |
 | `generic_load_custom` (exists) | fixed value, curve, formula or state machine | | |
 
@@ -73,7 +76,7 @@ synthetic, in [profiles/](../profiles/): `day_irradiance` (W/m2, 24 h), `gusty_w
 | `generic_wind_turbine` | power coefficient vs. tip-speed ratio, rotor inertia, permanent-magnet generator, optional rectifier | rotor diameter, rated power and wind speed, generator Kv | stall, rectifier |
 | `generic_generator_hub_bldc` | hub motor used as a generator (regenerative braking, bicycle dynamo) | as hub motor | |
 | `generic_mains_supply` | sine source with impedance, sags and swells | voltage, frequency, source impedance | flicker, harmonics |
-| `generic_power_supply_lab` | constant voltage / constant current with transitions | V, I limit, slew | |
+| `generic_power_supply_lab` (exists) | constant voltage / constant current with transitions | V, I limit, slew, sink current | |
 
 ## Interference and fields
 

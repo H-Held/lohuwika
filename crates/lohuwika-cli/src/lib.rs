@@ -49,6 +49,7 @@ mod report;
 mod robust_cmd;
 mod room;
 mod route_cmd;
+mod shoot_cmd;
 mod steady_cmd;
 mod step_cmd;
 mod table_file;
@@ -63,7 +64,7 @@ use std::time::Instant;
 
 use lohuwika_core::pattern::PatternSettings;
 use lohuwika_core::sim::circuit::table::OUT_OF_ROOM;
-use lohuwika_core::sim::circuit::Table;
+use lohuwika_core::sim::circuit::{ShootSettings, Table};
 use lohuwika_spice::import::{build_simulation, ImportOptions};
 use lohuwika_spice::netlist::{load_spice_file, take_file_read_time, FlattenOptions, ReadOptions};
 use lohuwika_spice::parts::PartLimit;
@@ -199,6 +200,12 @@ Options of run:
   --steady-stop         end the run when settled
   --steady-extra-cycles <n>
                         with --steady-stop: n more cycles first (default: 0)
+  --shoot <seconds>     start in the periodic steady state with this period, without a
+                        simulation of the start-up; time starts at 0, and the first line of
+                        the CSV is a comment (docs/api/shooting.md)
+  --shoot-iter <n>      with --shoot: at most n iterations (default: 20)
+  --shoot-tol <rel>     with --shoot: largest difference between start and end of the
+                        period (default: 1e-6)
   --ratings warn|strict|off
                         limits of parts (vmax=, imax=, pmax=, pavg= on R, C, L, D, Q, M,
                         V, I; [ratings] of library parts): default and warn print a table
@@ -628,6 +635,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut ratings = Ratings::Unset;
     let mut report_signals = Vec::new();
     let mut steady = steady_cmd::Steady::default();
+    let mut shoot = shoot_cmd::Shoot::default();
     let mut progress = progress::Options::default();
     let mut k = 0;
     while k < args.len() {
@@ -864,6 +872,11 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 Ok(value) => k += usize::from(value),
                 Err(wrong) => return wrong.print(err),
             }
+        } else if let Some(taken) = shoot.option(a, args.get(k + 1)) {
+            match taken {
+                Ok(()) => k += 1,
+                Err(wrong) => return wrong.print(err),
+            }
         } else if let Some(taken) = progress.option(a, args.get(k + 1), err) {
             match taken {
                 Ok(value) => k += usize::from(value),
@@ -885,6 +898,10 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         Ok(s) => s,
         Err(wrong) => return wrong.print(err),
     };
+    let shooting = match shoot.settings() {
+        Ok(s) => s,
+        Err(wrong) => return wrong.print(err),
+    };
     if let Err(text) = progress.check() {
         return usage_error(err, text);
     }
@@ -897,6 +914,19 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         ];
         if let Some(option) = record_cmd::conflict(&given) {
             return usage_error(err, &format!("--steady cannot be used with {option}"));
+        }
+    }
+    if shoot.given() {
+        let given = [
+            (steady.given(), "--steady"),
+            (!cosim.config.is_empty(), "--cosim"),
+            (!cosim.power.is_empty(), "--power"),
+            (reuse.is_some(), "--reuse"),
+            // The file has no place for the comment line.
+            (format == Format::Binary, "--format bin"),
+        ];
+        if let Some(option) = record_cmd::conflict(&given) {
+            return usage_error(err, &format!("--shoot cannot be used with {option}"));
         }
     }
     let record_none = record == record_cmd::Record::None;
@@ -959,6 +989,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         (!reports.is_empty(), "--report"),
         (written.thin.is_some(), "--thin"),
         (steady.given(), "--steady"),
+        (shoot.given(), "--shoot"),
         (progress.on(), "--progress"),
     ];
     let conflict = other.iter().find(|(given, _)| *given).map(|(_, o)| *o);
@@ -1143,6 +1174,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 strict,
                 fft_out,
                 steady: pattern,
+                shoot: shooting,
             },
             &cosim,
             &libraries,
@@ -1299,6 +1331,8 @@ struct Written {
     fft_out: String,
     /// `--steady` and its options (LoHuWiKa#018).
     steady: Option<PatternSettings>,
+    /// `--shoot` and its options (LoHuWiKa#030).
+    shoot: Option<ShootSettings>,
 }
 
 /// Columns of `--save` (or else `.save`) in the result table, time first and then in table
@@ -1350,10 +1384,12 @@ pub(crate) fn simulation_failed(
     netlist: &str,
     e: &lohuwika_core::Error,
 ) -> RunOutcome {
-    if let Some(text) = e.message().strip_prefix("E0234: ") {
-        // LoHuWiKa#229: a state machine that finds no stable state.
-        let _ = writeln!(err, "{netlist}: error[E0234]: {text}");
-        return RunOutcome::error("E0234", text.to_owned());
+    // A state machine that finds no stable state (LoHuWiKa#229), shooting (LoHuWiKa#030).
+    let known = |code: &str| code == "E0234" || code.starts_with("E036");
+    let coded = e.message().split_once(": ");
+    if let Some((code, text)) = coded.filter(|(code, _)| known(code)) {
+        let _ = writeln!(err, "{netlist}: error[{code}]: {text}");
+        return RunOutcome::error(code, text.to_owned());
     }
     let text = format!("simulation failed: {}", e.message());
     let _ = writeln!(err, "{netlist}: error: {text}");
@@ -1455,6 +1491,7 @@ fn simulate(
     }
     simulation.settings.max_steps = max_steps;
     simulation.settings.pattern.clone_from(&written.steady);
+    simulation.settings.shoot.clone_from(&written.shoot);
     if let Some(p) = &mut progress {
         let stop = simulation.transient.then_some(simulation.settings.stop);
         let probe = written.steady.as_ref().map(|s| s.probe.as_deref());
@@ -1515,6 +1552,13 @@ fn simulate(
             let _ = writeln!(err, "lohuwika: error {code}: {text}");
             return RunOutcome::error(code, text);
         }
+    }
+    if written.shoot.is_some() && !simulation.transient {
+        let text = "--shoot needs a .tran analysis".to_owned();
+        return RunOutcome {
+            code: usage_error(err, &text),
+            ..RunOutcome::error(report::INPUT, text)
+        };
     }
     let record_none = written.choice.record == record_cmd::Record::None;
     if let Some(fast) = simulation.settings.fast.filter(|_| simulation.transient) {
@@ -1662,6 +1706,11 @@ fn simulate(
     if want_cache && steady.is_some() {
         // A stored result has no report of the detection.
         let _ = writeln!(err, "cache: off for --steady");
+        want_cache = false;
+    }
+    if want_cache && written.shoot.is_some() {
+        // A stored result has no comment line.
+        let _ = writeln!(err, "cache: off for --shoot");
         want_cache = false;
     }
     if want_cache && !solver_only {
@@ -1916,6 +1965,7 @@ fn simulate(
     let begin = Instant::now();
     let table = table.unwrap_or_else(|| Table::from_samples(&simulation.shown(&result)));
     let mut options = written.output.clone();
+    options.comment = result.shoot.as_deref().map(shoot_cmd::comment);
     if let Some(c) = chosen {
         options.window = c.window;
         options.save = table.kept().is_none().then_some(c.shown);
