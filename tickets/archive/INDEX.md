@@ -173,3 +173,14 @@
 | 064 | DC sweep `.dc` | done | 2026-12-23 | dev | [SUMMARY](064-dc-sweep/SUMMARY.md) |
 | 150 | Part format: limit the state of a `tau` signal (anti-wind-up), use it in `generic_opamp` | done | 2026-12-23 | dev | [SUMMARY](150-signal-state-limit/SUMMARY.md) |
 | 011 | Loads and curves in the engine | done | 2026-12-23 | dev | [SUMMARY](011-loads-state-machines-noise/SUMMARY.md) |
+| 255 | Many runs: a result keeps its memory after its place is free | done | 2026-12-23 | dev | [SUMMARY](255-result-memory-after-writing/SUMMARY.md) |
+| 256 | Cache hit with `--save` gives wrong ratings and curves | done | 2026-12-23 | dev | [SUMMARY](256-cache-hit-ratings-columns/SUMMARY.md) |
+| 257 | Cache deletes files that are not its own | done | 2026-12-23 | dev | [SUMMARY](257-cache-own-files/SUMMARY.md) |
+| 018 | Steady-state and recurring-pattern detection | done | 2026-12-23 | dev | [SUMMARY](018-steady-state-detection/SUMMARY.md) |
+| 033 | Layout tool: current loops (area, length, estimated inductance) | done | 2026-12-23 | dev | [SUMMARY](033-layout-loops/SUMMARY.md) |
+| 041 | Timing tolerance per communication protocol (UART, I2C, SPI, CAN, LIN, USB) | done | 2026-12-23 | dev | [SUMMARY](041-comm-timing-tolerance/SUMMARY.md) |
+| 072 | Import LTspice schematics (`.asc`) | done | 2026-12-23 | dev | [SUMMARY](072-ltspice-asc-import/SUMMARY.md) |
+| 078 | Laplace sources (`laplace=` for E and G) | done | 2026-12-23 | dev | [SUMMARY](078-laplace-source/SUMMARY.md) |
+| 098 | Power monitor core (INA228, INA229): ADC, registers, energy and charge | done | 2026-12-23 | dev | [SUMMARY](098-ina228-power-monitor-i2c/SUMMARY.md) |
+| 105 | Conducted emissions: LISN, receiver detectors, limit lines | done | 2026-12-23 | dev | [SUMMARY](105-conducted-emissions/SUMMARY.md) |
+| 112 | Monte Carlo live: results and statistics as a stream while the runs go | done | 2026-12-23 | dev | [SUMMARY](112-monte-carlo-live-stream/SUMMARY.md) |

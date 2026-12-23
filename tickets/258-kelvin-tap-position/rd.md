@@ -1,10 +1,10 @@
 # 258 - Kelvin check: depth of the tap is wrong for bent tracks and lower layers
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium
 - Task: none
 - Requested by: cleanup 254
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/258-kelvin-tap-position
 - Merge into: dev
