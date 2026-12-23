@@ -66,6 +66,7 @@ counts.
 | 318 | [Bug: a `[[limits]]` value that is NaN never violates the limit](318-limit-value-nan/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 319 | [Bug: `[[tests]]` of parts accept wrong units, an empty `expect` and tests that can only fail](319-library-test-checks/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 320 | [Bug: `lohuwika mech modal --png-dir` can replace its config and its JSON](320-mech-modal-overwrites/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 321 | [Bug: a run with any library part keeps all rows in RAM; `--record checks` misses a net at ground](321-library-parts-never-stream/rd.md) | ready | easy | - | dev | none |
 
 ## Releases
 
