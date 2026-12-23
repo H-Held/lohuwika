@@ -53,3 +53,5 @@ the expected list gets `, decoupling` after `loops`; code and exit stay.
 
 - The test board is written by a script and was not opened in KiCad. The eval asks for a KiCad 10 board.
 - Windows was not tested.
+
+- 2026-12-23: test changes TC-034-1 and TC-034-2 done, see docs/TEST_CHANGES.md.

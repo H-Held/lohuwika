@@ -301,9 +301,10 @@ fn unknown_tool_is_an_error() {
     // TC-036-1: the tool list names `dc` (LoHuWiKa#036). TC-046-1: and `field` (LoHuWiKa#046).
     // TC-035-1: and `crossings` (LoHuWiKa#035). TC-085-1: and `kelvin` (LoHuWiKa#085).
     // TC-033-1: and `loops` (LoHuWiKa#033), which was the unknown name here before.
+    // TC-034-1: the list names `decoupling` (LoHuWiKa#034).
     assert_eq!(
         e.to_string(),
-        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops)"
+        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops, decoupling)"
     );
     assert_eq!(e.exit, 1);
 }
