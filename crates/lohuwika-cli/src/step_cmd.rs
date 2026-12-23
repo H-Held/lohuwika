@@ -36,6 +36,10 @@ use crate::{
     table_file, RunOutcome, EXIT_CHECK, EXIT_INPUT, EXIT_OK,
 };
 
+/// Result, in bytes, whose memory must go back to the system (LoHuWiKa#305): more than one block
+/// of a table.
+const LARGE_RESULT: u64 = 1 << 20;
+
 /// What changes from run to run.
 pub(crate) enum Vary<'a> {
     /// `.step`: global parameters of the deck, flattened per run.
@@ -272,6 +276,11 @@ impl Runs<'_> {
                 while let Some(Some(d)) = done.get_mut(next) {
                     let begin = Instant::now();
                     let taken = d.wave.take();
+                    // Before the first large result is freed. Not for small ones: many short
+                    // runs would lose time.
+                    if jobs > 1 && taken.as_ref().is_some_and(|w| w.bytes() > LARGE_RESULT) {
+                        crate::heap::return_large_blocks();
+                    }
                     let wave = match (&d.failed, &taken) {
                         (Some(code), _) => Err(code.as_str()),
                         (None, Some(w)) => Ok(w),

@@ -6,7 +6,7 @@
 use lohuwika_core::sim::circuit::{Sample, SimResult};
 use lohuwika_math::complex::Complex;
 
-use super::diagnostic::{fail, Result};
+use super::diagnostic::{fail, Diagnostic, Result};
 use super::measure::{get, Cursor};
 use super::values::number;
 use super::Importer;
@@ -27,8 +27,22 @@ pub struct AcSweep {
     pub stimulus: Vec<(usize, Complex)>,
     /// Location of the line.
     pub loc: SourceLoc,
+    /// The `.loop` line (LoHuWiKa#239): the loop gain instead of the node voltages.
+    pub probe: Option<LoopProbe>,
     /// Signals of `.meas ac`; measurement `k` reads signal `k`.
     pub(crate) signals: Vec<AcSignal>,
+}
+
+/// The voltage source of `.loop <probe>`, for
+/// [`Linear::loop_gain`](lohuwika_core::sim::circuit::Linear::loop_gain).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoopProbe {
+    /// Name of the source, lower case.
+    pub name: String,
+    /// Its device index.
+    pub device: usize,
+    /// Location of the line.
+    pub loc: SourceLoc,
 }
 
 /// What a signal of `.meas ac` takes from the complex value.
@@ -166,6 +180,60 @@ pub(super) fn stimulus(e: &FlatElement, i: &mut usize) -> Result<Complex> {
     Ok(Complex::polar(given[0], given[1]))
 }
 
+/// The frequencies of `dec|oct|lin <points> <fstart> <fstop>`, the last `words` of the line `d`.
+pub(super) fn frequency_list(d: &Directive, words: &[String], syntax: &str) -> Result<Vec<f64>> {
+    let name = &d.name;
+    let [kind, points, from, to] = words else {
+        return fail(&d.loc, syntax);
+    };
+    let ratio = match kind.as_str() {
+        "dec" => 10.0,
+        "oct" => 2.0,
+        "lin" => 0.0,
+        _ => return fail(&d.loc, syntax),
+    };
+    let n = number(&d.loc, &format!("{name} points"), points)?;
+    let from = number(&d.loc, &format!("{name} fstart"), from)?;
+    let to = number(&d.loc, &format!("{name} fstop"), to)?;
+    if n < 1.0 || n.fract() != 0.0 {
+        let text = format!("{name}: points must be a whole number from 1");
+        return fail(&d.loc, text);
+    }
+    if !(from > 0.0 && to >= from) {
+        return fail(&d.loc, format!("{name}: needs 0 < fstart <= fstop"));
+    }
+    let count = if ratio == 0.0 {
+        n
+    } else {
+        let decades = lohuwika_math::ln(to / from) / lohuwika_math::ln(ratio);
+        (decades * n + 1e-9).floor() + 1.0
+    };
+    if count > MAX_AC_POINTS as f64 {
+        let text = format!("{name} gives {count} points, limit {MAX_AC_POINTS}");
+        return fail(&d.loc, text);
+    }
+    // At most MAX_AC_POINTS, checked above.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let count = count as u32;
+    let value = |k: u32| {
+        let k = f64::from(k);
+        let f = if ratio != 0.0 {
+            from * lohuwika_math::powf(ratio, k / n)
+        } else if n > 1.0 {
+            from + (to - from) * k / (n - 1.0)
+        } else {
+            from
+        };
+        // The last frequency without the rounding.
+        if (f - to).abs() <= 1e-9 * to {
+            to
+        } else {
+            f
+        }
+    };
+    Ok((0..count).map(value).collect())
+}
+
 impl Importer<'_> {
     /// Read the `.ac` line.
     pub(super) fn frequencies(&mut self, d: &Directive) -> Result<()> {
@@ -173,59 +241,75 @@ impl Importer<'_> {
             let text = format!(".ac: only one line (first in line {})", first.loc.line);
             return fail(&d.loc, text);
         }
-        let [_, kind, points, from, to] = d.tokens.as_slice() else {
+        let [_, words @ ..] = d.tokens.as_slice() else {
             return fail(&d.loc, SYNTAX);
         };
-        let ratio = match kind.as_str() {
-            "dec" => 10.0,
-            "oct" => 2.0,
-            "lin" => 0.0,
-            _ => return fail(&d.loc, SYNTAX),
-        };
-        let n = number(&d.loc, ".ac points", points)?;
-        let from = number(&d.loc, ".ac fstart", from)?;
-        let to = number(&d.loc, ".ac fstop", to)?;
-        if n < 1.0 || n.fract() != 0.0 {
-            return fail(&d.loc, ".ac: points must be a whole number from 1");
-        }
-        if !(from > 0.0 && to >= from) {
-            return fail(&d.loc, ".ac: needs 0 < fstart <= fstop");
-        }
-        let count = if ratio == 0.0 {
-            n
-        } else {
-            let decades = lohuwika_math::ln(to / from) / lohuwika_math::ln(ratio);
-            (decades * n + 1e-9).floor() + 1.0
-        };
-        if count > MAX_AC_POINTS as f64 {
-            let text = format!(".ac gives {count} points, limit {MAX_AC_POINTS}");
-            return fail(&d.loc, text);
-        }
-        // At most MAX_AC_POINTS, checked above.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let count = count as u32;
-        let value = |k: u32| {
-            let k = f64::from(k);
-            let f = if ratio != 0.0 {
-                from * lohuwika_math::powf(ratio, k / n)
-            } else if n > 1.0 {
-                from + (to - from) * k / (n - 1.0)
-            } else {
-                from
-            };
-            // The last frequency without the rounding.
-            if (f - to).abs() <= 1e-9 * to {
-                to
-            } else {
-                f
-            }
-        };
+        let frequencies = frequency_list(d, words, SYNTAX)?;
         self.sim.ac = Some(AcSweep {
-            frequencies: (0..count).map(value).collect(),
+            frequencies,
             stimulus: Vec::new(),
             loc: d.loc.clone(),
+            probe: None,
             signals: Vec::new(),
         });
+        Ok(())
+    }
+
+    /// The `.loop <probe>` line of `lines`; `measures`: the `.meas` and `.check` lines.
+    pub(super) fn loop_line(
+        &mut self,
+        lines: &[&Directive],
+        measures: &[&Directive],
+    ) -> Result<()> {
+        let Some(d) = lines.first() else {
+            return Ok(());
+        };
+        if let Some(second) = lines.get(1) {
+            let text = format!(".loop: only one line (first in line {})", d.loc.line);
+            return fail(&second.loc, text);
+        }
+        let [_, name] = d.tokens.as_slice() else {
+            return fail(
+                &d.loc,
+                ".loop: expected <probe>, a voltage source in the loop",
+            );
+        };
+        let Some(ac) = &mut self.sim.ac else {
+            return fail(&d.loc, ".loop: needs a .ac line for the frequencies");
+        };
+        if let Some(m) = measures.first() {
+            return fail(&m.loc, format!("{}: not together with .loop", m.name));
+        }
+        ac.probe = Some(LoopProbe {
+            name: name.clone(),
+            device: usize::MAX,
+            loc: d.loc.clone(),
+        });
+        if let Some((_, loc)) = self.sim.save.first().or(self.probes.first()) {
+            let text =
+                ".save and .probe have no effect with .loop: the table has only the loop gain";
+            self.sim.notices.push(Diagnostic::new(loc, text));
+        }
+        Ok(())
+    }
+
+    /// Find the voltage source of `.loop` (E1000).
+    fn resolve_loop(&mut self, probe: &mut LoopProbe) -> Result<()> {
+        let Some(e) = self.net.elements.iter().find(|e| e.name == probe.name) else {
+            let text = format!("E1000: .loop: unknown signal '{}'", probe.name);
+            return fail(&probe.loc, text);
+        };
+        match self.sources.get(&e.name) {
+            Some(&(device, _)) if e.kind == 'v' => probe.device = device,
+            _ => {
+                let text = format!(".loop: '{}' is not a voltage source", e.name);
+                return fail(&probe.loc, text);
+            }
+        }
+        if e.nodes.iter().any(|n| self.sim.circuit.node(n) == 0) {
+            let text = format!(".loop: '{}' ends at ground, it is not in a loop", e.name);
+            return fail(&probe.loc, text);
+        }
         Ok(())
     }
 
@@ -239,6 +323,11 @@ impl Importer<'_> {
         let Some(mut ac) = self.sim.ac.take() else {
             return Ok(());
         };
+        if let Some(probe) = &mut ac.probe {
+            self.resolve_loop(probe)?;
+            self.sim.ac = Some(ac);
+            return Ok(());
+        }
         let driven = self.driven.iter().filter(|(_, v)| *v != Complex::ZERO);
         ac.stimulus = driven
             .filter_map(|(name, v)| Some((self.sources.get(name)?.0, *v)))

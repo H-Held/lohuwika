@@ -650,7 +650,7 @@ fn scope(def: &PartDef, test: &TestDef) -> Scope {
     for p in &def.params {
         let given = test.params.iter().find(|(k, _)| *k == p.name);
         let raw = given.map_or(&p.default, |(_, v)| v);
-        if let Ok(v) = Given::from_raw(&p.name, raw).value {
+        if let Some(v) = Given::from_raw(&p.name, raw).number(p) {
             s.params.insert(p.name.clone(), v);
         }
     }
