@@ -1,6 +1,6 @@
 # 067 - Pole-zero analysis `.pz`
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (generalised eigenvalue problem, numerics of near-cancelling roots)
 - Task: none
 - Requested by: Henry

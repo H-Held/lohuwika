@@ -1,6 +1,6 @@
 # 066 - Noise analysis `.noise`
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (noise models per device, adjoint solve, units)
 - Task: none
 - Requested by: Henry
