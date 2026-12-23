@@ -24,7 +24,6 @@ counts.
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | blocked | hard | - | dev | 046 (done), 049 |
 | 049 | [PEEC: high-frequency current distribution on the board (R + jωL)](049-peec-hf-current/rd.md) | ready | expert | - | dev | 036 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
-| 065 | [AC small-signal analysis `.ac`](065-ac-analysis/rd.md) | in-progress | expert | dennisclaude1 | dev | 061 (done) |
 | 066 | [Noise analysis `.noise`](066-noise-analysis/rd.md) | blocked | expert | - | dev | 065 (AC solver on `dev`) |
 | 067 | [Pole-zero analysis `.pz`](067-pole-zero/rd.md) | blocked | expert | - | dev | 065 (small-signal stamps on `dev`) |
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
@@ -193,6 +192,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 236 done 2026-12-23: `generic_solar_panel`.
 - 014 done 2026-12-23: `generic_motor_dc` 0.2.0; 231, 232 can start.
 - 016 done 2026-12-23: five packs; C2 not met as written (no libcheck rule for `# Source:`).
+- 065 done 2026-12-23: `.ac`, `.meas ac`; 066, 067, 239 can start.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -341,3 +341,4 @@ Entries stay after archiving.
 - TC-243-1, TC-243-2: message lists name the new modes and the 15th message
 - TC-030-1: checker test of `--progress` also holds for runs over 1 s
 - TC-282-1, TC-282-2: codec tests accept -1 as a float (DRAFT section 4)
+- TC-065-1, TC-065-2: `.sens` instead of `.ac` as unsupported directive
