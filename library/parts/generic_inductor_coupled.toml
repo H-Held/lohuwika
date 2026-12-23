@@ -146,3 +146,43 @@ probe = "I(p1)"
 at = "2.999 us"
 value = "99.95 mA"
 rel_tol = 0.01
+
+[[tests]]
+name = "induced_voltage_winding2"
+description = "1 V step at winding 1, winding 2 open: V(p2) = k * V(L1) = -0.6 V; the DCR takes at most 1.7 mV"
+analysis = "tran"
+stop = "1 us"
+step = "1 ns"
+
+[[tests.stimulus]]
+name = "vstep"
+nodes = ["p1", "0"]
+source = "voltage"
+waveform = "pulse"
+v1 = 0
+v2 = "1 V"
+delay = 0
+rise = "1 ns"
+fall = "1 ns"
+width = "1 s"
+period = "2 s"
+
+[[tests.stimulus]]
+name = "vref1"
+nodes = ["n1", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "vref2"
+nodes = ["n2", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(p2)"
+at = "500 ns"
+value = "-0.6 V"
+rel_tol = 0.01

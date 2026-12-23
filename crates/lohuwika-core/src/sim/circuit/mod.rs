@@ -569,7 +569,44 @@ impl Circuit {
         self.inductor(w1.a, w1.b, w1.henries, w1.probe)?;
         let l2 = self.devices.len();
         self.inductor(w2.a, w2.b, w2.henries, w2.probe)?;
-        let m = k * (w1.henries * w2.henries).sqrt();
+        self.couple(l1, l2, k)
+    }
+
+    /// Couple two linear inductors that are in the circuit already, as
+    /// [`coupled_inductors`](Self::coupled_inductors) (LoHuWiKa#287). `l1` and `l2` are their
+    /// device indices: [`devices`](Self::devices)` - 1` right after the inductor was added. The
+    /// first terminal of each inductor is the dotted end.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::Circuit;
+    /// let mut c = Circuit::new();
+    /// c.inductor("p", "0", 10e-6, "").unwrap();
+    /// c.resistor("s", "0", 1e3).unwrap();
+    /// c.inductor("s", "0", 40e-6, "").unwrap();
+    /// c.couple(0, 2, -0.5).unwrap();
+    /// assert!(c.couple(0, 2, -0.5).is_err(), "coupled already");
+    /// assert!(c.couple(0, 1, 0.5).is_err(), "a resistor");
+    /// ```
+    ///
+    /// # Errors
+    /// `|k| >= 1`, a device that is no linear inductor, or two inductors that are the same or
+    /// coupled already; nothing changed.
+    pub fn couple(&mut self, l1: usize, l2: usize, k: f64) -> Result<()> {
+        if k.is_nan() || k.abs() >= 1.0 {
+            return invalid("error E1371: coupled: coupling k must satisfy |k| < 1");
+        }
+        let henries = |l: usize| match self.devices.get(l) {
+            Some(d) if d.kind() == Kind::L && d.curve.is_none() => Some(d.v),
+            _ => None,
+        };
+        let (Some(h1), Some(h2)) = (henries(l1), henries(l2)) else {
+            return invalid("couple needs two linear inductors");
+        };
+        let pair = |c: &Coupling| (c.l1, c.l2) == (l1, l2) || (c.l1, c.l2) == (l2, l1);
+        if l1 == l2 || self.couplings.iter().any(pair) {
+            return invalid("couple needs two inductors that are not coupled with each other yet");
+        }
+        let m = k * (h1 * h2).sqrt();
         self.couplings.push(Coupling { l1, l2, m });
         Ok(())
     }

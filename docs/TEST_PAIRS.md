@@ -218,6 +218,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.check` | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::c10_failed_check_exits_3_with_e1001_last` |
 | R, C, L | `core/invariants::tellegen_rlc` | `core/coverage::passive_element_negative_paths` |
 | coupled inductors | `core/invariants::tellegen_transformer` | `core/inductor_types::c6_coupling_of_one_is_e1371` |
+| `coupling` of a library part | `cli/coupled_inductor::c1_winding_2_has_k_times_the_voltage` | `cli/coupled_inductor::c3_a_part_with_one_inductor_is_refused` `libcheck/cli::coupling_without_two_inductors_is_e1371` |
 | inductor types (table, bead, spiral) | `core/inductor_types::c3_saturable_inductor_integrates_the_flux_of_the_table` | `core/inductor_types::bead_with_bad_table_is_rejected` |
 | V and I sources, waveforms | `core/coverage::waveform_positive_paths` | `core/coverage::waveform_validation_negative_paths` |
 | E and G sources | `spice/spice_import::controlled_gain_source_runs_with_the_expected_output` | `spice/spice_netlist_errors::controlled_elements_not_supported_are_reported` |

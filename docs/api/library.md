@@ -34,6 +34,9 @@ X<name> <node>... <part_id> [<param>=<value>]... [+<feature>|-<feature>]...
 - Features: defaults of the part, then `+f` and `-f` in order, then everything
   that `requires` asks for.
 - A parameter of a feature that is off gives a warning and has no effect.
+- The two `L` elements of a part with `coupling` are coupled
+  ([SPEC.md](../../library/SPEC.md#134-inductor-data-inductor), LoHuWiKa#287). When the feature of one of them is
+  off, a warning says that `coupling` has no effect.
 - A name that is also a `.subckt` of the netlist is the subcircuit.
 
 Names are lower case, as all netlist names:

@@ -159,6 +159,14 @@ pub(crate) struct SpiPlan {
     pub ohms: f64,
 }
 
+/// The two windings of an instance with `coupling` (LoHuWiKa#287).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CouplingPlan {
+    /// Numbers of the inductors in [`Plan::items`].
+    pub windings: [usize; 2],
+    pub k: f64,
+}
+
 /// Everything the instances add to a circuit.
 #[derive(Debug, Default)]
 pub(crate) struct Plan {
@@ -173,6 +181,7 @@ pub(crate) struct Plan {
     pub limits: Vec<LimitPlan>,
     pub registers: Vec<RegisterPlan>,
     pub machines: Vec<MachinePlan>,
+    pub couplings: Vec<CouplingPlan>,
     pub warnings: Vec<PartError>,
 }
 
@@ -434,8 +443,18 @@ impl<'a> Expander<'a> {
             }),
         });
         self.drives(call, &scope);
+        let mut windings = Vec::new();
         for e in &model.elements {
+            let before = self.plan.items.len();
             self.element(call, e, on(&e.feature), &scope, depth);
+            if matches!(&e.kind, ElementKind::Primitive { letter, .. } if letter == "L") {
+                // An inductor that is on is one item.
+                let added = on(&e.feature) && self.plan.items.len() > before;
+                windings.push((e, added.then_some(before)));
+            }
+        }
+        if let Some(k) = def.coupling {
+            self.couple(call, k, &windings);
         }
         for s in &model.signals {
             let place = at(def, s.pos);
@@ -508,6 +527,22 @@ impl<'a> Expander<'a> {
         }
         for strict in std::mem::replace(&mut self.ranges, around) {
             self.range(call, strict);
+        }
+    }
+
+    /// Coupling of the windings: each `L` element with the number of its item, `None` when its
+    /// feature is off.
+    fn couple(&mut self, call: &Call<'_>, k: f64, windings: &[(&ElementDef, Option<usize>)]) {
+        if let [(_, Some(a)), (_, Some(b))] = *windings {
+            let windings = [a, b];
+            return self.plan.couplings.push(CouplingPlan { windings, k });
+        }
+        let off = windings.iter().find(|(_, item)| item.is_none());
+        if let Some(feature) = off.and_then(|(e, _)| e.feature.as_ref()) {
+            let id = &call.def.id;
+            let text = format!("coupling of part '{id}' has no effect: feature '{feature}' is off");
+            let warning = PartError::new("", &call.place, text);
+            self.plan.warnings.push(warning);
         }
     }
 

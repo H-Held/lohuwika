@@ -667,6 +667,9 @@ pub struct PartDef {
     pub registers: Option<RegistersDef>,
     /// Driving quantities (LoHuWiKa#012).
     pub drives: Vec<DriveDef>,
+    /// Coupling factor of the two `L` elements of the model (LoHuWiKa#287), with
+    /// `construction = "coupled"` in `[inductor]`. The first node of each is the dotted end.
+    pub coupling: Option<f64>,
 }
 
 /// Quantity of a [`LimitDef`].
@@ -833,6 +836,10 @@ impl PartDef {
                 })
                 .collect(),
             registers: registers(&root),
+            coupling: root
+                .get("inductor")
+                .and_then(Node::as_table)
+                .and_then(|t| num(t, "coupling")),
         })
     }
 
