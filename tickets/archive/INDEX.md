@@ -225,3 +225,4 @@
 | 286 | Bug: `-o` replaces the measurement file of a `.stim` line | done | 2026-12-23 | dev | [SUMMARY](286-output-replaces-stim-file/SUMMARY.md) |
 | 030 | Periodic steady state by shooting | done | 2026-12-23 | dev | [SUMMARY](030-periodic-steady-state-shooting/SUMMARY.md) |
 | 234 | LED, LED strip, incandescent lamp, potentiometer | done | 2026-12-23 | dev | [SUMMARY](234-led-lamp-potentiometer/SUMMARY.md) |
+| 015 | Relay and push button with contact bounce | done | 2026-12-23 | dev | [SUMMARY](015-servo-relay-lamp-controls/SUMMARY.md) |
