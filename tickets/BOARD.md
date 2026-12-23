@@ -14,7 +14,7 @@ counts.
 | 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022, 026, 241 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021, eda#002 |
 | 031 | [Period cache](031-period-cache/rd.md) | in-progress | expert | dennisclaude1 | dev | 029 (done), 030, 018, 019 |
-| 037 | [PCB thermal: heat spread and electro-thermal coupling over time](037-pcb-thermal/rd.md) | ready | expert | - | dev | 036 (done) |
+| 037 | [PCB thermal: heat spread and electro-thermal coupling over time](037-pcb-thermal/rd.md) | in-progress | expert | dennisclaude1 | dev | 036 (done) |
 | 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | blocked | hard | - | dev | 229, 037 |
 | 039 | [Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade](039-fuse-cascade-scenario/rd.md) | blocked | expert | - | dev | 037, 038 |
 | 040 | [PCB bending from screws and connector force (late, draft)](040-pcb-bending/rd.md) | draft | expert | - | dev | 032 |
@@ -25,13 +25,13 @@ counts.
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
 | 081 | [Exact time steps for linear subcircuits (matrix exponential), measure first](081-exact-linear-steps/rd.md) | ready | expert | - | dev | none |
-| 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | ready | expert | - | dev | none |
+| 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
 | 113 | [Live analysis while placing: layout checks and Monte Carlo rerun on every board change](113-live-placement-analysis/rd.md) | in-progress | expert | dennisclaude1 | dev | 112, 034, 035, 085 |
 | 114 | [MCP tool: create a new part (library, symbol, footprint, manufacturer reference layout)](114-mcp-create-part/rd.md) | blocked | hard | - | dev | 021, 101 |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
-| 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | ready | expert | - | dev | none (032, 036 done) |
+| 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | in-progress | expert | dennisclaude1 | dev | none (032, 036 done) |
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | dennisclaude1 | dev | 030, [decision](../decisions/open/2026-12-23-200-speed-up-8-cores.md) |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
@@ -48,11 +48,6 @@ counts.
 | 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
 | 299 | [Bug: `--shoot` writes a wrong source current in the first row](299-shoot-first-row-source-current/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 316 | [Bug: `l_vs_current` and the bead tables of a part have no effect in a netlist](316-inductor-tables-no-effect/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 317 | [Bug: `lohuwika test` ignores `.step` and says PASS](317-project-test-ignores-step/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 318 | [Bug: a `[[limits]]` value that is NaN never violates the limit](318-limit-value-nan/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 319 | [Bug: `[[tests]]` of parts accept wrong units, an empty `expect` and tests that can only fail](319-library-test-checks/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 320 | [Bug: `lohuwika mech modal --png-dir` can replace its config and its JSON](320-mech-modal-overwrites/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 321 | [Bug: a run with any library part keeps all rows in RAM; `--record checks` misses a net at ground](321-library-parts-never-stream/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 322 | [Cleanup after 281 to 066](322-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 323 | [Bug: `--reuse` is ignored without `.tran`; `fit --write-params` is refused only after the fit](323-reuse-and-write-params-checks/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 324 | [Bug: `lohuwika robust` ignores `.step` without a message](324-robust-ignores-step/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
@@ -224,6 +219,11 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 313 done 2026-12-23: 6 bug tickets, 315 to 320; dead code in `lohuwika-libcheck` removed.
 - 314 done 2026-12-23: `--record pre-post` gives 0 for a net at ground.
 - 315 done 2026-12-23: same part with other data files is E0123; `merge` keeps source files.
+- 317 done 2026-12-23: `lohuwika test` with `.step` is an error instead of a silent pass.
+- 318 done 2026-12-23: a limit value that is not a number is E1470.
+- 319 done 2026-12-23: `[[tests]]` with wrong units, no `expect` or impossible values are errors.
+- 320 done 2026-12-23: images of `mech modal` never replace an input.
+- 321 done 2026-12-23: runs with library parts keep no rows in RAM when they are recorded in part.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -382,3 +382,4 @@ Entries stay after archiving.
 - TC-296-1: number of codes 78, fixtures of the new codes in two more folders
 - TC-173-1: `--shoot auto` without `--steady` is E0361
 - TC-310-1: the servo limit test gives `angle_start` a fitting `angle_range`
+- TC-319-1: a test input has the unit of its probe; TC-319-3: number of codes 79
