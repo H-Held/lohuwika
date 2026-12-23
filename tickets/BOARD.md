@@ -70,7 +70,7 @@ counts.
 | 307 | [Bug: `layout stray` and `loops` give 0 or too small values without a message](307-stray-silent-zero/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 308 | [Bug: nested part with named nodes ignores `when_disabled = "short"`](308-nested-part-named-nodes-short/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 309 | [Bug: `lohuwika-libcheck` misses errors in nested parts, `[power]`, test elements and features](309-libcheck-nested-part-checks/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
-| 310 | [Bug: `generic_servo_hobby` accepts `angle_start` above `angle_range`](310-servo-angle-start-range/rd.md) | ready | easy | - | dev | none |
+| 310 | [Bug: `generic_servo_hobby` accepts `angle_start` above `angle_range`](310-servo-angle-start-range/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
