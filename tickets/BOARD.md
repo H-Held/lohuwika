@@ -73,7 +73,7 @@ counts.
 | 243 | [Protocol: analog outputs (DAC) and touch inputs](243-protocol-dac-touch/rd.md) | ready | hard | - | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 252 | [Bug: Newton fails in a mains rectifier with an inductor and default diodes](252-newton-fail-mains-rectifier/rd.md) | ready | expert | - | dev | none |
-| 265 | [`layout loops`: loop that crosses itself in a corner gets area 0](265-loop-crossing-in-corner/rd.md) | ready | medium | - | dev | none |
+| 265 | [`layout loops`: loop that crosses itself in a corner gets area 0](265-loop-crossing-in-corner/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 266 | [`.asc` import: models of included files, net names like `3p3`, comments, `4K7`](266-asc-import-wrong-text/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 267 | [`--record on-fail` does not keep `--max-ram`](267-on-fail-memory-limit/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 268 | [`--live`: no statistics when the first run cannot be built](268-live-first-run-fails/rd.md) | in-progress | easy | dennisclaude1 | dev | none |

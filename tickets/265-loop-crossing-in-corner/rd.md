@@ -1,10 +1,10 @@
 # 265 - `layout loops`: loop that crosses itself in a corner gets area 0
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium
 - Task: none
 - Requested by: cleanup 264
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/265-loop-crossing-in-corner
 - Merge into: dev
