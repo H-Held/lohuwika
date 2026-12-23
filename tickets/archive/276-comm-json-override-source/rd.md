@@ -1,10 +1,10 @@
 # 276 - `comm check --json` names the data sheet as source of an own limit
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: cleanup 264
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/276-comm-json-override-source
 - Merge into: dev
