@@ -257,3 +257,4 @@
 | 173 | Shooting with detected period (`--shoot auto`) | done | 2026-12-23 | dev | [SUMMARY](173-shooting-auto-period/SUMMARY.md) |
 | 304 | Cleanup after 279 to 101 | done | 2026-12-23 | dev | [SUMMARY](304-cleanup/SUMMARY.md) |
 | 239 | Loop gain: phase margin and gain margin (`.loop`) | done | 2026-12-23 | dev | [SUMMARY](239-loop-gain/SUMMARY.md) |
+| 066 | Noise analysis `.noise` | done | 2026-12-23 | dev | [SUMMARY](066-noise-analysis/SUMMARY.md) |
