@@ -41,7 +41,8 @@ f3db | 992.142 | Hz   | -   | -   | -
 - One `.ac` line per netlist, not with `.tran`, `.dc`, `.step`, `--mc` or `--wc`. `.op` next to it changes
   nothing; `--op-out` still writes the operating point.
 - [`.loop`](loop-gain.md) next to `.ac` gives the loop gain with its margins instead.
-- [`.noise`](noise-analysis.md) is the noise analysis at the same operating point.
+- [`.noise`](noise-analysis.md) is the noise analysis at the same operating point, [`.pz`](pole-zero.md) gives the
+  poles and zeros.
 
 ## Output
 

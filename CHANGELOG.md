@@ -69,6 +69,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `Linear::noise`, `Linear::noisy_devices`, `NoiseSetup`, `NoisePoint`, `Circuit::mosfet_flicker`,
   `ComplexLu::solve_transposed`, `NoiseSweep`, `Simulation::noise`
   ([docs/api/noise-analysis.md](docs/api/noise-analysis.md), LoHuWiKa#066). (Y)
+- Pole-zero analysis: `.pz <in+> <in-> <out+> <out-> vol|cur pol|zer|pz` prints the poles and zeros of a transfer
+  function in Hz, and says when one is not certain, when the circuit is not stable and when poles and zeros
+  cancel. New errors E1180, E1181, E1182, E1183, E1184. New in the crates: `Linear::poles`, `Linear::zeros`,
+  `PoleZeroSetup`, `PoleZeroList`, `PoleZeroRoot`, `PoleZeroError`, `ComplexLu::log_derivative`, `PoleZero`,
+  `MAX_PZ_NODES`, `Simulation::pz` ([docs/api/pole-zero.md](docs/api/pole-zero.md), LoHuWiKa#067). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:

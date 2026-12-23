@@ -332,6 +332,8 @@ pub struct Linear<'a> {
     /// Entries (row, column), and their `g + s c`.
     at: Vec<(usize, usize)>,
     fixed: Vec<(f64, f64)>,
+    /// Sums of the magnitudes of the terms in `fixed`: the scale of its rounding.
+    pub(super) sizes: Vec<(f64, f64)>,
     /// Entry and part, added to the entry.
     special: Vec<(usize, Special)>,
     /// Results after the node voltages, as [`Circuit::current_names`].
@@ -346,6 +348,7 @@ impl<'a> Linear<'a> {
             bias,
             at: Vec::new(),
             fixed: Vec::new(),
+            sizes: Vec::new(),
             special: Vec::new(),
             columns: Vec::new(),
         };
@@ -428,12 +431,15 @@ impl<'a> Linear<'a> {
         let entry = *index.entry((row, column)).or_insert_with(|| {
             self.at.push((row, column));
             self.fixed.push((0.0, 0.0));
+            self.sizes.push((0.0, 0.0));
             self.at.len() - 1
         });
         match y {
             Coefficient::Fixed { g, c } => {
                 self.fixed[entry].0 += g;
                 self.fixed[entry].1 += c;
+                self.sizes[entry].0 += g.abs();
+                self.sizes[entry].1 += c.abs();
             }
             Coefficient::Special(s) => self.special.push((entry, s)),
         }

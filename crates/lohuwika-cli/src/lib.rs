@@ -44,6 +44,7 @@ mod parts_cmd;
 mod pdf_report;
 mod power_cmd;
 mod progress;
+mod pz_cmd;
 mod ram;
 mod ratings_cmd;
 mod record_cmd;
@@ -294,6 +295,8 @@ Options of run:
   Noise: .noise v(<out>[,<ref>]) <source> dec|oct|lin <points> <fstart> <fstop> prints
   the noise density at the output and as a signal of the source, the noise over the whole
   range on standard error (docs/api/noise-analysis.md).
+  Poles and zeros: .pz <in+> <in-> <out+> <out-> vol|cur pol|zer|pz prints the poles and
+  zeros of the transfer function from the input to the output (docs/api/pole-zero.md).
 
 Options of robust (docs/api/robust.md):
   --faults <list>       comma list of open, short, drift (default: open,short)
@@ -1580,7 +1583,11 @@ fn simulate(
         Some(_) => noise_cmd::conflict(&written.output, written.choice, &written.save)
             .map(|option| format!("{option} cannot be used with .noise")),
     };
-    if let Some(text) = ac_text.or(noise_text) {
+    let pz_text = simulation.pz.as_ref().and_then(|_| {
+        noise_cmd::conflict(&written.output, written.choice, &written.save)
+            .map(|option| format!("{option} cannot be used with .pz"))
+    });
+    if let Some(text) = ac_text.or(noise_text).or(pz_text) {
         return RunOutcome {
             code: usage_error(err, &text),
             ..RunOutcome::error(report::INPUT, text)
@@ -1666,14 +1673,16 @@ fn simulate(
         let sweep = simulation.dc.take();
         let ac = simulation.ac.take();
         let noise = simulation.noise.take();
+        let pz = simulation.pz.take();
+        let small = ac.is_some() || noise.is_some() || pz.is_some();
         let unchecked = simulation.circuit.is_rated()
                 // The data of curves is checked in a sweep too (LoHuWiKa#260).
                 || (sweep.is_some() && !simulation.limits.iter().all(PartLimit::is_curve_range))
-                || ((ac.is_some() || noise.is_some()) && !simulation.limits.is_empty());
+                || (small && !simulation.limits.is_empty());
         if written.ratings != Ratings::Off && unchecked {
             let _ = writeln!(err, "notice: ratings are checked in a .tran analysis only");
         }
-        if !op_out.is_empty() && (sweep.is_some() || ac.is_some() || noise.is_some()) {
+        if !op_out.is_empty() && (sweep.is_some() || small) {
             let op = match op_cmd::compute(&simulation, netlist, err) {
                 Ok(op) => op,
                 Err(failed) => return failed,
@@ -1701,6 +1710,14 @@ fn simulate(
                 output,
             };
             return noise_cmd::run(&what, &simulation, &noise, out, err);
+        }
+        if let Some(pz) = pz {
+            let what = pz_cmd::Analysis {
+                netlist,
+                choice: written.choice,
+                output,
+            };
+            return pz_cmd::run(&what, &simulation, &pz, out, err);
         }
         if let Some(sweep) = sweep {
             let what = dc_cmd::Sweep {

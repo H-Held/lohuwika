@@ -58,7 +58,7 @@ impl Importer<'_> {
                 i += 1;
             } else if tok == "ac" {
                 i += 1;
-                if self.sim.ac.is_some() || self.sim.noise.is_some() {
+                if self.sim.ac.is_some() || self.sim.noise.is_some() || self.sim.pz.is_some() {
                     // `V1 in 0 ac 1` alone has the DC value 0.
                     let value = super::ac::stimulus(e, &mut i)?;
                     self.drive(e, value);

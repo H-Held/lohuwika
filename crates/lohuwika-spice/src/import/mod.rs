@@ -37,6 +37,7 @@ mod laplace;
 mod measure;
 mod nets;
 mod noise;
+mod pole_zero;
 mod reuse;
 mod sources;
 mod sweep;
@@ -58,6 +59,7 @@ pub(crate) use elements::THERMAL_VOLTAGE;
 pub(crate) use interference::{MAINS_RMS, TELEGRAPH_HIGH, TELEGRAPH_LOW, WIFI_AMP};
 pub(crate) use nets::{is_ground, NetGraph};
 pub use noise::NoiseSweep;
+pub use pole_zero::{PoleZero, MAX_PZ_NODES};
 pub use reuse::changed_values;
 pub use sweep::{DcAxis, DcSweep, DcTarget, MAX_DC_POINTS};
 
@@ -112,7 +114,9 @@ pub struct Simulation {
     pub ac: Option<AcSweep>,
     /// The `.noise` line (LoHuWiKa#066): for [`Circuit::small_signal`] instead of a run.
     pub noise: Option<NoiseSweep>,
-    /// The netlist has `.tran`. Without it (only with `.op`, `.dc`, `.ac` or `.noise`) `settings` holds the defaults
+    /// The `.pz` line (LoHuWiKa#067): for [`Circuit::small_signal`] instead of a run.
+    pub pz: Option<PoleZero>,
+    /// The netlist has `.tran`. Without it (only with `.op`, `.dc`, `.ac`, `.noise` or `.pz`) `settings` holds the defaults
     /// plus `.options`, and only [`Circuit::operating_point`] applies.
     pub transient: bool,
     /// Result columns of a netlist with library parts (LoHuWiKa#010).
@@ -235,6 +239,7 @@ pub(crate) fn build(
             dc: None,
             ac: None,
             noise: None,
+            pz: None,
             transient: false,
             parts: None,
             power: Vec::new(),
@@ -323,6 +328,7 @@ impl Importer<'_> {
         self.nets.check_floating()?;
         self.resolve_sweep()?;
         self.resolve_noise()?;
+        self.resolve_pole_zero()?;
         self.pin_currents()?;
         self.resolve_measurements()?;
         self.apply_initial_conditions()?;
