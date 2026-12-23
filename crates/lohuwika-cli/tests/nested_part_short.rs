@@ -69,7 +69,9 @@ fn run(inner: &str, nodes: &str, when_disabled: &str, after: &str) -> Run {
     let path = s.write("t.cir", &net);
     let library = dir.to_string_lossy().into_owned();
     let mut r = cli(&["run", "--library", &library, &path]);
-    r.err = r.err.replace(&library, "lib").replace('\\', "/");
+    // Messages have `/` on Windows too, `library` has not.
+    let shown = library.replace('\\', "/");
+    r.err = r.err.replace('\\', "/").replace(&shown, "lib");
     let _ = std::fs::remove_dir_all(&dir);
     r
 }
