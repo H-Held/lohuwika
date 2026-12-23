@@ -4,11 +4,11 @@ Updated: 2026-12-23 12:50 UTC
 
 ## State
 
-Code, tests and docs are complete. Two existing tests need a change, see "Test changes". They fail until then.
+Code, tests, docs and both test changes are complete.
 
 ## Next step
 
-Decide on TC-218-1 and TC-218-2, change the two tests, run the full test suite, merge.
+Full test run of the batch by the coordinator, merge.
 
 ## Decisions and assumptions
 
@@ -49,11 +49,11 @@ All 2026-12-23.
 
 ## Test changes
 
-Needed, not made. Both tests check the old refusal or warning.
+Accepted by the coordinator on 2026-12-23. Both tests checked the old refusal or warning.
+Reason and evidence: `docs/TEST_CHANGES.md`.
 
 - TC-218-1: `temperature_of_the_thermal_noise` (`lohuwika-cli`, `tests/noise_analysis.rs`).
 - TC-218-2: `temperature_changes_nothing_yet_and_says_so` (`lohuwika-cli`, `tests/dc_sweep.rs`).
-- The new code of both is in the summary of the ticket and passes in temporary copies of the files.
 
 ## Open problems
 
