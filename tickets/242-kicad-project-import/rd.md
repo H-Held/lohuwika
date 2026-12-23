@@ -1,10 +1,10 @@
 # 242 - Read-only KiCad project import: schematic to netlist
 
-- Status: in-progress
+- Status: ready
 - Difficulty: expert (nets from wire geometry, sheets, symbol pins, model mapping)
 - Task: INT-01
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/242-kicad-project-import
 - Merge into: dev
@@ -72,3 +72,4 @@ Codes E1490 to E1499 (assumed).
   KiCad and in CI (assumed). `kicad-cli` is only used to make a reference netlist.
 - 2026-12-22: project file before symbol fields, so the user can override a
   project without touching KiCad files (assumed).
+- 2026-12-23: C2 needs a reference list made with `kicad-cli sch export netlist`: take this ticket only on a computer with KiCad 10, or commit the list first.
