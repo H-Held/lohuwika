@@ -286,6 +286,8 @@ Options of run:
   Small-signal analysis: .ac dec|oct|lin <points> <fstart> <fstop> with sources
   'ac <mag> [<phase>]' prints the frequency response of every node; .meas ac measures
   over it (docs/api/ac-analysis.md).
+  Loop gain: .loop <probe> next to .ac prints the loop gain at a voltage source in the
+  loop, phase margin and gain margin on standard error (docs/api/loop-gain.md).
 
 Options of robust (docs/api/robust.md):
   --faults <list>       comma list of open, short, drift (default: open,short)
@@ -1553,6 +1555,9 @@ fn simulate(
     let ac_text = match &simulation.ac {
         None if written.ac_format.is_some() => Some("--ac-format needs a .ac analysis".to_owned()),
         None => None,
+        Some(ac) if ac.probe.is_some() && !written.save.is_empty() => {
+            Some("--save cannot be used with .loop".to_owned())
+        }
         Some(_) => ac_cmd::conflict(&written.output, written.choice)
             .map(|option| format!("{option} cannot be used with .ac")),
     };

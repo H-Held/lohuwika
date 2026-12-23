@@ -6,7 +6,7 @@
 use lohuwika_core::sim::circuit::{Sample, SimResult};
 use lohuwika_math::complex::Complex;
 
-use super::diagnostic::{fail, Result};
+use super::diagnostic::{fail, Diagnostic, Result};
 use super::measure::{get, Cursor};
 use super::values::number;
 use super::Importer;
@@ -27,8 +27,22 @@ pub struct AcSweep {
     pub stimulus: Vec<(usize, Complex)>,
     /// Location of the line.
     pub loc: SourceLoc,
+    /// The `.loop` line (LoHuWiKa#239): the loop gain instead of the node voltages.
+    pub probe: Option<LoopProbe>,
     /// Signals of `.meas ac`; measurement `k` reads signal `k`.
     pub(crate) signals: Vec<AcSignal>,
+}
+
+/// The voltage source of `.loop <probe>`, for
+/// [`Linear::loop_gain`](lohuwika_core::sim::circuit::Linear::loop_gain).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoopProbe {
+    /// Name of the source, lower case.
+    pub name: String,
+    /// Its device index.
+    pub device: usize,
+    /// Location of the line.
+    pub loc: SourceLoc,
 }
 
 /// What a signal of `.meas ac` takes from the complex value.
@@ -224,8 +238,67 @@ impl Importer<'_> {
             frequencies: (0..count).map(value).collect(),
             stimulus: Vec::new(),
             loc: d.loc.clone(),
+            probe: None,
             signals: Vec::new(),
         });
+        Ok(())
+    }
+
+    /// The `.loop <probe>` line of `lines`; `measures`: the `.meas` and `.check` lines.
+    pub(super) fn loop_line(
+        &mut self,
+        lines: &[&Directive],
+        measures: &[&Directive],
+    ) -> Result<()> {
+        let Some(d) = lines.first() else {
+            return Ok(());
+        };
+        if let Some(second) = lines.get(1) {
+            let text = format!(".loop: only one line (first in line {})", d.loc.line);
+            return fail(&second.loc, text);
+        }
+        let [_, name] = d.tokens.as_slice() else {
+            return fail(
+                &d.loc,
+                ".loop: expected <probe>, a voltage source in the loop",
+            );
+        };
+        let Some(ac) = &mut self.sim.ac else {
+            return fail(&d.loc, ".loop: needs a .ac line for the frequencies");
+        };
+        if let Some(m) = measures.first() {
+            return fail(&m.loc, format!("{}: not together with .loop", m.name));
+        }
+        ac.probe = Some(LoopProbe {
+            name: name.clone(),
+            device: usize::MAX,
+            loc: d.loc.clone(),
+        });
+        if let Some((_, loc)) = self.sim.save.first().or(self.probes.first()) {
+            let text =
+                ".save and .probe have no effect with .loop: the table has only the loop gain";
+            self.sim.notices.push(Diagnostic::new(loc, text));
+        }
+        Ok(())
+    }
+
+    /// Find the voltage source of `.loop` (E1000).
+    fn resolve_loop(&mut self, probe: &mut LoopProbe) -> Result<()> {
+        let Some(e) = self.net.elements.iter().find(|e| e.name == probe.name) else {
+            let text = format!("E1000: .loop: unknown signal '{}'", probe.name);
+            return fail(&probe.loc, text);
+        };
+        match self.sources.get(&e.name) {
+            Some(&(device, _)) if e.kind == 'v' => probe.device = device,
+            _ => {
+                let text = format!(".loop: '{}' is not a voltage source", e.name);
+                return fail(&probe.loc, text);
+            }
+        }
+        if e.nodes.iter().any(|n| self.sim.circuit.node(n) == 0) {
+            let text = format!(".loop: '{}' ends at ground, it is not in a loop", e.name);
+            return fail(&probe.loc, text);
+        }
         Ok(())
     }
 
@@ -239,6 +312,11 @@ impl Importer<'_> {
         let Some(mut ac) = self.sim.ac.take() else {
             return Ok(());
         };
+        if let Some(probe) = &mut ac.probe {
+            self.resolve_loop(probe)?;
+            self.sim.ac = Some(ac);
+            return Ok(());
+        }
         let driven = self.driven.iter().filter(|(_, v)| *v != Complex::ZERO);
         ac.stimulus = driven
             .filter_map(|(name, v)| Some((self.sources.get(name)?.0, *v)))

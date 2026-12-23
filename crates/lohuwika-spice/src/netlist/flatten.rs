@@ -109,6 +109,7 @@ fn directive_known(d: &str) -> bool {
             | ".op"
             | ".dc"
             | ".ac"
+            | ".loop"
             | ".meas"
             | ".measure"
             | ".check"

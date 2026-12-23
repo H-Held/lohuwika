@@ -53,6 +53,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `Circuit::small_signal_name`, `Circuit::small_signal_gradient`, `sim::complex_lu`, `AcSweep`,
   `Simulation::element_of`, `lohuwika_math::complex`
   ([docs/api/ac-analysis.md](docs/api/ac-analysis.md), LoHuWiKa#065). (Y)
+- Loop gain: `.loop <probe>` next to `.ac` prints the loop gain at a voltage source in the loop (double injection of
+  Middlebrook), phase margin and gain margin on standard error. New in the crates: `Linear::loop_gain`,
+  `LoopMargins`, `Margin`, `LoopProbe`, `AcSweep::probe`
+  ([docs/api/loop-gain.md](docs/api/loop-gain.md), LoHuWiKa#239). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:
