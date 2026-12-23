@@ -500,6 +500,32 @@ fn every_stimulus_and_expectation_kind() {
     assert_eq!(r.code, 0);
 }
 
+/// A sweep in the wrong direction or with too many points is an error, not an empty or endless
+/// test.
+#[test]
+fn sweep_without_or_with_too_many_points() {
+    let old = "from = -1, to = 1, step = 0.1";
+    for (new, text) in [
+        (
+            "from = 1, to = -1, step = 0.1",
+            "from 1 to -1 with step 0.1",
+        ),
+        (
+            "from = -1, to = 1, step = 0.00001",
+            "from -1 to 1 with step 1e-05",
+        ),
+    ] {
+        let c = Copy::new(&test_library(), "generic_test_bench.toml", old, new);
+        let r = cli(&["library-test", &c.dir(), "--part", "generic_test_bench"]);
+        assert_eq!(r.code, 1, "{}", r.out);
+        let text = format!(
+            "error[E0206]: part generic_test_bench test sweep: sweep {text} has no points or \
+             more than 100000"
+        );
+        assert!(r.out.contains(&text), "{}", r.out);
+    }
+}
+
 /// Each kind of expectation fails when its value is wrong.
 #[test]
 fn every_expectation_kind_detects_a_wrong_value() {

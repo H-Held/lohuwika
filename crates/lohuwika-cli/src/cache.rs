@@ -27,7 +27,7 @@ use lohuwika_spice::netlist::{read_spice_file, ReadOptions};
 use serde_json::{json, Value};
 
 use crate::pdf_report::project::{Utc, PROJECT_SUFFIX};
-use crate::table_file::{self, AnyTable, Format, Output};
+use crate::table_file::{self, fnv, AnyTable, Format, Output};
 
 /// First line of every key; a new key layout gets a new number.
 const KEY_FORMAT: &str = "lohuwika result key 1";
@@ -195,13 +195,6 @@ pub(crate) fn default_dir() -> PathBuf {
             .or_else(|| var("HOME").map(|h| h.join(".cache/lohuwika")))
     };
     base.unwrap_or_else(|| std::env::temp_dir().join("lohuwika-cache"))
-}
-
-/// FNV-1a 64.
-fn fnv(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-    })
 }
 
 /// Checksum of a program file (LoHuWiKa#227): four lanes of 64-bit words and the length, for

@@ -362,10 +362,7 @@ impl<'a> Bench<'a> {
         }
         for s in &test.stimuli {
             let nets = s.nodes.iter().map(|n| self.scope.nodes[n].clone());
-            let meter = match self.scope.currents.get(&s.name) {
-                Some(Current::Meter(m)) if !def.pins.contains(&s.name) => Some(m.clone()),
-                _ => None,
-            };
+            let meter = self.scope.own_meter(def, &s.name);
             let swept = sweep.filter(|(n, _)| *n == s.name).map(|(_, v)| v);
             x.plan.items.push(Item {
                 name: s.name.clone(),

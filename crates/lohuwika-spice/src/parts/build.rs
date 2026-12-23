@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use lohuwika_core::sim::circuit::{BjtParams, Circuit, DiodeParams, Terminal, Waveform};
 
 use super::expand::{Item, ItemKind, LimitPlan, Plan, RatingPlan};
+use super::expr::{bin, voltage};
 use super::library::{PartError, Place};
 use super::limits::PartLimit;
 use super::power::PowerPart;
@@ -319,11 +320,11 @@ impl Builder<'_> {
                 let mut drive = expr.clone();
                 if limited {
                     // The state may pass its limit by drive / STATE_STOP; the signal does not.
-                    let v = net_voltage(a);
+                    let v = voltage(a, None);
                     let inside = clamp(&v, state);
-                    let beyond = binary("-", inside.clone(), v);
-                    let back = binary("*", number(STATE_STOP), beyond);
-                    drive = binary("+", drive, back);
+                    let beyond = bin("-", inside.clone(), v);
+                    let back = bin("*", number(STATE_STOP), beyond);
+                    drive = bin("+", drive, back);
                     self.source(item, signal, "0", &inside, true, "")?;
                 }
                 self.source(item, "0", a, &drive, false, "")?;
@@ -513,13 +514,8 @@ impl Builder<'_> {
             "I" => self.circuit.current(a, b, get("dc", 0.0)),
             "E" | "G" => {
                 // gain * (v(cp) - v(cn))
-                let control = ExprKind::Voltage {
-                    name: net(2).to_owned(),
-                    name2: Some(net(3).to_owned()),
-                };
                 let gain = number(get(if letter == "E" { "gain" } else { "gm" }, 0.0));
-                let product = vec![gain, node(control, Vec::new())];
-                let expr = node(ExprKind::Binary("*"), product);
+                let expr = bin("*", gain, voltage(net(2), Some(net(3))));
                 let probe = if letter == "E" { probe.as_str() } else { "" };
                 return self.source(item, a, b, &expr, letter == "E", probe);
             }
@@ -685,25 +681,13 @@ fn helper(item: &Item, what: &str) -> String {
 /// low-pass itself.
 const STATE_STOP: f64 = 1e6;
 
-fn binary(op: &'static str, a: ExprPtr, b: ExprPtr) -> ExprPtr {
-    node(ExprKind::Binary(op), vec![a, b])
-}
-
-fn net_voltage(net: &str) -> ExprPtr {
-    let kind = ExprKind::Voltage {
-        name: net.to_owned(),
-        name2: None,
-    };
-    node(kind, Vec::new())
-}
-
 /// `v` between the limits `[min, max]`. Limits that cross (supply of a part still at 0 V) both
 /// become their middle.
 fn clamp(v: &ExprPtr, limits: &[Option<ExprPtr>; 2]) -> ExprPtr {
     let call = |name: &str, args| node(ExprKind::Call(name.to_owned()), args);
     match limits {
         [Some(lo), Some(hi)] => {
-            let middle = binary("*", number(0.5), binary("+", lo.clone(), hi.clone()));
+            let middle = bin("*", number(0.5), bin("+", lo.clone(), hi.clone()));
             let lo = call("min", vec![lo.clone(), middle.clone()]);
             let hi = call("max", vec![hi.clone(), middle]);
             call("limit", vec![v.clone(), lo, hi])

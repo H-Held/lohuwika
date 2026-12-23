@@ -16,7 +16,7 @@ use lohuwika_libformat::part::def::{
     NoiseDef, NoiseType, OutputDef, OutputSource, PartDef, RawValue,
 };
 
-use super::expr::{self, Current, Scope};
+use super::expr::{self, bin, voltage, Current, Scope};
 use super::instance::{is_part, settings, Given};
 use super::library::{PartError, PartLibrary, Place};
 use super::power::PowerPlan;
@@ -451,12 +451,7 @@ impl<'a> Expander<'a> {
             return self.error("E0211", &place, format!("v_min of {what} must be positive"));
         }
         let [from, to] = nets.as_slice() else { return };
-        let kind = ExprKind::Voltage {
-            name: from.clone(),
-            name2: Some(to.clone()),
-        };
-        let volts = node(kind, Vec::new());
-        let bin = |op, a, b| node(ExprKind::Binary(op), vec![a, b]);
+        let volts = voltage(from, Some(to));
         let amps = match &b.quantity {
             BranchQuantity::Current => expr,
             BranchQuantity::Resistance => {
@@ -491,14 +486,11 @@ impl<'a> Expander<'a> {
             meter: None,
             place: place.clone(),
         });
-        let meter = match scope.currents.get(&b.name) {
-            Some(Current::Meter(m)) if !call.def.pins.contains(&b.name) => Some(m.clone()),
-            _ => None,
-        };
+        let meter = scope.own_meter(call.def, &b.name);
         self.plan.items.push(Item {
             name,
             nets,
-            pins: b.nodes.iter().map(|n| scope.pins.get(n).copied()).collect(),
+            pins: scope.pins_of(&b.nodes),
             kind: ItemKind::Source {
                 voltage: false,
                 expr: amps,
@@ -554,11 +546,7 @@ impl<'a> Expander<'a> {
         let value = match &l.value {
             LimitValue::Expr(text) => self.expression(text, scope, &what, &place),
             LimitValue::Voltage(pin, reference) => {
-                let kind = ExprKind::Voltage {
-                    name: net(pin),
-                    name2: reference.as_deref().map(net),
-                };
-                Some(node(kind, Vec::new()))
+                Some(voltage(&net(pin), reference.as_deref().map(net).as_deref()))
             }
             LimitValue::Current(pin) => scope.currents.get(pin).and_then(|c| match c {
                 Current::Meter(m) => {
@@ -774,11 +762,8 @@ impl<'a> Expander<'a> {
         if nets.len() != nodes.len() {
             return;
         }
-        let pins: Vec<Option<usize>> = nodes.iter().map(|n| scope.pins.get(n).copied()).collect();
-        let meter = match scope.currents.get(&e.name) {
-            Some(Current::Meter(m)) if !call.def.pins.contains(&e.name) => Some(m.clone()),
-            _ => None,
-        };
+        let pins = scope.pins_of(nodes);
+        let meter = scope.own_meter(call.def, &e.name);
         if !on {
             if let (true, [a, b]) = (e.short, nets.as_slice()) {
                 match meter {
@@ -880,7 +865,7 @@ impl<'a> Expander<'a> {
             def,
             path: name.to_owned(),
             nets,
-            pins: nodes.iter().map(|n| scope.pins.get(n).copied()).collect(),
+            pins: scope.pins_of(&nodes),
             given,
             switches: features.to_vec(),
             place,
@@ -969,7 +954,7 @@ impl<'a> Expander<'a> {
         self.plan.items.push(Item {
             name: format!("{}.noise", call.path),
             nets,
-            pins: n.nodes.iter().map(|n| scope.pins.get(n).copied()).collect(),
+            pins: scope.pins_of(&n.nodes),
             kind: ItemKind::Noise {
                 voltage: n.voltage,
                 noise,
@@ -1012,14 +997,11 @@ impl<'a> Expander<'a> {
         if nets.len() != 2 {
             return;
         }
-        let meter = match scope.currents.get(&o.name) {
-            Some(Current::Meter(m)) if !call.def.pins.contains(&o.name) => Some(m.clone()),
-            _ => None,
-        };
+        let meter = scope.own_meter(call.def, &o.name);
         self.plan.items.push(Item {
             name: format!("{}.{}", call.path, o.name.to_ascii_lowercase()),
             nets,
-            pins: o.nodes.iter().map(|n| scope.pins.get(n).copied()).collect(),
+            pins: scope.pins_of(&o.nodes),
             kind,
             meter,
             place,
