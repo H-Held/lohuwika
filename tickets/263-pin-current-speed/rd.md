@@ -1,10 +1,10 @@
 # 263 - Currents of pins are slow with many diodes
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium
 - Task: none
 - Requested by: cleanup 254
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/263-pin-current-speed
 - Merge into: dev

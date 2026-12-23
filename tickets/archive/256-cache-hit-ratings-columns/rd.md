@@ -1,10 +1,10 @@
 # 256 - Cache hit with `--save` gives wrong ratings and curves
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: cleanup 254
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/256-cache-hit-ratings-columns
 - Merge into: dev

@@ -1,7 +1,7 @@
-# 256 - Progress
+# 256 - Summary
 
 - Result: with ratings or `--report html` a stored result is read with all columns, like a fresh run.
-- State: done, waits for the full run and the merge
+- Merged into: `dev`
 - Version impact: Z
 
 ## Decisions
@@ -12,6 +12,7 @@
 
 ## Tests
 
+- 2222 passed 0 failed 16 ignored (batch of 255 256 257)
 - `stored_result_gives_the_same_ratings_and_curves` (cache and `--reuse`) fails without the fix: exit code 0 and "no violations" instead of 3 and E1090.
 
 ## Test changes
