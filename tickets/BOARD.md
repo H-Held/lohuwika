@@ -68,6 +68,7 @@ counts.
 | 310 | [Bug: `generic_servo_hobby` accepts `angle_start` above `angle_range`](310-servo-angle-start-range/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 311 | [Bug: `.ac` table shifts its columns when a part shorts a net to ground](311-ac-csv-shifted-columns/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 312 | [Bug: a nested part cannot get a word for an `enum` or `string` parameter](312-nested-part-enum-params/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 313 | [Cleanup after 238 to 297](313-cleanup/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
