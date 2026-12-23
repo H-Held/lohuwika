@@ -18,7 +18,6 @@ use crate::expr::{
     compile, node, number, CompileOptions, ControlKind, ControlRef, ExprKind, ExprPtr, Tape,
 };
 use crate::import::{behaviour, is_ground, NetGraph, THERMAL_VOLTAGE};
-use crate::netlist::SourceLoc;
 use crate::pins::Pins;
 
 /// Control voltage above which an output switch is closed (the control net is 0 or 1).
@@ -176,11 +175,7 @@ impl Builder<'_> {
         let shunt = r.shunt.each_ref().map(String::as_str);
         let bus = r.bus.each_ref().map(String::as_str);
         self.circuit.power_monitor(&r.name, shunt, bus, r.ids)?;
-        let loc = SourceLoc {
-            file: r.place.file.clone(),
-            line: r.place.line,
-            col: r.place.col,
-        };
+        let loc = r.place.loc();
         if let Some(s) = &r.spi {
             let [cs, sclk, sdi] = s.inputs.each_ref().map(String::as_str);
             let pins = SpiPins {
@@ -282,11 +277,7 @@ impl Builder<'_> {
 
     /// DC paths of the item on the nets outside of its meter.
     fn connect(&mut self, item: &Item) {
-        let loc = SourceLoc {
-            file: item.place.file.clone(),
-            line: item.place.line,
-            col: item.place.col,
-        };
+        let loc = item.place.loc();
         let n = &item.nets;
         for net in n {
             self.nets.touch(net, &loc);

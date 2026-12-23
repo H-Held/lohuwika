@@ -19,7 +19,7 @@ lohuwika run --progress=json --steady "v(out)" buck.cir -o buck.csv 2> progress.
 |---|---|
 | `start` | Once, first: the netlist is read. Also when reading it failed; `nodes`, `elements` and `t_stop` are then `null` |
 | `progress` | After a time step, when the interval is over |
-| `done` | Once, last, after every message. A wrong command line writes no line at all |
+| `done` | Once, last, after every message. A wrong command line writes no line at all. An option that does not fit the netlist, for example `--fft-out` without `.fft`, is found later: `start` and `done` with `exit_code` 2 |
 
 ```json
 {"schema":1,"event":"start","version":"0.1.0-dev","wall_s":0.0004,"t":0.0,"t_stop":0.002,"fraction":0.0,"steps":0,"rejected":0,"newton_iters":0,"eta_s":null,"eta_quality":null,"nodes":6,"elements":10,"patterns":{"enabled":true,"probe":"v(out)","status":"searching","period_s":null,"settled_at_s":null,"edges_seen":0,"cycles_compared":0,"cache":{"enabled":false,"hits":0,"misses":0,"recomputed":0,"dropped":0}}}

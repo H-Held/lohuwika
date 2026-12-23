@@ -207,9 +207,8 @@ impl Level {
 }
 
 /// Fast look at a limit: nothing to do while `low <= row[a] - row[b] <= high` or while its
-/// condition does not hold. Nearly every
-/// limit is a voltage, a difference of two or the magnitude of a current, and nearly every row
-/// is inside.
+/// condition does not hold. Nearly every limit is a voltage, a difference of two or the magnitude
+/// of a current, and nearly every row is inside.
 #[derive(Debug, Clone, Copy)]
 struct Quick {
     a: usize,
