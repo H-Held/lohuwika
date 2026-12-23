@@ -61,7 +61,7 @@ counts.
 | 323 | [Bug: `--reuse` is ignored without `.tran`; `fit --write-params` is refused only after the fit](323-reuse-and-write-params-checks/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 324 | [Bug: `lohuwika robust` ignores `.step` without a message](324-robust-ignores-step/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 325 | [Bug: silent wrong voltage behind diodes with a small `rs`; fixed steps stop there](325-diode-series-resistance-leakage/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 326 | [Bug: `import asc` turns `.noise` and other known lines into comments](326-import-asc-new-analyses/rd.md) | ready | easy | - | dev | none |
+| 326 | [Bug: `import asc` turns `.noise` and other known lines into comments](326-import-asc-new-analyses/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 327 | [Bug: `.loop` with few points gives a wrong margin, `.noise` gives nonsense for a gain of 0, both without a message](327-loop-and-noise-doubtful-values/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
