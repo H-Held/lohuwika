@@ -196,16 +196,27 @@ fn orientation(s: &str) -> Option<(bool, u8)> {
     }
 }
 
+/// The text before a `;` that is not in a quoted file name.
+fn without_comment(text: &str) -> &str {
+    let mut quoted = false;
+    let end = text.find(|c| {
+        quoted ^= c == '"';
+        c == ';' && !quoted
+    });
+    &text[..end.unwrap_or(text.len())]
+}
+
 impl Sheet {
     /// One text can hold several lines, separated by `\n` as two characters.
     fn directive(&mut self, text: &str, line: usize) {
-        for part in text.split("\\n").map(str::trim) {
+        for part in text.split("\\n") {
+            let part = without_comment(part).trim();
             if let (Some(more), Some((last, _))) =
                 (part.strip_prefix('+'), self.directives.last_mut())
             {
                 last.push(' ');
                 last.push_str(more.trim());
-            } else if !part.is_empty() && !part.starts_with(['*', ';']) {
+            } else if !part.is_empty() && !part.starts_with('*') {
                 self.directives.push((part.to_owned(), line));
             }
         }

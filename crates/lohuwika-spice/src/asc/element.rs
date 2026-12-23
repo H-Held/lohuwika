@@ -34,10 +34,7 @@ pub(super) fn write(part: &Part, nets: &[String], out: &mut Netlist) {
     }
     words.extend(["value", "value2", "spiceline", "spiceline2"].map(|k| part.get(k)));
     words.retain(|w| !w.is_empty());
-    let mut text = words.join(" ");
-    if "rclvibeg".contains(kind) {
-        text = value::numbers(&text);
-    }
+    let mut text = value::element(kind, &words.join(" "));
     if "vi".contains(kind) {
         text = value::source(name, &text, &mut out.warnings);
     }
