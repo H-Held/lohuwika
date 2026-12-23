@@ -1,0 +1,18 @@
+* LoHuWiKa example: conducted emissions of a buck converter with input filter
+V1 batt 0 12
+Xlisn batt eut meas 0 generic_lisn_5uh
+* Input filter: 10 uF at the supply line, 10 uH, damped with 1 Ohm and 47 uF
+Cx eut x1 10u
+Rx x1 x2 5m
+Lx x2 0 1n
+Lf eut vin 10u
+Rd vin d1 1
+Cd d1 0 47u
+.include converter.inc
+.tran 5n 1.5m 0 20n
+.save v(meas) v(out)
+.meas tran vout avg v(out) from=1.4m to=1.5m
+.meas tran vmeas pp v(meas) from=1.4m to=1.5m
+.check vout min=4.8 max=5.2
+.check vmeas max=20m
+.end

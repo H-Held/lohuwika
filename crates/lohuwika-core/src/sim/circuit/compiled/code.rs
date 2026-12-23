@@ -302,6 +302,12 @@ pub(super) mod x64 {
         }
     }
 
+    // SAFETY: the pages are never written after `new`; `run_at` has the memory it changes from
+    // its caller. `Drop` frees them once, by the last owner.
+    unsafe impl Send for Native {}
+    // SAFETY: as above.
+    unsafe impl Sync for Native {}
+
     impl Drop for Native {
         fn drop(&mut self) {
             os::free(self.at, self.len);
