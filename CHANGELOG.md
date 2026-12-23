@@ -403,6 +403,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   The 10 mA limits count only from 1 µs on (LoHuWiKa#297). (Z)
 - `lohuwika-libcheck explain` and `codes` know the codes of stimuli and measurement files, E0260 to E0273; before,
   `explain E0267` said "unknown code" ([library/docs/ERRORS.md](library/docs/ERRORS.md), LoHuWiKa#296). (Z)
+- `lohuwika test`: `run.stop` now replaces the `.tran` stop time before the netlist is built, so a test gives the same
+  table as `lohuwika run` with that stop time. Before, `telegraph` stopped switching at the `.tran` stop, and the default
+  width and period of `pulse`, the default frequency of `sin` and the largest step came from it. A `.tran` tstart or a
+  `.meas` or `.fft` window that does not fit `run.stop` is now the error of `lohuwika run`
+  ([docs/api/test.md](docs/api/test.md), LoHuWiKa#291). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)

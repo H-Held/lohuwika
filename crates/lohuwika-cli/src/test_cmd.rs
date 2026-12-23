@@ -654,7 +654,7 @@ fn run_checks(
         let _ = writeln!(err, "lohuwika: error: cannot read '{path}'");
         return Status::Error(format!("{} cannot read '{path}'", report::INPUT));
     }
-    let mut simulation = match import(&path, spec.stop, o, err) {
+    let simulation = match import(&path, spec.stop, o, err) {
         Ok(s) => s,
         Err(status) => return status,
     };
@@ -666,7 +666,6 @@ fn run_checks(
         let _ = writeln!(err, "lohuwika: error {} {text}", report::INPUT);
         return Status::Error(format!("{} {text}", report::INPUT));
     }
-    simulation.settings.stop = spec.stop;
     let mut warning = String::new();
     let run = simulation
         .circuit

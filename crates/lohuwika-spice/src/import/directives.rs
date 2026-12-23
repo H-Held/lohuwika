@@ -323,6 +323,10 @@ impl Importer<'_> {
         if !is_positive(tr.step) || !is_positive(tr.stop) {
             return fail(&d.loc, ".tran: tstep and tstop must be positive");
         }
+        // Here, before anything reads the stop time (LoHuWiKa#291).
+        if let Some(stop) = self.opt.stop {
+            tr.stop = stop;
+        }
         if tr.start < 0.0 || tr.start >= tr.stop {
             return fail(&d.loc, ".tran: tstart must be at least 0 and below tstop");
         }
