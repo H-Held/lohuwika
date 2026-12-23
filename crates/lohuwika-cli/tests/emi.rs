@@ -200,6 +200,31 @@ fn c6_c9_c10_errors() {
     assert_eq!(got, (2, want));
 }
 
+/// 272: the shortest period that message and docs name is accepted, 1 % less is not.
+#[test]
+fn shortest_named_period_is_accepted() {
+    let (docs, _) = repo_doc("docs/api/emi.md");
+    assert!(docs.contains("33.4 ns to 50 ms"));
+    let mut dir = Scratch::new();
+    let square = table(
+        1e-6,
+        4000,
+        |t| if t % 33.4e-9 < 16.7e-9 { 1e-3 } else { 0.0 },
+    );
+    for period in ["33.4n", "3.34e-8"] {
+        let (r, v) = emi(&mut dir, &square, &["--period", period]);
+        assert_eq!((r.code, r.err.as_str()), (0, ""));
+        assert_eq!(v["levels"].as_array().map(Vec::len), Some(1));
+    }
+    let file = dir.write("r.csv", &square);
+    for period in ["33.066n", "33.3n"] {
+        let r = cli(&["emi", &file, "--probe", "meas", "--period", period]);
+        let shown = lohuwika_spice::expr::parse_spice_number(period).expect("number");
+        let want = format!("error E1353: period {shown} s must be between 3.34e-8 s and 0.05 s\n");
+        assert_eq!((r.code, r.out, r.err), (1, String::new(), want));
+    }
+}
+
 #[test]
 fn files_that_are_no_result() {
     let mut dir = Scratch::new();

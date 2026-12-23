@@ -9,7 +9,8 @@ category = "noise/burst"
 description = """
 Random telegraph noise: the output jumps between 0 and `amplitude` at random
 times. Events arrive with a mean rate `rate`; each high phase lasts on
-average `duration` (exponentially distributed). Use it as a voltage source in
+average `duration` (exponentially distributed). No phase is shorter than
+`rise_time`; the next ones make up for it, so the mean values stay. Use it as a voltage source in
 series with a signal or supply to test how a circuit reacts to sporadic
 disturbances, for example contact problems or interference bursts. The same
 `seed` gives the same waveform in every run."""
@@ -59,6 +60,7 @@ type = "real"
 unit = "s"
 default = "1 us"
 min = "1 ps"
+description = "Rise and fall time, shorter than duration and than 1 / rate - duration"
 
 [model]
 kind = "noise_source"

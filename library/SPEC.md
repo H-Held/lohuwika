@@ -756,8 +756,12 @@ rectified sines between `offset` and `offset + amplitude`; `frequency` is the
 one of the sine. `phase` (rad) shifts the start. A sawtooth falls in the last
 0.1 % of its period. Burst noise starts at 0 and switches between 0 and
 `amplitude`; both times are exponentially distributed, `duration` counts at
-half of the height and must be shorter than `1 / rate`. Default of `rise_time`:
-1 % of `duration`, at most 1 us.
+half of the height and must be shorter than `1 / rate`. Every burst reaches
+`amplitude` and every gap reaches 0, so no time is shorter than `rise_time`. The
+next times give back what such a time gets more: the mean values stay as given.
+`rise_time` must be shorter than `duration` and than the mean gap
+`1 / rate - duration` (E0211). Default of `rise_time`: 1 % of `duration`, at most
+1 us and at most half of the mean gap.
 
 The power of pink noise falls with 1/f between `f_min` and `f_max` and is half
 of that at these two frequencies. White noise ends at `bandwidth` within about

@@ -5,9 +5,11 @@
 use std::io::Write;
 use std::path::PathBuf;
 
+use lohuwika_layout::config::DEFAULT_NAME;
 use lohuwika_layout::dc::ipc::DEFAULT_DELTA_T;
 use lohuwika_layout::{run, Detail, Options};
 
+use crate::outputs::Files;
 use crate::usage_error;
 
 pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -95,6 +97,21 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     opts.ipc_check = ipc_check.then(|| delta_t.unwrap_or(DEFAULT_DELTA_T));
     opts.tool = tool.to_owned();
     opts.board = PathBuf::from(board);
+    let path = |p: &Option<PathBuf>| p.clone().unwrap_or_default();
+    let config = opts.config.clone();
+    let files = Files::default()
+        .output("--loss-out", path(&opts.loss_out))
+        .output("--png", path(&opts.png))
+        .output("--view", path(&opts.view))
+        .input("the board", &opts.board)
+        .input(
+            "the config file",
+            config.unwrap_or_else(|| opts.board.with_file_name(DEFAULT_NAME)),
+        )
+        .input("the file of --sim", path(&opts.sim));
+    if let Some(text) = files.clash() {
+        return usage_error(err, &text);
+    }
     match run(&opts) {
         Ok(o) => {
             let _ = out.write_all(o.stdout.as_bytes());

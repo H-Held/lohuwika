@@ -208,3 +208,8 @@
 | 265 | Loop area: crossing in a corner, in a pad or along a common piece | done | 2026-12-23 | dev | [SUMMARY](265-loop-crossing-in-corner/SUMMARY.md) |
 | 269 | Kelvin tap when the load track is cut in pieces | done | 2026-12-23 | dev | [SUMMARY](269-kelvin-tap-split-load-track/SUMMARY.md) |
 | 270 | Binary result files without local folders | done | 2026-12-23 | dev | [SUMMARY](270-binary-result-local-path/SUMMARY.md) |
+| 271 | No output replaces an input or another output | done | 2026-12-23 | dev | [SUMMARY](271-output-replaces-input/SUMMARY.md) |
+| 276 | `comm --json`: source of an own limit | done | 2026-12-23 | dev | [SUMMARY](276-comm-json-override-source/SUMMARY.md) |
+| 272 | E1353 names an accepted shortest period | done | 2026-12-23 | dev | [SUMMARY](272-emi-shortest-period/SUMMARY.md) |
+| 268 | `--live`: runs that cannot be built count | done | 2026-12-23 | dev | [SUMMARY](268-live-first-run-fails/SUMMARY.md) |
+| 274 | Burst noise: mean rate and duration with long edges | done | 2026-12-23 | dev | [SUMMARY](274-burst-noise-rise-time/SUMMARY.md) |

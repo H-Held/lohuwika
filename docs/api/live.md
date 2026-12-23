@@ -54,7 +54,7 @@ One line per run, in the order the runs end.
 | `values` | value of every toleranced element or stepped parameter |
 | `meas` | value of every `.meas`; `null` when undefined |
 | `checks` | `pass` or `fail` for every `.meas` with a `.check` |
-| `error` | only for a run that failed: its code. `meas` is then empty and every check is `fail` |
+| `error` | only for a run that failed: its code. `meas` is then empty and every check is `fail`, also when the run cannot be built (LoHuWiKa#268) |
 
 ### `mc_stats`
 
@@ -78,6 +78,9 @@ After the first run, then every 250 ms, and as the last line.
 The numbers of the last line are the ones of the table of `--mc`.
 
 ## Errors
+
+`file:<path>` with the netlist or the file of `-o` is a usage error
+([rule](transient.md#files-that-are-never-replaced)).
 
 | Code | Text | Exit code |
 |---|---|---|

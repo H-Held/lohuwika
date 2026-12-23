@@ -10,6 +10,7 @@ use lohuwika_trace::stats::{self, Loaded};
 use lohuwika_trace::{apply_config, html, Detail, Trace, TraceOptions};
 use serde_json::Value;
 
+use crate::outputs::Files;
 use crate::{usage_error, EXIT_INPUT, EXIT_OK};
 
 /// Bytes of standard error kept for `error_text` (more than its 200 characters).
@@ -153,10 +154,18 @@ fn load(path: &str, err: &mut dyn Write) -> Result<Loaded, i32> {
 /// Write the page of `--html`, if given; the error is printed (LoHuWiKa#075).
 fn write_page(
     to: Option<&str>,
+    traces: &[&Loaded],
     page: impl FnOnce() -> String,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
     let Some(path) = to else { return Ok(()) };
+    let mut files = Files::default().output("--html", path);
+    for f in traces.iter().flat_map(|l| &l.files) {
+        files = files.input("a trace file", f);
+    }
+    if let Some(text) = files.clash() {
+        return Err(usage_error(err, &text));
+    }
     std::fs::write(path, page()).map_err(|e| {
         let _ = writeln!(err, "lohuwika: error E1013: cannot write {path}: {e}");
         EXIT_INPUT
@@ -214,7 +223,7 @@ pub(crate) fn trace_command(args: &[String], out: &mut dyn Write, err: &mut dyn 
             Err(code) => return code,
         };
         let s = stats::stats(&loaded);
-        if let Err(code) = write_page(html_to, || html::stats_page(&s, &loaded), err) {
+        if let Err(code) = write_page(html_to, &[&loaded], || html::stats_page(&s, &loaded), err) {
             return code;
         }
         let _ = if json {
@@ -237,7 +246,12 @@ pub(crate) fn trace_command(args: &[String], out: &mut dyn Write, err: &mut dyn 
         Err(code) => return code,
     };
     let changes = stats::compare(&old, &new);
-    if let Err(code) = write_page(html_to, || html::compare_page(&changes, fail_above), err) {
+    if let Err(code) = write_page(
+        html_to,
+        &[&old, &new],
+        || html::compare_page(&changes, fail_above),
+        err,
+    ) {
         return code;
     }
     let _ = if json {

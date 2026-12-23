@@ -89,7 +89,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run -o <dir>/` | `cli/many_runs::c2_one_file_per_run` | `cli/many_runs::c4_a_file_in_place_of_the_folder_is_an_error` |
 | RAM budget of `--jobs` | `cli/many_runs::c1_c5_the_budget_limits_the_runs_at_once` | `cli/many_runs::c6_c8_notice_only_for_a_budget_below_one_result` |
 | `--timing` of several runs | `cli/many_runs::c3_timing_gives_a_record_per_run_and_the_sum` | `cli/many_runs::c7_a_single_run_has_one_record` |
-| `run --live` | `cli/live::c1_c3_c4_c5_c6_stream_on_standard_output` | `cli/live::c8_c9_c10_errors` |
+| `run --live` | `cli/live::c1_c3_c4_c5_c6_stream_on_standard_output` | `cli/live::c8_c9_c10_errors` `cli/live::the_first_run_cannot_be_built` `cli/live::no_run_can_be_built` |
 | `run --mc` | `cli/tolerance::monte_carlo_divider` | `cli/tolerance::tolerance_errors` |
 | `run --seed` | `cli/tolerance::seed_decides_the_values` | `cli/usage_errors::seed_needs_a_whole_number_and_monte_carlo` |
 | `run --wc` | `cli/tolerance::worst_case_corners` | `cli/tolerance::tolerance_without_tran_fails` |
@@ -235,6 +235,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | stepwise run, snapshot | `core/stepwise::step029_c07_restore_reproduces_the_run` | `core/stepwise::step029_c08_snapshot_of_another_circuit_fails_with_e0351` |
 | library part in a netlist | `cli/library_parts::lib010_c01_divider` | `cli/library_parts::all_card_errors_in_one_run` |
 | reference test of a part | `cli/library_parts::every_stimulus_and_expectation_kind` | `cli/library_parts::every_expectation_kind_detects_a_wrong_value` |
+| outputs never replace inputs | `cli/outputs::different_files_are_written` | `cli/outputs::an_output_that_is_the_netlist_is_refused` `cli/outputs::two_outputs_in_one_file_are_refused` |
 | project file | `cli/max_ram::project_file_sets_the_budget_and_the_option_wins` | `cli/max_ram::invalid_project_values_are_usage_errors` |
 | UART pins of the co-simulation | `cli/cosim::t154_c1_c2_c3_c6_bit_by_bit_byte_arrives_once` | `cli/cosim::t154_c4_wrong_stop_bit_is_one_notice` |
 | trace files | `trace/trace_log::c1_three_calls_give_three_complete_records` | `trace/trace_log::c10_unwritable_trace_path_is_reported` |
@@ -314,7 +315,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0207 | `cli/library_parts::library_reference_tests` | `cli/library_parts::lib010_c17_no_library` |
 | E0209 | `spice/compiled_parts::library_parts_run_on_the_compiled_solver` | `cli/library_parts::model_the_engine_does_not_support` |
 | E0210 | `cli/generic_targets::opamp_parameter_sets` | `cli/library_parts::bad_parameter_values` |
-| E0211 | `cli/library_parts::part_in_part` | `cli/library_parts::value_the_engine_rejects` |
+| E0211 | `cli/library_parts::part_in_part` `cli/noise_sources::the_shipped_burst_source_keeps_rate_and_duty` | `cli/library_parts::value_the_engine_rejects` `cli/noise_sources::the_shipped_burst_source_refuses_a_long_edge` |
 | E0232 | `cli/noise_sources::lib230_c10_same_seed_same_bytes` | `cli/noise_sources::lib230_c12_seed_is_required` |
 | E0234 | `cli/state_machines::lib229_c05_busy_after_an_edge` | `cli/state_machines::lib229_c17_two_states_that_switch_each_other` |
 | E0320 | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |

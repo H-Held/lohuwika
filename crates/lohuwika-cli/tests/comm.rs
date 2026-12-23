@@ -99,10 +99,28 @@ fn c5_override_with_reason_and_notice() {
     let want = json!({"protocol": "uart", "mode": "8N1", "unit": "%", "old": 4.0, "new": 4.4,
         "reason": "own receiver"});
     assert_eq!(v["override"], want);
+    // 276: source and `verified` belong to the own limit, not to the table.
+    assert_eq!(
+        (&v["limit"], &v["source"], &v["verified"]),
+        (
+            &json!(4.4),
+            &json!("project file (reason: own receiver)"),
+            &json!(false)
+        )
+    );
     // Another mode keeps its limit, without a notice.
     let more = ["--tx-baud", "10000", "--rx-baud", "9600", "--config", &file];
     let r = check("uart", "8N2", &more);
     assert_eq!((r.code, r.err.as_str()), (3, ""));
+    // 276: and its source: the same JSON as without the project file.
+    let more = ["--tx-baud", "10000", "--rx-baud", "9600", "--json"];
+    let plain = check("uart", "8N2", &more);
+    let r = check("uart", "8N2", &[&more[..], &["--config", &file]].concat());
+    assert_eq!((r.code, &r.out), (3, &plain.out));
+    let v: Value = serde_json::from_str(&r.out).expect("JSON");
+    assert_eq!(v["override"], Value::Null);
+    let source = v["source"].as_str().expect("source");
+    assert!(!source.is_empty() && !source.contains("project file"));
 }
 
 #[test]

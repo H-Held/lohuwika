@@ -1,10 +1,10 @@
 # 274 - Burst noise: wrong rate and duty when the rise time is long
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: cleanup 264
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/274-burst-noise-rise-time
 - Merge into: dev

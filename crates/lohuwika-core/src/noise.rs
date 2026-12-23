@@ -101,7 +101,8 @@ pub enum Noise {
         rate: f64,
         /// Mean length of a burst in s, at half of the height.
         duration: f64,
-        /// Rise and fall time in s.
+        /// Rise and fall time in s, shorter than the mean length of a burst and than the mean
+        /// gap `1 / rate - duration`.
         rise: f64,
         /// Seed.
         seed: u64,
@@ -196,13 +197,15 @@ impl Noise {
                 if rate * duration >= 1.0 {
                     return invalid("duration must be shorter than 1 / rate");
                 }
-                burst(
-                    amplitude,
-                    [1.0 / rate - duration, duration],
-                    rise,
-                    seed,
-                    stop,
-                )?
+                let gap = 1.0 / rate - duration;
+                // A burst reaches its height and the gap 0: neither is shorter than an edge.
+                if rise >= duration {
+                    return invalid("rise_time must be shorter than duration");
+                }
+                if rise > 0.0 && rise >= gap {
+                    return invalid("rise_time must be shorter than 1 / rate - duration");
+                }
+                burst(amplitude, [gap, duration], rise, seed, stop)?
             }
             Self::Ripple { .. } => return self.ripple(),
             Self::Esd {
@@ -406,6 +409,8 @@ fn pink(density: f64, f_min: f64, f_max: f64, seed: u64, stop: f64) -> Result<Ve
 }
 
 /// Switching between 0 and `high` with exponentially distributed times of the means `off`, `on`.
+/// A time shorter than an edge gets longer; the next times of its kind give that back, so that
+/// the means stay (LoHuWiKa#274).
 fn burst(high: f64, means: [f64; 2], rise: f64, seed: u64, stop: f64) -> Result<Vec<WavePoint>> {
     let mut random = Random::new(seed);
     let mut trace = vec![WavePoint {
@@ -414,6 +419,8 @@ fn burst(high: f64, means: [f64; 2], rise: f64, seed: u64, stop: f64) -> Result<
     }];
     let mut on = false;
     let mut start = random.exponential(means[0]);
+    // Time to give back, per kind.
+    let mut owed = [0.0; 2];
     while start < stop {
         if trace.len() + 2 > MAX_POINTS {
             return too_many();
@@ -427,7 +434,11 @@ fn burst(high: f64, means: [f64; 2], rise: f64, seed: u64, stop: f64) -> Result<
         }
         on = !on;
         // An edge ends before the next one starts.
-        start += random.exponential(means[usize::from(on)]).max(rise);
+        let kind = usize::from(on);
+        let wanted = random.exponential(means[kind]) - owed[kind];
+        let time = wanted.max(rise);
+        owed[kind] = time - wanted;
+        start += time;
     }
     Ok(trace)
 }
@@ -522,9 +533,94 @@ mod tests {
         assert!((area / 40.0 - 1.0).abs() < 0.03, "{area}");
     }
 
+    /// `BURST` with these mean times.
+    fn burst_of(rate: f64, duration: f64, rise: f64) -> Noise {
+        Noise::Burst {
+            amplitude: 2.0,
+            rate,
+            duration,
+            rise,
+            seed: 7,
+        }
+    }
+
+    /// Bursts per second and their mean length at half of the height.
+    fn measured(noise: &Noise, stop: f64) -> (f64, f64) {
+        let trace = noise.waveform(stop).expect("valid").trace;
+        // Middle of each edge.
+        let edges: Vec<f64> = trace[1..]
+            .chunks_exact(2)
+            .map(|e| 0.5 * (e[0].time + e[1].time))
+            .collect();
+        let bursts = edges.chunks_exact(2);
+        let count = bursts.len() as f64;
+        let high: f64 = bursts.map(|b| b[1] - b[0]).sum();
+        (count / stop, high / count)
+    }
+
+    /// LoHuWiKa#274 R1: also when many times are shorter than an edge.
+    #[test]
+    fn a_long_edge_keeps_the_mean_rate_and_length() {
+        for (rate, duration, rise, stop) in [
+            // The same bursts with a short edge.
+            (1e5, 2e-7, 1e-9, 1.0),
+            (1e5, 2e-6, 1e-6, 1.0),
+            (1e5, 1.3e-6, 1e-6, 1.0),
+            // Long bursts with short gaps.
+            (1e5, 8.7e-6, 1e-6, 1.0),
+        ] {
+            let (r, d) = measured(&burst_of(rate, duration, rise), stop);
+            let text = format!("{duration} s, edge {rise} s: {r} per s, {d} s");
+            // 100000 bursts: the random error is about 0.3 %.
+            assert!((r / rate - 1.0).abs() < 0.015, "{text}");
+            assert!((d / duration - 1.0).abs() < 0.015, "{text}");
+        }
+    }
+
+    /// LoHuWiKa#274 R2: without a time shorter than an edge the series is the plain one.
+    #[test]
+    fn long_times_keep_their_bits() {
+        let (rate, duration, rise) = (100.0, 2e-3, 1e-9);
+        let mut random = Random::new(7);
+        let mut start = random.exponential(1.0 / rate - duration);
+        let mut want = vec![(0.0, 0.0)];
+        for on in (0..).map(|k| k % 2 == 0) {
+            if start >= 20.0 {
+                break;
+            }
+            let (from, to) = if on { (0.0, 2.0) } else { (2.0, 0.0) };
+            want.extend([(start, from), (start + rise, to)]);
+            let time = random.exponential(if on { duration } else { 1.0 / rate - duration });
+            assert!(time > rise);
+            start += time;
+        }
+        let trace = burst_of(rate, duration, rise)
+            .waveform(20.0)
+            .expect("valid")
+            .trace;
+        let got: Vec<_> = trace.iter().map(|p| (p.time, p.volts)).collect();
+        assert!(want.len() > 4000 && got == want);
+    }
+
+    /// LoHuWiKa#274 R1: means that no series with these edges has.
+    #[test]
+    fn an_edge_longer_than_the_mean_times_is_refused() {
+        let text = |rate, duration, rise| {
+            let refused = burst_of(rate, duration, rise).waveform(1e-3);
+            refused.expect_err("refused").to_string()
+        };
+        let long = "rise_time must be shorter than duration";
+        assert_eq!(text(1e5, 2e-7, 1e-6), long);
+        assert_eq!(text(1e5, 1e-6, 1e-6), long);
+        let gap = "rise_time must be shorter than 1 / rate - duration";
+        assert_eq!(text(1e5, 9.5e-6, 1e-6), gap);
+        assert!(burst_of(1e5, 1.01e-6, 1e-6).waveform(1e-3).is_ok());
+        assert!(burst_of(1e5, 9.5e-6, 0.0).waveform(1e-3).is_ok());
+    }
+
     #[test]
     fn longer_run_continues_the_series() {
-        for noise in [WHITE, PINK, BURST] {
+        for noise in [WHITE, PINK, BURST, burst_of(1e3, 2e-4, 1e-4)] {
             let short = noise.waveform(0.05).expect("valid").trace;
             let long = noise.waveform(0.1).expect("valid").trace;
             assert!(long.len() > short.len());

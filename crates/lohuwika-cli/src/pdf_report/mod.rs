@@ -18,6 +18,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use project::Utc;
 
+use crate::outputs::Files;
 use crate::{usage_error, EXIT_INPUT, EXIT_OK, EXIT_USAGE};
 
 /// Wait between two looks at the files in `--watch`.
@@ -158,6 +159,9 @@ pub(crate) fn report_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         };
     }
     let pdf = PathBuf::from(o.pdf.clone().unwrap_or_default());
+    if let Some(text) = clash(&o, &pdf) {
+        return usage_error(err, &text);
+    }
     // State of the files before the first report: a change while it is made is seen.
     let before = stamp(&o, &pdf, &known_inputs(&o));
     let first = generate(&o, &pdf, err);
@@ -291,6 +295,31 @@ fn known_inputs(o: &Options) -> Vec<PathBuf> {
         v.extend(p.sources);
     }
     v
+}
+
+/// Text of the usage error when `--pdf` is an input (LoHuWiKa#271).
+fn clash(o: &Options, pdf: &Path) -> Option<String> {
+    let mut files = Files::default().output("--pdf", pdf);
+    let project = load(o).ok();
+    if let Some(p) = &project {
+        if let Some(n) = &p.netlist {
+            files = files.netlist(&n.display().to_string(), &p.libraries);
+        }
+    }
+    for f in known_inputs(o) {
+        files = files.input("an input of the report", f);
+    }
+    // Result files are looked for only if the report could be one.
+    let json = pdf
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("json"));
+    let results = project.filter(|_| json && pdf.is_file());
+    for f in results.map_or_else(Vec::new, |p| {
+        sources::collect(&p).map_or_else(|_| Vec::new(), |r| r.inputs())
+    }) {
+        files = files.input("an input of the report", f);
+    }
+    files.clash()
 }
 
 /// `now` with the entries of `before` for the files that `before` has: the state before a

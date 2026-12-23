@@ -15,6 +15,7 @@ use lohuwika_spice::measure::{evaluate, Outcome, Verdict};
 use lohuwika_spice::netlist::{load_spice_file, FlatNetlist, FlattenOptions, ReadOptions};
 use serde_json::{json, Value};
 
+use crate::outputs::Files;
 use crate::report::{self, usage_code};
 use crate::{print_warnings, usage_error, EXIT_INPUT, EXIT_OK};
 
@@ -313,6 +314,12 @@ pub(crate) fn robust_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     o.kinds.sort_unstable();
     o.kinds.dedup();
     let netlist = o.netlist.as_str();
+    let files = Files::default()
+        .output("--json", o.json.as_deref().unwrap_or_default())
+        .netlist(netlist, &[]);
+    if let Some(text) = files.clash() {
+        return usage_error(err, &text);
+    }
     if File::open(netlist).is_err() {
         let _ = writeln!(err, "lohuwika: error: cannot read '{netlist}'");
         return EXIT_INPUT;

@@ -71,11 +71,6 @@ counts.
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 252 | [Bug: Newton fails in a mains rectifier with an inductor and default diodes](252-newton-fail-mains-rectifier/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 267 | [`--record on-fail` does not keep `--max-ram`](267-on-fail-memory-limit/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 268 | [`--live`: no statistics when the first run cannot be built](268-live-first-run-fails/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 271 | [An output option can overwrite the netlist](271-output-replaces-input/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 272 | [`lohuwika emi`: shortest documented period is refused](272-emi-shortest-period/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 274 | [Burst noise: wrong rate and duty when the rise time is long](274-burst-noise-rise-time/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 276 | [`comm check --json` names the data sheet as source of an own limit](276-comm-json-override-source/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 278 | [Cleanup after 262, 263, 034, 086, 099, 019, 229, 266, 275](278-cleanup/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
@@ -175,6 +170,11 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 265 done 2026-12-23: `layout loops` finds every crossing and gives the right area; docs/api/layout.md.
 - 269 done 2026-12-23: the tap does not depend on the number of pieces; same width of sense and load track counts as one track; docs/layout/kelvin.md.
 - 270 done 2026-12-23: `run --format bin` writes file names and a hash, no folders; docs/api/cache.md.
+- 271 done 2026-12-23: checked before anything is written, exit code 2; docs/api/transient.md.
+- 276 done 2026-12-23: `source` and `verified` belong to the limit in use.
+- 272 done 2026-12-23: message and docs name 33.4 ns.
+- 268 done 2026-12-23: names of the measurements come from the `.meas` lines, not from run 1; `yield` is 0 when no run can be built.
+- 274 done 2026-12-23: the means stay as given; E0211 when `rise_time` is not shorter than burst and gap.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -319,3 +319,4 @@ Entries stay after archiving.
 - TC-230-1 (2026-12-23): noise sources must pass and are no longer skipped. Details: docs/TEST_CHANGES.md.
 - TC-034-1, TC-034-2: message texts name the new layout tool `decoupling`
 - TC-229-1, TC-229-2: parts with a state machine must pass, no `SKIP` line
+- TC-272-1: message text E1353 names 3.34e-8 s, 1 / 30 MHz rounded up

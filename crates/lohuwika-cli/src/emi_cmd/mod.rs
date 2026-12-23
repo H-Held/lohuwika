@@ -14,6 +14,7 @@ use lohuwika_spice::expr::parse_spice_number;
 use serde_json::{json, Value};
 
 use crate::measure_cmd::write_table;
+use crate::outputs::Files;
 use crate::pdf_report::Failure;
 use crate::table_file::AnyTable;
 use crate::{usage_error, EXIT_CHECK, EXIT_INPUT, EXIT_OK, EXIT_USAGE};
@@ -342,6 +343,14 @@ pub(crate) fn emi_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
         Ok(o) => o,
         Err(what) => return usage_error(err, &what),
     };
+    let files = Files::default()
+        .output("--json", o.json.as_deref().unwrap_or_default())
+        .output("--png", o.png.as_deref().unwrap_or_default())
+        .input("the result file", &o.input)
+        .input("the limit file", o.limit.as_deref().unwrap_or_default());
+    if let Some(text) = files.clash() {
+        return usage_error(err, &text);
+    }
     let limit = match o.limit.as_deref().map(Limit::load).transpose() {
         Ok(l) => l,
         Err(f) => return failed(&f, err, EXIT_USAGE),

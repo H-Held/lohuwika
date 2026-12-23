@@ -1,10 +1,10 @@
 # 268 - `--live`: no statistics when the first run cannot be built
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: cleanup 264
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/268-live-first-run-fails
 - Merge into: dev
