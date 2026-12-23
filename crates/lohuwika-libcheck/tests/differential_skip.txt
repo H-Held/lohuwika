@@ -32,8 +32,9 @@ invalid/E1471_limit_without_bound.toml | [[limits]] is newer than 759ab38
 invalid/E1472_limit_min_above_max.toml | [[limits]] is newer than 759ab38
 valid/limits.toml | [[limits]] is newer than 759ab38
 invalid/W0096_no_source.toml | W0096 is newer than 759ab38
+invalid/E0206_sweep_without_points.toml | E0206 in the check is newer than 759ab38
 library . | parts with [inductor], newer than 759ab38
 library json | parts with [inductor], newer than 759ab38
-codes | W0096, E0260 to E0273, E1370 to E1372, E1471 and E1472 are newer than 759ab38
-codes json | W0096, E0260 to E0273, E1370 to E1372, E1471 and E1472 are newer than 759ab38
-selftest | prints the number of codes, W0096, E0260 to E0273, E1370 to E1372, E1471 and E1472 are newer than 759ab38
+codes | W0096, E0206, E0260 to E0273, E1370 to E1372, E1471 and E1472 are newer than 759ab38
+codes json | W0096, E0206, E0260 to E0273, E1370 to E1372, E1471 and E1472 are newer than 759ab38
+selftest | prints the number of codes, W0096, E0206, E0260 to E0273, E1370 to E1372, E1471 and E1472 are newer than 759ab38

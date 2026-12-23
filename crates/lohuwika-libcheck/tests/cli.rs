@@ -275,7 +275,8 @@ fn codes_text_lists_all_codes() {
     // TC-177-3: 61 -> 63, LoHuWiKa#177 adds E1471 and E1472.
     // TC-288-1: 63 -> 64, LoHuWiKa#288 adds W0096.
     // TC-296-1: 64 -> 78, LoHuWiKa#296 adds E0260 to E0273.
-    assert_eq!(text.lines().count(), 78);
+    // TC-319-3: 78 -> 79, LoHuWiKa#319 adds E0206 (docs/TEST_CHANGES.md).
+    assert_eq!(text.lines().count(), 79);
     assert!(text.contains("E1370  error   inductance rises with current"));
 }
 
@@ -287,7 +288,8 @@ fn codes_json_lists_all_codes() {
     // TC-109-1: 58 -> 61, TC-177-3: 61 -> 63 (docs/TEST_CHANGES.md).
     // TC-288-1: 63 -> 64, LoHuWiKa#288 adds W0096.
     // TC-296-1: 64 -> 78, LoHuWiKa#296 adds E0260 to E0273.
-    assert_eq!(v.as_array().map(Vec::len), Some(78));
+    // TC-319-3: 78 -> 79, LoHuWiKa#319 adds E0206 (docs/TEST_CHANGES.md).
+    assert_eq!(v.as_array().map(Vec::len), Some(79));
     assert_eq!(v[0]["code"], "E0001");
 }
 

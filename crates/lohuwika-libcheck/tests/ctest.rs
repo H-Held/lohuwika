@@ -39,7 +39,8 @@ fn every_code_has_negative_test() {
     // TC-288-1: 63 -> 64, LoHuWiKa#288 adds W0096.
     // TC-296-1: 64 -> 78, LoHuWiKa#296 adds E0260 to E0273. Their fixtures are next to the tests that
     // run them (`stimulus_codes.rs` of both crates); no other code may have its fixture there.
-    assert_eq!(listed.len(), 78, "codes listed: {listed:?}");
+    // TC-319-3: 78 -> 79, LoHuWiKa#319 adds E0206 (docs/TEST_CHANGES.md).
+    assert_eq!(listed.len(), 79, "codes listed: {listed:?}");
 
     let crates = library_dir().join("../crates");
     let mut tested: Vec<String> = Vec::new();
