@@ -207,3 +207,4 @@
 | 277 | Limit violated on both sides: time and value belong together | done | 2026-12-23 | dev | [SUMMARY](277-limit-violated-both-sides/SUMMARY.md) |
 | 265 | Loop area: crossing in a corner, in a pad or along a common piece | done | 2026-12-23 | dev | [SUMMARY](265-loop-crossing-in-corner/SUMMARY.md) |
 | 269 | Kelvin tap when the load track is cut in pieces | done | 2026-12-23 | dev | [SUMMARY](269-kelvin-tap-split-load-track/SUMMARY.md) |
+| 270 | Binary result files without local folders | done | 2026-12-23 | dev | [SUMMARY](270-binary-result-local-path/SUMMARY.md) |
