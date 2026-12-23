@@ -11,7 +11,8 @@ use std::fmt::Write as _;
 use std::fs;
 
 use part_file::{
-    close, finite, reference, refused, refuses_a_vendor_id, run, table, value, PartFile,
+    close, finite, reference, refused, refuses_a_vendor_id, run, signal as col, signal_at as at,
+    signal_last as last, table, value, PartFile,
 };
 use support::{cli, Table, ROOT};
 
@@ -57,18 +58,6 @@ fn pulses(list: &[(f64, f64)]) -> String {
         write!(s, " {a} 0 {} 3.3 {b} 3.3 {} 0", a + 1e-9, b + 1e-9).expect("text");
     }
     s + ")"
-}
-
-fn col<'a>(t: &'a Table, signal: &str) -> &'a [f64] {
-    t.col(&format!("s(x1.{signal})"))
-}
-
-fn at(t: &Table, signal: &str, time: f64) -> f64 {
-    t.at(&format!("s(x1.{signal})"), time)
-}
-
-fn last(t: &Table, signal: &str) -> f64 {
-    *col(t, signal).last().expect("row")
 }
 
 #[track_caller]
