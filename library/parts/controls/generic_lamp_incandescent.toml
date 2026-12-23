@@ -1,0 +1,186 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_lamp_incandescent"
+name = "Incandescent lamp"
+version = "0.1.0"
+category = "load/lamp"
+description = """
+Incandescent lamp with a tungsten filament. The resistance rises with the filament
+temperature T (in K) as (T / 293)^1.2, so a cold lamp draws `cold_ratio` times
+its rated current. The filament is one heat capacity; it loses heat by radiation
+only, with the fourth power of T. Rated voltage, rated power and `cold_ratio` give
+all constants; the filament temperature at rated power is
+293 K * cold_ratio^(1 / 1.2).
+In the operating point the lamp is at its final temperature. For the inrush of a cold
+lamp the supply has to rise during the run, for example with PULSE.
+Not modelled: heat conduction through gas and leads, light output, ageing."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["lamp", "bulb", "inrush", "tungsten"]
+
+[part.source]
+kind = "textbook"
+title = "Power law of the tungsten resistance and Stefan-Boltzmann radiation"
+
+[[pins]]
+name = "a"
+role = "analog"
+description = "Terminal; the lamp has no polarity"
+
+[[pins]]
+name = "b"
+role = "analog"
+description = "Terminal"
+
+[[parameters]]
+name = "v_rated"
+type = "real"
+unit = "V"
+default = "12 V"
+min = "1 V"
+max = "1 kV"
+description = "Rated voltage"
+
+[[parameters]]
+name = "p_rated"
+type = "real"
+unit = "W"
+default = "21 W"
+min = "0.1 W"
+max = "10 kW"
+description = "Rated power"
+
+[[parameters]]
+name = "cold_ratio"
+type = "real"
+unit = "1"
+default = 12
+min = 8
+max = 16
+description = "Hot resistance at rated power divided by the resistance at 293 K"
+
+[[parameters]]
+name = "c_th"
+type = "real"
+unit = "J/K"
+default = 0.05
+min = 1e-06
+max = 100
+description = "Heat capacity of the filament"
+
+[[drives]]
+name = "ambient_temp"
+unit = "degC"
+default = 20
+min = -40
+max = 150
+description = "Ambient temperature"
+
+[model]
+kind = "subcircuit"
+
+# c_th dT/dt = power - p_rad, written as a low-pass of 1 ms: 1 ms * dT/dt = (T + x) - T. The state
+# is the rise above the ambient temperature.
+[[model.signals]]
+name = "temp_rise"
+expr = "temp_rise + 1e-3 / c_th * (power - p_rad)"
+tau = "1 ms"
+unit = "K"
+description = "Filament temperature above the ambient temperature"
+
+[[model.signals]]
+name = "temp_filament"
+expr = "temp_rise + ambient_temp + 273.15"
+unit = "K"
+description = "Filament temperature"
+
+[[model.signals]]
+name = "resistance"
+expr = "v_rated^2 / p_rated / cold_ratio * (max(temp_filament, 100) / 293)^1.2"
+unit = "Ohm"
+description = "Resistance of the filament"
+
+[[model.signals]]
+name = "current"
+expr = "V(a, b) * p_rated / v_rated^2 * cold_ratio * (max(temp_filament, 100) / 293)^(-1.2)"
+unit = "A"
+description = "Current from a to b"
+
+[[model.signals]]
+name = "power"
+expr = "V(a, b) * current"
+unit = "W"
+description = "Power into the lamp"
+
+[[model.signals]]
+name = "p_rad"
+expr = "p_rated * (temp_filament^4 - (ambient_temp + 273.15)^4) / ((293 * cold_ratio^(1 / 1.2))^4 - (ambient_temp + 273.15)^4)"
+unit = "W"
+description = "Radiated power less the power taken up from the surroundings"
+
+[[model.elements]]
+name = "Bfilament"
+type = "B"
+nodes = ["a", "b"]
+source = "current"
+expr = "current"
+
+[[tests]]
+name = "rated_power"
+description = "21 W / 12 V at the final temperature"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["a", "b"]
+source = "voltage"
+waveform = "dc"
+value = "12 V"
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(a)"
+value = "1.75 A"
+rel_tol = 0.01
+
+[[tests]]
+name = "cold_start"
+description = "12 V within 1 us on a cold lamp: 12 times the rated current"
+analysis = "tran"
+stop = "20 us"
+step = "1 us"
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["a", "b"]
+source = "voltage"
+waveform = "pulse"
+v1 = 0
+v2 = "12 V"
+delay = "1 us"
+rise = "1 us"
+fall = "1 us"
+width = "1 s"
+period = "2 s"
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(a)"
+value = "21 A"
+at = "2 us"
+rel_tol = 0.03
