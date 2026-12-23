@@ -69,7 +69,7 @@ counts.
 | 301 | [Bug: `.ac` takes the start branch of `time > 0 ? ... : ...` in parts](301-ac-time-start-branch/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 302 | [Bug: `V1 a 0 ac 1 ac 2` adds both values](302-source-two-ac-values/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 303 | [Bug: `import asc` turns `.ac` into a comment](303-import-asc-ac-directive/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 304 | [Cleanup after 279 to 101](304-cleanup/rd.md) | ready | medium | - | dev | none |
+| 304 | [Cleanup after 279 to 101](304-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 305 | [Bug: peak memory with `--max-ram` varies by 20 MiB, CI fails now and then](305-max-ram-peak-varies/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 
 ## Releases
