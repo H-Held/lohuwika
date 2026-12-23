@@ -450,6 +450,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   ([library/SPEC.md](library/SPEC.md#8-features), LoHuWiKa#308). (Z)
 - `generic_servo_hobby` 0.1.1: an `angle_start` above `angle_range` stops the run with E1472, as the other pairs that do not fit
   each other; before, the servo started outside of its range ([docs/parts/servo.md](docs/parts/servo.md), LoHuWiKa#310). (Z)
+- `--record checks`, `on-fail`, `pre-post`, `--window`, `.step`, `--mc` and `--wc` with library parts: the rows go to the
+  measurements one by one and the rest needs no RAM, as without library parts; before, every library part kept all rows. Only
+  parts with `[[power_states]]` still do. The notice of `--record none` about power states comes only with such parts.
+  `--record checks` has a column with 0 for a measured net that a part shorts to ground
+  ([docs/api/table-file.md](docs/api/table-file.md), LoHuWiKa#321). (Z)
 - `--record pre-post` with `.step`, `--mc` and `--wc`: a net that a library part shorts to ground (`v(x1.t_rise)` of
   `generic_motor_dc`) is 0; before, its column had the time. `Table::keeping` of `lohuwika_core` treats a later column 0 the
   same way ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#314). (Z)
