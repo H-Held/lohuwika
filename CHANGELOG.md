@@ -298,6 +298,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika comm check --json` with an own limit from `[[comm_tolerance]]`: `source` names the project file and the
+  reason, `verified` is `false`; before, both described the limit of the table
+  ([docs/api/comm-tolerance.md](docs/api/comm-tolerance.md), LoHuWiKa#276). (Z)
 - `lohuwika layout kelvin`: the tap is the end of the sense track on the pad, also with corners, arcs or a track of
   the load there; tracks on the back of a shunt with plated holes give the same result as on the front; `--suggest`
   no longer proposes two net ties on the same pad ([docs/layout/kelvin.md](docs/layout/kelvin.md),
