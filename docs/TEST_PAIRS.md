@@ -98,7 +98,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --fast`: amplitude and period | `cli/fast_drift::c1_a_lossless_tank_keeps_amplitude_and_frequency` | `cli/fast_drift::c2_a_drifting_run_is_found` |
 | `run --max-step` | `cli/fast_mode::c7_largest_step_without_tmax_and_by_hand` | `cli/fast_mode::c8_bad_max_step_is_a_usage_error` |
 | `run --max-steps` | `cli/max_steps::r1_large_max_steps_runs_adaptive_and_fixed` | `cli/max_steps::r3_invalid_values_are_usage_errors` |
-| `run --max-ram` | `cli/max_ram::a_small_budget_spills_and_gives_the_same_csv` | `cli/max_ram::invalid_sizes_give_e1070` |
+| `run --max-ram` | `cli/max_ram::a_small_budget_spills_and_gives_the_same_csv` `cli/record_on_fail::the_budget_does_not_change_the_output` | `cli/max_ram::invalid_sizes_give_e1070` `cli/record_on_fail::rows_above_the_budget_go_to_the_temporary_file` |
 | `run --threads` | `cli/threads::every_thread_count_gives_the_same_output` | `cli/threads::threads_option_needs_a_positive_integer_or_auto` |
 | `run --timing` | `cli/timing::timing_is_one_json_line_and_leaves_the_csv_unchanged` | `cli/timing::timing_takes_no_value_and_a_failed_run_keeps_its_error` |
 | `run --op-out` | `cli/op::c3_c8_op_out_writes_the_file_and_keeps_the_transient` | `cli/op::unwritable_op_out_is_an_error` |

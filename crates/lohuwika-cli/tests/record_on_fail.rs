@@ -228,6 +228,46 @@ fn a_window_and_chosen_columns_stay() {
     }
 }
 
+/// LoHuWiKa#267 C2: a small budget changes no byte, with any number of jobs.
+#[test]
+fn the_budget_does_not_change_the_output() {
+    let mut s = Scratch::new();
+    // 36000 rows, 1.15 MB: above 1 MiB.
+    let text = low_pass("180m", "max v(out)", "max=0.76");
+    let net = s.write("rc.cir", &text);
+    for record in ["on-fail", "pre-post=20000,10"] {
+        let plain = mc(&net, "4", &["--record", record, "--jobs", "1"]);
+        let failed = runs(&plain.out).len();
+        assert!(plain.code == 3 && failed > 0 && failed < 4, "{}", plain.err);
+        for (jobs, ram, notice) in [("1", "1M", false), ("8", "1M", true), ("8", "8M", false)] {
+            let args = ["--record", record, "--jobs", jobs, "--max-ram", ram];
+            let r = mc(&net, "4", &args);
+            assert!(r.code == 3 && r.out == plain.out, "{args:?}");
+            let alone = "notice: --jobs 1 because of --max-ram\n";
+            let head = if notice { alone } else { "" };
+            assert_eq!(r.err, format!("{head}{}", plain.err), "{args:?}");
+        }
+    }
+}
+
+/// LoHuWiKa#267 R1: also the rows of a single run leave the RAM above the budget.
+#[test]
+fn rows_above_the_budget_go_to_the_temporary_file() {
+    let mut s = Scratch::new();
+    let net = s.write("rc.cir", &low_pass("180m", "max v(out)", "max=0"));
+    let spilled = |ram: &str| {
+        let args = ["--record", "on-fail", "--timing", "--max-ram", ram];
+        let err = mc(&net, "1", &args).err;
+        let record = err.lines().find(|l| l.contains("\"run\"")).expect("record");
+        let (_, json) = record.split_at(record.find('{').expect("object"));
+        let v: serde_json::Value = serde_json::from_str(json).expect("json");
+        v["spilled_bytes"].as_u64().expect("number")
+    };
+    assert!(spilled("1M") > 0);
+    // Large: the tests beside this one count too.
+    assert_eq!(spilled("4G"), 0);
+}
+
 mod speed_medium {
     use super::*;
 

@@ -216,6 +216,25 @@ impl Runs<'_> {
         runs: &[Vec<f64>],
         first: usize,
         waves: &mut Waves<'_>,
+        live: Option<&mut Live<'_>>,
+        err: &mut dyn Write,
+    ) -> Result<Vec<Done>, RunOutcome> {
+        let room = Room::new(runs.len(), self.max_ram, None);
+        self.execute_in(&room, library, runs, first, waves, live, err)
+    }
+
+    /// [`Runs::execute`] with the places of `room`.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "one caller, and tests of the room"
+    )]
+    fn execute_in(
+        &self,
+        room: &Room,
+        library: Option<&PartLibrary>,
+        runs: &[Vec<f64>],
+        first: usize,
+        waves: &mut Waves<'_>,
         mut live: Option<&mut Live<'_>>,
         err: &mut dyn Write,
     ) -> Result<Vec<Done>, RunOutcome> {
@@ -223,14 +242,12 @@ impl Runs<'_> {
         let jobs = self.jobs(n);
         // With several jobs each run takes one core (062 Findings).
         let threads = if jobs > 1 { Some(1) } else { self.threads };
-        let room = Room::new(n, self.max_ram, None);
         let mut done: Vec<Option<Done>> = (0..n).map(|_| None).collect();
         let mut unwritten = None;
         std::thread::scope(|scope| {
             let (send, results) = channel();
             for _ in 0..jobs {
                 let send = send.clone();
-                let room = &room;
                 scope.spawn(move || {
                     let mut base = None;
                     while let Some(k) = room.take() {
@@ -565,6 +582,10 @@ impl Runs<'_> {
                     print_notices(&mut d.text, "", &m.ran.result.notices);
                     d.outcomes = m.outcomes;
                     d.exceeded(self.ratings, &m.violations);
+                    // Also of a passed run: the next one needs as much (LoHuWiKa#267).
+                    if record.failed_only() {
+                        d.bytes = m.held;
+                    }
                     if m.repeat {
                         let _ = writeln!(
                             d.text,
@@ -640,12 +661,15 @@ impl Runs<'_> {
             return d;
         };
         d.timing.spilled = table.spilled_bytes();
-        d.bytes += if record.failed_only() {
-            table.ram_bytes()
-        } else {
+        if !record.failed_only() {
             // Its full size, also of rows in the temporary file.
-            (table.len() * table.columns() * 8) as u64
-        };
+            d.bytes += record_cmd::table_bytes(&table);
+        } else if row_by_row {
+            // The rows of a repeated run take the place of the first ones.
+            d.bytes = d.bytes.max(table.ram_bytes());
+        } else {
+            d.bytes += table.ram_bytes();
+        }
         let options = table_file::Output {
             format: self.format,
             window: kept.window,
@@ -1240,5 +1264,88 @@ mod tests {
             "{head}D1 a 0 dm\n.model dm d(is={{n*1e-14}})\n.step param n list 1 2 3\n"
         ));
         assert_eq!((imports, plans), (3, 1));
+    }
+
+    /// Most runs that went at once, most bytes held at once and the expected bytes of a run, of 6 runs
+    /// on 6 jobs with this `.tran` stop time and `.check`; also their CSV.
+    fn room(record: Record, stop: &str, check: &str, ram: u64) -> ((usize, u64), u64, String) {
+        let text = format!(
+            "t\n.param r=1k\nV1 in 0 sin(0 1 10)\nR1 in out {{r}}\nC1 out 0 1u\n\
+             .tran 5u {stop} 0 5u\n.step param r list 1k 1.1k 1.2k 1.3k 1.4k 1.5k\n\
+             .meas tran m max v(out)\n.check m {check}\n"
+        );
+        let deck = read_spice_text(&text, ".", "x.cir", &ReadOptions::default());
+        let sweep = step_sweep(&deck).expect("valid").expect("steps");
+        let runs = Runs {
+            netlist: "x.cir",
+            vary: Vary::Params {
+                deck: &deck,
+                sweep: &sweep,
+            },
+            opt: &ImportOptions::default(),
+            max_steps: None,
+            libraries: &[],
+            save: &[],
+            output: "",
+            format: Format::Csv,
+            choice: Choice {
+                record,
+                window: None,
+            },
+            jobs: Some(6),
+            threads: None,
+            max_ram: Some(ram),
+            ratings: Ratings::Warn,
+            timing: false,
+            reuse: Reuse::default(),
+        };
+        let room = Room::new(sweep.runs.len(), Some(ram), None);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut waves = runs.waves(6, &mut out, &mut err).ok().expect("memory");
+        let done = runs
+            .execute_in(&room, None, &sweep.runs, 0, &mut waves, None, &mut err)
+            .ok()
+            .expect("written");
+        waves.finish().expect("memory");
+        drop(waves);
+        assert!(done.iter().all(|d| d.failed.is_none()));
+        let expected = room.expected().expect("known");
+        (room.most(), expected, String::from_utf8(out).expect("text"))
+    }
+
+    /// LoHuWiKa#267 C1: the rows of runs that pass count for the budget.
+    #[test]
+    fn rows_of_passed_runs_take_their_place() {
+        // 60000 rows of 4 columns: 1.92 MB, two of them in 4.8 MB.
+        let ((jobs, held), expected, csv) = room(Record::OnFail, "0.3", "max=2", 4_800_000);
+        assert!((1_920_000..2_000_000).contains(&expected), "{expected}");
+        assert!(jobs <= 2 && held <= 4_800_000, "{jobs} runs, {held} bytes");
+        assert_eq!(csv, "step,r,time,v(in),v(out),i(v1)\n");
+    }
+
+    /// LoHuWiKa#267: a run above the budget goes alone, and all of them go.
+    #[test]
+    fn a_passed_run_above_the_budget_goes_alone() {
+        let ((jobs, _), expected, _) = room(Record::OnFail, "0.1", "max=2", 100_000);
+        assert!(expected > 100_000);
+        assert_eq!(jobs, 1);
+    }
+
+    /// LoHuWiKa#267: a run of 5 MB keeps 4 MiB of rows until its end.
+    #[test]
+    fn a_long_passed_run_takes_the_most_it_keeps() {
+        let ((jobs, held), expected, _) = room(Record::OnFail, "0.8", "max=2", 9_000_000);
+        assert_eq!(expected, record_cmd::SHORT);
+        assert!(jobs <= 2 && held <= 9_000_000, "{jobs} runs, {held} bytes");
+    }
+
+    /// LoHuWiKa#267: also the rows of `pre-post`, 101 of 4 values and a list each.
+    #[test]
+    fn rows_before_and_after_a_failure_take_their_place() {
+        let ((jobs, _), expected, csv) =
+            room(Record::PrePost(60, 40), "10m", "max=2", 2 * 101 * 56);
+        assert_eq!(expected, 101 * 56);
+        assert!(jobs <= 2, "{jobs} runs");
+        assert_eq!(csv.lines().count(), 1);
     }
 }
