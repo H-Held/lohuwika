@@ -168,3 +168,8 @@
 | 226 | Cache hit slower than a new run: entry read at 70 MB/s | done | 2026-12-22 | dev | [SUMMARY](226-cache-hit-read-speed/SUMMARY.md) |
 | 227 | Program checksum: 40 MB hashed on every run that builds a key | done | 2026-12-22 | dev | [SUMMARY](227-engine-checksum-per-run/SUMMARY.md) |
 | 253 | Release build without link time optimization | done | 2026-12-23 | dev | [SUMMARY](253-build-without-lto/SUMMARY.md) |
+| 085 | Layout tool: Kelvin sense check for shunts (tap position, symmetry, sense pair) | done | 2026-12-23 | dev | [SUMMARY](085-layout-kelvin-sense/SUMMARY.md) |
+| 219 | Pin currents of subcircuit and part instances in the netlist | done | 2026-12-23 | dev | [SUMMARY](219-pin-currents-in-netlist/SUMMARY.md) |
+| 064 | DC sweep `.dc` | done | 2026-12-23 | dev | [SUMMARY](064-dc-sweep/SUMMARY.md) |
+| 150 | Part format: limit the state of a `tau` signal (anti-wind-up), use it in `generic_opamp` | done | 2026-12-23 | dev | [SUMMARY](150-signal-state-limit/SUMMARY.md) |
+| 011 | Loads and curves in the engine | done | 2026-12-23 | dev | [SUMMARY](011-loads-state-machines-noise/SUMMARY.md) |

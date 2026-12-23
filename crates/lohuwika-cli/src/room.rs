@@ -112,8 +112,9 @@ impl Room {
         self.changed.notify_all();
     }
 
-    /// The result of run `k` is written.
-    pub(crate) fn written(&self, k: usize) {
+    /// `result` of run `k` is written: free its memory, then its place (LoHuWiKa#255).
+    pub(crate) fn written<T>(&self, k: usize, result: T) {
+        drop(result);
         let mut s = self.lock();
         s.hold(k, 0);
         s.open -= 1;
@@ -159,7 +160,7 @@ mod tests {
                         std::thread::sleep(std::time::Duration::from_millis(2));
                         room.ended(k, size, Some(size));
                         now.fetch_sub(size, Ordering::SeqCst);
-                        room.written(k);
+                        room.written(k, ());
                     }
                 });
             }
@@ -214,9 +215,25 @@ mod tests {
             let room = Room::new(2, max_ram, None);
             let k = room.take().unwrap();
             room.ended(k, 0, None);
-            room.written(k);
+            room.written(k, ());
             assert_eq!(room.take(), Some(1));
         }
+    }
+
+    /// LoHuWiKa#255: the next run must not start before the memory of the result is free.
+    #[test]
+    fn a_result_is_gone_before_its_place_is_free() {
+        struct Rows<'a>(&'a Room, &'a AtomicU64);
+        impl Drop for Rows<'_> {
+            fn drop(&mut self) {
+                self.1.store(self.0.lock().total, Ordering::SeqCst);
+            }
+        }
+        let (room, held) = (Room::new(1, Some(100), None), AtomicU64::new(0));
+        let k = room.take().unwrap();
+        room.ended(k, 70, Some(70));
+        room.written(k, Rows(&room, &held));
+        assert_eq!((held.into_inner(), room.lock().total), (70, 0));
     }
 
     #[test]
