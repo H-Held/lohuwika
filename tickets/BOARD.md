@@ -70,7 +70,7 @@ counts.
 | 317 | [Bug: `lohuwika test` ignores `.step` and says PASS](317-project-test-ignores-step/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 318 | [Bug: a `[[limits]]` value that is NaN never violates the limit](318-limit-value-nan/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 319 | [Bug: `[[tests]]` of parts accept wrong units, an empty `expect` and tests that can only fail](319-library-test-checks/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 320 | [Bug: `lohuwika mech modal --png-dir` can replace its config and its JSON](320-mech-modal-overwrites/rd.md) | ready | easy | - | dev | none |
+| 320 | [Bug: `lohuwika mech modal --png-dir` can replace its config and its JSON](320-mech-modal-overwrites/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
