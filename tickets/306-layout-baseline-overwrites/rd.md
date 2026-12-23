@@ -1,10 +1,10 @@
 # 306 - Bug: `lohuwika layout --save-baseline` replaces files elsewhere and the baseline of another board
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/306-layout-baseline-overwrites
 - Merge into: dev
