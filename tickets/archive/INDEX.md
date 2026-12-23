@@ -250,3 +250,4 @@
 | 291 | Bug: `lohuwika test` with a longer `run.stop` keeps the `.tran` stop for some sources | done | 2026-12-23 | dev | [SUMMARY](291-test-stop-after-tran-stop/SUMMARY.md) |
 | 292 | Bug: library test with `analysis = "dc"` compares a time column with the sweep | done | 2026-12-23 | dev | [SUMMARY](292-library-dc-test-with-time-column/SUMMARY.md) |
 | 231 | AC motors: 3-phase and single-phase induction machine | done | 2026-12-23 | dev | [SUMMARY](231-motors-ac-induction/SUMMARY.md) |
+| 232 | Stepper motor: signals, detent torque, step loss | done | 2026-12-23 | dev | [SUMMARY](232-motor-stepper-signals/SUMMARY.md) |

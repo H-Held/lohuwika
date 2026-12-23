@@ -1,10 +1,10 @@
 # 232 - Stepper motor: signals, detent torque, step loss
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (extends an existing part; analytic checks)
 - Task: LIB-05
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/232-motor-stepper-signals
 - Merge into: dev
