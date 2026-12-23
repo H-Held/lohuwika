@@ -286,15 +286,9 @@ fn library_lines(dir: &Path, out: &mut Vec<String>) {
     }
 }
 
-/// Files the part library loader reads for `dirs` outside these folders, with their checksum:
-/// manifests, part files and data files of dependencies (LoHuWiKa#188 R1). Each file once, by
-/// its real path; sorted. Nothing for libraries without such files, so their key stays as
-/// before (R3). Loader errors are left to the run.
-fn dependency_lines(dirs: &[String], out: &mut Vec<String>) {
-    let roots: Vec<PathBuf> = dirs
-        .iter()
-        .filter_map(|d| fs::canonicalize(d).ok())
-        .collect();
+/// Files the part library loader reads for `dirs` and their dependencies: manifests, part files
+/// and data files. Loader errors are left to the run.
+pub(crate) fn library_files(dirs: &[String]) -> Vec<PathBuf> {
     let mut diags = Diagnostics::new();
     let mut set = LibrarySet::new();
     for d in dirs {
@@ -304,23 +298,36 @@ fn dependency_lines(dirs: &[String], out: &mut Vec<String>) {
             set.load(&mut diags, &m, &m);
         }
     }
-    let mut files: BTreeMap<PathBuf, String> = BTreeMap::new();
+    let mut read = Vec::new();
     for lib in &set.libs {
-        let mut read = vec![PathBuf::from(&lib.manifest_path)];
+        read.push(PathBuf::from(&lib.manifest_path));
         for part in &lib.parts {
             let file = PathBuf::from(&part.path);
             let folder = file.parent().map(Path::to_path_buf).unwrap_or_default();
             read.extend(part.data_files.iter().map(|d| folder.join(d)));
             read.push(file);
         }
-        for f in read {
-            let Ok(real) = fs::canonicalize(&f) else {
-                continue;
-            };
-            if !roots.iter().any(|r| real.starts_with(r)) {
-                let shown = lexically_normal(&f.to_string_lossy().replace('\\', "/"));
-                files.entry(real).or_insert(shown);
-            }
+    }
+    read
+}
+
+/// Files the part library loader reads for `dirs` outside these folders, with their checksum:
+/// manifests, part files and data files of dependencies (LoHuWiKa#188 R1). Each file once, by
+/// its real path; sorted. Nothing for libraries without such files, so their key stays as
+/// before (R3). Loader errors are left to the run.
+fn dependency_lines(dirs: &[String], out: &mut Vec<String>) {
+    let roots: Vec<PathBuf> = dirs
+        .iter()
+        .filter_map(|d| fs::canonicalize(d).ok())
+        .collect();
+    let mut files: BTreeMap<PathBuf, String> = BTreeMap::new();
+    for f in library_files(dirs) {
+        let Ok(real) = fs::canonicalize(&f) else {
+            continue;
+        };
+        if !roots.iter().any(|r| real.starts_with(r)) {
+            let shown = lexically_normal(&f.to_string_lossy().replace('\\', "/"));
+            files.entry(real).or_insert(shown);
         }
     }
     let mut lines: Vec<String> = files

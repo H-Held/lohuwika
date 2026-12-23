@@ -37,7 +37,7 @@ pub(crate) fn not_with(what: &str, err: &mut dyn Write) {
 }
 
 /// File of the `k`-th `.fft` (from 0): `out` itself, then `<stem>-2.<extension>` and so on.
-fn file(out: &str, k: usize) -> PathBuf {
+pub(crate) fn file(out: &str, k: usize) -> PathBuf {
     let path = Path::new(out);
     if k == 0 {
         return path.to_owned();

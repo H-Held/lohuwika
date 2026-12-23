@@ -13,7 +13,8 @@ lohuwika run rc.cir -o rc.csv
 | `-o`, `--output <file>` | netlist file; without it the netlist goes to standard output. An existing file is overwritten |
 | `--symbols <dir>` | further folder with `.asy` files, may be given more than once |
 
-Exit codes: 0 imported (also with warnings), 1 error, no file written, 2 invalid command line.
+Exit codes: 0 imported (also with warnings), 1 error, no file written, 2 invalid command line, also when
+`-o` is the schematic or a file the netlist includes ([rule](transient.md#files-that-are-never-replaced)).
 
 After the import the program checks whether `lohuwika run` takes the netlist. If not:
 `warning: lohuwika run does not take the netlist yet: <first reason>`. The file is written, so you can

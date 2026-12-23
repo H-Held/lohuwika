@@ -36,6 +36,7 @@ mod many_file;
 mod measure_cmd;
 mod mech_cmd;
 mod op_cmd;
+mod outputs;
 mod parts_cmd;
 mod pdf_report;
 mod power_cmd;
@@ -55,6 +56,7 @@ mod trace_cmd;
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
+use std::path::Path;
 use std::time::Instant;
 
 use lohuwika_core::pattern::PatternSettings;
@@ -544,11 +546,7 @@ fn convert_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
         let _ = writeln!(err, "lohuwika: error: cannot read '{input}'");
         return EXIT_INPUT;
     };
-    let same = |o: &String| {
-        let path = |p: &str| std::fs::canonicalize(p).ok();
-        path(o).is_some() && path(o) == path(input)
-    };
-    if output.is_some_and(same) {
+    if output.is_some_and(|o| outputs::same_file(Path::new(o), Path::new(input))) {
         return usage_error(err, "the CSV file must not be the table file");
     }
     // Checked before the output file is touched: a damaged table leaves it as it was.
@@ -938,6 +936,34 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     }
     if live.is_some() && wc {
         return live::needs_runs(err);
+    }
+    // LoHuWiKa#271: before anything is read twice or written.
+    let live_file = match &live {
+        Some(live::Target::File(path)) => path.as_str(),
+        _ => "",
+    };
+    let mut files = outputs::Files::default()
+        .output("--live", live_file)
+        .output("--op-out", &op_out)
+        .output("--events", &cosim.events)
+        .spectra(&fft_out, &netlist);
+    for (_, path) in &reports {
+        files = files.output("--report", path);
+    }
+    let ending = if format == Format::Binary {
+        "bin"
+    } else {
+        "csv"
+    };
+    let files = files
+        .input("the file of --reuse", reuse.as_deref().unwrap_or_default())
+        .input("the file of --cosim", &cosim.config)
+        .input("the file of --power", &cosim.power)
+        .input("the netlist", &netlist)
+        .waveform(&output, ending)
+        .netlist(&netlist, &libraries);
+    if let Some(text) = files.clash() {
+        return usage_error(err, &text);
     }
     // LoHuWiKa#194: `--max-ram` > project file > auto; one budget for all runs of the process.
     let step_ram = || {

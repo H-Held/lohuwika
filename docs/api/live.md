@@ -79,6 +79,9 @@ The numbers of the last line are the ones of the table of `--mc`.
 
 ## Errors
 
+`file:<path>` with the netlist or the file of `-o` is a usage error
+([rule](transient.md#files-that-are-never-replaced)).
+
 | Code | Text | Exit code |
 |---|---|---|
 | E1410 | `error E1410: cannot open live port <p>: <reason>` | 1, nothing run |

@@ -19,6 +19,7 @@ use lohuwika_spice::parts::LimitViolation;
 
 use crate::comm_cmd;
 use crate::csv::{push_g, write_csv};
+use crate::outputs::Files;
 use crate::pdf_report::project;
 use crate::pdf_report::Failure;
 use crate::ratings_cmd::{self, Ratings};
@@ -837,6 +838,13 @@ pub(crate) fn test_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
         );
         return fail(err, &f);
     };
+    let files = Files::default()
+        .output("-o", o.output.as_deref().unwrap_or_default())
+        .input("the project file", &file)
+        .netlist(&netlist.display().to_string(), &o.libraries);
+    if let Some(text) = files.clash() {
+        return usage_error(err, &text);
+    }
     comm_cmd::print(&comm, err);
     let (mut passed, mut failed, mut errors) = (0, 0, 0);
     let mut entries = Vec::with_capacity(chosen.len());
