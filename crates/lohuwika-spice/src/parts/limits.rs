@@ -100,7 +100,7 @@ pub struct LimitViolation {
     pub limit: f64,
     /// `limit` is the lowest allowed value, not the highest.
     pub below: bool,
-    /// Start of the first violation in s.
+    /// Start of the first violation on the side of `worst` in s.
     pub first: f64,
     /// Total time outside in s.
     pub outside: f64,
@@ -265,13 +265,16 @@ type Worst = (f64, f64, f64);
 #[derive(Debug, Clone, Copy)]
 struct Stretch {
     start: f64,
+    /// First time below the lowest and above the highest value (LoHuWiKa#277).
+    sides: [Option<f64>; 2],
     worst: Worst,
 }
 
 #[derive(Debug, Clone, Default)]
 struct State {
     now: Option<Stretch>,
-    first: Option<f64>,
+    /// As [`Stretch::sides`], of the times that count.
+    first: [Option<f64>; 2],
     worst: Option<Worst>,
     outside: f64,
 }
@@ -284,7 +287,9 @@ impl State {
         if min_time > 0.0 && length <= min_time {
             return;
         }
-        self.first.get_or_insert(s.start);
+        for (first, side) in self.first.iter_mut().zip(s.sides) {
+            *first = first.or(side);
+        }
         self.outside += length;
         if self.worst.map_or(true, |w| s.worst.0 > w.0) {
             self.worst = Some(s.worst);
@@ -323,16 +328,26 @@ impl Watch<'_> {
         let s = &mut self.state;
         if distance > 0.0 && counts(row) {
             let worst = (distance, x, t);
+            let start = || match before.filter(|b| counts(b)) {
+                Some(b) => crossing(b, x, self.value.value(b)),
+                None => t,
+            };
+            let side = usize::from(x >= l.side(x));
             if let Some(now) = &mut s.now {
                 if distance > now.worst.0 {
                     now.worst = worst;
                 }
+                // The value can jump from one side to the other.
+                now.sides[side].get_or_insert_with(start);
             } else {
-                let start = match before.filter(|b| counts(b)) {
-                    Some(b) => crossing(b, x, self.value.value(b)),
-                    None => t,
-                };
-                s.now = Some(Stretch { start, worst });
+                let start = start();
+                let mut sides = [None; 2];
+                sides[side] = Some(start);
+                s.now = Some(Stretch {
+                    start,
+                    sides,
+                    worst,
+                });
             }
         } else if s.now.is_some() {
             let end = match before.filter(|_| counts(row)) {
@@ -471,10 +486,11 @@ impl<'a> LimitCheck<'a> {
         for w in self.watches {
             let (l, mut s) = (w.limit, w.state);
             s.close(l.min_time, end);
-            let (Some(first), Some((_, worst, worst_at))) = (s.first, s.worst) else {
+            let Some((_, worst, worst_at)) = s.worst else {
                 continue;
             };
             let limit = l.side(worst);
+            let first = s.first[usize::from(worst >= limit)].unwrap_or(worst_at);
             found.push(LimitViolation {
                 instance: l.instance.clone(),
                 part: l.part.clone(),

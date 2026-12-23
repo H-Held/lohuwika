@@ -102,7 +102,8 @@ fn text_of(point: &[f64]) -> String {
 struct Solved {
     points: Vec<Vec<f64>>,
     samples: Vec<Sample>,
-    /// Curves used outside of their data: the value furthest outside, the first point.
+    /// Curves used outside of their data, each side on its own: the value furthest outside, the
+    /// first point.
     outside: Vec<(LimitViolation, String)>,
     failed: Option<RunOutcome>,
 }
@@ -111,12 +112,10 @@ impl Solved {
     /// Add the violations `found` at one point.
     fn leaves(&mut self, found: Vec<LimitViolation>, place: impl Fn() -> String) {
         for v in found {
-            let same = |o: &&mut (LimitViolation, String)| {
-                (&o.0.instance, &o.0.name) == (&v.instance, &v.name)
-            };
+            let same =
+                |o: &&mut (LimitViolation, String)| same_limit(&o.0, &v) && o.0.below == v.below;
             match self.outside.iter_mut().find(same) {
                 Some((worst, _)) => {
-                    let far = |v: &LimitViolation| (v.worst - v.limit).abs();
                     if far(&v) > far(worst) {
                         *worst = v;
                     }
@@ -125,6 +124,32 @@ impl Solved {
             }
         }
     }
+}
+
+fn same_limit(a: &LimitViolation, b: &LimitViolation) -> bool {
+    (&a.instance, &a.name) == (&b.instance, &b.name)
+}
+
+/// Distance of the worst value from its limit.
+fn far(v: &LimitViolation) -> f64 {
+    (v.worst - v.limit).abs()
+}
+
+/// One entry per limit: the side with the value furthest outside and the first point there
+/// (LoHuWiKa#277).
+fn one_side(outside: Vec<(LimitViolation, String)>) -> Vec<(LimitViolation, String)> {
+    let mut out: Vec<(LimitViolation, String)> = Vec::new();
+    for o in outside {
+        match out.iter_mut().find(|kept| same_limit(&kept.0, &o.0)) {
+            Some(kept) => {
+                if far(&o.0) > far(&kept.0) {
+                    *kept = o;
+                }
+            }
+            None => out.push(o),
+        }
+    }
+    out
 }
 
 /// The point as `v1 = 5`, with two axes `v1 = 5, rv = 1000`.
@@ -319,7 +344,7 @@ pub(crate) fn run(
     let mut errors = measure_cmd::errors(code, &outcomes);
     let code = run
         .ratings
-        .conclude_sweep(&done.outside, code, &mut errors, err);
+        .conclude_sweep(&one_side(done.outside), code, &mut errors, err);
     RunOutcome {
         code,
         errors,

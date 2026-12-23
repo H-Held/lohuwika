@@ -377,6 +377,48 @@ fn strict_curve_counts_only_in_the_used_branch() {
     }
 }
 
+/// LoHuWiKa#277: the first time or point belongs to the side that the message names.
+#[test]
+fn a_curve_left_on_both_sides_names_the_first_time_of_the_worse_side() {
+    let line = |text: &str| {
+        let line = "error E1470: x1 (generic_test_load): malfunction: curve 'iv_strict': ";
+        format!("{line}{text}: the data of the curve ends there\n")
+    };
+    let above = "6 V above max 4 V, first at ";
+    let below = "-3 V below min 0 V, first at ";
+    for (body, want) in [
+        // 1 V per ms: -1 V at 0, 4 V at 5 ms.
+        ("PWL(0 -1 7m 6)\n.tran 10u 7m", format!("{above}0.005 s")),
+        // From one side to the other in one step of 1 ns, without a row between.
+        (
+            "PWL(0 -1 1m -1 1.000001m 6)\n.tran 10u 2m 0 10u",
+            format!("{above}0.001 s"),
+        ),
+        // Twice above, then further below.
+        (
+            "PWL(0 1 1m 5 2m 1 3m 5 4m 1 8m -3)\n.tran 10u 8m",
+            format!("{below}0.005 s"),
+        ),
+        ("0\n.dc V1 -1 6 1", format!("{above}v1 = 5")),
+        ("0\n.dc V1 6 -1 -1", format!("{above}v1 = 6")),
+        ("0\n.dc V1 -3 5 1", format!("{below}v1 = -3")),
+        ("0\n.dc V1 5 -3 -1", format!("{below}v1 = -1")),
+        // One side: as before.
+        ("0\n.dc V1 0 6 1", format!("{above}v1 = 5")),
+        ("PWL(0 0 6m 6)\n.tran 10u 6m", format!("{above}0.004 s")),
+    ] {
+        let r = run(
+            LIB,
+            &format!("X1 a 0 generic_test_load +strict\nV1 a 0 {body}"),
+        );
+        assert_eq!(
+            (r.code, r.err.as_str()),
+            (3, line(&want).as_str()),
+            "{body}"
+        );
+    }
+}
+
 /// LoHuWiKa#260 R3: a sweep tells once per curve that it left the data, and still writes all
 /// points.
 #[test]

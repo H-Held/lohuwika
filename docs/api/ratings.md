@@ -54,7 +54,8 @@ sorted by first time:
 error E1470: x1 (generic_ldo_regulator): damage: vin.abs_max_voltage: 18 V above max 16 V, first at 0 s
 ```
 
-- The value is the one furthest outside. A text of the part follows at the end after `: `.
+- The value is the one furthest outside. The time is the first one on that side: a limit that is violated below
+  `min` and above `max` gives one line for one side. A text of the part follows at the end after `: `.
 - Checked at every time step of `.tran` and at the solution of `.op`.
 - Rounding of the solver is no violation: up to 1e-9 of the limit, with a limit of 0 up to 1 uV (unit `V`) or
   1e-9 (other units).
