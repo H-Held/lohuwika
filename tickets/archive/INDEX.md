@@ -270,3 +270,4 @@
 | 309 | Bug: `lohuwika-libcheck` misses errors in nested parts, `[power]`, test elements and features | done | 2026-12-23 | dev | [SUMMARY](309-libcheck-nested-part-checks/SUMMARY.md) |
 | 310 | Bug: `generic_servo_hobby` accepts `angle_start` above `angle_range` | done | 2026-12-23 | dev | [SUMMARY](310-servo-angle-start-range/SUMMARY.md) |
 | 311 | Bug: `.ac` table shifts its columns when a part shorts a net to ground | done | 2026-12-23 | dev | [SUMMARY](311-ac-csv-shifted-columns/SUMMARY.md) |
+| 312 | Bug: a nested part cannot get a word for an `enum` or `string` parameter | done | 2026-12-23 | dev | [SUMMARY](312-nested-part-enum-params/SUMMARY.md) |
