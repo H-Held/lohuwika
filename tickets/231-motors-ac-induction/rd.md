@@ -1,6 +1,6 @@
 # 231 - AC motors: 3-phase and single-phase induction machine
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (two electromechanical models checked against the equivalent circuit)
 - Task: LIB-05
 - Requested by: Henry

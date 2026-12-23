@@ -1,6 +1,6 @@
 # 017 - Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (four-quadrant energy flow, averaged converter, vehicle dynamics, battery coupling, energy closure checks)
 - Task: LIB-05, LIB-06
 - Requested by: Henry

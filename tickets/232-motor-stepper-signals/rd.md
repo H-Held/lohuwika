@@ -1,6 +1,6 @@
 # 232 - Stepper motor: signals, detent torque, step loss
 
-- Status: blocked
+- Status: ready
 - Difficulty: medium (extends an existing part; analytic checks)
 - Task: LIB-05
 - Requested by: Henry
