@@ -80,15 +80,15 @@ counts.
 | 264 | [Cleanup after 018, 033, 041, 072, 078, 098, 105, 112, 156, 197, 198, 230, 255, 256, 257, 258, 259, 260, 261](264-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 265 | [`layout loops`: loop that crosses itself in a corner gets area 0](265-loop-crossing-in-corner/rd.md) | ready | medium | - | dev | none |
 | 266 | [`.asc` import: models of included files, net names like `3p3`, comments, `4K7`](266-asc-import-wrong-text/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 267 | [`--record on-fail` does not keep `--max-ram`](267-on-fail-memory-limit/rd.md) | ready | medium | - | dev | none |
-| 268 | [`--live`: no statistics when the first run cannot be built](268-live-first-run-fails/rd.md) | ready | easy | - | dev | none |
+| 267 | [`--record on-fail` does not keep `--max-ram`](267-on-fail-memory-limit/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 268 | [`--live`: no statistics when the first run cannot be built](268-live-first-run-fails/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 269 | [Kelvin check: load track in two pieces gives a false finding](269-kelvin-tap-split-load-track/rd.md) | ready | medium | - | dev | none |
 | 270 | [Binary result file holds the full local path of the netlist](270-binary-result-local-path/rd.md) | ready | easy | - | dev | none |
 | 271 | [An output option can overwrite the netlist](271-output-replaces-input/rd.md) | ready | easy | - | dev | none |
 | 272 | [`lohuwika emi`: shortest documented period is refused](272-emi-shortest-period/rd.md) | ready | easy | - | dev | none |
 | 273 | [`--steady-stop`: measurements after the early end are invented, `.check` passes](273-steady-stop-measurements/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 274 | [Burst noise: wrong rate and duty when the rise time is long](274-burst-noise-rise-time/rd.md) | ready | medium | - | dev | none |
-| 275 | [`asin` and `acos` in part files stop the run at 1 and -1](275-asin-acos-at-one/rd.md) | ready | easy | - | dev | none |
+| 275 | [`asin` and `acos` in part files stop the run at 1 and -1](275-asin-acos-at-one/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 276 | [`comm check --json` names the data sheet as source of an own limit](276-comm-json-override-source/rd.md) | ready | easy | - | dev | none |
 | 277 | [Limit violated on both sides: time and value do not belong together](277-limit-violated-both-sides/rd.md) | ready | easy | - | dev | none |
 

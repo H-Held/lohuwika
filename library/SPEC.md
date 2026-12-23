@@ -1016,7 +1016,7 @@ it is a common mistake. Write `1meg` or `1e6`.
 
 | Function | Arguments | Meaning |
 |---|---|---|
-| `abs sqrt exp ln log log10 sin cos tan asin acos atan sinh cosh tanh floor ceil round sgn` | 1 | as usual; `log` is the natural logarithm, as in SPICE |
+| `abs sqrt exp ln log log10 sin cos tan asin acos atan sinh cosh tanh floor ceil round sgn` | 1 | as usual; `log` is the natural logarithm, as in SPICE; `asin` and `acos` take an x above 1 as 1 and below -1 as -1 |
 | `u(x)` | 1 | unit step: 1 for x > 0, else 0 |
 | `uramp(x)` | 1 | x for x > 0, else 0 |
 | `atan2(y, x)`, `pow(x, y)`, `pwr(x, y)` | 2 | `pwr` is `sgn(x) * abs(x)^y` |

@@ -318,6 +318,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   results without a warning), and a warning for an included file that cannot be read; names like `3p3` in `V(3p3)` stay;
   text after `;` is a comment; `4K7` also in `TEXT` elements, parameters of `X`, `.model` and `.subckt`
   ([docs/api/import-asc.md](docs/api/import-asc.md#included-files), LoHuWiKa#266). (Z)
+- Expressions of part files: `asin(x)` and `acos(x)` have a finite derivative at 1 and -1; before, the run ended with
+  `MNA has NaN or infinite coefficients`, also with the guard `asin(min(x, 1))`. An x above 1 counts as 1, below -1 as
+  -1 ([library/SPEC.md](library/SPEC.md#153-functions), LoHuWiKa#275). (Z)
 - `lohuwika layout kelvin`: the tap is the end of the sense track on the pad, also with corners, arcs or a track of
   the load there; tracks on the back of a shunt with plated holes give the same result as on the front; `--suggest`
   no longer proposes two net ties on the same pad ([docs/layout/kelvin.md](docs/layout/kelvin.md),
