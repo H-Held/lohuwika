@@ -193,7 +193,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.subckt`, `X` | `spice/spice_netlist::basic` | `spice/spice_netlist_errors::undefined_subcircuit_is_reported` |
 | `.model` | `cli/cli::series_resistance_of_models_through_the_cli` | `spice/spice_netlist_errors::model_missing_closing_parenthesis_is_reported` |
 | `.tran` | `spice/spice_import::tran_tstart_and_tmax_are_mapped` | `spice/spice_import::tstart_must_be_below_tstop` |
-| `.dc` | `cli/dc_sweep::c1_c5_c9_divider` | `cli/dc_sweep::malformed_lines` |
+| `.dc` | `cli/dc_sweep::c1_c5_c9_divider` `cli/loads::dc_sweep_that_stops_without_earlier_errors_has_one_error` | `cli/dc_sweep::malformed_lines` `cli/loads::dc_sweep_that_stops_tells_the_errors_of_the_points_before` |
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
 | `.ic` | `cli/ic::rc_charges_from_zero_and_discharges_from_its_initial_voltage` | `spice/spice_import::ic_on_unknown_node_is_rejected` |
 | `.options` | `spice/spice_import::options_set_tolerances_and_method` | `spice/spice_import::unknown_option_is_rejected` |

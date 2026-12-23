@@ -98,6 +98,13 @@ fn text_of(point: &[f64]) -> String {
     text
 }
 
+/// Why a sweep stopped before its end.
+struct Stopped {
+    outcome: RunOutcome,
+    /// Its lines on standard error. They come after the ones of the points before (LoHuWiKa#285).
+    text: Vec<u8>,
+}
+
 /// Points that converged, and why the sweep stopped before its end.
 struct Solved {
     points: Vec<Vec<f64>>,
@@ -105,10 +112,15 @@ struct Solved {
     /// Curves used outside of their data, each side on its own: the value furthest outside, the
     /// first point.
     outside: Vec<(LimitViolation, String)>,
-    failed: Option<RunOutcome>,
+    failed: Option<Stopped>,
 }
 
 impl Solved {
+    fn stopped(mut self, outcome: RunOutcome, text: Vec<u8>) -> Self {
+        self.failed = Some(Stopped { outcome, text });
+        self
+    }
+
     /// Add the violations `found` at one point.
     fn leaves(&mut self, found: Vec<LimitViolation>, place: impl Fn() -> String) {
         for v in found {
@@ -171,13 +183,11 @@ fn solve(run: &Sweep, simulation: &mut Simulation, dc: &DcSweep, err: &mut dyn W
         checked.filter(|l| l.is_curve_range()).cloned().collect()
     };
     let mut curves = ranges(simulation);
+    let mut text = Vec::new();
     let rebuild = if dc.axes.iter().any(|a| a.target == DcTarget::Param) {
-        match Rebuild::new(run, dc, err) {
+        match Rebuild::new(run, dc, &mut text) {
             Ok(r) => Some(r),
-            Err(failed) => {
-                done.failed = Some(failed);
-                return done;
-            }
+            Err(failed) => return done.stopped(failed, text),
         }
     } else {
         None
@@ -192,22 +202,21 @@ fn solve(run: &Sweep, simulation: &mut Simulation, dc: &DcSweep, err: &mut dyn W
             a.target == DcTarget::Param && before.as_ref().map_or(true, |b| b[k] != point[k])
         });
         if let Some(r) = rebuild.as_ref().filter(|_| changed) {
-            let built = match r.build(dc, &point, err) {
+            let built = match r.build(dc, &point, &mut text) {
                 Ok(s) => s,
-                Err(failed) => {
-                    done.failed = Some(failed);
-                    return done;
-                }
+                Err(failed) => return done.stopped(failed, text),
             };
             if columns.as_ref() != Some(&names(&built)) {
-                let text = format!(
+                let why = format!(
                     ".dc: the circuit has other nets at {} than in the netlist",
                     text_of(&point)
                 );
-                let _ = writeln!(err, "{}:{}: error: {text}", dc.loc.file, dc.loc.line);
-                done.failed = Some(RunOutcome::error(report::INPUT, text));
-                return done;
+                let _ = writeln!(text, "{}:{}: error: {why}", dc.loc.file, dc.loc.line);
+                return done.stopped(RunOutcome::error(report::INPUT, why), text);
             }
+            // Warnings of a circuit that could be built.
+            let _ = err.write_all(&text);
+            text.clear();
             *simulation = built;
             curves = ranges(simulation);
         }
@@ -234,14 +243,13 @@ fn solve(run: &Sweep, simulation: &mut Simulation, dc: &DcSweep, err: &mut dyn W
                 last = Some(p);
             }
             Err(Error::Solver(why)) => {
-                let text = format!(".dc point {} did not converge ({why})", text_of(&point));
-                let _ = writeln!(err, "{}: error {NOT_CONVERGED}: {text}", run.netlist);
-                done.failed = Some(RunOutcome::error(NOT_CONVERGED, text));
-                return done;
+                let why = format!(".dc point {} did not converge ({why})", text_of(&point));
+                let _ = writeln!(text, "{}: error {NOT_CONVERGED}: {why}", run.netlist);
+                return done.stopped(RunOutcome::error(NOT_CONVERGED, why), text);
             }
             Err(e) => {
-                done.failed = Some(crate::simulation_failed(err, run.netlist, &e));
-                return done;
+                let failed = crate::simulation_failed(&mut text, run.netlist, &e);
+                return done.stopped(failed, text);
             }
         }
         before = Some(point);
@@ -305,10 +313,20 @@ pub(crate) fn run(
     // again (LoHuWiKa#262).
     let measures = simulation.measures.clone();
     let done = solve(run, simulation, dc, err);
-    if done.failed.is_some() && done.points.is_empty() {
-        return done
-            .failed
-            .unwrap_or_else(|| RunOutcome::failed(Vec::new()));
+    let outside = one_side(done.outside);
+    let failed = done.failed.map(|Stopped { mut outcome, text }| {
+        let mut errors = Vec::new();
+        let ratings = run.ratings;
+        outcome.code = ratings.conclude_sweep(&outside, outcome.code, &mut errors, err);
+        let _ = err.write_all(&text);
+        errors.append(&mut outcome.errors);
+        outcome.errors = errors;
+        outcome
+    });
+    if done.points.is_empty() {
+        if let Some(failed) = failed {
+            return failed;
+        }
     }
     let mut result = SimResult {
         nodes: simulation.circuit.node_names().to_vec(),
@@ -330,7 +348,7 @@ pub(crate) fn run(
             return crate::cannot_write(err, run.output);
         }
     }
-    if let Some(failed) = done.failed {
+    if let Some(failed) = failed {
         return failed;
     }
     // The measurements read the curve along the rising axis.
@@ -346,9 +364,7 @@ pub(crate) fn run(
         o.time = None;
     }
     let mut errors = measure_cmd::errors(code, &outcomes);
-    let code = run
-        .ratings
-        .conclude_sweep(&one_side(done.outside), code, &mut errors, err);
+    let code = run.ratings.conclude_sweep(&outside, code, &mut errors, err);
     RunOutcome {
         code,
         errors,
