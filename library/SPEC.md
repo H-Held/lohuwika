@@ -1007,11 +1007,11 @@ nested parts do not count [E1371].
 
 **From the tables to the circuit** (LoHuWiKa#316):
 
-| Table | `.tran`, `--shoot`, `lohuwika test`, `library-test` | `.ac`, `.loop`, `.noise` | `.op`, `.dc` |
-|---|---|---|---|
-| `l_vs_current` | L(I) at every time | L at the operating point | not needed: an inductor is a short |
-| `l_vs_current`, `coupling` not 0 | no effect, warning | no effect, warning | not needed |
-| `z_vs_frequency`, `z_vs_current` | no effect, warning: the plain elements count | \|Z\| of the tables at the operating point | not needed |
+| Table | `.tran`, `--shoot`, `lohuwika test`, `library-test` | `.ac`, `.loop`, `.noise` | `.pz` | `.op`, `.dc` |
+|---|---|---|---|---|
+| `l_vs_current` | L(I) at every time | L at the operating point | L at the operating point | not needed: an inductor is a short |
+| `l_vs_current`, `coupling` not 0 | no effect, warning | no effect, warning | no effect, warning | not needed |
+| `z_vs_frequency`, `z_vs_current` | no effect, warning: the plain elements count | \|Z\| of the tables at the operating point | no effect, warning: the plain elements count | not needed |
 
 - `l_vs_current` belongs to the element of type `L` in `[model]`; elements inside of nested parts do not
   count. With `coupling = 0`, or with one winding switched off, it counts for each winding. A part with no or
@@ -1026,7 +1026,8 @@ nested parts do not count [E1371].
   because the tables have none. Other elements, for example the DC resistance, come on top. Other
   parameters of the instance change the impedance as they change that of `L` parallel to `R`. Below
   the first and above the last frequency the factor of that point holds.
-- When a part has bead tables, `.ac` uses them and not its `l_vs_current`.
+- When a part has bead tables, `.ac`, `.loop` and `.noise` use them and not its `l_vs_current`. `.pz` uses
+  `l_vs_current`.
 - A current above the last point of `l_vs_current` or `z_vs_current` gives one notice per inductor or bead.
 - Each warning names the instance. `library-test` does not print warnings.
 

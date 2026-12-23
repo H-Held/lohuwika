@@ -196,6 +196,7 @@ pub(crate) struct BeadPlan {
 pub(crate) enum Needs {
     Transient,
     SmallSignal,
+    PoleZero,
 }
 
 /// `[registers.i2c]` of one instance (LoHuWiKa#238).
@@ -641,7 +642,7 @@ impl<'a> Expander<'a> {
             (n, _) => format!("the model needs one element of type L, it has {n}"),
         };
         if !why.is_empty() {
-            for needs in [Needs::Transient, Needs::SmallSignal] {
+            for needs in [Needs::Transient, Needs::SmallSignal, Needs::PoleZero] {
                 self.unused_table(call, needs, "l_vs_current", &why);
             }
             return;
@@ -685,6 +686,8 @@ impl<'a> Expander<'a> {
         };
         let why = "a transient has no impedance over frequency, L and R of the model count";
         self.unused_table(call, Needs::Transient, tables, why);
+        let why = "poles and zeros need constant elements, L and R of the model count";
+        self.unused_table(call, Needs::PoleZero, tables, why);
         let plan = self.bead_plan(call, info, windings, scope);
         match plan {
             Some(plan) => self.plan.beads.push(plan),

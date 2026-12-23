@@ -9,6 +9,7 @@ mod support;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 
+use lohuwika_math::complex::Complex;
 use support::{cli, unique_temp_dir, Run, Scratch, Table, ROOT, SOLVERS};
 
 /// `l_vs_current` of `generic_inductor_gapped_ferrite` in A and H.
@@ -301,6 +302,180 @@ fn bead_noise_belongs_to_its_impedance() {
 
 const BEAD: &str = ": warning: x1: z_vs_frequency and z_vs_current of part \
                     'generic_ferrite_bead' have no effect: ";
+
+/// `.loop`: T = 100 R / (R + Z) with R = 1 Ohm and Z of the table at the DC current.
+#[test]
+fn the_loop_gain_uses_the_tables() {
+    let gain = |part: &str, amps: &str, hz: &str| {
+        let body = format!(
+            "E1 a 0 0 x 100\nX1 a b {part} -dcr\nR1 b 0 1\nI1 b 0 {amps}\nVp b x 0\n.loop Vp\n\
+             .ac lin 1 {hz} {hz}\n"
+        );
+        let r = run_with(&library(), &["--ac-format", "ri"], &body);
+        assert_eq!(r.code, 0, "{}", r.err);
+        let t = Table::parse(&r.out);
+        let got = Complex::new(last(&t, "re(loop)"), last(&t, "im(loop)"));
+        let notes = r.err.lines().filter(|l| !l.contains(" margin: "));
+        (got, notes.map(|l| format!("{l}\n")).collect::<String>())
+    };
+    let of = |z: Complex| Complex::from(100.0) / (Complex::ONE + z);
+    let gapped = "generic_inductor_gapped_ferrite";
+    let note = format!("notice: x1.l1: current 6{NOTE}");
+    for (amps, henries, notes) in [
+        ("0", 10e-6, ""),
+        ("3", 9.3e-6, ""),
+        ("6", 6e-6, note.as_str()),
+    ] {
+        let (got, err) = gain(gapped, amps, "100k");
+        let want = of(Complex::new(0.0, 2.0 * PI * 1e5 * henries));
+        assert!(
+            (got - want).abs() < 1e-6 * want.abs(),
+            "{amps}: {got:?} {want:?}"
+        );
+        assert_eq!(err, notes);
+    }
+    // The bead at 100 MHz: the magnitude of the table, the phase of 0.5 uH parallel to 120 Ohm.
+    let x = Complex::new(0.0, 2.0 * PI * 1e8 * 0.5e-6);
+    let plain = x * 120.0 / (x + Complex::from(120.0));
+    for (amps, ohms) in [("0", 105.0), ("3", 4.0)] {
+        let (got, err) = gain("generic_ferrite_bead", amps, "100meg");
+        let want = of(plain * (ohms / plain.abs()));
+        assert!(
+            (got - want).abs() < 1e-6 * want.abs(),
+            "{amps}: {got:?} {want:?}"
+        );
+        assert_eq!(err, "");
+    }
+}
+
+/// Poles and zeros in rad/s, and the messages.
+fn roots(library: &str, body: &str) -> ([Vec<Complex>; 2], String) {
+    let r = run_with(library, &[], body);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let list = |kind: &str| {
+        let rows = r.out.lines().filter(|l| l.starts_with(kind));
+        let number = |t: &str| 2.0 * PI * t.parse::<f64>().expect("number");
+        rows.map(|l| {
+            let cells: Vec<&str> = l.split(',').collect();
+            Complex::new(number(cells[1]), number(cells[2]))
+        })
+        .collect()
+    };
+    ([list("pole"), list("zero")], r.err)
+}
+
+/// The two roots of `s^2 + b s + c` by their sum and product.
+#[track_caller]
+fn quadratic(got: &[Complex], b: f64, c: f64) {
+    assert_eq!(got.len(), 2, "{got:?}");
+    let (sum, product) = (got[0] + got[1], got[0] * got[1]);
+    assert!((sum + Complex::from(b)).abs() < 1e-6 * b, "{got:?}");
+    assert!((product - Complex::from(c)).abs() < 1e-6 * c, "{got:?}");
+}
+
+const POLES: &str = "poles and zeros need constant elements, L and R of the model count\n";
+
+/// `.pz`: a filter with a bead keeps its poles, those of L and R of the model, at every DC
+/// current, also above the table; one warning per bead and no notice about the table.
+/// Rs + s L R / (s L + R) + 1 / (s C) = 0 gives s^2 L C (Rs + R) + s (Rs R C + L) + R = 0, and
+/// the zero is at -R / L.
+#[test]
+fn poles_of_a_filter_with_a_bead_are_those_of_its_model() {
+    let (l, r, c, rs) = (0.5e-6, 120.0, 100e-9, 10.05);
+    for amps in ["0", "3", "5"] {
+        let ([poles, zeros], err) = roots(
+            &library(),
+            &format!(
+                "V1 in 0 0\nR1 in a 10\nX1 a out generic_ferrite_bead\nC1 out 0 100n\n\
+                 I1 out 0 {amps}\n.pz in 0 out 0 vol pz\n"
+            ),
+        );
+        let first = l * c * (rs + r);
+        quadratic(&poles, (rs * r * c + l) / first, r / first);
+        assert_eq!(zeros.len(), 1, "{zeros:?}");
+        let zero = zeros[0] + Complex::from(r / l);
+        assert!(zero.abs() < 1e-6 * r / l, "{zeros:?}");
+        assert_eq!(err, format!("t.cir:4{BEAD}{POLES}"));
+    }
+}
+
+/// `.pz`: the inductance of `l_vs_current` at the operating point, s^2 L C + s R C + 1 = 0;
+/// above the table one notice.
+#[test]
+fn poles_with_the_inductance_at_the_operating_point() {
+    let note = format!("notice: x1.l1: current 6{NOTE}");
+    for (amps, henries, notes) in [
+        ("0", 10e-6, ""),
+        ("3", 9.3e-6, ""),
+        ("6", 6e-6, note.as_str()),
+    ] {
+        let ([poles, zeros], err) = roots(
+            &library(),
+            &format!(
+                "V1 in 0 0\nR1 in a 1\nX1 a out generic_inductor_gapped_ferrite -dcr\n\
+                 C1 out 0 1u\nI1 out 0 {amps}\n.pz in 0 out 0 vol pz\n"
+            ),
+        );
+        quadratic(&poles, 1.0 / henries, 1.0 / (henries * 1e-6));
+        assert!(zeros.is_empty(), "{zeros:?}");
+        assert_eq!(err, notes);
+    }
+}
+
+/// `.pz`: both tables in one part. The bead tables have no effect, `l_vs_current` counts:
+/// 0.25 uH at 3 A, and its notice above 4 A.
+#[test]
+fn poles_of_a_bead_with_l_vs_current() {
+    let table = "l_vs_current = [[\"0 A\", \"0.5 uH\"], [\"3 A\", \"0.25 uH\"], \
+                 [\"4 A\", \"0.2 uH\"]]\n[[features]]\n";
+    let lib = OnePart::new("generic_ferrite_bead", &[("[[features]]\n", table)]);
+    let above = "notice: x1.l1: current 5 A above the last l_vs_current point (4 A); inductance \
+                 of the last point used\n";
+    for (amps, henries, note) in [("3", 0.25e-6, ""), ("5", 0.2e-6, above)] {
+        let ([_, zeros], err) = roots(
+            &lib.dir(),
+            &format!(
+                "V1 in 0 0\nX1 in out generic_ferrite_bead -dcr\nR1 out 0 10\n\
+                 I1 out 0 {amps}\n.pz in 0 out 0 vol pz\n"
+            ),
+        );
+        let want = 120.0 / henries;
+        assert_eq!(zeros.len(), 1, "{zeros:?}");
+        assert!(
+            (zeros[0] + Complex::from(want)).abs() < 1e-6 * want,
+            "{zeros:?}"
+        );
+        assert_eq!(err, format!("t.cir:3{BEAD}{POLES}{note}"));
+    }
+}
+
+/// `.pz`: what has no poles is named, not the bead before it; tables that no analysis can use
+/// give their one warning.
+#[test]
+fn pole_zero_messages_of_other_parts() {
+    let body = "V1 in 0 0\nX1 in a generic_ferrite_bead\nR1 a 0 1k\n\
+                E1 out 0 a 0 laplace=exp(-s*1m)\nR2 out 0 1k\n.pz in 0 out 0 vol pz\n";
+    let r = run_with(&library(), &[], body);
+    let want = format!(
+        "t.cir:3{BEAD}{POLES}t.cir: error E1182: .pz: element e1 (model e) has a delay or an own \
+         function of the frequency: no finite list of poles and zeros\n"
+    );
+    assert_eq!((r.code, r.err, r.out), (1, want, String::new()));
+
+    let body = "V1 in 0 0\nR1 in a 1\nX1 a 0 b 0 generic_inductor_coupled -dcr\nR2 b 0 1k\n\
+                .pz in 0 b 0 vol pol\n";
+    let want = "t.cir:4: warning: x1: l_vs_current of part 'generic_inductor_coupled' has no \
+                effect: coupled inductances are constant\n";
+    assert_eq!(roots(&library(), body).1, want);
+
+    let other = [(
+        "type = \"R\"\nnodes = [\"p\", \"n1\"]",
+        "type = \"R\"\nnodes = [\"p\", \"n\"]",
+    )];
+    let lib = OnePart::new("generic_ferrite_bead", &other);
+    let body = "V1 in 0 0\nX1 in b generic_ferrite_bead\nR1 b 0 1\n.pz in 0 b 0 vol pol\n";
+    assert_eq!(roots(&lib.dir(), body).1, format!("t.cir:3{BEAD}{POLES}"));
+}
 
 /// C3: a transient cannot use the bead tables; `.op` does not need them.
 #[test]

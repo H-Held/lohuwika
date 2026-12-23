@@ -7,11 +7,11 @@ Engine: [`magnetics.rs`](../../crates/lohuwika-core/src/magnetics.rs),
 
 Which analysis uses which table in a netlist (LoHuWiKa#316):
 
-| | Transient (`.tran`, `--shoot`, `test`) | Small signal (`.ac`, `.loop`, `.noise`) |
-|---|---|---|
-| `l_vs_current` | yes | yes, at the operating point |
-| `l_vs_current` of coupled windings | no, warning | no, warning |
-| Bead tables | no, warning | yes, at the operating point |
+| | Transient (`.tran`, `--shoot`, `test`) | Small signal (`.ac`, `.loop`, `.noise`) | Poles and zeros (`.pz`) |
+|---|---|---|---|
+| `l_vs_current` | yes | yes, at the operating point | yes, at the operating point |
+| `l_vs_current` of coupled windings | no, warning | no, warning | no, warning |
+| Bead tables | no, warning | yes, at the operating point | no, warning |
 
 `.op` and `.dc` need no table: at DC an inductor is a short. Rules and formulas:
 [SPEC.md section 13.4](../../library/SPEC.md#134-inductor-data-inductor).
@@ -73,6 +73,8 @@ L parallel to R: the tables have no phase.
 A transient has no impedance over frequency. There the bead is its model with constant L and R, also at a high DC
 current, and the engine warns. For a high current, give the instance smaller values, for example
 `inductance=17.8n resistance=4.28` for 4 Ohm at 100 MHz.
+
+A table over the frequency has no poles. So [`.pz`](../api/pole-zero.md) uses L and R of the model too, with a warning.
 
 ## PCB spiral
 

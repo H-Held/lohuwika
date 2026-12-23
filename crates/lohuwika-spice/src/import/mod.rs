@@ -366,6 +366,7 @@ impl Importer<'_> {
         let unused = plan.unused_tables.iter().filter(|(needs, _)| match needs {
             parts::Needs::Transient => self.sim.transient,
             parts::Needs::SmallSignal => small_signal,
+            parts::Needs::PoleZero => self.sim.pz.is_some(),
         });
         let warnings = plan.warnings.iter().chain(unused.map(|(_, w)| w));
         self.sim.warnings.extend(warnings.map(|w| Diagnostic {

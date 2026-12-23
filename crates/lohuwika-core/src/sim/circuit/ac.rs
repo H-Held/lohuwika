@@ -504,8 +504,7 @@ impl<'a> Linear<'a> {
             Kind::C => parts.conduct(nodes, AB, c(d.v)),
             Kind::L => {
                 let i = self.branch[k];
-                let henries = d.curve.as_ref().map_or(d.v, |curve| curve.inductance(x[i]));
-                parts.row.push((i, c(-henries)));
+                parts.row.push((i, c(-self.henries(k))));
             }
             // Only the stimulus is left of a source.
             Kind::V | Kind::I => {}
@@ -583,6 +582,13 @@ impl<'a> Linear<'a> {
         }
     }
 
+    /// Inductance of the inductor `device` at the operating point, without bead tables.
+    fn henries(&self, device: usize) -> f64 {
+        let d = &self.circuit.devices[device];
+        let amps = self.bias.x[self.branch[device]];
+        (d.curve.as_ref()).map_or(d.v, |curve| curve.inductance(amps))
+    }
+
     /// DC current of a bead.
     fn bead_amps(&self, bead: &Bead) -> f64 {
         self.bias.x[self.branch[bead.inductor]]
@@ -604,13 +610,25 @@ impl<'a> Linear<'a> {
     /// of a transient.
     #[must_use]
     pub fn notices(&self) -> Vec<String> {
+        self.notes(true)
+    }
+
+    /// [`notices`](Self::notices) for [`poles`](Self::poles) and [`zeros`](Self::zeros), which
+    /// do not use the tables of ferrite beads: only the saturating inductors.
+    #[must_use]
+    pub fn pole_zero_notices(&self) -> Vec<String> {
+        self.notes(false)
+    }
+
+    fn notes(&self, beads: bool) -> Vec<String> {
         let mut out = Vec::new();
         for (k, d) in self.circuit.devices.iter().enumerate() {
             match (&d.small, &d.curve) {
-                (SmallSignal::Bead(b), _) if b.inductor == k => {
+                (SmallSignal::Bead(b), _) if beads && b.inductor == k => {
                     out.extend(b.tables.notice(self.bead_amps(b)));
                 }
-                (SmallSignal::Bead(_), _) | (_, None) => {}
+                (SmallSignal::Bead(_), _) if beads => {}
+                (_, None) => {}
                 (_, Some(curve)) => {
                     let amps = self.bias.x[self.branch[k]];
                     out.extend(curve.beyond_table(amps).then(|| curve.notice(amps)));
@@ -672,6 +690,33 @@ impl<'a> Linear<'a> {
     #[must_use]
     pub fn pencil(&self) -> Option<&[(f64, f64)]> {
         self.special.is_empty().then_some(&self.fixed[..])
+    }
+
+    /// `g + s c` of every entry, each with the scale of its rounding, as [`pencil`](Self::pencil)
+    /// but with the plain elements of ferrite beads instead of their tables. `None` with a delay
+    /// or an [`Admittance`].
+    pub(super) fn plain_pencil(&self) -> Option<Vec<[(f64, f64); 2]>> {
+        let fixed = self.fixed.iter().zip(&self.sizes);
+        let mut values: Vec<_> = fixed.map(|(&value, &size)| [value, size]).collect();
+        for &(entry, part) in &self.special {
+            let Special::Form { device, sign } = part else {
+                return None;
+            };
+            let d = &self.circuit.devices[device];
+            if !matches!(d.small, SmallSignal::Bead(_)) {
+                return None;
+            }
+            let [value, size] = &mut values[entry];
+            if d.kind() == Kind::L {
+                let henries = self.henries(device);
+                value.1 += sign * henries;
+                size.1 += henries.abs();
+            } else {
+                value.0 += sign / d.v;
+                size.0 += (1.0 / d.v).abs();
+            }
+        }
+        Some(values)
     }
 
     /// Values of the [`entries`](Self::entries) at the complex frequency `s` in rad/s.
