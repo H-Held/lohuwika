@@ -635,7 +635,7 @@ Used by `subcircuit`, `behavioral` and `load`:
 | `type` | string | a primitive element letter from 9.2 (exclusive with `part`) [E0072] |
 | `part` | string | id of another library part (exclusive with `type`) [E0073] |
 | `nodes` | array or table | array: nodes in element/pin order; table (only with `part`): pin name to node |
-| `params` | table | element parameters (with `type`) or instance parameters (with `part`) [E0070, E0075] |
+| `params` | table | element parameters (with `type`) or instance parameters (with `part`) [E0070, E0075]. The value has the type and unit of the parameter [E0006, E0031]: `true` and `false` only for a boolean parameter |
 | `features` | table | only with `part`: feature switches of the instance, `{ thermal = true }` [E0060] |
 | `polarity` | string | for `Q` and `M` |
 | `source` | string | for `B`: `voltage` or `current` |
@@ -1042,7 +1042,7 @@ count = 4
 
 | Table | Key | Type | Meaning |
 |---|---|---|---|
-| `power` | `nodes` | 2 pin names, required | current flows from the first pin into the part and out of the second [E0040, E0042]. The table is required with one of the others [E0005] |
+| `power` | `nodes` | 2 different pin names, required | current flows from the first pin into the part and out of the second [E0040, E0042]. The table is required with one of the others [E0005] |
 | `power_states` | `domain`, `state` | string, required | names of the protocol message `power`, 1 to 32 bytes [E0012]; each pair once [E0013] |
 | | `current_a` | quantity `A`, required | supply current of this domain, not negative [E0033] |
 | | `clock_scaling_a_per_mhz` | number | extra current per MHz of clock, not negative, default 0 |
@@ -1166,7 +1166,7 @@ it is a common mistake. Write `1meg` or `1e6`.
 | `limit(x, lo, hi)` | 3 | clamps x |
 | `if(c, a, b)` | 3 | same as `c ? a : b` |
 | `V(n)`, `V(n1, n2)` | node names | node voltage against ground, or difference |
-| `I(x)` | pin or element name | current into pin `x` of this part, or through element `x` (voltage sources, inductors, `B` voltage sources, outputs with `source = "voltage"`) |
+| `I(x)` | pin or element name | current into pin `x` of this part, or through element `x` (voltage sources, inductors, `B` voltage sources, outputs with `source = "voltage"`). Not for an element with `part` [E0040] |
 | `rising(x)`, `falling(x)` | input name | state machines, `on` only: edge events |
 | `in_state(s)` | state name | state machines: 1 while in state `s` |
 | curve name | 1 | value of the curve at x |

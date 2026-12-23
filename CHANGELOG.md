@@ -442,6 +442,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
   without a question. A part from outside of its library gets the place `<library>/external/<part id>/`
   ([library/docs/MERGING.md](library/docs/MERGING.md#merging-into-one-directory), LoHuWiKa#293). (Z)
+- Part libraries: errors that `lohuwika-libcheck` and the start of a run did not see. `params` of an element with `part`:
+  a list, a table or `true` for a number (E0006; before they counted as 0 or 1) and a wrong unit (E0031; before it was
+  ignored). `I()` of such an element (E0040; before the run stopped with E0209). `[power]` with the same pin twice
+  (E0042). `[[tests.elements]]` with a value of the wrong type (E0006). A cycle of features gives one message, no second
+  one for a feature that only leads to it ([library/SPEC.md](library/SPEC.md#93-elements-modelelements), LoHuWiKa#309). (Z)
 - Part libraries: `nan`, `inf` and numbers that are too large (`"1e999 V"`, `"1e308 kV"`) are errors with file and line
   (E0033; E0080 in an expression, E0091 and E0263 in data files). Before, `[[limits]]` with `max = nan` never reported
   E1470, and other such values stopped the run without a hint at the part
