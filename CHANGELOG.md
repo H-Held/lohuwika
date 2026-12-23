@@ -323,6 +323,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run --cosim`: a negative integer in a `float` field (`"volts": -1`) counts as in DRAFT section 4, in JSON
+  and CBOR; before, it gave `P0004`. New conformance vectors
+  ([negative-integers.jsonl](docs/protocol/conformance/README.md), LoHuWiKa#282). (Z)
 - `lohuwika import asc`: no default model `D`, `NPN`, ... when an included file defines it (the default won, wrong
   results without a warning), and a warning for an included file that cannot be read; names like `3p3` in `V(3p3)` stay;
   text after `;` is a comment; `4K7` also in `TEXT` elements, parameters of `X`, `.model` and `.subckt`

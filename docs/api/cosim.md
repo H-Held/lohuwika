@@ -239,7 +239,5 @@ E1022.
 - lohuwika-emu does not offer `dac` and `touch` yet: such a pin ends with E1029.
 - One net takes one `out` or `dac` pin. A pin that is a DAC and a digital output in turn
   is not covered.
-- Write a negative `volts` of `analog` with a fraction (`-1.0`, not `-1`): a negative
-  integer has the wrong type (`P0004`).
 - `power` messages are checked and otherwise ignored (no supply current
   model yet).

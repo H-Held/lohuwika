@@ -3,10 +3,11 @@
 //! Data model shared by both encodings (DRAFT section 4), with the JSON and CBOR codecs.
 
 /// One protocol value. `Other` stands for anything the data model does not allow in a
-/// field (negative integer, byte string, null): it always gives "wrong type".
+/// field (byte string, null): it always gives "wrong type".
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Uint(u64),
+    /// Also a negative integer (the nearest float): only `float` fields accept one.
     Float(f64),
     Text(String),
     Bool(bool),
@@ -88,10 +89,8 @@ fn from_json_value(v: &serde_json::Value) -> Value {
         serde_json::Value::Number(n) => {
             if let Some(u) = n.as_u64() {
                 Value::Uint(u)
-            } else if n.is_f64() {
-                n.as_f64().map_or(Value::Other, Value::Float)
             } else {
-                Value::Other
+                n.as_f64().map_or(Value::Other, Value::Float)
             }
         }
         serde_json::Value::String(s) => Value::Text(s.clone()),
@@ -254,7 +253,8 @@ fn cbor_item(b: &[u8], pos: &mut usize, depth: usize) -> Result<Value, Detail> {
     let n = cbor_arg(b, pos, ai)?;
     match major {
         0 => Ok(Value::Uint(n)),
-        1 => Ok(Value::Other),
+        // The number is -1 - n, which needs up to 65 bits.
+        1 => Ok(Value::Float((-1 - i128::from(n)) as f64)),
         2 => {
             take(b, pos, usize::try_from(n).map_err(|_| BAD)?)?;
             Ok(Value::Other)
