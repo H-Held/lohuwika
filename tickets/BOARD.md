@@ -17,7 +17,7 @@ counts.
 | 026 | [Live event stream for humans and AI, activity log (polling)](026-event-listener-log/rd.md) | blocked | hard | - | dev | 021 |
 | 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022, 026, 241 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021, eda#002 |
-| 031 | [Period cache](031-period-cache/rd.md) | blocked | expert | - | dev | 029 (done), 030, 018, 019 |
+| 031 | [Period cache](031-period-cache/rd.md) | ready | expert | - | dev | 029 (done), 030, 018, 019 |
 | 037 | [PCB thermal: heat spread and electro-thermal coupling over time](037-pcb-thermal/rd.md) | ready | expert | - | dev | 036 (done) |
 | 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | blocked | hard | - | dev | 229, 037 |
 | 039 | [Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade](039-fuse-cascade-scenario/rd.md) | blocked | expert | - | dev | 037, 038 |
@@ -40,10 +40,10 @@ counts.
 | 113 | [Live analysis while placing: layout checks and Monte Carlo rerun on every board change](113-live-placement-analysis/rd.md) | ready | expert | - | dev | 112, 034, 035, 085 |
 | 114 | [MCP tool: create a new part (library, symbol, footprint, manufacturer reference layout)](114-mcp-create-part/rd.md) | blocked | hard | - | dev | 021, 101 |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
-| 173 | [Shooting with detected period (`--shoot auto`)](173-shooting-auto-period/rd.md) | blocked | medium | - | dev | 018, 030 |
+| 173 | [Shooting with detected period (`--shoot auto`)](173-shooting-auto-period/rd.md) | in-progress | medium | dennisclaude1 | dev | 018, 030 |
 | 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | ready | expert | - | dev | none (032, 036 done) |
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
-| 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | - | dev | 030 |
+| 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | in-progress | hard | dennisclaude1 | dev | 030 |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
 | 216 | [Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts](216-charge-ddt-nonlinear-capacitance/rd.md) | ready | expert | - | dev | none |
@@ -70,6 +70,12 @@ counts.
 | 288 | [`lohuwika-libcheck`: report a curve file without `# Source:` line](288-libcheck-curve-without-source/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 289 | [Cleanup after 252 to 285](289-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
+| 291 | [Bug: `lohuwika test` with a longer `run.stop` keeps the `.tran` stop for some sources](291-test-stop-after-tran-stop/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 292 | [Bug: library test with `analysis = "dc"` compares a time column with the sweep](292-library-dc-test-with-time-column/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 293 | [Bug: `lohuwika-libcheck merge` writes outside of `-o` and replaces files](293-libcheck-merge-writes-outside/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 294 | [Bug: library files accept `nan`, `inf` and `1e999` as values](294-library-values-nan-inf/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 295 | [Bug: `lohuwika-libcheck` accepts braces in `expr`, the engine does not](295-library-expression-with-braces/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 296 | [Bug: `explain` does not know the codes E0260 to E0273](296-explain-of-stimulus-codes/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
