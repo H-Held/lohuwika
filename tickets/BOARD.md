@@ -60,7 +60,6 @@ counts.
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 229 | [State machines in the engine](229-state-machines-in-engine/rd.md) | blocked | expert | - | dev | 011 (load branches and curves on `dev`) |
-| 230 | [Noise sources in the engine](230-noise-sources-in-engine/rd.md) | in-progress | hard | dennisclaude1 | dev | none (010 done) |
 | 231 | [AC motors: 3-phase and single-phase induction machine](231-motors-ac-induction/rd.md) | blocked | hard | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 232 | [Stepper motor: signals, detent torque, step loss](232-motor-stepper-signals/rd.md) | blocked | medium | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 233 | [Hobby servo](233-servo-hobby/rd.md) | blocked | hard | - | dev | 229 (state machines on `dev`), 012 (drives on `dev`) |
@@ -160,6 +159,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 156 done 2026-12-22: late UART bytes wait one window with `checkpoint` too; notice for bad and missing frames.
 - 197 done 2026-12-22: `--record on-fail`, `--record pre-post=<x>,<y>`, E1075, E1076; docs/api/table-file.md.
 - 198 done 2026-12-23: one import per job, one plan for runs with other R, C, L values; median 1.12 times faster, goal 1.3 not possible.
+- 230 done 2026-12-23: noise sources of parts (white, pink, burst, ripple, esd) run; same seed, same series; E0232.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -301,3 +301,4 @@ Entries stay after archiving.
 - TC-041-1: new field in two literals of the report unit test
 - TC-197-1: message for a wrong `--record` value lists the new values
 - TC-198-1: a unit test fills a new field
+- TC-230-1 (2026-12-23): noise sources must pass and are no longer skipped. Details: docs/TEST_CHANGES.md.

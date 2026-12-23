@@ -1,10 +1,10 @@
-# 230 - Progress
+# 230 - Summary
 
-- State: done, waits for the full run and the merge
 - Result: parts of kind `noise_source` (white, pink, burst, ripple, esd) run in the engine and in
   `library-test`. No `SKIP` lines for them any more. Docs:
-  [library.md](../../docs/api/library.md#noise-sources),
-  [SPEC section 12](../../library/SPEC.md#12-noise-and-interference-sources).
+  [library.md](../../../docs/api/library.md#noise-sources),
+  [SPEC section 12](../../../library/SPEC.md#12-noise-and-interference-sources).
+- Merged into: `dev`
 - Version impact: Y
 
 ## Decisions
@@ -21,6 +21,7 @@
 
 ## Tests
 
+- 2430 passed 0 failed 16 ignored (batch of 156 197 198 230)
 - `lib230_c10` to `lib230_c23` and 5 more in `noise_sources.rs`; 7 unit tests in `noise.rs` (density of white
   and pink noise, rate and length of bursts, limits).
 - `library-test library/`: 53 passed, 0 failed, 4 parts skipped (state machines, 229).
@@ -36,3 +37,4 @@
 - `--mc` does not change the series.
 - The esd pulse has the shape of the format (double exponential), not the exact one of IEC 61000-4-2; for that
   there is the source function `esd`.
+- Last complete `PROGRESS.md`: see the branch before the merge.
