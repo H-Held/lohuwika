@@ -2,7 +2,7 @@
 
 ## Setup
 
-Windows GNU: linker as in [TESTING.md](../../docs/TESTING.md). New
+Windows GNU: linker as in [TESTING.md](../../../docs/TESTING.md). New
 `CARGO_TARGET_DIR`. Needs `generic_motor_dc` from `library/` (exists; LoHuWiKa#014
 extends it, check uses only `r_winding`, `k_e`, `k_t`, `inertia` which exist today).
 
