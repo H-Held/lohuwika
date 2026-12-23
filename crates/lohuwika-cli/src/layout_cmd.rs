@@ -27,7 +27,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         };
         match a {
             "--config" | "--group" | "--loss-out" | "--png" | "--png-dir" | "--view"
-            | "--ref-net" => {
+            | "--ref-net" | "--sim" | "--nets" => {
                 let v = match value(a) {
                     Ok(v) => v,
                     Err(code) => return code,
@@ -38,6 +38,11 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
                     "--loss-out" => opts.loss_out = Some(PathBuf::from(v)),
                     "--png" => opts.png = Some(PathBuf::from(v)),
                     "--png-dir" => opts.png_dir = Some(PathBuf::from(v)),
+                    "--sim" => opts.sim = Some(PathBuf::from(v)),
+                    "--nets" => {
+                        let names = v.split(',').map(|n| n.trim().to_owned());
+                        opts.nets = names.filter(|n| !n.is_empty()).collect();
+                    }
                     "--view" => opts.view = Some(PathBuf::from(v)),
                     _ => opts.ref_net = Some(v),
                 }

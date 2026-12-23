@@ -7,11 +7,32 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout loops`: area, length and estimated inductance of current loops, through the pad
+  centres and along the copper; `--suggest --nets` lists the pads, `--sim` takes the slope of the
+  current from a simulation. New codes E0710, E0711, E0712
+  ([docs/api/layout.md](docs/api/layout.md#tool-loops-current-loops-lohuwika033), LoHuWiKa#033). (Y)
 - `lohuwika layout kelvin <board>`: checks where the sense tracks leave the pads of a current shunt,
   their symmetry and how they run to the measuring part; `--suggest` writes the config entries.
   Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
   `Footprint::value`, `Footprint::net_ties` ([docs/layout/kelvin.md](docs/layout/kelvin.md),
   LoHuWiKa#085). (Y)
+- Transfer functions as controlled sources: `E` and `G` with `laplace=<H(s)>` up to order 20, with one
+  delay factor `exp(-s*T)`. New errors E1120 to E1124. New in the crates: `Circuit::delayed_voltage`,
+  `Resolver::laplace` ([docs/api/laplace.md](docs/api/laplace.md), LoHuWiKa#078). (Y)
+- `lohuwika import asc <file.asc> [-o <file.cir>] [--symbols <dir>]`: LTspice schematics as netlists,
+  with the standard symbols, `.asy` files, net names and directives; lines LoHuWiKa does not run stay as
+  comments. New errors E1100 to E1106. New in the crates: module `asc` in `lohuwika-spice`
+  ([docs/api/import-asc.md](docs/api/import-asc.md), LoHuWiKa#072). (Y)
+- Timing tolerance of communication links (UART, I2C, SPI, USB, CAN, LIN): table with sources
+  `library/comm/tolerances.toml`, `lohuwika comm check`, own limits with a reason in
+  `[[comm_tolerance]]` of the project file, named in every run and report (`comm_overrides`).
+  Engine: `Transient::check_link`, `SimResult::link_violations`; `lohuwika run --strict`. New errors
+  E0800 to E0803 ([docs/api/comm-tolerance.md](docs/api/comm-tolerance.md), LoHuWiKa#041). (Y)
+- `lohuwika run --steady <signal>|auto` tells when a circuit has settled and repeats its cycle, with the
+  period; `--steady-stop` ends the run there. Options `--steady-tol`, `--steady-abstol`,
+  `--steady-cycles`, `--steady-extra-cycles`. New codes E0320, E0321, W0320. New in the crates: module
+  `pattern`, `Settings::pattern`, `SimResult::pattern`, `RowSink::done`
+  ([docs/api/steady.md](docs/api/steady.md), LoHuWiKa#018). (Y)
 - Parts of kind `load` without a state machine run: branches with fixed value, curve or formula for
   current, resistance and power, curves from CSV files in every expression, a result column
   `s(<instance>.<branch>)` per branch. `library-test` runs `generic_led_strip` and

@@ -229,6 +229,9 @@ pub(crate) fn describe_json(c: &Circuit) -> String {
             Kind::Bi | Kind::Bv => {
                 ty = if kind == Kind::Bi { "BI" } else { "BV" };
                 pins = vec![("+", p.a), ("-", p.b)];
+                if let Some((_, seconds)) = p.delay {
+                    params = vec![("delay", seconds)];
+                }
             }
         }
         // Junction charges of this device with SPICE parameter names (FC once).

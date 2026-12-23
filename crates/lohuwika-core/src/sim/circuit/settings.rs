@@ -2,6 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Solver settings and device parameter structs (`sim/circuit.hpp`).
 
+use crate::pattern::PatternSettings;
 use crate::sim::linear_solver::LinearBackend;
 
 /// Numerical integration scheme.
@@ -103,6 +104,11 @@ pub struct Settings {
     /// packed to a temporary file; the values do not change. All tables of the process share
     /// one budget: give every run the same value.
     pub max_ram: Option<u64>,
+    /// Look for a recurring pattern (LoHuWiKa#018); the report is in
+    /// [`SimResult::pattern`](super::SimResult::pattern). Values and steps do not change; with
+    /// `stop_after` the run can end early. Not for [`Transient`](super::Transient) and
+    /// [`Circuit::run_rows`](super::Circuit::run_rows).
+    pub pattern: Option<PatternSettings>,
 }
 
 impl Settings {
@@ -146,6 +152,7 @@ impl Settings {
             threads: _,
             // Not part of the key: where the rows are kept does not change them (LoHuWiKa#194).
             max_ram: _,
+            pattern,
         } = self;
         let fast = fast.map(|f| {
             let Fast {
@@ -156,6 +163,11 @@ impl Settings {
             } = f;
             format!("{level} {rel_tol:?} {abs_tol:?} {normal_max_step:?}")
         });
+        // Only the end of the run decides about the rows; the line is new, old keys stay valid.
+        let pattern = match pattern {
+            Some(p) if p.stop_after.is_some() => format!("pattern = {p:?}\n"),
+            _ => String::new(),
+        };
         format!(
             "stop = {stop:?}\nmax_step = {max_step:?}\nabs_tol = {abs_tol:?}\n\
              rel_tol = {rel_tol:?}\nadaptive = {adaptive}\nreuse_matrix = {reuse_matrix}\n\
@@ -166,7 +178,7 @@ impl Settings {
              newton_cut = {newton_cut:?}\npredict_guess = {predict_guess}\n\
              lte_chgtol = {lte_chgtol:?}\nlte_chgtol_cmax = {lte_chgtol_cmax:?}\n\
              steplog = {steplog:?}\nmax_steps = {max_steps:?}\ncompiled = {compiled}\n\
-             fast = {fast:?}\n"
+             fast = {fast:?}\n{pattern}"
         )
     }
 }
@@ -198,6 +210,7 @@ impl Default for Settings {
             fast: None,
             threads: 0,
             max_ram: None,
+            pattern: None,
         }
     }
 }

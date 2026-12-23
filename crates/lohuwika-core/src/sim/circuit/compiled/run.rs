@@ -620,6 +620,7 @@ impl<'a> Sim<'a> {
                     branch: &places.branch,
                     drivers: &[],
                     drives: &[],
+                    past: None,
                 },
                 // The guess of the last iteration.
                 guess: &if self.c.nonlinear {
@@ -927,7 +928,7 @@ impl<'a> Sim<'a> {
             Probe::Led(a, k, curve) => curve.amps(s.x[a] - s.x[k]),
         }));
         rows.row.extend_from_slice(&s.pins);
-        (rows.sink)(&rows.row);
+        rows.done = (rows.sink)(&rows.row);
     }
 
     /// Largest scaled difference to the quadratic extrapolation over the last three points.
@@ -1097,7 +1098,7 @@ impl<'a> Sim<'a> {
         let mut h = max_step;
         let mut count = 0_u64;
         let max_steps = cfg.step_limit();
-        while s.t < stop - 1e-14 {
+        while s.t < stop - 1e-14 && !rows.done {
             self.choose_cores();
             count += 1;
             if count > max_steps {
