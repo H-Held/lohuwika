@@ -1,10 +1,10 @@
 # 275 - `asin` and `acos` in part files stop the run at 1 and -1
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy
 - Task: none
 - Requested by: cleanup 264
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/275-asin-acos-at-one
 - Merge into: dev
