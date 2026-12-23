@@ -11,6 +11,7 @@
 
 mod directive;
 mod element;
+mod models;
 mod read;
 mod symbol;
 mod value;
@@ -58,8 +59,8 @@ pub fn import(file: &Path, symbols: &[PathBuf]) -> Result<Imported> {
     let shown = file.display().to_string();
     let sheet = read::sheet(&read::text(file)?, &shown)?;
     let mut out = Netlist::default();
-    let folder = file.parent().unwrap_or(Path::new("")).to_owned();
-    let folders: Vec<PathBuf> = std::iter::once(folder)
+    let folder = file.parent().unwrap_or(Path::new(""));
+    let folders: Vec<PathBuf> = std::iter::once(folder.to_owned())
         .chain(symbols.iter().cloned())
         .collect();
     let parts = symbol::place(&sheet, &folders, &shown)?;
@@ -70,7 +71,7 @@ pub fn import(file: &Path, symbols: &[PathBuf]) -> Result<Imported> {
     for (text, _) in &sheet.directives {
         directive::write(text, &mut out);
     }
-    out.default_models(&sheet);
+    out.default_models(folder);
     let title = file.file_name().unwrap_or_default().to_string_lossy();
     let mut netlist = format!("* {title}, imported by lohuwika import asc\n");
     for l in out.elements.iter().chain(&out.directives) {
@@ -108,15 +109,13 @@ impl Netlist {
         }
     }
 
-    /// Symbols without a model name use the model `D`, `NPN`, ... with default values.
-    fn default_models(&mut self, sheet: &read::Sheet) {
-        let given = |name: &str| {
-            sheet.directives.iter().any(|(text, _)| {
-                let mut w = text.split_whitespace();
-                w.next().is_some_and(|d| d.eq_ignore_ascii_case(".model"))
-                    && w.next().is_some_and(|m| m.eq_ignore_ascii_case(name))
-            })
-        };
+    /// Symbols without a model name use the model `D`, `NPN`, ... with default values, when
+    /// neither the sheet nor a file it includes defines it. They come first: the last definition
+    /// of a model applies, so one in a file that cannot be read here still wins.
+    fn default_models(&mut self, folder: &Path) {
+        let known = models::known(&self.directives, folder);
+        self.warnings.extend(known.unreadable);
+        let mut added = Vec::new();
         for (kind, model) in [
             ('D', "D"),
             ('Q', "NPN"),
@@ -127,9 +126,10 @@ impl Netlist {
             let used = self.elements.iter().any(|l| {
                 l.starts_with(kind) && l.split_whitespace().any(|w| w.eq_ignore_ascii_case(model))
             });
-            if used && !given(model) {
-                self.directives.push(format!(".model {model} {model}"));
+            if used && !known.names.contains(&model.to_ascii_lowercase()) {
+                added.push(format!(".model {model} {model}"));
             }
         }
+        self.directives.splice(0..0, added);
     }
 }

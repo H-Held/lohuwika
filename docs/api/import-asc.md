@@ -46,21 +46,25 @@ installation.
 | LTspice | Netlist |
 |---|---|
 | `1µ` | `1u` |
-| `4K7`, `4R7` | `4.7K`, `4.7` |
+| `4K7`, `4R7` as a number, also in `TEXT` lines, parameters of `X` and `.model` | `4.7K`, `4.7` |
 | `SINE(...)` | `SIN(...)` |
 | `AC 1` without a DC value | `0 AC 1` |
 | `PULSE(...)` with an edge of 0 s | edge of a tenth of the shorter level (assumed), with a warning. LoHuWiKa would take the print step |
 | `Rser`, `Lser`, `Rpar`, `Cpar` of `C`, `L`, `V` | own elements `Rser_C1`, ... |
 | rating, maker and part number of `R`, `C`, `L` | dropped |
 | MOSFET with three pins | bulk joined with source |
-| no model name | `D`, `NPN`, `PNP`, `NMOS`, `PMOS` with default values (`.model D D`) |
+| no model name | `D`, `NPN`, `PNP`, `NMOS`, `PMOS`. Default values (`.model D D`) only when neither the sheet nor an [included file](#included-files) defines the model |
 | instance name without the element letter (`U1`) | with the letter (`XU1`) |
 
 LTspice gives an inductor 1 mOhm in series when nothing is given. The netlist does not.
 
+Names never change, also when they look like a number: nets and devices in `V(3p3)` and `I(...)`, nets of
+`TEXT` elements, models and subcircuits (`2N2222`), text in quotes. `POLY(...)` lines of `E` and `G` are
+copied, `lohuwika run` does not take them.
+
 ## Directives
 
-`TEXT` lines with `!` are copied. Changed forms:
+`TEXT` lines with `!` are copied, without the comment after `;`. Changed forms:
 
 | LTspice | Netlist |
 |---|---|
@@ -74,6 +78,18 @@ LTspice gives an inductor 1 mOhm in series when nothing is given. The netlist do
 A line LoHuWiKa does not run stays as `* not supported by lohuwika: <line>` and is a warning: for example
 `.four`, `.ac`, `.func`, `K` elements, `.step temp`, `startup` in `.tran`, plot options. Syntax of measurements:
 [measurements.md](measurements.md).
+
+## Included files
+
+The import reads the files of `.include`, `.inc`, `.lib` and of the symbols to see which models they define.
+Paths count from the folder of the schematic, in an included file from its own folder. Of
+`.lib <file> <section>` only the section counts. A model inside of a `.subckt` counts only there.
+
+- A file that cannot be read: `warning: included file <file>: cannot read: <reason>`. The import goes on.
+  Default models stand before the includes: when the file is there later, its model applies.
+- `.lib <file>` inside an included file is an include for LTspice. `lohuwika run` takes it as the start of a
+  section. The import adds no default model for what the file defines, so the run names the missing model. Change
+  the line to `.include <file>`.
 
 ## Files
 

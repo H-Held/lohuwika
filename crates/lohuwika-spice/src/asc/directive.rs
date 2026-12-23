@@ -36,11 +36,14 @@ pub(super) fn write(line: &str, out: &mut Netlist) {
             Some(value::numbers(&format!("{first} {key}={v}")))
         }
         ".param" | ".ic" | ".dc" => Some(value::numbers(line)),
-        ".op" | ".model" | ".subckt" | ".ends" | ".save" | ".check" | ".fft" | ".probe"
-        | ".tol" => Some(line.to_owned()),
+        ".model" | ".subckt" => Some(value::assigned(line)),
+        ".op" | ".ends" | ".save" | ".check" | ".fft" | ".probe" | ".tol" => Some(line.to_owned()),
         ".end" | ".backanno" => return,
-        n if n.starts_with(|c| ELEMENTS.contains(c)) => Some(line.to_owned()),
-        _ => None,
+        n => n
+            .chars()
+            .next()
+            .filter(|&c| ELEMENTS.contains(c))
+            .map(|c| value::element_line(c, line)),
     };
     match new {
         Some(l) => out.directives.push(l),
@@ -95,6 +98,7 @@ fn options(first: &str, rest: &str, out: &mut Netlist) {
             ),
             _ => false,
         };
+        let v = if known { value::numbers(&v) } else { v };
         let list = if known { &mut kept } else { &mut other };
         list.push_str(&format!(" {k}={v}"));
     }
@@ -260,6 +264,11 @@ mod tests {
                 ".meas a AVG V(out) FROM 1m TO 2m",
                 ".meas tran a AVG V(out) FROM=1m TO=2m",
             ),
+            (".meas tran x max V(3p3)", ".meas tran x max V(3p3)"),
+            (
+                ".meas tran x max V(3p3)*4k7",
+                ".meas tran x max {V(3p3)*4.7k}",
+            ),
             (
                 ".meas TRAN p avg V(in)*I(V1) from=1m to=2m",
                 ".meas TRAN p avg {V(in)*I(V1)} from=1m to=2m",
@@ -309,6 +318,11 @@ mod tests {
             (".lib my.lib fast", ".lib my.lib fast"),
             (".model 1N4148 D(Is=1n)", ".model 1N4148 D(Is=1n)"),
             ("R9 a 0 1k", "R9 a 0 1k"),
+            ("R9 a b 4K7", "R9 a b 4.7K"),
+            (".model 1N4148 D(Rs=4R7)", ".model 1N4148 D(Rs=4.7)"),
+            (".subckt 2N2222 c b e r=4K7", ".subckt 2N2222 c b e r=4.7K"),
+            (".options reltol=1m5", ".options reltol=1.5m"),
+            (".ic V(3p3)=1m5", ".ic V(3p3)=1.5m"),
             ("K1 L1 L2 1", "* not supported by lohuwika: K1 L1 L2 1"),
             (
                 ".step temp 0 50 10",
