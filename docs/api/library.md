@@ -155,6 +155,46 @@ example `generic_fan_4pin` and `generic_temp_sensor_1wire`. The machine runs nex
 - `--steady` compares all columns: a variable that counts up never settles.
 - Runs with a state machine use the general solver, not the compiled one.
 
+## Batteries
+
+Packs of `cells_series` times `cells_parallel` equal cells (LoHuWiKa#016). All values are synthetic.
+
+| Part | Cell | Limits: charge, discharge, voltage |
+|---|---|---|
+| `generic_battery_li_nmc` | lithium-ion NMC, 2 Ah | 1 C, 3 C, 3.0 to 4.2 V |
+| `generic_battery_li_lfp` | lithium iron phosphate, 2 Ah | 1 C, 3 C, 2.5 to 3.65 V |
+| `generic_battery_lead_acid` | lead acid, 10 Ah, 6 in series | 0.3 C, 3 C, 1.75 to 2.4 V |
+| `generic_battery_nimh` | nickel metal hydride, 2 Ah | 1 C, 5 C, 1.0 to 1.5 V |
+| `generic_battery_primary_alkaline` | alkaline, 2.5 Ah, not rechargeable | none, 1 C, 0.8 to 1.7 V |
+
+```spice
+X1 bat 0 generic_battery_li_nmc cells_series=10 cells_parallel=2 soc_init=0.8 +protection
+R1 bat 0 20
+.tran 1 1800
+```
+
+| Column `s(<instance>.<name>)` | Content |
+|---|---|
+| `soc`, `q_remaining_ah`, `e_remaining_wh` | State of charge 0 to 1, charge in Ah and energy in Wh of the pack |
+| `ocv`, `v_term`, `v_rc1`, `v_rc2` | Open-circuit voltage, terminals, RC pairs, for the pack in V |
+| `i_batt`, `p_batt` | Current in A and power in W, positive while discharging |
+| `i_charge_allowed` | Highest charging current now: 0 for a full or open pack |
+| `charge_violation`, `discharge_violation`, `overvoltage`, `undervoltage` | 1 while a limit is passed |
+| `protect_open` | 1 while `+protection` keeps the pack open |
+| `i_soc` | Current in A that changes the charge: after efficiency, Peukert's law and self-discharge |
+
+- **Limits** only set their signal. With `+protection` a violation opens the pack for `t_protect`, and as long
+  as a voltage of the cells is outside. Then it closes and tries again.
+- **Empty:** the voltage under load goes to 0 V, softly over the last `soc_knee` of the charge. A current source that
+  still pulls gives a small negative voltage at the resistances.
+- **Full:** a charging current source meets twice the open-circuit voltage; a charger with a voltage limit only gives
+  a leakage. An alkaline cell blocks a charging current with 1 GOhm.
+- `+temperature` scales `r0` with the drive `cell_temp`. The curve and the capacity do not depend on temperature.
+- `peukert_k` above 1 refers to the current C/20. Below it the cell gives more than `capacity_ah`.
+- Capacities are in Ah and energies in Wh; the unit list of the part format has neither, so the parts declare them with
+  the unit `1`.
+- The run starts at `soc_init` with settled RC pairs. For a load step from rest use a source that starts at 0 A.
+
 ## Driving quantities
 
 A part with `[[drives]]` ([SPEC section 6.3](../../library/SPEC.md#63-driving-quantities-drives),

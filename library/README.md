@@ -78,6 +78,7 @@ yet (roadmap stage 2); reference tests are checked for structure only.
 | Sensors | `generic_power_monitor_20bit`, `generic_power_monitor_20bit_spi` |
 | Loads | `generic_rgb_led_addressable`, `generic_temp_sensor_1wire`, `generic_fan_4pin`, `generic_motor_dc`, `generic_motor_bldc`, `generic_motor_stepper`, `generic_led_strip`, `generic_load_custom` |
 | Noise | `generic_noise_ripple`, `generic_noise_burst` |
+| Batteries | `generic_battery_li_nmc`, `generic_battery_li_lfp`, `generic_battery_lead_acid`, `generic_battery_nimh`, `generic_battery_primary_alkaline` |
 
 ## Licences
 
