@@ -226,6 +226,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E and G sources | `spice/spice_import::controlled_gain_source_runs_with_the_expected_output` | `spice/spice_netlist_errors::controlled_elements_not_supported_are_reported` |
 | B sources | `core/coverage::behavioural_expression_positive_paths` | `core/coverage::behavioural_negative_paths` |
 | `params` of a nested part | `cli/nested_part_values::right_values_reach_the_nested_part` | `cli/nested_part_values::wrong_values_stop_the_run` |
+| words and limits in `params` of a nested part | `cli/nested_part_words::c1_c4_nested_part_equals_the_part_on_a_line` `libcheck/nested_part_words::c1_words_are_accepted` | `cli/nested_part_words::c2_c3_wrong_values_stop_the_run` `libcheck/nested_part_words::c2_unknown_words_are_refused` `libcheck/nested_part_words::c3_constants_outside_of_the_limits_are_refused` |
 | mains, interference and load sources | `cli/interference::mains_rms_and_frequency_into_1k` | `cli/interference::invalid_interference_arguments_are_e1341` |
 | diode, bipolar transistor | `core/coverage::diode_and_transistor_positive_paths` | `core/coverage::diode_and_transistor_negative_paths` |
 | MOSFET | `core/correctness::nmos_load_line_matches_oracle` | `core/finite_params::c1_nmos_rejects_each_non_finite_parameter` |

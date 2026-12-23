@@ -16,6 +16,7 @@ use lohuwika_libformat::part::def::{
     BranchDef, BranchMode, BranchQuantity, ElementDef, ElementKind, LimitDef, LimitValue, NodeList,
     NoiseDef, NoiseType, OutputDef, OutputSource, PartDef, RawValue, RegistersDef, I2C_TIMES,
 };
+use lohuwika_libformat::util::is_choice;
 
 use super::expr::{self, bin, voltage, Current, Scope};
 use super::instance::{is_part, settings, Given};
@@ -1068,6 +1069,13 @@ impl<'a> Expander<'a> {
                     return;
                 };
                 g.value = Ok(v);
+            }
+            // The word of an `enum` counts as written, also when it is a quantity (`10k`).
+            let written = e.texts.iter().find(|(name, _)| name == k);
+            if let (Some((_, text)), Some(p)) = (written, def.param(k)) {
+                if is_choice(&p.choices, text) {
+                    g.text.clone_from(text);
+                }
             }
             given.push(g);
         }

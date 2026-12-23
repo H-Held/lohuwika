@@ -388,3 +388,16 @@ fn strip_zeros(s: &str) -> &str {
         s
     }
 }
+
+/// True when `text` is one of the words `choices` of an `enum` parameter; case does not count.
+///
+/// ```
+/// use lohuwika_libformat::util::is_choice;
+/// let words = ["slow".to_owned(), "fast".to_owned()];
+/// assert!(is_choice(&words, "Fast"));
+/// assert!(!is_choice(&words, "fats"));
+/// ```
+#[must_use]
+pub fn is_choice(choices: &[String], text: &str) -> bool {
+    choices.iter().any(|c| c.eq_ignore_ascii_case(text))
+}

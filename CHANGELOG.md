@@ -400,6 +400,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   ignored). `I()` of such an element (E0040; before the run stopped with E0209). `[power]` with the same pin twice
   (E0042). `[[tests.elements]]` with a value of the wrong type (E0006). A cycle of features gives one message, no second
   one for a feature that only leads to it ([library/SPEC.md](library/SPEC.md#93-elements-modelelements), LoHuWiKa#309). (Z)
+- Part libraries: `params` of an element with `part` take a word for an `enum` or `string` parameter (`mode = "fast"`), as an
+  `X` line does. Before, that was E0032. `lohuwika-libcheck` reports a word that is not in `choices` (E0007) and a fixed number
+  outside of `min` and `max` (E0033); before, only the run did
+  ([library/SPEC.md](library/SPEC.md#93-elements-modelelements), LoHuWiKa#312). (Z)
 - Part libraries: `nan`, `inf` and numbers that are too large (`"1e999 V"`, `"1e308 kV"`) are errors with file and line
   (E0033; E0080 in an expression, E0091 and E0263 in data files). Before, `[[limits]]` with `max = nan` never reported
   E1470, and other such values stopped the run without a hint at the part

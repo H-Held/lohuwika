@@ -630,7 +630,7 @@ Used by `subcircuit`, `behavioral` and `load`:
 | `type` | string | a primitive element letter from 9.2 (exclusive with `part`) [E0072] |
 | `part` | string | id of another library part (exclusive with `type`) [E0073] |
 | `nodes` | array or table | array: nodes in element/pin order; table (only with `part`): pin name to node |
-| `params` | table | element parameters (with `type`) or instance parameters (with `part`) [E0070, E0075]. The value has the type and unit of the parameter [E0006, E0031]: `true` and `false` only for a boolean parameter |
+| `params` | table | element parameters (with `type`) or instance parameters (with `part`) [E0070, E0075]. The value has the type and unit of the parameter [E0006, E0031]: `true` and `false` only for a boolean parameter, a word without braces for a `string` or `enum` parameter. The word of an `enum` is one of its `choices`, case does not count [E0007]. A fixed number lies within `min` and `max` [E0033] |
 | `features` | table | only with `part`: feature switches of the instance, `{ thermal = true }` [E0060] |
 | `polarity` | string | for `Q` and `M` |
 | `source` | string | for `B`: `voltage` or `current` |
