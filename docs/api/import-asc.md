@@ -63,6 +63,10 @@ Names never change, also when they look like a number: nets and devices in `V(3p
 `TEXT` elements, models and subcircuits (`2N2222`), text in quotes. `POLY(...)` lines of `E` and `G` are
 copied, `lohuwika run` does not take them.
 
+In `E` and `G` lines a net may be called like a keyword (`vol`, `cur`, `value`, `table`, `freq`, `laplace`,
+`poly`): `E1 a 0 vol 0 4k7` has the net `vol`, because a second net and a value follow. `lohuwika run`
+takes such a word for the keyword: rename the net there. Names that only start with one (`vol_p`) work.
+
 ## Directives
 
 `TEXT` lines with `!` are copied, without the comment after `;`. Changed forms:

@@ -52,26 +52,41 @@ pub(super) fn assigned(text: &str) -> String {
     names.to_owned() + &numbers(values)
 }
 
-/// [`numbers`] behind the first `n` words.
-pub(super) fn behind(text: &str, n: usize) -> String {
-    let separator = |c: char| c.is_whitespace() || c == ',';
+fn separator(c: char) -> bool {
+    c.is_whitespace() || c == ','
+}
+
+/// `text` split behind its first `n` words.
+fn split_words(text: &str, n: usize) -> (&str, &str) {
     let mut rest = text;
     for _ in 0..n {
         rest = rest.trim_start_matches(separator);
         rest = &rest[rest.find(separator).unwrap_or(rest.len())..];
     }
-    let (names, values) = text.split_at(text.len() - rest.len());
+    text.split_at(text.len() - rest.len())
+}
+
+/// [`numbers`] behind the first `n` words.
+pub(super) fn behind(text: &str, n: usize) -> String {
+    let (names, values) = split_words(text, n);
     names.to_owned() + &numbers(values)
 }
 
 /// Whether the text of an `E` or `G` element behind its output nets has a keyword in place of the
-/// two input nets.
+/// two input nets. `vol 0 4k7` starts with a net: a name and a value follow.
 fn keyword(text: &str) -> Option<String> {
-    let end = text.find(|c: char| !c.is_ascii_alphabetic());
-    let w = text[..end.unwrap_or(text.len())].to_ascii_lowercase();
-    ["value", "vol", "cur", "table", "laplace", "freq", "poly"]
-        .contains(&w.as_str())
-        .then_some(w)
+    let bracket = |c: char| matches!(c, '=' | '(' | '{' | '"' | '\'');
+    let text = text.trim_start_matches(separator);
+    let end = text.find(|c| separator(c) || bracket(c));
+    let (w, rest) = text.split_at(end.unwrap_or(text.len()));
+    let w = w.to_ascii_lowercase();
+    if !["value", "vol", "cur", "table", "laplace", "freq", "poly"].contains(&w.as_str()) {
+        return None;
+    }
+    let (net, value) = split_words(rest, 1);
+    let value = value.trim_start_matches(separator);
+    let is_net = !net.contains(bracket) && !value.is_empty() && !value.starts_with('=');
+    (!is_net).then_some(w)
 }
 
 /// Numbers in the text of an element of `kind` behind its nets. Names of models and
@@ -91,7 +106,7 @@ pub(super) fn element_line(kind: char, line: &str) -> String {
     match kind {
         'r' | 'c' | 'l' | 'v' | 'i' | 'b' => behind(line, 3),
         'd' => behind(line, 4),
-        'e' | 'g' => match line.split_whitespace().nth(3).and_then(keyword) {
+        'e' | 'g' => match keyword(split_words(line, 3).1) {
             Some(w) if w == "poly" => line.to_owned(),
             Some(_) => behind(line, 3),
             None => behind(line, 5),
@@ -185,7 +200,6 @@ pub(super) fn source(name: &str, text: &str, warnings: &mut Vec<String>) -> Stri
     else {
         return text.to_owned();
     };
-    let separator = |c: char| c.is_whitespace() || c == ',';
     let mut v: Vec<String> = inner
         .split(separator)
         .filter(|w| !w.is_empty())
@@ -272,6 +286,70 @@ mod tests {
         assert_eq!(element('d', "1N4148 1k5"), "1N4148 1.5k");
         assert_eq!(element('g', "POLY(1) 1p8 0 0 1"), "POLY(1) 1p8 0 0 1");
         assert_eq!(element('x', "2N2222 r=4K7"), "2N2222 r=4.7K");
+    }
+
+    /// LoHuWiKa#280: a net may start with a keyword or be called like one.
+    #[test]
+    fn nets_like_keywords() {
+        for (given, want) in [
+            ("E2 a 0 vol_p 1p8 1k5", "E2 a 0 vol_p 1p8 1.5k"),
+            ("E1 a 0 poly_in 0 4k7", "E1 a 0 poly_in 0 4.7k"),
+            ("G1 a 0 cur+ 1p8 4k7", "G1 a 0 cur+ 1p8 4.7k"),
+            ("E1 a 0 freq.x,1p8 4k7", "E1 a 0 freq.x,1p8 4.7k"),
+            ("E1 a 0 vol 1p8 4k7", "E1 a 0 vol 1p8 4.7k"),
+            ("G1 a 0 CUR 1p8 4k7", "G1 a 0 CUR 1p8 4.7k"),
+            ("E1 a 0 table, 1p8 4k7", "E1 a 0 table, 1p8 4.7k"),
+            ("E1 a 0 Freq 1p8 4k7", "E1 a 0 Freq 1p8 4.7k"),
+            ("E1 a 0 value 1p8 4k7", "E1 a 0 value 1p8 4.7k"),
+            ("E1 a 0 poly 1p8 4k7", "E1 a 0 poly 1p8 4.7k"),
+            (
+                "E1 a 0 vol 1p8 laplace=1/(1+s/4k7)",
+                "E1 a 0 vol 1p8 laplace=1/(1+s/4.7k)",
+            ),
+            (
+                "E1 a 0 vol 1p8 table=(0 0 1 4k7)",
+                "E1 a 0 vol 1p8 table=(0 0 1 4.7k)",
+            ),
+        ] {
+            let kind = given[..1].to_ascii_lowercase().chars().next();
+            assert_eq!(element_line(kind.expect("kind"), given), want);
+        }
+    }
+
+    /// Negative: a keyword is no net, the numbers behind it change.
+    #[test]
+    fn keywords_are_no_nets() {
+        for (given, want) in [
+            ("VOL=4k7*V(1p8)", "VOL=4.7k*V(1p8)"),
+            ("vol = 4k7", "vol = 4.7k"),
+            ("Cur =4k7*2k2 + 1", "Cur =4.7k*2.2k + 1"),
+            ("VALUE={4k7 * 2k2}", "VALUE={4.7k * 2.2k}"),
+            ("value {4k7 * 2k2}", "value {4.7k * 2.2k}"),
+            ("value 4k7", "value 4.7k"),
+            (
+                "TABLE {V(1p8)} = (4k7,1) (1,2k2)",
+                "TABLE {V(1p8)} = (4.7k,1) (1,2.2k)",
+            ),
+            ("table=(4k7 1, 1 2k2)", "table=(4.7k 1, 1 2.2k)"),
+            ("table V(1p8) (4k7,1)", "table V(1p8) (4.7k,1)"),
+            ("table x = (4k7,2k2)", "table x = (4.7k,2.2k)"),
+            (
+                "LAPLACE {V(1p8)} = {1/(1+s/4k7)}",
+                "LAPLACE {V(1p8)} = {1/(1+s/4.7k)}",
+            ),
+            (
+                "FREQ {V(1p8)} = (4k7,1,2k2)",
+                "FREQ {V(1p8)} = (4.7k,1,2.2k)",
+            ),
+            ("freq = (4k7,1,2k2)", "freq = (4.7k,1,2.2k)"),
+            ("POLY(1) 1p8 0 0 4k7", "POLY(1) 1p8 0 0 4k7"),
+            ("poly (2) 1p8 0 3p3 0 0 4k7", "poly (2) 1p8 0 3p3 0 0 4k7"),
+        ] {
+            for (kind, start) in [('e', "E1 a 0 "), ('g', "G1 a,0 ")] {
+                let line = format!("{start}{given}");
+                assert_eq!(element_line(kind, &line), format!("{start}{want}"));
+            }
+        }
     }
 
     #[test]

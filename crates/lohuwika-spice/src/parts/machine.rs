@@ -164,10 +164,9 @@ impl Expander<'_> {
         let place = at(call.def, sm.pos);
         let path = &call.path;
         let state = ("state".to_owned(), names.state_memory());
-        let variables = sm
-            .variables
-            .iter()
-            .map(|(n, _)| (n.clone(), names.values[n].clone()));
+        // A variable named `state` is reported at the column of the state.
+        let variables = sm.variables.iter().filter(|(n, _)| n != "state");
+        let variables = variables.map(|(n, _)| (n.clone(), names.values[n].clone()));
         for (name, slot) in std::iter::once(state).chain(variables) {
             let net = format!("s({path}.{name})");
             let branches = call.def.model.branches.iter().map(|b| &b.name);
