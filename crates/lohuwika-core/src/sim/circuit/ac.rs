@@ -324,11 +324,11 @@ struct Column {
 /// [`Admittance`]s. Unknown `k` is the voltage of the node `k + 1` for `k < nodes`, then a
 /// branch current.
 pub struct Linear<'a> {
-    circuit: &'a Circuit,
+    pub(super) circuit: &'a Circuit,
     /// Operating point: the unknowns.
-    bias: Bias,
+    pub(super) bias: Bias,
     /// Unknown of the branch current per device.
-    branch: Vec<usize>,
+    pub(super) branch: Vec<usize>,
     /// Entries (row, column), and their `g + s c`.
     at: Vec<(usize, usize)>,
     fixed: Vec<(f64, f64)>,
@@ -573,6 +573,13 @@ impl<'a> Linear<'a> {
         }
     }
 
+    /// Unknowns of a voltage source between two nets: its nodes and its current.
+    pub(super) fn floating_source(&self, device: usize) -> Option<[usize; 3]> {
+        let d = self.circuit.devices.get(device)?;
+        let floats = d.kind() == Kind::V && d.a > 0 && d.b > 0;
+        floats.then(|| [d.a - 1, d.b - 1, self.branch[device]])
+    }
+
     /// Number of unknowns.
     #[must_use]
     pub fn unknowns(&self) -> usize {
@@ -650,22 +657,13 @@ impl<'a> Linear<'a> {
         for &(device, value) in stimulus {
             self.drive(device, value, &mut rhs)?;
         }
-        let mut lu = ComplexLu::new(n, &self.at)?;
+        let mut system = System::new(self)?;
         let nodes = self.circuit.names.len() - 1;
-        let (mut values, mut x, mut out) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut x, mut out) = (Vec::new(), Vec::new());
         for &hz in frequencies {
-            let s = Complex::new(0.0, 2.0 * PI * hz);
-            self.matrix(s, &mut values);
-            let singular = AcError::Singular { hz };
-            match lu.factor(&values) {
-                Ok(least) if least > CANCELLED => {}
-                _ => return Err(singular),
-            }
+            let s = system.factor(hz)?;
             x.clone_from(&rhs);
-            lu.solve(&mut x);
-            if !x.iter().all(|x| x.is_finite()) {
-                return Err(singular);
-            }
+            system.solve(&mut x)?;
             out.clear();
             out.extend_from_slice(&x[..nodes]);
             for column in &self.columns {
@@ -682,6 +680,61 @@ impl<'a> Linear<'a> {
             row(hz, &out);
         }
         Ok(())
+    }
+}
+
+/// The matrix of a [`Linear`] with its factors at one frequency.
+pub(super) struct System<'a> {
+    linear: &'a Linear<'a>,
+    lu: ComplexLu,
+    values: Vec<Complex>,
+    hz: f64,
+}
+
+impl<'a> System<'a> {
+    pub(super) fn new(linear: &'a Linear<'a>) -> Result<Self> {
+        Ok(Self {
+            linear,
+            lu: ComplexLu::new(linear.unknowns(), &linear.at)?,
+            values: Vec::new(),
+            hz: 0.0,
+        })
+    }
+
+    /// Factor the matrix at the frequency `hz`; returns `s`.
+    pub(super) fn factor(&mut self, hz: f64) -> std::result::Result<Complex, AcError> {
+        self.hz = hz;
+        let s = Complex::new(0.0, 2.0 * PI * hz);
+        self.linear.matrix(s, &mut self.values);
+        match self.lu.factor(&self.values) {
+            Ok(least) if least > CANCELLED => Ok(s),
+            _ => Err(AcError::Singular { hz }),
+        }
+    }
+
+    /// Solve in place at the frequency of the last [`factor`](Self::factor).
+    pub(super) fn solve(&mut self, x: &mut [Complex]) -> std::result::Result<(), AcError> {
+        self.lu.solve(x);
+        if x.iter().all(|x| x.is_finite()) {
+            Ok(())
+        } else {
+            Err(AcError::Singular { hz: self.hz })
+        }
+    }
+}
+
+impl System<'_> {
+    /// Solve with the transposed matrix, as [`solve`](Self::solve).
+    pub(super) fn solve_transposed(
+        &mut self,
+        x: &mut [Complex],
+    ) -> std::result::Result<(), AcError> {
+        self.lu.solve_transposed(x);
+        if x.iter().all(|x| x.is_finite()) {
+            Ok(())
+        } else {
+            Err(AcError::Singular { hz: self.hz })
+        }
     }
 }
 

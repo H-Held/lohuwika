@@ -33,8 +33,10 @@ pub mod device;
 pub mod drive;
 pub mod interference;
 pub mod load;
+pub mod loop_gain;
 mod machine;
 mod monitor;
+pub mod noise;
 pub mod pack;
 mod pin_current;
 mod pulses;
@@ -62,11 +64,13 @@ pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
 pub use interference::{Dip, Harmonic, Interference};
 pub use load::{LoadPeak, LoadSegment, PeakShape};
+pub use loop_gain::{LoopMargins, Margin};
 pub use machine::{
     Machine, MachineAction, MachineEvent, MachineFn, MachineInput, MachineSlots, MachineState,
     MachineTransition,
 };
 pub use monitor::{I2cPins, SpiPins};
+pub use noise::{NoisePoint, NoiseSetup, NOISE_KELVIN};
 pub use pin_current::Terminal;
 pub use ratings::{Limits, Quantity, RatingCheck, Violation};
 pub use settings::{
