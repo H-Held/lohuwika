@@ -1,10 +1,10 @@
 # 014 - DC motor and common motor rules
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (electromechanical model checked against analytic solutions, common motor rules)
 - Task: LIB-05
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/014-motors-dc-ac-stepper
 - Merge into: dev
