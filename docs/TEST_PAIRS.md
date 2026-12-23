@@ -206,6 +206,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.dc` | `cli/dc_sweep::c1_c5_c9_divider` | `cli/dc_sweep::malformed_lines` |
 | `.ac` | `cli/ac_analysis::c1_low_pass` | `cli/ac_analysis::malformed_lines` |
 | `.loop` | `cli/loop_gain::c3_phase_margin_of_60_degrees` | `cli/loop_gain::malformed_lines` `cli/loop_gain::c9_unknown_probe` |
+| `.ac`: start values of parts, `time > 0` | `cli/ac_analysis::t301_c1_the_angle_of_the_motor_follows_the_speed` | `cli/ac_analysis::t301_a_law_without_a_solution_is_e1162` |
 | `.meas ac` | `cli/ac_analysis::c6_c12_measurements` | `cli/ac_analysis::malformed_lines` |
 | `.noise` | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::malformed_lines` |
 | `.temp` | `cli/noise_analysis::temperature_of_the_thermal_noise` | `cli/noise_analysis::temperature_of_the_thermal_noise` |

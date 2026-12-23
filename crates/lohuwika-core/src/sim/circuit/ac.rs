@@ -9,7 +9,7 @@
 //! and the pin currents both come from this description.
 //!
 //! Sources, time and the slots of state machines are constant: they have no small-signal part.
-//! Only the stimulus drives the circuit.
+//! Only the stimulus drives the circuit. Time is just after 0 ([`RUNNING`]): the circuit runs.
 
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
@@ -27,6 +27,10 @@ use crate::sim::complex_lu::ComplexLu;
 
 /// A pivot below this part of the terms it is the sum of is only their rounding.
 const CANCELLED: f64 = 1e-15;
+
+/// Time in s for expressions. Not 0: `time > 0 ? <law> : <start value>` must give the law, not
+/// the source that holds the start value for the operating point (LoHuWiKa#301).
+const RUNNING: f64 = f64::MIN_POSITIVE;
 
 /// Admittance between the first two terminals of a device at a frequency in Hz.
 pub type Admittance = Box<dyn Fn(f64) -> Complex>;
@@ -518,7 +522,7 @@ impl<'a> Linear<'a> {
                     past: None,
                     slots: &self.bias.slots,
                 };
-                let value = |&term: &Term| ctl.value(x, term, 0.0);
+                let value = |&term: &Term| ctl.value(x, term, RUNNING);
                 let mut values: Vec<f64> = d.terms.iter().map(value).collect();
                 let slopes = source_slopes(d, &mut values);
                 for (&term, slope) in d.terms.iter().zip(slopes) {
