@@ -1,10 +1,10 @@
 # 272 - `lohuwika emi`: shortest documented period is refused
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: cleanup 264
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/272-emi-shortest-period
 - Merge into: dev
