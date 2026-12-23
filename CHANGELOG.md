@@ -321,6 +321,23 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Expressions of part files: `asin(x)` and `acos(x)` have a finite derivative at 1 and -1; before, the run ended with
   `MNA has NaN or infinite coefficients`, also with the guard `asin(min(x, 1))`. An x above 1 counts as 1, below -1 as
   -1 ([library/SPEC.md](library/SPEC.md#153-functions), LoHuWiKa#275). (Z)
+- `lohuwika run --steady-stop`: a measurement that needs times after the early end of the run is undefined and its
+  `.check` fails; before, it used the last value and could pass. `.fft` gives E1030 then. The run no longer ends
+  before the start time of `.tran`. `lohuwika-core`: `PatternSettings::stop_from`, `PatternReport::ended_at_s`;
+  `lohuwika-spice`: `Stream::finish_run`, `Outcome::cut_off`
+  ([docs/api/steady.md](docs/api/steady.md#measurements-after-an-early-end), LoHuWiKa#273). (Z)
+- Limits of library parts: when a value leaves its range on both sides, the time (`.dc`: the point) in E1470 and in
+  the reports is the first one on the side that the message names ([docs/api/ratings.md](docs/api/ratings.md),
+  LoHuWiKa#277). (Z)
+- `lohuwika layout loops` and `decoupling`: a loop that crosses itself in a corner or a pad no longer gets the area 0;
+  its parts add up and the warning `crosses itself` comes. A piece that runs there and back across another one is no
+  crossing any more ([docs/api/layout.md](docs/api/layout.md#tool-loops-current-loops-lohuwika033), LoHuWiKa#265). (Z)
+- `lohuwika layout kelvin`: a load track that starts at the end of the sense track gives the same tap in one or several
+  pieces, straight, bent or with branches; before, two pieces gave a false `kelvin_tap_position`
+  ([docs/layout/kelvin.md](docs/layout/kelvin.md#limits-of-the-check), LoHuWiKa#269). (Z)
+- `lohuwika run --format bin -o`: the file holds no folder of the netlist or of the part libraries, only file names;
+  before, it held full paths, often with the user name. `--reuse` takes old and new files
+  ([docs/api/cache.md](docs/api/cache.md#folders-in-the-files), LoHuWiKa#270). (Z)
 - `lohuwika layout kelvin`: the tap is the end of the sense track on the pad, also with corners, arcs or a track of
   the load there; tracks on the back of a shunt with plated holes give the same result as on the front; `--suggest`
   no longer proposes two net ties on the same pad ([docs/layout/kelvin.md](docs/layout/kelvin.md),

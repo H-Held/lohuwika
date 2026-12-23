@@ -70,17 +70,12 @@ counts.
 | 243 | [Protocol: analog outputs (DAC) and touch inputs](243-protocol-dac-touch/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 252 | [Bug: Newton fails in a mains rectifier with an inductor and default diodes](252-newton-fail-mains-rectifier/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 265 | [`layout loops`: loop that crosses itself in a corner gets area 0](265-loop-crossing-in-corner/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 267 | [`--record on-fail` does not keep `--max-ram`](267-on-fail-memory-limit/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 268 | [`--live`: no statistics when the first run cannot be built](268-live-first-run-fails/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 269 | [Kelvin check: load track in two pieces gives a false finding](269-kelvin-tap-split-load-track/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 270 | [Binary result file holds the full local path of the netlist](270-binary-result-local-path/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 271 | [An output option can overwrite the netlist](271-output-replaces-input/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 272 | [`lohuwika emi`: shortest documented period is refused](272-emi-shortest-period/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 273 | [`--steady-stop`: measurements after the early end are invented, `.check` passes](273-steady-stop-measurements/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 274 | [Burst noise: wrong rate and duty when the rise time is long](274-burst-noise-rise-time/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 276 | [`comm check --json` names the data sheet as source of an own limit](276-comm-json-override-source/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 277 | [Limit violated on both sides: time and value do not belong together](277-limit-violated-both-sides/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 278 | [Cleanup after 262, 263, 034, 086, 099, 019, 229, 266, 275](278-cleanup/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
@@ -175,6 +170,11 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 229 done 2026-12-23: parts with `[model.state_machine]` run, columns `s(<instance>.state)`; docs/api/library.md. 012 can start, then 014, 015, 016, 233 to 237, 238.
 - 266 done 2026-12-23: the import never changes names and knows the models of included files; docs/api/import-asc.md.
 - 275 done 2026-12-23: `asin` and `acos` are finite at 1 and -1; x outside counts as 1 or -1.
+- 273 done 2026-12-23: a measurement that needs times after the early end of `--steady-stop` is undefined, its check fails; docs/api/steady.md.
+- 277 done 2026-12-23: first time per side of a part limit.
+- 265 done 2026-12-23: `layout loops` finds every crossing and gives the right area; docs/api/layout.md.
+- 269 done 2026-12-23: the tap does not depend on the number of pieces; same width of sense and load track counts as one track; docs/layout/kelvin.md.
+- 270 done 2026-12-23: `run --format bin` writes file names and a hash, no folders; docs/api/cache.md.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).

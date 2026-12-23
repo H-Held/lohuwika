@@ -36,6 +36,9 @@ pub struct PatternSettings {
     pub cycles: usize,
     /// End the run when the pattern is settled, after this many further periods.
     pub stop_after: Option<usize>,
+    /// With `stop_after`: the run does not end before this time in s, and the further periods
+    /// count from it (LoHuWiKa#273).
+    pub stop_from: f64,
 }
 
 impl Default for PatternSettings {
@@ -46,6 +49,7 @@ impl Default for PatternSettings {
             abs_tol: 1e-6,
             cycles: 3,
             stop_after: None,
+            stop_from: 0.0,
         }
     }
 }
@@ -106,6 +110,8 @@ pub struct PatternReport {
     pub edges_seen: usize,
     /// Periods that were compared with the one before (LoHuWiKa#019).
     pub cycles_compared: usize,
+    /// Time of the last row in s when the run ended before its stop time (LoHuWiKa#273).
+    pub ended_at_s: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -437,6 +443,7 @@ impl PatternDetector {
             largest_change_metric: self.change.1.clone(),
             edges_seen: count,
             cycles_compared: self.compared,
+            ended_at_s: None,
         }
     }
 
@@ -512,8 +519,8 @@ impl PatternDetector {
                     self.settled = Some((count, at));
                     if let Some(more) = self.settings.stop_after {
                         let period = self.edges[w].period.unwrap_or(0.0);
-                        self.end = t + more as f64 * period;
-                        self.done = more == 0;
+                        self.end = t.max(self.settings.stop_from) + more as f64 * period;
+                        self.done = t >= self.end;
                     }
                 }
             }

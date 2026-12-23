@@ -121,6 +121,7 @@ impl Steady {
             abs_tol: self.abs_tol.unwrap_or(usual.abs_tol),
             cycles: self.cycles.unwrap_or(usual.cycles),
             stop_after: self.stop.then(|| self.extra.unwrap_or(0)),
+            ..usual
         }))
     }
 }

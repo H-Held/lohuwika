@@ -10,7 +10,7 @@ use std::path::Path;
 
 use crate::board::{Board, Footprint, Pad};
 use crate::config::CurrentLoop;
-use crate::copper::Graph;
+use crate::copper::{Graph, SAME};
 use crate::geom::{self, Pt};
 use crate::info::natural_cmp;
 use crate::json::{fmt4, J};
@@ -45,28 +45,145 @@ fn crossing(a: Pt, b: Pt, c: Pt, d: Pt) -> Option<Pt> {
 /// Area of a closed line, and whether it crosses itself: then the sum of the parts, each
 /// positive.
 pub fn area(points: &[Pt]) -> (f64, bool) {
-    let mut open = vec![points.to_vec()];
-    let (mut sum, mut crossed) = (0.0, false);
-    'next: while let Some(p) = open.pop() {
-        let n = p.len();
-        for i in 0..n {
-            for k in i + 2..n {
-                if let Some(at) = crossing(p[i], p[i + 1], p[k], p[(k + 1) % n]) {
-                    // Two loops that meet in the crossing.
-                    let mut inner = vec![at];
-                    inner.extend(&p[i + 1..=k]);
-                    let mut outer = p[..=i].to_vec();
-                    outer.push(at);
-                    outer.extend(&p[k + 1..]);
-                    open.extend([inner, outer]);
-                    crossed = true;
-                    continue 'next;
-                }
+    let n = points.len();
+    let mut meet = Vec::new();
+    for i in 0..n {
+        for k in i + 2..n {
+            let (c, d) = (points[k], points[(k + 1) % n]);
+            meet.extend(crossing(points[i], points[i + 1], c, d));
+        }
+    }
+    let crossed = changes_sides(&corners(points, &meet));
+    if crossed {
+        (area_by_turns(points, &meet), true)
+    } else {
+        (geom::polygon_area(points), false)
+    }
+}
+
+/// The closed line with a corner at every place where it meets itself, and without the pieces
+/// that it runs there and back (LoHuWiKa#265). Corners at one place are equal.
+fn corners(points: &[Pt], meet: &[Pt]) -> Vec<Pt> {
+    let mut places: Vec<Pt> = Vec::new();
+    let mut place = |p: &Pt| {
+        let known = places.iter().find(|q| geom::dist(**q, *p) < SAME);
+        known.copied().unwrap_or_else(|| {
+            places.push(*p);
+            *p
+        })
+    };
+    let ends: Vec<Pt> = points.iter().map(&mut place).collect();
+    meet.iter().for_each(|p| {
+        place(p);
+    });
+    let mut out: Vec<Pt> = Vec::new();
+    for (i, &a) in ends.iter().enumerate() {
+        let b = ends[(i + 1) % ends.len()];
+        let mut on: Vec<(f64, Pt)> = places
+            .iter()
+            .map(|p| (geom::foot(*p, a, b), *p))
+            .filter(|(foot, p)| geom::dist(*foot, *p) < SAME)
+            .map(|(foot, p)| (geom::dist(a, foot), p))
+            .collect();
+        on.sort_by(|x, y| x.0.total_cmp(&y.0));
+        for (_, p) in on {
+            if out.len() > 1 && out[out.len() - 2] == p {
+                out.pop();
+            } else if out.last() != Some(&p) {
+                out.push(p);
             }
         }
-        sum += geom::polygon_area(&p).abs();
     }
-    (sum, crossed)
+    // The same where the end meets the start.
+    let mut from = 0;
+    while out.len() > from + 1 {
+        let last = out.len() - 1;
+        if out[last] == out[from] || out[last - 1] == out[from] {
+            out.pop();
+        } else if out[last] == out[from + 1] {
+            from += 1;
+        } else {
+            break;
+        }
+    }
+    out.split_off(from)
+}
+
+/// Whether two parts of the closed line of [`corners`] change sides where they meet: in one
+/// corner, or along a piece that both take. A line that only touches itself stays on its side.
+fn changes_sides(p: &[Pt]) -> bool {
+    let n = p.len();
+    // Step `k` from corner `i`, forwards or backwards.
+    let at = |i: usize, k: usize, forwards: bool| {
+        p[if forwards {
+            i + k
+        } else {
+            i + n * (k / n + 1) - k
+        } % n]
+    };
+    // Around `c` in the direction from x to y, starting at `s`: whether `u` comes before `v`.
+    let before = |c: Pt, s: Pt, u: Pt, v: Pt| {
+        let turn = |a: Pt, b: Pt| (a.0 - c.0) * (b.1 - c.1) - (a.1 - c.1) * (b.0 - c.0);
+        let far = |a: Pt| turn(s, a) < 0.0;
+        if far(u) == far(v) {
+            turn(u, v) > 0.0
+        } else {
+            far(v)
+        }
+    };
+    let meets = |i: usize, k: usize, same: bool| {
+        // One part goes a, start ... end, b. The other one: c, start ... end, d.
+        let (a, c) = (at(i, 1, false), at(k, 1, !same));
+        if a == c {
+            // Not the start of the common piece.
+            return false;
+        }
+        let common = (1..n).take_while(|m| at(i, *m, true) == at(k, *m, same));
+        let m = common.count();
+        let (b, d) = (at(i, m + 1, true), at(k, m + 1, same));
+        let (start, end) = (p[i], at(i, m, true));
+        if m > 0 {
+            before(start, at(i, 1, true), a, c) == before(end, at(i, m - 1, true), b, d)
+        } else {
+            // A common piece in the other direction is found with the other `same`.
+            same && a != d && b != c && before(start, a, c, b) != before(start, a, d, b)
+        }
+    };
+    (0..n).any(|i| {
+        let mut others = (0..n).filter(|k| *k != i && p[*k] == p[i]);
+        others.any(|k| meets(i, k, true) || meets(i, k, false))
+    })
+}
+
+/// Area inside of a closed line that crosses itself at the points `meet`: every part positive,
+/// and as often as the line runs around it. In strips from crossing or corner to the next one:
+/// inside of a strip no two pieces cross.
+fn area_by_turns(points: &[Pt], meet: &[Pt]) -> f64 {
+    let mut x: Vec<f64> = points.iter().chain(meet).map(|p| p.0).collect();
+    x.sort_by(f64::total_cmp);
+    x.dedup();
+    let next = points.iter().cycle().skip(1);
+    let pieces: Vec<(Pt, Pt)> = points.iter().copied().zip(next.copied()).collect();
+    let mut sum = 0.0;
+    for w in x.windows(2) {
+        let middle = (w[0] + w[1]) / 2.0;
+        // Where the pieces pass the middle of the strip, and their direction.
+        let mut on: Vec<(f64, i32)> = pieces
+            .iter()
+            .filter(|(a, b)| a.0.min(b.0) <= w[0] && a.0.max(b.0) >= w[1])
+            .map(|(a, b)| {
+                let y = a.1 + (middle - a.0) / (b.0 - a.0) * (b.1 - a.1);
+                (y, if a.0 < b.0 { 1 } else { -1 })
+            })
+            .collect();
+        on.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut turns = 0;
+        for k in on.windows(2) {
+            turns += k[0].1;
+            sum += f64::from(turns.abs()) * (k[1].0 - k[0].0) * (w[1] - w[0]);
+        }
+    }
+    sum
 }
 
 /// Length of a closed line.
@@ -388,6 +505,185 @@ mod tests {
         // There and back on the same line.
         let line = [(0.0, 0.0), (5.0, 0.0), (9.0, 0.0), (5.0, 0.0)];
         assert_eq!(area(&line), (0.0, false));
+    }
+
+    /// Area by counting: the turns around the middle of each cell of a grid of 1 mm. For lines
+    /// along the grid it is exact. Second result: whether all turns have one direction.
+    fn counted(p: &[Pt]) -> (f64, bool) {
+        let (mut sum, mut left, mut right) = (0, false, false);
+        for x in -10..20 {
+            for y in -10..20 {
+                let c = (f64::from(x) + 0.5, f64::from(y) + 0.5);
+                let mut turns = 0_i32;
+                for (k, a) in p.iter().enumerate() {
+                    let b = p[(k + 1) % p.len()];
+                    if a.0 == b.0 && a.0 > c.0 && (a.1 > c.1) != (b.1 > c.1) {
+                        turns += if b.1 > a.1 { 1 } else { -1 };
+                    }
+                }
+                sum += turns.abs();
+                left |= turns < 0;
+                right |= turns > 0;
+            }
+        }
+        (f64::from(sum), !(left && right))
+    }
+
+    /// The same line from another corner, backwards and mirrored gives the same.
+    fn check(p: &[Pt], want: f64, crosses: bool) {
+        let mut all = vec![p.to_vec()];
+        all.push(p.iter().rev().copied().collect());
+        all.push(p.iter().map(|q| (q.1, q.0)).collect());
+        // Turned by an angle with the sides 3, 4, 5: no piece stays along an axis.
+        let turned = |q: &Pt| (0.6 * q.0 - 0.8 * q.1, 0.8 * q.0 + 0.6 * q.1);
+        all.push(p.iter().map(turned).collect());
+        for mut q in all {
+            for _ in 0..q.len() {
+                q.rotate_left(1);
+                let (a, crossed) = area(&q);
+                assert!((a - want).abs() < 1e-9, "{a} {want} {q:?}");
+                assert_eq!(crossed, crosses, "{q:?}");
+                if !crosses {
+                    assert_eq!(a.to_bits(), geom::polygon_area(&q).to_bits());
+                }
+            }
+        }
+    }
+
+    /// LoHuWiKa#265 R1, R2.
+    #[test]
+    fn crossing_in_a_corner() {
+        let (a, b, c, d, m) = (
+            (0.0, 0.0),
+            (10.0, 0.0),
+            (10.0, 10.0),
+            (0.0, 10.0),
+            (5.0, 5.0),
+        );
+        // In a corner of one part, on the middle of the other; then in a corner of both.
+        check(&[a, m, c, b, d], 50.0, true);
+        check(&[a, m, c, b, m, d], 50.0, true);
+        // Two crossings in corners: 4 + 4 + 4.
+        let three = [
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (2.0, 2.0),
+            (2.0, 4.0),
+            (4.0, 4.0),
+            (6.0, 4.0),
+            (6.0, 6.0),
+            (4.0, 6.0),
+            (4.0, 4.0),
+            (4.0, 2.0),
+            (2.0, 2.0),
+            (0.0, 2.0),
+        ];
+        check(&three, 12.0, true);
+        assert_eq!(counted(&three).0, 12.0);
+        // Three lines through one corner: six triangles, the line takes every second one.
+        let star = [
+            (-4.0, 0.0),
+            (0.0, 0.0),
+            (4.0, 0.0),
+            (4.0, 4.0),
+            (0.0, 0.0),
+            (-4.0, -4.0),
+            (0.0, -4.0),
+            (0.0, 0.0),
+            (0.0, 4.0),
+            (-4.0, 4.0),
+        ];
+        check(&star, 8.0 + 8.0 + 16.0, true);
+        // Two squares on both ends of a piece that the way takes there and back. In one direction
+        // both, then no crossing; else the way changes sides along the piece.
+        let same = [
+            (4.0, 0.0),
+            (6.0, 0.0),
+            (6.0, -2.0),
+            (8.0, -2.0),
+            (8.0, 0.0),
+            (6.0, 0.0),
+            (4.0, 0.0),
+            (4.0, 2.0),
+            (2.0, 2.0),
+            (2.0, 0.0),
+        ];
+        let mut other = same;
+        other[2..5].reverse();
+        assert_eq!((counted(&same), counted(&other).0), ((8.0, true), 8.0));
+        check(&same, 8.0, false);
+        check(&other, 8.0, true);
+        // Twice around the inner square, once around the outer one.
+        let coil = [
+            (0.0, 0.0),
+            (6.0, 0.0),
+            (6.0, 6.0),
+            (2.0, 6.0),
+            (2.0, 0.0),
+            (4.0, 0.0),
+            (4.0, 4.0),
+            (0.0, 4.0),
+        ];
+        check(&coil, counted(&coil).0, true);
+    }
+
+    /// LoHuWiKa#265 R3: also the bits of the area stay.
+    #[test]
+    fn touching_is_no_crossing() {
+        // Two triangles that touch in a corner.
+        let m = (5.0, 5.0);
+        let touch = [(0.0, 0.0), m, (10.0, 0.0), (10.0, 10.0), m, (0.0, 10.0)];
+        check(&touch, 50.0, false);
+        // A corner on the middle of another piece, from inside and from outside.
+        let inside = [(0.0, 0.0), (8.0, 0.0), (8.0, 6.0), (4.0, 0.0), (0.0, 6.0)];
+        check(&inside, 24.0, false);
+        // To a corner and back the same way, also with a branch on it and across another piece.
+        let square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        let mut back = square.to_vec();
+        back.extend([(0.0, 5.0), (3.0, 5.0), (7.0, 5.0), (3.0, 5.0), (0.0, 5.0)]);
+        check(&back, 100.0, false);
+        back[6] = (15.0, 5.0);
+        check(&back, 100.0, false);
+        // All of the way there and back, and a loop taken twice.
+        check(&[(0.0, 0.0), (5.0, 5.0), (9.0, 9.0), m], 0.0, false);
+        check(&[square, square].concat(), 200.0, false);
+        // A corner less than 1 um on the other side is the same place.
+        let mut near = inside;
+        near[3].1 = -1e-2;
+        assert!(area(&near).1);
+        near[3].1 = -1e-4;
+        assert!(!area(&near).1);
+        // Pads at one place, and too few of them.
+        check(&[square[0], square[0], square[1], square[2]], 50.0, false);
+        for n in 0..3 {
+            assert_eq!(area(&square[..n]), (0.0, false));
+        }
+        assert_eq!(area(&[m; 5]), (0.0, false));
+    }
+
+    /// Random ways along a small grid meet themselves in corners and along pieces.
+    #[test]
+    fn area_of_random_ways_by_counting() {
+        let mut state = 265_u32;
+        let mut random = |n: u32| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            f64::from((state >> 16) % n)
+        };
+        let mut seen = [0; 2];
+        for _ in 0..5_000 {
+            let mut p = vec![(random(6), random(6))];
+            for _ in 0..2 + random(5) as usize {
+                let (x, y) = (random(6), random(6));
+                p.extend([(x, p[p.len() - 1].1), (x, y)]);
+            }
+            // Back to the start along the grid.
+            p.push((p[0].0, p[p.len() - 1].1));
+            let ((a, crossed), (want, one_way)) = (area(&p), counted(&p));
+            assert!((a - want).abs() < 1e-9, "{a} {want} {p:?}");
+            assert!(crossed || one_way, "{p:?}");
+            seen[usize::from(crossed)] += 1;
+        }
+        assert!(seen.iter().all(|n| *n > 500), "{seen:?}");
     }
 
     #[test]

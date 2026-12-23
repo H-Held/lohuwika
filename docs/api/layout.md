@@ -599,7 +599,9 @@ lohuwika layout loops board.kicad_pcb --compare --sim result.csv    # after a ch
   the part. A zone of the net is a straight way between everything it joins, on its layer; its fill
   counts, or the outline when the file has no fill. Any other pair without copper: `routed` is null, finding `loop_open`.
 - **Area:** seen from above, also over several layers. A line that crosses itself: the sum of the
-  parts, each positive.
+  parts, each positive; a part that the line runs around twice in one direction counts twice. The
+  crossing can also be in a corner, in a pad or along a piece that the line takes twice. Where it only
+  touches itself it does not cross, and a piece that it runs there and back counts nothing.
 - **`L_nH`, `score`: estimates.** The inductance is that of a round loop with the same area,
   `L = µ0 R (ln(8 R / a) - 2)`, `a` half of the narrowest track on the way. It ignores planes below
   the loop, which make it smaller. Use it to see whether a change is better or worse, not as a value for a

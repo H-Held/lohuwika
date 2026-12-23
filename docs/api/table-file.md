@@ -83,7 +83,7 @@ values of the run, then its waveform. `convert` gives the CSV of the runs. A fai
 | 16 | `u32` | digits `n` of `--digits` (6 to 17) |
 | 20 | `u32` | length `E` of the result text, 0 or a multiple of 8 (LoHuWiKa#166) |
 | 24 | `H` bytes | CSV header line as UTF-8 without line end, padded with spaces |
-| 24 + `H` | `E` bytes | if `E > 0`: `u64` FNV-1a 64 of the rest, then key and result text of the run, UTF-8, padded with spaces ([cache.md](cache.md)) |
+| 24 + `H` | `E` bytes | if `E > 0`: `u64` FNV-1a 64 of the rest, then key and result text of the run, UTF-8, padded with spaces; no folders ([cache.md](cache.md#folders-in-the-files)) |
 | 24 + `H` + `E` | blocks | until the end block |
 
 Each block: `u32` rows `r`, `u32` byte count `b`, `u64` FNV-1a 64 of the `b` bytes, then the

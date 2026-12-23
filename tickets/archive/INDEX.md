@@ -203,3 +203,8 @@
 | 229 | State machines in the engine | done | 2026-12-23 | dev | [SUMMARY](229-state-machines-in-engine/SUMMARY.md) |
 | 266 | `.asc` import: included models, net names like `3p3`, comments, `4K7` | done | 2026-12-23 | dev | [SUMMARY](266-asc-import-wrong-text/SUMMARY.md) |
 | 275 | `asin` and `acos` in part files at 1 and -1 | done | 2026-12-23 | dev | [SUMMARY](275-asin-acos-at-one/SUMMARY.md) |
+| 273 | `--steady-stop`: no invented measurements after the early end | done | 2026-12-23 | dev | [SUMMARY](273-steady-stop-measurements/SUMMARY.md) |
+| 277 | Limit violated on both sides: time and value belong together | done | 2026-12-23 | dev | [SUMMARY](277-limit-violated-both-sides/SUMMARY.md) |
+| 265 | Loop area: crossing in a corner, in a pad or along a common piece | done | 2026-12-23 | dev | [SUMMARY](265-loop-crossing-in-corner/SUMMARY.md) |
+| 269 | Kelvin tap when the load track is cut in pieces | done | 2026-12-23 | dev | [SUMMARY](269-kelvin-tap-split-load-track/SUMMARY.md) |
+| 270 | Binary result files without local folders | done | 2026-12-23 | dev | [SUMMARY](270-binary-result-local-path/SUMMARY.md) |

@@ -112,7 +112,7 @@ Sources:
 | E1000 | `.fft: unknown signal '<signal>'` (before the run, exit 1) |
 | E1002 | `.fft <signal>: <reason> (line <n>)` (before the run, exit 1) |
 | E1005 | `error E1005: .fft <signal>: fund=<f> not between <a> and <b> Hz` (after the run, exit 1). The limits are the first bin and half the sample rate. Use a longer window or a larger `n`. |
-| E1030 | `error E1030: .fft <signal>: only <n> samples in window, need 64` (after the run, exit 1). Use a smaller maximum step or a longer window. |
+| E1030 | `error E1030: .fft <signal>: only <n> samples in window, need 64` (after the run, exit 1). Use a smaller maximum step or a longer window. With `--steady-stop` also `error E1030: .fft <signal>: run ended at t=<s> s, before <s> s`: the window needs an earlier `to` ([steady.md](steady.md#measurements-after-an-early-end)). |
 | E1031 | `error E1031: .fft <signal>: no fundamental found; set fund=<f>` (after the run, exit 1) |
 | E1032 | `lohuwika: error E1032: --fft-out needs a .fft directive` (exit 2, nothing run) |
 | E1073 | `.fft <signal>: needs the whole run, not with --record none` (exit 1, nothing run) |

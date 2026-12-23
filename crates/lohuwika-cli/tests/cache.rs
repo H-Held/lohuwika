@@ -850,3 +850,91 @@ fn link_loop_in_a_library_folder_builds_the_key() {
     assert_eq!(runs[1].0, 0);
     assert!(hit(&runs[1].1), "{}", runs[1].1);
 }
+
+/// The first file in the cache folder of `p`: key and result text as in a result file written
+/// before LoHuWiKa#270, with all folders.
+fn file_of_the_old_form(p: &Project) -> String {
+    let entry = fs::read_dir(p.cache()).expect("cache").next();
+    let path = entry.expect("entry").expect("entry").path();
+    path.to_string_lossy().into_owned()
+}
+
+/// 270 C1: a binary result file holds file names, but no folder of the netlist, of the library
+/// or of its dependency. The cache entry of the same run keeps them.
+#[test]
+fn binary_file_holds_no_folder() {
+    let (p, app) = dependency_project();
+    let bin = p.path("old.bin");
+    let r = p.run(&["--cache", "--library", &app, "--format", "bin", "-o", &bin]);
+    assert_eq!(r.err, "cache: stored\n");
+    let text = |file: &str| {
+        String::from_utf8_lossy(&fs::read(file).expect("file"))
+            .replace("\\\\", "/")
+            .replace('\\', "/")
+    };
+    let (shared, stored) = (text(&bin), text(&file_of_the_old_form(&p)));
+    let folder = p.dir.file_name().expect("name").to_string_lossy();
+    for part in [&*folder, "lib/app", "lib/base", "/parts", "/library.toml"] {
+        assert!(!shared.contains(part), "{part}");
+        assert!(stored.contains(part), "{part}");
+    }
+    for name in [
+        "\"netlist\":\"rc.cir\"",
+        "\nlibrary.toml ",
+        "\ngeneric_cache_marker.toml ",
+        "\ngeneric_cache_load.toml ",
+    ] {
+        assert!(shared.contains(name), "{name}");
+    }
+}
+
+/// 270 C2: `--reuse` takes the new form and the old one, with the output of a new run.
+#[test]
+fn reuse_takes_both_forms_of_the_file() {
+    let (p, app) = dependency_project();
+    let bin = p.path("new.bin");
+    let library = ["--library", app.as_str()];
+    p.run(&[&library[..], &["--cache", "--format", "bin", "-o", &bin]].concat());
+    let fresh = p.run(&library);
+    for file in [bin, file_of_the_old_form(&p)] {
+        let r = p.run(&[&library[..], &["--reuse", &file]].concat());
+        assert_eq!((r.out, r.err), (fresh.out.clone(), fresh.err.clone()));
+    }
+}
+
+/// 270: another library folder with the same files is refused, a moved netlist is not, both as
+/// before. The message names the whole path, for both forms of the file.
+#[test]
+fn reuse_from_another_folder_decides_as_before() {
+    let (p, app) = dependency_project();
+    let bin = p.path("new.bin");
+    p.run(&["--cache", "--library", &app, "--format", "bin", "-o", &bin]);
+    fs::create_dir_all(p.dir.join("moved")).expect("folder");
+    for f in ["rc.cir", "part.inc"] {
+        fs::copy(p.dir.join(f), p.dir.join("moved").join(f)).expect("copy");
+    }
+    fs::rename(p.dir.join("lib"), p.dir.join("lib2")).expect("rename");
+    let app2 = p.path("lib2/app");
+    let first = Path::new(&app2).join("library.toml");
+    let changed = format!(
+        "lohuwika: error E1460: stored result does not fit: changed: {} ",
+        first.display()
+    );
+    let old = file_of_the_old_form(&p);
+    let mut lines = Vec::new();
+    for file in [&bin, &old] {
+        let net = p.path("rc.cir");
+        let r = cli(&["run", "--library", &app2, "--reuse", file, &net]);
+        assert_eq!((r.code, r.out.as_str()), (1, ""));
+        let sum = r.err.strip_prefix(&changed).expect("message");
+        assert_eq!(sum.trim_end().len(), 16, "{}", r.err);
+        lines.push(r.err);
+    }
+    assert_eq!(lines[0], lines[1]);
+    fs::rename(p.dir.join("lib2"), p.dir.join("lib")).expect("rename");
+    for file in [&bin, &old] {
+        let net = p.path("moved/rc.cir");
+        let r = cli(&["run", "--library", &app, "--reuse", file, &net]);
+        assert_eq!((r.code, r.err.as_str()), (0, ""));
+    }
+}

@@ -1416,6 +1416,10 @@ fn simulate(
         let probe = written.steady.as_ref().map(|s| s.probe.as_deref());
         p.start(&simulation.circuit, stop, probe);
     }
+    if let Some(p) = &mut simulation.settings.pattern {
+        // Rows before the start time are not written (LoHuWiKa#273).
+        p.stop_from = simulation.start;
+    }
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
@@ -1736,7 +1740,7 @@ fn simulate(
                 }
             }
         } else if let (Some(st), Some(key)) = (&store, &key) {
-            match st.lookup(&path, key, &take, err) {
+            match st.lookup(&path, &key.text, &take, err) {
                 cache::Lookup::Hit(l) => {
                     let _ = writeln!(err, "cache: hit, result of {}", l.date.text());
                     loaded = Some(*l);
@@ -1768,12 +1772,12 @@ fn simulate(
                 if let Some(key) = &key {
                     let solve = if hit { begin } else { after_lookup }.elapsed();
                     if let (Some(st), false) = (&store, hit) {
-                        if st.store(&path, key, &t, &warning, solve, err) {
+                        if st.store(&path, &key.text, &t, &warning, solve, err) {
                             let _ = writeln!(err, "cache: stored");
                         }
                     }
                     if written.output.format == Format::Binary {
-                        file_extra = Some(cache::extra(key, &path, &t, &warning, solve));
+                        file_extra = Some(cache::extra_for_file(key, &path, &t, &warning, solve));
                     }
                 }
                 mode.ran(t.fast, t.fallback, err);
