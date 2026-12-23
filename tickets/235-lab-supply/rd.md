@@ -1,10 +1,10 @@
 # 235 - Lab supply with current limit
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (one part, CV and CC crossover, slew rate)
 - Task: LIB-06
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/235-lab-supply
 - Merge into: dev
