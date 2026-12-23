@@ -467,6 +467,9 @@ struct Engine<'a> {
     /// [`OP_NEWTON_MAX`]. Nodes without a capacitance move as far in a short step as in a long
     /// one, so cutting the step never brings them closer (LoHuWiKa#169).
     patient: bool,
+    /// The last attempt failed too: this step runs as backward Euler steps from the last point,
+    /// see [`forget`](Self::forget).
+    fresh: bool,
     /// Judge the step by `storage`: from a rejected step below [`TINY_ENTER`] until the steps
     /// are above [`TINY_LEAVE`] again.
     tiny: bool,
@@ -904,6 +907,20 @@ impl<'a> Engine<'a> {
         let again = !self.patient && self.newton_failure.take().is_some();
         self.patient = again;
         again
+    }
+
+    /// After the last attempt failed too: `true` if the step gets one more try as a restart step,
+    /// `false` if it had it or `s` is the start.
+    ///
+    /// When diodes stop the current of an inductor, nothing stores the voltage of the nodes
+    /// between them. The trapezoid rule and BDF2 carry the old `L di/dt` on with changed sign, and
+    /// the extrapolated start follows it: up to hundreds of volts away, or deep in forward
+    /// conduction. Newton moves a junction by [`NEWTON_STEP_LIMIT`] and never arrives, at no step
+    /// size. Backward Euler from the last point needs neither (LoHuWiKa#252).
+    fn forget(&mut self, s: &mut State) -> bool {
+        self.fresh = !self.fresh && s.steps > 0;
+        s.restart |= self.fresh;
+        self.fresh
     }
 
     /// One CSV line of the step log (if enabled).
@@ -1530,6 +1547,7 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         buffers: StepBuffers::default(),
         newton_max_default: cfg.newton_max.max(2) as usize,
         patient: false,
+        fresh: false,
         tiny: false,
         storage: Storage::of(circuit),
         newton_cut: cfg.newton_cut.max(1.5),
@@ -2337,7 +2355,7 @@ impl<'a> Run<'a> {
             if predict {
                 // `next` is the corrected solution; `state` stays the previous point until accepted.
                 match engine.step(state, dt, &mut result.newton_iterations, next) {
-                    Ok(()) => engine.patient = false,
+                    Ok(()) => (engine.patient, engine.fresh) = (false, false),
                     Err(Error::Solver(message)) => {
                         let smallest = dt < cfg.max_step * 1e-6;
                         if (engine.tiny || smallest) && engine.last_attempt() {
@@ -2345,6 +2363,10 @@ impl<'a> Run<'a> {
                             continue;
                         }
                         if smallest {
+                            if engine.forget(state) {
+                                *h = dt;
+                                continue;
+                            }
                             return Err(step_error(&message, state.t, dt));
                         }
                         *h = dt / engine.newton_cut;
@@ -2426,10 +2448,11 @@ impl<'a> Run<'a> {
                         engine.step(state, dt / 2.0, &mut result.newton_iterations, half)
                     })
                     .and_then(|()| {
+                        half.restart |= engine.fresh;
                         engine.step(half, dt / 2.0, &mut result.newton_iterations, half2)
                     });
                 match attempt {
-                    Ok(()) => engine.patient = false,
+                    Ok(()) => (engine.patient, engine.fresh) = (false, false),
                     Err(Error::Solver(message)) => {
                         let smallest = dt < cfg.max_step * 1e-6;
                         if (engine.tiny || smallest) && engine.last_attempt() {
@@ -2437,6 +2460,10 @@ impl<'a> Run<'a> {
                             continue;
                         }
                         if smallest {
+                            if engine.forget(state) {
+                                *h = dt;
+                                continue;
+                            }
                             return Err(step_error(&message, state.t, dt));
                         }
                         *h = dt / engine.newton_cut;
