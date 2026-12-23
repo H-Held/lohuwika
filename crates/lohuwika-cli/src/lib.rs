@@ -23,6 +23,7 @@ mod calc_cmd;
 mod cores;
 mod cosim_cmd;
 mod csv;
+mod dc_cmd;
 mod fft_cmd;
 mod html_report;
 mod interrupt;
@@ -99,7 +100,7 @@ const USAGE_TEXT: &str = "Usage:
                                    which fault breaks which .check (docs/api/robust.md)
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
-                                   crossings)
+                                   crossings, kelvin)
   lohuwika report <project|netlist|folder> --pdf <file> [options]
                                    PDF report of the check results (docs/api/report.md)
   lohuwika report <project|netlist|folder> --list-checks
@@ -221,6 +222,8 @@ Options of run:
   prints THD, SNR, SINAD, SFDR and ENOB on standard error (docs/api/fft.md).
   DC operating point: a netlist with .op and without .tran prints the CSV
   name,value,unit (node voltages, voltage source currents) instead of the transient.
+  DC sweep: .dc <source> <start> <stop> <incr> prints one row per value; source: V or
+  I source, temp or param <name>; .meas dc measures over it (docs/api/dc-sweep.md).
 
 Options of robust (docs/api/robust.md):
   --faults <list>       comma list of open, short, drift (default: open,short)
@@ -244,6 +247,7 @@ Options of layout (docs/api/layout.md):
   --png-dir <dir>       field: one image per copper layer in <dir>
   --view <file>         field: interactive HTML viewer of the current flow
   --ref-net <net>       field: net whose lowest voltage shows as 0 mV
+  --suggest             kelvin: print config entries for the current shunts of the board
 
 Options of report (docs/api/report.md):
   --pdf <file>          write the PDF report (A4) to <file>
@@ -1128,6 +1132,42 @@ pub(crate) fn print_warnings(err: &mut dyn Write, prefix: &str, warnings: &str) 
     }
 }
 
+/// The simulation of a flat netlist, with the parts of `library` if given; its errors to `err`.
+pub(crate) fn import(
+    flat: &lohuwika_spice::netlist::FlatNetlist,
+    library: Option<&lohuwika_spice::parts::PartLibrary>,
+    opt: &ImportOptions,
+    err: &mut dyn Write,
+) -> Result<lohuwika_spice::import::Simulation, RunOutcome> {
+    if let Some(library) = library {
+        return parts_cmd::from_flat(flat, library, opt, err);
+    }
+    build_simulation(flat, opt).map_err(|e| {
+        let mut errors = Vec::new();
+        for d in e.diagnostics() {
+            let _ = writeln!(err, "{}", d.format());
+            errors.push(report::diagnostic(d));
+        }
+        RunOutcome::failed(errors)
+    })
+}
+
+/// Make the pin currents `i(<instance>.<pin>)` in `signals` result columns (LoHuWiKa#219).
+/// The error goes to `err`; other unknown signals are found later.
+pub(crate) fn add_pin_currents(
+    simulation: &mut lohuwika_spice::import::Simulation,
+    signals: &[String],
+    err: &mut dyn Write,
+) -> Result<(), RunOutcome> {
+    for s in signals {
+        if let Err(e) = simulation.add_pin_current(s) {
+            let _ = writeln!(err, "lohuwika: error {e}");
+            return Err(RunOutcome::error(e.code, e.message));
+        }
+    }
+    Ok(())
+}
+
 /// Read, import and simulate `netlist`; CSV to `out` or `output`, table to `err`.
 #[allow(clippy::too_many_arguments)]
 fn simulate(
@@ -1154,14 +1194,7 @@ fn simulate(
     let begin = Instant::now();
     let built = if libraries.is_empty() {
         let flat = load_spice_file(netlist, &ReadOptions::default(), &FlattenOptions::default());
-        build_simulation(&flat, opt).map_err(|e| {
-            let mut errors = Vec::new();
-            for d in e.diagnostics() {
-                let _ = writeln!(err, "{}", d.format());
-                errors.push(report::diagnostic(d));
-            }
-            RunOutcome::failed(errors)
-        })
+        import(&flat, None, opt, err)
     } else {
         parts_cmd::build(netlist, libraries, opt, err)
     };
@@ -1171,6 +1204,12 @@ fn simulate(
         Ok(s) => s,
         Err(failed) => return failed,
     };
+    let shown = page.wanted.clone().unwrap_or_default();
+    for signals in [&written.save, &shown] {
+        if let Err(failed) = add_pin_currents(&mut simulation, signals, err) {
+            return failed;
+        }
+    }
     simulation.settings.max_steps = max_steps;
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
@@ -1190,6 +1229,18 @@ fn simulate(
             code: report::usage_code(err, code, text),
             ..RunOutcome::error(code, text.to_owned())
         };
+    }
+    if simulation.dc.is_some() {
+        let options = &written.output;
+        let binary = options.format == Format::Binary;
+        if binary || options.thin.is_some() {
+            let option = if binary { "--format bin" } else { "--thin" };
+            let text = format!("{option} cannot be used with .dc");
+            return RunOutcome {
+                code: usage_error(err, &text),
+                ..RunOutcome::error(report::INPUT, text)
+            };
+        }
     }
     if let Err(name) = page.choose(&simulation, err) {
         let text = format!("--report-signals: unknown signal '{name}'");
@@ -1247,8 +1298,33 @@ fn simulate(
     }
     if !simulation.transient {
         // `.op` alone (LoHuWiKa#061): the operating point CSV instead of the transient.
-        if written.ratings != Ratings::Off && simulation.circuit.is_rated() {
+        let sweep = simulation.dc.take();
+        let unchecked =
+            simulation.circuit.is_rated() || (sweep.is_some() && !simulation.limits.is_empty());
+        if written.ratings != Ratings::Off && unchecked {
             let _ = writeln!(err, "notice: ratings are checked in a .tran analysis only");
+        }
+        if let Some(sweep) = sweep {
+            if !op_out.is_empty() {
+                let op = match op_cmd::compute(&simulation, netlist, err) {
+                    Ok(op) => op,
+                    Err(failed) => return failed,
+                };
+                let text = op_cmd::csv(&op, simulation.parts.as_ref());
+                if op_cmd::write_file(op_out, &text).is_err() {
+                    return cannot_write(err, op_out);
+                }
+            }
+            let what = dc_cmd::Sweep {
+                netlist,
+                libraries,
+                opt,
+                save: &written.save,
+                shown: &shown,
+                choice: written.choice,
+                output,
+            };
+            return dc_cmd::run(&what, &mut simulation, &sweep, out, err);
         }
         let op = match op_cmd::compute(&simulation, netlist, err) {
             Ok(op) => op,

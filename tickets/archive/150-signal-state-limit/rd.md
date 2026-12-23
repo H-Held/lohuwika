@@ -1,10 +1,10 @@
 # 150 - Part format: limit the state of a `tau` signal (anti-wind-up), use it in `generic_opamp`
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (part format change, engine, SPEC and one part; risk of new convergence problems at the limit)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/150-signal-state-limit
 - Merge into: dev

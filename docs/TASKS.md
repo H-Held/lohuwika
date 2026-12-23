@@ -125,7 +125,7 @@ need no task. V28c was replaced by V39.
 | RST-04 | Engine, SPICE import and CLI in Rust, same results and speed (phase R3), C++ removed (phase R4) | 0 | done | RST-02, RST-03 | Rust plan |
 | RST-05 | Continue with the tasks below in Rust (phase R5) | 0 | open | RST-04 | Rust plan |
 | LIB-01 | Engine instantiates library parts and runs their reference tests | 2 | done | - | roadmap |
-| LIB-02 | Loads, state machines and noise sources in the engine | 2 | open | LIB-01 | roadmap |
+| LIB-02 | Loads, state machines and noise sources in the engine | 2 | in progress | LIB-01 | roadmap |
 | LIB-03 | Pin-pair limits and derating in the part format | 1 | in progress | - | V30a |
 | LIB-04 | Connector and cable part kinds | 1 | open | - | V38, V39 |
 | LIB-05 | Generic loads: lamp, pump, hub/PMSM/induction motors, solenoid, heater | 2 | open | LIB-01, LIB-02 | catalogue plan |

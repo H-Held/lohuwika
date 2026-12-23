@@ -354,6 +354,9 @@ pub(crate) fn key_text(netlist: &str, simulation: &Simulation, libraries: &[Stri
     if !libraries.is_empty() {
         dependency_lines(libraries, &mut k);
     }
+    // Columns of the result, although the lines that ask for them are not in the key.
+    let pins = simulation.pin_columns();
+    k.extend(pins.iter().map(|p| format!("pin current {p}")));
     k.push("[settings]".to_owned());
     let mut text = k.join("\n");
     text.push('\n');

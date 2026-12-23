@@ -1,10 +1,10 @@
 # 219 - Pin currents of subcircuit and part instances in the netlist
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (current of internal branches summed per pin, naming, output columns)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/219-pin-currents
 - Merge into: dev

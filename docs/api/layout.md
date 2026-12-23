@@ -3,7 +3,7 @@
 Analyses the saved KiCad 10 board file (`.kicad_pcb`). No KiCad needed at run
 time, no KiCad code linked. Base of all layout tools; MCP wrapper later
 (LoHuWiKa#042). Tickets: LoHuWiKa#032 (core, `info`), LoHuWiKa#036 (`dc`), LoHuWiKa#046
-(`field`).
+(`field`), LoHuWiKa#035 (`crossings`), LoHuWiKa#085 (`kelvin`).
 
 ## Command line
 
@@ -11,12 +11,12 @@ time, no KiCad code linked. Base of all layout tools; MCP wrapper later
 lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--json] [--detail full|summary] [--save-baseline] [--compare]
               [--loss-out <file>] [--png <file>] [--png-dir <dir>] [--view <file>]
-              [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]]
+              [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]] [--suggest]
 ```
 
 | Option | Meaning |
 |---|---|
-| `<tool>` | `info` (032), `dc` (036), `field` (046). Loops, decoupling, crossings follow with 033 to 035 |
+| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085). Loops and decoupling follow with 033 and 034 |
 | `--config <file>` | config file. Default: `lohuwika-layout.toml` next to the board, if it exists |
 | `--group <name>` | only the entries of this config group |
 | `--json` | one JSON object (below) instead of text |
@@ -31,6 +31,7 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--png-dir <dir>` | `field` only: one image per copper layer |
 | `--view <file>` | `field` only: interactive HTML viewer |
 | `--ref-net <net>` | `field` only: net whose lowest voltage is 0 mV (wins over `[field] ref_net`) |
+| `--suggest` | `kelvin` only: print config entries for the current shunts of the board instead of the check |
 
 With `--trace <dir>` (LoHuWiKa#045) the call is recorded as tool `layout <tool>`
 with `detail` `full` or `summary`.
@@ -40,7 +41,7 @@ with `detail` `full` or `summary`.
 | Exit | When |
 |---|---|
 | 0 | run ok. Findings are not errors |
-| 1 | input or config error (E0700 to E0703, E0705 to E0708), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
+| 1 | input or config error (E0700 to E0703, E0705 to E0708, E0740, E0741), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
 | 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), or invalid command line |
 | 3 | findings with `--strict` |
 
@@ -54,10 +55,12 @@ Errors go to standard error, one line, exact text:
 | E0703 | `error E0703: unknown <kind> '<name>'`, kind `pad`, `net`, `ref`, `group`, `entry` |
 | E0704 | `error E0704: no baseline at '<path>'; run with --save-baseline first` |
 | E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name) |
-| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'` |
+| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --compare or --save-baseline` |
 | E0707 | `error E0707: baseline '<path>' is not valid JSON: <reason>` |
 | E0708 | `error E0708: cannot write baseline '<path>': <reason>` |
 | E0730 | `error E0730: current_a must be > 0 for net '<net>'` (config of `crossings`) |
+| E0740 | `error E0740: kelvin '<name>': shunt <ref> has <n> pads; need 2 or 4` |
+| E0741 | `error E0741: kelvin '<name>': <key> needs exactly 2 pads`, key `sense` or `meas` |
 | E0900 | `error E0900: no path from source '<name>' to any sink` (also when the config has no `[[dc_sink]]`) |
 | E0901 | `error E0901: grid has <n> cells; raise grid_mm` (more than 50 million cells over all copper layers) |
 | E0902 | `error E0902: solver did not converge (residual <r>)`; no output file is written |
@@ -181,6 +184,20 @@ via_limit_a = 1.0           # A for a 0.3 mm drill, scaled with the drill; defau
 neck_factor = 5.0           # neck: |J| above this times the median of the net; default 5
 ```
 
+Tool `kelvin` (LoHuWiKa#085), one entry per shunt; `--suggest` writes them:
+
+```toml
+[[kelvin]]
+name = "motor"
+shunt = "R1"                    # 2 pads, or 4 with own sense pads
+sense = ["NT1.2", "NT2.2"]      # optional: pads where the sense nets start
+meas = ["U1.1", "U1.2"]         # optional: pads of the measuring part, for the pair check
+center_tol = 0.15               # tap from the edge middle, part of the edge length; default 0.15
+max_gap_mm = 1.0                # default 1.0
+max_length_diff_mm = 2.0        # default 2.0
+max_pair_area_mm2 = 10.0        # default 10.0
+```
+
 ## JSON (`--json`)
 
 One object, keys sorted, numbers in mm, degrees, mm2 and percent always with
@@ -192,7 +209,7 @@ One object, keys sorted, numbers in mm, degrees, mm2 and percent always with
 | `board`, `config` | file names only (no directories); `config` null without config |
 | `board_sha256`, `config_sha256` | SHA-256 of the files; `config_sha256` null without config |
 | `group` | `--group` or null |
-| `results` | tool values (below). Lists are ordered worst first |
+| `results` | tool values (below), an object; for `kelvin` a list. Lists are ordered worst first |
 | `findings` | list of `{kind, item, message}` |
 | `warnings` | list of texts |
 | `detail` | `full` or `summary` |
@@ -421,3 +438,53 @@ all others `changed`.
 
 **Limit:** the number of crossings is not the number of vias the board needs. Real tracks bend
 and change layers. Use it to compare two versions of a placement, not as an absolute value.
+
+## Tool `kelvin`: sense connection of shunts (LoHuWiKa#085)
+
+Checks where the sense tracks leave the pads of a current shunt and how they run to the measuring
+part. The rule, the reasons and a fix for every finding: [kelvin.md](../layout/kelvin.md).
+
+```sh
+lohuwika layout kelvin board.kicad_pcb --suggest    # entries for the config
+lohuwika layout kelvin board.kicad_pcb
+```
+
+- **Tap:** the centre of the area that a net tie (`net_tie_pad_groups`) shares with the shunt pad.
+  Without a net tie: the end, inside the shunt pad, of the shortest way of tracks from the sense pad
+  (`sense`, else `meas`, else the other pad of a net tie). `sense` and `meas` may be in any order; the nets decide.
+- **Own track:** the way carries only the sense signal when no branch outside of the shunt pad leads
+  to a pad that is not in `sense` or `meas`, and no zone of the net covers it. Else `kelvin_shared_net`.
+- **Position:** the inner edge is the pad edge that faces the other shunt pad. `offset_pct` is the
+  distance from its middle in percent of its length, `depth_mm` the distance into the pad.
+- **4 pads:** the taps are the two pads on the nets of `sense` or `meas`, else the two smaller pads.
+  Position is not checked.
+- **Pair:** both ways from the tap to the `meas` pads. `gap_mm`: mean distance of points every 0.1 mm
+  on the shorter way to the other way. `area_mm2`: area between the ways, seen from above. Without `meas`: warning
+  `shunt <ref>: no meas pads; sense pair not checked`. Without a way of tracks: warning
+  `shunt <ref>: no track to meas pad <pad>; sense pair not checked`.
+- **No entry in the config:** warning `no kelvin entries in config; try --suggest`, exit 0.
+
+`results` is a list, the shunt with the most findings first:
+
+| Key | Content |
+|---|---|
+| `name`, `shunt` | from the config |
+| `taps` | two entries `pad`, `x_mm`, `y_mm`, `offset_pct`, `depth_mm`; null without a tap, the last two also for 4 pads; empty when the sense pads of 4 pads are not clear |
+| `pair` | `len1_mm`, `len2_mm`, `diff_mm`, `gap_mm`, `area_mm2`; null when not checked |
+| `ok` | true without a finding |
+
+| Finding | Message |
+|---|---|
+| `kelvin_tap_position` | `shunt <ref> pad <n>: tap <o> % off the inner edge middle, <d> mm inside (limit <l> %, 0.5000 mm)` |
+| `kelvin_asymmetric` | `shunt <ref>: taps not symmetric (<o1> % / <o2> %)`; the sign tells the side |
+| `kelvin_pair_gap`, `kelvin_pair_length`, `kelvin_pair_area` | `shunt <ref>: sense pair <gap, length difference or area> <value> exceeds <limit>` |
+| `kelvin_shared_net` | `shunt <ref>: sense pad <p> is on current net <net>; tap position unknown, use a net tie or a 4-terminal shunt` |
+| `kelvin_no_tap` | `shunt <ref> pad <n>: no sense tap found` |
+
+`--compare` directions: `offset_pct`, `depth_mm`, `gap_mm`, `diff_mm`, `area_mm2` lower is better;
+all others `changed`.
+
+`--suggest` lists parts with a value above 0 and up to 0.1 ohm (`5m`, `0R005`, `0.005`, `5mR`, `5 mΩ`) and
+2 or 4 pads, and parts with 4 pads and `Kelvin` or `4-terminal` in the footprint name. References
+starting with C, L, D or F are left out. `sense` holds the net ties on the shunt pads. With
+`--json`, `results` is a list of `name`, `shunt`, `value`, `nets`, `sense`, `toml`.
