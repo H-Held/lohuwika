@@ -11,8 +11,14 @@ use crate::toml::{Node, Table};
 use crate::util::{is_element_name, is_pin_name, join_quoted, suggest, suggestion_hint};
 
 use super::checker::{ExprKind, PartChecker};
-use super::info::{NamedLoc, PartRef};
+use super::info::{GivenKind, GivenValue, NamedLoc, PartRef};
 use super::spec::{find_prim, prim_types, PrimSpec, MODEL_KINDS};
+
+/// Message of E0006 for the parameter `key` with a value of the type `found`.
+pub(crate) fn no_value_text(key: &str, where_: &str, found: &str) -> String {
+    let want = vt_name(VT::Value);
+    format!("`{key}` in {where_} must be {want}, found {found}")
+}
 
 impl PartChecker<'_> {
     pub(crate) fn check_model(&mut self, m: &Table) {
@@ -336,15 +342,7 @@ impl PartChecker<'_> {
                     continue;
                 };
                 if !matches(&e.value, VT::Value) {
-                    let v = &e.value;
-                    let loc = self.ctx.at(v);
-                    let len = self.ctx.value_len(v);
-                    let msg = format!(
-                        "`{key}` in {where_} must be {}, found {}",
-                        vt_name(VT::Value),
-                        v.type_name()
-                    );
-                    self.ctx.report("E0006", loc, msg, "", len);
+                    self.no_value(key, &e.value, where_);
                     continue;
                 }
                 self.value(t, key, pdef.unit, true, where_, ExprKind::Normal);
@@ -366,6 +364,41 @@ impl PartChecker<'_> {
                 );
                 self.ctx.report("E0071", loc, msg, hint, 1);
             }
+        }
+    }
+
+    /// Reports the value `v` of the parameter `key`, which is no number and no string.
+    fn no_value(&mut self, key: &str, v: &Node, where_: &str) {
+        let loc = self.ctx.at(v);
+        let len = self.ctx.value_len(v);
+        let msg = no_value_text(key, where_, v.type_name());
+        self.ctx.report("E0006", loc, msg, "", len);
+    }
+
+    /// Checks the parameter `key` of a nested part as far as this file decides about it. Type and
+    /// unit belong to the other part: `check_part_set` compares them.
+    fn given_value(&mut self, t: &Table, key: &str, v: &Node, where_: &str) -> GivenValue {
+        let kind = if let Some(b) = v.as_bool() {
+            GivenKind::Boolean(b)
+        } else if !matches(v, VT::Value) {
+            self.no_value(key, v, where_);
+            GivenKind::Other
+        } else if let Some(text) = v.as_str().filter(|s| !s.trim().starts_with('{')) {
+            GivenKind::Text(text.to_owned())
+        } else {
+            let val = self.value(t, key, "*", true, where_, ExprKind::Normal);
+            let inner = v.as_str().map(str::trim);
+            let inner = inner.and_then(|s| s.strip_prefix('{')?.strip_suffix('}'));
+            match (val.ok, inner) {
+                (false, _) => GivenKind::Other,
+                (true, Some(e)) => GivenKind::Expression(e.to_owned()),
+                (true, None) => GivenKind::Number(val.num),
+            }
+        };
+        GivenValue {
+            kind,
+            loc: self.ctx.at(v),
+            len: self.ctx.value_len(v),
         }
     }
 
@@ -496,11 +529,12 @@ impl PartChecker<'_> {
                     13,
                 );
             } else if wd == "short" {
-                if let Some(na) = e
-                    .get("nodes")
-                    .filter(|n| n.as_array().is_some_and(|a| a.len() != 2))
-                {
-                    let cnt = na.as_array().map_or(0, <[Node]>::len);
+                let count = |n: &Node| match n.as_table() {
+                    Some(t) => has_part.then_some(t.entries.len()),
+                    None => n.as_array().map(<[Node]>::len),
+                };
+                let nodes = e.get("nodes").and_then(|n| Some((n, count(n)?)));
+                if let Some((na, cnt)) = nodes.filter(|(_, cnt)| *cnt != 2) {
                     let loc = self.ctx.at(na);
                     let len = self.ctx.value_len(na);
                     self.ctx.report(
@@ -516,6 +550,9 @@ impl PartChecker<'_> {
         let nodes = e.get("nodes");
 
         if has_part {
+            if !in_test {
+                self.nested.insert(name.clone());
+            }
             let Some(pn) = e.get("part").filter(|p| p.is_string()) else {
                 return;
             };
@@ -593,9 +630,8 @@ impl PartChecker<'_> {
                         loc: self.ctx.at_pos(entry.key_span.start),
                         len: entry.key.len(),
                     });
-                    if matches(&entry.value, VT::Value) {
-                        self.value(pt, &entry.key, "*", true, &where_, ExprKind::Normal);
-                    }
+                    r.values
+                        .push(self.given_value(pt, &entry.key, &entry.value, &where_));
                 }
             }
             if let Some(ft) = e.get("features").and_then(Node::as_table) {
@@ -775,6 +811,14 @@ impl PartChecker<'_> {
                 };
                 if matches(&entry.value, VT::Value) {
                     self.value(pt, key, pdef.unit, false, where_, ExprKind::Normal);
+                } else {
+                    // No expression here, unlike in a model.
+                    let found = entry.value.type_name();
+                    let msg =
+                        format!("`{key}` in {where_} must be a number or quantity, found {found}");
+                    let loc = self.ctx.at(&entry.value);
+                    let len = self.ctx.value_len(&entry.value);
+                    self.ctx.report("E0006", loc, msg, "", len);
                 }
             }
         }

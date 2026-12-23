@@ -24,7 +24,7 @@ fn dfs(
     reported: &mut BTreeSet<String>,
     stack: &mut Vec<String>,
     out: &mut Vec<(Loc, String, String, usize)>,
-) -> bool {
+) {
     state.insert(f.to_string(), 1);
     stack.push(f.to_string());
     let reqs = requires.get(f).cloned().unwrap_or_default();
@@ -51,15 +51,12 @@ fn dfs(
                     r.len,
                 ));
             }
-            return true;
-        }
-        if st == 0 && dfs(&r.name, requires, features, state, reported, stack, out) {
-            return true;
+        } else if st == 0 {
+            dfs(&r.name, requires, features, state, reported, stack, out);
         }
     }
     stack.pop();
     state.insert(f.to_string(), 2);
-    false
 }
 
 impl PartChecker<'_> {

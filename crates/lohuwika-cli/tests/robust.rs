@@ -581,3 +581,52 @@ fn t159_c3_no_warning_is_silent() {
     let r = robust(&mut Scratch::new(), DIVIDER, &[]);
     assert_eq!((r.code, r.err.as_str()), (0, ""));
 }
+
+/// LoHuWiKa#300 C1, C2: `run` fails the checks of these netlists, a transient passes them.
+/// `robust` refuses them, prints no result and writes no JSON file.
+#[test]
+fn t300_c1_c2_other_analyses_are_e1316() {
+    let gain = "* gain\nV1 a 0 ac 1\nR1 a b 1k\nC1 b 0 10u\n.ac dec 20 1 100k\n\
+                .meas ac gain max mag_db(b) from=1k to=2k\n.check gain min=-3\n.end\n";
+    let sweep = "* sweep\nV1 a 0 5\nR1 a b 1k\nR2 b 0 1k\n.dc V1 0 5 1\n\
+                 .meas dc g1 find v(b) at=1\n.check g1 min=2\n.end\n";
+    let point = "* point\nV1 a 0 5\nR1 a 0 1k\n.op\n.end\n";
+    for (netlist, run_code) in [(gain, 3), (sweep, 3), (point, 0)] {
+        let mut s = Scratch::new();
+        let file = s.write("t.cir", netlist);
+        assert_eq!(cli(&["run", &file]).code, run_code);
+        let json = std::path::Path::new(&file).with_file_name("never.json");
+        let r = cli(&["robust", &file, "--json", &json.to_string_lossy()]);
+        let want = format!("{file}: error E1316: robust needs a .tran analysis in the netlist\n");
+        assert_eq!((r.code, r.out.as_str(), r.err), (1, "", want));
+        assert!(!json.exists());
+    }
+}
+
+/// LoHuWiKa#300: no analysis at all is the import error of `lohuwika run`, as before.
+#[test]
+fn t300_netlist_without_analysis() {
+    let mut s = Scratch::new();
+    let file = s.write("t.cir", &DIVIDER.replace(".tran 1u 10u\n", ""));
+    let r = cli(&["robust", &file]);
+    let run = cli(&["run", &file]);
+    assert!(r.err.contains("no .tran directive"), "{}", r.err);
+    assert_eq!((r.code, r.out.as_str(), r.err), (1, "", run.err));
+}
+
+/// LoHuWiKa#300 C3: the whole report of a `.tran` netlist, as in `docs/api/robust.md`.
+#[test]
+fn t300_c3_tran_netlist_keeps_its_report() {
+    let r = robust(&mut Scratch::new(), DIVIDER, &[]);
+    let want = "part | fault    | result\n\
+                -    | baseline | pass\n\
+                R1   | open     | breaks: vout\n\
+                R1   | short    | breaks: vout\n\
+                R2   | open     | breaks: vout\n\
+                R2   | short    | breaks: vout\n\n\
+                part | faults | breaking\n\
+                R1   | 2      | 2\n\
+                R2   | 2      | 2\n\
+                robust: 4 faults, 4 break at least one check\n";
+    assert_eq!((r.code, r.out.as_str(), r.err.as_str()), (0, want, ""));
+}

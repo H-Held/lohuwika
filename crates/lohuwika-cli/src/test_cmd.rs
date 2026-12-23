@@ -14,7 +14,9 @@ use lohuwika_core::sim::circuit::SimResult;
 use lohuwika_libformat::toml::{self, Data, Node, Table};
 use lohuwika_libformat::units::{parse_quantity, QuantityError};
 use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
-use lohuwika_spice::netlist::{load_spice_file, FlattenOptions, ReadOptions};
+use lohuwika_spice::netlist::{
+    load_spice_file, read_spice_file, step_sweep, FlattenOptions, ReadOptions,
+};
 use lohuwika_spice::parts::LimitViolation;
 
 use crate::comm_cmd;
@@ -23,7 +25,9 @@ use crate::outputs::Files;
 use crate::pdf_report::project;
 use crate::pdf_report::Failure;
 use crate::ratings_cmd::{self, Ratings};
-use crate::{parts_cmd, report, usage_error, EXIT_CHECK, EXIT_INPUT, EXIT_OK, EXIT_USAGE};
+use crate::{
+    parts_cmd, report, step_cmd, usage_error, EXIT_CHECK, EXIT_INPUT, EXIT_OK, EXIT_USAGE,
+};
 
 /// Version of the JSON test report.
 pub(crate) const TEST_REPORT_VERSION: &str = "1.1";
@@ -642,6 +646,25 @@ fn import(path: &str, stop: f64, o: &Options, err: &mut dyn Write) -> Result<Sim
     })
 }
 
+/// A netlist with `.step` is an error: the test would see only the value of its `.param`
+/// (LoHuWiKa#317).
+fn refuse_steps(path: &str, err: &mut dyn Write) -> Result<(), Status> {
+    let (code, loc, text) = match step_sweep(&read_spice_file(path, &ReadOptions::default())) {
+        Ok(None) => return Ok(()),
+        Ok(Some(sweep)) => {
+            let loc = sweep.locs[0].clone();
+            let text = format!(
+                ".step in line {}: lohuwika test does not run steps; use lohuwika run with .check",
+                loc.line
+            );
+            (report::INPUT, loc, text)
+        }
+        Err(e) => (e.code, e.loc, e.message),
+    };
+    step_cmd::refused(err, code, &loc.file, loc.line, &text);
+    Err(Status::Error(format!("{code} {text}")))
+}
+
 fn run_checks(
     netlist: &Path,
     spec: &Spec,
@@ -653,6 +676,9 @@ fn run_checks(
     if File::open(netlist).is_err() {
         let _ = writeln!(err, "lohuwika: error: cannot read '{path}'");
         return Status::Error(format!("{} cannot read '{path}'", report::INPUT));
+    }
+    if let Err(status) = refuse_steps(&path, err) {
+        return status;
     }
     let simulation = match import(&path, spec.stop, o, err) {
         Ok(s) => s,

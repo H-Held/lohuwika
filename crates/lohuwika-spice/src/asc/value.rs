@@ -7,7 +7,22 @@ use lohuwika_core::sim::circuit::interference::format_g6;
 use crate::expr::parse_spice_number;
 
 /// Functions with the name of a net or device as argument.
-const PROBES: [&str; 9] = ["v", "i", "ib", "ic", "id", "ie", "ig", "is", "ix"];
+const PROBES: [&str; 13] = [
+    "v",
+    "i",
+    "ib",
+    "ic",
+    "id",
+    "ie",
+    "ig",
+    "is",
+    "ix",
+    // Of `.meas ac`.
+    "mag_db",
+    "phase_deg",
+    "re",
+    "im",
+];
 
 fn is_ohm(c: char) -> bool {
     matches!(c, '\u{3a9}' | '\u{2126}')

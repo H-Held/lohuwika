@@ -105,6 +105,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `Linear::noise`, `Linear::noisy_devices`, `NoiseSetup`, `NoisePoint`, `Circuit::mosfet_flicker`,
   `ComplexLu::solve_transposed`, `NoiseSweep`, `Simulation::noise`
   ([docs/api/noise-analysis.md](docs/api/noise-analysis.md), LoHuWiKa#066). (Y)
+- Pole-zero analysis: `.pz <in+> <in-> <out+> <out-> vol|cur pol|zer|pz` prints the poles and zeros of a transfer
+  function in Hz, and says when one is not certain, when the circuit is not stable and when poles and zeros
+  cancel. New errors E1180, E1181, E1182, E1183, E1184. New in the crates: `Linear::poles`, `Linear::zeros`,
+  `PoleZeroSetup`, `PoleZeroList`, `PoleZeroRoot`, `PoleZeroError`, `ComplexLu::log_derivative`, `PoleZero`,
+  `MAX_PZ_NODES`, `Simulation::pz` ([docs/api/pole-zero.md](docs/api/pole-zero.md), LoHuWiKa#067). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:
@@ -429,10 +434,66 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika-libcheck check`: tests of parts that checked nothing or could only fail are errors. In `[[tests.expect]]`, a unit
+  that does not fit the probe or the sweep is E0031 (`V(p, n)` with `"5 A"` passed before), and an empty `expect` is
+  E0005. `min` above `max` is E0034, a sweep downwards or with more than 100000 steps is E0206 as in `library-test`, `at`
+  behind the last point of a sweep is E0112, a value in `params` outside of `min`/`max` of the parameter is E0033
+  ([library/SPEC.md](library/SPEC.md#14-reference-tests), LoHuWiKa#319). (Z)
+- `lohuwika layout`: a `[[group]]` name with `..`, `/`, `\`, `:` or another character that a file name cannot hold is E0705, as
+  are two groups whose names differ only in case. Before, `--save-baseline` could replace a `.json` file outside of
+  `.lohuwika-layout`. `--save-baseline` and `--compare` with the baseline of another board in the same folder stop with the
+  new error E0709; before, the baseline was replaced or two different boards were compared without a message
+  ([docs/api/layout.md](docs/api/layout.md#baseline---save-baseline---compare), LoHuWiKa#306). (Z)
+- `lohuwika layout stray`: `generic_inductor_coupled` 0.1.1 has `l_vs_current` (assumed round values), so the field of its air gap
+  counts; before, its voltage was about 100 times too small. A part with an air gap but without `gap_position`, `gap_width_mm`
+  or `l_vs_current` gives a warning that names the key. `stray` and `loops` with `--sim`: a current without a slope
+  (no row, one row, a value that is not finite) is E0712 with the column; before, the result was 0
+  ([docs/api/layout.md](docs/api/layout.md#tool-stray-stray-field-of-inductors-lohuwika110), LoHuWiKa#307). (Z)
+- `.ac`: the table has a value for a net that a library part shorts to ground: 0, in dB `-inf`. Before, the value was
+  missing and all later columns stood under the wrong name, for example those of `generic_motor_dc` and of the batteries
+  ([docs/api/ac-analysis.md](docs/api/ac-analysis.md#output), LoHuWiKa#311). (Z)
+- Part libraries: `when_disabled = "short"` of an element with `part` and `nodes` as a table connects the two nodes when the
+  feature is off. Before, the nodes stayed open without a message, and a part with 3 pins gave no error E0042
+  ([library/SPEC.md](library/SPEC.md#8-features), LoHuWiKa#308). (Z)
+- `generic_servo_hobby` 0.1.1: an `angle_start` above `angle_range` stops the run with E1472, as the other pairs that do not fit
+  each other; before, the servo started outside of its range ([docs/parts/servo.md](docs/parts/servo.md), LoHuWiKa#310). (Z)
+- `--record checks`, `on-fail`, `pre-post`, `--window`, `.step`, `--mc` and `--wc` with library parts: the rows go to the
+  measurements one by one and the rest needs no RAM, as without library parts; before, every library part kept all rows. Only
+  parts with `[[power_states]]` still do. The notice of `--record none` about power states comes only with such parts.
+  `--record checks` has a column with 0 for a measured net that a part shorts to ground
+  ([docs/api/table-file.md](docs/api/table-file.md), LoHuWiKa#321). (Z)
+- `--record pre-post` with `.step`, `--mc` and `--wc`: a net that a library part shorts to ground (`v(x1.t_rise)` of
+  `generic_motor_dc`) is 0; before, its column had the time. `Table::keeping` of `lohuwika_core` treats a later column 0 the
+  same way ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#314). (Z)
+- Part libraries: two libraries with the same part but other data files (curves, measurements) are a conflict, E0123 with
+  the names of the files, in `run`, `test`, `library-test`, `check` and `merge`. Before, the part counted as identical and
+  the data of the first library was used, so the order of `--library` changed the result. A data file that is not UTF-8
+  is E0091, also when only a comment has such a byte. `lohuwika-libcheck merge` never replaces a file of a source library,
+  also not with `--force`, and copies data files byte for byte
+  ([library/docs/MERGING.md](library/docs/MERGING.md#rules-in-short), LoHuWiKa#315). (Z)
+- `lohuwika test`: a netlist with `.step` is an error with file and line (status `error`, exit 1). Before, only the value
+  of the `.param` line ran and the test could pass although a step was outside of its limits. Checks over all steps:
+  `lohuwika run` with `.check` ([docs/api/test.md](docs/api/test.md#errors), LoHuWiKa#317). (Z)
+- `[[limits]]` of a library part: a value or a limit that is not a number, such as `sqrt(0 - V(p, n))`, is a violation
+  (E1470, exit 3) with instance, limit and time. Before, `lohuwika run` ended with exit 0 and `lohuwika test` passed.
+  In the JSON reports such a `worst` or `limit` is `null`
+  ([docs/api/ratings.md](docs/api/ratings.md#limits-a-part-declares), LoHuWiKa#318). (Z)
+- `lohuwika mech modal --png-dir`: an image never replaces the board, the config or the file of `--json`. Such a call
+  is a usage error (exit 2) and writes nothing. All commands now also see that two outputs are one file in a folder
+  that is not there yet ([docs/api/mech.md](docs/api/mech.md#exit-codes-and-errors), LoHuWiKa#320). (Z)
 - `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
   before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
   without a question. A part from outside of its library gets the place `<library>/external/<part id>/`
   ([library/docs/MERGING.md](library/docs/MERGING.md#merging-into-one-directory), LoHuWiKa#293). (Z)
+- Part libraries: errors that `lohuwika-libcheck` and the start of a run did not see. `params` of an element with `part`:
+  a list, a table or `true` for a number (E0006; before they counted as 0 or 1) and a wrong unit (E0031; before it was
+  ignored). `I()` of such an element (E0040; before the run stopped with E0209). `[power]` with the same pin twice
+  (E0042). `[[tests.elements]]` with a value of the wrong type (E0006). A cycle of features gives one message, no second
+  one for a feature that only leads to it ([library/SPEC.md](library/SPEC.md#93-elements-modelelements), LoHuWiKa#309). (Z)
+- Part libraries: `params` of an element with `part` take a word for an `enum` or `string` parameter (`mode = "fast"`), as an
+  `X` line does. Before, that was E0032. `lohuwika-libcheck` reports a word that is not in `choices` (E0007) and a fixed number
+  outside of `min` and `max` (E0033); before, only the run did
+  ([library/SPEC.md](library/SPEC.md#93-elements-modelelements), LoHuWiKa#312). (Z)
 - Part libraries: `nan`, `inf` and numbers that are too large (`"1e999 V"`, `"1e308 kV"`) are errors with file and line
   (E0033; E0080 in an expression, E0091 and E0263 in data files). Before, `[[limits]]` with `max = nan` never reported
   E1470, and other such values stopped the run without a hint at the part
@@ -461,6 +522,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   ([docs/api/ac-analysis.md](docs/api/ac-analysis.md#time), LoHuWiKa#301). (Z)
 - `.ac`: a source line with two `ac` values takes the last one, as with `dc`; before, it took their sum
   ([docs/api/ac-analysis.md](docs/api/ac-analysis.md), LoHuWiKa#302). (Z)
+- `lohuwika robust` refuses a netlist with `.ac` or `.dc`, or with `.op` alone, with the new error E1316. Before, it ran
+  a transient, evaluated `.meas ac` and `.meas dc` on it and could pass a netlist that fails in `lohuwika run`
+  ([docs/api/robust.md](docs/api/robust.md), LoHuWiKa#300). (Z)
+- `lohuwika import asc` keeps `.ac dec|oct|lin`, and `.meas ac` as far as `lohuwika run` reads it; before, both became
+  a comment ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#303). (Z)
+- `lohuwika run --max-ram` with several jobs on Linux: the memory of written results goes back to the system. Before,
+  the process could hold up to 28 MiB more than the budget in the measured runs, more with more runs
+  ([docs/api/step.md](docs/api/step.md#ram-budget), LoHuWiKa#305). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)

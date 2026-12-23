@@ -18,7 +18,7 @@ products.
 | `toroid` | [generic_inductor_toroid](../../library/parts/generic_inductor_toroid.toml) | soft (powder core, distributed gap) | low; the winding acts as one extra turn of the ring area (`winding_return`) | high current, mains filters |
 | `gapped_ferrite` | [generic_inductor_gapped_ferrite](../../library/parts/generic_inductor_gapped_ferrite.toml) | slow: less than 10 % drop up to rated current | fringing field at the gap (`gap_position`, `gap_width_mm`) | power converters |
 | `pot_core` | [generic_inductor_pot_core](../../library/parts/generic_inductor_pot_core.toml) | moderate | very low: core encloses the winding | sensitive analog, EMC |
-| `coupled` | [generic_inductor_coupled](../../library/parts/generic_inductor_coupled.toml) | per winding | low | multiphase converters (inverse coupling) |
+| `coupled` | [generic_inductor_coupled](../../library/parts/generic_inductor_coupled.toml) | per winding; assumed curve, 7 % drop up to rated current | low; large with a gap in the outer leg, as in the part (`gap_position`) | multiphase converters (inverse coupling) |
 | `thin_film_chip` | [generic_inductor_thin_film_chip](../../library/parts/generic_inductor_thin_film_chip.toml) | moderate | small | compact power at low inductance |
 | `multilayer_chip` | [generic_inductor_multilayer_chip](../../library/parts/generic_inductor_multilayer_chip.toml) | early, gradual | small | signal and low-current supply filters |
 | `ferrite_bead` | [generic_ferrite_bead](../../library/parts/generic_ferrite_bead.toml) | impedance collapses with DC current | small | HF suppression, not energy storage |

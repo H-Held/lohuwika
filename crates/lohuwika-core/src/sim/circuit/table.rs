@@ -110,7 +110,8 @@ impl Clone for Table {
 
 impl Table {
     /// Empty table for [`Table::push_row`] that keeps only the columns `keep` of each row (time
-    /// is `0`), with the RAM budget `max_ram` as [`Settings::max_ram`] (LoHuWiKa#195).
+    /// is `0`), with the RAM budget `max_ram` as [`Settings::max_ram`] (LoHuWiKa#195). A `0` after
+    /// the first column is ground: 0 V (LoHuWiKa#314).
     ///
     /// ```
     /// use lohuwika_core::sim::circuit::Table;
@@ -136,7 +137,8 @@ impl Table {
         if let Some(keep) = &self.keep {
             let mut picked = std::mem::take(&mut self.picked);
             picked.clear();
-            picked.extend(keep.iter().map(|&k| row[k]));
+            let value = |(at, &k)| if at > 0 && k == 0 { 0.0 } else { row[k] };
+            picked.extend(keep.iter().enumerate().map(value));
             self.push_kept(&picked);
             self.picked = picked;
             return;
@@ -751,6 +753,26 @@ mod tests {
             let joined: Vec<f64> = table.blocks().flat_map(|b| b.to_vec()).collect();
             assert_eq!(joined.len(), 600_000);
         }
+    }
+
+    /// LoHuWiKa#314: column 0 is the time in front and ground later.
+    #[test]
+    fn t314_a_later_column_0_is_ground() {
+        let mut table = Table::keeping(vec![0, 2, 0, 1], None);
+        table.push_row(&[0.5, 1.0, 2.0]);
+        table.push_row(&[0.75, 3.0, 4.0]);
+        let rows: Vec<Vec<f64>> = table.rows().map(|r| r.to_vec()).collect();
+        assert_eq!(rows, [[0.5, 2.0, 0.0, 1.0], [0.75, 4.0, 0.0, 3.0]]);
+    }
+
+    /// Negative: without a later column 0 the values are those of the row, also a time of 0.
+    #[test]
+    fn t314_other_columns_stay() {
+        let mut table = Table::keeping(vec![0, 1], None);
+        table.push_row(&[0.0, 1.0, 2.0]);
+        table.push_row(&[0.75, 3.0, 4.0]);
+        let rows: Vec<Vec<f64>> = table.rows().map(|r| r.to_vec()).collect();
+        assert_eq!(rows, [[0.0, 1.0], [0.75, 3.0]]);
     }
 
     /// LoHuWiKa#194: a budget below one block spills every block but the last one; rows

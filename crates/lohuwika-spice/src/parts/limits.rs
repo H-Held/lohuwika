@@ -50,8 +50,16 @@ impl PartLimit {
         self.name.starts_with(super::expand::CURVE_RANGE)
     }
 
-    /// Distance of `x` from the allowed range, 0 inside.
+    /// The value or a limit is not a number: nothing shows that the part works (LoHuWiKa#318).
+    fn is_undefined(&self, x: f64) -> bool {
+        x.is_nan() || self.min.is_some_and(f64::is_nan) || self.max.is_some_and(f64::is_nan)
+    }
+
+    /// Distance of `x` from the allowed range, 0 inside. Without a number it is infinite.
     fn beyond(&self, x: f64) -> f64 {
+        if self.is_undefined(x) {
+            return f64::INFINITY;
+        }
         let above = |over: f64, limit: f64| {
             let rounding = match (limit == 0.0, self.unit.as_str()) {
                 (false, _) => limit.abs() * ROUNDING,
@@ -77,6 +85,20 @@ impl PartLimit {
             (_, max) => max.unwrap_or(0.0),
         }
     }
+
+    /// The limit that a violation with the worst value `x` names, and whether it is the lowest
+    /// allowed value. Without a number: the limit that is none, else the highest.
+    fn violated(&self, x: f64) -> (f64, bool) {
+        if !self.is_undefined(x) {
+            let limit = self.side(x);
+            return (limit, x < limit);
+        }
+        match (self.min, self.max) {
+            (Some(min), None) => (min, true),
+            (Some(min), Some(max)) if min.is_nan() && !max.is_nan() => (min, true),
+            (_, max) => (max.unwrap_or(0.0), false),
+        }
+    }
 }
 
 /// A limit that the run violated.
@@ -92,11 +114,11 @@ pub struct LimitViolation {
     pub name: String,
     /// Unit of `worst` and `limit`.
     pub unit: String,
-    /// Value furthest outside.
+    /// Value furthest outside. NaN: the value was not a number.
     pub worst: f64,
     /// Time of `worst` in s.
     pub worst_at: f64,
-    /// The limit that `worst` violates.
+    /// The limit that `worst` violates. NaN: the limit is not a number.
     pub limit: f64,
     /// `limit` is the lowest allowed value, not the highest.
     pub below: bool,
@@ -260,12 +282,16 @@ impl Quick {
 /// Value furthest outside: distance, value, time.
 type Worst = (f64, f64, f64);
 
+/// Place in [`Stretch::sides`] of a value or limit that is not a number.
+const UNDEFINED: usize = 2;
+
 /// One uninterrupted time outside.
 #[derive(Debug, Clone, Copy)]
 struct Stretch {
     start: f64,
-    /// First time below the lowest and above the highest value (LoHuWiKa#277).
-    sides: [Option<f64>; 2],
+    /// First time below the lowest value, above the highest (LoHuWiKa#277) and
+    /// [without a number](UNDEFINED).
+    sides: [Option<f64>; 3],
     worst: Worst,
 }
 
@@ -273,7 +299,7 @@ struct Stretch {
 struct State {
     now: Option<Stretch>,
     /// As [`Stretch::sides`], of the times that count.
-    first: [Option<f64>; 2],
+    first: [Option<f64>; 3],
     worst: Option<Worst>,
     outside: f64,
 }
@@ -320,7 +346,11 @@ impl Watch<'_> {
         let x = self.value.value(row);
         let distance = l.beyond(x);
         // Time at which the value crosses the limit between the two rows.
+        // Without a number there is no line: the time of this row.
         let crossing = |before: &[f64], outside: f64, x0: f64| {
+            if l.is_undefined(x) || l.is_undefined(x0) {
+                return t;
+            }
             let share = ((l.side(outside) - x0) / (x - x0)).clamp(0.0, 1.0);
             before[0] + share * (t - before[0])
         };
@@ -331,7 +361,11 @@ impl Watch<'_> {
                 Some(b) => crossing(b, x, self.value.value(b)),
                 None => t,
             };
-            let side = usize::from(x >= l.side(x));
+            let side = if l.is_undefined(x) {
+                UNDEFINED
+            } else {
+                usize::from(x >= l.side(x))
+            };
             if let Some(now) = &mut s.now {
                 if distance > now.worst.0 {
                     now.worst = worst;
@@ -340,7 +374,7 @@ impl Watch<'_> {
                 now.sides[side].get_or_insert_with(start);
             } else {
                 let start = start();
-                let mut sides = [None; 2];
+                let mut sides = [None; 3];
                 sides[side] = Some(start);
                 s.now = Some(Stretch {
                     start,
@@ -488,18 +522,24 @@ impl<'a> LimitCheck<'a> {
             let Some((_, worst, worst_at)) = s.worst else {
                 continue;
             };
-            let limit = l.side(worst);
-            let first = s.first[usize::from(worst >= limit)].unwrap_or(worst_at);
+            let (limit, below) = l.violated(worst);
+            let side = if l.is_undefined(worst) {
+                UNDEFINED
+            } else {
+                usize::from(!below)
+            };
+            let first = s.first[side].unwrap_or(worst_at);
             found.push(LimitViolation {
                 instance: l.instance.clone(),
                 part: l.part.clone(),
                 effect: l.effect.clone(),
                 name: l.name.clone(),
                 unit: l.unit.clone(),
-                worst,
+                // The sign of a NaN depends on the processor: never `-nan`.
+                worst: if worst.is_nan() { f64::NAN } else { worst },
                 worst_at,
                 limit,
-                below: worst < limit,
+                below,
                 first,
                 outside: s.outside,
                 message: l.message.clone(),

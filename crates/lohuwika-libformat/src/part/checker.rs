@@ -85,6 +85,8 @@ pub(crate) struct PartChecker<'a> {
     pub(crate) internal_nodes: BTreeSet<String>,
     /// Elements, outputs and branches.
     pub(crate) components: BTreeSet<String>,
+    /// Elements that are other parts: `I()` does not take them.
+    pub(crate) nested: BTreeSet<String>,
     pub(crate) branch_mode: BTreeMap<String, String>,
     pub(crate) branch_unit: BTreeMap<String, String>,
     pub(crate) curves: BTreeSet<String>,
@@ -98,6 +100,89 @@ pub(crate) struct PartChecker<'a> {
     /// The file has `format_version = "0.1"`.
     pub(crate) old_format: bool,
     pub(crate) test_count: usize,
+}
+
+/// Hint of E0033 for a number that is not finite.
+const FINITE: &str = "`nan`, `inf` and numbers above 1.7e308 are not allowed";
+
+/// Error in a quantity string.
+pub(crate) struct QuantityProblem {
+    code: &'static str,
+    msg: String,
+    hint: String,
+    /// Offset in the string and length, when only a part of it is wrong.
+    part: Option<(usize, usize)>,
+}
+
+impl QuantityProblem {
+    /// Reports the problem of the value at `loc` with the length `len`.
+    pub(crate) fn report(self, diags: &mut Diagnostics, mut loc: Loc, len: usize) {
+        let (offset, len) = self.part.unwrap_or((0, len));
+        loc.col += offset;
+        diags.report(self.code, loc, self.msg, self.hint, len);
+    }
+}
+
+/// Number of the quantity string `text` for `key`, which is in `unit` (`*`: any).
+pub(crate) fn quantity(
+    text: &str,
+    key: &str,
+    unit: &str,
+    allow_expr: bool,
+    where_: &str,
+) -> Result<f64, QuantityProblem> {
+    let problem = |code, msg, hint| QuantityProblem {
+        code,
+        msg,
+        hint,
+        part: None,
+    };
+    let q = parse_quantity(text);
+    match q.kind() {
+        QuantityError::Malformed => {
+            let suffix = if allow_expr {
+                ", or an expression in braces such as \"{2 * r}\""
+            } else {
+                ""
+            };
+            return Err(problem(
+                "E0032",
+                format!("`{text}` is not a valid quantity"),
+                format!("write a number with optional SI prefix and unit, e.g. \"4.7 kOhm\" or \"100 mA\"{suffix}"),
+            ));
+        }
+        QuantityError::UnknownUnit => {
+            let sug = suggest(&q.bad_unit, &known_units());
+            let hint = if !sug.is_empty() {
+                format!("did you mean `{sug}`?")
+            } else if !unit.is_empty() && unit != "*" {
+                format!("the unit of `{key}` is `{unit}`")
+            } else {
+                "see the unit list in SPEC.md section 5.3".to_string()
+            };
+            let msg = format!("unknown unit `{}` in `{text}`", q.bad_unit);
+            return Err(QuantityProblem {
+                part: Some((q.bad_offset, q.bad_unit.len())),
+                ..problem("E0030", msg, hint)
+            });
+        }
+        QuantityError::None => {}
+    }
+    let found = &q.q.unit;
+    if !found.is_empty() && unit != "*" && found != unit {
+        let expected = if unit.is_empty() { "1" } else { unit };
+        let mut hint = format!("`{key}` is in `{expected}`");
+        if unit == "Ohm" && found == "m" {
+            hint += "; for milliohm write \"mOhm\"";
+        }
+        let msg = format!("`{text}` is in `{found}`, but `{key}` in {where_} expects `{expected}`");
+        return Err(problem("E0031", msg, hint));
+    }
+    if !q.q.value.is_finite() {
+        let msg = format!("`{key}` in {where_} is not a finite number");
+        return Err(problem("E0033", msg, FINITE.to_string()));
+    }
+    Ok(q.q.value)
 }
 
 impl<'a> PartChecker<'a> {
@@ -119,6 +204,7 @@ impl<'a> PartChecker<'a> {
             pin_set: BTreeSet::new(),
             internal_nodes: BTreeSet::new(),
             components: BTreeSet::new(),
+            nested: BTreeSet::new(),
             branch_mode: BTreeMap::new(),
             branch_unit: BTreeMap::new(),
             curves: BTreeSet::new(),
@@ -660,74 +746,17 @@ impl<'a> PartChecker<'a> {
             self.add_expr(n, &inner, open + 1, kind, format!("`{key}` in {where_}"));
             return v;
         }
-        let q = parse_quantity(text);
-        match q.kind() {
-            QuantityError::Malformed => {
-                let suffix = if allow_expr {
-                    ", or an expression in braces such as \"{2 * r}\""
-                } else {
-                    ""
-                };
+        match quantity(text, key, unit, allow_expr, where_) {
+            Ok(num) => {
+                v.ok = true;
+                v.num = num;
+            }
+            Err(p) => {
                 let loc = self.ctx.at(n);
                 let len = self.ctx.value_len(n);
-                self.ctx.report(
-                    "E0032",
-                    loc,
-                    format!("`{text}` is not a valid quantity"),
-                    format!("write a number with optional SI prefix and unit, e.g. \"4.7 kOhm\" or \"100 mA\"{suffix}"),
-                    len,
-                );
-                return v;
+                p.report(self.ctx.diags, loc, len);
             }
-            QuantityError::UnknownUnit => {
-                let mut loc = self.ctx.at(n);
-                loc.col += q.bad_offset;
-                let sug = suggest(&q.bad_unit, &known_units());
-                let hint = if !sug.is_empty() {
-                    format!("did you mean `{sug}`?")
-                } else if !unit.is_empty() && unit != "*" {
-                    format!("the unit of `{key}` is `{unit}`")
-                } else {
-                    "see the unit list in SPEC.md section 5.3".to_string()
-                };
-                let len = q.bad_unit.len();
-                self.ctx.report(
-                    "E0030",
-                    loc,
-                    format!("unknown unit `{}` in `{text}`", q.bad_unit),
-                    hint,
-                    len,
-                );
-                return v;
-            }
-            QuantityError::None => {}
         }
-        if !q.q.unit.is_empty() && unit != "*" && q.q.unit != unit {
-            let expected = if unit.is_empty() { "1" } else { unit };
-            let mut hint = format!("`{key}` is in `{expected}`");
-            if unit == "Ohm" && q.q.unit == "m" {
-                hint += "; for milliohm write \"mOhm\"";
-            }
-            let loc = self.ctx.at(n);
-            let len = self.ctx.value_len(n);
-            self.ctx.report(
-                "E0031",
-                loc,
-                format!(
-                    "`{text}` is in `{}`, but `{key}` in {where_} expects `{expected}`",
-                    q.q.unit
-                ),
-                hint,
-                len,
-            );
-            return v;
-        }
-        if !q.q.value.is_finite() {
-            self.not_finite(n, key, where_);
-            return v;
-        }
-        v.ok = true;
-        v.num = q.q.value;
         v
     }
 
@@ -750,7 +779,7 @@ impl<'a> PartChecker<'a> {
             "E0033",
             loc,
             format!("`{key}` in {where_} is not a finite number"),
-            "`nan`, `inf` and numbers above 1.7e308 are not allowed",
+            FINITE,
             len,
         );
     }

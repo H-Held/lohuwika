@@ -80,8 +80,13 @@ takes such a word for the keyword: rename the net there. Names that only start w
 | `.param a 5` | `.param a=5` |
 | `.lib file` | `.include "file"`; the path counts from the folder of the netlist |
 
+`.ac dec|oct|lin` stays, also `.meas ac` with the functions and signals of
+[`.meas ac`](ac-analysis.md#meas-ac) when the sheet has such a line. `lohuwika run` takes only one of `.tran`, `.dc`
+and `.ac`: leave one active in the schematic. `mag(...)`, `db(...)` and `ph(...)` of LTspice are not translated: write
+`mag_db(...)` and `phase_deg(...)`.
+
 A line LoHuWiKa does not run stays as `* not supported by lohuwika: <line>` and is a warning: for example
-`.four`, `.ac`, `.func`, `K` elements, `.step temp`, `startup` in `.tran`, plot options. Syntax of measurements:
+`.four`, `.ac list`, `.tf`, `.func`, `K` elements, `.step temp`, `startup` in `.tran`, plot options. Syntax of measurements:
 [measurements.md](measurements.md).
 
 ## Included files

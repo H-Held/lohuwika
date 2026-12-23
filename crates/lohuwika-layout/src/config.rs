@@ -797,7 +797,7 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
                     }
                     let line = g.span.start.line;
                     cfg.groups.push(Group {
-                        name: req_str(&path, g, "name", line)?,
+                        name: group_name(&path, g, &cfg.groups)?,
                         members: str_list(&path, g, "members")?,
                         line,
                     });
@@ -1065,6 +1065,33 @@ fn req_str(path: &Path, t: &Table, key: &str, line: usize) -> Result<String, Lay
             }),
         None => Err(invalid(path, line, &format!("'{key}' missing"))),
     }
+}
+
+/// Name of a `[[group]]`. It is part of the file name of a baseline (LoHuWiKa#306). The rules of all
+/// systems count everywhere, so that a config works on each of them.
+fn group_name(path: &Path, t: &Table, before: &[Group]) -> Result<String, LayoutError> {
+    let line = t.span.start.line;
+    let name = req_str(path, t, "name", line)?;
+    let line = t.get("name").map_or(line, |n| n.span.start.line);
+    let refused = |c: char| c.is_control() || "/\\:*?\"<>|".contains(c);
+    if name.contains("..") || name.contains(refused) {
+        let what = format!(
+            "group name {name:?} cannot be part of a file name (not allowed: .. / \\ : * ? \" < > | \
+             and control characters)"
+        );
+        return Err(invalid(path, line, &what));
+    }
+    let lower = name.to_lowercase();
+    // The same name twice has its own message.
+    let mut others = before.iter().filter(|g| g.name != name);
+    if let Some(g) = others.find(|g| g.name.to_lowercase() == lower) {
+        let what = format!(
+            "group names '{}' and '{name}' differ only in case; their baselines would share one file",
+            g.name
+        );
+        return Err(invalid(path, line, &what));
+    }
+    Ok(name)
 }
 
 /// As [`req_str`], `None` without the key.

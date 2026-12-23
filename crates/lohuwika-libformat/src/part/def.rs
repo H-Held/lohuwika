@@ -185,6 +185,8 @@ pub struct ElementDef {
     pub nodes: NodeList,
     /// Element or instance parameters, in file order.
     pub params: Vec<(String, RawValue)>,
+    /// The strings in `params` as written: a word such as `10k` is a quantity too.
+    pub texts: Vec<(String, String)>,
     /// Feature the element belongs to.
     pub feature: Option<String>,
     /// `when_disabled = "short"`.
@@ -1117,6 +1119,7 @@ fn model(t: &Table) -> Option<ModelDef> {
             },
             nodes: NodeList::Ordered(words(t.get("nodes"))),
             params: raw_params(t),
+            texts: Vec::new(),
             feature: None,
             short: false,
             pos: t.span.start,
@@ -1261,6 +1264,9 @@ fn element(t: &Table) -> ElementDef {
         kind,
         nodes,
         params: raw_params(t),
+        texts: entries(t, "params")
+            .filter_map(|(k, n)| Some((k.to_owned(), n.as_str()?.to_owned())))
+            .collect(),
         feature: word(t, "feature"),
         short: text(t, "when_disabled") == "short",
         pos: t.span.start,

@@ -147,7 +147,8 @@ time,v(in),v(out),i(v1)
   `.probe i(<instance>.<pin>)`, `.op`, `.dc` ([docs/api/dc-sweep.md](../docs/api/dc-sweep.md)),
   `.ac` ([docs/api/ac-analysis.md](../docs/api/ac-analysis.md)), `.loop`
   ([docs/api/loop-gain.md](../docs/api/loop-gain.md)), `.noise`
-  ([docs/api/noise-analysis.md](../docs/api/noise-analysis.md)), `.temp`
+  ([docs/api/noise-analysis.md](../docs/api/noise-analysis.md)), `.pz`
+  ([docs/api/pole-zero.md](../docs/api/pole-zero.md)), `.temp`
   ([docs/api/temperature.md](../docs/api/temperature.md)), `.end`; measurements `.meas tran` and limits `.check`
   ([docs/api/measurements.md](../docs/api/measurements.md)).
 - Without `uic` a DC operating point is computed first; with `uic` the transient starts

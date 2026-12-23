@@ -65,7 +65,8 @@ Default: the cores the process may use. The output is byte for byte the same for
 
 Not with `.step`: `--cosim`, `--power`, `--reuse`, `--cache`, `--digits`, `--op-out`,
 `--report`, `--thin` (exit 2, `lohuwika: error: <option> cannot be used with
-.step`). A project file with `cache = true` is ignored for steps.
+.step`). [`lohuwika test`](test.md#errors) refuses a netlist with `.step`: status `error`,
+exit 1. A project file with `cache = true` is ignored for steps.
 
 `--record on-fail` keeps only the rows of steps with a failed check
 ([table-file.md](table-file.md#only-failed-runs)).
@@ -86,6 +87,10 @@ result so far. With `--max-ram` the first step runs alone and gives it; with `au
 estimates it after 5 % of its time. `--record on-fail` and `pre-post`: the rows a run holds until its
 checks are known count too, also when it passes (LoHuWiKa#267). One result larger than `--max-ram`: one step at a time, rows
 above the budget go to the temporary file, `notice: --jobs 1 because of --max-ram`.
+
+The budget covers the results. The program and the text on its way to the output need more: about
+10 MiB for a small netlist on 8 cores. With several jobs on Linux (glibc), the memory of a written
+result above 1 MiB goes back to the system at once (LoHuWiKa#305).
 
 ## One file per run: `-o <dir>/`
 

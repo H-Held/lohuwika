@@ -68,6 +68,10 @@ pub fn import(file: &Path, symbols: &[PathBuf]) -> Result<Imported> {
     for (part, nets) in parts.iter().zip(&nets) {
         element::write(part, nets, &mut out);
     }
+    out.ac = sheet
+        .directives
+        .iter()
+        .any(|(text, _)| directive::is_ac(text));
     for (text, _) in &sheet.directives {
         directive::write(text, &mut out);
     }
@@ -91,6 +95,8 @@ pub(crate) struct Netlist {
     elements: Vec<String>,
     directives: Vec<String>,
     warnings: Vec<String>,
+    /// The sheet has an `.ac` line that `lohuwika run` reads.
+    ac: bool,
 }
 
 impl Netlist {

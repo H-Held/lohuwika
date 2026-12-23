@@ -254,3 +254,75 @@ fn help_and_docs_name_the_folder_and_the_records() {
         assert_eq!(support::broken_links(&text, &base), Vec::<String>::new());
     }
 }
+
+/// LoHuWiKa#305: the memory of written results is not kept by the threads that made them.
+mod speed_medium {
+    use super::*;
+
+    /// 16 results of more than 9 MB each.
+    const STEPS: &str =
+        ".tran 1u 300m 0 1u\n.step param r list 1k 2k 3k 4k 5k 6k 7k 8k 9k 10k 11k 12k 13k 14k 15k 16k\n";
+
+    /// R2: a budget for one result; the runs take turns on 4 threads. Without the fix the
+    /// peak is 42 MiB to 54 MiB.
+    #[test]
+    fn written_results_leave_the_memory() {
+        let mut s = Scratch::new();
+        let net = s.write("big.cir", &rc(STEPS));
+        // `Scratch` removes the files it has written.
+        let out = s.write("out.csv", "");
+        let args = ["--jobs", "4", "--max-ram", "10.5M", "--timing"];
+        let (code, _, err) = binary(ROOT, &[&["run", &net, "-o", &out], &args[..]].concat());
+        assert_eq!(code, 0, "{err}");
+        assert!(!err.contains("notice"), "{err}");
+        let all = records(&err);
+        let sum = all.last().expect("sum");
+        assert!(sum["samples"].as_u64() > Some(4_800_000), "{sum}");
+        if let Some(peak) = sum["peak_rss_bytes"].as_u64() {
+            // As in C1: budget + 10 %, and at most 20 MiB for the program and its buffers.
+            assert!(peak * 100 <= (1155 + 2000) << 20, "{peak}");
+        }
+    }
+
+    /// C2: nobody reads the output. A budget for all results exceeds the limit of C1, a
+    /// budget for 4 does not.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn waiting_results_stay_in_the_budget() {
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        let mut s = Scratch::new();
+        let net = s.write("big.cir", &rc(STEPS));
+        // Peak memory in bytes once it is above `limit`, or when it has not grown for 5 s.
+        let peak = |ram: &str, limit: u64| {
+            let mut child = Command::new(env!("CARGO_BIN_EXE_lohuwika"))
+                .args(["run", &net, "--jobs", "8", "--max-ram", ram])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("run lohuwika binary");
+            let status = format!("/proc/{}/status", child.id());
+            let (mut top, mut since) = (0, Instant::now());
+            while top <= limit && since.elapsed() < Duration::from_secs(5) {
+                std::thread::sleep(Duration::from_millis(20));
+                let text = std::fs::read_to_string(&status).expect("status");
+                let line = text.lines().find(|l| l.starts_with("VmHWM:"));
+                let kib = line.and_then(|l| l.split_whitespace().nth(1)?.parse().ok());
+                let now = kib.unwrap_or(0_u64) * 1024;
+                if now > top {
+                    (top, since) = (now, Instant::now());
+                }
+            }
+            child.kill().expect("kill");
+            child.wait().expect("end");
+            top
+        };
+        let limit = 64 << 20;
+        let all = peak("400M", limit);
+        assert!(all > limit, "{all}");
+        let four = peak("40M", limit);
+        // At least 3 results are there: the budget is used.
+        assert!(four > 30 << 20 && four <= limit, "{four}");
+    }
+}

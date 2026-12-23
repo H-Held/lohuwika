@@ -131,9 +131,11 @@ impl<'a> Table<'a> {
             }
         }
         push_g(&mut line, hz, DIGITS);
-        // Column 0 of a solver row is the time.
-        for &k in self.kept.columns.iter().filter(|&&k| k > 0) {
-            for v in self.what.format.values(x[k - 1]) {
+        // The first column is the frequency. Solver column 0, the time, stands for a net that a
+        // part shorts to ground: its signal is 0 (LoHuWiKa#311).
+        for &k in self.kept.columns.iter().skip(1) {
+            let z = k.checked_sub(1).map_or(Complex::ZERO, |k| x[k]);
+            for v in self.what.format.values(z) {
                 line.push(',');
                 // No negative zero.
                 push_g(&mut line, v + 0.0, DIGITS);

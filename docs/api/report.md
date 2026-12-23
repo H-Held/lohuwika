@@ -69,7 +69,7 @@ Schema: [report.schema.json](report.schema.json) (JSON Schema 2020-12).
 | `errors` | `{code, message}`: E1001 when checks failed, the netlist errors, or the simulation error |
 | `mode`, `fast_level_asked`, `fast_level` | only in fast mode ([fast-mode.md](fast-mode.md)): `"fast"`, the level asked for (1 to 3) and the level of the result (lower after a Newton failure, `null` when the run went back to the normal mode) |
 | `power_states` | only with library parts that have power states ([power.md](power.md)): one entry per part, domain and state with `part`, `domain`, `state`, `time_s` (s), `energy_j` (J, from the supply pins into this domain) |
-| `limits` | only with library parts that [declare limits](ratings.md#limits-a-part-declares) and without `--ratings off`: one entry per violated limit, sorted by first time; `[]` without a violation; absent for `.step`, `--mc` and `--wc`. `instance`, `part` (id), `effect` (`damage` or `malfunction`), `name`, `unit`, `worst` (value furthest outside) at the time `worst_at`, `limit` that it violates, `side` of it (`min` or `max`), `first` (s, start of the first violation), `outside` (s, total time), `message` (text of the part or `null`) |
+| `limits` | only with library parts that [declare limits](ratings.md#limits-a-part-declares) and without `--ratings off`: one entry per violated limit, sorted by first time; `[]` without a violation; absent for `.step`, `--mc` and `--wc`. `instance`, `part` (id), `effect` (`damage` or `malfunction`), `name`, `unit`, `worst` (value furthest outside) at the time `worst_at`, `limit` that it violates, `side` of it (`min` or `max`), `worst` and `limit` are `null` when they are [not a number](ratings.md#limits-a-part-declares) or infinite, `first` (s, start of the first violation), `outside` (s, total time), `message` (text of the part or `null`) |
 | `comm_overrides` | only with `[[comm_tolerance]]` in the project file ([comm-tolerance.md](comm-tolerance.md#own-limits)): `protocol`, `mode`, `unit` (`%` or `Hz`), `old` (`null` when not known), `new`, `reason` |
 
 Keys are sorted by name. Numbers are JSON numbers with full precision.
@@ -169,6 +169,7 @@ lohuwika run buck.cir -o buck.csv --report html buck.html --report-signals "v(ou
 | E1041 to E1043 | DC sweep ([dc-sweep.md](dc-sweep.md)) | 1 |
 | E1160 to E1162 | small-signal analysis ([ac-analysis.md](ac-analysis.md)) | 1 |
 | E1170, E1171 | noise analysis ([noise-analysis.md](noise-analysis.md)) | 1 |
+| E1180 to E1184 | pole-zero analysis ([pole-zero.md](pole-zero.md)) | 1 |
 
 Errors with their own code (E1000, E1002 to E1004) keep it in the report.
 

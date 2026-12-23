@@ -122,10 +122,12 @@ When two libraries define the same part id:
 1. If the later library has an `[[overrides]]` entry for that `id` whose
    `library` names the earlier library, the later part replaces the earlier
    one. This is how a company library replaces a generic part.
-2. Otherwise, if both part files have identical content (after normalising
-   line endings), the part is kept once and a warning is given [W0124].
+2. Otherwise, if both part files and all their data files have identical
+   content (after normalising line endings), the part is kept once and a
+   warning is given [W0124].
 3. Otherwise the merge fails with a conflict [E0123]. The message names both
-   files and both part versions. Fix it by adding an override, by renaming
+   files and both part versions, and the data files that differ when the part
+   files are identical. Fix it by adding an override, by renaming
    one part, or by removing one of them.
 
 An `[[overrides]]` entry whose `id` is not defined by the named library is an
@@ -135,11 +137,11 @@ error [E0125]: it would hide a typo.
 `library.toml` (name `merged`, version `0.0.0`, its `parts` list naming every
 kept part file) and a copy of every kept part file and the data files it
 uses, below a directory per source library (`out/<library-name>/...`). Part
-files are copied byte for byte. A part file keeps its path inside its library.
+files and data files are copied byte for byte. A part file keeps its path inside its library.
 A part file from outside of the library directory, or one whose name differs
 from another only in case, goes to `out/<library-name>/external/<part id>/`.
 Nothing is written outside of `out/`, and a file there is replaced only with
-`--force`. The option `--on-conflict=error|first|last`
+`--force`, but never a file of a source library. The option `--on-conflict=error|first|last`
 changes rule 3 for one run (`error` is the default).
 
 The merged library has no `[[overrides]]`; the record of what was replaced is
@@ -418,6 +420,7 @@ message = "input too low"        # optional, text for the user
   series with the pin.
 - `min` and `max` are quantities or expressions of parameters. At least one is needed
   [E1471], and `min` must not be above `max` [E1472]. A value at the limit is allowed.
+- A `value`, `min` or `max` that is not a number (`sqrt(-1)`) is a violation while `when` is true.
 - A bound that names a parameter of a disabled feature does not apply.
 - `min_time`: a violation counts only when it lasts longer without a break. At an operating
   point (`.op`) it counts at once, because that state lasts.
@@ -567,7 +570,8 @@ temperature dependence), `parasitics` (package capacitance and inductance),
 - A disabled two-terminal element is removed (`when_disabled = "open"`,
   default) or replaced by a connection between its nodes
   (`when_disabled = "short"`, for series parasitics such as ESR) [E0042 if
-  the element has not exactly two nodes].
+  the element has not exactly two nodes]. The same holds for an element with `part`, with `nodes` as
+  an array or as a table.
 - References to undefined features are errors [E0060]. `requires` must not
   form a cycle [E0061]. Enabling a feature enables everything it requires.
 
@@ -636,7 +640,7 @@ Used by `subcircuit`, `behavioral` and `load`:
 | `type` | string | a primitive element letter from 9.2 (exclusive with `part`) [E0072] |
 | `part` | string | id of another library part (exclusive with `type`) [E0073] |
 | `nodes` | array or table | array: nodes in element/pin order; table (only with `part`): pin name to node |
-| `params` | table | element parameters (with `type`) or instance parameters (with `part`) [E0070, E0075] |
+| `params` | table | element parameters (with `type`) or instance parameters (with `part`) [E0070, E0075]. The value has the type and unit of the parameter [E0006, E0031]: `true` and `false` only for a boolean parameter, a word without braces for a `string` or `enum` parameter. The word of an `enum` is one of its `choices`, case does not count [E0007]. A fixed number lies within `min` and `max` [E0033] |
 | `features` | table | only with `part`: feature switches of the instance, `{ thermal = true }` [E0060] |
 | `polarity` | string | for `Q` and `M` |
 | `source` | string | for `B`: `voltage` or `current` |
@@ -962,7 +966,8 @@ duty,current,speed
   When a curve uses another column as `x`, that column must be strictly
   increasing too.
 - At least two data rows.
-- Any other format problem is [E0091], with line and column.
+- Any other format problem is [E0091], with line and column. A byte that is not
+  UTF-8 is one too, also in a comment.
 
 ### 13.4 Inductor data (`[inductor]`)
 
@@ -1043,7 +1048,7 @@ count = 4
 
 | Table | Key | Type | Meaning |
 |---|---|---|---|
-| `power` | `nodes` | 2 pin names, required | current flows from the first pin into the part and out of the second [E0040, E0042]. The table is required with one of the others [E0005] |
+| `power` | `nodes` | 2 different pin names, required | current flows from the first pin into the part and out of the second [E0040, E0042]. The table is required with one of the others [E0005] |
 | `power_states` | `domain`, `state` | string, required | names of the protocol message `power`, 1 to 32 bytes [E0012]; each pair once [E0013] |
 | | `current_a` | quantity `A`, required | supply current of this domain, not negative [E0033] |
 | | `clock_scaling_a_per_mhz` | number | extra current per MHz of clock, not negative, default 0 |
@@ -1072,7 +1077,7 @@ structure; the engine will run them in CI (roadmap stage 2 and 5).
 name = "forward_voltage"            # required, ^[a-z][a-z0-9_]*$
 description = "Datasheet table 3"   # optional
 analysis = "op"                     # op, dc, tran
-params = { i_s = "1 nA" }           # instance parameter overrides [E0075, E0050]
+params = { i_s = "1 nA" }           # instance parameter overrides [E0075, E0050], inside of min/max [E0033]
 features = { thermal = false }      # instance feature switches [E0060]
 
 [[tests.stimulus]]
@@ -1096,7 +1101,8 @@ abs_tol = "0.1 V"
 
 - `analysis = "tran"` requires `stop` (value in s); `step` (maximum step) is
   optional. `analysis = "dc"` requires `sweep = { stimulus = "v1", from = 0,
-  to = 5, step = 0.1 }`, where `stimulus` names a stimulus [E0113].
+  to = 5, step = 0.1 }`, where `stimulus` names a stimulus [E0113]. A sweep goes upwards: `step` is positive
+  [E0033], `from` is not above `to`, and there are at most 100000 steps [E0206].
 - Stimulus waveforms and their keys:
   `dc`: `value`;
   `pulse`: `v1`, `v2`, `delay`, `rise`, `fall`, `width`, `period`;
@@ -1105,9 +1111,11 @@ abs_tol = "0.1 V"
 - Stimulus and test element nodes are pin names of the part, names of other
   test bench nodes (any `^[A-Za-z0-9_]+$` name used by `tests.elements`), or
   `0`. A pin not connected by any stimulus or test element is left open.
+- `expect` has at least one entry [E0005].
 - An expectation has a `probe` expression (with `V()` and `I()`), and either
   `value` with optional `at` (time for `tran`, sweep value for `dc`), or
-  `min`/`max` (range check over the whole analysis), or `file` and `column`
+  `min`/`max` (range check over the whole analysis, `min` not above `max`
+  [E0034]), or `file` and `column`
   (reference waveform CSV, x column = time or sweep value).
   Tolerance: `abs_tol` and/or `rel_tol` [E0111] (not needed for `min`/`max`).
   For a reference waveform both the value and the time axis are compared
@@ -1122,7 +1130,11 @@ abs_tol = "0.1 V"
   name. It is converted to s, V or A. A data file (13.3) has no such check: its first column is taken as
   a number in s, V or A.
 - `at` must lie inside the analysis range: `0 ≤ at ≤ stop` for `tran`,
-  between `from` and `to` for `dc` [E0112].
+  between `from` and the last point of the sweep for `dc` [E0112]. The last point is
+  below `to` when `step` does not fit: 0.9 for 0 to 1 in steps of 0.3.
+- Units [E0031]: `value`, `min`, `max` and `abs_tol` are in V for a probe that is a single `V(...)`,
+  in A for a single `I(...)`; other probes have no known unit, so every unit is accepted. `at` is in s
+  for `tran`, for `dc` in the unit of the swept source.
 
 ## 15. Expressions
 
@@ -1167,7 +1179,7 @@ it is a common mistake. Write `1meg` or `1e6`.
 | `limit(x, lo, hi)` | 3 | clamps x |
 | `if(c, a, b)` | 3 | same as `c ? a : b` |
 | `V(n)`, `V(n1, n2)` | node names | node voltage against ground, or difference |
-| `I(x)` | pin or element name | current into pin `x` of this part, or through element `x` (voltage sources, inductors, `B` voltage sources, outputs with `source = "voltage"`) |
+| `I(x)` | pin or element name | current into pin `x` of this part, or through element `x` (voltage sources, inductors, `B` voltage sources, outputs with `source = "voltage"`). Not for an element with `part` [E0040] |
 | `rising(x)`, `falling(x)` | input name | state machines, `on` only: edge events |
 | `in_state(s)` | state name | state machines: 1 while in state `s` |
 | curve name | 1 | value of the curve at x |
@@ -1267,6 +1279,11 @@ XC12 VCC GND generic_capacitor capacitance=10u +esr
 - 0.2 (2026-12-23): section 13.4 says which elements `coupling` couples (LoHuWiKa#287). No new key. A
   `coupled` part without exactly two `L` elements is now [E1371]; before, its coupling was ignored.
 - 0.2 (2026-12-23): optional `[reference_layout]` (section 6.4, LoHuWiKa#101). Additive.
+- 0.2 (2026-12-23): two parts are identical only when their data files are too, else [E0123] (section 3). A data
+  file that is not UTF-8 is [E0091], also in a comment (sections 13.3, 19; LoHuWiKa#315). No new key.
+- 0.2 (2026-12-23): tests that could only fail or checked nothing are errors (section 14, LoHuWiKa#319): wrong units
+  in `[[tests.expect]]`, an empty `expect`, `min` above `max`, a sweep without points or with more than 100000, `at` behind the last point
+  of a sweep, `params` outside of the limits. No new key.
 
 ## 19. Measurement files
 
@@ -1279,8 +1296,8 @@ time[ms],speed[rpm],current[mA]
 12.5,600,220
 ```
 
-- UTF-8, comma as separator, point as decimal sign. Lines that start with `#` and empty lines are
-  skipped. The first other line is the header. Rows are counted from 1 after it.
+- UTF-8, else [E0091] in the check of a library; comma as separator, point as decimal sign. Lines that
+  start with `#` and empty lines are skipped. The first other line is the header. Rows are counted from 1 after it.
 - Every header cell is `name[unit]`. The first column is `time[s]`, `time[ms]` or `time[us]`; only in a
   test with `analysis = "dc"` (14) it is the swept value. Names are unique, upper and lower case are the
   same.

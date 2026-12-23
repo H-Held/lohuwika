@@ -40,7 +40,8 @@ use crate::netlist::SourceLoc;
 const DUT: &str = "dut";
 /// Resistance to ground that gives an open part of the bench a potential.
 const OPEN_OHMS: f64 = 1e12;
-/// Largest number of points of a `dc` sweep.
+/// Largest number of steps of a `dc` sweep. The check in lohuwika-libformat (`part/bench.rs`) has the
+/// same limit; the test at the end of this file compares both.
 const MAX_SWEEP: f64 = 100_000.0;
 
 /// Outcome of one reference test or part.
@@ -105,6 +106,23 @@ fn part_tests(library: &PartLibrary, file: &PartFile) -> Vec<TestResult> {
         }
     };
     def.tests.iter().map(|t| line(&t.name, run(t))).collect()
+}
+
+/// Number of steps of a `dc` sweep, or why it cannot run.
+fn sweep_steps(from: f64, to: f64, step: f64) -> Result<usize, String> {
+    let steps = (to - from) / step;
+    if !(0.0..=MAX_SWEEP).contains(&steps) {
+        return Err(format!(
+            "sweep from {} to {} with step {} has no points or more than {MAX_SWEEP}",
+            fmt_g(from),
+            fmt_g(to),
+            fmt_g(step)
+        ));
+    }
+    // The range check above keeps this in range; 1e-9 catches 0.1 + 0.2 steps.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let n = (steps + 1e-9).floor() as usize;
+    Ok(n)
 }
 
 /// Values over the analysis axis (time, sweep value, or one point).
@@ -268,18 +286,7 @@ impl<'a> Bench<'a> {
                 to,
                 step,
             } => {
-                let steps = (to - from) / step;
-                if !(0.0..=MAX_SWEEP).contains(&steps) {
-                    return Err(self.broken(&format!(
-                        "sweep from {} to {} with step {} has no points or more than {MAX_SWEEP}",
-                        fmt_g(*from),
-                        fmt_g(*to),
-                        fmt_g(*step)
-                    )));
-                }
-                // The range check above keeps this in range; 1e-9 catches 0.1 + 0.2 steps.
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let n = (steps + 1e-9).floor() as usize;
+                let n = sweep_steps(*from, *to, *step).map_err(|why| self.broken(&why))?;
                 for k in 0..=n {
                     let v = from + k as f64 * step;
                     x.push(v);
@@ -707,5 +714,98 @@ fn waveform(w: &StimulusWave, swept: Option<f64>) -> Waveform {
                 .collect(),
             ..Waveform::default()
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PART: &str = r#"format_version = "0.1"
+[part]
+id = "generic_sweep"
+name = "Resistor"
+version = "0.1.0"
+category = "test"
+description = "Test."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+[part.source]
+kind = "estimate"
+title = "Made for a test"
+[[pins]]
+name = "p"
+role = "analog"
+[[pins]]
+name = "n"
+role = "analog"
+[model]
+kind = "primitive"
+element = "R"
+nodes = ["p", "n"]
+params = { r = 1000 }
+[[tests]]
+name = "t"
+analysis = "dc"
+sweep = { stimulus = "s1", from = FROM, to = TO, step = STEP }
+[[tests.stimulus]]
+name = "s1"
+nodes = ["p", "n"]
+source = "voltage"
+waveform = "dc"
+value = 0
+[[tests.expect]]
+probe = "V(p, n)"
+min = -1e6
+max = 1e6
+"#;
+
+    /// LoHuWiKa#319: the check of a part and the engine refuse the same sweeps with the same text.
+    #[test]
+    fn check_and_engine_refuse_the_same_sweeps() {
+        let dir = std::env::temp_dir().join(format!("lohuwika-sweeps-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("folder");
+        let manifest =
+            "format_version = \"0.1\"\n[library]\nname = \"sweeps\"\nversion = \"0.1.0\"\n\
+                        description = \"Test.\"\nauthors = [\"The LoHuWiKa Authors\"]\n\
+                        license = \"CC-BY-4.0\"\nparts = [\"*.part.toml\"]\n";
+        std::fs::write(dir.join("library.toml"), manifest).expect("manifest");
+        let load = |(from, to, step): (f64, f64, f64)| {
+            let part = PART
+                .replace("FROM", &format!("{from:?}"))
+                .replace("TO", &format!("{to:?}"))
+                .replace("STEP", &format!("{step:?}"));
+            std::fs::write(dir.join("a.part.toml"), part).expect("part");
+            PartLibrary::load(&[dir.to_string_lossy()]).expect("library")
+        };
+        for (sweep, steps) in [
+            ((0.0, 1.0, 0.3), 3),
+            ((1.0, 1.0, 0.1), 0),
+            ((-1.0, 1.0, 3.0), 0),
+            ((0.0, 0.3, 0.1), 3),
+            ((0.0, 1e5, 1.0), 100_000),
+        ] {
+            assert_eq!(load(sweep).files()[0].errors, [], "{sweep:?}");
+            assert_eq!(sweep_steps(sweep.0, sweep.1, sweep.2), Ok(steps));
+        }
+        for sweep in [
+            (1.0, -1.0, 0.1),
+            (1.0, 0.999_999, 1.0),
+            (-1.0, 1.0, 1e-5),
+            (0.0, 100_001.0, 1.0),
+            (0.0, 1e300, 1e-300),
+        ] {
+            let library = load(sweep);
+            let found = &library.files()[0].errors;
+            assert_eq!(found.len(), 1, "{sweep:?}: {found:?}");
+            let why = sweep_steps(sweep.0, sweep.1, sweep.2).expect_err("no such sweep");
+            assert_eq!(
+                found[0].message,
+                format!("part generic_sweep test t: {why}")
+            );
+            assert_eq!((found[0].code.as_str(), found[0].line), ("E0206", 28));
+        }
+        std::fs::remove_dir_all(&dir).expect("cleanup");
     }
 }
