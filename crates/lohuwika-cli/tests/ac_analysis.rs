@@ -814,3 +814,116 @@ fn t301_a_law_without_a_solution_is_e1162() {
     let message = "t.cir: error E1162: .ac: singular matrix at 1 Hz";
     refused(text, &[], 1, message);
 }
+
+/// Parts that short an own net to ground, that net, and signals behind it (LoHuWiKa#311).
+const SHORTED: [(&str, &str, [&str; 2]); 2] = [
+    (
+        "V1 a 0 dc 12 ac 1\nX1 a 0 generic_motor_dc\n",
+        "x1.t_rise",
+        ["i(x1.lw)", "s(x1.speed)"],
+    ),
+    (
+        "I1 p 0 dc 0 ac 1\nX1 p 0 generic_battery_li_nmc soc_init=0.5\n",
+        "x1.guard",
+        ["i(x1.bocv)", "s(x1.soc)"],
+    ),
+];
+
+#[test]
+fn t311_c1_a_value_for_every_name() {
+    for (circuit, net, behind) in SHORTED {
+        let text = format!("t\n{circuit}.ac lin 3 1 3\n");
+        for (format, zero) in [("db", ["-inf", "0"]), ("ri", ["0", "0"])] {
+            let r = run(&text, &["--ac-format", format]);
+            assert_eq!(r.code, 0, "{}", r.err);
+            let rows: Vec<Vec<&str>> = r.out.lines().map(|l| l.split(',').collect()).collect();
+            assert_eq!(rows.len(), 4);
+            // Columns of the signal in the whole table, and alone.
+            let part = if format == "db" { "mag_db" } else { "re" };
+            let columns = |name: &str| {
+                let first = format!("{part}({name})");
+                let k = rows[0].iter().position(|n| *n == first);
+                let k = k.unwrap_or_else(|| panic!("no {first} in {:?}", rows[0]));
+                rows.iter()
+                    .map(|r| r[k..k + 2].join(","))
+                    .collect::<Vec<_>>()
+            };
+            for row in &rows {
+                assert_eq!(row.len(), rows[0].len(), "{net} {format}");
+            }
+            assert_eq!(columns(net)[1..], [&*zero.join(","); 3], "{net} {format}");
+            for signal in behind {
+                let alone = run(&text, &["--ac-format", format, "--save", signal]);
+                let want: Vec<&str> = alone
+                    .out
+                    .lines()
+                    .filter_map(|l| l.split_once(',').map(|(_, values)| values))
+                    .collect();
+                assert_eq!(columns(signal), want, "{signal} {format}");
+            }
+        }
+    }
+}
+
+#[test]
+fn t311_c2_the_net_itself_and_signals_behind_it() {
+    let (circuit, net, _) = SHORTED[0];
+    let text = format!(
+        "t\n{circuit}.ac lin 3 1 3\n.meas ac net find re({net}) at=2\n\
+         .meas ac amps find re(i(x1.lw)) at=2\n"
+    );
+    let (t, r) = table(&text, &["--ac-format", "ri"]);
+    let amps = t.at(2.0, "re(i(x1.lw))");
+    assert!(amps > 0.1);
+    near(meas_value(&r.err, "amps"), amps, 1e-5);
+    assert_eq!(meas_value(&r.err, "net"), 0.0);
+    // Alone, in the other order, and in a file.
+    let save = format!("i(x1.lw),v({net})");
+    let r = run(&text, &["--save", &format!("v({net})")]);
+    let want = format!("freq_hz,mag_db({net}),phase_deg({net})\n1,-inf,0\n2,-inf,0\n3,-inf,0\n");
+    assert_eq!((r.code, r.out), (0, want));
+    let mut s = Scratch::new();
+    let csv = s.write("t.csv", "");
+    let r = run(&text, &["--ac-format", "ri", "--save", &save, "-o", &csv]);
+    assert_eq!((r.code, r.out.as_str()), (0, ""));
+    let file = Table::parse(&std::fs::read_to_string(&csv).expect("file"));
+    assert_eq!(file.rows[1].len(), 5);
+    assert_eq!(file.complex(2.0, net), Complex::ZERO);
+    assert_eq!(file.at(2.0, "re(i(x1.lw))"), amps);
+    // Wrong names, as before.
+    refused(
+        &format!("t\n{circuit}.ac lin 3 1 3\n"),
+        &["--save", "v(x1.t_ris)"],
+        1,
+        "lohuwika: error: --save: unknown signal 'v(x1.t_ris)'",
+    );
+    refused(
+        &text.replace("re(x1.t_rise)", "re(x1.t_ris)"),
+        &[],
+        1,
+        "t.cir:5: error E1000: .meas net: unknown signal 'v(x1.t_ris)'",
+    );
+}
+
+/// The tables of `.loop` and `.noise` next to such a part.
+#[test]
+fn t311_loop_and_noise_have_a_value_for_every_name() {
+    let (circuit, ..) = SHORTED[0];
+    let circuit = circuit.replace("X1 a 0", "R1 a b 1\nVp b c 0\nX1 c 0");
+    for (line, option, columns) in [
+        (".loop vp\n.ac lin 3 1 3", None, 3),
+        (".noise v(b) V1 lin 3 1 3", None, 3),
+        (".noise v(b) V1 lin 3 1 3", Some("--noise-detail"), 6),
+    ] {
+        let (t, _) = table(&format!("t\n{circuit}{line}\n"), option.as_slice());
+        assert_eq!(t.rows.len(), 3);
+        for row in &t.rows {
+            assert_eq!(
+                (t.names.len(), row.len()),
+                (columns, columns),
+                "{:?}",
+                t.names
+            );
+        }
+    }
+}

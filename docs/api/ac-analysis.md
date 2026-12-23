@@ -50,7 +50,8 @@ f3db | 992.142 | Hz   | -   | -   | -
 - After the nets the currents of the [transient CSV](transient.md) and the signals of library parts:
   `mag_db(i(v1))`, `mag_db(s(xu1.v_target))`.
 - 12 significant digits. A net without any signal, for example a supply, has the magnitude `-inf` dB and the
-  phase 0.
+  phase 0. The same holds for a net that a library part shorts to ground, for example `x1.t_rise` of a
+  `generic_motor_dc` without the feature `thermal`.
 - `--save`, `.save`, `.probe`, `--record none` and `-o` work as for a transient. The names there stay
   `v(<net>)`, `i(<element>)`. `--format bin`, `--thin`, `--record checks` and `on-fail` do not work.
 - Ratings and part limits are not checked (notice).
