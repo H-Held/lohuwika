@@ -266,3 +266,4 @@
 | 305 | Bug: peak memory with `--max-ram` varies by 20 MiB, CI fails now and then | done | 2026-12-23 | dev | [SUMMARY](305-max-ram-peak-varies/SUMMARY.md) |
 | 306 | Bug: `lohuwika layout --save-baseline` replaces files elsewhere and the baseline of another board | done | 2026-12-23 | dev | [SUMMARY](306-layout-baseline-overwrites/SUMMARY.md) |
 | 307 | Bug: `layout stray` and `loops` give 0 or too small values without a message | done | 2026-12-23 | dev | [SUMMARY](307-stray-silent-zero/SUMMARY.md) |
+| 308 | Bug: nested part with named nodes ignores `when_disabled = "short"` | done | 2026-12-23 | dev | [SUMMARY](308-nested-part-named-nodes-short/SUMMARY.md) |

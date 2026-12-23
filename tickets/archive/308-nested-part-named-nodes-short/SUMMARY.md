@@ -1,33 +1,21 @@
-# 308 - Progress
-
-Updated: 2026-12-23 10:06 UTC
-
-## State
-
-Code, tests and docs are done.
+# 308 - Summary
 
 - Result: `when_disabled = "short"` of an element with `part` connects its two nodes also when `nodes` is a table. Another number
   of nodes than 2 is E0042 in both forms, in `lohuwika-libcheck` and at the start of a run.
-  Docs: [SPEC.md](../../library/SPEC.md#8-features).
+  Docs: [SPEC.md](../../../library/SPEC.md#8-features).
+- Merged into: dev
+- Version impact: Z
+- Last complete progress: `tickets/308-nested-part-named-nodes-short/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
-## Next step
+## Decisions
 
-Review, full run, merge.
-
-## Decisions and assumptions
-
-- 2026-12-23: the engine does not look up the pin order of a part that is off. Why: a short has no direction, and the list form does not look up the part either.
-- 2026-12-23: one check in libformat for both programs. Why: the engine loads every library through it.
-- 2026-12-23: a table counts only for an element with `part`. Why: a primitive with a table has its own error E0006 already, a second one would not help.
-- 2026-12-23: a part with one of two pins in the table gives two E0042: number of nodes, and the pin that is not connected. Why: both are true; the list form does the same.
-
-## Ideas
-
-None.
-
-## Rejected approaches
-
-- New fixtures below `library/tests`: the C++ program does not know these errors, and the skip list is at its limit.
+| When | What | Why |
+|---|---|---|
+| 2026-12-23 | the engine does not look up the pin order of a part that is off | a short has no direction, and the list form does not look up the part either |
+| 2026-12-23 | one check in libformat for both programs | the engine loads every library through it |
+| 2026-12-23 | a table counts only for an element with `part` | a primitive with a table has its own error E0006 already, a second one would not help |
+| 2026-12-23 | a part with one of two pins in the table gives two E0042: number of nodes, and the pin that is not connected | both are true; the list form does the same |
 
 ## Tests
 
@@ -41,12 +29,13 @@ None.
 | all 317 tracked part files, tables and manifests one by one, and 36 folders, old and new `lohuwika-libcheck` | same output |
 | `lohuwika-libcheck check --deny-warnings library/` | checked 58 files: 0 errors, 0 warnings |
 | clippy, whole workspace | clean |
+| full local run | 3396 passed 0 failed 17 ignored (batch of 308 309 310 311 312) |
 
 ## Test changes
 
 None.
 
-## Open problems
+## Not verified, open points
 
 - No part of the library uses this form: only the parts of the tests show it.
 - A library with 3 pins and `short` in a table loaded before. It is refused now, as the ticket asks.

@@ -1,10 +1,10 @@
 # 308 - Bug: nested part with named nodes ignores `when_disabled = "short"`
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/308-nested-part-named-nodes-short
 - Merge into: dev
