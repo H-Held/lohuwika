@@ -1,10 +1,10 @@
 # 200 - Shooting: perturbed periods in parallel
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (needs the shooting of 030)
 - Task: none
 - Requested by: Dennis (2026-12-18, performance order: resources, recording, parallel runs)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/200-shooting-parallel-periods
 - Merge into: dev
