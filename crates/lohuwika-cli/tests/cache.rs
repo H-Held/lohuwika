@@ -180,6 +180,43 @@ fn hit_with_chosen_columns_has_the_same_output() {
     both(&[], "top");
 }
 
+/// LoHuWiKa#256: ratings and the HTML report see all columns of a stored result, also when
+/// `--save` chooses others.
+#[test]
+fn stored_result_gives_the_same_ratings_and_curves() {
+    let p = Project::new(PROJECT);
+    p.write(
+        "rc.cir",
+        "* title\nV1 in 0 5\nR0 in 0 1k pmax=10m\nR1 in out 1k\nR2 out 0 1k\n.tran 1u 1m\n.end\n",
+    );
+    let (page, stored) = (p.path("page.html"), p.path("all.bin"));
+    let rated = ["--ratings", "strict", "--save", "v(out)"];
+    let paged = ["--report", "html", &page, "--save", "v(in)"];
+    let curves = || {
+        let text = fs::read_to_string(&page).expect("page");
+        let svg = text.find("<svg").expect("curves");
+        text[svg..text.rfind("</svg>").expect("end of the curves")].to_owned()
+    };
+    let net = p.path("rc.cir");
+    // `Project::run` accepts exit code 0 only.
+    let run = |args: &[&str]| cli(&[&["run"], args, &[&net]].concat());
+    let fresh = run(&rated);
+    assert_eq!(fresh.code, 3, "{}", fresh.err);
+    assert!(fresh.err.contains("E1090"), "{}", fresh.err);
+    p.run(&paged);
+    let want = curves();
+    p.run(&["--cache", "--format", "bin", "-o", &stored]);
+    for from in [&["--cache"][..], &["--reuse", &stored]] {
+        let r = run(&[&rated[..], from].concat());
+        assert_eq!(r.code, 3, "{from:?}: {}", r.err);
+        assert!(r.err.ends_with(&fresh.err), "{from:?}: {}", r.err);
+        assert_eq!(r.out, fresh.out, "{from:?}");
+        fs::remove_file(&page).expect("old page");
+        p.run(&[&paged[..], from].concat());
+        assert!(curves() == want, "{from:?}: other curves");
+    }
+}
+
 /// C2: without the option no folder appears.
 #[test]
 fn no_cache_folder_without_the_option() {
@@ -410,6 +447,65 @@ fn size_limit_info_and_clear() {
         clear.out
     );
     assert_eq!(p.entries(), 0);
+}
+
+/// LoHuWiKa#257: files of the user in the cache folder stay, whatever their ending.
+#[test]
+fn only_own_files_are_removed() {
+    let p = Project::new(&format!("{PROJECT}cache_max_megabytes = 0.001\n"));
+    fs::create_dir_all(p.cache()).expect("folder");
+    let own = "0123456789abcdef-0123456789abcdef.bin";
+    let users = [
+        "firmware.bin",
+        "notes.tmp",
+        "ABCDEF0123456789-0123456789abcdef.bin",
+        "0123456789abcdef-0123456789abcdef.bin.old.tmp",
+    ];
+    for f in users {
+        p.write(&format!("cache/{f}"), &"x".repeat(2000));
+    }
+    let r = p.run(&["--cache"]);
+    // Over the limit at once: not stored.
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    p.write(&format!("cache/{own}"), "x");
+    p.write(&format!("cache/{own}.12-34.tmp"), "x");
+    let net = p.path("rc.cir");
+    let info = cli(&["cache", "info", &net]);
+    assert!(info.out.contains("entries: 1\n"), "{}", info.out);
+    let clear = cli(&["cache", "clear", &net]);
+    assert!(
+        clear.out.starts_with("cache: 1 entries removed"),
+        "{}",
+        clear.out
+    );
+    let mut left: Vec<String> = fs::read_dir(p.cache())
+        .expect("folder")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    left.sort();
+    let mut want = users.to_vec();
+    want.sort_unstable();
+    assert_eq!(left, want);
+}
+
+/// LoHuWiKa#257: the entries in a cache folder inside of the library are no part of the key.
+#[test]
+fn cache_folder_in_the_library_folder_hits() {
+    let p = Project::new(PROJECT);
+    p.write(
+        "library.toml",
+        "format_version = \"0.1\"\n[library]\nname = \"empty\"\nversion = \"0.1.0\"\n\
+         description = \"No parts.\"\nlicense = \"CC-BY-4.0\"\nauthors = [\"Test\"]\nparts = []\n",
+    );
+    let library = p.dir.to_string_lossy().into_owned();
+    let run = || p.run(&["--library", &library, "--cache"]);
+    assert!(run().err.ends_with("cache: stored\n"));
+    let second = run();
+    assert!(hit(&second.err), "{}", second.err);
+    assert_eq!(p.entries(), 1);
+    // Another file of the library still counts.
+    p.write("note.txt", "x");
+    assert!(!hit(&run().err));
 }
 
 /// Cleanup 203 (K6 of cleanup 184): over the limit the entry used longest ago goes first; a
