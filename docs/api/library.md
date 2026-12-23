@@ -72,6 +72,9 @@ LoHuWiKa#230). The series of `white`, `pink` and `burst` is made before the run 
 - `--mc` and `.step` do not change the series.
 - The solver stops at every point: 4 per period of `bandwidth`, 8 per period of `f_max`. At most 1000000 points
   up to the stop time, else E0211.
+- `burst`: `rise_time` must be shorter than the mean burst and the mean gap, else E0211:
+  `rise_time must be shorter than duration` or `rise_time must be shorter than 1 / rate - duration`
+  (LoHuWiKa#274).
 - An operating point uses the value at time 0.
 
 ## Operational amplifier

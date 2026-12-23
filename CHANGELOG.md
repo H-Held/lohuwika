@@ -298,6 +298,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Burst noise: mean rate and mean duration are as given also when the rise time is not much shorter than a burst or
+  a gap. A longer rise time is refused with E0211, and the default is at most half of the mean gap. A
+  series in which no time is shorter than the rise time stays the same
+  ([docs/api/library.md](docs/api/library.md#noise-sources), LoHuWiKa#274). (Z)
 - `lohuwika layout kelvin`: the tap is the end of the sense track on the pad, also with corners, arcs or a track of
   the load there; tracks on the back of a shunt with plated holes give the same result as on the front; `--suggest`
   no longer proposes two net ties on the same pad ([docs/layout/kelvin.md](docs/layout/kelvin.md),

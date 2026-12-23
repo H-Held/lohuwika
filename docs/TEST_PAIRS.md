@@ -306,7 +306,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0208 | `cli/library_parts::lib010_c20_every_simulated_part_passes` | `cli/library_parts::lib010_c21_load_is_not_supported_yet` |
 | E0209 | `spice/compiled_parts::library_parts_run_on_the_compiled_solver` | `cli/library_parts::model_the_engine_does_not_support` |
 | E0210 | `cli/generic_targets::opamp_parameter_sets` | `cli/library_parts::bad_parameter_values` |
-| E0211 | `cli/library_parts::part_in_part` | `cli/library_parts::value_the_engine_rejects` |
+| E0211 | `cli/library_parts::part_in_part` `cli/noise_sources::the_shipped_burst_source_keeps_rate_and_duty` | `cli/library_parts::value_the_engine_rejects` `cli/noise_sources::the_shipped_burst_source_refuses_a_long_edge` |
 | E0232 | `cli/noise_sources::lib230_c10_same_seed_same_bytes` | `cli/noise_sources::lib230_c12_seed_is_required` |
 | E0320 | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |
 | E0321 | `cli/steady::steady018_c10_slow_drift_needs_a_strict_tolerance` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
