@@ -197,3 +197,4 @@
 | 262 | `.dc` with a parameter: bound of a `.check` and equal names | done | 2026-12-23 | dev | [SUMMARY](262-dc-sweep-check-bounds/SUMMARY.md) |
 | 263 | Currents of pins are slow with many diodes | done | 2026-12-23 | dev | [SUMMARY](263-pin-current-speed/SUMMARY.md) |
 | 034 | Layout tool: decoupling capacitors (distance and loop to their IC) | done | 2026-12-23 | dev | [SUMMARY](034-layout-decoupling/SUMMARY.md) |
+| 086 | Layout: Kelvin sense error from the DC current distribution | done | 2026-12-23 | dev | [SUMMARY](086-kelvin-error-dc/SUMMARY.md) |
