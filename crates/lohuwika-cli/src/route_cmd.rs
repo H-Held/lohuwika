@@ -5,7 +5,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use lohuwika_route::config::DEFAULT_NAME;
+use lohuwika_route::config::{DEFAULT_NAME, OLD_DEFAULT_NAME};
 use lohuwika_route::{run, Options};
 
 use crate::outputs::Files;
@@ -108,12 +108,14 @@ pub(crate) fn route_command(args: &[String], _out: &mut dyn Write, err: &mut dyn
         );
     };
     opts.board = PathBuf::from(board);
-    let config = opts.config.clone();
-    let config = config.unwrap_or_else(|| opts.board.with_file_name(DEFAULT_NAME));
     let files = Files::default()
         .output("--out", opts.out_path())
         .output("--json", opts.json.clone().unwrap_or_default())
-        .input("the config file", config);
+        .config(
+            opts.config.as_deref(),
+            &opts.board,
+            [DEFAULT_NAME, OLD_DEFAULT_NAME],
+        );
     // `--out` with the board is E1363 of the router.
     let board = Files::default()
         .output("--json", opts.json.clone().unwrap_or_default())

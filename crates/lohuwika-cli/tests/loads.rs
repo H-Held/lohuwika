@@ -487,6 +487,62 @@ fn dc_sweep_beyond_the_data_of_a_strict_curve() {
     assert_eq!((r.code, r.err.as_str()), (3, want.as_str()));
 }
 
+/// A `.dc` sweep of `v` over a strict load and `R9`, which has no valid value from v = 7 on.
+fn sweep_that_stops(range: &str) -> String {
+    format!(
+        "t\nV1 a 0 {{v}}\n.param v=1\nX1 a 0 generic_test_load +strict\nR9 a 0 {{7-v}}\n\
+         .dc param v {range}\n.end\n"
+    )
+}
+
+const STOPS: &str = "resistor must be positive finite";
+
+/// LoHuWiKa#285: a sweep that stops at a later point still tells what the points before left,
+/// then why it stopped; also in the report.
+#[test]
+fn dc_sweep_that_stops_tells_the_errors_of_the_points_before() {
+    let mut s = Scratch::new();
+    let path = s.write("t.cir", &sweep_that_stops("3 7 1"));
+    let json = s.path("r.json").to_string_lossy().into_owned();
+    let limit = "x1 (generic_test_load): malfunction: curve 'iv_strict': 6 V above max 4 V, first \
+                 at v = 5: the data of the curve ends there";
+    let sweep = |mode: &str| {
+        let args = ["run", "--library", LIB, "--ratings", mode];
+        cli(&[&args[..], &["--report", "json", &json, &path]].concat())
+    };
+    let r = sweep("strict");
+    let lines: Vec<&str> = r.err.lines().collect();
+    assert_eq!((r.code, lines.len()), (1, 2), "{}", r.err);
+    assert_eq!(lines[0], format!("error E1470: {limit}"));
+    assert!(lines[1].contains(STOPS), "{}", r.err);
+    // The points before are written.
+    assert_eq!(r.out.lines().count(), 5, "{}", r.out);
+    let report = std::fs::read_to_string(&json).expect("report");
+    let (first, second) = (report.find(limit), report.find(STOPS));
+    assert!(first.is_some() && first < second, "{report}");
+
+    let warn = sweep("warn");
+    let lines: Vec<&str> = warn.err.lines().collect();
+    assert_eq!((warn.code, lines.len()), (1, 2), "{}", warn.err);
+    assert_eq!(lines[0], format!("warning W1470: {limit}"));
+    let off = sweep("off");
+    assert_eq!((off.code, off.err.lines().count()), (1, 1), "{}", off.err);
+}
+
+/// LoHuWiKa#285: without a point before, or with all of them inside of the data, only the error
+/// of the point that failed.
+#[test]
+fn dc_sweep_that_stops_without_earlier_errors_has_one_error() {
+    let mut s = Scratch::new();
+    for (range, rows) in [("7 9 1", 0), ("4 7 3", 2)] {
+        let path = s.write("t.cir", &sweep_that_stops(range));
+        let r = cli(&["run", "--library", LIB, &path]);
+        assert_eq!((r.code, r.err.lines().count()), (1, 1), "{}", r.err);
+        assert!(r.err.contains(STOPS), "{}", r.err);
+        assert_eq!(r.out.lines().count(), rows, "{}", r.out);
+    }
+}
+
 #[test]
 fn dc_sweep_beyond_the_data_with_warn_and_off() {
     let mut s = Scratch::new();

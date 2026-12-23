@@ -50,6 +50,8 @@ half | 5     | V    | -   | -   | -
   is used outside of its data ends the run with exit code 3 after all points are written. The line is the
   one of [part limits](ratings.md#limits-a-part-declares) with the point instead of the time
   (`first at v1 = 5`, the first one on the side of the value); `--ratings warn` and `off` work as there.
+  When the sweep stops at a later point, the lines of the points before come first, then the error of the
+  point that failed; exit code 1.
 
 ## Method
 

@@ -68,3 +68,59 @@ pub fn json(opts: &Options) -> Value {
 pub fn error(opts: &Options) -> LayoutError {
     run(opts).expect_err("layout error expected")
 }
+
+/// Pads of a part: number, x, net.
+type Pads<'a> = &'a [(&'a str, f64, &'a str)];
+
+/// Piece of a track on F.Cu: from, to, width, net.
+pub type Segment = ((f64, f64), (f64, f64), f64, &'static str);
+
+/// Board with a shunt R1 (pads 1.4 x 3.4 mm at x = 26.95 on net A and 33.05 on net B, y = 20) between
+/// J1 (18, 20) and J2 (42, 20). U1 at y = `y` measures: pad 1 on net A at x = `x`, pad 2 on net B at
+/// the mirrored place. All nets are current nets: no net tie.
+pub fn shunt_board(x: f64, y: f64, tracks: &[Segment]) -> String {
+    let mut text = String::from(
+        "(kicad_pcb (version 20260206) (generator \"test\") (general (thickness 1.6))\n\
+         (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n",
+    );
+    let one = [("1", 0.0, "A")];
+    let two = [("2", 0.0, "B")];
+    let shunt = [("1", -3.05, "A"), ("2", 3.05, "B")];
+    let meas = [("1", x - 30.0, "A"), ("2", 30.0 - x, "B")];
+    let parts: [(&str, (f64, f64), &str, Pads<'_>); 4] = [
+        ("R1", (30.0, 20.0), "1.4 3.4", &shunt),
+        ("J1", (18.0, 20.0), "5 5", &one),
+        ("J2", (42.0, 20.0), "5 5", &two),
+        ("U1", (30.0, y), "0.4 0.9", &meas),
+    ];
+    for (name, (x, y), size, pads) in parts {
+        text += &format!(
+            "(footprint \"own:{name}\" (layer \"F.Cu\") (at {x} {y} 0)\n\
+             (property \"Reference\" \"{name}\" (at 0 0) (layer \"F.SilkS\"))\n"
+        );
+        for (number, x, net) in pads {
+            // The connectors have one pad.
+            let number = if name.starts_with('J') { "1" } else { number };
+            text += &format!(
+                "(pad \"{number}\" smd rect (at {x} 0 0) (size {size}) (layers \"F.Cu\") (net \"{net}\"))\n"
+            );
+        }
+        text += ")\n";
+    }
+    for ((x, y), (u, v), width, net) in tracks {
+        text += &format!(
+            "(segment (start {x:.6} {y:.6}) (end {u:.6} {v:.6}) (width {width}) (layer \"F.Cu\") \
+             (net \"{net}\"))\n"
+        );
+    }
+    text + "(gr_rect (start 10 5) (end 50 35) (stroke (width 0.05) (type solid)) (fill no) \
+            (layer \"Edge.Cuts\")))\n"
+}
+
+/// The pieces of a track through `places`.
+pub fn line(places: &[(f64, f64)], width: f64, net: &'static str) -> Vec<Segment> {
+    places
+        .windows(2)
+        .map(|w| (w[0], w[1], width, net))
+        .collect()
+}

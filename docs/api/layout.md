@@ -39,7 +39,7 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--nets <n1,n2,...>` | with `loops --suggest`: the nets |
 | `--sim <file>` | `loops` only: CSV of `lohuwika run` with the currents of the loops |
 | `--assign <CAP:IC,...>` | `decoupling` only: more entries for this run, for example `C5:U3,C6:U3`. An entry of the config for the same two parts wins. Not with `--group` |
-| `--save-config` | with `--assign`: add these entries to the config file, or to a new `lohuwika-layout.toml` next to the board |
+| `--save-config` | with `--assign`: add these entries to the config file, or to a new `lohuwika-layout.toml` next to the board. A call that fails changes no file |
 
 With `--trace <dir>` (LoHuWiKa#045) the call is recorded as tool `layout <tool>`
 with `detail` `full` or `summary`.
