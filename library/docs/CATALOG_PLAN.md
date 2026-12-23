@@ -64,10 +64,12 @@ synthetic, in [profiles/](../profiles/): `day_irradiance` (W/m2, 24 h), `gusty_w
 
 | Part id | Model | Key parameters | Features |
 |---|---|---|---|
-| `generic_battery_li_ion` (chemistry presets NMC, NCA, LFP), `generic_battery_lipo` | open-circuit voltage vs. state of charge and temperature, R0 plus two RC pairs, capacity, cell count series/parallel | capacity, cells, chemistry, SoC at start, temperature | aging, thermal, protection limits |
-| `generic_battery_lead_acid` | same structure, lead-acid curves, Peukert effect | capacity, cells | aging |
-| `generic_battery_nimh` | NiMH curves | capacity, cells | |
-| `generic_battery_primary` (alkaline, lithium coin) | non-rechargeable, internal resistance rising with discharge | capacity, type | |
+| `generic_battery_li_nmc`, `generic_battery_li_lfp` (exist) | open-circuit voltage vs. state of charge, R0 plus two RC pairs, cells in series and parallel, current and voltage limits. One part per chemistry; NCA is not included | capacity, cells, SoC at start | temperature, protection |
+| `generic_battery_lipo` | same structure, another curve | as above | as above |
+| `generic_battery_lead_acid` (exists) | same structure, Peukert effect | capacity, cells | temperature, protection |
+| `generic_battery_nimh` (exists) | same structure | capacity, cells | temperature, protection |
+| `generic_battery_primary_alkaline` (exists) | not rechargeable, internal resistance rising with discharge | capacity, cells | temperature, protection |
+| `generic_battery_primary_lithium` | lithium coin cell, as the alkaline part | capacity | |
 | `generic_supercapacitor` | capacitance with ESR and leakage, two-branch model | C, ESR, rated voltage | |
 | `generic_solar_panel` | single-diode model with irradiance and temperature, cells in series | Voc, Isc, Vmp, Imp, cells, temperature coefficients | shading (per substring), bypass diodes |
 | `generic_wind_turbine` | power coefficient vs. tip-speed ratio, rotor inertia, permanent-magnet generator, optional rectifier | rotor diameter, rated power and wind speed, generator Kv | stall, rectifier |

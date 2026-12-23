@@ -14,6 +14,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `lohuwika_libformat::measurement`, `lohuwika_libformat::stimulus`, `Interference::CutSine`, `noise::low_pass`,
   `ImportOptions::stop`, `Simulation::clamps`, `Simulation::stimulus_files`
   ([docs/api/library.md](docs/api/library.md#driving-quantities), LoHuWiKa#012). (Y)
+- Batteries `generic_battery_li_nmc`, `generic_battery_li_lfp`, `generic_battery_lead_acid`, `generic_battery_nimh` and
+  `generic_battery_primary_alkaline`: packs with state of charge, two RC pairs, limits for charge and discharge, features
+  `protection` and `temperature`, 15 signals. Synthetic values and curves
+  ([docs/api/library.md](docs/api/library.md#batteries), LoHuWiKa#016). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:

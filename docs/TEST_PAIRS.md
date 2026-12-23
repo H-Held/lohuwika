@@ -231,6 +231,11 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `stim` of a reference test | `cli/stimulus::lib012_c29_one_reference_test_per_mode` | `cli/stimulus::stimuli_of_a_reference_test_are_checked` |
 | measurement file as reference waveform | `cli/stimulus::lib012_c27_reference_in_another_unit_of_the_quantity` | `cli/stimulus::lib012_c28_reference_of_another_quantity` |
 | shipped profiles | `cli/stimulus::lib012_c08_day` | `cli/stimulus::lib012_c19_unit_of_a_profile` |
+| battery parts, state of charge | `cli/sources::src016_c12_c30_discharge_counts_charge_and_energy` `cli/sources::profile_against_an_own_integration` | `cli/sources::src016_c16_c54_empty_cell_delivers_nothing` `cli/sources::src016_c17_full_cell_takes_no_charge` |
+| battery parts, limits | `cli/sources::src016_c15_c20_charge_with_losses` | `cli/sources::src016_c21_too_much_current_without_protection` `cli/sources::src016_c24_undervoltage_from_its_moment_on` |
+| battery `+protection` | `cli/sources::src016_c22_protection_opens_and_closes` | `cli/sources::src016_c21_too_much_current_without_protection` |
+| battery `+temperature` | `cli/sources::src016_c26_cold_cell` | `cli/sources::temperature_counts_only_with_its_feature` |
+| `generic_battery_primary_alkaline` | `cli/sources::src016_c25_alkaline_resistance_rises` | `cli/sources::src016_c23_primary_cell_takes_no_charge` |
 | `run --reuse` with library parts | `cli/stimulus::a_changed_file_is_another_result` | `cli/stimulus::reuse_without_a_hidden_column_is_refused` |
 | `[registers]` of a library part | `cli/power_monitor::c8_energy_and_charge_of_one_second` | `cli/power_monitor::c4_shunt_voltage_beyond_the_range` |
 | `[registers.spi]` of a library part | `cli/power_monitor_spi::c3_c4_device_id_over_spi` | `libcheck/registers::errors_of_spi_and_alert` |

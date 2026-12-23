@@ -1,0 +1,594 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_battery_li_lfp"
+name = "Lithium iron phosphate battery (LFP)"
+version = "0.1.0"
+category = "power/battery"
+description = """
+Pack of cells_series x cells_parallel equal lithium iron phosphate cells:
+open-circuit voltage from a curve over the state of charge, r0 and two RC pairs in
+series. Voltages scale with cells_series, resistances with cells_series / cells_parallel,
+the charge with cells_parallel.
+Discharge counts with the Peukert exponent peukert_k, reference current C/20. Below C/20 an
+exponent above 1 gives more than the capacity.
+Charging counts with the efficiency eta_charge. A full cell takes no charge: it holds
+off up to twice its open-circuit voltage and lets only a leakage through.
+An empty cell delivers no current: its voltage goes to 0 through r0, only a leakage is left.
+A current that is forced through an empty cell gives a negative voltage at r0.
+Limits: more current or voltage than allowed only sets the violation signals; the feature
+protection opens the pack for t_protect. The state of charge starts at soc_init; `.op`
+and `.dc` keep it there.
+Not modelled: aging, self-heating, voltage hysteresis, spread between cells, balancing, a
+capacity or an open-circuit voltage that depends on temperature, RC pairs that depend on
+temperature or state of charge."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["battery", "li-ion", "lfp"]
+
+[part.source]
+kind = "textbook"
+title = "Equivalent circuit of a cell with two RC pairs, coulomb counting, Peukert's law; round values of the authors, synthetic curve"
+
+[[pins]]
+name = "p"
+role = "power"
+description = "Positive terminal; the current into it is negative while discharging"
+
+[[pins]]
+name = "n"
+role = "power"
+description = "Negative terminal"
+
+[[parameters]]
+name = "capacity_ah"
+type = "real"
+unit = "1"
+default = 2
+min = 0.001
+max = 10000
+tolerance = { relative = 0.05, distribution = "uniform" }
+description = "Capacity of a cell in Ah"
+
+[[parameters]]
+name = "cells_series"
+type = "integer"
+unit = "1"
+default = 1
+min = 1
+max = 200
+description = "Cells in series"
+
+[[parameters]]
+name = "cells_parallel"
+type = "integer"
+unit = "1"
+default = 1
+min = 1
+max = 100
+description = "Cells in parallel"
+
+[[parameters]]
+name = "soc_init"
+type = "real"
+unit = "1"
+default = 1
+min = 0
+max = 1
+description = "State of charge at time 0"
+
+[[parameters]]
+name = "r0"
+type = "real"
+unit = "Ohm"
+default = "25 mOhm"
+min = "1 uOhm"
+max = "1 kOhm"
+tolerance = { relative = 0.2, distribution = "uniform" }
+description = "Series resistance of a cell"
+
+[[parameters]]
+name = "r1"
+type = "real"
+unit = "Ohm"
+default = "12 mOhm"
+min = "1 uOhm"
+max = "1 kOhm"
+tolerance = { relative = 0.2, distribution = "uniform" }
+description = "Resistance of the fast RC pair of a cell"
+
+[[parameters]]
+name = "c1"
+type = "real"
+unit = "F"
+default = "1200 F"
+min = "1 mF"
+max = "1 MF"
+tolerance = { relative = 0.2, distribution = "uniform" }
+description = "Capacitance of the fast RC pair of a cell"
+
+[[parameters]]
+name = "r2"
+type = "real"
+unit = "Ohm"
+default = "18 mOhm"
+min = "1 uOhm"
+max = "1 kOhm"
+tolerance = { relative = 0.2, distribution = "uniform" }
+description = "Resistance of the slow RC pair of a cell"
+
+[[parameters]]
+name = "c2"
+type = "real"
+unit = "F"
+default = "6000 F"
+min = "1 mF"
+max = "1 MF"
+tolerance = { relative = 0.2, distribution = "uniform" }
+description = "Capacitance of the slow RC pair of a cell"
+
+[[parameters]]
+name = "i_charge_max_c"
+type = "real"
+unit = "1"
+default = 1
+min = 0
+max = 100
+description = "Highest charging current as a multiple of the capacity (C-rate)"
+
+[[parameters]]
+name = "i_discharge_max_c"
+type = "real"
+unit = "1"
+default = 3
+min = 0
+max = 1000
+description = "Highest discharging current as a multiple of the capacity (C-rate)"
+
+[[parameters]]
+name = "v_cell_max"
+type = "real"
+unit = "V"
+default = "3.65 V"
+min = "0 V"
+max = "10 V"
+description = "Highest voltage of a cell"
+
+[[parameters]]
+name = "v_cell_min"
+type = "real"
+unit = "V"
+default = "2.5 V"
+min = "0 V"
+max = "10 V"
+description = "Lowest voltage of a cell"
+
+[[parameters]]
+name = "eta_charge"
+type = "real"
+unit = "1"
+default = 0.99
+min = 0.01
+max = 1
+description = "Charge that is stored per charge put in"
+
+[[parameters]]
+name = "peukert_k"
+type = "real"
+unit = "1"
+default = 1.0
+min = 1
+max = 2
+description = "Peukert exponent, 1 = capacity independent of the current"
+
+[[parameters]]
+name = "self_discharge"
+type = "real"
+unit = "%"
+default = 2
+min = 0
+max = 100
+description = "Loss of charge in 30 days, in percent of the capacity"
+
+[[parameters]]
+name = "soc_knee"
+type = "real"
+unit = "1"
+default = 0.001
+min = 1e-05
+max = 0.05
+description = "State of charge below which the voltage of a loaded cell collapses, and distance to full where it takes no more charge"
+
+[[parameters]]
+name = "leak_c"
+type = "real"
+unit = "1"
+default = 1e-06
+min = 1e-09
+max = 0.001
+description = "Leakage of an empty or full cell for each volt it holds back, as a multiple of the capacity (C-rate)"
+
+[[parameters]]
+name = "r0_b"
+type = "real"
+unit = "K"
+default = 2500
+min = 0
+max = 10000
+feature = "temperature"
+description = "Temperature dependence of r0: factor exp(r0_b * (1 / T - 1 / 298.15 K))"
+
+[[parameters]]
+name = "t_protect"
+type = "real"
+unit = "s"
+default = "1 s"
+min = "1 us"
+max = "1000 s"
+description = "Time the feature protection keeps the pack open"
+
+[[drives]]
+name = "cell_temp"
+unit = "degC"
+default = 25
+min = -40
+max = 80
+description = "Temperature of the cells, only of effect with the feature temperature"
+
+[[features]]
+name = "temperature"
+description = "r0 depends on the drive cell_temp"
+
+[[features]]
+name = "protection"
+description = "A violation of a current or voltage limit opens the pack for t_protect"
+
+[[curves]]
+name = "ocv_cell"
+file = "data/generic_battery_li_lfp.csv"
+x = "soc"
+y = "ocv"
+x_unit = "1"
+y_unit = "V"
+description = "Open-circuit voltage of a cell"
+
+[[curves]]
+name = "energy_cell"
+file = "data/generic_battery_li_lfp.csv"
+x = "soc"
+y = "energy"
+x_unit = "1"
+y_unit = "V"
+description = "Integral of the open-circuit voltage over the state of charge"
+
+[model]
+kind = "load"
+internal_nodes = ["charge", "rc1", "rc2", "e", "b", "d", "stack", "guard"]
+
+# Charge: 1 V on the node `charge` = state of charge 1 more than soc_init. At time 0 the source
+# holds 0 V there; also a run without an operating point starts with soc_init.
+# Both ends are soft over soc_knee, so the state of charge never leaves 0 to 1.
+[[model.branches]]
+name = "i_soc"
+nodes = ["0", "charge"]
+mode = "formula"
+expr = "time > 0 ? eta_charge * uramp(0 - i_batt) * min((1 - soc) / soc_knee, 1) - min(soc / soc_knee, 1) * cells_parallel * capacity_ah * (0.05 * pow(uramp(i_batt) / (0.05 * capacity_ah * cells_parallel), peukert_k) + self_discharge / 72000) : 3600 * capacity_ah * cells_parallel * (0 - V(charge))"
+description = "Current that changes the state of charge of the pack: after efficiency, Peukert's law and self-discharge"
+
+[[model.elements]]
+name = "Ccharge"
+type = "C"
+nodes = ["charge", "0"]
+params = { c = "{3600 * capacity_ah * cells_parallel}" }
+
+[[model.elements]]
+name = "Bocv"
+type = "B"
+source = "voltage"
+nodes = ["e", "n"]
+expr = "cells_series * ocv_cell(soc)"
+
+# r0 with the ends of the charge. An empty cell holds back its voltage, a full one takes as much
+# again against a charge current; then only a leakage flows.
+[[model.elements]]
+name = "Br0"
+type = "B"
+source = "current"
+nodes = ["e", "b"]
+expr = "(uramp(V(e, b) - cells_series * ocv_cell(soc) * (1 - min(soc / soc_knee, 1))) - uramp(V(b, e) - cells_series * ocv_cell(soc) * (1 - min((1 - soc) / soc_knee, 1)))) * cells_parallel / cells_series / r0 + leak_c * capacity_ah * cells_parallel / cells_series * V(e, b)"
+
+# The RC pairs stand on ground, not in the chain of the cells: with thousands of farads at a
+# short time step the rounding of a node at some volts would show in the voltage of the pack.
+[[model.elements]]
+name = "Brc1"
+type = "B"
+source = "current"
+nodes = ["0", "rc1"]
+expr = "I(Br0)"
+
+[[model.elements]]
+name = "R1"
+type = "R"
+nodes = ["rc1", "0"]
+params = { r = "{r1 * cells_series / cells_parallel}" }
+
+[[model.elements]]
+name = "C1"
+type = "C"
+nodes = ["rc1", "0"]
+params = { c = "{c1 * cells_parallel / cells_series}" }
+
+[[model.elements]]
+name = "Brc2"
+type = "B"
+source = "current"
+nodes = ["0", "rc2"]
+expr = "I(Br0)"
+
+[[model.elements]]
+name = "R2"
+type = "R"
+nodes = ["rc2", "0"]
+params = { r = "{r2 * cells_series / cells_parallel}" }
+
+[[model.elements]]
+name = "C2"
+type = "C"
+nodes = ["rc2", "0"]
+params = { c = "{c2 * cells_parallel / cells_series}" }
+
+[[model.elements]]
+name = "Brc"
+type = "B"
+source = "voltage"
+nodes = ["b", "d"]
+expr = "V(rc1) + V(rc2)"
+
+[[model.elements]]
+name = "Btemp"
+type = "B"
+source = "voltage"
+nodes = ["d", "stack"]
+expr = "(exp(r0_b * (1 / (cell_temp + 273.15) - 1 / 298.15)) - 1) * r0 * cells_series / cells_parallel * I(Br0)"
+feature = "temperature"
+when_disabled = "short"
+
+[[model.elements]]
+name = "Bopen"
+type = "B"
+source = "voltage"
+nodes = ["stack", "p"]
+expr = "in_state(open) ? 1e10 * I(Br0) : 0"
+feature = "protection"
+when_disabled = "short"
+
+# 1 V with the feature protection, 0 V without.
+[[model.elements]]
+name = "Bguard"
+type = "B"
+source = "voltage"
+nodes = ["guard", "0"]
+expr = "1"
+feature = "protection"
+when_disabled = "short"
+
+[[model.signals]]
+name = "soc"
+expr = "limit(soc_init + V(charge), 0, 1)"
+unit = "1"
+description = "State of charge"
+
+[[model.signals]]
+name = "ocv"
+expr = "cells_series * ocv_cell(soc)"
+unit = "V"
+description = "Open-circuit voltage of the pack"
+
+[[model.signals]]
+name = "v_term"
+expr = "V(p, n)"
+unit = "V"
+description = "Voltage at the terminals"
+
+[[model.signals]]
+name = "i_batt"
+expr = "I(Br0)"
+unit = "A"
+description = "Current of the pack, positive while discharging"
+
+[[model.signals]]
+name = "p_batt"
+expr = "V(p, n) * I(Br0)"
+unit = "W"
+description = "Power out of the terminals"
+
+[[model.signals]]
+name = "v_rc1"
+expr = "V(rc1)"
+unit = "V"
+description = "Voltage of the fast RC pairs, positive while discharging"
+
+[[model.signals]]
+name = "v_rc2"
+expr = "V(rc2)"
+unit = "V"
+description = "Voltage of the slow RC pairs"
+
+[[model.signals]]
+name = "q_remaining_ah"
+expr = "soc * capacity_ah * cells_parallel"
+unit = "1"
+description = "Charge left in the pack in Ah"
+
+[[model.signals]]
+name = "e_remaining_wh"
+expr = "energy_cell(soc) * capacity_ah * cells_parallel * cells_series"
+unit = "1"
+description = "Energy left in the pack in Wh, at the open-circuit voltage"
+
+[[model.signals]]
+name = "i_charge_allowed"
+expr = "in_state(open) ? 0 : i_charge_max_c * capacity_ah * cells_parallel * min((1 - soc) / soc_knee, 1)"
+unit = "A"
+description = "Highest charging current the pack takes now"
+
+[[model.signals]]
+name = "charge_violation"
+expr = "charge_high"
+unit = "1"
+description = "1 while the charging current is above its limit"
+
+[[model.signals]]
+name = "discharge_violation"
+expr = "discharge_high"
+unit = "1"
+description = "1 while the discharging current is above its limit"
+
+[[model.signals]]
+name = "overvoltage"
+expr = "cell_high"
+unit = "1"
+description = "1 while the cells are above v_cell_max"
+
+[[model.signals]]
+name = "undervoltage"
+expr = "cell_low"
+unit = "1"
+description = "1 while the cells are below v_cell_min"
+
+[[model.signals]]
+name = "protect_open"
+expr = "in_state(open)"
+unit = "1"
+description = "1 while the feature protection keeps the pack open"
+
+[model.state_machine]
+initial = "closed"
+
+# Excess over the limits, 1 from 1e-5 on until it is gone: currents as C-rate, voltages in V
+# per cell. The voltage counts before the switch of the feature protection.
+[[model.state_machine.inputs]]
+name = "charge_high"
+expr = "0 - I(Br0) / (capacity_ah * cells_parallel) - i_charge_max_c"
+high = 1e-5
+low = 0
+
+[[model.state_machine.inputs]]
+name = "discharge_high"
+expr = "I(Br0) / (capacity_ah * cells_parallel) - i_discharge_max_c"
+high = 1e-5
+low = 0
+
+[[model.state_machine.inputs]]
+name = "cell_high"
+expr = "V(stack, n) / cells_series - v_cell_max"
+high = 1e-5
+low = 0
+
+[[model.state_machine.inputs]]
+name = "cell_low"
+expr = "v_cell_min - V(stack, n) / cells_series"
+high = 1e-5
+low = 0
+
+[[model.state_machine.states]]
+name = "closed"
+
+[[model.state_machine.states]]
+name = "open"
+
+[[model.state_machine.transitions]]
+from = "closed"
+to = "open"
+when = "V(guard) > 0.5 && (charge_high || discharge_high || cell_high || cell_low)"
+
+[[model.state_machine.transitions]]
+from = "open"
+to = "closed"
+after = "{t_protect}"
+when = "!(charge_high || discharge_high || cell_high || cell_low)"
+
+[[tests]]
+name = "open_circuit_empty"
+description = "No load at soc 0"
+analysis = "op"
+params = { soc_init = 0 }
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(p, n)"
+value = 2.50000
+abs_tol = "1 mV"
+description = "From the curve"
+
+[[tests]]
+name = "open_circuit_half"
+description = "No load at soc 0.5"
+analysis = "op"
+params = { soc_init = 0.5 }
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(p, n)"
+value = 3.29000
+abs_tol = "1 mV"
+description = "From the curve"
+
+[[tests]]
+name = "open_circuit_full"
+description = "No load at soc 1"
+analysis = "op"
+params = { soc_init = 1 }
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(p, n)"
+value = 3.60000
+abs_tol = "1 mV"
+description = "From the curve"
+
+[[tests]]
+name = "loaded_steady"
+description = "1 A at soc 0.5 with settled RC pairs: open-circuit voltage - 1 A * 55 mOhm"
+analysis = "op"
+params = { soc_init = 0.5 }
+
+[[tests.stimulus]]
+name = "load"
+nodes = ["p", "n"]
+source = "current"
+waveform = "dc"
+value = 1
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(p, n)"
+value = 3.23500
+abs_tol = "1 mV"
+description = "From the curve and the resistances"
