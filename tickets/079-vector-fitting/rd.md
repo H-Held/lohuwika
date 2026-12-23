@@ -1,6 +1,6 @@
 # 079 - Vector fitting: rational models from frequency data
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (iterative pole relocation, passivity, numerics)
 - Task: none
 - Requested by: Henry

@@ -1,10 +1,10 @@
 # 229 - State machines in the engine
 
-- Status: blocked
+- Status: in-progress
 - Difficulty: expert (event process next to the analog solution, breakpoints with 1 ns accuracy)
 - Task: LIB-02
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/229-state-machines-in-engine
 - Merge into: dev
