@@ -1,10 +1,10 @@
 # 286 - Bug: `-o` replaces the measurement file of a `.stim` line
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/286-output-replaces-stim-file
 - Merge into: dev

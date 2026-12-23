@@ -73,7 +73,7 @@ counts.
 | 283 | [An output still replaces an included file, a CSV or a config with the old name](283-output-protection-gaps/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 284 | [Kelvin: wrong sign with `--dc` for a turned measuring part; tap depends on pieces; `--save-config` in a failed call](284-kelvin-sign-and-pieces/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 285 | [A failed `.dc` sweep hides the errors of the points before](285-dc-failed-sweep-hides-errors/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 286 | [Bug: `-o` replaces the measurement file of a `.stim` line](286-output-replaces-stim-file/rd.md) | ready | easy | - | dev | none |
+| 286 | [Bug: `-o` replaces the measurement file of a `.stim` line](286-output-replaces-stim-file/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
