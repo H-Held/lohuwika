@@ -86,10 +86,10 @@ pub fn inductance(area: f64, width: f64) -> Option<f64> {
     (r >= a).then(|| MU0 * r * (lohuwika_math::ln(8.0 * r / a) - 2.0))
 }
 
-type Place<'a> = (&'a Footprint, &'a Pad);
+pub(crate) type Place<'a> = (&'a Footprint, &'a Pad);
 
 /// Way along the copper. `Err`: the two pads that are not connected.
-fn routed<'a>(
+pub(crate) fn routed<'a>(
     board: &'a Board,
     pads: &[(&str, Place<'a>)],
     nets: &mut BTreeMap<&'a str, Graph<'a>>,
@@ -108,7 +108,12 @@ fn routed<'a>(
         let g = nets
             .entry(net)
             .or_insert_with(|| Graph::with_zones(board, net));
-        let node = |(f, p): &Place<'_>| g.pad_node(&f.reference, &p.number);
+        let node = |(f, p): &Place<'_>| {
+            // Several pads of a part may have the same number.
+            let same = |k: usize| std::ptr::eq(g.pads[k].1, *p);
+            let own = g.nodes.iter().position(|n| n.pad.is_some_and(same));
+            own.or_else(|| g.pad_node(&f.reference, &p.number))
+        };
         let ends = node(a).zip(node(b));
         let nodes = ends.and_then(|(a, b)| g.path(a, b)).ok_or_else(gap)?;
         let mut in_via = false;
@@ -129,6 +134,46 @@ fn routed<'a>(
     }
     way.points.dedup_by(|a, b| geom::dist(*a, *b) < 1e-9);
     Ok(way)
+}
+
+/// Values of one way for the answer: its area, whether it crosses itself, and the JSON. `slope`:
+/// of the current, A/ns.
+pub(crate) fn values(
+    way: &Way,
+    length_key: &str,
+    default_width: f64,
+    slope: Option<f64>,
+) -> (f64, bool, BTreeMap<String, J>) {
+    let (area, crossed) = area(&way.points);
+    let width = way.width.unwrap_or(default_width);
+    // Two decimals: it is an estimate.
+    let nh = inductance(area, width).map(|v| (v * 100.0).round() / 100.0);
+    let mut v = BTreeMap::from([
+        ("area_mm2".to_owned(), J::Num(area)),
+        (length_key.to_owned(), J::Num(length(&way.points))),
+        ("width_mm".to_owned(), J::Num(width)),
+        ("L_nH".to_owned(), J::opt_num(nh)),
+        ("estimate".to_owned(), J::Bool(true)),
+    ]);
+    if let Some(slope) = slope {
+        v.insert("score".to_owned(), J::opt_num(nh.map(|l| l * slope)));
+    }
+    (area, crossed, v)
+}
+
+/// Straight lines through the pad centres.
+pub(crate) fn placement(pads: &[(&str, Place<'_>)]) -> Way {
+    Way {
+        points: pads.iter().map(|(_, (_, p))| p.pos).collect(),
+        ..Way::default()
+    }
+}
+
+/// Whether some pads are only on the front and others only on the back.
+pub(crate) fn both_sides(pads: &[(&str, Place<'_>)]) -> bool {
+    let only = |p: &Pad, on: &str, off: &str| p.on_layer(on) && !p.on_layer(off);
+    let side = |on, off| pads.iter().any(|(_, (_, p))| only(p, on, off));
+    side("F.Cu", "B.Cu") && side("B.Cu", "F.Cu")
 }
 
 /// Largest slope of `signal` in the CSV of `lohuwika run`, A/ns.
@@ -223,36 +268,13 @@ pub fn run(
             (Some(s), Some(signal)) => Some(s.slope(signal)?),
             _ => None,
         };
-        let only = |p: &Pad, on: &str, off: &str| p.on_layer(on) && !p.on_layer(off);
-        let side = |on, off| pads.iter().any(|(_, (_, p))| only(p, on, off));
-        if side("F.Cu", "B.Cu") && side("B.Cu", "F.Cu") {
+        if both_sides(&pads) {
             warnings.push(format!(
                 "loop '{name}' uses both sides; area is the projection"
             ));
         }
-        // Result of one way: area and the values for the answer.
-        let values = |way: &Way, length_key: &str| {
-            let (area, crossed) = area(&way.points);
-            let width = way.width.unwrap_or(l.default_width_mm);
-            // Two decimals: it is an estimate.
-            let nh = inductance(area, width).map(|v| (v * 100.0).round() / 100.0);
-            let mut v = BTreeMap::from([
-                ("area_mm2".to_owned(), J::Num(area)),
-                (length_key.to_owned(), J::Num(length(&way.points))),
-                ("width_mm".to_owned(), J::Num(width)),
-                ("L_nH".to_owned(), J::opt_num(nh)),
-                ("estimate".to_owned(), J::Bool(true)),
-            ]);
-            if let Some(slope) = slope {
-                v.insert("score".to_owned(), J::opt_num(nh.map(|l| l * slope)));
-            }
-            (area, crossed, v)
-        };
-        let placement = Way {
-            points: pads.iter().map(|(_, (_, p))| p.pos).collect(),
-            ..Way::default()
-        };
-        let (mut decisive, crossed, placement) = values(&placement, "perimeter_mm");
+        let values = |way: &Way, key: &str| values(way, key, l.default_width_mm, slope);
+        let (mut decisive, crossed, placement) = values(&placement(&pads), "perimeter_mm");
         if crossed {
             warnings.push(format!("loop '{name}' crosses itself; check pad order"));
         }

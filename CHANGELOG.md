@@ -16,6 +16,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   of runs with a failed `.check`, or only those around the failure. New errors E1075, E1076
   ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#197). (Y)
 - `lohuwika-spice`: `measure::Watch` tells while a run goes that a check is sure to fail (LoHuWiKa#197). (Y)
+- `lohuwika layout decoupling`: distance and loop of decoupling capacitors to their IC, rated `good`, `ok`
+  or `bad`; `--assign C5:U3 --save-config` writes the config entries. Config `[[decoupling]]`,
+  `[decoupling_rules]`, new codes E0720, E0721
+  ([docs/api/layout.md](docs/api/layout.md#tool-decoupling-capacitors-at-their-ic-lohuwika034), LoHuWiKa#034). (Y)
 - `lohuwika layout loops`: area, length and estimated inductance of current loops, through the pad
   centres and along the copper; `--suggest --nets` lists the pads, `--sim` takes the slope of the
   current from a simulation. New codes E0710, E0711, E0712

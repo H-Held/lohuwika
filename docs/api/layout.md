@@ -3,7 +3,8 @@
 Analyses the saved KiCad 10 board file (`.kicad_pcb`). No KiCad needed at run
 time, no KiCad code linked. Base of all layout tools; MCP wrapper later
 (LoHuWiKa#042). Tickets: LoHuWiKa#032 (core, `info`), LoHuWiKa#036 (`dc`), LoHuWiKa#046
-(`field`), LoHuWiKa#035 (`crossings`), LoHuWiKa#085 (`kelvin`), LoHuWiKa#033 (`loops`).
+(`field`), LoHuWiKa#035 (`crossings`), LoHuWiKa#085 (`kelvin`), LoHuWiKa#033 (`loops`),
+LoHuWiKa#034 (`decoupling`).
 
 ## Command line
 
@@ -13,11 +14,12 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--loss-out <file>] [--png <file>] [--png-dir <dir>] [--view <file>]
               [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]] [--suggest]
               [--nets <n1,n2,...>] [--sim <result.csv>]
+              [--assign <CAP:IC,...> [--save-config]]
 ```
 
 | Option | Meaning |
 |---|---|
-| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033). Decoupling follows with 034 |
+| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033), `decoupling` (034) |
 | `--config <file>` | config file. Default: `lohuwika-layout.toml` next to the board, if it exists |
 | `--group <name>` | only the entries of this config group |
 | `--json` | one JSON object (below) instead of text |
@@ -35,6 +37,8 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--suggest` | `kelvin`: print config entries for the current shunts of the board instead of the check. `loops`: list the pads of `--nets` per part |
 | `--nets <n1,n2,...>` | with `loops --suggest`: the nets |
 | `--sim <file>` | `loops` only: CSV of `lohuwika run` with the currents of the loops |
+| `--assign <CAP:IC,...>` | `decoupling` only: more entries for this run, for example `C5:U3,C6:U3`. An entry of the config for the same two parts wins. Not with `--group` |
+| `--save-config` | with `--assign`: add these entries to the config file, or to a new `lohuwika-layout.toml` next to the board |
 
 With `--trace <dir>` (LoHuWiKa#045) the call is recorded as tool `layout <tool>`
 with `detail` `full` or `summary`.
@@ -44,7 +48,7 @@ with `detail` `full` or `summary`.
 | Exit | When |
 |---|---|
 | 0 | run ok. Findings are not errors |
-| 1 | input or config error (E0700 to E0703, E0705 to E0708, E0710 to E0712, E0740, E0741), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
+| 1 | input or config error (E0700 to E0703, E0705 to E0708, E0710 to E0712, E0720, E0721, E0740, E0741), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
 | 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), or invalid command line |
 | 3 | findings with `--strict` |
 
@@ -57,13 +61,15 @@ Errors go to standard error, one line, exact text:
 | E0702 | `error E0702: unknown key '<key>' in <file>:<line>` |
 | E0703 | `error E0703: unknown <kind> '<name>'`, kind `pad`, `net`, `ref`, `group`, `entry` |
 | E0704 | `error E0704: no baseline at '<path>'; run with --save-baseline first` |
-| E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name) |
-| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --suggest does not work with --compare or --save-baseline` |
+| E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name); `error E0705: cannot write config '<path>': <reason>` (`--save-config`) |
+| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --suggest does not work with --compare or --save-baseline` |
 | E0707 | `error E0707: baseline '<path>' is not valid JSON: <reason>` |
 | E0708 | `error E0708: cannot write baseline '<path>': <reason>` |
 | E0710 | `error E0710: loop '<name>' needs at least 3 pads` |
 | E0711 | `error E0711: signal '<s>' not in '<file>'` (`--sim`): `current_signal` is no column of the file |
 | E0712 | `error E0712: cannot read simulation result '<file>': <reason>` (`--sim`) |
+| E0720 | `error E0720: '<ref>' is not a two-pad part`: the `cap` of a `[[decoupling]]` entry has not exactly 2 copper pads |
+| E0721 | `error E0721: bad --assign value '<v>'; use CAP:IC` |
 | E0730 | `error E0730: current_a must be > 0 for net '<net>'` (config of `crossings`) |
 | E0740 | `error E0740: kelvin '<name>': shunt <ref> has <n> pads; need 2 or 4` |
 | E0741 | `error E0741: kelvin '<name>': <key> needs exactly 2 pads`, key `sense` or `meas` |
@@ -214,6 +220,24 @@ max_area_mm2 = 40               # optional: finding above it
 current_signal = "i(q1)"        # optional: column of the --sim file
 default_width_mm = 0.25         # track width for the estimate where there is no track; default 0.25
 ```
+
+Tool `decoupling` (LoHuWiKa#034), one entry per capacitor; `--assign --save-config` writes them:
+
+```toml
+[[decoupling]]
+cap = "C5"                      # a part with 2 pads
+ic = "U3"
+power_pin = "U3.7"              # optional: supply pin; default: the nearest on the net of the capacitor
+gnd_pin = "U3.8"                # optional: ground pin; same default
+
+[decoupling_rules]              # optional
+good_distance_mm = 2.0          # default 2.0
+good_area_mm2 = 10.0            # default 10.0
+ok_distance_mm = 5.0            # default 5.0, not below good_distance_mm
+ok_area_mm2 = 30.0              # default 30.0, not below good_area_mm2
+```
+
+The name of an entry for `[[group]]` is `<cap>:<ic>`, for example `C5:U3`.
 
 ## JSON (`--json`)
 
@@ -554,3 +578,61 @@ all others `changed`.
 
 `--suggest --nets`: per part one line, `C1 (10u): C1.1 VIN C1.2 GND`. With `--json`, `results` is a
 list of `ref`, `value`, `pads` (`pad`, `net`, `x_mm`, `y_mm`). Unknown net: E0703.
+
+## Tool `decoupling`: capacitors at their IC (LoHuWiKa#034)
+
+Distance of a decoupling capacitor to the supply pin of its IC, and the loop from the capacitor over
+the supply pin and the ground pin back to the capacitor. Far away or with a large loop it hardly works
+at high frequency.
+
+```sh
+lohuwika layout decoupling board.kicad_pcb --assign C5:U3,C6:U3 --save-config
+lohuwika layout decoupling board.kicad_pcb --save-baseline
+lohuwika layout decoupling board.kicad_pcb --compare     # after moving parts
+```
+
+- **Supply and ground pad of the capacitor:** as `power_pin` or `gnd_pin` say. Without them, the pad
+  whose net name contains `GND` or `VSS`, or is `0`, is the ground. If that fits both or none: the
+  net with more pads on the board, else the second pad.
+- **Pins of the IC:** `power_pin` and `gnd_pin`, or for each capacitor pad the nearest IC pad on
+  its net. The answer names them.
+- **`distance_mm`:** from the centre of the supply pad to the centre of the supply pin.
+- **Loop:** the same as in the tool [`loops`](#tool-loops-current-loops-lohuwika033), with a track width of 0.25 mm
+  where there is no track. IC and capacitor are crossed by a straight line.
+- **Rating:** `good` when distance and loop area are both within the `good` limits, `ok` when both are
+  within the `ok` limits, else `bad`. The routed area counts. When a connection has no copper, the area
+  of the placement counts and `rated_by` is `placement only`.
+- **The default limits are assumed values**, not from a standard. Other limits in the config: `rules` is `custom`.
+
+| Key | Content |
+|---|---|
+| `summary` | number of capacitors rated `good`, `ok`, `bad` |
+| `worst` | the first 5 of `caps`: `name`, `rating`, `distance_mm`, `area_mm2` (the area that was rated) |
+| `rules`, `limits` | `default` or `custom`; the four limits |
+| `caps` | all entries, worst first (below) |
+
+| Key in `caps` | Content |
+|---|---|
+| `name`, `cap`, `ic` | `<cap>:<ic>`, and both parts |
+| `power_pin`, `gnd_pin` | pins of the IC that were used |
+| `distance_mm` | see above |
+| `placement`, `routed` | as in `loops`; `routed` null without a complete way |
+| `open` | the first two pads without a way of copper, `C5.1 to U3.7`; null when routed |
+| `rating`, `rated_by` | `good`, `ok`, `bad`; `routed` or `placement only` |
+
+A capacitor without a loop is rated `bad`, its other values are null, and it has a finding `decoupling_net`:
+
+| Message | When |
+|---|---|
+| `<cap> shares no net with <ic>` | no pad of the IC is on a net of the capacitor |
+| `<ic> has no pin on the net of <REF.PAD>` | only one net of the capacitor is on the IC |
+| `<cap> has both pads on net '<net>'` | |
+| `pin <REF.PAD> is not on the net of <REF.PAD>` | `power_pin` or `gnd_pin` is on another net |
+
+A rating of `bad` alone is no finding. Warnings: `'<name>' uses both sides; distance and area are the projection`,
+`no decoupling entries in config; use --assign <CAP:IC,...>`.
+
+`--compare` directions: `distance_mm`, `bad` and the values of the loop lower is better, `good` higher is
+better; all others `changed`. An entry that is no longer among the worst 5 shows `gone` in `worst`.
+
+**Limit:** no impedance over frequency, no self-resonance of the capacitor, no plane capacitance.

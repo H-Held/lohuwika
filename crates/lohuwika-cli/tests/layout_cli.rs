@@ -400,9 +400,10 @@ fn kelvin_through_the_cli() {
         (&"kelvin".into(), &"R1".into())
     );
     // TC-033-3: the list names `loops` (LoHuWiKa#033).
+    // TC-034-2: and `decoupling` (LoHuWiKa#034).
     let (code, _, err) = cli(&["layout", "nosuch", &board]);
     let text =
-        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops)\n";
+        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops, decoupling)\n";
     assert_eq!((code, err.as_str()), (1, text));
 }
 
@@ -422,4 +423,28 @@ fn loops_through_the_cli() {
     let (code, _, err) = cli(&["layout", "loops", board, "--sim", "missing.csv"]);
     let start = "error E0712: cannot read simulation result 'missing.csv': ";
     assert!(code == 1 && err.starts_with(start), "{err}");
+}
+
+/// LoHuWiKa#034: `decoupling` with its own options.
+#[test]
+fn decoupling_through_the_cli() {
+    let dir = Dir::new("decap");
+    let board = dir.0.join("b.kicad_pcb");
+    fs::copy(fixture("decap.kicad_pcb"), &board).expect("copy");
+    let board = board.to_string_lossy();
+    let tool = ["layout", "decoupling", &board, "--json"];
+    let with = |more: &[&str]| cli(&[&tool[..], more].concat());
+    let (code, first, err) = with(&["--assign", "C1:U1,C2:U1", "--save-config"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let v: Value = serde_json::from_str(&first).expect("JSON");
+    assert_eq!(v["results"]["caps"][1]["rating"], "good");
+    assert_eq!(with(&[]), (0, first, String::new()));
+    let want = "error E0721: bad --assign value 'C1-U1'; use CAP:IC\n";
+    let bad = with(&["--assign", "C1-U1"]);
+    assert_eq!(bad, (1, String::new(), want.to_owned()));
+    let (code, _, err) = with(&["--assign"]);
+    assert!(
+        code == 2 && err.contains("option --assign needs a value"),
+        "{err}"
+    );
 }

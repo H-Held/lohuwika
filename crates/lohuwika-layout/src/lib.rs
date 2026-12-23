@@ -14,6 +14,7 @@ pub mod config;
 pub mod copper;
 pub mod crossings;
 pub mod dc;
+pub mod decoupling;
 pub mod field;
 pub mod geom;
 pub mod info;
@@ -33,7 +34,15 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 6] = ["info", "dc", "field", "crossings", "kelvin", "loops"];
+pub const TOOLS: [&str; 7] = [
+    "info",
+    "dc",
+    "field",
+    "crossings",
+    "kelvin",
+    "loops",
+    "decoupling",
+];
 /// Entries kept per list with `--detail summary`.
 pub const SUMMARY_ENTRIES: usize = 10;
 /// Hint in a shortened answer.
@@ -141,6 +150,11 @@ pub struct Options {
     pub nets: Vec<String>,
     /// `loops`: CSV of `lohuwika run` with the currents (`--sim`).
     pub sim: Option<PathBuf>,
+    /// `decoupling`: more entries `CAP:IC,CAP:IC` for this run (`--assign`, LoHuWiKa#034).
+    pub assign: Option<String>,
+    /// `decoupling`: write the entries of [`Options::assign`] into the config file
+    /// (`--save-config`).
+    pub save_config: bool,
     /// `--strict`: [`Outcome::exit`] is [`EXIT_FINDINGS`] when there are findings.
     pub strict: bool,
 }
@@ -165,6 +179,8 @@ impl Options {
             suggest: false,
             nets: Vec::new(),
             sim: None,
+            assign: None,
+            save_config: false,
             strict: false,
         }
     }
@@ -209,7 +225,7 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         });
     }
     let (board, bytes) = board::read(&opts.board)?;
-    let cfg = config::load(opts.config.as_deref(), &opts.board)?;
+    let mut cfg = config::load(opts.config.as_deref(), &opts.board)?;
     cfg.check_names(&board)?;
     let usage = |message: String| LayoutError {
         code: "E0706",
@@ -287,6 +303,32 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         };
         return Err(usage(format!("{a} needs {b}")));
     }
+    let assign = opts.assign.as_deref();
+    if opts.tool != "decoupling" && (assign.is_some() || opts.save_config) {
+        return Err(usage(format!(
+            "--assign and --save-config are options of the tool decoupling, not '{}'",
+            opts.tool
+        )));
+    }
+    if opts.save_config && assign.is_none() {
+        return Err(usage(
+            "--save-config needs --assign <CAP:IC,...>".to_owned(),
+        ));
+    }
+    if assign.is_some() && opts.group.is_some() {
+        return Err(usage("--assign does not work with --group".to_owned()));
+    }
+    let mut added = Vec::new();
+    if let Some(list) = assign {
+        // An entry of the config wins: it may name the pins.
+        for d in decoupling::assigned(list)? {
+            if !cfg.decoupling.iter().any(|c| c.name == d.name) {
+                cfg.decoupling.push(d.clone());
+                added.push(d);
+            }
+        }
+        cfg.check_names(&board)?;
+    }
     let entries = cfg.entries_for(&opts.tool, opts.group.as_deref())?;
     let (out, direction): (ToolOutput, fn(&str) -> Direction) = match opts.tool.as_str() {
         "dc" => (
@@ -341,8 +383,19 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 loops::direction,
             )
         }
+        "decoupling" => {
+            let list = cfg.decoupling_for(opts.group.as_deref())?;
+            (
+                decoupling::run(&board, &list, &cfg.decoupling_rules)?,
+                decoupling::direction,
+            )
+        }
         _ => (info::run(&board, &entries), info::direction),
     };
+    if opts.save_config && !added.is_empty() {
+        // Before the answer, which names the config file and its hash.
+        cfg = config::append_decoupling(&cfg, &added, &opts.board)?;
+    }
 
     let mut doc = BTreeMap::new();
     doc.insert("tool".to_owned(), J::str(&opts.tool));

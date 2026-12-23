@@ -101,3 +101,13 @@ All pads are 1 x 1 mm on the front.
 | `loop_square` | J1 to J4 with one pad each at the corners of a 10 x 10 mm square, net `N`, one 0.5 mm track per edge |
 | `buck_good` | C1, Q1, Q2, L1. Hot loop 7 x 4 mm plus 2 x 4 mm at the switch node; tracks 1 mm, ground 0.8 mm |
 | `buck_bad` | same parts, C1 10 mm further away; ground over the back, 6 mm below, 2 vias, 0.6 mm wide there |
+
+## decap (LoHuWiKa#034)
+
+Written by `python3 make_decap.py` as text; not opened in KiCad (not available on that machine).
+All pads are 1 x 1 mm on the front, all tracks 0.5 mm wide.
+
+- U1: 8 pads. VCC on pins 7 (26, 16) and 1 (20, 14), GND on pins 8 (26, 14) and 4 (20, 20).
+- C1: 1.5 mm from pin 7, straight tracks to pins 7 and 8. Loop 1.5 x 2 mm.
+- C2: 12 mm from pin 7, tracks on from C1. Loop 12 x 2 mm.
+- C3: nets `A` and `B`, which U1 does not have.
