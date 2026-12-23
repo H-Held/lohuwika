@@ -259,3 +259,4 @@
 | 239 | Loop gain: phase margin and gain margin (`.loop`) | done | 2026-12-23 | dev | [SUMMARY](239-loop-gain/SUMMARY.md) |
 | 066 | Noise analysis `.noise` | done | 2026-12-23 | dev | [SUMMARY](066-noise-analysis/SUMMARY.md) |
 | 301 | Bug: `.ac` takes the start branch of `time > 0 ? ... : ...` in parts | done | 2026-12-23 | dev | [SUMMARY](301-ac-time-start-branch/SUMMARY.md) |
+| 302 | Bug: `V1 a 0 ac 1 ac 2` adds both values | done | 2026-12-23 | dev | [SUMMARY](302-source-two-ac-values/SUMMARY.md) |
