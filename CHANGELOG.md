@@ -25,6 +25,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   from `speed` to `efficiency` with a closed power balance, features `brush_drop`, `coulomb_friction` and
   `thermal`. All parameters have a `max` now, far above real motors. Without features the results stay the same
   within the solver tolerance ([docs/api/library.md](docs/api/library.md#motors), LoHuWiKa#014). (Y)
+- `lohuwika layout stray`: estimated voltage that the stray field of inductors induces in sensitive tracks, the
+  10 worst tracks, and findings for air gaps, toroid windings and PCB spirals without a plane; `--victims`,
+  `--sim`. Config `[[sensitive]]`, `[[inductor]]`, `[stray]`, new errors E1380, E1381. New in the crate:
+  module `stray`, `Options::victims`, `config::StrayInductor`, `config::StrayRules`
+  ([docs/api/layout.md](docs/api/layout.md#tool-stray-stray-field-of-inductors-lohuwika110), LoHuWiKa#110). (Y)
 - Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
   `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
   (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`

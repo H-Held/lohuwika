@@ -61,6 +61,49 @@ pub struct Config {
     pub decoupling: Vec<Decoupling>,
     /// `[decoupling_rules]` (LoHuWiKa#034).
     pub decoupling_rules: DecouplingRules,
+    /// `[[sensitive]] net` (LoHuWiKa#110).
+    pub sensitive: Vec<String>,
+    /// `[[inductor]]` (LoHuWiKa#110).
+    pub inductors: Vec<StrayInductor>,
+    /// `[stray]` (LoHuWiKa#110).
+    pub stray: StrayRules,
+}
+
+/// `[[inductor]]`: an inductor of the board with its library part and its current.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StrayInductor {
+    pub reference: String,
+    /// Part file, relative to the config file.
+    pub part: String,
+    /// `ripple_a` (peak-to-peak) and `f_hz`.
+    pub ripple: Option<(f64, f64)>,
+    /// Name of its current in a simulation result (`--sim`).
+    pub current_signal: Option<String>,
+    /// Size of the body in the part frame; `None`: the box around the pads.
+    pub body_mm: Option<(f64, f64)>,
+    /// `None`: half of the smaller side of the body.
+    pub height_mm: Option<f64>,
+    /// Height of the air gap above the board for `gap_too_close`; default 0, the worst case.
+    pub gap_height_mm: f64,
+    pub line: usize,
+}
+
+/// `[stray]`: limits of the rules.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StrayRules {
+    /// Smallest distance of copper to an air gap, in gap widths.
+    pub gap_factor: f64,
+    /// Smallest distance of a victim to a gap in an outer leg (assumed value).
+    pub outer_gap_mm: f64,
+}
+
+impl Default for StrayRules {
+    fn default() -> Self {
+        Self {
+            gap_factor: 3.0,
+            outer_gap_mm: 10.0,
+        }
+    }
 }
 
 /// `[[decoupling]]`: a capacitor and the IC that it serves.
@@ -308,6 +351,9 @@ impl Config {
             loops: Vec::new(),
             decoupling: Vec::new(),
             decoupling_rules: DecouplingRules::default(),
+            sensitive: Vec::new(),
+            inductors: Vec::new(),
+            stray: StrayRules::default(),
         }
     }
 
@@ -336,6 +382,11 @@ impl Config {
     /// `[[decoupling]]` entries, limited to the members of `group` like [`Config::entries_for`].
     pub fn decoupling_for(&self, group: Option<&str>) -> Result<Vec<&Decoupling>, LayoutError> {
         self.in_group(self.decoupling.iter(), |d| &d.name, group)
+    }
+
+    /// `[[inductor]]` entries, limited to the members of `group` like [`Config::entries_for`].
+    pub fn inductors_for(&self, group: Option<&str>) -> Result<Vec<&StrayInductor>, LayoutError> {
+        self.in_group(self.inductors.iter(), |l| &l.reference, group)
     }
 
     fn in_group<'a, T>(
@@ -432,12 +483,18 @@ impl Config {
                 }
             }
         }
+        for l in &self.inductors {
+            if board.footprint(&l.reference).is_none() {
+                return Err(unknown("ref", &l.reference));
+            }
+        }
         let names = self.entries.iter().map(|e| e.name.as_str());
         let names: BTreeSet<&str> = names
             .chain(self.kelvin.iter().map(|k| k.name.as_str()))
             .chain(self.sense.iter().map(|s| s.name.as_str()))
             .chain(self.loops.iter().map(|l| l.name.as_str()))
             .chain(self.decoupling.iter().map(|d| d.name.as_str()))
+            .chain(self.inductors.iter().map(|l| l.reference.as_str()))
             .collect();
         for g in &self.groups {
             for m in &g.members {
@@ -750,6 +807,21 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
                 let t = table(&path, &top.value, "decoupling_rules")?;
                 cfg.decoupling_rules = decoupling_rules(&path, t)?;
             }
+            "sensitive" => {
+                for t in tables(&path, &top.value, "sensitive")? {
+                    if let Some(k) = t.entries.iter().find(|k| k.key != "net") {
+                        return Err(unknown_key(&path, &k.key, k.key_span.start.line));
+                    }
+                    let net = req_str(&path, t, "net", t.span.start.line)?;
+                    cfg.sensitive.push(net);
+                }
+            }
+            "inductor" => {
+                for t in tables(&path, &top.value, "inductor")? {
+                    cfg.inductors.push(inductor(&path, t)?);
+                }
+            }
+            "stray" => cfg.stray = stray(&path, table(&path, &top.value, "stray")?)?,
             "dc_source" | "dc_sink" => {
                 let source = top.key == "dc_source";
                 for t in tables(&path, &top.value, &top.key)? {
@@ -789,6 +861,7 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
         .chain(cfg.sense.iter().map(|s| (&s.name, s.line)))
         .chain(cfg.loops.iter().map(|l| (&l.name, l.line)))
         .chain(cfg.decoupling.iter().map(|d| (&d.name, d.line)))
+        .chain(cfg.inductors.iter().map(|l| (&l.reference, l.line)))
         .chain(dc_names)
     {
         if !seen.insert(name.clone()) {
@@ -1111,6 +1184,77 @@ fn decoupling_rules(path: &Path, t: &Table) -> Result<DecouplingRules, LayoutErr
             let what = format!("ok_{key} ({ok}) must not be below good_{key} ({good})");
             return Err(invalid(path, t.span.start.line, &what));
         }
+    }
+    Ok(r)
+}
+
+/// One `[[inductor]]`.
+fn inductor(path: &Path, t: &Table) -> Result<StrayInductor, LayoutError> {
+    let known = [
+        "ref",
+        "part",
+        "ripple_a",
+        "f_hz",
+        "current_signal",
+        "body_mm",
+        "height_mm",
+        "gap_height_mm",
+    ];
+    if let Some(k) = t.entries.iter().find(|k| !known.contains(&k.key.as_str())) {
+        return Err(unknown_key(path, &k.key, k.key_span.start.line));
+    }
+    let line = t.span.start.line;
+    let positive = |key: &str| match number(path, t, key)? {
+        Some(v) if v <= 0.0 => Err(invalid(path, line, &format!("{key} must be a number > 0"))),
+        v => Ok(v),
+    };
+    let ripple = match (positive("ripple_a")?, positive("f_hz")?) {
+        (Some(ripple), Some(f)) => Some((ripple, f)),
+        (None, None) => None,
+        _ => {
+            let what = "inductor needs both 'ripple_a' and 'f_hz' or none";
+            return Err(invalid(path, line, what));
+        }
+    };
+    let signal = t.get("current_signal").is_some();
+    let size = t.get("body_mm").is_some();
+    let body_mm = size.then(|| point(path, t, "body_mm", line)).transpose()?;
+    if body_mm.is_some_and(|(x, y)| x <= 0.0 || y <= 0.0) {
+        return Err(invalid(path, line, "body_mm must be two numbers > 0"));
+    }
+    let gap_height_mm = number(path, t, "gap_height_mm")?.unwrap_or(0.0);
+    if gap_height_mm < 0.0 {
+        return Err(invalid(path, line, "gap_height_mm must be a number >= 0"));
+    }
+    Ok(StrayInductor {
+        reference: req_str(path, t, "ref", line)?,
+        part: req_str(path, t, "part", line)?,
+        ripple,
+        current_signal: signal
+            .then(|| req_str(path, t, "current_signal", line))
+            .transpose()?,
+        body_mm,
+        height_mm: positive("height_mm")?,
+        gap_height_mm,
+        line,
+    })
+}
+
+/// `[stray]`.
+fn stray(path: &Path, t: &Table) -> Result<StrayRules, LayoutError> {
+    let mut r = StrayRules::default();
+    for e in &t.entries {
+        let line = e.key_span.start.line;
+        let slot = match e.key.as_str() {
+            "gap_factor" => &mut r.gap_factor,
+            "outer_gap_mm" => &mut r.outer_gap_mm,
+            other => return Err(unknown_key(path, other, line)),
+        };
+        let ok = |v: &f64| v.is_finite() && *v > 0.0;
+        *slot = e.value.as_f64().filter(ok).ok_or_else(|| {
+            let what = format!("{} must be a number > 0", e.key);
+            invalid(path, line, &what)
+        })?;
     }
     Ok(r)
 }

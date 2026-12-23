@@ -4,7 +4,7 @@ Analyses the saved KiCad 10 board file (`.kicad_pcb`). No KiCad needed at run
 time, no KiCad code linked. Base of all layout tools; MCP wrapper later
 (LoHuWiKa#042). Tickets: LoHuWiKa#032 (core, `info`), LoHuWiKa#036 (`dc`), LoHuWiKa#046
 (`field`), LoHuWiKa#035 (`crossings`), LoHuWiKa#085 (`kelvin`), LoHuWiKa#033 (`loops`),
-LoHuWiKa#034 (`decoupling`), LoHuWiKa#086 (`kelvin --dc`).
+LoHuWiKa#034 (`decoupling`), LoHuWiKa#086 (`kelvin --dc`), LoHuWiKa#110 (`stray`).
 
 ## Command line
 
@@ -14,12 +14,12 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--loss-out <file>] [--png <file>] [--png-dir <dir>] [--view <file>]
               [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]] [--suggest]
               [--nets <n1,n2,...>] [--sim <result.csv>] [--dc]
-              [--assign <CAP:IC,...> [--save-config]]
+              [--assign <CAP:IC,...> [--save-config]] [--victims <n1,n2,...>]
 ```
 
 | Option | Meaning |
 |---|---|
-| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033), `decoupling` (034) |
+| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033), `decoupling` (034), `stray` (110) |
 | `--config <file>` | config file. Default: `lohuwika-layout.toml` next to the board, if it exists |
 | `--group <name>` | only the entries of this config group |
 | `--json` | one JSON object (below) instead of text |
@@ -37,9 +37,10 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--suggest` | `kelvin`: print config entries for the current shunts of the board instead of the check. `loops`: list the pads of `--nets` per part |
 | `--dc` | `kelvin` only: sense errors from the DC current distribution ([below](#sense-error---dc)) |
 | `--nets <n1,n2,...>` | with `loops --suggest`: the nets |
-| `--sim <file>` | `loops` only: CSV of `lohuwika run` with the currents of the loops |
+| `--sim <file>` | `loops` and `stray`: CSV of `lohuwika run` with the currents of the loops or inductors |
 | `--assign <CAP:IC,...>` | `decoupling` only: more entries for this run, for example `C5:U3,C6:U3`. An entry of the config for the same two parts wins. Not with `--group` |
 | `--save-config` | with `--assign`: add these entries to the config file, or to a new `lohuwika-layout.toml` next to the board. A call that fails changes no file |
+| `--victims <n1,n2,...>` | `stray` only: the nets to look at, instead of those of the config |
 
 With `--trace <dir>` (LoHuWiKa#045) the call is recorded as tool `layout <tool>`
 with `detail` `full` or `summary`.
@@ -49,7 +50,7 @@ with `detail` `full` or `summary`.
 | Exit | When |
 |---|---|
 | 0 | run ok. Findings are not errors |
-| 1 | input or config error (E0700 to E0703, E0705 to E0708, E0710 to E0712, E0720, E0721, E0740 to E0743), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
+| 1 | input or config error (E0700 to E0703, E0705 to E0708, E0710 to E0712, E0720, E0721, E0740 to E0743, E1380, E1381), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
 | 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), or invalid command line |
 | 3 | findings with `--strict` |
 
@@ -63,7 +64,7 @@ Errors go to standard error, one line, exact text:
 | E0703 | `error E0703: unknown <kind> '<name>'`, kind `pad`, `net`, `ref`, `group`, `entry` |
 | E0704 | `error E0704: no baseline at '<path>'; run with --save-baseline first` |
 | E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name); `error E0705: cannot write config '<path>': <reason>` (`--save-config`) |
-| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --suggest does not work with --compare or --save-baseline` |
+| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --victims is an option of the tool stray, not '<tool>'`, `error E0706: --suggest does not work with --compare or --save-baseline` |
 | E0707 | `error E0707: baseline '<path>' is not valid JSON: <reason>` |
 | E0708 | `error E0708: cannot write baseline '<path>': <reason>` |
 | E0710 | `error E0710: loop '<name>' needs at least 3 pads` |
@@ -85,6 +86,8 @@ Errors go to standard error, one line, exact text:
 | E0941 | `error E0941: reference net '<net>' carries no current (no path to a sink)` |
 | E0942 | `error E0942: cannot write '<path>': <reason>` (`field`: `--view`, `--png-dir`) |
 | E0960 | `error E0960: --delta-t must be in (0, 100] K`, exit 2 |
+| E1380 | `error E1380: net '<net>' not on the board` (`stray`: `--victims` or `[[sensitive]]`) |
+| E1381 | `error E1381: cannot use part file '<part>' of <ref>: <code>: <problem>` (`stray`: the first error of the part file) |
 
 KiCad 10 check: `(version n)` with `n >= 20250000`. KiCad 9.0 writes
 20241229, KiCad 10.0.8 writes 20260206.
@@ -252,6 +255,27 @@ ok_area_mm2 = 30.0              # default 30.0, not below good_area_mm2
 ```
 
 The name of an entry for `[[group]]` is `<cap>:<ic>`, for example `C5:U3`.
+
+Tool `stray` (LoHuWiKa#110), one `[[inductor]]` per inductor and one `[[sensitive]]` per net:
+
+```toml
+[[sensitive]]
+net = "FB"                      # a net that must stay quiet
+
+[[inductor]]
+ref = "L1"                      # also its name for [[group]]
+part = "parts/my_inductor.toml" # part file with [inductor], relative to this file
+ripple_a = 1.0                  # ripple current, peak-to-peak; only together with f_hz
+f_hz = 500e3
+current_signal = "i(l1)"        # optional: column of the --sim file; wins over ripple_a with --sim
+body_mm = [10.0, 10.0]          # optional: size of the body, x and y of the footprint; default: box around the pads
+height_mm = 5.0                 # optional: default half of the smaller side of the body
+gap_height_mm = 0.0             # optional: height of the air gap above the board, for gap_too_close; default 0, the worst case
+
+[stray]                         # optional
+gap_factor = 3.0                # smallest distance of copper to an air gap, in gap widths; default 3
+outer_gap_mm = 10.0             # smallest distance of a victim to a gap in an outer leg; default 10
+```
 
 ## JSON (`--json`)
 
@@ -690,3 +714,76 @@ A rating of `bad` alone is no finding. Warnings: `'<name>' uses both sides; dist
 better; all others `changed`. An entry that is no longer among the worst 5 shows `gone` in `worst`.
 
 **Limit:** no impedance over frequency, no self-resonance of the capacitor, no plane capacitance.
+
+## Tool `stray`: stray field of inductors (LoHuWiKa#110)
+
+Estimates the voltage that the field of the inductors induces in sensitive tracks, and names bad spots.
+Kinds of inductors: [inductors.md](../parts/inductors.md).
+
+```sh
+lohuwika layout stray board.kicad_pcb --save-baseline
+lohuwika layout stray board.kicad_pcb --compare                  # other part or other place
+lohuwika layout stray board.kicad_pcb --victims FB,/SENSE --sim result.csv
+```
+
+- **Victims:** all tracks of the nets of `--victims`. Without it: the nets of `[[sensitive]]` and of the
+  pads `sense` and `meas` of `[[kelvin]]`. No net at all: line `stray: no victim nets configured`, exit 0; the
+  rules that need no victim still run.
+- **Inductors:** the parts of `[[inductor]]`. A part named `L` and a number without an entry, or an entry whose
+  part has no `[inductor]`, gives the finding `no_construction_data`. With `--group` only the inductors of the group.
+
+| Key | Content |
+|---|---|
+| `max_induced_uv` | largest voltage of a track in µV; null without a voltage |
+| `victim_nets`, `victim_segments` | the nets; number of tracks with a voltage |
+| `inductors` | `ref`, `construction`, `di_dt_a_us` (steepest current, A/µs), `max_induced_uv` (its part alone) |
+| `victims` | the 10 worst tracks, largest voltage first: `name` (`<net> <layer> (<x>, <y>)`), `net`, `layer`, `x_mm`, `y_mm` (middle), `length_mm`, `induced_uv`, `inductor` (the one with the largest part), `plane` (its effect for that inductor: `none`, `below`, `between`) |
+
+| Finding | Message |
+|---|---|
+| `no_construction_data` | `no_construction_data: <ref>` |
+| `no_stray_data` | `no_stray_data: <ref>: the part has no stray_dipole; no induced voltage` |
+| `gap_too_close` | `gap_too_close: <ref>: <copper> at (<x>, <y>) is <d> mm from the air gap, limit <l> mm (<n> x <gap> mm)`; per net the nearest copper. Tracks, vias, pads of other parts and zones count, the nets of the inductor itself do not: they must reach it |
+| `outer_gap` | `outer_gap: <ref>: air gap in the outer leg, <copper> at (<x>, <y>) is <d> mm away, limit <l> mm`; per victim net |
+| `toroid_return_outside` | `toroid_return_outside: <ref>: the return wire of the winding runs outside; the winding acts as one open turn` |
+| `spiral_no_ground` | `spiral_no_ground: <ref>: no plane under the spiral` or `the plane on <layer> has an opening of <d> mm under the spiral` |
+
+Warnings: `<ref>: no ripple_a and f_hz, and no current_signal with --sim; no induced voltage`,
+`<ref>: track '<net>' runs under the part; its voltage is only a rough value`,
+`<ref>: no pads and no body_mm; skipped`, `zone without fill: its outline counts as copper`.
+
+`--compare` directions: `max_induced_uv`, `induced_uv` lower is better; all others `changed`.
+
+### Model
+
+The peak voltage of a track is `|dI/dt| · |∫ A dl|` with the vector potential `A` of the inductor for 1 A.
+`dI/dt` is `π · f_hz · ripple_a` (sine), or the steepest slope of `current_signal`. Several inductors: the sum of
+the amounts, as if all peaks came together. Assumptions:
+
+| Part | Model |
+|---|---|
+| Core types | A point dipole `stray_dipole` in the middle of the body, axis `stray_axis` (default `z`). `stray_dipole` is taken without the field of the air gap and, for a toroid, without the return wire |
+| Toroid, `winding_return = "top"` | The winding is one turn around the ring at half height. The return runs back on top of the ring: a second, opposite dipole half of the body higher. `outside` or no value: nothing is cancelled |
+| Air gap (`gap_position`, `gap_width_mm`, `l_vs_current`) | Magnetic circuit with a centre leg and a return over the outer legs. The turns follow from the inductance at 0 A. The core halves have the magnetic voltage that drops in the return path: nearly all ampere turns for `outer_leg`, only the part of the ferrite for `center_leg`. Outside this is a current around the body at half height. Assumed: relative permeability 2000, centre leg 20 % of the body area, field doubled by the ferrite surface |
+| PCB spiral | Its turns as rings from the geometry. `stray_dipole` and `ground_plane_distance` of the part are not used: the geometry and the board say it |
+| Plane | An ideal conductor: the image of the source below the plane. Only when one layer has copper under the whole part and along the track, without an opening longer than 3 mm (assumed). A track behind the plane (`between`) gets 0 |
+| Layers | evenly spaced over the board thickness, as in `dc`; 1.6 mm without a thickness |
+
+Only the track itself counts, not its return way: the return is taken as far away, or as lying on the plane.
+
+**Compared with the notes of LoHuWiKa#109**, parts of `library/parts`, track 20 mm long and 5 mm from the body:
+
+| Ratio | Notes | Model | Within factor 2 (spiral: 5 points) |
+|---|---|---|---|
+| gap in the outer leg against centre leg | 24 | 27 | yes |
+| spiral, reduction by a plane 1.6 mm below | 93 % | 92 % | yes |
+| unshielded drum against toroid, return on top | 80 | 28 | **no** |
+| unshielded drum against toroid, return outside | 80 | 5 | **no** |
+| toroid, return outside against on top | more than 10 | 5 | **no** |
+
+Open: LoHuWiKa#290. For the toroid the notes give no geometry. A return wire closer to the middle of the winding than assumed here
+gives a smaller field. The gap ratio is 21 to 35 for bodies of 6 to 12 mm and a permeability of 1500 to 3000.
+
+**Limits:** use it to compare two versions, not as an absolute value. No saturation, no field of the
+tracks and vias of the converter, no shielding by other parts, no losses in the plane. Close to a part the real
+field differs from a dipole.
