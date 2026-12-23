@@ -11,9 +11,10 @@ use lohuwika_spice::import::{DcAxis, DcSweep, DcTarget, ImportOptions, Simulatio
 use lohuwika_spice::netlist::{
     collect_definitions, flatten_stepped, read_spice_file, Deck, FlattenOptions, ReadOptions,
 };
-use lohuwika_spice::parts::PartLibrary;
+use lohuwika_spice::parts::{LimitCheck, LimitViolation, PartLibrary, PartLimit};
 
 use crate::csv::{push_g10, write_g10};
+use crate::ratings_cmd::Ratings;
 use crate::record_cmd::{Choice, Kept};
 use crate::{measure_cmd, parts_cmd, report, RunOutcome};
 
@@ -29,6 +30,7 @@ pub(crate) struct Sweep<'a> {
     pub save: &'a [String],
     pub shown: &'a [String],
     pub choice: Choice,
+    pub ratings: Ratings,
     /// `-o`; empty: standard output.
     pub output: &'a str,
 }
@@ -100,15 +102,50 @@ fn text_of(point: &[f64]) -> String {
 struct Solved {
     points: Vec<Vec<f64>>,
     samples: Vec<Sample>,
+    /// Curves used outside of their data: the value furthest outside, the first point.
+    outside: Vec<(LimitViolation, String)>,
     failed: Option<RunOutcome>,
+}
+
+impl Solved {
+    /// Add the violations `found` at one point.
+    fn leaves(&mut self, found: Vec<LimitViolation>, place: impl Fn() -> String) {
+        for v in found {
+            let same = |o: &&mut (LimitViolation, String)| {
+                (&o.0.instance, &o.0.name) == (&v.instance, &v.name)
+            };
+            match self.outside.iter_mut().find(same) {
+                Some((worst, _)) => {
+                    let far = |v: &LimitViolation| (v.worst - v.limit).abs();
+                    if far(&v) > far(worst) {
+                        *worst = v;
+                    }
+                }
+                None => self.outside.push((v, place())),
+            }
+        }
+    }
+}
+
+/// The point as `v1 = 5`, with two axes `v1 = 5, rv = 1000`.
+fn place_of(dc: &DcSweep, point: &[f64]) -> String {
+    let one = |(a, v): (&DcAxis, &f64)| format!("{} = {}", a.name, text_of(&[*v]));
+    let all: Vec<String> = dc.axes.iter().zip(point).map(one).collect();
+    all.join(", ")
 }
 
 fn solve(run: &Sweep, simulation: &mut Simulation, dc: &DcSweep, err: &mut dyn Write) -> Solved {
     let mut done = Solved {
         points: Vec::new(),
         samples: Vec::new(),
+        outside: Vec::new(),
         failed: None,
     };
+    let ranges = |s: &Simulation| -> Vec<PartLimit> {
+        let checked = s.limits.iter().filter(|_| run.ratings != Ratings::Off);
+        checked.filter(|l| l.is_curve_range()).cloned().collect()
+    };
+    let mut curves = ranges(simulation);
     let rebuild = if dc.axes.iter().any(|a| a.target == DcTarget::Param) {
         match Rebuild::new(run, dc, err) {
             Ok(r) => Some(r),
@@ -147,6 +184,7 @@ fn solve(run: &Sweep, simulation: &mut Simulation, dc: &DcSweep, err: &mut dyn W
                 return done;
             }
             *simulation = built;
+            curves = ranges(simulation);
         }
         let mut solved = Ok(());
         for (a, v) in dc.axes.iter().zip(&point) {
@@ -161,6 +199,11 @@ fn solve(run: &Sweep, simulation: &mut Simulation, dc: &DcSweep, err: &mut dyn W
         });
         match next {
             Ok(p) => {
+                if !curves.is_empty() {
+                    let mut check = LimitCheck::new(&curves, &simulation.circuit);
+                    check.sweep_point(&p.sample);
+                    done.leaves(check.finish(), || place_of(dc, &point));
+                }
                 done.samples.push(p.sample.clone());
                 done.points.push(point.clone());
                 last = Some(p);
@@ -273,9 +316,13 @@ pub(crate) fn run(
         // The place is no time.
         o.time = None;
     }
+    let mut errors = measure_cmd::errors(code, &outcomes);
+    let code = run
+        .ratings
+        .conclude_sweep(&done.outside, code, &mut errors, err);
     RunOutcome {
         code,
-        errors: measure_cmd::errors(code, &outcomes),
+        errors,
         outcomes,
         power: Vec::new(),
         limits: None,

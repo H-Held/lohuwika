@@ -5,8 +5,11 @@
 
 mod support;
 
+use std::fs;
+use std::path::Path;
+
 use serde_json::Value;
-use support::{cli, Run, Scratch, Table, ROOT, SOLVERS};
+use support::{cli, unique_temp_dir, Run, Scratch, Table, ROOT, SOLVERS};
 
 const LIB: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/limits/lib");
 /// 0 V to 10 V in 1 ms, then constant.
@@ -431,4 +434,39 @@ fn a_limit_of_a_longer_expression() {
     assert!((1e-3..=1.02e-3).contains(&t), "{t}");
     let r = power("10");
     assert_eq!((r.code, r.err.as_str()), (0, ""));
+}
+
+/// LoHuWiKa#260 R1: with a limit of 0 the leakage of the solver is no violation, 1 mV is.
+#[test]
+fn a_limit_of_zero_has_a_tolerance() {
+    let part = Path::new(LIB).join("parts/generic_lim_test.toml");
+    let text = fs::read_to_string(part).expect("part");
+    let (head, rest) = text.split_once("[[limits]]").expect("limits");
+    let model = &rest[rest.find("\n[model]").expect("model")..];
+    let dir = unique_temp_dir("lohuwika-lib260");
+    fs::create_dir_all(dir.join("parts")).expect("folder");
+    let manifest = Path::new(LIB).join("library.toml");
+    fs::copy(manifest, dir.join("library.toml")).expect("copy");
+    for (value, unit, small, large) in [
+        ("V(en, n)", "V", "-0.9u", "-1m"),
+        ("V(en, n) / 1000", "A", "-0.9u", "-1m"),
+    ] {
+        let limit = format!(
+            "[[limits]]\nname = \"en_range\"\neffect = \"damage\"\nvalue = \"{value}\"\n\
+             unit = \"{unit}\"\nmin = 0\n"
+        );
+        let text = format!("{head}{limit}{model}");
+        fs::write(dir.join("parts/generic_lim_test.toml"), text).expect("write");
+        let library = dir.to_string_lossy();
+        let mut s = Scratch::new();
+        for analysis in [".op", ".tran 1u 10u"] {
+            for (en, code) in [(small, 0), (large, 3)] {
+                let f = s.write("t.cir", &netlist("1", en, analysis));
+                let r = cli(&["run", &f, "--library", &library]);
+                assert_eq!(r.code, code, "{value} {en} {analysis}: {}", r.err);
+                assert_eq!(r.err.contains("damage: en_range: "), code == 3, "{}", r.err);
+            }
+        }
+    }
+    let _ = fs::remove_dir_all(&dir);
 }
