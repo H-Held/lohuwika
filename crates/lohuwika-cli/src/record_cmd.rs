@@ -13,6 +13,7 @@ use std::time::Instant;
 use lohuwika_core::sim::circuit::{RowSink, Step, Streamed, Table};
 use lohuwika_spice::import::Simulation;
 use lohuwika_spice::measure::{Outcome, Stream, Watch};
+use lohuwika_spice::parts::power::PowerPart;
 
 use crate::progress::Meter;
 use crate::ratings_cmd::{Check, Found, Ratings};
@@ -144,8 +145,19 @@ impl Choice {
                 .collect();
             // A net with several names (shorted) counts with its first one.
             let first = |k: usize| from.iter().position(|&f| f == from[k]) == Some(k);
+            // Ground has no column, but a net that a part shorts to it has one (LoHuWiKa#321).
+            let signals: Vec<_> = simulation
+                .measures
+                .iter()
+                .flat_map(|m| m.signals())
+                .collect();
+            let named = |net: &String| {
+                let mut nets = signals.iter().filter(|s| s.voltage).flat_map(|s| &s.nets);
+                nets.any(|n| n.eq_ignore_ascii_case(net))
+            };
+            let grounded = |k: usize| from[k] == 0 && names.nodes.get(k).is_some_and(named);
             (0..from.len())
-                .filter(|&k| k == 0 || (read.contains(&from[k]) && first(k)))
+                .filter(|&k| k == 0 || grounded(k) || (read.contains(&from[k]) && first(k)))
                 .collect()
         } else {
             save_columns(&names.nodes, &names.currents, simulation, save)?
@@ -174,10 +186,16 @@ pub(crate) struct Kept {
     pub window: Option<(f64, f64)>,
 }
 
+/// Whether a part gives time and energy per power state, which need all rows. Every library part is
+/// in the list, also without `[[power_states]]` (LoHuWiKa#321).
+fn power_states(simulation: &Simulation) -> bool {
+    simulation.power.iter().any(PowerPart::has_states)
+}
+
 /// Whether the measurements can go row by row, so that the other rows and columns need no
 /// RAM. A notice names the first line that needs the whole run.
 pub(crate) fn streams(simulation: &Simulation, err: &mut dyn Write) -> bool {
-    if !simulation.power.is_empty() {
+    if power_states(simulation) {
         return false;
     }
     let nodes = simulation.circuit.node_names().len();
@@ -554,7 +572,7 @@ pub(crate) fn simulate(
         simulation.settings.pattern.as_ref(),
         err,
     );
-    if !simulation.power.is_empty() {
+    if power_states(simulation) {
         let _ = writeln!(
             err,
             "notice: --record none: no time and energy per power state (they need the rows)"

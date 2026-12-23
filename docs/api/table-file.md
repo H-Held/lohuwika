@@ -20,7 +20,7 @@ standard output. It reads version 2 (below) and version 1 (`LHWKTAB1`, LoHuWiKa 
 | `--save v(out),i(l1)` | Only time and these columns. In the netlist: `.save v(out) i(l1)`; `--save` wins. Measurements still see all signals. |
 | `--thin <e>` | Drops rows that a straight line between the kept neighbours gives back within `e` x largest magnitude of the column + 1e-6. Peaks and edges stay. Off by default; stderr notice `--thin kept K of N rows`. |
 
-| `--record checks` | Only time and the signals of the `.meas` lines (LoHuWiKa#195). The current of a resistor counts as its two node voltages. Wins over `.save`, not with `--save`. |
+| `--record checks` | Only time and the signals of the `.meas` lines (LoHuWiKa#195). The current of a resistor counts as its two node voltages. A measured net that a library part shorts to ground has its column with 0 (LoHuWiKa#321). Wins over `.save`, not with `--save`. |
 | `--record on-fail` | With `.step`, `--mc`, `--wc`: only the rows of runs with a failed `.check` ([below](#only-failed-runs)). |
 | `--record pre-post=<x>,<y>` | Of these runs only `x` rows before and `y` rows after the row where the check fails. Not with `--window`. |
 | `--window <t1>,<t2>` | Only rows with `t1 <= time <= t2`, for example `--window 1m,2m`. Measurements and ratings still see the whole run. |
@@ -31,7 +31,7 @@ standard output. It reads version 2 (below) and version 1 (`LHWKTAB1`, LoHuWiKa 
 With `--record checks` and `--window` every row goes to the measurements and only the chosen part
 is kept, so the rest needs no memory. Exception: `duty`, the figures of a spectrum and `.fft` need
 the whole run (notice), as do `--cache`, `--reuse`, `--cosim`, `--power` and parts with
-`[power]`. The file is then as small, the memory is not. A file with a part of the run is not
+`[[power_states]]`; other library parts do not (LoHuWiKa#321). The file is then as small, the memory is not. A file with a part of the run is not
 for `--reuse`.
 
 | Code | Text (exit 2, nothing run) |
@@ -63,7 +63,7 @@ always. Exceeded ratings alone are no failed check.
   value leaves the limit, the others when their value is known or their window is over. `duty`, spectra,
   a value that stays undefined and a window up to `tstop`: the last row. No run is repeated.
 - A net that a library part shorts to ground is 0 in every mode (LoHuWiKa#314).
-- Runs with `duty`, spectra or parts with `[power]` hold all rows in RAM until their end.
+- Runs with `duty`, spectra or parts with `[[power_states]]` hold all rows in RAM until their end.
 - Without `.step`, `--mc`, `--wc`: `on-fail` writes the whole run, `pre-post` is refused (exit 2,
   `lohuwika: error: --record pre-post needs --mc, --wc or .step`).
 
