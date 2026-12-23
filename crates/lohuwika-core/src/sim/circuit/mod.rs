@@ -40,6 +40,7 @@ mod monitor;
 pub mod noise;
 pub mod pack;
 mod pin_current;
+pub mod pole_zero;
 mod pulses;
 pub mod ratings;
 pub mod settings;
@@ -73,6 +74,7 @@ pub use machine::{
 pub use monitor::{I2cPins, SpiPins};
 pub use noise::{NoisePoint, NoiseSetup, NOISE_KELVIN};
 pub use pin_current::Terminal;
+pub use pole_zero::{PoleZeroError, PoleZeroList, PoleZeroRoot, PoleZeroSetup};
 pub use ratings::{Limits, Quantity, RatingCheck, Violation};
 pub use settings::{
     BjtParams, DiodeParams, Fast, GateDriver, LedCurve, LteMethod, Method, Settings, FAST_LEVELS,

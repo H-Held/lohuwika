@@ -58,7 +58,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika-libcheck check` | `libcheck/cli::check_valid_file_has_no_diagnostics` | `libcheck/cli::check_missing_path_reports_e0002` |
 | `lohuwika-libcheck explain` | `libcheck/cli::explain_known_code_prints_long_text` `libcheck/stimulus_codes::explain_knows_the_codes` | `libcheck/cli::explain_unknown_code_is_usage_error` |
 | `lohuwika-libcheck codes` | `libcheck/cli::codes_json_lists_all_codes` | `libcheck/cli::codes_unknown_format_is_usage_error` |
-| `lohuwika-libcheck merge` | `libcheck/cli::merge_override_writes_library_and_report` `libcheck/cli::merge_keeps_a_part_from_outside_of_its_library_inside_of_the_output` | `libcheck/ctest::merge_conflict_is_error` `libcheck/cli::merge_replaces_a_part_file_only_with_force` |
+| `lohuwika-libcheck merge` | `libcheck/cli::merge_override_writes_library_and_report` `libcheck/cli::merge_keeps_a_part_from_outside_of_its_library_inside_of_the_output` `libcheck/library_data::c4_merge_copies_the_bytes` | `libcheck/ctest::merge_conflict_is_error` `libcheck/cli::merge_replaces_a_part_file_only_with_force` `libcheck/library_data::c3_merge_keeps_the_files_of_the_sources` |
 | `lohuwika-libcheck selftest` | `libcheck/ctest::selftest_passes` | `libcheck/cli::unknown_command_suggests_a_command` |
 
 ## Options
@@ -73,6 +73,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --record` | `cli/record_none::c1_every_measurement_netlist_gives_the_same_bits` | `cli/record_none::options_that_need_the_rows_are_usage_errors` |
 | `run --record checks` | `cli/record_checks::c1_only_time_and_the_measured_signals` | `cli/record_checks::c2_c9_checks_without_a_measurement_is_e1071` |
 | `run --record on-fail`, `pre-post` | `cli/record_on_fail::c1_c7_only_rows_of_failed_runs` | `cli/record_on_fail::c4_c6_errors` |
+| `pre-post`, net at ground | `cli/record_on_fail::t314_a_net_at_ground_is_0_in_every_mode` | `cli/record_on_fail::t314_the_net_with_its_feature_is_not_0` |
 | `run --window` | `cli/record_checks::c3_window_cuts_rows_not_measurements` | `cli/record_checks::c4_bad_windows_are_e1072` |
 | `run --steady` | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |
 | `run --steady-tol` | `cli/steady::steady018_c10_slow_drift_needs_a_strict_tolerance` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
@@ -225,6 +226,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.meas ac` | `cli/ac_analysis::c6_c12_measurements` | `cli/ac_analysis::malformed_lines` |
 | `.noise` | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::malformed_lines` |
 | `.temp` | `cli/noise_analysis::temperature_of_the_thermal_noise` | `cli/noise_analysis::temperature_of_the_thermal_noise` |
+| `.pz` | `cli/pole_zero::c1_low_pass` | `cli/pole_zero::malformed_lines` |
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
 | `.ic` | `cli/ic::rc_charges_from_zero_and_discharges_from_its_initial_voltage` | `spice/spice_import::ic_on_unknown_node_is_rejected` |
 | `.options` | `spice/spice_import::options_set_tolerances_and_method` | `spice/spice_import::unknown_option_is_rejected` |
@@ -384,7 +386,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0082 | `library/valid/expressions_syntax` | `library/invalid/E0082_rising_outside_on` `library/invalid/E0082_unknown_function` |
 | W0083 | `library/valid/quantities_prefixes` | `library/invalid/W0083_suffix_m` |
 | E0090 | `library/valid/curves_interpolation` | `library/invalid/E0090_data_file_missing` |
-| E0091 | `library/valid/curves_interpolation` | `library/invalid/E0091_malformed_csv` `libcheck/finite::curve_cells_must_be_finite` |
+| E0091 | `library/valid/curves_interpolation` | `library/invalid/E0091_malformed_csv` `libcheck/finite::curve_cells_must_be_finite` `libcheck/library_data::c5_a_curve_file_that_is_not_utf8` `libcheck/library_data::c5_a_measurement_file_that_is_not_utf8` |
 | E0092 | `library/valid/curves_interpolation` | `library/invalid/E0092_not_increasing` |
 | E0093 | `library/valid/curves_interpolation` | `library/invalid/E0093_column_missing` |
 | E0094 | `library/valid/curves_interpolation` | `library/invalid/E0094_unknown_curve` |
@@ -401,8 +403,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | W0120 | `library/valid/manifest_dependencies` | `library/invalid/W0120_pattern_matches_nothing` |
 | E0121 | `library/valid/manifest_dependencies` | `library/invalid/E0121_dependency_missing` |
 | E0122 | `library/valid/manifest_dependencies` | `library/invalid/E0122_dependency_version` |
-| E0123 | `libcheck/ctest::merge_override_result_validates` | `library/invalid/E0123_merge_conflict` |
-| W0124 | `libcheck/ctest::merge_override_result_validates` | `library/invalid/W0124_identical_part` |
+| E0123 | `libcheck/ctest::merge_override_result_validates` `cli/library_data::c2_same_data_runs_as_before` | `library/invalid/E0123_merge_conflict` `libcheck/library_data::c1_other_data_is_a_conflict` `cli/library_data::c1_run_in_both_orders` |
+| W0124 | `libcheck/ctest::merge_override_result_validates` | `library/invalid/W0124_identical_part` `libcheck/library_data::c2_same_data_is_used_once` |
 | W0260 | `cli/stimulus::lib012_c16_clamped_at_the_limit` | `cli/stimulus::lib012_c17_no_warning_inside_the_limits` |
 | W0320 | `cli/steady::steady018_c06_auto_finds_the_astable_period` | `cli/steady::steady018_c20_two_edges_are_too_few` |
 | E0125 | `library/valid/manifest_dependencies` | `library/invalid/E0125_invalid_override` |
@@ -592,6 +594,11 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1163 | `cli/ac_analysis::c5_real_and_imaginary_part` | `cli/ac_analysis::c11_unknown_format` |
 | E1170 | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::c5_c9_input_and_first_frequency` |
 | E1171 | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::c5_c9_input_and_first_frequency` |
+| E1180 | `cli/pole_zero::ladders` | `cli/pole_zero::c5_too_many_nodes` |
+| E1181 | `cli/pole_zero::c1_low_pass` | `cli/pole_zero::c7_unknown_node` |
+| E1182 | `cli/pole_zero::unstable_circuit_and_transfer_function` | `cli/pole_zero::no_list_no_solution_no_influence` |
+| E1183 | `cli/pole_zero::no_list_no_solution_no_influence` | `cli/pole_zero::no_list_no_solution_no_influence` |
+| E1184 | `cli/pole_zero::c1_low_pass` | `cli/pole_zero::no_list_no_solution_no_influence` |
 | E1300 | `cli/pdf_report::c3_config_checks_choose_by_pattern` | `cli/pdf_report::c4_pattern_without_match_gives_e1300` |
 | E1301 | `cli/pdf_report::c1_failed_check_is_shown_as_fail` | `cli/pdf_report::c2_unwritable_output_gives_e1301_and_no_file` |
 | E1302 | `cli/pdf_report::c6_run_and_layout_sources_on_the_title_page` | `cli/pdf_report::c7_project_without_results_gives_e1302` |

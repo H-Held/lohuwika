@@ -62,6 +62,7 @@ always. Exceeded ratings alone are no failed check.
   fails counts, at the first row at which that is certain: `max`, `min`, `pp` and `i_peak` when the
   value leaves the limit, the others when their value is known or their window is over. `duty`, spectra,
   a value that stays undefined and a window up to `tstop`: the last row. No run is repeated.
+- A net that a library part shorts to ground is 0 in every mode (LoHuWiKa#314).
 - Runs with `duty`, spectra or parts with `[power]` hold all rows in RAM until their end.
 - Without `.step`, `--mc`, `--wc`: `on-fail` writes the whole run, `pre-post` is refused (exit 2,
   `lohuwika: error: --record pre-post needs --mc, --wc or .step`).

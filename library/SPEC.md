@@ -122,10 +122,12 @@ When two libraries define the same part id:
 1. If the later library has an `[[overrides]]` entry for that `id` whose
    `library` names the earlier library, the later part replaces the earlier
    one. This is how a company library replaces a generic part.
-2. Otherwise, if both part files have identical content (after normalising
-   line endings), the part is kept once and a warning is given [W0124].
+2. Otherwise, if both part files and all their data files have identical
+   content (after normalising line endings), the part is kept once and a
+   warning is given [W0124].
 3. Otherwise the merge fails with a conflict [E0123]. The message names both
-   files and both part versions. Fix it by adding an override, by renaming
+   files and both part versions, and the data files that differ when the part
+   files are identical. Fix it by adding an override, by renaming
    one part, or by removing one of them.
 
 An `[[overrides]]` entry whose `id` is not defined by the named library is an
@@ -135,11 +137,11 @@ error [E0125]: it would hide a typo.
 `library.toml` (name `merged`, version `0.0.0`, its `parts` list naming every
 kept part file) and a copy of every kept part file and the data files it
 uses, below a directory per source library (`out/<library-name>/...`). Part
-files are copied byte for byte. A part file keeps its path inside its library.
+files and data files are copied byte for byte. A part file keeps its path inside its library.
 A part file from outside of the library directory, or one whose name differs
 from another only in case, goes to `out/<library-name>/external/<part id>/`.
 Nothing is written outside of `out/`, and a file there is replaced only with
-`--force`. The option `--on-conflict=error|first|last`
+`--force`, but never a file of a source library. The option `--on-conflict=error|first|last`
 changes rule 3 for one run (`error` is the default).
 
 The merged library has no `[[overrides]]`; the record of what was replaced is
@@ -961,7 +963,8 @@ duty,current,speed
   When a curve uses another column as `x`, that column must be strictly
   increasing too.
 - At least two data rows.
-- Any other format problem is [E0091], with line and column.
+- Any other format problem is [E0091], with line and column. A byte that is not
+  UTF-8 is one too, also in a comment.
 
 ### 13.4 Inductor data (`[inductor]`)
 
@@ -1266,6 +1269,8 @@ XC12 VCC GND generic_capacitor capacitance=10u +esr
 - 0.2 (2026-12-23): section 13.4 says which elements `coupling` couples (LoHuWiKa#287). No new key. A
   `coupled` part without exactly two `L` elements is now [E1371]; before, its coupling was ignored.
 - 0.2 (2026-12-23): optional `[reference_layout]` (section 6.4, LoHuWiKa#101). Additive.
+- 0.2 (2026-12-23): two parts are identical only when their data files are too, else [E0123] (section 3). A data
+  file that is not UTF-8 is [E0091], also in a comment (sections 13.3, 19; LoHuWiKa#315). No new key.
 
 ## 19. Measurement files
 
@@ -1278,8 +1283,8 @@ time[ms],speed[rpm],current[mA]
 12.5,600,220
 ```
 
-- UTF-8, comma as separator, point as decimal sign. Lines that start with `#` and empty lines are
-  skipped. The first other line is the header. Rows are counted from 1 after it.
+- UTF-8, else [E0091] in the check of a library; comma as separator, point as decimal sign. Lines that
+  start with `#` and empty lines are skipped. The first other line is the header. Rows are counted from 1 after it.
 - Every header cell is `name[unit]`. The first column is `time[s]`, `time[ms]` or `time[us]`; only in a
   test with `analysis = "dc"` (14) it is the swept value. Names are unique, upper and lower case are the
   same.

@@ -271,3 +271,7 @@
 | 310 | Bug: `generic_servo_hobby` accepts `angle_start` above `angle_range` | done | 2026-12-23 | dev | [SUMMARY](310-servo-angle-start-range/SUMMARY.md) |
 | 311 | Bug: `.ac` table shifts its columns when a part shorts a net to ground | done | 2026-12-23 | dev | [SUMMARY](311-ac-csv-shifted-columns/SUMMARY.md) |
 | 312 | Bug: a nested part cannot get a word for an `enum` or `string` parameter | done | 2026-12-23 | dev | [SUMMARY](312-nested-part-enum-params/SUMMARY.md) |
+| 067 | Pole-zero analysis `.pz` | done | 2026-12-23 | dev | [SUMMARY](067-pole-zero/SUMMARY.md) |
+| 313 | Cleanup after 238 to 297 | done | 2026-12-23 | dev | [SUMMARY](313-cleanup/SUMMARY.md) |
+| 314 | Bug: `.step --record pre-post` writes the time for a net that a part shorts to ground | done | 2026-12-23 | dev | [SUMMARY](314-step-record-ground-net-time/SUMMARY.md) |
+| 315 | Bug: libraries with the same part but other data files count as identical; `merge` replaces source files | done | 2026-12-23 | dev | [SUMMARY](315-libraries-same-part-other-data/SUMMARY.md) |

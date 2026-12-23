@@ -98,6 +98,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `Linear::noise`, `Linear::noisy_devices`, `NoiseSetup`, `NoisePoint`, `Circuit::mosfet_flicker`,
   `ComplexLu::solve_transposed`, `NoiseSweep`, `Simulation::noise`
   ([docs/api/noise-analysis.md](docs/api/noise-analysis.md), LoHuWiKa#066). (Y)
+- Pole-zero analysis: `.pz <in+> <in-> <out+> <out-> vol|cur pol|zer|pz` prints the poles and zeros of a transfer
+  function in Hz, and says when one is not certain, when the circuit is not stable and when poles and zeros
+  cancel. New errors E1180, E1181, E1182, E1183, E1184. New in the crates: `Linear::poles`, `Linear::zeros`,
+  `PoleZeroSetup`, `PoleZeroList`, `PoleZeroRoot`, `PoleZeroError`, `ComplexLu::log_derivative`, `PoleZero`,
+  `MAX_PZ_NODES`, `Simulation::pz` ([docs/api/pole-zero.md](docs/api/pole-zero.md), LoHuWiKa#067). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:
@@ -440,6 +445,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   ([library/SPEC.md](library/SPEC.md#8-features), LoHuWiKa#308). (Z)
 - `generic_servo_hobby` 0.1.1: an `angle_start` above `angle_range` stops the run with E1472, as the other pairs that do not fit
   each other; before, the servo started outside of its range ([docs/parts/servo.md](docs/parts/servo.md), LoHuWiKa#310). (Z)
+- `--record pre-post` with `.step`, `--mc` and `--wc`: a net that a library part shorts to ground (`v(x1.t_rise)` of
+  `generic_motor_dc`) is 0; before, its column had the time. `Table::keeping` of `lohuwika_core` treats a later column 0 the
+  same way ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#314). (Z)
+- Part libraries: two libraries with the same part but other data files (curves, measurements) are a conflict, E0123 with
+  the names of the files, in `run`, `test`, `library-test`, `check` and `merge`. Before, the part counted as identical and
+  the data of the first library was used, so the order of `--library` changed the result. A data file that is not UTF-8
+  is E0091, also when only a comment has such a byte. `lohuwika-libcheck merge` never replaces a file of a source library,
+  also not with `--force`, and copies data files byte for byte
+  ([library/docs/MERGING.md](library/docs/MERGING.md#rules-in-short), LoHuWiKa#315). (Z)
 - `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
   before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
   without a question. A part from outside of its library gets the place `<library>/external/<part id>/`
