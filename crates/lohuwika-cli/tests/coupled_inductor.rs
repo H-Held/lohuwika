@@ -307,3 +307,18 @@ fn a_winding_that_is_off_gives_a_warning() {
     );
     assert_eq!(peak(&Table::parse(&off.out), "v(b)"), 0.0);
 }
+
+/// The small-signal analysis (LoHuWiKa#065) sees the coupling: 0.6 of the voltage with the
+/// opposite sign, and nothing at the winding of another instance.
+#[test]
+fn small_signal_analysis_sees_the_coupling() {
+    let t = table(
+        "V1 a 0 DC 0 AC 1\nX1 a 0 b 0 generic_inductor_coupled\nR2 b 0 1meg\n\
+         X2 c 0 d 0 generic_inductor_coupled\nR3 c 0 1k\nR4 d 0 1k\n.ac lin 1 100k 100k",
+    );
+    let (size, phase) = (t.cols["mag_db(b)"][0], t.cols["phase_deg(b)"][0]);
+    // 20 log10(0.6); the DCR takes 1 / 142000 of it and turns the phase by 0.15 deg.
+    assert!((size + 4.436_975).abs() <= 1e-3, "{size}");
+    assert!((phase.abs() - 180.0).abs() <= 0.2, "{phase}");
+    assert_eq!(t.cols["mag_db(d)"][0], f64::NEG_INFINITY);
+}
