@@ -225,6 +225,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.meas ac` | `cli/ac_analysis::c6_c12_measurements` | `cli/ac_analysis::malformed_lines` |
 | `.noise` | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::malformed_lines` |
 | `.temp` | `cli/noise_analysis::temperature_of_the_thermal_noise` | `cli/noise_analysis::temperature_of_the_thermal_noise` |
+| `.pz` | `cli/pole_zero::c1_low_pass` | `cli/pole_zero::malformed_lines` |
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
 | `.ic` | `cli/ic::rc_charges_from_zero_and_discharges_from_its_initial_voltage` | `spice/spice_import::ic_on_unknown_node_is_rejected` |
 | `.options` | `spice/spice_import::options_set_tolerances_and_method` | `spice/spice_import::unknown_option_is_rejected` |
@@ -592,6 +593,11 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1163 | `cli/ac_analysis::c5_real_and_imaginary_part` | `cli/ac_analysis::c11_unknown_format` |
 | E1170 | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::c5_c9_input_and_first_frequency` |
 | E1171 | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::c5_c9_input_and_first_frequency` |
+| E1180 | `cli/pole_zero::ladders` | `cli/pole_zero::c5_too_many_nodes` |
+| E1181 | `cli/pole_zero::c1_low_pass` | `cli/pole_zero::c7_unknown_node` |
+| E1182 | `cli/pole_zero::unstable_circuit_and_transfer_function` | `cli/pole_zero::no_list_no_solution_no_influence` |
+| E1183 | `cli/pole_zero::no_list_no_solution_no_influence` | `cli/pole_zero::no_list_no_solution_no_influence` |
+| E1184 | `cli/pole_zero::c1_low_pass` | `cli/pole_zero::no_list_no_solution_no_influence` |
 | E1300 | `cli/pdf_report::c3_config_checks_choose_by_pattern` | `cli/pdf_report::c4_pattern_without_match_gives_e1300` |
 | E1301 | `cli/pdf_report::c1_failed_check_is_shown_as_fail` | `cli/pdf_report::c2_unwritable_output_gives_e1301_and_no_file` |
 | E1302 | `cli/pdf_report::c6_run_and_layout_sources_on_the_title_page` | `cli/pdf_report::c7_project_without_results_gives_e1302` |

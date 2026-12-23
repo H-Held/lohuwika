@@ -288,6 +288,9 @@ impl Page {
         if simulation.noise.is_some() {
             self.settings[0].1 = "noise analysis".to_owned();
         }
+        if simulation.pz.is_some() {
+            self.settings[0].1 = "pole-zero analysis".to_owned();
+        }
         if simulation.transient {
             self.settings[0].1 = "transient".to_owned();
             let times = [

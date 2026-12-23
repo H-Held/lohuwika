@@ -168,6 +168,7 @@ lohuwika run buck.cir -o buck.csv --report html buck.html --report-signals "v(ou
 | E1041 to E1043 | DC sweep ([dc-sweep.md](dc-sweep.md)) | 1 |
 | E1160 to E1162 | small-signal analysis ([ac-analysis.md](ac-analysis.md)) | 1 |
 | E1170, E1171 | noise analysis ([noise-analysis.md](noise-analysis.md)) | 1 |
+| E1180 to E1184 | pole-zero analysis ([pole-zero.md](pole-zero.md)) | 1 |
 
 Errors with their own code (E1000, E1002 to E1004) keep it in the report.
 
