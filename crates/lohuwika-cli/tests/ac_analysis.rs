@@ -316,6 +316,48 @@ fn sweeps_and_source_values() {
     }
 }
 
+/// LoHuWiKa#302: the last of two `ac` values counts, as with `dc 1 dc 2`.
+#[test]
+fn t302_c1_the_last_ac_value_counts() {
+    for (source, volts) in [
+        ("ac 1 ac 2", Complex::from(2.0)),
+        ("ac 2 ac", Complex::ONE),
+        ("ac 1 90 ac 2 180", Complex::new(-2.0, 0.0)),
+        // The phase of the first value does not stay.
+        ("ac 1 90 dc 1 ac 3 dc 2", Complex::from(3.0)),
+        ("ac 1 sin(0 1 1k) ac 4 90", Complex::new(0.0, 4.0)),
+    ] {
+        for (element, resistor, scale) in [("V1 a 0", "1k", 1.0), ("I1 0 a", "2", 2.0)] {
+            let text = format!("t\n{element} {source}\nR1 a 0 {resistor}\n.ac lin 1 1 1\n");
+            let (t, r) = table(&text, &["--ac-format", "ri"]);
+            let got = (t.complex(1.0, "a"), r.err.as_str());
+            assert_eq!(got, (volts * scale, ""), "{element} {source}");
+        }
+    }
+    // Two sources still add up.
+    let text = "t\nV1 a b ac 1\nV2 b 0 ac 2\nR1 a 0 1k\n.ac lin 1 1 1\n";
+    let (t, _) = table(text, &["--ac-format", "ri"]);
+    assert_eq!(t.complex(1.0, "a"), Complex::from(3.0));
+}
+
+#[test]
+fn t302_c2_wrong_second_ac_value() {
+    let bad = |source: &str, message: &str| {
+        let text = format!("t\nV1 a 0 {source}\nR1 a 0 1k\n.ac lin 1 1 1\n");
+        refused(&text, &[], 1, message);
+    };
+    bad("ac 1 ac x", "t.cir:2: error: v1: invalid number 'x'");
+    bad(
+        "ac 1 ac 1e999",
+        "t.cir:2: error: v1: invalid number '1e999'",
+    );
+    // The last value is 0: nothing drives the circuit.
+    bad(
+        "ac 1 ac 0",
+        "t.cir:4: error E1160: .ac: no source with ac magnitude",
+    );
+}
+
 #[test]
 fn malformed_lines() {
     let ac = |line: &str, message: &str| {
