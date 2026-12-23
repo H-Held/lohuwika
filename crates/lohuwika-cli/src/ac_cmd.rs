@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! Small-signal analysis of `lohuwika run` (`.ac`, LoHuWiKa#065). Format:
-//! `docs/api/ac-analysis.md`.
+//! Small-signal analysis of `lohuwika run` (`.ac`, LoHuWiKa#065) and loop gain (`.loop`,
+//! LoHuWiKa#239). Formats: `docs/api/ac-analysis.md`, `docs/api/loop-gain.md`.
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
 
-use lohuwika_core::sim::circuit::AcError;
+use lohuwika_core::sim::circuit::{AcError, Linear, LoopMargins, Margin};
 use lohuwika_math::complex::Complex;
-use lohuwika_spice::import::{AcSweep, Simulation};
+use lohuwika_spice::import::{AcSweep, LoopProbe, Simulation};
 
 use crate::csv::{push_g, push_g10};
 use crate::record_cmd::{Choice, Kept, Record};
@@ -88,7 +88,17 @@ struct Table<'a> {
     failed: bool,
 }
 
-impl Table<'_> {
+impl<'a> Table<'a> {
+    fn new(what: &'a Analysis<'a>, kept: Kept) -> Self {
+        Self {
+            what,
+            kept,
+            file: None,
+            started: false,
+            failed: false,
+        }
+    }
+
     fn header(&self) -> String {
         let mut line = "freq_hz".to_owned();
         for name in self.kept.head.iter().skip(1) {
@@ -181,6 +191,74 @@ fn failure(e: AcError, netlist: &str, simulation: &Simulation, err: &mut dyn Wri
     RunOutcome::error(code, text)
 }
 
+fn good() -> RunOutcome {
+    RunOutcome {
+        code: crate::EXIT_OK,
+        outcomes: Vec::new(),
+        errors: Vec::new(),
+        power: Vec::new(),
+        limits: None,
+    }
+}
+
+/// The two lines with the margins, and a notice when the probe looks turned around.
+fn margin_lines(m: &LoopMargins, probe: &str) -> String {
+    let line = |name: &str, unit: &str, margin: Option<Margin>, choice: &str| {
+        let Some(m) = margin else {
+            return format!("{name} margin: none\n");
+        };
+        let mut text = format!("{name} margin: ");
+        push_g(&mut text, m.value + 0.0, 6);
+        text.push_str(&format!(" {unit} at "));
+        push_g(&mut text, m.hz, 6);
+        text.push_str(" Hz");
+        if m.crossings > 1 {
+            text.push_str(&format!(" ({choice} of {} crossings)", m.crossings));
+        }
+        text.push('\n');
+        text
+    };
+    let mut text = line("phase", "deg", m.phase, "smallest");
+    text += &line("gain", "dB", m.gain, "closest to 0 dB");
+    if m.reversed {
+        text += &format!(
+            "notice: .loop: the signal seems to run from the second to the first node of {probe}: \
+             exchange its nodes\n"
+        );
+    }
+    text
+}
+
+/// CSV of the loop gain, then the margins.
+fn run_loop(
+    what: &Analysis,
+    simulation: &Simulation,
+    (linear, ac, probe): (&Linear, &AcSweep, &LoopProbe),
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> RunOutcome {
+    let kept = Kept {
+        head: ["freq_hz", "loop"].map(str::to_owned).to_vec(),
+        columns: vec![0, 1],
+        shown: vec![0, 1],
+        window: None,
+    };
+    let mut table = Table::new(what, kept);
+    let solved = linear.loop_gain(probe.device, &ac.frequencies, &mut |hz, t| {
+        table.row(hz, &[t], out);
+    });
+    if !table.finish() {
+        return crate::cannot_write(err, what.output);
+    }
+    match solved {
+        Ok(margins) => {
+            let _ = err.write_all(margin_lines(&margins, &probe.name).as_bytes());
+            good()
+        }
+        Err(e) => failure(e, what.netlist, simulation, err),
+    }
+}
+
 /// Run the analysis `ac`: CSV of all frequencies up to the first without a solution, then the
 /// measurements.
 pub(crate) fn run(
@@ -190,6 +268,13 @@ pub(crate) fn run(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> RunOutcome {
+    let linear = || simulation.circuit.small_signal(&simulation.settings);
+    if let Some(probe) = &ac.probe {
+        return match linear() {
+            Ok(l) => run_loop(what, simulation, (&l, ac, probe), out, err),
+            Err(e) => failure(e, what.netlist, simulation, err),
+        };
+    }
     let kept = match what.choice.kept(simulation, what.save, None) {
         Ok(k) => k,
         Err((code, text)) => {
@@ -197,17 +282,11 @@ pub(crate) fn run(
             return RunOutcome::error(&code, text);
         }
     };
-    let linear = match simulation.circuit.small_signal(&simulation.settings) {
+    let linear = match linear() {
         Ok(l) => l,
         Err(e) => return failure(e, what.netlist, simulation, err),
     };
-    let mut table = Table {
-        what,
-        kept,
-        file: None,
-        started: false,
-        failed: false,
-    };
+    let mut table = Table::new(what, kept);
     // Only the measurements need all points at once.
     let mut rows: Vec<Vec<Complex>> = Vec::new();
     let solved = linear.sweep(&ac.stimulus, &ac.frequencies, &mut |hz, x| {
@@ -229,8 +308,7 @@ pub(crate) fn run(
         code,
         errors: measure_cmd::errors(code, &outcomes),
         outcomes,
-        power: Vec::new(),
-        limits: None,
+        ..good()
     }
 }
 

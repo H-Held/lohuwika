@@ -33,6 +33,7 @@ pub mod device;
 pub mod drive;
 pub mod interference;
 pub mod load;
+pub mod loop_gain;
 mod machine;
 mod monitor;
 pub mod pack;
@@ -62,6 +63,7 @@ pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
 pub use interference::{Dip, Harmonic, Interference};
 pub use load::{LoadPeak, LoadSegment, PeakShape};
+pub use loop_gain::{LoopMargins, Margin};
 pub use machine::{
     Machine, MachineAction, MachineEvent, MachineFn, MachineInput, MachineSlots, MachineState,
     MachineTransition,

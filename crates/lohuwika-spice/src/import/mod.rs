@@ -48,7 +48,7 @@ use lohuwika_core::sim::circuit::{Circuit, Settings, SimResult};
 use crate::netlist::FlatNetlist;
 use crate::parts::{self, BuildError, PartLibrary, PartView, Plan};
 
-pub use ac::{AcSweep, MAX_AC_POINTS};
+pub use ac::{AcSweep, LoopProbe, MAX_AC_POINTS};
 pub(crate) use diagnostic::Result;
 pub use diagnostic::{Diagnostic, ImportError};
 pub(crate) use directives::step_control;

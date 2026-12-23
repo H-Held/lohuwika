@@ -94,6 +94,7 @@ impl Importer<'_> {
         let mut method: Option<Method> = None;
         let mut measures = Vec::new();
         let mut ffts = Vec::new();
+        let mut loops = Vec::new();
         for d in &net.directives {
             match d.name.as_str() {
                 ".meas" | ".measure" | ".check" => measures.push(d),
@@ -130,6 +131,7 @@ impl Importer<'_> {
                 }
                 ".dc" => self.sweep(d)?,
                 ".ac" => self.frequencies(d)?,
+                ".loop" => loops.push(d),
                 ".op" => {
                     if let Some(extra) = d.tokens.get(1) {
                         return fail(&d.loc, format!(".op: unexpected argument '{extra}'"));
@@ -144,6 +146,7 @@ impl Importer<'_> {
                 }
             }
         }
+        self.loop_line(&loops, &measures)?;
         self.sim.transient = self.tran.present;
         if let Some(dc) = &self.sim.dc {
             if self.tran.present {
