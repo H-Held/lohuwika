@@ -647,6 +647,134 @@ fn part_without_a_stray_dipole_is_a_finding() {
     assert_eq!(v["results"]["max_induced_uv"], Value::Null);
 }
 
+/// The `l_vs_current` line of a part.
+fn table(text: &str) -> String {
+    let line = text.lines().find(|l| l.starts_with("l_vs_current = "));
+    format!("{}\n", line.expect("table"))
+}
+
+/// LoHuWiKa#307 C1: the value of the review, which gave the part a table of its own.
+#[test]
+fn ctl307_c01_gap_field_of_the_coupled_inductor() {
+    let part = library("coupled");
+    let v = answer("307-c1", &board(&victim(10.0)), &part, "");
+    close(worst(&v), 22147.4789, 1e-6);
+    assert_eq!(v["warnings"], serde_json::json!([]));
+    // Only the inductance at 0 A counts, and it is that of the parameter.
+    assert!(part.contains("\ndefault = \"3 uH\"\n"));
+    let two = "l_vs_current = [[\"0 A\", \"3 uH\"], [\"10 A\", \"2.9 uH\"]]\n";
+    let other = changed(&part, &table(&part), two);
+    let other = answer("307-c1", &board(&victim(10.0)), &other, "");
+    assert_eq!(worst(&other), worst(&v));
+}
+
+/// LoHuWiKa#307 C2.
+#[test]
+fn ctl307_c02_gap_without_the_data_for_its_field() {
+    let part = library("coupled");
+    let of = |part: &str| answer("307-c2", &board(&victim(10.0)), part, "");
+    let warning = |keys: &str| {
+        serde_json::json!([format!(
+            "L1: the part has an air gap but no {keys}; the field of the gap is left out"
+        )])
+    };
+    let (table, place, width) = (
+        table(&part),
+        "gap_position = \"outer_leg\"\n",
+        "gap_width_mm = 0.2\n",
+    );
+    let bare = changed(&part, &table, "");
+    let v = of(&bare);
+    assert_eq!(v["warnings"], warning("l_vs_current"));
+    // The dipole alone, as the review found.
+    close(worst(&v), 205.8846, 1e-6);
+    for (text, keys) in [
+        (changed(&part, place, ""), "gap_position"),
+        (changed(&part, width, ""), "gap_width_mm"),
+        (
+            changed(&bare, width, ""),
+            "gap_width_mm and no l_vs_current",
+        ),
+        (
+            changed(&bare, place, ""),
+            "gap_position and no l_vs_current",
+        ),
+    ] {
+        assert_eq!(of(&text)["warnings"], warning(keys));
+    }
+    // No gap, no message: a width of 0, the place `none`, no key at all.
+    for text in [
+        changed(&bare, width, "gap_width_mm = 0\n"),
+        changed(&bare, place, "gap_position = \"none\"\n"),
+        changed(&changed(&bare, place, ""), width, ""),
+    ] {
+        assert_eq!(of(&text)["warnings"], serde_json::json!([]));
+    }
+}
+
+/// LoHuWiKa#307: of two inductors only the one without data is named.
+#[test]
+fn only_the_inductor_without_gap_data_is_named() {
+    let dir = Dir::new("stray-307-two");
+    let part_1 = library("coupled");
+    dir.write("l2.toml", &changed(&part_1, &table(&part_1), ""));
+    let second = entry("").replace("L1", "L2").replace("l1.toml", "l2.toml");
+    let text = board(&(part("L2", "F.Cu", (60.0, 30.0)) + &victim(10.0)));
+    let config = SENSITIVE.to_owned() + &entry("") + &second;
+    let v = json(&options(&dir, &text, &part_1, &config));
+    let want = "L2: the part has an air gap but no l_vs_current; the field of the gap is left out";
+    assert_eq!(v["warnings"], serde_json::json!([want]));
+}
+
+/// LoHuWiKa#307 R1: no part of the library lacks a key.
+#[test]
+fn every_library_part_with_a_gap_has_its_data() {
+    let mut gaps = 0;
+    for file in fs::read_dir(LIBRARY).expect("library").flatten() {
+        let name = file.file_name().to_string_lossy().into_owned();
+        let Some(name) = name.strip_prefix("generic_inductor_") else {
+            continue;
+        };
+        let part = library(name.trim_end_matches(".toml"));
+        gaps += usize::from(part.contains("\ngap_width_mm = "));
+        let v = answer("307-library", &board(&victim(10.0)), &part, "");
+        assert!(
+            !v["warnings"].to_string().contains("air gap"),
+            "{name}: {v}"
+        );
+    }
+    assert!(gaps >= 3, "{gaps}");
+}
+
+/// LoHuWiKa#307 C3 with `stray`; `loops` has its own test.
+#[test]
+fn ctl307_c03_result_file_without_a_slope() {
+    let dir = Dir::new("stray-307-c3");
+    let config = SENSITIVE.to_owned() + &entry("current_signal = \"i(l1)\"\n");
+    let drum = library("drum_unshielded");
+    let mut o = options(&dir, &board(&victim(10.0)), &drum, &config);
+    let file = dir.write("r.csv", "time,i(l1)\n0,0\n1e-6,1\n");
+    o.sim = Some(file.clone());
+    close(worst(&json(&o)), 5242.8094, 1e-6);
+    let none = "column 'i(l1)' has no slope: it needs two rows at least 1 ps apart";
+    for (csv, why) in [
+        ("time,i(l1)\n", none),
+        ("time,i(l1)\n0,1\n", none),
+        (
+            "time,i(l1)\n0,0\n1e-6,nan\n2e-6,nan\n",
+            "line 3, column 'i(l1)': NaN is no finite number",
+        ),
+    ] {
+        dir.write("r.csv", csv);
+        let e = error(&o);
+        let want = format!(
+            "error E0712: cannot read simulation result '{}': {why}",
+            file.display()
+        );
+        assert_eq!((e.to_string(), e.exit), (want, EXIT_INPUT));
+    }
+}
+
 #[test]
 fn a_track_under_the_part_and_an_unfilled_zone_warn() {
     let drum = library("drum_unshielded");
