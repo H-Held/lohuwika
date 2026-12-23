@@ -321,7 +321,7 @@ Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
 | E0203 | The part has no such feature | `X1 a 0 generic_capacitor +leak` | `X1 a 0 generic_capacitor +esr` |
 | E0204 | Number of nodes is not the number of pins | `X1 a generic_resistor` | `X1 a 0 generic_resistor` |
 | E0205 | Model uses an element type, node or probe that does not exist | `type = "Q9"` | `type = "Q"` |
-| E0206 | Reference test: result outside of the tolerance, or no result | - | Fix the model, or the value if its source says so |
+| E0206 | Reference test: result outside of the tolerance, or no result. Also from `lohuwika-libcheck check` for a sweep without points or with more than 100000 | - | Fix the model, or the value if its source says so |
 | E0207 | No `library.toml` in the folder, or the library has errors | `--library library/parts` | `--library library` |
 | E0209 | Valid model that the engine does not simulate, for example an element value that depends on `V()` | `r = "{1 + V(a, b)}"` | B source with the same law |
 | E0210 | Parameter value is no number or no allowed word, or given twice | `r=1k r=2k` | `r=1k` |

@@ -275,3 +275,8 @@
 | 313 | Cleanup after 238 to 297 | done | 2026-12-23 | dev | [SUMMARY](313-cleanup/SUMMARY.md) |
 | 314 | Bug: `.step --record pre-post` writes the time for a net that a part shorts to ground | done | 2026-12-23 | dev | [SUMMARY](314-step-record-ground-net-time/SUMMARY.md) |
 | 315 | Bug: libraries with the same part but other data files count as identical; `merge` replaces source files | done | 2026-12-23 | dev | [SUMMARY](315-libraries-same-part-other-data/SUMMARY.md) |
+| 317 | Bug: `lohuwika test` ignores `.step` and says PASS | done | 2026-12-23 | dev | [SUMMARY](317-project-test-ignores-step/SUMMARY.md) |
+| 318 | Bug: a `[[limits]]` value that is NaN never violates the limit | done | 2026-12-23 | dev | [SUMMARY](318-limit-value-nan/SUMMARY.md) |
+| 319 | Bug: `[[tests]]` of parts accept wrong units, an empty `expect` and tests that can only fail | done | 2026-12-23 | dev | [SUMMARY](319-library-test-checks/SUMMARY.md) |
+| 320 | Bug: `lohuwika mech modal --png-dir` can replace its config and its JSON | done | 2026-12-23 | dev | [SUMMARY](320-mech-modal-overwrites/SUMMARY.md) |
+| 321 | Bug: a run with any library part keeps all rows in RAM; `--record checks` misses a net at ground | done | 2026-12-23 | dev | [SUMMARY](321-library-parts-never-stream/SUMMARY.md) |

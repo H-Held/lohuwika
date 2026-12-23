@@ -28,6 +28,18 @@ fn waveform_keys(wf: &str) -> (Vec<&'static str>, Vec<&'static str>) {
     }
 }
 
+/// Largest number of steps of a `dc` sweep in the engine.
+const MAX_SWEEP: f64 = 100_000.0;
+
+/// The points of a valid `sweep`: `from`, `to` and the last point, which is below `to` when the step
+/// does not fit.
+#[derive(Clone, Copy)]
+struct Sweep {
+    from: f64,
+    to: f64,
+    last: f64,
+}
+
 impl PartChecker<'_> {
     pub(crate) fn check_tests(&mut self, node: &Node) {
         let Some(a) = node.as_array() else { return };
@@ -75,8 +87,7 @@ impl PartChecker<'_> {
                 .ctx
                 .choice(t, "analysis", &["op", "dc", "tran"], &where_);
             let mut t_stop = -1.0f64;
-            let mut sw_from = 0.0f64;
-            let mut sw_to = 0.0f64;
+            let mut sweep = None;
             let mut have_range = false;
             let mut sweep_unit = None;
             if let Some(an) = analysis.as_deref() {
@@ -168,14 +179,12 @@ impl PartChecker<'_> {
             let (stim_names, stim_source) = self.check_stimuli(t, &where_, &tnodes, &mut tnames);
 
             if let Some(sw) = t.get("sweep").and_then(Node::as_table) {
-                let (f, to) = self.check_sweep(sw, &where_, &stim_names, &stim_source);
+                sweep = {
+                    let name = t.get("name").and_then(Node::as_str).unwrap_or_default();
+                    self.check_sweep(sw, name, &where_, &stim_names, &stim_source)
+                };
                 let source = sw.get("stimulus").and_then(Node::as_str);
                 sweep_unit = source.and_then(|s| source_unit(stim_source.get(s)?));
-                if let (Some(f), Some(to)) = (f, to) {
-                    sw_from = f.min(to);
-                    sw_to = f.max(to);
-                    have_range = true;
-                }
             }
 
             self.check_expectations(
@@ -186,8 +195,7 @@ impl PartChecker<'_> {
                 &tnames,
                 have_range,
                 t_stop,
-                sw_from,
-                sw_to,
+                sweep,
                 sweep_unit,
             );
         }
@@ -243,7 +251,23 @@ impl PartChecker<'_> {
                     } else {
                         def.unit.clone()
                     };
-                    self.value(pt, &key, &unit, false, where_, ExprKind::Normal);
+                    let given = self.value(pt, &key, &unit, false, where_, ExprKind::Normal);
+                    let (min, max) = (def.min, def.max);
+                    if given.ok
+                        && (min.is_some_and(|m| given.num < m)
+                            || max.is_some_and(|m| given.num > m))
+                    {
+                        let limit =
+                            |m: Option<f64>, none: &str| m.map_or_else(|| none.to_owned(), fmt_g);
+                        let msg = format!(
+                            "parameter `{key}` ({}) of {where_} is outside [{}, {}]",
+                            fmt_g(given.num),
+                            limit(min, "-inf"),
+                            limit(max, "inf")
+                        );
+                        let hint = "use a value inside of the limits of the parameter";
+                        self.report_value_node(pt, &key, "E0033", msg, hint);
+                    }
                 } else {
                     let loc = self.ctx.at(v);
                     let len = self.ctx.value_len(v);
@@ -532,15 +556,15 @@ impl PartChecker<'_> {
         }
     }
 
-    /// The `sweep` table of a DC test. Returns the first and last values if
-    /// both are valid.
+    /// The `sweep` table of a DC test. `None` if it has no valid range.
     fn check_sweep(
         &mut self,
         sw: &Table,
+        name: &str,
         where_: &str,
         stim_names: &BTreeSet<String>,
         stim_source: &BTreeMap<String, String>,
-    ) -> (Option<f64>, Option<f64>) {
+    ) -> Option<Sweep> {
         let sww = format!("`sweep` of {where_}");
         self.ctx.keys(
             sw,
@@ -589,9 +613,34 @@ impl PartChecker<'_> {
                 "",
             );
         }
-        let from = if f.ok { Some(f.num) } else { None };
-        let to_v = if to.ok { Some(to.num) } else { None };
-        (from, to_v)
+        if !f.ok || !to.ok {
+            return None;
+        }
+        let (from, to) = (f.num, to.num);
+        let step = (st.ok && st.num > 0.0).then_some(st.num);
+        // The condition and the text of the engine (`parts/bench.rs` of lohuwika-spice), which has a test
+        // that compares both. A wrong step has its own message.
+        if let Some(step) = step.filter(|s| !(0.0..=MAX_SWEEP).contains(&((to - from) / s))) {
+            let loc = self.ctx.at_table(sw);
+            let msg = format!(
+                "part {} test {name}: sweep from {} to {} with step {} has no points or more than \
+                 {MAX_SWEEP}",
+                self.info.id,
+                fmt_g(from),
+                fmt_g(to),
+                fmt_g(step)
+            );
+            let hint =
+                "a sweep goes upwards from `from` to `to`; use a larger `step` for fewer points";
+            self.ctx.report1("E0206", loc, msg, hint);
+            return None;
+        }
+        if from > to {
+            return None;
+        }
+        // The points of the engine: 1e-9 is for the rounding of steps such as 0.1.
+        let last = step.map_or(to, |s| from + ((to - from) / s + 1e-9).floor() * s);
+        Some(Sweep { from, to, last })
     }
 
     /// The `expect` entries of a test.
@@ -605,8 +654,7 @@ impl PartChecker<'_> {
         tnames: &BTreeSet<String>,
         have_range: bool,
         t_stop: f64,
-        sw_from: f64,
-        sw_to: f64,
+        sweep: Option<Sweep>,
         sweep_unit: Option<&str>,
     ) {
         // `None`: the sweep has an error of its own.
@@ -631,6 +679,11 @@ impl PartChecker<'_> {
         let Some(xa) = t.get("expect").filter(|n| matches(n, VT::ArrayOfTables)) else {
             return;
         };
+        if xa.as_array().is_some_and(<[Node]>::is_empty) {
+            let msg = format!("{where_} needs at least one [[tests.expect]] entry");
+            let hint = "add a [[tests.expect]] with a probe and its expected value";
+            self.report_value_node(t, "expect", "E0005", msg, hint);
+        }
         for (xi, xn) in xa.as_array().unwrap_or_default().iter().enumerate() {
             let Some(x) = xn.as_table() else { continue };
             let xw = format!("[[tests.expect]] entry {} of {where_}", xi + 1);
@@ -704,10 +757,21 @@ impl PartChecker<'_> {
                     );
                 }
             }
-            for k in ["value", "min", "max"] {
-                self.value(x, k, "*", false, &xw, ExprKind::Normal);
+            // An expression has no known unit, so every unit is fine.
+            let probe = x.get("probe").and_then(Node::as_str).unwrap_or_default();
+            let unit = probe_unit(probe).unwrap_or("*");
+            self.value(x, "value", unit, false, &xw, ExprKind::Normal);
+            let min = self.value(x, "min", unit, false, &xw, ExprKind::Normal);
+            let max = self.value(x, "max", unit, false, &xw, ExprKind::Normal);
+            if min.ok && max.ok && min.num > max.num {
+                let msg = format!(
+                    "`min` ({}) in {xw} is greater than `max` ({})",
+                    fmt_g(min.num),
+                    fmt_g(max.num)
+                );
+                self.report_value_node(x, "min", "E0034", msg, "swap the two limits");
             }
-            let abs_tol = self.value(x, "abs_tol", "*", false, &xw, ExprKind::Normal);
+            let abs_tol = self.value(x, "abs_tol", unit, false, &xw, ExprKind::Normal);
             if abs_tol.ok && abs_tol.num < 0.0 {
                 self.report_value_node(
                     x,
@@ -747,11 +811,15 @@ impl PartChecker<'_> {
                     );
                 }
             }
-            let at_unit = if analysis == Some("tran") { "s" } else { "*" };
+            let at_unit = match analysis {
+                Some("tran") => "s",
+                Some("dc") => sweep_unit.unwrap_or("*"),
+                _ => "*",
+            };
             let atv = self.value(x, "at", at_unit, false, &xw, ExprKind::Normal);
             if atv.ok {
                 if let Some(an) = analysis {
-                    self.check_at_range(x, &xw, an, atv.num, have_range, t_stop, sw_from, sw_to);
+                    self.check_at_range(x, &xw, an, atv.num, have_range, t_stop, sweep);
                 }
             }
             if x.contains("file") {
@@ -770,8 +838,7 @@ impl PartChecker<'_> {
         at: f64,
         have_range: bool,
         t_stop: f64,
-        sw_from: f64,
-        sw_to: f64,
+        sweep: Option<Sweep>,
     ) {
         let at_node = match x.get("at") {
             Some(n) => n,
@@ -802,22 +869,31 @@ impl PartChecker<'_> {
                 "use a time between 0 and `stop`, or increase `stop`",
                 len,
             );
-        } else if have_range && analysis == "dc" && (at < sw_from || at > sw_to) {
-            let loc = self.ctx.at(at_node);
-            let len = self.ctx.value_len(at_node);
-            let msg = format!(
-                "`at` ({}) in {xw} is outside the sweep {} .. {}",
-                fmt_g(at),
-                fmt_g(sw_from),
-                fmt_g(sw_to)
-            );
-            self.ctx.report(
-                "E0112",
-                loc,
-                msg,
-                "use a sweep value between `from` and `to`",
-                len,
-            );
+        } else if let Some(Sweep { from, to, last }) = sweep.filter(|_| analysis == "dc") {
+            // The slack is that of the engine.
+            let (msg, hint) = if at < from || at > to {
+                (
+                    format!(
+                        "`at` ({}) in {xw} is outside the sweep {} .. {}",
+                        fmt_g(at),
+                        fmt_g(from),
+                        fmt_g(to)
+                    ),
+                    "use a sweep value between `from` and `to`",
+                )
+            } else if at > last + 1e-9 * (last - from) {
+                (
+                    format!(
+                        "`at` ({}) in {xw} is above the last point of the sweep ({})",
+                        fmt_g(at),
+                        fmt_g(last)
+                    ),
+                    "choose `step` so that the sweep reaches `to`, or a smaller `at`",
+                )
+            } else {
+                return;
+            };
+            self.report_value_node(x, "at", "E0112", msg, hint);
         }
     }
 

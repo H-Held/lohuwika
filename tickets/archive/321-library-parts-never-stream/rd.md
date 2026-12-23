@@ -1,10 +1,10 @@
 # 321 - Bug: a run with any library part keeps all rows in RAM; `--record checks` misses a net at ground
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/321-library-parts-never-stream
 - Merge into: dev

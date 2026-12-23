@@ -40,6 +40,12 @@ const PNG_MAX_PX: f64 = 800.0;
 /// Pixels per mm at most.
 const PNG_PX_PER_MM: f64 = 8.0;
 
+/// File name of the image of mode `k`, counted from 1, in the folder of `--png-dir`.
+#[must_use]
+pub fn image_name(k: usize) -> String {
+    format!("mode_{k:02}.png")
+}
+
 /// Command line of `lohuwika mech modal`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModalOptions {
@@ -383,7 +389,7 @@ pub fn modal(opts: &ModalOptions) -> Result<ModalOutcome, LayoutError> {
     if let Some(dir) = &opts.png_dir {
         std::fs::create_dir_all(dir).map_err(|e| cannot_write(dir, &e))?;
         for (k, m) in modes.iter().enumerate() {
-            let name = format!("mode_{:02}.png", k + 1);
+            let name = image_name(k + 1);
             let path = dir.join(&name);
             std::fs::write(&path, render(&plate, m)).map_err(|e| cannot_write(&path, &e))?;
             png_names.push(name);

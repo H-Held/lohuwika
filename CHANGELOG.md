@@ -427,6 +427,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika-libcheck check`: tests of parts that checked nothing or could only fail are errors. In `[[tests.expect]]`, a unit
+  that does not fit the probe or the sweep is E0031 (`V(p, n)` with `"5 A"` passed before), and an empty `expect` is
+  E0005. `min` above `max` is E0034, a sweep downwards or with more than 100000 steps is E0206 as in `library-test`, `at`
+  behind the last point of a sweep is E0112, a value in `params` outside of `min`/`max` of the parameter is E0033
+  ([library/SPEC.md](library/SPEC.md#14-reference-tests), LoHuWiKa#319). (Z)
 - `lohuwika layout`: a `[[group]]` name with `..`, `/`, `\`, `:` or another character that a file name cannot hold is E0705, as
   are two groups whose names differ only in case. Before, `--save-baseline` could replace a `.json` file outside of
   `.lohuwika-layout`. `--save-baseline` and `--compare` with the baseline of another board in the same folder stop with the
@@ -445,6 +450,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   ([library/SPEC.md](library/SPEC.md#8-features), LoHuWiKa#308). (Z)
 - `generic_servo_hobby` 0.1.1: an `angle_start` above `angle_range` stops the run with E1472, as the other pairs that do not fit
   each other; before, the servo started outside of its range ([docs/parts/servo.md](docs/parts/servo.md), LoHuWiKa#310). (Z)
+- `--record checks`, `on-fail`, `pre-post`, `--window`, `.step`, `--mc` and `--wc` with library parts: the rows go to the
+  measurements one by one and the rest needs no RAM, as without library parts; before, every library part kept all rows. Only
+  parts with `[[power_states]]` still do. The notice of `--record none` about power states comes only with such parts.
+  `--record checks` has a column with 0 for a measured net that a part shorts to ground
+  ([docs/api/table-file.md](docs/api/table-file.md), LoHuWiKa#321). (Z)
 - `--record pre-post` with `.step`, `--mc` and `--wc`: a net that a library part shorts to ground (`v(x1.t_rise)` of
   `generic_motor_dc`) is 0; before, its column had the time. `Table::keeping` of `lohuwika_core` treats a later column 0 the
   same way ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#314). (Z)
@@ -454,6 +464,16 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   is E0091, also when only a comment has such a byte. `lohuwika-libcheck merge` never replaces a file of a source library,
   also not with `--force`, and copies data files byte for byte
   ([library/docs/MERGING.md](library/docs/MERGING.md#rules-in-short), LoHuWiKa#315). (Z)
+- `lohuwika test`: a netlist with `.step` is an error with file and line (status `error`, exit 1). Before, only the value
+  of the `.param` line ran and the test could pass although a step was outside of its limits. Checks over all steps:
+  `lohuwika run` with `.check` ([docs/api/test.md](docs/api/test.md#errors), LoHuWiKa#317). (Z)
+- `[[limits]]` of a library part: a value or a limit that is not a number, such as `sqrt(0 - V(p, n))`, is a violation
+  (E1470, exit 3) with instance, limit and time. Before, `lohuwika run` ended with exit 0 and `lohuwika test` passed.
+  In the JSON reports such a `worst` or `limit` is `null`
+  ([docs/api/ratings.md](docs/api/ratings.md#limits-a-part-declares), LoHuWiKa#318). (Z)
+- `lohuwika mech modal --png-dir`: an image never replaces the board, the config or the file of `--json`. Such a call
+  is a usage error (exit 2) and writes nothing. All commands now also see that two outputs are one file in a folder
+  that is not there yet ([docs/api/mech.md](docs/api/mech.md#exit-codes-and-errors), LoHuWiKa#320). (Z)
 - `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
   before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
   without a question. A part from outside of its library gets the place `<library>/external/<part id>/`

@@ -1,10 +1,10 @@
 # 320 - Bug: `lohuwika mech modal --png-dir` can replace its config and its JSON
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/320-mech-modal-overwrites
 - Merge into: dev
