@@ -333,7 +333,7 @@ pub const CODES: &[CodeInfo] = &[
     CodeInfo {
         code: "E1371",
         severity: E,
-        title: "coupling factor out of range",
+        title: "invalid coupling factor or windings",
     },
     CodeInfo {
         code: "E1372",

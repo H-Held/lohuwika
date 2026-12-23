@@ -925,6 +925,16 @@ and strictly increasing [E0092], y positive [E0033].
 A key of another construction is [E0004]; a key a construction needs is
 missing: [E0005].
 
+**From `coupling` to the circuit** (LoHuWiKa#287). The windings of a `coupled` part are the elements of
+type `L` in `[model]`. There must be exactly two of them, whatever their names; elements inside of
+nested parts do not count [E1371].
+
+- The first node of each `L` element is the dotted end.
+- The engine adds `M = k sqrt(L1 L2)`, with the inductances of the instance, in every analysis.
+  `coupling = 0` means no coupling.
+- Instances are never coupled with each other.
+- A winding whose `feature` is off is not there. Then `coupling` has no effect and the engine warns.
+
 ```toml
 [inductor]
 construction = "gapped_ferrite"
@@ -1180,6 +1190,8 @@ XC12 VCC GND generic_capacitor capacitance=10u +esr
 - 0.2 (2026-12-23): optional `[[drives]]` with the stimulus modes (section 6.3), `stim` in `[[tests]]`,
   `unit` in `[[tests.expect]]` (section 14), measurement files (section 19), units `W/m2`, `m/s` and
   `km/h` (LoHuWiKa#012). Additive.
+- 0.2 (2026-12-23): section 13.4 says which elements `coupling` couples (LoHuWiKa#287). No new key. A
+  `coupled` part without exactly two `L` elements is now [E1371]; before, its coupling was ignored.
 
 ## 19. Measurement files
 

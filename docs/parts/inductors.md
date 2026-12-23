@@ -32,7 +32,10 @@ the last point it uses the last value and adds one notice per inductor.
 
 ## Coupled inductor
 
-Two windings, `M = k sqrt(L1 L2)`, sign by dot convention. In an ideal
+Two windings, `M = k sqrt(L1 L2)`, sign by dot convention. In a netlist
+(`lohuwika run --library`) the engine couples the two `L` elements of the part;
+pins `p1` and `p2` are the dotted ends (LoHuWiKa#287). With winding 2 open its
+voltage is `k sqrt(L2 / L1)` times the voltage across L1. In an ideal
 two-phase buck with equal self-inductance L, inverse coupling k < 0 and duty
 cycle D <= 0.5, the phase current rises in its own on-time with slope
 `Vin (1 - D + k D) / (L (1 - k^2))` instead of `Vin (1 - D) / L`. At D = 0.5

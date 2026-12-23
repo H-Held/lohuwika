@@ -126,10 +126,22 @@ impl Builder<'_> {
         for m in &plan.machines {
             self.machine_slots(m);
         }
+        // Last device per item; an inductor is one device.
+        let mut last = Vec::with_capacity(plan.items.len());
         for item in &plan.items {
             self.connect(item);
             if let Err(e) = self.item(item) {
                 errors.push(e);
+            }
+            last.push(self.circuit.devices().saturating_sub(1));
+        }
+        // After an error an item may have no device.
+        if errors.is_empty() {
+            for c in &plan.couplings {
+                let [a, b] = c.windings;
+                if let Err(e) = self.circuit.couple(last[a], last[b], c.k) {
+                    errors.push(reject(&plan.items[a], e.message()));
+                }
             }
         }
         for (k, m) in plan.machines.iter().enumerate() {

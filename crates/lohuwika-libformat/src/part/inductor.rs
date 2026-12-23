@@ -312,6 +312,45 @@ impl PartChecker<'_> {
         self.info.inductor = Some(info);
     }
 
+    /// The engine couples the two `L` elements of the model: any other number of them would leave
+    /// `coupling` without effect (LoHuWiKa#287). Only for a model without errors.
+    pub(crate) fn check_windings(&mut self, root: &Table) {
+        let coupled = |i: &InductorInfo| i.construction == "coupled" && i.coupling.is_some();
+        if !self.info.inductor.as_ref().is_some_and(coupled) {
+            return;
+        }
+        let table = |key: &str| root.get(key).and_then(Node::as_table);
+        let (Some(model), Some(n)) = (
+            table("model"),
+            table("inductor").and_then(|t| t.get("coupling")),
+        ) else {
+            return;
+        };
+        let is_l = |t: &Table, key: &str| t.get(key).and_then(Node::as_str) == Some("L");
+        let elements = model.get("elements").and_then(Node::as_array);
+        let found = usize::from(is_l(model, "element"))
+            + elements
+                .unwrap_or_default()
+                .iter()
+                .filter_map(Node::as_table)
+                .filter(|e| is_l(e, "type"))
+                .count();
+        if found != 2 {
+            let loc = self.ctx.at(n);
+            let len = self.ctx.value_len(n);
+            self.ctx.report(
+                "E1371",
+                loc,
+                format!(
+                    "{}: coupling needs exactly two `L` elements in [model], found {found}",
+                    self.info.id
+                ),
+                "write each winding as an element of type `L`, its first node is the dotted end",
+                len,
+            );
+        }
+    }
+
     /// E0033 for a value outside its range; `[0, inf]` or `(0, inf]` per key.
     fn out_of_range(&mut self, t: &Table, key: &str, v: f64, where_: &str) {
         let Some(n) = t.get(key) else { return };

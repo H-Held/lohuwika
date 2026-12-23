@@ -330,6 +330,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Library parts with `construction = "coupled"`, for example `generic_inductor_coupled`: `coupling` now has an effect in
+  `lohuwika run` and `lohuwika library-test`; before, the second winding stayed at 0 V without a message. A part with
+  `coupling` whose model has not exactly two `L` elements is refused with E1371. New in the crates: `Circuit::couple`,
+  `PartDef::coupling` ([library/SPEC.md](library/SPEC.md#134-inductor-data-inductor), LoHuWiKa#287). (Z)
 - Four more ways in which an output replaced a file of the user are a usage error (exit code 2): `run -o <dir>/` over an
   included file or a CSV of a part library, `--fft-out` with `.fft` lines in included files, a config with the old
   default name (`layout`, `mech`, `route`), and `report --pdf` over the waveforms or a netlist of a result
