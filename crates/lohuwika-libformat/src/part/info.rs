@@ -23,6 +23,9 @@ pub struct ParamInfo {
     pub unit: String,
     pub adjustable: bool,
     pub choices: Vec<String>,
+    /// Limits of a number, in `unit`.
+    pub min: Option<f64>,
+    pub max: Option<f64>,
 }
 
 /// The kind of value given to a parameter of a [`PartRef`], as far as the declaration of the

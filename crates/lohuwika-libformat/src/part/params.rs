@@ -225,7 +225,11 @@ impl PartChecker<'_> {
             if numeric {
                 let mn = self.value(p, "min", &unit, false, &where_, ExprKind::Normal);
                 let mx = self.value(p, "max", &unit, false, &where_, ExprKind::Normal);
+                pi.min = mn.ok.then_some(mn.num);
+                pi.max = mx.ok.then_some(mx.num);
                 if mn.ok && mx.ok && mn.num > mx.num {
+                    // One message is enough: no value is inside of such limits.
+                    (pi.min, pi.max) = (None, None);
                     if let Some(n) = p.get("min") {
                         let loc = self.ctx.at(n);
                         let len = self.ctx.value_len(n);

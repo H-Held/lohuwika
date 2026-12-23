@@ -1071,7 +1071,7 @@ structure; the engine will run them in CI (roadmap stage 2 and 5).
 name = "forward_voltage"            # required, ^[a-z][a-z0-9_]*$
 description = "Datasheet table 3"   # optional
 analysis = "op"                     # op, dc, tran
-params = { i_s = "1 nA" }           # instance parameter overrides [E0075, E0050]
+params = { i_s = "1 nA" }           # instance parameter overrides [E0075, E0050], inside of min/max [E0033]
 features = { thermal = false }      # instance feature switches [E0060]
 
 [[tests.stimulus]]
@@ -1095,7 +1095,8 @@ abs_tol = "0.1 V"
 
 - `analysis = "tran"` requires `stop` (value in s); `step` (maximum step) is
   optional. `analysis = "dc"` requires `sweep = { stimulus = "v1", from = 0,
-  to = 5, step = 0.1 }`, where `stimulus` names a stimulus [E0113].
+  to = 5, step = 0.1 }`, where `stimulus` names a stimulus [E0113]. A sweep goes upwards: `step` is positive
+  [E0033], `from` is not above `to`, and there are at most 100000 steps [E0206].
 - Stimulus waveforms and their keys:
   `dc`: `value`;
   `pulse`: `v1`, `v2`, `delay`, `rise`, `fall`, `width`, `period`;
@@ -1104,9 +1105,11 @@ abs_tol = "0.1 V"
 - Stimulus and test element nodes are pin names of the part, names of other
   test bench nodes (any `^[A-Za-z0-9_]+$` name used by `tests.elements`), or
   `0`. A pin not connected by any stimulus or test element is left open.
+- `expect` has at least one entry [E0005].
 - An expectation has a `probe` expression (with `V()` and `I()`), and either
   `value` with optional `at` (time for `tran`, sweep value for `dc`), or
-  `min`/`max` (range check over the whole analysis), or `file` and `column`
+  `min`/`max` (range check over the whole analysis, `min` not above `max`
+  [E0034]), or `file` and `column`
   (reference waveform CSV, x column = time or sweep value).
   Tolerance: `abs_tol` and/or `rel_tol` [E0111] (not needed for `min`/`max`).
   For a reference waveform both the value and the time axis are compared
@@ -1121,7 +1124,11 @@ abs_tol = "0.1 V"
   name. It is converted to s, V or A. A data file (13.3) has no such check: its first column is taken as
   a number in s, V or A.
 - `at` must lie inside the analysis range: `0 ≤ at ≤ stop` for `tran`,
-  between `from` and `to` for `dc` [E0112].
+  between `from` and the last point of the sweep for `dc` [E0112]. The last point is
+  below `to` when `step` does not fit: 0.9 for 0 to 1 in steps of 0.3.
+- Units [E0031]: `value`, `min`, `max` and `abs_tol` are in V for a probe that is a single `V(...)`,
+  in A for a single `I(...)`; other probes have no known unit, so every unit is accepted. `at` is in s
+  for `tran`, for `dc` in the unit of the swept source.
 
 ## 15. Expressions
 
@@ -1266,6 +1273,9 @@ XC12 VCC GND generic_capacitor capacitance=10u +esr
 - 0.2 (2026-12-23): section 13.4 says which elements `coupling` couples (LoHuWiKa#287). No new key. A
   `coupled` part without exactly two `L` elements is now [E1371]; before, its coupling was ignored.
 - 0.2 (2026-12-23): optional `[reference_layout]` (section 6.4, LoHuWiKa#101). Additive.
+- 0.2 (2026-12-23): tests that could only fail or checked nothing are errors (section 14, LoHuWiKa#319): wrong units
+  in `[[tests.expect]]`, an empty `expect`, `min` above `max`, a sweep without points or with more than 100000, `at` behind the last point
+  of a sweep, `params` outside of the limits. No new key.
 
 ## 19. Measurement files
 
