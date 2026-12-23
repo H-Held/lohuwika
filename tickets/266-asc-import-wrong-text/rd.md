@@ -1,10 +1,10 @@
 # 266 - `.asc` import: models of included files, net names like `3p3`, comments, `4K7`
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium
 - Task: none
 - Requested by: cleanup 264
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/266-asc-import-wrong-text
 - Merge into: dev
