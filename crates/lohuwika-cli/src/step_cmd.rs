@@ -293,15 +293,26 @@ impl Runs<'_> {
         Ok(done.into_iter().map(or_failed).collect())
     }
 
-    /// Names of the measurements of the run with `values` and whether they have a check; none for
-    /// a run that cannot be built.
+    /// Names of the measurements of the runs and whether they have a check, in the order of the
+    /// `.meas` lines. Read from the lines, which are the same in every run: `values` may belong
+    /// to a run that cannot be built (LoHuWiKa#268).
     fn measures(&self, library: Option<&PartLibrary>, values: &[f64]) -> Vec<(String, bool)> {
-        let simulation = self.build(library, values, &mut Vec::new());
-        let measures = simulation.map(|s| s.measures).unwrap_or_default();
+        let flat = self.flat(library, values);
+        let mut measures: Vec<(String, bool)> = Vec::new();
+        for d in &flat.directives {
+            if let (".meas" | ".measure", Some(name)) = (d.name.as_str(), d.tokens.get(2)) {
+                // Two with one name (E1003) stop every run.
+                if !measures.iter().any(|m| m.0 == *name) {
+                    measures.push((name.clone(), false));
+                }
+            }
+        }
+        for d in flat.directives.iter().filter(|d| d.name == ".check") {
+            if let Some(m) = measures.iter_mut().find(|m| d.tokens.get(1) == Some(&m.0)) {
+                m.1 = true;
+            }
+        }
         measures
-            .into_iter()
-            .map(|m| (m.name, m.check.is_some()))
-            .collect()
     }
 
     /// Jobs for `n` runs.

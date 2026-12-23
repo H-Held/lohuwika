@@ -246,6 +246,64 @@ fn steps_have_no_seed() {
     assert!(runs[1]["error"].is_string());
 }
 
+/// A divider whose upper resistor `r` has the values `list`; a resistor of 0 is refused.
+fn divider(list: &str) -> String {
+    format!(
+        "* divider\nV1 a 0 1\nR1 a b {{r}}\nR2 b 0 1k\n.param r=1k\n.step param r list {list}\n\
+         .tran 1u 10u\n.meas tran m max v(b)\n.meas tran low min v(b)\n.check m max=0.6\n.end\n"
+    )
+}
+
+/// The runs in run order and the last statistics.
+fn divided(list: &str, jobs: &str) -> (Vec<Value>, Value) {
+    let mut s = Scratch::new();
+    let n = s.write("first.cir", &divider(list));
+    let r = cli(&["run", "--live", "stdout", "--jobs", jobs, &n]);
+    let all = lines(&r.out);
+    let mut runs: Vec<Value> = of_kind(&all, "mc_run").into_iter().cloned().collect();
+    runs.sort_by_key(|r| r["run"].as_u64());
+    let last = of_kind(&all, "mc_stats").pop().expect("statistics");
+    (runs, last.clone())
+}
+
+/// LoHuWiKa#268 C1: a first run that cannot be built fails its check; the others count.
+#[test]
+fn the_first_run_cannot_be_built() {
+    for jobs in ["1", "3"] {
+        let (runs, last) = divided("0 1k 2k", jobs);
+        assert_eq!(runs.len(), 3);
+        assert_eq!(runs[0]["error"], "E1012");
+        assert_eq!(runs[0]["meas"], serde_json::json!({}));
+        for (r, verdict) in runs.iter().zip(["fail", "pass", "pass"]) {
+            assert_eq!(r["checks"], serde_json::json!({"m": verdict}));
+        }
+        assert_eq!((&last["done"], &last["total"]), (&3.into(), &3.into()));
+        assert_eq!(number(&last["yield"]), 2.0 / 3.0);
+        for name in ["m", "low"] {
+            let own = &last["meas"][name];
+            assert!((number(&own["min"]) - 1.0 / 3.0).abs() < 1e-6, "{own}");
+            assert!((number(&own["max"]) - 0.5).abs() < 1e-6, "{own}");
+        }
+        let worst = serde_json::json!({"run": 1, "check": "m", "margin": null});
+        assert_eq!(last["worst"][0], worst);
+    }
+}
+
+/// LoHuWiKa#268 C1: no run can be built.
+#[test]
+fn no_run_can_be_built() {
+    for jobs in ["1", "2"] {
+        let (runs, last) = divided("0 0", jobs);
+        let fails = serde_json::json!({"m": "fail"});
+        assert_eq!(runs.len(), 2);
+        assert!(runs.iter().all(|r| r["checks"] == fails), "{runs:?}");
+        assert_eq!(number(&last["yield"]), 0.0);
+        let none = serde_json::json!({"min": null, "max": null, "mean": null, "sigma": null,
+            "hist": null});
+        assert_eq!(last["meas"], serde_json::json!({"m": none, "low": none}));
+    }
+}
+
 /// The program with a port of its own choice, and the port from its first line.
 fn start(args: &[&str]) -> (Child, BufReader<ChildStderr>, u16) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_lohuwika"))

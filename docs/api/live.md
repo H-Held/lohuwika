@@ -54,7 +54,7 @@ One line per run, in the order the runs end.
 | `values` | value of every toleranced element or stepped parameter |
 | `meas` | value of every `.meas`; `null` when undefined |
 | `checks` | `pass` or `fail` for every `.meas` with a `.check` |
-| `error` | only for a run that failed: its code. `meas` is then empty and every check is `fail` |
+| `error` | only for a run that failed: its code. `meas` is then empty and every check is `fail`, also when the run cannot be built (LoHuWiKa#268) |
 
 ### `mc_stats`
 
