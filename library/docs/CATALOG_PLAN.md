@@ -51,7 +51,7 @@ synthetic, in [profiles/](../profiles/): `day_irradiance` (W/m2, 24 h), `gusty_w
 | `generic_lamp_incandescent` (exists) | tungsten resistance vs. filament temperature, thermal time constant | rated voltage and power, cold/hot ratio | inrush (always on) |
 | `generic_potentiometer` (exists) | track with a moving tap, linear and audio tapers | total, end and wiper resistance, taper, rated power | |
 | `generic_pump_centrifugal` | DC or BLDC motor plus load torque proportional to speed squared | flow at rated speed, head, motor data | dry-run |
-| `generic_motor_dc` (exists) | R, L, kE/kT, inertia, load torque | | thermal |
+| `generic_motor_dc` (exists) | R, L, kE/kT, inertia, load torque; powers and losses as signals | R, L, kE, kT, inertia, friction | brush_drop, coulomb_friction, thermal |
 | `generic_motor_bldc` (exists) | trapezoidal back-EMF, three phases | Kv, phase R/L, poles | |
 | `generic_motor_hub_bldc` | e-scooter / e-bike hub motor, motoring and braking | rated power and voltage, wheel diameter, Kv | regeneration, thermal |
 | `generic_motor_stepper` (exists) | two-phase hybrid stepper | step angle, phase R/L, holding torque | |
