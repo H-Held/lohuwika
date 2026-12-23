@@ -16,16 +16,8 @@ impl PartChecker<'_> {
             return;
         };
         let where_ = "[registers]";
-        if self.old_format {
-            let loc = self.ctx.at_table(t);
-            self.ctx.report(
-                "E0003",
-                loc,
-                "`[registers]` needs format_version `0.2`",
-                "write `format_version = \"0.2\"` at the top of the file",
-                1,
-            );
-        }
+        let loc = self.ctx.at_table(t);
+        self.needs_new_format(loc, "`[registers]`");
         self.ctx.keys(
             t,
             where_,

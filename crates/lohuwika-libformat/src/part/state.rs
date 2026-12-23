@@ -63,7 +63,8 @@ impl PartChecker<'_> {
         );
         self.check_sm_variables(sm);
         self.check_sm_inputs(sm);
-        let (state_list, state_len, final_states, mut bad_state_ref) = self.check_sm_states(sm);
+        let (state_list, state_len, final_states) = self.check_sm_states(sm);
+        let mut bad_state_ref = false;
         let initial = self.check_sm_initial(sm, &mut bad_state_ref);
         let (edges, from_any_targets) = self.check_sm_transitions(sm, &mut bad_state_ref);
 
@@ -190,7 +191,7 @@ impl PartChecker<'_> {
     }
 
     /// Registers the states; returns (name and location, name lengths, final
-    /// states, whether a reference to a bad state is possible).
+    /// states).
     #[allow(clippy::type_complexity)]
     fn check_sm_states(
         &mut self,
@@ -199,7 +200,6 @@ impl PartChecker<'_> {
         Vec<(String, Loc)>,
         BTreeMap<String, usize>,
         BTreeSet<String>,
-        bool,
     ) {
         let mut state_list: Vec<(String, Loc)> = Vec::new();
         let mut state_len: BTreeMap<String, usize> = BTreeMap::new();
@@ -263,8 +263,7 @@ impl PartChecker<'_> {
                 }
             }
         }
-        let bad = false;
-        (state_list, state_len, final_states, bad)
+        (state_list, state_len, final_states)
     }
 
     /// Checks a state name; `allow_any` accepts `*`. Sets `bad` on failure.
