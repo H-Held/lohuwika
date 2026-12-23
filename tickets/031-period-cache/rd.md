@@ -1,6 +1,6 @@
 # 031 - Period cache
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (state quantisation, linear correction, guard recomputation; approximate by design)
 - Task: ENG-14
 - Requested by: Henry

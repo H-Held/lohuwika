@@ -1,6 +1,6 @@
 # 200 - Shooting: perturbed periods in parallel
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (needs the shooting of 030)
 - Task: none
 - Requested by: Dennis (2026-12-18, performance order: resources, recording, parallel runs)
