@@ -676,3 +676,67 @@ fn page_has_valid_links() {
     let bad = doc.replacen("(measurements.md", "(no-measurements.md", 1);
     assert_eq!(broken_links(&bad, &base).len(), 1);
 }
+
+/// RC low pass with its corner at 1 kHz and the directive lines `text`.
+fn ac_sheet(text: &[&str]) -> String {
+    let mut body = "SYMBOL voltage 0 80 R0\nSYMATTR InstName V1\nSYMATTR Value AC 1\n\
+                    FLAG 0 96 in\nFLAG 0 176 0\nSYMBOL res 200 80 R0\nSYMATTR InstName R1\n\
+                    SYMATTR Value 1k\nFLAG 216 96 in\nFLAG 216 176 out\n\
+                    SYMBOL cap 400 80 R0\nSYMATTR InstName C1\nSYMATTR Value 159.15n\n\
+                    FLAG 416 80 out\nFLAG 416 144 0\n"
+        .to_owned();
+    for (k, line) in text.iter().enumerate() {
+        body += &format!("TEXT 0 {} Left 2 !{line}\n", 300 + 40 * k);
+    }
+    sheet(&body)
+}
+
+/// LoHuWiKa#303 C1: `.ac` and `.meas ac` stay, without a warning, and run.
+#[test]
+fn t303_c1_ac_runs() {
+    let mut s = Scratch::new();
+    let file = s.write(
+        "rc.asc",
+        &ac_sheet(&[
+            ".ac dec 10 1 1Meg",
+            ".meas AC f3 WHEN mag_db(V(out))=-3 FALL=1",
+        ]),
+    );
+    let out = s.write("rc.cir", "");
+    let r = import(&file, &["-o", &out]);
+    assert_eq!((r.code, r.out.as_str(), r.err.as_str()), (0, "", ""));
+    let netlist = std::fs::read_to_string(&out).expect("netlist");
+    let want = [
+        "V1 in 0 0 AC 1",
+        "R1 in out 1k",
+        "C1 out 0 159.15n",
+        ".ac dec 10 1 1Meg",
+        ".meas AC f3 WHEN mag_db(V(out)) val=-3 FALL=1",
+    ];
+    assert_eq!(lines(&netlist), want);
+    let run = cli(&["run", &out]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    // Header and 6 decades with 10 points.
+    assert_eq!(run.out.lines().count(), 62);
+    assert!((measured(&run, "f3") / 1e3 - 1.0).abs() < 0.01);
+}
+
+/// LoHuWiKa#303 C2: lines that `run` does not read stay comments with the exact warning.
+#[test]
+fn t303_c2_unsupported_lines_next_to_ac() {
+    let mut s = Scratch::new();
+    let other = [
+        ".four 1k V(out)",
+        ".tf V(out) V1",
+        ".meas ac g max mag(V(out))",
+    ];
+    let mut text = vec![".ac dec 10 1 1Meg"];
+    text.extend(other);
+    let r = import(&s.write("rc.asc", &ac_sheet(&text)), &[]);
+    let lost = other.map(|l| format!("not supported by lohuwika: {l}"));
+    let warnings: String = lost.iter().map(|l| format!("warning: {l}\n")).collect();
+    assert_eq!((r.code, r.err), (0, warnings));
+    let mut want = vec![".ac dec 10 1 1Meg".to_owned()];
+    want.extend(lost.iter().map(|l| format!("* {l}")));
+    assert_eq!(lines(&r.out)[3..], want);
+}
