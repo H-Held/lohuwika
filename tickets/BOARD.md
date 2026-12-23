@@ -47,7 +47,6 @@ counts.
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
 | 299 | [Bug: `--shoot` writes a wrong source current in the first row](299-shoot-first-row-source-current/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 315 | [Bug: libraries with the same part but other data files count as identical; `merge` replaces source files](315-libraries-same-part-other-data/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 316 | [Bug: `l_vs_current` and the bead tables of a part have no effect in a netlist](316-inductor-tables-no-effect/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 317 | [Bug: `lohuwika test` ignores `.step` and says PASS](317-project-test-ignores-step/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 318 | [Bug: a `[[limits]]` value that is NaN never violates the limit](318-limit-value-nan/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
@@ -224,6 +223,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 067 done 2026-12-23: `.pz`.
 - 313 done 2026-12-23: 6 bug tickets, 315 to 320; dead code in `lohuwika-libcheck` removed.
 - 314 done 2026-12-23: `--record pre-post` gives 0 for a net at ground.
+- 315 done 2026-12-23: same part with other data files is E0123; `merge` keeps source files.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
