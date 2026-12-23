@@ -14,7 +14,7 @@ repository root.
 | Fast tests | `cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow` |
 | Library data | `cargo run --release --locked -p lohuwika-libcheck -- check --deny-warnings library/` |
 
-17 tests are `#[ignore]`. The tests that compare with C++ binaries are described
+18 tests are `#[ignore]`. The tests that compare with C++ binaries are described
 in [RUST_MIGRATION.md](RUST_MIGRATION.md#using-the-c-reference-after-r4). The
 KiCad DRC tests need `kicad-cli`. The co-simulation test against a real
 endpoint needs env `LOHUWIKA_EMU` (path of a `lohuwika-emu` binary); the ESP32-S3
@@ -24,7 +24,9 @@ lohuwika-emu checkout with `downloads/` (QEMU and the built examples):
 `examples/esp32-demo` with its firmware (LoHuWiKa#058) need the same:
 `cargo test --release -p lohuwika-cli --test esp32_demo -- --ignored`. The cost of
 `--progress=json` (LoHuWiKa#019) needs a quiet machine:
-`cargo test --release -p lohuwika-cli --test progress -- --ignored`. 2 KCL tests of
+`cargo test --release -p lohuwika-cli --test progress -- --ignored`. The speed-up of
+`--shoot` with several threads (LoHuWiKa#200) needs an idle machine with 8 cores:
+`cargo test --release -p lohuwika-cli --test shooting_jobs -- --ignored --nocapture`. 2 KCL tests of
 [Physics invariants](#physics-invariants) wait for LoHuWiKa#245.
 
 ## Test pairs

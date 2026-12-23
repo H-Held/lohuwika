@@ -61,7 +61,7 @@ checks counted), exit 3.
 `--jobs <n>` runs `n` steps (or tolerance runs, [tolerance.md](tolerance.md)) at the same time, each on one core (solver and CSV writer).
 Default: the cores the process may use. The output is byte for byte the same for every
 `n`, in step order. With `--jobs 1` a step uses `--threads` like a single run. Without
-`.step`, `--jobs` does nothing.
+`.step`, `--jobs` does nothing, except with `--shoot` ([shooting.md](shooting.md)).
 
 Not with `.step`: `--cosim`, `--power`, `--reuse`, `--cache`, `--digits`, `--op-out`,
 `--report`, `--thin` (exit 2, `lohuwika: error: <option> cannot be used with

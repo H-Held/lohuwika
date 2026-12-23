@@ -56,10 +56,22 @@ pub(crate) fn build(
     opt: &ImportOptions,
     err: &mut dyn Write,
 ) -> Result<Simulation, RunOutcome> {
+    let (flat, library) = read(netlist, dirs, err)?;
+    from_flat(&flat, &library, opt, err)
+}
+
+/// The libraries in `dirs` and `netlist` flattened with parts.
+pub(crate) fn read(
+    netlist: &str,
+    dirs: &[String],
+    err: &mut dyn Write,
+) -> Result<(FlatNetlist, PartLibrary), RunOutcome> {
     let library = load(dirs, err)?;
     let deck = read_spice_file(netlist, &ReadOptions::default());
-    let flat = flatten_with_parts(&deck, &FlattenOptions::default());
-    from_flat(&flat, &library, opt, err)
+    Ok((
+        flatten_with_parts(&deck, &FlattenOptions::default()),
+        library,
+    ))
 }
 
 /// The simulation of a netlist flattened with parts, with `library`.

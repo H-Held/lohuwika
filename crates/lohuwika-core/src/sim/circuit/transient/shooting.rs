@@ -9,8 +9,13 @@
 //!
 //! The step control answers a tiny change of the start with other time steps, so `Phi` jumps by
 //! about the local error. Differences of `Phi` therefore use the same [`Grid`] of time steps.
+//!
+//! The periods that share a grid run on several threads (LoHuWiKa#200): [`Pool`].
 
 use std::cell::RefCell;
+use std::fmt;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use super::{
     branch_unknowns, invalid, record, smax, smin, Circuit, Controls, Counts, Device, Error, Kind,
@@ -56,6 +61,53 @@ pub struct ShootResult {
     pub residual: f64,
     /// Newton iterations.
     pub iterations: usize,
+}
+
+/// Builds the circuit of a run again, once for each further thread of a shooting
+/// (LoHuWiKa#200, [`Settings::copies`]): a circuit cannot be shared between threads.
+///
+/// ```
+/// use lohuwika_core::sim::circuit::{Circuit, CircuitCopies, Settings, ShootSettings, Waveform};
+/// fn low_pass() -> Circuit {
+///     let mut c = Circuit::new();
+///     let sine = Waveform { sine: true, high: 1.0, freq: 1e4, ..Waveform::default() };
+///     c.voltage("in", "0", sine, "").unwrap();
+///     c.resistor("in", "out", 1e3).unwrap();
+///     c.capacitor("out", "0", 1e-6).unwrap();
+///     c
+/// }
+/// let one = Settings { stop: 1e-3, max_step: 1e-6, threads: 1, ..Settings::default() };
+/// let two = Settings {
+///     threads: 2,
+///     copies: Some(CircuitCopies::new(|| Some(low_pass()))),
+///     ..one.clone()
+/// };
+/// let shoot = ShootSettings::new(1e-4);
+/// let found = low_pass().shoot(&two, &shoot).unwrap();
+/// assert_eq!(found, low_pass().shoot(&one, &shoot).unwrap());
+/// ```
+#[derive(Clone)]
+pub struct CircuitCopies(Arc<dyn Fn() -> Option<Circuit> + Send + Sync>);
+
+impl CircuitCopies {
+    /// `build` must give the circuit of the run, or `None`: then that thread does no work. A
+    /// circuit with another [`Circuit::describe_json`] is not used.
+    pub fn new(build: impl Fn() -> Option<Circuit> + Send + Sync + 'static) -> Self {
+        Self(Arc::new(build))
+    }
+}
+
+impl fmt::Debug for CircuitCopies {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("CircuitCopies")
+    }
+}
+
+/// Copies never change a result: settings that differ only here are equal.
+impl PartialEq for CircuitCopies {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 /// Smallest pivot of `1 - Phi`, in units of the largest entry of the row. A state that needs
@@ -178,6 +230,174 @@ fn name(c: &Circuit, branch: &[usize], k: usize) -> String {
 /// Time points of a period, relative to its start.
 type Grid = Vec<f64>;
 
+/// Periods with one grid: number 0 from `start`, then one per state from a start with this state
+/// moved, last the second period from `start`.
+struct Look {
+    start: State,
+    grid: Grid,
+    /// Size of each state, times [`CHANGE`].
+    units: Vec<f64>,
+}
+
+/// One period of a [`Look`].
+#[derive(Clone)]
+struct Reached {
+    end: State,
+    /// How far the state was moved.
+    change: f64,
+    /// Largest size of each state.
+    peak: Vec<f64>,
+}
+
+/// A period of the open [`Look`].
+enum Slot {
+    Open,
+    Taken,
+    Done(Box<Result<Reached>>),
+}
+
+struct Board {
+    look: Option<Arc<Look>>,
+    slots: Vec<Slot>,
+}
+
+impl Board {
+    /// Take an open period from `from` on.
+    fn take(&mut self, from: usize) -> Option<usize> {
+        let slots = self.slots.iter_mut().enumerate().skip(from);
+        let (k, slot) = slots.into_iter().find(|(_, s)| matches!(s, Slot::Open))?;
+        *slot = Slot::Taken;
+        Some(k)
+    }
+}
+
+/// The periods of a [`Look`], shared by the threads. The main thread asks for them in a fixed
+/// order and runs what nobody has taken yet; helpers run periods it may ask for. Each period
+/// starts from the same captured run, so its bits do not depend on the thread.
+struct Pool {
+    board: Mutex<Board>,
+    /// A period was opened or finished.
+    news: Condvar,
+    /// Number of the open look: a helper gives up the period of an older one.
+    number: AtomicU64,
+}
+
+/// [`Pool::number`] at the end.
+const CLOSED: u64 = u64::MAX;
+
+impl Pool {
+    fn new() -> Self {
+        Self {
+            board: Mutex::new(Board {
+                look: None,
+                slots: Vec::new(),
+            }),
+            news: Condvar::new(),
+            number: AtomicU64::new(0),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Board> {
+        self.board.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn wait<'p>(&self, board: MutexGuard<'p, Board>) -> MutexGuard<'p, Board> {
+        let board = self.news.wait(board);
+        board.unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn open(&self, look: Look) {
+        let mut board = self.lock();
+        board.slots = (0..look.units.len() + 2).map(|_| Slot::Open).collect();
+        board.look = Some(Arc::new(look));
+        self.number.fetch_add(1, Ordering::Relaxed);
+        self.news.notify_all();
+    }
+
+    /// Run period `k`, which the caller has taken, and tell the others.
+    fn run(&self, shooter: &mut Shooter<'_>, look: &Look, number: u64, k: usize) {
+        let mut claim = Claim {
+            pool: self,
+            number,
+            k,
+            slot: Slot::Open,
+        };
+        claim.slot = Slot::Done(Box::new(shooter.look(look, k)));
+    }
+
+    /// Period `k` of the open look, once. Runs others while a helper is still at it.
+    fn get(&self, shooter: &mut Shooter<'_>, k: usize) -> Result<Reached> {
+        let mut board = self.lock();
+        loop {
+            let slot = std::mem::replace(&mut board.slots[k], Slot::Taken);
+            let next = match slot {
+                Slot::Done(reached) => return *reached,
+                Slot::Open => Some(k),
+                Slot::Taken => board.take(1),
+            };
+            let look = board.look.clone();
+            board = if let (Some(next), Some(look)) = (next, look) {
+                drop(board);
+                self.run(shooter, &look, self.number.load(Ordering::Relaxed), next);
+                self.lock()
+            } else {
+                self.wait(board)
+            };
+        }
+    }
+
+    /// Run open periods until the pool closes. Period 0 is left to the main thread, which asks
+    /// for it first.
+    fn help<'a>(&'a self, shooter: &mut Shooter<'a>) {
+        let mut board = self.lock();
+        loop {
+            // Changes under the lock only.
+            let number = self.number.load(Ordering::Relaxed);
+            if number == CLOSED {
+                return;
+            }
+            let look = board.look.clone();
+            board = if let (Some(k), Some(look)) = (board.take(1), look) {
+                drop(board);
+                shooter.current = Some((&self.number, number));
+                self.run(shooter, &look, number, k);
+                self.lock()
+            } else {
+                self.wait(board)
+            };
+        }
+    }
+}
+
+/// A period that a thread runs. Dropped by a panic it is open again.
+struct Claim<'p> {
+    pool: &'p Pool,
+    number: u64,
+    k: usize,
+    slot: Slot,
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        let mut board = self.pool.lock();
+        if self.pool.number.load(Ordering::Relaxed) == self.number {
+            board.slots[self.k] = std::mem::replace(&mut self.slot, Slot::Taken);
+            self.pool.news.notify_all();
+        }
+    }
+}
+
+/// Ends the helpers, also when the main thread panics.
+struct Close<'p>(&'p Pool);
+
+impl Drop for Close<'_> {
+    fn drop(&mut self) {
+        let _board = self.0.lock();
+        self.0.number.store(CLOSED, Ordering::Relaxed);
+        self.0.news.notify_all();
+    }
+}
+
 /// A run used for single periods.
 struct Shooter<'a> {
     run: Run<'a>,
@@ -192,6 +412,8 @@ struct Shooter<'a> {
     states: Vec<usize>,
     period: f64,
     rel_tol: f64,
+    /// Of a helper: number of the open look, and the one it works for.
+    current: Option<(&'a AtomicU64, u64)>,
 }
 
 impl<'a> Shooter<'a> {
@@ -219,6 +441,7 @@ impl<'a> Shooter<'a> {
             states: states(c),
             period: shoot.period,
             rel_tol: shoot.rel_tol,
+            current: None,
         })
     }
 
@@ -229,6 +452,8 @@ impl<'a> Shooter<'a> {
         let end = start + self.period;
         let run = &mut self.run;
         run.apply(&self.clean);
+        // Left over when the period before failed.
+        run.engine.fresh = false;
         begin(run, at, start);
         if end < run.settings().stop {
             run.add_stop(end);
@@ -245,6 +470,12 @@ impl<'a> Shooter<'a> {
             }
         };
         for t in grid.into_iter().flatten() {
+            if let Some((open, own)) = self.current {
+                if open.load(Ordering::Relaxed) != own {
+                    // Nobody reads this result.
+                    return Err(Error::Solver("shooting: not needed any more".into()));
+                }
+            }
             let step = start + t - run.state.t;
             if step <= 1e-12 * self.period {
                 continue;
@@ -253,11 +484,9 @@ impl<'a> Shooter<'a> {
             // tenth after a restart.
             let short = run.state.restart && run.state.steps > 0;
             run.h = step * (1.0 + 1e-9) * if short { 10.0 } else { 1.0 };
-            run.advance(smin(start + t, end))?;
-            note(&run.state);
+            steps(run, smin(start + t, end), &mut note)?;
         }
-        run.advance(end)?;
-        note(&run.state);
+        steps(run, end, &mut note)?;
         self.peak = peak;
         for t in self.times.borrow_mut().iter_mut() {
             *t -= start;
@@ -269,21 +498,60 @@ impl<'a> Shooter<'a> {
         Ok(reached)
     }
 
-    /// Period 0 from `start` with time steps of its own.
-    fn free(&mut self, start: State) -> Result<Point> {
-        self.period(&start, 0, None)?;
-        let grid = self.times.borrow().clone();
-        self.on(start, grid)
+    /// Period `k` of `look`.
+    fn look(&mut self, look: &Look, k: usize) -> Result<Reached> {
+        let (end, change) = match k.checked_sub(1) {
+            None => (self.period(&look.start, 0, Some(&look.grid))?, 0.0),
+            Some(j) if j < look.units.len() => {
+                let unit = look.units[j];
+                let x = self.values(&look.start);
+                let mut to = |change: f64| {
+                    let mut moved = x.clone();
+                    moved[j] += change;
+                    let start = self.state(&look.start, &moved);
+                    Ok((self.period(&start, 0, Some(&look.grid))?, change))
+                };
+                match to(unit) {
+                    // The other side, for a state at the edge of what the circuit allows.
+                    Err(Error::Solver(_)) => to(-unit),
+                    other => other,
+                }?
+            }
+            Some(_) => (self.period(&look.start, 1, Some(&look.grid))?, 0.0),
+        };
+        Ok(Reached {
+            end,
+            change,
+            peak: self.peak.clone(),
+        })
     }
 
-    /// Period 0 from `start` with the time steps of `grid`.
-    fn on(&mut self, start: State, grid: Grid) -> Result<Point> {
-        let end = self.period(&start, 0, Some(&grid))?;
+    /// Period 0 from `start` with time steps of its own.
+    fn free(&mut self, pool: &Pool, start: State) -> Result<Point> {
+        self.period(&start, 0, None)?;
+        let grid = self.times.borrow().clone();
+        let peak = self.peak.clone();
+        self.on(pool, start, grid, &peak)
+    }
+
+    /// Period 0 from `start` with the time steps of `grid`; the open look of `pool` is then the
+    /// one of this point. `peak`: size of each state in a period close to it.
+    fn on(&mut self, pool: &Pool, start: State, grid: Grid, peak: &[f64]) -> Result<Point> {
+        let least = |k: usize| SMALLEST[usize::from(k >= self.run.nodes)];
+        let units = self.states.iter().zip(peak);
+        let units: Vec<f64> = units.map(|(&k, &p)| CHANGE * smax(p, least(k))).collect();
+        pool.open(Look {
+            start: start.clone(),
+            grid: grid.clone(),
+            units: units.clone(),
+        });
+        let Reached { end, peak, .. } = pool.get(self, 0)?;
         Ok(Point {
             start,
             end,
             grid,
-            peak: self.peak.clone(),
+            units,
+            peak,
         })
     }
 
@@ -331,39 +599,28 @@ impl<'a> Shooter<'a> {
         self.largest(&difference(&self.values(end), x), x, self.rel_tol)
     }
 
-    /// The state-transition matrix at the start of `p`, by one period per state.
-    fn transition(&mut self, p: &Point) -> Result<Matrix> {
-        let (x, y) = (self.values(&p.start), self.values(&p.end));
-        let n = x.len();
+    /// The state-transition matrix at the start of `p`, the last point, by one period per state.
+    fn transition(&mut self, pool: &Pool, p: &Point) -> Result<Matrix> {
+        let y = self.values(&p.end);
+        let n = y.len();
         let mut phi = vec![vec![0.0; n]; n];
-        let mut units = Vec::with_capacity(n);
         for j in 0..n {
-            let least = SMALLEST[usize::from(self.states[j] >= self.run.nodes)];
-            let unit = CHANGE * smax(p.peak[j], least);
-            let mut to = |change: f64| {
-                let mut moved = x.clone();
-                moved[j] += change;
-                let start = self.state(&p.start, &moved);
-                Ok((self.period(&start, 0, Some(&p.grid))?, change))
-            };
-            let (reached, change) = match to(unit) {
-                // The other side, for a state at the edge of what the circuit allows.
-                Err(Error::Solver(_)) => to(-unit),
-                other => other,
+            let reached = pool.get(self, 1 + j).map_err(in_period)?;
+            let ends = self.values(&reached.end);
+            for (row, (a, b)) in phi.iter_mut().zip(ends.iter().zip(&y)) {
+                row[j] = (a - b) / reached.change;
             }
-            .map_err(in_period)?;
-            for (row, (a, b)) in phi.iter_mut().zip(self.values(&reached).iter().zip(&y)) {
-                row[j] = (a - b) / change;
-            }
-            units.push(unit);
         }
-        Ok(Matrix { phi, units })
+        Ok(Matrix {
+            phi,
+            units: p.units.clone(),
+        })
     }
 
     /// Newton from the start of the run to the periodic solution, and the state there.
-    fn solve(&mut self, most: usize) -> Result<(ShootResult, State)> {
+    fn solve(&mut self, pool: &Pool, most: usize) -> Result<(ShootResult, State)> {
         let start = self.run.state.clone();
-        let mut p = self.free(start).map_err(in_period)?;
+        let mut p = self.free(pool, start).map_err(in_period)?;
         let mut matrix: Option<Matrix> = None;
         let mut residual = f64::INFINITY;
         for iterations in 1..=most {
@@ -376,7 +633,7 @@ impl<'a> Shooter<'a> {
             }
             let m = match matrix.take() {
                 Some(m) => m,
-                None => self.transition(&p)?,
+                None => self.transition(pool, &p)?,
             };
             let miss = difference(&self.values(&p.end), &x);
             let Some(step) = m.newton_step(&miss) else {
@@ -386,7 +643,7 @@ impl<'a> Shooter<'a> {
             // counts too, against the accuracy of the run.
             let way = self.way(&step, &x);
             if residual <= 1.0 && way <= 1.0 {
-                let again = self.period(&p.start, 1, Some(&p.grid)).map_err(in_period)?;
+                let again = pool.get(self, 1 + x.len()).map_err(in_period)?.end;
                 let second = self.residual(&p.start, &again, &x);
                 // Against the accuracy of the run: an event that only the second period has gives
                 // other time steps.
@@ -410,7 +667,7 @@ impl<'a> Shooter<'a> {
                 residual = way;
             }
             if iterations < most {
-                p = self.next(p, &m, &step, way)?;
+                p = self.next(pool, p, &m, &step, way)?;
             }
             matrix = Some(m);
         }
@@ -426,7 +683,7 @@ impl<'a> Shooter<'a> {
     /// which the next step with the same matrix `m` is shorter. A long step that is no longer
     /// valid makes it longer. If none, the end of the period itself, which is what a long run
     /// would do.
-    fn next(&mut self, p: Point, m: &Matrix, step: &[f64], way: f64) -> Result<Point> {
+    fn next(&mut self, pool: &Pool, p: Point, m: &Matrix, step: &[f64], way: f64) -> Result<Point> {
         let x = self.values(&p.start);
         let mut part = 1.0;
         for _ in 0..TRIES {
@@ -434,9 +691,9 @@ impl<'a> Shooter<'a> {
             let start = self.state(&p.end, &moved);
             // Close to the solution the time steps stay, so that the last digits converge.
             let ran = if part * way <= NEAR {
-                self.on(start, p.grid.clone())
+                self.on(pool, start, p.grid.clone(), &p.peak)
             } else {
-                self.free(start)
+                self.free(pool, start)
             };
             if let Ok(q) = ran {
                 let miss = difference(&self.values(&q.end), &moved);
@@ -448,7 +705,7 @@ impl<'a> Shooter<'a> {
             }
             part *= 0.5;
         }
-        self.free(p.end).map_err(in_period)
+        self.free(pool, p.end).map_err(in_period)
     }
 
     /// Sources that do not repeat with the period in the first two periods, and those that
@@ -491,6 +748,20 @@ impl<'a> Shooter<'a> {
     }
 }
 
+/// Simulate up to `until` and give every point to `note`. The run stops after each one because of
+/// [`times_of`]; the steps are the same as in one piece.
+fn steps(run: &mut Run<'_>, until: f64, note: &mut impl FnMut(&State)) -> Result<()> {
+    // The rule of the time loop for the end.
+    while run.state.t < until - 1e-14 {
+        if let Some(rows) = &mut run.rows {
+            rows.done = false;
+        }
+        run.advance(until)?;
+        note(&run.state);
+    }
+    Ok(())
+}
+
 /// Let `run`, which is as after its start, begin at time `t` in the state `at`: as after an
 /// operating point, so the first step is of first order and needs no history.
 fn begin(run: &mut Run<'_>, at: &State, t: f64) {
@@ -523,6 +794,8 @@ struct Point {
     start: State,
     end: State,
     grid: Grid,
+    /// See [`Look::units`].
+    units: Vec<f64>,
     /// Largest size of each state.
     peak: Vec<f64>,
 }
@@ -638,6 +911,70 @@ fn period_settings(cfg: &Settings, shoot: &ShootSettings) -> Result<Settings> {
     Ok(cfg)
 }
 
+/// [`Shooter::solve`] with the help of further threads: at most [`Settings::threads`], and one
+/// per state and one for the period itself.
+fn solve(
+    shooter: &mut Shooter<'_>,
+    cfg: [&Settings; 2],
+    shoot: &ShootSettings,
+) -> Result<(ShootResult, State)> {
+    let pool = Pool::new();
+    let useful = shooter.states.len() + 1;
+    let threads = match cfg[0].threads {
+        0 => std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
+        n => n,
+    };
+    let threads = threads.min(useful);
+    let Some(copies) = cfg[0].copies.as_ref().filter(|_| threads > 1) else {
+        return shooter.solve(&pool, shoot.max_iterations);
+    };
+    let own = shooter.run.circuit().describe_json();
+    let clean = shooter.clean.clone();
+    std::thread::scope(|scope| {
+        let _close = Close(&pool);
+        for _ in 1..threads {
+            let work = || help(&pool, copies, &own, &clean, cfg, shoot);
+            // Without the thread the others do its work.
+            let _ = std::thread::Builder::new().spawn_scoped(scope, work);
+        }
+        shooter.solve(&pool, shoot.max_iterations)
+    })
+}
+
+/// A helper of [`Pool`] with a circuit of its own. `own`: description of the circuit of the run,
+/// `clean`: that run right after its start.
+fn help(
+    pool: &Pool,
+    copies: &CircuitCopies,
+    own: &str,
+    clean: &RunState,
+    cfg: [&Settings; 2],
+    shoot: &ShootSettings,
+) {
+    let Some(c) = (copies.0)().filter(|c| c.describe_json() == own) else {
+        return;
+    };
+    // The start comes from `clean`.
+    let start = Settings {
+        operating_point: false,
+        ..cfg[0].clone()
+    };
+    let times = RefCell::new(Grid::new());
+    let mut sink = times_of(&times);
+    if let Ok(mut shooter) = Shooter::new(&c, [&start, cfg[1]], shoot, &times, &mut sink) {
+        shooter.clean.clone_from(clean);
+        pool.help(&mut shooter);
+    }
+}
+
+/// A receiver of samples that puts their times into `times` and stops the run after each.
+fn times_of(times: &RefCell<Grid>) -> impl FnMut(&[f64], Counts) -> bool + '_ {
+    |row, _| {
+        times.borrow_mut().push(row[0]);
+        true
+    }
+}
+
 /// Find the periodic solution. `warning` gets what a user has to know also after an error.
 fn find(
     c: &Circuit,
@@ -659,10 +996,7 @@ fn find(
         ..free.clone()
     };
     let times = RefCell::new(Grid::new());
-    let mut sink = |row: &[f64], _: Counts| {
-        times.borrow_mut().push(row[0]);
-        false
-    };
+    let mut sink = times_of(&times);
     let mut shooter = Shooter::new(c, [&free, &given], shoot, &times, &mut sink)?;
     let start = shooter.run.state.clone();
     let [odd, later] = shooter.sources(&start, stop);
@@ -672,7 +1006,7 @@ fn find(
             shoot.period
         )
     });
-    match (shooter.solve(shoot.max_iterations), what) {
+    match (solve(&mut shooter, [&free, &given], shoot), what) {
         (Ok(_), Some(what)) => invalid(format!("E0366: shooting: {what}")),
         (Err(e), Some(what)) => {
             warning.push_str(&format!("shooting: {what}"));
@@ -739,4 +1073,129 @@ pub(in crate::sim::circuit) fn run_rows(
     let mut result = run.into_result();
     result.shoot = Some(Box::new(found));
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::Waveform;
+    use super::*;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    /// Two states with a diode between them.
+    fn circuit() -> Circuit {
+        let mut c = Circuit::new();
+        let sine = Waveform {
+            sine: true,
+            high: 2.0,
+            freq: 1e4,
+            ..Waveform::default()
+        };
+        c.voltage("in", "0", sine, "").expect("v");
+        c.resistor("in", "a", 1e3).expect("r");
+        c.capacitor("a", "0", 1e-8).expect("c");
+        c.behavioural_current(
+            "a",
+            "b",
+            &["a", "b"],
+            Box::new(|v| 1e-3 * (v[0] - v[1]).max(0.0)),
+            "",
+        )
+        .expect("b");
+        c.capacitor("b", "0", 1e-7).expect("c");
+        c.resistor("b", "0", 1e4).expect("r");
+        c
+    }
+
+    fn bits(r: &Reached) -> Vec<u64> {
+        let all = r.end.x.iter().chain(&r.peak).chain([&r.change]);
+        all.map(|v| v.to_bits()).collect()
+    }
+
+    /// Give `test` a pool with an open look, and a shooter.
+    fn with_look(
+        test: impl for<'p> FnOnce(&'p Pool, &mut Shooter<'p>, [&Settings; 2], &ShootSettings),
+    ) {
+        let pool = Pool::new();
+        let c = circuit();
+        let shoot = ShootSettings::new(1e-4);
+        let cfg = Settings {
+            stop: 2e-4,
+            max_step: 1e-6,
+            adaptive: true,
+            ..Settings::default()
+        };
+        let times = RefCell::new(Grid::new());
+        let mut sink = times_of(&times);
+        let mut shooter =
+            Shooter::new(&c, [&cfg, &cfg], &shoot, &times, &mut sink).expect("shooter");
+        let start = shooter.run.state.clone();
+        shooter.free(&pool, start).expect("period");
+        test(&pool, &mut shooter, [&cfg, &cfg], &shoot);
+    }
+
+    /// A helper alone runs every period but the first; they equal those of the main thread.
+    #[test]
+    fn periods_of_a_helper_have_the_same_bits() {
+        with_look(|pool, shooter, cfg, shoot| {
+            let own = shooter.run.circuit().describe_json();
+            let clean = shooter.clean.clone();
+            let copies = CircuitCopies::new(|| Some(circuit()));
+            let helped = std::thread::scope(|scope| {
+                let _close = Close(pool);
+                scope.spawn(|| help(pool, &copies, &own, &clean, cfg, shoot));
+                let mut board = pool.lock();
+                while !board.slots[1..].iter().all(|s| matches!(s, Slot::Done(_))) {
+                    board = pool.wait(board);
+                }
+                drop(board);
+                [1, 2, 3].map(|k| bits(&pool.get(shooter, k).expect("period")))
+            });
+            let look = pool.lock().look.clone().expect("look");
+            for (k, helped) in (1..).zip(&helped) {
+                assert_eq!(&bits(&shooter.look(&look, k).expect("period")), helped);
+            }
+            assert!(helped[0] != helped[1]);
+        });
+    }
+
+    /// Negative: a period of an older look is given up, and its result goes nowhere.
+    #[test]
+    fn an_old_period_is_not_taken_for_a_new_one() {
+        with_look(|pool, shooter, _, _| {
+            let look = pool.lock().look.clone().expect("look");
+            let old = pool.number.load(Ordering::Relaxed);
+            pool.open(Look {
+                start: look.start.clone(),
+                grid: look.grid.clone(),
+                units: look.units.clone(),
+            });
+            assert_eq!(pool.lock().take(1), Some(1));
+            shooter.current = Some((&pool.number, old));
+            let e = shooter.look(&look, 1).map(|_| ()).expect_err("old");
+            assert_eq!(e.message(), "shooting: not needed any more");
+            pool.run(shooter, &look, old, 1);
+            assert!(matches!(pool.lock().slots[1], Slot::Taken));
+            shooter.current = None;
+        });
+    }
+
+    /// Negative: after a panic of one thread another one can take the period.
+    #[test]
+    fn a_panic_gives_the_period_back() {
+        let pool = Pool::new();
+        pool.lock().slots = vec![Slot::Open, Slot::Open];
+        assert_eq!(pool.lock().take(1), Some(1));
+        let panics = || {
+            let _claim = Claim {
+                pool: &pool,
+                number: 0,
+                k: 1,
+                slot: Slot::Open,
+            };
+            std::panic::resume_unwind(Box::new(()));
+        };
+        assert!(catch_unwind(AssertUnwindSafe(panics)).is_err());
+        assert_eq!(pool.lock().take(1), Some(1));
+        assert_eq!(pool.lock().take(1), None);
+    }
 }
