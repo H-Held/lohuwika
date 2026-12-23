@@ -1,10 +1,10 @@
 # 231 - AC motors: 3-phase and single-phase induction machine
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (two electromechanical models checked against the equivalent circuit)
 - Task: LIB-05
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/231-motors-ac-induction
 - Merge into: dev
