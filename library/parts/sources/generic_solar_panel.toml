@@ -1,0 +1,546 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_solar_panel"
+name = "Solar panel"
+version = "0.1.0"
+category = "power/solar_panel"
+description = """
+Photovoltaic module as a single-diode model, built from the four values of a module at
+1000 W/m2 and 25 degC: `voc`, `isc`, `vmp`, `imp`. With a = n_ideality * cells * k T / q
+(T0 = 298.15 K at 25 degC):
+i_mod = i_ph - I0 * (exp((v + i Rs) / a) - 1) - (v + i Rs) / r_sh
+I0 = (isc - voc / r_sh) / (exp(voc / a) - 1)
+Rs = (a * ln((isc - imp - vmp / r_sh) / I0 + 1) - vmp) / imp
+i_ph = isc * irradiance / 1000 * (1 + tc_isc * (cell_temp - 25))
+I0(T) = I0 * (T / T0)^3 * exp(eg * q / (n_ideality * k) * (1 / T0 - 1 / T))
+The closed form of Rs leaves out the small part i Rs of the shunt current. The four values must fit
+each other: `vmp` below `voc`, `imp` below `isc` and an Rs that is not negative, else the
+part is refused (E1472; the limit in the message names the relation).
+The module has three substrings of `cells_per_substring` cells in series, so the number of
+cells can always be divided by 3. The feature `shading` gives each substring a bypass
+diode and the drives `shade_1` to `shade_3` an effect (factor of the irradiance).
+Irradiance and cell temperature are drives; the temperature does not follow the
+irradiance by itself.
+Not modelled: capacitance of the cells, breakdown of shaded cells, spectrum and angle
+of the light, wind, ageing."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["solar", "photovoltaic", "panel", "source"]
+
+[part.source]
+kind = "textbook"
+title = "Single-diode model of a photovoltaic module; synthetic default values of a 60-cell module"
+
+[[pins]]
+name = "p"
+role = "power"
+description = "Positive terminal"
+reference = "n"
+
+[[pins]]
+name = "n"
+role = "ground"
+description = "Negative terminal"
+
+[[parameters]]
+name = "voc"
+type = "real"
+unit = "V"
+default = "37 V"
+min = "1 V"
+max = "1.5 kV"
+description = "Open-circuit voltage"
+
+[[parameters]]
+name = "isc"
+type = "real"
+unit = "A"
+default = "9 A"
+min = "1 mA"
+max = "100 A"
+description = "Short-circuit current"
+
+[[parameters]]
+name = "vmp"
+type = "real"
+unit = "V"
+default = "30 V"
+min = "0.5 V"
+max = "1.4 kV"
+description = "Voltage at the maximum power point"
+
+[[parameters]]
+name = "imp"
+type = "real"
+unit = "A"
+default = "8.3 A"
+min = "0.9 mA"
+max = "99 A"
+description = "Current at the maximum power point"
+
+[[parameters]]
+name = "cells_per_substring"
+type = "integer"
+unit = "1"
+default = 20
+min = 1
+max = 200
+description = "Cells in series in each of the three substrings (20 for 60 cells)"
+
+[[parameters]]
+name = "n_ideality"
+type = "real"
+unit = "1"
+default = 1.3
+min = 1
+max = 2
+description = "Ideality factor of the cells"
+
+[[parameters]]
+name = "r_sh"
+type = "real"
+unit = "Ohm"
+default = "500 Ohm"
+min = "10 Ohm"
+max = "1 MOhm"
+description = "Shunt resistance of the module"
+
+[[parameters]]
+name = "tc_isc"
+type = "real"
+unit = "1/K"
+default = 0.0005
+min = 0
+max = 0.005
+description = "Relative change of the short-circuit current per K"
+
+[[parameters]]
+name = "eg"
+type = "real"
+unit = "1"
+default = 1.12
+min = 0.5
+max = 3
+description = "Band gap in eV (the format has no unit eV)"
+
+[[parameters]]
+name = "area"
+type = "real"
+unit = "m^2"
+default = 1.6
+min = 0.0001
+max = 100
+description = "Area of the module"
+
+[[parameters]]
+name = "i_s_bypass"
+type = "real"
+unit = "A"
+default = "1 uA"
+min = "1 pA"
+max = "1 mA"
+feature = "shading"
+description = "Saturation current of a bypass diode (1 uA: 0.41 V at 9 A)"
+
+[[parameters]]
+name = "r_bypass"
+type = "real"
+unit = "Ohm"
+default = "5 mOhm"
+min = "0.1 mOhm"
+max = "1 Ohm"
+feature = "shading"
+description = "Series resistance of a bypass diode"
+
+[[drives]]
+name = "irradiance"
+unit = "W/m2"
+default = 1000
+min = 0
+max = 1500
+description = "Irradiance on the module plane"
+
+[[drives]]
+name = "cell_temp"
+unit = "degC"
+default = 25
+min = -40
+max = 100
+description = "Cell temperature"
+
+[[drives]]
+name = "shade_1"
+unit = "1"
+default = 1
+min = 0
+max = 1
+description = "Irradiance factor of substring 1, only with the feature shading"
+
+[[drives]]
+name = "shade_2"
+unit = "1"
+default = 1
+min = 0
+max = 1
+description = "Irradiance factor of substring 2, only with the feature shading"
+
+[[drives]]
+name = "shade_3"
+unit = "1"
+default = 1
+min = 0
+max = 1
+description = "Irradiance factor of substring 3, only with the feature shading"
+
+[[features]]
+name = "shading"
+description = "Bypass diode per substring, and shade_1 to shade_3 count"
+default = false
+
+# Relations between the values of the module. The bounds are constants, so a wrong set stops
+# before the run with E1472 and the name of the limit.
+[[limits]]
+name = "vmp_below_voc"
+effect = "malfunction"
+value = "vmp"
+unit = "V"
+min = "{vmp}"
+max = "{voc * 0.999999}"
+
+[[limits]]
+name = "imp_below_isc"
+effect = "malfunction"
+value = "imp"
+unit = "A"
+min = "{imp}"
+max = "{(isc - vmp / r_sh) * 0.999999}"
+
+[[limits]]
+name = "series_resistance_from_vmp_and_imp_not_negative"
+effect = "malfunction"
+value = "0"
+unit = "Ohm"
+min = 0
+max = "{vmp < voc && imp < isc - vmp / r_sh ? (((n_ideality * 3 * cells_per_substring * 8.617333262e-5 * 298.15) * ln((isc - imp - vmp / r_sh) / ((isc - voc / r_sh) / (exp(voc / (n_ideality * 3 * cells_per_substring * 8.617333262e-5 * 298.15)) - 1)) + 1) - vmp) / imp) : 0}"
+
+[model]
+kind = "subcircuit"
+internal_nodes = ["j1", "j2", "j3", "s1", "s2", "flag"]
+
+# -I(Vflag) is 1 with the feature shading, else 0.
+[[model.elements]]
+name = "Vflag"
+type = "V"
+nodes = ["flag", "0"]
+params = { dc = "1 V" }
+feature = "shading"
+
+[[model.elements]]
+name = "Rflag"
+type = "R"
+nodes = ["flag", "0"]
+params = { r = "1 Ohm" }
+feature = "shading"
+
+# With ln(I0 / isc) in the exponent the exponential never overflows.
+[[model.signals]]
+name = "ln_i0"
+expr = "ln(((isc - voc / r_sh) / (exp(voc / (n_ideality * 3 * cells_per_substring * 8.617333262e-5 * 298.15)) - 1)) / isc) + 3 * ln((cell_temp + 273.15) / 298.15) + eg / (n_ideality * 8.617333262e-5) * (1 / 298.15 - 1 / (cell_temp + 273.15))"
+unit = "1"
+description = "ln of the saturation current divided by isc"
+
+[[model.signals]]
+name = "i_ph_full"
+expr = "isc * irradiance / 1000 * (1 + tc_isc * (cell_temp - 25))"
+unit = "A"
+description = "Photocurrent without shade"
+
+[[model.signals]]
+name = "x_1"
+expr = "V(j1, s1) / (n_ideality * cells_per_substring * 8.617333262e-5 * (cell_temp + 273.15)) + ln_i0"
+unit = "1"
+description = "Exponent of the diode of substring 1, current relative to isc"
+
+[[model.signals]]
+name = "x_2"
+expr = "V(j2, s2) / (n_ideality * cells_per_substring * 8.617333262e-5 * (cell_temp + 273.15)) + ln_i0"
+unit = "1"
+description = "Exponent of the diode of substring 2, current relative to isc"
+
+[[model.signals]]
+name = "x_3"
+expr = "V(j3, n) / (n_ideality * cells_per_substring * 8.617333262e-5 * (cell_temp + 273.15)) + ln_i0"
+unit = "1"
+description = "Exponent of the diode of substring 3, current relative to isc"
+
+[[model.signals]]
+name = "i_d_1"
+expr = "isc * (exp(min(x_1, 5)) * (1 + max(x_1 - 5, 0)) - exp(ln_i0))"
+unit = "A"
+description = "Diode current of substring 1; a straight line above 148 * isc"
+
+[[model.signals]]
+name = "i_d_2"
+expr = "isc * (exp(min(x_2, 5)) * (1 + max(x_2 - 5, 0)) - exp(ln_i0))"
+unit = "A"
+description = "Diode current of substring 2; a straight line above 148 * isc"
+
+[[model.signals]]
+name = "i_d_3"
+expr = "isc * (exp(min(x_3, 5)) * (1 + max(x_3 - 5, 0)) - exp(ln_i0))"
+unit = "A"
+description = "Diode current of substring 3; a straight line above 148 * isc"
+
+# Substring 1
+[[model.elements]]
+name = "Bcell1"
+type = "B"
+nodes = ["s1", "j1"]
+source = "current"
+expr = "i_ph_full * (1 + I(Vflag) * (1 - shade_1)) - i_d_1"
+
+[[model.elements]]
+name = "Rshunt1"
+type = "R"
+nodes = ["j1", "s1"]
+params = { r = "{r_sh / 3}" }
+
+[[model.elements]]
+name = "Rseries1"
+type = "R"
+nodes = ["j1", "p"]
+params = { r = "{max((((n_ideality * 3 * cells_per_substring * 8.617333262e-5 * 298.15) * ln((isc - imp - vmp / r_sh) / ((isc - voc / r_sh) / (exp(voc / (n_ideality * 3 * cells_per_substring * 8.617333262e-5 * 298.15)) - 1)) + 1) - vmp) / imp) / 3, 1e-9)}" }
+
+[[model.elements]]
+name = "Dbypass1"
+type = "D"
+nodes = ["s1", "p"]
+params = { is = "{i_s_bypass}", rs = "{r_bypass}" }
+feature = "shading"
+
+# Substring 2
+[[model.elements]]
+name = "Bcell2"
+type = "B"
+nodes = ["s2", "j2"]
+source = "current"
+expr = "i_ph_full * (1 + I(Vflag) * (1 - shade_2)) - i_d_2"
+
+[[model.elements]]
+name = "Rshunt2"
+type = "R"
+nodes = ["j2", "s2"]
+params = { r = "{r_sh / 3}" }
+
+[[model.elements]]
+name = "Rseries2"
+type = "R"
+nodes = ["j2", "s1"]
+params = { r = "{max((((n_ideality * 3 * cells_per_substring * 8.617333262e-5 * 298.15) * ln((isc - imp - vmp / r_sh) / ((isc - voc / r_sh) / (exp(voc / (n_ideality * 3 * cells_per_substring * 8.617333262e-5 * 298.15)) - 1)) + 1) - vmp) / imp) / 3, 1e-9)}" }
+
+[[model.elements]]
+name = "Dbypass2"
+type = "D"
+nodes = ["s2", "s1"]
+params = { is = "{i_s_bypass}", rs = "{r_bypass}" }
+feature = "shading"
+
+# Substring 3
+[[model.elements]]
+name = "Bcell3"
+type = "B"
+nodes = ["n", "j3"]
+source = "current"
+expr = "i_ph_full * (1 + I(Vflag) * (1 - shade_3)) - i_d_3"
+
+[[model.elements]]
+name = "Rshunt3"
+type = "R"
+nodes = ["j3", "n"]
+params = { r = "{r_sh / 3}" }
+
+[[model.elements]]
+name = "Rseries3"
+type = "R"
+nodes = ["j3", "s2"]
+params = { r = "{max((((n_ideality * 3 * cells_per_substring * 8.617333262e-5 * 298.15) * ln((isc - imp - vmp / r_sh) / ((isc - voc / r_sh) / (exp(voc / (n_ideality * 3 * cells_per_substring * 8.617333262e-5 * 298.15)) - 1)) + 1) - vmp) / imp) / 3, 1e-9)}" }
+
+[[model.elements]]
+name = "Dbypass3"
+type = "D"
+nodes = ["n", "s2"]
+params = { is = "{i_s_bypass}", rs = "{r_bypass}" }
+feature = "shading"
+
+[[model.signals]]
+name = "v_mod"
+expr = "V(p, n)"
+unit = "V"
+description = "Voltage of the module"
+
+[[model.signals]]
+name = "i_mod"
+expr = "-I(p)"
+unit = "A"
+description = "Current out of p, positive when the module delivers"
+
+[[model.signals]]
+name = "p_mod"
+expr = "v_mod * i_mod"
+unit = "W"
+description = "Delivered power"
+
+[[model.signals]]
+name = "i_ph"
+expr = "i_ph_full * (1 + I(Vflag) * (3 - shade_1 - shade_2 - shade_3) / 3)"
+unit = "A"
+description = "Photocurrent, mean of the substrings"
+
+[[model.signals]]
+name = "i_diode"
+expr = "(i_d_1 + i_d_2 + i_d_3) / 3"
+unit = "A"
+description = "Diode current, mean of the substrings"
+
+[[model.signals]]
+name = "i_shunt"
+expr = "(V(j1, s1) + V(j2, s2) + V(j3, n)) / r_sh"
+unit = "A"
+description = "Shunt current, mean of the substrings"
+
+[[model.signals]]
+name = "p_irr_in"
+expr = "irradiance * area"
+unit = "W"
+description = "Light on the module, without the shade"
+
+[[model.signals]]
+name = "efficiency"
+expr = "p_irr_in > 0 ? 100 * p_mod / p_irr_in : 0"
+unit = "%"
+description = "Delivered power divided by p_irr_in"
+
+[[model.signals]]
+name = "n_bypass"
+expr = "(I(Dbypass1) > 0.01 * isc ? 1 : 0) + (I(Dbypass2) > 0.01 * isc ? 1 : 0) + (I(Dbypass3) > 0.01 * isc ? 1 : 0)"
+unit = "1"
+description = "Bypass diodes with more than 1 % of isc"
+
+[[tests]]
+name = "short_circuit"
+description = "isc at 1000 W/m2 and 25 degC"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["p", "n"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "vg"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(p)"
+value = "-9 A"
+rel_tol = 0.005
+
+[[tests]]
+name = "open_circuit"
+description = "voc without a load"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vg"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(p, n)"
+value = "37 V"
+rel_tol = 0.005
+
+[[tests]]
+name = "maximum_power_point"
+description = "imp at vmp"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["p", "n"]
+source = "voltage"
+waveform = "dc"
+value = "30 V"
+
+[[tests.stimulus]]
+name = "vg"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(p)"
+value = "-8.3 A"
+rel_tol = 0.005
+
+[[tests]]
+name = "one_fifth_of_the_light"
+description = "0.2 * isc"
+analysis = "op"
+stim = { irradiance = "constant 200" }
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["p", "n"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "vg"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(p)"
+value = "-1.8 A"
+rel_tol = 0.01
+
+[[tests]]
+name = "one_substring_dark"
+description = "The bypass diode carries the current of the other two"
+analysis = "op"
+features = { shading = true }
+stim = { shade_3 = "constant 0" }
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["p", "n"]
+source = "voltage"
+waveform = "dc"
+value = "15 V"
+
+[[tests.stimulus]]
+name = "vg"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(p)"
+min = "-9 A"
+max = "-8.5 A"

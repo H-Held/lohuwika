@@ -2,7 +2,7 @@
 
 ## Setup
 
-Windows GNU: linker as in [TESTING.md](../../docs/TESTING.md). New
+Windows GNU: linker as in [TESTING.md](../../../docs/TESTING.md). New
 `CARGO_TARGET_DIR`. Reference values are computed by a committed script
 `crates/lohuwika-cli/tests/data/motors/reference.py` (numpy allowed in the script
 only, not in the build) and stored in `reference.json`; tests compare

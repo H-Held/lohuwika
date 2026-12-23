@@ -18,6 +18,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Library part `generic_power_supply_lab`: laboratory supply with voltage, current limit and enable as drives,
   slew rate, optional sink current and the signals `mode`, `v_out`, `i_out`, `p_out`, `v_set_eff`,
   `i_limit_eff` ([docs/parts/lab-supply.md](docs/parts/lab-supply.md), LoHuWiKa#235). (Y)
+- Library part `generic_solar_panel`: single-diode model from `voc`, `isc`, `vmp` and `imp`, with irradiance and cell
+  temperature as drives, feature `shading` with three substrings and bypass diodes
+  ([docs/parts/solar-panel.md](docs/parts/solar-panel.md), LoHuWiKa#236). (Y)
+- `generic_motor_dc` 0.2.0: load torque and ambient temperature as drives (`load_torque`, `ambient_temp`), 14 signals
+  from `speed` to `efficiency` with a closed power balance, features `brush_drop`, `coulomb_friction` and
+  `thermal`. All parameters have a `max` now, far above real motors. Without features the results stay the same
+  within the solver tolerance ([docs/api/library.md](docs/api/library.md#motors), LoHuWiKa#014). (Y)
 - Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
   `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
   (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`
@@ -30,6 +37,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `layout loops --sim` skip. New errors E0360, E0362, E0363, E0365, E0366, E0367. New in the crates:
   `Circuit::shoot`, `ShootSettings`, `ShootResult`, `Settings::shoot`, `SimResult::shoot`
   ([docs/api/shooting.md](docs/api/shooting.md), LoHuWiKa#030). (Y)
+- Batteries `generic_battery_li_nmc`, `generic_battery_li_lfp`, `generic_battery_lead_acid`, `generic_battery_nimh` and
+  `generic_battery_primary_alkaline`: packs with state of charge, two RC pairs, limits for charge and discharge, features
+  `protection` and `temperature`, 15 signals. Synthetic values and curves
+  ([docs/api/library.md](docs/api/library.md#batteries), LoHuWiKa#016). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:
@@ -361,6 +372,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `.dc`: a sweep that stops at a later point also tells which curves the points before used outside of their data
   (E1470), on standard error and in `--report`; before, only the error of the last point came
   ([docs/api/dc-sweep.md](docs/api/dc-sweep.md#output), LoHuWiKa#285). (Z)
+- `lohuwika run --cosim`: a negative integer in a `float` field (`"volts": -1`) counts as in DRAFT section 4, in JSON
+  and CBOR; before, it gave `P0004`. New conformance vectors
+  ([negative-integers.jsonl](docs/protocol/conformance/README.md), LoHuWiKa#282). (Z)
+- `lohuwika import asc`: nets like `vol_p` or `poly_in` in `E` and `G` lines are no keywords; before, the second
+  net could change (`1p8` to `1.8p`) or the gain `4k7` stayed. A state machine with a variable `state` gives E0209 once
+  ([docs/api/import-asc.md](docs/api/import-asc.md), LoHuWiKa#280). (Z)
 - `lohuwika import asc`: no default model `D`, `NPN`, ... when an included file defines it (the default won, wrong
   results without a warning), and a warning for an included file that cannot be read; names like `3p3` in `V(3p3)` stay;
   text after `;` is a comment; `4K7` also in `TEXT` elements, parameters of `X`, `.model` and `.subckt`

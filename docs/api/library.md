@@ -155,6 +155,46 @@ example `generic_fan_4pin` and `generic_temp_sensor_1wire`. The machine runs nex
 - `--steady` compares all columns: a variable that counts up never settles.
 - Runs with a state machine use the general solver, not the compiled one.
 
+## Batteries
+
+Packs of `cells_series` times `cells_parallel` equal cells (LoHuWiKa#016). All values are synthetic.
+
+| Part | Cell | Limits: charge, discharge, voltage |
+|---|---|---|
+| `generic_battery_li_nmc` | lithium-ion NMC, 2 Ah | 1 C, 3 C, 3.0 to 4.2 V |
+| `generic_battery_li_lfp` | lithium iron phosphate, 2 Ah | 1 C, 3 C, 2.5 to 3.65 V |
+| `generic_battery_lead_acid` | lead acid, 10 Ah, 6 in series | 0.3 C, 3 C, 1.75 to 2.4 V |
+| `generic_battery_nimh` | nickel metal hydride, 2 Ah | 1 C, 5 C, 1.0 to 1.5 V |
+| `generic_battery_primary_alkaline` | alkaline, 2.5 Ah, not rechargeable | none, 1 C, 0.8 to 1.7 V |
+
+```spice
+X1 bat 0 generic_battery_li_nmc cells_series=10 cells_parallel=2 soc_init=0.8 +protection
+R1 bat 0 20
+.tran 1 1800
+```
+
+| Column `s(<instance>.<name>)` | Content |
+|---|---|
+| `soc`, `q_remaining_ah`, `e_remaining_wh` | State of charge 0 to 1, charge in Ah and energy in Wh of the pack |
+| `ocv`, `v_term`, `v_rc1`, `v_rc2` | Open-circuit voltage, terminals, RC pairs, for the pack in V |
+| `i_batt`, `p_batt` | Current in A and power in W, positive while discharging |
+| `i_charge_allowed` | Highest charging current now: 0 for a full or open pack |
+| `charge_violation`, `discharge_violation`, `overvoltage`, `undervoltage` | 1 while a limit is passed |
+| `protect_open` | 1 while `+protection` keeps the pack open |
+| `i_soc` | Current in A that changes the charge: after efficiency, Peukert's law and self-discharge |
+
+- **Limits** only set their signal. With `+protection` a violation opens the pack for `t_protect`, and as long
+  as a voltage of the cells is outside. Then it closes and tries again.
+- **Empty:** the voltage under load goes to 0 V, softly over the last `soc_knee` of the charge. A current source that
+  still pulls gives a small negative voltage at the resistances.
+- **Full:** a charging current source meets twice the open-circuit voltage; a charger with a voltage limit only gives
+  a leakage. An alkaline cell blocks a charging current with 1 GOhm.
+- `+temperature` scales `r0` with the drive `cell_temp`. The curve and the capacity do not depend on temperature.
+- `peukert_k` above 1 refers to the current C/20. Below it the cell gives more than `capacity_ah`.
+- Capacities are in Ah and energies in Wh; the unit list of the part format has neither, so the parts declare them with
+  the unit `1`.
+- The run starts at `soc_init` with settled RC pairs. For a load step from rest use a source that starts at 0 A.
+
 ## Driving quantities
 
 A part with `[[drives]]` ([SPEC section 6.3](../../library/SPEC.md#63-driving-quantities-drives),
@@ -180,6 +220,49 @@ X1 a 0 my_part
 - Outside of `min` and `max` the value is clamped. The run ends with
   `warning: W0260 drive '<drive>' of '<instance>' clamped to [<min>, <max>] <n> times`, `<n>` is the number of
   result rows with the stimulus outside. The exit code stays. `lohuwika library-test` does not print it.
+
+## Motors
+
+**Rules of all motor parts** (LoHuWiKa#014)
+
+- The shaft load is the parameter `t_load` plus the drive `load_torque`. Positive resists forward rotation.
+  The load is active, as a hanging weight: at standstill it turns the motor backwards.
+- Every speed, current, torque and power is a column `s(<instance>.<name>)`. Power into the terminals is positive.
+- In steady state `p_el = p_loss_cu + p_loss_fric + p_loss_extra + p_mech`. While speed or current change,
+  the rest is the energy stored in the inertia and the inductance.
+
+**`generic_motor_dc`**
+
+```spice
+V1 a 0 12
+X1 a 0 generic_motor_dc r_winding=1.2 k_e=0.03 k_t=0.03 inertia=1e-4 +brush_drop
+.stim X1 load_torque steps 0:0 0.5:0.02
+.tran 1m 2 uic
+```
+
+| Column | Unit | Content |
+|---|---|---|
+| `speed`, `rpm`, `angle` | rad/s, rpm, rad | Shaft; `angle` starts with 0 at time 0 |
+| `i_arm`, `v_emf` | A, V | Armature current, back-EMF |
+| `torque_el`, `torque_load` | N*m | `k_t * i_arm`; `t_load + load_torque` |
+| `p_el`, `p_mech` | W | Into the terminals; `torque_load * speed` |
+| `p_loss_cu`, `p_loss_fric` | W | Winding; viscous and Coulomb friction |
+| `p_loss_extra` | W | Brush drop, and `(k_e - k_t) * speed * i_arm` |
+| `efficiency` | % | `p_mech / p_el`, 0 below 1 nW. Of use only in steady motor operation |
+| `temp_winding` | degC | Winding; the ambient without `+thermal` |
+
+| Feature | Parameters | Effect |
+|---|---|---|
+| `brush_drop` | `v_brush` (0.5 V) | Voltage drop against the current; below `v_brush` no current flows |
+| `coulomb_friction` | `t_coulomb` (0.001 N*m) | Friction torque `t_coulomb * tanh(speed / 0.5 rad/s)` |
+| `thermal` | `tc_cu`, `r_th`, `c_th`, drive `ambient_temp` | Copper loss heats the winding, its resistance rises |
+
+- Steady speed `(V - R T / k_t) / (k_e + R b / k_t)`, time constant `J R / (k_t k_e + R b)`, stall current `V / R`.
+- `k_t = k_e` in SI units for an ideal motor. A larger `k_t` would make energy; the part does not refuse it.
+- Without `uic` the run starts in the operating point: a supply that is on at 0 s gives a motor at full speed
+  and, with `+thermal`, a warm winding.
+- With a very large `inertia` (from about 1000 kg*m^2 for the default motor) the engine finds no operating point and
+  starts from 0 V with a warning.
 
 ## Errors
 

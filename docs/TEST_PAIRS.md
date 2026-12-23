@@ -121,6 +121,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `import asc --output` | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::wrong_command_lines` |
 | `import asc`: models of included files | `cli/import_asc::asc266_c1_c2_model_of_an_included_file` | `cli/import_asc::asc266_included_file_that_cannot_be_read` |
 | `import asc`: names and numbers | `cli/import_asc::asc266_c5_letter_as_decimal_point` | `cli/import_asc::asc266_c3_names_like_numbers_stay` |
+| `import asc`: nets like keywords | `cli/import_asc::asc280_c1_nets_like_keywords` | `cli/import_asc::asc280_c2_keyword_forms` |
 | `import asc --symbols` | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_command_lines` |
 | `comm check --protocol` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
 | `comm check --mode` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
@@ -233,7 +234,16 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.stim` | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::malformed_lines_are_refused` |
 | `stim` of a reference test | `cli/stimulus::lib012_c29_one_reference_test_per_mode` | `cli/stimulus::stimuli_of_a_reference_test_are_checked` |
 | measurement file as reference waveform | `cli/stimulus::lib012_c27_reference_in_another_unit_of_the_quantity` | `cli/stimulus::lib012_c28_reference_of_another_quantity` |
+| `generic_motor_dc` with its signals | `cli/motors::mot014_c11_speed_and_time_constant` `cli/motors::mot014_c09_power_balance` | `cli/motors::mot014_c33_power_balance_detects_a_wrong_loss` `cli/motors::mot014_c04_inertia_of_zero` |
+| `generic_motor_dc +brush_drop` | `cli/motors::mot014_c14_brush_drop` | `cli/motors::mot014_c10_supply_below_the_brush_drop` |
+| `generic_motor_dc +coulomb_friction` | `cli/motors::transient_with_all_features` | `cli/motors::mot014_c15_default_features_change_nothing` |
+| `generic_motor_dc +thermal` | `cli/motors::mot014_c16_winding_heats_up` | `cli/motors::mot014_c17_heat_capacity_of_zero` |
 | shipped profiles | `cli/stimulus::lib012_c08_day` | `cli/stimulus::lib012_c19_unit_of_a_profile` |
+| battery parts, state of charge | `cli/sources::src016_c12_c30_discharge_counts_charge_and_energy` `cli/sources::profile_against_an_own_integration` | `cli/sources::src016_c16_c54_empty_cell_delivers_nothing` `cli/sources::src016_c17_full_cell_takes_no_charge` |
+| battery parts, limits | `cli/sources::src016_c15_c20_charge_with_losses` | `cli/sources::src016_c21_too_much_current_without_protection` `cli/sources::src016_c24_undervoltage_from_its_moment_on` |
+| battery `+protection` | `cli/sources::src016_c22_protection_opens_and_closes` | `cli/sources::src016_c21_too_much_current_without_protection` |
+| battery `+temperature` | `cli/sources::src016_c26_cold_cell` | `cli/sources::temperature_counts_only_with_its_feature` |
+| `generic_battery_primary_alkaline` | `cli/sources::src016_c25_alkaline_resistance_rises` | `cli/sources::src016_c23_primary_cell_takes_no_charge` |
 | `run --reuse` with library parts | `cli/stimulus::a_changed_file_is_another_result` | `cli/stimulus::reuse_without_a_hidden_column_is_refused` |
 | `[registers]` of a library part | `cli/power_monitor::c8_energy_and_charge_of_one_second` | `cli/power_monitor::c4_shunt_voltage_beyond_the_range` |
 | `[registers.spi]` of a library part | `cli/power_monitor_spi::c3_c4_device_id_over_spi` | `libcheck/registers::errors_of_spi_and_alert` |
@@ -256,6 +266,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | part `generic_relay` | `cli/relay_button::ctl015_c15_pull_in_and_drop_out` `cli/relay_button::ctl015_c19_bounce_of_the_relay` | `cli/relay_button::ctl015_c16_between_the_thresholds` `cli/relay_button::ctl015_c18_drop_out_above_pull_in` |
 | part `generic_button_push` | `cli/relay_button::ctl015_c33_button_pressed` | `cli/relay_button::ctl015_c34_button_half_pressed` `cli/relay_button::ctl015_c36_no_bounce_is_no_bounce_count` |
 | part `generic_power_supply_lab` | `cli/lab_supply::src235_c04_constant_voltage` `cli/lab_supply::src235_c05_constant_current` | `cli/lab_supply::src235_c06_the_current_never_exceeds_the_limit` `cli/lab_supply::src235_c47_output_resistance_zero` |
+| part `generic_solar_panel` | `cli/solar_panel::src236_c31_standard_conditions` `cli/solar_panel::src236_c36_one_dark_substring` | `cli/solar_panel::src236_c34_values_that_do_not_fit_each_other` `cli/solar_panel::src236_c35_no_light_no_power` |
 | outputs never replace inputs | `cli/outputs::different_files_are_written` | `cli/outputs::an_output_that_is_the_netlist_is_refused` `cli/outputs::two_outputs_in_one_file_are_refused` |
 | outputs in a folder, `.fft` in included files | `cli/outputs::runs_of_a_folder_are_written_again` `cli/outputs::spectra_of_included_files_are_counted` | `cli/outputs::a_run_of_a_folder_that_is_an_input_is_refused` `cli/outputs::a_run_of_a_folder_that_is_library_data_is_refused` |
 | config with the old default name, inputs of `test`, `robust`, `report` | `cli/outputs::test_robust_and_report_refuse_what_they_read` | `cli/outputs::a_config_with_the_old_name_is_refused` |
@@ -265,6 +276,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | pin mode `touch` of the co-simulation | `cli/cosim_pin_modes::c3_touch_sends_the_crossings` | `cli/cosim_pin_modes::c4_touch_between_the_thresholds_sends_nothing` |
 | analog driver of a circuit | `core/analog_driver::ramp_between_two_voltages` | `core/analog_driver::errors_leave_the_schedule_unchanged` |
 | protocol message `analog` | `cosim/pin_modes::c9_c11_analog_and_touch_vectors` | `cosim/pin_modes::faulty_analog_ends_the_session` |
+| negative integers of the protocol | `cosim/negative_integers::c1_float_fields_accept_negative_integers` | `cosim/negative_integers::c2_integer_fields_refuse_negative_integers` |
 | trace files | `trace/trace_log::c1_three_calls_give_three_complete_records` | `trace/trace_log::c10_unwritable_trace_path_is_reported` |
 | secrets in trace files | `trace/trace_log::c4_store_results_keeps_the_full_answer` | `trace/trace_log::c3_secrets_and_home_paths_never_reach_the_file` |
 | release archive | `cli/package::c1_c2_c3_c6_archive_contents_checksum_and_run` | `cli/package::c8_dirty_tree_stops_and_writes_nothing` |

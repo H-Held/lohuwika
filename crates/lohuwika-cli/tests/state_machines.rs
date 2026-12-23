@@ -376,6 +376,19 @@ fn values_the_engine_refuses() {
     }
 }
 
+/// LoHuWiKa#280: one problem, one message.
+#[test]
+fn variable_named_state_is_reported_once() {
+    let lib = Lib::changed(SEQUENCER, "name = \"stay\"\n", "name = \"state\"\n");
+    let path = lib.0.join(SEQUENCER);
+    let part = fs::read_to_string(&path).expect("part");
+    fs::write(&path, part.replace("stay = time", "state = time")).expect("write");
+    let err = lib.refused(&sequencer("", ".op"));
+    assert_eq!(err.matches("E0209").count(), 1, "{err}");
+    let text = "error[E0209]: 'state' of the state machine: another value has the same name";
+    assert!(err.contains(text), "{err}");
+}
+
 /// A measurement at an edge of the state.
 #[test]
 fn measure_of_a_state_machine() {

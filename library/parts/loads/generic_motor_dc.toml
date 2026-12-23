@@ -1,19 +1,28 @@
 # SPDX-License-Identifier: CC-BY-4.0
-format_version = "0.1"
+format_version = "0.2"
 
 [part]
 id = "generic_motor_dc"
 name = "Brushed DC motor"
-version = "0.1.0"
+version = "0.2.0"
 category = "motor/dc"
 description = """
 Brushed DC motor with permanent magnets:
   V(a, b) = R * i + L * di/dt + k_e * omega
-  J * d(omega)/dt = k_t * i - b * omega - t_load
+  J * d(omega)/dt = k_t * i - b * omega - t_load - load_torque
 The mechanical side is an analog circuit on the internal node `omega`
 (1 V = 1 rad/s): a capacitor J, a resistor 1/b and a torque current source.
-Not modelled: brush drop, commutation ripple, cogging, static friction,
-saturation, temperature rise of the winding."""
+Features, all off by default: brush_drop, coulomb_friction, thermal.
+Power balance in steady state:
+  p_el = p_loss_cu + p_loss_fric + p_loss_extra + p_mech.
+Set k_t = k_e for an ideal conversion. With k_t below k_e the difference is a loss
+in p_loss_extra; k_t above k_e would be a source of energy.
+The load torque is active, like a hanging weight: positive values resist forward
+rotation, and at standstill they turn the motor backwards.
+Not modelled: commutation ripple, cogging, static friction (the Coulomb friction
+goes through zero smoothly), saturation, iron losses, magnets and friction that
+change with temperature, heat from friction and brushes in the winding, more than
+one thermal time constant."""
 author = "The LoHuWiKa Authors"
 license = "CC-BY-4.0"
 quality = "draft"
@@ -39,6 +48,7 @@ type = "real"
 unit = "Ohm"
 default = "2 Ohm"
 min = "1 mOhm"
+max = "100 kOhm"
 tolerance = { relative = 0.1, distribution = "uniform" }
 
 [[parameters]]
@@ -47,6 +57,7 @@ type = "real"
 unit = "H"
 default = "1 mH"
 min = "1 nH"
+max = "100 H"
 
 [[parameters]]
 name = "k_e"
@@ -54,6 +65,7 @@ type = "real"
 unit = "V*s/rad"
 default = 0.01
 min = 0
+max = 100
 description = "Back-EMF constant"
 
 [[parameters]]
@@ -62,6 +74,7 @@ type = "real"
 unit = "N*m/A"
 default = 0.01
 min = 0
+max = 100
 description = "Torque constant (equal to k_e in SI units for an ideal motor)"
 
 [[parameters]]
@@ -70,6 +83,7 @@ type = "real"
 unit = "kg*m^2"
 default = 1e-5
 min = 1e-12
+max = 1e6
 description = "Moment of inertia of rotor and load"
 
 [[parameters]]
@@ -78,6 +92,7 @@ type = "real"
 unit = "N*m*s/rad"
 default = 1e-6
 min = 1e-12
+max = 100
 description = "Viscous friction coefficient"
 
 [[parameters]]
@@ -85,11 +100,95 @@ name = "t_load"
 type = "real"
 unit = "N*m"
 default = 0
-description = "Constant load torque"
+min = -1e4
+max = 1e4
+description = "Constant load torque, added to the drive load_torque"
+
+[[parameters]]
+name = "v_brush"
+type = "real"
+unit = "V"
+default = "0.5 V"
+min = 0
+max = "100 V"
+tolerance = { relative = 0.2, distribution = "uniform" }
+feature = "brush_drop"
+description = "Voltage drop of a brush pair, independent of the current"
+
+[[parameters]]
+name = "t_coulomb"
+type = "real"
+unit = "N*m"
+default = 0.001
+min = 0
+max = 100
+tolerance = { relative = 0.3, distribution = "uniform" }
+feature = "coulomb_friction"
+description = "Friction torque that does not depend on the speed"
+
+[[parameters]]
+name = "tc_cu"
+type = "real"
+unit = "1/K"
+default = 0.0039
+min = 0
+max = 0.01
+feature = "thermal"
+description = "Temperature coefficient of the winding resistance, reference 20 degC"
+
+[[parameters]]
+name = "r_th"
+type = "real"
+unit = "K/W"
+default = 10
+min = 1e-3
+max = 1e4
+tolerance = { relative = 0.2, distribution = "uniform" }
+feature = "thermal"
+description = "Thermal resistance from the winding to the ambient"
+
+[[parameters]]
+name = "c_th"
+type = "real"
+unit = "J/K"
+default = 20
+min = 1e-6
+max = 1e6
+tolerance = { relative = 0.2, distribution = "uniform" }
+feature = "thermal"
+description = "Heat capacity of the winding"
+
+[[drives]]
+name = "load_torque"
+unit = "N*m"
+default = 0
+min = -100
+max = 100
+description = "Load torque at the shaft, added to t_load; positive resists forward rotation"
+
+[[drives]]
+name = "ambient_temp"
+unit = "degC"
+default = 20
+min = -55
+max = 200
+description = "Temperature around the motor, only of effect with the feature thermal"
+
+[[features]]
+name = "brush_drop"
+description = "Voltage drop v_brush of the brushes, with the sign of the current; below v_brush no current flows"
+
+[[features]]
+name = "coulomb_friction"
+description = "Friction torque t_coulomb * tanh(speed / 0.5 rad/s)"
+
+[[features]]
+name = "thermal"
+description = "Winding heats up from its copper loss, its resistance rises with tc_cu"
 
 [model]
 kind = "subcircuit"
-internal_nodes = ["n1", "n2", "omega"]
+internal_nodes = ["n1", "n2", "omega", "n3", "n4", "theta", "t_rise"]
 
 [[model.elements]]
 name = "Rw"
@@ -107,7 +206,7 @@ params = { l = "{l_winding}" }
 name = "Bemf"
 type = "B"
 source = "voltage"
-nodes = ["n2", "b"]
+nodes = ["n4", "b"]
 expr = "k_e * V(omega)"
 
 [[model.elements]]
@@ -115,7 +214,7 @@ name = "Btorque"
 type = "B"
 source = "current"
 nodes = ["0", "omega"]
-expr = "k_t * I(Lw) - t_load"
+expr = "k_t * I(Lw) - t_load - load_torque"
 
 [[model.elements]]
 name = "Cinertia"
@@ -128,6 +227,157 @@ name = "Rfriction"
 type = "R"
 nodes = ["omega", "0"]
 params = { r = "{1 / friction}" }
+
+# The elements above are the motor of version 0.1.0 in its order, so the default results stay.
+[[model.elements]]
+name = "Btc"
+type = "B"
+source = "voltage"
+nodes = ["n3", "n4"]
+expr = "r_winding * tc_cu * (ambient_temp + V(t_rise) - 20) * I(Lw)"
+feature = "thermal"
+when_disabled = "short"
+
+# V(n2, n3) = v_brush + i / 1 MS above v_brush; 1 pS below it.
+[[model.elements]]
+name = "Bbrush"
+type = "B"
+source = "current"
+nodes = ["n2", "n3"]
+expr = "1e-12 * V(n2, n3) + 1e6 * (uramp(V(n2, n3) - v_brush) - uramp(0 - V(n2, n3) - v_brush))"
+feature = "brush_drop"
+when_disabled = "short"
+
+[[model.elements]]
+name = "Bcoulomb"
+type = "B"
+source = "current"
+nodes = ["omega", "0"]
+expr = "t_coulomb * tanh(V(omega) / 0.5)"
+feature = "coulomb_friction"
+
+# Angle: 1 V = 1e9 rad, so its error never limits the time step of the motor. At time 0
+# the source holds the angle at 0.
+[[model.elements]]
+name = "Btheta"
+type = "B"
+source = "current"
+nodes = ["0", "theta"]
+expr = "time > 0 ? V(omega) * 1e-9 : 0 - V(theta)"
+
+[[model.elements]]
+name = "Ctheta"
+type = "C"
+nodes = ["theta", "0"]
+params = { c = 1 }
+
+# Heat: 1 V = 1 K above the ambient, 1 A = 1 W.
+[[model.elements]]
+name = "Bheat"
+type = "B"
+source = "current"
+nodes = ["0", "t_rise"]
+expr = "(V(a, n1) + V(n3, n4)) * I(Lw)"
+feature = "thermal"
+
+[[model.elements]]
+name = "Cth"
+type = "C"
+nodes = ["t_rise", "0"]
+params = { c = "{c_th}" }
+feature = "thermal"
+
+[[model.elements]]
+name = "Rth"
+type = "R"
+nodes = ["t_rise", "0"]
+params = { r = "{r_th}" }
+feature = "thermal"
+when_disabled = "short"
+
+[[model.signals]]
+name = "speed"
+expr = "V(omega)"
+unit = "rad/s"
+description = "Angular speed, positive forward"
+
+[[model.signals]]
+name = "rpm"
+expr = "V(omega) * 30 / pi"
+unit = "rpm"
+description = "Speed"
+
+[[model.signals]]
+name = "angle"
+expr = "V(theta) * 1e9"
+unit = "rad"
+description = "Angle of the shaft since time 0"
+
+[[model.signals]]
+name = "i_arm"
+expr = "I(Lw)"
+unit = "A"
+description = "Armature current, positive into a"
+
+[[model.signals]]
+name = "v_emf"
+expr = "k_e * V(omega)"
+unit = "V"
+description = "Back-EMF"
+
+[[model.signals]]
+name = "torque_el"
+expr = "k_t * I(Lw)"
+unit = "N*m"
+description = "Torque of the winding"
+
+[[model.signals]]
+name = "torque_load"
+expr = "t_load + load_torque"
+unit = "N*m"
+description = "Load torque at the shaft"
+
+[[model.signals]]
+name = "p_el"
+expr = "V(a, b) * I(Lw)"
+unit = "W"
+description = "Power into the terminals"
+
+[[model.signals]]
+name = "p_mech"
+expr = "(t_load + load_torque) * V(omega)"
+unit = "W"
+description = "Power into the load"
+
+[[model.signals]]
+name = "p_loss_cu"
+expr = "(V(a, n1) + V(n3, n4)) * I(Lw)"
+unit = "W"
+description = "Loss in the winding resistance"
+
+[[model.signals]]
+name = "p_loss_fric"
+expr = "friction * V(omega)^2 + I(Bcoulomb) * V(omega)"
+unit = "W"
+description = "Viscous and Coulomb friction"
+
+[[model.signals]]
+name = "p_loss_extra"
+expr = "V(n2, n3) * I(Lw) + (k_e - k_t) * V(omega) * I(Lw)"
+unit = "W"
+description = "Brush drop, and the conversion loss when k_t is below k_e"
+
+[[model.signals]]
+name = "efficiency"
+expr = "abs(p_el) < 1e-9 ? 0 : 100 * p_mech / p_el"
+unit = "%"
+description = "p_mech / p_el; 0 while |p_el| is below 1 nW. Of use only in steady motor operation"
+
+[[model.signals]]
+name = "temp_winding"
+expr = "ambient_temp + V(t_rise)"
+unit = "degC"
+description = "Winding temperature; the ambient without the feature thermal"
 
 [[tests]]
 name = "no_load_steady_state"
@@ -188,3 +438,111 @@ at = "500 us"
 value = "3.79 A"
 rel_tol = 0.03
 description = "6 A * (1 - exp(-0.5 ms / 0.5 ms)); the back-EMF is still below 0.1 V"
+
+[[tests]]
+name = "loaded_by_the_drive"
+description = """
+Load torque T = 0.02 N*m: omega = (V - R * T / k_t) / (k_e + R * b / k_t) = 784.31 rad/s,
+i = (b * omega + T) / k_t"""
+analysis = "op"
+stim = { load_torque = "constant 0.02" }
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["a", "b"]
+source = "voltage"
+waveform = "dc"
+value = "12 V"
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(a)"
+value = "2.078431 A"
+rel_tol = 1e-4
+
+[[tests]]
+name = "brush_drop"
+description = """
+1 V at the brushes, no load: omega = (V - 1 V) / (k_e + R * b / k_t) = 1078.43 rad/s, i = b * omega / k_t"""
+analysis = "op"
+features = { brush_drop = true }
+params = { v_brush = "1 V" }
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["a", "b"]
+source = "voltage"
+waveform = "dc"
+value = "12 V"
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(a)"
+value = "107.8431 mA"
+rel_tol = 1e-4
+
+[[tests]]
+name = "coulomb_friction"
+description = """
+As a load torque of 1 mN*m: omega = 1156.86 rad/s, i = (b * omega + 1 mN*m) / k_t"""
+analysis = "op"
+features = { coulomb_friction = true }
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["a", "b"]
+source = "voltage"
+waveform = "dc"
+value = "12 V"
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(a)"
+value = "215.6863 mA"
+rel_tol = 1e-4
+
+[[tests]]
+name = "warm_winding"
+description = """
+Without back-EMF: i = V / r, r = R * (1 + tc_cu * r_th * V^2 / r), so
+r^2 - 2 Ohm * r - 11.232 Ohm^2 = 0 and r = 4.49743 Ohm"""
+analysis = "op"
+features = { thermal = true }
+params = { k_e = 0 }
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["a", "b"]
+source = "voltage"
+waveform = "dc"
+value = "12 V"
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(a)"
+value = "2.668190 A"
+rel_tol = 1e-4

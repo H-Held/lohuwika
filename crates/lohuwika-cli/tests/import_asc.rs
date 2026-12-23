@@ -595,6 +595,41 @@ fn asc266_c5_letter_as_decimal_point() {
     assert!((i - 3e-3).abs() < 1e-7, "{i}");
 }
 
+/// LoHuWiKa#280: nets that start with a keyword of `E` and `G`.
+#[test]
+fn asc280_c1_nets_like_keywords() {
+    let mut s = Scratch::new();
+    let body = "TEXT 0 200 Left 2 !V1 vol_p 0 3\\nV2 1p8 0 1\\nE2 a 0 vol_p 1p8 1k5\\n\
+                V3 poly_in 0 1\\nE1 b 0 poly_in 0 4k7\\nR1 a 0 1k\\nR2 b 0 1k\\n\
+                .tran 1m\\n.meas tran x max V(a)\\n.meas tran y max V(b)\n";
+    let (netlist, err, run) = run_in(&mut s, &sheet(body));
+    assert_eq!(err, "");
+    for line in ["E2 a 0 vol_p 1p8 1.5k", "E1 b 0 poly_in 0 4.7k"] {
+        assert!(lines(&netlist).contains(&line), "{netlist}");
+    }
+    for (name, want) in [("x", 3000.0), ("y", 4700.0)] {
+        let got = measured(&run, name);
+        assert!((got / want - 1.0).abs() < 1e-6, "{name}: {got}");
+    }
+}
+
+/// Negative: the keyword forms stay keyword forms.
+#[test]
+fn asc280_c2_keyword_forms() {
+    let mut s = Scratch::new();
+    let body = "TEXT 0 0 Left 2 !E1 a 0 VOL = 4k7*V(1p8)\\nG1 b 0 cur={V(1p8)/4k7}\\n\
+                E2 c 0 POLY(1) 1p8 0 0 4k7\\nE3 d 0 table {V(1p8)} = (0,0) (1,4k7)\\n.tran 1m\n";
+    let r = import(&s.write("a.asc", &sheet(body)), &[]);
+    let want = [
+        "E1 a 0 VOL = 4.7k*V(1p8)",
+        "G1 b 0 cur={V(1p8)/4.7k}",
+        "E2 c 0 POLY(1) 1p8 0 0 4k7",
+        "E3 d 0 table {V(1p8)} = (0,0) (1,4.7k)",
+        ".tran 1e-06 1m",
+    ];
+    assert_eq!((r.code, lines(&r.out)), (0, want.to_vec()), "{}", r.err);
+}
+
 #[test]
 fn wrong_command_lines() {
     for (args, want) in [
