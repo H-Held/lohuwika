@@ -1,10 +1,10 @@
 # 156 - Co-simulation: endpoint that answers a late UART byte
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (time of a byte that an early stop can still change)
 - Task: SIL-01
 - Requested by: cleanup LoHuWiKa#155
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/156-cosim-late-uart-byte-answered
 - Merge into: dev
