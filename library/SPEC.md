@@ -284,7 +284,8 @@ Wherever this specification says *value*, three forms are accepted:
 | Expression string | `"{resistance * 2}"` | Expression (section 15) in braces |
 
 Fields that are always expressions (`expr`, `probe`, `input`, `on`, `when`,
-`actions`) take the expression without braces.
+`actions`) take the expression without braces; with braces: [E0080]. Only
+`value` and `when` of `[[limits]]` (section 6.2) also accept braces.
 
 ### 5.2 Quantity strings
 
