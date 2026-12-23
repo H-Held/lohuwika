@@ -108,6 +108,7 @@ fn directive_known(d: &str) -> bool {
             | ".nodeset"
             | ".op"
             | ".dc"
+            | ".ac"
             | ".meas"
             | ".measure"
             | ".check"

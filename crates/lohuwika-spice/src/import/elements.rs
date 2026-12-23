@@ -408,6 +408,7 @@ impl Importer<'_> {
         }
         let controls: Vec<&str> = names.iter().map(String::as_str).collect();
         let grad = behaviour::gradient(tape.clone(), controls.len());
+        let wide = behaviour::wide_gradient(&tape);
         let f = behaviour::value(tape);
         let (a, b) = (&n[0], &n[1]);
         let r = if voltage {
@@ -419,7 +420,11 @@ impl Importer<'_> {
                 .circuit
                 .behavioural_current_grad(a, b, &controls, f, grad, "")
         };
-        core(e, r)
+        core(e, r)?;
+        match wide {
+            Some(g) => core(e, self.sim.circuit.small_signal_gradient(g)),
+            None => Ok(()),
+        }
     }
 
     /// `E`/`G` with a transfer function (LoHuWiKa#078).

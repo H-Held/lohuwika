@@ -41,6 +41,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `generic_battery_primary_alkaline`: packs with state of charge, two RC pairs, limits for charge and discharge, features
   `protection` and `temperature`, 15 signals. Synthetic values and curves
   ([docs/api/library.md](docs/api/library.md#batteries), LoHuWiKa#016). (Y)
+- Small-signal analysis: `.ac dec|oct|lin <points> <fstart> <fstop>` with sources `ac <mag> [<phase>]` prints
+  magnitude and phase of every net, with `lohuwika run --ac-format ri` real and imaginary part; `.meas ac` with
+  `max`, `min`, `pp`, `find` and `when`. New errors E1160, E1161, E1162, E1163. New in the crates:
+  `Circuit::small_signal`, `Linear`, `AcError`, `Circuit::small_signal_admittance`, `Circuit::no_small_signal`,
+  `Circuit::small_signal_name`, `Circuit::small_signal_gradient`, `sim::complex_lu`, `AcSweep`,
+  `Simulation::element_of`, `lohuwika_math::complex`
+  ([docs/api/ac-analysis.md](docs/api/ac-analysis.md), LoHuWiKa#065). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:

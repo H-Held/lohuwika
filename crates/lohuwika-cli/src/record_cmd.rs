@@ -170,7 +170,7 @@ pub(crate) struct Kept {
     /// Their columns in the table the user sees.
     pub shown: Vec<usize>,
     /// Their columns in a row of the solver.
-    columns: Vec<usize>,
+    pub columns: Vec<usize>,
     pub window: Option<(f64, f64)>,
 }
 
