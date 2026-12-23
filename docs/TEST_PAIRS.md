@@ -87,7 +87,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --shoot auto` | `cli/shooting_auto::shoot173_c03_same_solution_as_with_the_period` | `cli/shooting_auto::a_period_that_is_slightly_off_is_refused` `cli/shooting_auto::a_part_of_the_period_is_not_taken` |
 | `run --shoot-iter` | `cli/shooting::limits_can_be_changed` | `cli/shooting::shoot030_c04_one_iteration_is_too_few` |
 | `run --shoot-tol` | `cli/shooting::limits_can_be_changed` | `cli/shooting::wrong_values_and_options` |
-| `run --jobs` with `--shoot` | `cli/shooting_jobs::shoot200_c01_every_number_of_jobs_gives_the_same_bits` `core/shooting::threads_give_the_same_bits_and_are_not_more_than_needed` | `cli/shooting_jobs::jobs_must_be_a_number_above_0` `core/shooting::a_wrong_copy_of_the_circuit_is_not_used` |
+| `run --jobs` with `--shoot` | `cli/shooting_jobs::shoot200_c01_every_number_of_jobs_gives_the_same_bits` `core/shooting::threads_give_the_same_bits_and_are_not_more_than_needed` `core/shooting::threads_give_the_bits_of_one_period_after_the_other` | `cli/shooting_jobs::jobs_must_be_a_number_above_0` `core/shooting::a_wrong_copy_of_the_circuit_is_not_used` |
 | `run --progress` | `cli/progress::prog019_c01_c09_c11_c13_buck_with_pattern` | `cli/progress::prog019_c02_unknown_mode_is_e0340` |
 | `run --progress-interval` | `cli/progress::prog019_c05_c06_lines_never_go_back` | `cli/progress::prog019_c03_interval_must_be_positive` |
 | `run --ratings` | `cli/ratings::c1_c4_power_above_the_limit_gives_a_row_and_exit_0` | `cli/ratings::option_needs_one_of_its_values` |

@@ -243,8 +243,6 @@ type Grid = Vec<f64>;
 struct Look {
     start: State,
     grid: Grid,
-    /// Size of each state, times [`CHANGE`].
-    units: Vec<f64>,
 }
 
 /// One period of a [`Look`].
@@ -259,6 +257,8 @@ struct Reached {
 
 /// A period of the open [`Look`].
 enum Slot {
+    /// Waits for the change of its state.
+    Closed,
     Open,
     Taken,
     Done(Box<Result<Reached>>),
@@ -267,15 +267,23 @@ enum Slot {
 struct Board {
     look: Option<Arc<Look>>,
     slots: Vec<Slot>,
+    /// Change per state: a guess until [`Pool::moves`] sets it.
+    units: Vec<f64>,
 }
 
 impl Board {
-    /// Take an open period from `from` on.
-    fn take(&mut self, from: usize) -> Option<usize> {
-        let slots = self.slots.iter_mut().enumerate().skip(from);
+    /// Take an open period, but not number 0.
+    fn take(&mut self) -> Option<usize> {
+        let slots = self.slots.iter_mut().enumerate().skip(1);
         let (k, slot) = slots.into_iter().find(|(_, s)| matches!(s, Slot::Open))?;
         *slot = Slot::Taken;
         Some(k)
+    }
+
+    /// The change of the state that period `k` moves; 0 for a period that moves none.
+    fn unit(&self, k: usize) -> f64 {
+        let unit = k.checked_sub(1).and_then(|j| self.units.get(j));
+        unit.copied().unwrap_or(0.0)
     }
 }
 
@@ -299,6 +307,7 @@ impl Pool {
             board: Mutex::new(Board {
                 look: None,
                 slots: Vec::new(),
+                units: Vec::new(),
             }),
             news: Condvar::new(),
             number: AtomicU64::new(0),
@@ -314,23 +323,49 @@ impl Pool {
         board.unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn open(&self, look: Look) {
+    /// Offer the periods of `look`. `guess`: the change of each state, if it is known already.
+    fn open(&self, look: Look, guess: &[Option<f64>]) {
         let mut board = self.lock();
-        board.slots = (0..look.units.len() + 2).map(|_| Slot::Open).collect();
+        let moved = guess.iter().map(|g| match g {
+            Some(_) => Slot::Open,
+            None => Slot::Closed,
+        });
+        let ends = [Slot::Open, Slot::Open].into_iter();
+        let mut slots: Vec<Slot> = ends.chain(moved).collect();
+        // The second period from the start is the last one.
+        slots[1..].rotate_left(1);
+        board.slots = slots;
+        board.units = guess.iter().map(|g| g.unwrap_or(0.0)).collect();
         board.look = Some(Arc::new(look));
         self.number.fetch_add(1, Ordering::Relaxed);
         self.news.notify_all();
     }
 
+    /// The change of each state is `units`: open the periods that waited for it, and again those
+    /// that had another one.
+    fn moves(&self, units: &[f64]) {
+        let mut board = self.lock();
+        let Board {
+            slots, units: old, ..
+        } = &mut *board;
+        for ((slot, old), &unit) in slots[1..].iter_mut().zip(old).zip(units) {
+            if old.to_bits() != unit.to_bits() {
+                (*slot, *old) = (Slot::Open, unit);
+            }
+        }
+        self.news.notify_all();
+    }
+
     /// Run period `k`, which the caller has taken, and tell the others.
-    fn run(&self, shooter: &mut Shooter<'_>, look: &Look, number: u64, k: usize) {
+    fn run(&self, shooter: &mut Shooter<'_>, look: &Look, number: u64, (k, unit): (usize, f64)) {
         let mut claim = Claim {
             pool: self,
             number,
             k,
+            unit,
             slot: Slot::Open,
         };
-        claim.slot = Slot::Done(Box::new(shooter.look(look, k)));
+        claim.slot = Slot::Done(Box::new(shooter.look(look, k, unit)));
     }
 
     /// Period `k` of the open look, once. Runs others while a helper is still at it.
@@ -341,10 +376,11 @@ impl Pool {
             let next = match slot {
                 Slot::Done(reached) => return *reached,
                 Slot::Open => Some(k),
-                Slot::Taken => board.take(1),
+                Slot::Taken | Slot::Closed => board.take(),
             };
             let look = board.look.clone();
             board = if let (Some(next), Some(look)) = (next, look) {
+                let next = (next, board.unit(next));
                 drop(board);
                 self.run(shooter, &look, self.number.load(Ordering::Relaxed), next);
                 self.lock()
@@ -365,7 +401,8 @@ impl Pool {
                 return;
             }
             let look = board.look.clone();
-            board = if let (Some(k), Some(look)) = (board.take(1), look) {
+            board = if let (Some(k), Some(look)) = (board.take(), look) {
+                let k = (k, board.unit(k));
                 drop(board);
                 shooter.current = Some((&self.number, number));
                 self.run(shooter, &look, number, k);
@@ -382,13 +419,16 @@ struct Claim<'p> {
     pool: &'p Pool,
     number: u64,
     k: usize,
+    unit: f64,
     slot: Slot,
 }
 
 impl Drop for Claim<'_> {
     fn drop(&mut self) {
         let mut board = self.pool.lock();
-        if self.pool.number.load(Ordering::Relaxed) == self.number {
+        // Else nobody reads it: another look, or the state is moved by another amount.
+        let same = board.unit(self.k).to_bits() == self.unit.to_bits();
+        if same && self.pool.number.load(Ordering::Relaxed) == self.number {
             board.slots[self.k] = std::mem::replace(&mut self.slot, Slot::Taken);
             self.pool.news.notify_all();
         }
@@ -471,6 +511,7 @@ impl<'a> Shooter<'a> {
         }
         let cfg = self.cfg[usize::from(grid.is_some())];
         // Fixed steps are the same in every period anyway.
+        let own = grid.is_none();
         let grid = grid.filter(|_| cfg.adaptive);
         (run.cfg, run.engine.cfg) = (cfg, cfg);
         self.times.borrow_mut().clear();
@@ -495,9 +536,16 @@ impl<'a> Shooter<'a> {
             // tenth after a restart.
             let short = run.state.restart && run.state.steps > 0;
             run.h = step * (1.0 + 1e-9) * if short { 10.0 } else { 1.0 };
-            steps(run, smin(start + t, end), &mut note)?;
+            steps(run, smin(start + t, end), |_| ())?;
+            note(&run.state);
         }
-        steps(run, end, &mut note)?;
+        // Given steps: only at their ends, so that an event in between does not count.
+        steps(run, end, |s| {
+            if own {
+                note(s);
+            }
+        })?;
+        note(&run.state);
         self.peak = peak;
         for t in self.times.borrow_mut().iter_mut() {
             *t -= start;
@@ -509,12 +557,11 @@ impl<'a> Shooter<'a> {
         Ok(reached)
     }
 
-    /// Period `k` of `look`.
-    fn look(&mut self, look: &Look, k: usize) -> Result<Reached> {
+    /// Period `k` of `look`; `unit`: how far to move its state.
+    fn look(&mut self, look: &Look, k: usize, unit: f64) -> Result<Reached> {
         let (end, change) = match k.checked_sub(1) {
             None => (self.period(&look.start, 0, Some(&look.grid))?, 0.0),
-            Some(j) if j < look.units.len() => {
-                let unit = look.units[j];
+            Some(j) if j < self.states.len() => {
                 let x = self.values(&look.start);
                 let mut to = |change: f64| {
                     let mut moved = x.clone();
@@ -546,17 +593,25 @@ impl<'a> Shooter<'a> {
     }
 
     /// Period 0 from `start` with the time steps of `grid`; the open look of `pool` is then the
-    /// one of this point. `peak`: size of each state in a period close to it.
-    fn on(&mut self, pool: &Pool, start: State, grid: Grid, peak: &[f64]) -> Result<Point> {
-        let least = |k: usize| SMALLEST[usize::from(k >= self.run.nodes)];
-        let units = self.states.iter().zip(peak);
-        let units: Vec<f64> = units.map(|(&k, &p)| CHANGE * smax(p, least(k))).collect();
-        pool.open(Look {
+    /// one of this point. `near`: size of each state in a period close to it.
+    fn on(&mut self, pool: &Pool, start: State, grid: Grid, near: &[f64]) -> Result<Point> {
+        let nodes = self.run.nodes;
+        let kinds = self.states.iter().map(|&k| usize::from(k >= nodes));
+        let least: Vec<f64> = kinds.map(|kind| SMALLEST[kind]).collect();
+        // The change follows from the size in the period with the given steps, to the last bit:
+        // `Phi` and with it the solution depend on it. Only the one of a small state is known
+        // before.
+        let sizes = near.iter().zip(&least);
+        let guess = sizes.map(|(&p, &l)| (p <= l).then_some(CHANGE * l));
+        let look = Look {
             start: start.clone(),
             grid: grid.clone(),
-            units: units.clone(),
-        });
+        };
+        pool.open(look, &guess.collect::<Vec<_>>());
         let Reached { end, peak, .. } = pool.get(self, 0)?;
+        let sizes = peak.iter().zip(&least);
+        let units: Vec<f64> = sizes.map(|(&p, &l)| CHANGE * smax(p, l)).collect();
+        pool.moves(&units);
         Ok(Point {
             start,
             end,
@@ -762,7 +817,7 @@ impl<'a> Shooter<'a> {
 
 /// Simulate up to `until` and give every point to `note`. The run stops after each one because of
 /// [`times_of`]; the steps are the same as in one piece.
-fn steps(run: &mut Run<'_>, until: f64, note: &mut impl FnMut(&State)) -> Result<()> {
+fn steps(run: &mut Run<'_>, until: f64, mut note: impl FnMut(&State)) -> Result<()> {
     // The rule of the time loop for the end.
     while run.state.t < until - 1e-14 {
         if let Some(rows) = &mut run.rows {
@@ -806,7 +861,7 @@ struct Point {
     start: State,
     end: State,
     grid: Grid,
-    /// See [`Look::units`].
+    /// Size of each state, times [`CHANGE`].
     units: Vec<f64>,
     /// Largest size of each state.
     peak: Vec<f64>,
@@ -1244,7 +1299,11 @@ mod tests {
             });
             let look = pool.lock().look.clone().expect("look");
             for (k, helped) in (1..).zip(&helped) {
-                assert_eq!(&bits(&shooter.look(&look, k).expect("period")), helped);
+                let unit = pool.lock().unit(k);
+                assert_eq!(
+                    &bits(&shooter.look(&look, k, unit).expect("period")),
+                    helped
+                );
             }
             assert!(helped[0] != helped[1]);
         });
@@ -1303,18 +1362,48 @@ mod tests {
         with_look(|pool, shooter, _, _| {
             let look = pool.lock().look.clone().expect("look");
             let old = pool.number.load(Ordering::Relaxed);
-            pool.open(Look {
-                start: look.start.clone(),
-                grid: look.grid.clone(),
-                units: look.units.clone(),
-            });
-            assert_eq!(pool.lock().take(1), Some(1));
+            pool.open(again(&look), &[Some(1e-3); 2]);
+            assert_eq!(pool.lock().take(), Some(1));
             shooter.current = Some((&pool.number, old));
-            let e = shooter.look(&look, 1).map(|_| ()).expect_err("old");
+            let e = shooter.look(&look, 1, 1e-3).map(|_| ()).expect_err("old");
             assert_eq!(e.message(), "shooting: not needed any more");
-            pool.run(shooter, &look, old, 1);
+            pool.run(shooter, &look, old, (1, 1e-3));
             assert!(matches!(pool.lock().slots[1], Slot::Taken));
             shooter.current = None;
+        });
+    }
+
+    fn again(look: &Look) -> Look {
+        Look {
+            start: look.start.clone(),
+            grid: look.grid.clone(),
+        }
+    }
+
+    /// A state waits until its change is known. Negative: the period with a wrong guess is
+    /// simulated again, also when its result comes late.
+    #[test]
+    fn a_wrong_guess_of_the_change_is_not_used() {
+        with_look(|pool, shooter, _, _| {
+            let look = pool.lock().look.clone().expect("look");
+            pool.open(again(&look), &[Some(1e-3), None]);
+            let number = pool.number.load(Ordering::Relaxed);
+            // The first state and the check period; the second state waits.
+            assert_eq!(pool.lock().take(), Some(1));
+            assert_eq!(pool.lock().take(), Some(3));
+            assert_eq!(pool.lock().take(), None);
+            pool.moves(&[2e-3, 1e-3]);
+            // Too late.
+            pool.run(shooter, &look, number, (1, 1e-3));
+            assert!(matches!(pool.lock().slots[1], Slot::Open));
+            assert_eq!(pool.get(shooter, 1).expect("period").change, 2e-3);
+            assert_eq!(pool.get(shooter, 2).expect("period").change, 1e-3);
+
+            // A right guess keeps its period.
+            pool.open(again(&look), &[Some(1e-3), None]);
+            assert_eq!(pool.lock().take(), Some(1));
+            pool.moves(&[1e-3, 1e-3]);
+            assert!(matches!(pool.lock().slots[1], Slot::Taken));
         });
     }
 
@@ -1323,18 +1412,19 @@ mod tests {
     fn a_panic_gives_the_period_back() {
         let pool = Pool::new();
         pool.lock().slots = vec![Slot::Open, Slot::Open];
-        assert_eq!(pool.lock().take(1), Some(1));
+        assert_eq!(pool.lock().take(), Some(1));
         let panics = || {
             let _claim = Claim {
                 pool: &pool,
                 number: 0,
                 k: 1,
+                unit: 0.0,
                 slot: Slot::Open,
             };
             std::panic::resume_unwind(Box::new(()));
         };
         assert!(catch_unwind(AssertUnwindSafe(panics)).is_err());
-        assert_eq!(pool.lock().take(1), Some(1));
-        assert_eq!(pool.lock().take(1), None);
+        assert_eq!(pool.lock().take(), Some(1));
+        assert_eq!(pool.lock().take(), None);
     }
 }

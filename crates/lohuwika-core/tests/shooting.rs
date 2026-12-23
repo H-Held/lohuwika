@@ -218,6 +218,69 @@ fn bits(r: &ShootResult) -> Vec<u64> {
     all.chain([&r.residual]).map(|v| v.to_bits()).collect()
 }
 
+/// A chain with small voltages at its end, a circuit whose switch closes and opens within the
+/// period, and a rectifier. Each with its period and its largest step.
+fn mixed(which: usize) -> (Circuit, f64, f64) {
+    if which == 0 {
+        let mut c = chain(8, 1e3);
+        c.resistor("n4", "0", 200.0).expect("load");
+        return (c, 1e-4, 1e-6);
+    }
+    let mut c = Circuit::new();
+    let part = if which == 1 {
+        c.voltage("in", "0", pulse(5e-4, 1e-3), "").expect("v");
+        c.resistor("in", "c", 1e3).expect("r");
+        c.capacitor("c", "0", 4e-7).expect("c");
+        c.voltage("p", "0", dc(10.0), "").expect("p");
+        c.voltage_switch("p", "out", "c", "0", 10.0, 1e6, 2.5, 1.0, false)
+    } else {
+        let sine = Waveform {
+            sine: true,
+            high: 10.0,
+            freq: 1e3,
+            ..Waveform::default()
+        };
+        c.voltage("in", "0", sine, "").expect("v");
+        c.diode("in", "out", 1e-9, 0.03)
+    };
+    part.expect("part");
+    c.resistor("out", "0", 1e3).expect("load");
+    c.capacitor("out", "0", 2e-6).expect("c2");
+    (c, 1e-3, 2e-6)
+}
+/// FNV-1a over the bits of the solution: start, matrix and residual.
+fn sum(r: &ShootResult) -> u64 {
+    let bytes = bits(r).into_iter().flat_map(u64::to_le_bytes);
+    bytes.fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// The stored values are those of the code before LoHuWiKa#200, which simulated one period after
+/// the other.
+#[test]
+fn threads_give_the_bits_of_one_period_after_the_other() {
+    for (which, stored) in [
+        0xe13e_4388_0680_763e_u64,
+        0xfac6_3763_004e_399c,
+        0xc938_1dac_cd43_3a76,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for threads in [1, 2, 3, 8] {
+            let (c, period, max_step) = mixed(which);
+            let s = Settings {
+                threads,
+                copies: Some(CircuitCopies::new(move || Some(mixed(which).0))),
+                ..settings(period, max_step)
+            };
+            let found = c.shoot(&s, &ShootSettings::new(period)).expect("solution");
+            assert_eq!(sum(&found), stored, "circuit {which}, {threads} threads");
+        }
+    }
+}
+
 /// One thread for the period itself and one per state are enough.
 #[test]
 fn threads_give_the_same_bits_and_are_not_more_than_needed() {

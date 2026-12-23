@@ -14,7 +14,7 @@ repository root.
 | Fast tests | `cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow` |
 | Library data | `cargo run --release --locked -p lohuwika-libcheck -- check --deny-warnings library/` |
 
-18 tests are `#[ignore]`. The tests that compare with C++ binaries are described
+21 tests are `#[ignore]`. The tests that compare with C++ binaries are described
 in [RUST_MIGRATION.md](RUST_MIGRATION.md#using-the-c-reference-after-r4). The
 KiCad DRC tests need `kicad-cli`. The co-simulation test against a real
 endpoint needs env `LOHUWIKA_EMU` (path of a `lohuwika-emu` binary); the ESP32-S3
@@ -25,8 +25,11 @@ lohuwika-emu checkout with `downloads/` (QEMU and the built examples):
 `cargo test --release -p lohuwika-cli --test esp32_demo -- --ignored`. The cost of
 `--progress=json` (LoHuWiKa#019) needs a quiet machine:
 `cargo test --release -p lohuwika-cli --test progress -- --ignored`. The speed-up of
-`--shoot` with several threads (LoHuWiKa#200) needs an idle machine with 8 cores:
-`cargo test --release -p lohuwika-cli --test shooting_jobs -- --ignored --nocapture`. 2 KCL tests of
+`--shoot` with several threads (LoHuWiKa#200) needs an idle machine with 8 physical cores
+(with 4 cores and 8 threads only the lines for 2 and 4 threads tell something):
+`cargo test --release -p lohuwika-cli --test shooting_jobs -- --ignored --nocapture`. The long runs
+of `--period-cache` (LoHuWiKa#031) take minutes and 1 GB:
+`cargo test --release -p lohuwika-cli --test period_cache -- --ignored`. 2 KCL tests of
 [Physics invariants](#physics-invariants) wait for LoHuWiKa#245.
 
 ## Test pairs

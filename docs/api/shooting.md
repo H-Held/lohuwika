@@ -77,10 +77,12 @@ shooting: period 1e-05 s detected on 'v(sw)' at t=0.002730005002 s
   derivatives comes from one more period per state, each with the same time steps as the first one. It is used
   again while the residual falls to a tenth or less per iteration. A step that does not help is halved, up
   to 3 times; then the simulation goes on for one period instead.
-- **Threads** (LoHuWiKa#200): the period from the start `x`, the one per state and the check period use the same time
-  steps, so they run at the same time, at most one thread per state plus one. Every thread has a circuit of its own and
-  starts each period from the same copy of the run. So the bits do not depend on the number of threads or on
-  their order. The first period, which finds the time steps, runs alone, and so does the output.
+- **Threads** (LoHuWiKa#200): the periods with one state changed do not depend on each other and run at the same time, at
+  most one thread per state plus one. How far a state is changed follows from its size in the period from the start `x`. So
+  that period comes first; next to it run only the check period and the states that are small enough for the smallest
+  change. Every thread has a circuit of its own and starts each period from the same copy of the run. So the bits do not
+  depend on the number of threads or on their order. The first period, which finds the time steps, runs alone, and so does
+  the output.
 - **Residual:** the largest `|x - Phi(x)| / (abstol + tol * |x|)` over all states. Converged: the residual is
   at most 1, and the way that is left is within the accuracy of the run (`reltol`, `abstol`). So a
   slow state that hardly moves per period does not count as settled.
