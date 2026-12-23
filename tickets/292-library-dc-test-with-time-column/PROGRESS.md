@@ -32,6 +32,7 @@ Review, full test run, merge.
 | `axis_of_the_analysis`, `measurement_with_the_axis_of_the_analysis` before the fix | failed: `the first column must be time[s] or time[ms]` |
 | `lohuwika-libformat`, `-libcheck`, `-spice`, `-cli` without medium and slow | 1905 passed; 1 failed; 6 ignored. The failure was a mistake in the new test itself (it renamed two columns); after its correction `--test library_parts`: 41 passed; 0 failed |
 | clippy, whole workspace | clean |
+| CI on Windows, `0636b694` | failed in the step Test. Cause by reading the code (no log access): `with_measurement` replaced the folder with `\\` in messages that have `/`. Corrected in this new test, the program is unchanged |
 
 ## Test changes
 
