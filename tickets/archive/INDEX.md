@@ -261,3 +261,4 @@
 | 301 | Bug: `.ac` takes the start branch of `time > 0 ? ... : ...` in parts | done | 2026-12-23 | dev | [SUMMARY](301-ac-time-start-branch/SUMMARY.md) |
 | 302 | Bug: `V1 a 0 ac 1 ac 2` adds both values | done | 2026-12-23 | dev | [SUMMARY](302-source-two-ac-values/SUMMARY.md) |
 | 017 | Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking | done | 2026-12-23 | dev | [SUMMARY](017-motor-generator-mode/SUMMARY.md) |
+| 300 | Bug: `lohuwika robust` runs a transient for `.ac` and `.dc` netlists | done | 2026-12-23 | dev | [SUMMARY](300-robust-ac-dc-netlist/SUMMARY.md) |
