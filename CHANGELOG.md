@@ -243,6 +243,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run` with a stored result (`--cache`, `--reuse`) and `--save`: ratings and the curves of the HTML
+  report used the wrong columns, a violated rating could be reported as "no violations" (LoHuWiKa#256). (Z)
 - `lohuwika run`: a hit of `--cache` or `--reuse` with `--save` unpacks only the saved columns,
   and blocks are checked and unpacked on several threads: about 10 times as fast for one of 100
   signals, before slower than a new run. New in the crate: `Packer::unpack_columns`,

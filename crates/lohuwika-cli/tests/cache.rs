@@ -180,6 +180,43 @@ fn hit_with_chosen_columns_has_the_same_output() {
     both(&[], "top");
 }
 
+/// LoHuWiKa#256: ratings and the HTML report see all columns of a stored result, also when
+/// `--save` chooses others.
+#[test]
+fn stored_result_gives_the_same_ratings_and_curves() {
+    let p = Project::new(PROJECT);
+    p.write(
+        "rc.cir",
+        "* title\nV1 in 0 5\nR0 in 0 1k pmax=10m\nR1 in out 1k\nR2 out 0 1k\n.tran 1u 1m\n.end\n",
+    );
+    let (page, stored) = (p.path("page.html"), p.path("all.bin"));
+    let rated = ["--ratings", "strict", "--save", "v(out)"];
+    let paged = ["--report", "html", &page, "--save", "v(in)"];
+    let curves = || {
+        let text = fs::read_to_string(&page).expect("page");
+        let svg = text.find("<svg").expect("curves");
+        text[svg..text.rfind("</svg>").expect("end of the curves")].to_owned()
+    };
+    let net = p.path("rc.cir");
+    // `Project::run` accepts exit code 0 only.
+    let run = |args: &[&str]| cli(&[&["run"], args, &[&net]].concat());
+    let fresh = run(&rated);
+    assert_eq!(fresh.code, 3, "{}", fresh.err);
+    assert!(fresh.err.contains("E1090"), "{}", fresh.err);
+    p.run(&paged);
+    let want = curves();
+    p.run(&["--cache", "--format", "bin", "-o", &stored]);
+    for from in [&["--cache"][..], &["--reuse", &stored]] {
+        let r = run(&[&rated[..], from].concat());
+        assert_eq!(r.code, 3, "{from:?}: {}", r.err);
+        assert!(r.err.ends_with(&fresh.err), "{from:?}: {}", r.err);
+        assert_eq!(r.out, fresh.out, "{from:?}");
+        fs::remove_file(&page).expect("old page");
+        p.run(&[&paged[..], from].concat());
+        assert!(curves() == want, "{from:?}: other curves");
+    }
+}
+
 /// C2: without the option no folder appears.
 #[test]
 fn no_cache_folder_without_the_option() {
