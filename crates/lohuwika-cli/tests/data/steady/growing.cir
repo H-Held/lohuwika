@@ -1,0 +1,9 @@
+Negative resistor with L and C: the oscillation grows by 5 % per period (LoHuWiKa#018)
+* f = 15.9 kHz, the voltage grows with exp(t / (2*R*C)).
+G1 out 0 out 0 -1.6m
+R1 out 0 10k
+L1 out 0 100u
+C1 out 0 1u
+.ic v(out)=1m
+.tran 500n 2m 0 500n UIC
+.end

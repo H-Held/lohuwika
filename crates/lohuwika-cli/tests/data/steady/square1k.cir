@@ -1,0 +1,5 @@
+Square wave 1 kHz (LoHuWiKa#018)
+V1 in 0 PULSE(0 1 0 1u 1u 499u 1m)
+R1 in 0 1k
+.tran 10u 20m 0 10u
+.end

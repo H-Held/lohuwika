@@ -22,6 +22,8 @@ pub(crate) enum Wave {
     Text(Vec<u8>),
     /// Boxed: much larger than the text.
     Rows(Box<Rows>),
+    /// A run whose rows are not wanted (`--record on-fail`), with the names of their columns.
+    Passed(Vec<String>),
 }
 
 /// Rows of a run as numbers.
@@ -52,6 +54,7 @@ impl Wave {
         match self {
             Self::Text(t) => t.len() as u64,
             Self::Rows(r) => r.table.ram_bytes(),
+            Self::Passed(_) => 0,
         }
     }
 
@@ -61,6 +64,7 @@ impl Wave {
             Self::Rows(r) => {
                 table_file::write(&r.table, r.start, &r.options, threads, out).map(|_| ())
             }
+            Self::Passed(_) => Ok(()),
         }
     }
 }
@@ -92,6 +96,10 @@ pub(crate) struct Waves<'a> {
     names: Vec<String>,
     header: bool,
     many: ManyRuns,
+    /// Column names of the first run without rows, for a file in which no run has any.
+    empty: Option<Vec<String>>,
+    /// Whether a run has rows.
+    wrote: bool,
     /// Threads that format a large table.
     threads: Option<usize>,
 }
@@ -127,6 +135,8 @@ impl<'a> Waves<'a> {
             names,
             header: true,
             many: ManyRuns::default(),
+            empty: None,
+            wrote: false,
             threads,
         })
     }
@@ -137,7 +147,7 @@ impl<'a> Waves<'a> {
     }
 
     /// Write run `k` (from 0) with `values`: its rows, or for a failed run the line with its
-    /// error `code` (a binary file: nothing).
+    /// error `code` (a binary file: nothing). A run without wanted rows writes nothing.
     pub(crate) fn write(
         &mut self,
         k: usize,
@@ -150,10 +160,12 @@ impl<'a> Waves<'a> {
             let ending = if format == Format::Csv { "csv" } else { "bin" };
             let path = Path::new(dir).join(format!("{}.{ending}", k + 1));
             let written = match (wave, format) {
-                (Err(_), Format::Binary) => match std::fs::remove_file(&path) {
-                    Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-                    _ => Ok(()),
-                },
+                (Err(_), Format::Binary) | (Ok(Wave::Passed(_)), _) => {
+                    match std::fs::remove_file(&path) {
+                        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+                        _ => Ok(()),
+                    }
+                }
                 (Err(code), Format::Csv) => std::fs::write(&path, line(code)),
                 (Ok(w), _) => File::create(&path).and_then(|mut f| w.csv(self.threads, &mut f)),
             };
@@ -162,6 +174,11 @@ impl<'a> Waves<'a> {
         if matches!(self.target, Target::Nothing) || (wave.is_err() && format == Format::Binary) {
             return Ok(());
         }
+        if let Ok(Wave::Passed(head)) = wave {
+            self.empty.get_or_insert_with(|| head.clone());
+            return Ok(());
+        }
+        self.wrote |= wave.is_ok();
         if let Target::File(path, file @ None) = &mut self.target {
             let open = File::create(*path).map_err(|_| Unwritten::File((*path).to_owned()))?;
             *file = Some(open);
@@ -210,8 +227,21 @@ impl<'a> Waves<'a> {
         }
     }
 
-    /// The end of a binary file.
+    /// The end of a binary file, and the column names when no run has rows.
     pub(crate) fn finish(&mut self) -> Result<(), Unwritten> {
+        if let Some(head) = self.empty.take().filter(|_| !self.wrote) {
+            let options = Output {
+                format: self.format,
+                head: Some(head),
+                ..Output::default()
+            };
+            let none = Wave::Rows(Box::new(Rows {
+                table: Table::default(),
+                start: 0.0,
+                options,
+            }));
+            self.write(0, &vec![0.0; self.names.len() - 1], Ok(&none))?;
+        }
         match &mut self.target {
             Target::File(path, Some(file)) => self
                 .many

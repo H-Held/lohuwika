@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 //! Check results of the PDF report (LoHuWiKa#096): run reports of `lohuwika run --report json`
-//! (LoHuWiKa#055) and JSON results of `lohuwika layout <tool> --json` (LoHuWiKa#032). Netlist lines
-//! and waveforms (CSV of `lohuwika run -o`) for the sections.
+//! (LoHuWiKa#055), JSON results of `lohuwika layout <tool> --json` (LoHuWiKa#032) and of
+//! `lohuwika emi --json` (LoHuWiKa#105). Netlist lines and waveforms (CSV of `lohuwika run -o`) for the sections.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -23,6 +23,8 @@ pub(crate) enum SourceKind {
     Run,
     /// `lohuwika layout <tool> --json`.
     Layout,
+    /// `lohuwika emi --json`.
+    Emi,
     /// CSV of `lohuwika run -o` (waveforms of the plots).
     Waveforms,
 }
@@ -32,6 +34,7 @@ impl SourceKind {
         match self {
             SourceKind::Run => "run",
             SourceKind::Layout => "layout",
+            SourceKind::Emi => "emi",
             SourceKind::Waveforms => "waveforms",
         }
     }
@@ -158,6 +161,7 @@ pub(crate) fn display(dir: &Path, path: &Path) -> String {
 enum Parsed {
     Run(Value),
     Layout(Value),
+    Emi(Value),
 }
 
 fn classify(v: Value) -> Option<Parsed> {
@@ -169,6 +173,9 @@ fn classify(v: Value) -> Option<Parsed> {
         && v.get("findings").is_some_and(Value::is_array)
     {
         return Some(Parsed::Layout(v));
+    }
+    if v.get("emi_version").is_some() && v.get("verdicts").is_some_and(Value::is_array) {
+        return Some(Parsed::Emi(v));
     }
     None
 }
@@ -304,6 +311,17 @@ pub(crate) fn collect(project: &Project) -> Result<Results, Failure> {
                     });
                 }
                 run_checks(&v, index, info, table.as_ref(), &mut res.checks);
+            }
+            Parsed::Emi(v) => {
+                res.sources.push(Source {
+                    kind: SourceKind::Emi,
+                    path: path.clone(),
+                    file: shown,
+                    time: Utc::modified(&path),
+                    stale: false,
+                    fast: None,
+                });
+                emi_checks(&v, index, &mut res.checks);
             }
             Parsed::Layout(v) => {
                 res.sources.push(Source {
@@ -670,6 +688,41 @@ fn layout_checks(v: &Value, source: usize, out: &mut Vec<Check>) {
     }
 }
 
+/// Checks of one emission result: `emi.<probe>.<detector>`, the worst margin with the limit 0 dB.
+fn emi_checks(v: &Value, source: usize, out: &mut Vec<Check>) {
+    let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("?").to_owned();
+    let probe = text(v, "probe");
+    let limit = v.get("limit").filter(|l| l.is_object());
+    for d in v
+        .get("verdicts")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let (detector, result) = (text(d, "detector"), text(d, "result"));
+        let value = d.get("worst_margin_db").and_then(Value::as_f64);
+        out.push(Check {
+            name: format!("emi.{}.{}", token(&probe), token(&detector)),
+            kind: "emi margin".to_owned(),
+            source,
+            value,
+            value_text: value.map_or_else(|| result.clone(), |m| format!("{} dB", num(Some(m)))),
+            unit: "dB".to_owned(),
+            min: value.map(|_| 0.0),
+            max: None,
+            result: match result.as_str() {
+                "PASS" => "PASS",
+                "FAIL" => "FAIL",
+                _ => "-",
+            },
+            message: limit.map(|l| format!("limit {}", text(l, "name"))),
+            excerpt: None,
+            waveform: None,
+            numeric: value.is_some(),
+        });
+    }
+}
+
 /// Names that occur more than once get the source file stem as prefix; still equal ones a
 /// suffix `#2`, `#3`, ...
 fn unique_names(sources: &[Source], checks: &mut [Check]) {
@@ -743,6 +796,41 @@ mod tests {
             checks[1].message.as_deref(),
             Some("shunt R5: taps not symmetric")
         );
+    }
+
+    #[test]
+    fn emission_result_gives_one_check_per_detector() {
+        let v: Value = serde_json::from_str(
+            r#"{"tool":"emi","emi_version":"1.0","probe":"meas","limit":{"name":"cispr32-b"},
+                "verdicts":[{"detector":"peak","result":"no limit","worst_margin_db":null},
+                    {"detector":"qp","result":"PASS","worst_margin_db":3.5},
+                    {"detector":"avg","result":"FAIL","worst_margin_db":-1.25}]}"#,
+        )
+        .expect("json");
+        assert!(matches!(classify(v.clone()), Some(Parsed::Emi(_))));
+        let mut checks = Vec::new();
+        emi_checks(&v, 0, &mut checks);
+        let shown: Vec<_> = checks
+            .iter()
+            .map(|c| {
+                (
+                    c.name.as_str(),
+                    c.value_text.as_str(),
+                    c.limit_text(),
+                    c.result,
+                )
+            })
+            .collect();
+        let limit = || "[0, -] dB".to_owned();
+        assert_eq!(
+            shown,
+            [
+                ("emi.meas.peak", "no limit", "-".to_owned(), "-"),
+                ("emi.meas.qp", "3.5 dB", limit(), "PASS"),
+                ("emi.meas.avg", "-1.25 dB", limit(), "FAIL"),
+            ]
+        );
+        assert_eq!(checks[2].message.as_deref(), Some("limit cispr32-b"));
     }
 
     #[test]

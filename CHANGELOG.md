@@ -7,11 +7,54 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Noise sources of parts (`kind = "noise_source"`: white, pink, burst, ripple, esd) run in the engine and in
+  `lohuwika library-test`; the same `seed` gives the same series. New error E0232, module
+  `lohuwika_core::noise` ([docs/api/library.md](docs/api/library.md#noise-sources), LoHuWiKa#230). (Y)
+- `lohuwika-core`: `Plans`, `Settings::plans`, `Circuit::set_value`; `lohuwika-spice`: `changed_values`,
+  `Simulation::set_values` (LoHuWiKa#198). (Y)
+- `lohuwika run --record on-fail` and `--record pre-post=<x>,<y>` with `.step`, `--mc`, `--wc`: only the rows
+  of runs with a failed `.check`, or only those around the failure. New errors E1075, E1076
+  ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#197). (Y)
+- `lohuwika-spice`: `measure::Watch` tells while a run goes that a check is sure to fail (LoHuWiKa#197). (Y)
+- `lohuwika layout loops`: area, length and estimated inductance of current loops, through the pad
+  centres and along the copper; `--suggest --nets` lists the pads, `--sim` takes the slope of the
+  current from a simulation. New codes E0710, E0711, E0712
+  ([docs/api/layout.md](docs/api/layout.md#tool-loops-current-loops-lohuwika033), LoHuWiKa#033). (Y)
 - `lohuwika layout kelvin <board>`: checks where the sense tracks leave the pads of a current shunt,
   their symmetry and how they run to the measuring part; `--suggest` writes the config entries.
   Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
   `Footprint::value`, `Footprint::net_ties` ([docs/layout/kelvin.md](docs/layout/kelvin.md),
   LoHuWiKa#085). (Y)
+- `lohuwika run --live stdout|file:<path>|tcp:127.0.0.1:<port>` with `--mc` or `.step`: one JSON line per
+  finished run and running statistics with histogram, yield and worst runs. New errors E1410 to E1412
+  ([docs/api/live.md](docs/api/live.md), LoHuWiKa#112). (Y)
+- `lohuwika emi <result> --probe <node>`: conducted emissions from 150 kHz to 30 MHz with a receiver of
+  9 kHz bandwidth (peak, quasi-peak, average), limits of CISPR 32 class A and B and CISPR 25 class 5 or
+  an own file, image and JSON, also as source of `lohuwika report`. New errors E1350 to E1355. New parts
+  `generic_lisn_50uh` and `generic_lisn_5uh`, example `emi-buck`. New in the crates:
+  `lohuwika_core::emi`, `lohuwika_math::fft::Plan` ([docs/api/emi.md](docs/api/emi.md), LoHuWiKa#105). (Y)
+- Power monitor `generic_power_monitor_20bit` (compatible with INA228): conversion times, averaging and
+  all registers as in the chip, with current, power, energy and charge. New in the part format:
+  `[registers]`. New in the crates: `lohuwika_core::power_monitor`, `Circuit::power_monitor`,
+  `Transient::power_monitor`, error E0358 ([docs/api/power-monitor.md](docs/api/power-monitor.md),
+  LoHuWiKa#098). (Y)
+- Transfer functions as controlled sources: `E` and `G` with `laplace=<H(s)>` up to order 20, with one
+  delay factor `exp(-s*T)`. New errors E1120 to E1124. New in the crates: `Circuit::delayed_voltage`,
+  `Resolver::laplace` ([docs/api/laplace.md](docs/api/laplace.md), LoHuWiKa#078). (Y)
+- `lohuwika import asc <file.asc> [-o <file.cir>] [--symbols <dir>]`: LTspice schematics as netlists,
+  with the standard symbols, `.asy` files, net names and directives; lines LoHuWiKa does not run stay as
+  comments. New errors E1100 to E1106. New in the crates: module `asc` in `lohuwika-spice`
+  ([docs/api/import-asc.md](docs/api/import-asc.md), LoHuWiKa#072). (Y)
+- Timing tolerance of communication links (UART, I2C, SPI, USB, CAN, LIN): table with sources
+  `library/comm/tolerances.toml`, `lohuwika comm check`, own limits with a reason in
+  `[[comm_tolerance]]` of the project file, named in every run and report (`comm_overrides`).
+  Engine: `Transient::check_link`, `SimResult::link_violations`; `lohuwika run --strict`. New errors
+  E0800 to E0803 ([docs/api/comm-tolerance.md](docs/api/comm-tolerance.md), LoHuWiKa#041). (Y)
+- `lohuwika run --steady <signal>|auto` tells when a circuit has settled and repeats its cycle, with the
+  period; `--steady-stop` ends the run there. Options `--steady-tol`, `--steady-abstol`,
+  `--steady-cycles`, `--steady-extra-cycles`. New codes E0320, E0321, W0320. New in the crates: module
+  `pattern`, `Settings::pattern`, `SimResult::pattern`, `RowSink::done`
+  ([docs/api/steady.md](docs/api/steady.md), LoHuWiKa#018). (Y)
 - Parts of kind `load` without a state machine run: branches with fixed value, curve or formula for
   current, resistance and power, curves from CSV files in every expression, a result column
   `s(<instance>.<branch>)` per branch. `library-test` runs `generic_led_strip` and
@@ -118,6 +161,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 - The release build uses no link time optimization: same speed and bytes, tests build in a fraction
   of the time (LoHuWiKa#253). (Z)
+- `.step`, `--mc`, `--wc`: runs that differ only in values of R, C and L share one import per job and one
+  plan of the solver. Same bytes, shorter runs (LoHuWiKa#198). (Z)
+- CSV output of rows from the temporary file needs 8 MiB instead of 64 MiB, same speed (LoHuWiKa#197). (Z)
 - `lohuwika run` with `--cache`, `--reuse` or `--format bin`: the checksum of the program costs
   about 5 ms instead of 45 to 70 ms per run (LoHuWiKa#227). (Z)
 - Fast mode: amplitude and period of oscillators and resonators measured and tested, within 1 % of
@@ -243,6 +289,18 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Co-simulation: an endpoint with `checkpoint` that answers a late UART byte keeps the right byte, and a
+  short answer time no longer gives thousands of windows. Without `checkpoint` the notice
+  `UART byte sent before an output event changed its frame` also comes when the frame is bad or gone at
+  the end. A late byte with `checkpoint` now arrives one window later (LoHuWiKa#156). (Z)
+- `lohuwika run` with `--jobs` and `--max-ram`: the memory of a written result is free before the next run
+  starts; before, the program could take one result more than the budget (LoHuWiKa#255). (Z)
+- `lohuwika run` with a stored result (`--cache`, `--reuse`) and `--save`: ratings and the curves of the HTML
+  report used the wrong columns, a violated rating could be reported as "no violations" (LoHuWiKa#256). (Z)
+- Result cache: the size limit and `lohuwika cache clear` delete only files the cache made; before, they
+  deleted every `*.bin` and `*.tmp` in a folder set with `cache_dir`. A cache folder inside of a library
+  folder works, `cache: stored` only when the entry is still there, no panic on a damaged time in a
+  `--reuse` file (LoHuWiKa#257). (Z)
 - `lohuwika run`: a hit of `--cache` or `--reuse` with `--save` unpacks only the saved columns,
   and blocks are checked and unpacked on several threads: about 10 times as fast for one of 100
   signals, before slower than a new run. New in the crate: `Packer::unpack_columns`,

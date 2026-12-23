@@ -91,3 +91,13 @@ Built by `python3 make_fixtures.py plane_slot plane_plain tracks_only`.
   15), (25, 15) to (40, 15) on B.Cu, via at (40, 15), (40, 15) to (45, 15)
   on F.Cu; all 1 mm. Vias 0.6 mm, drill 0.3 mm. Edge.Cuts 50 x 20 mm.
 
+## loop_square, buck_good, buck_bad (LoHuWiKa#033)
+
+Written by `python3 make_loops.py` as text; not opened in KiCad (not available on that machine).
+All pads are 1 x 1 mm on the front.
+
+| Board | Content |
+|---|---|
+| `loop_square` | J1 to J4 with one pad each at the corners of a 10 x 10 mm square, net `N`, one 0.5 mm track per edge |
+| `buck_good` | C1, Q1, Q2, L1. Hot loop 7 x 4 mm plus 2 x 4 mm at the switch node; tracks 1 mm, ground 0.8 mm |
+| `buck_bad` | same parts, C1 10 mm further away; ground over the back, 6 mm below, 2 vias, 0.6 mm wide there |

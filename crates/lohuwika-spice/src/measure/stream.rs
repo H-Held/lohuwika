@@ -61,12 +61,7 @@ impl Stream {
     /// The first measurement that needs the whole run (`duty`, `thd` and the like): `E1073: .meas <name>: needs
     /// the whole run, not with --record none` at its netlist line.
     pub fn new(measures: &[Measure], nodes: usize) -> Result<Self, Diagnostic> {
-        if let Some(m) = measures.iter().find(|m| {
-            matches!(
-                m.spec,
-                Spec::Duty { .. } | Spec::Spectrum { .. } | Spec::When { .. }
-            )
-        }) {
+        if let Some(m) = measures.iter().find(|m| !Item::streams(&m.spec)) {
             return Err(Diagnostic::new(
                 &m.loc,
                 format!(
@@ -140,7 +135,7 @@ pub(super) fn row_value(p: &Probe, row: &[f64], nodes: usize) -> f64 {
 
 /// State of one measurement.
 #[derive(Debug, Clone)]
-enum Item {
+pub(super) enum Item {
     Stat {
         f: Stat,
         probe: Probe,
@@ -165,7 +160,15 @@ enum Item {
 }
 
 impl Item {
-    fn new(spec: &Spec) -> Self {
+    /// Whether `spec` needs no kept rows.
+    pub(super) fn streams(spec: &Spec) -> bool {
+        !matches!(
+            spec,
+            Spec::Duty { .. } | Spec::Spectrum { .. } | Spec::When { .. }
+        )
+    }
+
+    pub(super) fn new(spec: &Spec) -> Self {
         match spec {
             Spec::Stat { f, sig, from, to } => Item::Stat {
                 f: *f,
@@ -214,7 +217,7 @@ impl Item {
         }
     }
 
-    fn feed(&mut self, row: &[f64], nodes: usize) {
+    pub(super) fn feed(&mut self, row: &[f64], nodes: usize) {
         let Some(&time) = row.first() else {
             return;
         };
@@ -291,12 +294,12 @@ fn edge_finish((_, mut window, mut edge): (Probe, Window, EdgeAcc)) -> Option<f6
 
 /// Linear value of the curve at `t`, as `at_time` on the whole curve.
 #[derive(Debug, Clone)]
-struct AtTime {
+pub(super) struct AtTime {
     t: f64,
     seen: bool,
     /// Last point at or before `t`.
     lo: Option<Point>,
-    value: Option<f64>,
+    pub(super) value: Option<f64>,
 }
 
 impl AtTime {
@@ -346,13 +349,13 @@ impl AtTime {
 
 /// The curve cut to `[from, to]` with linear end points, as `window`, point by point.
 #[derive(Debug, Clone)]
-struct Window {
+pub(super) struct Window {
     from: f64,
     to: f64,
     start: AtTime,
     end: AtTime,
     started: bool,
-    done: bool,
+    pub(super) done: bool,
 }
 
 impl Window {
@@ -405,7 +408,7 @@ impl Window {
 /// Folds and integrals of `stat` over the window points, with the first points of the
 /// extremes (`first_time_of` and the time of `i_peak`).
 #[derive(Debug, Clone)]
-struct StatAcc {
+pub(super) struct StatAcc {
     max: f64,
     min: f64,
     integ: f64,
@@ -460,7 +463,7 @@ impl StatAcc {
     }
 
     /// Value of `f` over a window of length `span`, and its time as `compute` gives it.
-    fn value(&self, f: Stat, span: f64) -> (f64, Option<f64>) {
+    pub(super) fn value(&self, f: Stat, span: f64) -> (f64, Option<f64>) {
         let (max, min) = (self.max, self.min);
         let v = match f {
             Stat::Max => max,
@@ -491,13 +494,13 @@ impl StatAcc {
 
 /// The `n`-th crossing of an edge over the window points, as `crossing`.
 #[derive(Debug, Clone)]
-struct EdgeAcc {
+pub(super) struct EdgeAcc {
     val: f64,
     dir: Dir,
     n: usize,
     count: usize,
     prev: Option<Point>,
-    found: Option<f64>,
+    pub(super) found: Option<f64>,
 }
 
 impl EdgeAcc {
@@ -538,7 +541,7 @@ impl EdgeAcc {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::{evaluate, Sig};
     use super::*;
     use lohuwika_core::sim::circuit::{Sample, SimResult};
@@ -558,7 +561,7 @@ mod tests {
         }
     }
 
-    fn sig(probe: Probe) -> Sig {
+    pub(crate) fn sig(probe: Probe) -> Sig {
         Sig {
             text: "s".into(),
             volts: true,
@@ -567,7 +570,7 @@ mod tests {
         }
     }
 
-    fn measure(name: &str, spec: Spec) -> Measure {
+    pub(crate) fn measure(name: &str, spec: Spec) -> Measure {
         Measure {
             name: name.into(),
             unit: "V".into(),

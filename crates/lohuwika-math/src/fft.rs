@@ -17,48 +17,82 @@ use std::f64::consts::PI;
 /// # Panics
 /// If the lengths differ or are not a power of 2.
 pub fn transform(re: &mut [f64], im: &mut [f64]) {
-    let n = re.len();
-    assert!(
-        n.is_power_of_two() && im.len() == n,
-        "length not a power of 2"
-    );
-    if n == 1 {
-        return;
+    assert!(im.len() == re.len(), "length not a power of 2");
+    Plan::new(re.len()).transform(re, im);
+}
+
+/// The angles of one length, for many transforms of this length (LoHuWiKa#105).
+///
+/// ```
+/// let plan = lohuwika_math::fft::Plan::new(4);
+/// let (mut re, mut im) = ([1.0, 0.0, -1.0, 0.0], [0.0; 4]);
+/// plan.transform(&mut re, &mut im);
+/// assert_eq!(re, [0.0, 2.0, 0.0, 2.0]);
+/// ```
+#[derive(Clone, Debug)]
+pub struct Plan {
+    n: usize,
+    /// `exp(-2 pi j k / n)`, every value from its own angle: errors do not add up.
+    turn: Vec<(f64, f64)>,
+}
+
+impl Plan {
+    /// Angles for `n` values.
+    ///
+    /// # Panics
+    /// If `n` is not a power of 2.
+    pub fn new(n: usize) -> Self {
+        assert!(n.is_power_of_two(), "length not a power of 2");
+        let turn = (0..n / 2)
+            .map(|k| {
+                let a = 2.0 * PI * k as f64 / n as f64;
+                (crate::cos(a), -crate::sin(a))
+            })
+            .collect();
+        Self { n, turn }
     }
-    let shift = usize::BITS - n.trailing_zeros();
-    for k in 0..n {
-        let j = k.reverse_bits() >> shift;
-        if k < j {
-            re.swap(k, j);
-            im.swap(k, j);
+
+    /// As [`transform`].
+    ///
+    /// # Panics
+    /// If a length is not the one of the plan.
+    pub fn transform(&self, re: &mut [f64], im: &mut [f64]) {
+        let n = self.n;
+        assert!(
+            re.len() == n && im.len() == n,
+            "length not the one of the plan"
+        );
+        if n == 1 {
+            return;
         }
-    }
-    // exp(-2 pi j k / n), every value from its own angle: errors do not add up.
-    let turn: Vec<(f64, f64)> = (0..n / 2)
-        .map(|k| {
-            let a = 2.0 * PI * k as f64 / n as f64;
-            (crate::cos(a), -crate::sin(a))
-        })
-        .collect();
-    let mut half = 1;
-    while half < n {
-        let step = n / (2 * half);
-        for start in (0..n).step_by(2 * half) {
-            for k in 0..half {
-                let (c, s) = turn[k * step];
-                let (a, b) = (start + k, start + k + half);
-                let (x, y) = (re[b] * c - im[b] * s, re[b] * s + im[b] * c);
-                (re[b], im[b]) = (re[a] - x, im[a] - y);
-                (re[a], im[a]) = (re[a] + x, im[a] + y);
+        let shift = usize::BITS - n.trailing_zeros();
+        for k in 0..n {
+            let j = k.reverse_bits() >> shift;
+            if k < j {
+                re.swap(k, j);
+                im.swap(k, j);
             }
         }
-        half *= 2;
+        let mut half = 1;
+        while half < n {
+            let step = n / (2 * half);
+            for start in (0..n).step_by(2 * half) {
+                for k in 0..half {
+                    let (c, s) = self.turn[k * step];
+                    let (a, b) = (start + k, start + k + half);
+                    let (x, y) = (re[b] * c - im[b] * s, re[b] * s + im[b] * c);
+                    (re[b], im[b]) = (re[a] - x, im[a] - y);
+                    (re[a], im[a]) = (re[a] + x, im[a] + y);
+                }
+            }
+            half *= 2;
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::transform;
+    use super::{transform, Plan};
     use crate::random::Random;
     use std::f64::consts::PI;
 
@@ -95,5 +129,11 @@ mod tests {
     #[should_panic(expected = "length not a power of 2")]
     fn different_lengths_are_refused() {
         transform(&mut [0.0; 4], &mut [0.0; 2]);
+    }
+
+    #[test]
+    #[should_panic(expected = "length not the one of the plan")]
+    fn a_plan_refuses_another_length() {
+        Plan::new(4).transform(&mut [0.0; 8], &mut [0.0; 8]);
     }
 }

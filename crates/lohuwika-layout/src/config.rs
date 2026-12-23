@@ -50,6 +50,22 @@ pub struct Config {
     pub crossings: CrossingsConfig,
     /// `[[kelvin]]` (LoHuWiKa#085).
     pub kelvin: Vec<KelvinShunt>,
+    /// `[[loop]]` (LoHuWiKa#033).
+    pub loops: Vec<CurrentLoop>,
+}
+
+/// `[[loop]]`: the pads of a current loop in order; it closes from the last to the first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CurrentLoop {
+    pub name: String,
+    /// `REF.PAD`, at least 3.
+    pub pads: Vec<String>,
+    pub max_area_mm2: Option<f64>,
+    /// Name of its current in a simulation result (`--sim`).
+    pub current_signal: Option<String>,
+    /// Track width for the inductance where there is no track.
+    pub default_width_mm: f64,
+    pub line: usize,
 }
 
 /// `[[kelvin]]`: a current shunt, its sense connection and the limits.
@@ -218,6 +234,7 @@ impl Config {
             field: FieldConfig::default(),
             crossings: CrossingsConfig::default(),
             kelvin: Vec::new(),
+            loops: Vec::new(),
         }
     }
 
@@ -231,6 +248,11 @@ impl Config {
     /// `[[kelvin]]` entries, limited to the members of `group` like [`Config::entries_for`].
     pub fn kelvin_for(&self, group: Option<&str>) -> Result<Vec<&KelvinShunt>, LayoutError> {
         self.in_group(self.kelvin.iter(), |k| &k.name, group)
+    }
+
+    /// `[[loop]]` entries, limited to the members of `group` like [`Config::entries_for`].
+    pub fn loops_for(&self, group: Option<&str>) -> Result<Vec<&CurrentLoop>, LayoutError> {
+        self.in_group(self.loops.iter(), |l| &l.name, group)
     }
 
     fn in_group<'a, T>(
@@ -300,9 +322,15 @@ impl Config {
                 }
             }
         }
+        for p in self.loops.iter().flat_map(|l| &l.pads) {
+            if board.pad(p).is_none() {
+                return Err(unknown("pad", p));
+            }
+        }
         let names = self.entries.iter().map(|e| e.name.as_str());
         let names: BTreeSet<&str> = names
             .chain(self.kelvin.iter().map(|k| k.name.as_str()))
+            .chain(self.loops.iter().map(|l| l.name.as_str()))
             .collect();
         for g in &self.groups {
             for m in &g.members {
@@ -487,6 +515,11 @@ pub fn load(explicit: Option<&Path>, board: &Path) -> Result<Config, LayoutError
                     cfg.kelvin.push(kelvin(&path, t)?);
                 }
             }
+            "loop" => {
+                for t in tables(&path, &top.value, "loop")? {
+                    cfg.loops.push(current_loop(&path, t)?);
+                }
+            }
             "dc_source" | "dc_sink" => {
                 let source = top.key == "dc_source";
                 for t in tables(&path, &top.value, &top.key)? {
@@ -523,6 +556,7 @@ pub fn load(explicit: Option<&Path>, board: &Path) -> Result<Config, LayoutError
         .chain(cfg.groups.iter().map(|g| (&g.name, g.line)))
         .chain(cfg.crossings.classes.iter().map(|c| (&c.name, c.line)))
         .chain(cfg.kelvin.iter().map(|k| (&k.name, k.line)))
+        .chain(cfg.loops.iter().map(|l| (&l.name, l.line)))
         .chain(dc_names)
     {
         if !seen.insert(name.clone()) {
@@ -717,6 +751,41 @@ fn kelvin(path: &Path, t: &Table) -> Result<KelvinShunt, LayoutError> {
         })?;
     }
     Ok(k)
+}
+
+/// One `[[loop]]` (E0710 for fewer than 3 pads).
+fn current_loop(path: &Path, t: &Table) -> Result<CurrentLoop, LayoutError> {
+    let known = [
+        "name",
+        "pads",
+        "max_area_mm2",
+        "current_signal",
+        "default_width_mm",
+    ];
+    if let Some(k) = t.entries.iter().find(|k| !known.contains(&k.key.as_str())) {
+        return Err(unknown_key(path, &k.key, k.key_span.start.line));
+    }
+    let line = t.span.start.line;
+    let positive = |key: &str| match number(path, t, key)? {
+        Some(v) if v <= 0.0 => Err(invalid(path, line, &format!("{key} must be a number > 0"))),
+        v => Ok(v),
+    };
+    let signal = t.get("current_signal").is_some();
+    let l = CurrentLoop {
+        name: req_str(path, t, "name", line)?,
+        pads: str_list(path, t, "pads")?,
+        max_area_mm2: positive("max_area_mm2")?,
+        current_signal: signal
+            .then(|| req_str(path, t, "current_signal", line))
+            .transpose()?,
+        default_width_mm: positive("default_width_mm")?.unwrap_or(0.25),
+        line,
+    };
+    if l.pads.len() < 3 {
+        let what = format!("loop '{}' needs at least 3 pads", l.name);
+        return Err(LayoutError::input("E0710", what));
+    }
+    Ok(l)
 }
 
 /// One `[[dc_source]]` (`source`) or `[[dc_sink]]`.
