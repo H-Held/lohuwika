@@ -5,7 +5,6 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 012 | [Stimulus modes for driving quantities and measurement files](012-stimulus-modes-measurements/rd.md) | in-progress | hard | dennisclaude1 | dev | 229 |
 | 013 | [Fit unknown part parameters to measurements (`lohuwika fit`)](013-parameter-fit/rd.md) | blocked | expert | - | dev | 012 |
 | 014 | [DC motor and common motor rules](014-motors-dc-ac-stepper/rd.md) | blocked | hard | - | dev | 011, 012 |
 | 015 | [Relay and push button with contact bounce](015-servo-relay-lamp-controls/rd.md) | blocked | hard | - | dev | 229, 012 |
@@ -182,6 +181,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 243 done 2026-12-23: capabilities `dac` and `touch`, message `analog`, protocol version stays 0; emu#074 can start, an endpoint lists the modes only when the engine offers them.
 - 079 done 2026-12-23: `lohuwika fit rational`; one `laplace=` source per pole in series; `--passive` checked on a grid, no proof; docs/api/fit-rational.md. The `.ac` part of C4 waits for 065.
 - 252 done 2026-12-23: one more try with backward Euler where the run stopped; runs that worked keep their bits. `rs=10m` and `--fixed-step` still stop (own ticket).
+- 012 done 2026-12-23: `[[drives]]`, `.stim`, three profiles; 013 to 017 and 233 to 237 can go on.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).

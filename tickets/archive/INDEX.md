@@ -217,3 +217,4 @@
 | 243 | Protocol: analog outputs (DAC) and touch inputs | done | 2026-12-23 | dev | [SUMMARY](243-protocol-dac-touch/SUMMARY.md) |
 | 079 | Vector fitting: rational models from frequency data | done | 2026-12-23 | dev | [SUMMARY](079-vector-fitting/SUMMARY.md) |
 | 252 | Newton fails in a mains rectifier with an inductor and default diodes | done | 2026-12-23 | dev | [SUMMARY](252-newton-fail-mains-rectifier/SUMMARY.md) |
+| 012 | Stimulus modes, profiles and measurement files | done | 2026-12-23 | dev | [SUMMARY](012-stimulus-modes-measurements/SUMMARY.md) |
