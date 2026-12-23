@@ -1,10 +1,10 @@
 # 305 - Bug: peak memory with `--max-ram` varies by 20 MiB, CI fails now and then
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/305-max-ram-peak-varies
 - Merge into: dev
