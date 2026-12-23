@@ -251,3 +251,8 @@
 | 292 | Bug: library test with `analysis = "dc"` compares a time column with the sweep | done | 2026-12-23 | dev | [SUMMARY](292-library-dc-test-with-time-column/SUMMARY.md) |
 | 231 | AC motors: 3-phase and single-phase induction machine | done | 2026-12-23 | dev | [SUMMARY](231-motors-ac-induction/SUMMARY.md) |
 | 232 | Stepper motor: signals, detent torque, step loss | done | 2026-12-23 | dev | [SUMMARY](232-motor-stepper-signals/SUMMARY.md) |
+| 281 | Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step` | done | 2026-12-23 | dev | [SUMMARY](281-newton-fail-rectifier-rs/SUMMARY.md) |
+| 298 | Cleanup after 286 to 235 | done | 2026-12-23 | dev | [SUMMARY](298-cleanup/SUMMARY.md) |
+| 013 | Fit unknown part parameters to measurements (`lohuwika fit`) | done | 2026-12-23 | dev | [SUMMARY](013-parameter-fit/SUMMARY.md) |
+| 173 | Shooting with detected period (`--shoot auto`) | done | 2026-12-23 | dev | [SUMMARY](173-shooting-auto-period/SUMMARY.md) |
+| 304 | Cleanup after 279 to 101 | done | 2026-12-23 | dev | [SUMMARY](304-cleanup/SUMMARY.md) |

@@ -5,7 +5,6 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 013 | [Fit unknown part parameters to measurements (`lohuwika fit`)](013-parameter-fit/rd.md) | in-progress | expert | dennisclaude1 | dev | 012 |
 | 017 | [Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking](017-motor-generator-mode/rd.md) | in-progress | expert | dennisclaude1 | dev | 014, 016, 235 |
 | 021 | [lohuwika-mcp core: MCP server, KiCad connection, security, version check](021-kicad-mcp-core/rd.md) | ready | expert | - | dev | 020 (done) |
 | 022 | [MCP tools: edit the PCB](022-mcp-pcb-edit/rd.md) | blocked | hard | - | dev | 021 |
@@ -35,14 +34,13 @@ counts.
 | 113 | [Live analysis while placing: layout checks and Monte Carlo rerun on every board change](113-live-placement-analysis/rd.md) | ready | expert | - | dev | 112, 034, 035, 085 |
 | 114 | [MCP tool: create a new part (library, symbol, footprint, manufacturer reference layout)](114-mcp-create-part/rd.md) | blocked | hard | - | dev | 021, 101 |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
-| 173 | [Shooting with detected period (`--shoot auto`)](173-shooting-auto-period/rd.md) | in-progress | medium | dennisclaude1 | dev | 018, 030 |
 | 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | ready | expert | - | dev | none (032, 036 done) |
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | in-progress | hard | dennisclaude1 | dev | 030 |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
 | 216 | [Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts](216-charge-ddt-nonlinear-capacitance/rd.md) | ready | expert | - | dev | none |
-| 218 | [Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters](218-temperature-effects/rd.md) | ready | expert | - | dev | none |
+| 218 | [Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters](218-temperature-effects/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | blocked | expert | - | dev | 216, 223 |
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
@@ -51,15 +49,12 @@ counts.
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
 | 242 | [Read-only KiCad project import: schematic to netlist](242-kicad-project-import/rd.md) | ready | expert | - | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
-| 281 | [Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step`](281-newton-fail-rectifier-rs/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
-| 298 | [Cleanup after 286 to 235](298-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 299 | [Bug: `--shoot` writes a wrong source current in the first row](299-shoot-first-row-source-current/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 300 | [Bug: `lohuwika robust` runs a transient for `.ac` and `.dc` netlists](300-robust-ac-dc-netlist/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 301 | [Bug: `.ac` takes the start branch of `time > 0 ? ... : ...` in parts](301-ac-time-start-branch/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 302 | [Bug: `V1 a 0 ac 1 ac 2` adds both values](302-source-two-ac-values/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 303 | [Bug: `import asc` turns `.ac` into a comment](303-import-asc-ac-directive/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 304 | [Cleanup after 279 to 101](304-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 305 | [Bug: peak memory with `--max-ram` varies by 20 MiB, CI fails now and then](305-max-ram-peak-varies/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 306 | [Bug: `lohuwika layout --save-baseline` replaces files elsewhere and the baseline of another board](306-layout-baseline-overwrites/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 307 | [Bug: `layout stray` and `loops` give 0 or too small values without a message](307-stray-silent-zero/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
@@ -70,6 +65,12 @@ counts.
 | 312 | [Bug: a nested part cannot get a word for an `enum` or `string` parameter](312-nested-part-enum-params/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 313 | [Cleanup after 238 to 297](313-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 314 | [Bug: `.step --record pre-post` writes the time for a net that a part shorts to ground](314-step-record-ground-net-time/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 315 | [Bug: libraries with the same part but other data files count as identical; `merge` replaces source files](315-libraries-same-part-other-data/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
+| 316 | [Bug: `l_vs_current` and the bead tables of a part have no effect in a netlist](316-inductor-tables-no-effect/rd.md) | ready | expert | - | dev | none |
+| 317 | [Bug: `lohuwika test` ignores `.step` and says PASS](317-project-test-ignores-step/rd.md) | ready | easy | - | dev | none |
+| 318 | [Bug: a `[[limits]]` value that is NaN never violates the limit](318-limit-value-nan/rd.md) | ready | easy | - | dev | none |
+| 319 | [Bug: `[[tests]]` of parts accept wrong units, an empty `expect` and tests that can only fail](319-library-test-checks/rd.md) | ready | medium | - | dev | none |
+| 320 | [Bug: `lohuwika mech modal --png-dir` can replace its config and its JSON](320-mech-modal-overwrites/rd.md) | ready | easy | - | dev | none |
 
 ## Releases
 
@@ -211,6 +212,11 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 292 done 2026-12-23: E0273 for a first column that does not fit the analysis.
 - 231 done 2026-12-23: `generic_motor_ac_3ph`, `generic_motor_ac_1ph`.
 - 232 done 2026-12-23: `generic_motor_stepper` 0.2.0.
+- 281 done 2026-12-23: `rs=10m` and `--fixed-step` of the rectifier run to the end.
+- 298 done 2026-12-23: 4 bug tickets, 300 to 303; one shared test helper.
+- 013 done 2026-12-23: `lohuwika fit <netlist>`.
+- 173 done 2026-12-23: `--shoot auto --steady <probe>`.
+- 304 done 2026-12-23: 5 bug tickets, 306 to 310; shared helpers in `lohuwika-layout`.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -364,3 +370,4 @@ Entries stay after archiving.
 - TC-288-1, TC-288-2: number of codes 64, fixtures with a source line
 - TC-297-1: a test of 099 searches the pin `sdo` without `abs_max_current`
 - TC-296-1: number of codes 78, fixtures of the new codes in two more folders
+- TC-173-1: `--shoot auto` without `--steady` is E0361

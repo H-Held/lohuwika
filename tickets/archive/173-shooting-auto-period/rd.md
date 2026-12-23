@@ -1,10 +1,10 @@
 # 173 - Shooting with detected period (`--shoot auto`)
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (glue between two finished parts: period from #018 into shooting from #030, two error paths)
 - Task: ENG-13
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/173-shooting-auto-period
 - Merge into: dev

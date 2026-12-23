@@ -1,15 +1,15 @@
-# 304 - Cleanup after 279 to 101
+# 298 - Cleanup after 286 to 235
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (review and refactor of 5 tickets, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
-- Branch: ticket/304-cleanup
+- Branch: ticket/298-cleanup
 - Merge into: dev
 - Needs: none
-- Related: 279, 110, 287, 288, 101
+- Related: 286, 030, 234, 015, 235
 - Decision: none
 - Version impact: none
 

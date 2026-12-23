@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_table_load"
+name = "Load with a table"
+version = "0.1.0"
+category = "load/table"
+description = "Test part: its current comes from data/iv.csv."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Test part of LoHuWiKa#315"
+
+[[pins]]
+name = "p"
+role = "power"
+
+[[pins]]
+name = "n"
+role = "ground"
+
+[[curves]]
+name = "iv"
+file = "data/iv.csv"
+x = "voltage"
+y = "current"
+x_unit = "V"
+y_unit = "A"
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "B1"
+type = "B"
+source = "current"
+nodes = ["p", "n"]
+expr = "iv(V(p, n))"
+
+[[tests]]
+name = "current"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["p", "0"]
+source = "voltage"
+waveform = "dc"
+value = "10 V"
+
+[[tests.stimulus]]
+name = "v2"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(p)"
+min = 0
+max = "10 A"
