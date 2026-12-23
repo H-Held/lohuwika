@@ -65,6 +65,28 @@ pub fn last(t: &Table, column: &str) -> f64 {
     *t.col(column).last().expect("row")
 }
 
+/// Values of the signal or drive `signal` of the part `X1`.
+pub fn signal<'a>(t: &'a Table, signal: &str) -> &'a [f64] {
+    t.col(&format!("s(x1.{signal})"))
+}
+
+/// Value of a signal of `X1` at `time`.
+pub fn signal_at(t: &Table, signal: &str, time: f64) -> f64 {
+    t.at(&format!("s(x1.{signal})"), time)
+}
+
+/// Last value of a signal of `X1`.
+pub fn signal_last(t: &Table, signal: &str) -> f64 {
+    last(t, &format!("s(x1.{signal})"))
+}
+
+/// Integral of `f(row)` over the time from the row `from` on.
+pub fn integral(t: &Table, from: usize, f: impl Fn(usize) -> f64) -> f64 {
+    let time = t.col("time");
+    let part = |k: usize| (time[k] - time[k - 1]) * (f(k) + f(k - 1)) / 2.0;
+    (from + 1..time.len()).map(part).sum()
+}
+
 /// `got` is `want` within `relative` of `want`.
 pub fn close(got: f64, want: f64, relative: f64) {
     let limit = relative * want.abs();
