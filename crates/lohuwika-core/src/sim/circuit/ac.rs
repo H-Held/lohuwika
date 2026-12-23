@@ -14,6 +14,7 @@
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
 use std::fmt;
+use std::sync::Arc;
 
 use lohuwika_math::complex::Complex;
 
@@ -23,6 +24,7 @@ use super::settings::Settings;
 use super::transient::{behaviour, bias_point, branch_unknowns, diode_law, v_at, Bias, Controls};
 use super::{BehaviourGrad, Circuit};
 use crate::error::{invalid, Error, Result};
+use crate::magnetics::FerriteBead;
 use crate::sim::complex_lu::ComplexLu;
 
 /// A pivot below this part of the terms it is the sum of is only their rounding.
@@ -46,8 +48,19 @@ pub(crate) enum SmallSignal {
     Gradient(BehaviourGrad),
     /// A function of the frequency instead of the law.
     Admittance(Admittance),
+    /// Resistor or inductor of a ferrite bead: its impedance times a factor (LoHuWiKa#316).
+    Bead(Arc<Bead>),
     /// The model with this name has none.
     Missing(String),
+}
+
+/// Ferrite bead made of an inductor and a parallel resistor.
+pub(crate) struct Bead {
+    tables: FerriteBead,
+    /// Device index of the inductor; its current is the DC current of the bead.
+    inductor: usize,
+    /// Henries and ohms that the tables belong to.
+    nominal: [f64; 2],
 }
 
 /// Why there is no small-signal result.
@@ -479,12 +492,19 @@ impl<'a> Linear<'a> {
             parts.row_node(d.b, g(-1.0));
         }
         match d.kind() {
+            Kind::R | Kind::L if matches!(d.small, SmallSignal::Bead(_)) => {
+                let form = |sign| Coefficient::Special(Special::Form { device: k, sign });
+                if d.kind() == Kind::R {
+                    parts.conduct(nodes, AB, form(1.0));
+                } else {
+                    parts.row.push((self.branch[k], form(-1.0)));
+                }
+            }
             Kind::R => parts.conduct(nodes, AB, g(1.0 / d.v)),
             Kind::C => parts.conduct(nodes, AB, c(d.v)),
             Kind::L => {
                 let i = self.branch[k];
-                let henries = d.curve.as_ref().map_or(d.v, |curve| curve.inductance(x[i]));
-                parts.row.push((i, c(-henries)));
+                parts.row.push((i, c(-self.henries(k))));
             }
             // Only the stimulus is left of a source.
             Kind::V | Kind::I => {}
@@ -562,6 +582,62 @@ impl<'a> Linear<'a> {
         }
     }
 
+    /// Inductance of the inductor `device` at the operating point, without bead tables.
+    fn henries(&self, device: usize) -> f64 {
+        let d = &self.circuit.devices[device];
+        let amps = self.bias.x[self.branch[device]];
+        (d.curve.as_ref()).map_or(d.v, |curve| curve.inductance(amps))
+    }
+
+    /// DC current of a bead.
+    fn bead_amps(&self, bead: &Bead) -> f64 {
+        self.bias.x[self.branch[bead.inductor]]
+    }
+
+    /// Admittance of the resistor, or impedance of the inductor, of a bead at `hz`.
+    pub(super) fn bead_value(&self, device: usize, bead: &Bead, hz: f64) -> Complex {
+        let d = &self.circuit.devices[device];
+        let factor = bead.tables.factor(hz, self.bead_amps(bead), bead.nominal);
+        if d.kind() == Kind::L {
+            Complex::new(0.0, 2.0 * PI * hz * d.v * factor)
+        } else {
+            Complex::from(1.0 / (d.v * factor))
+        }
+    }
+
+    /// One text per saturating inductor and ferrite bead whose DC current lies above the last
+    /// point of its table (LoHuWiKa#316), as [`SimResult::notices`](super::SimResult::notices)
+    /// of a transient.
+    #[must_use]
+    pub fn notices(&self) -> Vec<String> {
+        self.notes(true)
+    }
+
+    /// [`notices`](Self::notices) for [`poles`](Self::poles) and [`zeros`](Self::zeros), which
+    /// do not use the tables of ferrite beads: only the saturating inductors.
+    #[must_use]
+    pub fn pole_zero_notices(&self) -> Vec<String> {
+        self.notes(false)
+    }
+
+    fn notes(&self, beads: bool) -> Vec<String> {
+        let mut out = Vec::new();
+        for (k, d) in self.circuit.devices.iter().enumerate() {
+            match (&d.small, &d.curve) {
+                (SmallSignal::Bead(b), _) if beads && b.inductor == k => {
+                    out.extend(b.tables.notice(self.bead_amps(b)));
+                }
+                (SmallSignal::Bead(_), _) if beads => {}
+                (_, None) => {}
+                (_, Some(curve)) => {
+                    let amps = self.bias.x[self.branch[k]];
+                    out.extend(curve.beyond_table(amps).then(|| curve.notice(amps)));
+                }
+            }
+        }
+        out
+    }
+
     fn special_value(&self, part: Special, s: Complex) -> Complex {
         match part {
             Special::Delay { gain, seconds } => {
@@ -571,6 +647,7 @@ impl<'a> Linear<'a> {
             }
             Special::Form { device, sign } => match &self.circuit.devices[device].small {
                 SmallSignal::Admittance(form) => form(s.im / (2.0 * PI)) * sign,
+                SmallSignal::Bead(bead) => self.bead_value(device, bead, s.im / (2.0 * PI)) * sign,
                 _ => Complex::ZERO,
             },
         }
@@ -608,11 +685,38 @@ impl<'a> Linear<'a> {
         &self.at
     }
 
-    /// `g` and `c` of every entry `g + s c`; `None` with a delay or an [`Admittance`] in the
-    /// circuit, whose matrix is no polynomial of `s`.
+    /// `g` and `c` of every entry `g + s c`; `None` with a delay, an [`Admittance`] or a ferrite
+    /// bead with tables in the circuit, whose matrix is no polynomial of `s`.
     #[must_use]
     pub fn pencil(&self) -> Option<&[(f64, f64)]> {
         self.special.is_empty().then_some(&self.fixed[..])
+    }
+
+    /// `g + s c` of every entry, each with the scale of its rounding, as [`pencil`](Self::pencil)
+    /// but with the plain elements of ferrite beads instead of their tables. `None` with a delay
+    /// or an [`Admittance`].
+    pub(super) fn plain_pencil(&self) -> Option<Vec<[(f64, f64); 2]>> {
+        let fixed = self.fixed.iter().zip(&self.sizes);
+        let mut values: Vec<_> = fixed.map(|(&value, &size)| [value, size]).collect();
+        for &(entry, part) in &self.special {
+            let Special::Form { device, sign } = part else {
+                return None;
+            };
+            let d = &self.circuit.devices[device];
+            if !matches!(d.small, SmallSignal::Bead(_)) {
+                return None;
+            }
+            let [value, size] = &mut values[entry];
+            if d.kind() == Kind::L {
+                let henries = self.henries(device);
+                value.1 += sign * henries;
+                size.1 += henries.abs();
+            } else {
+                value.0 += sign / d.v;
+                size.0 += (1.0 / d.v).abs();
+            }
+        }
+        Some(values)
     }
 
     /// Values of the [`entries`](Self::entries) at the complex frequency `s` in rad/s.
@@ -815,6 +919,59 @@ impl Circuit {
             }
             _ => invalid("small-signal admittance needs a last device without branch current"),
         }
+    }
+
+    /// Use the tables of a ferrite bead in the small-signal analysis (LoHuWiKa#316). The bead is
+    /// the inductor `inductor` parallel to the resistor `resistor` (device indices). The
+    /// impedance of both is multiplied by one factor, so that `nominal` henries parallel to
+    /// `nominal` ohms have the magnitude of `tables` at the DC current of the inductor; the phase
+    /// stays that of the two elements. Below the first and above the last frequency of the table
+    /// the factor there holds. Every other analysis keeps the plain elements.
+    ///
+    /// ```
+    /// use lohuwika_core::magnetics::FerriteBead;
+    /// use lohuwika_core::sim::circuit::{Circuit, Settings};
+    /// use lohuwika_math::complex::Complex;
+    /// let mut c = Circuit::new();
+    /// c.current("0", "a", 1.0).unwrap();
+    /// c.inductor("a", "0", 0.5e-6, "").unwrap();
+    /// c.resistor("a", "0", 120.0).unwrap();
+    /// let table = [(1e6, 5.0), (100e6, 105.0)];
+    /// let bead = FerriteBead::new("fb", &table, &[(0.0, 105.0), (1.0, 15.0)], 100e6).unwrap();
+    /// c.ferrite_bead(1, 2, bead, [0.5e-6, 120.0]).unwrap();
+    /// let linear = c.small_signal(&Settings::default()).unwrap();
+    /// let mut ohms = 0.0;
+    /// let one_amp = [(0, Complex::ONE)];
+    /// linear.sweep(&one_amp, &[100e6], &mut |_, row| ohms = row[0].abs()).unwrap();
+    /// assert!((ohms - 15.0).abs() < 1e-9);
+    /// ```
+    ///
+    /// # Errors
+    /// Other kinds of devices, or nominal values that are not positive and finite; nothing
+    /// changed.
+    pub fn ferrite_bead(
+        &mut self,
+        inductor: usize,
+        resistor: usize,
+        tables: FerriteBead,
+        nominal: [f64; 2],
+    ) -> Result<()> {
+        let is = |k: usize, kind| self.devices.get(k).is_some_and(|d| d.kind() == kind);
+        if !(is(inductor, Kind::L) && is(resistor, Kind::R)) {
+            return invalid("ferrite_bead needs an inductor and a resistor");
+        }
+        if !nominal.iter().all(|&v| super::positive(v)) {
+            return invalid("ferrite_bead needs positive finite nominal values");
+        }
+        let bead = Arc::new(Bead {
+            tables,
+            inductor,
+            nominal,
+        });
+        for k in [inductor, resistor] {
+            self.devices[k].small = SmallSignal::Bead(Arc::clone(&bead));
+        }
+        Ok(())
     }
 
     /// Declare that the device added last has no small-signal form;

@@ -236,23 +236,44 @@ impl FerriteBead {
     /// Impedance magnitude in ohms at `hertz` for the DC operating current `amps` (either
     /// sign), for example the current of an operating point.
     pub fn impedance(&mut self, hertz: f64, amps: f64) -> f64 {
-        let zf = log_log(&self.z_f, hertz);
-        let Some(&(last, _)) = self.z_i.last() else {
-            return zf;
-        };
-        let x = amps.abs();
         // Only the first notice is kept: no text after that.
-        if x > last && self.notices.is_empty() {
-            let text = format!(
+        if self.notices.is_empty() {
+            self.notices.extend(self.notice(amps));
+        }
+        self.magnitude(hertz, amps)
+    }
+
+    /// [`impedance`](Self::impedance) without a notice.
+    fn magnitude(&self, hertz: f64, amps: f64) -> f64 {
+        let zf = log_log(&self.z_f, hertz);
+        if self.z_i.is_empty() {
+            return zf;
+        }
+        zf * linear(&self.z_i, amps.abs()) / self.z_i[0].1
+    }
+
+    /// Notice text for a current above the last point of `z_vs_current`.
+    pub(crate) fn notice(&self, amps: f64) -> Option<String> {
+        let (last, _) = *self.z_i.last()?;
+        let x = amps.abs();
+        (x > last).then(|| {
+            format!(
                 "{}: current {} A above the last z_vs_current point ({} A); impedance of the last point used",
                 self.name,
                 short(x),
                 short(last)
-            );
-            self.notices.push(text);
-        }
-        let z0 = self.z_i[0].1;
-        zf * linear(&self.z_i, x) / z0
+            )
+        })
+    }
+
+    /// Impedance from the tables over that of `ohms` parallel to `henries`, at the DC current
+    /// `amps`. Below the first and above the last frequency of the table the factor there holds.
+    pub(crate) fn factor(&self, hertz: f64, amps: f64, [henries, ohms]: [f64; 2]) -> f64 {
+        let hz = hertz.clamp(self.z_f[0].0, self.z_f[self.z_f.len() - 1].0);
+        let x = 2.0 * std::f64::consts::PI * hz * henries;
+        // |j x R / (R + j x)|
+        let model = x * ohms / (x * x + ohms * ohms).sqrt();
+        self.magnitude(hz, amps) / model
     }
 
     /// Notices of this bead (at most one).

@@ -38,7 +38,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use super::info::PartInfo;
+use super::info::{InductorInfo, PartInfo};
 use crate::csv::load_csv;
 use crate::diag::Diagnostics;
 use crate::toml::{self, Data, Node, Pos, Table};
@@ -672,6 +672,8 @@ pub struct PartDef {
     /// Coupling factor of the two `L` elements of the model (LoHuWiKa#287), with
     /// `construction = "coupled"` in `[inductor]`. The first node of each is the dotted end.
     pub coupling: Option<f64>,
+    /// `[inductor]` with its tables (LoHuWiKa#316).
+    pub inductor: Option<InductorInfo>,
 }
 
 /// Quantity of a [`LimitDef`].
@@ -866,6 +868,7 @@ impl PartDef {
                 .get("inductor")
                 .and_then(Node::as_table)
                 .and_then(|t| num(t, "coupling")),
+            inductor: info.inductor.clone(),
         })
     }
 

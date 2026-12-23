@@ -248,6 +248,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | coupled inductors | `core/invariants::tellegen_transformer` | `core/inductor_types::c6_coupling_of_one_is_e1371` |
 | `coupling` of a library part | `cli/coupled_inductor::c1_winding_2_has_k_times_the_voltage` | `cli/coupled_inductor::c3_a_part_with_one_inductor_is_refused` `libcheck/cli::coupling_without_two_inductors_is_e1371` |
 | `when_disabled = "short"` of a nested part | `cli/nested_part_short::c1_named_nodes_are_shorted_as_a_list` `libcheck/nested_part_short::short_with_two_nodes_is_accepted` | `cli/nested_part_short::c2_part_with_three_pins_is_e0042` `libcheck/nested_part_short::short_with_another_number_of_nodes_is_refused` |
+| `l_vs_current` of a library part | `cli/inductor_tables::c1_the_current_follows_the_flux_of_the_table` | `cli/inductor_tables::c3_coupled_windings_keep_their_inductance_with_a_warning` `cli/inductor_tables::c3_a_table_for_two_inductors_gives_a_warning` |
+| bead tables of a library part | `cli/inductor_tables::c2_bead_impedance_of_the_tables` | `cli/inductor_tables::c3_bead_tables_in_a_transient_give_a_warning` `cli/inductor_tables::c3_bead_with_another_model_gives_a_warning` |
+| inductor tables in `.loop` | `cli/inductor_tables::the_loop_gain_uses_the_tables` | `cli/inductor_tables::the_loop_gain_uses_the_tables` |
+| inductor tables in `.pz` | `cli/inductor_tables::poles_with_the_inductance_at_the_operating_point` `cli/inductor_tables::poles_of_a_filter_with_a_bead_are_those_of_its_model` `cli/inductor_tables::poles_of_a_bead_with_l_vs_current` | `cli/inductor_tables::pole_zero_messages_of_other_parts` |
 | inductor types (table, bead, spiral) | `core/inductor_types::c3_saturable_inductor_integrates_the_flux_of_the_table` | `core/inductor_types::bead_with_bad_table_is_rejected` |
 | V and I sources, waveforms | `core/coverage::waveform_positive_paths` | `core/coverage::waveform_validation_negative_paths` |
 | E and G sources | `spice/spice_import::controlled_gain_source_runs_with_the_expected_output` | `spice/spice_netlist_errors::controlled_elements_not_supported_are_reported` |

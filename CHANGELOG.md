@@ -438,6 +438,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   E0005. `min` above `max` is E0034, a sweep downwards or with more than 100000 steps is E0206 as in `library-test`, `at`
   behind the last point of a sweep is E0112, a value in `params` outside of `min`/`max` of the parameter is E0033
   ([library/SPEC.md](library/SPEC.md#14-reference-tests), LoHuWiKa#319). (Z)
+- `l_vs_current` of a library part has an effect in a netlist: in a transient the inductance follows the table, in
+  `.ac`, `.loop`, `.noise` and `.pz` it is that at the operating point. `inductance` of the instance is the value at 0 A and scales
+  the table. The tables of a ferrite bead give its impedance in `.ac`, `.loop` and `.noise`. Both were ignored
+  without a message. Results of circuits with these parts change: `generic_inductor_gapped_ferrite` at 1 V has 5.858 A
+  after 50 us, not 5 A. New warnings where a table has no effect: bead tables in a transient and in `.pz`, `l_vs_current`
+  of coupled windings. New in the crates: `Circuit::saturate`, `Circuit::ferrite_bead`, `Linear::notices`,
+  `Linear::pole_zero_notices`, `PartDef::inductor`
+  ([docs/parts/inductors.md](docs/parts/inductors.md), LoHuWiKa#316). (Z)
 - `lohuwika layout`: a `[[group]]` name with `..`, `/`, `\`, `:` or another character that a file name cannot hold is E0705, as
   are two groups whose names differ only in case. Before, `--save-baseline` could replace a `.json` file outside of
   `.lohuwika-layout`. `--save-baseline` and `--compare` with the baseline of another board in the same folder stop with the

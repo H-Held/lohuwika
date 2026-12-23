@@ -28,7 +28,8 @@ const CANCELLED: f64 = 1e-14;
 enum Density {
     /// `white + flicker / f`
     Current { white: f64, flicker: f64 },
-    /// `4 k T Re(Y)` of the [`Admittance`](super::Admittance) of the device.
+    /// `4 k T Re(Y)` of the [`Admittance`](super::Admittance) of the device, or of the resistor
+    /// of a ferrite bead with tables.
     Form,
 }
 
@@ -153,6 +154,9 @@ impl Linear<'_> {
                 _ if matches!(d.small, SmallSignal::Admittance(_)) => {
                     [Some((d.a, d.b, Density::Form)), None]
                 }
+                Kind::R if matches!(d.small, SmallSignal::Bead(_)) => {
+                    [Some((d.a, d.b, Density::Form)), None]
+                }
                 Kind::R => [Some((d.a, d.b, white(thermal / d.v.abs()))), None],
                 Kind::Sw => {
                     let ohms = if on { d.v } else { d.p };
@@ -269,12 +273,15 @@ impl Linear<'_> {
             for s in &sources {
                 let density = match s.density {
                     Density::Current { white, flicker } => white + flicker / hz,
-                    Density::Form => match &self.circuit.devices[devices[s.place]].small {
-                        SmallSignal::Admittance(form) => {
-                            4.0 * BOLTZMANN * setup.kelvin * form(hz).re.max(0.0)
-                        }
-                        _ => 0.0,
-                    },
+                    Density::Form => {
+                        let device = devices[s.place];
+                        let siemens = match &self.circuit.devices[device].small {
+                            SmallSignal::Admittance(form) => form(hz).re.max(0.0),
+                            SmallSignal::Bead(bead) => self.bead_value(device, bead, hz).re,
+                            _ => 0.0,
+                        };
+                        4.0 * BOLTZMANN * setup.kelvin * siemens
+                    }
                 };
                 let ohms = (at(&way, s.to) - at(&way, s.from)).abs();
                 parts[s.place] += density * ohms * ohms;

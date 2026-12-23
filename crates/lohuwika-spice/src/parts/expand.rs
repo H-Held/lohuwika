@@ -16,6 +16,7 @@ use lohuwika_libformat::part::def::{
     BranchDef, BranchMode, BranchQuantity, ElementDef, ElementKind, LimitDef, LimitValue, NodeList,
     NoiseDef, NoiseType, OutputDef, OutputSource, PartDef, RawValue, RegistersDef, I2C_TIMES,
 };
+use lohuwika_libformat::part::InductorInfo;
 use lohuwika_libformat::util::is_choice;
 
 use super::expr::{self, bin, voltage, Current, Scope};
@@ -170,6 +171,35 @@ pub(crate) struct CouplingPlan {
     pub k: f64,
 }
 
+/// `l_vs_current` for one inductor (LoHuWiKa#316).
+#[derive(Debug, Clone)]
+pub(crate) struct CurvePlan {
+    /// Number of the inductor in [`Plan::items`].
+    pub item: usize,
+    /// Amperes and henries.
+    pub points: Vec<(f64, f64)>,
+}
+
+/// Tables of a ferrite bead (LoHuWiKa#316).
+#[derive(Debug, Clone)]
+pub(crate) struct BeadPlan {
+    /// Flattened instance name.
+    pub name: String,
+    /// Numbers of the inductor and of its parallel resistor in [`Plan::items`].
+    pub items: [usize; 2],
+    /// Their values with the default parameters of the part.
+    pub nominal: [f64; 2],
+    pub tables: InductorInfo,
+}
+
+/// Analysis that would need a table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Needs {
+    Transient,
+    SmallSignal,
+    PoleZero,
+}
+
 /// `[registers.i2c]` of one instance (LoHuWiKa#238).
 #[derive(Debug, Clone)]
 pub(crate) struct I2cPlan {
@@ -198,7 +228,11 @@ pub(crate) struct Plan {
     pub registers: Vec<RegisterPlan>,
     pub machines: Vec<MachinePlan>,
     pub couplings: Vec<CouplingPlan>,
+    pub curves: Vec<CurvePlan>,
+    pub beads: Vec<BeadPlan>,
     pub warnings: Vec<PartError>,
+    /// Tables without effect, each a warning in one kind of analysis.
+    pub unused_tables: Vec<(Needs, PartError)>,
 }
 
 /// One instance to expand.
@@ -214,6 +248,12 @@ pub(crate) struct Call<'a> {
     pub switches: Vec<(String, bool)>,
     /// Card or element of the instance.
     pub place: Place,
+}
+
+/// The part has `l_vs_current`.
+fn has_curve(def: &PartDef) -> bool {
+    let info = def.inductor.as_ref();
+    info.is_some_and(|i| !i.l_vs_current.is_empty())
 }
 
 /// Names used in `I()` of `texts`.
@@ -472,6 +512,10 @@ impl<'a> Expander<'a> {
         if let Some(k) = def.coupling {
             self.couple(call, k, &windings);
         }
+        if let Some(info) = &def.inductor {
+            self.saturation(call, info, &windings);
+            self.bead(call, info, &windings, &scope);
+        }
         for s in &model.signals {
             let place = at(def, s.pos);
             let what = format!("signal '{}'", s.name);
@@ -550,6 +594,10 @@ impl<'a> Expander<'a> {
     /// feature is off.
     fn couple(&mut self, call: &Call<'_>, k: f64, windings: &[(&ElementDef, Option<usize>)]) {
         if let [(_, Some(a)), (_, Some(b))] = *windings {
+            if k == 0.0 && has_curve(call.def) {
+                // No coupling: each winding follows its table.
+                return;
+            }
             let windings = [a, b];
             return self.plan.couplings.push(CouplingPlan { windings, k });
         }
@@ -560,6 +608,142 @@ impl<'a> Expander<'a> {
             let warning = PartError::new("", &call.place, text);
             self.plan.warnings.push(warning);
         }
+    }
+
+    /// Warn that `tables` of the instance have no effect in the analysis `needs`.
+    fn unused_table(&mut self, call: &Call<'_>, needs: Needs, tables: &str, why: &str) {
+        let (path, id) = (&call.path, &call.def.id);
+        let has = if tables.contains(" and ") {
+            "have"
+        } else {
+            "has"
+        };
+        let text = format!("{path}: {tables} of part '{id}' {has} no effect: {why}");
+        let warning = PartError::new("", &call.place, text);
+        self.plan.unused_tables.push((needs, warning));
+    }
+
+    /// `l_vs_current` for the inductors of the instance, `windings` as in [`Self::couple`]. The
+    /// value of the element counts at 0 A, the table gives the shape.
+    fn saturation(
+        &mut self,
+        call: &Call<'_>,
+        info: &InductorInfo,
+        windings: &[(&ElementDef, Option<usize>)],
+    ) {
+        let Some(&(_, first)) = info.l_vs_current.first() else {
+            return;
+        };
+        let on: Vec<usize> = windings.iter().filter_map(|(_, item)| *item).collect();
+        let why = match (on.len(), call.def.coupling) {
+            (2, Some(k)) if k != 0.0 => "coupled inductances are constant".to_owned(),
+            (1, _) | (_, Some(_)) => String::new(),
+            // The only inductor is switched off.
+            (0, _) if !windings.is_empty() => return,
+            (n, _) => format!("the model needs one element of type L, it has {n}"),
+        };
+        if !why.is_empty() {
+            for needs in [Needs::Transient, Needs::SmallSignal, Needs::PoleZero] {
+                self.unused_table(call, needs, "l_vs_current", &why);
+            }
+            return;
+        }
+        for item in on {
+            let Some(henries) = self.param_of(item, "l") else {
+                continue;
+            };
+            let points = info.l_vs_current.iter();
+            self.plan.curves.push(CurvePlan {
+                item,
+                points: points.map(|&(i, l)| (i, henries * (l / first))).collect(),
+            });
+        }
+    }
+
+    /// Parameter `key` of an element that is an item already.
+    fn param_of(&self, item: usize, key: &str) -> Option<f64> {
+        match &self.plan.items.get(item)?.kind {
+            ItemKind::Element { params, .. } => params.get(key).copied(),
+            _ => None,
+        }
+    }
+
+    /// Tables of a ferrite bead: for the small-signal analysis with an inductor and one resistor
+    /// parallel to it.
+    fn bead(
+        &mut self,
+        call: &Call<'_>,
+        info: &InductorInfo,
+        windings: &[(&ElementDef, Option<usize>)],
+        scope: &Scope,
+    ) {
+        if info.z_vs_frequency.is_empty() {
+            return;
+        }
+        let tables = if info.z_vs_current.is_empty() {
+            "z_vs_frequency"
+        } else {
+            "z_vs_frequency and z_vs_current"
+        };
+        let why = "a transient has no impedance over frequency, L and R of the model count";
+        self.unused_table(call, Needs::Transient, tables, why);
+        let why = "poles and zeros need constant elements, L and R of the model count";
+        self.unused_table(call, Needs::PoleZero, tables, why);
+        let plan = self.bead_plan(call, info, windings, scope);
+        match plan {
+            Some(plan) => self.plan.beads.push(plan),
+            None => {
+                let why = "the model needs one L and one R parallel to it";
+                self.unused_table(call, Needs::SmallSignal, tables, why);
+            }
+        }
+    }
+
+    fn bead_plan(
+        &self,
+        call: &Call<'_>,
+        info: &InductorInfo,
+        windings: &[(&ElementDef, Option<usize>)],
+        scope: &Scope,
+    ) -> Option<BeadPlan> {
+        let mut on = windings.iter().filter_map(|&(e, item)| Some((e, item?)));
+        let (Some((l, inductor)), None) = (on.next(), on.next()) else {
+            return None;
+        };
+        let ends = |item: usize| {
+            let mut nets = self.plan.items[item].nets.clone();
+            nets.sort();
+            nets
+        };
+        let resistor = |e: &ElementDef| {
+            let name = format!("{}.{}", call.path, e.name.to_ascii_lowercase());
+            let r = matches!(&e.kind, ElementKind::Primitive { letter, .. } if letter == "R");
+            let item = self.plan.items.iter().rposition(|i| r && i.name == name)?;
+            (ends(item) == ends(inductor)).then_some(item)
+        };
+        let elements = call.def.model.elements.iter();
+        let mut parallel = elements.filter_map(|e| Some((e, resistor(e)?)));
+        let (Some((r, resistor)), None) = (parallel.next(), parallel.next()) else {
+            return None;
+        };
+        let default = settings(call.def, &[], &[], &call.place).ok()?;
+        let scope = Scope {
+            params: default.params,
+            ..scope.clone()
+        };
+        let nominal = |e: &ElementDef, key: &str| {
+            let (_, raw) = e.params.iter().find(|(k, _)| k == key)?;
+            match raw {
+                RawValue::Expr(e) => expr::constant(e, &scope).ok(),
+                raw => Given::from_raw("", raw).value.ok(),
+            }
+        };
+        Some(BeadPlan {
+            name: call.path.clone(),
+            items: [inductor, resistor],
+            nominal: [nominal(l, "l")?, nominal(r, "r")?],
+            tables: info.clone(),
+        })
     }
 
     /// `[registers]` of the part.
