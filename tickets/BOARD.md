@@ -59,7 +59,7 @@ counts.
 | 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | blocked | expert | - | dev | 216, 223 |
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 229 | [State machines in the engine](229-state-machines-in-engine/rd.md) | ready | expert | - | dev | 011 (load branches and curves on `dev`) |
+| 229 | [State machines in the engine](229-state-machines-in-engine/rd.md) | in-progress | expert | dennisclaude1 | dev | 011 (load branches and curves on `dev`) |
 | 231 | [AC motors: 3-phase and single-phase induction machine](231-motors-ac-induction/rd.md) | blocked | hard | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 232 | [Stepper motor: signals, detent torque, step loss](232-motor-stepper-signals/rd.md) | blocked | medium | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 233 | [Hobby servo](233-servo-hobby/rd.md) | blocked | hard | - | dev | 229 (state machines on `dev`), 012 (drives on `dev`) |
