@@ -244,7 +244,17 @@ fn parse_csv(path: &str, display: &str, diags: &mut Diagnostics) -> CsvTable {
         let mut values = Vec::with_capacity(cells.len());
         for c in &cells {
             match parse_plain_number(&c.text) {
-                Some(v) => values.push(v),
+                Some(v) if v.is_finite() => values.push(v),
+                Some(_) => {
+                    diags.report(
+                        "E0091",
+                        Loc::new(display, lineno, c.col),
+                        format!("`{}` is too large", c.text),
+                        "numbers above 1.7e308 are not allowed",
+                        c.text.len(),
+                    );
+                    return t;
+                }
                 None => {
                     diags.report(
                         "E0091",

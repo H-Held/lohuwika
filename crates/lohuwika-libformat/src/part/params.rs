@@ -305,7 +305,9 @@ impl PartChecker<'_> {
         } else {
             if let Some(r) = tt.get("relative").filter(|r| r.is_number()) {
                 let rv = r.as_f64().unwrap_or(0.0);
-                if rv < 0.0 || rv >= 1.0 {
+                if !self.finite(tt, "relative", &tw) {
+                    // reported
+                } else if rv < 0.0 || rv >= 1.0 {
                     let loc = self.ctx.at(r);
                     let len = self.ctx.value_len(r);
                     self.ctx.report(
@@ -350,7 +352,7 @@ impl PartChecker<'_> {
                     "remove `sigma` or set distribution = \"normal\"",
                     len,
                 );
-            } else if sv <= 0.0 {
+            } else if self.finite(tt, "sigma", &tw) && sv <= 0.0 {
                 let loc = self.ctx.at(sg);
                 let len = self.ctx.value_len(sg);
                 self.ctx.report(

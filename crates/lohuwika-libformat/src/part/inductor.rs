@@ -354,6 +354,9 @@ impl PartChecker<'_> {
     /// E0033 for a value outside its range; `[0, inf]` or `(0, inf]` per key.
     fn out_of_range(&mut self, t: &Table, key: &str, v: f64, where_: &str) {
         let Some(n) = t.get(key) else { return };
+        if !v.is_finite() {
+            return self.not_finite(n, key, where_);
+        }
         let loc = self.ctx.at(n);
         let len = self.ctx.value_len(n);
         let range = if matches!(

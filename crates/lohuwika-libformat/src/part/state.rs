@@ -139,6 +139,7 @@ impl PartChecker<'_> {
                 ],
                 &[],
             );
+            self.finite(v, "init", &where_);
             if let Some(name) = self.check_lower_name(v, &where_, true) {
                 self.define_value_name(&name, "variable", v);
             }

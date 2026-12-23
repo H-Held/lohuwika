@@ -337,6 +337,20 @@ fn lex_number(s: &str, start: usize, mega: &mut Vec<usize>) -> Res<Token> {
     if i < b.len() && (b[i] == b'_' || b[i].is_ascii_digit()) {
         return err(i, "malformed number");
     }
+    // The suffix counts too: `1e300g` has no finite value.
+    let factor = match suffix.to_ascii_lowercase().as_str() {
+        "k" => 1e3,
+        "meg" => 1e6,
+        "g" => 1e9,
+        "t" => 1e12,
+        _ => 1.0,
+    };
+    if s[start..suffix_start]
+        .parse::<f64>()
+        .is_ok_and(|v| !(v * factor).is_finite())
+    {
+        return err(start, format!("`{}` is too large", &s[start..i]));
+    }
     Ok(Token {
         kind: TokKind::Number,
         text: s[start..i].to_string(),

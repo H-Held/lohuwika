@@ -308,6 +308,10 @@ If a unit is written, it must equal the unit of the field [E0031]. Prefixes
 are applied; units are not converted (a value in `degC` is not converted to
 `K`). A value without unit is taken in the unit of the field.
 
+Every number is finite: `nan`, `inf` and a number above about 1.7e308 (with its
+prefix, as in `"1e308 kV"`) are errors, [E0033] in a field, [E0080] in an
+expression, [E0091] in a data file. Leave a limit out when there is none.
+
 ### 5.3 Units
 
 Units are written exactly as in this list [E0030]. Use `"1"` for

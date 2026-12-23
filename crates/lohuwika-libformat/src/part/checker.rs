@@ -621,7 +621,7 @@ impl<'a> PartChecker<'a> {
         let mut v = Val::default();
         let Some(n) = t.get(key) else { return v };
         if n.is_number() {
-            v.ok = true;
+            v.ok = self.finite(t, key, where_);
             v.num = n.as_f64().unwrap_or(0.0);
             return v;
         }
@@ -722,9 +722,37 @@ impl<'a> PartChecker<'a> {
             );
             return v;
         }
+        if !q.q.value.is_finite() {
+            self.not_finite(n, key, where_);
+            return v;
+        }
         v.ok = true;
         v.num = q.q.value;
         v
+    }
+
+    /// False, with E0033, if the key holds the TOML number `nan`, `inf` or `-inf`.
+    pub(crate) fn finite(&mut self, t: &Table, key: &str, where_: &str) -> bool {
+        match t.get(key) {
+            Some(n) if n.as_f64().is_some_and(|v| !v.is_finite()) => {
+                self.not_finite(n, key, where_);
+                false
+            }
+            _ => true,
+        }
+    }
+
+    /// Reports the value `n` of `key`, which is no finite number.
+    pub(crate) fn not_finite(&mut self, n: &Node, key: &str, where_: &str) {
+        let loc = self.ctx.at(n);
+        let len = self.ctx.value_len(n);
+        self.ctx.report(
+            "E0033",
+            loc,
+            format!("`{key}` in {where_} is not a finite number"),
+            "`nan`, `inf` and numbers above 1.7e308 are not allowed",
+            len,
+        );
     }
 
     /// Records an expression at `offset` bytes into the node's text.
