@@ -5,7 +5,6 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 017 | [Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking](017-motor-generator-mode/rd.md) | in-progress | expert | dennisclaude1 | dev | 014, 016, 235 |
 | 021 | [lohuwika-mcp core: MCP server, KiCad connection, security, version check](021-kicad-mcp-core/rd.md) | ready | expert | - | dev | 020 (done) |
 | 022 | [MCP tools: edit the PCB](022-mcp-pcb-edit/rd.md) | blocked | hard | - | dev | 021 |
 | 023 | [MCP tools: images of schematic sheets and PCB areas](023-mcp-render/rd.md) | blocked | hard | - | dev | 021 |
@@ -23,7 +22,6 @@ counts.
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | blocked | hard | - | dev | 046 (done), 049 |
 | 049 | [PEEC: high-frequency current distribution on the board (R + jωL)](049-peec-hf-current/rd.md) | ready | expert | - | dev | 036 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
-| 066 | [Noise analysis `.noise`](066-noise-analysis/rd.md) | in-progress | expert | dennisclaude1 | dev | 065 (AC solver on `dev`) |
 | 067 | [Pole-zero analysis `.pz`](067-pole-zero/rd.md) | in-progress | expert | dennisclaude1 | dev | 065 (small-signal stamps on `dev`) |
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
@@ -44,7 +42,6 @@ counts.
 | 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | blocked | expert | - | dev | 216, 223 |
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 239 | [Loop gain: phase margin and gain margin (`.loop`)](239-loop-gain/rd.md) | in-progress | hard | dennisclaude1 | dev | 065 (small-signal stamps on `dev`) |
 | 240 | [Autorouter post steps: stitching, zone vias, shield, via pullback](240-autorouter-post-steps/rd.md) | ready | hard | - | dev | none (107 done: `lohuwika route` core on `dev`) |
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
 | 242 | [Read-only KiCad project import: schematic to netlist](242-kicad-project-import/rd.md) | ready | expert | - | dev | none |
@@ -52,8 +49,6 @@ counts.
 | 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
 | 299 | [Bug: `--shoot` writes a wrong source current in the first row](299-shoot-first-row-source-current/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 300 | [Bug: `lohuwika robust` runs a transient for `.ac` and `.dc` netlists](300-robust-ac-dc-netlist/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 301 | [Bug: `.ac` takes the start branch of `time > 0 ? ... : ...` in parts](301-ac-time-start-branch/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
-| 302 | [Bug: `V1 a 0 ac 1 ac 2` adds both values](302-source-two-ac-values/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 303 | [Bug: `import asc` turns `.ac` into a comment](303-import-asc-ac-directive/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 305 | [Bug: peak memory with `--max-ram` varies by 20 MiB, CI fails now and then](305-max-ram-peak-varies/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 306 | [Bug: `lohuwika layout --save-baseline` replaces files elsewhere and the baseline of another board](306-layout-baseline-overwrites/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
@@ -217,6 +212,11 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 013 done 2026-12-23: `lohuwika fit <netlist>`.
 - 173 done 2026-12-23: `--shoot auto --steady <probe>`.
 - 304 done 2026-12-23: 5 bug tickets, 306 to 310; shared helpers in `lohuwika-layout`.
+- 239 done 2026-12-23: `.loop <probe>`.
+- 066 done 2026-12-23: `.noise`.
+- 301 done 2026-12-23: `.ac` uses the running equations of a part.
+- 302 done 2026-12-23: the last `ac` value of a source counts.
+- 017 done 2026-12-23: DC motor as generator, `generic_motor_bldc_3ph`, `generic_motor_hub_bldc`.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).

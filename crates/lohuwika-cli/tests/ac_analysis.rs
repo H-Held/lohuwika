@@ -316,6 +316,48 @@ fn sweeps_and_source_values() {
     }
 }
 
+/// LoHuWiKa#302: the last of two `ac` values counts, as with `dc 1 dc 2`.
+#[test]
+fn t302_c1_the_last_ac_value_counts() {
+    for (source, volts) in [
+        ("ac 1 ac 2", Complex::from(2.0)),
+        ("ac 2 ac", Complex::ONE),
+        ("ac 1 90 ac 2 180", Complex::new(-2.0, 0.0)),
+        // The phase of the first value does not stay.
+        ("ac 1 90 dc 1 ac 3 dc 2", Complex::from(3.0)),
+        ("ac 1 sin(0 1 1k) ac 4 90", Complex::new(0.0, 4.0)),
+    ] {
+        for (element, resistor, scale) in [("V1 a 0", "1k", 1.0), ("I1 0 a", "2", 2.0)] {
+            let text = format!("t\n{element} {source}\nR1 a 0 {resistor}\n.ac lin 1 1 1\n");
+            let (t, r) = table(&text, &["--ac-format", "ri"]);
+            let got = (t.complex(1.0, "a"), r.err.as_str());
+            assert_eq!(got, (volts * scale, ""), "{element} {source}");
+        }
+    }
+    // Two sources still add up.
+    let text = "t\nV1 a b ac 1\nV2 b 0 ac 2\nR1 a 0 1k\n.ac lin 1 1 1\n";
+    let (t, _) = table(text, &["--ac-format", "ri"]);
+    assert_eq!(t.complex(1.0, "a"), Complex::from(3.0));
+}
+
+#[test]
+fn t302_c2_wrong_second_ac_value() {
+    let bad = |source: &str, message: &str| {
+        let text = format!("t\nV1 a 0 {source}\nR1 a 0 1k\n.ac lin 1 1 1\n");
+        refused(&text, &[], 1, message);
+    };
+    bad("ac 1 ac x", "t.cir:2: error: v1: invalid number 'x'");
+    bad(
+        "ac 1 ac 1e999",
+        "t.cir:2: error: v1: invalid number '1e999'",
+    );
+    // The last value is 0: nothing drives the circuit.
+    bad(
+        "ac 1 ac 0",
+        "t.cir:4: error E1160: .ac: no source with ac magnitude",
+    );
+}
+
 #[test]
 fn malformed_lines() {
     let ac = |line: &str, message: &str| {
@@ -692,4 +734,125 @@ fn band_pass_as_calculated() {
             );
         }
     }
+}
+
+/// Library parts with `time > 0 ? <law> : <start value>` (LoHuWiKa#301).
+const MOTOR: &str = "t\nV1 a 0 dc 12 ac 1\nX1 a 0 generic_motor_dc\n";
+
+/// `1 / (j 2 pi f)`.
+fn integrated(z: Complex, hz: f64) -> Complex {
+    z / Complex::new(0.0, 2.0 * PI * hz)
+}
+
+#[test]
+fn t301_c1_the_angle_of_the_motor_follows_the_speed() {
+    let text = format!("{MOTOR}.ac lin 3 1 3\n");
+    let save = ["--save", "s(x1.speed),s(x1.angle)"];
+    let (t, _) = table(&text, &[&save[..], &["--ac-format", "ri"]].concat());
+    for hz in [1.0, 2.0, 3.0] {
+        let want = integrated(t.complex(hz, "s(x1.speed)"), hz);
+        let error = (t.complex(hz, "s(x1.angle)") - want).abs() / want.abs();
+        assert!(error < 1e-9, "{hz} Hz: {error}");
+    }
+    let (t, _) = table(&text, &save);
+    assert!((t.at(1.0, "mag_db(s(x1.angle))") - 19.867).abs() < 1e-3);
+    assert!((t.at(1.0, "phase_deg(s(x1.angle))") + 141.04).abs() < 1e-2);
+}
+
+#[test]
+fn t301_c2_state_of_charge() {
+    for part in ["generic_battery_li_nmc", "generic_battery_li_lfp"] {
+        let battery = format!("t\nX1 p 0 {part} soc_init=0.5 capacity_ah=2\n");
+        for hz in [1e-4, 1e-3] {
+            let text = format!("{battery}I1 p 0 dc 0 ac 1\n.ac lin 1 {hz} {hz}\n");
+            let (t, _) = table(&text, &["--ac-format", "ri", "--save", "v(p),s(x1.soc)"]);
+            // 1 A out of 2 Ah, without losses.
+            let want = -integrated(Complex::ONE, hz) * (1.0 / 7200.0);
+            let error = (t.complex(hz, "s(x1.soc)") - want).abs() / want.abs();
+            assert!(error < 1e-6, "{part} {hz} Hz: {error}");
+        }
+    }
+    let battery = "t\nX1 p 0 generic_battery_li_nmc soc_init=0.5\nI1 p 0 ";
+    let text = format!("{battery}dc 0 ac 1\n.ac lin 1 0.1m 0.1m\n");
+    let (t, _) = table(&text, &["--ac-format", "ri", "--save", "v(p),s(x1.soc)"]);
+    let ohms = t.complex(1e-4, "p").abs();
+    near(ohms, 0.1695, 5e-3);
+    // A transient: the open-circuit voltage is a curve, and the pack discharges itself.
+    let r = run(
+        &format!("{battery}sin(0 0.05 0.1m)\n.tran 20 40k 30k 20\n.meas tran swing pp v(p)\n"),
+        &["--record", "none"],
+    );
+    assert_eq!(r.code, 0, "{}", r.err);
+    near(meas_value(&r.err, "swing") / 0.1, ohms, 2e-2);
+}
+
+/// inertia dw/dt = torque - k_e i - friction w, with the default values of the part.
+#[test]
+fn t301_the_rotor_of_the_wind_turbine_moves() {
+    let (t, _) = table(
+        "t\nX1 a 0 generic_wind_turbine speed_start=20\nV1 b 0 dc 12 ac 1\nR1 b a 0.1\n\
+         .ac lin 1 0.1 0.1\n",
+        &["--ac-format", "ri"],
+    );
+    let [speed, torque, amps] = ["s(x1.speed_rotor)", "s(x1.torque_wind)", "i(x1.lgen)"]
+        .map(|signal| t.complex(0.1, signal));
+    let want = integrated((torque - amps * 0.3 - speed * 0.01) * 0.5, 0.1);
+    assert!((speed - want).abs() < 1e-9 * want.abs(), "{speed:?}");
+    near(speed.abs(), 0.216, 1e-2);
+}
+
+/// The operating point keeps the start values, with and without `.ac`.
+#[test]
+fn t301_c3_operating_point_holds_the_start_values() {
+    let op = |text: &str| {
+        let r = run(text, &[]);
+        assert_eq!(r.code, 0, "{}", r.err);
+        r.out
+    };
+    let alone = op(&format!("{MOTOR}.op\n"));
+    let value = |csv: &str, name: &str| -> f64 {
+        let line = csv.lines().find(|l| l.starts_with(&format!("{name},")));
+        let value = line.and_then(|l| l.split(',').nth(1));
+        value.expect("row").parse().expect("number")
+    };
+    assert_eq!(value(&alone, "s(x1.angle)"), 0.0);
+    assert!(value(&alone, "s(x1.speed)") > 1.0);
+    let mut s = Scratch::new();
+    let file = s.write("op.csv", "");
+    op_out(&format!("{MOTOR}.ac lin 1 1 1\n"), &file, &alone);
+    // Another supply is another operating point: the comparison finds it.
+    let other = op(&format!("{MOTOR}.op\n").replace("dc 12", "dc 12.001"));
+    assert_ne!(other, alone);
+}
+
+/// `--op-out` of `text` has exactly the content `want`.
+fn op_out(text: &str, file: &str, want: &str) {
+    let r = run(text, &["--op-out", file]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert_eq!(std::fs::read_to_string(file).expect("file"), want);
+}
+
+/// `time` is just after 0: a ramp is still at its start, and it has no slope of its own.
+#[test]
+fn t301_other_uses_of_time() {
+    for (expression, want) in [
+        ("v(in)*(2+time*1k)", 2.0),
+        ("v(in)*uramp(time-1m)", 0.0),
+        ("v(in)*(time<1m ? 3 : 4)", 3.0),
+        ("v(in)*(time>0 ? 5 : 6)", 5.0),
+        ("v(in)+time", 1.0),
+    ] {
+        let text = format!("t\nV1 in 0 dc 1 ac 1\nB1 out 0 v={expression}\n.ac lin 1 1 1\n");
+        let (t, _) = table(&text, &["--ac-format", "ri"]);
+        let got = t.complex(1.0, "out");
+        assert_eq!(got, Complex::from(want), "{expression}");
+    }
+}
+
+/// Only the start branch fixes the node: no solution while the circuit runs, and no silent value.
+#[test]
+fn t301_a_law_without_a_solution_is_e1162() {
+    let text = "t\nV1 in 0 ac 1\nR1 in 0 1k\nB1 x 0 v=time>0 ? v(x) : 1\n.ac lin 1 1 1\n";
+    let message = "t.cir: error E1162: .ac: singular matrix at 1 Hz";
+    refused(text, &[], 1, message);
 }

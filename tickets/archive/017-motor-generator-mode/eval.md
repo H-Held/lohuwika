@@ -2,7 +2,7 @@
 
 ## Setup
 
-Windows GNU: linker as in [TESTING.md](../../docs/TESTING.md). New
+Windows GNU: linker as in [TESTING.md](../../../docs/TESTING.md). New
 `CARGO_TARGET_DIR`. Reference values by
 `crates/lohuwika-cli/tests/data/generator/reference.py` into `reference.json`
 (force balance, coast-down, open-circuit voltages).

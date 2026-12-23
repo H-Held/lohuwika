@@ -256,3 +256,8 @@
 | 013 | Fit unknown part parameters to measurements (`lohuwika fit`) | done | 2026-12-23 | dev | [SUMMARY](013-parameter-fit/SUMMARY.md) |
 | 173 | Shooting with detected period (`--shoot auto`) | done | 2026-12-23 | dev | [SUMMARY](173-shooting-auto-period/SUMMARY.md) |
 | 304 | Cleanup after 279 to 101 | done | 2026-12-23 | dev | [SUMMARY](304-cleanup/SUMMARY.md) |
+| 239 | Loop gain: phase margin and gain margin (`.loop`) | done | 2026-12-23 | dev | [SUMMARY](239-loop-gain/SUMMARY.md) |
+| 066 | Noise analysis `.noise` | done | 2026-12-23 | dev | [SUMMARY](066-noise-analysis/SUMMARY.md) |
+| 301 | Bug: `.ac` takes the start branch of `time > 0 ? ... : ...` in parts | done | 2026-12-23 | dev | [SUMMARY](301-ac-time-start-branch/SUMMARY.md) |
+| 302 | Bug: `V1 a 0 ac 1 ac 2` adds both values | done | 2026-12-23 | dev | [SUMMARY](302-source-two-ac-values/SUMMARY.md) |
+| 017 | Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking | done | 2026-12-23 | dev | [SUMMARY](017-motor-generator-mode/SUMMARY.md) |

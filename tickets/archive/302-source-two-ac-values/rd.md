@@ -1,10 +1,10 @@
 # 302 - Bug: `V1 a 0 ac 1 ac 2` adds both values
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/302-source-two-ac-values
 - Merge into: dev
