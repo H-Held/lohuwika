@@ -278,3 +278,4 @@
 | 317 | Bug: `lohuwika test` ignores `.step` and says PASS | done | 2026-12-23 | dev | [SUMMARY](317-project-test-ignores-step/SUMMARY.md) |
 | 318 | Bug: a `[[limits]]` value that is NaN never violates the limit | done | 2026-12-23 | dev | [SUMMARY](318-limit-value-nan/SUMMARY.md) |
 | 319 | Bug: `[[tests]]` of parts accept wrong units, an empty `expect` and tests that can only fail | done | 2026-12-23 | dev | [SUMMARY](319-library-test-checks/SUMMARY.md) |
+| 320 | Bug: `lohuwika mech modal --png-dir` can replace its config and its JSON | done | 2026-12-23 | dev | [SUMMARY](320-mech-modal-overwrites/SUMMARY.md) |
