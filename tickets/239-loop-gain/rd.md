@@ -1,6 +1,6 @@
 # 239 - Loop gain: phase margin and gain margin (`.loop`)
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (Middlebrook method on the AC solver)
 - Task: none
 - Requested by: Henry
