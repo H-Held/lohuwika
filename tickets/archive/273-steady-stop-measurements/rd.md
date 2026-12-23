@@ -1,10 +1,10 @@
 # 273 - `--steady-stop`: measurements after the early end are invented, `.check` passes
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: cleanup 264
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/273-steady-stop-measurements
 - Merge into: dev
