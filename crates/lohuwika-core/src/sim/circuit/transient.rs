@@ -2108,6 +2108,8 @@ pub(crate) struct Counts {
     pub(super) accepted: u32,
     pub(super) rejected: u32,
     pub(super) newton_iterations: u32,
+    /// With a period cache (LoHuWiKa#031).
+    pub(super) cache: Option<crate::period_cache::PeriodCacheCounts>,
 }
 
 impl Counts {
@@ -2116,6 +2118,7 @@ impl Counts {
             accepted: result.accepted,
             rejected: result.rejected,
             newton_iterations,
+            cache: None,
         }
     }
 }

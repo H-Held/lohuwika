@@ -3,6 +3,7 @@
 //! Solver settings and device parameter structs (`sim/circuit.hpp`).
 
 use crate::pattern::PatternSettings;
+use crate::period_cache::PeriodCacheSettings;
 use crate::sim::linear_solver::LinearBackend;
 
 /// Numerical integration scheme.
@@ -109,6 +110,12 @@ pub struct Settings {
     /// `stop_after` the run can end early. Not for [`Transient`](super::Transient) and
     /// [`Circuit::run_rows`](super::Circuit::run_rows).
     pub pattern: Option<PatternSettings>,
+    /// Repeat periods of a settled `pattern` instead of simulating them (LoHuWiKa#031). The result
+    /// is approximate; what was done is in
+    /// [`SimResult::period_cache`](super::SimResult::period_cache). Only on the compiled solver,
+    /// else every period is simulated. Not for [`Transient`](super::Transient) and
+    /// [`Circuit::run_rows`](super::Circuit::run_rows).
+    pub period_cache: Option<PeriodCacheSettings>,
     /// Start in the periodic steady state (LoHuWiKa#030) instead of the operating point; it is
     /// in [`SimResult::shoot`](super::SimResult::shoot). The run is on the general solver in
     /// normal mode with at least 50 steps per period. Not for [`Transient`](super::Transient).
@@ -163,6 +170,7 @@ impl Settings {
             // Not part of the key: where the rows are kept does not change them (LoHuWiKa#194).
             max_ram: _,
             pattern,
+            period_cache,
             shoot,
             // Not part of the key: every number of threads gives the same bits (LoHuWiKa#200).
             copies: _,
@@ -183,6 +191,10 @@ impl Settings {
             Some(p) if p.stop_after.is_some() => format!("pattern = {p:?}\n"),
             _ => String::new(),
         };
+        let period_cache = match (period_cache, self.pattern.as_ref()) {
+            (Some(c), Some(p)) => format!("period_cache = {c:?} {p:?}\n"),
+            _ => String::new(),
+        };
         let shoot = match shoot {
             Some(s) => format!("shoot = {s:?}\n"),
             None => String::new(),
@@ -197,7 +209,7 @@ impl Settings {
              newton_cut = {newton_cut:?}\npredict_guess = {predict_guess}\n\
              lte_chgtol = {lte_chgtol:?}\nlte_chgtol_cmax = {lte_chgtol_cmax:?}\n\
              steplog = {steplog:?}\nmax_steps = {max_steps:?}\ncompiled = {compiled}\n\
-             fast = {fast:?}\n{pattern}{shoot}"
+             fast = {fast:?}\n{pattern}{period_cache}{shoot}"
         )
     }
 }
@@ -230,6 +242,7 @@ impl Default for Settings {
             threads: 0,
             max_ram: None,
             pattern: None,
+            period_cache: None,
             shoot: None,
             copies: None,
             plans: None,

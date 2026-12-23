@@ -41,6 +41,7 @@ mod op_cmd;
 mod outputs;
 mod parts_cmd;
 mod pdf_report;
+mod period_cmd;
 mod power_cmd;
 mod progress;
 mod ram;
@@ -64,6 +65,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use lohuwika_core::pattern::PatternSettings;
+use lohuwika_core::period_cache::PeriodCacheSettings;
 use lohuwika_core::sim::circuit::table::OUT_OF_ROOM;
 use lohuwika_core::sim::circuit::{ShootSettings, Table};
 use lohuwika_spice::import::{build_simulation, ImportOptions};
@@ -201,6 +203,14 @@ Options of run:
   --steady-stop         end the run when settled
   --steady-extra-cycles <n>
                         with --steady-stop: n more cycles first (default: 0)
+  --period-cache        with --steady: simulate only a share of the periods after the
+                        circuit has settled and replay the others; approximate, within the
+                        tolerances of --steady; the first line of the CSV is then a comment
+                        (docs/api/period-cache.md)
+  --cache-q <1|3|10>    with --period-cache: replay when the circuit is within q tenths of
+                        the tolerance of its steady state (default: 1)
+  --cache-guard <x>     with --period-cache: share of the periods that is still simulated
+                        and checks the replayed ones, 0 < x <= 1 (default: 0.05)
   --shoot <seconds|auto>
                         start in the periodic steady state with this period, without a
                         simulation of the start-up; time starts at 0, and the first line of
@@ -647,6 +657,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut report_signals = Vec::new();
     let mut steady = steady_cmd::Steady::default();
     let mut shoot = shoot_cmd::Shoot::default();
+    let mut periods = period_cmd::PeriodCache::default();
     let mut progress = progress::Options::default();
     let mut k = 0;
     while k < args.len() {
@@ -895,6 +906,11 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 Ok(()) => k += 1,
                 Err(wrong) => return wrong.print(err),
             }
+        } else if let Some(taken) = periods.option(a, args.get(k + 1), err) {
+            match taken {
+                Ok(value) => k += usize::from(value),
+                Err(code) => return code,
+            }
         } else if let Some(taken) = progress.option(a, args.get(k + 1), err) {
             match taken {
                 Ok(value) => k += usize::from(value),
@@ -915,6 +931,18 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let pattern = match steady.settings() {
         Ok(s) => s,
         Err(wrong) => return wrong.print(err),
+    };
+    let stops = pattern.as_ref().is_some_and(|p| p.stop_after.is_some());
+    let other = [
+        (stops, "--steady-stop"),
+        (shoot.given(), "--shoot"),
+        // The file has no place for the comment line.
+        (format == Format::Binary, "--format bin"),
+        (!opt.adaptive, "--fixed-step"),
+    ];
+    let period_cache = match periods.settings(steady.given(), &other, err) {
+        Ok(s) => s,
+        Err(code) => return code,
     };
     let shooting = match shoot.settings() {
         Ok(s) => s,
@@ -1198,6 +1226,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 strict,
                 fft_out,
                 steady: pattern,
+                period_cache,
                 shoot: shooting,
                 jobs,
                 shoot_auto: shoot.auto(),
@@ -1359,6 +1388,8 @@ struct Written {
     fft_out: String,
     /// `--steady` and its options (LoHuWiKa#018).
     steady: Option<PatternSettings>,
+    /// `--period-cache` and its options (LoHuWiKa#031).
+    period_cache: Option<PeriodCacheSettings>,
     /// `--shoot` and its options (LoHuWiKa#030).
     shoot: Option<ShootSettings>,
     /// `--jobs`, for `--shoot` (LoHuWiKa#200).
@@ -1535,6 +1566,8 @@ fn simulate(
     }
     simulation.settings.max_steps = max_steps;
     simulation.settings.pattern.clone_from(&written.steady);
+    let period_cache = &mut simulation.settings.period_cache;
+    period_cache.clone_from(&written.period_cache);
     simulation.settings.shoot.clone_from(&written.shoot);
     if let Some(p) = &mut progress {
         let stop = simulation.transient.then_some(simulation.settings.stop);
@@ -2033,6 +2066,8 @@ fn simulate(
         p.finished(&result);
     }
     steady_cmd::print(result.pattern.as_deref(), steady.as_ref(), err);
+    let replayed = result.period_cache.as_deref();
+    period_cmd::print(replayed, result.pattern.as_deref(), err);
     let (outcomes, violations) = match seen {
         Some((outcomes, violations)) => (Some(outcomes), violations),
         None => {
@@ -2049,7 +2084,9 @@ fn simulate(
     let table = table.unwrap_or_else(|| Table::from_samples(&simulation.shown(&result)));
     let mut options = written.output.clone();
     let found = result.shoot.as_deref();
-    options.comment = found.map(|f| shoot_cmd::comment(f, probe.as_deref()));
+    options.comment = found
+        .map(|f| shoot_cmd::comment(f, probe.as_deref()))
+        .or_else(|| period_cmd::comment(result.period_cache.as_deref()));
     if let Some(c) = chosen {
         options.window = c.window;
         options.save = table.kept().is_none().then_some(c.shown);
