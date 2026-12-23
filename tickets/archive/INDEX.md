@@ -176,3 +176,4 @@
 | 255 | Many runs: a result keeps its memory after its place is free | done | 2026-12-23 | dev | [SUMMARY](255-result-memory-after-writing/SUMMARY.md) |
 | 256 | Cache hit with `--save` gives wrong ratings and curves | done | 2026-12-23 | dev | [SUMMARY](256-cache-hit-ratings-columns/SUMMARY.md) |
 | 257 | Cache deletes files that are not its own | done | 2026-12-23 | dev | [SUMMARY](257-cache-own-files/SUMMARY.md) |
+| 018 | Steady-state and recurring-pattern detection | done | 2026-12-23 | dev | [SUMMARY](018-steady-state-detection/SUMMARY.md) |

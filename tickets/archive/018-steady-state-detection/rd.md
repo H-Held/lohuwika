@@ -1,10 +1,10 @@
 # 018 - Steady-state and recurring-pattern detection
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (observer hook in the transient loop, robust edge and period detection, no change of results)
 - Task: ENG-12
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/018-steady-state-detection
 - Merge into: dev

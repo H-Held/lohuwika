@@ -2,7 +2,7 @@
 
 ## Setup
 
-Windows GNU: linker as in [TESTING.md](../../docs/TESTING.md). New
+Windows GNU: linker as in [TESTING.md](../../../docs/TESTING.md). New
 `CARGO_TARGET_DIR`. Circuits in `crates/lohuwika-cli/tests/data/steady/`:
 `buck.cir` (buck converter, 100 kHz, settles after about 1 ms), `astable.cir`
 (multivibrator, about 1 kHz), `pwm_rc.cir` (PWM through RC), `dc.cir` (resistor divider),
