@@ -297,6 +297,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `library.toml`, no longer shows its whole path ([docs/api/report.md](docs/api/report.md), LoHuWiKa#259). (Z)
 - Expressions of part files: nested `round`, `asin`, `acos` and `atan2` no longer take a time that doubles with
   each level; `round` nested 20 times took 18 s (LoHuWiKa#261). (Z)
+- `.dc param`: the bounds of `.check` use the parameter value of the netlist, not the last one of the sweep;
+  a source and a parameter with the same name can be swept together, column `param(<name>)`
+  ([docs/api/dc-sweep.md](docs/api/dc-sweep.md), LoHuWiKa#262). (Z)
 - Limits of library parts: a limit of 0 has a tolerance for the leakage of the solver; a curve with
   `extrapolation = "error"` in a branch of `c ? a : b` counts only while the branch is used; `.dc` reports a
   curve used outside of its data with E1470 ([docs/api/ratings.md](docs/api/ratings.md), LoHuWiKa#260). (Z)

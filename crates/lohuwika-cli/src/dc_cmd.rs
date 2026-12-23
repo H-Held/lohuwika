@@ -129,8 +129,8 @@ impl Solved {
 
 /// The point as `v1 = 5`, with two axes `v1 = 5, rv = 1000`.
 fn place_of(dc: &DcSweep, point: &[f64]) -> String {
-    let one = |(a, v): (&DcAxis, &f64)| format!("{} = {}", a.name, text_of(&[*v]));
-    let all: Vec<String> = dc.axes.iter().zip(point).map(one).collect();
+    let one = |(name, v): (String, &f64)| format!("{name} = {}", text_of(&[*v]));
+    let all: Vec<String> = dc.columns().into_iter().zip(point).map(one).collect();
     all.join(", ")
 }
 
@@ -232,7 +232,8 @@ fn write_rows(
     kept: &Kept,
     out: &mut dyn Write,
 ) -> std::io::Result<()> {
-    let names = dc.axes.iter().map(|a| a.name.as_str());
+    let names = dc.columns();
+    let names = names.iter().map(String::as_str);
     let head = kept.head.iter().skip(1).map(String::as_str);
     let head: Vec<&str> = names.chain(head).collect();
     writeln!(out, "{}", head.join(","))?;
@@ -275,6 +276,9 @@ pub(crate) fn run(
             return RunOutcome::error(&code, text);
         }
     };
+    // The bounds of `.check` as in the netlist: the sweep of a parameter builds the simulation
+    // again (LoHuWiKa#262).
+    let measures = simulation.measures.clone();
     let done = solve(run, simulation, dc, err);
     if done.failed.is_some() && done.points.is_empty() {
         return done
@@ -311,7 +315,7 @@ pub(crate) fn run(
     if done.points.first() > done.points.last() {
         result.samples.reverse();
     }
-    let (code, mut outcomes) = measure_cmd::report(&simulation.measures, &result, err);
+    let (code, mut outcomes) = measure_cmd::report(&measures, &result, err);
     for o in &mut outcomes {
         // The place is no time.
         o.time = None;

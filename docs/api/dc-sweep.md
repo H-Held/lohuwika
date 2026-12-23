@@ -43,6 +43,7 @@ half | 5     | V    | -   | -   | -
 
 - One column per swept value (`v1`, `rv`, `temp`), then the columns of the
   [transient CSV](transient.md): node voltages, currents of voltage sources and inductors.
+  A parameter with the same name as the other swept value has the column `param(<name>)`.
 - `--save`, `.save`, `.probe`, `--record checks`, `--record none` and `-o` work as for a transient.
   `--format bin` and `--thin` do not.
 - Ratings and part limits are not checked, with one exception: a curve with `extrapolation = "error"` that
@@ -62,7 +63,7 @@ half | 5     | V    | -   | -   | -
 ## `.meas dc`
 
 `.meas dc <name> <function> ...`, limits with [`.check`](measurements.md#check). Only with one
-source.
+source. A bound with a parameter (`max={rv/1000}`) uses its value in the netlist, also when `.dc` sweeps it.
 
 | Function | Value |
 |---|---|
