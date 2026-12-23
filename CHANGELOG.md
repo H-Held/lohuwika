@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Library part `generic_power_supply_lab`: laboratory supply with voltage, current limit and enable as drives,
+  slew rate, optional sink current and the signals `mode`, `v_out`, `i_out`, `p_out`, `v_set_eff`,
+  `i_limit_eff` ([docs/parts/lab-supply.md](docs/parts/lab-supply.md), LoHuWiKa#235). (Y)
 - Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
   `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
   (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`

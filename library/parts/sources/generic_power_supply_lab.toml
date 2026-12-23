@@ -1,0 +1,300 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_power_supply_lab"
+name = "Laboratory power supply with current limit"
+version = "0.1.0"
+category = "power/lab_supply"
+description = """
+Adjustable laboratory supply: constant voltage `v_set` behind `r_out` as long as
+the load takes less than `i_limit`, constant current `i_limit` below that load
+resistance (crossover at v_set / i_limit). The three settings are drives, so a
+netlist can change them during a run with `.stim`.
+The output voltage follows `v_set` with `slew_rate`. The supply only delivers
+current; it takes back at most `sink_current` (0 by default, then only the load
+discharges `c_out`). With `enable` below 0.5 the output is open (1 GOhm) and the
+set voltage goes to 0, so the next start is a ramp from 0 V.
+`c_out` is a capacitor across the terminals: it is not behind the current limit,
+a short circuit discharges it first. The current limit is soft: within a few
+`cc_knee` of the limit both modes act together.
+Not modelled: dynamics and stability of a real regulator, remote sense, ripple,
+overvoltage and thermal protection."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["supply", "lab", "current-limit", "source"]
+
+[part.source]
+kind = "textbook"
+title = "Voltage source with output resistance and current limit (CV/CC characteristic)"
+
+[[pins]]
+name = "p"
+role = "power"
+description = "Positive output"
+reference = "n"
+
+[[pins]]
+name = "n"
+role = "ground"
+description = "Negative output"
+
+[[parameters]]
+name = "r_out"
+type = "real"
+unit = "Ohm"
+default = "5 mOhm"
+min = "1 mOhm"
+max = "10 Ohm"
+description = "Output resistance in constant voltage mode"
+
+[[parameters]]
+name = "c_out"
+type = "real"
+unit = "F"
+default = "10 uF"
+min = "1 nF"
+max = "10 mF"
+description = "Capacitor across the output"
+
+[[parameters]]
+name = "slew_rate"
+type = "real"
+unit = "V/s"
+default = "10 kV/s"
+min = "1 V/s"
+max = "10 MV/s"
+description = "Largest rate of change of the set voltage (10 kV/s = 10 V/ms)"
+
+[[parameters]]
+name = "sink_current"
+type = "real"
+unit = "A"
+default = "0 A"
+min = "0 A"
+max = "10 A"
+description = "Largest current the supply takes back"
+
+[[parameters]]
+name = "cc_knee"
+type = "real"
+unit = "1"
+default = 0.01
+min = 0.001
+max = 0.1
+description = "Width of the soft current limit as a fraction of i_limit"
+
+[[drives]]
+name = "v_set"
+unit = "V"
+default = 12
+min = 0
+max = 60
+description = "Set voltage"
+
+[[drives]]
+name = "i_limit"
+unit = "A"
+default = 1
+min = 0
+max = 10
+description = "Current limit"
+
+[[drives]]
+name = "enable"
+unit = "1"
+default = 1
+min = 0
+max = 1
+description = "Output on from 0.5 upwards"
+
+[model]
+kind = "subcircuit"
+
+# Slew limit: tau dv/dt = target - v with |target - v| limited to 10 mV = slew_rate * tau. The last
+# 10 mV are an exponential with this time constant.
+[[model.signals]]
+name = "v_set_eff"
+expr = "v_set_eff + limit((enable >= 0.5 ? v_set : 0) - v_set_eff, -0.01, 0.01)"
+tau = "{0.01 / slew_rate}"
+unit = "V"
+description = "Set voltage after the slew limit"
+
+[[model.signals]]
+name = "i_limit_eff"
+expr = "enable >= 0.5 ? i_limit : 0"
+unit = "A"
+description = "Current limit, 0 while the output is off"
+
+[[model.signals]]
+name = "i_wanted"
+expr = "(v_set_eff - V(p, n)) / r_out"
+unit = "A"
+description = "Current of the voltage source behind r_out without a limit"
+
+# Smallest of i_wanted and i_limit with a rounded corner: at i_wanted = i_limit the current is
+# i_limit * (1 - cc_knee * ln(2)). It never exceeds i_limit.
+[[model.signals]]
+name = "i_regulated"
+expr = "min(i_wanted, i_limit) - max(cc_knee * i_limit, 1e-6) * ln(1 + exp(-abs(i_wanted - i_limit) / max(cc_knee * i_limit, 1e-6)))"
+unit = "A"
+description = "Current with the soft limit"
+
+[[model.signals]]
+name = "v_out"
+expr = "V(p, n)"
+unit = "V"
+description = "Output voltage"
+
+[[model.signals]]
+name = "i_out"
+expr = "-I(p)"
+unit = "A"
+description = "Output current, positive when the supply delivers, with the current of c_out"
+
+[[model.signals]]
+name = "p_out"
+expr = "v_out * i_out"
+unit = "W"
+description = "Delivered power"
+
+[[model.signals]]
+name = "mode"
+expr = "enable < 0.5 ? 0 : (i_wanted > i_limit ? 2 : 1)"
+unit = "1"
+description = "0 off, 1 constant voltage, 2 constant current; 1 also while the supply sinks"
+
+# V(p, n) / 1e9 is the current of Ropen: both together take at most sink_current.
+[[model.elements]]
+name = "Bout"
+type = "B"
+nodes = ["n", "p"]
+source = "current"
+expr = "enable >= 0.5 ? max(i_regulated, min(V(p, n) / 1e9 - sink_current, 0)) : 0"
+
+[[model.elements]]
+name = "Ropen"
+type = "R"
+nodes = ["p", "n"]
+params = { r = "1 GOhm" }
+
+[[model.elements]]
+name = "Cout"
+type = "C"
+nodes = ["p", "n"]
+params = { c = "{c_out}" }
+
+[[tests]]
+name = "constant_voltage"
+description = "12 V behind 5 mOhm with 100 Ohm: 12 V * 100 / 100.005"
+analysis = "op"
+
+[[tests.elements]]
+name = "Rload"
+type = "R"
+nodes = ["p", "n"]
+params = { r = "100 Ohm" }
+
+[[tests.stimulus]]
+name = "vg"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(p, n)"
+value = "11.9994 V"
+rel_tol = 0.001
+
+[[tests.expect]]
+probe = "I(p)"
+value = "-119.994 mA"
+rel_tol = 0.001
+
+[[tests]]
+name = "constant_current"
+description = "5 Ohm is below 12 V / 1 A: the current limit counts, 1 A * 5 Ohm"
+analysis = "op"
+
+[[tests.elements]]
+name = "Rload"
+type = "R"
+nodes = ["p", "n"]
+params = { r = "5 Ohm" }
+
+[[tests.stimulus]]
+name = "vg"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(p, n)"
+value = "5 V"
+rel_tol = 0.02
+
+[[tests.expect]]
+probe = "I(p)"
+min = "-1.02 A"
+max = "-0.98 A"
+
+[[tests]]
+name = "output_off"
+description = "enable 0: 1 GOhm at 5 V, 5 nA into the part"
+analysis = "op"
+stim = { enable = "constant 0" }
+
+[[tests.stimulus]]
+name = "vg"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "vext"
+nodes = ["p", "n"]
+source = "voltage"
+waveform = "dc"
+value = "5 V"
+
+[[tests.expect]]
+probe = "I(p)"
+value = "5 nA"
+rel_tol = 0.01
+
+[[tests]]
+name = "ramp_after_a_step"
+description = "10 V at 10 V/ms: half of it 0.5 ms after the step"
+analysis = "tran"
+stop = "3 ms"
+step = "20 us"
+stim = { v_set = "steps 0:0 1m:10" }
+
+[[tests.elements]]
+name = "Rload"
+type = "R"
+nodes = ["p", "n"]
+params = { r = "100 Ohm" }
+
+[[tests.stimulus]]
+name = "vg"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(p, n)"
+value = "5 V"
+at = "1.5 ms"
+rel_tol = 0.01
+
+[[tests.expect]]
+probe = "V(p, n)"
+value = "10 V"
+at = "2.5 ms"
+rel_tol = 0.001
