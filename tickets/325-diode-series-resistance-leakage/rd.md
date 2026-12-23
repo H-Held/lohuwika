@@ -1,10 +1,10 @@
 # 325 - Bug: silent wrong voltage behind diodes with a small `rs`; fixed steps stop there
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/325-diode-series-resistance-leakage
 - Merge into: dev
