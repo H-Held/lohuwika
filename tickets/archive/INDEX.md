@@ -178,3 +178,4 @@
 | 257 | Cache deletes files that are not its own | done | 2026-12-23 | dev | [SUMMARY](257-cache-own-files/SUMMARY.md) |
 | 018 | Steady-state and recurring-pattern detection | done | 2026-12-23 | dev | [SUMMARY](018-steady-state-detection/SUMMARY.md) |
 | 033 | Layout tool: current loops (area, length, estimated inductance) | done | 2026-12-23 | dev | [SUMMARY](033-layout-loops/SUMMARY.md) |
+| 041 | Timing tolerance per communication protocol (UART, I2C, SPI, CAN, LIN, USB) | done | 2026-12-23 | dev | [SUMMARY](041-comm-timing-tolerance/SUMMARY.md) |
