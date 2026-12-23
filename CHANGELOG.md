@@ -7,6 +7,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Noise sources of parts (`kind = "noise_source"`: white, pink, burst, ripple, esd) run in the engine and in
+  `lohuwika library-test`; the same `seed` gives the same series. New error E0232, module
+  `lohuwika_core::noise` ([docs/api/library.md](docs/api/library.md#noise-sources), LoHuWiKa#230). (Y)
+- `lohuwika-core`: `Plans`, `Settings::plans`, `Circuit::set_value`; `lohuwika-spice`: `changed_values`,
+  `Simulation::set_values` (LoHuWiKa#198). (Y)
+- `lohuwika run --record on-fail` and `--record pre-post=<x>,<y>` with `.step`, `--mc`, `--wc`: only the rows
+  of runs with a failed `.check`, or only those around the failure. New errors E1075, E1076
+  ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#197). (Y)
+- `lohuwika-spice`: `measure::Watch` tells while a run goes that a check is sure to fail (LoHuWiKa#197). (Y)
 - `lohuwika layout loops`: area, length and estimated inductance of current loops, through the pad
   centres and along the copper; `--suggest --nets` lists the pads, `--sim` takes the slope of the
   current from a simulation. New codes E0710, E0711, E0712
@@ -152,6 +161,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 - The release build uses no link time optimization: same speed and bytes, tests build in a fraction
   of the time (LoHuWiKa#253). (Z)
+- `.step`, `--mc`, `--wc`: runs that differ only in values of R, C and L share one import per job and one
+  plan of the solver. Same bytes, shorter runs (LoHuWiKa#198). (Z)
+- CSV output of rows from the temporary file needs 8 MiB instead of 64 MiB, same speed (LoHuWiKa#197). (Z)
 - `lohuwika run` with `--cache`, `--reuse` or `--format bin`: the checksum of the program costs
   about 5 ms instead of 45 to 70 ms per run (LoHuWiKa#227). (Z)
 - Fast mode: amplitude and period of oscillators and resonators measured and tested, within 1 % of
@@ -277,6 +289,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Co-simulation: an endpoint with `checkpoint` that answers a late UART byte keeps the right byte, and a
+  short answer time no longer gives thousands of windows. Without `checkpoint` the notice
+  `UART byte sent before an output event changed its frame` also comes when the frame is bad or gone at
+  the end. A late byte with `checkpoint` now arrives one window later (LoHuWiKa#156). (Z)
 - `lohuwika run` with `--jobs` and `--max-ram`: the memory of a written result is free before the next run
   starts; before, the program could take one result more than the budget (LoHuWiKa#255). (Z)
 - `lohuwika run` with a stored result (`--cache`, `--reuse`) and `--save`: ratings and the curves of the HTML

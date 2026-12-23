@@ -199,6 +199,8 @@ need no task. V28c was replaced by V39.
 
 ### LIB-02 Loads, state machines and noise sources in the engine
 
+- **Done.** Loads and curves (LoHuWiKa#011), noise sources (LoHuWiKa#230). Open: state machines
+  (LoHuWiKa#229).
 - **Goal.** Roadmap stage 2: consumers with fixed value, CSV curve, formula
   or state machine, and noise sources, simulated against reference curves.
 - **Scope.** Load branches as controlled current sources (resistance,

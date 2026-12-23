@@ -419,6 +419,10 @@ impl<'a> Bench<'a> {
             nets: &mut graph,
             pins: &mut x.pins,
             uic: false,
+            stop: match test.analysis {
+                AnalysisDef::Tran { stop, .. } => stop,
+                _ => 0.0,
+            },
             meters: BTreeMap::new(),
             power: Vec::new(),
             limits: Vec::new(),

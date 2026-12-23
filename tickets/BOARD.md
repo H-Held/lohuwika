@@ -47,13 +47,10 @@ counts.
 | 110 | [Layout check: stray field of inductors into nearby traces](110-layout-inductor-stray-field/rd.md) | blocked | expert | - | dev | 085 (109 done) |
 | 113 | [Live analysis while placing: layout checks and Monte Carlo rerun on every board change](113-live-placement-analysis/rd.md) | blocked | expert | - | dev | 112, 034, 035, 085 |
 | 114 | [MCP tool: create a new part (library, symbol, footprint, manufacturer reference layout)](114-mcp-create-part/rd.md) | blocked | hard | - | dev | 021, 101 |
-| 156 | [Co-simulation: endpoint that answers a late UART byte](156-cosim-late-uart-byte-answered/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
 | 173 | [Shooting with detected period (`--shoot auto`)](173-shooting-auto-period/rd.md) | blocked | medium | - | dev | 018, 030 |
 | 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | ready | expert | - | dev | none (032, 036 done) |
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
-| 197 | [Keep only failed runs, ring buffer around the failure](197-record-on-fail-ring/rd.md) | in-progress | hard | dennisclaude1 | dev | none (196 done) |
-| 198 | [Plan once for all runs of `.step`, `--mc`, `--wc`](198-plan-once-for-runs/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | - | dev | 030 |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
@@ -63,7 +60,6 @@ counts.
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 229 | [State machines in the engine](229-state-machines-in-engine/rd.md) | blocked | expert | - | dev | 011 (load branches and curves on `dev`) |
-| 230 | [Noise sources in the engine](230-noise-sources-in-engine/rd.md) | in-progress | hard | dennisclaude1 | dev | none (010 done) |
 | 231 | [AC motors: 3-phase and single-phase induction machine](231-motors-ac-induction/rd.md) | blocked | hard | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 232 | [Stepper motor: signals, detent torque, step loss](232-motor-stepper-signals/rd.md) | blocked | medium | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 233 | [Hobby servo](233-servo-hobby/rd.md) | blocked | hard | - | dev | 229 (state machines on `dev`), 012 (drives on `dev`) |
@@ -160,6 +156,10 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 098 done 2026-12-22: `generic_power_monitor_20bit`, `[registers]`, E0358; docs/api/power-monitor.md. 099 can start.
 - 105 done 2026-12-22: `lohuwika emi`, `generic_lisn_50uh`, `generic_lisn_5uh`, E1350 to E1355; docs/api/emi.md.
 - 112 done 2026-12-22: `run --live`, E1410 to E1412; docs/api/live.md. studio#022 and eda#007 can use it.
+- 156 done 2026-12-22: late UART bytes wait one window with `checkpoint` too; notice for bad and missing frames.
+- 197 done 2026-12-22: `--record on-fail`, `--record pre-post=<x>,<y>`, E1075, E1076; docs/api/table-file.md.
+- 198 done 2026-12-23: one import per job, one plan for runs with other R, C, L values; median 1.12 times faster, goal 1.3 not possible.
+- 230 done 2026-12-23: noise sources of parts (white, pink, burst, ripple, esd) run; same seed, same series; E0232.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -299,3 +299,6 @@ Entries stay after archiving.
 - TC-011-1: three tests of `library_parts.rs`: loads without a state machine are simulated
 - TC-033-1 to TC-033-3: message texts name the new layout tool
 - TC-041-1: new field in two literals of the report unit test
+- TC-197-1: message for a wrong `--record` value lists the new values
+- TC-198-1: a unit test fills a new field
+- TC-230-1 (2026-12-23): noise sources must pass and are no longer skipped. Details: docs/TEST_CHANGES.md.

@@ -1,10 +1,10 @@
 # 198 - Plan once for all runs of `.step`, `--mc`, `--wc`
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (plan reuse with other values)
 - Task: none
 - Requested by: Dennis (2026-12-18, performance order: resources, recording, parallel runs)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/198-plan-once-for-runs
 - Merge into: dev

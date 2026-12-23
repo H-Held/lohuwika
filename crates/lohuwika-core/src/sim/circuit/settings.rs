@@ -109,6 +109,9 @@ pub struct Settings {
     /// `stop_after` the run can end early. Not for [`Transient`](super::Transient) and
     /// [`Circuit::run_rows`](super::Circuit::run_rows).
     pub pattern: Option<PatternSettings>,
+    /// Plan of the compiled solver shared by runs with other element values (LoHuWiKa#198).
+    /// Values and steps do not change.
+    pub plans: Option<std::sync::Arc<super::Plans>>,
 }
 
 impl Settings {
@@ -153,6 +156,8 @@ impl Settings {
             // Not part of the key: where the rows are kept does not change them (LoHuWiKa#194).
             max_ram: _,
             pattern,
+            // Not part of the key: a shared plan gives the same bits (LoHuWiKa#198).
+            plans: _,
         } = self;
         let fast = fast.map(|f| {
             let Fast {
@@ -211,6 +216,7 @@ impl Default for Settings {
             threads: 0,
             max_ram: None,
             pattern: None,
+            plans: None,
         }
     }
 }

@@ -82,6 +82,8 @@ pub(crate) struct Builder<'a> {
     pub pins: &'a mut Pins,
     /// The transient starts from initial conditions: `ic` of C and L counts.
     pub uic: bool,
+    /// Length of the transient in s, 0 without one.
+    pub stop: f64,
     /// Control name (`#I<n>`) per meter.
     pub meters: BTreeMap<String, String>,
     /// Instances with `[power]`.
@@ -219,7 +221,7 @@ impl Builder<'_> {
         let letter = match &item.kind {
             ItemKind::Element { letter, .. } => letter.as_str(),
             ItemKind::Signal { .. } => return self.nets.join(&n[0], "0"),
-            ItemKind::Wave { voltage: false, .. } => "I",
+            ItemKind::Wave { voltage: false, .. } | ItemKind::Noise { voltage: false, .. } => "I",
             _ => "",
         };
         match (letter, n.as_slice()) {
@@ -239,6 +241,21 @@ impl Builder<'_> {
         a == b || (is_ground(a) && is_ground(b))
     }
 
+    fn wave(
+        &mut self,
+        a: &str,
+        b: &str,
+        voltage: bool,
+        wave: Waveform,
+        probe: &str,
+    ) -> lohuwika_core::Result<()> {
+        if voltage {
+            self.circuit.voltage(a, b, wave, probe)
+        } else {
+            self.circuit.current_wave(a, b, wave)
+        }
+    }
+
     fn item(&mut self, item: &Item) -> Built<()> {
         let first = item
             .meter
@@ -256,12 +273,13 @@ impl Builder<'_> {
                 polarity,
                 params,
             } => return self.element(item, a, b, letter, polarity, params),
-            ItemKind::Wave { voltage, wave } => if *voltage {
-                self.circuit.voltage(a, b, wave.clone(), &probe)
-            } else {
-                self.circuit.current_wave(a, b, wave.clone())
-            }
-            .map(|()| 0.0),
+            ItemKind::Wave { voltage, wave } => self
+                .wave(a, b, *voltage, wave.clone(), &probe)
+                .map(|()| 0.0),
+            ItemKind::Noise { voltage, noise } => noise
+                .waveform(self.stop)
+                .and_then(|wave| self.wave(a, b, *voltage, wave, &probe))
+                .map(|()| 0.0),
             ItemKind::Source {
                 voltage: false,
                 expr,

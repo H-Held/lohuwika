@@ -67,6 +67,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --save` | `cli/compact_results::save_keeps_time_and_the_chosen_columns` | `cli/compact_results::unknown_saved_signals_are_errors` |
 | `run --record` | `cli/record_none::c1_every_measurement_netlist_gives_the_same_bits` | `cli/record_none::options_that_need_the_rows_are_usage_errors` |
 | `run --record checks` | `cli/record_checks::c1_only_time_and_the_measured_signals` | `cli/record_checks::c2_c9_checks_without_a_measurement_is_e1071` |
+| `run --record on-fail`, `pre-post` | `cli/record_on_fail::c1_c7_only_rows_of_failed_runs` | `cli/record_on_fail::c4_c6_errors` |
 | `run --window` | `cli/record_checks::c3_window_cuts_rows_not_measurements` | `cli/record_checks::c4_bad_windows_are_e1072` |
 | `run --steady` | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |
 | `run --steady-tol` | `cli/steady::steady018_c10_slow_drift_needs_a_strict_tolerance` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
@@ -302,6 +303,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0209 | `spice/compiled_parts::library_parts_run_on_the_compiled_solver` | `cli/library_parts::model_the_engine_does_not_support` |
 | E0210 | `cli/generic_targets::opamp_parameter_sets` | `cli/library_parts::bad_parameter_values` |
 | E0211 | `cli/library_parts::part_in_part` | `cli/library_parts::value_the_engine_rejects` |
+| E0232 | `cli/noise_sources::lib230_c10_same_seed_same_bytes` | `cli/noise_sources::lib230_c12_seed_is_required` |
 | E0320 | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |
 | E0321 | `cli/steady::steady018_c10_slow_drift_needs_a_strict_tolerance` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
 | E0350 | `core/stepwise::step029_same_time_is_a_no_op` | `core/stepwise::step029_c06_backwards_fails_with_e0350_state_unchanged` |
@@ -387,6 +389,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1071 | `cli/record_checks::c1_only_time_and_the_measured_signals` | `cli/record_checks::c2_c9_checks_without_a_measurement_is_e1071` |
 | E1072 | `cli/record_checks::c3_window_cuts_rows_not_measurements` | `cli/record_checks::c4_bad_windows_are_e1072` |
 | E1073 | `cli/record_none::c1_every_measurement_netlist_gives_the_same_bits` | `cli/record_none::c3_duty_needs_the_whole_run_e1073` |
+| E1075 | `cli/record_on_fail::c1_c7_only_rows_of_failed_runs` | `cli/record_on_fail::c4_c6_errors` |
+| E1076 | `cli/record_on_fail::c2_c7_rows_around_the_failure` | `cli/record_on_fail::c4_c6_errors` |
 | E1074 | `cli/record_none::record_all_is_the_default_byte_for_byte` | `cli/record_none::c4_record_none_with_output_is_e1074_and_writes_no_file` |
 | E1080 | `cli/calc_cli::c6_values_with_suffix` | `cli/calc_cli::c8_c11_values_must_be_positive` |
 | E1081 | `cli/calc_cli::c2_divider_takes_the_best_pair_of_the_series` | `cli/calc_cli::c9_c10_voltages_in_the_wrong_order` |

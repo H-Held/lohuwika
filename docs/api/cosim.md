@@ -130,13 +130,12 @@ seconds (`ps / 1e12`). One window:
 
 A UART byte is known only at the end of its frame. An output event inside
 the frame (example: an endpoint sends the byte bit by bit with `edge`) ends
-the window, and the byte goes out late: with `checkpoint` at the `t_acc` of
-the window in which the frame ends, without `checkpoint` one window later. An
-endpoint gets one byte per frame, with the value of the final engine run.
+the window, and the byte goes out late: at `t_acc`, one window after the one in
+which the frame ends. So an answer to the byte cannot change it. An endpoint gets one byte per frame, with the value of the final engine run.
 Notice, once per pin:
 `lohuwika: notice: cosim: <endpoint>.<pin>: input sent late at <t> s: an output event came inside its UART frame`.
 Exception: an endpoint without `checkpoint` has the byte already when an
-output event changes the frame. It keeps that byte, with the notice
+output event changes the frame, makes it bad or removes it. It keeps that byte, with the notice
 `... UART byte sent before an output event changed its frame at <t> s (no checkpoint)`.
 
 An endpoint without `checkpoint` cannot go back. Notices, once per pin:
