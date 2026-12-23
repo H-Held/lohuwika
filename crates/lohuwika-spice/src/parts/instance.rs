@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use lohuwika_libformat::part::def::{ElementKind, ModelKind, ParamDef, PartDef, RawValue};
 use lohuwika_libformat::util::fmt_g;
 
-use super::library::{PartError, Place};
+use super::library::{PartError, PartLibrary, Place};
+use crate::netlist::{CardParam, PartCard};
 
 /// Value given for a parameter.
 #[derive(Debug, Clone, PartialEq)]
@@ -99,6 +100,79 @@ fn find_param<'a>(def: &'a PartDef, name: &str) -> Option<&'a ParamDef> {
         RawValue::Expr(e) => def.param(e.trim()),
         _ => None,
     }
+}
+
+/// A parameter of a part instance as a fit sees it (LoHuWiKa#013), see
+/// [`PartLibrary::parameter`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct PartParameter {
+    /// Name in the part file.
+    pub name: String,
+    /// `real`, `integer`, `boolean`, `string` or `enum`.
+    pub ty: String,
+    /// `false`: fixed by the part.
+    pub adjustable: bool,
+    /// Value of the instance, else the default; `None`: no number.
+    pub value: Option<f64>,
+    /// Smallest allowed value.
+    pub min: Option<f64>,
+    /// Largest allowed value.
+    pub max: Option<f64>,
+}
+
+impl PartLibrary {
+    /// Parameter `name` of the instance `card`; `None`: the part or the parameter does not exist.
+    ///
+    /// ```
+    /// use lohuwika_spice::netlist::{flatten_with_parts, read_spice_text, FlattenOptions, ReadOptions};
+    /// use lohuwika_spice::parts::PartLibrary;
+    /// let text = "t\nV1 a 0 5\nX1 a 0 generic_resistor resistance=1k\n.op\n";
+    /// let deck = read_spice_text(text, ".", "t.cir", &ReadOptions::default());
+    /// let mut net = flatten_with_parts(&deck, &FlattenOptions::default());
+    /// let library = PartLibrary::load(&[concat!(env!("CARGO_MANIFEST_DIR"), "/../../library")]).unwrap();
+    /// let p = library.parameter(&net.parts[0], "resistance").unwrap();
+    /// assert_eq!((p.value, p.adjustable), (Some(1e3), true));
+    /// library.set_parameter(&mut net.parts[0], "resistance", 2e3);
+    /// assert_eq!(library.parameter(&net.parts[0], "resistance").unwrap().value, Some(2e3));
+    /// assert!(library.parameter(&net.parts[0], "nothing").is_none());
+    /// ```
+    #[must_use]
+    pub fn parameter(&self, card: &PartCard, name: &str) -> Option<PartParameter> {
+        let def = self.find(&card.part)?.def.as_ref()?;
+        let p = find_param(def, name)?;
+        let given = card.params.iter().rev();
+        let mut given = given.filter(|g| is(def, &g.name, &p.name));
+        let value = given.next().map_or_else(
+            || Given::from_raw(&p.name, &p.default).value.ok(),
+            |g| g.value.clone().ok(),
+        );
+        Some(PartParameter {
+            name: p.name.clone(),
+            ty: p.ty.clone(),
+            adjustable: p.adjustable,
+            value,
+            min: p.min,
+            max: p.max,
+        })
+    }
+
+    /// Give the parameter `name` (as in the part file) of `card` a value; it takes the place of the
+    /// one in the netlist.
+    pub fn set_parameter(&self, card: &mut PartCard, name: &str, value: f64) {
+        if let Some(def) = self.find(&card.part).and_then(|f| f.def.as_ref()) {
+            card.params.retain(|g| !is(def, &g.name, name));
+        }
+        card.params.push(CardParam {
+            name: name.to_owned(),
+            text: fmt_g(value),
+            value: Ok(value),
+        });
+    }
+}
+
+/// `given` on a card means the parameter `name` of the part.
+fn is(def: &PartDef, given: &str, name: &str) -> bool {
+    find_param(def, given).is_some_and(|p| p.name == name)
 }
 
 /// Checked number of parameter `p` from `given`; words of an `enum` and strings give `None`.

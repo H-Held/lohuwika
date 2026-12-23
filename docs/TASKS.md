@@ -132,7 +132,7 @@ need no task. V28c was replaced by V39.
 | LIB-06 | Generic sources and storage: batteries by chemistry, supercapacitor, solar panel, wind turbine, hub generator, mains, lab supply (lab supply done by 235; solar panel done by 236; battery packs done by 016; wind turbine done by 237) | 2 | in progress | LIB-01, LIB-02 | catalogue plan |
 | LIB-07 | Interference sources: surge, ESD, fast transients; external magnetic field sources | 2 | open | LIB-02 (fields: INT-04) | catalogue plan |
 | LIB-08 | Stimulus modes for driving quantities and shipped profiles | 2 | done | LIB-01 | catalogue plan |
-| LIB-09 | Parameter fit from measurements (`lohuwika fit`), measured profiles for real parts | 2 | open | LIB-08 | Henry 2026-12-03, ticket 013 |
+| LIB-09 | Parameter fit from measurements (`lohuwika fit` done by 013), measured profiles for real parts | 2 | in progress | LIB-08 | Henry 2026-12-03, ticket 013 |
 | ENG-01 | Newton robustness: pn-junction limiting and gmin to ground | 3 | open | - | V34 |
 | ENG-02 | Operating-point start with switchable start modes | 3 | open | ENG-01 | V31 |
 | ENG-03 | Step-count limit and error messages | 3 | open | - | V36 |

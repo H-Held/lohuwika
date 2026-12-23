@@ -48,6 +48,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika calc decap` | `cli/calc_sizing::c10_decoupling` | `cli/calc_sizing::c5_c7_c11_values_must_be_positive` |
 | `lohuwika comm check` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c2_rate_outside_of_the_limit` |
 | `lohuwika emi` | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c6_c9_c10_errors` |
+| `lohuwika fit` | `cli/fit::fit013_measurement_from_the_closed_solution` | `cli/fit::fit013_c22_poor_fit_is_reported` |
 | `lohuwika fit rational` | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | `lohuwika trace stats` | `trace/stats::c6_repeats_error_loops_and_top_10` | `cli/trace_cli::c11_stats_skips_corrupt_lines` |
 | `lohuwika trace compare` | `cli/trace_cli::c7_compare_reports_and_exits_0` | `cli/trace_cli::c8_fail_above_exits_1_and_names_the_tool` |
@@ -137,6 +138,14 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `emi --period` | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c17_short_run_has_no_quasi_peak` |
 | `emi --json` | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::wrong_command_lines` |
 | `emi --png` | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::wrong_command_lines` |
+| `fit --library` | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_wrong_command_lines` |
+| `fit --measurement` | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_wrong_command_lines` |
+| `fit --param` | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_c18_wrong_bounds` |
+| `fit --target` | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_c04_unknown_column_and_probe` |
+| `fit --weight` | `cli/fit::fit013_weights` | `cli/fit::fit013_wrong_command_lines` |
+| `fit --max-iter` | `cli/fit::fit013_c09_converged` | `cli/fit::fit013_c10_no_convergence` |
+| `fit --output` | `cli/fit::fit013_c08_report` | `cli/fit::fit013_c21_report_that_cannot_be_written` |
+| `fit --write-params` | `cli/fit::fit013_c13_c14_file_with_the_values` | `cli/fit::fit013_wrong_command_lines` |
 | `fit rational --order` | `cli/fit::orders_beside_the_true_one` | `cli/fit::wrong_command_lines` |
 | `fit rational --output` | `cli/fit::c4_c5_model_beside_the_circuit_in_a_transient` | `cli/fit::output_equal_to_the_input_is_refused` |
 | `fit rational --form` | `cli/fit::c4_c5_sines_match_the_data` | `cli/fit::wrong_command_lines` |
@@ -404,6 +413,33 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0271 | `cli/stimulus::case_parameters_and_subcircuits` | `cli/stimulus::malformed_lines_are_refused` `cli/stimulus_codes::every_fixture_gives_its_message` |
 | E0272 | `cli/stimulus::lib012_c30_files_are_only_read` | `cli/stimulus::malformed_lines_are_refused` `cli/stimulus_codes::every_fixture_gives_its_message` |
 | E0273 | `libformat/measurement::choice_of_a_column` | `libformat/measurement::header_problems_have_their_own_error` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0260 | `cli/stimulus::lib012_c06_measurement` | `cli/stimulus::lib012_c22_to_c26_broken_measurements` |
+| E0261 | `libformat/measurement::lib012_c21_units_become_si` | `libformat/measurement::lib012_c23_unknown_unit` |
+| E0262 | `cli/stimulus::lib012_c06_measurement` | `libformat/measurement::lib012_c24_number_of_fields` |
+| E0263 | `cli/stimulus::lib012_c06_measurement` | `libformat/measurement::lib012_c25_finite_numbers_only` |
+| E0264 | `cli/stimulus::lib012_c06_measurement` | `cli/stimulus::lib012_c26_missing_files` |
+| E0265 | `cli/stimulus::lib012_c20_wind` | `cli/stimulus::lib012_c19_unit_of_a_profile` |
+| E0266 | `cli/stimulus::lib012_c09_random` | `cli/stimulus::lib012_c10_random_without_seed` |
+| E0267 | `cli/stimulus::lib012_c03_constant` | `cli/stimulus::lib012_c12_unknown_drive` |
+| E0268 | `cli/stimulus::lib012_c07_sine` | `cli/stimulus::lib012_c11_unknown_mode` |
+| E0269 | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::lib012_c13_steps_in_wrong_order` |
+| E0270 | `cli/stimulus::lib012_c05_ramp` | `cli/stimulus::malformed_lines_are_refused` |
+| E0271 | `cli/stimulus::case_parameters_and_subcircuits` | `cli/stimulus::malformed_lines_are_refused` |
+| E0272 | `cli/stimulus::lib012_c30_files_are_only_read` | `cli/stimulus::malformed_lines_are_refused` |
+| E0273 | `libformat/measurement::choice_of_a_column` | `libformat/measurement::header_problems_have_their_own_error` |
+| E0290 | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_c02_c03_unknown_parameter_and_instance` |
+| E0291 | `cli/fit::fit013_c11_only_the_product_counts` | `cli/fit::fit013_c16_parameter_that_is_not_adjustable` |
+| E0292 | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_c04_unknown_column_and_probe` |
+| E0293 | `cli/fit::fit013_c17_too_few_points` | `cli/fit::fit013_c17_too_few_points` |
+| E0294 | `cli/fit::fit013_c07_truth_outside_of_the_bounds` | `cli/fit::fit013_c18_wrong_bounds` |
+| E0295 | `cli/fit::fit013_c09_converged` | `cli/fit::fit013_c10_no_convergence` |
+| E0296 | `cli/fit::fit013_c13_c14_file_with_the_values` | `cli/fit::fit013_c13_c14_file_with_the_values` |
+| E0297 | `cli/fit::fit013_part_in_a_subcircuit` | `cli/fit::fit013_c20_simulation_fails_at_the_start` |
+| E0298 | `cli/fit::fit013_c08_report` | `cli/fit::fit013_c21_report_that_cannot_be_written` |
+| E0300 | `cli/fit::fit013_time_and_unit_of_the_measurement` | `cli/fit::fit013_time_and_unit_of_the_measurement` |
+| E0301 | `cli/fit::fit013_measurement_from_the_closed_solution` | `cli/fit::fit013_time_and_unit_of_the_measurement` |
+| W0290 | `cli/fit::fit013_c12_all_parameters_identifiable` | `cli/fit::fit013_c11_only_the_product_counts` |
+| W0291 | `cli/fit::fit013_c09_converged` | `cli/fit::fit013_stop_before_convergence_is_a_warning` |
 | E0320 | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |
 | E0321 | `cli/steady::steady018_c10_slow_drift_needs_a_strict_tolerance` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
 | E0340 | `cli/progress::prog019_c04_none_and_no_option_write_nothing` | `cli/progress::prog019_c02_unknown_mode_is_e0340` |
