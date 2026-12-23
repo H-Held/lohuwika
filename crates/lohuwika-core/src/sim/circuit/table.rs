@@ -5,7 +5,7 @@
 use super::compiled::{self, Stop};
 use super::pack::{Packer, ALL_BITS};
 use super::spill::{self, free_above_reserve, RamUse, SpillFile};
-use super::transient::{self, Rows};
+use super::transient::{self, Counts, Rows};
 use super::{Circuit, Sample, Settings, SimResult};
 use crate::error::{Error, Result};
 use crate::pattern::PatternDetector;
@@ -460,13 +460,20 @@ pub(super) fn run(
     cfg: &Settings,
     warning: &mut String,
     keep: Option<Vec<usize>>,
+    watcher: Option<&mut dyn RowSink>,
 ) -> Result<Table> {
     let mut table = Table {
         keep,
         max_ram: cfg.max_ram,
         ..Table::default()
     };
-    let ran = drive(c, cfg, warning, &mut table)?;
+    let ran = match watcher {
+        None => drive(c, cfg, warning, &mut table)?,
+        Some(watcher) => {
+            let table = &mut table;
+            drive(c, cfg, warning, &mut Both { table, watcher })?
+        }
+    };
     table.result = ran.result;
     table.plan = ran.plan;
     table.fast = ran.fast;
@@ -496,9 +503,53 @@ pub trait RowSink {
     fn row(&mut self, row: &[f64]);
     /// The rows so far are void: the run starts again (next fast level, general solver).
     fn restart(&mut self);
+    /// Time and counters of the run, after each row (LoHuWiKa#019).
+    fn step(&mut self, _step: &Step<'_>) {}
     /// The run can end after this row (LoHuWiKa#018).
     fn done(&self) -> bool {
         false
+    }
+}
+
+/// State of a run after a row (LoHuWiKa#019). Counters start again with [`RowSink::restart`].
+#[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
+pub struct Step<'a> {
+    /// Time of the row in s.
+    pub time: f64,
+    /// Accepted steps so far.
+    pub accepted: u32,
+    /// Rejected steps so far.
+    pub rejected: u32,
+    /// Newton iterations so far, with those of the operating point.
+    pub newton_iterations: u32,
+    /// The detector of [`Settings::pattern`]; it has seen the row.
+    pub pattern: Option<&'a PatternDetector>,
+}
+
+/// Rows for a table and for somebody who watches the run.
+struct Both<'a> {
+    table: &'a mut Table,
+    watcher: &'a mut dyn RowSink,
+}
+
+impl RowSink for Both<'_> {
+    fn row(&mut self, row: &[f64]) {
+        self.table.row(row);
+        self.watcher.row(row);
+    }
+
+    fn restart(&mut self) {
+        self.table.restart();
+        self.watcher.restart();
+    }
+
+    fn step(&mut self, step: &Step<'_>) {
+        self.watcher.step(step);
+    }
+
+    fn done(&self) -> bool {
+        self.watcher.done()
     }
 }
 
@@ -517,6 +568,13 @@ impl RowSink for Watched<'_> {
     fn restart(&mut self) {
         self.sink.restart();
         self.detector.restart();
+    }
+
+    fn step(&mut self, step: &Step<'_>) {
+        self.sink.step(&Step {
+            pattern: Some(&self.detector),
+            ..*step
+        });
     }
 
     fn done(&self) -> bool {
@@ -557,6 +615,19 @@ pub(super) fn drive(
     Ok(ran)
 }
 
+/// One row and the counters after it to `sink`. Returns whether the run can end.
+fn hand_out(sink: &mut dyn RowSink, row: &[f64], counts: Counts) -> bool {
+    sink.row(row);
+    sink.step(&Step {
+        time: row[0],
+        accepted: counts.accepted,
+        rejected: counts.rejected,
+        newton_iterations: counts.newton_iterations,
+        pattern: None,
+    });
+    sink.done()
+}
+
 /// Run on the compiled solver if asked (fast levels down after a Newton failure), else or
 /// after an unsupported circuit on the general solver; rows to `sink`.
 fn solve(
@@ -569,10 +640,7 @@ fn solve(
     let mut cfg = std::borrow::Cow::Borrowed(cfg);
     if cfg.compiled {
         loop {
-            let mut push = |row: &[f64]| {
-                sink.row(row);
-                sink.done()
-            };
+            let mut push = |row: &[f64], counts| hand_out(sink, row, counts);
             let mut rows = Rows {
                 sink: &mut push,
                 row: Vec::new(),
@@ -607,9 +675,8 @@ fn solve(
     }
     // The general solver has no guard against drifting oscillations: normal mode.
     let cfg = cfg.fast_level(0);
-    let result = transient::run_rows(c, &cfg, warning, &mut |row| {
-        sink.row(row);
-        sink.done()
+    let result = transient::run_rows(c, &cfg, warning, &mut |row, counts| {
+        hand_out(sink, row, counts)
     })?;
     Ok(Streamed {
         result,

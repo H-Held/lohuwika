@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika run --progress=json` and `--progress-interval <s>`: JSON lines on standard error with time, steps,
+  estimated remaining time and the state of `--steady` while the run goes on. New errors E0340, E0341. New
+  in the crates: `RowSink::step`, `Step`, `Circuit::run_table_watched`, `Circuit::device_count`,
+  `PatternReport::cycles_compared`
+  ([docs/integration/PROGRESS_JSON.md](docs/integration/PROGRESS_JSON.md), LoHuWiKa#019). (Y)
 - Noise sources of parts (`kind = "noise_source"`: white, pink, burst, ripple, esd) run in the engine and in
   `lohuwika library-test`; the same `seed` gives the same series. New error E0232, module
   `lohuwika_core::noise` ([docs/api/library.md](docs/api/library.md#noise-sources), LoHuWiKa#230). (Y)
