@@ -20,6 +20,8 @@ pub(crate) struct Scope {
     pub(crate) curves: BTreeSet<String>,
     pub(crate) nodes: BTreeSet<String>,
     pub(crate) currents: BTreeSet<String>,
+    /// Elements that are other parts.
+    pub(crate) nested: BTreeSet<String>,
     pub(crate) states: BTreeSet<String>,
     pub(crate) inputs: BTreeSet<String>,
     pub(crate) has_sm: bool,
@@ -203,7 +205,14 @@ impl PartChecker<'_> {
                         continue;
                     }
                     let c: Vec<String> = s.currents.iter().cloned().collect();
-                    let hint = suggestion_hint(&u.name, &c, "pins and elements", 12);
+                    let hint = if s.nested.contains(&u.name) {
+                        format!(
+                            "`{}` is another library part; put a `V` element of 0 V in series and use its current",
+                            u.name
+                        )
+                    } else {
+                        suggestion_hint(&u.name, &c, "pins and elements", 12)
+                    };
                     let msg = format!("unknown pin or element `{}` in I() in {}", u.name, p.what);
                     self.ctx.report("E0040", at(u.pos), msg, hint, len);
                 }
@@ -251,8 +260,9 @@ impl PartChecker<'_> {
         s.nodes = self.pin_set.clone();
         s.nodes.extend(self.internal_nodes.iter().cloned());
         s.nodes.insert("0".to_string());
-        s.currents = self.pin_set.clone();
-        s.currents.extend(self.components.iter().cloned());
+        s.currents = &self.components - &self.nested;
+        s.currents.extend(self.pin_set.iter().cloned());
+        s.nested = self.nested.clone();
         s.states = self.states.clone();
         s.inputs = self.inputs.clone();
         s.has_sm = self.has_sm;

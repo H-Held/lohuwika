@@ -9,7 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::diag::{Diagnostics, Loc};
 use crate::util::{join_quoted, suggestion_hint};
 
-use super::info::PartInfo;
+use super::checker::wrong_unit;
+use super::info::{GivenKind, GivenValue, ParamInfo, PartInfo};
+use super::model::no_value_text;
 
 /// Recursion check of the part references, in report order.
 fn dfs(
@@ -48,6 +50,36 @@ fn dfs(
     }
     stack.pop();
     state.insert(p.id.clone(), 2);
+}
+
+/// Type and unit of the value of the parameter `name` of a nested part (E0006, E0031). Only for
+/// numbers: a boolean, string or enum parameter has no unit.
+fn check_value(
+    element: &str,
+    name: &str,
+    value: &GivenValue,
+    param: &ParamInfo,
+    diags: &mut Diagnostics,
+) {
+    if param.ty != "real" && param.ty != "integer" {
+        return;
+    }
+    let where_ = format!("element `{element}`");
+    let (code, (msg, hint)) = match &value.kind {
+        GivenKind::Boolean => {
+            let msg = no_value_text(name, &where_, "a boolean");
+            ("E0006", (msg, String::new()))
+        }
+        GivenKind::Quantity { text, unit }
+            if !unit.is_empty()
+                && !matches!(param.unit.as_str(), "" | "*")
+                && *unit != param.unit =>
+        {
+            ("E0031", wrong_unit(text, unit, name, &where_, &param.unit))
+        }
+        _ => return,
+    };
+    diags.report(code, value.loc.clone(), msg, hint, value.len);
 }
 
 /// Checks the parts `parts` used together. `check_duplicates` enables E0011;
@@ -99,7 +131,7 @@ pub fn check_part_set(
                 continue;
             };
             let pnames: Vec<String> = t.params.keys().cloned().collect();
-            for prm in &r.params {
+            for (k, prm) in r.params.iter().enumerate() {
                 match t.params.get(&prm.name) {
                     None => {
                         let hint = suggestion_hint(&prm.name, &pnames, "parameters", 12);
@@ -119,7 +151,11 @@ pub fn check_part_set(
                             prm.len,
                         );
                     }
-                    Some(_) => {}
+                    Some(pi) => {
+                        if let Some(value) = r.values.get(k) {
+                            check_value(&r.element, &prm.name, value, pi, diags);
+                        }
+                    }
                 }
             }
             for f in &r.features {
