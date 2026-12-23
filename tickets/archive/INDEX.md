@@ -235,3 +235,4 @@
 | 065 | Small-signal AC analysis (`.ac`) | done | 2026-12-23 | dev | [SUMMARY](065-ac-analysis/SUMMARY.md) |
 | 279 | Power monitor with SPI: clock pulses inside of one step are lost | done | 2026-12-23 | dev | [SUMMARY](279-spi-lost-clock-pulses/SUMMARY.md) |
 | 110 | Layout check: stray field of inductors into nearby traces | done | 2026-12-23 | dev | [SUMMARY](110-layout-inductor-stray-field/SUMMARY.md) |
+| 287 | Bug: `generic_inductor_coupled` ignores `coupling` in a netlist | done | 2026-12-23 | dev | [SUMMARY](287-coupled-inductor-ignores-coupling/SUMMARY.md) |
