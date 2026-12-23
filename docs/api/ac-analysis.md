@@ -40,6 +40,7 @@ f3db | 992.142 | Hz   | -   | -   | -
   Without a `.ac` line these words are ignored with a warning, as before.
 - One `.ac` line per netlist, not with `.tran`, `.dc`, `.step`, `--mc` or `--wc`. `.op` next to it changes
   nothing; `--op-out` still writes the operating point.
+- [`.noise`](noise-analysis.md) is the noise analysis at the same operating point.
 
 ## Output
 

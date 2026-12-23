@@ -35,6 +35,7 @@ pub mod interference;
 pub mod load;
 mod machine;
 mod monitor;
+pub mod noise;
 pub mod pack;
 mod pin_current;
 mod pulses;
@@ -67,6 +68,7 @@ pub use machine::{
     MachineTransition,
 };
 pub use monitor::SpiPins;
+pub use noise::{NoisePoint, NoiseSetup, NOISE_KELVIN};
 pub use pin_current::Terminal;
 pub use ratings::{Limits, Quantity, RatingCheck, Violation};
 pub use settings::{

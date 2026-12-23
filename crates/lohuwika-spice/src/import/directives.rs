@@ -94,6 +94,7 @@ impl Importer<'_> {
         let mut method: Option<Method> = None;
         let mut measures = Vec::new();
         let mut ffts = Vec::new();
+        let mut temperatures = Vec::new();
         for d in &net.directives {
             match d.name.as_str() {
                 ".meas" | ".measure" | ".check" => measures.push(d),
@@ -130,6 +131,8 @@ impl Importer<'_> {
                 }
                 ".dc" => self.sweep(d)?,
                 ".ac" => self.frequencies(d)?,
+                ".noise" => self.noise_line(d)?,
+                ".temp" => temperatures.push(d),
                 ".op" => {
                     if let Some(extra) = d.tokens.get(1) {
                         return fail(&d.loc, format!(".op: unexpected argument '{extra}'"));
@@ -145,6 +148,7 @@ impl Importer<'_> {
             }
         }
         self.sim.transient = self.tran.present;
+        self.noise_setup(&temperatures, &measures, &ffts)?;
         if let Some(dc) = &self.sim.dc {
             if self.tran.present {
                 return fail(&dc.loc, ".dc: not together with .tran in one netlist");
@@ -167,8 +171,9 @@ impl Importer<'_> {
             self.measurements(&measures)?;
         }
         let op_alone = self.sim.op && measures.is_empty() && ffts.is_empty();
-        if !self.tran.present && (op_alone || self.sim.dc.is_some() || self.sim.ac.is_some()) {
-            // `.dc`, `.ac`, or `.op` alone (LoHuWiKa#061): default settings plus `.options`, Newton control
+        let sweep = self.sim.dc.is_some() || self.sim.ac.is_some() || self.sim.noise.is_some();
+        if !self.tran.present && (op_alone || sweep) {
+            // `.dc`, `.ac`, `.noise`, or `.op` alone (LoHuWiKa#061): default settings plus `.options`, Newton control
             // as with `.tran`, so the values equal the transient start.
             let s = &mut self.sim.settings;
             if let Some(m) = method {

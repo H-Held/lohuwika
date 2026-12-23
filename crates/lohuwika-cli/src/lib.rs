@@ -37,6 +37,7 @@ mod live;
 mod many_file;
 mod measure_cmd;
 mod mech_cmd;
+mod noise_cmd;
 mod op_cmd;
 mod outputs;
 mod parts_cmd;
@@ -260,6 +261,8 @@ Options of run:
                         error (docs/api/timing.md)
   --ac-format db|ri     columns of .ac: mag_db and phase_deg (default), or re and im
                         (docs/api/ac-analysis.md)
+  --noise-detail        with .noise: one more column per element with its part of the
+                        output noise (docs/api/noise-analysis.md)
   --op-out <file>       also write the DC operating point as CSV (name,value,unit)
   --fft-out <file>      spectrum of each .fft line as CSV (freq_hz,magnitude_db,phase_deg);
                         second line: <file>-2 and so on (docs/api/fft.md)
@@ -286,6 +289,9 @@ Options of run:
   Small-signal analysis: .ac dec|oct|lin <points> <fstart> <fstop> with sources
   'ac <mag> [<phase>]' prints the frequency response of every node; .meas ac measures
   over it (docs/api/ac-analysis.md).
+  Noise: .noise v(<out>[,<ref>]) <source> dec|oct|lin <points> <fstart> <fstop> prints
+  the noise density at the output and as a signal of the source, the noise over the whole
+  range on standard error (docs/api/noise-analysis.md).
 
 Options of robust (docs/api/robust.md):
   --faults <list>       comma list of open, short, drift (default: open,short)
@@ -625,6 +631,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut digits_given = false;
     let mut save: Vec<String> = Vec::new();
     let mut ac_format: Option<ac_cmd::Format> = None;
+    let mut noise_detail = false;
     let mut use_cache: Option<bool> = None;
     let mut reuse: Option<String> = None;
     let mut cosim = Cosim::default();
@@ -814,6 +821,8 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 let (code, text) = ac_cmd::BAD_FORMAT;
                 return report::usage_code(err, code, text);
             }
+        } else if a == "--noise-detail" {
+            noise_detail = true;
         } else if a == "--strict" {
             strict = true;
         } else if a == "--timing" {
@@ -1181,6 +1190,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 output: written,
                 save,
                 ac_format,
+                noise_detail,
                 cache: use_cache,
                 reuse,
                 threads: threads_given,
@@ -1331,6 +1341,8 @@ struct Written {
     save: Vec<String>,
     /// `--ac-format`.
     ac_format: Option<ac_cmd::Format>,
+    /// `--noise-detail`.
+    noise_detail: bool,
     /// `--cache` (`Some(true)`), `--no-cache` (`Some(false)`) (LoHuWiKa#166).
     cache: Option<bool>,
     /// `--reuse <file.bin>` (LoHuWiKa#166).
@@ -1556,7 +1568,13 @@ fn simulate(
         Some(_) => ac_cmd::conflict(&written.output, written.choice)
             .map(|option| format!("{option} cannot be used with .ac")),
     };
-    if let Some(text) = ac_text {
+    let noise_text = match &simulation.noise {
+        None if written.noise_detail => Some("--noise-detail needs a .noise analysis".to_owned()),
+        None => None,
+        Some(_) => noise_cmd::conflict(&written.output, written.choice, &written.save)
+            .map(|option| format!("{option} cannot be used with .noise")),
+    };
+    if let Some(text) = ac_text.or(noise_text) {
         return RunOutcome {
             code: usage_error(err, &text),
             ..RunOutcome::error(report::INPUT, text)
@@ -1641,14 +1659,15 @@ fn simulate(
         // `.op` alone (LoHuWiKa#061): the operating point CSV instead of the transient.
         let sweep = simulation.dc.take();
         let ac = simulation.ac.take();
+        let noise = simulation.noise.take();
         let unchecked = simulation.circuit.is_rated()
                 // The data of curves is checked in a sweep too (LoHuWiKa#260).
                 || (sweep.is_some() && !simulation.limits.iter().all(PartLimit::is_curve_range))
-                || (ac.is_some() && !simulation.limits.is_empty());
+                || ((ac.is_some() || noise.is_some()) && !simulation.limits.is_empty());
         if written.ratings != Ratings::Off && unchecked {
             let _ = writeln!(err, "notice: ratings are checked in a .tran analysis only");
         }
-        if !op_out.is_empty() && (sweep.is_some() || ac.is_some()) {
+        if !op_out.is_empty() && (sweep.is_some() || ac.is_some() || noise.is_some()) {
             let op = match op_cmd::compute(&simulation, netlist, err) {
                 Ok(op) => op,
                 Err(failed) => return failed,
@@ -1667,6 +1686,15 @@ fn simulate(
                 output,
             };
             return ac_cmd::run(&what, &simulation, &ac, out, err);
+        }
+        if let Some(noise) = noise {
+            let what = noise_cmd::Analysis {
+                netlist,
+                choice: written.choice,
+                detail: written.noise_detail,
+                output,
+            };
+            return noise_cmd::run(&what, &simulation, &noise, out, err);
         }
         if let Some(sweep) = sweep {
             let what = dc_cmd::Sweep {
