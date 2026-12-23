@@ -1,7 +1,7 @@
-# 278 - Cleanup after 262, 263, 034, 086, 099, 019, 229, 266, 275
+# 278 - Cleanup after 262, 263, 034, 086, 099, 019, 229, 266, 275, 273, 277, 265, 269, 270, 271, 276, 272, 268, 274
 
 - Status: ready
-- Difficulty: medium (review and refactor of 9 tickets, behaviour must stay the same)
+- Difficulty: medium (review and refactor of 19 tickets, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")
 - Locked by: none
@@ -9,13 +9,13 @@
 - Branch: ticket/278-cleanup
 - Merge into: dev
 - Needs: none
-- Related: 262, 263, 034, 086, 099, 019, 229, 266, 275
+- Related: 262, 263, 034, 086, 099, 019, 229, 266, 275, 273, 277, 265, 269, 270, 271, 276, 272, 268, 274
 - Decision: none
 - Version impact: none
 
 ## Goal
 
-Keep code and tests easy to read and change. Review the last 9 tickets, then
+Keep code and tests easy to read and change. Review the last 19 tickets, then
 refactor and clean up. Users see no difference.
 
 ## Requirements
@@ -56,7 +56,5 @@ refactor and clean up. Users see no difference.
 ## Decisions and assumptions
 
 - 2026-12-03: cleanup every 5 merged tickets, ordered by Henry.
-- 2026-12-23: tickets that reach `dev` before this one starts (batch of 273, 277, 265, 269, 270) are part of the
-  review too. The holder adds them to `Related`.
 - 2026-12-23: skipped by cleanup 264 because of locks, look at them here: `power_monitor.rs`, `step_cmd.rs`,
   `kelvin.rs`, `transient.rs`, `expand.rs`.
