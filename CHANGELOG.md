@@ -447,6 +447,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   the running circuit. Before, the angle of `generic_motor_dc`, the state of charge of the batteries and the speed of
   `generic_wind_turbine` stood still without a message
   ([docs/api/ac-analysis.md](docs/api/ac-analysis.md#time), LoHuWiKa#301). (Z)
+- `.ac`: a source line with two `ac` values takes the last one, as with `dc`; before, it took their sum
+  ([docs/api/ac-analysis.md](docs/api/ac-analysis.md), LoHuWiKa#302). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)

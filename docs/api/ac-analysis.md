@@ -36,7 +36,8 @@ f3db | 992.142 | Hz   | -   | -   | -
 
 - `0 < fstart <= fstop`, at most 1 000 000 points.
 - **Sources:** `ac [<mag> [<phase>]]` on a `V` or `I` line, phase in degrees, defaults 1 and 0. Next to `dc`, a
-  number or a waveform; with `ac` alone the DC value is 0. With `ac 1` the results are transfer functions.
+  number or a waveform; with `ac` alone the DC value is 0. Of two `ac` values on a line the last one
+  counts, as with `dc`. With `ac 1` the results are transfer functions.
   Without a `.ac` line these words are ignored with a warning, as before.
 - One `.ac` line per netlist, not with `.tran`, `.dc`, `.step`, `--mc` or `--wc`. `.op` next to it changes
   nothing; `--op-out` still writes the operating point.
