@@ -346,6 +346,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
+  before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
+  without a question. A part from outside of its library gets the place `<library>/external/<part id>/`
+  ([library/docs/MERGING.md](library/docs/MERGING.md#merging-into-one-directory), LoHuWiKa#293). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)

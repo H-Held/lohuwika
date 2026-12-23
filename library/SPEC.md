@@ -135,7 +135,11 @@ error [E0125]: it would hide a typo.
 `library.toml` (name `merged`, version `0.0.0`, its `parts` list naming every
 kept part file) and a copy of every kept part file and the data files it
 uses, below a directory per source library (`out/<library-name>/...`). Part
-files are copied byte for byte. The option `--on-conflict=error|first|last`
+files are copied byte for byte. A part file keeps its path inside its library.
+A part file from outside of the library directory, or one whose name differs
+from another only in case, goes to `out/<library-name>/external/<part id>/`.
+Nothing is written outside of `out/`, and a file there is replaced only with
+`--force`. The option `--on-conflict=error|first|last`
 changes rule 3 for one run (`error` is the default).
 
 The merged library has no `[[overrides]]`; the record of what was replaced is
