@@ -252,3 +252,4 @@
 | 231 | AC motors: 3-phase and single-phase induction machine | done | 2026-12-23 | dev | [SUMMARY](231-motors-ac-induction/SUMMARY.md) |
 | 232 | Stepper motor: signals, detent torque, step loss | done | 2026-12-23 | dev | [SUMMARY](232-motor-stepper-signals/SUMMARY.md) |
 | 281 | Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step` | done | 2026-12-23 | dev | [SUMMARY](281-newton-fail-rectifier-rs/SUMMARY.md) |
+| 298 | Cleanup after 286 to 235 | done | 2026-12-23 | dev | [SUMMARY](298-cleanup/SUMMARY.md) |
