@@ -12,6 +12,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `subcircuit` now, so the short names `is`, `n`, `rs` of the diode are no parameters any more.
   `generic_led_strip` 0.2.0: drive `dim` and signals
   ([docs/parts/led-lamp-potentiometer.md](docs/parts/led-lamp-potentiometer.md), LoHuWiKa#234). (Y)
+- Library parts `generic_relay` (coil, changeover contact, pull-in and drop-out, operate and release time) and
+  `generic_button_push` (drive `pressed`), both with the feature `bounce` whose times follow from a `seed`
+  ([docs/parts/relay-button.md](docs/parts/relay-button.md), LoHuWiKa#015). (Y)
 - Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
   `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
   (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`

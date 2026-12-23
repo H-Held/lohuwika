@@ -253,6 +253,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | parts `generic_led`, `generic_led_strip` | `cli/led_lamp_pot::ctl234_c25_self_heating` `cli/led_lamp_pot::ctl234_c27_powers_of_the_strip` | `cli/led_lamp_pot::ctl234_c26_negative_thermal_resistance` `cli/led_lamp_pot::ctl234_c28_dimmer_above_one` |
 | part `generic_lamp_incandescent` | `cli/led_lamp_pot::ctl234_c30_cold_start` | `cli/led_lamp_pot::ctl234_c31_cold_ratio_out_of_range` |
 | part `generic_potentiometer` | `cli/led_lamp_pot::ctl234_c38_audio_tracks` | `cli/led_lamp_pot::ctl234_c40_unknown_taper` |
+| part `generic_relay` | `cli/relay_button::ctl015_c15_pull_in_and_drop_out` `cli/relay_button::ctl015_c19_bounce_of_the_relay` | `cli/relay_button::ctl015_c16_between_the_thresholds` `cli/relay_button::ctl015_c18_drop_out_above_pull_in` |
+| part `generic_button_push` | `cli/relay_button::ctl015_c33_button_pressed` | `cli/relay_button::ctl015_c34_button_half_pressed` `cli/relay_button::ctl015_c36_no_bounce_is_no_bounce_count` |
 | outputs never replace inputs | `cli/outputs::different_files_are_written` | `cli/outputs::an_output_that_is_the_netlist_is_refused` `cli/outputs::two_outputs_in_one_file_are_refused` |
 | outputs in a folder, `.fft` in included files | `cli/outputs::runs_of_a_folder_are_written_again` `cli/outputs::spectra_of_included_files_are_counted` | `cli/outputs::a_run_of_a_folder_that_is_an_input_is_refused` `cli/outputs::a_run_of_a_folder_that_is_library_data_is_refused` |
 | config with the old default name, inputs of `test`, `robust`, `report` | `cli/outputs::test_robust_and_report_refuse_what_they_read` | `cli/outputs::a_config_with_the_old_name_is_refused` |
