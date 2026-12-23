@@ -344,3 +344,68 @@ fn values_the_engine_refuses() {
         same,
     );
 }
+
+/// LoHuWiKa#260 R2: a curve in a branch of a condition counts only while the branch is used.
+#[test]
+fn strict_curve_counts_only_in_the_used_branch() {
+    let formula = |expr: &str| {
+        let text = format!("mode = \"formula\"\nexpr = \"{expr}\"");
+        let old = "mode = \"curve\"\ncurve = \"iv_strict\"\ninput = \"V(p, n)\"";
+        Lib::changed("generic_test_load.toml", old, &text)
+    };
+    let body = "V1 a 0 5\nX1 a 0 generic_test_load +strict\n.tran 1u 10u";
+    let outside = "error E1470: x1 (generic_test_load): malfunction: curve 'iv_strict': 5 V above \
+                   max 4 V, first at 0 s: the data of the curve ends there\n";
+    for (expr, want) in [
+        ("V(p, n) > 4 ? 0.1 : iv_strict(V(p, n))", ""),
+        ("V(p, n) <= 4 ? iv_strict(V(p, n)) : 0.1", ""),
+        (
+            "if(V(p, n) > 4, 0.1, V(p, n) > 3 ? iv_strict(V(p, n)) : 0)",
+            "",
+        ),
+        ("V(p, n) > 4 ? iv_strict(V(p, n)) : 0.1", outside),
+        ("V(p, n) > 6 ? 0.1 : iv_strict(V(p, n))", outside),
+        // One use without a condition is enough.
+        (
+            "(V(p, n) > 4 ? 0.1 : iv_strict(V(p, n))) + iv_strict(V(p, n))",
+            outside,
+        ),
+    ] {
+        let r = run(&formula(expr).dir(), body);
+        let code = if want.is_empty() { 0 } else { 3 };
+        assert_eq!((r.code, r.err.as_str()), (code, want), "{expr}");
+    }
+}
+
+/// LoHuWiKa#260 R3: a sweep tells once per curve that it left the data, and still writes all
+/// points.
+#[test]
+fn dc_sweep_beyond_the_data_of_a_strict_curve() {
+    let text = "curve 'iv_strict': 6 V above max 4 V, first at v1 = 5: the data of the curve ends \
+                there\n";
+    let body = "V1 a 0 5\nX1 a 0 generic_test_load +strict\n.dc V1 3 6 1";
+    let r = run(LIB, body);
+    let want = format!("error E1470: x1 (generic_test_load): malfunction: {text}");
+    assert_eq!((r.code, r.err.as_str()), (3, want.as_str()));
+    assert_eq!(r.out.lines().count(), 5);
+    let inside = run(LIB, &body.replace("3 6 1", "1 4 1"));
+    assert_eq!((inside.code, inside.err.as_str()), (0, ""));
+    // The sweep of a parameter builds the circuit again.
+    let body = "V1 a 0 {v}\n.param v=1\nX1 a 0 generic_test_load +strict\n.dc param v 3 6 1";
+    let r = run(LIB, body);
+    let want = want.replace("v1 = 5", "v = 5");
+    assert_eq!((r.code, r.err.as_str()), (3, want.as_str()));
+}
+
+#[test]
+fn dc_sweep_beyond_the_data_with_warn_and_off() {
+    let mut s = Scratch::new();
+    let net = "t\nV1 a 0 5\nX1 a 0 generic_test_load +strict\n.dc V1 3 6 1\n.end\n";
+    let path = s.write("t.cir", net);
+    let ratings = |mode: &str| cli(&["run", "--library", LIB, "--ratings", mode, &path]);
+    let warn = ratings("warn");
+    assert_eq!(warn.code, 0, "{}", warn.err);
+    assert!(warn.err.starts_with("warning W1470: x1 "), "{}", warn.err);
+    let off = ratings("off");
+    assert_eq!((off.code, off.err.as_str()), (0, ""));
+}
