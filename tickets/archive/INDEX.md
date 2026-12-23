@@ -171,3 +171,4 @@
 | 085 | Layout tool: Kelvin sense check for shunts (tap position, symmetry, sense pair) | done | 2026-12-23 | dev | [SUMMARY](085-layout-kelvin-sense/SUMMARY.md) |
 | 219 | Pin currents of subcircuit and part instances in the netlist | done | 2026-12-23 | dev | [SUMMARY](219-pin-currents-in-netlist/SUMMARY.md) |
 | 064 | DC sweep `.dc` | done | 2026-12-23 | dev | [SUMMARY](064-dc-sweep/SUMMARY.md) |
+| 150 | Part format: limit the state of a `tau` signal (anti-wind-up), use it in `generic_opamp` | done | 2026-12-23 | dev | [SUMMARY](150-signal-state-limit/SUMMARY.md) |
