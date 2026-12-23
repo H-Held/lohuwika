@@ -268,3 +268,4 @@
 | 307 | Bug: `layout stray` and `loops` give 0 or too small values without a message | done | 2026-12-23 | dev | [SUMMARY](307-stray-silent-zero/SUMMARY.md) |
 | 308 | Bug: nested part with named nodes ignores `when_disabled = "short"` | done | 2026-12-23 | dev | [SUMMARY](308-nested-part-named-nodes-short/SUMMARY.md) |
 | 309 | Bug: `lohuwika-libcheck` misses errors in nested parts, `[power]`, test elements and features | done | 2026-12-23 | dev | [SUMMARY](309-libcheck-nested-part-checks/SUMMARY.md) |
+| 310 | Bug: `generic_servo_hobby` accepts `angle_start` above `angle_range` | done | 2026-12-23 | dev | [SUMMARY](310-servo-angle-start-range/SUMMARY.md) |

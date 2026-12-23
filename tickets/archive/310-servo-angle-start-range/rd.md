@@ -1,10 +1,10 @@
 # 310 - Bug: `generic_servo_hobby` accepts `angle_start` above `angle_range`
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/310-servo-angle-start-range
 - Merge into: dev
