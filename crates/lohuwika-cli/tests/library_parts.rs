@@ -365,16 +365,17 @@ fn shipped() -> Run {
     r
 }
 
-/// Every reference test of `library/` passes, and every part has one or is a visible SKIP.
+/// Every reference test of `library/` passes, and every part has one.
 #[test]
 fn library_reference_tests() {
     let r = shipped();
     let l = lines(&r);
     assert!(!l.contains_key("NONE"), "{}", r.out);
+    // TC-229-1: state machines are simulated (LoHuWiKa#229), no part is skipped any more.
+    assert!(!l.contains_key("SKIP"), "{}", r.out);
     let last = format!(
-        "library-test: {} passed, 0 failed, {} parts skipped, 0 parts without test",
-        l["PASS"].len(),
-        l["SKIP"].len()
+        "library-test: {} passed, 0 failed, 0 parts skipped, 0 parts without test",
+        l["PASS"].len()
     );
     assert_eq!(r.out.lines().last(), Some(last.as_str()));
 }
@@ -401,20 +402,17 @@ const STATE_MACHINES: [&str; 4] = [
 #[test]
 fn lib010_c20_every_simulated_part_passes() {
     let r = shipped();
-    // TC-011-1: loads are simulated too (LoHuWiKa#011), except these with a state machine
-    // (LoHuWiKa#229). TC-230-1: noise sources too (LoHuWiKa#230).
+    // TC-011-1: loads are simulated too (LoHuWiKa#011). TC-230-1: noise sources too
+    // (LoHuWiKa#230). TC-229-2: loads with a state machine too (LoHuWiKa#229).
     let l = lines(&r);
     for (id, kind) in parts_by_kind() {
         let passes = l["PASS"]
             .iter()
             .any(|x| x.starts_with(&format!("PASS {id} ")));
-        let simulated = match kind.as_str() {
-            "load" => !STATE_MACHINES.contains(&id.as_str()),
-            kind => matches!(
-                kind,
-                "primitive" | "subcircuit" | "behavioral" | "noise_source"
-            ),
-        };
+        let simulated = matches!(
+            kind.as_str(),
+            "primitive" | "subcircuit" | "behavioral" | "noise_source" | "load"
+        );
         assert_eq!(passes, simulated, "{id} ({kind})");
     }
 }
@@ -435,27 +433,24 @@ fn capacitor_esr_step_detects_a_wrong_esr() {
     }
 }
 
+/// TC-229-2: no part is refused any more (E0208 is gone); the fan in state 0 takes its current.
 #[test]
-fn lib010_c21_load_is_not_supported_yet() {
-    // TC-011-1: only loads with a state machine are refused now.
-    expect_error(
-        "V1 a 0 12\nX1 a 0 t p generic_fan_4pin\n.op",
-        "t.cir:3:1: error[E0208]: part 'generic_fan_4pin': state machine not supported yet \
-         (LoHuWiKa#229)",
-    );
+fn lib010_c21_load_with_a_state_machine_runs() {
+    let r = run_text("V1 a 0 12\nX1 a 0 t p generic_fan_4pin\n.op");
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    assert!(r.out.contains("s(x1.state),0,"), "{}", r.out);
 }
 
+/// TC-229-2: the four parts with a state machine were the last skipped ones.
 #[test]
-fn lib010_c22_skipped_parts_are_visible() {
-    let r = shipped();
-    let want: Vec<String> = parts_by_kind()
-        .into_iter()
-        // TC-011-1, TC-230-1: loads without a state machine and noise sources are no longer skipped.
-        .filter(|(id, _)| STATE_MACHINES.contains(&id.as_str()))
-        .map(|(id, _)| format!("SKIP {id} state machine needs LoHuWiKa#229"))
-        .collect();
-    assert_eq!(want.len(), 4);
-    assert_eq!(lines(&r)["SKIP"], want);
+fn lib010_c22_no_part_is_skipped() {
+    let l_all = shipped();
+    let l = lines(&l_all);
+    assert!(!l.contains_key("SKIP"), "{}", l_all.out);
+    for id in STATE_MACHINES {
+        let start = format!("PASS {id} ");
+        assert!(l["PASS"].iter().any(|x| x.starts_with(&start)), "{id}");
+    }
 }
 
 #[test]
@@ -484,7 +479,8 @@ fn lib010_c23_broken_part_stops_no_other_part() {
         .filter(|x| !x.contains("generic_ferrite_bead"))
         .collect();
     assert_eq!(l["PASS"], rest);
-    assert_eq!(l["SKIP"], all["SKIP"]);
+    // TC-229-2: no part is skipped.
+    assert!(!l.contains_key("SKIP"), "{}", r.out);
 }
 
 #[test]

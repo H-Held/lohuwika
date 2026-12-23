@@ -11,7 +11,6 @@ counts.
 | 015 | [Relay and push button with contact bounce](015-servo-relay-lamp-controls/rd.md) | blocked | hard | - | dev | 229, 012 |
 | 016 | [Batteries: Li-ion, LiFePO4, lead acid, NiMH, alkaline](016-sources-lab-battery-solar-wind/rd.md) | blocked | hard | - | dev | 229, 012 |
 | 017 | [Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking](017-motor-generator-mode/rd.md) | blocked | expert | - | dev | 014, 016, 235 |
-| 019 | [Progress output `--progress=json` with pattern and cache info](019-progress-json-patterns/rd.md) | in-progress | medium | dennisclaude1 | dev | 018 |
 | 021 | [lohuwika-mcp core: MCP server, KiCad connection, security, version check](021-kicad-mcp-core/rd.md) | ready | expert | - | dev | 020 (done) |
 | 022 | [MCP tools: edit the PCB](022-mcp-pcb-edit/rd.md) | blocked | hard | - | dev | 021 |
 | 023 | [MCP tools: images of schematic sheets and PCB areas](023-mcp-render/rd.md) | blocked | hard | - | dev | 021 |
@@ -38,7 +37,6 @@ counts.
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
 | 081 | [Exact time steps for linear subcircuits (matrix exponential), measure first](081-exact-linear-steps/rd.md) | ready | expert | - | dev | none |
 | 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | ready | expert | - | dev | none |
-| 099 | [20-bit power monitor with SPI (compatible INA229)](099-ina229-power-monitor-spi/rd.md) | in-progress | hard | dennisclaude1 | dev | 098 |
 | 101 | [Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop](101-decoupling-reference-layout/rd.md) | blocked | hard | - | dev | 034 |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
@@ -57,7 +55,6 @@ counts.
 | 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | blocked | expert | - | dev | 216, 223 |
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 229 | [State machines in the engine](229-state-machines-in-engine/rd.md) | in-progress | expert | dennisclaude1 | dev | 011 (load branches and curves on `dev`) |
 | 231 | [AC motors: 3-phase and single-phase induction machine](231-motors-ac-induction/rd.md) | blocked | hard | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 232 | [Stepper motor: signals, detent torque, step loss](232-motor-stepper-signals/rd.md) | blocked | medium | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 233 | [Hobby servo](233-servo-hobby/rd.md) | blocked | hard | - | dev | 229 (state machines on `dev`), 012 (drives on `dev`) |
@@ -74,7 +71,6 @@ counts.
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 252 | [Bug: Newton fails in a mains rectifier with an inductor and default diodes](252-newton-fail-mains-rectifier/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 265 | [`layout loops`: loop that crosses itself in a corner gets area 0](265-loop-crossing-in-corner/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 266 | [`.asc` import: models of included files, net names like `3p3`, comments, `4K7`](266-asc-import-wrong-text/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 267 | [`--record on-fail` does not keep `--max-ram`](267-on-fail-memory-limit/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 268 | [`--live`: no statistics when the first run cannot be built](268-live-first-run-fails/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 269 | [Kelvin check: load track in two pieces gives a false finding](269-kelvin-tap-split-load-track/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
@@ -83,7 +79,6 @@ counts.
 | 272 | [`lohuwika emi`: shortest documented period is refused](272-emi-shortest-period/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 273 | [`--steady-stop`: measurements after the early end are invented, `.check` passes](273-steady-stop-measurements/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 274 | [Burst noise: wrong rate and duty when the rise time is long](274-burst-noise-rise-time/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 275 | [`asin` and `acos` in part files stop the run at 1 and -1](275-asin-acos-at-one/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 276 | [`comm check --json` names the data sheet as source of an own limit](276-comm-json-override-source/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 277 | [Limit violated on both sides: time and value do not belong together](277-limit-violated-both-sides/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
@@ -174,6 +169,11 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 263 done 2026-12-23: pin currents with many diodes up to 3 times as fast, same bits; time goal of 50 % not reached.
 - 034 done 2026-12-23: `lohuwika layout decoupling`; docs/api/layout.md. 101 can start.
 - 086 done 2026-12-23: `layout kelvin --dc`, `[[sense]]`; docs/layout/kelvin.md. Pads are ideal conductors: a tap at the outer edge of a pad is only found by its position.
+- 099 done 2026-12-23: part `generic_power_monitor_20bit_spi`; docs/api/power-monitor.md. ALERT of 238 can use `[registers.alert]`.
+- 019 done 2026-12-23: `run --progress=json`; docs/integration/PROGRESS_JSON.md. Studio has to confirm the field names.
+- 229 done 2026-12-23: parts with `[model.state_machine]` run, columns `s(<instance>.state)`; docs/api/library.md. 012 can start, then 014, 015, 016, 233 to 237, 238.
+- 266 done 2026-12-23: the import never changes names and knows the models of included files; docs/api/import-asc.md.
+- 275 done 2026-12-23: `asin` and `acos` are finite at 1 and -1; x outside counts as 1 or -1.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -317,3 +317,4 @@ Entries stay after archiving.
 - TC-198-1: a unit test fills a new field
 - TC-230-1 (2026-12-23): noise sources must pass and are no longer skipped. Details: docs/TEST_CHANGES.md.
 - TC-034-1, TC-034-2: message texts name the new layout tool `decoupling`
+- TC-229-1, TC-229-2: parts with a state machine must pass, no `SKIP` line

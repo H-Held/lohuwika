@@ -276,6 +276,8 @@ impl Importer<'_> {
             uic: self.tran.uic,
             stop: self.tran.stop,
             meters: std::collections::BTreeMap::new(),
+            memory: std::collections::BTreeMap::new(),
+            machines: Vec::new(),
             power: Vec::new(),
             limits: Vec::new(),
         };

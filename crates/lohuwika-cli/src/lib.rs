@@ -39,6 +39,7 @@ mod op_cmd;
 mod parts_cmd;
 mod pdf_report;
 mod power_cmd;
+mod progress;
 mod ram;
 mod ratings_cmd;
 mod record_cmd;
@@ -236,6 +237,11 @@ Options of run:
   --threads <n|auto>    at most n threads for the solver and the CSV, never more than
                         cores allowed for the process (default: threads of the project
                         file, else auto); the result is the same for any n
+  --progress none|json  json: progress lines on standard error, one JSON object per line
+                        with time, steps, remaining time and pattern (default: none;
+                        docs/integration/PROGRESS_JSON.md)
+  --progress-interval <seconds>
+                        wall time between two progress lines, > 0 (default: 0.5)
   --timing              print phase times and peak memory as one JSON line on standard
                         error (docs/api/timing.md)
   --op-out <file>       also write the DC operating point as CSV (name,value,unit)
@@ -606,6 +612,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut ratings = Ratings::Unset;
     let mut report_signals = Vec::new();
     let mut steady = steady_cmd::Steady::default();
+    let mut progress = progress::Options::default();
     let mut k = 0;
     while k < args.len() {
         let a = args[k].as_str();
@@ -841,6 +848,11 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 Ok(value) => k += usize::from(value),
                 Err(wrong) => return wrong.print(err),
             }
+        } else if let Some(taken) = progress.option(a, args.get(k + 1), err) {
+            match taken {
+                Ok(value) => k += usize::from(value),
+                Err(code) => return code,
+            }
         } else if a.starts_with('-') {
             return usage_error(err, &format!("unknown option '{a}'"));
         } else if netlist.is_empty() {
@@ -857,6 +869,9 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         Ok(s) => s,
         Err(wrong) => return wrong.print(err),
     };
+    if let Err(text) = progress.check() {
+        return usage_error(err, text);
+    }
     if steady.given() {
         // Other loops, or no run at all.
         let given = [
@@ -928,6 +943,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         (!reports.is_empty(), "--report"),
         (written.thin.is_some(), "--thin"),
         (steady.given(), "--steady"),
+        (progress.on(), "--progress"),
     ];
     let conflict = other.iter().find(|(given, _)| *given).map(|(_, o)| *o);
     if mc.is_some() && wc {
@@ -1057,7 +1073,10 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         page.wanted = Some(report_signals);
         page.libraries.clone_from(&libraries);
     }
-    let mut tee = html_report::Tee::new(err, page.wanted.is_some());
+    let shared = progress::Shared::new(err);
+    let mut err = &shared;
+    let mut meter = progress.meter(&shared, started);
+    let mut tee = html_report::Tee::new(&mut err, page.wanted.is_some());
     let comm = comm_cmd::of_netlist(&netlist, &mut tee);
     let failed = comm.as_ref().err().map(|f| comm_failed(f, &mut tee));
     let run = failed.unwrap_or_else(|| {
@@ -1086,31 +1105,40 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             &mut timing,
             &mut mode,
             &mut page,
+            meter.as_mut(),
             out,
             &mut tee,
         )
     });
     page.messages(&tee.text);
     if show_timing {
-        timing.write(started.elapsed(), err);
+        timing.write(started.elapsed(), &mut err);
     }
+    let mut error = run.errors.first().cloned();
+    let end = |code, error: Option<(String, String)>| {
+        if let Some(m) = meter {
+            m.done(code, error.as_ref());
+        }
+        code
+    };
     // A command line error (E1015) writes no report.
     if reports.is_empty() || page.refused {
-        return run.code;
+        return end(run.code, error);
     }
     let mut doc = report::Report::new(&netlist, &run, mode, started.elapsed());
     doc.comm = comm.unwrap_or_default();
     let mut code = run.code;
     for (format, path) in &reports {
         if let Err(e) = report::write(&doc, &page, *format, path) {
-            let _ = writeln!(
-                err,
-                "lohuwika: error E1011: cannot write report {path}: {e}"
-            );
+            let text = format!("cannot write report {path}: {e}");
+            let _ = writeln!(err, "lohuwika: error E1011: {text}");
+            if code != EXIT_INPUT {
+                error = Some(("E1011".to_owned(), text));
+            }
             code = EXIT_INPUT;
         }
     }
-    code
+    end(code, error)
 }
 
 /// Fast mode of one `run` (LoHuWiKa#164): level asked for and level of the result.
@@ -1271,12 +1299,18 @@ pub(crate) fn save_columns(
     Ok(Some(keep))
 }
 
-/// Error of a simulation that stopped: `<netlist>: error: simulation failed: <message>`.
+/// Error of a simulation that stopped: `<netlist>: error: simulation failed: <message>`, or
+/// `<netlist>: error[E0234]: <message>`.
 pub(crate) fn simulation_failed(
     err: &mut dyn Write,
     netlist: &str,
     e: &lohuwika_core::Error,
 ) -> RunOutcome {
+    if let Some(text) = e.message().strip_prefix("E0234: ") {
+        // LoHuWiKa#229: a state machine that finds no stable state.
+        let _ = writeln!(err, "{netlist}: error[E0234]: {text}");
+        return RunOutcome::error("E0234", text.to_owned());
+    }
     let text = format!("simulation failed: {}", e.message());
     let _ = writeln!(err, "{netlist}: error: {text}");
     RunOutcome::error(report::RUN, text)
@@ -1286,6 +1320,13 @@ pub(crate) fn simulation_failed(
 pub(crate) fn print_warnings(err: &mut dyn Write, prefix: &str, warnings: &str) {
     for w in warnings.lines() {
         let _ = writeln!(err, "{prefix}warning: {w}");
+    }
+}
+
+/// Print the notices of a run (LoHuWiKa#099) as `<prefix>notice: <text>`.
+pub(crate) fn print_notices(err: &mut dyn Write, prefix: &str, notices: &[String]) {
+    for n in notices {
+        let _ = writeln!(err, "{prefix}notice: {n}");
     }
 }
 
@@ -1340,6 +1381,7 @@ fn simulate(
     timing: &mut timing::Timing,
     mode: &mut FastMode,
     page: &mut html_report::Page,
+    mut progress: Option<&mut progress::Meter<'_>>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> RunOutcome {
@@ -1369,6 +1411,11 @@ fn simulate(
     }
     simulation.settings.max_steps = max_steps;
     simulation.settings.pattern.clone_from(&written.steady);
+    if let Some(p) = &mut progress {
+        let stop = simulation.transient.then_some(simulation.settings.stop);
+        let probe = written.steady.as_ref().map(|s| s.probe.as_deref());
+        p.start(&simulation.circuit, stop, probe);
+    }
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
@@ -1585,7 +1632,15 @@ fn simulate(
         if want_cache {
             let _ = writeln!(err, "cache: off for --record none");
         }
-        return record_cmd::simulate(netlist, &simulation, written.ratings, mode, timing, err);
+        return record_cmd::simulate(
+            netlist,
+            &simulation,
+            written.ratings,
+            mode,
+            timing,
+            progress,
+            err,
+        );
     }
     let store = (want_cache && solver_only && written.reuse.is_none()).then(|| cache::Store {
         dir: sidecar.dir.clone().unwrap_or_else(cache::default_dir),
@@ -1629,6 +1684,7 @@ fn simulate(
             Some(part),
             record_cmd::Record::All,
             None,
+            progress.as_deref_mut(),
             &mut warning,
         );
         print_warnings(err, "", &warning);
@@ -1694,15 +1750,17 @@ fn simulate(
         let hit = loaded.is_some();
         // The lookup is no run time (LoHuWiKa#228).
         let after_lookup = Instant::now();
-        let c = &simulation.circuit;
-        let ran = match (loaded, keep.filter(|_| plain && store.is_none() && !every)) {
-            (Some(l), _) => {
+        let (c, cfg) = (&simulation.circuit, &simulation.settings);
+        // LoHuWiKa#165: without measurements the table keeps only the saved columns.
+        let keep = keep.filter(|_| plain && store.is_none() && !every);
+        let ran = match (loaded, keep, progress.as_deref_mut()) {
+            (Some(l), _, _) => {
                 warning = l.warning;
                 Ok(l.table)
             }
-            // LoHuWiKa#165: without measurements the table keeps only the saved columns.
-            (None, Some(keep)) => c.run_table_keeping(&simulation.settings, &mut warning, keep),
-            (None, None) => c.run_table_with_warning(&simulation.settings, &mut warning),
+            (None, keep, Some(p)) => c.run_table_watched(cfg, &mut warning, keep, p),
+            (None, Some(keep), None) => c.run_table_keeping(cfg, &mut warning, keep),
+            (None, None, None) => c.run_table_with_warning(cfg, &mut warning),
         };
         print_warnings(err, "", &warning);
         match ran {
@@ -1785,6 +1843,10 @@ fn simulate(
         timing.samples = result.samples.len();
     }
     timing.counters(&result);
+    print_notices(err, "", &result.notices);
+    if let Some(p) = &mut progress {
+        p.finished(&result);
+    }
     steady_cmd::print(result.pattern.as_deref(), steady.as_ref(), err);
     let (outcomes, violations) = match seen {
         Some((outcomes, violations)) => (Some(outcomes), violations),

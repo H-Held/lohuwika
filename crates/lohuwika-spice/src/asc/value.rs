@@ -6,24 +6,107 @@ use lohuwika_core::sim::circuit::interference::format_g6;
 
 use crate::expr::parse_spice_number;
 
-/// `4K7` is 4.7K in LTspice; LoHuWiKa would read 4K. The ohm sign goes.
+/// Functions with the name of a net or device as argument.
+const PROBES: [&str; 9] = ["v", "i", "ib", "ic", "id", "ie", "ig", "is", "ix"];
+
+fn is_ohm(c: char) -> bool {
+    matches!(c, '\u{3a9}' | '\u{2126}')
+}
+
+/// `4K7` is 4.7K in LTspice; LoHuWiKa would read 4K. The ohm sign of a number goes. Names stay: the
+/// argument of `V()` and `I()`, a word before `=`, text in quotes.
 pub(super) fn numbers(text: &str) -> String {
-    let text = text.replace(['\u{3a9}', '\u{2126}'], "");
-    let part = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '$';
+    let part = |c: char| c.is_alphanumeric() || c == '_' || c == '.' || c == '$';
     let mut out = String::new();
-    let mut rest = text.as_str();
-    while let Some(start) = rest.find(part) {
-        let end = rest[start..]
-            .find(|c| !part(c))
-            .map_or(rest.len(), |n| start + n);
+    let mut rest = text;
+    while let Some(start) = rest.find(|c| part(c) || c == '"') {
         out.push_str(&rest[..start]);
-        out.push_str(&number(&rest[start..end]));
-        rest = &rest[end..];
+        rest = &rest[start..];
+        if let Some(quoted) = rest.strip_prefix('"') {
+            let end = quoted.find('"').map_or(rest.len(), |n| n + 2);
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+            continue;
+        }
+        let end = rest.find(|c| !part(c)).unwrap_or(rest.len());
+        let (w, after) = rest.split_at(end);
+        let next = after.trim_start();
+        rest = after;
+        if next.starts_with('(') && PROBES.iter().any(|p| w.eq_ignore_ascii_case(p)) {
+            let end = after.find(')').unwrap_or(after.len());
+            out.push_str(w);
+            out.push_str(&after[..end]);
+            rest = &after[end..];
+        } else if next.starts_with('=') && !next.starts_with("==") {
+            out.push_str(w);
+        } else {
+            out.push_str(&number(w));
+        }
     }
     out + rest
 }
 
+/// [`numbers`] from the first `=` on. The words before it are names.
+pub(super) fn assigned(text: &str) -> String {
+    let (names, values) = text.split_at(text.find('=').unwrap_or(text.len()));
+    names.to_owned() + &numbers(values)
+}
+
+/// [`numbers`] behind the first `n` words.
+pub(super) fn behind(text: &str, n: usize) -> String {
+    let separator = |c: char| c.is_whitespace() || c == ',';
+    let mut rest = text;
+    for _ in 0..n {
+        rest = rest.trim_start_matches(separator);
+        rest = &rest[rest.find(separator).unwrap_or(rest.len())..];
+    }
+    let (names, values) = text.split_at(text.len() - rest.len());
+    names.to_owned() + &numbers(values)
+}
+
+/// Whether the text of an `E` or `G` element behind its output nets has a keyword in place of the
+/// two input nets.
+fn keyword(text: &str) -> Option<String> {
+    let end = text.find(|c: char| !c.is_ascii_alphabetic());
+    let w = text[..end.unwrap_or(text.len())].to_ascii_lowercase();
+    ["value", "vol", "cur", "table", "laplace", "freq", "poly"]
+        .contains(&w.as_str())
+        .then_some(w)
+}
+
+/// Numbers in the text of an element of `kind` behind its nets. Names of models and
+/// subcircuits like `2N2222` stay.
+pub(super) fn element(kind: char, text: &str) -> String {
+    match kind {
+        // `POLY(1) in 0 ...`: nets between the numbers. `lohuwika run` does not take it.
+        'e' | 'g' if keyword(text).is_some_and(|w| w == "poly") => text.to_owned(),
+        'r' | 'c' | 'l' | 'v' | 'i' | 'b' | 'e' | 'g' => numbers(text),
+        'd' => behind(text, 1),
+        _ => assigned(text),
+    }
+}
+
+/// Numbers of a whole element line of `kind`.
+pub(super) fn element_line(kind: char, line: &str) -> String {
+    match kind {
+        'r' | 'c' | 'l' | 'v' | 'i' | 'b' => behind(line, 3),
+        'd' => behind(line, 4),
+        'e' | 'g' => match line.split_whitespace().nth(3).and_then(keyword) {
+            Some(w) if w == "poly" => line.to_owned(),
+            Some(_) => behind(line, 3),
+            None => behind(line, 5),
+        },
+        _ => assigned(line),
+    }
+}
+
 fn number(w: &str) -> String {
+    let of_number = w.starts_with(|c: char| c.is_ascii_digit() || c == '.');
+    let w: &str = if of_number || w.chars().all(is_ohm) {
+        &w.replace(is_ohm, "")
+    } else {
+        w
+    };
     let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
     let whole = digits(w);
     let (whole, rest) = w.split_at(whole);
@@ -139,9 +222,56 @@ mod tests {
             ("10u5x", "10u5x"),
             ("1e3", "1e3"),
             ("R4k7", "R4k7"),
+            ("{R}\u{2126}", "{R}"),
+            ("a\u{3a9}4k7", "a\u{3a9}4k7"),
         ] {
             assert_eq!(numbers(given), want);
         }
+    }
+
+    /// LoHuWiKa#266: only numbers change.
+    #[test]
+    fn names_stay() {
+        for (given, want) in [
+            ("V=V(1p8)*2", "V=V(1p8)*2"),
+            ("{v (1p8, 2n2)*4k7}", "{v (1p8, 2n2)*4.7k}"),
+            ("I(R_3p3)+Ic(3p3)", "I(R_3p3)+Ic(3p3)"),
+            ("if(V(net_1k)>4k7,1e3,2n2)", "if(V(net_1k)>4.7k,1e3,2.2n)"),
+            ("V(3p3", "V(3p3"),
+            ("4k7=1k5", "4k7=1.5k"),
+            ("1k5==4k7", "1.5k==4.7k"),
+            ("PWL file=\"4k7 .txt\" 4k7", "PWL file=\"4k7 .txt\" 4.7k"),
+            ("file=\"4k7", "file=\"4k7"),
+        ] {
+            assert_eq!(numbers(given), want);
+        }
+    }
+
+    #[test]
+    fn elements_by_kind() {
+        for (given, want) in [
+            ("R9 3p3 1p8 4K7", "R9 3p3 1p8 4.7K"),
+            ("R9 3p3,1p8 4K7", "R9 3p3,1p8 4.7K"),
+            ("C1 a 0 4n7 ic=1m5", "C1 a 0 4.7n ic=1.5m"),
+            ("V1 3p3 0 SINE(0 1 4K7)", "V1 3p3 0 SINE(0 1 4.7K)"),
+            ("D1 3p3 0 1N4148 1k5", "D1 3p3 0 1N4148 1.5k"),
+            ("Q1 3p3 b 0 2N2222 m=1k5", "Q1 3p3 b 0 2N2222 m=1.5k"),
+            ("X1 3p3 0 1N4148 r=4K7", "X1 3p3 0 1N4148 r=4.7K"),
+            ("X1 3p3 0 1N4148", "X1 3p3 0 1N4148"),
+            ("E1 a 0 3p3 0 4k7", "E1 a 0 3p3 0 4.7k"),
+            (
+                "E1 3p3 0 value={V(1p8)*4k7}",
+                "E1 3p3 0 value={V(1p8)*4.7k}",
+            ),
+            ("G1 3p3 0 POLY(1) 1p8 0 0 1", "G1 3p3 0 POLY(1) 1p8 0 0 1"),
+            ("R1", "R1"),
+        ] {
+            let kind = given[..1].to_ascii_lowercase().chars().next();
+            assert_eq!(element_line(kind.expect("kind"), given), want);
+        }
+        assert_eq!(element('d', "1N4148 1k5"), "1N4148 1.5k");
+        assert_eq!(element('g', "POLY(1) 1p8 0 0 1"), "POLY(1) 1p8 0 0 1");
+        assert_eq!(element('x', "2N2222 r=4K7"), "2N2222 r=4.7K");
     }
 
     #[test]

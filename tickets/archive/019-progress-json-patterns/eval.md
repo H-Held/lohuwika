@@ -2,7 +2,7 @@
 
 ## Setup
 
-Windows GNU: linker as in [TESTING.md](../../docs/TESTING.md). New
+Windows GNU: linker as in [TESTING.md](../../../docs/TESTING.md). New
 `CARGO_TARGET_DIR`. Circuits from LoHuWiKa#018 (`tests/data/steady/`); this ticket adds `singular.cir` there (two voltage sources in parallel).
 
 ```sh

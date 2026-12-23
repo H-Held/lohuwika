@@ -31,6 +31,7 @@ pub mod device;
 pub mod drive;
 pub mod interference;
 pub mod load;
+mod machine;
 mod monitor;
 pub mod pack;
 mod pin_current;
@@ -56,6 +57,11 @@ pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
 pub use interference::{Dip, Harmonic, Interference};
 pub use load::{LoadPeak, LoadSegment, PeakShape};
+pub use machine::{
+    Machine, MachineAction, MachineEvent, MachineFn, MachineInput, MachineSlots, MachineState,
+    MachineTransition,
+};
+pub use monitor::SpiPins;
 pub use pin_current::Terminal;
 pub use ratings::{Limits, Quantity, RatingCheck, Violation};
 pub use settings::{
@@ -63,7 +69,7 @@ pub use settings::{
     MIN_DEFAULT_STEPS, NORMAL_REL_TOL,
 };
 pub use stepwise::{Snapshot, Transient};
-pub use table::{RowSink, Streamed, Table};
+pub use table::{RowSink, Step, Streamed, Table};
 pub use waveform::{WavePoint, Waveform};
 
 /// Largest control count that gets an exact dual-number gradient; larger expressions keep
@@ -281,8 +287,11 @@ pub struct Circuit {
     pub(crate) ratings: Vec<ratings::Rating>,
     /// Pin currents, columns after the other currents (LoHuWiKa#219).
     pub(crate) pins: Vec<pin_current::PinProbe>,
-    /// Parts with registers (LoHuWiKa#098); the solver does not read them.
+    /// Parts with registers (LoHuWiKa#098); the solver only sees the switches of their outputs.
     pub(crate) monitors: Vec<monitor::MonitorAt>,
+    /// State machines (LoHuWiKa#229) and the start values of their slots.
+    pub(crate) machines: Vec<machine::MachineAt>,
+    pub(crate) slots: Vec<f64>,
 }
 
 /// Source of [`Circuit`] ids.
@@ -340,6 +349,8 @@ impl Circuit {
             op_retry: false,
             ratings: Vec::new(),
             monitors: Vec::new(),
+            machines: Vec::new(),
+            slots: Vec::new(),
             pins: Vec::new(),
         }
     }
@@ -1281,6 +1292,12 @@ impl Circuit {
         if control == TIME_CONTROL {
             return Ok(Term::Time);
         }
+        if let Some(k) = machine::slot_index(control) {
+            return match k? {
+                k if k < self.slots.len() => Ok(Term::Slot(k)),
+                _ => invalid(format!("no slot {control}")),
+            };
+        }
         if let Some(rest) = control.strip_prefix("#I") {
             let k = parse_index(rest)?;
             return match self.devices.get(k) {
@@ -1573,7 +1590,7 @@ impl Circuit {
     /// As [`Circuit::run`].
     pub fn run_with_warning(&self, settings: &Settings, warning: &mut String) -> Result<SimResult> {
         if settings.compiled || settings.pattern.is_some() {
-            return Ok(table::run(self, settings, warning, None)?.into_samples());
+            return Ok(table::run(self, settings, warning, None, None)?.into_samples());
         }
         transient::run(self, settings, warning)
     }
@@ -1632,11 +1649,11 @@ impl Circuit {
         sink: &mut dyn FnMut(&[f64]),
     ) -> Result<SimResult> {
         if settings.compiled {
-            let table = table::run(self, settings, warning, None)?;
+            let table = table::run(self, settings, warning, None, None)?;
             table.rows().for_each(|r| sink(&r));
             return Ok(table.result);
         }
-        transient::run_rows(self, settings, warning, &mut |row| {
+        transient::run_rows(self, settings, warning, &mut |row, _| {
             sink(row);
             false
         })
@@ -1668,7 +1685,7 @@ impl Circuit {
     /// # Errors
     /// As [`run`](Self::run).
     pub fn run_table(&self, settings: &Settings) -> Result<Table> {
-        table::run(self, settings, &mut String::new(), None)
+        table::run(self, settings, &mut String::new(), None, None)
     }
 
     /// As [`Circuit::run_table`]; `warning` gets [`SimResult::warning`] also when the run
@@ -1681,7 +1698,7 @@ impl Circuit {
         settings: &Settings,
         warning: &mut String,
     ) -> Result<Table> {
-        table::run(self, settings, warning, None)
+        table::run(self, settings, warning, None, None)
     }
 
     /// [`run_table`](Self::run_table) without a table (LoHuWiKa#196): the same rows, solver
@@ -1736,7 +1753,43 @@ impl Circuit {
         warning: &mut String,
         keep: Vec<usize>,
     ) -> Result<Table> {
-        table::run(self, settings, warning, Some(keep))
+        table::run(self, settings, warning, Some(keep), None)
+    }
+
+    /// As [`Circuit::run_table_with_warning`] or, with `keep`, [`Circuit::run_table_keeping`];
+    /// `watcher` gets every row, restart and step too (LoHuWiKa#019). The table is the same.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::{Circuit, RowSink, Settings, Step, Waveform};
+    /// #[derive(Default)]
+    /// struct Last(f64, u32);
+    /// impl RowSink for Last {
+    ///     fn row(&mut self, _: &[f64]) {}
+    ///     fn restart(&mut self) {}
+    ///     fn step(&mut self, step: &Step<'_>) {
+    ///         (self.0, self.1) = (step.time, step.accepted);
+    ///     }
+    /// }
+    /// let mut c = Circuit::new();
+    /// c.voltage("in", "0", Waveform { high: 1.0, ..Waveform::default() }, "").unwrap();
+    /// c.resistor("in", "0", 1e3).unwrap();
+    /// let s = Settings { stop: 1e-3, ..Settings::default() };
+    /// let mut last = Last::default();
+    /// let table = c.run_table_watched(&s, &mut String::new(), None, &mut last).unwrap();
+    /// assert!((last.0 - 1e-3).abs() < 1e-12);
+    /// assert_eq!(last.1, table.result.accepted);
+    /// ```
+    ///
+    /// # Errors
+    /// As [`Circuit::run`].
+    pub fn run_table_watched(
+        &self,
+        settings: &Settings,
+        warning: &mut String,
+        keep: Option<Vec<usize>>,
+        watcher: &mut dyn RowSink,
+    ) -> Result<Table> {
+        table::run(self, settings, warning, keep, Some(watcher))
     }
 
     /// DC operating point with the same code and values as the start of [`Circuit::run`]
@@ -1911,6 +1964,12 @@ impl Circuit {
             .map(|d| d.probe.clone())
             .chain(self.pins.iter().map(|p| p.name.clone()))
             .collect()
+    }
+
+    /// Number of devices, with those inside of subcircuits and library parts.
+    #[must_use]
+    pub fn device_count(&self) -> usize {
+        self.devices.len()
     }
 
     /// Netlist as JSON (see [`describe`]).

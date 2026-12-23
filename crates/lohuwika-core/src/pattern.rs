@@ -104,6 +104,8 @@ pub struct PatternReport {
     pub largest_change_metric: String,
     /// Rising edges until the detection ended.
     pub edges_seen: usize,
+    /// Periods that were compared with the one before (LoHuWiKa#019).
+    pub cycles_compared: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -323,6 +325,8 @@ pub struct PatternDetector {
     last: Option<(Vec<[f64; 4]>, f64)>,
     /// Consecutive periods within the tolerance.
     good: usize,
+    /// Periods compared so far.
+    compared: usize,
     change: (f64, String),
     /// Number of edges and time of the last one when settled.
     settled: Option<(usize, f64)>,
@@ -383,6 +387,7 @@ impl PatternDetector {
             closed: None,
             last: None,
             good: 0,
+            compared: 0,
             change: (0.0, String::new()),
             settled: None,
             end: f64::INFINITY,
@@ -431,6 +436,7 @@ impl PatternDetector {
             largest_change: self.change.0,
             largest_change_metric: self.change.1.clone(),
             edges_seen: count,
+            cycles_compared: self.compared,
         }
     }
 
@@ -470,6 +476,7 @@ impl PatternDetector {
             || "period".to_owned(),
             |(k, m)| format!("{} {}", ["min", "max", "mean", "rms"][m], self.names[k]),
         );
+        self.compared += 1;
         self.change = (worst.1.abs(), name);
         self.good = if worst.0 <= 1.0 { self.good + 1 } else { 0 };
     }

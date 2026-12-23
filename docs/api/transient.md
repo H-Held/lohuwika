@@ -96,6 +96,9 @@ simulation error. Exit code and CSV do not change. Same with `--cosim`;
 | No operating point found | `warning: Operating point not found; transient starts from 0 V.` |
 | `--fixed-step` with a maximum step above a fifth of the stop time | `warning: Coarse fixed step: fast dynamics may be lost; use adaptive mode or smaller step.` |
 
+Notices of the engine follow after the run in the same form, with `notice: `: a
+[SPI clock above the maximum](power-monitor.md#spi-and-alert). `lohuwika robust` does not print them.
+
 ## Fixed steps (`--fixed-step`)
 
 Steps of the `.tran` maximum step instead of the adaptive step control.

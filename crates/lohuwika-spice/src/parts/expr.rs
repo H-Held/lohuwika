@@ -12,12 +12,16 @@ use std::sync::Arc;
 
 use lohuwika_libformat::part::def::PartDef;
 
+use super::machine::Names;
 use crate::expr::{fold, node, number, parse_spice_number, CurveTable, ExprKind, ExprPtr};
 
 /// Circuit temperature in degC; the engine has one fixed temperature.
 const TEMPERATURE: f64 = 27.0;
 /// Deepest nesting of parentheses, calls and signs.
 const MAX_NESTING: usize = 200;
+/// Lower limit of `1 - x^2` in `asin` and `acos`. Far below 2^-53, so it changes no value inside of
+/// -1 to 1, and small enough that `atan(x / sqrt(ASIN_FLOOR))` rounds to pi/2.
+const ASIN_FLOOR: f64 = 1e-40;
 
 /// What `I(name)` stands for.
 #[derive(Debug, Clone, PartialEq)]
@@ -43,6 +47,8 @@ pub(crate) struct Scope {
     pub pins: BTreeMap<String, usize>,
     /// Pins and elements for `I()`.
     pub currents: BTreeMap<String, Current>,
+    /// Names of the state machine.
+    pub machine: Option<Names>,
     /// Curves by name.
     pub curves: BTreeMap<String, Arc<CurveTable>>,
 }
@@ -158,11 +164,10 @@ fn desugar(name: &str, mut a: Vec<ExprPtr>) -> ExprPtr {
         }
         ("asin" | "acos", 1) => {
             let x = a.remove(0);
-            // atan2(x, sqrt(1 - x^2)) without its other quadrants; pole at |x| = 1 gives pi/2.
-            let root = call(
-                "sqrt",
-                vec![bin("-", num(1.0), bin("*", x.clone(), x.clone()))],
-            );
+            // atan2(x, sqrt(1 - x^2)) without its other quadrants. The lower limit counts only
+            // from |x| = 1 on: pi/2 with a finite derivative (LoHuWiKa#275).
+            let square = bin("-", num(1.0), bin("*", x.clone(), x.clone()));
+            let root = call("sqrt", vec![call("max", vec![square, num(ASIN_FLOOR)])]);
             let asin = call("atan", vec![bin("/", x, root)]);
             if name == "asin" {
                 asin
@@ -346,6 +351,14 @@ impl Parser<'_> {
                     None => Err(format!("unknown pin or element '{n}' in I()")),
                 }
             }
+            "in_state" => {
+                let state = self.ident()?;
+                self.expect(")")?;
+                let machine = self.scope.machine.as_ref();
+                machine
+                    .ok_or("in_state() needs a state machine")?
+                    .in_state(&state)
+            }
             _ => {
                 let mut args = Vec::new();
                 if !self.eat(")") {
@@ -377,6 +390,9 @@ impl Parser<'_> {
         if let Some(net) = s.signals.get(n) {
             let name = net.clone();
             return Ok(node(ExprKind::Voltage { name, name2: None }, Vec::new()));
+        }
+        if let Some(e) = s.machine.as_ref().and_then(|m| m.name(n)) {
+            return Ok(e);
         }
         if let Some(f) = s.disabled.get(n) {
             return Err(format!("parameter '{n}' needs the feature '{f}'"));
@@ -416,6 +432,7 @@ pub(crate) fn constant(text: &str, scope: &Scope) -> Result<f64, String> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use lohuwika_core::dual::make_variable;
     use lohuwika_libformat::part::def::{CurveDef, Extrapolation, Interpolation};
 
     use super::*;
@@ -522,6 +539,61 @@ mod tests {
         let e = parse(text, &with_node())?;
         let tape = compile(&e, &CompileOptions::default()).map_err(|e| e.message().to_owned())?;
         Ok(evaluate::<f64>(&tape, &[volts]))
+    }
+
+    /// Value and derivative of `text` at `V(a) = volts`.
+    fn slope_at(text: &str, volts: f64) -> (f64, f64) {
+        let tape = compile(
+            &parse(text, &with_node()).unwrap(),
+            &CompileOptions::default(),
+        )
+        .unwrap();
+        let r = evaluate(&tape, &[make_variable::<1>(volts, 0)]);
+        (r.v, r.d[0])
+    }
+
+    /// LoHuWiKa#275: at 1 and -1 and outside, the derivative was not a number.
+    #[test]
+    fn asin_and_acos_are_finite_at_the_ends() {
+        let (half, pi) = (std::f64::consts::FRAC_PI_2, std::f64::consts::PI);
+        let above = 1.0 + f64::EPSILON;
+        for (x, asin, acos) in [
+            (1.0, half, 0.0),
+            (-1.0, -half, pi),
+            (above, half, 0.0),
+            (-above, -half, pi),
+            (2.0, half, 0.0),
+            (-1e6, -half, pi),
+        ] {
+            for (text, want) in [
+                ("asin(V(a))", asin),
+                ("acos(V(a))", acos),
+                ("asin(max(min(V(a), 1), -1))", asin),
+                ("acos(max(min(V(a), 1), -1))", acos),
+            ] {
+                let (v, d) = slope_at(text, x);
+                assert_eq!(v, want, "{text} at {x}");
+                assert!(d.abs() < 1e-15, "{text} at {x}: derivative {d}");
+            }
+        }
+    }
+
+    /// The values and derivatives inside are the ones of the plain formula, bit by bit.
+    #[test]
+    fn asin_and_acos_inside_are_unchanged() {
+        let below = 1.0 - f64::EPSILON / 2.0;
+        let formula = "atan(V(a) / sqrt(1 - V(a) * V(a)))";
+        for x in [0.0, 1e-9, 0.5, 0.999, 1.0 - 1e-12, below] {
+            for x in [x, -x] {
+                let bits = |(v, d): (f64, f64)| (v.to_bits(), d.to_bits());
+                let want = slope_at(formula, x);
+                assert_eq!(bits(slope_at("asin(V(a))", x)), bits(want), "{x}");
+                assert!((want.0 - x.asin()).abs() < 1e-9 && want.1.is_finite());
+                let want = slope_at(&format!("{} - {formula}", std::f64::consts::FRAC_PI_2), x);
+                assert_eq!(bits(slope_at("acos(V(a))", x)), bits(want), "{x}");
+                assert!((want.0 - x.acos()).abs() < 1e-9);
+            }
+        }
     }
 
     /// LoHuWiKa#261: the time must not double with every level. Without the fix this test

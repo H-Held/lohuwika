@@ -7,6 +7,22 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
+  frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
+  `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:
+  `lohuwika_core::power_monitor::spi`, `Circuit::power_monitor_spi`, `Circuit::power_monitor_alert`,
+  `PowerMonitor::alert_pulls_low`. `lohuwika run` and `lohuwika test` print the notices of the engine
+  ([docs/api/power-monitor.md](docs/api/power-monitor.md#spi-and-alert), LoHuWiKa#099). (Y)
+- `lohuwika run --progress=json` and `--progress-interval <s>`: JSON lines on standard error with time, steps,
+  estimated remaining time and the state of `--steady` while the run goes on. New errors E0340, E0341. New
+  in the crates: `RowSink::step`, `Step`, `Circuit::run_table_watched`, `Circuit::device_count`,
+  `PatternReport::cycles_compared`
+  ([docs/integration/PROGRESS_JSON.md](docs/integration/PROGRESS_JSON.md), LoHuWiKa#019). (Y)
+- State machines of parts (`[model.state_machine]`) run in the engine and in `lohuwika library-test`. Threshold
+  crossings and timeouts are found to 10 ps, whatever the largest step. New columns `s(<instance>.state)` and
+  `s(<instance>.<variable>)`, new error E0234; E0208 is not used any more. New in the crates:
+  `Circuit::machine_slots`, `Circuit::state_machine`, `StateMachineDef`
+  ([docs/api/library.md](docs/api/library.md#state-machines), LoHuWiKa#229). (Y)
 - Noise sources of parts (`kind = "noise_source"`: white, pink, burst, ripple, esd) run in the engine and in
   `lohuwika library-test`; the same `seed` gives the same series. New error E0232, module
   `lohuwika_core::noise` ([docs/api/library.md](docs/api/library.md#noise-sources), LoHuWiKa#230). (Y)
@@ -298,6 +314,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika import asc`: no default model `D`, `NPN`, ... when an included file defines it (the default won, wrong
+  results without a warning), and a warning for an included file that cannot be read; names like `3p3` in `V(3p3)` stay;
+  text after `;` is a comment; `4K7` also in `TEXT` elements, parameters of `X`, `.model` and `.subckt`
+  ([docs/api/import-asc.md](docs/api/import-asc.md#included-files), LoHuWiKa#266). (Z)
+- Expressions of part files: `asin(x)` and `acos(x)` have a finite derivative at 1 and -1; before, the run ended with
+  `MNA has NaN or infinite coefficients`, also with the guard `asin(min(x, 1))`. An x above 1 counts as 1, below -1 as
+  -1 ([library/SPEC.md](library/SPEC.md#153-functions), LoHuWiKa#275). (Z)
 - `lohuwika layout kelvin`: the tap is the end of the sense track on the pad, also with corners, arcs or a track of
   the load there; tracks on the back of a shunt with plated holes give the same result as on the front; `--suggest`
   no longer proposes two net ties on the same pad ([docs/layout/kelvin.md](docs/layout/kelvin.md),

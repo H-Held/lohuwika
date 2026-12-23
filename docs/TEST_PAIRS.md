@@ -76,6 +76,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --steady-cycles` | `cli/steady::a_large_absolute_tolerance_settles_earlier_more_cycles_later` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
 | `run --steady-stop` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
 | `run --steady-extra-cycles` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
+| `run --progress` | `cli/progress::prog019_c01_c09_c11_c13_buck_with_pattern` | `cli/progress::prog019_c02_unknown_mode_is_e0340` |
+| `run --progress-interval` | `cli/progress::prog019_c05_c06_lines_never_go_back` | `cli/progress::prog019_c03_interval_must_be_positive` |
 | `run --ratings` | `cli/ratings::c1_c4_power_above_the_limit_gives_a_row_and_exit_0` | `cli/ratings::option_needs_one_of_its_values` |
 | `run --strict` | `cli/comm_cmd::c7_violations_are_listed_and_the_exit_code_stays` | `cli/comm_cmd::c8_strict_ends_with_e0800` |
 | `run --fft-out` | `cli/fft::c4_the_spectrum_as_a_file` | `cli/fft::c10_a_file_without_a_spectrum` |
@@ -113,6 +115,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `robust --json` | `cli/robust::c7_json_is_valid_and_summary_printed` | `cli/robust::c8_schema_rejects_a_missing_required_field` |
 | `robust --threads` | `cli/robust::c10_json_is_the_same_for_1_and_8_threads` | `cli/robust::c11_zero_threads_is_e1314` |
 | `import asc --output` | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::wrong_command_lines` |
+| `import asc`: models of included files | `cli/import_asc::asc266_c1_c2_model_of_an_included_file` | `cli/import_asc::asc266_included_file_that_cannot_be_read` |
+| `import asc`: names and numbers | `cli/import_asc::asc266_c5_letter_as_decimal_point` | `cli/import_asc::asc266_c3_names_like_numbers_stay` |
 | `import asc --symbols` | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_command_lines` |
 | `comm check --protocol` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
 | `comm check --mode` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
@@ -212,10 +216,15 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | operating point | `core/operating_point::c4_operating_point_equals_the_transient_start` | `core/operating_point::not_converged_names_the_node` |
 | part ratings (`vmax`, `imax`, `pmax`, `pavg`) | `cli/ratings::c1_c4_power_above_the_limit_gives_a_row_and_exit_0` | `cli/ratings::c11_exactly_the_limit_is_no_violation` |
 | `[ratings]` of a library part | `cli/ratings::c7_a_library_part_with_ratings_is_checked` | `cli/ratings::c8_a_negative_rating_of_a_part_is_refused` |
+| `asin`, `acos` in part files | `spice/parts/expr::asin_and_acos_inside_are_unchanged` | `cli/loads::asin_and_acos_of_a_voltage_at_and_beyond_one` |
 | load branches and curves of a library part | `cli/loads::lib011_c03_c24_constant_power_and_its_column` | `cli/loads::values_the_engine_refuses` |
 | `min`, `max` of a signal | `cli/signal_state_limit::c1_the_signal_stops_at_its_limits` | `cli/signal_state_limit::c2_without_limits_the_state_winds_up` |
 | `[[limits]]` of a library part | `cli/part_limits::c3_c4_a_limit_with_when_counts_only_while_it_is_true` | `cli/part_limits::c5_c6_a_violation_counts_only_when_it_is_longer_than_min_time` |
 | `[registers]` of a library part | `cli/power_monitor::c8_energy_and_charge_of_one_second` | `cli/power_monitor::c4_shunt_voltage_beyond_the_range` |
+| `[registers.spi]` of a library part | `cli/power_monitor_spi::c3_c4_device_id_over_spi` | `libcheck/registers::errors_of_spi_and_alert` |
+| `[registers.alert]` of a library part | `cli/power_monitor_spi::alert_falls_at_the_end_of_the_conversion` | `libcheck/registers::errors_of_spi_and_alert` |
+| SPI frames of the power monitor | `cli/power_monitor_spi::c5_current_of_the_example` | `cli/power_monitor_spi::c6_frame_cut_after_12_clocks` |
+| notice about the SPI clock | `cli/power_monitor_spi::c7_clock_above_the_maximum` | `cli/power_monitor_spi::the_notice_also_comes_without_rows_with_steps_and_in_tests` |
 | pin limits `abs_max_voltage`, `abs_min_voltage`, `abs_max_current` | `cli/part_limits::c8_c9_the_pin_limits_of_the_ldo_are_checked` | `cli/part_limits::the_pin_current_of_the_led_is_checked` |
 | trapezoidal method | `core/mms::mms_trapezoid` | `core/invariants::lc_energy_detects_gain` |
 | backward Euler method | `core/mms::mms_backward_euler` | `core/invariants::lc_energy_detects_no_decrease` |
@@ -303,13 +312,15 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0205 | `cli/library_parts::lib010_c20_every_simulated_part_passes` | `cli/library_parts::lib010_c12_unknown_element_type` |
 | E0206 | `cli/library_parts::library_reference_tests` | `cli/library_parts::capacitor_esr_step_detects_a_wrong_esr` |
 | E0207 | `cli/library_parts::library_reference_tests` | `cli/library_parts::lib010_c17_no_library` |
-| E0208 | `cli/library_parts::lib010_c20_every_simulated_part_passes` | `cli/library_parts::lib010_c21_load_is_not_supported_yet` |
 | E0209 | `spice/compiled_parts::library_parts_run_on_the_compiled_solver` | `cli/library_parts::model_the_engine_does_not_support` |
 | E0210 | `cli/generic_targets::opamp_parameter_sets` | `cli/library_parts::bad_parameter_values` |
 | E0211 | `cli/library_parts::part_in_part` | `cli/library_parts::value_the_engine_rejects` |
 | E0232 | `cli/noise_sources::lib230_c10_same_seed_same_bytes` | `cli/noise_sources::lib230_c12_seed_is_required` |
+| E0234 | `cli/state_machines::lib229_c05_busy_after_an_edge` | `cli/state_machines::lib229_c17_two_states_that_switch_each_other` |
 | E0320 | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |
 | E0321 | `cli/steady::steady018_c10_slow_drift_needs_a_strict_tolerance` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
+| E0340 | `cli/progress::prog019_c04_none_and_no_option_write_nothing` | `cli/progress::prog019_c02_unknown_mode_is_e0340` |
+| E0341 | `cli/progress::prog019_c05_c06_lines_never_go_back` | `cli/progress::prog019_c03_interval_must_be_positive` |
 | E0350 | `core/stepwise::step029_same_time_is_a_no_op` | `core/stepwise::step029_c06_backwards_fails_with_e0350_state_unchanged` |
 | E0351 | `core/stepwise::step029_c07_restore_reproduces_the_run` | `core/stepwise::step029_c08_snapshot_of_another_circuit_fails_with_e0351` |
 | E0352 | `core/stepwise::step029_run_equals_one_piece` | `core/stepwise::step029_c02_methods_before_start_fail_with_e0352` |

@@ -13,7 +13,7 @@ use crate::sim::circuit::device::{Device, Kind, NEWTON_STEP_LIMIT};
 use crate::sim::circuit::pin_current::Solved;
 use crate::sim::circuit::transient::{
     behaviour, branch_unknowns, doubtful, eval_with_gradient, partial, refuted, smax as max,
-    smin as min, start_solution, Controls, Rows, Scratch, Storage, NO_OPERATING_POINT,
+    smin as min, start_solution, Controls, Counts, Rows, Scratch, Storage, NO_OPERATING_POINT,
     OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK, OP_NEWTON_MAX, OP_RETRIES, OP_STEP_MIN, TINY_LEAVE,
 };
 use crate::sim::circuit::{Circuit, Method, SimResult, Waveform, NORMAL_REL_TOL};
@@ -621,6 +621,7 @@ impl<'a> Sim<'a> {
                     drivers: &[],
                     drives: &[],
                     past: None,
+                    slots: &[],
                 },
                 // The guess of the last iteration.
                 guess: &if self.c.nonlinear {
@@ -749,7 +750,7 @@ impl<'a> Sim<'a> {
         self.pivoting = LinearSolver::new();
         (self.iterations, self.pivoted) = counters;
         let check = solved.then_some(&next.x[1..]);
-        refuted(self.c.circuit, &op.x[1..], check).is_none()
+        refuted(self.c.circuit, &op.x[1..], &[], check).is_none()
     }
 
     /// Pseudo-transient continuation at t = 0 from `op` to the solution in `op`. With
@@ -817,7 +818,7 @@ impl<'a> Sim<'a> {
         if !self.continuation(&mut op, next) || !self.settle_switches(&mut op, next) {
             return false;
         }
-        if doubtful(self.c.circuit, &op.x[1..]) && !self.confirmed(&op, next) {
+        if doubtful(self.c.circuit, &op.x[1..], &[]) && !self.confirmed(&op, next) {
             return false;
         }
         state.x.copy_from_slice(&op.x);
@@ -919,7 +920,7 @@ impl<'a> Sim<'a> {
         }
     }
 
-    fn record(&self, s: &State, rows: &mut Rows<'_>) {
+    fn record(&self, s: &State, result: &SimResult, rows: &mut Rows<'_>) {
         rows.row.clear();
         rows.row.push(s.t);
         rows.row.extend_from_slice(&s.x[1..=self.c.nodes]);
@@ -928,7 +929,7 @@ impl<'a> Sim<'a> {
             Probe::Led(a, k, curve) => curve.amps(s.x[a] - s.x[k]),
         }));
         rows.row.extend_from_slice(&s.pins);
-        rows.done = (rows.sink)(&rows.row);
+        rows.done = (rows.sink)(&rows.row, Counts::of(result, self.iterations));
     }
 
     /// Largest scaled difference to the quadratic extrapolation over the last three points.
@@ -1093,7 +1094,7 @@ impl<'a> Sim<'a> {
                 result.warning = NO_OPERATING_POINT.into();
             }
         }
-        self.record(&s, rows);
+        self.record(&s, result, rows);
         self.note_curves(&s, result);
         let mut h = max_step;
         let mut count = 0_u64;
@@ -1230,7 +1231,7 @@ impl<'a> Sim<'a> {
                 };
             }
             result.accepted += 1;
-            self.record(&s, rows);
+            self.record(&s, result, rows);
             self.note_curves(&s, result);
             if result.switch_events != events_before && s.t < stop - 1e-14 {
                 // Right-hand limit of the algebraic nodes after a switch event.
@@ -1240,7 +1241,7 @@ impl<'a> Sim<'a> {
                     next.restart = true;
                     std::mem::swap(&mut s, &mut next);
                     result.accepted += 1;
-                    self.record(&s, rows);
+                    self.record(&s, result, rows);
                     self.note_curves(&s, result);
                 } else {
                     result.post_switch_skipped += 1;

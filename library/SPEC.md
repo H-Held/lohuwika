@@ -605,13 +605,27 @@ shunt = ["inp", "inn"]           # required, nodes of IN+ and IN-
 bus = ["vbus", "gnd"]            # required, nodes of VBUS and GND
 manufacturer_id = 0x5449         # required, content of the register, 0 to 65535
 device_id = 0x2281               # required, content of the register, 0 to 65535
+
+[registers.spi]                  # optional, SPI slave
+nodes = ["cs", "sclk", "sdi", "sdo"]  # required, in this order
+supply = "vs"                    # required, node with the voltage of SDO for a 1
+v_low = "0.4 V"                  # required, highest input voltage of a 0, against GND
+v_high = "1.2 V"                 # required, lowest input voltage of a 1, against GND
+f_max = "10 MHz"                 # required, highest clock; above it a run gives a notice
+r_out = "{r_sdo}"                # required, output resistance of SDO
+
+[registers.alert]                # optional, open-drain pin ALERT
+node = "alert"                   # required
+r_on = "{r_alert}"               # required, resistance to GND while it is low
 ```
 
 - A model built into the engine that measures voltages and keeps registers as the chip does.
-  It loads no node: currents are part of `[model]`.
+  Its inputs load no node: currents are part of `[model]`.
 - `power_monitor_20bit` [E0007]: compatible with INA228 and INA229. Registers, their reading
   and writing, and what is assumed: [docs/api/power-monitor.md](../docs/api/power-monitor.md).
+- `[registers.spi]` and `[registers.alert]` (LoHuWiKa#099) are optional. They give the model pins.
 - Nodes as in section 9.1 [E0040, E0042]. An ID outside of 16 bits is [E0033].
+- `v_low` must be below `v_high` [E0034]; `f_max`, `r_out` and `r_on` must be positive [E0033].
 - Needs `format_version = "0.2"` [E0003].
 
 ## 10. Loads
@@ -1002,7 +1016,7 @@ it is a common mistake. Write `1meg` or `1e6`.
 
 | Function | Arguments | Meaning |
 |---|---|---|
-| `abs sqrt exp ln log log10 sin cos tan asin acos atan sinh cosh tanh floor ceil round sgn` | 1 | as usual; `log` is the natural logarithm, as in SPICE |
+| `abs sqrt exp ln log log10 sin cos tan asin acos atan sinh cosh tanh floor ceil round sgn` | 1 | as usual; `log` is the natural logarithm, as in SPICE; `asin` and `acos` take an x above 1 as 1 and below -1 as -1 |
 | `u(x)` | 1 | unit step: 1 for x > 0, else 0 |
 | `uramp(x)` | 1 | x for x > 0, else 0 |
 | `atan2(y, x)`, `pow(x, y)`, `pwr(x, y)` | 2 | `pwr` is `sgn(x) * abs(x)^y` |

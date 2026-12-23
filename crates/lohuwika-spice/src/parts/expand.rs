@@ -13,12 +13,13 @@ use lohuwika_core::sim::circuit::Limits;
 use lohuwika_libformat::expr::{parse_expression, UseKind};
 use lohuwika_libformat::part::def::{
     BranchDef, BranchMode, BranchQuantity, ElementDef, ElementKind, LimitDef, LimitValue, NodeList,
-    NoiseDef, NoiseType, OutputDef, OutputSource, PartDef, RawValue,
+    NoiseDef, NoiseType, OutputDef, OutputSource, PartDef, RawValue, RegistersDef,
 };
 
 use super::expr::{self, bin, voltage, Current, Scope};
 use super::instance::{is_part, settings, Given};
 use super::library::{PartError, PartLibrary, Place};
+use super::machine::{self, MachinePlan};
 use super::power::PowerPlan;
 use crate::expr::{node, number, CurveTable, ExprKind, ExprPtr};
 use crate::pins::{End, Pins};
@@ -126,7 +127,25 @@ pub(crate) struct RegisterPlan {
     pub shunt: [String; 2],
     pub bus: [String; 2],
     pub ids: [u16; 2],
+    pub spi: Option<SpiPlan>,
+    /// Pin of GND, for its current.
+    pub ground: Option<usize>,
+    /// Net and pin of ALERT, and its resistance.
+    pub alert: Option<(End, f64)>,
     pub place: Place,
+}
+
+/// `[registers.spi]` of one instance (LoHuWiKa#099).
+#[derive(Debug, Clone)]
+pub(crate) struct SpiPlan {
+    /// CS, SCLK, SDI.
+    pub inputs: [String; 3],
+    pub sdo: End,
+    pub supply: End,
+    pub low: f64,
+    pub high: f64,
+    pub max_clock: f64,
+    pub ohms: f64,
 }
 
 /// Everything the instances add to a circuit.
@@ -142,6 +161,7 @@ pub(crate) struct Plan {
     pub ratings: Vec<RatingPlan>,
     pub limits: Vec<LimitPlan>,
     pub registers: Vec<RegisterPlan>,
+    pub machines: Vec<MachinePlan>,
     pub warnings: Vec<PartError>,
 }
 
@@ -191,7 +211,7 @@ impl<'a> Expander<'a> {
         }
     }
 
-    fn error(&mut self, code: &str, place: &Place, text: impl Into<String>) {
+    pub(super) fn error(&mut self, code: &str, place: &Place, text: impl Into<String>) {
         self.errors.push(PartError::new(code, place, text));
     }
 
@@ -212,10 +232,6 @@ impl<'a> Expander<'a> {
     pub(crate) fn expand(&mut self, call: &Call<'_>, depth: usize) {
         let def = call.def;
         let id = &def.id;
-        if let Some((what, ticket)) = not_simulated(def) {
-            let text = format!("part '{id}': {what} not supported yet ({ticket})");
-            return self.error("E0208", &call.place, text);
-        }
         if call.nets.len() != def.pins.len() {
             let (n, m) = (def.pins.len(), call.nets.len());
             let text = format!("part '{id}' has {n} pins, instance gives {m} nodes");
@@ -238,6 +254,11 @@ impl<'a> Expander<'a> {
             params: set.params,
             disabled: set.disabled,
             curves: curves(def),
+            machine: def
+                .model
+                .state_machine
+                .as_ref()
+                .map(|m| machine::Names::new(path, m)),
             ..Scope::default()
         };
         scope.nodes.insert("0".to_owned(), "0".to_owned());
@@ -251,34 +272,41 @@ impl<'a> Expander<'a> {
                 .insert(s.name.clone(), format!("s({path}.{})", s.name));
         }
         let model = &def.model;
-        let texts = model
-            .elements
-            .iter()
-            .filter(|e| on(&e.feature))
-            .filter_map(|e| match &e.kind {
-                ElementKind::Source { expr, .. } => Some(expr.as_str()),
-                _ => None,
-            })
-            .chain(model.signals.iter().flat_map(|s| {
-                let state = [&s.min, &s.max].into_iter().filter_map(|raw| match raw {
-                    Some(RawValue::Expr(e)) => Some(e.as_str()),
+        let texts =
+            model
+                .elements
+                .iter()
+                .filter(|e| on(&e.feature))
+                .filter_map(|e| match &e.kind {
+                    ElementKind::Source { expr, .. } => Some(expr.as_str()),
                     _ => None,
-                });
-                state.chain([s.expr.as_str()])
-            }))
-            .chain(
-                model
-                    .outputs
-                    .iter()
-                    .filter(|o| on(&o.feature))
-                    .map(|o| o.expr.as_str()),
-            )
-            .chain(model.branches.iter().filter(|b| on(&b.feature)).filter_map(
-                |b| match &b.mode {
-                    BranchMode::Curve { input: e, .. } | BranchMode::Formula(e) => Some(e.as_str()),
-                    BranchMode::Fixed(_) | BranchMode::StateMachine => None,
-                },
-            ));
+                })
+                .chain(model.signals.iter().flat_map(|s| {
+                    let state = [&s.min, &s.max].into_iter().filter_map(|raw| match raw {
+                        Some(RawValue::Expr(e)) => Some(e.as_str()),
+                        _ => None,
+                    });
+                    state.chain([s.expr.as_str()])
+                }))
+                .chain(
+                    model
+                        .outputs
+                        .iter()
+                        .filter(|o| on(&o.feature))
+                        .map(|o| o.expr.as_str()),
+                )
+                .chain(model.branches.iter().filter(|b| on(&b.feature)).filter_map(
+                    |b| match &b.mode {
+                        BranchMode::Curve { input: e, .. } | BranchMode::Formula(e) => {
+                            Some(e.as_str())
+                        }
+                        BranchMode::StateMachine(value) => {
+                            value.as_ref().and_then(machine::raw_text)
+                        }
+                        BranchMode::Fixed(_) => None,
+                    },
+                ))
+                .chain(model.state_machine.iter().flat_map(machine::texts));
         let limits = def.limits.iter().flat_map(|l| {
             let value = match &l.value {
                 LimitValue::Expr(e) => Some(e.as_str()),
@@ -390,6 +418,9 @@ impl<'a> Expander<'a> {
                 place,
             });
         }
+        if let Some(sm) = &model.state_machine {
+            self.machine(call, sm, &scope);
+        }
         for o in model.outputs.iter().filter(|o| on(&o.feature)) {
             self.output(call, o, &scope);
         }
@@ -400,17 +431,7 @@ impl<'a> Expander<'a> {
             self.noise(call, n, &scope);
         }
         if let Some(r) = &def.registers {
-            let nets = |pair: &[String; 2]| {
-                pair.each_ref()
-                    .map(|n| scope.nodes.get(n).cloned().unwrap_or_else(|| n.clone()))
-            };
-            self.plan.registers.push(RegisterPlan {
-                name: path.to_owned(),
-                shunt: nets(&r.shunt),
-                bus: nets(&r.bus),
-                ids: r.ids,
-                place: call.place.clone(),
-            });
+            self.registers(call, r, &scope);
         }
         for l in &def.limits {
             self.limit(call, l, &scope);
@@ -418,6 +439,49 @@ impl<'a> Expander<'a> {
         for strict in std::mem::replace(&mut self.ranges, around) {
             self.range(call, strict);
         }
+    }
+
+    /// `[registers]` of the part.
+    fn registers(&mut self, call: &Call<'_>, r: &RegistersDef, scope: &Scope) {
+        let place = &call.place;
+        let net = |n: &String| scope.nodes.get(n).cloned().unwrap_or_else(|| n.clone());
+        let end = |n: &String| (net(n), scope.pins.get(n).copied());
+        let mut number = |raw: &RawValue, key: &str| {
+            self.number(raw, scope, &format!("[registers] {key}"), place)
+        };
+        let spi = r.spi.as_ref().map(|s| {
+            let [cs, sclk, sdi, sdo] = &s.nodes;
+            Some(SpiPlan {
+                inputs: [cs, sclk, sdi].map(net),
+                sdo: end(sdo),
+                supply: end(&s.supply),
+                low: number(&s.v_low, "v_low")?,
+                high: number(&s.v_high, "v_high")?,
+                max_clock: number(&s.f_max, "f_max")?,
+                ohms: number(&s.r_out, "r_out")?,
+            })
+        });
+        let alert = r
+            .alert
+            .as_ref()
+            .map(|(n, r_on)| Some((end(n), number(r_on, "r_on")?)));
+        // `None` inside: the value has an error, already reported.
+        let (Some(spi), Some(alert)) = (
+            spi.map_or(Some(None), |s| s.map(Some)),
+            alert.map_or(Some(None), |a| a.map(Some)),
+        ) else {
+            return;
+        };
+        self.plan.registers.push(RegisterPlan {
+            name: call.path.clone(),
+            shunt: r.shunt.each_ref().map(net),
+            bus: r.bus.each_ref().map(net),
+            ids: r.ids,
+            ground: scope.pins.get(&r.bus[1]).copied(),
+            spi,
+            alert,
+            place: place.clone(),
+        });
     }
 
     /// Current source of one load branch, and its result column.
@@ -435,8 +499,9 @@ impl<'a> Expander<'a> {
             BranchMode::Curve { curve, input } => {
                 self.expression(&format!("{curve}({input})"), scope, &what, &place)
             }
-            // Refused by `not_simulated`.
-            BranchMode::StateMachine => None,
+            BranchMode::StateMachine(raw) => {
+                self.state_values(call, b, raw.as_ref(), scope, &place)
+            }
         };
         let Some(expr) = expr else { return };
         let v_min = match &b.quantity {
@@ -671,7 +736,7 @@ impl<'a> Expander<'a> {
         });
     }
 
-    fn expression(
+    pub(super) fn expression(
         &mut self,
         text: &str,
         scope: &Scope,
@@ -691,7 +756,13 @@ impl<'a> Expander<'a> {
     }
 
     /// Number of a value in a part file.
-    fn number(&mut self, raw: &RawValue, scope: &Scope, what: &str, place: &Place) -> Option<f64> {
+    pub(super) fn number(
+        &mut self,
+        raw: &RawValue,
+        scope: &Scope,
+        what: &str,
+        place: &Place,
+    ) -> Option<f64> {
         let r = match raw {
             RawValue::Expr(e) => expr::constant(e, scope),
             raw => Given::from_raw("", raw).value,
@@ -1062,13 +1133,6 @@ fn strict_curves(e: &ExprPtr) -> Vec<StrictCurve> {
 
 /// Start of the name of a limit that a curve with `extrapolation = "error"` sets.
 pub(crate) const CURVE_RANGE: &str = "curve ";
-
-/// What of the part the engine does not simulate yet, and the ticket that adds it.
-pub(crate) fn not_simulated(def: &PartDef) -> Option<(&'static str, &'static str)> {
-    def.model
-        .state_machine
-        .then_some(("state machine", "LoHuWiKa#229"))
-}
 
 /// Curves of a part by name.
 pub(crate) fn curves(def: &PartDef) -> BTreeMap<String, Arc<CurveTable>> {

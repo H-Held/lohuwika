@@ -26,6 +26,9 @@ One line on standard error:
 | `steady: not settled, largest change <x> in <metric> over last period` | There is a cycle, but it still changes. The metric is the one furthest from its tolerance |
 | `steady: no pattern` | Fewer than `2 * cycles + 1` rising edges, with W0320 |
 
+With `--progress=json` the state of the detection is in every progress line
+([PROGRESS_JSON.md](../integration/PROGRESS_JSON.md)).
+
 ## How it works
 
 - A cycle starts where the signal rises through the middle between its minimum and maximum. An edge

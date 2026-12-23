@@ -425,6 +425,176 @@ fn model_files_of_a_symbol() {
     assert_eq!((r.code, lines(&r.out)), (0, want.to_vec()));
 }
 
+/// 1 mA through a diode without a model name, with `directives`.
+fn diode(directives: &str) -> String {
+    sheet(&format!(
+        "FLAG 0 0 a\nFLAG 0 80 0\nFLAG 200 0 a\nFLAG 200 64 0\nSYMBOL current 0 80 R180\n\
+         SYMATTR InstName I1\nSYMATTR Value 1m\nSYMBOL diode 184 0 R0\nSYMATTR InstName D1\n\
+         TEXT 0 200 Left 2 !{directives}.tran 1m\\n.meas tran v max V(a)\n"
+    ))
+}
+
+/// Import `text` as `a.asc` in `s` and run the netlist next to it.
+fn run_in(s: &mut Scratch, text: &str) -> (String, String, Run) {
+    let file = s.write("a.asc", text);
+    let out = s.write("a.cir", "");
+    let r = import(&file, &["-o", &out]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let netlist = std::fs::read_to_string(&out).expect("netlist");
+    (netlist, r.err, cli(&["run", &out]))
+}
+
+/// LoHuWiKa#266: the model of an included file counts, not a default one.
+#[test]
+fn asc266_c1_c2_model_of_an_included_file() {
+    // 1 mA = Is * exp(V / Vt), Vt at 27 degC.
+    let want = 0.025_865 * lohuwika_math::ln(1e3);
+    let mut s = Scratch::new();
+    std::fs::create_dir(s.path("sub")).expect("folder");
+    s.write("my.lib", ".model D D(Is=1e-6 N=1)\n");
+    s.write("outer.lib", "* nested\n.inc sub/inner.lib\n");
+    s.write("sub/inner.lib", ".inc deep.lib\n");
+    s.write("sub/deep.lib", ".MODEL d D(Is=1e-6 N=1)\n");
+    s.write(
+        "corners.lib",
+        ".lib slow\n.model D D(Is=1e-9 N=1)\n.endl\n.lib fast\n.model D D(Is=1e-6 N=1)\n.endl\n",
+    );
+    for directive in [
+        ".inc my.lib\\n",
+        ".lib \"my.lib\"\\n",
+        ".include outer.lib\\n",
+        ".lib corners.lib FAST\\n",
+        ".model D D(Is=1e-6 N=1)\\n",
+    ] {
+        let (netlist, err, run) = run_in(&mut s, &diode(directive));
+        assert!(!netlist.contains(".model D D\n"), "{netlist}");
+        assert_eq!((err.as_str(), run.code), ("", 0), "{directive} {}", run.err);
+        let v = measured(&run, "v");
+        assert!((v - want).abs() < 2e-4, "{directive}: {v}");
+    }
+    // Without a definition outside of a subcircuit and in the wanted section: as before.
+    s.write(
+        "local.lib",
+        ".subckt x a\n.model D D(Is=1e-6 N=1)\n.inc my.lib\n.ends\n",
+    );
+    s.write(
+        "empty.lib",
+        ".lib none\n.endl\n.lib fast\n.model D D\n.endl\n",
+    );
+    for directive in ["", ".inc local.lib\\n", ".lib empty.lib none\\n"] {
+        let (netlist, _, run) = run_in(&mut s, &diode(directive));
+        assert!(netlist.contains("\n.model D D\n"), "{netlist}");
+        let v = measured(&run, "v");
+        assert!((v - 0.655).abs() < 1e-3, "{directive}: {v}");
+    }
+    // LTspice takes `.lib <file>` in a file as an include, `lohuwika run` does not: no silent
+    // default model.
+    s.write("old.lib", ".lib my.lib\n");
+    let (netlist, _, run) = run_in(&mut s, &diode(".inc old.lib\\n"));
+    assert!(!netlist.contains(".model D D\n"), "{netlist}");
+    assert_eq!(run.code, 1, "{}", run.err);
+    std::fs::remove_dir_all(s.path("sub")).expect("folder");
+}
+
+/// A file that cannot be read gives a warning; its model wins when it is there later.
+#[test]
+fn asc266_included_file_that_cannot_be_read() {
+    let mut s = Scratch::new();
+    let text = diode(".inc sub\\later.lib\\n");
+    let (netlist, err, run) = run_in(&mut s, &text);
+    let start = "warning: included file sub/later.lib: cannot read: ";
+    assert_eq!(err.matches(start).count(), 1, "{err}");
+    assert_eq!(run.code, 1);
+    let want = [".model D D", ".include \"sub/later.lib\""];
+    assert_eq!(lines(&netlist)[2..4], want);
+    std::fs::create_dir(s.path("sub")).expect("folder");
+    s.write("sub/later.lib", ".model D D(Is=1e-6 N=1)\n.inc gone.lib\n");
+    let (_, err, _) = run_in(&mut s, &text);
+    let start = "warning: included file gone.lib: cannot read: ";
+    assert!(err.starts_with(start), "{err}");
+    s.write("sub/later.lib", ".model D D(Is=1e-6 N=1)\n");
+    let run = cli(&["run", &s.path("a.cir").to_string_lossy()]);
+    assert!((measured(&run, "v") - 0.1786).abs() < 2e-4);
+    std::fs::remove_dir_all(s.path("sub")).expect("folder");
+    // Files that include each other: the import ends.
+    s.write("one.lib", ".inc two.lib\n");
+    s.write("two.lib", ".inc one.lib\n.model D D(Is=1e-6 N=1)\n");
+    let file = s.write("a.asc", &diode(".inc one.lib\\n"));
+    let r = import(&file, &[]);
+    assert!(r.code == 0 && !r.out.contains(".model D D"), "{}", r.out);
+}
+
+/// Nets `3p3` and `1p8`; `B1` drives `out` with twice `V(1p8)`.
+#[test]
+fn asc266_c3_names_like_numbers_stay() {
+    let mut s = Scratch::new();
+    let body = "FLAG 0 16 3p3\nFLAG 0 96 0\nSYMBOL voltage 0 0 R0\nSYMATTR InstName V1\n\
+                SYMATTR Value 3.3\nFLAG 100 16 1p8\nFLAG 100 96 0\nSYMBOL voltage 100 0 R0\n\
+                SYMATTR InstName V2\nSYMATTR Value 1.8\nFLAG 200 16 out\nFLAG 200 96 0\n\
+                SYMBOL bv 200 0 R0\nSYMATTR InstName B1\nSYMATTR Value V=V(1p8)*2\n\
+                TEXT 0 200 Left 2 !R1 3p3 0 1k\\nR2 out 0 4K7\\n.tran 1m\\n\
+                .meas tran x max V(3p3)\\n.meas tran y max V(out)\\n\
+                .meas tran z max V(3p3)*2k2\n";
+    let (netlist, err, run) = run_in(&mut s, &sheet(body));
+    let want = [
+        "V1 3p3 0 3.3",
+        "V2 1p8 0 1.8",
+        "B1 out 0 V=V(1p8)*2",
+        "R1 3p3 0 1k",
+        "R2 out 0 4.7K",
+        ".tran 1e-06 1m",
+        ".meas tran x max V(3p3)",
+        ".meas tran y max V(out)",
+        ".meas tran z max {V(3p3)*2.2k}",
+    ];
+    assert_eq!((lines(&netlist), err.as_str()), (want.to_vec(), ""));
+    for (name, want) in [("x", 3.3), ("y", 3.6), ("z", 7260.0)] {
+        let got = measured(&run, name);
+        assert!((got / want - 1.0).abs() < 1e-6, "{name}: {got}");
+    }
+}
+
+#[test]
+fn asc266_c4_text_after_a_semicolon() {
+    let mut s = Scratch::new();
+    let body = "TEXT 0 0 Left 2 !.tran 1m ; short run\\n; a comment\\n.param a=4k7;b=1\\n\
+                .model DX D(Is=1n ; first\\n+ N=2) ; second\\n.inc \"a;b.lib\" ; third\n";
+    let r = import(&s.write("a.asc", &sheet(body)), &[]);
+    let want = [
+        ".tran 1e-06 1m",
+        ".param a=4.7k",
+        ".model DX D(Is=1n N=2)",
+        ".include \"a;b.lib\"",
+    ];
+    assert_eq!((r.code, lines(&r.out)), (0, want.to_vec()));
+}
+
+/// `4K7` in an element line, in a parameter of an `X` symbol and in a `.model`.
+#[test]
+fn asc266_c5_letter_as_decimal_point() {
+    let mut s = Scratch::new();
+    s.write(
+        "load.asy",
+        "Version 4\nPIN 0 0 NONE 0\nPIN 0 16 NONE 0\nSYMATTR Prefix X\nSYMATTR Value 1N4148\n\
+         SYMATTR SpiceLine r=4K7\n",
+    );
+    let body = "FLAG 0 16 a\nFLAG 0 96 0\nSYMBOL voltage 0 0 R0\nSYMATTR InstName V1\n\
+                SYMATTR Value 4.7\nFLAG 100 0 a\nFLAG 100 16 0\nSYMBOL load 100 0 R0\n\
+                SYMATTR InstName X1\nTEXT 0 200 Left 2 !.subckt 1N4148 p n r=1\\n\
+                R1 p n {r}\\n.ends\\nR9 a 0 4K7\\nS9 a 0 a 0 SX\\n\
+                .model SX SW(Ron=4K7 Roff=1G Vt=1)\\n.tran 1m\\n.meas tran i max -I(V1)\n";
+    let (netlist, _, run) = run_in(&mut s, &sheet(body));
+    for line in [
+        "X1 a 0 1N4148 r=4.7K",
+        "R9 a 0 4.7K",
+        ".model SX SW(Ron=4.7K Roff=1G Vt=1)",
+    ] {
+        assert!(lines(&netlist).contains(&line), "{netlist}");
+    }
+    let i = measured(&run, "i");
+    assert!((i - 3e-3).abs() < 1e-7, "{i}");
+}
+
 #[test]
 fn wrong_command_lines() {
     for (args, want) in [

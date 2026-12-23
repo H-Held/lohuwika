@@ -7,9 +7,15 @@ mod common;
 
 use common::{describe, library_dir, run, scratch_dir};
 
-/// The part with `from` replaced by `to`: exit code, and code, message and line of the errors.
+/// The part of 098 with `from` replaced by `to`: exit code, and code, message and line of the
+/// errors.
 fn check(name: &str, from: &str, to: &str) -> (Option<i32>, Vec<String>) {
-    let part = library_dir().join("parts/generic_power_monitor_20bit.toml");
+    check_part("generic_power_monitor_20bit", name, from, to)
+}
+
+/// [`check`] for the library part `id`.
+fn check_part(id: &str, name: &str, from: &str, to: &str) -> (Option<i32>, Vec<String>) {
+    let part = library_dir().join(format!("parts/{id}.toml"));
     let text = std::fs::read_to_string(part).expect("part");
     assert_eq!(text.matches(from).count(), 1, "{from}");
     let dir = scratch_dir(&format!("registers_{name}"));
@@ -27,9 +33,14 @@ fn check(name: &str, from: &str, to: &str) -> (Option<i32>, Vec<String>) {
     (out.status.code(), errors.collect())
 }
 
-/// Line of `text` in the part file.
+/// Line of `text` in the part file of 098.
 fn line(text: &str) -> usize {
-    let part = library_dir().join("parts/generic_power_monitor_20bit.toml");
+    line_of("generic_power_monitor_20bit", text)
+}
+
+/// Line of `text` in the file of the library part `id`.
+fn line_of(id: &str, text: &str) -> usize {
+    let part = library_dir().join(format!("parts/{id}.toml"));
     let file = std::fs::read_to_string(part).expect("part");
     1 + file.lines().position(|l| l.starts_with(text)).expect(text)
 }
@@ -107,4 +118,101 @@ fn errors_name_code_and_line() {
     );
     let want = format!("{table} error[E0003]: `[registers]` needs format_version `0.2`");
     assert!(code == Some(1) && errors.contains(&want), "{errors:?}");
+}
+
+/// LoHuWiKa#099: `[registers.spi]` and `[registers.alert]`.
+const SPI: &str = "generic_power_monitor_20bit_spi";
+
+#[test]
+fn c1_spi_part_and_values_as_expressions() {
+    let (from, to) = ("f_max = \"10 MHz\"", "f_max = \"{1e7}\"");
+    assert_eq!(check_part(SPI, "spi_valid", from, to), (Some(0), vec![]));
+    let (from, to) = ("v_low = \"0.4 V\"", "v_low = 1.19");
+    assert_eq!(check_part(SPI, "spi_low", from, to), (Some(0), vec![]));
+}
+
+#[test]
+fn c2_spi_part_without_the_pin_sdo() {
+    let pin = "[[pins]]\nname = \"sdo\"\nrole = \"output\"\ndriver = \"tristate\"\n\
+               description = \"SPI data output, high impedance while cs is high\"\n\
+               abs_min_voltage = \"-0.3 V\"\nabs_max_current = \"10 mA\"\n\n";
+    let (code, errors) = check_part(SPI, "spi_no_sdo", pin, "");
+    let line = line_of(SPI, "nodes = [\"cs\"") - pin.lines().count();
+    let want = format!("{line} error[E0040]: unknown node `sdo` in `nodes` of [registers.spi]");
+    assert!(code == Some(1) && errors.contains(&want), "{errors:?}");
+}
+
+#[test]
+fn errors_of_spi_and_alert() {
+    for (name, from, to, at, want) in [
+        (
+            "spi_missing",
+            "f_max = \"10 MHz\"\n",
+            "",
+            "[registers.spi]",
+            "E0005]: missing required key `f_max` in [registers.spi]",
+        ),
+        (
+            "spi_key",
+            "f_max = \"10 MHz\"",
+            "f_max = \"10 MHz\"\nmode = 1",
+            "r_out",
+            "E0004]: unknown key `mode` in [registers.spi]",
+        ),
+        (
+            "spi_count",
+            "[\"cs\", \"sclk\", \"sdi\", \"sdo\"]",
+            "[\"cs\", \"sclk\", \"sdi\"]",
+            "nodes = [\"cs\"",
+            "E0042]: `nodes` of [registers.spi] needs 4 nodes, found 3",
+        ),
+        (
+            "spi_supply",
+            "supply = \"vs\"",
+            "supply = \"vdd\"",
+            "supply = ",
+            "E0040]: unknown node `vdd` in `supply` of [registers.spi]",
+        ),
+        (
+            "spi_levels",
+            "v_low = \"0.4 V\"",
+            "v_low = \"1.2 V\"",
+            "v_low",
+            "E0034]: `v_low` of [registers.spi] must be below `v_high`",
+        ),
+        (
+            "spi_clock",
+            "f_max = \"10 MHz\"",
+            "f_max = 0",
+            "f_max",
+            "E0033]: `f_max` of [registers.spi] must be positive",
+        ),
+        (
+            "spi_unit",
+            "f_max = \"10 MHz\"",
+            "f_max = \"10 V\"",
+            "f_max",
+            "E0031]: `10 V` is in `V`, but `f_max` in [registers.spi] expects `Hz`",
+        ),
+        (
+            "alert_node",
+            "node = \"alert\"",
+            "node = \"alarm\"",
+            "node = ",
+            "E0040]: unknown node `alarm` in `node` of [registers.alert]",
+        ),
+        (
+            "alert_ohms",
+            "r_on = \"{r_alert}\"",
+            "r_on = \"-1 Ohm\"",
+            "r_on = ",
+            "E0033]: `r_on` of [registers.alert] must be positive",
+        ),
+    ] {
+        let line = line_of(SPI, at);
+        let want = format!("{line} error[{want}");
+        let (code, errors) = check_part(SPI, name, from, to);
+        // A pin or parameter that nothing uses any more gives a warning, not an error.
+        assert_eq!((code, errors), (Some(1), vec![want]), "{name}");
+    }
 }

@@ -1,0 +1,6 @@
+Two voltage sources in parallel: no solution (LoHuWiKa#019)
+V1 a 0 5
+V2 a 0 3
+R1 a 0 1k
+.tran 10u 1m
+.end

@@ -232,6 +232,54 @@ fn curves_between_and_outside_of_their_points() {
     }
 }
 
+/// LoHuWiKa#275: at 1 V and -1 V the derivative was not a number and the run ended with
+/// `MNA has NaN or infinite coefficients`.
+#[test]
+fn asin_and_acos_of_a_voltage_at_and_beyond_one() {
+    let half = std::f64::consts::FRAC_PI_2;
+    let lib = |expr: &str| {
+        let new = format!("{expr} * 1m");
+        Lib::changed(
+            "generic_test_load.toml",
+            "iv_smooth(V(p, n)) + iv_step(time * 1k)",
+            &new,
+        )
+    };
+    let load = "X1 a 0 generic_test_load +smooth";
+    // 10 digits in the output and the leakage of the solver, 1e-12 S.
+    let near = |got: f64, want: f64| assert!((got - want).abs() < 1e-11, "{got}, not {want}");
+    let (asin, acos) = (lib("asin(V(p, n))"), lib("acos(V(p, n))"));
+    for (volts, want) in [(1, half), (-1, -half), (2, half), (-2, -half)] {
+        let source = format!("V1 a 0 {volts}\n{load}");
+        near(op(&asin.dir(), &source)("i(v1)"), -want * 1e-3);
+        near(op(&acos.dir(), &source)("i(v1)"), -(half - want) * 1e-3);
+    }
+    // Behind a resistor the solver has to find the point: exactly 1 V, inside and outside.
+    for (source, volts) in [
+        (1.0 + half, 1.0),
+        (2.0 + half, 2.0),
+        (0.5 + half / 3.0, 0.5),
+    ] {
+        let body = format!("V1 s 0 {source}\nR1 s a 1k\n{load}");
+        let got = op(&asin.dir(), &body)("v(a)");
+        assert!((got - volts).abs() < 1e-6, "{got}, not {volts}");
+    }
+    // Ramps through both ends, also with the usual guard.
+    let guard = lib("asin(max(min(V(p, n), 1), -1))");
+    for lib in [&guard, &asin] {
+        let body = format!("V1 a 0 PWL(0 -2 4m 2)\n{load}\n.tran 10u 4m");
+        let t = table(&run(&lib.dir(), &body));
+        assert!(t.col("time").len() > 300);
+        for (v, i) in t.col("v(a)").iter().zip(t.col("s(x1.from_two)")) {
+            // Close to 1 V the last printed digit of the voltage decides.
+            if (v.abs() - 1.0).abs() > 1e-6 {
+                let want = v.clamp(-1.0, 1.0).asin() * 1e-3;
+                assert!((i - want).abs() < 1e-9, "{v}: {i}, not {want}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_curve_that_must_not_leave_its_data() {
     let body = |v: &str| format!("V1 a 0 {v}\nX1 a 0 generic_test_load +strict\n.tran 10u 10m");
