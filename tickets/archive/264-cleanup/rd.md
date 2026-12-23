@@ -1,10 +1,10 @@
 # 264 - Cleanup after 018, 033, 041, 072, 078, 098, 105, 112, 156, 197, 198, 230, 255, 256, 257, 258, 259, 260, 261
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (review and refactor of 19 tickets, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/264-cleanup
 - Merge into: dev

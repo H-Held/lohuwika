@@ -1,10 +1,10 @@
 # 262 - `.dc` with a parameter: bound of a `.check` and equal names
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: cleanup 254
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/262-dc-sweep-check-bounds
 - Merge into: dev

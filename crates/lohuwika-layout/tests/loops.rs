@@ -357,6 +357,73 @@ fn warnings_about_the_order_and_the_sides() {
     assert_eq!(v["warnings"], value!([want]));
 }
 
+/// LoHuWiKa#265 C1 to C3. Five pads, the second one in the middle of the others.
+#[test]
+fn a_way_that_crosses_itself_in_a_corner() {
+    const AT: [(f64, f64); 5] = [
+        (10.0, 10.0),
+        (15.0, 15.0),
+        (20.0, 20.0),
+        (20.0, 10.0),
+        (10.0, 20.0),
+    ];
+    let board = |tracks: &[(usize, usize)]| {
+        let square = text("loop_square.kicad_pcb");
+        let mut items = String::new();
+        for (k, (x, y)) in AT.iter().enumerate() {
+            let k = k + 1;
+            items += &format!(
+                "  (footprint \"own:P\" (layer \"F.Cu\") (at {x} {y})\n    \
+                 (property \"Reference\" \"P{k}\" (at 0 0) (layer \"F.SilkS\"))\n    \
+                 (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net \"N\")))\n"
+            );
+        }
+        for (a, b) in tracks {
+            let ((a, b), (c, d)) = (AT[a - 1], AT[b - 1]);
+            items += &format!(
+                "  (segment (start {a} {b}) (end {c} {d}) (width 0.5) (layer \"F.Cu\") (net \"N\"))\n"
+            );
+        }
+        // Only the head and the outline of the fixture.
+        let head = square.find("  (footprint").expect("part");
+        let tail = square.find("  (gr_rect").expect("outline");
+        format!("{}{items}{}", &square[..head], &square[tail..])
+    };
+    let eight = board(&[(1, 2), (2, 3), (3, 4), (4, 5), (5, 1)]);
+    let limit = "max_area_mm2 = 20\n";
+    let warning = value!(["loop 'x' crosses itself; check pad order"]);
+    let too_large = ["loop 'x' area 50.0000 mm² exceeds 20 mm²"];
+    for (name, pads) in [
+        ("pad", &["P1.1", "P2.1", "P3.1", "P4.1", "P5.1"][..]),
+        ("corner", &["P1.1", "P3.1", "P4.1", "P5.1"]),
+    ] {
+        let v = answer(name, &eight, &entry("x", pads, limit));
+        let r = &v["results"][0];
+        for way in ["placement", "routed"] {
+            close(&r[way]["area_mm2"], 50.0, 1e-9);
+            assert!(number(&r[way]["L_nH"]) > 0.0, "{name} {way}");
+        }
+        assert_eq!(v["warnings"], warning, "{name}");
+        assert_eq!(messages(&v), too_large, "{name}");
+    }
+    // Only touches itself in the middle: two triangles.
+    let touch = board(&[(1, 2), (2, 4), (4, 3), (3, 2), (2, 5), (5, 1)]);
+    let pads = ["P1.1", "P2.1", "P4.1", "P3.1", "P2.1", "P5.1"];
+    // To the middle and back the same way: half of the square.
+    let back = board(&[(1, 2), (1, 4), (4, 3), (3, 1)]);
+    let there_and_back = ["P1.1", "P2.1", "P1.1", "P4.1", "P3.1"];
+    for (name, board, pads) in [
+        ("touch", touch, &pads[..]),
+        ("back", back, &there_and_back[..]),
+    ] {
+        let v = answer(name, &board, &entry("x", pads, ""));
+        for way in ["placement", "routed"] {
+            close(&v["results"][0][way]["area_mm2"], 50.0, 1e-9);
+        }
+        assert_eq!(v["warnings"], value!([]), "{name}");
+    }
+}
+
 #[test]
 fn groups_and_order_of_the_answer() {
     // Out to L1 and back over one track: no area.
