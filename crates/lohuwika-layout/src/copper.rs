@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 //! Tracks, vias and pads of one net as a graph, for the shortest way along the copper
-//! (LoHuWiKa#085). Zones are areas, not ways: they are not part of the graph.
+//! (LoHuWiKa#085). Zones are areas, not ways: they are part of the graph only on request, as straight
+//! ways between everything that they join (LoHuWiKa#033).
 
-use crate::board::{Board, Footprint, Pad};
+use crate::board::{Board, Footprint, Pad, Zone};
 use crate::geom::{self, Pt};
 
 /// Longest straight piece of an arc track, mm.
@@ -26,6 +27,8 @@ pub struct Node {
     pub layer: usize,
     /// Index into [`Graph::pads`] for the centre of a pad.
     pub pad: Option<usize>,
+    /// Index into [`Graph::widths`] for a place on a straight piece of a track.
+    pub piece: Option<usize>,
 }
 
 /// Copper of one net.
@@ -35,6 +38,10 @@ pub struct Graph<'a> {
     pub nodes: Vec<Node>,
     /// Neighbours of every node with the distance in mm.
     pub edges: Vec<Vec<(usize, f64)>>,
+    /// Widths of the straight pieces of the tracks, mm.
+    pub widths: Vec<f64>,
+    /// Nodes that one filled area joins.
+    areas: Vec<Vec<usize>>,
 }
 
 impl<'a> Graph<'a> {
@@ -69,11 +76,15 @@ impl<'a> Graph<'a> {
             pads: Vec::new(),
             nodes: Vec::new(),
             edges: Vec::new(),
+            widths: pieces.iter().map(|p| p.width).collect(),
+            areas: Vec::new(),
         };
         // Both ends of every piece: nodes 2k and 2k + 1.
-        for p in &pieces {
-            g.node(p.a, p.layer, None);
-            g.node(p.b, p.layer, None);
+        for (k, p) in pieces.iter().enumerate() {
+            for end in [p.a, p.b] {
+                let n = g.node(end, p.layer, None);
+                g.nodes[n].piece = Some(k);
+            }
         }
         // Places on a piece where something joins it: distance from its start, node.
         let mut joints: Vec<Vec<(f64, usize)>> = pieces
@@ -97,7 +108,7 @@ impl<'a> Graph<'a> {
             let exact = near.iter().any(|n| n.2 < SAME);
             for (j, f, d) in near {
                 if !exact || d < SAME {
-                    g.join(&mut joints[j], pieces[j].a, f, k);
+                    g.join(&mut joints[j], (j, pieces[j].a), f, k);
                 }
             }
         }
@@ -160,8 +171,46 @@ impl<'a> Graph<'a> {
         g
     }
 
+    /// As [`Graph::new`], and every zone of `net` joins what lies in it by a straight way. Without
+    /// a fill in the file its outline counts.
+    pub fn with_zones(board: &'a Board, net: &str) -> Self {
+        let mut g = Self::new(board, net);
+        let of_net = |z: &&Zone| !z.rule_area && z.net.as_deref() == Some(net);
+        for z in board.zones.iter().filter(of_net) {
+            let outlines = z.layers.iter().map(|l| (l.as_str(), &z.outline));
+            let fills = z.fills.iter().map(|(l, p)| (l.as_str(), p));
+            let polygons: Vec<(&str, &Vec<Pt>)> = if z.fills.is_empty() {
+                outlines.collect()
+            } else {
+                fills.collect()
+            };
+            for (layer, polygon) in polygons {
+                let Some(layer) = g.layers.iter().position(|l| *l == layer) else {
+                    continue;
+                };
+                if polygon.len() < 3 {
+                    continue;
+                }
+                let joined = (0..g.nodes.len()).filter(|k| {
+                    let n = g.nodes[*k];
+                    // Thermal spokes end on the pad, its centre is outside of the fill.
+                    let spoke = |p: usize| polygon.iter().any(|at| inside(g.pads[p].1, *at));
+                    n.layer == layer && (in_polygon(n.pos, polygon) || n.pad.is_some_and(spoke))
+                });
+                let joined = joined.collect();
+                g.areas.push(joined);
+            }
+        }
+        g
+    }
+
     fn node(&mut self, pos: Pt, layer: usize, pad: Option<usize>) -> usize {
-        self.nodes.push(Node { pos, layer, pad });
+        self.nodes.push(Node {
+            pos,
+            layer,
+            pad,
+            piece: None,
+        });
         self.edges.push(Vec::new());
         self.nodes.len() - 1
     }
@@ -171,9 +220,16 @@ impl<'a> Graph<'a> {
         self.edges[b].push((a, length));
     }
 
-    /// Join node `k` with the place `at` of the piece that starts at `start`.
-    fn join(&mut self, joints: &mut Vec<(f64, usize)>, start: Pt, at: Pt, k: usize) {
+    /// Join node `k` with the place `at` of `piece`: its number and where it starts.
+    fn join(
+        &mut self,
+        joints: &mut Vec<(f64, usize)>,
+        (piece, start): (usize, Pt),
+        at: Pt,
+        k: usize,
+    ) {
         let new = self.node(at, self.nodes[k].layer, None);
+        self.nodes[new].piece = Some(piece);
         joints.push((geom::dist(start, at), new));
         self.edge(new, k, geom::dist(at, self.nodes[k].pos));
     }
@@ -181,10 +237,10 @@ impl<'a> Graph<'a> {
     /// Join node `k`, a round of radius `r`, with every piece it touches.
     fn touch(&mut self, pieces: &[Piece], joints: &mut [Vec<(f64, usize)>], k: usize, r: f64) {
         let n = self.nodes[k];
-        for (p, joints) in pieces.iter().zip(joints) {
+        for (i, (p, joints)) in pieces.iter().zip(joints).enumerate() {
             let f = geom::foot(n.pos, p.a, p.b);
             if p.layer == n.layer && geom::dist(n.pos, f) < p.width / 2.0 + r {
-                self.join(joints, p.a, f, k);
+                self.join(joints, (i, p.a), f, k);
             }
         }
     }
@@ -218,7 +274,9 @@ impl<'a> Graph<'a> {
                 way.reverse();
                 return Some(way);
             }
-            for &(next, length) in &self.edges[n] {
+            let areas = self.areas.iter().filter(|a| a.contains(&n)).flatten();
+            let straight = areas.map(|m| (*m, geom::dist(self.nodes[n].pos, self.nodes[*m].pos)));
+            for (next, length) in self.edges[n].iter().copied().chain(straight) {
                 let d = best[n].0 + length;
                 if d < best[next].0 {
                     if best[next].0.is_infinite() {

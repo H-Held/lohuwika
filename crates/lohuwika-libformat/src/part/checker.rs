@@ -217,6 +217,7 @@ impl<'a> PartChecker<'a> {
                 opt("peaks", VT::ArrayOfTables),
                 opt("ratings", VT::Table),
                 opt("limits", VT::ArrayOfTables),
+                opt("registers", VT::Table),
                 req("model", VT::Table),
                 opt("tests", VT::ArrayOfTables),
             ],
@@ -254,6 +255,7 @@ impl<'a> PartChecker<'a> {
         if let Some(m) = model {
             self.check_model(m);
         }
+        self.check_registers(&root);
         self.resolve_all_model();
 
         // feature references (parameters, elements, outputs, branches)

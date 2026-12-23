@@ -7,6 +7,7 @@ use lohuwika_core::Error as CoreError;
 
 use super::behaviour;
 use super::diagnostic::{fail, Diagnostic, ImportError, Result};
+use super::laplace::Transfer;
 use super::values::{
     current_name, get, is_positive, keyed_args, letter, model, no_extra, nodes, number, params,
     value,
@@ -421,9 +422,36 @@ impl Importer<'_> {
         core(e, r)
     }
 
+    /// `E`/`G` with a transfer function (LoHuWiKa#078).
+    fn laplace(&mut self, e: &FlatElement, voltage: bool) -> Result<()> {
+        let n = nodes(e, 4)?;
+        let Some(expr) = &e.expr else {
+            return fail(&e.loc, format!("{}: expression missing", e.name));
+        };
+        let t = match Transfer::new(expr) {
+            Ok(t) => t,
+            Err(text) => {
+                let (code, text) = text.split_once(": ").unwrap_or(("", &text));
+                return fail(&e.loc, format!("{code}: {}: {text}", e.name));
+            }
+        };
+        if let Some(pole) = t.unstable_pole() {
+            self.sim.warnings.push(Diagnostic::new(
+                &e.loc,
+                format!("{}: unstable pole at {pole} rad/s", e.name),
+            ));
+        }
+        let circuit = &mut self.sim.circuit;
+        let built = t.build(circuit, &e.name, voltage, [&n[0], &n[1]], [&n[2], &n[3]]);
+        core(e, built)
+    }
+
     /// E (VCVS) and G (VCCS): a linear gain or a value expression.
     fn controlled_source(&mut self, e: &FlatElement) -> Result<()> {
         let voltage = e.kind == 'e';
+        if e.expr_key == "laplace" {
+            return self.laplace(e, voltage);
+        }
         if !e.expr_key.is_empty() {
             return self.expression_source(e, voltage);
         }

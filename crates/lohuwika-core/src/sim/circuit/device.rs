@@ -130,6 +130,9 @@ pub(crate) struct Device {
     pub settles: bool,
     /// Controlled source (SPICE E, G): gain from `terms[0]` minus `terms[1]` to the output.
     pub gain: Option<f64>,
+    /// `Bv` whose output is its input this many seconds ago (LoHuWiKa#078), with its number
+    /// among these sources.
+    pub delay: Option<(usize, f64)>,
 }
 
 impl Device {

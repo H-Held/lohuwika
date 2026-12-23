@@ -20,14 +20,18 @@
 
 mod cache;
 mod calc_cmd;
+mod comm_cmd;
 mod cores;
 mod cosim_cmd;
 mod csv;
 mod dc_cmd;
+mod emi_cmd;
 mod fft_cmd;
 mod html_report;
+mod import_cmd;
 mod interrupt;
 mod layout_cmd;
+mod live;
 mod many_file;
 mod measure_cmd;
 mod mech_cmd;
@@ -42,6 +46,7 @@ mod report;
 mod robust_cmd;
 mod room;
 mod route_cmd;
+mod steady_cmd;
 mod step_cmd;
 mod table_file;
 mod test_cmd;
@@ -52,6 +57,7 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::time::Instant;
 
+use lohuwika_core::pattern::PatternSettings;
 use lohuwika_core::sim::circuit::table::OUT_OF_ROOM;
 use lohuwika_core::sim::circuit::Table;
 use lohuwika_spice::import::{build_simulation, ImportOptions};
@@ -93,6 +99,9 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika convert <file> [-o <csv>] [--threads <n|auto>]
                                    turn a binary table (run --format bin) into CSV
                                    (docs/api/table-file.md)
+  lohuwika import asc <file.asc> [-o <file.cir>] [--symbols <dir>]
+                                   turn an LTspice schematic into a netlist
+                                   (docs/api/import-asc.md)
   lohuwika cache info|clear [<netlist>]
                                    size or removal of stored results (docs/api/cache.md)
   lohuwika robust <netlist> [options]
@@ -100,7 +109,7 @@ const USAGE_TEXT: &str = "Usage:
                                    which fault breaks which .check (docs/api/robust.md)
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
-                                   crossings, kelvin)
+                                   crossings, kelvin, loops)
   lohuwika report <project|netlist|folder> --pdf <file> [options]
                                    PDF report of the check results (docs/api/report.md)
   lohuwika report <project|netlist|folder> --list-checks
@@ -130,6 +139,13 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika calc decap --i-step <A> --dv <V> --t <s> [--f-max <Hz> --esl <H>]
                                    design calculators, values like 4k7 or 100n; --json:
                                    one JSON line (docs/api/calc.md)
+  lohuwika comm check --protocol <p> --mode <m> --tx-baud <f> --rx-baud <f>
+                [--config <file>] [--json]
+                                   rates of sender and receiver against the timing
+                                   tolerance (docs/api/comm-tolerance.md)
+  lohuwika emi <result> --probe <node> [options]
+                                   conducted emissions of a finished run (run -o) from
+                                   150 kHz to 30 MHz against limit lines (docs/api/emi.md)
   lohuwika trace stats <file|dir> [--json] [--html <file>]
                                    calls, answer sizes, times and errors per tool
   lohuwika trace compare <old> <new> [--json] [--html <file>] [--fail-above <percent>]
@@ -153,20 +169,36 @@ Options of run:
                         (default: 17, every bit); time always exact
   --save <list>         write only time and these columns, e.g. v(out),i(l1); also
                         '.save v(out)' in the netlist; measurements see every signal
-  --record all|none|checks
+  --record all|none|checks|on-fail|pre-post=<x>,<y>
                         checks: write only time and the signals of the .meas lines, the
                         others need no memory; none: pass/fail mode, no waveform: each row goes to the .meas
                         lines and is dropped, so the memory does not grow with the
                         simulated time; only the table and the exit code, values as
-                        with all (default: all; docs/api/measurements.md)
+                        with all (default: all; docs/api/measurements.md); on-fail: with
+                        .step, --mc, --wc only the rows of runs with a failed .check;
+                        pre-post: of these only x rows before and y after the row where
+                        it fails (docs/api/table-file.md)
   --window <t1>,<t2>    write only rows from time t1 to t2; measurements still see the
                         whole run (docs/api/table-file.md)
+  --steady <signal>|auto
+                        tell when the circuit has settled and repeats its cycle, with the
+                        period, as one line on standard error; the signal, e.g. v(out),
+                        gives the edges, auto: the node with the most. Values do not
+                        change (docs/api/steady.md)
+  --steady-tol <rel>    largest change from cycle to cycle (default: 1e-3)
+  --steady-abstol <x>   added to it, in V or A (default: 1e-6)
+  --steady-cycles <n>   cycles in a row within the tolerance, n >= 2 (default: 3)
+  --steady-stop         end the run when settled
+  --steady-extra-cycles <n>
+                        with --steady-stop: n more cycles first (default: 0)
   --ratings warn|strict|off
                         limits of parts (vmax=, imax=, pmax=, pavg= on R, C, L, D, Q, M,
                         V, I; [ratings] of library parts): default and warn print a table
                         of the exceeded ones, strict also gives exit code 3, off checks
                         nothing. Limits a library part declares (LoHuWiKa#177): exit code
                         3, with warn a warning (docs/api/ratings.md)
+  --strict              a communication link outside of its timing tolerance gives exit
+                        code 3 (docs/api/comm-tolerance.md)
   --thin <e>            drop rows that a straight line between kept rows gives back
                         within e * largest magnitude of the column + 1e-6, 0 < e < 1
   --cache               use a stored result if nothing that decides the values changed,
@@ -179,6 +211,10 @@ Options of run:
   --mc <n>              Monte Carlo: n runs with random values of the toleranced R, C
                         and L (.tol, docs/api/tolerance.md); statistics and yield
   --seed <s>            with --mc: random numbers from seed s (default: printed)
+  --live stdout|file:<path>|tcp:127.0.0.1:<port>
+                        with --mc or .step: one JSON line per finished run and running
+                        statistics every 250 ms; stdout: instead of the CSV there
+                        (docs/api/live.md)
   --wc                  worst case: all corners of the tolerances, or with more than
                         1024 corners per measurement from its sensitivities
   --fixed-step          fixed steps of the .tran maximum step instead of adaptive steps
@@ -248,6 +284,9 @@ Options of layout (docs/api/layout.md):
   --view <file>         field: interactive HTML viewer of the current flow
   --ref-net <net>       field: net whose lowest voltage shows as 0 mV
   --suggest             kelvin: print config entries for the current shunts of the board
+                        loops: list the pads of --nets per part
+  --nets <n1,n2,...>    with loops --suggest: the nets
+  --sim <file>          loops: CSV of 'run' with the currents of the loops
 
 Options of report (docs/api/report.md):
   --pdf <file>          write the PDF report (A4) to <file>
@@ -265,6 +304,30 @@ Options of test (docs/api/test.md):
                         prints a line, off checks nothing
   --json                test report 1.1 as JSON on standard output instead of text
   -o, --output <file>   waveform CSV of the test run (as run -o); needs exactly one --test
+
+Options of import asc (docs/api/import-asc.md):
+  -o, --output <file>   netlist file (default: standard output)
+  --symbols <dir>       further folder with .asy symbol files, also more than once;
+                        the folder of the schematic is always read
+
+Options of comm check (docs/api/comm-tolerance.md):
+  --protocol <p>        uart, i2c, spi, usb, can or lin
+  --mode <m>            for example 8N1, fast, full-speed; an unknown one prints the list
+  --tx-baud <f>         rate of the sender, baud or Hz
+  --rx-baud <f>         rate of the receiver; spi: its highest clock; i2c: not needed
+  --config <file>       project file with [[comm_tolerance]]
+  --json                one JSON line instead of text
+
+Options of emi (docs/api/emi.md):
+  --probe <node>        measured node, the receiver port of the artificial network
+  --detector <list>     comma list of peak, qp, avg (default: all)
+  --limit <name|file>   cispr32-a, cispr32-b (mains port), cispr25-5 or an own CSV file:
+                        the 10 worst margins and a verdict per detector
+  --period <s>          repeat the last period of the run without end; without it qp needs
+                        a run of 1 s
+  --json <file>         also write levels, margins and verdicts as JSON, a source of
+                        'lohuwika report'
+  --png <file>          image of the spectrum with the limits
 
 Options of mech modal (docs/api/mech.md):
   --modes <n>           number of modes, 1..100 (default 6)
@@ -296,6 +359,10 @@ library-test: 0 all tests pass, 1 a test fails or the library has errors, 2 inva
 command line.
 test: 0 all tests pass (or no tests), 1 project file error or a test with status
 error, 2 invalid command line or unknown test, 3 a test failed and none has an error.
+comm check: 0 inside the limit or not checked, 1 input error, 2 invalid command line,
+3 outside of the limit.
+emi: 0 no level above the limit, 1 input or output error, 2 invalid command line or unknown
+limit, 3 a level above the limit.
 mech: 0 run ok, 1 input, config or output error, 2 invalid command line.
 route: 0 all nets routed, 1 input error, 2 invalid command line, 3 nets unrouted
 (routed nets are written), 130 stopped by Ctrl+C (state saved).
@@ -378,12 +445,15 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         [a, rest @ ..] if a == "--version" => version_json(rest, out, err),
         [cmd, rest @ ..] if cmd == "run" => run_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "convert" => convert_command(rest, out, err),
+        [cmd, rest @ ..] if cmd == "import" => import_cmd::import_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "cache" => cache::command(rest, out, err),
         [cmd, rest @ ..] if cmd == "robust" => robust_cmd::robust_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "layout" => layout_cmd::layout_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "mech" => mech_cmd::mech_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "route" => route_cmd::route_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "calc" => calc_cmd::calc_command(rest, out, err),
+        [cmd, rest @ ..] if cmd == "comm" => comm_cmd::comm_command(rest, out, err),
+        [cmd, rest @ ..] if cmd == "emi" => emi_cmd::emi_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "trace" => trace_cmd::trace_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "report" => pdf_report::report_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "library-test" => {
@@ -521,14 +591,17 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut show_timing = false;
     let mut jobs = None;
     let mut mc: Option<usize> = None;
+    let mut live: Option<live::Target> = None;
     let mut seed: Option<u64> = None;
     let mut wc = false;
     let mut max_ram: Option<Option<u64>> = None;
     let mut record = record_cmd::Record::All;
     let mut window = None;
     let mut format_given = false;
+    let mut strict = false;
     let mut ratings = Ratings::Unset;
     let mut report_signals = Vec::new();
+    let mut steady = steady_cmd::Steady::default();
     let mut k = 0;
     while k < args.len() {
         let a = args[k].as_str();
@@ -658,8 +731,16 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         } else if a == "--record" {
             k += 1;
             record = match args.get(k).and_then(|v| record_cmd::Record::parse(v)) {
+                Some(record_cmd::Record::PrePost(0, 0)) => {
+                    return report::usage_code(err, "E1076", record_cmd::NO_ROWS)
+                }
                 Some(r) => r,
-                None => return usage_error(err, "option --record needs all, none or checks"),
+                None => {
+                    return usage_error(
+                        err,
+                        "option --record needs all, none, checks, on-fail or pre-post=<x>,<y>",
+                    )
+                }
             };
         } else if a == "--window" {
             k += 1;
@@ -683,6 +764,8 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 Some(f) => f,
                 None => return usage_error(err, "option --format needs csv or bin"),
             };
+        } else if a == "--strict" {
+            strict = true;
         } else if a == "--timing" {
             show_timing = true;
         } else if a == "--max-ram" {
@@ -702,6 +785,12 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             match args.get(k).and_then(|v| v.parse::<usize>().ok()) {
                 Some(n) if (1..=lohuwika_spice::netlist::MAX_MC_RUNS).contains(&n) => mc = Some(n),
                 _ => return report::usage_code(err, "E1061", "--mc needs 1 to 100000 runs"),
+            }
+        } else if a == "--live" {
+            k += 1;
+            match live::Target::parse(args.get(k), err) {
+                Ok(t) => live = Some(t),
+                Err(code) => return code,
             }
         } else if a == "--seed" {
             k += 1;
@@ -743,6 +832,11 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                     )
                 }
             }
+        } else if let Some(taken) = steady.option(a, args.get(k + 1)) {
+            match taken {
+                Ok(value) => k += usize::from(value),
+                Err(wrong) => return wrong.print(err),
+            }
         } else if a.starts_with('-') {
             return usage_error(err, &format!("unknown option '{a}'"));
         } else if netlist.is_empty() {
@@ -754,6 +848,21 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     }
     if netlist.is_empty() {
         return usage_error(err, "run needs a netlist file");
+    }
+    let pattern = match steady.settings() {
+        Ok(s) => s,
+        Err(wrong) => return wrong.print(err),
+    };
+    if steady.given() {
+        // Other loops, or no run at all.
+        let given = [
+            (!cosim.config.is_empty(), "--cosim"),
+            (!cosim.power.is_empty(), "--power"),
+            (reuse.is_some(), "--reuse"),
+        ];
+        if let Some(option) = record_cmd::conflict(&given) {
+            return usage_error(err, &format!("--steady cannot be used with {option}"));
+        }
     }
     let record_none = record == record_cmd::Record::None;
     if record_none {
@@ -780,6 +889,10 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     }
     if record == record_cmd::Record::Checks && !save.is_empty() {
         return usage_error(err, "--save cannot be used with --record checks");
+    }
+    let pre_post = matches!(record, record_cmd::Record::PrePost(..));
+    if pre_post && window.is_some() {
+        return usage_error(err, "--window cannot be used with --record pre-post");
     }
     let choice = record_cmd::Choice { record, window };
     let html = reports.iter().any(|(f, _)| *f == report::Format::Html);
@@ -810,6 +923,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         (!fft_out.is_empty(), "--fft-out"),
         (!reports.is_empty(), "--report"),
         (written.thin.is_some(), "--thin"),
+        (steady.given(), "--steady"),
     ];
     let conflict = other.iter().find(|(given, _)| *given).map(|(_, o)| *o);
     if mc.is_some() && wc {
@@ -817,6 +931,9 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     }
     if seed.is_some() && mc.is_none() {
         return usage_error(err, "--seed needs --mc");
+    }
+    if live.is_some() && wc {
+        return live::needs_runs(err);
     }
     // LoHuWiKa#194: `--max-ram` > project file > auto; one budget for all runs of the process.
     let step_ram = || {
@@ -839,6 +956,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         threads,
         max_ram: step_ram(),
         timing: show_timing,
+        reuse: step_cmd::Reuse::default(),
     };
     if mc.is_some() || wc {
         let what = if wc { "--wc" } else { "--mc" };
@@ -879,7 +997,10 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             tol: &tol,
             method,
         };
-        return step_cmd::run(&runs(vary), out, err).code;
+        if let Err(f) = comm_cmd::of_netlist(&netlist, err) {
+            return comm_failed(&f, err).code;
+        }
+        return step_cmd::run(&runs(vary), live.as_ref(), out, err).code;
     }
     // LoHuWiKa#062: `.step` in the netlist file. Only files that name it are read twice.
     let stepped = std::fs::read(&netlist)
@@ -912,8 +1033,17 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 deck: &deck,
                 sweep: &sweep,
             };
-            return step_cmd::run(&runs(vary), out, err).code;
+            if let Err(f) = comm_cmd::of_netlist(&netlist, err) {
+                return comm_failed(&f, err).code;
+            }
+            return step_cmd::run(&runs(vary), live.as_ref(), out, err).code;
         }
+    }
+    if live.is_some() {
+        return live::needs_runs(err);
+    }
+    if pre_post {
+        return usage_error(err, "--record pre-post needs --mc, --wc or .step");
     }
     let started = Instant::now();
     let mut timing = timing::Timing::default();
@@ -924,32 +1054,38 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         page.libraries.clone_from(&libraries);
     }
     let mut tee = html_report::Tee::new(err, page.wanted.is_some());
-    let run = simulate(
-        &netlist,
-        &output,
-        &op_out,
-        &opt,
-        max_steps,
-        threads,
-        &Written {
-            output: written,
-            save,
-            cache: use_cache,
-            reuse,
-            threads: threads_given,
-            max_ram,
-            choice,
-            ratings,
-            fft_out,
-        },
-        &cosim,
-        &libraries,
-        &mut timing,
-        &mut mode,
-        &mut page,
-        out,
-        &mut tee,
-    );
+    let comm = comm_cmd::of_netlist(&netlist, &mut tee);
+    let failed = comm.as_ref().err().map(|f| comm_failed(f, &mut tee));
+    let run = failed.unwrap_or_else(|| {
+        simulate(
+            &netlist,
+            &output,
+            &op_out,
+            &opt,
+            max_steps,
+            threads,
+            &Written {
+                output: written,
+                save,
+                cache: use_cache,
+                reuse,
+                threads: threads_given,
+                max_ram,
+                choice,
+                ratings,
+                strict,
+                fft_out,
+                steady: pattern,
+            },
+            &cosim,
+            &libraries,
+            &mut timing,
+            &mut mode,
+            &mut page,
+            out,
+            &mut tee,
+        )
+    });
     page.messages(&tee.text);
     if show_timing {
         timing.write(started.elapsed(), err);
@@ -958,7 +1094,8 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     if reports.is_empty() || page.refused {
         return run.code;
     }
-    let doc = report::Report::new(&netlist, &run, mode, started.elapsed());
+    let mut doc = report::Report::new(&netlist, &run, mode, started.elapsed());
+    doc.comm = comm.unwrap_or_default();
     let mut code = run.code;
     for (format, path) in &reports {
         if let Err(e) = report::write(&doc, &page, *format, path) {
@@ -1036,6 +1173,18 @@ impl RunOutcome {
     }
 }
 
+/// Error in `[[comm_tolerance]]` of the project file (LoHuWiKa#041).
+fn comm_failed(f: &pdf_report::Failure, err: &mut dyn Write) -> RunOutcome {
+    let mut errors = Vec::new();
+    for l in &f.lines {
+        let _ = writeln!(err, "{l}");
+        let text = l.strip_prefix("error ").unwrap_or(l);
+        let (code, text) = text.split_once(": ").unwrap_or((report::INPUT, text));
+        errors.push((code.to_owned(), text.to_owned()));
+    }
+    RunOutcome::failed(errors)
+}
+
 /// Error of a CSV file (`-o`, `--op-out`) that cannot be written.
 fn cannot_write(err: &mut dyn Write, path: &str) -> RunOutcome {
     let _ = writeln!(err, "lohuwika: error: cannot write '{path}'");
@@ -1068,8 +1217,12 @@ struct Written {
     choice: record_cmd::Choice,
     /// `--ratings` (LoHuWiKa#070).
     ratings: Ratings,
+    /// `--strict` (LoHuWiKa#041).
+    strict: bool,
     /// `--fft-out` (LoHuWiKa#060); empty: not given.
     fft_out: String,
+    /// `--steady` and its options (LoHuWiKa#018).
+    steady: Option<PatternSettings>,
 }
 
 /// Columns of `--save` (or else `.save`) in the result table, time first and then in table
@@ -1211,6 +1364,7 @@ fn simulate(
         }
     }
     simulation.settings.max_steps = max_steps;
+    simulation.settings.pattern.clone_from(&written.steady);
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
@@ -1248,6 +1402,20 @@ fn simulate(
             code: report::usage_code(err, html_report::UNKNOWN, &text),
             ..RunOutcome::error(html_report::UNKNOWN, text)
         };
+    }
+    let steady = simulation.settings.pattern.clone();
+    if let Some(s) = &steady {
+        if !simulation.transient {
+            let text = "--steady needs a .tran analysis".to_owned();
+            return RunOutcome {
+                code: usage_error(err, &text),
+                ..RunOutcome::error(report::INPUT, text)
+            };
+        }
+        if let Err((code, text)) = steady_cmd::check(&simulation.circuit, s) {
+            let _ = writeln!(err, "lohuwika: error {code}: {text}");
+            return RunOutcome::error(code, text);
+        }
     }
     let record_none = written.choice.record == record_cmd::Record::None;
     if let Some(fast) = simulation.settings.fast.filter(|_| simulation.transient) {
@@ -1388,7 +1556,12 @@ fn simulate(
     simulation.settings.max_ram = written.max_ram.or(sidecar.max_ram).flatten();
     timing.max_ram = simulation.settings.max_ram;
     let solver_only = cosim.config.is_empty() && power.is_empty() && simulation.transient;
-    let want_cache = written.cache.unwrap_or(sidecar.cache) && simulation.transient;
+    let mut want_cache = written.cache.unwrap_or(sidecar.cache) && simulation.transient;
+    if want_cache && steady.is_some() {
+        // A stored result has no report of the detection.
+        let _ = writeln!(err, "cache: off for --steady");
+        want_cache = false;
+    }
     if want_cache && !solver_only {
         let what = if cosim.config.is_empty() {
             "--power"
@@ -1444,7 +1617,14 @@ fn simulate(
     let mut table = None;
     let result = if let Some(part) = part {
         let mut warning = String::new();
-        let ran = record_cmd::run(&simulation, written.ratings, Some(part), None, &mut warning);
+        let ran = record_cmd::run(
+            &simulation,
+            written.ratings,
+            Some(part),
+            record_cmd::Record::All,
+            None,
+            &mut warning,
+        );
         print_warnings(err, "", &warning);
         let m = match ran {
             Ok(m) => m,
@@ -1477,7 +1657,8 @@ fn simulate(
         let mut warning = String::new();
         let mut loaded = None;
         let take = cache::Take {
-            keep: keep.clone().filter(|_| plain),
+            // Ratings and the HTML report read every column (LoHuWiKa#256).
+            keep: keep.clone().filter(|_| plain && !every),
             threads: threads.unwrap_or(usize::MAX).min(cores::allowed_cores()),
         };
         if let (Some(file), Some(key)) = (&written.reuse, &key) {
@@ -1562,6 +1743,13 @@ fn simulate(
             cosim_cmd::Ran::Done(r) => r,
             cosim_cmd::Ran::Failed(failed) => return failed,
             cosim_cmd::Ran::Stopped { result, at, failed } => {
+                comm_cmd::report(
+                    &result.link_violations,
+                    false,
+                    EXIT_OK,
+                    &mut Vec::new(),
+                    err,
+                );
                 let result = simulation.shown(&result);
                 let stopped = |w: &mut dyn Write| -> std::io::Result<()> {
                     write_csv(&result, simulation.start, w)?;
@@ -1591,6 +1779,7 @@ fn simulate(
         timing.samples = result.samples.len();
     }
     timing.counters(&result);
+    steady_cmd::print(result.pattern.as_deref(), steady.as_ref(), err);
     let (outcomes, violations) = match seen {
         Some((outcomes, violations)) => (Some(outcomes), violations),
         None => {
@@ -1662,6 +1851,8 @@ fn simulate(
     let code = written
         .ratings
         .conclude(&violations, code, &mut errors, err);
+    let links = &result.link_violations;
+    let code = comm_cmd::report(links, written.strict, code, &mut errors, err);
     let (failed, fft_errors) = fft_cmd::report(&simulation.ffts, &result, &written.fft_out, err);
     errors.extend(fft_errors);
     RunOutcome {

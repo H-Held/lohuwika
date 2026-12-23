@@ -399,8 +399,27 @@ fn kelvin_through_the_cli() {
         (&v["tool"], &v["results"][0]["shunt"]),
         (&"kelvin".into(), &"R1".into())
     );
+    // TC-033-3: the list names `loops` (LoHuWiKa#033).
     let (code, _, err) = cli(&["layout", "nosuch", &board]);
     let text =
-        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin)\n";
+        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops)\n";
     assert_eq!((code, err.as_str()), (1, text));
+}
+
+/// LoHuWiKa#033: `loops` with its own options.
+#[test]
+fn loops_through_the_cli() {
+    let board = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../lohuwika-layout/tests/fixtures/buck_good.kicad_pcb"
+    );
+    let (code, out, err) = cli(&["layout", "loops", board, "--suggest", "--nets", " VIN, GND"]);
+    let want = "C1 (10u): C1.1 VIN C1.2 GND\nQ1 (FET): Q1.D VIN\nQ2 (FET): Q2.S GND\n";
+    assert_eq!((code, out.as_str()), (0, want), "{err}");
+    let (code, out, err) = cli(&["layout", "loops", board, "--sim"]);
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert!(err.contains("option --sim needs a value"), "{err}");
+    let (code, _, err) = cli(&["layout", "loops", board, "--sim", "missing.csv"]);
+    let start = "error E0712: cannot read simulation result 'missing.csv': ";
+    assert!(code == 1 && err.starts_with(start), "{err}");
 }

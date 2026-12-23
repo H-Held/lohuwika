@@ -32,8 +32,10 @@ mod diagnostic;
 mod directives;
 mod elements;
 mod interference;
+mod laplace;
 mod measure;
 mod nets;
+mod reuse;
 mod sources;
 mod sweep;
 mod values;
@@ -52,6 +54,7 @@ use directives::Tran;
 pub(crate) use elements::THERMAL_VOLTAGE;
 pub(crate) use interference::{MAINS_RMS, TELEGRAPH_HIGH, TELEGRAPH_LOW, WIFI_AMP};
 pub(crate) use nets::{is_ground, NetGraph};
+pub use reuse::changed_values;
 pub use sweep::{DcAxis, DcSweep, DcTarget, MAX_DC_POINTS};
 
 /// Options of [`build_simulation`].
@@ -113,6 +116,9 @@ pub struct Simulation {
     pub(crate) resistors: measure::Resistors,
     /// Pins of all instances, for `i(<instance>.<pin>)` (LoHuWiKa#219).
     pub(crate) pins: crate::pins::Pins,
+    /// Per element of the netlist an R, C or L: its device, and the name of an R
+    /// (LoHuWiKa#198).
+    pub(crate) valued: Vec<Option<(usize, Option<String>)>>,
 }
 
 impl Simulation {
@@ -191,6 +197,7 @@ pub(crate) fn build(
             save: Vec::new(),
             resistors: measure::Resistors::new(),
             pins: netlist.pins.clone(),
+            valued: Vec::new(),
         },
         tran: Tran::default(),
         given: directives::Given::default(),
@@ -237,6 +244,11 @@ impl Importer<'_> {
         }
         for e in &net.elements {
             self.element(e)?;
+            let device = matches!(e.kind, 'r' | 'c' | 'l').then(|| {
+                let name = (e.kind == 'r').then(|| e.name.clone());
+                (self.sim.circuit.devices() - 1, name)
+            });
+            self.sim.valued.push(device);
             self.nets.connect(e);
         }
         if let Some(plan) = &plan {
@@ -262,6 +274,7 @@ impl Importer<'_> {
             nets: &mut self.nets,
             pins: &mut self.sim.pins,
             uic: self.tran.uic,
+            stop: self.tran.stop,
             meters: std::collections::BTreeMap::new(),
             power: Vec::new(),
             limits: Vec::new(),
