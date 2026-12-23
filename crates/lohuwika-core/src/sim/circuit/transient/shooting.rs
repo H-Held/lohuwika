@@ -198,6 +198,8 @@ struct Shooter<'a> {
     /// Largest size of each state in the last period.
     peak: Vec<f64>,
     states: Vec<usize>,
+    /// Time at which period number 0 starts.
+    origin: f64,
     period: f64,
     rel_tol: f64,
 }
@@ -225,6 +227,7 @@ impl<'a> Shooter<'a> {
             cfg,
             times,
             states: states(c),
+            origin: 0.0,
             period: shoot.period,
             rel_tol: shoot.rel_tol,
         })
@@ -233,7 +236,7 @@ impl<'a> Shooter<'a> {
     /// The state at the end of period number `number`, from 0 on, that starts in `at`. `grid`:
     /// take its time steps, except where a switch or a failed step needs others.
     fn period(&mut self, at: &State, number: u8, grid: Option<&Grid>) -> Result<State> {
-        let start = f64::from(number) * self.period;
+        let start = self.origin + f64::from(number) * self.period;
         let end = start + self.period;
         let run = &mut self.run;
         run.apply(&self.clean);
@@ -719,6 +722,65 @@ fn find(
             Ok((found, at, multiple.into_iter().chain(notice).collect()))
         }
     }
+}
+
+/// A point of a run, for [`transition`]. Unknowns without ground; the rest per device.
+pub(in crate::sim::circuit) struct PeriodStart {
+    pub t: f64,
+    pub x: Vec<f64>,
+    pub on: Vec<bool>,
+    pub sensed: Vec<bool>,
+    /// Scheduled output changes of the gate drivers: time after `t`, infinite without one, and
+    /// the level.
+    pub pending: Vec<(f64, bool)>,
+}
+
+/// Number of states of `c`: [`transition`] simulates two periods more than this.
+pub(in crate::sim::circuit) fn state_count(c: &Circuit) -> usize {
+    states(c).len()
+}
+
+/// State-transition matrix over the period that starts in `at` (LoHuWiKa#031), and the unknown of
+/// each state.
+pub(in crate::sim::circuit) fn transition(
+    c: &Circuit,
+    cfg: &Settings,
+    at: &PeriodStart,
+    period: f64,
+) -> Result<(Vec<usize>, Vec<Vec<f64>>)> {
+    check_memory(c)?;
+    let shoot = ShootSettings::new(period);
+    let free = Settings {
+        stop: at.t + 2.0 * period,
+        operating_point: false,
+        max_steps: None,
+        steplog: String::new(),
+        ..period_settings(cfg, &shoot)?
+    };
+    let given = Settings {
+        trtol: 1e9,
+        rel_tol: EXACT * cfg.rel_tol,
+        ..free.clone()
+    };
+    let times = RefCell::new(Grid::new());
+    let mut sink = |row: &[f64], _: Counts| {
+        times.borrow_mut().push(row[0]);
+        false
+    };
+    let mut shooter = Shooter::new(c, [&free, &given], &shoot, &times, &mut sink)?;
+    shooter.origin = at.t;
+    let mut start = shooter.run.state.clone();
+    if start.x.len() != at.x.len() || start.on.len() != at.on.len() {
+        return invalid("shooting: the start is of another circuit");
+    }
+    start.x.clone_from(&at.x);
+    start.on.clone_from(&at.on);
+    start.sensed.clone_from(&at.sensed);
+    start.pending = at.pending.iter().map(|p| p.0).collect();
+    start.pending_level = at.pending.iter().map(|p| p.1).collect();
+    let p = shooter.free(start)?;
+    let phi = shooter.transition(&p)?.phi;
+    Ok((shooter.states, phi))
 }
 
 /// [`Circuit::shoot`].
