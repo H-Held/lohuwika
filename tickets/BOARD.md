@@ -38,7 +38,7 @@ counts.
 | 101 | [Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop](101-decoupling-reference-layout/rd.md) | ready | hard | - | dev | 034 |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
-| 110 | [Layout check: stray field of inductors into nearby traces](110-layout-inductor-stray-field/rd.md) | ready | expert | - | dev | 085 (109 done) |
+| 110 | [Layout check: stray field of inductors into nearby traces](110-layout-inductor-stray-field/rd.md) | in-progress | expert | dennisclaude1 | dev | 085 (109 done) |
 | 113 | [Live analysis while placing: layout checks and Monte Carlo rerun on every board change](113-live-placement-analysis/rd.md) | ready | expert | - | dev | 112, 034, 035, 085 |
 | 114 | [MCP tool: create a new part (library, symbol, footprint, manufacturer reference layout)](114-mcp-create-part/rd.md) | blocked | hard | - | dev | 021, 101 |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
@@ -55,11 +55,11 @@ counts.
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 231 | [AC motors: 3-phase and single-phase induction machine](231-motors-ac-induction/rd.md) | blocked | hard | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 232 | [Stepper motor: signals, detent torque, step loss](232-motor-stepper-signals/rd.md) | blocked | medium | - | dev | 014 (common motor rules and test setup on `dev`) |
-| 233 | [Hobby servo](233-servo-hobby/rd.md) | ready | hard | - | dev | 229 (state machines on `dev`), 012 (drives on `dev`) |
+| 233 | [Hobby servo](233-servo-hobby/rd.md) | in-progress | hard | dennisclaude1 | dev | 229 (state machines on `dev`), 012 (drives on `dev`) |
 | 234 | [LED, LED strip, incandescent lamp, potentiometer](234-led-lamp-potentiometer/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads and curves on `dev`), 012 (drives on `dev`) |
 | 235 | [Lab supply with current limit](235-lab-supply/rd.md) | in-progress | medium | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
 | 236 | [Solar panel: irradiance, temperature, shading](236-solar-panel/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
-| 237 | [Wind turbine with generator](237-wind-turbine/rd.md) | ready | hard | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
+| 237 | [Wind turbine with generator](237-wind-turbine/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
 | 238 | [INA228 part: I²C slave, ALERT pin, example](238-ina228-i2c-alert/rd.md) | ready | expert | - | dev | 098 (measurement core and register map on `dev`), 229 (state machines on `dev`) |
 | 239 | [Loop gain: phase margin and gain margin (`.loop`)](239-loop-gain/rd.md) | blocked | hard | - | dev | 065 (small-signal stamps on `dev`) |
 | 240 | [Autorouter post steps: stitching, zone vias, shield, via pullback](240-autorouter-post-steps/rd.md) | ready | hard | - | dev | none (107 done: `lohuwika route` core on `dev`) |
@@ -68,9 +68,12 @@ counts.
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 279 | [Power monitor with SPI: clock pulses inside of one step are lost](279-spi-lost-clock-pulses/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 280 | [`import asc`: nets like `vol_p` in `E` and `G` lines are taken for keywords; E0209 twice](280-asc-keyword-like-nets/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 281 | [Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step`](281-newton-fail-rectifier-rs/rd.md) | ready | expert | - | dev | none |
+| 281 | [Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step`](281-newton-fail-rectifier-rs/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 282 | [Protocol: a negative integer is refused where a float is expected](282-protocol-negative-integer/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 286 | [Bug: `-o` replaces the measurement file of a `.stim` line](286-output-replaces-stim-file/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 287 | [Bug: `generic_inductor_coupled` ignores `coupling` in a netlist](287-coupled-inductor-ignores-coupling/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 288 | [`lohuwika-libcheck`: report a curve file without `# Source:` line](288-libcheck-curve-without-source/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 289 | [Cleanup after 252 to 285](289-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 

@@ -1,10 +1,10 @@
 # 237 - Wind turbine with generator
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (aerodynamic model, start from standstill, energy closure)
 - Task: LIB-06
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/237-wind-turbine
 - Merge into: dev
