@@ -423,6 +423,8 @@ mod speed_medium {
                 ("pulse_valid_min=1e-2", "pulse_valid_max=12m"),
                 ("pulse_valid_max=1e-5", "pulse_valid_min=1u"),
                 ("pulse_valid_max=9.9", "pulse_valid_min=1u"),
+                // TC-310-1: `angle_start` above `angle_range` is E1472 since LoHuWiKa#310.
+                ("angle_start=3.6e3", "angle_range=3600"),
             ];
             let extra = extra.iter().find(|(start, _)| set.starts_with(start));
             let extra = extra.map_or("", |(_, fitting)| fitting);
