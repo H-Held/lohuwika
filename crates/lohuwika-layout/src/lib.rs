@@ -17,6 +17,7 @@ pub mod dc;
 pub mod decoupling;
 pub mod field;
 pub mod geom;
+mod hot_loop;
 pub mod info;
 pub mod ipc2221;
 pub mod json;
@@ -24,6 +25,7 @@ pub mod kelvin;
 pub mod loops;
 pub mod mech;
 pub mod png;
+mod reference;
 pub mod sexpr;
 pub mod sha256;
 pub mod stray;
@@ -158,6 +160,9 @@ pub struct Options {
     pub sim: Option<PathBuf>,
     /// `decoupling`: more entries `CAP:IC,CAP:IC` for this run (`--assign`, LoHuWiKa#034).
     pub assign: Option<String>,
+    /// `decoupling`: compare with the reference layout of the library part (`--reference`,
+    /// LoHuWiKa#101).
+    pub reference: bool,
     /// `decoupling`: write the entries of [`Options::assign`] into the config file
     /// (`--save-config`).
     pub save_config: bool,
@@ -189,6 +194,7 @@ impl Options {
             nets: Vec::new(),
             sim: None,
             assign: None,
+            reference: false,
             save_config: false,
             victims: Vec::new(),
             strict: false,
@@ -329,6 +335,12 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         };
         return Err(usage(format!("{a} needs {b}")));
     }
+    if opts.reference && opts.tool != "decoupling" {
+        return Err(usage(format!(
+            "--reference is an option of the tool decoupling, not '{}'",
+            opts.tool
+        )));
+    }
     let assign = opts.assign.as_deref();
     if opts.tool != "decoupling" && (assign.is_some() || opts.save_config) {
         return Err(usage(format!(
@@ -348,7 +360,8 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
     if let Some(list) = assign {
         // An entry of the config wins: it may name the pins.
         for d in decoupling::assigned(list)? {
-            if !cfg.decoupling.iter().any(|c| c.name == d.name) {
+            let same = |c: &config::Decoupling| c.ic == d.ic && c.caps().any(|cap| *cap == d.cap);
+            if !cfg.decoupling.iter().any(same) {
                 cfg.decoupling.push(d.clone());
                 added.push(d);
             }
@@ -416,11 +429,20 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             )
         }
         "decoupling" => {
-            let list = cfg.decoupling_for(opts.group.as_deref())?;
-            (
-                decoupling::run(&board, &list, &cfg.decoupling_rules)?,
-                decoupling::direction,
-            )
+            let group = opts.group.as_deref();
+            let list = cfg.decoupling_for(group)?;
+            let hot = cfg.hot_loops_for(group)?;
+            let mut out = decoupling::run(&board, &list, &cfg.decoupling_rules)?;
+            if !hot.is_empty() {
+                if list.is_empty() {
+                    // Only the hint that the config has no entries.
+                    out.warnings.clear();
+                }
+                hot_loop::add(&board, &hot, &cfg.hot_loop_rules, &mut out)?;
+            }
+            let entries = (&list[..], group.is_some());
+            reference::add(&board, &cfg, entries, opts.reference, &mut out)?;
+            (out, decoupling::direction)
         }
         "stray" => {
             let list = cfg.inductors_for(opts.group.as_deref())?;

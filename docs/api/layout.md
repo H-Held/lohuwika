@@ -12,7 +12,7 @@ LoHuWiKa#034 (`decoupling`), LoHuWiKa#086 (`kelvin --dc`), LoHuWiKa#110 (`stray`
 lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--json] [--detail full|summary] [--save-baseline] [--compare]
               [--loss-out <file>] [--png <file>] [--png-dir <dir>] [--view <file>]
-              [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]] [--suggest]
+              [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]] [--suggest] [--reference]
               [--nets <n1,n2,...>] [--sim <result.csv>] [--dc]
               [--assign <CAP:IC,...> [--save-config]] [--victims <n1,n2,...>]
 ```
@@ -39,6 +39,7 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--nets <n1,n2,...>` | with `loops --suggest`: the nets |
 | `--sim <file>` | `loops` and `stray`: CSV of `lohuwika run` with the currents of the loops or inductors |
 | `--assign <CAP:IC,...>` | `decoupling` only: more entries for this run, for example `C5:U3,C6:U3`. An entry of the config for the same two parts wins. Not with `--group` |
+| `--reference` | `decoupling` only: compare the capacitors with the reference layout in the library part of the IC ([below](#hot-loops-and-reference-layout-lohuwika101)) |
 | `--save-config` | with `--assign`: add these entries to the config file, or to a new `lohuwika-layout.toml` next to the board. A call that fails changes no file |
 | `--victims <n1,n2,...>` | `stray` only: the nets to look at, instead of those of the config |
 
@@ -50,7 +51,7 @@ with `detail` `full` or `summary`.
 | Exit | When |
 |---|---|
 | 0 | run ok. Findings are not errors |
-| 1 | input or config error (E0700 to E0703, E0705 to E0708, E0710 to E0712, E0720, E0721, E0740 to E0743, E1380, E1381), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
+| 1 | input or config error (E0700 to E0703, E0705 to E0708, E0710 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1380, E1381), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
 | 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), or invalid command line |
 | 3 | findings with `--strict` |
 
@@ -70,7 +71,7 @@ Errors go to standard error, one line, exact text:
 | E0710 | `error E0710: loop '<name>' needs at least 3 pads` |
 | E0711 | `error E0711: signal '<s>' not in '<file>'` (`--sim`): `current_signal` is no column of the file |
 | E0712 | `error E0712: cannot read simulation result '<file>': <reason>` (`--sim`) |
-| E0720 | `error E0720: '<ref>' is not a two-pad part`: the `cap` of a `[[decoupling]]` entry has not exactly 2 copper pads |
+| E0720 | `error E0720: '<ref>' is not a two-pad part`: a capacitor of a `[[decoupling]]` entry, or a capacitor or the inductor of a `[[hot_loop]]`, has not exactly 2 copper pads |
 | E0721 | `error E0721: bad --assign value '<v>'; use CAP:IC` |
 | E0730 | `error E0730: current_a must be > 0 for net '<net>'` (config of `crossings`) |
 | E0740 | `error E0740: kelvin '<name>': shunt <ref> has <n> pads; need 2 or 4` |
@@ -86,6 +87,8 @@ Errors go to standard error, one line, exact text:
 | E0941 | `error E0941: reference net '<net>' carries no current (no path to a sink)` |
 | E0942 | `error E0942: cannot write '<path>': <reason>` (`field`: `--view`, `--png-dir`) |
 | E0960 | `error E0960: --delta-t must be in (0, 100] K`, exit 2 |
+| E1320 | `error E1320: pad '<REF.PAD>' not found on the board`: a pin of `power_pins` |
+| E1321 | `error E1321: cannot use part file '<part>' of <ref>: <code>: <problem>`: the first error of the part file of an `[[ic]]` (`decoupling`) |
 | E1380 | `error E1380: net '<net>' not on the board` (`stray`: `--victims` or `[[sensitive]]`) |
 | E1381 | `error E1381: cannot use part file '<part>' of <ref>: <code>: <problem>` (`stray`: the first error of the part file) |
 
@@ -253,6 +256,47 @@ good_area_mm2 = 10.0            # default 10.0
 ok_distance_mm = 5.0            # default 5.0, not below good_distance_mm
 ok_area_mm2 = 30.0              # default 30.0, not below good_area_mm2
 ```
+
+The same tool with a list of pins, DC-DC converters and reference layouts (LoHuWiKa#101):
+
+```toml
+[[decoupling]]                  # one row per pin
+ic = "U1"
+power_pins = ["U1.1", "U1.24", "U1.36"]
+caps = ["C1", "C2", "C3"]       # one per pin, in this order; or cap = "C1" for all pins
+gnd_pin = "U1.8"                # optional, for all pins
+
+[[decoupling]]
+ic = "U2"
+power_pins = ["U2.1", "U2.14"]
+caps = ["C7", "C8", "C9"]
+shared = true                   # for every pin the nearest capacitor of the list
+
+[[decoupling]]
+cap = "C20"
+ic = "U5"
+role = "vin"                    # optional: role in the reference layout; not with power_pins
+
+[[hot_loop]]                    # buck converter with its switches in the IC
+ic = "U5"
+input_cap = "C20"
+vin_pin = "U5.3"
+gnd_pin = "U5.4"
+switch_pin = "U5.8"             # these three together: also the output loop
+inductor = "L1"
+output_cap = "C21"
+
+[hot_loop_rules]                # optional
+good_area_mm2 = 20.0            # default 20.0
+ok_area_mm2 = 50.0              # default 50.0, not below good_area_mm2
+
+[[ic]]
+ref = "U5"
+part = "parts/my_buck.toml"     # part file of the library, relative to this file
+```
+
+With `power_pins` the names are `<cap>:<REF.PAD>` (`C1:U1.1`), with a shared list `<cap>+<cap>:<REF.PAD>`
+(`C7+C8+C9:U2.1`). A hot loop is `hot:<input_cap>:<vin_pin>` (`hot:C20:U5.3`).
 
 The name of an entry for `[[group]]` is `<cap>:<ic>`, for example `C5:U3`.
 
@@ -714,6 +758,68 @@ A rating of `bad` alone is no finding. Warnings: `'<name>' uses both sides; dist
 better; all others `changed`. An entry that is no longer among the worst 5 shows `gone` in `worst`.
 
 **Limit:** no impedance over frequency, no self-resonance of the capacitor, no plane capacitance.
+
+### Hot loops and reference layout (LoHuWiKa#101)
+
+```sh
+lohuwika layout decoupling board.kicad_pcb --reference
+```
+
+**Pins of a list:** `power_pins` gives one row in `caps` per pin. In a shared list, the capacitor with the
+shortest distance to the pin counts; a capacitor may serve several pins.
+
+**Hot loops**, for a buck converter with its switches in the IC. For external switches use the tool
+[`loops`](#tool-loops-current-loops-lohuwika033).
+
+- **Input loop:** input capacitor + → `vin_pin` → `gnd_pin` → input capacitor −. It carries the steep
+  current edges: the most important one.
+- **Output loop:** `switch_pin` → inductor → output capacitor + → − → `gnd_pin`. Only with `switch_pin`,
+  `inductor` and `output_cap`. It goes around the inductor, so it is larger.
+- Measured as in `loops`; IC, capacitors and inductor are crossed by a straight line.
+- **Rating** by the area only, routed if there is copper all the way: `good` up to 20 mm², `ok` up to 50 mm².
+  The same limits count for both loops. They are assumed values.
+
+The keys appear only with a `[[hot_loop]]` or with `--reference`:
+
+| Key | Content |
+|---|---|
+| `hot_loops` | worst first: `name` (`<entry>:input` or `<entry>:output`), `loop`, `ic`, `pads`, and `placement`, `routed`, `open`, `rating`, `rated_by` as in `caps` |
+| `hot_loop_rules`, `hot_loop_limits` | `default` or `custom`; the two limits |
+| `reference` | one row per role, largest deviation compared with its limit first |
+
+**Reference layout:** the part file of the IC may say where its manufacturer places the capacitors
+(`[reference_layout]`, [SPEC](../../library/SPEC.md#64-reference-layout-reference_layout)). `[[ic]]` names the part file. No
+part of the library shipped with LoHuWiKa has one yet.
+
+- **Without `--reference`:** the finding `hint_reference_layout` says that there is one.
+- **With `--reference`:** every role is compared with its capacitor. The reference position follows position,
+  rotation and side of the IC. Position means the origin of the footprint, for chip capacitors of KiCad the middle.
+- **Capacitor of a role:** the entry with this `role`. Without one, the entry whose `power_pin` is the `pin` of the
+  role; an entry without `power_pin` fits when it is on the net of that pin. Only a clear match counts.
+- **Rotation** is only shown. 180 degrees are a deviation too: the pads are swapped.
+
+| Key in `reference` | Content |
+|---|---|
+| `name`, `ic`, `role`, `pin`, `cap` | `<ic>:<role>`, IC, role, supply pin, capacitor |
+| `x_mm`, `y_mm`, `rotation_deg` | reference position on the board; `rotation_deg` null when the part has none |
+| `deviation_mm`, `deviation_deg` | distance and smallest angle to it; `deviation_deg` null without an angle or on the other side |
+| `max_distance_mm` | limit of the part |
+| `same_side` | whether the capacitor is on the side of the IC |
+
+| Finding | Message |
+|---|---|
+| `hot_loop_net_mismatch` | `vin_pin <REF.PAD> is not on a net of <cap>`, `gnd_pin <REF.PAD> is not on a net of <cap>`, `switch_pin <REF.PAD> is not on a net of <inductor>`, `<cap> is not on the output net of <inductor>`. The loop is still measured |
+| `hint_reference_layout` | `<ic>: manufacturer reference layout available (<title>, <revision>, <section>); compare with --reference` |
+| `reference_deviation` | `<ic>: <cap> (role '<role>') is <d> mm from its reference position, limit <l> mm`, `<ic>: <cap> (role '<role>') is on the other side of the board than the IC` |
+| `reference_role` | `<ic>: role '<role>' at pin <pin> has no capacitor in the config`, `<ic>: role '<role>' at pin <pin> fits several entries; set role or power_pin in [[decoupling]]`, `<ic>: role '<role>' of <cap> is not in the reference layout` |
+
+With `--group`, only the roles of its capacitors are compared; roles without a capacitor are no finding.
+
+Warnings: `'<name>' uses both sides; area is the projection`,
+`'<name>' has no output loop; it needs switch_pin, inductor and output_cap`,
+`--reference needs [[ic]] entries with ref and part in the config`, `<ic>: '<part>' has no [reference_layout]`.
+
+`--compare`: the values of the hot loops and both deviations lower is better.
 
 ## Tool `stray`: stray field of inductors (LoHuWiKa#110)
 

@@ -40,20 +40,20 @@ pub fn assigned(list: &str) -> Result<Vec<Decoupling>, LayoutError> {
 /// Smaller is better for distance and loop, and fewer capacitors rated `bad`.
 pub fn direction(key: &str) -> Direction {
     match key {
-        "distance_mm" | "bad" => Direction::Lower,
+        "distance_mm" | "bad" | "deviation_mm" | "deviation_deg" => Direction::Lower,
         "good" => Direction::Higher,
         other => loops::direction(other),
     }
 }
 
 /// Whether the name of a net says ground: `GND`, `AGND`, `/PGND`, `VSS`, `VSSA`, `0`.
-fn is_ground(net: &str) -> bool {
+pub(crate) fn is_ground(net: &str) -> bool {
     let name = net.rsplit('/').next().unwrap_or(net).to_ascii_uppercase();
     name.contains("GND") || name.contains("VSS") || name == "0"
 }
 
 /// Pad of `ic` on the net of `pad` with the shortest distance; `pin`: only pads with this address.
-fn nearest<'a>(ic: &'a Footprint, pad: &Pad, pin: Option<&str>) -> Option<Place<'a>> {
+pub(crate) fn nearest<'a>(ic: &'a Footprint, pad: &Pad, pin: Option<&str>) -> Option<Place<'a>> {
     let fits = |p: &&Pad| {
         p.is_copper() && p.net == pad.net && pin.map_or(true, |pin| address((ic, p)) == pin)
     };
@@ -103,11 +103,11 @@ fn pads_of_loop<'a>(
 ) -> Result<[Place<'a>; 4], String> {
     let shared = |p: &Pad| p.net.is_some() && nearest(ic, p, None).is_some();
     if !pads.iter().any(|p| shared(p)) {
-        return Err(format!("{} shares no net with {}", d.cap, d.ic));
+        return Err(format!("{} shares no net with {}", cap.reference, d.ic));
     }
     if pads[0].net == pads[1].net {
         let net = pads[0].net.as_deref().unwrap_or_default();
-        return Err(format!("{} has both pads on net '{net}'", d.cap));
+        return Err(format!("{} has both pads on net '{net}'", cap.reference));
     }
     let power = power_pad(board, d, pads);
     let pin = |pad: &'a Pad, wanted: &Option<String>| {
@@ -128,6 +128,78 @@ fn pads_of_loop<'a>(
         pin(g, &d.gnd_pin)?,
         (cap, g),
     ])
+}
+
+/// The two copper pads of `part` (E0720).
+pub(crate) fn two_pads(part: &Footprint) -> Result<[&Pad; 2], LayoutError> {
+    let pads: Vec<&Pad> = part.pads.iter().filter(|p| p.is_copper()).collect();
+    <[&Pad; 2]>::try_from(pads).map_err(|_| {
+        let what = format!("'{}' is not a two-pad part", part.reference);
+        LayoutError::input("E0720", what)
+    })
+}
+
+/// The capacitor of an entry; of a shared list the nearest one to the pin, the first one when none
+/// is on its net. `None`: it is not on the board.
+pub(crate) fn chosen<'a>(board: &'a Board, d: &Decoupling) -> Option<&'a Footprint> {
+    let mut best: Option<(&Footprint, f64)> = None;
+    if let Some((_, pin)) = d.power_pin.as_deref().and_then(|p| board.pad(p)) {
+        for cap in d.shared.iter().filter_map(|c| board.footprint(c)) {
+            let on = |p: &&Pad| p.is_copper() && p.net.is_some() && p.net == pin.net;
+            for pad in cap.pads.iter().filter(on) {
+                let mm = geom::dist(pad.pos, pin.pos);
+                if best.map_or(true, |(_, old)| mm < old) {
+                    best = Some((cap, mm));
+                }
+            }
+        }
+    }
+    best.map(|(cap, _)| cap).or_else(|| board.footprint(&d.cap))
+}
+
+/// A value as it is written in the answer, so that both agree at a limit.
+pub(crate) fn written(v: f64) -> f64 {
+    J::Num(v).as_written().as_f64().unwrap_or(v)
+}
+
+/// A closed loop through pads.
+pub(crate) struct Measured<'a> {
+    pub way: Vec<(String, Place<'a>)>,
+    /// Along the copper, without a complete way through the pad centres.
+    pub area: f64,
+    /// `placement`, `routed`, `open` and `rated_by` for the answer.
+    pub values: BTreeMap<String, J>,
+}
+
+/// Measure the loop through `places`. `nets`: graphs of the nets seen so far.
+pub(crate) fn measure<'a>(
+    board: &'a Board,
+    places: &[Place<'a>],
+    nets: &mut BTreeMap<&'a str, Graph<'a>>,
+) -> Measured<'a> {
+    let way: Vec<_> = places.iter().map(|p| (address(*p), *p)).collect();
+    let values = |way: &loops::Way, key: &str| loops::values(way, key, DEFAULT_WIDTH_MM, None);
+    let (mut area, _, placement) = values(&loops::placement(&way), "perimeter_mm");
+    let (routed, open, rated_by) = match loops::routed(board, &way, nets) {
+        Ok(copper) => {
+            let (routed, _, mut v) = values(&copper, "length_mm");
+            v.insert("vias".to_owned(), J::count(copper.vias));
+            area = routed;
+            (J::Obj(v), J::Null, "routed")
+        }
+        Err((a, b)) => (J::Null, J::Str(format!("{a} to {b}")), "placement only"),
+    };
+    let values = [
+        ("placement", J::Obj(placement)),
+        ("routed", routed),
+        ("open", open),
+        ("rated_by", J::str(rated_by)),
+    ];
+    Measured {
+        way,
+        area,
+        values: values.map(|(k, v)| (k.to_owned(), v)).into(),
+    }
 }
 
 /// Values and rating of one entry.
@@ -157,17 +229,16 @@ pub fn run(
     }
     for d in list {
         // Checked by `Config::check_names`.
-        let Some((cap, ic)) = board.footprint(&d.cap).zip(board.footprint(&d.ic)) else {
+        for other in d.shared.iter().filter_map(|c| board.footprint(c)) {
+            two_pads(other)?;
+        }
+        let Some((cap, ic)) = chosen(board, d).zip(board.footprint(&d.ic)) else {
             continue;
         };
-        let pads: Vec<&Pad> = cap.pads.iter().filter(|p| p.is_copper()).collect();
-        let pads = <[&Pad; 2]>::try_from(pads).map_err(|_| {
-            let what = format!("'{}' is not a two-pad part", d.cap);
-            LayoutError::input("E0720", what)
-        })?;
+        let pads = two_pads(cap)?;
         let mut row = BTreeMap::from([
             ("name".to_owned(), J::str(&d.name)),
-            ("cap".to_owned(), J::str(&d.cap)),
+            ("cap".to_owned(), J::str(&cap.reference)),
             ("ic".to_owned(), J::str(&d.ic)),
         ]);
         for key in [
@@ -190,35 +261,15 @@ pub fn run(
                 ("message", J::Str(message)),
             ])),
             Ok(places) => {
-                let names = places.map(address);
-                let way: Vec<(&str, Place<'_>)> =
-                    names.iter().map(String::as_str).zip(places).collect();
-                if loops::both_sides(&way) {
+                let mm = written(geom::dist(places[0].1.pos, places[1].1.pos));
+                let m = measure(board, &places, &mut nets);
+                if loops::both_sides(&m.way) {
                     warnings.push(format!(
                         "'{}' uses both sides; distance and area are the projection",
                         d.name
                     ));
                 }
-                let values =
-                    |way: &loops::Way, key: &str| loops::values(way, key, DEFAULT_WIDTH_MM, None);
-                let mm = geom::dist(places[0].1.pos, places[1].1.pos);
-                let (mut area, _, placement) = values(&loops::placement(&way), "perimeter_mm");
-                let rated_by = match loops::routed(board, &way, &mut nets) {
-                    Ok(copper) => {
-                        let (routed, _, mut v) = values(&copper, "length_mm");
-                        v.insert("vias".to_owned(), J::count(copper.vias));
-                        area = routed;
-                        row.insert("routed".to_owned(), J::Obj(v));
-                        "routed"
-                    }
-                    Err((a, b)) => {
-                        row.insert("open".to_owned(), J::Str(format!("{a} to {b}")));
-                        "placement only"
-                    }
-                };
-                // As written in the answer, so that both agree at a limit.
-                let written = |v: f64| J::Num(v).as_written().as_f64().unwrap_or(v);
-                let (mm, area) = (written(mm), written(area));
+                let area = written(m.area);
                 level = if mm <= rules.good_distance_mm && area <= rules.good_area_mm2 {
                     0
                 } else if mm <= rules.ok_distance_mm && area <= rules.ok_area_mm2 {
@@ -228,11 +279,10 @@ pub fn run(
                 };
                 size = (mm / rules.ok_distance_mm).max(area / rules.ok_area_mm2);
                 (distance, decisive) = (Some(mm), Some(area));
-                row.insert("power_pin".to_owned(), J::str(&names[1]));
-                row.insert("gnd_pin".to_owned(), J::str(&names[2]));
+                row.insert("power_pin".to_owned(), J::str(&m.way[1].0));
+                row.insert("gnd_pin".to_owned(), J::str(&m.way[2].0));
                 row.insert("distance_mm".to_owned(), J::Num(mm));
-                row.insert("placement".to_owned(), J::Obj(placement));
-                row.insert("rated_by".to_owned(), J::str(rated_by));
+                row.extend(m.values);
             }
         }
         let rating = ["good", "ok", "bad"][level];

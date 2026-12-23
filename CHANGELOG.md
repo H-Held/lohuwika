@@ -30,6 +30,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `--sim`. Config `[[sensitive]]`, `[[inductor]]`, `[stray]`, new errors E1380, E1381. New in the crate:
   module `stray`, `Options::victims`, `config::StrayInductor`, `config::StrayRules`
   ([docs/api/layout.md](docs/api/layout.md#tool-stray-stray-field-of-inductors-lohuwika110), LoHuWiKa#110). (Y)
+- Library part `generic_servo_hobby`: pulse width to angle, limited speed, stall under the drive `load_torque`, supply
+  current from motion and torque, undervoltage ([docs/parts/servo.md](docs/parts/servo.md), LoHuWiKa#233). (Y)
+- Library part `generic_wind_turbine`: rotor with power coefficient over tip speed ratio, inertia, gear, generator with DC
+  output, drive `wind_speed`, features `rectifier` and `power_limit`
+  ([docs/parts/wind-turbine.md](docs/parts/wind-turbine.md), LoHuWiKa#237). (Y)
 - Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
   `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
   (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`
@@ -87,6 +92,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   of runs with a failed `.check`, or only those around the failure. New errors E1075, E1076
   ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#197). (Y)
 - `lohuwika-spice`: `measure::Watch` tells while a run goes that a check is sure to fail (LoHuWiKa#197). (Y)
+- `lohuwika layout decoupling`: a list of supply pins per IC (`power_pins`, `caps`, `shared`), input and output
+  loop of buck converters (`[[hot_loop]]`, `[hot_loop_rules]`), and `--reference`: capacitors against the
+  reference layout of the manufacturer in the library part of the IC (`[[ic]]`). Part format 0.2: optional
+  `[reference_layout]`. New errors E1320, E1321. New in the crates: `Options::reference`, `config::HotLoop`,
+  `config::HotLoopRules`, `config::IcPart`, `PartInfo::reference_layout`
+  ([docs/api/layout.md](docs/api/layout.md#hot-loops-and-reference-layout-lohuwika101), LoHuWiKa#101). (Y)
 - `lohuwika layout decoupling`: distance and loop of decoupling capacitors to their IC, rated `good`, `ok`
   or `bad`; `--assign C5:U3 --save-config` writes the config entries. Config `[[decoupling]]`,
   `[decoupling_rules]`, new codes E0720, E0721
@@ -239,6 +250,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- `lohuwika-libcheck` warns with W0096 about a curve file without a comment line `# Source: <text>`, once per file.
+  Libraries still load ([library/SPEC.md](library/SPEC.md#133-csv-format), LoHuWiKa#288). (Z)
 - The release build uses no link time optimization: same speed and bytes, tests build in a fraction
   of the time (LoHuWiKa#253). (Z)
 - `.step`, `--mc`, `--wc`: runs that differ only in values of R, C and L share one import per job and one

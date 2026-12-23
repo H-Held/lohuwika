@@ -1,0 +1,4 @@
+code: W0096
+message: curve file does not name the source of its data
+file: tests/invalid/data/W0096_no_source.csv
+line: 1

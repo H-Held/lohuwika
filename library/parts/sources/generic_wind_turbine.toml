@@ -1,0 +1,408 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_wind_turbine"
+name = "Small wind turbine with generator"
+version = "0.1.0"
+category = "source/wind"
+description = """
+Rotor with fixed blades, gear and permanent-magnet generator with a DC output. R is half of
+`rotor_diameter`, v the drive `wind_speed`, w the speed of the rotor, A = pi * R^2:
+  tsr = w * R / v
+  cp = cp_max * (1 - ((tsr - lambda_opt) / lambda_width)^2), at least 0
+  p_aero = 0.5 * air_density * A * v^3 * cp, torque_aero = p_aero / w
+  v_out = k_e * gear_ratio * w - r_gen * i_out - l_gen * d(i_out)/dt
+  inertia * dw/dt = torque_aero - k_e * gear_ratio * i_out - friction * w
+Below tsr = 0.5 the torque goes in a straight line to cq_start * 0.5 * air_density * A * R * v^2
+at standstill, and `cp` is the value that belongs to it.
+Every run starts with the speed `speed_start`, also `.op`. An operating point is therefore not
+the steady state: use `.tran` until the speed settles.
+Features, both off by default: `rectifier` is an ideal diode with the drop `v_diode` in series,
+`power_limit` keeps `p_aero` at or below `p_rated`.
+Power balance: p_aero = p_gen_elec + p_loss_gen + p_friction + change of the energy in
+inertia and inductance.
+Without `rectifier` a source at the output can drive the generator as a motor.
+Not modelled: pitch and yaw control, the three phases and their ripple, delay of the air flow,
+stall of the blades beyond the parabola, drag of a rotor faster than the wind drives it (its torque
+is 0), iron losses, cogging, temperature, mechanical limits of the speed."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["wind", "turbine", "generator", "source"]
+
+[part.source]
+kind = "estimate"
+title = "Parabola as power coefficient and equivalent circuit of a DC generator; assumed round values of a small turbine, not from a data sheet"
+
+[[pins]]
+name = "p"
+role = "power"
+description = "Output, positive"
+
+[[pins]]
+name = "n"
+role = "power"
+description = "Output, negative"
+
+[[parameters]]
+name = "rotor_diameter"
+type = "real"
+unit = "m"
+default = 1.5
+min = 0.1
+max = 20
+description = "Diameter of the rotor"
+
+[[parameters]]
+name = "air_density"
+type = "real"
+unit = "1"
+default = 1.225
+min = 0.1
+max = 5
+description = "Density of the air in kg/m^3"
+
+[[parameters]]
+name = "cp_max"
+type = "real"
+unit = "1"
+default = 0.42
+min = 0
+max = 0.593
+description = "Highest power coefficient; no rotor is above 0.593 (Betz limit)"
+
+[[parameters]]
+name = "lambda_opt"
+type = "real"
+unit = "1"
+default = 7
+min = 0.5
+max = 20
+description = "Tip speed ratio with the highest power coefficient"
+
+[[parameters]]
+name = "lambda_width"
+type = "real"
+unit = "1"
+default = 7
+min = 0.5
+max = 30
+description = "Distance from lambda_opt at which the power coefficient is 0; keep it above lambda_opt - 0.5, else the rotor does not start"
+
+[[parameters]]
+name = "cq_start"
+type = "real"
+unit = "1"
+default = 0.03
+min = 0
+max = 0.3
+description = "Torque coefficient at standstill"
+
+[[parameters]]
+name = "inertia"
+type = "real"
+unit = "kg*m^2"
+default = 2
+min = 0.001
+max = 100000
+description = "Inertia of rotor and generator, at the rotor"
+
+[[parameters]]
+name = "gear_ratio"
+type = "real"
+unit = "1"
+default = 1
+min = 0.01
+max = 1000
+description = "Speed of the generator over speed of the rotor; the gear has no loss"
+
+[[parameters]]
+name = "k_e"
+type = "real"
+unit = "V*s/rad"
+default = 0.3
+min = 0
+max = 100
+tolerance = { relative = 0.1, distribution = "uniform" }
+description = "Voltage of the generator per speed, equal to its torque per current"
+
+[[parameters]]
+name = "r_gen"
+type = "real"
+unit = "Ohm"
+default = "1 Ohm"
+min = "1 mOhm"
+max = "100 kOhm"
+tolerance = { relative = 0.1, distribution = "uniform" }
+description = "Resistance of the winding"
+
+[[parameters]]
+name = "l_gen"
+type = "real"
+unit = "H"
+default = "5 mH"
+min = "1 uH"
+max = "100 H"
+description = "Inductance of the winding"
+
+[[parameters]]
+name = "friction"
+type = "real"
+unit = "N*m*s/rad"
+default = 0.01
+min = 0
+max = 100
+tolerance = { relative = 0.3, distribution = "uniform" }
+description = "Viscous friction at the rotor"
+
+[[parameters]]
+name = "speed_start"
+type = "real"
+unit = "rad/s"
+default = 0
+min = 0
+max = 1000
+description = "Speed of the rotor at time 0"
+
+[[parameters]]
+name = "v_diode"
+type = "real"
+unit = "V"
+default = "0.8 V"
+min = 0
+max = "100 V"
+feature = "rectifier"
+description = "Voltage drop of the rectifier"
+
+[[parameters]]
+name = "p_rated"
+type = "real"
+unit = "W"
+default = 500
+min = 1
+max = 1e+06
+feature = "power_limit"
+description = "Highest power that the rotor takes from the wind"
+
+[[drives]]
+name = "wind_speed"
+unit = "m/s"
+default = 8
+min = 0
+max = 60
+description = "Speed of the wind in front of the rotor"
+
+[[features]]
+name = "rectifier"
+description = "Ideal diode with the drop v_diode in series with the output: no current flows back"
+
+[[features]]
+name = "power_limit"
+description = "The rotor takes at most p_rated from the wind"
+
+[model]
+kind = "subcircuit"
+internal_nodes = ["n1", "n2", "n3", "spin", "energy"]
+
+[[model.elements]]
+name = "Bemf"
+type = "B"
+source = "voltage"
+nodes = ["n1", "n"]
+expr = "k_e * gear_ratio * speed_rotor"
+
+[[model.elements]]
+name = "Lgen"
+type = "L"
+nodes = ["n1", "n2"]
+params = { l = "{l_gen}" }
+
+[[model.elements]]
+name = "Rgen"
+type = "R"
+nodes = ["n2", "n3"]
+params = { r = "{r_gen}" }
+
+# Above v_diode a slope of 1 MS, below a leakage of 1 nS.
+[[model.elements]]
+name = "Bdiode"
+type = "B"
+source = "current"
+nodes = ["n3", "p"]
+expr = "1e-9 * V(n3, p) + 1e6 * uramp(V(n3, p) - v_diode)"
+feature = "rectifier"
+when_disabled = "short"
+
+# Speed since time 0: 1 V = 1 rad/s, 1 A = 1 N*m. At time 0 the source holds it at 0.
+[[model.elements]]
+name = "Bspin"
+type = "B"
+source = "current"
+nodes = ["0", "spin"]
+expr = "time > 0 ? torque_wind - k_e * gear_ratio * I(Lgen) - friction * speed_rotor : 0 - V(spin)"
+
+[[model.elements]]
+name = "Cspin"
+type = "C"
+nodes = ["spin", "0"]
+params = { c = "{inertia}" }
+
+# Torque above the one that gives p_rated.
+[[model.elements]]
+name = "Bexcess"
+type = "B"
+source = "current"
+nodes = ["spin", "0"]
+expr = "time > 0 ? uramp(torque_wind - p_rated / max(speed_rotor, 1e-9)) : 0"
+feature = "power_limit"
+
+# Energy: 1 V = 1e9 J, so its error never limits the time step.
+[[model.elements]]
+name = "Benergy"
+type = "B"
+source = "current"
+nodes = ["0", "energy"]
+expr = "time > 0 ? 1e-9 * p_gen_elec : 0 - V(energy)"
+
+[[model.elements]]
+name = "Cenergy"
+type = "C"
+nodes = ["energy", "0"]
+params = { c = 1 }
+
+[[model.signals]]
+name = "speed_rotor"
+expr = "speed_start + V(spin)"
+unit = "rad/s"
+description = "Speed of the rotor"
+
+[[model.signals]]
+name = "rpm"
+expr = "speed_rotor * 30 / pi"
+unit = "rpm"
+description = "Speed of the rotor"
+
+[[model.signals]]
+name = "tsr"
+expr = "speed_rotor * rotor_diameter / 2 / max(wind_speed, 1e-3)"
+unit = "1"
+description = "Tip speed ratio; below 1 mm/s of wind that of 1 mm/s"
+
+[[model.signals]]
+name = "torque_wind"
+expr = "0.5 * air_density * pi * (rotor_diameter / 2)^3 * wind_speed^2 * (tsr >= 0.5 ? cp_max * uramp(1 - ((tsr - lambda_opt) / lambda_width)^2) / max(tsr, 0.5) : cq_start + 2 * uramp(tsr) * (2 * cp_max * uramp(1 - ((0.5 - lambda_opt) / lambda_width)^2) - cq_start))"
+unit = "N*m"
+description = "Torque of the rotor without power_limit"
+
+[[model.signals]]
+name = "torque_aero"
+expr = "torque_wind - I(Bexcess)"
+unit = "N*m"
+description = "Torque of the wind on the rotor"
+
+[[model.signals]]
+name = "p_aero"
+expr = "torque_aero * speed_rotor"
+unit = "W"
+description = "Power from the wind"
+
+[[model.signals]]
+name = "cp"
+expr = "p_aero / max(0.5 * air_density * pi * (rotor_diameter / 2)^2 * wind_speed^3, 1e-9)"
+unit = "1"
+description = "Power coefficient, also below tsr = 0.5 and with power_limit"
+
+[[model.signals]]
+name = "i_out"
+expr = "I(Lgen)"
+unit = "A"
+description = "Current out of p"
+
+[[model.signals]]
+name = "v_out"
+expr = "V(p, n)"
+unit = "V"
+description = "Voltage of the output"
+
+[[model.signals]]
+name = "p_gen_elec"
+expr = "V(p, n) * I(Lgen)"
+unit = "W"
+description = "Power out of the terminals"
+
+[[model.signals]]
+name = "p_loss_gen"
+expr = "V(n2, p) * I(Lgen)"
+unit = "W"
+description = "Loss in the winding and in the rectifier"
+
+[[model.signals]]
+name = "p_friction"
+expr = "friction * speed_rotor^2"
+unit = "W"
+description = "Loss of the friction"
+
+[[model.signals]]
+name = "e_out_wh"
+expr = "V(energy) * 1e9 / 3600"
+unit = "1"
+description = "Energy out of the terminals since time 0 in Wh"
+
+[[tests]]
+name = "steady_state"
+description = """
+Light rotor in 8 m/s of wind at 50 Ohm: the torque of the wind equals k_e * i + friction * w at
+w = 116.503 rad/s, v = 50 / 51 * 0.3 V*s/rad * w"""
+analysis = "tran"
+stop = "5 s"
+step = "10 ms"
+params = { inertia = 0.01 }
+
+[[tests.elements]]
+name = "Rload"
+type = "R"
+nodes = ["p", "n"]
+params = { r = "50 Ohm" }
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(p, n)"
+value = "34.2656 V"
+at = "5 s"
+rel_tol = 1e-3
+
+[[tests]]
+name = "steady_state_with_rectifier"
+description = """
+As before at 5 Ohm with the drop of 0.8 V: w = 94.0015 rad/s, v = 5 / 6 * (0.3 V*s/rad * w - 0.8 V)"""
+analysis = "tran"
+stop = "5 s"
+step = "10 ms"
+features = { rectifier = true }
+params = { inertia = 0.01 }
+
+[[tests.elements]]
+name = "Rload"
+type = "R"
+nodes = ["p", "n"]
+params = { r = "5 Ohm" }
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(p, n)"
+value = "22.8337 V"
+at = "5 s"
+rel_tol = 1e-3

@@ -211,9 +211,9 @@ pub(crate) fn address((f, p): Place<'_>) -> String {
 }
 
 /// Way along the copper. `Err`: the two pads that are not connected.
-pub(crate) fn routed<'a>(
+pub(crate) fn routed<'a, S: AsRef<str>>(
     board: &'a Board,
-    pads: &[(&str, Place<'a>)],
+    pads: &[(S, Place<'a>)],
     nets: &mut BTreeMap<&'a str, Graph<'a>>,
 ) -> Result<Way, (String, String)> {
     let mut way = Way::default();
@@ -224,7 +224,7 @@ pub(crate) fn routed<'a>(
             // The current goes through the part.
             continue;
         }
-        let gap = || ((*from).to_owned(), (*to).to_owned());
+        let gap = || (from.as_ref().to_owned(), to.as_ref().to_owned());
         let net = a.1.net.as_deref().filter(|_| a.1.net == b.1.net);
         let net = net.ok_or_else(gap)?;
         let g = nets
@@ -284,7 +284,7 @@ pub(crate) fn values(
 }
 
 /// Straight lines through the pad centres.
-pub(crate) fn placement(pads: &[(&str, Place<'_>)]) -> Way {
+pub(crate) fn placement<S>(pads: &[(S, Place<'_>)]) -> Way {
     Way {
         points: pads.iter().map(|(_, (_, p))| p.pos).collect(),
         ..Way::default()
@@ -292,7 +292,7 @@ pub(crate) fn placement(pads: &[(&str, Place<'_>)]) -> Way {
 }
 
 /// Whether some pads are only on the front and others only on the back.
-pub(crate) fn both_sides(pads: &[(&str, Place<'_>)]) -> bool {
+pub(crate) fn both_sides<S>(pads: &[(S, Place<'_>)]) -> bool {
     let only = |p: &Pad, on: &str, off: &str| p.on_layer(on) && !p.on_layer(off);
     let side = |on, off| pads.iter().any(|(_, (_, p))| only(p, on, off));
     side("F.Cu", "B.Cu") && side("B.Cu", "F.Cu")

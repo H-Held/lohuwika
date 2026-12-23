@@ -156,6 +156,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --nets` | `layout/loops::c11_c14_pads_of_nets_for_the_config` | `layout/loops::options_belong_to_their_tool` |
 | `layout --sim` | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` |
 | `layout --assign` | `layout/decoupling::c4_assigned_entries_are_saved_in_the_config` | `layout/decoupling::c5_bad_assign_values` |
+| `layout --reference` | `layout/reference_layout::c9_c10_a_capacitor_away_from_its_reference_position` `layout/reference_layout::reference_position_on_the_back` | `layout/reference_layout::reference_without_a_usable_part` `cli/layout_cli::reference_through_the_cli` |
 | `layout --save-config` | `layout/decoupling::saved_entries_are_added_to_a_config` | `layout/decoupling::a_config_that_cannot_be_written_is_e0705` `layout/decoupling::a_failed_call_does_not_save_the_config` |
 | `layout --victims` | `cli/layout_cli::stray_through_the_cli` `layout/stray::c8_unknown_victim_net` | `layout/stray::c8_unknown_victim_net` `layout/stray::wrong_entries_and_options` |
 | `layout --view` | `cli/layout_cli::field_through_the_cli_writes_view_png_and_json` | `layout/field::write_errors_are_e0942_and_options_belong_to_their_tool` |
@@ -252,6 +253,11 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | battery `+temperature` | `cli/sources::src016_c26_cold_cell` | `cli/sources::temperature_counts_only_with_its_feature` |
 | `generic_battery_primary_alkaline` | `cli/sources::src016_c25_alkaline_resistance_rises` | `cli/sources::src016_c23_primary_cell_takes_no_charge` |
 | `run --reuse` with library parts | `cli/stimulus::a_changed_file_is_another_result` | `cli/stimulus::reuse_without_a_hidden_column_is_refused` |
+| `[reference_layout]` of a library part | `libcheck/reference_layout::c5_a_part_with_a_reference_layout_is_valid` | `libcheck/reference_layout::c6_wrong_values_name_key_and_line` |
+| hint of a reference layout | `layout/reference_layout::c7_c8_hint_that_there_is_a_reference_layout` | `layout/reference_layout::c7_c8_hint_that_there_is_a_reference_layout` |
+| roles of a reference layout | `layout/reference_layout::roles_and_their_capacitors` | `layout/reference_layout::roles_and_their_capacitors` |
+| `[[hot_loop]]` of the layout config | `layout/reference_layout::c3_input_loop_of_a_converter` `layout/reference_layout::c13_output_loop_of_a_converter` | `layout/reference_layout::c4_c15_pins_on_a_wrong_net_are_findings` `layout/reference_layout::c14_wrong_config_entries` |
+| `power_pins`, `caps`, `shared` of `[[decoupling]]` | `layout/reference_layout::c1_one_row_per_pin_of_the_list` `layout/reference_layout::a_shared_list_gives_the_nearest_capacitor` | `layout/reference_layout::c14_wrong_config_entries` |
 | `[registers]` of a library part | `cli/power_monitor::c8_energy_and_charge_of_one_second` | `cli/power_monitor::c4_shunt_voltage_beyond_the_range` |
 | `[registers.spi]` of a library part | `cli/power_monitor_spi::c3_c4_device_id_over_spi` | `libcheck/registers::errors_of_spi_and_alert` |
 | `[registers.alert]` of a library part | `cli/power_monitor_spi::alert_falls_at_the_end_of_the_conversion` | `libcheck/registers::errors_of_spi_and_alert` |
@@ -275,6 +281,11 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | part `generic_button_push` | `cli/relay_button::ctl015_c33_button_pressed` | `cli/relay_button::ctl015_c34_button_half_pressed` `cli/relay_button::ctl015_c36_no_bounce_is_no_bounce_count` |
 | part `generic_power_supply_lab` | `cli/lab_supply::src235_c04_constant_voltage` `cli/lab_supply::src235_c05_constant_current` | `cli/lab_supply::src235_c06_the_current_never_exceeds_the_limit` `cli/lab_supply::src235_c47_output_resistance_zero` |
 | part `generic_solar_panel` | `cli/solar_panel::src236_c31_standard_conditions` `cli/solar_panel::src236_c36_one_dark_substring` | `cli/solar_panel::src236_c34_values_that_do_not_fit_each_other` `cli/solar_panel::src236_c35_no_light_no_power` |
+| part `generic_servo_hobby`, pulse and motion | `cli/servo::ctl233_c07_angle_of_the_pulse` `cli/servo::ctl233_c11_travel_time` | `cli/servo::ctl233_c08_short_pulse_is_ignored` `cli/servo::ctl233_c09_supply_too_low` |
+| part `generic_servo_hobby`, load and current | `cli/servo::ctl233_c13_supply_current` `cli/servo::power_balance_of_the_servo` | `cli/servo::ctl233_c12_load_above_the_stall_torque` `cli/servo::ctl233_c14_stalled_supply_current` |
+| part `generic_wind_turbine` | `cli/wind::src237_c39_c40_start_from_standstill` `cli/wind::src237_c45_energy_while_the_wind_rises` | `cli/wind::src237_c41_cp_max_above_the_betz_limit` `cli/wind::src237_c42_c57_no_wind` |
+| wind turbine `+rectifier` | `cli/wind::energy_balance_while_the_speed_rises` | `cli/wind::src237_c46_rectifier_blocks` |
+| wind turbine `+power_limit` | `cli/wind::src237_c43_power_limit` | `cli/wind::src237_c44_no_power_limit` |
 | outputs never replace inputs | `cli/outputs::different_files_are_written` | `cli/outputs::an_output_that_is_the_netlist_is_refused` `cli/outputs::two_outputs_in_one_file_are_refused` |
 | outputs in a folder, `.fft` in included files | `cli/outputs::runs_of_a_folder_are_written_again` `cli/outputs::spectra_of_included_files_are_counted` | `cli/outputs::a_run_of_a_folder_that_is_an_input_is_refused` `cli/outputs::a_run_of_a_folder_that_is_library_data_is_refused` |
 | config with the old default name, inputs of `test`, `robust`, `report` | `cli/outputs::test_robust_and_report_refuse_what_they_read` | `cli/outputs::a_config_with_the_old_name_is_refused` |
@@ -336,6 +347,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0093 | `library/valid/curves_interpolation` | `library/invalid/E0093_column_missing` |
 | E0094 | `library/valid/curves_interpolation` | `library/invalid/E0094_unknown_curve` |
 | E0095 | `library/valid/curves_interpolation` | `library/invalid/E0095_path_outside` |
+| W0096 | `libcheck/curve_source::c2_a_file_with_its_source_has_no_warning` | `libcheck/curve_source::c1_a_missing_source_is_a_warning` `libcheck/curve_source::c1_an_empty_source_is_a_warning_at_its_line` |
 | E0100 | `library/valid/state_machine_full` | `library/invalid/E0100_peak_state` `library/invalid/E0100_unknown_state` |
 | E0101 | `library/valid/state_machine_full` | `library/invalid/E0101_unreachable_state` |
 | W0102 | `library/valid/state_machine_full` | `library/invalid/W0102_state_without_way_out` |
@@ -519,6 +531,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1313 | `cli/robust::c2_drift_of_5_percent_breaks_nothing` | `cli/robust::c3_drift_out_of_range_is_e1313` |
 | E1314 | `cli/robust::c10_json_is_the_same_for_1_and_8_threads` | `cli/robust::c11_zero_threads_is_e1314` |
 | E1315 | `cli/robust::c1_open_and_short_of_both_resistors_break_the_check` | `cli/robust::unknown_fault_and_usage_errors` |
+| E1320 | `layout/reference_layout::c1_one_row_per_pin_of_the_list` | `layout/reference_layout::c2_a_listed_pin_that_is_not_on_the_board_is_e1320` |
+| E1321 | `layout/reference_layout::c9_c10_a_capacitor_away_from_its_reference_position` | `layout/reference_layout::reference_without_a_usable_part` |
 | E1330 | `layout/mech::cutout_and_arc_outline_are_read` | `layout/mech::c11_open_outline_is_e1330` |
 | E1331 | `layout/mech::json_has_the_documented_fields` | `layout/mech::modes_out_of_range_is_e1331` |
 | E1332 | `layout/mech::c5_fixed_holes_give_a_higher_first_frequency_than_pinned` | `layout/mech::c6_hole_not_on_the_board_is_e1332` |

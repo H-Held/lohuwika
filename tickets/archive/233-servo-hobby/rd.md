@@ -1,10 +1,10 @@
 # 233 - Hobby servo
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (pulse decoding with 1 ns edges, position loop, stall)
 - Task: LIB-05
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/233-servo-hobby
 - Merge into: dev

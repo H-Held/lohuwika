@@ -315,6 +315,7 @@ Options of layout (docs/api/layout.md):
   --nets <n1,n2,...>    with loops --suggest: the nets
   --sim <file>          loops, stray: CSV of 'run' with the currents of the loops or inductors
   --assign <list>       decoupling: more capacitors with their IC, C5:U3,C6:U3
+  --reference           decoupling: compare with the reference layout of the library part
   --save-config         with --assign: write these entries into the config file
   --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
 
