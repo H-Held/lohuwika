@@ -1,10 +1,10 @@
 # 030 - Periodic steady state by shooting
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (Newton on the period map, Jacobian by differences, convergence limits)
 - Task: ENG-13
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/030-periodic-steady-state-shooting
 - Merge into: dev
