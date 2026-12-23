@@ -346,6 +346,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika-libcheck`: braces around a key that is always an expression, as in `expr = "{V(a, b) / 1k}"`, are the error
+  E0080 with file, line and column. Before, the check accepted them and `lohuwika` stopped with E0209 "operand expected"
+  ([library/SPEC.md](library/SPEC.md#51-value-forms), LoHuWiKa#295). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)

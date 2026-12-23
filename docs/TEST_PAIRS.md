@@ -306,7 +306,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0073 | `library/valid/subcircuit_part_instances` | `library/invalid/E0073_unknown_part` |
 | E0074 | `library/valid/subcircuit_part_instances` | `library/invalid/E0074_part_contains_itself` |
 | E0075 | `library/valid/subcircuit_part_instances` | `library/invalid/E0075_unknown_instance_param` |
-| E0080 | `library/valid/expressions_syntax` | `library/invalid/E0080_expression_syntax` |
+| E0080 | `library/valid/expressions_syntax` `libcheck/braces::braces_stay_where_the_engine_takes_them` | `library/invalid/E0080_expression_syntax` `libcheck/braces::braces_around_an_expression_are_refused` |
 | E0081 | `library/valid/expressions_syntax` | `library/invalid/E0081_action_target` `library/invalid/E0081_unknown_name` |
 | E0082 | `library/valid/expressions_syntax` | `library/invalid/E0082_rising_outside_on` `library/invalid/E0082_unknown_function` |
 | W0083 | `library/valid/quantities_prefixes` | `library/invalid/W0083_suffix_m` |

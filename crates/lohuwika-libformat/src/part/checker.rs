@@ -741,8 +741,33 @@ impl<'a> PartChecker<'a> {
         });
     }
 
-    /// Records an expression key (braces optional).
+    /// Records a key that is always an expression, so it has no braces (SPEC 5.1, E0080).
     pub(crate) fn expression(&mut self, t: &Table, key: &str, where_: &str, kind: ExprKind) {
+        let Some(n) = t.get(key) else { return };
+        let Some(s) = n.as_str() else { return };
+        let tr = trim(s);
+        if !(tr.starts_with('{') && tr.ends_with('}')) {
+            return self.expression_or_braced(t, key, where_, kind);
+        }
+        let mut loc = self.ctx.at(n);
+        loc.col += 1 + s.find('{').unwrap_or(0);
+        self.ctx.report(
+            "E0080",
+            loc,
+            format!("`{key}` in {where_} must be an expression without braces"),
+            "braces are only for keys that also take a number; remove `{` and `}`",
+            1,
+        );
+    }
+
+    /// Records an expression key of `[[limits]]`, where both programs also take braces.
+    pub(crate) fn expression_or_braced(
+        &mut self,
+        t: &Table,
+        key: &str,
+        where_: &str,
+        kind: ExprKind,
+    ) {
         let Some(n) = t.get(key) else { return };
         let Some(s) = n.as_str() else { return };
         let mut text = s.to_string();

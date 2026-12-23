@@ -81,8 +81,8 @@ impl PartChecker<'_> {
             self.ctx.report("E0030", loc, text, hint, len);
             unit = "*".to_owned();
         }
-        self.expression(t, "value", &where_, ExprKind::Normal);
-        self.expression(t, "when", &where_, ExprKind::Normal);
+        self.expression_or_braced(t, "value", &where_, ExprKind::Normal);
+        self.expression_or_braced(t, "when", &where_, ExprKind::Normal);
         let min = self.value(t, "min", &unit, true, &where_, ExprKind::Normal);
         let max = self.value(t, "max", &unit, true, &where_, ExprKind::Normal);
         let part = self.info.id.clone();
