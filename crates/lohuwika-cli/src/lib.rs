@@ -222,7 +222,8 @@ Options of run:
                         <netlist stem>.lohuwika.toml; docs/api/cache.md)
   --no-cache            no stored result, wins over --cache and the project file
   --reuse <file.bin>    take the result of an earlier 'run --format bin' if it fits
-  --jobs <n>            .step, --mc, --wc: run n runs at once, one core each
+  --jobs <n>            .step, --mc, --wc: run n runs at once, one core each; --shoot:
+                        simulate n periods at once, the result is the same for any n
                         (default: the allowed cores; docs/api/step.md)
   --mc <n>              Monte Carlo: n runs with random values of the toleranced R, C
                         and L (.tol, docs/api/tolerance.md); statistics and yield
@@ -1192,6 +1193,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 fft_out,
                 steady: pattern,
                 shoot: shooting,
+                jobs,
             },
             &cosim,
             &libraries,
@@ -1352,6 +1354,8 @@ struct Written {
     steady: Option<PatternSettings>,
     /// `--shoot` and its options (LoHuWiKa#030).
     shoot: Option<ShootSettings>,
+    /// `--jobs`, for `--shoot` (LoHuWiKa#200).
+    jobs: Option<usize>,
 }
 
 /// Columns of `--save` (or else `.save`) in the result table, time first and then in table
@@ -1490,12 +1494,24 @@ fn simulate(
     }
     let _ = take_file_read_time();
     let begin = Instant::now();
-    let built = if libraries.is_empty() {
+    let source = if libraries.is_empty() {
         let flat = load_spice_file(netlist, &ReadOptions::default(), &FlattenOptions::default());
-        import(&flat, None, opt, err)
+        Ok((flat, None))
     } else {
-        parts_cmd::build(netlist, libraries, opt, err)
+        parts_cmd::read(netlist, libraries, err).map(|(flat, library)| (flat, Some(library)))
     };
+    let built = source.and_then(|(flat, library)| {
+        let mut simulation = import(&flat, library.as_ref(), opt, err)?;
+        if written.shoot.is_some() {
+            let signals = [
+                written.save.clone(),
+                page.wanted.clone().unwrap_or_default(),
+            ];
+            let copies = shoot_cmd::copies(flat, library, *opt, signals.concat());
+            simulation.settings.copies = Some(copies);
+        }
+        Ok(simulation)
+    });
     timing.read = take_file_read_time();
     timing.parse = begin.elapsed().saturating_sub(timing.read);
     let mut simulation = match built {
@@ -1742,6 +1758,11 @@ fn simulate(
         sidecar.threads.unwrap_or(threads)
     };
     simulation.settings.threads = threads.unwrap_or(0);
+    if written.shoot.is_some() {
+        // LoHuWiKa#200: whole periods on `--jobs` threads, as the runs of `.step`.
+        let threads = written.jobs.or(threads);
+        simulation.settings.threads = threads.unwrap_or_else(cores::allowed_cores);
+    }
     simulation.settings.max_ram = written.max_ram.or(sidecar.max_ram).flatten();
     timing.max_ram = simulation.settings.max_ram;
     let solver_only = cosim.config.is_empty() && power.is_empty() && simulation.transient;

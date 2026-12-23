@@ -3,8 +3,11 @@
 //! `lohuwika run --shoot` (LoHuWiKa#030): options, and the comment line before the CSV.
 //! Docs: `docs/api/shooting.md`.
 
-use lohuwika_core::sim::circuit::{ShootResult, ShootSettings};
+use lohuwika_core::sim::circuit::{CircuitCopies, ShootResult, ShootSettings};
 use lohuwika_spice::expr::parse_spice_number;
+use lohuwika_spice::import::ImportOptions;
+use lohuwika_spice::netlist::FlatNetlist;
+use lohuwika_spice::parts::PartLibrary;
 
 use crate::csv;
 use crate::steady_cmd::Wrong;
@@ -77,6 +80,22 @@ impl Shoot {
             ..usual
         }))
     }
+}
+
+/// The circuit of `flat` with the columns `signals` for every further thread (LoHuWiKa#200).
+pub(crate) fn copies(
+    flat: FlatNetlist,
+    library: Option<PartLibrary>,
+    opt: ImportOptions,
+    signals: Vec<String>,
+) -> CircuitCopies {
+    CircuitCopies::new(move || {
+        // The run itself has printed the messages.
+        let none = &mut std::io::sink();
+        let mut s = crate::import(&flat, library.as_ref(), &opt, none).ok()?;
+        crate::add_pin_currents(&mut s, &signals, none).ok()?;
+        Some(s.circuit)
+    })
 }
 
 /// First line of the CSV.

@@ -75,7 +75,7 @@ pub use settings::{
 };
 pub use stepwise::{Snapshot, Transient};
 pub use table::{RowSink, Step, Streamed, Table};
-pub use transient::shooting::{ShootResult, ShootSettings};
+pub use transient::shooting::{CircuitCopies, ShootResult, ShootSettings};
 pub use waveform::{WavePoint, Waveform};
 
 /// Largest control count that gets an exact dual-number gradient; larger expressions keep

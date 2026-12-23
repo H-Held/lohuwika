@@ -93,8 +93,8 @@ pub struct Settings {
     /// `None`: normal mode. Set it with [`Settings::set_fast`].
     pub fast: Option<Fast>,
     /// Most CPU cores of one run (LoHuWiKa#008); 0: automatic, all that
-    /// [`std::thread::available_parallelism`] reports. An upper limit, never a must: only the
-    /// compiled solver shares a run, and only when its work per Newton iteration pays for it;
+    /// [`std::thread::available_parallelism`] reports. An upper limit, never a must: a shooting
+    /// with `copies` uses them for whole periods, else only the compiled solver shares a run, and only when its work per Newton iteration pays for it;
     /// with 0 also only for runs of at least 1000 steps of `max_step` (LoHuWiKa#193)
     /// ([`SimResult::threads`] tells how many were used). The result is the same for every
     /// value, bit for bit.
@@ -113,6 +113,9 @@ pub struct Settings {
     /// in [`SimResult::shoot`](super::SimResult::shoot). The run is on the general solver in
     /// normal mode with at least 50 steps per period. Not for [`Transient`](super::Transient).
     pub shoot: Option<super::ShootSettings>,
+    /// The circuit again for further threads of a shooting (LoHuWiKa#200), at most `threads`
+    /// and one per state plus one. `None`: one thread. Values and steps do not change.
+    pub copies: Option<super::CircuitCopies>,
     /// Plan of the compiled solver shared by runs with other element values (LoHuWiKa#198).
     /// Values and steps do not change.
     pub plans: Option<std::sync::Arc<super::Plans>>,
@@ -161,6 +164,8 @@ impl Settings {
             max_ram: _,
             pattern,
             shoot,
+            // Not part of the key: every number of threads gives the same bits (LoHuWiKa#200).
+            copies: _,
             // Not part of the key: a shared plan gives the same bits (LoHuWiKa#198).
             plans: _,
         } = self;
@@ -226,6 +231,7 @@ impl Default for Settings {
             max_ram: None,
             pattern: None,
             shoot: None,
+            copies: None,
             plans: None,
         }
     }

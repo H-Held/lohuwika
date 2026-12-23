@@ -11,6 +11,7 @@ lohuwika run --shoot 1e-5 buck.cir -o buck.csv
 |---|---|
 | `--shoot <seconds>` | Period, above 0, units as in the netlist (`10u`). Every source must repeat with it from t = 0. A multiple of the shortest period works too |
 | `--shoot-iter <n>` | At most n iterations, at least 1 (default 20) |
+| `--jobs <n>` | Simulate up to n periods at the same time, at least 1 (default: `--threads`, else the cores the process may use). The output is byte for byte the same for every n |
 | `--shoot-tol <rel>` | Largest difference between start and end of the period relative to the value, above 0 and below 1 (default 1e-6). `abstol` is added |
 
 Needs `.tran`. The stop time stays; it must be at least one period. Without `--shoot` nothing changes.
@@ -38,6 +39,10 @@ time,v(vin),v(drive),...
   derivatives comes from one more period per state, each with the same time steps as the first one. It is used
   again while the residual falls to a tenth or less per iteration. A step that does not help is halved, up
   to 3 times; then the simulation goes on for one period instead.
+- **Threads** (LoHuWiKa#200): the period from the start `x`, the one per state and the check period use the same time
+  steps, so they run at the same time, at most one thread per state plus one. Every thread has a circuit of its own and
+  starts each period from the same copy of the run. So the bits do not depend on the number of threads or on
+  their order. The first period, which finds the time steps, runs alone, and so does the output.
 - **Residual:** the largest `|x - Phi(x)| / (abstol + tol * |x|)` over all states. Converged: the residual is
   at most 1, and the way that is left is within the accuracy of the run (`reltol`, `abstol`). So a
   slow state that hardly moves per period does not count as settled.
@@ -72,6 +77,11 @@ time,v(vin),v(drive),...
 (their names), `phi` (state-transition matrix over one period at `x0`: `phi[i][j]` is the change of state `i` at
 the end per change of state `j` at the start), `residual`, `iterations`, `period`. With `Settings::shoot` a run
 starts there, and the result is in `SimResult::shoot`.
+
+A circuit cannot be shared between threads. With `Settings::copies` (`CircuitCopies::new(|| Some(build_the_circuit()))`)
+each further thread builds it again; `Settings::threads` is the limit, 0 is automatic. Without `copies`: one thread. A
+copy with another `Circuit::describe_json` does no work. The text does not have the
+functions of behavioural sources, so `build` must give the same circuit.
 
 ## Codes
 

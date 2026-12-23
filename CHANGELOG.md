@@ -252,6 +252,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 - `lohuwika-libcheck` warns with W0096 about a curve file without a comment line `# Source: <text>`, once per file.
   Libraries still load ([library/SPEC.md](library/SPEC.md#133-csv-format), LoHuWiKa#288). (Z)
+- `lohuwika run --shoot` simulates up to `--jobs <n>` periods at the same time (default: `--threads`, else all allowed
+  cores); the output is byte for byte the same for every n. Against LoHuWiKa#030 the last printed digit can
+  differ: the size of a state for the difference quotients comes from the period with free steps now. New in the crates:
+  `CircuitCopies`, `Settings::copies` ([docs/api/shooting.md](docs/api/shooting.md#how-it-works), LoHuWiKa#200). (Z)
 - The release build uses no link time optimization: same speed and bytes, tests build in a fraction
   of the time (LoHuWiKa#253). (Z)
 - `.step`, `--mc`, `--wc`: runs that differ only in values of R, C and L share one import per job and one

@@ -3,8 +3,13 @@
 //! LoHuWiKa#030: periodic steady state by shooting through the Rust interface. The checks of the
 //! ticket are in `crates/lohuwika-cli/tests/shooting.rs`.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
 use lohuwika_core::magnetics::InductorCurve;
-use lohuwika_core::sim::circuit::{Circuit, GateDriver, Sample, Settings, ShootSettings, Waveform};
+use lohuwika_core::sim::circuit::{
+    Circuit, CircuitCopies, GateDriver, Sample, Settings, ShootResult, ShootSettings, Waveform,
+};
 use lohuwika_math::exp;
 
 fn dc(volts: f64) -> Waveform {
@@ -173,4 +178,72 @@ fn wrong_settings_are_refused() {
     // Without any state there is nothing to look for.
     let found = c.shoot(&s, &usual).expect("no state");
     assert_eq!((found.x0.len(), found.iterations), (0, 1));
+}
+
+/// Low-pass filters in a chain, each with a state.
+fn chain(states: usize, ohms: f64) -> Circuit {
+    let mut c = Circuit::new();
+    c.voltage("n0", "0", pulse(4e-5, 1e-4), "").expect("v");
+    for k in 1..=states {
+        let (from, to) = (format!("n{}", k - 1), format!("n{k}"));
+        c.resistor(&from, &to, ohms).expect("r");
+        c.capacitor(&to, "0", 2e-8).expect("c");
+    }
+    c
+}
+
+/// LoHuWiKa#200: the solution of a chain with `states` states on up to `threads` threads, and how
+/// many circuits were built for them; `build` makes these.
+fn on_threads(
+    states: usize,
+    threads: usize,
+    build: fn(usize) -> Option<Circuit>,
+) -> (ShootResult, usize) {
+    let built = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&built);
+    let s = Settings {
+        threads,
+        copies: Some(CircuitCopies::new(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            build(states)
+        })),
+        ..settings(1e-3, 1e-6)
+    };
+    let found = chain(states, 1e3).shoot(&s, &ShootSettings::new(1e-4));
+    (found.expect("solution"), built.load(Ordering::Relaxed))
+}
+
+fn bits(r: &ShootResult) -> Vec<u64> {
+    let all = r.x0.iter().chain(r.phi.iter().flatten());
+    all.chain([&r.residual]).map(|v| v.to_bits()).collect()
+}
+
+/// One thread for the period itself and one per state are enough.
+#[test]
+fn threads_give_the_same_bits_and_are_not_more_than_needed() {
+    for states in [1, 3, 9] {
+        let same = |n: usize| Some(chain(n, 1e3));
+        let (one, none) = on_threads(states, 1, same);
+        assert_eq!(none, 0);
+        for threads in [2, 5, 64] {
+            let (many, built) = on_threads(states, threads, same);
+            assert_eq!(built, threads.min(states + 1) - 1);
+            assert_eq!(bits(&many), bits(&one), "{states} {threads}");
+        }
+    }
+}
+
+/// Negative: a thread that got no circuit or a wrong one must not take part.
+#[test]
+fn a_wrong_copy_of_the_circuit_is_not_used() {
+    let (one, _) = on_threads(4, 1, |_| None);
+    for wrong in [
+        |_| None,
+        |n| Some(chain(n, 1.1e3)),
+        |n| Some(chain(n + 1, 1e3)),
+    ] as [fn(usize) -> Option<Circuit>; 3]
+    {
+        let (many, built) = on_threads(4, 4, wrong);
+        assert_eq!((built, bits(&many)), (3, bits(&one)));
+    }
 }
