@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[library]
+name = "stimulus-test"
+version = "0.1.0"
+description = "Driving quantities for the tests of LoHuWiKa#012."
+license = "CC-BY-4.0"
+authors = ["The LoHuWiKa Authors"]
+parts = ["parts/*.toml"]
+
+# The shipped profiles.
+[[dependencies]]
+name = "lohuwika-generic"
+path = "../../../../../library"

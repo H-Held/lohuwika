@@ -213,6 +213,7 @@ rel_tol = 1e-6
 | `ratings` | table | no | highest voltage, current and power, see 6.1 |
 | `limits` | array of tables | no | range in which the part works, see 6.2 |
 | `parameters` | array of tables | no | user-visible parameters |
+| `drives` | array of tables | no | driving quantities such as irradiance or speed, see 6.3 |
 | `features` | array of tables | no | optional behaviours |
 | `curves` | array of tables | no | CSV-based curves |
 | `model` | table | yes | how the part is simulated |
@@ -330,7 +331,8 @@ dimensionless values.
 | `1/K^2` | quadratic temperature coefficient | `A/V^2` | MOSFET transconductance parameter |
 | `1/V` | channel-length modulation | `sqrt(V)` | body effect |
 | `bit/s` | data rate | `dB` | ratio in decibel |
-| `m^2` | area, dipole moment per ampere | | |
+| `m^2` | area, dipole moment per ampere | `W/m2` | irradiance |
+| `m/s` | speed | `km/h` | speed |
 
 A value that is outside `min`/`max`, or negative where only positive values
 make sense (pin limits, tolerances), is [E0033]. `min` greater than `max` is
@@ -411,6 +413,54 @@ message = "input too low"        # optional, text for the user
   point (`.op`) it counts at once, because that state lasts.
 - Names are unique among the limits [E0013], effects are fixed words [E0007].
 - Needs `format_version = "0.2"` [E0003].
+
+### 6.3 Driving quantities (`[[drives]]`)
+
+A drive is an input of the part that is no pin: irradiance, wind speed, load torque. The netlist
+gives its value over time with `.stim`.
+
+```toml
+[[drives]]
+name = "irradiance"
+unit = "W/m2"
+default = 1000                      # without .stim
+min = 0
+max = 1500
+description = "On the module plane" # optional
+```
+
+| Key | Type | Rule |
+|---|---|---|
+| `name` | string | required, `^[a-z][a-z0-9_]*$` [E0012]; unique among drives, parameters, signals and all other names of expressions [E0013] |
+| `unit` | string | required, from the list in 5.3 [E0030] |
+| `default` | number or quantity string | required, inside of `min` and `max` [E0033] |
+| `min`, `max` | number or quantity string | optional; `min` not above `max` [E0034] |
+| `description` | string | optional |
+
+- Every expression of the part can read the name, as that of a signal. The value is in `unit`.
+- A value outside of `min` and `max` is clamped to the limit. The run counts the time points and ends
+  with `W0260`.
+- Element values that are fixed for the run (9.2) cannot depend on a drive.
+- Needs `format_version = "0.2"` [E0003].
+
+**Stimulus modes.** `.stim <instance> <drive> <mode> <arguments>`; one line per drive. Times are in s,
+values in the unit of the drive.
+
+| Mode | Arguments | Value |
+|---|---|---|
+| `constant` | `<v>` | `v` |
+| `steps` | `<t0>:<v0> <t1>:<v1> ...` | `v_k` from `t_k` to `t_k+1`; `default` before `t0` |
+| `ramp` | `<v_from> <v_to> <t_start> <t_end>` | `v_from` until `t_start`, straight line, `v_to` from `t_end` on |
+| `pwl` | `file=<csv> [col=<name>]` | straight lines through the points of a measurement file (section 19); the first and the last value hold outside |
+| `sine` | `<offset> <amplitude> <freq_Hz> [phase_deg]` | `offset + amplitude * sin(2 pi freq t + phase)` |
+| `profile` | `<name>` | `profiles/<name>.csv` of the library, as `pwl` |
+| `random` | `<mean> <sigma> <bandwidth_Hz> seed=<n>` | band-limited noise; the same seed gives the same series |
+
+- The corners of `steps`, `ramp` and `pwl` are time steps of the solver. A step takes at most 1 ns
+  (above 100 s: 1e-11 of the time) and ends at its time.
+- Files of `pwl` and `profile` need a column of the same quantity as the drive; the unit is converted.
+- A profile is a measurement file with the lines `# SPDX-License-Identifier:` and `# Source:`. The same
+  name in two of the given libraries is an error. `lohuwika-libcheck merge` does not copy profiles.
 
 ## 7. Parameters
 
@@ -978,6 +1028,11 @@ abs_tol = "0.1 V"
   Tolerance: `abs_tol` and/or `rel_tol` [E0111] (not needed for `min`/`max`).
   For a reference waveform both the value and the time axis are compared
   point by point after interpolation of the simulated result.
+- `stim = { x = "steps 0:1 1m:3", y = "profile day_irradiance" }` gives drives (6.3) their stimulus:
+  mode and arguments as in `.stim`. Paths of `pwl` are relative to the part file. Format 0.2.
+- `file` can be a measurement file (section 19). Then the unit of the column is converted to the unit
+  of the probe: V for a single `V(...)`, A for a single `I(...)`, for other probes the key `unit`. A
+  column of another quantity is [E0031]. Format 0.2.
 - `at` must lie inside the analysis range: `0 ≤ at ≤ stop` for `tran`,
   between `from` and `to` for `dc` [E0112].
 
@@ -1118,3 +1173,36 @@ XC12 VCC GND generic_capacitor capacitance=10u +esr
 - 0.2 (2026-12-22): optional `min` and `max` of a signal with `tau` (section 9.4,
   LoHuWiKa#150). Additive.
 - 0.2 (2026-12-22): optional `[registers]` (section 9.6, LoHuWiKa#098). Additive.
+- 0.2 (2026-12-23): optional `[[drives]]` with the stimulus modes (section 6.3), `stim` in `[[tests]]`,
+  `unit` in `[[tests.expect]]` (section 14), measurement files (section 19), units `W/m2`, `m/s` and
+  `km/h` (LoHuWiKa#012). Additive.
+
+## 19. Measurement files
+
+A CSV file with a unit in every column, for `pwl`, `profile` (6.3) and `[[tests.expect]]` (14).
+
+```csv
+# Source: own measurement, bench supply
+time[ms],speed[rpm],current[mA]
+0,0,310
+12.5,600,220
+```
+
+- UTF-8, comma as separator, point as decimal sign. Lines that start with `#` and empty lines are
+  skipped. The first other line is the header. Rows are counted from 1 after it.
+- Every header cell is `name[unit]`. The first column is `time[s]` or `time[ms]`. Names are unique, upper
+  and lower case are the same.
+- Units: `V mV A mA W mW W/m2 rad/s rpm N*m mN*m m/s km/h Hz degC K % 1 s ms us`, no others. Values
+  become basic SI units: `rpm` rad/s, `km/h` m/s, `degC` K, `%` as a fraction.
+- The time increases strictly. All values are finite numbers.
+- A `# Source:` line should say where the data comes from. It is required for shipped profiles.
+- The program only reads these files.
+
+| Code | Text after `measurement '<file>': ` |
+|---|---|
+| E0260 | `time not strictly increasing at row <n>` |
+| E0261 | `unknown unit '<u>' in column '<name>'` |
+| E0262 | `row <n> has <a> fields, header has <b>` |
+| E0263 | `value not a finite number at row <n>, column '<name>'` |
+| E0264 | `measurement '<file>' not found or unreadable` (whole text) |
+| E0273 | the header is not as above, there is no row, or the column to take is not clear |

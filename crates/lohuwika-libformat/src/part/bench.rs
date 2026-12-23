@@ -7,8 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::csv::load_csv;
 use crate::ctx::{matches, opt, req, VT};
+use crate::measurement::{self, is_measurement};
 use crate::toml::{Node, Table};
-use crate::util::{fmt_g, is_element_name, join_quoted, suggestion_hint};
+use crate::units::{is_known_unit, known_units};
+use crate::util::{fmt_g, is_element_name, join_quoted, read_text, suggestion_hint};
 
 use super::checker::{ExprKind, PartChecker, PendingExpr};
 use super::resolve::Scope;
@@ -46,6 +48,7 @@ impl PartChecker<'_> {
                     opt("sweep", VT::Table),
                     opt("params", VT::Table),
                     opt("features", VT::Table),
+                    opt("stim", VT::Table),
                     opt("stimulus", VT::ArrayOfTables),
                     opt("elements", VT::ArrayOfTables),
                     req("expect", VT::ArrayOfTables),
@@ -145,6 +148,7 @@ impl PartChecker<'_> {
 
             self.check_test_params(t, &where_);
             self.check_test_features(t, &where_);
+            self.check_test_stim(t);
 
             // test bench: elements first (they define extra nodes), then stimuli
             let mut tnodes: BTreeSet<String> = self.pin_set.clone();
@@ -619,6 +623,7 @@ impl PartChecker<'_> {
                     opt("max", VT::Value),
                     opt("file", VT::String),
                     opt("column", VT::String),
+                    opt("unit", VT::String),
                     opt("abs_tol", VT::Value),
                     opt("rel_tol", VT::Number),
                     opt("description", VT::String),
@@ -665,15 +670,17 @@ impl PartChecker<'_> {
                     2,
                 );
             }
-            if x.contains("column") && !x.contains("file") {
-                let loc = self.ctx.key_at(x, "column");
-                self.ctx.report(
-                    "E0004",
-                    loc,
-                    format!("key `column` is only used together with `file` in {xw}"),
-                    "",
-                    6,
-                );
+            for key in ["column", "unit"] {
+                if x.contains(key) && !x.contains("file") {
+                    let loc = self.ctx.key_at(x, key);
+                    self.ctx.report(
+                        "E0004",
+                        loc,
+                        format!("key `{key}` is only used together with `file` in {xw}"),
+                        "",
+                        key.len(),
+                    );
+                }
             }
             for k in ["value", "min", "max"] {
                 self.value(x, k, "*", false, &xw, ExprKind::Normal);
@@ -806,6 +813,22 @@ impl PartChecker<'_> {
         let Some((full, disp)) = self.data_file(x, "file") else {
             return;
         };
+        let mut unit = self.ctx.str(x, "unit");
+        if let Some(u) = unit.take_if(|u| !is_known_unit(u)) {
+            let (loc, len) = self.place(x, "unit");
+            let hint = suggestion_hint(&u, &known_units(), "units", 10);
+            let text = format!("unknown unit `{u}` in {xw}");
+            self.ctx.report("E0030", loc, text, hint, len);
+            return;
+        }
+        if x.contains("unit") {
+            let loc = self.ctx.key_at(x, "unit");
+            self.needs_new_format(loc, "`unit` in [[tests.expect]]");
+        }
+        let text = read_text(std::path::Path::new(&full)).unwrap_or_default();
+        if is_measurement(&text) {
+            return self.check_expect_measurement(x, xw, (&text, &disp), unit);
+        }
         let ct = load_csv(&full, &disp, self.ctx.diags);
         if !ct.ok {
             return;
@@ -814,6 +837,11 @@ impl PartChecker<'_> {
             return;
         };
         let col = cn.as_str().unwrap_or_default().to_string();
+        if let (Some(k), Some(unit)) = (ct.column_index(&col), &unit) {
+            if ct.units[k] != *unit {
+                self.unit_differs(x, &col, &ct.units[k], unit);
+            }
+        }
         if ct.column_index(&col).is_none() {
             let loc = self.ctx.at(cn);
             let len = self.ctx.value_len(cn);
@@ -827,5 +855,62 @@ impl PartChecker<'_> {
                 len,
             );
         }
+    }
+
+    /// A reference file in the format of SPEC section 19: `(text, path for messages)`.
+    fn check_expect_measurement(
+        &mut self,
+        x: &Table,
+        xw: &str,
+        (text, shown): (&str, &str),
+        unit: Option<String>,
+    ) {
+        let loc = self.ctx.key_at(x, "file");
+        self.needs_new_format(loc, "a measurement file");
+        let Some(column) = self.ctx.str(x, "column") else {
+            return;
+        };
+        let found = measurement::parse(text, shown);
+        let column = match found.and_then(|m| m.choose(Some(&column)).cloned()) {
+            Ok(c) => c,
+            Err(p) => return self.measurement_problem(&p, shown),
+        };
+        let probe = self.ctx.str(x, "probe").unwrap_or_default();
+        let Some(unit) = unit.or_else(|| probe_unit(&probe).map(str::to_owned)) else {
+            let loc = self.ctx.at_table(x);
+            self.ctx.report(
+                "E0031",
+                loc,
+                format!("unit of probe `{probe}` in {xw} is not known"),
+                "add `unit`, the unit of the probe",
+                1,
+            );
+            return;
+        };
+        if column.in_unit(&unit).is_none() {
+            self.unit_differs(x, &column.name, &column.unit, &unit);
+        }
+    }
+
+    fn unit_differs(&mut self, x: &Table, column: &str, found: &str, wanted: &str) {
+        let (loc, len) = self.place(x, "column");
+        self.ctx.report(
+            "E0031",
+            loc,
+            format!("column `{column}` is in `{found}`, the probe in `{wanted}`"),
+            "compare with a column of the same quantity, or correct `unit`",
+            len,
+        );
+    }
+}
+
+/// Unit of a probe that is one voltage or one current.
+pub(super) fn probe_unit(probe: &str) -> Option<&'static str> {
+    let p: String = probe.chars().filter(|c| !c.is_whitespace()).collect();
+    let single = p.ends_with(')') && p.matches('(').count() == 1;
+    match p.get(..2)? {
+        "V(" | "v(" if single => Some("V"),
+        "I(" | "i(" if single => Some("A"),
+        _ => None,
     }
 }

@@ -125,6 +125,7 @@ struct Done {
 impl Done {
     /// Count the exceeded limits of the run and add their table and lines to its messages.
     fn exceeded(&mut self, mode: Ratings, found: &Found) {
+        ratings_cmd::clamp_lines(&found.clamps, &mut self.text);
         self.violations = found.ratings.as_ref().map(Vec::len);
         if let Some(list @ [_, ..]) = found.ratings.as_deref() {
             ratings_cmd::table(list, &mut self.text);

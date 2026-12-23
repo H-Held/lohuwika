@@ -21,7 +21,7 @@ use crate::expr::{
     evaluate_parameter_expression, fmt_g17, fold, parse_expression, resolve, to_string, ExprError,
     Resolver,
 };
-use crate::lexer::{split_assignments, tokenize_line, trim, Line, SourceLoc};
+use crate::lexer::{first_word, split_assignments, tokenize_line, trim, Line, SourceLoc};
 
 /// Values of one parameter level.
 struct ParamFrame {
@@ -116,6 +116,7 @@ fn directive_known(d: &str) -> bool {
             | ".width"
             | ".title"
             | ".step"
+            | ".stim"
     )
 }
 
@@ -937,7 +938,46 @@ impl Flattener {
     }
 
     /// Store a top-level directive (braces evaluated with the global parameters).
+    /// `.stim` (LoHuWiKa#012): the name and the rest of the line as written, with values for
+    /// `{...}`. File names keep their case.
+    fn stimulus(&mut self, l: &Line, top: &Rc<Frame>) {
+        let name = ".stim";
+        let rest = &l.orig[name.len().min(l.orig.len())..];
+        let mut text = String::new();
+        let mut quoted = false;
+        let mut open = None;
+        for (k, c) in rest.char_indices() {
+            match (c, open) {
+                ('"', None) => {
+                    quoted = !quoted;
+                    text.push(c);
+                }
+                ('{', None) if !quoted => open = Some(k),
+                ('}', Some(start)) => {
+                    let formula = rest[start..=k].to_ascii_lowercase();
+                    text.push_str(&self.value_token(top, &formula, &l.loc, name));
+                    open = None;
+                }
+                (_, Some(_)) => {}
+                _ => text.push(c),
+            }
+        }
+        if let Some(start) = open {
+            // Without its end: refused as an argument.
+            text.push_str(&rest[start..]);
+        }
+        self.out.directives.push(Directive {
+            name: name.to_owned(),
+            tokens: vec![name.to_owned(), text],
+            text: l.text.clone(),
+            loc: l.loc.clone(),
+        });
+    }
+
     fn directive(&mut self, l: &Line, top: &Rc<Frame>) {
+        if first_word(&l.text) == ".stim" {
+            return self.stimulus(l, top);
+        }
         let mut tokens = tokenize_line(&l.text);
         let name = tokens.first().cloned().unwrap_or_default();
         let formula = measured_expression(&tokens);

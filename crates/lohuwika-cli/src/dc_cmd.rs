@@ -11,10 +11,10 @@ use lohuwika_spice::import::{DcAxis, DcSweep, DcTarget, ImportOptions, Simulatio
 use lohuwika_spice::netlist::{
     collect_definitions, flatten_stepped, read_spice_file, Deck, FlattenOptions, ReadOptions,
 };
-use lohuwika_spice::parts::{LimitCheck, LimitViolation, PartLibrary, PartLimit};
+use lohuwika_spice::parts::{DriveClamp, LimitCheck, LimitViolation, PartLibrary, PartLimit};
 
 use crate::csv::{push_g10, write_g10};
-use crate::ratings_cmd::Ratings;
+use crate::ratings_cmd::{self, Ratings};
 use crate::record_cmd::{Choice, Kept};
 use crate::{measure_cmd, parts_cmd, report, RunOutcome};
 
@@ -104,10 +104,25 @@ struct Solved {
     samples: Vec<Sample>,
     /// Curves used outside of their data: the value furthest outside, the first point.
     outside: Vec<(LimitViolation, String)>,
+    /// Clamped drives with the number of points (LoHuWiKa#012).
+    clamped: Vec<(DriveClamp, usize)>,
     failed: Option<RunOutcome>,
 }
 
 impl Solved {
+    /// Count the drives that are clamped at one point; a sweep has the values at 0 s.
+    fn clamps(&mut self, all: &[DriveClamp]) {
+        for c in all.iter().filter(|c| c.clamps_at(0.0)) {
+            let same = |o: &&mut (DriveClamp, usize)| {
+                (&o.0.instance, &o.0.drive) == (&c.instance, &c.drive)
+            };
+            match self.clamped.iter_mut().find(same) {
+                Some((_, n)) => *n += 1,
+                None => self.clamped.push((c.clone(), 1)),
+            }
+        }
+    }
+
     /// Add the violations `found` at one point.
     fn leaves(&mut self, found: Vec<LimitViolation>, place: impl Fn() -> String) {
         for v in found {
@@ -139,6 +154,7 @@ fn solve(run: &Sweep, simulation: &mut Simulation, dc: &DcSweep, err: &mut dyn W
         points: Vec::new(),
         samples: Vec::new(),
         outside: Vec::new(),
+        clamped: Vec::new(),
         failed: None,
     };
     let ranges = |s: &Simulation| -> Vec<PartLimit> {
@@ -204,6 +220,7 @@ fn solve(run: &Sweep, simulation: &mut Simulation, dc: &DcSweep, err: &mut dyn W
                     check.sweep_point(&p.sample);
                     done.leaves(check.finish(), || place_of(dc, &point));
                 }
+                done.clamps(&simulation.clamps);
                 done.samples.push(p.sample.clone());
                 done.points.push(point.clone());
                 last = Some(p);
@@ -305,6 +322,8 @@ pub(crate) fn run(
             return crate::cannot_write(err, run.output);
         }
     }
+    let clamped = done.clamped.iter().map(|(c, n)| c.text(*n));
+    ratings_cmd::clamp_lines(&clamped.collect::<Vec<_>>(), err);
     if let Some(failed) = done.failed {
         return failed;
     }

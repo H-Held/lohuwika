@@ -1,0 +1,317 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_test_drives"
+name = "Two drives with one test per stimulus mode"
+version = "0.1.0"
+category = "test/drives"
+description = "Output `volts` is the drive `x`, output `lux` has 1 V per W/m2 of the drive `y`."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Test fixture"
+
+[[pins]]
+name = "volts"
+role = "output"
+
+[[pins]]
+name = "lux"
+role = "output"
+
+[[pins]]
+name = "gnd"
+role = "ground"
+
+[[drives]]
+name = "x"
+unit = "V"
+default = "3 V"
+min = -100
+max = 100
+
+[[drives]]
+name = "y"
+unit = "W/m2"
+default = 0
+min = 0
+max = 1500
+
+[model]
+kind = "behavioral"
+
+[[model.outputs]]
+name = "source_x"
+source = "voltage"
+nodes = ["volts", "gnd"]
+expr = "x"
+
+[[model.outputs]]
+name = "source_y"
+source = "voltage"
+nodes = ["lux", "gnd"]
+expr = "y"
+
+[[tests]]
+name = "constant"
+analysis = "tran"
+stop = "1 ms"
+step = "0.5 ms"
+
+[tests.stim]
+x = "constant 4.5"
+y = "constant 1k"
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+at = "1 ms"
+value = 4.5
+abs_tol = 1e-06
+
+[[tests.expect]]
+probe = "V(lux, gnd)"
+at = "0.5 ms"
+value = 1000
+abs_tol = 0.0001
+
+[[tests]]
+name = "steps"
+analysis = "tran"
+stop = "3 ms"
+step = "1 ms"
+
+[tests.stim]
+x = "steps 0:1 1m:3 2m:2"
+y = "steps 1m:400"
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+at = "0.5 ms"
+value = 1
+abs_tol = 1e-06
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+at = "1.5 ms"
+value = 3
+abs_tol = 1e-06
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+at = "3 ms"
+value = 2
+abs_tol = 1e-06
+
+[[tests.expect]]
+probe = "V(lux, gnd)"
+at = "0.9 ms"
+value = 0
+abs_tol = 1e-06
+
+[[tests.expect]]
+probe = "V(lux, gnd)"
+at = "1 ms"
+value = 400
+abs_tol = 1e-06
+
+[[tests]]
+name = "ramp"
+analysis = "tran"
+stop = "4 ms"
+step = "1 ms"
+
+[tests.stim]
+x = "ramp 0 10 1m 3m"
+y = "ramp 1000 0 0 4m"
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+at = "1 ms"
+value = 0
+abs_tol = 1e-06
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+at = "2 ms"
+value = 5
+abs_tol = 1e-06
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+at = "4 ms"
+value = 10
+abs_tol = 1e-06
+
+[[tests.expect]]
+probe = "V(lux, gnd)"
+at = "1 ms"
+value = 750
+abs_tol = 0.0001
+
+[[tests]]
+name = "pwl"
+analysis = "tran"
+stop = "4 ms"
+step = "1 ms"
+
+[tests.stim]
+x = "pwl file=data/run.csv col=level"
+y = "pwl file=data/run.csv col=sun"
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+at = "0.5 ms"
+value = 2
+abs_tol = 1e-06
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+at = "2 ms"
+value = 3
+abs_tol = 1e-06
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+at = "4 ms"
+value = 2
+abs_tol = 1e-06
+
+[[tests.expect]]
+probe = "V(lux, gnd)"
+at = "2 ms"
+value = 500
+abs_tol = 0.0001
+
+[[tests]]
+name = "sine"
+analysis = "tran"
+stop = "2 ms"
+step = "1 ms"
+
+[tests.stim]
+x = "sine 5 2 1k 90"
+y = "sine 500 100 500"
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+at = "0 s"
+value = 7
+abs_tol = 1e-06
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+at = "1.5 ms"
+value = 3
+abs_tol = 1e-06
+
+[[tests.expect]]
+probe = "V(lux, gnd)"
+at = "0.5 ms"
+value = 600
+abs_tol = 0.0001
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+min = 2.9999
+max = 7.0001
+
+[[tests]]
+name = "profile_volts"
+analysis = "tran"
+stop = "30 s"
+step = "10 s"
+
+[tests.stim]
+x = "profile test_voltage"
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+at = "5 s"
+value = 3
+abs_tol = 1e-06
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+at = "30 s"
+value = 2
+abs_tol = 1e-06
+
+[[tests]]
+name = "profile_sun"
+analysis = "tran"
+stop = "86400 s"
+step = "3600 s"
+
+[tests.stim]
+y = "profile day_irradiance"
+
+[[tests.expect]]
+probe = "V(lux, gnd)"
+at = "21600 s"
+value = 0
+abs_tol = 0.001
+
+[[tests.expect]]
+probe = "V(lux, gnd)"
+at = "43200 s"
+value = 1000
+abs_tol = 0.001
+
+[[tests.expect]]
+probe = "V(lux, gnd)"
+at = "64800 s"
+value = 0
+abs_tol = 0.001
+
+[[tests]]
+name = "random"
+analysis = "tran"
+stop = "0.1 s"
+step = "10 ms"
+
+[tests.stim]
+x = "random 5 0.5 100 seed=3"
+y = "random 500 20 50 seed=4"
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+min = 2
+max = 8
+
+[[tests.expect]]
+probe = "V(lux, gnd)"
+min = 380
+max = 620
+
+[[tests.expect]]
+# Of our own generator: the same series on every system.
+probe = "V(volts, gnd)"
+at = "50 ms"
+value = 5.63134
+abs_tol = 1e-05
+
+[[tests.expect]]
+probe = "V(lux, gnd)"
+at = "50 ms"
+value = 495.768
+abs_tol = 1e-3
+
+[[tests]]
+name = "reference_in_other_units"
+analysis = "tran"
+stop = "3 ms"
+step = "1 ms"
+
+[tests.stim]
+x = "ramp 0 62.8318530718 0 1m"
+
+[[tests.expect]]
+probe = "V(volts, gnd)"
+file = "data/shaft.csv"
+column = "speed"
+unit = "rad/s"
+abs_tol = 1e-06

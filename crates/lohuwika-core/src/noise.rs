@@ -405,6 +405,47 @@ fn pink(density: f64, f_min: f64, f_max: f64, seed: u64, stop: f64) -> Result<Ve
     })
 }
 
+/// Points per period of the corner frequency of [`low_pass`].
+const LOW_PASS_POINTS: f64 = 40.0;
+
+/// Gaussian noise behind a first-order low-pass with the corner frequency `bandwidth` in Hz
+/// (LoHuWiKa#012): points up to the time `stop`, straight lines between them. Mean and standard
+/// deviation hold for the whole curve, also between the points and at the start.
+///
+/// ```
+/// use lohuwika_core::noise::low_pass;
+/// let short = low_pass(5.0, 0.5, 100.0, 3, 0.1).expect("valid");
+/// let long = low_pass(5.0, 0.5, 100.0, 3, 0.2).expect("valid");
+/// assert_eq!(long[..short.len()], short);
+/// ```
+///
+/// # Errors
+/// [`crate::Error::InvalidArgument`] for values outside of their range and for more than
+/// [`MAX_POINTS`] points.
+pub fn low_pass(
+    mean: f64,
+    sigma: f64,
+    bandwidth: f64,
+    seed: u64,
+    stop: f64,
+) -> Result<Vec<WavePoint>> {
+    finite("mean", mean)?;
+    not_negative("sigma", sigma)?;
+    positive("bandwidth", bandwidth)?;
+    let dt = 1.0 / (LOW_PASS_POINTS * bandwidth);
+    let keep = lohuwika_math::exp(-std::f64::consts::TAU / LOW_PASS_POINTS);
+    // The mean square of a straight line between two such points is (2 + keep) / 3.
+    let size = sigma / ((2.0 + keep) / 3.0).sqrt();
+    let new = size * (1.0 - keep * keep).sqrt();
+    let mut random = Random::new(seed);
+    let mut value = size * random.normal();
+    series(dt, stop, || {
+        let now = mean + value;
+        value = value * keep + new * random.normal();
+        now
+    })
+}
+
 /// Switching between 0 and `high` with exponentially distributed times of the means `off`, `on`.
 fn burst(high: f64, means: [f64; 2], rise: f64, seed: u64, stop: f64) -> Result<Vec<WavePoint>> {
     let mut random = Random::new(seed);
@@ -520,6 +561,35 @@ mod tests {
             .sum();
         // High for 0.2 of the time.
         assert!((area / 40.0 - 1.0).abs() < 0.03, "{area}");
+    }
+
+    /// LoHuWiKa#012: standard deviation over time and the corner of the filter.
+    #[test]
+    fn low_pass_noise_has_its_deviation_and_bandwidth() {
+        let points = low_pass(5.0, 0.5, 100.0, 1, 200.0).expect("valid");
+        let n = points.len() as f64;
+        let mean = points.iter().map(|p| p.volts).sum::<f64>() / n;
+        // Mean square of the straight lines.
+        let square = |p: &[WavePoint]| {
+            let (a, b) = (p[0].volts - mean, p[1].volts - mean);
+            (a * a + a * b + b * b) / 3.0
+        };
+        let deviation = (points.windows(2).map(square).sum::<f64>() / (n - 1.0)).sqrt();
+        assert!((mean - 5.0).abs() < 0.01, "{mean}");
+        assert!((deviation / 0.5 - 1.0).abs() < 0.02, "{deviation}");
+        // Correlation after one time constant 1 / (2 pi bandwidth), here 6.37 points.
+        let near = |lag: usize| {
+            let pairs = points.iter().zip(&points[lag..]);
+            let sum: f64 = pairs
+                .map(|(a, b)| (a.volts - mean) * (b.volts - mean))
+                .sum();
+            sum / (n * 0.25)
+        };
+        let want = lohuwika_math::exp(-std::f64::consts::TAU * 6.0 / 40.0);
+        assert!((near(6) - want).abs() < 0.03, "{}", near(6));
+        let text = low_pass(0.0, 1.0, 100.0, 1, 1e6).expect_err("refused");
+        assert!(text.to_string().contains("more than 1000000 noise points"));
+        assert!(low_pass(0.0, -1.0, 100.0, 1, 1.0).is_err());
     }
 
     #[test]

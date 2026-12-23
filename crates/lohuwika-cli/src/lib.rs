@@ -1567,7 +1567,8 @@ fn simulate(
         if let Some(mut check) = written.ratings.check(&simulation) {
             check.operating_point(&op);
             // The ratings need a run, see the notice.
-            found.limits = check.finish().limits;
+            let all = check.finish();
+            (found.limits, found.clamps) = (all.limits, all.clamps);
         }
         let code = written.ratings.conclude(&found, EXIT_OK, &mut errors, err);
         return RunOutcome {
@@ -1773,7 +1774,11 @@ fn simulate(
                         }
                     }
                     if written.output.format == Format::Binary {
-                        file_extra = Some(cache::extra(key, &path, &t, &warning, solve));
+                        let shown = simulation.shown_columns().1;
+                        let width = t.result.nodes.len() + t.result.currents.len();
+                        file_extra = cache::order_in_file(&shown, width).map(|order| {
+                            cache::extra(key, &path, &t, &warning, solve, Some(&order))
+                        });
                     }
                 }
                 mode.ran(t.fast, t.fallback, err);

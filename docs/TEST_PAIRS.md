@@ -220,6 +220,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | load branches and curves of a library part | `cli/loads::lib011_c03_c24_constant_power_and_its_column` | `cli/loads::values_the_engine_refuses` |
 | `min`, `max` of a signal | `cli/signal_state_limit::c1_the_signal_stops_at_its_limits` | `cli/signal_state_limit::c2_without_limits_the_state_winds_up` |
 | `[[limits]]` of a library part | `cli/part_limits::c3_c4_a_limit_with_when_counts_only_while_it_is_true` | `cli/part_limits::c5_c6_a_violation_counts_only_when_it_is_longer_than_min_time` |
+| `[[drives]]` of a library part | `cli/stimulus::lib012_c01_default_without_a_stimulus` | `cli/stimulus::names_of_drives_are_unique_in_the_part` |
+| `.stim` | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::malformed_lines_are_refused` |
+| `stim` of a reference test | `cli/stimulus::lib012_c29_one_reference_test_per_mode` | `cli/stimulus::stimuli_of_a_reference_test_are_checked` |
+| measurement file as reference waveform | `cli/stimulus::lib012_c27_reference_in_another_unit_of_the_quantity` | `cli/stimulus::lib012_c28_reference_of_another_quantity` |
+| shipped profiles | `cli/stimulus::lib012_c08_day` | `cli/stimulus::lib012_c19_unit_of_a_profile` |
+| `run --reuse` with library parts | `cli/stimulus::a_changed_file_is_another_result` | `cli/stimulus::reuse_without_a_hidden_column_is_refused` |
 | `[registers]` of a library part | `cli/power_monitor::c8_energy_and_charge_of_one_second` | `cli/power_monitor::c4_shunt_voltage_beyond_the_range` |
 | `[registers.spi]` of a library part | `cli/power_monitor_spi::c3_c4_device_id_over_spi` | `libcheck/registers::errors_of_spi_and_alert` |
 | `[registers.alert]` of a library part | `cli/power_monitor_spi::alert_falls_at_the_end_of_the_conversion` | `libcheck/registers::errors_of_spi_and_alert` |
@@ -301,6 +307,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0122 | `library/valid/manifest_dependencies` | `library/invalid/E0122_dependency_version` |
 | E0123 | `libcheck/ctest::merge_override_result_validates` | `library/invalid/E0123_merge_conflict` |
 | W0124 | `libcheck/ctest::merge_override_result_validates` | `library/invalid/W0124_identical_part` |
+| W0260 | `cli/stimulus::lib012_c16_clamped_at_the_limit` | `cli/stimulus::lib012_c17_no_warning_inside_the_limits` |
 | W0320 | `cli/steady::steady018_c06_auto_finds_the_astable_period` | `cli/steady::steady018_c20_two_edges_are_too_few` |
 | E0125 | `library/valid/manifest_dependencies` | `library/invalid/E0125_invalid_override` |
 | E0126 | `library/valid/manifest_dependencies` | `library/invalid/E0126_dependency_cycle` |
@@ -317,6 +324,20 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0211 | `cli/library_parts::part_in_part` | `cli/library_parts::value_the_engine_rejects` |
 | E0232 | `cli/noise_sources::lib230_c10_same_seed_same_bytes` | `cli/noise_sources::lib230_c12_seed_is_required` |
 | E0234 | `cli/state_machines::lib229_c05_busy_after_an_edge` | `cli/state_machines::lib229_c17_two_states_that_switch_each_other` |
+| E0260 | `cli/stimulus::lib012_c06_measurement` | `cli/stimulus::lib012_c22_to_c26_broken_measurements` |
+| E0261 | `libformat/measurement::lib012_c21_units_become_si` | `libformat/measurement::lib012_c23_unknown_unit` |
+| E0262 | `cli/stimulus::lib012_c06_measurement` | `libformat/measurement::lib012_c24_number_of_fields` |
+| E0263 | `cli/stimulus::lib012_c06_measurement` | `libformat/measurement::lib012_c25_finite_numbers_only` |
+| E0264 | `cli/stimulus::lib012_c06_measurement` | `cli/stimulus::lib012_c26_missing_files` |
+| E0265 | `cli/stimulus::lib012_c20_wind` | `cli/stimulus::lib012_c19_unit_of_a_profile` |
+| E0266 | `cli/stimulus::lib012_c09_random` | `cli/stimulus::lib012_c10_random_without_seed` |
+| E0267 | `cli/stimulus::lib012_c03_constant` | `cli/stimulus::lib012_c12_unknown_drive` |
+| E0268 | `cli/stimulus::lib012_c07_sine` | `cli/stimulus::lib012_c11_unknown_mode` |
+| E0269 | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::lib012_c13_steps_in_wrong_order` |
+| E0270 | `cli/stimulus::lib012_c05_ramp` | `cli/stimulus::malformed_lines_are_refused` |
+| E0271 | `cli/stimulus::case_parameters_and_subcircuits` | `cli/stimulus::malformed_lines_are_refused` |
+| E0272 | `cli/stimulus::lib012_c30_files_are_only_read` | `cli/stimulus::malformed_lines_are_refused` |
+| E0273 | `libformat/measurement::choice_of_a_column` | `libformat/measurement::header_problems_have_their_own_error` |
 | E0320 | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |
 | E0321 | `cli/steady::steady018_c10_slow_drift_needs_a_strict_tolerance` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
 | E0340 | `cli/progress::prog019_c04_none_and_no_option_write_nothing` | `cli/progress::prog019_c02_unknown_mode_is_e0340` |

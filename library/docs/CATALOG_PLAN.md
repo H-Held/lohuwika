@@ -37,6 +37,10 @@ ambient temperature, duty cycle, state of charge at start.
 | `profile` | named profile shipped with the library: day irradiance, gusty wind, urban e-scooter drive cycle |
 | `random` | band-limited noise with seed, for robustness runs |
 
+Rules and arguments: [SPEC section 6.3](../SPEC.md#63-driving-quantities-drives). Shipped profiles, all
+synthetic, in [profiles/](../profiles/): `day_irradiance` (W/m2, 24 h), `gusty_wind` (m/s, 600 s),
+`urban_scooter_drive` (km/h, 600 s).
+
 ## Loads
 
 | Part id | Model | Key parameters | Features |
