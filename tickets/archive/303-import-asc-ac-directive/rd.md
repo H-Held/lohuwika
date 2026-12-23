@@ -1,10 +1,10 @@
 # 303 - Bug: `import asc` turns `.ac` into a comment
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/303-import-asc-ac-directive
 - Merge into: dev

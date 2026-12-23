@@ -220,6 +220,31 @@ pub fn baseline_path(board: &Path, tool: &str, group: Option<&str>) -> PathBuf {
     board.with_file_name(BASELINE_DIR).join(name)
 }
 
+/// E0709 when the baseline at `path` belongs to another board than `board` (LoHuWiKa#306). A baseline
+/// that names no board counts as one of this board.
+fn check_owner(path: &Path, board: &Path) -> Result<(), LayoutError> {
+    let base = std::fs::read(path).ok();
+    let base = base.and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
+    let owner = base.as_ref().and_then(|b| b.get("board")?.as_str());
+    let name = file_name(board);
+    let Some(owner) = owner.filter(|o| *o != name) else {
+        return Ok(());
+    };
+    // The same file under another name: a link, or other case where that does not count.
+    let real = |p: &Path| std::fs::canonicalize(p).ok();
+    if real(board).is_some_and(|b| real(&board.with_file_name(owner)) == Some(b)) {
+        return Ok(());
+    }
+    Err(LayoutError::input(
+        "E0709",
+        format!(
+            "baseline '{}' belongs to board '{owner}', not '{name}'; delete the file if the board \
+             was renamed",
+            path.display()
+        ),
+    ))
+}
+
 /// File name only, so that outputs and baselines hold no local paths.
 fn file_name(p: &Path) -> String {
     p.file_name()
@@ -369,6 +394,11 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         cfg.check_names(&board)?;
     }
     let entries = cfg.entries_for(&opts.tool, opts.group.as_deref())?;
+    let base_path = baseline_path(&opts.board, &opts.tool, opts.group.as_deref());
+    if opts.compare || opts.save_baseline {
+        // Before the tool runs: it may write files of its own.
+        check_owner(&base_path, &opts.board)?;
+    }
     let (out, direction): (ToolOutput, fn(&str) -> Direction) = match opts.tool.as_str() {
         "dc" => (
             dc::run(
@@ -498,7 +528,6 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         &warnings,
     );
 
-    let base_path = baseline_path(&opts.board, &opts.tool, opts.group.as_deref());
     let mut results = out.results;
     if opts.compare {
         let text = std::fs::read_to_string(&base_path).map_err(|_| LayoutError {

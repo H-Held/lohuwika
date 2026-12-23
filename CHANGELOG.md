@@ -422,6 +422,16 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika layout`: a `[[group]]` name with `..`, `/`, `\`, `:` or another character that a file name cannot hold is E0705, as
+  are two groups whose names differ only in case. Before, `--save-baseline` could replace a `.json` file outside of
+  `.lohuwika-layout`. `--save-baseline` and `--compare` with the baseline of another board in the same folder stop with the
+  new error E0709; before, the baseline was replaced or two different boards were compared without a message
+  ([docs/api/layout.md](docs/api/layout.md#baseline---save-baseline---compare), LoHuWiKa#306). (Z)
+- `lohuwika layout stray`: `generic_inductor_coupled` 0.1.1 has `l_vs_current` (assumed round values), so the field of its air gap
+  counts; before, its voltage was about 100 times too small. A part with an air gap but without `gap_position`, `gap_width_mm`
+  or `l_vs_current` gives a warning that names the key. `stray` and `loops` with `--sim`: a current without a slope
+  (no row, one row, a value that is not finite) is E0712 with the column; before, the result was 0
+  ([docs/api/layout.md](docs/api/layout.md#tool-stray-stray-field-of-inductors-lohuwika110), LoHuWiKa#307). (Z)
 - `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
   before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
   without a question. A part from outside of its library gets the place `<library>/external/<part id>/`
@@ -454,6 +464,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   ([docs/api/ac-analysis.md](docs/api/ac-analysis.md#time), LoHuWiKa#301). (Z)
 - `.ac`: a source line with two `ac` values takes the last one, as with `dc`; before, it took their sum
   ([docs/api/ac-analysis.md](docs/api/ac-analysis.md), LoHuWiKa#302). (Z)
+- `lohuwika robust` refuses a netlist with `.ac` or `.dc`, or with `.op` alone, with the new error E1316. Before, it ran
+  a transient, evaluated `.meas ac` and `.meas dc` on it and could pass a netlist that fails in `lohuwika run`
+  ([docs/api/robust.md](docs/api/robust.md), LoHuWiKa#300). (Z)
+- `lohuwika import asc` keeps `.ac dec|oct|lin`, and `.meas ac` as far as `lohuwika run` reads it; before, both became
+  a comment ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#303). (Z)
+- `lohuwika run --max-ram` with several jobs on Linux: the memory of written results goes back to the system. Before,
+  the process could hold up to 28 MiB more than the budget in the measured runs, more with more runs
+  ([docs/api/step.md](docs/api/step.md#ram-budget), LoHuWiKa#305). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)

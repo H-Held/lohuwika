@@ -48,11 +48,6 @@ counts.
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
 | 299 | [Bug: `--shoot` writes a wrong source current in the first row](299-shoot-first-row-source-current/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 300 | [Bug: `lohuwika robust` runs a transient for `.ac` and `.dc` netlists](300-robust-ac-dc-netlist/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 303 | [Bug: `import asc` turns `.ac` into a comment](303-import-asc-ac-directive/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 305 | [Bug: peak memory with `--max-ram` varies by 20 MiB, CI fails now and then](305-max-ram-peak-varies/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
-| 306 | [Bug: `lohuwika layout --save-baseline` replaces files elsewhere and the baseline of another board](306-layout-baseline-overwrites/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 307 | [Bug: `layout stray` and `loops` give 0 or too small values without a message](307-stray-silent-zero/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 308 | [Bug: nested part with named nodes ignores `when_disabled = "short"`](308-nested-part-named-nodes-short/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 309 | [Bug: `lohuwika-libcheck` misses errors in nested parts, `[power]`, test elements and features](309-libcheck-nested-part-checks/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 310 | [Bug: `generic_servo_hobby` accepts `angle_start` above `angle_range`](310-servo-angle-start-range/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
@@ -218,6 +213,11 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 301 done 2026-12-23: `.ac` uses the running equations of a part.
 - 302 done 2026-12-23: the last `ac` value of a source counts.
 - 017 done 2026-12-23: DC motor as generator, `generic_motor_bldc_3ph`, `generic_motor_hub_bldc`.
+- 300 done 2026-12-23: `robust` refuses a netlist without `.tran`, E1316.
+- 303 done 2026-12-23: `import asc` keeps `.ac` and `.meas ac`.
+- 305 done 2026-12-23: memory of written results goes back to the system, `--max-ram` holds on Linux.
+- 306 done 2026-12-23: `layout --save-baseline` writes only its own file, E0709.
+- 307 done 2026-12-23: `layout stray` and `loops` report missing data.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).

@@ -31,6 +31,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika layout loops` | `layout/loops::c13_way_along_the_copper_of_a_converter` | `layout/loops::c2_a_pad_without_tracks_is_found` |
 | `lohuwika layout decoupling` | `layout/decoupling::c1_c3_c13_a_close_capacitor_is_good` | `layout/decoupling::c7_a_capacitor_on_other_nets_is_a_finding` |
 | `lohuwika layout stray` | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::c10_inductor_without_construction` |
+| `layout stray`, field of an air gap | `layout/stray::ctl307_c01_gap_field_of_the_coupled_inductor` `layout/stray::every_library_part_with_a_gap_has_its_data` | `layout/stray::ctl307_c02_gap_without_the_data_for_its_field` |
 | `lohuwika report` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
 | `lohuwika test` | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c9_invalid_tests` |
 | `lohuwika library-test` | `cli/library_parts::library_reference_tests` | `cli/library_parts::library_reference_tests_detects_wrong_value` |
@@ -94,7 +95,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --reuse` | `cli/cache::reuse_takes_a_file_whose_start_drops_no_row` | `cli/cache::reuse_refuses_a_file_without_the_rows_before_the_start` |
 | `run --jobs` | `cli/step::jobs_do_not_change_the_output` | `cli/step::step_errors` |
 | `run -o <dir>/` | `cli/many_runs::c2_one_file_per_run` | `cli/many_runs::c4_a_file_in_place_of_the_folder_is_an_error` |
-| RAM budget of `--jobs` | `cli/many_runs::c1_c5_the_budget_limits_the_runs_at_once` | `cli/many_runs::c6_c8_notice_only_for_a_budget_below_one_result` |
+| RAM budget of `--jobs` | `cli/many_runs::c1_c5_the_budget_limits_the_runs_at_once` `cli/many_runs::written_results_leave_the_memory` | `cli/many_runs::c6_c8_notice_only_for_a_budget_below_one_result` `cli/many_runs::waiting_results_stay_in_the_budget` |
 | `--timing` of several runs | `cli/many_runs::c3_timing_gives_a_record_per_run_and_the_sum` | `cli/many_runs::c7_a_single_run_has_one_record` |
 | `run --live` | `cli/live::c1_c3_c4_c5_c6_stream_on_standard_output` | `cli/live::c8_c9_c10_errors` `cli/live::the_first_run_cannot_be_built` `cli/live::no_run_can_be_built` |
 | `run --mc` | `cli/tolerance::monte_carlo_divider` | `cli/tolerance::tolerance_errors` |
@@ -127,6 +128,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `import asc`: models of included files | `cli/import_asc::asc266_c1_c2_model_of_an_included_file` | `cli/import_asc::asc266_included_file_that_cannot_be_read` |
 | `import asc`: names and numbers | `cli/import_asc::asc266_c5_letter_as_decimal_point` | `cli/import_asc::asc266_c3_names_like_numbers_stay` |
 | `import asc`: nets like keywords | `cli/import_asc::asc280_c1_nets_like_keywords` | `cli/import_asc::asc280_c2_keyword_forms` |
+| `import asc`: `.ac` and `.meas ac` | `cli/import_asc::t303_c1_ac_runs` | `cli/import_asc::t303_c2_unsupported_lines_next_to_ac` |
 | `import asc --symbols` | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_command_lines` |
 | `comm check --protocol` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
 | `comm check --mode` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
@@ -155,6 +157,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `fit rational --passive` | `cli/fit::c6_passive_model_of_a_capacitor` | `cli/fit::c7_model_that_is_not_passive_is_reported` |
 | `layout --config` | `layout/config_baseline::c4_default_config_next_to_the_board` | `layout/config_baseline::invalid_config_values` |
 | `layout --group` | `layout/config_baseline::c4_group_limits_the_entries` | `layout/config_baseline::c4_unknown_group` |
+| `layout`, name of a `[[group]]` | `layout/config_baseline::c9_group_baseline_has_its_own_file` | `layout/config_baseline::ctl306_c01_group_name_that_leaves_the_folder` `layout/config_baseline::group_names_that_are_no_file_name` |
 | `layout --json` | `layout/info::c7_same_input_gives_byte_identical_json_equal_to_the_golden_file` | `layout/info::c8_unfixed_float_format_would_be_caught` |
 | `layout --detail` | `layout/info::c12_summary_shortens_lists_to_10` | `cli/layout_cli::layout_usage_errors` |
 | `layout --save-baseline` | `layout/config_baseline::c9_baseline_compare_after_moving_a_footprint` | `layout/config_baseline::baseline_that_cannot_be_written_is_e0708` |
@@ -488,9 +491,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0706 | `layout/dc::loss_file_and_png` | `layout/dc::png_and_loss_out_need_the_dc_tool` |
 | E0707 | `layout/config_baseline::c9_baseline_compare_after_moving_a_footprint` | `layout/config_baseline::broken_baseline_is_an_input_error` |
 | E0708 | `layout/config_baseline::c9_group_baseline_has_its_own_file` | `layout/config_baseline::baseline_that_cannot_be_written_is_e0708` |
+| E0709 | `layout/config_baseline::baseline_without_a_board_name` | `layout/config_baseline::ctl306_c02_c03_c04_baseline_of_another_board` |
 | E0710 | `layout/loops::c1_c3_c5_square_with_four_tracks` | `layout/loops::c12_wrong_entries` |
 | E0711 | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` |
-| E0712 | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` |
+| E0712 | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` `layout/loops::ctl307_c03_result_file_without_a_slope` `layout/stray::ctl307_c03_result_file_without_a_slope` |
 | E0720 | `layout/decoupling::c1_c3_c13_a_close_capacitor_is_good` | `layout/decoupling::c8_c10_wrong_entries` |
 | E0721 | `layout/decoupling::c4_assigned_entries_are_saved_in_the_config` | `layout/decoupling::c5_bad_assign_values` |
 | E0730 | `layout/crossings::c7_c8_width_from_the_current` | `layout/crossings::c7_c8_width_from_the_current` |
@@ -597,6 +601,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1313 | `cli/robust::c2_drift_of_5_percent_breaks_nothing` | `cli/robust::c3_drift_out_of_range_is_e1313` |
 | E1314 | `cli/robust::c10_json_is_the_same_for_1_and_8_threads` | `cli/robust::c11_zero_threads_is_e1314` |
 | E1315 | `cli/robust::c1_open_and_short_of_both_resistors_break_the_check` | `cli/robust::unknown_fault_and_usage_errors` |
+| E1316 | `cli/robust::t300_c3_tran_netlist_keeps_its_report` | `cli/robust::t300_c1_c2_other_analyses_are_e1316` |
 | E1320 | `layout/reference_layout::c1_one_row_per_pin_of_the_list` | `layout/reference_layout::c2_a_listed_pin_that_is_not_on_the_board_is_e1320` |
 | E1321 | `layout/reference_layout::c9_c10_a_capacitor_away_from_its_reference_position` | `layout/reference_layout::reference_without_a_usable_part` |
 | E1330 | `layout/mech::cutout_and_arc_outline_are_read` | `layout/mech::c11_open_outline_is_e1330` |

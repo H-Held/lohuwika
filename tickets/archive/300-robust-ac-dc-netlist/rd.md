@@ -1,10 +1,10 @@
 # 300 - Bug: `lohuwika robust` runs a transient for `.ac` and `.dc` netlists
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/300-robust-ac-dc-netlist
 - Merge into: dev

@@ -261,3 +261,8 @@
 | 301 | Bug: `.ac` takes the start branch of `time > 0 ? ... : ...` in parts | done | 2026-12-23 | dev | [SUMMARY](301-ac-time-start-branch/SUMMARY.md) |
 | 302 | Bug: `V1 a 0 ac 1 ac 2` adds both values | done | 2026-12-23 | dev | [SUMMARY](302-source-two-ac-values/SUMMARY.md) |
 | 017 | Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking | done | 2026-12-23 | dev | [SUMMARY](017-motor-generator-mode/SUMMARY.md) |
+| 300 | Bug: `lohuwika robust` runs a transient for `.ac` and `.dc` netlists | done | 2026-12-23 | dev | [SUMMARY](300-robust-ac-dc-netlist/SUMMARY.md) |
+| 303 | Bug: `import asc` turns `.ac` into a comment | done | 2026-12-23 | dev | [SUMMARY](303-import-asc-ac-directive/SUMMARY.md) |
+| 305 | Bug: peak memory with `--max-ram` varies by 20 MiB, CI fails now and then | done | 2026-12-23 | dev | [SUMMARY](305-max-ram-peak-varies/SUMMARY.md) |
+| 306 | Bug: `lohuwika layout --save-baseline` replaces files elsewhere and the baseline of another board | done | 2026-12-23 | dev | [SUMMARY](306-layout-baseline-overwrites/SUMMARY.md) |
+| 307 | Bug: `layout stray` and `loops` give 0 or too small values without a message | done | 2026-12-23 | dev | [SUMMARY](307-stray-silent-zero/SUMMARY.md) |

@@ -87,6 +87,10 @@ estimates it after 5 % of its time. `--record on-fail` and `pre-post`: the rows 
 checks are known count too, also when it passes (LoHuWiKa#267). One result larger than `--max-ram`: one step at a time, rows
 above the budget go to the temporary file, `notice: --jobs 1 because of --max-ram`.
 
+The budget covers the results. The program and the text on its way to the output need more: about
+10 MiB for a small netlist on 8 cores. With several jobs on Linux (glibc), the memory of a written
+result above 1 MiB goes back to the system at once (LoHuWiKa#305).
+
 ## One file per run: `-o <dir>/`
 
 LoHuWiKa#199. `-o` with a `/` at the end (Windows also `\`) and `.step`, `--mc` or `--wc`:
