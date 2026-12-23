@@ -581,8 +581,10 @@ fn with_measurement(test: &str, column: &str, file: &str) -> Run {
     fs::write(c.0.join("parts/m.csv"), file).expect("file");
     let dir = c.dir();
     let mut r = cli(&["library-test", &dir, "--part", "generic_test_bench"]);
+    // Messages have `/` on Windows too, `dir` has not.
+    let shown = dir.replace('\\', "/");
     for t in [&mut r.out, &mut r.err] {
-        *t = t.replace(&dir, "lib").replace('\\', "/");
+        *t = t.replace('\\', "/").replace(&shown, "lib");
     }
     r
 }
