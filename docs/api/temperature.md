@@ -62,6 +62,7 @@ lohuwika run divider.cir --temp -40   # -40 degC, notice: .temp is not used
 |---|---|
 | `.op`, `.dc`, `.ac`, `.tran`, `--shoot`, `--fast`, `live`, `cosim` | device values at the circuit temperature |
 | [`.dc temp`](dc-sweep.md) | builds the circuit again for each point. Wins over `.temp` and `--temp`, with a notice |
+| [`.pz`](pole-zero.md) | poles and zeros at the operating point of the temperature |
 | [`.noise`](noise-analysis.md) | device values and thermal noise `4*k*T/R` at the circuit temperature |
 | [`.step`](step.md) | the same for all steps. `.temp {t}` with `.step param t ...` changes it per step. `.step temp` is not supported |
 | [`--mc`, `--wc`](tolerance.md) | the tolerance applies to the value at `tnom`, then the factor of the temperature |

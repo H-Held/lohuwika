@@ -235,6 +235,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | MOSFET over the temperature | `spice/temperature::c6_c7_mosfet` `spice/temperature::pmos_has_the_other_sign` | `spice/temperature::c6_c7_mosfet` |
 | Elements and `temp` of a part over the temperature | `spice/temperature::elements_of_a_part` `spice/temperature::c8_c14_temp_in_a_part` | `cli/temperature::part_with_its_own_temperature` |
 | Die temperature of a power monitor | `cli/temperature::power_monitor_measures_the_circuit_temperature` | `cli/temperature::power_monitor_measures_the_circuit_temperature` |
+| `.pz` over the temperature | `cli/temperature::poles_follow_the_temperature` | `cli/temperature::poles_follow_the_temperature` |
 | Notice about devices without a temperature | `cli/temperature::devices_without_a_temperature` | `cli/temperature::devices_without_a_temperature` |
 | `.pz` | `cli/pole_zero::c1_low_pass` | `cli/pole_zero::malformed_lines` |
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |

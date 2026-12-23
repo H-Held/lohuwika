@@ -239,6 +239,64 @@ fn ac_and_noise() {
     assert!((density(&accepted(text, &[])) / want(27.0, 1e3) - 1.0).abs() < 1e-8);
 }
 
+/// `.pz` works at the operating point of the temperature.
+#[test]
+fn poles_follow_the_temperature() {
+    let pole = |text: &str, t: &str| {
+        let r = accepted(text, &["--temp", t]);
+        let line = r.out.lines().find_map(|l| l.strip_prefix("pole,"));
+        let hz = line.and_then(|l| l.split(',').next()).expect("pole");
+        (hz.parse::<f64>().expect("number"), r.err)
+    };
+    let hz = |siemens: f64| -siemens / (2.0 * std::f64::consts::PI * 1e-6);
+    // The resistor with `tc1`.
+    let text = format!("{DIVIDER}C1 b 0 1u\n.pz a 0 b 0 vol pol\n");
+    for (t, r2) in [("27", 1000.0), ("127", 1100.0)] {
+        let (got, err) = pole(&text, t);
+        assert!((got / hz(1e-3 + 1.0 / r2) - 1.0).abs() < 1e-8, "{got}");
+        assert_eq!(err, "");
+    }
+    // 1 mA through a diode: (I + Is) / Vt, Is is far below.
+    let text = "t\nI1 0 a 1m\nD1 a 0 d\nC1 a 0 1u\n.model d d(is=1e-15)\n.pz a 0 a 0 cur pol\n";
+    for (t, kelvin) in [("27", 300.15), ("77", 350.15)] {
+        let vt = 0.02585 / 300.15 * kelvin;
+        let (got, _) = pole(text, t);
+        assert!((got / hz(1e-3 / vt) - 1.0).abs() < 1e-6, "{got}");
+    }
+    // Devices without a temperature are named here too.
+    let (_, err) = pole(
+        &format!("{DIVIDER}C1 b 0 1u\nQ1 0 0 0 q\n.model q npn\n.pz a 0 b 0 vol pol\n"),
+        "85",
+    );
+    assert!(
+        err.contains("the temperature has no effect on q1 (q)"),
+        "{err}"
+    );
+    let cold = format!("{DIVIDER}C1 b 0 1u\n.pz a 0 b 0 vol pol\n.temp -300\n");
+    refused(
+        &cold,
+        &[],
+        1,
+        "t.cir:7: error E0510: temperature below absolute zero: -300",
+    );
+}
+
+/// Measurements without stored rows (LoHuWiKa#321) give the values of the full run.
+#[test]
+fn runs_that_keep_no_rows() {
+    let library = format!("{ROOT}/library");
+    let text =
+        format!("{DIVIDER}X1 a 0 generic_resistor\nD1 b 0 d\n.model d d(is=1e-9)\n{TRANSIENT}");
+    let vb = |more: &[&str]| {
+        let all = [&["--library", library.as_str()], more].concat();
+        measured(&accepted(&text, &all))
+    };
+    let hot = vb(&["--temp", "85"]);
+    assert_eq!(hot, vb(&["--temp", "85", "--record", "none"]));
+    let cold = vb(&["--record", "none"]);
+    assert!(cold[0] - hot[0] > 0.05, "{cold:?} {hot:?}");
+}
+
 const TRANSIENT: &str = ".tran 1u 100u\n.meas tran vb avg v(b)\n";
 
 /// Results of `vb`, one per run.
