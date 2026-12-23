@@ -1,10 +1,11 @@
-# 311 - Progress
+# 311 - Summary
 
-Updated: 2026-12-23 10:40 UTC
-
-## State
-
-Code, tests and docs are done; C1 and C2 of `eval.md` pass. The merges are committed, the fix is not.
+- Result: the `.ac` table has a value for a net that a library part shorts to ground: 0, in dB `-inf`, phase 0. The later columns
+  stand under their names again. Docs: [ac-analysis.md](../../../docs/api/ac-analysis.md#output).
+- Merged into: dev
+- Version impact: Z
+- Last complete progress: `tickets/311-ac-csv-shifted-columns/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
 | Checked | Result |
 |---|---|
@@ -18,20 +19,14 @@ Code, tests and docs are done; C1 and C2 of `eval.md` pass. The merges are commi
 | `.tran` (standard output, `-o`, `--save`, `--format bin` and `convert`, `--thin`, `--max-ram`, gear), `.dc`, `.op`, `.step` with `--record all` and `on-fail` | no fault, run with the program of 301 |
 | `.step` with `--record pre-post` | **other fault, see below** |
 
-## Next step
+## Decisions
 
-Coordinator: review, commit, full test run, merge. 239, 066 and 301 must be in `dev` first or come with this branch.
-
-## Decisions and assumptions
-
-- 2026-12-23: the first column is the frequency, every later one gives a value; solver column 0 gives 0: `shown_columns` marks a net at ground with column 0, the time; the old filter dropped it.
-- 2026-12-23: no change in `.loop` and `.noise`: they have own tables without nets of parts; a new test counts names and values there.
-- 2026-12-23: 239 and 066 come from the merge commit `14a3623e` of the 067 branch, then 301: same resolved conflicts as there.
-- 2026-12-23: merge conflicts: `circuit/mod.rs`: both `pub use` lines (`I2cPins` of dev, `noise` of 066). `CHANGELOG.md`, `TEST_PAIRS.md`: both sides.
-
-## Rejected approaches
-
-- Leave the net out of the head line too: R1 wants 0, and the transient has the column.
+| When | What | Why |
+|---|---|---|
+| 2026-12-23 | the first column is the frequency, every later one gives a value; solver column 0 gives 0 | `shown_columns` marks a net at ground with column 0, the time; the old filter dropped it |
+| 2026-12-23 | no change in `.loop` and `.noise` | they have own tables without nets of parts; a new test counts names and values there |
+| 2026-12-23 | 239 and 066 come from the merge commit `14a3623e` of the 067 branch, then 301 | same resolved conflicts as there |
+| 2026-12-23 | merge conflicts | `circuit/mod.rs`: both `pub use` lines (`I2cPins` of dev, `noise` of 066). `CHANGELOG.md`, `TEST_PAIRS.md`: both sides |
 
 ## Tests
 
@@ -41,12 +36,13 @@ Coordinator: review, commit, full test run, merge. 239, 066 and 301 must be in `
 | `cargo test --release --locked -p lohuwika-core -p lohuwika-spice`, fast tests | 841 passed; 0 failed |
 | `--test ac_analysis t311` with the old `ac_cmd.rs` | C1 fails (53 values for 55 names) and C2 fails (row `1` without a value). The third new test failed in that run because of a wrong count in the test itself (5 for 6 columns); it is corrected and guards `.loop` and `.noise`, which had no fault |
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check` | clean |
+| full local run | 3396 passed 0 failed 17 ignored (batch of 308 309 310 311 312) |
 
 ## Test changes
 
 None, only new tests.
 
-## Open problems
+## Not verified, open points
 
 - **Other bug, not fixed, needs a ticket:** `--record pre-post=<x>,<y>` with `.step` writes the time instead of 0 for such a net (`v(x1.t_rise)` of the motor is 0.002 at 2 ms; `--record all` and `on-fail` give 0). Cause: `row[k]` with `k` = 0 in `Around::row`, `crates/lohuwika-cli/src/record_cmd.rs`. Exit code and messages show nothing.
 - Not run here: the full run, `speed_medium`, `speed_slow`, `cargo deny check`, Windows. The new tests compare no paths.

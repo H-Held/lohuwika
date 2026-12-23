@@ -269,3 +269,4 @@
 | 308 | Bug: nested part with named nodes ignores `when_disabled = "short"` | done | 2026-12-23 | dev | [SUMMARY](308-nested-part-named-nodes-short/SUMMARY.md) |
 | 309 | Bug: `lohuwika-libcheck` misses errors in nested parts, `[power]`, test elements and features | done | 2026-12-23 | dev | [SUMMARY](309-libcheck-nested-part-checks/SUMMARY.md) |
 | 310 | Bug: `generic_servo_hobby` accepts `angle_start` above `angle_range` | done | 2026-12-23 | dev | [SUMMARY](310-servo-angle-start-range/SUMMARY.md) |
+| 311 | Bug: `.ac` table shifts its columns when a part shorts a net to ground | done | 2026-12-23 | dev | [SUMMARY](311-ac-csv-shifted-columns/SUMMARY.md) |
