@@ -22,6 +22,8 @@ use crate::{Direction, LayoutError, ToolOutput};
 pub const MAX_DEPTH_MM: f64 = 0.5;
 /// Distance of the points for the mean gap of the pair, mm.
 const GAP_STEP: f64 = 0.1;
+/// Largest change of direction in one straight track, as a tangent: KiCad rounds places to 1 nm.
+const STRAIGHT: f64 = 1e-3;
 /// Largest value that [`suggest`] takes for a shunt, ohm.
 const MAX_SHUNT_OHM: f64 = 0.1;
 /// Below this ideal voltage a shunt has no current, V.
@@ -210,8 +212,7 @@ fn find_tap<'a>(
                 on.is_some_and(|(f, p)| f.reference == shunt.reference && p.number == pad.number)
             };
             let own = way.iter().position(centre).unwrap_or(way.len() - 1);
-            let way = to_track_end(&g, pad, &way[..own.max(1)]);
-            let mut way: Vec<Pt> = way.iter().map(|k| g.nodes[*k].pos).collect();
+            let mut way = to_track_end(&g, pad, &way[..own.max(1)]);
             way.reverse();
             if start.1 != from.1 {
                 way.push(start.1.pos);
@@ -227,22 +228,48 @@ fn find_tap<'a>(
     }
 }
 
-/// `way` up to the end of its track on `pad`: the shortest way to the centre of the pad leaves the
-/// track at its first corner there, or where the track of the load touches it (LoHuWiKa#258).
-/// The track ends where it branches. If it leaves the pad again, its place next to the centre
-/// counts.
-fn to_track_end(g: &Graph<'_>, pad: &Pad, way: &[usize]) -> Vec<usize> {
+/// Place on the straight line `a` `b` next to the centre of `pad`, of its part on the pad.
+fn next_to_centre(pad: &Pad, a: Pt, b: Pt) -> Option<Pt> {
+    let local = |p: Pt| geom::rotate((p.0 - pad.pos.0, p.1 - pad.pos.1), -pad.rotation);
+    let (p, q) = (local(a), local(b));
+    // Part of the line within both pairs of edges.
+    let (mut from, mut to) = (0.0_f64, 1.0_f64);
+    for (p, q, half) in [(p.0, q.0, pad.size.0 / 2.0), (p.1, q.1, pad.size.1 / 2.0)] {
+        if p == q {
+            if p.abs() > half {
+                return None;
+            }
+        } else {
+            let (x, y) = ((-half - p) / (q - p), (half - p) / (q - p));
+            from = from.max(x.min(y));
+            to = to.min(x.max(y));
+        }
+    }
+    let at = |t: f64| (a.0 + t * (b.0 - a.0), a.1 + t * (b.1 - a.1));
+    (from <= to).then(|| geom::foot(pad.pos, at(from), at(to)))
+}
+
+/// Places of `way` up to the end of its track on `pad`: the shortest way to the centre of the pad
+/// leaves the track at its first corner there, or where the track of the load touches it
+/// (LoHuWiKa#258). In how many pieces the tracks are cut does not count (LoHuWiKa#269).
+///
+/// The track ends where it branches. If it leaves the pad again, it became the track of the load
+/// where its width changed on the pad. With one width its place next to the centre counts.
+fn to_track_end(g: &Graph<'_>, pad: &Pad, way: &[usize]) -> Vec<Pt> {
+    let pos = |k: usize| g.nodes[k].pos;
+    let places = |way: &[usize]| -> Vec<Pt> { way.iter().map(|k| pos(*k)).collect() };
     let same = |a: usize, b: usize| {
-        let (a, b) = (g.nodes[a], g.nodes[b]);
-        a.layer == b.layer && geom::dist(a.pos, b.pos) < SAME
+        g.nodes[a].layer == g.nodes[b].layer && geom::dist(pos(a), pos(b)) < SAME
     };
     let piece = |k: usize| g.nodes[k].piece;
+    let width = |piece: Option<usize>| piece.map_or(0.0, |p| g.widths[p]);
+    let one_width = |a: Option<usize>, b: Option<usize>| (width(a) - width(b)).abs() < 1e-9;
     let on_pad = |k: usize| {
         let n = g.nodes[k];
         n.piece.is_some() && pad.on_layer(g.layers[n.layer]) && inside(pad, n.pos)
     };
     let Some(first) = way.iter().position(|k| on_pad(*k)) else {
-        return way.to_vec();
+        return places(way);
     };
     // From the last place before the pad: the next one can be on another track.
     let start = first - usize::from(first > 0 && piece(way[first - 1]).is_some());
@@ -251,6 +278,9 @@ fn to_track_end(g: &Graph<'_>, pad: &Pad, way: &[usize]) -> Vec<usize> {
     let mut at = way[start];
     // The piece the way is on.
     let mut on = piece(at);
+    // Width of the track on the pad, and how many places it has: then another width starts.
+    let mut sense = None;
+    let mut changed = None;
     loop {
         // Pieces that meet here have a node each.
         let mut here = vec![at];
@@ -263,39 +293,71 @@ fn to_track_end(g: &Graph<'_>, pad: &Pad, way: &[usize]) -> Vec<usize> {
             }
             k += 1;
         }
-        // The next places along the pieces that meet here.
+        // The next places along the pieces that meet here, without the way back.
         let next: BTreeSet<usize> = here
             .iter()
             .flat_map(|&h| g.edges[h].iter().map(move |e| (h, e.0)))
             .filter(|(h, n)| piece(*n).is_some() && piece(*n) == piece(*h) && !here.contains(n))
             .map(|(_, n)| n)
+            .filter(|n| !out.iter().any(|p| same(*p, *n)))
             .collect();
-        let back = |n: usize| out.iter().any(|p| same(*p, n));
-        let straight = next.iter().find(|n| piece(**n) == on && !back(**n));
-        let mut other = next.iter().filter(|n| piece(**n) != on);
-        let n = match (straight, other.next(), other.next()) {
-            (Some(n), _, _) => *n,
-            (None, Some(n), None) if !back(*n) => *n,
-            _ => break,
+        // The same track in another piece: same width and direction.
+        let before = out.iter().rev().find(|p| !same(**p, at)).copied();
+        let goes_on = |n: usize| {
+            before.is_some_and(|b| {
+                let (p, q, r) = (pos(b), pos(at), pos(n));
+                let (u, v) = ((q.0 - p.0, q.1 - p.1), (r.0 - q.0, r.1 - q.1));
+                let (along, across) = (u.0 * v.0 + u.1 * v.1, u.0 * v.1 - u.1 * v.0);
+                one_width(piece(n), on) && across.abs() < STRAIGHT * along
+            })
         };
+        let own = next.iter().find(|n| piece(**n) == on);
+        let straight = own.or_else(|| next.iter().find(|n| goes_on(**n)));
+        let n = match (straight, next.len()) {
+            (Some(n), _) => *n,
+            (None, 1) => next.into_iter().next().expect("one"),
+            (None, 0) => break,
+            _ => {
+                // Behind another width only the track of the load branches.
+                out.truncate(changed.unwrap_or(out.len()));
+                break;
+            }
+        };
+        if entered.is_some() || on_pad(n) {
+            let sense = *sense.get_or_insert(piece(n));
+            if changed.is_none() && !one_width(sense, piece(n)) {
+                changed = Some(out.len());
+            }
+        }
         match entered {
             None if on_pad(n) => entered = Some(out.len()),
             Some(entered) if !on_pad(n) => {
-                let depth = |k: usize| geom::dist(g.nodes[out[k]].pos, pad.pos);
-                let nearest = (entered..out.len()).min_by(|a, b| depth(*a).total_cmp(&depth(*b)));
-                out.truncate(nearest.map_or(out.len(), |k| k + 1));
-                return out;
+                if let Some(changed) = changed {
+                    return places(&out[..changed]);
+                }
+                // All lines on the pad: from the one that comes in to the one that goes out.
+                let from = start.max(entered.saturating_sub(1));
+                out.push(n);
+                let line = places(&out[from..]);
+                let near = line
+                    .windows(2)
+                    .enumerate()
+                    .filter_map(|(k, w)| Some((k, next_to_centre(pad, w[0], w[1])?)));
+                let depth = |p: Pt| geom::dist(p, pad.pos);
+                let nearest = near.min_by(|a, b| depth(a.1).total_cmp(&depth(b.1)));
+                let (k, tap) = nearest.unwrap_or((entered - from, pos(out[entered])));
+                let mut way = places(&out[..=from + k]);
+                if geom::dist(way[from + k], tap) >= SAME {
+                    way.push(tap);
+                }
+                return way;
             }
             _ => {}
         }
         out.push(n);
         (at, on) = (n, piece(n));
     }
-    if entered.is_some() {
-        out
-    } else {
-        way.to_vec()
-    }
+    places(if entered.is_some() { &out } else { way })
 }
 
 /// Whether the way of `nodes` to the shunt `pad` carries only the sense signal: outside of the

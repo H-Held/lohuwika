@@ -154,5 +154,10 @@ between two pads of the shunt.
 - The way of the sense signal follows tracks, vias and pads. Zones are not a way: a sense track that
   meets a zone of the current net counts as shared.
 - The tap is the end of the sense track on the pad. If another track branches off there, the tap is at the branch.
+- A sense track that goes on as the track of the load: the tap is where the width changes on the pad. If both have
+  the same width, nothing tells them apart: it counts as one track through the pad, and the tap is its place next to
+  the centre. A straight track gives the same tap in one or several pieces.
+- A wider piece at the end of the sense track that stays on the pad belongs to the sense track. If a zone
+  carries the load from there, the tap is found too deep.
 - A filter between the shunt and the measuring part splits the sense net. Give the pads of the filter
   as `meas`.

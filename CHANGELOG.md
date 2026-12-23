@@ -332,6 +332,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika layout loops` and `decoupling`: a loop that crosses itself in a corner or a pad no longer gets the area 0;
   its parts add up and the warning `crosses itself` comes. A piece that runs there and back across another one is no
   crossing any more ([docs/api/layout.md](docs/api/layout.md#tool-loops-current-loops-lohuwika033), LoHuWiKa#265). (Z)
+- `lohuwika layout kelvin`: a load track that starts at the end of the sense track gives the same tap in one or several
+  pieces, straight, bent or with branches; before, two pieces gave a false `kelvin_tap_position`
+  ([docs/layout/kelvin.md](docs/layout/kelvin.md#limits-of-the-check), LoHuWiKa#269). (Z)
 - `lohuwika layout kelvin`: the tap is the end of the sense track on the pad, also with corners, arcs or a track of
   the load there; tracks on the back of a shunt with plated holes give the same result as on the front; `--suggest`
   no longer proposes two net ties on the same pad ([docs/layout/kelvin.md](docs/layout/kelvin.md),
