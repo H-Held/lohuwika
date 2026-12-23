@@ -429,6 +429,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `lohuwika run` and `lohuwika library-test`; before, the second winding stayed at 0 V without a message. A part with
   `coupling` whose model has not exactly two `L` elements is refused with E1371. New in the crates: `Circuit::couple`,
   `PartDef::coupling` ([library/SPEC.md](library/SPEC.md#134-inductor-data-inductor), LoHuWiKa#287). (Z)
+- `lohuwika run`: the bridge rectifier of LoHuWiKa#252 also runs with a series resistance in the diodes
+  (`rs=10m`) and with `--fixed-step` (LoHuWiKa#281); before, `Newton iteration failed` or `source-ramp interpolation
+  tolerance not reached`. Where the run stopped, it goes on with the voltages across the resistors as unknowns, which
+  keep the leakage of the diodes. In a circuit with inductors, a fixed step that fails is redone
+  with adaptive steps ([docs/api/transient.md](docs/api/transient.md#fixed-steps---fixed-step)). Runs that worked
+  before keep their bits. (Z)
 - Four more ways in which an output replaced a file of the user are a usage error (exit code 2): `run -o <dir>/` over an
   included file or a CSV of a part library, `--fft-out` with `.fft` lines in included files, a config with the old
   default name (`layout`, `mech`, `route`), and `report --pdf` over the waveforms or a netlist of a result

@@ -26,6 +26,7 @@
 
 pub mod ac;
 pub mod analog;
+mod basis;
 mod compiled;
 mod delay;
 pub mod describe;
