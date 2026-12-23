@@ -7,6 +7,7 @@
 //! The arithmetic follows the C++ `Circuit::run` expression by expression; only the
 //! structure (one `Engine` object instead of captured lambdas) is new.
 
+use super::basis::Basis;
 use super::delay::Past;
 use super::describe::format_g;
 use super::device::{
@@ -221,12 +222,12 @@ const NO_SLOT: u32 = u32::MAX;
 /// Devices stamp in the same order in every iteration: `order` remembers the position and
 /// the slot of each stamp, so a repeated stamp needs no search.
 #[derive(Debug, Default)]
-struct Matrix {
-    n: usize,
+pub(super) struct Matrix {
+    pub(super) n: usize,
     /// Row-major positions ever stamped; ascending after [`sort`](Self::sort).
     at: Vec<usize>,
     /// Value per position.
-    value: Vec<f64>,
+    pub(super) value: Vec<f64>,
     /// Slot of every position of the `n x n` matrix.
     slot: Vec<u32>,
     sorted: bool,
@@ -236,7 +237,7 @@ struct Matrix {
 
 impl Matrix {
     /// Zero matrix with the given ascending stamped positions.
-    fn new(n: usize, at: Vec<usize>) -> Self {
+    pub(super) fn new(n: usize, at: Vec<usize>) -> Self {
         let mut m = Self {
             n,
             value: vec![0.0; at.len()],
@@ -255,7 +256,7 @@ impl Matrix {
     }
 
     #[inline]
-    fn add(&mut self, position: usize, v: f64) {
+    pub(super) fn add(&mut self, position: usize, v: f64) {
         let slot = match self.order.get(self.next) {
             Some(&(p, slot)) if p == position => slot,
             _ => self.find(position),
@@ -323,27 +324,47 @@ impl Matrix {
 struct Mna<'a> {
     a: &'a mut Matrix,
     rhs: &'a mut [f64],
+    /// Other unknowns for the nodes, see [`Basis`].
+    basis: Option<&'a Basis>,
 }
 
 impl Mna<'_> {
     /// Add a coefficient, ignoring ground rows and columns.
+    #[inline]
     fn mat(&mut self, r: isize, c: isize, val: f64) {
+        match self.basis {
+            None => self.put(r, c, val),
+            Some(basis) => basis.mat(self.a, r, c, val),
+        }
+    }
+
+    /// [`mat`](Self::mat) with the node voltages as unknowns.
+    #[inline]
+    fn put(&mut self, r: isize, c: isize, val: f64) {
         if r >= 0 && c >= 0 {
             self.a.add(r as usize * self.a.n + c as usize, val);
         }
     }
 
     /// Conductance `g` between two nodes.
+    #[inline]
     fn conduct(&mut self, p: usize, m: usize, g: f64) {
+        if let Some(basis) = self.basis {
+            return basis.conduct(self.a, p, m, g);
+        }
         let (p, m) = (row(p), row(m));
-        self.mat(p, p, g);
-        self.mat(m, m, g);
-        self.mat(p, m, -g);
-        self.mat(m, p, -g);
+        self.put(p, p, g);
+        self.put(m, m, g);
+        self.put(p, m, -g);
+        self.put(m, p, -g);
     }
 
     /// Right-hand-side current injection into `p` from `m`.
+    #[inline]
     fn inject(&mut self, p: usize, m: usize, current: f64) {
+        if let Some(basis) = self.basis {
+            return basis.inject(self.rhs, p, m, current);
+        }
         let (p, m) = (row(p), row(m));
         if p >= 0 {
             self.rhs[p as usize] += current;
@@ -351,6 +372,16 @@ impl Mna<'_> {
         if m >= 0 {
             self.rhs[m as usize] -= current;
         }
+    }
+
+    /// Current `g` times the unknown `col` from node `p` to node `m`.
+    #[inline]
+    fn transfer(&mut self, p: usize, m: usize, col: isize, g: f64) {
+        if let Some(basis) = self.basis {
+            return basis.transfer(self.a, p, m, col, g);
+        }
+        self.put(row(p), col, g);
+        self.put(row(m), col, -g);
     }
 
     /// Stamp the ideal branch rows of a voltage-like device between `a` and `b`.
@@ -439,8 +470,7 @@ fn nlcurrent(
         }
         let g = partial(scratch, exact, k, function, i0);
         let vk = scratch.values[k];
-        mna.mat(row(p), col, g);
-        mna.mat(row(m), col, -g);
+        mna.transfer(p, m, col, g);
         total += g * vk;
     }
     mna.inject(p, m, total - i0);
@@ -484,6 +514,8 @@ struct Engine<'a> {
     cache: LinearSolver,
     reused: u32,
     matrix: Matrix,
+    /// Set once a step failed in every other way, then for the rest of the run.
+    basis: Option<Basis>,
     steplog: Option<File>,
     scratch: Scratch,
     buffers: StepBuffers,
@@ -496,10 +528,14 @@ struct Engine<'a> {
     /// The last attempt failed too: this step runs as backward Euler steps from the last point,
     /// see [`forget`](Self::forget).
     fresh: bool,
+    /// Backward Euler in every step: adaptive steps past a fixed step that failed (LoHuWiKa#281).
+    damped: bool,
     /// Judge the step by `storage`: from a rejected step below [`TINY_ENTER`] until the steps
     /// are above [`TINY_LEAVE`] again.
     tiny: bool,
     storage: Storage,
+    /// Per node unknown: joined to an inductor by parts that conduct, not through ground.
+    inductive: Vec<bool>,
     newton_cut: f64,
     predict_guess: bool,
     /// Largest step ratio of a BDF2 step; larger runs as backward Euler.
@@ -559,7 +595,7 @@ impl<'a> Engine<'a> {
             }
         }
         // BE after a source edge damps the trapezoid ringing of the old cap current.
-        let mut scheme = if first || input.restart {
+        let mut scheme = if first || input.restart || self.damped {
             Method::BackwardEuler
         } else {
             self.cfg.method
@@ -606,6 +642,7 @@ impl<'a> Engine<'a> {
             let mut mna = Mna {
                 a: &mut self.matrix,
                 rhs: solved,
+                basis: self.basis.as_ref(),
             };
             for (pi, d) in c.devices.iter().enumerate() {
                 let vp = v_at(&input.x, d.a) - v_at(&input.x, d.b);
@@ -686,11 +723,17 @@ impl<'a> Engine<'a> {
                 }
             }
             self.matrix.sort();
-            let reuse_lu = self.cfg.reuse_jacobian && !refactor;
+            let reuse_lu = self.cfg.reuse_jacobian && !refactor && self.basis.is_none();
             // `solved` holds the right-hand side here; the solve overwrites it.
             let noisy = self.patient && stalled >= STALLED;
             if noisy {
-                self.matrix.rounding(guess, solved, &mut equation);
+                if let Some(basis) = &self.basis {
+                    let mut unknowns = guess.clone();
+                    basis.of_nodes(&mut unknowns);
+                    self.matrix.rounding(&unknowns, solved, &mut equation);
+                } else {
+                    self.matrix.rounding(guess, solved, &mut equation);
+                }
             }
             if reuse_lu {
                 // Residual form with the old factors: x = guess + LU_old^-1 (rhs - A guess).
@@ -713,7 +756,10 @@ impl<'a> Engine<'a> {
                 lu_reuses = 0;
             }
             if noisy {
-                spread(&mut self.cache, &equation, &mut noise)?;
+                spread(&mut self.cache, self.basis.as_ref(), &equation, &mut noise)?;
+            }
+            if let Some(basis) = &self.basis {
+                basis.to_nodes(solved);
             }
             let mut damped = false;
             // Damped Newton: scale the whole update so no PN junction moves more than the limit.
@@ -978,6 +1024,30 @@ impl<'a> Engine<'a> {
         self.fresh
     }
 
+    /// After every other try failed: `true` if the step and the rest of the run go on with the
+    /// unknowns of [`Basis`], `false` if they do already or the circuit gains nothing.
+    fn change_basis(&mut self) -> bool {
+        if self.basis.is_some() {
+            return false;
+        }
+        self.basis = Basis::of(self.circuit);
+        if self.basis.is_some() {
+            self.matrix = Matrix::new(self.n, Vec::new());
+            self.cache = LinearSolver::new();
+        }
+        self.basis.is_some()
+    }
+
+    /// The error `e` of a fixed step back if adaptive steps can help: Newton did not converge and
+    /// the circuit has an inductor, whose voltage can jump. Any other error as `Err`.
+    fn past_inductor(&mut self, e: Error) -> Result<Error> {
+        if self.newton_failure.take().is_some() && self.inductive.contains(&true) {
+            Ok(e)
+        } else {
+            Err(e)
+        }
+    }
+
     /// One CSV line of the step log (if enabled).
     fn log_step(&mut self, t: f64, h: f64, scheme: Method, iterations: u32, converged: bool) {
         if let Some(f) = self.steplog.as_mut() {
@@ -997,7 +1067,12 @@ impl<'a> Engine<'a> {
 
 /// What errors of the size `equation` in the equations do to each unknown: the largest change
 /// over [`SPREADS`] fixed patterns of signs, with the factors of the last solve.
-fn spread(solver: &mut LinearSolver, equation: &[f64], noise: &mut [f64]) -> Result<()> {
+fn spread(
+    solver: &mut LinearSolver,
+    basis: Option<&Basis>,
+    equation: &[f64],
+    noise: &mut [f64],
+) -> Result<()> {
     noise.fill(0.0);
     let mut bits = 0x9e37_79b9_7f4a_7c15_u64;
     for _ in 0..SPREADS {
@@ -1016,6 +1091,9 @@ fn spread(solver: &mut LinearSolver, equation: &[f64], noise: &mut [f64]) -> Res
             })
             .collect();
         solver.solve_in_place(&mut change)?;
+        if let Some(basis) = basis {
+            basis.to_nodes(&mut change);
+        }
         for (n, c) in noise.iter_mut().zip(&change) {
             *n = smax(*n, c.abs());
         }
@@ -1472,6 +1550,39 @@ impl Storage {
     }
 }
 
+/// Nodes (without ground) whose voltage can hold a part `L di/dt`: the ends of the inductors, and
+/// what resistors, switches and semiconductors join to them.
+fn inductive_nodes(c: &Circuit) -> Vec<bool> {
+    let mut found = vec![false; c.names.len()];
+    for d in c.devices.iter().filter(|d| d.kind() == Kind::L) {
+        (found[d.a], found[d.b]) = (true, true);
+    }
+    loop {
+        let mut changed = false;
+        for d in &c.devices {
+            let joins = matches!(
+                d.kind(),
+                Kind::R
+                    | Kind::Sw
+                    | Kind::D
+                    | Kind::Led
+                    | Kind::Nmos
+                    | Kind::Pmos
+                    | Kind::Npn
+                    | Kind::Pnp
+            );
+            if joins && d.a > 0 && d.b > 0 && found[d.a] != found[d.b] {
+                (found[d.a], found[d.b]) = (true, true);
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    found.split_off(1)
+}
+
 /// Validate the settings and build the engine and the start state of a run.
 fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
     if !(cfg.stop > 0.0 && cfg.max_step > 0.0 && cfg.abs_tol > 0.0 && cfg.rel_tol > 0.0) {
@@ -1607,14 +1718,17 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         cache: LinearSolver::new(),
         reused: 0,
         matrix: Matrix::new(n, Vec::new()),
+        basis: None,
         steplog,
         scratch: Scratch::default(),
         buffers: StepBuffers::default(),
         newton_max_default: cfg.newton_max.max(2) as usize,
         patient: false,
         fresh: false,
+        damped: false,
         tiny: false,
         storage: Storage::of(circuit),
+        inductive: inductive_nodes(circuit),
         newton_cut: cfg.newton_cut.max(1.5),
         bdf2_ratio: BDF2_MAX_RATIO,
         predict_guess: cfg.predict_guess,
@@ -2044,6 +2158,8 @@ pub(super) struct Run<'a> {
     /// Fixed step: adaptive steps from a behavioural-source jump (LoHuWiKa#119) or a switch
     /// event (LoHuWiKa#137) until the local error allows the maximum step again.
     settling: bool,
+    /// Error that stopped a fixed step, while the adaptive steps of `settling` try to get past it.
+    stuck: Option<Error>,
     /// Search for an input threshold of a state machine (LoHuWiKa#229).
     search: Search,
     jump_buf: JumpBuf,
@@ -2088,6 +2204,7 @@ pub(super) struct RunState {
     h: f64,
     count: u64,
     settling: bool,
+    stuck: Option<Error>,
     search: Search,
     stops: Vec<f64>,
     /// Samples recorded up to this point.
@@ -2108,6 +2225,7 @@ pub(super) struct RunState {
     reused: u32,
     /// Stamped positions of the matrix, ascending.
     stamped: Vec<usize>,
+    basis: Option<Basis>,
     lte_hits: Vec<u32>,
     newton_failure: Option<(f64, usize)>,
     tiny: bool,
@@ -2151,6 +2269,7 @@ impl RunState {
                 .sum::<usize>()
             + self.cache.heap_bytes()
             + bytes(&self.stamped)
+            + self.basis.as_ref().map_or(0, Basis::heap_bytes)
             + bytes(&self.lte_hits)
             + bytes(&self.drives)
             + self.drives.iter().map(Schedule::heap_bytes).sum::<usize>()
@@ -2218,6 +2337,7 @@ impl<'a> Run<'a> {
             count: 0,
             max_steps: cfg.step_limit(),
             settling: false,
+            stuck: None,
             search: Search::OFF,
             jump_buf: JumpBuf::default(),
             stops: Vec::new(),
@@ -2311,6 +2431,7 @@ impl<'a> Run<'a> {
             h: self.h,
             count: self.count,
             settling: self.settling,
+            stuck: self.stuck.clone(),
             search: self.search,
             stops: self.stops.clone(),
             samples: r.samples.len(),
@@ -2326,6 +2447,7 @@ impl<'a> Run<'a> {
             cache: e.cache.clone(),
             reused: e.reused,
             stamped: e.matrix.at.clone(),
+            basis: e.basis.clone(),
             lte_hits: e.lte_hits.clone(),
             newton_failure: e.newton_failure,
             tiny: e.tiny,
@@ -2343,6 +2465,7 @@ impl<'a> Run<'a> {
         self.h = s.h;
         self.count = s.count;
         self.settling = s.settling;
+        self.stuck.clone_from(&s.stuck);
         self.search = s.search;
         self.stops.clone_from(&s.stops);
         let r = &mut self.result;
@@ -2360,6 +2483,7 @@ impl<'a> Run<'a> {
         e.cache.clone_from(&s.cache);
         e.reused = s.reused;
         e.matrix = Matrix::new(self.n, s.stamped.clone());
+        e.basis.clone_from(&s.basis);
         e.lte_hits.clone_from(&s.lte_hits);
         e.newton_failure = s.newton_failure;
         e.patient = false;
@@ -2393,6 +2517,7 @@ impl<'a> Run<'a> {
             count,
             max_steps,
             settling,
+            stuck,
             search,
             jump_buf,
             stops,
@@ -2508,7 +2633,7 @@ impl<'a> Run<'a> {
                             continue;
                         }
                         if smallest {
-                            if engine.forget(state) {
+                            if engine.forget(state) || engine.change_basis() {
                                 *h = dt;
                                 continue;
                             }
@@ -2589,6 +2714,7 @@ impl<'a> Run<'a> {
                 };
                 settle(c, next, state, result);
             } else if cfg.adaptive || *settling {
+                engine.damped = stuck.is_some();
                 // `next` = one full step, `half2` = two half steps; `state` stays the previous point.
                 // The full step only estimates the error, it is never accepted: no stability
                 // limit, but the same method as the half steps.
@@ -2612,11 +2738,13 @@ impl<'a> Run<'a> {
                             continue;
                         }
                         if smallest {
-                            if engine.forget(state) {
+                            if engine.forget(state) || engine.change_basis() {
                                 *h = dt;
                                 continue;
                             }
-                            return Err(step_error(&message, state.t, dt));
+                            return Err(stuck
+                                .take()
+                                .unwrap_or_else(|| step_error(&message, state.t, dt)));
                         }
                         *h = dt / engine.newton_cut;
                         result.rejected += 1;
@@ -2678,13 +2806,19 @@ impl<'a> Run<'a> {
                 settle(c, half2, state, result);
                 if *settling && worst <= 1.0 && dt >= cfg.max_step * (1.0 - 1e-9) {
                     *settling = false;
+                    state.restart |= stuck.take().is_some();
                     *h = cfg.max_step;
                 }
             } else {
                 // Nonlinear algebraic outputs can bend sharply even under a linear input ramp.
                 // `state` stays the point before the step until the candidate `next` is accepted.
+                engine.newton_failure = None;
+                engine.damped = false;
                 loop {
-                    engine.step(state, dt, &mut result.newton_iterations, next)?;
+                    if let Err(e) = engine.step(state, dt, &mut result.newton_iterations, next) {
+                        *stuck = Some(engine.past_inductor(e)?);
+                        break;
+                    }
                     // The initial zero state is not a solved algebraic operating point.
                     let mut ramp = false;
                     if !engine.linear && state.steps > 0 {
@@ -2711,8 +2845,13 @@ impl<'a> Run<'a> {
                     // Every node off the interpolation sits at one end of the step: a jump
                     // (threshold of a B source, LoHuWiKa#117), not a smooth bend.
                     let mut only_jumps = true;
+                    let mut inductive = false;
                     if ramp {
-                        engine.step(state, dt / 2.0, &mut result.newton_iterations, middle)?;
+                        let its = &mut result.newton_iterations;
+                        if let Err(e) = engine.step(state, dt / 2.0, its, middle) {
+                            *stuck = Some(engine.past_inductor(e)?);
+                            break;
+                        }
                         for i in 0..nodes {
                             let interpolated = (state.x[i] + next.x[i]) / 2.0;
                             let scale = cfg.abs_of(true)
@@ -2726,6 +2865,7 @@ impl<'a> Run<'a> {
                                 only_jumps = false;
                             }
                             worst = smax(worst, e);
+                            inductive |= e > 1.0 && engine.inductive[i];
                         }
                     }
                     // A jump never meets the interpolation tolerance. At the smallest step it is
@@ -2759,8 +2899,13 @@ impl<'a> Run<'a> {
                         }
                         if cfg.method == Method::Trapezoid && diode_turned_on(c, state, next) {
                             let its = &mut result.newton_iterations;
-                            engine.step(state, dt / 2.0, its, half)?;
-                            engine.step(half, dt / 2.0, its, half2)?;
+                            let halves = engine
+                                .step(state, dt / 2.0, its, half)
+                                .and_then(|()| engine.step(half, dt / 2.0, its, half2));
+                            if let Err(e) = halves {
+                                *stuck = Some(engine.past_inductor(e)?);
+                                break;
+                            }
                             if charge_rings(next, half2) {
                                 *settling = true;
                                 break;
@@ -2771,12 +2916,22 @@ impl<'a> Run<'a> {
                         break;
                     }
                     if dt <= cfg.max_step * FIXED_MIN_STEP {
-                        return Err(Error::Solver(
-                            "source-ramp interpolation tolerance not reached".into(),
-                        ));
+                        let error =
+                            Error::Solver("source-ramp interpolation tolerance not reached".into());
+                        if inductive {
+                            *stuck = Some(error);
+                            break;
+                        }
+                        return Err(error);
                     }
                     dt *= (0.8 / worst.sqrt()).clamp(0.1, 0.5);
                     result.rejected += 1;
+                }
+                // A voltage `L di/dt` can jump at any step size, and the iterations have no shorter
+                // step here: go on with adaptive steps (LoHuWiKa#281).
+                if stuck.is_some() {
+                    *settling = true;
+                    state.restart |= state.steps > 0;
                 }
                 if *settling {
                     result.rejected += 1;
@@ -3117,6 +3272,7 @@ fn switch_crossing(c: &Circuit, before: &State, after: &State) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use super::super::settings::LteMethod;
     use super::super::{Circuit, Method, Settings, Waveform};
     use super::{spread, Matrix, Run};
     use crate::sim::linear_solver::{LinearBackend, LinearSolver};
@@ -3183,7 +3339,7 @@ mod tests {
             let mut equation = [0.0; N];
             (equation[k], equation[k + 1]) = (e, e);
             let mut noise = [0.0; N];
-            spread(&mut solver, &equation, &mut noise).expect("spread");
+            spread(&mut solver, None, &equation, &mut noise).expect("spread");
             for (i, &v) in noise.iter().enumerate() {
                 let want = if i == k || i == k + 1 { e / leak } else { 0.0 };
                 assert!((v - want).abs() <= 1e-6 * e, "pair {k}, node {i}: {v}");
@@ -3198,6 +3354,66 @@ mod tests {
             .flat_map(|s| std::iter::once(s.time).chain(s.volts.iter().copied()))
             .map(f64::to_bits)
             .collect()
+    }
+
+    /// LoHuWiKa#281: a mains rectifier with an inductor and 10 mOhm in series with each diode. The
+    /// unknowns that changed and the adaptive steps past a failed fixed step are part of a snapshot.
+    #[test]
+    fn a_snapshot_keeps_the_changed_unknowns() {
+        let mut c = Circuit::new();
+        let mains = Waveform {
+            high: 325.0,
+            sine: true,
+            freq: 50.0,
+            ..Waveform::default()
+        };
+        c.voltage("s", "b", mains, "").expect("mains");
+        c.inductor("s", "a", 10e-3, "l").expect("inductor");
+        for (k, (p, m)) in [("a", "p"), ("0", "b"), ("b", "p"), ("0", "a")]
+            .into_iter()
+            .enumerate()
+        {
+            let inner = format!("i{k}");
+            c.resistor(p, &inner, 0.01).expect("resistor");
+            c.diode(&inner, m, 1e-14, 0.025852).expect("diode");
+        }
+        let load = Waveform {
+            high: 200.0,
+            ..Waveform::default()
+        };
+        c.voltage("p", "0", load, "").expect("load");
+        for adaptive in [true, false] {
+            let s = Settings {
+                stop: 8e-3,
+                max_step: 30e-6,
+                adaptive,
+                lte_method: LteMethod::Predictor,
+                newton_max: if adaptive { 10 } else { 200 },
+                newton_cut: 8.0,
+                predict_guess: adaptive,
+                operating_point: true,
+                ..Settings::default()
+            };
+            let mut run = Run::start(&c, &s).expect("start");
+            // Without the change this fails at 2.1 ms.
+            while run.time() < s.stop && run.engine.basis.is_none() {
+                run.advance(run.time() + 1e-9).expect("advance");
+            }
+            assert!(run.engine.basis.is_some(), "adaptive {adaptive}");
+            assert_eq!(run.stuck.is_some(), !adaptive);
+            let saved = run.capture();
+            let from = run.result.samples.len();
+            run.advance(s.stop).expect("advance");
+            let first = tail_bits(&run, from);
+            run.apply(&saved);
+            run.advance(s.stop).expect("advance");
+            assert_eq!(tail_bits(&run, from), first, "adaptive {adaptive}");
+            // Negative: with the old unknowns the same point does not go on in the same way.
+            run.apply(&saved);
+            run.engine.basis = None;
+            let again = run.advance(s.stop);
+            assert!(again.is_err() || tail_bits(&run, from) != first);
+        }
     }
 
     /// LoHuWiKa#029 C4: the restore tests detect a wrong state. One flipped bit of one node

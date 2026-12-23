@@ -84,7 +84,13 @@ voltage source, inductor and behavioural voltage source) and integrates it in ti
   (inside a diode string) are as far from their solution in a short step as in a long one.
   In this attempt an update that no longer shrinks counts as converged if the rounding of the
   equations explains it (node voltages: at most 0.1 mV): at a step of 1e-16 s the last bit of a
-  node voltage is a visible current in a large capacitance.
+  node voltage is a visible current in a large capacitance. If that fails too, the step gets a try
+  with backward Euler from the last point (LoHuWiKa#252).
+- **Small series resistors** (`basis.rs`, LoHuWiKa#281): `100 S + 1e-12 S` on the diagonal rounds 1 %
+  of the leakage away, so a blocked diode with `rs=10m` moves its nodes by volts. When every other
+  try failed, the rest of the run uses the voltages across the resistors as unknowns. The equations
+  are the same, but the large conductance no longer meets the leakage. Runs that never fail keep the
+  node voltages as unknowns, and their bits.
 - **Tiny steps:** the error estimate looks at node voltages and inductor currents. After a step
   below 1e-5 of the maximum step is rejected, it looks at the voltages across capacitances and
   junctions instead, until the steps are above 1e-2 of the maximum step again. A node between
