@@ -303,13 +303,17 @@ fn a_parameter_that_changes_the_nets_is_refused() {
 }
 
 #[test]
-fn temperature_changes_nothing_yet_and_says_so() {
+fn temperature_changes_only_what_depends_on_it() {
+    // TC-218-2: no warning, the models depend on the temperature since LoHuWiKa#218.
     let (t, r) = table(&format!("{DIVIDER}.dc temp 27 127 100\n"));
     assert_eq!((t.names[0].as_str(), t.rows.len()), ("temp", 2));
     assert_eq!(t.rows[0][1..], t.rows[1][1..]);
-    let line = "t.cir:5: warning: .dc temp: the models do not depend on the temperature, all \
-                points are equal\n";
-    assert_eq!(r.err, line);
+    assert_eq!(r.err, "");
+    let (t, _) = table(&format!(
+        "{}.dc temp 27 127 100\n",
+        DIVIDER.replacen("1k", "1k tc1=1m", 1)
+    ));
+    assert_ne!(t.rows[0][1..], t.rows[1][1..]);
 }
 
 #[test]
