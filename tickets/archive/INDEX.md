@@ -169,3 +169,4 @@
 | 227 | Program checksum: 40 MB hashed on every run that builds a key | done | 2026-12-22 | dev | [SUMMARY](227-engine-checksum-per-run/SUMMARY.md) |
 | 253 | Release build without link time optimization | done | 2026-12-23 | dev | [SUMMARY](253-build-without-lto/SUMMARY.md) |
 | 085 | Layout tool: Kelvin sense check for shunts (tap position, symmetry, sense pair) | done | 2026-12-23 | dev | [SUMMARY](085-layout-kelvin-sense/SUMMARY.md) |
+| 219 | Pin currents of subcircuit and part instances in the netlist | done | 2026-12-23 | dev | [SUMMARY](219-pin-currents-in-netlist/SUMMARY.md) |
