@@ -92,7 +92,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --reuse` | `cli/cache::reuse_takes_a_file_whose_start_drops_no_row` | `cli/cache::reuse_refuses_a_file_without_the_rows_before_the_start` |
 | `run --jobs` | `cli/step::jobs_do_not_change_the_output` | `cli/step::step_errors` |
 | `run -o <dir>/` | `cli/many_runs::c2_one_file_per_run` | `cli/many_runs::c4_a_file_in_place_of_the_folder_is_an_error` |
-| RAM budget of `--jobs` | `cli/many_runs::c1_c5_the_budget_limits_the_runs_at_once` | `cli/many_runs::c6_c8_notice_only_for_a_budget_below_one_result` |
+| RAM budget of `--jobs` | `cli/many_runs::c1_c5_the_budget_limits_the_runs_at_once` `cli/many_runs::written_results_leave_the_memory` | `cli/many_runs::c6_c8_notice_only_for_a_budget_below_one_result` `cli/many_runs::waiting_results_stay_in_the_budget` |
 | `--timing` of several runs | `cli/many_runs::c3_timing_gives_a_record_per_run_and_the_sum` | `cli/many_runs::c7_a_single_run_has_one_record` |
 | `run --live` | `cli/live::c1_c3_c4_c5_c6_stream_on_standard_output` | `cli/live::c8_c9_c10_errors` `cli/live::the_first_run_cannot_be_built` `cli/live::no_run_can_be_built` |
 | `run --mc` | `cli/tolerance::monte_carlo_divider` | `cli/tolerance::tolerance_errors` |

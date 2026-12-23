@@ -29,6 +29,7 @@ mod dc_cmd;
 mod emi_cmd;
 mod fft_cmd;
 mod fit_cmd;
+mod heap;
 mod html_report;
 mod import_cmd;
 mod interrupt;
