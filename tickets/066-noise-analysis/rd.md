@@ -1,10 +1,10 @@
 # 066 - Noise analysis `.noise`
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (noise models per device, adjoint solve, units)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/066-noise
 - Merge into: dev
