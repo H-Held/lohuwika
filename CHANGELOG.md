@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika fit <netlist>`: finds parameters of library parts with which the simulation matches a measurement file
+  (`--library`, `--measurement`, `--param`, `--target`, `--weight`, `--max-iter`, `--output`, `--write-params`). JSON
+  report with standard errors and the quality of every target; parameters that the data do not give are named with the
+  reason. New errors E0290 to E0298, E0300, E0301, warnings W0290, W0291. New in the crates:
+  `lohuwika_math::levenberg`, `PartLibrary::parameter`, `PartLibrary::set_parameter`, `PartParameter`,
+  `PartView::signal_unit` ([docs/api/fit-parameters.md](docs/api/fit-parameters.md), LoHuWiKa#013). (Y)
 - Library parts `generic_lamp_incandescent` (tungsten filament with inrush) and `generic_potentiometer` (linear and
   audio tapers). `generic_led` 0.2.0: features `datasheet_point` and `thermal`, drive `ambient_temp`, signals; it is a
   `subcircuit` now, so the short names `is`, `n`, `rs` of the diode are no parameters any more.

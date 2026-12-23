@@ -153,6 +153,10 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika emi <result> --probe <node> [options]
                                    conducted emissions of a finished run (run -o) from
                                    150 kHz to 30 MHz against limit lines (docs/api/emi.md)
+  lohuwika fit <netlist> --library <dir> --measurement <csv> --param <inst>.<param>...
+               --target <probe>=<column>... [options]
+                                   part parameters with which the simulation matches a
+                                   measurement (docs/api/fit-parameters.md)
   lohuwika fit rational <data.csv> --order <n> [-o <model.cir>] [options]
                                    impedance or transfer curve over the frequency as a
                                    subcircuit for .tran (docs/api/fit-rational.md)
@@ -360,6 +364,18 @@ Options of emi (docs/api/emi.md):
                         'lohuwika report'
   --png <file>          image of the spectrum with the limits
 
+Options of fit (docs/api/fit-parameters.md):
+  --library <dir>       part library of the netlist; may repeat
+  --measurement <csv>   measurement file, columns with units: time[s],current[A]
+  --param <inst>.<param>[=<min>..<max>]
+                        parameter to fit; may repeat (default bounds: those of the part)
+  --target <probe>=<column>
+                        result column, e.g. i(X1.Lw), and its measured column; may repeat
+  --weight <column>=<w> factor of the squared error of this column, > 0 (default: 1)
+  --max-iter <n>        most iterations (default: 50)
+  -o, --output <file>   write the report as JSON
+  --write-params <file> write the fitted values as TOML; the file must not exist
+
 Options of fit rational (docs/api/fit-rational.md):
   --order <n>           number of poles, 1 to 100; needs 3 * n points
   -o, --output <file>   write the subcircuit; its name is the file name without ending
@@ -405,8 +421,8 @@ comm check: 0 inside the limit or not checked, 1 input error, 2 invalid command 
 3 outside of the limit.
 emi: 0 no level above the limit, 1 input or output error, 2 invalid command line or unknown
 limit, 3 a level above the limit.
-fit: 0 fit done (also when the model is not passive), 1 input or output error, 2 invalid
-command line.
+fit: 0 fit done (also when the model is not passive or a parameter not identifiable),
+1 input or output error or no convergence, 2 invalid command line.
 mech: 0 run ok, 1 input, config or output error, 2 invalid command line.
 route: 0 all nets routed, 1 input error, 2 invalid command line, 3 nets unrouted
 (routed nets are written), 130 stopped by Ctrl+C (state saved).

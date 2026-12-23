@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_test_product"
+name = "Resistor from two factors"
+version = "0.1.0"
+category = "test/fit"
+description = "Resistance p * q * fixed: a measurement gives only the product. extra has no effect."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Test fixture"
+
+[[pins]]
+name = "a"
+role = "analog"
+
+[[pins]]
+name = "b"
+role = "analog"
+
+[[parameters]]
+name = "p"
+type = "real"
+unit = "1"
+default = 10
+min = 0.1
+max = 1000
+
+[[parameters]]
+name = "q"
+type = "real"
+unit = "1"
+default = 10
+min = 0.1
+max = 1000
+
+[[parameters]]
+name = "extra"
+type = "real"
+unit = "1"
+default = 1
+min = 0.1
+max = 10
+
+[[parameters]]
+name = "count"
+type = "integer"
+unit = "1"
+default = 1
+min = 1
+max = 10
+
+[[parameters]]
+name = "fixed"
+type = "real"
+unit = "1"
+default = 1
+adjustable = false
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "R1"
+type = "R"
+nodes = ["a", "b"]
+params = { r = "{p * q * fixed * count + 0 * extra}" }
