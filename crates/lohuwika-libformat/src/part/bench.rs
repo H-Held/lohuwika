@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::csv::load_csv;
 use crate::ctx::{matches, opt, req, VT};
-use crate::measurement::{self, is_measurement};
+use crate::measurement::{self, is_measurement, Axis};
 use crate::toml::{Node, Table};
 use crate::units::{is_known_unit, known_units};
 use crate::util::{fmt_g, is_element_name, join_quoted, read_text, suggestion_hint};
@@ -78,6 +78,7 @@ impl PartChecker<'_> {
             let mut sw_from = 0.0f64;
             let mut sw_to = 0.0f64;
             let mut have_range = false;
+            let mut sweep_unit = None;
             if let Some(an) = analysis.as_deref() {
                 if an == "tran" && !t.contains("stop") {
                     let loc = self.ctx.at_table(t);
@@ -168,6 +169,8 @@ impl PartChecker<'_> {
 
             if let Some(sw) = t.get("sweep").and_then(Node::as_table) {
                 let (f, to) = self.check_sweep(sw, &where_, &stim_names, &stim_source);
+                let source = sw.get("stimulus").and_then(Node::as_str);
+                sweep_unit = source.and_then(|s| source_unit(stim_source.get(s)?));
                 if let (Some(f), Some(to)) = (f, to) {
                     sw_from = f.min(to);
                     sw_to = f.max(to);
@@ -185,6 +188,7 @@ impl PartChecker<'_> {
                 t_stop,
                 sw_from,
                 sw_to,
+                sweep_unit,
             );
         }
     }
@@ -561,11 +565,8 @@ impl PartChecker<'_> {
                     len,
                 );
             } else {
-                unit = match stim_source.get(&st).map(String::as_str) {
-                    Some("voltage") => "V".to_string(),
-                    Some("current") => "A".to_string(),
-                    _ => "*".to_string(),
-                };
+                let known = stim_source.get(&st).and_then(|s| source_unit(s));
+                unit = known.unwrap_or("*").to_string();
             }
         }
         let f = self.value(sw, "from", &unit, false, &sww, ExprKind::Normal);
@@ -598,7 +599,13 @@ impl PartChecker<'_> {
         t_stop: f64,
         sw_from: f64,
         sw_to: f64,
+        sweep_unit: Option<&str>,
     ) {
+        // `None`: the sweep has an error of its own.
+        let axis = match analysis {
+            Some("dc") => sweep_unit.map(Axis::Sweep),
+            _ => Some(Axis::Time),
+        };
         let mut scope = Scope::default();
         for name in self.info.params.keys() {
             scope.values.insert(name.clone(), "parameter".to_string());
@@ -733,7 +740,7 @@ impl PartChecker<'_> {
                 }
             }
             if x.contains("file") {
-                self.check_expect_file(x, &xw);
+                self.check_expect_file(x, &xw, axis);
             }
         }
     }
@@ -799,8 +806,8 @@ impl PartChecker<'_> {
         }
     }
 
-    /// `file` and `column` of an expectation: the reference data file.
-    fn check_expect_file(&mut self, x: &Table, xw: &str) {
+    /// `file` and `column` of an expectation: the reference data file. `axis`: of a measurement.
+    fn check_expect_file(&mut self, x: &Table, xw: &str, axis: Option<Axis<'_>>) {
         if !x.contains("column") {
             let loc = self.ctx.at_table(x);
             self.ctx.report1(
@@ -827,7 +834,7 @@ impl PartChecker<'_> {
         }
         let text = read_text(std::path::Path::new(&full)).unwrap_or_default();
         if is_measurement(&text) {
-            return self.check_expect_measurement(x, xw, (&text, &disp), unit);
+            return self.check_expect_measurement(x, xw, (&text, &disp), unit, axis);
         }
         let ct = load_csv(&full, &disp, self.ctx.diags);
         if !ct.ok {
@@ -864,13 +871,15 @@ impl PartChecker<'_> {
         xw: &str,
         (text, shown): (&str, &str),
         unit: Option<String>,
+        axis: Option<Axis<'_>>,
     ) {
         let loc = self.ctx.key_at(x, "file");
         self.needs_new_format(loc, "a measurement file");
         let Some(column) = self.ctx.str(x, "column") else {
             return;
         };
-        let found = measurement::parse(text, shown);
+        let Some(axis) = axis else { return };
+        let found = measurement::parse_axis(text, shown, axis);
         let column = match found.and_then(|m| m.choose(Some(&column)).cloned()) {
             Ok(c) => c,
             Err(p) => return self.measurement_problem(&p, shown),
@@ -901,6 +910,15 @@ impl PartChecker<'_> {
             "compare with a column of the same quantity, or correct `unit`",
             len,
         );
+    }
+}
+
+/// Unit of a stimulus with this `source`.
+fn source_unit(source: &str) -> Option<&'static str> {
+    match source {
+        "voltage" => Some("V"),
+        "current" => Some("A"),
+        _ => None,
     }
 }
 

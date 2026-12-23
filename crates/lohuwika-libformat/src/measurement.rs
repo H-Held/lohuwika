@@ -136,12 +136,22 @@ impl Column {
     }
 }
 
-/// A measurement: one time axis and its quantities.
+/// What the first column of a measurement holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Axis<'a> {
+    /// Time: `time[s]`, `time[ms]` or `time[us]`.
+    Time,
+    /// Value of a swept source in this unit, `V` or `A`, with any name (LoHuWiKa#292).
+    Sweep(&'a str),
+}
+
+/// A measurement: one axis and its quantities.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Measurement {
     /// Path as shown in messages.
     pub file: String,
-    /// Time in s, strictly increasing, at least one value.
+    /// Time in s, or the values of [`Axis::Sweep`] in its unit; strictly increasing, at least one
+    /// value.
     pub time: Vec<f64>,
     /// Quantities in file order, at least one.
     pub columns: Vec<Column>,
@@ -211,11 +221,26 @@ fn header_cell(cell: &str) -> Option<(&str, &str)> {
     is_name(name).then_some((name, trim(unit)))
 }
 
-/// Read the text of a measurement file; `file` is the path for messages.
+/// Read the text of a measurement file over the time; `file` is the path for messages.
 ///
 /// # Errors
 /// The first problem of the file.
 pub fn parse(text: &str, file: &str) -> Result<Measurement, MeasurementError> {
+    parse_axis(text, file, Axis::Time)
+}
+
+/// As [`parse`], with `axis` in the first column.
+///
+/// ```
+/// use lohuwika_libformat::measurement::{parse_axis, Axis};
+/// let text = "v[mV],i[mA]\n0,0\n500,2\n";
+/// assert_eq!(parse_axis(text, "iv.csv", Axis::Sweep("V")).unwrap().time, [0.0, 0.5]);
+/// assert!(parse_axis(text, "iv.csv", Axis::Time).is_err());
+/// ```
+///
+/// # Errors
+/// The first problem of the file, `E0273` for another first column.
+pub fn parse_axis(text: &str, file: &str, axis: Axis<'_>) -> Result<Measurement, MeasurementError> {
     let mut lines = content(text);
     let Some((line, header)) = lines.next() else {
         return Err(problem("E0273", file, 0, "no header line"));
@@ -236,15 +261,25 @@ pub fn parse(text: &str, file: &str) -> Result<Measurement, MeasurementError> {
         }
         head.push((name.to_owned(), unit));
     }
-    let time_unit = match head.first() {
-        Some((name, unit)) if name == "time" && matches!(unit.name, "s" | "ms") => *unit,
-        _ => {
-            let text = "the first column must be time[s] or time[ms]";
-            return Err(problem("E0273", file, line, text));
-        }
+    let (axis_name, axis_unit) = head[0].clone();
+    let wrong = match axis {
+        Axis::Time if axis_name == "time" && axis_unit.si == "s" => None,
+        Axis::Time => Some("time[s], time[ms] or time[us]".to_owned()),
+        Axis::Sweep(unit) if axis_unit.si == unit => None,
+        Axis::Sweep(unit) => Some(format!(
+            "the sweep in {unit}, not {axis_name}[{}]",
+            axis_unit.name
+        )),
     };
+    if let Some(wanted) = wrong {
+        let text = format!("the first column must be {wanted}");
+        return Err(problem("E0273", file, line, &text));
+    }
     if head.len() < 2 {
-        let text = "no column besides the time";
+        let text = match axis {
+            Axis::Time => "no column besides the time",
+            Axis::Sweep(_) => "no column besides the sweep",
+        };
         return Err(problem("E0273", file, line, text));
     }
     let mut values: Vec<Vec<f64>> = vec![Vec::new(); head.len()];
@@ -270,9 +305,9 @@ pub fn parse(text: &str, file: &str) -> Result<Measurement, MeasurementError> {
                 }
             }
         }
-        let t = time_unit.to_si(values[0][k]);
+        let t = axis_unit.to_si(values[0][k]);
         if time.last().is_some_and(|&last| t <= last) {
-            let text = format!("time not strictly increasing at row {row_number}");
+            let text = format!("{axis_name} not strictly increasing at row {row_number}");
             return Err(problem("E0260", file, line, &text));
         }
         time.push(t);

@@ -346,6 +346,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Library tests: a measurement file whose first column does not fit the analysis is the error E0273 of
+  `lohuwika-libcheck check` and `lohuwika library-test`. Before, a test with `analysis = "dc"` compared the time in
+  seconds with the swept value and could pass. The first column is the swept value for `dc` (`v[mV]`, `i[A]`), the time
+  for `tran`; `time[us]` is a time column too, also for `.stim`. New in the crate `lohuwika-libformat`:
+  `measurement::parse_axis`, `measurement::Axis` ([library/SPEC.md](library/SPEC.md#14-reference-tests),
+  LoHuWiKa#292). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)
