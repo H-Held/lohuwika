@@ -1,0 +1,353 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_button_push"
+name = "Push button"
+version = "0.1.0"
+category = "switch/button"
+description = """
+Push button with one contact between `a` and `b`. The drive `pressed` (0 to 1) is the travel
+of the key: the contact switches at 0.6 on the way down and at 0.4 on the way back,
+between them it stays as it is. `normally_closed` turns the contact round.
+The feature `bounce` lets the contact toggle 2 * `bounce_count` more times within
+`bounce_time` after each switch; it ends in the new position. A key that goes back during
+the bounce ends it.
+A key that is down at the start switches at time 0.
+Not modelled: travel of the key in time, arcs and wear, capacitance of the contact."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["button", "switch", "contact", "bounce"]
+
+[part.source]
+kind = "estimate"
+title = "Two resistances with a hysteresis; synthetic values of a small push button"
+
+[[pins]]
+name = "a"
+role = "analog"
+description = "Contact"
+
+[[pins]]
+name = "b"
+role = "analog"
+description = "Contact"
+
+[[parameters]]
+name = "r_on"
+type = "real"
+unit = "Ohm"
+default = "20 mOhm"
+min = "0.1 mOhm"
+max = "1 kOhm"
+description = "Resistance of the closed contact"
+
+[[parameters]]
+name = "r_off"
+type = "real"
+unit = "Ohm"
+default = "1 GOhm"
+min = "1 MOhm"
+max = "1 TOhm"
+description = "Resistance of the open contact"
+
+[[parameters]]
+name = "normally_closed"
+type = "boolean"
+default = false
+description = "The contact is closed while the key is up"
+
+[[parameters]]
+name = "bounce_time"
+type = "real"
+unit = "s"
+default = "1 ms"
+min = "1 us"
+max = "100 ms"
+feature = "bounce"
+description = "All bounces end within this time after the contact switches"
+
+[[parameters]]
+name = "bounce_count"
+type = "integer"
+unit = "1"
+default = 3
+min = 1
+max = 50
+feature = "bounce"
+description = "Times the contact opens again after it switched"
+
+[[parameters]]
+name = "seed"
+type = "integer"
+unit = "1"
+default = 1
+min = 1
+max = 2147483646
+feature = "bounce"
+description = "Start of the random times; the same seed gives the same times"
+
+[[drives]]
+name = "pressed"
+unit = "1"
+default = 0
+min = 0
+max = 1
+description = "Travel of the key: 0 up, 1 down"
+
+[[features]]
+name = "bounce"
+description = "The contact toggles 2 * bounce_count more times after each switch"
+default = false
+
+[model]
+kind = "load"
+internal_nodes = ["htime", "hcount", "hseed"]
+
+# Bounce: `toggles` counts the changes still to come. The time to the next one is
+# bounce_time / (2 * bounce_count) * (0.1 + 0.9 * r) with r from a Lehmer generator
+# (16807 * x modulo 2^31 - 1; two steps at each switch), so all of them lie inside of bounce_time. -I(V...) are the
+# parameters of the feature `bounce`, 0 without it.
+[[model.elements]]
+name = "Vtime"
+type = "V"
+nodes = ["htime", "0"]
+params = { dc = "{bounce_time}" }
+feature = "bounce"
+
+[[model.elements]]
+name = "Rtime"
+type = "R"
+nodes = ["htime", "0"]
+params = { r = "1 Ohm" }
+feature = "bounce"
+
+[[model.elements]]
+name = "Vcount"
+type = "V"
+nodes = ["hcount", "0"]
+params = { dc = "{bounce_count}" }
+feature = "bounce"
+
+[[model.elements]]
+name = "Rcount"
+type = "R"
+nodes = ["hcount", "0"]
+params = { r = "1 Ohm" }
+feature = "bounce"
+
+[[model.elements]]
+name = "Vseed"
+type = "V"
+nodes = ["hseed", "0"]
+params = { dc = "{seed}" }
+feature = "bounce"
+
+[[model.elements]]
+name = "Rseed"
+type = "R"
+nodes = ["hseed", "0"]
+params = { r = "1 Ohm" }
+feature = "bounce"
+
+[[model.branches]]
+name = "i_ab"
+nodes = ["a", "b"]
+quantity = "resistance"
+mode = "formula"
+expr = "contact_closed ? r_on : r_off"
+description = "Contact a to b"
+
+[[model.signals]]
+name = "contact_closed"
+expr = "normally_closed ? 1 - moved : moved"
+unit = "1"
+description = "1 while a is connected to b"
+
+[[model.signals]]
+name = "i_contact"
+expr = "I(i_ab)"
+unit = "A"
+description = "Current from a to b"
+
+[[model.signals]]
+name = "v_contact"
+expr = "V(a, b)"
+unit = "V"
+description = "Voltage from a to b"
+
+[[model.signals]]
+name = "p_contact"
+expr = "v_contact * i_contact"
+unit = "W"
+description = "Power lost in the contact"
+
+# State 0 up, 1 down. `moved` is 1 while the contact is in the position of the key that is down.
+[model.state_machine]
+initial = "up"
+
+[[model.state_machine.variables]]
+name = "moved"
+init = 0
+description = "1 while the contact has left its rest position"
+
+[[model.state_machine.variables]]
+name = "n_transitions"
+init = 0
+description = "Changes of the contact since the start"
+
+[[model.state_machine.variables]]
+name = "toggles"
+init = 0
+description = "Bounces still to come"
+
+[[model.state_machine.variables]]
+name = "random"
+init = 0
+description = "State of the random generator"
+
+[[model.state_machine.inputs]]
+name = "key"
+expr = "pressed"
+high = 0.6
+low = 0.4
+
+[[model.state_machine.states]]
+name = "up"
+
+[[model.state_machine.states]]
+name = "down"
+
+[[model.state_machine.transitions]]
+from = "up"
+to = "down"
+when = "key"
+priority = 1
+actions = ["n_transitions = n_transitions + (moved != 1)", "moved = 1", "toggles = -2 * I(Vcount)", "random = random > 0 ? random : -I(Vseed)", "random = 16807 * random - 2147483647 * floor(16807 * random / 2147483647)", "random = 16807 * random - 2147483647 * floor(16807 * random / 2147483647)"]
+
+[[model.state_machine.transitions]]
+from = "down"
+to = "up"
+when = "!key"
+priority = 1
+actions = ["n_transitions = n_transitions + (moved != 0)", "moved = 0", "toggles = -2 * I(Vcount)", "random = random > 0 ? random : -I(Vseed)", "random = 16807 * random - 2147483647 * floor(16807 * random / 2147483647)", "random = 16807 * random - 2147483647 * floor(16807 * random / 2147483647)"]
+
+[[model.state_machine.transitions]]
+from = "up"
+to = "up"
+after = "{-I(Vtime) / max(-2 * I(Vcount), 1) * (0.1 + 0.9 * random / 2147483647)}"
+when = "toggles > 0"
+actions = ["n_transitions = n_transitions + 1", "moved = 1 - moved", "toggles = toggles - 1", "random = 16807 * random - 2147483647 * floor(16807 * random / 2147483647)"]
+
+[[model.state_machine.transitions]]
+from = "down"
+to = "down"
+after = "{-I(Vtime) / max(-2 * I(Vcount), 1) * (0.1 + 0.9 * random / 2147483647)}"
+when = "toggles > 0"
+actions = ["n_transitions = n_transitions + 1", "moved = 1 - moved", "toggles = toggles - 1", "random = 16807 * random - 2147483647 * floor(16807 * random / 2147483647)"]
+
+[[tests]]
+name = "press_and_release"
+description = "1 V / 1.02 Ohm while the key is down"
+analysis = "tran"
+stop = "8 ms"
+step = "0.1 ms"
+stim = { pressed = "steps 0:0 1m:1 5m:0" }
+
+[[tests.elements]]
+name = "Rload"
+type = "R"
+nodes = ["b", "0"]
+params = { r = "1 Ohm" }
+
+[[tests.stimulus]]
+name = "va"
+nodes = ["a", "0"]
+source = "voltage"
+waveform = "dc"
+value = "1 V"
+
+[[tests.expect]]
+probe = "V(b, 0)"
+value = 0
+at = "0.9 ms"
+abs_tol = "1 uV"
+
+[[tests.expect]]
+probe = "V(b, 0)"
+value = "0.98039 V"
+at = "3 ms"
+rel_tol = 0.001
+
+[[tests.expect]]
+probe = "V(b, 0)"
+value = 0
+at = "6 ms"
+abs_tol = "1 uV"
+
+[[tests]]
+name = "normally_closed"
+description = "Closed while the key is up"
+analysis = "tran"
+stop = "8 ms"
+step = "0.1 ms"
+params = { normally_closed = true }
+stim = { pressed = "steps 0:0 1m:1 5m:0" }
+
+[[tests.elements]]
+name = "Rload"
+type = "R"
+nodes = ["b", "0"]
+params = { r = "1 Ohm" }
+
+[[tests.stimulus]]
+name = "va"
+nodes = ["a", "0"]
+source = "voltage"
+waveform = "dc"
+value = "1 V"
+
+[[tests.expect]]
+probe = "V(b, 0)"
+value = "0.98039 V"
+at = "0.9 ms"
+rel_tol = 0.001
+
+[[tests.expect]]
+probe = "V(b, 0)"
+value = 0
+at = "3 ms"
+abs_tol = "1 uV"
+
+[[tests.expect]]
+probe = "V(b, 0)"
+value = "0.98039 V"
+at = "6 ms"
+rel_tol = 0.001
+
+[[tests]]
+name = "half_way"
+description = "0.5 is between the two thresholds: the contact stays open"
+analysis = "tran"
+stop = "8 ms"
+step = "0.1 ms"
+stim = { pressed = "ramp 0 0.5 1m 5m" }
+
+[[tests.elements]]
+name = "Rload"
+type = "R"
+nodes = ["b", "0"]
+params = { r = "1 Ohm" }
+
+[[tests.stimulus]]
+name = "va"
+nodes = ["a", "0"]
+source = "voltage"
+waveform = "dc"
+value = "1 V"
+
+[[tests.expect]]
+probe = "V(b, 0)"
+min = "-1 uV"
+max = "1 uV"

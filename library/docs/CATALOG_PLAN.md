@@ -56,7 +56,9 @@ synthetic, in [profiles/](../profiles/): `day_irradiance` (W/m2, 24 h), `gusty_w
 | `generic_motor_stepper` (exists) | two-phase hybrid stepper | step angle, phase R/L, holding torque | |
 | `generic_motor_pmsm` | synchronous motor (permanent magnet), dq model | Ld, Lq, flux, poles | saturation |
 | `generic_motor_induction` | asynchronous motor, dq model; steady-state equivalent circuit for fast runs | rated power, voltage, frequency, slip, Rs, Rr, Lm | thermal |
-| `generic_solenoid`, `generic_relay_coil` | coil with plunger force, release time | R, L, pull-in/drop-out voltage | |
+| `generic_relay` (exists) | coil with pull-in and drop-out current, changeover contact, operate and release time | R, L, pull-in/drop-out voltage, times, contact resistance | bounce |
+| `generic_button_push` (exists) | contact with hysteresis, driven by the travel of the key | contact resistance, normally closed | bounce |
+| `generic_solenoid` | coil with plunger force, release time | R, L, pull-in/drop-out voltage | |
 | `generic_heater_resistive` | resistance with temperature coefficient and thermal mass | power, TCR | thermal |
 | `generic_load_custom` (exists) | fixed value, curve, formula or state machine | | |
 
