@@ -38,7 +38,7 @@ use it.
 | `--probe <node>` | node of the receiver port; `meas` or `v(meas)` |
 | `--detector <list>` | comma list of `peak`, `qp`, `avg`; default: all |
 | `--limit <name\|file>` | `cispr32-a`, `cispr32-b`, `cispr25-5` or a [file](#limit-files) |
-| `--period <s>` | the last period of the run repeats without end, 33.3 ns to 50 ms |
+| `--period <s>` | the last period of the run repeats without end, 33.4 ns to 50 ms |
 | `--json <file>` | [result as JSON](#json), also a [check source](report.md#check-sources) of the PDF report |
 | `--png <file>` | image: levels thin, limits thick, one colour per detector |
 
@@ -126,7 +126,7 @@ The values come from secondary sources. Check them against the edition you need.
 | E1350 | `error E1350: run length <t> s too short for RBW 9 kHz; need at least 0.00045 s` | 1 |
 | E1351 | `error E1351: node '<n>' not in result '<file>'` | 1 |
 | E1352 | `error E1352: unknown limit '<name>'; use cispr32-a, cispr32-b, cispr25-5 or a file` | 2 |
-| E1353 | `error E1353: period <t> s is longer than the run of <t> s`, or `... must be between 3.33e-8 s and 0.05 s` | 1 |
+| E1353 | `error E1353: period <t> s is longer than the run of <t> s`, or `... must be between 3.34e-8 s and 0.05 s` | 1 |
 | E1354 | `error E1354: invalid limit file '<file>':<line>: <reason>` | 2 |
 | E1355 | `error E1355: '<file>' is not a result of 'lohuwika run': <reason>` | 1 |
 

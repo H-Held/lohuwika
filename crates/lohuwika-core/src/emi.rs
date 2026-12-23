@@ -35,6 +35,8 @@ pub const QUASI_PEAK_LENGTH: f64 = 1.0;
 /// Longest period, s; the memory of the transform grows with it.
 pub const LONGEST_PERIOD: f64 = 0.05;
 
+/// Shortest period named in E1353, s: 1 / 30 MHz, rounded up, so that it is accepted.
+const SHORTEST_PERIOD: f64 = 3.34e-8;
 /// Distance of the tuned frequencies, Hz: a line between two of them reads 0.3 dB less at most.
 const TUNING: f64 = 2e3;
 /// Lines further from the tuned frequency are left out: the filter is 119 dB down there.
@@ -129,8 +131,7 @@ impl fmt::Display for EmiError {
             ),
             Self::Period(p) => write!(
                 f,
-                "period {p} s must be between {:.2e} s and {LONGEST_PERIOD} s",
-                1.0 / BAND.1
+                "period {p} s must be between {SHORTEST_PERIOD:e} s and {LONGEST_PERIOD} s"
             ),
             Self::PeriodLongerThanRun { period, run } => {
                 let run = short(*run);
@@ -613,10 +614,11 @@ mod tests {
             text(Some(1e-3)),
             "E1353: period 0.001 s is longer than the run of 0.00001 s"
         );
+        // TC-272-1: 1 / 30 MHz = 3.3333e-8 s, so 3.33e-8 s is refused itself; the text names 3.34e-8 s.
         for (period, shown) in [(1e-9, "0.000000001"), (0.1, "0.1")] {
             assert_eq!(
                 text(Some(period)),
-                format!("E1353: period {shown} s must be between 3.33e-8 s and 0.05 s")
+                format!("E1353: period {shown} s must be between 3.34e-8 s and 0.05 s")
             );
         }
         assert!(measure(&[], &Setup::default()).is_err());
