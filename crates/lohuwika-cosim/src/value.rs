@@ -338,8 +338,9 @@ mod tests {
         assert_eq!(from_cbor(&hex("f93c00")), Ok(Value::Float(1.0)));
         assert_eq!(from_cbor(&hex("fa47c35000")), Ok(Value::Float(100_000.0)));
         assert_eq!(from_cbor(&hex("f97c00")), Ok(Value::Float(f64::INFINITY)));
-        // -1, byte string, null: decoded, but no type of the data model.
-        assert_eq!(from_cbor(&hex("20")), Ok(Value::Other));
+        // TC-282-1: -1 (RFC: 20) is an integer form of a float (DRAFT section 4).
+        assert_eq!(from_cbor(&hex("20")), Ok(Value::Float(-1.0)));
+        // Byte string, null: decoded, but no type of the data model.
         assert_eq!(from_cbor(&hex("4401020304")), Ok(Value::Other));
         assert_eq!(from_cbor(&hex("f6")), Ok(Value::Other));
     }
@@ -379,7 +380,8 @@ mod tests {
         let Ok(v) = v else { panic!("{v:?}") };
         assert_eq!(v.get("a"), Some(&Value::Uint(1)));
         assert_eq!(v.get("b"), Some(&Value::Float(1.5)));
-        assert_eq!(v.get("c"), Some(&Value::Other));
+        // TC-282-2: an integer form of a float (DRAFT section 4).
+        assert_eq!(v.get("c"), Some(&Value::Float(-1.0)));
         assert_eq!(v.get("d"), Some(&Value::Other));
         assert_eq!(
             v.get("e"),

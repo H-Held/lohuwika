@@ -49,3 +49,5 @@ Both still find a wrong decoder: `Other`, another number or a `Uint` fails them.
   string, null) are checked in `tests/negative_integers.rs`.
 - Not run with lohuwika-emu. Its decoder is in another repository and was not checked for the same fault.
 - Medium and slow tests, Windows and macOS were not run by the ticket agent.
+
+TC-282-1 and TC-282-2 are done, see docs/TEST_CHANGES.md.
