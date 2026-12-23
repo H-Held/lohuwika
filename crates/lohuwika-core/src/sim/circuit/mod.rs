@@ -37,6 +37,7 @@ mod machine;
 mod monitor;
 pub mod pack;
 mod pin_current;
+mod pulses;
 pub mod ratings;
 pub mod settings;
 mod spill;

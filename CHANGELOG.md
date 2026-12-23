@@ -385,6 +385,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika import asc`: nets like `vol_p` or `poly_in` in `E` and `G` lines are no keywords; before, the second
   net could change (`1p8` to `1.8p`) or the gain `4k7` stayed. A state machine with a variable `state` gives E0209 once
   ([docs/api/import-asc.md](docs/api/import-asc.md), LoHuWiKa#280). (Z)
+- Power monitor with SPI: clocks and CS from `SIN` and B sources are read right whatever the largest step; before,
+  pulses inside of one step were lost and the answer was wrong without a notice. New notice
+  `SPI pulses can be missed` for sources that are too fast to follow
+  ([docs/api/power-monitor.md](docs/api/power-monitor.md#pulses-inside-of-a-step), LoHuWiKa#279). (Z)
 - `lohuwika import asc`: no default model `D`, `NPN`, ... when an included file defines it (the default won, wrong
   results without a warning), and a warning for an included file that cannot be read; names like `3p3` in `V(3p3)` stay;
   text after `;` is a comment; `4K7` also in `TEXT` elements, parameters of `X`, `.model` and `.subckt`
