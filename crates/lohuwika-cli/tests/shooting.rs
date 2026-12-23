@@ -573,3 +573,80 @@ fn the_page_explains_the_codes() {
         assert!(help.contains(option) && doc.contains(option), "{option}");
     }
 }
+
+/// First column whose row at t = 0 is not the row one period later, and its two values.
+fn first_row_differs(t: &Table, period: f64) -> Option<(String, f64, f64)> {
+    t.names[1..].iter().find_map(|name| {
+        let (a, b) = (t.col(name)[0], t.at(name, period));
+        // The accuracy of the run (reltol, abstol).
+        ((a - b).abs() > 1e-6 + 1e-3 * b.abs()).then(|| (name.clone(), a, b))
+    })
+}
+
+/// LoHuWiKa#299: the current of a source is no state, it was the one of the iteration before.
+#[test]
+fn shoot299_c01_first_row_is_the_row_one_period_later() {
+    let pwm = format!(
+        "{}/tests/data/steady/pwm_rc.cir",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let (_, _, t) = split(&cli(&["run", &pwm, "--shoot", "5e-5"]));
+    assert!(t.names.contains(&"i(vp)".to_owned()), "{:?}", t.names);
+    assert_eq!(first_row_differs(&t, 5e-5), None);
+    // Nodes without a capacitance, and currents into the pins of a part.
+    let mut s = Scratch::new();
+    let path = s.write(
+        "part.cir",
+        "part\nV1 in 0 sin(1 1 1k 0 0 50)\nR1 in m 100\nR3 m a 100\nX1 a k generic_led\n\
+         C1 a 0 1u\nR2 k 0 10\n.tran 5u 2m uic\n.end\n",
+    );
+    let library = format!("{}/../../library", env!("CARGO_MANIFEST_DIR"));
+    let save = "v(m),v(a),v(k),i(v1),i(x1.a)";
+    let args = ["--shoot", "1m", "--library", &library, "--save", save];
+    let r = cli(&[&["run", path.as_str()][..], &args].concat());
+    let (_, _, t) = split(&r);
+    assert_eq!(t.names.len(), 6, "{:?}", t.names);
+    assert_eq!(first_row_differs(&t, 1e-3), None);
+}
+
+/// Negative: the old value of the ticket is found.
+#[test]
+fn shoot299_c02_the_old_current_is_rejected() {
+    let pwm = format!(
+        "{}/tests/data/steady/pwm_rc.cir",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let (_, _, mut t) = split(&cli(&["run", &pwm, "--shoot", "5e-5"]));
+    let current = t.cols.get_mut("i(vp)").expect("column");
+    current[0] = 1.86e-4;
+    let (name, old, _) = first_row_differs(&t, 5e-5).expect("difference");
+    assert_eq!((name.as_str(), old), ("i(vp)", 1.86e-4));
+}
+
+/// LoHuWiKa#299, found by LoHuWiKa#298: a node without a capacitance had a wrong voltage in the first
+/// row, so a `.check` failed and `--ratings strict` found a violation that is none.
+#[test]
+fn shoot299_checks_and_ratings_see_the_right_first_row() {
+    let of = |least: &str, vmax: &str| {
+        let body = format!(
+            "V1 a 0 pulse(0 5 0 1u 1u 50u 100u)\nR1 a b 1k\nC1 b 0 10u\nR2 b m 10k vmax={vmax}\n\
+             R3 m 0 10k\n.tran 1u 200u\n.meas tran least min v(m)\n.check least min={least}"
+        );
+        run_text(&body, &["--shoot", "100u", "--ratings", "strict"])
+    };
+    let r = of("1.2", "1.3");
+    let (_, _, t) = split(&r);
+    assert_eq!(first_row_differs(&t, 1e-4), None);
+    let first = |name: &str| t.col(name)[0];
+    assert!((first("v(m)") - 1.2112).abs() < 1e-4, "{}", first("v(m)"));
+    assert!((first("v(m)") - 0.5 * first("v(b)")).abs() < 1e-6);
+    assert!(r.err.contains("ratings: no violations"), "{}", r.err);
+    // Negative: what is too much in every row is still found.
+    let r = of("1.3", "1.3");
+    assert_eq!(r.code, 3, "{}", r.err);
+    assert!(!r.err.contains("E1090"), "{}", r.err);
+    let r = of("1.2", "1.2");
+    assert_eq!(r.code, 3, "{}", r.err);
+    let end = "error E1090: 1 rating violations\n";
+    assert!(r.err.ends_with(end), "{}", r.err);
+}

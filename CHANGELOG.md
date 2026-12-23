@@ -390,6 +390,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run --shoot`: every column of the first row belongs to the steady state now. Currents of voltage sources,
+  nodes without a capacitance and part signals had values of an earlier iteration there, so `.check` and
+  `--ratings strict` could fail wrongly. All later rows keep their bits (LoHuWiKa#299). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)

@@ -33,6 +33,8 @@ Before the header is one comment line:
 time,v(vin),v(drive),...
 ```
 
+- The first row has the states found. Its other columns (nodes without a capacitance, source currents, pin
+  currents) are those at the end of the period (LoHuWiKa#299).
 - `lohuwika emi` and `lohuwika layout loops --sim` skip this line. Other programs: skip lines that start with
   `#` (`comment="#"` in pandas).
 - `.meas`, `.check`, `.fft`, `--save`, `--window` and the reports work as in every run. `.meas` from t = 0 sees
