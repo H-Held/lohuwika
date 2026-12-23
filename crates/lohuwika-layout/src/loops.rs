@@ -302,18 +302,21 @@ pub(crate) fn both_sides<S>(pads: &[(S, Place<'_>)]) -> bool {
 pub(crate) struct Simulation {
     file: String,
     names: Vec<String>,
-    rows: Vec<Vec<f64>>,
+    /// Number of the line and its values.
+    rows: Vec<(usize, Vec<f64>)>,
+}
+
+fn bad_result(file: &str, why: &str) -> LayoutError {
+    LayoutError::input(
+        "E0712",
+        format!("cannot read simulation result '{file}': {why}"),
+    )
 }
 
 impl Simulation {
     pub(crate) fn read(path: &Path) -> Result<Self, LayoutError> {
         let file = path.display().to_string();
-        let bad = |why: String| {
-            LayoutError::input(
-                "E0712",
-                format!("cannot read simulation result '{file}': {why}"),
-            )
-        };
+        let bad = |why: String| bad_result(&file, &why);
         let text = std::fs::read_to_string(path).map_err(|e| bad(e.to_string()))?;
         let mut lines = text
             .lines()
@@ -328,33 +331,55 @@ impl Simulation {
         for (k, l) in lines {
             let row: Result<Vec<f64>, _> = l.split(',').map(|v| v.trim().parse()).collect();
             match row {
-                Ok(r) if r.len() == names.len() => rows.push(r),
+                Ok(r) if r.len() == names.len() => rows.push((k + 1, r)),
                 _ => return Err(bad(format!("line {} is no row of numbers", k + 1))),
             }
         }
         Ok(Self { file, names, rows })
     }
 
-    /// Largest slope of `signal`, A/ns.
+    /// Largest slope of `signal`, A/ns. E0712 when the file has none: a value that is not finite, or no
+    /// two rows with a time between them (LoHuWiKa#307).
     pub(crate) fn slope(&self, signal: &str) -> Result<f64, LayoutError> {
         let same = |n: &String| n.eq_ignore_ascii_case(signal);
         let Some(k) = self.names.iter().position(same) else {
             let text = format!("signal '{signal}' not in '{}'", self.file);
             return Err(LayoutError::input("E0711", text));
         };
-        let mut steepest = 0.0_f64;
+        let name = &self.names[k];
+        for (line, r) in &self.rows {
+            for c in [0, k] {
+                if !r[c].is_finite() {
+                    let why = format!(
+                        "line {line}, column '{}': {} is no finite number",
+                        self.names[c], r[c]
+                    );
+                    return Err(bad_result(&self.file, &why));
+                }
+            }
+        }
+        let mut steepest: Option<f64> = None;
         let mut from = 0;
-        for r in &self.rows {
-            let time = r[0] - self.rows[from][0];
+        for (_, r) in &self.rows {
+            let first = &self.rows[from].1;
+            let time = r[0] - first[0];
             if time >= SHORTEST {
-                steepest = steepest.max(((r[k] - self.rows[from][k]) / time).abs());
+                let slope = ((r[k] - first[k]) / time).abs();
+                steepest = Some(steepest.map_or(slope, |s| s.max(slope)));
                 from += 1;
-                while self.rows[from][0] < r[0] {
+                while self.rows[from].1[0] < r[0] {
                     from += 1;
                 }
             }
         }
-        Ok(steepest * 1e-9)
+        let why = match steepest {
+            Some(s) if s.is_finite() => return Ok(s * 1e-9),
+            Some(_) => format!("column '{name}': the slope is too large for a number"),
+            None => {
+                format!("column '{name}' has no slope: it needs two rows at least 1 ps apart")
+            }
+        };
+        Err(bad_result(&self.file, &why))
     }
 }
 

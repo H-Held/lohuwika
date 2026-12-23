@@ -311,6 +311,24 @@ fn gap_field(info: &InductorInfo, frame: &Frame<'_>, axis: usize) -> Vec<Source>
     closed(&corners, current, gap * STRIP_RADIUS).collect()
 }
 
+/// Keys without which [`gap_field`] leaves out the field of an air gap that the part has. A width of 0
+/// is no gap.
+fn missing_gap_data(info: &InductorInfo) -> Vec<&'static str> {
+    let place = info.gap_position.as_deref();
+    let width = info.gap_width_mm;
+    // Turns on the board have no core; `none` says that there is no gap.
+    let gap = place.is_some() || width.is_some();
+    if info.spiral.is_some() || !gap || place == Some("none") || width.is_some_and(|w| w <= 0.0) {
+        return Vec::new();
+    }
+    let keys = [
+        ("gap_position", place.is_none()),
+        ("gap_width_mm", width.is_none()),
+        ("l_vs_current", info.l_vs_current.is_empty()),
+    ];
+    keys.iter().filter(|k| k.1).map(|k| k.0).collect()
+}
+
 /// All sources of an inductor for 1 A.
 fn sources(info: &InductorInfo, frame: &Frame<'_>) -> Vec<Source> {
     if let Some(s) = &info.spiral {
@@ -782,6 +800,13 @@ pub fn run(
             (_, _, Some((ripple, f))) => Some(PI * f * ripple),
             _ => None,
         };
+        let missing = missing_gap_data(&info);
+        if !missing.is_empty() {
+            warnings.push(format!(
+                "{name}: the part has an air gap but no {}; the field of the gap is left out",
+                missing.join(" and no ")
+            ));
+        }
         let sources = sources(&info, &frame);
         if sources.is_empty() {
             let text = "the part has no stray_dipole; no induced voltage";
