@@ -32,4 +32,5 @@ unwrap_used = "warn"
 [profile.release]
 debug = 1
 codegen-units = 1
-lto = "fat"
+# Fat LTO gave no speed and made the build of every test program slow (LoHuWiKa#253).
+lto = "off"
