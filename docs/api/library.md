@@ -57,11 +57,22 @@ One line per test on standard output, then a summary.
 | `<file>:<line>:<col>: error[E0206]: ...` | expectation not met; the line points to it |
 | `<file>:<line>:<col>: error[...]: ...` | part broken, the other parts still run |
 | `SKIP <part> state machine needs LoHuWiKa#229` | parts with a state machine are not simulated yet |
-| `SKIP <part> model kind 'noise_source' needs LoHuWiKa#230` | noise sources are not simulated yet |
 | `NONE <part> has no reference test` | nothing to run |
 
 Exit code: 0 no failure, 1 a failure or a library that cannot be loaded, 2
 invalid command line. A pin without a connection gets 1 TOhm to ground.
+
+## Noise sources
+
+Parts with `kind = "noise_source"` ([SPEC section 12](../../library/SPEC.md#12-noise-and-interference-sources),
+LoHuWiKa#230). The series of `white`, `pink` and `burst` is made before the run from `seed` and the parameters:
+
+- Same seed, same bits on every system. A longer `.tran` only continues the series.
+- Two instances of one part give the same series. For independent noise use parts with different seeds.
+- `--mc` and `.step` do not change the series.
+- The solver stops at every point: 4 per period of `bandwidth`, 8 per period of `f_max`. At most 1000000 points
+  up to the stop time, else E0211.
+- An operating point uses the value at time 0.
 
 ## Operational amplifier
 
@@ -112,10 +123,11 @@ Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
 | E0205 | Model uses an element type, node or probe that does not exist | `type = "Q9"` | `type = "Q"` |
 | E0206 | Reference test: result outside of the tolerance, or no result | - | Fix the model, or the value if its source says so |
 | E0207 | No `library.toml` in the folder, or the library has errors | `--library library/parts` | `--library library` |
-| E0208 | Part with a state machine (LoHuWiKa#229) or model kind `noise_source` (LoHuWiKa#230) | `X1 ... generic_fan_4pin` | B source or resistor as a load |
+| E0208 | Part with a state machine (LoHuWiKa#229) | `X1 ... generic_fan_4pin` | B source or resistor as a load |
 | E0209 | Valid model that the engine does not simulate, for example an element value that depends on `V()` | `r = "{1 + V(a, b)}"` | B source with the same law |
 | E0210 | Parameter value is no number or no allowed word, or given twice | `r=1k r=2k` | `r=1k` |
 | E0211 | Engine rejects the value of an element, for example a negative resistance | `r = "{0 - 5}"` | `r = "{5}"` |
+| E0232 | Noise source of type `white`, `pink` or `burst` without `seed`: the run could not be repeated | `type = "white"` alone | `type = "white"` and `seed = 1` |
 
 ## Limits
 

@@ -738,12 +738,23 @@ shape = "full_wave"
 Waveforms start at time 0 at phase 0: `sine` at the offset, rising; `triangle`
 at the offset, rising, reaching `offset + amplitude` after a quarter period;
 `sawtooth` rising from `offset - amplitude`; `full_wave` and `half_wave` are
-rectified sines between `offset` and `offset + amplitude`. `phase` (rad)
-shifts the start. Burst noise switches between 0 and `amplitude`.
+rectified sines between `offset` and `offset + amplitude`; `frequency` is the
+one of the sine. `phase` (rad) shifts the start. A sawtooth falls in the last
+0.1 % of its period. Burst noise starts at 0 and switches between 0 and
+`amplitude`; both times are exponentially distributed, `duration` counts at
+half of the height and must be shorter than `1 / rate`. Default of `rise_time`:
+1 % of `duration`, at most 1 us.
+
+The power of pink noise falls with 1/f between `f_min` and `f_max` and is half
+of that at these two frequencies. White noise ends at `bandwidth` within about
+10 %. For `esd`, `rise_time` is the time from 10 % to 90 %, `decay_time` the
+time constant of the tail; it must be longer than `rise_time`. `interval` is
+required for `count` above 1 and not shorter than `decay_time`.
 
 All required keys of the chosen type are [E0005] when missing; keys of other
 types are [E0004]. `seed` is an integer; the same seed gives the same
-waveform. Values may be expressions of parameters.
+waveform, also in two instances of one part. The engine needs a `seed` for
+`white`, `pink` and `burst` (E0232). Values may be expressions of parameters.
 
 Noise sources are parts like any other: they have pins, parameters and
 tests, and can be placed in a circuit, or used inside a subcircuit as an

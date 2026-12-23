@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Noise sources of parts (`kind = "noise_source"`: white, pink, burst, ripple, esd) run in the engine and in
+  `lohuwika library-test`; the same `seed` gives the same series. New error E0232, module
+  `lohuwika_core::noise` ([docs/api/library.md](docs/api/library.md#noise-sources), LoHuWiKa#230). (Y)
 - `lohuwika-core`: `Plans`, `Settings::plans`, `Circuit::set_value`; `lohuwika-spice`: `changed_values`,
   `Simulation::set_values` (LoHuWiKa#198). (Y)
 - `lohuwika run --record on-fail` and `--record pre-post=<x>,<y>` with `.step`, `--mc`, `--wc`: only the rows
