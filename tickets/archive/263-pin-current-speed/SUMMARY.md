@@ -1,8 +1,8 @@
-# 263 - Progress
+# 263 - Summary
 
 - Result: currents of pins with many diodes or transistors are 1.8 to 3.2 times as fast, all results the same bytes.
   **The time goal of C1 is not reached**, see below.
-- State: done, waits for the full run and the merge
+- Merged into: `dev`
 - Version impact: Z
 
 ## Measured
@@ -24,6 +24,7 @@ Median of 5 runs, whole program, release build without LTO, about 20 000 steps, 
 
 ## Tests
 
+- 2485 passed 0 failed 16 ignored (batch of 264 262 263 034 086)
 - `junctions_are_found_by_their_device`, `limited_exp_slope_keeps_the_bits`; five circuits before and after byte for byte.
 
 ## Test changes

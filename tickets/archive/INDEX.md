@@ -195,3 +195,4 @@
 | 261 | Nested `round`, `asin`, `acos`, `atan2` in part files take exponential time | done | 2026-12-23 | dev | [SUMMARY](261-nested-functions-time/SUMMARY.md) |
 | 264 | Cleanup after 018 to 261 (19 tickets) | done | 2026-12-23 | dev | [SUMMARY](264-cleanup/SUMMARY.md) |
 | 262 | `.dc` with a parameter: bound of a `.check` and equal names | done | 2026-12-23 | dev | [SUMMARY](262-dc-sweep-check-bounds/SUMMARY.md) |
+| 263 | Currents of pins are slow with many diodes | done | 2026-12-23 | dev | [SUMMARY](263-pin-current-speed/SUMMARY.md) |
