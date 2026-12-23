@@ -1,17 +1,13 @@
-# 237 - Progress
+# 237 - Summary
 
-Updated: 2026-12-23 06:45 UTC
+- Result: library part `generic_wind_turbine`: rotor, gear, generator, features `rectifier` and `power_limit`.
+  Docs: [wind-turbine.md](../../../docs/parts/wind-turbine.md).
+- Merged into: dev
+- Version impact: Y
+- Last complete progress: `tickets/237-wind-turbine/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
-## State
-
-Done: part, tests, docs. Library part `generic_wind_turbine`. Docs: [wind-turbine.md](../../docs/parts/wind-turbine.md).
-Not committed.
-
-## Next step
-
-Review, full test run, merge.
-
-## Decisions and assumptions
+## Decisions
 
 | When | What | Why |
 |---|---|---|
@@ -27,10 +23,6 @@ Review, full test run, merge.
 | 2026-12-23 | kind `subcircuit` without a state machine | no threshold needs an exact time; a state machine would force the general solver |
 | 2026-12-23 | tests in `tests/wind.rs`, data in `tests/data/wind/`, not in `sources.rs` and `data/sources/` | 016 and 236 use those; no merge conflicts |
 
-## Rejected approaches
-
-- Operating point as start: it is the steady state or, with a curve that is 0 at low speed, one of several states.
-
 ## Tests
 
 | Command | Result (summary line) |
@@ -42,13 +34,13 @@ Review, full test run, merge.
 | `cargo test --release -p lohuwika-cli` for `library_parts`, `loads`, `stimulus`, `part_limits`, `state_machines`, `test_pairs`, `docs_commands`, `site`, `package`, `differential` | 173 passed; 0 failed; 2 ignored |
 | `cargo test --release -p lohuwika-libcheck -p lohuwika-libformat` | 320 passed; 0 failed; 2 ignored |
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check` | clean |
-| full local run after the merge of `dev` | not yet |
+| full local run after the merge of `dev` | 3098 passed 0 failed 17 ignored (batch of 233 237 288 101) |
 
 ## Test changes
 
 None.
 
-## Open problems
+## Not verified, open points
 
 - With the values of the ticket the friction takes more power than the load: 136 W of 160 W at 8 m/s and 50 Ohm. `friction`
   0.01 is kept because R17 names it.
