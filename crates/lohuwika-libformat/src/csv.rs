@@ -43,6 +43,9 @@ pub struct CsvCache {
     pub tables: BTreeMap<String, Rc<CsvTable>>,
     /// `display#column` keys of columns already reported as not increasing.
     pub increasing_reported: BTreeSet<String>,
+    /// Full path of each well-formed file without `# Source: <text>`, and the line to name: the
+    /// line with the empty text, else 1. `check_source` takes the entry out (LoHuWiKa#288).
+    pub without_source: BTreeMap<String, usize>,
 }
 
 struct Cell {
@@ -93,6 +96,35 @@ pub fn load_csv(path: &str, display: &str, diags: &mut Diagnostics) -> Rc<CsvTab
     let table = Rc::new(parse_csv(path, display, diags));
     diags.csv.tables.insert(path.to_string(), Rc::clone(&table));
     table
+}
+
+/// `None`: a comment line of `body` names the source of the data. Else the line of the message.
+fn no_source(body: &str) -> Option<usize> {
+    let mut empty = None;
+    for (k, line) in body.split('\n').enumerate() {
+        let comment = trim(line).strip_prefix('#').map(trim);
+        if let Some(source) = comment.and_then(|c| c.strip_prefix("Source:")) {
+            if !trim(source).is_empty() {
+                return None;
+            }
+            empty = empty.or(Some(k + 1));
+        }
+    }
+    Some(empty.unwrap_or(1))
+}
+
+/// Reports W0096 once per file that [`load_csv`] has read and that does not name the source of
+/// its data (LoHuWiKa#288).
+pub(crate) fn check_source(path: &str, display: &str, diags: &mut Diagnostics) {
+    if let Some(line) = diags.csv.without_source.remove(path) {
+        diags.report(
+            "W0096",
+            Loc::new(display, line, 1),
+            "curve file does not name the source of its data",
+            "add a comment line `# Source: <text>`, e.g. `# Source: author estimate`",
+            1,
+        );
+    }
 }
 
 fn parse_csv(path: &str, display: &str, diags: &mut Diagnostics) -> CsvTable {
@@ -251,6 +283,9 @@ fn parse_csv(path: &str, display: &str, diags: &mut Diagnostics) -> CsvTable {
         return t;
     }
     t.ok = true;
+    if let Some(line) = no_source(body) {
+        diags.csv.without_source.insert(path.to_string(), line);
+    }
     check_increasing(&t, 0, display, diags);
     t
 }

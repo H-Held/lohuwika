@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: CC-BY-4.0
-# Example current-voltage curve for generic_load_custom (illustration only).
+# Example current-voltage curve for generic_load_custom.
+# Source: author estimate, illustration only.
 voltage,current
 V,A
 0,0

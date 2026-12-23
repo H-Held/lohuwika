@@ -316,6 +316,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0093 | `library/valid/curves_interpolation` | `library/invalid/E0093_column_missing` |
 | E0094 | `library/valid/curves_interpolation` | `library/invalid/E0094_unknown_curve` |
 | E0095 | `library/valid/curves_interpolation` | `library/invalid/E0095_path_outside` |
+| W0096 | `libcheck/curve_source::c2_a_file_with_its_source_has_no_warning` | `libcheck/curve_source::c1_a_missing_source_is_a_warning` `libcheck/curve_source::c1_an_empty_source_is_a_warning_at_its_line` |
 | E0100 | `library/valid/state_machine_full` | `library/invalid/E0100_peak_state` `library/invalid/E0100_unknown_state` |
 | E0101 | `library/valid/state_machine_full` | `library/invalid/E0101_unreachable_state` |
 | W0102 | `library/valid/state_machine_full` | `library/invalid/W0102_state_without_way_out` |
