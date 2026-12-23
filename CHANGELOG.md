@@ -243,6 +243,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Result cache: the size limit and `lohuwika cache clear` delete only files the cache made; before, they
+  deleted every `*.bin` and `*.tmp` in a folder set with `cache_dir`. A cache folder inside of a library
+  folder works, `cache: stored` only when the entry is still there, no panic on a damaged time in a
+  `--reuse` file (LoHuWiKa#257). (Z)
 - `lohuwika run`: a hit of `--cache` or `--reuse` with `--save` unpacks only the saved columns,
   and blocks are checked and unpacked on several threads: about 10 times as fast for one of 100
   signals, before slower than a new run. New in the crate: `Packer::unpack_columns`,
