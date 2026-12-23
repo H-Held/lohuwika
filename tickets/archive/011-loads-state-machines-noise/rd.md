@@ -1,10 +1,10 @@
 # 011 - Loads and curves in the engine
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (nonlinear loads in Newton, curves)
 - Task: LIB-02
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/011-loads-state-machines-noise
 - Merge into: dev
@@ -21,12 +21,12 @@ State machines: 229. Noise sources: 230.
 
 ## Requirements
 
-- R1: Load branches ([SPEC.md](../../library/SPEC.md) section 10): `quantity`
+- R1: Load branches ([SPEC.md](../../../library/SPEC.md) section 10): `quantity`
   `current`, `resistance`, `power`; `mode` `fixed`, `curve`, `formula`
   (`state_machine`: 229). Current flows from the first node into the load.
 - R2: `quantity = "power"`: `I = P / V` above `v_min`, resistor `v_min^2 / P`
   below (default `v_min` 0.5 V). Newton converges from a 0 V start.
-- R6: Curves from CSV ([SPEC.md](../../library/SPEC.md) section 13) with the
+- R6: Curves from CSV ([SPEC.md](../../../library/SPEC.md) section 13) with the
   declared interpolation.
 - R7: `lohuwika library-test` runs the reference tests of all `load` parts
   without a state machine; their `SKIP` lines and E0208 of LoHuWiKa#010 are

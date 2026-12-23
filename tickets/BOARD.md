@@ -5,7 +5,6 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 011 | [Loads and curves in the engine](011-loads-state-machines-noise/rd.md) | in-progress | hard | dennisclaude1 | dev | none (010 done) |
 | 012 | [Stimulus modes for driving quantities and measurement files](012-stimulus-modes-measurements/rd.md) | blocked | hard | - | dev | 229 |
 | 013 | [Fit unknown part parameters to measurements (`lohuwika fit`)](013-parameter-fit/rd.md) | blocked | expert | - | dev | 012 |
 | 014 | [DC motor and common motor rules](014-motors-dc-ac-stepper/rd.md) | blocked | hard | - | dev | 011, 012 |
@@ -151,6 +150,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 219 done 2026-12-22: `i(<instance>.<pin>)` and `.probe`, E0520 to E0522; docs/api/measurements.md.
 - 064 done 2026-12-22: `.dc`, `.meas dc`, E1041 to E1043; docs/api/dc-sweep.md. 218 runs its check C13.
 - 150 done 2026-12-22: `min` and `max` of a signal with `tau`; `generic_opamp` leaves saturation at once.
+- 011 done 2026-12-22: loads without a state machine and CSV curves run; 229 and 230 can start.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -287,3 +287,4 @@ Entries stay after archiving.
 - TC-085-1: tool list in the message for an unknown layout tool
 - TC-064-1: `unsupported_directive_is_rejected` uses `.ac`
 - TC-150-1, TC-150-2: op-amp tests expect the fast recovery and the new reference test
+- TC-011-1: three tests of `library_parts.rs`: loads without a state machine are simulated

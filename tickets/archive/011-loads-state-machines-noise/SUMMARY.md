@@ -1,16 +1,13 @@
-# 011 - Progress
+# 011 - Summary
 
-Updated: 2026-12-22 19:50 UTC
+- Result: parts of kind `load` without a state machine run, with curves from CSV files. Each branch has
+  a result column `s(<instance>.<branch>)`.
+  Docs: [docs/api/library.md](../../../docs/api/library.md#loads-and-curves)
+- Merged into: dev
+- Version impact: Y
+- Last complete progress: commit `8ba1c69`, `tickets/011-loads-state-machines-noise/PROGRESS.md`
 
-## State
-
-All requirements done. Waits for the merge queue (after LoHuWiKa#150, whose branch is merged here).
-
-## Next step
-
-Merge `dev`, full run, `SUMMARY.md`, merge. Then 229 and 230 can start.
-
-## Decisions and assumptions
+## Decisions
 
 - 2026-12-22: the fan has a state machine (its speed pulses), so it stays on the `SKIP` list until 229.
   C13 and C19 use a copy of the shipped fan without this state machine; three of its four reference
@@ -28,14 +25,15 @@ Merge `dev`, full run, `SUMMARY.md`, merge. Then 229 and 230 can start.
 
 | Command | Result (summary line) |
 |---|---|
-| `cargo test --release -p lohuwika-cli --test loads` | `15 passed; 0 failed` |
-| `lohuwika library-test library` | `48 passed, 0 failed, 6 parts skipped, 0 parts without test` |
-| fast tests of libformat, libcheck, spice, cli | passed |
+| `cargo test --release -p lohuwika-cli --test loads` (all checks) | `15 passed; 0 failed` |
+| `lohuwika library-test library` (C18) | `48 passed, 0 failed, 6 parts skipped, 0 parts without test` |
+| full local run after the merge of `dev`, without 4 browser tests (no Chromium here, CI runs them) | 2217 passed 0 failed 16 ignored (batch of 085 219 064 150 011) |
 
 ## Test changes
 
 - TC-011-1: three tests of `library_parts.rs`: loads without a state machine are simulated now.
 
-## Open problems
+## Open points
 
 - `.meas` and `.probe` cannot read a column `s(...)`.
+- A constant power load behind a weak supply can stay below `v_min` from a 0 V start; the docs say when.
