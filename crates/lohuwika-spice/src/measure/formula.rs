@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Expressions of signals in `.meas` lines (LoHuWiKa#220): `{v(a,b)*i(v1)}`.
 
-use super::{Probe, Sig};
+use super::{short, Probe, Sig};
 use crate::expr::{to_string, ExprKind, ExprPtr, ExprScalar};
 
 /// Postfix operation.
@@ -245,9 +245,7 @@ impl ZeroSearch {
     /// The reason text of the measurement, if there is one.
     pub(super) fn finish(&self) -> Option<String> {
         let t = self.found.or(self.open)?;
-        // 6 significant digits, without an exponent.
-        let t = format!("{t:.5e}").parse().unwrap_or(t);
-        Some(format!("{ZERO}: division by zero at t={t}"))
+        Some(format!("{ZERO}: division by zero at t={}", short(t)))
     }
 }
 

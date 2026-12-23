@@ -1416,6 +1416,10 @@ fn simulate(
         let probe = written.steady.as_ref().map(|s| s.probe.as_deref());
         p.start(&simulation.circuit, stop, probe);
     }
+    if let Some(p) = &mut simulation.settings.pattern {
+        // Rows before the start time are not written (LoHuWiKa#273).
+        p.stop_from = simulation.start;
+    }
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
