@@ -1,6 +1,6 @@
 # 012 - Stimulus modes for driving quantities and measurement files
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (format extension, 7 stimulus modes, breakpoints, unit-aware CSV reader; clear numeric checks)
 - Task: LIB-08
 - Requested by: Henry

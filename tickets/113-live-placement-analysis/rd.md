@@ -1,6 +1,6 @@
 # 113 - Live analysis while placing: layout checks and Monte Carlo rerun on every board change
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (incremental reruns within a time budget, cancelling stale runs, two event sources)
 - Task: none
 - Requested by: Henry

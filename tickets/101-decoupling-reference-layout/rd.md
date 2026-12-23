@@ -1,6 +1,6 @@
 # 101 - Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (extends 034; geometry relative to rotated footprints, new library field, DC-DC loop definition)
 - Task: none
 - Requested by: Henry
