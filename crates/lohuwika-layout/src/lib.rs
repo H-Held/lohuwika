@@ -22,6 +22,7 @@ pub mod info;
 pub mod ipc2221;
 pub mod json;
 pub mod kelvin;
+pub mod live;
 pub mod loops;
 pub mod mech;
 pub mod png;
@@ -458,22 +459,10 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 loops::direction,
             )
         }
-        "decoupling" => {
-            let group = opts.group.as_deref();
-            let list = cfg.decoupling_for(group)?;
-            let hot = cfg.hot_loops_for(group)?;
-            let mut out = decoupling::run(&board, &list, &cfg.decoupling_rules)?;
-            if !hot.is_empty() {
-                if list.is_empty() {
-                    // Only the hint that the config has no entries.
-                    out.warnings.clear();
-                }
-                hot_loop::add(&board, &hot, &cfg.hot_loop_rules, &mut out)?;
-            }
-            let entries = (&list[..], group.is_some());
-            reference::add(&board, &cfg, entries, opts.reference, &mut out)?;
-            (out, decoupling::direction)
-        }
+        "decoupling" => (
+            decoupling_all(&board, &cfg, opts.group.as_deref(), opts.reference)?,
+            decoupling::direction,
+        ),
         "stray" => {
             let list = cfg.inductors_for(opts.group.as_deref())?;
             let all = opts.group.is_none();
@@ -621,6 +610,28 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         warnings,
         exit,
     })
+}
+
+/// Tool `decoupling`: capacitors, hot loops and the reference layouts.
+fn decoupling_all(
+    board: &board::Board,
+    cfg: &config::Config,
+    group: Option<&str>,
+    reference: bool,
+) -> Result<ToolOutput, LayoutError> {
+    let list = cfg.decoupling_for(group)?;
+    let hot = cfg.hot_loops_for(group)?;
+    let mut out = decoupling::run(board, &list, &cfg.decoupling_rules)?;
+    if !hot.is_empty() {
+        if list.is_empty() {
+            // Only the hint that the config has no entries.
+            out.warnings.clear();
+        }
+        hot_loop::add(board, &hot, &cfg.hot_loop_rules, &mut out)?;
+    }
+    let entries = (&list[..], group.is_some());
+    reference::add(board, cfg, entries, reference, &mut out)?;
+    Ok(out)
 }
 
 /// Keep the first [`SUMMARY_ENTRIES`]; true if something was cut.

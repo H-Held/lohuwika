@@ -326,6 +326,24 @@ gap_factor = 3.0                # smallest distance of copper to an air gap, in 
 outer_gap_mm = 10.0             # smallest distance of a victim to a gap in an outer leg; default 10
 ```
 
+`lohuwika live` (LoHuWiKa#113, [live.md](live.md#live-layout-lohuwika-live)), one entry per element of the netlist
+that gets its value from the layout:
+
+```toml
+[[live.param]]
+element = "R7"                  # name in the netlist
+source = "dc:J1.1:U3.4"         # a resistor: ohm of the copper between two pads
+
+[[live.param]]
+element = "L2"
+source = "loop:hot loop"        # an inductor: inductance of the [[loop]] with this name
+```
+
+`dc:` calculates as the tool `dc` with the settings in `[dc]`, but without the `dc_source`, `dc_sink` and
+`dc_element` items. `loop:` takes `L_nH` along the copper, before the loop is routed the one through the pads.
+Another `source`, an element given twice or a missing `[[loop]]` is E0705, an unknown pad E0703. `lohuwika layout`
+checks these entries too, but does not use them.
+
 ## JSON (`--json`)
 
 One object, keys sorted, numbers in mm, degrees, mm2 and percent always with

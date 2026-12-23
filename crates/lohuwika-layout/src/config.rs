@@ -75,6 +75,35 @@ pub struct Config {
     pub inductors: Vec<StrayInductor>,
     /// `[stray]` (LoHuWiKa#110).
     pub stray: StrayRules,
+    /// `[[live.param]]` (LoHuWiKa#113).
+    pub live: Vec<LiveParam>,
+}
+
+/// `[[live.param]]`: an element of a netlist whose value comes from the layout.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LiveParam {
+    /// Name of the R or L in the netlist.
+    pub element: String,
+    pub source: LiveSource,
+    pub line: usize,
+}
+
+/// Where the value of a [`LiveParam`] comes from.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LiveSource {
+    /// `dc:<REF.PAD>:<REF.PAD>`: resistance of the copper between two pads.
+    Trace([String; 2]),
+    /// `loop:<name>`: inductance of a `[[loop]]`.
+    Loop(String),
+}
+
+impl std::fmt::Display for LiveSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Trace([a, b]) => write!(f, "dc:{a}:{b}"),
+            Self::Loop(name) => write!(f, "loop:{name}"),
+        }
+    }
 }
 
 /// `[[inductor]]`: an inductor of the board with its library part and its current.
@@ -445,6 +474,7 @@ impl Config {
             sensitive: Vec::new(),
             inductors: Vec::new(),
             stray: StrayRules::default(),
+            live: Vec::new(),
         }
     }
 
@@ -606,6 +636,13 @@ impl Config {
         for l in &self.inductors {
             if board.footprint(&l.reference).is_none() {
                 return Err(unknown("ref", &l.reference));
+            }
+        }
+        for l in &self.live {
+            if let LiveSource::Trace(pads) = &l.source {
+                if let Some(p) = pads.iter().find(|p| board.pad(p).is_none()) {
+                    return Err(unknown("pad", p));
+                }
             }
         }
         let names = self.entries.iter().map(|e| e.name.as_str());
@@ -961,6 +998,15 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
                 }
             }
             "stray" => cfg.stray = stray(&path, table(&path, &top.value, "stray")?)?,
+            "live" => {
+                let t = table(&path, &top.value, "live")?;
+                only_keys(&path, t, &["param"])?;
+                for e in &t.entries {
+                    for t in tables(&path, &e.value, "live.param")? {
+                        cfg.live.push(live_param(&path, t)?);
+                    }
+                }
+            }
             "dc_source" | "dc_sink" => {
                 let source = top.key == "dc_source";
                 for t in tables(&path, &top.value, &top.key)? {
@@ -1006,6 +1052,22 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
     {
         if !seen.insert(name.clone()) {
             return Err(invalid(&path, line, &format!("name '{name}' used twice")));
+        }
+    }
+    for (k, l) in cfg.live.iter().enumerate() {
+        let bad = |why: &str| {
+            let what = format!("live.param '{}' {why}", l.element);
+            Err(invalid(&path, l.line, &what))
+        };
+        // The names of a netlist do not depend on the case.
+        let same = |o: &LiveParam| o.element.eq_ignore_ascii_case(&l.element);
+        if cfg.live[..k].iter().any(same) {
+            return bad("given twice");
+        }
+        if let LiveSource::Loop(name) = &l.source {
+            if !cfg.loops.iter().any(|c| c.name == *name) {
+                return bad(&format!("needs a [[loop]] with the name '{name}'"));
+            }
         }
     }
     Ok(cfg)
@@ -1571,6 +1633,32 @@ fn stray(path: &Path, t: &Table) -> Result<StrayRules, LayoutError> {
         *slot = above_zero(path, e)?;
     }
     Ok(r)
+}
+
+/// One `[[live.param]]`.
+fn live_param(path: &Path, t: &Table) -> Result<LiveParam, LayoutError> {
+    only_keys(path, t, &["element", "source"])?;
+    let line = t.span.start.line;
+    let element = req_str(path, t, "element", line)?;
+    let text = req_str(path, t, "source", line)?;
+    let source = match text.split_once(':') {
+        Some(("loop", name)) if !name.is_empty() => Some(LiveSource::Loop(name.to_owned())),
+        Some(("dc", pads)) => pads
+            .split_once(':')
+            .filter(|(a, b)| !a.is_empty() && !b.is_empty() && a != b)
+            .map(|(a, b)| LiveSource::Trace([a.to_owned(), b.to_owned()])),
+        _ => None,
+    };
+    let source = source.ok_or_else(|| {
+        let what =
+            format!("'source' must be \"dc:<REF.PAD>:<REF.PAD>\" or \"loop:<name>\", got '{text}'");
+        invalid(path, line, &what)
+    })?;
+    Ok(LiveParam {
+        element,
+        source,
+        line,
+    })
 }
 
 /// One `[[dc_source]]` (`source`) or `[[dc_sink]]`.

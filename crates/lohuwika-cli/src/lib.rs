@@ -3,7 +3,7 @@
 //! `lohuwika` command line front end (port of `engine/apps/cli`), callable in-process.
 //!
 //! Commands: `run [-o file] [--fixed-step] [--max-steps n] <netlist>`, `robust <netlist>`,
-//! `layout <tool> <board>`, `report`, `test`, `library-test <dir>`, `mech modal`, `route`, `trace stats`, `trace compare`,
+//! `layout <tool> <board>`, `live <board>`, `report`, `test`, `library-test <dir>`, `mech modal`, `route`, `trace stats`, `trace compare`,
 //! `--version`, `--help` (full list: `lohuwika --help`); global option `--trace <dir>` (or env
 //! `LOHUWIKA_TRACE`). Exit codes:
 //! [`EXIT_OK`] (0), [`EXIT_INPUT`] (1: netlist or simulation error), [`EXIT_USAGE`] (2),
@@ -35,6 +35,7 @@ mod import_cmd;
 mod interrupt;
 mod layout_cmd;
 mod live;
+mod live_cmd;
 mod many_file;
 mod measure_cmd;
 mod mech_cmd;
@@ -67,7 +68,7 @@ use std::time::Instant;
 
 use lohuwika_core::pattern::PatternSettings;
 use lohuwika_core::sim::circuit::table::OUT_OF_ROOM;
-use lohuwika_core::sim::circuit::{ShootSettings, Table};
+use lohuwika_core::sim::circuit::{RowSink, ShootSettings, Table};
 use lohuwika_spice::import::{build_simulation, ImportOptions};
 use lohuwika_spice::netlist::{load_spice_file, take_file_read_time, FlattenOptions, ReadOptions};
 use lohuwika_spice::parts::PartLimit;
@@ -119,6 +120,10 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
                                    crossings, kelvin, loops, decoupling, stray)
+  lohuwika live <board.kicad_pcb> --live <target> [options]
+                                   watch a KiCad 10 board and send the layout checks, and a
+                                   Monte Carlo analysis with values of the layout, after
+                                   every change (docs/api/live.md)
   lohuwika report <project|netlist|folder> --pdf <file> [options]
                                    PDF report of the check results (docs/api/report.md)
   lohuwika report <project|netlist|folder> --list-checks
@@ -333,6 +338,20 @@ Options of layout (docs/api/layout.md):
   --save-config         with --assign: write these entries into the config file
   --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
 
+Options of live (docs/api/live.md):
+  --live stdout|file:<path>|tcp:127.0.0.1:<port>
+                        where the JSON lines go
+  --checks <list>       comma list of decoupling, crossings, kelvin, stray (default:
+                        crossings and those with entries in the config file)
+  --config <file>       config file (default: lohuwika-layout.toml next to the board);
+                        its [[live.param]] give elements of the netlist their values
+  --netlist <file>      netlist for the Monte Carlo analysis; needs --mc
+  --mc <n>              n runs after every change; needs --netlist
+  --seed <s>            random numbers from seed s, the same after every change
+                        (default: printed)
+  --jobs <n>            n runs at once, one core each (default: the allowed cores)
+  --library <dir>       part library of the netlist; may repeat
+
 Options of report (docs/api/report.md):
   --pdf <file>          write the PDF report (A4) to <file>
   --checks <list>       comma separated names or patterns (*, ?) of the checks
@@ -518,6 +537,7 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         [cmd, rest @ ..] if cmd == "import" => import_cmd::import_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "cache" => cache::command(rest, out, err),
         [cmd, rest @ ..] if cmd == "robust" => robust_cmd::robust_command(rest, out, err),
+        [cmd, rest @ ..] if cmd == "live" => live_cmd::live_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "layout" => layout_cmd::layout_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "mech" => mech_cmd::mech_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "route" => route_cmd::route_command(rest, out, err),
@@ -1102,6 +1122,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         max_ram: step_ram(),
         timing: show_timing,
         reuse: step_cmd::Reuse::default(),
+        cancel: None,
     };
     if mc.is_some() || wc {
         let what = if wc { "--wc" } else { "--mc" };
@@ -1894,7 +1915,7 @@ fn simulate(
             Some(part),
             record_cmd::Record::All,
             None,
-            progress.as_deref_mut(),
+            progress.as_deref_mut().map(|p| p as &mut dyn RowSink),
             &mut warning,
         );
         print_warnings(err, "", &warning);

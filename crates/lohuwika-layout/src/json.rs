@@ -139,6 +139,20 @@ impl J {
         }
     }
 
+    /// For a writer of other JSON: numbers with 4 decimals as [`J::to_text`] writes them.
+    pub fn to_value(&self) -> serde_json::Value {
+        use serde_json::Value as V;
+        match self.as_written() {
+            J::Null => V::Null,
+            J::Bool(b) => V::Bool(b),
+            J::Int(i) => V::from(i),
+            J::Num(v) => V::from(v),
+            J::Str(s) => V::String(s),
+            J::Arr(items) => items.iter().map(J::to_value).collect(),
+            J::Obj(m) => V::Object(m.iter().map(|(k, v)| (k.clone(), v.to_value())).collect()),
+        }
+    }
+
     /// From parsed JSON (baseline files). Integers stay integers.
     pub fn from_value(v: &serde_json::Value) -> J {
         use serde_json::Value as V;
@@ -195,6 +209,7 @@ mod tests {
         ]);
         let read: serde_json::Value = serde_json::from_str(&j.to_text()).expect("JSON");
         assert_eq!(j.as_written(), J::from_value(&read));
+        assert_eq!(j.to_value(), read);
         assert_ne!(j, j.as_written());
     }
 

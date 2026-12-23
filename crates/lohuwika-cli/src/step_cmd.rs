@@ -10,12 +10,12 @@
 //! exit 1 at the end.
 
 use std::io::Write;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use lohuwika_core::sim::circuit::{Plans, Settings, Table};
+use lohuwika_core::sim::circuit::{Plans, RowSink, Settings, Table};
 use lohuwika_spice::expr::parse_spice_number;
 use lohuwika_spice::import::{build_simulation, changed_values, ImportOptions, Simulation};
 use lohuwika_spice::measure::{evaluate, Outcome, Verdict};
@@ -81,6 +81,21 @@ pub(crate) struct Runs<'a> {
     /// `--timing` (LoHuWiKa#199): one record per run and the sum.
     pub timing: bool,
     pub reuse: Reuse,
+    /// Ends the runs early when it is set; their results are then worthless (LoHuWiKa#113).
+    pub cancel: Option<&'a AtomicBool>,
+}
+
+/// Ends a run as soon as its flag is set.
+struct Cancel<'a>(&'a AtomicBool);
+
+impl RowSink for Cancel<'_> {
+    fn row(&mut self, _: &[f64]) {}
+
+    fn restart(&mut self) {}
+
+    fn done(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
 }
 
 /// What all runs share (LoHuWiKa#198).
@@ -255,7 +270,7 @@ impl Runs<'_> {
                 let send = send.clone();
                 scope.spawn(move || {
                     let mut base = None;
-                    while let Some(k) = room.take() {
+                    while let Some(k) = self.next(room) {
                         let mut result = Delivery {
                             k,
                             done: None,
@@ -318,6 +333,15 @@ impl Runs<'_> {
             let _ = writeln!(err, "notice: --jobs 1 because of --max-ram");
         }
         Ok(done.into_iter().map(or_failed).collect())
+    }
+
+    /// The next run to start.
+    fn next(&self, room: &Room) -> Option<usize> {
+        let cancelled = self.cancel.is_some_and(|c| c.load(Ordering::Relaxed));
+        if cancelled {
+            return None;
+        }
+        room.take()
     }
 
     /// Names of the measurements of the runs and whether they have a check, in the order of the
@@ -568,6 +592,7 @@ impl Runs<'_> {
         let mut quiet = Vec::new();
         let notices = if part { &mut d.text } else { &mut quiet };
         let row_by_row = none || record_cmd::streams(simulation, notices);
+        let mut cancel = self.cancel.map(Cancel);
         let begin = Instant::now();
         let table = if row_by_row {
             let expect = |bytes| room.expect(bytes);
@@ -582,7 +607,7 @@ impl Runs<'_> {
                 (!none).then_some(&kept),
                 record,
                 (!record.failed_only()).then_some(&expect),
-                None,
+                cancel.as_mut().map(|c| c as &mut dyn RowSink),
                 &mut warning,
             );
             print_warnings(&mut d.text, "", &warning);
@@ -627,9 +652,12 @@ impl Runs<'_> {
         } else {
             // Its size shows only at the end; the others do not wait for it.
             room.expect(0);
-            let ran = simulation
-                .circuit
-                .run_table_with_warning(&simulation.settings, &mut warning);
+            let settings = &simulation.settings;
+            let circuit = &simulation.circuit;
+            let ran = match &mut cancel {
+                Some(c) => circuit.run_table_watched(settings, &mut warning, None, c),
+                None => circuit.run_table_with_warning(settings, &mut warning),
+            };
             print_warnings(&mut d.text, "", &warning);
             let result = match ran {
                 Ok(t) => {
@@ -866,6 +894,12 @@ pub(crate) fn run(
         },
         _ => ran,
     }
+}
+
+/// As [`run`] with an open stream, without files and standard output (LoHuWiKa#113). The caller
+/// ends the stream.
+pub(crate) fn run_into(s: &Runs<'_>, live: &mut Live<'_>, err: &mut dyn Write) -> RunOutcome {
+    run_all(s, Some(live), &mut std::io::sink(), err)
 }
 
 fn run_all(

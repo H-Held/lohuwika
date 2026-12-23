@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika live <board.kicad_pcb> --live <target>`: runs the layout checks again after every change of a KiCad board
+  and sends one JSON line per check with what changed (`--checks`, `--config`). With `--netlist` and `--mc` a Monte
+  Carlo analysis follows; `[[live.param]]` in `lohuwika-layout.toml` gives elements of the netlist the trace
+  resistance or loop inductance of the layout (`--seed`, `--jobs`, `--library`). A new change stops the analysis of
+  the state before; every line has its `board_rev`. New errors E1420 to E1424
+  ([docs/api/live.md](docs/api/live.md#live-layout-lohuwika-live), LoHuWiKa#113). (Y)
 - `lohuwika fit <netlist>`: finds parameters of library parts with which the simulation matches a measurement file
   (`--library`, `--measurement`, `--param`, `--target`, `--weight`, `--max-iter`, `--output`, `--write-params`). JSON
   report with standard errors and the quality of every target; parameters that the data do not give are named with the
