@@ -454,6 +454,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   ([docs/api/ac-analysis.md](docs/api/ac-analysis.md#time), LoHuWiKa#301). (Z)
 - `.ac`: a source line with two `ac` values takes the last one, as with `dc`; before, it took their sum
   ([docs/api/ac-analysis.md](docs/api/ac-analysis.md), LoHuWiKa#302). (Z)
+- `lohuwika robust` refuses a netlist with `.ac` or `.dc`, or with `.op` alone, with the new error E1316. Before, it ran
+  a transient, evaluated `.meas ac` and `.meas dc` on it and could pass a netlist that fails in `lohuwika run`
+  ([docs/api/robust.md](docs/api/robust.md), LoHuWiKa#300). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)

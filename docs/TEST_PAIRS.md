@@ -597,6 +597,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1313 | `cli/robust::c2_drift_of_5_percent_breaks_nothing` | `cli/robust::c3_drift_out_of_range_is_e1313` |
 | E1314 | `cli/robust::c10_json_is_the_same_for_1_and_8_threads` | `cli/robust::c11_zero_threads_is_e1314` |
 | E1315 | `cli/robust::c1_open_and_short_of_both_resistors_break_the_check` | `cli/robust::unknown_fault_and_usage_errors` |
+| E1316 | `cli/robust::t300_c3_tran_netlist_keeps_its_report` | `cli/robust::t300_c1_c2_other_analyses_are_e1316` |
 | E1320 | `layout/reference_layout::c1_one_row_per_pin_of_the_list` | `layout/reference_layout::c2_a_listed_pin_that_is_not_on_the_board_is_e1320` |
 | E1321 | `layout/reference_layout::c9_c10_a_capacitor_away_from_its_reference_position` | `layout/reference_layout::reference_without_a_usable_part` |
 | E1330 | `layout/mech::cutout_and_arc_outline_are_read` | `layout/mech::c11_open_outline_is_e1330` |

@@ -417,7 +417,7 @@ Exit codes: 0 success, 1 netlist or simulation error, 2 invalid command line,
 3 at least one .check failed, a library part outside its limits, or a part rating
 exceeded with --ratings strict.
 robust: 0 report written (also when faults break checks), 1 netlist error, no
-.check or baseline fails a check, 2 invalid command line.
+.tran or .check, or baseline fails a check, 2 invalid command line.
 layout: 0 run ok (findings are not errors), 1 input or config error, 2 invalid
 command line or --compare without baseline, 3 findings with --strict.
 report: 0 report written (also with FAIL checks), 1 input error or report not
