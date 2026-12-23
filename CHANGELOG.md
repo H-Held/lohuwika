@@ -335,6 +335,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika layout kelvin`: a load track that starts at the end of the sense track gives the same tap in one or several
   pieces, straight, bent or with branches; before, two pieces gave a false `kelvin_tap_position`
   ([docs/layout/kelvin.md](docs/layout/kelvin.md#limits-of-the-check), LoHuWiKa#269). (Z)
+- `lohuwika run --format bin -o`: the file holds no folder of the netlist or of the part libraries, only file names;
+  before, it held full paths, often with the user name. `--reuse` takes old and new files
+  ([docs/api/cache.md](docs/api/cache.md#folders-in-the-files), LoHuWiKa#270). (Z)
 - `lohuwika layout kelvin`: the tap is the end of the sense track on the pad, also with corners, arcs or a track of
   the load there; tracks on the back of a shunt with plated holes give the same result as on the front; `--suggest`
   no longer proposes two net ties on the same pad ([docs/layout/kelvin.md](docs/layout/kelvin.md),

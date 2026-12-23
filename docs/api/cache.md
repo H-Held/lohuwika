@@ -66,6 +66,23 @@ A binary file of a run with a `.tran` start above 0 has no key: it lacks the row
 start, but measurements use them, so `--reuse` would give other values (LoHuWiKa#187). Run
 without the start, or use `--cache`: entries keep all rows.
 
+## Folders in the files
+
+LoHuWiKa#270. People share result files, so `run --format bin -o` writes no folder of the netlist or of the
+libraries. An entry of the cache keeps them: it stays with the user.
+
+| Part | Entry of the cache | File of `run --format bin` |
+|---|---|---|
+| first line of the key | `lohuwika result key 1` | `lohuwika result key 2` |
+| file of a library | `<path> <checksum>` | `<file name> <checksum> <hash of the path>` |
+| netlist in the result text | full path | file name |
+
+- The hash (FNV-1a 64) keeps the rule of `--reuse`: a library in another folder does not fit (E1460, with the
+  whole path of the first file that differs), a netlist in another folder does. The path cannot be read from the
+  hash, but somebody who guesses the whole path can check the guess.
+- `--reuse` takes both forms. Files written before keep their folders: write them again before you share them.
+- The key still holds the lines of the netlist, as they are.
+
 ## Where and how much
 
 - Folder: `LOHUWIKA_CACHE_DIR`, else `$XDG_CACHE_HOME/lohuwika` or `~/.cache/lohuwika`
