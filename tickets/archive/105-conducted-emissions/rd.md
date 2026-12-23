@@ -1,10 +1,10 @@
 # 105 - Conducted emissions: LISN, receiver detectors, limit lines
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (EMI receiver behaviour: RBW, quasi-peak and average detectors; long runs for 150 kHz resolution)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/105-conducted-emissions
 - Merge into: dev

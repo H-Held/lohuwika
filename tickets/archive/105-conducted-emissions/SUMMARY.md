@@ -1,12 +1,13 @@
-# 105 - Progress
-
-- State: done, waits for the full run and the merge
+# 105 - Summary
 
 - Result: `lohuwika emi` measures the conducted emissions of a finished run like a receiver of band B
   (peak, quasi-peak, average) and compares them with CISPR 32 A and B, CISPR 25 class 5 or an own file.
   Parts `generic_lisn_50uh` and `generic_lisn_5uh`, example `emi-buck`.
-  Docs: [emi.md](../../docs/api/emi.md).
+  Docs: [emi.md](../../../docs/api/emi.md).
+- Merged into: dev
 - Version impact: Y
+- Last complete progress: `tickets/105-conducted-emissions/PROGRESS.md` on the ticket branch, the
+  commit before the archive commit
 
 ## Decisions
 
@@ -31,6 +32,7 @@
 | `cargo test --release -p lohuwika-core --lib emi` | 5 passed; 0 failed |
 | `cargo test --release -p lohuwika-core --test emi` (1 s as it is against the period) | 1 passed; 0 failed |
 | `lohuwika-libcheck check library` | 43 files, 0 errors, 0 warnings |
+| full local run after the merge of `dev`, without 4 browser tests (no Chromium here, CI runs them) | 2386 passed 0 failed 16 ignored (batch of 098 105 112) |
 
 ## Test changes
 
