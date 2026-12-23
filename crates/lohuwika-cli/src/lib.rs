@@ -114,7 +114,7 @@ const USAGE_TEXT: &str = "Usage:
                                    which fault breaks which .check (docs/api/robust.md)
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
-                                   crossings, kelvin, loops, decoupling)
+                                   crossings, kelvin, loops, decoupling, stray)
   lohuwika report <project|netlist|folder> --pdf <file> [options]
                                    PDF report of the check results (docs/api/report.md)
   lohuwika report <project|netlist|folder> --list-checks
@@ -300,9 +300,10 @@ Options of layout (docs/api/layout.md):
                         loops: list the pads of --nets per part
   --dc                  kelvin: sense errors from the DC current distribution
   --nets <n1,n2,...>    with loops --suggest: the nets
-  --sim <file>          loops: CSV of 'run' with the currents of the loops
+  --sim <file>          loops, stray: CSV of 'run' with the currents of the loops or inductors
   --assign <list>       decoupling: more capacitors with their IC, C5:U3,C6:U3
   --save-config         with --assign: write these entries into the config file
+  --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
 
 Options of report (docs/api/report.md):
   --pdf <file>          write the PDF report (A4) to <file>

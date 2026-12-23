@@ -26,6 +26,7 @@ pub mod mech;
 pub mod png;
 pub mod sexpr;
 pub mod sha256;
+pub mod stray;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -34,7 +35,7 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 7] = [
+pub const TOOLS: [&str; 8] = [
     "info",
     "dc",
     "field",
@@ -42,6 +43,7 @@ pub const TOOLS: [&str; 7] = [
     "kelvin",
     "loops",
     "decoupling",
+    "stray",
 ];
 /// Entries kept per list with `--detail summary`.
 pub const SUMMARY_ENTRIES: usize = 10;
@@ -152,13 +154,15 @@ pub struct Options {
     pub dc: bool,
     /// `loops --suggest`: nets whose pads are wanted (`--nets`, LoHuWiKa#033).
     pub nets: Vec<String>,
-    /// `loops`: CSV of `lohuwika run` with the currents (`--sim`).
+    /// `loops`, `stray`: CSV of `lohuwika run` with the currents (`--sim`).
     pub sim: Option<PathBuf>,
     /// `decoupling`: more entries `CAP:IC,CAP:IC` for this run (`--assign`, LoHuWiKa#034).
     pub assign: Option<String>,
     /// `decoupling`: write the entries of [`Options::assign`] into the config file
     /// (`--save-config`).
     pub save_config: bool,
+    /// `stray`: nets to look at instead of those of the config (`--victims`, LoHuWiKa#110).
+    pub victims: Vec<String>,
     /// `--strict`: [`Outcome::exit`] is [`EXIT_FINDINGS`] when there are findings.
     pub strict: bool,
 }
@@ -186,6 +190,7 @@ impl Options {
             sim: None,
             assign: None,
             save_config: false,
+            victims: Vec::new(),
             strict: false,
         }
     }
@@ -303,7 +308,14 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
     if opts.dc && opts.suggest {
         return Err(usage("--suggest does not work with --dc".to_owned()));
     }
-    if opts.tool != "loops" && (opts.sim.is_some() || !opts.nets.is_empty()) {
+    if opts.tool != "stray" && !opts.victims.is_empty() {
+        return Err(usage(format!(
+            "--victims is an option of the tool stray, not '{}'",
+            opts.tool
+        )));
+    }
+    let sim = opts.sim.is_some() && opts.tool != "stray";
+    if opts.tool != "loops" && (sim || !opts.nets.is_empty()) {
         return Err(usage(format!(
             "--sim and --nets are options of the tool loops, not '{}'",
             opts.tool
@@ -408,6 +420,15 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             (
                 decoupling::run(&board, &list, &cfg.decoupling_rules)?,
                 decoupling::direction,
+            )
+        }
+        "stray" => {
+            let list = cfg.inductors_for(opts.group.as_deref())?;
+            let all = opts.group.is_none();
+            let sim = opts.sim.as_deref();
+            (
+                stray::run(&board, &cfg, (&list, all), &opts.victims, sim)?,
+                stray::direction,
             )
         }
         _ => (info::run(&board, &entries), info::direction),
@@ -812,7 +833,14 @@ fn text_report(doc: &J) -> String {
     }
     if let Some(J::Arr(w)) = doc.get("warnings") {
         for x in w {
-            out.push_str(&format!("warning: {}\n", x.as_str().unwrap_or("")));
+            let text = x.as_str().unwrap_or("");
+            // The answer to a call without victims, not a problem.
+            let kind = if text == stray::NO_VICTIMS {
+                ""
+            } else {
+                "warning: "
+            };
+            out.push_str(&format!("{kind}{text}\n"));
         }
     }
     out

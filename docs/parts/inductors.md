@@ -59,10 +59,13 @@ Modified Wheeler formula (Mohan et al., IEEE JSSC 34 (10), 1999):
 2.33, 3.82; octagonal 2.25, 3.55. Generic part: 14 turns, 9.5 mm to 30 mm,
 4.69 uH.
 
-## Stray field (for LoHuWiKa#110)
+## Stray field
 
 `stray_dipole` (A*m^2 per A), `stray_axis`, `gap_position`, `gap_width_mm`,
-`winding_return`, `ground_plane_distance`. No engine effect in LoHuWiKa#109.
+`winding_return`, `ground_plane_distance`. No effect in the engine.
+[`lohuwika layout stray`](../api/layout.md#tool-stray-stray-field-of-inductors-lohuwika110) estimates with them
+the voltage in nearby tracks. It adds the field of the air gap and the effect of the return wire itself, so
+`stray_dipole` is the value without them.
 
 ## Source
 
