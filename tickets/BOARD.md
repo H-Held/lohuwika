@@ -58,7 +58,6 @@ counts.
 | 291 | [Bug: `lohuwika test` with a longer `run.stop` keeps the `.tran` stop for some sources](291-test-stop-after-tran-stop/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 292 | [Bug: library test with `analysis = "dc"` compares a time column with the sweep](292-library-dc-test-with-time-column/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 296 | [Bug: `explain` does not know the codes E0260 to E0273](296-explain-of-stimulus-codes/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 297 | [Bug: SPI power monitor ends the run with E1470 because of the bus capacitance](297-spi-monitor-limit-bus-capacitance/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 298 | [Cleanup after 286 to 235](298-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 299 | [Bug: `--shoot` writes a wrong source current in the first row](299-shoot-first-row-source-current/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 300 | [Bug: `lohuwika robust` runs a transient for `.ac` and `.dc` netlists](300-robust-ac-dc-netlist/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
@@ -202,6 +201,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 293 done 2026-12-23: merge stays inside of `-o`, replaces only with `--force`.
 - 294 done 2026-12-23: values that are not finite are errors.
 - 295 done 2026-12-23: E0080 for braces in expression keys.
+- 297 done 2026-12-23: limits of `sdo` and `alert` count from 1 µs on.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -353,3 +353,4 @@ Entries stay after archiving.
 - TC-065-1, TC-065-2: `.sens` instead of `.ac` as unsupported directive
 - TC-110-1, TC-110-2: tool list of E0706 gets `stray`
 - TC-288-1, TC-288-2: number of codes 64, fixtures with a source line
+- TC-297-1: a test of 099 searches the pin `sdo` without `abs_max_current`

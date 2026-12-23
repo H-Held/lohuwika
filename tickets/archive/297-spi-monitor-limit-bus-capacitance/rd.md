@@ -1,10 +1,10 @@
 # 297 - Bug: SPI power monitor ends the run with E1470 because of the bus capacitance
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/297-spi-monitor-limit-bus-capacitance
 - Merge into: dev
