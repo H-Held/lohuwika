@@ -1,15 +1,15 @@
 # 316 - Progress
 
-Updated: 2026-12-23 11:30 UTC
+Updated: 2026-12-23 12:50 UTC
 
 ## State
 
-R1 to R5 are done. One existing test needs a change, see "Test changes". The batch branch of 305 (with 307) is
-merged into the branch.
+R1 to R5 are done, and TC-316-1. The batch branch of 305 (with 307) and the branch of 067 (`.pz`) are merged into the
+branch; `.pz` and `.loop` have tests with tables.
 
 ## Next step
 
-Decide TC-316-1. Then review, full test run and merge by the coordinator.
+Full test run and merge by the coordinator.
 
 ## Decisions and assumptions
 
@@ -23,6 +23,8 @@ Decide TC-316-1. Then review, full test run and merge by the coordinator.
 - 2026-12-23: below 1 MHz the factor of 1 MHz holds, not the impedance. Reason: 5 Ohm at 1 kHz would be wrong for an inductor.
 - 2026-12-23: no warning in `.op` and `.dc`. Reason: at DC an inductor is a short, no table is missing.
 - 2026-12-23: several `L` elements in a part that is not `coupled`: warning. Reason: the table names no element.
+- 2026-12-23: `.pz` with a ferrite bead gives the poles of L and R of the model, with a warning. Reason: a table over the frequency is no polynomial of `s`, and E1182 would stop every filter with a bead. E1182 still names a delay or an own function of the frequency.
+- 2026-12-23: `.pz` uses `l_vs_current` at the operating point, with the notice above the table (`Linear::pole_zero_notices`). It gives no notice about `z_vs_current`. Reason: that table is not used there.
 
 ## Ideas
 
@@ -44,17 +46,19 @@ Decide TC-316-1. Then review, full test run and merge by the coordinator.
 | fast tests of core, spice, libformat, libcheck, with doc tests | 1219 passed; 0 failed; 4 ignored |
 | `lohuwika-libcheck check --deny-warnings library/` | 62 files: 0 errors, 0 warnings |
 | C4: old and new program, `library-test library` and `run --library library` for the netlists of the repository without `cosim` in the name | 204 runs: 203 with the same bytes and exit code. `regress_170/short_no_trip.cir` ran into the time limit of 120 s on the loaded machine; run again without a limit: same CSV. A netlist with `generic_inductor`, `generic_capacitor`, the PCB spiral and the coupled part: same CSV in `.tran`, `.ac`, `.noise`, plus the new warning |
+| after the merge of 067: `--test inductor_tables` (new: `.loop`, four tests of `.pz`) | 19 passed; 0 failed |
+| after the merge of 067: fast tests of core, math, spice, libformat, libcheck, with doc tests | 1295 passed; 0 failed; 4 ignored |
+| after the merge of 067: fast tests of `lohuwika-cli` | two parts: 801 passed, 3 ignored; 870 passed, 1 ignored; 0 failed |
 | clippy, whole workspace; `cargo fmt --all --check` | clean |
 
 ## Test changes
 
-Proposed, not done: **TC-316-1**, `a_winding_that_is_off_gives_a_warning` in `crates/lohuwika-cli/tests/coupled_inductor.rs`.
+**TC-316-1**, done, a commit of its own: `a_winding_that_is_off_gives_a_warning` in `crates/lohuwika-cli/tests/coupled_inductor.rs`
+expects the warning about `l_vs_current` for the run with both windings. Row in `docs/TEST_CHANGES.md`.
 
-- It fails: `assert_eq!((on.code, on.err.as_str()), (0, ""))` for a run with both windings and `coupling = -0.6`.
-- Now `on.err` is `t.cir:4: warning: x1: l_vs_current of part 'generic_inductor_coupled' has no effect: coupled inductances are constant`.
 - Reason: 307 gave the part `l_vs_current` after this test was written. R3 forbids the silence.
-- By hand: the source is 1 V at 100 kHz, so the flux goes to 2 / (2 pi 100 kHz) = 3.18 uVs, 1.06 A. The table has 2.985 uH there and 2.8 uH at 10 A, the engine uses 3 uH. So the table has no effect, and the message is right.
-- Change: expect exactly this text. The checks of the voltage and of the run with the winding switched off stay: there the table counts and the message stays the old one.
+- By hand: the source is 1 V at 100 kHz, so the flux goes to 2 / (2 pi 100 kHz) = 3.18 uVs, 1.06 A. The table has 2.985 uH there, the engine uses 3 uH. So the table has no effect, and the message is right.
+- The checks of the voltage and of the run with the winding switched off are unchanged.
 
 ## Open problems
 
