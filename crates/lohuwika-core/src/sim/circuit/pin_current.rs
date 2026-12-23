@@ -119,7 +119,7 @@ impl Solved<'_> {
     }
 
     /// Currents into the terminals `a`, `b`, `c`, `d` of device `k`.
-    fn device(&self, k: usize, d: &Device, scratch: &mut Scratch) -> [f64; 4] {
+    pub(super) fn device(&self, k: usize, d: &Device, scratch: &mut Scratch) -> [f64; 4] {
         let through = |amps: f64| [amps, -amps, 0.0, 0.0];
         match d.kind() {
             Kind::R => through(self.ohmic(d.a, d.b, 1.0 / d.v)),
@@ -173,14 +173,7 @@ impl Solved<'_> {
             let (v, change) = self.across(j.a, j.b);
             let (q, farads) = junction_charge(j, v);
             let amps = (self.charge)(n, q) + self.rate * farads * change;
-            // Anode and cathode: a diode's own, else base to emitter or collector.
-            let (anode, cathode) = match (j.role, d.kind()) {
-                ("be", Kind::Pnp) => (1, 2),
-                ("be", _) => (2, 1),
-                ("bc", Kind::Pnp) => (0, 2),
-                ("bc", _) => (2, 0),
-                _ => (0, 1),
-            };
+            let (anode, cathode) = junction_terminals(j, d.kind());
             sum[anode] += amps;
             sum[cathode] -= amps;
         }
@@ -199,6 +192,17 @@ impl Solved<'_> {
             }
             out.push(total);
         }
+    }
+}
+
+/// Terminals of anode and cathode: a diode's own, else base to emitter or collector.
+pub(super) fn junction_terminals(j: &Junction, kind: Kind) -> (usize, usize) {
+    match (j.role, kind) {
+        ("be", Kind::Pnp) => (1, 2),
+        ("be", _) => (2, 1),
+        ("bc", Kind::Pnp) => (0, 2),
+        ("bc", _) => (2, 0),
+        _ => (0, 1),
     }
 }
 

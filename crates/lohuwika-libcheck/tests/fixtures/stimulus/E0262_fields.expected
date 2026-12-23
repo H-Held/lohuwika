@@ -1,0 +1,5 @@
+stimulus: pwl file=data/fields.csv
+code: E0262
+message: measurement 'data/fields.csv': row 2 has 3 fields, header has 2
+file: data/fields.csv
+line: 3

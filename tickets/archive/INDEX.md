@@ -227,3 +227,47 @@
 | 234 | LED, LED strip, incandescent lamp, potentiometer | done | 2026-12-23 | dev | [SUMMARY](234-led-lamp-potentiometer/SUMMARY.md) |
 | 015 | Relay and push button with contact bounce | done | 2026-12-23 | dev | [SUMMARY](015-servo-relay-lamp-controls/SUMMARY.md) |
 | 235 | Lab supply with current limit | done | 2026-12-23 | dev | [SUMMARY](235-lab-supply/SUMMARY.md) |
+| 282 | Protocol: a negative integer is refused where a float is expected | done | 2026-12-23 | dev | [SUMMARY](282-protocol-negative-integer/SUMMARY.md) |
+| 280 | `import asc`: nets like `vol_p` in `E` and `G` lines; E0209 twice | done | 2026-12-23 | dev | [SUMMARY](280-asc-keyword-like-nets/SUMMARY.md) |
+| 236 | Solar panel: irradiance, temperature, shading | done | 2026-12-23 | dev | [SUMMARY](236-solar-panel/SUMMARY.md) |
+| 014 | DC motor with load, friction, brushes and heat | done | 2026-12-23 | dev | [SUMMARY](014-motors-dc-ac-stepper/SUMMARY.md) |
+| 016 | Battery packs with state of charge | done | 2026-12-23 | dev | [SUMMARY](016-sources-lab-battery-solar-wind/SUMMARY.md) |
+| 065 | Small-signal AC analysis (`.ac`) | done | 2026-12-23 | dev | [SUMMARY](065-ac-analysis/SUMMARY.md) |
+| 279 | Power monitor with SPI: clock pulses inside of one step are lost | done | 2026-12-23 | dev | [SUMMARY](279-spi-lost-clock-pulses/SUMMARY.md) |
+| 110 | Layout check: stray field of inductors into nearby traces | done | 2026-12-23 | dev | [SUMMARY](110-layout-inductor-stray-field/SUMMARY.md) |
+| 287 | Bug: `generic_inductor_coupled` ignores `coupling` in a netlist | done | 2026-12-23 | dev | [SUMMARY](287-coupled-inductor-ignores-coupling/SUMMARY.md) |
+| 289 | Cleanup after 252 to 285 | done | 2026-12-23 | dev | [SUMMARY](289-cleanup/SUMMARY.md) |
+| 233 | Hobby servo | done | 2026-12-23 | dev | [SUMMARY](233-servo-hobby/SUMMARY.md) |
+| 237 | Wind turbine with generator | done | 2026-12-23 | dev | [SUMMARY](237-wind-turbine/SUMMARY.md) |
+| 288 | `lohuwika-libcheck`: report a curve file without `# Source:` line | done | 2026-12-23 | dev | [SUMMARY](288-libcheck-curve-without-source/SUMMARY.md) |
+| 101 | Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop | done | 2026-12-23 | dev | [SUMMARY](101-decoupling-reference-layout/SUMMARY.md) |
+| 238 | INA228 part: I²C slave, ALERT pin, example | done | 2026-12-23 | dev | [SUMMARY](238-ina228-i2c-alert/SUMMARY.md) |
+| 293 | Bug: `lohuwika-libcheck merge` writes outside of `-o` and replaces files | done | 2026-12-23 | dev | [SUMMARY](293-libcheck-merge-writes-outside/SUMMARY.md) |
+| 294 | Bug: library files accept `nan`, `inf` and `1e999` as values | done | 2026-12-23 | dev | [SUMMARY](294-library-values-nan-inf/SUMMARY.md) |
+| 295 | Bug: `lohuwika-libcheck` accepts braces in `expr`, the engine does not | done | 2026-12-23 | dev | [SUMMARY](295-library-expression-with-braces/SUMMARY.md) |
+| 297 | Bug: SPI power monitor ends the run with E1470 because of the bus capacitance | done | 2026-12-23 | dev | [SUMMARY](297-spi-monitor-limit-bus-capacitance/SUMMARY.md) |
+| 296 | Bug: `explain` does not know the codes E0260 to E0273 | done | 2026-12-23 | dev | [SUMMARY](296-explain-of-stimulus-codes/SUMMARY.md) |
+| 291 | Bug: `lohuwika test` with a longer `run.stop` keeps the `.tran` stop for some sources | done | 2026-12-23 | dev | [SUMMARY](291-test-stop-after-tran-stop/SUMMARY.md) |
+| 292 | Bug: library test with `analysis = "dc"` compares a time column with the sweep | done | 2026-12-23 | dev | [SUMMARY](292-library-dc-test-with-time-column/SUMMARY.md) |
+| 231 | AC motors: 3-phase and single-phase induction machine | done | 2026-12-23 | dev | [SUMMARY](231-motors-ac-induction/SUMMARY.md) |
+| 232 | Stepper motor: signals, detent torque, step loss | done | 2026-12-23 | dev | [SUMMARY](232-motor-stepper-signals/SUMMARY.md) |
+| 281 | Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step` | done | 2026-12-23 | dev | [SUMMARY](281-newton-fail-rectifier-rs/SUMMARY.md) |
+| 298 | Cleanup after 286 to 235 | done | 2026-12-23 | dev | [SUMMARY](298-cleanup/SUMMARY.md) |
+| 013 | Fit unknown part parameters to measurements (`lohuwika fit`) | done | 2026-12-23 | dev | [SUMMARY](013-parameter-fit/SUMMARY.md) |
+| 173 | Shooting with detected period (`--shoot auto`) | done | 2026-12-23 | dev | [SUMMARY](173-shooting-auto-period/SUMMARY.md) |
+| 304 | Cleanup after 279 to 101 | done | 2026-12-23 | dev | [SUMMARY](304-cleanup/SUMMARY.md) |
+| 239 | Loop gain: phase margin and gain margin (`.loop`) | done | 2026-12-23 | dev | [SUMMARY](239-loop-gain/SUMMARY.md) |
+| 066 | Noise analysis `.noise` | done | 2026-12-23 | dev | [SUMMARY](066-noise-analysis/SUMMARY.md) |
+| 301 | Bug: `.ac` takes the start branch of `time > 0 ? ... : ...` in parts | done | 2026-12-23 | dev | [SUMMARY](301-ac-time-start-branch/SUMMARY.md) |
+| 302 | Bug: `V1 a 0 ac 1 ac 2` adds both values | done | 2026-12-23 | dev | [SUMMARY](302-source-two-ac-values/SUMMARY.md) |
+| 017 | Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking | done | 2026-12-23 | dev | [SUMMARY](017-motor-generator-mode/SUMMARY.md) |
+| 300 | Bug: `lohuwika robust` runs a transient for `.ac` and `.dc` netlists | done | 2026-12-23 | dev | [SUMMARY](300-robust-ac-dc-netlist/SUMMARY.md) |
+| 303 | Bug: `import asc` turns `.ac` into a comment | done | 2026-12-23 | dev | [SUMMARY](303-import-asc-ac-directive/SUMMARY.md) |
+| 305 | Bug: peak memory with `--max-ram` varies by 20 MiB, CI fails now and then | done | 2026-12-23 | dev | [SUMMARY](305-max-ram-peak-varies/SUMMARY.md) |
+| 306 | Bug: `lohuwika layout --save-baseline` replaces files elsewhere and the baseline of another board | done | 2026-12-23 | dev | [SUMMARY](306-layout-baseline-overwrites/SUMMARY.md) |
+| 307 | Bug: `layout stray` and `loops` give 0 or too small values without a message | done | 2026-12-23 | dev | [SUMMARY](307-stray-silent-zero/SUMMARY.md) |
+| 308 | Bug: nested part with named nodes ignores `when_disabled = "short"` | done | 2026-12-23 | dev | [SUMMARY](308-nested-part-named-nodes-short/SUMMARY.md) |
+| 309 | Bug: `lohuwika-libcheck` misses errors in nested parts, `[power]`, test elements and features | done | 2026-12-23 | dev | [SUMMARY](309-libcheck-nested-part-checks/SUMMARY.md) |
+| 310 | Bug: `generic_servo_hobby` accepts `angle_start` above `angle_range` | done | 2026-12-23 | dev | [SUMMARY](310-servo-angle-start-range/SUMMARY.md) |
+| 311 | Bug: `.ac` table shifts its columns when a part shorts a net to ground | done | 2026-12-23 | dev | [SUMMARY](311-ac-csv-shifted-columns/SUMMARY.md) |
+| 312 | Bug: a nested part cannot get a word for an `enum` or `string` parameter | done | 2026-12-23 | dev | [SUMMARY](312-nested-part-enum-params/SUMMARY.md) |

@@ -135,7 +135,11 @@ error [E0125]: it would hide a typo.
 `library.toml` (name `merged`, version `0.0.0`, its `parts` list naming every
 kept part file) and a copy of every kept part file and the data files it
 uses, below a directory per source library (`out/<library-name>/...`). Part
-files are copied byte for byte. The option `--on-conflict=error|first|last`
+files are copied byte for byte. A part file keeps its path inside its library.
+A part file from outside of the library directory, or one whose name differs
+from another only in case, goes to `out/<library-name>/external/<part id>/`.
+Nothing is written outside of `out/`, and a file there is replaced only with
+`--force`. The option `--on-conflict=error|first|last`
 changes rule 3 for one run (`error` is the default).
 
 The merged library has no `[[overrides]]`; the record of what was replaced is
@@ -214,6 +218,7 @@ rel_tol = 1e-6
 | `limits` | array of tables | no | range in which the part works, see 6.2 |
 | `parameters` | array of tables | no | user-visible parameters |
 | `drives` | array of tables | no | driving quantities such as irradiance or speed, see 6.3 |
+| `reference_layout` | table | no | places of the capacitors in the layout of the manufacturer, see 6.4 |
 | `features` | array of tables | no | optional behaviours |
 | `curves` | array of tables | no | CSV-based curves |
 | `model` | table | yes | how the part is simulated |
@@ -279,7 +284,8 @@ Wherever this specification says *value*, three forms are accepted:
 | Expression string | `"{resistance * 2}"` | Expression (section 15) in braces |
 
 Fields that are always expressions (`expr`, `probe`, `input`, `on`, `when`,
-`actions`) take the expression without braces.
+`actions`) take the expression without braces; with braces: [E0080]. Only
+`value` and `when` of `[[limits]]` (section 6.2) also accept braces.
 
 ### 5.2 Quantity strings
 
@@ -302,6 +308,10 @@ metres, not five milli-units. A string that does not fit the grammar is
 If a unit is written, it must equal the unit of the field [E0031]. Prefixes
 are applied; units are not converted (a value in `degC` is not converted to
 `K`). A value without unit is taken in the unit of the field.
+
+Every number is finite: `nan`, `inf` and a number above about 1.7e308 (with its
+prefix, as in `"1e308 kV"`) are errors, [E0033] in a field, [E0080] in an
+expression, [E0091] in a data file. Leave a limit out when there is none.
 
 ### 5.3 Units
 
@@ -458,9 +468,45 @@ values in the unit of the drive.
 
 - The corners of `steps`, `ramp` and `pwl` are time steps of the solver. A step takes at most 1 ns
   (above 100 s: 1e-11 of the time) and ends at its time.
+- Errors: the file is missing [E0264], another quantity than the drive [E0265], `random` without seed
+  [E0266], unknown drive [E0267], unknown mode [E0268], times that do not increase [E0269], wrong
+  arguments [E0270], unknown instance [E0271], two lines for one drive [E0272]; files: section 19.
 - Files of `pwl` and `profile` need a column of the same quantity as the drive; the unit is converted.
 - A profile is a measurement file with the lines `# SPDX-License-Identifier:` and `# Source:`. The same
   name in two of the given libraries is an error. `lohuwika-libcheck merge` does not copy profiles.
+
+### 6.4 Reference layout (`[reference_layout]`)
+
+Where the manufacturer of the IC places the capacitors around it. `lohuwika layout decoupling --reference`
+compares a board with it ([docs/api/layout.md](../docs/api/layout.md#hot-loops-and-reference-layout-lohuwika101)).
+The simulation does not use it.
+
+```toml
+[reference_layout.source]         # the example shows the form, not a real part
+title = "Application note of the manufacturer"
+revision = "rev. A"
+section = "section 8"
+
+[[reference_layout.roles]]
+role = "vin"                      # name for the config of the board
+pin = "1"                         # supply pad in the footprint of the IC
+offset_mm = [-7.0, 0.0]           # capacitor from the IC
+rotation_deg = 270                # optional
+max_distance_mm = 1.0             # largest deviation of a board
+```
+
+| Key | Rule |
+|---|---|
+| `source` | `title`, `revision` and `section`, all required and not empty [E0020] |
+| `role` | lower-case name [E0012], unique in the part [E0013] |
+| `pin` | number of a pad as in the footprint, a string. It need not be the name of a pin of the model |
+| `offset_mm` | `[x, y]` in mm from the origin of the footprint of the IC to the origin of the footprint of the capacitor, as in the KiCad footprint editor: IC on the front and not turned, x right, y down [E0006] |
+| `rotation_deg` | rotation of the capacitor while the IC is not turned, counter-clockwise as in KiCad |
+| `max_distance_mm` | positive [E0033] |
+
+- Write only facts of your own reading: distances, order, sides, which capacitor at which pin. Never copy a
+  figure, a layout file or a text of the manufacturer.
+- At least one role [E0005]. Needs `format_version = "0.2"` [E0003].
 
 ## 7. Parameters
 
@@ -485,6 +531,8 @@ description = "Nominal capacitance"
   integers for `integer`, `true`/`false` for `boolean`, one of `choices` for
   `enum` [E0006, E0007]. Expressions are not allowed in `default`, `min` and
   `max`.
+- Expressions read an `enum` as the place of its word in `choices`, from 0. With the list above, `1` stands
+  for `c0g`. `true` is 1 and `false` is 0. A `string` cannot be read (LoHuWiKa#017).
 - `default` must lie within `min`/`max` [E0033]; `min` ≤ `max` [E0034].
 - `adjustable = false` marks a parameter that describes the part and must not
   be changed per instance (for example a fixed internal reference voltage). An
@@ -519,7 +567,8 @@ temperature dependence), `parasitics` (package capacitance and inductance),
 - A disabled two-terminal element is removed (`when_disabled = "open"`,
   default) or replaced by a connection between its nodes
   (`when_disabled = "short"`, for series parasitics such as ESR) [E0042 if
-  the element has not exactly two nodes].
+  the element has not exactly two nodes]. The same holds for an element with `part`, with `nodes` as
+  an array or as a table.
 - References to undefined features are errors [E0060]. `requires` must not
   form a cycle [E0061]. Enabling a feature enables everything it requires.
 
@@ -586,7 +635,7 @@ Used by `subcircuit`, `behavioral` and `load`:
 | `type` | string | a primitive element letter from 9.2 (exclusive with `part`) [E0072] |
 | `part` | string | id of another library part (exclusive with `type`) [E0073] |
 | `nodes` | array or table | array: nodes in element/pin order; table (only with `part`): pin name to node |
-| `params` | table | element parameters (with `type`) or instance parameters (with `part`) [E0070, E0075] |
+| `params` | table | element parameters (with `type`) or instance parameters (with `part`) [E0070, E0075]. The value has the type and unit of the parameter [E0006, E0031]: `true` and `false` only for a boolean parameter, a word without braces for a `string` or `enum` parameter. The word of an `enum` is one of its `choices`, case does not count [E0007]. A fixed number lies within `min` and `max` [E0033] |
 | `features` | table | only with `part`: feature switches of the instance, `{ thermal = true }` [E0060] |
 | `polarity` | string | for `Q` and `M` |
 | `source` | string | for `B`: `voltage` or `current` |
@@ -664,6 +713,22 @@ v_high = "1.2 V"                 # required, lowest input voltage of a 1, agains
 f_max = "10 MHz"                 # required, highest clock; above it a run gives a notice
 r_out = "{r_sdo}"                # required, output resistance of SDO
 
+[registers.i2c]                  # optional, I2C slave; not together with [registers.spi]
+nodes = ["scl", "sda", "a0", "a1"]    # required, in this order
+v_low = "0.4 V"                  # required, highest input voltage of a 0, against GND
+v_high = "1.2 V"                 # required, lowest input voltage of a 1, against GND
+f_max = "400 kHz"                # required, highest clock
+t_low = "1300 ns"                # required, shortest low time of SCL
+t_high = "600 ns"                # required, shortest high time of SCL
+t_hd_sta = "100 ns"              # required, START to falling SCL
+t_su_sta = "100 ns"              # required, rising SCL to repeated START
+t_su_sto = "100 ns"              # required, rising SCL to STOP
+t_buf = "600 ns"                 # required, STOP to START
+t_hd_dat = "10 ns"               # required, falling SCL to change of SDA
+t_su_dat = "100 ns"              # required, change of SDA to rising SCL
+t_out = "100 ns"                 # required, falling SCL to change of SDA by the part
+r_on = "{r_sda}"                 # required, resistance from SDA to GND while it is low
+
 [registers.alert]                # optional, open-drain pin ALERT
 node = "alert"                   # required
 r_on = "{r_alert}"               # required, resistance to GND while it is low
@@ -673,9 +738,12 @@ r_on = "{r_alert}"               # required, resistance to GND while it is low
   Its inputs load no node: currents are part of `[model]`.
 - `power_monitor_20bit` [E0007]: compatible with INA228 and INA229. Registers, their reading
   and writing, and what is assumed: [docs/api/power-monitor.md](../docs/api/power-monitor.md).
-- `[registers.spi]` and `[registers.alert]` (LoHuWiKa#099) are optional. They give the model pins.
+- `[registers.spi]`, `[registers.alert]` (LoHuWiKa#099) and `[registers.i2c]` (LoHuWiKa#238) are
+  optional. They give the model pins. `spi` and `i2c` together are [E0004].
 - Nodes as in section 9.1 [E0040, E0042]. An ID outside of 16 bits is [E0033].
-- `v_low` must be below `v_high` [E0034]; `f_max`, `r_out` and `r_on` must be positive [E0033].
+- `v_low` must be below `v_high` [E0034]; `f_max`, `r_out`, `r_on` and all times must be positive
+  [E0033]; `t_out` must not be below `t_hd_dat` [E0034].
+- A master that breaks a limit of `[registers.i2c]` gets a notice in a run, and the transfer is ignored.
 - Needs `format_version = "0.2"` [E0003].
 
 ## 10. Loads
@@ -882,8 +950,9 @@ duty,current,speed
 
 - UTF-8, comma separated, `.` as decimal separator, no quotes.
 - Lines starting with `#` are comments; empty lines are ignored. Start the
-  file with `# SPDX-License-Identifier: CC-BY-4.0` and a line naming the
-  source of the data.
+  file with `# SPDX-License-Identifier: CC-BY-4.0`.
+- A comment line `# Source: <text>` names the source of the data. A curve
+  file without it, or with an empty text, is a warning [W0096], once per file.
 - First non-comment line: column names (`^[a-z][a-z0-9_]*$`). Second: units,
   one per column, from the unit list (section 5.3).
 - Then data rows: plain numbers (no prefixes, no units), the same number of
@@ -925,6 +994,16 @@ and strictly increasing [E0092], y positive [E0033].
 A key of another construction is [E0004]; a key a construction needs is
 missing: [E0005].
 
+**From `coupling` to the circuit** (LoHuWiKa#287). The windings of a `coupled` part are the elements of
+type `L` in `[model]`. There must be exactly two of them, whatever their names; elements inside of
+nested parts do not count [E1371].
+
+- The first node of each `L` element is the dotted end.
+- The engine adds `M = k sqrt(L1 L2)`, with the inductances of the instance, in every analysis.
+  `coupling = 0` means no coupling.
+- Instances are never coupled with each other.
+- A winding whose `feature` is off is not there. Then `coupling` has no effect and the engine warns.
+
 ```toml
 [inductor]
 construction = "gapped_ferrite"
@@ -963,7 +1042,7 @@ count = 4
 
 | Table | Key | Type | Meaning |
 |---|---|---|---|
-| `power` | `nodes` | 2 pin names, required | current flows from the first pin into the part and out of the second [E0040, E0042]. The table is required with one of the others [E0005] |
+| `power` | `nodes` | 2 different pin names, required | current flows from the first pin into the part and out of the second [E0040, E0042]. The table is required with one of the others [E0005] |
 | `power_states` | `domain`, `state` | string, required | names of the protocol message `power`, 1 to 32 bytes [E0012]; each pair once [E0013] |
 | | `current_a` | quantity `A`, required | supply current of this domain, not negative [E0033] |
 | | `clock_scaling_a_per_mhz` | number | extra current per MHz of clock, not negative, default 0 |
@@ -1037,6 +1116,10 @@ abs_tol = "0.1 V"
 - `file` can be a measurement file (section 19). Then the unit of the column is converted to the unit
   of the probe: V for a single `V(...)`, A for a single `I(...)`, for other probes the key `unit`. A
   column of another quantity is [E0031]. Format 0.2.
+- The first column of a measurement file fits the analysis, else [E0273]: the time for `tran`, for `dc`
+  the swept value in a unit of the swept source (`v[mV]` for a voltage, `i[A]` for a current), with any
+  name. It is converted to s, V or A. A data file (13.3) has no such check: its first column is taken as
+  a number in s, V or A.
 - `at` must lie inside the analysis range: `0 ≤ at ≤ stop` for `tran`,
   between `from` and `to` for `dc` [E0112].
 
@@ -1083,7 +1166,7 @@ it is a common mistake. Write `1meg` or `1e6`.
 | `limit(x, lo, hi)` | 3 | clamps x |
 | `if(c, a, b)` | 3 | same as `c ? a : b` |
 | `V(n)`, `V(n1, n2)` | node names | node voltage against ground, or difference |
-| `I(x)` | pin or element name | current into pin `x` of this part, or through element `x` (voltage sources, inductors, `B` voltage sources, outputs with `source = "voltage"`) |
+| `I(x)` | pin or element name | current into pin `x` of this part, or through element `x` (voltage sources, inductors, `B` voltage sources, outputs with `source = "voltage"`). Not for an element with `part` [E0040] |
 | `rising(x)`, `falling(x)` | input name | state machines, `on` only: edge events |
 | `in_state(s)` | state name | state machines: 1 while in state `s` |
 | curve name | 1 | value of the curve at x |
@@ -1180,6 +1263,9 @@ XC12 VCC GND generic_capacitor capacitance=10u +esr
 - 0.2 (2026-12-23): optional `[[drives]]` with the stimulus modes (section 6.3), `stim` in `[[tests]]`,
   `unit` in `[[tests.expect]]` (section 14), measurement files (section 19), units `W/m2`, `m/s` and
   `km/h` (LoHuWiKa#012). Additive.
+- 0.2 (2026-12-23): section 13.4 says which elements `coupling` couples (LoHuWiKa#287). No new key. A
+  `coupled` part without exactly two `L` elements is now [E1371]; before, its coupling was ignored.
+- 0.2 (2026-12-23): optional `[reference_layout]` (section 6.4, LoHuWiKa#101). Additive.
 
 ## 19. Measurement files
 
@@ -1194,17 +1280,18 @@ time[ms],speed[rpm],current[mA]
 
 - UTF-8, comma as separator, point as decimal sign. Lines that start with `#` and empty lines are
   skipped. The first other line is the header. Rows are counted from 1 after it.
-- Every header cell is `name[unit]`. The first column is `time[s]` or `time[ms]`. Names are unique, upper
-  and lower case are the same.
+- Every header cell is `name[unit]`. The first column is `time[s]`, `time[ms]` or `time[us]`; only in a
+  test with `analysis = "dc"` (14) it is the swept value. Names are unique, upper and lower case are the
+  same.
 - Units: `V mV A mA W mW W/m2 rad/s rpm N*m mN*m m/s km/h Hz degC K % 1 s ms us`, no others. Values
   become basic SI units: `rpm` rad/s, `km/h` m/s, `degC` K, `%` as a fraction.
-- The time increases strictly. All values are finite numbers.
+- The first column increases strictly. All values are finite numbers.
 - A `# Source:` line should say where the data comes from. It is required for shipped profiles.
 - The program only reads these files.
 
 | Code | Text after `measurement '<file>': ` |
 |---|---|
-| E0260 | `time not strictly increasing at row <n>` |
+| E0260 | `<first column> not strictly increasing at row <n>` |
 | E0261 | `unknown unit '<u>' in column '<name>'` |
 | E0262 | `row <n> has <a> fields, header has <b>` |
 | E0263 | `value not a finite number at row <n>, column '<name>'` |

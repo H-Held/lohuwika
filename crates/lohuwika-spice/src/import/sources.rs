@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! Source waveforms of V and I elements: DC, AC (ignored), PULSE, SIN, PWL and the interference
+//! Source waveforms of V and I elements: DC, AC (for `.ac`), PULSE, SIN, PWL and the interference
 //! functions of [`super::interference`].
 
 use lohuwika_core::sim::circuit::{WavePoint, Waveform};
@@ -41,6 +41,7 @@ impl Importer<'_> {
         let mut w = Waveform::default();
         let mut dc: Option<f64> = None;
         let mut shaped = false;
+        let mut driven = None;
         let a = &e.args;
         let mut i = 0;
         if a.is_empty() {
@@ -57,6 +58,11 @@ impl Importer<'_> {
                 i += 1;
             } else if tok == "ac" {
                 i += 1;
+                if self.sim.ac.is_some() || self.sim.noise.is_some() {
+                    // `V1 in 0 ac 1` alone has the DC value 0.
+                    driven = Some(super::ac::stimulus(e, &mut i)?);
+                    continue;
+                }
                 for _ in 0..2 {
                     if i < a.len() && parse_spice_number(&a[i]).is_some() {
                         i += 1;
@@ -103,9 +109,14 @@ impl Importer<'_> {
                 return fail(&e.loc, format!("{}: unexpected argument '{tok}'", e.name));
             }
         }
+        // As with `dc`, the last value counts.
+        if let Some(value) = driven {
+            self.drive(e, value);
+        }
         if !shaped {
             match dc {
                 Some(v) => w.high = v,
+                None if driven.is_some() => {}
                 None => return fail(&e.loc, format!("{}: value missing", e.name)),
             }
         }

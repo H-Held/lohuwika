@@ -36,22 +36,36 @@ fn every_code_has_negative_test() {
         .collect();
     // TC-109-1: 58 -> 61, LoHuWiKa#109 adds E1370 to E1372 (docs/TEST_CHANGES.md).
     // TC-177-3: 61 -> 63, LoHuWiKa#177 adds E1471 and E1472.
-    assert_eq!(listed.len(), 63, "codes listed: {listed:?}");
+    // TC-288-1: 63 -> 64, LoHuWiKa#288 adds W0096.
+    // TC-296-1: 64 -> 78, LoHuWiKa#296 adds E0260 to E0273. Their fixtures are next to the tests that
+    // run them (`stimulus_codes.rs` of both crates); no other code may have its fixture there.
+    assert_eq!(listed.len(), 78, "codes listed: {listed:?}");
 
+    let crates = library_dir().join("../crates");
     let mut tested: Vec<String> = Vec::new();
-    let dir = library_dir().join("tests/invalid");
-    for entry in std::fs::read_dir(&dir)
-        .expect("tests/invalid exists")
-        .flatten()
-    {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.ends_with(".expected") {
-            continue;
-        }
-        let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
-        for line in text.lines() {
-            if let Some(code) = line.strip_prefix("code: ") {
-                tested.push(code.trim().to_string());
+    for (dir, stimuli) in [
+        (library_dir().join("tests/invalid"), false),
+        (
+            crates.join("lohuwika-libcheck/tests/fixtures/stimulus"),
+            true,
+        ),
+        (crates.join("lohuwika-cli/tests/data/stimulus_codes"), true),
+    ] {
+        for entry in std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+            .flatten()
+        {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !name.ends_with(".expected") {
+                continue;
+            }
+            let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
+            for line in text.lines() {
+                if let Some(code) = line.strip_prefix("code: ").map(str::trim) {
+                    let stimulus = ("E0260"..="E0273").contains(&code);
+                    assert!(stimulus || !stimuli, "{name}: belongs to tests/invalid");
+                    tested.push(code.to_string());
+                }
             }
         }
     }

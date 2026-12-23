@@ -122,3 +122,15 @@ All pads are 1 x 1 mm on the front, all tracks 0.5 mm wide.
 - C1: 1.5 mm from pin 7, straight tracks to pins 7 and 8. Loop 1.5 x 2 mm.
 - C2: 12 mm from pin 7, tracks on from C1. Loop 12 x 2 mm.
 - C3: nets `A` and `B`, which U1 does not have.
+
+## mcu_decap, converter (LoHuWiKa#101)
+
+Written by `python3 make_reference.py` as text; not opened in KiCad (not available on that machine).
+Own drawings, not the layout of a manufacturer. All pads are 1 x 1 mm on the front.
+
+- `mcu_decap`: U1 at (25, 20) with VDD on the pins 1, 7, 13, 19 and GND next to each. C1 to C4 (pads
+  2 mm apart) sit 2, 3, 1.5 and 4 mm in front of these pins. Tracks 0.5 mm, straight.
+- `converter`: U1 at (25, 20), turned by 90 degrees: VIN pin 1 (23, 23), SW pin 2 (23, 17), GND pin 3
+  (27, 23). C1 at (25, 27), pads 4 mm apart: input loop 4 x 4 mm, plus 0.5 x 4 mm of a detour of the
+  ground track. L1 (23, 12) to (33, 12), C2 (33, 20) to (33, 23). Tracks 1 mm. Output loop
+  10 x 11 mm less a triangle of 4 x 6 mm: 98 mm².

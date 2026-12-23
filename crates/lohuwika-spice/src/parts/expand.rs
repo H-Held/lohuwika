@@ -9,12 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use lohuwika_core::noise::{Noise, Shape};
+use lohuwika_core::power_monitor::i2c::I2cTiming;
 use lohuwika_core::sim::circuit::Limits;
 use lohuwika_libformat::expr::{parse_expression, UseKind};
 use lohuwika_libformat::part::def::{
     BranchDef, BranchMode, BranchQuantity, ElementDef, ElementKind, LimitDef, LimitValue, NodeList,
-    NoiseDef, NoiseType, OutputDef, OutputSource, PartDef, RawValue, RegistersDef,
+    NoiseDef, NoiseType, OutputDef, OutputSource, PartDef, RawValue, RegistersDef, I2C_TIMES,
 };
+use lohuwika_libformat::util::is_choice;
 
 use super::expr::{self, bin, voltage, Current, Scope};
 use super::instance::{is_part, settings, Given};
@@ -139,6 +141,7 @@ pub(crate) struct RegisterPlan {
     pub bus: [String; 2],
     pub ids: [u16; 2],
     pub spi: Option<SpiPlan>,
+    pub i2c: Option<I2cPlan>,
     /// Pin of GND, for its current.
     pub ground: Option<usize>,
     /// Net and pin of ALERT, and its resistance.
@@ -159,6 +162,27 @@ pub(crate) struct SpiPlan {
     pub ohms: f64,
 }
 
+/// The two windings of an instance with `coupling` (LoHuWiKa#287).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CouplingPlan {
+    /// Numbers of the inductors in [`Plan::items`].
+    pub windings: [usize; 2],
+    pub k: f64,
+}
+
+/// `[registers.i2c]` of one instance (LoHuWiKa#238).
+#[derive(Debug, Clone)]
+pub(crate) struct I2cPlan {
+    pub scl: String,
+    pub sda: End,
+    /// A0 and A1.
+    pub address: [String; 2],
+    pub low: f64,
+    pub high: f64,
+    pub timing: I2cTiming,
+    pub ohms: f64,
+}
+
 /// Everything the instances add to a circuit.
 #[derive(Debug, Default)]
 pub(crate) struct Plan {
@@ -173,6 +197,7 @@ pub(crate) struct Plan {
     pub limits: Vec<LimitPlan>,
     pub registers: Vec<RegisterPlan>,
     pub machines: Vec<MachinePlan>,
+    pub couplings: Vec<CouplingPlan>,
     pub warnings: Vec<PartError>,
 }
 
@@ -434,8 +459,18 @@ impl<'a> Expander<'a> {
             }),
         });
         self.drives(call, &scope);
+        let mut windings = Vec::new();
         for e in &model.elements {
+            let before = self.plan.items.len();
             self.element(call, e, on(&e.feature), &scope, depth);
+            if matches!(&e.kind, ElementKind::Primitive { letter, .. } if letter == "L") {
+                // An inductor that is on is one item.
+                let added = on(&e.feature) && self.plan.items.len() > before;
+                windings.push((e, added.then_some(before)));
+            }
+        }
+        if let Some(k) = def.coupling {
+            self.couple(call, k, &windings);
         }
         for s in &model.signals {
             let place = at(def, s.pos);
@@ -511,6 +546,22 @@ impl<'a> Expander<'a> {
         }
     }
 
+    /// Coupling of the windings: each `L` element with the number of its item, `None` when its
+    /// feature is off.
+    fn couple(&mut self, call: &Call<'_>, k: f64, windings: &[(&ElementDef, Option<usize>)]) {
+        if let [(_, Some(a)), (_, Some(b))] = *windings {
+            let windings = [a, b];
+            return self.plan.couplings.push(CouplingPlan { windings, k });
+        }
+        let off = windings.iter().find(|(_, item)| item.is_none());
+        if let Some(feature) = off.and_then(|(e, _)| e.feature.as_ref()) {
+            let id = &call.def.id;
+            let text = format!("coupling of part '{id}' has no effect: feature '{feature}' is off");
+            let warning = PartError::new("", &call.place, text);
+            self.plan.warnings.push(warning);
+        }
+    }
+
     /// `[registers]` of the part.
     fn registers(&mut self, call: &Call<'_>, r: &RegistersDef, scope: &Scope) {
         let place = &call.place;
@@ -531,13 +582,40 @@ impl<'a> Expander<'a> {
                 ohms: number(&s.r_out, "r_out")?,
             })
         });
+        let i2c = r.i2c.as_ref().map(|i| {
+            let [scl, sda, a0, a1] = &i.nodes;
+            let mut time = |k: usize| number(&i.times[k], I2C_TIMES[k]);
+            // In the order of `I2C_TIMES`.
+            let timing = I2cTiming {
+                low: time(0)?,
+                high: time(1)?,
+                start_hold: time(2)?,
+                start_setup: time(3)?,
+                stop_setup: time(4)?,
+                bus_free: time(5)?,
+                data_hold: time(6)?,
+                data_setup: time(7)?,
+                output_delay: time(8)?,
+                max_clock: number(&i.f_max, "f_max")?,
+            };
+            Some(I2cPlan {
+                scl: net(scl),
+                sda: end(sda),
+                address: [net(a0), net(a1)],
+                low: number(&i.v_low, "v_low")?,
+                high: number(&i.v_high, "v_high")?,
+                timing,
+                ohms: number(&i.r_on, "r_on")?,
+            })
+        });
         let alert = r
             .alert
             .as_ref()
             .map(|(n, r_on)| Some((end(n), number(r_on, "r_on")?)));
         // `None` inside: the value has an error, already reported.
-        let (Some(spi), Some(alert)) = (
+        let (Some(spi), Some(i2c), Some(alert)) = (
             spi.map_or(Some(None), |s| s.map(Some)),
+            i2c.map_or(Some(None), |i| i.map(Some)),
             alert.map_or(Some(None), |a| a.map(Some)),
         ) else {
             return;
@@ -549,6 +627,7 @@ impl<'a> Expander<'a> {
             ids: r.ids,
             ground: scope.pins.get(&r.bus[1]).copied(),
             spi,
+            i2c,
             alert,
             place: place.clone(),
         });
@@ -885,8 +964,10 @@ impl<'a> Expander<'a> {
                 return;
             }
         }
-        let NodeList::Ordered(nodes) = &e.nodes else {
-            return;
+        let nodes = &match &e.nodes {
+            NodeList::Ordered(nodes) => nodes.clone(),
+            // Only a part that is off comes here: a short needs no pin order.
+            NodeList::ByPin(map) => map.iter().map(|(_, node)| node.clone()).collect(),
         };
         let nets = self.nets(nodes, scope, &what, &place);
         if nets.len() != nodes.len() {
@@ -988,6 +1069,13 @@ impl<'a> Expander<'a> {
                     return;
                 };
                 g.value = Ok(v);
+            }
+            // The word of an `enum` counts as written, also when it is a quantity (`10k`).
+            let written = e.texts.iter().find(|(name, _)| name == k);
+            if let (Some((_, text)), Some(p)) = (written, def.param(k)) {
+                if is_choice(&p.choices, text) {
+                    g.text.clone_from(text);
+                }
             }
             given.push(g);
         }

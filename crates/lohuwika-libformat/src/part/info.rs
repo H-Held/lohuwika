@@ -23,6 +23,32 @@ pub struct ParamInfo {
     pub unit: String,
     pub adjustable: bool,
     pub choices: Vec<String>,
+    /// Limits, when both are right.
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+}
+
+/// Value given to a parameter of a [`PartRef`]. Only the declaration of the parameter tells
+/// whether it is right.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum GivenKind {
+    /// Value with an error that is already reported.
+    #[default]
+    Other,
+    Boolean(bool),
+    Number(f64),
+    /// String without braces: a quantity or a word.
+    Text(String),
+    /// Expression, without its braces.
+    Expression(String),
+}
+
+/// Value of an instance parameter of a [`PartRef`], with its place.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GivenValue {
+    pub kind: GivenKind,
+    pub loc: Loc,
+    pub len: usize,
 }
 
 /// A use of another part inside a model (`[[model.elements]]` with `part`).
@@ -37,6 +63,8 @@ pub struct PartRef {
     pub len: usize,
     /// Instance parameter names.
     pub params: Vec<NamedLoc>,
+    /// Their values, in the same order.
+    pub values: Vec<GivenValue>,
     /// Instance feature names.
     pub features: Vec<NamedLoc>,
     pub nodes_is_table: bool,
@@ -74,6 +102,35 @@ pub struct PartInfo {
     pub content: String,
     /// `[inductor]` values (LoHuWiKa#109), when the table is present.
     pub inductor: Option<InductorInfo>,
+    /// `[reference_layout]` (LoHuWiKa#101), when the table is present.
+    pub reference_layout: Option<ReferenceLayout>,
+}
+
+/// `[reference_layout]` (SPEC section 6.4): where the manufacturer places the capacitors of an IC.
+/// Roles with errors are left out.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ReferenceLayout {
+    /// Name of the document.
+    pub title: String,
+    pub revision: String,
+    pub section: String,
+    /// In file order, names unique.
+    pub roles: Vec<ReferenceRole>,
+}
+
+/// `[[reference_layout.roles]]`: one capacitor of the reference layout.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ReferenceRole {
+    pub role: String,
+    /// Number of the supply pad in the footprint of the IC.
+    pub pin: String,
+    /// Origin of the capacitor from the origin of the IC, both as in the footprint editor: IC not
+    /// turned, on the front, y down.
+    pub offset_mm: (f64, f64),
+    /// Rotation of the capacitor when the IC is not turned.
+    pub rotation_deg: Option<f64>,
+    /// Largest distance from the reference position.
+    pub max_distance_mm: f64,
 }
 
 /// Geometry of a PCB spiral (`construction = "pcb_spiral"`), lengths in metres.

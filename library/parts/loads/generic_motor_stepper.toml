@@ -1,22 +1,36 @@
 # SPDX-License-Identifier: CC-BY-4.0
-format_version = "0.1"
+format_version = "0.2"
 
 [part]
 id = "generic_motor_stepper"
 name = "Two-phase bipolar stepper motor (simplified)"
-version = "0.1.0"
+version = "0.2.0"
 category = "motor/stepper"
 description = """
 Hybrid stepper motor with two phases, simplified to the fundamental
 sinusoidal model with N = steps_per_rev / 4 rotor teeth:
   v_A = R * i_A + L * di_A/dt - k_m * omega * sin(N * theta)
   v_B = R * i_B + L * di_B/dt + k_m * omega * cos(N * theta)
-  J * d(omega)/dt = k_m * (-i_A * sin(N * theta) + i_B * cos(N * theta)) - b * omega - t_load
+  J * d(omega)/dt = k_m * (-i_A * sin(N * theta) + i_B * cos(N * theta))
+                    - b * omega - t_load - load_torque
   d(theta)/dt = omega
+With the feature detent the torque -t_detent * sin(4 * N * theta) comes on top: it
+holds the rotor at every full step, also without current. It is off by default.
+Full steps forward: +A, +B, -A, -B. An overloaded rotor loses steps in whole
+groups of four and does not find them again.
 The mechanical states are internal nodes (`omega` in rad/s, `theta` in rad,
-both 1 V = 1 unit). Not modelled: detent torque, saturation, mutual
-coupling between phases, resonance damping of real drives. The 1 GOhm
-resistor on `theta` only gives the operating point a defined value."""
+both 1 V = 1 unit). The 1 GOhm resistor on `theta` only gives the operating
+point a defined value.
+Power balance: p_el = p_loss_cu + p_loss_fric + p_mech. It holds at standstill and,
+without detent, at constant speed with sinusoidal currents; with detent and in full
+steps it holds for the mean over whole steps.
+The friction is the only damping when ideal current sources feed the phases. With a
+small friction the rotor then rings at every step, and near its natural frequency
+sqrt(N * k_m * I / J) it loses steps, as a real motor does.
+The load torque is active, like a hanging weight: positive values resist forward
+rotation, and without current they turn the motor backwards.
+Not modelled: saturation, mutual coupling between phases, iron losses, Coulomb and
+static friction, step angle errors, resonance damping of real drives."""
 author = "The LoHuWiKa Authors"
 license = "CC-BY-4.0"
 quality = "draft"
@@ -52,6 +66,9 @@ type = "real"
 unit = "Ohm"
 default = "2 Ohm"
 min = "1 mOhm"
+max = "100 kOhm"
+tolerance = { relative = 0.1, distribution = "uniform" }
+description = "Winding resistance of one phase"
 
 [[parameters]]
 name = "l_phase"
@@ -59,6 +76,8 @@ type = "real"
 unit = "H"
 default = "3 mH"
 min = "1 nH"
+max = "100 H"
+description = "Inductance of one phase"
 
 [[parameters]]
 name = "k_m"
@@ -66,6 +85,7 @@ type = "real"
 unit = "N*m/A"
 default = 0.2
 min = 0
+max = 100
 description = "Torque constant per phase (equal to the back-EMF constant in SI units)"
 
 [[parameters]]
@@ -74,6 +94,7 @@ type = "integer"
 unit = "1"
 default = 200
 min = 4
+max = 10000
 description = "Full steps per revolution; must be a multiple of 4"
 
 [[parameters]]
@@ -82,6 +103,8 @@ type = "real"
 unit = "kg*m^2"
 default = 5e-6
 min = 1e-12
+max = 1e6
+description = "Moment of inertia of rotor and load"
 
 [[parameters]]
 name = "friction"
@@ -89,12 +112,40 @@ type = "real"
 unit = "N*m*s/rad"
 default = 1e-4
 min = 1e-12
+max = 100
+description = "Viscous friction coefficient"
 
 [[parameters]]
 name = "t_load"
 type = "real"
 unit = "N*m"
 default = 0
+min = -100
+max = 100
+description = "Constant load torque, added to the drive load_torque"
+
+[[parameters]]
+name = "t_detent"
+type = "real"
+unit = "N*m"
+default = 0.01
+min = 0
+max = 100
+tolerance = { relative = 0.3, distribution = "uniform" }
+feature = "detent"
+description = "Peak of the detent torque, one period per full step"
+
+[[drives]]
+name = "load_torque"
+unit = "N*m"
+default = 0
+min = -100
+max = 100
+description = "Load torque at the shaft, added to t_load; positive resists forward rotation"
+
+[[features]]
+name = "detent"
+description = "Detent torque -t_detent * sin(steps_per_rev * angle), stable at every full step"
 
 [model]
 kind = "subcircuit"
@@ -143,7 +194,7 @@ name = "Btorque"
 type = "B"
 source = "current"
 nodes = ["0", "omega"]
-expr = "k_m * (-I(La) * sin(steps_per_rev / 4 * V(theta)) + I(Lb) * cos(steps_per_rev / 4 * V(theta))) - t_load"
+expr = "k_m * (-I(La) * sin(steps_per_rev / 4 * V(theta)) + I(Lb) * cos(steps_per_rev / 4 * V(theta))) - t_load - load_torque"
 
 [[model.elements]]
 name = "Cinertia"
@@ -175,6 +226,98 @@ name = "Rtheta"
 type = "R"
 nodes = ["theta", "0"]
 params = { r = "1 GOhm" }
+
+[[model.elements]]
+name = "Bdetent"
+type = "B"
+source = "current"
+nodes = ["0", "omega"]
+expr = "0 - t_detent * sin(steps_per_rev * V(theta))"
+feature = "detent"
+
+[[model.signals]]
+name = "speed"
+expr = "V(omega)"
+unit = "rad/s"
+description = "Angular speed, positive forward"
+
+[[model.signals]]
+name = "rpm"
+expr = "V(omega) * 30 / pi"
+unit = "rpm"
+description = "Speed"
+
+[[model.signals]]
+name = "angle"
+expr = "V(theta)"
+unit = "rad"
+description = "Angle of the shaft; 0 is the equilibrium of a positive current in phase A"
+
+[[model.signals]]
+name = "angle_deg"
+expr = "V(theta) * 180 / pi"
+unit = "1"
+description = "Angle of the shaft in degrees"
+
+[[model.signals]]
+name = "steps"
+expr = "V(theta) * steps_per_rev / (2 * pi)"
+unit = "1"
+description = "Angle in full steps"
+
+[[model.signals]]
+name = "i_a"
+expr = "I(La)"
+unit = "A"
+description = "Current of phase A, positive into a1"
+
+[[model.signals]]
+name = "i_b"
+expr = "I(Lb)"
+unit = "A"
+description = "Current of phase B, positive into b1"
+
+[[model.signals]]
+name = "torque_el"
+expr = "k_m * (-I(La) * sin(steps_per_rev / 4 * V(theta)) + I(Lb) * cos(steps_per_rev / 4 * V(theta)))"
+unit = "N*m"
+description = "Torque of the two phases, without the detent torque"
+
+[[model.signals]]
+name = "torque_detent"
+expr = "I(Bdetent)"
+unit = "N*m"
+description = "Detent torque; 0 without the feature detent"
+
+[[model.signals]]
+name = "torque_load"
+expr = "t_load + load_torque"
+unit = "N*m"
+description = "Load torque at the shaft"
+
+[[model.signals]]
+name = "p_el"
+expr = "V(a1, a2) * I(La) + V(b1, b2) * I(Lb)"
+unit = "W"
+description = "Power into the terminals of both phases"
+
+[[model.signals]]
+name = "p_mech"
+expr = "(t_load + load_torque) * V(omega)"
+unit = "W"
+description = "Power into the load"
+
+[[model.signals]]
+name = "p_loss_cu"
+expr = "V(a1, na1) * I(La) + V(b1, nb1) * I(Lb)"
+unit = "W"
+description = "Loss in the winding resistances"
+
+[[model.signals]]
+name = "p_loss_fric"
+expr = "friction * V(omega)^2"
+unit = "W"
+description = "Viscous friction"
 
 [[tests]]
 name = "holding_current"
@@ -213,3 +356,54 @@ value = 0
 probe = "V(a1, a2)"
 value = "2 V"
 rel_tol = 0.001
+
+[[tests]]
+name = "detent_brakes_the_first_step"
+description = """
+2 V at phase B from rest, phase A shorted. The back-EMF of the moving rotor lowers the current: own Runge-Kutta
+integration of the equations, 278.33 mA at 2 ms (116.70 mA without detent)"""
+analysis = "tran"
+stop = "2 ms"
+step = "1 us"
+features = { detent = true }
+params = { t_detent = 0.05 }
+
+[[tests.stimulus]]
+name = "va"
+nodes = ["a1", "a2"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "va2"
+nodes = ["a2", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b1", "b2"]
+source = "voltage"
+waveform = "pulse"
+v1 = 0
+v2 = "2 V"
+delay = 0
+rise = "10 us"
+fall = "10 us"
+width = "1 s"
+period = "2 s"
+
+[[tests.stimulus]]
+name = "vb2"
+nodes = ["b2", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(b1)"
+at = "2 ms"
+value = "278.33 mA"
+rel_tol = 0.005

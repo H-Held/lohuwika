@@ -1,10 +1,10 @@
 # 031 - Period cache
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (state quantisation, linear correction, guard recomputation; approximate by design)
 - Task: ENG-14
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/031-period-cache
 - Merge into: dev

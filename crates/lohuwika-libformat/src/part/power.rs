@@ -93,6 +93,12 @@ impl PartChecker<'_> {
             let hint = "the current flows from the first pin into the part and out of the second";
             let text = format!("`nodes` in [power] needs 2 pins, found {}", nodes.len());
             self.at_key(t, "nodes", "E0042", text, hint);
+        } else if let (Some(a), Some(b)) = (nodes[0].as_str(), nodes[1].as_str()) {
+            if a == b {
+                let hint = "the current would flow in a circle and not from the supply";
+                let text = format!("`nodes` in [power] needs 2 different pins, found `{a}` twice");
+                self.at_key(t, "nodes", "E0042", text, hint);
+            }
         }
         for n in nodes {
             let Some(name) = n.as_str() else { continue };

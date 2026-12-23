@@ -70,8 +70,14 @@ lohuwika-libcheck merge -o merged/ lohuwika/library acme-parts
 - Without overrides, conflicts stop the merge (nothing is written). For a
   one-off merge, `--on-conflict=first` keeps the earlier part and
   `--on-conflict=last` the later one; the choice is recorded in the report.
-- `--force` allows writing into a directory that already has a
-  `library.toml`.
+- The merge writes only inside of the output directory. A part file from
+  outside of its library directory (`parts = ["../common/x.toml"]`), or one
+  whose name differs from another only in case, goes to
+  `<library>/external/<part id>/`. A link inside of the output directory
+  stops the merge.
+- Without `--force`, a file in the way stops the merge: the message names
+  the first one, nothing is written. `--force` replaces the files that the
+  merge writes; other files in the directory stay.
 
 Check the result with `lohuwika-libcheck check merged/`.
 

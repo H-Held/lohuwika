@@ -251,6 +251,11 @@ pub const CODES: &[CodeInfo] = &[
         title: "data file path not allowed",
     },
     CodeInfo {
+        code: "W0096",
+        severity: W,
+        title: "curve file without source",
+    },
+    CodeInfo {
         code: "E0100",
         severity: E,
         title: "unknown state",
@@ -326,6 +331,76 @@ pub const CODES: &[CodeInfo] = &[
         title: "dependency cycle",
     },
     CodeInfo {
+        code: "E0260",
+        severity: E,
+        title: "time does not increase",
+    },
+    CodeInfo {
+        code: "E0261",
+        severity: E,
+        title: "unknown unit in a measurement file",
+    },
+    CodeInfo {
+        code: "E0262",
+        severity: E,
+        title: "row with a wrong number of fields",
+    },
+    CodeInfo {
+        code: "E0263",
+        severity: E,
+        title: "value is no finite number",
+    },
+    CodeInfo {
+        code: "E0264",
+        severity: E,
+        title: "measurement file not found",
+    },
+    CodeInfo {
+        code: "E0265",
+        severity: E,
+        title: "unit does not fit the drive",
+    },
+    CodeInfo {
+        code: "E0266",
+        severity: E,
+        title: "random stimulus without seed",
+    },
+    CodeInfo {
+        code: "E0267",
+        severity: E,
+        title: "unknown drive",
+    },
+    CodeInfo {
+        code: "E0268",
+        severity: E,
+        title: "unknown stimulus mode",
+    },
+    CodeInfo {
+        code: "E0269",
+        severity: E,
+        title: "times of a stimulus do not increase",
+    },
+    CodeInfo {
+        code: "E0270",
+        severity: E,
+        title: "wrong arguments of a stimulus",
+    },
+    CodeInfo {
+        code: "E0271",
+        severity: E,
+        title: "stimulus for an unknown instance",
+    },
+    CodeInfo {
+        code: "E0272",
+        severity: E,
+        title: "two stimuli for one drive",
+    },
+    CodeInfo {
+        code: "E0273",
+        severity: E,
+        title: "malformed measurement file",
+    },
+    CodeInfo {
         code: "E1370",
         severity: E,
         title: "inductance rises with current",
@@ -333,7 +408,7 @@ pub const CODES: &[CodeInfo] = &[
     CodeInfo {
         code: "E1371",
         severity: E,
-        title: "coupling factor out of range",
+        title: "invalid coupling factor or windings",
     },
     CodeInfo {
         code: "E1372",

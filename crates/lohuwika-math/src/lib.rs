@@ -21,8 +21,10 @@
 //! for the others. The functions never panic; invalid input gives NaN.
 
 mod aor;
+pub mod complex;
 mod fdlibm;
 pub mod fft;
+pub mod levenberg;
 pub mod linalg;
 pub mod random;
 pub mod vector_fit;

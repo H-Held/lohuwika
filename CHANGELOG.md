@@ -7,6 +7,23 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika run --steady <signal> --period-cache` replays the cycles of a settled circuit and simulates only a share of
+  them as a check; `--cache-q`, `--cache-guard`. Approximate within the tolerances of `--steady`; the first line of the
+  CSV is then a comment. `--progress=json`: `patterns.cache` with the counters and the new field `skipped_periods`. New
+  errors E0370, E0371, E0372, warnings W0370, W0371, W0372. New in the crates: module `period_cache`,
+  `Settings::period_cache`, `SimResult::period_cache`, `Step::cache`
+  ([docs/api/period-cache.md](docs/api/period-cache.md), LoHuWiKa#031). (Y)
+- `lohuwika fit <netlist>`: finds parameters of library parts with which the simulation matches a measurement file
+  (`--library`, `--measurement`, `--param`, `--target`, `--weight`, `--max-iter`, `--output`, `--write-params`). JSON
+  report with standard errors and the quality of every target; parameters that the data do not give are named with the
+  reason. New errors E0290 to E0298, E0300, E0301, warnings W0290, W0291. New in the crates:
+  `lohuwika_math::levenberg`, `PartLibrary::parameter`, `PartLibrary::set_parameter`, `PartParameter`,
+  `PartView::signal_unit` ([docs/api/fit-parameters.md](docs/api/fit-parameters.md), LoHuWiKa#013). (Y)
+- Motors as generators: `generic_motor_dc` 0.3.0 has the drives `shaft_torque` and `shaft_speed` (feature
+  `speed_input`) and the signals `torque_shaft`, `p_shaft` and `mode`; the results without them stay. New parts
+  `generic_motor_bldc_3ph` (phase voltages, sine or trapezoidal back-EMF) and `generic_motor_hub_bldc` (scooter with
+  controller, regenerative braking and speed control). Expressions of a part can read an `enum` parameter as the
+  place of its word ([docs/parts/generator-motors.md](docs/parts/generator-motors.md), LoHuWiKa#017). (Y)
 - Library parts `generic_lamp_incandescent` (tungsten filament with inrush) and `generic_potentiometer` (linear and
   audio tapers). `generic_led` 0.2.0: features `datasheet_point` and `thermal`, drive `ambient_temp`, signals; it is a
   `subcircuit` now, so the short names `is`, `n`, `rs` of the diode are no parameters any more.
@@ -18,6 +35,37 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Library part `generic_power_supply_lab`: laboratory supply with voltage, current limit and enable as drives,
   slew rate, optional sink current and the signals `mode`, `v_out`, `i_out`, `p_out`, `v_set_eff`,
   `i_limit_eff` ([docs/parts/lab-supply.md](docs/parts/lab-supply.md), LoHuWiKa#235). (Y)
+- Library part `generic_solar_panel`: single-diode model from `voc`, `isc`, `vmp` and `imp`, with irradiance and cell
+  temperature as drives, feature `shading` with three substrings and bypass diodes
+  ([docs/parts/solar-panel.md](docs/parts/solar-panel.md), LoHuWiKa#236). (Y)
+- Library parts `generic_motor_ac_3ph` (three-phase induction motor, star or feature `delta`) and `generic_motor_ac_1ph`
+  (main and auxiliary winding for a capacitor): two-axis models with the drive `load_torque`, currents, flux linkages,
+  torque, slip, powers and losses as signals
+  ([docs/parts/induction-motors.md](docs/parts/induction-motors.md), LoHuWiKa#231). (Y)
+- `generic_motor_dc` 0.2.0: load torque and ambient temperature as drives (`load_torque`, `ambient_temp`), 14 signals
+  from `speed` to `efficiency` with a closed power balance, features `brush_drop`, `coulomb_friction` and
+  `thermal`. All parameters have a `max` now, far above real motors. Without features the results stay the same
+  within the solver tolerance ([docs/api/library.md](docs/api/library.md#motors), LoHuWiKa#014). (Y)
+- `lohuwika layout stray`: estimated voltage that the stray field of inductors induces in sensitive tracks, the
+  10 worst tracks, and findings for air gaps, toroid windings and PCB spirals without a plane; `--victims`,
+  `--sim`. Config `[[sensitive]]`, `[[inductor]]`, `[stray]`, new errors E1380, E1381. New in the crate:
+  module `stray`, `Options::victims`, `config::StrayInductor`, `config::StrayRules`
+  ([docs/api/layout.md](docs/api/layout.md#tool-stray-stray-field-of-inductors-lohuwika110), LoHuWiKa#110). (Y)
+- Library part `generic_servo_hobby`: pulse width to angle, limited speed, stall under the drive `load_torque`, supply
+  current from motion and torque, undervoltage ([docs/parts/servo.md](docs/parts/servo.md), LoHuWiKa#233). (Y)
+- Library part `generic_wind_turbine`: rotor with power coefficient over tip speed ratio, inertia, gear, generator with DC
+  output, drive `wind_speed`, features `rectifier` and `power_limit`
+  ([docs/parts/wind-turbine.md](docs/parts/wind-turbine.md), LoHuWiKa#237). (Y)
+- Power monitor with I²C `generic_power_monitor_20bit_i2c` (compatible with INA228): the part decodes
+  transfers from the voltages at SDA and SCL, takes its address from A0 and A1, has the pin ALERT, and
+  ignores a transfer that breaks the bus timing, with the notice `I2C timing violation`. Example
+  `ina228-shunt`. New in the part format: `[registers.i2c]`. New in the crates:
+  `lohuwika_core::power_monitor::i2c`, `Circuit::power_monitor_i2c`
+  ([docs/api/power-monitor.md](docs/api/power-monitor.md#i2c), LoHuWiKa#238). (Y)
+- `generic_motor_stepper` 0.2.0: load torque as a drive (`load_torque`), 14 signals from `angle` and `steps` to
+  `p_loss_fric`, feature `detent` (`t_detent`). Lost steps under overload show in `steps`. All parameters have a `max`
+  now, far above real motors. Without the feature the results stay the same
+  ([docs/api/library.md](docs/api/library.md#motors), LoHuWiKa#232). (Y)
 - Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
   `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
   (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`
@@ -25,11 +73,37 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `lohuwika_libformat::measurement`, `lohuwika_libformat::stimulus`, `Interference::CutSine`, `noise::low_pass`,
   `ImportOptions::stop`, `Simulation::clamps`, `Simulation::stimulus_files`
   ([docs/api/library.md](docs/api/library.md#driving-quantities), LoHuWiKa#012). (Y)
+- `lohuwika run --shoot auto --steady <signal>`: the period comes from the pattern of a signal; the exact period of a
+  source is used when it fits. New errors E0361, E0364, E0368. New in the crates: `Circuit::find_period`,
+  `FoundPeriod`, `ShootStart`, `ShootSettings::start`
+  ([docs/api/shooting.md](docs/api/shooting.md#period-from-a-signal-auto), LoHuWiKa#173). (Y)
 - `lohuwika run --shoot <period>` starts a run in the periodic steady state, without a simulation of the
   start-up; options `--shoot-iter`, `--shoot-tol`. The first line of the CSV is then a comment, which `emi` and
   `layout loops --sim` skip. New errors E0360, E0362, E0363, E0365, E0366, E0367. New in the crates:
   `Circuit::shoot`, `ShootSettings`, `ShootResult`, `Settings::shoot`, `SimResult::shoot`
   ([docs/api/shooting.md](docs/api/shooting.md), LoHuWiKa#030). (Y)
+- Batteries `generic_battery_li_nmc`, `generic_battery_li_lfp`, `generic_battery_lead_acid`, `generic_battery_nimh` and
+  `generic_battery_primary_alkaline`: packs with state of charge, two RC pairs, limits for charge and discharge, features
+  `protection` and `temperature`, 15 signals. Synthetic values and curves
+  ([docs/api/library.md](docs/api/library.md#batteries), LoHuWiKa#016). (Y)
+- Small-signal analysis: `.ac dec|oct|lin <points> <fstart> <fstop>` with sources `ac <mag> [<phase>]` prints
+  magnitude and phase of every net, with `lohuwika run --ac-format ri` real and imaginary part; `.meas ac` with
+  `max`, `min`, `pp`, `find` and `when`. New errors E1160, E1161, E1162, E1163. New in the crates:
+  `Circuit::small_signal`, `Linear`, `AcError`, `Circuit::small_signal_admittance`, `Circuit::no_small_signal`,
+  `Circuit::small_signal_name`, `Circuit::small_signal_gradient`, `sim::complex_lu`, `AcSweep`,
+  `Simulation::element_of`, `lohuwika_math::complex`
+  ([docs/api/ac-analysis.md](docs/api/ac-analysis.md), LoHuWiKa#065). (Y)
+- Loop gain: `.loop <probe>` next to `.ac` prints the loop gain at a voltage source in the loop (double injection of
+  Middlebrook), phase margin and gain margin on standard error. New in the crates: `Linear::loop_gain`,
+  `LoopMargins`, `Margin`, `LoopProbe`, `AcSweep::probe`
+  ([docs/api/loop-gain.md](docs/api/loop-gain.md), LoHuWiKa#239). (Y)
+- Noise analysis: `.noise v(<out>[,<ref>]) <source> dec|oct|lin <points> <fstart> <fstop>` prints the noise density at
+  the output and as a signal of the source, `--noise-detail` the contribution of every element, and the noise
+  over the range goes to standard error. Thermal, shot and channel noise, flicker noise with the new MOSFET
+  model parameters `kf` and `af`; `.temp` for the thermal noise. New errors E1170, E1171. New in the crates:
+  `Linear::noise`, `Linear::noisy_devices`, `NoiseSetup`, `NoisePoint`, `Circuit::mosfet_flicker`,
+  `ComplexLu::solve_transposed`, `NoiseSweep`, `Simulation::noise`
+  ([docs/api/noise-analysis.md](docs/api/noise-analysis.md), LoHuWiKa#066). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:
@@ -64,6 +138,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   of runs with a failed `.check`, or only those around the failure. New errors E1075, E1076
   ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#197). (Y)
 - `lohuwika-spice`: `measure::Watch` tells while a run goes that a check is sure to fail (LoHuWiKa#197). (Y)
+- `lohuwika layout decoupling`: a list of supply pins per IC (`power_pins`, `caps`, `shared`), input and output
+  loop of buck converters (`[[hot_loop]]`, `[hot_loop_rules]`), and `--reference`: capacitors against the
+  reference layout of the manufacturer in the library part of the IC (`[[ic]]`). Part format 0.2: optional
+  `[reference_layout]`. New errors E1320, E1321. New in the crates: `Options::reference`, `config::HotLoop`,
+  `config::HotLoopRules`, `config::IcPart`, `PartInfo::reference_layout`
+  ([docs/api/layout.md](docs/api/layout.md#hot-loops-and-reference-layout-lohuwika101), LoHuWiKa#101). (Y)
 - `lohuwika layout decoupling`: distance and loop of decoupling capacitors to their IC, rated `good`, `ok`
   or `bad`; `--assign C5:U3 --save-config` writes the config entries. Config `[[decoupling]]`,
   `[decoupling_rules]`, new codes E0720, E0721
@@ -220,6 +300,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   cores); the output is byte for byte the same for every n. Against LoHuWiKa#030 the last printed digit can
   differ: the size of a state for the difference quotients comes from the period with free steps now. New in the crates:
   `CircuitCopies`, `Settings::copies` ([docs/api/shooting.md](docs/api/shooting.md#how-it-works), LoHuWiKa#200). (Z)
+- `lohuwika-libcheck` warns with W0096 about a curve file without a comment line `# Source: <text>`, once per file.
+  Libraries still load ([library/SPEC.md](library/SPEC.md#133-csv-format), LoHuWiKa#288). (Z)
 - The release build uses no link time optimization: same speed and bytes, tests build in a fraction
   of the time (LoHuWiKa#253). (Z)
 - `.step`, `--mc`, `--wc`: runs that differ only in values of R, C and L share one import per job and one
@@ -350,9 +432,89 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika layout`: a `[[group]]` name with `..`, `/`, `\`, `:` or another character that a file name cannot hold is E0705, as
+  are two groups whose names differ only in case. Before, `--save-baseline` could replace a `.json` file outside of
+  `.lohuwika-layout`. `--save-baseline` and `--compare` with the baseline of another board in the same folder stop with the
+  new error E0709; before, the baseline was replaced or two different boards were compared without a message
+  ([docs/api/layout.md](docs/api/layout.md#baseline---save-baseline---compare), LoHuWiKa#306). (Z)
+- `lohuwika layout stray`: `generic_inductor_coupled` 0.1.1 has `l_vs_current` (assumed round values), so the field of its air gap
+  counts; before, its voltage was about 100 times too small. A part with an air gap but without `gap_position`, `gap_width_mm`
+  or `l_vs_current` gives a warning that names the key. `stray` and `loops` with `--sim`: a current without a slope
+  (no row, one row, a value that is not finite) is E0712 with the column; before, the result was 0
+  ([docs/api/layout.md](docs/api/layout.md#tool-stray-stray-field-of-inductors-lohuwika110), LoHuWiKa#307). (Z)
+- `.ac`: the table has a value for a net that a library part shorts to ground: 0, in dB `-inf`. Before, the value was
+  missing and all later columns stood under the wrong name, for example those of `generic_motor_dc` and of the batteries
+  ([docs/api/ac-analysis.md](docs/api/ac-analysis.md#output), LoHuWiKa#311). (Z)
+- Part libraries: `when_disabled = "short"` of an element with `part` and `nodes` as a table connects the two nodes when the
+  feature is off. Before, the nodes stayed open without a message, and a part with 3 pins gave no error E0042
+  ([library/SPEC.md](library/SPEC.md#8-features), LoHuWiKa#308). (Z)
+- `generic_servo_hobby` 0.1.1: an `angle_start` above `angle_range` stops the run with E1472, as the other pairs that do not fit
+  each other; before, the servo started outside of its range ([docs/parts/servo.md](docs/parts/servo.md), LoHuWiKa#310). (Z)
+- `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
+  before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
+  without a question. A part from outside of its library gets the place `<library>/external/<part id>/`
+  ([library/docs/MERGING.md](library/docs/MERGING.md#merging-into-one-directory), LoHuWiKa#293). (Z)
+- Part libraries: errors that `lohuwika-libcheck` and the start of a run did not see. `params` of an element with `part`:
+  a list, a table or `true` for a number (E0006; before they counted as 0 or 1) and a wrong unit (E0031; before it was
+  ignored). `I()` of such an element (E0040; before the run stopped with E0209). `[power]` with the same pin twice
+  (E0042). `[[tests.elements]]` with a value of the wrong type (E0006). A cycle of features gives one message, no second
+  one for a feature that only leads to it ([library/SPEC.md](library/SPEC.md#93-elements-modelelements), LoHuWiKa#309). (Z)
+- Part libraries: `params` of an element with `part` take a word for an `enum` or `string` parameter (`mode = "fast"`), as an
+  `X` line does. Before, that was E0032. `lohuwika-libcheck` reports a word that is not in `choices` (E0007) and a fixed number
+  outside of `min` and `max` (E0033); before, only the run did
+  ([library/SPEC.md](library/SPEC.md#93-elements-modelelements), LoHuWiKa#312). (Z)
+- Part libraries: `nan`, `inf` and numbers that are too large (`"1e999 V"`, `"1e308 kV"`) are errors with file and line
+  (E0033; E0080 in an expression, E0091 and E0263 in data files). Before, `[[limits]]` with `max = nan` never reported
+  E1470, and other such values stopped the run without a hint at the part
+  ([library/SPEC.md](library/SPEC.md#52-quantity-strings), LoHuWiKa#294). (Z)
+- `lohuwika-libcheck`: braces around a key that is always an expression, as in `expr = "{V(a, b) / 1k}"`, are the error
+  E0080 with file, line and column. Before, the check accepted them and `lohuwika` stopped with E0209 "operand expected"
+  ([library/SPEC.md](library/SPEC.md#51-value-forms), LoHuWiKa#295). (Z)
+- `generic_power_monitor_20bit_spi`: the capacitance of the bus at `sdo` or `alert` no longer ends the run with E1470.
+  The 10 mA limits count only from 1 µs on (LoHuWiKa#297). (Z)
+- `lohuwika-libcheck explain` and `codes` know the codes of stimuli and measurement files, E0260 to E0273; before,
+  `explain E0267` said "unknown code" ([library/docs/ERRORS.md](library/docs/ERRORS.md), LoHuWiKa#296). (Z)
+- `lohuwika test`: `run.stop` now replaces the `.tran` stop time before the netlist is built, so a test gives the same
+  table as `lohuwika run` with that stop time. Before, `telegraph` stopped switching at the `.tran` stop, and the default
+  width and period of `pulse`, the default frequency of `sin` and the largest step came from it. A `.tran` tstart or a
+  `.meas` or `.fft` window that does not fit `run.stop` is now the error of `lohuwika run`
+  ([docs/api/test.md](docs/api/test.md), LoHuWiKa#291). (Z)
+- Library tests: a measurement file whose first column does not fit the analysis is the error E0273 of
+  `lohuwika-libcheck check` and `lohuwika library-test`. Before, a test with `analysis = "dc"` compared the time in
+  seconds with the swept value and could pass. The first column is the swept value for `dc` (`v[mV]`, `i[A]`), the time
+  for `tran`; `time[us]` is a time column too, also for `.stim`. New in the crate `lohuwika-libformat`:
+  `measurement::parse_axis`, `measurement::Axis` ([library/SPEC.md](library/SPEC.md#14-reference-tests),
+  LoHuWiKa#292). (Z)
+- `.ac`: `time` in expressions is just after 0 instead of 0, so parts with `time > 0 ? ... : ...` have the model of
+  the running circuit. Before, the angle of `generic_motor_dc`, the state of charge of the batteries and the speed of
+  `generic_wind_turbine` stood still without a message
+  ([docs/api/ac-analysis.md](docs/api/ac-analysis.md#time), LoHuWiKa#301). (Z)
+- `.ac`: a source line with two `ac` values takes the last one, as with `dc`; before, it took their sum
+  ([docs/api/ac-analysis.md](docs/api/ac-analysis.md), LoHuWiKa#302). (Z)
+- `lohuwika robust` refuses a netlist with `.ac` or `.dc`, or with `.op` alone, with the new error E1316. Before, it ran
+  a transient, evaluated `.meas ac` and `.meas dc` on it and could pass a netlist that fails in `lohuwika run`
+  ([docs/api/robust.md](docs/api/robust.md), LoHuWiKa#300). (Z)
+- `lohuwika import asc` keeps `.ac dec|oct|lin`, and `.meas ac` as far as `lohuwika run` reads it; before, both became
+  a comment ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#303). (Z)
+- `lohuwika run --max-ram` with several jobs on Linux: the memory of written results goes back to the system. Before,
+  the process could hold up to 28 MiB more than the budget in the measured runs, more with more runs
+  ([docs/api/step.md](docs/api/step.md#ram-budget), LoHuWiKa#305). (Z)
+- `lohuwika run --shoot`: every column of the first row belongs to the steady state now. Currents of voltage sources,
+  nodes without a capacitance and part signals had values of an earlier iteration there, so `.check` and
+  `--ratings strict` could fail wrongly. All later rows keep their bits (LoHuWiKa#299). (Z)
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)
+- Library parts with `construction = "coupled"`, for example `generic_inductor_coupled`: `coupling` now has an effect in
+  `lohuwika run` and `lohuwika library-test`; before, the second winding stayed at 0 V without a message. A part with
+  `coupling` whose model has not exactly two `L` elements is refused with E1371. New in the crates: `Circuit::couple`,
+  `PartDef::coupling` ([library/SPEC.md](library/SPEC.md#134-inductor-data-inductor), LoHuWiKa#287). (Z)
+- `lohuwika run`: the bridge rectifier of LoHuWiKa#252 also runs with a series resistance in the diodes
+  (`rs=10m`) and with `--fixed-step` (LoHuWiKa#281); before, `Newton iteration failed` or `source-ramp interpolation
+  tolerance not reached`. Where the run stopped, it goes on with the voltages across the resistors as unknowns, which
+  keep the leakage of the diodes. In a circuit with inductors, a fixed step that fails is redone
+  with adaptive steps ([docs/api/transient.md](docs/api/transient.md#fixed-steps---fixed-step)). Runs that worked
+  before keep their bits. (Z)
 - Four more ways in which an output replaced a file of the user are a usage error (exit code 2): `run -o <dir>/` over an
   included file or a CSV of a part library, `--fft-out` with `.fft` lines in included files, a config with the old
   default name (`layout`, `mech`, `route`), and `report --pdf` over the waveforms or a netlist of a result
@@ -365,6 +527,16 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `.dc`: a sweep that stops at a later point also tells which curves the points before used outside of their data
   (E1470), on standard error and in `--report`; before, only the error of the last point came
   ([docs/api/dc-sweep.md](docs/api/dc-sweep.md#output), LoHuWiKa#285). (Z)
+- `lohuwika run --cosim`: a negative integer in a `float` field (`"volts": -1`) counts as in DRAFT section 4, in JSON
+  and CBOR; before, it gave `P0004`. New conformance vectors
+  ([negative-integers.jsonl](docs/protocol/conformance/README.md), LoHuWiKa#282). (Z)
+- `lohuwika import asc`: nets like `vol_p` or `poly_in` in `E` and `G` lines are no keywords; before, the second
+  net could change (`1p8` to `1.8p`) or the gain `4k7` stayed. A state machine with a variable `state` gives E0209 once
+  ([docs/api/import-asc.md](docs/api/import-asc.md), LoHuWiKa#280). (Z)
+- Power monitor with SPI: clocks and CS from `SIN` and B sources are read right whatever the largest step; before,
+  pulses inside of one step were lost and the answer was wrong without a notice. New notice
+  `SPI pulses can be missed` for sources that are too fast to follow
+  ([docs/api/power-monitor.md](docs/api/power-monitor.md#pulses-inside-of-a-step), LoHuWiKa#279). (Z)
 - `lohuwika import asc`: no default model `D`, `NPN`, ... when an included file defines it (the default won, wrong
   results without a warning), and a warning for an included file that cannot be read; names like `3p3` in `V(3p3)` stay;
   text after `;` is a comment; `4K7` also in `TEXT` elements, parameters of `X`, `.model` and `.subckt`

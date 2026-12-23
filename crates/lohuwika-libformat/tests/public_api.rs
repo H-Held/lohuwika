@@ -59,7 +59,9 @@ fn find_code_rejects_unknown_code() {
 fn code_table_is_sorted_and_complete() {
     // TC-109-1: 58 -> 61, LoHuWiKa#109 adds E1370 to E1372 (docs/TEST_CHANGES.md).
     // TC-177-3: 61 -> 63, LoHuWiKa#177 adds E1471 and E1472.
-    assert_eq!(CODES.len(), 63);
+    // TC-288-1: 63 -> 64, LoHuWiKa#288 adds W0096.
+    // TC-296-1: 64 -> 78, LoHuWiKa#296 adds E0260 to E0273.
+    assert_eq!(CODES.len(), 78);
     // ascending by the number after the letter (E0040 before W0041)
     let numbers: Vec<&str> = CODES.iter().map(|c| &c.code[1..]).collect();
     assert!(numbers.windows(2).all(|w| w[0] < w[1]), "{numbers:?}");

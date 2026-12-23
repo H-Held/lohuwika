@@ -7,7 +7,7 @@ mod common;
 
 use std::path::PathBuf;
 
-use common::{error, fixture, json, Dir};
+use common::{error, fixture, json, number, Dir};
 use lohuwika_layout::{run, Options, EXIT_INPUT, EXIT_USAGE};
 use serde_json::{json as value, Value};
 
@@ -34,10 +34,6 @@ fn answer(dir: &str, text: &str, config: &str) -> Value {
     let dir = Dir::new(&format!("loops-{dir}"));
     let board = dir.write("b.kicad_pcb", text);
     json(&options(&dir, board, config))
-}
-
-fn number(v: &Value) -> f64 {
-    v.as_f64().unwrap_or_else(|| panic!("no number: {v}"))
 }
 
 fn close(v: &Value, want: f64, within: f64) {
@@ -179,6 +175,59 @@ fn c10_missing_signal_and_broken_result_file() {
     }
     o.sim = Some(dir.path().join("none.csv"));
     assert_eq!((error(&o).code, error(&o).exit), ("E0712", EXIT_INPUT));
+}
+
+/// LoHuWiKa#307 C3: no slope is an error, not a score of 0.
+#[test]
+fn ctl307_c03_result_file_without_a_slope() {
+    let dir = Dir::new("loops-307-c3");
+    let board = dir.copy("buck_good.kicad_pcb");
+    let config = entry("hot", &HOT, "current_signal = \"I(Q1)\"\n");
+    let mut o = options(&dir, board, &config);
+    let file = dir.write("result.csv", "");
+    o.sim = Some(file.clone());
+    let none = "column 'i(q1)' has no slope: it needs two rows at least 1 ps apart";
+    for (rows, why) in [
+        ("", none),
+        ("0,0,1\n", none),
+        ("0,0,1\n0,0,2\n", none),
+        (
+            "0,0,0\n1,0,nan\n2,0,nan\n",
+            "line 4, column 'i(q1)': NaN is no finite number",
+        ),
+        (
+            "0,0,0\n1,0,1\n2,0,-inf\n",
+            "line 5, column 'i(q1)': -inf is no finite number",
+        ),
+        (
+            "0,0,0\n1,0,1e999\n",
+            "line 4, column 'i(q1)': inf is no finite number",
+        ),
+        (
+            "0,0,0\nnan,0,1\n",
+            "line 4, column 'time': NaN is no finite number",
+        ),
+        (
+            "0,0,0\n1e-12,0,1e300\n",
+            "column 'i(q1)': the slope is too large for a number",
+        ),
+    ] {
+        // The comment of `run --shoot` counts as a line.
+        dir.write("result.csv", &format!("# c\ntime,v(sw),i(q1)\n{rows}"));
+        let want = format!(
+            "error E0712: cannot read simulation result '{}': {why}",
+            file.display()
+        );
+        let e = error(&o);
+        assert_eq!((e.to_string(), e.exit), (want, EXIT_INPUT), "{rows}");
+    }
+    // A constant current has the slope 0, and other columns may hold anything.
+    dir.write("result.csv", "time,v(sw),i(q1)\n0,nan,1\n1e-6,inf,1\n");
+    assert_eq!(number(&json(&o)["results"][0]["max_di_dt"]), 0.0);
+    // Without a `current_signal` the file is not used.
+    dir.write("result.csv", "time,v(sw),i(q1)\n");
+    dir.write("lohuwika-layout.toml", &entry("hot", &HOT, ""));
+    assert!(json(&o)["results"][0].get("max_di_dt").is_none());
 }
 
 #[test]

@@ -10,6 +10,9 @@ lohuwika robust <netlist> [--faults open,short,drift] [--drift <percent>]
                         [--parts <list>] [--json <file>] [--threads <n>]
 ```
 
+**Analysis:** only `.tran`. A netlist with `.ac` or `.dc`, or with `.op` alone, stops with E1316 before the
+first run. Without any analysis the message is that of `lohuwika run`: `no .tran directive`.
+
 | Option | Meaning | Default |
 |---|---|---|
 | `--faults <list>` | comma list of `open`, `short`, `drift` | `open,short` |
@@ -105,7 +108,7 @@ R1 open: warning: Operating point not found; transient starts from 0 V.
 | Code | Meaning |
 |---|---|
 | 0 | report written, also when faults break checks |
-| 1 | netlist error, no `.check` (E1310), baseline fails (E1311), baseline simulation fails, JSON file not writable |
+| 1 | netlist error, no `.tran` (E1316), no `.check` (E1310), baseline fails (E1311), baseline simulation fails, JSON file not writable |
 | 2 | invalid command line (E1312 to E1315 and usage errors) |
 
 ## Errors
@@ -118,9 +121,10 @@ R1 open: warning: Operating point not found; transient starts from 0 V.
 | E1313 | `lohuwika: error E1313: --drift must be > 0 and < 100` | 2 |
 | E1314 | `lohuwika: error E1314: --threads must be a whole number of at least 1` | 2 |
 | E1315 | `lohuwika: error E1315: unknown fault '<name>'; known: open, short, drift` | 2 |
+| E1316 | `<netlist>: error E1316: robust needs a .tran analysis in the netlist` | 1 |
 
 Baseline simulation failure: `<netlist>: error E1013: baseline run: simulation
-failed: <message>`, exit 1. E1316 to E1319 are free for later robustness
+failed: <message>`, exit 1. E1317 to E1319 are free for later robustness
 errors.
 
 ## JSON (`--json <file>`)

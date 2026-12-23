@@ -310,7 +310,7 @@ impl Importer<'_> {
             );
         }
         let m = model(self.net, e, &["nmos", "pmos"])?;
-        let p = params(e, m, &["level", "kp", "vto", "lambda"])?;
+        let p = params(e, m, &["level", "kp", "vto", "lambda", "kf", "af"])?;
         if p.get("level").is_some_and(|&l| l != 1.0) {
             return fail(
                 &e.loc,
@@ -340,6 +340,10 @@ impl Importer<'_> {
                     .circuit
                     .pmos(&n[0], &n[1], &n[2], kp * w / l, vto, lambda),
             )?;
+        }
+        if p.contains_key("kf") || p.contains_key("af") {
+            let (kf, af) = (get(&p, "kf", 0.0), get(&p, "af", 1.0));
+            core(e, self.sim.circuit.mosfet_flicker(kf, af))?;
         }
         // No current flows into the bulk node.
         for (k, terminal) in [Terminal::A, Terminal::C, Terminal::B]
@@ -408,6 +412,7 @@ impl Importer<'_> {
         }
         let controls: Vec<&str> = names.iter().map(String::as_str).collect();
         let grad = behaviour::gradient(tape.clone(), controls.len());
+        let wide = behaviour::wide_gradient(&tape);
         let f = behaviour::value(tape);
         let (a, b) = (&n[0], &n[1]);
         let r = if voltage {
@@ -419,7 +424,11 @@ impl Importer<'_> {
                 .circuit
                 .behavioural_current_grad(a, b, &controls, f, grad, "")
         };
-        core(e, r)
+        core(e, r)?;
+        match wide {
+            Some(g) => core(e, self.sim.circuit.small_signal_gradient(g)),
+            None => Ok(()),
+        }
     }
 
     /// `E`/`G` with a transfer function (LoHuWiKa#078).

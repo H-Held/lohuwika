@@ -95,6 +95,13 @@ impl PartView {
         out
     }
 
+    /// Unit of the column `s(<instance>.<signal>)` (LoHuWiKa#013).
+    #[must_use]
+    pub fn signal_unit(&self, column: &str) -> Option<&str> {
+        let signal = self.signals.iter().find(|s| s.net == column)?;
+        Some(&signal.unit)
+    }
+
     /// Operating point without helper nets, and the signals as `(name, value, unit)`.
     #[must_use]
     pub fn operating_point(

@@ -537,6 +537,169 @@ fn c9_group_baseline_has_its_own_file() {
         .exists());
 }
 
+/// LoHuWiKa#306 C1: the input of the review.
+#[test]
+fn ctl306_c01_group_name_that_leaves_the_folder() {
+    let d = Dir::new("306-c1");
+    // The last folder lets the way through `x` work on Linux too.
+    fs::create_dir_all(d.path().join("proj/.lohuwika-layout/baseline-decoupling-x"))
+        .expect("folder");
+    let text = fs::read_to_string(common::fixture("converter.kicad_pcb")).expect("board");
+    let board = d.write("proj/b.kicad_pcb", &text);
+    let victim = d.write("victim.json", "keep");
+    let loops =
+        "[[hot_loop]]\nic = \"U1\"\ninput_cap = \"C1\"\nvin_pin = \"U1.1\"\ngnd_pin = \"U1.3\"\n";
+    let group = "[[group]]\nname = \"x/../../../victim\"\nmembers = [\"hot:C1:U1.1\"]\n";
+    d.write("proj/lohuwika-layout.toml", &(loops.to_owned() + group));
+    let mut o = tool_opts("decoupling", &board, true);
+    o.group = Some("x/../../../victim".to_owned());
+    let got = run(&o).map_err(|e| (e.exit, e.to_string()));
+    assert_eq!(fs::read_to_string(&victim).expect("victim"), "keep");
+    let want = format!(
+        "error E0705: invalid config {}:7: group name \"x/../../../victim\" cannot be part of a \
+         file name (not allowed: .. / \\ : * ? \" < > | and control characters)",
+        board.with_file_name("lohuwika-layout.toml").display()
+    );
+    assert_eq!(got.expect_err("refused"), (1, want));
+}
+
+/// LoHuWiKa#306 R1: what no file name may hold on one of the systems.
+#[test]
+fn group_names_that_are_no_file_name() {
+    let d = Dir::new("306-names");
+    let board = d.copy("two_layer_small.kicad_pcb");
+    let load = |names: &[&str]| {
+        let group = |n: &&str| format!("[[group]]\nname = '{n}'\nmembers = []\n");
+        let text: String = names.iter().map(group).collect();
+        let mut o = info(&board);
+        o.config = Some(d.write("c.toml", &text));
+        run(&o)
+    };
+    let shown = d.path().join("c.toml").display().to_string();
+    for name in [
+        "a/b", "/a", "a\\b", "..", "a..b", "C:x", "a*", "a?", "a\"b", "a<b", "a>b", "a|b", "a\tb",
+    ] {
+        let want = format!(
+            "error E0705: invalid config {shown}:2: group name {name:?} cannot be part of a file \
+             name (not allowed: .. / \\ : * ? \" < > | and control characters)"
+        );
+        assert_eq!(load(&[name]).expect_err(name).to_string(), want);
+    }
+    for (a, b) in [("power", "Power"), ("\u{e4}", "\u{c4}")] {
+        let want = format!(
+            "error E0705: invalid config {shown}:5: group names '{a}' and '{b}' differ only in \
+             case; their baselines would share one file"
+        );
+        assert_eq!(load(&[a, b]).expect_err(b).to_string(), want);
+    }
+    let twice = load(&["a", "a"]).expect_err("twice").to_string();
+    assert!(twice.ends_with(": name 'a' used twice"), "{twice}");
+    // Names that Windows reserves are fine behind `baseline-<tool>-`, as is a single dot.
+    load(&["CON", "nul", "v1.2", ".", "a b", "5V-3V3", "\u{e4}"]).expect("valid names");
+}
+
+/// Folder with the boards `a.kicad_pcb` and `z.kicad_pcb`.
+fn two_boards(name: &str) -> (Dir, std::path::PathBuf, std::path::PathBuf) {
+    let d = Dir::new(name);
+    let copy = |from: &str, to: &str| {
+        let to = d.path().join(to);
+        fs::copy(common::fixture(from), &to).expect("copy");
+        to
+    };
+    let a = copy("strip.kicad_pcb", "a.kicad_pcb");
+    let z = copy("two_layer_small.kicad_pcb", "z.kicad_pcb");
+    (d, a, z)
+}
+
+/// LoHuWiKa#306 C2 to C4, R4: two boards in one folder.
+#[test]
+fn ctl306_c02_c03_c04_baseline_of_another_board() {
+    let (d, a, z) = two_boards("306-boards");
+    d.write(
+        "lohuwika-layout.toml",
+        "[[group]]\nname = \"power\"\nmembers = []\n",
+    );
+    for (group, file) in [
+        (None, "baseline-info.json"),
+        (Some("power"), "baseline-info-power.json"),
+    ] {
+        let opts = |board: &std::path::Path, save: bool, compare: bool| {
+            let mut o = tool_opts("info", board, save);
+            (o.group, o.compare) = (group.map(str::to_owned), compare);
+            o
+        };
+        run(&opts(&a, true, false)).expect("save");
+        let base = d.path().join(".lohuwika-layout").join(file);
+        let saved = fs::read(&base).expect("baseline");
+        let want = format!(
+            "error E0709: baseline '{}' belongs to board 'a.kicad_pcb', not 'z.kicad_pcb'; \
+             delete the file if the board was renamed",
+            base.display()
+        );
+        for (save, compare) in [(true, false), (false, true), (true, true)] {
+            let e = error(&opts(&z, save, compare));
+            assert_eq!((e.exit, e.to_string()), (1, want.clone()));
+            assert_eq!(fs::read(&base).expect("baseline"), saved);
+        }
+        // Its own board goes on.
+        run(&opts(&a, true, true)).expect("compare and save");
+        // Without the file, as the message says.
+        fs::remove_file(&base).expect("remove");
+        run(&opts(&z, true, false)).expect("save");
+        assert_eq!(json(&opts(&z, false, true))["warnings"], json!([]));
+    }
+}
+
+/// LoHuWiKa#306: the refused run writes no other file either.
+#[test]
+fn baseline_of_another_board_stops_before_the_tool() {
+    let (d, a, z) = two_boards("306-first");
+    fs::copy(&a, &z).expect("copy");
+    d.write("lohuwika-layout.toml", &strip_ports(1.0));
+    run(&tool_opts("dc", &a, true)).expect("save");
+    let mut o = tool_opts("dc", &z, true);
+    let csv = d.path().join("loss.csv");
+    o.loss_out = Some(csv.clone());
+    assert_eq!(error(&o).code, "E0709");
+    assert!(!csv.exists());
+    o.board = a;
+    run(&o).expect("own board");
+    assert!(csv.exists());
+}
+
+/// LoHuWiKa#306 R4: a baseline without the name of a board stays valid.
+#[test]
+fn baseline_without_a_board_name() {
+    let d = Dir::new("306-old");
+    let board = d.copy("two_layer_small.kicad_pcb");
+    run(&tool_opts("info", &board, true)).expect("save");
+    let base = baseline_path(&board, "info", None);
+    let read =
+        || -> Value { serde_json::from_slice(&fs::read(&base).expect("baseline")).expect("JSON") };
+    let mut v = read();
+    v.as_object_mut().expect("object").remove("board");
+    fs::write(&base, v.to_string()).expect("write");
+    let now = json(&tool_opts("info", &board, false));
+    assert_eq!(now["results"]["counts"]["vias"]["trend"], "same");
+    run(&tool_opts("info", &board, true)).expect("save again");
+    assert_eq!(read()["board"], "two_layer_small.kicad_pcb");
+}
+
+/// LoHuWiKa#306: a link to the board is the same board.
+#[cfg(unix)]
+#[test]
+fn baseline_through_a_link_to_the_board() {
+    let d = Dir::new("306-link");
+    let board = d.copy("two_layer_small.kicad_pcb");
+    let link = d.path().join("link.kicad_pcb");
+    std::os::unix::fs::symlink(&board, &link).expect("link");
+    run(&tool_opts("info", &board, true)).expect("save");
+    assert_eq!(
+        json(&tool_opts("info", &link, false))["warnings"],
+        json!([])
+    );
+}
+
 #[test]
 fn c10_compare_without_baseline() {
     let d = Dir::new("c10");

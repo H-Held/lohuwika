@@ -19,7 +19,7 @@ use crate::pins::{pin_signal, PinError};
 pub(crate) type Resistors = HashMap<String, (String, String, f64)>;
 
 /// Tokens of one `.meas` line with a cursor; errors are E1002 with the line number.
-struct Cursor<'a> {
+pub(super) struct Cursor<'a> {
     t: &'a [String],
     k: usize,
     name: String,
@@ -27,8 +27,19 @@ struct Cursor<'a> {
     loc: &'a SourceLoc,
 }
 
-impl Cursor<'_> {
-    fn err<T>(&self, reason: impl AsRef<str>) -> Result<T> {
+impl<'a> Cursor<'a> {
+    /// At the word after `.meas`.
+    pub(super) fn meas(d: &'a Directive) -> Self {
+        Self {
+            t: &d.tokens,
+            k: 1,
+            name: d.tokens.get(2).cloned().unwrap_or_else(|| "?".to_owned()),
+            what: ".meas",
+            loc: &d.loc,
+        }
+    }
+
+    pub(super) fn err<T>(&self, reason: impl AsRef<str>) -> Result<T> {
         fail(
             self.loc,
             format!(
@@ -41,18 +52,23 @@ impl Cursor<'_> {
         )
     }
 
-    fn peek(&self) -> Option<&str> {
+    /// The word after the next one.
+    pub(super) fn second(&self) -> Option<&str> {
+        self.t.get(self.k + 1).map(String::as_str)
+    }
+
+    pub(super) fn peek(&self) -> Option<&str> {
         self.t.get(self.k).map(String::as_str)
     }
 
-    fn next(&mut self) -> Option<&str> {
+    pub(super) fn next(&mut self) -> Option<&str> {
         let t = self.t.get(self.k).map(String::as_str);
         self.k += 1;
         t
     }
 
     /// `v(<net>)`, `v(<a>,<b>)` or `i(<element>)`.
-    fn signal(&mut self) -> Result<Sig> {
+    pub(super) fn signal(&mut self) -> Result<Sig> {
         let kind = self.next().map(str::to_owned);
         let volts = match kind.as_deref() {
             Some("v") => true,
@@ -133,7 +149,7 @@ impl Cursor<'_> {
     }
 
     /// `key = value` pairs until a token that is not followed by `=`.
-    fn pairs(&mut self) -> Result<Vec<(String, f64)>> {
+    pub(super) fn pairs(&mut self) -> Result<Vec<(String, f64)>> {
         let mut out = Vec::new();
         while let Some((key, v)) = self.pair()? {
             self.keep(&mut out, key, v)?;
@@ -151,7 +167,7 @@ impl Cursor<'_> {
     }
 
     /// Window `from` to `to` of `pairs` inside `range`, by default all of it.
-    fn window(&self, pairs: &[(String, f64)], range: (f64, f64)) -> Result<(f64, f64)> {
+    pub(super) fn window(&self, pairs: &[(String, f64)], range: (f64, f64)) -> Result<(f64, f64)> {
         let from = get(pairs, "from").unwrap_or(range.0);
         let to = get(pairs, "to").unwrap_or(range.1);
         if from >= to || from < range.0 || to > range.1 {
@@ -211,7 +227,7 @@ impl Cursor<'_> {
         })
     }
 
-    fn end(&self) -> Result<()> {
+    pub(super) fn end(&self) -> Result<()> {
         match self.peek() {
             None => Ok(()),
             Some(t) => self.err(format!("unexpected '{t}'")),
@@ -219,7 +235,7 @@ impl Cursor<'_> {
     }
 
     /// Only the keys in `allowed` may appear.
-    fn only(&self, pairs: &[(String, f64)], allowed: &[&str]) -> Result<()> {
+    pub(super) fn only(&self, pairs: &[(String, f64)], allowed: &[&str]) -> Result<()> {
         match pairs.iter().find(|(k, _)| !allowed.contains(&k.as_str())) {
             Some((k, _)) => self.err(format!(
                 "unexpected '{k}=' (allowed: {})",
@@ -266,13 +282,13 @@ fn unit_of(sig: &Sig) -> &'static str {
 }
 
 /// Look up a key of `pairs`.
-fn get(pairs: &[(String, f64)], key: &str) -> Option<f64> {
+pub(super) fn get(pairs: &[(String, f64)], key: &str) -> Option<f64> {
     pairs.iter().find(|(k, _)| k == key).map(|(_, v)| *v)
 }
 
 impl super::Simulation {
     /// Where `sig` is in the result; `None`: unknown net or element.
-    fn probe(&self, sig: &Sig) -> Option<Probe> {
+    pub(super) fn probe(&self, sig: &Sig) -> Option<Probe> {
         let circuit = &self.circuit;
         let node = |net: &str| -> Option<usize> {
             // A net shorted inside a library part is another name of a node (LoHuWiKa#010).
@@ -419,6 +435,7 @@ impl Importer<'_> {
         let mut measures: Vec<Measure> = Vec::new();
         for d in lines.iter().filter(|d| d.name != ".check") {
             let m = match sweep {
+                _ if self.sim.ac.is_some() => self.parse_meas_ac(d)?,
                 Some(axis) => parse_meas_dc(d, axis, nested)?,
                 None => parse_meas(d, self.tran.start, self.tran.stop)?,
             };
@@ -496,6 +513,10 @@ impl Importer<'_> {
     pub(super) fn pin_currents(&mut self) -> Result<()> {
         let mut wanted = std::mem::take(&mut self.probes);
         wanted.extend(self.sim.save.iter().cloned());
+        if let Some(ac) = &self.sim.ac {
+            let lines = ac.signals.iter().zip(&self.sim.measures);
+            wanted.extend(lines.map(|(s, m)| (s.of.text.clone(), m.loc.clone())));
+        }
         for m in &mut self.sim.measures {
             let texts = m.spec.signals_mut().into_iter().map(|s| s.text.clone());
             wanted.extend(texts.map(|text| (text, m.loc.clone())));
@@ -516,6 +537,9 @@ impl Importer<'_> {
 
     /// Find every signal of the measurements and of `.fft` in the circuit (E1000 when unknown).
     pub(super) fn resolve_measurements(&mut self) -> Result<()> {
+        if self.sim.ac.is_some() {
+            return self.resolve_ac();
+        }
         let mut measures = std::mem::take(&mut self.sim.measures);
         let mut ffts = std::mem::take(&mut self.sim.ffts);
         let sim = &self.sim;
@@ -546,13 +570,7 @@ impl Importer<'_> {
 
 /// One `.meas dc` line; windows are values of the swept quantity `(lowest, highest, unit)`.
 fn parse_meas_dc(d: &Directive, axis: (f64, f64, &str), nested: bool) -> Result<Measure> {
-    let mut c = Cursor {
-        t: &d.tokens,
-        k: 1,
-        name: d.tokens.get(2).cloned().unwrap_or_else(|| "?".to_owned()),
-        what: ".meas",
-        loc: &d.loc,
-    };
+    let mut c = Cursor::meas(d);
     match c.next().map(str::to_owned).as_deref() {
         Some("dc") => {}
         Some(other) if c.peek().is_some() => {
@@ -622,13 +640,7 @@ fn parse_meas_dc(d: &Directive, axis: (f64, f64, &str), nested: bool) -> Result<
 
 /// One `.meas` line. Windows must lie inside `[start, stop]` of `.tran`.
 fn parse_meas(d: &Directive, start: f64, stop: f64) -> Result<Measure> {
-    let mut c = Cursor {
-        t: &d.tokens,
-        k: 1,
-        name: d.tokens.get(2).cloned().unwrap_or_else(|| "?".to_owned()),
-        what: ".meas",
-        loc: &d.loc,
-    };
+    let mut c = Cursor::meas(d);
     let analysis = c.next().map(str::to_owned);
     match analysis.as_deref() {
         Some("tran") => {}

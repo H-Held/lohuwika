@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use lohuwika_core::sim::circuit::{
-    BjtParams, Circuit, DiodeParams, MachineSlots, SpiPins, Terminal, Waveform,
+    BjtParams, Circuit, DiodeParams, I2cPins, MachineSlots, SpiPins, Terminal, Waveform,
 };
 
 use super::expand::{Item, ItemKind, LimitPlan, Plan, RatingPlan, RegisterPlan};
@@ -101,6 +101,8 @@ pub(crate) struct Builder<'a> {
     pub limits: Vec<PartLimit>,
     /// Drives whose stimulus leaves their limits (LoHuWiKa#012).
     pub clamps: Vec<DriveClamp>,
+    /// First device, name and kind of every item.
+    pub owners: &'a mut Vec<crate::import::Owner>,
 }
 
 impl Builder<'_> {
@@ -110,6 +112,7 @@ impl Builder<'_> {
         let mut errors = Vec::new();
         for item in &plan.items {
             if let Some((name, a, b)) = meter_of(item) {
+                self.own(item);
                 match self.circuit.meter(a, b) {
                     Ok(control) => {
                         // Item::meter lies before the first net, a meter item between two.
@@ -126,10 +129,23 @@ impl Builder<'_> {
         for m in &plan.machines {
             self.machine_slots(m);
         }
+        // Last device per item; an inductor is one device.
+        let mut last = Vec::with_capacity(plan.items.len());
         for item in &plan.items {
             self.connect(item);
+            self.own(item);
             if let Err(e) = self.item(item) {
                 errors.push(e);
+            }
+            last.push(self.circuit.devices().saturating_sub(1));
+        }
+        // After an error an item may have no device.
+        if errors.is_empty() {
+            for c in &plan.couplings {
+                let [a, b] = c.windings;
+                if let Err(e) = self.circuit.couple(last[a], last[b], c.k) {
+                    errors.push(reject(&plan.items[a], e.message()));
+                }
             }
         }
         for (k, m) in plan.machines.iter().enumerate() {
@@ -170,6 +186,23 @@ impl Builder<'_> {
         }
     }
 
+    /// The devices from here on are those of `item`.
+    fn own(&mut self, item: &Item) {
+        let kind = match &item.kind {
+            ItemKind::Meter => "meter",
+            ItemKind::Element { letter, .. } => letter,
+            ItemKind::Source { .. } => "source",
+            ItemKind::Noise { .. } => "noise_source",
+            ItemKind::Switch { .. } => "switch",
+            ItemKind::Signal { .. } => "signal",
+            ItemKind::Drive(_) => "drive",
+            ItemKind::Wave { .. } => "waveform",
+        };
+        let first = self.circuit.devices();
+        self.owners
+            .push((first, item.name.clone(), kind.to_ascii_lowercase()));
+    }
+
     /// Power monitor of an instance with its pins.
     fn registers(&mut self, r: &RegisterPlan) -> lohuwika_core::Result<()> {
         let shunt = r.shunt.each_ref().map(String::as_str);
@@ -199,6 +232,27 @@ impl Builder<'_> {
             self.pins.tap(s.sdo.1, last - 1, Terminal::A);
             self.pins.tap(s.supply.1, last - 1, Terminal::B);
             self.pins.tap(s.sdo.1, last, Terminal::A);
+            self.pins.tap(r.ground, last, Terminal::B);
+        }
+        if let Some(i) = &r.i2c {
+            let (scl, sda) = (i.scl.as_str(), i.sda.0.as_str());
+            let address = i.address.each_ref().map(String::as_str);
+            let pins = I2cPins {
+                scl,
+                sda,
+                address,
+                low: i.low,
+                high: i.high,
+                timing: i.timing,
+                ohms: i.ohms,
+            };
+            self.circuit.power_monitor_i2c(&r.name, &pins)?;
+            for net in [scl, sda, address[0], address[1]] {
+                self.nets.touch(net, &loc);
+            }
+            self.nets.join(sda, bus[1]);
+            let last = self.circuit.devices() - 1;
+            self.pins.tap(i.sda.1, last, Terminal::A);
             self.pins.tap(r.ground, last, Terminal::B);
         }
         if let Some(((net, pin), ohms)) = &r.alert {
@@ -488,6 +542,7 @@ impl Builder<'_> {
             let names: Vec<&str> = controls.iter().map(String::as_str).collect();
             let grad = behaviour::gradient(tape.clone(), names.len());
             let times = tape.breakpoints.clone();
+            let wide = behaviour::wide_gradient(&tape);
             let f = behaviour::value(tape);
             times
                 .iter()
@@ -503,6 +558,10 @@ impl Builder<'_> {
                     } else {
                         circuit.behavioural_current_grad(a, b, &names, f, grad, "")
                     }
+                })
+                .and_then(|()| match wide {
+                    Some(g) => circuit.small_signal_gradient(g),
+                    None => Ok(()),
                 })
         };
         r.map_err(|e| reject(item, e.message()))

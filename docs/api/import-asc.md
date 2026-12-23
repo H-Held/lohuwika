@@ -63,6 +63,10 @@ Names never change, also when they look like a number: nets and devices in `V(3p
 `TEXT` elements, models and subcircuits (`2N2222`), text in quotes. `POLY(...)` lines of `E` and `G` are
 copied, `lohuwika run` does not take them.
 
+In `E` and `G` lines a net may be called like a keyword (`vol`, `cur`, `value`, `table`, `freq`, `laplace`,
+`poly`): `E1 a 0 vol 0 4k7` has the net `vol`, because a second net and a value follow. `lohuwika run`
+takes such a word for the keyword: rename the net there. Names that only start with one (`vol_p`) work.
+
 ## Directives
 
 `TEXT` lines with `!` are copied, without the comment after `;`. Changed forms:
@@ -76,8 +80,13 @@ copied, `lohuwika run` does not take them.
 | `.param a 5` | `.param a=5` |
 | `.lib file` | `.include "file"`; the path counts from the folder of the netlist |
 
+`.ac dec|oct|lin` stays, also `.meas ac` with the functions and signals of
+[`.meas ac`](ac-analysis.md#meas-ac) when the sheet has such a line. `lohuwika run` takes only one of `.tran`, `.dc`
+and `.ac`: leave one active in the schematic. `mag(...)`, `db(...)` and `ph(...)` of LTspice are not translated: write
+`mag_db(...)` and `phase_deg(...)`.
+
 A line LoHuWiKa does not run stays as `* not supported by lohuwika: <line>` and is a warning: for example
-`.four`, `.ac`, `.func`, `K` elements, `.step temp`, `startup` in `.tran`, plot options. Syntax of measurements:
+`.four`, `.ac list`, `.tf`, `.func`, `K` elements, `.step temp`, `startup` in `.tran`, plot options. Syntax of measurements:
 [measurements.md](measurements.md).
 
 ## Included files

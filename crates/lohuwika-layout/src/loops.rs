@@ -211,9 +211,9 @@ pub(crate) fn address((f, p): Place<'_>) -> String {
 }
 
 /// Way along the copper. `Err`: the two pads that are not connected.
-pub(crate) fn routed<'a>(
+pub(crate) fn routed<'a, S: AsRef<str>>(
     board: &'a Board,
-    pads: &[(&str, Place<'a>)],
+    pads: &[(S, Place<'a>)],
     nets: &mut BTreeMap<&'a str, Graph<'a>>,
 ) -> Result<Way, (String, String)> {
     let mut way = Way::default();
@@ -224,7 +224,7 @@ pub(crate) fn routed<'a>(
             // The current goes through the part.
             continue;
         }
-        let gap = || ((*from).to_owned(), (*to).to_owned());
+        let gap = || (from.as_ref().to_owned(), to.as_ref().to_owned());
         let net = a.1.net.as_deref().filter(|_| a.1.net == b.1.net);
         let net = net.ok_or_else(gap)?;
         let g = nets
@@ -284,7 +284,7 @@ pub(crate) fn values(
 }
 
 /// Straight lines through the pad centres.
-pub(crate) fn placement(pads: &[(&str, Place<'_>)]) -> Way {
+pub(crate) fn placement<S>(pads: &[(S, Place<'_>)]) -> Way {
     Way {
         points: pads.iter().map(|(_, (_, p))| p.pos).collect(),
         ..Way::default()
@@ -292,28 +292,31 @@ pub(crate) fn placement(pads: &[(&str, Place<'_>)]) -> Way {
 }
 
 /// Whether some pads are only on the front and others only on the back.
-pub(crate) fn both_sides(pads: &[(&str, Place<'_>)]) -> bool {
+pub(crate) fn both_sides<S>(pads: &[(S, Place<'_>)]) -> bool {
     let only = |p: &Pad, on: &str, off: &str| p.on_layer(on) && !p.on_layer(off);
     let side = |on, off| pads.iter().any(|(_, (_, p))| only(p, on, off));
     side("F.Cu", "B.Cu") && side("B.Cu", "F.Cu")
 }
 
 /// The CSV of `lohuwika run`.
-struct Simulation {
+pub(crate) struct Simulation {
     file: String,
     names: Vec<String>,
-    rows: Vec<Vec<f64>>,
+    /// Number of the line and its values.
+    rows: Vec<(usize, Vec<f64>)>,
+}
+
+fn bad_result(file: &str, why: &str) -> LayoutError {
+    LayoutError::input(
+        "E0712",
+        format!("cannot read simulation result '{file}': {why}"),
+    )
 }
 
 impl Simulation {
-    fn read(path: &Path) -> Result<Self, LayoutError> {
+    pub(crate) fn read(path: &Path) -> Result<Self, LayoutError> {
         let file = path.display().to_string();
-        let bad = |why: String| {
-            LayoutError::input(
-                "E0712",
-                format!("cannot read simulation result '{file}': {why}"),
-            )
-        };
+        let bad = |why: String| bad_result(&file, &why);
         let text = std::fs::read_to_string(path).map_err(|e| bad(e.to_string()))?;
         let mut lines = text
             .lines()
@@ -328,33 +331,55 @@ impl Simulation {
         for (k, l) in lines {
             let row: Result<Vec<f64>, _> = l.split(',').map(|v| v.trim().parse()).collect();
             match row {
-                Ok(r) if r.len() == names.len() => rows.push(r),
+                Ok(r) if r.len() == names.len() => rows.push((k + 1, r)),
                 _ => return Err(bad(format!("line {} is no row of numbers", k + 1))),
             }
         }
         Ok(Self { file, names, rows })
     }
 
-    /// Largest slope of `signal`, A/ns.
-    fn slope(&self, signal: &str) -> Result<f64, LayoutError> {
+    /// Largest slope of `signal`, A/ns. E0712 when the file has none: a value that is not finite, or no
+    /// two rows with a time between them (LoHuWiKa#307).
+    pub(crate) fn slope(&self, signal: &str) -> Result<f64, LayoutError> {
         let same = |n: &String| n.eq_ignore_ascii_case(signal);
         let Some(k) = self.names.iter().position(same) else {
             let text = format!("signal '{signal}' not in '{}'", self.file);
             return Err(LayoutError::input("E0711", text));
         };
-        let mut steepest = 0.0_f64;
+        let name = &self.names[k];
+        for (line, r) in &self.rows {
+            for c in [0, k] {
+                if !r[c].is_finite() {
+                    let why = format!(
+                        "line {line}, column '{}': {} is no finite number",
+                        self.names[c], r[c]
+                    );
+                    return Err(bad_result(&self.file, &why));
+                }
+            }
+        }
+        let mut steepest: Option<f64> = None;
         let mut from = 0;
-        for r in &self.rows {
-            let time = r[0] - self.rows[from][0];
+        for (_, r) in &self.rows {
+            let first = &self.rows[from].1;
+            let time = r[0] - first[0];
             if time >= SHORTEST {
-                steepest = steepest.max(((r[k] - self.rows[from][k]) / time).abs());
+                let slope = ((r[k] - first[k]) / time).abs();
+                steepest = Some(steepest.map_or(slope, |s| s.max(slope)));
                 from += 1;
-                while self.rows[from][0] < r[0] {
+                while self.rows[from].1[0] < r[0] {
                     from += 1;
                 }
             }
         }
-        Ok(steepest * 1e-9)
+        let why = match steepest {
+            Some(s) if s.is_finite() => return Ok(s * 1e-9),
+            Some(_) => format!("column '{name}': the slope is too large for a number"),
+            None => {
+                format!("column '{name}' has no slope: it needs two rows at least 1 ps apart")
+            }
+        };
+        Err(bad_result(&self.file, &why))
     }
 }
 
@@ -403,11 +428,7 @@ pub fn run(
         }
         let before = findings.len();
         let mut finding = |kind: &str, message: String| {
-            findings.push(J::obj([
-                ("kind", J::str(kind)),
-                ("item", J::str(name)),
-                ("message", J::Str(message)),
-            ]));
+            findings.push(J::finding(kind, name, message));
         };
         let routed = match routed(board, &pads, &mut nets) {
             Ok(way) => {

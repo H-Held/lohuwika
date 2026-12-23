@@ -129,7 +129,8 @@ simulation error. Exit code and CSV do not change. Same with `--cosim`;
 | `--fixed-step` with a maximum step above a fifth of the stop time | `warning: Coarse fixed step: fast dynamics may be lost; use adaptive mode or smaller step.` |
 
 Notices of the engine follow after the run in the same form, with `notice: `: a
-[SPI clock above the maximum](power-monitor.md#spi-and-alert). `lohuwika robust` does not print them.
+[SPI clock above the maximum](power-monitor.md#spi-and-alert) or an
+[I²C time that is too short](power-monitor.md#i2c). `lohuwika robust` does not print them.
 
 ## Fixed steps (`--fixed-step`)
 
@@ -157,6 +158,10 @@ Shorter steps only where needed:
   half steps. If the current of a capacitance differs by more than 10 % of the
   largest one, the run settles the same way (LoHuWiKa#160). Without this that
   current changes its sign at every step.
+- Newton's method fails in a circuit with inductors, or a node joined to an inductor never meets the
+  check of a source ramp: the step is redone with adaptive steps of backward Euler until a full
+  maximum step meets the error tolerance (LoHuWiKa#281). When diodes stop the current of an inductor, the voltage `L di/dt` jumps
+  at any step size. If the adaptive steps fail too, the run stops with the error of the fixed step.
 
 ## Small steps
 

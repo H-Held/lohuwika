@@ -1,0 +1,5 @@
+stimulus: pwl file=data/unit.csv
+code: E0261
+message: measurement 'data/unit.csv': unknown unit 'furlong' in column 'x'
+file: data/unit.csv
+line: 1

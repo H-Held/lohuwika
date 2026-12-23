@@ -17,6 +17,7 @@ pub mod dc;
 pub mod decoupling;
 pub mod field;
 pub mod geom;
+mod hot_loop;
 pub mod info;
 pub mod ipc2221;
 pub mod json;
@@ -24,8 +25,10 @@ pub mod kelvin;
 pub mod loops;
 pub mod mech;
 pub mod png;
+mod reference;
 pub mod sexpr;
 pub mod sha256;
+pub mod stray;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -34,7 +37,7 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 7] = [
+pub const TOOLS: [&str; 8] = [
     "info",
     "dc",
     "field",
@@ -42,6 +45,7 @@ pub const TOOLS: [&str; 7] = [
     "kelvin",
     "loops",
     "decoupling",
+    "stray",
 ];
 /// Entries kept per list with `--detail summary`.
 pub const SUMMARY_ENTRIES: usize = 10;
@@ -152,13 +156,18 @@ pub struct Options {
     pub dc: bool,
     /// `loops --suggest`: nets whose pads are wanted (`--nets`, LoHuWiKa#033).
     pub nets: Vec<String>,
-    /// `loops`: CSV of `lohuwika run` with the currents (`--sim`).
+    /// `loops`, `stray`: CSV of `lohuwika run` with the currents (`--sim`).
     pub sim: Option<PathBuf>,
     /// `decoupling`: more entries `CAP:IC,CAP:IC` for this run (`--assign`, LoHuWiKa#034).
     pub assign: Option<String>,
+    /// `decoupling`: compare with the reference layout of the library part (`--reference`,
+    /// LoHuWiKa#101).
+    pub reference: bool,
     /// `decoupling`: write the entries of [`Options::assign`] into the config file
     /// (`--save-config`).
     pub save_config: bool,
+    /// `stray`: nets to look at instead of those of the config (`--victims`, LoHuWiKa#110).
+    pub victims: Vec<String>,
     /// `--strict`: [`Outcome::exit`] is [`EXIT_FINDINGS`] when there are findings.
     pub strict: bool,
 }
@@ -185,7 +194,9 @@ impl Options {
             nets: Vec::new(),
             sim: None,
             assign: None,
+            reference: false,
             save_config: false,
+            victims: Vec::new(),
             strict: false,
         }
     }
@@ -207,6 +218,31 @@ pub fn baseline_path(board: &Path, tool: &str, group: Option<&str>) -> PathBuf {
         None => format!("baseline-{tool}.json"),
     };
     board.with_file_name(BASELINE_DIR).join(name)
+}
+
+/// E0709 when the baseline at `path` belongs to another board than `board` (LoHuWiKa#306). A baseline
+/// that names no board counts as one of this board.
+fn check_owner(path: &Path, board: &Path) -> Result<(), LayoutError> {
+    let base = std::fs::read(path).ok();
+    let base = base.and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
+    let owner = base.as_ref().and_then(|b| b.get("board")?.as_str());
+    let name = file_name(board);
+    let Some(owner) = owner.filter(|o| *o != name) else {
+        return Ok(());
+    };
+    // The same file under another name: a link, or other case where that does not count.
+    let real = |p: &Path| std::fs::canonicalize(p).ok();
+    if real(board).is_some_and(|b| real(&board.with_file_name(owner)) == Some(b)) {
+        return Ok(());
+    }
+    Err(LayoutError::input(
+        "E0709",
+        format!(
+            "baseline '{}' belongs to board '{owner}', not '{name}'; delete the file if the board \
+             was renamed",
+            path.display()
+        ),
+    ))
 }
 
 /// File name only, so that outputs and baselines hold no local paths.
@@ -303,7 +339,14 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
     if opts.dc && opts.suggest {
         return Err(usage("--suggest does not work with --dc".to_owned()));
     }
-    if opts.tool != "loops" && (opts.sim.is_some() || !opts.nets.is_empty()) {
+    if opts.tool != "stray" && !opts.victims.is_empty() {
+        return Err(usage(format!(
+            "--victims is an option of the tool stray, not '{}'",
+            opts.tool
+        )));
+    }
+    let sim = opts.sim.is_some() && opts.tool != "stray";
+    if opts.tool != "loops" && (sim || !opts.nets.is_empty()) {
         return Err(usage(format!(
             "--sim and --nets are options of the tool loops, not '{}'",
             opts.tool
@@ -316,6 +359,12 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             ("--nets", "--suggest")
         };
         return Err(usage(format!("{a} needs {b}")));
+    }
+    if opts.reference && opts.tool != "decoupling" {
+        return Err(usage(format!(
+            "--reference is an option of the tool decoupling, not '{}'",
+            opts.tool
+        )));
     }
     let assign = opts.assign.as_deref();
     if opts.tool != "decoupling" && (assign.is_some() || opts.save_config) {
@@ -336,7 +385,8 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
     if let Some(list) = assign {
         // An entry of the config wins: it may name the pins.
         for d in decoupling::assigned(list)? {
-            if !cfg.decoupling.iter().any(|c| c.name == d.name) {
+            let same = |c: &config::Decoupling| c.ic == d.ic && c.caps().any(|cap| *cap == d.cap);
+            if !cfg.decoupling.iter().any(same) {
                 cfg.decoupling.push(d.clone());
                 added.push(d);
             }
@@ -344,6 +394,11 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         cfg.check_names(&board)?;
     }
     let entries = cfg.entries_for(&opts.tool, opts.group.as_deref())?;
+    let base_path = baseline_path(&opts.board, &opts.tool, opts.group.as_deref());
+    if opts.compare || opts.save_baseline {
+        // Before the tool runs: it may write files of its own.
+        check_owner(&base_path, &opts.board)?;
+    }
     let (out, direction): (ToolOutput, fn(&str) -> Direction) = match opts.tool.as_str() {
         "dc" => (
             dc::run(
@@ -404,10 +459,28 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             )
         }
         "decoupling" => {
-            let list = cfg.decoupling_for(opts.group.as_deref())?;
+            let group = opts.group.as_deref();
+            let list = cfg.decoupling_for(group)?;
+            let hot = cfg.hot_loops_for(group)?;
+            let mut out = decoupling::run(&board, &list, &cfg.decoupling_rules)?;
+            if !hot.is_empty() {
+                if list.is_empty() {
+                    // Only the hint that the config has no entries.
+                    out.warnings.clear();
+                }
+                hot_loop::add(&board, &hot, &cfg.hot_loop_rules, &mut out)?;
+            }
+            let entries = (&list[..], group.is_some());
+            reference::add(&board, &cfg, entries, opts.reference, &mut out)?;
+            (out, decoupling::direction)
+        }
+        "stray" => {
+            let list = cfg.inductors_for(opts.group.as_deref())?;
+            let all = opts.group.is_none();
+            let sim = opts.sim.as_deref();
             (
-                decoupling::run(&board, &list, &cfg.decoupling_rules)?,
-                decoupling::direction,
+                stray::run(&board, &cfg, (&list, all), &opts.victims, sim)?,
+                stray::direction,
             )
         }
         _ => (info::run(&board, &entries), info::direction),
@@ -455,7 +528,6 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         &warnings,
     );
 
-    let base_path = baseline_path(&opts.board, &opts.tool, opts.group.as_deref());
     let mut results = out.results;
     if opts.compare {
         let text = std::fs::read_to_string(&base_path).map_err(|_| LayoutError {
@@ -812,7 +884,14 @@ fn text_report(doc: &J) -> String {
     }
     if let Some(J::Arr(w)) = doc.get("warnings") {
         for x in w {
-            out.push_str(&format!("warning: {}\n", x.as_str().unwrap_or("")));
+            let text = x.as_str().unwrap_or("");
+            // The answer to a call without victims, not a problem.
+            let kind = if text == stray::NO_VICTIMS {
+                ""
+            } else {
+                "warning: "
+            };
+            out.push_str(&format!("{kind}{text}\n"));
         }
     }
     out

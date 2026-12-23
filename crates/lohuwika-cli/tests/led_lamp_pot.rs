@@ -10,8 +10,10 @@ mod support;
 
 use std::fs;
 
-use part_file::{close, finite, reference, refused, run, table, value, PartFile};
-use support::{cli, unique_temp_dir, Table, ROOT};
+use part_file::{
+    close, finite, last, reference, refused, refuses_a_vendor_id, run, table, value, PartFile,
+};
+use support::{cli, Table, ROOT};
 
 const LED: &str = "generic_led.toml";
 const STRIP: &str = "loads/generic_led_strip.toml";
@@ -22,11 +24,6 @@ const PARTS: [&str; 4] = [LED, STRIP, LAMP, POT];
 /// Value of the reference at `at`.
 fn want(at: &str) -> f64 {
     value(&reference("led_lamp_pot"), at)
-}
-
-/// Last value of a column.
-fn last(t: &Table, column: &str) -> f64 {
-    *t.col(column).last().expect("row")
 }
 
 /// The LED with a current of `amps`.
@@ -67,21 +64,7 @@ fn ctl234_c01_the_parts_are_in_the_library() {
 
 #[test]
 fn ctl234_c02_an_id_without_generic_is_refused() {
-    let dir = unique_temp_dir("lohuwika-ctl234");
-    fs::create_dir_all(&dir).expect("folder");
-    let text = fs::read_to_string(format!("{ROOT}/library/parts/{POT}")).expect("part");
-    let text = text.replace("\"generic_potentiometer\"", "\"servo_vendor_x\"");
-    fs::write(dir.join("part.toml"), text).expect("part");
-    let manifest = "format_version = \"0.2\"\n\n[library]\nname = \"copy\"\nversion = \"0.1.0\"\n\
-                    description = \"Copy.\"\nlicense = \"CC-BY-4.0\"\nauthors = [\"A\"]\n\
-                    parts = [\"part.toml\"]\n";
-    fs::write(dir.join("library.toml"), manifest).expect("manifest");
-    let r = cli(&["library-test", &dir.to_string_lossy()]);
-    let _ = fs::remove_dir_all(&dir);
-    assert_eq!((r.code, r.err.as_str()), (1, ""), "{}", r.out);
-    let shown = r.out.replace('\\', "/");
-    let text = "part.toml:5:6: error[E0010]: invalid part id `servo_vendor_x`\n";
-    assert!(shown.contains(text), "{shown}");
+    refuses_a_vendor_id(POT);
 }
 
 /// The old reference tests are still in the files, with their tolerances.

@@ -20,6 +20,7 @@
     "ratings": { "$ref": "#/$defs/ratings" },
     "limits": { "type": "array", "items": { "$ref": "#/$defs/limit" } },
     "registers": { "$ref": "#/$defs/registers" },
+    "reference_layout": { "$ref": "#/$defs/reference_layout" },
     "drives": { "type": "array", "items": { "$ref": "#/$defs/drive" } },
     "model": { "$ref": "#/$defs/model" },
     "tests": { "type": "array", "items": { "$ref": "#/$defs/test" } }
@@ -163,6 +164,39 @@
         "pavg": { "$ref": "#/$defs/fixed_value" }
       }
     },
+    "reference_layout": {
+      "description": "Places of the capacitors of an IC as in the layout of the manufacturer, as facts with their source (SPEC 6.4). Needs format_version 0.2.",
+      "type": "object",
+      "required": ["source", "roles"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "object",
+          "required": ["title", "revision", "section"],
+          "additionalProperties": false,
+          "properties": {
+            "title": { "type": "string", "minLength": 1 },
+            "revision": { "type": "string", "minLength": 1 },
+            "section": { "type": "string", "minLength": 1 }
+          }
+        },
+        "roles": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["role", "pin", "offset_mm", "max_distance_mm"],
+            "additionalProperties": false,
+            "properties": {
+              "role": { "$ref": "#/$defs/lower_name" },
+              "pin": { "type": "string", "minLength": 1 },
+              "offset_mm": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+              "rotation_deg": { "type": "number" },
+              "max_distance_mm": { "type": "number", "exclusiveMinimum": 0 }
+            }
+          }
+        }
+      }
+    },
     "registers": {
       "description": "Built-in model with registers (SPEC 9.6). Needs format_version 0.2.",
       "type": "object",
@@ -175,6 +209,7 @@
         "manufacturer_id": { "type": "integer", "minimum": 0, "maximum": 65535 },
         "device_id": { "type": "integer", "minimum": 0, "maximum": 65535 },
         "spi": { "$ref": "#/$defs/registers_spi" },
+        "i2c": { "$ref": "#/$defs/registers_i2c" },
         "alert": { "$ref": "#/$defs/registers_alert" }
       }
     },
@@ -190,6 +225,31 @@
         "v_high": { "$ref": "#/$defs/value" },
         "f_max": { "$ref": "#/$defs/value" },
         "r_out": { "$ref": "#/$defs/value" }
+      }
+    },
+    "registers_i2c": {
+      "description": "I2C slave that reads and writes the registers (SPEC 9.6).",
+      "type": "object",
+      "required": [
+        "nodes", "v_low", "v_high", "f_max", "t_low", "t_high", "t_hd_sta", "t_su_sta",
+        "t_su_sto", "t_buf", "t_hd_dat", "t_su_dat", "t_out", "r_on"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "nodes": { "type": "array", "items": { "type": "string" }, "minItems": 4, "maxItems": 4 },
+        "v_low": { "$ref": "#/$defs/value" },
+        "v_high": { "$ref": "#/$defs/value" },
+        "f_max": { "$ref": "#/$defs/value" },
+        "t_low": { "$ref": "#/$defs/value" },
+        "t_high": { "$ref": "#/$defs/value" },
+        "t_hd_sta": { "$ref": "#/$defs/value" },
+        "t_su_sta": { "$ref": "#/$defs/value" },
+        "t_su_sto": { "$ref": "#/$defs/value" },
+        "t_buf": { "$ref": "#/$defs/value" },
+        "t_hd_dat": { "$ref": "#/$defs/value" },
+        "t_su_dat": { "$ref": "#/$defs/value" },
+        "t_out": { "$ref": "#/$defs/value" },
+        "r_on": { "$ref": "#/$defs/value" }
       }
     },
     "registers_alert": {

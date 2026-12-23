@@ -29,7 +29,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         };
         match a {
             "--config" | "--group" | "--loss-out" | "--png" | "--png-dir" | "--view"
-            | "--ref-net" | "--sim" | "--nets" | "--assign" => {
+            | "--ref-net" | "--sim" | "--nets" | "--assign" | "--victims" => {
                 let v = match value(a) {
                     Ok(v) => v,
                     Err(code) => return code,
@@ -42,9 +42,16 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
                     "--png-dir" => opts.png_dir = Some(PathBuf::from(v)),
                     "--sim" => opts.sim = Some(PathBuf::from(v)),
                     "--assign" => opts.assign = Some(v),
-                    "--nets" => {
+                    "--nets" | "--victims" => {
                         let names = v.split(',').map(|n| n.trim().to_owned());
-                        opts.nets = names.filter(|n| !n.is_empty()).collect();
+                        let names: Vec<String> = names.filter(|n| !n.is_empty()).collect();
+                        if a == "--nets" {
+                            opts.nets = names;
+                        } else if names.is_empty() {
+                            return usage_error(err, "option --victims needs a value");
+                        } else {
+                            opts.victims = names;
+                        }
                     }
                     "--view" => opts.view = Some(PathBuf::from(v)),
                     _ => opts.ref_net = Some(v),
@@ -75,6 +82,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             "--dc" => opts.dc = true,
             "--strict" => opts.strict = true,
             "--json" => opts.json = true,
+            "--reference" => opts.reference = true,
             "--save-config" => opts.save_config = true,
             "--save-baseline" => opts.save_baseline = true,
             "--compare" => opts.compare = true,

@@ -18,6 +18,7 @@
 //! assert_eq!(String::from_utf8(out).unwrap(), "LoHuWiKa 0.1.0-dev\n");
 //! ```
 
+mod ac_cmd;
 mod cache;
 mod calc_cmd;
 mod comm_cmd;
@@ -28,6 +29,7 @@ mod dc_cmd;
 mod emi_cmd;
 mod fft_cmd;
 mod fit_cmd;
+mod heap;
 mod html_report;
 mod import_cmd;
 mod interrupt;
@@ -36,10 +38,12 @@ mod live;
 mod many_file;
 mod measure_cmd;
 mod mech_cmd;
+mod noise_cmd;
 mod op_cmd;
 mod outputs;
 mod parts_cmd;
 mod pdf_report;
+mod period_cmd;
 mod power_cmd;
 mod progress;
 mod ram;
@@ -63,6 +67,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use lohuwika_core::pattern::PatternSettings;
+use lohuwika_core::period_cache::PeriodCacheSettings;
 use lohuwika_core::sim::circuit::table::OUT_OF_ROOM;
 use lohuwika_core::sim::circuit::{ShootSettings, Table};
 use lohuwika_spice::import::{build_simulation, ImportOptions};
@@ -115,7 +120,7 @@ const USAGE_TEXT: &str = "Usage:
                                    which fault breaks which .check (docs/api/robust.md)
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
-                                   crossings, kelvin, loops, decoupling)
+                                   crossings, kelvin, loops, decoupling, stray)
   lohuwika report <project|netlist|folder> --pdf <file> [options]
                                    PDF report of the check results (docs/api/report.md)
   lohuwika report <project|netlist|folder> --list-checks
@@ -152,6 +157,10 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika emi <result> --probe <node> [options]
                                    conducted emissions of a finished run (run -o) from
                                    150 kHz to 30 MHz against limit lines (docs/api/emi.md)
+  lohuwika fit <netlist> --library <dir> --measurement <csv> --param <inst>.<param>...
+               --target <probe>=<column>... [options]
+                                   part parameters with which the simulation matches a
+                                   measurement (docs/api/fit-parameters.md)
   lohuwika fit rational <data.csv> --order <n> [-o <model.cir>] [options]
                                    impedance or transfer curve over the frequency as a
                                    subcircuit for .tran (docs/api/fit-rational.md)
@@ -200,7 +209,16 @@ Options of run:
   --steady-stop         end the run when settled
   --steady-extra-cycles <n>
                         with --steady-stop: n more cycles first (default: 0)
-  --shoot <seconds>     start in the periodic steady state with this period, without a
+  --period-cache        with --steady: simulate only a share of the periods after the
+                        circuit has settled and replay the others; approximate, within the
+                        tolerances of --steady; the first line of the CSV is then a comment
+                        (docs/api/period-cache.md)
+  --cache-q <1|3|10>    with --period-cache: replay when the circuit is within q tenths of
+                        the tolerance of its steady state (default: 1)
+  --cache-guard <x>     with --period-cache: share of the periods that is still simulated
+                        and checks the replayed ones, 0 < x <= 1 (default: 0.05)
+  --shoot <seconds|auto>
+                        start in the periodic steady state with this period, without a
                         simulation of the start-up; time starts at 0, and the first line of
                         the CSV is a comment (docs/api/shooting.md)
   --shoot-iter <n>      with --shoot: at most n iterations (default: 20)
@@ -258,6 +276,10 @@ Options of run:
                         wall time between two progress lines, > 0 (default: 0.5)
   --timing              print phase times and peak memory as one JSON line on standard
                         error (docs/api/timing.md)
+  --ac-format db|ri     columns of .ac: mag_db and phase_deg (default), or re and im
+                        (docs/api/ac-analysis.md)
+  --noise-detail        with .noise: one more column per element with its part of the
+                        output noise (docs/api/noise-analysis.md)
   --op-out <file>       also write the DC operating point as CSV (name,value,unit)
   --fft-out <file>      spectrum of each .fft line as CSV (freq_hz,magnitude_db,phase_deg);
                         second line: <file>-2 and so on (docs/api/fft.md)
@@ -281,6 +303,14 @@ Options of run:
   name,value,unit (node voltages, voltage source currents) instead of the transient.
   DC sweep: .dc <source> <start> <stop> <incr> prints one row per value; source: V or
   I source, temp or param <name>; .meas dc measures over it (docs/api/dc-sweep.md).
+  Small-signal analysis: .ac dec|oct|lin <points> <fstart> <fstop> with sources
+  'ac <mag> [<phase>]' prints the frequency response of every node; .meas ac measures
+  over it (docs/api/ac-analysis.md).
+  Loop gain: .loop <probe> next to .ac prints the loop gain at a voltage source in the
+  loop, phase margin and gain margin on standard error (docs/api/loop-gain.md).
+  Noise: .noise v(<out>[,<ref>]) <source> dec|oct|lin <points> <fstart> <fstop> prints
+  the noise density at the output and as a signal of the source, the noise over the whole
+  range on standard error (docs/api/noise-analysis.md).
 
 Options of robust (docs/api/robust.md):
   --faults <list>       comma list of open, short, drift (default: open,short)
@@ -308,9 +338,11 @@ Options of layout (docs/api/layout.md):
                         loops: list the pads of --nets per part
   --dc                  kelvin: sense errors from the DC current distribution
   --nets <n1,n2,...>    with loops --suggest: the nets
-  --sim <file>          loops: CSV of 'run' with the currents of the loops
+  --sim <file>          loops, stray: CSV of 'run' with the currents of the loops or inductors
   --assign <list>       decoupling: more capacitors with their IC, C5:U3,C6:U3
+  --reference           decoupling: compare with the reference layout of the library part
   --save-config         with --assign: write these entries into the config file
+  --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
 
 Options of report (docs/api/report.md):
   --pdf <file>          write the PDF report (A4) to <file>
@@ -353,6 +385,18 @@ Options of emi (docs/api/emi.md):
                         'lohuwika report'
   --png <file>          image of the spectrum with the limits
 
+Options of fit (docs/api/fit-parameters.md):
+  --library <dir>       part library of the netlist; may repeat
+  --measurement <csv>   measurement file, columns with units: time[s],current[A]
+  --param <inst>.<param>[=<min>..<max>]
+                        parameter to fit; may repeat (default bounds: those of the part)
+  --target <probe>=<column>
+                        result column, e.g. i(X1.Lw), and its measured column; may repeat
+  --weight <column>=<w> factor of the squared error of this column, > 0 (default: 1)
+  --max-iter <n>        most iterations (default: 50)
+  -o, --output <file>   write the report as JSON
+  --write-params <file> write the fitted values as TOML; the file must not exist
+
 Options of fit rational (docs/api/fit-rational.md):
   --order <n>           number of poles, 1 to 100; needs 3 * n points
   -o, --output <file>   write the subcircuit; its name is the file name without ending
@@ -385,7 +429,7 @@ Exit codes: 0 success, 1 netlist or simulation error, 2 invalid command line,
 3 at least one .check failed, a library part outside its limits, or a part rating
 exceeded with --ratings strict.
 robust: 0 report written (also when faults break checks), 1 netlist error, no
-.check or baseline fails a check, 2 invalid command line.
+.tran or .check, or baseline fails a check, 2 invalid command line.
 layout: 0 run ok (findings are not errors), 1 input or config error, 2 invalid
 command line or --compare without baseline, 3 findings with --strict.
 report: 0 report written (also with FAIL checks), 1 input error or report not
@@ -398,8 +442,8 @@ comm check: 0 inside the limit or not checked, 1 input error, 2 invalid command 
 3 outside of the limit.
 emi: 0 no level above the limit, 1 input or output error, 2 invalid command line or unknown
 limit, 3 a level above the limit.
-fit: 0 fit done (also when the model is not passive), 1 input or output error, 2 invalid
-command line.
+fit: 0 fit done (also when the model is not passive or a parameter not identifiable),
+1 input or output error or no convergence, 2 invalid command line.
 mech: 0 run ok, 1 input, config or output error, 2 invalid command line.
 route: 0 all nets routed, 1 input error, 2 invalid command line, 3 nets unrouted
 (routed nets are written), 130 stopped by Ctrl+C (state saved).
@@ -618,6 +662,8 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut written = table_file::Output::default();
     let mut digits_given = false;
     let mut save: Vec<String> = Vec::new();
+    let mut ac_format: Option<ac_cmd::Format> = None;
+    let mut noise_detail = false;
     let mut use_cache: Option<bool> = None;
     let mut reuse: Option<String> = None;
     let mut cosim = Cosim::default();
@@ -637,6 +683,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut report_signals = Vec::new();
     let mut steady = steady_cmd::Steady::default();
     let mut shoot = shoot_cmd::Shoot::default();
+    let mut periods = period_cmd::PeriodCache::default();
     let mut progress = progress::Options::default();
     let mut k = 0;
     while k < args.len() {
@@ -800,6 +847,15 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 Some(f) => f,
                 None => return usage_error(err, "option --format needs csv or bin"),
             };
+        } else if a == "--ac-format" {
+            k += 1;
+            ac_format = args.get(k).and_then(|v| ac_cmd::Format::parse(v));
+            if ac_format.is_none() {
+                let (code, text) = ac_cmd::BAD_FORMAT;
+                return report::usage_code(err, code, text);
+            }
+        } else if a == "--noise-detail" {
+            noise_detail = true;
         } else if a == "--strict" {
             strict = true;
         } else if a == "--timing" {
@@ -878,6 +934,11 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 Ok(()) => k += 1,
                 Err(wrong) => return wrong.print(err),
             }
+        } else if let Some(taken) = periods.option(a, args.get(k + 1), err) {
+            match taken {
+                Ok(value) => k += usize::from(value),
+                Err(code) => return code,
+            }
         } else if let Some(taken) = progress.option(a, args.get(k + 1), err) {
             match taken {
                 Ok(value) => k += usize::from(value),
@@ -899,6 +960,18 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         Ok(s) => s,
         Err(wrong) => return wrong.print(err),
     };
+    let stops = pattern.as_ref().is_some_and(|p| p.stop_after.is_some());
+    let other = [
+        (stops, "--steady-stop"),
+        (shoot.given(), "--shoot"),
+        // The file has no place for the comment line.
+        (format == Format::Binary, "--format bin"),
+        (!opt.adaptive, "--fixed-step"),
+    ];
+    let period_cache = match periods.settings(steady.given(), &other, err) {
+        Ok(s) => s,
+        Err(code) => return code,
+    };
     let shooting = match shoot.settings() {
         Ok(s) => s,
         Err(wrong) => return wrong.print(err),
@@ -918,8 +991,13 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         }
     }
     if shoot.given() {
+        if shoot.auto() && !steady.given() {
+            let (code, text) = shoot_cmd::NO_PROBE;
+            let _ = writeln!(err, "{netlist}: error[{code}]: {text}");
+            return EXIT_INPUT;
+        }
         let given = [
-            (steady.given(), "--steady"),
+            (steady.given() && !shoot.auto(), "--steady"),
             (!cosim.config.is_empty(), "--cosim"),
             (!cosim.power.is_empty(), "--power"),
             (reuse.is_some(), "--reuse"),
@@ -1166,6 +1244,8 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             &Written {
                 output: written,
                 save,
+                ac_format,
+                noise_detail,
                 cache: use_cache,
                 reuse,
                 threads: threads_given,
@@ -1175,8 +1255,10 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 strict,
                 fft_out,
                 steady: pattern,
+                period_cache,
                 shoot: shooting,
                 jobs,
+                shoot_auto: shoot.auto(),
             },
             &cosim,
             &libraries,
@@ -1315,6 +1397,10 @@ struct Written {
     output: table_file::Output,
     /// `--save`, lower case; empty: the `.save` lines of the netlist, or all columns.
     save: Vec<String>,
+    /// `--ac-format`.
+    ac_format: Option<ac_cmd::Format>,
+    /// `--noise-detail`.
+    noise_detail: bool,
     /// `--cache` (`Some(true)`), `--no-cache` (`Some(false)`) (LoHuWiKa#166).
     cache: Option<bool>,
     /// `--reuse <file.bin>` (LoHuWiKa#166).
@@ -1333,10 +1419,14 @@ struct Written {
     fft_out: String,
     /// `--steady` and its options (LoHuWiKa#018).
     steady: Option<PatternSettings>,
+    /// `--period-cache` and its options (LoHuWiKa#031).
+    period_cache: Option<PeriodCacheSettings>,
     /// `--shoot` and its options (LoHuWiKa#030).
     shoot: Option<ShootSettings>,
     /// `--jobs`, for `--shoot` (LoHuWiKa#200).
     jobs: Option<usize>,
+    /// `--shoot auto` (LoHuWiKa#173): the period comes from the pattern of `steady`.
+    shoot_auto: bool,
 }
 
 /// Columns of `--save` (or else `.save`) in the result table, time first and then in table
@@ -1507,10 +1597,13 @@ fn simulate(
     }
     simulation.settings.max_steps = max_steps;
     simulation.settings.pattern.clone_from(&written.steady);
+    let period_cache = &mut simulation.settings.period_cache;
+    period_cache.clone_from(&written.period_cache);
     simulation.settings.shoot.clone_from(&written.shoot);
     if let Some(p) = &mut progress {
         let stop = simulation.transient.then_some(simulation.settings.stop);
-        let probe = written.steady.as_ref().map(|s| s.probe.as_deref());
+        let shown = written.steady.as_ref().filter(|_| !written.shoot_auto);
+        let probe = shown.map(|s| s.probe.as_deref());
         p.start(&simulation.circuit, stop, probe);
     }
     if let Some(p) = &mut simulation.settings.pattern {
@@ -1547,6 +1640,27 @@ fn simulate(
                 ..RunOutcome::error(report::INPUT, text)
             };
         }
+    }
+    let ac_text = match &simulation.ac {
+        None if written.ac_format.is_some() => Some("--ac-format needs a .ac analysis".to_owned()),
+        None => None,
+        Some(ac) if ac.probe.is_some() && !written.save.is_empty() => {
+            Some("--save cannot be used with .loop".to_owned())
+        }
+        Some(_) => ac_cmd::conflict(&written.output, written.choice)
+            .map(|option| format!("{option} cannot be used with .ac")),
+    };
+    let noise_text = match &simulation.noise {
+        None if written.noise_detail => Some("--noise-detail needs a .noise analysis".to_owned()),
+        None => None,
+        Some(_) => noise_cmd::conflict(&written.output, written.choice, &written.save)
+            .map(|option| format!("{option} cannot be used with .noise")),
+    };
+    if let Some(text) = ac_text.or(noise_text) {
+        return RunOutcome {
+            code: usage_error(err, &text),
+            ..RunOutcome::error(report::INPUT, text)
+        };
     }
     if let Err(name) = page.choose(&simulation, err) {
         let text = format!("--report-signals: unknown signal '{name}'");
@@ -1626,23 +1740,45 @@ fn simulate(
     if !simulation.transient {
         // `.op` alone (LoHuWiKa#061): the operating point CSV instead of the transient.
         let sweep = simulation.dc.take();
+        let ac = simulation.ac.take();
+        let noise = simulation.noise.take();
         let unchecked = simulation.circuit.is_rated()
                 // The data of curves is checked in a sweep too (LoHuWiKa#260).
-                || (sweep.is_some() && !simulation.limits.iter().all(PartLimit::is_curve_range));
+                || (sweep.is_some() && !simulation.limits.iter().all(PartLimit::is_curve_range))
+                || ((ac.is_some() || noise.is_some()) && !simulation.limits.is_empty());
         if written.ratings != Ratings::Off && unchecked {
             let _ = writeln!(err, "notice: ratings are checked in a .tran analysis only");
         }
-        if let Some(sweep) = sweep {
-            if !op_out.is_empty() {
-                let op = match op_cmd::compute(&simulation, netlist, err) {
-                    Ok(op) => op,
-                    Err(failed) => return failed,
-                };
-                let text = op_cmd::csv(&op, simulation.parts.as_ref());
-                if op_cmd::write_file(op_out, &text).is_err() {
-                    return cannot_write(err, op_out);
-                }
+        if !op_out.is_empty() && (sweep.is_some() || ac.is_some() || noise.is_some()) {
+            let op = match op_cmd::compute(&simulation, netlist, err) {
+                Ok(op) => op,
+                Err(failed) => return failed,
+            };
+            let text = op_cmd::csv(&op, simulation.parts.as_ref());
+            if op_cmd::write_file(op_out, &text).is_err() {
+                return cannot_write(err, op_out);
             }
+        }
+        if let Some(ac) = ac {
+            let what = ac_cmd::Analysis {
+                netlist,
+                save: &written.save,
+                choice: written.choice,
+                format: written.ac_format.unwrap_or_default(),
+                output,
+            };
+            return ac_cmd::run(&what, &simulation, &ac, out, err);
+        }
+        if let Some(noise) = noise {
+            let what = noise_cmd::Analysis {
+                netlist,
+                choice: written.choice,
+                detail: written.noise_detail,
+                output,
+            };
+            return noise_cmd::run(&what, &simulation, &noise, out, err);
+        }
+        if let Some(sweep) = sweep {
             let what = dc_cmd::Sweep {
                 netlist,
                 libraries,
@@ -1724,6 +1860,15 @@ fn simulate(
     timing.max_ram = simulation.settings.max_ram;
     let solver_only = cosim.config.is_empty() && power.is_empty() && simulation.transient;
     let mut want_cache = written.cache.unwrap_or(sidecar.cache) && simulation.transient;
+    // LoHuWiKa#173: the detection is a run of its own, before the shooting.
+    let mut probe = None;
+    if written.shoot_auto {
+        match shoot_cmd::find_period(&mut simulation, err) {
+            Ok(p) => probe = Some(p),
+            Err(e) => return simulation_failed(err, netlist, &e),
+        }
+    }
+    let steady = steady.filter(|_| probe.is_none());
     if want_cache && steady.is_some() {
         // A stored result has no report of the detection.
         let _ = writeln!(err, "cache: off for --steady");
@@ -1971,6 +2116,8 @@ fn simulate(
         p.finished(&result);
     }
     steady_cmd::print(result.pattern.as_deref(), steady.as_ref(), err);
+    let replayed = result.period_cache.as_deref();
+    period_cmd::print(replayed, result.pattern.as_deref(), err);
     let (outcomes, violations) = match seen {
         Some((outcomes, violations)) => (Some(outcomes), violations),
         None => {
@@ -1986,7 +2133,10 @@ fn simulate(
     let begin = Instant::now();
     let table = table.unwrap_or_else(|| Table::from_samples(&simulation.shown(&result)));
     let mut options = written.output.clone();
-    options.comment = result.shoot.as_deref().map(shoot_cmd::comment);
+    let found = result.shoot.as_deref();
+    options.comment = found
+        .map(|f| shoot_cmd::comment(f, probe.as_deref()))
+        .or_else(|| period_cmd::comment(result.period_cache.as_deref()));
     if let Some(c) = chosen {
         options.window = c.window;
         options.save = table.kept().is_none().then_some(c.shown);

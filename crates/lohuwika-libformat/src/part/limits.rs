@@ -18,19 +18,9 @@ impl PartChecker<'_> {
         let Some(a) = array_of_tables(root, "limits").and_then(Node::as_array) else {
             return;
         };
-        if let Some(t) = a
-            .first()
-            .and_then(Node::as_table)
-            .filter(|_| self.old_format)
-        {
+        if let Some(t) = a.first().and_then(Node::as_table) {
             let loc = self.ctx.at_table(t);
-            self.ctx.report(
-                "E0003",
-                loc,
-                "`[[limits]]` needs format_version `0.2`",
-                "write `format_version = \"0.2\"` at the top of the file",
-                1,
-            );
+            self.needs_new_format(loc, "`[[limits]]`");
         }
         let mut names = BTreeSet::new();
         for (i, t) in a.iter().enumerate() {
@@ -81,8 +71,8 @@ impl PartChecker<'_> {
             self.ctx.report("E0030", loc, text, hint, len);
             unit = "*".to_owned();
         }
-        self.expression(t, "value", &where_, ExprKind::Normal);
-        self.expression(t, "when", &where_, ExprKind::Normal);
+        self.expression_or_braced(t, "value", &where_, ExprKind::Normal);
+        self.expression_or_braced(t, "when", &where_, ExprKind::Normal);
         let min = self.value(t, "min", &unit, true, &where_, ExprKind::Normal);
         let max = self.value(t, "max", &unit, true, &where_, ExprKind::Normal);
         let part = self.info.id.clone();

@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_test_open"
+name = "Resistor without a lower limit"
+version = "0.1.0"
+category = "test/fit"
+description = "Resistance p, also 0, which the engine refuses."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Test fixture"
+
+[[pins]]
+name = "a"
+role = "analog"
+
+[[pins]]
+name = "b"
+role = "analog"
+
+[[parameters]]
+name = "p"
+type = "real"
+unit = "Ohm"
+default = 1
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "R1"
+type = "R"
+nodes = ["a", "b"]
+params = { r = "{p}" }

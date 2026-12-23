@@ -108,6 +108,9 @@ fn directive_known(d: &str) -> bool {
             | ".nodeset"
             | ".op"
             | ".dc"
+            | ".ac"
+            | ".loop"
+            | ".noise"
             | ".meas"
             | ".measure"
             | ".check"
@@ -937,7 +940,6 @@ impl Flattener {
         }
     }
 
-    /// Store a top-level directive (braces evaluated with the global parameters).
     /// `.stim` (LoHuWiKa#012): the name and the rest of the line as written, with values for
     /// `{...}`. File names keep their case.
     fn stimulus(&mut self, l: &Line, top: &Rc<Frame>) {
@@ -974,6 +976,7 @@ impl Flattener {
         });
     }
 
+    /// Store a top-level directive (braces evaluated with the global parameters).
     fn directive(&mut self, l: &Line, top: &Rc<Frame>) {
         if first_word(&l.text) == ".stim" {
             return self.stimulus(l, top);

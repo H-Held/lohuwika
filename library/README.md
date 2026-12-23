@@ -9,13 +9,14 @@ validator, generic parts, load models and guides.
 | [schema/](schema/) | JSON Schemas of part files and manifests, for editors and tools |
 | [library.toml](library.toml) | Manifest of the generic library |
 | [parts/](parts/) | Generic standard parts (`generic_*`) |
-| [parts/loads/](parts/loads/) | Consumers: addressable LED, 1-Wire sensor, fan, motors, LED strip, template |
+| [parts/loads/](parts/loads/) | Consumers: addressable LED, 1-Wire sensor, fan, motors (as generators: [docs](../docs/parts/generator-motors.md)), LED strip, template |
 | [comm/tolerances.toml](comm/tolerances.toml) | Timing tolerance per communication protocol ([docs](../docs/api/comm-tolerance.md)) |
 | [emc/](emc/) | Limit lines for conducted emissions ([docs](../docs/api/emi.md)) |
 | [profiles/](profiles/) | Synthetic profiles for driving quantities ([SPEC](SPEC.md#63-driving-quantities-drives), LoHuWiKa#012) |
 | [parts/noise/](parts/noise/) | Interference sources |
 | [parts/controls/](parts/controls/) | Lamp and potentiometer ([docs](../docs/parts/led-lamp-potentiometer.md)); Relay and push button ([docs](../docs/parts/relay-button.md)) |
-| [parts/sources/](parts/sources/) | Supplies and storage: laboratory supply ([docs](../docs/parts/lab-supply.md)) |
+| [parts/sources/](parts/sources/) | Supplies and storage: laboratory supply ([docs](../docs/parts/lab-supply.md)); solar panel ([docs](../docs/parts/solar-panel.md)); battery packs ([docs](../docs/api/library.md#batteries)); wind turbine ([docs](../docs/parts/wind-turbine.md)) |
+| [parts/actuators/](parts/actuators/) | Hobby servo ([docs](../docs/parts/servo.md)) |
 | [spice/interference.lib](spice/interference.lib) | Mains, odd mains loads, burst, surge, ESD, RF and Wi-Fi coupling as SPICE subcircuits ([docs](../docs/parts/interference.md), LoHuWiKa#104) |
 | [../crates/lohuwika-libcheck/](../crates/lohuwika-libcheck/) | Validator `lohuwika-libcheck` (Rust; format and validation in [../crates/lohuwika-libformat/](../crates/lohuwika-libformat/)) |
 | [tests/](tests/) | Positive (`valid/`), negative (`invalid/`) and merge tests of the validator |
@@ -75,9 +76,12 @@ yet (roadmap stage 2); reference tests are checked for structure only.
 | Semiconductors | `generic_diode`, `generic_led`, `generic_zener`, `generic_npn`, `generic_pnp`, `generic_nmos`, `generic_pmos` |
 | Analog and power | `generic_opamp`, `generic_comparator`, `generic_ldo_regulator`, `generic_switch` |
 | EMC | `generic_lisn_50uh`, `generic_lisn_5uh` |
-| Sensors | `generic_power_monitor_20bit`, `generic_power_monitor_20bit_spi` |
-| Loads | `generic_rgb_led_addressable`, `generic_temp_sensor_1wire`, `generic_fan_4pin`, `generic_motor_dc`, `generic_motor_bldc`, `generic_motor_stepper`, `generic_led_strip`, `generic_load_custom` |
+| Sensors | `generic_power_monitor_20bit`, `generic_power_monitor_20bit_i2c`, `generic_power_monitor_20bit_spi` |
+| Loads | `generic_rgb_led_addressable`, `generic_temp_sensor_1wire`, `generic_fan_4pin`, `generic_motor_dc`, `generic_motor_ac_3ph`, `generic_motor_ac_1ph`, `generic_motor_bldc`, `generic_motor_bldc_3ph`, `generic_motor_hub_bldc`, `generic_motor_stepper`, `generic_led_strip`, `generic_load_custom` |
+| Actuators | `generic_servo_hobby` |
+| Sources | `generic_wind_turbine` |
 | Noise | `generic_noise_ripple`, `generic_noise_burst` |
+| Batteries | `generic_battery_li_nmc`, `generic_battery_li_lfp`, `generic_battery_lead_acid`, `generic_battery_nimh`, `generic_battery_primary_alkaline` |
 
 ## Licences
 

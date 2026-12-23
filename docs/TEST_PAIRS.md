@@ -30,6 +30,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika layout kelvin` | `layout/kelvin::c1_c4_c6_c9_a_good_connection_has_no_finding` `layout/kelvin::a_cut_next_to_a_sharp_corner_does_not_move_the_tap` | `layout/kelvin::c2_a_tap_on_the_outer_edge_is_found` `layout/kelvin::random_cuts_do_not_change_the_answer` |
 | `lohuwika layout loops` | `layout/loops::c13_way_along_the_copper_of_a_converter` | `layout/loops::c2_a_pad_without_tracks_is_found` |
 | `lohuwika layout decoupling` | `layout/decoupling::c1_c3_c13_a_close_capacitor_is_good` | `layout/decoupling::c7_a_capacitor_on_other_nets_is_a_finding` |
+| `lohuwika layout stray` | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::c10_inductor_without_construction` |
+| `layout stray`, field of an air gap | `layout/stray::ctl307_c01_gap_field_of_the_coupled_inductor` `layout/stray::every_library_part_with_a_gap_has_its_data` | `layout/stray::ctl307_c02_gap_without_the_data_for_its_field` |
 | `lohuwika report` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
 | `lohuwika test` | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c9_invalid_tests` |
 | `lohuwika library-test` | `cli/library_parts::library_reference_tests` | `cli/library_parts::library_reference_tests_detects_wrong_value` |
@@ -47,15 +49,16 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika calc decap` | `cli/calc_sizing::c10_decoupling` | `cli/calc_sizing::c5_c7_c11_values_must_be_positive` |
 | `lohuwika comm check` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c2_rate_outside_of_the_limit` |
 | `lohuwika emi` | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c6_c9_c10_errors` |
+| `lohuwika fit` | `cli/fit::fit013_measurement_from_the_closed_solution` | `cli/fit::fit013_c22_poor_fit_is_reported` |
 | `lohuwika fit rational` | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | `lohuwika trace stats` | `trace/stats::c6_repeats_error_loops_and_top_10` | `cli/trace_cli::c11_stats_skips_corrupt_lines` |
 | `lohuwika trace compare` | `cli/trace_cli::c7_compare_reports_and_exits_0` | `cli/trace_cli::c8_fail_above_exits_1_and_names_the_tool` |
 | `lohuwika --version` | `cli/version::c3_plain_version_unchanged` | `cli/version::c4_other_arguments_after_version_are_usage_errors` |
 | `lohuwika --help` | `cli/cli::usage_errors_and_help` | `cli/docs_commands::c5_options_exist_in_help` |
 | `lohuwika-libcheck check` | `libcheck/cli::check_valid_file_has_no_diagnostics` | `libcheck/cli::check_missing_path_reports_e0002` |
-| `lohuwika-libcheck explain` | `libcheck/cli::explain_known_code_prints_long_text` | `libcheck/cli::explain_unknown_code_is_usage_error` |
+| `lohuwika-libcheck explain` | `libcheck/cli::explain_known_code_prints_long_text` `libcheck/stimulus_codes::explain_knows_the_codes` | `libcheck/cli::explain_unknown_code_is_usage_error` |
 | `lohuwika-libcheck codes` | `libcheck/cli::codes_json_lists_all_codes` | `libcheck/cli::codes_unknown_format_is_usage_error` |
-| `lohuwika-libcheck merge` | `libcheck/cli::merge_override_writes_library_and_report` | `libcheck/ctest::merge_conflict_is_error` |
+| `lohuwika-libcheck merge` | `libcheck/cli::merge_override_writes_library_and_report` `libcheck/cli::merge_keeps_a_part_from_outside_of_its_library_inside_of_the_output` | `libcheck/ctest::merge_conflict_is_error` `libcheck/cli::merge_replaces_a_part_file_only_with_force` |
 | `lohuwika-libcheck selftest` | `libcheck/ctest::selftest_passes` | `libcheck/cli::unknown_command_suggests_a_command` |
 
 ## Options
@@ -77,7 +80,11 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --steady-cycles` | `cli/steady::a_large_absolute_tolerance_settles_earlier_more_cycles_later` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
 | `run --steady-stop` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
 | `run --steady-extra-cycles` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
-| `run --shoot` | `cli/shooting::shoot030_c06_first_period_equals_the_settled_run` | `cli/shooting::shoot030_c11_wrong_period_is_no_silent_success` |
+| `run --period-cache` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` `cli/period_cache::cache031_c13_pwm_of_a_second` `cli/period_cache::cache031_c14_astable` `cli/period_cache::cache031_c14_astable_with_another_start` `cli/period_cache::cache031_c14_astable_with_other_values` `cli/period_cache::a_step_of_a_source_is_not_skipped` | `cli/period_cache::a_slow_drift_is_not_frozen` `cli/period_cache::circuits_without_the_cache` `cli/period_cache::options_that_do_not_fit` |
+| `run --cache-q` | `cli/period_cache::cache031_c13_pwm_of_a_second` | `cli/period_cache::cache031_c05_q_is_1_3_or_10` |
+| `run --cache-guard` | `cli/period_cache::cache031_c06_guard_is_a_share` `cli/period_cache::a_guard_of_1_replays_nothing` | `cli/period_cache::cache031_c06_guard_is_a_share` |
+| `run --shoot` | `cli/shooting::shoot030_c06_first_period_equals_the_settled_run` `cli/shooting::shoot299_c01_first_row_is_the_row_one_period_later` | `cli/shooting::shoot030_c11_wrong_period_is_no_silent_success` `cli/shooting::shoot299_c02_the_old_current_is_rejected` |
+| `run --shoot auto` | `cli/shooting_auto::shoot173_c03_same_solution_as_with_the_period` | `cli/shooting_auto::a_period_that_is_slightly_off_is_refused` `cli/shooting_auto::a_part_of_the_period_is_not_taken` |
 | `run --shoot-iter` | `cli/shooting::limits_can_be_changed` | `cli/shooting::shoot030_c04_one_iteration_is_too_few` |
 | `run --shoot-tol` | `cli/shooting::limits_can_be_changed` | `cli/shooting::wrong_values_and_options` |
 | `run --jobs` with `--shoot` | `cli/shooting_jobs::shoot200_c01_every_number_of_jobs_gives_the_same_bits` `core/shooting::threads_give_the_same_bits_and_are_not_more_than_needed` | `cli/shooting_jobs::jobs_must_be_a_number_above_0` `core/shooting::a_wrong_copy_of_the_circuit_is_not_used` |
@@ -92,7 +99,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --reuse` | `cli/cache::reuse_takes_a_file_whose_start_drops_no_row` | `cli/cache::reuse_refuses_a_file_without_the_rows_before_the_start` |
 | `run --jobs` | `cli/step::jobs_do_not_change_the_output` | `cli/step::step_errors` |
 | `run -o <dir>/` | `cli/many_runs::c2_one_file_per_run` | `cli/many_runs::c4_a_file_in_place_of_the_folder_is_an_error` |
-| RAM budget of `--jobs` | `cli/many_runs::c1_c5_the_budget_limits_the_runs_at_once` | `cli/many_runs::c6_c8_notice_only_for_a_budget_below_one_result` |
+| RAM budget of `--jobs` | `cli/many_runs::c1_c5_the_budget_limits_the_runs_at_once` `cli/many_runs::written_results_leave_the_memory` | `cli/many_runs::c6_c8_notice_only_for_a_budget_below_one_result` `cli/many_runs::waiting_results_stay_in_the_budget` |
 | `--timing` of several runs | `cli/many_runs::c3_timing_gives_a_record_per_run_and_the_sum` | `cli/many_runs::c7_a_single_run_has_one_record` |
 | `run --live` | `cli/live::c1_c3_c4_c5_c6_stream_on_standard_output` | `cli/live::c8_c9_c10_errors` `cli/live::the_first_run_cannot_be_built` `cli/live::no_run_can_be_built` |
 | `run --mc` | `cli/tolerance::monte_carlo_divider` | `cli/tolerance::tolerance_errors` |
@@ -106,6 +113,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --max-ram` | `cli/max_ram::a_small_budget_spills_and_gives_the_same_csv` `cli/record_on_fail::the_budget_does_not_change_the_output` | `cli/max_ram::invalid_sizes_give_e1070` `cli/record_on_fail::rows_above_the_budget_go_to_the_temporary_file` |
 | `run --threads` | `cli/threads::every_thread_count_gives_the_same_output` | `cli/threads::threads_option_needs_a_positive_integer_or_auto` |
 | `run --timing` | `cli/timing::timing_is_one_json_line_and_leaves_the_csv_unchanged` | `cli/timing::timing_takes_no_value_and_a_failed_run_keeps_its_error` |
+| `run --noise-detail` | `cli/noise_analysis::c4_bipolar_stage_with_the_parts` | `cli/noise_analysis::options_and_files` |
+| `run --ac-format` | `cli/ac_analysis::c5_real_and_imaginary_part` | `cli/ac_analysis::c11_unknown_format` |
 | `run --op-out` | `cli/op::c3_c8_op_out_writes_the_file_and_keeps_the_transient` | `cli/op::unwritable_op_out_is_an_error` |
 | `run --report` | `cli/report::c1_passing_run_json_validates` | `cli/report::c7_unknown_format_is_e1010` |
 | `run --report html` | `cli/html_report::c1_c3_c9_one_page_with_the_checks` | `cli/html_report::c5_c11_the_netlist_is_escaped` |
@@ -122,6 +131,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `import asc --output` | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::wrong_command_lines` |
 | `import asc`: models of included files | `cli/import_asc::asc266_c1_c2_model_of_an_included_file` | `cli/import_asc::asc266_included_file_that_cannot_be_read` |
 | `import asc`: names and numbers | `cli/import_asc::asc266_c5_letter_as_decimal_point` | `cli/import_asc::asc266_c3_names_like_numbers_stay` |
+| `import asc`: nets like keywords | `cli/import_asc::asc280_c1_nets_like_keywords` | `cli/import_asc::asc280_c2_keyword_forms` |
+| `import asc`: `.ac` and `.meas ac` | `cli/import_asc::t303_c1_ac_runs` | `cli/import_asc::t303_c2_unsupported_lines_next_to_ac` |
 | `import asc --symbols` | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_command_lines` |
 | `comm check --protocol` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
 | `comm check --mode` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
@@ -135,6 +146,14 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `emi --period` | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c17_short_run_has_no_quasi_peak` |
 | `emi --json` | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::wrong_command_lines` |
 | `emi --png` | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::wrong_command_lines` |
+| `fit --library` | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_wrong_command_lines` |
+| `fit --measurement` | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_wrong_command_lines` |
+| `fit --param` | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_c18_wrong_bounds` |
+| `fit --target` | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_c04_unknown_column_and_probe` |
+| `fit --weight` | `cli/fit::fit013_weights` | `cli/fit::fit013_wrong_command_lines` |
+| `fit --max-iter` | `cli/fit::fit013_c09_converged` | `cli/fit::fit013_c10_no_convergence` |
+| `fit --output` | `cli/fit::fit013_c08_report` | `cli/fit::fit013_c21_report_that_cannot_be_written` |
+| `fit --write-params` | `cli/fit::fit013_c13_c14_file_with_the_values` | `cli/fit::fit013_wrong_command_lines` |
 | `fit rational --order` | `cli/fit::orders_beside_the_true_one` | `cli/fit::wrong_command_lines` |
 | `fit rational --output` | `cli/fit::c4_c5_model_beside_the_circuit_in_a_transient` | `cli/fit::output_equal_to_the_input_is_refused` |
 | `fit rational --form` | `cli/fit::c4_c5_sines_match_the_data` | `cli/fit::wrong_command_lines` |
@@ -142,6 +161,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `fit rational --passive` | `cli/fit::c6_passive_model_of_a_capacitor` | `cli/fit::c7_model_that_is_not_passive_is_reported` |
 | `layout --config` | `layout/config_baseline::c4_default_config_next_to_the_board` | `layout/config_baseline::invalid_config_values` |
 | `layout --group` | `layout/config_baseline::c4_group_limits_the_entries` | `layout/config_baseline::c4_unknown_group` |
+| `layout`, name of a `[[group]]` | `layout/config_baseline::c9_group_baseline_has_its_own_file` | `layout/config_baseline::ctl306_c01_group_name_that_leaves_the_folder` `layout/config_baseline::group_names_that_are_no_file_name` |
 | `layout --json` | `layout/info::c7_same_input_gives_byte_identical_json_equal_to_the_golden_file` | `layout/info::c8_unfixed_float_format_would_be_caught` |
 | `layout --detail` | `layout/info::c12_summary_shortens_lists_to_10` | `cli/layout_cli::layout_usage_errors` |
 | `layout --save-baseline` | `layout/config_baseline::c9_baseline_compare_after_moving_a_footprint` | `layout/config_baseline::baseline_that_cannot_be_written_is_e0708` |
@@ -154,7 +174,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --nets` | `layout/loops::c11_c14_pads_of_nets_for_the_config` | `layout/loops::options_belong_to_their_tool` |
 | `layout --sim` | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` |
 | `layout --assign` | `layout/decoupling::c4_assigned_entries_are_saved_in_the_config` | `layout/decoupling::c5_bad_assign_values` |
+| `layout --reference` | `layout/reference_layout::c9_c10_a_capacitor_away_from_its_reference_position` `layout/reference_layout::reference_position_on_the_back` | `layout/reference_layout::reference_without_a_usable_part` `cli/layout_cli::reference_through_the_cli` |
 | `layout --save-config` | `layout/decoupling::saved_entries_are_added_to_a_config` | `layout/decoupling::a_config_that_cannot_be_written_is_e0705` `layout/decoupling::a_failed_call_does_not_save_the_config` |
+| `layout --victims` | `cli/layout_cli::stray_through_the_cli` `layout/stray::c8_unknown_victim_net` | `layout/stray::c8_unknown_victim_net` `layout/stray::wrong_entries_and_options` |
 | `layout --view` | `cli/layout_cli::field_through_the_cli_writes_view_png_and_json` | `layout/field::write_errors_are_e0942_and_options_belong_to_their_tool` |
 | `layout --ref-net` | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | `layout --ipc-check` | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::other_tools_refuse_the_check` |
@@ -198,6 +220,15 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.model` | `cli/cli::series_resistance_of_models_through_the_cli` | `spice/spice_netlist_errors::model_missing_closing_parenthesis_is_reported` |
 | `.tran` | `spice/spice_import::tran_tstart_and_tmax_are_mapped` | `spice/spice_import::tstart_must_be_below_tstop` |
 | `.dc` | `cli/dc_sweep::c1_c5_c9_divider` `cli/loads::dc_sweep_that_stops_without_earlier_errors_has_one_error` | `cli/dc_sweep::malformed_lines` `cli/loads::dc_sweep_that_stops_tells_the_errors_of_the_points_before` |
+| `.dc` | `cli/dc_sweep::c1_c5_c9_divider` | `cli/dc_sweep::malformed_lines` |
+| `.ac` | `cli/ac_analysis::c1_low_pass` | `cli/ac_analysis::malformed_lines` |
+| `.ac`: nets that a part shorts to ground | `cli/ac_analysis::t311_c1_a_value_for_every_name` | `cli/ac_analysis::t311_c2_the_net_itself_and_signals_behind_it` |
+| `.loop` | `cli/loop_gain::c3_phase_margin_of_60_degrees` | `cli/loop_gain::malformed_lines` `cli/loop_gain::c9_unknown_probe` |
+| `.ac`: start values of parts, `time > 0` | `cli/ac_analysis::t301_c1_the_angle_of_the_motor_follows_the_speed` | `cli/ac_analysis::t301_a_law_without_a_solution_is_e1162` |
+| `.ac`: two `ac` values on a source line | `cli/ac_analysis::t302_c1_the_last_ac_value_counts` | `cli/ac_analysis::t302_c2_wrong_second_ac_value` |
+| `.meas ac` | `cli/ac_analysis::c6_c12_measurements` | `cli/ac_analysis::malformed_lines` |
+| `.noise` | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::malformed_lines` |
+| `.temp` | `cli/noise_analysis::temperature_of_the_thermal_noise` | `cli/noise_analysis::temperature_of_the_thermal_noise` |
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
 | `.ic` | `cli/ic::rc_charges_from_zero_and_discharges_from_its_initial_voltage` | `spice/spice_import::ic_on_unknown_node_is_rejected` |
 | `.options` | `spice/spice_import::options_set_tolerances_and_method` | `spice/spice_import::unknown_option_is_rejected` |
@@ -212,10 +243,14 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.check` | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::c10_failed_check_exits_3_with_e1001_last` |
 | R, C, L | `core/invariants::tellegen_rlc` | `core/coverage::passive_element_negative_paths` |
 | coupled inductors | `core/invariants::tellegen_transformer` | `core/inductor_types::c6_coupling_of_one_is_e1371` |
+| `coupling` of a library part | `cli/coupled_inductor::c1_winding_2_has_k_times_the_voltage` | `cli/coupled_inductor::c3_a_part_with_one_inductor_is_refused` `libcheck/cli::coupling_without_two_inductors_is_e1371` |
+| `when_disabled = "short"` of a nested part | `cli/nested_part_short::c1_named_nodes_are_shorted_as_a_list` `libcheck/nested_part_short::short_with_two_nodes_is_accepted` | `cli/nested_part_short::c2_part_with_three_pins_is_e0042` `libcheck/nested_part_short::short_with_another_number_of_nodes_is_refused` |
 | inductor types (table, bead, spiral) | `core/inductor_types::c3_saturable_inductor_integrates_the_flux_of_the_table` | `core/inductor_types::bead_with_bad_table_is_rejected` |
 | V and I sources, waveforms | `core/coverage::waveform_positive_paths` | `core/coverage::waveform_validation_negative_paths` |
 | E and G sources | `spice/spice_import::controlled_gain_source_runs_with_the_expected_output` | `spice/spice_netlist_errors::controlled_elements_not_supported_are_reported` |
 | B sources | `core/coverage::behavioural_expression_positive_paths` | `core/coverage::behavioural_negative_paths` |
+| `params` of a nested part | `cli/nested_part_values::right_values_reach_the_nested_part` | `cli/nested_part_values::wrong_values_stop_the_run` |
+| words and limits in `params` of a nested part | `cli/nested_part_words::c1_c4_nested_part_equals_the_part_on_a_line` `libcheck/nested_part_words::c1_words_are_accepted` | `cli/nested_part_words::c2_c3_wrong_values_stop_the_run` `libcheck/nested_part_words::c2_unknown_words_are_refused` `libcheck/nested_part_words::c3_constants_outside_of_the_limits_are_refused` |
 | mains, interference and load sources | `cli/interference::mains_rms_and_frequency_into_1k` | `cli/interference::invalid_interference_arguments_are_e1341` |
 | diode, bipolar transistor | `core/coverage::diode_and_transistor_positive_paths` | `core/coverage::diode_and_transistor_negative_paths` |
 | MOSFET | `core/correctness::nmos_load_line_matches_oracle` | `core/finite_params::c1_nmos_rejects_each_non_finite_parameter` |
@@ -234,12 +269,44 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.stim` | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::malformed_lines_are_refused` |
 | `stim` of a reference test | `cli/stimulus::lib012_c29_one_reference_test_per_mode` | `cli/stimulus::stimuli_of_a_reference_test_are_checked` |
 | measurement file as reference waveform | `cli/stimulus::lib012_c27_reference_in_another_unit_of_the_quantity` | `cli/stimulus::lib012_c28_reference_of_another_quantity` |
+| `generic_motor_ac_3ph` with its signals | `cli/motor_induction::three_phase_transient_against_an_own_integration` `cli/motor_induction::mot231_c18_c23_steady_state_and_power_balance` | `cli/motor_induction::mot231_c20_load_above_the_breakdown_torque` `cli/motor_induction::mot231_c22_one_phase_open` `cli/motor_induction::mot231_c35_locked_rotor` |
+| `generic_motor_ac_3ph +delta` | `cli/motor_induction::mot231_c21_delta_at_a_lower_voltage` | `cli/motor_induction::without_delta_the_lower_voltage_is_too_low` |
+| `generic_motor_ac_1ph` with its signals | `cli/motor_induction::single_phase_transient_against_an_own_integration` `cli/motor_induction::mot231_c24_symmetrical_two_phase_motor` | `cli/motor_induction::mot231_c26_main_winding_alone_does_not_start` `cli/motor_induction::mot231_c27_turns_ratio_of_zero` |
+| `generic_motor_dc` with its signals | `cli/motors::mot014_c11_speed_and_time_constant` `cli/motors::mot014_c09_power_balance` | `cli/motors::mot014_c33_power_balance_detects_a_wrong_loss` `cli/motors::mot014_c04_inertia_of_zero` |
+| `generic_motor_dc +brush_drop` | `cli/motors::mot014_c14_brush_drop` | `cli/motors::mot014_c10_supply_below_the_brush_drop` |
+| `generic_motor_dc +coulomb_friction` | `cli/motors::transient_with_all_features` | `cli/motors::mot014_c15_default_features_change_nothing` |
+| `generic_motor_dc +thermal` | `cli/motors::mot014_c16_winding_heats_up` | `cli/motors::mot014_c17_heat_capacity_of_zero` |
+| `generic_motor_stepper` with its signals | `cli/motor_stepper::mot232_c28_twenty_full_steps` `cli/motor_stepper::mot232_c29_static_torque` `cli/motor_stepper::power_balance_at_constant_speed` | `cli/motor_stepper::mot232_c36_overload_loses_steps` `cli/motor_stepper::mot232_c31_steps_per_rev_of_zero` |
+| `generic_motor_stepper +detent` | `cli/motor_stepper::transient_against_an_own_integration` `cli/motor_stepper::detent_holds_without_current` | `cli/motor_stepper::mot232_c30_default_changes_nothing` |
+| `generic_motor_dc` as a generator, `+speed_input` | `cli/generator::gen017_c02_c03_loaded_dc_generator` `cli/generator::gen017_c05_dc_generator_driven_by_a_torque` | `cli/generator::gen017_c04_shaft_speed_needs_its_feature` `cli/generator::gen017_c06_shaft_torque_is_clamped` |
+| `generic_motor_bldc_3ph` | `cli/generator::gen017_c08_sine_back_emf` `cli/generator::gen017_c10_bridge_with_a_resistor` | `cli/generator::gen017_c33_all_phases_open` `cli/generator::gen017_c12_unknown_shape` |
+| `generic_motor_hub_bldc` | `cli/generator::gen017_c13_steady_speed_at_half_throttle` `cli/generator::braking_follows_the_reference` | `cli/generator::gen017_c32_closure_detects_a_wrong_loss` `cli/generator::gen017_c27_c28_impossible_vehicle` `cli/generator::gen017_c29_bus_open_or_too_low` |
+| `generic_motor_hub_bldc`, `regeneration` | `cli/generator::gen017_c15_regenerative_braking_charges_the_battery` | `cli/generator::gen017_c18_without_regeneration` `cli/generator::gen017_c17_full_battery_takes_nothing` |
+| `generic_motor_hub_bldc +cruise` | `cli/generator::gen017_c23_c25_drive_cycle` | `cli/generator::gen017_c24_cruise_at_its_limits` |
+| `enum` in expressions of a library part | `cli/generator::enum_in_an_expression` | `cli/generator::gen017_c12_unknown_shape` |
 | shipped profiles | `cli/stimulus::lib012_c08_day` | `cli/stimulus::lib012_c19_unit_of_a_profile` |
+| battery parts, state of charge | `cli/sources::src016_c12_c30_discharge_counts_charge_and_energy` `cli/sources::profile_against_an_own_integration` | `cli/sources::src016_c16_c54_empty_cell_delivers_nothing` `cli/sources::src016_c17_full_cell_takes_no_charge` |
+| battery parts, limits | `cli/sources::src016_c15_c20_charge_with_losses` | `cli/sources::src016_c21_too_much_current_without_protection` `cli/sources::src016_c24_undervoltage_from_its_moment_on` |
+| battery `+protection` | `cli/sources::src016_c22_protection_opens_and_closes` | `cli/sources::src016_c21_too_much_current_without_protection` |
+| battery `+temperature` | `cli/sources::src016_c26_cold_cell` | `cli/sources::temperature_counts_only_with_its_feature` |
+| `generic_battery_primary_alkaline` | `cli/sources::src016_c25_alkaline_resistance_rises` | `cli/sources::src016_c23_primary_cell_takes_no_charge` |
 | `run --reuse` with library parts | `cli/stimulus::a_changed_file_is_another_result` | `cli/stimulus::reuse_without_a_hidden_column_is_refused` |
+| `[reference_layout]` of a library part | `libcheck/reference_layout::c5_a_part_with_a_reference_layout_is_valid` | `libcheck/reference_layout::c6_wrong_values_name_key_and_line` |
+| hint of a reference layout | `layout/reference_layout::c7_c8_hint_that_there_is_a_reference_layout` | `layout/reference_layout::c7_c8_hint_that_there_is_a_reference_layout` |
+| roles of a reference layout | `layout/reference_layout::roles_and_their_capacitors` | `layout/reference_layout::roles_and_their_capacitors` |
+| `[[hot_loop]]` of the layout config | `layout/reference_layout::c3_input_loop_of_a_converter` `layout/reference_layout::c13_output_loop_of_a_converter` | `layout/reference_layout::c4_c15_pins_on_a_wrong_net_are_findings` `layout/reference_layout::c14_wrong_config_entries` |
+| `power_pins`, `caps`, `shared` of `[[decoupling]]` | `layout/reference_layout::c1_one_row_per_pin_of_the_list` `layout/reference_layout::a_shared_list_gives_the_nearest_capacitor` | `layout/reference_layout::c14_wrong_config_entries` |
 | `[registers]` of a library part | `cli/power_monitor::c8_energy_and_charge_of_one_second` | `cli/power_monitor::c4_shunt_voltage_beyond_the_range` |
 | `[registers.spi]` of a library part | `cli/power_monitor_spi::c3_c4_device_id_over_spi` | `libcheck/registers::errors_of_spi_and_alert` |
+| `[registers.i2c]` of a library part | `cli/power_monitor_i2c::c11_acknowledge_and_bytes_of_the_right_address` | `libcheck/registers::errors_of_i2c` |
 | `[registers.alert]` of a library part | `cli/power_monitor_spi::alert_falls_at_the_end_of_the_conversion` | `libcheck/registers::errors_of_spi_and_alert` |
 | SPI frames of the power monitor | `cli/power_monitor_spi::c5_current_of_the_example` | `cli/power_monitor_spi::c6_frame_cut_after_12_clocks` |
+| I²C transfers of the power monitor | `cli/power_monitor_i2c::c6_current_with_shunt_cal` | `cli/power_monitor_i2c::c12_no_acknowledge_for_another_address` |
+| I²C address pins | `cli/power_monitor_i2c::address_pins_at_gnd_vs_sda_and_scl` | `cli/power_monitor_i2c::two_monitors_on_one_bus` |
+| notice about the I²C timing | `cli/power_monitor_i2c::c13_hold_time_violated` | `cli/power_monitor_i2c::clock_of_1_mhz_needs_fast_plus` |
+| I²C clock without corners | `cli/power_monitor_i2c::clocks_without_corners` | `cli/power_monitor_i2c::notice_for_a_clock_that_is_too_fast_to_follow` |
+| pin ALERT of the part with I²C | `cli/power_monitor_i2c::c14_c15_alert_of_the_bus_limit` | `cli/power_monitor_i2c::alert_latch_polarity_and_conversion_ready` |
+| SPI clock and CS without corners | `cli/spi_clock_sources::t279_c1_frequencies_steps_and_phases` | `cli/spi_clock_sources::t279_c2_notice_for_a_source_that_is_too_fast` |
 | notice about the SPI clock | `cli/power_monitor_spi::c7_clock_above_the_maximum` | `cli/power_monitor_spi::the_notice_also_comes_without_rows_with_steps_and_in_tests` |
 | pin limits `abs_max_voltage`, `abs_min_voltage`, `abs_max_current` | `cli/part_limits::c8_c9_the_pin_limits_of_the_ldo_are_checked` | `cli/part_limits::the_pin_current_of_the_led_is_checked` |
 | trapezoidal method | `core/mms::mms_trapezoid` | `core/invariants::lc_energy_detects_gain` |
@@ -257,6 +324,13 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | part `generic_relay` | `cli/relay_button::ctl015_c15_pull_in_and_drop_out` `cli/relay_button::ctl015_c19_bounce_of_the_relay` | `cli/relay_button::ctl015_c16_between_the_thresholds` `cli/relay_button::ctl015_c18_drop_out_above_pull_in` |
 | part `generic_button_push` | `cli/relay_button::ctl015_c33_button_pressed` | `cli/relay_button::ctl015_c34_button_half_pressed` `cli/relay_button::ctl015_c36_no_bounce_is_no_bounce_count` |
 | part `generic_power_supply_lab` | `cli/lab_supply::src235_c04_constant_voltage` `cli/lab_supply::src235_c05_constant_current` | `cli/lab_supply::src235_c06_the_current_never_exceeds_the_limit` `cli/lab_supply::src235_c47_output_resistance_zero` |
+| part `generic_solar_panel` | `cli/solar_panel::src236_c31_standard_conditions` `cli/solar_panel::src236_c36_one_dark_substring` | `cli/solar_panel::src236_c34_values_that_do_not_fit_each_other` `cli/solar_panel::src236_c35_no_light_no_power` |
+| part `generic_servo_hobby`, pulse and motion | `cli/servo::ctl233_c07_angle_of_the_pulse` `cli/servo::ctl233_c11_travel_time` | `cli/servo::ctl233_c08_short_pulse_is_ignored` `cli/servo::ctl233_c09_supply_too_low` |
+| part `generic_servo_hobby`, `angle_start` | `cli/servo::ctl310_c02_start_at_the_end_of_the_range` | `cli/servo::ctl310_c01_start_above_the_range` |
+| part `generic_servo_hobby`, load and current | `cli/servo::ctl233_c13_supply_current` `cli/servo::power_balance_of_the_servo` | `cli/servo::ctl233_c12_load_above_the_stall_torque` `cli/servo::ctl233_c14_stalled_supply_current` |
+| part `generic_wind_turbine` | `cli/wind::src237_c39_c40_start_from_standstill` `cli/wind::src237_c45_energy_while_the_wind_rises` | `cli/wind::src237_c41_cp_max_above_the_betz_limit` `cli/wind::src237_c42_c57_no_wind` |
+| wind turbine `+rectifier` | `cli/wind::energy_balance_while_the_speed_rises` | `cli/wind::src237_c46_rectifier_blocks` |
+| wind turbine `+power_limit` | `cli/wind::src237_c43_power_limit` | `cli/wind::src237_c44_no_power_limit` |
 | outputs never replace inputs | `cli/outputs::different_files_are_written` | `cli/outputs::an_output_that_is_the_netlist_is_refused` `cli/outputs::two_outputs_in_one_file_are_refused` |
 | outputs in a folder, `.fft` in included files | `cli/outputs::runs_of_a_folder_are_written_again` `cli/outputs::spectra_of_included_files_are_counted` | `cli/outputs::a_run_of_a_folder_that_is_an_input_is_refused` `cli/outputs::a_run_of_a_folder_that_is_library_data_is_refused` |
 | config with the old default name, inputs of `test`, `robust`, `report` | `cli/outputs::test_robust_and_report_refuse_what_they_read` | `cli/outputs::a_config_with_the_old_name_is_refused` |
@@ -266,6 +340,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | pin mode `touch` of the co-simulation | `cli/cosim_pin_modes::c3_touch_sends_the_crossings` | `cli/cosim_pin_modes::c4_touch_between_the_thresholds_sends_nothing` |
 | analog driver of a circuit | `core/analog_driver::ramp_between_two_voltages` | `core/analog_driver::errors_leave_the_schedule_unchanged` |
 | protocol message `analog` | `cosim/pin_modes::c9_c11_analog_and_touch_vectors` | `cosim/pin_modes::faulty_analog_ends_the_session` |
+| negative integers of the protocol | `cosim/negative_integers::c1_float_fields_accept_negative_integers` | `cosim/negative_integers::c2_integer_fields_refuse_negative_integers` |
 | trace files | `trace/trace_log::c1_three_calls_give_three_complete_records` | `trace/trace_log::c10_unwritable_trace_path_is_reported` |
 | secrets in trace files | `trace/trace_log::c4_store_results_keeps_the_full_answer` | `trace/trace_log::c3_secrets_and_home_paths_never_reach_the_file` |
 | release archive | `cli/package::c1_c2_c3_c6_archive_contents_checksum_and_run` | `cli/package::c8_dirty_tree_stops_and_writes_nothing` |
@@ -279,7 +354,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0003 | `library/valid/part_minimal` | `library/invalid/E0003_format_version` |
 | E0004 | `library/valid/pins_all_keys` | `library/invalid/E0004_key_not_for_model_kind` `library/invalid/E0004_key_not_for_noise_type` `library/invalid/E0004_unknown_key` |
 | E0005 | `library/valid/part_minimal` | `library/invalid/E0005_branch_mode_key` `library/invalid/E0005_missing_key` `library/invalid/E0005_power_nodes` |
-| E0006 | `library/valid/parameters_all_types` | `library/invalid/E0006_expression_not_allowed` `library/invalid/E0006_wrong_type` |
+| E0006 | `library/valid/parameters_all_types` `libcheck/nested_part_checks::right_values_for_a_nested_part_are_accepted` | `library/invalid/E0006_expression_not_allowed` `library/invalid/E0006_wrong_type` `libcheck/nested_part_checks::c4_wrong_type_in_a_test_element_is_refused` |
 | E0007 | `library/valid/parameters_all_types` | `library/invalid/E0007_bad_choice` `library/invalid/E0007_inductor_construction` |
 | E0010 | `library/valid/part_minimal` | `library/invalid/E0010_part_id` |
 | E0011 | `library/valid/manifest_dependencies` | `library/invalid/E0011_duplicate_id` |
@@ -290,33 +365,35 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0021 | `library/valid/source_spice_model` | `library/invalid/E0021_license` `library/invalid/E0021_spice_model_license` |
 | E0022 | `library/valid/quality_datasheet` | `library/invalid/E0022_quality_datasheet` `library/invalid/E0022_vendor_verified` |
 | E0030 | `library/valid/quantities_prefixes` | `library/invalid/E0030_unknown_unit` |
-| E0031 | `library/valid/quantities_prefixes` | `library/invalid/E0031_unit_mismatch` |
+| E0031 | `library/valid/quantities_prefixes` `libcheck/nested_part_checks::right_values_for_a_nested_part_are_accepted` | `library/invalid/E0031_unit_mismatch` `libcheck/nested_part_checks::c1_wrong_values_for_a_nested_part_are_refused` |
 | E0032 | `library/valid/quantities_prefixes` | `library/invalid/E0032_malformed_quantity` |
-| E0033 | `library/valid/load_modes` | `library/invalid/E0033_bead_zero_frequency` `library/invalid/E0033_inductor_gap_width` `library/invalid/E0033_out_of_range` `library/invalid/E0033_peak_width` `library/invalid/E0033_power_current` |
+| E0033 | `library/valid/load_modes` | `libcheck/finite::values_must_be_finite` `library/invalid/E0033_bead_zero_frequency` `library/invalid/E0033_inductor_gap_width` `library/invalid/E0033_out_of_range` `library/invalid/E0033_peak_width` `library/invalid/E0033_power_current` |
 | E0034 | `library/valid/parameters_all_types` | `library/invalid/E0034_min_above_max` |
 | E0035 | `library/valid/parameters_all_types` | `library/invalid/E0035_tolerance` |
-| E0040 | `library/valid/pins_all_keys` | `library/invalid/E0040_power_pin` `library/invalid/E0040_unknown_node` `library/invalid/E0040_unknown_node_in_expression` |
+| E0040 | `library/valid/pins_all_keys` | `library/invalid/E0040_power_pin` `library/invalid/E0040_unknown_node` `library/invalid/E0040_unknown_node_in_expression` `libcheck/nested_part_checks::c2_current_of_a_nested_part_is_refused` |
 | W0041 | `library/valid/pins_all_keys` | `library/invalid/W0041_unused_pin` |
-| E0042 | `library/valid/subcircuit_all_element_types` | `library/invalid/E0042_node_count` `library/invalid/E0042_part_pin_unconnected` |
+| E0042 | `library/valid/subcircuit_all_element_types` | `library/invalid/E0042_node_count` `library/invalid/E0042_part_pin_unconnected` `libcheck/nested_part_checks::c3_power_needs_two_different_pins` |
 | E0050 | `library/valid/subcircuit_part_instances` | `library/invalid/E0050_not_adjustable` |
 | E0060 | `library/valid/features_requires` | `library/invalid/E0060_unknown_feature` |
-| E0061 | `library/valid/features_requires` | `library/invalid/E0061_feature_cycle` |
+| E0061 | `library/valid/features_requires` | `library/invalid/E0061_feature_cycle` `libcheck/nested_part_checks::c5_cycle_of_features_is_one_error` |
 | E0070 | `library/valid/subcircuit_all_element_types` | `library/invalid/E0070_unknown_element_param` |
 | E0071 | `library/valid/subcircuit_all_element_types` | `library/invalid/E0071_missing_element_param` |
 | E0072 | `library/valid/subcircuit_all_element_types` | `library/invalid/E0072_transition_without_trigger` `library/invalid/E0072_type_and_part` |
 | E0073 | `library/valid/subcircuit_part_instances` | `library/invalid/E0073_unknown_part` |
 | E0074 | `library/valid/subcircuit_part_instances` | `library/invalid/E0074_part_contains_itself` |
 | E0075 | `library/valid/subcircuit_part_instances` | `library/invalid/E0075_unknown_instance_param` |
-| E0080 | `library/valid/expressions_syntax` | `library/invalid/E0080_expression_syntax` |
+| E0080 | `library/valid/expressions_syntax` | `library/invalid/E0080_expression_syntax` `libcheck/finite::numbers_in_expressions_must_be_finite` |
+| E0080 | `library/valid/expressions_syntax` `libcheck/braces::braces_stay_where_the_engine_takes_them` | `library/invalid/E0080_expression_syntax` `libcheck/braces::braces_around_an_expression_are_refused` |
 | E0081 | `library/valid/expressions_syntax` | `library/invalid/E0081_action_target` `library/invalid/E0081_unknown_name` |
 | E0082 | `library/valid/expressions_syntax` | `library/invalid/E0082_rising_outside_on` `library/invalid/E0082_unknown_function` |
 | W0083 | `library/valid/quantities_prefixes` | `library/invalid/W0083_suffix_m` |
 | E0090 | `library/valid/curves_interpolation` | `library/invalid/E0090_data_file_missing` |
-| E0091 | `library/valid/curves_interpolation` | `library/invalid/E0091_malformed_csv` |
+| E0091 | `library/valid/curves_interpolation` | `library/invalid/E0091_malformed_csv` `libcheck/finite::curve_cells_must_be_finite` |
 | E0092 | `library/valid/curves_interpolation` | `library/invalid/E0092_not_increasing` |
 | E0093 | `library/valid/curves_interpolation` | `library/invalid/E0093_column_missing` |
 | E0094 | `library/valid/curves_interpolation` | `library/invalid/E0094_unknown_curve` |
 | E0095 | `library/valid/curves_interpolation` | `library/invalid/E0095_path_outside` |
+| W0096 | `libcheck/curve_source::c2_a_file_with_its_source_has_no_warning` | `libcheck/curve_source::c1_a_missing_source_is_a_warning` `libcheck/curve_source::c1_an_empty_source_is_a_warning_at_its_line` |
 | E0100 | `library/valid/state_machine_full` | `library/invalid/E0100_peak_state` `library/invalid/E0100_unknown_state` |
 | E0101 | `library/valid/state_machine_full` | `library/invalid/E0101_unreachable_state` |
 | W0102 | `library/valid/state_machine_full` | `library/invalid/W0102_state_without_way_out` |
@@ -332,6 +409,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | W0124 | `libcheck/ctest::merge_override_result_validates` | `library/invalid/W0124_identical_part` |
 | W0260 | `cli/stimulus::lib012_c16_clamped_at_the_limit` | `cli/stimulus::lib012_c17_no_warning_inside_the_limits` |
 | W0320 | `cli/steady::steady018_c06_auto_finds_the_astable_period` | `cli/steady::steady018_c20_two_edges_are_too_few` |
+| W0370 | `cli/period_cache::cache031_c07_a_wrong_entry_is_dropped` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` |
+| W0371 | `cli/period_cache::cache031_c16_no_pattern` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` |
+| W0372 | `cli/period_cache::circuits_without_the_cache` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` |
 | E0125 | `library/valid/manifest_dependencies` | `library/invalid/E0125_invalid_override` |
 | E0126 | `library/valid/manifest_dependencies` | `library/invalid/E0126_dependency_cycle` |
 | E0200 | `cli/library_parts::lib010_c01_divider` | `cli/library_parts::lib010_c02_unknown_part` |
@@ -347,6 +427,20 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0211 | `cli/library_parts::part_in_part` `cli/noise_sources::the_shipped_burst_source_keeps_rate_and_duty` | `cli/library_parts::value_the_engine_rejects` `cli/noise_sources::the_shipped_burst_source_refuses_a_long_edge` |
 | E0232 | `cli/noise_sources::lib230_c10_same_seed_same_bytes` | `cli/noise_sources::lib230_c12_seed_is_required` |
 | E0234 | `cli/state_machines::lib229_c05_busy_after_an_edge` | `cli/state_machines::lib229_c17_two_states_that_switch_each_other` |
+| E0260 | `cli/stimulus::lib012_c06_measurement` | `cli/stimulus::lib012_c22_to_c26_broken_measurements` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0261 | `libformat/measurement::lib012_c21_units_become_si` | `libformat/measurement::lib012_c23_unknown_unit` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0262 | `cli/stimulus::lib012_c06_measurement` | `libformat/measurement::lib012_c24_number_of_fields` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0263 | `cli/stimulus::lib012_c06_measurement` | `libformat/measurement::lib012_c25_finite_numbers_only` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0264 | `cli/stimulus::lib012_c06_measurement` | `cli/stimulus::lib012_c26_missing_files` `cli/stimulus_codes::every_fixture_gives_its_message` |
+| E0265 | `cli/stimulus::lib012_c20_wind` | `cli/stimulus::lib012_c19_unit_of_a_profile` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0266 | `cli/stimulus::lib012_c09_random` | `cli/stimulus::lib012_c10_random_without_seed` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0267 | `cli/stimulus::lib012_c03_constant` | `cli/stimulus::lib012_c12_unknown_drive` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0268 | `cli/stimulus::lib012_c07_sine` | `cli/stimulus::lib012_c11_unknown_mode` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0269 | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::lib012_c13_steps_in_wrong_order` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0270 | `cli/stimulus::lib012_c05_ramp` | `cli/stimulus::malformed_lines_are_refused` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
+| E0271 | `cli/stimulus::case_parameters_and_subcircuits` | `cli/stimulus::malformed_lines_are_refused` `cli/stimulus_codes::every_fixture_gives_its_message` |
+| E0272 | `cli/stimulus::lib012_c30_files_are_only_read` | `cli/stimulus::malformed_lines_are_refused` `cli/stimulus_codes::every_fixture_gives_its_message` |
+| E0273 | `libformat/measurement::choice_of_a_column` | `libformat/measurement::header_problems_have_their_own_error` `libcheck/stimulus_codes::every_fixture_gives_its_message` |
 | E0260 | `cli/stimulus::lib012_c06_measurement` | `cli/stimulus::lib012_c22_to_c26_broken_measurements` |
 | E0261 | `libformat/measurement::lib012_c21_units_become_si` | `libformat/measurement::lib012_c23_unknown_unit` |
 | E0262 | `cli/stimulus::lib012_c06_measurement` | `libformat/measurement::lib012_c24_number_of_fields` |
@@ -361,6 +455,19 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0271 | `cli/stimulus::case_parameters_and_subcircuits` | `cli/stimulus::malformed_lines_are_refused` |
 | E0272 | `cli/stimulus::lib012_c30_files_are_only_read` | `cli/stimulus::malformed_lines_are_refused` |
 | E0273 | `libformat/measurement::choice_of_a_column` | `libformat/measurement::header_problems_have_their_own_error` |
+| E0290 | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_c02_c03_unknown_parameter_and_instance` |
+| E0291 | `cli/fit::fit013_c11_only_the_product_counts` | `cli/fit::fit013_c16_parameter_that_is_not_adjustable` |
+| E0292 | `cli/fit::fit013_c01_true_values_are_found` | `cli/fit::fit013_c04_unknown_column_and_probe` |
+| E0293 | `cli/fit::fit013_c17_too_few_points` | `cli/fit::fit013_c17_too_few_points` |
+| E0294 | `cli/fit::fit013_c07_truth_outside_of_the_bounds` | `cli/fit::fit013_c18_wrong_bounds` |
+| E0295 | `cli/fit::fit013_c09_converged` | `cli/fit::fit013_c10_no_convergence` |
+| E0296 | `cli/fit::fit013_c13_c14_file_with_the_values` | `cli/fit::fit013_c13_c14_file_with_the_values` |
+| E0297 | `cli/fit::fit013_part_in_a_subcircuit` | `cli/fit::fit013_c20_simulation_fails_at_the_start` |
+| E0298 | `cli/fit::fit013_c08_report` | `cli/fit::fit013_c21_report_that_cannot_be_written` |
+| E0300 | `cli/fit::fit013_time_and_unit_of_the_measurement` | `cli/fit::fit013_time_and_unit_of_the_measurement` |
+| E0301 | `cli/fit::fit013_measurement_from_the_closed_solution` | `cli/fit::fit013_time_and_unit_of_the_measurement` |
+| W0290 | `cli/fit::fit013_c12_all_parameters_identifiable` | `cli/fit::fit013_c11_only_the_product_counts` |
+| W0291 | `cli/fit::fit013_c09_converged` | `cli/fit::fit013_stop_before_convergence_is_a_warning` |
 | E0320 | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |
 | E0321 | `cli/steady::steady018_c10_slow_drift_needs_a_strict_tolerance` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
 | E0340 | `cli/progress::prog019_c04_none_and_no_option_write_nothing` | `cli/progress::prog019_c02_unknown_mode_is_e0340` |
@@ -372,11 +479,17 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0354 | `core/stepwise::step029_run_equals_one_piece` | `core/stepwise::step029_e0354_target_after_stop_or_nan` |
 | E0355 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0360 | `cli/shooting::shoot030_c01_buck_converges` | `cli/shooting::shoot030_c04_one_iteration_is_too_few` |
+| E0361 | `cli/shooting_auto::shoot173_c01_buck_converges` | `cli/shooting_auto::shoot173_c02_auto_needs_a_probe` |
 | E0362 | `cli/shooting::shoot030_c01_buck_converges` | `cli/shooting::shoot030_c02_period_zero_is_e0362` `cli/shooting::shoot030_c09_api_with_period_zero` |
 | E0363 | `cli/shooting::shoot030_c05_dc_needs_one_iteration` | `cli/shooting::shoot030_c07_growing_is_e0363` `cli/shooting::states_that_can_have_any_value_are_e0363` |
+| E0364 | `cli/shooting_auto::shoot173_c05_the_period_is_told_first` | `cli/shooting_auto::shoot173_c04_no_edges_is_e0364` |
 | E0365 | `cli/shooting::circuits_with_memory_match_the_settled_run` | `cli/shooting::parts_with_other_memory_are_e0365` |
 | E0366 | `cli/shooting::a_later_load_step_gives_a_notice` | `cli/shooting::a_source_with_another_period_is_e0366` |
 | E0367 | `cli/shooting::a_run_of_one_period_is_enough` | `cli/shooting::a_period_longer_than_the_run_is_e0367` |
+| E0368 | `cli/shooting_auto::a_free_running_circuit_needs_a_larger_tolerance` | `cli/shooting_auto::a_solution_that_stands_still_is_e0368` |
+| E0370 | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` | `cli/period_cache::cache031_c04_needs_steady` `cli/period_cache::settings_without_a_pattern_or_out_of_range` |
+| E0371 | `cli/period_cache::cache031_c05_q_is_1_3_or_10` | `cli/period_cache::cache031_c05_q_is_1_3_or_10` |
+| E0372 | `cli/period_cache::cache031_c06_guard_is_a_share` | `cli/period_cache::cache031_c06_guard_is_a_share` |
 | E0356 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0357 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0358 | `cli/power_monitor::c3_c5_c9_registers_of_the_part` | `cli/power_monitor::unknown_monitor_and_not_started` |
@@ -393,9 +506,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0706 | `layout/dc::loss_file_and_png` | `layout/dc::png_and_loss_out_need_the_dc_tool` |
 | E0707 | `layout/config_baseline::c9_baseline_compare_after_moving_a_footprint` | `layout/config_baseline::broken_baseline_is_an_input_error` |
 | E0708 | `layout/config_baseline::c9_group_baseline_has_its_own_file` | `layout/config_baseline::baseline_that_cannot_be_written_is_e0708` |
+| E0709 | `layout/config_baseline::baseline_without_a_board_name` | `layout/config_baseline::ctl306_c02_c03_c04_baseline_of_another_board` |
 | E0710 | `layout/loops::c1_c3_c5_square_with_four_tracks` | `layout/loops::c12_wrong_entries` |
 | E0711 | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` |
-| E0712 | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` |
+| E0712 | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` `layout/loops::ctl307_c03_result_file_without_a_slope` `layout/stray::ctl307_c03_result_file_without_a_slope` |
 | E0720 | `layout/decoupling::c1_c3_c13_a_close_capacitor_is_good` | `layout/decoupling::c8_c10_wrong_entries` |
 | E0721 | `layout/decoupling::c4_assigned_entries_are_saved_in_the_config` | `layout/decoupling::c5_bad_assign_values` |
 | E0730 | `layout/crossings::c7_c8_width_from_the_current` | `layout/crossings::c7_c8_width_from_the_current` |
@@ -482,6 +596,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1131 | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | E1132 | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | E1133 | `cli/fit::c4_c5_model_beside_the_circuit_in_a_transient` | `cli/fit::output_equal_to_the_input_is_refused` |
+| E1160 | `cli/ac_analysis::sweeps_and_source_values` | `cli/ac_analysis::c7_no_source_with_a_magnitude` |
+| E1161 | `cli/ac_analysis::c3_common_source` | `cli/ac_cmd::c8_a_device_without_a_model_is_named` `cli/ac_analysis::a_vertical_slope_is_refused` |
+| E1162 | `cli/ac_analysis::c4_series_resonance` | `cli/ac_cmd::c9_a_singular_frequency_ends_the_table` |
+| E1163 | `cli/ac_analysis::c5_real_and_imaginary_part` | `cli/ac_analysis::c11_unknown_format` |
+| E1170 | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::c5_c9_input_and_first_frequency` |
+| E1171 | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::c5_c9_input_and_first_frequency` |
 | E1300 | `cli/pdf_report::c3_config_checks_choose_by_pattern` | `cli/pdf_report::c4_pattern_without_match_gives_e1300` |
 | E1301 | `cli/pdf_report::c1_failed_check_is_shown_as_fail` | `cli/pdf_report::c2_unwritable_output_gives_e1301_and_no_file` |
 | E1302 | `cli/pdf_report::c6_run_and_layout_sources_on_the_title_page` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
@@ -496,6 +616,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1313 | `cli/robust::c2_drift_of_5_percent_breaks_nothing` | `cli/robust::c3_drift_out_of_range_is_e1313` |
 | E1314 | `cli/robust::c10_json_is_the_same_for_1_and_8_threads` | `cli/robust::c11_zero_threads_is_e1314` |
 | E1315 | `cli/robust::c1_open_and_short_of_both_resistors_break_the_check` | `cli/robust::unknown_fault_and_usage_errors` |
+| E1316 | `cli/robust::t300_c3_tran_netlist_keeps_its_report` | `cli/robust::t300_c1_c2_other_analyses_are_e1316` |
+| E1320 | `layout/reference_layout::c1_one_row_per_pin_of_the_list` | `layout/reference_layout::c2_a_listed_pin_that_is_not_on_the_board_is_e1320` |
+| E1321 | `layout/reference_layout::c9_c10_a_capacitor_away_from_its_reference_position` | `layout/reference_layout::reference_without_a_usable_part` |
 | E1330 | `layout/mech::cutout_and_arc_outline_are_read` | `layout/mech::c11_open_outline_is_e1330` |
 | E1331 | `layout/mech::json_has_the_documented_fields` | `layout/mech::modes_out_of_range_is_e1331` |
 | E1332 | `layout/mech::c5_fixed_holes_give_a_higher_first_frequency_than_pinned` | `layout/mech::c6_hole_not_on_the_board_is_e1332` |
@@ -525,6 +648,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1372 | `core/inductor_types::c9_spiral_inductance_from_geometry` | `library/invalid/E1372_spiral_diameters` |
 | E1471 | `library/valid/limits` | `library/invalid/E1471_limit_without_bound` |
 | E1472 | `library/valid/limits` | `library/invalid/E1472_limit_min_above_max` |
+| E1380 | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::c8_unknown_victim_net` |
+| E1381 | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::part_file_that_cannot_be_used_is_e1381` |
 | E1390 | `cli/calc_sizing::wire_material_temperature_and_default_drop` | `cli/calc_sizing::c2_c3_drop_that_cannot_be_met` |
 | E1391 | `cli/calc_sizing::c1_wire_by_voltage_drop` | `cli/calc_sizing::c2_c3_drop_that_cannot_be_met` |
 | E1392 | `cli/calc_sizing::c8_ripple_and_inductance` | `cli/calc_sizing::c9_buck_only_lowers` |

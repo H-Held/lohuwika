@@ -128,16 +128,16 @@ need no task. V28c was replaced by V39.
 | LIB-02 | Loads, state machines and noise sources in the engine | 2 | done | LIB-01 | roadmap |
 | LIB-03 | Pin-pair limits and derating in the part format | 1 | in progress | - | V30a |
 | LIB-04 | Connector and cable part kinds | 1 | open | - | V38, V39 |
-| LIB-05 | Generic loads: lamp, pump, hub/PMSM/induction motors, solenoid, heater (lamp, LED and potentiometer done by 234; relay and push button done by 015) | 2 | in progress | LIB-01, LIB-02 | catalogue plan |
-| LIB-06 | Generic sources and storage: batteries by chemistry, supercapacitor, solar panel, wind turbine, hub generator, mains, lab supply (lab supply done by 235) | 2 | in progress | LIB-01, LIB-02 | catalogue plan |
+| LIB-05 | Generic loads: lamp, pump, hub/PMSM/induction motors, solenoid, heater (lamp, LED and potentiometer done by 234; relay and push button done by 015; DC motor done by 014; hub motor and three-phase BLDC machine done by 017; hobby servo done by 233; induction motors done by 231; stepper motor signals done by 232) | 2 | in progress | LIB-01, LIB-02 | catalogue plan |
+| LIB-06 | Generic sources and storage: batteries by chemistry, supercapacitor, solar panel, wind turbine, hub generator, mains, lab supply (lab supply done by 235; solar panel done by 236; battery packs done by 016; wind turbine done by 237; hub generator done by 017) | 2 | in progress | LIB-01, LIB-02 | catalogue plan |
 | LIB-07 | Interference sources: surge, ESD, fast transients; external magnetic field sources | 2 | open | LIB-02 (fields: INT-04) | catalogue plan |
 | LIB-08 | Stimulus modes for driving quantities and shipped profiles | 2 | done | LIB-01 | catalogue plan |
-| LIB-09 | Parameter fit from measurements (`lohuwika fit`), measured profiles for real parts | 2 | open | LIB-08 | Henry 2026-12-03, ticket 013 |
+| LIB-09 | Parameter fit from measurements (`lohuwika fit` done by 013), measured profiles for real parts | 2 | in progress | LIB-08 | Henry 2026-12-03, ticket 013 |
 | ENG-01 | Newton robustness: pn-junction limiting and gmin to ground | 3 | open | - | V34 |
 | ENG-02 | Operating-point start with switchable start modes | 3 | open | ENG-01 | V31 |
 | ENG-03 | Step-count limit and error messages | 3 | open | - | V36 |
 | ENG-04 | Fast solver profile as library default | 3 | open | ENG-01, ENG-02 | 2.2 |
-| ENG-05 | Small-signal AC analysis `.ac` | 3 | open | ENG-02 | V35 |
+| ENG-05 | Small-signal AC analysis `.ac` | 3 | done (LoHuWiKa#065) | ENG-02 | V35 |
 | ENG-06 | DC sweep `.dc` | 3 | open | ENG-02 | L1 |
 | ENG-07 | SPICE import: BJT with Early effect, VDMOS, JFET | 3 | open | - | L1e, P2 |
 | ENG-08 | SPICE import: `K`, `F`, `H`, `T`, current probes in expressions | 3 | open | - | L1, L1f |
@@ -146,7 +146,7 @@ need no task. V28c was replaced by V39.
 | ENG-11 | Stepwise engine (`advance_to`, snapshot, restore) | 3 | done | ENG-10 | F3 |
 | ENG-12 | Steady-state detection | 3 | done | - | V20a |
 | ENG-13 | Periodic steady state by shooting | 3 | done | ENG-11 | V20 |
-| ENG-14 | Period cache | 3 | open | ENG-11, ENG-13 | V19 |
+| ENG-14 | Period cache | 3 | done | ENG-11, ENG-13 | V19 |
 | ENG-15 | Voltage and current limits per part, violation counting | 3 | in progress | LIB-03 | V30a |
 | ENG-16 | Peak watcher with error band and traffic light | 3 | open | ENG-11, ENG-15 | V30b |
 | ENG-17 | Behavioural block models for system runs | 3 | open | ENG-09 | V27-3/4 |
@@ -533,7 +533,7 @@ need no task. V28c was replaced by V39.
   reported with the residual.
 - **Depends on.** ENG-11.
 - **State.** Done in LoHuWiKa#030: `run --shoot`, `Circuit::shoot`
-  ([shooting.md](api/shooting.md)). `--shoot auto` is LoHuWiKa#173.
+  ([shooting.md](api/shooting.md)). `--shoot auto` with the period of `--steady`: LoHuWiKa#173.
 
 ### ENG-14 Period cache
 
@@ -557,6 +557,9 @@ need no task. V28c was replaced by V39.
 - **Tests.** Negative: forced deviation in a cache entry is detected by the
   guard and the entry is dropped.
 - **Depends on.** ENG-11, ENG-13.
+- **Result.** LoHuWiKa#031: `--period-cache` ([period-cache.md](api/period-cache.md)). The solver keeps its
+  state and moves on in time, instead of a table of end states; `Phi` decides whether the steady state is
+  near enough.
 
 ### ENG-15 Voltage and current limits per part, violation counting
 

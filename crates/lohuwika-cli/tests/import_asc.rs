@@ -595,6 +595,41 @@ fn asc266_c5_letter_as_decimal_point() {
     assert!((i - 3e-3).abs() < 1e-7, "{i}");
 }
 
+/// LoHuWiKa#280: nets that start with a keyword of `E` and `G`.
+#[test]
+fn asc280_c1_nets_like_keywords() {
+    let mut s = Scratch::new();
+    let body = "TEXT 0 200 Left 2 !V1 vol_p 0 3\\nV2 1p8 0 1\\nE2 a 0 vol_p 1p8 1k5\\n\
+                V3 poly_in 0 1\\nE1 b 0 poly_in 0 4k7\\nR1 a 0 1k\\nR2 b 0 1k\\n\
+                .tran 1m\\n.meas tran x max V(a)\\n.meas tran y max V(b)\n";
+    let (netlist, err, run) = run_in(&mut s, &sheet(body));
+    assert_eq!(err, "");
+    for line in ["E2 a 0 vol_p 1p8 1.5k", "E1 b 0 poly_in 0 4.7k"] {
+        assert!(lines(&netlist).contains(&line), "{netlist}");
+    }
+    for (name, want) in [("x", 3000.0), ("y", 4700.0)] {
+        let got = measured(&run, name);
+        assert!((got / want - 1.0).abs() < 1e-6, "{name}: {got}");
+    }
+}
+
+/// Negative: the keyword forms stay keyword forms.
+#[test]
+fn asc280_c2_keyword_forms() {
+    let mut s = Scratch::new();
+    let body = "TEXT 0 0 Left 2 !E1 a 0 VOL = 4k7*V(1p8)\\nG1 b 0 cur={V(1p8)/4k7}\\n\
+                E2 c 0 POLY(1) 1p8 0 0 4k7\\nE3 d 0 table {V(1p8)} = (0,0) (1,4k7)\\n.tran 1m\n";
+    let r = import(&s.write("a.asc", &sheet(body)), &[]);
+    let want = [
+        "E1 a 0 VOL = 4.7k*V(1p8)",
+        "G1 b 0 cur={V(1p8)/4.7k}",
+        "E2 c 0 POLY(1) 1p8 0 0 4k7",
+        "E3 d 0 table {V(1p8)} = (0,0) (1,4.7k)",
+        ".tran 1e-06 1m",
+    ];
+    assert_eq!((r.code, lines(&r.out)), (0, want.to_vec()), "{}", r.err);
+}
+
 #[test]
 fn wrong_command_lines() {
     for (args, want) in [
@@ -640,4 +675,68 @@ fn page_has_valid_links() {
     assert_eq!(broken_links(&doc, &base), Vec::<String>::new());
     let bad = doc.replacen("(measurements.md", "(no-measurements.md", 1);
     assert_eq!(broken_links(&bad, &base).len(), 1);
+}
+
+/// RC low pass with its corner at 1 kHz and the directive lines `text`.
+fn ac_sheet(text: &[&str]) -> String {
+    let mut body = "SYMBOL voltage 0 80 R0\nSYMATTR InstName V1\nSYMATTR Value AC 1\n\
+                    FLAG 0 96 in\nFLAG 0 176 0\nSYMBOL res 200 80 R0\nSYMATTR InstName R1\n\
+                    SYMATTR Value 1k\nFLAG 216 96 in\nFLAG 216 176 out\n\
+                    SYMBOL cap 400 80 R0\nSYMATTR InstName C1\nSYMATTR Value 159.15n\n\
+                    FLAG 416 80 out\nFLAG 416 144 0\n"
+        .to_owned();
+    for (k, line) in text.iter().enumerate() {
+        body += &format!("TEXT 0 {} Left 2 !{line}\n", 300 + 40 * k);
+    }
+    sheet(&body)
+}
+
+/// LoHuWiKa#303 C1: `.ac` and `.meas ac` stay, without a warning, and run.
+#[test]
+fn t303_c1_ac_runs() {
+    let mut s = Scratch::new();
+    let file = s.write(
+        "rc.asc",
+        &ac_sheet(&[
+            ".ac dec 10 1 1Meg",
+            ".meas AC f3 WHEN mag_db(V(out))=-3 FALL=1",
+        ]),
+    );
+    let out = s.write("rc.cir", "");
+    let r = import(&file, &["-o", &out]);
+    assert_eq!((r.code, r.out.as_str(), r.err.as_str()), (0, "", ""));
+    let netlist = std::fs::read_to_string(&out).expect("netlist");
+    let want = [
+        "V1 in 0 0 AC 1",
+        "R1 in out 1k",
+        "C1 out 0 159.15n",
+        ".ac dec 10 1 1Meg",
+        ".meas AC f3 WHEN mag_db(V(out)) val=-3 FALL=1",
+    ];
+    assert_eq!(lines(&netlist), want);
+    let run = cli(&["run", &out]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    // Header and 6 decades with 10 points.
+    assert_eq!(run.out.lines().count(), 62);
+    assert!((measured(&run, "f3") / 1e3 - 1.0).abs() < 0.01);
+}
+
+/// LoHuWiKa#303 C2: lines that `run` does not read stay comments with the exact warning.
+#[test]
+fn t303_c2_unsupported_lines_next_to_ac() {
+    let mut s = Scratch::new();
+    let other = [
+        ".four 1k V(out)",
+        ".tf V(out) V1",
+        ".meas ac g max mag(V(out))",
+    ];
+    let mut text = vec![".ac dec 10 1 1Meg"];
+    text.extend(other);
+    let r = import(&s.write("rc.asc", &ac_sheet(&text)), &[]);
+    let lost = other.map(|l| format!("not supported by lohuwika: {l}"));
+    let warnings: String = lost.iter().map(|l| format!("warning: {l}\n")).collect();
+    assert_eq!((r.code, r.err), (0, warnings));
+    let mut want = vec![".ac dec 10 1 1Meg".to_owned()];
+    want.extend(lost.iter().map(|l| format!("* {l}")));
+    assert_eq!(lines(&r.out)[3..], want);
 }

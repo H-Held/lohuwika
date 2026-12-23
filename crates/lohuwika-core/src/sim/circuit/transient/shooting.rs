@@ -12,6 +12,8 @@
 //!
 //! The periods that share a grid run on several threads (LoHuWiKa#200): [`Pool`].
 
+pub(in crate::sim::circuit) mod auto;
+
 use std::cell::RefCell;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -22,6 +24,8 @@ use super::{
     Result, Rows, Run, RunState, Settings, SimResult, State, Term, NO_OPERATING_POINT,
 };
 
+pub use auto::{FoundPeriod, ShootStart};
+
 /// Shooting of [`Circuit::shoot`] and [`Settings::shoot`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShootSettings {
@@ -31,6 +35,9 @@ pub struct ShootSettings {
     pub max_iterations: usize,
     /// Largest `|x - Phi(x)|` relative to `|x|`, above 0. [`Settings::abs_tol`] is added.
     pub rel_tol: f64,
+    /// State to look from, of [`Circuit::find_period`] (LoHuWiKa#173); `None`: the start of the
+    /// run. The solution must then have the pattern found there.
+    pub start: Option<ShootStart>,
 }
 
 impl ShootSettings {
@@ -41,6 +48,7 @@ impl ShootSettings {
             period,
             max_iterations: 20,
             rel_tol: 1e-6,
+            start: None,
         }
     }
 }
@@ -410,6 +418,8 @@ struct Shooter<'a> {
     /// Largest size of each state in the last period.
     peak: Vec<f64>,
     states: Vec<usize>,
+    /// Time at which period number 0 starts.
+    origin: f64,
     period: f64,
     rel_tol: f64,
     /// Of a helper: number of the open look, and the one it works for.
@@ -439,6 +449,7 @@ impl<'a> Shooter<'a> {
             cfg,
             times,
             states: states(c),
+            origin: 0.0,
             period: shoot.period,
             rel_tol: shoot.rel_tol,
             current: None,
@@ -448,7 +459,7 @@ impl<'a> Shooter<'a> {
     /// The state at the end of period number `number`, from 0 on, that starts in `at`. `grid`:
     /// take its time steps, except where a switch or a failed step needs others.
     fn period(&mut self, at: &State, number: u8, grid: Option<&Grid>) -> Result<State> {
-        let start = f64::from(number) * self.period;
+        let start = self.origin + f64::from(number) * self.period;
         let end = start + self.period;
         let run = &mut self.run;
         run.apply(&self.clean);
@@ -617,9 +628,8 @@ impl<'a> Shooter<'a> {
         })
     }
 
-    /// Newton from the start of the run to the periodic solution, and the state there.
-    fn solve(&mut self, pool: &Pool, most: usize) -> Result<(ShootResult, State)> {
-        let start = self.run.state.clone();
+    /// Newton from the start of the run to the periodic solution, and its ends.
+    fn solve(&mut self, pool: &Pool, start: State, most: usize) -> Result<(ShootResult, Ends)> {
         let mut p = self.free(pool, start).map_err(in_period)?;
         let mut matrix: Option<Matrix> = None;
         let mut residual = f64::INFINITY;
@@ -651,6 +661,7 @@ impl<'a> Shooter<'a> {
                 if off > 1.0 || second.is_infinite() {
                     return no_convergence(iterations, smax(second, off));
                 }
+                let row = self.state(&p.end, &x);
                 let c = self.run.circuit();
                 let names = self.states.iter().map(|&k| name(c, &self.run.branch, k));
                 let found = ShootResult {
@@ -661,7 +672,8 @@ impl<'a> Shooter<'a> {
                     residual,
                     iterations,
                 };
-                return Ok((found, p.start));
+                let start = p.start;
+                return Ok((found, Ends { start, row }));
             }
             if residual <= 1.0 {
                 residual = way;
@@ -800,6 +812,16 @@ struct Point {
     peak: Vec<f64>,
 }
 
+/// The periodic solution at t = 0.
+struct Ends {
+    /// Where the run starts. Unknowns that are no states, for example the current of a voltage
+    /// source, are of the iteration before: a run solves them again in its first step.
+    start: State,
+    /// For the first row (LoHuWiKa#299): the same states, all other unknowns from the end of the
+    /// period.
+    row: State,
+}
+
 /// The state-transition matrix, and the size of each state so that volts and amperes compare.
 struct Matrix {
     phi: Vec<Vec<f64>>,
@@ -915,9 +937,10 @@ fn period_settings(cfg: &Settings, shoot: &ShootSettings) -> Result<Settings> {
 /// per state and one for the period itself.
 fn solve(
     shooter: &mut Shooter<'_>,
+    start: State,
     cfg: [&Settings; 2],
     shoot: &ShootSettings,
-) -> Result<(ShootResult, State)> {
+) -> Result<(ShootResult, Ends)> {
     let pool = Pool::new();
     let useful = shooter.states.len() + 1;
     let threads = match cfg[0].threads {
@@ -926,7 +949,7 @@ fn solve(
     };
     let threads = threads.min(useful);
     let Some(copies) = cfg[0].copies.as_ref().filter(|_| threads > 1) else {
-        return shooter.solve(&pool, shoot.max_iterations);
+        return shooter.solve(&pool, start, shoot.max_iterations);
     };
     let own = shooter.run.circuit().describe_json();
     let clean = shooter.clean.clone();
@@ -937,7 +960,7 @@ fn solve(
             // Without the thread the others do its work.
             let _ = std::thread::Builder::new().spawn_scoped(scope, work);
         }
-        shooter.solve(&pool, shoot.max_iterations)
+        shooter.solve(&pool, start, shoot.max_iterations)
     })
 }
 
@@ -981,7 +1004,7 @@ fn find(
     cfg: &Settings,
     shoot: &ShootSettings,
     warning: &mut String,
-) -> Result<(ShootResult, State, Option<String>)> {
+) -> Result<(ShootResult, Ends, Vec<String>)> {
     check_memory(c)?;
     let stop = cfg.stop;
     let free = Settings {
@@ -998,7 +1021,10 @@ fn find(
     let times = RefCell::new(Grid::new());
     let mut sink = times_of(&times);
     let mut shooter = Shooter::new(c, [&free, &given], shoot, &times, &mut sink)?;
-    let start = shooter.run.state.clone();
+    let start = match &shoot.start {
+        Some(s) => s.state(&shooter.run.state)?,
+        None => shooter.run.state.clone(),
+    };
     let [odd, later] = shooter.sources(&start, stop);
     let what = odd.map(|source| {
         format!(
@@ -1006,23 +1032,88 @@ fn find(
             shoot.period
         )
     });
-    match (solve(&mut shooter, [&free, &given], shoot), what) {
+    match (solve(&mut shooter, start, [&free, &given], shoot), what) {
         (Ok(_), Some(what)) => invalid(format!("E0366: shooting: {what}")),
         (Err(e), Some(what)) => {
             warning.push_str(&format!("shooting: {what}"));
             Err(e)
         }
-        (Err(e), None) => Err(e),
+        (Err(e), None) => {
+            let doubt = shoot.start.as_ref().and_then(|s| s.doubt(shoot.period));
+            warning.push_str(&doubt.unwrap_or_default());
+            Err(e)
+        }
         (Ok((found, at)), None) => {
+            let multiple = match &shoot.start {
+                Some(start) => start.check(c, &free, &at.start, shoot.period)?,
+                None => None,
+            };
             let notice = later.map(|source| {
                 format!(
                     "shooting: source {source} changes after the second period; the run starts \
                      in the steady state before that"
                 )
             });
-            Ok((found, at, notice))
+            Ok((found, at, multiple.into_iter().chain(notice).collect()))
         }
     }
+}
+
+/// A point of a run, for [`transition`]. Unknowns without ground; the rest per device.
+pub(in crate::sim::circuit) struct PeriodStart {
+    pub t: f64,
+    pub x: Vec<f64>,
+    pub on: Vec<bool>,
+    pub sensed: Vec<bool>,
+    /// Scheduled output changes of the gate drivers: time after `t`, infinite without one, and
+    /// the level.
+    pub pending: Vec<(f64, bool)>,
+}
+
+/// Number of states of `c`: [`transition`] simulates two periods more than this.
+pub(in crate::sim::circuit) fn state_count(c: &Circuit) -> usize {
+    states(c).len()
+}
+
+/// State-transition matrix over the period that starts in `at` (LoHuWiKa#031), and the unknown of
+/// each state.
+pub(in crate::sim::circuit) fn transition(
+    c: &Circuit,
+    cfg: &Settings,
+    at: &PeriodStart,
+    period: f64,
+) -> Result<(Vec<usize>, Vec<Vec<f64>>)> {
+    check_memory(c)?;
+    let shoot = ShootSettings::new(period);
+    let free = Settings {
+        stop: at.t + 2.0 * period,
+        operating_point: false,
+        max_steps: None,
+        steplog: String::new(),
+        ..period_settings(cfg, &shoot)?
+    };
+    let given = Settings {
+        trtol: 1e9,
+        rel_tol: EXACT * cfg.rel_tol,
+        ..free.clone()
+    };
+    let times = RefCell::new(Grid::new());
+    let mut sink = times_of(&times);
+    let mut shooter = Shooter::new(c, [&free, &given], &shoot, &times, &mut sink)?;
+    shooter.origin = at.t;
+    let mut start = shooter.run.state.clone();
+    if start.x.len() != at.x.len() || start.on.len() != at.on.len() {
+        return invalid("shooting: the start is of another circuit");
+    }
+    start.x.clone_from(&at.x);
+    start.on.clone_from(&at.on);
+    start.sensed.clone_from(&at.sensed);
+    start.pending = at.pending.iter().map(|p| p.0).collect();
+    start.pending_level = at.pending.iter().map(|p| p.1).collect();
+    let pool = Pool::new();
+    let p = shooter.free(&pool, start)?;
+    let phi = shooter.transition(&pool, &p)?.phi;
+    Ok((shooter.states, phi))
 }
 
 /// [`Circuit::shoot`].
@@ -1044,29 +1135,30 @@ pub(in crate::sim::circuit) fn run_rows(
     sink: &mut dyn FnMut(&[f64], Counts) -> bool,
 ) -> Result<SimResult> {
     let cfg = period_settings(cfg, shoot)?;
-    let (found, at, notice) = find(c, &cfg, shoot, warning)?;
+    let (found, at, notices) = find(c, &cfg, shoot, warning)?;
     let mut run = Run::start(c, &cfg)?;
     run.result.samples.clear();
     // It only was the first guess.
     let lines = run.result.warning.lines();
     let kept: Vec<&str> = lines.filter(|l| *l != NO_OPERATING_POINT).collect();
     run.result.warning = kept.join("\n");
-    run.result.notices.extend(notice);
+    run.result.notices.extend(notices);
     warning.clone_from(&run.result.warning);
-    begin(&mut run, &at, 0.0);
+    begin(&mut run, &at.start, 0.0);
+    // The run keeps its own first guess: every later row keeps its bits.
+    let first = State { t: 0.0, ..at.row };
     run.rows = Some(Rows {
         sink,
         row: Vec::new(),
         done: false,
     });
     let Run {
-        state,
         branch,
         result,
         rows,
         ..
     } = &mut run;
-    record(c, branch, state, result, rows.as_mut());
+    record(c, branch, &first, result, rows.as_mut());
     run.advance(cfg.stop)?;
     run.finish();
     run.print_lte_limits();
@@ -1156,6 +1248,53 @@ mod tests {
             }
             assert!(helped[0] != helped[1]);
         });
+    }
+
+    /// LoHuWiKa#299: only the first row differs from a run that starts in the state found; its
+    /// states are the same.
+    #[test]
+    fn the_first_row_changes_nothing_else() {
+        // The source of `circuit` is no state, and its node has no capacitance.
+        let mut c = circuit();
+        c.voltage("s", "0", Waveform::default(), "").expect("v");
+        c.resistor("s", "m", 1e3).expect("r");
+        c.resistor("m", "a", 1e3).expect("r");
+        let shoot = ShootSettings::new(1e-4);
+        let cfg = Settings {
+            stop: 3e-4,
+            max_step: 1e-6,
+            adaptive: true,
+            ..Settings::default()
+        };
+        let cfg = period_settings(&cfg, &shoot).expect("settings");
+        let mut rows: Vec<Vec<f64>> = Vec::new();
+        let mut sink = |row: &[f64], _: Counts| {
+            rows.push(row.to_vec());
+            false
+        };
+        run_rows(&c, &cfg, &shoot, &mut String::new(), &mut sink).expect("run");
+        let (_, at, _) = find(&c, &cfg, &shoot, &mut String::new()).expect("solution");
+        let mut plain: Vec<Vec<f64>> = Vec::new();
+        let mut sink = |row: &[f64], _: Counts| {
+            plain.push(row.to_vec());
+            false
+        };
+        let mut run = Run::start(&c, &cfg).expect("start");
+        begin(&mut run, &at.start, 0.0);
+        run.rows = Some(Rows {
+            sink: &mut sink,
+            row: Vec::new(),
+            done: false,
+        });
+        run.advance(cfg.stop).expect("run");
+        assert!(rows.len() > 300);
+        assert_eq!(rows[1..], plain[..]);
+        assert_eq!(rows[0][0], 0.0);
+        for k in states(&c) {
+            assert_eq!(rows[0][1 + k], at.start.x[k]);
+        }
+        // Negative: the old first row was another one.
+        assert!(rows[0][1..] != at.start.x[..c.names.len() - 1]);
     }
 
     /// Negative: a period of an older look is given up, and its result goes nowhere.

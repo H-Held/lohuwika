@@ -94,6 +94,8 @@ impl Importer<'_> {
         let mut method: Option<Method> = None;
         let mut measures = Vec::new();
         let mut ffts = Vec::new();
+        let mut loops = Vec::new();
+        let mut temperatures = Vec::new();
         for d in &net.directives {
             match d.name.as_str() {
                 ".meas" | ".measure" | ".check" => measures.push(d),
@@ -129,6 +131,10 @@ impl Importer<'_> {
                     self.probes.extend(signals);
                 }
                 ".dc" => self.sweep(d)?,
+                ".ac" => self.frequencies(d)?,
+                ".loop" => loops.push(d),
+                ".noise" => self.noise_line(d)?,
+                ".temp" => temperatures.push(d),
                 ".op" => {
                     if let Some(extra) = d.tokens.get(1) {
                         return fail(&d.loc, format!(".op: unexpected argument '{extra}'"));
@@ -143,7 +149,9 @@ impl Importer<'_> {
                 }
             }
         }
+        self.loop_line(&loops, &measures)?;
         self.sim.transient = self.tran.present;
+        self.noise_setup(&temperatures, &measures, &ffts)?;
         if let Some(dc) = &self.sim.dc {
             if self.tran.present {
                 return fail(&dc.loc, ".dc: not together with .tran in one netlist");
@@ -153,9 +161,22 @@ impl Importer<'_> {
             }
             self.measurements(&measures)?;
         }
+        if let Some(ac) = &self.sim.ac {
+            for (other, given) in [(".tran", self.tran.present), (".dc", self.sim.dc.is_some())] {
+                if given {
+                    let text = format!(".ac: not together with {other} in one netlist");
+                    return fail(&ac.loc, text);
+                }
+            }
+            if let Some(d) = ffts.first() {
+                return fail(&d.loc, ".fft: needs a .tran analysis, not .ac");
+            }
+            self.measurements(&measures)?;
+        }
         let op_alone = self.sim.op && measures.is_empty() && ffts.is_empty();
-        if !self.tran.present && (op_alone || self.sim.dc.is_some()) {
-            // `.dc`, or `.op` alone (LoHuWiKa#061): default settings plus `.options`, Newton control
+        let sweep = self.sim.dc.is_some() || self.sim.ac.is_some() || self.sim.noise.is_some();
+        if !self.tran.present && (op_alone || sweep) {
+            // `.dc`, `.ac`, `.noise`, or `.op` alone (LoHuWiKa#061): default settings plus `.options`, Newton control
             // as with `.tran`, so the values equal the transient start.
             let s = &mut self.sim.settings;
             if let Some(m) = method {
@@ -309,6 +330,10 @@ impl Importer<'_> {
         tr.start = if v.len() > 2 { v[2] } else { 0.0 };
         if !is_positive(tr.step) || !is_positive(tr.stop) {
             return fail(&d.loc, ".tran: tstep and tstop must be positive");
+        }
+        // Here, before anything reads the stop time (LoHuWiKa#291).
+        if let Some(stop) = self.opt.stop {
+            tr.stop = stop;
         }
         if tr.start < 0.0 || tr.start >= tr.stop {
             return fail(&d.loc, ".tran: tstart must be at least 0 and below tstop");

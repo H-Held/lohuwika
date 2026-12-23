@@ -170,7 +170,7 @@ pub(crate) struct Kept {
     /// Their columns in the table the user sees.
     pub shown: Vec<usize>,
     /// Their columns in a row of the solver.
-    columns: Vec<usize>,
+    pub columns: Vec<usize>,
     pub window: Option<(f64, f64)>,
 }
 
@@ -550,6 +550,11 @@ pub(crate) fn simulate(
     steady_cmd::print(
         m.ran.result.pattern.as_deref(),
         simulation.settings.pattern.as_ref(),
+        err,
+    );
+    crate::period_cmd::print(
+        m.ran.result.period_cache.as_deref(),
+        m.ran.result.pattern.as_deref(),
         err,
     );
     if !simulation.power.is_empty() {

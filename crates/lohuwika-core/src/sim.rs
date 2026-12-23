@@ -5,6 +5,7 @@
 
 pub mod batched_plan;
 pub mod circuit;
+pub mod complex_lu;
 pub mod linear_exact;
 pub mod linear_solver;
 pub(crate) mod plan_kernel;

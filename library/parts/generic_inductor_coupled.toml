@@ -4,7 +4,7 @@ format_version = "0.1"
 [part]
 id = "generic_inductor_coupled"
 name = "Coupled inductor, two windings"
-version = "0.1.0"
+version = "0.1.1"
 category = "passive/inductor"
 description = """
 Two windings on one core with coupling k (sign by dot convention; pins
@@ -59,6 +59,9 @@ description = "DC resistance of each winding"
 construction = "coupled"
 coupling = -0.6
 rated_current = "10 A"
+# Assumed round values of one winding, not from a data sheet: `inductance` at 0 A, 7 % less at the rated
+# current, then the shape of the gapped ferrite in generic_inductor_gapped_ferrite.
+l_vs_current = [["0 A", "3 uH"], ["7 A", "2.9 uH"], ["10 A", "2.8 uH"], ["13 A", "2.4 uH"], ["17 A", "1.8 uH"]]
 stray_dipole = "1e-5 m^2"
 stray_axis = "z"
 gap_position = "outer_leg"
@@ -145,4 +148,44 @@ description = "1 V / 10.01 Ohm * (1 - 1/e)"
 probe = "I(p1)"
 at = "2.999 us"
 value = "99.95 mA"
+rel_tol = 0.01
+
+[[tests]]
+name = "induced_voltage_winding2"
+description = "1 V step at winding 1, winding 2 open: V(p2) = k * V(L1) = -0.6 V; the DCR takes at most 1.7 mV"
+analysis = "tran"
+stop = "1 us"
+step = "1 ns"
+
+[[tests.stimulus]]
+name = "vstep"
+nodes = ["p1", "0"]
+source = "voltage"
+waveform = "pulse"
+v1 = 0
+v2 = "1 V"
+delay = 0
+rise = "1 ns"
+fall = "1 ns"
+width = "1 s"
+period = "2 s"
+
+[[tests.stimulus]]
+name = "vref1"
+nodes = ["n1", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "vref2"
+nodes = ["n2", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(p2)"
+at = "500 ns"
+value = "-0.6 V"
 rel_tol = 0.01
