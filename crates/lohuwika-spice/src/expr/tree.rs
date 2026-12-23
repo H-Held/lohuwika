@@ -2,6 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Expression syntax tree, name resolution and constant folding.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -260,6 +261,12 @@ fn split_last(out: &mut Vec<ExprPtr>, n: usize) -> Result<Vec<ExprPtr>, ExprErro
     Ok(out.split_off(at))
 }
 
+/// `e` may have several parents: a walk must not visit it once per parent, that takes
+/// exponential time (LoHuWiKa#261).
+fn is_shared(e: &ExprPtr) -> bool {
+    !e.args.is_empty() && Arc::strong_count(e) > 1
+}
+
 /// Structural equality. Iterative: the derived implementation recurses over the tree.
 impl PartialEq for ExprNode {
     fn eq(&self, other: &Self) -> bool {
@@ -268,7 +275,12 @@ impl PartialEq for ExprNode {
         }
         let mut pairs: Vec<(&ExprPtr, &ExprPtr)> =
             self.args.iter().zip(other.args.iter()).collect();
+        // Pairs of shared nodes, each compared once.
+        let mut seen = HashSet::new();
         while let Some((a, b)) = pairs.pop() {
+            if is_shared(a) && is_shared(b) && !seen.insert((Arc::as_ptr(a), Arc::as_ptr(b))) {
+                continue;
+            }
             if a.kind != b.kind || a.args.len() != b.args.len() {
                 return false;
             }
@@ -322,9 +334,15 @@ pub fn fold(e: &ExprPtr) -> Result<ExprPtr, ExprError> {
     }
     let mut tasks = vec![Task::Visit(e)];
     let mut out: Vec<ExprPtr> = Vec::new();
+    // Results of shared nodes.
+    let mut done: HashMap<*const ExprNode, ExprPtr> = HashMap::new();
     while let Some(task) = tasks.pop() {
         match task {
             Task::Visit(n) => {
+                if let Some(folded) = done.get(&Arc::as_ptr(n)) {
+                    out.push(folded.clone());
+                    continue;
+                }
                 if let ExprKind::Call(name) = &n.kind {
                     let f = find_func(name)
                         .ok_or_else(|| ExprError::new(format!("unknown function '{name}'")))?;
@@ -347,7 +365,11 @@ pub fn fold(e: &ExprPtr) -> Result<ExprPtr, ExprError> {
             }
             Task::Build(n) => {
                 let args = split_last(&mut out, n.args.len())?;
-                out.push(fold_node(n, args)?);
+                let folded = fold_node(n, args)?;
+                if is_shared(n) {
+                    done.insert(Arc::as_ptr(n), folded.clone());
+                }
+                out.push(folded);
             }
         }
     }
