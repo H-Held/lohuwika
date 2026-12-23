@@ -1,10 +1,10 @@
 # 309 - Bug: `lohuwika-libcheck` misses errors in nested parts, `[power]`, test elements and features
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/309-libcheck-nested-part-checks
 - Merge into: dev

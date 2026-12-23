@@ -1,37 +1,25 @@
-# 309 - Progress
-
-Updated: 2026-12-23 10:06 UTC
-
-## State
-
-Code, tests and docs are done.
+# 309 - Summary
 
 - Result: `lohuwika-libcheck` and the start of a run find four kinds of errors in part files that passed before: values of `params`
   of a nested part (E0006, E0031), `I()` of a nested part (E0040), `[power]` with one pin twice (E0042), a wrong type in
   `[[tests.elements]]` (E0006). A cycle of features gives one message.
-  Docs: [SPEC.md](../../library/SPEC.md#93-elements-modelelements).
+  Docs: [SPEC.md](../../../library/SPEC.md#93-elements-modelelements).
+- Merged into: dev
+- Version impact: Z
+- Last complete progress: `tickets/309-libcheck-nested-part-checks/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
-## Next step
+## Decisions
 
-Review, full run, merge.
-
-## Decisions and assumptions
-
-- 2026-12-23: type and unit of `params` are compared in `check_part_set`. Why: only there the other part is known; a list or a table is refused in the file itself.
-- 2026-12-23: `true` and `false` stay valid for a boolean parameter, `1` and `"2"` for an enum. Why: the engine takes them and they mean something.
-- 2026-12-23: E0040 for `I(X1)`, hint: a `V` element of 0 V in series. Why: existing code for unknown names in `I()`; the engine shows it as E0205, as every E0040.
-- 2026-12-23: a probe `I(X1)` of a nested part in `[[tests.elements]]` is refused too. Why: same gap: the engine has no current for it.
-- 2026-12-23: E0042 for `[power]` with one pin twice. Why: the ticket proposes it.
-- 2026-12-23: the search for cycles goes on after a cycle. Why: the early stop left features marked, that made the second message; two real cycles now give one message each.
-- 2026-12-23: new public types `GivenKind`, `GivenValue`, new field `PartRef::values`. Why: the type of `PartRef::params` stays.
-
-## Ideas
-
-None.
-
-## Rejected approaches
-
-- New fixtures below `library/tests`: the C++ program does not know these errors, and the skip list is at its limit.
+| When | What | Why |
+|---|---|---|
+| 2026-12-23 | type and unit of `params` are compared in `check_part_set` | only there the other part is known; a list or a table is refused in the file itself |
+| 2026-12-23 | `true` and `false` stay valid for a boolean parameter, `1` and `"2"` for an enum | the engine takes them and they mean something |
+| 2026-12-23 | E0040 for `I(X1)`, hint: a `V` element of 0 V in series | existing code for unknown names in `I()`; the engine shows it as E0205, as every E0040 |
+| 2026-12-23 | a probe `I(X1)` of a nested part in `[[tests.elements]]` is refused too | same gap: the engine has no current for it |
+| 2026-12-23 | E0042 for `[power]` with one pin twice | the ticket proposes it |
+| 2026-12-23 | the search for cycles goes on after a cycle | the early stop left features marked, that made the second message; two real cycles now give one message each |
+| 2026-12-23 | new public types `GivenKind`, `GivenValue`, new field `PartRef::values` | the type of `PartRef::params` stays |
 
 ## Tests
 
@@ -45,12 +33,13 @@ None.
 | all 317 tracked part files, tables and manifests one by one, and 36 folders, old and new `lohuwika-libcheck` | same output |
 | C6: `lohuwika-libcheck check --deny-warnings library/` | checked 58 files: 0 errors, 0 warnings |
 | clippy, whole workspace | clean |
+| full local run | 3396 passed 0 failed 17 ignored (batch of 308 309 310 311 312) |
 
 ## Test changes
 
 None.
 
-## Open problems
+## Not verified, open points
 
 - A string or enum parameter of a nested part cannot get a word: `mode = "fast"` is E0032, before and now. Not in this ticket,
   needs its own.
