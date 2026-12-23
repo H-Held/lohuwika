@@ -1,10 +1,10 @@
 # 229 - State machines in the engine
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (event process next to the analog solution, breakpoints with 1 ns accuracy)
 - Task: LIB-02
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/229-state-machines-in-engine
 - Merge into: dev
@@ -22,7 +22,7 @@ button, battery protection and fuses need this.
 
 Split from 011 on 2026-12-21. Numbers of requirements and checks as in 011.
 
-- R3: State machine ([SPEC.md](../../library/SPEC.md) section 11) as event
+- R3: State machine ([SPEC.md](../../../library/SPEC.md) section 11) as event
   process: inputs with hysteresis (`high`/`low`), `rising()`/`falling()`
   events, `after` timeouts, `when` conditions checked at every accepted step,
   `on_enter`/`on_exit` actions, variables, `values` per state.

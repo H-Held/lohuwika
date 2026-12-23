@@ -200,3 +200,4 @@
 | 086 | Layout: Kelvin sense error from the DC current distribution | done | 2026-12-23 | dev | [SUMMARY](086-kelvin-error-dc/SUMMARY.md) |
 | 099 | Power monitor INA229: SPI slave and ALERT | done | 2026-12-23 | dev | [SUMMARY](099-ina229-power-monitor-spi/SUMMARY.md) |
 | 019 | Progress of a run as JSON lines | done | 2026-12-23 | dev | [SUMMARY](019-progress-json-patterns/SUMMARY.md) |
+| 229 | State machines in the engine | done | 2026-12-23 | dev | [SUMMARY](229-state-machines-in-engine/SUMMARY.md) |

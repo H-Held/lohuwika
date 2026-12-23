@@ -1,17 +1,14 @@
-# 229 - Progress
+# 229 - Summary
 
-Updated: 2026-12-23 03:55 UTC
+- Result: state machines of parts run in the engine and in `library-test`. Threshold crossings and timeouts are
+  exact to 10 ps, whatever the largest step. Columns `s(<instance>.state)`, `s(<instance>.<variable>)`, error E0234.
+  Docs: [library.md](../../../docs/api/library.md#state-machines).
+- Merged into: dev
+- Version impact: Y
+- Last complete progress: `tickets/229-state-machines-in-engine/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
-## State
-
-Code, tests and docs are complete. Not committed. All checks of `eval.md` pass. Four existing tests in
-`crates/lohuwika-cli/tests/library_parts.rs` still expect the old `SKIP` lines and E0208, see "Test changes".
-
-## Next step
-
-Decide on TC-229-2, then the full test run and the merge.
-
-## Decisions and assumptions
+## Decisions
 
 | When | What | Why |
 |---|---|---|
@@ -27,38 +24,24 @@ Decide on TC-229-2, then the full test run and the merge.
 | 2026-12-23 | E0234 is shown as `error[E0234]` by `run`; in `test`, `robust` and `--power` it is part of `simulation failed: E0234: ...` | the ticket asks for `run` only |
 | 2026-12-23 | E0208 is not used any more, its rows are gone; `Outcome::Skip` stays in the public API | nothing is refused or skipped now |
 
-## Ideas
-
-- Locate `when` conditions like input thresholds, on request in the part file.
-- Slots in the compiled solver, when a large circuit with a machine is too slow.
-
-## Rejected approaches
-
-- State as a node voltage with a tiny capacitor: Newton sees the jump, the time is not exact.
-- Interpolation of the crossing only: not exact on curved voltages. It only gives the first guess now.
-- New `ControlKind` for the memory: breaks an existing test.
-
 ## Tests
 
 | Command | Result (summary line) |
 |---|---|
-| `cargo test --release` of core, spice, libformat, libcheck, cosim, cli without `speed_*` | 2113 passed; 4 failed (the four of TC-229-2) |
 | `cargo test --release -p lohuwika-core --test state_machine` | 10 passed; 0 failed |
 | `cargo test --release -p lohuwika-cli --test state_machines` (C5 to C9, C16, C17, C20, C21) | 18 passed; 0 failed |
-| `lohuwika library-test library`: 4 parts with a state machine | 10 tests pass, no expected value changed |
-| `lohuwika-libcheck check --deny-warnings library/` | 43 files: 0 errors, 0 warnings |
-| fmt, clippy (whole workspace), `cargo deny check` | clean |
-| Speed without a machine, median of 15, CPU time before and after | RC ladder with 100 stages 1.11 s and 1.03 s, 20 diodes 0.82 s and 0.84 s; the machine was busy, the difference is noise |
-| CSV before and after: ladder, diodes, buck (adaptive and fixed step), led-pwm, emc-immunity | same bytes |
+| the four shipped parts with a state machine in `library-test` | 10 tests pass, no expected value changed |
+| `lohuwika-libcheck check --deny-warnings library/` | 0 errors, 0 warnings |
+| clippy, whole workspace; `cargo deny check` | clean |
+| speed without a machine, median of 15 (before, after) | RC ladder 1.11 s, 1.03 s; diodes 0.82 s, 0.84 s: noise; same CSV bytes |
+| full local run after the merge of `dev` | 2577 passed 0 failed 17 ignored (batch of 099 019 229 266 275) |
 
 ## Test changes
 
-- TC-229-1 (approved): `library_reference_tests` wants no `SKIP` line. Row in [TEST_CHANGES.md](../../docs/TEST_CHANGES.md).
-- TC-229-2 (needed, not made): `lib010_c20`, `lib010_c21`, `lib010_c22` and `lib010_c23` in the same file expect that the
-  four loads are skipped or refused. The ticket removes exactly that.
+TC-229-1, TC-229-2 (tests of the skipped parts in `library_parts.rs`; stricter than before): [docs/TEST_CHANGES.md](../../../docs/TEST_CHANGES.md).
 
-## Open problems
+## Not verified, open points
 
-- TC-229-2.
-
-- 2026-12-23: TC-229-1 and TC-229-2 done, see docs/TEST_CHANGES.md.
+- An input pulse shorter than one time step can be missed; documented.
+- `when` and `guard` are only as exact as the largest step; documented.
+- Not tested together with `--cosim` and `--power`.
