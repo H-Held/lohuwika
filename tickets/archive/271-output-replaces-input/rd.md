@@ -1,10 +1,10 @@
 # 271 - An output option can overwrite the netlist
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: cleanup 264
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/271-output-replaces-input
 - Merge into: dev
