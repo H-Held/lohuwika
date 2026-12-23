@@ -289,6 +289,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Expressions of part files: nested `round`, `asin`, `acos` and `atan2` no longer take a time that doubles with
+  each level; `round` nested 20 times took 18 s (LoHuWiKa#261). (Z)
 - Limits of library parts: a limit of 0 has a tolerance for the leakage of the solver; a curve with
   `extrapolation = "error"` in a branch of `c ? a : b` counts only while the branch is used; `.dc` reports a
   curve used outside of its data with E1470 ([docs/api/ratings.md](docs/api/ratings.md), LoHuWiKa#260). (Z)
