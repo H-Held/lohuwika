@@ -63,10 +63,20 @@ follow their control voltage, as in a `.dc` sweep and right after the start of a
 | `R`, `C`, `L` | as they are; a saturating inductor has its inductance at the bias current. Coupled windings only through `Circuit::coupled_inductors`: netlists have no coupling, as in a transient |
 | `V`, `I` | only the `ac` value; DC, waveforms and interference functions are 0 |
 | `D`, `Q`, `M` | derivative of the current, and the junction capacitances (depletion and diffusion) at the bias voltage |
-| `B`, `E`, `G` | exact derivative of the expression; `time` is constant; the slope of `u`, `sgn`, `floor`, `ceil` is 0 |
+| `B`, `E`, `G` | exact derivative of the expression; `time` is constant, [just after 0](#time); the slope of `u`, `sgn`, `floor`, `ceil` is 0 |
 | `laplace=` | H(j 2 pi f), with its delay |
 | `S` | its resistance in the state it has |
 | Library parts | their elements by the rows above. Noise sources are silent, state machines keep their state |
+
+### Time
+
+`time` has a value just after 0 (2.2e-308 s): greater than 0, but no ramp has moved yet. So
+`time > 0 ? <running> : <start>` gives the running branch, as in a transient. Library parts use this form for a state
+with a start value: the angle of a motor, the state of charge of a battery, the speed of a wind turbine. The operating
+point itself is that at `time` = 0, with the start values: the wind turbine turns with `speed_start`.
+
+The loss of charge of a battery has a kink at 0 A. Where charge and discharge differ (`eta_charge`, `peukert_k`), give
+the source a DC current: at exactly 0 A the slope belongs to neither of them.
 
 A device without a small-signal form, or with an infinite slope at the operating point, is an error (E1161),
 never a 0.
