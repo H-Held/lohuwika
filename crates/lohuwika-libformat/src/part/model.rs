@@ -496,11 +496,12 @@ impl PartChecker<'_> {
                     13,
                 );
             } else if wd == "short" {
-                if let Some(na) = e
-                    .get("nodes")
-                    .filter(|n| n.as_array().is_some_and(|a| a.len() != 2))
-                {
-                    let cnt = na.as_array().map_or(0, <[Node]>::len);
+                let count = |n: &Node| match n.as_table() {
+                    Some(t) => has_part.then_some(t.entries.len()),
+                    None => n.as_array().map(<[Node]>::len),
+                };
+                let nodes = e.get("nodes").and_then(|n| Some((n, count(n)?)));
+                if let Some((na, cnt)) = nodes.filter(|(_, cnt)| *cnt != 2) {
                     let loc = self.ctx.at(na);
                     let len = self.ctx.value_len(na);
                     self.ctx.report(

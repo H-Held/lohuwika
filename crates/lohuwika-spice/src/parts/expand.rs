@@ -963,8 +963,10 @@ impl<'a> Expander<'a> {
                 return;
             }
         }
-        let NodeList::Ordered(nodes) = &e.nodes else {
-            return;
+        let nodes = &match &e.nodes {
+            NodeList::Ordered(nodes) => nodes.clone(),
+            // Only a part that is off comes here: a short needs no pin order.
+            NodeList::ByPin(map) => map.iter().map(|(_, node)| node.clone()).collect(),
         };
         let nets = self.nets(nodes, scope, &what, &place);
         if nets.len() != nodes.len() {
