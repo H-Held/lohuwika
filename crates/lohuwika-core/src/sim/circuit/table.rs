@@ -9,6 +9,7 @@ use super::transient::{self, Counts, Rows};
 use super::{Circuit, Sample, Settings, SimResult};
 use crate::error::{Error, Result};
 use crate::pattern::PatternDetector;
+use crate::period_cache::PeriodCacheReport;
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -527,6 +528,8 @@ pub struct Step<'a> {
     pub newton_iterations: u32,
     /// The detector of [`Settings::pattern`]; it has seen the row.
     pub pattern: Option<&'a PatternDetector>,
+    /// Counters of the period cache of [`Settings::period_cache`] (LoHuWiKa#031).
+    pub cache: Option<crate::period_cache::PeriodCacheCounts>,
 }
 
 /// Rows for a table and for somebody who watches the run.
@@ -607,6 +610,22 @@ pub(super) fn drive(
     warning: &mut String,
     sink: &mut dyn RowSink,
 ) -> Result<Streamed> {
+    if let Some(cache) = &cfg.period_cache {
+        if cfg.pattern.is_none() {
+            let text = "E0370: period cache needs a pattern to look for";
+            return Err(Error::InvalidArgument(text.into()));
+        }
+        if !cache.valid() {
+            return Err(Error::InvalidArgument(
+                "period cache: invalid settings".into(),
+            ));
+        }
+        if cfg.shoot.is_some() {
+            return Err(Error::InvalidArgument(
+                "period cache: not with a shooting".into(),
+            ));
+        }
+    }
     let Some(pattern) = &cfg.pattern else {
         return solve(c, cfg, warning, sink);
     };
@@ -626,6 +645,13 @@ pub(super) fn drive(
         report.ended_at_s = Some(watched.last);
     }
     ran.result.pattern = Some(Box::new(report));
+    if cfg.period_cache.is_some() && ran.result.period_cache.is_none() {
+        // Only the compiled solver has the cache.
+        ran.result.period_cache = Some(Box::new(PeriodCacheReport {
+            off: Some("the general solver runs this circuit"),
+            ..PeriodCacheReport::default()
+        }));
+    }
     Ok(ran)
 }
 
@@ -638,6 +664,7 @@ fn hand_out(sink: &mut dyn RowSink, row: &[f64], counts: Counts) -> bool {
         rejected: counts.rejected,
         newton_iterations: counts.newton_iterations,
         pattern: None,
+        cache: counts.cache,
     });
     sink.done()
 }

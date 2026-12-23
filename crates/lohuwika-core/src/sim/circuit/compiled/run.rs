@@ -5,10 +5,13 @@
 
 #![allow(unsafe_code)] // memory shared with the other cores, see `team`
 
+mod periods;
+
 use super::lu::{ITER, PREP, STEP};
 use super::team::{Frame, Job, Part, Places, Team};
 use super::{Check, Compiled, Formula, Probe, Stop, CA, GOP};
 use crate::error::Error;
+use crate::period_cache::PeriodCacheCounts;
 use crate::sim::circuit::device::{Device, Kind, NEWTON_STEP_LIMIT};
 use crate::sim::circuit::pin_current::Solved;
 use crate::sim::circuit::transient::{
@@ -267,6 +270,10 @@ struct Sim<'a> {
     storage: Storage,
     /// Only with pin currents.
     pins: Option<Slots>,
+    /// Period cache (LoHuWiKa#031). Until it repeats a period it only watches.
+    cache: Option<Box<periods::Cache>>,
+    /// Its counters.
+    cached: Option<PeriodCacheCounts>,
 }
 
 /// Where the general description of a device is in the vectors of this solver.
@@ -366,6 +373,12 @@ impl<'a> Sim<'a> {
             tiny: false,
             storage: Storage::of(c.circuit),
             pins: (!c.circuit.pins.is_empty()).then(|| Slots::of(c.circuit)),
+            cache: periods::Cache::of(&c),
+            cached: c
+                .cfg
+                .period_cache
+                .as_ref()
+                .map(|_| PeriodCacheCounts::default()),
             c,
         }
     }
@@ -920,7 +933,7 @@ impl<'a> Sim<'a> {
         }
     }
 
-    fn record(&self, s: &State, result: &SimResult, rows: &mut Rows<'_>) {
+    fn record(&mut self, s: &State, result: &SimResult, rows: &mut Rows<'_>) {
         rows.row.clear();
         rows.row.push(s.t);
         rows.row.extend_from_slice(&s.x[1..=self.c.nodes]);
@@ -929,7 +942,12 @@ impl<'a> Sim<'a> {
             Probe::Led(a, k, curve) => curve.amps(s.x[a] - s.x[k]),
         }));
         rows.row.extend_from_slice(&s.pins);
-        rows.done = (rows.sink)(&rows.row, Counts::of(result, self.iterations));
+        let mut counts = Counts::of(result, self.iterations);
+        counts.cache = self.cached;
+        if let Some(cache) = &mut self.cache {
+            cache.row(&rows.row);
+        }
+        rows.done = (rows.sink)(&rows.row, counts);
     }
 
     /// Largest scaled difference to the quadratic extrapolation over the last three points.
@@ -1031,6 +1049,7 @@ impl<'a> Sim<'a> {
         result.newton_iterations = self.iterations;
         result.plan_builds = 1;
         result.plan_fallbacks = self.pivoted;
+        result.period_cache = self.cache.take().map(|c| Box::new(c.report()));
         outcome
     }
 
@@ -1246,6 +1265,11 @@ impl<'a> Sim<'a> {
                 } else {
                     result.post_switch_skipped += 1;
                 }
+            }
+            if let Some(mut cache) = self.cache.take() {
+                cache.after_step(self, &mut s, result, rows);
+                self.cached = Some(cache.counts());
+                self.cache = Some(cache);
             }
         }
         Ok(())

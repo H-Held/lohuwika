@@ -146,7 +146,7 @@ need no task. V28c was replaced by V39.
 | ENG-11 | Stepwise engine (`advance_to`, snapshot, restore) | 3 | done | ENG-10 | F3 |
 | ENG-12 | Steady-state detection | 3 | done | - | V20a |
 | ENG-13 | Periodic steady state by shooting | 3 | done | ENG-11 | V20 |
-| ENG-14 | Period cache | 3 | open | ENG-11, ENG-13 | V19 |
+| ENG-14 | Period cache | 3 | done | ENG-11, ENG-13 | V19 |
 | ENG-15 | Voltage and current limits per part, violation counting | 3 | in progress | LIB-03 | V30a |
 | ENG-16 | Peak watcher with error band and traffic light | 3 | open | ENG-11, ENG-15 | V30b |
 | ENG-17 | Behavioural block models for system runs | 3 | open | ENG-09 | V27-3/4 |
@@ -557,6 +557,9 @@ need no task. V28c was replaced by V39.
 - **Tests.** Negative: forced deviation in a cache entry is detected by the
   guard and the entry is dropped.
 - **Depends on.** ENG-11, ENG-13.
+- **Result.** LoHuWiKa#031: `--period-cache` ([period-cache.md](api/period-cache.md)). The solver keeps its
+  state and moves on in time, instead of a table of end states; `Phi` decides whether the steady state is
+  near enough.
 
 ### ENG-15 Voltage and current limits per part, violation counting
 

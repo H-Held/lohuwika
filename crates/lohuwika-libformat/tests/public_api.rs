@@ -61,7 +61,8 @@ fn code_table_is_sorted_and_complete() {
     // TC-177-3: 61 -> 63, LoHuWiKa#177 adds E1471 and E1472.
     // TC-288-1: 63 -> 64, LoHuWiKa#288 adds W0096.
     // TC-296-1: 64 -> 78, LoHuWiKa#296 adds E0260 to E0273.
-    assert_eq!(CODES.len(), 78);
+    // TC-319-3: 78 -> 79, LoHuWiKa#319 adds E0206 (docs/TEST_CHANGES.md).
+    assert_eq!(CODES.len(), 79);
     // ascending by the number after the letter (E0040 before W0041)
     let numbers: Vec<&str> = CODES.iter().map(|c| &c.code[1..]).collect();
     assert!(numbers.windows(2).all(|w| w[0] < w[1]), "{numbers:?}");
