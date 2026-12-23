@@ -1,6 +1,6 @@
 # 234 - LED, LED strip, incandescent lamp, potentiometer
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (four parts, thermal lamp and LED checked against formulas)
 - Task: LIB-05
 - Requested by: Henry

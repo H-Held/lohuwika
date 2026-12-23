@@ -5,10 +5,10 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 013 | [Fit unknown part parameters to measurements (`lohuwika fit`)](013-parameter-fit/rd.md) | blocked | expert | - | dev | 012 |
-| 014 | [DC motor and common motor rules](014-motors-dc-ac-stepper/rd.md) | blocked | hard | - | dev | 011, 012 |
-| 015 | [Relay and push button with contact bounce](015-servo-relay-lamp-controls/rd.md) | blocked | hard | - | dev | 229, 012 |
-| 016 | [Batteries: Li-ion, LiFePO4, lead acid, NiMH, alkaline](016-sources-lab-battery-solar-wind/rd.md) | blocked | hard | - | dev | 229, 012 |
+| 013 | [Fit unknown part parameters to measurements (`lohuwika fit`)](013-parameter-fit/rd.md) | ready | expert | - | dev | 012 |
+| 014 | [DC motor and common motor rules](014-motors-dc-ac-stepper/rd.md) | ready | hard | - | dev | 011, 012 |
+| 015 | [Relay and push button with contact bounce](015-servo-relay-lamp-controls/rd.md) | ready | hard | - | dev | 229, 012 |
+| 016 | [Batteries: Li-ion, LiFePO4, lead acid, NiMH, alkaline](016-sources-lab-battery-solar-wind/rd.md) | ready | hard | - | dev | 229, 012 |
 | 017 | [Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking](017-motor-generator-mode/rd.md) | blocked | expert | - | dev | 014, 016, 235 |
 | 021 | [lohuwika-mcp core: MCP server, KiCad connection, security, version check](021-kicad-mcp-core/rd.md) | ready | expert | - | dev | 020 (done) |
 | 022 | [MCP tools: edit the PCB](022-mcp-pcb-edit/rd.md) | blocked | hard | - | dev | 021 |
@@ -55,11 +55,11 @@ counts.
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 231 | [AC motors: 3-phase and single-phase induction machine](231-motors-ac-induction/rd.md) | blocked | hard | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 232 | [Stepper motor: signals, detent torque, step loss](232-motor-stepper-signals/rd.md) | blocked | medium | - | dev | 014 (common motor rules and test setup on `dev`) |
-| 233 | [Hobby servo](233-servo-hobby/rd.md) | blocked | hard | - | dev | 229 (state machines on `dev`), 012 (drives on `dev`) |
-| 234 | [LED, LED strip, incandescent lamp, potentiometer](234-led-lamp-potentiometer/rd.md) | blocked | hard | - | dev | 011 (loads and curves on `dev`), 012 (drives on `dev`) |
-| 235 | [Lab supply with current limit](235-lab-supply/rd.md) | blocked | medium | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
-| 236 | [Solar panel: irradiance, temperature, shading](236-solar-panel/rd.md) | blocked | hard | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
-| 237 | [Wind turbine with generator](237-wind-turbine/rd.md) | blocked | hard | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
+| 233 | [Hobby servo](233-servo-hobby/rd.md) | ready | hard | - | dev | 229 (state machines on `dev`), 012 (drives on `dev`) |
+| 234 | [LED, LED strip, incandescent lamp, potentiometer](234-led-lamp-potentiometer/rd.md) | ready | hard | - | dev | 011 (loads and curves on `dev`), 012 (drives on `dev`) |
+| 235 | [Lab supply with current limit](235-lab-supply/rd.md) | ready | medium | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
+| 236 | [Solar panel: irradiance, temperature, shading](236-solar-panel/rd.md) | ready | hard | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
+| 237 | [Wind turbine with generator](237-wind-turbine/rd.md) | ready | hard | - | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
 | 238 | [INA228 part: I²C slave, ALERT pin, example](238-ina228-i2c-alert/rd.md) | ready | expert | - | dev | 098 (measurement core and register map on `dev`), 229 (state machines on `dev`) |
 | 239 | [Loop gain: phase margin and gain margin (`.loop`)](239-loop-gain/rd.md) | blocked | hard | - | dev | 065 (small-signal stamps on `dev`) |
 | 240 | [Autorouter post steps: stitching, zone vias, shield, via pullback](240-autorouter-post-steps/rd.md) | ready | hard | - | dev | none (107 done: `lohuwika route` core on `dev`) |

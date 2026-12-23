@@ -1,6 +1,6 @@
 # 233 - Hobby servo
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (pulse decoding with 1 ns edges, position loop, stall)
 - Task: LIB-05
 - Requested by: Henry

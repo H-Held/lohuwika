@@ -1,6 +1,6 @@
 # 014 - DC motor and common motor rules
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (electromechanical model checked against analytic solutions, common motor rules)
 - Task: LIB-05
 - Requested by: Henry

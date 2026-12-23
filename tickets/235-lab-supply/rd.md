@@ -1,6 +1,6 @@
 # 235 - Lab supply with current limit
 
-- Status: blocked
+- Status: ready
 - Difficulty: medium (one part, CV and CC crossover, slew rate)
 - Task: LIB-06
 - Requested by: Henry

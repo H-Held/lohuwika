@@ -1,6 +1,6 @@
 # 237 - Wind turbine with generator
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (aerodynamic model, start from standstill, energy closure)
 - Task: LIB-06
 - Requested by: Henry

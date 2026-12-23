@@ -1,6 +1,6 @@
 # 016 - Batteries: Li-ion, LiFePO4, lead acid, NiMH, alkaline
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (5 chemistries, charge and discharge limits, state of charge; many numeric checks)
 - Task: LIB-06
 - Requested by: Henry

@@ -1,6 +1,6 @@
 # 015 - Relay and push button with contact bounce
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (state machines with 1 ns edges, seeded bounce)
 - Task: LIB-05
 - Requested by: Henry
