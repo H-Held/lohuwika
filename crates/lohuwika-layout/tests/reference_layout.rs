@@ -7,7 +7,7 @@ mod common;
 
 use std::fs;
 
-use common::{error, fixture, json, Dir};
+use common::{changed, error, fixture, json, number, Dir};
 use lohuwika_layout::{run, Options, EXIT_INPUT, EXIT_OK, EXIT_USAGE};
 use serde_json::{json as value, Value};
 
@@ -28,12 +28,6 @@ const PLACE_C1: &str = "(at 25 27 0)";
 
 fn text(name: &str) -> String {
     fs::read_to_string(fixture(name)).expect("fixture")
-}
-
-/// `text` with `from`, which must be there once, replaced.
-fn changed(text: &str, from: &str, to: &str) -> String {
-    assert_eq!(text.matches(from).count(), 1, "{from}");
-    text.replace(from, to)
 }
 
 /// A part file with the roles `roles`; without any: no reference layout.
@@ -76,10 +70,6 @@ fn setup(name: &str, board: &str, config: &str, roles: &str) -> Setup {
 
 fn answer(name: &str, board: &str, config: &str) -> Value {
     json(&setup(name, board, config, "").options)
-}
-
-fn number(v: &Value) -> f64 {
-    v.as_f64().unwrap_or_else(|| panic!("no number: {v}"))
 }
 
 fn list(v: &Value) -> &Vec<Value> {
