@@ -181,6 +181,49 @@ X1 a 0 my_part
   `warning: W0260 drive '<drive>' of '<instance>' clamped to [<min>, <max>] <n> times`, `<n>` is the number of
   result rows with the stimulus outside. The exit code stays. `lohuwika library-test` does not print it.
 
+## Motors
+
+**Rules of all motor parts** (LoHuWiKa#014)
+
+- The shaft load is the parameter `t_load` plus the drive `load_torque`. Positive resists forward rotation.
+  The load is active, as a hanging weight: at standstill it turns the motor backwards.
+- Every speed, current, torque and power is a column `s(<instance>.<name>)`. Power into the terminals is positive.
+- In steady state `p_el = p_loss_cu + p_loss_fric + p_loss_extra + p_mech`. While speed or current change,
+  the rest is the energy stored in the inertia and the inductance.
+
+**`generic_motor_dc`**
+
+```spice
+V1 a 0 12
+X1 a 0 generic_motor_dc r_winding=1.2 k_e=0.03 k_t=0.03 inertia=1e-4 +brush_drop
+.stim X1 load_torque steps 0:0 0.5:0.02
+.tran 1m 2 uic
+```
+
+| Column | Unit | Content |
+|---|---|---|
+| `speed`, `rpm`, `angle` | rad/s, rpm, rad | Shaft; `angle` starts with 0 at time 0 |
+| `i_arm`, `v_emf` | A, V | Armature current, back-EMF |
+| `torque_el`, `torque_load` | N*m | `k_t * i_arm`; `t_load + load_torque` |
+| `p_el`, `p_mech` | W | Into the terminals; `torque_load * speed` |
+| `p_loss_cu`, `p_loss_fric` | W | Winding; viscous and Coulomb friction |
+| `p_loss_extra` | W | Brush drop, and `(k_e - k_t) * speed * i_arm` |
+| `efficiency` | % | `p_mech / p_el`, 0 below 1 nW. Of use only in steady motor operation |
+| `temp_winding` | degC | Winding; the ambient without `+thermal` |
+
+| Feature | Parameters | Effect |
+|---|---|---|
+| `brush_drop` | `v_brush` (0.5 V) | Voltage drop against the current; below `v_brush` no current flows |
+| `coulomb_friction` | `t_coulomb` (0.001 N*m) | Friction torque `t_coulomb * tanh(speed / 0.5 rad/s)` |
+| `thermal` | `tc_cu`, `r_th`, `c_th`, drive `ambient_temp` | Copper loss heats the winding, its resistance rises |
+
+- Steady speed `(V - R T / k_t) / (k_e + R b / k_t)`, time constant `J R / (k_t k_e + R b)`, stall current `V / R`.
+- `k_t = k_e` in SI units for an ideal motor. A larger `k_t` would make energy; the part does not refuse it.
+- Without `uic` the run starts in the operating point: a supply that is on at 0 s gives a motor at full speed
+  and, with `+thermal`, a warm winding.
+- With a very large `inertia` (from about 1000 kg*m^2 for the default motor) the engine finds no operating point and
+  starts from 0 V with a warning.
+
 ## Errors
 
 Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check

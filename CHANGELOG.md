@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `generic_motor_dc` 0.2.0: load torque and ambient temperature as drives (`load_torque`, `ambient_temp`), 14 signals
+  from `speed` to `efficiency` with a closed power balance, features `brush_drop`, `coulomb_friction` and
+  `thermal`. All parameters have a `max` now, far above real motors. Without features the results stay the same
+  within the solver tolerance ([docs/api/library.md](docs/api/library.md#motors), LoHuWiKa#014). (Y)
 - Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
   `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
   (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`
