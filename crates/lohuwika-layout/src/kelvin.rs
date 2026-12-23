@@ -198,7 +198,7 @@ fn find_tap<'a>(
             None => return Search::Nothing,
         }
     };
-    let g = Graph::new(board, net);
+    let g = Graph::of_whole_tracks(board, net);
     let node = |(f, p): Place<'_>| g.pad_node(&f.reference, &p.number);
     let way = match (node(from), node((shunt, pad))) {
         (Some(a), Some(b)) => g.path(a, b),
@@ -487,7 +487,7 @@ fn to_meas(
         .unwrap_or(meas[first]);
     let mut way = tap.way.clone();
     if end.1 != tap.start.1 {
-        let g = Graph::new(board, net.unwrap_or_default());
+        let g = Graph::of_whole_tracks(board, net.unwrap_or_default());
         let node = |(f, p): Place<'_>| g.pad_node(&f.reference, &p.number);
         let found = match (node(tap.start), node(end)) {
             (Some(a), Some(b)) => g.path(a, b),
@@ -554,6 +554,8 @@ struct Checked {
     name: String,
     /// Tap of each pad; for a sense pad on the current net that pad itself.
     spots: [Option<Spot>; 2],
+    /// `REF.PAD` of the shunt pads that `spots` belong to; empty without spots.
+    pads: Vec<String>,
     /// The taps are sense pads of a 4-terminal shunt.
     four: bool,
 }
@@ -757,6 +759,7 @@ fn check(
             .fold(0.0, |a: f64, o| a.max(o.abs())),
         name: k.name.clone(),
         spots,
+        pads: two.map_or_else(Vec::new, |t| t.map(|p| address((shunt, p))).into()),
         four,
     })
 }
@@ -814,10 +817,11 @@ fn shunt_error(
     };
     let drop = s.elements[index].current_a * element.resistance;
     let ideal = drop.is_finite().then_some(drop);
-    // The taps in the order of the pads of the element.
-    let end = |k: usize| board.pad(&element.pads[k]).expect("name checked").1.pos;
-    let way = |a: Pt, b: Pt| geom::dist(a, end(0)) + geom::dist(b, end(1));
-    let [a, b] = if way(a.at, b.at) <= way(b.at, a.at) {
+    // The taps in the order of the pads of the element: a tap belongs to its shunt pad, wherever the
+    // sense pad is (LoHuWiKa#284). The sense pads of a 4-terminal shunt are next to them.
+    let pad = |name: &String| board.pad(name).expect("name checked").1;
+    let way = |i: usize, k: usize| geom::dist(pad(&c.pads[i]).pos, pad(&element.pads[k]).pos);
+    let [a, b] = if way(0, 0) + way(1, 1) <= way(0, 1) + way(1, 0) {
         [a, b]
     } else {
         [b, a]
