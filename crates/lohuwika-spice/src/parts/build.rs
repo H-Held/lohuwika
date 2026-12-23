@@ -127,6 +127,14 @@ impl Builder<'_> {
                 Err(e) => errors.push(e),
             }
         }
+        for r in &plan.registers {
+            let [a, b] = r.shunt.each_ref().map(String::as_str);
+            let bus = r.bus.each_ref().map(String::as_str);
+            if let Err(e) = self.circuit.power_monitor(&r.name, [a, b], bus, r.ids) {
+                let text = format!("{}: {}", r.name, e.message());
+                errors.push(PartError::new("E0211", &r.place, text));
+            }
+        }
         for p in &plan.power {
             match PowerPart::build(p, self.circuit, self.pins) {
                 Ok(part) => self.power.push(part),

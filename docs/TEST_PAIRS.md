@@ -45,6 +45,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika calc ripple` | `cli/calc_sizing::c8_ripple_and_inductance` | `cli/calc_sizing::c9_buck_only_lowers` |
 | `lohuwika calc decap` | `cli/calc_sizing::c10_decoupling` | `cli/calc_sizing::c5_c7_c11_values_must_be_positive` |
 | `lohuwika comm check` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c2_rate_outside_of_the_limit` |
+| `lohuwika emi` | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c6_c9_c10_errors` |
 | `lohuwika trace stats` | `trace/stats::c6_repeats_error_loops_and_top_10` | `cli/trace_cli::c11_stats_skips_corrupt_lines` |
 | `lohuwika trace compare` | `cli/trace_cli::c7_compare_reports_and_exits_0` | `cli/trace_cli::c8_fail_above_exits_1_and_names_the_tool` |
 | `lohuwika --version` | `cli/version::c3_plain_version_unchanged` | `cli/version::c4_other_arguments_after_version_are_usage_errors` |
@@ -84,6 +85,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run -o <dir>/` | `cli/many_runs::c2_one_file_per_run` | `cli/many_runs::c4_a_file_in_place_of_the_folder_is_an_error` |
 | RAM budget of `--jobs` | `cli/many_runs::c1_c5_the_budget_limits_the_runs_at_once` | `cli/many_runs::c6_c8_notice_only_for_a_budget_below_one_result` |
 | `--timing` of several runs | `cli/many_runs::c3_timing_gives_a_record_per_run_and_the_sum` | `cli/many_runs::c7_a_single_run_has_one_record` |
+| `run --live` | `cli/live::c1_c3_c4_c5_c6_stream_on_standard_output` | `cli/live::c8_c9_c10_errors` |
 | `run --mc` | `cli/tolerance::monte_carlo_divider` | `cli/tolerance::tolerance_errors` |
 | `run --seed` | `cli/tolerance::seed_decides_the_values` | `cli/usage_errors::seed_needs_a_whole_number_and_monte_carlo` |
 | `run --wc` | `cli/tolerance::worst_case_corners` | `cli/tolerance::tolerance_without_tran_fails` |
@@ -116,6 +118,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `comm check --rx-baud` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::wrong_command_lines` |
 | `comm check --config` | `cli/comm::c5_override_with_reason_and_notice` | `cli/comm::c6_wrong_overrides` |
 | `comm check --json` | `cli/comm::c5_override_with_reason_and_notice` | `cli/comm::c2_rate_outside_of_the_limit` |
+| `emi --probe` | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c6_c9_c10_errors` |
+| `emi --detector` | `cli/emi::own_limit_file_and_chosen_detectors` | `cli/emi::wrong_command_lines` |
+| `emi --limit` | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::c6_c9_c10_errors` |
+| `emi --period` | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c17_short_run_has_no_quasi_peak` |
+| `emi --json` | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::wrong_command_lines` |
+| `emi --png` | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::wrong_command_lines` |
 | `layout --config` | `layout/config_baseline::c4_default_config_next_to_the_board` | `layout/config_baseline::invalid_config_values` |
 | `layout --group` | `layout/config_baseline::c4_group_limits_the_entries` | `layout/config_baseline::c4_unknown_group` |
 | `layout --json` | `layout/info::c7_same_input_gives_byte_identical_json_equal_to_the_golden_file` | `layout/info::c8_unfixed_float_format_would_be_caught` |
@@ -202,6 +210,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | load branches and curves of a library part | `cli/loads::lib011_c03_c24_constant_power_and_its_column` | `cli/loads::values_the_engine_refuses` |
 | `min`, `max` of a signal | `cli/signal_state_limit::c1_the_signal_stops_at_its_limits` | `cli/signal_state_limit::c2_without_limits_the_state_winds_up` |
 | `[[limits]]` of a library part | `cli/part_limits::c3_c4_a_limit_with_when_counts_only_while_it_is_true` | `cli/part_limits::c5_c6_a_violation_counts_only_when_it_is_longer_than_min_time` |
+| `[registers]` of a library part | `cli/power_monitor::c8_energy_and_charge_of_one_second` | `cli/power_monitor::c4_shunt_voltage_beyond_the_range` |
 | pin limits `abs_max_voltage`, `abs_min_voltage`, `abs_max_current` | `cli/part_limits::c8_c9_the_pin_limits_of_the_ldo_are_checked` | `cli/part_limits::the_pin_current_of_the_led_is_checked` |
 | trapezoidal method | `core/mms::mms_trapezoid` | `core/invariants::lc_energy_detects_gain` |
 | backward Euler method | `core/mms::mms_backward_euler` | `core/invariants::lc_energy_detects_no_decrease` |
@@ -303,6 +312,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0355 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0356 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0357 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
+| E0358 | `cli/power_monitor::c3_c5_c9_registers_of_the_part` | `cli/power_monitor::unknown_monitor_and_not_started` |
 | E0520 | `cli/pin_current::same_as_zero_volt_source` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | E0521 | `cli/pin_current::c4_c5_c9_measurements_and_checks_of_a_nested_pin` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | E0522 | `cli/pin_current::nested_parts_and_joined_nets_equal_the_source` | `cli/pin_current::a_pin_joined_inside_the_part_has_no_current` |
@@ -418,6 +428,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1336 | `layout/mech::c1_simply_supported_rectangle_matches_navier` | `layout/mech::stiffness_out_of_range_is_e1336` |
 | E1340 | `cli/interference::mains_harmonics_give_expected_thd` | `cli/interference::mains_harmonics_above_100_percent_is_e1340` |
 | E1341 | `cli/interference::telegraph_with_1000_toggles_runs` | `cli/interference::telegraph_above_the_toggle_limit_is_e1341` |
+| E1350 | `cli/emi::c17_short_run_has_no_quasi_peak` | `cli/emi::c6_c9_c10_errors` |
+| E1351 | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c6_c9_c10_errors` |
+| E1352 | `cli/emi::c5_c7_c16_limit_of_class_b` | `cli/emi::c6_c9_c10_errors` |
+| E1353 | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::c6_c9_c10_errors` |
+| E1354 | `cli/emi::own_limit_file_and_chosen_detectors` | `cli/emi::c6_c9_c10_errors` |
+| E1355 | `cli/emi::c2_c4_detectors_agree_on_a_sine` | `cli/emi::files_that_are_no_result` |
 | E1360 | `route/route::up_to_63_copper_layers_read_and_route` | `route/route::c12_missing_and_broken_boards` |
 | E1361 | `route/route::c1_c6_small_board_routes_completely_and_input_stays` | `route/route::c11_grid_limits` |
 | E1362 | `route/route::c7_resume_after_pass_2_equals_an_uninterrupted_run` | `route/route::c8_resume_with_the_state_of_another_board` |
@@ -438,6 +454,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1400 | `cli/power::file_and_firmware_together` | `cli/power::c13_stimulus_file_errors` |
 | E1401 | `cli/power::c04_clock_scales_the_current` | `cli/power::c13_stimulus_file_errors` |
 | E1402 | `cli/power::messages_of_the_firmware` | `cli/power::c12_part_without_data` |
+| E1410 | `cli/live::c15_a_fast_reader_gets_every_line` | `cli/live::c8_c9_c10_errors` |
+| E1411 | `cli/live::c15_a_fast_reader_gets_every_line` | `cli/live::c8_c9_c10_errors` |
+| E1412 | `cli/live::steps_have_no_seed` | `cli/live::c8_c9_c10_errors` |
 | E1440 | `cli/test_cmd::c8_all_keys_parse` | `cli/test_cmd::c9_invalid_tests` |
 | E1441 | `cli/test_cmd::c6_one_test` | `cli/test_cmd::c7_unknown_test` |
 | E1442 | `cli/test_cmd::c10_failure_time_and_value` | `cli/test_cmd::c13_unknown_probe_text` |

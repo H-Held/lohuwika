@@ -7,11 +7,13 @@
 
 pub mod comm;
 pub mod dual;
+pub mod emi;
 pub mod error;
 pub mod ext;
 pub mod firmware;
 pub mod magnetics;
 pub mod pattern;
+pub mod power_monitor;
 pub mod sim;
 pub mod version;
 

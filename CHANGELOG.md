@@ -16,6 +16,19 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   Config `[[kelvin]]`, errors E0740, E0741. New in the crate: modules `copper`, `kelvin`,
   `Footprint::value`, `Footprint::net_ties` ([docs/layout/kelvin.md](docs/layout/kelvin.md),
   LoHuWiKa#085). (Y)
+- `lohuwika run --live stdout|file:<path>|tcp:127.0.0.1:<port>` with `--mc` or `.step`: one JSON line per
+  finished run and running statistics with histogram, yield and worst runs. New errors E1410 to E1412
+  ([docs/api/live.md](docs/api/live.md), LoHuWiKa#112). (Y)
+- `lohuwika emi <result> --probe <node>`: conducted emissions from 150 kHz to 30 MHz with a receiver of
+  9 kHz bandwidth (peak, quasi-peak, average), limits of CISPR 32 class A and B and CISPR 25 class 5 or
+  an own file, image and JSON, also as source of `lohuwika report`. New errors E1350 to E1355. New parts
+  `generic_lisn_50uh` and `generic_lisn_5uh`, example `emi-buck`. New in the crates:
+  `lohuwika_core::emi`, `lohuwika_math::fft::Plan` ([docs/api/emi.md](docs/api/emi.md), LoHuWiKa#105). (Y)
+- Power monitor `generic_power_monitor_20bit` (compatible with INA228): conversion times, averaging and
+  all registers as in the chip, with current, power, energy and charge. New in the part format:
+  `[registers]`. New in the crates: `lohuwika_core::power_monitor`, `Circuit::power_monitor`,
+  `Transient::power_monitor`, error E0358 ([docs/api/power-monitor.md](docs/api/power-monitor.md),
+  LoHuWiKa#098). (Y)
 - Transfer functions as controlled sources: `E` and `G` with `laplace=<H(s)>` up to order 20, with one
   delay factor `exp(-s*T)`. New errors E1120 to E1124. New in the crates: `Circuit::delayed_voltage`,
   `Resolver::laplace` ([docs/api/laplace.md](docs/api/laplace.md), LoHuWiKa#078). (Y)

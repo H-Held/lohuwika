@@ -31,6 +31,7 @@ pub mod device;
 pub mod drive;
 pub mod interference;
 pub mod load;
+mod monitor;
 pub mod pack;
 mod pin_current;
 pub mod ratings;
@@ -279,6 +280,8 @@ pub struct Circuit {
     pub(crate) ratings: Vec<ratings::Rating>,
     /// Pin currents, columns after the other currents (LoHuWiKa#219).
     pub(crate) pins: Vec<pin_current::PinProbe>,
+    /// Parts with registers (LoHuWiKa#098); the solver does not read them.
+    pub(crate) monitors: Vec<monitor::MonitorAt>,
 }
 
 /// Source of [`Circuit`] ids.
@@ -335,6 +338,7 @@ impl Circuit {
             meter_nodes: Vec::new(),
             op_retry: false,
             ratings: Vec::new(),
+            monitors: Vec::new(),
             pins: Vec::new(),
         }
     }

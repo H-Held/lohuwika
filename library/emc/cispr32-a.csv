@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# Mains port limits of CISPR 32, class A (LoHuWiKa#105). Format: docs/api/emi.md.
+# Checked against two secondary sources (FCC 15.107(b) has the same values).
+# network: generic_lisn_50uh
+freq_hz,limit_dbuv,detector
+150e3,79,qp
+500e3,79,qp
+500e3,73,qp
+30e6,73,qp
+150e3,66,avg
+500e3,66,avg
+500e3,60,avg
+30e6,60,avg

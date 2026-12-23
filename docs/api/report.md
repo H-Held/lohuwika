@@ -244,6 +244,7 @@ each of its checks (LoHuWiKa#164).
 | run report | `lohuwika run --report json <file>` ([above](#json)) | one per `.meas`: name as in the netlist; result `PASS`, `FAIL` or `-` (no `.check`); kind = function (`max`, `find`, `trig/targ`, ...), `meas` when the netlist is not readable. A run that stopped with an error: one check `run`, FAIL. Checks of the supply current (`i_step`, `i_peak`, [power.md](power.md)) like any other |
 | waveforms | `lohuwika run -o <file>`: `<report stem>.csv` next to the run report, else `<netlist stem>.csv` next to the netlist | none; curves of the plots |
 | layout result | `lohuwika layout <tool> <board> --json > <file>.json` ([layout.md](layout.md#json---json)) | `layout.<tool>`: number of findings, limit 0; one `layout.<tool>.<kind>.<item>` per finding, FAIL. With `--group`: `layout.<tool>.<group>...` |
+| emission result | `lohuwika emi <result> --probe <node> --limit <limit> --json <file>` ([emi.md](emi.md)) | `emi.<probe>.<detector>`: worst margin in dB, limit 0 dB; `-` without a limit for the detector |
 
 Robustness and tolerance results (LoHuWiKa#063) are not there yet; they are
 added as source when their result file exists.
