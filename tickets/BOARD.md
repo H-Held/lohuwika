@@ -81,7 +81,7 @@ counts.
 | 265 | [`layout loops`: loop that crosses itself in a corner gets area 0](265-loop-crossing-in-corner/rd.md) | ready | medium | - | dev | none |
 | 266 | [`.asc` import: models of included files, net names like `3p3`, comments, `4K7`](266-asc-import-wrong-text/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 267 | [`--record on-fail` does not keep `--max-ram`](267-on-fail-memory-limit/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 268 | [`--live`: no statistics when the first run cannot be built](268-live-first-run-fails/rd.md) | ready | easy | - | dev | none |
+| 268 | [`--live`: no statistics when the first run cannot be built](268-live-first-run-fails/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 269 | [Kelvin check: load track in two pieces gives a false finding](269-kelvin-tap-split-load-track/rd.md) | ready | medium | - | dev | none |
 | 270 | [Binary result file holds the full local path of the netlist](270-binary-result-local-path/rd.md) | ready | easy | - | dev | none |
 | 271 | [An output option can overwrite the netlist](271-output-replaces-input/rd.md) | ready | easy | - | dev | none |
