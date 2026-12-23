@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::csv::load_csv;
+use crate::csv::{check_utf8, load_csv};
 use crate::ctx::{matches, opt, req, VT};
 use crate::measurement::{self, is_measurement, Axis};
 use crate::toml::{Node, Table};
@@ -849,7 +849,9 @@ impl PartChecker<'_> {
         }
         let text = read_text(std::path::Path::new(&full)).unwrap_or_default();
         if is_measurement(&text) {
-            return self.check_expect_measurement(x, xw, (&text, &disp), unit, axis);
+            self.check_expect_measurement(x, xw, (&text, &disp), unit, axis);
+            check_utf8(&full, &disp, self.ctx.diags);
+            return;
         }
         let ct = load_csv(&full, &disp, self.ctx.diags);
         if !ct.ok {

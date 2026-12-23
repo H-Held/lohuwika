@@ -440,6 +440,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   ([library/SPEC.md](library/SPEC.md#8-features), LoHuWiKa#308). (Z)
 - `generic_servo_hobby` 0.1.1: an `angle_start` above `angle_range` stops the run with E1472, as the other pairs that do not fit
   each other; before, the servo started outside of its range ([docs/parts/servo.md](docs/parts/servo.md), LoHuWiKa#310). (Z)
+- Part libraries: two libraries with the same part but other data files (curves, measurements) are a conflict, E0123 with
+  the names of the files, in `run`, `test`, `library-test`, `check` and `merge`. Before, the part counted as identical and
+  the data of the first library was used, so the order of `--library` changed the result. A data file that is not UTF-8
+  is E0091, also when only a comment has such a byte. `lohuwika-libcheck merge` never replaces a file of a source library,
+  also not with `--force`, and copies data files byte for byte
+  ([library/docs/MERGING.md](library/docs/MERGING.md#rules-in-short), LoHuWiKa#315). (Z)
 - `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
   before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
   without a question. A part from outside of its library gets the place `<library>/external/<part id>/`
