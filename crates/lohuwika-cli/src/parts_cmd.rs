@@ -130,13 +130,9 @@ pub(crate) fn library_test_command(
                 pass += 1;
                 let _ = writeln!(out, "PASS {} {}", r.part, r.test);
             }
-            Outcome::Skip(kind) => {
+            Outcome::Skip { what, ticket } => {
                 skip += 1;
-                let _ = writeln!(
-                    out,
-                    "SKIP {} model kind '{kind}' needs LoHuWiKa#011",
-                    r.part
-                );
+                let _ = writeln!(out, "SKIP {} {what} needs {ticket}", r.part);
             }
             Outcome::NoTests => {
                 without += 1;

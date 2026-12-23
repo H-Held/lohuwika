@@ -1,0 +1,11 @@
+{
+  "source": "Computed by a separate script from the CSV of a run without detection.",
+  "buck": {
+    "last_change_above_5_percent_s": 9e-5,
+    "method": "mean of v(out) per 10 us, last period more than 5 % away from the mean of the last one"
+  },
+  "astable": {
+    "period_s": 1.0224757e-3,
+    "method": "falling edges of v(c1) through 2.5 V, mean of the last 10 periods"
+  }
+}
