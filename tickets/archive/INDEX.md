@@ -254,3 +254,4 @@
 | 281 | Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step` | done | 2026-12-23 | dev | [SUMMARY](281-newton-fail-rectifier-rs/SUMMARY.md) |
 | 298 | Cleanup after 286 to 235 | done | 2026-12-23 | dev | [SUMMARY](298-cleanup/SUMMARY.md) |
 | 013 | Fit unknown part parameters to measurements (`lohuwika fit`) | done | 2026-12-23 | dev | [SUMMARY](013-parameter-fit/SUMMARY.md) |
+| 173 | Shooting with detected period (`--shoot auto`) | done | 2026-12-23 | dev | [SUMMARY](173-shooting-auto-period/SUMMARY.md) |
