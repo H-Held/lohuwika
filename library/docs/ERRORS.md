@@ -55,6 +55,7 @@ all codes for programs.
 | [E0093](errors/E0093.md) | error | CSV column not found |
 | [E0094](errors/E0094.md) | error | unknown curve |
 | [E0095](errors/E0095.md) | error | data file path not allowed |
+| [W0096](errors/W0096.md) | warning | curve file without source |
 | [E0100](errors/E0100.md) | error | unknown state |
 | [E0101](errors/E0101.md) | error | unreachable state |
 | [W0102](errors/W0102.md) | warning | state without way out |
@@ -80,7 +81,7 @@ Code ranges: E0001-E0007 file and key structure; E0010-E0014 identity and
 versions; E0020-E0022 provenance and licence; E0030-E0035 units and values;
 E0040-E0042 pins and nodes; E0050 parameters; E0060-E0061 features;
 E0070-E0075 elements and part references; E0080-W0083 expressions;
-E0090-E0095 data files; E0100-E0103 state machines; W0110-E0113 reference
+E0090-W0096 data files; E0100-E0103 state machines; W0110-E0113 reference
 tests; W0120-E0126 libraries and merging; E1370-E1372 inductor data
 (`[inductor]`, LoHuWiKa#109); E1471-E1472 limits (`[[limits]]`, LoHuWiKa#177).
 
