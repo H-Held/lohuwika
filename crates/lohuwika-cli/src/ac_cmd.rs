@@ -156,6 +156,17 @@ impl<'a> Table<'a> {
 
 /// Print why there is no (complete) result.
 fn failure(e: AcError, netlist: &str, simulation: &Simulation, err: &mut dyn Write) -> RunOutcome {
+    failure_of(".ac", e, netlist, simulation, err)
+}
+
+/// As [`failure`], for the line `analysis` of the netlist.
+pub(crate) fn failure_of(
+    analysis: &str,
+    e: AcError,
+    netlist: &str,
+    simulation: &Simulation,
+    err: &mut dyn Write,
+) -> RunOutcome {
     let number = |v: f64| {
         let mut s = String::new();
         push_g10(&mut s, v);
@@ -178,12 +189,13 @@ fn failure(e: AcError, netlist: &str, simulation: &Simulation, err: &mut dyn Wri
             } else {
                 name
             };
-            let text = format!(".ac: element {element} (model {model}) has no small-signal model");
+            let text =
+                format!("{analysis}: element {element} (model {model}) has no small-signal model");
             (NO_MODEL, text)
         }
         AcError::Singular { hz } => (
             SINGULAR,
-            format!(".ac: singular matrix at {} Hz", number(hz)),
+            format!("{analysis}: singular matrix at {} Hz", number(hz)),
         ),
         AcError::Other(e) => return crate::simulation_failed(err, netlist, &e),
     };

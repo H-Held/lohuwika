@@ -62,6 +62,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   Middlebrook), phase margin and gain margin on standard error. New in the crates: `Linear::loop_gain`,
   `LoopMargins`, `Margin`, `LoopProbe`, `AcSweep::probe`
   ([docs/api/loop-gain.md](docs/api/loop-gain.md), LoHuWiKa#239). (Y)
+- Noise analysis: `.noise v(<out>[,<ref>]) <source> dec|oct|lin <points> <fstart> <fstop>` prints the noise density at
+  the output and as a signal of the source, `--noise-detail` the contribution of every element, and the noise
+  over the range goes to standard error. Thermal, shot and channel noise, flicker noise with the new MOSFET
+  model parameters `kf` and `af`; `.temp` for the thermal noise. New errors E1170, E1171. New in the crates:
+  `Linear::noise`, `Linear::noisy_devices`, `NoiseSetup`, `NoisePoint`, `Circuit::mosfet_flicker`,
+  `ComplexLu::solve_transposed`, `NoiseSweep`, `Simulation::noise`
+  ([docs/api/noise-analysis.md](docs/api/noise-analysis.md), LoHuWiKa#066). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:

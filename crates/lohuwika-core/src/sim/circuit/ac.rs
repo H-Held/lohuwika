@@ -324,11 +324,11 @@ struct Column {
 /// [`Admittance`]s. Unknown `k` is the voltage of the node `k + 1` for `k < nodes`, then a
 /// branch current.
 pub struct Linear<'a> {
-    circuit: &'a Circuit,
+    pub(super) circuit: &'a Circuit,
     /// Operating point: the unknowns.
-    bias: Bias,
+    pub(super) bias: Bias,
     /// Unknown of the branch current per device.
-    branch: Vec<usize>,
+    pub(super) branch: Vec<usize>,
     /// Entries (row, column), and their `g + s c`.
     at: Vec<(usize, usize)>,
     fixed: Vec<(f64, f64)>,
@@ -715,6 +715,21 @@ impl<'a> System<'a> {
     /// Solve in place at the frequency of the last [`factor`](Self::factor).
     pub(super) fn solve(&mut self, x: &mut [Complex]) -> std::result::Result<(), AcError> {
         self.lu.solve(x);
+        if x.iter().all(|x| x.is_finite()) {
+            Ok(())
+        } else {
+            Err(AcError::Singular { hz: self.hz })
+        }
+    }
+}
+
+impl System<'_> {
+    /// Solve with the transposed matrix, as [`solve`](Self::solve).
+    pub(super) fn solve_transposed(
+        &mut self,
+        x: &mut [Complex],
+    ) -> std::result::Result<(), AcError> {
+        self.lu.solve_transposed(x);
         if x.iter().all(|x| x.is_finite()) {
             Ok(())
         } else {

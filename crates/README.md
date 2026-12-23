@@ -146,7 +146,8 @@ time,v(in),v(out),i(v1)
   method=trap|gear|euler`, `.ic v(node)=value`, `.param`, `.model`, `.include`, `.lib`,
   `.probe i(<instance>.<pin>)`, `.op`, `.dc` ([docs/api/dc-sweep.md](../docs/api/dc-sweep.md)),
   `.ac` ([docs/api/ac-analysis.md](../docs/api/ac-analysis.md)), `.loop`
-  ([docs/api/loop-gain.md](../docs/api/loop-gain.md)), `.end`; measurements `.meas tran` and limits `.check`
+  ([docs/api/loop-gain.md](../docs/api/loop-gain.md)), `.noise` with `.temp`
+  ([docs/api/noise-analysis.md](../docs/api/noise-analysis.md)), `.end`; measurements `.meas tran` and limits `.check`
   ([docs/api/measurements.md](../docs/api/measurements.md)).
 - Without `uic` a DC operating point is computed first; with `uic` the transient starts
   from 0 V or from the `.ic` values.

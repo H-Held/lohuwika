@@ -36,6 +36,7 @@ mod interference;
 mod laplace;
 mod measure;
 mod nets;
+mod noise;
 mod reuse;
 mod sources;
 mod sweep;
@@ -56,6 +57,7 @@ use directives::Tran;
 pub(crate) use elements::THERMAL_VOLTAGE;
 pub(crate) use interference::{MAINS_RMS, TELEGRAPH_HIGH, TELEGRAPH_LOW, WIFI_AMP};
 pub(crate) use nets::{is_ground, NetGraph};
+pub use noise::NoiseSweep;
 pub use reuse::changed_values;
 pub use sweep::{DcAxis, DcSweep, DcTarget, MAX_DC_POINTS};
 
@@ -108,7 +110,9 @@ pub struct Simulation {
     pub dc: Option<DcSweep>,
     /// The `.ac` line (LoHuWiKa#065): frequencies for [`Circuit::small_signal`] instead of a run.
     pub ac: Option<AcSweep>,
-    /// The netlist has `.tran`. Without it (only with `.op`, `.dc` or `.ac`) `settings` holds the defaults
+    /// The `.noise` line (LoHuWiKa#066): for [`Circuit::small_signal`] instead of a run.
+    pub noise: Option<NoiseSweep>,
+    /// The netlist has `.tran`. Without it (only with `.op`, `.dc`, `.ac` or `.noise`) `settings` holds the defaults
     /// plus `.options`, and only [`Circuit::operating_point`] applies.
     pub transient: bool,
     /// Result columns of a netlist with library parts (LoHuWiKa#010).
@@ -230,6 +234,7 @@ pub(crate) fn build(
             op: false,
             dc: None,
             ac: None,
+            noise: None,
             transient: false,
             parts: None,
             power: Vec::new(),
@@ -317,6 +322,7 @@ impl Importer<'_> {
         }
         self.nets.check_floating()?;
         self.resolve_sweep()?;
+        self.resolve_noise()?;
         self.pin_currents()?;
         self.resolve_measurements()?;
         self.apply_initial_conditions()?;
