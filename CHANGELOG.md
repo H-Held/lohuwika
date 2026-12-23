@@ -298,6 +298,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika emi --period`: E1353 and the docs name 33.4 ns as the shortest period; before, they named 33.3 ns, which
+  is refused, because 1 / 30 MHz is 33.33 ns ([docs/api/emi.md](docs/api/emi.md), LoHuWiKa#272). (Z)
 - `lohuwika layout kelvin`: the tap is the end of the sense track on the pad, also with corners, arcs or a track of
   the load there; tracks on the back of a shunt with plated holes give the same result as on the front; `--suggest`
   no longer proposes two net ties on the same pad ([docs/layout/kelvin.md](docs/layout/kelvin.md),
