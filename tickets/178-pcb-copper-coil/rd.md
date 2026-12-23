@@ -1,10 +1,10 @@
 # 178 - PCB copper as a coil in the simulation, from KiCad tracks and zones
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (inductance of any copper shape, validation, link board to netlist)
 - Task: INT-03, INT-04 (part: one chosen piece of copper as a coil)
 - Requested by: Lucas
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/178-pcb-copper-coil
 - Merge into: dev
