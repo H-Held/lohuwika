@@ -31,6 +31,8 @@ use crate::table_file::{self, fnv, AnyTable, Format, Output};
 
 /// First line of every key; a new key layout gets a new number.
 const KEY_FORMAT: &str = "lohuwika result key 1";
+/// First line of the key in a file for the user: no folders (LoHuWiKa#270).
+const FILE_KEY_FORMAT: &str = "lohuwika result key 2";
 /// Between key and result text in a file.
 const MARK: &str = "\n## result\n";
 /// Largest cache: 2 GB, or 10 % of the free disk if that is less (R7).
@@ -334,10 +336,59 @@ fn dependency_lines(dirs: &[String], out: &mut Vec<String>) {
     out.extend(lines);
 }
 
+/// The key of a run in its two forms, with the same lines in the same order.
+pub(crate) struct Key {
+    /// For the cache, with full library paths. Also in result files before LoHuWiKa#270.
+    pub text: String,
+    /// For result files (`run --format bin`), which people share: no folders (LoHuWiKa#270).
+    pub file: String,
+}
+
+impl Key {
+    /// The line of `text` in the place of `line` in `file`: messages name the whole path.
+    fn full_line(&self, line: String) -> String {
+        let mut pairs = self.file.lines().zip(self.text.lines());
+        match pairs.find(|(f, _)| *f == line) {
+            Some((_, t)) => t.to_owned(),
+            None => line,
+        }
+    }
+}
+
+/// Last part of a path with `/` or `\`.
+fn last_part(path: &str) -> &str {
+    let separator = ['/', '\\'];
+    let path = path.trim_end_matches(separator);
+    path.rsplit(separator).next().unwrap_or_default()
+}
+
+/// Library line `<path> <state>` without the folder: `<file name> <state> <hash of the path>`.
+/// The hash keeps another folder another key, as before LoHuWiKa#270.
+fn line_without_folder(line: &str) -> String {
+    let (path, state) = line.rsplit_once(' ').unwrap_or((line, ""));
+    format!("{} {state} {:016x}", last_part(path), fnv(path.as_bytes()))
+}
+
 /// The key of the run of `netlist` as `simulation` will do it.
-pub(crate) fn key_text(netlist: &str, simulation: &Simulation, libraries: &[String]) -> String {
+pub(crate) fn key_text(netlist: &str, simulation: &Simulation, libraries: &[String]) -> Key {
+    let mut lines = Vec::new();
+    for d in libraries {
+        library_lines(Path::new(d), &mut lines);
+    }
+    if !libraries.is_empty() {
+        dependency_lines(libraries, &mut lines);
+    }
+    let short = lines.iter().map(|l| line_without_folder(l)).collect();
+    Key {
+        file: key_with(FILE_KEY_FORMAT, short, netlist, simulation),
+        text: key_with(KEY_FORMAT, lines, netlist, simulation),
+    }
+}
+
+/// The key with the first line `format` and the lines `library` of the library files.
+fn key_with(format: &str, library: Vec<String>, netlist: &str, simulation: &Simulation) -> String {
     let mut k = vec![
-        KEY_FORMAT.to_owned(),
+        format.to_owned(),
         format!("engine {}", engine()),
         format!("start {:?}", simulation.start),
         format!("transient {}", simulation.transient),
@@ -346,12 +397,7 @@ pub(crate) fn key_text(netlist: &str, simulation: &Simulation, libraries: &[Stri
     let deck = read_spice_file(netlist, &ReadOptions::default());
     k.extend(deck.lines.iter().filter_map(|l| key_line(&l.orig)));
     k.push("[library]".to_owned());
-    for d in libraries {
-        library_lines(Path::new(d), &mut k);
-    }
-    if !libraries.is_empty() {
-        dependency_lines(libraries, &mut k);
-    }
+    k.extend(library);
     // Columns of the result, although the lines that ask for them are not in the key.
     let pins = simulation.pin_columns();
     k.extend(pins.iter().map(|p| format!("pin current {p}")));
@@ -559,9 +605,31 @@ pub(crate) fn key_for_file(output: &Output, table: &Table, start: f64) -> bool {
         && table.rows().next().map_or(true, |r| r[0] >= start)
 }
 
+/// Key and result text of a file for the user: no folders (LoHuWiKa#270).
+pub(crate) fn extra_for_file(
+    key: &Key,
+    netlist: &str,
+    t: &Table,
+    warning: &str,
+    solve: Duration,
+) -> String {
+    extra(&key.file, last_part(netlist), t, warning, solve)
+}
+
 /// Lines of `run --reuse`: the result of `file`, or the error of R2.
-pub(crate) fn reuse(file: &str, key: &str, take: &Take) -> Result<Loaded, (String, String)> {
-    match load(Path::new(file), key, take) {
+pub(crate) fn reuse(file: &str, key: &Key, take: &Take) -> Result<Loaded, (String, String)> {
+    let path = Path::new(file);
+    let loaded = match load(path, &key.text, take) {
+        // Not the form with folders.
+        Err(Refused::Changed(line)) if line == KEY_FORMAT => {
+            load(path, &key.file, take).map_err(|e| match e {
+                Refused::Changed(line) => Refused::Changed(key.full_line(line)),
+                other => other,
+            })
+        }
+        other => other,
+    };
+    match loaded {
         Ok(l) => Ok(l),
         Err(Refused::Changed(line)) => Err((
             "E1460".to_owned(),
