@@ -79,7 +79,7 @@ counts.
 | 263 | [Currents of pins are slow with many diodes](263-pin-current-speed/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 264 | [Cleanup after 018, 033, 041, 072, 078, 098, 105, 112, 156, 197, 198, 230, 255, 256, 257, 258, 259, 260, 261](264-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 265 | [`layout loops`: loop that crosses itself in a corner gets area 0](265-loop-crossing-in-corner/rd.md) | ready | medium | - | dev | none |
-| 266 | [`.asc` import: models of included files, net names like `3p3`, comments, `4K7`](266-asc-import-wrong-text/rd.md) | ready | medium | - | dev | none |
+| 266 | [`.asc` import: models of included files, net names like `3p3`, comments, `4K7`](266-asc-import-wrong-text/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 267 | [`--record on-fail` does not keep `--max-ram`](267-on-fail-memory-limit/rd.md) | ready | medium | - | dev | none |
 | 268 | [`--live`: no statistics when the first run cannot be built](268-live-first-run-fails/rd.md) | ready | easy | - | dev | none |
 | 269 | [Kelvin check: load track in two pieces gives a false finding](269-kelvin-tap-split-load-track/rd.md) | ready | medium | - | dev | none |
