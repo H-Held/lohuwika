@@ -41,6 +41,13 @@ pub(crate) fn row(o: &Outcome) -> [String; 6] {
     ]
 }
 
+/// Reason of an undefined value to warn about: without a `.check`, whose failure says it too, or
+/// when the run ended early (LoHuWiKa#273).
+fn warned(o: &Outcome) -> Option<&str> {
+    let warn = o.verdict == Verdict::Unchecked || o.cut_off();
+    o.reason.as_deref().filter(|_| warn && o.value.is_none())
+}
+
 /// Evaluate the measurements and write warnings and the table to `err` (nothing without
 /// `.meas`). Returns [`EXIT_CHECK`] with a last line `error E1001: ...` when a check failed,
 /// and the outcomes for the report files (LoHuWiKa#055).
@@ -65,7 +72,7 @@ pub(crate) fn report_outcomes(outcomes: Vec<Outcome>, err: &mut dyn Write) -> (i
         return (EXIT_INPUT, outcomes);
     }
     for o in &outcomes {
-        if let (None, Verdict::Unchecked, Some(reason)) = (o.value, o.verdict, &o.reason) {
+        if let Some(reason) = warned(o) {
             let _ = writeln!(err, "warning: .meas {}: {reason}", o.name);
         }
     }
@@ -121,7 +128,7 @@ pub(crate) fn report_steps(steps: &[(usize, Vec<Outcome>)], err: &mut dyn Write)
     }
     for (k, outcomes) in steps {
         for o in outcomes {
-            if let (None, Verdict::Unchecked, Some(reason)) = (o.value, o.verdict, &o.reason) {
+            if let Some(reason) = warned(o) {
                 let _ = writeln!(err, "warning: step {k}: .meas {}: {reason}", o.name);
             }
         }

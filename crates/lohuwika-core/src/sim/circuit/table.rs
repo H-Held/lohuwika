@@ -506,12 +506,15 @@ pub trait RowSink {
 struct Watched<'a> {
     sink: &'a mut dyn RowSink,
     detector: PatternDetector,
+    /// Time of the last row.
+    last: f64,
 }
 
 impl RowSink for Watched<'_> {
     fn row(&mut self, row: &[f64]) {
         self.sink.row(row);
         self.detector.row(row);
+        self.last = row[0];
     }
 
     fn restart(&mut self) {
@@ -551,9 +554,18 @@ pub(super) fn drive(
         let probe = pattern.probe.as_deref().unwrap_or("auto");
         Error::InvalidArgument(format!("pattern: signal '{probe}' not found"))
     })?;
-    let mut watched = Watched { sink, detector };
+    let mut watched = Watched {
+        sink,
+        detector,
+        last: 0.0,
+    };
     let mut ran = solve(c, cfg, warning, &mut watched)?;
-    ran.result.pattern = Some(Box::new(watched.detector.report()));
+    let mut report = watched.detector.report();
+    // The rule of the time loops: a run is complete up to 1e-14 s before `stop`.
+    if watched.detector.done() && watched.last < cfg.stop - 1e-14 {
+        report.ended_at_s = Some(watched.last);
+    }
+    ran.result.pattern = Some(Box::new(report));
     Ok(ran)
 }
 

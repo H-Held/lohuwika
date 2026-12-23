@@ -141,7 +141,9 @@ unchanged):
 
 1. `warning: .meas <name>: <reason>` for each undefined measurement without
    `.check`. Reasons: `trig not reached`, `targ not reached`,
-   `period not reached (fewer than 2 rises)`, `value not finite`.
+   `period not reached (fewer than 2 rises)`, `value not finite`. With `--steady-stop` also
+   `run ended at t=<s> s, before <s> s`, for measurements with `.check` too
+   ([steady.md](steady.md#measurements-after-an-early-end)).
 2. Table `name | value | unit | min | max | result`, one row per `.meas` in
    netlist order. Values with 6 significant digits, `undefined` when not
    reached. `result`: `PASS`, `FAIL` (outside the limits, or undefined), `-`

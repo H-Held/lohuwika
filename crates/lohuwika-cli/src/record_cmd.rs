@@ -427,7 +427,7 @@ pub(crate) fn run(
         Ok(r) => r,
         Err(e) => return Err(Failed::Run(e, violations)),
     };
-    let outcomes = sink.stream.finish();
+    let outcomes = sink.stream.finish_run(&ran.result);
     let failed = !crate::step_cmd::passed(&outcomes);
     let mut repeat = false;
     let table = match sink.kept.map(|(_, rows)| rows) {

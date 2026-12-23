@@ -9,8 +9,9 @@
 //! only at the end: refused (E1073). So are the figures of a spectrum.
 
 use super::formula::ZeroSearch;
-use super::{cross_time, outcome, Dir, Edge, Formula, Measure, Outcome, Probe, Spec, Stat};
+use super::{cross_time, ended, outcome, Dir, Edge, Formula, Measure, Outcome, Probe, Spec, Stat};
 use crate::import::Diagnostic;
+use lohuwika_core::sim::circuit::SimResult;
 
 /// Point of a curve: `(time, value)`.
 type Point = (f64, f64);
@@ -97,19 +98,32 @@ impl Stream {
         self.zeros = zeros(&self.measures);
     }
 
-    /// Outcomes in netlist order, as [`evaluate`](super::evaluate) gives them.
+    /// Outcomes in netlist order, as [`evaluate`](super::evaluate) gives them, of a run that
+    /// reached its stop time. For one that may have ended early: [`Stream::finish_run`].
     #[must_use]
     pub fn finish(self) -> Vec<Outcome> {
+        self.finish_at(None)
+    }
+
+    /// Outcomes in netlist order, as [`evaluate`](super::evaluate) gives them, also after an
+    /// early end of the run; `ran`: what the run returned (LoHuWiKa#273).
+    #[must_use]
+    pub fn finish_run(self, ran: &SimResult) -> Vec<Outcome> {
+        self.finish_at(ended(ran))
+    }
+
+    fn finish_at(self, end: Option<f64>) -> Vec<Outcome> {
         self.measures
             .iter()
             .zip(self.items)
             .zip(self.zeros)
-            .map(
-                |((m, item), zero)| match zero.and_then(|(_, z)| z.finish()) {
-                    Some(why) => outcome(m, Err(why)),
-                    None => outcome(m, item.finish()),
-                },
-            )
+            .map(|((m, item), zero)| {
+                let computed = match zero.and_then(|(_, z)| z.finish()) {
+                    Some(why) => Err(why),
+                    None => item.finish(),
+                };
+                outcome(m, m.spec.cut(end, computed))
+            })
             .collect()
     }
 }
@@ -544,7 +558,7 @@ impl EdgeAcc {
 pub(super) mod tests {
     use super::super::{evaluate, Sig};
     use super::*;
-    use lohuwika_core::sim::circuit::{Sample, SimResult};
+    use lohuwika_core::sim::circuit::Sample;
 
     /// Small deterministic generator (no dependency): numbers in `[0, 1)`.
     struct Lcg(u64);
@@ -772,6 +786,54 @@ pub(super) mod tests {
             }
         }
         assert!(errors > 100 && values > 100, "{errors} {values}");
+    }
+
+    /// LoHuWiKa#273: after an early end too, and no value is invented.
+    #[test]
+    fn stream_gives_the_bits_of_evaluate_after_an_early_end() {
+        use lohuwika_core::sim::circuit::{Circuit, Settings, Waveform};
+        use std::slice::from_ref;
+        let mut c = Circuit::new();
+        c.voltage("a", "0", Waveform::default(), "i(v1)")
+            .expect("source");
+        c.resistor("a", "0", 1e3).expect("resistor");
+        let pattern = Some(lohuwika_core::pattern::PatternSettings::default());
+        let ran = Settings {
+            stop: 1e-3,
+            pattern,
+            ..Settings::default()
+        };
+        let mut report = c.run(&ran).expect("run").pattern;
+        let mut r = Lcg(273);
+        let (mut cut, mut kept) = (0, 0);
+        for n in [1, 2, 5, 40, 400] {
+            for _ in 0..20 {
+                let rows = rows(&mut r, n);
+                let last = rows.last().map_or(0.0, |row| row[0]);
+                let mut all = result(&rows);
+                // The measurements belong to a run twice as long.
+                let m = measures(&mut r, (2.0 * last).max(1e-3));
+                let full = evaluate(&m, &all);
+                report.as_mut().expect("report").ended_at_s = Some(last);
+                all.pattern.clone_from(&report);
+                let early = evaluate(&m, &all);
+                let mut s = Stream::new(&m, 3).expect("streamable");
+                rows.iter().for_each(|row| s.push(row));
+                assert_eq!(bits(&s.finish_run(&all)), bits(&early));
+                for ((m, full), early) in m.iter().zip(&full).zip(&early) {
+                    let late = m.spec.until().is_some_and(|t| t > last + 1e-14);
+                    if late {
+                        assert!(early.cut_off() && early.value.is_none());
+                        assert_eq!(early.verdict, super::super::Verdict::Fail);
+                        cut += 1;
+                    } else if full.value.is_some() {
+                        assert_eq!(bits(from_ref(early)), bits(from_ref(full)));
+                        kept += 1;
+                    }
+                }
+            }
+        }
+        assert!(cut > 1000 && kept > 1000, "{cut} {kept}");
     }
 
     #[test]

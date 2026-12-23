@@ -259,6 +259,13 @@ impl Outcome {
             && code[1..].bytes().all(|b| b.is_ascii_digit());
         coded.then(|| (code, format!(".meas {}: {text}", self.name)))
     }
+
+    /// Whether the value is undefined because the run ended early, before the measurement was
+    /// complete (LoHuWiKa#273, `--steady-stop`).
+    #[must_use]
+    pub fn cut_off(&self) -> bool {
+        self.reason.as_deref().is_some_and(|r| r.contains(ENDED))
+    }
 }
 
 /// Statistic over a window (R1).
@@ -387,6 +394,37 @@ impl Spec {
         out
     }
 
+    /// Last time the value depends on; `None`: known only from the curve (crossings).
+    fn until(&self) -> Option<f64> {
+        match self {
+            Spec::Stat { to, .. } | Spec::Duty { to, .. } => Some(*to),
+            Spec::Find { at, .. } => Some(*at),
+            Spec::Step { at, span, .. } => Some(at + span),
+            Spec::Spectrum { setup, .. } => Some(setup.to),
+            Spec::Trig { .. } | Spec::When { .. } => None,
+        }
+    }
+
+    /// `computed`, unless the run ended early at `end` and the value needs later times
+    /// (LoHuWiKa#273): after the last sample a curve holds its value, which is no result. A
+    /// crossing that was found is one.
+    fn cut(
+        &self,
+        end: Option<f64>,
+        computed: Result<(f64, Option<f64>), String>,
+    ) -> Result<(f64, Option<f64>), String> {
+        let Some(end) = end else {
+            return computed;
+        };
+        match self.until() {
+            Some(t) => match missing(t, end) {
+                Some(why) => Err(why),
+                None => computed,
+            },
+            None => computed.map_err(|why| format!("{why}, {ENDED}{} s", short(end))),
+        }
+    }
+
     /// The expression and the window it is used in, if it can divide by zero.
     fn dividing(&self) -> Option<(&Formula, formula::ZeroSearch)> {
         let (sig, from, to) = match self {
@@ -401,12 +439,34 @@ impl Spec {
     }
 }
 
-/// Evaluate every measurement on the result of the run, in netlist order.
+/// Start of the text about a run that ended early.
+const ENDED: &str = "run ended at t=";
+
+/// `t` with 6 significant digits, without an exponent.
+fn short(t: f64) -> f64 {
+    format!("{t:.5e}").parse().unwrap_or(t)
+}
+
+/// Why a value that needs the curve up to `t` is undefined after a run that ended at `end`;
+/// `None`: the run has reached `t`, by the rule of its time loop (1e-14 s).
+fn missing(t: f64, end: f64) -> Option<String> {
+    (t > end + 1e-14).then(|| format!("{ENDED}{} s, before {} s", short(end), short(t)))
+}
+
+/// Time at which the run ended early, if it did.
+fn ended(r: &SimResult) -> Option<f64> {
+    r.pattern.as_ref()?.ended_at_s
+}
+
+/// Evaluate every measurement on the result of the run, in netlist order. A measurement that
+/// needs times after an early end of the run
+/// ([`PatternReport::ended_at_s`](lohuwika_core::pattern::PatternReport::ended_at_s)) is
+/// undefined.
 #[must_use]
 pub fn evaluate(measures: &[Measure], result: &SimResult) -> Vec<Outcome> {
     measures
         .iter()
-        .map(|m| outcome(m, compute(&m.spec, result)))
+        .map(|m| outcome(m, m.spec.cut(ended(result), compute(&m.spec, result))))
         .collect()
 }
 

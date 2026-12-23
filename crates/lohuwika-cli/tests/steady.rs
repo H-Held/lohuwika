@@ -407,3 +407,164 @@ fn a_large_absolute_tolerance_settles_earlier_more_cycles_later() {
     assert!(early < usual && usual < late, "{early} {usual} {late}");
     assert!(more >= cycles + 3, "{more} {cycles}");
 }
+
+/// A square wave that settles after 7 ms, and a pulse of 5 V at 50 ms (LoHuWiKa#273).
+fn late_pulse(tran: &str, meas: &str) -> String {
+    format!(
+        "t\nV1 a 0 pulse(0 1 0 1u 1u 0.5m 1m)\nR1 a 0 1k\nV2 b 0 pulse(0 5 50m 1u 1u 1 2)\n\
+         R2 b 0 1k\n.tran {tran}\n{meas}.end\n"
+    )
+}
+
+const STOP: [&str; 3] = ["--steady", "v(a)", "--steady-stop"];
+
+/// `run` of `net` with `--steady-stop` and `more`.
+fn stopped(s: &mut Scratch, net: &str, more: &[&str]) -> Run {
+    let path = s.write("late.cir", net);
+    cli(&[&["run", &path][..], &STOP, more].concat())
+}
+
+/// `<t> s` of the text `run ended at t=<t> s` in the only line about `.meas <name>`.
+fn ended_at(r: &Run, name: &str) -> f64 {
+    let start = format!("warning: .meas {name}: ");
+    let mut lines = r.err.lines().filter_map(|l| l.strip_prefix(&start));
+    let line = lines.next().expect(&r.err);
+    assert_eq!(lines.next(), None, "{}", r.err);
+    let (_, t) = line.split_once("run ended at t=").expect(line);
+    let t = t.split_once(" s").map_or(t, |(t, _)| t);
+    t.parse().expect("time")
+}
+
+/// C1: values after the early end are undefined, whatever is kept of the waveform.
+#[test]
+fn steady273_c1_times_after_the_early_end_fail() {
+    let mut s = Scratch::new();
+    let meas = ".meas tran late find v(b) at=90m\n.meas tran m max v(b) from=60m to=100m\n\
+                .meas tran part avg v(b) from=1m to=60m\n.meas tran open max v(b)\n\
+                .check late max=1\n.check m max=1\n.check part max=1\n.check open max=1\n";
+    let net = late_pulse("10u 100m", meas);
+    let full = cli(&["run", &s.write("full.cir", &net)]);
+    assert_eq!(full.code, 3);
+    assert!(!full.err.contains("ended"), "{}", full.err);
+    let page = s.path("r.html").to_string_lossy().into_owned();
+    let csv = s.path("w.csv").to_string_lossy().into_owned();
+    for more in [
+        &[][..],
+        &["--record", "none"],
+        &["--record", "checks"],
+        &["--window", "1m,5m"],
+        &["--fixed-step"],
+        &["--report", "html", &page, "-o", &csv],
+    ] {
+        let r = stopped(&mut s, &net, more);
+        assert_eq!(r.code, 3, "{more:?} {}", r.err);
+        for (name, before) in [("late", 0.09), ("m", 0.1), ("part", 0.06), ("open", 0.1)] {
+            let end = ended_at(&r, name);
+            assert!(end > 6e-3 && end < 9e-3, "{end}");
+            let line =
+                format!("warning: .meas {name}: run ended at t={end} s, before {before} s\n");
+            assert!(r.err.contains(&line), "{line}{}", r.err);
+        }
+        assert_eq!(r.err.matches("undefined").count(), 4, "{}", r.err);
+        assert!(r.err.ends_with("error E1001: 4 of 4 checks failed\n"));
+    }
+    let page = std::fs::read_to_string(&page).expect("report");
+    assert!(page.contains("run ended at t="));
+}
+
+/// C2: what lies before the early end has the values of the full run, crossings too.
+#[test]
+fn steady273_c2_times_before_the_early_end_keep_their_values() {
+    let mut s = Scratch::new();
+    let meas = ".meas tran at find v(a) at=2.0003m\n.meas tran w rms v(a) from=1m to=5m\n\
+                .meas tran d duty v(a) val=0.5 from=1m to=5m\n.meas tran i i_step i(r1) at=2m window=1m\n\
+                .meas tran p trig v(a) val=0.5 rise=1 targ v(a) val=0.5 rise=3\n\
+                .check at min=0.2 max=0.4\n.check p min=1.9m max=2.1m\n";
+    let net = late_pulse("10u 100m", meas);
+    let full = cli(&["run", &s.write("full.cir", &net)]);
+    assert_eq!(full.code, 0, "{}", full.err);
+    let table = &full.err[full.err.find("name").expect("table")..];
+    let r = stopped(&mut s, &net, &[]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert!(last_time(&r.out) < 9e-3);
+    assert!(r.err.starts_with("steady: settled") && r.err.ends_with(table));
+    assert!(!r.err.contains("ended"), "{}", r.err);
+}
+
+/// A crossing that may come after the early end says so.
+#[test]
+fn steady273_crossings_after_the_early_end() {
+    let mut s = Scratch::new();
+    let meas = ".meas tran x trig v(a) val=0.5 rise=1 targ v(b) val=2 rise=1\n\
+                .meas tran y trig v(b) val=2 rise=1 targ v(b) val=2 rise=1\n.check x max=1\n";
+    let net = late_pulse("10u 100m", meas);
+    for more in [&[][..], &["--record", "none"]] {
+        let r = stopped(&mut s, &net, more);
+        assert_eq!(r.code, 3, "{}", r.err);
+        for (name, what) in [("x", "targ"), ("y", "trig")] {
+            let end = ended_at(&r, name);
+            let line =
+                format!("warning: .meas {name}: {what} not reached, run ended at t={end} s\n");
+            assert!(r.err.contains(&line), "{line}{}", r.err);
+        }
+    }
+}
+
+/// A spectrum of a window that the run did not finish, although it has enough samples.
+#[test]
+fn steady273_spectrum_after_the_early_end() {
+    let mut s = Scratch::new();
+    let meas = ".meas tran h thd v(a) from=1m to=50m fund=1k\n.check h max=1000\n";
+    let r = stopped(&mut s, &late_pulse("10u 100m 0 10u", meas), &[]);
+    assert_eq!(r.code, 3, "{}", r.err);
+    assert!(ended_at(&r, "h") < 9e-3);
+    let net = late_pulse("10u 100m 0 10u", ".fft v(a) from=1m to=50m fund=1k\n");
+    let r = stopped(&mut s, &net, &[]);
+    assert_eq!(r.code, 1, "{}", r.err);
+    let line = r.err.lines().last().expect("line");
+    assert!(line.starts_with("error E1030: .fft v(a): run ended at t=0.00"));
+    assert!(line.ends_with(" s, before 0.05 s"), "{line}");
+    let net = late_pulse("10u 100m 0 10u", ".fft v(a) from=1m to=5m fund=1k\n");
+    assert_eq!(stopped(&mut s, &net, &[]).code, 0);
+}
+
+/// A run that reaches its stop time is complete, also when it settles in its last step.
+#[test]
+fn steady273_a_complete_run_is_not_cut() {
+    let mut s = Scratch::new();
+    let meas = ".meas tran e find v(a) at=100m\n.meas tran m avg v(a)\n.check m min=0.4 max=0.6\n";
+    let net = late_pulse("10u 100m", meas);
+    // More cycles than the run has.
+    let r = stopped(&mut s, &net, &["--steady-cycles", "200"]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert!(!r.err.contains("ended"));
+    // The same rows, but `.tran` ends where the run settles.
+    let at = last_time(&stopped(&mut s, &late_pulse("10u 100m", ""), &[]).out);
+    let net = late_pulse(&format!("10u {at:e}"), ".meas tran m avg v(a)\n");
+    let r = stopped(&mut s, &net, &[]);
+    assert!(settled(&r).0 <= at);
+    assert!(!r.err.contains("ended"), "{}", r.err);
+}
+
+/// C3: the run goes on until the start time of `.tran`.
+#[test]
+fn steady273_c3_not_before_the_start_time() {
+    let mut s = Scratch::new();
+    let net = late_pulse("10u 60m 30m", "");
+    let full = cli(&["run", &s.write("full.cir", &net)]).out;
+    let first = full.lines().nth(1).expect("row");
+    for more in [&[][..], &["--record", "all", "--save", "v(a),v(b)"]] {
+        let r = stopped(&mut s, &net, more);
+        let rows = r.out.lines().count();
+        assert!((2..5).contains(&rows), "{}", r.out);
+        assert_eq!(
+            first.split(',').next(),
+            r.out.lines().nth(1).and_then(|l| l.split(',').next())
+        );
+        assert!((0.03..0.031).contains(&last_time(&r.out)));
+        assert!(settled(&r).0 < 9e-3);
+    }
+    let r = stopped(&mut s, &net, &["--steady-extra-cycles", "2"]);
+    assert!(full.starts_with(&r.out));
+    assert!((0.032 - 1e-9..0.0321).contains(&last_time(&r.out)));
+}

@@ -289,6 +289,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run --steady-stop`: a measurement that needs times after the early end of the run is undefined and its
+  `.check` fails; before, it used the last value and could pass. `.fft` gives E1030 then. The run no longer ends
+  before the start time of `.tran`. `lohuwika-core`: `PatternSettings::stop_from`, `PatternReport::ended_at_s`;
+  `lohuwika-spice`: `Stream::finish_run`, `Outcome::cut_off`
+  ([docs/api/steady.md](docs/api/steady.md#measurements-after-an-early-end), LoHuWiKa#273). (Z)
 - `lohuwika layout kelvin`: the tap is the end of the sense track on the pad, also with corners, arcs or a track of
   the load there; tracks on the back of a shunt with plated holes give the same result as on the front; `--suggest`
   no longer proposes two net ties on the same pad ([docs/layout/kelvin.md](docs/layout/kelvin.md),

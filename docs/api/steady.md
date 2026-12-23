@@ -15,8 +15,8 @@ lohuwika run --steady auto --steady-stop buck.cir -o buck.csv
 | `--steady-tol <rel>` | Largest relative change from cycle to cycle, above 0 (default 1e-3) |
 | `--steady-abstol <x>` | Added to it, in V or A, 0 or more (default 1e-6) |
 | `--steady-cycles <n>` | Cycles in a row within the tolerance, at least 2 (default 3) |
-| `--steady-stop` | End the run when settled. All rows before are the same as without it |
-| `--steady-extra-cycles <n>` | With `--steady-stop`: simulate n more cycles first (default 0) |
+| `--steady-stop` | End the run when settled, not before the start time of `.tran`. All rows before are the same as without it |
+| `--steady-extra-cycles <n>` | With `--steady-stop`: simulate n more cycles first (default 0). They count from the start time of `.tran` when the circuit settles before it |
 
 One line on standard error:
 
@@ -25,6 +25,23 @@ One line on standard error:
 | `steady: settled at t=<s> s, period=<s> s, cycles=<n>` | End of the last cycle needed, length of that cycle, cycles until then |
 | `steady: not settled, largest change <x> in <metric> over last period` | There is a cycle, but it still changes. The metric is the one furthest from its tolerance |
 | `steady: no pattern` | Fewer than `2 * cycles + 1` rising edges, with W0320 |
+
+## Measurements after an early end
+
+LoHuWiKa#273. With `--steady-stop` the run has no values after its end. A measurement that needs later
+times is undefined: its `.check` fails, exit code 3. The same with every `--record`.
+
+```text
+warning: .meas late: run ended at t=0.00701 s, before 0.09 s
+warning: .meas rise: targ not reached, run ended at t=0.00701 s
+```
+
+- **`find`, `i_step`:** `at` (for `i_step` plus `window`) must lie before the end.
+- **Windows:** `to` must lie before the end. Without `to` the window goes to the stop time of
+  `.tran`: give `to=`, or the value is undefined.
+- **`trig`/`targ`:** valid when both crossings come before the end.
+- **`.fft`:** E1030 when its window ends after the end of the run, exit code 1.
+- A run that does not settle, or settles only at its stop time, is complete.
 
 ## How it works
 

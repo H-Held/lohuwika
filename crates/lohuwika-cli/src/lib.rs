@@ -1366,6 +1366,10 @@ fn simulate(
     }
     simulation.settings.max_steps = max_steps;
     simulation.settings.pattern.clone_from(&written.steady);
+    if let Some(p) = &mut simulation.settings.pattern {
+        // Rows before the start time are not written (LoHuWiKa#273).
+        p.stop_from = simulation.start;
+    }
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }

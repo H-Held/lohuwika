@@ -7,7 +7,7 @@ use std::f64::consts::PI;
 
 use lohuwika_core::sim::circuit::SimResult;
 
-use super::{at_time, curve, Sig};
+use super::{at_time, curve, ended, missing, Sig};
 use crate::netlist::SourceLoc;
 
 /// Fewest samples of the run in the window.
@@ -215,10 +215,16 @@ impl Fft {
     /// ```
     ///
     /// # Errors
-    /// Code and text: `E1005` (`fund` outside the spectrum), `E1030` (too few samples), `E1031`
-    /// (no fundamental found).
+    /// Code and text: `E1005` (`fund` outside the spectrum), `E1030` (too few samples, or the run
+    /// ended early before the end of the window), `E1031` (no fundamental found).
     pub fn spectrum(&self, r: &SimResult) -> Result<Spectrum, (String, String)> {
-        spectrum(&curve(&self.sig.probe, r), &self.setup).map_err(|e| {
+        // After an early end the curve would hold its last value (LoHuWiKa#273).
+        let cut = ended(r).and_then(|end| missing(self.setup.to, end));
+        let spectrum = match cut {
+            Some(why) => Err(format!("E1030: {why}")),
+            None => spectrum(&curve(&self.sig.probe, r), &self.setup),
+        };
+        spectrum.map_err(|e| {
             let (code, why) = e.split_once(": ").unwrap_or(("", &e));
             (code.to_owned(), format!(".fft {}: {why}", self.sig.text))
         })
