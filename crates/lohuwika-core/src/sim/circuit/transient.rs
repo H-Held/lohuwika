@@ -10,8 +10,8 @@
 use super::delay::Past;
 use super::describe::format_g;
 use super::device::{
-    bjt_terminal, junction_charge, limited_exp, mos_id, pmos_id, BehaviourGrad, Device, Junction,
-    Kind, Term, BDF2_MAX_RATIO, GMIN, HUGE, NEWTON_STEP_LIMIT,
+    bjt_terminal, junction_charge, limited_exp, limited_exp_slope, mos_id, pmos_id, BehaviourGrad,
+    Device, Junction, Kind, Term, BDF2_MAX_RATIO, GMIN, HUGE, NEWTON_STEP_LIMIT,
 };
 use super::drive::{Driver, Schedule};
 use super::pin_current::Solved;
@@ -961,10 +961,8 @@ pub(super) fn diode_law(d: &Device, vd: f64) -> (f64, f64) {
             d.v * lohuwika_math::exp(ar.clamp(-50.0, 100.0)) / d.s,
         );
     }
-    (
-        d.v * (limited_exp(vd / d.p) - 1.0),
-        d.v * lohuwika_math::exp((vd / d.p).clamp(-50.0, 100.0)) / d.p,
-    )
+    let (e, slope) = limited_exp_slope(vd / d.p);
+    (d.v * (e - 1.0), d.v * slope / d.p)
 }
 
 /// Drain current of the MOSFET `d` at the voltages of drain, gate and source.

@@ -303,6 +303,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Limits of library parts: a limit of 0 has a tolerance for the leakage of the solver; a curve with
   `extrapolation = "error"` in a branch of `c ? a : b` counts only while the branch is used; `.dc` reports a
   curve used outside of its data with E1470 ([docs/api/ratings.md](docs/api/ratings.md), LoHuWiKa#260). (Z)
+- Currents of pins (`.probe i(x1.p)`) with many diodes behind the pin: 400 diodes with `cjo` take 1.3 s instead of
+  4.2 s, same results (LoHuWiKa#263). (Z)
 - Co-simulation: an endpoint with `checkpoint` that answers a late UART byte keeps the right byte, and a
   short answer time no longer gives thousands of windows. Without `checkpoint` the notice
   `UART byte sent before an output event changed its frame` also comes when the frame is bad or gone at
