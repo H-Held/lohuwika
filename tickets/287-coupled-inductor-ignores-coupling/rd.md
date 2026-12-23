@@ -1,10 +1,10 @@
 # 287 - Bug: `generic_inductor_coupled` ignores `coupling` in a netlist
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/287-coupled-inductor-ignores-coupling
 - Merge into: dev
