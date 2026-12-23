@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika run --steady <signal> --period-cache` replays the cycles of a settled circuit and simulates only a share of
+  them as a check; `--cache-q`, `--cache-guard`. Approximate within the tolerances of `--steady`; the first line of the
+  CSV is then a comment. `--progress=json`: `patterns.cache` with the counters and the new field `skipped_periods`. New
+  errors E0370, E0371, E0372, warnings W0370, W0371, W0372. New in the crates: module `period_cache`,
+  `Settings::period_cache`, `SimResult::period_cache`, `Step::cache`
+  ([docs/api/period-cache.md](docs/api/period-cache.md), LoHuWiKa#031). (Y)
 - `lohuwika fit <netlist>`: finds parameters of library parts with which the simulation matches a measurement file
   (`--library`, `--measurement`, `--param`, `--target`, `--weight`, `--max-iter`, `--output`, `--write-params`). JSON
   report with standard errors and the quality of every target; parameters that the data do not give are named with the

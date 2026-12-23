@@ -53,6 +53,7 @@ use crate::dual::{make_variables, Dual, Scalar};
 use crate::error::{invalid, Result};
 use crate::ext::LongDouble;
 use crate::pattern::PatternReport;
+use crate::period_cache::PeriodCacheReport;
 use device::{is_ground, valid_charge, Device, Junction, Kind, Term};
 use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut};
@@ -182,6 +183,8 @@ pub struct SimResult {
     pub notices: Vec<String>,
     /// Recurring pattern, when [`Settings::pattern`] asked for it (LoHuWiKa#018).
     pub pattern: Option<Box<PatternReport>>,
+    /// What the period cache did, when [`Settings::period_cache`] asked for it (LoHuWiKa#031).
+    pub period_cache: Option<Box<PeriodCacheReport>>,
     /// Periodic solution the run started in, with [`Settings::shoot`] (LoHuWiKa#030).
     pub shoot: Option<Box<ShootResult>>,
     /// True when [`Settings::operating_point`] found a DC solution.
