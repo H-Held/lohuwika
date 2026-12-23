@@ -1,10 +1,10 @@
 # 296 - Bug: `explain` does not know the codes E0260 to E0273
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/296-explain-of-stimulus-codes
 - Merge into: dev

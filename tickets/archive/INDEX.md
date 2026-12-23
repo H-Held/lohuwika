@@ -246,3 +246,4 @@
 | 294 | Bug: library files accept `nan`, `inf` and `1e999` as values | done | 2026-12-23 | dev | [SUMMARY](294-library-values-nan-inf/SUMMARY.md) |
 | 295 | Bug: `lohuwika-libcheck` accepts braces in `expr`, the engine does not | done | 2026-12-23 | dev | [SUMMARY](295-library-expression-with-braces/SUMMARY.md) |
 | 297 | Bug: SPI power monitor ends the run with E1470 because of the bus capacitance | done | 2026-12-23 | dev | [SUMMARY](297-spi-monitor-limit-bus-capacitance/SUMMARY.md) |
+| 296 | Bug: `explain` does not know the codes E0260 to E0273 | done | 2026-12-23 | dev | [SUMMARY](296-explain-of-stimulus-codes/SUMMARY.md) |
