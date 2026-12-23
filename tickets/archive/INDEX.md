@@ -243,3 +243,4 @@
 | 101 | Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop | done | 2026-12-23 | dev | [SUMMARY](101-decoupling-reference-layout/SUMMARY.md) |
 | 238 | INA228 part: I²C slave, ALERT pin, example | done | 2026-12-23 | dev | [SUMMARY](238-ina228-i2c-alert/SUMMARY.md) |
 | 293 | Bug: `lohuwika-libcheck merge` writes outside of `-o` and replaces files | done | 2026-12-23 | dev | [SUMMARY](293-libcheck-merge-writes-outside/SUMMARY.md) |
+| 294 | Bug: library files accept `nan`, `inf` and `1e999` as values | done | 2026-12-23 | dev | [SUMMARY](294-library-values-nan-inf/SUMMARY.md) |
