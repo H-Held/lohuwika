@@ -77,7 +77,7 @@ counts.
 | 252 | [Bug: Newton fails in a mains rectifier with an inductor and default diodes](252-newton-fail-mains-rectifier/rd.md) | ready | expert | - | dev | none |
 | 262 | [`.dc` with a parameter: bound of a `.check` and equal names](262-dc-sweep-check-bounds/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 263 | [Currents of pins are slow with many diodes](263-pin-current-speed/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 264 | [Cleanup after 018, 033, 041, 072, 078, 098, 105, 112, 156, 197, 198, 230, 255, 256, 257, 258, 259, 260, 261](264-cleanup/rd.md) | ready | medium | - | dev | none |
+| 264 | [Cleanup after 018, 033, 041, 072, 078, 098, 105, 112, 156, 197, 198, 230, 255, 256, 257, 258, 259, 260, 261](264-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
