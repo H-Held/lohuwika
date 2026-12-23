@@ -12,7 +12,7 @@ use crate::copper::Graph;
 use crate::geom;
 use crate::info::natural_cmp;
 use crate::json::J;
-use crate::loops::{self, Place};
+use crate::loops::{self, address, Place};
 use crate::{Direction, LayoutError, ToolOutput};
 
 /// Entries in `worst`.
@@ -50,10 +50,6 @@ pub fn direction(key: &str) -> Direction {
 fn is_ground(net: &str) -> bool {
     let name = net.rsplit('/').next().unwrap_or(net).to_ascii_uppercase();
     name.contains("GND") || name.contains("VSS") || name == "0"
-}
-
-fn address((f, p): Place<'_>) -> String {
-    format!("{}.{}", f.reference, p.number)
 }
 
 /// Pad of `ic` on the net of `pad` with the shortest distance; `pin`: only pads with this address.

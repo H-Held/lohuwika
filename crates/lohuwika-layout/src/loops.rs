@@ -205,6 +205,11 @@ pub fn inductance(area: f64, width: f64) -> Option<f64> {
 
 pub(crate) type Place<'a> = (&'a Footprint, &'a Pad);
 
+/// `U1.7`: how the config names a pad.
+pub(crate) fn address((f, p): Place<'_>) -> String {
+    format!("{}.{}", f.reference, p.number)
+}
+
 /// Way along the copper. `Err`: the two pads that are not connected.
 pub(crate) fn routed<'a>(
     board: &'a Board,
@@ -293,7 +298,7 @@ pub(crate) fn both_sides(pads: &[(&str, Place<'_>)]) -> bool {
     side("F.Cu", "B.Cu") && side("B.Cu", "F.Cu")
 }
 
-/// Largest slope of `signal` in the CSV of `lohuwika run`, A/ns.
+/// The CSV of `lohuwika run`.
 struct Simulation {
     file: String,
     names: Vec<String>,
@@ -330,6 +335,7 @@ impl Simulation {
         Ok(Self { file, names, rows })
     }
 
+    /// Largest slope of `signal`, A/ns.
     fn slope(&self, signal: &str) -> Result<f64, LayoutError> {
         let same = |n: &String| n.eq_ignore_ascii_case(signal);
         let Some(k) = self.names.iter().position(same) else {

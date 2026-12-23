@@ -478,6 +478,11 @@ pub fn load(explicit: Option<&Path>, board: &Path) -> Result<Config, LayoutError
     parse(path, &bytes)
 }
 
+/// `s` as a TOML string.
+pub(crate) fn quoted(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
 /// Add `[[decoupling]]` entries at the end of the config file, or of a new one next to the board
 /// (`--save-config`, LoHuWiKa#034). Returns the config as it is read again. Nothing is written
 /// when the result would not be a valid config.
@@ -505,7 +510,6 @@ pub fn append_decoupling(
     } else {
         "\n"
     };
-    let quoted = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
     let mut text = String::new();
     if !bytes.is_empty() && !bytes.ends_with(b"\n") {
         text += end;
