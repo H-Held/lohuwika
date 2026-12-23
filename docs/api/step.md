@@ -67,6 +67,16 @@ Not with `.step`: `--cosim`, `--power`, `--reuse`, `--cache`, `--digits`, `--op-
 `--report`, `--thin` (exit 2, `lohuwika: error: <option> cannot be used with
 .step`). A project file with `cache = true` is ignored for steps.
 
+`--record on-fail` keeps only the rows of steps with a failed check
+([table-file.md](table-file.md#only-failed-runs)).
+
+### Import and plan
+
+Steps that change only values of R, C and L share one import per job and one plan of the solver
+(LoHuWiKa#198). A step that changes anything else, for example a model, a source or the number of
+elements, is imported again; the plan is made again when the equations have another form or another
+pivot order. The output does not depend on it.
+
 ### RAM budget
 
 LoHuWiKa#199. A step starts only when the budget of `--max-ram`

@@ -82,14 +82,6 @@ fn shortest_tree(points: &[Pt]) -> Vec<(usize, usize)> {
     out
 }
 
-/// Nearest point to `p` on the segment `a`-`b`.
-fn foot(p: Pt, a: Pt, b: Pt) -> Pt {
-    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-    let t = ((p.0 - a.0) * dx + (p.1 - a.1) * dy) / (dx * dx + dy * dy);
-    let t = t.clamp(0.0, 1.0);
-    (a.0 + t * dx, a.1 + t * dy)
-}
-
 /// Distance of two segments and the point between the nearest places; 0 and the crossing point
 /// when they cross.
 fn between(s: &Stick, t: &Stick) -> (f64, Pt) {
@@ -103,10 +95,10 @@ fn between(s: &Stick, t: &Stick) -> (f64, Pt) {
     }
     // Not crossing: one of the ends is nearest.
     [
-        (s.a, foot(s.a, t.a, t.b)),
-        (s.b, foot(s.b, t.a, t.b)),
-        (t.a, foot(t.a, s.a, s.b)),
-        (t.b, foot(t.b, s.a, s.b)),
+        (s.a, geom::foot(s.a, t.a, t.b)),
+        (s.b, geom::foot(s.b, t.a, t.b)),
+        (t.a, geom::foot(t.a, s.a, s.b)),
+        (t.b, geom::foot(t.b, s.a, s.b)),
     ]
     .map(|(p, q)| (geom::dist(p, q), ((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0)))
     .into_iter()

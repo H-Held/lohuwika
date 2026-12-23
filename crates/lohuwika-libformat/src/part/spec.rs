@@ -52,6 +52,9 @@ pub const DRIVERS: &[&str] = &["push_pull", "open_drain", "tristate"];
 /// Parameter types.
 pub const PARAM_TYPES: &[&str] = &["real", "integer", "boolean", "string", "enum"];
 
+/// Built-in models with registers (LoHuWiKa#098).
+pub const REGISTER_MODELS: &[&str] = &["power_monitor_20bit"];
+
 /// Model kinds.
 pub const MODEL_KINDS: &[&str] = &[
     "primitive",

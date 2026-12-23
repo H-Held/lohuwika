@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_test_load"
+name = "Load for the tests"
+version = "0.1.0"
+category = "test/load"
+description = "One branch per feature, every quantity and mode without a state machine."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Test fixture"
+
+[[pins]]
+name = "p"
+role = "analog"
+
+[[pins]]
+name = "n"
+role = "analog"
+
+[[parameters]]
+name = "i_load"
+type = "real"
+unit = "A"
+default = "20 mA"
+
+[[parameters]]
+name = "r_load"
+type = "real"
+unit = "Ohm"
+default = "1 kOhm"
+
+[[parameters]]
+name = "p_load"
+type = "real"
+unit = "W"
+default = "1 W"
+
+[[features]]
+name = "amps"
+description = "Branch of amps"
+default = false
+
+[[features]]
+name = "ohms"
+description = "Branch of ohms"
+default = false
+
+[[features]]
+name = "watts"
+description = "Branch of watts"
+default = false
+
+[[features]]
+name = "low_watts"
+description = "Branch of low_watts"
+default = false
+
+[[features]]
+name = "table"
+description = "Branch of table"
+default = false
+
+[[features]]
+name = "strict"
+description = "Branch of strict"
+default = false
+
+[[features]]
+name = "smooth"
+description = "Branch of smooth"
+default = false
+
+[[features]]
+name = "own_current"
+description = "Branch of own_current"
+default = false
+
+[[curves]]
+name = "iv"
+file = "data/generic_test_load.csv"
+x = "voltage"
+y = "current"
+x_unit = "V"
+y_unit = "A"
+interpolation = "linear"
+extrapolation = "clamp"
+
+[[curves]]
+name = "iv_strict"
+file = "data/generic_test_load.csv"
+x = "voltage"
+y = "current"
+x_unit = "V"
+y_unit = "A"
+interpolation = "linear"
+extrapolation = "error"
+
+[[curves]]
+name = "iv_smooth"
+file = "data/generic_test_load.csv"
+x = "voltage"
+y = "current"
+x_unit = "V"
+y_unit = "A"
+interpolation = "cubic"
+extrapolation = "linear"
+
+[[curves]]
+name = "iv_step"
+file = "data/generic_test_load.csv"
+x = "voltage"
+y = "current"
+x_unit = "V"
+y_unit = "A"
+interpolation = "step"
+extrapolation = "zero"
+
+[model]
+kind = "load"
+
+[[model.branches]]
+name = "fixed_amps"
+nodes = ["p", "n"]
+mode = "fixed"
+value = "{i_load}"
+feature = "amps"
+
+[[model.branches]]
+name = "fixed_ohms"
+nodes = ["p", "n"]
+quantity = "resistance"
+mode = "fixed"
+value = "{r_load}"
+feature = "ohms"
+
+[[model.branches]]
+name = "fixed_watts"
+nodes = ["p", "n"]
+quantity = "power"
+mode = "fixed"
+value = "{p_load}"
+feature = "watts"
+
+[[model.branches]]
+name = "formula_watts"
+nodes = ["p", "n"]
+quantity = "power"
+mode = "formula"
+expr = "p_load / 2 + p_load / 2"
+v_min = "0.5 V"
+feature = "low_watts"
+
+[[model.branches]]
+name = "from_curve"
+nodes = ["p", "n"]
+mode = "curve"
+curve = "iv"
+input = "V(p, n)"
+feature = "table"
+
+[[model.branches]]
+name = "from_strict"
+nodes = ["p", "n"]
+mode = "curve"
+curve = "iv_strict"
+input = "V(p, n)"
+feature = "strict"
+
+[[model.branches]]
+name = "from_two"
+nodes = ["p", "n"]
+mode = "formula"
+expr = "iv_smooth(V(p, n)) + iv_step(time * 1k)"
+feature = "smooth"
+
+[[model.branches]]
+name = "follower"
+nodes = ["p", "n"]
+mode = "formula"
+expr = "2 * I(fixed_ohms)"
+feature = "own_current"
+
+[[tests]]
+name = "strict_inside"
+analysis = "op"
+features = { strict = true }
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["p", "n"]
+source = "voltage"
+waveform = "dc"
+value = "2 V"
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(p)"
+value = "25 mA"
+rel_tol = 1e-6

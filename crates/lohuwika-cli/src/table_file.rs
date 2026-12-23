@@ -51,8 +51,8 @@ const THIN_WINDOW: usize = 1000;
 /// Absolute part of the `--thin` tolerance, in V or A.
 const THIN_FLOOR: f64 = 1e-6;
 
-/// Values that `convert` holds at once, 64 MiB.
-const PART_VALUES: usize = 1 << 23;
+/// Unpacked values that a CSV output holds at once, 8 MiB (LoHuWiKa#197).
+const PART_VALUES: usize = 1 << 20;
 
 /// File format of `run -o`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

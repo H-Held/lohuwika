@@ -21,6 +21,8 @@ standard output. It reads version 2 (below) and version 1 (`LHWKTAB1`, LoHuWiKa 
 | `--thin <e>` | Drops rows that a straight line between the kept neighbours gives back within `e` x largest magnitude of the column + 1e-6. Peaks and edges stay. Off by default; stderr notice `--thin kept K of N rows`. |
 
 | `--record checks` | Only time and the signals of the `.meas` lines (LoHuWiKa#195). The current of a resistor counts as its two node voltages. Wins over `.save`, not with `--save`. |
+| `--record on-fail` | With `.step`, `--mc`, `--wc`: only the rows of runs with a failed `.check` ([below](#only-failed-runs)). |
+| `--record pre-post=<x>,<y>` | Of these runs only `x` rows before and `y` rows after the row where the check fails. Not with `--window`. |
 | `--window <t1>,<t2>` | Only rows with `t1 <= time <= t2`, for example `--window 1m,2m`. Measurements and ratings still see the whole run. |
 
 `--save`, `--thin`, `--record checks` and `--window` work for CSV as well. Unknown signal: exit 1,
@@ -36,10 +38,33 @@ for `--reuse`.
 |---|---|
 | E1071 | `lohuwika: error E1071: --record checks needs a .meas` |
 | E1072 | `lohuwika: error E1072: --window needs t1 < t2 inside the .tran time` |
+| E1075 | `lohuwika: error E1075: --record on-fail needs a .check` (also with `pre-post`) |
+| E1076 | `lohuwika: error E1076: pre-post needs x + y > 0` |
 
 - **E1071 explained:** without a measurement no signal is chosen. Use `--save`.
 - **E1072 explained:** from 0 to the `tstop` of `.tran`. With `.step`, `--mc` and `--wc` the first
   run counts.
+
+- **E1075 explained:** without a `.check` no run can fail. Add one, or use `--record all`.
+- **E1076 explained:** `pre-post=0,0` leaves no row around the failure. Use for example `pre-post=100,100`.
+
+## Only failed runs
+
+LoHuWiKa#197. `--record on-fail` with `.step`, `--mc` or `--wc`. Passing runs count in the table and the
+statistics but have no rows: when no run fails, the file has only the column names; with `-o <dir>/` a
+passing run has no file, an old one is removed. A run that ends with an error has its error line as
+always. Exceeded ratings alone are no failed check.
+
+- A run keeps its rows until its end, at most 4 MiB. When a longer run has a failed check, it runs a
+  second time with the same values: `notice: a check failed: the run is repeated to record all its
+  rows`. More than 4 MiB of its rows wait in the temporary file.
+- `pre-post`: the row of the failure and those around it, at most `x + y + 1`. The first check that
+  fails counts, at the first row at which that is certain: `max`, `min`, `pp` and `i_peak` when the
+  value leaves the limit, the others when their value is known or their window is over. `duty`, spectra,
+  a value that stays undefined and a window up to `tstop`: the last row. No run is repeated.
+- Runs with `duty`, spectra or parts with `[power]` hold all rows in RAM until their end.
+- Without `.step`, `--mc`, `--wc`: `on-fail` writes the whole run, `pre-post` is refused (exit 2,
+  `lohuwika: error: --record pre-post needs --mc, --wc or .step`).
 
 ## Many runs in one file
 

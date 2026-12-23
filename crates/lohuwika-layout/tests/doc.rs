@@ -120,3 +120,62 @@ fn doc_covers_the_field_tool_and_its_codes() {
         assert!(doc.contains(&need), "missing in layout.md: {need}");
     }
 }
+
+const KELVIN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/layout/kelvin.md");
+
+/// What is missing in `docs/layout/kelvin.md`: error codes, finding kinds, targets of links.
+fn missing_kelvin(doc: &str) -> Vec<String> {
+    let source = fs::read_to_string(format!("{SRC}/kelvin.rs")).expect("source");
+    let kinds = source.split('"').filter(|s| {
+        s.starts_with("kelvin_") && s.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+    });
+    let kinds: std::collections::BTreeSet<&str> = kinds.collect();
+    let mut out: Vec<String> = kinds
+        .into_iter()
+        .map(|k| format!("`{k}`"))
+        .chain(["E0740", "E0741"].map(str::to_owned))
+        .filter(|n| !doc.contains(n.as_str()))
+        .collect();
+    let folder = std::path::Path::new(KELVIN).parent().expect("folder");
+    for link in doc.split("](").skip(1).filter_map(|l| l.split(')').next()) {
+        let (file, anchor) = link.split_once('#').unwrap_or((link, ""));
+        let text = fs::read_to_string(folder.join(file)).unwrap_or_default();
+        // As GitHub: lower case, spaces to `-`, only letters, digits, `-` and `_`.
+        let heading = |l: &str| -> String {
+            let l = l
+                .trim_start_matches('#')
+                .trim()
+                .to_lowercase()
+                .replace(' ', "-");
+            l.chars()
+                .filter(|c| c.is_alphanumeric() || "-_".contains(*c))
+                .collect()
+        };
+        let found = text
+            .lines()
+            .any(|l| l.starts_with('#') && heading(l) == anchor);
+        if text.is_empty() || !(anchor.is_empty() || found) {
+            out.push(link.to_owned());
+        }
+    }
+    out
+}
+
+/// LoHuWiKa#085 C21, C26.
+#[test]
+fn kelvin_doc_explains_every_finding_and_code() {
+    let doc = fs::read_to_string(KELVIN).expect("docs/layout/kelvin.md");
+    assert_eq!(missing_kelvin(&doc), Vec::<String>::new());
+    assert!(doc.contains("youtube.com/watch?v=RnZk9kaUJ9w"));
+    assert_eq!(missing_kelvin(&doc.replace("E0741", "")), ["E0741"]);
+    let broken = doc
+        .replace("`kelvin_no_tap`", "")
+        .replace("layout.md#tool", "layout.md#tol");
+    assert_eq!(
+        missing_kelvin(&broken),
+        [
+            "`kelvin_no_tap`",
+            "../api/layout.md#tol-kelvin-sense-connection-of-shunts-lohuwika085"
+        ]
+    );
+}

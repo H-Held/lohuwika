@@ -4,7 +4,9 @@
 //! subexpression registers and time breakpoints.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
+use super::curve::CurveTable;
 use super::eval::evaluate;
 use super::func::find_func;
 use super::tree::{fold, op_of, ExprError, ExprKind, ExprNode, ExprPtr};
@@ -105,6 +107,8 @@ pub enum OpCode {
     Uramp,
     /// `x lo hi -> clamp(x, lo, hi)`.
     Limit,
+    /// `curves[arg]` at `x`.
+    Curve,
 }
 
 /// One tape instruction.
@@ -143,6 +147,8 @@ pub struct Tape {
     pub code: Vec<Instr>,
     /// Constant pool.
     pub constants: Vec<f64>,
+    /// Curves of part files.
+    pub curves: Vec<Arc<CurveTable>>,
     /// Controls in order of first appearance (unique).
     pub controls: Vec<ControlRef>,
     /// Sorted, unique times where the expression changes behaviour (`c` of `u(time-c)`,
@@ -327,6 +333,7 @@ fn label(n: &ExprNode) -> String {
         ExprKind::Binary(op) => format!("B{op}"),
         ExprKind::Ternary => "?".to_owned(),
         ExprKind::Call(name) => format!("C{name}"),
+        ExprKind::Curve(c) => format!("K{}", c.name()),
     }
 }
 
@@ -550,6 +557,23 @@ impl Compiler {
                 for a in e.args.iter().rev() {
                     tasks.push(Task::Emit(a));
                 }
+                Ok(())
+            }
+            ExprKind::Curve(c) => {
+                // The curve bends or jumps at its points.
+                if let Some((a, b)) = affine_time(&e.args[0]).filter(|(a, _)| *a != 0.0) {
+                    let times = c.x().iter().map(|x| (x - b) / a);
+                    self.t.breakpoints.extend(times);
+                }
+                let arg = self.t.curves.len() as u32;
+                self.t.curves.push(Arc::clone(c));
+                tasks.push(Task::Store(e));
+                tasks.push(Task::Push {
+                    op: OpCode::Curve,
+                    arg,
+                    delta: 0,
+                });
+                tasks.push(Task::Emit(&e.args[0]));
                 Ok(())
             }
             ExprKind::Call(name) => {

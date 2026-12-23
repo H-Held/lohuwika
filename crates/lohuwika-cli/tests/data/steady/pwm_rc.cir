@@ -1,0 +1,6 @@
+PWM 20 kHz, 30 %, through an RC low-pass (LoHuWiKa#018)
+VP pwm 0 PULSE(0 3.3 0 100n 100n 14.9u 50u)
+R1 pwm out 1k
+C1 out 0 220n
+.tran 500n 5m 0 500n UIC
+.end

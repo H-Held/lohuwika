@@ -19,6 +19,7 @@ mod partset;
 mod pins;
 mod power;
 mod ratings;
+mod registers;
 mod resolve;
 pub(crate) mod spec;
 mod state;
