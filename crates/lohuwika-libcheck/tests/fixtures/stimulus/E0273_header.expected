@@ -1,0 +1,5 @@
+stimulus: pwl file=data/header.csv
+code: E0273
+message: measurement 'data/header.csv': header 'time' is not name[unit]
+file: data/header.csv
+line: 1

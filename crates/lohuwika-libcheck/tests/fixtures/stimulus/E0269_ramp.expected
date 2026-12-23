@@ -1,0 +1,5 @@
+stimulus: ramp 0 10 3m 1m
+code: E0269
+message: ramp: t_end <= t_start
+file: part.toml
+line: 48
