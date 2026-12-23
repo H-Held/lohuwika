@@ -1,11 +1,12 @@
-# 156 - Progress
-
-- State: done, waits for the full run and the merge
+# 156 - Summary
 
 - Result: an endpoint with `checkpoint` keeps one right byte per UART frame, also when it answers at
   once. The answer time does not change the number of windows. Without `checkpoint` the notice for a
   changed frame also comes when the frame is bad or gone at the end.
+- Merged into: dev
 - Version impact: Z
+- Last complete progress: `tickets/156-cosim-late-uart-byte-answered/PROGRESS.md` on the ticket branch,
+  the commit before the archive commit
 
 ## Decisions
 
@@ -23,6 +24,7 @@
 | 4 new tests `t156_*` before the fix | 0 passed; 4 failed |
 | `cargo test --release -p lohuwika-cli --test cosim` after it, with `t154_*` and `c17` | 69 passed; 0 failed; 2 ignored |
 | `cargo test --release -p lohuwika-cosim` | 24 passed; 0 failed |
+| full local run after the merge of `dev`, without 4 browser tests (no Chromium here, CI runs them) | 2430 passed 0 failed 16 ignored (batch of 156 197 198 230) |
 
 C1, C2: `t156_c1_c2_answer_to_a_late_byte`. C3: `t156_c3_byte_of_a_bad_frame`. C4:
 `t156_c4_byte_of_a_frame_that_is_gone`. C5: `t154_*`, `c17`.
