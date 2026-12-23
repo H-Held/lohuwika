@@ -176,8 +176,8 @@ pub(crate) struct Expander<'a> {
     pub errors: Vec<PartError>,
     /// Pins of all instances so far.
     pub pins: Pins,
-    /// Curves of the instance at hand with `extrapolation = "error"`, and their arguments.
-    ranges: Vec<(Arc<CurveTable>, ExprPtr)>,
+    /// Curves of the instance at hand with `extrapolation = "error"`.
+    ranges: Vec<StrictCurve>,
 }
 
 impl<'a> Expander<'a> {
@@ -415,8 +415,8 @@ impl<'a> Expander<'a> {
         for l in &def.limits {
             self.limit(call, l, &scope);
         }
-        for (curve, input) in std::mem::replace(&mut self.ranges, around) {
-            self.range(call, &curve, input);
+        for strict in std::mem::replace(&mut self.ranges, around) {
+            self.range(call, strict);
         }
     }
 
@@ -502,7 +502,8 @@ impl<'a> Expander<'a> {
     }
 
     /// Limit for the argument of a curve with `extrapolation = "error"`.
-    fn range(&mut self, call: &Call<'_>, curve: &CurveTable, input: ExprPtr) {
+    fn range(&mut self, call: &Call<'_>, strict: StrictCurve) {
+        let StrictCurve { curve, input, when } = strict;
         let Some((min, max)) = curve.required_range() else {
             return;
         };
@@ -510,7 +511,8 @@ impl<'a> Expander<'a> {
         let known = |l: &LimitPlan| {
             l.instance == call.path && l.def.name == name && l.value.as_ref() == input.as_ref()
         };
-        if self.plan.limits.iter().any(known) {
+        if let Some(l) = self.plan.limits.iter_mut().find(|l| known(l)) {
+            l.when = either(l.when.take(), when);
             return;
         }
         self.plan.limits.push(LimitPlan {
@@ -529,7 +531,7 @@ impl<'a> Expander<'a> {
                 pos: call.def.pos,
             },
             value: input,
-            when: None,
+            when,
             min: Some(min),
             max: Some(max),
             min_time: 0.0,
@@ -678,26 +680,13 @@ impl<'a> Expander<'a> {
     ) -> Option<ExprPtr> {
         match expr::parse(text, scope) {
             Ok(e) => {
-                self.find_ranges(&e);
+                self.ranges.extend(strict_curves(&e));
                 Some(e)
             }
             Err(e) => {
                 self.error("E0209", place, format!("{what}: {e}"));
                 None
             }
-        }
-    }
-
-    /// Note the curves of `e` that must stay inside of their points.
-    fn find_ranges(&mut self, e: &ExprPtr) {
-        let mut todo = vec![e];
-        while let Some(e) = todo.pop() {
-            if let ExprKind::Curve(c) = &e.kind {
-                if c.required_range().is_some() {
-                    self.ranges.push((Arc::clone(c), e.args[0].clone()));
-                }
-            }
-            todo.extend(&e.args);
         }
     }
 
@@ -1007,6 +996,68 @@ impl<'a> Expander<'a> {
             place,
         });
     }
+}
+
+/// Curve with `extrapolation = "error"` in an expression.
+struct StrictCurve {
+    curve: Arc<CurveTable>,
+    input: ExprPtr,
+    /// The curve is read only while this is not 0; `None`: always (LoHuWiKa#260).
+    when: Option<ExprPtr>,
+}
+
+/// One of two conditions holds; `None`: always.
+fn either(a: Option<ExprPtr>, b: Option<ExprPtr>) -> Option<ExprPtr> {
+    let (a, b) = (a?, b?);
+    Some(if a == b { a } else { bin("||", a, b) })
+}
+
+/// The curves of `e` that must stay inside of their points. A branch of `c ? a : b` that is
+/// not used does not count.
+fn strict_curves(e: &ExprPtr) -> Vec<StrictCurve> {
+    // Every node once, parents before their arguments: a node may have several parents.
+    let mut order = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut todo = vec![(e, false)];
+    while let Some((e, done)) = todo.pop() {
+        if done {
+            order.push(e);
+        } else if seen.insert(Arc::as_ptr(e)) {
+            todo.push((e, true));
+            todo.extend(e.args.iter().map(|a| (a, false)));
+        }
+    }
+    let mut found = Vec::new();
+    let mut used: BTreeMap<_, Option<ExprPtr>> = BTreeMap::from([(Arc::as_ptr(e), None)]);
+    for e in order.into_iter().rev() {
+        let when = used.remove(&Arc::as_ptr(e)).flatten();
+        if let ExprKind::Curve(curve) = &e.kind {
+            if curve.required_range().is_some() {
+                found.push(StrictCurve {
+                    curve: Arc::clone(curve),
+                    input: e.args[0].clone(),
+                    when: when.clone(),
+                });
+            }
+        }
+        for (k, a) in e.args.iter().enumerate() {
+            let branch = match (&e.kind, k) {
+                (ExprKind::Ternary, 1) => Some(e.args[0].clone()),
+                (ExprKind::Ternary, 2) => Some(bin("==", e.args[0].clone(), number(0.0))),
+                _ => None,
+            };
+            let own = match (when.clone(), branch) {
+                (Some(w), Some(b)) => Some(bin("&&", w, b)),
+                (w, b) => w.or(b),
+            };
+            let own = match used.remove(&Arc::as_ptr(a)) {
+                Some(before) => either(before, own),
+                None => own,
+            };
+            used.insert(Arc::as_ptr(a), own);
+        }
+    }
+    found
 }
 
 /// Start of the name of a limit that a curve with `extrapolation = "error"` sets.

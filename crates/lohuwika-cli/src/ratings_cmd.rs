@@ -79,13 +79,39 @@ impl Ratings {
 
     /// One line per violated limit: `error E1470: ...`, with `warn` `warning W1470: ...`.
     pub(crate) fn limit_lines(self, list: &[LimitViolation], err: &mut dyn Write) {
-        let head = if self == Self::Warn {
+        for v in list {
+            let _ = writeln!(err, "{}: {}", self.limit_head(), limit_text(v));
+        }
+    }
+
+    fn limit_head(self) -> &'static str {
+        if self == Self::Warn {
             "warning W1470"
         } else {
             "error E1470"
-        };
-        for v in list {
-            let _ = writeln!(err, "{head}: {}", limit_text(v));
+        }
+    }
+
+    /// Curves used outside of their data in a `.dc` sweep (LoHuWiKa#260), each with the point
+    /// where it left the data first. As [`conclude`](Self::conclude).
+    pub(crate) fn conclude_sweep(
+        self,
+        found: &[(LimitViolation, String)],
+        code: i32,
+        errors: &mut Vec<(String, String)>,
+        err: &mut dyn Write,
+    ) -> i32 {
+        let texts = found.iter().map(|(v, place)| limit_text_at(v, place));
+        for text in texts {
+            let _ = writeln!(err, "{}: {text}", self.limit_head());
+            if self != Self::Warn {
+                errors.push((LIMIT.to_owned(), text));
+            }
+        }
+        if self == Self::Warn {
+            code
+        } else {
+            limits_code(found.len(), code)
         }
     }
 
@@ -134,6 +160,13 @@ fn limits_code(count: usize, code: i32) -> i32 {
 
 /// `x1 (generic_x): damage: v_max: 10 V above max 5 V, first at 0.0005 s: <message>`.
 pub(crate) fn limit_text(v: &LimitViolation) -> String {
+    let mut first = String::new();
+    push_g(&mut first, v.first, 6);
+    limit_text_at(v, &format!("{first} s"))
+}
+
+/// As [`limit_text`] with another `place` of the first violation.
+fn limit_text_at(v: &LimitViolation, place: &str) -> String {
     let show = |x: f64, digits| {
         let mut s = String::new();
         push_g(&mut s, x, digits);
@@ -149,14 +182,13 @@ pub(crate) fn limit_text(v: &LimitViolation) -> String {
         ("above", "max")
     };
     let mut text = format!(
-        "{} ({}): {}: {}: {} {unit} {side} {bound} {} {unit}, first at {} s",
+        "{} ({}): {}: {}: {} {unit} {side} {bound} {} {unit}, first at {place}",
         v.instance,
         v.part,
         v.effect,
         v.name,
         show(v.worst, digits),
         show(v.limit, digits),
-        show(v.first, 6),
         unit = v.unit,
     );
     if let Some(m) = &v.message {
