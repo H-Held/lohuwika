@@ -7,7 +7,7 @@ counts.
 |---|---|---|---|---|---|---|
 | 013 | [Fit unknown part parameters to measurements (`lohuwika fit`)](013-parameter-fit/rd.md) | ready | expert | - | dev | 012 |
 | 014 | [DC motor and common motor rules](014-motors-dc-ac-stepper/rd.md) | in-progress | hard | dennisclaude1 | dev | 011, 012 |
-| 015 | [Relay and push button with contact bounce](015-servo-relay-lamp-controls/rd.md) | ready | hard | - | dev | 229, 012 |
+| 015 | [Relay and push button with contact bounce](015-servo-relay-lamp-controls/rd.md) | in-progress | hard | dennisclaude1 | dev | 229, 012 |
 | 016 | [Batteries: Li-ion, LiFePO4, lead acid, NiMH, alkaline](016-sources-lab-battery-solar-wind/rd.md) | ready | hard | - | dev | 229, 012 |
 | 017 | [Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking](017-motor-generator-mode/rd.md) | blocked | expert | - | dev | 014, 016, 235 |
 | 021 | [lohuwika-mcp core: MCP server, KiCad connection, security, version check](021-kicad-mcp-core/rd.md) | ready | expert | - | dev | 020 (done) |

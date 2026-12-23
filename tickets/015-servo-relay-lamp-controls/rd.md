@@ -1,10 +1,10 @@
 # 015 - Relay and push button with contact bounce
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (state machines with 1 ns edges, seeded bounce)
 - Task: LIB-05
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/015-servo-relay-lamp-controls
 - Merge into: dev
