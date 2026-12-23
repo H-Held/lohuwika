@@ -614,10 +614,11 @@ mod tests {
             text(Some(1e-3)),
             "E1353: period 0.001 s is longer than the run of 0.00001 s"
         );
+        // TC-272-1: 1 / 30 MHz = 3.3333e-8 s, so 3.33e-8 s is refused itself; the text names 3.34e-8 s.
         for (period, shown) in [(1e-9, "0.000000001"), (0.1, "0.1")] {
             assert_eq!(
                 text(Some(period)),
-                format!("E1353: period {shown} s must be between 3.33e-8 s and 0.05 s")
+                format!("E1353: period {shown} s must be between 3.34e-8 s and 0.05 s")
             );
         }
         assert!(measure(&[], &Setup::default()).is_err());

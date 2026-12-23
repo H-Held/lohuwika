@@ -31,11 +31,8 @@ Decide the test change, then full test run and merge by the coordinator.
 
 ## Test changes
 
-Needed, not done: TC-272-1, `emi::tests::runs_and_periods_that_do_not_fit` (`crates/lohuwika-core/src/emi.rs`):
-`3.33e-8 s` becomes `3.34e-8 s` in the expected text.
-
-- Evidence: 1 / 30 MHz = 3.3333e-8 s, so 3.33e-8 s is refused by the same message that names it.
-- Still detects errors: with the old message the changed test fails.
+TC-272-1, `emi::tests::runs_and_periods_that_do_not_fit`: E1353 names `3.34e-8 s`. Evidence: 1 / 30 MHz = 3.3333e-8 s,
+so the old text named a refused value. With the old message the test fails. Recorded in docs/TEST_CHANGES.md.
 
 ## Open problems
 
