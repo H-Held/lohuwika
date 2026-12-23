@@ -438,6 +438,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Part libraries: `when_disabled = "short"` of an element with `part` and `nodes` as a table connects the two nodes when the
   feature is off. Before, the nodes stayed open without a message, and a part with 3 pins gave no error E0042
   ([library/SPEC.md](library/SPEC.md#8-features), LoHuWiKa#308). (Z)
+- `generic_servo_hobby` 0.1.1: an `angle_start` above `angle_range` stops the run with E1472, as the other pairs that do not fit
+  each other; before, the servo started outside of its range ([docs/parts/servo.md](docs/parts/servo.md), LoHuWiKa#310). (Z)
 - `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
   before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
   without a question. A part from outside of its library gets the place `<library>/external/<part id>/`
