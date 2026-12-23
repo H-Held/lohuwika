@@ -16,6 +16,7 @@ validator, generic parts, load models and guides.
 | [parts/noise/](parts/noise/) | Interference sources |
 | [parts/controls/](parts/controls/) | Lamp and potentiometer ([docs](../docs/parts/led-lamp-potentiometer.md)); Relay and push button ([docs](../docs/parts/relay-button.md)) |
 | [parts/sources/](parts/sources/) | Supplies and storage: laboratory supply ([docs](../docs/parts/lab-supply.md)); solar panel ([docs](../docs/parts/solar-panel.md)); battery packs ([docs](../docs/api/library.md#batteries)) |
+| [parts/actuators/](parts/actuators/) | Hobby servo ([docs](../docs/parts/servo.md)) |
 | [spice/interference.lib](spice/interference.lib) | Mains, odd mains loads, burst, surge, ESD, RF and Wi-Fi coupling as SPICE subcircuits ([docs](../docs/parts/interference.md), LoHuWiKa#104) |
 | [../crates/lohuwika-libcheck/](../crates/lohuwika-libcheck/) | Validator `lohuwika-libcheck` (Rust; format and validation in [../crates/lohuwika-libformat/](../crates/lohuwika-libformat/)) |
 | [tests/](tests/) | Positive (`valid/`), negative (`invalid/`) and merge tests of the validator |
@@ -77,6 +78,7 @@ yet (roadmap stage 2); reference tests are checked for structure only.
 | EMC | `generic_lisn_50uh`, `generic_lisn_5uh` |
 | Sensors | `generic_power_monitor_20bit`, `generic_power_monitor_20bit_spi` |
 | Loads | `generic_rgb_led_addressable`, `generic_temp_sensor_1wire`, `generic_fan_4pin`, `generic_motor_dc`, `generic_motor_bldc`, `generic_motor_stepper`, `generic_led_strip`, `generic_load_custom` |
+| Actuators | `generic_servo_hobby` |
 | Noise | `generic_noise_ripple`, `generic_noise_burst` |
 | Batteries | `generic_battery_li_nmc`, `generic_battery_li_lfp`, `generic_battery_lead_acid`, `generic_battery_nimh`, `generic_battery_primary_alkaline` |
 

@@ -128,7 +128,7 @@ need no task. V28c was replaced by V39.
 | LIB-02 | Loads, state machines and noise sources in the engine | 2 | done | LIB-01 | roadmap |
 | LIB-03 | Pin-pair limits and derating in the part format | 1 | in progress | - | V30a |
 | LIB-04 | Connector and cable part kinds | 1 | open | - | V38, V39 |
-| LIB-05 | Generic loads: lamp, pump, hub/PMSM/induction motors, solenoid, heater (lamp, LED and potentiometer done by 234; relay and push button done by 015; DC motor done by 014) | 2 | in progress | LIB-01, LIB-02 | catalogue plan |
+| LIB-05 | Generic loads: lamp, pump, hub/PMSM/induction motors, solenoid, heater (lamp, LED and potentiometer done by 234; relay and push button done by 015; DC motor done by 014; hobby servo done by 233) | 2 | in progress | LIB-01, LIB-02 | catalogue plan |
 | LIB-06 | Generic sources and storage: batteries by chemistry, supercapacitor, solar panel, wind turbine, hub generator, mains, lab supply (lab supply done by 235; solar panel done by 236; battery packs done by 016) | 2 | in progress | LIB-01, LIB-02 | catalogue plan |
 | LIB-07 | Interference sources: surge, ESD, fast transients; external magnetic field sources | 2 | open | LIB-02 (fields: INT-04) | catalogue plan |
 | LIB-08 | Stimulus modes for driving quantities and shipped profiles | 2 | done | LIB-01 | catalogue plan |

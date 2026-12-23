@@ -60,6 +60,7 @@ synthetic, in [profiles/](../profiles/): `day_irradiance` (W/m2, 24 h), `gusty_w
 | `generic_relay` (exists) | coil with pull-in and drop-out current, changeover contact, operate and release time | R, L, pull-in/drop-out voltage, times, contact resistance | bounce |
 | `generic_button_push` (exists) | contact with hysteresis, driven by the travel of the key | contact resistance, normally closed | bounce |
 | `generic_solenoid` | coil with plunger force, release time | R, L, pull-in/drop-out voltage | |
+| `generic_servo_hobby` (exists) | pulse width to angle, position loop with limited speed, stall, supply current | pulse range, angle range, speed, stall torque, currents | |
 | `generic_heater_resistive` | resistance with temperature coefficient and thermal mass | power, TCR | thermal |
 | `generic_load_custom` (exists) | fixed value, curve, formula or state machine | | |
 

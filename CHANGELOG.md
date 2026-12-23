@@ -30,6 +30,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `--sim`. Config `[[sensitive]]`, `[[inductor]]`, `[stray]`, new errors E1380, E1381. New in the crate:
   module `stray`, `Options::victims`, `config::StrayInductor`, `config::StrayRules`
   ([docs/api/layout.md](docs/api/layout.md#tool-stray-stray-field-of-inductors-lohuwika110), LoHuWiKa#110). (Y)
+- Library part `generic_servo_hobby`: pulse width to angle, limited speed, stall under the drive `load_torque`, supply
+  current from motion and torque, undervoltage ([docs/parts/servo.md](docs/parts/servo.md), LoHuWiKa#233). (Y)
 - Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
   `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
   (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`
