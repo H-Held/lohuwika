@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use crate::board::{Board, Footprint, Pad};
 use crate::config::KelvinShunt;
-use crate::copper::{in_polygon, inside, Graph};
+use crate::copper::{in_polygon, inside, Graph, SAME};
 use crate::geom::{self, Pt};
 use crate::info::natural_cmp;
 use crate::json::{fmt4, J};
@@ -198,11 +198,14 @@ fn find_tap<'a>(
     };
     match way {
         Some(way) if own(board, net, &g, &way, pad, known, from) => {
-            // The last node is the centre of the shunt pad, the one before it the tap.
-            let mut way: Vec<Pt> = way[..way.len() - 1]
-                .iter()
-                .map(|k| g.nodes[*k].pos)
-                .collect();
+            // The last nodes are the centre of the shunt pad, one per layer of a hole.
+            let centre = |k: &usize| {
+                let on = g.nodes[*k].pad.map(|p| g.pads[p]);
+                on.is_some_and(|(f, p)| f.reference == shunt.reference && p.number == pad.number)
+            };
+            let own = way.iter().position(centre).unwrap_or(way.len() - 1);
+            let way = to_track_end(&g, pad, &way[..own.max(1)]);
+            let mut way: Vec<Pt> = way.iter().map(|k| g.nodes[*k].pos).collect();
             way.reverse();
             if start.1 != from.1 {
                 way.push(start.1.pos);
@@ -215,6 +218,77 @@ fn find_tap<'a>(
         }
         None if start.1 != from.1 => Search::Nothing,
         _ => Search::Shared(from),
+    }
+}
+
+/// `way` up to the end of its track on `pad`: the shortest way to the centre of the pad leaves the
+/// track at its first corner there, or where the track of the load touches it (LoHuWiKa#258).
+/// The track ends where it branches. If it leaves the pad again, its place next to the centre
+/// counts.
+fn to_track_end(g: &Graph<'_>, pad: &Pad, way: &[usize]) -> Vec<usize> {
+    let same = |a: usize, b: usize| {
+        let (a, b) = (g.nodes[a], g.nodes[b]);
+        a.layer == b.layer && geom::dist(a.pos, b.pos) < SAME
+    };
+    let piece = |k: usize| g.nodes[k].piece;
+    let on_pad = |k: usize| {
+        let n = g.nodes[k];
+        n.piece.is_some() && pad.on_layer(g.layers[n.layer]) && inside(pad, n.pos)
+    };
+    let Some(first) = way.iter().position(|k| on_pad(*k)) else {
+        return way.to_vec();
+    };
+    // From the last place before the pad: the next one can be on another track.
+    let start = first - usize::from(first > 0 && piece(way[first - 1]).is_some());
+    let mut out = way[..=start].to_vec();
+    let mut entered = (start == first).then_some(first);
+    let mut at = way[start];
+    // The piece the way is on.
+    let mut on = piece(at);
+    loop {
+        // Pieces that meet here have a node each.
+        let mut here = vec![at];
+        let mut k = 0;
+        while k < here.len() {
+            for &(n, _) in &g.edges[here[k]] {
+                if piece(n).is_some() && same(n, at) && !here.contains(&n) {
+                    here.push(n);
+                }
+            }
+            k += 1;
+        }
+        // The next places along the pieces that meet here.
+        let next: BTreeSet<usize> = here
+            .iter()
+            .flat_map(|&h| g.edges[h].iter().map(move |e| (h, e.0)))
+            .filter(|(h, n)| piece(*n).is_some() && piece(*n) == piece(*h) && !here.contains(n))
+            .map(|(_, n)| n)
+            .collect();
+        let back = |n: usize| out.iter().any(|p| same(*p, n));
+        let straight = next.iter().find(|n| piece(**n) == on && !back(**n));
+        let mut other = next.iter().filter(|n| piece(**n) != on);
+        let n = match (straight, other.next(), other.next()) {
+            (Some(n), _, _) => *n,
+            (None, Some(n), None) if !back(*n) => *n,
+            _ => break,
+        };
+        match entered {
+            None if on_pad(n) => entered = Some(out.len()),
+            Some(entered) if !on_pad(n) => {
+                let depth = |k: usize| geom::dist(g.nodes[out[k]].pos, pad.pos);
+                let nearest = (entered..out.len()).min_by(|a, b| depth(*a).total_cmp(&depth(*b)));
+                out.truncate(nearest.map_or(out.len(), |k| k + 1));
+                return out;
+            }
+            _ => {}
+        }
+        out.push(n);
+        (at, on) = (n, piece(n));
+    }
+    if entered.is_some() {
+        out
+    } else {
+        way.to_vec()
     }
 }
 
@@ -676,7 +750,10 @@ pub fn suggest(board: &Board) -> (String, J) {
         nets.dedup();
         let mut pads: Vec<&Pad> = f.pads.iter().filter(|p| p.is_copper()).collect();
         pads.sort_by(|a, b| natural_cmp(&a.number, &b.number));
-        let on_pads = pads.iter().flat_map(|p| ties(board, f, p));
+        let on_pads: Vec<Vec<Tie<'_>>> = pads.iter().map(|p| ties(board, f, p)).collect();
+        // Two net ties on one pad do not measure the shunt (LoHuWiKa#258).
+        let one_each = on_pads.iter().all(|t| t.len() < 2);
+        let on_pads = on_pads.iter().flatten();
         let sense: Vec<String> = on_pads.map(|t| address(t.sense)).collect();
         let quoted = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
         let list: Vec<String> = sense.iter().map(|s| quoted(s)).collect();
@@ -690,7 +767,12 @@ pub fn suggest(board: &Board) -> (String, J) {
         );
         match sense.len() {
             0 => {}
-            2 => block += &format!("sense = [{list}]\n"),
+            2 if one_each => block += &format!("sense = [{list}]\n"),
+            2 => {
+                let list = one_line(&list);
+                block +=
+                    &format!("# sense needs a net tie on each shunt pad, one pad has {list}\n");
+            }
             _ => block += &format!("# sense needs 2 of the net tie pads {}\n", one_line(&list)),
         }
         if !text.is_empty() {
