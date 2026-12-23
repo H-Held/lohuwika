@@ -33,7 +33,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika layout stray` | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::c10_inductor_without_construction` |
 | `layout stray`, field of an air gap | `layout/stray::ctl307_c01_gap_field_of_the_coupled_inductor` `layout/stray::every_library_part_with_a_gap_has_its_data` | `layout/stray::ctl307_c02_gap_without_the_data_for_its_field` |
 | `lohuwika report` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
-| `lohuwika test` | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c9_invalid_tests` |
+| `lohuwika test` | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c9_invalid_tests` `cli/test_cmd::a_netlist_with_steps_is_an_error` |
 | `lohuwika library-test` | `cli/library_parts::library_reference_tests` | `cli/library_parts::library_reference_tests_detects_wrong_value` |
 | `lohuwika mech modal` | `layout/mech::c1_simply_supported_rectangle_matches_navier` | `cli/mech_cli::unknown_mech_tool_and_option_are_usage_errors` |
 | `lohuwika route` | `cli/route_cli::route_writes_the_routed_board_and_exits_0` | `cli/route_cli::unrouted_net_exits_3` |
@@ -232,7 +232,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.options` | `spice/spice_import::options_set_tolerances_and_method` | `spice/spice_import::unknown_option_is_rejected` |
 | `.probe` | `cli/pin_current::same_as_zero_volt_source` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | `.save` | `cli/compact_results::save_keeps_time_and_the_chosen_columns` | `cli/compact_results::save_syntax_errors` |
-| `.step` | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` |
+| `.step` | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` `cli/test_cmd::a_netlist_with_steps_is_an_error` |
 | `.tol` | `cli/tolerance::capacitor_default_tolerance` | `spice/netlist/tolerance::errors` |
 | `.meas` | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::syntax_errors_are_e1002` |
 | `.meas` with an expression | `cli/measure::every_function_takes_an_expression` | `cli/measure::expression_errors_name_the_reason` |

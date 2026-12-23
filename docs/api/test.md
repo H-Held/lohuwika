@@ -189,8 +189,20 @@ A test whose simulation fails has status `error` with the code and text of
 <reason>`. A netlist error hits every test; a failure that depends on `stop`
 only the tests that run that far.
 
+A netlist with `.step` hits every test too: `lohuwika test` runs each test once, so it would see only the value of the
+`.param` line. The test has status `error`, nothing runs and `-o` writes no file (LoHuWiKa#317):
+
+```text
+rc.cir:5: error E1012: .step in line 5: lohuwika test does not run steps; use lohuwika run with .check
+```
+
+The line is the first `.step` line. A `.step` line that `lohuwika run` refuses (syntax, in an include file) has the code and
+text of `lohuwika run` (E1050, E1053). For checks over all steps use `.meas` and `.check` in the netlist
+([step.md](step.md)).
+
 ## Not yet
 
+- Tests over the steps of `.step`.
 - Sidecar devices, connector pins, device probes, `stimulus`,
   `limit_violations`: rest of INT-09.
 - `--threads`: with LoHuWiKa#008, as for `lohuwika run`.
