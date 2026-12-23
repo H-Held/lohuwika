@@ -230,8 +230,8 @@ impl Runs<'_> {
                 }
                 while let Some(Some(d)) = done.get_mut(next) {
                     let begin = Instant::now();
-                    let wave = d.wave.take();
-                    let wave = match (&d.failed, &wave) {
+                    let taken = d.wave.take();
+                    let wave = match (&d.failed, &taken) {
                         (Some(code), _) => Err(code.as_str()),
                         (None, Some(w)) => Ok(w),
                         // `--record none`.
@@ -256,7 +256,7 @@ impl Runs<'_> {
                     }
                     d.timing.output += begin.elapsed();
                     d.total += begin.elapsed();
-                    room.written(next);
+                    room.written(next, taken);
                     next += 1;
                 }
             }

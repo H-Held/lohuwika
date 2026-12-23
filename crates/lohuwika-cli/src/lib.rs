@@ -1631,7 +1631,8 @@ fn simulate(
         let mut warning = String::new();
         let mut loaded = None;
         let take = cache::Take {
-            keep: keep.clone().filter(|_| plain),
+            // Ratings and the HTML report read every column (LoHuWiKa#256).
+            keep: keep.clone().filter(|_| plain && !every),
             threads: threads.unwrap_or(usize::MAX).min(cores::allowed_cores()),
         };
         if let (Some(file), Some(key)) = (&written.reuse, &key) {

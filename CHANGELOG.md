@@ -277,6 +277,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run` with `--jobs` and `--max-ram`: the memory of a written result is free before the next run
+  starts; before, the program could take one result more than the budget (LoHuWiKa#255). (Z)
+- `lohuwika run` with a stored result (`--cache`, `--reuse`) and `--save`: ratings and the curves of the HTML
+  report used the wrong columns, a violated rating could be reported as "no violations" (LoHuWiKa#256). (Z)
+- Result cache: the size limit and `lohuwika cache clear` delete only files the cache made; before, they
+  deleted every `*.bin` and `*.tmp` in a folder set with `cache_dir`. A cache folder inside of a library
+  folder works, `cache: stored` only when the entry is still there, no panic on a damaged time in a
+  `--reuse` file (LoHuWiKa#257). (Z)
 - `lohuwika run`: a hit of `--cache` or `--reuse` with `--save` unpacks only the saved columns,
   and blocks are checked and unpacked on several threads: about 10 times as fast for one of 100
   signals, before slower than a new run. New in the crate: `Packer::unpack_columns`,
