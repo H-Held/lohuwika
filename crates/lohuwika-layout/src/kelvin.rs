@@ -3,12 +3,16 @@
 //! Tool `kelvin` (LoHuWiKa#085): does the sense connection of a current shunt start at the
 //! middle of the inner pad edges, symmetric, and run as a close pair? Rule and fixes:
 //! `docs/layout/kelvin.md`.
+//!
+//! [`run_dc`] (LoHuWiKa#086) adds what a wrong tap costs: the sense error of shunts in percent and of
+//! voltage taps in mV, from the potentials of the tool `dc`.
 
 use std::collections::BTreeSet;
 
 use crate::board::{Board, Footprint, Pad};
-use crate::config::KelvinShunt;
+use crate::config::{DcConfig, DcElement, KelvinShunt, SenseTap};
 use crate::copper::{in_polygon, inside, Graph, SAME};
+use crate::dc::{self, raster, Solution};
 use crate::geom::{self, Pt};
 use crate::info::natural_cmp;
 use crate::json::{fmt4, J};
@@ -20,6 +24,8 @@ pub const MAX_DEPTH_MM: f64 = 0.5;
 const GAP_STEP: f64 = 0.1;
 /// Largest value that [`suggest`] takes for a shunt, ohm.
 const MAX_SHUNT_OHM: f64 = 0.1;
+/// Below this ideal voltage a shunt has no current, V.
+const MIN_IDEAL_V: f64 = 1e-6;
 
 type Place<'a> = (&'a Footprint, &'a Pad);
 
@@ -461,6 +467,22 @@ fn four_terminal<'a>(board: &Board, pads: &[&'a Pad], k: &KelvinShunt) -> Option
     })
 }
 
+/// Place where a sense signal takes its voltage: a point on the copper of a pad.
+struct Spot {
+    /// `REF.PAD`
+    pad: String,
+    at: Pt,
+}
+
+impl Spot {
+    fn of(p: Place<'_>, at: Pt) -> Self {
+        Spot {
+            pad: address(p),
+            at,
+        }
+    }
+}
+
 /// Answer for one shunt.
 struct Checked {
     row: J,
@@ -468,6 +490,10 @@ struct Checked {
     /// Largest offset, for the order of the list.
     worst: f64,
     name: String,
+    /// Tap of each pad; for a sense pad on the current net that pad itself.
+    spots: [Option<Spot>; 2],
+    /// The taps are sense pads of a 4-terminal shunt.
+    four: bool,
 }
 
 fn check(
@@ -500,6 +526,7 @@ fn check(
         Some([pads[0], pads[1]])
     };
     let mut taps: [Option<Tap<'_>>; 2] = [None, None];
+    let mut spots = [None, None];
     let mut offsets = [None, None];
     let mut rows = Vec::new();
     if let Some(two) = two {
@@ -540,17 +567,22 @@ fn check(
                         }
                         (offsets[i], depth) = (Some(o), Some(d));
                     }
+                    spots[i] = Some(Spot::of((shunt, pad), tap.at));
                     taps[i] = Some(tap);
                 }
-                Search::Shared(p) => find(
-                    "kelvin_shared_net",
-                    format!(
-                        "shunt {r}: sense pad {} is on current net {}; tap position unknown, use \
-                         a net tie or a 4-terminal shunt",
-                        address(p),
-                        p.1.net.as_deref().unwrap_or_default()
-                    ),
-                ),
+                Search::Shared(p) => {
+                    // No current flows to a sense pad: it has the voltage of its tap.
+                    spots[i] = Some(Spot::of(p, p.1.pos));
+                    find(
+                        "kelvin_shared_net",
+                        format!(
+                            "shunt {r}: sense pad {} is on current net {}; tap position unknown, \
+                             use a net tie or a 4-terminal shunt",
+                            address(p),
+                            p.1.net.as_deref().unwrap_or_default()
+                        ),
+                    );
+                }
                 Search::Nothing => find(
                     "kelvin_no_tap",
                     format!("shunt {r} pad {}: no sense tap found", pad.number),
@@ -662,6 +694,224 @@ fn check(
             .flatten()
             .fold(0.0, |a: f64, o| a.max(o.abs())),
         name: k.name.clone(),
+        spots,
+        four,
+    })
+}
+
+/// Voltage at `spot`, V: the cell below it, or its pad when the grid gives that cell to another
+/// net. `None` on copper without a way to a sink.
+fn voltage(board: &Board, s: &Solution, spot: &Spot) -> Option<f64> {
+    let (_, pad) = board.pad(&spot.pad)?;
+    let net = pad.net.as_deref().unwrap_or("");
+    let (ix, iy) = s.grid.cell_of(spot.at);
+    let mut cells = raster::resolve_layers(&s.grid, &pad.layers)
+        .into_iter()
+        .map(|l| s.grid.index(l, ix, iy));
+    let cell = cells.find(|&c| {
+        s.nets.get(s.cell_net[c] as usize).is_some_and(|n| n == net) && s.voltage[c].is_finite()
+    });
+    let of_pad = || s.pads.iter().find(|p| p.0 == spot.pad).map(|p| p.1);
+    cell.map(|c| s.voltage[c]).or_else(of_pad)
+}
+
+/// The `[[dc_element]]` between two pads of the shunt, with its index (E0743).
+fn element_of<'a>(
+    board: &Board,
+    dc: &'a DcConfig,
+    k: &KelvinShunt,
+) -> Result<(usize, &'a DcElement), LayoutError> {
+    let on_shunt = |a: &String| board.pad(a).is_some_and(|p| p.0.reference == k.shunt);
+    let mut all = dc.elements.iter().enumerate();
+    all.find(|(_, e)| e.pads.iter().all(on_shunt))
+        .ok_or_else(|| {
+            let what = format!("kelvin '{}': no dc_element for shunt {}", k.name, k.shunt);
+            LayoutError::input("E0743", what)
+        })
+}
+
+/// Measured and ideal voltage, V, and the error in the unit of its limit.
+struct Measured {
+    sense: Option<f64>,
+    ideal: Option<f64>,
+    error: Option<f64>,
+}
+
+/// Sense voltage of a shunt (R1). Both voltages count from the first to the second pad of its
+/// `[[dc_element]]`. `None` without a tap on each side.
+fn shunt_error(
+    board: &Board,
+    s: &Solution,
+    k: &KelvinShunt,
+    c: &Checked,
+    (index, element): (usize, &DcElement),
+    warnings: &mut Vec<String>,
+) -> Option<Measured> {
+    let [Some(a), Some(b)] = &c.spots else {
+        return None;
+    };
+    let drop = s.elements[index].current_a * element.resistance;
+    let ideal = drop.is_finite().then_some(drop);
+    // The taps in the order of the pads of the element.
+    let end = |k: usize| board.pad(&element.pads[k]).expect("name checked").1.pos;
+    let way = |a: Pt, b: Pt| geom::dist(a, end(0)) + geom::dist(b, end(1));
+    let [a, b] = if way(a.at, b.at) <= way(b.at, a.at) {
+        [a, b]
+    } else {
+        [b, a]
+    };
+    let sense = match (voltage(board, s, a), voltage(board, s, b)) {
+        (Some(a), Some(b)) => Some(a - b),
+        // The sense pads are connected to the resistor inside the part.
+        (None, None) if c.four => ideal,
+        _ => None,
+    };
+    let current = ideal.filter(|v| v.abs() >= MIN_IDEAL_V);
+    let why = match (current, sense) {
+        (None, _) => "no current",
+        (_, None) => "a sense pad has no copper to a dc_sink",
+        _ => "",
+    };
+    if !why.is_empty() {
+        warnings.push(format!("shunt {}: {why}; error not defined", k.shunt));
+    }
+    let error = current.zip(sense).map(|(i, v)| (v - i) / i * 100.0);
+    Some(Measured {
+        sense,
+        ideal,
+        error,
+    })
+}
+
+/// Error of a voltage tap (R4).
+fn tap_error(board: &Board, s: &Solution, t: &SenseTap, warnings: &mut Vec<String>) -> Measured {
+    let mut at = |a: &String| {
+        let p = board.pad(a).expect("name checked");
+        let v = voltage(board, s, &Spot::of(p, p.1.pos));
+        if v.is_none() {
+            warnings.push(format!(
+                "sense '{}': pad {a} has no copper to a dc_sink; error not defined",
+                t.name
+            ));
+        }
+        v
+    };
+    let (tap, reference) = (at(&t.tap), at(&t.reference));
+    let gnd = t.gnd.as_ref().map(|[a, b]| (at(a), at(b)));
+    let (gnd_tap, gnd_ref) = gnd.unwrap_or((Some(0.0), Some(0.0)));
+    let minus = |a: Option<f64>, b: Option<f64>| a.zip(b).map(|(a, b)| a - b);
+    let (sense, ideal) = (minus(tap, gnd_tap), minus(reference, gnd_ref));
+    Measured {
+        sense,
+        ideal,
+        error: minus(sense, ideal).map(|v| v * 1e3),
+    }
+}
+
+/// `--dc` (LoHuWiKa#086): the check of [`run`] and the sense errors from the current distribution
+/// of `dc`; the largest error compared with its limit first.
+pub fn run_dc(
+    board: &Board,
+    shunts: &[&KelvinShunt],
+    taps: &[&SenseTap],
+    dc: &DcConfig,
+) -> Result<ToolOutput, LayoutError> {
+    if dc.sources.is_empty() || dc.sinks.is_empty() {
+        let what = "kelvin --dc needs [[dc_source]] and [[dc_sink]] items in the config";
+        return Err(LayoutError::input("E0742", what.to_owned()));
+    }
+    let mut warnings = Vec::new();
+    if shunts.is_empty() && taps.is_empty() {
+        warnings.push("no kelvin entries in config; try --suggest".to_owned());
+    }
+    let mut checked = Vec::new();
+    for k in shunts {
+        let c = check(board, k, &mut warnings)?;
+        checked.push((*k, c, element_of(board, dc, k)?));
+    }
+    let s = dc::solve(board, dc, None)?;
+    warnings.extend(s.warnings.iter().cloned());
+
+    // Order, name, row (none without a tap) and findings of every entry.
+    let mut all: Vec<(f64, &str, Option<J>, Vec<J>)> = Vec::new();
+    let mut add = |name, mut fields: Vec<(&str, J)>, m: Measured, limit: f64, finding: J, more| {
+        let mut findings: Vec<J> = more;
+        let over = m.error.is_some_and(|e| e.abs() > limit);
+        if over {
+            findings.push(finding);
+        }
+        let ok = match m.error {
+            None if findings.is_empty() => J::Null,
+            _ => J::Bool(findings.is_empty()),
+        };
+        let mv = |v: Option<f64>| J::opt_num(v.map(|v| v * 1e3));
+        fields.extend([
+            ("name", J::str(name)),
+            ("v_sense_mv", mv(m.sense)),
+            ("v_ideal_mv", mv(m.ideal)),
+            ("ok", ok),
+        ]);
+        let row = fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
+        let worst = m.error.map_or(-1.0, |e| e.abs() / limit);
+        all.push((worst, name, Some(J::Obj(row)), findings));
+    };
+    let mut skipped = Vec::new();
+    for (k, c, element) in checked {
+        let Some(m) = shunt_error(board, &s, k, &c, element, &mut warnings) else {
+            skipped.push((f64::INFINITY, k.name.as_str(), None, c.findings));
+            continue;
+        };
+        let mv = |v: Option<f64>| fmt4(v.unwrap_or(f64::NAN) * 1e3);
+        let message = format!(
+            "shunt {}: sense error {} % ({} mV measured, {} mV ideal)",
+            k.shunt,
+            fmt4(m.error.unwrap_or(f64::NAN)),
+            mv(m.sense),
+            mv(m.ideal)
+        );
+        let finding = J::obj([
+            ("kind", J::str("kelvin_error")),
+            ("item", J::str(&k.shunt)),
+            ("message", J::Str(message)),
+        ]);
+        let part = |key: &'static str| (key, c.row.get(key).cloned().unwrap_or(J::Null));
+        let fields = vec![
+            ("kind", J::str("shunt")),
+            ("error_pct", J::opt_num(m.error)),
+            part("shunt"),
+            part("taps"),
+            part("pair"),
+        ];
+        add(&k.name, fields, m, k.max_error_pct, finding, c.findings);
+    }
+    for t in taps {
+        let m = tap_error(board, &s, t, &mut warnings);
+        let message = format!(
+            "sense '{}': {} mV between tap and reference (limit {} mV)",
+            t.name,
+            fmt4(m.error.unwrap_or(f64::NAN)),
+            fmt4(t.max_error_mv)
+        );
+        let finding = J::obj([
+            ("kind", J::str("sense_error")),
+            ("item", J::str(&t.name)),
+            ("message", J::Str(message)),
+        ]);
+        let fields = vec![("kind", J::str("sense")), ("error_mv", J::opt_num(m.error))];
+        add(&t.name, fields, m, t.max_error_mv, finding, Vec::new());
+    }
+    all.extend(skipped);
+    all.sort_by(|a, b| b.0.total_cmp(&a.0).then(natural_cmp(a.1, b.1)));
+    let mut rows = Vec::new();
+    let mut findings = Vec::new();
+    for (_, _, row, found) in all {
+        rows.extend(row);
+        findings.extend(found);
+    }
+    Ok(ToolOutput {
+        results: J::Arr(rows),
+        findings,
+        warnings,
     })
 }
 
@@ -669,6 +919,7 @@ fn check(
 pub fn direction(key: &str) -> Direction {
     match key {
         "offset_pct" | "depth_mm" | "gap_mm" | "diff_mm" | "area_mm2" => Direction::Lower,
+        "error_pct" | "error_mv" => Direction::NearZero,
         _ => Direction::None,
     }
 }

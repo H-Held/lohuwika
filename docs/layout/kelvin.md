@@ -59,9 +59,97 @@ fixes the place of the tap. Put its first pad on the middle of the inner edge of
 
 Errors: E0740, the part has not 2 or 4 pads. E0741, `sense` or `meas` does not have exactly 2 pads.
 
+## What a wrong tap costs: `--dc`
+
+`lohuwika layout kelvin <board> --dc` solves the current distribution in the copper and gives the error in
+percent. It needs the current and the resistance of the shunt in the config. The name of the element is
+free, but every name in the config is used only once.
+
+```toml
+[dc]
+grid_mm = 0.25
+
+[[dc_source]]
+name = "in"
+pad = "J1.1"
+current = 10.0
+
+[[dc_sink]]
+name = "out"
+pad = "J2.1"
+
+[[dc_element]]
+name = "R1"
+pads = ["R1.1", "R1.2"]
+resistance = 0.005
+
+[[kelvin]]
+name = "k1"
+shunt = "R1"
+meas = ["U1.1", "U1.2"]
+max_error_pct = 1.0             # default 1.0
+```
+
+Example with this config: shunt 5 mOhm in 2512, 10 A, current track 3 mm wide, 35 um copper. The boards
+are synthetic, in `crates/lohuwika-layout/tests/fixtures/`. The test `rule_pays_off` compares the table with
+a run.
+
+| Board | Tap 2 | Error, cells of 0.25 mm | Error, cells of 0.125 mm |
+|---|---|---|---|
+| `kelvin_good.kicad_pcb` | middle of the inner edge | 0.0000 % | 0.0000 % |
+| `kelvin_track.kicad_pcb` | on the current track, 2 mm outside of the pad | 6.2664 % | 6.3404 % |
+
+- **Cell size:** half the cell size changes the error on the track by 0.07 percentage points. Cells of
+  0.025 mm give 6.3217 %. By hand, 2 mm of the track give 6.39 %.
+- **The 0 % is a property of the model.** The tool `dc` takes a pad as an ideal conductor. Every tap on
+  the shunt pad then has the voltage of the pad, also one at the outer edge. The error inside the pad
+  is not calculated. Only the check of the position (`kelvin_tap_position`) finds such a tap.
+- A sense pad on the current net (`kelvin_shared_net`) counts with its own voltage. That is the voltage of
+  the place where its track leaves the current track.
+- The sense pads of a 4-terminal shunt are taken as connected to the resistor inside the part: error 0.
+
+## Voltage taps: `[[sense]]`
+
+Every measured voltage has the same problem: the current makes a voltage drop between the tap and the
+place that is meant. `[[sense]]` names both pads. `--dc` calculates
+`(V(tap) - V(ref)) - (V(gnd_tap) - V(gnd_ref))` in mV.
+
+**Feedback of a converter:** the divider shall see the voltage at the output capacitor, against the
+ground pin of the controller. Tap the output track at the capacitor, not at the inductor.
+
+```toml
+[[sense]]
+name = "feedback"
+tap = "R71.2"                   # top of the divider
+ref = "C3.1"                    # output capacitor
+gnd_tap = "R72.2"               # bottom of the divider
+gnd_ref = "U3.4"                # ground pin of the controller
+max_error_mv = 5.0              # default 5.0
+```
+
+**Reference of a comparator:** the threshold divider shall have the same ground as the shunt. If
+its ground is somewhere else in the plane, the return current shifts the threshold.
+
+```toml
+[[sense]]
+name = "over-current"
+tap = "R81.2"                   # ground of the threshold divider
+ref = "R1.2"                    # ground side of the shunt
+```
+
+| Finding | Meaning | Fix |
+|---|---|---|
+| `kelvin_error` | the sense error of the shunt is above `max_error_pct` | tap at the middle of the inner edge, with a net tie |
+| `sense_error` | the voltage drop between tap and reference is above `max_error_mv` | move the tap to the reference, or keep the load current away from the copper between them |
+
+Errors: E0742, the config has no `[[dc_source]]` or no `[[dc_sink]]`. E0743, no `[[dc_element]]` lies
+between two pads of the shunt.
+
 ## Limits of the check
 
-- It checks geometry, not the error in percent.
+- Without `--dc` it checks geometry, not the error in percent.
+- `--dc` is for direct current and ideal pads. It knows no thermal voltage, no temperature coefficient of the
+  shunt and no induced voltage.
 - A pad counts as its box (`size`), also when it is round or has another shape.
 - The way of the sense signal follows tracks, vias and pads. Zones are not a way: a sense track that
   meets a zone of the current net counts as shared.

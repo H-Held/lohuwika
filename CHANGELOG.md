@@ -16,6 +16,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   of runs with a failed `.check`, or only those around the failure. New errors E1075, E1076
   ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#197). (Y)
 - `lohuwika-spice`: `measure::Watch` tells while a run goes that a check is sure to fail (LoHuWiKa#197). (Y)
+- `lohuwika layout kelvin <board> --dc`: sense error of current shunts in percent and of voltage taps in mV
+  (feedback, comparator references) from the DC current distribution. Config `[[sense]]`,
+  `max_error_pct` in `[[kelvin]]`, new errors E0742, E0743. New in the crate: `Options::dc`, `kelvin::run_dc`,
+  `config::SenseTap`, `Direction::NearZero`
+  ([docs/layout/kelvin.md](docs/layout/kelvin.md#what-a-wrong-tap-costs---dc), LoHuWiKa#086). (Y)
 - `lohuwika layout loops`: area, length and estimated inductance of current loops, through the pad
   centres and along the copper; `--suggest --nets` lists the pads, `--sim` takes the slope of the
   current from a simulation. New codes E0710, E0711, E0712

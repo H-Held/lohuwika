@@ -69,6 +69,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             },
             "--ipc-check" => ipc_check = true,
             "--suggest" => opts.suggest = true,
+            "--dc" => opts.dc = true,
             "--strict" => opts.strict = true,
             "--json" => opts.json = true,
             "--save-baseline" => opts.save_baseline = true,

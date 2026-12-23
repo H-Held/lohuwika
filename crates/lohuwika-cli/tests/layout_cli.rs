@@ -406,6 +406,25 @@ fn kelvin_through_the_cli() {
     assert_eq!((code, err.as_str()), (1, text));
 }
 
+/// LoHuWiKa#086: `kelvin --dc`.
+#[test]
+fn kelvin_dc_through_the_cli() {
+    let dir = Dir::new("kelvin-dc");
+    let config = dir.0.join("c.toml");
+    let text = "[[dc_source]]\nname = \"in\"\npad = \"J1.1\"\ncurrent = 10\n\
+                [[dc_sink]]\nname = \"out\"\npad = \"J2.1\"\n\
+                [[sense]]\nname = \"fb\"\ntap = \"R71.2\"\nref = \"C3.1\"\n";
+    fs::write(&config, text).expect("config");
+    let (board, config) = (fixture("divider.kicad_pcb"), config.to_string_lossy());
+    let (code, out, err) = cli(&["layout", "kelvin", &board, "--config", &config, "--dc"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert!(out.contains("\n  sense 'fb': 2"), "{out}");
+    fs::write(&*config, "").expect("config");
+    let (code, out, err) = cli(&["layout", "kelvin", &board, "--config", &config, "--dc"]);
+    let want = "error E0742: kelvin --dc needs [[dc_source]] and [[dc_sink]] items in the config\n";
+    assert_eq!((code, out.as_str(), err.as_str()), (1, "", want));
+}
+
 /// LoHuWiKa#033: `loops` with its own options.
 #[test]
 fn loops_through_the_cli() {

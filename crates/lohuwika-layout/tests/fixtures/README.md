@@ -31,6 +31,17 @@ centre 0.1 mm inside. Sense tracks 0.25 mm wide, to 0.25 mm beside the middle, t
 | `kelvin_shared` | no net ties; U1.1 on the load track, U1.2 on an own track from the shunt pad |
 | `kelvin_4t` | R1 with 4 pads, sense pads 2 and 3 |
 | `kelvin_rotated` | `kelvin_good` turned by 37 degrees |
+| `kelvin_track` | tap 2 at the lower edge of the current track, 2 mm outside of the pad (LoHuWiKa#086) |
+
+The round ends of the 3 mm load tracks reach 0.8 mm over the inner pad edge and touch the net ties. `dc` warns about
+cells of two nets there. No load current flows there.
+
+## divider.kicad_pcb (LoHuWiKa#086)
+
+Written by `make_kelvin.py`, not opened in KiCad. Two tracks 30 x 3 mm between the inner edges of 3 x 3 mm pads:
+VOUT from J1 to J2, GND from J3 to J4, 8 mm below. 35 um copper at 20 degrees: 15 mm are
+0.015 / (5.96e7 * 0.003 * 35e-6) = 2.397 mOhm. Taps with 0.5 mm tracks that carry no current: R71.2 (VOUT) and
+R72.2 (GND) in the middle; R73.2 and C3.1 (VOUT), C3.2 (GND) at J2 and J4. The net FB has no tracks.
 
 ## two_layer_small.kicad_pcb: reference counts
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 # Copyright 2026 The LoHuWiKa Authors
-"""Write the kelvin_*.kicad_pcb boards of LoHuWiKa#085 as text in the KiCad 10 format.
+"""Write the boards kelvin_* (LoHuWiKa#085, #086) and divider (LoHuWiKa#086) as text in the KiCad 10 format.
 
 Run from this folder: python3 make_kelvin.py
 Needs no KiCad. Own drawing, no user data. Dimensions: README.md.
@@ -69,9 +69,10 @@ class Board:
             self.part(ref, "M4", "own:Terminal", (x, 0), [("1", 0, 0, 5, 5, net)])
             self.track(net, [(x, y), (math.copysign(PAD_X, x), y)], width)
 
-    def tie(self, ref, tap, out, current, sense):
-        """Net tie: pad 1 at `tap` on the shunt, pad 2 0.4 mm further in direction `out`."""
-        rot = 0.0 if out > 0 else 180.0
+    def tie(self, ref, tap, out, current, sense, rot=None):
+        """Net tie: pad 1 at `tap` on the shunt, pad 2 0.4 mm further in direction `out` or `rot`."""
+        if rot is None:
+            rot = 0.0 if out > 0 else 180.0
         self.part(
             ref, "NetTie_2", "own:NetTie-2_0.2mm", tap,
             [("1", 0, 0, 0.2, 0.3, current), ("2", 0.4, 0, 0.2, 0.3, sense)],
@@ -117,6 +118,42 @@ def tied(tap1=(-2.45, 0.0), tap2=(2.45, 0.0), way1=None, way2=None, deg=0.0, loa
     return b
 
 
+def on_track():
+    """Tap 2 at the lower edge of the current track, 2 mm outside of the pad."""
+    b = Board()
+    b.shunt()
+    b.load()
+    b.tie("NT1", (-2.45, 0), 1, "VBUS", "SENSE_P")
+    b.tie("NT2", (3.75 + 2, 1.35), 1, "VOUT", "SENSE_N", -90)
+    b.ina("SENSE_P", "SENSE_N")
+    b.track("SENSE_P", [(-2.05, 0), (-0.25, 0), (-0.25, 6)])
+    b.track("SENSE_N", [(5.75, 1.75), (5.75, 2.75), (0.25, 2.75), (0.25, 6)])
+    return b
+
+
+def divider():
+    """Supply and ground track, 30 x 3 mm between the pads; taps in the middle and at the end."""
+    b = Board()
+    for y, net, refs in [(0, "VOUT", ("J1", "J2")), (8, "GND", ("J3", "J4"))]:
+        for ref, x in zip(refs, (-16.5, 16.5)):
+            b.part(ref, "M3", "own:Terminal", (x, y), [("1", 0, 0, 3, 3, net)])
+        b.track(net, [(-16.5, y), (16.5, y)], 3)
+    # Pad 1 up, pad 2 down. The net FB has no tracks.
+    for ref, value, x, y, up, down in [
+        ("R71", "10k", 0, -4, "FB", "VOUT"),
+        ("R72", "10k", 0, 4, "FB", "GND"),
+        ("R73", "10k", 16.5, -4, "FB", "VOUT"),
+        ("C3", "10u", 16.5, 4, "VOUT", "GND"),
+    ]:
+        pads = [("1", 0, -0.8, 0.8, 0.8, up), ("2", 0, 0.8, 0.8, 0.8, down)]
+        b.part(ref, value, "own:0603", (x, y), pads)
+    b.track("VOUT", [(0, 0), (0, -3.2)], 0.5)
+    b.track("VOUT", [(16.5, -3.2), (16.5, 3.2)], 0.5)
+    b.track("GND", [(0, 4.8), (0, 8)], 0.5)
+    b.track("GND", [(16.5, 4.8), (16.5, 8)], 0.5)
+    return b
+
+
 def shared():
     """Input 1 is wired to the current track, input 2 has its own track from the pad."""
     b = Board()
@@ -156,8 +193,10 @@ BOARDS = {
     "shared": shared(),
     "4t": four_terminal(),
     "rotated": tied(deg=37.0),
+    "track": on_track(),
 }
 
 if __name__ == "__main__":
     for name, board in BOARDS.items():
         pathlib.Path(f"kelvin_{name}.kicad_pcb").write_text(board.text(), newline="\n")
+    pathlib.Path("divider.kicad_pcb").write_text(divider().text(), newline="\n")
