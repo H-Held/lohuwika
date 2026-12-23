@@ -1,9 +1,9 @@
-# 254 - Progress
+# 254 - Summary
 
 - Result: review of 251, 177, 226, 227, 253, 085, 219, 064, 150, 011. 6 findings in the code fixed, 1 missing
   test added, 8 bug tickets (255 to 262) and 1 for speed (263), 1 finding kept. Report:
-  [docs/reviews](../../docs/reviews/2026-12-23-254-cleanup.md)
-- State: done, waits for the full run and the merge
+  [docs/reviews](../../../docs/reviews/2026-12-23-254-cleanup.md)
+- Merged into: dev
 - Version impact: none
 
 ## Decisions
@@ -17,6 +17,7 @@
 
 ## Tests
 
+- 2442 passed 0 failed 16 ignored (batch of 254 258 259 260 261)
 - Outputs before and after: 212 calls of `run` and `library-test` identical, 39 binary files with the same rows.
 
 ## Test changes

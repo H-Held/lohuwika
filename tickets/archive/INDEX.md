@@ -188,3 +188,4 @@
 | 197 | Keep only failed runs, ring buffer around the failure | done | 2026-12-23 | dev | [SUMMARY](197-record-on-fail-ring/SUMMARY.md) |
 | 198 | Plan once for all runs of `.step`, `--mc`, `--wc` | done | 2026-12-23 | dev | [SUMMARY](198-plan-once-for-runs/SUMMARY.md) |
 | 230 | Noise sources in the engine | done | 2026-12-23 | dev | [SUMMARY](230-noise-sources-in-engine/SUMMARY.md) |
+| 254 | Cleanup after 251, 177, 226, 227, 253, 085, 219, 064, 150, 011 | done | 2026-12-23 | dev | [SUMMARY](254-cleanup/SUMMARY.md) |
