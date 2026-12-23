@@ -234,3 +234,4 @@
 | 016 | Battery packs with state of charge | done | 2026-12-23 | dev | [SUMMARY](016-sources-lab-battery-solar-wind/SUMMARY.md) |
 | 065 | Small-signal AC analysis (`.ac`) | done | 2026-12-23 | dev | [SUMMARY](065-ac-analysis/SUMMARY.md) |
 | 279 | Power monitor with SPI: clock pulses inside of one step are lost | done | 2026-12-23 | dev | [SUMMARY](279-spi-lost-clock-pulses/SUMMARY.md) |
+| 110 | Layout check: stray field of inductors into nearby traces | done | 2026-12-23 | dev | [SUMMARY](110-layout-inductor-stray-field/SUMMARY.md) |

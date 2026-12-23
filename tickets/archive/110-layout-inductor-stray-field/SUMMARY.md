@@ -1,11 +1,14 @@
-# 110 - Progress
+# 110 - Summary
 
-Updated: 2026-12-23 06:45 UTC
+- Result: `lohuwika layout stray <board>` estimates the voltage that the stray field of inductors induces in sensitive
+  tracks, lists the 10 worst, and names bad spots (air gap, toroid return, spiral without a plane). **C1 and C21 are not
+  passed.** Docs: [layout.md](../../../docs/api/layout.md#tool-stray-stray-field-of-inductors-lohuwika110).
+- Merged into: dev
+- Version impact: Y
+- Last complete progress: `tickets/110-layout-inductor-stray-field/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
-## State
-
-`lohuwika layout stray` is done with tests and docs. C1 and C21 are not passed: the model does not reach the ratios.
-All other checks pass.
+## Ratios of the notes
 
 | Check | Notes | Allowed | Model | Result |
 |---|---|---|---|---|
@@ -24,11 +27,7 @@ All other checks pass.
   1500 to 3000.
 - The part of R5 "outside about 2 times the baseline" is not modelled: the baseline is not defined (see `rd.md`).
 
-## Next step
-
-Change the two tool lists (Test changes), decide on C1 and C21, then the full test run.
-
-## Decisions and assumptions
+## Decisions
 
 - 2026-12-23: each `[[inductor]]` names its part file (`part`, relative to the config). The board does not say which library part it is.
 - 2026-12-23: `ripple_a` is peak-to-peak, taken as a sine. With `--sim` the steepest slope of `current_signal` counts, as in `loops`.
@@ -41,11 +40,6 @@ Change the two tool lists (Test changes), decide on C1 and C21, then the full te
 - 2026-12-23: `--sim` works for `stray` too. The text of E0706 for other tools still names only `loops`, because an existing test fixes it.
 - 2026-12-23: new code E1381 for a part file with errors.
 
-## Rejected approaches
-
-- A smaller distance between winding and return wire of the toroid until the ratio fits: no geometry in the notes supports it.
-- `stray_dipole` alone for the centre gap: a gap in an outer leg then has no fair counterpart, ratio about 80.
-
 ## Tests
 
 | Command | Result (summary line) |
@@ -54,6 +48,7 @@ Change the two tool lists (Test changes), decide on C1 and C21, then the full te
 | `cargo test --release -p lohuwika-layout` | all passed but `unknown_tool_is_an_error` (test change needed) and the 4 browser tests of `field` (no browser here) |
 | `cargo test --release -p lohuwika-cli --test layout_cli --test test_pairs --test docs_commands` | 14 passed, 1 failed (`kelvin_through_the_cli`, test change needed); `test_pairs` 3 passed; `docs_commands` 7 passed |
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check` | clean |
+| full local run after the merge of `dev`, without 4 browser tests (no browser here, CI runs them) | 3034 passed 0 failed 17 ignored (batch of 065 279 110 287 289) |
 
 ## Test changes
 
@@ -62,9 +57,9 @@ TC-110-1 and TC-110-2, in a commit of their own:
 - `unknown_tool_is_an_error` (`lohuwika-layout`, `tests/info.rs`) and the last part of `kelvin_through_the_cli`
   (`lohuwika-cli`, `tests/layout_cli.rs`): the tool list of E0706 gets `stray`, like TC-034-1 and TC-034-2.
 
-## Open problems
+## Not verified, open points
 
 - The test boards are written in the test as text. They were not opened in KiCad (not available here). No board of a user was checked.
 - The model was not compared with a measurement or a field solver.
 - Windows was not tested locally.
-- C1 and C21 need an answer: geometry of the return wire in the part format, other library values, or other targets.
+- C1 and C21 moved to 290 with unchanged limits, with a question to Henry: geometry of the return wire in the part format, other library values, or other targets.
