@@ -1,6 +1,6 @@
 # 229 - State machines in the engine
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (event process next to the analog solution, breakpoints with 1 ns accuracy)
 - Task: LIB-02
 - Requested by: Henry

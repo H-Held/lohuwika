@@ -1,6 +1,6 @@
 # 110 - Layout check: stray field of inductors into nearby traces
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (magnetic dipole and gap fringing estimates, ground-plane shielding, validation against reference values)
 - Task: none
 - Requested by: Henry

@@ -1,6 +1,6 @@
 # 019 - Progress output `--progress=json` with pattern and cache info
 
-- Status: blocked
+- Status: ready
 - Difficulty: medium (new output channel, schema, monotonic and valid lines; hook into the transient loop)
 - Task: ENG-18 (progress part only; sweeps, Monte Carlo and fault injection stay open)
 - Requested by: Henry

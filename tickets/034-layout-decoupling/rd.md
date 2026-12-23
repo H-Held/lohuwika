@@ -1,6 +1,6 @@
 # 034 - Layout tool: decoupling capacitors (distance and loop to their IC)
 
-- Status: blocked
+- Status: ready
 - Difficulty: medium (uses loop code of 033; rules and rating)
 - Task: none
 - Requested by: Henry

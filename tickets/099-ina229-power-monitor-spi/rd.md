@@ -1,6 +1,6 @@
 # 099 - 20-bit power monitor with SPI (compatible INA229)
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (reuses the core of 098; new SPI slave decoded from pin voltages)
 - Task: none
 - Requested by: Henry
