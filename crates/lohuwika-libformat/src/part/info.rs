@@ -74,6 +74,35 @@ pub struct PartInfo {
     pub content: String,
     /// `[inductor]` values (LoHuWiKa#109), when the table is present.
     pub inductor: Option<InductorInfo>,
+    /// `[reference_layout]` (LoHuWiKa#101), when the table is present.
+    pub reference_layout: Option<ReferenceLayout>,
+}
+
+/// `[reference_layout]` (SPEC section 6.4): where the manufacturer places the capacitors of an IC.
+/// Roles with errors are left out.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ReferenceLayout {
+    /// Name of the document.
+    pub title: String,
+    pub revision: String,
+    pub section: String,
+    /// In file order, names unique.
+    pub roles: Vec<ReferenceRole>,
+}
+
+/// `[[reference_layout.roles]]`: one capacitor of the reference layout.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ReferenceRole {
+    pub role: String,
+    /// Number of the supply pad in the footprint of the IC.
+    pub pin: String,
+    /// Origin of the capacitor from the origin of the IC, both as in the footprint editor: IC not
+    /// turned, on the front, y down.
+    pub offset_mm: (f64, f64),
+    /// Rotation of the capacitor when the IC is not turned.
+    pub rotation_deg: Option<f64>,
+    /// Largest distance from the reference position.
+    pub max_distance_mm: f64,
 }
 
 /// Geometry of a PCB spiral (`construction = "pcb_spiral"`), lengths in metres.

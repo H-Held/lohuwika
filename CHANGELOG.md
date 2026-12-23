@@ -92,6 +92,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   of runs with a failed `.check`, or only those around the failure. New errors E1075, E1076
   ([docs/api/table-file.md](docs/api/table-file.md#only-failed-runs), LoHuWiKa#197). (Y)
 - `lohuwika-spice`: `measure::Watch` tells while a run goes that a check is sure to fail (LoHuWiKa#197). (Y)
+- `lohuwika layout decoupling`: a list of supply pins per IC (`power_pins`, `caps`, `shared`), input and output
+  loop of buck converters (`[[hot_loop]]`, `[hot_loop_rules]`), and `--reference`: capacitors against the
+  reference layout of the manufacturer in the library part of the IC (`[[ic]]`). Part format 0.2: optional
+  `[reference_layout]`. New errors E1320, E1321. New in the crates: `Options::reference`, `config::HotLoop`,
+  `config::HotLoopRules`, `config::IcPart`, `PartInfo::reference_layout`
+  ([docs/api/layout.md](docs/api/layout.md#hot-loops-and-reference-layout-lohuwika101), LoHuWiKa#101). (Y)
 - `lohuwika layout decoupling`: distance and loop of decoupling capacitors to their IC, rated `good`, `ok`
   or `bad`; `--assign C5:U3 --save-config` writes the config entries. Config `[[decoupling]]`,
   `[decoupling_rules]`, new codes E0720, E0721

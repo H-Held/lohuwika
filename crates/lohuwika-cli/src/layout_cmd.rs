@@ -82,6 +82,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             "--dc" => opts.dc = true,
             "--strict" => opts.strict = true,
             "--json" => opts.json = true,
+            "--reference" => opts.reference = true,
             "--save-config" => opts.save_config = true,
             "--save-baseline" => opts.save_baseline = true,
             "--compare" => opts.compare = true,
