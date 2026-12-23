@@ -121,12 +121,17 @@ fn shoot030_c02_period_zero_is_e0362() {
     }
 }
 
+/// TC-173-1: LoHuWiKa#173 makes `auto` a value of `--shoot`; without `--steady` it is E0361, exit 1
+/// (docs/TEST_CHANGES.md). Before, `auto` was no number and a usage error.
 #[test]
-fn shoot030_c03_auto_is_a_usage_error() {
+fn shoot030_c03_auto_needs_a_probe() {
     let s = Scratch::new();
     let out = s.path("out.csv");
     let file = out.to_string_lossy().into_owned();
     let r = run("buck.cir", &["--shoot", "auto", "-o", &file]);
+    let want = "buck.cir: error[E0361]: --shoot auto needs --steady <probe>\n";
+    failed(&r, 1, want);
+    let r = run("buck.cir", &["--shoot", "soon", "-o", &file]);
     failed(&r, 2, &usage("option --shoot needs a period in seconds"));
     assert!(!out.exists());
 }

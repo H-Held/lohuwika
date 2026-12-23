@@ -533,7 +533,7 @@ need no task. V28c was replaced by V39.
   reported with the residual.
 - **Depends on.** ENG-11.
 - **State.** Done in LoHuWiKa#030: `run --shoot`, `Circuit::shoot`
-  ([shooting.md](api/shooting.md)). `--shoot auto` is LoHuWiKa#173.
+  ([shooting.md](api/shooting.md)). `--shoot auto` with the period of `--steady`: LoHuWiKa#173.
 
 ### ENG-14 Period cache
 

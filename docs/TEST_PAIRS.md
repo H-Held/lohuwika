@@ -80,6 +80,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --steady-stop` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
 | `run --steady-extra-cycles` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
 | `run --shoot` | `cli/shooting::shoot030_c06_first_period_equals_the_settled_run` | `cli/shooting::shoot030_c11_wrong_period_is_no_silent_success` |
+| `run --shoot auto` | `cli/shooting_auto::shoot173_c03_same_solution_as_with_the_period` | `cli/shooting_auto::a_period_that_is_slightly_off_is_refused` `cli/shooting_auto::a_part_of_the_period_is_not_taken` |
 | `run --shoot-iter` | `cli/shooting::limits_can_be_changed` | `cli/shooting::shoot030_c04_one_iteration_is_too_few` |
 | `run --shoot-tol` | `cli/shooting::limits_can_be_changed` | `cli/shooting::wrong_values_and_options` |
 | `run --progress` | `cli/progress::prog019_c01_c09_c11_c13_buck_with_pattern` | `cli/progress::prog019_c02_unknown_mode_is_e0340` |
@@ -451,11 +452,14 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0354 | `core/stepwise::step029_run_equals_one_piece` | `core/stepwise::step029_e0354_target_after_stop_or_nan` |
 | E0355 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0360 | `cli/shooting::shoot030_c01_buck_converges` | `cli/shooting::shoot030_c04_one_iteration_is_too_few` |
+| E0361 | `cli/shooting_auto::shoot173_c01_buck_converges` | `cli/shooting_auto::shoot173_c02_auto_needs_a_probe` |
 | E0362 | `cli/shooting::shoot030_c01_buck_converges` | `cli/shooting::shoot030_c02_period_zero_is_e0362` `cli/shooting::shoot030_c09_api_with_period_zero` |
 | E0363 | `cli/shooting::shoot030_c05_dc_needs_one_iteration` | `cli/shooting::shoot030_c07_growing_is_e0363` `cli/shooting::states_that_can_have_any_value_are_e0363` |
+| E0364 | `cli/shooting_auto::shoot173_c05_the_period_is_told_first` | `cli/shooting_auto::shoot173_c04_no_edges_is_e0364` |
 | E0365 | `cli/shooting::circuits_with_memory_match_the_settled_run` | `cli/shooting::parts_with_other_memory_are_e0365` |
 | E0366 | `cli/shooting::a_later_load_step_gives_a_notice` | `cli/shooting::a_source_with_another_period_is_e0366` |
 | E0367 | `cli/shooting::a_run_of_one_period_is_enough` | `cli/shooting::a_period_longer_than_the_run_is_e0367` |
+| E0368 | `cli/shooting_auto::a_free_running_circuit_needs_a_larger_tolerance` | `cli/shooting_auto::a_solution_that_stands_still_is_e0368` |
 | E0356 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0357 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0358 | `cli/power_monitor::c3_c5_c9_registers_of_the_part` | `cli/power_monitor::unknown_monitor_and_not_started` |
