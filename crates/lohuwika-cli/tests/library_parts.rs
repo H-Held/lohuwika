@@ -402,7 +402,7 @@ const STATE_MACHINES: [&str; 4] = [
 fn lib010_c20_every_simulated_part_passes() {
     let r = shipped();
     // TC-011-1: loads are simulated too (LoHuWiKa#011), except these with a state machine
-    // (LoHuWiKa#229).
+    // (LoHuWiKa#229). TC-230-1: noise sources too (LoHuWiKa#230).
     let l = lines(&r);
     for (id, kind) in parts_by_kind() {
         let passes = l["PASS"]
@@ -410,7 +410,10 @@ fn lib010_c20_every_simulated_part_passes() {
             .any(|x| x.starts_with(&format!("PASS {id} ")));
         let simulated = match kind.as_str() {
             "load" => !STATE_MACHINES.contains(&id.as_str()),
-            kind => matches!(kind, "primitive" | "subcircuit" | "behavioral"),
+            kind => matches!(
+                kind,
+                "primitive" | "subcircuit" | "behavioral" | "noise_source"
+            ),
         };
         assert_eq!(passes, simulated, "{id} ({kind})");
     }
@@ -447,18 +450,11 @@ fn lib010_c22_skipped_parts_are_visible() {
     let r = shipped();
     let want: Vec<String> = parts_by_kind()
         .into_iter()
-        .filter_map(|(id, k)| {
-            // TC-011-1: the two loads without a state machine are no longer skipped.
-            if STATE_MACHINES.contains(&id.as_str()) {
-                Some(format!("SKIP {id} state machine needs LoHuWiKa#229"))
-            } else if k == "noise_source" {
-                Some(format!("SKIP {id} model kind '{k}' needs LoHuWiKa#230"))
-            } else {
-                None
-            }
-        })
+        // TC-011-1, TC-230-1: loads without a state machine and noise sources are no longer skipped.
+        .filter(|(id, _)| STATE_MACHINES.contains(&id.as_str()))
+        .map(|(id, _)| format!("SKIP {id} state machine needs LoHuWiKa#229"))
         .collect();
-    assert_eq!(want.len(), 6);
+    assert_eq!(want.len(), 4);
     assert_eq!(lines(&r)["SKIP"], want);
 }
 
