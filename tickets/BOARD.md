@@ -72,7 +72,7 @@ counts.
 | 279 | [Power monitor with SPI: clock pulses inside of one step are lost](279-spi-lost-clock-pulses/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 280 | [`import asc`: nets like `vol_p` in `E` and `G` lines are taken for keywords; E0209 twice](280-asc-keyword-like-nets/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 281 | [Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step`](281-newton-fail-rectifier-rs/rd.md) | ready | expert | - | dev | none |
-| 282 | [Protocol: a negative integer is refused where a float is expected](282-protocol-negative-integer/rd.md) | ready | easy | - | dev | none |
+| 282 | [Protocol: a negative integer is refused where a float is expected](282-protocol-negative-integer/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
