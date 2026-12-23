@@ -241,3 +241,4 @@
 | 237 | Wind turbine with generator | done | 2026-12-23 | dev | [SUMMARY](237-wind-turbine/SUMMARY.md) |
 | 288 | `lohuwika-libcheck`: report a curve file without `# Source:` line | done | 2026-12-23 | dev | [SUMMARY](288-libcheck-curve-without-source/SUMMARY.md) |
 | 101 | Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop | done | 2026-12-23 | dev | [SUMMARY](101-decoupling-reference-layout/SUMMARY.md) |
+| 238 | INA228 part: I²C slave, ALERT pin, example | done | 2026-12-23 | dev | [SUMMARY](238-ina228-i2c-alert/SUMMARY.md) |
