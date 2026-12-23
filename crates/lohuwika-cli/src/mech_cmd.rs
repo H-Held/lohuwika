@@ -5,7 +5,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use lohuwika_layout::mech::config::DEFAULT_NAME;
+use lohuwika_layout::mech::config::{DEFAULT_NAME, OLD_DEFAULT_NAME};
 use lohuwika_layout::mech::{modal, ModalOptions, MAX_MODES};
 
 use crate::outputs::Files;
@@ -51,13 +51,13 @@ pub(crate) fn mech_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
         return usage_error(err, &format!("unknown mech tool '{tool}' (tools: modal)"));
     }
     opts.board = PathBuf::from(board);
-    let config = opts.config.clone();
     let files = Files::default()
         .output("--json", opts.json.clone().unwrap_or_default())
         .input("the board", &opts.board)
-        .input(
-            "the config file",
-            config.unwrap_or_else(|| opts.board.with_file_name(DEFAULT_NAME)),
+        .config(
+            opts.config.as_deref(),
+            &opts.board,
+            [DEFAULT_NAME, OLD_DEFAULT_NAME],
         );
     if let Some(text) = files.clash() {
         return usage_error(err, &text);

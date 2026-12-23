@@ -3,6 +3,7 @@
 //! No output of a command replaces one of its inputs or another output (LoHuWiKa#271). Checked
 //! before anything is written; no protection against files that change in between.
 
+use std::collections::hash_map::{Entry, HashMap};
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
@@ -16,7 +17,7 @@ use crate::{cache, fft_cmd, many_file};
 const MAX_LINKS: usize = 40;
 
 /// One file, however its path is written.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Hash)]
 enum Identity {
     /// Device and inode: also hard links and names on a file system without upper and lower case.
     #[cfg(unix)]
@@ -75,6 +76,15 @@ pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
     identity(a).is_some_and(|a| identity(b) == Some(a))
 }
 
+/// What the include lines of a netlist bring in.
+struct Included {
+    netlist: String,
+    /// Included files, also of included files.
+    files: Vec<String>,
+    /// `.fft` lines in all files.
+    ffts: usize,
+}
+
 /// Inputs and outputs of one call. Give the outputs first: inputs that cost time to find are
 /// looked for only when an output replaces a file.
 #[derive(Default)]
@@ -83,6 +93,8 @@ pub(crate) struct Files {
     inputs: Vec<(&'static str, PathBuf)>,
     /// Its option, its path.
     outputs: Vec<(&'static str, PathBuf)>,
+    /// Kept, so that the files are read only once for the check.
+    included: Option<Included>,
 }
 
 impl Files {
@@ -96,6 +108,37 @@ impl Files {
     pub(crate) fn input(mut self, what: &'static str, path: impl AsRef<Path>) -> Self {
         self.inputs.push((what, path.as_ref().to_owned()));
         self
+    }
+
+    /// The config file that a tool with a board reads: `explicit`, else the first of `names`
+    /// next to the board that is there.
+    pub(crate) fn config(self, explicit: Option<&Path>, board: &Path, names: [&str; 2]) -> Self {
+        let [new, old] = names.map(|n| board.with_file_name(n));
+        let default = if !new.is_file() && old.is_file() {
+            old
+        } else {
+            new
+        };
+        self.input("the config file", explicit.unwrap_or(&default))
+    }
+
+    /// `None`: `netlist` names no include. Only files that name one are read twice.
+    fn included(&mut self, netlist: &str) -> Option<&Included> {
+        if self.included.as_ref().is_some_and(|i| i.netlist != netlist) {
+            self.included = None;
+        }
+        if self.included.is_none() && has(netlist, &[b".inc", b".lib"]) {
+            let deck = read_spice_file(netlist, &ReadOptions::default());
+            // Not the reading of the run (`--timing`).
+            let _ = take_file_read_time();
+            let fft = |text: &str| text.split_whitespace().next() == Some(".fft");
+            self.included = Some(Included {
+                netlist: netlist.to_owned(),
+                ffts: deck.lines.iter().filter(|l| fft(&l.text)).count(),
+                files: deck.files.into_iter().skip(1).collect(),
+            });
+        }
+        self.included.as_ref()
     }
 
     /// `netlist`, the files it includes, its project file and the files of the part libraries.
@@ -112,14 +155,9 @@ impl Files {
         if replaced.is_empty() {
             return self;
         }
-        // Only files that name an include are read twice.
-        if has(netlist, &[b".inc", b".lib"]) {
-            let deck = read_spice_file(netlist, &ReadOptions::default());
-            // Not the reading of the run (`--timing`).
-            let _ = take_file_read_time();
-            for f in deck.files.into_iter().skip(1) {
-                self = self.input("a file the netlist includes", f);
-            }
+        let included = self.included(netlist).map(|i| i.files.clone());
+        for f in included.unwrap_or_default() {
+            self = self.input("a file the netlist includes", f);
         }
         let folders: Vec<PathBuf> = libraries
             .iter()
@@ -138,58 +176,69 @@ impl Files {
     /// The spectra of `--fft-out <file>`: `<file>`, `<file>-2` and so on.
     pub(crate) fn spectra(mut self, out: &str, netlist: &str) -> Self {
         if !out.is_empty() {
-            for k in 0..count(netlist, b".fft").max(1) {
+            let ffts = match self.included(netlist) {
+                Some(i) => i.ffts,
+                None => count(netlist, b".fft"),
+            };
+            for k in 0..ffts.max(1) {
                 self = self.output("--fft-out", fft_cmd::file(out, k));
             }
         }
         self
     }
 
-    /// `-o <file>`, or of `-o <dir>/` the files `<dir>/<run>.<ending>` with the name of a file
-    /// given so far.
+    /// `-o <file>`, or of `-o <dir>/` the files `<dir>/<run>.<ending>` that are there or have the
+    /// name of an output given so far. Give it before the netlist.
     pub(crate) fn waveform(mut self, output: &str, ending: &str) -> Self {
         if !many_file::is_dir(output) {
             return self.output("-o", output);
         }
-        let of_a_run = |p: &Path| {
-            let run = p.file_stem()?.to_str()?.parse::<usize>().ok()?;
-            let name = format!("{run}.{ending}");
-            (run > 0 && p.file_name()? == OsStr::new(&name)).then_some(name)
-        };
-        let given = self.inputs.iter().map(|(_, p)| p);
-        let mut names: Vec<String> = given
-            .chain(self.outputs.iter().map(|(_, p)| p))
-            .filter_map(|p| of_a_run(p))
-            .collect();
-        names.sort();
-        names.dedup();
-        for n in names {
-            self.outputs.push(("-o", Path::new(output).join(n)));
+        let run = |p: &Path| p.file_stem()?.to_str()?.parse::<usize>().ok();
+        let given = self.outputs.iter().filter_map(|(_, p)| run(p));
+        let mut runs: Vec<usize> = given.collect();
+        if let Ok(folder) = fs::read_dir(output) {
+            runs.extend(folder.flatten().filter_map(|e| run(&e.path())));
+        }
+        runs.retain(|&r| r > 0);
+        runs.sort_unstable();
+        runs.dedup();
+        for r in runs {
+            self = self.output("-o", Path::new(output).join(format!("{r}.{ending}")));
         }
         self
     }
 
     /// Text of the usage error when an output is an input or another output.
     pub(crate) fn clash(&self) -> Option<String> {
-        let mut seen: Vec<(&str, Identity)> = Vec::new();
+        // The first one names the file.
+        let mut inputs = HashMap::new();
+        for (what, path) in &self.inputs {
+            if let Some(id) = identity(path) {
+                inputs.entry(id).or_insert(*what);
+            }
+        }
+        let mut seen: HashMap<Identity, &str> = HashMap::new();
         for (option, path) in &self.outputs {
             let Some(id) = identity(path) else {
                 continue;
             };
             let shown = path.display();
-            if let Some((what, _)) = self
-                .inputs
-                .iter()
-                .find(|(_, p)| identity(p).as_ref() == Some(&id))
-            {
+            if let Some(what) = inputs.get(&id) {
                 return Some(format!("{option}: '{shown}' is {what}"));
             }
-            if let Some((other, _)) = seen.iter().find(|(_, i)| *i == id) {
-                return Some(format!(
-                    "{other} and {option} write the same file '{shown}'"
-                ));
+            match seen.entry(id) {
+                // Runs of an earlier call may be hard links to one file.
+                Entry::Occupied(other) if *other.get() == "-o" && *option == "-o" => {}
+                Entry::Occupied(other) => {
+                    let other = other.get();
+                    return Some(format!(
+                        "{other} and {option} write the same file '{shown}'"
+                    ));
+                }
+                Entry::Vacant(new) => {
+                    new.insert(option);
+                }
             }
-            seen.push((option, id));
         }
         None
     }
