@@ -281,3 +281,4 @@
 | 320 | Bug: `lohuwika mech modal --png-dir` can replace its config and its JSON | done | 2026-12-23 | dev | [SUMMARY](320-mech-modal-overwrites/SUMMARY.md) |
 | 321 | Bug: a run with any library part keeps all rows in RAM; `--record checks` misses a net at ground | done | 2026-12-23 | dev | [SUMMARY](321-library-parts-never-stream/SUMMARY.md) |
 | 322 | Cleanup after 281 to 066 | done | 2026-12-23 | dev | [SUMMARY](322-cleanup/SUMMARY.md) |
+| 299 | Bug: `--shoot` writes a wrong source current in the first row | done | 2026-12-23 | dev | [SUMMARY](299-shoot-first-row-source-current/SUMMARY.md) |
