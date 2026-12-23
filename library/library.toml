@@ -8,4 +8,4 @@ version = "0.1.0"
 description = "Generic standard parts, loads and interference sources of the LoHuWiKa project."
 license = "CC-BY-4.0"
 authors = ["The LoHuWiKa Authors"]
-parts = ["parts/*.toml", "parts/loads/*.toml", "parts/noise/*.toml"]
+parts = ["parts/*.toml", "parts/loads/*.toml", "parts/noise/*.toml", "parts/actuators/*.toml"]

@@ -247,6 +247,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | stepwise run, snapshot | `core/stepwise::step029_c07_restore_reproduces_the_run` | `core/stepwise::step029_c08_snapshot_of_another_circuit_fails_with_e0351` |
 | library part in a netlist | `cli/library_parts::lib010_c01_divider` | `cli/library_parts::all_card_errors_in_one_run` |
 | reference test of a part | `cli/library_parts::every_stimulus_and_expectation_kind` | `cli/library_parts::every_expectation_kind_detects_a_wrong_value` |
+| part `generic_servo_hobby`, pulse and motion | `cli/servo::ctl233_c07_angle_of_the_pulse` `cli/servo::ctl233_c11_travel_time` | `cli/servo::ctl233_c08_short_pulse_is_ignored` `cli/servo::ctl233_c09_supply_too_low` |
+| part `generic_servo_hobby`, load and current | `cli/servo::ctl233_c13_supply_current` `cli/servo::power_balance_of_the_servo` | `cli/servo::ctl233_c12_load_above_the_stall_torque` `cli/servo::ctl233_c14_stalled_supply_current` |
 | outputs never replace inputs | `cli/outputs::different_files_are_written` | `cli/outputs::an_output_that_is_the_netlist_is_refused` `cli/outputs::two_outputs_in_one_file_are_refused` |
 | outputs in a folder, `.fft` in included files | `cli/outputs::runs_of_a_folder_are_written_again` `cli/outputs::spectra_of_included_files_are_counted` | `cli/outputs::a_run_of_a_folder_that_is_an_input_is_refused` `cli/outputs::a_run_of_a_folder_that_is_library_data_is_refused` |
 | config with the old default name, inputs of `test`, `robust`, `report` | `cli/outputs::test_robust_and_report_refuse_what_they_read` | `cli/outputs::a_config_with_the_old_name_is_refused` |

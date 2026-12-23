@@ -1,0 +1,597 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_servo_hobby"
+name = "Hobby servo"
+version = "0.1.0"
+category = "motor/servo"
+description = """
+Hobby servo: the width of each pulse at `sig` sets the angle, the supply current follows
+motion and torque. All angles are in deg, speeds in deg/s.
+  target = (width - pulse_min) / (pulse_max - pulse_min) * angle_range, inside of 0 to angle_range
+  speed = kp * error, at most speed_max; 0 while the error is inside of the deadband
+  i_supply = i_idle + i_move_max * |speed| / speed_max + i_stall * |torque| / t_stall
+A pulse outside of `pulse_valid_min` to `pulse_valid_max` is ignored. Without pulses the servo
+holds its last target. Before the first valid pulse the target is `angle_start`.
+The drive `load_torque` is active, like a hanging weight: positive values push towards 0 deg.
+Up to `t_stall` the servo holds against it and its speed does not depend on it. Above, the state is
+2 (stalled) and the load turns the shaft up to the mechanical end at 0 or `angle_range`:
+  inertia * d(speed)/dt = |load_torque| - t_stall * (1 + speed / speed_max)
+Below `v_min_operate` the state is 3 (unpowered): the gears hold the shaft, pulses are not
+read, and the supply current is a share of `i_idle` that falls to 0 with the voltage. The
+servo starts again `t_restart` after the supply is back.
+Power balance: p_supply = p_mech + p_loss. The servo does not check that its parameters
+can give the mechanical power: keep v * (i_move_max + i_stall) above t_stall * speed_max.
+Not modelled: DC motor and gears inside, inertia while the servo itself moves, a speed that
+depends on supply or load, current peaks at the start, resolution and jitter of the pulse
+measurement, limits of the pulse rate, temperature."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["servo", "actuator", "pwm", "position"]
+
+[part.source]
+kind = "estimate"
+title = "Position loop with limited speed; assumed round values of a small 5 V servo, not from a data sheet"
+
+[[pins]]
+name = "vcc"
+role = "power"
+description = "Supply"
+
+[[pins]]
+name = "gnd"
+role = "ground"
+description = "Ground of supply and signal"
+
+[[pins]]
+name = "sig"
+role = "input"
+description = "Pulse input, usually one pulse every 20 ms"
+
+[[parameters]]
+name = "pulse_min"
+type = "real"
+unit = "s"
+default = "1 ms"
+min = "10 us"
+max = "10 ms"
+description = "Pulse width for 0 deg; must be below pulse_max"
+
+[[parameters]]
+name = "pulse_max"
+type = "real"
+unit = "s"
+default = "2 ms"
+min = "20 us"
+max = "20 ms"
+description = "Pulse width for angle_range"
+
+[[parameters]]
+name = "pulse_valid_min"
+type = "real"
+unit = "s"
+default = "0.5 ms"
+min = "1 us"
+max = "10 ms"
+description = "Shorter pulses are ignored; must be below pulse_valid_max"
+
+[[parameters]]
+name = "pulse_valid_max"
+type = "real"
+unit = "s"
+default = "2.5 ms"
+min = "10 us"
+max = "50 ms"
+description = "Longer pulses are ignored"
+
+[[parameters]]
+name = "v_threshold"
+type = "real"
+unit = "V"
+default = "1.6 V"
+min = "0.2 V"
+max = "20 V"
+description = "Middle of the two switching thresholds of sig"
+
+[[parameters]]
+name = "v_hysteresis"
+type = "real"
+unit = "V"
+default = "0.4 V"
+min = "1 mV"
+max = "10 V"
+description = "Distance of the two thresholds: 1.8 V rising and 1.4 V falling"
+
+[[parameters]]
+name = "r_sig"
+type = "real"
+unit = "Ohm"
+default = "100 kOhm"
+min = "100 Ohm"
+max = "100 MOhm"
+description = "Resistance from sig to gnd"
+
+[[parameters]]
+name = "angle_range"
+type = "real"
+unit = "1"
+default = 180
+min = 1
+max = 3600
+description = "Largest angle in deg; the smallest is 0"
+
+[[parameters]]
+name = "angle_start"
+type = "real"
+unit = "1"
+default = 0
+min = 0
+max = 3600
+description = "Angle in deg at time 0"
+
+[[parameters]]
+name = "speed_max"
+type = "real"
+unit = "1"
+default = 300
+min = 1
+max = 1e4
+tolerance = { relative = 0.1, distribution = "uniform" }
+description = "Highest speed in deg/s"
+
+[[parameters]]
+name = "kp"
+type = "real"
+unit = "1"
+default = 20
+min = 0.1
+max = 1000
+description = "Speed per error in 1/s"
+
+[[parameters]]
+name = "deadband"
+type = "real"
+unit = "1"
+default = 0.5
+min = 0.01
+max = 45
+description = "Error in deg below which the servo does not move"
+
+[[parameters]]
+name = "t_stall"
+type = "real"
+unit = "N*m"
+default = 0.2
+min = 1e-3
+max = 100
+tolerance = { relative = 0.1, distribution = "uniform" }
+description = "Highest torque of the servo"
+
+[[parameters]]
+name = "inertia"
+type = "real"
+unit = "kg*m^2"
+default = 1e-4
+min = 1e-7
+max = 10
+description = "Inertia at the output shaft, gears and motor included; only of effect while stalled"
+
+[[parameters]]
+name = "i_idle"
+type = "real"
+unit = "A"
+default = "10 mA"
+min = "1 uA"
+max = "1 A"
+tolerance = { relative = 0.2, distribution = "uniform" }
+description = "Supply current without motion and torque"
+
+[[parameters]]
+name = "i_move_max"
+type = "real"
+unit = "A"
+default = "500 mA"
+min = 0
+max = "100 A"
+tolerance = { relative = 0.2, distribution = "uniform" }
+description = "Added supply current at speed_max"
+
+[[parameters]]
+name = "i_stall"
+type = "real"
+unit = "A"
+default = "1 A"
+min = 0
+max = "100 A"
+tolerance = { relative = 0.2, distribution = "uniform" }
+description = "Added supply current at t_stall"
+
+[[parameters]]
+name = "v_min_operate"
+type = "real"
+unit = "V"
+default = "4 V"
+min = "0.5 V"
+max = "100 V"
+description = "Supply voltage below which the servo does not work"
+
+[[parameters]]
+name = "v_supply_hysteresis"
+type = "real"
+unit = "V"
+default = "0.1 V"
+min = "1 mV"
+max = "10 V"
+description = "The servo starts at v_min_operate plus this voltage"
+
+[[parameters]]
+name = "t_restart"
+type = "real"
+unit = "s"
+default = "10 ms"
+min = "1 us"
+max = "10 s"
+description = "Shortest time in the state unpowered"
+
+[[drives]]
+name = "load_torque"
+unit = "N*m"
+default = 0
+min = -5
+max = 5
+description = "Torque of the load at the shaft; positive pushes towards 0 deg"
+
+# The bounds are constants, so a wrong pair stops before the run with E1472.
+[[limits]]
+name = "pulse_min_below_pulse_max"
+effect = "malfunction"
+value = "pulse_min"
+unit = "s"
+min = "{pulse_min}"
+max = "{pulse_max * 0.999999}"
+
+[[limits]]
+name = "pulse_valid_min_below_pulse_valid_max"
+effect = "malfunction"
+value = "pulse_valid_min"
+unit = "s"
+min = "{pulse_valid_min}"
+max = "{pulse_valid_max * 0.999999}"
+
+[model]
+kind = "load"
+internal_nodes = ["turn"]
+
+[[model.elements]]
+name = "Rsig"
+type = "R"
+nodes = ["sig", "gnd"]
+params = { r = "{r_sig}" }
+
+# Angle since time 0: 1 V = 1 deg. At time 0 the source holds it at 0.
+[[model.elements]]
+name = "Bturn"
+type = "B"
+source = "current"
+nodes = ["0", "turn"]
+expr = "time > 0 ? speed : 0 - V(turn)"
+
+[[model.elements]]
+name = "Cturn"
+type = "C"
+nodes = ["turn", "0"]
+params = { c = 1 }
+
+[[model.branches]]
+name = "i_supply"
+nodes = ["vcc", "gnd"]
+quantity = "current"
+mode = "formula"
+expr = "in_state(unpowered) ? i_idle * limit(V(vcc, gnd) / v_min_operate, 0, 1) : i_idle + (in_state(moving) ? i_move_max * abs(speed) / speed_max : 0) + i_stall * abs(torque) / t_stall"
+description = "Supply current. The moving share counts only while the servo itself turns the shaft"
+
+[[model.signals]]
+name = "angle"
+expr = "angle_start + V(turn)"
+description = "Angle of the shaft in deg"
+
+[[model.signals]]
+name = "error"
+expr = "angle_target - angle"
+description = "Target minus angle in deg"
+
+# Speed of a shaft that the load turns, positive in the direction of the load.
+[[model.signals]]
+name = "slip"
+expr = "in_state(stalled) && !blocked ? speed_max * uramp(abs(load_torque) / t_stall - 1) : 0"
+tau = "{inertia * speed_max * pi / 180 / t_stall}"
+description = "Speed in deg/s towards which the load turns a stalled servo"
+
+[[model.signals]]
+name = "speed"
+expr = "in_state(moving) ? limit(kp * error, 0 - speed_max, speed_max) : (in_state(stalled) && !blocked ? 0 - sgn(load_torque) * slip : 0)"
+description = "Speed of the shaft in deg/s"
+
+[[model.signals]]
+name = "torque"
+expr = "in_state(unpowered) ? 0 : limit(load_torque, 0 - t_stall, t_stall)"
+unit = "N*m"
+description = "Torque of the servo against the load"
+
+[[model.signals]]
+name = "p_supply"
+expr = "V(vcc, gnd) * I(i_supply)"
+unit = "W"
+description = "Power from the supply, without the current of sig"
+
+[[model.signals]]
+name = "p_mech"
+expr = "torque * speed * pi / 180"
+unit = "W"
+description = "Power into the load; negative while the load turns the shaft"
+
+[[model.signals]]
+name = "p_loss"
+expr = "p_supply - p_mech"
+unit = "W"
+description = "Heat in motor, gears and electronics"
+
+[model.state_machine]
+initial = "holding"
+
+[[model.state_machine.variables]]
+name = "angle_target"
+init = 0
+description = "Target angle in deg"
+
+[[model.state_machine.variables]]
+name = "pulse_width"
+init = 0
+description = "Width of the last pulse in s, also of an ignored one"
+
+[[model.state_machine.variables]]
+name = "pulse_valid"
+init = 0
+description = "1 when the last pulse was valid"
+
+[[model.state_machine.variables]]
+name = "t_rise"
+init = -1
+description = "Time of the rising edge; -1 while no pulse is measured"
+
+[[model.state_machine.variables]]
+name = "started"
+init = 0
+description = "1 once angle_target holds a value"
+
+[[model.state_machine.variables]]
+name = "blocked"
+init = 0
+description = "1 while the load presses a stalled servo against its mechanical end"
+
+[[model.state_machine.inputs]]
+name = "pulse"
+expr = "V(sig, gnd)"
+high = "{v_threshold + v_hysteresis / 2}"
+low = "{v_threshold - v_hysteresis / 2}"
+
+[[model.state_machine.inputs]]
+name = "powered"
+expr = "V(vcc, gnd)"
+high = "{v_min_operate + v_supply_hysteresis}"
+low = "{v_min_operate}"
+
+[[model.state_machine.inputs]]
+name = "away"
+expr = "abs(error)"
+high = "{deadband}"
+low = "{0.999 * deadband}"
+
+[[model.state_machine.inputs]]
+name = "overload"
+expr = "abs(load_torque) / t_stall"
+high = 1.001
+low = 1
+
+[[model.state_machine.inputs]]
+name = "at_end"
+expr = "load_torque > 0 ? 0 - angle : angle - angle_range"
+high = 0
+low = -1e-3
+
+[[model.state_machine.states]]
+name = "holding"
+on_enter = ["angle_target = started > 0 ? angle_target : angle_start", "started = 1"]
+
+[[model.state_machine.states]]
+name = "moving"
+
+[[model.state_machine.states]]
+name = "stalled"
+on_enter = ["blocked = at_end"]
+
+[[model.state_machine.states]]
+name = "unpowered"
+on_enter = ["t_rise = -1", "pulse_valid = 0"]
+
+[[model.state_machine.transitions]]
+from = "*"
+to = "unpowered"
+when = "!powered"
+priority = 4
+
+[[model.state_machine.transitions]]
+from = "unpowered"
+to = "holding"
+after = "{t_restart}"
+when = "powered"
+
+# An edge is lost when another transition is taken, so the edges come before the motion.
+[[model.state_machine.transitions]]
+from = "holding"
+to = "holding"
+on = "rising(pulse)"
+priority = 3
+actions = ["t_rise = time"]
+
+[[model.state_machine.transitions]]
+from = "holding"
+to = "holding"
+on = "falling(pulse)"
+when = "t_rise >= 0"
+priority = 3
+actions = ["pulse_width = time - t_rise", "t_rise = -1", "pulse_valid = pulse_width >= pulse_valid_min && pulse_width <= pulse_valid_max ? 1 : 0", "angle_target = pulse_valid > 0 ? angle_range * limit((pulse_width - pulse_min) / (pulse_max - pulse_min), 0, 1) : angle_target"]
+
+[[model.state_machine.transitions]]
+from = "moving"
+to = "moving"
+on = "rising(pulse)"
+priority = 3
+actions = ["t_rise = time"]
+
+[[model.state_machine.transitions]]
+from = "moving"
+to = "moving"
+on = "falling(pulse)"
+when = "t_rise >= 0"
+priority = 3
+actions = ["pulse_width = time - t_rise", "t_rise = -1", "pulse_valid = pulse_width >= pulse_valid_min && pulse_width <= pulse_valid_max ? 1 : 0", "angle_target = pulse_valid > 0 ? angle_range * limit((pulse_width - pulse_min) / (pulse_max - pulse_min), 0, 1) : angle_target"]
+
+[[model.state_machine.transitions]]
+from = "stalled"
+to = "stalled"
+on = "rising(pulse)"
+priority = 3
+actions = ["t_rise = time"]
+
+[[model.state_machine.transitions]]
+from = "stalled"
+to = "stalled"
+on = "falling(pulse)"
+when = "t_rise >= 0"
+priority = 3
+actions = ["pulse_width = time - t_rise", "t_rise = -1", "pulse_valid = pulse_width >= pulse_valid_min && pulse_width <= pulse_valid_max ? 1 : 0", "angle_target = pulse_valid > 0 ? angle_range * limit((pulse_width - pulse_min) / (pulse_max - pulse_min), 0, 1) : angle_target"]
+
+[[model.state_machine.transitions]]
+from = "holding"
+to = "stalled"
+when = "overload"
+priority = 2
+
+[[model.state_machine.transitions]]
+from = "moving"
+to = "stalled"
+when = "overload"
+priority = 2
+
+[[model.state_machine.transitions]]
+from = "stalled"
+to = "stalled"
+when = "blocked != at_end"
+priority = 2
+
+[[model.state_machine.transitions]]
+from = "stalled"
+to = "moving"
+when = "!overload && away"
+priority = 1
+
+[[model.state_machine.transitions]]
+from = "stalled"
+to = "holding"
+when = "!overload && !away"
+priority = 1
+
+[[model.state_machine.transitions]]
+from = "holding"
+to = "moving"
+when = "away"
+priority = 1
+
+[[model.state_machine.transitions]]
+from = "moving"
+to = "holding"
+when = "!away"
+priority = 1
+
+[[tests]]
+name = "moves_to_the_angle_of_the_pulse"
+description = """
+1.5 ms: 90 deg from 1.5 ms on. 75 deg with 300 deg/s take 0.25 s, then the error falls from 15 deg with
+20/s to the deadband of 0.5 deg: 0.17 s. Moving at full speed takes 10 mA + 500 mA, holding 10 mA"""
+analysis = "tran"
+stop = "0.6 s"
+step = "1 ms"
+
+[[tests.stimulus]]
+name = "vcc"
+nodes = ["vcc", "gnd"]
+source = "voltage"
+waveform = "dc"
+value = "5 V"
+
+[[tests.stimulus]]
+name = "vgnd"
+nodes = ["gnd", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "vsig"
+nodes = ["sig", "gnd"]
+source = "voltage"
+waveform = "pulse"
+v1 = 0
+v2 = "3.3 V"
+delay = 0
+rise = "1 ns"
+fall = "1 ns"
+width = "1.5 ms"
+period = "20 ms"
+
+[[tests.expect]]
+probe = "I(vcc)"
+value = "510 mA"
+at = "0.2 s"
+rel_tol = 1e-3
+
+[[tests.expect]]
+probe = "I(vcc)"
+value = "10 mA"
+at = "0.5 s"
+rel_tol = 1e-3
+
+[[tests]]
+name = "torque_below_the_supply_limit"
+description = "Half of t_stall while holding: 10 mA + 0.5 * 1 A"
+analysis = "op"
+stim = { load_torque = "constant 0.1" }
+
+[[tests.stimulus]]
+name = "vcc"
+nodes = ["vcc", "gnd"]
+source = "voltage"
+waveform = "dc"
+value = "5 V"
+
+[[tests.stimulus]]
+name = "vgnd"
+nodes = ["gnd", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "vsig"
+nodes = ["sig", "gnd"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(vcc)"
+value = "510 mA"
+rel_tol = 1e-6
