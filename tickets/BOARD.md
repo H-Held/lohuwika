@@ -7,7 +7,6 @@ counts.
 |---|---|---|---|---|---|---|
 | 013 | [Fit unknown part parameters to measurements (`lohuwika fit`)](013-parameter-fit/rd.md) | ready | expert | - | dev | 012 |
 | 014 | [DC motor and common motor rules](014-motors-dc-ac-stepper/rd.md) | in-progress | hard | dennisclaude1 | dev | 011, 012 |
-| 015 | [Relay and push button with contact bounce](015-servo-relay-lamp-controls/rd.md) | in-progress | hard | dennisclaude1 | dev | 229, 012 |
 | 016 | [Batteries: Li-ion, LiFePO4, lead acid, NiMH, alkaline](016-sources-lab-battery-solar-wind/rd.md) | in-progress | hard | dennisclaude1 | dev | 229, 012 |
 | 017 | [Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking](017-motor-generator-mode/rd.md) | blocked | expert | - | dev | 014, 016, 235 |
 | 021 | [lohuwika-mcp core: MCP server, KiCad connection, security, version check](021-kicad-mcp-core/rd.md) | ready | expert | - | dev | 020 (done) |
@@ -18,7 +17,6 @@ counts.
 | 026 | [Live event stream for humans and AI, activity log (polling)](026-event-listener-log/rd.md) | blocked | hard | - | dev | 021 |
 | 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022, 026, 241 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021, eda#002 |
-| 030 | [Periodic steady state by shooting](030-periodic-steady-state-shooting/rd.md) | in-progress | expert | dennisclaude1 | dev | 029 (done) |
 | 031 | [Period cache](031-period-cache/rd.md) | blocked | expert | - | dev | 029 (done), 030, 018, 019 |
 | 037 | [PCB thermal: heat spread and electro-thermal coupling over time](037-pcb-thermal/rd.md) | ready | expert | - | dev | 036 (done) |
 | 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | blocked | hard | - | dev | 229, 037 |
@@ -35,7 +33,7 @@ counts.
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
 | 081 | [Exact time steps for linear subcircuits (matrix exponential), measure first](081-exact-linear-steps/rd.md) | ready | expert | - | dev | none |
 | 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | ready | expert | - | dev | none |
-| 101 | [Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop](101-decoupling-reference-layout/rd.md) | ready | hard | - | dev | 034 |
+| 101 | [Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop](101-decoupling-reference-layout/rd.md) | in-progress | hard | dennisclaude1 | dev | 034 |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
 | 110 | [Layout check: stray field of inductors into nearby traces](110-layout-inductor-stray-field/rd.md) | in-progress | expert | dennisclaude1 | dev | 085 (109 done) |
@@ -56,11 +54,9 @@ counts.
 | 231 | [AC motors: 3-phase and single-phase induction machine](231-motors-ac-induction/rd.md) | blocked | hard | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 232 | [Stepper motor: signals, detent torque, step loss](232-motor-stepper-signals/rd.md) | blocked | medium | - | dev | 014 (common motor rules and test setup on `dev`) |
 | 233 | [Hobby servo](233-servo-hobby/rd.md) | in-progress | hard | dennisclaude1 | dev | 229 (state machines on `dev`), 012 (drives on `dev`) |
-| 234 | [LED, LED strip, incandescent lamp, potentiometer](234-led-lamp-potentiometer/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads and curves on `dev`), 012 (drives on `dev`) |
-| 235 | [Lab supply with current limit](235-lab-supply/rd.md) | in-progress | medium | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
 | 236 | [Solar panel: irradiance, temperature, shading](236-solar-panel/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
 | 237 | [Wind turbine with generator](237-wind-turbine/rd.md) | in-progress | hard | dennisclaude1 | dev | 011 (loads on `dev`), 012 (drives on `dev`) |
-| 238 | [INA228 part: I²C slave, ALERT pin, example](238-ina228-i2c-alert/rd.md) | ready | expert | - | dev | 098 (measurement core and register map on `dev`), 229 (state machines on `dev`) |
+| 238 | [INA228 part: I²C slave, ALERT pin, example](238-ina228-i2c-alert/rd.md) | in-progress | expert | dennisclaude1 | dev | 098 (measurement core and register map on `dev`), 229 (state machines on `dev`) |
 | 239 | [Loop gain: phase margin and gain margin (`.loop`)](239-loop-gain/rd.md) | blocked | hard | - | dev | 065 (small-signal stamps on `dev`) |
 | 240 | [Autorouter post steps: stitching, zone vias, shield, via pullback](240-autorouter-post-steps/rd.md) | ready | hard | - | dev | none (107 done: `lohuwika route` core on `dev`) |
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
@@ -70,10 +66,10 @@ counts.
 | 280 | [`import asc`: nets like `vol_p` in `E` and `G` lines are taken for keywords; E0209 twice](280-asc-keyword-like-nets/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 281 | [Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step`](281-newton-fail-rectifier-rs/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 282 | [Protocol: a negative integer is refused where a float is expected](282-protocol-negative-integer/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 286 | [Bug: `-o` replaces the measurement file of a `.stim` line](286-output-replaces-stim-file/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 287 | [Bug: `generic_inductor_coupled` ignores `coupling` in a netlist](287-coupled-inductor-ignores-coupling/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 288 | [`lohuwika-libcheck`: report a curve file without `# Source:` line](288-libcheck-curve-without-source/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 289 | [Cleanup after 252 to 285](289-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
 
 ## Releases
 
@@ -186,6 +182,11 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 283 done 2026-12-23: gaps of 271 closed, also `report --pdf`.
 - 284 done 2026-12-23: sign by net, a track counts as a whole.
 - 285 done 2026-12-23.
+- 286 done 2026-12-23.
+- 030 done 2026-12-23: `run --shoot`, `Circuit::shoot`; 031, 173, 200 can start.
+- 234 done 2026-12-23.
+- 015 done 2026-12-23: `generic_relay`, `generic_button_push`.
+- 235 done 2026-12-23: `generic_power_supply_lab`.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -332,3 +333,4 @@ Entries stay after archiving.
 - TC-229-1, TC-229-2: parts with a state machine must pass, no `SKIP` line
 - TC-272-1: message text E1353 names 3.34e-8 s, 1 / 30 MHz rounded up
 - TC-243-1, TC-243-2: message lists name the new modes and the 15th message
+- TC-030-1: checker test of `--progress` also holds for runs over 1 s

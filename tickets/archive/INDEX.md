@@ -222,3 +222,8 @@
 | 283 | Outputs replace an included file, a CSV or a config with the old name | done | 2026-12-23 | dev | [SUMMARY](283-output-protection-gaps/SUMMARY.md) |
 | 284 | Kelvin: wrong sign for a turned measuring part; tap depends on pieces | done | 2026-12-23 | dev | [SUMMARY](284-kelvin-sign-and-pieces/SUMMARY.md) |
 | 285 | A failed `.dc` sweep hides the errors of the points before | done | 2026-12-23 | dev | [SUMMARY](285-dc-failed-sweep-hides-errors/SUMMARY.md) |
+| 286 | Bug: `-o` replaces the measurement file of a `.stim` line | done | 2026-12-23 | dev | [SUMMARY](286-output-replaces-stim-file/SUMMARY.md) |
+| 030 | Periodic steady state by shooting | done | 2026-12-23 | dev | [SUMMARY](030-periodic-steady-state-shooting/SUMMARY.md) |
+| 234 | LED, LED strip, incandescent lamp, potentiometer | done | 2026-12-23 | dev | [SUMMARY](234-led-lamp-potentiometer/SUMMARY.md) |
+| 015 | Relay and push button with contact bounce | done | 2026-12-23 | dev | [SUMMARY](015-servo-relay-lamp-controls/SUMMARY.md) |
+| 235 | Lab supply with current limit | done | 2026-12-23 | dev | [SUMMARY](235-lab-supply/SUMMARY.md) |

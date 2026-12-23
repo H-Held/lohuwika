@@ -1,15 +1,11 @@
-# 235 - Progress
+# 235 - Summary
 
-Updated: 2026-12-23 05:28 UTC
-
-## State
-
-Done: part, tests, docs. library part `generic_power_supply_lab` with the drives `v_set`, `i_limit` and `enable`, soft current limit, slew rate,
-  optional sink current and all signals of the ticket. Docs: [lab-supply.md](../../docs/parts/lab-supply.md).
-
-## Next step
-
-Review, full test run, merge.
+- Result: library part `generic_power_supply_lab` with the drives `v_set`, `i_limit` and `enable`, soft current limit, slew rate,
+  optional sink current and all signals of the ticket. Docs: [lab-supply.md](../../../docs/parts/lab-supply.md).
+- Merged into: dev
+- Version impact: Y
+- Last complete progress: `tickets/235-lab-supply/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
 ## Decisions
 
@@ -34,13 +30,13 @@ Review, full test run, merge.
 | `cargo test --release -p lohuwika-cli --test library_parts --test loads --test stimulus --test test_pairs --test docs_commands` | 39, 20, 42, 3 and 7 passed; 0 failed |
 | `cargo test --release -p lohuwika-libcheck -p lohuwika-libformat` with `skip_list_is_valid` | 0 failed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
-| full local run after the merge of `dev` | not yet |
+| full local run after the merge of `dev` | 2860 passed 0 failed 17 ignored (batch of 286 030 234 015 235) |
 
 ## Test changes
 
 None.
 
-## Open problems
+## Not verified, open points
 
 - C1 asks for 8 ids of the sources; this ticket adds one of them. It has no CSV file.
 - The guard `skip_list_is_valid` needs no new line: parts below `library/parts` are only in the cases `library .`,

@@ -62,3 +62,4 @@ LoHuWiKa shall rate this on the board and name the bad spots.
 - 2026-12-11: Ratios from the video notes (source in 109) are plausibility targets within factor 2, not exact values.
 - 2026-12-11: E1380 to E1389 reserved (assumed).
 - 2026-12-21: added checks for `outer_gap`, `toroid_return_outside` and the top/outside ratio of R5. The "about 2× the baseline" value of R5 has no defined baseline and no check.
+- 2026-12-23: C1 and C21 (two ratios of R5) moved to 290. The model does not reach them; the limits are unchanged and wait for a decision.

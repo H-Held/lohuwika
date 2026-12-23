@@ -1,15 +1,11 @@
-# 015 - Progress
+# 015 - Summary
 
-Updated: 2026-12-23 06:02 UTC
-
-## State
-
-Done: part, tests, docs. library parts `generic_relay` and `generic_button_push` with the feature `bounce`.
-  Docs: [relay-button.md](../../docs/parts/relay-button.md).
-
-## Next step
-
-Review, full test run, merge.
+- Result: library parts `generic_relay` and `generic_button_push` with the feature `bounce`.
+  Docs: [relay-button.md](../../../docs/parts/relay-button.md).
+- Merged into: dev
+- Version impact: Y
+- Last complete progress: `tickets/015-servo-relay-lamp-controls/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
 ## Decisions
 
@@ -36,13 +32,13 @@ Review, full test run, merge.
 | `cargo test --release -p lohuwika-cli` for `library_parts`, `loads`, `stimulus`, `part_limits`, `state_machines`, `test_pairs`, `docs_commands` | 152 passed; 0 failed; 0 ignored |
 | `cargo test --release -p lohuwika-libcheck -p lohuwika-libformat` with `skip_list_is_valid` | 320 passed; 0 failed; 2 ignored |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
-| full local run after the merge of `dev` | not yet |
+| full local run after the merge of `dev` | 2860 passed 0 failed 17 ignored (batch of 286 030 234 015 235) |
 
 ## Test changes
 
 None.
 
-## Open problems
+## Not verified, open points
 
 - C18: the exact text is
   `library/parts/controls/generic_relay.toml:<line>:<col>: error[E1472]: generic_relay: limit 'v_drop_out_below_v_pull_in': min must not be above max`.

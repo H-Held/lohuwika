@@ -1,15 +1,11 @@
-# 234 - Progress
+# 234 - Summary
 
-Updated: 2026-12-23 05:48 UTC
-
-## State
-
-Done: part, tests, docs. new parts `generic_lamp_incandescent` and `generic_potentiometer`; `generic_led` with `datasheet_point`, `thermal` and signals;
-  `generic_led_strip` with the drive `dim` and signals. Docs: [led-lamp-potentiometer.md](../../docs/parts/led-lamp-potentiometer.md).
-
-## Next step
-
-Review, full test run, merge.
+- Result: new parts `generic_lamp_incandescent` and `generic_potentiometer`; `generic_led` with `datasheet_point`, `thermal` and signals;
+  `generic_led_strip` with the drive `dim` and signals. Docs: [led-lamp-potentiometer.md](../../../docs/parts/led-lamp-potentiometer.md).
+- Merged into: dev
+- Version impact: Y
+- Last complete progress: `tickets/234-led-lamp-potentiometer/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
 ## Decisions
 
@@ -38,13 +34,13 @@ Review, full test run, merge.
 | `cargo test --release -p lohuwika-libcheck -p lohuwika-libformat` with `skip_list_is_valid` | 320 passed; 0 failed; 2 ignored |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 | 199 further operating points of the three new or changed models (script not kept) | the operating point was found in all; with a large LED current only the known limit E1470 of the pin |
-| full local run after the merge of `dev` | not yet |
+| full local run after the merge of `dev` | 2860 passed 0 failed 17 ignored (batch of 286 030 234 015 235) |
 
 ## Test changes
 
 None.
 
-## Open problems
+## Not verified, open points
 
 - **Transients with `generic_led` or `generic_led_strip` are not bit for bit the old ones.** The signals and the drive
   are unknowns of the solver, so it stops its iterations at slightly other values. Compared with the old files: `.op` the
