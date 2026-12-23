@@ -15,6 +15,7 @@
 //! assert_eq!(m.read(VSHUNT).unwrap() >> 4, 16000); // 5 mV / 312.5 nV
 //! ```
 
+pub mod i2c;
 pub mod spi;
 
 /// Register addresses.
@@ -233,6 +234,23 @@ impl PowerMonitor {
             _ => {}
         }
         Some(value)
+    }
+
+    /// Size and content of a register for a bus transfer. A reserved address reads 0, 16 bits
+    /// (assumed).
+    fn latch(&self, address: u8) -> (u32, u64) {
+        (
+            Self::bits(address).unwrap_or(16),
+            self.peek(address).unwrap_or(0),
+        )
+    }
+
+    /// The master has the whole register with the content `latched`: clear its flags. A flag of
+    /// DIAG_ALRT that it did not see stays (assumed).
+    fn finish_read(&mut self, address: u8, latched: u64) {
+        if address != DIAG_ALRT || self.peek(address) == Some(latched) {
+            self.read(address);
+        }
     }
 
     /// Write a 16-bit register over the bus, at the time of the last [`advance`](Self::advance).

@@ -73,7 +73,7 @@ yet (roadmap stage 2); reference tests are checked for structure only.
 | Semiconductors | `generic_diode`, `generic_led`, `generic_zener`, `generic_npn`, `generic_pnp`, `generic_nmos`, `generic_pmos` |
 | Analog and power | `generic_opamp`, `generic_comparator`, `generic_ldo_regulator`, `generic_switch` |
 | EMC | `generic_lisn_50uh`, `generic_lisn_5uh` |
-| Sensors | `generic_power_monitor_20bit`, `generic_power_monitor_20bit_spi` |
+| Sensors | `generic_power_monitor_20bit`, `generic_power_monitor_20bit_i2c`, `generic_power_monitor_20bit_spi` |
 | Loads | `generic_rgb_led_addressable`, `generic_temp_sensor_1wire`, `generic_fan_4pin`, `generic_motor_dc`, `generic_motor_bldc`, `generic_motor_stepper`, `generic_led_strip`, `generic_load_custom` |
 | Noise | `generic_noise_ripple`, `generic_noise_burst` |
 

@@ -717,6 +717,8 @@ pub struct RegistersDef {
     pub ids: [u16; 2],
     /// `[registers.spi]` (LoHuWiKa#099).
     pub spi: Option<SpiDef>,
+    /// `[registers.i2c]` (LoHuWiKa#238).
+    pub i2c: Option<I2cDef>,
     /// `[registers.alert]` (LoHuWiKa#099): node of the pin and its resistance to GND in Ohm.
     pub alert: Option<(String, RawValue)>,
 }
@@ -736,6 +738,28 @@ pub struct SpiDef {
     pub f_max: RawValue,
     /// Output resistance of SDO in Ohm.
     pub r_out: RawValue,
+}
+
+/// Times in `[registers.i2c]` (LoHuWiKa#238), in the order of [`I2cDef::times`].
+pub const I2C_TIMES: [&str; 9] = [
+    "t_low", "t_high", "t_hd_sta", "t_su_sta", "t_su_sto", "t_buf", "t_hd_dat", "t_su_dat", "t_out",
+];
+
+/// `[registers.i2c]`: I²C slave of a part.
+#[derive(Debug, Clone, PartialEq)]
+pub struct I2cDef {
+    /// Nodes of SCL, SDA, A0 and A1.
+    pub nodes: [String; 4],
+    /// Highest input voltage of a 0 in V.
+    pub v_low: RawValue,
+    /// Lowest input voltage of a 1 in V.
+    pub v_high: RawValue,
+    /// Highest clock frequency in Hz.
+    pub f_max: RawValue,
+    /// Times in s, in the order of [`I2C_TIMES`].
+    pub times: [RawValue; 9],
+    /// Resistance from SDA to GND in Ohm while the part pulls it low.
+    pub r_on: RawValue,
 }
 
 /// `[ratings]`; `None`: no limit.
@@ -851,6 +875,7 @@ fn registers(root: &Table) -> Option<RegistersDef> {
         bus: node_names(t, "bus")?,
         ids: [id("manufacturer_id")?, id("device_id")?],
         spi: t.get("spi").and_then(Node::as_table).and_then(spi),
+        i2c: t.get("i2c").and_then(Node::as_table).and_then(i2c),
         alert: t
             .get("alert")
             .and_then(Node::as_table)
@@ -866,6 +891,18 @@ fn spi(t: &Table) -> Option<SpiDef> {
         v_high: raw(t, "v_high")?,
         f_max: raw(t, "f_max")?,
         r_out: raw(t, "r_out")?,
+    })
+}
+
+fn i2c(t: &Table) -> Option<I2cDef> {
+    let times = I2C_TIMES.iter().map(|key| raw(t, key));
+    Some(I2cDef {
+        nodes: node_names(t, "nodes")?,
+        v_low: raw(t, "v_low")?,
+        v_high: raw(t, "v_high")?,
+        f_max: raw(t, "f_max")?,
+        times: times.collect::<Option<Vec<_>>>()?.try_into().ok()?,
+        r_on: raw(t, "r_on")?,
     })
 }
 

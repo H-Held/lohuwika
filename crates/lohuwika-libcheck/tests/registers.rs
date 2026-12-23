@@ -216,3 +216,98 @@ fn errors_of_spi_and_alert() {
         assert_eq!((code, errors), (Some(1), vec![want]), "{name}");
     }
 }
+
+/// LoHuWiKa#238: `[registers.i2c]`.
+const I2C: &str = "generic_power_monitor_20bit_i2c";
+
+#[test]
+fn c1_i2c_part_with_other_times() {
+    let (from, to) = ("t_hd_dat = \"10 ns\"", "t_hd_dat = \"100 ns\"");
+    assert_eq!(check_part(I2C, "i2c_valid", from, to), (Some(0), vec![]));
+}
+
+/// ADCRANGE is a bit of the register CONFIG, no part data: the key is unknown.
+#[test]
+fn c2_i2c_part_with_adcrange() {
+    let (from, to) = ("device_id = 0x2281\n", "device_id = 0x2281\nadcrange = 7\n");
+    let line = line_of(I2C, "device_id") + 1;
+    let want = format!("{line} error[E0004]: unknown key `adcrange` in [registers]");
+    let got = check_part(I2C, "i2c_adcrange", from, to);
+    assert_eq!(got, (Some(1), vec![want]));
+}
+
+#[test]
+fn errors_of_i2c() {
+    let spi = "[registers.spi]\nnodes = [\"scl\", \"sda\", \"a0\", \"a1\"]\nsupply = \"vs\"\n\
+               v_low = 0.4\nv_high = 1.2\nf_max = 1e6\nr_out = 30\n\n[registers.i2c]\n";
+    for (name, from, to, at, want) in [
+        (
+            "i2c_missing",
+            "t_out = \"100 ns\"\n",
+            "",
+            "[registers.i2c]",
+            "E0005]: missing required key `t_out` in [registers.i2c]",
+        ),
+        (
+            "i2c_key",
+            "t_out = \"100 ns\"",
+            "t_out = \"100 ns\"\nt_sp = \"50 ns\"",
+            "r_on = \"{r_sda}\"",
+            "E0004]: unknown key `t_sp` in [registers.i2c]",
+        ),
+        (
+            "i2c_count",
+            "[\"scl\", \"sda\", \"a0\", \"a1\"]",
+            "[\"scl\", \"sda\"]",
+            "nodes = [\"scl\"",
+            "E0042]: `nodes` of [registers.i2c] needs 4 nodes, found 2",
+        ),
+        (
+            "i2c_node",
+            "[\"scl\", \"sda\", \"a0\", \"a1\"]",
+            "[\"scl\", \"sda\", \"a0\", \"a2\"]",
+            "nodes = [\"scl\"",
+            "E0040]: unknown node `a2` in `nodes` of [registers.i2c]",
+        ),
+        (
+            "i2c_levels",
+            "v_high = \"1.2 V\"",
+            "v_high = \"0.3 V\"",
+            "v_low",
+            "E0034]: `v_low` of [registers.i2c] must be below `v_high`",
+        ),
+        (
+            "i2c_time",
+            "t_hd_dat = \"10 ns\"",
+            "t_hd_dat = 0",
+            "t_hd_dat",
+            "E0033]: `t_hd_dat` of [registers.i2c] must be positive",
+        ),
+        (
+            "i2c_unit",
+            "t_hd_dat = \"10 ns\"",
+            "t_hd_dat = \"10 V\"",
+            "t_hd_dat",
+            "E0031]: `10 V` is in `V`, but `t_hd_dat` in [registers.i2c] expects `s`",
+        ),
+        (
+            "i2c_out",
+            "t_out = \"100 ns\"",
+            "t_out = \"9 ns\"",
+            "t_out",
+            "E0034]: `t_out` of [registers.i2c] must not be below `t_hd_dat`",
+        ),
+    ] {
+        let line = line_of(I2C, at);
+        let want = format!("{line} error[{want}");
+        assert_eq!(
+            check_part(I2C, name, from, to),
+            (Some(1), vec![want]),
+            "{name}"
+        );
+    }
+    let (code, errors) = check_part(I2C, "i2c_spi", "[registers.i2c]\n", spi);
+    let line = line_of(I2C, "[registers.i2c]") + spi.lines().count() - 1;
+    let want = format!("{line} error[E0004]: [registers] has `spi` and `i2c`");
+    assert_eq!((code, errors), (Some(1), vec![want]));
+}

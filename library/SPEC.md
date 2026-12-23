@@ -664,6 +664,22 @@ v_high = "1.2 V"                 # required, lowest input voltage of a 1, agains
 f_max = "10 MHz"                 # required, highest clock; above it a run gives a notice
 r_out = "{r_sdo}"                # required, output resistance of SDO
 
+[registers.i2c]                  # optional, I2C slave; not together with [registers.spi]
+nodes = ["scl", "sda", "a0", "a1"]    # required, in this order
+v_low = "0.4 V"                  # required, highest input voltage of a 0, against GND
+v_high = "1.2 V"                 # required, lowest input voltage of a 1, against GND
+f_max = "400 kHz"                # required, highest clock
+t_low = "1300 ns"                # required, shortest low time of SCL
+t_high = "600 ns"                # required, shortest high time of SCL
+t_hd_sta = "100 ns"              # required, START to falling SCL
+t_su_sta = "100 ns"              # required, rising SCL to repeated START
+t_su_sto = "100 ns"              # required, rising SCL to STOP
+t_buf = "600 ns"                 # required, STOP to START
+t_hd_dat = "10 ns"               # required, falling SCL to change of SDA
+t_su_dat = "100 ns"              # required, change of SDA to rising SCL
+t_out = "100 ns"                 # required, falling SCL to change of SDA by the part
+r_on = "{r_sda}"                 # required, resistance from SDA to GND while it is low
+
 [registers.alert]                # optional, open-drain pin ALERT
 node = "alert"                   # required
 r_on = "{r_alert}"               # required, resistance to GND while it is low
@@ -673,9 +689,12 @@ r_on = "{r_alert}"               # required, resistance to GND while it is low
   Its inputs load no node: currents are part of `[model]`.
 - `power_monitor_20bit` [E0007]: compatible with INA228 and INA229. Registers, their reading
   and writing, and what is assumed: [docs/api/power-monitor.md](../docs/api/power-monitor.md).
-- `[registers.spi]` and `[registers.alert]` (LoHuWiKa#099) are optional. They give the model pins.
+- `[registers.spi]`, `[registers.alert]` (LoHuWiKa#099) and `[registers.i2c]` (LoHuWiKa#238) are
+  optional. They give the model pins. `spi` and `i2c` together are [E0004].
 - Nodes as in section 9.1 [E0040, E0042]. An ID outside of 16 bits is [E0033].
-- `v_low` must be below `v_high` [E0034]; `f_max`, `r_out` and `r_on` must be positive [E0033].
+- `v_low` must be below `v_high` [E0034]; `f_max`, `r_out`, `r_on` and all times must be positive
+  [E0033]; `t_out` must not be below `t_hd_dat` [E0034].
+- A master that breaks a limit of `[registers.i2c]` gets a notice in a run, and the transfer is ignored.
 - Needs `format_version = "0.2"` [E0003].
 
 ## 10. Loads

@@ -9,11 +9,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use lohuwika_core::noise::{Noise, Shape};
+use lohuwika_core::power_monitor::i2c::I2cTiming;
 use lohuwika_core::sim::circuit::Limits;
 use lohuwika_libformat::expr::{parse_expression, UseKind};
 use lohuwika_libformat::part::def::{
     BranchDef, BranchMode, BranchQuantity, ElementDef, ElementKind, LimitDef, LimitValue, NodeList,
-    NoiseDef, NoiseType, OutputDef, OutputSource, PartDef, RawValue, RegistersDef,
+    NoiseDef, NoiseType, OutputDef, OutputSource, PartDef, RawValue, RegistersDef, I2C_TIMES,
 };
 
 use super::expr::{self, bin, voltage, Current, Scope};
@@ -139,6 +140,7 @@ pub(crate) struct RegisterPlan {
     pub bus: [String; 2],
     pub ids: [u16; 2],
     pub spi: Option<SpiPlan>,
+    pub i2c: Option<I2cPlan>,
     /// Pin of GND, for its current.
     pub ground: Option<usize>,
     /// Net and pin of ALERT, and its resistance.
@@ -156,6 +158,19 @@ pub(crate) struct SpiPlan {
     pub low: f64,
     pub high: f64,
     pub max_clock: f64,
+    pub ohms: f64,
+}
+
+/// `[registers.i2c]` of one instance (LoHuWiKa#238).
+#[derive(Debug, Clone)]
+pub(crate) struct I2cPlan {
+    pub scl: String,
+    pub sda: End,
+    /// A0 and A1.
+    pub address: [String; 2],
+    pub low: f64,
+    pub high: f64,
+    pub timing: I2cTiming,
     pub ohms: f64,
 }
 
@@ -531,13 +546,40 @@ impl<'a> Expander<'a> {
                 ohms: number(&s.r_out, "r_out")?,
             })
         });
+        let i2c = r.i2c.as_ref().map(|i| {
+            let [scl, sda, a0, a1] = &i.nodes;
+            let mut time = |k: usize| number(&i.times[k], I2C_TIMES[k]);
+            // In the order of `I2C_TIMES`.
+            let timing = I2cTiming {
+                low: time(0)?,
+                high: time(1)?,
+                start_hold: time(2)?,
+                start_setup: time(3)?,
+                stop_setup: time(4)?,
+                bus_free: time(5)?,
+                data_hold: time(6)?,
+                data_setup: time(7)?,
+                output_delay: time(8)?,
+                max_clock: number(&i.f_max, "f_max")?,
+            };
+            Some(I2cPlan {
+                scl: net(scl),
+                sda: end(sda),
+                address: [net(a0), net(a1)],
+                low: number(&i.v_low, "v_low")?,
+                high: number(&i.v_high, "v_high")?,
+                timing,
+                ohms: number(&i.r_on, "r_on")?,
+            })
+        });
         let alert = r
             .alert
             .as_ref()
             .map(|(n, r_on)| Some((end(n), number(r_on, "r_on")?)));
         // `None` inside: the value has an error, already reported.
-        let (Some(spi), Some(alert)) = (
+        let (Some(spi), Some(i2c), Some(alert)) = (
             spi.map_or(Some(None), |s| s.map(Some)),
+            i2c.map_or(Some(None), |i| i.map(Some)),
             alert.map_or(Some(None), |a| a.map(Some)),
         ) else {
             return;
@@ -549,6 +591,7 @@ impl<'a> Expander<'a> {
             ids: r.ids,
             ground: scope.pins.get(&r.bus[1]).copied(),
             spi,
+            i2c,
             alert,
             place: place.clone(),
         });

@@ -123,7 +123,7 @@ example `generic_fan_4pin` and `generic_temp_sensor_1wire`. The machine runs nex
   solver still decides how exact the voltage at the input is.
 - An input that passes a threshold and comes back inside of one time step is not seen. Set the largest
   step of `.tran` below the shortest pulse. Breakpoints of `PULSE` and `PWL` sources are always steps.
-  The points that [the SPI pins of a power monitor](power-monitor.md#pulses-inside-of-a-step) ask for do
+  The points that [the bus pins of a power monitor](power-monitor.md#pulses-inside-of-a-step) ask for do
   not exist here: they would change the steps of every circuit with such a part and a `SIN` source, and
   an input names no shortest pulse.
 - `when` and `guard` are checked at every accepted step. Their time is only as exact as the largest step.

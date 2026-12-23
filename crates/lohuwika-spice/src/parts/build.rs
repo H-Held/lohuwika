@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use lohuwika_core::sim::circuit::{
-    BjtParams, Circuit, DiodeParams, MachineSlots, SpiPins, Terminal, Waveform,
+    BjtParams, Circuit, DiodeParams, I2cPins, MachineSlots, SpiPins, Terminal, Waveform,
 };
 
 use super::expand::{Item, ItemKind, LimitPlan, Plan, RatingPlan, RegisterPlan};
@@ -199,6 +199,27 @@ impl Builder<'_> {
             self.pins.tap(s.sdo.1, last - 1, Terminal::A);
             self.pins.tap(s.supply.1, last - 1, Terminal::B);
             self.pins.tap(s.sdo.1, last, Terminal::A);
+            self.pins.tap(r.ground, last, Terminal::B);
+        }
+        if let Some(i) = &r.i2c {
+            let (scl, sda) = (i.scl.as_str(), i.sda.0.as_str());
+            let address = i.address.each_ref().map(String::as_str);
+            let pins = I2cPins {
+                scl,
+                sda,
+                address,
+                low: i.low,
+                high: i.high,
+                timing: i.timing,
+                ohms: i.ohms,
+            };
+            self.circuit.power_monitor_i2c(&r.name, &pins)?;
+            for net in [scl, sda, address[0], address[1]] {
+                self.nets.touch(net, &loc);
+            }
+            self.nets.join(sda, bus[1]);
+            let last = self.circuit.devices() - 1;
+            self.pins.tap(i.sda.1, last, Terminal::A);
             self.pins.tap(r.ground, last, Terminal::B);
         }
         if let Some(((net, pin), ohms)) = &r.alert {
