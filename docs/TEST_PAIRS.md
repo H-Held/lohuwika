@@ -242,6 +242,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.stim` | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::malformed_lines_are_refused` |
 | `stim` of a reference test | `cli/stimulus::lib012_c29_one_reference_test_per_mode` | `cli/stimulus::stimuli_of_a_reference_test_are_checked` |
 | measurement file as reference waveform | `cli/stimulus::lib012_c27_reference_in_another_unit_of_the_quantity` | `cli/stimulus::lib012_c28_reference_of_another_quantity` |
+| `generic_motor_ac_3ph` with its signals | `cli/motor_induction::three_phase_transient_against_an_own_integration` `cli/motor_induction::mot231_c18_c23_steady_state_and_power_balance` | `cli/motor_induction::mot231_c20_load_above_the_breakdown_torque` `cli/motor_induction::mot231_c22_one_phase_open` `cli/motor_induction::mot231_c35_locked_rotor` |
+| `generic_motor_ac_3ph +delta` | `cli/motor_induction::mot231_c21_delta_at_a_lower_voltage` | `cli/motor_induction::without_delta_the_lower_voltage_is_too_low` |
+| `generic_motor_ac_1ph` with its signals | `cli/motor_induction::single_phase_transient_against_an_own_integration` `cli/motor_induction::mot231_c24_symmetrical_two_phase_motor` | `cli/motor_induction::mot231_c26_main_winding_alone_does_not_start` `cli/motor_induction::mot231_c27_turns_ratio_of_zero` |
 | `generic_motor_dc` with its signals | `cli/motors::mot014_c11_speed_and_time_constant` `cli/motors::mot014_c09_power_balance` | `cli/motors::mot014_c33_power_balance_detects_a_wrong_loss` `cli/motors::mot014_c04_inertia_of_zero` |
 | `generic_motor_dc +brush_drop` | `cli/motors::mot014_c14_brush_drop` | `cli/motors::mot014_c10_supply_below_the_brush_drop` |
 | `generic_motor_dc +coulomb_friction` | `cli/motors::transient_with_all_features` | `cli/motors::mot014_c15_default_features_change_nothing` |

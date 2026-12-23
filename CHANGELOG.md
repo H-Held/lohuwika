@@ -21,6 +21,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Library part `generic_solar_panel`: single-diode model from `voc`, `isc`, `vmp` and `imp`, with irradiance and cell
   temperature as drives, feature `shading` with three substrings and bypass diodes
   ([docs/parts/solar-panel.md](docs/parts/solar-panel.md), LoHuWiKa#236). (Y)
+- Library parts `generic_motor_ac_3ph` (three-phase induction motor, star or feature `delta`) and `generic_motor_ac_1ph`
+  (main and auxiliary winding for a capacitor): two-axis models with the drive `load_torque`, currents, flux linkages,
+  torque, slip, powers and losses as signals
+  ([docs/parts/induction-motors.md](docs/parts/induction-motors.md), LoHuWiKa#231). (Y)
 - `generic_motor_dc` 0.2.0: load torque and ambient temperature as drives (`load_torque`, `ambient_temp`), 14 signals
   from `speed` to `efficiency` with a closed power balance, features `brush_drop`, `coulomb_friction` and
   `thermal`. All parameters have a `max` now, far above real motors. Without features the results stay the same

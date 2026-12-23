@@ -236,6 +236,7 @@ X1 a 0 my_part
 - Every speed, current, torque and power is a column `s(<instance>.<name>)`. Power into the terminals is positive.
 - In steady state `p_el = p_loss_cu + p_loss_fric + p_loss_extra + p_mech`. While speed or current change,
   the rest is the energy stored in the inertia and the inductance.
+- Induction motors `generic_motor_ac_3ph` and `generic_motor_ac_1ph`: [induction-motors.md](../parts/induction-motors.md).
 
 **`generic_motor_dc`**
 
