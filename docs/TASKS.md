@@ -150,7 +150,7 @@ need no task. V28c was replaced by V39.
 | ENG-15 | Voltage and current limits per part, violation counting | 3 | in progress | LIB-03 | V30a |
 | ENG-16 | Peak watcher with error band and traffic light | 3 | open | ENG-11, ENG-15 | V30b |
 | ENG-17 | Behavioural block models for system runs | 3 | open | ENG-09 | V27-3/4 |
-| ENG-18 | Progress output, parallel sweeps, Monte Carlo, fault injection | 3 | open | - | roadmap, V23, V32 |
+| ENG-18 | Progress output, parallel sweeps, Monte Carlo, fault injection | 3 | open (progress done, LoHuWiKa#019) | - | roadmap, V23, V32 |
 | ENG-19 | Reference circuits and benchmark table | 3 | open | ENG-07 | 2.3 |
 | ENG-20 | Speed ideas that need a measurement first | 3 | deferred | ENG-11 | V13, V16, V17b, V18, V21, V24, V26 |
 | INT-01 | Read-only KiCad project import | 4 | open | - | roadmap, ticket 242 |

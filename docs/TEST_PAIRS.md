@@ -76,6 +76,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --steady-cycles` | `cli/steady::a_large_absolute_tolerance_settles_earlier_more_cycles_later` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
 | `run --steady-stop` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
 | `run --steady-extra-cycles` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
+| `run --progress` | `cli/progress::prog019_c01_c09_c11_c13_buck_with_pattern` | `cli/progress::prog019_c02_unknown_mode_is_e0340` |
+| `run --progress-interval` | `cli/progress::prog019_c05_c06_lines_never_go_back` | `cli/progress::prog019_c03_interval_must_be_positive` |
 | `run --ratings` | `cli/ratings::c1_c4_power_above_the_limit_gives_a_row_and_exit_0` | `cli/ratings::option_needs_one_of_its_values` |
 | `run --strict` | `cli/comm_cmd::c7_violations_are_listed_and_the_exit_code_stays` | `cli/comm_cmd::c8_strict_ends_with_e0800` |
 | `run --fft-out` | `cli/fft::c4_the_spectrum_as_a_file` | `cli/fft::c10_a_file_without_a_spectrum` |
@@ -314,6 +316,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0232 | `cli/noise_sources::lib230_c10_same_seed_same_bytes` | `cli/noise_sources::lib230_c12_seed_is_required` |
 | E0320 | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |
 | E0321 | `cli/steady::steady018_c10_slow_drift_needs_a_strict_tolerance` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
+| E0340 | `cli/progress::prog019_c04_none_and_no_option_write_nothing` | `cli/progress::prog019_c02_unknown_mode_is_e0340` |
+| E0341 | `cli/progress::prog019_c05_c06_lines_never_go_back` | `cli/progress::prog019_c03_interval_must_be_positive` |
 | E0350 | `core/stepwise::step029_same_time_is_a_no_op` | `core/stepwise::step029_c06_backwards_fails_with_e0350_state_unchanged` |
 | E0351 | `core/stepwise::step029_c07_restore_reproduces_the_run` | `core/stepwise::step029_c08_snapshot_of_another_circuit_fails_with_e0351` |
 | E0352 | `core/stepwise::step029_run_equals_one_piece` | `core/stepwise::step029_c02_methods_before_start_fail_with_e0352` |

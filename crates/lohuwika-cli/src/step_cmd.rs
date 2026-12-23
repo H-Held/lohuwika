@@ -544,6 +544,7 @@ impl Runs<'_> {
                 (!none).then_some(&kept),
                 record,
                 (!record.failed_only()).then_some(&expect),
+                None,
                 &mut warning,
             );
             print_warnings(&mut d.text, "", &warning);
@@ -669,6 +670,7 @@ impl Runs<'_> {
             self.ratings,
             Some(kept),
             Record::All,
+            None,
             None,
             nothing,
         );

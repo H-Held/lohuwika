@@ -1974,10 +1974,28 @@ pub(super) struct Run<'a> {
     rows: Option<Rows<'a>>,
 }
 
+/// Counters of the run up to a row (LoHuWiKa#019).
+#[derive(Clone, Copy)]
+pub(crate) struct Counts {
+    pub(super) accepted: u32,
+    pub(super) rejected: u32,
+    pub(super) newton_iterations: u32,
+}
+
+impl Counts {
+    pub(super) fn of(result: &SimResult, newton_iterations: u32) -> Self {
+        Self {
+            accepted: result.accepted,
+            rejected: result.rejected,
+            newton_iterations,
+        }
+    }
+}
+
 /// Samples handed out row by row instead of being kept (see [`Circuit::run_rows`]).
 pub(super) struct Rows<'a> {
     /// Returns whether the run can end after the row.
-    pub(super) sink: &'a mut dyn FnMut(&[f64]) -> bool,
+    pub(super) sink: &'a mut dyn FnMut(&[f64], Counts) -> bool,
     pub(super) row: Vec<f64>,
     /// The answer of `sink` to the last row.
     pub(super) done: bool,
@@ -2718,7 +2736,7 @@ pub(crate) fn run_rows(
     circuit: &Circuit,
     cfg: &Settings,
     warning: &mut String,
-    sink: &mut dyn FnMut(&[f64]) -> bool,
+    sink: &mut dyn FnMut(&[f64], Counts) -> bool,
 ) -> Result<SimResult> {
     let rows = Rows {
         sink,
@@ -2748,7 +2766,7 @@ fn record(
         row.push(s.t);
         row.extend_from_slice(volts);
         probed_currents(c, branch, s, &mut result.notices, row);
-        *done = sink(row);
+        *done = sink(row, Counts::of(result, result.newton_iterations));
         return;
     }
     let mut sample = Sample {

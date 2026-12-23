@@ -10,10 +10,11 @@ use std::collections::VecDeque;
 use std::io::Write;
 use std::time::Instant;
 
-use lohuwika_core::sim::circuit::{RowSink, Streamed, Table};
+use lohuwika_core::sim::circuit::{RowSink, Step, Streamed, Table};
 use lohuwika_spice::import::Simulation;
 use lohuwika_spice::measure::{Outcome, Stream, Watch};
 
+use crate::progress::Meter;
 use crate::ratings_cmd::{Check, Found, Ratings};
 use crate::{
     csv, measure_cmd, print_notices, print_warnings, report, save_columns, simulation_failed,
@@ -306,6 +307,8 @@ struct Sink<'a> {
     fresh: &'a dyn Fn(&'a Kept) -> Rows,
     /// Early size of the rows to keep, asked once.
     early: Option<Early<'a>>,
+    /// `--progress=json`.
+    progress: Option<&'a mut dyn RowSink>,
 }
 
 /// Receiver of the expected bytes of the kept rows, called after 5 % of the simulated time
@@ -349,6 +352,15 @@ impl RowSink for Sink<'_> {
                 _ => *rows = (self.fresh)(kept),
             }
         }
+        if let Some(p) = &mut self.progress {
+            p.restart();
+        }
+    }
+
+    fn step(&mut self, step: &Step<'_>) {
+        if let Some(p) = &mut self.progress {
+            p.step(step);
+        }
     }
 }
 
@@ -390,13 +402,14 @@ pub(crate) enum Failed {
 /// Run `simulation` with every row going to the measurements and the ratings; `warning` gets the
 /// engine warnings (also of a failed run). `kept`: rows and columns to keep, `record`: of which
 /// runs, `expect`: gets their
-/// expected size early.
+/// expected size early. `progress`: told about every step.
 pub(crate) fn run(
     simulation: &Simulation,
     ratings: Ratings,
     kept: Option<&Kept>,
     record: Record,
     expect: Option<Expect<'_>>,
+    progress: Option<&mut Meter<'_>>,
     warning: &mut String,
 ) -> Result<Measured, Failed> {
     let nodes = simulation.circuit.node_names().len();
@@ -418,6 +431,7 @@ pub(crate) fn run(
                 tell,
             }
         }),
+        progress: progress.map(|p| p as &mut dyn RowSink),
     };
     let ran = simulation
         .circuit
@@ -461,6 +475,7 @@ pub(crate) fn simulate(
     ratings: Ratings,
     mode: &mut FastMode,
     timing: &mut timing::Timing,
+    mut progress: Option<&mut Meter<'_>>,
     err: &mut dyn Write,
 ) -> RunOutcome {
     if let Some(f) = simulation.ffts.first() {
@@ -470,7 +485,15 @@ pub(crate) fn simulate(
     }
     let begin = Instant::now();
     let mut warning = String::new();
-    let measured = run(simulation, ratings, None, Record::None, None, &mut warning);
+    let measured = run(
+        simulation,
+        ratings,
+        None,
+        Record::None,
+        None,
+        progress.as_deref_mut(),
+        &mut warning,
+    );
     print_warnings(err, "", &warning);
     let m = match measured {
         Ok(m) => m,
@@ -486,6 +509,9 @@ pub(crate) fn simulate(
     mode.ran(m.ran.fast, m.ran.fallback, err);
     m.time(begin, timing);
     print_notices(err, "", &m.ran.result.notices);
+    if let Some(p) = progress {
+        p.finished(&m.ran.result);
+    }
     steady_cmd::print(
         m.ran.result.pattern.as_deref(),
         simulation.settings.pattern.as_ref(),
