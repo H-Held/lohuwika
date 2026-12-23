@@ -67,6 +67,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `--trace` | `cli/trace_cli::c5_trace_option_records_a_run` | `cli/trace_cli::c10_unwritable_trace_warns_and_keeps_the_result` |
 | `run --output` | `cli/stream_output::file_equals_standard_output_for_every_thread_count` | `cli/stream_output::failed_run_keeps_the_old_output_and_leaves_no_part_file` |
 | `run --format` | `cli/compact_results::packed_file_converts_to_the_same_csv` | `cli/stream_output::wrong_convert_and_format_options_are_usage_errors` |
+| `run --temp` | `cli/temperature::c1_line_and_option` | `cli/temperature::c2_below_absolute_zero` |
 | `run --digits` | `cli/compact_results::fewer_digits_give_a_smaller_file_within_the_digits` | `cli/compact_results::bad_options_are_usage_errors` |
 | `run --save` | `cli/compact_results::save_keeps_time_and_the_chosen_columns` | `cli/compact_results::unknown_saved_signals_are_errors` |
 | `run --record` | `cli/record_none::c1_every_measurement_netlist_gives_the_same_bits` | `cli/record_none::options_that_need_the_rows_are_usage_errors` |
@@ -220,7 +221,14 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.ac`: two `ac` values on a source line | `cli/ac_analysis::t302_c1_the_last_ac_value_counts` | `cli/ac_analysis::t302_c2_wrong_second_ac_value` |
 | `.meas ac` | `cli/ac_analysis::c6_c12_measurements` | `cli/ac_analysis::malformed_lines` |
 | `.noise` | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::malformed_lines` |
-| `.temp` | `cli/noise_analysis::temperature_of_the_thermal_noise` | `cli/noise_analysis::temperature_of_the_thermal_noise` |
+| `.temp` | `cli/temperature::c1_line_and_option` `spice/temperature::temper_in_expressions` | `cli/temperature::c2_below_absolute_zero` `cli/temperature::c3_two_lines` |
+| `.dc temp` | `cli/temperature::dc_sweep_of_the_temperature` | `cli/temperature::dc_sweep_of_the_temperature` |
+| Resistor `tc1`, `tc2`, `tnom` | `spice/temperature::c1_c13_resistor` | `spice/temperature::wrong_values` |
+| Diode over the temperature | `spice/temperature::c4_c5_reverse_current_of_a_diode` `spice/temperature::diode_parameters_and_forward_voltage` | `spice/temperature::wrong_values` |
+| MOSFET over the temperature | `spice/temperature::c6_c7_mosfet` `spice/temperature::pmos_has_the_other_sign` | `spice/temperature::c6_c7_mosfet` |
+| Elements and `temp` of a part over the temperature | `spice/temperature::elements_of_a_part` `spice/temperature::c8_c14_temp_in_a_part` | `cli/temperature::part_with_its_own_temperature` |
+| Die temperature of a power monitor | `cli/temperature::power_monitor_measures_the_circuit_temperature` | `cli/temperature::power_monitor_measures_the_circuit_temperature` |
+| Notice about devices without a temperature | `cli/temperature::devices_without_a_temperature` | `cli/temperature::devices_without_a_temperature` |
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
 | `.ic` | `cli/ic::rc_charges_from_zero_and_discharges_from_its_initial_voltage` | `spice/spice_import::ic_on_unknown_node_is_rejected` |
 | `.options` | `spice/spice_import::options_set_tolerances_and_method` | `spice/spice_import::unknown_option_is_rejected` |
@@ -475,6 +483,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0356 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0357 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0358 | `cli/power_monitor::c3_c5_c9_registers_of_the_part` | `cli/power_monitor::unknown_monitor_and_not_started` |
+| E0510 | `cli/temperature::c1_line_and_option` | `cli/temperature::c2_below_absolute_zero` |
+| E0511 | `cli/temperature::c1_line_and_option` | `cli/temperature::c3_two_lines` |
 | E0520 | `cli/pin_current::same_as_zero_volt_source` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | E0521 | `cli/pin_current::c4_c5_c9_measurements_and_checks_of_a_nested_pin` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | E0522 | `cli/pin_current::nested_parts_and_joined_nets_equal_the_source` | `cli/pin_current::a_pin_joined_inside_the_part_has_no_current` |

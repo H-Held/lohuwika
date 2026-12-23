@@ -12,7 +12,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use super::definitions::{collect_definitions, first_assignment, skip_words, words, Definitions};
+use super::definitions::{
+    collect_definitions, first_assignment, skip_words, words, Definitions, Scope,
+};
 use super::model::{
     CardParam, Deck, Directive, FlatElement, FlatModel, FlatNetlist, FlattenOptions, PartCard,
     ReportItem, ReportKind,
@@ -21,6 +23,7 @@ use crate::expr::{
     evaluate_parameter_expression, fmt_g17, fold, parse_expression, resolve, to_string, ExprError,
     Resolver,
 };
+use crate::import::ABSOLUTE_ZERO;
 use crate::lexer::{first_word, split_assignments, tokenize_line, trim, Line, SourceLoc};
 
 /// Values of one parameter level.
@@ -220,9 +223,16 @@ impl Flattener {
         });
     }
 
+    /// Value of the parameter `n` in level `level`, or of `temper`, the circuit temperature
+    /// (LoHuWiKa#218).
+    fn name(&self, level: usize, n: &str) -> Option<f64> {
+        let temper = || self.out.temperature.filter(|_| n == "temper");
+        lookup(&self.params, level, n).or_else(temper)
+    }
+
     /// Value of expression `text` in parameter level `level`.
     fn eval(&self, text: &str, level: usize) -> Result<f64, ExprError> {
-        evaluate_parameter_expression(text, |n| lookup(&self.params, level, n))
+        evaluate_parameter_expression(text, |n| self.name(level, n))
     }
 
     /// Evaluate `.param` assignments into level `into`, repeated until no more progress so
@@ -266,6 +276,32 @@ impl Flattener {
         }
     }
 
+    /// Evaluate the global `.param` lines; `overrides` replace theirs.
+    fn global_params(&mut self, scope: &Scope, overrides: &[(String, f64)]) {
+        let stepped = |name: &str| overrides.iter().any(|(n, _)| n == name);
+        let (params, locs): (Vec<_>, Vec<_>) = scope
+            .params
+            .iter()
+            .zip(&scope.param_locs)
+            .filter(|(p, _)| !stepped(&p.0))
+            .map(|(p, l)| (p.clone(), l.clone()))
+            .unzip();
+        for (name, value) in overrides {
+            self.params[0].values.insert(name.clone(), *value);
+        }
+        self.eval_params(&params, &locs, 0, "");
+    }
+
+    /// Temperature of the `.temp` line `l`; `None`: the importer refuses the line.
+    fn temperature_of(&self, l: &Line) -> Option<f64> {
+        let tokens = tokenize_line(&l.text);
+        let [_, value] = tokens.as_slice() else {
+            return None;
+        };
+        let celsius = self.eval(value, 0).ok()?;
+        (celsius.is_finite() && celsius > ABSOLUTE_ZERO).then_some(celsius)
+    }
+
     /// Value token: `{...}` and `'...'` are evaluated (formatted with 17 digits), other
     /// tokens are kept. A failed expression is reported and kept as written.
     fn value_token(&mut self, f: &Frame, tok: &str, loc: &SourceLoc, element: &str) -> String {
@@ -296,7 +332,7 @@ impl Flattener {
         element: &str,
     ) -> String {
         let r = Resolver {
-            param: Some(Box::new(|n: &str| lookup(&self.params, f.params, n))),
+            param: Some(Box::new(|n: &str| self.name(f.params, n))),
             ..Default::default()
         };
         let resolved = parse_expression(tok).and_then(|e| resolve(&e, &r));
@@ -416,9 +452,8 @@ impl Flattener {
     fn expression(&mut self, f: &Rc<Frame>, e: &mut FlatElement, text: &str, loc: &SourceLoc) {
         e.expr_text = text.to_owned();
         let res = {
-            let params = &self.params;
             let r = Resolver {
-                param: Some(Box::new(move |n: &str| lookup(params, f.params, n))),
+                param: Some(Box::new(|n: &str| self.name(f.params, n))),
                 node: Some(Box::new(move |n: &str| node_name(f, n))),
                 device: Some(Box::new(move |n: &str| device_name(f, n))),
                 constant_only: false,
@@ -1020,7 +1055,7 @@ impl Flattener {
 /// assert_eq!(net.elements[0].args, vec!["2000"]);
 /// ```
 pub fn flatten(deck: &Deck, opt: &FlattenOptions) -> FlatNetlist {
-    flatten_deck(deck, opt, false, &[])
+    flatten_at(deck, opt, false, &[], None)
 }
 
 /// [`flatten`] for a run with part libraries (LoHuWiKa#010): an `X` card whose last word is
@@ -1034,7 +1069,7 @@ pub fn flatten(deck: &Deck, opt: &FlattenOptions) -> FlatNetlist {
 /// assert_eq!(net.parts[0].params[0].value, Ok(2000.0));
 /// ```
 pub fn flatten_with_parts(deck: &Deck, opt: &FlattenOptions) -> FlatNetlist {
-    flatten_deck(deck, opt, true, &[])
+    flatten_at(deck, opt, true, &[], None)
 }
 
 /// [`flatten`] or [`flatten_with_parts`] (`parts`) for one run of a `.step` (LoHuWiKa#062):
@@ -1054,14 +1089,24 @@ pub fn flatten_stepped(
     parts: bool,
     values: &[(String, f64)],
 ) -> FlatNetlist {
-    flatten_deck(deck, opt, parts, values)
+    flatten_at(deck, opt, parts, values, None)
 }
 
-fn flatten_deck(
+/// [`flatten_stepped`] at the circuit temperature `celsius` in degC, which wins over `.temp`
+/// (LoHuWiKa#218); `None`: `.temp`, or 27.
+///
+/// ```
+/// use lohuwika_spice::netlist::{flatten_at, read_spice_text, FlattenOptions, ReadOptions};
+/// let deck = read_spice_text("t\nR1 a 0 {temper}\n.temp 50\n", ".", "x", &ReadOptions::default());
+/// let r = |celsius| flatten_at(&deck, &FlattenOptions::default(), false, &[], celsius).elements[0].args[0].clone();
+/// assert_eq!((r(None), r(Some(85.0))), ("50".to_owned(), "85".to_owned()));
+/// ```
+pub fn flatten_at(
     deck: &Deck,
     opt: &FlattenOptions,
     parts: bool,
     overrides: &[(String, f64)],
+    celsius: Option<f64>,
 ) -> FlatNetlist {
     let mut out = FlatNetlist {
         title: deck.title.clone(),
@@ -1084,21 +1129,31 @@ fn flatten_deck(
         parts,
     };
     let top_scope = &defs.scopes[0];
-    if overrides.is_empty() {
-        fl.eval_params(&top_scope.params, &top_scope.param_locs, 0, "");
-    } else {
-        let stepped = |name: &str| overrides.iter().any(|(n, _)| n == name);
-        let (params, locs): (Vec<_>, Vec<_>) = top_scope
-            .params
+    let reported = fl.out.report.len();
+    fl.out.temperature = celsius;
+    fl.global_params(top_scope, overrides);
+    if celsius.is_none() {
+        let line = top_scope
+            .directives
             .iter()
-            .zip(&top_scope.param_locs)
-            .filter(|(p, _)| !stepped(&p.0))
-            .map(|(p, l)| (p.clone(), l.clone()))
-            .unzip();
-        for (name, value) in overrides {
-            fl.params[0].values.insert(name.clone(), *value);
+            .find(|l| first_word(&l.text) == ".temp");
+        let given = line.and_then(|l| Some((l, fl.temperature_of(l)?)));
+        if let Some((l, celsius)) = given {
+            fl.out.temperature = Some(celsius);
+            // The parameters may depend on `temper`.
+            fl.out.report.truncate(reported);
+            fl.params[0].values.clear();
+            fl.global_params(top_scope, overrides);
+            if fl.temperature_of(l) != Some(celsius) {
+                fl.note(
+                    &l.loc,
+                    ".temp",
+                    "directive .temp".to_owned(),
+                    ReportKind::Unsupported,
+                    "the value depends on the temperature itself".to_owned(),
+                );
+            }
         }
-        fl.eval_params(&params, &locs, 0, "");
     }
     fl.out.global_params = fl.params[0].values.clone();
     let top = Rc::new(Frame {

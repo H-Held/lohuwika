@@ -12,12 +12,12 @@ use super::values::{
     current_name, get, is_positive, keyed_args, letter, model, no_extra, nodes, number, params,
     value,
 };
-use super::Importer;
+use super::{has_resistor_keys, Celsius, Importer, EG, PHI, RESISTOR_KEYS, XTI};
 use crate::expr::{compile, CompileOptions, ControlKind};
 use crate::netlist::{split_ratings, FlatElement, FlatModel};
 use std::collections::BTreeMap;
 
-/// Thermal voltage at 300 K used by the diode and BJT stamps.
+/// Thermal voltage at 27 degC used by the diode and BJT stamps.
 pub(crate) const THERMAL_VOLTAGE: f64 = 0.02585;
 
 /// Circuit call result as an import error for element `e` (`"<name>: <message>"`).
@@ -78,7 +78,7 @@ impl Importer<'_> {
         match e.kind {
             'r' => {
                 let n = nodes(e, 2)?;
-                let v = value(e)?;
+                let v = self.ohms(e)?;
                 self.sim
                     .resistors
                     .insert(e.name.clone(), (n[0].clone(), n[1].clone(), v));
@@ -140,6 +140,30 @@ impl Importer<'_> {
         }
     }
 
+    /// Value of the resistor `R a b <ohms> [tc1=] [tc2=] [tnom=]` at the circuit temperature.
+    fn ohms(&mut self, e: &FlatElement) -> Result<f64> {
+        // `value` refuses anything else after the value.
+        if !has_resistor_keys(&e.args) {
+            return value(e);
+        }
+        let (args, keys) = e.args.split_at(1);
+        let with = |args: &[String]| FlatElement {
+            args: args.to_vec(),
+            ..e.clone()
+        };
+        let v = value(&with(args))?;
+        let p = keyed_args(&with(keys), &RESISTOR_KEYS)?;
+        let tnom = Self::tnom(&e.loc, &e.name, p.get("tnom"))?;
+        let t = Celsius(self.sim.temperature);
+        self.factor = t.resistance(get(&p, "tc1", 0.0), get(&p, "tc2", 0.0), tnom);
+        let warm = v * self.factor;
+        if v > 0.0 && (warm.is_nan() || warm <= 0.0) {
+            let text = format!("{}: resistance {warm} at {} degC", e.name, t.0);
+            return fail(&e.loc, text);
+        }
+        Ok(warm)
+    }
+
     /// Series resistance `key` of model `m` (ohm, default 0): finite and not negative
     /// (LoHuWiKa#120 R4).
     fn series_ohms(
@@ -199,13 +223,17 @@ impl Importer<'_> {
             e,
             m,
             &[
-                "is", "n", "bv", "ibv", "nbv", "cjo", "cj0", "m", "vj", "fc", "tt", "rs",
+                "is", "n", "bv", "ibv", "nbv", "cjo", "cj0", "m", "vj", "fc", "tt", "rs", "eg",
+                "xti", "tnom",
             ],
         )?;
         let rs = Self::series_ohms(e, m, &p, "rs")?;
+        let (t, n_ideal) = (Celsius(self.sim.temperature), get(&p, "n", 1.0));
+        let tnom = Self::tnom(&e.loc, &e.name, p.get("tnom"))?;
+        let warm = t.diode_current(n_ideal, get(&p, "eg", EG), get(&p, "xti", XTI), tnom);
         let d = DiodeParams {
-            is: get(&p, "is", 1e-14),
-            vt: get(&p, "n", 1.0) * THERMAL_VOLTAGE,
+            is: get(&p, "is", 1e-14) * warm,
+            vt: n_ideal * t.thermal_voltage(),
             bv: get(&p, "bv", 0.0),
             ibv: get(&p, "ibv", 1e-3),
             nbv: get(&p, "nbv", 1.0),
@@ -310,7 +338,11 @@ impl Importer<'_> {
             );
         }
         let m = model(self.net, e, &["nmos", "pmos"])?;
-        let p = params(e, m, &["level", "kp", "vto", "lambda", "kf", "af"])?;
+        let p = params(
+            e,
+            m,
+            &["level", "kp", "vto", "lambda", "kf", "af", "phi", "tnom"],
+        )?;
         if p.get("level").is_some_and(|&l| l != 1.0) {
             return fail(
                 &e.loc,
@@ -323,8 +355,11 @@ impl Importer<'_> {
         if !is_positive(w) || !is_positive(l) {
             return fail(&e.loc, format!("{}: w and l must be positive", e.name));
         }
-        let kp = get(&p, "kp", 2e-5);
-        let vto = get(&p, "vto", 0.0);
+        let t = Celsius(self.sim.temperature);
+        let tnom = Self::tnom(&e.loc, &e.name, p.get("tnom"))?;
+        let kp = get(&p, "kp", 2e-5) * t.transconductance(tnom);
+        let pmos = m.model_type == "pmos";
+        let vto = get(&p, "vto", 0.0) + t.threshold_shift(get(&p, "phi", PHI), pmos, tnom);
         let lambda = get(&p, "lambda", 0.0);
         if m.model_type == "nmos" {
             core(

@@ -222,6 +222,9 @@ pub struct FlatNetlist {
     pub parts: Vec<PartCard>,
     /// Pins of the subcircuit instances (LoHuWiKa#219).
     pub pins: Pins,
+    /// Circuit temperature in degC, from [`flatten_at`](crate::netlist::flatten_at) or
+    /// `.temp` (LoHuWiKa#218); `None`: 27.
+    pub temperature: Option<f64>,
 }
 
 impl FlatNetlist {

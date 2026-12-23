@@ -31,7 +31,7 @@ half | 5     | V    | -   | -   | -
 |---|---|
 | `V1`, `I1` | value of the voltage or current source, instead of its value or waveform. Source in a subcircuit: its full name as in the CSV |
 | `param <name>` | the `.param` of the netlist file, as with `.step` |
-| `temp` | temperature in degC. The models do not depend on it yet (LoHuWiKa#218): warning, all points are equal |
+| `temp` | circuit temperature in degC ([temperature.md](temperature.md)). Wins over `.temp` and `--temp` |
 
 - With two sources the first one runs fastest. At most 1 000 000 points.
 - A falling sweep needs a negative increment: `.dc V1 10 0 -1`.

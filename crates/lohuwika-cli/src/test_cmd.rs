@@ -661,6 +661,7 @@ fn run_checks(
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
+    crate::temperature_notices(&simulation, err);
     if !simulation.transient {
         let text = format!("{path}: no .tran directive; lohuwika test needs it for the steps");
         let _ = writeln!(err, "lohuwika: error {} {text}", report::INPUT);

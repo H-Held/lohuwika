@@ -354,6 +354,7 @@ pub(crate) fn robust_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     for w in &sim.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
+    crate::temperature_notices(&sim, err);
     if !sim.measures.iter().any(|m| m.check.is_some()) {
         let _ = writeln!(
             err,

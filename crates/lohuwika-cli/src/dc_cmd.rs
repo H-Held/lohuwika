@@ -8,9 +8,7 @@ use std::io::{BufWriter, Write};
 use lohuwika_core::sim::circuit::{Sample, SimResult, SweepPoint};
 use lohuwika_core::Error;
 use lohuwika_spice::import::{DcAxis, DcSweep, DcTarget, ImportOptions, Simulation};
-use lohuwika_spice::netlist::{
-    collect_definitions, flatten_stepped, read_spice_file, Deck, FlattenOptions, ReadOptions,
-};
+use lohuwika_spice::netlist::{collect_definitions, read_spice_file, Deck, ReadOptions};
 use lohuwika_spice::parts::{DriveClamp, LimitCheck, LimitViolation, PartLibrary, PartLimit};
 
 use crate::csv::{push_g10, write_g10};
@@ -35,7 +33,7 @@ pub(crate) struct Sweep<'a> {
     pub output: &'a str,
 }
 
-/// The netlist of a parameter sweep, built again for every value.
+/// The netlist of a parameter or temperature sweep, built again for every value.
 struct Rebuild<'a> {
     run: &'a Sweep<'a>,
     deck: Deck,
@@ -76,9 +74,12 @@ impl<'a> Rebuild<'a> {
             .filter(|(a, _)| a.target == DcTarget::Param)
             .map(|(a, v)| (a.name.clone(), *v))
             .collect();
-        let opt = FlattenOptions::default();
-        let flat = flatten_stepped(&self.deck, &opt, self.library.is_some(), &values);
-        let mut simulation = crate::import(&flat, self.library.as_ref(), self.run.opt, err)?;
+        let temperature = dc.axes.iter().zip(point);
+        let temperature = temperature.filter(|(a, _)| a.target == DcTarget::Temp);
+        let mut opt = *self.run.opt;
+        opt.temperature = temperature.map(|(_, v)| *v).next().or(opt.temperature);
+        let flat = opt.flatten(&self.deck, self.library.is_some(), &values);
+        let mut simulation = crate::import(&flat, self.library.as_ref(), &opt, err)?;
         for signals in [self.run.save, self.run.shown] {
             crate::add_pin_currents(&mut simulation, signals, err)?;
         }
@@ -162,6 +163,11 @@ fn far(v: &LimitViolation) -> f64 {
     (v.worst - v.limit).abs()
 }
 
+/// A new value of the axis needs a new circuit.
+fn builds(a: &DcAxis) -> bool {
+    matches!(a.target, DcTarget::Param | DcTarget::Temp)
+}
+
 /// One entry per limit: the side with the value furthest outside and the first point there
 /// (LoHuWiKa#277).
 fn one_side(outside: Vec<(LimitViolation, String)>) -> Vec<(LimitViolation, String)> {
@@ -200,7 +206,7 @@ fn solve(run: &Sweep, simulation: &mut Simulation, dc: &DcSweep, err: &mut dyn W
     };
     let mut curves = ranges(simulation);
     let mut text = Vec::new();
-    let rebuild = if dc.axes.iter().any(|a| a.target == DcTarget::Param) {
+    let rebuild = if dc.axes.iter().any(builds) {
         match Rebuild::new(run, dc, &mut text) {
             Ok(r) => Some(r),
             Err(failed) => return done.stopped(failed, text),
@@ -213,10 +219,12 @@ fn solve(run: &Sweep, simulation: &mut Simulation, dc: &DcSweep, err: &mut dyn W
     let mut before: Option<Vec<f64>> = None;
     let mut last: Option<SweepPoint> = None;
     for point in dc.points() {
-        // Only a new parameter value needs a new circuit.
-        let changed = dc.axes.iter().enumerate().any(|(k, a)| {
-            a.target == DcTarget::Param && before.as_ref().map_or(true, |b| b[k] != point[k])
-        });
+        // Only a new parameter value or temperature needs a new circuit.
+        let changed = dc
+            .axes
+            .iter()
+            .enumerate()
+            .any(|(k, a)| builds(a) && before.as_ref().map_or(true, |b| b[k] != point[k]));
         if let Some(r) = rebuild.as_ref().filter(|_| changed) {
             let built = match r.build(dc, &point, &mut text) {
                 Ok(s) => s,

@@ -40,13 +40,14 @@ mod noise;
 mod reuse;
 mod sources;
 mod sweep;
+mod temperature;
 mod values;
 
 use std::borrow::Cow;
 
 use lohuwika_core::sim::circuit::{Circuit, Settings, SimResult};
 
-use crate::netlist::FlatNetlist;
+use crate::netlist::{flatten_at, Deck, FlatNetlist, FlattenOptions};
 use crate::parts::{self, BuildError, PartLibrary, PartView, Plan};
 
 pub use ac::{AcSweep, LoopProbe, MAX_AC_POINTS};
@@ -60,6 +61,8 @@ pub(crate) use nets::{is_ground, NetGraph};
 pub use noise::NoiseSweep;
 pub use reuse::changed_values;
 pub use sweep::{DcAxis, DcSweep, DcTarget, MAX_DC_POINTS};
+pub(crate) use temperature::{has_resistor_keys, Celsius, EG, PHI, RESISTOR_KEYS, XTI};
+pub use temperature::{temperature_problem, ABSOLUTE_ZERO, NOMINAL_CELSIUS};
 
 /// Options of [`build_simulation`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -73,6 +76,28 @@ pub struct ImportOptions {
     /// Replaces the `.tran` tstop, in s: everything is built as if the netlist had it (defaults of
     /// sources, random sources, largest step, windows of `.meas` and `.fft`, [`Settings::stop`]).
     pub stop: Option<f64>,
+    /// Circuit temperature in degC (`--temp`, LoHuWiKa#218); wins over `.temp`. Flatten the
+    /// netlist with [`ImportOptions::flatten`]: `temper` in its expressions needs it.
+    pub temperature: Option<f64>,
+}
+
+impl ImportOptions {
+    /// Flatten `deck` for a run with these options, see [`flatten_at`].
+    ///
+    /// ```
+    /// use lohuwika_spice::import::{build_simulation, ImportOptions};
+    /// use lohuwika_spice::netlist::{read_spice_text, ReadOptions};
+    /// let text = "t\nV1 a 0 1\nR1 a 0 1k tc1=1m\n.op\n";
+    /// let deck = read_spice_text(text, ".", "t.cir", &ReadOptions::default());
+    /// let opt = ImportOptions { temperature: Some(85.0), ..ImportOptions::default() };
+    /// let sim = build_simulation(&opt.flatten(&deck, false, &[]), &opt).expect("valid netlist");
+    /// assert_eq!(sim.temperature, 85.0);
+    /// ```
+    #[must_use]
+    pub fn flatten(&self, deck: &Deck, parts: bool, values: &[(String, f64)]) -> FlatNetlist {
+        let opt = FlattenOptions::default();
+        flatten_at(deck, &opt, parts, values, self.temperature)
+    }
 }
 
 impl Default for ImportOptions {
@@ -82,6 +107,7 @@ impl Default for ImportOptions {
             fast: None,
             max_step: None,
             stop: None,
+            temperature: None,
         }
     }
 }
@@ -132,11 +158,24 @@ pub struct Simulation {
     pub(crate) resistors: measure::Resistors,
     /// Pins of all instances, for `i(<instance>.<pin>)` (LoHuWiKa#219).
     pub(crate) pins: crate::pins::Pins,
-    /// Per element of the netlist an R, C or L: its device, and the name of an R
-    /// (LoHuWiKa#198).
-    pub(crate) valued: Vec<Option<(usize, Option<String>)>>,
+    /// Circuit temperature in degC, from [`ImportOptions::temperature`] or `.temp`
+    /// (LoHuWiKa#218).
+    pub temperature: f64,
+    /// Notices about what does not follow a temperature other than 27 degC.
+    pub temperature_notices: Vec<Diagnostic>,
+    /// The R, C and L among the elements of the netlist (LoHuWiKa#198).
+    pub(crate) valued: Vec<Option<Valued>>,
     /// First device of each element and part item with its name and model, ascending.
     pub(crate) owners: Vec<Owner>,
+}
+
+/// An R, C or L of the netlist.
+pub(crate) struct Valued {
+    pub device: usize,
+    /// Name of an R.
+    pub resistor: Option<String>,
+    /// Value in the circuit divided by the value in the netlist: the temperature of an R.
+    pub factor: f64,
 }
 
 /// First device, name and model of an element.
@@ -244,6 +283,8 @@ pub(crate) fn build(
             save: Vec::new(),
             resistors: measure::Resistors::new(),
             pins: netlist.pins.clone(),
+            temperature: NOMINAL_CELSIUS,
+            temperature_notices: Vec::new(),
             valued: Vec::new(),
             owners: Vec::new(),
         },
@@ -254,6 +295,8 @@ pub(crate) fn build(
         probes: Vec::new(),
         sources: std::collections::HashMap::new(),
         driven: Vec::new(),
+        factor: 1.0,
+        temperature_at: None,
     }
     .run(library)
 }
@@ -275,6 +318,10 @@ pub(crate) struct Importer<'a> {
     pub(super) sources: std::collections::HashMap<String, (usize, &'static str)>,
     /// `ac` value per source that has one, with a `.ac` line.
     pub(super) driven: Vec<(String, lohuwika_math::complex::Complex)>,
+    /// [`Valued::factor`] of the element at hand.
+    pub(super) factor: f64,
+    /// The `.temp` line and its value.
+    pub(super) temperature_at: Option<(crate::netlist::SourceLoc, f64)>,
 }
 
 impl Importer<'_> {
@@ -288,6 +335,7 @@ impl Importer<'_> {
                 &net.parts,
                 stimuli,
                 library,
+                Celsius(self.sim.temperature),
                 &mut self.sim.pins,
             )?),
             _ if !stimuli.is_empty() => {
@@ -309,10 +357,12 @@ impl Importer<'_> {
             };
             let first = self.sim.circuit.devices();
             self.sim.owners.push((first, e.name.clone(), model));
+            self.factor = 1.0;
             self.element(e)?;
-            let device = matches!(e.kind, 'r' | 'c' | 'l').then(|| {
-                let name = (e.kind == 'r').then(|| e.name.clone());
-                (self.sim.circuit.devices() - 1, name)
+            let device = matches!(e.kind, 'r' | 'c' | 'l').then(|| Valued {
+                device: self.sim.circuit.devices() - 1,
+                resistor: (e.kind == 'r').then(|| e.name.clone()),
+                factor: self.factor,
             });
             self.sim.valued.push(device);
             self.nets.connect(e);
@@ -320,6 +370,7 @@ impl Importer<'_> {
         if let Some(plan) = &plan {
             self.parts(plan)?;
         }
+        self.temperature_notices(plan.as_ref());
         self.nets.check_floating()?;
         self.resolve_sweep()?;
         self.resolve_noise()?;

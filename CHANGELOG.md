@@ -7,6 +7,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Circuit temperature: `.temp <degC>` and `run --temp <degC>`, default 27. Resistors (`tc1`, `tc2`, `tnom`), diodes
+  (`eg`, `xti`, `tnom`) and MOSFETs (`phi`, `tnom`) follow it, also in library parts; `.dc temp` changes the results
+  now; `temp` in parts, `temper` in netlists and the die temperature of power monitors are the circuit temperature.
+  BJT, switches and parts with an own temperature drive do not follow it: notice. At 27 degC all results stay. New
+  errors E0510, E0511. `.temp` works without `.noise` too. New in the crates: `ImportOptions::temperature`,
+  `ImportOptions::flatten`, `netlist::flatten_at`, `Simulation::temperature`, `Circuit::set_temperature`
+  ([docs/api/temperature.md](docs/api/temperature.md), LoHuWiKa#218). (Y)
 - `lohuwika fit <netlist>`: finds parameters of library parts with which the simulation matches a measurement file
   (`--library`, `--measurement`, `--param`, `--target`, `--weight`, `--max-iter`, `--output`, `--write-params`). JSON
   report with standard errors and the quality of every target; parameters that the data do not give are named with the

@@ -73,6 +73,7 @@ pub fn changed_values(old: &FlatNetlist, new: &FlatNetlist) -> Option<Vec<(usize
         report,
         parts,
         pins,
+        temperature,
     } = old;
     let same = elements.len() == new.elements.len()
         && *title == new.title
@@ -82,7 +83,8 @@ pub fn changed_values(old: &FlatNetlist, new: &FlatNetlist) -> Option<Vec<(usize
         && *files == new.files
         && *report == new.report
         && *parts == new.parts
-        && *pins == new.pins;
+        && *pins == new.pins
+        && *temperature == new.temperature;
     if !same {
         return None;
     }
@@ -116,18 +118,25 @@ impl Simulation {
     #[must_use]
     pub fn set_values(&mut self, values: &[(usize, f64)]) -> bool {
         let device = |k: usize| self.valued.get(k).and_then(Option::as_ref);
-        let good = |&(k, v): &(usize, f64)| device(k).is_some() && v > 0.0 && v.is_finite();
+        let usable = |v: f64| v > 0.0 && v.is_finite();
+        let good =
+            |&(k, v): &(usize, f64)| device(k).is_some_and(|d| usable(v) && usable(v * d.factor));
         if !values.iter().all(good) {
             return false;
         }
         for &(k, v) in values {
-            let Some((device, resistor)) = &self.valued[k] else {
+            let Some(valued) = &self.valued[k] else {
                 continue;
             };
-            if self.circuit.set_value(*device, v).is_err() {
+            let v = v * valued.factor;
+            if self.circuit.set_value(valued.device, v).is_err() {
                 return false;
             }
-            if let Some(r) = resistor.as_ref().and_then(|n| self.resistors.get_mut(n)) {
+            if let Some(r) = valued
+                .resistor
+                .as_ref()
+                .and_then(|n| self.resistors.get_mut(n))
+            {
                 r.2 = v;
             }
         }

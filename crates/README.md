@@ -137,7 +137,7 @@ time,v(in),v(out),i(v1)
 - Elements: `R`, `C`, `L`, `V`, `I` (DC, `PULSE`, `SIN`, `PWL`), `D`, `Q` (three nodes),
   `M` (level 1, bulk tied to source), `S`, `B` (`V=` or `I=`), `E` and `G` (gain or
   `value=`/`cur=` expression), subcircuits (`X`, `.subckt`, `params:`).
-- Model parameters: diode `is n bv ibv nbv cjo m vj fc tt rs`; BJT
+- Model parameters: diode `is n bv ibv nbv cjo m vj fc tt rs eg xti tnom`; BJT
   `is bf br nf cje vje mje cjc vjc mjc fc tf tr rb re rc`. A series resistance
   (`rs`, `rb`, `re`, `rc`, ohm, default 0, not negative) above 0 adds an internal node
   with the ngspice name (`d1#internal`, `q1#collector`, `q1#base`, `q1#emitter`); it
@@ -146,8 +146,9 @@ time,v(in),v(out),i(v1)
   method=trap|gear|euler`, `.ic v(node)=value`, `.param`, `.model`, `.include`, `.lib`,
   `.probe i(<instance>.<pin>)`, `.op`, `.dc` ([docs/api/dc-sweep.md](../docs/api/dc-sweep.md)),
   `.ac` ([docs/api/ac-analysis.md](../docs/api/ac-analysis.md)), `.loop`
-  ([docs/api/loop-gain.md](../docs/api/loop-gain.md)), `.noise` with `.temp`
-  ([docs/api/noise-analysis.md](../docs/api/noise-analysis.md)), `.end`; measurements `.meas tran` and limits `.check`
+  ([docs/api/loop-gain.md](../docs/api/loop-gain.md)), `.noise`
+  ([docs/api/noise-analysis.md](../docs/api/noise-analysis.md)), `.temp`
+  ([docs/api/temperature.md](../docs/api/temperature.md)), `.end`; measurements `.meas tran` and limits `.check`
   ([docs/api/measurements.md](../docs/api/measurements.md)).
 - Without `uic` a DC operating point is computed first; with `uic` the transient starts
   from 0 V or from the `.ic` values.

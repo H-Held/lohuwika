@@ -34,10 +34,6 @@ pub(super) const OP_NEWTON_MAX: usize = 200;
 pub(super) const OP_RETRIES: u32 = 200;
 /// Smallest step in s that is shortened again.
 pub(super) const OP_STEP_MIN: f64 = 1e-13;
-/// Die temperature of a part in °C while no thermal model gives one: the nominal temperature of
-/// the engine.
-const DIE_TEMPERATURE: f64 = 27.0;
-
 /// Simplified-Newton acceptance (`Settings::reuse_jacobian`): a reused-LU iteration is kept
 /// only well inside the tolerance.
 const REUSED_ACCEPT: f64 = 0.1;
@@ -954,7 +950,7 @@ impl<'a> Engine<'a> {
     /// step ended at an event.
     fn remember(&mut self, s: &State, event: bool) {
         for (m, at) in self.monitors.iter_mut().zip(&self.circuit.monitors) {
-            m.advance(s.t, monitor::measured(at, &s.x, DIE_TEMPERATURE));
+            m.advance(s.t, monitor::measured(at, &s.x, self.circuit.celsius));
         }
         if self.past.is_empty() {
             return;
