@@ -1,8 +1,8 @@
-# 258 - Progress
+# 258 - Summary
 
 - Result: the Kelvin check takes the end of the sense track as the tap, with corners, arcs and tracks of the load,
   and on every layer of a plated hole. `--suggest` needs one net tie per shunt pad.
-- State: done, waits for the full run and the merge
+- Merged into: `dev`
 - Version impact: Z
 
 ## Decisions
@@ -15,6 +15,7 @@
 
 ## Tests
 
+- 2442 passed 0 failed 16 ignored (batch of 254 258 259 260 261)
 - `a_track_that_ends_too_deep_is_found_with_corners_and_arcs` (one piece, two, arc; with and without load track),
   `the_layer_of_the_track_does_not_change_the_tap_of_a_hole`, `no_suggestion_with_both_net_ties_on_one_pad`: all three
   fail without the fix.
