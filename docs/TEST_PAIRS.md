@@ -247,6 +247,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | stepwise run, snapshot | `core/stepwise::step029_c07_restore_reproduces_the_run` | `core/stepwise::step029_c08_snapshot_of_another_circuit_fails_with_e0351` |
 | library part in a netlist | `cli/library_parts::lib010_c01_divider` | `cli/library_parts::all_card_errors_in_one_run` |
 | reference test of a part | `cli/library_parts::every_stimulus_and_expectation_kind` | `cli/library_parts::every_expectation_kind_detects_a_wrong_value` |
+| parts `generic_led`, `generic_led_strip` | `cli/led_lamp_pot::ctl234_c25_self_heating` `cli/led_lamp_pot::ctl234_c27_powers_of_the_strip` | `cli/led_lamp_pot::ctl234_c26_negative_thermal_resistance` `cli/led_lamp_pot::ctl234_c28_dimmer_above_one` |
+| part `generic_lamp_incandescent` | `cli/led_lamp_pot::ctl234_c30_cold_start` | `cli/led_lamp_pot::ctl234_c31_cold_ratio_out_of_range` |
+| part `generic_potentiometer` | `cli/led_lamp_pot::ctl234_c38_audio_tracks` | `cli/led_lamp_pot::ctl234_c40_unknown_taper` |
 | outputs never replace inputs | `cli/outputs::different_files_are_written` | `cli/outputs::an_output_that_is_the_netlist_is_refused` `cli/outputs::two_outputs_in_one_file_are_refused` |
 | project file | `cli/max_ram::project_file_sets_the_budget_and_the_option_wins` | `cli/max_ram::invalid_project_values_are_usage_errors` |
 | UART pins of the co-simulation | `cli/cosim::t154_c1_c2_c3_c6_bit_by_bit_byte_arrives_once` | `cli/cosim::t154_c4_wrong_stop_bit_is_one_notice` |

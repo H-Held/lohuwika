@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Library parts `generic_lamp_incandescent` (tungsten filament with inrush) and `generic_potentiometer` (linear and
+  audio tapers). `generic_led` 0.2.0: features `datasheet_point` and `thermal`, drive `ambient_temp`, signals; it is a
+  `subcircuit` now, so the short names `is`, `n`, `rs` of the diode are no parameters any more.
+  `generic_led_strip` 0.2.0: drive `dim` and signals
+  ([docs/parts/led-lamp-potentiometer.md](docs/parts/led-lamp-potentiometer.md), LoHuWiKa#234). (Y)
 - Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
   `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
   (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`

@@ -48,7 +48,8 @@ synthetic, in [profiles/](../profiles/): `day_irradiance` (W/m2, 24 h), `gusty_w
 | `generic_fan_4pin` (exists) | current vs. duty curve, tach output, PWM input | rated voltage, current, rpm | inrush |
 | `generic_fan_2pin`, `generic_fan_3pin` | DC fan, with and without tach | voltage, current | inrush |
 | `generic_led` (exists), `generic_led_strip` (exists), `generic_rgb_led_addressable` (exists) | diode curve, per-metre current, protocol state machine | Vf, If, length, segments | thermal, voltage drop |
-| `generic_lamp_incandescent` | tungsten resistance vs. filament temperature, thermal time constant | rated voltage and power, cold/hot ratio | inrush (always on) |
+| `generic_lamp_incandescent` (exists) | tungsten resistance vs. filament temperature, thermal time constant | rated voltage and power, cold/hot ratio | inrush (always on) |
+| `generic_potentiometer` (exists) | track with a moving tap, linear and audio tapers | total, end and wiper resistance, taper, rated power | |
 | `generic_pump_centrifugal` | DC or BLDC motor plus load torque proportional to speed squared | flow at rated speed, head, motor data | dry-run |
 | `generic_motor_dc` (exists) | R, L, kE/kT, inertia, load torque | | thermal |
 | `generic_motor_bldc` (exists) | trapezoidal back-EMF, three phases | Kv, phase R/L, poles | |

@@ -14,6 +14,7 @@ validator, generic parts, load models and guides.
 | [emc/](emc/) | Limit lines for conducted emissions ([docs](../docs/api/emi.md)) |
 | [profiles/](profiles/) | Synthetic profiles for driving quantities ([SPEC](SPEC.md#63-driving-quantities-drives), LoHuWiKa#012) |
 | [parts/noise/](parts/noise/) | Interference sources |
+| [parts/controls/](parts/controls/) | Lamp and potentiometer ([docs](../docs/parts/led-lamp-potentiometer.md)) |
 | [spice/interference.lib](spice/interference.lib) | Mains, odd mains loads, burst, surge, ESD, RF and Wi-Fi coupling as SPICE subcircuits ([docs](../docs/parts/interference.md), LoHuWiKa#104) |
 | [../crates/lohuwika-libcheck/](../crates/lohuwika-libcheck/) | Validator `lohuwika-libcheck` (Rust; format and validation in [../crates/lohuwika-libformat/](../crates/lohuwika-libformat/)) |
 | [tests/](tests/) | Positive (`valid/`), negative (`invalid/`) and merge tests of the validator |
