@@ -75,7 +75,7 @@ counts.
 | 293 | [Bug: `lohuwika-libcheck merge` writes outside of `-o` and replaces files](293-libcheck-merge-writes-outside/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 294 | [Bug: library files accept `nan`, `inf` and `1e999` as values](294-library-values-nan-inf/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 295 | [Bug: `lohuwika-libcheck` accepts braces in `expr`, the engine does not](295-library-expression-with-braces/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 296 | [Bug: `explain` does not know the codes E0260 to E0273](296-explain-of-stimulus-codes/rd.md) | ready | easy | - | dev | none |
+| 296 | [Bug: `explain` does not know the codes E0260 to E0273](296-explain-of-stimulus-codes/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
