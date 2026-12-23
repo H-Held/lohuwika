@@ -11,8 +11,7 @@ use std::collections::BTreeSet;
 use std::f64::consts::PI;
 use std::path::Path;
 
-use lohuwika_libformat::diag::{Diagnostics, Severity};
-use lohuwika_libformat::part::{check_part_file, InductorInfo, SpiralGeometry};
+use lohuwika_libformat::part::{InductorInfo, SpiralGeometry};
 use lohuwika_math::{cos, ln, sin};
 
 use crate::board::{Board, Footprint, Side, Track};
@@ -211,23 +210,6 @@ impl Frame<'_> {
 fn is_inductor(reference: &str) -> bool {
     let number = reference.strip_prefix('L').unwrap_or("");
     number.starts_with(|c: char| c.is_ascii_digit())
-}
-
-/// `[inductor]` of the part file, `None` when the part has none (E1381 for a file with errors).
-fn part_data(cfg: &Config, l: &StrayInductor) -> Result<Option<InductorInfo>, LayoutError> {
-    let dir = cfg.path.parent().unwrap_or(Path::new(""));
-    let path = dir.join(&l.part);
-    let mut found = Diagnostics::new();
-    let info = check_part_file(&path.to_string_lossy(), &l.part, &mut found);
-    let error = found.items().iter().find(|d| d.severity == Severity::Error);
-    if let Some(d) = error {
-        let what = format!(
-            "cannot use part file '{}' of {}: {}: {}",
-            l.part, l.reference, d.code, d.message
-        );
-        return Err(LayoutError::input("E1381", what));
-    }
-    Ok(info.inductor)
 }
 
 /// Size and place of the body: config, spiral geometry, else the box around the pads and half of
@@ -748,11 +730,7 @@ fn finding(kind: &str, item: &str, text: &str) -> J {
     } else {
         format!("{kind}: {item}: {text}")
     };
-    J::obj([
-        ("kind", J::str(kind)),
-        ("item", J::str(item)),
-        ("message", J::Str(message)),
-    ])
+    J::finding(kind, item, message)
 }
 
 /// Check the inductors `entries`; `all`: name the inductors of the board without an entry too.
@@ -783,7 +761,10 @@ pub fn run(
         let name = part.reference.as_str();
         let entry = entries.iter().find(|e| e.reference == name);
         let info = match entry {
-            Some(l) => part_data(cfg, l)?.map(|i| (*l, i)),
+            Some(l) => cfg
+                .part_file(&l.part, &l.reference, "E1381")?
+                .inductor
+                .map(|i| (*l, i)),
             None if all && is_inductor(name) => None,
             None => continue,
         };
