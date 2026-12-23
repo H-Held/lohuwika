@@ -84,7 +84,7 @@ counts.
 | 273 | [`--steady-stop`: measurements after the early end are invented, `.check` passes](273-steady-stop-measurements/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 274 | [Burst noise: wrong rate and duty when the rise time is long](274-burst-noise-rise-time/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 275 | [`asin` and `acos` in part files stop the run at 1 and -1](275-asin-acos-at-one/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 276 | [`comm check --json` names the data sheet as source of an own limit](276-comm-json-override-source/rd.md) | ready | easy | - | dev | none |
+| 276 | [`comm check --json` names the data sheet as source of an own limit](276-comm-json-override-source/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 277 | [Limit violated on both sides: time and value do not belong together](277-limit-violated-both-sides/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
