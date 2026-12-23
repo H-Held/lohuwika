@@ -367,9 +367,14 @@ impl PatternDetector {
         if candidates.is_empty() {
             return None;
         }
-        Some(Self {
+        Some(Self::empty(settings.clone(), names, candidates))
+    }
+
+    /// Detector that has seen no row.
+    fn empty(settings: PatternSettings, names: Vec<String>, candidates: Vec<usize>) -> Self {
+        Self {
             watched: settings.probe.is_some().then_some(0),
-            settings: settings.clone(),
+            settings,
             names,
             candidates,
             edges: Vec::new(),
@@ -382,7 +387,7 @@ impl PatternDetector {
             settled: None,
             end: f64::INFINITY,
             done: false,
-        })
+        }
     }
 
     /// Rising edges a pattern needs.
@@ -550,22 +555,11 @@ impl RowSink for PatternDetector {
     }
 
     fn restart(&mut self) {
-        *self = Self {
-            settings: self.settings.clone(),
-            names: std::mem::take(&mut self.names),
-            candidates: std::mem::take(&mut self.candidates),
-            watched: self.settings.probe.is_some().then_some(0),
-            edges: Vec::new(),
-            row: Vec::new(),
-            sums: None,
-            closed: None,
-            last: None,
-            good: 0,
-            change: (0.0, String::new()),
-            settled: None,
-            end: f64::INFINITY,
-            done: false,
-        };
+        *self = Self::empty(
+            self.settings.clone(),
+            std::mem::take(&mut self.names),
+            std::mem::take(&mut self.candidates),
+        );
     }
 
     fn done(&self) -> bool {
