@@ -272,3 +272,4 @@
 | 311 | Bug: `.ac` table shifts its columns when a part shorts a net to ground | done | 2026-12-23 | dev | [SUMMARY](311-ac-csv-shifted-columns/SUMMARY.md) |
 | 312 | Bug: a nested part cannot get a word for an `enum` or `string` parameter | done | 2026-12-23 | dev | [SUMMARY](312-nested-part-enum-params/SUMMARY.md) |
 | 067 | Pole-zero analysis `.pz` | done | 2026-12-23 | dev | [SUMMARY](067-pole-zero/SUMMARY.md) |
+| 313 | Cleanup after 238 to 297 | done | 2026-12-23 | dev | [SUMMARY](313-cleanup/SUMMARY.md) |
