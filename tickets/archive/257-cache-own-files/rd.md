@@ -1,10 +1,10 @@
 # 257 - Cache deletes files that are not its own
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: cleanup 254
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/257-cache-own-files
 - Merge into: dev

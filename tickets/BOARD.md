@@ -88,7 +88,6 @@ counts.
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 252 | [Bug: Newton fails in a mains rectifier with an inductor and default diodes](252-newton-fail-mains-rectifier/rd.md) | ready | expert | - | dev | none |
 | 254 | [Cleanup after 251, 177, 226, 227, 253, 085, 219, 064, 150, 011](254-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 257 | [Cache deletes files that are not its own](257-cache-own-files/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 258 | [Kelvin check: depth of the tap is wrong for bent tracks and lower layers](258-kelvin-tap-position/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 259 | [HTML report shows a folder named in a message itself](259-html-report-folder-itself/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 260 | [Part limits: false violations at 0 and in unused branches, `.dc` checks no curve range](260-false-part-limits/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
@@ -160,6 +159,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 011 done 2026-12-22: loads without a state machine and CSV curves run; 229 and 230 can start.
 - 255 done 2026-12-23: memory of a written result is free before the next run starts; `--max-ram` holds under load.
 - 256 done 2026-12-23: stored results with `--save` give the right ratings and curves.
+- 257 done 2026-12-23: size limit and `cache clear` delete only files of the cache.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).

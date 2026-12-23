@@ -1,7 +1,7 @@
-# 257 - Progress
+# 257 - Summary
 
 - Result: the cache counts and deletes only files with names it makes itself: `<16 hex>-<16 hex>.bin` and its unfinished files. `cache: stored` only when the entry is still there. A wrong time in a `--reuse` file is the known error. Entries in a library folder do not count for the key.
-- State: done, waits for the full run and the merge
+- Merged into: `dev`
 - Version impact: Z
 
 ## Decisions
@@ -12,6 +12,7 @@
 
 ## Tests
 
+- 2222 passed 0 failed 16 ignored (batch of 255 256 257)
 - `only_own_files_are_removed` and `cache_folder_in_the_library_folder_hits` fail without the fix; `impossible_plan_time_is_damage`.
 
 ## Test changes
