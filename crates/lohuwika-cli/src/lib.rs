@@ -62,6 +62,7 @@ use lohuwika_core::sim::circuit::table::OUT_OF_ROOM;
 use lohuwika_core::sim::circuit::Table;
 use lohuwika_spice::import::{build_simulation, ImportOptions};
 use lohuwika_spice::netlist::{load_spice_file, take_file_read_time, FlattenOptions, ReadOptions};
+use lohuwika_spice::parts::PartLimit;
 
 pub use csv::{format_g10, write_csv};
 use ratings_cmd::{Found, Ratings};
@@ -1467,8 +1468,9 @@ fn simulate(
     if !simulation.transient {
         // `.op` alone (LoHuWiKa#061): the operating point CSV instead of the transient.
         let sweep = simulation.dc.take();
-        let unchecked =
-            simulation.circuit.is_rated() || (sweep.is_some() && !simulation.limits.is_empty());
+        let unchecked = simulation.circuit.is_rated()
+                // The data of curves is checked in a sweep too (LoHuWiKa#260).
+                || (sweep.is_some() && !simulation.limits.iter().all(PartLimit::is_curve_range));
         if written.ratings != Ratings::Off && unchecked {
             let _ = writeln!(err, "notice: ratings are checked in a .tran analysis only");
         }
@@ -1490,6 +1492,7 @@ fn simulate(
                 save: &written.save,
                 shown: &shown,
                 choice: written.choice,
+                ratings: written.ratings,
                 output,
             };
             return dc_cmd::run(&what, &mut simulation, &sweep, out, err);

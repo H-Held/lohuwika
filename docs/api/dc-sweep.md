@@ -45,7 +45,10 @@ half | 5     | V    | -   | -   | -
   [transient CSV](transient.md): node voltages, currents of voltage sources and inductors.
 - `--save`, `.save`, `.probe`, `--record checks`, `--record none` and `-o` work as for a transient.
   `--format bin` and `--thin` do not.
-- Ratings and part limits are not checked.
+- Ratings and part limits are not checked, with one exception: a curve with `extrapolation = "error"` that
+  is used outside of its data ends the run with exit code 3 after all points are written. The line is the
+  one of [part limits](ratings.md#limits-a-part-declares) with the point instead of the time
+  (`first at v1 = 5`); `--ratings warn` and `off` work as there.
 
 ## Method
 
