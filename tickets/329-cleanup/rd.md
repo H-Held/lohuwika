@@ -1,4 +1,4 @@
-# 329 - Cleanup after 313 to 317
+# 329 - Cleanup after 067 to 318
 
 - Status: ready
 - Difficulty: medium (review and refactor of 5 tickets, behaviour must stay the same)
@@ -9,7 +9,7 @@
 - Branch: ticket/329-cleanup
 - Merge into: dev
 - Needs: none
-- Related: 313, 067, 314, 315, 317
+- Related: 067, 314, 315, 317, 318
 - Decision: none
 - Version impact: none
 
