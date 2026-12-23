@@ -1,0 +1,526 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_motor_ac_1ph"
+name = "Single-phase induction motor with auxiliary winding"
+version = "0.1.0"
+category = "motor/induction"
+description = """
+Squirrel-cage induction motor with a main winding (m1, m2) and an auxiliary winding
+(a1, a2) at a right angle to it, as a two-axis model in stationary coordinates. Rotor
+values referred to the main winding, a = turns_ratio, p = pole_pairs:
+  v_main = r_s * i_main + d/dt(l_ls * i_main + l_m * (i_main + i_ra))
+  v_aux = r_aux * i_aux + d/dt(l_aux * i_aux + a * l_m * (a * i_aux + i_rb))
+  0 = r_r * i_r + d(psi_r)/dt - j * p * omega * psi_r
+  J * d(omega)/dt = torque_el - b * omega - t_load - load_torque
+  torque_el = p * (psi_rb * i_ra - psi_ra * i_rb)
+The motor turns forward when the current of the auxiliary winding lags the one of the main
+winding. The capacitor is not inside: put it in series with the auxiliary winding. Its
+current then leads, so forward needs a2 at the phase and a1 at the return. The main
+winding alone gives no torque at standstill.
+Power balance of the mean over whole periods in steady state:
+  p_el = p_loss_cu_s + p_loss_cu_r + p_loss_fric + p_mech.
+The load torque is active, like a hanging weight: positive values resist forward
+rotation, and at standstill they turn the motor backwards.
+Start with `uic`: an operating point is a motor at direct voltage.
+Not modelled: saturation, iron losses, skin effect in the rotor bars, harmonics of
+the winding and the slots, Coulomb and static friction, heat."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["motor", "ac", "induction", "single-phase", "electromechanical"]
+
+[part.source]
+kind = "textbook"
+title = "Two-axis model of the unsymmetrical two-phase induction machine; round example values for a small motor at 230 V"
+
+[[pins]]
+name = "m1"
+role = "power"
+description = "Main winding, start"
+
+[[pins]]
+name = "m2"
+role = "power"
+description = "Main winding, end"
+
+[[pins]]
+name = "a1"
+role = "power"
+description = "Auxiliary winding, start"
+
+[[pins]]
+name = "a2"
+role = "power"
+description = "Auxiliary winding, end"
+
+[[parameters]]
+name = "r_s"
+type = "real"
+unit = "Ohm"
+default = "8 Ohm"
+min = "1 mOhm"
+max = "100 kOhm"
+tolerance = { relative = 0.1, distribution = "uniform" }
+description = "Resistance of the main winding"
+
+[[parameters]]
+name = "r_r"
+type = "real"
+unit = "Ohm"
+default = "8 Ohm"
+min = "1 mOhm"
+max = "100 kOhm"
+tolerance = { relative = 0.1, distribution = "uniform" }
+description = "Rotor resistance, referred to the main winding"
+
+[[parameters]]
+name = "l_ls"
+type = "real"
+unit = "H"
+default = "20 mH"
+min = "1 uH"
+max = "100 H"
+description = "Leakage inductance of the main winding"
+
+[[parameters]]
+name = "l_lr"
+type = "real"
+unit = "H"
+default = "20 mH"
+min = "1 uH"
+max = "100 H"
+description = "Leakage inductance of the rotor, referred to the main winding"
+
+[[parameters]]
+name = "l_m"
+type = "real"
+unit = "H"
+default = "0.5 H"
+min = "1 uH"
+max = "1 kH"
+description = "Magnetizing inductance"
+
+[[parameters]]
+name = "pole_pairs"
+type = "integer"
+unit = "1"
+default = 1
+min = 1
+max = 100
+description = "Pole pairs"
+
+[[parameters]]
+name = "f_line"
+type = "real"
+unit = "Hz"
+default = "50 Hz"
+min = "0.01 Hz"
+max = "100 kHz"
+description = "Supply frequency, only for the signal slip; it does not change the motor"
+
+[[parameters]]
+name = "inertia"
+type = "real"
+unit = "kg*m^2"
+default = 0.001
+min = 1e-9
+max = 1e6
+description = "Moment of inertia of rotor and load"
+
+[[parameters]]
+name = "friction"
+type = "real"
+unit = "N*m*s/rad"
+default = 0.0001
+min = 1e-12
+max = 100
+description = "Viscous friction coefficient"
+
+[[parameters]]
+name = "t_load"
+type = "real"
+unit = "N*m"
+default = 0
+min = -100
+max = 100
+description = "Constant load torque, added to the drive load_torque"
+
+[[parameters]]
+name = "r_aux"
+type = "real"
+unit = "Ohm"
+default = "16 Ohm"
+min = "1 mOhm"
+max = "100 kOhm"
+tolerance = { relative = 0.1, distribution = "uniform" }
+description = "Resistance of the auxiliary winding"
+
+[[parameters]]
+name = "l_aux"
+type = "real"
+unit = "H"
+default = "40 mH"
+min = "1 uH"
+max = "100 H"
+description = "Leakage inductance of the auxiliary winding, not referred"
+
+[[parameters]]
+name = "turns_ratio"
+type = "real"
+unit = "1"
+default = 1.4
+min = 0.1
+max = 5
+description = "Effective turns of the auxiliary winding divided by those of the main winding"
+
+[[drives]]
+name = "load_torque"
+unit = "N*m"
+default = 0
+min = -100
+max = 100
+description = "Load torque at the shaft, added to t_load; positive resists forward rotation"
+
+[model]
+kind = "subcircuit"
+internal_nodes = ["m3", "m4", "a3", "a4", "f_ra", "f_rb", "omega", "theta"]
+
+# Each winding is its resistance, its transient inductance and the voltage of the rotor flux.
+[[model.elements]]
+name = "Rm"
+type = "R"
+nodes = ["m1", "m3"]
+params = { r = "{r_s}" }
+
+[[model.elements]]
+name = "Lm"
+type = "L"
+nodes = ["m3", "m4"]
+params = { l = "{l_ls + l_m * l_lr / (l_m + l_lr)}" }
+
+[[model.elements]]
+name = "Bm"
+type = "B"
+source = "voltage"
+nodes = ["m4", "m2"]
+expr = "l_m / (l_m + l_lr) * (0 - r_r * i_ra - pole_pairs * V(omega) * V(f_rb))"
+
+[[model.elements]]
+name = "Ra"
+type = "R"
+nodes = ["a1", "a3"]
+params = { r = "{r_aux}" }
+
+[[model.elements]]
+name = "La"
+type = "L"
+nodes = ["a3", "a4"]
+params = { l = "{l_aux + turns_ratio^2 * l_m * l_lr / (l_m + l_lr)}" }
+
+[[model.elements]]
+name = "Ba"
+type = "B"
+source = "voltage"
+nodes = ["a4", "a2"]
+expr = "turns_ratio * l_m / (l_m + l_lr) * (pole_pairs * V(omega) * V(f_ra) - r_r * i_rb)"
+
+# Rotor flux linkages of both axes: 1 V = 1 Wb.
+[[model.elements]]
+name = "Bflux_a"
+type = "B"
+source = "current"
+nodes = ["0", "f_ra"]
+expr = "0 - r_r * i_ra - pole_pairs * V(omega) * V(f_rb)"
+
+[[model.elements]]
+name = "Cflux_a"
+type = "C"
+nodes = ["f_ra", "0"]
+params = { c = 1 }
+
+[[model.elements]]
+name = "Bflux_b"
+type = "B"
+source = "current"
+nodes = ["0", "f_rb"]
+expr = "pole_pairs * V(omega) * V(f_ra) - r_r * i_rb"
+
+[[model.elements]]
+name = "Cflux_b"
+type = "C"
+nodes = ["f_rb", "0"]
+params = { c = 1 }
+
+[[model.elements]]
+name = "Btorque"
+type = "B"
+source = "current"
+nodes = ["0", "omega"]
+expr = "torque_el - t_load - load_torque"
+
+[[model.elements]]
+name = "Cinertia"
+type = "C"
+nodes = ["omega", "0"]
+params = { c = "{inertia}" }
+
+[[model.elements]]
+name = "Rfriction"
+type = "R"
+nodes = ["omega", "0"]
+params = { r = "{1 / friction}" }
+
+# Angle: 1 V = 1e9 rad, so its error never limits the time step of the motor. At time 0
+# the source holds the angle at 0.
+[[model.elements]]
+name = "Btheta"
+type = "B"
+source = "current"
+nodes = ["0", "theta"]
+expr = "time > 0 ? V(omega) * 1e-9 : 0 - V(theta)"
+
+[[model.elements]]
+name = "Ctheta"
+type = "C"
+nodes = ["theta", "0"]
+params = { c = 1 }
+
+[[model.signals]]
+name = "speed"
+expr = "V(omega)"
+unit = "rad/s"
+description = "Angular speed, positive forward"
+
+[[model.signals]]
+name = "rpm"
+expr = "V(omega) * 30 / pi"
+unit = "rpm"
+description = "Speed"
+
+[[model.signals]]
+name = "slip"
+expr = "1 - pole_pairs * V(omega) / (2 * pi * f_line)"
+unit = "1"
+description = "Slip against a forward field of the frequency f_line; 1 at standstill, above 1 backwards"
+
+[[model.signals]]
+name = "angle"
+expr = "V(theta) * 1e9"
+unit = "rad"
+description = "Angle of the shaft since time 0"
+
+[[model.signals]]
+name = "i_main"
+expr = "I(Lm)"
+unit = "A"
+description = "Current of the main winding, positive into m1"
+
+[[model.signals]]
+name = "i_aux"
+expr = "I(La)"
+unit = "A"
+description = "Current of the auxiliary winding, positive into a1"
+
+[[model.signals]]
+name = "i_sa"
+expr = "I(Lm)"
+unit = "A"
+description = "Stator current along the axis of the main winding"
+
+[[model.signals]]
+name = "i_sb"
+expr = "turns_ratio * I(La)"
+unit = "A"
+description = "Stator current across it, referred to the main winding"
+
+[[model.signals]]
+name = "i_ra"
+expr = "(V(f_ra) - l_m * i_sa) / (l_m + l_lr)"
+unit = "A"
+description = "Rotor current along the axis of the main winding"
+
+[[model.signals]]
+name = "i_rb"
+expr = "(V(f_rb) - l_m * i_sb) / (l_m + l_lr)"
+unit = "A"
+description = "Rotor current across it"
+
+[[model.signals]]
+name = "psi_sa"
+expr = "(l_ls + l_m * l_lr / (l_m + l_lr)) * I(Lm) + l_m / (l_m + l_lr) * V(f_ra)"
+description = "Flux linkage of the main winding, in Wb"
+
+[[model.signals]]
+name = "psi_sb"
+expr = "(l_aux + turns_ratio^2 * l_m * l_lr / (l_m + l_lr)) * I(La) + turns_ratio * l_m / (l_m + l_lr) * V(f_rb)"
+description = "Flux linkage of the auxiliary winding, in Wb"
+
+[[model.signals]]
+name = "psi_ra"
+expr = "V(f_ra)"
+description = "Rotor flux linkage along the axis of the main winding, in Wb"
+
+[[model.signals]]
+name = "psi_rb"
+expr = "V(f_rb)"
+description = "Rotor flux linkage across it, in Wb"
+
+[[model.signals]]
+name = "torque_el"
+expr = "pole_pairs * (V(f_rb) * i_ra - V(f_ra) * i_rb)"
+unit = "N*m"
+description = "Torque of the air gap field"
+
+[[model.signals]]
+name = "torque_load"
+expr = "t_load + load_torque"
+unit = "N*m"
+description = "Load torque at the shaft"
+
+[[model.signals]]
+name = "p_el_main"
+expr = "V(m1, m2) * I(Lm)"
+unit = "W"
+description = "Power into the main winding"
+
+[[model.signals]]
+name = "p_el_aux"
+expr = "V(a1, a2) * I(La)"
+unit = "W"
+description = "Power into the auxiliary winding"
+
+[[model.signals]]
+name = "p_el"
+expr = "p_el_main + p_el_aux"
+unit = "W"
+description = "Power into the terminals"
+
+[[model.signals]]
+name = "p_mech"
+expr = "(t_load + load_torque) * V(omega)"
+unit = "W"
+description = "Power into the load"
+
+[[model.signals]]
+name = "p_loss_cu_s"
+expr = "r_s * I(Lm)^2 + r_aux * I(La)^2"
+unit = "W"
+description = "Loss in the stator windings"
+
+[[model.signals]]
+name = "p_loss_cu_r"
+expr = "r_r * (i_ra^2 + i_rb^2)"
+unit = "W"
+description = "Loss in the rotor cage"
+
+[[model.signals]]
+name = "p_loss_fric"
+expr = "friction * V(omega)^2"
+unit = "W"
+description = "Viscous friction"
+
+[[model.signals]]
+name = "efficiency"
+expr = "abs(p_el) < 1e-9 ? 0 : 100 * p_mech / p_el"
+unit = "%"
+description = "p_mech / p_el; 0 while |p_el| is below 1 nW. Of use only as a mean in steady motor operation"
+
+[[tests]]
+name = "direct_voltage"
+description = """
+24 V at both windings: 24 V / r_s = 3 A and 24 V / r_aux = 1.5 A"""
+analysis = "op"
+
+[[tests.stimulus]]
+name = "vm"
+nodes = ["m1", "m2"]
+source = "voltage"
+waveform = "dc"
+value = "24 V"
+
+[[tests.stimulus]]
+name = "vm2"
+nodes = ["m2", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "va"
+nodes = ["a1", "a2"]
+source = "voltage"
+waveform = "dc"
+value = "24 V"
+
+[[tests.stimulus]]
+name = "va2"
+nodes = ["a2", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(m1)"
+value = "3 A"
+rel_tol = 0.0001
+
+[[tests.expect]]
+probe = "I(a1)"
+value = "1.5 A"
+rel_tol = 0.0001
+
+[[tests]]
+name = "start_with_two_phases"
+description = """
+Start from rest without load: own Runge-Kutta integration of the equations. The auxiliary winding gets
+its 325 V a quarter of a period later."""
+analysis = "tran"
+stop = "50 ms"
+step = "50 us"
+
+[[tests.stimulus]]
+name = "vm"
+nodes = ["m1", "0"]
+source = "voltage"
+waveform = "sin"
+offset = 0
+amplitude = "325 V"
+frequency = "50 Hz"
+
+[[tests.stimulus]]
+name = "vm2"
+nodes = ["m2", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.stimulus]]
+name = "va"
+nodes = ["a1", "0"]
+source = "voltage"
+waveform = "sin"
+offset = 0
+amplitude = "325 V"
+frequency = "50 Hz"
+delay = "5 ms"
+
+[[tests.stimulus]]
+name = "va2"
+nodes = ["a2", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(m1)"
+at = "40 ms"
+value = "-5.08827 A"
+rel_tol = 0.005
+
+[[tests.expect]]
+probe = "I(a1)"
+at = "50 ms"
+value = "6.51243 A"
+rel_tol = 0.005

@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use lohuwika_libformat::measurement::{is_measurement, parse, read, Measurement};
+use lohuwika_libformat::measurement::{is_measurement, parse, parse_axis, read, Axis, Measurement};
 
 fn good(text: &str) -> Measurement {
     parse(text, "m.csv").expect("measurement")
@@ -136,4 +136,38 @@ fn choice_of_a_column() {
 fn other_tables_are_no_measurements() {
     assert!(is_measurement("# c\ntime[s],x[V]\n0,1\n"));
     assert!(!is_measurement("time,x\n0,1\n"));
+}
+
+// LoHuWiKa#292: the swept value instead of the time.
+#[test]
+fn axis_of_a_sweep() {
+    let sweep = |text: &str, unit: &str| parse_axis(text, "m.csv", Axis::Sweep(unit));
+    let m = sweep("v[mV],i[mA]\n-500,1\n500,2\n", "V").expect("sweep in V");
+    assert_eq!(m.time, [-0.5, 0.5]);
+    assert_eq!(good("time[us],x[V]\n0,1\n500,2\n").time, [0.0, 5e-4]);
+    for (text, unit, want) in [
+        (
+            "time[s],x[V]\n0,1\n",
+            "V",
+            "E0273]: measurement 'm.csv': the first column must be the sweep in V, not time[s]",
+        ),
+        (
+            "v[V],x[V]\n0,1\n",
+            "A",
+            "E0273]: measurement 'm.csv': the first column must be the sweep in A, not v[V]",
+        ),
+        (
+            "v[V]\n0\n",
+            "V",
+            "E0273]: measurement 'm.csv': no column besides the sweep",
+        ),
+        (
+            "v[V],x[V]\n1,1\n0,1\n",
+            "V",
+            "E0260]: measurement 'm.csv': v not strictly increasing at row 2",
+        ),
+    ] {
+        let got = sweep(text, unit).expect_err("broken").to_string();
+        assert_eq!(got, format!("error[{want}"));
+    }
 }

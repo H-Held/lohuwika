@@ -1,0 +1,5 @@
+stimulus: random 5 0.5 100
+code: E0266
+message: random stimulus needs seed
+file: part.toml
+line: 48

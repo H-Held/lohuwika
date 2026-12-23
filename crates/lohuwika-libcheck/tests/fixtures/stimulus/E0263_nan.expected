@@ -1,0 +1,5 @@
+stimulus: pwl file=data/nan.csv
+code: E0263
+message: measurement 'data/nan.csv': value not a finite number at row 2, column 'x'
+file: data/nan.csv
+line: 3

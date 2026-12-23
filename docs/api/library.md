@@ -236,6 +236,7 @@ X1 a 0 my_part
 - Every speed, current, torque and power is a column `s(<instance>.<name>)`. Power into the terminals is positive.
 - In steady state `p_el = p_loss_cu + p_loss_fric + p_loss_extra + p_mech`. While speed or current change,
   the rest is the energy stored in the inertia and the inductance.
+- Induction motors `generic_motor_ac_3ph` and `generic_motor_ac_1ph`: [induction-motors.md](../parts/induction-motors.md).
 
 **`generic_motor_dc`**
 
@@ -270,6 +271,39 @@ X1 a 0 generic_motor_dc r_winding=1.2 k_e=0.03 k_t=0.03 inertia=1e-4 +brush_drop
 - With a very large `inertia` (from about 1000 kg*m^2 for the default motor) the engine finds no operating point and
   starts from 0 V with a warning.
 
+**`generic_motor_stepper`** (LoHuWiKa#232)
+
+```spice
+* Two full steps of 20 ms with 1 A: +A, +B, -A
+V1 a 0 pwl(0 0 0.1m 2 20m 2 20.1m 0 40m 0 40.1m -2)
+V2 b 0 pwl(0 0 20m 0 20.1m 2 40m 2 40.1m 0)
+X1 a 0 b 0 generic_motor_stepper +detent
+.stim X1 load_torque constant 0.05
+.tran 0.1m 0.2 uic
+```
+
+| Column | Unit | Content |
+|---|---|---|
+| `angle`, `angle_deg`, `steps` | rad, deg, 1 | Shaft; `steps` counts full steps, 0 is the equilibrium of +A |
+| `speed`, `rpm` | rad/s, rpm | Shaft |
+| `i_a`, `i_b` | A | Phase currents, positive into `a1`, `b1` |
+| `torque_el`, `torque_load` | N*m | Of both phases, without the detent torque; `t_load + load_torque` |
+| `torque_detent` | N*m | Only with `+detent`, else 0 |
+| `p_el`, `p_mech` | W | Into both phases; `torque_load * speed` |
+| `p_loss_cu`, `p_loss_fric` | W | Both windings; viscous friction |
+
+- `+detent`: torque `-t_detent * sin(steps_per_rev * angle)`, `t_detent` 0.01 N*m. It holds the rotor at every full
+  step, also without current.
+- Static torque of one phase `k_m * I * sin(N * error)`, `N = steps_per_rev / 4`, `error` = angle to the equilibrium.
+- **Lost steps:** compare `steps` with the number of steps of the driver. An overloaded rotor falls back by whole
+  groups of 4 steps and stays wrong. Between two groups the difference is only the load angle, below 2 steps.
+- The power balance has no `p_loss_extra`. It holds at standstill, at constant speed with sinusoidal currents, and
+  else for the mean over whole steps: the torque of full steps pulsates, so energy moves in and out of the inertia.
+- Ideal current sources do not damp the rotor. With little `friction` it then rings at every step and loses steps
+  near its natural frequency `sqrt(N * k_m * I / inertia)`, without any load. Voltage sources damp it.
+- Start with `uic`. An operating point with a load that nothing holds is a motor at its final speed, with an angle
+  without meaning.
+
 ## Errors
 
 Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
@@ -291,7 +325,7 @@ Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
 | E0211 | Engine rejects the value of an element, for example a negative resistance | `r = "{0 - 5}"` | `r = "{5}"` |
 | E0232 | Noise source of type `white`, `pink` or `burst` without `seed`: the run could not be repeated | `type = "white"` alone | `type = "white"` and `seed = 1` |
 | E0234 | A state machine made more than 1000 transitions at one time: its states switch each other, no state is stable | `when = "1"` from `a` to `b` and from `b` to `a` | `after = "1 us"` in one of them |
-| E0260 | Measurement file: time does not increase strictly | `0,1` then `0,2` | `0,1` then `1,2` |
+| E0260 | Measurement file: the first column does not increase strictly | `0,1` then `0,2` | `0,1` then `1,2` |
 | E0261 | Measurement file: unit is not in the [list](../../library/SPEC.md#19-measurement-files) | `x[furlong]` | `x[m/s]` |
 | E0262 | Measurement file: a row has more or fewer fields than the header | `time[s],x[V]` and `0,1,2` | `0,1` |
 | E0263 | Measurement file: a field is no finite number | `1,nan` | `1,0.5` |
@@ -304,7 +338,7 @@ Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
 | E0270 | Wrong number or kind of arguments of `.stim`, or a profile name in several libraries | `constant 1 2` | `constant 1` |
 | E0271 | `.stim` for an instance that is no library part of the circuit | `.stim X9 x constant 1` | `.stim X1 x constant 1` |
 | E0272 | Two `.stim` lines for one drive | the line twice | one line |
-| E0273 | Measurement file: header, missing rows or unclear column | `time,x` | `time[s],x[V]` |
+| E0273 | Measurement file: header, first column that does not fit the analysis, missing rows or unclear column | `time,x` | `time[s],x[V]` |
 
 E0234 comes from the run, not from a file: `<netlist>: error[E0234]: state machine '<instance>': transition loop without
 time advance (>1000 transitions at t=<t>)`, exit code 1. E0208 (kind of part not supported) is not used any more.

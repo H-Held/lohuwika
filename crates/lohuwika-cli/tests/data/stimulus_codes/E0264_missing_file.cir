@@ -1,0 +1,6 @@
+test
+X1 a 0 generic_test_drive
+R1 a 0 1k
+.stim X1 x pwl file=no/Such.csv
+.tran 1m 1m
+.end

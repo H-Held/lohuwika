@@ -1,0 +1,3 @@
+code: E0272
+message: drive 'x' of 'x1' has two .stim lines, the first at E0272_two_lines.cir:4
+line: 5

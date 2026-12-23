@@ -1,0 +1,6 @@
+stimulus: constant 5
+drive: torqe
+code: E0267
+message: unknown drive 'torqe' for part 'generic_test_stimulus'
+file: part.toml
+line: 48

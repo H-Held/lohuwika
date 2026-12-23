@@ -68,8 +68,8 @@ pub struct ImportOptions {
     pub fast: Option<u8>,
     /// Largest step in seconds (`--max-step`); wins over the `.tran` tmax.
     pub max_step: Option<f64>,
-    /// The caller runs up to this time in s, not to the `.tran` tstop: random sources are made
-    /// for it.
+    /// Replaces the `.tran` tstop, in s: everything is built as if the netlist had it (defaults of
+    /// sources, random sources, largest step, windows of `.meas` and `.fft`, [`Settings::stop`]).
     pub stop: Option<f64>,
 }
 
@@ -335,7 +335,7 @@ impl Importer<'_> {
             nets: &mut self.nets,
             pins: &mut self.sim.pins,
             uic: self.tran.uic,
-            stop: self.opt.stop.unwrap_or(self.tran.stop),
+            stop: self.tran.stop,
             meters: std::collections::BTreeMap::new(),
             memory: std::collections::BTreeMap::new(),
             machines: Vec::new(),
