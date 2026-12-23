@@ -1,10 +1,10 @@
 # 313 - Cleanup after 238 to 297
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (review and refactor of 5 tickets, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/313-cleanup
 - Merge into: dev
