@@ -12,6 +12,8 @@ use lohuwika_libformat::part::def::PartDef;
 use lohuwika_libformat::part::{check_part_set, PartInfo};
 use lohuwika_libformat::util::display_path;
 
+use crate::netlist::SourceLoc;
+
 /// Error in a part, a library or the card of a part instance.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartError {
@@ -92,6 +94,17 @@ pub(crate) struct Place {
     pub file: String,
     pub line: usize,
     pub col: usize,
+}
+
+impl Place {
+    /// As the position of a netlist line.
+    pub fn loc(&self) -> SourceLoc {
+        SourceLoc {
+            file: self.file.clone(),
+            line: self.line,
+            col: self.col,
+        }
+    }
 }
 
 /// One part file of the merged libraries.

@@ -53,7 +53,7 @@ pub(super) fn assigned(text: &str) -> String {
 }
 
 /// [`numbers`] behind the first `n` words.
-pub(super) fn behind(text: &str, n: usize) -> String {
+fn behind(text: &str, n: usize) -> String {
     let separator = |c: char| c.is_whitespace() || c == ',';
     let mut rest = text;
     for _ in 0..n {
@@ -165,7 +165,8 @@ pub(super) fn pairs(text: &str) -> (String, Vec<(String, String)>) {
     (head, out)
 }
 
-/// `AC` alone has the DC value 0; `SINE` is `SIN`; `PULSE` with an edge of 0 s gets one of a tenth of the shorter level.
+/// `AC` alone has the DC value 0; `SINE` is `SIN`; `PULSE` with an edge of 0 s gets one of a tenth
+/// of the shorter level.
 pub(super) fn source(name: &str, text: &str, warnings: &mut Vec<String>) -> String {
     let end = text.find(|c: char| !c.is_ascii_alphabetic());
     let (function, rest) = text.split_at(end.unwrap_or(text.len()));
