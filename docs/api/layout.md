@@ -4,7 +4,7 @@ Analyses the saved KiCad 10 board file (`.kicad_pcb`). No KiCad needed at run
 time, no KiCad code linked. Base of all layout tools; MCP wrapper later
 (LoHuWiKa#042). Tickets: LoHuWiKa#032 (core, `info`), LoHuWiKa#036 (`dc`), LoHuWiKa#046
 (`field`), LoHuWiKa#035 (`crossings`), LoHuWiKa#085 (`kelvin`), LoHuWiKa#033 (`loops`),
-LoHuWiKa#034 (`decoupling`).
+LoHuWiKa#034 (`decoupling`), LoHuWiKa#086 (`kelvin --dc`).
 
 ## Command line
 
@@ -13,7 +13,7 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--json] [--detail full|summary] [--save-baseline] [--compare]
               [--loss-out <file>] [--png <file>] [--png-dir <dir>] [--view <file>]
               [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]] [--suggest]
-              [--nets <n1,n2,...>] [--sim <result.csv>]
+              [--nets <n1,n2,...>] [--sim <result.csv>] [--dc]
               [--assign <CAP:IC,...> [--save-config]]
 ```
 
@@ -35,6 +35,7 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--view <file>` | `field` only: interactive HTML viewer |
 | `--ref-net <net>` | `field` only: net whose lowest voltage is 0 mV (wins over `[field] ref_net`) |
 | `--suggest` | `kelvin`: print config entries for the current shunts of the board instead of the check. `loops`: list the pads of `--nets` per part |
+| `--dc` | `kelvin` only: sense errors from the DC current distribution ([below](#sense-error---dc)) |
 | `--nets <n1,n2,...>` | with `loops --suggest`: the nets |
 | `--sim <file>` | `loops` only: CSV of `lohuwika run` with the currents of the loops |
 | `--assign <CAP:IC,...>` | `decoupling` only: more entries for this run, for example `C5:U3,C6:U3`. An entry of the config for the same two parts wins. Not with `--group` |
@@ -48,7 +49,7 @@ with `detail` `full` or `summary`.
 | Exit | When |
 |---|---|
 | 0 | run ok. Findings are not errors |
-| 1 | input or config error (E0700 to E0703, E0705 to E0708, E0710 to E0712, E0720, E0721, E0740, E0741), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
+| 1 | input or config error (E0700 to E0703, E0705 to E0708, E0710 to E0712, E0720, E0721, E0740 to E0743), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
 | 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), or invalid command line |
 | 3 | findings with `--strict` |
 
@@ -62,7 +63,7 @@ Errors go to standard error, one line, exact text:
 | E0703 | `error E0703: unknown <kind> '<name>'`, kind `pad`, `net`, `ref`, `group`, `entry` |
 | E0704 | `error E0704: no baseline at '<path>'; run with --save-baseline first` |
 | E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name); `error E0705: cannot write config '<path>': <reason>` (`--save-config`) |
-| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --suggest does not work with --compare or --save-baseline` |
+| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --suggest does not work with --compare or --save-baseline` |
 | E0707 | `error E0707: baseline '<path>' is not valid JSON: <reason>` |
 | E0708 | `error E0708: cannot write baseline '<path>': <reason>` |
 | E0710 | `error E0710: loop '<name>' needs at least 3 pads` |
@@ -73,6 +74,8 @@ Errors go to standard error, one line, exact text:
 | E0730 | `error E0730: current_a must be > 0 for net '<net>'` (config of `crossings`) |
 | E0740 | `error E0740: kelvin '<name>': shunt <ref> has <n> pads; need 2 or 4` |
 | E0741 | `error E0741: kelvin '<name>': <key> needs exactly 2 pads`, key `sense` or `meas` |
+| E0742 | `error E0742: kelvin --dc needs [[dc_source]] and [[dc_sink]] items in the config` (one of them is missing) |
+| E0743 | `error E0743: kelvin '<name>': no dc_element for shunt <ref>` (`--dc`: no element between two pads of the shunt) |
 | E0900 | `error E0900: no path from source '<name>' to any sink` (also when the config has no `[[dc_sink]]`) |
 | E0901 | `error E0901: grid has <n> cells; raise grid_mm` (more than 50 million cells over all copper layers) |
 | E0902 | `error E0902: solver did not converge (residual <r>)`; no output file is written |
@@ -208,7 +211,18 @@ center_tol = 0.15               # tap from the edge middle, part of the edge len
 max_gap_mm = 1.0                # default 1.0
 max_length_diff_mm = 2.0        # default 2.0
 max_pair_area_mm2 = 10.0        # default 10.0
+max_error_pct = 1.0             # --dc: largest sense error; default 1.0
+
+[[sense]]                       # voltage tap, only for --dc
+name = "feedback"
+tap = "R71.2"                   # pad that measures
+ref = "C3.1"                    # pad where the voltage is meant
+gnd_tap = "R72.2"               # optional, only together with gnd_ref
+gnd_ref = "U3.4"
+max_error_mv = 5.0              # default 5.0
 ```
+
+`--dc` also uses the `dc` items above.
 
 Tool `loops` (LoHuWiKa#033), one entry per current loop:
 
@@ -529,6 +543,44 @@ all others `changed`.
 2 or 4 pads, and parts with 4 pads and `Kelvin` or `4-terminal` in the footprint name. References
 starting with C, L, D or F are left out. `sense` holds the net ties on the shunt pads. With
 `--json`, `results` is a list of `name`, `shunt`, `value`, `nets`, `sense`, `toml`.
+
+### Sense error (`--dc`)
+
+`lohuwika layout kelvin <board> --dc` (LoHuWiKa#086) also runs the solver of the tool `dc` with the `dc` items
+of the config. Examples and limits: [kelvin.md](../layout/kelvin.md#what-a-wrong-tap-costs---dc).
+
+- **Shunt** (`[[kelvin]]`): `v_ideal_mv` = current of its `[[dc_element]]` × resistance. The element is the
+  first one between two pads of the shunt, any name. `v_sense_mv` = voltage between the two taps, read in the
+  grid cell under each tap. Both count from the first to the second pad of the element.
+  `error_pct` = `(v_sense − v_ideal) / v_ideal · 100`.
+- **Voltage tap** (`[[sense]]`): `v_sense_mv` = `V(tap) − V(gnd_tap)`, `v_ideal_mv` = `V(ref) − V(gnd_ref)`,
+  `error_mv` = their difference. Without the ground pads both are 0 V.
+- **Pads are ideal conductors** in `dc`. A tap anywhere on the shunt pad gives 0 %.
+- **Shared sense pad** (`kelvin_shared_net`): the voltage of that sense pad counts.
+- **4 pads:** sense pads without copper to a sink have the voltage of the resistor, error 0.
+- **No tap** (`kelvin_no_tap`): the entry is not in `results`, its finding stays.
+- **Not defined:** below 1 µV `v_ideal`, `error_pct` is null, warning `shunt <ref>: no current; error not
+  defined`. A pad without a voltage: `shunt <ref>: a sense pad has no copper to a dc_sink; error not defined`
+  or `sense '<name>': pad <pad> has no copper to a dc_sink; error not defined`.
+
+`results` holds shunts and voltage taps in one list, the largest error compared with its limit first:
+
+| Key | Content |
+|---|---|
+| `name` | from the config |
+| `kind` | `shunt` or `sense` |
+| `error_pct` (shunt), `error_mv` (sense) | with sign; null when not defined |
+| `v_sense_mv`, `v_ideal_mv` | as above; null without a voltage |
+| `shunt`, `taps`, `pair` | only shunts, as without `--dc` |
+| `ok` | true without a finding, null when the error is not defined and there is no other finding |
+
+| Finding | Message |
+|---|---|
+| `kelvin_error` | `shunt <ref>: sense error <e> % (<v_sense> mV measured, <v_ideal> mV ideal)`, above `max_error_pct` |
+| `sense_error` | `sense '<name>': <e> mV between tap and reference (limit <l> mV)`, above `max_error_mv` |
+
+The findings of the geometry are in the answer too. `--compare`: the `error_pct` or `error_mv` closer to 0 is
+better; the sign does not count. The baseline file is the same with and without `--dc`.
 
 ## Tool `loops`: current loops (LoHuWiKa#033)
 

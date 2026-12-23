@@ -53,6 +53,8 @@ pub struct Config {
     pub crossings: CrossingsConfig,
     /// `[[kelvin]]` (LoHuWiKa#085).
     pub kelvin: Vec<KelvinShunt>,
+    /// `[[sense]]` (LoHuWiKa#086).
+    pub sense: Vec<SenseTap>,
     /// `[[loop]]` (LoHuWiKa#033).
     pub loops: Vec<CurrentLoop>,
     /// `[[decoupling]]` (LoHuWiKa#034).
@@ -108,6 +110,18 @@ impl Default for DecouplingRules {
     }
 }
 
+/// `[[sense]]`: a voltage tap, the pad where the voltage is meant, and the same for its ground.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SenseTap {
+    pub name: String,
+    pub tap: String,
+    pub reference: String,
+    /// `gnd_tap` and `gnd_ref`.
+    pub gnd: Option<[String; 2]>,
+    pub max_error_mv: f64,
+    pub line: usize,
+}
+
 /// `[[loop]]`: the pads of a current loop in order; it closes from the last to the first.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CurrentLoop {
@@ -136,6 +150,8 @@ pub struct KelvinShunt {
     pub max_gap_mm: f64,
     pub max_length_diff_mm: f64,
     pub max_pair_area_mm2: f64,
+    /// Limit of the sense error of `--dc` (LoHuWiKa#086).
+    pub max_error_pct: f64,
     pub line: usize,
 }
 
@@ -288,6 +304,7 @@ impl Config {
             field: FieldConfig::default(),
             crossings: CrossingsConfig::default(),
             kelvin: Vec::new(),
+            sense: Vec::new(),
             loops: Vec::new(),
             decoupling: Vec::new(),
             decoupling_rules: DecouplingRules::default(),
@@ -304,6 +321,11 @@ impl Config {
     /// `[[kelvin]]` entries, limited to the members of `group` like [`Config::entries_for`].
     pub fn kelvin_for(&self, group: Option<&str>) -> Result<Vec<&KelvinShunt>, LayoutError> {
         self.in_group(self.kelvin.iter(), |k| &k.name, group)
+    }
+
+    /// `[[sense]]` entries, limited to the members of `group` like [`Config::entries_for`].
+    pub fn sense_for(&self, group: Option<&str>) -> Result<Vec<&SenseTap>, LayoutError> {
+        self.in_group(self.sense.iter(), |s| &s.name, group)
     }
 
     /// `[[loop]]` entries, limited to the members of `group` like [`Config::entries_for`].
@@ -383,6 +405,16 @@ impl Config {
                 }
             }
         }
+        for s in &self.sense {
+            for p in [&s.tap, &s.reference]
+                .into_iter()
+                .chain(s.gnd.iter().flatten())
+            {
+                if board.pad(p).is_none() {
+                    return Err(unknown("pad", p));
+                }
+            }
+        }
         for p in self.loops.iter().flat_map(|l| &l.pads) {
             if board.pad(p).is_none() {
                 return Err(unknown("pad", p));
@@ -403,6 +435,7 @@ impl Config {
         let names = self.entries.iter().map(|e| e.name.as_str());
         let names: BTreeSet<&str> = names
             .chain(self.kelvin.iter().map(|k| k.name.as_str()))
+            .chain(self.sense.iter().map(|s| s.name.as_str()))
             .chain(self.loops.iter().map(|l| l.name.as_str()))
             .chain(self.decoupling.iter().map(|d| d.name.as_str()))
             .collect();
@@ -644,6 +677,11 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
                     cfg.kelvin.push(kelvin(&path, t)?);
                 }
             }
+            "sense" => {
+                for t in tables(&path, &top.value, "sense")? {
+                    cfg.sense.push(sense_tap(&path, t)?);
+                }
+            }
             "loop" => {
                 for t in tables(&path, &top.value, "loop")? {
                     cfg.loops.push(current_loop(&path, t)?);
@@ -694,6 +732,7 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
         .chain(cfg.groups.iter().map(|g| (&g.name, g.line)))
         .chain(cfg.crossings.classes.iter().map(|c| (&c.name, c.line)))
         .chain(cfg.kelvin.iter().map(|k| (&k.name, k.line)))
+        .chain(cfg.sense.iter().map(|s| (&s.name, s.line)))
         .chain(cfg.loops.iter().map(|l| (&l.name, l.line)))
         .chain(cfg.decoupling.iter().map(|d| (&d.name, d.line)))
         .chain(dc_names)
@@ -871,6 +910,7 @@ fn kelvin(path: &Path, t: &Table) -> Result<KelvinShunt, LayoutError> {
         max_gap_mm: 1.0,
         max_length_diff_mm: 2.0,
         max_pair_area_mm2: 10.0,
+        max_error_pct: 1.0,
         line,
         name: name.clone(),
     };
@@ -881,6 +921,7 @@ fn kelvin(path: &Path, t: &Table) -> Result<KelvinShunt, LayoutError> {
             "max_gap_mm" => &mut k.max_gap_mm,
             "max_length_diff_mm" => &mut k.max_length_diff_mm,
             "max_pair_area_mm2" => &mut k.max_pair_area_mm2,
+            "max_error_pct" => &mut k.max_error_pct,
             other => return Err(unknown_key(path, other, e.key_span.start.line)),
         };
         let ok = |v: &f64| v.is_finite() && *v > 0.0;
@@ -890,6 +931,39 @@ fn kelvin(path: &Path, t: &Table) -> Result<KelvinShunt, LayoutError> {
         })?;
     }
     Ok(k)
+}
+
+/// One `[[sense]]`.
+fn sense_tap(path: &Path, t: &Table) -> Result<SenseTap, LayoutError> {
+    let known = ["name", "tap", "ref", "gnd_tap", "gnd_ref", "max_error_mv"];
+    if let Some(k) = t.entries.iter().find(|k| !known.contains(&k.key.as_str())) {
+        return Err(unknown_key(path, &k.key, k.key_span.start.line));
+    }
+    let line = t.span.start.line;
+    let name = req_str(path, t, "name", line)?;
+    let gnd = match (t.get("gnd_tap"), t.get("gnd_ref")) {
+        (None, None) => None,
+        (Some(_), Some(_)) => Some([
+            req_str(path, t, "gnd_tap", line)?,
+            req_str(path, t, "gnd_ref", line)?,
+        ]),
+        _ => {
+            let what = format!("sense '{name}' needs both 'gnd_tap' and 'gnd_ref' or none");
+            return Err(invalid(path, line, &what));
+        }
+    };
+    let max_error_mv = number(path, t, "max_error_mv")?.unwrap_or(5.0);
+    if max_error_mv <= 0.0 {
+        return Err(invalid(path, line, "max_error_mv must be a number > 0"));
+    }
+    Ok(SenseTap {
+        tap: req_str(path, t, "tap", line)?,
+        reference: req_str(path, t, "ref", line)?,
+        gnd,
+        max_error_mv,
+        line,
+        name,
+    })
 }
 
 /// One `[[loop]]` (E0710 for fewer than 3 pads).

@@ -136,6 +136,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --png` | `layout/dc::loss_file_and_png` | `layout/dc::png_and_loss_out_need_the_dc_tool` |
 | `layout --png-dir` | `layout/field::png_dir_holds_one_image_per_layer` | `layout/field::png_dir_that_cannot_be_created_is_e0942` |
 | `layout --suggest` | `layout/kelvin::c12_c13_suggestions_for_the_config` | `layout/kelvin::c12_c13_suggestions_for_the_config` |
+| `layout --dc` | `layout/kelvin_dc::c1_a_good_tap_measures_the_shunt` | `layout/kelvin_dc::wrong_entries_and_options` |
 | `layout --nets` | `layout/loops::c11_c14_pads_of_nets_for_the_config` | `layout/loops::options_belong_to_their_tool` |
 | `layout --sim` | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` |
 | `layout --assign` | `layout/decoupling::c4_assigned_entries_are_saved_in_the_config` | `layout/decoupling::c5_bad_assign_values` |
@@ -343,6 +344,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0803 | `core/comm::violations_have_time_link_and_value_and_restore_removes_them` | `core/comm::wrong_rates_and_calls_are_errors_and_keep_nothing` |
 | E0740 | `layout/kelvin::c11_the_sense_pads_of_a_4_terminal_shunt_are_the_taps` | `layout/kelvin::c17_c18_c23_wrong_entries` |
 | E0741 | `layout/kelvin::c1_c4_c6_c9_a_good_connection_has_no_finding` | `layout/kelvin::c17_c18_c23_wrong_entries` |
+| E0742 | `layout/kelvin_dc::c1_a_good_tap_measures_the_shunt` | `layout/kelvin_dc::c10_c11_missing_dc_items` |
+| E0743 | `layout/kelvin_dc::c1_a_good_tap_measures_the_shunt` | `layout/kelvin_dc::c10_c11_missing_dc_items` |
 | E0900 | `layout/dc::c3_current_is_conserved` | `layout/dc::c8_source_without_sink_is_e0900` |
 | E0901 | `layout/dc::c1_strip_resistance_equals_rho_l_over_wt` | `layout/dc::c9_too_fine_grid_is_e0901` |
 | E0902 | `layout/dc::c3_current_is_conserved` | `layout/dc::e0902_solver_limit` |

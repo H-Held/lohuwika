@@ -286,6 +286,7 @@ Options of layout (docs/api/layout.md):
   --ref-net <net>       field: net whose lowest voltage shows as 0 mV
   --suggest             kelvin: print config entries for the current shunts of the board
                         loops: list the pads of --nets per part
+  --dc                  kelvin: sense errors from the DC current distribution
   --nets <n1,n2,...>    with loops --suggest: the nets
   --sim <file>          loops: CSV of 'run' with the currents of the loops
   --assign <list>       decoupling: more capacitors with their IC, C5:U3,C6:U3

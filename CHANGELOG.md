@@ -20,6 +20,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   or `bad`; `--assign C5:U3 --save-config` writes the config entries. Config `[[decoupling]]`,
   `[decoupling_rules]`, new codes E0720, E0721
   ([docs/api/layout.md](docs/api/layout.md#tool-decoupling-capacitors-at-their-ic-lohuwika034), LoHuWiKa#034). (Y)
+- `lohuwika layout kelvin <board> --dc`: sense error of current shunts in percent and of voltage taps in mV
+  (feedback, comparator references) from the DC current distribution. Config `[[sense]]`,
+  `max_error_pct` in `[[kelvin]]`, new errors E0742, E0743. New in the crate: `Options::dc`, `kelvin::run_dc`,
+  `config::SenseTap`, `Direction::NearZero`
+  ([docs/layout/kelvin.md](docs/layout/kelvin.md#what-a-wrong-tap-costs---dc), LoHuWiKa#086). (Y)
 - `lohuwika layout loops`: area, length and estimated inductance of current loops, through the pad
   centres and along the copper; `--suggest --nets` lists the pads, `--sim` takes the slope of the
   current from a simulation. New codes E0710, E0711, E0712

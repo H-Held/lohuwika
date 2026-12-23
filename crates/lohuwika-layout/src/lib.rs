@@ -106,6 +106,8 @@ impl Detail {
 pub enum Direction {
     Lower,
     Higher,
+    /// The value closer to 0 (errors with a sign).
+    NearZero,
     /// Neither: a change beyond `same_percent` is `changed`.
     None,
 }
@@ -146,6 +148,8 @@ pub struct Options {
     /// `kelvin`: `[[kelvin]]` blocks for the parts that look like shunts (`--suggest`,
     /// LoHuWiKa#085) instead of the check. `loops`: the pads of [`Options::nets`].
     pub suggest: bool,
+    /// `kelvin`: sense errors from the DC current distribution (`--dc`, LoHuWiKa#086).
+    pub dc: bool,
     /// `loops --suggest`: nets whose pads are wanted (`--nets`, LoHuWiKa#033).
     pub nets: Vec<String>,
     /// `loops`: CSV of `lohuwika run` with the currents (`--sim`).
@@ -177,6 +181,7 @@ impl Options {
             ref_net: None,
             ipc_check: None,
             suggest: false,
+            dc: false,
             nets: Vec::new(),
             sim: None,
             assign: None,
@@ -289,6 +294,15 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             ));
         }
     }
+    if opts.dc && opts.tool != "kelvin" {
+        return Err(usage(format!(
+            "--dc is an option of the tool kelvin, not '{}'",
+            opts.tool
+        )));
+    }
+    if opts.dc && opts.suggest {
+        return Err(usage("--suggest does not work with --dc".to_owned()));
+    }
     if opts.tool != "loops" && (opts.sim.is_some() || !opts.nets.is_empty()) {
         return Err(usage(format!(
             "--sim and --nets are options of the tool loops, not '{}'",
@@ -374,7 +388,13 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         }
         "kelvin" => {
             let shunts = cfg.kelvin_for(opts.group.as_deref())?;
-            (kelvin::run(&board, &shunts)?, kelvin::direction)
+            let out = if opts.dc {
+                let taps = cfg.sense_for(opts.group.as_deref())?;
+                kelvin::run_dc(&board, &shunts, &taps, &cfg.dc)?
+            } else {
+                kelvin::run(&board, &shunts)?
+            };
+            (out, kelvin::direction)
         }
         "loops" => {
             let list = cfg.loops_for(opts.group.as_deref())?;
@@ -609,13 +629,21 @@ fn compared(
     let (delta, pct, trend) = match (b, n) {
         (Some(b), Some(n)) => {
             let pct = percent(b, n);
-            let trend = match pct {
+            let nearer = dir(key) == Direction::NearZero;
+            let change = if nearer {
+                percent(b.abs(), n.abs())
+            } else {
+                pct
+            };
+            let trend = match change {
                 Some(p) if p == 0.0 || p.abs() < same => "same",
                 _ => match dir(key) {
                     Direction::Lower if n < b => "better",
                     Direction::Lower => "worse",
                     Direction::Higher if n > b => "better",
                     Direction::Higher => "worse",
+                    Direction::NearZero if n.abs() < b.abs() => "better",
+                    Direction::NearZero => "worse",
                     Direction::None => "changed",
                 },
             };
