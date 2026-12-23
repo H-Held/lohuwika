@@ -1,10 +1,10 @@
 # 282 - Protocol: a negative integer is refused where a float is expected
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/282-protocol-negative-integer
 - Merge into: dev

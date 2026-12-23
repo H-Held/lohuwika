@@ -65,7 +65,6 @@ counts.
 | 279 | [Power monitor with SPI: clock pulses inside of one step are lost](279-spi-lost-clock-pulses/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 280 | [`import asc`: nets like `vol_p` in `E` and `G` lines are taken for keywords; E0209 twice](280-asc-keyword-like-nets/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 281 | [Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step`](281-newton-fail-rectifier-rs/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 282 | [Protocol: a negative integer is refused where a float is expected](282-protocol-negative-integer/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 287 | [Bug: `generic_inductor_coupled` ignores `coupling` in a netlist](287-coupled-inductor-ignores-coupling/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 288 | [`lohuwika-libcheck`: report a curve file without `# Source:` line](288-libcheck-curve-without-source/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 289 | [Cleanup after 252 to 285](289-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
@@ -193,6 +192,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 234 done 2026-12-23.
 - 015 done 2026-12-23: `generic_relay`, `generic_button_push`.
 - 235 done 2026-12-23: `generic_power_supply_lab`.
+- 282 done 2026-12-23.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -340,3 +340,4 @@ Entries stay after archiving.
 - TC-272-1: message text E1353 names 3.34e-8 s, 1 / 30 MHz rounded up
 - TC-243-1, TC-243-2: message lists name the new modes and the 15th message
 - TC-030-1: checker test of `--progress` also holds for runs over 1 s
+- TC-282-1, TC-282-2: codec tests accept -1 as a float (DRAFT section 4)

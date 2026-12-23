@@ -1,20 +1,20 @@
-# 282 - Progress
+# 282 - Summary
 
-Updated: 2026-12-23 05:15 UTC
+- Result: `float` fields of the co-simulation protocol accept negative integers (`"volts": -1`) in JSON and CBOR, as
+  DRAFT section 4 says; `uint` fields still give `P0004`. New conformance vectors for both encodings. Docs:
+  [conformance](../../../docs/protocol/conformance/README.md).
+- Merged into: dev
+- Version impact: Z
+- Last complete progress: `tickets/282-protocol-negative-integer/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
-## State
+## Decisions
 
-Done, except the two test changes below.
-
-## Next step
-
-The coordinator changes and records the two tests, then merges.
-
-## Decisions and assumptions
-
-- 2026-12-23: a decoded negative integer becomes `Value::Float` with the nearest float, only `float` fields can take it, and `uint` fields refuse a float with the same text as before; no new variant of the public enum.
-- 2026-12-23: the vectors are in a new file `negative-integers.jsonl` with the CBOR bytes in hex, the encoder of the project writes `float64` only, so a CBOR integer needs given bytes; the count of 25 in `c9_c11_analog_and_touch_vectors` stays.
-- 2026-12-23: DRAFT.md is unchanged, section 4 already says it: `float` accepts an integer form in JSON, and CBOR decoders also accept integers.
+| When | What | Why |
+|---|---|---|
+| 2026-12-23 | a decoded negative integer becomes `Value::Float` with the nearest float | only `float` fields can take it, and `uint` fields refuse a float with the same text as before; no new variant of the public enum |
+| 2026-12-23 | the vectors are in a new file `negative-integers.jsonl` with the CBOR bytes in hex | the encoder of the project writes `float64` only, so a CBOR integer needs given bytes; the count of 25 in `c9_c11_analog_and_touch_vectors` stays |
+| 2026-12-23 | DRAFT.md is unchanged | section 4 already says it: `float` accepts an integer form in JSON, and CBOR decoders also accept integers |
 
 ## Rejected approaches
 
@@ -28,10 +28,11 @@ The coordinator changes and records the two tests, then merges.
 | `negative_integers` with the old `value.rs` | C1 and the rounding test fail, as wanted; C2 passes |
 | `cargo test --release -p lohuwika-cli --test cosim --test cosim_pin_modes --test protocol_draft --test protocol_pin_modes --test test_pairs`, without medium and slow | 102 passed; 0 failed; 1 ignored |
 | clippy, whole workspace; `cargo fmt --all --check` | clean |
+| full local run after the merge of `dev`, without 4 browser tests (no Chromium here, CI runs them) | 2933 passed 0 failed 17 ignored (batch of 282 280 236 014 016) |
 
 ## Test changes
 
-Needed, **not done yet** (the coordinator records them). Both are unit tests in
+Both, in a commit of their own: they are unit tests in
 `crates/lohuwika-cosim/src/value.rs`. Evidence: DRAFT section 4, table row `float`: "number; an integer form
 like `3` is accepted" and "decoders also accept integers". RFC 8949, appendix A: `20` is -1.
 
@@ -43,11 +44,9 @@ like `3` is accepted" and "decoders also accept integers". RFC 8949, appendix A:
 Both still find a wrong decoder: `Other`, another number or a `Uint` fails them.
 
 
-## Open problems
+## Not verified, open points
 
 - The two tests above fail until they are changed. Their later lines were not reached; the same facts (byte
   string, null) are checked in `tests/negative_integers.rs`.
 - Not run with lohuwika-emu. Its decoder is in another repository and was not checked for the same fault.
 - Medium and slow tests, Windows and macOS were not run by the ticket agent.
-
-TC-282-1 and TC-282-2 are done, see docs/TEST_CHANGES.md.
