@@ -323,6 +323,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Four more ways in which an output replaced a file of the user are a usage error (exit code 2): `run -o <dir>/` over an
+  included file or a CSV of a part library, `--fft-out` with `.fft` lines in included files, a config with the old
+  default name (`layout`, `mech`, `route`), and `report --pdf` over the waveforms or a netlist of a result
+  ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#283). (Z)
 - `lohuwika import asc`: no default model `D`, `NPN`, ... when an included file defines it (the default won, wrong
   results without a warning), and a warning for an included file that cannot be read; names like `3p3` in `V(3p3)` stay;
   text after `;` is a comment; `4K7` also in `TEXT` elements, parameters of `X`, `.model` and `.subckt`

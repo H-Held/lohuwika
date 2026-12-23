@@ -309,15 +309,20 @@ fn clash(o: &Options, pdf: &Path) -> Option<String> {
     for f in known_inputs(o) {
         files = files.input("an input of the report", f);
     }
-    // Result files are looked for only if the report could be one.
-    let json = pdf
+    // Result files, their waveforms and netlists are looked for only if the report could be one.
+    let old_report = pdf
         .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("json"));
-    let results = project.filter(|_| json && pdf.is_file());
-    for f in results.map_or_else(Vec::new, |p| {
-        sources::collect(&p).map_or_else(|_| Vec::new(), |r| r.inputs())
-    }) {
-        files = files.input("an input of the report", f);
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+    if let Some(p) = project.filter(|_| !old_report && pdf.is_file()) {
+        // Results that cannot be read stop the report before it is written.
+        if let Ok(results) = sources::collect(&p) {
+            for f in results.inputs() {
+                files = files.input("an input of the report", f);
+            }
+            for n in &results.netlists {
+                files = files.netlist(&n.display().to_string(), &p.libraries);
+            }
+        }
     }
     files.clash()
 }
