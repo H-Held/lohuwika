@@ -330,6 +330,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
+  library; exit code 2, nothing is written
+  ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)
 - Four more ways in which an output replaced a file of the user are a usage error (exit code 2): `run -o <dir>/` over an
   included file or a CSV of a part library, `--fft-out` with `.fft` lines in included files, a config with the old
   default name (`layout`, `mech`, `route`), and `report --pdf` over the waveforms or a netlist of a result

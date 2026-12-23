@@ -241,6 +241,81 @@ fn a_run_of_a_folder_that_is_library_data_is_refused() {
     assert_eq!(fs::read_to_string(&run).expect("data"), csv);
 }
 
+/// LoHuWiKa#286: measurement files of `.stim` lines, also in an included file with a path relative to
+/// it, and the profiles of a library.
+#[test]
+fn a_file_of_a_stimulus_is_refused() {
+    let f = Folder::new();
+    let library = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/stimulus");
+    let measured = "time[s],x[V]\n0,1\n1e-6,5\n";
+    let part = "X1 a 0 generic_test_drive\nR1 a 0 1k\n.tran 100n 1u\n";
+    let stim = |file: &str| format!("t\n{part}.param k=2\n.STIM X1 x pwl file={file}\n.end\n");
+    let (net, csv) = (f.path("x.cir"), f.path("M.csv"));
+    let text = |option: &str, file: &str| format!("{option}: '{file}' is a file of a '.stim' line");
+    f.write("M.csv", measured);
+    f.write("x.cir", &stim("M.csv col=x"));
+    let run = ["run", &net, "--library", library];
+    let with = |more: &[&str]| {
+        [&run[..], more]
+            .concat()
+            .iter()
+            .map(|a| (*a).to_owned())
+            .collect()
+    };
+    let refused = |more: &[&str], text: &str| {
+        let args: Vec<String> = with(more);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        f.refused(&args, text);
+    };
+    refused(&["-o", &csv], &text("-o", &csv));
+    refused(&["--report", "json", &csv], &text("--report", &csv));
+    let live = format!("file:{csv}");
+    refused(&["--mc", "2", "--live", &live], &text("--live", &csv));
+    // Another output leaves the measurement alone.
+    let (other, before) = (f.path("out.csv"), f.state());
+    let r = cli(&[&run[..], &["-o", &other]].concat());
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    fs::remove_file(&other).expect("output");
+    assert!(f.state() == before);
+
+    // Blanks in the name; a value in the name; a file of a run.
+    f.write("a b.csv", measured);
+    f.write("x.cir", &stim("\"a b.csv\""));
+    refused(&["-o", &f.path("a b.csv")], &text("-o", &f.path("a b.csv")));
+    f.write("2.csv", measured);
+    f.write("x.cir", &stim("{k}.csv"));
+    refused(&["-o", &f.path("2.csv")], &text("-o", &f.path("2.csv")));
+    let dir = f.path("");
+    refused(&["--mc", "2", "-o", &dir], &text("-o", &f.path("2.csv")));
+
+    f.write("sub/s.csv", measured);
+    f.write("sub/part.inc", ".stim X1 x pwl file=s.csv\n");
+    f.write("x.cir", &format!("t\n{part}.include sub/part.inc\n.end\n"));
+    let inner = f.path("sub/s.csv");
+    refused(&["-o", &inner], &text("-o", &inner));
+}
+
+/// LoHuWiKa#286: a profile of a part library.
+#[test]
+fn a_profile_of_a_library_is_refused() {
+    let f = Folder::new();
+    fs::create_dir_all(f.0.join("lib/profiles")).expect("folder");
+    f.write(
+        "lib/library.toml",
+        "format_version = \"0.1\"\n[library]\nname = \"a\"\nversion = \"1.0.0\"\n\
+         description = \"d\"\nlicense = \"CC0-1.0\"\nparts = []\n",
+    );
+    f.write("lib/profiles/day.csv", "time[s],x[V]\n0,1\n");
+    let (net, library) = (f.path("x.cir"), f.path("lib"));
+    let day = f.path("lib/profiles/day.csv");
+    f.refused(
+        &["run", &net, "--library", &library, "-o", &day],
+        &format!("-o: '{day}' is a file of a part library"),
+    );
+    let text = fs::read_to_string(&day).expect("profile");
+    assert_eq!(text, "time[s],x[V]\n0,1\n");
+}
+
 /// LoHuWiKa#283: `.fft` lines of included files count, those in comments of them do not.
 #[test]
 fn spectra_of_included_files_are_counted() {
