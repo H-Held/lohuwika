@@ -256,3 +256,18 @@
 | 013 | Fit unknown part parameters to measurements (`lohuwika fit`) | done | 2026-12-23 | dev | [SUMMARY](013-parameter-fit/SUMMARY.md) |
 | 173 | Shooting with detected period (`--shoot auto`) | done | 2026-12-23 | dev | [SUMMARY](173-shooting-auto-period/SUMMARY.md) |
 | 304 | Cleanup after 279 to 101 | done | 2026-12-23 | dev | [SUMMARY](304-cleanup/SUMMARY.md) |
+| 239 | Loop gain: phase margin and gain margin (`.loop`) | done | 2026-12-23 | dev | [SUMMARY](239-loop-gain/SUMMARY.md) |
+| 066 | Noise analysis `.noise` | done | 2026-12-23 | dev | [SUMMARY](066-noise-analysis/SUMMARY.md) |
+| 301 | Bug: `.ac` takes the start branch of `time > 0 ? ... : ...` in parts | done | 2026-12-23 | dev | [SUMMARY](301-ac-time-start-branch/SUMMARY.md) |
+| 302 | Bug: `V1 a 0 ac 1 ac 2` adds both values | done | 2026-12-23 | dev | [SUMMARY](302-source-two-ac-values/SUMMARY.md) |
+| 017 | Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking | done | 2026-12-23 | dev | [SUMMARY](017-motor-generator-mode/SUMMARY.md) |
+| 300 | Bug: `lohuwika robust` runs a transient for `.ac` and `.dc` netlists | done | 2026-12-23 | dev | [SUMMARY](300-robust-ac-dc-netlist/SUMMARY.md) |
+| 303 | Bug: `import asc` turns `.ac` into a comment | done | 2026-12-23 | dev | [SUMMARY](303-import-asc-ac-directive/SUMMARY.md) |
+| 305 | Bug: peak memory with `--max-ram` varies by 20 MiB, CI fails now and then | done | 2026-12-23 | dev | [SUMMARY](305-max-ram-peak-varies/SUMMARY.md) |
+| 306 | Bug: `lohuwika layout --save-baseline` replaces files elsewhere and the baseline of another board | done | 2026-12-23 | dev | [SUMMARY](306-layout-baseline-overwrites/SUMMARY.md) |
+| 307 | Bug: `layout stray` and `loops` give 0 or too small values without a message | done | 2026-12-23 | dev | [SUMMARY](307-stray-silent-zero/SUMMARY.md) |
+| 308 | Bug: nested part with named nodes ignores `when_disabled = "short"` | done | 2026-12-23 | dev | [SUMMARY](308-nested-part-named-nodes-short/SUMMARY.md) |
+| 309 | Bug: `lohuwika-libcheck` misses errors in nested parts, `[power]`, test elements and features | done | 2026-12-23 | dev | [SUMMARY](309-libcheck-nested-part-checks/SUMMARY.md) |
+| 310 | Bug: `generic_servo_hobby` accepts `angle_start` above `angle_range` | done | 2026-12-23 | dev | [SUMMARY](310-servo-angle-start-range/SUMMARY.md) |
+| 311 | Bug: `.ac` table shifts its columns when a part shorts a net to ground | done | 2026-12-23 | dev | [SUMMARY](311-ac-csv-shifted-columns/SUMMARY.md) |
+| 312 | Bug: a nested part cannot get a word for an `enum` or `string` parameter | done | 2026-12-23 | dev | [SUMMARY](312-nested-part-enum-params/SUMMARY.md) |

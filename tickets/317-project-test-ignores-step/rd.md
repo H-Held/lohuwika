@@ -1,10 +1,10 @@
 # 317 - Bug: `lohuwika test` ignores `.step` and says PASS
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/317-project-test-ignores-step
 - Merge into: dev

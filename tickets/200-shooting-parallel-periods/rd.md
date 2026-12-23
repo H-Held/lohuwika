@@ -1,6 +1,6 @@
 # 200 - Shooting: perturbed periods in parallel
 
-- Status: in-progress
+- Status: blocked
 - Difficulty: hard (needs the shooting of 030)
 - Task: none
 - Requested by: Dennis (2026-12-18, performance order: resources, recording, parallel runs)
@@ -10,7 +10,7 @@
 - Merge into: dev
 - Needs: 030
 - Related: 030, 173, 062
-- Decision: none
+- Decision: [open](../../decisions/open/2026-12-23-200-speed-up-8-cores.md)
 - Version impact: Z
 
 ## Goal

@@ -1,10 +1,10 @@
 # 318 - Bug: a `[[limits]]` value that is NaN never violates the limit
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/318-limit-value-nan
 - Merge into: dev
