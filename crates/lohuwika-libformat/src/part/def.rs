@@ -315,8 +315,8 @@ pub enum BranchMode {
     },
     /// Expression.
     Formula(String),
-    /// Set by the states of the state machine.
-    StateMachine,
+    /// Set by the states of the state machine; this value where a state sets none.
+    StateMachine(Option<RawValue>),
 }
 
 /// `[[model.branches]]` of a load. The current flows from the first node into the load.
@@ -351,10 +351,81 @@ pub struct ModelDef {
     pub outputs: Vec<OutputDef>,
     /// Branches of a load.
     pub branches: Vec<BranchDef>,
-    /// The model has a `[model.state_machine]`.
-    pub state_machine: bool,
+    /// `[model.state_machine]` of a load.
+    pub state_machine: Option<StateMachineDef>,
     /// `[model.noise]` of a noise source.
     pub noise: Option<NoiseDef>,
+}
+
+/// `variable = expression` of a state machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionDef {
+    /// Name of the variable.
+    pub variable: String,
+    /// Expression.
+    pub expr: String,
+}
+
+/// `[[model.state_machine.inputs]]`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StateInputDef {
+    /// Name.
+    pub name: String,
+    /// Compared expression.
+    pub expr: String,
+    /// Rising threshold.
+    pub high: RawValue,
+    /// Falling threshold.
+    pub low: RawValue,
+}
+
+/// `[[model.state_machine.states]]`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StateDef {
+    /// Name.
+    pub name: String,
+    /// Values by branch.
+    pub values: Vec<(String, RawValue)>,
+    /// Actions on entry.
+    pub on_enter: Vec<ActionDef>,
+    /// Actions on exit.
+    pub on_exit: Vec<ActionDef>,
+}
+
+/// `[[model.state_machine.transitions]]`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TransitionDef {
+    /// Number of the state in [`StateMachineDef::states`]; `None`: every state.
+    pub from: Option<usize>,
+    /// Number of the next state.
+    pub to: usize,
+    /// Name of an input and whether its rising edge counts, else the falling one.
+    pub on: Option<(String, bool)>,
+    /// Shortest time in the state in s.
+    pub after: Option<RawValue>,
+    /// `when` and `guard`: all must hold.
+    pub when: Vec<String>,
+    /// Actions.
+    pub actions: Vec<ActionDef>,
+    /// The highest wins.
+    pub priority: i64,
+}
+
+/// `[model.state_machine]` (LoHuWiKa#229). Everything in file order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StateMachineDef {
+    /// Number of the first state.
+    pub initial: usize,
+    /// Variables with their start values.
+    pub variables: Vec<(String, f64)>,
+    /// Inputs.
+    pub inputs: Vec<StateInputDef>,
+    /// States.
+    pub states: Vec<StateDef>,
+    /// Transitions.
+    pub transitions: Vec<TransitionDef>,
+    /// Position in the part file.
+    pub pos: Pos,
 }
 
 /// Type of a noise source.
@@ -931,8 +1002,78 @@ fn model(t: &Table) -> Option<ModelDef> {
         signals: tables(t, "signals").map(signal).collect(),
         outputs: tables(t, "outputs").map(output).collect(),
         branches: tables(t, "branches").map(branch).collect(),
-        state_machine: t.contains("state_machine"),
+        state_machine: t
+            .get("state_machine")
+            .and_then(Node::as_table)
+            .and_then(state_machine),
         noise: t.get("noise").and_then(Node::as_table).and_then(noise),
+    })
+}
+
+fn state_machine(t: &Table) -> Option<StateMachineDef> {
+    let actions = |t: &Table, key: &str| {
+        let list = words(t.get(key));
+        let action = |a: &String| {
+            let (name, expr) = a.split_once('=')?;
+            Some(ActionDef {
+                variable: name.trim().to_owned(),
+                expr: expr.trim().to_owned(),
+            })
+        };
+        list.iter().filter_map(action).collect()
+    };
+    let states: Vec<StateDef> = tables(t, "states")
+        .map(|s| StateDef {
+            name: text(s, "name"),
+            values: entries(s, "values")
+                .map(|(k, n)| (k.to_owned(), RawValue::from_node(n)))
+                .collect(),
+            on_enter: actions(s, "on_enter"),
+            on_exit: actions(s, "on_exit"),
+        })
+        .collect();
+    let number = |name: &str| states.iter().position(|s| s.name == name);
+    // `rising(<input>)` or `falling(<input>)`.
+    let edge = |on: String| {
+        let (edge, rest) = on.split_once('(')?;
+        let name = rest.trim().trim_end_matches(')').trim().to_owned();
+        Some((name, edge.trim() == "rising"))
+    };
+    let transitions = tables(t, "transitions").filter_map(|n| {
+        let from = text(n, "from");
+        Some(TransitionDef {
+            from: match from.as_str() {
+                "*" => None,
+                _ => Some(number(&from)?),
+            },
+            to: number(&text(n, "to"))?,
+            on: word(n, "on").and_then(edge),
+            after: raw(n, "after"),
+            when: ["when", "guard"]
+                .iter()
+                .filter_map(|k| word(n, k))
+                .collect(),
+            actions: actions(n, "actions"),
+            priority: n.get("priority").and_then(Node::as_i64).unwrap_or(0),
+        })
+    });
+    let zero = RawValue::Number(0.0);
+    Some(StateMachineDef {
+        initial: number(&text(t, "initial"))?,
+        variables: tables(t, "variables")
+            .map(|v| (text(v, "name"), num(v, "init").unwrap_or(0.0)))
+            .collect(),
+        inputs: tables(t, "inputs")
+            .map(|i| StateInputDef {
+                name: text(i, "name"),
+                expr: text(i, "expr"),
+                high: raw(i, "high").unwrap_or_else(|| zero.clone()),
+                low: raw(i, "low").unwrap_or_else(|| zero.clone()),
+            })
+            .collect(),
+        transitions: transitions.collect(),
+        states,
+        pos: t.span.start,
     })
 }
 
@@ -1071,7 +1212,7 @@ fn branch(t: &Table) -> BranchDef {
                 input: text(t, "input"),
             },
             "formula" => BranchMode::Formula(text(t, "expr")),
-            "state_machine" => BranchMode::StateMachine,
+            "state_machine" => BranchMode::StateMachine(raw(t, "value")),
             _ => BranchMode::Fixed(raw(t, "value").unwrap_or(RawValue::Number(0.0))),
         },
         feature: word(t, "feature"),
@@ -1172,5 +1313,86 @@ fn expect(t: &Table, dir: &Path) -> ExpectDef {
         abs_tol: num(t, "abs_tol"),
         rel_tol: num(t, "rel_tol"),
         pos: t.span.start,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn state_machine_in_file_order() {
+        let text = r#"
+[model]
+kind = "load"
+[[model.branches]]
+name = "supply"
+nodes = ["p", "0"]
+quantity = "current"
+mode = "state_machine"
+value = "1 mA"
+[model.state_machine]
+initial = "b"
+[[model.state_machine.variables]]
+name = "n"
+init = 3
+[[model.state_machine.inputs]]
+name = "din"
+expr = "V(p)"
+high = "2 V"
+low = "{1 + 0}"
+[[model.state_machine.states]]
+name = "a"
+values = { supply = "{n * 1m}" }
+on_exit = ["n = n == 1"]
+[[model.state_machine.states]]
+name = "b"
+[[model.state_machine.transitions]]
+from = "*"
+to = "a"
+on = " falling ( din ) "
+guard = "n > 0"
+when = "n < 9"
+priority = 2
+[[model.state_machine.transitions]]
+from = "a"
+to = "b"
+after = "1 ms"
+"#;
+        let info = PartInfo {
+            loaded: true,
+            id: "m".into(),
+            content: text.into(),
+            ..PartInfo::default()
+        };
+        let model = PartDef::from_info(&info).expect("part").model;
+        let ma = RawValue::Number(1e-3);
+        assert_eq!(model.branches[0].mode, BranchMode::StateMachine(Some(ma)));
+        let m = model.state_machine.expect("machine");
+        assert_eq!((m.initial, &m.variables[..]), (1, &[("n".into(), 3.0)][..]));
+        assert_eq!(m.inputs[0].high, RawValue::Number(2.0));
+        assert_eq!(m.inputs[0].low, RawValue::Expr("1 + 0".into()));
+        let supply = ("supply".into(), RawValue::Expr("n * 1m".into()));
+        assert_eq!(m.states[0].values, [supply]);
+        let action = ActionDef {
+            variable: "n".into(),
+            expr: "n == 1".into(),
+        };
+        assert_eq!(m.states[0].on_exit, [action]);
+        let [any, late] = &m.transitions[..] else {
+            panic!("two transitions, not {:?}", m.transitions)
+        };
+        assert_eq!((any.from, any.to, any.priority), (None, 0, 2));
+        assert_eq!(any.on, Some(("din".into(), false)));
+        assert_eq!(any.when, ["n < 9", "n > 0"]);
+        assert_eq!((late.from, late.to), (Some(0), 1));
+        assert_eq!(late.after, Some(RawValue::Number(1e-3)));
+        // An unknown initial state gives no machine; the format check refuses the part.
+        let wrong = PartInfo {
+            content: text.replace("initial = \"b\"", "initial = \"c\""),
+            ..info
+        };
+        let model = PartDef::from_info(&wrong).expect("part").model;
+        assert_eq!(model.state_machine, None);
     }
 }

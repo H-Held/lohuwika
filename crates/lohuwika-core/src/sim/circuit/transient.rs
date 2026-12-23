@@ -14,6 +14,7 @@ use super::device::{
     Kind, Term, BDF2_MAX_RATIO, GMIN, HUGE, NEWTON_STEP_LIMIT,
 };
 use super::drive::{Driver, Schedule};
+use super::machine::{self, Chain, Point, Search};
 use super::pin_current::Solved;
 use super::settings::{LteMethod, Method, Settings};
 use super::{Circuit, Sample, SimResult};
@@ -41,6 +42,8 @@ const MAX_LU_REUSES: u32 = 4;
 /// Smallest fixed step, relative to the maximum step: a source ramp that never meets the
 /// interpolation check fails there, and a jump is placed to this (LoHuWiKa#117, LoHuWiKa#119).
 const FIXED_MIN_STEP: f64 = 1e-9;
+/// Solutions at one time point in which only switches or inputs of state machines change.
+const MAX_IDLE: u32 = 8;
 
 /// C++ `std::max(a, b)`: returns `b` only if `a < b`.
 pub(super) fn smax(a: f64, b: f64) -> f64 {
@@ -110,6 +113,8 @@ struct State {
     charge2: Vec<f64>,
     /// Pin currents ([`Circuit::probe_terminals`]).
     pins: Vec<f64>,
+    /// Slots of the state machines (LoHuWiKa#229); they change between steps only.
+    slots: Vec<f64>,
 }
 
 impl State {
@@ -145,6 +150,16 @@ impl State {
         self.charge.clone_from(&src.charge);
         self.charge2.clone_from(&src.charge2);
         self.pins.clone_from(&src.pins);
+        self.slots.clone_from(&src.slots);
+    }
+
+    /// The solution, for the state machines.
+    fn point<'a>(&'a self, branch: &'a [usize]) -> Point<'a> {
+        Point {
+            branch,
+            x: &self.x,
+            t: self.t,
+        }
     }
 }
 
@@ -156,6 +171,8 @@ pub(super) struct Controls<'a> {
     pub(super) drives: &'a [Schedule],
     /// Memory of the delayed sources; `None` in the operating point: no delay there.
     pub(super) past: Option<&'a [Past]>,
+    /// Slots of the state machines.
+    pub(super) slots: &'a [f64],
 }
 
 impl Controls<'_> {
@@ -165,6 +182,7 @@ impl Controls<'_> {
             Term::Time => t,
             Term::Node(k) => v_at(x, k),
             Term::Current(dev) => x[self.branch[dev]],
+            Term::Slot(k) => self.slots[k],
         }
     }
 
@@ -177,10 +195,10 @@ impl Controls<'_> {
         }
     }
 
-    /// Matrix column of a control, -1 for ground and time.
+    /// Matrix column of a control, -1 for ground, time and slots.
     fn column(&self, term: Term) -> isize {
         match term {
-            Term::Time => -1,
+            Term::Time | Term::Slot(_) => -1,
             Term::Node(k) => row(k),
             Term::Current(dev) => self.branch[dev] as isize,
         }
@@ -409,7 +427,7 @@ fn nlcurrent(
     for (k, &term) in terminals.iter().enumerate() {
         let col = ctl.column(term);
         if col < 0 {
-            continue; // ground or time: no Jacobian entry
+            continue; // ground, time or slot: no Jacobian entry
         }
         let g = partial(scratch, exact, k, function, i0);
         let vk = scratch.values[k];
@@ -561,6 +579,7 @@ impl<'a> Engine<'a> {
             drivers: &c.drivers,
             drives: &self.drives,
             past: self.frozen.is_none().then_some(&self.past[..]),
+            slots: &input.slots,
         };
         // Last attempt only: rounding of each equation, and what it does to each unknown.
         let (mut equation, mut noise) = (Vec::new(), vec![0.0; if self.patient { n } else { 0 }]);
@@ -890,6 +909,7 @@ impl<'a> Engine<'a> {
                 drivers: &[],
                 drives: &[],
                 past: None,
+                slots: &s.slots,
             };
             if let [plus, minus] = d.terms[..] {
                 let input = ctl.value(&s.x, plus, s.t) - ctl.value(&s.x, minus, s.t);
@@ -1209,7 +1229,7 @@ const OP_HOLD_MISS: f64 = 1e-3;
 /// Nodes of the operating point `x` (unknowns without ground) where the current sources and
 /// behavioural current sources alone could explain the voltage across [`OP_LEAK`]. A node fed
 /// by the leakage of blocking junctions is none of them.
-fn fed_nodes<'a>(c: &'a Circuit, x: &'a [f64]) -> impl Iterator<Item = usize> + 'a {
+fn fed_nodes<'a>(c: &'a Circuit, x: &'a [f64], slots: &[f64]) -> impl Iterator<Item = usize> + 'a {
     let mut into = vec![0.0; c.names.len()];
     let mut values = Vec::new();
     let branch = branch_unknowns(c);
@@ -1224,6 +1244,7 @@ fn fed_nodes<'a>(c: &'a Circuit, x: &'a [f64]) -> impl Iterator<Item = usize> + 
                     Term::Node(k) => v_at(x, k),
                     Term::Current(k) => x[branch[k]],
                     Term::Time => 0.0,
+                    Term::Slot(k) => slots[k],
                 }));
                 behaviour(d)(&values)
             }
@@ -1266,20 +1287,25 @@ fn rising_inductors<'a>(
 }
 
 /// The operating point `x` needs the second solve and [`refuted`].
-pub(super) fn doubtful(c: &Circuit, x: &[f64]) -> bool {
-    fed_nodes(c, x).next().is_some() || rising_inductors(c, x).next().is_some()
+pub(super) fn doubtful(c: &Circuit, x: &[f64], slots: &[f64]) -> bool {
+    fed_nodes(c, x, slots).next().is_some() || rising_inductors(c, x).next().is_some()
 }
 
 /// Why the doubtful operating point `x` is none, from the second solve `check` (`None`: it
 /// failed). A node held only by [`OP_LEAK`] moves with it (1 uA into a capacitor gives
 /// 1e6 V), one with a DC path does not. An inductor with a DC voltage and no resistance
 /// keeps the voltage however long the step is.
-pub(super) fn refuted(c: &Circuit, x: &[f64], check: Option<&[f64]>) -> Option<&'static str> {
+pub(super) fn refuted(
+    c: &Circuit,
+    x: &[f64],
+    slots: &[f64],
+    check: Option<&[f64]>,
+) -> Option<&'static str> {
     let moved = |k: usize| {
         let a = v_at(x, k);
         check.is_some_and(|y| (a - v_at(y, k)).abs() > 0.1 * a.abs())
     };
-    if fed_nodes(c, x).any(moved) {
+    if fed_nodes(c, x, slots).any(moved) {
         return Some("operating point: a current flows into a node without a DC path");
     }
     let keeps = |(v, d): (f64, &Device)| {
@@ -1475,6 +1501,7 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         charge: Vec::new(),
         charge2: Vec::new(),
         pins: vec![0.0; c.pins.len()],
+        slots: c.slots.clone(),
     };
     for (p, d) in c.devices.iter().enumerate() {
         if d.kind() == Kind::Sw {
@@ -1588,6 +1615,20 @@ fn find_operating_point(
     if let Some(e) = settle_op_switches(engine, &mut op, &mut next, result)? {
         return Ok(Err(e));
     }
+    if !engine.circuit.machines.is_empty() {
+        // The operating point belongs to the initial state after its `on_enter` (LoHuWiKa#229).
+        let mut slots = std::mem::take(&mut op.slots);
+        let changed = machine::start(engine.circuit, &op.point(&engine.branch), &mut slots);
+        op.slots = slots;
+        if changed {
+            if let Some(e) = continuation(engine, &mut op, &mut next, result)? {
+                return Ok(Err(e));
+            }
+            if let Some(e) = settle_op_switches(engine, &mut op, &mut next, result)? {
+                return Ok(Err(e));
+            }
+        }
+    }
     if let Some(why) = check_operating_point(engine, &op, &mut next) {
         return Ok(Err(Error::Solver(why.into())));
     }
@@ -1601,6 +1642,7 @@ fn find_operating_point(
     }
     state.on.clone_from(&op.on);
     state.pins.clone_from(&op.pins);
+    state.slots.clone_from(&op.slots);
     state.x.clone_from(&op.x);
     state.x2.clone_from(&op.x);
     state.charge_junctions(&engine.circuit.junctions);
@@ -1618,7 +1660,7 @@ fn check_operating_point(
     op: &State,
     next: &mut State,
 ) -> Option<&'static str> {
-    if !doubtful(engine.circuit, &op.x) {
+    if !doubtful(engine.circuit, &op.x, &op.slots) {
         return None;
     }
     let (cache, reused) = (engine.cache.clone(), engine.reused);
@@ -1632,7 +1674,12 @@ fn check_operating_point(
     engine.frozen = None;
     engine.newton_failure = None;
     (engine.cache, engine.reused) = (cache, reused);
-    refuted(engine.circuit, &op.x, solved.then_some(&next.x[..]))
+    refuted(
+        engine.circuit,
+        &op.x,
+        &op.slots,
+        solved.then_some(&next.x[..]),
+    )
 }
 
 /// Unknowns and pin currents of the DC operating point every transient starts from, `None` if
@@ -1859,6 +1906,8 @@ fn behaviour_jump(
         drivers: &[],
         drives: &[],
         past: None,
+        // Constant during the step.
+        slots: &before.slots,
     };
     let tm = 0.5 * (before.t + after.t);
     let JumpBuf { v0, v1, mid } = buf;
@@ -1940,6 +1989,8 @@ pub(super) struct Run<'a> {
     /// Fixed step: adaptive steps from a behavioural-source jump (LoHuWiKa#119) or a switch
     /// event (LoHuWiKa#137) until the local error allows the maximum step again.
     settling: bool,
+    /// Search for an input threshold of a state machine (LoHuWiKa#229).
+    search: Search,
     jump_buf: JumpBuf,
     /// Piece ends before `stop` (LoHuWiKa#029), sorted: breakpoints on top of the circuit's.
     stops: Vec<f64>,
@@ -1964,6 +2015,7 @@ pub(super) struct RunState {
     h: f64,
     count: u64,
     settling: bool,
+    search: Search,
     stops: Vec<f64>,
     /// Samples recorded up to this point.
     samples: usize,
@@ -2015,6 +2067,7 @@ impl RunState {
             + bytes(&s.charge)
             + bytes(&s.charge2)
             + bytes(&s.pins)
+            + bytes(&s.slots)
             + bytes(&self.stops)
             + self.warning.len()
             + self
@@ -2089,6 +2142,7 @@ impl<'a> Run<'a> {
             count: 0,
             max_steps: cfg.step_limit(),
             settling: false,
+            search: Search::OFF,
             jump_buf: JumpBuf::default(),
             stops: Vec::new(),
             rows,
@@ -2176,6 +2230,7 @@ impl<'a> Run<'a> {
             h: self.h,
             count: self.count,
             settling: self.settling,
+            search: self.search,
             stops: self.stops.clone(),
             samples: r.samples.len(),
             link_violations: r.link_violations.len(),
@@ -2206,6 +2261,7 @@ impl<'a> Run<'a> {
         self.h = s.h;
         self.count = s.count;
         self.settling = s.settling;
+        self.search = s.search;
         self.stops.clone_from(&s.stops);
         let r = &mut self.result;
         r.samples.truncate(s.samples);
@@ -2254,11 +2310,13 @@ impl<'a> Run<'a> {
             count,
             max_steps,
             settling,
+            search,
             jump_buf,
             stops,
             rows,
         } = self;
         let (c, cfg, n, nodes, max_steps) = (*c, *cfg, *n, *nodes, *max_steps);
+        let machines = !c.machines.is_empty();
         while state.t < until - 1e-14 && !rows.as_ref().is_some_and(|r| r.done) {
             *count += 1;
             if *count > max_steps {
@@ -2266,6 +2324,14 @@ impl<'a> Run<'a> {
                     "maximum step count {max_steps} exceeded at t = {:.6e} s; raise it with --max-steps",
                     state.t
                 )));
+            }
+            if machines && *count == 1 {
+                // A machine can leave its initial state at once.
+                let run = (&mut *engine, &mut *state, &mut *next);
+                settle_events(run, branch, result, rows, settling, false)?;
+                if rows.as_ref().is_some_and(|r| r.done) {
+                    break;
+                }
             }
             let events_before = result.switch_events;
             let mut limit = cfg.stop - state.t;
@@ -2294,6 +2360,13 @@ impl<'a> Run<'a> {
                 if due > state.t {
                     limit = smin(limit, due - state.t);
                 }
+            }
+            // Longest step up to an event of a state machine.
+            let mut machine_step = f64::INFINITY;
+            if machines {
+                let due = machine::next_timeout(c, &state.point(branch), &state.slots);
+                machine_step = smin(due - state.t, search.step);
+                limit = smin(limit, due - state.t);
             }
             {
                 let own = c.breakpoints.iter().find(|&&b| b > after);
@@ -2325,6 +2398,9 @@ impl<'a> Run<'a> {
             // `hits_event` misses a largest step that ends exactly at the event.
             let event = (state.t + limit, 1e-9 * limit + 4.0 * f64::EPSILON * state.t);
             let hits_event = limit < *h && limit < cfg.stop - state.t && limit <= past_step;
+            dt = smin(dt, search.step);
+            // The step up to an event says nothing about the size of the next one.
+            let usual = if machine_step <= dt { *h } else { 0.0 };
             if dt <= 0.0 {
                 return Err(Error::Solver("non-positive simulation timestep".into()));
             }
@@ -2404,6 +2480,13 @@ impl<'a> Run<'a> {
                     *h = (tsw - state.t) * (1.0 + 1e-6);
                     continue;
                 }
+                if machines {
+                    let (a, b) = (state.point(branch), next.point(branch));
+                    if search.cut(c, &a, &b, dt, &state.slots, cfg.max_step) {
+                        result.rejected += 1;
+                        continue;
+                    }
+                }
                 // `next` now holds the previous point.
                 std::mem::swap(state, next);
                 state.restart = hits_event;
@@ -2479,6 +2562,13 @@ impl<'a> Run<'a> {
                     result.rejected += 1;
                     *h = dt / 2.0;
                     continue;
+                }
+                if machines {
+                    let (a, b) = (state.point(branch), half2.point(branch));
+                    if search.cut(c, &a, &b, dt, &state.slots, cfg.max_step) {
+                        result.rejected += 1;
+                        continue;
+                    }
                 }
                 // `half2` now holds the previous point.
                 std::mem::swap(state, half2);
@@ -2558,6 +2648,14 @@ impl<'a> Run<'a> {
                             dt = (tsw - state.t) * (1.0 + 1e-6);
                             continue;
                         }
+                        if machines {
+                            let (a, b) = (state.point(branch), next.point(branch));
+                            if search.cut(c, &a, &b, dt, &state.slots, cfg.max_step) {
+                                dt = search.step;
+                                result.rejected += 1;
+                                continue;
+                            }
+                        }
                         if behaviour_jump(c, branch, state, next, jump_buf) {
                             // Redo this step with adaptive steps (LoHuWiKa#119).
                             *settling = true;
@@ -2598,29 +2696,14 @@ impl<'a> Run<'a> {
                 state.restart || event.0.is_finite() && (state.t - event.0).abs() <= event.1,
             );
             record(c, branch, state, result, rows.as_mut());
-            if result.switch_events != events_before && state.t < cfg.stop - 1e-14 {
-                // A switch or gate driver changed at the end of this step: re-solve the algebraic
-                // nodes after a vanishing BE step, so the right-hand limit appears at the switch.
-                let tiny = smax(1e-15, 1e-9 * cfg.max_step);
-                state.restart = true;
-                match engine.step(state, tiny, &mut result.newton_iterations, next) {
-                    Ok(()) => {
-                        next.restart = true;
-                        std::mem::swap(state, next);
-                        result.accepted += 1;
-                        engine.remember(state, true);
-                        record(c, branch, state, result, rows.as_mut());
-                    }
-                    Err(Error::Solver(_)) => {
-                        state.restart = true;
-                        result.post_switch_skipped += 1;
-                    }
-                    Err(e) => return Err(e),
-                }
-                // Fixed step: settle after a switch event as after a B-source jump (LoHuWiKa#137).
-                if !cfg.adaptive {
-                    *settling = true;
-                }
+            if machines {
+                *h = smax(*h, usual);
+                search.accepted(dt);
+            }
+            let changed = result.switch_events != events_before;
+            if machines || changed {
+                let run = (&mut *engine, &mut *state, &mut *next);
+                settle_events(run, branch, result, rows, settling, changed)?;
             }
         }
         Ok(())
@@ -2741,6 +2824,7 @@ fn probed_currents(
         drivers: &[],
         drives: &[],
         past: None,
+        slots: &s.slots,
     };
     for (pi, p) in c.devices.iter().enumerate() {
         if let Some(curve) = &p.curve {
@@ -2768,6 +2852,87 @@ fn probed_currents(
         }
     }
     amps.extend_from_slice(&s.pins);
+}
+
+/// What follows from the accepted point `state` at the same time. `changed`: a switch or gate
+/// driver changed there. Then the algebraic nodes are solved again after a vanishing BE step, so
+/// the right-hand limit appears at the switch. State machines (LoHuWiKa#229) take the point, and
+/// again every such solution, until nothing changes any more. `next` is overwritten.
+fn settle_events(
+    (engine, state, next): (&mut Engine<'_>, &mut State, &mut State),
+    branch: &[usize],
+    result: &mut SimResult,
+    rows: &mut Option<Rows<'_>>,
+    settling: &mut bool,
+    mut changed: bool,
+) -> Result<()> {
+    let (c, cfg) = (engine.circuit, engine.cfg);
+    let machines = !c.machines.is_empty();
+    // Without operating point the machines start with the first solution.
+    let mut start = machines && state.steps == 0 && !result.operating_point;
+    let mut chain = Chain::new(c, state.t);
+    let mut take = |state: &mut State| {
+        let mut slots = std::mem::take(&mut state.slots);
+        let done = chain.update(c, &state.point(branch), &mut slots);
+        state.slots = slots;
+        done
+    };
+    if start {
+        changed = true;
+    } else if machines {
+        changed |= take(state)?.0;
+    }
+    // Solutions without a transition: a switch that drives itself never settles.
+    let mut idle = 0;
+    while changed && state.t < cfg.stop - 1e-14 {
+        let mut tiny = smax(1e-15, 1e-9 * cfg.max_step);
+        if machines {
+            // A chain of transitions must not take noticeable time.
+            tiny = smin(tiny, smax(1e-13, 4.0 * f64::EPSILON * state.t));
+        }
+        state.restart = true;
+        let solved = match engine.step(state, tiny, &mut result.newton_iterations, next) {
+            Ok(()) => {
+                next.restart = true;
+                std::mem::swap(state, next);
+                result.accepted += 1;
+                engine.remember(state, true);
+                record(c, branch, state, result, rows.as_mut());
+                true
+            }
+            Err(Error::Solver(_)) => {
+                state.restart = true;
+                result.post_switch_skipped += 1;
+                false
+            }
+            Err(e) => return Err(e),
+        };
+        // Fixed step: settle after a switch event as after a B-source jump (LoHuWiKa#137).
+        if !cfg.adaptive {
+            *settling = true;
+        }
+        if !machines || !(solved || start) {
+            break;
+        }
+        changed = false;
+        if start {
+            start = false;
+            let mut slots = std::mem::take(&mut state.slots);
+            changed = machine::start(c, &state.point(branch), &mut slots);
+            state.slots = slots;
+        }
+        let events = result.switch_events;
+        if solved {
+            settle(c, next, state, result);
+        }
+        let (slots, fired) = take(state)?;
+        changed |= slots || result.switch_events != events;
+        idle = if fired { 0 } else { idle + 1 };
+        if idle > MAX_IDLE {
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// Update switch and gate-driver states after an accepted step (C++ `settle`).

@@ -621,6 +621,7 @@ impl<'a> Sim<'a> {
                     drivers: &[],
                     drives: &[],
                     past: None,
+                    slots: &[],
                 },
                 // The guess of the last iteration.
                 guess: &if self.c.nonlinear {
@@ -749,7 +750,7 @@ impl<'a> Sim<'a> {
         self.pivoting = LinearSolver::new();
         (self.iterations, self.pivoted) = counters;
         let check = solved.then_some(&next.x[1..]);
-        refuted(self.c.circuit, &op.x[1..], check).is_none()
+        refuted(self.c.circuit, &op.x[1..], &[], check).is_none()
     }
 
     /// Pseudo-transient continuation at t = 0 from `op` to the solution in `op`. With
@@ -817,7 +818,7 @@ impl<'a> Sim<'a> {
         if !self.continuation(&mut op, next) || !self.settle_switches(&mut op, next) {
             return false;
         }
-        if doubtful(self.c.circuit, &op.x[1..]) && !self.confirmed(&op, next) {
+        if doubtful(self.c.circuit, &op.x[1..], &[]) && !self.confirmed(&op, next) {
             return false;
         }
         state.x.copy_from_slice(&op.x);

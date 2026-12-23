@@ -24,9 +24,7 @@ use lohuwika_libformat::part::def::{
 use lohuwika_libformat::util::fmt_g;
 
 use super::build::{join, Builder};
-use super::expand::{
-    at, currents_used, curves, not_simulated, Call, Expander, Item, ItemKind, CURVE_RANGE,
-};
+use super::expand::{at, currents_used, curves, Call, Expander, Item, ItemKind, CURVE_RANGE};
 use super::expr::{self, Current, Scope};
 use super::instance::{is_part, Given};
 use super::library::{PartError, PartFile, PartLibrary, Place};
@@ -92,9 +90,6 @@ fn part_tests(library: &PartLibrary, file: &PartFile) -> Vec<TestResult> {
     let Some(def) = &file.def else {
         return vec![line("", Outcome::Fail(file.errors.clone()))];
     };
-    if let Some((what, ticket)) = not_simulated(def) {
-        return vec![line("", Outcome::Skip { what, ticket })];
-    }
     if def.tests.is_empty() {
         return vec![line("", Outcome::NoTests)];
     }
@@ -424,6 +419,8 @@ impl<'a> Bench<'a> {
                 _ => 0.0,
             },
             meters: BTreeMap::new(),
+            memory: BTreeMap::new(),
+            machines: Vec::new(),
             power: Vec::new(),
             limits: Vec::new(),
         };

@@ -30,6 +30,8 @@ pub(crate) enum Term {
     Current(usize),
     /// Simulation time.
     Time,
+    /// Slot of a state machine, constant during a step (LoHuWiKa#229).
+    Slot(usize),
 }
 
 /// Kind of device; the variants correspond to the C++ `Circuit::Type` values.

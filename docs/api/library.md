@@ -45,6 +45,9 @@ Names are lower case, as all netlist names:
 | `i(x1.<pin>)` | current into a pin, only when asked for ([pin currents](measurements.md#pin-currents)); an element of that name wins |
 | `v(x1.u1.n1)` | part `U1` inside of `X1` |
 | `s(x1.<signal>)` | signal of the part, after all other columns |
+| `s(x1.state)` | state of the [state machine](#state-machines): 0 is the first `[[model.state_machine.states]]`, 1 the second |
+| `s(x1.<variable>)` | variable of the state machine |
+| `s(x1.<branch>)` | current of a [load branch](#loads-and-curves) in A |
 
 ## `library-test <dir> [--part <id>]`
 
@@ -56,7 +59,6 @@ One line per test on standard output, then a summary.
 | `PASS <part> <test>` | all expectations hold |
 | `<file>:<line>:<col>: error[E0206]: ...` | expectation not met; the line points to it |
 | `<file>:<line>:<col>: error[...]: ...` | part broken, the other parts still run |
-| `SKIP <part> state machine needs LoHuWiKa#229` | parts with a state machine are not simulated yet |
 | `NONE <part> has no reference test` | nothing to run |
 
 Exit code: 0 no failure, 1 a failure or a library that cannot be loaded, 2
@@ -95,8 +97,7 @@ flow through the supply pins.
 
 ## Loads and curves
 
-Parts of kind `load` run when they have no state machine, for example `generic_led_strip` and
-`generic_load_custom` (LoHuWiKa#011). Rules: [SPEC](../../library/SPEC.md), sections 10 and 13.
+Parts of kind `load` run, for example `generic_led_strip` and `generic_load_custom` (LoHuWiKa#011). Rules: [SPEC](../../library/SPEC.md), sections 10 and 13.
 
 - Every branch has a result column `s(<instance>.<branch>)`: its current in A, positive from the first
   node into the load. For `quantity` `resistance` and `power` it is the resulting current too.
@@ -106,6 +107,50 @@ Parts of kind `load` run when they have no state machine, for example `generic_l
   points.
 - `extrapolation = "error"`: a value outside of the data ends the run with E1470 and exit code 3, as a
   violated limit of the part. `--ratings off` switches this check off; the end point counts then.
+
+## State machines
+
+Parts with `[model.state_machine]` ([SPEC section 11](../../library/SPEC.md#11-state-machines), LoHuWiKa#229), for
+example `generic_fan_4pin` and `generic_temp_sensor_1wire`. The machine runs next to the analog solution.
+
+**Time of a change**
+
+- A crossing of `high` or `low` and the end of `after` are time steps of the solver. The state changes
+  within 10 ps of them, whatever the largest step (above 1000 s: 1e-14 of the time). The tolerance of the
+  solver still decides how exact the voltage at the input is.
+- An input that passes a threshold and comes back inside of one time step is not seen. Set the largest
+  step of `.tran` below the shortest pulse. Breakpoints of `PULSE` and `PWL` sources are always steps.
+- `when` and `guard` are checked at every accepted step. Their time is only as exact as the largest step.
+  For an exact time use an input.
+- The row at the time of the change has the values before it, the next row those after it.
+
+**Order at one time point**
+
+1. Inputs take their new level. From 0 to 1 at `high` or above, from 1 to 0 at `low` or below.
+2. Of the transitions that can fire, the one with the highest `priority` does, then the first in the list.
+   At most one per machine. An edge counts only now: if no transition takes it, it is lost.
+3. `on_exit` of the old state, `actions` of the transition, `on_enter` of the new state. Every action sees
+   the variables of the action before it. `time_in_state` belongs to the old state until `on_enter`.
+4. The circuit is solved again with the new values, then step 1 follows. After more than 1000 transitions at one time
+   the run stops with E0234.
+
+- `from = "*"` is every state except `to` itself.
+- A transition from a state to itself runs all actions and starts `after` again.
+- An `after` whose time has passed with a false `when` is checked again at every step.
+
+**Start**
+
+- The operating point, `.op` and every point of `.dc` belong to the state `initial`, after its `on_enter`.
+- An input that is not below `high` there starts with 1. That is no edge.
+- With `uic` the inputs come from the first solution after time 0.
+
+**Values**
+
+- A branch with `mode = "state_machine"` takes the value of the state, else its own `value`, else 0 A or
+  0 W. A resistance without a value in a state gives E0209.
+- `[[limits]]` can use the state too, for example `in_state(busy) ? time_in_state : 0`.
+- `--steady` compares all columns: a variable that counts up never settles.
+- Runs with a state machine use the general solver, not the compiled one.
 
 ## Errors
 
@@ -123,11 +168,14 @@ Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
 | E0205 | Model uses an element type, node or probe that does not exist | `type = "Q9"` | `type = "Q"` |
 | E0206 | Reference test: result outside of the tolerance, or no result | - | Fix the model, or the value if its source says so |
 | E0207 | No `library.toml` in the folder, or the library has errors | `--library library/parts` | `--library library` |
-| E0208 | Part with a state machine (LoHuWiKa#229) | `X1 ... generic_fan_4pin` | B source or resistor as a load |
 | E0209 | Valid model that the engine does not simulate, for example an element value that depends on `V()` | `r = "{1 + V(a, b)}"` | B source with the same law |
 | E0210 | Parameter value is no number or no allowed word, or given twice | `r=1k r=2k` | `r=1k` |
 | E0211 | Engine rejects the value of an element, for example a negative resistance | `r = "{0 - 5}"` | `r = "{5}"` |
 | E0232 | Noise source of type `white`, `pink` or `burst` without `seed`: the run could not be repeated | `type = "white"` alone | `type = "white"` and `seed = 1` |
+| E0234 | A state machine made more than 1000 transitions at one time: its states switch each other, no state is stable | `when = "1"` from `a` to `b` and from `b` to `a` | `after = "1 us"` in one of them |
+
+E0234 comes from the run, not from a file: `<netlist>: error[E0234]: state machine '<instance>': transition loop without
+time advance (>1000 transitions at t=<t>)`, exit code 1. E0208 (kind of part not supported) is not used any more.
 
 ## Limits
 

@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use super::machine::Names;
 use crate::expr::{fold, node, number, parse_spice_number, CurveTable, ExprKind, ExprPtr};
 
 /// Circuit temperature in degC; the engine has one fixed temperature.
@@ -41,6 +42,8 @@ pub(crate) struct Scope {
     pub pins: BTreeMap<String, usize>,
     /// Pins and elements for `I()`.
     pub currents: BTreeMap<String, Current>,
+    /// Names of the state machine.
+    pub machine: Option<Names>,
     /// Curves by name.
     pub curves: BTreeMap<String, Arc<CurveTable>>,
 }
@@ -318,6 +321,14 @@ impl Parser<'_> {
                     None => Err(format!("unknown pin or element '{n}' in I()")),
                 }
             }
+            "in_state" => {
+                let state = self.ident()?;
+                self.expect(")")?;
+                let machine = self.scope.machine.as_ref();
+                machine
+                    .ok_or("in_state() needs a state machine")?
+                    .in_state(&state)
+            }
             _ => {
                 let mut args = Vec::new();
                 if !self.eat(")") {
@@ -349,6 +360,9 @@ impl Parser<'_> {
         if let Some(net) = s.signals.get(n) {
             let name = net.clone();
             return Ok(node(ExprKind::Voltage { name, name2: None }, Vec::new()));
+        }
+        if let Some(e) = s.machine.as_ref().and_then(|m| m.name(n)) {
+            return Ok(e);
         }
         if let Some(f) = s.disabled.get(n) {
             return Err(format!("parameter '{n}' needs the feature '{f}'"));

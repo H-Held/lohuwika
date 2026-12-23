@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- State machines of parts (`[model.state_machine]`) run in the engine and in `lohuwika library-test`. Threshold
+  crossings and timeouts are found to 10 ps, whatever the largest step. New columns `s(<instance>.state)` and
+  `s(<instance>.<variable>)`, new error E0234; E0208 is not used any more. New in the crates:
+  `Circuit::machine_slots`, `Circuit::state_machine`, `StateMachineDef`
+  ([docs/api/library.md](docs/api/library.md#state-machines), LoHuWiKa#229). (Y)
 - Noise sources of parts (`kind = "noise_source"`: white, pink, burst, ripple, esd) run in the engine and in
   `lohuwika library-test`; the same `seed` gives the same series. New error E0232, module
   `lohuwika_core::noise` ([docs/api/library.md](docs/api/library.md#noise-sources), LoHuWiKa#230). (Y)
