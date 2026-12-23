@@ -166,6 +166,22 @@ pub enum Interference {
         /// Number of pulses, a whole number.
         count: f64,
     },
+    /// Sine cut off at two limits (LoHuWiKa#012). The solver hits every peak, zero crossing
+    /// and bend.
+    CutSine {
+        /// Mean value of the sine.
+        offset: f64,
+        /// Amplitude.
+        amplitude: f64,
+        /// Frequency in Hz.
+        frequency: f64,
+        /// Phase at time 0 in turns.
+        phase: f64,
+        /// Lowest value; minus infinity: none.
+        min: f64,
+        /// Highest value; infinity: none.
+        max: f64,
+    },
 }
 
 /// Shape of [`Interference::Ripple`].
@@ -244,7 +260,7 @@ impl Interference {
     }
 
     /// Name of the source function (`mains`, `eft`, `surge`, `esd`, `rfam`, `wifi`,
-    /// `ripple`, `pulses`).
+    /// `ripple`, `pulses`, `cutsine`).
     #[must_use]
     pub fn name(&self) -> &'static str {
         match self {
@@ -256,6 +272,7 @@ impl Interference {
             Self::Wifi { .. } => "wifi",
             Self::Ripple { .. } => "ripple",
             Self::Pulses { .. } => "pulses",
+            Self::CutSine { .. } => "cutsine",
         }
     }
 
@@ -402,6 +419,18 @@ impl Interference {
                     .map(|tau| peak * double_exp(tau, rise / RISE_TAUS, *decay))
                     .sum()
             }
+            Self::CutSine {
+                offset,
+                amplitude,
+                frequency,
+                phase,
+                min,
+                max,
+            } => {
+                let turns = frequency * t + phase;
+                let angle = TAU * (turns - turns.floor());
+                (offset + amplitude * lohuwika_math::sin(angle)).clamp(*min, *max)
+            }
         }
     }
 
@@ -510,6 +539,37 @@ impl Interference {
                 Some(k) if k + 1.0 < *count => delay + (k + 1.0) * interval,
                 Some(_) => f64::INFINITY,
             },
+            Self::CutSine {
+                offset,
+                amplitude,
+                frequency,
+                phase,
+                min,
+                max,
+            } => {
+                let next = |place: f64| {
+                    let k = (frequency * a + phase - place).floor();
+                    let at = |k: f64| (k + place - phase) / frequency;
+                    if at(k + 1.0) > a {
+                        at(k + 1.0)
+                    } else {
+                        at(k + 2.0)
+                    }
+                };
+                // Places of the period in turns: quarters, then the bends at the limits.
+                let mut first = f64::INFINITY;
+                for quarter in [0.0, 0.25, 0.5, 0.75] {
+                    first = first.min(next(quarter));
+                }
+                for limit in [min, max] {
+                    let s = (limit - offset) / amplitude;
+                    if s.abs() < 1.0 {
+                        let place = lohuwika_math::atan(s / (1.0 - s * s).sqrt()) / TAU;
+                        first = first.min(next(place)).min(next(0.5 - place));
+                    }
+                }
+                first
+            }
         }
     }
 
@@ -521,7 +581,7 @@ impl Interference {
             Self::Surge { .. } => 1.2e-6,
             Self::Esd { .. } => 0.8e-9,
             Self::RfAm { freq, .. } => 0.25 / freq,
-            Self::Ripple { frequency, .. } => 0.25 / frequency,
+            Self::Ripple { frequency, .. } | Self::CutSine { frequency, .. } => 0.25 / frequency,
             Self::Pulses { rise, .. } => *rise,
             Self::Mains { .. } | Self::Wifi { .. } => f64::INFINITY,
         }
@@ -559,7 +619,7 @@ impl Interference {
             },
             Self::Surge { delay, .. } => pulse_window(t - delay, fine, 5e-6, 200e-6, 2e-6),
             Self::Esd { delay, .. } => pulse_window(t - delay, fine, 5e-9, 300e-9, 2e-9),
-            Self::Ripple { .. } => fine,
+            Self::Ripple { .. } | Self::CutSine { .. } => fine,
             Self::Pulses {
                 rise,
                 decay,
@@ -695,6 +755,20 @@ impl Interference {
                     && *count >= 1.0
                     && *count == count.floor()
             }
+            Self::CutSine {
+                offset,
+                amplitude,
+                frequency,
+                phase,
+                min,
+                max,
+            } => {
+                [offset, amplitude, frequency, phase]
+                    .iter()
+                    .all(|v| v.is_finite())
+                    && *frequency > 0.0
+                    && min <= max
+            }
         };
         if ok {
             Ok(())
@@ -822,6 +896,44 @@ mod tests {
             );
             assert_eq!(s.step_limit(starts[1] - 1e-9), f64::INFINITY, "{rep}");
         }
+    }
+
+    /// LoHuWiKa#012: the limits, and every peak, zero crossing and bend as an event.
+    #[test]
+    fn cut_sine_keeps_its_limits_and_names_its_bends() {
+        for phase in [0.0, 0.1, -2.7] {
+            let s = Interference::CutSine {
+                offset: 5.0,
+                amplitude: 4.0,
+                frequency: 50.0,
+                phase,
+                min: 3.0,
+                max: 7.0,
+            };
+            s.validate().expect("valid");
+            // sin = 1/2 a twelfth of a turn after the zero crossing; 8 events per turn.
+            let twelfths = [0.0, 1.0, 3.0, 5.0, 6.0, 7.0, 9.0, 11.0];
+            let mut t = -1e-9 / 50.0 - phase / 50.0;
+            for k in 0..24 {
+                t = s.next_event(t);
+                let turns = (k / 8) as f64 + twelfths[k % 8] / 12.0;
+                assert!((t * 50.0 + phase - turns).abs() < 1e-9, "{phase} {k}: {t}");
+                let sine = 5.0 + 4.0 * lohuwika_math::sin(TAU * turns);
+                assert!((s.at(t) - sine.clamp(3.0, 7.0)).abs() < 1e-9);
+            }
+        }
+        let bad = Interference::CutSine {
+            offset: 0.0,
+            amplitude: 1.0,
+            frequency: 0.0,
+            phase: 0.0,
+            min: 0.0,
+            max: 1.0,
+        };
+        assert_eq!(
+            bad.validate().expect_err("invalid").to_string(),
+            "invalid cutsine parameters"
+        );
     }
 
     #[test]

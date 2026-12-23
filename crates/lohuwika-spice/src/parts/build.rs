@@ -13,6 +13,7 @@ use super::expr::{bin, voltage};
 use super::library::{PartError, Place};
 use super::limits::PartLimit;
 use super::power::PowerPart;
+use super::stimulus::DriveClamp;
 use crate::expr::{
     compile, node, number, CompileOptions, ControlKind, ControlRef, ExprKind, ExprPtr, Tape,
 };
@@ -99,6 +100,8 @@ pub(crate) struct Builder<'a> {
     pub power: Vec<PowerPart>,
     /// Limits of the instances.
     pub limits: Vec<PartLimit>,
+    /// Drives whose stimulus leaves their limits (LoHuWiKa#012).
+    pub clamps: Vec<DriveClamp>,
 }
 
 impl Builder<'_> {
@@ -290,7 +293,7 @@ impl Builder<'_> {
         }
         let letter = match &item.kind {
             ItemKind::Element { letter, .. } => letter.as_str(),
-            ItemKind::Signal { .. } => return self.nets.join(&n[0], "0"),
+            ItemKind::Signal { .. } | ItemKind::Drive(_) => return self.nets.join(&n[0], "0"),
             ItemKind::Wave { voltage: false, .. } | ItemKind::Noise { voltage: false, .. } => "I",
             _ => "",
         };
@@ -346,6 +349,14 @@ impl Builder<'_> {
             ItemKind::Wave { voltage, wave } => self
                 .wave(a, b, *voltage, wave.clone(), &probe)
                 .map(|()| 0.0),
+            ItemKind::Drive(d) => {
+                let (wave, clamp) = d
+                    .waveform(self.stop)
+                    .map_err(|e| reject(item, e.message()))?;
+                self.clamps.extend(clamp);
+                let r = self.circuit.voltage(a, "0", wave, "");
+                return r.map_err(|e| reject(item, e.message()));
+            }
             ItemKind::Noise { voltage, noise } => noise
                 .waveform(self.stop)
                 .and_then(|wave| self.wave(a, b, *voltage, wave, &probe))

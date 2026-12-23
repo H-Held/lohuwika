@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_test_drive"
+name = "Voltage source with the value of a drive"
+version = "0.1.0"
+category = "test/drives"
+description = "The output voltage is the drive `x`."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Test fixture"
+
+[[pins]]
+name = "out"
+role = "output"
+
+[[pins]]
+name = "gnd"
+role = "ground"
+
+[[drives]]
+name = "x"
+unit = "V"
+default = 3
+min = 0
+max = "10 V"
+description = "Output voltage"
+
+[model]
+kind = "behavioral"
+
+[[model.outputs]]
+name = "source"
+source = "voltage"
+nodes = ["out", "gnd"]
+expr = "x"
+
+[[tests]]
+name = "without_a_stimulus"
+analysis = "op"
+
+[[tests.expect]]
+probe = "V(out, gnd)"
+value = "3 V"
+abs_tol = "1 uV"

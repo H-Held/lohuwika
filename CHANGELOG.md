@@ -7,6 +7,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
+  `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
+  (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`
+  and `urban_scooter_drive`. New errors E0260 to E0273, warning W0260. New in the crates:
+  `lohuwika_libformat::measurement`, `lohuwika_libformat::stimulus`, `Interference::CutSine`, `noise::low_pass`,
+  `ImportOptions::stop`, `Simulation::clamps`, `Simulation::stimulus_files`
+  ([docs/api/library.md](docs/api/library.md#driving-quantities), LoHuWiKa#012). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:

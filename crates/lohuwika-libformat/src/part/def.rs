@@ -562,6 +562,8 @@ pub enum ExpectedDef {
         path: PathBuf,
         /// Column name.
         column: String,
+        /// Unit of the probe, if known (LoHuWiKa#012).
+        unit: Option<String>,
     },
 }
 
@@ -580,6 +582,36 @@ pub struct ExpectDef {
     pub pos: Pos,
 }
 
+/// Stimulus of one drive in a test (`stim`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TestDriveDef {
+    /// Name of the drive.
+    pub drive: String,
+    /// Mode and arguments as in a netlist.
+    pub text: String,
+    /// Folder of the part file, for relative paths.
+    pub dir: PathBuf,
+    /// Position in the part file.
+    pub pos: Pos,
+}
+
+/// `[[drives]]`: a driving quantity (LoHuWiKa#012).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DriveDef {
+    /// Name.
+    pub name: String,
+    /// Unit of all its values.
+    pub unit: String,
+    /// Value without a stimulus.
+    pub default: f64,
+    /// Lowest value.
+    pub min: Option<f64>,
+    /// Highest value.
+    pub max: Option<f64>,
+    /// Position in the part file.
+    pub pos: Pos,
+}
+
 /// `[[tests]]`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TestDef {
@@ -591,6 +623,8 @@ pub struct TestDef {
     pub params: Vec<(String, RawValue)>,
     /// Feature switches.
     pub features: Vec<(String, bool)>,
+    /// Stimuli of the drives (LoHuWiKa#012).
+    pub drives: Vec<TestDriveDef>,
     /// Sources.
     pub stimuli: Vec<StimulusDef>,
     /// Extra elements.
@@ -631,6 +665,8 @@ pub struct PartDef {
     pub limits: Vec<LimitDef>,
     /// Built-in model with registers (LoHuWiKa#098), with `[registers]`.
     pub registers: Option<RegistersDef>,
+    /// Driving quantities (LoHuWiKa#012).
+    pub drives: Vec<DriveDef>,
 }
 
 /// Quantity of a [`LimitDef`].
@@ -786,6 +822,16 @@ impl PartDef {
             power: power(&root),
             ratings: ratings(&root),
             limits: limits(&root),
+            drives: tables(&root, "drives")
+                .map(|t| DriveDef {
+                    name: text(t, "name"),
+                    unit: text(t, "unit"),
+                    default: num(t, "default").unwrap_or(0.0),
+                    min: num(t, "min"),
+                    max: num(t, "max"),
+                    pos: t.span.start,
+                })
+                .collect(),
             registers: registers(&root),
         })
     }
@@ -1322,6 +1368,14 @@ fn test(t: &Table, dir: &Path) -> TestDef {
         analysis,
         params: raw_params(t),
         features: switches(t),
+        drives: entries(t, "stim")
+            .map(|(drive, n)| TestDriveDef {
+                drive: drive.to_owned(),
+                text: n.as_str().unwrap_or_default().to_owned(),
+                dir: dir.to_owned(),
+                pos: n.span.start,
+            })
+            .collect(),
         stimuli: tables(t, "stimulus").map(stimulus).collect(),
         elements: tables(t, "elements").map(element).collect(),
         expects: tables(t, "expect").map(|x| expect(x, dir)).collect(),
@@ -1339,6 +1393,8 @@ fn expect(t: &Table, dir: &Path) -> ExpectDef {
         ExpectedDef::File {
             path: dir.join(file),
             column: text(t, "column"),
+            unit: word(t, "unit")
+                .or_else(|| super::bench::probe_unit(&text(t, "probe")).map(str::to_owned)),
         }
     } else {
         ExpectedDef::Range {

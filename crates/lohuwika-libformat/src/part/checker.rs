@@ -211,6 +211,7 @@ impl<'a> PartChecker<'a> {
                 opt("parameters", VT::ArrayOfTables),
                 opt("features", VT::ArrayOfTables),
                 opt("curves", VT::ArrayOfTables),
+                opt("drives", VT::ArrayOfTables),
                 opt("inductor", VT::Table),
                 opt("power", VT::Table),
                 opt("power_states", VT::ArrayOfTables),
@@ -243,6 +244,7 @@ impl<'a> PartChecker<'a> {
         if let Some(a) = array_of_tables(&root, "curves") {
             self.check_curves(a);
         }
+        self.check_drives(&root);
         if let Some(t) = root.get("inductor").and_then(Node::as_table) {
             self.check_inductor(t);
         }
@@ -255,6 +257,7 @@ impl<'a> PartChecker<'a> {
         if let Some(m) = model {
             self.check_model(m);
         }
+        self.check_drive_columns(&root);
         self.check_registers(&root);
         self.resolve_all_model();
 
@@ -802,7 +805,11 @@ impl<'a> PartChecker<'a> {
                 "E0013",
                 loc,
                 format!("name `{name}` is already used by a {existing}"),
-                "parameters, signals, variables, inputs and curves share one namespace; rename one of them",
+                if self.info.drives.is_empty() && kind != "drive" {
+                    "parameters, signals, variables, inputs and curves share one namespace; rename one of them"
+                } else {
+                    "parameters, drives, signals, variables, inputs and curves share one namespace; rename one of them"
+                },
                 len,
             );
             return false;
@@ -900,7 +907,19 @@ impl<'a> PartChecker<'a> {
     /// system path and the display path when the file exists.
     pub(crate) fn data_file(&mut self, t: &Table, key: &str) -> Option<(String, String)> {
         let n = t.get(key)?;
-        let rel = n.as_str()?.to_string();
+        let rel = n.as_str()?;
+        let (loc, len) = (self.ctx.at(n), self.ctx.value_len(n));
+        self.data_file_at(rel, loc, len)
+    }
+
+    /// [`Self::data_file`] for the path `rel` written at `loc`.
+    pub(crate) fn data_file_at(
+        &mut self,
+        rel: &str,
+        loc: Loc,
+        len: usize,
+    ) -> Option<(String, String)> {
+        let rel = rel.to_string();
         let mut bad = rel.is_empty()
             || rel.starts_with('/')
             || rel.contains('\\')
@@ -909,8 +928,6 @@ impl<'a> PartChecker<'a> {
             bad = true;
         }
         if bad {
-            let loc = self.ctx.at(n);
-            let len = self.ctx.value_len(n);
             self.ctx.report(
                 "E0095",
                 loc,
@@ -928,8 +945,6 @@ impl<'a> PartChecker<'a> {
             format!("{parent}/{rel}")
         });
         if !p.is_file() {
-            let loc = self.ctx.at(n);
-            let len = self.ctx.value_len(n);
             self.ctx.report(
                 "E0090",
                 loc,

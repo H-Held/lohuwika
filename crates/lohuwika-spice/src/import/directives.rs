@@ -114,6 +114,8 @@ impl Importer<'_> {
                 }
                 // LoHuWiKa#063: `lohuwika run --mc` / `--wc` read `.tol`; a single run ignores it.
                 ".tol" => {}
+                // LoHuWiKa#012: read with the library parts.
+                ".stim" => {}
                 ".save" => {
                     let signals = signals(d)?;
                     self.sim.save.extend(signals);
