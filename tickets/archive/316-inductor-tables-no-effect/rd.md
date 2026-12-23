@@ -1,10 +1,10 @@
 # 316 - Bug: `l_vs_current` and the bead tables of a part have no effect in a netlist
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/316-inductor-tables-no-effect
 - Merge into: dev
