@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# Voltage method limits of CISPR 25, class 5, in the service bands up to 30 MHz (LoHuWiKa#105).
+# Format: docs/api/emi.md. Peak checked against two secondary sources, qp and avg against one.
+# network: generic_lisn_5uh
+freq_hz,limit_dbuv,detector
+150e3,70,peak
+300e3,70,peak
+300e3,-,peak
+530e3,54,peak
+1.8e6,54,peak
+1.8e6,-,peak
+5.9e6,53,peak
+6.2e6,53,peak
+6.2e6,-,peak
+26e6,44,peak
+28e6,44,peak
+150e3,57,qp
+300e3,57,qp
+300e3,-,qp
+530e3,41,qp
+1.8e6,41,qp
+1.8e6,-,qp
+5.9e6,40,qp
+6.2e6,40,qp
+6.2e6,-,qp
+26e6,31,qp
+28e6,31,qp
+150e3,50,avg
+300e3,50,avg
+300e3,-,avg
+530e3,34,avg
+1.8e6,34,avg
+1.8e6,-,avg
+5.9e6,33,avg
+6.2e6,33,avg
+6.2e6,-,avg
+26e6,24,avg
+28e6,24,avg

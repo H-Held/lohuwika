@@ -35,6 +35,7 @@
 //! assert_eq!(def.model.elements[0].params[0].1, RawValue::Expr("r".into()));
 //! ```
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::info::PartInfo;
@@ -352,6 +353,42 @@ pub struct ModelDef {
     pub branches: Vec<BranchDef>,
     /// The model has a `[model.state_machine]`.
     pub state_machine: bool,
+    /// `[model.noise]` of a noise source.
+    pub noise: Option<NoiseDef>,
+}
+
+/// Type of a noise source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoiseType {
+    /// White noise.
+    White,
+    /// 1/f noise.
+    Pink,
+    /// Random telegraph noise.
+    Burst,
+    /// Periodic ripple.
+    Ripple,
+    /// Double exponential pulses.
+    Esd,
+}
+
+/// `[model.noise]`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NoiseDef {
+    /// Type.
+    pub ty: NoiseType,
+    /// Voltage source, else a current source.
+    pub voltage: bool,
+    /// The two nodes.
+    pub nodes: Vec<String>,
+    /// Values with a unit and `count`, by key.
+    pub values: BTreeMap<String, RawValue>,
+    /// Start of the random series.
+    pub seed: Option<i64>,
+    /// Shape of a ripple, as written.
+    pub shape: Option<String>,
+    /// Position in the part file.
+    pub pos: Pos,
 }
 
 /// Waveform of a stimulus, values in SI units.
@@ -521,6 +558,8 @@ pub struct PartDef {
     /// Range in which the part works (LoHuWiKa#177): `[[limits]]`, then the limits of the
     /// pins, both in file order.
     pub limits: Vec<LimitDef>,
+    /// Built-in model with registers (LoHuWiKa#098), with `[registers]`.
+    pub registers: Option<RegistersDef>,
 }
 
 /// Quantity of a [`LimitDef`].
@@ -558,6 +597,17 @@ pub struct LimitDef {
     pub message: Option<String>,
     /// Position in the part file.
     pub pos: Pos,
+}
+
+/// `[registers]` with `model = "power_monitor_20bit"`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegistersDef {
+    /// Nodes of IN+ and IN-.
+    pub shunt: [String; 2],
+    /// Nodes of VBUS and GND.
+    pub bus: [String; 2],
+    /// Content of MANUFACTURER_ID and DEVICE_ID.
+    pub ids: [u16; 2],
 }
 
 /// `[ratings]`; `None`: no limit.
@@ -644,6 +694,7 @@ impl PartDef {
             power: power(&root),
             ratings: ratings(&root),
             limits: limits(&root),
+            registers: registers(&root),
         })
     }
 
@@ -652,6 +703,21 @@ impl PartDef {
     pub fn param(&self, name: &str) -> Option<&ParamDef> {
         self.params.iter().find(|p| p.name == name)
     }
+}
+
+fn registers(root: &Table) -> Option<RegistersDef> {
+    let t = root.get("registers")?.as_table()?;
+    let pair = |key: &str| -> Option<[String; 2]> {
+        let nodes = t.get(key)?.as_array()?.iter();
+        let nodes = nodes.map(|n| n.as_str().map(str::to_owned));
+        nodes.collect::<Option<Vec<_>>>()?.try_into().ok()
+    };
+    let id = |key: &str| u16::try_from(t.get(key)?.as_i64()?).ok();
+    Some(RegistersDef {
+        shunt: pair("shunt")?,
+        bus: pair("bus")?,
+        ids: [id("manufacturer_id")?, id("device_id")?],
+    })
 }
 
 fn ratings(root: &Table) -> Option<RatingsDef> {
@@ -866,6 +932,31 @@ fn model(t: &Table) -> Option<ModelDef> {
         outputs: tables(t, "outputs").map(output).collect(),
         branches: tables(t, "branches").map(branch).collect(),
         state_machine: t.contains("state_machine"),
+        noise: t.get("noise").and_then(Node::as_table).and_then(noise),
+    })
+}
+
+fn noise(t: &Table) -> Option<NoiseDef> {
+    let number = |e: &crate::toml::Entry| {
+        let value = RawValue::from_node(&e.value);
+        let text = ["type", "output", "nodes", "seed", "shape"].contains(&e.key.as_str());
+        (!text).then(|| (e.key.clone(), value))
+    };
+    Some(NoiseDef {
+        ty: match text(t, "type").as_str() {
+            "white" => NoiseType::White,
+            "pink" => NoiseType::Pink,
+            "burst" => NoiseType::Burst,
+            "ripple" => NoiseType::Ripple,
+            "esd" => NoiseType::Esd,
+            _ => return None,
+        },
+        voltage: text(t, "output") == "voltage",
+        nodes: words(t.get("nodes")),
+        values: t.entries.iter().filter_map(number).collect(),
+        seed: t.get("seed").and_then(Node::as_i64),
+        shape: word(t, "shape"),
+        pos: t.span.start,
     })
 }
 

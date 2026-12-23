@@ -209,7 +209,6 @@ struct Quick {
 
 impl Quick {
     /// `zero`: the column that holds 0 V.
-    /// `zero`: the column that holds 0 V.
     fn new(k: usize, w: &Watch<'_>, zero: usize) -> Self {
         let l = w.limit;
         let low = l.min.unwrap_or(f64::NEG_INFINITY);

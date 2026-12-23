@@ -138,11 +138,70 @@ pub enum Interference {
         /// Start of the first burst in s.
         delay: f64,
     },
+    /// Sine ripple, also rectified (LoHuWiKa#230).
+    Ripple {
+        /// Amplitude (V or A).
+        amplitude: f64,
+        /// Frequency of the sine in Hz.
+        frequency: f64,
+        /// Mean value of the sine, lowest value of a rectified one.
+        offset: f64,
+        /// Phase at time 0 in rad.
+        phase: f64,
+        /// Shape.
+        shape: RippleShape,
+    },
+    /// Double exponential pulses (LoHuWiKa#230).
+    Pulses {
+        /// Peak value (V or A).
+        peak: f64,
+        /// Rise time from 10 % to 90 % in s, for a tail much longer than it.
+        rise: f64,
+        /// Time constant of the tail in s.
+        decay: f64,
+        /// Start of the first pulse in s.
+        delay: f64,
+        /// Time between two pulses in s.
+        interval: f64,
+        /// Number of pulses, a whole number.
+        count: f64,
+    },
 }
+
+/// Shape of [`Interference::Ripple`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RippleShape {
+    /// Sine.
+    Sine,
+    /// Amount of the sine.
+    FullWave,
+    /// Positive half waves of the sine.
+    HalfWave,
+}
+
+/// `ln(9)`: 10 % to 90 % rise time of an exponential in time constants.
+const RISE_TAUS: f64 = 2.197_224_577_336_219_6;
+
+/// Time constants after which the tail of a pulse counts as 0.
+const TAIL_TAUS: f64 = 40.0;
 
 /// Tolerance for "an edge just reached is not hit again" (as [`super::Waveform::next_event`]).
 fn after(t: f64) -> f64 {
     t + 1e-13 * 1.0_f64.max(t.abs())
+}
+
+/// Number of the last pulse that has started at `t` (tolerance of [`after`]), from 0.
+fn active_pulse(delay: f64, interval: f64, count: f64, t: f64) -> Option<f64> {
+    let a = after(t);
+    if a < delay {
+        return None;
+    }
+    let mut k = ((a - delay) / interval).floor();
+    // The quotient may be rounded to the pulse before: its start is what counts.
+    if delay + (k + 1.0) * interval <= a {
+        k += 1.0;
+    }
+    Some(k.min(count - 1.0))
 }
 
 /// Double exponential normalised to a peak of 1.
@@ -184,7 +243,8 @@ impl Interference {
         }
     }
 
-    /// Name of the source function (`mains`, `eft`, `surge`, `esd`, `rfam`, `wifi`).
+    /// Name of the source function (`mains`, `eft`, `surge`, `esd`, `rfam`, `wifi`,
+    /// `ripple`, `pulses`).
     #[must_use]
     pub fn name(&self) -> &'static str {
         match self {
@@ -194,6 +254,8 @@ impl Interference {
             Self::Esd { .. } => "esd",
             Self::RfAm { .. } => "rfam",
             Self::Wifi { .. } => "wifi",
+            Self::Ripple { .. } => "ripple",
+            Self::Pulses { .. } => "pulses",
         }
     }
 
@@ -306,6 +368,40 @@ impl Interference {
                     0.0
                 }
             }
+            Self::Ripple {
+                amplitude,
+                frequency,
+                offset,
+                phase,
+                shape,
+            } => {
+                let sine = lohuwika_math::sin(TAU * (frequency * t) + phase);
+                let part = match shape {
+                    RippleShape::Sine => sine,
+                    RippleShape::FullWave => sine.abs(),
+                    RippleShape::HalfWave => sine.max(0.0),
+                };
+                offset + amplitude * part
+            }
+            Self::Pulses {
+                peak,
+                rise,
+                decay,
+                delay,
+                interval,
+                count,
+            } => {
+                let Some(active) = active_pulse(*delay, *interval, *count, t) else {
+                    return 0.0;
+                };
+                // The tails of earlier pulses count too.
+                let tails = (TAIL_TAUS * decay / interval).ceil();
+                let first = (active - tails).max(0.0) as u64;
+                (first..=active as u64)
+                    .map(|k| t - (delay + k as f64 * interval))
+                    .map(|tau| peak * double_exp(tau, rise / RISE_TAUS, *decay))
+                    .sum()
+            }
         }
     }
 
@@ -387,6 +483,33 @@ impl Interference {
                 }
                 start + period
             }
+            Self::Ripple {
+                shape: RippleShape::Sine,
+                ..
+            } => f64::INFINITY,
+            // The bends of a rectified sine.
+            Self::Ripple {
+                frequency, phase, ..
+            } => {
+                let shift = phase / std::f64::consts::PI;
+                let k = (2.0 * frequency * a + shift).floor();
+                let zero = |k: f64| (k - shift) / (2.0 * frequency);
+                if zero(k + 1.0) > a {
+                    zero(k + 1.0)
+                } else {
+                    zero(k + 2.0)
+                }
+            }
+            Self::Pulses {
+                delay,
+                interval,
+                count,
+                ..
+            } => match active_pulse(*delay, *interval, *count, t) {
+                None => *delay,
+                Some(k) if k + 1.0 < *count => delay + (k + 1.0) * interval,
+                Some(_) => f64::INFINITY,
+            },
         }
     }
 
@@ -398,6 +521,8 @@ impl Interference {
             Self::Surge { .. } => 1.2e-6,
             Self::Esd { .. } => 0.8e-9,
             Self::RfAm { freq, .. } => 0.25 / freq,
+            Self::Ripple { frequency, .. } => 0.25 / frequency,
+            Self::Pulses { rise, .. } => *rise,
             Self::Mains { .. } | Self::Wifi { .. } => f64::INFINITY,
         }
     }
@@ -434,6 +559,21 @@ impl Interference {
             },
             Self::Surge { delay, .. } => pulse_window(t - delay, fine, 5e-6, 200e-6, 2e-6),
             Self::Esd { delay, .. } => pulse_window(t - delay, fine, 5e-9, 300e-9, 2e-9),
+            Self::Ripple { .. } => fine,
+            Self::Pulses {
+                rise,
+                decay,
+                delay,
+                interval,
+                count,
+                ..
+            } => match active_pulse(*delay, *interval, *count, t) {
+                Some(k) => {
+                    let tau = t - (delay + k * interval);
+                    pulse_window(tau, fine, 5.0 * rise, 8.0 * decay, decay / 20.0)
+                }
+                None => f64::INFINITY,
+            },
         }
     }
 
@@ -524,6 +664,36 @@ impl Interference {
                     && (*duty >= 1.0 || *duty <= 0.0 || burst + rise <= burst / duty)
                     && delay.is_finite()
                     && *delay >= 0.0
+            }
+            Self::Ripple {
+                amplitude,
+                frequency,
+                offset,
+                phase,
+                ..
+            } => {
+                [amplitude, frequency, offset, phase]
+                    .iter()
+                    .all(|v| v.is_finite())
+                    && *frequency > 0.0
+            }
+            Self::Pulses {
+                peak,
+                rise,
+                decay,
+                delay,
+                interval,
+                count,
+            } => {
+                [peak, rise, decay, delay, interval, count]
+                    .iter()
+                    .all(|v| v.is_finite())
+                    && *rise > 0.0
+                    && *decay > *rise
+                    && *delay >= 0.0
+                    && *interval >= *decay
+                    && *count >= 1.0
+                    && *count == count.floor()
             }
         };
         if ok {

@@ -2,20 +2,22 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! `lohuwika run --record none` (LoHuWiKa#196): measurements while the run goes, no waveform;
 //! `--record checks` and `--window` (LoHuWiKa#195): only a part of it.
+//! `--record on-fail` and `pre-post` (LoHuWiKa#197): only of runs with a failed check.
 //! Each row is measured and dropped, so the memory does not grow with the simulated time.
 //! Values are the bits of a normal run (`docs/api/measurements.md`, "Pass/fail mode").
 
+use std::collections::VecDeque;
 use std::io::Write;
 use std::time::Instant;
 
 use lohuwika_core::sim::circuit::{RowSink, Streamed, Table};
 use lohuwika_spice::import::Simulation;
-use lohuwika_spice::measure::{Outcome, Stream};
+use lohuwika_spice::measure::{Outcome, Stream, Watch};
 
 use crate::ratings_cmd::{Check, Found, Ratings};
 use crate::{
-    csv, measure_cmd, print_warnings, report, save_columns, simulation_failed, timing, FastMode,
-    RunOutcome,
+    csv, measure_cmd, print_warnings, report, save_columns, simulation_failed, steady_cmd, timing,
+    FastMode, RunOutcome,
 };
 
 /// Value of `--record`: what `run` keeps of the waveform.
@@ -28,16 +30,32 @@ pub(crate) enum Record {
     None,
     /// Time and the signals of the `.meas` lines (LoHuWiKa#195).
     Checks,
+    /// Of many runs only those with a failed check (LoHuWiKa#197).
+    OnFail,
+    /// Of these only so many rows before and after the row where the check fails.
+    PrePost(usize, usize),
 }
 
+/// Text of E1076.
+pub(crate) const NO_ROWS: &str = "pre-post needs x + y > 0";
+
 impl Record {
-    /// `all`, `none` or `checks`.
+    /// Whether only runs with a failed check keep rows.
+    pub(crate) const fn failed_only(self) -> bool {
+        matches!(self, Self::OnFail | Self::PrePost(..))
+    }
+
+    /// `all`, `none`, `checks`, `on-fail` or `pre-post=<x>,<y>`.
     pub(crate) fn parse(text: &str) -> Option<Self> {
         match text {
             "all" => Some(Self::All),
             "none" => Some(Self::None),
             "checks" => Some(Self::Checks),
-            _ => None,
+            "on-fail" => Some(Self::OnFail),
+            _ => {
+                let (x, y) = text.strip_prefix("pre-post=")?.split_once(',')?;
+                Some(Self::PrePost(x.parse().ok()?, y.parse().ok()?))
+            }
         }
     }
 }
@@ -56,6 +74,8 @@ pub(crate) const NO_FILE: &str = "--record none writes no file";
 pub(crate) const BAD_WINDOW: (&str, &str) =
     ("E1072", "--window needs t1 < t2 inside the .tran time");
 pub(crate) const NO_MEAS: (&str, &str) = ("E1071", "--record checks needs a .meas");
+/// `--record on-fail` or `pre-post` without a `.check`.
+const NO_CHECK: (&str, &str) = ("E1075", "--record on-fail needs a .check");
 
 /// `--window <t1>,<t2>`: two times in seconds, `0 <= t1 < t2`.
 pub(crate) fn window(text: Option<&String>) -> Option<(f64, f64)> {
@@ -78,6 +98,9 @@ impl Choice {
     pub(crate) fn fits(self, simulation: &Simulation) -> Result<(), (&'static str, &'static str)> {
         if self.record == Record::Checks && simulation.measures.is_empty() {
             return Err(NO_MEAS);
+        }
+        if self.record.failed_only() && simulation.measures.iter().all(|m| m.check.is_none()) {
+            return Err(NO_CHECK);
         }
         match self.window {
             Some((_, end)) if !simulation.transient || end > simulation.settings.stop => {
@@ -174,14 +197,113 @@ pub(crate) fn streams(simulation: &Simulation, err: &mut dyn Write) -> bool {
     false
 }
 
+/// With `--record on-fail` a run keeps so many bytes of rows until its end. A longer run with a
+/// failed check runs again; its rows above this go to the temporary file.
+pub(crate) const SHORT: u64 = 4 << 20;
+
+/// The rows `x` before and `y` after the first row at which a check fails (LoHuWiKa#197).
+pub(crate) struct Around {
+    watch: Watch,
+    before: usize,
+    after: usize,
+    /// Rows still to come after the failure; `None`: no check failed yet.
+    left: Option<usize>,
+    columns: Vec<usize>,
+    /// The last rows, only `columns`.
+    rows: VecDeque<Vec<f64>>,
+}
+
+impl Around {
+    pub(crate) fn new(simulation: &Simulation, kept: &Kept, before: usize, after: usize) -> Self {
+        let nodes = simulation.circuit.node_names().len();
+        Self {
+            watch: Watch::new(&simulation.measures, nodes),
+            before,
+            after,
+            left: None,
+            columns: kept.columns.clone(),
+            rows: VecDeque::new(),
+        }
+    }
+
+    pub(crate) fn row(&mut self, row: &[f64]) {
+        match &mut self.left {
+            Some(0) => return,
+            Some(left) => *left -= 1,
+            None => {
+                if self.watch.fails(row) {
+                    self.left = Some(self.after);
+                }
+                // The row of the failure comes to those before it.
+                if self.rows.len() > self.before {
+                    self.rows.pop_front();
+                }
+            }
+        }
+        self.rows
+            .push_back(self.columns.iter().map(|&k| row[k]).collect());
+    }
+
+    fn restart(&mut self) {
+        self.watch.restart();
+        self.left = None;
+        self.rows.clear();
+    }
+
+    /// The rows of a run with a failed check. No failure on the way: it is known only after the
+    /// last row, which then is the row of the failure.
+    pub(crate) fn table(self) -> Table {
+        let mut t = Table::default();
+        t.keep_columns(Some(self.columns));
+        self.rows.iter().for_each(|r| t.push_kept(r));
+        t
+    }
+}
+
+/// Rows a run keeps.
+enum Rows {
+    All(Table),
+    /// `--record on-fail`: a run that is short so far.
+    Short(Table),
+    /// Its rows were dropped.
+    Long,
+    Around(Around),
+}
+
+impl Rows {
+    fn new(simulation: &Simulation, kept: &Kept, record: Record) -> Self {
+        let table = |max| Table::keeping(kept.columns.clone(), max);
+        match record {
+            Record::OnFail => Self::Short(table(None)),
+            Record::PrePost(x, y) => Self::Around(Around::new(simulation, kept, x, y)),
+            _ => Self::All(table(simulation.settings.max_ram)),
+        }
+    }
+
+    fn row(&mut self, row: &[f64]) {
+        match self {
+            Self::All(t) => t.push_row(row),
+            Self::Short(t) => {
+                t.push_row(row);
+                if (t.len() * t.columns() * 8) as u64 > SHORT {
+                    *self = Self::Long;
+                }
+            }
+            Self::Long => {}
+            Self::Around(a) => a.row(row),
+        }
+    }
+}
+
 /// Evaluators of the measurements and the ratings plus the row count, and the chosen part of
 /// the waveform.
 struct Sink<'a> {
     stream: Stream,
     ratings: Option<Check<'a>>,
     rows: usize,
-    kept: Option<(&'a Kept, Table)>,
-    max_ram: Option<u64>,
+    kept: Option<(&'a Kept, Rows)>,
+    /// Rows at the start of the run.
+    fresh: &'a dyn Fn(&'a Kept) -> Rows,
     /// Early size of the rows to keep, asked once.
     early: Option<Early<'a>>,
 }
@@ -204,9 +326,9 @@ impl RowSink for Sink<'_> {
         if let Some(r) = &mut self.ratings {
             r.row(row);
         }
-        if let Some((kept, table)) = &mut self.kept {
+        if let Some((kept, rows)) = &mut self.kept {
             if kept.window.map_or(true, |(a, b)| (a..=b).contains(&row[0])) {
-                table.push_row(row);
+                rows.row(row);
             }
             if let Some(e) = self.early.take_if(|e| row[0] >= e.at) {
                 let bytes = (self.rows * kept.columns.len() * 8) as f64;
@@ -221,8 +343,11 @@ impl RowSink for Sink<'_> {
         if let Some(r) = &mut self.ratings {
             r.restart();
         }
-        if let Some((kept, table)) = &mut self.kept {
-            *table = Table::keeping(kept.columns.clone(), self.max_ram);
+        if let Some((kept, rows)) = &mut self.kept {
+            match rows {
+                Rows::Around(a) => a.restart(),
+                _ => *rows = (self.fresh)(kept),
+            }
         }
     }
 }
@@ -237,6 +362,8 @@ pub(crate) struct Measured {
     pub rows: usize,
     /// The chosen part of the waveform.
     pub table: Option<Table>,
+    /// A check failed, but the run was too long to keep its rows: it has to run again.
+    pub repeat: bool,
 }
 
 impl Measured {
@@ -261,25 +388,27 @@ pub(crate) enum Failed {
 }
 
 /// Run `simulation` with every row going to the measurements and the ratings; `warning` gets the
-/// engine warnings (also of a failed run). `kept`: rows and columns to keep, `expect`: gets their
+/// engine warnings (also of a failed run). `kept`: rows and columns to keep, `record`: of which
+/// runs, `expect`: gets their
 /// expected size early.
 pub(crate) fn run(
     simulation: &Simulation,
     ratings: Ratings,
     kept: Option<&Kept>,
+    record: Record,
     expect: Option<Expect<'_>>,
     warning: &mut String,
 ) -> Result<Measured, Failed> {
     let nodes = simulation.circuit.node_names().len();
     let stream = Stream::new(&simulation.measures, nodes)
         .map_err(|d| Failed::Refused(report::diagnostic(&d), d.format()))?;
-    let max_ram = simulation.settings.max_ram;
+    let fresh = |k: &Kept| Rows::new(simulation, k, record);
     let mut sink = Sink {
         stream,
         ratings: ratings.check(simulation),
         rows: 0,
-        kept: kept.map(|k| (k, Table::keeping(k.columns.clone(), max_ram))),
-        max_ram,
+        kept: kept.map(|k| (k, fresh(k))),
+        fresh: &fresh,
         early: expect.map(|tell| {
             let stop = simulation.settings.stop;
             let window = kept.and_then(|k| k.window);
@@ -298,14 +427,27 @@ pub(crate) fn run(
         Ok(r) => r,
         Err(e) => return Err(Failed::Run(e, violations)),
     };
-    let table = sink.kept.map(|(_, t)| t);
+    let outcomes = sink.stream.finish();
+    let failed = !crate::step_cmd::passed(&outcomes);
+    let mut repeat = false;
+    let table = match sink.kept.map(|(_, rows)| rows) {
+        Some(Rows::All(t)) => Some(t),
+        Some(Rows::Short(t)) if failed => Some(t),
+        Some(Rows::Around(a)) if failed => Some(a.table()),
+        Some(Rows::Long) => {
+            repeat = failed;
+            None
+        }
+        _ => None,
+    };
     if let Some(Err(e)) = table.as_ref().map(Table::room) {
         return Err(Failed::Run(e, violations));
     }
     Ok(Measured {
         table,
+        repeat,
         ran,
-        outcomes: sink.stream.finish(),
+        outcomes,
         violations,
         rows: sink.rows,
     })
@@ -328,7 +470,7 @@ pub(crate) fn simulate(
     }
     let begin = Instant::now();
     let mut warning = String::new();
-    let measured = run(simulation, ratings, None, None, &mut warning);
+    let measured = run(simulation, ratings, None, Record::None, None, &mut warning);
     print_warnings(err, "", &warning);
     let m = match measured {
         Ok(m) => m,
@@ -343,6 +485,11 @@ pub(crate) fn simulate(
     };
     mode.ran(m.ran.fast, m.ran.fallback, err);
     m.time(begin, timing);
+    steady_cmd::print(
+        m.ran.result.pattern.as_deref(),
+        simulation.settings.pattern.as_ref(),
+        err,
+    );
     if !simulation.power.is_empty() {
         let _ = writeln!(
             err,

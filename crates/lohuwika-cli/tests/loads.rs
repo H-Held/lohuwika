@@ -288,11 +288,8 @@ fn lib011_c18_shipped_loads() {
         assert!(r.out.contains(&format!("PASS {pass}\n")), "{}", r.out);
     }
     for skip in r.out.lines().filter(|l| l.starts_with("SKIP ")) {
-        let known = [
-            "state machine needs LoHuWiKa#229",
-            "'noise_source' needs LoHuWiKa#230",
-        ];
-        assert!(known.iter().any(|k| skip.ends_with(k)), "{skip}");
+        // TC-230-1: noise sources are no longer skipped (LoHuWiKa#230).
+        assert!(skip.ends_with("state machine needs LoHuWiKa#229"), "{skip}");
     }
 }
 

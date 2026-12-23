@@ -8,14 +8,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use lohuwika_core::noise::{Noise, Shape};
 use lohuwika_core::sim::circuit::Limits;
 use lohuwika_libformat::expr::{parse_expression, UseKind};
 use lohuwika_libformat::part::def::{
-    BranchDef, BranchMode, BranchQuantity, ElementDef, ElementKind, LimitDef, LimitValue,
-    ModelKind, NodeList, OutputDef, OutputSource, PartDef, RawValue,
+    BranchDef, BranchMode, BranchQuantity, ElementDef, ElementKind, LimitDef, LimitValue, NodeList,
+    NoiseDef, NoiseType, OutputDef, OutputSource, PartDef, RawValue,
 };
 
-use super::expr::{self, Current, Scope};
+use super::expr::{self, bin, voltage, Current, Scope};
 use super::instance::{is_part, settings, Given};
 use super::library::{PartError, PartLibrary, Place};
 use super::power::PowerPlan;
@@ -49,6 +50,8 @@ pub(crate) enum ItemKind {
         expr: ExprPtr,
         r_out: f64,
     },
+    /// Noise source; its series is made for the length of the run.
+    Noise { voltage: bool, noise: Noise },
     /// Switch that is closed while the expression is not 0.
     Switch { expr: ExprPtr, ron: f64, roff: f64 },
     /// Signal on its own net against ground. `state`: limits of the low-pass state, only with `tau`.
@@ -114,6 +117,18 @@ pub(crate) struct LimitPlan {
     pub place: Place,
 }
 
+/// `[registers]` of one instance (LoHuWiKa#098).
+#[derive(Debug, Clone)]
+pub(crate) struct RegisterPlan {
+    /// Flattened instance name.
+    pub name: String,
+    /// Nets of IN+ and IN-, and of VBUS and GND.
+    pub shunt: [String; 2],
+    pub bus: [String; 2],
+    pub ids: [u16; 2],
+    pub place: Place,
+}
+
 /// Everything the instances add to a circuit.
 #[derive(Debug, Default)]
 pub(crate) struct Plan {
@@ -126,6 +141,7 @@ pub(crate) struct Plan {
     /// Instances with `[ratings]`.
     pub ratings: Vec<RatingPlan>,
     pub limits: Vec<LimitPlan>,
+    pub registers: Vec<RegisterPlan>,
     pub warnings: Vec<PartError>,
 }
 
@@ -380,6 +396,22 @@ impl<'a> Expander<'a> {
         for b in model.branches.iter().filter(|b| on(&b.feature)) {
             self.branch(call, b, &scope);
         }
+        if let Some(n) = &model.noise {
+            self.noise(call, n, &scope);
+        }
+        if let Some(r) = &def.registers {
+            let nets = |pair: &[String; 2]| {
+                pair.each_ref()
+                    .map(|n| scope.nodes.get(n).cloned().unwrap_or_else(|| n.clone()))
+            };
+            self.plan.registers.push(RegisterPlan {
+                name: path.to_owned(),
+                shunt: nets(&r.shunt),
+                bus: nets(&r.bus),
+                ids: r.ids,
+                place: call.place.clone(),
+            });
+        }
         for l in &def.limits {
             self.limit(call, l, &scope);
         }
@@ -419,12 +451,7 @@ impl<'a> Expander<'a> {
             return self.error("E0211", &place, format!("v_min of {what} must be positive"));
         }
         let [from, to] = nets.as_slice() else { return };
-        let kind = ExprKind::Voltage {
-            name: from.clone(),
-            name2: Some(to.clone()),
-        };
-        let volts = node(kind, Vec::new());
-        let bin = |op, a, b| node(ExprKind::Binary(op), vec![a, b]);
+        let volts = voltage(from, Some(to));
         let amps = match &b.quantity {
             BranchQuantity::Current => expr,
             BranchQuantity::Resistance => {
@@ -459,14 +486,11 @@ impl<'a> Expander<'a> {
             meter: None,
             place: place.clone(),
         });
-        let meter = match scope.currents.get(&b.name) {
-            Some(Current::Meter(m)) if !call.def.pins.contains(&b.name) => Some(m.clone()),
-            _ => None,
-        };
+        let meter = scope.own_meter(call.def, &b.name);
         self.plan.items.push(Item {
             name,
             nets,
-            pins: b.nodes.iter().map(|n| scope.pins.get(n).copied()).collect(),
+            pins: scope.pins_of(&b.nodes),
             kind: ItemKind::Source {
                 voltage: false,
                 expr: amps,
@@ -522,11 +546,7 @@ impl<'a> Expander<'a> {
         let value = match &l.value {
             LimitValue::Expr(text) => self.expression(text, scope, &what, &place),
             LimitValue::Voltage(pin, reference) => {
-                let kind = ExprKind::Voltage {
-                    name: net(pin),
-                    name2: reference.as_deref().map(net),
-                };
-                Some(node(kind, Vec::new()))
+                Some(voltage(&net(pin), reference.as_deref().map(net).as_deref()))
             }
             LimitValue::Current(pin) => scope.currents.get(pin).and_then(|c| match c {
                 Current::Meter(m) => {
@@ -742,11 +762,8 @@ impl<'a> Expander<'a> {
         if nets.len() != nodes.len() {
             return;
         }
-        let pins: Vec<Option<usize>> = nodes.iter().map(|n| scope.pins.get(n).copied()).collect();
-        let meter = match scope.currents.get(&e.name) {
-            Some(Current::Meter(m)) if !call.def.pins.contains(&e.name) => Some(m.clone()),
-            _ => None,
-        };
+        let pins = scope.pins_of(nodes);
+        let meter = scope.own_meter(call.def, &e.name);
         if !on {
             if let (true, [a, b]) = (e.short, nets.as_slice()) {
                 match meter {
@@ -848,12 +865,103 @@ impl<'a> Expander<'a> {
             def,
             path: name.to_owned(),
             nets,
-            pins: nodes.iter().map(|n| scope.pins.get(n).copied()).collect(),
+            pins: scope.pins_of(&nodes),
             given,
             switches: features.to_vec(),
             place,
         };
         self.expand(&inner, depth + 1);
+    }
+
+    /// Source of a noise part (LoHuWiKa#230).
+    fn noise(&mut self, call: &Call<'_>, n: &NoiseDef, scope: &Scope) {
+        let place = at(call.def, n.pos);
+        let seed = match (n.ty, n.seed) {
+            (NoiseType::Ripple | NoiseType::Esd, _) => 0,
+            (_, Some(seed)) => seed as u64,
+            (_, None) => {
+                let text = format!("noise source '{}': seed required", call.path);
+                return self.error("E0232", &place, text);
+            }
+        };
+        let nets = self.nets(&n.nodes, scope, "[model.noise]", &place);
+        let mut values = BTreeMap::new();
+        for (key, raw) in &n.values {
+            let what = format!("{key} in [model.noise]");
+            let Some(v) = self.number(raw, scope, &what, &place) else {
+                return;
+            };
+            values.insert(key.as_str(), v);
+        }
+        let or = |key: &str, default: f64| values.get(key).copied().unwrap_or(default);
+        // The format check makes sure that the required keys are there.
+        let value = |key: &str| or(key, 0.0);
+        let noise = match n.ty {
+            NoiseType::White => Noise::White {
+                density: value("density"),
+                bandwidth: value("bandwidth"),
+                seed,
+            },
+            NoiseType::Pink => Noise::Pink {
+                density: value("density"),
+                f_min: value("f_min"),
+                f_max: value("f_max"),
+                seed,
+            },
+            NoiseType::Burst => {
+                let duration = value("duration");
+                Noise::Burst {
+                    amplitude: value("amplitude"),
+                    rate: value("rate"),
+                    duration,
+                    rise: or("rise_time", (0.01 * duration).min(1e-6)),
+                    seed,
+                }
+            }
+            NoiseType::Ripple => Noise::Ripple {
+                amplitude: value("amplitude"),
+                frequency: value("frequency"),
+                offset: value("offset"),
+                phase: value("phase"),
+                shape: match n.shape.as_deref() {
+                    Some("triangle") => Shape::Triangle,
+                    Some("sawtooth") => Shape::Sawtooth,
+                    Some("full_wave") => Shape::FullWave,
+                    Some("half_wave") => Shape::HalfWave,
+                    _ => Shape::Sine,
+                },
+            },
+            NoiseType::Esd => {
+                let (decay, count) = (value("decay_time"), or("count", 1.0));
+                if count > 1.0 && !values.contains_key("interval") {
+                    let text = format!("{}: count above 1 needs interval", call.path);
+                    return self.error("E0211", &place, text);
+                }
+                Noise::Esd {
+                    peak: value("peak"),
+                    rise: value("rise_time"),
+                    decay,
+                    delay: value("delay"),
+                    // Without a second pulse the interval has no effect.
+                    interval: or("interval", decay),
+                    count,
+                }
+            }
+        };
+        if nets.len() != 2 {
+            return;
+        }
+        self.plan.items.push(Item {
+            name: format!("{}.noise", call.path),
+            nets,
+            pins: scope.pins_of(&n.nodes),
+            kind: ItemKind::Noise {
+                voltage: n.voltage,
+                noise,
+            },
+            meter: None,
+            place,
+        });
     }
 
     fn output(&mut self, call: &Call<'_>, o: &OutputDef, scope: &Scope) {
@@ -889,14 +997,11 @@ impl<'a> Expander<'a> {
         if nets.len() != 2 {
             return;
         }
-        let meter = match scope.currents.get(&o.name) {
-            Some(Current::Meter(m)) if !call.def.pins.contains(&o.name) => Some(m.clone()),
-            _ => None,
-        };
+        let meter = scope.own_meter(call.def, &o.name);
         self.plan.items.push(Item {
             name: format!("{}.{}", call.path, o.name.to_ascii_lowercase()),
             nets,
-            pins: o.nodes.iter().map(|n| scope.pins.get(n).copied()).collect(),
+            pins: scope.pins_of(&o.nodes),
             kind,
             meter,
             place,
@@ -909,9 +1014,6 @@ pub(crate) const CURVE_RANGE: &str = "curve ";
 
 /// What of the part the engine does not simulate yet, and the ticket that adds it.
 pub(crate) fn not_simulated(def: &PartDef) -> Option<(&'static str, &'static str)> {
-    if def.model.kind == ModelKind::NoiseSource {
-        return Some(("model kind 'noise_source'", "LoHuWiKa#230"));
-    }
     def.model
         .state_machine
         .then_some(("state machine", "LoHuWiKa#229"))
