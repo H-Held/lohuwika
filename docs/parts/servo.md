@@ -29,6 +29,7 @@ X1 vcc 0 sig generic_servo_hobby
 - **Undervoltage:** below `v_min_operate` (4 V) the gears hold the shaft and pulses are not read. The servo starts again
   at 0.1 V more, after `t_restart` (10 ms) at the earliest. A supply that is too weak makes it restart again and again.
 - `pulse_min` must be below `pulse_max`, and `pulse_valid_min` below `pulse_valid_max`, else the run stops with E1472.
+  The same for an `angle_start` above `angle_range` (LoHuWiKa#310); both may be equal.
 
 ## Columns
 

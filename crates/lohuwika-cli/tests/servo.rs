@@ -370,6 +370,44 @@ fn limits_of_the_pulses_in_the_wrong_order() {
     }
 }
 
+/// LoHuWiKa#310 C1.
+#[test]
+fn ctl310_c01_start_above_the_range() {
+    for set in [
+        "angle_start=300",
+        "angle_start=180.001",
+        "angle_range=90 angle_start=91",
+    ] {
+        let r = run(&servo(
+            set,
+            "5",
+            "pulse(0 3.3 0 1n 1n 1.5m 20m)",
+            ".tran 100u 60m",
+        ));
+        assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
+        assert!(r.err.contains(&format!("library/parts/{SERVO}:")));
+        let text = "error[E1472]: generic_servo_hobby: limit 'angle_start_inside_angle_range': \
+                    min must not be above max\n";
+        assert!(r.err.ends_with(text), "{}", r.err);
+        assert_eq!(r.err.lines().count(), 1, "{}", r.err);
+    }
+}
+
+/// LoHuWiKa#310 C2: the end of the range is a valid start, and no notice comes.
+#[test]
+fn ctl310_c02_start_at_the_end_of_the_range() {
+    for (set, start) in [
+        ("angle_start=180 angle_range=180", 180.0),
+        ("angle_start=300 angle_range=300", 300.0),
+        ("angle_start=0", 0.0),
+    ] {
+        let r = run(&servo(set, "5", "0", ".tran 1m 10m"));
+        assert_eq!((r.code, r.err.as_str()), (0, ""));
+        let t = table(&servo(set, "5", "0", ".tran 1m 10m"));
+        assert_eq!((at(&t, "angle", 0.0), last(&t, "angle")), (start, start));
+    }
+}
+
 /// One run per limit: 42 runs.
 mod speed_medium {
     use super::*;
