@@ -1,0 +1,5 @@
+* LoHuWiKa test circuit without a periodic solution: every pulse adds 5 nC to the capacitor
+I1 0 out pulse(0 1m 0 10n 10n 4.99u 10u)
+C1 out 0 1u
+.tran 0.1u 1m
+.end

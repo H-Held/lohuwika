@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika run --shoot <period>` starts a run in the periodic steady state, without a simulation of the
+  start-up; options `--shoot-iter`, `--shoot-tol`. The first line of the CSV is then a comment, which `emi` and
+  `layout loops --sim` skip. New errors E0360, E0362, E0363, E0365, E0366, E0367. New in the crates:
+  `Circuit::shoot`, `ShootSettings`, `ShootResult`, `Settings::shoot`, `SimResult::shoot`
+  ([docs/api/shooting.md](docs/api/shooting.md), LoHuWiKa#030). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:

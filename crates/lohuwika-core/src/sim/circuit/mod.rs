@@ -70,6 +70,7 @@ pub use settings::{
 };
 pub use stepwise::{Snapshot, Transient};
 pub use table::{RowSink, Step, Streamed, Table};
+pub use transient::shooting::{ShootResult, ShootSettings};
 pub use waveform::{WavePoint, Waveform};
 
 /// Largest control count that gets an exact dual-number gradient; larger expressions keep
@@ -171,6 +172,8 @@ pub struct SimResult {
     pub notices: Vec<String>,
     /// Recurring pattern, when [`Settings::pattern`] asked for it (LoHuWiKa#018).
     pub pattern: Option<Box<PatternReport>>,
+    /// Periodic solution the run started in, with [`Settings::shoot`] (LoHuWiKa#030).
+    pub shoot: Option<Box<ShootResult>>,
     /// True when [`Settings::operating_point`] found a DC solution.
     pub operating_point: bool,
     /// CPU cores the run used (LoHuWiKa#008), at least 1 after a run.
@@ -1589,7 +1592,7 @@ impl Circuit {
     /// # Errors
     /// As [`Circuit::run`].
     pub fn run_with_warning(&self, settings: &Settings, warning: &mut String) -> Result<SimResult> {
-        if settings.compiled || settings.pattern.is_some() {
+        if settings.compiled || settings.pattern.is_some() || settings.shoot.is_some() {
             return Ok(table::run(self, settings, warning, None, None)?.into_samples());
         }
         transient::run(self, settings, warning)
@@ -1648,7 +1651,7 @@ impl Circuit {
         warning: &mut String,
         sink: &mut dyn FnMut(&[f64]),
     ) -> Result<SimResult> {
-        if settings.compiled {
+        if settings.compiled || settings.shoot.is_some() {
             let table = table::run(self, settings, warning, None, None)?;
             table.rows().for_each(|r| sink(&r));
             return Ok(table.result);
@@ -1790,6 +1793,37 @@ impl Circuit {
         watcher: &mut dyn RowSink,
     ) -> Result<Table> {
         table::run(self, settings, warning, keep, Some(watcher))
+    }
+
+    /// Periodic steady state by shooting (LoHuWiKa#030): the state that repeats after
+    /// `shoot.period`, without a simulation of the start-up. Newton starts from the start of
+    /// the run of `settings`. To simulate from there use [`Settings::shoot`].
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::{Circuit, Settings, ShootSettings, Waveform};
+    /// // RC low-pass, tau = 1 ms, at a square wave of 100 us: the start-up takes 100 periods.
+    /// let mut c = Circuit::new();
+    /// let square = Waveform {
+    ///     pulse: true, high: 1.0, rise: 1e-7, fall: 1e-7, on: 49.9e-6, period: 1e-4,
+    ///     ..Waveform::default()
+    /// };
+    /// c.voltage("in", "0", square, "").unwrap();
+    /// c.resistor("in", "out", 1e3).unwrap();
+    /// c.capacitor("out", "0", 1e-6).unwrap();
+    /// let s = Settings { stop: 1e-3, max_step: 1e-6, ..Settings::default() };
+    /// let found = c.shoot(&s, &ShootSettings::new(1e-4)).unwrap();
+    /// assert_eq!(found.states, ["v(out)"]);
+    /// assert!((found.x0[0] - 0.4875).abs() < 1e-3);
+    /// // The transition of one period is exp(-T / tau).
+    /// assert!((found.phi[0][0] - (-0.1_f64).exp()).abs() < 1e-4);
+    /// ```
+    ///
+    /// # Errors
+    /// `E0360` no convergence, `E0362` period not above 0, `E0363` no or no single periodic
+    /// solution, `E0365` a part with a memory that is no state, `E0366` a source does not
+    /// repeat, `E0367` period after `stop` (`docs/api/shooting.md`); else as [`Circuit::run`].
+    pub fn shoot(&self, settings: &Settings, shoot: &ShootSettings) -> Result<ShootResult> {
+        transient::shooting::shoot(self, settings, shoot)
     }
 
     /// DC operating point with the same code and values as the start of [`Circuit::run`]

@@ -64,6 +64,7 @@ warning: .meas rise: targ not reached, run ended at t=0.00701 s
   own edges: up to 0.6 % were seen on converter outputs with the default tolerance. The node of
   the gate or the switch gave the period exactly.
 - `auto` starts to compare after its choice, so it needs a few cycles more than a named signal.
+- To start in the steady state instead of waiting for it: [shooting.md](shooting.md).
 - Not with `.step`, `--mc`, `--wc`, `--cosim`, `--power` and `--reuse`. `--cache` is off.
 
 ## Codes

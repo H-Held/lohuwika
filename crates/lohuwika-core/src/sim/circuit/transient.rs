@@ -7,6 +7,8 @@
 //! The arithmetic follows the C++ `Circuit::run` expression by expression; only the
 //! structure (one `Engine` object instead of captured lambdas) is new.
 
+pub(super) mod shooting;
+
 use super::delay::Past;
 use super::describe::format_g;
 use super::device::{

@@ -86,6 +86,8 @@ pub(crate) struct Output {
     pub window: Option<(f64, f64)>,
     /// Column names when the table has its own columns; `None`: from its result.
     pub head: Option<Vec<String>>,
+    /// Line before the header of a CSV (LoHuWiKa#030).
+    pub comment: Option<String>,
     /// Key and result text of the run (LoHuWiKa#166), version 2 only.
     pub extra: Option<String>,
 }
@@ -99,6 +101,7 @@ impl Default for Output {
             save: None,
             window: None,
             head: None,
+            comment: None,
             extra: None,
         }
     }
@@ -148,6 +151,9 @@ pub(crate) fn write(
     });
     let mut sink: Box<dyn Sink<'_> + '_> = match output.format {
         Format::Csv => {
+            if let Some(line) = &output.comment {
+                writeln!(out, "{line}")?;
+            }
             out.write_all(head.as_bytes())?;
             Box::new(CsvSink {
                 columns,

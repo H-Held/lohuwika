@@ -1,0 +1,742 @@
+// SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+// Copyright 2026 The LoHuWiKa Authors
+//! Periodic steady state by shooting (LoHuWiKa#030): Newton on `x - Phi(x) = 0`, where `Phi(x)`
+//! is the state one period after a start in the state `x`. `docs/api/shooting.md`.
+//!
+//! The state: node voltages with a capacitance and inductor currents. Switches and gate drivers
+//! have no derivative; they start as they ended the period before and must end as they started.
+//! Everything else follows from these. Parts with another memory are refused.
+//!
+//! The step control answers a tiny change of the start with other time steps, so `Phi` jumps by
+//! about the local error. Differences of `Phi` therefore use the same [`Grid`] of time steps.
+
+use std::cell::RefCell;
+
+use super::{
+    branch_unknowns, invalid, record, smax, smin, Circuit, Controls, Counts, Device, Error, Kind,
+    Result, Rows, Run, RunState, Settings, SimResult, State, Term, NO_OPERATING_POINT,
+};
+
+/// Shooting of [`Circuit::shoot`] and [`Settings::shoot`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShootSettings {
+    /// Period in s. Every source must repeat with it from t = 0.
+    pub period: f64,
+    /// Most Newton iterations, at least 1.
+    pub max_iterations: usize,
+    /// Largest `|x - Phi(x)|` relative to `|x|`, above 0. [`Settings::abs_tol`] is added.
+    pub rel_tol: f64,
+}
+
+impl ShootSettings {
+    /// Default limits: 20 iterations, tolerance 1e-6.
+    #[must_use]
+    pub fn new(period: f64) -> Self {
+        Self {
+            period,
+            max_iterations: 20,
+            rel_tol: 1e-6,
+        }
+    }
+}
+
+/// Periodic steady state found by [`Circuit::shoot`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShootResult {
+    /// Period in s.
+    pub period: f64,
+    /// Names of the states: `v(<node>)`, `i(<element>)`.
+    pub states: Vec<String>,
+    /// State at t = 0 and after every period, in V and A.
+    pub x0: Vec<f64>,
+    /// State-transition matrix over one period at `x0`: `phi[i][j]` is the change of state `i`
+    /// at the end per change of state `j` at the start.
+    pub phi: Vec<Vec<f64>>,
+    /// Largest `|x0 - Phi(x0)| / (abstol + rel_tol * |x0|)`, at most 1.
+    pub residual: f64,
+    /// Newton iterations.
+    pub iterations: usize,
+}
+
+/// Smallest pivot of `1 - Phi`, in units of the largest entry of the row. A state that needs
+/// more periods than its inverse to settle counts as one that never settles: the difference
+/// quotients are not more exact than that.
+const SINGULAR: f64 = 1e-6;
+/// Accuracy of a time step with given times, in units of the one of a run: `Phi` has to be
+/// smooth far below the tolerance of the shooting.
+const EXACT: f64 = 0.01;
+/// Newton goes on with the old matrix while an iteration makes the residual this much smaller.
+const GOOD: f64 = 0.1;
+/// Tries of a Newton step, each half as long as the one before.
+const TRIES: i32 = 4;
+/// Newton steps up to this size, in units of the accuracy of a run, keep the time steps.
+const NEAR: f64 = 100.0;
+/// Change of a state for the difference quotient, relative to its size: small against the thermal
+/// voltage of a junction, large against the errors of `Phi`.
+const CHANGE: f64 = 1e-3;
+/// Smallest size of a voltage and of a current for it, in V and A.
+const SMALLEST: [f64; 2] = [1.0, 1e-3];
+/// First step of a period in units of the largest step: it is of first order.
+const FIRST_STEP: f64 = 0.01;
+/// Fewest steps per period.
+const STEPS: f64 = 50.0;
+/// Two times closer than this share of the period are the same time of a source.
+const SLACK: f64 = 1e-6;
+/// Time points per period at which sources are compared, and the most of one source.
+const POINTS: usize = 97;
+const MOST_POINTS: usize = 200_000;
+
+fn no_convergence<T>(iterations: usize, residual: f64) -> Result<T> {
+    Err(Error::Solver(format!(
+        "E0360: shooting: no convergence after {iterations} iterations, residual {residual:.3e}"
+    )))
+}
+
+fn singular<T>() -> Result<T> {
+    Err(Error::Solver(
+        "E0363: shooting: circuit has no periodic solution near the start (period map singular)"
+            .into(),
+    ))
+}
+
+/// Error of the engine inside of a period.
+fn in_period(e: Error) -> Error {
+    match e {
+        Error::Solver(m) => Error::Solver(format!("shooting: {m}")),
+        Error::InvalidArgument(m) => Error::InvalidArgument(format!("shooting: {m}")),
+    }
+}
+
+/// `E0365` when `c` has a part whose memory is no state here.
+fn check_memory(c: &Circuit) -> Result<()> {
+    let delayed = c.devices.iter().find(|d| d.delay.is_some());
+    let part = if let Some(m) = c.machines.first() {
+        format!("state machine '{}'", m.name())
+    } else if let Some(m) = c.monitors.first() {
+        format!("power monitor '{}'", m.name)
+    } else if let Some(d) = delayed {
+        format!("delayed source {}", between(c, d))
+    } else {
+        return Ok(());
+    };
+    invalid(format!(
+        "E0365: shooting: {part} has a memory that shooting cannot set"
+    ))
+}
+
+/// Place of a source without a name in the messages.
+fn between(c: &Circuit, d: &Device) -> String {
+    format!("between '{}' and '{}'", c.names[d.a], c.names[d.b])
+}
+
+/// Unknowns that are states: nodes with a capacitance that no voltage source fixes, inductor
+/// currents. Ascending.
+fn states(c: &Circuit) -> Vec<usize> {
+    let mut fixed = vec![false; c.names.len()];
+    fixed[0] = true;
+    loop {
+        let mut more = false;
+        for d in c.devices.iter().filter(|d| d.kind() == Kind::V) {
+            if fixed[d.a] != fixed[d.b] {
+                (fixed[d.a], fixed[d.b], more) = (true, true, true);
+            }
+        }
+        if !more {
+            break;
+        }
+    }
+    let branch = branch_unknowns(c);
+    let capacitors = c.devices.iter().filter(|d| d.kind() == Kind::C);
+    let junctions = c.junctions.iter().filter(|j| j.cj0 > 0.0 || j.tt > 0.0);
+    let mut list: Vec<usize> = capacitors
+        .map(|d| (d.a, d.b))
+        .chain(junctions.map(|j| (j.a, j.b)))
+        .flat_map(|(a, b)| [a, b])
+        .filter(|&k| !fixed[k])
+        .map(|k| k - 1)
+        .collect();
+    let inductors = c.devices.iter().zip(&branch);
+    list.extend(inductors.filter(|(d, _)| d.kind() == Kind::L).map(|p| *p.1));
+    list.sort_unstable();
+    list.dedup();
+    list
+}
+
+/// Name of unknown `k`.
+fn name(c: &Circuit, branch: &[usize], k: usize) -> String {
+    if let Some(node) = c.names.get(k + 1) {
+        return format!("v({node})");
+    }
+    let device = branch.iter().position(|&b| b == k).map(|p| &c.devices[p]);
+    match device {
+        Some(d) if !d.probe.is_empty() => d.probe.clone(),
+        Some(d) => format!("i({}, {})", c.names[d.a], c.names[d.b]),
+        None => format!("x{k}"),
+    }
+}
+
+/// Time points of a period, relative to its start.
+type Grid = Vec<f64>;
+
+/// A run used for single periods.
+struct Shooter<'a> {
+    run: Run<'a>,
+    /// The run right after its start.
+    clean: RunState,
+    /// Settings that find the time steps, and those that take given ones.
+    cfg: [&'a Settings; 2],
+    /// Times of the samples.
+    times: &'a RefCell<Grid>,
+    /// Largest size of each state in the last period.
+    peak: Vec<f64>,
+    states: Vec<usize>,
+    period: f64,
+    rel_tol: f64,
+}
+
+impl<'a> Shooter<'a> {
+    /// `cfg`: from [`period_settings`], with `stop` at the end of the second period. `sink`
+    /// puts the times of the samples into `times`.
+    fn new(
+        c: &'a Circuit,
+        cfg: [&'a Settings; 2],
+        shoot: &ShootSettings,
+        times: &'a RefCell<Grid>,
+        sink: &'a mut dyn FnMut(&[f64], Counts) -> bool,
+    ) -> Result<Self> {
+        let mut run = Run::start(c, cfg[0])?;
+        run.rows = Some(Rows {
+            sink,
+            row: Vec::new(),
+            done: false,
+        });
+        Ok(Self {
+            clean: run.capture(),
+            peak: Vec::new(),
+            run,
+            cfg,
+            times,
+            states: states(c),
+            period: shoot.period,
+            rel_tol: shoot.rel_tol,
+        })
+    }
+
+    /// The state at the end of period number `number`, from 0 on, that starts in `at`. `grid`:
+    /// take its time steps, except where a switch or a failed step needs others.
+    fn period(&mut self, at: &State, number: u8, grid: Option<&Grid>) -> Result<State> {
+        let start = f64::from(number) * self.period;
+        let end = start + self.period;
+        let run = &mut self.run;
+        run.apply(&self.clean);
+        begin(run, at, start);
+        if end < run.settings().stop {
+            run.add_stop(end);
+        }
+        let cfg = self.cfg[usize::from(grid.is_some())];
+        // Fixed steps are the same in every period anyway.
+        let grid = grid.filter(|_| cfg.adaptive);
+        (run.cfg, run.engine.cfg) = (cfg, cfg);
+        self.times.borrow_mut().clear();
+        let mut peak: Vec<f64> = self.states.iter().map(|&k| at.x[k].abs()).collect();
+        let mut note = |s: &State| {
+            for (p, &k) in peak.iter_mut().zip(&self.states) {
+                *p = smax(*p, s.x[k].abs());
+            }
+        };
+        for t in grid.into_iter().flatten() {
+            let step = start + t - run.state.t;
+            if step <= 1e-12 * self.period {
+                continue;
+            }
+            // A little longer: a step up to an event has to count as one. The time loop takes a
+            // tenth after a restart.
+            let short = run.state.restart && run.state.steps > 0;
+            run.h = step * (1.0 + 1e-9) * if short { 10.0 } else { 1.0 };
+            run.advance(smin(start + t, end))?;
+            note(&run.state);
+        }
+        run.advance(end)?;
+        note(&run.state);
+        self.peak = peak;
+        for t in self.times.borrow_mut().iter_mut() {
+            *t -= start;
+        }
+        let mut reached = run.state.clone();
+        for t in &mut reached.pending {
+            *t -= end;
+        }
+        Ok(reached)
+    }
+
+    /// Period 0 from `start` with time steps of its own.
+    fn free(&mut self, start: State) -> Result<Point> {
+        self.period(&start, 0, None)?;
+        let grid = self.times.borrow().clone();
+        self.on(start, grid)
+    }
+
+    /// Period 0 from `start` with the time steps of `grid`.
+    fn on(&mut self, start: State, grid: Grid) -> Result<Point> {
+        let end = self.period(&start, 0, Some(&grid))?;
+        Ok(Point {
+            start,
+            end,
+            grid,
+            peak: self.peak.clone(),
+        })
+    }
+
+    /// `at` with the states `x`; the other unknowns are the ones of `last`, the end of a
+    /// period close to it.
+    fn state(&self, last: &State, x: &[f64]) -> State {
+        let mut s = last.clone();
+        for (&k, &v) in self.states.iter().zip(x) {
+            s.x[k] = v;
+        }
+        s
+    }
+
+    fn values(&self, s: &State) -> Vec<f64> {
+        self.states.iter().map(|&k| s.x[k]).collect()
+    }
+
+    /// Largest of `change` in units of `abstol + rel_tol * |x|`.
+    fn largest(&self, change: &[f64], x: &[f64], rel_tol: f64) -> f64 {
+        let nodes = self.run.nodes;
+        let cfg = self.cfg[0];
+        let unit = |k: usize, x: f64| cfg.abs_of(k < nodes) + rel_tol * x.abs();
+        let each = change.iter().zip(x).zip(&self.states);
+        each.map(|((d, x), &k)| d.abs() / unit(k, *x))
+            .fold(0.0, |a, b| {
+                if b.is_nan() {
+                    f64::INFINITY
+                } else {
+                    smax(a, b)
+                }
+            })
+    }
+
+    /// Residual of the period from `at` to `end`: infinite when a switch or gate driver ends in
+    /// another state than it started.
+    fn residual(&self, at: &State, end: &State, x: &[f64]) -> f64 {
+        // Infinite without a scheduled change.
+        let near = |(a, b): (&f64, &f64)| a == b || (a - b).abs() <= SLACK * self.period;
+        let same = at.on == end.on
+            && at.sensed == end.sensed
+            && at.pending.iter().zip(&end.pending).all(near);
+        if !same {
+            return f64::INFINITY;
+        }
+        self.largest(&difference(&self.values(end), x), x, self.rel_tol)
+    }
+
+    /// The state-transition matrix at the start of `p`, by one period per state.
+    fn transition(&mut self, p: &Point) -> Result<Matrix> {
+        let (x, y) = (self.values(&p.start), self.values(&p.end));
+        let n = x.len();
+        let mut phi = vec![vec![0.0; n]; n];
+        let mut units = Vec::with_capacity(n);
+        for j in 0..n {
+            let least = SMALLEST[usize::from(self.states[j] >= self.run.nodes)];
+            let unit = CHANGE * smax(p.peak[j], least);
+            let mut to = |change: f64| {
+                let mut moved = x.clone();
+                moved[j] += change;
+                let start = self.state(&p.start, &moved);
+                Ok((self.period(&start, 0, Some(&p.grid))?, change))
+            };
+            let (reached, change) = match to(unit) {
+                // The other side, for a state at the edge of what the circuit allows.
+                Err(Error::Solver(_)) => to(-unit),
+                other => other,
+            }
+            .map_err(in_period)?;
+            for (row, (a, b)) in phi.iter_mut().zip(self.values(&reached).iter().zip(&y)) {
+                row[j] = (a - b) / change;
+            }
+            units.push(unit);
+        }
+        Ok(Matrix { phi, units })
+    }
+
+    /// Newton from the start of the run to the periodic solution, and the state there.
+    fn solve(&mut self, most: usize) -> Result<(ShootResult, State)> {
+        let start = self.run.state.clone();
+        let mut p = self.free(start).map_err(in_period)?;
+        let mut matrix: Option<Matrix> = None;
+        let mut residual = f64::INFINITY;
+        for iterations in 1..=most {
+            let x = self.values(&p.start);
+            let before = residual;
+            residual = self.residual(&p.start, &p.end, &x);
+            // The accepted solution gets its own matrix: it is part of the result.
+            if residual <= 1.0 || residual > GOOD * before {
+                matrix = None;
+            }
+            let m = match matrix.take() {
+                Some(m) => m,
+                None => self.transition(&p)?,
+            };
+            let miss = difference(&self.values(&p.end), &x);
+            let Some(step) = m.newton_step(&miss) else {
+                return singular();
+            };
+            // A slow state moves little per period and still is far from its end: the way left
+            // counts too, against the accuracy of the run.
+            let way = self.way(&step, &x);
+            if residual <= 1.0 && way <= 1.0 {
+                let again = self.period(&p.start, 1, Some(&p.grid)).map_err(in_period)?;
+                let second = self.residual(&p.start, &again, &x);
+                // Against the accuracy of the run: an event that only the second period has gives
+                // other time steps.
+                let off = self.way(&difference(&self.values(&again), &x), &x);
+                if off > 1.0 || second.is_infinite() {
+                    return no_convergence(iterations, smax(second, off));
+                }
+                let c = self.run.circuit();
+                let names = self.states.iter().map(|&k| name(c, &self.run.branch, k));
+                let found = ShootResult {
+                    period: self.period,
+                    states: names.collect(),
+                    x0: x,
+                    phi: m.phi,
+                    residual,
+                    iterations,
+                };
+                return Ok((found, p.start));
+            }
+            if residual <= 1.0 {
+                residual = way;
+            }
+            if iterations < most {
+                p = self.next(p, &m, &step, way)?;
+            }
+            matrix = Some(m);
+        }
+        no_convergence(most, residual)
+    }
+
+    /// Size of a Newton step from `x`; 1: as large as the error a run may have.
+    fn way(&self, step: &[f64], x: &[f64]) -> f64 {
+        self.largest(step, x, self.cfg[0].rel_tol)
+    }
+
+    /// The point after the Newton step `step` of size `way` from `p`: the longest try after
+    /// which the next step with the same matrix `m` is shorter. A long step that is no longer
+    /// valid makes it longer. If none, the end of the period itself, which is what a long run
+    /// would do.
+    fn next(&mut self, p: Point, m: &Matrix, step: &[f64], way: f64) -> Result<Point> {
+        let x = self.values(&p.start);
+        let mut part = 1.0;
+        for _ in 0..TRIES {
+            let moved: Vec<f64> = x.iter().zip(step).map(|(x, d)| x + part * d).collect();
+            let start = self.state(&p.end, &moved);
+            // Close to the solution the time steps stay, so that the last digits converge.
+            let ran = if part * way <= NEAR {
+                self.on(start, p.grid.clone())
+            } else {
+                self.free(start)
+            };
+            if let Ok(q) = ran {
+                let miss = difference(&self.values(&q.end), &moved);
+                let left = m.newton_step(&miss).map(|s| self.way(&s, &x));
+                let done = self.residual(&q.start, &q.end, &moved) <= 1.0;
+                if done || left.is_some_and(|l| l < (1.0 - 0.5 * part) * way) {
+                    return Ok(q);
+                }
+            }
+            part *= 0.5;
+        }
+        self.free(p.end).map_err(in_period)
+    }
+
+    /// Sources that do not repeat with the period in the first two periods, and those that
+    /// change later. `at`: a solution, for sources that depend on more than the time.
+    fn sources(&self, at: &State, stop: f64) -> [Option<String>; 2] {
+        let (c, engine) = (self.run.circuit(), &self.run.engine);
+        let ctl = Controls {
+            branch: &self.run.branch,
+            drivers: &c.drivers,
+            drives: &engine.drives,
+            past: None,
+            slots: &at.slots,
+        };
+        let mut found = [None, None];
+        for d in &c.devices {
+            let timed = d.terms.iter().any(|t| matches!(t, Term::Time));
+            let value: Box<dyn Fn(f64) -> f64 + '_> = match d.kind() {
+                Kind::V => Box::new(|t| d.wave.at(t)),
+                Kind::I if d.shaped || d.drive.is_some() => Box::new(|t| ctl.source(d, t)),
+                Kind::Bi | Kind::Bv if timed => Box::new(|t| {
+                    let v: Vec<f64> = d.terms.iter().map(|&k| ctl.value(&at.x, k, t)).collect();
+                    super::behaviour(d)(&v)
+                }),
+                _ => continue,
+            };
+            let next = |t: f64| match (d.drive, d.kind()) {
+                (Some(k), _) => c.drivers[k].next_break(&engine.drives[k], t),
+                (None, Kind::V | Kind::I) => d.wave.next_event(t),
+                _ => f64::INFINITY,
+            };
+            let spans = [(0.0, self.period), (self.period, stop - self.period)];
+            for (found, span) in found.iter_mut().zip(spans) {
+                if !repeats(&value, &next, self.period, span) {
+                    found.get_or_insert_with(|| between(c, d));
+                    break;
+                }
+            }
+        }
+        found
+    }
+}
+
+/// Let `run`, which is as after its start, begin at time `t` in the state `at`: as after an
+/// operating point, so the first step is of first order and needs no history.
+fn begin(run: &mut Run<'_>, at: &State, t: f64) {
+    let s = &mut run.state;
+    s.t = t;
+    s.x.clone_from(&at.x);
+    s.x2.clone_from(&at.x);
+    s.x3.clone_from(&at.x);
+    s.on.clone_from(&at.on);
+    s.sensed.clone_from(&at.sensed);
+    s.pending_level.clone_from(&at.pending_level);
+    s.pending.clone_from(&at.pending);
+    for due in &mut s.pending {
+        *due += t;
+    }
+    s.pins.clone_from(&at.pins);
+    s.restart = true;
+    s.charge_junctions(&run.circuit.junctions);
+    if run.cfg.adaptive {
+        run.h = FIRST_STEP * run.cfg.max_step;
+    }
+}
+
+fn difference(a: &[f64], b: &[f64]) -> Vec<f64> {
+    a.iter().zip(b).map(|(a, b)| a - b).collect()
+}
+
+/// A period: its start, its end and its time steps.
+struct Point {
+    start: State,
+    end: State,
+    grid: Grid,
+    /// Largest size of each state.
+    peak: Vec<f64>,
+}
+
+/// The state-transition matrix, and the size of each state so that volts and amperes compare.
+struct Matrix {
+    phi: Vec<Vec<f64>>,
+    units: Vec<f64>,
+}
+
+impl Matrix {
+    /// Solution of `(1 - phi) step = miss`; `None` when the matrix is singular.
+    fn newton_step(&self, miss: &[f64]) -> Option<Vec<f64>> {
+        let Self { phi, units } = self;
+        let n = miss.len();
+        // Row i: row i of the matrix, then the right side; the largest entry is 1.
+        let mut a: Vec<Vec<f64>> = (0..n)
+            .map(|i| {
+                let entry = |j: usize| f64::from(u8::from(i == j)) - phi[i][j];
+                let mut row: Vec<f64> = (0..n).map(|j| entry(j) * units[j] / units[i]).collect();
+                let largest = row.iter().fold(1.0, |m, v| smax(m, v.abs()));
+                row.push(miss[i] / units[i]);
+                row.iter().map(|v| v / largest).collect()
+            })
+            .collect();
+        for k in 0..n {
+            let pivot = (k..n).max_by(|&p, &q| a[p][k].abs().total_cmp(&a[q][k].abs()))?;
+            a.swap(k, pivot);
+            let size = a[k][k].abs();
+            if size.is_nan() || size <= SINGULAR {
+                return None;
+            }
+            let (done, rest) = a.split_at_mut(k + 1);
+            for row in rest {
+                let f = row[k] / done[k][k];
+                for (v, top) in row[k..].iter_mut().zip(&done[k][k..]) {
+                    *v -= f * top;
+                }
+            }
+        }
+        let mut step = vec![0.0; n];
+        for k in (0..n).rev() {
+            let known: f64 = (k + 1..n).map(|j| a[k][j] * step[j]).sum();
+            step[k] = (a[k][n] - known) / a[k][k];
+        }
+        Some(step.iter().zip(units).map(|(s, u)| s * u).collect())
+    }
+}
+
+/// Whether `value` is the same one `period` later at every time from `from` to `to`. `next`:
+/// the next corner after a time.
+fn repeats(
+    value: &dyn Fn(f64) -> f64,
+    next: &dyn Fn(f64) -> f64,
+    period: f64,
+    (from, to): (f64, f64),
+) -> bool {
+    if to <= from {
+        return true;
+    }
+    let periods = ((to - from) / period).ceil();
+    let grid = (periods * POINTS as f64).min(MOST_POINTS as f64) as usize;
+    let mut times: Vec<f64> = (0..=grid)
+        .map(|k| from + (to - from) * k as f64 / grid as f64)
+        .collect();
+    let mut t = from;
+    for _ in 0..MOST_POINTS {
+        t = next(t);
+        if t > to + period {
+            break;
+        }
+        times.extend(
+            [t, t - period]
+                .into_iter()
+                .filter(|t| (from..=to).contains(t)),
+        );
+    }
+    times.sort_by(f64::total_cmp);
+    let middles: Vec<f64> = times.windows(2).map(|w| 0.5 * (w[0] + w[1])).collect();
+    times.extend(middles);
+    let slack = SLACK * period;
+    // Smallest and largest value around `t`: the period of a source is rarely exact in decimals.
+    let around = |t: f64| {
+        let v = [smax(t - slack, 0.0), t, t + slack].map(value);
+        let (low, high) = (v[0].min(v[1]).min(v[2]), v[0].max(v[1]).max(v[2]));
+        (low, high)
+    };
+    times.iter().all(|&t| {
+        let ((a, b), (c, d)) = (around(t), around(t + period));
+        let near = SLACK * [a, b, c, d].iter().fold(0.0, |m, v| smax(m, v.abs()));
+        a <= d + near && c <= b + near
+    })
+}
+
+/// The settings of all runs of a shooting: the general solver, steps that see the period.
+fn period_settings(cfg: &Settings, shoot: &ShootSettings) -> Result<Settings> {
+    let period = shoot.period;
+    if !(period > 0.0 && period.is_finite()) {
+        return invalid("E0362: shooting: period must be > 0");
+    }
+    if !(shoot.max_iterations > 0 && shoot.rel_tol > 0.0 && shoot.rel_tol.is_finite()) {
+        return invalid("invalid shooting settings");
+    }
+    if period > cfg.stop * (1.0 + 1e-9) {
+        return invalid(format!(
+            "E0367: shooting: period {period:e} s is longer than the run of {:e} s",
+            cfg.stop
+        ));
+    }
+    // The general solver has no guard against drifting oscillations: normal mode.
+    let mut cfg = cfg.fast_level(0);
+    cfg.max_step = cfg.max_step.min(period / STEPS);
+    Ok(cfg)
+}
+
+/// Find the periodic solution. `warning` gets what a user has to know also after an error.
+fn find(
+    c: &Circuit,
+    cfg: &Settings,
+    shoot: &ShootSettings,
+    warning: &mut String,
+) -> Result<(ShootResult, State, Option<String>)> {
+    check_memory(c)?;
+    let stop = cfg.stop;
+    let free = Settings {
+        stop: 2.0 * shoot.period,
+        steplog: String::new(),
+        ..cfg.clone()
+    };
+    // No step is rejected for its local error.
+    let given = Settings {
+        trtol: 1e9,
+        rel_tol: EXACT * cfg.rel_tol,
+        ..free.clone()
+    };
+    let times = RefCell::new(Grid::new());
+    let mut sink = |row: &[f64], _: Counts| {
+        times.borrow_mut().push(row[0]);
+        false
+    };
+    let mut shooter = Shooter::new(c, [&free, &given], shoot, &times, &mut sink)?;
+    let start = shooter.run.state.clone();
+    let [odd, later] = shooter.sources(&start, stop);
+    let what = odd.map(|source| {
+        format!(
+            "source {source} does not repeat with the period {:e} s",
+            shoot.period
+        )
+    });
+    match (shooter.solve(shoot.max_iterations), what) {
+        (Ok(_), Some(what)) => invalid(format!("E0366: shooting: {what}")),
+        (Err(e), Some(what)) => {
+            warning.push_str(&format!("shooting: {what}"));
+            Err(e)
+        }
+        (Err(e), None) => Err(e),
+        (Ok((found, at)), None) => {
+            let notice = later.map(|source| {
+                format!(
+                    "shooting: source {source} changes after the second period; the run starts \
+                     in the steady state before that"
+                )
+            });
+            Ok((found, at, notice))
+        }
+    }
+}
+
+/// [`Circuit::shoot`].
+pub(in crate::sim::circuit) fn shoot(
+    c: &Circuit,
+    cfg: &Settings,
+    shoot: &ShootSettings,
+) -> Result<ShootResult> {
+    let cfg = period_settings(cfg, shoot)?;
+    Ok(find(c, &cfg, shoot, &mut String::new())?.0)
+}
+
+/// A run with [`Settings::shoot`]: find the periodic solution, then start in it at t = 0.
+pub(in crate::sim::circuit) fn run_rows(
+    c: &Circuit,
+    cfg: &Settings,
+    shoot: &ShootSettings,
+    warning: &mut String,
+    sink: &mut dyn FnMut(&[f64], Counts) -> bool,
+) -> Result<SimResult> {
+    let cfg = period_settings(cfg, shoot)?;
+    let (found, at, notice) = find(c, &cfg, shoot, warning)?;
+    let mut run = Run::start(c, &cfg)?;
+    run.result.samples.clear();
+    // It only was the first guess.
+    let lines = run.result.warning.lines();
+    let kept: Vec<&str> = lines.filter(|l| *l != NO_OPERATING_POINT).collect();
+    run.result.warning = kept.join("\n");
+    run.result.notices.extend(notice);
+    warning.clone_from(&run.result.warning);
+    begin(&mut run, &at, 0.0);
+    run.rows = Some(Rows {
+        sink,
+        row: Vec::new(),
+        done: false,
+    });
+    let Run {
+        state,
+        branch,
+        result,
+        rows,
+        ..
+    } = &mut run;
+    record(c, branch, state, result, rows.as_mut());
+    run.advance(cfg.stop)?;
+    run.finish();
+    run.print_lte_limits();
+    let mut result = run.into_result();
+    result.shoot = Some(Box::new(found));
+    Ok(result)
+}

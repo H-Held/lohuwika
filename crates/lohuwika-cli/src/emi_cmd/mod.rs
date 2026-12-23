@@ -165,6 +165,10 @@ impl Column {
         let mut cells = line.split(',').map(str::trim);
         let first = cells.next().unwrap_or_default();
         let Some(at) = self.at else {
+            // `run --shoot` writes a comment before the header.
+            if line.starts_with('#') {
+                return Ok(());
+            }
             if !first.eq_ignore_ascii_case("time") {
                 return Err(bad("the first column is not 'time'"));
             }
@@ -222,7 +226,7 @@ fn read(file: &str, probe: &str) -> Result<Vec<(f64, f64)>, Failure> {
     let start = Read::by_ref(&mut input).take(4).read_to_end(&mut magic);
     start.and_then(|_| input.rewind()).map_err(|e| cannot(&e))?;
     let mut column = Column::new(probe);
-    let done = if magic.eq_ignore_ascii_case(b"time") {
+    let done = if magic.eq_ignore_ascii_case(b"time") || magic.starts_with(b"#") {
         io::copy(&mut input, &mut column).map(|_| ())
     } else {
         AnyTable::open(input, length).and_then(|t| t.write_csv(None, &mut column))
