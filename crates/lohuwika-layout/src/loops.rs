@@ -299,14 +299,14 @@ pub(crate) fn both_sides(pads: &[(&str, Place<'_>)]) -> bool {
 }
 
 /// The CSV of `lohuwika run`.
-struct Simulation {
+pub(crate) struct Simulation {
     file: String,
     names: Vec<String>,
     rows: Vec<Vec<f64>>,
 }
 
 impl Simulation {
-    fn read(path: &Path) -> Result<Self, LayoutError> {
+    pub(crate) fn read(path: &Path) -> Result<Self, LayoutError> {
         let file = path.display().to_string();
         let bad = |why: String| {
             LayoutError::input(
@@ -336,7 +336,7 @@ impl Simulation {
     }
 
     /// Largest slope of `signal`, A/ns.
-    fn slope(&self, signal: &str) -> Result<f64, LayoutError> {
+    pub(crate) fn slope(&self, signal: &str) -> Result<f64, LayoutError> {
         let same = |n: &String| n.eq_ignore_ascii_case(signal);
         let Some(k) = self.names.iter().position(same) else {
             let text = format!("signal '{signal}' not in '{}'", self.file);

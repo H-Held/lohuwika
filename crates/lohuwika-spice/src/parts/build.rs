@@ -101,6 +101,8 @@ pub(crate) struct Builder<'a> {
     pub limits: Vec<PartLimit>,
     /// Drives whose stimulus leaves their limits (LoHuWiKa#012).
     pub clamps: Vec<DriveClamp>,
+    /// First device, name and kind of every item.
+    pub owners: &'a mut Vec<crate::import::Owner>,
 }
 
 impl Builder<'_> {
@@ -110,6 +112,7 @@ impl Builder<'_> {
         let mut errors = Vec::new();
         for item in &plan.items {
             if let Some((name, a, b)) = meter_of(item) {
+                self.own(item);
                 match self.circuit.meter(a, b) {
                     Ok(control) => {
                         // Item::meter lies before the first net, a meter item between two.
@@ -126,10 +129,23 @@ impl Builder<'_> {
         for m in &plan.machines {
             self.machine_slots(m);
         }
+        // Last device per item; an inductor is one device.
+        let mut last = Vec::with_capacity(plan.items.len());
         for item in &plan.items {
             self.connect(item);
+            self.own(item);
             if let Err(e) = self.item(item) {
                 errors.push(e);
+            }
+            last.push(self.circuit.devices().saturating_sub(1));
+        }
+        // After an error an item may have no device.
+        if errors.is_empty() {
+            for c in &plan.couplings {
+                let [a, b] = c.windings;
+                if let Err(e) = self.circuit.couple(last[a], last[b], c.k) {
+                    errors.push(reject(&plan.items[a], e.message()));
+                }
             }
         }
         for (k, m) in plan.machines.iter().enumerate() {
@@ -168,6 +184,23 @@ impl Builder<'_> {
         } else {
             Err(errors)
         }
+    }
+
+    /// The devices from here on are those of `item`.
+    fn own(&mut self, item: &Item) {
+        let kind = match &item.kind {
+            ItemKind::Meter => "meter",
+            ItemKind::Element { letter, .. } => letter,
+            ItemKind::Source { .. } => "source",
+            ItemKind::Noise { .. } => "noise_source",
+            ItemKind::Switch { .. } => "switch",
+            ItemKind::Signal { .. } => "signal",
+            ItemKind::Drive(_) => "drive",
+            ItemKind::Wave { .. } => "waveform",
+        };
+        let first = self.circuit.devices();
+        self.owners
+            .push((first, item.name.clone(), kind.to_ascii_lowercase()));
     }
 
     /// Power monitor of an instance with its pins.
@@ -488,6 +521,7 @@ impl Builder<'_> {
             let names: Vec<&str> = controls.iter().map(String::as_str).collect();
             let grad = behaviour::gradient(tape.clone(), names.len());
             let times = tape.breakpoints.clone();
+            let wide = behaviour::wide_gradient(&tape);
             let f = behaviour::value(tape);
             times
                 .iter()
@@ -503,6 +537,10 @@ impl Builder<'_> {
                     } else {
                         circuit.behavioural_current_grad(a, b, &names, f, grad, "")
                     }
+                })
+                .and_then(|()| match wide {
+                    Some(g) => circuit.small_signal_gradient(g),
+                    None => Ok(()),
                 })
         };
         r.map_err(|e| reject(item, e.message()))

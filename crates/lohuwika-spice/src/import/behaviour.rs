@@ -38,3 +38,28 @@ fn dual<const K: usize>(tape: Tape) -> BehaviourGrad {
         r.v
     })
 }
+
+/// Exact gradient of a tape with more than [`MAX_DUAL_CONTROLS`] controls, for the small-signal
+/// analysis only (LoHuWiKa#065): the transient keeps its differences. `None`: [`gradient`] has
+/// one, or there are no controls.
+pub(crate) fn wide_gradient(tape: &Tape) -> Option<BehaviourGrad> {
+    const K: usize = MAX_DUAL_CONTROLS;
+    if tape.controls.len() <= K {
+        return None;
+    }
+    let tape = tape.clone();
+    Some(Box::new(move |x: &[f64], g: &mut [f64]| -> f64 {
+        let mut value = 0.0;
+        // K controls per evaluation, the others are constant.
+        for (first, slopes) in (0..).step_by(K).zip(g.chunks_mut(K)) {
+            let mut vars: Vec<Dual<K>> = x.iter().map(|&x| Dual::constant(x)).collect();
+            for (k, var) in vars[first..].iter_mut().take(K).enumerate() {
+                var.d[k] = 1.0;
+            }
+            let r = evaluate(&tape, &vars);
+            slopes.copy_from_slice(&r.d[..slopes.len()]);
+            value = r.v;
+        }
+        value
+    }))
+}

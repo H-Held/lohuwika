@@ -30,6 +30,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika layout kelvin` | `layout/kelvin::c1_c4_c6_c9_a_good_connection_has_no_finding` `layout/kelvin::a_cut_next_to_a_sharp_corner_does_not_move_the_tap` | `layout/kelvin::c2_a_tap_on_the_outer_edge_is_found` `layout/kelvin::random_cuts_do_not_change_the_answer` |
 | `lohuwika layout loops` | `layout/loops::c13_way_along_the_copper_of_a_converter` | `layout/loops::c2_a_pad_without_tracks_is_found` |
 | `lohuwika layout decoupling` | `layout/decoupling::c1_c3_c13_a_close_capacitor_is_good` | `layout/decoupling::c7_a_capacitor_on_other_nets_is_a_finding` |
+| `lohuwika layout stray` | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::c10_inductor_without_construction` |
 | `lohuwika report` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
 | `lohuwika test` | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c9_invalid_tests` |
 | `lohuwika library-test` | `cli/library_parts::library_reference_tests` | `cli/library_parts::library_reference_tests_detects_wrong_value` |
@@ -105,6 +106,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --max-ram` | `cli/max_ram::a_small_budget_spills_and_gives_the_same_csv` `cli/record_on_fail::the_budget_does_not_change_the_output` | `cli/max_ram::invalid_sizes_give_e1070` `cli/record_on_fail::rows_above_the_budget_go_to_the_temporary_file` |
 | `run --threads` | `cli/threads::every_thread_count_gives_the_same_output` | `cli/threads::threads_option_needs_a_positive_integer_or_auto` |
 | `run --timing` | `cli/timing::timing_is_one_json_line_and_leaves_the_csv_unchanged` | `cli/timing::timing_takes_no_value_and_a_failed_run_keeps_its_error` |
+| `run --ac-format` | `cli/ac_analysis::c5_real_and_imaginary_part` | `cli/ac_analysis::c11_unknown_format` |
 | `run --op-out` | `cli/op::c3_c8_op_out_writes_the_file_and_keeps_the_transient` | `cli/op::unwritable_op_out_is_an_error` |
 | `run --report` | `cli/report::c1_passing_run_json_validates` | `cli/report::c7_unknown_format_is_e1010` |
 | `run --report html` | `cli/html_report::c1_c3_c9_one_page_with_the_checks` | `cli/html_report::c5_c11_the_netlist_is_escaped` |
@@ -155,6 +157,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --sim` | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` |
 | `layout --assign` | `layout/decoupling::c4_assigned_entries_are_saved_in_the_config` | `layout/decoupling::c5_bad_assign_values` |
 | `layout --save-config` | `layout/decoupling::saved_entries_are_added_to_a_config` | `layout/decoupling::a_config_that_cannot_be_written_is_e0705` `layout/decoupling::a_failed_call_does_not_save_the_config` |
+| `layout --victims` | `cli/layout_cli::stray_through_the_cli` `layout/stray::c8_unknown_victim_net` | `layout/stray::c8_unknown_victim_net` `layout/stray::wrong_entries_and_options` |
 | `layout --view` | `cli/layout_cli::field_through_the_cli_writes_view_png_and_json` | `layout/field::write_errors_are_e0942_and_options_belong_to_their_tool` |
 | `layout --ref-net` | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | `layout --ipc-check` | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::other_tools_refuse_the_check` |
@@ -198,6 +201,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.model` | `cli/cli::series_resistance_of_models_through_the_cli` | `spice/spice_netlist_errors::model_missing_closing_parenthesis_is_reported` |
 | `.tran` | `spice/spice_import::tran_tstart_and_tmax_are_mapped` | `spice/spice_import::tstart_must_be_below_tstop` |
 | `.dc` | `cli/dc_sweep::c1_c5_c9_divider` `cli/loads::dc_sweep_that_stops_without_earlier_errors_has_one_error` | `cli/dc_sweep::malformed_lines` `cli/loads::dc_sweep_that_stops_tells_the_errors_of_the_points_before` |
+| `.dc` | `cli/dc_sweep::c1_c5_c9_divider` | `cli/dc_sweep::malformed_lines` |
+| `.ac` | `cli/ac_analysis::c1_low_pass` | `cli/ac_analysis::malformed_lines` |
+| `.meas ac` | `cli/ac_analysis::c6_c12_measurements` | `cli/ac_analysis::malformed_lines` |
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
 | `.ic` | `cli/ic::rc_charges_from_zero_and_discharges_from_its_initial_voltage` | `spice/spice_import::ic_on_unknown_node_is_rejected` |
 | `.options` | `spice/spice_import::options_set_tolerances_and_method` | `spice/spice_import::unknown_option_is_rejected` |
@@ -212,6 +218,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.check` | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::c10_failed_check_exits_3_with_e1001_last` |
 | R, C, L | `core/invariants::tellegen_rlc` | `core/coverage::passive_element_negative_paths` |
 | coupled inductors | `core/invariants::tellegen_transformer` | `core/inductor_types::c6_coupling_of_one_is_e1371` |
+| `coupling` of a library part | `cli/coupled_inductor::c1_winding_2_has_k_times_the_voltage` | `cli/coupled_inductor::c3_a_part_with_one_inductor_is_refused` `libcheck/cli::coupling_without_two_inductors_is_e1371` |
 | inductor types (table, bead, spiral) | `core/inductor_types::c3_saturable_inductor_integrates_the_flux_of_the_table` | `core/inductor_types::bead_with_bad_table_is_rejected` |
 | V and I sources, waveforms | `core/coverage::waveform_positive_paths` | `core/coverage::waveform_validation_negative_paths` |
 | E and G sources | `spice/spice_import::controlled_gain_source_runs_with_the_expected_output` | `spice/spice_netlist_errors::controlled_elements_not_supported_are_reported` |
@@ -249,6 +256,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `[registers.spi]` of a library part | `cli/power_monitor_spi::c3_c4_device_id_over_spi` | `libcheck/registers::errors_of_spi_and_alert` |
 | `[registers.alert]` of a library part | `cli/power_monitor_spi::alert_falls_at_the_end_of_the_conversion` | `libcheck/registers::errors_of_spi_and_alert` |
 | SPI frames of the power monitor | `cli/power_monitor_spi::c5_current_of_the_example` | `cli/power_monitor_spi::c6_frame_cut_after_12_clocks` |
+| SPI clock and CS without corners | `cli/spi_clock_sources::t279_c1_frequencies_steps_and_phases` | `cli/spi_clock_sources::t279_c2_notice_for_a_source_that_is_too_fast` |
 | notice about the SPI clock | `cli/power_monitor_spi::c7_clock_above_the_maximum` | `cli/power_monitor_spi::the_notice_also_comes_without_rows_with_steps_and_in_tests` |
 | pin limits `abs_max_voltage`, `abs_min_voltage`, `abs_max_current` | `cli/part_limits::c8_c9_the_pin_limits_of_the_ldo_are_checked` | `cli/part_limits::the_pin_current_of_the_led_is_checked` |
 | trapezoidal method | `core/mms::mms_trapezoid` | `core/invariants::lc_energy_detects_gain` |
@@ -493,6 +501,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1131 | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | E1132 | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | E1133 | `cli/fit::c4_c5_model_beside_the_circuit_in_a_transient` | `cli/fit::output_equal_to_the_input_is_refused` |
+| E1160 | `cli/ac_analysis::sweeps_and_source_values` | `cli/ac_analysis::c7_no_source_with_a_magnitude` |
+| E1161 | `cli/ac_analysis::c3_common_source` | `cli/ac_cmd::c8_a_device_without_a_model_is_named` `cli/ac_analysis::a_vertical_slope_is_refused` |
+| E1162 | `cli/ac_analysis::c4_series_resonance` | `cli/ac_cmd::c9_a_singular_frequency_ends_the_table` |
+| E1163 | `cli/ac_analysis::c5_real_and_imaginary_part` | `cli/ac_analysis::c11_unknown_format` |
 | E1300 | `cli/pdf_report::c3_config_checks_choose_by_pattern` | `cli/pdf_report::c4_pattern_without_match_gives_e1300` |
 | E1301 | `cli/pdf_report::c1_failed_check_is_shown_as_fail` | `cli/pdf_report::c2_unwritable_output_gives_e1301_and_no_file` |
 | E1302 | `cli/pdf_report::c6_run_and_layout_sources_on_the_title_page` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
@@ -536,6 +548,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1372 | `core/inductor_types::c9_spiral_inductance_from_geometry` | `library/invalid/E1372_spiral_diameters` |
 | E1471 | `library/valid/limits` | `library/invalid/E1471_limit_without_bound` |
 | E1472 | `library/valid/limits` | `library/invalid/E1472_limit_min_above_max` |
+| E1380 | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::c8_unknown_victim_net` |
+| E1381 | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::part_file_that_cannot_be_used_is_e1381` |
 | E1390 | `cli/calc_sizing::wire_material_temperature_and_default_drop` | `cli/calc_sizing::c2_c3_drop_that_cannot_be_met` |
 | E1391 | `cli/calc_sizing::c1_wire_by_voltage_drop` | `cli/calc_sizing::c2_c3_drop_that_cannot_be_met` |
 | E1392 | `cli/calc_sizing::c8_ripple_and_inductance` | `cli/calc_sizing::c9_buck_only_lowers` |

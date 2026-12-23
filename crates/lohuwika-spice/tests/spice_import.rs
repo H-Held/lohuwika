@@ -225,8 +225,9 @@ fn unknown_option_is_rejected() {
 fn unsupported_directive_is_rejected() {
     assert_eq!(
         // TC-064-1: `.ac` instead of `.dc`, which works since LoHuWiKa#064.
-        rejected("t\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n.ac dec 10 1 1k\n.end\n"),
-        "x.cir:5: error: .ac: directive not supported"
+        // TC-065-2: `.sens` instead of `.ac`, which works since LoHuWiKa#065.
+        rejected("t\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n.sens v(a)\n.end\n"),
+        "x.cir:5: error: .sens: directive not supported"
     );
 }
 

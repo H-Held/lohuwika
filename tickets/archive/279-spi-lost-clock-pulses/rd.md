@@ -1,10 +1,10 @@
 # 279 - Power monitor with SPI: clock pulses inside of one step are lost
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (events inside of a step, step control)
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/279-spi-lost-clock-pulses
 - Merge into: dev

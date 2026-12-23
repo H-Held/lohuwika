@@ -32,7 +32,10 @@ the last point it uses the last value and adds one notice per inductor.
 
 ## Coupled inductor
 
-Two windings, `M = k sqrt(L1 L2)`, sign by dot convention. In an ideal
+Two windings, `M = k sqrt(L1 L2)`, sign by dot convention. In a netlist
+(`lohuwika run --library`) the engine couples the two `L` elements of the part;
+pins `p1` and `p2` are the dotted ends (LoHuWiKa#287). With winding 2 open its
+voltage is `k sqrt(L2 / L1)` times the voltage across L1. In an ideal
 two-phase buck with equal self-inductance L, inverse coupling k < 0 and duty
 cycle D <= 0.5, the phase current rises in its own on-time with slope
 `Vin (1 - D + k D) / (L (1 - k^2))` instead of `Vin (1 - D) / L`. At D = 0.5
@@ -59,10 +62,13 @@ Modified Wheeler formula (Mohan et al., IEEE JSSC 34 (10), 1999):
 2.33, 3.82; octagonal 2.25, 3.55. Generic part: 14 turns, 9.5 mm to 30 mm,
 4.69 uH.
 
-## Stray field (for LoHuWiKa#110)
+## Stray field
 
 `stray_dipole` (A*m^2 per A), `stray_axis`, `gap_position`, `gap_width_mm`,
-`winding_return`, `ground_plane_distance`. No engine effect in LoHuWiKa#109.
+`winding_return`, `ground_plane_distance`. No effect in the engine.
+[`lohuwika layout stray`](../api/layout.md#tool-stray-stray-field-of-inductors-lohuwika110) estimates with them
+the voltage in nearby tracks. It adds the field of the air gap and the effect of the return wire itself, so
+`stray_dipole` is the value without them.
 
 ## Source
 

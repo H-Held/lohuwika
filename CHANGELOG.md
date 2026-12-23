@@ -25,6 +25,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   from `speed` to `efficiency` with a closed power balance, features `brush_drop`, `coulomb_friction` and
   `thermal`. All parameters have a `max` now, far above real motors. Without features the results stay the same
   within the solver tolerance ([docs/api/library.md](docs/api/library.md#motors), LoHuWiKa#014). (Y)
+- `lohuwika layout stray`: estimated voltage that the stray field of inductors induces in sensitive tracks, the
+  10 worst tracks, and findings for air gaps, toroid windings and PCB spirals without a plane; `--victims`,
+  `--sim`. Config `[[sensitive]]`, `[[inductor]]`, `[stray]`, new errors E1380, E1381. New in the crate:
+  module `stray`, `Options::victims`, `config::StrayInductor`, `config::StrayRules`
+  ([docs/api/layout.md](docs/api/layout.md#tool-stray-stray-field-of-inductors-lohuwika110), LoHuWiKa#110). (Y)
 - Driving quantities of parts (`[[drives]]`, part format 0.2) and the netlist directive `.stim` with the modes
   `constant`, `steps`, `ramp`, `pwl`, `sine`, `profile` and `random`. Measurement files with units
   (`time[s],speed[rpm]`) for `pwl` and for `[[tests.expect]]`. Synthetic profiles `day_irradiance`, `gusty_wind`
@@ -41,6 +46,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `generic_battery_primary_alkaline`: packs with state of charge, two RC pairs, limits for charge and discharge, features
   `protection` and `temperature`, 15 signals. Synthetic values and curves
   ([docs/api/library.md](docs/api/library.md#batteries), LoHuWiKa#016). (Y)
+- Small-signal analysis: `.ac dec|oct|lin <points> <fstart> <fstop>` with sources `ac <mag> [<phase>]` prints
+  magnitude and phase of every net, with `lohuwika run --ac-format ri` real and imaginary part; `.meas ac` with
+  `max`, `min`, `pp`, `find` and `when`. New errors E1160, E1161, E1162, E1163. New in the crates:
+  `Circuit::small_signal`, `Linear`, `AcError`, `Circuit::small_signal_admittance`, `Circuit::no_small_signal`,
+  `Circuit::small_signal_name`, `Circuit::small_signal_gradient`, `sim::complex_lu`, `AcSweep`,
+  `Simulation::element_of`, `lohuwika_math::complex`
+  ([docs/api/ac-analysis.md](docs/api/ac-analysis.md), LoHuWiKa#065). (Y)
 - Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
   frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
   `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:
@@ -360,6 +372,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika run`: an output no longer replaces the measurement file of a `.stim` line or a profile of a part
   library; exit code 2, nothing is written
   ([docs/api/transient.md](docs/api/transient.md#files-that-are-never-replaced), LoHuWiKa#286). (Z)
+- Library parts with `construction = "coupled"`, for example `generic_inductor_coupled`: `coupling` now has an effect in
+  `lohuwika run` and `lohuwika library-test`; before, the second winding stayed at 0 V without a message. A part with
+  `coupling` whose model has not exactly two `L` elements is refused with E1371. New in the crates: `Circuit::couple`,
+  `PartDef::coupling` ([library/SPEC.md](library/SPEC.md#134-inductor-data-inductor), LoHuWiKa#287). (Z)
 - Four more ways in which an output replaced a file of the user are a usage error (exit code 2): `run -o <dir>/` over an
   included file or a CSV of a part library, `--fft-out` with `.fft` lines in included files, a config with the old
   default name (`layout`, `mech`, `route`), and `report --pdf` over the waveforms or a netlist of a result
@@ -378,6 +394,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika import asc`: nets like `vol_p` or `poly_in` in `E` and `G` lines are no keywords; before, the second
   net could change (`1p8` to `1.8p`) or the gain `4k7` stayed. A state machine with a variable `state` gives E0209 once
   ([docs/api/import-asc.md](docs/api/import-asc.md), LoHuWiKa#280). (Z)
+- Power monitor with SPI: clocks and CS from `SIN` and B sources are read right whatever the largest step; before,
+  pulses inside of one step were lost and the answer was wrong without a notice. New notice
+  `SPI pulses can be missed` for sources that are too fast to follow
+  ([docs/api/power-monitor.md](docs/api/power-monitor.md#pulses-inside-of-a-step), LoHuWiKa#279). (Z)
 - `lohuwika import asc`: no default model `D`, `NPN`, ... when an included file defines it (the default won, wrong
   results without a warning), and a warning for an included file that cannot be read; names like `3p3` in `V(3p3)` stay;
   text after `;` is a comment; `4K7` also in `TEXT` elements, parameters of `X`, `.model` and `.subckt`

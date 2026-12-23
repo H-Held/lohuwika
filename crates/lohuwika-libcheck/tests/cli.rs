@@ -526,3 +526,42 @@ fn check_names_the_wrong_opamp_parameter() {
         assert_eq!(std::fs::read_to_string(&file).expect("read"), changed);
     }
 }
+
+/// LoHuWiKa#287: `coupling` needs two `L` elements to couple. Not a fixture in `library/tests`: the
+/// C++ program does not know `[inductor]`.
+#[test]
+fn coupling_without_two_inductors_is_e1371() {
+    let part = library_dir().join("parts/generic_inductor_coupled.toml");
+    let good = std::fs::read_to_string(part).expect("part file");
+    let dir = scratch_dir("coupling_287");
+    std::fs::create_dir_all(&dir).expect("folder");
+    let line = good.lines().position(|l| l == "coupling = -0.6");
+    let line = line.expect("coupling") + 1;
+    let check = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).expect("part file");
+        let o = run(&["check", &path.to_string_lossy()]);
+        (code(&o), stdout(&o) + &stderr(&o))
+    };
+    let (status, out) = check("two.toml", &good);
+    assert_eq!(status, Some(0), "{out}");
+
+    let l2 = good.split("[[model.elements]]").nth(3).expect("L2");
+    assert!(l2.contains("name = \"L2\""), "{l2}");
+    let third = l2.replace("\"L2\"", "\"L3\"");
+    let one = good.replace(l2, &l2.replace("\"L\"", "\"C\"").replace("l =", "c ="));
+    let three = good.replace(l2, &format!("{l2}[[model.elements]]{third}"));
+    for (name, text, found) in [("one.toml", one, 1), ("three.toml", three, 3)] {
+        let (status, out) = check(name, &text);
+        assert_eq!(status, Some(1), "{out}");
+        let message = format!(
+            "error[E1371]: generic_inductor_coupled: coupling needs exactly two `L` elements in \
+             [model], found {found}\n"
+        );
+        assert!(out.starts_with(&message), "{out}");
+        let place = format!("{name}:{line}:12\n");
+        let second = out.lines().nth(1).map(|l| format!("{l}\n"));
+        assert!(second.is_some_and(|l| l.ends_with(&place)), "{out}");
+        assert_eq!(out.matches("error[").count(), 1, "{out}");
+    }
+}

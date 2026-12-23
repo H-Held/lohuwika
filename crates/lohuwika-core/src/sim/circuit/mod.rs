@@ -24,6 +24,7 @@
 //! assert!((v - 5.0 * (1.0 - (-1.0_f64).exp())).abs() < 0.03);
 //! ```
 
+pub mod ac;
 pub mod analog;
 mod compiled;
 mod delay;
@@ -36,6 +37,7 @@ mod machine;
 mod monitor;
 pub mod pack;
 mod pin_current;
+mod pulses;
 pub mod ratings;
 pub mod settings;
 mod spill;
@@ -53,6 +55,7 @@ use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub use ac::{AcError, Admittance, Linear};
 pub use analog::AnalogSegment;
 pub use compiled::reuse::Plans;
 pub use device::{Behaviour, BehaviourGrad};
@@ -566,7 +569,44 @@ impl Circuit {
         self.inductor(w1.a, w1.b, w1.henries, w1.probe)?;
         let l2 = self.devices.len();
         self.inductor(w2.a, w2.b, w2.henries, w2.probe)?;
-        let m = k * (w1.henries * w2.henries).sqrt();
+        self.couple(l1, l2, k)
+    }
+
+    /// Couple two linear inductors that are in the circuit already, as
+    /// [`coupled_inductors`](Self::coupled_inductors) (LoHuWiKa#287). `l1` and `l2` are their
+    /// device indices: [`devices`](Self::devices)` - 1` right after the inductor was added. The
+    /// first terminal of each inductor is the dotted end.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::Circuit;
+    /// let mut c = Circuit::new();
+    /// c.inductor("p", "0", 10e-6, "").unwrap();
+    /// c.resistor("s", "0", 1e3).unwrap();
+    /// c.inductor("s", "0", 40e-6, "").unwrap();
+    /// c.couple(0, 2, -0.5).unwrap();
+    /// assert!(c.couple(0, 2, -0.5).is_err(), "coupled already");
+    /// assert!(c.couple(0, 1, 0.5).is_err(), "a resistor");
+    /// ```
+    ///
+    /// # Errors
+    /// `|k| >= 1`, a device that is no linear inductor, or two inductors that are the same or
+    /// coupled already; nothing changed.
+    pub fn couple(&mut self, l1: usize, l2: usize, k: f64) -> Result<()> {
+        if k.is_nan() || k.abs() >= 1.0 {
+            return invalid("error E1371: coupled: coupling k must satisfy |k| < 1");
+        }
+        let henries = |l: usize| match self.devices.get(l) {
+            Some(d) if d.kind() == Kind::L && d.curve.is_none() => Some(d.v),
+            _ => None,
+        };
+        let (Some(h1), Some(h2)) = (henries(l1), henries(l2)) else {
+            return invalid("couple needs two linear inductors");
+        };
+        let pair = |c: &Coupling| (c.l1, c.l2) == (l1, l2) || (c.l1, c.l2) == (l2, l1);
+        if l1 == l2 || self.couplings.iter().any(pair) {
+            return invalid("couple needs two inductors that are not coupled with each other yet");
+        }
+        let m = k * (h1 * h2).sqrt();
         self.couplings.push(Coupling { l1, l2, m });
         Ok(())
     }
@@ -1563,9 +1603,11 @@ impl Circuit {
         Ok(())
     }
 
-    /// Store the `long double` reference evaluation of `expr` on the device added last.
+    /// Store the `long double` reference evaluation of `expr`, and its gradient for the
+    /// small-signal analysis, on the device added last.
     fn attach_reference<E: Expression + Clone>(&mut self, expr: E) {
         if let Some(d) = self.devices.last_mut() {
+            d.small = ac::wide_gradient(expr.clone(), d.terms.len());
             d.fr = Some(Box::new(move |v: &[LongDouble]| expr.eval::<LongDouble>(v)));
         }
     }
@@ -1928,22 +1970,26 @@ impl Circuit {
                 }))
             }
             transient::OpRun::NotConverged { residual, unknown } => {
-                let nodes = self.names.len() - 1;
-                let at = if unknown < nodes {
-                    self.names[unknown + 1].clone()
-                } else {
-                    // Branch unknowns follow the nodes in device order (L, V, Bv).
-                    self.devices
-                        .iter()
-                        .filter(|d| matches!(d.kind(), Kind::L | Kind::V | Kind::Bv))
-                        .nth(unknown - nodes)
-                        .map(|d| d.probe.clone())
-                        .filter(|p| !p.is_empty())
-                        .unwrap_or_else(|| format!("branch {}", unknown - nodes))
-                };
+                let at = self.unknown_name(unknown);
                 Ok(OpOutcome::NotConverged { residual, at })
             }
         }
+    }
+
+    /// Node name of an unknown, or the probe name of a branch current.
+    fn unknown_name(&self, unknown: usize) -> String {
+        let nodes = self.names.len() - 1;
+        if unknown < nodes {
+            return self.names[unknown + 1].clone();
+        }
+        // Branch unknowns follow the nodes in device order (L, V, Bv).
+        self.devices
+            .iter()
+            .filter(|d| matches!(d.kind(), Kind::L | Kind::V | Kind::Bv))
+            .nth(unknown - nodes)
+            .map(|d| d.probe.clone())
+            .filter(|p| !p.is_empty())
+            .unwrap_or_else(|| format!("branch {}", unknown - nodes))
     }
 
     /// Give the voltage or current source with index `device` the constant `value`, instead of

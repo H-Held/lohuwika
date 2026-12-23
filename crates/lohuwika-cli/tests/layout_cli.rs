@@ -401,9 +401,10 @@ fn kelvin_through_the_cli() {
     );
     // TC-033-3: the list names `loops` (LoHuWiKa#033).
     // TC-034-2: and `decoupling` (LoHuWiKa#034).
+    // TC-110-2: the list of tools gets `stray` (LoHuWiKa#110).
     let (code, _, err) = cli(&["layout", "nosuch", &board]);
     let text =
-        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops, decoupling)\n";
+        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray)\n";
     assert_eq!((code, err.as_str()), (1, text));
 }
 
@@ -466,4 +467,28 @@ fn decoupling_through_the_cli() {
         code == 2 && err.contains("option --assign needs a value"),
         "{err}"
     );
+}
+
+/// LoHuWiKa#110: `stray` with its option.
+#[test]
+fn stray_through_the_cli() {
+    let dir = Dir::new("stray");
+    let board = dir.0.join("b.kicad_pcb");
+    fs::copy(fixture("buck_good.kicad_pcb"), &board).expect("copy");
+    let board = board.to_string_lossy();
+    let (code, out, err) = cli(&["layout", "stray", &board]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert!(out.contains("\n  no_construction_data: L1\n"), "{out}");
+    assert!(
+        out.ends_with("\nstray: no victim nets configured\n"),
+        "{out}"
+    );
+    let (code, out, err) = cli(&["layout", "stray", &board, "--victims", "VIN,NOPE"]);
+    let want = "error E1380: net 'NOPE' not on the board\n";
+    assert_eq!((code, out.as_str(), err.as_str()), (1, "", want));
+    for list in [&["--victims"][..], &["--victims", ","]] {
+        let (code, _, err) = cli(&[&["layout", "stray", &board], list].concat());
+        let want = "option --victims needs a value";
+        assert!(code == 2 && err.contains(want), "{err}");
+    }
 }

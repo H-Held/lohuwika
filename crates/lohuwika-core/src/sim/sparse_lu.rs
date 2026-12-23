@@ -450,6 +450,12 @@ fn minimum_degree(n: usize, stamped: &[bool]) -> Vec<usize> {
             }
         }
     }
+    eliminate(adj)
+}
+
+/// The order of [`minimum_degree`] for a graph given by the ascending neighbours of each node.
+pub(crate) fn eliminate(mut adj: Vec<Vec<usize>>) -> Vec<usize> {
+    let n = adj.len();
     let mut done = vec![false; n];
     let mut tag = vec![0_usize; n];
     let mut t = 0;

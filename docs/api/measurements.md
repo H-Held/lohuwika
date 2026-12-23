@@ -29,8 +29,7 @@ rise | 0.0021972 | s    | -   | 0.0025 | PASS
 ## `.meas tran`
 
 Subset of the LTspice syntax. Names and keywords are not case sensitive.
-`.measure` is the same as `.meas`. Only `tran` (`.meas ac`, `.meas dc` come
-with LoHuWiKa#065 and LoHuWiKa#064).
+`.measure` is the same as `.meas`. This section: `tran`.
 
 | Form | Value | Unit |
 |---|---|---|
@@ -65,7 +64,7 @@ Function names for search: `max`, `min`, `avg`, `rms`, `pp`, `integ`, `find`,
   either way; `n` from 1.
 - Values use the SI suffixes of other netlist values (`2m`, `4.5`, `1meg`).
 
-For a DC sweep: [`.meas dc`](dc-sweep.md#meas-dc).
+For a DC sweep: [`.meas dc`](dc-sweep.md#meas-dc). For a frequency response: [`.meas ac`](ac-analysis.md#meas-ac).
 
 ## Expressions
 

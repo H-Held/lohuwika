@@ -34,6 +34,9 @@ X<name> <node>... <part_id> [<param>=<value>]... [+<feature>|-<feature>]...
 - Features: defaults of the part, then `+f` and `-f` in order, then everything
   that `requires` asks for.
 - A parameter of a feature that is off gives a warning and has no effect.
+- The two `L` elements of a part with `coupling` are coupled
+  ([SPEC.md](../../library/SPEC.md#134-inductor-data-inductor), LoHuWiKa#287). When the feature of one of them is
+  off, a warning says that `coupling` has no effect.
 - A name that is also a `.subckt` of the netlist is the subcircuit.
 
 Names are lower case, as all netlist names:
@@ -123,6 +126,9 @@ example `generic_fan_4pin` and `generic_temp_sensor_1wire`. The machine runs nex
   solver still decides how exact the voltage at the input is.
 - An input that passes a threshold and comes back inside of one time step is not seen. Set the largest
   step of `.tran` below the shortest pulse. Breakpoints of `PULSE` and `PWL` sources are always steps.
+  The points that [the SPI pins of a power monitor](power-monitor.md#pulses-inside-of-a-step) ask for do
+  not exist here: they would change the steps of every circuit with such a part and a `SIN` source, and
+  an input names no shortest pulse.
 - `when` and `guard` are checked at every accepted step. Their time is only as exact as the largest step.
   For an exact time use an input.
 - The row at the time of the change has the values before it, the next row those after it.

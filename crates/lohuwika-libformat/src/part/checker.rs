@@ -260,6 +260,9 @@ impl<'a> PartChecker<'a> {
         self.check_drive_columns(&root);
         self.check_registers(&root);
         self.resolve_all_model();
+        if self.ctx.diags.errors() == errors_before_model {
+            self.check_windings(&root);
+        }
 
         // feature references (parameters, elements, outputs, branches)
         for fr in std::mem::take(&mut self.feature_refs) {

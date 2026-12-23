@@ -135,6 +135,8 @@ pub(crate) struct Device {
     /// `Bv` whose output is its input this many seconds ago (LoHuWiKa#078), with its number
     /// among these sources.
     pub delay: Option<(usize, f64)>,
+    /// Small-signal form (LoHuWiKa#065); the transient does not read it.
+    pub small: super::ac::SmallSignal,
 }
 
 impl Device {

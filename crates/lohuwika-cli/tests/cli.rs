@@ -195,11 +195,12 @@ fn inline_netlists_report_their_errors() {
         1,
         &format!("{p}:4: error: .tran: invalid number 'fast'\n"),
     );
-    let p = net("cli_ac.cir", "R1 a 0 1k\nV1 a 0 1\n.ac dec 10 1 1k\n");
+    // TC-065-1: `.sens` instead of `.ac`, which works since LoHuWiKa#065.
+    let p = net("cli_sens.cir", "R1 a 0 1k\nV1 a 0 1\n.sens v(a)\n");
     expect_error(
         &cli(&["run", &p]),
         1,
-        &format!("{p}:4: error: .ac: directive not supported\n"),
+        &format!("{p}:4: error: .sens: directive not supported\n"),
     );
     let p = net("cli_two.cir", "R1 a\nZ1 a 0 1\n.tran 1u 1m\n");
     expect_error(

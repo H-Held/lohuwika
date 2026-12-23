@@ -18,6 +18,7 @@
 //! assert_eq!(String::from_utf8(out).unwrap(), "LoHuWiKa 0.1.0-dev\n");
 //! ```
 
+mod ac_cmd;
 mod cache;
 mod calc_cmd;
 mod comm_cmd;
@@ -115,7 +116,7 @@ const USAGE_TEXT: &str = "Usage:
                                    which fault breaks which .check (docs/api/robust.md)
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
-                                   crossings, kelvin, loops, decoupling)
+                                   crossings, kelvin, loops, decoupling, stray)
   lohuwika report <project|netlist|folder> --pdf <file> [options]
                                    PDF report of the check results (docs/api/report.md)
   lohuwika report <project|netlist|folder> --list-checks
@@ -257,6 +258,8 @@ Options of run:
                         wall time between two progress lines, > 0 (default: 0.5)
   --timing              print phase times and peak memory as one JSON line on standard
                         error (docs/api/timing.md)
+  --ac-format db|ri     columns of .ac: mag_db and phase_deg (default), or re and im
+                        (docs/api/ac-analysis.md)
   --op-out <file>       also write the DC operating point as CSV (name,value,unit)
   --fft-out <file>      spectrum of each .fft line as CSV (freq_hz,magnitude_db,phase_deg);
                         second line: <file>-2 and so on (docs/api/fft.md)
@@ -280,6 +283,9 @@ Options of run:
   name,value,unit (node voltages, voltage source currents) instead of the transient.
   DC sweep: .dc <source> <start> <stop> <incr> prints one row per value; source: V or
   I source, temp or param <name>; .meas dc measures over it (docs/api/dc-sweep.md).
+  Small-signal analysis: .ac dec|oct|lin <points> <fstart> <fstop> with sources
+  'ac <mag> [<phase>]' prints the frequency response of every node; .meas ac measures
+  over it (docs/api/ac-analysis.md).
 
 Options of robust (docs/api/robust.md):
   --faults <list>       comma list of open, short, drift (default: open,short)
@@ -307,9 +313,10 @@ Options of layout (docs/api/layout.md):
                         loops: list the pads of --nets per part
   --dc                  kelvin: sense errors from the DC current distribution
   --nets <n1,n2,...>    with loops --suggest: the nets
-  --sim <file>          loops: CSV of 'run' with the currents of the loops
+  --sim <file>          loops, stray: CSV of 'run' with the currents of the loops or inductors
   --assign <list>       decoupling: more capacitors with their IC, C5:U3,C6:U3
   --save-config         with --assign: write these entries into the config file
+  --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
 
 Options of report (docs/api/report.md):
   --pdf <file>          write the PDF report (A4) to <file>
@@ -617,6 +624,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut written = table_file::Output::default();
     let mut digits_given = false;
     let mut save: Vec<String> = Vec::new();
+    let mut ac_format: Option<ac_cmd::Format> = None;
     let mut use_cache: Option<bool> = None;
     let mut reuse: Option<String> = None;
     let mut cosim = Cosim::default();
@@ -799,6 +807,13 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 Some(f) => f,
                 None => return usage_error(err, "option --format needs csv or bin"),
             };
+        } else if a == "--ac-format" {
+            k += 1;
+            ac_format = args.get(k).and_then(|v| ac_cmd::Format::parse(v));
+            if ac_format.is_none() {
+                let (code, text) = ac_cmd::BAD_FORMAT;
+                return report::usage_code(err, code, text);
+            }
         } else if a == "--strict" {
             strict = true;
         } else if a == "--timing" {
@@ -1165,6 +1180,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             &Written {
                 output: written,
                 save,
+                ac_format,
                 cache: use_cache,
                 reuse,
                 threads: threads_given,
@@ -1313,6 +1329,8 @@ struct Written {
     output: table_file::Output,
     /// `--save`, lower case; empty: the `.save` lines of the netlist, or all columns.
     save: Vec<String>,
+    /// `--ac-format`.
+    ac_format: Option<ac_cmd::Format>,
     /// `--cache` (`Some(true)`), `--no-cache` (`Some(false)`) (LoHuWiKa#166).
     cache: Option<bool>,
     /// `--reuse <file.bin>` (LoHuWiKa#166).
@@ -1532,6 +1550,18 @@ fn simulate(
             };
         }
     }
+    let ac_text = match &simulation.ac {
+        None if written.ac_format.is_some() => Some("--ac-format needs a .ac analysis".to_owned()),
+        None => None,
+        Some(_) => ac_cmd::conflict(&written.output, written.choice)
+            .map(|option| format!("{option} cannot be used with .ac")),
+    };
+    if let Some(text) = ac_text {
+        return RunOutcome {
+            code: usage_error(err, &text),
+            ..RunOutcome::error(report::INPUT, text)
+        };
+    }
     if let Err(name) = page.choose(&simulation, err) {
         let text = format!("--report-signals: unknown signal '{name}'");
         return RunOutcome {
@@ -1610,23 +1640,35 @@ fn simulate(
     if !simulation.transient {
         // `.op` alone (LoHuWiKa#061): the operating point CSV instead of the transient.
         let sweep = simulation.dc.take();
+        let ac = simulation.ac.take();
         let unchecked = simulation.circuit.is_rated()
                 // The data of curves is checked in a sweep too (LoHuWiKa#260).
-                || (sweep.is_some() && !simulation.limits.iter().all(PartLimit::is_curve_range));
+                || (sweep.is_some() && !simulation.limits.iter().all(PartLimit::is_curve_range))
+                || (ac.is_some() && !simulation.limits.is_empty());
         if written.ratings != Ratings::Off && unchecked {
             let _ = writeln!(err, "notice: ratings are checked in a .tran analysis only");
         }
-        if let Some(sweep) = sweep {
-            if !op_out.is_empty() {
-                let op = match op_cmd::compute(&simulation, netlist, err) {
-                    Ok(op) => op,
-                    Err(failed) => return failed,
-                };
-                let text = op_cmd::csv(&op, simulation.parts.as_ref());
-                if op_cmd::write_file(op_out, &text).is_err() {
-                    return cannot_write(err, op_out);
-                }
+        if !op_out.is_empty() && (sweep.is_some() || ac.is_some()) {
+            let op = match op_cmd::compute(&simulation, netlist, err) {
+                Ok(op) => op,
+                Err(failed) => return failed,
+            };
+            let text = op_cmd::csv(&op, simulation.parts.as_ref());
+            if op_cmd::write_file(op_out, &text).is_err() {
+                return cannot_write(err, op_out);
             }
+        }
+        if let Some(ac) = ac {
+            let what = ac_cmd::Analysis {
+                netlist,
+                save: &written.save,
+                choice: written.choice,
+                format: written.ac_format.unwrap_or_default(),
+                output,
+            };
+            return ac_cmd::run(&what, &simulation, &ac, out, err);
+        }
+        if let Some(sweep) = sweep {
             let what = dc_cmd::Sweep {
                 netlist,
                 libraries,
