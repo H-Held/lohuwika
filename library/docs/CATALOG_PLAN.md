@@ -54,7 +54,7 @@ synthetic, in [profiles/](../profiles/): `day_irradiance` (W/m2, 24 h), `gusty_w
 | `generic_motor_dc` (exists) | R, L, kE/kT, inertia, load torque; powers and losses as signals | R, L, kE, kT, inertia, friction | brush_drop, coulomb_friction, thermal |
 | `generic_motor_bldc` (exists) | trapezoidal back-EMF, three phases | Kv, phase R/L, poles | |
 | `generic_motor_hub_bldc` | e-scooter / e-bike hub motor, motoring and braking | rated power and voltage, wheel diameter, Kv | regeneration, thermal |
-| `generic_motor_stepper` (exists) | two-phase hybrid stepper | step angle, phase R/L, holding torque | |
+| `generic_motor_stepper` (exists) | two-phase hybrid stepper; powers, torque and steps as signals | step angle, phase R/L, torque per ampere, detent torque | detent |
 | `generic_motor_pmsm` | synchronous motor (permanent magnet), dq model | Ld, Lq, flux, poles | saturation |
 | `generic_motor_ac_3ph` (exists) | three-phase induction motor, two-axis model | Rs, Rr, Lls, Llr, Lm, pole pairs, inertia | delta |
 | `generic_motor_ac_1ph` (exists) | single-phase induction motor with auxiliary winding, capacitor outside | as 3ph, plus auxiliary R and L, turns ratio | |
