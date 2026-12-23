@@ -263,3 +263,4 @@
 | 017 | Motors as generators: DC, BLDC, e-scooter hub motor with regenerative braking | done | 2026-12-23 | dev | [SUMMARY](017-motor-generator-mode/SUMMARY.md) |
 | 300 | Bug: `lohuwika robust` runs a transient for `.ac` and `.dc` netlists | done | 2026-12-23 | dev | [SUMMARY](300-robust-ac-dc-netlist/SUMMARY.md) |
 | 303 | Bug: `import asc` turns `.ac` into a comment | done | 2026-12-23 | dev | [SUMMARY](303-import-asc-ac-directive/SUMMARY.md) |
+| 305 | Bug: peak memory with `--max-ram` varies by 20 MiB, CI fails now and then | done | 2026-12-23 | dev | [SUMMARY](305-max-ram-peak-varies/SUMMARY.md) |

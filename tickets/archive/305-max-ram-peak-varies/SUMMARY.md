@@ -1,10 +1,11 @@
-# 305 - Progress
+# 305 - Summary
 
-Updated: 2026-12-23 10:26 UTC
-
-## State
-
-Code, tests and docs are done. Not committed.
+- Result: the peak of the test command is at most 50.9 MiB (limit 64) on 1, 2, 4 and 8 cores, also with slow output.
+  Before: up to 68.1 MiB. The memory of a written result goes back to the system at once (Linux, glibc).
+- Merged into: dev
+- Version impact: Z
+- Last complete progress: `tickets/305-max-ram-peak-varies/PROGRESS.md` on the ticket branch, the commit before the
+  archive commit
 
 ## Cause (R1)
 
@@ -22,7 +23,7 @@ The heap of glibc keeps blocks that are already free. Results do not wait too lo
   to 47.3 MiB, on 4 cores from 60.7 to 50.1 MiB.
 - Slow output is worse: a pipe read at 40 MB/s on 4 cores gives up to 68.1 MiB without the fix, above the limit of 64 MiB.
 
-## Decisions and assumptions
+## Decisions
 
 - 2026-12-23: `mallopt(M_MMAP_THRESHOLD, 512 KiB)` in the new module `heap.rs`, one `unsafe` call, only Linux with
   glibc. It is the smallest change and needs no dependency.
@@ -31,7 +32,7 @@ The heap of glibc keeps blocks that are already free. Results do not wait too lo
 - 2026-12-23: also without `--max-ram`. The `auto` budget has the same problem.
 - 2026-12-23: the new tests are in `speed_medium`.
 
-## Rejected approaches
+## Rejected
 
 - Pool of blocks in `Table`: it needs a rule when the pool gives memory back, and more code in core.
 - One heap for all threads (`M_ARENA_MAX`): all allocations of all threads wait for one lock.
@@ -45,6 +46,7 @@ The heap of glibc keeps blocks that are already free. Results do not wait too lo
 | `cargo test --release -p lohuwika-cli --test many_runs speed_medium`, 3 times | `2 passed; 0 failed`, both together 11.9 s to 17.4 s on a loaded machine |
 | the same without the call in `step_cmd.rs` | `written_results_leave_the_memory` fails: 55193600 bytes, limit 31.55 MiB |
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check` | clean |
+| full local run after the merge of `dev` | 3368 passed 0 failed 17 ignored (batch of 300 303 305 306 307) |
 
 C1, C2: peak of the command of the test in MiB, limit 64, machine under load (load average 12 to 25 on 8 cores).
 "Slow": standard output to a pipe read at 40 MB/s.
@@ -74,7 +76,7 @@ time varies: the old program is there twice.
 
 None. Two new tests.
 
-## Open problems
+## Not verified, open points
 
 - `c1_c5_the_budget_limits_the_runs_at_once` leaves `one.csv` and `many.csv` (246 MB) in the temporary folder after
   every run: `Scratch` removes only files it wrote. A small or RAM based `/tmp` fills up, then the test fails.
