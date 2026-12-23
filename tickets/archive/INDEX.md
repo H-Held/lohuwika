@@ -231,3 +231,4 @@
 | 280 | `import asc`: nets like `vol_p` in `E` and `G` lines; E0209 twice | done | 2026-12-23 | dev | [SUMMARY](280-asc-keyword-like-nets/SUMMARY.md) |
 | 236 | Solar panel: irradiance, temperature, shading | done | 2026-12-23 | dev | [SUMMARY](236-solar-panel/SUMMARY.md) |
 | 014 | DC motor with load, friction, brushes and heat | done | 2026-12-23 | dev | [SUMMARY](014-motors-dc-ac-stepper/SUMMARY.md) |
+| 016 | Battery packs with state of charge | done | 2026-12-23 | dev | [SUMMARY](016-sources-lab-battery-solar-wind/SUMMARY.md) |
