@@ -351,7 +351,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0002 | `library/valid/manifest_dependencies` | `library/invalid/E0002_listed_file_missing` |
 | E0003 | `library/valid/part_minimal` | `library/invalid/E0003_format_version` |
 | E0004 | `library/valid/pins_all_keys` | `library/invalid/E0004_key_not_for_model_kind` `library/invalid/E0004_key_not_for_noise_type` `library/invalid/E0004_unknown_key` |
-| E0005 | `library/valid/part_minimal` | `library/invalid/E0005_branch_mode_key` `library/invalid/E0005_missing_key` `library/invalid/E0005_power_nodes` |
+| E0005 | `library/valid/part_minimal` | `library/invalid/E0005_branch_mode_key` `library/invalid/E0005_missing_key` `library/invalid/E0005_power_nodes` `libcheck/test_checks::c2_an_empty_expect_is_refused` |
 | E0006 | `library/valid/parameters_all_types` `libcheck/nested_part_checks::right_values_for_a_nested_part_are_accepted` | `library/invalid/E0006_expression_not_allowed` `library/invalid/E0006_wrong_type` `libcheck/nested_part_checks::c4_wrong_type_in_a_test_element_is_refused` |
 | E0007 | `library/valid/parameters_all_types` | `library/invalid/E0007_bad_choice` `library/invalid/E0007_inductor_construction` |
 | E0010 | `library/valid/part_minimal` | `library/invalid/E0010_part_id` |
@@ -363,10 +363,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0021 | `library/valid/source_spice_model` | `library/invalid/E0021_license` `library/invalid/E0021_spice_model_license` |
 | E0022 | `library/valid/quality_datasheet` | `library/invalid/E0022_quality_datasheet` `library/invalid/E0022_vendor_verified` |
 | E0030 | `library/valid/quantities_prefixes` | `library/invalid/E0030_unknown_unit` |
-| E0031 | `library/valid/quantities_prefixes` `libcheck/nested_part_checks::right_values_for_a_nested_part_are_accepted` | `library/invalid/E0031_unit_mismatch` `libcheck/nested_part_checks::c1_wrong_values_for_a_nested_part_are_refused` |
+| E0031 | `library/valid/quantities_prefixes` `libcheck/nested_part_checks::right_values_for_a_nested_part_are_accepted` `libcheck/test_checks::c1_right_units_and_other_probes` | `library/invalid/E0031_unit_mismatch` `libcheck/nested_part_checks::c1_wrong_values_for_a_nested_part_are_refused` `libcheck/test_checks::c1_a_wrong_unit_is_refused` |
 | E0032 | `library/valid/quantities_prefixes` | `library/invalid/E0032_malformed_quantity` |
-| E0033 | `library/valid/load_modes` | `libcheck/finite::values_must_be_finite` `library/invalid/E0033_bead_zero_frequency` `library/invalid/E0033_inductor_gap_width` `library/invalid/E0033_out_of_range` `library/invalid/E0033_peak_width` `library/invalid/E0033_power_current` |
-| E0034 | `library/valid/parameters_all_types` | `library/invalid/E0034_min_above_max` |
+| E0033 | `library/valid/load_modes` `libcheck/test_checks::c3_tests_at_the_limits` | `libcheck/finite::values_must_be_finite` `library/invalid/E0033_bead_zero_frequency` `library/invalid/E0033_inductor_gap_width` `library/invalid/E0033_out_of_range` `library/invalid/E0033_peak_width` `library/invalid/E0033_power_current` `libcheck/test_checks::c3_a_test_that_can_only_fail_is_refused` |
+| E0034 | `library/valid/parameters_all_types` `libcheck/test_checks::c3_tests_at_the_limits` | `library/invalid/E0034_min_above_max` `libcheck/test_checks::c3_a_test_that_can_only_fail_is_refused` |
 | E0035 | `library/valid/parameters_all_types` | `library/invalid/E0035_tolerance` |
 | E0040 | `library/valid/pins_all_keys` | `library/invalid/E0040_power_pin` `library/invalid/E0040_unknown_node` `library/invalid/E0040_unknown_node_in_expression` `libcheck/nested_part_checks::c2_current_of_a_nested_part_is_refused` |
 | W0041 | `library/valid/pins_all_keys` | `library/invalid/W0041_unused_pin` |
@@ -398,7 +398,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0103 | `library/valid/load_modes` | `library/invalid/E0103_unknown_branch` |
 | W0110 | `library/valid/tests_waveforms` | `library/invalid/W0110_no_tests` |
 | E0111 | `library/valid/tests_waveforms` | `library/invalid/E0111_no_tolerance` |
-| E0112 | `library/valid/tests_waveforms` | `library/invalid/E0112_at_outside_range` |
+| E0112 | `library/valid/tests_waveforms` `libcheck/test_checks::c3_tests_at_the_limits` | `library/invalid/E0112_at_outside_range` `libcheck/test_checks::c3_a_test_that_can_only_fail_is_refused` |
 | E0113 | `library/valid/tests_waveforms` | `library/invalid/E0113_unknown_stimulus` |
 | W0120 | `library/valid/manifest_dependencies` | `library/invalid/W0120_pattern_matches_nothing` |
 | E0121 | `library/valid/manifest_dependencies` | `library/invalid/E0121_dependency_missing` |
@@ -415,7 +415,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0203 | `cli/library_parts::lib010_c08_feature_esr` | `cli/library_parts::lib010_c09_unknown_feature` |
 | E0204 | `cli/library_parts::lib010_c01_divider` | `cli/library_parts::lib010_c03_wrong_node_count` |
 | E0205 | `cli/library_parts::lib010_c20_every_simulated_part_passes` | `cli/library_parts::lib010_c12_unknown_element_type` |
-| E0206 | `cli/library_parts::library_reference_tests` | `cli/library_parts::capacitor_esr_step_detects_a_wrong_esr` |
+| E0206 | `cli/library_parts::library_reference_tests` `libcheck/test_checks::c3_tests_at_the_limits` | `cli/library_parts::capacitor_esr_step_detects_a_wrong_esr` `cli/library_parts::sweep_without_or_with_too_many_points` `libcheck/test_checks::c3_a_test_that_can_only_fail_is_refused` |
 | E0207 | `cli/library_parts::library_reference_tests` | `cli/library_parts::lib010_c17_no_library` |
 | E0209 | `spice/compiled_parts::library_parts_run_on_the_compiled_solver` | `cli/library_parts::model_the_engine_does_not_support` |
 | E0210 | `cli/generic_targets::opamp_parameter_sets` | `cli/library_parts::bad_parameter_values` |

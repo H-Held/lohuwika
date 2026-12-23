@@ -264,7 +264,10 @@ fn nested_part_in_a_test_is_checked() {
         &["19:20 E0031 `7 mA` is in `A`, but `volts` in element `X1` expects `V`"],
     );
     // The probe `I(X1)`: the engine has no current for it either.
-    let body = element("volts = 7").replace("V(a, b)", "I(X1)");
+    // TC-319-1: the expected value of a current is in A, not in V (SPEC 5.2, LoHuWiKa#319).
+    let body = element("volts = 7")
+        .replace("V(a, b)", "I(X1)")
+        .replace("value = \"1 V\"\nrel_tol", "value = \"1 A\"\nrel_tol");
     refused(
         "test_probe",
         &body,

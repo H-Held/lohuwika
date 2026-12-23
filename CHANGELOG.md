@@ -427,6 +427,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika-libcheck check`: tests of parts that checked nothing or could only fail are errors. In `[[tests.expect]]`, a unit
+  that does not fit the probe or the sweep is E0031 (`V(p, n)` with `"5 A"` passed before), and an empty `expect` is
+  E0005. `min` above `max` is E0034, a sweep downwards or with more than 100000 steps is E0206 as in `library-test`, `at`
+  behind the last point of a sweep is E0112, a value in `params` outside of `min`/`max` of the parameter is E0033
+  ([library/SPEC.md](library/SPEC.md#14-reference-tests), LoHuWiKa#319). (Z)
 - `lohuwika layout`: a `[[group]]` name with `..`, `/`, `\`, `:` or another character that a file name cannot hold is E0705, as
   are two groups whose names differ only in case. Before, `--save-baseline` could replace a `.json` file outside of
   `.lohuwika-layout`. `--save-baseline` and `--compare` with the baseline of another board in the same folder stop with the

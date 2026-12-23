@@ -331,6 +331,11 @@ pub const CODES: &[CodeInfo] = &[
         title: "dependency cycle",
     },
     CodeInfo {
+        code: "E0206",
+        severity: E,
+        title: "reference test cannot run or failed",
+    },
+    CodeInfo {
         code: "E0260",
         severity: E,
         title: "time does not increase",
