@@ -56,7 +56,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika-libcheck check` | `libcheck/cli::check_valid_file_has_no_diagnostics` | `libcheck/cli::check_missing_path_reports_e0002` |
 | `lohuwika-libcheck explain` | `libcheck/cli::explain_known_code_prints_long_text` | `libcheck/cli::explain_unknown_code_is_usage_error` |
 | `lohuwika-libcheck codes` | `libcheck/cli::codes_json_lists_all_codes` | `libcheck/cli::codes_unknown_format_is_usage_error` |
-| `lohuwika-libcheck merge` | `libcheck/cli::merge_override_writes_library_and_report` | `libcheck/ctest::merge_conflict_is_error` |
+| `lohuwika-libcheck merge` | `libcheck/cli::merge_override_writes_library_and_report` `libcheck/cli::merge_keeps_a_part_from_outside_of_its_library_inside_of_the_output` | `libcheck/ctest::merge_conflict_is_error` `libcheck/cli::merge_replaces_a_part_file_only_with_force` |
 | `lohuwika-libcheck selftest` | `libcheck/ctest::selftest_passes` | `libcheck/cli::unknown_command_suggests_a_command` |
 
 ## Options

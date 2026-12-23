@@ -3,24 +3,17 @@
 //! The `merge` command: combines libraries into one output directory.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use lohuwika_libformat::diag::{Diagnostics, Loc};
 use lohuwika_libformat::library::{ConflictPolicy, LibrarySet, MergeRecord};
 use lohuwika_libformat::part::{check_part_set, PartInfo};
-use lohuwika_libformat::paths::lexically_normal;
+use lohuwika_libformat::paths::{join_display, lexically_normal, parent_display};
 use lohuwika_libformat::util::{display_path, json_escape, read_text};
 
 use crate::check::{finish, path_join_display};
 use crate::cli::{err, parse_options, usage_error, EXIT_OUTPUT};
-
-/// Writes a text file, creating the parent directories.
-fn write_text(path: &Path, text: &str) -> bool {
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    std::fs::write(path, text).is_ok()
-}
 
 /// Escapes a string for a TOML basic string (quotes and backslashes only).
 fn toml_escape(s: &str) -> String {
@@ -34,16 +27,179 @@ fn toml_escape(s: &str) -> String {
     o
 }
 
-/// `path` relative to `base`, with forward slashes.
-fn relative_to(path: &str, base: &str) -> String {
+/// `path` relative to `base`, with forward slashes; `None` when it is not below `base`.
+fn relative_to(path: &str, base: &str) -> Option<String> {
     let p = lexically_normal(&path.replace('\\', "/"));
     let b = lexically_normal(&base.replace('\\', "/"));
     if b == "." {
-        return p;
+        let drive = p.as_bytes().get(1) == Some(&b':');
+        let outside = p == ".." || p.starts_with("../") || p.starts_with('/') || drive;
+        return (!outside).then_some(p);
     }
-    match p.strip_prefix(&format!("{b}/")) {
-        Some(rest) => rest.to_string(),
-        None => p,
+    let rest = p.strip_prefix(b.trim_end_matches('/'))?;
+    // `b` can be `..`, and `p` lead further up.
+    let rest = rest.strip_prefix('/')?;
+    (rest != ".." && !rest.starts_with("../")).then(|| rest.to_string())
+}
+
+/// A file of the merged library, collected before anything is written.
+struct OutFile {
+    /// Path below the output directory, normalised, with forward slashes.
+    rel: String,
+    text: String,
+}
+
+/// The places of the merged parts, below the output directory.
+struct Places {
+    /// Directory per library.
+    subdir: BTreeMap<usize, String>,
+    /// Name of the directory for parts that cannot keep their place, per library.
+    external: BTreeMap<usize, String>,
+    /// Lower-case place to place: on Windows, names that differ only in case are one file.
+    taken: BTreeMap<String, String>,
+}
+
+impl Places {
+    fn new(libs: &LibrarySet, ordered: &[usize]) -> Self {
+        let mut subdir = BTreeMap::new();
+        let mut external = BTreeMap::new();
+        let mut used: BTreeSet<String> = BTreeSet::new();
+        for &l in ordered {
+            let lib = &libs.libs[l];
+            let base = if lib.name.is_empty() {
+                "library"
+            } else {
+                &lib.name
+            };
+            let name = free_name(base, &used);
+            used.insert(name.clone());
+            subdir.insert(l, name);
+            let mut inside: BTreeSet<String> = BTreeSet::new();
+            for part in &lib.parts {
+                let Some(rel) = relative_to(&part.path, &lib.dir) else {
+                    continue;
+                };
+                for place in std::iter::once(rel.clone())
+                    .chain(part.data_files.iter().map(|d| beside(&rel, d)))
+                {
+                    let first = place.split('/').next().unwrap_or_default();
+                    inside.insert(first.to_lowercase());
+                }
+            }
+            external.insert(l, free_name("external", &inside));
+        }
+        Places {
+            subdir,
+            external,
+            taken: BTreeMap::new(),
+        }
+    }
+
+    /// The place of a part file. It keeps its path in the library, except when that leads out of the
+    /// library directory or would put two files in one place: then the part gets a directory of its own.
+    fn of_part(&mut self, l: usize, dir: &str, part: &PartInfo) -> String {
+        let sub = self.subdir.get(&l).map_or("library", String::as_str);
+        let free = |p: &str| self.taken.get(&p.to_lowercase()).map_or(true, |t| t == p);
+        let own = relative_to(&part.path, dir)
+            .map(|rel| format!("{sub}/{rel}"))
+            .filter(|p| free(p) && part.data_files.iter().all(|d| free(&beside(p, d))));
+        let place = own.unwrap_or_else(|| {
+            let external = self.external.get(&l).map_or("external", String::as_str);
+            let path = part.path.replace('\\', "/");
+            let file = path.rsplit('/').next().unwrap_or_default();
+            format!("{sub}/{external}/{}/{file}", part.id)
+        });
+        for p in
+            std::iter::once(place.clone()).chain(part.data_files.iter().map(|d| beside(&place, d)))
+        {
+            self.taken.insert(p.to_lowercase(), p);
+        }
+        place
+    }
+}
+
+/// `base`, or `base-2`, `base-3`, ... when it is in `used`.
+fn free_name(base: &str, used: &BTreeSet<String>) -> String {
+    let mut name = base.to_string();
+    let mut i = 2;
+    while used.contains(&name) {
+        name = format!("{base}-{i}");
+        i += 1;
+    }
+    name
+}
+
+/// The place of the data file `data` of the part file at `place`.
+fn beside(place: &str, data: &str) -> String {
+    join_display(&parent_display(place), data)
+}
+
+/// Writes the files below `out`. Nothing is written when a file is in the way (without `force`) or
+/// when a link could lead out of `out`. The error is the text for the user.
+fn write_files(out_arg: &str, files: &[OutFile], force: bool) -> Result<(), String> {
+    let out = Path::new(out_arg);
+    let shown = |rel: &str| path_join_display(out_arg, rel);
+    let cannot = |rel: &str| format!("cannot write `{}`", shown(rel));
+    let mut old: Vec<&str> = Vec::new();
+    for f in files {
+        // Every folder on the way, then the file itself.
+        let ends = f.rel.match_indices('/').map(|(i, _)| i);
+        for end in ends.chain(std::iter::once(f.rel.len())) {
+            let rel = &f.rel[..end];
+            let meta = match std::fs::symlink_metadata(out.join(rel)) {
+                Ok(m) => m,
+                Err(e) if e.kind() == ErrorKind::NotFound => break,
+                // For example a file where a folder must be.
+                Err(_) => return Err(cannot(&f.rel)),
+            };
+            if meta.file_type().is_symlink() {
+                return Err(format!(
+                    "`{}` is a link; merge writes only inside of the output directory",
+                    shown(rel)
+                ));
+            }
+            if end < f.rel.len() {
+                if !meta.is_dir() {
+                    return Err(format!("`{}` is not a directory", shown(rel)));
+                }
+            } else if meta.is_dir() {
+                return Err(format!("`{}` is a directory", shown(rel)));
+            } else if force {
+                old.push(rel);
+            } else {
+                return Err(format!(
+                    "`{}` already exists; use --force to overwrite",
+                    shown(rel)
+                ));
+            }
+        }
+    }
+    // Removed, not written over: a hard link to a file elsewhere must not change that file.
+    for rel in old {
+        match std::fs::remove_file(out.join(rel)) {
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(cannot(rel)),
+            _ => {}
+        }
+    }
+    for f in files {
+        write_new(&out.join(&f.rel), &f.text).map_err(|_| cannot(&f.rel))?;
+    }
+    Ok(())
+}
+
+/// Writes a file that does not exist yet, with its parent directories. A file with the same text is
+/// fine: on Windows, a part may name one data file in two spellings.
+fn write_new(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    match std::fs::File::create_new(path) {
+        Ok(mut f) => f.write_all(text.as_bytes()),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => match std::fs::read(path) {
+            Ok(b) if b == text.as_bytes() => Ok(()),
+            _ => Err(e),
+        },
+        Err(e) => Err(e),
     }
 }
 
@@ -101,80 +257,33 @@ pub fn cmd_merge(args: &[String]) -> i32 {
         return rc;
     }
 
-    let out = PathBuf::from(&o.out);
-    if out.join("library.toml").exists() && !o.force {
-        err(&format!(
-            "lohuwika-libcheck: `{}/library.toml` already exists; use --force to overwrite\n",
-            display_path(&o.out)
-        ));
-        return EXIT_OUTPUT;
-    }
-
-    // one output directory per library, unique names
-    let mut subdir: BTreeMap<usize, String> = BTreeMap::new();
-    let mut used: BTreeSet<String> = BTreeSet::new();
-    for &l in &ordered {
-        let base = if libs.libs[l].name.is_empty() {
-            "library".to_string()
-        } else {
-            libs.libs[l].name.clone()
-        };
-        let mut name = base.clone();
-        let mut i = 2;
-        while used.contains(&name) {
-            name = format!("{base}-{i}");
-            i += 1;
-        }
-        used.insert(name.clone());
-        subdir.insert(l, name);
-    }
-
+    // Everything is read before the first file is written.
+    let mut files: Vec<OutFile> = Vec::new();
+    let mut places = Places::new(&libs, &ordered);
     let mut part_paths: Vec<String> = Vec::new();
     let mut report_parts = String::new();
     for (id, mp) in &merged {
         let lib = &libs.libs[mp.lib];
         let part = &lib.parts[mp.part];
         let src = PathBuf::from(&part.path);
-        let rel_in_lib = relative_to(&part.path, &lib.dir);
-        let rel_out = format!(
-            "{}/{}",
-            subdir.get(&mp.lib).map_or("library", String::as_str),
-            rel_in_lib
-        );
-        let dst = out.join(&rel_out);
-        let content = read_text(&src);
-        match content {
-            Some(c) if write_text(&dst, &c) => {}
-            _ => {
+        let rel_out = places.of_part(mp.lib, &lib.dir, part);
+        let mut sources = vec![(rel_out.clone(), src.clone())];
+        for df in &part.data_files {
+            let dsrc = src.parent().unwrap_or(Path::new("")).join(df);
+            sources.push((beside(&rel_out, df), dsrc));
+        }
+        for (rel, from) in sources {
+            if files.iter().any(|f| f.rel == rel) {
+                continue; // a data file of two parts
+            }
+            let Some(text) = read_text(&from) else {
                 err(&format!(
-                    "lohuwika-libcheck: cannot write `{}`\n",
-                    path_join_display(&o.out, &rel_out)
+                    "lohuwika-libcheck: cannot read `{}`\n",
+                    display_path(&from.to_string_lossy())
                 ));
                 return EXIT_OUTPUT;
-            }
-        }
-        for df in &part.data_files {
-            let dsrc = src
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_default()
-                .join(df);
-            let ddst = dst
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_default()
-                .join(df);
-            let dc = read_text(&dsrc);
-            match dc {
-                Some(c) if write_text(&ddst, &c) => {}
-                _ => {
-                    err(&format!(
-                        "lohuwika-libcheck: cannot write `{}`\n",
-                        display_path(&ddst.to_string_lossy())
-                    ));
-                    return EXIT_OUTPUT;
-                }
-            }
+            };
+            files.push(OutFile { rel, text });
         }
         part_paths.push(rel_out.clone());
         if !report_parts.is_empty() {
@@ -243,13 +352,14 @@ pub fn cmd_merge(args: &[String]) -> i32 {
     let report = format!(
         "{{\n  \"schema\": \"lohuwika-merge-report/1\",\n  \"libraries\": [\n{report_libs}\n  ],\n  \"parts\": [\n{report_parts}\n  ],\n  \"replaced\": [\n{recs}\n  ]\n}}\n"
     );
-    if !write_text(&out.join("library.toml"), &manifest)
-        || !write_text(&out.join("MERGE_REPORT.json"), &report)
-    {
-        err(&format!(
-            "lohuwika-libcheck: cannot write into `{}`\n",
-            display_path(&o.out)
-        ));
+    let manifests = [("library.toml", manifest), ("MERGE_REPORT.json", report)];
+    let manifests = manifests.map(|(rel, text)| OutFile {
+        rel: rel.to_string(),
+        text,
+    });
+    files.splice(0..0, manifests);
+    if let Err(e) = write_files(&o.out, &files, o.force) {
+        err(&format!("lohuwika-libcheck: {e}\n"));
         return EXIT_OUTPUT;
     }
     let rc = finish(&mut diags, libs.files_read(), &o);
@@ -265,4 +375,30 @@ pub fn cmd_merge(args: &[String]) -> i32 {
         ));
     }
     rc
+}
+
+#[cfg(test)]
+mod tests {
+    use super::relative_to;
+
+    /// LoHuWiKa#293: a path that is not below the library directory is no relative path.
+    #[test]
+    fn relative_paths_stay_below_the_base() {
+        for (path, base, want) in [
+            ("p2/parts/x.toml", "p2", Some("parts/x.toml")),
+            ("../p2/x.toml", "../p2", Some("x.toml")),
+            ("./x.toml", ".", Some("x.toml")),
+            ("../x.toml", "..", Some("x.toml")),
+            ("p2\\parts\\x.toml", "p2", Some("parts/x.toml")),
+            ("p2/../common/x.toml", "p2", None),
+            ("p22/x.toml", "p2", None),
+            ("./../x.toml", ".", None),
+            ("../../x.toml", "..", None),
+            ("/abs/x.toml", ".", None),
+            ("C:/abs/x.toml", ".", None),
+            ("D:\\x.toml", "C:\\lib", None),
+        ] {
+            assert_eq!(relative_to(path, base).as_deref(), want, "{path} {base}");
+        }
+    }
 }

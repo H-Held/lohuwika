@@ -40,7 +40,7 @@ Options:
   --deny-warnings         treat warnings as errors for the exit code
   --on-conflict=error|first|last   merge only: how to resolve a part id
                           defined differently by two libraries (default error)
-  --force                 merge only: write into a non-empty output directory
+  --force                 merge only: replace files in the output directory
   -o <dir>                merge only: output directory
   --help, --version
 
