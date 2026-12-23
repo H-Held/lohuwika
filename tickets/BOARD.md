@@ -14,7 +14,7 @@ counts.
 | 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022, 026, 241 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021, eda#002 |
 | 031 | [Period cache](031-period-cache/rd.md) | in-progress | expert | dennisclaude1 | dev | 029 (done), 030, 018, 019 |
-| 037 | [PCB thermal: heat spread and electro-thermal coupling over time](037-pcb-thermal/rd.md) | ready | expert | - | dev | 036 (done) |
+| 037 | [PCB thermal: heat spread and electro-thermal coupling over time](037-pcb-thermal/rd.md) | in-progress | expert | dennisclaude1 | dev | 036 (done) |
 | 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | blocked | hard | - | dev | 229, 037 |
 | 039 | [Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade](039-fuse-cascade-scenario/rd.md) | blocked | expert | - | dev | 037, 038 |
 | 040 | [PCB bending from screws and connector force (late, draft)](040-pcb-bending/rd.md) | draft | expert | - | dev | 032 |
@@ -25,13 +25,13 @@ counts.
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
 | 081 | [Exact time steps for linear subcircuits (matrix exponential), measure first](081-exact-linear-steps/rd.md) | ready | expert | - | dev | none |
-| 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | ready | expert | - | dev | none |
+| 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
 | 113 | [Live analysis while placing: layout checks and Monte Carlo rerun on every board change](113-live-placement-analysis/rd.md) | in-progress | expert | dennisclaude1 | dev | 112, 034, 035, 085 |
 | 114 | [MCP tool: create a new part (library, symbol, footprint, manufacturer reference layout)](114-mcp-create-part/rd.md) | blocked | hard | - | dev | 021, 101 |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
-| 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | ready | expert | - | dev | none (032, 036 done) |
+| 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | in-progress | expert | dennisclaude1 | dev | none (032, 036 done) |
 | 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | dennisclaude1 | dev | 030, [decision](../decisions/open/2026-12-23-200-speed-up-8-cores.md) |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
