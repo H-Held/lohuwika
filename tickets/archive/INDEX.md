@@ -241,3 +241,13 @@
 | 237 | Wind turbine with generator | done | 2026-12-23 | dev | [SUMMARY](237-wind-turbine/SUMMARY.md) |
 | 288 | `lohuwika-libcheck`: report a curve file without `# Source:` line | done | 2026-12-23 | dev | [SUMMARY](288-libcheck-curve-without-source/SUMMARY.md) |
 | 101 | Decoupling: manufacturer reference layout, per-pin assignment, DC-DC hot loop | done | 2026-12-23 | dev | [SUMMARY](101-decoupling-reference-layout/SUMMARY.md) |
+| 238 | INA228 part: I²C slave, ALERT pin, example | done | 2026-12-23 | dev | [SUMMARY](238-ina228-i2c-alert/SUMMARY.md) |
+| 293 | Bug: `lohuwika-libcheck merge` writes outside of `-o` and replaces files | done | 2026-12-23 | dev | [SUMMARY](293-libcheck-merge-writes-outside/SUMMARY.md) |
+| 294 | Bug: library files accept `nan`, `inf` and `1e999` as values | done | 2026-12-23 | dev | [SUMMARY](294-library-values-nan-inf/SUMMARY.md) |
+| 295 | Bug: `lohuwika-libcheck` accepts braces in `expr`, the engine does not | done | 2026-12-23 | dev | [SUMMARY](295-library-expression-with-braces/SUMMARY.md) |
+| 297 | Bug: SPI power monitor ends the run with E1470 because of the bus capacitance | done | 2026-12-23 | dev | [SUMMARY](297-spi-monitor-limit-bus-capacitance/SUMMARY.md) |
+| 296 | Bug: `explain` does not know the codes E0260 to E0273 | done | 2026-12-23 | dev | [SUMMARY](296-explain-of-stimulus-codes/SUMMARY.md) |
+| 291 | Bug: `lohuwika test` with a longer `run.stop` keeps the `.tran` stop for some sources | done | 2026-12-23 | dev | [SUMMARY](291-test-stop-after-tran-stop/SUMMARY.md) |
+| 292 | Bug: library test with `analysis = "dc"` compares a time column with the sweep | done | 2026-12-23 | dev | [SUMMARY](292-library-dc-test-with-time-column/SUMMARY.md) |
+| 231 | AC motors: 3-phase and single-phase induction machine | done | 2026-12-23 | dev | [SUMMARY](231-motors-ac-induction/SUMMARY.md) |
+| 232 | Stepper motor: signals, detent torque, step loss | done | 2026-12-23 | dev | [SUMMARY](232-motor-stepper-signals/SUMMARY.md) |

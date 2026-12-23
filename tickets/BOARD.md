@@ -25,7 +25,7 @@ counts.
 | 049 | [PEEC: high-frequency current distribution on the board (R + jωL)](049-peec-hf-current/rd.md) | ready | expert | - | dev | 036 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
 | 066 | [Noise analysis `.noise`](066-noise-analysis/rd.md) | in-progress | expert | dennisclaude1 | dev | 065 (AC solver on `dev`) |
-| 067 | [Pole-zero analysis `.pz`](067-pole-zero/rd.md) | ready | expert | - | dev | 065 (small-signal stamps on `dev`) |
+| 067 | [Pole-zero analysis `.pz`](067-pole-zero/rd.md) | in-progress | expert | dennisclaude1 | dev | 065 (small-signal stamps on `dev`) |
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
 | 081 | [Exact time steps for linear subcircuits (matrix exponential), measure first](081-exact-linear-steps/rd.md) | ready | expert | - | dev | none |
@@ -42,13 +42,10 @@ counts.
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
 | 216 | [Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts](216-charge-ddt-nonlinear-capacitance/rd.md) | ready | expert | - | dev | none |
-| 218 | [Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters](218-temperature-effects/rd.md) | ready | expert | - | dev | none |
+| 218 | [Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters](218-temperature-effects/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | blocked | expert | - | dev | 216, 223 |
 | 222 | [Diode breakdown knee `nbv`](222-diode-nbv/rd.md) | ready | medium | - | dev | none |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 231 | [AC motors: 3-phase and single-phase induction machine](231-motors-ac-induction/rd.md) | in-progress | hard | dennisclaude1 | dev | 014 (common motor rules and test setup on `dev`) |
-| 232 | [Stepper motor: signals, detent torque, step loss](232-motor-stepper-signals/rd.md) | in-progress | medium | dennisclaude1 | dev | 014 (common motor rules and test setup on `dev`) |
-| 238 | [INA228 part: I²C slave, ALERT pin, example](238-ina228-i2c-alert/rd.md) | in-progress | expert | dennisclaude1 | dev | 098 (measurement core and register map on `dev`), 229 (state machines on `dev`) |
 | 239 | [Loop gain: phase margin and gain margin (`.loop`)](239-loop-gain/rd.md) | in-progress | hard | dennisclaude1 | dev | 065 (small-signal stamps on `dev`) |
 | 240 | [Autorouter post steps: stitching, zone vias, shield, via pullback](240-autorouter-post-steps/rd.md) | ready | hard | - | dev | none (107 done: `lohuwika route` core on `dev`) |
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
@@ -56,13 +53,6 @@ counts.
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 281 | [Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step`](281-newton-fail-rectifier-rs/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
-| 291 | [Bug: `lohuwika test` with a longer `run.stop` keeps the `.tran` stop for some sources](291-test-stop-after-tran-stop/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 292 | [Bug: library test with `analysis = "dc"` compares a time column with the sweep](292-library-dc-test-with-time-column/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 293 | [Bug: `lohuwika-libcheck merge` writes outside of `-o` and replaces files](293-libcheck-merge-writes-outside/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 294 | [Bug: library files accept `nan`, `inf` and `1e999` as values](294-library-values-nan-inf/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 295 | [Bug: `lohuwika-libcheck` accepts braces in `expr`, the engine does not](295-library-expression-with-braces/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 296 | [Bug: `explain` does not know the codes E0260 to E0273](296-explain-of-stimulus-codes/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 297 | [Bug: SPI power monitor ends the run with E1470 because of the bus capacitance](297-spi-monitor-limit-bus-capacitance/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 298 | [Cleanup after 286 to 235](298-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 299 | [Bug: `--shoot` writes a wrong source current in the first row](299-shoot-first-row-source-current/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 300 | [Bug: `lohuwika robust` runs a transient for `.ac` and `.dc` netlists](300-robust-ac-dc-netlist/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
@@ -71,6 +61,15 @@ counts.
 | 303 | [Bug: `import asc` turns `.ac` into a comment](303-import-asc-ac-directive/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 304 | [Cleanup after 279 to 101](304-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 305 | [Bug: peak memory with `--max-ram` varies by 20 MiB, CI fails now and then](305-max-ram-peak-varies/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
+| 306 | [Bug: `lohuwika layout --save-baseline` replaces files elsewhere and the baseline of another board](306-layout-baseline-overwrites/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 307 | [Bug: `layout stray` and `loops` give 0 or too small values without a message](307-stray-silent-zero/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
+| 308 | [Bug: nested part with named nodes ignores `when_disabled = "short"`](308-nested-part-named-nodes-short/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 309 | [Bug: `lohuwika-libcheck` misses errors in nested parts, `[power]`, test elements and features](309-libcheck-nested-part-checks/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
+| 310 | [Bug: `generic_servo_hobby` accepts `angle_start` above `angle_range`](310-servo-angle-start-range/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 311 | [Bug: `.ac` table shifts its columns when a part shorts a net to ground](311-ac-csv-shifted-columns/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 312 | [Bug: a nested part cannot get a word for an `enum` or `string` parameter](312-nested-part-enum-params/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 313 | [Cleanup after 238 to 297](313-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 314 | [Bug: `.step --record pre-post` writes the time for a net that a part shorts to ground](314-step-record-ground-net-time/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
@@ -202,6 +201,16 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 237 done 2026-12-23: `generic_wind_turbine`.
 - 288 done 2026-12-23: warning W0096.
 - 101 done 2026-12-23: `power_pins`, `[[hot_loop]]`, `--reference`.
+- 238 done 2026-12-23: `generic_power_monitor_20bit_i2c`, `examples/ina228-shunt/`.
+- 293 done 2026-12-23: merge stays inside of `-o`, replaces only with `--force`.
+- 294 done 2026-12-23: values that are not finite are errors.
+- 295 done 2026-12-23: E0080 for braces in expression keys.
+- 297 done 2026-12-23: limits of `sdo` and `alert` count from 1 µs on.
+- 296 done 2026-12-23: `explain` and `codes` know them.
+- 291 done 2026-12-23: `run.stop` counts where `.tran` is read.
+- 292 done 2026-12-23: E0273 for a first column that does not fit the analysis.
+- 231 done 2026-12-23: `generic_motor_ac_3ph`, `generic_motor_ac_1ph`.
+- 232 done 2026-12-23: `generic_motor_stepper` 0.2.0.
 - 211 done 2026-12-22: solver invariants in `crates/lohuwika-core/tests/oracle/`. Open: 245 (KCL limit, decision).
 - 225 to 228: found by 196 and 191 (2026-12-21). 225 done: gear with pulse source hit the step limit. 226, 227: cache speed, measure first. 228: `cache_min_seconds` includes the lookup. 226, 227, 228 share `cache.rs`: merge early.
 - Speed (Henry, 2026-12-18): after 008 and 163 next 062 (`.step`, one run per core, `--jobs` default = allowed cores), then 063. New: 193, follow-up to 161, CSV writer `auto` not slower than `--threads 1` ([008 decision](../decisions/closed/2026-12-18-008-speed-goal.md)). 163 done; R4 is ticket 192 ([163 decision](../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md)).
@@ -353,3 +362,5 @@ Entries stay after archiving.
 - TC-065-1, TC-065-2: `.sens` instead of `.ac` as unsupported directive
 - TC-110-1, TC-110-2: tool list of E0706 gets `stray`
 - TC-288-1, TC-288-2: number of codes 64, fixtures with a source line
+- TC-297-1: a test of 099 searches the pin `sdo` without `abs_max_current`
+- TC-296-1: number of codes 78, fixtures of the new codes in two more folders
