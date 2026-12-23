@@ -1,10 +1,10 @@
 # 243 - Protocol: analog outputs (DAC) and touch inputs
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (two pin modes over protocol, session, engine)
 - Task: SIL-01
 - Requested by: emu#074
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/243-protocol-dac-touch
 - Merge into: dev
@@ -16,7 +16,7 @@
 ## Goal
 
 Firmware with DAC or touch pins can be coupled to the circuit. Today the
-protocol has no message for it ([DRAFT.md](../../docs/protocol/DRAFT.md) section 12).
+protocol has no message for it ([DRAFT.md](../../../docs/protocol/DRAFT.md) section 12).
 
 ## Requirements
 
