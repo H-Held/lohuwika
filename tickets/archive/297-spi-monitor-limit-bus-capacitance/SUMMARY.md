@@ -1,16 +1,13 @@
-# 297 - Progress
+# 297 - Summary
 
-Updated: 2026-12-23 09:00 UTC
+- Result: a bus capacitance at `sdo` or `alert` of `generic_power_monitor_20bit_spi` no longer ends the run with E1470. A
+  current above 10 mA for over 1 µs still does.
+- Merged into: dev
+- Version impact: Z
+- Last complete progress: `tickets/297-spi-monitor-limit-bus-capacitance/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
-## State
-
-Done. Full run and merge are open.
-
-## Next step
-
-Batch merge.
-
-## Decisions and assumptions
+## Decisions
 
 | When | What | Why |
 |---|---|---|
@@ -24,7 +21,12 @@ Batch merge.
 |---|---|
 | `cargo test --release -p lohuwika-cli --test power_monitor_spi` (C1, C2) | 14 passed; 0 failed |
 | the same with the old part file | 12 passed; 2 failed: both new tests, C1 with `sdo.abs_max_current: 0.109963 A above max 0.01 A` |
+| full local run | 3143 passed 0 failed 17 ignored (batch of 238 293 294 295 297) |
 
 ## Test changes
 
-TC-297-1: [docs/TEST_CHANGES.md](../../docs/TEST_CHANGES.md).
+TC-297-1: [docs/TEST_CHANGES.md](../../../docs/TEST_CHANGES.md), text of the pin `sdo` in a test of 099.
+
+## Not verified, open points
+
+- 1 µs is an assumed value. The data sheet gives no time for the limit.

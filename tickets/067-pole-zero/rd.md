@@ -1,10 +1,10 @@
 # 067 - Pole-zero analysis `.pz`
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (generalised eigenvalue problem, numerics of near-cancelling roots)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/067-pole-zero
 - Merge into: dev

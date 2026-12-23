@@ -1,10 +1,10 @@
 # 294 - Bug: library files accept `nan`, `inf` and `1e999` as values
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/294-library-values-nan-inf
 - Merge into: dev
