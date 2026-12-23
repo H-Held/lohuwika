@@ -88,6 +88,15 @@ counts.
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 252 | [Bug: Newton fails in a mains rectifier with an inductor and default diodes](252-newton-fail-mains-rectifier/rd.md) | ready | expert | - | dev | none |
 | 254 | [Cleanup after 251, 177, 226, 227, 253, 085, 219, 064, 150, 011](254-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 255 | [Many runs: a result keeps its memory after its place is free](255-result-memory-after-writing/rd.md) | ready | easy | - | dev | none |
+| 256 | [Cache hit with `--save` gives wrong ratings and curves](256-cache-hit-ratings-columns/rd.md) | ready | easy | - | dev | none |
+| 257 | [Cache deletes files that are not its own](257-cache-own-files/rd.md) | ready | medium | - | dev | none |
+| 258 | [Kelvin check: depth of the tap is wrong for bent tracks and lower layers](258-kelvin-tap-position/rd.md) | ready | medium | - | dev | none |
+| 259 | [HTML report shows a folder named in a message itself](259-html-report-folder-itself/rd.md) | ready | easy | - | dev | none |
+| 260 | [Part limits: false violations at 0 and in unused branches, `.dc` checks no curve range](260-false-part-limits/rd.md) | ready | medium | - | dev | none |
+| 261 | [Nested `round`, `asin`, `acos`, `atan2` in part files take exponential time](261-nested-functions-time/rd.md) | ready | medium | - | dev | none |
+| 262 | [`.dc` with a parameter: bound of a `.check` and equal names](262-dc-sweep-check-bounds/rd.md) | ready | easy | - | dev | none |
+| 263 | [Currents of pins are slow with many diodes](263-pin-current-speed/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
