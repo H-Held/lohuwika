@@ -76,7 +76,7 @@ synthetic, in [profiles/](../profiles/): `day_irradiance` (W/m2, 24 h), `gusty_w
 | `generic_wind_turbine` | power coefficient vs. tip-speed ratio, rotor inertia, permanent-magnet generator, optional rectifier | rotor diameter, rated power and wind speed, generator Kv | stall, rectifier |
 | `generic_generator_hub_bldc` | hub motor used as a generator (regenerative braking, bicycle dynamo) | as hub motor | |
 | `generic_mains_supply` | sine source with impedance, sags and swells | voltage, frequency, source impedance | flicker, harmonics |
-| `generic_power_supply_lab` | constant voltage / constant current with transitions | V, I limit, slew | |
+| `generic_power_supply_lab` (exists) | constant voltage / constant current with transitions | V, I limit, slew, sink current | |
 
 ## Interference and fields
 
