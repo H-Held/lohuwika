@@ -71,6 +71,9 @@ counts.
 | 281 | [Bug: Newton fails in the mains rectifier with `rs=10m` or `--fixed-step`](281-newton-fail-rectifier-rs/rd.md) | ready | expert | - | dev | none |
 | 282 | [Protocol: a negative integer is refused where a float is expected](282-protocol-negative-integer/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 286 | [Bug: `-o` replaces the measurement file of a `.stim` line](286-output-replaces-stim-file/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 287 | [Bug: `generic_inductor_coupled` ignores `coupling` in a netlist](287-coupled-inductor-ignores-coupling/rd.md) | ready | medium | - | dev | none |
+| 288 | [`lohuwika-libcheck`: report a curve file without `# Source:` line](288-libcheck-curve-without-source/rd.md) | ready | easy | - | dev | none |
+| 289 | [Cleanup after 252 to 285](289-cleanup/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
