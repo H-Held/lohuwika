@@ -342,6 +342,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `.dc`: a sweep that stops at a later point also tells which curves the points before used outside of their data
   (E1470), on standard error and in `--report`; before, only the error of the last point came
   ([docs/api/dc-sweep.md](docs/api/dc-sweep.md#output), LoHuWiKa#285). (Z)
+- Power monitor with SPI: clocks and CS from `SIN` and B sources are read right whatever the largest step; before,
+  pulses inside of one step were lost and the answer was wrong without a notice. New notice
+  `SPI pulses can be missed` for sources that are too fast to follow
+  ([docs/api/power-monitor.md](docs/api/power-monitor.md#pulses-inside-of-a-step), LoHuWiKa#279). (Z)
 - `lohuwika import asc`: no default model `D`, `NPN`, ... when an included file defines it (the default won, wrong
   results without a warning), and a warning for an included file that cannot be read; names like `3p3` in `V(3p3)` stay;
   text after `;` is a comment; `4K7` also in `TEXT` elements, parameters of `X`, `.model` and `.subckt`

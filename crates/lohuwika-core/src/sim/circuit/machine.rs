@@ -408,6 +408,14 @@ impl Input {
 }
 
 impl MachineAt {
+    /// Controls that decide when the state changes.
+    pub(super) fn controls(&self) -> impl Iterator<Item = &Term> {
+        let inputs = self.inputs.iter();
+        let inputs = inputs.flat_map(|i| [&i.value, &i.high, &i.low]);
+        let when = self.transitions.iter().flat_map(|t| &t.when);
+        inputs.chain(when).flat_map(|f| &f.terms)
+    }
+
     fn state(&self, slots: &[f64]) -> usize {
         // Only numbers of states are ever stored there.
         slots[self.first] as usize
