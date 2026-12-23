@@ -8,7 +8,7 @@ mod support;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use support::{cli, Run, Scratch};
+use support::{cli, Run, Scratch, ROOT};
 
 const REPEATED: &str = "notice: a check failed: the run is repeated to record all its rows\n";
 
@@ -154,6 +154,84 @@ fn c2_c7_rows_around_the_failure() {
             .position(|l| cell(l, 3) > 1.0012e-3)
             .expect("later")
     });
+}
+
+/// Motor whose net `x1.t_rise` the part shorts to ground; with `thermal` it is a real net.
+fn motor(kind: &str, line: &str) -> String {
+    format!(
+        "* motor\n.param r=1\nV1 a 0 dc 12\nR1 a b {{r}}\nX1 b 0 generic_motor_dc {kind}\n.tol R1 5\n\
+         .tran 1m 20m\n{line}.meas tran w max v(a)\n.check w max=5\n.end\n"
+    )
+}
+
+/// `v(x1.t_rise)` in all rows; `args` with `pre-post=3,3` gives rows of the whole output.
+fn assert_part_of_all(net: &str, args: &[&str]) -> Vec<f64> {
+    let library = format!("{ROOT}/library");
+    let run = |record: &str| {
+        let r = cli(&[
+            &["run", "--library", &library, "--record", record, net],
+            args,
+        ]
+        .concat());
+        assert_eq!(r.code, 3, "{}", r.err);
+        r.out
+    };
+    let (all, part) = (run("all"), run("pre-post=3,3"));
+    assert_eq!(run("on-fail"), all);
+    let whole: BTreeSet<&str> = all.lines().collect();
+    for row in part.lines() {
+        assert!(
+            whole.contains(row),
+            "{row}\n{}",
+            all.lines().next().expect("head")
+        );
+    }
+    let head = part.lines().next().expect("head");
+    let column = |name: &str| head.split(',').position(|n| n == name).expect(name);
+    let (time, net) = (column("time"), column("v(x1.t_rise)"));
+    assert!(part.lines().skip(1).any(|l| cell(l, time) > 0.0));
+    part.lines().skip(1).map(|l| cell(l, net)).collect()
+}
+
+/// LoHuWiKa#314 C1: a net that a part shorts to ground is 0, not the time.
+#[test]
+fn t314_a_net_at_ground_is_0_in_every_mode() {
+    let mut s = Scratch::new();
+    let step = s.write("step.cir", &motor("", ".step param r list 1 2\n"));
+    let tolerance = s.write("tol.cir", &motor("", ""));
+    let only = ["--save", "v(x1.t_rise)"];
+    let runs: [(&str, &[&str]); 4] = [
+        (&step, &[]),
+        (&step, &only),
+        (&tolerance, &["--mc", "2", "--seed", "3"]),
+        (&tolerance, &["--wc"]),
+    ];
+    for (net, args) in runs {
+        let values = assert_part_of_all(net, args);
+        assert!(values.len() >= 8, "{args:?}");
+        assert!(values.iter().all(|v| *v == 0.0), "{args:?}: {values:?}");
+    }
+    // The binary file has the same values.
+    let library = format!("{ROOT}/library");
+    let base = ["run", "--library", &library, "--record", "pre-post=3,3"];
+    let file = s.path("o.lhw").display().to_string();
+    let r = cli(&[&base[..], &["--format", "bin", "-o", &file, &step]].concat());
+    assert_eq!(r.code, 3, "{}", r.err);
+    let csv = cli(&["convert", &file]);
+    assert_eq!(
+        (csv.code, csv.out),
+        (0, cli(&[&base[..], &[&step]].concat()).out)
+    );
+}
+
+/// LoHuWiKa#314, negative: the same net with the feature `thermal` is not at ground and keeps
+/// its values.
+#[test]
+fn t314_the_net_with_its_feature_is_not_0() {
+    let mut s = Scratch::new();
+    let net = s.write("step.cir", &motor("+thermal", ".step param r list 1 2\n"));
+    let values = assert_part_of_all(&net, &[]);
+    assert!(values.iter().any(|v| *v > 0.0), "{values:?}");
 }
 
 #[test]
