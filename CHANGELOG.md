@@ -348,6 +348,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   is refused, because 1 / 30 MHz is 33.33 ns ([docs/api/emi.md](docs/api/emi.md), LoHuWiKa#272). (Z)
 - `lohuwika run --live`: when the first run cannot be built, it fails its checks, and `mc_stats` has the
   statistics and the yield of the other runs ([docs/api/live.md](docs/api/live.md), LoHuWiKa#268). (Z)
+- Burst noise: mean rate and mean duration are as given also when the rise time is not much shorter than a burst or
+  a gap. A longer rise time is refused with E0211, and the default is at most half of the mean gap. A
+  series in which no time is shorter than the rise time stays the same
+  ([docs/api/library.md](docs/api/library.md#noise-sources), LoHuWiKa#274). (Z)
 - `lohuwika layout kelvin`: the tap is the end of the sense track on the pad, also with corners, arcs or a track of
   the load there; tracks on the back of a shunt with plated holes give the same result as on the front; `--suggest`
   no longer proposes two net ties on the same pad ([docs/layout/kelvin.md](docs/layout/kelvin.md),

@@ -969,12 +969,15 @@ impl<'a> Expander<'a> {
                 seed,
             },
             NoiseType::Burst => {
-                let duration = value("duration");
+                let (rate, duration) = (value("rate"), value("duration"));
+                // An edge must also fit into the mean gap (LoHuWiKa#274).
+                let gap = (1.0 / rate - duration).max(0.0);
+                let rise = (0.01 * duration).min(1e-6).min(0.5 * gap);
                 Noise::Burst {
                     amplitude: value("amplitude"),
-                    rate: value("rate"),
+                    rate,
                     duration,
-                    rise: or("rise_time", (0.01 * duration).min(1e-6)),
+                    rise: or("rise_time", rise),
                     seed,
                 }
             }

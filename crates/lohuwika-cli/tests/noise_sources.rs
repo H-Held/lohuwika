@@ -197,6 +197,72 @@ fn operating_point_takes_the_value_at_time_0() {
     assert!(out.lines().any(|l| l.starts_with("v(a),3,")), "{out}");
 }
 
+/// The shipped burst source at 1 kOhm.
+fn shipped(settings: &str, analysis: &str) -> Run {
+    let library = concat!(env!("CARGO_MANIFEST_DIR"), "/../../library");
+    let mut s = Scratch::new();
+    let part = format!("X1 a 0 generic_noise_burst amplitude=1 {settings}\nR1 a 0 1k");
+    let path = s.write("t.cir", &format!("test\n{part}\n{analysis}\n.end\n"));
+    cli(&["run", "--library", library, &path])
+}
+
+/// Part of the time above half of the height, and bursts per second.
+fn duty_and_rate(csv: &str) -> (f64, f64) {
+    let t = Table::parse(csv);
+    let (time, v) = (t.col("time"), t.col("v(a)"));
+    // Time of the crossing between two rows.
+    let crossing = |k: usize| {
+        let part = (0.5 - v[k - 1]) / (v[k] - v[k - 1]);
+        time[k - 1] + part * (time[k] - time[k - 1])
+    };
+    let edges: Vec<f64> = (1..v.len())
+        .filter(|&k| (v[k - 1] < 0.5) != (v[k] < 0.5))
+        .map(crossing)
+        .collect();
+    let stop = time[time.len() - 1];
+    // The last burst may go on at the end.
+    let end = |e: &[f64]| e.get(1).copied().unwrap_or(stop);
+    let high: f64 = edges.chunks(2).map(|e| end(e) - e[0]).sum();
+    (high / stop, (edges.len() / 2) as f64 / stop)
+}
+
+/// LoHuWiKa#274 C1, C2: about 2000 bursts, random error of the means about 2 %.
+#[test]
+fn the_shipped_burst_source_keeps_rate_and_duty() {
+    for (settings, duty) in [
+        ("rate=100k duration=0.2u rise_time=1n", 0.02),
+        ("rate=100k duration=1.5u", 0.15),
+    ] {
+        let r = shipped(settings, ".tran 1u 20m");
+        assert_eq!((r.code, r.err.as_str()), (0, ""));
+        let (got, rate) = duty_and_rate(&r.out);
+        assert!((got / duty - 1.0).abs() < 0.1, "{settings}: duty {got}");
+        assert!((rate / 1e5 - 1.0).abs() < 0.1, "{settings}: rate {rate}");
+    }
+}
+
+/// LoHuWiKa#274 C1: no series with edges of 1 us has these means.
+#[test]
+fn the_shipped_burst_source_refuses_a_long_edge() {
+    for (settings, limit) in [
+        ("rate=100k duration=0.2u", "duration"),
+        ("rate=100k duration=9.5u", "1 / rate - duration"),
+    ] {
+        let r = shipped(settings, ".tran 1u 1m");
+        let want = format!("error[E0211]: x1.noise: rise_time must be shorter than {limit}\n");
+        assert_eq!((r.code, r.out.as_str()), (1, ""));
+        assert!(r.err.ends_with(&want), "{}\nwanted: {want}", r.err);
+    }
+}
+
+/// LoHuWiKa#274: the default edge also fits into a short gap.
+#[test]
+fn the_default_edge_fits_into_a_short_gap() {
+    let keys = "type = \"burst\"\namplitude = 1\nrate = 999.5\nduration = \"1 ms\"\nseed = 7";
+    let (duty, _) = duty_and_rate(&csv(keys, ".tran 1m 1"));
+    assert!((duty - 0.9995).abs() < 1e-4, "{duty}");
+}
+
 #[test]
 fn values_the_engine_rejects() {
     for (keys, want) in [
