@@ -105,7 +105,8 @@ a run.
   the shunt pad then has the voltage of the pad, also one at the outer edge. The error inside the pad
   is not calculated. Only the check of the position (`kelvin_tap_position`) finds such a tap.
 - A sense pad on the current net (`kelvin_shared_net`) counts with its own voltage. That is the voltage of
-  the place where its track leaves the current track.
+  the place where its track leaves the current track. It belongs to the shunt pad on its net, wherever the
+  measuring part is and however it is turned.
 - The sense pads of a 4-terminal shunt are taken as connected to the resistor inside the part: error 0.
 
 ## Voltage taps: `[[sense]]`
@@ -156,7 +157,9 @@ between two pads of the shunt.
 - The tap is the end of the sense track on the pad. If another track branches off there, the tap is at the branch.
 - A sense track that goes on as the track of the load: the tap is where the width changes on the pad. If both have
   the same width, nothing tells them apart: it counts as one track through the pad, and the tap is its place next to
-  the centre. A straight track gives the same tap in one or several pieces.
+  the centre. A straight track gives the same tap and the same length in one or several pieces, also when the
+  sense track turns back on the shunt pad. Pieces of one width that differ from a straight line by less than
+  2 nm are one track.
 - A wider piece at the end of the sense track that stays on the pad belongs to the sense track. If a zone
   carries the load from there, the tap is found too deep.
 - A filter between the shunt and the measuring part splits the sense net. Give the pads of the filter

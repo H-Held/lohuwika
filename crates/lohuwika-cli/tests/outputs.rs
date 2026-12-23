@@ -180,6 +180,205 @@ fn two_outputs_in_one_file_are_refused() {
     );
 }
 
+/// LoHuWiKa#283: a run of `-o <dir>/` does not replace an included file, one of a part library or
+/// the file a link leads to.
+#[test]
+fn a_run_of_a_folder_that_is_an_input_is_refused() {
+    let f = Folder::new();
+    let (many, stepped) = (f.path("many.cir"), f.path("stepped.cir"));
+    let net = "t\nV1 in 0 1\nR1 in out 1k\n.include sub/2.csv\n.tran 1u 10u\n";
+    f.write("many.cir", &format!("{net}.end\n"));
+    f.write(
+        "stepped.cir",
+        &format!("{net}.param x=1\n.step param x list 1 2\n.end\n"),
+    );
+    f.write("sub/2.csv", "R7 out 0 1k\n");
+    let (dir, run) = (f.path("sub/"), f.path("sub/2.csv"));
+    let text = format!("-o: '{run}' is a file the netlist includes");
+    f.refused(&["run", &many, "--mc", "2", "-o", &dir], &text);
+    f.refused(&["run", &many, "--wc", "-o", &dir], &text);
+    f.refused(&["run", &stepped, "-o", &dir], &text);
+    #[cfg(unix)]
+    {
+        fs::create_dir(f.0.join("runs")).expect("folder");
+        std::os::unix::fs::symlink("../sub/2.csv", f.path("runs/1.csv")).expect("link");
+        f.refused(
+            &["run", &many, "--mc", "2", "-o", &f.path("runs/")],
+            &format!(
+                "-o: '{}' is a file the netlist includes",
+                f.path("runs/1.csv")
+            ),
+        );
+    }
+    // Another ending: no run writes the file.
+    let bin = ["run", &many, "--mc", "2", "--format", "bin", "-o", &dir];
+    let r = cli(&bin);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert_eq!(fs::read_to_string(&run).expect("part"), "R7 out 0 1k\n");
+}
+
+/// LoHuWiKa#283: the same for a CSV of a part library.
+#[test]
+fn a_run_of_a_folder_that_is_library_data_is_refused() {
+    let f = Folder::new();
+    let library = f.path("lib");
+    fs::create_dir_all(f.0.join("lib/parts/data")).expect("folder");
+    let from = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/loads/lib");
+    let read = |name: &str| fs::read_to_string(format!("{from}/{name}")).expect("library");
+    let csv = read("parts/data/generic_test_load.csv");
+    f.write("lib/parts/data/2.csv", &csv);
+    f.write("lib/library.toml", &read("library.toml"));
+    f.write(
+        "lib/parts/generic_test_load.toml",
+        &read("parts/generic_test_load.toml").replace("data/generic_test_load.csv", "data/2.csv"),
+    );
+    let (net, dir) = (f.path("x.cir"), f.path("lib/parts/data/"));
+    let run = f.path("lib/parts/data/2.csv");
+    f.refused(
+        &["run", &net, "--library", &library, "--mc", "2", "-o", &dir],
+        &format!("-o: '{run}' is a file of a part library"),
+    );
+    assert_eq!(fs::read_to_string(&run).expect("data"), csv);
+}
+
+/// LoHuWiKa#283: `.fft` lines of included files count, those in comments of them do not.
+#[test]
+fn spectra_of_included_files_are_counted() {
+    let f = Folder::new();
+    let net = f.path("a.cir");
+    f.write(
+        "a.cir",
+        "t\nV1 in 0 SIN(0 1 1k)\nR1 in out 1k\nC1 out 0 100n\n.tran 10u 10m\n.include sub/a.inc\n.end\n",
+    );
+    f.write(
+        "sub/a.inc",
+        "* .fft v(x)\n.FFT v(out) n=64\n.include b.inc\n",
+    );
+    f.write("sub/b.inc", ".fft v(in) n=64\n");
+    let [first, second, third] = ["s.csv", "s-2.csv", "s-3.csv"].map(|n| f.path(n));
+    f.refused(
+        &["run", &net, "-o", &second, "--fft-out", &first],
+        &format!("--fft-out and -o write the same file '{second}'"),
+    );
+    let r = cli(&["run", &net, "-o", &third, "--fft-out", &first]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    for (file, start) in [
+        (&first, "freq_hz,"),
+        (&second, "freq_hz,"),
+        (&third, "time,"),
+    ] {
+        let text = fs::read_to_string(file).expect("file");
+        assert!(text.starts_with(start), "{file}: {text}");
+    }
+}
+
+/// LoHuWiKa#283: files of an earlier run are written again.
+#[test]
+fn runs_of_a_folder_are_written_again() {
+    let f = Folder::new();
+    let (net, dir) = (f.path("x.cir"), f.path("runs/"));
+    let args = ["run", &net, "--mc", "2", "--seed", "1", "-o", &dir];
+    assert_eq!(cli(&args).code, 0);
+    let first = fs::read_to_string(f.path("runs/2.csv")).expect("run");
+    f.write("runs/2.csv", "old");
+    let r = cli(&args);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert_eq!(
+        fs::read_to_string(f.path("runs/2.csv")).expect("run"),
+        first
+    );
+    // Two old runs in one file (hard links) are no clash of two options.
+    fs::remove_file(f.path("runs/2.csv")).expect("run");
+    fs::hard_link(f.path("runs/1.csv"), f.path("runs/2.csv")).expect("link");
+    let r = cli(&args);
+    assert_eq!(r.code, 0, "{}", r.err);
+}
+
+/// LoHuWiKa#283: a config with the default name from before the rename is an input when it is
+/// read, that is without a config with the new name.
+#[test]
+fn a_config_with_the_old_name_is_refused() {
+    let f = Folder::new();
+    f.write("b.kicad_pcb", "(kicad_pcb)");
+    f.write("mspice-layout.toml", ""); // alter-name-fallback
+    f.write("mspice-mech.toml", ""); // alter-name-fallback
+    let board = f.path("b.kicad_pcb");
+    let [layout, mech] = ["mspice-layout.toml", "mspice-mech.toml"].map(|n| f.path(n)); // alter-name-fallback
+    let cases = [
+        (
+            vec!["layout", "dc", &board, "--loss-out", &layout],
+            "--loss-out",
+            &layout,
+        ),
+        (vec!["route", &board, "--json", &layout], "--json", &layout),
+        (
+            vec!["mech", "modal", &board, "--json", &mech],
+            "--json",
+            &mech,
+        ),
+    ];
+    for (args, option, file) in &cases {
+        f.refused(args, &format!("{option}: '{file}' is the config file"));
+    }
+    // With the new name there, the old one is not read. The broken board ends the call later.
+    f.write("lohuwika-layout.toml", "");
+    f.write("lohuwika-mech.toml", "");
+    for (args, _, file) in &cases {
+        let r = cli(args);
+        assert!(!r.err.contains("is the config file"), "{file}: {}", r.err);
+    }
+}
+
+/// LoHuWiKa#283: `test -o`, `robust --json` and `report --pdf` with included files and with the
+/// waveforms and netlists of results.
+#[test]
+fn test_robust_and_report_refuse_what_they_read() {
+    let f = Folder::new();
+    f.write(
+        "x.lohuwika.toml",
+        "netlist = \"x.cir\"\n\n[[tests]]\nname = \"t\"\n\
+         run = { analysis = \"tran\", stop = \"20 us\" }\n\
+         expect = [{ probe = \"v(out)\", at = \"10 us\", max = \"2 V\" }]\n",
+    );
+    f.write("y.cir", &NET.replace("sub/part.inc", "sub/other.inc"));
+    f.write("sub/other.inc", "R2 out 0 100k\n");
+    let (project, net, other) = (f.path("x.lohuwika.toml"), f.path("x.cir"), f.path("y.cir"));
+    let (json, csv) = (f.path("y.json"), f.path("y.csv"));
+    let r = cli(&["run", &other, "-o", &csv, "--report", "json", &json]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let inc = f.path("sub/part.inc");
+    let included = |option: &str| format!("{option}: '{inc}' is a file the netlist includes");
+    f.refused(
+        &["test", &project, "--test", "t", "-o", &inc],
+        &included("-o"),
+    );
+    f.refused(&["robust", &net, "--json", &inc], &included("--json"));
+    f.refused(&["report", &project, "--pdf", &inc], &included("--pdf"));
+    f.refused(
+        &["report", &project, "--pdf", &project],
+        &format!("--pdf: '{project}' is the project file"),
+    );
+    for input in [&json, &csv, &other] {
+        f.refused(
+            &["report", &project, "--pdf", input],
+            &format!("--pdf: '{input}' is an input of the report"),
+        );
+    }
+    let of_result = f.path("sub/other.inc");
+    f.refused(
+        &["report", &project, "--pdf", &of_result],
+        &format!("--pdf: '{of_result}' is a file the netlist includes"),
+    );
+    // An old report, whatever its name, is written again.
+    for name in ["r.pdf", "report"] {
+        let pdf = f.path(name);
+        f.write(name, "old");
+        let r = cli(&["report", &project, "--pdf", &pdf]);
+        assert_eq!(r.code, 0, "{}", r.err);
+        assert!(fs::read(&pdf).expect("report").starts_with(b"%PDF"));
+    }
+}
+
 /// C3: different files are written as before, also over old results.
 #[test]
 fn different_files_are_written() {

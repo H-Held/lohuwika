@@ -11,13 +11,47 @@ use crate::geom::{self, Pt};
 const ARC_STEP: f64 = 0.1;
 /// Points closer than this are the same place.
 pub const SAME: f64 = 1e-3;
+/// A track cut in two bends by less than this: KiCad rounds places to 1 nm.
+const CUT: f64 = 2e-6;
+/// Pieces looked at to see whether two tracks hang together without a cut.
+const CHAIN: usize = 20;
 
 /// Straight piece of a track.
+#[derive(Clone, Copy, PartialEq)]
 struct Piece {
     a: Pt,
     b: Pt,
     width: f64,
     layer: usize,
+}
+
+impl Piece {
+    /// Distance of `at` from the middle line.
+    fn off(&self, at: Pt) -> f64 {
+        geom::dist(at, geom::foot(at, self.a, self.b))
+    }
+
+    /// Whether one of the two ends on the other.
+    fn touches(&self, other: &Piece) -> bool {
+        [self.a, self.b].iter().any(|e| other.off(*e) < SAME)
+            || [other.a, other.b].iter().any(|e| self.off(*e) < SAME)
+    }
+
+    /// The straight track that was cut into this piece and `other`, and the place of the cut.
+    fn joined(&self, other: &Piece) -> Option<(Pt, Piece)> {
+        if self.layer != other.layer || (self.width - other.width).abs() > 1e-9 {
+            return None;
+        }
+        [(self.a, self.b), (self.b, self.a)]
+            .into_iter()
+            .flat_map(|(a, cut)| [(a, cut, other.a, other.b), (a, cut, other.b, other.a)])
+            .filter(|(_, cut, same, _)| geom::dist(*cut, *same) < CUT)
+            .map(|(a, cut, _, b)| (cut, Piece { a, b, ..*self }))
+            .find(|(cut, long)| {
+                let part = geom::dist(long.a, *cut).max(geom::dist(*cut, long.b));
+                long.off(*cut) < CUT && part < geom::dist(long.a, long.b)
+            })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,8 +78,105 @@ pub struct Graph<'a> {
     areas: Vec<Vec<usize>>,
 }
 
+/// What can hang on the pieces of one net.
+struct Hung<'a> {
+    /// Pads and the layers they are on.
+    pads: Vec<(&'a Pad, Vec<usize>)>,
+    /// Vias: place, first and last layer.
+    vias: Vec<(Pt, usize, usize)>,
+}
+
+impl Hung<'_> {
+    /// Whether the `rest` of the pieces, the pads and vias still hang together with `long` when its
+    /// two parts no longer meet at `cut`.
+    fn stays(&self, long: &Piece, cut: Pt, rest: &[&Piece]) -> bool {
+        let crossed: Vec<&Piece> = rest.iter().copied().filter(|p| p.off(cut) < SAME).collect();
+        // A pad with ends of other tracks or vias does not join a track that only passes it.
+        let passed = |(pad, layers): &&(&Pad, Vec<usize>)| {
+            let on = |at: Pt| inside(pad, at);
+            layers.contains(&long.layer) && on(cut) && !on(long.a) && !on(long.b)
+        };
+        let end = |pad: &Pad, p: &Piece| inside(pad, p.a) || inside(pad, p.b);
+        let via = |pad: &Pad| {
+            let on = |v: &(Pt, usize, usize)| (v.1..=v.2).contains(&long.layer) && inside(pad, v.0);
+            self.vias.iter().any(on)
+        };
+        // The usual case first: nothing else on the pad, or a track that touches the whole one.
+        let open = |pad: &&Pad| {
+            let mut ends = rest.iter().filter(|p| end(pad, p)).peekable();
+            (ends.peek().is_some() || via(pad)) && !ends.any(|p| p.touches(long))
+        };
+        let pads = self.pads.iter().filter(passed).map(|p| p.0);
+        let pads: Vec<&Pad> = pads.filter(open).collect();
+        if pads.is_empty() && crossed.iter().all(|p| p.touches(long)) {
+            return true;
+        }
+        // What hangs on the whole track over a few others.
+        let (mut near, mut far) = (vec![long], rest.to_vec());
+        let mut k = 0;
+        while k < near.len().min(CHAIN) {
+            let (more, left) = far.into_iter().partition(|p| p.touches(near[k]));
+            near.extend::<Vec<&Piece>>(more);
+            far = left;
+            k += 1;
+        }
+        let kept = |pad: &&Pad| near.iter().any(|p| end(pad, p));
+        !crossed.iter().any(|p| far.contains(p)) && pads.iter().all(kept)
+    }
+}
+
+/// `pieces` with every straight track in one piece, however it was cut, in a fixed order and
+/// direction (LoHuWiKa#284). A cut stays where something hangs on it that the whole track would lose.
+fn whole(mut pieces: Vec<Piece>, hung: &Hung<'_>) -> Vec<Piece> {
+    let order = |a: &Pt, b: &Pt| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1));
+    let sort = |pieces: &mut Vec<Piece>| {
+        for p in pieces.iter_mut() {
+            if order(&p.a, &p.b).is_gt() {
+                (p.a, p.b) = (p.b, p.a);
+            }
+        }
+        pieces.sort_by(|p, q| {
+            let width = p.layer.cmp(&q.layer).then(p.width.total_cmp(&q.width));
+            width.then(order(&p.a, &q.a)).then(order(&p.b, &q.b))
+        });
+    };
+    sort(&mut pieces);
+    let mut k = 0;
+    while k < pieces.len() {
+        let joined = (k + 1..pieces.len()).find_map(|j| {
+            let (cut, long) = pieces[k].joined(&pieces[j])?;
+            let others = pieces.iter().enumerate();
+            let rest: Vec<&Piece> = others
+                .filter(|(i, p)| *i != k && *i != j && p.layer == long.layer)
+                .map(|(_, p)| p)
+                .collect();
+            hung.stays(&long, cut, &rest).then_some((j, long))
+        });
+        match joined {
+            // The longer track may go on.
+            Some((j, long)) => {
+                pieces[k] = long;
+                pieces.remove(j);
+            }
+            None => k += 1,
+        }
+    }
+    sort(&mut pieces);
+    pieces
+}
+
 impl<'a> Graph<'a> {
     pub fn new(board: &'a Board, net: &str) -> Self {
+        Self::of(board, net, false)
+    }
+
+    /// As [`Graph::new`], but the number of pieces of a straight track, their order and their
+    /// direction do not count (LoHuWiKa#284).
+    pub fn of_whole_tracks(board: &'a Board, net: &str) -> Self {
+        Self::of(board, net, true)
+    }
+
+    fn of(board: &'a Board, net: &str, join: bool) -> Self {
         let layers: Vec<&str> = board.copper_layers().map(|l| l.name.as_str()).collect();
         let index = |name: &str| layers.iter().position(|l| *l == name);
         let mut pieces = Vec::new();
@@ -70,6 +201,27 @@ impl<'a> Graph<'a> {
                 width: t.width,
                 layer,
             }));
+        }
+        let of_net = |n: &Option<String>| n.as_deref() == Some(net);
+        if join {
+            let of_layers = |p: &Pad| {
+                (0..layers.len())
+                    .filter(|l| p.on_layer(layers[*l]))
+                    .collect()
+            };
+            let pads = board.footprints.iter().flat_map(|f| &f.pads);
+            let pads = pads.filter(|p| of_net(&p.net) && p.is_copper());
+            let vias = board.vias.iter().filter(|v| of_net(&v.net));
+            let hung = Hung {
+                pads: pads.map(|p| (p, of_layers(p))).collect(),
+                vias: vias
+                    .filter_map(|v| {
+                        let ends = v.layers.iter().filter_map(|l| index(l));
+                        Some((v.pos, ends.clone().min()?, ends.max()?))
+                    })
+                    .collect(),
+            };
+            pieces = whole(pieces, &hung);
         }
         let mut g = Graph {
             layers,
@@ -437,6 +589,53 @@ mod tests {
             track((3.3, 0.0), (6.0, 0.0), "F.Cu"),
         ];
         assert_eq!(length(&board((6.0, 0.0), t, Vec::new())), None);
+    }
+
+    /// LoHuWiKa#284: a cut stays when the whole track would lose a pad or a crossing track.
+    #[test]
+    fn whole_tracks_keep_what_hangs_on_a_cut() {
+        let whole = |b: &Board| {
+            let g = Graph::of_whole_tracks(b, NET);
+            let ends = [g.pad_node("J1", "1"), g.pad_node("J2", "1")].map(|n| n.expect("pad"));
+            (g.widths.len(), g.path(ends[0], ends[1]).is_some())
+        };
+        // J1 at (0, 0), J2 at (5, 4). One track with two cuts, in any direction.
+        let t = vec![
+            track((2.0, 0.0), (0.0, 0.0), "F.Cu"),
+            track((5.0, 0.0), (2.0, 0.0), "F.Cu"),
+            track((5.0, 0.0), (9.0, 0.0), "F.Cu"),
+            track((5.0, 4.0), (5.0, 0.0), "F.Cu"),
+        ];
+        assert_eq!(whole(&board((5.0, 4.0), t.clone(), Vec::new())), (2, true));
+        // Another width or a small bend is no cut.
+        let mut wide = t.clone();
+        wide[1].width = 0.3;
+        assert_eq!(whole(&board((5.0, 4.0), wide, Vec::new())), (4, true));
+        let mut bent = t.clone();
+        (bent[0].start, bent[1].end) = ((2.0, 0.01), (2.0, 0.01));
+        assert_eq!(whole(&board((5.0, 4.0), bent, Vec::new())), (4, true));
+        // Two tracks cross at a cut: one of the cuts stays.
+        let cross = vec![
+            track((0.0, 0.0), (3.0, 0.0), "F.Cu"),
+            track((3.0, 0.0), (6.0, 0.0), "F.Cu"),
+            track((3.0, -4.0), (3.0, 0.0), "F.Cu"),
+            track((3.0, 0.0), (3.0, 4.0), "F.Cu"),
+        ];
+        assert_eq!(whole(&board((3.0, 4.0), cross, Vec::new())), (3, true));
+        // The cut is on J2, next to the end of a track that leads nowhere.
+        let pad = vec![
+            track((0.0, 0.0), (5.0, 0.0), "F.Cu"),
+            track((5.0, 0.0), (9.0, 0.0), "F.Cu"),
+            track((5.0, 0.4), (5.0, 3.0), "F.Cu"),
+        ];
+        assert_eq!(
+            whole(&board((5.0, 0.0), pad.clone(), Vec::new())),
+            (3, true)
+        );
+        assert_eq!(
+            whole(&board((5.0, 0.0), pad[..2].to_vec(), Vec::new())),
+            (1, true)
+        );
     }
 
     #[test]

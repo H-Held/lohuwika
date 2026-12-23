@@ -483,14 +483,13 @@ pub(crate) fn quoted(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// Add `[[decoupling]]` entries at the end of the config file, or of a new one next to the board
-/// (`--save-config`, LoHuWiKa#034). Returns the config as it is read again. Nothing is written
-/// when the result would not be a valid config.
-pub fn append_decoupling(
+/// `new` as `[[decoupling]]` entries for the end of the config file, or for a new one next to the
+/// board (`--save-config`, LoHuWiKa#034). Nothing is written yet.
+pub(crate) fn add_decoupling(
     cfg: &Config,
     new: &[Decoupling],
     board: &Path,
-) -> Result<Config, LayoutError> {
+) -> Result<Added, LayoutError> {
     let fails = |path: &Path, what: &str, e: std::io::Error| {
         LayoutError::input(
             "E0705",
@@ -522,15 +521,66 @@ pub fn append_decoupling(
         text += &format!("[[decoupling]]{end}cap = {cap}{end}ic = {ic}{end}");
     }
     bytes.extend(text.as_bytes());
-    let result = parse(path.clone(), &bytes)?;
-    // Only add to the file: a failure cannot lose what is in it.
-    let write = || -> std::io::Result<()> {
-        let mut open = std::fs::OpenOptions::new();
-        let mut file = open.append(true).create(true).open(&path)?;
-        file.write_all(text.as_bytes())
-    };
-    write().map_err(|e| fails(&path, "write", e))?;
-    Ok(result)
+    Ok(Added {
+        config: parse(path, &bytes)?,
+        text,
+        before: exists.then_some(before as u64),
+    })
+}
+
+/// Text for the end of a config file.
+pub(crate) struct Added {
+    /// The config with the new text, as it would be read again.
+    pub config: Config,
+    text: String,
+    /// Length of the file before; `None`: there is no file.
+    before: Option<u64>,
+}
+
+impl Added {
+    /// Only add to the file: a failure cannot lose what is in it.
+    pub fn write(&self) -> Result<(), LayoutError> {
+        let path = &self.config.path;
+        let write = || -> std::io::Result<()> {
+            let mut open = std::fs::OpenOptions::new();
+            let mut file = open.append(true).create(true).open(path)?;
+            file.write_all(self.text.as_bytes())
+        };
+        write().map_err(|e| {
+            LayoutError::input(
+                "E0705",
+                format!("cannot write config '{}': {e}", path.display()),
+            )
+        })
+    }
+
+    /// Take the text away again, if the file is still as [`Added::write`] left it.
+    pub fn undo(&self) {
+        let path = &self.config.path;
+        if !std::fs::read(path).is_ok_and(|b| sha256::hex(&b) == self.config.sha256) {
+            return;
+        }
+        let _ = match self.before {
+            Some(length) => {
+                let file = std::fs::OpenOptions::new().write(true).open(path);
+                file.and_then(|f| f.set_len(length))
+            }
+            None => std::fs::remove_file(path),
+        };
+    }
+}
+
+/// Add `[[decoupling]]` entries at the end of the config file, or of a new one next to the board
+/// (`--save-config`, LoHuWiKa#034). Returns the config as it is read again. Nothing is written
+/// when the result would not be a valid config.
+pub fn append_decoupling(
+    cfg: &Config,
+    new: &[Decoupling],
+    board: &Path,
+) -> Result<Config, LayoutError> {
+    let added = add_decoupling(cfg, new, board)?;
+    added.write()?;
+    Ok(added.config)
 }
 
 fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {

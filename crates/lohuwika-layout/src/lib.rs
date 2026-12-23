@@ -412,9 +412,12 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         }
         _ => (info::run(&board, &entries), info::direction),
     };
+    // The answer names the config file and its hash. It is written when nothing else can fail.
+    let mut to_save = None;
     if opts.save_config && !added.is_empty() {
-        // Before the answer, which names the config file and its hash.
-        cfg = config::append_decoupling(&cfg, &added, &opts.board)?;
+        let added = config::add_decoupling(&cfg, &added, &opts.board)?;
+        cfg = added.config.clone();
+        to_save = Some(added);
     }
 
     let mut doc = BTreeMap::new();
@@ -515,6 +518,9 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         &warnings,
     );
 
+    if let Some(added) = &to_save {
+        added.write()?;
+    }
     if opts.save_baseline {
         let save = || -> std::io::Result<()> {
             if let Some(dir) = base_path.parent() {
@@ -523,6 +529,9 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             std::fs::write(&base_path, full.to_text())
         };
         save().map_err(|e| {
+            if let Some(added) = &to_save {
+                added.undo();
+            }
             LayoutError::input(
                 "E0708",
                 format!("cannot write baseline '{}': {e}", base_path.display()),

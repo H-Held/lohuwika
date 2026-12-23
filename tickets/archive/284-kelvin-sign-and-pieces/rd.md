@@ -1,10 +1,10 @@
 # 284 - Kelvin: wrong sign with `--dc` for a turned measuring part; tap depends on pieces; `--save-config` in a failed call
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/284-kelvin-sign-and-pieces
 - Merge into: dev

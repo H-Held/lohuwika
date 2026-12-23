@@ -219,3 +219,6 @@
 | 252 | Newton fails in a mains rectifier with an inductor and default diodes | done | 2026-12-23 | dev | [SUMMARY](252-newton-fail-mains-rectifier/SUMMARY.md) |
 | 012 | Stimulus modes, profiles and measurement files | done | 2026-12-23 | dev | [SUMMARY](012-stimulus-modes-measurements/SUMMARY.md) |
 | 278 | Cleanup after 262 to 277 (19 tickets) | done | 2026-12-23 | dev | [SUMMARY](278-cleanup/SUMMARY.md) |
+| 283 | Outputs replace an included file, a CSV or a config with the old name | done | 2026-12-23 | dev | [SUMMARY](283-output-protection-gaps/SUMMARY.md) |
+| 284 | Kelvin: wrong sign for a turned measuring part; tap depends on pieces | done | 2026-12-23 | dev | [SUMMARY](284-kelvin-sign-and-pieces/SUMMARY.md) |
+| 285 | A failed `.dc` sweep hides the errors of the points before | done | 2026-12-23 | dev | [SUMMARY](285-dc-failed-sweep-hides-errors/SUMMARY.md) |

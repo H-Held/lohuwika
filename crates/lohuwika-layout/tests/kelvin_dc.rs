@@ -6,7 +6,7 @@ mod common;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use common::{error, fixture, json, Dir};
+use common::{error, fixture, json, line, shunt_board, Dir};
 use lohuwika_layout::dc::SIGMA_20;
 use lohuwika_layout::{config, run, Options};
 use serde_json::{json as value, Value};
@@ -501,4 +501,60 @@ fn wrong_entries_and_options() {
     let e = error(&o);
     let want = "error E0706: --dc is an option of the tool kelvin, not 'dc'";
     assert_eq!((e.to_string().as_str(), e.exit), (want, 2));
+}
+
+/// LoHuWiKa#284: the sense tracks of a turned measuring part cross between the shunt pads and its
+/// pads. The tap belongs to its shunt pad, so the sign is the one of the straight part.
+#[test]
+fn a_turned_measuring_part_has_the_same_error() {
+    // The track of the load, and the sense track from it to a pad of U1.
+    let side = |net: &'static str, load: [f64; 2], sense: &[(f64, f64)]| {
+        let mut t = line(&load.map(|x| (x, 20.0)), 3.0, net);
+        t.extend(line(sense, 0.25, net));
+        t
+    };
+    let board = |x: f64| {
+        let (a, b) = (x, 60.0 - x);
+        let mut t = side(
+            "A",
+            [18.0, 26.95],
+            &[(23.0, 20.0), (23.0, 29.0), (a, 29.0), (a, 26.0)],
+        );
+        t.extend(side(
+            "B",
+            [42.0, 33.05],
+            &[(37.0, 20.0), (37.0, 23.0), (b, 23.0), (b, 26.0)],
+        ));
+        shunt_board(x, 26.0, &t)
+    };
+    let (straight, turned) = (board(29.0), board(31.0));
+    // Both taps are 3.25 mm from the pad.
+    let hand = track_ohm(6.5) / 0.005 * 100.0;
+    assert!((hand / 20.75 - 1.0).abs() < 0.01, "{hand}");
+    let swapped = KELVIN.replace("\"U1.1\", \"U1.2\"", "\"U1.2\", \"U1.1\"");
+    let other_way = SHUNT.replace("\"R1.1\", \"R1.2\"", "\"R1.2\", \"R1.1\"");
+    // The current from J2 to J1: both voltages change their sign.
+    let back = LOAD
+        .replace("J1.1", "J")
+        .replace("J2.1", "J1.1")
+        .replace("\"J\"", "\"J2.1\"");
+    for (name, text, sign) in [
+        ("plain", format!("{LOAD}{SHUNT}{KELVIN}"), 1.0),
+        ("meas", format!("{LOAD}{SHUNT}{swapped}"), 1.0),
+        ("element", format!("{LOAD}{other_way}{KELVIN}"), -1.0),
+        ("current", format!("{back}{SHUNT}{KELVIN}"), -1.0),
+    ] {
+        for (part, board) in [("straight", &straight), ("turned", &turned)] {
+            let v = answer(board, &text);
+            let r = &v["results"][0];
+            assert_eq!(format!("{:.2}", error_pct(&v)), "20.75", "{name} {part}");
+            assert_eq!(r["v_ideal_mv"], sign * 50.0, "{name} {part}");
+            let sense = number(&r["v_sense_mv"]);
+            assert_eq!(
+                format!("{sense:.2}"),
+                format!("{:.2}", sign * 60.38),
+                "{name}"
+            );
+        }
+    }
 }
