@@ -8,7 +8,7 @@ Code, tests and docs are complete. Interface for 066 and 067: [contract.md](cont
 
 ## Next step
 
-Decide the two test changes below, then the full test run and the merge.
+The full test run and the merge.
 
 ## Decisions and assumptions
 
@@ -44,12 +44,10 @@ Decide the two test changes below, then the full test run and the merge.
 
 ## Test changes
 
-Proposed, not made (the coordinator decides): `.ac` is supported now, two tests use it as the unsupported directive.
+`.ac` is supported now, two tests used it as the unsupported directive. They use `.sens` now, same message (TC-065-1, TC-065-2).
 
 - `inline_netlists_report_their_errors` (`crates/lohuwika-cli/tests/cli.rs`)
 - `unsupported_directive_is_rejected` (`crates/lohuwika-spice/tests/spice_import.rs`, was TC-064-1)
-
-Proposal: another directive that stays unsupported, for example `.sens`; same message with the other name.
 
 ## Open problems
 
