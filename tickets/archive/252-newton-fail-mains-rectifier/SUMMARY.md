@@ -1,12 +1,13 @@
-# 252 - Progress
+# 252 - Summary
 
-Updated: 2026-12-23 04:30 UTC
+- Result: both netlists of `rd.md` run to 30 ms with default settings, also with `--max-step 1u` and
+  `method=gear`. `i(l1)` is within 0.01 % of the variant with `cjo=100p`.
+- Merged into: dev
+- Version impact: Z
+- Last complete progress: `tickets/252-newton-fail-mains-rectifier/PROGRESS.md` on the ticket branch,
+  last commit before the archive commit
 
-## State
-
-Fix, tests and changelog are done. All checks of `eval.md` pass.
-
-### Cause
+## Cause
 
 - The nodes between inductor and bridge have no capacitance. When the diodes stop the current,
   their voltage is only `L di/dt`: it jumps by 100 V to 300 V, at every step size.
@@ -26,13 +27,13 @@ Fix, tests and changelog are done. All checks of `eval.md` pass.
 `cjo=100p` stores the voltage of the nodes, 1 MOhm to ground pulls them back. So the idea of `rd.md`
 (only leakage sets the level) is half of the cause: the jump comes from the integration rule.
 
-### Fix
+## Fix
 
 `Engine::forget` in `transient.rs`: where the run stopped before, the step gets one more try as a
 restart step: backward Euler from the last point, without extrapolation, in both half steps. The
 diodes then block at once, in 2 iterations. If it fails too, the run stops with the same line.
 
-### Result
+## Result
 
 | Netlist | max `i(l1)` | min `i(l1)` | mean `i(l1)` |
 |---|---|---|---|
@@ -47,11 +48,7 @@ diodes then block at once, in 2 iterations. If it fails too, the run stops with 
 204.951 V; volt-seconds by hand 204.92 V over whole periods. `cjo=100p` does not end here (maximum step count, also
 before), so the test uses the value by hand.
 
-## Next step
-
-Review, full run after the merge of `dev`, archive.
-
-## Decisions and assumptions
+## Decisions
 
 | When | What | Why |
 |---|---|---|
@@ -75,12 +72,13 @@ Review, full run after the merge of `dev`, archive.
 | `cargo test --release --no-fail-fast -j2 -p lohuwika-core -p lohuwika-spice -p lohuwika-cli -p lohuwika-cosim`, all time classes, golden data included | 1822 passed 0 failed 10 ignored |
 | output of old and new program for 130 netlists of the repository, without `regress_224`, `repro` and malformed ones (87 run to the end, 1 stopped after 20 s, 42 stop with an error) | byte-identical, error lines too |
 | clippy, whole workspace, and `cargo fmt --check` | clean |
+| full local run after the merge of `dev`, without 4 browser tests (no Chromium here, CI runs them) | 2750 passed 0 failed 17 ignored (batch of 252 012 278) |
 
 ## Test changes
 
 None. New tests only.
 
-## Open problems
+## Not verified, open points
 
 - `rs=10m` still stops (t = 2.092 ms, before too). Another cause: 100 S next to 1e-12 S, rounding moves
   the blocked nodes by about 4.5 V (own estimate of the solver), its limit is 0.1 mV (170).

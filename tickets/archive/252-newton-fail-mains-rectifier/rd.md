@@ -1,10 +1,10 @@
 # 252 - Bug: Newton fails in a mains rectifier with an inductor and default diodes
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (Newton convergence, all results must stay)
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/252-newton-fail-mains-rectifier
 - Merge into: dev
