@@ -1,10 +1,10 @@
 # 230 - Noise sources in the engine
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (seeded series, same bits on every system, spectrum of pink noise)
 - Task: LIB-02
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/230-noise-sources-in-engine
 - Merge into: dev
