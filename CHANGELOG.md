@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Power monitor with SPI `generic_power_monitor_20bit_spi` (compatible with INA229): the part decodes SPI
+  frames from its pin voltages, warns about a clock above 10 MHz and has the pin ALERT. Example
+  `ina229-shunt`. New in the part format: `[registers.spi]`, `[registers.alert]`. New in the crates:
+  `lohuwika_core::power_monitor::spi`, `Circuit::power_monitor_spi`, `Circuit::power_monitor_alert`,
+  `PowerMonitor::alert_pulls_low`. `lohuwika run` and `lohuwika test` print the notices of the engine
+  ([docs/api/power-monitor.md](docs/api/power-monitor.md#spi-and-alert), LoHuWiKa#099). (Y)
 - Noise sources of parts (`kind = "noise_source"`: white, pink, burst, ripple, esd) run in the engine and in
   `lohuwika library-test`; the same `seed` gives the same series. New error E0232, module
   `lohuwika_core::noise` ([docs/api/library.md](docs/api/library.md#noise-sources), LoHuWiKa#230). (Y)

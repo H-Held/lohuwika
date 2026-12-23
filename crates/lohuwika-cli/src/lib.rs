@@ -1285,6 +1285,13 @@ pub(crate) fn print_warnings(err: &mut dyn Write, prefix: &str, warnings: &str) 
     }
 }
 
+/// Print the notices of a run (LoHuWiKa#099) as `<prefix>notice: <text>`.
+pub(crate) fn print_notices(err: &mut dyn Write, prefix: &str, notices: &[String]) {
+    for n in notices {
+        let _ = writeln!(err, "{prefix}notice: {n}");
+    }
+}
+
 /// The simulation of a flat netlist, with the parts of `library` if given; its errors to `err`.
 pub(crate) fn import(
     flat: &lohuwika_spice::netlist::FlatNetlist,
@@ -1779,6 +1786,7 @@ fn simulate(
         timing.samples = result.samples.len();
     }
     timing.counters(&result);
+    print_notices(err, "", &result.notices);
     steady_cmd::print(result.pattern.as_deref(), steady.as_ref(), err);
     let (outcomes, violations) = match seen {
         Some((outcomes, violations)) => (Some(outcomes), violations),

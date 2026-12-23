@@ -16,8 +16,8 @@ use lohuwika_spice::measure::{Outcome, Stream, Watch};
 
 use crate::ratings_cmd::{Check, Found, Ratings};
 use crate::{
-    csv, measure_cmd, print_warnings, report, save_columns, simulation_failed, steady_cmd, timing,
-    FastMode, RunOutcome,
+    csv, measure_cmd, print_notices, print_warnings, report, save_columns, simulation_failed,
+    steady_cmd, timing, FastMode, RunOutcome,
 };
 
 /// Value of `--record`: what `run` keeps of the waveform.
@@ -485,6 +485,7 @@ pub(crate) fn simulate(
     };
     mode.ran(m.ran.fast, m.ran.fallback, err);
     m.time(begin, timing);
+    print_notices(err, "", &m.ran.result.notices);
     steady_cmd::print(
         m.ran.result.pattern.as_deref(),
         simulation.settings.pattern.as_ref(),

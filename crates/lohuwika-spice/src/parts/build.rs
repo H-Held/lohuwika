@@ -4,9 +4,9 @@
 
 use std::collections::BTreeMap;
 
-use lohuwika_core::sim::circuit::{BjtParams, Circuit, DiodeParams, Terminal, Waveform};
+use lohuwika_core::sim::circuit::{BjtParams, Circuit, DiodeParams, SpiPins, Terminal, Waveform};
 
-use super::expand::{Item, ItemKind, LimitPlan, Plan, RatingPlan};
+use super::expand::{Item, ItemKind, LimitPlan, Plan, RatingPlan, RegisterPlan};
 use super::library::{PartError, Place};
 use super::limits::PartLimit;
 use super::power::PowerPart;
@@ -130,9 +130,7 @@ impl Builder<'_> {
             }
         }
         for r in &plan.registers {
-            let [a, b] = r.shunt.each_ref().map(String::as_str);
-            let bus = r.bus.each_ref().map(String::as_str);
-            if let Err(e) = self.circuit.power_monitor(&r.name, [a, b], bus, r.ids) {
+            if let Err(e) = self.registers(r) {
                 let text = format!("{}: {}", r.name, e.message());
                 errors.push(PartError::new("E0211", &r.place, text));
             }
@@ -151,6 +149,52 @@ impl Builder<'_> {
         } else {
             Err(errors)
         }
+    }
+
+    /// Power monitor of an instance with its pins.
+    fn registers(&mut self, r: &RegisterPlan) -> lohuwika_core::Result<()> {
+        let shunt = r.shunt.each_ref().map(String::as_str);
+        let bus = r.bus.each_ref().map(String::as_str);
+        self.circuit.power_monitor(&r.name, shunt, bus, r.ids)?;
+        let loc = SourceLoc {
+            file: r.place.file.clone(),
+            line: r.place.line,
+            col: r.place.col,
+        };
+        if let Some(s) = &r.spi {
+            let [cs, sclk, sdi] = s.inputs.each_ref().map(String::as_str);
+            let pins = SpiPins {
+                cs,
+                sclk,
+                sdi,
+                sdo: &s.sdo.0,
+                supply: &s.supply.0,
+                low: s.low,
+                high: s.high,
+                max_clock: s.max_clock,
+                ohms: s.ohms,
+            };
+            self.circuit.power_monitor_spi(&r.name, &pins)?;
+            for net in [cs, sclk, sdi, &s.sdo.0] {
+                self.nets.touch(net, &loc);
+            }
+            self.nets.join(&s.sdo.0, bus[1]);
+            // The switches to the supply, then to GND.
+            let last = self.circuit.devices() - 1;
+            self.pins.tap(s.sdo.1, last - 1, Terminal::A);
+            self.pins.tap(s.supply.1, last - 1, Terminal::B);
+            self.pins.tap(s.sdo.1, last, Terminal::A);
+            self.pins.tap(r.ground, last, Terminal::B);
+        }
+        if let Some(((net, pin), ohms)) = &r.alert {
+            self.circuit.power_monitor_alert(&r.name, net, *ohms)?;
+            self.nets.touch(net, &loc);
+            self.nets.join(net, bus[1]);
+            let last = self.circuit.devices() - 1;
+            self.pins.tap(*pin, last, Terminal::A);
+            self.pins.tap(r.ground, last, Terminal::B);
+        }
+        Ok(())
     }
 
     /// Limits of an instance; the currents of its meters become (hidden) result columns.

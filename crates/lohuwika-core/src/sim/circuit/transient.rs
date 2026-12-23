@@ -14,11 +14,12 @@ use super::device::{
     Kind, Term, BDF2_MAX_RATIO, GMIN, HUGE, NEWTON_STEP_LIMIT,
 };
 use super::drive::{Driver, Schedule};
+use super::monitor;
 use super::pin_current::Solved;
 use super::settings::{LteMethod, Method, Settings};
 use super::{Circuit, Sample, SimResult};
 use crate::error::{invalid, Error, Result};
-use crate::power_monitor::{Input, PowerMonitor};
+use crate::power_monitor::PowerMonitor;
 use crate::sim::linear_solver::{LinearBackend, LinearSolver};
 use std::fs::File;
 use std::io::Write;
@@ -486,6 +487,8 @@ struct Engine<'a> {
     past: Vec<Past>,
     /// Registers of the power monitors (LoHuWiKa#098).
     monitors: Vec<PowerMonitor>,
+    /// Their bus pins (LoHuWiKa#099).
+    interfaces: Vec<monitor::Interface>,
 }
 
 impl<'a> Engine<'a> {
@@ -871,14 +874,8 @@ impl<'a> Engine<'a> {
     /// Give the accepted point `s` to the power monitors and the delayed sources; `event`: the
     /// step ended at an event.
     fn remember(&mut self, s: &State, event: bool) {
-        for (monitor, at) in self.monitors.iter_mut().zip(&self.circuit.monitors) {
-            let [plus, minus, bus, ground] = at.nodes.map(|n| v_at(&s.x, n));
-            let input = Input {
-                shunt: plus - minus,
-                bus: bus - ground,
-                temperature: DIE_TEMPERATURE,
-            };
-            monitor.advance(s.t, input);
+        for (m, at) in self.monitors.iter_mut().zip(&self.circuit.monitors) {
+            m.advance(s.t, monitor::measured(at, &s.x, DIE_TEMPERATURE));
         }
         if self.past.is_empty() {
             return;
@@ -896,6 +893,37 @@ impl<'a> Engine<'a> {
                 past.push(s.t, input, event);
             }
         }
+    }
+
+    /// Bus pins of the power monitors at the accepted point `s` (LoHuWiKa#099). An output that
+    /// changes counts as a switch event.
+    fn serve(&mut self, s: &mut State, result: &mut SimResult) {
+        let point = (s.t, &s.x[..]);
+        let (monitors, interfaces) = (&mut self.monitors, &mut self.interfaces);
+        let notices = &mut result.notices;
+        if monitor::serve(
+            self.circuit,
+            monitors,
+            interfaces,
+            point,
+            &mut s.on,
+            notices,
+        ) {
+            s.restart = true;
+            result.switch_events += 1;
+        }
+    }
+
+    /// Earliest time in the step from `before` to `after` where a switch or a bus pin of a
+    /// power monitor changes, infinity if none. The caller shortens the step to this time.
+    fn crossing(&self, before: &State, after: &State) -> f64 {
+        let edge = monitor::first_edge(
+            self.circuit,
+            &self.interfaces,
+            (before.t, &before.x),
+            (after.t, &after.x),
+        );
+        smin(switch_crossing(self.circuit, before, after), edge)
     }
 
     /// After a failure at the smallest step: `true` if the step gets one more attempt with
@@ -1551,6 +1579,7 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
             .iter()
             .map(|m| PowerMonitor::new(m.ids[0], m.ids[1]))
             .collect(),
+        interfaces: vec![monitor::Interface::default(); c.monitors.len()],
     };
     let result = SimResult {
         nodes: c.names.clone(),
@@ -1989,6 +2018,7 @@ pub(super) struct RunState {
     drives: Vec<Schedule>,
     past: Vec<Past>,
     monitors: Vec<PowerMonitor>,
+    interfaces: Vec<monitor::Interface>,
 }
 
 impl RunState {
@@ -2028,7 +2058,8 @@ impl RunState {
             + bytes(&self.drives)
             + self.drives.iter().map(Schedule::heap_bytes).sum::<usize>()
             + self.past.iter().map(Past::heap_bytes).sum::<usize>()
-            + self.monitors.len() * std::mem::size_of::<PowerMonitor>()
+            + bytes(&self.monitors)
+            + bytes(&self.interfaces)
     }
 }
 
@@ -2069,6 +2100,7 @@ impl<'a> Run<'a> {
             );
         }
         engine.remember(&state, true);
+        engine.serve(&mut state, &mut result);
         record(circuit, &branch, &state, &mut result, rows.as_mut());
         Ok(Self {
             circuit,
@@ -2196,6 +2228,7 @@ impl<'a> Run<'a> {
             drives: e.drives.clone(),
             past: e.past.clone(),
             monitors: e.monitors.clone(),
+            interfaces: e.interfaces.clone(),
         }
     }
 
@@ -2229,6 +2262,7 @@ impl<'a> Run<'a> {
         e.drives.clone_from(&s.drives);
         e.past.clone_from(&s.past);
         e.monitors.clone_from(&s.monitors);
+        e.interfaces.clone_from(&s.interfaces);
         self.finish();
     }
 
@@ -2290,6 +2324,8 @@ impl<'a> Run<'a> {
                 limit = smin(limit, kink - state.t);
                 past_step = smin(past_step, third - state.t);
             }
+            let alert = monitor::next_alert(c, &engine.monitors, state.t);
+            past_step = smin(past_step, alert - state.t);
             for &due in &state.pending {
                 if due > state.t {
                     limit = smin(limit, due - state.t);
@@ -2399,7 +2435,7 @@ impl<'a> Run<'a> {
                     *h = dt * (0.9 / lohuwika_math::cbrt(ratio)).clamp(0.2, 0.8);
                     continue;
                 }
-                let tsw = switch_crossing(c, state, next);
+                let tsw = engine.crossing(state, next);
                 if tsw < next.t && next.t - tsw > 1e-3 * dt && tsw - state.t > cfg.max_step * 1e-6 {
                     *h = (tsw - state.t) * (1.0 + 1e-6);
                     continue;
@@ -2463,7 +2499,7 @@ impl<'a> Run<'a> {
                     *h = dt * (0.85 / worst.sqrt()).clamp(0.2, 0.8);
                     continue;
                 }
-                let tsw = switch_crossing(c, state, half2);
+                let tsw = engine.crossing(state, half2);
                 if tsw < half2.t && half2.t - tsw > 1e-3 * dt && tsw - state.t > cfg.max_step * 1e-6
                 {
                     *h = (tsw - state.t) * (1.0 + 1e-6);
@@ -2550,7 +2586,7 @@ impl<'a> Run<'a> {
                         worst = 0.0;
                     }
                     if worst <= 1.0 {
-                        let tsw = switch_crossing(c, state, next);
+                        let tsw = engine.crossing(state, next);
                         if tsw < next.t
                             && next.t - tsw > 1e-3 * dt
                             && tsw - state.t > cfg.max_step * 1e-9
@@ -2597,6 +2633,7 @@ impl<'a> Run<'a> {
                 state,
                 state.restart || event.0.is_finite() && (state.t - event.0).abs() <= event.1,
             );
+            engine.serve(state, result);
             record(c, branch, state, result, rows.as_mut());
             if result.switch_events != events_before && state.t < cfg.stop - 1e-14 {
                 // A switch or gate driver changed at the end of this step: re-solve the algebraic

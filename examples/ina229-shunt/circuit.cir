@@ -1,0 +1,20 @@
+* LoHuWiKa example: 10 A through 0.5 mOhm on a 12 V bus, read over SPI
+Vbus bus 0 12
+Vs vs 0 3.3
+Rshunt bus load 0.5m
+Iload load 0 10
+XU1 bus load bus vs 0 cs sclk sdi sdo alert generic_power_monitor_20bit_spi
+Ralert vs alert 10k
+* SPI master: writes SHUNT_CAL at 0.1 ms, reads CURRENT at 10, 20 and 30 ms
+.include spi_master.inc
+* Receiver: the average of v(bits) over one read is the current, 1 V is 1 A
+Bbits bits 0 V={v(sdo) > 1.65 ? v(weight) : 0}
+.tran 1u 31m 0 100u
+.save v(cs) v(sclk) v(sdi) v(sdo) v(alert)
+.meas tran i_10ms avg v(bits) from=10.008m to=10.033m
+.meas tran i_20ms avg v(bits) from=20.008m to=20.033m
+.meas tran i_30ms avg v(bits) from=30.008m to=30.033m
+.check i_10ms min=9.95 max=10.05
+.check i_20ms min=9.95 max=10.05
+.check i_30ms min=9.95 max=10.05
+.end

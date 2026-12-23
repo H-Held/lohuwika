@@ -15,6 +15,8 @@
 //! assert_eq!(m.read(VSHUNT).unwrap() >> 4, 16000); // 5 mV / 312.5 nV
 //! ```
 
+pub mod spi;
+
 /// Register addresses.
 pub const CONFIG: u8 = 0x00;
 pub const ADC_CONFIG: u8 = 0x01;
@@ -39,7 +41,9 @@ pub const DEVICE_ID: u8 = 0x3F;
 
 /// Bits of [`DIAG_ALRT`].
 pub const ALATCH: u16 = 1 << 15;
+pub const CNVR: u16 = 1 << 14;
 pub const SLOWALERT: u16 = 1 << 13;
+pub const APOL: u16 = 1 << 12;
 pub const ENERGYOF: u16 = 1 << 11;
 pub const CHARGEOF: u16 = 1 << 10;
 pub const MATHOF: u16 = 1 << 9;
@@ -302,6 +306,15 @@ impl PowerMonitor {
     #[must_use]
     pub fn next_conversion_end(&self) -> Option<f64> {
         self.running.map(|c| c.start + self.duration(c.channel))
+    }
+
+    /// The open-drain pin ALERT pulls low: a limit flag is set, or a conversion is ready and CNVR
+    /// is set. APOL inverts it.
+    #[must_use]
+    pub fn alert_pulls_low(&self) -> bool {
+        let ready = self.diag & CNVR != 0 && self.diag & CNVRF != 0;
+        let active = self.diag & LIMIT_FLAGS != 0 || ready;
+        active != (self.diag & APOL != 0)
     }
 
     /// Go on to time `t` (s) with `input` there; between two points the input is a straight
@@ -777,6 +790,23 @@ mod tests {
         assert_eq!(see(&mut m, input(0.0, 10.0)), TMPOL);
         m.read(DIAG_ALRT);
         assert_eq!(flags(&m), 0);
+    }
+
+    #[test]
+    fn alert_pin_follows_flags_and_polarity() {
+        let mut m = after(10e-3, input(5e-3, 12.0));
+        assert!(!m.alert_pulls_low(), "conversion ready alone is no alert");
+        m.write(DIAG_ALRT, CNVR);
+        assert!(m.alert_pulls_low());
+        m.read(DIAG_ALRT);
+        assert!(!m.alert_pulls_low());
+        m.write(DIAG_ALRT, APOL);
+        assert!(m.alert_pulls_low());
+        m.write(BOVL, 3520); // 11 V
+        m.advance(20e-3, input(5e-3, 12.0));
+        assert!(!m.alert_pulls_low());
+        m.write(DIAG_ALRT, 0);
+        assert!(m.alert_pulls_low());
     }
 
     #[test]

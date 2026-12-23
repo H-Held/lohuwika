@@ -172,7 +172,33 @@
         "shunt": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 },
         "bus": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 },
         "manufacturer_id": { "type": "integer", "minimum": 0, "maximum": 65535 },
-        "device_id": { "type": "integer", "minimum": 0, "maximum": 65535 }
+        "device_id": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "spi": { "$ref": "#/$defs/registers_spi" },
+        "alert": { "$ref": "#/$defs/registers_alert" }
+      }
+    },
+    "registers_spi": {
+      "description": "SPI slave that reads and writes the registers (SPEC 9.6).",
+      "type": "object",
+      "required": ["nodes", "supply", "v_low", "v_high", "f_max", "r_out"],
+      "additionalProperties": false,
+      "properties": {
+        "nodes": { "type": "array", "items": { "type": "string" }, "minItems": 4, "maxItems": 4 },
+        "supply": { "type": "string" },
+        "v_low": { "$ref": "#/$defs/value" },
+        "v_high": { "$ref": "#/$defs/value" },
+        "f_max": { "$ref": "#/$defs/value" },
+        "r_out": { "$ref": "#/$defs/value" }
+      }
+    },
+    "registers_alert": {
+      "description": "Open-drain pin ALERT (SPEC 9.6).",
+      "type": "object",
+      "required": ["node", "r_on"],
+      "additionalProperties": false,
+      "properties": {
+        "node": { "type": "string" },
+        "r_on": { "$ref": "#/$defs/value" }
       }
     },
     "limit": {
