@@ -244,6 +244,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- `lohuwika-libcheck` warns with W0096 about a curve file without a comment line `# Source: <text>`, once per file.
+  Libraries still load ([library/SPEC.md](library/SPEC.md#133-csv-format), LoHuWiKa#288). (Z)
 - The release build uses no link time optimization: same speed and bytes, tests build in a fraction
   of the time (LoHuWiKa#253). (Z)
 - `.step`, `--mc`, `--wc`: runs that differ only in values of R, C and L share one import per job and one

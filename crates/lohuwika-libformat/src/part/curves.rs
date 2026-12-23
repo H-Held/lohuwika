@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! `[[curves]]` (SPEC section 13): columns and units of the data file.
 
-use crate::csv::{check_increasing, load_csv};
+use crate::csv::{check_increasing, check_source, load_csv};
 use crate::ctx::{opt, req, VT};
 use crate::toml::Node;
 use crate::units::{is_known_unit, known_units};
@@ -70,6 +70,7 @@ impl PartChecker<'_> {
             if !table.ok {
                 continue;
             }
+            check_source(&full, &disp, self.ctx.diags);
             for (col_key, unit_key) in [("x", "x_unit"), ("y", "y_unit")] {
                 let Some(cn) = c.get(col_key).filter(|n| n.is_string()) else {
                     continue;

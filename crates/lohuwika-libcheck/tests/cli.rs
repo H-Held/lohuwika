@@ -271,7 +271,8 @@ fn codes_text_lists_all_codes() {
     assert!(text.contains("W0041  warning pin not used by the model"));
     // TC-109-1: 58 -> 61, LoHuWiKa#109 adds E1370 to E1372 (docs/TEST_CHANGES.md).
     // TC-177-3: 61 -> 63, LoHuWiKa#177 adds E1471 and E1472.
-    assert_eq!(text.lines().count(), 63);
+    // TC-288-1: 63 -> 64, LoHuWiKa#288 adds W0096.
+    assert_eq!(text.lines().count(), 64);
     assert!(text.contains("E1370  error   inductance rises with current"));
 }
 
@@ -281,7 +282,8 @@ fn codes_json_lists_all_codes() {
     assert_eq!(code(&o), Some(0));
     let v: serde_json::Value = serde_json::from_str(&stdout(&o)).expect("valid JSON");
     // TC-109-1: 58 -> 61, TC-177-3: 61 -> 63 (docs/TEST_CHANGES.md).
-    assert_eq!(v.as_array().map(Vec::len), Some(63));
+    // TC-288-1: 63 -> 64, LoHuWiKa#288 adds W0096.
+    assert_eq!(v.as_array().map(Vec::len), Some(64));
     assert_eq!(v[0]["code"], "E0001");
 }
 

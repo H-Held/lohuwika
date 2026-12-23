@@ -251,6 +251,11 @@ pub const CODES: &[CodeInfo] = &[
         title: "data file path not allowed",
     },
     CodeInfo {
+        code: "W0096",
+        severity: W,
+        title: "curve file without source",
+    },
+    CodeInfo {
         code: "E0100",
         severity: E,
         title: "unknown state",

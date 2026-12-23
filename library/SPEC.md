@@ -882,8 +882,9 @@ duty,current,speed
 
 - UTF-8, comma separated, `.` as decimal separator, no quotes.
 - Lines starting with `#` are comments; empty lines are ignored. Start the
-  file with `# SPDX-License-Identifier: CC-BY-4.0` and a line naming the
-  source of the data.
+  file with `# SPDX-License-Identifier: CC-BY-4.0`.
+- A comment line `# Source: <text>` names the source of the data. A curve
+  file without it, or with an empty text, is a warning [W0096], once per file.
 - First non-comment line: column names (`^[a-z][a-z0-9_]*$`). Second: units,
   one per column, from the unit list (section 5.3).
 - Then data rows: plain numbers (no prefixes, no units), the same number of
