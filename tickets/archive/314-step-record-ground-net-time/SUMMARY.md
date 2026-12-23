@@ -1,10 +1,11 @@
-# 314 - Progress
+# 314 - Summary
 
-Updated: 2026-12-23 11:10 UTC
-
-## State
-
-Code, tests and docs are done; C1 and C2 of `eval.md` pass. Nothing is committed.
+- Result: a net that a library part shorts to ground is 0 with `--record pre-post`, as in every other mode; before, its column
+  had the time. Docs: [table-file.md](../../../docs/api/table-file.md#only-failed-runs).
+- Merged into: dev
+- Version impact: Z
+- Last complete progress: `tickets/314-step-record-ground-net-time/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
 | Checked | Result |
 |---|---|
@@ -24,19 +25,13 @@ Code, tests and docs are done; C1 and C2 of `eval.md` pass. Nothing is committed
 | Solver side of the core (`v_at`, monitors, pin currents, compiled engine) | no fault: node 0 is handled before `x[k - 1]` |
 | `lohuwika-libcheck`, `-libformat`, `-layout`, `-route`, `-trace`, `-math` | no solver rows |
 
-## Next step
+## Decisions
 
-Coordinator: review, commit, full test run, merge.
-
-## Decisions and assumptions
-
-- 2026-12-23: a later column 0 gives 0 V, the first column stays the time: `shown_columns` marks a net at ground with 0, and 0 is also the time of a solver row.
-- 2026-12-23: `Table::push_row` of the core is changed too: it had the same line. With the CLI of today no wrong output comes from it: a run with library parts does not stream, because every part has an entry in `Simulation::power`. A core user of `Table::keeping` got the time.
-- 2026-12-23: `step_cmd.rs` is not changed: ticket 305 works there, and it has no such place.
-
-## Rejected approaches
-
-- Another number than 0 for ground in `shown_columns`: every user of the list would have to change.
+| When | What | Why |
+|---|---|---|
+| 2026-12-23 | a later column 0 gives 0 V, the first column stays the time | `shown_columns` marks a net at ground with 0, and 0 is also the time of a solver row |
+| 2026-12-23 | `Table::push_row` of the core is changed too | it had the same line. With the CLI of today no wrong output comes from it: a run with library parts does not stream, because every part has an entry in `Simulation::power`. A core user of `Table::keeping` got the time |
+| 2026-12-23 | `step_cmd.rs` is not changed | ticket 305 works there, and it has no such place |
 
 ## Tests
 
@@ -46,12 +41,13 @@ Coordinator: review, commit, full test run, merge.
 | `cargo test --release --locked -p lohuwika-core`, fast tests | 544 passed; 0 failed |
 | new tests with the old code | `t314_a_net_at_ground_is_0_in_every_mode` fails (0.0004, the time, in the row of 0.4 ms), `t314_a_later_column_0_is_ground` fails (0.5 instead of 0); the two negative tests pass |
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check` | clean |
+| full local run | 3444 passed 0 failed 17 ignored (batch of 067 313 314 315) |
 
 ## Test changes
 
 None, only new tests.
 
-## Open problems
+## Not verified, open points
 
 - Not changed, seen on the way: `--record checks` with a `.meas` on such a net writes no column for it (`Measure::columns` leaves out
   ground). The value of the measurement is right.

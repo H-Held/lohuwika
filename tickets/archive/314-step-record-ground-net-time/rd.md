@@ -1,10 +1,10 @@
 # 314 - Bug: `.step --record pre-post` writes the time for a net that a part shorts to ground
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/314-step-record-ground-net-time
 - Merge into: dev
