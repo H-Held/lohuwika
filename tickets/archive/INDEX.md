@@ -226,3 +226,4 @@
 | 030 | Periodic steady state by shooting | done | 2026-12-23 | dev | [SUMMARY](030-periodic-steady-state-shooting/SUMMARY.md) |
 | 234 | LED, LED strip, incandescent lamp, potentiometer | done | 2026-12-23 | dev | [SUMMARY](234-led-lamp-potentiometer/SUMMARY.md) |
 | 015 | Relay and push button with contact bounce | done | 2026-12-23 | dev | [SUMMARY](015-servo-relay-lamp-controls/SUMMARY.md) |
+| 235 | Lab supply with current limit | done | 2026-12-23 | dev | [SUMMARY](235-lab-supply/SUMMARY.md) |
