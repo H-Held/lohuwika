@@ -6,7 +6,7 @@ mod common;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use common::{error, fixture, json, line, shunt_board, Dir};
+use common::{error, fixture, json, line, number, shunt_board, Dir};
 use lohuwika_layout::dc::SIGMA_20;
 use lohuwika_layout::{config, run, Options};
 use serde_json::{json as value, Value};
@@ -52,10 +52,6 @@ fn answer(board: &str, config: &str) -> Value {
 fn shunt(name: &str, grid: f64) -> Value {
     let config = format!("[dc]\ngrid_mm = {grid}\n{LOAD}{SHUNT}{KELVIN}");
     answer(&board(&format!("kelvin_{name}")), &config)
-}
-
-fn number(v: &Value) -> f64 {
-    v.as_f64().unwrap_or_else(|| panic!("no number: {v}"))
 }
 
 fn error_pct(v: &Value) -> f64 {

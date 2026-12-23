@@ -571,11 +571,7 @@ fn check(
     }
     let mut findings = Vec::new();
     let mut find = |kind: &str, message: String| {
-        findings.push(J::obj([
-            ("kind", J::str(kind)),
-            ("item", J::str(r)),
-            ("message", J::Str(message)),
-        ]));
+        findings.push(J::finding(kind, r, message));
     };
     let known: Vec<String> = k.sense.iter().chain(&k.meas).flatten().cloned().collect();
     let four = pads.len() == 4;
@@ -930,11 +926,7 @@ pub fn run_dc(
             mv(m.sense),
             mv(m.ideal)
         );
-        let finding = J::obj([
-            ("kind", J::str("kelvin_error")),
-            ("item", J::str(&k.shunt)),
-            ("message", J::Str(message)),
-        ]);
+        let finding = J::finding("kelvin_error", &k.shunt, message);
         let part = |key: &'static str| (key, c.row.get(key).cloned().unwrap_or(J::Null));
         let fields = vec![
             ("kind", J::str("shunt")),
@@ -953,11 +945,7 @@ pub fn run_dc(
             fmt4(m.error.unwrap_or(f64::NAN)),
             fmt4(t.max_error_mv)
         );
-        let finding = J::obj([
-            ("kind", J::str("sense_error")),
-            ("item", J::str(&t.name)),
-            ("message", J::Str(message)),
-        ]);
+        let finding = J::finding("sense_error", &t.name, message);
         let fields = vec![("kind", J::str("sense")), ("error_mv", J::opt_num(m.error))];
         add(&t.name, fields, m, t.max_error_mv, finding, Vec::new());
     }
