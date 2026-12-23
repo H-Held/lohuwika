@@ -457,6 +457,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika test`: a netlist with `.step` is an error with file and line (status `error`, exit 1). Before, only the value
   of the `.param` line ran and the test could pass although a step was outside of its limits. Checks over all steps:
   `lohuwika run` with `.check` ([docs/api/test.md](docs/api/test.md#errors), LoHuWiKa#317). (Z)
+- `[[limits]]` of a library part: a value or a limit that is not a number, such as `sqrt(0 - V(p, n))`, is a violation
+  (E1470, exit 3) with instance, limit and time. Before, `lohuwika run` ended with exit 0 and `lohuwika test` passed.
+  In the JSON reports such a `worst` or `limit` is `null`
+  ([docs/api/ratings.md](docs/api/ratings.md#limits-a-part-declares), LoHuWiKa#318). (Z)
 - `lohuwika-libcheck merge` writes only inside of the directory of `-o` and replaces a file there only with `--force`;
   before, a part with `..` in its path replaced files elsewhere, and part files in the output directory were replaced
   without a question. A part from outside of its library gets the place `<library>/external/<part id>/`
