@@ -1,11 +1,14 @@
-# 289 - Progress
+# 289 - Summary
 
-Updated: 2026-12-23 06:35 UTC
+- Result: review of 252, 012, 283, 284, 285 and of files that 278 skipped. 6 bugs found (not fixed), 4 small
+  cleanups, no behaviour change. Report with the commands for every bug:
+  [2026-12-23-289-cleanup.md](../../../docs/reviews/2026-12-23-289-cleanup.md).
+- Merged into: dev
+- Version impact: none
+- Last complete progress: `tickets/289-cleanup/PROGRESS.md` on the ticket branch, the commit before
+  the archive commit
 
-## State
-
-Review and refactoring done, base `d787c154`. Report:
-[2026-12-23-289-cleanup.md](../../docs/reviews/2026-12-23-289-cleanup.md) (findings with commands, skipped files).
+## Findings
 
 | # | Ticket | File | Kind | Finding | Result |
 |---|---|---|---|---|---|
@@ -26,23 +29,13 @@ Review and refactoring done, base `d787c154`. Report:
 | K5 | 012 | spice `src/netlist/flatten.rs` | other | `;` inside of quotes in a `.stim` line starts a comment, then E0270 | kept: loud, output would change |
 | - | 252, 283, 284, 285 | - | - | no finding | - |
 
-## Next step
+## Decisions
 
-Coordinator: full test run, merge.
-
-## Decisions and assumptions
-
-- 2026-12-23: B3, B4 and B5 are older than the 5 tickets. They were found in the files that 278 skipped.
-- 2026-12-23: E1461 for parts with inner columns is wanted (comment of `order_in_file`). Only the docs were changed.
-- 2026-12-23: no entry in `CHANGELOG.md`, as in cleanup 278: users see no difference.
-
-## Ideas
-
-- `cache.md` could name the parts that `--reuse` cannot take.
-
-## Rejected approaches
-
-- `needs_new_format` also in `part/behavior.rs`: the marked length in the output would change.
+| When | What | Why |
+|---|---|---|
+| 2026-12-23 | the check of `format_version` in `limits.rs`, `ratings.rs`, `registers.rs` uses `needs_new_format`, not in `behavior.rs` | there the marked length would change |
+| 2026-12-23 | E1461 for parts with inner columns is only documented | the code says that it is wanted |
+| 2026-12-23 | no entry in `CHANGELOG.md` | users see no difference, as in 278 |
 
 ## Tests
 
@@ -54,12 +47,15 @@ Coordinator: full test run, merge.
 | `cargo test --release -p lohuwika-cli --test outputs --test loads --test test_pairs` | 40 passed; 0 failed |
 | `cargo test --release -p lohuwika-cli --test regress_252 --test docs_commands --test state_machines --test part_limits --test ratings` | 69 passed; 0 failed |
 | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --all --check` | clean |
-| full local run | @FULL@ |
+| full local run | 3034 passed 0 failed 17 ignored (batch of 065 279 110 287 289) |
 
 ## Test changes
 
 None.
 
-## Open problems
+## Not verified, open points
 
-- Files that were not read: list in the report.
+- B1 to B6 are the tickets 291 to 296.
+- Skipped files (running tickets) and files that were not read: list in the report. `fit_cmd/` and `cosim_cmd.rs`
+  were read, but not tried with runs.
+- No benchmark: no change for speed.
