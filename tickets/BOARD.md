@@ -326,6 +326,7 @@ None.
 
 ## Open decisions
 
+- [331](../decisions/open/2026-12-25-331-basic-golden-k-line.md): golden stderr of `basic.cir` without the K line (2026-12-25).
 - [332](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md): times of the ESP32-S3 demo example +10 ms (2026-12-25).
 - [245](../decisions/open/2026-12-22-245-kcl-limit.md): rounding term in the KCL limit of the invariant tests (2026-12-22).
 - [290](../decisions/open/2026-12-23-290-toroid-ratios.md): toroid ratios of the notes (2026-12-23).
