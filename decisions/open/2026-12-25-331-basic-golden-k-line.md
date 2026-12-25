@@ -23,7 +23,7 @@ Changing the netlist to keep the old output would be test manipulation.
 | Option | Consequences |
 |---|---|
 | A: delete the line in `engine-golden/cli/basic.stderr` (trailer `Decision:`) | golden file shows the current wanted output; it no longer equals the C++ output of `759ab38` |
-| B: golden file stays; `golden_stderr` in `cli_binary.rs` removes exactly this line for `basic`, like TC-001-1, and fails if the line is missing | golden file stays the C++ output; one more adapted line in test code (TC-331-6) |
+| B: golden file stays; `golden_stderr` in `cli_binary.rs` removes exactly this line for `basic`, like TC-001-1, and fails if the line is missing | golden file stays the C++ output; one more adapted line in test code (a new TC-331 entry) |
 | C: no K support (drop 331 R1) | golden file and test stay; netlists with K keep running only in ngspice |
 
 ## Recommendation
