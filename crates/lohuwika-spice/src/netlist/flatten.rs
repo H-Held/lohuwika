@@ -675,18 +675,13 @@ impl Flattener {
                 );
             }
             'k' => {
-                for t in tok.iter().skip(1).take(2) {
+                // `K<name> <inductor>... <k>` (LoHuWiKa#331): every word but the last names an
+                // inductor; the importer checks count and value.
+                let last = tok.len().max(2) - 1;
+                for t in &tok[1..last] {
                     e.refs.push(device_name(f, t));
                 }
-                self.store_args(f, &mut e, &tok, 3, loc);
-                let name = e.name.clone();
-                self.note(
-                    loc,
-                    &name,
-                    "K".to_owned(),
-                    ReportKind::Unsupported,
-                    "coupled inductors are not supported".to_owned(),
-                );
+                self.store_args(f, &mut e, &tok, last, loc);
             }
             _ => {
                 // J 3, T 4, O 4, U 3, Z 3 nodes; others unknown.

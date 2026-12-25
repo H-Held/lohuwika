@@ -1,0 +1,9 @@
+* k ac
+V1 a 0 dc 0 ac 1
+R0 a p 1
+La p 0 10u
+Lv b 0 10u
+R1 b 0 50
+K1 La Lv 0.2
+.ac dec 5 1k 100meg
+.end

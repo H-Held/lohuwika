@@ -140,7 +140,7 @@ need no task. V28c was replaced by V39.
 | ENG-05 | Small-signal AC analysis `.ac` | 3 | done (LoHuWiKa#065) | ENG-02 | V35 |
 | ENG-06 | DC sweep `.dc` | 3 | open | ENG-02 | L1 |
 | ENG-07 | SPICE import: BJT with Early effect, VDMOS, JFET | 3 | open | - | L1e, P2 |
-| ENG-08 | SPICE import: `K`, `F`, `H`, `T`, current probes in expressions | 3 | open | - | L1, L1f |
+| ENG-08 | SPICE import: `K`, `F`, `H`, `T`, current probes in expressions | 3 | in progress (`K`, `F`: LoHuWiKa#331) | - | L1, L1f |
 | ENG-09 | Event-driven logic gates | 3 | open | - | V15 |
 | ENG-10 | Event location in behavioural sources | 3 | open | - | V29, V33 |
 | ENG-11 | Stepwise engine (`advance_to`, snapshot, restore) | 3 | done | ENG-10 | F3 |

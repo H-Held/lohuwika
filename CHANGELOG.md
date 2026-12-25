@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Netlists take `K<name> <L1> <L2> <k>` (coupled inductors, `M = k sqrt(L1 L2)`) and
+  `F<name> <n+> <n-> <vsense> <gain>` (current-controlled current source) in `.tran`, `.ac`, `.op`, `.dc` and `.noise`,
+  also in subcircuits and with `.param` and `.step`; results agree with ngspice within 1 %. New errors E1480 to E1489
+  ([docs/api/coupled-and-current-controlled.md](docs/api/coupled-and-current-controlled.md), LoHuWiKa#331). (Y)
 - `lohuwika run --steady <signal> --period-cache` replays the cycles of a settled circuit and simulates only a share of
   them as a check; `--cache-q`, `--cache-guard`. Approximate within the tolerances of `--steady`; the first line of the
   CSV is then a comment. `--progress=json`: `patterns.cache` with the counters and the new field `skipped_periods`. New

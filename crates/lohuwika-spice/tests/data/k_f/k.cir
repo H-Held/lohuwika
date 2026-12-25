@@ -1,0 +1,8 @@
+* k
+V1 a 0 PULSE(0 1 1u 10n 10n 5u 20u)
+La a 0 10u
+Lv b 0 10u
+R1 b 0 50
+K1 La Lv 0.2
+.tran 10n 20u
+.end

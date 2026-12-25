@@ -6,7 +6,7 @@
 //! Supported elements: R, C, L, V, I (DC, PULSE, SIN, PWL; interference functions `mains`,
 //! `eft`, `surge`, `esd`, `rfam`, `wifi`, `telegraph`), D, Q (NPN/PNP), M (level-1
 //! NMOS/PMOS), S (voltage-controlled switch), B (V= or I= expression), E and G (linear gain
-//! or value expression). Supported directives: `.tran`, `.op`, `.options` (reltol, abstol,
+//! or value expression), F (current-controlled current source) and K (two coupled inductors). Supported directives: `.tran`, `.op`, `.options` (reltol, abstol,
 //! method), `.ic`, `.meas tran` and `.check` (see [`crate::measure`]). Everything else is rejected with an [`ImportError`] that names file, line and
 //! element: unsupported input is never dropped silently. Nets without any DC path to ground
 //! are reported by name before the run, instead of a singular matrix.
@@ -29,6 +29,7 @@
 
 mod ac;
 pub(crate) mod behaviour;
+mod coupled;
 mod diagnostic;
 mod directives;
 mod elements;
@@ -306,7 +307,18 @@ impl Importer<'_> {
             parts::join(plan, &mut self.sim.circuit, &mut self.nets)
                 .map_err(|e| BuildError::Parts(vec![e]))?;
         }
-        for e in &net.elements {
+        let mut later = Vec::new();
+        for (k, e) in net.elements.iter().enumerate() {
+            if matches!(e.kind, 'k' | 'f') {
+                // Mapped after the elements they name (LoHuWiKa#331); nets keep their order.
+                for n in &e.nodes {
+                    self.sim.circuit.node(n);
+                }
+                later.push(k);
+                self.sim.valued.push(None);
+                self.nets.connect(e);
+                continue;
+            }
             let model = if e.model.is_empty() {
                 e.kind.to_string()
             } else {
@@ -322,6 +334,7 @@ impl Importer<'_> {
             self.sim.valued.push(device);
             self.nets.connect(e);
         }
+        self.named_elements(&later)?;
         if let Some(plan) = &plan {
             self.parts(plan)?;
         }

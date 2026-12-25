@@ -256,6 +256,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | V and I sources, waveforms | `core/coverage::waveform_positive_paths` | `core/coverage::waveform_validation_negative_paths` |
 | E and G sources | `spice/spice_import::controlled_gain_source_runs_with_the_expected_output` | `spice/spice_netlist_errors::controlled_elements_not_supported_are_reported` |
 | B sources | `core/coverage::behavioural_expression_positive_paths` | `core/coverage::behavioural_negative_paths` |
+| `K` lines (coupled inductors in a netlist) | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` `spice/netlist_k_f::c5_k_transient_matches_ngspice` `spice/netlist_k_f::k_and_f_in_subcircuits_with_params` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` `spice/netlist_k_f::c6_other_k_leaves_the_band` `cli/netlist_k_f::c1_without_k_the_secondary_stays_at_zero` |
+| `F` lines (current-controlled current source) | `cli/netlist_k_f::c3_f_mirrors_twice_the_sensed_current` `cli/netlist_k_f::c3_f_in_op_and_ac` `spice/netlist_k_f::f_transient_matches_ngspice` | `cli/netlist_k_f::c4_bad_f_lines_are_rejected` `spice/netlist_k_f::f_ac_matches_ngspice` |
 | `params` of a nested part | `cli/nested_part_values::right_values_reach_the_nested_part` | `cli/nested_part_values::wrong_values_stop_the_run` |
 | words and limits in `params` of a nested part | `cli/nested_part_words::c1_c4_nested_part_equals_the_part_on_a_line` `libcheck/nested_part_words::c1_words_are_accepted` | `cli/nested_part_words::c2_c3_wrong_values_stop_the_run` `libcheck/nested_part_words::c2_unknown_words_are_refused` `libcheck/nested_part_words::c3_constants_outside_of_the_limits_are_refused` |
 | mains, interference and load sources | `cli/interference::mains_rms_and_frequency_into_1k` | `cli/interference::invalid_interference_arguments_are_e1341` |
@@ -660,6 +662,16 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1372 | `core/inductor_types::c9_spiral_inductance_from_geometry` | `library/invalid/E1372_spiral_diameters` |
 | E1471 | `library/valid/limits` | `library/invalid/E1471_limit_without_bound` |
 | E1472 | `library/valid/limits` | `library/invalid/E1472_limit_min_above_max` |
+| E1480 | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` |
+| E1481 | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` |
+| E1482 | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` |
+| E1483 | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` |
+| E1484 | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` |
+| E1485 | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` |
+| E1486 | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` |
+| E1487 | `cli/netlist_k_f::c3_f_mirrors_twice_the_sensed_current` | `cli/netlist_k_f::c4_bad_f_lines_are_rejected` |
+| E1488 | `cli/netlist_k_f::c3_f_mirrors_twice_the_sensed_current` | `cli/netlist_k_f::c4_bad_f_lines_are_rejected` |
+| E1489 | `cli/netlist_k_f::c3_f_mirrors_twice_the_sensed_current` | `cli/netlist_k_f::c4_bad_f_lines_are_rejected` |
 | E1380 | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::c8_unknown_victim_net` |
 | E1381 | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::part_file_that_cannot_be_used_is_e1381` |
 | E1390 | `cli/calc_sizing::wire_material_temperature_and_default_drop` | `cli/calc_sizing::c2_c3_drop_that_cannot_be_met` |
