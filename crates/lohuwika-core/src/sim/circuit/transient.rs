@@ -586,6 +586,7 @@ impl<'a> Engine<'a> {
         guess.clone_from(&input.x);
         let first = input.steps == 0;
         let iterations_at_start = *iterations;
+        let mut restart = input.restart;
         // Linear extrapolation of the previous two points as Newton start (MODEINITPRED).
         if self.predict_guess
             && !first
@@ -597,12 +598,14 @@ impl<'a> Engine<'a> {
             for ((g, &x), &x2) in guess.iter_mut().zip(&input.x).zip(&input.x2) {
                 *g = x + f * (x - x2);
             }
+            // No prediction: start again from the last point, as after an event.
             if past_diode_law(c, |k| v_at(guess, k)) {
                 guess.clone_from(&input.x);
+                restart = true;
             }
         }
         // BE after a source edge damps the trapezoid ringing of the old cap current.
-        let mut scheme = if first || input.restart || self.damped {
+        let mut scheme = if first || restart || self.damped {
             Method::BackwardEuler
         } else {
             self.cfg.method
@@ -865,7 +868,7 @@ impl<'a> Engine<'a> {
                 std::mem::swap(&mut out.x3, &mut out.x2);
                 out.x2.clone_from(&input.x);
                 // A BE start or restart step begins a new smooth segment.
-                out.smooth = if scheme == Method::Trapezoid && !first && !input.restart {
+                out.smooth = if scheme == Method::Trapezoid && !first && !restart {
                     (input.smooth + 1).min(3)
                 } else {
                     2
@@ -1126,7 +1129,8 @@ fn spread(
 ///
 /// An extrapolated Newton start can do that after a fast node: 4.5 V forward is `is * e^165`.
 /// Linearised there, the diode has 1e39 S, which leaves nothing of the other conductances at its
-/// nodes, and Newton can wander off by 1e10 V and stop there. The last point is the start then.
+/// nodes, and Newton can wander off by 1e10 V and stop there. Such a step starts again from the
+/// last point with backward Euler, as after an event.
 pub(super) fn past_diode_law(c: &Circuit, v: impl Fn(usize) -> f64) -> bool {
     let diodes = c.devices.iter().filter(|d| d.kind() == Kind::D);
     diodes
