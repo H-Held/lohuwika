@@ -757,14 +757,17 @@ fn form_not_supported_is_reported() {
 
 #[test]
 fn controlled_elements_not_supported_are_reported() {
+    // Test-Change TC-331-1: K is supported since LoHuWiKa#331, so it is no longer reported;
+    // its inductors and factor are stored instead. The W check is unchanged.
     let n = flat("K1 l1 l2 0.9\nL1 a 0 1\nL2 b 0 1\nW1 a 0 V1 1\nVx a 0 1\n");
-    assert_report(
-        &n,
-        ReportKind::Unsupported,
-        "k1",
-        "K",
-        "coupled inductors are not supported",
+    assert!(
+        n.report.iter().all(|r| r.element != "k1"),
+        "{:#?}",
+        n.report
     );
+    let k = n.find("k1").expect("k1");
+    assert_eq!(k.refs, ["l1", "l2"]);
+    assert_eq!(k.args, ["0.9"]);
     assert_report(
         &n,
         ReportKind::Unsupported,

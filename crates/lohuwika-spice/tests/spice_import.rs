@@ -273,9 +273,11 @@ fn pwl_times_must_not_decrease() {
 
 #[test]
 fn unsupported_element_letter_is_rejected() {
+    // Test-Change TC-331-2: F is supported since LoHuWiKa#331; H is the current-controlled
+    // element that is still rejected, with the same message.
     assert_eq!(
-        rejected("t\nV1 a 0 1\nR1 a 0 1k\nF1 a 0 V1 2\n.tran 1u 1m\n.end\n"),
-        "x.cir:4: error: f1: element type F is not supported by lohuwika run"
+        rejected("t\nV1 a 0 1\nR1 a 0 1k\nH1 a 0 V1 2\n.tran 1u 1m\n.end\n"),
+        "x.cir:4: error: h1: element type H is not supported by lohuwika run"
     );
 }
 
