@@ -10,7 +10,7 @@
 - Merge into: dev
 - Needs: none
 - Related: 328, 178, 109
-- Decision: none
+- Decision: [2026-12-25-331-basic-golden-k-line](../../decisions/open/2026-12-25-331-basic-golden-k-line.md)
 - Version impact: Y
 
 ## Goal
