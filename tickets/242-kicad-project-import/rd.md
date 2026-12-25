@@ -1,10 +1,10 @@
 # 242 - Read-only KiCad project import: schematic to netlist
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (nets from wire geometry, sheets, symbol pins, model mapping)
 - Task: INT-01
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/242-kicad-project-import
 - Merge into: dev

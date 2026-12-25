@@ -42,7 +42,7 @@ counts.
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 240 | [Autorouter post steps: stitching, zone vias, shield, via pullback](240-autorouter-post-steps/rd.md) | ready | hard | - | dev | none (107 done: `lohuwika route` core on `dev`) |
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
-| 242 | [Read-only KiCad project import: schematic to netlist](242-kicad-project-import/rd.md) | ready | expert | - | dev | none |
+| 242 | [Read-only KiCad project import: schematic to netlist](242-kicad-project-import/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
 | 323 | [Bug: `--reuse` is ignored without `.tran`; `fit --write-params` is refused only after the fit](323-reuse-and-write-params-checks/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
