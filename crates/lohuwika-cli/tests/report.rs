@@ -178,7 +178,9 @@ fn c4_failing_check_junit_failure() {
 fn c5_broken_netlist_junit_error() {
     let d = Dir::new();
     let net = d.file("bad.cir");
-    fs::write(&net, "t\nV1 a 0 DC 1\nK1 a 0 1\n.tran 1u 1m\n.end\n").expect("netlist");
+    // Test-Change TC-331-6: the broken line was `K1 a 0 1`; since LoHuWiKa#331 a K line has its
+    // own codes (E1481), so an element without a code takes its place.
+    fs::write(&net, "t\nV1 a 0 DC 1\nH1 a 0 V1 1\n.tran 1u 1m\n.end\n").expect("netlist");
     let r = cli(&[
         "run",
         &net,
