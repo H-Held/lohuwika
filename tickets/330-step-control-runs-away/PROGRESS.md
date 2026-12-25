@@ -1,10 +1,10 @@
 # 330 - Progress
 
-Updated: 2026-12-25 23:00 UTC
+Updated: 2026-12-26 00:00 UTC
 
 ## State
 
-Fix and tests done (commit 8298391e). Full test run running.
+Fix and tests done (commits 8298391e, e27bda8b), dev merged (6d32bbdd). Full test run running.
 
 ## Cause
 
@@ -25,8 +25,8 @@ Fix and tests done (commit 8298391e). Full test run running.
 
 - New `past_diode_law` (`transient.rs`): `true` if node voltages put a diode junction above exponent 100
   (`EXP_TOP`, the end of the law in `device.rs`).
-- General solver (`step_with`) and compiled solver (`Sim::start`): an extrapolated start past the diode law is
-  replaced by the last point, the same start as after an event.
+- General solver (`step_with`) and compiled solver (`Sim::step`, `Sim::start`): an extrapolated start past the
+  diode law is dropped. The step starts from the last point with backward Euler, as after an event (restart).
 
 ## Results
 
@@ -57,6 +57,12 @@ Highest `v(bak)` 4.8 V (C3). 15014 accepted steps instead of 2062724.
 
 ## Rejected approaches
 
+- Last point as start, but the trapezoid rule (8298391e): `regress_281.rs`
+  `the_loaded_rectifier_runs_with_series_resistance_and_fixed_steps` failed, peak `v(p)` 341.03 V instead of 323.2 V.
+  The old program failed Newton at these starts down to the smallest step, then went on with backward Euler
+  (`forget`). Trapezoid from the last point converged and rang.
+- Count such a start as a failed Newton attempt (shorter step): 330 wrong again (`bakm` 1.88e10 V). A shorter step
+  extrapolates to just below exponent 100, still 1e36 S.
 - Residual check after convergence: see decisions.
 - Damping of the extrapolated start like a Newton update: changes bits of normal circuits.
 
@@ -67,6 +73,8 @@ Highest `v(bak)` 4.8 V (C3). 15014 accepted steps instead of 2062724.
 | `cargo test --release -p lohuwika-cli --test regress_330` before the fix | 4 passed; 2 failed (`bakm` 1.99969e10 V; `MNA singular or ill-conditioned matrix (t=0 s, dt=9.54e-11 s)`) |
 | the same after the fix | 6 passed; 0 failed |
 | `cargo test --release -p lohuwika-core --lib past_the_diode` | 1 passed; 0 failed |
+| after e27bda8b: `--test newton_last_attempt --test regress_223 --test regress_252 --test regress_281 --test regress_330` | 3, 5, 5, 7, 6 passed; 0 failed |
+| first full run on 8298391e | invalid: binary rebuilt during the run; it showed the 281 failure |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo fmt --all --check` | clean |
 
 ## Test changes
