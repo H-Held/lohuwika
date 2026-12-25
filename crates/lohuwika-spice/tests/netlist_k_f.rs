@@ -97,17 +97,22 @@ fn deviations(what: &str, pairs: &[(f64, f64)]) -> Vec<String> {
         .collect()
 }
 
-/// Deviations of the transient of `text` from the reference `table` with these columns.
+/// Deviations of the transient of `text` from the reference `table` with these columns, at
+/// every sample of the run. The reference is interpolated: its steps are several times finer
+/// at the edges, so its interpolation error stays far below the limit; interpolating the
+/// coarser run instead would measure that error (1.5 % during the 10 ns edge, where
+/// `v(b) = 0.2 V * t^2 / (2 tau T)` bends).
 fn transient_deviations(text: &str, table: &str, names: &[&str]) -> Vec<String> {
     let r = run(text);
-    let time: Vec<f64> = r.samples.iter().map(|s| s.time).collect();
     let rows = reference(table);
+    let time: Vec<f64> = rows.iter().map(|row| row[0]).collect();
     let mut d = Vec::new();
     for (k, name) in names.iter().enumerate() {
-        let got = column(&r, name);
-        let pairs: Vec<(f64, f64)> = rows
+        let want: Vec<f64> = rows.iter().map(|row| row[k + 1]).collect();
+        let pairs: Vec<(f64, f64)> = column(&r, name)
             .iter()
-            .map(|row| (interpolate(&time, &got, row[0]), row[k + 1]))
+            .zip(&r.samples)
+            .map(|(&got, s)| (got, interpolate(&time, &want, s.time)))
             .collect();
         d.extend(deviations(name, &pairs));
     }
@@ -261,7 +266,7 @@ R2 d 0 1k
         .replace("F1 0 out Vs {g}\n", "F1 0 out Vs {g}\nK1 La Lv {kc}\n");
     assert_eq!(
         rejected(&other),
-        "x.cir:8: error E1482: k.x2.k1: no inductor 'l.x2.la' in the netlist"
+        "x.cir:9: error E1482: k.x2.k1: no inductor 'l.x2.la' in the netlist"
     );
     // Negative: a parameter that gives |k| >= 1.
     assert_eq!(
