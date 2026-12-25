@@ -1,10 +1,10 @@
 # 216 - Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (charge conservation in the integrator, Newton Jacobian, part format)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/216-charge-ddt
 - Merge into: dev

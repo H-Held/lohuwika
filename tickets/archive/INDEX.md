@@ -284,3 +284,4 @@
 | 299 | Bug: `--shoot` writes a wrong source current in the first row | done | 2026-12-23 | dev | [SUMMARY](299-shoot-first-row-source-current/SUMMARY.md) |
 | 031 | Period cache | done | 2026-12-23 | dev | [SUMMARY](031-period-cache/SUMMARY.md) |
 | 316 | Bug: `l_vs_current` and the bead tables of a part have no effect in a netlist | done | 2026-12-23 | dev | [SUMMARY](316-inductor-tables-no-effect/SUMMARY.md) |
+| 222 | Diode breakdown knee `nbv` | done | 2026-12-26 | dev | [SUMMARY](222-diode-nbv/SUMMARY.md) |

@@ -603,7 +603,7 @@ Nodes inside a model are: the part's pin names, the names in
 | `R` resistor | `p n` | **`r`** (Ohm), `tc1` (1/K), `tc2` (1/K^2) |
 | `C` capacitor | `p n` | **`c`** (F), `ic` (V) |
 | `L` inductor | `p n` | **`l`** (H), `ic` (A) |
-| `D` diode | `a k` | `is` (A), `n`, `rs` (Ohm), `bv` (V), `ibv` (A), `cjo` (F), `vj` (V), `m`, `tt` (s), `eg` (V), `xti` |
+| `D` diode | `a k` | `is` (A), `n`, `rs` (Ohm), `bv` (V), `ibv` (A), `nbv`, `cjo` (F), `vj` (V), `m`, `tt` (s), `eg` (V), `xti` |
 | `Q` bipolar transistor | `c b e` | `is` (A), `bf`, `br`, `nf`, `nr`, `vaf` (V), `var` (V), `ikf` (A), `ikr` (A), `ise` (A), `ne`, `rb` (Ohm), `re` (Ohm), `rc` (Ohm), `cje` (F), `vje` (V), `mje`, `cjc` (F), `vjc` (V), `mjc`, `tf` (s), `tr` (s) |
 | `M` MOSFET (level 1) | `d g s` or `d g s b` | `vto` (V), `kp` (A/V^2), `lambda` (1/V), `gamma` (sqrt(V)), `phi` (V), `rd` (Ohm), `rs` (Ohm), `cgso` (F), `cgdo` (F), `cbd` (F), `cbs` (F), `w` (m), `l` (m), `is` (A) |
 | `SW` voltage-controlled switch | `p n cp cn` | `ron` (Ohm), `roff` (Ohm), `vt` (V), `vh` (V) |
@@ -619,6 +619,8 @@ Nodes inside a model are: the part's pin names, the names in
 nodes is [E0042]. Parameter values may be expressions; units of quantity
 strings are checked against the table [E0031]. Parameters not given take the
 usual SPICE defaults.
+For `D`, the breakdown emission coefficient `nbv` defaults to `n`, as in ngspice;
+`nbv` <= 0 stops the run with `E0545 diode <item>: nbv must be > 0`.
 
 ```toml
 [model]
