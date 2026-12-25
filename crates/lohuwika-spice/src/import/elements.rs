@@ -207,10 +207,7 @@ impl Importer<'_> {
         let emission = get(&p, "n", 1.0);
         let nbv = get(&p, "nbv", emission);
         if nbv.is_nan() || nbv <= 0.0 {
-            return fail(
-                &e.loc,
-                format!("E0545: diode {}: nbv must be > 0", m.name),
-            );
+            return fail(&e.loc, format!("E0545: diode {}: nbv must be > 0", m.name));
         }
         let d = DiodeParams {
             is: get(&p, "is", 1e-14),
