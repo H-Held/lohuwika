@@ -305,8 +305,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 ### Changed
 
 - Diodes: `nbv` defaults to `n`, as in ngspice, not to 1. Results change only for diodes with `n` != 1 and `bv`
-  without `nbv`; in the library this is `generic_led` (`n` = 2): its reverse knee is softer, as in ngspice
-  (LoHuWiKa#222). (Y)
+  without `nbv`. `generic_led` sets `nbv = 1` and keeps its results: with `n_ideality` up to 10 the default would
+  put its knee below 0 V (LoHuWiKa#222). (Y)
 - `lohuwika-libcheck` warns with W0096 about a curve file without a comment line `# Source: <text>`, once per file.
   Libraries still load ([library/SPEC.md](library/SPEC.md#133-csv-format), LoHuWiKa#288). (Z)
 - The release build uses no link time optimization: same speed and bytes, tests build in a fraction
