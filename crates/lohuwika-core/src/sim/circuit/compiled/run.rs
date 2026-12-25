@@ -15,9 +15,10 @@ use crate::period_cache::PeriodCacheCounts;
 use crate::sim::circuit::device::{Device, Kind, NEWTON_STEP_LIMIT};
 use crate::sim::circuit::pin_current::Solved;
 use crate::sim::circuit::transient::{
-    behaviour, branch_unknowns, doubtful, eval_with_gradient, partial, refuted, smax as max,
-    smin as min, start_solution, Controls, Counts, Rows, Scratch, Storage, NO_OPERATING_POINT,
-    OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK, OP_NEWTON_MAX, OP_RETRIES, OP_STEP_MIN, TINY_LEAVE,
+    behaviour, branch_unknowns, doubtful, eval_with_gradient, partial, past_diode_law, refuted,
+    smax as max, smin as min, start_solution, Controls, Counts, Rows, Scratch, Storage,
+    NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK, OP_NEWTON_MAX, OP_RETRIES,
+    OP_STEP_MIN, TINY_LEAVE,
 };
 use crate::sim::circuit::{Circuit, Method, SimResult, Waveform, NORMAL_REL_TOL};
 use crate::sim::linear_solver::{LinearBackend, LinearSolver};
@@ -479,6 +480,10 @@ impl<'a> Sim<'a> {
             let f = h / input.h;
             for ((g, &x), &x2) in self.guess.iter_mut().zip(&input.x).zip(&input.x2) {
                 *g = x + f * (x - x2);
+            }
+            // As the general solver (LoHuWiKa#330).
+            if past_diode_law(self.c.circuit, |k| self.guess[k]) {
+                self.guess.copy_from_slice(&input.x);
             }
         } else {
             self.guess.copy_from_slice(&input.x);
