@@ -203,12 +203,21 @@ impl Importer<'_> {
             ],
         )?;
         let rs = Self::series_ohms(e, m, &p, "rs")?;
+        // ngspice: the breakdown emission coefficient defaults to `n` (LoHuWiKa#222).
+        let emission = get(&p, "n", 1.0);
+        let nbv = get(&p, "nbv", emission);
+        if nbv.is_nan() || nbv <= 0.0 {
+            return fail(
+                &e.loc,
+                format!("E0545: diode {}: nbv must be > 0", m.name),
+            );
+        }
         let d = DiodeParams {
             is: get(&p, "is", 1e-14),
-            vt: get(&p, "n", 1.0) * THERMAL_VOLTAGE,
+            vt: emission * THERMAL_VOLTAGE,
             bv: get(&p, "bv", 0.0),
             ibv: get(&p, "ibv", 1e-3),
-            nbv: get(&p, "nbv", 1.0),
+            nbv,
             cjo: get(&p, "cjo", get(&p, "cj0", 0.0)),
             m: get(&p, "m", 0.5),
             vj: get(&p, "vj", 1.0),

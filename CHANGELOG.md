@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Diode breakdown knee `nbv` in library parts: element `D` takes `nbv` like a netlist `.model d`. `nbv` <= 0 is the
+  new error `E0545 diode <model>: nbv must be > 0`, exit 1 ([library/SPEC.md](library/SPEC.md#92-primitive-elements),
+  LoHuWiKa#222). (Y)
 - `lohuwika run --steady <signal> --period-cache` replays the cycles of a settled circuit and simulates only a share of
   them as a check; `--cache-q`, `--cache-guard`. Approximate within the tolerances of `--steady`; the first line of the
   CSV is then a comment. `--progress=json`: `patterns.cache` with the counters and the new field `skipped_periods`. New
@@ -301,6 +304,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- Diodes: `nbv` defaults to `n`, as in ngspice, not to 1. Results change only for diodes with `n` != 1 and `bv`
+  without `nbv`; in the library this is `generic_led` (`n` = 2): its reverse knee is softer, as in ngspice
+  (LoHuWiKa#222). (Y)
 - `lohuwika-libcheck` warns with W0096 about a curve file without a comment line `# Source: <text>`, once per file.
   Libraries still load ([library/SPEC.md](library/SPEC.md#133-csv-format), LoHuWiKa#288). (Z)
 - The release build uses no link time optimization: same speed and bytes, tests build in a fraction
