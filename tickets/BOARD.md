@@ -53,7 +53,7 @@ counts.
 | 328 | [Coupled inductors saturate: `l_vs_current` with `coupling`](328-coupled-inductor-saturation/rd.md) | ready | expert | - | dev | none |
 | 329 | [Cleanup after 067 to 318](329-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 330 | [Bug: `run` reports 2e10 V behind a diode with a B load, exit code 0](330-step-control-runs-away/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 331 | [Netlists take `K` (coupled inductors) and `F` (current-controlled current source)](331-netlist-k-and-f-elements/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
+| 331 | [Netlists take `K` (coupled inductors) and `F` (current-controlled current source)](331-netlist-k-and-f-elements/rd.md) | blocked | hard | - | dev | [decision](../decisions/open/2026-12-25-331-basic-golden-k-line.md) (work done on `ticket/331-netlist-k-and-f-elements`) |
 | 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | blocked | easy | - | dev | [decision](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md) |
 
 ## Releases
@@ -339,6 +339,7 @@ Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
 Entries stay after archiving.
 
+- 331: TC-331-1 to TC-331-6, tests that asserted K and F as not supported, differential list (on `ticket/331-netlist-k-and-f-elements`, not merged yet)
 - 001: TC-001-1, CLI golden test, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 006: TC-006-1, golden cases pin `LinearBackend::Dense` (archived)
 - 044: TC-044-1, Linux list in the golden test (archived; removed by 009 R10, done)
