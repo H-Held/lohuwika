@@ -1,6 +1,6 @@
 # 331 - Progress
 
-Updated: 2026-12-26 00:20 UTC
+Updated: 2026-12-26 01:30 UTC
 
 ## State
 
@@ -23,6 +23,9 @@ the protected golden file `engine-golden/cli/basic.stderr` still expects
   deviation in `k.cir`: 0.096 % (`v(b)`, `i(lv)`), limit 1 %.
 
 ## Next step
+
+Lock released with status `blocked` on 2026-12-26. Whoever takes it next: set a new lock, read this file.
+
 
 Wait for Henry's answer. Option A: delete the line in `basic.stderr` (trailer `Decision:`).
 Option B: `golden_stderr` in `crates/lohuwika-cli/tests/cli_binary.rs` removes exactly this line
@@ -58,6 +61,9 @@ for `basic` (new TC). Then merge as in WORKFLOW.md.
 | `cargo test --release --locked -p lohuwika-spice --no-fail-fast` | all ok (netlist_k_f: 9 passed) |
 | `cargo test --release --locked -p lohuwika-cli --no-fail-fast -- --skip speed_medium --skip speed_slow` | 2 failed: `cli_binary` (golden basic, decision), `report` c5 (fixed by TC-331-6, now 18 passed) |
 | `cargo test --release -p lohuwika-cli --test netlist_k_f` | 6 passed |
+| `cargo test --release --locked -p lohuwika-core --no-fail-fast -- --skip speed_medium --skip speed_slow` (dev-dependency on spice) | 580 passed, 0 failed, 2 ignored |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo fmt --all --check`, `cargo deny check` | clean |
+| full run (all crates, all time classes) | not run: merge blocked anyway, and 5 full runs of other agents were queued on the machine lock. Run it at the merge |
 
 ## Test changes
 
