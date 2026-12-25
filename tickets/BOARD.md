@@ -52,6 +52,8 @@ counts.
 | 327 | [Bug: `.loop` with few points gives a wrong margin, `.noise` gives nonsense for a gain of 0, both without a message](327-loop-and-noise-doubtful-values/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 328 | [Coupled inductors saturate: `l_vs_current` with `coupling`](328-coupled-inductor-saturation/rd.md) | ready | expert | - | dev | none |
 | 329 | [Cleanup after 067 to 318](329-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 330 | [Bug: `run` reports 2e10 V behind a diode with a B load, exit code 0](330-step-control-runs-away/rd.md) | ready | expert | - | dev | none |
+| 331 | [Netlists take `K` (coupled inductors) and `F` (current-controlled current source)](331-netlist-k-and-f-elements/rd.md) | ready | hard | - | dev | none |
 
 ## Releases
 
