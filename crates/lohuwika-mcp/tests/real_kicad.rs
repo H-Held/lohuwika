@@ -4,7 +4,13 @@
 //! `cargo test -p lohuwika-mcp --test real_kicad -- --ignored --nocapture`.
 //! With env `LOHUWIKA_MCP_RECORD=<file>` the raw answers are written in the format of
 //! `tests/fixtures/kicad-10.0.8-session.txt`, to replace the protoc-made fixture.
+//! `real_kicad_edit` (LoHuWiKa#022) edits the open board: use a copy, never an original.
 #![allow(clippy::unwrap_used)]
+
+#[cfg(unix)]
+mod common;
+#[cfg(unix)]
+mod pcb_fake;
 
 use lohuwika_mcp::kicad::{self, Edition, KicadClient, KicadStatus};
 use lohuwika_mcp::nng;
@@ -50,4 +56,56 @@ fn real_kicad_session() {
         let _ = writeln!(out, "{name} {hex}");
     }
     std::fs::write(file, out).unwrap();
+}
+
+/// LoHuWiKa#022 against a real KiCad: open a copy of a board with nets `GND` (or env
+/// `LOHUWIKA_MCP_NET`) in the PCB editor, then run
+/// `cargo test -p lohuwika-mcp --test real_kicad real_kicad_edit -- --ignored --nocapture`.
+/// Each step prints its answer; after the run, check in the editor: one Ctrl+Z per call
+/// undoes it (7 calls), the footprint `R99` looks like the library one, `R98` on B.Cu is
+/// mirrored.
+#[cfg(unix)]
+#[test]
+#[ignore = "needs a running KiCad 10 with a board copy open in the PCB editor"]
+fn real_kicad_edit() {
+    use serde_json::json;
+    let net = std::env::var("LOHUWIKA_MCP_NET").unwrap_or_else(|_| "GND".into());
+    let cmd = std::process::Command::new(env!("CARGO_BIN_EXE_lohuwika-mcp"));
+    let mut s = pcb_fake::Mcp::start(cmd, &["--allow", "read,edit", "--confirm", "off"]);
+    let mut call = |tool: &str, args: serde_json::Value| {
+        let a = s.call(tool, args);
+        println!("{tool}: {a}");
+        common::result(&a).clone()
+    };
+    let lib = "Resistor_SMD:R_0603_1608Metric";
+    let r99 = call(
+        "pcb_place_footprint",
+        json!({"lib_id": lib, "ref": "R99", "x_mm": 50, "y_mm": 50}),
+    );
+    let r99 = r99["created"][0].as_str().unwrap().to_owned();
+    call(
+        "pcb_place_footprint",
+        json!({"lib_id": lib, "ref": "R98", "x_mm": 55, "y_mm": 50, "rotation": 90, "layer": "B.Cu"}),
+    );
+    call(
+        "pcb_move_item",
+        json!({"uuid": r99, "x_mm": 52, "y_mm": 50, "rotation": 45}),
+    );
+    call(
+        "pcb_set_field",
+        json!({"uuid": r99, "name": "Value", "value": "4k7"}),
+    );
+    let t = call(
+        "pcb_add_track",
+        json!({"net": net, "layer": "F.Cu", "width_mm": 0.25, "points": [[40, 40], [45, 40], [45, 45]]}),
+    );
+    let v = call(
+        "pcb_add_via",
+        json!({"net": net, "x_mm": 45, "y_mm": 45, "diameter_mm": 0.6, "drill_mm": 0.3}),
+    );
+    let mut ids: Vec<serde_json::Value> = t["created"].as_array().unwrap().clone();
+    ids.extend(v["created"].as_array().unwrap().iter().cloned());
+    call("pcb_delete_items", json!({"uuids": ids}));
+    drop(call);
+    s.finish();
 }

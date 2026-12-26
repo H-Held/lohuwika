@@ -51,27 +51,35 @@ fn c1_initialize_and_tools_list() {
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     // TC-024-1: run_drc and run_erc are new tools (LoHuWiKa#024 R1, R2).
     // TC-042-1: the layout tools are new (LoHuWiKa#042 R1, R3); layout_config_set has level edit.
-    assert_eq!(
-        names,
-        [
-            "get_status",
-            "kicad_get_version",
-            "lohuwika_version",
-            "run_drc",
-            "run_erc",
-            "layout_loops",
-            "layout_decoupling",
-            "layout_crossings",
-            "layout_dc",
-            "layout_config_set"
-        ]
-    );
+    // TC-022-1: LoHuWiKa#022 R1 adds six tools of level edit after them. The other tools
+    // and their level are checked as before.
+    let read = [
+        "get_status",
+        "kicad_get_version",
+        "lohuwika_version",
+        "run_drc",
+        "run_erc",
+        "layout_loops",
+        "layout_decoupling",
+        "layout_crossings",
+        "layout_dc",
+    ];
+    let edit = [
+        "layout_config_set",
+        "pcb_place_footprint",
+        "pcb_move_item",
+        "pcb_add_track",
+        "pcb_add_via",
+        "pcb_delete_items",
+        "pcb_set_field",
+    ];
+    assert_eq!(names, [&read[..], &edit[..]].concat());
     for t in tools {
         assert_eq!(t["inputSchema"]["type"], "object");
-        let level = if t["name"] == "layout_config_set" {
-            "edit"
-        } else {
+        let level = if read.contains(&t["name"].as_str().unwrap()) {
             "read"
+        } else {
+            "edit"
         };
         assert!(t["description"]
             .as_str()

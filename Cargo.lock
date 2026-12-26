@@ -173,6 +173,7 @@ dependencies = [
  "lohuwika-core",
  "lohuwika-layout",
  "lohuwika-libformat",
+ "lohuwika-sexpr",
  "lohuwika-trace",
  "nix",
  "serde_json",
