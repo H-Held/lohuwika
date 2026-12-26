@@ -59,7 +59,7 @@ None. Existing tests unchanged.
 
 ## Not verified, open points
 
-- **No run against a real KiCad** (Done-when of eval.md): no KiCad on this machine. Follow-up ticket for
+- **No run against a real KiCad** (Done-when of eval.md): no KiCad on this machine. Follow-up ticket [334](../../334-mcp-real-kicad/rd.md) for
   Linux and Windows with KiCad 10.0.8, recording via `real_kicad.rs`. Merged anyway: 022 to 028, 042, 114 build
   on the interfaces; the fake server follows the proto files.
 - Windows: only compiled here (no linker). CI windows-latest runs the tests; the KiCad fake tests are Unix only
