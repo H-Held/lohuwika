@@ -4,13 +4,11 @@ Updated: 2026-12-26 UTC
 
 ## State
 
-Locked. Design done, implementation starts.
+Implementation, tests and docs done (`src/layout.rs`, `tests/layout_tools.rs`, mcp.md). Full run next.
 
 ## Next step
 
-Module `crates/lohuwika-mcp/src/layout.rs`: tools `layout_loops`, `layout_decoupling`,
-`layout_crossings`, `layout_dc` (read), `layout_config_set` (edit). Tests in
-`crates/lohuwika-mcp/tests/layout_tools.rs` with an own fake KiCad.
+Full test run with flock, then merge.
 
 ## Decisions and assumptions
 
@@ -23,9 +21,11 @@ Module `crates/lohuwika-mcp/src/layout.rs`: tools `layout_loops`, `layout_decoup
 
 | Command | Result (summary line) |
 |---|---|
+| `cargo test -p lohuwika-mcp -- --skip speed_slow` (debug) | all pass; `layout_tools` 17 passed, lib 51 passed |
+| clippy of the crate, also `--target x86_64-pc-windows-gnu` | pass |
 
 ## Test changes
 
-None yet.
+TC-042-1: tool list of the binary in `c1_initialize_and_tools_list` (docs/TEST_CHANGES.md).
 
 ## Open problems
