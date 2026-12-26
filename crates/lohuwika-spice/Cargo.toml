@@ -18,3 +18,4 @@ lohuwika-core = { path = "../lohuwika-core" }
 lohuwika-libformat = { path = "../lohuwika-libformat" }
 # Same maths bits on Windows and Linux (LoHuWiKa#009 R1).
 lohuwika-math = { path = "../lohuwika-math" }
+lohuwika-sexpr = { path = "../lohuwika-sexpr" }

@@ -140,6 +140,7 @@ version = "0.1.0-dev"
 dependencies = [
  "lohuwika-libformat",
  "lohuwika-math",
+ "lohuwika-sexpr",
  "serde_json",
 ]
 
@@ -170,7 +171,7 @@ dependencies = [
  "ctrlc",
  "getrandom",
  "lohuwika-core",
- "lohuwika-layout",
+ "lohuwika-sexpr",
  "lohuwika-trace",
  "nix",
  "serde_json",
@@ -187,12 +188,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "lohuwika-sexpr"
+version = "0.1.0-dev"
+
+[[package]]
 name = "lohuwika-spice"
 version = "0.1.0-dev"
 dependencies = [
  "lohuwika-core",
  "lohuwika-libformat",
  "lohuwika-math",
+ "lohuwika-sexpr",
 ]
 
 [[package]]

@@ -16,7 +16,7 @@ use crate::board::{self, types, Item};
 use crate::error::McpError;
 use crate::msg::{Msg, Val};
 use crate::proto::Writer;
-use lohuwika_layout::sexpr::{self, Sx};
+use lohuwika_sexpr::{self as sexpr, Sx};
 use std::path::{Path, PathBuf};
 
 // ---------------------------------------------------------------------------------------

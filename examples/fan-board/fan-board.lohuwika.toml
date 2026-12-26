@@ -1,0 +1,30 @@
+format_version = "1.0"
+netlist = "board.cir"
+kicad_netlist = "fan-board.net"
+
+[[devices]]
+name = "battery"
+part = "generic_battery_li_lfp"
+nodes = { p = "J1.1", n = "J1.2" }
+params = { cells_series = 4, soc_init = 0.9 }
+
+[[devices]]
+name = "fan"
+part = "generic_fan_4pin"
+nodes = { gnd = "J2.1", v12 = "J2.2", tach = "J2.3", pwm = "J2.4" }
+
+[[devices]]
+name = "strip"
+part = "generic_led_strip"
+nodes = { vplus = "J3.1", gnd = "J3.2" }
+params = { length = "2 m" }
+stimulus = { dim = "steps 0:1 1.5:0.5" }
+
+[[tests]]
+name = "fan runs"
+run = { analysis = "tran", stop = "2 s" }
+expect = [
+  { probe = "fan.speed", at = "2 s", min = "1500 rpm" },
+  { probe = "v(v12)", over = "0..2 s", min = "11 V", max = "14.6 V" },
+  { limit_violations = 0 },
+]

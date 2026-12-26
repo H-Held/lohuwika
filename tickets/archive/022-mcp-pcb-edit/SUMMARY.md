@@ -20,7 +20,7 @@
 | 2026-12-26 | Error codes -32011 `edit_refused`, -32012 `edit_not_confirmed`; no board: -32008 `no_document`, `no open document` | same code, name and text as LoHuWiKa#024, which uses -32008 to -32010 |
 | 2026-12-26 | Confirmation: check, wait, then read the board and check again before the commit | the board may change during the 60 s; the log names call id and tool, never arguments |
 | 2026-12-26 | One edit at a time per server (mutex), never while waiting for a confirmation | KiCad keys an open commit by the client name |
-| 2026-12-26 | New argument kind `Kind::Points`; `lohuwika-mcp` depends on `lohuwika-layout` (S-expression reader) | `points` of `pcb_add_track`; no new external crate |
+| 2026-12-26 | New argument kind `Kind::Points`; `lohuwika-mcp` depends on `lohuwika-sexpr` (S-expression reader, own crate since LoHuWiKa#242) | `points` of `pcb_add_track`; no new external crate |
 | 2026-12-26 | Own owned protobuf message (`msg.rs`) for read, change, write | unknown fields of KiCad items survive an update |
 | 2026-12-26 | Small deviation: `pcb_place_footprint` adds `not_transferred` (elements of the file that were not sent, for example `zone`) | the caller sees what is missing |
 
