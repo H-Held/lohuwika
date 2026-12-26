@@ -4,22 +4,34 @@ Updated: 2026-12-26 UTC
 
 ## State
 
-Started. Cause found: the test helper of `project_sidecar.rs` strips the scratch folder only in
-its native form from the output.
+Test fix, new test and docs line done. Windows CI of the branch next, then the full run.
 
 ## Next step
 
-Fix the helper, test change TC-337-1, test with spaces in the folder, docs line on paths.
+Wait for CI on `windows-latest`; full run; merge.
 
 ## Decisions and assumptions
+
+- 2026-12-26: R1: the program is right, the test helper is wrong. `Project::cli` passes absolute
+  paths and removed the scratch folder from the output only as given. On Windows the folder also
+  appears JSON escaped (`--json`) and with `/` (stimulus files are joined with
+  `lohuwika_libformat::paths::join_display`, as for `.stim` in netlists). docs/api/project.md:
+  `<file>` and `project` are the project file as given. No program change (Z, test and docs only).
+- 2026-12-26: R2: the rule is now written in docs/api/project.md ("Paths in messages").
+- 2026-12-26: Rejected: show the project file with `/` too. It would change the message of every
+  command that reads a project file, unlike netlists, which are also shown as given.
 
 ## Tests
 
 | Command | Result (summary line) |
 |---|---|
+| `cargo test --release --locked -p lohuwika-cli --test project_sidecar --test test_pairs` (Linux) | 41 passed; 3 passed |
+| clippy of `lohuwika-cli`, fmt | pass |
 
 ## Test changes
 
-None yet.
+TC-337-1: helper `without_folder` in `tests/project_sidecar.rs` (docs/TEST_CHANGES.md, board).
 
 ## Open problems
+
+- Windows not run locally; only CI checks it.

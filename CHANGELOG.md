@@ -492,6 +492,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Tests of `lohuwika check-project` (`project_sidecar.rs`) pass on Windows: the test helper now removes the scratch
+  folder also in its JSON escaped form and with `/` (TC-337-1). The program output is unchanged; `docs/api/project.md`
+  states how messages name the project file and stimulus files (LoHuWiKa#337). (Z)
 - `lohuwika run`: a diode with `rs` and `cjo` behind a capacitor with `uic` gave 2e10 V with exit code 0, without `R14`
   of the netlist `MNA singular or ill-conditioned matrix`. An extrapolated Newton start past the exponential law of a
   diode (exponent above 100) is dropped: the step starts again from the last point with backward Euler, as after an

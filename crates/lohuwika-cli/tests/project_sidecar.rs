@@ -1507,3 +1507,59 @@ fn c25_open_battery_pin_in_the_example() {
     );
     assert_eq!(kicad_hashes(), before);
 }
+
+/// LoHuWiKa#337: a project folder with a space, outside the current folder. Messages name the
+/// project file as given on the command line and a stimulus file joined to its folder with `/`,
+/// on every system ([docs/api/project.md](../../../docs/api/project.md#lohuwika-check-project)).
+#[test]
+fn paths_with_a_space_in_the_messages() {
+    let read = |n: &str| fs::read_to_string(Path::new(EXAMPLE).join(n)).expect(n);
+    let mut s = Scratch::new();
+    fs::create_dir_all(s.path("a b")).expect("folder");
+    s.write("a b/board.cir", &read("board.cir"));
+    s.write("a b/fan-board.net", &read("fan-board.net"));
+    let head = "netlist = \"board.cir\"\nkicad_netlist = \"fan-board.net\"\n";
+    let project = s.path("a b").join("p.lohuwika.toml");
+    let shown = project.to_string_lossy().into_owned();
+    let check = |stim: &str, json: bool| {
+        fs::write(
+            &project,
+            format!("{head}{STRIP}stimulus = {{ dim = \"{stim}\" }}\n"),
+        )
+        .expect("write");
+        let mut args = vec!["check-project", shown.as_str(), "--library", LIBRARY];
+        if json {
+            args.push("--json");
+        }
+        cli(&args)
+    };
+    // Positive: the clean project.
+    let r = check("constant 1", false);
+    assert_eq!(
+        (r.code, r.out.as_str(), r.err.as_str()),
+        (0, "check-project: ok\n", "")
+    );
+    // Negative: a missing stimulus file.
+    let folder = s.path("a b").to_string_lossy().replace('\\', "/");
+    let message = format!("measurement '{folder}/nosuch.csv' not found or unreadable");
+    let r = check("pwl file=nosuch.csv", false);
+    assert_eq!(
+        (r.code, r.out.as_str()),
+        (
+            1,
+            format!(
+                "{shown}:7: error E0264: devices[0].stimulus.dim: {message}\ncheck-project: 1 error\n"
+            )
+            .as_str()
+        )
+    );
+    let r = check("pwl file=nosuch.csv", true);
+    assert_eq!(r.code, 1, "{}", r.out);
+    let v = json(&r.out);
+    assert_eq!(v["project"], shown.as_str());
+    assert_eq!(v["errors"][0]["code"], "E0264");
+    assert_eq!(v["errors"][0]["file"], shown.as_str());
+    assert_eq!(v["errors"][0]["line"], 7);
+    assert_eq!(v["errors"][0]["message"], message.as_str());
+    let _ = fs::remove_dir_all(s.path("a b"));
+}
