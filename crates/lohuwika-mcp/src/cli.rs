@@ -255,6 +255,9 @@ pub fn serve(o: &ServeOptions) -> i32 {
     for t in crate::checks::tools(&checks) {
         server.add_tool(t);
     }
+    for t in crate::layout::tools(&crate::layout::LayoutConfig::from_env()) {
+        server.add_tool(t);
+    }
     let server = Arc::new(server);
     log(&format!(
         "KiCad: {}",

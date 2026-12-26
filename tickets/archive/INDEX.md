@@ -293,3 +293,5 @@
 | 335 | Project sidecar: devices on connector pins, `stimulus`, sweep and Monte Carlo, check without a run (rest of INT-09) | done | 2026-12-26 | dev | [SUMMARY](335-sidecar-devices-stimulus-sweep/SUMMARY.md) |
 | 242 | Read-only KiCad project import: schematic to netlist | done | 2026-12-26 | dev | [SUMMARY](242-kicad-project-import/SUMMARY.md) |
 | 024 | MCP tools: run KiCad DRC and ERC | done | 2026-12-26 | dev | [SUMMARY](024-mcp-checks/SUMMARY.md) |
+| 042 | MCP tools: layout analysis for AI (loops, decoupling, crossings, copper DC) | done | 2026-12-26 | dev | [SUMMARY](042-mcp-layout-tools/SUMMARY.md) |
+| 336 | Monte Carlo and worst case of library part parameters | done | 2026-12-26 | dev | [SUMMARY](336-tolerance-of-device-parameters/SUMMARY.md) |

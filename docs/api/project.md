@@ -176,6 +176,7 @@ seed = 1
 items = [
   { type = "r", percent = 1 },
   { element = "C1", percent = 20, dist = "gauss" },
+  { param = "strip.length", percent = 10 },
 ]
 ```
 
@@ -187,7 +188,7 @@ items = [
 | `items[]` | each `.tol <target> <percent> [dist=<d>]` |
 | `items[].element` | an R, C or L of the netlist by name |
 | `items[].type` | `r`, `c` or `l` |
-| `items[].param` | `"<device>.<parameter>"`: refused, E1545 (not yet, see below) |
+| `items[].param` | `"<device>.<parameter>"`: `.tol X<device>.<parameter> <percent>`, a `real`, adjustable parameter (LoHuWiKa#336, [tolerance.md](tolerance.md#part-parameters)); a `.param` of the netlist is E1545 |
 | `items[].percent` | number or `"<x> %"`, 0 or more, below 100 |
 | `items[].dist` | `uniform` (default) or `gauss` |
 
@@ -196,6 +197,10 @@ items = [
 - The command line wins over the file: `--mc` over `n`, `--seed` over `seed`, `--wc` over both. `--mc`
   alone keeps `seed` of the file.
 - `lohuwika run` refuses a file with `[[sweep]]` and `[tolerance]` (E1547), as `--mc` with `.step`.
+- A device parameter: the `.tol` line checks type, value and range (E1065 to E1069 of
+  [tolerance.md](tolerance.md#errors)); `check-project` gives these with the key of the item, `run` in the
+  format of `lohuwika run`. Its CSV column is `x<device>.<parameter>`. A parameter in `[[sweep]]` and
+  `[tolerance]` is E1535.
 
 ## Commands
 
@@ -293,7 +298,7 @@ Codes of the project file. Text: `<file>:<line>: error <code>: <key>: <message>`
 | E1542 | `n must be a whole number from 1 to 100000` | run count | change it |
 | E1543 | `wc = true cannot be used with n or seed`; `seed needs n` | Monte Carlo and worst case mixed | keep one |
 | E1544 | `[tolerance] needs n (Monte Carlo runs) or wc = true` | no method | add `n` or `wc = true` |
-| E1545 | `tolerance of parameter '<p>' is not supported: --mc and --wc vary the R, C and L of the netlist` | device parameters have no tolerance runs yet | use `element` or `type`; LoHuWiKa#336 adds it |
+| E1545 | `tolerance of parameter '<p>' is not supported: --mc and --wc vary the R, C and L of the netlist and the parameters of devices` | `param` is a `.param` of the netlist (until LoHuWiKa#336 also every device parameter) | use `element`, `type` or a device parameter |
 | E1546 | `tolerance item needs exactly one of element, type, param` | none or more than one | give one |
 | E1547 | `[[sweep]] and [tolerance] cannot run together in lohuwika run; remove one` | as `--mc` with `.step` | remove one; `lohuwika test` and `check-project` accept the file |
 | E1548 | `type '<t>' must be r, c or l` | other element type | `r`, `c` or `l` |
@@ -315,11 +320,10 @@ Codes of other places, with the project file and the line of the key:
 | Global sweep parameter unknown | E1051 |
 | Too many runs, too many `.step` lines with those of the netlist | E1050, E1053 |
 | Unknown `.tol` element, `.tol` twice for one target | E1062, E1063 |
+| Tolerance of a device parameter: not `real`, not adjustable, an expression, nominal ± percent outside `min`/`max` | E1066, E1067, E1068, E1069 ([tolerance.md](tolerance.md#errors)) |
 | `[[tests]]` | E1440 to E1443 ([test.md](test.md#errors)) |
 
 ## Not yet
 
-- Tolerance of device parameters (E1545): `--mc` and `--wc` vary only R, C and L of the netlist.
-  LoHuWiKa#336.
 - Tests over the steps of a sweep or the runs of a tolerance setup.
 - KiCad netlist from the schematic without an export: LoHuWiKa#242.

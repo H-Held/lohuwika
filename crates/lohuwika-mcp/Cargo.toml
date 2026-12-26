@@ -14,6 +14,8 @@ workspace = true
 
 [dependencies]
 lohuwika-core = { path = "../lohuwika-core" }
+lohuwika-layout = { path = "../lohuwika-layout" }
+lohuwika-libformat = { path = "../lohuwika-libformat" }
 lohuwika-trace = { path = "../lohuwika-trace" }
 serde_json = "1"
 getrandom = "0.3"
