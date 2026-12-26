@@ -10,12 +10,15 @@ Updated: 2026-12-26 UTC
   `confirm.rs` (R4), `pcb_edit.rs` (6 tools). Shared files touched minimally: `lib.rs`
   (mods), `cli.rs` (`--confirm`, `confirm`, `pending`, tool registration), `error.rs`
   (3 codes), `proto.rs` (int64, double, packed helpers), `tools.rs` (`Kind::Points`).
-- Unit tests pass (`cargo test -p lohuwika-mcp --lib`: 48 passed).
+- Fake KiCad board `tests/pcb_fake/mod.rs` (commits, undo stack, request record, failure
+  modes), protoc fixture `tests/fixtures/kicad-10.0.8-board.txt`, own test footprint
+  library, `tests/pcb_edit.rs` with C1 to C17. `real_kicad_edit` (ignored) for #334.
+- Docs: docs/api/mcp.md section "PCB edit tools", TEST_PAIRS, CHANGELOG, TASKS; #334 got
+  R5, R6.
 
 ## Next step
 
-Fake KiCad board server for integration tests, protoc fixtures of board items, eval checks
-C1 to C17, docs/api/mcp.md.
+Merge origin/dev, full test run, eval, SUMMARY, archive, merge.
 
 ## Decisions and assumptions
 
@@ -33,7 +36,8 @@ C1 to C17, docs/api/mcp.md.
 
 | Command | Result (summary line) |
 |---|---|
-| `cargo test -p lohuwika-mcp --lib` | 48 passed |
+| `cargo test -p lohuwika-mcp --lib` | 49 passed |
+| `cargo test -p lohuwika-mcp --test pcb_edit -- --skip speed_slow` | 27 passed |
 
 ## Test changes
 

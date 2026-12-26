@@ -171,7 +171,8 @@ mod tests {
     fn confirmed_call_goes_on() {
         let c = Confirmations::new();
         let c2 = Arc::clone(&c);
-        let t = std::thread::spawn(move || c2.wait("pcb_add_via", &json!({"net": "GND"}), &quiet()));
+        let t =
+            std::thread::spawn(move || c2.wait("pcb_add_via", &json!({"net": "GND"}), &quiet()));
         let mut seen = Value::Null;
         for _ in 0..200 {
             seen = c.pending();

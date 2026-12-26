@@ -92,7 +92,11 @@ impl Msg {
     }
 
     fn last(&self, n: u32) -> Option<&Val> {
-        self.fields.iter().rev().find(|(k, _)| *k == n).map(|(_, v)| v)
+        self.fields
+            .iter()
+            .rev()
+            .find(|(k, _)| *k == n)
+            .map(|(_, v)| v)
     }
 
     /// Whether field `n` is present.
@@ -249,6 +253,21 @@ impl Msg {
 mod tests {
     use super::*;
     use crate::proto::Writer;
+
+    #[test]
+    fn truncated_message_is_refused() {
+        let mut w = Writer::new();
+        w.string(2, "GND");
+        let b = w.into_bytes();
+        assert_eq!(Msg::parse(&b).unwrap().string(2), "GND");
+        assert_eq!(
+            Msg::parse(&b[..b.len() - 1]).unwrap_err(),
+            ProtoError("truncated field".into())
+        );
+        // A sub-message that is not one is refused when it is read.
+        let m = Msg::parse(&[0x0a, 0x01, 0xff]).unwrap();
+        assert_eq!(m.msg(1).unwrap_err(), ProtoError("truncated varint".into()));
+    }
 
     #[test]
     fn unknown_fields_survive_an_edit() {

@@ -115,7 +115,10 @@ fn request_bytes_match_protoc() {
         project_dir: "/fixture/demo".into(),
     };
     let id = commit_id(1);
-    assert_eq!(board::open_documents_request(), bx["get_open_documents_pcb"]);
+    assert_eq!(
+        board::open_documents_request(),
+        bx["get_open_documents_pcb"]
+    );
     assert_eq!(board::begin_commit(&b), bx["begin_commit_demo"]);
     assert_eq!(
         board::end_commit(&b, &id, board::CMA_COMMIT, "lohuwika-mcp: pcb_add_via"),
@@ -156,7 +159,13 @@ fn request_bytes_match_protoc() {
     );
     assert_eq!(v.msg.encode(), bx["via_new"]);
     // A wrong value is detected: the comparison is not trivially true.
-    let w = pcb_edit::via_item("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", (70.0, 40.0), 0.6, 0.31, "VCC");
+    let w = pcb_edit::via_item(
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        (70.0, 40.0),
+        0.6,
+        0.31,
+        "VCC",
+    );
     assert_ne!(w.msg.encode(), bx["via_new"]);
 }
 
@@ -208,7 +217,10 @@ fn c1_place_footprint() {
     assert_eq!(lohuwika_mcp::footprint::placement(&fp), (50.0, 50.0, 0.0));
     assert_eq!(fp.msg.uint(4), 3, "F.Cu");
     let lid = sub(&fp.msg, &[6, 1]);
-    assert_eq!((lid.string(1), lid.string(2)), ("Resistor_SMD".into(), "R_0603_1608Metric".into()));
+    assert_eq!(
+        (lid.string(1), lid.string(2)),
+        ("Resistor_SMD".into(), "R_0603_1608Metric".into())
+    );
     let ch = children(&fake.item(uuid).unwrap().1);
     let pads: Vec<(String, (i64, i64))> = ch
         .iter()
@@ -314,7 +326,10 @@ fn c1_unknown_footprint_and_bad_arguments() {
             "argument 'x_mm' is out of range (-2000 to 2000 mm)",
         ),
     ] {
-        assert_eq!(error(&s.call("pcb_place_footprint", args)), (-32602, msg.into()));
+        assert_eq!(
+            error(&s.call("pcb_place_footprint", args)),
+            (-32602, msg.into())
+        );
     }
     assert_eq!(fake.writes(), Vec::<String>::new());
     assert_eq!(fake.items(), before);
@@ -382,7 +397,11 @@ fn c4_one_commit_per_call() {
     assert_eq!(fake.writes(), ["BeginCommit", "CreateItems", "EndCommit"]);
     let seen = fake.seen();
     let begin = seen.iter().position(|t| t == "BeginCommit").unwrap();
-    assert_eq!(seen.last().unwrap(), "EndCommit", "nothing after EndCommit: {seen:?}");
+    assert_eq!(
+        seen.last().unwrap(),
+        "EndCommit",
+        "nothing after EndCommit: {seen:?}"
+    );
     assert!(
         seen[..begin]
             .iter()
@@ -391,9 +410,17 @@ fn c4_one_commit_per_call() {
     );
     let st = fake.state.lock().unwrap();
     assert!(!st.write_outside_commit);
-    let (_, end) = st.requests.iter().rev().find(|(t, _)| t.ends_with("EndCommit")).unwrap();
+    let (_, end) = st
+        .requests
+        .iter()
+        .rev()
+        .find(|(t, _)| t.ends_with("EndCommit"))
+        .unwrap();
     let f = lohuwika_mcp::proto::fields(end).unwrap();
-    assert_eq!(lohuwika_mcp::proto::get_uint(&f, 2).unwrap(), board::CMA_COMMIT);
+    assert_eq!(
+        lohuwika_mcp::proto::get_uint(&f, 2).unwrap(),
+        board::CMA_COMMIT
+    );
     assert_eq!(
         lohuwika_mcp::proto::get_string(&f, 3).unwrap(),
         "lohuwika-mcp: pcb_add_via"
@@ -421,7 +448,11 @@ fn c5_move_reports_before_and_after() {
         .into_iter()
         .find(|(t, _)| t == board::types::PAD)
         .unwrap();
-    assert_eq!(xy(&sub(&pad.1, &[7])), (mm(51.175), mm(50.0)), "pad moved along");
+    assert_eq!(
+        xy(&sub(&pad.1, &[7])),
+        (mm(51.175), mm(50.0)),
+        "pad moved along"
+    );
     assert_eq!(xy(&sub(&m(&fp), &[7, 3, 2, 2])), (mm(52.0), mm(48.57)));
     // Turn by 90 deg around the new origin.
     let a = s.call(
@@ -443,13 +474,22 @@ fn c5_move_reports_before_and_after() {
 fn c5_move_track_and_via() {
     let (_d, fake, c) = setup("pcb-c5t");
     let mut s = edit_session(c, &fake);
-    let a = s.call("pcb_move_item", json!({"uuid": TRACK_GND, "x_mm": 41, "y_mm": 42}));
+    let a = s.call(
+        "pcb_move_item",
+        json!({"uuid": TRACK_GND, "x_mm": 41, "y_mm": 42}),
+    );
     assert_eq!(
         result(&a)["changed"][0]["after"],
         json!({"x_mm": 41.0, "y_mm": 42.0, "end_x_mm": 46.0, "end_y_mm": 42.0})
     );
-    let a = s.call("pcb_move_item", json!({"uuid": VIA_VCC, "x_mm": 1, "y_mm": 2}));
-    assert_eq!(result(&a)["changed"][0]["after"], json!({"x_mm": 1.0, "y_mm": 2.0}));
+    let a = s.call(
+        "pcb_move_item",
+        json!({"uuid": VIA_VCC, "x_mm": 1, "y_mm": 2}),
+    );
+    assert_eq!(
+        result(&a)["changed"][0]["after"],
+        json!({"x_mm": 1.0, "y_mm": 2.0})
+    );
     let a = s.call(
         "pcb_move_item",
         json!({"uuid": VIA_VCC, "x_mm": 1, "y_mm": 2, "rotation": 45}),
@@ -518,7 +558,11 @@ fn c7_confirmed_edit_is_applied() {
         "tool pcb_add_via; run: lohuwika-mcp confirm 1"
     );
     assert!(s.recv(Duration::from_millis(300)).is_none(), "waits");
-    assert_eq!(fake.writes(), Vec::<String>::new(), "nothing written before confirm");
+    assert_eq!(
+        fake.writes(),
+        Vec::<String>::new(),
+        "nothing written before confirm"
+    );
     let (code, out, _) = owner_cli(&d, &["pending"]);
     assert_eq!(code, 0);
     let p: Value = serde_json::from_str(out.trim()).unwrap();
@@ -550,9 +594,15 @@ fn c9_ai_token_cannot_confirm() {
         let a = lohuwika_mcp::control::request(addr, t, "confirm", &json!({"call": 1})).unwrap();
         assert_eq!(a, json!({"ok": false, "error": "wrong token"}));
     }
-    assert!(s.recv(Duration::from_millis(300)).is_none(), "still waiting");
+    assert!(
+        s.recv(Duration::from_millis(300)).is_none(),
+        "still waiting"
+    );
     let (_, out, _) = owner_cli(&d, &["pending"]);
-    assert_eq!(serde_json::from_str::<Value>(out.trim()).unwrap()["calls"][0]["call"], 1);
+    assert_eq!(
+        serde_json::from_str::<Value>(out.trim()).unwrap()["calls"][0]["call"],
+        1
+    );
     assert_eq!(fake.writes(), Vec::<String>::new());
     let (code, _, _) = owner_cli(&d, &["confirm", "1"]);
     assert_eq!(code, 0);
@@ -598,9 +648,17 @@ fn c10_kicad_rejects_and_the_commit_is_dropped() {
     assert_eq!(a["error"]["data"]["error"], "kicad_error");
     assert_eq!(fake.writes(), ["BeginCommit", "CreateItems", "EndCommit"]);
     let st = fake.state.lock().unwrap();
-    let (_, end) = st.requests.iter().rev().find(|(t, _)| t.ends_with("EndCommit")).unwrap();
+    let (_, end) = st
+        .requests
+        .iter()
+        .rev()
+        .find(|(t, _)| t.ends_with("EndCommit"))
+        .unwrap();
     let f = lohuwika_mcp::proto::fields(end).unwrap();
-    assert_eq!(lohuwika_mcp::proto::get_uint(&f, 2).unwrap(), board::CMA_DROP);
+    assert_eq!(
+        lohuwika_mcp::proto::get_uint(&f, 2).unwrap(),
+        board::CMA_DROP
+    );
     assert!(st.commits.is_empty());
     drop(st);
     assert_eq!(fake.items(), before);
@@ -616,7 +674,10 @@ fn c11_kicad_closes_before_end_commit() {
         "pcb_add_via",
         json!({"net": "VCC", "x_mm": 30, "y_mm": 30, "diameter_mm": 0.6, "drill_mm": 0.3}),
     );
-    assert_eq!(error(&a), (-32004, "KiCad closed during the request".into()));
+    assert_eq!(
+        error(&a),
+        (-32004, "KiCad closed during the request".into())
+    );
     // The server goes on.
     let a = s.call("pcb_add_via", serde_json::from_str(VIA).unwrap());
     assert_eq!(
@@ -645,8 +706,14 @@ fn c12_edit_an_unlocked_footprint() {
         Some("4k7")
     );
     // A new user field is added hidden.
-    let a = s.call("pcb_set_field", json!({"uuid": R1, "name": "MPN", "value": "X1"}));
-    assert_eq!(result(&a)["changed"][0]["before"], json!({"name": "MPN", "value": null}));
+    let a = s.call(
+        "pcb_set_field",
+        json!({"uuid": R1, "name": "MPN", "value": "X1"}),
+    );
+    assert_eq!(
+        result(&a)["changed"][0]["before"],
+        json!({"name": "MPN", "value": null})
+    );
     let f = children(&fake.item(R1).unwrap().1)
         .into_iter()
         .find(|(t, f)| t == board::types::FIELD && f.string(2) == "MPN")
@@ -654,11 +721,39 @@ fn c12_edit_an_unlocked_footprint() {
     assert_eq!(board::field_value(&f.1).as_deref(), Some("X1"));
     assert_eq!(f.1.uint(4), 0, "hidden");
     // Reference change to a used one.
-    let a = s.call("pcb_set_field", json!({"uuid": R1, "name": "Reference", "value": "R2"}));
+    let a = s.call(
+        "pcb_set_field",
+        json!({"uuid": R1, "name": "Reference", "value": "R2"}),
+    );
     assert_eq!(error(&a), (-32011, "reference 'R2' already exists".into()));
-    let a = s.call("pcb_set_field", json!({"uuid": R1, "name": "Reference", "value": "R7"}));
+    let a = s.call(
+        "pcb_set_field",
+        json!({"uuid": R1, "name": "", "value": "x"}),
+    );
+    assert_eq!(
+        error(&a),
+        (-32602, "argument 'name' must not be empty".into())
+    );
+    let a = s.call(
+        "pcb_set_field",
+        json!({"uuid": R1, "name": "Reference", "value": ""}),
+    );
+    assert_eq!(
+        error(&a),
+        (
+            -32602,
+            "argument 'value' must not be empty for the field Reference".into()
+        )
+    );
+    let a = s.call(
+        "pcb_set_field",
+        json!({"uuid": R1, "name": "Reference", "value": "R7"}),
+    );
     assert_eq!(result(&a)["changed"][0]["after"]["value"], "R7");
-    let a = s.call("pcb_set_field", json!({"uuid": TRACK_GND, "name": "Value", "value": "x"}));
+    let a = s.call(
+        "pcb_set_field",
+        json!({"uuid": TRACK_GND, "name": "Value", "value": "x"}),
+    );
     assert_eq!(
         error(&a),
         (
@@ -675,15 +770,34 @@ fn c13_locked_items_are_refused_before_any_write() {
     let mut s = edit_session(c, &fake);
     let before = fake.items();
     for (tool, args, uuid) in [
-        ("pcb_move_item", json!({"uuid": R2_LOCKED, "x_mm": 1, "y_mm": 1}), R2_LOCKED),
-        ("pcb_set_field", json!({"uuid": R2_LOCKED, "name": "Value", "value": "1"}), R2_LOCKED),
-        ("pcb_delete_items", json!({"uuids": [TRACK_GND, TRACK_LOCKED]}), TRACK_LOCKED),
+        (
+            "pcb_move_item",
+            json!({"uuid": R2_LOCKED, "x_mm": 1, "y_mm": 1}),
+            R2_LOCKED,
+        ),
+        (
+            "pcb_set_field",
+            json!({"uuid": R2_LOCKED, "name": "Value", "value": "1"}),
+            R2_LOCKED,
+        ),
+        (
+            "pcb_delete_items",
+            json!({"uuids": [TRACK_GND, TRACK_LOCKED]}),
+            TRACK_LOCKED,
+        ),
     ] {
         let a = s.call(tool, args);
-        assert_eq!(error(&a), (-32011, format!("item {uuid} is locked")), "{tool}");
+        assert_eq!(
+            error(&a),
+            (-32011, format!("item {uuid} is locked")),
+            "{tool}"
+        );
     }
     assert_eq!(fake.writes(), Vec::<String>::new());
-    assert!(fake.seen().contains(&"GetItemsById".to_owned()), "lock state read");
+    assert!(
+        fake.seen().contains(&"GetItemsById".to_owned()),
+        "lock state read"
+    );
     assert_eq!(fake.items(), before);
     s.finish();
 }
@@ -758,7 +872,10 @@ fn delete_items_and_undo() {
     let (_d, fake, c) = setup("pcb-del");
     let mut s = edit_session(c, &fake);
     let before = fake.items();
-    let a = s.call("pcb_delete_items", json!({"uuids": [TRACK_GND, VIA_VCC, TRACK_GND]}));
+    let a = s.call(
+        "pcb_delete_items",
+        json!({"uuids": [TRACK_GND, VIA_VCC, TRACK_GND]}),
+    );
     let r = result(&a);
     assert_eq!(r["deleted"], json!([TRACK_GND, VIA_VCC]));
     assert!(fake.item(TRACK_GND).is_none() && fake.item(VIA_VCC).is_none());
@@ -773,12 +890,18 @@ fn delete_items_and_undo() {
         )
     );
     let a = s.call("pcb_delete_items", json!({"uuids": []}));
-    assert_eq!(error(&a), (-32602, "argument 'uuids' must not be empty".into()));
+    assert_eq!(
+        error(&a),
+        (-32602, "argument 'uuids' must not be empty".into())
+    );
     let pad = format!("{R1}-p1");
     let a = s.call("pcb_delete_items", json!({"uuids": [&pad]}));
     assert_eq!(
         error(&a),
-        (-32011, format!("item {pad} is a pad of a footprint; edit or delete the footprint"))
+        (
+            -32011,
+            format!("item {pad} is a pad of a footprint; edit or delete the footprint")
+        )
     );
     let a = s.call("pcb_move_item", json!({"uuid": &pad, "x_mm": 1, "y_mm": 1}));
     assert_eq!(
@@ -853,9 +976,32 @@ fn no_board_open_and_busy_kicad() {
             "KiCad is busy and cannot respond to API requests right now".into()
         )
     );
-    let n = fake.seen().iter().filter(|t| *t == "GetOpenDocuments").count();
+    let n = fake
+        .seen()
+        .iter()
+        .filter(|t| *t == "GetOpenDocuments")
+        .count();
     assert_eq!(n, 1, "no retry");
     assert_eq!(fake.writes(), Vec::<String>::new());
+    s.finish();
+}
+
+#[test]
+fn board_closed_after_open_gives_the_kicad_text() {
+    let (_d, fake, c) = setup("pcb-closed");
+    let mut s = edit_session(c, &fake);
+    let before = fake.items();
+    fake.state.lock().unwrap().closed_after_open = true;
+    let a = s.call("pcb_move_item", json!({"uuid": R1, "x_mm": 1, "y_mm": 1}));
+    assert_eq!(
+        error(&a),
+        (
+            -32006,
+            "the requested document demo.kicad_pcb is not open".into()
+        )
+    );
+    assert_eq!(fake.writes(), Vec::<String>::new());
+    assert_eq!(fake.items(), before);
     s.finish();
 }
 
@@ -872,7 +1018,12 @@ fn tools_are_listed_with_level_edit() {
     let tools = a["result"]["tools"].as_array().unwrap();
     let edit: Vec<&str> = tools
         .iter()
-        .filter(|t| t["description"].as_str().unwrap().ends_with("Permission level: edit."))
+        .filter(|t| {
+            t["description"]
+                .as_str()
+                .unwrap()
+                .ends_with("Permission level: edit.")
+        })
         .map(|t| t["name"].as_str().unwrap())
         .collect();
     assert_eq!(
@@ -886,7 +1037,10 @@ fn tools_are_listed_with_level_edit() {
             "pcb_set_field"
         ]
     );
-    for t in tools.iter().filter(|t| edit.contains(&t["name"].as_str().unwrap())) {
+    for t in tools
+        .iter()
+        .filter(|t| edit.contains(&t["name"].as_str().unwrap()))
+    {
         assert_eq!(t["annotations"]["readOnlyHint"], false);
     }
     st.finish();
@@ -914,6 +1068,9 @@ mod speed_slow {
         let (code, out, _) = owner_cli(&d, &["pending"]);
         assert_eq!((code, out.trim()), (0, r#"{"calls":[]}"#));
         let err = s.finish();
-        assert!(err.contains(&"lohuwika-mcp: call 1: not confirmed within 60 s".to_owned()), "{err:?}");
+        assert!(
+            err.contains(&"lohuwika-mcp: call 1: not confirmed within 60 s".to_owned()),
+            "{err:?}"
+        );
     }
 }

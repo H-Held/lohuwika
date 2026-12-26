@@ -271,10 +271,7 @@ pub fn get_double(f: &[(u32, Field<'_>)], field: u32) -> Result<f64, ProtoError>
 ///
 /// # Errors
 /// [`ProtoError`] when a value has another wire type.
-pub fn get_all_bytes<'a>(
-    f: &[(u32, Field<'a>)],
-    field: u32,
-) -> Result<Vec<&'a [u8]>, ProtoError> {
+pub fn get_all_bytes<'a>(f: &[(u32, Field<'a>)], field: u32) -> Result<Vec<&'a [u8]>, ProtoError> {
     let mut out = Vec::new();
     for (n, v) in f {
         if *n == field {

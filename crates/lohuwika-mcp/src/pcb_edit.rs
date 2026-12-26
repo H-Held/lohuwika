@@ -237,7 +237,9 @@ fn plan_place(pcb: &Pcb<'_>, b: &Board, args: &Map<String, Value>) -> R<Plan> {
             "argument 'layer' must be F.Cu or B.Cu",
         ));
     }
-    let Some((lib, name)) = lib_id.split_once(':').filter(|(l, n)| !l.is_empty() && !n.is_empty())
+    let Some((lib, name)) = lib_id
+        .split_once(':')
+        .filter(|(l, n)| !l.is_empty() && !n.is_empty())
     else {
         return Err(McpError::invalid_params(
             "argument 'lib_id' must be <library>:<footprint>",
@@ -248,15 +250,12 @@ fn plan_place(pcb: &Pcb<'_>, b: &Board, args: &Map<String, Value>) -> R<Plan> {
     }
     check_reference(pcb, b, reference, "")?;
     let env = LibEnv::from_env(&b.project_dir);
-    let path = footprint::find(lib, name, &env).map_err(|e| {
-        McpError::edit_refused(format!("footprint '{lib_id}' not found: {e}"))
-    })?;
-    let text = std::fs::read_to_string(&path).map_err(|e| {
-        McpError::edit_refused(format!("cannot read footprint '{lib_id}': {e}"))
-    })?;
-    let mut fp = footprint::from_kicad_mod(&text, lib, name).map_err(|e| {
-        McpError::edit_refused(format!("cannot read footprint '{lib_id}': {e}"))
-    })?;
+    let path = footprint::find(lib, name, &env)
+        .map_err(|e| McpError::edit_refused(format!("footprint '{lib_id}' not found: {e}")))?;
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| McpError::edit_refused(format!("cannot read footprint '{lib_id}': {e}")))?;
+    let mut fp = footprint::from_kicad_mod(&text, lib, name)
+        .map_err(|e| McpError::edit_refused(format!("cannot read footprint '{lib_id}': {e}")))?;
     footprint::set_field_text(&mut fp.item, 7, reference)?;
     footprint::transform(
         &mut fp.item,
@@ -293,12 +292,18 @@ fn plan_track(pcb: &Pcb<'_>, b: &Board, args: &Map<String, Value>) -> R<Plan> {
             "argument 'points' needs at least 2 points",
         ));
     }
-    if pts.iter().any(|(x, y)| x.abs() > MAX_MM || y.abs() > MAX_MM) {
+    if pts
+        .iter()
+        .any(|(x, y)| x.abs() > MAX_MM || y.abs() > MAX_MM)
+    {
         return Err(McpError::invalid_params(format!(
             "argument 'points' is out of range (-{MAX_MM} to {MAX_MM} mm)"
         )));
     }
-    if pts.windows(2).any(|w| nm(w[0].0) == nm(w[1].0) && nm(w[0].1) == nm(w[1].1)) {
+    if pts
+        .windows(2)
+        .any(|w| nm(w[0].0) == nm(w[1].0) && nm(w[0].1) == nm(w[1].1))
+    {
         return Err(McpError::invalid_params(
             "argument 'points' has two equal points in a row",
         ));
@@ -306,7 +311,14 @@ fn plan_track(pcb: &Pcb<'_>, b: &Board, args: &Map<String, Value>) -> R<Plan> {
     check_net(pcb, b, net)?;
     let mut create = Vec::new();
     for w in pts.windows(2) {
-        create.push(track_item(&board::new_uuid()?, w[0], w[1], width, layer, net));
+        create.push(track_item(
+            &board::new_uuid()?,
+            w[0],
+            w[1],
+            width,
+            layer,
+            net,
+        ));
     }
     Ok(plan(Writes {
         create,
@@ -333,7 +345,14 @@ fn plan_via(pcb: &Pcb<'_>, b: &Board, args: &Map<String, Value>) -> R<Plan> {
 
 /// A new unlocked `Track` (mm, `BoardLayer`).
 #[must_use]
-pub fn track_item(id: &str, a: (f64, f64), b: (f64, f64), width: f64, layer: u64, net: &str) -> Item {
+pub fn track_item(
+    id: &str,
+    a: (f64, f64),
+    b: (f64, f64),
+    width: f64,
+    layer: u64,
+    net: &str,
+) -> Item {
     let mut t = Msg::default();
     t.set_msg(1, &kiid_msg(id));
     t.set_msg(2, &vec2(a.0, a.1));
@@ -382,7 +401,12 @@ pub fn via_item(id: &str, (x, y): (f64, f64), d: f64, drill: f64, net: &str) -> 
 
 fn plan_delete(pcb: &Pcb<'_>, b: &Board, args: &Map<String, Value>) -> R<Plan> {
     let mut ids: Vec<String> = Vec::new();
-    for v in args.get("uuids").and_then(Value::as_array).into_iter().flatten() {
+    for v in args
+        .get("uuids")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let s = v.as_str().unwrap_or_default().to_owned();
         if !ids.contains(&s) {
             ids.push(s);
@@ -436,7 +460,9 @@ fn plan_field(pcb: &Pcb<'_>, b: &Board, args: &Map<String, Value>) -> R<Plan> {
     let name = text(args, "name");
     let value = text(args, "value");
     if name.trim().is_empty() {
-        return Err(McpError::invalid_params("argument 'name' must not be empty"));
+        return Err(McpError::invalid_params(
+            "argument 'name' must not be empty",
+        ));
     }
     let mut fp = unlocked(pcb, b, uuid)?;
     if fp.type_name != types::FOOTPRINT {
@@ -528,7 +554,13 @@ fn new_user_field(fp: &Item, name: &str, value: &str) -> R<Item> {
     })
 }
 
-fn after_of(uuid: &str, kind: &str, before: &Value, updated: &[Item], args: &Map<String, Value>) -> Value {
+fn after_of(
+    uuid: &str,
+    kind: &str,
+    before: &Value,
+    updated: &[Item],
+    args: &Map<String, Value>,
+) -> Value {
     if before.get("name").is_some() {
         return json!({"name": text(args, "name"), "value": text(args, "value")});
     }
@@ -538,7 +570,13 @@ fn after_of(uuid: &str, kind: &str, before: &Value, updated: &[Item], args: &Map
         .map_or(Value::Null, where_is)
 }
 
-fn run(shared: &Shared, tool: &str, planner: &Planner, ctx: &Context, args: &Map<String, Value>) -> R<Value> {
+fn run(
+    shared: &Shared,
+    tool: &str,
+    planner: &Planner,
+    ctx: &Context,
+    args: &Map<String, Value>,
+) -> R<Value> {
     let lock = || {
         shared
             .busy
@@ -628,11 +666,31 @@ pub fn tools(cfg: EditConfig) -> Vec<Tool> {
              open board. One undoable KiCad commit; the answer has commit_id and the UUID in \
              created.",
             vec![
-                p("lib_id", Kind::Str, true, "<library>:<footprint>, e.g. Resistor_SMD:R_0603_1608Metric."),
-                p("ref", Kind::Str, true, "Reference designator, e.g. R99. Must be new on the board."),
+                p(
+                    "lib_id",
+                    Kind::Str,
+                    true,
+                    "<library>:<footprint>, e.g. Resistor_SMD:R_0603_1608Metric.",
+                ),
+                p(
+                    "ref",
+                    Kind::Str,
+                    true,
+                    "Reference designator, e.g. R99. Must be new on the board.",
+                ),
                 p("x_mm", Kind::Num, true, "X of the footprint origin in mm."),
-                p("y_mm", Kind::Num, true, "Y of the footprint origin in mm (KiCad: y grows downwards)."),
-                p("rotation", Kind::Num, false, "Orientation in degrees, counter-clockwise. Default 0."),
+                p(
+                    "y_mm",
+                    Kind::Num,
+                    true,
+                    "Y of the footprint origin in mm (KiCad: y grows downwards).",
+                ),
+                p(
+                    "rotation",
+                    Kind::Num,
+                    false,
+                    "Orientation in degrees, counter-clockwise. Default 0.",
+                ),
                 p("layer", Kind::Str, false, "F.Cu (default) or B.Cu."),
             ],
             plan_place,
@@ -647,7 +705,12 @@ pub fn tools(cfg: EditConfig) -> Vec<Tool> {
                 p("uuid", Kind::Str, true, "UUID of the item."),
                 p("x_mm", Kind::Num, true, "New X in mm."),
                 p("y_mm", Kind::Num, true, "New Y in mm."),
-                p("rotation", Kind::Num, false, "New orientation in degrees (footprints only). Default: unchanged."),
+                p(
+                    "rotation",
+                    Kind::Num,
+                    false,
+                    "New orientation in degrees (footprints only). Default: unchanged.",
+                ),
             ],
             plan_move,
         ),
@@ -658,9 +721,19 @@ pub fn tools(cfg: EditConfig) -> Vec<Tool> {
              on a copper layer, in an existing net.",
             vec![
                 p("net", Kind::Str, true, "Name of an existing net, e.g. GND."),
-                p("layer", Kind::Str, true, "Copper layer: F.Cu, In1.Cu to In30.Cu, B.Cu."),
+                p(
+                    "layer",
+                    Kind::Str,
+                    true,
+                    "Copper layer: F.Cu, In1.Cu to In30.Cu, B.Cu.",
+                ),
                 p("width_mm", Kind::Num, true, "Track width in mm."),
-                p("points", Kind::Points, true, "At least 2 points [[x_mm, y_mm], ...]."),
+                p(
+                    "points",
+                    Kind::Points,
+                    true,
+                    "At least 2 points [[x_mm, y_mm], ...].",
+                ),
             ],
             plan_track,
         ),
@@ -673,7 +746,12 @@ pub fn tools(cfg: EditConfig) -> Vec<Tool> {
                 p("x_mm", Kind::Num, true, "X in mm."),
                 p("y_mm", Kind::Num, true, "Y in mm."),
                 p("diameter_mm", Kind::Num, true, "Pad diameter in mm."),
-                p("drill_mm", Kind::Num, true, "Drill diameter in mm, smaller than diameter_mm."),
+                p(
+                    "drill_mm",
+                    Kind::Num,
+                    true,
+                    "Drill diameter in mm, smaller than diameter_mm.",
+                ),
             ],
             plan_via,
         ),

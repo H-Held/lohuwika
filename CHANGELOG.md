@@ -7,6 +7,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- PCB edit tools in `lohuwika-mcp` (level `edit`): `pcb_place_footprint`, `pcb_move_item`, `pcb_add_track`,
+  `pcb_add_via`, `pcb_delete_items`, `pcb_set_field`. One undoable KiCad commit per call, dropped on any failure; the
+  answer has `commit_id`, created, changed (before, after) and deleted UUIDs. Locked items, unknown nets and duplicate
+  references are refused before any write. Footprints are read from the project or global `fp-lib-table`. Edits wait
+  for the owner by default: `--confirm on|off`, new commands `lohuwika-mcp confirm <call id>` and `lohuwika-mcp
+  pending`, control commands `confirm` and `pending`; after 60 s `edit not confirmed within 60 s`. New error codes
+  -32010 `document_not_open`, -32011 `edit_refused`, -32012 `edit_not_confirmed`. `lohuwika-mcp` now depends on
+  `lohuwika-layout` ([docs/api/mcp.md](docs/api/mcp.md#pcb-edit-tools-lohuwika022), LoHuWiKa#022). (Y)
 - MCP server `lohuwika-mcp` (new crate `crates/lohuwika-mcp`): `serve --stdio` and `serve --http 127.0.0.1:<port>`
   with `initialize`, `tools/list`, `tools/call`; tools `get_status`, `kicad_get_version`, `lohuwika_version`. KiCad 10
   over the IPC API (own NNG and protobuf code), version checks of KiCad, fork and LoHuWiKa, session and owner tokens in

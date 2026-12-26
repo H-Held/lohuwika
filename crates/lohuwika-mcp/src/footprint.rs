@@ -69,9 +69,8 @@ pub fn layer_id(name: &str) -> Option<u64> {
     if let Some((_, v)) = LAYERS.iter().find(|(n, _)| *n == name) {
         return Some(*v);
     }
-    let num = |p: &str, s: &str| -> Option<u64> {
-        name.strip_prefix(p)?.strip_suffix(s)?.parse().ok()
-    };
+    let num =
+        |p: &str, s: &str| -> Option<u64> { name.strip_prefix(p)?.strip_suffix(s)?.parse().ok() };
     if let Some(n) = num("In", ".Cu").filter(|n| (1..=30).contains(n)) {
         return Some(3 + n);
     }
@@ -131,7 +130,10 @@ fn pad_layers(names: &[&str]) -> Result<Vec<u64>, String> {
             _ if n.starts_with("*.") => {
                 for side in ["F", "B"] {
                     let l = format!("{side}.{}", &n[2..]);
-                    push(layer_id(&l).ok_or(format!("unknown layer '{n}'"))?, &mut out);
+                    push(
+                        layer_id(&l).ok_or(format!("unknown layer '{n}'"))?,
+                        &mut out,
+                    );
                 }
             }
             _ => push(layer_id(n).ok_or(format!("unknown layer '{n}'"))?, &mut out),
@@ -409,15 +411,16 @@ fn xf_pad(p: &mut Msg, xf: &Xf) -> R<()> {
     p.edit(6, |ps: &mut Msg| {
         xf_angle(ps, 6, xf)?;
         if xf.mirror {
-            let layers = crate::proto::get_uints(
-                &crate::proto::fields(&ps.encode())?,
-                2,
-            )?;
+            let layers = crate::proto::get_uints(&crate::proto::fields(&ps.encode())?, 2)?;
             ps.remove(2);
             let mut w = Writer::new();
-            w.packed(2, &layers.iter().map(|l| flip_layer(*l)).collect::<Vec<_>>());
+            w.packed(
+                2,
+                &layers.iter().map(|l| flip_layer(*l)).collect::<Vec<_>>(),
+            );
             if let Some(b) = Msg::parse(&w.into_bytes())?.bytes(2) {
-                ps.fields.insert(1.min(ps.fields.len()), (2, Val::Bytes(b.to_vec())));
+                ps.fields
+                    .insert(1.min(ps.fields.len()), (2, Val::Bytes(b.to_vec())));
             }
             // Pad-local data: mirror y (as PAD::Flip).
             let mirror_local = Xf {
@@ -464,7 +467,10 @@ fn xf_child(item: &mut Item, xf: &Xf, fp: &str) -> R<()> {
             m.edit(2, |tb: &mut Msg| {
                 let a = tb.msg(2)?.unwrap_or_default();
                 let b = tb.msg(3)?.unwrap_or_default();
-                let p = [xf.point(a.int64(1), a.int64(2)), xf.point(b.int64(1), b.int64(2))];
+                let p = [
+                    xf.point(a.int64(1), a.int64(2)),
+                    xf.point(b.int64(1), b.int64(2)),
+                ];
                 tb.set_msg(2, &vec2(p[0].0.min(p[1].0), p[0].1.min(p[1].1)));
                 tb.set_msg(3, &vec2(p[0].0.max(p[1].0), p[0].1.max(p[1].1)));
                 tb.edit(4, |a: &mut Msg| xf_angle(a, 4, xf))
@@ -542,7 +548,11 @@ impl LibEnv {
     /// From the environment: `KICAD_CONFIG_HOME`, else the KiCad 10 default config folder.
     #[must_use]
     pub fn from_env(project_dir: &str) -> Self {
-        let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+        let env = |k: &str| {
+            std::env::var_os(k)
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        };
         let config = env("KICAD_CONFIG_HOME")
             .or_else(|| {
                 if cfg!(windows) {
@@ -672,7 +682,8 @@ pub fn find(lib: &str, name: &str, env: &LibEnv) -> Result<PathBuf, String> {
         }
     }
     if !global_found {
-        let dir = PathBuf::from(expand("${KICAD10_FOOTPRINT_DIR}", env)).join(format!("{lib}.pretty"));
+        let dir =
+            PathBuf::from(expand("${KICAD10_FOOTPRINT_DIR}", env)).join(format!("{lib}.pretty"));
         if dir.is_dir() {
             return file_in(&dir, name);
         }
@@ -744,7 +755,10 @@ fn yes(sx: &Sx, name: &str) -> bool {
 }
 
 fn layer_of(sx: &Sx) -> Result<u64, String> {
-    let l = sx.child("layer").and_then(|l| l.str_arg(0)).unwrap_or("F.SilkS");
+    let l = sx
+        .child("layer")
+        .and_then(|l| l.str_arg(0))
+        .unwrap_or("F.SilkS");
     layer_id(l).ok_or(format!("unknown layer '{l}'"))
 }
 
@@ -768,7 +782,10 @@ fn text(sx: &Sx, value: &str, hidden: bool) -> Msg {
         .unwrap_or(0.15);
     let just = e.map(|e| str_list(e, "justify")).unwrap_or_default();
     let mut a = Msg::default();
-    if let Some(face) = font.and_then(|f| f.child("face")).and_then(|f| f.str_arg(0)) {
+    if let Some(face) = font
+        .and_then(|f| f.child("face"))
+        .and_then(|f| f.str_arg(0))
+    {
         a.set_string(1, face);
     }
     let ha = if just.contains(&"left") {
@@ -825,7 +842,10 @@ fn board_text(sx: &Sx, value: &str, hidden: bool) -> Result<Msg, McpError> {
     let mut b = Msg::default();
     b.set_msg(1, &uuid_msg()?);
     b.set_msg(2, &text(sx, value, hidden));
-    b.set(3, Val::Varint(layer_of(sx).map_err(McpError::edit_refused)?));
+    b.set(
+        3,
+        Val::Varint(layer_of(sx).map_err(McpError::edit_refused)?),
+    );
     Ok(b)
 }
 
@@ -858,7 +878,9 @@ fn graphic_attrs(sx: &Sx) -> Msg {
     let (w, style) = match sx.child("stroke") {
         Some(s) => (
             s.child("width").and_then(|w| w.num(0)).unwrap_or(0.0),
-            s.child("type").and_then(|t| t.str_arg(0)).unwrap_or("solid"),
+            s.child("type")
+                .and_then(|t| t.str_arg(0))
+                .unwrap_or("solid"),
         ),
         None => (
             sx.child("width").and_then(|w| w.num(0)).unwrap_or(0.0),
@@ -997,8 +1019,9 @@ fn pad(sx: &Sx, skipped: &mut Vec<String>) -> Result<Msg, String> {
         other => return Err(format!("pad '{number}' has an unknown type {other:?}")),
     };
     let shape_name = sx.arg(2).and_then(Sx::text).unwrap_or_default();
-    let shape =
-        pad_shape(shape_name).ok_or(format!("pad '{number}' has an unknown shape '{shape_name}'"))?;
+    let shape = pad_shape(shape_name).ok_or(format!(
+        "pad '{number}' has an unknown shape '{shape_name}'"
+    ))?;
     let (x, y, r) = at(sx);
     let size = sx.point("size").unwrap_or((0.0, 0.0));
     let layers = pad_layers(&str_list(sx, "layers"))?;
@@ -1076,7 +1099,11 @@ fn pad(sx: &Sx, skipped: &mut Vec<String>) -> Result<Msg, String> {
             .filter_map(|v| v.text()?.parse().ok())
             .collect();
         let dx = nums.first().copied().unwrap_or(0.0);
-        let dy = if oval { nums.get(1).copied().unwrap_or(dx) } else { dx };
+        let dy = if oval {
+            nums.get(1).copied().unwrap_or(dx)
+        } else {
+            dx
+        };
         d.set_msg(3, &vec2(nm(dx), nm(dy)));
         d.set(4, Val::Varint(if oval { 2 } else { 1 }));
     } else {
@@ -1087,7 +1114,10 @@ fn pad(sx: &Sx, skipped: &mut Vec<String>) -> Result<Msg, String> {
     ps.set(1, Val::Varint(1)); // PST_NORMAL
     let mut w = Writer::new();
     w.packed(2, &layers);
-    if let Some(b) = Msg::parse(&w.into_bytes()).ok().and_then(|m| m.bytes(2).map(<[u8]>::to_vec)) {
+    if let Some(b) = Msg::parse(&w.into_bytes())
+        .ok()
+        .and_then(|m| m.bytes(2).map(<[u8]>::to_vec))
+    {
         ps.fields.push((2, Val::Bytes(b)));
     }
     ps.set_msg(3, &d);
@@ -1116,10 +1146,7 @@ fn xyz(sx: &Sx, name: &str, default: f64) -> Msg {
     let v = sx.child(name).and_then(|c| c.child("xyz"));
     let mut m = Msg::default();
     for i in 0..3 {
-        m.set_double(
-            i as u32 + 1,
-            v.and_then(|v| v.num(i)).unwrap_or(default),
-        );
+        m.set_double(i as u32 + 1, v.and_then(|v| v.num(i)).unwrap_or(default));
     }
     m
 }
@@ -1365,8 +1392,12 @@ mod tests {
             "pad '1' has an unknown shape 'blob'"
         );
         assert_eq!(
-            from_kicad_mod("(footprint \"T\" (fp_line (start 0 0) (layer \"Q\")))", "L", "T")
-                .unwrap_err(),
+            from_kicad_mod(
+                "(footprint \"T\" (fp_line (start 0 0) (layer \"Q\")))",
+                "L",
+                "T"
+            )
+            .unwrap_err(),
             "fp_line without its points"
         );
         assert!(from_kicad_mod("(footprint", "L", "T").is_err());
@@ -1390,7 +1421,14 @@ mod tests {
         let ps = pad.msg.msg(6).unwrap().unwrap();
         assert_eq!(ps.msg(6).unwrap().unwrap().double(1), 180.0);
         // Rectangle -1..1 x -0.5..0.5 turned by 90 deg: -0.5..0.5 x -1..1.
-        let r = child(&f, types::SHAPE).msg.msg(1).unwrap().unwrap().msg(5).unwrap().unwrap();
+        let r = child(&f, types::SHAPE)
+            .msg
+            .msg(1)
+            .unwrap()
+            .unwrap()
+            .msg(5)
+            .unwrap()
+            .unwrap();
         let tl = r.msg(1).unwrap().unwrap();
         assert_eq!((tl.int64(1), tl.int64(2)), (nm(49.5), nm(39.0)));
 
@@ -1450,7 +1488,8 @@ mod tests {
         .unwrap_err();
         assert_eq!(e.name, "edit_refused");
         assert!(
-            e.message.ends_with("it has an item of type zone that lohuwika-mcp cannot move"),
+            e.message
+                .ends_with("it has an item of type zone that lohuwika-mcp cannot move"),
             "{}",
             e.message
         );

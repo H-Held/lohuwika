@@ -365,7 +365,12 @@ mod tests {
         let p = Kind::Points;
         assert!(p.accepts(&json!([[1, 2.5], [3, 4]])));
         assert!(p.accepts(&json!([])));
-        for bad in [json!([[1]]), json!([[1, 2, 3]]), json!([["a", 1]]), json!([1, 2])] {
+        for bad in [
+            json!([[1]]),
+            json!([[1, 2, 3]]),
+            json!([["a", 1]]),
+            json!([1, 2]),
+        ] {
             assert!(!p.accepts(&bad), "{bad}");
         }
         assert_eq!(p.noun(), "a list of [x, y] points");

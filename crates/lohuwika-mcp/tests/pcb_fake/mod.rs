@@ -74,6 +74,9 @@ pub struct State {
     pub reject_create: Option<(u64, String)>,
     /// Close the connection and stop when a request of this type arrives.
     pub die_on: Option<String>,
+    /// The board was closed after `GetOpenDocuments`: every request with a document
+    /// gets KiCad's "not open" answer.
+    pub closed_after_open: bool,
     /// Answer every board request with `AS_BUSY`.
     pub busy: bool,
     /// A write arrived without an open commit.
@@ -109,7 +112,10 @@ fn parse_any(a: &[u8]) -> Item {
     let url = proto::get_string(&f, 1).unwrap();
     (
         url.rsplit('/').next().unwrap().to_owned(),
-        proto::get_bytes(&f, 2).unwrap().unwrap_or_default().to_vec(),
+        proto::get_bytes(&f, 2)
+            .unwrap()
+            .unwrap_or_default()
+            .to_vec(),
     )
 }
 
@@ -174,7 +180,7 @@ impl State {
             .and_then(|h| proto::get_bytes(&proto::fields(h).unwrap(), 1).unwrap())
             .map(<[u8]>::to_vec);
         match (&self.doc, doc) {
-            (Some(d), Some(x)) if *d == x => Ok(()),
+            (Some(d), Some(x)) if *d == x && !self.closed_after_open => Ok(()),
             (_, x) => {
                 let name = x
                     .map(|x| proto::get_string(&proto::fields(&x).unwrap(), 4).unwrap())
@@ -202,10 +208,7 @@ impl State {
         let f = proto::fields(body).unwrap();
         // Field 1 is the header in every board request (GetOpenDocuments: the type).
         let header = proto::get_bytes(&f, 1).ok().flatten();
-        let board_request = !matches!(
-            ty,
-            "Ping" | "GetVersion" | "GetLoHuWiKaEdaInfo"
-        );
+        let board_request = !matches!(ty, "Ping" | "GetVersion" | "GetLoHuWiKaEdaInfo");
         if self.busy && board_request {
             return response(7, BUSY, None);
         }
@@ -405,8 +408,14 @@ impl FakeBoard {
         doc.message(5, &prj);
         let st = State {
             items: vec![
-                ("kiapi.board.types.FootprintInstance".into(), bx["fp_r1"].clone()),
-                ("kiapi.board.types.FootprintInstance".into(), bx["fp_r2_locked"].clone()),
+                (
+                    "kiapi.board.types.FootprintInstance".into(),
+                    bx["fp_r1"].clone(),
+                ),
+                (
+                    "kiapi.board.types.FootprintInstance".into(),
+                    bx["fp_r2_locked"].clone(),
+                ),
                 ("kiapi.board.types.Track".into(), bx["track_gnd"].clone()),
                 ("kiapi.board.types.Track".into(), bx["track_locked"].clone()),
                 ("kiapi.board.types.Via".into(), bx["via_vcc"].clone()),

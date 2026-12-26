@@ -9,7 +9,7 @@
 - Branch: ticket/334-mcp-real-kicad
 - Merge into: dev
 - Needs: none
-- Related: LoHuWiKa#021, eda#005
+- Related: LoHuWiKa#021, LoHuWiKa#022, eda#005
 - Decision: none
 - Version impact: Z
 
@@ -34,6 +34,17 @@ replaces the fixture by a recorded one.
   version (named pipe `\\.\pipe\<temp>\kicad\api.sock`).
 - R4: Windows: the token files and the state folder have exactly one access entry
   (`icacls`), as `c22_token_files_only_for_the_current_user` checks in CI.
+
+- R5 (LoHuWiKa#022): Linux, a copy of a board with net `GND` open in the PCB editor:
+  `cargo test -p lohuwika-mcp --test real_kicad real_kicad_edit -- --ignored --nocapture`
+  passes. Check in the editor: `R99` looks like the library footprint and sits at
+  (52, 50) turned by 45 degrees with value `4k7`; `R98` is on B.Cu, mirrored, turned by
+  90 degrees; 7 Ctrl+Z undo the 7 calls one by one; the undo list shows
+  `lohuwika-mcp: <tool>`. Differences: fix the client with a test.
+- R6 (LoHuWiKa#022): record one commit (`BeginCommit` to `EndCommit`) and compare it
+  with `crates/lohuwika-mcp/tests/fixtures/kicad-10.0.8-board.txt`; while the user drags
+  an item, a call must give `KiCad is busy and cannot respond to API requests right
+  now`.
 
 ## Edge cases and errors
 

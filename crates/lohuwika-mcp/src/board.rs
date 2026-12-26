@@ -113,7 +113,10 @@ impl Item {
     pub fn from_any(any: &[u8]) -> Result<Self, ProtoError> {
         let f = proto::fields(any)?;
         let url = proto::get_string(&f, 1)?;
-        let type_name = url.rsplit_once('/').map_or(url.as_str(), |(_, n)| n).to_owned();
+        let type_name = url
+            .rsplit_once('/')
+            .map_or(url.as_str(), |(_, n)| n)
+            .to_owned();
         let msg = Msg::parse(proto::get_bytes(&f, 2)?.unwrap_or_default())?;
         Ok(Self { type_name, msg })
     }
@@ -272,10 +275,10 @@ impl Pcb<'_> {
     /// # Errors
     /// [`NO_DOCUMENT`] (`document_not_open`) or the KiCad error.
     pub fn open_board(&self) -> Result<Board, McpError> {
-        let r = match self
-            .kicad
-            .request("kiapi.common.commands.GetOpenDocuments", &open_documents_request())
-        {
+        let r = match self.kicad.request(
+            "kiapi.common.commands.GetOpenDocuments",
+            &open_documents_request(),
+        ) {
             Ok(r) => r,
             Err(crate::kicad::KicadError::Status { code, .. })
                 if code == crate::kicad::AS_UNHANDLED =>
@@ -328,10 +331,10 @@ impl Pcb<'_> {
     /// # Errors
     /// [`NOT_PRESENT`] or the KiCad error.
     pub fn items_by_id(&self, board: &Board, ids: &[String]) -> Result<Vec<Item>, McpError> {
-        let r = match self
-            .kicad
-            .request("kiapi.common.commands.GetItemsById", &items_by_id_request(board, ids))
-        {
+        let r = match self.kicad.request(
+            "kiapi.common.commands.GetItemsById",
+            &items_by_id_request(board, ids),
+        ) {
             Ok(r) => r,
             Err(crate::kicad::KicadError::Status { code: 3, message })
                 if message == "none of the requested IDs were found or valid" =>
@@ -357,9 +360,10 @@ impl Pcb<'_> {
     /// # Errors
     /// The KiCad error.
     pub fn items(&self, board: &Board, kinds: &[u64]) -> Result<Vec<Item>, McpError> {
-        let r = self
-            .kicad
-            .request("kiapi.common.commands.GetItems", &items_request_by_type(board, kinds))?;
+        let r = self.kicad.request(
+            "kiapi.common.commands.GetItems",
+            &items_request_by_type(board, kinds),
+        )?;
         self.items_answer(&r.value)
     }
 
@@ -655,7 +659,10 @@ mod tests {
     fn refused_items_give_the_kicad_text() {
         let mut st = Writer::new();
         st.uint(1, 7);
-        st.string(2, "attempted to add item with no overlapping layers with the board");
+        st.string(
+            2,
+            "attempted to add item with no overlapping layers with the board",
+        );
         let mut res = Writer::new();
         res.message(1, &st);
         let mut w = Writer::new();
