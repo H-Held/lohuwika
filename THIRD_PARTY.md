@@ -1,11 +1,11 @@
 # Third-party components
 
 LoHuWiKa is written in Rust. The engine crates (`lohuwika-core`, `lohuwika-spice`)
-have no third-party dependencies. The command line tool, the trace log, the
+have no third-party dependencies. The command line tool, the MCP server, the trace log, the
 layout analysis and the library crates use the crates below; `cargo deny check` enforces the licence allowlist in
 [deny.toml](deny.toml).
 
-## Rust crates (lohuwika-cli, lohuwika-trace, lohuwika-layout, lohuwika-route, lohuwika-libformat, lohuwika-libcheck)
+## Rust crates (lohuwika-cli, lohuwika-trace, lohuwika-layout, lohuwika-route, lohuwika-libformat, lohuwika-libcheck, lohuwika-mcp)
 
 Direct dependencies:
 
@@ -16,6 +16,7 @@ Direct dependencies:
 | roxmltree | 0.20.0 | MIT OR Apache-2.0 | `lohuwika-cli`: dev-dependency of the tests only; checks that the JUnit XML of `--report junit` is well-formed (LoHuWiKa#055). No dependencies of its own. |
 | ctrlc | 3.5.4 | MIT OR Apache-2.0 | `lohuwika-cli`: Ctrl+C ends `lohuwika report --watch` with exit 0 (LoHuWiKa#096) and stops `lohuwika route`, which saves its state (LoHuWiKa#107). Small, widely used; no own `unsafe` signal code in LoHuWiKa. |
 | socket2 | 0.6.7 | MIT OR Apache-2.0 | `lohuwika-cli`: dev-dependency of the tests only; binds a port without listening on it (LoHuWiKa#153) |
+| getrandom | 0.3.4 | MIT OR Apache-2.0 | `lohuwika-mcp`: random session and owner tokens from the system random source (LoHuWiKa#021). `std` has no portable access to it; this is the standard small crate for that. |
 
 The PDF of `lohuwika report` (LoHuWiKa#096) is written by own code
 (`crates/lohuwika-cli/src/pdf_report/`), with an own stroke font embedded as
@@ -35,9 +36,9 @@ Transitive dependencies of the direct dependencies (roxmltree has none):
 | memchr | 2.8.3 | Unlicense OR MIT |
 | zmij | 1.0.23 | MIT |
 | nix | 0.32.0 | MIT (ctrlc, Unix only) |
-| libc | 0.2.191 | MIT OR Apache-2.0 (ctrlc through nix and dispatch2; socket2) |
+| libc | 0.2.191 | MIT OR Apache-2.0 (ctrlc through nix and dispatch2; socket2; getrandom on Unix) |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 (nix, dispatch2) |
-| cfg-if | 1.0.5 | MIT OR Apache-2.0 (nix) |
+| cfg-if | 1.0.5 | MIT OR Apache-2.0 (nix, getrandom) |
 | cfg_aliases | 0.2.2 | MIT (build dependency of nix) |
 | dispatch2 | 0.3.1 | Zlib OR Apache-2.0 OR MIT (ctrlc, macOS only) |
 | block2 | 0.6.2 | MIT (dispatch2, macOS only) |
@@ -45,6 +46,9 @@ Transitive dependencies of the direct dependencies (roxmltree has none):
 | objc2-encode | 4.1.0 | MIT (objc2, macOS only) |
 | windows-sys | 0.61.2 | MIT OR Apache-2.0 (ctrlc, socket2; Windows only) |
 | windows-link | 0.2.1 | MIT OR Apache-2.0 (windows-sys) |
+| r-efi | 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later; used under MIT (getrandom, UEFI targets only, not built for our targets) |
+| wasip2 | 1.0.4+wasi-0.2.12 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT (getrandom, WASI targets only, not built for our targets) |
+| wit-bindgen | 0.57.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT (wasip2, WASI targets only) |
 
 ## Ported source code (lohuwika-math)
 

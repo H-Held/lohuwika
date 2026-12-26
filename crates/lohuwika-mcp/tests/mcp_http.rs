@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+// Copyright 2026 The LoHuWiKa Authors
+//! `serve --http` end to end: bind check, token, Origin (LoHuWiKa#021 C2, C7 to C11).
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use common::*;
+use serde_json::{json, Value};
+use std::process::{Child, Stdio};
+use std::sync::{Arc, Mutex};
+
+struct HttpServer {
+    child: Child,
+    addr: String,
+    token: String,
+    err: Arc<Mutex<Vec<String>>>,
+    out: Arc<Mutex<Vec<String>>>,
+}
+
+impl HttpServer {
+    fn start(name: &str) -> Self {
+        let d = temp_dir(name);
+        let state = d.join("state");
+        let mut child = mcp_command(&d)
+            .args(["serve", "--http", "127.0.0.1:0", "--state-dir"])
+            .arg(&state)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let err = Arc::new(Mutex::new(Vec::new()));
+        let out = Arc::new(Mutex::new(Vec::new()));
+        for (r, all) in [
+            (
+                Box::new(child.stderr.take().unwrap()) as Box<dyn std::io::Read + Send>,
+                Arc::clone(&err),
+            ),
+            (Box::new(child.stdout.take().unwrap()), Arc::clone(&out)),
+        ] {
+            std::thread::spawn(move || {
+                use std::io::BufRead;
+                for l in std::io::BufReader::new(r).lines().map_while(Result::ok) {
+                    all.lock().unwrap().push(l);
+                }
+            });
+        }
+        let url = wait_line(&err, "lohuwika-mcp: listening on http://");
+        let addr = url.strip_suffix("/mcp").unwrap().to_owned();
+        let token = std::fs::read_to_string(state.join("session-token")).unwrap();
+        Self {
+            child,
+            addr,
+            token,
+            err,
+            out,
+        }
+    }
+
+    fn auth(&self) -> String {
+        format!("Authorization: Bearer {}\r\n", self.token)
+    }
+}
+
+impl Drop for HttpServer {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+const LIST: &str = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+const STATUS: &str = r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_status","arguments":{}}}"#;
+
+#[test]
+fn c7_c10_correct_token_without_origin_works() {
+    let s = HttpServer::start("c7");
+    let (code, head, body) = post(&s.addr, &s.auth(), LIST);
+    assert_eq!(code, 200, "{head}");
+    assert!(head.contains("Content-Type: application/json"), "{head}");
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["result"]["tools"][0]["name"], "get_status");
+    let (code, _, body) = post(&s.addr, &s.auth(), STATUS);
+    assert_eq!(code, 200);
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        result(&v)["kicad"]["message"],
+        "KiCad is not running or its API is disabled"
+    );
+    let note = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
+    let (code, _, body) = post(&s.addr, &s.auth(), note);
+    assert_eq!((code, body.as_str()), (202, ""));
+}
+
+#[test]
+fn c8_missing_or_wrong_token() {
+    let s = HttpServer::start("c8");
+    let wrong = format!("Authorization: Bearer {}x\r\n", s.token);
+    let other = "Authorization: Bearer 0000000000000000000000000000000000000000000000000000000000000000\r\n";
+    for extra in ["", wrong.as_str(), other, "Authorization: Basic abc\r\n"] {
+        let (code, head, body) = post(&s.addr, extra, STATUS);
+        assert_eq!(
+            (code, body.as_str()),
+            (401, "missing or wrong token"),
+            "{extra}"
+        );
+        assert!(head.contains("WWW-Authenticate: Bearer"));
+    }
+    // No tool ran: the log has no tool line.
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(
+        !s.err.lock().unwrap().iter().any(|l| l.contains("tool ")),
+        "{:?}",
+        s.err.lock().unwrap()
+    );
+}
+
+#[test]
+fn c11_origin_is_refused_even_with_token() {
+    let s = HttpServer::start("c11");
+    for origin in ["https://example.org", "http://127.0.0.1", "null"] {
+        let extra = format!("Origin: {origin}\r\n{}", s.auth());
+        let (code, _, body) = post(&s.addr, &extra, STATUS);
+        assert_eq!((code, body.as_str()), (403, "forbidden origin"), "{origin}");
+    }
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(!s.err.lock().unwrap().iter().any(|l| l.contains("tool ")));
+}
+
+#[test]
+fn c9_token_not_in_log_or_stdout() {
+    let s = HttpServer::start("c9");
+    post(&s.addr, &s.auth(), LIST);
+    post(&s.addr, &s.auth(), STATUS);
+    let (_, _, body) = post(&s.addr, &s.auth(), STATUS);
+    assert!(!body.contains(&s.token));
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let all: Vec<String> = s
+        .err
+        .lock()
+        .unwrap()
+        .iter()
+        .chain(s.out.lock().unwrap().iter())
+        .cloned()
+        .collect();
+    assert!(
+        all.iter().any(|l| l == "lohuwika-mcp: tool get_status: ok"),
+        "{all:?}"
+    );
+    for l in &all {
+        assert!(!l.contains(&s.token), "token in {l}");
+    }
+}
+
+#[test]
+fn http_wrong_path_and_method() {
+    let s = HttpServer::start("path");
+    let (code, _, _) = http(
+        &s.addr,
+        &format!("GET /mcp HTTP/1.1\r\nHost: x\r\n{}\r\n", s.auth()),
+    );
+    assert_eq!(code, 405);
+    let (code, _, _) = http(
+        &s.addr,
+        &format!(
+            "POST /other HTTP/1.1\r\nHost: x\r\n{}Content-Length: 0\r\n\r\n",
+            s.auth()
+        ),
+    );
+    assert_eq!(code, 404);
+    let v = json!({"x": 1}).to_string();
+    let (code, _, body) = post(&s.addr, &s.auth(), &v);
+    assert_eq!(code, 200);
+    assert!(body.contains("invalid request"));
+}
+
+#[test]
+fn c2_other_addresses_are_refused_before_any_socket() {
+    let d = temp_dir("c2");
+    // A free port: bind and release it.
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    for (addr, host) in [
+        (format!("0.0.0.0:{port}"), "0.0.0.0"),
+        ("0.0.0.0:7000".to_owned(), "0.0.0.0"),
+        (format!("localhost:{port}"), "localhost"),
+        (format!("[::1]:{port}"), "[::1]"),
+    ] {
+        let out = mcp_command(&d)
+            .args(["serve", "--http", &addr])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{addr}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            format!("lohuwika-mcp: error: refusing to bind {host}: only 127.0.0.1 is allowed\n")
+        );
+        assert!(out.stdout.is_empty());
+    }
+    assert!(
+        std::net::TcpStream::connect(("127.0.0.1", port)).is_err(),
+        "nothing listens"
+    );
+    assert!(!d.join("run").exists(), "no token files written");
+}
+
+#[test]
+fn port_in_use_fails_without_token_files() {
+    let d = temp_dir("inuse");
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    let out = mcp_command(&d)
+        .args(["serve", "--http", &addr])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.starts_with(&format!("lohuwika-mcp: error: cannot listen on {addr}: ")),
+        "{err}"
+    );
+    assert!(!d.join("run").exists());
+}
