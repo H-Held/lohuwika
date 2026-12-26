@@ -286,4 +286,5 @@
 | 316 | Bug: `l_vs_current` and the bead tables of a part have no effect in a netlist | done | 2026-12-23 | dev | [SUMMARY](316-inductor-tables-no-effect/SUMMARY.md) |
 | 222 | Diode breakdown knee `nbv` | done | 2026-12-26 | dev | [SUMMARY](222-diode-nbv/SUMMARY.md) |
 | 330 | Bug: `run` reports 2e10 V behind a diode with a B load, exit code 0 | done | 2026-12-26 | dev | [SUMMARY](330-step-control-runs-away/SUMMARY.md) |
+| 216 | Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts | done | 2026-12-26 | dev | [SUMMARY](216-charge-ddt-nonlinear-capacitance/SUMMARY.md) |
 | 242 | Read-only KiCad project import: schematic to netlist | done | 2026-12-26 | dev | [SUMMARY](242-kicad-project-import/SUMMARY.md) |

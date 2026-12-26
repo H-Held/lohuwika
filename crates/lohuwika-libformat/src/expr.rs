@@ -175,6 +175,11 @@ const FUNCTIONS: &[FunctionInfo] = &[
         max_args: Some(1),
     },
     FunctionInfo {
+        name: "ddt",
+        min_args: 1,
+        max_args: Some(1),
+    },
+    FunctionInfo {
         name: "atan2",
         min_args: 2,
         max_args: Some(2),

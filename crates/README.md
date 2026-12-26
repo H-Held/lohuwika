@@ -20,7 +20,8 @@ What the engine contains:
   PULSE, SIN, PWL), diode (with breakdown, junction and diffusion charge), NPN/PNP
   (Ebers-Moll transport model with junction and diffusion charges), level-1 NMOS/PMOS,
   voltage-controlled switch, behavioural voltage and current sources with exact gradients
-  (dual numbers), a behavioural gate driver and a fitted LED-strand model.
+  (dual numbers), nonlinear charges `q(v)` integrated as charge (LoHuWiKa#216), a behavioural
+  gate driver and a fitted LED-strand model.
 - Integration: backward Euler, trapezoid, variable-step BDF2; fixed or adaptive steps with
   step doubling or a predictor error estimate; breakpoints at source edges.
 - Linear solvers: dense LU with partial pivoting and a fixed-structure sparse LU

@@ -14,6 +14,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   schematic. New errors E1490 to E1498, warning W1490. New in the crates: `lohuwika_spice::kicad` (`import`, `nets`,
   `compare_board`), crate `lohuwika-sexpr` (the S-expression reader, moved from `lohuwika-layout`, which re-exports
   it). Example `examples/kicad-rc` ([docs/api/import-kicad.md](docs/api/import-kicad.md), LoHuWiKa#242). (Y)
+- Charge models in library parts: element `type = "charge"` with `q`, a charge in C as an expression of `V()` and
+  parameters; its current is `dq/dt`, integrated as charge, so a nonlinear `q` moves exactly `q(end) - q(start)`.
+  `ddt(x)` in `expr` of `B` elements and outputs. New errors `E0500 ddt() is only allowed in part expressions` (netlist,
+  exit 1) and `E0501 charge element <name>: missing q`; `ddt()` elsewhere in a part is E0082. `ddt` is now a reserved
+  name. New part `generic_capacitor_dc_bias`. Crates: `Circuit::charge`. A circuit with a charge element runs in the
+  general transient solver ([library/SPEC.md](library/SPEC.md#93-elements-modelelements), LoHuWiKa#216). (Y)
 - Diode breakdown knee `nbv` in library parts: element `D` takes `nbv` like a netlist `.model d`. `nbv` <= 0 is the
   new error `E0545 diode <model>: nbv must be > 0`, exit 1 ([library/SPEC.md](library/SPEC.md#92-primitive-elements),
   LoHuWiKa#222). (Y)

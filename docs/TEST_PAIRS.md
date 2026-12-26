@@ -224,6 +224,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.lib` | `spice/spice_netlist::basic` | `spice/spice_netlist_errors::lib_section_selection_and_missing_section` |
 | `.subckt`, `X` | `spice/spice_netlist::basic` | `spice/spice_netlist_errors::undefined_subcircuit_is_reported` |
 | `.model` | `cli/cli::series_resistance_of_models_through_the_cli` | `spice/spice_netlist_errors::model_missing_closing_parenthesis_is_reported` |
+| part element `charge` | `cli/charge::c1_linear_equivalent` `cli/charge::c5_conserves_charge` `cli/charge::c7_miller_plateau` `libcheck/charge::valid_fixture_has_no_message` | `cli/charge::c12_capacitance_off_by_1e_3_is_rejected` `cli/charge::c6_capacitance_times_dv_is_rejected` `cli/charge::c8_no_plateau_without_qgd` |
+| `ddt()` in parts | `cli/charge::c3_ddt_in_part` | `cli/charge::c4_ddt_in_a_netlist_is_e0500` `libcheck/charge::ddt_in_q_is_e0082` |
 | `.tran` | `spice/spice_import::tran_tstart_and_tmax_are_mapped` | `spice/spice_import::tstart_must_be_below_tstop` |
 | `.dc` | `cli/dc_sweep::c1_c5_c9_divider` `cli/loads::dc_sweep_that_stops_without_earlier_errors_has_one_error` | `cli/dc_sweep::malformed_lines` `cli/loads::dc_sweep_that_stops_tells_the_errors_of_the_points_before` |
 | `.dc` | `cli/dc_sweep::c1_c5_c9_divider` | `cli/dc_sweep::malformed_lines` |
@@ -504,6 +506,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0356 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0357 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0358 | `cli/power_monitor::c3_c5_c9_registers_of_the_part` | `cli/power_monitor::unknown_monitor_and_not_started` |
+| E0500 | `cli/charge::c3_ddt_in_part` | `cli/charge::c4_ddt_in_a_netlist_is_e0500` |
+| E0501 | `libcheck/charge::c2_charge_with_q_is_valid` | `libcheck/charge::c2_charge_without_q_is_e0501` `libcheck/charge::every_fixture_gives_its_message` `cli/charge::run_with_a_charge_without_q_is_e0501` |
 | E0520 | `cli/pin_current::same_as_zero_volt_source` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | E0521 | `cli/pin_current::c4_c5_c9_measurements_and_checks_of_a_nested_pin` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | E0522 | `cli/pin_current::nested_parts_and_joined_nets_equal_the_source` | `cli/pin_current::a_pin_joined_inside_the_part_has_no_current` |
