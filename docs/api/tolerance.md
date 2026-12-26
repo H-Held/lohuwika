@@ -36,8 +36,46 @@ error E1001: yield 658/1000
 - Without a `.tol` line: R 1 %, C 10 %, L 20 %, uniform.
 - Every R, C and L with a number as value is toleranced, also inside subcircuits. Parts of
   a part library (`--library`, `X... generic_resistor`) are not: their elements are not
-  netlist elements, and `.tol x1 5` gives E1062. Without `--mc` and `--wc`, `.tol` lines
-  change nothing.
+  netlist elements, and `.tol x1 5` gives E1062. Their parameters can be named one by one:
+  [Part parameters](#part-parameters). Without `--mc` and `--wc`, `.tol` lines change
+  nothing.
+
+## Part parameters
+
+LoHuWiKa#336. `.tol X<inst>.<param> <percent> [dist=uniform|gauss]` varies one parameter of a
+part instance of the part library, for example the length of an LED strip:
+
+```spice
+* strip
+V1 in 0 12
+Xstrip in 0 generic_led_strip
+.tol Xstrip.length 10
+.tran 1u 10u
+.meas tran iv find i(V1) at=5u
+```
+
+```text
+$ lohuwika run --library library --mc 20 --seed 1 strip.cir
+```
+
+- `<inst>`: the flattened instance name (`xstrip`, `xk6.x1` inside instance `xk6`);
+  `<param>`: the name in the part file (library/SPEC.md section 7). Needs `--library`.
+- Only parameters of type `real` that are adjustable. Only named parameters vary: there is no
+  default tolerance and no type line for them.
+- Nominal value: the value on the card, else the default of the part. It must be a number,
+  not a `{expression}` (E1068).
+- Nominal ± percent must lie inside `min` and `max` of the parameter, else E1069 and nothing
+  runs. So uniform values and worst-case edges always lie inside. A Gauss draw outside `min`
+  or `max` is drawn again, as a draw that is not positive. Values are not clamped: a clamped
+  value would pile up at the limit.
+- Random numbers: per run first the R, C and L in element order, then the part parameters in
+  the order of their `.tol` lines. A netlist without part parameters gets the same values as
+  before LoHuWiKa#336. Worst-case corners count them as elements in the same order.
+- CSV column: `x<inst>.<param>` after the columns of the R, C and L.
+- Each run builds the part again with its value; a run with the drawn value written on the
+  card (`length=<value>`) gives the same rows.
+- Project file: `[tolerance] items = [{ param = "<device>.<parameter>", percent = <p> }]` is
+  the line `.tol X<device>.<parameter> <p>` ([project.md](project.md#tolerance-and-monte-carlo)).
 
 ## `--mc <n>` and `--seed <s>`
 
@@ -82,8 +120,13 @@ line `lohuwika: error: --mc: run <i>, ... failed` (or `--wc`) follows, exit 1.
 |---|---|---|
 | E1060 | `lohuwika: error E1060: choose --mc or --wc` | 2 |
 | E1061 | `lohuwika: error E1061: --mc needs 1 to 100000 runs` | 2 |
-| E1062 | `<file>:<line>: error E1062: .tol: unknown element '<e>'` | 1, nothing run |
+| E1062 | `<file>:<line>: error E1062: .tol: unknown element '<e>'`; `.tol: unknown part instance '<x>'`; `.tol: '<x>.<p>' needs a part library: give --library <dir>` | 1, nothing run |
 | E1063 | `<file>:<line>: error E1063: .tol: <reason>` (syntax, percent, a target twice); in a run: `--mc and --wc needs a .tran analysis` | 1 |
 | E1064 | `<file>: error E1064: --wc with more than 1024 corners needs a .meas` | 1, nothing run |
+| E1065 | `<file>:<line>: error E1065: .tol <x>.<p>: unknown parameter '<p>' for part '<id>'` | 1, nothing run |
+| E1066 | `<file>:<line>: error E1066: .tol <x>.<p>: parameter '<p>' of part '<id>' is <integer\|boolean\|enum\|string>; only real parameters have a tolerance` | 1, nothing run |
+| E1067 | `<file>:<line>: error E1067: .tol <x>.<p>: parameter '<p>' of part '<id>' is not adjustable` | 1, nothing run |
+| E1068 | `<file>:<line>: error E1068: .tol <x>.<p>: the value of '<p>' is an expression; a toleranced parameter needs a number`; `parameter '<p>' has no number; ...` | 1, nothing run |
+| E1069 | `<file>:<line>: error E1069: .tol <x>.<p>: <percent> % gives <low> to <high>, outside [<min>, <max>] of parameter '<p>'` | 1, nothing run |
 | - | `lohuwika: error: --seed needs --mc` | 2 |
 | - | `lohuwika: error: --seed needs a whole number from 0 to 2^64 - 1` | 2 |

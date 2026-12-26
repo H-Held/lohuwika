@@ -7,6 +7,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Monte Carlo and worst case of library part parameters: `.tol X<inst>.<param> <percent> [dist=uniform|gauss]`
+  varies a `real`, adjustable parameter of a part instance in `--mc` and `--wc` (needs `--library`), inside its
+  `min`/`max`; one CSV column `x<inst>.<param>` after the R, C and L. The project file item
+  `{ param = "<device>.<parameter>", percent = <p> }` gives that line instead of E1545. New errors E1065 to E1069;
+  E1062 also for an unknown part instance and a missing library; E1545 only for a `.param` of the netlist, with the
+  text `... vary the R, C and L of the netlist and the parameters of devices`. New in `lohuwika-spice`:
+  `tolerances_with_parts`, `tolerance_errors`, `tolerates_part_parameters`, `PartTarget`, fields `params` and
+  `bounds` of `Toleranced` ([docs/api/tolerance.md](docs/api/tolerance.md#part-parameters), LoHuWiKa#336). (Y)
 - `lohuwika-mcp` tools `run_drc` and `run_erc` (level `read`): KiCad DRC of a copy of the live board (by IPC
   `SaveCopyOfDocument`, with the project's `.kicad_pro` and `.kicad_dru`) and ERC of the saved schematic through
   `kicad-cli --format json --units mm`; findings with severity, type, description, position in mm and item UUIDs,
