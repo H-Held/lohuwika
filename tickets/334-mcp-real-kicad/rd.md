@@ -34,6 +34,12 @@ replaces the fixture by a recorded one.
   version (named pipe `\\.\pipe\<temp>\kicad\api.sock`).
 - R4: Windows: the token files and the state folder have exactly one access entry
   (`icacls`), as `c22_token_files_only_for_the_current_user` checks in CI.
+- R12 (LoHuWiKa#026): Linux, board open: `cargo test -p lohuwika-mcp --test real_kicad
+  real_kicad_activity_polling -- --ignored --nocapture`, then select a footprint and drag
+  it: a `select` and one `move` line with both positions, within 1 s (C3); pan and zoom
+  for 5 s print nothing (C4); `lohuwika-mcp watch` shows a move within 300 ms, median of
+  20 runs (C13); selecting a symbol in the schematic gives no event (C14). Differences:
+  fix the poller with a test.
 
 ## Edge cases and errors
 
