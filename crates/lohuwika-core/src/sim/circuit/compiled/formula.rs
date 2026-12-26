@@ -6,7 +6,8 @@
 //! into operations on fixed places (the stack depth of each instruction is known before the
 //! run). Formulas with the same code form a group; the group runs every operation for all its
 //! formulas at once, value and derivatives in separate arrays, so the loops use SIMD
-//! registers. Each operation does exactly what [`evaluate`](crate::expr::evaluate) does for
+//! registers. No AVX2 version as in `devices`: the calls into `lohuwika-math` from AVX2 code
+//! made a group 1.2 times slower (`timer_l1` comparator, 2026-12-26). Each operation does exactly what [`evaluate`](crate::expr::evaluate) does for
 //! `Dual<N>`, in the same order: the bits are the same as in the interpreter.
 //!
 //! Left to the interpreter, with the reason in [`SimResult::interpreted`]: formulas with a
@@ -16,7 +17,8 @@
 //!
 //! [`SimResult::interpreted`]: crate::sim::circuit::SimResult::interpreted
 
-#![allow(unsafe_code)] // call of the AVX2 version after the CPU check
+// Loops over lanes index several rows of one place at once.
+#![allow(clippy::needless_range_loop)]
 
 use super::Formula;
 use crate::expr::{OpCode, Tape};
@@ -224,21 +226,12 @@ pub(super) struct Formulas {
     pub interpreted: Vec<usize>,
     /// Why the first of `interpreted` stays there.
     pub reason: Option<&'static str>,
-    avx2: bool,
 }
 
 impl Formulas {
-    /// Groups for `formulas`; `simd`: use wider registers if the CPU has them; `interpret`:
-    /// leave every formula to the interpreter.
-    pub(super) fn new(formulas: &[Formula<'_>], simd: bool, interpret: bool) -> Self {
-        #[cfg(target_arch = "x86_64")]
-        let avx2 = simd && std::arch::is_x86_feature_detected!("avx2");
-        #[cfg(not(target_arch = "x86_64"))]
-        let avx2 = false && simd;
-        let mut out = Self {
-            avx2,
-            ..Self::default()
-        };
+    /// Groups for `formulas`; `interpret`: leave every formula to the interpreter.
+    pub(super) fn new(formulas: &[Formula<'_>], interpret: bool) -> Self {
+        let mut out = Self::default();
         // Code and constant count of each group.
         let mut keys: Vec<&Tape> = vec![];
         let mut lanes: Vec<Vec<usize>> = vec![];
@@ -316,35 +309,6 @@ impl Formulas {
         t: f64,
         put: &mut dyn FnMut(usize, f64),
     ) {
-        #[cfg(target_arch = "x86_64")]
-        if self.avx2 {
-            // SAFETY: `avx2` is only set when the CPU has AVX2.
-            unsafe { self.linearise_avx2(formulas, x, t, put) };
-            return;
-        }
-        self.linearise_body(formulas, x, t, put);
-    }
-
-    #[cfg(target_arch = "x86_64")]
-    #[target_feature(enable = "avx2")]
-    unsafe fn linearise_avx2(
-        &mut self,
-        formulas: &[Formula<'_>],
-        x: &[f64],
-        t: f64,
-        put: &mut dyn FnMut(usize, f64),
-    ) {
-        self.linearise_body(formulas, x, t, put);
-    }
-
-    #[inline(always)]
-    fn linearise_body(
-        &mut self,
-        formulas: &[Formula<'_>],
-        x: &[f64],
-        t: f64,
-        put: &mut dyn FnMut(usize, f64),
-    ) {
         for g in &mut self.groups {
             g.run(formulas, x, t);
             let n = g.lanes.len();
@@ -382,7 +346,7 @@ fn flag(c: bool) -> f64 {
 fn chain(d: &mut [f64], n: usize, df: &[f64]) {
     for d in d.chunks_exact_mut(n) {
         for (d, &df) in d.iter_mut().zip(df) {
-            *d = df * *d;
+            *d *= df;
         }
     }
 }
@@ -941,8 +905,8 @@ mod tests {
             .collect()
     }
 
-    /// The loops give the bits of the interpreter for every case and edge value, with and
-    /// without AVX2, also with different constants per lane.
+    /// The loops give the bits of the interpreter for every case and edge value, also with
+    /// different constants per lane.
     #[test]
     fn loops_give_the_bits_of_the_interpreter() {
         for &(text, k) in CASES {
@@ -974,8 +938,8 @@ mod tests {
                     j: j * (k + 1) + k,
                 })
                 .collect();
-            for simd in [false, true] {
-                let mut loops = Formulas::new(&formulas, simd, false);
+            {
+                let mut loops = Formulas::new(&formulas, false);
                 assert_eq!(loops.compiled(), formulas.len(), "{text}");
                 assert_eq!(loops.groups.len(), 1, "{text}: one code, one group");
                 let g = &mut loops.groups[0];
@@ -988,7 +952,7 @@ mod tests {
                         want.iter().map(|&v| bits(v)).collect(),
                         got.iter().map(|&v| bits(v)).collect(),
                     );
-                    assert_eq!(got, want, "{text} at {r:?}, simd {simd}");
+                    assert_eq!(got, want, "{text} at {r:?}");
                 }
                 // Slots as `run::linearise` of the interpreter gives them.
                 let mut memory = vec![0.0; formulas.len() * (k + 1)];
@@ -1037,16 +1001,16 @@ mod tests {
                 j: 0,
             })
             .collect();
-        let loops = Formulas::new(&formulas, true, false);
+        let loops = Formulas::new(&formulas, false);
         assert_eq!(loops.reason, Some(CURVE));
         assert_eq!(loops.interpreted, vec![0, 1, 2]);
         assert_eq!(loops.compiled(), 1);
         let reasons: Vec<_> = [1, 2]
             .iter()
-            .map(|&k| Formulas::new(&formulas[k..k + 1], true, false).reason)
+            .map(|&k| Formulas::new(&formulas[k..k + 1], false).reason)
             .collect();
         assert_eq!(reasons, vec![Some(WIDE), Some(CLOSURE)]);
-        let asked = Formulas::new(&formulas[3..], true, true);
+        let asked = Formulas::new(&formulas[3..], true);
         assert_eq!((asked.reason, asked.compiled()), (Some(ASKED), 0));
     }
 }

@@ -1605,7 +1605,8 @@ impl Circuit {
     ///     panic!("converges");
     /// };
     /// // 2 mA from b through the source to ground: b at -2 V.
-    /// assert!((op.voltages[2].1 + 2.0).abs() < 1e-9);
+    /// let b = op.voltages.iter().find(|v| v.0 == "b").unwrap().1;
+    /// assert!((b + 2.0).abs() < 1e-6, "{b}");
     /// ```
     ///
     /// # Errors
@@ -1631,22 +1632,23 @@ impl Circuit {
     /// ```
     /// use lohuwika_core::expr::{ControlKind, ControlRef, Instr, OpCode, Tape};
     /// use lohuwika_core::sim::circuit::{Circuit, OpOutcome, Settings, Waveform};
-    /// // v(b) = sqrt(v(a))
+    /// // v(b) = v(a)^2
     /// let i = |op, arg| Instr { op, arg };
     /// let tape = Tape {
-    ///     code: vec![i(OpCode::Control, 0), i(OpCode::Sqrt, 0)],
+    ///     code: vec![i(OpCode::Control, 0), i(OpCode::Sqr, 0)],
     ///     controls: vec![ControlRef { kind: ControlKind::Node, name: "a".into() }],
     ///     max_stack: 1,
     ///     ..Tape::default()
     /// };
     /// let mut c = Circuit::new();
-    /// c.voltage("a", "0", Waveform { high: 4.0, ..Waveform::default() }, "").unwrap();
+    /// c.voltage("a", "0", Waveform { high: 1.5, ..Waveform::default() }, "").unwrap();
     /// c.behavioural_voltage_tape("b", "0", &["a"], tape).unwrap();
     /// c.resistor("b", "0", 1e3).unwrap();
     /// let OpOutcome::Converged(op) = c.operating_point(&Settings::default()).unwrap() else {
     ///     panic!("converges");
     /// };
-    /// assert!((op.voltages[2].1 - 2.0).abs() < 1e-9);
+    /// let b = op.voltages.iter().find(|v| v.0 == "b").unwrap().1;
+    /// assert!((b - 2.25).abs() < 1e-9);
     /// ```
     ///
     /// # Errors

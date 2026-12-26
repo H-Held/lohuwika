@@ -14,7 +14,7 @@
 //! [`super::transient`] ([`Stop::Unsupported`]). Nothing is left out or simplified.
 //!
 //! Environment, for tests and measurements: `LOHUWIKA_CODE=table` runs the programs as
-//! tables, `LOHUWIKA_SIMD=base` the device and formula loops without AVX2,
+//! tables, `LOHUWIKA_SIMD=base` the device loops without AVX2,
 //! `LOHUWIKA_FORMULAS=interpreter` every formula through the interpreter ([`formula`]). None
 //! of them changes a bit.
 
@@ -792,11 +792,7 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
         switches,
         drivers,
         sources,
-        loops: formula::Formulas::new(
-            &formulas,
-            !env("LOHUWIKA_SIMD", "base"),
-            env("LOHUWIKA_FORMULAS", "interpreter"),
-        ),
+        loops: formula::Formulas::new(&formulas, env("LOHUWIKA_FORMULAS", "interpreter")),
         formulas,
         devices,
         charges: nq,

@@ -1,0 +1,427 @@
+* 36-channel Sallen-Key spectrum bank, 0.5 V soft-clipping opamps, envelope detectors
+* Copy of suite50 filt_l3_sk_spectrum36 with a shorter .tran (LoHuWiKa#192).
+* 36 Sallen-Key band-pass channels (300 Hz to 8 kHz, Q 5) built on behavioural opamps that clip at 0.5 V (tanh).
+* A 300 Hz to 9.3 kHz chirp (B source) drives the bus; a diode peak detector reads every channel.
+* generic opamp: gain 1e5, GBW 1 MHz, Rout 50
+.subckt opamp p n o
+Rd p n 10Meg
+E1 a 0 p n 1e5
+R1 a b 1k
+C1 b 0 15.9u
+E2 c 0 b 0 1
+Ro c o 50
+Rl o 0 1Meg
+.ENDS
+* behavioural opamp: gain 1e4, pole 100 Hz stage, tanh output limit 0.5 V
+.subckt bop p n o
+Rd p n 10Meg
+B1 a 0 V=1e4*(V(p)-V(n))
+R1 a b 1k
+C1 b 0 1.59u
+B2 c 0 V=0.5*tanh(V(b)/0.5)
+Ro c o 50
+Rl o 0 1Meg
+.ENDS
+* generic diode
+.model DD D(IS=1e-14 N=1.05 RS=10 CJO=2p)
+B1 in 0 V=0.8*sin(6.2831853*(300+9000*time/9.5m)*time)
+Rin in bus0 1k
+Xb bus0 bus bus opamp
+Rs01 bus s0x 53051.6
+Cs01 s0x s0y 1e-08
+Rs02 s0y 0 53051.6
+Cs02 s0x 0 1e-08
+Rs03 s0x o0 106103
+Xs0 s0y s0n o0 bop
+Rs0a s0n 0 10k
+Rs0b o0 s0n 18000
+Dd0 o0 e0 DD
+Re0 e0 0 100k
+Ce0 e0 0 22n
+Rs11 bus s1x 48228.8
+Cs11 s1x s1y 1e-08
+Rs12 s1y 0 48228.8
+Cs12 s1x 0 1e-08
+Rs13 s1x o1 96457.5
+Xs1 s1y s1n o1 bop
+Rs1a s1n 0 10k
+Rs1b o1 s1n 18000
+Dd1 o1 e1 DD
+Re1 e1 0 100k
+Ce1 e1 0 22n
+Rs21 bus s2x 43844.3
+Cs21 s2x s2y 1e-08
+Rs22 s2y 0 43844.3
+Cs22 s2x 0 1e-08
+Rs23 s2x o2 87688.7
+Xs2 s2y s2n o2 bop
+Rs2a s2n 0 10k
+Rs2b o2 s2n 18000
+Dd2 o2 e2 DD
+Re2 e2 0 100k
+Ce2 e2 0 22n
+Rs31 bus s3x 39858.5
+Cs31 s3x s3y 1e-08
+Rs32 s3y 0 39858.5
+Cs32 s3x 0 1e-08
+Rs33 s3x o3 79717
+Xs3 s3y s3n o3 bop
+Rs3a s3n 0 10k
+Rs3b o3 s3n 18000
+Dd3 o3 e3 DD
+Re3 e3 0 100k
+Ce3 e3 0 22n
+Rs41 bus s4x 36235
+Cs41 s4x s4y 1e-08
+Rs42 s4y 0 36235
+Cs42 s4x 0 1e-08
+Rs43 s4x o4 72470
+Xs4 s4y s4n o4 bop
+Rs4a s4n 0 10k
+Rs4b o4 s4n 18000
+Dd4 o4 e4 DD
+Re4 e4 0 100k
+Ce4 e4 0 22n
+Rs51 bus s5x 32940.9
+Cs51 s5x s5y 1e-08
+Rs52 s5y 0 32940.9
+Cs52 s5x 0 1e-08
+Rs53 s5x o5 65881.8
+Xs5 s5y s5n o5 bop
+Rs5a s5n 0 10k
+Rs5b o5 s5n 18000
+Dd5 o5 e5 DD
+Re5 e5 0 100k
+Ce5 e5 0 22n
+Rs61 bus s6x 29946.3
+Cs61 s6x s6y 1e-08
+Rs62 s6y 0 29946.3
+Cs62 s6x 0 1e-08
+Rs63 s6x o6 59892.5
+Xs6 s6y s6n o6 bop
+Rs6a s6n 0 10k
+Rs6b o6 s6n 18000
+Dd6 o6 e6 DD
+Re6 e6 0 100k
+Ce6 e6 0 22n
+Rs71 bus s7x 27223.9
+Cs71 s7x s7y 1e-08
+Rs72 s7y 0 27223.9
+Cs72 s7x 0 1e-08
+Rs73 s7x o7 54447.8
+Xs7 s7y s7n o7 bop
+Rs7a s7n 0 10k
+Rs7b o7 s7n 18000
+Dd7 o7 e7 DD
+Re7 e7 0 100k
+Ce7 e7 0 22n
+Rs81 bus s8x 24749
+Cs81 s8x s8y 1e-08
+Rs82 s8y 0 24749
+Cs82 s8x 0 1e-08
+Rs83 s8x o8 49498
+Xs8 s8y s8n o8 bop
+Rs8a s8n 0 10k
+Rs8b o8 s8n 18000
+Dd8 o8 e8 DD
+Re8 e8 0 100k
+Ce8 e8 0 22n
+Rs91 bus s9x 22499.1
+Cs91 s9x s9y 1e-08
+Rs92 s9y 0 22499.1
+Cs92 s9x 0 1e-08
+Rs93 s9x o9 44998.2
+Xs9 s9y s9n o9 bop
+Rs9a s9n 0 10k
+Rs9b o9 s9n 18000
+Dd9 o9 e9 DD
+Re9 e9 0 100k
+Ce9 e9 0 22n
+Rs101 bus s10x 20453.7
+Cs101 s10x s10y 1e-08
+Rs102 s10y 0 20453.7
+Cs102 s10x 0 1e-08
+Rs103 s10x o10 40907.4
+Xs10 s10y s10n o10 bop
+Rs10a s10n 0 10k
+Rs10b o10 s10n 18000
+Dd10 o10 e10 DD
+Re10 e10 0 100k
+Ce10 e10 0 22n
+Rs111 bus s11x 18594.3
+Cs111 s11x s11y 1e-08
+Rs112 s11y 0 18594.3
+Cs112 s11x 0 1e-08
+Rs113 s11x o11 37188.6
+Xs11 s11y s11n o11 bop
+Rs11a s11n 0 10k
+Rs11b o11 s11n 18000
+Dd11 o11 e11 DD
+Re11 e11 0 100k
+Ce11 e11 0 22n
+Rs121 bus s12x 16903.9
+Cs121 s12x s12y 1e-08
+Rs122 s12y 0 16903.9
+Cs122 s12x 0 1e-08
+Rs123 s12x o12 33807.8
+Xs12 s12y s12n o12 bop
+Rs12a s12n 0 10k
+Rs12b o12 s12n 18000
+Dd12 o12 e12 DD
+Re12 e12 0 100k
+Ce12 e12 0 22n
+Rs131 bus s13x 15367.2
+Cs131 s13x s13y 1e-08
+Rs132 s13y 0 15367.2
+Cs132 s13x 0 1e-08
+Rs133 s13x o13 30734.3
+Xs13 s13y s13n o13 bop
+Rs13a s13n 0 10k
+Rs13b o13 s13n 18000
+Dd13 o13 e13 DD
+Re13 e13 0 100k
+Ce13 e13 0 22n
+Rs141 bus s14x 13970.2
+Cs141 s14x s14y 1e-08
+Rs142 s14y 0 13970.2
+Cs142 s14x 0 1e-08
+Rs143 s14x o14 27940.3
+Xs14 s14y s14n o14 bop
+Rs14a s14n 0 10k
+Rs14b o14 s14n 18000
+Dd14 o14 e14 DD
+Re14 e14 0 100k
+Ce14 e14 0 22n
+Rs151 bus s15x 12700.1
+Cs151 s15x s15y 1e-08
+Rs152 s15y 0 12700.1
+Cs152 s15x 0 1e-08
+Rs153 s15x o15 25400.3
+Xs15 s15y s15n o15 bop
+Rs15a s15n 0 10k
+Rs15b o15 s15n 18000
+Dd15 o15 e15 DD
+Re15 e15 0 100k
+Ce15 e15 0 22n
+Rs161 bus s16x 11545.6
+Cs161 s16x s16y 1e-08
+Rs162 s16y 0 11545.6
+Cs162 s16x 0 1e-08
+Rs163 s16x o16 23091.2
+Xs16 s16y s16n o16 bop
+Rs16a s16n 0 10k
+Rs16b o16 s16n 18000
+Dd16 o16 e16 DD
+Re16 e16 0 100k
+Ce16 e16 0 22n
+Rs171 bus s17x 10496
+Cs171 s17x s17y 1e-08
+Rs172 s17y 0 10496
+Cs172 s17x 0 1e-08
+Rs173 s17x o17 20992
+Xs17 s17y s17n o17 bop
+Rs17a s17n 0 10k
+Rs17b o17 s17n 18000
+Dd17 o17 e17 DD
+Re17 e17 0 100k
+Ce17 e17 0 22n
+Rs181 bus s18x 9541.81
+Cs181 s18x s18y 1e-08
+Rs182 s18y 0 9541.81
+Cs182 s18x 0 1e-08
+Rs183 s18x o18 19083.6
+Xs18 s18y s18n o18 bop
+Rs18a s18n 0 10k
+Rs18b o18 s18n 18000
+Dd18 o18 e18 DD
+Re18 e18 0 100k
+Ce18 e18 0 22n
+Rs191 bus s19x 8674.37
+Cs191 s19x s19y 1e-08
+Rs192 s19y 0 8674.37
+Cs192 s19x 0 1e-08
+Rs193 s19x o19 17348.7
+Xs19 s19y s19n o19 bop
+Rs19a s19n 0 10k
+Rs19b o19 s19n 18000
+Dd19 o19 e19 DD
+Re19 e19 0 100k
+Ce19 e19 0 22n
+Rs201 bus s20x 7885.79
+Cs201 s20x s20y 1e-08
+Rs202 s20y 0 7885.79
+Cs202 s20x 0 1e-08
+Rs203 s20x o20 15771.6
+Xs20 s20y s20n o20 bop
+Rs20a s20n 0 10k
+Rs20b o20 s20n 18000
+Dd20 o20 e20 DD
+Re20 e20 0 100k
+Ce20 e20 0 22n
+Rs211 bus s21x 7168.9
+Cs211 s21x s21y 1e-08
+Rs212 s21y 0 7168.9
+Cs212 s21x 0 1e-08
+Rs213 s21x o21 14337.8
+Xs21 s21y s21n o21 bop
+Rs21a s21n 0 10k
+Rs21b o21 s21n 18000
+Dd21 o21 e21 DD
+Re21 e21 0 100k
+Ce21 e21 0 22n
+Rs221 bus s22x 6517.18
+Cs221 s22x s22y 1e-08
+Rs222 s22y 0 6517.18
+Cs222 s22x 0 1e-08
+Rs223 s22x o22 13034.4
+Xs22 s22y s22n o22 bop
+Rs22a s22n 0 10k
+Rs22b o22 s22n 18000
+Dd22 o22 e22 DD
+Re22 e22 0 100k
+Ce22 e22 0 22n
+Rs231 bus s23x 5924.71
+Cs231 s23x s23y 1e-08
+Rs232 s23y 0 5924.71
+Cs232 s23x 0 1e-08
+Rs233 s23x o23 11849.4
+Xs23 s23y s23n o23 bop
+Rs23a s23n 0 10k
+Rs23b o23 s23n 18000
+Dd23 o23 e23 DD
+Re23 e23 0 100k
+Ce23 e23 0 22n
+Rs241 bus s24x 5386.1
+Cs241 s24x s24y 1e-08
+Rs242 s24y 0 5386.1
+Cs242 s24x 0 1e-08
+Rs243 s24x o24 10772.2
+Xs24 s24y s24n o24 bop
+Rs24a s24n 0 10k
+Rs24b o24 s24n 18000
+Dd24 o24 e24 DD
+Re24 e24 0 100k
+Ce24 e24 0 22n
+Rs251 bus s25x 4896.45
+Cs251 s25x s25y 1e-08
+Rs252 s25y 0 4896.45
+Cs252 s25x 0 1e-08
+Rs253 s25x o25 9792.91
+Xs25 s25y s25n o25 bop
+Rs25a s25n 0 10k
+Rs25b o25 s25n 18000
+Dd25 o25 e25 DD
+Re25 e25 0 100k
+Ce25 e25 0 22n
+Rs261 bus s26x 4451.32
+Cs261 s26x s26y 1e-08
+Rs262 s26y 0 4451.32
+Cs262 s26x 0 1e-08
+Rs263 s26x o26 8902.65
+Xs26 s26y s26n o26 bop
+Rs26a s26n 0 10k
+Rs26b o26 s26n 18000
+Dd26 o26 e26 DD
+Re26 e26 0 100k
+Ce26 e26 0 22n
+Rs271 bus s27x 4046.66
+Cs271 s27x s27y 1e-08
+Rs272 s27y 0 4046.66
+Cs272 s27x 0 1e-08
+Rs273 s27x o27 8093.31
+Xs27 s27y s27n o27 bop
+Rs27a s27n 0 10k
+Rs27b o27 s27n 18000
+Dd27 o27 e27 DD
+Re27 e27 0 100k
+Ce27 e27 0 22n
+Rs281 bus s28x 3678.78
+Cs281 s28x s28y 1e-08
+Rs282 s28y 0 3678.78
+Cs282 s28x 0 1e-08
+Rs283 s28x o28 7357.56
+Xs28 s28y s28n o28 bop
+Rs28a s28n 0 10k
+Rs28b o28 s28n 18000
+Dd28 o28 e28 DD
+Re28 e28 0 100k
+Ce28 e28 0 22n
+Rs291 bus s29x 3344.34
+Cs291 s29x s29y 1e-08
+Rs292 s29y 0 3344.34
+Cs292 s29x 0 1e-08
+Rs293 s29x o29 6688.69
+Xs29 s29y s29n o29 bop
+Rs29a s29n 0 10k
+Rs29b o29 s29n 18000
+Dd29 o29 e29 DD
+Re29 e29 0 100k
+Ce29 e29 0 22n
+Rs301 bus s30x 3040.31
+Cs301 s30x s30y 1e-08
+Rs302 s30y 0 3040.31
+Cs302 s30x 0 1e-08
+Rs303 s30x o30 6080.63
+Xs30 s30y s30n o30 bop
+Rs30a s30n 0 10k
+Rs30b o30 s30n 18000
+Dd30 o30 e30 DD
+Re30 e30 0 100k
+Ce30 e30 0 22n
+Rs311 bus s31x 2763.92
+Cs311 s31x s31y 1e-08
+Rs312 s31y 0 2763.92
+Cs312 s31x 0 1e-08
+Rs313 s31x o31 5527.84
+Xs31 s31y s31n o31 bop
+Rs31a s31n 0 10k
+Rs31b o31 s31n 18000
+Dd31 o31 e31 DD
+Re31 e31 0 100k
+Ce31 e31 0 22n
+Rs321 bus s32x 2512.66
+Cs321 s32x s32y 1e-08
+Rs322 s32y 0 2512.66
+Cs322 s32x 0 1e-08
+Rs323 s32x o32 5025.31
+Xs32 s32y s32n o32 bop
+Rs32a s32n 0 10k
+Rs32b o32 s32n 18000
+Dd32 o32 e32 DD
+Re32 e32 0 100k
+Ce32 e32 0 22n
+Rs331 bus s33x 2284.23
+Cs331 s33x s33y 1e-08
+Rs332 s33y 0 2284.23
+Cs332 s33x 0 1e-08
+Rs333 s33x o33 4568.46
+Xs33 s33y s33n o33 bop
+Rs33a s33n 0 10k
+Rs33b o33 s33n 18000
+Dd33 o33 e33 DD
+Re33 e33 0 100k
+Ce33 e33 0 22n
+Rs341 bus s34x 2076.57
+Cs341 s34x s34y 1e-08
+Rs342 s34y 0 2076.57
+Cs342 s34x 0 1e-08
+Rs343 s34x o34 4153.15
+Xs34 s34y s34n o34 bop
+Rs34a s34n 0 10k
+Rs34b o34 s34n 18000
+Dd34 o34 e34 DD
+Re34 e34 0 100k
+Ce34 e34 0 22n
+Rs351 bus s35x 1887.8
+Cs351 s35x s35y 1e-08
+Rs352 s35y 0 1887.8
+Cs352 s35x 0 1e-08
+Rs353 s35x o35 3775.59
+Xs35 s35y s35n o35 bop
+Rs35a s35n 0 10k
+Rs35b o35 s35n 18000
+Dd35 o35 e35 DD
+Re35 e35 0 100k
+Ce35 e35 0 22n
+.tran 1u 1m 0 1u
+.end

@@ -21,7 +21,6 @@ use super::{evaluate, Tape};
 /// };
 /// assert_eq!(value(tape)(&[3.0]), 9.0);
 /// ```
-#[must_use]
 pub fn value(tape: Tape) -> Behaviour {
     Box::new(move |v: &[f64]| evaluate(&tape, v))
 }

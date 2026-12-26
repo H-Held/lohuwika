@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Formulas of B sources and library parts run in the loops of the compiled solver, no longer one by one in the
+  interpreter: the same CSV bits, `filt_l3` of suite50 1.37 times faster `solve_s`. A formula with a curve of a part
+  file or more than 8 controls stays in the interpreter; `lohuwika run --timing` names it in the new key
+  `interpreted`. New in the crates: module `lohuwika_core::expr` (tape, `evaluate`, moved from `lohuwika-spice`, which
+  re-exports it), `Tape::check`, `Circuit::behavioural_current_tape`, `Circuit::behavioural_voltage_tape`,
+  `SimResult::interpreted` ([docs/api/timing.md](docs/api/timing.md#formulas), LoHuWiKa#192). (Y)
 - Diode breakdown knee `nbv` in library parts: element `D` takes `nbv` like a netlist `.model d`. `nbv` <= 0 is the
   new error `E0545 diode <model>: nbv must be > 0`, exit 1 ([library/SPEC.md](library/SPEC.md#92-primitive-elements),
   LoHuWiKa#222). (Y)

@@ -1,0 +1,371 @@
+* Ring of 12 monostable timers, each built from tanh comparators, a transistor latch, discharge npn and output inverter
+* Copy of suite50 timer_l1_monostable_ring with a shorter .tran (LoHuWiKa#192).
+* Falling output edge of one stage triggers the next through 470 pF and 10 k; supply shared through 0.5 ohm source resistance and 100 nF bypass. One low pulse on the first trigger pull-up starts it.
+Vin vin 0 PWL(0 0 2u 5)
+Rs vin vcc 0.5
+Cbyp vcc 0 100n
+Vk kn 0 PWL(0 0 2u 5 5u 5 5.02u 0 13u 0 13.02u 5)
+Rt1d1 vcc t1ctl 5k
+Rt1d2 t1ctl t1lo 5k
+Rt1d3 t1lo 0 5k
+Bt1th t1cth 0 V=2.5*(1+tanh(15*(V(t1thr)-V(t1ctl))))
+Bt1tr t1ctr 0 V=2.5*(1+tanh(15*(V(t1lo)-V(t1trg))))
+Rt1ca vcc t1ca 4.7k
+Rt1cb vcc t1cb 4.7k
+Qt1a t1ca t1ba 0 QN
+Qt1b t1cb t1bb 0 QN
+Rt1xa t1ca t1bb 22k
+Rt1xb t1cb t1ba 22k
+Ct1pa vcc t1ba 100p
+Ct1pl t1lo 0 1n
+Rt1ga t1ba 0 47k
+Rt1gb t1bb 0 47k
+Dt1sa t1cth t1sa DS
+Rt1sa t1sa t1ba 10k
+Dt1sb t1ctr t1sb DS
+Rt1sb t1sb t1bb 10k
+Rt1bd t1cb t1bd 10k
+Qt1d t1dis t1bd 0 QN
+Rt1bo t1cb t1bo 10k
+Qt1o t1out t1bo 0 QN
+Rt1lo vcc t1out 2.2k
+Rt1ld t1out 0 100k
+Rt1r1 vcc t1thr 10000
+Rt1r2 t1dis t1thr 22
+Ct1t t1thr 0 1.2e-09
+Rt1tp kn t1trg 10k
+Ct1tc t12out t1trg 470p
+Rt2d1 vcc t2ctl 5k
+Rt2d2 t2ctl t2lo 5k
+Rt2d3 t2lo 0 5k
+Bt2th t2cth 0 V=2.5*(1+tanh(15*(V(t2thr)-V(t2ctl))))
+Bt2tr t2ctr 0 V=2.5*(1+tanh(15*(V(t2lo)-V(t2trg))))
+Rt2ca vcc t2ca 4.7k
+Rt2cb vcc t2cb 4.7k
+Qt2a t2ca t2ba 0 QN
+Qt2b t2cb t2bb 0 QN
+Rt2xa t2ca t2bb 22k
+Rt2xb t2cb t2ba 22k
+Ct2pa vcc t2ba 100p
+Ct2pl t2lo 0 1n
+Rt2ga t2ba 0 47k
+Rt2gb t2bb 0 47k
+Dt2sa t2cth t2sa DS
+Rt2sa t2sa t2ba 10k
+Dt2sb t2ctr t2sb DS
+Rt2sb t2sb t2bb 10k
+Rt2bd t2cb t2bd 10k
+Qt2d t2dis t2bd 0 QN
+Rt2bo t2cb t2bo 10k
+Qt2o t2out t2bo 0 QN
+Rt2lo vcc t2out 2.2k
+Rt2ld t2out 0 100k
+Rt2r1 vcc t2thr 12000
+Rt2r2 t2dis t2thr 22
+Ct2t t2thr 0 8e-10
+Rt2tp vcc t2trg 10k
+Ct2tc t1out t2trg 470p
+Rt3d1 vcc t3ctl 5k
+Rt3d2 t3ctl t3lo 5k
+Rt3d3 t3lo 0 5k
+Bt3th t3cth 0 V=2.5*(1+tanh(15*(V(t3thr)-V(t3ctl))))
+Bt3tr t3ctr 0 V=2.5*(1+tanh(15*(V(t3lo)-V(t3trg))))
+Rt3ca vcc t3ca 4.7k
+Rt3cb vcc t3cb 4.7k
+Qt3a t3ca t3ba 0 QN
+Qt3b t3cb t3bb 0 QN
+Rt3xa t3ca t3bb 22k
+Rt3xb t3cb t3ba 22k
+Ct3pa vcc t3ba 100p
+Ct3pl t3lo 0 1n
+Rt3ga t3ba 0 47k
+Rt3gb t3bb 0 47k
+Dt3sa t3cth t3sa DS
+Rt3sa t3sa t3ba 10k
+Dt3sb t3ctr t3sb DS
+Rt3sb t3sb t3bb 10k
+Rt3bd t3cb t3bd 10k
+Qt3d t3dis t3bd 0 QN
+Rt3bo t3cb t3bo 10k
+Qt3o t3out t3bo 0 QN
+Rt3lo vcc t3out 2.2k
+Rt3ld t3out 0 100k
+Rt3r1 vcc t3thr 15000
+Rt3r2 t3dis t3thr 22
+Ct3t t3thr 0 1e-09
+Rt3tp vcc t3trg 10k
+Ct3tc t2out t3trg 470p
+Rt4d1 vcc t4ctl 5k
+Rt4d2 t4ctl t4lo 5k
+Rt4d3 t4lo 0 5k
+Bt4th t4cth 0 V=2.5*(1+tanh(15*(V(t4thr)-V(t4ctl))))
+Bt4tr t4ctr 0 V=2.5*(1+tanh(15*(V(t4lo)-V(t4trg))))
+Rt4ca vcc t4ca 4.7k
+Rt4cb vcc t4cb 4.7k
+Qt4a t4ca t4ba 0 QN
+Qt4b t4cb t4bb 0 QN
+Rt4xa t4ca t4bb 22k
+Rt4xb t4cb t4ba 22k
+Ct4pa vcc t4ba 100p
+Ct4pl t4lo 0 1n
+Rt4ga t4ba 0 47k
+Rt4gb t4bb 0 47k
+Dt4sa t4cth t4sa DS
+Rt4sa t4sa t4ba 10k
+Dt4sb t4ctr t4sb DS
+Rt4sb t4sb t4bb 10k
+Rt4bd t4cb t4bd 10k
+Qt4d t4dis t4bd 0 QN
+Rt4bo t4cb t4bo 10k
+Qt4o t4out t4bo 0 QN
+Rt4lo vcc t4out 2.2k
+Rt4ld t4out 0 100k
+Rt4r1 vcc t4thr 9100
+Rt4r2 t4dis t4thr 22
+Ct4t t4thr 0 1.2e-09
+Rt4tp vcc t4trg 10k
+Ct4tc t3out t4trg 470p
+Rt5d1 vcc t5ctl 5k
+Rt5d2 t5ctl t5lo 5k
+Rt5d3 t5lo 0 5k
+Bt5th t5cth 0 V=2.5*(1+tanh(15*(V(t5thr)-V(t5ctl))))
+Bt5tr t5ctr 0 V=2.5*(1+tanh(15*(V(t5lo)-V(t5trg))))
+Rt5ca vcc t5ca 4.7k
+Rt5cb vcc t5cb 4.7k
+Qt5a t5ca t5ba 0 QN
+Qt5b t5cb t5bb 0 QN
+Rt5xa t5ca t5bb 22k
+Rt5xb t5cb t5ba 22k
+Ct5pa vcc t5ba 100p
+Ct5pl t5lo 0 1n
+Rt5ga t5ba 0 47k
+Rt5gb t5bb 0 47k
+Dt5sa t5cth t5sa DS
+Rt5sa t5sa t5ba 10k
+Dt5sb t5ctr t5sb DS
+Rt5sb t5sb t5bb 10k
+Rt5bd t5cb t5bd 10k
+Qt5d t5dis t5bd 0 QN
+Rt5bo t5cb t5bo 10k
+Qt5o t5out t5bo 0 QN
+Rt5lo vcc t5out 2.2k
+Rt5ld t5out 0 100k
+Rt5r1 vcc t5thr 11000
+Rt5r2 t5dis t5thr 22
+Ct5t t5thr 0 8e-10
+Rt5tp vcc t5trg 10k
+Ct5tc t4out t5trg 470p
+Rt6d1 vcc t6ctl 5k
+Rt6d2 t6ctl t6lo 5k
+Rt6d3 t6lo 0 5k
+Bt6th t6cth 0 V=2.5*(1+tanh(15*(V(t6thr)-V(t6ctl))))
+Bt6tr t6ctr 0 V=2.5*(1+tanh(15*(V(t6lo)-V(t6trg))))
+Rt6ca vcc t6ca 4.7k
+Rt6cb vcc t6cb 4.7k
+Qt6a t6ca t6ba 0 QN
+Qt6b t6cb t6bb 0 QN
+Rt6xa t6ca t6bb 22k
+Rt6xb t6cb t6ba 22k
+Ct6pa vcc t6ba 100p
+Ct6pl t6lo 0 1n
+Rt6ga t6ba 0 47k
+Rt6gb t6bb 0 47k
+Dt6sa t6cth t6sa DS
+Rt6sa t6sa t6ba 10k
+Dt6sb t6ctr t6sb DS
+Rt6sb t6sb t6bb 10k
+Rt6bd t6cb t6bd 10k
+Qt6d t6dis t6bd 0 QN
+Rt6bo t6cb t6bo 10k
+Qt6o t6out t6bo 0 QN
+Rt6lo vcc t6out 2.2k
+Rt6ld t6out 0 100k
+Rt6r1 vcc t6thr 13000
+Rt6r2 t6dis t6thr 22
+Ct6t t6thr 0 1e-09
+Rt6tp vcc t6trg 10k
+Ct6tc t5out t6trg 470p
+Rt7d1 vcc t7ctl 5k
+Rt7d2 t7ctl t7lo 5k
+Rt7d3 t7lo 0 5k
+Bt7th t7cth 0 V=2.5*(1+tanh(15*(V(t7thr)-V(t7ctl))))
+Bt7tr t7ctr 0 V=2.5*(1+tanh(15*(V(t7lo)-V(t7trg))))
+Rt7ca vcc t7ca 4.7k
+Rt7cb vcc t7cb 4.7k
+Qt7a t7ca t7ba 0 QN
+Qt7b t7cb t7bb 0 QN
+Rt7xa t7ca t7bb 22k
+Rt7xb t7cb t7ba 22k
+Ct7pa vcc t7ba 100p
+Ct7pl t7lo 0 1n
+Rt7ga t7ba 0 47k
+Rt7gb t7bb 0 47k
+Dt7sa t7cth t7sa DS
+Rt7sa t7sa t7ba 10k
+Dt7sb t7ctr t7sb DS
+Rt7sb t7sb t7bb 10k
+Rt7bd t7cb t7bd 10k
+Qt7d t7dis t7bd 0 QN
+Rt7bo t7cb t7bo 10k
+Qt7o t7out t7bo 0 QN
+Rt7lo vcc t7out 2.2k
+Rt7ld t7out 0 100k
+Rt7r1 vcc t7thr 8200
+Rt7r2 t7dis t7thr 22
+Ct7t t7thr 0 1.2e-09
+Rt7tp vcc t7trg 10k
+Ct7tc t6out t7trg 470p
+Rt8d1 vcc t8ctl 5k
+Rt8d2 t8ctl t8lo 5k
+Rt8d3 t8lo 0 5k
+Bt8th t8cth 0 V=2.5*(1+tanh(15*(V(t8thr)-V(t8ctl))))
+Bt8tr t8ctr 0 V=2.5*(1+tanh(15*(V(t8lo)-V(t8trg))))
+Rt8ca vcc t8ca 4.7k
+Rt8cb vcc t8cb 4.7k
+Qt8a t8ca t8ba 0 QN
+Qt8b t8cb t8bb 0 QN
+Rt8xa t8ca t8bb 22k
+Rt8xb t8cb t8ba 22k
+Ct8pa vcc t8ba 100p
+Ct8pl t8lo 0 1n
+Rt8ga t8ba 0 47k
+Rt8gb t8bb 0 47k
+Dt8sa t8cth t8sa DS
+Rt8sa t8sa t8ba 10k
+Dt8sb t8ctr t8sb DS
+Rt8sb t8sb t8bb 10k
+Rt8bd t8cb t8bd 10k
+Qt8d t8dis t8bd 0 QN
+Rt8bo t8cb t8bo 10k
+Qt8o t8out t8bo 0 QN
+Rt8lo vcc t8out 2.2k
+Rt8ld t8out 0 100k
+Rt8r1 vcc t8thr 10000
+Rt8r2 t8dis t8thr 22
+Ct8t t8thr 0 8e-10
+Rt8tp vcc t8trg 10k
+Ct8tc t7out t8trg 470p
+Rt9d1 vcc t9ctl 5k
+Rt9d2 t9ctl t9lo 5k
+Rt9d3 t9lo 0 5k
+Bt9th t9cth 0 V=2.5*(1+tanh(15*(V(t9thr)-V(t9ctl))))
+Bt9tr t9ctr 0 V=2.5*(1+tanh(15*(V(t9lo)-V(t9trg))))
+Rt9ca vcc t9ca 4.7k
+Rt9cb vcc t9cb 4.7k
+Qt9a t9ca t9ba 0 QN
+Qt9b t9cb t9bb 0 QN
+Rt9xa t9ca t9bb 22k
+Rt9xb t9cb t9ba 22k
+Ct9pa vcc t9ba 100p
+Ct9pl t9lo 0 1n
+Rt9ga t9ba 0 47k
+Rt9gb t9bb 0 47k
+Dt9sa t9cth t9sa DS
+Rt9sa t9sa t9ba 10k
+Dt9sb t9ctr t9sb DS
+Rt9sb t9sb t9bb 10k
+Rt9bd t9cb t9bd 10k
+Qt9d t9dis t9bd 0 QN
+Rt9bo t9cb t9bo 10k
+Qt9o t9out t9bo 0 QN
+Rt9lo vcc t9out 2.2k
+Rt9ld t9out 0 100k
+Rt9r1 vcc t9thr 12000
+Rt9r2 t9dis t9thr 22
+Ct9t t9thr 0 1e-09
+Rt9tp vcc t9trg 10k
+Ct9tc t8out t9trg 470p
+Rt10d1 vcc t10ctl 5k
+Rt10d2 t10ctl t10lo 5k
+Rt10d3 t10lo 0 5k
+Bt10th t10cth 0 V=2.5*(1+tanh(15*(V(t10thr)-V(t10ctl))))
+Bt10tr t10ctr 0 V=2.5*(1+tanh(15*(V(t10lo)-V(t10trg))))
+Rt10ca vcc t10ca 4.7k
+Rt10cb vcc t10cb 4.7k
+Qt10a t10ca t10ba 0 QN
+Qt10b t10cb t10bb 0 QN
+Rt10xa t10ca t10bb 22k
+Rt10xb t10cb t10ba 22k
+Ct10pa vcc t10ba 100p
+Ct10pl t10lo 0 1n
+Rt10ga t10ba 0 47k
+Rt10gb t10bb 0 47k
+Dt10sa t10cth t10sa DS
+Rt10sa t10sa t10ba 10k
+Dt10sb t10ctr t10sb DS
+Rt10sb t10sb t10bb 10k
+Rt10bd t10cb t10bd 10k
+Qt10d t10dis t10bd 0 QN
+Rt10bo t10cb t10bo 10k
+Qt10o t10out t10bo 0 QN
+Rt10lo vcc t10out 2.2k
+Rt10ld t10out 0 100k
+Rt10r1 vcc t10thr 15000
+Rt10r2 t10dis t10thr 22
+Ct10t t10thr 0 1.2e-09
+Rt10tp vcc t10trg 10k
+Ct10tc t9out t10trg 470p
+Rt11d1 vcc t11ctl 5k
+Rt11d2 t11ctl t11lo 5k
+Rt11d3 t11lo 0 5k
+Bt11th t11cth 0 V=2.5*(1+tanh(15*(V(t11thr)-V(t11ctl))))
+Bt11tr t11ctr 0 V=2.5*(1+tanh(15*(V(t11lo)-V(t11trg))))
+Rt11ca vcc t11ca 4.7k
+Rt11cb vcc t11cb 4.7k
+Qt11a t11ca t11ba 0 QN
+Qt11b t11cb t11bb 0 QN
+Rt11xa t11ca t11bb 22k
+Rt11xb t11cb t11ba 22k
+Ct11pa vcc t11ba 100p
+Ct11pl t11lo 0 1n
+Rt11ga t11ba 0 47k
+Rt11gb t11bb 0 47k
+Dt11sa t11cth t11sa DS
+Rt11sa t11sa t11ba 10k
+Dt11sb t11ctr t11sb DS
+Rt11sb t11sb t11bb 10k
+Rt11bd t11cb t11bd 10k
+Qt11d t11dis t11bd 0 QN
+Rt11bo t11cb t11bo 10k
+Qt11o t11out t11bo 0 QN
+Rt11lo vcc t11out 2.2k
+Rt11ld t11out 0 100k
+Rt11r1 vcc t11thr 9100
+Rt11r2 t11dis t11thr 22
+Ct11t t11thr 0 8e-10
+Rt11tp vcc t11trg 10k
+Ct11tc t10out t11trg 470p
+Rt12d1 vcc t12ctl 5k
+Rt12d2 t12ctl t12lo 5k
+Rt12d3 t12lo 0 5k
+Bt12th t12cth 0 V=2.5*(1+tanh(15*(V(t12thr)-V(t12ctl))))
+Bt12tr t12ctr 0 V=2.5*(1+tanh(15*(V(t12lo)-V(t12trg))))
+Rt12ca vcc t12ca 4.7k
+Rt12cb vcc t12cb 4.7k
+Qt12a t12ca t12ba 0 QN
+Qt12b t12cb t12bb 0 QN
+Rt12xa t12ca t12bb 22k
+Rt12xb t12cb t12ba 22k
+Ct12pa vcc t12ba 100p
+Ct12pl t12lo 0 1n
+Rt12ga t12ba 0 47k
+Rt12gb t12bb 0 47k
+Dt12sa t12cth t12sa DS
+Rt12sa t12sa t12ba 10k
+Dt12sb t12ctr t12sb DS
+Rt12sb t12sb t12bb 10k
+Rt12bd t12cb t12bd 10k
+Qt12d t12dis t12bd 0 QN
+Rt12bo t12cb t12bo 10k
+Qt12o t12out t12bo 0 QN
+Rt12lo vcc t12out 2.2k
+Rt12ld t12out 0 100k
+Rt12r1 vcc t12thr 11000
+Rt12r2 t12dis t12thr 22
+Ct12t t12thr 0 1e-09
+Rt12tp vcc t12trg 10k
+Ct12tc t11out t12trg 470p
+.tran 40n 60u 0 40n
+.model QN NPN(IS=1e-14 BF=150 BR=2 CJE=2p CJC=1p TF=0.3n TR=10n)
+.model DS D(IS=1e-14 CJO=1p TT=1n)
+.end
