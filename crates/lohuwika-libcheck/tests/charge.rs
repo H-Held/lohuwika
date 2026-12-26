@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#216 C2: a charge element without `q` is E0501, the file stays as it was. The part
-//! with `q` is valid, and `ddt()` outside of a branch expression is E0082.
+//! with `q` is valid, and `ddt()` outside of a branch expression is E0082. The fixtures in
+//! `fixtures/charge` are not below `library/tests`: the old C++ program of the differential test
+//! does not know them (TC-216-2).
 
 mod common;
 
 use std::path::Path;
 use std::process::Command;
 
-use common::{describe, scratch_dir};
+use common::{check_expected, describe, run, scratch_dir};
 
 const PARTS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -88,6 +90,32 @@ fn explain_e0501() {
     assert_eq!(out.status.code(), Some(0), "{}", describe(&out));
     assert!(
         text.starts_with("# E0501: charge element without q\n"),
+        "{text}"
+    );
+}
+
+/// Fixtures, as `lohuwika-libcheck` sees them from the library folder.
+const FIXTURES: &str = "../crates/lohuwika-libcheck/tests/fixtures/charge";
+
+#[test]
+fn every_fixture_gives_its_message() {
+    for name in ["E0501_charge_without_q", "E0082_ddt_outside_branch"] {
+        let toml = format!("{FIXTURES}/{name}.toml");
+        let before = std::fs::read(common::library_dir().join(&toml)).expect("fixture");
+        check_expected(&format!("{FIXTURES}/{name}.expected"), &["check", &toml]);
+        let after = std::fs::read(common::library_dir().join(&toml)).expect("fixture");
+        assert_eq!(before, after, "{name} changed");
+    }
+}
+
+#[test]
+fn valid_fixture_has_no_message() {
+    let toml = format!("{FIXTURES}/valid_charge_and_ddt.toml");
+    let out = run(&["check", "--deny-warnings", &toml]);
+    let text = describe(&out);
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("checked 1 file: 0 errors, 0 warnings"),
         "{text}"
     );
 }

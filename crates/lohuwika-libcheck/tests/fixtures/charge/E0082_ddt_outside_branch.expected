@@ -1,4 +1,4 @@
 code: E0082
 message: `ddt()` in `q` in element `Q1` (`charge`) is not allowed
-file: tests/invalid/E0082_ddt_outside_branch.toml
+file: ../crates/lohuwika-libcheck/tests/fixtures/charge/E0082_ddt_outside_branch.toml
 line: 39
