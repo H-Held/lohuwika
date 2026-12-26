@@ -50,3 +50,6 @@ formulas go into the machine code or the SIMD loops of the compiled solver.
 
 - 2026-12-18, Henry: option A, R4 of 163 as this ticket.
 - R4 number assumed from the 55 % share (163 decision); confirm with Henry.
+- 2026-12-26, dennisclaude1: R4 for `timer_l1` moved to 333 (formulas only about 19 % of its
+  `solve_s`: at most 1.23 times); [decision](../../decisions/open/2026-12-26-192-timer-l1-speed.md)
+  open. `filt_l3` reaches 1.40 times.
