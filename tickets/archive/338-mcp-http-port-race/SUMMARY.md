@@ -41,6 +41,6 @@
 - `lohuwika-mcp` `kicad_cli::tests::timeout_kills_the_whole_group` is flaky: the test writes a script and runs it
   while other test threads fork; a child can hold the write handle, so `exec` gives `ETXTBSY`. Needs a bug ticket.
 - `lohuwika-libcheck --test charge` fails on Windows (4 tests, output text not matched; line endings likely). It
-  ran on Windows only now, because CI stopped at `project_sidecar` before 337. Needs a bug ticket.
+  ran on Windows only now, because CI stopped at `project_sidecar` before 337. Ticket 339.
 - `lohuwika-cli` `tests/examples.rs:83` also releases a free port and hands it to a child in a config: the same
   race is possible there.
