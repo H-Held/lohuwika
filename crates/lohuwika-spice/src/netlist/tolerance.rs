@@ -174,13 +174,13 @@ fn check_part(
         Some(g) if g.text.starts_with(['{', '\'']) => {
             return bad(
                 "E1068",
-                format!("the value of '{name}' is an expression; a toleranced parameter needs a number"),
+                format!(
+                    "the value of '{name}' is an expression; a toleranced parameter needs a number"
+                ),
             );
         }
         Some(g) => g.value.as_ref().ok().copied(),
-        None => library
-            .parameter(card, &p.name)
-            .and_then(|q| q.value),
+        None => library.parameter(card, &p.name).and_then(|q| q.value),
     };
     let Some(nominal) = nominal.filter(|v| v.is_finite()) else {
         return bad(
@@ -226,75 +226,95 @@ pub fn tolerances_with_parts(
     flat: &FlatNetlist,
     library: Option<&PartLibrary>,
 ) -> Result<Toleranced, StepError> {
+    let (t, errors) = read(flat, library);
+    errors.into_iter().next().map_or(Ok(t), Err)
+}
+
+/// Every error of the `.tol` lines of `flat`, in line order, for `lohuwika check-project`; see
+/// [`tolerances_with_parts`].
+#[must_use]
+pub fn tolerance_errors(flat: &FlatNetlist, library: Option<&PartLibrary>) -> Vec<StepError> {
+    read(flat, library).1
+}
+
+/// The toleranced elements and parameters of `flat`, and the errors of its `.tol` lines.
+fn read(flat: &FlatNetlist, library: Option<&PartLibrary>) -> (Toleranced, Vec<StepError>) {
     // (target, tolerance); target a letter or a flattened name.
     let mut given: Vec<(String, Tolerance)> = Vec::new();
     // (target, checked parameter, tolerance).
     let mut parts: Vec<(String, Checked, Tolerance)> = Vec::new();
+    let mut errors = Vec::new();
     for d in flat.directives.iter().filter(|d| d.name == ".tol") {
-        let syntax = || {
-            error(
-                "E1063",
-                d,
-                ".tol: expected <element|type> <percent> [dist=uniform|gauss]".to_owned(),
-            )
-        };
-        // From the text: the tokens split `dist=gauss` at `=`.
-        let mut text = d.text.clone();
-        while text.contains(" =") || text.contains("= ") {
-            text = text.replace(" =", "=").replace("= ", "=");
-        }
-        let t: Vec<&str> = text.split_whitespace().collect();
-        if t.len() < 3 || t.len() > 4 {
-            return Err(syntax());
-        }
-        let target = t[1].to_owned();
-        let percent = parse_spice_number(t[2]).ok_or_else(syntax)?;
-        if !(0.0..100.0).contains(&percent) {
-            return Err(error(
-                "E1063",
-                d,
-                format!(".tol {target}: percent must be 0 or more and below 100"),
-            ));
-        }
-        let gauss = match t.get(3).copied() {
-            None | Some("dist=uniform") => false,
-            Some("dist=gauss") => true,
-            Some(_) => return Err(syntax()),
-        };
-        let tolerance = Tolerance {
-            relative: percent / 100.0,
-            gauss,
-        };
-        if let Some(split) = part_target(&target) {
-            let Some(c) = check_part(flat, library, d, split, tolerance.relative)? else {
-                continue;
+        let mut line = || -> Result<(), StepError> {
+            let syntax = || {
+                error(
+                    "E1063",
+                    d,
+                    ".tol: expected <element|type> <percent> [dist=uniform|gauss]".to_owned(),
+                )
             };
-            let same = |(_, o, _): &&(String, Checked, Tolerance)| {
-                o.target.part == c.target.part && o.target.param == c.target.param
+            // From the text: the tokens split `dist=gauss` at `=`.
+            let mut text = d.text.clone();
+            while text.contains(" =") || text.contains("= ") {
+                text = text.replace(" =", "=").replace("= ", "=");
+            }
+            let t: Vec<&str> = text.split_whitespace().collect();
+            if t.len() < 3 || t.len() > 4 {
+                return Err(syntax());
+            }
+            let target = t[1].to_owned();
+            let percent = parse_spice_number(t[2]).ok_or_else(syntax)?;
+            if !(0.0..100.0).contains(&percent) {
+                return Err(error(
+                    "E1063",
+                    d,
+                    format!(".tol {target}: percent must be 0 or more and below 100"),
+                ));
+            }
+            let gauss = match t.get(3).copied() {
+                None | Some("dist=uniform") => false,
+                Some("dist=gauss") => true,
+                Some(_) => return Err(syntax()),
             };
-            if parts.iter().any(|p| same(&p)) {
+            let tolerance = Tolerance {
+                relative: percent / 100.0,
+                gauss,
+            };
+            if let Some(split) = part_target(&target) {
+                let Some(c) = check_part(flat, library, d, split, tolerance.relative)? else {
+                    return Ok(());
+                };
+                let same = |(_, o, _): &&(String, Checked, Tolerance)| {
+                    o.target.part == c.target.part && o.target.param == c.target.param
+                };
+                if parts.iter().any(|p| same(&p)) {
+                    return Err(error("E1063", d, format!(".tol: '{target}' given twice")));
+                }
+                parts.push((target, c, tolerance));
+                return Ok(());
+            }
+            let is_type = matches!(target.as_str(), "r" | "c" | "l");
+            if !is_type
+                && !flat
+                    .elements
+                    .iter()
+                    .any(|e| e.name == target && matches!(e.kind, 'r' | 'c' | 'l'))
+            {
+                return Err(error(
+                    "E1062",
+                    d,
+                    format!(".tol: unknown element '{target}'"),
+                ));
+            }
+            if given.iter().any(|(g, _)| *g == target) {
                 return Err(error("E1063", d, format!(".tol: '{target}' given twice")));
             }
-            parts.push((target, c, tolerance));
-            continue;
+            given.push((target, tolerance));
+            Ok(())
+        };
+        if let Err(e) = line() {
+            errors.push(e);
         }
-        let is_type = matches!(target.as_str(), "r" | "c" | "l");
-        if !is_type
-            && !flat
-                .elements
-                .iter()
-                .any(|e| e.name == target && matches!(e.kind, 'r' | 'c' | 'l'))
-        {
-            return Err(error(
-                "E1062",
-                d,
-                format!(".tol: unknown element '{target}'"),
-            ));
-        }
-        if given.iter().any(|(g, _)| *g == target) {
-            return Err(error("E1063", d, format!(".tol: '{target}' given twice")));
-        }
-        given.push((target, tolerance));
     }
     let find = |key: &str| given.iter().find(|(g, _)| g == key).map(|(_, t)| *t);
     let mut t = Toleranced {
@@ -333,7 +353,7 @@ pub fn tolerances_with_parts(
         t.bounds.push(c.bounds);
         t.params.push(c.target);
     }
-    Ok(t)
+    (t, errors)
 }
 
 impl Toleranced {
@@ -527,6 +547,121 @@ mod tests {
             many.push_str(&format!("R{k} a 0 1k\n"));
         }
         assert!(tolerances(&flat(&many)).expect("valid").corners().is_none());
+    }
+
+    fn library() -> PartLibrary {
+        PartLibrary::load(&[concat!(env!("CARGO_MANIFEST_DIR"), "/../../library")])
+            .expect("library")
+    }
+
+    fn with_parts(text: &str) -> FlatNetlist {
+        let deck = read_spice_text(text, ".", "t.cir", &ReadOptions::default());
+        crate::netlist::flatten_with_parts(&deck, &FlattenOptions::default())
+    }
+
+    const STRIP: &str =
+        "* s\nV1 in 0 12\nR1 in a 1\nXs a 0 generic_led_strip length=2\n.tran 1u 2u\n";
+
+    // LoHuWiKa#336 R1: part parameters follow the elements, in `.tol` order, inside min/max.
+    #[test]
+    fn part_parameters_are_toleranced() {
+        let lib = library();
+        let text = format!("{STRIP}.tol xs.i_per_metre 5 dist=gauss\n.tol Xs.length 10\n");
+        let f = with_parts(&text);
+        let t = tolerances_with_parts(&f, Some(&lib)).expect("valid");
+        assert_eq!(t.names, ["r1", "xs.i_per_metre", "xs.length"]);
+        assert_eq!(t.nominal, [1.0, 1.2, 2.0]);
+        assert_eq!(t.elements, [1]);
+        assert_eq!(t.params[1].param, "length");
+        assert_eq!(t.params[1].aliases, ["length"]);
+        assert_eq!(t.bounds[2], (0.01, 50.0));
+        let mc = t.monte_carlo(200, 1);
+        assert!(mc.iter().all(|v| (1.8..=2.2).contains(&v[2])), "{mc:?}");
+        assert!(mc.iter().any(|v| v[2] != 2.0));
+        let c = t.corners().expect("8 corners");
+        assert_eq!((c.len(), c[0][2], c[1][2]), (8, 1.8, 2.2));
+        // The run replaces the value on the card with the same bits.
+        let v = [1.0, 1.25, 2.000_000_000_1];
+        let g = t.apply(&f, &v);
+        let card = &g.parts[0];
+        let length: Vec<_> = card.params.iter().filter(|p| p.name == "length").collect();
+        assert_eq!(length.len(), 1);
+        assert_eq!(length[0].value, Ok(v[2]));
+        let back = parse_spice_number(&length[0].text).expect("number");
+        assert_eq!(back.to_bits(), v[2].to_bits());
+        assert_eq!(
+            lib.parameter(card, "i_per_metre").and_then(|p| p.value),
+            Some(1.25)
+        );
+        // Without part targets nothing changes: R1 has the same values as before.
+        let plain = tolerances(&flat(&format!("{STRIP}.tol r 5\n"))).expect("valid");
+        assert!(plain.params.is_empty());
+        assert_eq!(plain.monte_carlo(5, 3), {
+            let only = tolerances(&with_parts(&format!("{STRIP}.tol r 5\n"))).expect("valid");
+            only.monte_carlo(5, 3)
+        });
+    }
+
+    // LoHuWiKa#336 edge case: a Gauss draw outside min/max is drawn again.
+    #[test]
+    fn gauss_draws_stay_inside_the_limits() {
+        let lib = library();
+        // 0.0143 m ± 30 %: 3σ is 0.01001; draws beyond 3σ fall below min 0.01.
+        let text = "* s\nV1 a 0 12\nXs a 0 generic_led_strip length=0.0143\n\
+                    .tol xs.length 30 dist=gauss\n.tran 1u 2u\n";
+        let t = tolerances_with_parts(&with_parts(text), Some(&lib)).expect("valid");
+        let mc = t.monte_carlo(20_000, 9);
+        assert!(mc.iter().all(|v| v[0] >= 0.01), "below min");
+        // Without the bounds some of the same draws would be below: the limit is used.
+        let mut free = t.clone();
+        free.bounds[0] = (f64::NEG_INFINITY, f64::INFINITY);
+        assert!(free.monte_carlo(20_000, 9).iter().any(|v| v[0] < 0.01));
+    }
+
+    // LoHuWiKa#336 R4 and edge cases: exact codes and texts.
+    #[test]
+    fn part_parameter_errors() {
+        let lib = library();
+        let err = |extra: &str, library: Option<&PartLibrary>| {
+            let e = tolerances_with_parts(&with_parts(&format!("{STRIP}{extra}\n")), library)
+                .expect_err(extra);
+            (e.code, e.message)
+        };
+        let fan = "Xf a 0 0 0 generic_fan_4pin\n";
+        let btn = "Xb a 0 generic_button_push\n";
+        for (extra, code, text) in [
+            (".tol xs.nosuch 10", "E1065", ".tol xs.nosuch: unknown parameter 'nosuch' for part 'generic_led_strip'"),
+            (".tol xs.length 100", "E1063", ".tol xs.length: percent must be 0 or more and below 100"),
+            (".tol xnone.length 5", "E1062", ".tol: unknown part instance 'xnone'"),
+            (".tol xs.length 5\n.tol xs.length 6", "E1063", ".tol: 'xs.length' given twice"),
+            (".tol xs.length 99.6", "E1069", ".tol xs.length: 99.6 % gives 0.008 to 3.992, outside [0.01, 50] of parameter 'length'"),
+            (&format!("{btn}.tol xb.bounce_count 5"), "E1066", ".tol xb.bounce_count: parameter 'bounce_count' of part 'generic_button_push' is integer; only real parameters have a tolerance"),
+            (&format!("{btn}.tol xb.normally_closed 5"), "E1066", ".tol xb.normally_closed: parameter 'normally_closed' of part 'generic_button_push' is boolean; only real parameters have a tolerance"),
+            (&format!("{fan}.tol xf.v_nominal 5"), "E1067", ".tol xf.v_nominal: parameter 'v_nominal' of part 'generic_fan_4pin' is not adjustable"),
+            (".param q=3\nXe a 0 generic_led_strip length={q}\n.tol xe.length 5", "E1068", ".tol xe.length: the value of 'length' is an expression; a toleranced parameter needs a number"),
+        ] {
+            assert_eq!(err(extra, Some(&lib)), (code, text.to_owned()), "{extra}");
+        }
+        assert_eq!(
+            err(".tol xs.length 5", None),
+            (
+                "E1062",
+                ".tol: 'xs.length' needs a part library: give --library <dir>".to_owned()
+            )
+        );
+        // Every error, in line order.
+        let f = with_parts(&format!(
+            "{STRIP}.tol xs.nosuch 1\n.tol xs.length 1\n.tol r9 1\n"
+        ));
+        let all: Vec<_> = tolerance_errors(&f, Some(&lib))
+            .iter()
+            .map(|e| e.code)
+            .collect();
+        assert_eq!(all, ["E1065", "E1062"]);
+        assert!(tolerates_part_parameters(&f));
+        assert!(!tolerates_part_parameters(&with_parts(&format!(
+            "{STRIP}.tol r 1\n"
+        ))));
     }
 
     #[test]

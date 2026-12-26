@@ -1185,16 +1185,15 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
             fft_cmd::not_with(what, err);
         }
         // LoHuWiKa#336: parameters of part instances are checked with the library.
-        let parts = if !libraries.is_empty()
-            && lohuwika_spice::netlist::tolerates_part_parameters(&flat)
-        {
-            match parts_cmd::load(&libraries, err) {
-                Ok(l) => Some(l),
-                Err(failed) => return failed.code,
-            }
-        } else {
-            None
-        };
+        let parts =
+            if !libraries.is_empty() && lohuwika_spice::netlist::tolerates_part_parameters(&flat) {
+                match parts_cmd::load(&libraries, err) {
+                    Ok(l) => Some(l),
+                    Err(failed) => return failed.code,
+                }
+            } else {
+                None
+            };
         let tol = match lohuwika_spice::netlist::tolerances_with_parts(&flat, parts.as_ref()) {
             Ok(t) => t,
             Err(e) => {
