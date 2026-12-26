@@ -440,7 +440,8 @@ fn hf_through_the_cli() {
         (2, "error E0706: hf needs --freq <list>\n")
     );
     let (code, _, err) = cli(&["layout", "dc", &board, "--config", &config, "--freq", "1"]);
-    let text = "error E0706: --freq is an option of the tool hf, not 'dc'\n";
+    // TC-047-2: `field` takes `--freq` too (LoHuWiKa#047 R1); the message names both tools.
+    let text = "error E0706: --freq is an option of the tools hf and field, not 'dc'\n";
     assert_eq!((code, err.as_str()), (2, text));
     let (code, _, err) = cli(&["layout", "hf", &board, "--freq"]);
     assert_eq!(code, 2);
