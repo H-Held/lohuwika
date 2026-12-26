@@ -68,6 +68,8 @@ kinds! {
     check_failed = -32009, "check_failed";
     /// `kicad-cli` did not finish within the time limit; it was killed (LoHuWiKa#024).
     check_timeout = -32010, "check_timeout";
+    /// `lohuwika layout` refused the input; code and text of the CLI (LoHuWiKa#042).
+    layout_error = -32030, "layout_error";
     /// Bug in lohuwika-mcp.
     internal = -32603, "internal_error";
 }
