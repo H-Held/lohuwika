@@ -27,6 +27,8 @@ W1490. Example `examples/kicad-rc`, docs `docs/api/import-kicad.md`. INT-01 done
 - 2026-12-26: V1 of the example is not on the board (`on_board no`), so the board has only
   R1 and C1.
 - 2026-12-26: `-o` refuses every KiCad ending and every input file (exit 2).
+- 2026-12-26: 335 (merged the same day) makes unknown top-level keys of the project file E1500.
+  `kicad` added to its `TOP_KEYS`, so `[kicad.parts]` passes `check-project`, `run` and `test`.
 
 ## Rejected approaches
 

@@ -618,3 +618,37 @@ fn wrong_command_lines() {
         );
     }
 }
+
+#[test]
+fn project_file_with_kicad_parts_passes_check_project() {
+    let c = Copy::of(&example());
+    let toml = c.write(
+        "rc.lohuwika.toml",
+        "netlist = \"circuit.cir\"\n\n[kicad.parts]\nR1 = \"generic_resistor\"\n",
+    );
+    let r = cli(&["check-project", &toml]);
+    assert_eq!(
+        (r.code, r.out.as_str(), r.err.as_str()),
+        (0, "check-project: ok\n", "")
+    );
+    let r = import(&[&s(&c.path("rc.kicad_pro"))]);
+    assert!(
+        r.out.contains("\nXR1 /out /in generic_resistor\n"),
+        "{}",
+        r.out
+    );
+    // A misspelt table is still an error of the project file.
+    c.write(
+        "rc.lohuwika.toml",
+        "netlist = \"circuit.cir\"\n\n[kicad_parts]\nR1 = \"x\"\n",
+    );
+    let r = cli(&["check-project", &toml]);
+    assert_eq!(r.code, 1, "{} {}", r.out, r.err);
+    assert!(
+        r.out
+            .contains("rc.lohuwika.toml:3: error E1500: kicad_parts: unknown key 'kicad_parts'"),
+        "{} {}",
+        r.out,
+        r.err
+    );
+}

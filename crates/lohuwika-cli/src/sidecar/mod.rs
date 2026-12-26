@@ -27,8 +27,10 @@ use kicad::KicadNetlist;
 pub(crate) const PROJECT_FORMAT: &str = "1.0";
 
 /// Keys of the top level of a project file.
-const TOP_KEYS: [&str; 10] = [
+const TOP_KEYS: [&str; 11] = [
     "format_version",
+    // `[kicad.parts]`: models of `lohuwika import kicad` (LoHuWiKa#242).
+    "kicad",
     "netlist",
     "kicad_netlist",
     "report",
