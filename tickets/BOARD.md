@@ -47,6 +47,7 @@ counts.
 | 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | blocked | easy | - | dev | [decision](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md) |
 | 333 | [`timer_l1` 1.3 times faster (rest of 192 R4)](333-timer-l1-speed/rd.md) | blocked | hard | - | dev | 192, [decision](../decisions/open/2026-12-26-192-timer-l1-speed.md) |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
+| 339 | [Windows CI: `lohuwika-libcheck --test charge` fails (4 tests)](339-windows-libcheck-charge/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
