@@ -514,6 +514,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika-mcp` footprint lookup: the path in `footprint '<lib_id>' not found: no file <path>` has the separators of
+  the system; on Windows it mixed `\` and the `/` of the `fp-lib-table` URI (LoHuWiKa#343, TC-343-1). (Z)
 - Tests of `lohuwika-libcheck` for charge elements (`tests/charge.rs`) pass on Windows: they compare the console
   text with `\n` line ends; the tool writes `\r\n` there on purpose (TC-339-1, LoHuWiKa#339). The program is
   unchanged. (Z)
