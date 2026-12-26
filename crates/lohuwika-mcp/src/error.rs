@@ -62,6 +62,8 @@ kinds! {
     kicad_error = -32006, "kicad_error";
     /// LoHuWiKa failed.
     lohuwika_error = -32007, "lohuwika_error";
+    /// Activity sharing or the activity log is off (LoHuWiKa#026).
+    activity_off = -32020, "activity_off";
     /// Bug in lohuwika-mcp.
     internal = -32603, "internal_error";
 }

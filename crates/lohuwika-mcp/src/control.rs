@@ -30,9 +30,50 @@ pub const WRONG_TOKEN: &str = "wrong token";
 /// A control command: gets `args`, returns the result or an error text.
 pub type Command = Arc<dyn Fn(&Value) -> Result<Value, String> + Send + Sync>;
 
+/// Body of a stream command: writes lines with [`StreamOut::send`] until it returns.
+pub type StreamBody = Box<dyn FnOnce(&mut StreamOut) + Send>;
+/// A stream command (LoHuWiKa#026 `watch`): checks `args`, returns the first answer and
+/// the body that streams after it, or an error text.
+pub type StreamCommand = Arc<dyn Fn(&Value) -> Result<(Value, StreamBody), String> + Send + Sync>;
+/// Time limit of one write of a stream line: a client that reads nothing for this long is
+/// disconnected.
+pub const STREAM_WRITE_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Writer of a stream: one JSON line per [`StreamOut::send`].
+pub struct StreamOut {
+    s: TcpStream,
+}
+
+impl StreamOut {
+    /// Send one line; `false` when the client is gone or too slow.
+    pub fn send(&mut self, v: &Value) -> bool {
+        writeln!(self.s, "{v}")
+            .and_then(|()| self.s.flush())
+            .is_ok()
+    }
+
+    /// Whether the client closed the connection.
+    #[must_use]
+    pub fn peer_closed(&self) -> bool {
+        if self.s.set_nonblocking(true).is_err() {
+            return true;
+        }
+        let mut b = [0u8; 1];
+        let closed = match self.s.peek(&mut b) {
+            Ok(0) => true,
+            Ok(_) => false,
+            Err(e) => e.kind() != std::io::ErrorKind::WouldBlock,
+        };
+        closed || self.s.set_nonblocking(false).is_err()
+    }
+}
+
 /// Commands by name.
 #[derive(Clone, Default)]
-pub struct Commands(BTreeMap<String, Command>);
+pub struct Commands {
+    plain: BTreeMap<String, Command>,
+    streams: BTreeMap<String, StreamCommand>,
+}
 
 impl Commands {
     /// Commands of LoHuWiKa#021: `ping` (answers `{"pong": true, "version": ...}`).
@@ -48,11 +89,40 @@ impl Commands {
 
     /// Add or replace a command.
     pub fn add(&mut self, name: &str, cmd: Command) {
-        self.0.insert(name.to_owned(), cmd);
+        self.streams.remove(name);
+        self.plain.insert(name.to_owned(), cmd);
+    }
+
+    /// Add or replace a stream command.
+    pub fn add_stream(&mut self, name: &str, cmd: StreamCommand) {
+        self.plain.remove(name);
+        self.streams.insert(name.to_owned(), cmd);
     }
 }
 
-/// Answer one request line.
+/// A routed request: an answer, or the first answer of a stream and its body.
+enum Routed {
+    Answer(Value),
+    Stream(Value, StreamBody),
+}
+
+fn route(owner: &Secret, commands: &Commands, line: &str) -> Routed {
+    let req: Value = serde_json::from_str(line).unwrap_or(Value::Null);
+    let token = req.get("token").and_then(Value::as_str).unwrap_or("");
+    if !owner.matches(token) {
+        return Routed::Answer(json!({"ok": false, "error": WRONG_TOKEN}));
+    }
+    let name = req.get("command").and_then(Value::as_str).unwrap_or("");
+    match commands.streams.get(name) {
+        Some(cmd) => match cmd(req.get("args").unwrap_or(&Value::Null)) {
+            Ok((first, body)) => Routed::Stream(json!({"ok": true, "result": first}), body),
+            Err(e) => Routed::Answer(json!({"ok": false, "error": e})),
+        },
+        None => Routed::Answer(answer(owner, commands, line)),
+    }
+}
+
+/// Answer one request line (commands without a stream).
 #[must_use]
 pub fn answer(owner: &Secret, commands: &Commands, line: &str) -> Value {
     let req: Value = serde_json::from_str(line).unwrap_or(Value::Null);
@@ -61,7 +131,7 @@ pub fn answer(owner: &Secret, commands: &Commands, line: &str) -> Value {
         return json!({"ok": false, "error": WRONG_TOKEN});
     }
     let name = req.get("command").and_then(Value::as_str).unwrap_or("");
-    let Some(cmd) = commands.0.get(name) else {
+    let Some(cmd) = commands.plain.get(name) else {
         return json!({"ok": false, "error": format!("unknown command '{name}'")});
     };
     match cmd(req.get("args").unwrap_or(&Value::Null)) {
@@ -77,16 +147,26 @@ fn serve_conn(s: TcpStream, owner: &Secret, commands: &Commands) {
     let mut line = Vec::new();
     // One limit for the whole request line, not per read.
     let mut r = BufReader::new(Deadline::new(rs, READ_TIMEOUT)).take(MAX_LINE);
-    let a = match r.read_until(b'\n', &mut line) {
+    let routed = match r.read_until(b'\n', &mut line) {
         Ok(_) if line.ends_with(b"\n") => match std::str::from_utf8(&line) {
-            Ok(text) => answer(owner, commands, text.trim_end()),
-            Err(_) => json!({"ok": false, "error": WRONG_TOKEN}),
+            Ok(text) => route(owner, commands, text.trim_end()),
+            Err(_) => Routed::Answer(json!({"ok": false, "error": WRONG_TOKEN})),
         },
-        _ => json!({"ok": false, "error": WRONG_TOKEN}),
+        _ => Routed::Answer(json!({"ok": false, "error": WRONG_TOKEN})),
+    };
+    let (a, body) = match routed {
+        Routed::Answer(a) => (a, None),
+        Routed::Stream(a, b) => (a, Some(b)),
     };
     let mut w = Deadline::new(ws, READ_TIMEOUT);
-    let _ = writeln!(w, "{a}");
-    let _ = w.flush();
+    if writeln!(w, "{a}").and_then(|()| w.flush()).is_err() {
+        return;
+    }
+    if let Some(body) = body {
+        if s.set_write_timeout(Some(STREAM_WRITE_TIMEOUT)).is_ok() {
+            body(&mut StreamOut { s });
+        }
+    }
 }
 
 /// Start the channel on `127.0.0.1` with a free port. One thread per connection, at most

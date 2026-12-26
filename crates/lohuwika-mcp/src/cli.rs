@@ -2,6 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Command line of `lohuwika-mcp`. Exit codes: 0 done, 1 runtime error, 2 usage error.
 
+use crate::activity::{Activity, Config as ActivityConfig};
 use crate::control::{self, Commands};
 use crate::http;
 use crate::kicad::KicadClient;
@@ -21,6 +22,7 @@ lohuwika-mcp: MCP server for KiCad and LoHuWiKa
 Usage:
   lohuwika-mcp serve --stdio [options]
   lohuwika-mcp serve --http 127.0.0.1:<port> [options]
+  lohuwika-mcp watch [--json] [--state-dir <dir>] [--token-file <file>]
   lohuwika-mcp --version [--json]
   lohuwika-mcp help
 
@@ -30,6 +32,12 @@ Options of serve:
   --trace <dir>          record every MCP call (docs/api/trace.md); also env LOHUWIKA_TRACE
   --state-dir <dir>      folder for the token files (default: per process, user only)
   --kicad-socket <path>  KiCad API socket (default: KICAD_API_SOCKET, else search)
+  --share-activity       the AI may read what happens in KiCad (activity_read); default off
+  --log-activity         record KiCad activity to <project>-lohuwika/activity/<date>.jsonl
+                         (local files only); default off
+
+watch prints what happens in KiCad, one line per event (--json: the JSON lines), using
+the owner token of the running server; --state-dir is needed when more than one runs.
 
 Environment: LOHUWIKA_BIN (path of lohuwika), KICAD_API_SOCKET, KICAD_API_TOKEN,
 LOHUWIKA_TRACE. Spec: docs/api/mcp.md
@@ -57,6 +65,10 @@ pub struct ServeOptions {
     pub state_dir: Option<PathBuf>,
     /// `--kicad-socket`.
     pub kicad_socket: Option<String>,
+    /// `--share-activity` (LoHuWiKa#026): the AI may read activity events. Default off.
+    pub share_activity: bool,
+    /// `--log-activity` (LoHuWiKa#026): write the day log. Default off.
+    pub log_activity: bool,
 }
 
 /// Parse the arguments after `serve`.
@@ -70,6 +82,7 @@ pub fn parse_serve(args: &[String]) -> Result<ServeOptions, String> {
     let mut trace = None;
     let mut state_dir = None;
     let mut kicad_socket = None;
+    let (mut share_activity, mut log_activity) = (false, false);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let (name, inline) = match a.split_once('=') {
@@ -84,6 +97,8 @@ pub fn parse_serve(args: &[String]) -> Result<ServeOptions, String> {
         };
         match name {
             "--stdio" if inline.is_none() => stdio = true,
+            "--share-activity" if inline.is_none() => share_activity = true,
+            "--log-activity" if inline.is_none() => log_activity = true,
             "--http" => http_addr = Some(http::check_bind(&value()?)?),
             "--allow" => levels = Some(Levels::parse(&value()?)?),
             "--trace" => trace = Some(PathBuf::from(value()?)),
@@ -105,6 +120,8 @@ pub fn parse_serve(args: &[String]) -> Result<ServeOptions, String> {
         trace,
         state_dir,
         kicad_socket,
+        share_activity,
+        log_activity,
     })
 }
 
@@ -149,6 +166,7 @@ pub fn main(args: &[String]) -> i32 {
             }
             [x, ..] => usage_error(&format!("unexpected argument '{x}'")),
         },
+        Some("watch") => crate::activity::watch::main(&args[1..]),
         Some("serve") => match parse_serve(&args[1..]) {
             Ok(o) => serve(&o),
             Err(e) => usage_error(&e),
@@ -225,7 +243,17 @@ pub fn serve(o: &ServeOptions) -> i32 {
         Ok(p) => p,
         Err(e) => return fail(&state, &e),
     };
-    let control_addr = match control::start(owner, Commands::base()) {
+    let kicad = KicadClient::from_env(o.kicad_socket.as_deref());
+    let activity = Activity::new(ActivityConfig {
+        share: o.share_activity,
+        log: o.log_activity,
+        kicad: kicad.clone(),
+        server_log: Arc::new(log),
+        interval: crate::activity::poll::INTERVAL,
+    });
+    let mut commands = Commands::base();
+    activity.add_commands(&mut commands);
+    let control_addr = match control::start(owner, commands) {
         Ok(a) => a,
         Err(e) => return fail(&state, &e),
     };
@@ -244,13 +272,23 @@ pub fn serve(o: &ServeOptions) -> i32 {
     log(&format!("owner token file: {}", owner_file.display()));
     log(&format!("control channel: {control_addr}"));
     log(&format!("permission levels: {}", o.levels));
+    for l in activity.start_lines() {
+        log(&l);
+    }
 
     let mut cfg = Config::from_env();
     cfg.levels = o.levels.clone();
-    cfg.kicad = KicadClient::from_env(o.kicad_socket.as_deref());
+    cfg.kicad = kicad;
     cfg.trace = open_trace(o.trace.as_ref());
     cfg.log = Arc::new(log);
-    let server = Arc::new(Server::new(cfg));
+    let mut server = Server::new(cfg);
+    for t in activity.tools() {
+        server.add_tool(t);
+    }
+    let server = Arc::new(server);
+    if o.log_activity {
+        activity.ensure_polling();
+    }
     log(&format!(
         "KiCad: {}",
         server.context().kicad.status().message()
@@ -316,6 +354,16 @@ mod tests {
         assert_eq!(o.mode, Mode::Stdio);
         assert_eq!(o.levels.to_string(), "read,simulate");
         assert_eq!(o.trace, Some(PathBuf::from("t")));
+        assert!(
+            !o.share_activity && !o.log_activity,
+            "activity is off by default"
+        );
+        let o = p(&["--stdio", "--share-activity", "--log-activity"]).unwrap();
+        assert!(o.share_activity && o.log_activity);
+        assert_eq!(
+            p(&["--stdio", "--share-activity=yes"]).unwrap_err(),
+            "unknown option '--share-activity=yes'"
+        );
         let o = p(&["--http", "127.0.0.1:0"]).unwrap();
         assert_eq!(o.levels.to_string(), "read");
         assert!(matches!(o.mode, Mode::Http(_)));
