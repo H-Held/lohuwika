@@ -446,6 +446,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run`: a diode with `rs` and `cjo` behind a capacitor with `uic` gave 2e10 V with exit code 0, without `R14`
+  of the netlist `MNA singular or ill-conditioned matrix`. An extrapolated Newton start past the exponential law of a
+  diode (exponent above 100) is dropped: the step starts again from the last point with backward Euler, as after an
+  event, in both solvers (LoHuWiKa#330). (Z)
 - `lohuwika-libcheck check`: tests of parts that checked nothing or could only fail are errors. In `[[tests.expect]]`, a unit
   that does not fit the probe or the sweep is E0031 (`V(p, n)` with `"5 A"` passed before), and an empty `expect` is
   E0005. `min` above `max` is E0034, a sweep downwards or with more than 100000 steps is E0206 as in `library-test`, `at`

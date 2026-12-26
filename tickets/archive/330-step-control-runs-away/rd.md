@@ -1,10 +1,10 @@
 # 330 - Bug: `run` reports 2e10 V behind a diode with a B load, exit code 0
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (solver, step control)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/330-step-control-runs-away
 - Merge into: dev
