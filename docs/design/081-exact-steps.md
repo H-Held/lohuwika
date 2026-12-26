@@ -28,12 +28,13 @@ needs the C++ binaries; it does not cover this comparison, so the example progra
 
 ## Measurement
 
-Linux, 8 cores, 2026-12-26, other agents running (1-minute load 2.9 to 9.3 at the start of
-each repeat, listed per circuit). Every circuit was run 5 times with
+Linux, 8 cores, 2026-12-26 02:31 to 02:39 UTC, commit of the merge with `dev` before the
+ticket merge, other agents running (1-minute load 2.6 to 6.7 at the start of each repeat,
+listed per circuit). Every circuit was run 5 times with
 `target/release/examples/exact_steps <circuit> 15`; a time below is the median of the 5
-medians of 15 runs, with the range of the 5. The absolute times move by up to a factor of 2
-with the load of the machine; the ratios of one run move much less (lc7: linexact against the
-engine -52 % to -66 % in all runs).
+medians of 15 runs, with the range of the 5. Absolute times move by up to a factor of 2 with
+the load of the machine; the ratios of one run move much less (lc7: linexact against the
+engine -52 % to -66 % in all runs of the day).
 
 ### At equal error
 
@@ -42,154 +43,157 @@ method the fastest setting whose error is at most the target.
 
 | Circuit | Target | Engine ms | Exact prototype ms | Change | linexact ms | Change |
 |---|---|---|---|---|---|---|
-| rc_ladder_100 | 4.17e-04 V (reltol 1e-4) | 8.211 | 20.064 (h=tstep, m=4) | +144 % | 50.246 | +512 % |
-| rc_ladder_100 | 6.45e-05 V (reltol 1e-6) | 17.180 | 20.064 (h=tstep, m=4) | +17 % | 50.246 | +192 % |
-| lc7 | 4.54e-04 V (reltol 1e-4) | 1.129 | 0.207 (h=tstep, m=2) | -82 % | 0.433 | -62 % |
-| lc7 | 4.01e-05 V (reltol 1e-6) | 2.460 | 0.211 (h=tstep, m=4) | -91 % | 0.433 | -82 % |
-| dense30 | 1.53e-04 V (reltol 1e-4) | 9.668 | 1.759 (h=tstep, m=2) | -82 % | 3.534 | -63 % |
-| dense30 | 1.04e-05 V (reltol 1e-6) | 15.000 | 1.877 (h=tstep, m=4) | -87 % | 3.534 | -76 % |
-| buck | 2.54e-02 V (reltol 1e-4) | 3.262 | not reached | - | 5.268 | +61 % |
-| buck | 3.81e-02 V (reltol 1e-6) | 3.262 | not reached | - | 5.268 | +61 % |
-| mixed30 | 9.46e-03 V (reltol 1e-4) | 113.736 | not reached | - | 116.197 | +2 % |
-| mixed30 | 4.80e-04 V (reltol 1e-6) | 324.347 | not reached | - | not reached | - |
+| rc_ladder_100 | 4.17e-04 V (reltol 1e-4) | 9.847 | 22.279 (h=tstep, m=4) | +126 % | 53.652 | +445 % |
+| rc_ladder_100 | 6.45e-05 V (reltol 1e-6) | 23.847 | 22.279 (h=tstep, m=4) | -7 % | 53.652 | +125 % |
+| lc7 | 4.54e-04 V (reltol 1e-4) | 1.481 | 0.248 (h=tstep, m=2) | -83 % | 0.585 | -60 % |
+| lc7 | 4.01e-05 V (reltol 1e-6) | 3.184 | 0.252 (h=tstep, m=4) | -92 % | 0.585 | -82 % |
+| dense30 | 1.53e-04 V (reltol 1e-4) | 12.206 | 1.888 (h=tstep, m=2) | -85 % | 3.879 | -68 % |
+| dense30 | 1.04e-05 V (reltol 1e-6) | 18.526 | 1.951 (h=tstep, m=4) | -89 % | 3.879 | -79 % |
+| buck | 2.54e-02 V (reltol 1e-4) | 3.286 | not reached | - | 3.271 | -0 % |
+| buck | 3.81e-02 V (reltol 1e-6) | 3.286 | not reached | - | 3.271 | -0 % |
+| mixed30 | 9.46e-03 V (reltol 1e-4) | 71.754 | not reached | - | 60.102 | -16 % |
+| mixed30 | 4.80e-04 V (reltol 1e-6) | 162.423 | not reached | - | not reached | - |
 
-- R2: lc7 and dense30 are faster by more than 30 % at both targets, with the prototype and
-  with `linexact`. rc_ladder_100 is slower. buck and mixed30: the prototype does not reach
-  the target; `linexact` falls back to the normal solver there (the differences in that column
-  are noise of the machine: it is the same computation as the engine row).
-- C5 (lc7 with `linexact=1`): 0.433 ms, range 0.406 to 0.715 ms.
+- **R2 (C3):** lc7 and dense30 are faster by more than 30 % at both targets, with the
+  prototype (-83 %, -85 %) and with `linexact` (-60 %, -68 %). rc_ladder_100 is slower.
+  buck and mixed30: the prototype does not reach the target; `linexact` falls back to the
+  normal solver there, so that column is the same computation as the engine row (its
+  difference is noise of the machine).
+- **C2:** `exact_steps lc7 15` run again 5 times right after (load 8.0 to 8.3): medians
+  engine 1.521 ms (+2.7 %), linexact 0.583 ms (-0.3 %). Within 10 %.
+- **C5** (lc7 with `linexact=1`): 0.585 ms in the report, 0.583 ms in the rerun.
 
 ### All rows
 
-#### rc_ladder_100  (load: 4.27, 3.84, 3.56, 3.18, 2.91)
+#### rc_ladder_100  (load: 3.10, 3.91, 4.19, 4.47, 4.57)
 
 | method | setting | points | max error (V) | median ms | min..max of the 5 medians |
 |---|---|---|---|---|---|
-| engine | reltol=1e-3 | 1320 | 1.42e-3 | 5.879 | 4.813..6.406 |
-| engine | reltol=1e-4 | 1674 | 4.17e-4 | 8.211 | 6.712..15.369 |
-| engine | reltol=1e-5 | 2279 | 1.03e-4 | 12.295 | 10.406..13.888 |
-| engine | reltol=1e-6 | 3331 | 6.45e-5 | 17.180 | 16.657..21.285 |
-| engine | reltol=1e-7 | 5223 | 6.32e-5 | 27.775 | 26.925..32.761 |
-| linexact | backend=linexact | 1001 | 5.38e-8 | 50.246 | 44.091..90.444 |
-| exact | h=tstep, m=0 | 1001 | 2.79e-2 | 17.671 | 14.783..27.556 |
-| exact | h=tstep, m=2 | 1001 | 1.44e-3 | 18.669 | 15.600..28.370 |
-| exact | h=tstep, m=4 | 1001 | 4.47e-5 | 20.064 | 16.941..30.422 |
-| exact | h=tstep, m=6 | 1001 | 2.80e-6 | 21.152 | 17.857..33.651 |
-| exact | h=tstep, m=8 | 1001 | 1.85e-7 | 22.264 | 18.350..35.872 |
-| exact | h=tstep, m=10 | 1001 | 5.38e-8 | 22.713 | 19.637..37.158 |
-| exact | h=tstep, m=12 | 1001 | 5.38e-8 | 22.730 | 21.089..41.386 |
-| exact | h=tstep, m=14 | 1001 | 5.35e-8 | 26.824 | 24.469..46.804 |
-| exact | h=tstep, m=16 | 1001 | 5.45e-8 | 33.302 | 28.154..60.623 |
-| exact | h=tstep, m=20 | 1001 | 6.84e-8 | 43.232 | 36.175..66.278 |
+| engine | reltol=1e-3 | 1320 | 1.42e-3 | 6.800 | 6.654..10.601 |
+| engine | reltol=1e-4 | 1674 | 4.17e-4 | 9.847 | 9.208..14.225 |
+| engine | reltol=1e-5 | 2279 | 1.03e-4 | 14.830 | 14.262..15.999 |
+| engine | reltol=1e-6 | 3331 | 6.45e-5 | 23.847 | 21.061..36.034 |
+| engine | reltol=1e-7 | 5223 | 6.32e-5 | 37.531 | 36.326..37.763 |
+| linexact | backend=linexact | 1001 | 5.38e-8 | 53.652 | 50.933..79.333 |
+| exact | h=tstep, m=0 | 1001 | 2.79e-2 | 20.031 | 17.602..24.619 |
+| exact | h=tstep, m=2 | 1001 | 1.44e-3 | 20.314 | 20.219..26.542 |
+| exact | h=tstep, m=4 | 1001 | 4.47e-5 | 22.279 | 21.481..29.495 |
+| exact | h=tstep, m=6 | 1001 | 2.80e-6 | 23.131 | 22.693..32.721 |
+| exact | h=tstep, m=8 | 1001 | 1.85e-7 | 24.555 | 23.794..24.958 |
+| exact | h=tstep, m=10 | 1001 | 5.38e-8 | 26.141 | 24.532..26.389 |
+| exact | h=tstep, m=12 | 1001 | 5.38e-8 | 28.434 | 27.207..38.412 |
+| exact | h=tstep, m=14 | 1001 | 5.35e-8 | 32.594 | 31.676..43.172 |
+| exact | h=tstep, m=16 | 1001 | 5.45e-8 | 37.724 | 36.373..39.156 |
+| exact | h=tstep, m=20 | 1001 | 6.84e-8 | 50.298 | 47.822..52.162 |
 
 | target (engine error) | engine ms | exact ms (setting) | change | linexact ms | change |
 |---|---|---|---|---|---|
-| reltol=1e-4: 4.17e-04 V | 8.211 | 20.064 (h=tstep, m=4) | +144 % | 50.246 | +512 % |
-| reltol=1e-6: 6.45e-05 V | 17.180 | 20.064 (h=tstep, m=4) | +17 % | 50.246 | +192 % |
+| reltol=1e-4: 4.17e-04 V | 9.847 | 22.279 (h=tstep, m=4) | +126 % | 53.652 | +445 % |
+| reltol=1e-6: 6.45e-05 V | 23.847 | 22.279 (h=tstep, m=4) | -7 % | 53.652 | +125 % |
 
-#### lc7  (load: 4.22, 4.22, 4.22, 4.22, 4.22)
+#### lc7  (load: 2.64, 2.64, 2.75, 2.75, 2.75)
 
 | method | setting | points | max error (V) | median ms | min..max of the 5 medians |
 |---|---|---|---|---|---|
-| engine | reltol=1e-3 | 1298 | 8.94e-4 | 0.822 | 0.741..0.916 |
-| engine | reltol=1e-4 | 1828 | 4.54e-4 | 1.129 | 0.944..1.759 |
-| engine | reltol=1e-5 | 2831 | 1.74e-4 | 1.622 | 1.393..2.279 |
-| engine | reltol=1e-6 | 4453 | 4.01e-5 | 2.460 | 2.183..2.745 |
-| engine | reltol=1e-7 | 6608 | 1.03e-5 | 3.625 | 3.334..3.871 |
-| linexact | backend=linexact | 1001 | 8.14e-11 | 0.433 | 0.406..0.715 |
-| exact | h=tstep, m=0 | 1001 | 2.34e-3 | 0.205 | 0.183..0.394 |
-| exact | h=tstep, m=2 | 1001 | 1.46e-4 | 0.207 | 0.184..0.249 |
-| exact | h=tstep, m=4 | 1001 | 9.11e-6 | 0.211 | 0.187..0.371 |
-| exact | h=tstep, m=6 | 1001 | 5.69e-7 | 0.213 | 0.189..0.433 |
-| exact | h=tstep, m=8 | 1001 | 3.56e-8 | 0.212 | 0.199..0.461 |
-| exact | h=tstep, m=10 | 1001 | 2.27e-9 | 0.216 | 0.201..0.380 |
-| exact | h=tstep, m=12 | 1001 | 1.75e-10 | 0.219 | 0.205..0.436 |
-| exact | h=tstep, m=14 | 1001 | 4.13e-11 | 0.221 | 0.206..0.347 |
-| exact | h=tstep, m=16 | 1001 | 8.63e-12 | 0.224 | 0.208..0.384 |
-| exact | h=tstep, m=20 | 1001 | 8.60e-10 | 0.231 | 0.215..0.353 |
+| engine | reltol=1e-3 | 1298 | 8.94e-4 | 1.108 | 0.902..1.663 |
+| engine | reltol=1e-4 | 1828 | 4.54e-4 | 1.481 | 1.240..2.498 |
+| engine | reltol=1e-5 | 2831 | 1.74e-4 | 2.140 | 1.784..2.282 |
+| engine | reltol=1e-6 | 4453 | 4.01e-5 | 3.184 | 2.953..5.409 |
+| engine | reltol=1e-7 | 6608 | 1.03e-5 | 5.077 | 4.215..5.102 |
+| linexact | backend=linexact | 1001 | 8.14e-11 | 0.585 | 0.487..1.083 |
+| exact | h=tstep, m=0 | 1001 | 2.34e-3 | 0.246 | 0.199..0.487 |
+| exact | h=tstep, m=2 | 1001 | 1.46e-4 | 0.248 | 0.202..0.493 |
+| exact | h=tstep, m=4 | 1001 | 9.11e-6 | 0.252 | 0.206..0.496 |
+| exact | h=tstep, m=6 | 1001 | 5.69e-7 | 0.257 | 0.208..0.504 |
+| exact | h=tstep, m=8 | 1001 | 3.56e-8 | 0.259 | 0.211..0.511 |
+| exact | h=tstep, m=10 | 1001 | 2.27e-9 | 0.264 | 0.215..0.436 |
+| exact | h=tstep, m=12 | 1001 | 1.75e-10 | 0.267 | 0.217..0.269 |
+| exact | h=tstep, m=14 | 1001 | 4.13e-11 | 0.272 | 0.221..0.274 |
+| exact | h=tstep, m=16 | 1001 | 8.63e-12 | 0.277 | 0.224..0.285 |
+| exact | h=tstep, m=20 | 1001 | 8.60e-10 | 0.282 | 0.230..0.573 |
 
 | target (engine error) | engine ms | exact ms (setting) | change | linexact ms | change |
 |---|---|---|---|---|---|
-| reltol=1e-4: 4.54e-04 V | 1.129 | 0.207 (h=tstep, m=2) | -82 % | 0.433 | -62 % |
-| reltol=1e-6: 4.01e-05 V | 2.460 | 0.211 (h=tstep, m=4) | -91 % | 0.433 | -82 % |
+| reltol=1e-4: 4.54e-04 V | 1.481 | 0.248 (h=tstep, m=2) | -83 % | 0.585 | -60 % |
+| reltol=1e-6: 4.01e-05 V | 3.184 | 0.252 (h=tstep, m=4) | -92 % | 0.585 | -82 % |
 
-#### dense30  (load: 4.22, 4.22, 4.12, 4.12, 4.27)
+#### dense30  (load: 2.75, 2.75, 2.93, 2.93, 3.10)
 
 | method | setting | points | max error (V) | median ms | min..max of the 5 medians |
 |---|---|---|---|---|---|
-| engine | reltol=1e-3 | 1019 | 1.36e-4 | 9.668 | 8.085..20.768 |
-| engine | reltol=1e-4 | 1035 | 1.53e-4 | 9.965 | 8.671..19.204 |
-| engine | reltol=1e-5 | 1078 | 4.37e-5 | 11.685 | 9.678..23.078 |
-| engine | reltol=1e-6 | 1213 | 1.04e-5 | 15.000 | 12.750..15.531 |
-| engine | reltol=1e-7 | 1487 | 2.56e-6 | 21.152 | 19.623..23.128 |
-| linexact | backend=linexact | 1001 | 5.02e-10 | 3.534 | 2.683..4.422 |
-| exact | h=tstep, m=0 | 1001 | 1.89e-4 | 1.690 | 1.326..1.756 |
-| exact | h=tstep, m=2 | 1001 | 1.18e-5 | 1.759 | 1.357..1.817 |
-| exact | h=tstep, m=4 | 1001 | 7.38e-7 | 1.877 | 1.394..1.952 |
-| exact | h=tstep, m=6 | 1001 | 4.61e-8 | 1.925 | 1.444..2.018 |
-| exact | h=tstep, m=8 | 1001 | 2.88e-9 | 1.996 | 1.538..2.093 |
-| exact | h=tstep, m=10 | 1001 | 2.41e-10 | 2.067 | 1.588..2.165 |
-| exact | h=tstep, m=12 | 1001 | 5.45e-11 | 2.055 | 1.582..2.318 |
-| exact | h=tstep, m=14 | 1001 | 1.90e-9 | 2.092 | 1.628..2.395 |
-| exact | h=tstep, m=16 | 1001 | 1.12e-8 | 2.157 | 1.674..2.463 |
-| exact | h=tstep, m=20 | 1001 | 7.96e-8 | 2.274 | 1.716..2.609 |
+| engine | reltol=1e-3 | 1019 | 1.36e-4 | 12.206 | 11.942..18.062 |
+| engine | reltol=1e-4 | 1035 | 1.53e-4 | 12.420 | 12.180..12.965 |
+| engine | reltol=1e-5 | 1078 | 4.37e-5 | 14.558 | 12.851..22.358 |
+| engine | reltol=1e-6 | 1213 | 1.04e-5 | 18.526 | 16.705..29.908 |
+| engine | reltol=1e-7 | 1487 | 2.56e-6 | 26.945 | 26.021..28.434 |
+| linexact | backend=linexact | 1001 | 5.02e-10 | 3.879 | 3.745..4.173 |
+| exact | h=tstep, m=0 | 1001 | 1.89e-4 | 1.815 | 1.721..1.818 |
+| exact | h=tstep, m=2 | 1001 | 1.18e-5 | 1.888 | 1.789..1.895 |
+| exact | h=tstep, m=4 | 1001 | 7.38e-7 | 1.951 | 1.860..1.969 |
+| exact | h=tstep, m=6 | 1001 | 4.61e-8 | 2.020 | 1.923..2.067 |
+| exact | h=tstep, m=8 | 1001 | 2.88e-9 | 2.099 | 1.976..2.118 |
+| exact | h=tstep, m=10 | 1001 | 2.41e-10 | 2.148 | 2.042..3.525 |
+| exact | h=tstep, m=12 | 1001 | 5.45e-11 | 2.205 | 2.112..2.233 |
+| exact | h=tstep, m=14 | 1001 | 1.90e-9 | 2.297 | 2.197..3.582 |
+| exact | h=tstep, m=16 | 1001 | 1.12e-8 | 2.371 | 2.274..3.918 |
+| exact | h=tstep, m=20 | 1001 | 7.96e-8 | 2.554 | 2.475..2.612 |
 
 | target (engine error) | engine ms | exact ms (setting) | change | linexact ms | change |
 |---|---|---|---|---|---|
-| reltol=1e-4: 1.53e-04 V | 9.668 | 1.759 (h=tstep, m=2) | -82 % | 3.534 | -63 % |
-| reltol=1e-6: 1.04e-05 V | 15.000 | 1.877 (h=tstep, m=4) | -87 % | 3.534 | -76 % |
+| reltol=1e-4: 1.53e-04 V | 12.206 | 1.888 (h=tstep, m=2) | -85 % | 3.879 | -68 % |
+| reltol=1e-6: 1.04e-05 V | 18.526 | 1.951 (h=tstep, m=4) | -89 % | 3.879 | -79 % |
 
-#### buck  (load: 4.08, 3.92, 4.78, 5.51, 5.31)
+#### buck  (load: 4.50, 4.41, 4.46, 4.42, 4.44)
 
 | method | setting | points | max error (V) | median ms | min..max of the 5 medians |
 |---|---|---|---|---|---|
-| engine | reltol=1e-3 | 2809 | 1.40e-1 | 4.462 | 2.206..4.987 |
-| engine | reltol=1e-4 | 3108 | 2.54e-2 | 3.262 | 2.480..8.079 |
-| engine | reltol=1e-5 | 3390 | 1.33e-2 | 5.736 | 2.660..6.636 |
-| engine | reltol=1e-6 | 4176 | 3.81e-2 | 4.366 | 3.187..7.601 |
-| engine | reltol=1e-7 | 7430 | 7.57e-3 | 9.504 | 5.390..11.503 |
-| linexact | backend=machine code | 3108 | 2.54e-2 | 5.268 | 2.483..5.684 |
-| exact | h=tstep/1 | 2001 | 3.21e0 | 6.179 | 4.669..10.602 |
-| proto-trap | h=tstep/1 | 2001 | 3.21e0 | 11.351 | 5.226..12.181 |
-| exact | h=tstep/2 | 4001 | 1.18e0 | 19.899 | 8.741..21.474 |
-| proto-trap | h=tstep/2 | 4001 | 1.18e0 | 16.381 | 10.098..22.678 |
-| exact | h=tstep/4 | 8001 | 1.92e0 | 34.023 | 18.262..40.781 |
-| proto-trap | h=tstep/4 | 8001 | 1.92e0 | 40.706 | 19.038..43.569 |
-| exact | h=tstep/8 | 16001 | 4.30e-1 | 69.959 | 31.797..73.874 |
-| proto-trap | h=tstep/8 | 16001 | 4.30e-1 | 65.983 | 34.723..77.733 |
-| exact | h=tstep/16 | 32001 | 2.06e-1 | 116.138 | 59.423..141.997 |
-| proto-trap | h=tstep/16 | 32001 | 2.05e-1 | 123.641 | 66.173..135.295 |
+| engine | reltol=1e-3 | 2809 | 1.40e-1 | 2.946 | 2.686..4.747 |
+| engine | reltol=1e-4 | 3108 | 2.54e-2 | 3.286 | 2.911..5.388 |
+| engine | reltol=1e-5 | 3390 | 1.33e-2 | 3.593 | 3.230..5.723 |
+| engine | reltol=1e-6 | 4176 | 3.81e-2 | 4.256 | 3.886..4.429 |
+| engine | reltol=1e-7 | 7430 | 7.57e-3 | 7.133 | 6.385..8.124 |
+| linexact | backend=machine code | 3108 | 2.54e-2 | 3.271 | 2.923..3.372 |
+| exact | h=tstep/1 | 2001 | 3.21e0 | 6.011 | 5.448..16.892 |
+| proto-trap | h=tstep/1 | 2001 | 3.21e0 | 11.151 | 6.088..18.178 |
+| exact | h=tstep/2 | 4001 | 1.18e0 | 11.661 | 11.181..20.335 |
+| proto-trap | h=tstep/2 | 4001 | 1.18e0 | 12.775 | 12.369..22.807 |
+| exact | h=tstep/4 | 8001 | 1.92e0 | 23.270 | 22.247..29.401 |
+| proto-trap | h=tstep/4 | 8001 | 1.92e0 | 24.259 | 24.026..25.715 |
+| exact | h=tstep/8 | 16001 | 4.30e-1 | 45.383 | 41.431..72.065 |
+| proto-trap | h=tstep/8 | 16001 | 4.30e-1 | 45.090 | 44.297..77.505 |
+| exact | h=tstep/16 | 32001 | 2.06e-1 | 78.654 | 77.139..80.975 |
+| proto-trap | h=tstep/16 | 32001 | 2.05e-1 | 78.654 | 77.103..91.987 |
 
 | target (engine error) | engine ms | exact ms (setting) | change | linexact ms | change |
 |---|---|---|---|---|---|
-| reltol=1e-4: 2.54e-02 V | 3.262 | not reached | - | 5.268 | +61 % |
-| reltol=1e-6: 3.81e-02 V | 3.262 | not reached | - | 5.268 | +61 % |
+| reltol=1e-4: 2.54e-02 V | 3.286 | not reached | - | 3.271 | -0 % |
+| reltol=1e-6: 3.81e-02 V | 3.286 | not reached | - | 3.271 | -0 % |
 
-#### mixed30  (load: 5.04, 6.60, 8.41, 8.72, 9.34)
+#### mixed30  (load: 4.56, 4.65, 3.69, 6.74, 5.27)
 
 | method | setting | points | max error (V) | median ms | min..max of the 5 medians |
 |---|---|---|---|---|---|
-| engine | reltol=1e-3 | 6100 | 1.88e-2 | 68.566 | 32.746..73.073 |
-| engine | reltol=1e-4 | 10654 | 9.46e-3 | 113.736 | 45.592..123.094 |
-| engine | reltol=1e-5 | 19336 | 1.94e-3 | 180.647 | 75.330..226.262 |
-| engine | reltol=1e-6 | 37290 | 4.80e-4 | 324.347 | 220.746..412.784 |
-| engine | reltol=1e-7 | 71916 | 1.22e-4 | 603.995 | 224.342..676.825 |
-| linexact | backend=machine code | 10654 | 9.46e-3 | 116.197 | 40.864..131.728 |
-| exact | h=tstep/1 | 1001 | 5.09e1 | 111.794 | 49.924..203.740 |
-| proto-trap | h=tstep/1 | 1001 | 5.09e1 | 174.873 | 102.400..235.962 |
-| exact | h=tstep/2 | 2001 | 1.46e1 | 146.852 | 63.331..156.959 |
-| proto-trap | h=tstep/2 | 2001 | 1.46e1 | 228.665 | 106.118..260.138 |
-| exact | h=tstep/4 | 4001 | 7.62e0 | 262.230 | 120.288..292.556 |
-| proto-trap | h=tstep/4 | 4001 | 7.62e0 | 409.525 | 234.160..478.391 |
-| exact | h=tstep/8 | 8001 | 3.51e0 | 433.511 | 267.407..503.828 |
-| proto-trap | h=tstep/8 | 8001 | 3.51e0 | 629.620 | 577.871..1253.744 |
-| exact | h=tstep/16 | 16001 | 1.35e0 | 499.519 | 472.288..1294.300 |
-| proto-trap | h=tstep/16 | 16001 | 1.35e0 | 1035.908 | 733.928..1528.581 |
+| engine | reltol=1e-3 | 6114 | 2.23e-2 | 43.979 | 30.735..61.113 |
+| engine | reltol=1e-4 | 10654 | 9.46e-3 | 71.754 | 53.297..127.677 |
+| engine | reltol=1e-5 | 19336 | 1.94e-3 | 118.295 | 89.810..154.646 |
+| engine | reltol=1e-6 | 37290 | 4.80e-4 | 162.423 | 125.312..333.417 |
+| engine | reltol=1e-7 | 71916 | 1.22e-4 | 407.520 | 285.302..609.029 |
+| linexact | backend=machine code | 10654 | 9.46e-3 | 60.102 | 42.816..116.865 |
+| exact | h=tstep/1 | 1001 | 5.09e1 | 48.524 | 33.870..101.463 |
+| proto-trap | h=tstep/1 | 1001 | 5.09e1 | 76.342 | 52.520..153.014 |
+| exact | h=tstep/2 | 2001 | 1.46e1 | 61.212 | 45.183..132.634 |
+| proto-trap | h=tstep/2 | 2001 | 1.46e1 | 82.237 | 68.181..197.813 |
+| exact | h=tstep/4 | 4001 | 7.62e0 | 95.089 | 79.642..232.925 |
+| proto-trap | h=tstep/4 | 4001 | 7.62e0 | 189.534 | 119.994..356.187 |
+| exact | h=tstep/8 | 8001 | 3.51e0 | 218.283 | 133.759..404.984 |
+| proto-trap | h=tstep/8 | 8001 | 3.51e0 | 342.150 | 198.778..572.845 |
+| exact | h=tstep/16 | 16001 | 1.35e0 | 401.050 | 230.604..702.361 |
+| proto-trap | h=tstep/16 | 16001 | 1.35e0 | 563.778 | 344.111..985.845 |
 
 | target (engine error) | engine ms | exact ms (setting) | change | linexact ms | change |
 |---|---|---|---|---|---|
-| reltol=1e-4: 9.46e-03 V | 113.736 | not reached | - | 116.197 | +2 % |
-| reltol=1e-6: 4.80e-04 V | 324.347 | not reached | - | not reached | - |
+| reltol=1e-4: 9.46e-03 V | 71.754 | not reached | - | 60.102 | -16 % |
+| reltol=1e-6: 4.80e-04 V | 162.423 | not reached | - | not reached | - |
 
 ## Circuits
 

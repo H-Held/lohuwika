@@ -30,7 +30,7 @@ In the crate: `Settings::linexact`.
   error of its method and tolerances instead. Both agree within the engine tolerances on all
   golden circuits.
 - **Time:** faster on small and dense linear networks with fast modes (filters, reduced
-  models): -62 % and -63 % in the report. Slower on long sparse ladders (+512 % on a ladder of
+  models): -60 % and -68 % in the report. Slower on long sparse ladders (+445 % on a ladder of
   100 sections): the step map is a dense matrix. Report:
   [docs/design/081-exact-steps.md](../design/081-exact-steps.md).
 - **Backend:** `SimResult::backend` is `linexact`.
