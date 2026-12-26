@@ -51,3 +51,36 @@ fn real_kicad_session() {
     }
     std::fs::write(file, out).unwrap();
 }
+
+/// LoHuWiKa#026 C3, C4, C13 by hand: open a board, run this, then within 20 s select a
+/// footprint and drag it. Prints every event line with its time after the change.
+#[test]
+#[ignore = "needs a running KiCad 10 with a board open and a person at the mouse"]
+fn real_kicad_activity_polling() {
+    use lohuwika_mcp::activity::event::line;
+    use lohuwika_mcp::activity::kicad_pcb::KicadPcb;
+    use lohuwika_mcp::activity::poll::{self, Source};
+    use std::time::{Duration, Instant};
+    let mut src = KicadPcb::new(KicadClient::from_env(None));
+    let mut last = src.snapshot().expect("board snapshot");
+    println!(
+        "board {}: {} items, {} selected; select and drag a footprint now",
+        last.board,
+        last.items.len(),
+        last.selection.len()
+    );
+    let end = Instant::now() + Duration::from_secs(20);
+    let mut kinds = Vec::new();
+    while Instant::now() < end {
+        std::thread::sleep(poll::INTERVAL);
+        let Ok(s) = src.snapshot() else { continue };
+        let t = lohuwika_trace::time::format_utc_ms(lohuwika_trace::time::now_ms());
+        for e in poll::diff(&last, &s, &t) {
+            println!("{}", line(&e));
+            kinds.push(e["kind"].as_str().unwrap_or("").to_owned());
+        }
+        last = s;
+    }
+    assert!(kinds.iter().any(|k| k == "select"), "no select event");
+    assert!(kinds.iter().any(|k| k == "move"), "no move event");
+}

@@ -400,6 +400,19 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | KiCad IPC envelope | `mcp/kicad_fake::request_bytes_match_protoc` | `mcp/proto::truncated_and_invalid_data_is_refused` |
 | KiCad IPC transport (NNG REQ) | `mcp/nng::request_frame_and_reply` | `mcp/nng::wrong_peer_is_refused` |
 | KiCad fork detection | `mcp/kicad_fake::c3_fork_is_recognised` | `mcp/kicad_fake::fixture_responses_decode` |
+| `lohuwika-mcp watch` (LoHuWiKa#026) | `mcp/activity::c3_watch_shows_select_then_move` `mcp/activity::c5_watch_json_three_edits` | `mcp/activity::c4_unchanged_board_prints_nothing` `mcp/activity::c17_kicad_closes_while_watching` `mcp/activity::watch_without_a_server_and_usage_errors` |
+| `lohuwika-mcp watch --json` | `mcp/activity::c5_watch_json_three_edits` | `mcp/activity/watch::options` |
+| `lohuwika-mcp watch --state-dir`, `--token-file` | `mcp/activity::c3_watch_shows_select_then_move` | `mcp/activity::c21_watch_with_a_wrong_owner_token_is_refused` |
+| `lohuwika-mcp watch` stream limit | `mcp/activity::too_many_watchers_are_refused` | `mcp/activity::too_many_watchers_are_refused` |
+| `lohuwika-mcp serve --share-activity` | `mcp/activity::c7_with_share_activity_the_ai_reads_events` | `mcp/activity::c8_without_share_activity_the_ai_gets_nothing` |
+| `lohuwika-mcp serve --log-activity` | `mcp/activity::c11_log_activity_writes_the_day_file` | `mcp/activity::c12_no_log_without_log_activity` `mcp/activity::c18_read_only_log_folder_warns_and_the_stream_goes_on` |
+| MCP tool `activity_subscribe` | `mcp/activity::c7_with_share_activity_the_ai_reads_events` | `mcp/activity::c8_without_share_activity_the_ai_gets_nothing` |
+| MCP tool `activity_read` | `mcp/activity::c6_c20_activity_read_over_http_needs_the_token` `mcp/activity::c19_corrupt_line_in_an_old_log_is_skipped_and_the_file_stays` | `mcp/activity::activity_read_argument_errors` `mcp/activity::activity_tools_need_level_read` |
+| activity events from polling | `mcp/activity/poll::select_then_move` `mcp/activity/poll::add_delete_modify_rotate_and_deselect` | `mcp/activity/poll::unchanged_board_gives_no_event` `mcp/activity::busy_kicad_during_a_drag_gives_one_move_at_the_end` |
+| activity slow clients (`dropped`) | `mcp/activity/bus::client_reading_in_time_loses_nothing` | `mcp/activity::c16_stalled_client_gets_dropped_500` |
+| activity day log | `mcp/activity/log::append_and_read_back` | `mcp/activity/log::corrupt_lines_are_skipped_and_the_file_stays` |
+| KiCad poll requests (`GetItems`, `GetSelection`) | `mcp/activity/kicad_pcb::requests_match_protoc` | `mcp/activity/kicad_pcb::broken_answers_are_errors` |
+| MCP control stream commands | `mcp/activity::c3_watch_shows_select_then_move` | `mcp/activity::c21_watch_with_a_wrong_owner_token_is_refused` |
 
 ## Diagnostic codes
 
