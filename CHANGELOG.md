@@ -15,6 +15,26 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   pending`, control commands `confirm` and `pending`; after 60 s `edit not confirmed within 60 s`. New error codes
   -32011 `edit_refused`, -32012 `edit_not_confirmed`; -32008 `no_document` as in LoHuWiKa#024. `lohuwika-mcp` now depends on
   `lohuwika-sexpr` ([docs/api/mcp.md](docs/api/mcp.md#pcb-edit-tools-lohuwika022), LoHuWiKa#022). (Y)
+- `lohuwika route` post steps on an existing board, without routing: `--via-pullback` (vias off pads, joined by short
+  tracks), `--zone-vias` (one via per SMD pad of a net with a zone, rework clearance 0.6 mm), `--shield
+  <victim>,<aggressor>` (GND vias between two tracks that run side by side), `--stitch <net>` (vias of a zone net on a
+  2.5 mm lattice). Config `[route.post]` (`stitch_pitch_mm`, `zone_via_clearance_mm`, `shield_pitch_mm`,
+  `shield_net`). New error E1365 `net '<n>' has no zone`; `route: nothing to do`. New module `lohuwika_route::post`,
+  `Options::post` ([docs/api/route.md](docs/api/route.md#post-steps), LoHuWiKa#240). (Y)
+- Monte Carlo and worst case of library part parameters: `.tol X<inst>.<param> <percent> [dist=uniform|gauss]`
+  varies a `real`, adjustable parameter of a part instance in `--mc` and `--wc` (needs `--library`), inside its
+  `min`/`max`; one CSV column `x<inst>.<param>` after the R, C and L. The project file item
+  `{ param = "<device>.<parameter>", percent = <p> }` gives that line instead of E1545. New errors E1065 to E1069;
+  E1062 also for an unknown part instance and a missing library; E1545 only for a `.param` of the netlist, with the
+  text `... vary the R, C and L of the netlist and the parameters of devices`. New in `lohuwika-spice`:
+  `tolerances_with_parts`, `tolerance_errors`, `tolerates_part_parameters`, `PartTarget`, fields `params` and
+  `bounds` of `Toleranced` ([docs/api/tolerance.md](docs/api/tolerance.md#part-parameters), LoHuWiKa#336). (Y)
+- `lohuwika-mcp` layout tools (LoHuWiKa#042): `layout_loops`, `layout_decoupling`, `layout_crossings`, `layout_dc`
+  (level `read`) run `lohuwika layout` on a copy of the live board and answer its `--json` text byte for byte;
+  default `detail` `summary`; `save_baseline` and `compare` use the baselines of the project folder.
+  `layout_config_set` (level `edit`) adds or changes `[[loop]]`, `[[decoupling]]` and `[[crossings.class]]` entries
+  of `lohuwika-layout.toml`, checked against the live board. New error code -32030 `layout_error`
+  ([docs/api/mcp.md](docs/api/mcp.md)). (Y)
 - `lohuwika-mcp` tools `run_drc` and `run_erc` (level `read`): KiCad DRC of a copy of the live board (by IPC
   `SaveCopyOfDocument`, with the project's `.kicad_pro` and `.kicad_dru`) and ERC of the saved schematic through
   `kicad-cli --format json --units mm`; findings with severity, type, description, position in mm and item UUIDs,

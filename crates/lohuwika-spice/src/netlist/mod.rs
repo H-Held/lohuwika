@@ -26,6 +26,9 @@ pub use read::{
     ProjectLines,
 };
 pub use step::{step_sweep, StepError, StepSweep, MAX_STEP_LINES, MAX_STEP_RUNS};
-pub use tolerance::{tolerances, Tolerance, Toleranced, MAX_CORNERS, MAX_MC_RUNS};
+pub use tolerance::{
+    tolerance_errors, tolerances, tolerances_with_parts, tolerates_part_parameters, PartTarget,
+    Tolerance, Toleranced, MAX_CORNERS, MAX_MC_RUNS,
+};
 
 pub use crate::lexer::{split_assignments, tokenize_line, Line, SourceLoc};

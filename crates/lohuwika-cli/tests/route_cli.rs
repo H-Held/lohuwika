@@ -61,6 +61,45 @@ fn route_writes_the_routed_board_and_exits_0() {
 }
 
 #[test]
+fn post_steps_run_without_routing() {
+    let d = Dir::new("post");
+    let board = d.copy("post.kicad_pcb");
+    let (code, err) = lohuwika(&[
+        "route",
+        &board,
+        "--zone-vias",
+        "--shield",
+        "SIG1,SIG2",
+        "--stitch",
+        "GND",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let lines: Vec<&str> = err.lines().collect();
+    assert_eq!(lines.len(), 3, "{err}");
+    assert_eq!(lines[0], "route: zone-vias: 5 vias added");
+    assert_eq!(lines[1], "route: shield SIG1,SIG2: 5 vias added");
+    assert!(lines[2].starts_with("route: stitch GND: "), "{err}");
+    assert!(!err.contains("route: pass"), "no routing: {err}");
+    assert!(d.0.join("post-routed.kicad_pcb").is_file());
+    let board = d.copy("pullback.kicad_pcb");
+    let (code, err) = lohuwika(&["route", &board, "--via-pullback"]);
+    assert_eq!(
+        (code, err.as_str()),
+        (0, "route: via-pullback: 2 vias moved\n")
+    );
+}
+
+#[test]
+fn stitch_on_a_net_without_zone_exits_2() {
+    let d = Dir::new("post-e1365");
+    let board = d.copy("post.kicad_pcb");
+    let (code, err) = lohuwika(&["route", &board, "--stitch", "SIG1"]);
+    assert_eq!(code, 2);
+    assert_eq!(err, "error E1365: net 'SIG1' has no zone\n");
+    assert!(!d.0.join("post-routed.kicad_pcb").exists());
+}
+
+#[test]
 fn unrouted_net_exits_3() {
     let d = Dir::new("unrouted");
     let board = d.copy("wall.kicad_pcb");
@@ -155,6 +194,26 @@ fn usage_errors() {
         (
             vec!["route", "a.kicad_pcb", "--fast"],
             "unknown option '--fast'",
+        ),
+        (
+            vec!["route", "a.kicad_pcb", "--shield", "SIG1"],
+            "--shield needs two different nets <victim>,<aggressor>, got 'SIG1'",
+        ),
+        (
+            vec!["route", "a.kicad_pcb", "--shield", "SIG1,SIG1"],
+            "--shield needs two different nets <victim>,<aggressor>, got 'SIG1,SIG1'",
+        ),
+        (
+            vec!["route", "a.kicad_pcb", "--stitch"],
+            "option --stitch needs a value",
+        ),
+        (
+            vec!["route", "a.kicad_pcb", "--zone-vias=1"],
+            "option --zone-vias takes no value",
+        ),
+        (
+            vec!["route", "a.kicad_pcb", "--via-pullback=yes"],
+            "option --via-pullback takes no value",
         ),
         (
             vec!["route", "a.kicad_pcb", "b.kicad_pcb"],

@@ -73,6 +73,8 @@ kinds! {
     edit_refused = -32011, "edit_refused";
     /// The owner did not confirm an edit in time (LoHuWiKa#022); nothing was changed.
     edit_not_confirmed = -32012, "edit_not_confirmed";
+    /// `lohuwika layout` refused the input; code and text of the CLI (LoHuWiKa#042).
+    layout_error = -32030, "layout_error";
     /// Bug in lohuwika-mcp.
     internal = -32603, "internal_error";
 }

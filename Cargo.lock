@@ -171,6 +171,8 @@ dependencies = [
  "ctrlc",
  "getrandom",
  "lohuwika-core",
+ "lohuwika-layout",
+ "lohuwika-libformat",
  "lohuwika-sexpr",
  "lohuwika-trace",
  "nix",

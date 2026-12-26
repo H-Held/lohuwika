@@ -50,7 +50,8 @@ fn c1_initialize_and_tools_list() {
     let tools = a["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     // TC-024-1: run_drc and run_erc are new tools (LoHuWiKa#024 R1, R2).
-    // TC-022-1: LoHuWiKa#022 R1 adds six tools of level edit after them. The read tools
+    // TC-042-1: the layout tools are new (LoHuWiKa#042 R1, R3); layout_config_set has level edit.
+    // TC-022-1: LoHuWiKa#022 R1 adds six tools of level edit after them. The other tools
     // and their level are checked as before.
     let read = [
         "get_status",
@@ -58,8 +59,13 @@ fn c1_initialize_and_tools_list() {
         "lohuwika_version",
         "run_drc",
         "run_erc",
+        "layout_loops",
+        "layout_decoupling",
+        "layout_crossings",
+        "layout_dc",
     ];
     let edit = [
+        "layout_config_set",
         "pcb_place_footprint",
         "pcb_move_item",
         "pcb_add_track",

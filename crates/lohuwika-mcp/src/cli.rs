@@ -284,6 +284,9 @@ pub fn serve(o: &ServeOptions) -> i32 {
     for t in crate::checks::tools(&checks) {
         server.add_tool(t);
     }
+    for t in crate::layout::tools(&crate::layout::LayoutConfig::from_env()) {
+        server.add_tool(t);
+    }
     for t in pcb_edit::tools(EditConfig {
         confirm: confirmations,
         log: Arc::new(log),
