@@ -272,9 +272,12 @@ pub(crate) fn logistic(x: f64) -> f64 {
     }
 }
 
+/// Exponent above which [`limited_exp`] goes on as a straight line.
+pub(crate) const EXP_TOP: f64 = 100.0;
+
 /// Overflow-safe exponential: linear continuation above 100 keeps value and slope.
 pub(crate) fn limited_exp(a: f64) -> f64 {
-    const TOP: f64 = 100.0;
+    const TOP: f64 = EXP_TOP;
     if a > TOP {
         lohuwika_math::exp(TOP) * (1.0 + a - TOP)
     } else {
