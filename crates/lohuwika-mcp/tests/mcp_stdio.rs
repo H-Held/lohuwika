@@ -49,16 +49,31 @@ fn c1_initialize_and_tools_list() {
     let a = s.request("tools/list", json!({}));
     let tools = a["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    // TC-025-2: the sim_* tools are new, level simulate (LoHuWiKa#025 R1 to R5).
     assert_eq!(
         names,
-        ["get_status", "kicad_get_version", "lohuwika_version"]
+        [
+            "get_status",
+            "kicad_get_version",
+            "lohuwika_version",
+            "sim_run",
+            "sim_run_tests",
+            "sim_status",
+            "sim_read_waveform",
+            "sim_stop"
+        ]
     );
     for t in tools {
         assert_eq!(t["inputSchema"]["type"], "object");
+        let level = if t["name"].as_str().unwrap().starts_with("sim_") {
+            "simulate"
+        } else {
+            "read"
+        };
         assert!(t["description"]
             .as_str()
             .unwrap()
-            .ends_with("Permission level: read."));
+            .ends_with(&format!("Permission level: {level}.")));
     }
     let (code, _, _) = s.finish();
     assert_eq!(code, 0);
