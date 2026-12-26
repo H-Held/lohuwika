@@ -1,10 +1,10 @@
 # 025 - MCP tools: run LoHuWiKa simulation and simulation tests
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (depends on project import and test CLI, long runs, result size)
 - Task: INT-10
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/025-mcp-simulation
 - Merge into: dev
