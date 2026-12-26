@@ -544,6 +544,8 @@ fn load_from<R: io::Read + io::Seek>(
             shoot: None,
             pattern: None,
             period_cache: None,
+            // Not stored: `--timing` of a stored run tells the reason of the general solver only.
+            interpreted: None,
         })
     })()
     .ok_or_else(bad)?;

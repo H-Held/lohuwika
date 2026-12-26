@@ -5,7 +5,6 @@
 use lohuwika_core::sim::circuit::{BjtParams, DiodeParams, Limits, Terminal};
 use lohuwika_core::Error as CoreError;
 
-use super::behaviour;
 use super::diagnostic::{fail, Diagnostic, ImportError, Result};
 use super::laplace::Transfer;
 use super::values::{
@@ -413,28 +412,18 @@ impl Importer<'_> {
             }
         }
         let names = tape.control_names();
-        for &t in &tape.breakpoints {
-            core(e, self.sim.circuit.breakpoint(t))?;
-        }
         let controls: Vec<&str> = names.iter().map(String::as_str).collect();
-        let grad = behaviour::gradient(tape.clone(), controls.len());
-        let wide = behaviour::wide_gradient(&tape);
-        let f = behaviour::value(tape);
         let (a, b) = (&n[0], &n[1]);
         let r = if voltage {
             self.sim
                 .circuit
-                .behavioural_voltage(a, b, &controls, f, grad)
+                .behavioural_voltage_tape(a, b, &controls, tape)
         } else {
             self.sim
                 .circuit
-                .behavioural_current_grad(a, b, &controls, f, grad, "")
+                .behavioural_current_tape(a, b, &controls, tape, "")
         };
-        core(e, r)?;
-        match wide {
-            Some(g) => core(e, self.sim.circuit.small_signal_gradient(g)),
-            None => Ok(()),
-        }
+        core(e, r)
     }
 
     /// `E`/`G` with a transfer function (LoHuWiKa#078).

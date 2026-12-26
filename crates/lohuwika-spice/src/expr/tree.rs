@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use super::curve::CurveTable;
 use super::func::find_func;
-use super::tape::{apply_constant, compile, CompileOptions, OpCode};
+use super::tape::{apply_constant, compile, CompileOptions};
+use lohuwika_core::expr::OpCode;
 
 /// Error in an expression (syntax, unknown names or functions, limits).
 ///
@@ -438,7 +439,7 @@ pub fn evaluate_constant(e: &ExprPtr) -> Result<f64, ExprError> {
             to_string(e)
         )));
     }
-    Ok(super::eval::evaluate::<f64>(&t, &[]))
+    Ok(lohuwika_core::expr::evaluate::<f64>(&t, &[]))
 }
 
 /// Human-readable, fully parenthesised form of a tree (reports and tests).

@@ -306,7 +306,7 @@ impl Slots {
 }
 
 /// Derivatives and companion current of a behavioural source at `x` (ground first).
-fn linearise(
+pub(super) fn linearise(
     f: &Formula<'_>,
     x: &[f64],
     t: f64,
@@ -561,15 +561,17 @@ impl<'a> Sim<'a> {
                 let mut f = frame(c, &self.guess, ca, trap);
                 (f.q0, f.iq0) = (q.as_ptr(), iq.as_ptr());
                 let (formulas, guess, scratch) = (&c.formulas, &self.guess, &mut self.scratch);
+                let loops = &mut c.loops;
                 crew.all(Job::Devices, f, || {
-                    for s in formulas {
-                        let put = |at: usize, v: f64| {
-                            debug_assert!(at < f.length);
-                            // SAFETY: the slots of a formula belong to it alone and lie in
-                            // the memory (above).
-                            unsafe { *f.memory.add(at) = v };
-                        };
-                        linearise(s, guess, t, put, scratch);
+                    let mut put = |at: usize, v: f64| {
+                        debug_assert!(at < f.length);
+                        // SAFETY: the slots of a formula belong to it alone and lie in
+                        // the memory (above).
+                        unsafe { *f.memory.add(at) = v };
+                    };
+                    loops.linearise(formulas, guess, t, &mut put);
+                    for &s in &loops.interpreted {
+                        linearise(&formulas[s], guess, t, &mut put, scratch);
                     }
                 });
                 if let Some(p) = &crew.middle[ITER] {
@@ -580,9 +582,11 @@ impl<'a> Sim<'a> {
             } else {
                 let (g, j) = c.memory[at_g..at_j + c.currents].split_at_mut(at_j - at_g);
                 c.devices.linearise(&self.guess, g, j, ca, trap, q, iq);
-                for f in &c.formulas {
-                    let memory = &mut c.memory;
-                    linearise(f, &self.guess, t, |at, v| memory[at] = v, &mut self.scratch);
+                let memory = &mut c.memory;
+                let mut put = |at: usize, v: f64| memory[at] = v;
+                c.loops.linearise(&c.formulas, &self.guess, t, &mut put);
+                for &f in &c.loops.interpreted {
+                    linearise(&c.formulas[f], &self.guess, t, &mut put, &mut self.scratch);
                 }
                 c.programs[ITER].run(&mut c.memory);
             }

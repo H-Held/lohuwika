@@ -8,7 +8,6 @@
 //! C++ `spice_expr`; details in the module docs and tests of this crate).
 
 mod curve;
-mod eval;
 mod format;
 mod func;
 mod number;
@@ -17,13 +16,14 @@ mod tape;
 mod tree;
 
 pub use curve::CurveTable;
-pub use eval::{evaluate, ExprScalar};
 pub use format::fmt_g17;
 pub use func::known_functions;
+pub use lohuwika_core::expr::{evaluate, ExprScalar};
+pub use lohuwika_core::expr::{ControlKind, ControlRef, Instr, OpCode, Tape, TapeCurve};
+pub use lohuwika_core::expr::{TAPE_MAX_REGISTERS, TAPE_MAX_STACK};
 pub use number::parse_spice_number;
 pub use parse::parse_expression;
-pub use tape::{compile, CompileOptions, ControlKind, ControlRef, Instr, OpCode, Tape};
-pub use tape::{TAPE_MAX_REGISTERS, TAPE_MAX_STACK};
+pub use tape::{compile, CompileOptions};
 pub use tree::{
     evaluate_constant, fold, resolve, to_string, ExprError, ExprKind, ExprNode, ExprPtr, Resolver,
 };

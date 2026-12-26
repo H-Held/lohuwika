@@ -52,6 +52,7 @@ pub mod waveform;
 
 use crate::dual::{make_variables, Dual, Scalar};
 use crate::error::{invalid, Result};
+use crate::expr::Tape;
 use crate::ext::LongDouble;
 use crate::pattern::PatternReport;
 use crate::period_cache::PeriodCacheReport;
@@ -195,6 +196,10 @@ pub struct SimResult {
     pub threads: usize,
     /// Communication links outside of their timing tolerance (LoHuWiKa#041), in time order.
     pub link_violations: Vec<crate::comm::LinkViolation>,
+    /// Why a formula of a behavioural source ran in the interpreter of the compiled solver,
+    /// not in its loops (LoHuWiKa#192), for example `curve in a formula`; `None` when every
+    /// formula ran in the loops, or on the general solver.
+    pub interpreted: Option<&'static str>,
 }
 
 /// Information about one behavioural source (see [`Circuit::behavioural_sources`]).
@@ -1569,6 +1574,134 @@ impl Circuit {
         let gradient = gradient_of(expr, controls.len());
         self.behavioural_voltage(a, b, controls, f, gradient)?;
         self.attach_reference(reference);
+        Ok(())
+    }
+
+    /// Behavioural current source from `a` to `b` whose current is the formula `tape`
+    /// (LoHuWiKa#192). `controls[k]` names the value of `tape.controls[k]`, as in
+    /// [`behavioural_current`](Self::behavioural_current). Value and exact gradient come from
+    /// [`evaluate`](crate::expr::evaluate) (dual numbers up to [`MAX_DUAL_CONTROLS`]
+    /// controls, differences above), the small-signal analysis gets the exact gradient also
+    /// above. The breakpoints of the tape become breakpoints of the circuit. The compiled
+    /// solver runs the formula in its own loops, with the same bits.
+    ///
+    /// ```
+    /// use lohuwika_core::expr::{ControlKind, ControlRef, Instr, OpCode, Tape};
+    /// use lohuwika_core::sim::circuit::{Circuit, OpOutcome, Settings, Waveform};
+    /// // i = 1 mA/V * v(a)
+    /// let i = |op, arg| Instr { op, arg };
+    /// let tape = Tape {
+    ///     code: vec![i(OpCode::Const, 0), i(OpCode::Control, 0), i(OpCode::Mul, 0)],
+    ///     constants: vec![1e-3],
+    ///     controls: vec![ControlRef { kind: ControlKind::Node, name: "a".into() }],
+    ///     max_stack: 2,
+    ///     ..Tape::default()
+    /// };
+    /// let mut c = Circuit::new();
+    /// c.voltage("a", "0", Waveform { high: 2.0, ..Waveform::default() }, "").unwrap();
+    /// c.behavioural_current_tape("b", "0", &["a"], tape, "").unwrap();
+    /// c.resistor("b", "0", 1e3).unwrap();
+    /// let OpOutcome::Converged(op) = c.operating_point(&Settings::default()).unwrap() else {
+    ///     panic!("converges");
+    /// };
+    /// // 2 mA from b through the source to ground: b at -2 V.
+    /// assert!((op.voltages[2].1 + 2.0).abs() < 1e-9);
+    /// ```
+    ///
+    /// # Errors
+    /// As [`behavioural_current`](Self::behavioural_current); a tape that
+    /// [`Tape::check`](crate::expr::Tape::check) refuses, another number of controls than
+    /// the tape reads, or a breakpoint that is not finite.
+    pub fn behavioural_current_tape(
+        &mut self,
+        a: &str,
+        b: &str,
+        controls: &[&str],
+        tape: Tape,
+        probe: &str,
+    ) -> Result<()> {
+        let (f, gradient, wide) = self.tape_functions(controls, &tape)?;
+        self.behavioural_current_grad(a, b, controls, f, gradient, probe)?;
+        self.attach_tape(tape, wide)
+    }
+
+    /// Behavioural voltage source `v(a) - v(b) = tape` (LoHuWiKa#192), otherwise as
+    /// [`behavioural_current_tape`](Self::behavioural_current_tape).
+    ///
+    /// ```
+    /// use lohuwika_core::expr::{ControlKind, ControlRef, Instr, OpCode, Tape};
+    /// use lohuwika_core::sim::circuit::{Circuit, OpOutcome, Settings, Waveform};
+    /// // v(b) = sqrt(v(a))
+    /// let i = |op, arg| Instr { op, arg };
+    /// let tape = Tape {
+    ///     code: vec![i(OpCode::Control, 0), i(OpCode::Sqrt, 0)],
+    ///     controls: vec![ControlRef { kind: ControlKind::Node, name: "a".into() }],
+    ///     max_stack: 1,
+    ///     ..Tape::default()
+    /// };
+    /// let mut c = Circuit::new();
+    /// c.voltage("a", "0", Waveform { high: 4.0, ..Waveform::default() }, "").unwrap();
+    /// c.behavioural_voltage_tape("b", "0", &["a"], tape).unwrap();
+    /// c.resistor("b", "0", 1e3).unwrap();
+    /// let OpOutcome::Converged(op) = c.operating_point(&Settings::default()).unwrap() else {
+    ///     panic!("converges");
+    /// };
+    /// assert!((op.voltages[2].1 - 2.0).abs() < 1e-9);
+    /// ```
+    ///
+    /// # Errors
+    /// As [`behavioural_voltage`](Self::behavioural_voltage) and
+    /// [`behavioural_current_tape`](Self::behavioural_current_tape).
+    pub fn behavioural_voltage_tape(
+        &mut self,
+        a: &str,
+        b: &str,
+        controls: &[&str],
+        tape: Tape,
+    ) -> Result<()> {
+        let (f, gradient, wide) = self.tape_functions(controls, &tape)?;
+        self.behavioural_voltage(a, b, controls, f, gradient)?;
+        self.attach_tape(tape, wide)
+    }
+
+    /// Value, gradient and small-signal gradient of a checked `tape` with `controls`.
+    fn tape_functions(
+        &self,
+        controls: &[&str],
+        tape: &Tape,
+    ) -> Result<(Behaviour, Option<BehaviourGrad>, Option<BehaviourGrad>)> {
+        if let Err(e) = tape.check() {
+            return invalid(format!("behavioural tape: {e}"));
+        }
+        if controls.len() != tape.controls.len() {
+            return invalid(format!(
+                "behavioural tape reads {} control(s), {} given",
+                tape.controls.len(),
+                controls.len()
+            ));
+        }
+        if tape.breakpoints.iter().any(|t| !t.is_finite()) {
+            return invalid("breakpoint time must be finite");
+        }
+        Ok((
+            crate::expr::value(tape.clone()),
+            crate::expr::gradient(tape.clone(), controls.len()),
+            crate::expr::wide_gradient(tape),
+        ))
+    }
+
+    /// Keep `tape` and the small-signal gradient on the device added last, and add the
+    /// breakpoints of the tape (all finite: [`Self::tape_functions`]).
+    fn attach_tape(&mut self, tape: Tape, wide: Option<BehaviourGrad>) -> Result<()> {
+        for &t in &tape.breakpoints {
+            self.breakpoint(t)?;
+        }
+        if let Some(g) = wide {
+            self.small_signal_gradient(g)?;
+        }
+        if let Some(d) = self.devices.last_mut() {
+            d.tape = Some(tape);
+        }
         Ok(())
     }
 

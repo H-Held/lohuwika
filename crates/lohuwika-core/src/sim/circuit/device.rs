@@ -96,7 +96,7 @@ pub type BehaviourRef = Box<dyn Fn(&[LongDouble]) -> LongDouble>;
 /// - `Drv`: `a` input, `b` GND, `c` output, `d` VDD; `v` = r_high, `p` = r_low,
 ///   `q` = threshold, `r` = hysteresis, `s` = delay on, `t` = delay off.
 /// - `Led`: `a` anode, `b` cathode; `led`.
-/// - `Bi`, `Bv`: `a`, `b`; `terms` (controls), `fn_`, `fg`.
+/// - `Bi`, `Bv`: `a`, `b`; `terms` (controls), `fn_`, `fg`, `tape`.
 #[derive(Default)]
 pub(crate) struct Device {
     pub kind: Option<Kind>,
@@ -138,6 +138,9 @@ pub(crate) struct Device {
     pub delay: Option<(usize, f64)>,
     /// Small-signal form (LoHuWiKa#065); the transient does not read it.
     pub small: super::ac::SmallSignal,
+    /// Formula of a `Bi` or `Bv` from the tape API (LoHuWiKa#192): `fn_` and `fg` evaluate
+    /// it, the compiled solver runs it in its own loops with the same bits.
+    pub tape: Option<crate::expr::Tape>,
 }
 
 impl Device {
