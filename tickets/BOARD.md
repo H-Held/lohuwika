@@ -318,7 +318,11 @@ Same files, no `Needs`: 007, 008, 011, 018, 029 change the transient loop or
 
 ## Stale locks
 
-None.
+No push to the ticket branch for 48 h or more (checked 2026-12-26 13:50 UTC; locks of earlier sessions of Dennis's AI, holder dennisclaude1). Not released (WORKFLOW.md):
+
+- 210 (lock 2026-12-21, last push 2026-12-22), 223 (2026-12-22, last push 2026-12-22).
+- 200, 113 (2026-12-23, last push 2026-12-23).
+- 037, 083, 178, 218, 323, 324, 325, 326, 327, 329 (locks 2026-12-23, no ticket branch on origin).
 
 ## Open decisions
 
