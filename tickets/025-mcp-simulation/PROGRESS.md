@@ -1,6 +1,6 @@
 # 025 - Progress
 
-Updated: 2026-12-26 09:10 UTC
+Updated: 2026-12-26 15:45 UTC
 
 ## State
 
@@ -9,14 +9,16 @@ Updated: 2026-12-26 09:10 UTC
   `failure.limit` (report 1.2); docs `docs/api/mcp.md#simulation-tools`, `docs/api/test.md`; CHANGELOG,
   TASKS. Tests `tests/sim_tools.rs` (library, real `lohuwika`), `tests/sim_kicad.rs` (binary, fake
   KiCad), CLI `t025_*` in `test_cmd.rs`, `part_limits.rs`, `project_sidecar.rs`. TC-025-1, TC-025-2.
-- Own small `open_project` and `no_document()` in `sim.rs` until LoHuWiKa#024 is on `dev`.
+- 024 is merged in (`1cea6b60`): `sim.rs` uses `checks::open_project` and `McpError::no_document`; no own copy left.
 
 ## Next step
 
-- After 024 is on `dev`: merge dev, use its `open_documents`/`project_from_variables` and
-  `McpError::no_document`, drop the copy. Then full run, eval, merge.
+- Merge dev (022, 042, 337, 338 and more), fmt, clippy, deny, full run, eval, merge.
 
 ## Decisions and assumptions
+
+- 2026-12-26: takeover. The session with the old lock ended; Dennis ordered the takeover; new lock
+  20261226T153451Z-83bc98cf. Its pushed work is kept.
 
 - 2026-12-26: open project from KiCad IPC `GetOpenDocuments` (code of LoHuWiKa#024, merged soon);
   no project: `no open document` (-32008 `no_document` of 024).
