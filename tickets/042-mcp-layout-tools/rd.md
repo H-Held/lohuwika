@@ -1,10 +1,10 @@
 # 042 - MCP tools: layout analysis for AI (loops, decoupling, crossings, copper DC)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (thin wrapper over `lohuwika-layout`; live board copy)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/042-mcp-layout-tools
 - Merge into: dev
