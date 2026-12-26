@@ -17,7 +17,6 @@ counts.
 | 039 | [Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade](039-fuse-cascade-scenario/rd.md) | blocked | expert | - | dev | 037, 038 |
 | 040 | [PCB bending from screws and connector force (late, draft)](040-pcb-bending/rd.md) | draft | expert | - | dev | 032 |
 | 042 | [MCP tools: layout analysis for AI](042-mcp-layout-tools/rd.md) | ready | medium | - | dev | 021 (done), 032 (done) |
-| 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | in-progress | hard | dennisclaude1 | dev | 046 (done), 049 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | in-progress | expert | dennisclaude1 | dev | 049 (done; R and partial L, no C) |
@@ -301,7 +300,6 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 053: main installer (Henry, 2026-12-09); needs emu#018 (prebuilt emulator
   package) and 020; no release before the "Joint installer" question in
   `docs/OPEN_QUESTIONS.md` is settled.
-- 047: needs 049 (046 merged).
 - 031: needs 030, 018 and 019 (029 done). 031 may end deferred by its
   own hit-rate measurement (R1).
 - 221: needs 223 (216 done 2026-12-26).
@@ -337,6 +335,7 @@ Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
 Entries stay after archiving.
 
+- 047: TC-047-1, TC-047-2 E0706 text of `--freq` names `hf and field`; TC-047-3 field doc test lists E0943, E0944 (archived)
 - 242: TC-242-1, unknown import format example `eagle` instead of `kicad`, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 331: TC-331-1 to TC-331-6, tests that asserted K and F as not supported, differential list (on `ticket/331-netlist-k-and-f-elements`, not merged yet)
 - 001: TC-001-1, CLI golden test, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)

@@ -1,10 +1,10 @@
 # 047 - EMC: high-frequency return current paths and near field in the viewer
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (viewer modes on top of 046, near field by Biot-Savart, hotspot rules)
 - Task: INT-08
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/047-hf-return-current-emc
 - Merge into: dev
