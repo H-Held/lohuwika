@@ -85,34 +85,25 @@ fn c12_capacitance_off_by_1e_3_is_rejected() {
 }
 
 /// `lin.cir` with the B element `c ddt(v)` in place of the charge.
+/// C3: X1 is `i = c ddt(v)`. Like every B element it has GMIN = 1e-12 S across its nodes (SPICE
+/// GMIN), up to 2e-12 A at 2 V: above the absolute 1e-12 A of R4. So the linear side gets the
+/// same 1e12 Ohm, and both sides are the same circuit.
 fn ddt_netlist(farads: &str) -> String {
     let instance = format!("X1 b2 0 generic_test_ddt c={farads}");
-    with(
+    let text = with(
         &netlist("lin.cir"),
         "X1 b2 0 generic_test_charge_linear c=1n",
         &instance,
-    )
-}
-
-/// The engine puts GMIN = 1e-12 S across every B element (SPICE GMIN). In the current of the
-/// meter of `c ddt(v)` it is `1e-12 * v`, up to 2e-12 A: above the absolute 1e-12 A of R4. This
-/// known term is taken off the current; column `i(vmb)` holds the rest.
-fn without_gmin(mut t: Table) -> Table {
-    const GMIN: f64 = 1e-12;
-    let v = t.col("v(b2)").to_vec();
-    let i = t.cols.get_mut("i(vmb)").expect("column");
-    for (i, v) in i.iter_mut().zip(v) {
-        *i -= GMIN * v;
-    }
-    t
+    );
+    with(&text, "C1 a2 0 1n\n", "C1 a2 0 1n\nRg a2 0 1e12\n")
 }
 
 #[test]
 fn c3_ddt_in_part() {
-    let t = without_gmin(table(&ddt_netlist("1n"), &[]));
+    let t = table(&ddt_netlist("1n"), &[]);
     assert_eq!(misses(&t, &LINEAR_PAIRS), Vec::<String>::new());
     // Negative: another capacitance in the expression is seen.
-    let t = without_gmin(table(&ddt_netlist("1.001n"), &[]));
+    let t = table(&ddt_netlist("1.001n"), &[]);
     assert!(misses(&t, &LINEAR_PAIRS).len() > t.col("time").len() / 2);
 }
 

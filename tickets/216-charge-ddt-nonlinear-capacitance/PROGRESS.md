@@ -29,8 +29,8 @@ Tests and docs done. Merge `origin/dev`, full test run, merge.
 - 2026-12-26: fixtures of E0501 and E0082 in `crates/lohuwika-libcheck/tests/fixtures/charge`,
   not below `library/tests`: the differential skip list would exceed the quarter (137 of 513).
   Same way as TC-296-1. Recorded as TC-216-2.
-- 2026-12-26: C3 subtracts GMIN (1e-12 S across each B element) from the meter current of the
-  `ddt()` part; without it the current misses the 1e-12 A absolute limit by up to 1e-12 A.
+- 2026-12-26: C3 puts 1e12 Ohm next to the linear C: the B element of the `ddt()` part has
+  GMIN = 1e-12 S across it (SPICE GMIN), up to 2e-12 A, above the 1e-12 A limit of R4.
 
 ## Tests
 
