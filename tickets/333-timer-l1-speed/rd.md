@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/333-timer-l1-speed
 - Merge into: dev
-- Needs: 192 merged
+- Needs: none (192 done)
 - Related: 192, 163
 - Decision: [192: timer_l1 speed](../../decisions/open/2026-12-26-192-timer-l1-speed.md) (open)
 - Version impact: Z
