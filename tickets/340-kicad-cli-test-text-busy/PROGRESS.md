@@ -1,6 +1,6 @@
 # 340 - Progress
 
-Updated: 2026-12-26 15:30 UTC (later 15:45)
+Updated: 2026-12-26 16:20 UTC
 
 ## State
 
@@ -14,10 +14,14 @@ Updated: 2026-12-26 15:30 UTC (later 15:45)
 
 - R1: new test `kicad_cli::tests::scripts_start_while_other_threads_spawn` writes and starts 50 scripts while 4
   threads start `true`. With the old helper: 5 of 5 runs failed (`Text file busy (os error 26)`, 4 of 50 scripts).
-- R2: `write_program` (`src/test_support.rs`, `tests/common/mod.rs`) writes a `.source` file, a `cp` child copies
-  it to the program path, then `chmod 755` by path. Used by all four helpers. No retry. 20 of 20 stress runs pass.
+- 2026-12-26 16:00 UTC: LoHuWiKa#022 merged into `dev` with commit `a06974d8` (TC-022-2). It already writes the
+  same four helpers by a `/bin/sh -c 'cat > "$0" && chmod 755 "$0"'` child. Coordinator: no duplicate code.
+  Merged `dev`; the own helper (`write_program`, `src/test_support.rs`) and TC-340-1 are dropped.
+- R1 against TC-022-2: the stress test on `a06974d8^` (test applied by patch): 4 of 5 runs failed with
+  `Text file busy (os error 26)`; on the merged branch: 20 of 20 pass.
+- R2: fixed by TC-022-2 (child writes, no retry). Product starts no file it wrote.
 - R3: `timeout_kills_the_whole_group` unchanged.
-- TC-340-1 recorded; CHANGELOG (Z); TASKS INT-10.
+- Kept: the stress test only. CHANGELOG (Z); TASKS INT-10.
 
 ## Next step
 
@@ -33,12 +37,14 @@ Full run in the shared lock, CI, merge.
 | Command | Result (summary line) |
 |---|---|
 | `cargo test --release -p lohuwika-mcp --lib kicad_cli::tests::scripts_start`, old helper, 5 runs | 5 times `test result: FAILED. 0 passed; 1 failed` |
-| same, new helper, 20 runs | 20 times `test result: ok. 1 passed; 0 failed` |
+| same, own helper (dropped later), 20 runs | 20 times `test result: ok. 1 passed; 0 failed` |
+| same on `a06974d8^`, 5 runs | 4 failed with `Text file busy (os error 26)`, 1 passed |
+| same on the branch after the merge of `dev` (TC-022-2 helper), 20 runs | 20 times `test result: ok. 1 passed; 0 failed` |
 | `cargo test --release --locked -p lohuwika-mcp` | all ok; lib `52 passed; 0 failed` |
 
 ## Test changes
 
-- TC-340-1: script helpers write through a `cp` child. Recorded at the helpers, TEST_CHANGES.md, board, commit.
+None. TC-340-1 was dropped with the own helper (see State); the only code change is a new test.
 
 ## Open problems
 
