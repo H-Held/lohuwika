@@ -500,7 +500,10 @@ impl<'a> Plan<'a> {
             )
         };
         let mut result = result;
-        if emit(&x, 0.0, 0) {
+        // Without an operating point the first row holds the start values, as on the normal
+        // solvers; the steps start from the consistent unknowns of the same charges and fluxes.
+        let first = if cfg.operating_point { &x } else { &start };
+        if emit(first, 0.0, 0) {
             return Ok(result);
         }
         let mut maps: HashMap<u64, Map> = HashMap::new();

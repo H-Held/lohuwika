@@ -139,10 +139,12 @@ fn rc_pulse_follows_closed_solution() {
 
 #[test]
 fn start_without_operating_point_is_consistent() {
-    // uic: the capacitor starts at 0 V, the source node at once at 5 V.
+    // uic: the capacitor starts at 0 V, the source node is at 5 V from the first step on. The
+    // first row holds the start values (0 V), as on the normal solvers.
     let r = rc(dc(5.0)).run(&settings(5e-3, 1e-5, false)).unwrap();
     let (vin, out) = (node(&r, "in"), node(&r, "out"));
-    assert_eq!(r.samples[0].volts[vin], 5.0);
+    assert_eq!(r.samples[0].volts[vin], 0.0);
+    assert_eq!(r.samples[1].volts[vin], 5.0);
     check(
         &r,
         "v(out)",
