@@ -49,6 +49,7 @@ counts.
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
 | 338 | [`mcp_http` test c2 fails with `AddrInUse` (port race)](338-mcp-http-port-race/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 339 | [Windows CI: `lohuwika-libcheck --test charge` fails (4 tests)](339-windows-libcheck-charge/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 340 | [Windows CI: `lohuwika-mcp --test mcp_http` fails, state folder has 3 access entries](340-windows-mcp-state-folder-acl/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
