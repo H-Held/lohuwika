@@ -678,7 +678,12 @@ tool `same` and `speed`; LoHuWiKa#161).
 - Subcircuits with their own time rate (multirate): first an offline split
   with an upper bound of the gain from reference waveforms; continue only
   if > 3x.
-- Exact propagation of linear subcircuits inside a run: after ENG-11.
+- Exact propagation of linear subcircuits inside a run (LoHuWiKa#081): measured, -62 % and
+  -63 % at equal error on an LC filter and a dense RC network, so built for circuits that
+  are linear as a whole: `.options linexact=1` ([docs/api/linexact.md](api/linexact.md)).
+  Not built: the split of a linear part from nonlinear parts at ports; the prototype gave the
+  same error as trapezoid steps on a buck converter and a diode multiplier
+  ([docs/design/081-exact-steps.md](design/081-exact-steps.md)).
 - Piecewise-linear switching regulators: a switched model against a
   detailed reference.
 - Reduced-order replacement models: `Circuit::linearize()` (ENG-05) plus

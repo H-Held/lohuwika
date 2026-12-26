@@ -1,23 +1,29 @@
 # 081 - Progress
 
-Updated: 2026-12-26 00:20 UTC
+Updated: 2026-12-26 01:45 UTC
 
 ## State
 
-Phase 1 (measure) started. Prototype benchmark as an example program in
-`crates/lohuwika-core/examples/` (no engine change, see C4).
-
-Benchmark `crates/lohuwika-core/examples/exact_steps.rs` works. First numbers (machine load
-13 to 68, not final): lc7 -81 %, dense30 -84 % at the error of the engine default
-(reltol 1e-4); rc_ladder_100 +83 %; buck and mixed30 not reached by the fixed-step prototype.
-So R2 is met (2 circuits): phase 2 is built.
+Phase 1 measured, R2 met (lc7 -82 %, dense30 -82 % prototype; linexact -62 %, -63 %), phase 2
+built: `.options linexact=1` (`sim/circuit/linexact.rs`, `lohuwika_math::expm`). Tests:
+core `tests/linexact.rs` (13), golden `golden_cases_with_linexact` (C7, 17 eligible cases),
+spice and cli tests. C8 done: `I + W` instead of `exp(W)` fails C7 in 4 cases. Report
+`docs/design/081-exact-steps.md`, API doc `docs/api/linexact.md`, CHANGELOG, TASKS.
 
 ## Next step
 
-Phase 2: `.options linexact=1`, module `sim/circuit/linexact.rs`, hook in `table::solve`.
-Final benchmark numbers at low load for `docs/design/081-exact-steps.md`.
+Full test run (queued on the machine lock), C2 rerun at low load, merge.
 
 ## Decisions and assumptions
+
+- 2026-12-26: Port coupling to nonlinear parts not built (R3 partly): the prototype's coupled
+  exact steps had the same error as trapezoid steps on buck and mixed30 at every step size,
+  so no gain; the transient solver is changed by other tickets now. Circuits with a nonlinear
+  part fall back with the notice. Notice part name: `circuit`.
+- 2026-12-26: The notice is a warning line (`warning: linexact: circuit not eligible: ...` on
+  the CLI), the text as in the ticket.
+- 2026-12-26: Benchmark with the example `exact_steps`, not `scripts/benchmark.sh` (C++ vs
+  Rust only).
 
 - 2026-12-26: LoHuWiKa#080 (PRIMA) is not on `dev` (blocked). The "080-style reduced model" is
   replaced by a dense RC network (every node pair with R and C), the shape a reduced model has.
@@ -34,6 +40,9 @@ Final benchmark numbers at low load for `docs/design/081-exact-steps.md`.
 
 | Command | Result (summary line) |
 |---|---|
+| `cargo test --release --locked -p lohuwika-core --test golden --test linexact` | `test result: ok. 4 passed`, `test result: ok. 13 passed` |
+| same with `I + W` mutation, `golden_cases_with_linexact` | `test result: FAILED. 0 passed; 1 failed` (4 cases) |
+| `cargo test --release --locked -p lohuwika-cli --test linexact` | `test result: ok. 2 passed` |
 
 ## Test changes
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! LoHuWiKa#081 phase 1: run time and largest error of the engine against a prototype that
-//! steps the linear part of a circuit with [`ExactStepper`]. Report:
+//! LoHuWiKa#081: run time and largest error of the engine against a prototype that steps the
+//! linear part of a circuit with [`ExactStepper`] (phase 1), and of `linexact` (phase 2). Report:
 //! `docs/design/081-exact-steps.md`.
 //!
 //! Usage: `cargo run --release -p lohuwika-core --example exact_steps -- [circuit|all] [runs=7]`.
@@ -21,10 +21,15 @@
 //!   (dense LU), for a comparison inside the prototype.
 //!
 //! Error: largest difference of any node potential at any output time of the run against the
-//! reference. Reference of a linear circuit: exact steps of `tstep`, and from the last one an
-//! exact jump to any time (powers of two down to `tstep / 2^40`, at least 24 squarings below
-//! the step). Reference of a circuit with diodes: prototype trapezoid at `tstep / 64` and
-//! `tstep / 32`, Richardson extrapolation, 4-point interpolation between source corners.
+//! reference. Reference of a linear circuit: steps of `tstep`, and from the last one a jump to
+//! any time (powers of two down to `tstep / 2^40`); every step and jump is two
+//! [`ExactStepper`] maps with sub-steps near `1e-3` over the rate, extrapolated. Reference of a
+//! circuit with diodes: the engine with `reltol = 1e-9`, `abstol = 1e-12`,
+//! `max_step = tstep / 8`, linear interpolation; its spread against `reltol = 1e-8` is
+//! printed.
+//!
+//! Linexact: the engine with `.options linexact=1` (`reltol = 1e-4`); a circuit with diodes
+//! is not eligible and runs on the normal solver.
 #![allow(
     clippy::needless_range_loop,
     clippy::too_many_lines,
@@ -974,6 +979,25 @@ fn bench(net: &Net, runs: usize) {
             ms,
         });
     }
+    // Phase 2 (`.options linexact=1`): the engine with exact steps of `max_step`; a circuit
+    // with diodes falls back to the normal solver.
+    {
+        let (ms, r) = median_ms(runs, || {
+            let s = Settings {
+                linexact: true,
+                ..engine_settings(net, 1e-4, net.stop)
+            };
+            engine_circuit(net).run(&s).unwrap()
+        });
+        let tr = engine_trace(&r, &names);
+        rows.push(Row {
+            method: "linexact",
+            setting: format!("backend={}", r.backend),
+            points: tr.times.len(),
+            error: max_error(&tr, &reference),
+            ms,
+        });
+    }
     if linear {
         for m in [0, 2, 4, 6, 8, 10, 12, 14, 16, 20] {
             let (ms, tr) = median_ms(runs, || exact_linear(net, m));
@@ -1027,8 +1051,8 @@ fn bench(net: &Net, runs: usize) {
         );
     }
     println!();
-    println!("| target | engine ms | exact ms | exact setting | run time change |");
-    println!("|---|---|---|---|---|");
+    println!("| target | engine ms | exact ms | exact setting | run time change | linexact ms | linexact change |");
+    println!("|---|---|---|---|---|---|---|");
     for (label, rel) in [("engine reltol=1e-4", 1e-4), ("engine reltol=1e-6", 1e-6)] {
         let target = rows
             .iter()
@@ -1039,20 +1063,24 @@ fn bench(net: &Net, runs: usize) {
                 .filter(|r| r.method == m && r.error <= target)
                 .min_by(|a, b| a.ms.total_cmp(&b.ms))
         };
-        let (eng, ex) = (best("engine"), best("exact"));
+        let (eng, ex, lx) = (best("engine"), best("exact"), best("linexact"));
+        let lin_text = match (eng, lx) {
+            (Some(e), Some(x)) => format!("{:.3} | {:+.0} %", x.ms, (x.ms / e.ms - 1.0) * 100.0),
+            _ => "not reached | -".to_string(),
+        };
         match (eng, ex) {
             (Some(e), Some(x)) => println!(
-                "| {label}: {target:.2e} V | {:.3} | {:.3} | {} | {:+.0} % |",
+                "| {label}: {target:.2e} V | {:.3} | {:.3} | {} | {:+.0} % | {lin_text} |",
                 e.ms,
                 x.ms,
                 x.setting,
                 (x.ms / e.ms - 1.0) * 100.0
             ),
             (Some(e), None) => println!(
-                "| {label}: {target:.2e} V | {:.3} | not reached | - | - |",
+                "| {label}: {target:.2e} V | {:.3} | not reached | - | - | {lin_text} |",
                 e.ms
             ),
-            _ => println!("| {label}: {target:.2e} V | - | - | - | - |"),
+            _ => println!("| {label}: {target:.2e} V | - | - | - | - | - | - |"),
         }
     }
     println!();
