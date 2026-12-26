@@ -288,4 +288,5 @@
 | 330 | Bug: `run` reports 2e10 V behind a diode with a B load, exit code 0 | done | 2026-12-26 | dev | [SUMMARY](330-step-control-runs-away/SUMMARY.md) |
 | 216 | Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts | done | 2026-12-26 | dev | [SUMMARY](216-charge-ddt-nonlinear-capacitance/SUMMARY.md) |
 | 021 | lohuwika-mcp core: MCP server, KiCad connection, security, version check | done | 2026-12-26 | dev | [SUMMARY](021-kicad-mcp-core/SUMMARY.md) |
+| 081 | Exact time steps for linear subcircuits (matrix exponential), measure first | done | 2026-12-26 | dev | [SUMMARY](081-exact-linear-steps/SUMMARY.md) |
 | 192 | Formulas in the compiled code | done | 2026-12-26 | dev | [SUMMARY](192-formulas-in-compiled-code/SUMMARY.md) |

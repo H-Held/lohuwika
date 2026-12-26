@@ -25,6 +25,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   exit 1) and `E0501 charge element <name>: missing q`; `ddt()` elsewhere in a part is E0082. `ddt` is now a reserved
   name. New part `generic_capacitor_dc_bias`. Crates: `Circuit::charge`. A circuit with a charge element runs in the
   general transient solver ([library/SPEC.md](library/SPEC.md#93-elements-modelelements), LoHuWiKa#216). (Y)
+- `.options linexact=1`: a circuit that is linear as a whole (R, C, L, coupled inductors, sources with DC, pulse,
+  PWL or trace waveforms) is stepped with the exact solution of each step (matrix exponential, Padé (13, 13) with
+  scaling and squaring); faster on small dense linear networks, slower on long sparse ladders. Other circuits run on
+  the normal solver with the warning `linexact: circuit not eligible: <reason>`. New error `.options linexact:
+  expected 0 or 1`. New in the crates: `Settings::linexact`, backend `linexact`, `lohuwika_math::expm`
+  ([docs/api/linexact.md](docs/api/linexact.md), [docs/design/081-exact-steps.md](docs/design/081-exact-steps.md),
+  LoHuWiKa#081). (Y)
 - Diode breakdown knee `nbv` in library parts: element `D` takes `nbv` like a netlist `.model d`. `nbv` <= 0 is the
   new error `E0545 diode <model>: nbv must be > 0`, exit 1 ([library/SPEC.md](library/SPEC.md#92-primitive-elements),
   LoHuWiKa#222). (Y)
