@@ -16,6 +16,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   path (JSON `project_check_version` 1.0). New codes E1500 to E1548. New field `unit` of `ParamDef` in
   `lohuwika-libformat`; new `with_project_lines` in `lohuwika-spice`. Example `examples/fan-board`
   ([docs/api/project.md](docs/api/project.md), LoHuWiKa#335). (Y)
+- `lohuwika layout hf <board> --freq <list>`: current distribution in the copper per frequency by PEEC, with the
+  resistance of `dc` and partial self and mutual inductances of all segments, also across layers. Complex current per
+  segment, |J| and phase per cell, current and voltage per port. `--freq` takes `1e3,1e6` or
+  `log:<from>:<to>:<per_decade>`; 0 Hz is the `dc` result. Config `[hf] peec_grid_mm` (default 0.5). Stops before the
+  dense matrices exceed 4 GB (E0950), warns above condition number 1e12. New errors E0950, E0951, E0952. New in the
+  crate: module `lohuwika_layout::peec`, `Options::freq`, `Config::hf`
+  ([docs/api/layout.md](docs/api/layout.md#tool-hf-high-frequency-current-peec-lohuwika049), LoHuWiKa#049). (Y)
 - MCP server `lohuwika-mcp` (new crate `crates/lohuwika-mcp`): `serve --stdio` and `serve --http 127.0.0.1:<port>`
   with `initialize`, `tools/list`, `tools/call`; tools `get_status`, `kicad_get_version`, `lohuwika_version`. KiCad 10
   over the IPC API (own NNG and protobuf code), version checks of KiCad, fork and LoHuWiKa, session and owner tokens in
