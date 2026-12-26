@@ -50,6 +50,7 @@ fn c1_initialize_and_tools_list() {
     let tools = a["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     // TC-024-1: run_drc and run_erc are new tools (LoHuWiKa#024 R1, R2).
+    // TC-042-1: the layout tools are new (LoHuWiKa#042 R1, R3); layout_config_set has level edit.
     assert_eq!(
         names,
         [
@@ -57,15 +58,25 @@ fn c1_initialize_and_tools_list() {
             "kicad_get_version",
             "lohuwika_version",
             "run_drc",
-            "run_erc"
+            "run_erc",
+            "layout_loops",
+            "layout_decoupling",
+            "layout_crossings",
+            "layout_dc",
+            "layout_config_set"
         ]
     );
     for t in tools {
         assert_eq!(t["inputSchema"]["type"], "object");
+        let level = if t["name"] == "layout_config_set" {
+            "edit"
+        } else {
+            "read"
+        };
         assert!(t["description"]
             .as_str()
             .unwrap()
-            .ends_with("Permission level: read."));
+            .ends_with(&format!("Permission level: {level}.")));
     }
     let (code, _, _) = s.finish();
     assert_eq!(code, 0);

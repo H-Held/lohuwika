@@ -15,6 +15,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   text `... vary the R, C and L of the netlist and the parameters of devices`. New in `lohuwika-spice`:
   `tolerances_with_parts`, `tolerance_errors`, `tolerates_part_parameters`, `PartTarget`, fields `params` and
   `bounds` of `Toleranced` ([docs/api/tolerance.md](docs/api/tolerance.md#part-parameters), LoHuWiKa#336). (Y)
+- `lohuwika-mcp` layout tools (LoHuWiKa#042): `layout_loops`, `layout_decoupling`, `layout_crossings`, `layout_dc`
+  (level `read`) run `lohuwika layout` on a copy of the live board and answer its `--json` text byte for byte;
+  default `detail` `summary`; `save_baseline` and `compare` use the baselines of the project folder.
+  `layout_config_set` (level `edit`) adds or changes `[[loop]]`, `[[decoupling]]` and `[[crossings.class]]` entries
+  of `lohuwika-layout.toml`, checked against the live board. New error code -32030 `layout_error`
+  ([docs/api/mcp.md](docs/api/mcp.md)). (Y)
 - `lohuwika-mcp` tools `run_drc` and `run_erc` (level `read`): KiCad DRC of a copy of the live board (by IPC
   `SaveCopyOfDocument`, with the project's `.kicad_pro` and `.kicad_dru`) and ERC of the saved schematic through
   `kicad-cli --format json --units mm`; findings with severity, type, description, position in mm and item UUIDs,
