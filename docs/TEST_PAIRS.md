@@ -390,7 +390,7 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | MCP tool `pcb_set_field` | `mcp/pcb_edit::c12_edit_an_unlocked_footprint` | `mcp/pcb_edit::c13_locked_items_are_refused_before_any_write` |
 | MCP edit commit (one per call) | `mcp/pcb_edit::c4_one_commit_per_call` | `mcp/pcb_edit::c11_kicad_closes_before_end_commit` `mcp/pcb_edit::c6_failed_call_has_no_commit_id` |
 | MCP edit without open board | `mcp/pcb_edit::c17_edit_session_creates_the_via` | `mcp/pcb_edit::no_board_open_and_busy_kicad` `mcp/pcb_edit::board_closed_after_open_gives_the_kicad_text` |
-| `lohuwika-mcp serve --confirm` | `mcp/pcb_edit::c7_confirmed_edit_is_applied` | `mcp/pcb_edit::speed_slow::c8_unconfirmed_edit_fails_after_60_s` `mcp/cli::serve_usage_errors` |
+| `lohuwika-mcp serve --confirm` | `mcp/pcb_edit::c7_confirmed_edit_is_applied` | `mcp/pcb_edit::c8_unconfirmed_edit_fails_after_60_s` `mcp/cli::serve_usage_errors` |
 | `lohuwika-mcp confirm`, `pending` | `mcp/pcb_edit::c7_confirmed_edit_is_applied` | `mcp/pcb_edit::c9_ai_token_cannot_confirm` `mcp/pcb_edit::confirm_command_errors` |
 | KiCad board messages | `mcp/pcb_edit::request_bytes_match_protoc` `mcp/pcb_edit::protoc_items_decode` | `mcp/msg::truncated_message_is_refused` |
 | KiCad footprint library (`.kicad_mod`, fp-lib-table) | `mcp/footprint::kicad_mod_becomes_a_footprint_instance` | `mcp/footprint::broken_kicad_mod_is_refused` |
