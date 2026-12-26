@@ -1525,7 +1525,9 @@ mod tests {
     fn library_tables() {
         let d = std::env::temp_dir().join(format!("lohuwika-mcp-fp-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let lib = d.join("lib/My.pretty");
+        // TC-343-1: joined part by part; `join("lib/My.pretty")` kept a `/` on Windows, which the
+        // message must not show (docs/api/mcp.md, footprints).
+        let lib = d.join("lib").join("My.pretty");
         std::fs::create_dir_all(&lib).unwrap();
         std::fs::write(lib.join("A.kicad_mod"), FP).unwrap();
         std::fs::write(
