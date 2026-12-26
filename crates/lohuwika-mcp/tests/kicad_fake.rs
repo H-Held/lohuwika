@@ -138,9 +138,8 @@ fn c3_fork_is_recognised() {
             ..Scenario::default()
         },
     );
-    let mut c = mcp_command(&d);
-    c.env("KICAD_API_SOCKET", &fake.path);
-    let mut s = Stdio1::start(c, &[]);
+    let sock = fake.path.to_string_lossy().into_owned();
+    let mut s = Stdio1::start(mcp_command(&d), &["--kicad-socket", &sock]);
     let a = s.call("get_status", json!({}));
     let k = &result(&a)["kicad"];
     assert_eq!(k["fork"], true);
@@ -335,4 +334,17 @@ fn c16_c17_arguments_of_a_tool() {
         error(&a),
         (-32602, "argument 'sheet' must be a string".into())
     );
+}
+
+#[test]
+fn kicad_socket_option_wins_over_the_environment() {
+    let d = temp_dir("sockopt");
+    let fake = FakeKicad::start(&d, Scenario::default());
+    let mut c = mcp_command(&d);
+    c.env("KICAD_API_SOCKET", &fake.path);
+    let missing = d.join("other.sock").to_string_lossy().into_owned();
+    let mut s = Stdio1::start(c, &["--kicad-socket", &missing]);
+    let a = s.call("get_status", json!({}));
+    assert_eq!(result(&a)["kicad"]["status"], "not_running");
+    assert!(fake.seen().is_empty());
 }

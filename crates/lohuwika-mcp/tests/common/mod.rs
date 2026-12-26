@@ -224,6 +224,7 @@ pub fn mcp_command(dir: &Path) -> Command {
         .env("KICAD_API_SOCKET", dir.join("no-kicad.sock"))
         .env("PATH", no_lohuwika_path(dir))
         .env("XDG_RUNTIME_DIR", dir.join("run"))
+        .env("LOCALAPPDATA", dir.join("run"))
         .current_dir(dir);
     c
 }

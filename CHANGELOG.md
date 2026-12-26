@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- MCP server `lohuwika-mcp` (new crate `crates/lohuwika-mcp`): `serve --stdio` and `serve --http 127.0.0.1:<port>`
+  with `initialize`, `tools/list`, `tools/call`; tools `get_status`, `kicad_get_version`, `lohuwika_version`. KiCad 10
+  over the IPC API (own NNG and protobuf code), version checks of KiCad, fork and LoHuWiKa, session and owner tokens in
+  user-only files, Bearer token and Origin check, permission levels `read`, `simulate`, `edit`, `git`, owner control
+  channel, trace with `--trace`. New in `lohuwika-core`: `version::check_against`. New dependency `getrandom`
+  ([docs/api/mcp.md](docs/api/mcp.md), LoHuWiKa#021). (Y)
 - Diode breakdown knee `nbv` in library parts: element `D` takes `nbv` like a netlist `.model d`. `nbv` <= 0 is the
   new error `E0545 diode <model>: nbv must be > 0`, exit 1 ([library/SPEC.md](library/SPEC.md#92-primitive-elements),
   LoHuWiKa#222). (Y)
