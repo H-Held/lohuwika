@@ -432,9 +432,10 @@ fn freq_belongs_to_hf_and_hf_needs_it() {
     let mut o = Options::new("dc", fixture("bar.kicad_pcb"));
     o.freq = Some("1e6".to_owned());
     let e = run(&o).expect_err("error");
+    // TC-047-1: `field` takes `--freq` too (LoHuWiKa#047 R1); the message names both tools.
     assert_eq!(
         e.to_string(),
-        "error E0706: --freq is an option of the tool hf, not 'dc'"
+        "error E0706: --freq is an option of the tools hf and field, not 'dc'"
     );
     assert_eq!(e.exit, 2);
     let e = run(&Options::new("hf", fixture("bar.kicad_pcb"))).expect_err("error");
