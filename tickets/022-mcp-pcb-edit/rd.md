@@ -1,6 +1,6 @@
 # 022 - MCP tools: edit the PCB
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (live edits of user data, commits, confirmation, error paths)
 - Task: INT-10
 - Requested by: Henry
