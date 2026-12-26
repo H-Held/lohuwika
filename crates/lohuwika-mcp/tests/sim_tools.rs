@@ -532,17 +532,15 @@ fn r1_no_open_document() {
 /// `lohuwika` stub that writes its arguments to `log` and prints `json`.
 #[cfg(unix)]
 fn logging_stub(dir: &Path, json: &str, log: &Path) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
     let p = dir.join("lohuwika");
-    std::fs::write(
+    // Written by a child process (as TC-022-2): no write descriptor for a fork of another test.
+    common::write_script(
         &p,
-        format!(
+        &format!(
             "#!/bin/sh\necho \"$@\" >> '{}'\necho '{json}'\n",
             log.display()
         ),
-    )
-    .unwrap();
-    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     p
 }
 
