@@ -286,6 +286,140 @@ def corner():
     return b
 
 
+def single_pad(board, nets, ref, x, y, net, w=1.0, h=1.2, tht_drill=None, pad_number="1"):
+    """Footprint with one pad: SMD (w x h, F.Cu) or THT (round, w, drill tht_drill)."""
+    fp = pcbnew.FOOTPRINT(board)
+    fp.SetReference(ref)
+    p = pcbnew.PAD(fp)
+    p.SetNumber(pad_number)
+    if tht_drill:
+        p.SetAttribute(pcbnew.PAD_ATTRIB_PTH)
+        p.SetShape(pcbnew.PADSTACK.ALL_LAYERS, pcbnew.PAD_SHAPE_CIRCLE)
+        p.SetSize(pcbnew.PADSTACK.ALL_LAYERS, MM(w, w))
+        p.SetDrillSize(MM(tht_drill, tht_drill))
+        p.SetLayerSet(p.PTHMask())
+    else:
+        p.SetAttribute(pcbnew.PAD_ATTRIB_SMD)
+        p.SetShape(pcbnew.PADSTACK.ALL_LAYERS, pcbnew.PAD_SHAPE_RECT)
+        p.SetSize(pcbnew.PADSTACK.ALL_LAYERS, MM(w, h))
+        p.SetLayerSet(p.SMDMask())
+    fp.Add(p)
+    fp.SetPosition(MM(x, y))
+    board.Add(fp)
+    if net:
+        p.SetNet(nets(net))
+    return fp
+
+
+def two_pad(board, nets, ref, x, y, net1, net2):
+    """0805-like part: two SMD pads 1.0 x 1.2 mm at x -/+ 0.95 mm on F.Cu."""
+    fp = pcbnew.FOOTPRINT(board)
+    fp.SetReference(ref)
+    for number, dx, net in [("1", -0.95, net1), ("2", 0.95, net2)]:
+        p = pcbnew.PAD(fp)
+        p.SetNumber(number)
+        p.SetAttribute(pcbnew.PAD_ATTRIB_SMD)
+        p.SetShape(pcbnew.PADSTACK.ALL_LAYERS, pcbnew.PAD_SHAPE_RECT)
+        p.SetSize(pcbnew.PADSTACK.ALL_LAYERS, MM(1.0, 1.2))
+        p.SetLayerSet(p.SMDMask())
+        p.SetPosition(MM(dx, 0))
+        fp.Add(p)
+    fp.SetPosition(MM(x, y))
+    board.Add(fp)
+    for p in fp.Pads():
+        n = net1 if p.GetNumber() == "1" else net2
+        if n:
+            p.SetNet(nets(n))
+    return fp
+
+
+def track(board, nets, net, layer, *pts, width=0.25):
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        t = pcbnew.PCB_TRACK(board)
+        t.SetStart(MM(x0, y0))
+        t.SetEnd(MM(x1, y1))
+        t.SetWidth(pcbnew.FromMM(width))
+        t.SetLayer(layer)
+        board.Add(t)
+        t.SetNet(nets(net))
+
+
+def via(board, nets, net, x, y, size=0.6, drill=0.3):
+    v = pcbnew.PCB_VIA(board)
+    v.SetViaType(pcbnew.VIATYPE_THROUGH)
+    v.SetLayerPair(pcbnew.F_Cu, pcbnew.B_Cu)
+    v.SetPosition(MM(x, y))
+    v.SetWidth(pcbnew.FromMM(size))
+    v.SetDrill(pcbnew.FromMM(drill))
+    board.Add(v)
+    v.SetNet(nets(net))
+
+
+def post():
+    """2 layers, 40 x 30 mm, for the post steps of LoHuWiKa#240: GND zone on F.Cu and B.Cu
+    over the board (not filled); SMD parts with a GND pad; THT header with a GND pin; nets
+    without a zone (VCC, N2, N3, SIG1, SIG2); SIG1 and SIG2 run side by side on F.Cu from
+    x = 16.5 to 23.5 (centre lines 3.5 mm apart) and part at both ends."""
+    b = pcbnew.BOARD()
+    n = Nets(b)
+    j1 = pcbnew.FOOTPRINT(b)
+    j1.SetReference("J1")
+    for k, net in enumerate(["VCC", "GND", None]):
+        p = pcbnew.PAD(j1)
+        p.SetNumber(str(k + 1))
+        p.SetAttribute(pcbnew.PAD_ATTRIB_PTH)
+        p.SetShape(pcbnew.PADSTACK.ALL_LAYERS, pcbnew.PAD_SHAPE_CIRCLE)
+        p.SetSize(pcbnew.PADSTACK.ALL_LAYERS, MM(1.7, 1.7))
+        p.SetDrillSize(MM(1.0, 1.0))
+        p.SetLayerSet(p.PTHMask())
+        p.SetPosition(MM(0, 2.54 * k))
+        j1.Add(p)
+    j1.SetPosition(MM(4, 6))
+    b.Add(j1)
+    for p in j1.Pads():
+        net = {"1": "VCC", "2": "GND"}.get(p.GetNumber())
+        if net:
+            p.SetNet(n(net))
+    two_pad(b, n, "C1", 9, 6, "VCC", "GND")
+    two_pad(b, n, "C2", 9, 25, "N2", "GND")
+    two_pad(b, n, "C3", 33, 6, "N3", "GND")
+    two_pad(b, n, "C4", 33, 25, "GND", "GND")
+    track(b, n, "VCC", pcbnew.F_Cu, (4, 6), (8.05, 6))
+    single_pad(b, n, "TP1", 8, 14, "SIG1")
+    single_pad(b, n, "TP2", 32, 14, "SIG1")
+    single_pad(b, n, "TP3", 12, 22, "SIG2")
+    single_pad(b, n, "TP4", 28, 22, "SIG2")
+    track(b, n, "SIG1", pcbnew.F_Cu, (8, 14), (32, 14))
+    track(b, n, "SIG2", pcbnew.F_Cu, (12, 22), (16.5, 17.5), (23.5, 17.5), (28, 22))
+    outline(b, 0, 0, 40, 30)
+    plane(b, pcbnew.F_Cu, n("GND"), 0.5, 0.5, 39.5, 29.5)
+    plane(b, pcbnew.B_Cu, n("GND"), 0.5, 0.5, 39.5, 29.5)
+    return b
+
+
+def pullback():
+    """2 layers, 40 x 30 mm, routed by hand, no zones: net A has a via in the middle of pad
+    TP1, net B a via half on pad TP3; both go on B.Cu to a second via (not in a pad) and on
+    F.Cu to TP2 / TP4. TP5 (net C) sits 2.5 mm above TP1."""
+    b = pcbnew.BOARD()
+    n = Nets(b)
+    single_pad(b, n, "TP1", 10, 10, "A", 1.5, 1.5)
+    single_pad(b, n, "TP2", 25, 14, "A")
+    single_pad(b, n, "TP3", 10, 20, "B", 1.2, 1.2)
+    single_pad(b, n, "TP4", 25, 24, "B")
+    single_pad(b, n, "TP5", 10, 7.5, "C")
+    via(b, n, "A", 10, 10)
+    track(b, n, "A", pcbnew.B_Cu, (10, 10), (25, 10))
+    via(b, n, "A", 25, 10)
+    track(b, n, "A", pcbnew.F_Cu, (25, 10), (25, 14))
+    via(b, n, "B", 10.3, 20)
+    track(b, n, "B", pcbnew.B_Cu, (10.3, 20), (25, 20))
+    via(b, n, "B", 25, 20)
+    track(b, n, "B", pcbnew.F_Cu, (25, 20), (25, 24))
+    outline(b, 0, 0, 40, 30)
+    return b
+
+
 def project(name, classes, patterns, rules=None):
     """Minimal KiCad 10 project file with net classes."""
     data = {
@@ -315,6 +449,8 @@ BOARDS = {
     "four": four,
     "wall": wall,
     "corner": corner,
+    "post": post,
+    "pullback": pullback,
 }
 
 if __name__ == "__main__":
