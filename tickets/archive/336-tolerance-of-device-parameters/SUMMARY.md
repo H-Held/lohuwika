@@ -35,7 +35,7 @@
 | `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings`; `cargo deny check` | ok; ok; `advisories ok, bans ok, licenses ok, sources ok` |
 | `cargo test --workspace --release --locked --no-fail-fast` at `0528c373` (dev merged) | 3850 passed, 4 failed, 21 ignored (274 binaries); the 4 are the known `lohuwika-layout --test field` browser tests (`no headless browser: install Chromium, Chrome or Edge, or set LOHUWIKA_TEST_BROWSER`), no Chromium on this machine, as in 024 and 042 |
 | Required tests: `-p lohuwika-cli --test tolerance`, `--test project_sidecar`, `--test test_pairs`; `-p lohuwika-spice --lib tolerance` | `16 passed`, `42 passed`, `3 passed`, `7 passed`; 0 failed each |
-| CI `rust` on the ticket branch | Linux and cargo deny green. Windows: the 4 `project_sidecar` tests c8, c19, c20 (two) fail with a full temp path instead of `p.lohuwika.toml`; they fail the same way on `dev` (run 51924385155), not from this ticket |
+| CI `rust` on the ticket branch | Run 51956640381 (before the last dev merge): Linux and cargo deny green. Run 51959208579 (tested state): cargo deny green; Linux 1 failure in `lohuwika-mcp --test mcp_http` `c2_other_addresses_are_refused_before_any_socket` (`AddrInUse` at `mcp_http.rs:197`, a port race; crate not touched here, passed in the local full run and in run 51956640381). Windows: the 4 `project_sidecar` tests c8, c19, c20 (two) fail with a full temp path instead of `p.lohuwika.toml`; same on `dev` (run 51924385155), ticket 337 |
 
 ## Test changes
 
@@ -44,6 +44,8 @@
 
 ## Open points
 
-- Windows: `project_sidecar` c8, c19, c20 compare paths and fail on `windows-latest` (from LoHuWiKa#335). Needs a
-  bug ticket; not done here.
+- Windows: `project_sidecar` c8, c19, c20 compare paths and fail on `windows-latest` (from LoHuWiKa#335):
+  ticket 337.
+- `lohuwika-mcp` `mcp_http::c2_other_addresses_are_refused_before_any_socket` is flaky in CI (port released and
+  bound again; another process can take it). Needs a bug ticket.
 - The field browser tests need Chromium on this machine.
