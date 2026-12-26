@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_test_gate_charge"
+name = "generic_test_gate_charge"
+version = "0.1.0"
+category = "test"
+description = "Switch with gate charges Qgs = cgs Vgs and Qgd(Vdg) = cgd0 v0 atan(Vdg / v0) (LoHuWiKa#216)."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Made for a test"
+
+[[pins]]
+name = "d"
+role = "analog"
+
+[[pins]]
+name = "g"
+role = "analog"
+
+[[pins]]
+name = "s"
+role = "analog"
+
+[[parameters]]
+name = "cgs"
+type = "real"
+unit = "F"
+default = "1 nF"
+
+[[parameters]]
+name = "cgd0"
+type = "real"
+unit = "F"
+default = "10 nF"
+
+[[parameters]]
+name = "v0"
+type = "real"
+unit = "V"
+default = "2 V"
+
+[[parameters]]
+name = "kp"
+type = "real"
+unit = "1"
+default = "100"
+
+[[parameters]]
+name = "vth"
+type = "real"
+unit = "V"
+default = "3 V"
+
+[[parameters]]
+name = "vsat"
+type = "real"
+unit = "V"
+default = "0.1 V"
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "Qgs"
+type = "charge"
+nodes = ["g", "s"]
+q = "cgs * V(g, s)"
+
+[[model.elements]]
+name = "Qgd"
+type = "charge"
+nodes = ["d", "g"]
+q = "cgd0 * v0 * atan(V(d, g) / v0)"
+
+[[model.elements]]
+name = "Bch"
+type = "B"
+source = "current"
+nodes = ["d", "s"]
+expr = "kp * max(V(g, s) - vth, 0) * max(V(g, s) - vth, 0) * tanh(V(d, s) / vsat)"

@@ -444,6 +444,57 @@ pub(super) fn behaviour(d: &Device) -> &dyn Fn(&[f64]) -> f64 {
     }
 }
 
+/// Voltages that store the charge of the [`Kind::Charge`] device `d`: across its two control
+/// nodes, else from each control node to ground.
+pub(super) fn charge_pairs(d: &Device) -> Vec<(usize, usize)> {
+    let nodes: Vec<usize> = d
+        .terms
+        .iter()
+        .filter_map(|t| match *t {
+            Term::Node(k) => Some(k),
+            _ => None,
+        })
+        .collect();
+    match nodes[..] {
+        [a, b] => vec![(a, b)],
+        _ => nodes.into_iter().map(|k| (k, 0)).collect(),
+    }
+}
+
+/// Charge of the [`Kind::Charge`] device `d` at the state `x` and time `t`.
+fn charge_at(ctl: &Controls<'_>, d: &Device, x: &[f64], t: f64) -> f64 {
+    let values: Vec<f64> = d.terms.iter().map(|&term| ctl.value(x, term, t)).collect();
+    behaviour(d)(&values)
+}
+
+/// Companion form of the current `dq/dt` of the charge `d` (device `pi`) over the step `h`
+/// from `input`: the current is `rate * q(end) + known` (LoHuWiKa#216). Trapezoid:
+/// `2/h (q - q1) - i1`; backward Euler and BDF2: `alpha q + beta q1 + gamma q2`. The earlier
+/// charges are taken from the accepted points, so the steps add up to `q(end) - q(start)`.
+#[allow(clippy::too_many_arguments)]
+fn charge_history(
+    ctl: &Controls<'_>,
+    d: &Device,
+    pi: usize,
+    input: &State,
+    scheme: Method,
+    alpha: f64,
+    beta: f64,
+    gamma: f64,
+    h: f64,
+) -> (f64, f64) {
+    let q1 = charge_at(ctl, d, &input.x, input.t);
+    if scheme == Method::Trapezoid {
+        let rate = 2.0 / h;
+        (rate, -rate * q1 - input.cap_current[pi])
+    } else if gamma == 0.0 {
+        (alpha, beta * q1)
+    } else {
+        let q2 = charge_at(ctl, d, &input.x2, input.t - input.previous_h);
+        (alpha, beta * q1 + gamma * q2)
+    }
+}
+
 /// Linearise a nonlinear current `function(terms)` from `p` to `m` (C++ `nlcurrent`).
 #[allow(clippy::too_many_arguments)]
 fn nlcurrent(
@@ -890,6 +941,12 @@ impl<'a> Engine<'a> {
                     }
                 }
                 for (pi, d) in c.devices.iter().enumerate() {
+                    if d.kind() == Kind::Charge {
+                        let (rate, known) =
+                            charge_history(&ctl, d, pi, input, scheme, alpha, beta, gamma, h);
+                        out.cap_current[pi] = rate * charge_at(&ctl, d, &out.x, ts) + known;
+                        continue;
+                    }
                     if d.kind() != Kind::C {
                         continue;
                     }
@@ -1297,6 +1354,34 @@ fn stamp_device(
             );
             mna.conduct(d.a, d.b, GMIN);
         }
+        Kind::Charge => {
+            // i = dq/dt, the charge at the guess and at the accepted points before it.
+            let function = behaviour(d);
+            let (rate, known) = charge_history(ctl, d, pi, input, scheme, alpha, beta, gamma, h);
+            scratch.values.clear();
+            for &term in &d.terms {
+                scratch.values.push(ctl.value(guess, term, ts));
+            }
+            let exact = d.fg.is_some();
+            let q = eval_with_gradient(
+                &mut scratch.values,
+                function,
+                d.fg.as_ref(),
+                &mut scratch.grad,
+            );
+            let i0 = rate * q + known;
+            let mut total = 0.0;
+            for (k, &term) in d.terms.iter().enumerate() {
+                let col = ctl.column(term);
+                if col < 0 {
+                    continue;
+                }
+                let g = rate * partial(scratch, exact, k, function, q);
+                mna.transfer(d.a, d.b, col, g);
+                total += g * scratch.values[k];
+            }
+            mna.inject(d.a, d.b, total - i0);
+        }
         Kind::Bv => {
             // Branch row: v(a) - v(b) - f(v) = 0, linearised around the Newton guess.
             let br = branch[pi];
@@ -1520,6 +1605,7 @@ impl Storage {
         let pairs: Vec<(usize, usize)> = of(Kind::C)
             .map(|(_, d)| (d.a, d.b))
             .chain(c.junctions.iter().map(|j| (j.a, j.b)))
+            .chain(of(Kind::Charge).flat_map(|(_, d)| charge_pairs(d)))
             .collect();
         // Smallest node of each group joined by anything but inductors and current sources.
         let mut group: Vec<usize> = (0..c.names.len()).collect();
@@ -1645,6 +1731,14 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
                 }
             }
             Kind::L => lte_unknown[branch[p]] = true,
+            // The charge is stored in its control voltages (LoHuWiKa#216).
+            Kind::Charge => {
+                for term in &d.terms {
+                    if let Term::Node(k @ 1..) = *term {
+                        lte_unknown[k - 1] = true;
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -1728,6 +1822,7 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
                     | Kind::Led
                     | Kind::Bi
                     | Kind::Bv
+                    | Kind::Charge
             )
     });
     let backend = match cfg.linear_backend {

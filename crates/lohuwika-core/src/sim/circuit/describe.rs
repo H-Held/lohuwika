@@ -226,6 +226,10 @@ pub(crate) fn describe_json(c: &Circuit) -> String {
                     ("tc_v_per_k", p.led.tc_v_per_k),
                 ];
             }
+            Kind::Charge => {
+                ty = "Q";
+                pins = vec![("+", p.a), ("-", p.b)];
+            }
             Kind::Bi | Kind::Bv => {
                 ty = if kind == Kind::Bi { "BI" } else { "BV" };
                 pins = vec![("+", p.a), ("-", p.b)];

@@ -26,6 +26,7 @@ pub use tape::{compile, CompileOptions, ControlKind, ControlRef, Instr, OpCode, 
 pub use tape::{TAPE_MAX_REGISTERS, TAPE_MAX_STACK};
 pub use tree::{
     evaluate_constant, fold, resolve, to_string, ExprError, ExprKind, ExprNode, ExprPtr, Resolver,
+    DDT, DDT_OUTSIDE,
 };
 pub(crate) use tree::{node, number};
 

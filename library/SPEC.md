@@ -612,6 +612,7 @@ Nodes inside a model are: the part's pin names, the names in
 | `E` voltage-controlled voltage source | `p n cp cn` | **`gain`** |
 | `G` voltage-controlled current source | `p n cp cn` | **`gm`** (S) |
 | `B` behavioral source (only in `elements`) | `p n` | none; uses `source` and `expr` |
+| `charge` charge element (only in `elements`) | `p n` | none; uses `q` |
 
 `Q` and `M` require `polarity`: `npn`/`pnp` for `Q`, `nmos`/`pmos` for `M`
 [E0005, E0007]. Parameter names are lower case as listed; an unknown name is
@@ -645,6 +646,7 @@ Used by `subcircuit`, `behavioral` and `load`:
 | `polarity` | string | for `Q` and `M` |
 | `source` | string | for `B`: `voltage` or `current` |
 | `expr` | string | for `B`: expression |
+| `q` | string | for `charge`: the charge in C, an expression of `V()` and parameters [E0501] |
 | `feature` | string | element only present when the feature is enabled |
 | `when_disabled` | string | `open` (default) or `short` |
 
@@ -652,6 +654,23 @@ A part must not contain itself, directly or through other parts [E0074]. An
 instance of another part must connect all of its pins [E0042]; pins not
 listed in a table-form `nodes` are an error, so that nothing is left open by
 accident.
+
+A `charge` element (LoHuWiKa#216) carries the current `dq/dt` from `p` through the element to
+`n`. The engine integrates the charge itself, not `C(v) dv/dt`: over any run the current moves
+exactly `q(end) - q(start)`, also when `q` is nonlinear. Use it for voltage-dependent
+capacitances, such as the gate-drain charge of a power MOSFET. `q` may read `V()` of any node of
+the part, `I()` and `time`; a constant `q` carries no current. In the operating point the element
+is open. Without `q` the element is [E0501]. `params`, `source` and `expr` are not allowed with
+it [E0004]. Note that `^` is `abs(x)^y` as in ngspice; write `v * v * v` or `pwr(v, 3)` for an odd
+power.
+
+```toml
+[[model.elements]]
+name = "Qgd"
+type = "charge"
+nodes = ["d", "g"]
+q = "cgd0 * v0 * atan(V(d, g) / v0)"
+```
 
 ### 9.4 Signals (`[[model.signals]]`)
 
@@ -1200,6 +1219,7 @@ it is a common mistake. Write `1meg` or `1e6`.
 |---|---|---|
 | `abs sqrt exp ln log log10 sin cos tan asin acos atan sinh cosh tanh floor ceil round sgn` | 1 | as usual; `log` is the natural logarithm, as in SPICE; `asin` and `acos` take an x above 1 as 1 and below -1 as -1 |
 | `u(x)` | 1 | unit step: 1 for x > 0, else 0 |
+| `ddt(x)` | 1 | time derivative of x; only in `expr` of a `B` element or of an output [E0082] |
 | `uramp(x)` | 1 | x for x > 0, else 0 |
 | `atan2(y, x)`, `pow(x, y)`, `pwr(x, y)` | 2 | `pwr` is `sgn(x) * abs(x)^y` |
 | `min(a, b, ...)`, `max(a, b, ...)` | 2 or more | |
@@ -1210,6 +1230,12 @@ it is a common mistake. Write `1meg` or `1e6`.
 | `rising(x)`, `falling(x)` | input name | state machines, `on` only: edge events |
 | `in_state(s)` | state name | state machines: 1 while in state `s` |
 | curve name | 1 | value of the curve at x |
+
+`ddt(x)` (LoHuWiKa#216) is integrated as a charge: the engine adds a helper net with the
+charge `x` against ground and 1 Ohm back, so the net is at `dx/dt` V and `x` moves as a charge
+does. `B` with `source = "current"` and `expr = "c * ddt(V(p, n))"` is a capacitor `c`. In the
+operating point `ddt(x)` is 0. In a netlist expression, outside of a part, `ddt()` stops the run
+with `E0500 ddt() is only allowed in part expressions`, exit 1.
 
 Unknown names are [E0081] (with suggestion); unknown functions or a wrong
 number of arguments are [E0082]; any other syntax error is [E0080] with the
@@ -1311,6 +1337,8 @@ XC12 VCC GND generic_capacitor capacitance=10u +esr
 - 0.2 (2026-12-23): tests that could only fail or checked nothing are errors (section 14, LoHuWiKa#319): wrong units
   in `[[tests.expect]]`, an empty `expect`, `min` above `max`, a sweep without points or with more than 100000, `at` behind the last point
   of a sweep, `params` outside of the limits. No new key.
+- 0.2 (2026-12-26): element `type = "charge"` with `q` (section 9.3), function `ddt(x)` (section
+  15.3), code E0501 (LoHuWiKa#216). Additive. `ddt` is now a reserved name.
 
 ## 19. Measurement files
 
