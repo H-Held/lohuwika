@@ -1,6 +1,6 @@
 # 024 - Progress
 
-Updated: 2026-12-26 04:10 UTC
+Updated: 2026-12-26 05:10 UTC
 
 ## State
 
@@ -11,7 +11,8 @@ Updated: 2026-12-26 04:10 UTC
 
 ## Next step
 
-Integration tests with own fake KiCad and fake `kicad-cli` (`tests/kicad_checks.rs`), docs, eval.
+Full test run (queued on the machine lock), then SUMMARY, archive, merge. Tests, docs, TC-024-1,
+TC-024-2 done; 334 extended by R5 (real KiCad checks of 024).
 
 ## Decisions and assumptions
 
@@ -29,10 +30,12 @@ Integration tests with own fake KiCad and fake `kicad-cli` (`tests/kicad_checks.
 | Command | Result (summary line) |
 |---|---|
 | `cargo test -p lohuwika-mcp --lib` | 42 passed |
+| `cargo test -p lohuwika-mcp --test kicad_checks -- --skip speed_slow` | 20 passed |
+| fmt, clippy (also `--target x86_64-pc-windows-gnu` for the crate), `cargo deny --locked check` | pass |
 
 ## Test changes
 
-None.
+TC-024-1 (tool list of the binary), TC-024-2 (race in the fake KiCad of `kicad_fake.rs`).
 
 ## Open problems
 
