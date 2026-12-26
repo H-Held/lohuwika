@@ -1,10 +1,10 @@
 # 026 - Live event stream for humans and AI, activity log (polling)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (concurrency, two event sources, privacy, security)
 - Task: INT-11
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/026-event-listener-log
 - Merge into: dev
