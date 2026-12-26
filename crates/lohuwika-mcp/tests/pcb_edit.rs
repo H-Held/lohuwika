@@ -1026,9 +1026,11 @@ fn tools_are_listed_with_level_edit() {
         })
         .map(|t| t["name"].as_str().unwrap())
         .collect();
+    // layout_config_set of LoHuWiKa#042 is the first tool of level edit.
     assert_eq!(
         edit,
         [
+            "layout_config_set",
             "pcb_place_footprint",
             "pcb_move_item",
             "pcb_add_track",
