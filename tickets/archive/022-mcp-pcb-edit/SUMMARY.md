@@ -22,6 +22,8 @@
 | 2026-12-26 | One edit at a time per server (mutex), never while waiting for a confirmation | KiCad keys an open commit by the client name |
 | 2026-12-26 | New argument kind `Kind::Points`; `lohuwika-mcp` depends on `lohuwika-sexpr` (S-expression reader, own crate since LoHuWiKa#242) | `points` of `pcb_add_track`; no new external crate |
 | 2026-12-26 | Own owned protobuf message (`msg.rs`) for read, change, write | unknown fields of KiCad items survive an update |
+| 2026-12-26 | Takeover: the session with the old lock ended; Dennis ordered it; new lock `20261226T144155Z-a7ab9d33`. The branch was already archived; only the full run and the merge were left | continue, do not redo |
+| 2026-12-26 | Merge with LoHuWiKa#042: tools in the order read tools, layout tools, PCB edit tools; error codes -32011, -32012 next to -32030; `c1_initialize_and_tools_list` expects the union of TC-042-1 and TC-022-1; own new test `tools_are_listed_with_level_edit` lists `layout_config_set` first among the edit tools | read tools before edit tools; both tickets' tests keep every check |
 | 2026-12-26 | Small deviation: `pcb_place_footprint` adds `not_transferred` (elements of the file that were not sent, for example `zone`) | the caller sees what is missing |
 
 ## Rejected
@@ -33,7 +35,10 @@
 
 | Command | Result (summary line) |
 |---|---|
-FULLTEST
+| `cargo test --workspace --release --locked --no-fail-fast` at `527170ea` (dev with 042, 337, 338 merged) | 3914 passed, 4 failed, 26 ignored; the 4 are the known `lohuwika-layout --test field` browser tests (`no headless browser: install Chromium, Chrome or Edge, or set LOHUWIKA_TEST_BROWSER`), no browser on this machine, as in 024, 042, 240 |
+| same run: `lohuwika-mcp --test pcb_edit`; `--test mcp_stdio` | `ok. 28 passed` (C8 waits 60 s); `ok. 24 passed` |
+| fmt, clippy, deny, libcheck commands of `docs/TESTING.md` at `527170ea` | exit 0; libcheck `checked 63 files: 0 errors, 0 warnings` |
+| GitHub Actions `rust` run 51966886191 at `527170ea` | Linux green, deny green. Windows red in `lohuwika-libcheck --test charge` (`c2_charge_without_q_is_e0501 ... FAILED`, 4 tests), not touched here, ticket 339. CI stops at the first failing binary, so the `lohuwika-mcp` tests did not run on Windows. No macOS job |
 
 Fake KiCad board: `tests/pcb_fake/mod.rs` (commits, undo stack, request record, failure modes).
 Board items and requests: `tests/fixtures/kicad-10.0.8-board.txt` by `protoc` from the KiCad 10.0.8
@@ -50,6 +55,9 @@ tests (`tests/fixtures/footprints/`). C8 waits 60 s: `speed_slow`.
   another test thread, execve(2) ETXTBSY). No assertion changed.
 
 ## Open points
+
+- Windows: `lohuwika-mcp` tests not verified (CI stops before them, see Tests).
+- Ticket 340 (`kicad_cli` ETXTBSY) asks for the fix that TC-022-2 already makes in `kicad_cli.rs`.
 
 - Not checked against a real KiCad (none on this machine): undo in the editor, drawing of placed
   footprints, the `B.Cu` mirror, `AS_BUSY` during a user drag. Added as R6, R7 to LoHuWiKa#334, with
