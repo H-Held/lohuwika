@@ -134,6 +134,8 @@ pub enum Kind {
     StrList,
     /// Object.
     Object,
+    /// List of points `[[x, y], ...]` (numbers; LoHuWiKa#022).
+    Points,
 }
 
 impl Kind {
@@ -145,6 +147,10 @@ impl Kind {
             Kind::Bool => json!({"type": "boolean"}),
             Kind::StrList => json!({"type": "array", "items": {"type": "string"}}),
             Kind::Object => json!({"type": "object"}),
+            Kind::Points => json!({
+                "type": "array",
+                "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+            }),
         }
     }
 
@@ -156,6 +162,12 @@ impl Kind {
             Kind::Bool => v.is_boolean(),
             Kind::StrList => v.as_array().is_some_and(|a| a.iter().all(Value::is_string)),
             Kind::Object => v.is_object(),
+            Kind::Points => v.as_array().is_some_and(|a| {
+                a.iter().all(|p| {
+                    p.as_array()
+                        .is_some_and(|xy| xy.len() == 2 && xy.iter().all(Value::is_number))
+                })
+            }),
         }
     }
 
@@ -167,6 +179,7 @@ impl Kind {
             Kind::Bool => "a boolean",
             Kind::StrList => "a list of strings",
             Kind::Object => "an object",
+            Kind::Points => "a list of [x, y] points",
         }
     }
 }
@@ -376,6 +389,22 @@ mod tests {
             e(json!({"sheet": "/", "zz": 1, "aa": 2})).message,
             "unknown argument 'aa'"
         );
+    }
+
+    #[test]
+    fn points_argument() {
+        let p = Kind::Points;
+        assert!(p.accepts(&json!([[1, 2.5], [3, 4]])));
+        assert!(p.accepts(&json!([])));
+        for bad in [
+            json!([[1]]),
+            json!([[1, 2, 3]]),
+            json!([["a", 1]]),
+            json!([1, 2]),
+        ] {
+            assert!(!p.accepts(&bad), "{bad}");
+        }
+        assert_eq!(p.noun(), "a list of [x, y] points");
     }
 
     #[test]

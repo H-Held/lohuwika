@@ -186,15 +186,12 @@ fn http_wrong_path_and_method() {
 #[test]
 fn c2_other_addresses_are_refused_before_any_socket() {
     let d = temp_dir("c2");
-    // A free port: bind and release it.
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    // Hold the port on 127.0.0.1: a real bind of 0.0.0.0 would now fail with exit 1
-    // ("cannot listen"), not with the usage error of exit 2.
-    let _hold = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    // Hold a free port on 127.0.0.1 for the whole test: a real bind of 0.0.0.0 would now
+    // fail with exit 1 ("cannot listen"), not with the usage error of exit 2. One bind
+    // only: a released port can be taken by any other socket before a second bind
+    // (LoHuWiKa#338, TC-338-1 in docs/TEST_CHANGES.md).
+    let hold = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = hold.local_addr().unwrap().port();
     for (addr, host) in [
         (format!("0.0.0.0:{port}"), "0.0.0.0"),
         ("0.0.0.0:7000".to_owned(), "0.0.0.0"),

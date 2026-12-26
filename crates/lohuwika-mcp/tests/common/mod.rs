@@ -196,14 +196,32 @@ impl FakeKicad {
     }
 }
 
+/// Write an executable script from a child process (TC-022-2). A write descriptor of this
+/// process would be inherited by a child that another test thread forks at that moment, and
+/// starting the script would then fail with ETXTBSY ("Text file busy", execve(2)).
+#[cfg(unix)]
+pub fn write_script(path: &Path, text: &str) {
+    use std::io::Write as _;
+    let mut c = std::process::Command::new("/bin/sh")
+        .args(["-c", "cat > \"$0\" && chmod 755 \"$0\""])
+        .arg(path)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    c.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+    assert!(
+        c.wait().unwrap().success(),
+        "cannot write {}",
+        path.display()
+    );
+}
+
 /// Write a `lohuwika` stub that prints `json` for `--version --json`. Returns its path.
 pub fn lohuwika_stub(dir: &Path, json: &str) -> PathBuf {
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
         let p = dir.join("lohuwika");
-        std::fs::write(&p, format!("#!/bin/sh\necho '{json}'\n")).unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        write_script(&p, &format!("#!/bin/sh\necho '{json}'\n"));
         p
     }
     #[cfg(windows)]
