@@ -6,12 +6,19 @@
 //! name (`r1`, `r.x1.r2`), `<type>` the letter `r`, `c` or `l`. A line for an element wins
 //! over the line for its type. Without a line: R 1 %, C 10 %, L 20 %, uniform. Gauss:
 //! percent = 3σ. Every R, C and L element with a plain number as value is toleranced.
+//!
+//! `.tol <instance>.<parameter> <percent> [dist=uniform|gauss]` (LoHuWiKa#336): a `real`
+//! parameter of a library part instance (`xstrip.length`), only with a part library. Only
+//! named parameters are toleranced. Nominal ± percent must lie inside `min`/`max` of the
+//! parameter (E1069); a Gauss draw outside them is drawn again.
 
+use lohuwika_libformat::util::fmt_g;
 use lohuwika_math::random::Random;
 
-use super::model::{split_ratings, FlatNetlist};
+use super::model::{split_ratings, CardParam, FlatNetlist};
 use super::step::StepError;
 use crate::expr::parse_spice_number;
+use crate::parts::{find_param, means_param, PartLibrary};
 
 /// Most runs of `--mc` (E1061).
 pub const MAX_MC_RUNS: usize = 100_000;
@@ -38,6 +45,42 @@ pub struct Toleranced {
     pub nominal: Vec<f64>,
     /// Tolerance of each element.
     pub tolerance: Vec<Tolerance>,
+    /// Toleranced parameters of part instances; their names, values and tolerances follow
+    /// those of the elements in `names`, `nominal` and `tolerance` (LoHuWiKa#336).
+    pub params: Vec<PartTarget>,
+    /// Smallest and largest allowed value of each entry of `nominal`; infinite for elements.
+    pub bounds: Vec<(f64, f64)>,
+}
+
+/// A toleranced parameter of a part instance (LoHuWiKa#336).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PartTarget {
+    /// Index of the instance in [`FlatNetlist::parts`].
+    pub part: usize,
+    /// Name of the parameter in the part file.
+    pub param: String,
+    /// Names on the card that mean this parameter (`r` for `resistance`); replaced by a run.
+    pub aliases: Vec<String>,
+}
+
+/// `.tol` target `<instance>.<parameter>` of a part instance: instance names start with `x`,
+/// element names with `r`, `c` or `l`.
+fn part_target(target: &str) -> Option<(&str, &str)> {
+    target
+        .starts_with('x')
+        .then(|| target.rsplit_once('.'))
+        .flatten()
+        .filter(|(i, p)| !i.is_empty() && !p.is_empty())
+}
+
+/// True when a `.tol` line of `flat` names a parameter of a part instance, which needs the part
+/// library in [`tolerances_with_parts`].
+#[must_use]
+pub fn tolerates_part_parameters(flat: &FlatNetlist) -> bool {
+    flat.directives
+        .iter()
+        .filter(|d| d.name == ".tol")
+        .any(|d| d.tokens.get(1).is_some_and(|t| part_target(t).is_some()))
 }
 
 /// Default tolerance of an element letter.
@@ -58,10 +101,135 @@ fn error(code: &'static str, d: &super::model::Directive, message: String) -> St
 }
 
 /// The toleranced elements of `flat` with their `.tol` lines. Errors: E1062 (unknown
-/// element), E1063 (syntax, percent outside 0 to 100, a target twice).
+/// element), E1063 (syntax, percent outside 0 to 100, a target twice). A part parameter as
+/// target gives E1062: see [`tolerances_with_parts`].
 pub fn tolerances(flat: &FlatNetlist) -> Result<Toleranced, StepError> {
+    tolerances_with_parts(flat, None)
+}
+
+/// A parameter of a part instance checked for a `.tol` line (LoHuWiKa#336).
+struct Checked {
+    target: PartTarget,
+    nominal: f64,
+    bounds: (f64, f64),
+}
+
+/// Check the `.tol` target `instance`.`name` of `flat` with `relative` tolerance. Errors:
+/// E1062 (no library, no such instance), E1065 to E1069. `None`: the part is not in the library; the import
+/// reports it.
+fn check_part(
+    flat: &FlatNetlist,
+    library: Option<&PartLibrary>,
+    d: &super::model::Directive,
+    (instance, name): (&str, &str),
+    relative: f64,
+) -> Result<Option<Checked>, StepError> {
+    let target = format!("{instance}.{name}");
+    let Some(library) = library else {
+        return Err(error(
+            "E1062",
+            d,
+            format!(".tol: '{target}' needs a part library: give --library <dir>"),
+        ));
+    };
+    let Some(k) = flat.parts.iter().position(|c| c.name == instance) else {
+        return Err(error(
+            "E1062",
+            d,
+            format!(".tol: unknown part instance '{instance}'"),
+        ));
+    };
+    let card = &flat.parts[k];
+    let Some(def) = library.find(&card.part).and_then(|f| f.def.as_ref()) else {
+        return Ok(None);
+    };
+    let bad = |code, why: String| Err(error(code, d, format!(".tol {target}: {why}")));
+    let Some(p) = find_param(def, name) else {
+        return bad(
+            "E1065",
+            format!("unknown parameter '{name}' for part '{}'", def.id),
+        );
+    };
+    if !matches!(p.ty.as_str(), "real" | "") {
+        return bad(
+            "E1066",
+            format!(
+                "parameter '{name}' of part '{}' is {}; only real parameters have a tolerance",
+                def.id, p.ty
+            ),
+        );
+    }
+    if !p.adjustable {
+        return bad(
+            "E1067",
+            format!("parameter '{name}' of part '{}' is not adjustable", def.id),
+        );
+    }
+    let given: Vec<&CardParam> = card
+        .params
+        .iter()
+        .filter(|g| means_param(def, &g.name, &p.name))
+        .collect();
+    let nominal = match given.last() {
+        Some(g) if g.text.starts_with(['{', '\'']) => {
+            return bad(
+                "E1068",
+                format!("the value of '{name}' is an expression; a toleranced parameter needs a number"),
+            );
+        }
+        Some(g) => g.value.as_ref().ok().copied(),
+        None => library
+            .parameter(card, &p.name)
+            .and_then(|q| q.value),
+    };
+    let Some(nominal) = nominal.filter(|v| v.is_finite()) else {
+        return bad(
+            "E1068",
+            format!("parameter '{name}' has no number; a toleranced parameter needs a number"),
+        );
+    };
+    let bounds = (
+        p.min.unwrap_or(f64::NEG_INFINITY),
+        p.max.unwrap_or(f64::INFINITY),
+    );
+    let (a, b) = (nominal * (1.0 - relative), nominal * (1.0 + relative));
+    let (lo, hi) = (a.min(b), a.max(b));
+    if lo < bounds.0 || hi > bounds.1 {
+        return bad(
+            "E1069",
+            format!(
+                "{} % gives {} to {}, outside [{}, {}] of parameter '{name}'",
+                fmt_g(relative * 100.0),
+                fmt_g(lo),
+                fmt_g(hi),
+                fmt_g(bounds.0),
+                fmt_g(bounds.1)
+            ),
+        );
+    }
+    Ok(Some(Checked {
+        target: PartTarget {
+            part: k,
+            param: p.name.clone(),
+            aliases: given.iter().map(|g| g.name.clone()).collect(),
+        },
+        nominal,
+        bounds,
+    }))
+}
+
+/// [`tolerances`] with the parameters of part instances of `library` (LoHuWiKa#336), in the
+/// order of their `.tol` lines. Further errors: E1062 (no such instance, or no library), E1065
+/// (unknown parameter), E1066 (not `real`), E1067 (not adjustable), E1068 (expression or no
+/// number), E1069 (nominal ± percent outside `min`/`max`).
+pub fn tolerances_with_parts(
+    flat: &FlatNetlist,
+    library: Option<&PartLibrary>,
+) -> Result<Toleranced, StepError> {
     // (target, tolerance); target a letter or a flattened name.
     let mut given: Vec<(String, Tolerance)> = Vec::new();
+    // (target, checked parameter, tolerance).
+    let mut parts: Vec<(String, Checked, Tolerance)> = Vec::new();
     for d in flat.directives.iter().filter(|d| d.name == ".tol") {
         let syntax = || {
             error(
@@ -93,6 +261,23 @@ pub fn tolerances(flat: &FlatNetlist) -> Result<Toleranced, StepError> {
             Some("dist=gauss") => true,
             Some(_) => return Err(syntax()),
         };
+        let tolerance = Tolerance {
+            relative: percent / 100.0,
+            gauss,
+        };
+        if let Some(split) = part_target(&target) {
+            let Some(c) = check_part(flat, library, d, split, tolerance.relative)? else {
+                continue;
+            };
+            let same = |(_, o, _): &&(String, Checked, Tolerance)| {
+                o.target.part == c.target.part && o.target.param == c.target.param
+            };
+            if parts.iter().any(|p| same(&p)) {
+                return Err(error("E1063", d, format!(".tol: '{target}' given twice")));
+            }
+            parts.push((target, c, tolerance));
+            continue;
+        }
         let is_type = matches!(target.as_str(), "r" | "c" | "l");
         if !is_type
             && !flat
@@ -109,10 +294,6 @@ pub fn tolerances(flat: &FlatNetlist) -> Result<Toleranced, StepError> {
         if given.iter().any(|(g, _)| *g == target) {
             return Err(error("E1063", d, format!(".tol: '{target}' given twice")));
         }
-        let tolerance = Tolerance {
-            relative: percent / 100.0,
-            gauss,
-        };
         given.push((target, tolerance));
     }
     let find = |key: &str| given.iter().find(|(g, _)| g == key).map(|(_, t)| *t);
@@ -121,6 +302,8 @@ pub fn tolerances(flat: &FlatNetlist) -> Result<Toleranced, StepError> {
         elements: Vec::new(),
         nominal: Vec::new(),
         tolerance: Vec::new(),
+        params: Vec::new(),
+        bounds: Vec::new(),
     };
     for (k, e) in flat.elements.iter().enumerate() {
         // Limits (`pmax=0.25`) stay as they are.
@@ -141,12 +324,21 @@ pub fn tolerances(flat: &FlatNetlist) -> Result<Toleranced, StepError> {
         t.elements.push(k);
         t.nominal.push(v);
         t.tolerance.push(tolerance);
+        t.bounds.push((f64::NEG_INFINITY, f64::INFINITY));
+    }
+    for (target, c, tolerance) in parts {
+        t.names.push(target);
+        t.nominal.push(c.nominal);
+        t.tolerance.push(tolerance);
+        t.bounds.push(c.bounds);
+        t.params.push(c.target);
     }
     Ok(t)
 }
 
 impl Toleranced {
-    /// `flat` with the element values `values` (one per toleranced element).
+    /// `flat` with the element values `values` (one per toleranced element, then one per
+    /// toleranced part parameter).
     #[must_use]
     pub fn apply(&self, flat: &FlatNetlist, values: &[f64]) -> FlatNetlist {
         let mut f = flat.clone();
@@ -154,13 +346,23 @@ impl Toleranced {
             // `{:e}` is the shortest text that gives back the same bits.
             f.elements[k].args[0] = format!("{v:e}");
         }
+        let rest = values.get(self.elements.len()..).unwrap_or(&[]);
+        for (p, &v) in self.params.iter().zip(rest) {
+            let card = &mut f.parts[p.part];
+            card.params.retain(|g| !p.aliases.contains(&g.name));
+            card.params.push(CardParam {
+                name: p.param.clone(),
+                text: format!("{v:e}"),
+                value: Ok(v),
+            });
+        }
         f
     }
 
     /// `n` random runs from `seed`: per run one value per element with a tolerance above 0,
-    /// in element order (elements with 0 % take no random number). Uniform in nominal ±
-    /// tolerance from one number; Gauss with σ = tolerance / 3 from two numbers, drawn again
-    /// when the value would not be positive.
+    /// in element order, then per part parameter (entries with 0 % take no random number).
+    /// Uniform in nominal ± tolerance from one number; Gauss with σ = tolerance / 3 from two
+    /// numbers, drawn again when the value would change its sign or leave the bounds.
     #[must_use]
     pub fn monte_carlo(&self, n: usize, seed: u64) -> Vec<Vec<f64>> {
         let mut r = Random::new(seed);
@@ -169,7 +371,8 @@ impl Toleranced {
                 self.nominal
                     .iter()
                     .zip(&self.tolerance)
-                    .map(|(&v, t)| {
+                    .zip(&self.bounds)
+                    .map(|((&v, t), &(lo, hi))| {
                         if t.relative == 0.0 {
                             return v;
                         }
@@ -178,7 +381,7 @@ impl Toleranced {
                         }
                         loop {
                             let f = 1.0 + t.relative / 3.0 * r.gauss();
-                            if f > 0.0 {
+                            if f > 0.0 && (lo..=hi).contains(&(v * f)) {
                                 break v * f;
                             }
                         }

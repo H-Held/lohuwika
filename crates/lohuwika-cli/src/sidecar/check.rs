@@ -10,7 +10,7 @@ use std::path::Path;
 use lohuwika_libformat::toml::Data;
 use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
 use lohuwika_spice::netlist::{
-    flatten, flatten_with_parts, read_spice_file, step_sweep, tolerances, with_project_lines,
+    flatten, flatten_with_parts, read_spice_file, step_sweep, tolerances_with_parts, with_project_lines,
     FlattenOptions, ReadOptions,
 };
 use lohuwika_spice::parts::{build_simulation_with_parts, BuildError, PartLibrary};
@@ -130,7 +130,7 @@ fn build(
         flatten(&deck, &FlattenOptions::default())
     };
     if flat.directives.iter().any(|d| d.name == ".tol") {
-        if let Err(e) = tolerances(&flat) {
+        if let Err(e) = tolerances_with_parts(&flat, library) {
             problems.push(Problem {
                 code: e.code.to_owned(),
                 message: e.message.clone(),
