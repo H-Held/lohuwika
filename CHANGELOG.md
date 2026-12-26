@@ -15,6 +15,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   another tool names `hf and field`. New in the crate: module `lohuwika_layout::nearfield`, `field::emc`,
   `FieldConfig::nearfield_mm`; `field::run` and `field::viewer` take the HF part
   ([docs/api/layout.md](docs/api/layout.md#high-frequency---freq-lohuwika047), LoHuWiKa#047). (Y)
+- `lohuwika import kicad <file.kicad_pro|file.kicad_sch> [-o <file.cir>]`: KiCad 10 project to netlist, read only,
+  without KiCad. Own reader of `.kicad_sch`: units, rotation and mirror, embedded symbols, wires, junctions, buses,
+  labels, power symbols, sheets used more than once; net names as KiCad 10 shows them. Models from `[kicad.parts]` of
+  `<project>.lohuwika.toml`, the `Sim.*` fields or `Value`; the board `<project>.kicad_pcb` is compared with the
+  schematic. New errors E1490 to E1498, warning W1490. New in the crates: `lohuwika_spice::kicad` (`import`, `nets`,
+  `compare_board`), crate `lohuwika-sexpr` (the S-expression reader, moved from `lohuwika-layout`, which re-exports
+  it). Example `examples/kicad-rc` ([docs/api/import-kicad.md](docs/api/import-kicad.md), LoHuWiKa#242). (Y)
 - Project file format 1.0 (`<project>.lohuwika.toml`): `[[devices]]` (library parts on nets or on KiCad connector
   pins, from the KiCad netlist export `kicad_netlist`), their `stimulus`, `[[sweep]]` (up to 3 parameters, device
   parameters too), `[tolerance]` (`.tol` items with `n`, `seed` or `wc`), optional `format_version`. `lohuwika run

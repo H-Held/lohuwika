@@ -118,6 +118,9 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika import asc <file.asc> [-o <file.cir>] [--symbols <dir>]
                                    turn an LTspice schematic into a netlist
                                    (docs/api/import-asc.md)
+  lohuwika import kicad <file.kicad_pro|file.kicad_sch> [-o <file.cir>]
+                                   turn a KiCad 10 project into a netlist, read only
+                                   (docs/api/import-kicad.md)
   lohuwika cache info|clear [<netlist>]
                                    size or removal of stored results (docs/api/cache.md)
   lohuwika robust <netlist> [options]
@@ -382,6 +385,9 @@ Options of import asc (docs/api/import-asc.md):
   -o, --output <file>   netlist file (default: standard output)
   --symbols <dir>       further folder with .asy symbol files, also more than once;
                         the folder of the schematic is always read
+
+Options of import kicad (docs/api/import-kicad.md):
+  -o, --output <file>   netlist file (default: standard output); never a KiCad file
 
 Options of comm check (docs/api/comm-tolerance.md):
   --protocol <p>        uart, i2c, spi, usb, can or lin
