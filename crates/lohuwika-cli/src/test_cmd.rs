@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! `lohuwika test <project> [--test <name>]... [--library <dir>]... [--ratings <mode>]
-//! [--json] [-o <csv>]`: run the `[[tests]]` of
-//! the project file, text lines or JSON test report 1.1 (LoHuWiKa#141). Docs:
+//! `lohuwika test <project> [--test <name>]... [--filter <text>] [--netlist <file>]
+//! [--library <dir>]... [--ratings <mode>] [--json] [-o <csv>]`: run the `[[tests]]` of
+//! the project file, text lines or JSON test report 1.2 (LoHuWiKa#141, #025). Docs:
 //! `docs/api/test.md`.
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use lohuwika_core::sim::circuit::SimResult;
@@ -31,13 +31,17 @@ use crate::{
 };
 
 /// Version of the JSON test report.
-pub(crate) const TEST_REPORT_VERSION: &str = "1.1";
+pub(crate) const TEST_REPORT_VERSION: &str = "1.2";
 
 /// Options of `lohuwika test`.
 #[derive(Default)]
 struct Options {
     project: String,
     tests: Vec<String>,
+    /// `--filter`: tests whose name contains this text, not case sensitive (LoHuWiKa#025).
+    filter: Option<String>,
+    /// `--netlist`: replaces the key `netlist` of the project file (LoHuWiKa#025).
+    netlist: Option<String>,
     json: bool,
     output: Option<String>,
     /// Part libraries (LoHuWiKa#177), as `run --library`.
@@ -59,6 +63,20 @@ fn parse_args(args: &[String], err: &mut dyn Write) -> Result<Options, i32> {
                     return Err(usage_error(err, "option --test needs a test name"));
                 };
                 o.tests.push(name.clone());
+                k += 1;
+            }
+            "--filter" => {
+                let Some(text) = args.get(k + 1).filter(|t| !t.is_empty()) else {
+                    return Err(usage_error(err, "option --filter needs a text"));
+                };
+                o.filter = Some(text.clone());
+                k += 1;
+            }
+            "--netlist" => {
+                let Some(file) = args.get(k + 1).filter(|t| !t.is_empty()) else {
+                    return Err(usage_error(err, "option --netlist needs a file name"));
+                };
+                o.netlist = Some(file.clone());
                 k += 1;
             }
             "--library" => {
@@ -96,6 +114,9 @@ fn parse_args(args: &[String], err: &mut dyn Write) -> Result<Options, i32> {
     }
     if o.project.is_empty() {
         return Err(usage_error(err, "test needs a project file or folder"));
+    }
+    if o.filter.is_some() && !o.tests.is_empty() {
+        return Err(usage_error(err, "--filter and --test cannot be combined"));
     }
     if o.output.is_some() && o.tests.len() != 1 {
         return Err(coded_usage(err, "E1443", "-o needs exactly one --test"));
@@ -632,6 +653,8 @@ struct Failed {
     value: f64,
     unit: String,
     time: f64,
+    /// The limit the check breaks, in `unit` (NaN: not a number); since report 1.2.
+    limit: f64,
 }
 
 /// Result of one test.
@@ -773,6 +796,7 @@ fn check(r: &SimResult, c: Column, e: &Expect) -> Option<Failed> {
         value,
         unit: e.kind.unit().to_owned(),
         time,
+        limit: if which == "min" { e.min } else { e.max }.unwrap_or(f64::NAN),
     };
     match e.when {
         When::At(t) => {
@@ -810,6 +834,7 @@ fn limit_failed(v: &LimitViolation) -> Failed {
         value: v.worst,
         unit: v.unit.clone(),
         time: v.first,
+        limit: v.limit,
     }
 }
 
@@ -832,6 +857,7 @@ fn violations_failed(e: &Expect, violated: &[LimitViolation]) -> Option<Failed> 
         value: n,
         unit: "1".to_owned(),
         time,
+        limit: e.max.unwrap_or(f64::NAN),
     })
 }
 
@@ -1039,12 +1065,13 @@ fn json_entry(name: &str, (status, limits): &Tested, ms: u128) -> String {
         Status::Pass => format!("{head}\"pass\",\"duration_ms\":{ms},\"failure\":null}}"),
         Status::Fail(f) => format!(
             "{head}\"fail\",\"duration_ms\":{ms},\"failure\":{{\"check\":{},\"probe\":{},\
-             \"value\":{},\"unit\":{},\"time\":{}}}}}",
+             \"value\":{},\"unit\":{},\"time\":{},\"limit\":{}}}}}",
             json_str(&f.check),
             json_str(&f.probe),
             json_num(f.value),
             json_str(&f.unit),
-            json_num(f.time)
+            json_num(f.time),
+            json_num(f.limit)
         ),
         Status::Error(m) => format!(
             "{head}\"error\",\"duration_ms\":{ms},\"failure\":null,\"message\":{}}}",
@@ -1164,9 +1191,15 @@ pub(crate) fn test_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
     {
         return coded_usage(err, "E1441", &format!("unknown test '{bad}'"));
     }
+    let filter = o.filter.as_deref().map(str::to_lowercase);
     let chosen: Vec<&Spec> = specs
         .iter()
         .filter(|s| o.tests.is_empty() || o.tests.contains(&s.name))
+        .filter(|s| {
+            filter
+                .as_deref()
+                .map_or(true, |f| s.name.to_lowercase().contains(f))
+        })
         .collect();
     if chosen.is_empty() {
         if o.json {
@@ -1174,12 +1207,19 @@ pub(crate) fn test_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
                 out,
                 "{{\"test_report_version\":\"{TEST_REPORT_VERSION}\",\"tests\":[]}}"
             );
+        } else if let (Some(f), false) = (&o.filter, specs.is_empty()) {
+            let _ = writeln!(out, "no test name contains '{f}' in {}", file.display());
         } else {
             let _ = writeln!(out, "no [[tests]] in {}", file.display());
         }
         return EXIT_OK;
     }
-    let Some(netlist) = p.netlist.clone() else {
+    let netlist = o
+        .netlist
+        .as_ref()
+        .map(PathBuf::from)
+        .or_else(|| p.netlist.clone());
+    let Some(netlist) = netlist else {
         let f = Failure::code(
             "E1304",
             format!(

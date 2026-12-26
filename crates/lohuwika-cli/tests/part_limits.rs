@@ -625,3 +625,18 @@ fn reports_show_a_limit_without_a_number() {
     let r = project("-10", &["--library", &library, "--ratings", "off"]);
     assert_eq!(r.err, "");
 }
+
+/// LoHuWiKa#025: report 1.2 names the limit of the part that the test breaks.
+#[test]
+fn t025_the_test_report_names_the_broken_limit_of_the_part() {
+    let r = project("10", &["--library", LIB, "--json"]);
+    let v: Value = serde_json::from_str(&r.out).expect("json");
+    let f = &v["tests"][0]["failure"];
+    assert_eq!(
+        (&f["check"], &f["limit"]),
+        (&"x1 v_max max".into(), &5.0.into())
+    );
+    let r = project("4.9", &["--library", LIB, "--json"]);
+    let v: Value = serde_json::from_str(&r.out).expect("json");
+    assert!(v["tests"][0]["failure"].is_null());
+}

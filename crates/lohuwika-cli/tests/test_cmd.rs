@@ -1044,3 +1044,124 @@ fn a_netlist_with_steps_is_an_error() {
     assert_eq!((r.code, r.err.as_str()), (0, ""), "{}", r.out);
     assert!(r.out.starts_with("PASS half ("), "{}", r.out);
 }
+
+// LoHuWiKa#025: `--filter` runs the tests whose name contains the text, not case sensitive.
+#[test]
+fn t025_filter_runs_matching_tests() {
+    let r = test(&[&rc(), "--filter", "FAST", "--json"]);
+    assert_eq!(r.code, 3, "{}", r.err);
+    let v = json(&r);
+    let names: Vec<&str> = v["tests"]
+        .as_array()
+        .expect("tests")
+        .iter()
+        .map(|t| t["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(names, ["too fast"]);
+    let r = test(&[&rc(), "--filter", "ttl"]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert_eq!(
+        no_ms(&r.out),
+        "PASS settles (<ms> ms)\n1 passed, 0 failed, 0 errors\n"
+    );
+}
+
+// LoHuWiKa#025: a filter that matches nothing runs nothing and is no error.
+#[test]
+fn t025_filter_matching_nothing() {
+    let r = test(&[&rc(), "--filter", "nope"]);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    assert_eq!(r.out, format!("no test name contains 'nope' in {}\n", rc()));
+    let r = test(&[&rc(), "--filter", "nope", "--json"]);
+    assert_eq!(r.code, 0);
+    assert_eq!(
+        json(&r),
+        serde_json::json!({"test_report_version": "1.2", "tests": []})
+    );
+}
+
+// LoHuWiKa#025: wrong use of `--filter` and `--netlist`.
+#[test]
+fn t025_filter_and_netlist_usage_errors() {
+    let usage = |what: &str| format!("lohuwika: error: {what}\nRun 'lohuwika --help' for usage.\n");
+    let r = test(&[&rc(), "--filter", "fast", "--test", "settles"]);
+    assert_eq!(
+        (r.code, r.err, r.out),
+        (
+            2,
+            usage("--filter and --test cannot be combined"),
+            String::new()
+        )
+    );
+    let r = test(&[&rc(), "--filter"]);
+    assert_eq!((r.code, r.err), (2, usage("option --filter needs a text")));
+    let r = test(&[&rc(), "--filter", ""]);
+    assert_eq!((r.code, r.err), (2, usage("option --filter needs a text")));
+    let r = test(&[&rc(), "--netlist"]);
+    assert_eq!(
+        (r.code, r.err),
+        (2, usage("option --netlist needs a file name"))
+    );
+}
+
+// LoHuWiKa#025: `--netlist` replaces the key `netlist`; the project file needs no key then.
+#[test]
+fn t025_netlist_replaces_the_key() {
+    let d = Dir::new();
+    let file = d.write(
+        "nokey.lohuwika.toml",
+        &rc_text().replacen("netlist = \"rc.cir\"\n", "", 1),
+    );
+    let r = test(&[&file]);
+    assert_eq!(r.code, 1);
+    assert_eq!(
+        r.err,
+        format!("error E1304: invalid project file {file}:1: no netlist; [[tests]] need the key netlist\n")
+    );
+    let r = test(&[&file, "--netlist", &d.path("rc.cir")]);
+    assert_eq!(r.code, 3, "{}", r.err);
+    assert_eq!(no_ms(&r.out), no_ms(&test(&[&rc()]).out));
+    // The given netlist wins over the key: with tau = 0.1 ms "too fast" passes.
+    let fast = fs::read_to_string(d.0.join("rc.cir"))
+        .expect("netlist")
+        .replacen("R1 in out 1k", "R1 in out 100", 1);
+    let other = d.write("fast.cir", &fast);
+    let r = test(&[&rc(), "--netlist", &other]);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    // A missing netlist is the error of a netlist that cannot be read, per test.
+    let missing = d.path("missing.cir");
+    let r = test(&[&rc(), "--netlist", &missing, "--json"]);
+    assert_eq!(r.code, 1);
+    let v = json(&r);
+    assert_eq!(
+        entry(&v, "settles")["message"],
+        format!("E1012 cannot read '{missing}'")
+    );
+}
+
+// LoHuWiKa#025: report 1.2 names the broken limit of `min` and `max`.
+#[test]
+fn t025_failure_has_the_limit() {
+    let r = test(&[&rc(), "--json"]);
+    let v = json(&r);
+    let f = &entry(&v, "too fast")["failure"];
+    assert_eq!(
+        (&f["check"], &f["limit"], &f["unit"]),
+        (&"v(out) min".into(), &0.9.into(), &"V".into())
+    );
+    assert!(entry(&v, "settles")["failure"].is_null());
+    let d = Dir::new();
+    let file = rc_variant(
+        &d,
+        "max.lohuwika.toml",
+        "min = \"0.9 V\"",
+        "max = \"100 mV\"",
+    );
+    let v = json(&test(&[&file, "--json"]));
+    let f = &entry(&v, "too fast")["failure"];
+    assert_eq!(
+        (&f["check"], &f["limit"]),
+        (&"v(out) max".into(), &0.1.into())
+    );
+    assert!(f["value"].as_f64().expect("value") > 0.1);
+}
