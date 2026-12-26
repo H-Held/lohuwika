@@ -1,10 +1,10 @@
 # 240 - Autorouter post steps: stitching, zone vias, shield, via pullback
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (four post steps on existing boards, DRC clean)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/240-autorouter-post-steps
 - Merge into: dev
