@@ -414,64 +414,13 @@ fn c8_c9_c10_long_run_running_percent_and_stop() {
     );
 }
 
-/// C8: no `lohuwika` process stays after `sim_stop` (Linux: /proc).
-#[cfg(target_os = "linux")]
-#[test]
-fn c8_no_process_left_after_stop() {
-    let (_d, _pro, s) = rc_session("sim-c8-proc", &long_run);
-    let r = s.ok("sim_run", json!({}));
-    let id = r["run_id"].as_str().unwrap().to_owned();
-    let dir = r_dir(&_d);
-    let alive = || lohuwika_processes_in(&dir);
-    assert_eq!(alive(), 1, "one lohuwika run in {}", dir.display());
-    s.ok("sim_stop", json!({"run_id": id}));
-    let end = Instant::now() + Duration::from_secs(5);
-    while alive() > 0 {
-        assert!(Instant::now() < end, "lohuwika still running");
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    // Dropping the server kills runs too.
-    let r = s.ok("sim_run", json!({}));
-    assert_eq!(r["status"], "running");
-    assert_eq!(alive(), 1);
-    drop(s);
-    let end = Instant::now() + Duration::from_secs(5);
-    while alive() > 0 {
-        assert!(
-            Instant::now() < end,
-            "lohuwika still running after the server"
-        );
-        std::thread::sleep(Duration::from_millis(50));
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn r_dir(d: &Path) -> PathBuf {
-    d.join("runs")
-}
-
-/// Processes whose working folder is below `root`.
-#[cfg(target_os = "linux")]
-fn lohuwika_processes_in(root: &Path) -> usize {
-    let root = std::fs::canonicalize(root).unwrap();
-    std::fs::read_dir("/proc")
-        .unwrap()
-        .filter_map(Result::ok)
-        .filter(|e| e.file_name().to_string_lossy().parse::<u32>().is_ok())
-        .filter(|e| {
-            std::fs::read_link(e.path().join("cwd")).is_ok_and(|c| c.starts_with(&root))
-                && std::fs::read_to_string(e.path().join("stat")).is_ok_and(|s| !s.contains(") Z "))
-        })
-        .count()
-}
-
 /// R5 with a short wait: a run that outlasts it answers `running`, then `finished`.
 #[test]
 fn r5_run_longer_than_the_wait_is_polled() {
     let d = temp_dir("sim-r5");
     let pro = project(&d, &|s: String| {
-        // About 2 s.
-        s.replace(".tran 10u 5m", ".tran 1u 2 0 1u")
+        // About 0.6 s.
+        s.replace(".tran 10u 5m", ".tran 1u 0.5 0 1u")
     });
     let s = Session::new(
         &d,
@@ -492,7 +441,7 @@ fn r5_run_longer_than_the_wait_is_polled() {
         std::thread::sleep(Duration::from_millis(100));
     };
     assert_eq!(st["status"], "finished", "{st}");
-    assert_eq!(st["summary"]["x_end"], 2.0);
+    assert_eq!(st["summary"]["x_end"], 0.5);
 }
 
 /// C11: unknown run ids.
@@ -697,4 +646,59 @@ fn old_runs_are_dropped() {
         s.ok("sim_status", json!({"run_id": "run-4"}))["status"],
         "failed"
     );
+}
+
+/// About 2.1 s (median of 3, release): two long runs, each waits for the first estimate.
+#[cfg(target_os = "linux")]
+mod speed_medium {
+    use super::*;
+
+    /// C8: no `lohuwika` process stays after `sim_stop` (Linux: /proc).
+    #[test]
+    fn c8_no_process_left_after_stop() {
+        let (_d, _pro, s) = rc_session("sim-c8-proc", &long_run);
+        let r = s.ok("sim_run", json!({}));
+        let id = r["run_id"].as_str().unwrap().to_owned();
+        let dir = r_dir(&_d);
+        let alive = || lohuwika_processes_in(&dir);
+        assert_eq!(alive(), 1, "one lohuwika run in {}", dir.display());
+        s.ok("sim_stop", json!({"run_id": id}));
+        let end = Instant::now() + Duration::from_secs(5);
+        while alive() > 0 {
+            assert!(Instant::now() < end, "lohuwika still running");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // Dropping the server kills runs too.
+        let r = s.ok("sim_run", json!({}));
+        assert_eq!(r["status"], "running");
+        assert_eq!(alive(), 1);
+        drop(s);
+        let end = Instant::now() + Duration::from_secs(5);
+        while alive() > 0 {
+            assert!(
+                Instant::now() < end,
+                "lohuwika still running after the server"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn r_dir(d: &Path) -> PathBuf {
+        d.join("runs")
+    }
+
+    /// Processes whose working folder is below `root`.
+    fn lohuwika_processes_in(root: &Path) -> usize {
+        let root = std::fs::canonicalize(root).unwrap();
+        std::fs::read_dir("/proc")
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().parse::<u32>().is_ok())
+            .filter(|e| {
+                std::fs::read_link(e.path().join("cwd")).is_ok_and(|c| c.starts_with(&root))
+                    && std::fs::read_to_string(e.path().join("stat"))
+                        .is_ok_and(|s| !s.contains(") Z "))
+            })
+            .count()
+    }
 }
