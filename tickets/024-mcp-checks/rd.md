@@ -1,6 +1,6 @@
 # 024 - MCP tools: run KiCad DRC and ERC
 
-- Status: blocked
+- Status: ready
 - Difficulty: medium (kicad-cli call and JSON mapping; clear error paths)
 - Task: INT-10
 - Requested by: Henry

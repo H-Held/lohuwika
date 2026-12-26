@@ -1,6 +1,6 @@
 # 114 - MCP tool: create a new part (LoHuWiKa library, KiCad symbol and footprint, manufacturer reference layout)
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (three outputs that must agree: library TOML, symbol, footprint; validation by libcheck and KiCad)
 - Task: none
 - Requested by: Henry
