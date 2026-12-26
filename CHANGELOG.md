@@ -16,6 +16,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika test`: `--filter <text>` (tests whose name contains the text), `--netlist <file>` (replaces the key
   `netlist`); test report 1.2 with `failure.limit`, the broken limit ([docs/api/test.md](docs/api/test.md),
   LoHuWiKa#025). (Y)
+- `lohuwika-mcp` tools `run_drc` and `run_erc` (level `read`): KiCad DRC of a copy of the live board (by IPC
+  `SaveCopyOfDocument`, with the project's `.kicad_pro` and `.kicad_dru`) and ERC of the saved schematic through
+  `kicad-cli --format json --units mm`; findings with severity, type, description, position in mm and item UUIDs,
+  counts, `clean`. Time limit 120 s, `KICAD_CLI`. New error codes -32008 `no_document`, -32009 `check_failed`,
+  -32010 `check_timeout` ([docs/api/mcp.md](docs/api/mcp.md), LoHuWiKa#024). (Y)
 - `lohuwika import kicad <file.kicad_pro|file.kicad_sch> [-o <file.cir>]`: KiCad 10 project to netlist, read only,
   without KiCad. Own reader of `.kicad_sch`: units, rotation and mirror, embedded symbols, wires, junctions, buses,
   labels, power symbols, sheets used more than once; net names as KiCad 10 shows them. Models from `[kicad.parts]` of

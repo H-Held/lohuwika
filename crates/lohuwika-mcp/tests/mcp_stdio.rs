@@ -49,6 +49,7 @@ fn c1_initialize_and_tools_list() {
     let a = s.request("tools/list", json!({}));
     let tools = a["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    // TC-024-1: run_drc and run_erc are new tools (LoHuWiKa#024 R1, R2).
     // TC-025-2: the sim_* tools are new, level simulate (LoHuWiKa#025 R1 to R5).
     assert_eq!(
         names,
@@ -56,6 +57,8 @@ fn c1_initialize_and_tools_list() {
             "get_status",
             "kicad_get_version",
             "lohuwika_version",
+            "run_drc",
+            "run_erc",
             "sim_run",
             "sim_run_tests",
             "sim_status",

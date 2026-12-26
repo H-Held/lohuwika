@@ -9,7 +9,7 @@
 - Branch: ticket/334-mcp-real-kicad
 - Merge into: dev
 - Needs: none
-- Related: LoHuWiKa#021, eda#005
+- Related: LoHuWiKa#021, LoHuWiKa#024, eda#005
 - Decision: none
 - Version impact: Z
 
@@ -34,6 +34,16 @@ replaces the fixture by a recorded one.
   version (named pipe `\\.\pipe\<temp>\kicad\api.sock`).
 - R4: Windows: the token files and the state folder have exactly one access entry
   (`icacls`), as `c22_token_files_only_for_the_current_user` checks in CI.
+
+- R5 (LoHuWiKa#024): `run_drc` and `run_erc` against KiCad 10.0.8 with `kicad-cli`, on a
+  copy of a `demos/` project: checks C1, C2, C4, C5, C6, C14 of
+  [024 eval](../archive/024-mcp-checks/eval.md) by hand. Verify against the real run and fix
+  with a test if different: JSON field names of the reports (`docs/api/mcp.md`, "Tools of
+  LoHuWiKa#024"); which files `SaveCopyOfDocument` writes next to the copy (`.kicad_pro`,
+  `.kicad_dru`); that only `<project>.kicad_prl` of the user's project changes (SHA-256 of all
+  project files before and after); that `kicad-cli sch erc` writes nothing in the project;
+  `GetKiCadBinaryPath` finds `kicad-cli`; `ExpandTextVariables` gives `${KIPRJMOD}` with only
+  the schematic editor open. Windows: one `run_drc` (time limit kills only the process there).
 
 ## Edge cases and errors
 

@@ -42,8 +42,8 @@ const MAX_TEXT: usize = 256 * 1024;
 const MAX_REPORT: u64 = 64 * 1024 * 1024;
 /// Analyses of `lohuwika run`, as directives of the netlist.
 pub const ANALYSES: [&str; 6] = ["tran", "ac", "dc", "op", "noise", "pz"];
-/// Text when no project is open.
-pub const NO_DOCUMENT: &str = "no open document";
+/// Text when no project is open (that of LoHuWiKa#024).
+pub const NO_DOCUMENT: &str = crate::checks::NO_DOCUMENT;
 
 /// How the tools find the open project: path of its `.kicad_pro` (or root `.kicad_sch`).
 pub type ProjectFn = Arc<dyn Fn(&Context) -> Result<PathBuf, McpError> + Send + Sync>;
@@ -80,7 +80,7 @@ impl SimConfig {
 /// The KiCad problem, or `no open document`.
 pub fn kicad_project(ctx: &Context) -> Result<PathBuf, McpError> {
     ctx.require(Component::Kicad)?;
-    let (dir, name) = open_project(&ctx.kicad)?.ok_or_else(no_document)?;
+    let (dir, name) = crate::checks::open_project(&ctx.kicad)?.ok_or_else(no_document)?;
     // Only a plain name: KiCad's text must not point outside the project folder.
     if name.is_empty() || Path::new(&name).file_name() != Some(name.as_ref()) {
         return Err(no_document());
@@ -102,62 +102,7 @@ pub fn kicad_project(ctx: &Context) -> Result<PathBuf, McpError> {
 /// -32008 `no_document` (LoHuWiKa#024): `no open document`.
 #[must_use]
 pub fn no_document() -> McpError {
-    McpError {
-        code: -32008,
-        name: "no_document",
-        message: NO_DOCUMENT.to_owned(),
-    }
-}
-
-/// Folder and name of the open project: from the open board (`GetOpenDocuments`), else
-/// `${KIPRJMOD}` and `${PROJECTNAME}`. `None`: no project open.
-fn open_project(k: &crate::kicad::KicadClient) -> Result<Option<(String, String)>, McpError> {
-    use crate::kicad::{KicadError, AS_UNHANDLED};
-    use crate::proto::{self, Writer};
-    let mut w = Writer::new();
-    w.uint(1, 3); // DOCTYPE_PCB
-    match k.request("kiapi.common.commands.GetOpenDocuments", &w.into_bytes()) {
-        Ok(r) => {
-            let bad = |e: proto::ProtoError| McpError::from(KicadError::from(e));
-            for (n, v) in proto::fields(&r.value).map_err(bad)? {
-                let (1, proto::Field::Bytes(raw)) = (n, v) else {
-                    continue;
-                };
-                let f = proto::fields(raw).map_err(bad)?;
-                if let Some(p) = proto::get_bytes(&f, 5).map_err(bad)? {
-                    let p = proto::fields(p).map_err(bad)?;
-                    let name = proto::get_string(&p, 1).map_err(bad)?;
-                    let dir = proto::get_string(&p, 2).map_err(bad)?;
-                    if !name.is_empty() && !dir.is_empty() {
-                        return Ok(Some((dir, name)));
-                    }
-                }
-            }
-        }
-        Err(KicadError::Status { code, .. }) if code == AS_UNHANDLED => {}
-        Err(e) => return Err(e.into()),
-    }
-    // ExpandTextVariables { document { type: DOCTYPE_PROJECT }, text..., expand_env_vars }
-    let mut doc = Writer::new();
-    doc.uint(1, 6);
-    let mut w = Writer::new();
-    w.message(1, &doc);
-    w.string(2, "${KIPRJMOD}");
-    w.string(2, "${PROJECTNAME}");
-    w.uint(3, 1);
-    let Ok(r) = k.request("kiapi.common.commands.ExpandTextVariables", &w.into_bytes()) else {
-        return Ok(None);
-    };
-    let t = proto::fields(&r.value)
-        .ok()
-        .and_then(|f| proto::get_strings(&f, 1).ok())
-        .unwrap_or_default();
-    Ok(match t.as_slice() {
-        [dir, name] if !dir.is_empty() && !dir.contains("${") && !name.contains("${") => {
-            Some((dir.clone(), name.clone()))
-        }
-        _ => None,
-    })
+    McpError::no_document(NO_DOCUMENT)
 }
 
 // ---------------------------------------------------------------------------------------
