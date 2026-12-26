@@ -16,11 +16,12 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--nets <n1,n2,...>] [--sim <result.csv>] [--dc]
               [--assign <CAP:IC,...> [--save-config]] [--victims <n1,n2,...>]
               [--freq <list>]
+              [--reduce <order> --ports <plus>:<minus>,... [--fmax <Hz>] -o <model.cir>]
 ```
 
 | Option | Meaning |
 |---|---|
-| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033), `decoupling` (034), `stray` (110), `hf` (049) |
+| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033), `decoupling` (034), `stray` (110), `hf` (049), `peec` (080) |
 | `--config <file>` | config file. Default: `lohuwika-layout.toml` next to the board, if it exists |
 | `--group <name>` | only the entries of this config group |
 | `--json` | one JSON object (below) instead of text |
@@ -44,6 +45,10 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--save-config` | with `--assign`: add these entries to the config file, or to a new `lohuwika-layout.toml` next to the board. A call that fails changes no file |
 | `--victims <n1,n2,...>` | `stray` only: the nets to look at, instead of those of the config |
 | `--freq <list>` | `hf` only, needed: frequencies in Hz, a list `1e3,1e6` or `log:<from>:<to>:<per_decade>` ([below](#tool-hf-high-frequency-current-peec-lohuwika049)) |
+| `--reduce <order>` | `peec` only, needed: number of current states of the reduced model, at least the number of ports, below the number of segments ([below](#tool-peec-reduced-model-of-the-board-network-prima-lohuwika080)) |
+| `--ports <plus>:<minus>,...` | `peec` only, needed: the ports, each two terminals (pad `REF.PAD` or name of a `[[dc_source]]` or `[[dc_sink]]`) |
+| `--fmax <Hz>` | `peec` only: upper frequency of the model, above 0; default 1e9 |
+| `-o <model.cir>` | `peec` only, needed: file for the SPICE subcircuit |
 
 With `--trace <dir>` (LoHuWiKa#045) the call is recorded as tool `layout <tool>`
 with `detail` `full` or `summary`.
@@ -53,8 +58,8 @@ with `detail` `full` or `summary`.
 | Exit | When |
 |---|---|
 | 0 | run ok. Findings are not errors |
-| 1 | input or config error (E0700 to E0703, E0705 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1380, E1381), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942), `hf` errors (E0950 to E0952) |
-| 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), or invalid command line |
+| 1 | input or config error (E0700 to E0703, E0705 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1380, E1381), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942), `hf` errors (E0950 to E0952), `peec` errors (E1141 to E1145) |
+| 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), `--reduce` not below the network size (E1140), or invalid command line |
 | 3 | findings with `--strict` |
 
 Errors go to standard error, one line, exact text:
@@ -91,6 +96,12 @@ Errors go to standard error, one line, exact text:
 | E0942 | `error E0942: cannot write '<path>': <reason>` (`field`: `--view`, `--png-dir`) |
 | E0950 | `error E0950: PEEC matrix needs <n> GB (limit 4 GB); raise peec_grid_mm to at least <x> mm` (`hf`, before the matrices are made) |
 | E0951 | `error E0951: frequency must be >= 0 Hz` (`hf --freq`) |
+| E1140 | `error E1140: --reduce <order> not below network size <n>` (`peec`, exit 2; `<n>` = segments) |
+| E1141 | `error E1141: port '<name>' not found on board` (`peec --ports`) |
+| E1142 | `error E1142: reduction failed at order <k>: <reason>`; reasons `order below the number of ports (<p>)`, `Krylov space exhausted (all new vectors deflated)`, `reduced network matrix singular`, `network matrix singular` |
+| E1143 | `error E1143: port '<entry>' needs the form <plus>:<minus>`, `... has the same terminal at both ends`, `... is given twice`, `port '<p>:<m>': '<p>' and '<m>' are the same copper node`, `... are not connected by copper` |
+| E1144 | `error E1144: model not passive: Re(Z) has eigenvalue <λ> ohm at <f> Hz`, `error E1144: model singular at <f> Hz` (`peec`, no file written) |
+| E1145 | `error E1145: cannot write model '<path>': <reason>` |
 | E0952 | `error E0952: cannot read --freq '<text>'; use a list of frequencies in Hz or log:<from>:<to>:<per_decade>`, `error E0952: --freq gives <n> frequencies (limit 1000)` |
 | E0960 | `error E0960: --delta-t must be in (0, 100] K`, exit 2 |
 | E1320 | `error E1320: pad '<REF.PAD>' not found on the board`: a pin of `power_pins` |
@@ -538,6 +549,52 @@ Results (units mA, mV, A/mm², degrees, mm):
 
 The impedance between two ports follows from the voltages: a source of 1 A gives `Z` in mΩ as its
 `voltage_re_mv` and `voltage_im_mv`. `--compare`: all values `changed`.
+
+## Tool `peec`: reduced model of the board network (PRIMA, LoHuWiKa#080)
+
+`lohuwika layout peec <board> --config <file> --reduce <q> --ports <p1>:<m1>,... [--fmax <Hz>] -o <model.cir>`:
+a small passive SPICE subcircuit with the port impedance `Z(f)` of the PEEC network of `hf`.
+
+Network:
+
+- The `hf` network (segments with `R` and partial `L`, parts as resistors), on `peec_grid_mm`, with
+  the size guard E0950. No capacitance: `hf` has none (LoHuWiKa#049). The model is `R` and `L` only.
+- Each port is a pair of terminals: a pad `REF.PAD` or the name of a `[[dc_source]]`/`[[dc_sink]]`
+  area. Port current flows into `plus` and out of `minus`. Both ends must be different copper nodes
+  on the same piece of copper. The `[[dc_source]]`/`[[dc_sink]]` currents are not used.
+- The minus terminal of the first port on each piece of copper is the reference of that piece.
+
+Reduction (multipoint PRIMA, split congruence as in SPRIM):
+
+- Network `(G + sC) x = B u`, `y = Bᵀ x`, `x` = node voltages and segment currents; passive form.
+- Block Arnoldi at 7 shifts: `s = 0` and `2π·fmax·10⁻ᵏ`, `k = 0..6`, in turn. Only the current
+  parts are kept; each is projected onto the currents that meet Kirchhoff's law at all nodes that
+  are not ports or parts (orthogonal projection, twice), then orthogonalised (Gram-Schmidt, twice,
+  deflation below 10⁻¹⁰).
+- Voltage basis: the port and part nodes. Congruence with `diag(W, V)` keeps passivity and the
+  first moments at every shift. `--reduce` = number of current states; the model has
+  `node_voltages + order` states. Network size (E1140) = number of segments.
+- Check: smallest eigenvalue of `Re Z` (Hermitian part) on 0 Hz and 50 points per decade from
+  `fmax·10⁻⁶` to `10·fmax` (352 points). Below `−10⁻⁹·max|Z|`: E1144, no file.
+- Error: max over 0 Hz and 5 points per decade from `fmax·10⁻⁶` to `fmax` of
+  `20·log10(1 + |Zr_ij − Z_ij| / sqrt(|Z_ii|·|Z_jj|))` dB, against the full network.
+
+Model file: `.subckt peec_<stem of -o> <pins>` with pins `p_<terminal>` (characters other than
+letters, digits and `_` become `_`), in the order of first use. Only `C` and linear `G` (VCCS)
+elements, so `lohuwika run` reads it: one capacitor per state, the port current on an internal node
+`u<k>` (1 V = 1 A). Values with full precision. Comment lines name board, order, ports and error.
+Same input, same file.
+
+Results:
+
+| Key | Content |
+|---|---|
+| `network` | `peec_grid_mm`, `segments`, `nodes` (node voltages of the full network) |
+| `reduced` | `order`, `node_voltages`, `dynamic_states`, `subcircuit`, `pins`, `ports` (`name`, `plus`, `minus`, `plus_pin`, `minus_pin`) |
+| `fmax_hz`, `max_error_db`, `max_error_at_hz` | upper frequency, largest error and where |
+| `errors` | `freq_hz`, `error_db` per grid point |
+| `passivity` | `passive`, `frequencies`, `min_eigenvalue_ohm`, `at_hz` |
+| `model`, `run_time_s` | file name of the model, run time |
 
 ## Tool `field`: current flow on the board (LoHuWiKa#046)
 

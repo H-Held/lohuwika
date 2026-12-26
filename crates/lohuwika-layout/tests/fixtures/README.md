@@ -152,3 +152,12 @@ Written by `python3 make_peec.py` as text; not opened in KiCad. Zones are filled
 - `peec_overlap`: `bar` on F.Cu and on B.Cu, board 0.000001 mm thick: two nearly identical layers.
   THT pads J1.1 (4.5, 10) and J2.1 (25.5, 10), 1 x 1 mm, drill 0.5 mm, join them at both ends.
 - `peec_large`: zone GND on F.Cu over the whole board, 100 x 100 mm.
+
+## prima_two_port (LoHuWiKa#080)
+
+Written by `python3 make_prima.py` (uses `make_peec.py`); not opened in KiCad. Board 20 x 16 mm,
+0.4 mm thick, net SIG. Track (4.5, 5.5) to (15.5, 5.5), 1 mm, F.Cu; via (15.5, 5.5), 1 mm, drill
+0.5 mm. On B.Cu a ring of zones (4, 5) to (16, 6), (4, 5) to (7, 13), (13, 5) to (16, 13), (4, 10)
+to (16, 13): return path under the track and a wide one beside it. Pads 1 x 1 mm: J1.1 (4.5, 5.5)
+F.Cu, J2.1 (4.5, 5.5) B.Cu, J3.1 (10.5, 5.5) F.Cu. With `peec_grid_mm = 1.0` and ports
+`J1.1:J2.1,J3.1:J2.1`: 126 segments, 83 node voltages.

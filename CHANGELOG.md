@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout peec <board> --reduce <q> --ports <plus>:<minus>,... [--fmax <Hz>] -o <model.cir>`: passive
+  reduced model of the PEEC network of `hf` (R and partial L, no capacitance) by multipoint PRIMA with a split
+  congruence (node voltages of ports and parts, Kirchhoff-consistent current states). Checks passivity on a dense grid
+  (E1144) and reports the port impedance error in dB up to `fmax`. Writes a SPICE subcircuit of C and VCCS elements
+  that `lohuwika run` reads. New codes E1140 to E1145. New module `lohuwika_math::krylov` (`Basis`,
+  `symmetric_eigen`) ([docs/api/layout.md](docs/api/layout.md), LoHuWiKa#080). (Y)
 - Project file format 1.0 (`<project>.lohuwika.toml`): `[[devices]]` (library parts on nets or on KiCad connector
   pins, from the KiCad netlist export `kicad_netlist`), their `stimulus`, `[[sweep]]` (up to 3 parameters, device
   parameters too), `[tolerance]` (`.tol` items with `n`, `seed` or `wc`), optional `format_version`. `lohuwika run

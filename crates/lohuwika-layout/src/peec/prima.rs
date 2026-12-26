@@ -509,9 +509,9 @@ impl Full {
         let qcol = |m: usize, j: usize| q[m * ki + j];
         // Transformed blocks: GφI Q, Qᵀ GII Q.
         let mut gpi_q = vec![vec![0.0; ki]; kp];
-        for (a, row) in gpi.iter().enumerate() {
-            for j in 0..ki {
-                gpi_q[a][j] = (0..ki).map(|m| row[m] * qcol(m, j)).sum();
+        for (out, row) in gpi_q.iter_mut().zip(&gpi) {
+            for (j, x) in out.iter_mut().enumerate() {
+                *x = (0..ki).map(|m| row[m] * qcol(m, j)).sum();
             }
         }
         let mut gii_q = vec![0.0; ki * ki];
@@ -815,7 +815,7 @@ pub fn check_passive(model: &StateSpace, fmax: f64) -> Result<Passivity, LayoutE
         })?;
         let lam = min_re_eigenvalue(&z, model.ports);
         let top = z.iter().fold(0.0f64, |m, v| m.max(v.abs()));
-        if !(lam >= -PASSIVITY_TOLERANCE * top) {
+        if lam.is_nan() || lam < -PASSIVITY_TOLERANCE * top {
             return Err(LayoutError::input(
                 "E1144",
                 format!(

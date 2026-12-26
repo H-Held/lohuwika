@@ -85,7 +85,10 @@ fn full() -> prima::Full {
 fn min_eig_2x2(z: &[C]) -> f64 {
     let (a, d) = (z[0].re, z[3].re);
     let (br, bi) = (0.5 * (z[1].re + z[2].re), 0.5 * (z[1].im - z[2].im));
-    0.5 * (a + d) - ((0.5 * (a - d)).powi(2) + br * br + bi * bi).sqrt()
+    0.5 * (a + d) - {
+        let h = 0.5 * (a - d);
+        (h * h + br * br + bi * bi).sqrt()
+    }
 }
 
 /// C1 (R1, R3): 2 ports, `--reduce 20`: sizes, error below 0.5 dB up to 1 GHz, run time, model.

@@ -189,6 +189,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --delta-t` | `cli/layout_cli::ipc_check_options_and_exit_codes` | `layout/dc_ipc::c7_delta_t_out_of_range_is_e0960` |
 | `layout --freq` | `cli/layout_cli::hf_through_the_cli` `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::freq_belongs_to_hf_and_hf_needs_it` `cli/layout_cli::hf_through_the_cli` |
 | `[hf]` of the layout config | `layout/hf::hf_config_section` | `layout/hf::hf_config_section` |
+| `lohuwika layout peec` | `layout/prima::c1_twenty_states_of_two_ports_within_half_a_db` `cli/prima::c5_step_response_of_the_reduced_model_matches_the_network` | `cli/prima::c6_too_small_model_fails_the_step_comparison` `layout/prima::c6_two_states_report_more_than_3_db` |
+| `layout --reduce` | `cli/layout_cli::peec_through_the_cli` `layout/prima::c1_twenty_states_of_two_ports_within_half_a_db` | `layout/prima::fmax_and_usage_errors` `layout/prima::c2_order_of_the_network_size_is_e1140` |
+| `layout --ports` | `cli/layout_cli::peec_through_the_cli` `layout/prima::c1_full_network_equals_hf` | `layout/prima::c7_unknown_port_is_e1141` `layout/prima::wrong_port_lists_are_e1143` |
+| `layout --fmax` | `cli/layout_cli::peec_through_the_cli` `layout/prima::fmax_and_usage_errors` | `layout/prima::fmax_and_usage_errors` |
 | `report --pdf` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c2_unwritable_output_gives_e1301_and_no_file` |
 | `report --checks` | `cli/pdf_report::c3_config_checks_choose_by_pattern` | `cli/pdf_report::c4_pattern_without_match_gives_e1300` |
 | `report --exclude` | `cli/pdf_report::c5_exclude_wins_with_a_notice` | `cli/pdf_report::exclude_of_every_check_gives_e1306` |
@@ -654,6 +658,12 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1131 | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | E1132 | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | E1133 | `cli/fit::c4_c5_model_beside_the_circuit_in_a_transient` | `cli/fit::output_equal_to_the_input_is_refused` |
+| E1140 | `layout/prima::c1_twenty_states_of_two_ports_within_half_a_db` | `layout/prima::c2_order_of_the_network_size_is_e1140` |
+| E1141 | `layout/prima::c1_twenty_states_of_two_ports_within_half_a_db` | `layout/prima::c7_unknown_port_is_e1141` |
+| E1142 | `layout/prima::reduced_model_keeps_dc_and_converges_to_the_network` | `layout/prima::reduction_failures_are_e1142` |
+| E1143 | `layout/prima::c1_full_network_equals_hf` | `layout/prima::wrong_port_lists_are_e1143` |
+| E1144 | `layout/prima::c3_reduced_model_has_no_negative_real_part` | `layout/prima::c4_negative_resistor_is_rejected_with_its_frequency` |
+| E1145 | `layout/prima::same_input_same_model` | `layout/prima::unwritable_model_is_e1145` |
 | E1160 | `cli/ac_analysis::sweeps_and_source_values` | `cli/ac_analysis::c7_no_source_with_a_magnitude` |
 | E1161 | `cli/ac_analysis::c3_common_source` | `cli/ac_cmd::c8_a_device_without_a_model_is_named` `cli/ac_analysis::a_vertical_slope_is_refused` |
 | E1162 | `cli/ac_analysis::c4_series_resonance` | `cli/ac_cmd::c9_a_singular_frequency_ends_the_table` |

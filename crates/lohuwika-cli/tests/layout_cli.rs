@@ -448,6 +448,59 @@ fn hf_through_the_cli() {
     assert!(err.contains("option --freq needs a value"), "{err}");
 }
 
+/// LoHuWiKa#080: `peec` with `--reduce`, `--ports`, `--fmax`, `-o`.
+#[test]
+fn peec_through_the_cli() {
+    let dir = Dir::new("peec");
+    let config = dir.0.join("c.toml");
+    fs::write(&config, "[hf]\npeec_grid_mm = 1.0\n").expect("config");
+    let config = config.to_string_lossy();
+    let model = dir.0.join("m.cir");
+    let model = model.to_string_lossy();
+    let board = fixture("prima_two_port.kicad_pcb");
+    let ports = "J1.1:J2.1,J3.1:J2.1";
+    let args = [
+        "layout", "peec", &board, "--config", &config, "--json", "--reduce", "8", "--ports", ports,
+        "--fmax", "1e8", "-o", &model,
+    ];
+    let (code, out, err) = cli(&args);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let v: Value = serde_json::from_str(&out).expect("JSON");
+    assert_eq!(v["results"]["reduced"]["order"], 8);
+    assert_eq!(v["results"]["fmax_hz"], 1e8);
+    let text = fs::read_to_string(dir.0.join("m.cir")).expect("model");
+    assert!(
+        text.contains(".subckt peec_m p_J1_1 p_J2_1 p_J3_1\n"),
+        "{text}"
+    );
+    // Errors: order of the network size (exit 2), unknown port (exit 1), missing values and
+    // options, an option of peec with another tool.
+    let base = ["layout", "peec", &board, "--config", &config, "-o", &model];
+    let with = |more: &[&str]| cli(&[&base[..], more].concat());
+    let (code, out, err) = with(&["--reduce", "126", "--ports", ports]);
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert_eq!(
+        err,
+        "error E1140: --reduce 126 not below network size 126\n"
+    );
+    let (code, _, err) = with(&["--reduce", "8", "--ports", "XYZ"]);
+    assert_eq!(
+        (code, err.as_str()),
+        (1, "error E1141: port 'XYZ' not found on board\n")
+    );
+    let (code, _, err) = with(&["--reduce", "8"]);
+    let text =
+        "error E0706: peec needs --reduce <order>, --ports <plus>:<minus>,... and -o <model.cir>\n";
+    assert_eq!((code, err.as_str()), (2, text));
+    let (code, _, err) = cli(&["layout", "peec", &board, "--reduce", "8", "-o"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("option -o needs a value"), "{err}");
+    let (code, _, err) = cli(&["layout", "dc", &board, "--ports", ports]);
+    let text =
+        "error E0706: --reduce, --ports, --fmax and -o are options of the tool peec, not 'dc'\n";
+    assert_eq!((code, err.as_str()), (2, text));
+}
+
 /// LoHuWiKa#086: `kelvin --dc`.
 #[test]
 fn kelvin_dc_through_the_cli() {

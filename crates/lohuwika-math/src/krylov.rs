@@ -51,9 +51,9 @@ impl Basis {
         self.vectors.pop()
     }
 
-    /// Orthogonalise `v` against the basis (modified Gram-Schmidt, twice) and add it with length
-    /// 1. `false` (not added): `v` has the wrong length, is not finite, or is deflated (less than
-    /// [`DEFLATION`] of its length is left).
+    /// Orthogonalise `v` against the basis (modified Gram-Schmidt, twice) and add it with unit
+    /// length. `false` (not added): `v` has the wrong length, is not finite, or is deflated (less
+    /// than [`DEFLATION`] of its length is left).
     pub fn add(&mut self, mut v: Vec<f64>) -> bool {
         if v.len() != self.n || v.iter().any(|x| !x.is_finite()) {
             return false;
@@ -71,7 +71,8 @@ impl Basis {
             }
         }
         let left = norm(&v);
-        if !(left > DEFLATION * start) {
+        // Values are finite here, so `<=` is the exact complement of `>`.
+        if left <= DEFLATION * start {
             return false;
         }
         v.iter_mut().for_each(|x| *x /= left);
@@ -190,7 +191,7 @@ mod tests {
                 a[(i - 1) * n + i] = -1.0;
             }
         }
-        let (w, v) = symmetric_eigen(&a, n).unwrap();
+        let (w, v) = symmetric_eigen(&a, n).expect("eigen");
         for (k, wk) in w.iter().enumerate() {
             let exact = 2.0 - 2.0 * crate::cos((k + 1) as f64 * std::f64::consts::PI / 9.0);
             assert!((wk - exact).abs() < 1e-13, "{k}: {wk} {exact}");

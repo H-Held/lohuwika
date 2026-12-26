@@ -210,3 +210,36 @@ fn kelvin_doc_explains_every_finding_and_code() {
         ]
     );
 }
+
+/// Sections and code rows of the `peec` tool that `doc` lacks (LoHuWiKa#080).
+fn missing_peec(doc: &str, codes: &[String]) -> Vec<String> {
+    codes
+        .iter()
+        .map(|c| format!("| {c} |"))
+        .chain(
+            [
+                "## Tool `peec`: reduced model of the board network (PRIMA, LoHuWiKa#080)",
+                "`--reduce <order>`",
+                "`--ports <plus>:<minus>,...`",
+                "`--fmax <Hz>`",
+                "`-o <model.cir>`",
+                "`passivity`",
+            ]
+            .map(str::to_owned),
+        )
+        .filter(|n| !doc.contains(n.as_str()))
+        .collect()
+}
+
+#[test]
+fn doc_covers_the_peec_tool_and_its_codes() {
+    let codes = codes(&[&format!("{SRC}/peec")], "E114");
+    assert_eq!(
+        codes,
+        ["E1140", "E1141", "E1142", "E1143", "E1144", "E1145"]
+    );
+    let doc = fs::read_to_string(DOC).expect("docs/api/layout.md");
+    assert_eq!(missing_peec(&doc, &codes), Vec::<String>::new());
+    let broken = doc.replace("| E1144 |", "| E1414 |");
+    assert_eq!(missing_peec(&broken, &codes), ["| E1144 |"]);
+}
