@@ -1,10 +1,10 @@
 # 049 - PEEC: high-frequency current distribution on the board (R + jωL)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (partial inductances, dense complex solve, size limits, validation)
 - Task: INT-04 (field part; export to the engine later with ENG-08)
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/049-peec-hf-current
 - Merge into: dev

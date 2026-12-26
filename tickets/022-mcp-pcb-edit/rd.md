@@ -1,10 +1,10 @@
 # 022 - MCP tools: edit the PCB
 
-- Status: blocked
+- Status: in-progress
 - Difficulty: hard (live edits of user data, commits, confirmation, error paths)
 - Task: INT-10
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/022-mcp-pcb-edit
 - Merge into: dev

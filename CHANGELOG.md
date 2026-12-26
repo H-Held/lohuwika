@@ -13,6 +13,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `interpreted`. New in the crates: module `lohuwika_core::expr` (tape, `evaluate`, moved from `lohuwika-spice`, which
   re-exports it), `Tape::check`, `Circuit::behavioural_current_tape`, `Circuit::behavioural_voltage_tape`,
   `SimResult::interpreted` ([docs/api/timing.md](docs/api/timing.md#formulas), LoHuWiKa#192). (Y)
+- MCP server `lohuwika-mcp` (new crate `crates/lohuwika-mcp`): `serve --stdio` and `serve --http 127.0.0.1:<port>`
+  with `initialize`, `tools/list`, `tools/call`; tools `get_status`, `kicad_get_version`, `lohuwika_version`. KiCad 10
+  over the IPC API (own NNG and protobuf code), version checks of KiCad, fork and LoHuWiKa, session and owner tokens in
+  user-only files, Bearer token and Origin check, permission levels `read`, `simulate`, `edit`, `git`, owner control
+  channel, trace with `--trace`. New in `lohuwika-core`: `version::check_against`. New dependency `getrandom`
+  ([docs/api/mcp.md](docs/api/mcp.md), LoHuWiKa#021). (Y)
 - Charge models in library parts: element `type = "charge"` with `q`, a charge in C as an expression of `V()` and
   parameters; its current is `dq/dt`, integrated as charge, so a nonlinear `q` moves exactly `q(end) - q(start)`.
   `ddt(x)` in `expr` of `B` elements and outputs. New errors `E0500 ddt() is only allowed in part expressions` (netlist,

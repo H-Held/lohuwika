@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# Copyright 2026 The LoHuWiKa Authors
+[package]
+name = "lohuwika-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lohuwika-core = { path = "../lohuwika-core" }
+lohuwika-trace = { path = "../lohuwika-trace" }
+serde_json = "1"
+getrandom = "0.3"
+ctrlc = "3.5.4"
+
+[[bin]]
+name = "lohuwika-mcp"
+path = "src/main.rs"
+
+[target.'cfg(unix)'.dependencies]
+# Already in the tree through ctrlc; feature `user` for `getuid` (owner checks).
+nix = { version = "0.32", default-features = false, features = ["user"] }

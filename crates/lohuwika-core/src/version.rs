@@ -141,8 +141,23 @@ pub fn check_compat(
     )
 }
 
-/// [`check_compat`] against a given own `api` and `version` (tests use other values).
-fn check_against(
+/// [`check_compat`] against another LoHuWiKa: its `api` and `version`, for example the
+/// fields of `lohuwika --version --json` of an installed binary (`lohuwika-mcp`,
+/// LoHuWiKa#021). Same rule and texts as [`check_compat`].
+///
+/// # Errors
+/// As [`check_compat`]; also [`CompatError::InvalidVersion`] when `api` is not `MAJOR.MINOR`.
+///
+/// ```
+/// use lohuwika_core::version::check_against;
+/// assert!(check_against("0.1", "0.1.0", "lohuwika-mcp", "0.1.0", "0.1").is_ok());
+/// assert_eq!(
+///     check_against("9.0", "9.0.0", "lohuwika-mcp", "0.1.0", "0.1").unwrap_err().to_string(),
+///     "incompatible versions: lohuwika-mcp 0.1.0 needs LoHuWiKa api 0.1, found api 9.0 \
+///      (LoHuWiKa 9.0.0). Update LoHuWiKa or lohuwika-mcp."
+/// );
+/// ```
+pub fn check_against(
     api: &str,
     version: &str,
     client_name: &str,

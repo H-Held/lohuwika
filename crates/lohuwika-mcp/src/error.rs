@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+// Copyright 2026 The LoHuWiKa Authors
+//! MCP errors: stable JSON-RPC code, stable name, exact text (`docs/api/mcp.md`).
+
+use crate::kicad::KicadError;
+use std::fmt;
+
+/// One MCP error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpError {
+    /// JSON-RPC error code.
+    pub code: i64,
+    /// Stable name, also `data.error` of the answer and `error_code` of the trace.
+    pub name: &'static str,
+    /// Exact text.
+    pub message: String,
+}
+
+impl fmt::Display for McpError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for McpError {}
+
+macro_rules! kinds {
+    ($($(#[$m:meta])* $fn:ident = $code:expr, $name:expr;)*) => {
+        /// Codes and names of all errors, for the documentation test.
+        pub const ALL: &[(i64, &str)] = &[$(($code, $name)),*];
+        impl McpError {
+            $(
+                $(#[$m])*
+                pub fn $fn(message: impl Into<String>) -> Self {
+                    Self { code: $code, name: $name, message: message.into() }
+                }
+            )*
+        }
+    };
+}
+
+kinds! {
+    /// Body is not JSON.
+    parse_error = -32700, "parse_error";
+    /// Not a JSON-RPC 2.0 request.
+    invalid_request = -32600, "invalid_request";
+    /// Unknown method.
+    method_not_found = -32601, "method_not_found";
+    /// Unknown tool or invalid arguments; the text names the argument.
+    invalid_params = -32602, "invalid_params";
+    /// Tool above the permission levels of the session.
+    permission_denied = -32001, "permission_denied";
+    /// KiCad or LoHuWiKa is not there.
+    component_unavailable = -32002, "component_unavailable";
+    /// KiCad or LoHuWiKa has an incompatible version.
+    component_incompatible = -32003, "component_incompatible";
+    /// KiCad closed the connection during the request.
+    kicad_closed = -32004, "kicad_closed";
+    /// KiCad did not answer in time.
+    kicad_timeout = -32005, "kicad_timeout";
+    /// KiCad refused the request; KiCad's text unchanged.
+    kicad_error = -32006, "kicad_error";
+    /// LoHuWiKa failed.
+    lohuwika_error = -32007, "lohuwika_error";
+    /// Bug in lohuwika-mcp.
+    internal = -32603, "internal_error";
+}
+
+impl From<KicadError> for McpError {
+    fn from(e: KicadError) -> Self {
+        let text = e.to_string();
+        match e {
+            KicadError::NotRunning => Self::component_unavailable(text),
+            KicadError::Closed => Self::kicad_closed(text),
+            KicadError::Timeout(_) => Self::kicad_timeout(text),
+            KicadError::Status { .. } | KicadError::Protocol(_) => Self::kicad_error(text),
+        }
+    }
+}

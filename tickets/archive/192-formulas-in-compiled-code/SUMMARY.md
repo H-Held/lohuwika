@@ -61,7 +61,7 @@ and `core/formula_tape::a_wrong_tape_is_refused_and_adds_nothing`.
 | Command | Result |
 |---|---|
 | `cargo test --workspace --release --locked --no-fail-fast` (flock), before the merge of 216 | 3557 passed, 4 failed, 20 ignored: the 4 failed are `lohuwika-layout --test field` browser tests (no headless Chromium; known, accepted by Dennis) |
-| same after merging dev with 216 | see the merge commit; result below |
+| same on `a4ccf686` (dev with 216 merged, archive done) | 3578 passed, 4 failed (the same 4 `field` browser tests), 20 ignored |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo fmt --all --check`, `cargo deny check` | clean |
 
 ## Test changes

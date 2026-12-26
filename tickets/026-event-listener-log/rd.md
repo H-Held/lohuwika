@@ -1,6 +1,6 @@
 # 026 - Live event stream for humans and AI, activity log (polling)
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (concurrency, two event sources, privacy, security)
 - Task: INT-11
 - Requested by: Henry
