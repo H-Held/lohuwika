@@ -1,6 +1,6 @@
 # 102 - Decoupling: apply the manufacturer reference layout automatically
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (board edits through the MCP edit tools, collisions, safe backup)
 - Task: none
 - Requested by: Henry

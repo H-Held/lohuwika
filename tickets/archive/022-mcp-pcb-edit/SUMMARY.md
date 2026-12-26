@@ -1,0 +1,55 @@
+# 022 - Summary
+
+- Result: six PCB edit tools in `lohuwika-mcp`, level `edit` (R1, R7): `pcb_place_footprint`,
+  `pcb_move_item`, `pcb_add_track`, `pcb_add_via`, `pcb_delete_items`, `pcb_set_field`. One KiCad
+  commit per call with the message `lohuwika-mcp: <tool>`, dropped on any failure (R2, R5). Answer with
+  `commit_id`, created, changed (before, after), deleted (R3). Owner confirmation, default on:
+  `--confirm on|off`, `lohuwika-mcp confirm <call id>`, `lohuwika-mcp pending`, 60 s limit (R4). Locked
+  items, unknown items, nets, footprints and duplicate references are refused before any write (R6).
+  Spec: [docs/api/mcp.md](../../../docs/api/mcp.md#pcb-edit-tools-lohuwika022).
+- Merged into: dev. Version impact: Y.
+- Last complete progress: `tickets/022-mcp-pcb-edit/PROGRESS.md` at commit `7c34eaa1`.
+
+## Decisions
+
+| When | What | Why |
+|---|---|---|
+| 2026-12-26 | The server reads the `.kicad_mod` itself (project, then global `fp-lib-table`) and sends the whole footprint | KiCad 10.0.8 has no IPC request that loads a library footprint, and `FOOTPRINT::Deserialize` takes every child at board coordinates from the message (KiCad 10.0.8 source, behaviour only) |
+| 2026-12-26 | `pcb_move_item` turns, mirrors and moves all children of a footprint | same reason: KiCad would keep the old child coordinates |
+| 2026-12-26 | Nets checked with `GetNets` before any write | `UnpackNet` in KiCad creates an unknown net silently |
+| 2026-12-26 | Error codes -32011 `edit_refused`, -32012 `edit_not_confirmed`; no board: -32008 `no_document`, `no open document` | same code, name and text as LoHuWiKa#024, which uses -32008 to -32010 |
+| 2026-12-26 | Confirmation: check, wait, then read the board and check again before the commit | the board may change during the 60 s; the log names call id and tool, never arguments |
+| 2026-12-26 | One edit at a time per server (mutex), never while waiting for a confirmation | KiCad keys an open commit by the client name |
+| 2026-12-26 | New argument kind `Kind::Points`; `lohuwika-mcp` depends on `lohuwika-layout` (S-expression reader) | `points` of `pcb_add_track`; no new external crate |
+| 2026-12-26 | Own owned protobuf message (`msg.rs`) for read, change, write | unknown fields of KiCad items survive an update |
+| 2026-12-26 | Small deviation: `pcb_place_footprint` adds `not_transferred` (elements of the file that were not sent, for example `zone`) | the caller sees what is missing |
+
+## Rejected
+
+- Placing through `CreateItems` with only the library id: KiCad 10.0.8 does not load the library.
+- Retry on `AS_BUSY`: rd.md says no retry.
+
+## Tests
+
+| Command | Result (summary line) |
+|---|---|
+FULLTEST
+
+Fake KiCad board: `tests/pcb_fake/mod.rs` (commits, undo stack, request record, failure modes).
+Board items and requests: `tests/fixtures/kicad-10.0.8-board.txt` by `protoc` from the KiCad 10.0.8
+proto files (`make-board-fixture.sh`); requests compared byte for byte. Test footprint written for the
+tests (`tests/fixtures/footprints/`). C8 waits 60 s: `speed_slow`.
+
+## Test changes
+
+- TC-022-1: `c1_initialize_and_tools_list` expects the six edit tools after the three read tools, each
+  description with its level. Evidence: R1. [TEST_CHANGES.md](../../../docs/TEST_CHANGES.md).
+
+## Open points
+
+- Not checked against a real KiCad (none on this machine): undo in the editor, drawing of placed
+  footprints, the `B.Cu` mirror, `AS_BUSY` during a user drag. Added as R5, R6 to LoHuWiKa#334, with
+  the manual test `real_kicad_edit` in `tests/real_kicad.rs`.
+- A footprint with children of other types than pad, shape, text, field, text box and 3D model
+  (for example a zone) cannot be moved: the call is refused. Text boxes refuse
+  angles that are not a multiple of 90 degrees.
