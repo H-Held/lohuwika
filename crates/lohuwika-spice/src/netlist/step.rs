@@ -70,7 +70,10 @@ pub fn step_sweep(deck: &Deck) -> Result<Option<StepSweep>, StepError> {
     // LoHuWiKa#207: a run would not see a step of an include file; refused as by the importer.
     if let Some(l) = lines
         .iter()
-        .find(|l| deck.files.first().is_some_and(|top| *top != l.loc.file))
+        .find(|l| {
+            deck.files.first().is_some_and(|top| *top != l.loc.file)
+                && !super::is_project_file(&l.loc.file)
+        })
     {
         return Err(StepError {
             code: "E1053",

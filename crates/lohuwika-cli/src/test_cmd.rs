@@ -25,6 +25,7 @@ use crate::outputs::Files;
 use crate::pdf_report::project;
 use crate::pdf_report::Failure;
 use crate::ratings_cmd::{self, Ratings};
+use crate::sidecar::{self, Sidecar, TestStimulus};
 use crate::{
     parts_cmd, report, step_cmd, usage_error, EXIT_CHECK, EXIT_INPUT, EXIT_OK, EXIT_USAGE,
 };
@@ -111,10 +112,15 @@ fn coded_usage(err: &mut dyn Write, code: &str, text: &str) -> i32 {
 
 /// Quantity kind of a probe or a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(crate) enum Kind {
     Voltage,
     Current,
     Time,
+    /// `<device>.<signal>` of a device of the project file (LoHuWiKa#335): the unit is that of
+    /// the part.
+    Signal,
+    /// `{ limit_violations = <n> }` (LoHuWiKa#335): `max` holds `n`.
+    Violations,
 }
 
 impl Kind {
@@ -123,6 +129,7 @@ impl Kind {
             Kind::Voltage => "V",
             Kind::Current => "A",
             Kind::Time => "s",
+            Kind::Signal | Kind::Violations => "1",
         }
     }
 }
@@ -136,30 +143,55 @@ enum When {
 
 /// One entry of `expect`.
 #[derive(Debug)]
-struct Expect {
+pub(crate) struct Expect {
     /// As written in the file.
-    probe: String,
-    kind: Kind,
+    pub probe: String,
+    pub kind: Kind,
     when: When,
     min: Option<f64>,
     max: Option<f64>,
+    /// Units of `min` and `max` as written, for [`Kind::Signal`] (empty: none).
+    units: [String; 2],
+    /// Line and column of `probe` (of the entry for `limit_violations`).
+    pub line: usize,
+    pub col: usize,
 }
 
 /// One `[[tests]]` table.
 #[derive(Debug)]
-struct Spec {
-    name: String,
-    stop: f64,
-    expect: Vec<Expect>,
+pub(crate) struct Spec {
+    pub name: String,
+    pub stop: f64,
+    pub expect: Vec<Expect>,
+    /// `stimulus` of the test (LoHuWiKa#335).
+    pub stimulus: Vec<TestStimulus>,
+}
+
+/// E1440: a `[[tests]]` table that cannot be read.
+#[derive(Debug)]
+pub(crate) struct Invalid {
+    pub file: String,
+    pub line: usize,
+    pub problem: String,
+}
+
+impl From<Invalid> for Failure {
+    fn from(i: Invalid) -> Self {
+        Failure {
+            lines: vec![format!(
+                "lohuwika: error E1440 invalid test in {} line {}: {}",
+                i.file, i.line, i.problem
+            )],
+        }
+    }
 }
 
 /// E1440 for `file` at `line`.
-fn invalid(file: &Path, line: usize, problem: &str) -> Failure {
-    Failure {
-        lines: vec![format!(
-            "lohuwika: error E1440 invalid test in {} line {line}: {problem}",
-            file.display()
-        )],
+fn invalid(file: &Path, line: usize, problem: &str) -> Invalid {
+    Invalid {
+        file: file.display().to_string(),
+        line,
+        problem: problem.to_owned(),
     }
 }
 
@@ -236,7 +268,7 @@ fn range(text: &str) -> Result<(f64, f64), String> {
 }
 
 /// Read `run = { analysis = "tran", stop = "<time>" }`; returns `stop`.
-fn read_run(file: &Path, node: &Node, key_line: usize) -> Result<f64, Failure> {
+fn read_run(file: &Path, node: &Node, key_line: usize) -> Result<f64, Invalid> {
     let t = node
         .as_table()
         .ok_or_else(|| invalid(file, key_line, "run must be a table"))?;
@@ -289,12 +321,65 @@ fn inside(text: &str, t: f64, stop: f64) -> Result<(), String> {
     Ok(())
 }
 
+/// Value and unit as written (empty: none) of a limit of a device probe: the unit of the part
+/// is known only at the run.
+fn signal_quantity(text: &str) -> Result<(f64, String), String> {
+    let r = parse_quantity(text);
+    match r.kind() {
+        QuantityError::None if r.q.value.is_finite() => Ok((r.q.value, r.q.unit)),
+        QuantityError::None => Err(format!("'{text}' is not a finite number")),
+        QuantityError::UnknownUnit => Err(format!("'{text}' has unknown unit '{}'", r.bad_unit)),
+        QuantityError::Malformed => Err(format!("'{text}' is not a number with a unit")),
+    }
+}
+
+/// `<device>.<signal>`: two names joined by one dot (LoHuWiKa#335).
+pub(crate) fn is_device_probe(probe: &str) -> bool {
+    let name = |s: &str| {
+        let mut c = s.chars();
+        c.next().is_some_and(|f| f.is_ascii_alphabetic() || f == '_')
+            && c.all(|x| x.is_ascii_alphanumeric() || x == '_')
+    };
+    probe.split_once('.').is_some_and(|(d, s)| name(d) && name(s))
+}
+
+/// `{ limit_violations = <n> }` (LoHuWiKa#335).
+fn read_violations(file: &Path, t: &Table, entry_line: usize) -> Result<Expect, Invalid> {
+    let e = t.entry("limit_violations").expect("caller checked the key");
+    let line = e.key_span.start.line;
+    if let Some(other) = t.entries.iter().find(|x| x.key != "limit_violations") {
+        return Err(invalid(
+            file,
+            other.key_span.start.line,
+            &format!("limit_violations stands alone; unknown key '{}' next to it", other.key),
+        ));
+    }
+    let n = e
+        .value
+        .as_i64()
+        .filter(|n| *n >= 0)
+        .ok_or_else(|| invalid(file, line, "limit_violations must be a whole number >= 0"))?;
+    Ok(Expect {
+        probe: "limit_violations".to_owned(),
+        kind: Kind::Violations,
+        when: When::At(0.0),
+        min: None,
+        max: Some(n as f64),
+        units: Default::default(),
+        line: entry_line,
+        col: e.key_span.start.col,
+    })
+}
+
 /// Read one entry of `expect`.
-fn read_expect(file: &Path, node: &Node, stop: f64) -> Result<Expect, Failure> {
+fn read_expect(file: &Path, node: &Node, stop: f64) -> Result<Expect, Invalid> {
     let entry_line = line_of(node);
     let t = node
         .as_table()
         .ok_or_else(|| invalid(file, entry_line, "expect entry must be a table"))?;
+    if t.contains("limit_violations") {
+        return read_violations(file, t, entry_line);
+    }
     for e in &t.entries {
         if !["probe", "at", "over", "min", "max"].contains(&e.key.as_str()) {
             return Err(invalid(
@@ -309,7 +394,9 @@ fn read_expect(file: &Path, node: &Node, stop: f64) -> Result<Expect, Failure> {
         .ok_or_else(|| invalid(file, entry_line, "expect entry needs probe"))?;
     let line = probe_entry.key_span.start.line;
     let probe = string("probe", &probe_entry.value).map_err(|p| invalid(file, line, &p))?;
-    let kind = probe_kind(probe).ok_or_else(|| {
+    let col = probe_entry.key_span.start.col;
+    let signal = is_device_probe(probe).then_some(Kind::Signal);
+    let kind = probe_kind(probe).or(signal).ok_or_else(|| {
         invalid(
             file,
             line,
@@ -351,12 +438,19 @@ fn read_expect(file: &Path, node: &Node, stop: f64) -> Result<Expect, Failure> {
             When::Over(t1, t2)
         }
     };
-    let limit = |key: &str| -> Result<Option<f64>, Failure> {
+    let mut units: [String; 2] = Default::default();
+    let mut limit = |key: &str| -> Result<Option<f64>, Invalid> {
         let Some(e) = t.entry(key) else {
             return Ok(None);
         };
         let line = e.key_span.start.line;
         let s = string(key, &e.value).map_err(|p| invalid(file, line, &p))?;
+        if kind == Kind::Signal {
+            let (v, unit) =
+                signal_quantity(s).map_err(|p| invalid(file, line, &format!("{key} {p}")))?;
+            units[usize::from(key == "max")] = unit;
+            return Ok(Some(v));
+        }
         quantity(s, kind)
             .map(Some)
             .map_err(|p| invalid(file, line, &format!("{key} {p}")))
@@ -376,17 +470,54 @@ fn read_expect(file: &Path, node: &Node, stop: f64) -> Result<Expect, Failure> {
         when,
         min,
         max,
+        units,
+        line,
+        col,
     })
 }
 
+/// `stimulus = { "<device>.<drive>" = "<mode> <arguments>" }` of test number `index`.
+fn read_stimulus(
+    file: &Path,
+    e: &toml::Entry,
+    name: &str,
+    index: usize,
+) -> Result<Vec<TestStimulus>, Invalid> {
+    let line = e.key_span.start.line;
+    let t = e
+        .value
+        .as_table()
+        .ok_or_else(|| invalid(file, line, "stimulus must be a table"))?;
+    let mut out = Vec::new();
+    for s in &t.entries {
+        let line = s.key_span.start.line;
+        let text = s.value.as_str().ok_or_else(|| {
+            invalid(
+                file,
+                line,
+                &format!("stimulus '{}' must be a string with a .stim mode", s.key),
+            )
+        })?;
+        out.push(TestStimulus {
+            test: name.to_owned(),
+            target: s.key.clone(),
+            text: text.to_owned(),
+            line,
+            col: s.key_span.start.col,
+            key: format!("tests[{index}].stimulus.{}", s.key),
+        });
+    }
+    Ok(out)
+}
+
 /// Read one `[[tests]]` table; `seen`: names of the tests before it.
-fn read_test(file: &Path, node: &Node, seen: &[Spec]) -> Result<Spec, Failure> {
+pub(crate) fn read_test(file: &Path, node: &Node, seen: &[Spec]) -> Result<Spec, Invalid> {
     let head = line_of(node);
     let t: &Table = node
         .as_table()
         .ok_or_else(|| invalid(file, head, "tests must be [[tests]] tables"))?;
     for e in &t.entries {
-        if !["name", "run", "expect"].contains(&e.key.as_str()) {
+        if !["name", "run", "expect", "stimulus"].contains(&e.key.as_str()) {
             return Err(invalid(
                 file,
                 e.key_span.start.line,
@@ -431,10 +562,15 @@ fn read_test(file: &Path, node: &Node, seen: &[Spec]) -> Result<Spec, Failure> {
         .iter()
         .map(|n| read_expect(file, n, stop))
         .collect::<Result<Vec<_>, _>>()?;
+    let stimulus = match t.entry("stimulus") {
+        Some(e) => read_stimulus(file, e, name, seen.len())?,
+        None => Vec::new(),
+    };
     Ok(Spec {
         name: name.to_owned(),
         stop,
         expect,
+        stimulus,
     })
 }
 
@@ -463,7 +599,7 @@ fn read_tests(file: &Path) -> Result<Vec<Spec>, Failure> {
     };
     let line = entry.key_span.start.line;
     let Data::Array(items) = &entry.value.data else {
-        return Err(invalid(file, line, "tests must be [[tests]] tables"));
+        return Err(invalid(file, line, "tests must be [[tests]] tables").into());
     };
     let mut specs: Vec<Spec> = Vec::with_capacity(items.len());
     for n in items {
@@ -494,27 +630,81 @@ enum Status {
 
 /// Column of `probe` in `r`: node voltage (index into `volts`) or probed current.
 #[derive(Clone, Copy)]
-enum Column {
+pub(crate) enum Column {
     Volt(usize),
     Amp(usize),
 }
 
-fn column(r: &SimResult, e: &Expect) -> Option<Column> {
+/// Column name of a probe. A device of the project file is instance `X<device>`
+/// (LoHuWiKa#335): `fan.speed` is `s(xfan.speed)`, `i(fan.v12)` is `i(xfan.v12)`.
+pub(crate) fn column_name(e: &Expect, devices: &[String]) -> String {
+    let is_device = |d: &str| devices.iter().any(|x| x.eq_ignore_ascii_case(d));
+    match e.kind {
+        Kind::Signal => format!("s(x{})", e.probe.to_ascii_lowercase()),
+        Kind::Voltage | Kind::Current => {
+            let inner = &e.probe[2..e.probe.len() - 1];
+            match inner.split_once('.') {
+                Some((d, rest)) if is_device(d) => {
+                    format!("{}(x{d}.{rest})", &e.probe[..1]).to_ascii_lowercase()
+                }
+                _ => e.probe.clone(),
+            }
+        }
+        Kind::Time | Kind::Violations => e.probe.clone(),
+    }
+}
+
+/// `i(x<device>.<pin>)` of a probe of a pin current of a device (LoHuWiKa#335).
+pub(crate) fn pin_current(e: &Expect, devices: &[String]) -> Option<String> {
+    let name = column_name(e, devices);
+    (e.kind == Kind::Current && name != e.probe).then_some(name)
+}
+
+pub(crate) fn column(r: &SimResult, e: &Expect, devices: &[String]) -> Option<Column> {
+    let name = column_name(e, devices);
     match e.kind {
         Kind::Voltage => r
             .nodes
             .iter()
             .enumerate()
             .skip(1)
-            .find(|(_, n)| format!("v({n})").eq_ignore_ascii_case(&e.probe))
+            .find(|(_, n)| format!("v({n})").eq_ignore_ascii_case(&name))
             .map(|(k, _)| Column::Volt(k)),
-        Kind::Current => r
+        Kind::Current | Kind::Signal => r
             .currents
             .iter()
-            .position(|c| c.eq_ignore_ascii_case(&e.probe))
+            .position(|c| c.eq_ignore_ascii_case(&name))
             .map(Column::Amp),
+        // Not a column: the count of violated limits.
+        Kind::Violations => Some(Column::Amp(usize::MAX)),
         Kind::Time => None,
     }
+}
+
+/// E1525 when a limit of a device probe is not in the unit of its signal `unit`.
+pub(crate) fn unit_problem(e: &Expect, unit: &str, test: &str) -> Option<String> {
+    if e.kind != Kind::Signal {
+        return None;
+    }
+    for (key, given) in ["min", "max"].iter().zip(&e.units) {
+        let set = if *key == "min" { e.min } else { e.max };
+        if set.is_none() {
+            continue;
+        }
+        let fits = given == unit || (given.is_empty() && unit == "1");
+        if !fits {
+            let found = if given.is_empty() {
+                "has no unit".to_owned()
+            } else {
+                format!("is in {given}")
+            };
+            return Some(format!(
+                "E1525 probe '{}' is in {unit}; {key} {found}, in test '{test}'",
+                e.probe
+            ));
+        }
+    }
+    None
 }
 
 fn sample(r: &SimResult, c: Column, k: usize) -> f64 {
@@ -611,11 +801,33 @@ fn limit_failed(v: &LimitViolation) -> Failed {
 /// Result of a test and the violated limits of its library parts; `None`: not checked.
 type Tested = (Status, Option<Vec<LimitViolation>>);
 
+/// `{ limit_violations = <n> }` fails with more than `n` violated limits.
+fn violations_failed(e: &Expect, violated: &[LimitViolation]) -> Option<Failed> {
+    let n = violated.len() as f64;
+    if e.max.is_some_and(|max| n <= max) {
+        return None;
+    }
+    let time = violated.iter().map(|v| v.first).fold(f64::INFINITY, f64::min);
+    Some(Failed {
+        check: "limit_violations max".to_owned(),
+        probe: "limit_violations".to_owned(),
+        value: n,
+        unit: "1".to_owned(),
+        time,
+    })
+}
+
 /// Simulate `netlist` up to the test's stop and check it. The CSV of `-o` is written only for
 /// pass and fail.
-fn run_test(netlist: &Path, spec: &Spec, o: &Options, err: &mut dyn Write) -> Tested {
+fn run_test(
+    netlist: &Path,
+    spec: &Spec,
+    o: &Options,
+    devices: &[String],
+    err: &mut dyn Write,
+) -> Tested {
     let mut limits = None;
-    let status = run_checks(netlist, spec, o, &mut limits, err);
+    let status = run_checks(netlist, spec, o, devices, &mut limits, err);
     (status, limits)
 }
 
@@ -669,6 +881,7 @@ fn run_checks(
     netlist: &Path,
     spec: &Spec,
     o: &Options,
+    devices: &[String],
     limits: &mut Option<Vec<LimitViolation>>,
     err: &mut dyn Write,
 ) -> Status {
@@ -680,10 +893,17 @@ fn run_checks(
     if let Err(status) = refuse_steps(&path, err) {
         return status;
     }
-    let simulation = match import(&path, spec.stop, o, err) {
+    let mut simulation = match import(&path, spec.stop, o, err) {
         Ok(s) => s,
         Err(status) => return status,
     };
+    for e in &spec.expect {
+        if let Some(pin) = pin_current(e, devices) {
+            if let Err(p) = simulation.add_pin_current(&pin) {
+                return Status::Error(format!("{} {}", p.code, p.message));
+            }
+        }
+    }
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
@@ -720,8 +940,9 @@ fn run_checks(
     let links = links.clone();
     let result = simulation.shown(&result);
     let mut columns = Vec::with_capacity(spec.expect.len());
+    let mut units = Vec::with_capacity(spec.expect.len());
     for e in &spec.expect {
-        match column(&result, e) {
+        match column(&result, e, devices) {
             Some(c) => columns.push(c),
             None => {
                 return Status::Error(format!(
@@ -730,17 +951,36 @@ fn run_checks(
                 ))
             }
         }
+        let name = column_name(e, devices);
+        let unit = simulation.parts.as_ref().and_then(|v| v.signal_unit(&name));
+        let unit = unit.unwrap_or("1").to_owned();
+        if let Some(text) = unit_problem(e, &unit, &spec.name) {
+            return Status::Error(text);
+        }
+        units.push(unit);
     }
     if !links.is_empty() {
         return Status::Error(format!("E0800 {}", comm_cmd::failed(links.len())));
     }
+    // With `limit_violations` the count of violated limits replaces the default check.
+    let counted = spec.expect.iter().any(|e| e.kind == Kind::Violations);
     let status = spec
         .expect
         .iter()
         .zip(&columns)
-        .find_map(|(e, c)| check(&result, *c, e))
+        .zip(&units)
+        .find_map(|((e, c), unit)| match e.kind {
+            Kind::Violations => violations_failed(e, violated),
+            Kind::Signal => check(&result, *c, e).map(|f| Failed {
+                unit: unit.clone(),
+                ..f
+            }),
+            _ => check(&result, *c, e),
+        })
         .or_else(|| {
-            let first = violated.first().filter(|_| o.ratings != Ratings::Warn);
+            let first = violated
+                .first()
+                .filter(|_| o.ratings != Ratings::Warn && !counted);
             first.map(limit_failed)
         })
         .map_or(Status::Pass, Status::Fail);
@@ -800,6 +1040,66 @@ fn json_entry(name: &str, (status, limits): &Tested, ms: u128) -> String {
         entry.push_str(&format!(",\"limits\":{list}}}"));
     }
     entry
+}
+
+/// Devices, stimuli, sweep and tolerance of the project file `file` (LoHuWiKa#335). Problems:
+/// all of them on `err`, exit 1, no test runs. With sweep or tolerance one `notice:` line: the
+/// tests run once with nominal values.
+fn read_sidecar(
+    file: &Path,
+    netlist: &Path,
+    specs: &[Spec],
+    libraries: &[String],
+    err: &mut dyn Write,
+) -> Result<Sidecar, i32> {
+    let fail = |err: &mut dyn Write, problems: &[sidecar::Problem]| {
+        for p in problems {
+            let _ = writeln!(err, "{}", p.text());
+        }
+        EXIT_INPUT
+    };
+    let doc = sidecar::parse(file).map_err(|p| fail(err, &[p]))?;
+    let stimuli: Vec<TestStimulus> = specs.iter().flat_map(|s| s.stimulus.clone()).collect();
+    let needs = ["devices", "sweep", "tolerance"].iter().any(|k| doc.contains(k));
+    let mut problems = Vec::new();
+    let library = if needs || !stimuli.is_empty() {
+        sidecar::library(libraries, &mut problems)
+    } else {
+        None
+    };
+    let read = sidecar::read(
+        file,
+        &doc,
+        Some(netlist),
+        library.as_ref(),
+        !libraries.is_empty(),
+        &stimuli,
+    );
+    match read {
+        Ok(s) if problems.is_empty() => {
+            let mut parts = Vec::new();
+            if s.sweep_line.is_some() {
+                parts.push("[[sweep]]");
+            }
+            if s.tolerance_line.is_some() {
+                parts.push("[tolerance]");
+            }
+            if !parts.is_empty() {
+                let _ = writeln!(
+                    err,
+                    "notice: lohuwika test runs every test once with nominal values and does not use {} of {}",
+                    parts.join(" and "),
+                    file.display()
+                );
+            }
+            Ok(s)
+        }
+        Ok(_) => Err(fail(err, &problems)),
+        Err(more) => {
+            problems.extend(more);
+            Err(fail(err, &problems))
+        }
+    }
 }
 
 /// The `test` command.
@@ -876,12 +1176,25 @@ pub(crate) fn test_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
     if let Some(text) = files.clash() {
         return usage_error(err, &text);
     }
+    let sidecar = match read_sidecar(&file, &netlist, &specs, &o.libraries, err) {
+        Ok(s) => s,
+        Err(code) => return code,
+    };
+    let devices: Vec<String> = sidecar.devices.iter().map(|d| d.name.clone()).collect();
     comm_cmd::print(&comm, err);
     let (mut passed, mut failed, mut errors) = (0, 0, 0);
     let mut entries = Vec::with_capacity(chosen.len());
+    let shown = netlist.display().to_string();
     for spec in chosen {
         let started = Instant::now();
-        let tested = run_test(&netlist, spec, &o, err);
+        let tested = if sidecar.adds_lines() || !spec.stimulus.is_empty() {
+            let lines = sidecar.lines(&shown, Some(&spec.name));
+            lohuwika_spice::netlist::with_project_lines(lines, || {
+                run_test(&netlist, spec, &o, &devices, err)
+            })
+        } else {
+            run_test(&netlist, spec, &o, &devices, err)
+        };
         let ms = started.elapsed().as_millis();
         let status = &tested.0;
         match status {

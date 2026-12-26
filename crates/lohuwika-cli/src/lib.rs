@@ -55,6 +55,7 @@ mod robust_cmd;
 mod room;
 mod route_cmd;
 mod shoot_cmd;
+mod sidecar;
 mod steady_cmd;
 mod step_cmd;
 mod table_file;
@@ -544,6 +545,9 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             parts_cmd::library_test_command(rest, out, err)
         }
         [cmd, rest @ ..] if cmd == "test" => test_cmd::test_command(rest, out, err),
+        [cmd, rest @ ..] if cmd == "check-project" => {
+            sidecar::check::check_command(rest, out, err)
+        }
         [cmd, ..] => usage_error(err, &format!("unknown command '{cmd}'")),
     }
 }
@@ -572,6 +576,7 @@ fn version_json(rest: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
         "api": v.api,
         "protocol": v.protocol,
         "library_format": v.library_format,
+        "project_format": sidecar::PROJECT_FORMAT,
     });
     let _ = writeln!(out, "{json}");
     EXIT_OK
@@ -650,7 +655,7 @@ fn convert_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
 }
 
 /// The `run` command.
-fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut netlist = String::new();
     let mut output = String::new();
     let mut op_out = String::new();
@@ -957,6 +962,18 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     }
     if netlist.is_empty() {
         return usage_error(err, "run needs a netlist file");
+    }
+    // LoHuWiKa#335: the netlist of a project file with its devices, sweep and tolerance.
+    if sidecar::is_project(&netlist) {
+        let a = sidecar::RunArgs {
+            args,
+            project: &netlist,
+            libraries: &libraries,
+            mc: mc.is_some(),
+            seed: seed.is_some(),
+            wc,
+        };
+        return sidecar::run_project(&a, out, err);
     }
     let pattern = match steady.settings() {
         Ok(s) => s,
