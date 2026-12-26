@@ -147,7 +147,8 @@ with `code`, the exact `message` and `data.error` (stable name).
 | -32008 | `no_document` | `no open document`, `no saved schematic: <path> does not exist` |
 | -32009 | `check_failed` | `kicad-cli failed with exit code <n>: <stderr>`, `kicad-cli failed with signal <n>: <stderr>` (stdout if stderr is empty; without `: ...` if both are empty), `cannot start kicad-cli <path>: <reason>`, `cannot read DRC report: <reason>`, `cannot read ERC report: <reason>`, `KiCad did not write the board copy <path>`, `cannot copy <file> for the DRC: <reason>`, `cannot create a temporary folder: <reason>` |
 | -32010 | `check_timeout` | `DRC did not finish within 120 s`, `ERC did not finish within 120 s` |
-| -32603 | `internal_error` | `internal error: tool <tool> failed` (the tool panicked; the server goes on) |
+| -32030 | `layout_error` | the error line of `lohuwika layout` unchanged, `error E07xx: <text>` (codes and texts: [layout.md](layout.md#exit-codes-and-errors)); paths name the files in the project folder (LoHuWiKa#042) |
+| -32603 | `internal_error` | `internal error: tool <tool> failed` (the tool panicked; the server goes on); `internal error: answer is not a JSON object` |
 
 Argument check order: unknown names first (sorted), then each declared argument in
 order: missing, then wrong type. Permission is checked before the arguments, the
@@ -230,6 +231,68 @@ Answer (`run_drc`; field names of the report from KiCad 10 `resources/schemas/dr
   `board has no project file: DRC used KiCad's default rules`.
 - The report must have `coordinate_units` `mm` (if present) and the lists of the schema; else
   `cannot read DRC report: <reason>` (for example `violations is not a list`), and no findings.
+
+### Tools of LoHuWiKa#042: layout analysis
+
+The analysis of [`lohuwika layout`](layout.md) on the live board. Human uses the CLI, AI uses
+MCP; both read and write the same `lohuwika-layout.toml` and the same baselines.
+
+| Tool | Level | `lohuwika layout` tool | Arguments besides the common ones |
+|---|---|---|---|
+| `layout_loops` | read | `loops` | `sim` (string), `suggest` (boolean), `nets` (list of strings) |
+| `layout_decoupling` | read | `decoupling` | `assign` (string `CAP:IC,...`), `reference` (boolean) |
+| `layout_crossings` | read | `crossings` | - |
+| `layout_dc` | read | `dc` | `ipc_check` (boolean), `delta_t` (number, K; only with `ipc_check`, default 10) |
+| `layout_config_set` | edit | - | `kind`, `entry` (below) |
+
+Common arguments of the 4 read tools, all optional: `group` (string, `--group`), `detail`
+(`summary` or `full`; default **`summary`**, unlike the CLI), `save_baseline`, `compare`
+(booleans). Other values of `detail`: -32602 `detail must be one of summary, full`; `delta_t`
+without `ipc_check`: -32602 `delta_t needs ipc_check`. Not offered: `--config` (always the
+project's file), `--loss-out`, `--png`, `--strict`, `--save-config` (use `layout_config_set`).
+
+- **Board:** the first open board, with unsaved changes. `SaveCopyOfDocument` into a private
+  temporary folder as for `run_drc` (mode 0700, removed after the call). The board file is never
+  written.
+- **Config:** `lohuwika-layout.toml` in the project folder (`project.path` of the open board), or
+  `mspice-layout.toml` if only that exists. Paths in it (`part`) are relative to that folder.
+- **Baselines:** `<project folder>/.lohuwika-layout/baseline-<tool>[-<group>].json`, the files of
+  the CLI. `save_baseline` writes only there; it is the only file a read tool writes.
+- **`sim`:** a path relative to the project folder. Absolute paths, `..` and links out of the
+  folder: -32602 `sim must be a relative path inside the project folder`.
+- **Answer:** the `--json` output of `lohuwika layout <tool>` for the copy, byte for byte, as the
+  `text` item (numbers with 4 decimals, pretty printed); `structuredContent` is the same object
+  parsed. `board` is the file name of the board in KiCad.
+- **Errors:** order: arguments (-32602), KiCad (-32002, ...), `no open document` (-32008), then
+  the analysis. An error of `lohuwika layout` is -32030 with its line, for example
+  `error E0704: no baseline at '<project folder>/.lohuwika-layout/baseline-loops.json'; run with
+  --save-baseline first`.
+- **Trace:** every call is one record (tool name `layout_loops`, ...), as all tools.
+
+`layout_config_set`: add an entry to the config, or change the entry with the same identity.
+
+| `kind` | Table | Identity |
+|---|---|---|
+| `loop` | `[[loop]]` | `name` |
+| `decoupling` | `[[decoupling]]` | `ic` and `cap`, or `ic` and `caps` |
+| `crossings_class` | `[[crossings.class]]` | `name` |
+
+- `entry`: the keys of the table as in [layout.md](layout.md#config-file-lohuwika-layouttoml).
+  Values: string, number, boolean, list of strings or list of numbers. Written as `[[<table>]]`,
+  identity keys first, then the other keys sorted. A new entry goes at the end, after an empty
+  line; a changed entry replaces the lines of the old one (header to its last value). Comments
+  and other entries stay. A new file is created when there is none.
+- Checks, in order: `kind` (-32602 `kind must be one of loop, decoupling, crossings_class`), keys
+  (`entry key '<k>' is not a plain TOML key`: only `A-Z a-z 0-9 _ -`), values (`entry value '<k>'
+  must be a string, a number, a boolean or a list of strings or numbers`), identity (`<kind> entry
+  needs '<key>'`), KiCad, open board, the old config (its `lohuwika layout` error, -32030), then the
+  new config is read as `lohuwika layout` reads it and its names are checked against the live
+  board (for example -32030 `error E0703: unknown pad 'X9.1'`). Any failure: the file is
+  unchanged.
+- The file is written next to itself and renamed over the old one: it is the old or the new file,
+  never half. The board is never written.
+- Answer: `{"action": "added"|"changed", "kind", "name", "config": "lohuwika-layout.toml",
+  "config_sha256", "text": "<the TOML of the entry>"}`.
 
 Tools that need a component answer with its problem (-32002, -32003); the other tools
 stay usable. Answers are never cut; tools with large answers follow

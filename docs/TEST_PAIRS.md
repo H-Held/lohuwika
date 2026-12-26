@@ -396,6 +396,8 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | MCP tool `get_status` | `mcp/kicad_fake::c3_c5_get_status_with_all_peers_fine` | `mcp/kicad_fake::c4_unsupported_kicad_version` |
 | MCP tool `kicad_get_version` | `mcp/kicad_fake::c3_get_version_from_fake_kicad` | `mcp/kicad_fake::c18_kicad_closes_during_a_call` `mcp/kicad_fake::c18_no_answer_hits_the_time_limit` |
 | MCP tool `lohuwika_version` | `mcp/mcp_stdio::c14_compatible_lohuwika_has_no_problems` `mcp/mcp_stdio::c19_lohuwika_found_in_path` | `mcp/mcp_stdio::c15_incompatible_lohuwika` `mcp/mcp_stdio::c19_wrong_lohuwika_bin_is_named` |
+| MCP tools `layout_loops`, `layout_decoupling`, `layout_crossings`, `layout_dc` | `mcp/layout_tools::c1_loops_answer_is_the_cli_json` `mcp/layout_tools::c1_other_tools_answer_as_the_cli` | `mcp/layout_tools::c10_compare_without_baseline` `mcp/layout_tools::c6_no_board_open` |
+| MCP tool `layout_config_set` | `mcp/layout_tools::c3_config_set_adds_and_changes_a_loop` | `mcp/layout_tools::c4_config_set_needs_level_edit` `mcp/layout_tools::c4_config_set_refuses_bad_entries_and_changes_nothing` |
 | MCP tool arguments | `mcp/kicad_fake::c16_c17_arguments_of_a_tool` | `mcp/tools::invalid_arguments_name_the_argument` |
 | KiCad IPC envelope | `mcp/kicad_fake::request_bytes_match_protoc` | `mcp/proto::truncated_and_invalid_data_is_refused` |
 | KiCad IPC transport (NNG REQ) | `mcp/nng::request_frame_and_reply` | `mcp/nng::wrong_peer_is_refused` |
