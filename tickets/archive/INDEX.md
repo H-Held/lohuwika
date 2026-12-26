@@ -290,4 +290,5 @@
 | 021 | lohuwika-mcp core: MCP server, KiCad connection, security, version check | done | 2026-12-26 | dev | [SUMMARY](021-kicad-mcp-core/SUMMARY.md) |
 | 081 | Exact time steps for linear subcircuits (matrix exponential), measure first | done | 2026-12-26 | dev | [SUMMARY](081-exact-linear-steps/SUMMARY.md) |
 | 049 | PEEC: high-frequency current distribution on the board (R + jωL) | done | 2026-12-26 | dev | [SUMMARY](049-peec-hf-current/SUMMARY.md) |
+| 335 | Project sidecar: devices on connector pins, `stimulus`, sweep and Monte Carlo, check without a run (rest of INT-09) | done | 2026-12-26 | dev | [SUMMARY](335-sidecar-devices-stimulus-sweep/SUMMARY.md) |
 | 192 | Formulas in the compiled code | done | 2026-12-26 | dev | [SUMMARY](192-formulas-in-compiled-code/SUMMARY.md) |
