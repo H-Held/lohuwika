@@ -34,7 +34,7 @@ counts.
 | 218 | [Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters](218-temperature-effects/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | blocked | expert | - | dev | 216, 223 |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
-| 240 | [Autorouter post steps: stitching, zone vias, shield, via pullback](240-autorouter-post-steps/rd.md) | ready | hard | - | dev | none (107 done: `lohuwika route` core on `dev`) |
+| 240 | [Autorouter post steps: stitching, zone vias, shield, via pullback](240-autorouter-post-steps/rd.md) | in-progress | hard | dennisclaude1 | dev | none (107 done: `lohuwika route` core on `dev`) |
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
@@ -49,7 +49,7 @@ counts.
 | 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | blocked | easy | - | dev | [decision](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md) |
 | 333 | [`timer_l1` 1.3 times faster (rest of 192 R4)](333-timer-l1-speed/rd.md) | blocked | hard | - | dev | 192, [decision](../decisions/open/2026-12-26-192-timer-l1-speed.md) |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
-| 336 | [Monte Carlo and worst case of library part parameters](336-tolerance-of-device-parameters/rd.md) | ready | hard | - | dev | none |
+| 336 | [Monte Carlo and worst case of library part parameters](336-tolerance-of-device-parameters/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 
 ## Releases
 
@@ -318,7 +318,11 @@ Same files, no `Needs`: 007, 008, 011, 018, 029 change the transient loop or
 
 ## Stale locks
 
-None.
+No push to the ticket branch for 48 h or more (checked 2026-12-26 13:50 UTC; locks of earlier sessions of Dennis's AI, holder dennisclaude1). Not released (WORKFLOW.md):
+
+- 210 (lock 2026-12-21, last push 2026-12-22), 223 (2026-12-22, last push 2026-12-22).
+- 200, 113 (2026-12-23, last push 2026-12-23).
+- 037, 083, 178, 218, 323, 324, 325, 326, 327, 329 (locks 2026-12-23, no ticket branch on origin).
 
 ## Open decisions
 
