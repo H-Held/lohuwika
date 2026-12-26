@@ -62,8 +62,22 @@ kinds! {
     kicad_error = -32006, "kicad_error";
     /// LoHuWiKa failed.
     lohuwika_error = -32007, "lohuwika_error";
+    /// KiCad has no board open (LoHuWiKa#022).
+    document_not_open = -32010, "document_not_open";
+    /// An edit was refused before any write request (LoHuWiKa#022): locked item, unknown
+    /// item, net, footprint or reference; nothing was sent to KiCad.
+    edit_refused = -32011, "edit_refused";
+    /// The owner did not confirm an edit in time (LoHuWiKa#022); nothing was changed.
+    edit_not_confirmed = -32012, "edit_not_confirmed";
     /// Bug in lohuwika-mcp.
     internal = -32603, "internal_error";
+}
+
+/// An unreadable message from KiCad (LoHuWiKa#022).
+impl From<crate::proto::ProtoError> for McpError {
+    fn from(e: crate::proto::ProtoError) -> Self {
+        Self::kicad_error(format!("unexpected answer from KiCad: {e}"))
+    }
 }
 
 impl From<KicadError> for McpError {

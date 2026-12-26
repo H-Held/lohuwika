@@ -1,0 +1,45 @@
+# 022 - Progress
+
+Updated: 2026-12-26 UTC
+
+## State
+
+- Code in `crates/lohuwika-mcp`: own modules `board.rs` (open board, items, nets, commit),
+  `msg.rs` (owned protobuf message for round-trip edits), `footprint.rs` (fp-lib-table,
+  `.kicad_mod` to `FootprintInstance`, move/rotate/flip of a footprint with its children),
+  `confirm.rs` (R4), `pcb_edit.rs` (6 tools). Shared files touched minimally: `lib.rs`
+  (mods), `cli.rs` (`--confirm`, `confirm`, `pending`, tool registration), `error.rs`
+  (3 codes), `proto.rs` (int64, double, packed helpers), `tools.rs` (`Kind::Points`).
+- Unit tests pass (`cargo test -p lohuwika-mcp --lib`: 48 passed).
+
+## Next step
+
+Fake KiCad board server for integration tests, protoc fixtures of board items, eval checks
+C1 to C17, docs/api/mcp.md.
+
+## Decisions and assumptions
+
+- 2026-12-26: KiCad 10.0.8 has no IPC request that loads a library footprint;
+  `FOOTPRINT::Deserialize` takes every child at board coordinates from the message. So
+  `pcb_place_footprint` reads the `.kicad_mod` itself (project and global `fp-lib-table`)
+  and sends the whole footprint. `pcb_move_item` moves the children too (KiCad would keep
+  their old coordinates). Read from the KiCad 10.0.8 source of the fork (behaviour only).
+- 2026-12-26: Error codes -32010 `document_not_open` (`no open document`, same text as
+  024), -32011 `edit_refused`, -32012 `edit_not_confirmed`.
+- 2026-12-26: `UnpackNet` in KiCad creates an unknown net, so the net is checked first
+  with `GetNets` (`net 'X' not found`).
+
+## Tests
+
+| Command | Result (summary line) |
+|---|---|
+| `cargo test -p lohuwika-mcp --lib` | 48 passed |
+
+## Test changes
+
+None yet. Planned: `c1_initialize_and_tools_list` lists exactly the 3 tools of 021; new
+tools of R1 change that list (TC-022-1).
+
+## Open problems
+
+- No real KiCad here: real checks go to LoHuWiKa#334.

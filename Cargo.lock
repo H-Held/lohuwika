@@ -170,6 +170,7 @@ dependencies = [
  "ctrlc",
  "getrandom",
  "lohuwika-core",
+ "lohuwika-layout",
  "lohuwika-trace",
  "nix",
  "serde_json",
