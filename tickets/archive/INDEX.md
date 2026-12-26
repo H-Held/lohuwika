@@ -292,3 +292,4 @@
 | 049 | PEEC: high-frequency current distribution on the board (R + jωL) | done | 2026-12-26 | dev | [SUMMARY](049-peec-hf-current/SUMMARY.md) |
 | 335 | Project sidecar: devices on connector pins, `stimulus`, sweep and Monte Carlo, check without a run (rest of INT-09) | done | 2026-12-26 | dev | [SUMMARY](335-sidecar-devices-stimulus-sweep/SUMMARY.md) |
 | 242 | Read-only KiCad project import: schematic to netlist | done | 2026-12-26 | dev | [SUMMARY](242-kicad-project-import/SUMMARY.md) |
+| 024 | MCP tools: run KiCad DRC and ERC | done | 2026-12-26 | dev | [SUMMARY](024-mcp-checks/SUMMARY.md) |

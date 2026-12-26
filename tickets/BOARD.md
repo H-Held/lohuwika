@@ -7,7 +7,6 @@ counts.
 |---|---|---|---|---|---|---|
 | 022 | [MCP tools: edit the PCB](022-mcp-pcb-edit/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done) |
 | 023 | [MCP tools: images of schematic sheets and PCB areas](023-mcp-render/rd.md) | ready | hard | - | dev | 021 (done) |
-| 024 | [MCP tools: run KiCad DRC and ERC](024-mcp-checks/rd.md) | in-progress | medium | dennisclaude1 | dev | 021 (done) |
 | 025 | [MCP tools: run LoHuWiKa simulation and simulation tests](025-mcp-simulation/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done), 242 (done) |
 | 026 | [Live event stream for humans and AI, activity log (polling)](026-event-listener-log/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done) |
 | 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022, 026, 241 |
