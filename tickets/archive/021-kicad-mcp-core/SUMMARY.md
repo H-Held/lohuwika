@@ -35,7 +35,8 @@
 
 | Command | Result |
 |---|---|
-| FULL_RUN_LINE |
+| `cargo test --workspace --release --locked --no-fail-fast` at `04147898` (dev merged) | 3647 passed, 4 failed, 21 ignored. The 4 failures are the known `lohuwika-layout --test field` browser tests (no headless Chromium here, accepted by Dennis) |
+| `cargo test -p lohuwika-mcp` (release, in that run) | lib 32, `kicad_fake` 14, `mcp_http` 8, `mcp_stdio` 24, doc 5 passed; 1 ignored (`real_kicad`) |
 | `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` | pass |
 | `cargo clippy -p lohuwika-mcp --all-targets --target x86_64-pc-windows-gnu -- -D warnings` | pass (compile only) |
 | `cargo deny --locked check` | advisories, bans, licenses, sources ok |
