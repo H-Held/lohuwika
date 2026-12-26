@@ -394,3 +394,4 @@ Entries stay after archiving.
 - TC-319-1: a test input has the unit of its probe; TC-319-3: number of codes 79
 - TC-316-1: the test of a coupled inductor expects the warning about its table
 - TC-216-1: number of codes 80; TC-216-2: charge fixtures next to their test
+- TC-049-1, TC-049-2: the layout tool list gets `hf`
