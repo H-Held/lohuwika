@@ -506,6 +506,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Tests of `lohuwika-mcp` that start a script they wrote (`kicad_cli` `timeout_kills_the_whole_group` and others)
+  failed at random with `Text file busy (os error 26)`. A `cp` child writes the scripts now (LoHuWiKa#340,
+  TC-340-1). The server starts no file it wrote. (Z)
 - Test `lohuwika-mcp` `mcp_http::c2_other_addresses_are_refused_before_any_socket` failed at random with
   `AddrInUse`: it bound a free port twice. It holds the first listener now (LoHuWiKa#338, TC-338-1). The server
   binds once and has no such race. (Z)
