@@ -7,6 +7,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout hf <board> --freq <list>`: current distribution in the copper per frequency by PEEC, with the
+  resistance of `dc` and partial self and mutual inductances of all segments, also across layers. Complex current per
+  segment, |J| and phase per cell, current and voltage per port. `--freq` takes `1e3,1e6` or
+  `log:<from>:<to>:<per_decade>`; 0 Hz is the `dc` result. Config `[hf] peec_grid_mm` (default 0.5). Stops before the
+  dense matrices exceed 4 GB (E0950), warns above condition number 1e12. New errors E0950, E0951, E0952. New in the
+  crate: module `lohuwika_layout::peec`, `Options::freq`, `Config::hf`
+  ([docs/api/layout.md](docs/api/layout.md#tool-hf-high-frequency-current-peec-lohuwika049), LoHuWiKa#049). (Y)
 - Charge models in library parts: element `type = "charge"` with `q`, a charge in C as an expression of `V()` and
   parameters; its current is `dq/dt`, integrated as charge, so a nonlinear `q` moves exactly `q(end) - q(start)`.
   `ddt(x)` in `expr` of `B` elements and outputs. New errors `E0500 ddt() is only allowed in part expressions` (netlist,

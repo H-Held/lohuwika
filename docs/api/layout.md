@@ -15,11 +15,12 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]] [--suggest] [--reference]
               [--nets <n1,n2,...>] [--sim <result.csv>] [--dc]
               [--assign <CAP:IC,...> [--save-config]] [--victims <n1,n2,...>]
+              [--freq <list>]
 ```
 
 | Option | Meaning |
 |---|---|
-| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033), `decoupling` (034), `stray` (110) |
+| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033), `decoupling` (034), `stray` (110), `hf` (049) |
 | `--config <file>` | config file. Default: `lohuwika-layout.toml` next to the board, if it exists |
 | `--group <name>` | only the entries of this config group |
 | `--json` | one JSON object (below) instead of text |
@@ -42,6 +43,7 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--reference` | `decoupling` only: compare the capacitors with the reference layout in the library part of the IC ([below](#hot-loops-and-reference-layout-lohuwika101)) |
 | `--save-config` | with `--assign`: add these entries to the config file, or to a new `lohuwika-layout.toml` next to the board. A call that fails changes no file |
 | `--victims <n1,n2,...>` | `stray` only: the nets to look at, instead of those of the config |
+| `--freq <list>` | `hf` only, needed: frequencies in Hz, a list `1e3,1e6` or `log:<from>:<to>:<per_decade>` ([below](#tool-hf-high-frequency-current-peec-lohuwika049)) |
 
 With `--trace <dir>` (LoHuWiKa#045) the call is recorded as tool `layout <tool>`
 with `detail` `full` or `summary`.
@@ -51,7 +53,7 @@ with `detail` `full` or `summary`.
 | Exit | When |
 |---|---|
 | 0 | run ok. Findings are not errors |
-| 1 | input or config error (E0700 to E0703, E0705 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1380, E1381), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
+| 1 | input or config error (E0700 to E0703, E0705 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1380, E1381), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942), `hf` errors (E0950 to E0952) |
 | 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), or invalid command line |
 | 3 | findings with `--strict` |
 
@@ -65,7 +67,7 @@ Errors go to standard error, one line, exact text:
 | E0703 | `error E0703: unknown <kind> '<name>'`, kind `pad`, `net`, `ref`, `group`, `entry` |
 | E0704 | `error E0704: no baseline at '<path>'; run with --save-baseline first` |
 | E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name); `error E0705: cannot write config '<path>': <reason>` (`--save-config`) |
-| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --victims is an option of the tool stray, not '<tool>'`, `error E0706: --suggest does not work with --compare or --save-baseline` |
+| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, hf)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --victims is an option of the tool stray, not '<tool>'`, `error E0706: --suggest does not work with --compare or --save-baseline` |
 | E0707 | `error E0707: baseline '<path>' is not valid JSON: <reason>` |
 | E0708 | `error E0708: cannot write baseline '<path>': <reason>` |
 | E0709 | `error E0709: baseline '<path>' belongs to board '<a>', not '<b>'; delete the file if the board was renamed` (`--save-baseline`, `--compare`) |
@@ -87,6 +89,9 @@ Errors go to standard error, one line, exact text:
 | E0940 | `error E0940: reference net '<net>' not found` |
 | E0941 | `error E0941: reference net '<net>' carries no current (no path to a sink)` |
 | E0942 | `error E0942: cannot write '<path>': <reason>` (`field`: `--view`, `--png-dir`) |
+| E0950 | `error E0950: PEEC matrix needs <n> GB (limit 4 GB); raise peec_grid_mm to at least <x> mm` (`hf`, before the matrices are made) |
+| E0951 | `error E0951: frequency must be >= 0 Hz` (`hf --freq`) |
+| E0952 | `error E0952: cannot read --freq '<text>'; use a list of frequencies in Hz or log:<from>:<to>:<per_decade>`, `error E0952: --freq gives <n> frequencies (limit 1000)` |
 | E0960 | `error E0960: --delta-t must be in (0, 100] K`, exit 2 |
 | E1320 | `error E1320: pad '<REF.PAD>' not found on the board`: a pin of `power_pins` |
 | E1321 | `error E1321: cannot use part file '<part>' of <ref>: <code>: <problem>`: the first error of the part file of an `[[ic]]` (`decoupling`) |
@@ -148,6 +153,13 @@ Any other key: E0702 with file and line. Wrong type, missing or duplicate
 The name of a group is part of the file name of its [baseline](#baseline---save-baseline---compare). So
 `..`, `/`, `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|` and control characters in it are E0705, and so are two groups
 whose names differ only in case. The rule is the same on every system (LoHuWiKa#306).
+
+Tool `hf` (LoHuWiKa#049) uses the `[dc]` items below and:
+
+```toml
+[hf]
+peec_grid_mm = 0.5          # segment size of the PEEC model; default 0.5
+```
 
 Tool `dc` (LoHuWiKa#036):
 
@@ -479,6 +491,52 @@ lohuwika layout dc board.kicad_pcb --ipc-check --delta-t 20 --strict
 Limits: IPC-2221 is conservative. It describes one straight track without planes or neighbours.
 Zones are not checked. Where a zone lies on a track, only the current within the track width
 counts. IPC-2152 is not used.
+
+## Tool `hf`: high-frequency current (PEEC, LoHuWiKa#049)
+
+`lohuwika layout hf <board> --config <file> --freq <list>`: the current in the copper per frequency,
+with resistance and inductance (`(R + jωL)·I = V`). At high frequency the return current runs under
+the signal track, at low frequency it takes the path of least resistance.
+
+Model:
+
+- Copper, ports (`[[dc_source]]`, `[[dc_sink]]`), parts (`[[dc_element]]`), plating and temperature
+  as in `dc`, on a grid of `peec_grid_mm` instead of `grid_mm`.
+- Every conductance of `dc` between two cells is a segment: a bar `h × h × t` from one cell centre
+  to the next, along x or y, with the resistance of `dc`. Via barrels are segments along z.
+- Partial self and mutual inductances of all parallel segments, also across layers: mean of `1/r`
+  over both bars, closed form of Hoer and Love for the squares, Gauss sums over the thickness,
+  multipole series beyond 10 sizes. Via barrels: filament formula of Grover, the drill radius as
+  the distance of a barrel to itself. Segments at right angles do not couple. Layers lie at equal
+  steps over the board thickness, as in `dc`.
+- Parts are resistors. No capacitance (later). Copper without a sink carries no current, also no
+  eddy current.
+- Solver per frequency: dense complex `L D Lᵀ` of `R + jωL` and LU of the node matrix, one thread.
+  Same input, same bytes.
+- Frequency 0 is the `dc` solution on the PEEC grid; no inductance matrix is made.
+- Size guard (R5): before the grid, from the copper area (two segments per cell), and again with the
+  real counts. Memory = inductance matrix (packed, 8 bytes) + the larger of its Cholesky factor
+  (8 bytes) or impedance matrix (packed, 16 bytes) with the node matrix (full, 16 bytes). Over 4 GB
+  (10⁹ bytes each): E0950. The hint scales the grid with the fourth root and rounds up to 0.01 mm.
+- Condition number (1-norm, Hager-Higham estimate) of the inductance matrix over 10¹²: warning
+  `PEEC matrix ill-conditioned (cond <c>); results may be inaccurate`. A matrix that is not
+  positive definite in floating point (for example two identical layers) gives `cond inf`.
+- About 1000 segments take under 1 s per frequency; the time grows with the third power.
+
+Results (units mA, mV, A/mm², degrees, mm):
+
+| Key | Content |
+|---|---|
+| `grid` | `peec_grid_mm`, `nx`, `ny`, `layers`, `segments`, `unknowns` (node voltages), `matrix_gb`, `inductance_condition` (`null` without a frequency above 0, or when infinite) |
+| `frequencies` | one object per frequency, in the order of `--freq` |
+| `frequencies[].freq_hz` | the frequency |
+| `frequencies[].ports` | `name`, `kind` (`source`, `sink`), `current_ma`, `current_re_ma`, `current_im_ma`, `current_phase_deg`, `voltage_mv`, `voltage_re_mv`, `voltage_im_mv`; config order. Current as in `dc`: source into the copper, sink out of it |
+| `frequencies[].segments` | `layer`, `dir` (`x`, `y`, `z`), `x_mm`, `y_mm` (centre of the segment), `current_ma`, `current_re_ma`, `current_im_ma` (in +x, +y, or from `layer` to `to_layer`); z also `to_layer`, `via` (index in the board's via list) |
+| `frequencies[].cells` | every solved copper cell: `layer`, `x_mm`, `y_mm`, `j_a_mm2` (`sqrt(|Jx|² + |Jy|²)`, 0 in pads, via lands, areas), `phase_deg` (phase of the larger of `Jx`, `Jy`) |
+| `frequencies[].max_current_density_a_mm2`, `max_current_density_at` | as in `dc` |
+
+The impedance between two ports follows from the voltages: a source of 1 A gives `Z` in mΩ as its
+`voltage_re_mv` and `voltage_im_mv`. `--compare`: all values `changed`.
 
 ## Tool `field`: current flow on the board (LoHuWiKa#046)
 

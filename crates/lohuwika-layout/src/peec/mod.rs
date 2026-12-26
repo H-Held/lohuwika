@@ -558,10 +558,10 @@ fn solve_at(net: &Network, l: &[f64], f: f64) -> Result<Solved, LayoutError> {
     let nb = net.segments.len();
     let nn = net.count;
     let mut z = Vec::with_capacity(l.len());
-    for i in 0..nb {
+    for (i, seg) in net.segments.iter().enumerate() {
         let ri = i * (i + 1) / 2;
         for j in 0..=i {
-            let re = if i == j { net.segments[i].ohm } else { 0.0 };
+            let re = if i == j { seg.ohm } else { 0.0 };
             z.push(C::new(re, w * l[ri + j]));
         }
     }

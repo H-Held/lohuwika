@@ -409,6 +409,44 @@ fn kelvin_through_the_cli() {
     assert_eq!((code, err.as_str()), (1, text));
 }
 
+/// LoHuWiKa#049: `hf` with `--freq`.
+#[test]
+fn hf_through_the_cli() {
+    let dir = Dir::new("hf");
+    let config = dir.0.join("c.toml");
+    fs::write(
+        &config,
+        "[[dc_source]]\nname = \"in\"\npad = \"J1.1\"\ncurrent = 1.0\n\n\
+         [[dc_sink]]\nname = \"out\"\npad = \"J2.1\"\n",
+    )
+    .expect("config");
+    let config = config.to_string_lossy();
+    let board = fixture("return_paths.kicad_pcb");
+    let args = [
+        "layout", "hf", &board, "--config", &config, "--json", "--freq", "0,1e5",
+    ];
+    let (code, out, err) = cli(&args);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let v: Value = serde_json::from_str(&out).expect("JSON");
+    let f = v["results"]["frequencies"].as_array().expect("frequencies");
+    assert_eq!((f.len(), &f[1]["freq_hz"]), (2, &Value::from(100000.0)));
+    // Errors: a negative frequency, --freq missing or with another tool.
+    let (code, out, err) = cli(&["layout", "hf", &board, "--config", &config, "--freq", "-5"]);
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert_eq!(err, "error E0951: frequency must be >= 0 Hz\n");
+    let (code, _, err) = cli(&["layout", "hf", &board, "--config", &config]);
+    assert_eq!(
+        (code, err.as_str()),
+        (2, "error E0706: hf needs --freq <list>\n")
+    );
+    let (code, _, err) = cli(&["layout", "dc", &board, "--config", &config, "--freq", "1"]);
+    let text = "error E0706: --freq is an option of the tool hf, not 'dc'\n";
+    assert_eq!((code, err.as_str()), (2, text));
+    let (code, _, err) = cli(&["layout", "hf", &board, "--freq"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("option --freq needs a value"), "{err}");
+}
+
 /// LoHuWiKa#086: `kelvin --dc`.
 #[test]
 fn kelvin_dc_through_the_cli() {

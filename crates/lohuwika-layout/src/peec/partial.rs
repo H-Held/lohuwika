@@ -211,8 +211,11 @@ mod tests {
                     d += a * b * corner(x + i * e, y + j * e, z);
                 }
             }
-            let want = 1.0 / (x * x + y * y + z * z as f64).sqrt();
-            assert!((d / e.powi(4) / want - 1.0).abs() < 1e-3, "{x} {y} {z}");
+            let want = 1.0 / (x * x + y * y + z * z).sqrt();
+            assert!(
+                (d / lohuwika_math::powi(e, 4) / want - 1.0).abs() < 1e-3,
+                "{x} {y} {z}"
+            );
         }
     }
 
@@ -285,7 +288,7 @@ mod tests {
     #[test]
     fn gauss_rule_integrates_polynomials() {
         let g = gauss(16);
-        let sum: f64 = g.iter().map(|(x, w)| w * x.powi(31)).sum();
+        let sum: f64 = g.iter().map(|(x, w)| w * lohuwika_math::powi(*x, 31)).sum();
         assert!((sum - 1.0 / 32.0).abs() < 1e-14, "{sum}");
         let total: f64 = g.iter().map(|(_, w)| w).sum();
         assert!((total - 1.0).abs() < 1e-14);

@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::{fixture, Dir};
 use lohuwika_layout::{board, config, dc, run, LayoutError, Options};
+use lohuwika_math::{exp, ln, powi};
 use serde_json::Value;
 
 /// Limit `name` of `tests/data/hf_limits.txt`.
@@ -181,7 +182,7 @@ fn c1_bar_self_inductance_equals_ruehli() {
     let l = vi / (2.0 * PI * 1e6);
     // The copper between the centres of the port columns: 19.5 mm × 1 mm × 35 µm.
     let (len, w, t): (f64, f64, f64) = (19.5e-3, 1e-3, 35e-6);
-    let ruehli = 2e-7 * len * ((2.0 * len / (w + t)).ln() + 0.5 + 0.2235 * (w + t) / len);
+    let ruehli = 2e-7 * len * (ln(2.0 * len / (w + t)) + 0.5 + 0.2235 * (w + t) / len);
     assert!(
         within(l, ruehli, limit("inductance_relative")),
         "{l} {ruehli}"
@@ -209,10 +210,10 @@ fn c2_mutual_inductance_of_two_bars_equals_grover() {
     // d apart: ln g = ln d - (w/d)²/12 - (w/d)⁴/60 - (w/d)⁶/168.
     let (l, d, w): (f64, f64, f64) = (19.5e-3, 3e-3, 1e-3);
     let q: f64 = w / d;
-    let g = d * (-(q.powi(2) / 12.0 + q.powi(4) / 60.0 + q.powi(6) / 168.0)).exp();
+    let g = d * exp(-(powi(q, 2) / 12.0 + powi(q, 4) / 60.0 + powi(q, 6) / 168.0));
     let grover = 2e-7
         * l
-        * ((l / g + (1.0 + l * l / (g * g)).sqrt()).ln() - (1.0 + g * g / (l * l)).sqrt() + g / l);
+        * (ln(l / g + (1.0 + l * l / (g * g)).sqrt()) - (1.0 + g * g / (l * l)).sqrt() + g / l);
     assert!(
         within(m, grover, limit("inductance_relative")),
         "{m} {grover}"
@@ -221,7 +222,7 @@ fn c2_mutual_inductance_of_two_bars_equals_grover() {
     let d: f64 = 2e-3;
     let near = 2e-7
         * l
-        * ((l / d + (1.0 + l * l / (d * d)).sqrt()).ln() - (1.0 + d * d / (l * l)).sqrt() + d / l);
+        * (ln(l / d + (1.0 + l * l / (d * d)).sqrt()) - (1.0 + d * d / (l * l)).sqrt() + d / l);
     assert!(!within(m, near, limit("inductance_relative")));
 }
 
@@ -304,7 +305,8 @@ fn c5_c12_high_frequency_returns_under_the_trace() {
 #[test]
 fn c7_too_fine_grid_stops_before_the_matrix() {
     let start = std::time::Instant::now();
-    let e = try_hf("peec_large.kicad_pcb", "[hf]\npeec_grid_mm = 0.01\n", "1e6").unwrap_err();
+    let e =
+        try_hf("peec_large.kicad_pcb", "[hf]\npeec_grid_mm = 0.01\n", "1e6").expect_err("error");
     // 1e8 cells of 0.01 mm: 2e8 segments, matrices of 6.4e17 bytes; the grid of 1.13 mm fits.
     assert_eq!(
         e.to_string(),
@@ -313,7 +315,7 @@ fn c7_too_fine_grid_stops_before_the_matrix() {
     assert_eq!(e.exit, 1);
     assert!(start.elapsed().as_secs() < 5);
     // The default grid needs about 100 GB too (rd.md); the hint of the message fits.
-    let e = try_hf("peec_large.kicad_pcb", "", "1e6").unwrap_err();
+    let e = try_hf("peec_large.kicad_pcb", "", "1e6").expect_err("error");
     assert!(
         e.to_string()
             .starts_with("error E0950: PEEC matrix needs 102.4"),
@@ -325,7 +327,7 @@ fn c7_too_fine_grid_stops_before_the_matrix() {
         "{e}"
     );
     // At frequency 0 no matrix is needed: the DC path runs, here without a source.
-    let e = try_hf("peec_large.kicad_pcb", "", "0").unwrap_err();
+    let e = try_hf("peec_large.kicad_pcb", "", "0").expect_err("error");
     assert_eq!(e.code, "E0903");
 }
 
@@ -356,7 +358,7 @@ fn c8_overlapping_segments_give_the_warning() {
 #[test]
 fn c10_negative_frequency_is_e0951() {
     for freq in ["-5", "1e6,-5", "log:-1:10:2"] {
-        let e = try_hf("return_paths.kicad_pcb", RETURN, freq).unwrap_err();
+        let e = try_hf("return_paths.kicad_pcb", RETURN, freq).expect_err("error");
         assert_eq!(
             e.to_string(),
             "error E0951: frequency must be >= 0 Hz",
@@ -414,11 +416,11 @@ fn unreadable_frequency_lists_are_e0952() {
         "log:0:1e3:2",
         "inf",
     ] {
-        let e = try_hf("bar.kicad_pcb", BAR, freq).unwrap_err();
+        let e = try_hf("bar.kicad_pcb", BAR, freq).expect_err("error");
         assert_eq!(e.to_string(), text(freq), "{freq}");
         assert_eq!(e.exit, 1);
     }
-    let e = try_hf("bar.kicad_pcb", BAR, "log:1:1e12:100").unwrap_err();
+    let e = try_hf("bar.kicad_pcb", BAR, "log:1:1e12:100").expect_err("error");
     assert_eq!(
         e.to_string(),
         "error E0952: --freq gives 1201 frequencies (limit 1000)"
@@ -429,13 +431,13 @@ fn unreadable_frequency_lists_are_e0952() {
 fn freq_belongs_to_hf_and_hf_needs_it() {
     let mut o = Options::new("dc", fixture("bar.kicad_pcb"));
     o.freq = Some("1e6".to_owned());
-    let e = run(&o).unwrap_err();
+    let e = run(&o).expect_err("error");
     assert_eq!(
         e.to_string(),
         "error E0706: --freq is an option of the tool hf, not 'dc'"
     );
     assert_eq!(e.exit, 2);
-    let e = run(&Options::new("hf", fixture("bar.kicad_pcb"))).unwrap_err();
+    let e = run(&Options::new("hf", fixture("bar.kicad_pcb"))).expect_err("error");
     assert_eq!(e.to_string(), "error E0706: hf needs --freq <list>");
     assert_eq!(e.exit, 2);
 }
@@ -463,7 +465,7 @@ fn hf_config_section() {
             "lohuwika-layout.toml:2",
         ),
     ] {
-        let e = try_hf("bar.kicad_pcb", text, "1e6").unwrap_err();
+        let e = try_hf("bar.kicad_pcb", text, "1e6").expect_err("error");
         assert_eq!(e.code, code);
         assert!(
             e.message.starts_with(start) && e.message.ends_with(end),
