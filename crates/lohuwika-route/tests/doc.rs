@@ -51,7 +51,7 @@ fn missing(doc: &str, codes: &[String]) -> Vec<String> {
 fn doc_covers_every_code() {
     let c = codes();
     for want in [
-        "E1360", "E1361", "E1362", "E1363", "E1364", "E1366", "E1367", "E1368", "E1369",
+        "E1360", "E1361", "E1362", "E1363", "E1364", "E1365", "E1366", "E1367", "E1368", "E1369",
     ] {
         assert!(
             c.contains(&want.to_owned()),

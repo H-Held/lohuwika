@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#107 R6 acceptance with KiCad: `kicad-cli pcb drc` (KiCad 10) on the routed
-//! reference boards gives 0 errors and 0 unconnected items.
+//! reference boards gives 0 errors and 0 unconnected items. LoHuWiKa#240: the same for the
+//! post steps (C6, C8, C11, C13), zones refilled.
 //!
 //! Needs `kicad-cli` (or env `KICAD_CLI`), which the CI images do not have: the tests are
 //! ignored by default and run with `cargo test -p lohuwika-route --release --test kicad_drc --
@@ -10,6 +11,7 @@
 mod common;
 
 use common::{kicad_drc, route, Dir, PLANES};
+use lohuwika_route::post::PostSteps;
 use lohuwika_route::Options;
 
 fn routed(name: &str, planes: bool, tag: &str) -> (Dir, std::path::PathBuf) {
@@ -20,6 +22,20 @@ fn routed(name: &str, planes: bool, tag: &str) -> (Dir, std::path::PathBuf) {
     }
     let r = route(&Options::new(&board)).expect("route");
     assert_eq!(r.exit, 0, "{:?}", r.unrouted);
+    (d, r.out)
+}
+
+fn post(name: &str, steps: PostSteps, tag: &str) -> (Dir, std::path::PathBuf) {
+    let d = Dir::new(&format!("kicad-{tag}"));
+    let board = d.copy(&format!("{name}.kicad_pcb"));
+    let mut o = Options::new(&board);
+    o.post = steps;
+    let r = route(&o).expect("post step");
+    assert_eq!(r.exit, 0);
+    assert!(
+        r.vias > 0 || r.json["vias_moved"].as_u64() > Some(0),
+        "nothing done"
+    );
     (d, r.out)
 }
 
@@ -63,5 +79,49 @@ mod speed_medium {
         let e = kicad_drc(&out, false).expect_err("DRC must fail");
         assert!(e.contains("errors"), "{e}");
         drop(d);
+    }
+
+    #[test]
+    #[ignore = "needs kicad-cli (KiCad 10)"]
+    fn post_c6_stitch_passes_kicad_drc() {
+        let steps = PostSteps {
+            stitch: Some("GND".to_owned()),
+            ..PostSteps::default()
+        };
+        let (_d, out) = post("post", steps, "post-c6");
+        assert_eq!(kicad_drc(&out, true), Ok(()));
+    }
+
+    #[test]
+    #[ignore = "needs kicad-cli (KiCad 10)"]
+    fn post_c8_via_pullback_passes_kicad_drc() {
+        let steps = PostSteps {
+            via_pullback: true,
+            ..PostSteps::default()
+        };
+        let (_d, out) = post("pullback", steps, "post-c8");
+        assert_eq!(kicad_drc(&out, false), Ok(()));
+    }
+
+    #[test]
+    #[ignore = "needs kicad-cli (KiCad 10)"]
+    fn post_c11_zone_vias_pass_kicad_drc() {
+        let steps = PostSteps {
+            zone_vias: true,
+            ..PostSteps::default()
+        };
+        let (_d, out) = post("post", steps, "post-c11");
+        assert_eq!(kicad_drc(&out, true), Ok(()));
+    }
+
+    #[test]
+    #[ignore = "needs kicad-cli (KiCad 10)"]
+    fn post_c13_shield_passes_kicad_drc() {
+        let steps = PostSteps {
+            shield: Some(("SIG1".to_owned(), "SIG2".to_owned())),
+            ..PostSteps::default()
+        };
+        let (_d, out) = post("post", steps, "post-c13");
+        assert_eq!(kicad_drc(&out, true), Ok(()));
     }
 }

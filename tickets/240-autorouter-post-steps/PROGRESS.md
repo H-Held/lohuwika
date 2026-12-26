@@ -1,20 +1,25 @@
 # 240 - Progress
 
-Updated: 2026-12-26 09:10 UTC
+Updated: 2026-12-26 09:40 UTC
 
 ## State
 
-Locked. Design done, implementation starts.
+All four steps implemented (`crates/lohuwika-route/src/post.rs`), CLI options, docs, tests C6 to C14 pass (own check and KiCad 10.0.9 DRC).
 
 ## Next step
 
-`src/post.rs` with the four steps, options in `lib.rs` and the CLI, fixtures, tests.
+Full test run, merge.
 
 ## Decisions and assumptions
 
 - 2026-12-26: Henry's prototype has no post steps (only PathFinder). Own design, recorded in `docs/api/route.md`.
 - 2026-12-26: a post step option skips routing: the steps work on the input board and write `--out`.
 - 2026-12-26: KiCad 10.0.9 `kicad-cli` from a local package extract on this machine (no install); used for the KiCad DRC checks via `KICAD_CLI`.
+
+- 2026-12-26: own check cannot see connections through zones on routing layers (it knows only plane zones); tests of `post.kicad_pcb` use the clearance part (`own_clearance`), connectivity comes from the KiCad DRC with refill.
+- 2026-12-26: defaults `stitch_pitch_mm` 2.5, `shield_pitch_mm` 1.5, `shield_net` GND, shield pair at most 5° and 5 mm apart (assumed, typical values).
+- 2026-12-26: zone vias and pullback that cannot place a via give exit 3 with the list; stitching and shield skip points without room (normal).
+- 2026-12-26: new fixtures `post`, `pullback` by `make_boards.py` (pads drawn in the script: no KiCad footprint libraries here).
 
 ## Ideas
 
@@ -24,6 +29,9 @@ Locked. Design done, implementation starts.
 
 | Command | Result (summary line) |
 |---|---|
+| `cargo test --release -p lohuwika-route --test post` | 13 passed |
+| `KICAD_CLI=... cargo test --release -p lohuwika-route --test kicad_drc -- --ignored` | 8 passed (4 new) |
+| `cargo test --release -p lohuwika-cli --test route_cli --test test_pairs` | 10 passed; 3 passed |
 
 ## Test changes
 
