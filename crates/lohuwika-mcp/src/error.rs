@@ -62,6 +62,12 @@ kinds! {
     kicad_error = -32006, "kicad_error";
     /// LoHuWiKa failed.
     lohuwika_error = -32007, "lohuwika_error";
+    /// No board or schematic open in KiCad (LoHuWiKa#024).
+    no_document = -32008, "no_document";
+    /// `kicad-cli` failed, or its report cannot be read (LoHuWiKa#024).
+    check_failed = -32009, "check_failed";
+    /// `kicad-cli` did not finish within the time limit; it was killed (LoHuWiKa#024).
+    check_timeout = -32010, "check_timeout";
     /// Bug in lohuwika-mcp.
     internal = -32603, "internal_error";
 }

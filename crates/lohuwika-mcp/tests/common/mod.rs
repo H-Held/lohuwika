@@ -134,6 +134,9 @@ impl FakeKicad {
             path.clone(),
         );
         std::thread::spawn(move || {
+            // TC-024-2: on `die_on_next` the socket is gone before the client sees the
+            // connection close; else its next request could still reach the dying listener.
+            let mut dying = None;
             for s in l.incoming() {
                 let Ok(mut s) = s else { break };
                 let mut hs = [0u8; 8];
@@ -155,8 +158,8 @@ impl FakeKicad {
                 let ty = request_type(body);
                 r2.lock().unwrap().push(ty.clone());
                 if d2.load(Ordering::SeqCst) {
-                    drop(s);
                     let _ = std::fs::remove_file(&p2);
+                    dying = Some(s);
                     break;
                 }
                 if h2.load(Ordering::SeqCst) {
@@ -176,6 +179,8 @@ impl FakeKicad {
                 out.extend_from_slice(reply);
                 let _ = s.write_all(&out);
             }
+            drop(l);
+            drop(dying);
         });
         Self {
             path,
