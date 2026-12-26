@@ -3,6 +3,8 @@
 //! Tool `field`: current flow on the board as vector field, hotspots, interactive viewer
 //! (LoHuWiKa#046). Uses the solution of `dc` (LoHuWiKa#036). Format: `docs/api/layout.md`.
 
+pub mod emc;
+
 use std::path::Path;
 
 use crate::board::Board;
@@ -382,23 +384,36 @@ pub fn results(s: &Solution, f: &Field) -> ToolOutput {
     }
 }
 
-/// Run the tool: solve with `dc`, analyse, write `--view` and `--png-dir`.
+/// Run the tool: solve with `dc`, analyse, with `--freq` also the HF part (LoHuWiKa#047), write
+/// `--view` and `--png-dir`. All results exist before a file is written.
 pub fn run(
     board: &Board,
     cfg: &Config,
     ref_net: Option<&str>,
     view: Option<&Path>,
     png_dir: Option<&Path>,
+    freq: Option<&str>,
 ) -> Result<ToolOutput, LayoutError> {
+    let list = freq.map(emc::frequencies).transpose()?;
+    if list.is_some() {
+        emc::check_height(cfg.field.nearfield_mm)?;
+    }
     let s = dc::solve(board, &cfg.dc, None)?;
     let mut fc = cfg.field.clone();
     if let Some(n) = ref_net {
         fc.ref_net = Some(n.to_owned());
     }
     let f = analyse(board, &s, &fc)?;
+    let hf = list.map(|l| emc::analyse(board, cfg, &l)).transpose()?;
     let mut out = results(&s, &f);
+    if let Some(e) = &hf {
+        if let J::Obj(m) = &mut out.results {
+            m.insert("hf".to_owned(), emc::results(e));
+        }
+        out.warnings.extend(e.hf.warnings.iter().cloned());
+    }
     if let Some(p) = view {
-        let html = viewer(board, &s, &f);
+        let html = viewer(board, &s, &f, hf.as_ref());
         out.warnings.extend(size_warning(html.len()));
         write_file(p, html.as_bytes())?;
     }
@@ -591,7 +606,7 @@ fn num(x: f64) -> J {
 }
 
 /// Data of the viewer as one JSON object.
-fn viewer_data(board: &Board, s: &Solution, f: &Field) -> J {
+fn viewer_data(board: &Board, s: &Solution, f: &Field, hf: Option<&emc::Emc>) -> J {
     let g = &s.grid;
     let rel_mv = |v: f64| {
         if v.is_nan() {
@@ -667,7 +682,7 @@ fn viewer_data(board: &Board, s: &Solution, f: &Field) -> J {
     let outline = board.outline.map_or(J::Null, |o| {
         J::Arr(vec![num(o.min.0), num(o.min.1), num(o.max.0), num(o.max.1)])
     });
-    J::obj([
+    let mut data = J::obj([
         ("format", J::str("lohuwika-field-view")),
         ("version", J::Int(1)),
         ("origin", J::Arr(vec![num(g.origin.0), num(g.origin.1)])),
@@ -705,13 +720,19 @@ fn viewer_data(board: &Board, s: &Solution, f: &Field) -> J {
         ("tracks", J::Arr(tracks)),
         ("zones", J::Arr(zones)),
         ("outline", outline),
-    ])
+    ]);
+    if let (Some(e), J::Obj(m)) = (hf, &mut data) {
+        m.insert("hf".to_owned(), emc::viewer_data(e));
+    }
+    data
 }
 
 /// The self-contained HTML viewer (R1). No network: a content security policy forbids
 /// every request; script, style and data are inline.
-pub fn viewer(board: &Board, s: &Solution, f: &Field) -> String {
-    let data = viewer_data(board, s, f).to_text();
+///
+/// `hf`: the HF part of `--freq` (LoHuWiKa#047): frequency selector, DC toggle, near field.
+pub fn viewer(board: &Board, s: &Solution, f: &Field, hf: Option<&emc::Emc>) -> String {
+    let data = viewer_data(board, s, f, hf).to_text();
     // `</` cannot end the script element early inside JSON strings.
     let data = data.replace("</", "<\\/");
     VIEWER_HTML

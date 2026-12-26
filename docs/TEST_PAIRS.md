@@ -185,7 +185,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --ipc-check` | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::other_tools_refuse_the_check` |
 | `layout --strict` | `layout/dc_ipc::c3_c4_c5_narrow_track_is_a_finding_and_strict_exits_3` | `cli/layout_cli::ipc_check_options_and_exit_codes` |
 | `layout --delta-t` | `cli/layout_cli::ipc_check_options_and_exit_codes` | `layout/dc_ipc::c7_delta_t_out_of_range_is_e0960` |
-| `layout --freq` | `cli/layout_cli::hf_through_the_cli` `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::freq_belongs_to_hf_and_hf_needs_it` `cli/layout_cli::hf_through_the_cli` |
+| `layout --freq` | `cli/layout_cli::hf_through_the_cli` `layout/hf::c14_log_list_gives_one_result_per_point` `cli/layout_cli::field_freq_through_the_cli` `layout/emc::default_list_and_views_of_r1` | `layout/hf::freq_belongs_to_hf_and_hf_needs_it` `cli/layout_cli::hf_through_the_cli` `layout/emc::freq_belongs_to_hf_and_field` `layout/emc::c8_empty_frequency_list_is_e0944_and_writes_nothing` |
 | `[hf]` of the layout config | `layout/hf::hf_config_section` | `layout/hf::hf_config_section` |
 | `report --pdf` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c2_unwritable_output_gives_e1301_and_no_file` |
 | `report --checks` | `cli/pdf_report::c3_config_checks_choose_by_pattern` | `cli/pdf_report::c4_pattern_without_match_gives_e1300` |
@@ -571,6 +571,8 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E0940 | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::c10_unknown_reference_net_is_e0940` |
 | E0941 | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | E0942 | `layout/field::png_dir_holds_one_image_per_layer` | `layout/field::png_dir_that_cannot_be_created_is_e0942` |
+| E0943 | `layout/emc::c3_near_field_above_a_straight_track_equals_biot_savart` | `layout/emc::c9_near_field_height_must_be_above_the_copper` |
+| E0944 | `layout/emc::default_list_and_views_of_r1` | `layout/emc::c8_empty_frequency_list_is_e0944_and_writes_nothing` |
 | E0950 | `layout/hf::c9_c15_same_input_same_output_without_warnings` | `layout/hf::c7_too_fine_grid_stops_before_the_matrix` |
 | E0951 | `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::c10_negative_frequency_is_e0951` |
 | E0952 | `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::unreadable_frequency_lists_are_e0952` |

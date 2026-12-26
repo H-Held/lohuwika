@@ -4,7 +4,8 @@ Analyses the saved KiCad 10 board file (`.kicad_pcb`). No KiCad needed at run
 time, no KiCad code linked. Base of all layout tools; MCP wrapper later
 (LoHuWiKa#042). Tickets: LoHuWiKa#032 (core, `info`), LoHuWiKa#036 (`dc`), LoHuWiKa#046
 (`field`), LoHuWiKa#035 (`crossings`), LoHuWiKa#085 (`kelvin`), LoHuWiKa#033 (`loops`),
-LoHuWiKa#034 (`decoupling`), LoHuWiKa#086 (`kelvin --dc`), LoHuWiKa#110 (`stray`).
+LoHuWiKa#034 (`decoupling`), LoHuWiKa#086 (`kelvin --dc`), LoHuWiKa#110 (`stray`), LoHuWiKa#049
+(`hf`), LoHuWiKa#047 (`field --freq`).
 
 ## Command line
 
@@ -43,7 +44,7 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--reference` | `decoupling` only: compare the capacitors with the reference layout in the library part of the IC ([below](#hot-loops-and-reference-layout-lohuwika101)) |
 | `--save-config` | with `--assign`: add these entries to the config file, or to a new `lohuwika-layout.toml` next to the board. A call that fails changes no file |
 | `--victims <n1,n2,...>` | `stray` only: the nets to look at, instead of those of the config |
-| `--freq <list>` | `hf` only, needed: frequencies in Hz, a list `1e3,1e6` or `log:<from>:<to>:<per_decade>` ([below](#tool-hf-high-frequency-current-peec-lohuwika049)) |
+| `--freq <list>` | `hf`, needed: frequencies in Hz, a list `1e3,1e6` or `log:<from>:<to>:<per_decade>` ([below](#tool-hf-high-frequency-current-peec-lohuwika049)). `field`: adds return current, near field and EMC hotspots per frequency; also `default` ([below](#high-frequency---freq-lohuwika047)) |
 
 With `--trace <dir>` (LoHuWiKa#045) the call is recorded as tool `layout <tool>`
 with `detail` `full` or `summary`.
@@ -53,7 +54,7 @@ with `detail` `full` or `summary`.
 | Exit | When |
 |---|---|
 | 0 | run ok. Findings are not errors |
-| 1 | input or config error (E0700 to E0703, E0705 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1380, E1381), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942), `hf` errors (E0950 to E0952) |
+| 1 | input or config error (E0700 to E0703, E0705 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1380, E1381), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0944), `hf` errors (E0950 to E0952) |
 | 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), or invalid command line |
 | 3 | findings with `--strict` |
 
@@ -67,7 +68,7 @@ Errors go to standard error, one line, exact text:
 | E0703 | `error E0703: unknown <kind> '<name>'`, kind `pad`, `net`, `ref`, `group`, `entry` |
 | E0704 | `error E0704: no baseline at '<path>'; run with --save-baseline first` |
 | E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name); `error E0705: cannot write config '<path>': <reason>` (`--save-config`) |
-| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, hf)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --victims is an option of the tool stray, not '<tool>'`, `error E0706: --suggest does not work with --compare or --save-baseline` |
+| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, hf)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --victims is an option of the tool stray, not '<tool>'`, `error E0706: --freq is an option of the tools hf and field, not '<tool>'`, `error E0706: hf needs --freq <list>`, `error E0706: --suggest does not work with --compare or --save-baseline` |
 | E0707 | `error E0707: baseline '<path>' is not valid JSON: <reason>` |
 | E0708 | `error E0708: cannot write baseline '<path>': <reason>` |
 | E0709 | `error E0709: baseline '<path>' belongs to board '<a>', not '<b>'; delete the file if the board was renamed` (`--save-baseline`, `--compare`) |
@@ -89,6 +90,8 @@ Errors go to standard error, one line, exact text:
 | E0940 | `error E0940: reference net '<net>' not found` |
 | E0941 | `error E0941: reference net '<net>' carries no current (no path to a sink)` |
 | E0942 | `error E0942: cannot write '<path>': <reason>` (`field`: `--view`, `--png-dir`) |
+| E0943 | `error E0943: near-field height must be > 0 mm above the copper` (`field --freq` with `[field] nearfield_mm` 0 or below; without `--freq` the value is not used) |
+| E0944 | `error E0944: no frequency given` (`field --freq` with an empty list) |
 | E0950 | `error E0950: PEEC matrix needs <n> GB (limit 4 GB); raise peec_grid_mm to at least <x> mm` (`hf`, before the matrices are made) |
 | E0951 | `error E0951: frequency must be >= 0 Hz` (`hf --freq`) |
 | E0952 | `error E0952: cannot read --freq '<text>'; use a list of frequencies in Hz or log:<from>:<to>:<per_decade>`, `error E0952: --freq gives <n> frequencies (limit 1000)` |
@@ -220,6 +223,7 @@ Tool `field` (LoHuWiKa#046) uses the `dc` items above and:
 ref_net = "GND"             # 0 mV at the lowest voltage of this net; default: the first sink
 via_limit_a = 1.0           # A for a 0.3 mm drill, scaled with the drill; default 1.0
 neck_factor = 5.0           # neck: |J| above this times the median of the net; default 5
+nearfield_mm = 1.0          # --freq: height of the near-field plane above the top copper; default 1
 ```
 
 Tool `kelvin` (LoHuWiKa#085), one entry per shunt; `--suggest` writes them:
@@ -587,6 +591,61 @@ vias, board outline. Same input gives byte-identical HTML.
   50 MB; raise grid_mm for a smaller file`, the file is still written.
 - Scripted checks (tests): `<file>#test=click:<layer>:<x>:<y>;...` writes the
   answers as JSON into `<pre id="test-out">`.
+
+### High frequency (`--freq`, LoHuWiKa#047)
+
+`lohuwika layout field <board> --freq <list> [--view <out.html>]`: the DC analysis above, plus per
+frequency the current of the PEEC model of [`hf`](#tool-hf-high-frequency-current-peec-lohuwika049)
+(same config, grid `peec_grid_mm`), the magnetic near field above the board and EMC hotspots. At DC
+the return current takes the path of least resistance; at high frequency it runs under the track.
+Gaps, slots and layer changes without a return via force large loops.
+
+- `--freq`: syntax of `hf` (E0951, E0952), or `default` for 1 kHz, 1 MHz, 10 MHz, 100 MHz. Empty
+  list (also only commas or spaces): E0944. Without `--freq` the tool is unchanged.
+- Errors of `hf` (E0950 size guard, E0902) pass through. Nothing is written before all frequencies
+  are solved.
+- Near field (R3): `|H|` in A/m on a plane `nearfield_mm` above the top surface of the first copper
+  layer, at every cell centre of the PEEC grid. Biot-Savart over all segments, each a filament on its
+  centre line (cell centre to cell centre; via barrels along z), closed formula of a finite straight
+  conductor, quasi-static; complex sum of the phasors, `|H| = sqrt(|Hx|² + |Hy|² + |Hz|²)` (peak
+  values, as the currents). Height 0 or below: E0943.
+- DC in the HF part is the `dc` solution on the PEEC grid (as `hf` at 0 Hz), so DC and a frequency
+  compare cell by cell.
+
+Hotspots per frequency (R4). "Carries current": at least 10 % of the largest port current
+(assumed). Samples every grid step along each track, at least 2 mm from its ends.
+
+| `kind` | When | Fields |
+|---|---|---|
+| `return path` | The track carries current, the reference layer has copper under it, but less than 50 % of the track current (assumed) flows back within 2 mm of the centre line on the other layers. One entry per run of samples, at the lowest share | `layer`, `net`, `plane_layer`, `return_share`, `length_mm`, `track_current_ma`, `x_mm`, `y_mm` |
+| `slot crossing` | The track carries current over a gap of the reference layer: no copper under the samples, copper before and after. At the middle of the gap | `layer`, `net`, `plane_layer`, `plane_net`, `gap_mm`, `track_current_ma`, `x_mm`, `y_mm` |
+| `layer change` | A via barrel carries current, and no via of another net that spans the same layers is within 1 mm (centre to centre) | `via`, `net`, `from_layer`, `to_layer`, `current_ma`, `nearest_return_via_mm` (`null`: none), `x_mm`, `y_mm` |
+| `near field` | Local maximum of `|H|` (above its 8 neighbours, not on the border, at least 1 % of the largest), at least 1 mm and 2 cells apart; at most 10, largest first | `h_a_m`, `x_mm`, `y_mm` |
+
+Reference layer of a track: the nearest other copper layer with copper under at least half of its
+samples. A track without one gets no `return path` or `slot crossing` entry. The current through
+the slice of one grid step at a sample is the sum of `J · t · h · thickness` over its cells (`t`:
+track direction); the return share is `−Re(I_back · conj(I_track)) / |I_track|²`.
+
+Results: key `hf` (units mA, A/mm², A/m, mm):
+
+| Key | Content |
+|---|---|
+| `hf.grid` | `peec_grid_mm`, `nx`, `ny`, `segments`, `unknowns`, `matrix_gb`, `inductance_condition`, as `hf` |
+| `hf.nearfield_height_mm` | height of the field plane |
+| `hf.frequencies[]` | in the order of `--freq`: `freq_hz`, `max_current_density_a_mm2`, `max_current_density_at` (`layer`, `x_mm`, `y_mm`), `max_h_a_m`, `max_h_at` (`x_mm`, `y_mm`), `hotspots` (table above, in its order) |
+
+Viewer (`--view`): a selector `view` with `potential (DC)` (the view above) and one entry per
+frequency, first frequency shown. In a frequency view, per cell: colour = phase (blue −90°, green 0°,
+red +90°), arrows = |J| in the direction of the current at that phase. The phase `φ = arg(Jx² +
+Jy²) / 2` is the one at which the real vector `Re(J·e^(−jφ))` is longest. Checkbox `DC` (R2): the DC
+view on the PEEC grid instead of the chosen frequency, same drawing. Checkbox `|H| near field`:
+colour = |H| over the largest |H| (blue, white, red). Circles mark the hotspots. Click: view, layer,
+position, |J|, phase, direction, |H|. Scripted checks: `#test=` also takes `view:<label>`
+(`potential` or a label like `10 MHz`), `dc:on|off`, `near:on|off`, `probe:<layer>:<x>:<y>`; the
+answers are in `hf.probes` of `<pre id="test-out">`. Data: per view `jx`, `jy`, `ph` (degrees), `hmap`
+(f32, base64), `state` per cell (−1 no copper, 0 no path to a sink, 1 free copper, 2 pad, via land or
+area). About 16 bytes per PEEC cell and view more. Same input gives byte-identical HTML and JSON (R5).
 
 `--png-dir <dir>`: `<dir>/<layer>.png` per copper layer (directory created;
 Henry 2026-12-09: `--png <file>` is a file in every tool):

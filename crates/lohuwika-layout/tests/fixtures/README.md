@@ -73,6 +73,20 @@ R2.1 (29.175, 10), R2.2 (30.825, 10).
 15 footprints R1 to R15 (0603) at x = 5 + 3k, y = 10; 30 pads, none with a
 net; Edge.Cuts rectangle 50 x 20 mm; no tracks, vias, zones.
 
+## line, slot_cross, slot_plain, return_detour, layer_change, layer_change_gnd (LoHuWiKa#047)
+
+Written by `python3 make_emc.py` as text (helpers of `make_peec.py`); not opened in KiCad. Own pads
+`own:Pad`, 35 um copper.
+
+| File | Content |
+|---|---|
+| `line` | track LINE 0.5 mm wide on F.Cu, (5, 9.75) to (25, 9.75); board 30 x 20 mm, 1.6 mm; no other copper |
+| `slot_cross` | track SIG 1 mm on F.Cu, (2.5, 7.5) to (21.5, 7.5); GND plane on B.Cu (1, 1) to (23, 13) with a slot x = 11 to 13, y = 3 to 12; pads J1, J2 (SIG, F.Cu) and J3, J4 (GND, B.Cu) at the track ends; board 24 x 14 mm, 0.4 mm |
+| `slot_plain` | `slot_cross` without the slot |
+| `return_detour` | U-shaped track SIG 1 mm on F.Cu: (2.5, 12.5) up to (2.5, 3.5), to (19.5, 3.5), down to (19.5, 12.5); full GND plane on B.Cu (1, 1) to (21, 15); pads as `slot_cross` at the two ends; board 22 x 16 mm, 0.4 mm |
+| `layer_change` | track SIG 0.5 mm from J1 (2.25, 5.25) on F.Cu to a via (10.25, 5.25), size 0.5, drill 0.25, then on B.Cu to J2 (18.25, 5.25); board 20 x 10 mm, 1.6 mm |
+| `layer_change_gnd` | `layer_change` plus a GND via (10.25, 5.75), size 0.4, drill 0.2: 0.5 mm from the signal via, centre to centre |
+
 ## strip.kicad_pcb, fan_sym.kicad_pcb, fan_asym.kicad_pcb (LoHuWiKa#036)
 
 Built by `python3 make_fixtures.py strip fan_sym fan_asym`. One net each, own

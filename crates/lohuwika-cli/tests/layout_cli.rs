@@ -547,3 +547,47 @@ fn stray_through_the_cli() {
         assert!(code == 2 && err.contains(want), "{err}");
     }
 }
+
+#[test]
+fn field_freq_through_the_cli() {
+    // LoHuWiKa#047 R1, R3: HF part of `field`; E0944 and E0943 with exit 1 and no view.
+    let dir = Dir::new("field-freq");
+    let config = dir.0.join("c.toml");
+    let ports = "[[dc_source]]\nname = \"in\"\npad = \"J1.1\"\ncurrent = 1.0\n\n\
+                 [[dc_sink]]\nname = \"out\"\npad = \"J2.1\"\n";
+    fs::write(&config, ports).expect("config");
+    let config = config.to_string_lossy().into_owned();
+    let board = fixture("layer_change.kicad_pcb");
+    let html = dir.0.join("v.html");
+    let html_s = html.to_string_lossy().into_owned();
+    let args = [
+        "layout", "field", &board, "--config", &config, "--json", "--freq", "1e7", "--view",
+        &html_s,
+    ];
+    let (code, out, err) = cli(&args);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let v: Value = serde_json::from_str(&out).expect("JSON");
+    let f = &v["results"]["hf"]["frequencies"][0];
+    assert_eq!(f["freq_hz"], Value::from(1e7));
+    assert_eq!(f["hotspots"][0]["kind"], "layer change");
+    assert!(html.is_file());
+    fs::remove_file(&html).expect("remove view");
+    let mut empty = args;
+    empty[7] = "";
+    let (code, out, err) = cli(&empty);
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert_eq!(err, "error E0944: no frequency given\n");
+    assert!(!html.exists());
+    let low = dir.0.join("low.toml");
+    fs::write(&low, format!("[field]\nnearfield_mm = 0\n\n{ports}")).expect("config");
+    let low = low.to_string_lossy().into_owned();
+    let mut args = args;
+    args[4] = &low;
+    let (code, out, err) = cli(&args);
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert_eq!(
+        err,
+        "error E0943: near-field height must be > 0 mm above the copper\n"
+    );
+    assert!(!html.exists());
+}

@@ -24,6 +24,7 @@ pub mod json;
 pub mod kelvin;
 pub mod loops;
 pub mod mech;
+pub mod nearfield;
 pub mod peec;
 pub mod png;
 mod reference;
@@ -170,7 +171,7 @@ pub struct Options {
     pub save_config: bool,
     /// `stray`: nets to look at instead of those of the config (`--victims`, LoHuWiKa#110).
     pub victims: Vec<String>,
-    /// `hf`: frequencies of `--freq` as given (LoHuWiKa#049).
+    /// `hf`, `field`: frequencies of `--freq` as given (LoHuWiKa#049, LoHuWiKa#047).
     pub freq: Option<String>,
     /// `--strict`: [`Outcome::exit`] is [`EXIT_FINDINGS`] when there are findings.
     pub strict: bool,
@@ -350,9 +351,9 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             opts.tool
         )));
     }
-    if opts.tool != "hf" && opts.freq.is_some() {
+    if !["hf", "field"].contains(&opts.tool.as_str()) && opts.freq.is_some() {
         return Err(usage(format!(
-            "--freq is an option of the tool hf, not '{}'",
+            "--freq is an option of the tools hf and field, not '{}'",
             opts.tool
         )));
     }
@@ -431,6 +432,7 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 opts.ref_net.as_deref(),
                 opts.view.as_deref(),
                 opts.png_dir.as_deref(),
+                opts.freq.as_deref(),
             )?,
             field::direction,
         ),

@@ -160,7 +160,7 @@ need no task. V28c was replaced by V39.
 | INT-05 | Cable model from geometry | 4 | open | LIB-04 | V38 |
 | INT-06 | Mated connector model | 4 | open | INT-02, LIB-04, ENG-15 | V39 |
 | INT-07 | Automatic parasitic detection, crosstalk, windowed computation | 4 | open | INT-03, ENG-11 | V40 |
-| INT-08 | EMC near field from simulated currents | 4 | open | INT-03 | tickets 023, 024 |
+| INT-08 | EMC near field from simulated currents | 4 | in progress (board part: LoHuWiKa#047; spectrum from a transient run open) | INT-03 | tickets 023, 024 |
 | INT-09 | Project sidecar file: off-board devices, probes, tests; `lohuwika test` (`[[tests]]` and `lohuwika test` done by 141) | 4 | in progress | LIB-01, INT-01 | KiCad fork plan |
 | INT-10 | `lohuwika-mcp` process: KiCad IPC API client, JSON-RPC API, MCP server | 4 | in progress (core: LoHuWiKa#021) | INT-01, RST-04 | KiCad fork plan |
 | INT-11 | Event channel in the fork and activity log (fallbacks: polling, file diff) | 4 | open | INT-10 | KiCad fork plan |
@@ -918,6 +918,8 @@ tool `same` and `speed`; LoHuWiKa#161).
 - **Tests.** Negative: run without the requested current probes; height
   below the board surface; time window outside the run.
 - **Depends on.** INT-03; INT-04 for the PEEC mode.
+- **State.** LoHuWiKa#047: `field --freq` with near field, return current and hotspots per
+  frequency from PEEC (LoHuWiKa#049). Open: spectrum of the currents of a transient run.
 
 ---
 

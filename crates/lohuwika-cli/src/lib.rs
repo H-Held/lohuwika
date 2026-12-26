@@ -346,6 +346,8 @@ Options of layout (docs/api/layout.md):
   --save-config         with --assign: write these entries into the config file
   --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
   --freq <list>         hf: frequencies in Hz, 1e3,1e6 or log:<from>:<to>:<per_decade>
+                        field: also HF current, near field and EMC hotspots; 'default' is
+                        1e3,1e6,1e7,1e8
 
 Options of report (docs/api/report.md):
   --pdf <file>          write the PDF report (A4) to <file>

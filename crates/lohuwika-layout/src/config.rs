@@ -316,6 +316,8 @@ pub struct FieldConfig {
     pub neck_factor: f64,
     /// Net whose lowest voltage is 0 mV in the view; `None`: the first sink.
     pub ref_net: Option<String>,
+    /// Height of the near-field plane above the top copper, mm (LoHuWiKa#047 R3).
+    pub nearfield_mm: f64,
 }
 
 impl Default for FieldConfig {
@@ -324,6 +326,7 @@ impl Default for FieldConfig {
             via_limit_a: FIELD_VIA_LIMIT_A,
             neck_factor: FIELD_NECK_FACTOR,
             ref_net: None,
+            nearfield_mm: crate::nearfield::HEIGHT_MM,
         }
     }
 }
@@ -913,6 +916,12 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
                                 .ok_or_else(|| {
                                     invalid(&path, line, "neck_factor must be a number > 1")
                                 })?;
+                        }
+                        "nearfield_mm" => {
+                            // A value 0 or below is E0943 of `field --freq` (LoHuWiKa#047).
+                            cfg.field.nearfield_mm = e.value.as_f64().ok_or_else(|| {
+                                invalid(&path, line, "nearfield_mm must be a number in mm")
+                            })?;
                         }
                         other => return Err(unknown_key(&path, other, line)),
                     }

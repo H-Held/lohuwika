@@ -23,7 +23,8 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         let mut value = |name: &str| -> Result<String, i32> {
             k += 1;
             match args.get(k) {
-                Some(v) if !v.is_empty() => Ok(v.clone()),
+                // `--freq ""` reaches the tool: E0944 of `field` (LoHuWiKa#047).
+                Some(v) if !v.is_empty() || name == "--freq" => Ok(v.clone()),
                 _ => Err(usage_error(err, &format!("option {name} needs a value"))),
             }
         };

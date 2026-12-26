@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause -->
 <!-- Copyright 2026 The LoHuWiKa Authors -->
-<!-- LoHuWiKa#046: current field viewer. Self-contained: no network, no external files. -->
+<!-- LoHuWiKa#046: current field viewer, LoHuWiKa#047: frequencies and near field. Self-contained: no network, no external files. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -22,6 +22,8 @@ canvas { background: #c8c8c8; cursor: crosshair; }
 #tip { position: absolute; display: none; background: #fff; border: 1px solid #888;
        padding: 4px 6px; white-space: pre; pointer-events: none; }
 #test-out { display: none; }
+#hf { margin-left: 14px; }
+#hfnote { margin-left: 10px; color: #333; }
 </style>
 </head>
 <body>
@@ -29,6 +31,10 @@ canvas { background: #c8c8c8; cursor: crosshair; }
   <span id="layers"></span>
   <label><input type="checkbox" id="log" checked> log |J|</label>
   <span id="legend"><span id="lo"></span> <span id="bar"></span> <span id="hi"></span> <span id="ref"></span></span>
+  <span id="hf" hidden><label>view <select id="freq"></select></label>
+    <label><input type="checkbox" id="dc"> DC</label>
+    <label><input type="checkbox" id="near"> |H| near field</label>
+    <span id="hfnote"></span></span>
   <span id="note"></span>
 </header>
 <div id="wrap"><canvas id="view"></canvas><div id="tip"></div></div>

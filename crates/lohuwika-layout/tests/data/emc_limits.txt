@@ -1,0 +1,14 @@
+# Acceptance limits of `field --freq` (LoHuWiKa#047 eval.md). Read by tests/emc.rs.
+# Values from the ticket, not from the output of the tool.
+
+# C3: |H| above the middle of a straight track against the closed Biot-Savart formula, relative.
+biot_savart_relative = 0.01
+# C11: frequency view against the DC view: every cell and point within this share of the largest
+# DC value.
+dc_relative = 0.01
+# C1, C2, R4: "under the trace": within this distance of the centre line, mm.
+under_mm = 2.0
+# C14: the near-field maximum lies within this distance of the trace, mm.
+near_max_mm = 2.0
+# C15: no near-field maximum farther than this from copper with current, mm.
+near_far_mm = 5.0

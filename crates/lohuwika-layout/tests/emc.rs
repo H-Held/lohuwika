@@ -1,0 +1,610 @@
+// SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+// Copyright 2026 The LoHuWiKa Authors
+//! LoHuWiKa#047: `field --freq`, HF return current, near field and EMC hotspots (eval C1 to C16 and
+//! edge cases).
+//!
+//! References: the closed Biot-Savart formula of a finite straight conductor in its textbook form
+//! (angles to both ends), the geometry of the fixtures (`tests/fixtures/make_emc.py`) and the `dc`
+//! view of the same run. The view data are read from the HTML without a browser; the browser
+//! check of the page is `field::t047_viewer_switches_frequency_dc_and_near_field`. Limits come
+//! from `tests/data/emc_limits.txt` (the values of the ticket).
+
+mod common;
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use common::{fixture, Dir};
+use lohuwika_layout::dc::raster::DEFAULT_THICKNESS_MM;
+use lohuwika_layout::{run, LayoutError, Options};
+use serde_json::Value;
+
+/// Limit `name` of `tests/data/emc_limits.txt`.
+fn limit(name: &str) -> f64 {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/emc_limits.txt");
+    let text = std::fs::read_to_string(path).expect("limits file");
+    text.lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .filter_map(|l| l.split_once('='))
+        .find(|(k, _)| k.trim() == name)
+        .and_then(|(_, v)| v.trim().parse().ok())
+        .unwrap_or_else(|| panic!("no limit {name}"))
+}
+
+/// Ports of `line`: the cell columns at x = 5 to 5.5 and 24.5 to 25 of the track (0.5 mm grid).
+const LINE: &str = "[[dc_source]]\nname = \"in\"\nlayer = \"F.Cu\"\nfrom = [5.0, 9.5]\n\
+                    to = [5.5, 10.0]\ncurrent = 1.0\n\n[[dc_sink]]\nname = \"out\"\n\
+                    layer = \"F.Cu\"\nfrom = [24.5, 9.5]\nto = [25.0, 10.0]\n";
+/// Centres of the port cells of `line`: the current flows from x = 5.25 to 24.75 at y = 9.75.
+const LINE_ENDS: (f64, f64, f64) = (5.25, 24.75, 9.75);
+
+/// `slot_cross`, `slot_plain`, `return_detour`: 1 A into the track at J1, back through R1 and the
+/// plane to J3; PEEC grid 1 mm.
+const PLANE: &str = "[dc]\ngrid_mm = 0.5\n\n[hf]\npeec_grid_mm = 1.0\n\n\
+    [[dc_source]]\nname = \"in\"\npad = \"J1.1\"\ncurrent = 1.0\n\n\
+    [[dc_sink]]\nname = \"out\"\npad = \"J3.1\"\n\n\
+    [[dc_element]]\nname = \"R1\"\npads = [\"J2.1\", \"J4.1\"]\nresistance = 1.0\n";
+
+/// `layer_change`, `layer_change_gnd`, `return_paths`: J1 to J2.
+const TWO_PADS: &str = "[[dc_source]]\nname = \"in\"\npad = \"J1.1\"\ncurrent = 1.0\n\n\
+                        [[dc_sink]]\nname = \"out\"\npad = \"J2.1\"\n";
+
+static RUNS: AtomicUsize = AtomicUsize::new(0);
+
+struct Run {
+    dir: Dir,
+    opts: Options,
+}
+
+impl Run {
+    fn new(board: &str, cfg: &str, freq: Option<&str>) -> Self {
+        let dir = Dir::new(&format!("emc-{}", RUNS.fetch_add(1, Ordering::Relaxed)));
+        let path = dir.write("lohuwika-layout.toml", cfg);
+        let mut opts = Options::new("field", fixture(board));
+        opts.config = Some(path);
+        opts.freq = freq.map(str::to_owned);
+        opts.json = true;
+        opts.view = Some(dir.path().join("view.html"));
+        Self { dir, opts }
+    }
+
+    fn html_path(&self) -> PathBuf {
+        self.dir.path().join("view.html")
+    }
+
+    fn try_run(&self) -> Result<String, LayoutError> {
+        run(&self.opts).map(|o| o.stdout)
+    }
+
+    /// JSON and HTML.
+    fn go(&self) -> (Value, String) {
+        let out = self.try_run().expect("field run");
+        let html = std::fs::read_to_string(self.html_path()).expect("view");
+        (serde_json::from_str(&out).expect("JSON"), html)
+    }
+}
+
+fn data(html: &str) -> Value {
+    let start = r#"<script type="application/json" id="data">"#;
+    let a = html.find(start).expect("data element") + start.len();
+    let b = a + html[a..].find("</script>").expect("end of data");
+    serde_json::from_str(&html[a..b]).expect("data JSON")
+}
+
+fn b64(s: &str) -> Vec<u8> {
+    let val = |c: u8| match c {
+        b'A'..=b'Z' => c - b'A',
+        b'a'..=b'z' => c - b'a' + 26,
+        b'0'..=b'9' => c - b'0' + 52,
+        b'+' => 62,
+        b'/' => 63,
+        _ => panic!("not base64: {c}"),
+    };
+    let mut out = Vec::new();
+    for ch in s.as_bytes().chunks(4) {
+        let pad = ch.iter().filter(|c| **c == b'=').count();
+        let n = ch
+            .iter()
+            .map(|c| if *c == b'=' { 0 } else { u32::from(val(*c)) })
+            .fold(0u32, |a, v| (a << 6) | v);
+        let bytes = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
+        out.extend_from_slice(&bytes[..3 - pad]);
+    }
+    out
+}
+
+fn f32s(v: &Value) -> Vec<f64> {
+    b64(v.as_str().expect("base64"))
+        .chunks(4)
+        .map(|c| f64::from(f32::from_le_bytes(c.try_into().expect("4 bytes"))))
+        .collect()
+}
+
+fn i32s(v: &Value) -> Vec<i32> {
+    b64(v.as_str().expect("base64"))
+        .chunks(4)
+        .map(|c| i32::from_le_bytes(c.try_into().expect("4 bytes")))
+        .collect()
+}
+
+fn num(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_else(|| panic!("no number: {v}"))
+}
+
+/// The HF grid and one view of the viewer data.
+struct HfView {
+    origin: (f64, f64),
+    h: f64,
+    nx: usize,
+    ny: usize,
+    state: Vec<i32>,
+    label: String,
+    jx: Vec<f64>,
+    jy: Vec<f64>,
+    hmap: Vec<f64>,
+}
+
+impl HfView {
+    fn of(html: &str, label: &str) -> Self {
+        let d = data(html);
+        let f = &d["hf"];
+        let v = f["views"]
+            .as_array()
+            .expect("views")
+            .iter()
+            .find(|v| v["label"] == label)
+            .unwrap_or_else(|| panic!("no view {label}"));
+        Self {
+            origin: (num(&f["origin"][0]), num(&f["origin"][1])),
+            h: num(&f["h"]),
+            nx: f["nx"].as_u64().expect("nx") as usize,
+            ny: f["ny"].as_u64().expect("ny") as usize,
+            state: i32s(&f["state"]),
+            label: label.to_owned(),
+            jx: f32s(&v["jx"]),
+            jy: f32s(&v["jy"]),
+            hmap: f32s(&v["hmap"]),
+        }
+    }
+
+    fn centre(&self, ix: usize, iy: usize) -> (f64, f64) {
+        (
+            self.origin.0 + (ix as f64 + 0.5) * self.h,
+            self.origin.1 + (iy as f64 + 0.5) * self.h,
+        )
+    }
+
+    fn j(&self, c: usize) -> f64 {
+        self.jx[c].hypot(self.jy[c])
+    }
+
+    /// y of the largest |J| of layer `l` in the column at `x`.
+    fn column_max_y(&self, l: usize, x: f64) -> f64 {
+        let ix = ((x - self.origin.0) / self.h).floor() as usize;
+        let (mut best, mut y) = (0.0, f64::NAN);
+        for iy in 0..self.ny {
+            let c = l * self.nx * self.ny + iy * self.nx + ix;
+            if self.state[c] == 1 && self.j(c) > best {
+                best = self.j(c);
+                y = self.centre(ix, iy).1;
+            }
+        }
+        y
+    }
+
+    /// |H| at the cell centre that contains `p`.
+    fn h_at(&self, p: (f64, f64)) -> f64 {
+        let ix = ((p.0 - self.origin.0) / self.h).floor() as usize;
+        let iy = ((p.1 - self.origin.1) / self.h).floor() as usize;
+        self.hmap[iy * self.nx + ix]
+    }
+
+    /// Centres of the cells with current (free copper with |J| > 0, all layers).
+    fn carrying(&self) -> Vec<(f64, f64)> {
+        let per = self.nx * self.ny;
+        (0..self.state.len())
+            .filter(|c| self.state[*c] == 1 && self.j(*c) > 0.0)
+            .map(|c| self.centre((c % per) % self.nx, (c % per) / self.nx))
+            .collect()
+    }
+}
+
+fn frequency(doc: &Value, f: f64) -> &Value {
+    doc["results"]["hf"]["frequencies"]
+        .as_array()
+        .expect("frequencies")
+        .iter()
+        .find(|x| num(&x["freq_hz"]) == f)
+        .unwrap_or_else(|| panic!("no frequency {f}"))
+}
+
+fn hotspots<'a>(doc: &'a Value, f: f64, kind: &str) -> Vec<&'a Value> {
+    frequency(doc, f)["hotspots"]
+        .as_array()
+        .expect("hotspots")
+        .iter()
+        .filter(|h| h["kind"] == kind)
+        .collect()
+}
+
+fn pos(h: &Value) -> (f64, f64) {
+    (num(&h["x_mm"]), num(&h["y_mm"]))
+}
+
+fn dist(a: (f64, f64), b: (f64, f64)) -> f64 {
+    (a.0 - b.0).hypot(a.1 - b.1)
+}
+
+/// Distance of `p` to the segment from `a` to `b`.
+fn seg_dist(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let t = (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+    dist(p, (a.0 + t * dx, a.1 + t * dy))
+}
+
+/// |H| in A/m of 1 A in a straight conductor from `x1` to `x2` (mm, on one line) at distance `d`
+/// mm from the line, the foot point at `x0`: `H = I / (4π d) · (sin θ2 − sin θ1)`.
+fn finite_wire(x1: f64, x2: f64, x0: f64, d: f64) -> f64 {
+    let sin = |s: f64| s / (s * s + d * d).sqrt();
+    1.0 / (4.0 * std::f64::consts::PI * d * 1e-3) * (sin(x2 - x0) - sin(x1 - x0))
+}
+
+/// Near-field check of C3 at height `height` (mm above the copper): the view value above the
+/// middle of `line` and the reference.
+fn line_field(height: f64, unsquared: bool) -> (f64, f64) {
+    let cfg = format!("[field]\nnearfield_mm = {height}\n\n{LINE}");
+    let (_, html) = Run::new("line.kicad_pcb", &cfg, Some("1e6")).go();
+    let v = HfView::of(&html, "1 MHz");
+    let (x1, x2, y) = LINE_ENDS;
+    // Grid point next to the middle; the filament is at the centre of the copper.
+    let p = ((x1 + x2) / 2.0 - v.h / 2.0, y);
+    let p = v.centre(
+        ((p.0 - v.origin.0) / v.h).floor() as usize,
+        ((p.1 - v.origin.1) / v.h).floor() as usize,
+    );
+    let d = height + DEFAULT_THICKNESS_MM / 2.0;
+    let want = if unsquared {
+        // C4: the distance not squared under the root.
+        let sin = |s: f64| s / (s * s + d).sqrt();
+        1.0 / (4.0 * std::f64::consts::PI * d * 1e-3) * (sin(x2 - p.0) - sin(x1 - p.0))
+    } else {
+        finite_wire(x1, x2, p.0, d)
+    };
+    (v.h_at(p), want)
+}
+
+fn close(got: f64, want: f64, rel: f64) -> bool {
+    (got - want).abs() <= rel * want.abs()
+}
+
+#[test]
+fn c1_c2_return_detour_follows_the_trace_only_at_high_frequency() {
+    let (doc, html) = Run::new("return_detour.kicad_pcb", PLANE, Some("1e7")).go();
+    let near = limit("under_mm");
+    // C1: the 10 MHz view; in the middle of the long side the return on B.Cu peaks under the
+    // track (y = 3.5), not on the short way (y = 12.5).
+    let f = HfView::of(&html, "10 MHz");
+    assert_eq!(f.label, "10 MHz");
+    let y = f.column_max_y(1, 11.0);
+    assert!((y - 3.5).abs() <= near, "10 MHz: maximum at y = {y}");
+    // C2: the DC view of the same file: the resistive split peaks on the short way.
+    let dc = HfView::of(&html, "DC");
+    let y = dc.column_max_y(1, 11.0);
+    assert!((y - 3.5).abs() > near, "DC: maximum at y = {y}");
+    assert!((y - 12.5).abs() <= near, "DC: maximum at y = {y}");
+    // The JSON has the frequency and no return path hotspot there.
+    assert!(hotspots(&doc, 1e7, "return path").is_empty());
+}
+
+#[test]
+fn c11_frequency_close_to_zero_equals_the_dc_view() {
+    let (_, html) = Run::new("return_detour.kicad_pcb", PLANE, Some("1e-3,1e7")).go();
+    let rel = limit("dc_relative");
+    let dc = HfView::of(&html, "DC");
+    let differs = |label: &str| {
+        let f = HfView::of(&html, label);
+        let jmax = dc
+            .jx
+            .iter()
+            .zip(&dc.jy)
+            .map(|(x, y)| x.hypot(*y))
+            .fold(0.0, f64::max);
+        let hmax = dc.hmap.iter().copied().fold(0.0, f64::max);
+        let j = (0..dc.jx.len())
+            .filter(|c| (f.jx[*c] - dc.jx[*c]).hypot(f.jy[*c] - dc.jy[*c]) > rel * jmax)
+            .count();
+        let h = (0..dc.hmap.len())
+            .filter(|k| (f.hmap[*k] - dc.hmap[*k]).abs() > rel * hmax)
+            .count();
+        (j, h)
+    };
+    assert_eq!(differs("0.001 Hz"), (0, 0));
+    // Negative: at 10 MHz the toggle shows another picture.
+    let (j, h) = differs("10 MHz");
+    assert!(j > 0 && h > 0, "{j} cells, {h} points");
+}
+
+#[test]
+fn c3_near_field_above_a_straight_track_equals_biot_savart() {
+    let rel = limit("biot_savart_relative");
+    for height in [1.0, 2.5] {
+        let (got, want) = line_field(height, false);
+        assert!(close(got, want, rel), "{height} mm: {got} A/m, want {want}");
+    }
+    // Default height 1 mm: same value as with nearfield_mm = 1.
+    let (_, html) = Run::new("line.kicad_pcb", LINE, Some("1e6")).go();
+    let v = HfView::of(&html, "1 MHz");
+    let (got, _) = line_field(1.0, false);
+    assert_eq!(v.h_at((14.75, 9.75)), got);
+}
+
+#[test]
+fn c4_unsquared_distance_is_found_by_the_c3_check() {
+    // The C3 comparison with the formula that does not square the distance fails: the check
+    // finds this wrong implementation (also done once in the code, see SUMMARY.md).
+    let rel = limit("biot_savart_relative");
+    let (got, wrong) = line_field(2.5, true);
+    assert!(!close(got, wrong, rel), "{got} A/m against {wrong}");
+}
+
+#[test]
+fn c5_slot_crossing_is_a_hotspot_with_position() {
+    let (doc, _) = Run::new("slot_cross.kicad_pcb", PLANE, Some("1e7")).go();
+    let slots = hotspots(&doc, 1e7, "slot crossing");
+    assert_eq!(slots.len(), 1, "{slots:?}");
+    let s = slots[0];
+    let (x, y) = pos(s);
+    // Slot from x = 11 to 13 in the plane, track at y = 7.5.
+    assert!((11.0..=13.0).contains(&x) && y == 7.5, "{x}, {y}");
+    assert_eq!(
+        (&s["layer"], &s["plane_layer"], &s["net"], &s["plane_net"]),
+        (
+            &Value::from("F.Cu"),
+            &Value::from("B.Cu"),
+            &Value::from("SIG"),
+            &Value::from("GND")
+        )
+    );
+    // The return current goes round the slot: return path hotspots next to it.
+    let back = hotspots(&doc, 1e7, "return path");
+    assert!(!back.is_empty());
+    for b in back {
+        let (bx, _) = pos(b);
+        assert!((bx - 12.0).abs() <= limit("under_mm") + 1.0, "{b}");
+        assert!(num(&b["return_share"]) < 0.5, "{b}");
+    }
+}
+
+#[test]
+fn c6_plane_without_slot_has_no_hotspot_there() {
+    let (doc, _) = Run::new("slot_plain.kicad_pcb", PLANE, Some("1e7")).go();
+    assert!(hotspots(&doc, 1e7, "slot crossing").is_empty());
+    assert!(hotspots(&doc, 1e7, "return path").is_empty());
+    assert!(hotspots(&doc, 1e7, "layer change").is_empty());
+}
+
+#[test]
+fn c8_empty_frequency_list_is_e0944_and_writes_nothing() {
+    for text in ["", " ", ",", " , "] {
+        let r = Run::new("line.kicad_pcb", LINE, Some(text));
+        let e = r.try_run().expect_err("error");
+        assert_eq!(e.to_string(), "error E0944: no frequency given");
+        assert_eq!(e.exit, 1);
+        assert!(!r.html_path().exists());
+    }
+}
+
+#[test]
+fn c9_near_field_height_must_be_above_the_copper() {
+    for h in ["0", "0.0", "-1", "-0.5"] {
+        let r = Run::new(
+            "line.kicad_pcb",
+            &format!("[field]\nnearfield_mm = {h}\n\n{LINE}"),
+            Some("1e6"),
+        );
+        let e = r.try_run().expect_err("error");
+        assert_eq!(
+            e.to_string(),
+            "error E0943: near-field height must be > 0 mm above the copper"
+        );
+        assert_eq!(e.exit, 1);
+        assert!(!r.html_path().exists());
+    }
+    // The height is a value of `--freq` only: the DC tool runs.
+    let r = Run::new(
+        "line.kicad_pcb",
+        &format!("[field]\nnearfield_mm = 0\n\n{LINE}"),
+        None,
+    );
+    assert!(r.try_run().is_ok());
+    // Not a number: config error with file and line.
+    let r = Run::new(
+        "line.kicad_pcb",
+        &format!("[field]\nnearfield_mm = \"high\"\n\n{LINE}"),
+        Some("1e6"),
+    );
+    let e = r.try_run().expect_err("error");
+    assert_eq!(e.code, "E0705");
+    assert!(
+        e.message.ends_with("nearfield_mm must be a number in mm"),
+        "{e}"
+    );
+    // A small height above 0 is fine.
+    let r = Run::new(
+        "line.kicad_pcb",
+        &format!("[field]\nnearfield_mm = 0.01\n\n{LINE}"),
+        Some("1e6"),
+    );
+    let (doc, _) = r.go();
+    assert_eq!(num(&doc["results"]["hf"]["nearfield_height_mm"]), 0.01);
+}
+
+#[test]
+fn c10_errors_of_049_pass_through_and_no_view_is_written() {
+    let r = Run::new("line.kicad_pcb", LINE, Some("-5"));
+    let e = r.try_run().expect_err("error");
+    assert_eq!(e.to_string(), "error E0951: frequency must be >= 0 Hz");
+    assert_eq!(e.exit, 1);
+    assert!(!r.html_path().exists());
+    // Size guard of 049.
+    let cfg = PLANE.replace("peec_grid_mm = 1.0", "peec_grid_mm = 0.01");
+    let r = Run::new("slot_cross.kicad_pcb", &cfg, Some("1e6"));
+    let e = r.try_run().expect_err("error");
+    assert_eq!(e.code, "E0950");
+    assert!(
+        e.to_string().starts_with("error E0950: PEEC matrix needs "),
+        "{e}"
+    );
+    assert!(!r.html_path().exists());
+    // Unreadable list.
+    let r = Run::new("line.kicad_pcb", LINE, Some("ten"));
+    assert_eq!(r.try_run().expect_err("error").code, "E0952");
+    assert!(!r.html_path().exists());
+}
+
+#[test]
+fn c12_signal_via_without_ground_via_is_a_layer_change() {
+    let (doc, _) = Run::new("layer_change.kicad_pcb", TWO_PADS, Some("1e7")).go();
+    let l = hotspots(&doc, 1e7, "layer change");
+    assert_eq!(l.len(), 1, "{l:?}");
+    assert_eq!(pos(l[0]), (10.25, 5.25));
+    assert_eq!(
+        (
+            &l[0]["from_layer"],
+            &l[0]["to_layer"],
+            &l[0]["net"],
+            &l[0]["via"]
+        ),
+        (
+            &Value::from("F.Cu"),
+            &Value::from("B.Cu"),
+            &Value::from("SIG"),
+            &Value::from(0)
+        )
+    );
+    assert!(l[0]["nearest_return_via_mm"].is_null());
+    assert!(close(num(&l[0]["current_ma"]), 1000.0, 1e-6));
+}
+
+#[test]
+fn c13_ground_via_close_by_gives_no_layer_change() {
+    let (doc, _) = Run::new("layer_change_gnd.kicad_pcb", TWO_PADS, Some("1e7")).go();
+    assert!(hotspots(&doc, 1e7, "layer change").is_empty());
+}
+
+#[test]
+fn c14_c15_near_field_maxima_lie_over_the_current() {
+    let (doc, html) = Run::new("line.kicad_pcb", LINE, Some("1e6")).go();
+    let near = hotspots(&doc, 1e6, "near field");
+    assert!(!near.is_empty());
+    // C14: the largest maximum is within near_max_mm of the track.
+    let (x1, x2, y) = LINE_ENDS;
+    let d = seg_dist(pos(near[0]), (x1, y), (x2, y));
+    assert!(d <= limit("near_max_mm"), "{}: {d} mm", near[0]);
+    // Its value is the largest |H| of the run.
+    let f = frequency(&doc, 1e6);
+    assert_eq!(num(&near[0]["h_a_m"]), num(&f["max_h_a_m"]));
+    // C15: none farther than near_far_mm from copper with current, also on the other boards.
+    let far = limit("near_far_mm");
+    let check = |doc: &Value, html: &str, f: f64, label: &str| {
+        let cu = HfView::of(html, label).carrying();
+        for h in hotspots(doc, f, "near field") {
+            let d = cu
+                .iter()
+                .map(|c| dist(*c, pos(h)))
+                .fold(f64::INFINITY, f64::min);
+            assert!(d <= far, "{label}: {h}: {d} mm from copper with current");
+        }
+    };
+    check(&doc, &html, 1e6, "1 MHz");
+    for board in ["slot_cross.kicad_pcb", "return_detour.kicad_pcb"] {
+        let (doc, html) = Run::new(board, PLANE, Some("0,1e7")).go();
+        check(&doc, &html, 1e7, "10 MHz");
+        check(&doc, &html, 0.0, "0 Hz");
+    }
+}
+
+#[test]
+fn default_list_and_views_of_r1() {
+    let (doc, html) = Run::new("line.kicad_pcb", LINE, Some("default")).go();
+    let f: Vec<f64> = doc["results"]["hf"]["frequencies"]
+        .as_array()
+        .expect("frequencies")
+        .iter()
+        .map(|x| num(&x["freq_hz"]))
+        .collect();
+    assert_eq!(f, [1e3, 1e6, 1e7, 1e8]);
+    let labels: Vec<String> = data(&html)["hf"]["views"]
+        .as_array()
+        .expect("views")
+        .iter()
+        .map(|v| v["label"].as_str().expect("label").to_owned())
+        .collect();
+    assert_eq!(labels, ["DC", "1 kHz", "1 MHz", "10 MHz", "100 MHz"]);
+    // Every view holds one value per cell and point.
+    let d = data(&html);
+    let (nx, ny) = (
+        d["hf"]["nx"].as_u64().expect("nx"),
+        d["hf"]["ny"].as_u64().expect("ny"),
+    );
+    for v in d["hf"]["views"].as_array().expect("views") {
+        assert_eq!(f32s(&v["jx"]).len() as u64, 2 * nx * ny);
+        assert_eq!(f32s(&v["hmap"]).len() as u64, nx * ny);
+    }
+}
+
+#[test]
+fn field_without_freq_has_no_hf_part() {
+    let (doc, html) = Run::new("line.kicad_pcb", LINE, None).go();
+    assert!(doc["results"].get("hf").is_none());
+    assert!(data(&html).get("hf").is_none());
+    // Without --view the JSON of --freq is the same as with it.
+    let mut r = Run::new("line.kicad_pcb", LINE, Some("1e6"));
+    let with = r.try_run().expect("with view");
+    r.opts.view = None;
+    assert_eq!(r.try_run().expect("without view"), with);
+}
+
+#[test]
+fn freq_belongs_to_hf_and_field() {
+    let mut o = Options::new("crossings", fixture("line.kicad_pcb"));
+    o.freq = Some("1e6".to_owned());
+    let e = run(&o).expect_err("error");
+    assert_eq!(
+        e.to_string(),
+        "error E0706: --freq is an option of the tools hf and field, not 'crossings'"
+    );
+    assert_eq!(e.exit, 2);
+}
+
+/// C1 on the board of 049: at 10 MHz the return current on B.Cu peaks under the track
+/// (y = 5), in the middle of the board (x = 15).
+#[test]
+fn c1_return_paths_maximum_under_the_trace() {
+    let cfg = format!("[dc]\ngrid_mm = 0.5\n\n{TWO_PADS}");
+    let (_, html) = Run::new("return_paths.kicad_pcb", &cfg, Some("1e7")).go();
+    let f = HfView::of(&html, "10 MHz");
+    let y = f.column_max_y(1, 15.0);
+    assert!((y - 5.0).abs() <= limit("under_mm"), "maximum at y = {y}");
+}
+
+/// Release build, median of 3 runs: 2.03 s (three runs of the board).
+mod speed_medium {
+    use super::*;
+
+    #[test]
+    fn c7_c16_same_input_gives_identical_html_and_json() {
+        let a = Run::new("return_detour.kicad_pcb", PLANE, Some("1e7"));
+        let b = Run::new("return_detour.kicad_pcb", PLANE, Some("1e7"));
+        let (ja, ha) = (a.try_run().expect("a"), a.html_path());
+        let (jb, hb) = (b.try_run().expect("b"), b.html_path());
+        assert_eq!(ja, jb);
+        let (ha, hb) = (std::fs::read(ha).expect("a"), std::fs::read(hb).expect("b"));
+        assert!(ha == hb, "HTML differs");
+        // C16: a change in the input is seen by the same comparison (another frequency).
+        let c = Run::new("return_detour.kicad_pcb", PLANE, Some("2e7"));
+        let jc = c.try_run().expect("c");
+        assert_ne!(ja, jc);
+        assert!(std::fs::read(c.html_path()).expect("c") != ha);
+    }
+}

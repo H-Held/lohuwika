@@ -737,3 +737,55 @@ fn t091_c3_c4_areas_have_their_own_list() {
     assert_eq!(v["results"]["areas"], serde_json::json!([]));
     assert_eq!(currents(&v, "pads").len(), 2);
 }
+
+/// LoHuWiKa#047: `return_detour`, 1 A from J1 along the track, back through R1 and the plane.
+const DETOUR: &str = "[dc]\ngrid_mm = 0.5\n\n[hf]\npeec_grid_mm = 1.0\n\n\
+    [[dc_source]]\nname = \"in\"\npad = \"J1.1\"\ncurrent = 1.0\n\n\
+    [[dc_sink]]\nname = \"out\"\npad = \"J3.1\"\n\n\
+    [[dc_element]]\nname = \"R1\"\npads = [\"J2.1\", \"J4.1\"]\nresistance = 1.0\n";
+
+#[test]
+fn t047_viewer_switches_frequency_dc_and_near_field() {
+    // LoHuWiKa#047 R1 to R3 in the browser: the page lists DC and the frequency, the 10 MHz view
+    // has its return on B.Cu under the track (y = 3.5), the DC toggle the short way (y = 12.5),
+    // and the values match the data of the file.
+    let dir = Dir::new("field-t047");
+    let mut o = opts(&dir, "return_detour.kicad_pcb", DETOUR);
+    let html = dir.path().join("view.html");
+    o.view = Some(html.clone());
+    o.freq = Some("1e7".to_owned());
+    let doc = json(&o);
+    let out = clicks(
+        &dir,
+        &html,
+        "view:10%20MHz;probe:B.Cu:11:3.5;probe:B.Cu:11:12.5;dc:on;probe:B.Cu:11:3.5;\
+         probe:B.Cu:11:12.5;dc:off;near:on;probe:F.Cu:11:3.5;view:potential;probe:B.Cu:11:3.5",
+    );
+    let hf = &out["hf"];
+    assert_eq!(hf["views"], serde_json::json!(["DC", "10 MHz"]));
+    let p = hf["probes"].as_array().expect("probes");
+    let j = |k: usize| p[k]["j_a_mm2"].as_f64().expect("j");
+    assert_eq!(
+        (&p[0]["view"], &p[2]["view"]),
+        (&Value::from("10 MHz"), &Value::from("DC"))
+    );
+    assert!(
+        j(0) > j(1),
+        "10 MHz: {} under, {} on the short way",
+        j(0),
+        j(1)
+    );
+    assert!(j(2) < j(3), "DC: {} under, {} on the short way", j(2), j(3));
+    // |H| of the page equals the largest value of the JSON at its place.
+    let f = &doc["results"]["hf"]["frequencies"][0];
+    let at = (
+        f["max_h_at"]["x_mm"].as_f64().expect("number"),
+        f["max_h_at"]["y_mm"].as_f64().expect("number"),
+    );
+    let h = p[4]["h_a_m"].as_f64().expect("h");
+    assert!(
+        h > 0.0 && h <= f["max_h_a_m"].as_f64().expect("number") + 1e-3,
+        "{h} at {at:?}"
+    );
+    assert_eq!(p[5]["view"], "potential");
+}

@@ -207,7 +207,7 @@ fn copper_area(board: &Board) -> f64 {
 
 /// Direction of a segment.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Dir {
+pub(crate) enum Dir {
     /// From cell `(ix, iy)` to `(ix + 1, iy)`.
     X,
     /// From cell `(ix, iy)` to `(ix, iy + 1)`.
@@ -218,28 +218,28 @@ enum Dir {
 
 /// One segment of the PEEC model.
 #[derive(Clone, Debug)]
-struct Segment {
+pub(crate) struct Segment {
     /// Nodes at the start and the end; the current flows from `a` to `b`.
-    a: usize,
-    b: usize,
-    ohm: f64,
-    dir: Dir,
-    layer: usize,
+    pub(crate) a: usize,
+    pub(crate) b: usize,
+    pub(crate) ohm: f64,
+    pub(crate) dir: Dir,
+    pub(crate) layer: usize,
     /// Cells at both ends.
-    ca: usize,
-    cb: usize,
+    pub(crate) ca: usize,
+    pub(crate) cb: usize,
     /// X, Y: column and row of `ca`. Z: unused.
-    ix: usize,
-    iy: usize,
+    pub(crate) ix: usize,
+    pub(crate) iy: usize,
     /// Z: centre in mm, ends in m (z down), radius in m.
-    at: geom::Pt,
-    z: (f64, f64),
-    radius: f64,
+    pub(crate) at: geom::Pt,
+    pub(crate) z: (f64, f64),
+    pub(crate) radius: f64,
 }
 
 /// A port of the network.
 #[derive(Clone, Debug)]
-struct Port {
+pub(crate) struct Port {
     name: String,
     source: bool,
     node: usize,
@@ -249,27 +249,30 @@ struct Port {
 }
 
 /// The PEEC network of a board.
-struct Network {
-    grid: Grid,
+pub(crate) struct Network {
+    pub(crate) grid: Grid,
     /// Node of every copper cell, `usize::MAX` without copper.
-    cell_node: Vec<usize>,
+    pub(crate) cell_node: Vec<usize>,
     /// Cell is part of a pad, via land or port area.
-    cell_group: Vec<bool>,
-    nodes: usize,
-    segments: Vec<Segment>,
+    pub(crate) cell_group: Vec<bool>,
+    /// Net of every cell (index in `nets`), `NONE` without copper.
+    pub(crate) cell_net: Vec<u32>,
+    pub(crate) nets: Vec<String>,
+    pub(crate) nodes: usize,
+    pub(crate) segments: Vec<Segment>,
     /// `[[dc_element]]`: nodes and conductance.
-    elements: Vec<(usize, usize, f64)>,
-    fixed: BTreeMap<usize, f64>,
-    ports: Vec<Port>,
+    pub(crate) elements: Vec<(usize, usize, f64)>,
+    pub(crate) fixed: BTreeMap<usize, f64>,
+    pub(crate) ports: Vec<Port>,
     /// Index of every node among the unknowns, `usize::MAX` for fixed nodes and copper without a
     /// sink.
-    unknown: Vec<usize>,
-    count: usize,
+    pub(crate) unknown: Vec<usize>,
+    pub(crate) count: usize,
     /// Node belongs to copper with a sink.
-    solved: Vec<bool>,
+    pub(crate) solved: Vec<bool>,
     /// Depth of every layer in m, thickness in m.
-    depth: Vec<f64>,
-    thickness: Vec<f64>,
+    pub(crate) depth: Vec<f64>,
+    pub(crate) thickness: Vec<f64>,
 }
 
 fn setup(message: String) -> LayoutError {
@@ -488,6 +491,8 @@ fn network(board: &Board, dc: &DcConfig) -> Result<Network, LayoutError> {
     segments.retain(|s| solved[s.a]);
     Ok(Network {
         cell_group: r.group.iter().map(|g| *g != NONE).collect(),
+        cell_net: r.net.clone(),
+        nets: r.nets.clone(),
         grid,
         cell_node: node,
         nodes,
@@ -540,9 +545,9 @@ fn inductances(net: &Network) -> Vec<f64> {
 }
 
 /// Current of every segment and the values of the ports at one frequency.
-struct Solved {
-    current: Vec<C>,
-    ports: Vec<(String, bool, C, C)>,
+pub(crate) struct Solved {
+    pub(crate) current: Vec<C>,
+    pub(crate) ports: Vec<(String, bool, C, C)>,
 }
 
 fn failed(f: f64) -> LayoutError {
@@ -740,6 +745,33 @@ fn phase(c: C) -> f64 {
     }
 }
 
+/// Complex current density `(Jx, Jy)` of every cell in A/mm²: the mean of the segment currents
+/// through its two faces in x and in y over the cross-section `h · t`. Zero without a segment.
+pub(crate) fn cell_density(net: &Network, current: &[C]) -> Vec<(C, C)> {
+    let g = &net.grid;
+    let mut face = vec![[C::ZERO; 4]; g.cells()];
+    for (seg, i) in net.segments.iter().zip(current) {
+        match seg.dir {
+            Dir::X => {
+                face[seg.ca][1] = *i;
+                face[seg.cb][0] = *i;
+            }
+            Dir::Y => {
+                face[seg.ca][3] = *i;
+                face[seg.cb][2] = *i;
+            }
+            Dir::Z { .. } => {}
+        }
+    }
+    face.iter()
+        .enumerate()
+        .map(|(c, f)| {
+            let area = g.h * g.thickness_mm[g.split(c).0];
+            ((f[0] + f[1]) * (0.5 / area), (f[2] + f[3]) * (0.5 / area))
+        })
+        .collect()
+}
+
 /// JSON of one frequency (units: mA, mV, A/mm², degrees, mm).
 fn frequency_json(net: &Network, f: f64, s: &Solved) -> J {
     let g = &net.grid;
@@ -762,19 +794,14 @@ fn frequency_json(net: &Network, f: f64, s: &Solved) -> J {
             ])
         })
         .collect();
-    let mut face = vec![[C::ZERO; 4]; g.cells()];
     let mut segments = Vec::with_capacity(net.segments.len());
     for (seg, i) in net.segments.iter().zip(&s.current) {
         let (dir, at) = match seg.dir {
             Dir::X => {
-                face[seg.ca][1] = *i;
-                face[seg.cb][0] = *i;
                 let c = g.centre(seg.ix, seg.iy);
                 ("x", (c.0 + g.h / 2.0, c.1))
             }
             Dir::Y => {
-                face[seg.ca][3] = *i;
-                face[seg.cb][2] = *i;
                 let c = g.centre(seg.ix, seg.iy);
                 ("y", (c.0, c.1 + g.h / 2.0))
             }
@@ -795,6 +822,7 @@ fn frequency_json(net: &Network, f: f64, s: &Solved) -> J {
         }
         segments.push(J::Obj(m));
     }
+    let density = cell_density(net, &s.current);
     let mut cells = Vec::new();
     let mut best = (0.0, String::new(), (0.0, 0.0));
     for (c, n) in net.cell_node.iter().enumerate() {
@@ -806,9 +834,7 @@ fn frequency_json(net: &Network, f: f64, s: &Solved) -> J {
         let (j, ph) = if net.cell_group[c] {
             (0.0, 0.0)
         } else {
-            let area = g.h * g.thickness_mm[l];
-            let jx = (face[c][0] + face[c][1]) * (0.5 / area);
-            let jy = (face[c][2] + face[c][3]) * (0.5 / area);
+            let (jx, jy) = density[c];
             let main = if jx.abs() >= jy.abs() { jx } else { jy };
             ((jx.norm_sqr() + jy.norm_sqr()).sqrt(), phase(main))
         };
@@ -845,9 +871,23 @@ pub fn direction(_key: &str) -> Direction {
     Direction::None
 }
 
-/// Run the tool for the frequencies of `--freq`.
-pub fn run(board: &Board, cfg: &Config, freq: &str) -> Result<ToolOutput, LayoutError> {
-    let list = frequencies(freq)?;
+/// The network of a board and its solution at every frequency of a list.
+pub(crate) struct Hf {
+    pub(crate) net: Network,
+    pub(crate) list: Vec<f64>,
+    /// One per entry of `list`.
+    pub(crate) solved: Vec<Solved>,
+    /// The `dc` solution on the PEEC grid (frequency 0).
+    pub(crate) dc: Solved,
+    /// Memory of the dense matrices, 0 without a frequency above 0.
+    pub(crate) bytes: f64,
+    pub(crate) cond: Option<f64>,
+    pub(crate) warnings: Vec<String>,
+}
+
+/// Solve the board at every frequency of `list` (R1 to R5): size guard, network, inductances,
+/// one solve per frequency above 0. Errors E0950, E0902 and those of `dc` pass through.
+pub(crate) fn solve(board: &Board, cfg: &Config, list: &[f64]) -> Result<Hf, LayoutError> {
     let mut dc_cfg = cfg.dc.clone();
     dc_cfg.grid_mm = cfg.hf.peec_grid_mm;
     let h = dc_cfg.grid_mm;
@@ -876,28 +916,50 @@ pub fn run(board: &Board, cfg: &Config, freq: &str) -> Result<ToolOutput, Layout
         }
         cond = Some(c);
     }
-    let mut out = Vec::with_capacity(list.len());
-    for f in &list {
-        let s = if *f > 0.0 {
+    let mut solved = Vec::with_capacity(list.len());
+    for f in list {
+        solved.push(if *f > 0.0 {
             solve_at(&net, &l, *f)?
         } else {
             from_dc(&net, &dc_solution)
-        };
-        out.push(frequency_json(&net, *f, &s));
+        });
     }
+    let dc = from_dc(&net, &dc_solution);
+    Ok(Hf {
+        net,
+        list: list.to_vec(),
+        solved,
+        dc,
+        bytes: if ac { bytes } else { 0.0 },
+        cond,
+        warnings,
+    })
+}
+
+/// Run the tool for the frequencies of `--freq`.
+pub fn run(board: &Board, cfg: &Config, freq: &str) -> Result<ToolOutput, LayoutError> {
+    let list = frequencies(freq)?;
+    let hf = solve(board, cfg, &list)?;
+    let net = &hf.net;
+    let out: Vec<J> = hf
+        .list
+        .iter()
+        .zip(&hf.solved)
+        .map(|(f, s)| frequency_json(net, *f, s))
+        .collect();
     let g = &net.grid;
     let results = J::obj([
         (
             "grid",
             J::obj([
-                ("peec_grid_mm", J::Num(h)),
+                ("peec_grid_mm", J::Num(g.h)),
                 ("nx", J::count(g.nx)),
                 ("ny", J::count(g.ny)),
                 ("layers", J::count(g.layers.len())),
-                ("segments", J::count(nb)),
-                ("unknowns", J::count(nn)),
-                ("matrix_gb", J::Num(if ac { bytes / 1e9 } else { 0.0 })),
-                ("inductance_condition", J::opt_num(cond)),
+                ("segments", J::count(net.segments.len())),
+                ("unknowns", J::count(net.count)),
+                ("matrix_gb", J::Num(hf.bytes / 1e9)),
+                ("inductance_condition", J::opt_num(hf.cond)),
             ]),
         ),
         ("frequencies", J::Arr(out)),
@@ -905,6 +967,6 @@ pub fn run(board: &Board, cfg: &Config, freq: &str) -> Result<ToolOutput, Layout
     Ok(ToolOutput {
         results,
         findings: Vec::new(),
-        warnings,
+        warnings: hf.warnings,
     })
 }

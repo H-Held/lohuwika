@@ -7,6 +7,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout field <board> --freq <list>`: high-frequency return current from the PEEC model of `hf`, the
+  magnetic near field |H| in A/m above the board (Biot-Savart over the segments, height `[field] nearfield_mm`, default
+  1 mm) and EMC hotspots per frequency: `return path`, `slot crossing`, `layer change`, `near field`. `--freq default`
+  gives 1 kHz, 1 MHz, 10 MHz, 100 MHz. The viewer gets a frequency selector, a DC toggle (DC on the PEEC grid), an |H|
+  overlay and hotspot marks. JSON key `hf` in the results. New errors E0943, E0944. The E0706 text for `--freq` with
+  another tool names `hf and field`. New in the crate: module `lohuwika_layout::nearfield`, `field::emc`,
+  `FieldConfig::nearfield_mm`; `field::run` and `field::viewer` take the HF part
+  ([docs/api/layout.md](docs/api/layout.md#high-frequency---freq-lohuwika047), LoHuWiKa#047). (Y)
 - `lohuwika layout hf <board> --freq <list>`: current distribution in the copper per frequency by PEEC, with the
   resistance of `dc` and partial self and mutual inductances of all segments, also across layers. Complex current per
   segment, |J| and phase per cell, current and voltage per port. `--freq` takes `1e3,1e6` or

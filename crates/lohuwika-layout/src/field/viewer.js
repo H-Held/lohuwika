@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 // LoHuWiKa#046: current field viewer. Plain JavaScript, no libraries, no network.
+// LoHuWiKa#047: with `hf` in the data also a view per frequency (PEEC grid), DC toggle, |H|.
 // Board axes: x right, y down (as KiCad). Direction in degrees: 0 = +x, 90 = up on
 // screen (-y), counter-clockwise.
 "use strict";
@@ -221,6 +222,7 @@
   }
 
   function draw() {
+    if (hfShown() >= 0) { drawHf(); return; }
     const img = ctx.createImageData(NX, NY);
     const span = D.v_max_mv - D.v_min_mv;
     for (let iy = 0; iy < NY; iy++) {
@@ -302,6 +304,136 @@
       D.layer_current[layer] ? "" : "no current on " + D.layers[layer];
   }
 
+
+  // LoHuWiKa#047: HF views. sel: index in F.views of the chosen frequency, -1 for the
+  // potential view of 046; dcOn: show F.views[0] (DC on the PEEC grid) instead.
+  const F = D.hf || null;
+  let sel = -1, dcOn = false, nearOn = false;
+  const HV = F ? F.views.map((v) => ({ jx: f32(v.jx), jy: f32(v.jy), ph: f32(v.ph), h: f32(v.hmap) })) : [];
+  const ST = F ? i32(F.state) : null;
+  const FPER = F ? F.nx * F.ny : 0;
+  function hfShown() { return F && sel >= 0 ? (dcOn ? 0 : sel) : -1; }
+
+  // Hue from the phase: -90° blue, 0° green, 90° red.
+  function phaseColour(ph) {
+    const t = Math.max(0, Math.min(1, (ph + 90) / 180));
+    const hue = 240 * (1 - t);
+    const c = 0.8, x = c * (1 - Math.abs((hue / 60) % 2 - 1)), m = 0.15;
+    const seg = Math.floor(hue / 60);
+    const rgb = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.min(seg, 5)];
+    return [(rgb[0] + m) * 255, (rgb[1] + m) * 255, (rgb[2] + m) * 255];
+  }
+
+  // What the HF view v shows at (x, y) on layer l.
+  function hfProbe(v, l, x, y) {
+    const V0 = F.views[v], A = HV[v];
+    const out = { view: V0.label, layer: D.layers[l], x_mm: round(x, 4), y_mm: round(y, 4), copper: false };
+    const ix = Math.floor((x - F.origin[0]) / F.h), iy = Math.floor((y - F.origin[1]) / F.h);
+    if (ix < 0 || iy < 0 || ix >= F.nx || iy >= F.ny) return out;
+    const c = l * FPER + iy * F.nx + ix, k = iy * F.nx + ix;
+    out.h_a_m = round(A.h[k], 6);
+    out.copper = ST[c] >= 0;
+    out.solved = ST[c] >= 1;
+    const j = Math.hypot(A.jx[c], A.jy[c]);
+    out.j_a_mm2 = ST[c] === 1 ? round(j, 6) : null;
+    out.phase_deg = ST[c] === 1 ? round(A.ph[c], 3) : null;
+    out.dir_deg = ST[c] === 1 && j > 0
+      ? round((Math.atan2(-A.jy[c], A.jx[c]) * 180 / Math.PI + 360) % 360, 3) : null;
+    return out;
+  }
+
+  function drawHf() {
+    const v = hfShown(), V0 = F.views[v], A = HV[v];
+    const img = ctx.createImageData(F.nx, F.ny);
+    for (let iy = 0; iy < F.ny; iy++) {
+      for (let ix = 0; ix < F.nx; ix++) {
+        const k = iy * F.nx + ix, c = layer * FPER + k, p = k * 4;
+        let rgb;
+        if (nearOn) rgb = colour(V0.h_max > 0 ? A.h[k] / V0.h_max : 0);
+        else if (ST[c] < 0) rgb = [200, 200, 200];
+        else if (ST[c] === 0) rgb = [150, 150, 150];
+        else if (ST[c] === 2) rgb = [70, 70, 70];
+        else rgb = Math.hypot(A.jx[c], A.jy[c]) > 1e-3 * V0.j_max ? phaseColour(A.ph[c]) : [235, 235, 235];
+        img.data[p] = rgb[0]; img.data[p + 1] = rgb[1]; img.data[p + 2] = rgb[2]; img.data[p + 3] = 255;
+      }
+    }
+    const off = document.createElement("canvas");
+    off.width = F.nx; off.height = F.ny;
+    off.getContext("2d").putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const s = F.h / H * S;
+    ctx.drawImage(off, X(F.origin[0]), Y(F.origin[1]), F.nx * s, F.ny * s);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#555";
+    for (const t of D.tracks) {
+      if (t[0] !== layer) continue;
+      ctx.beginPath(); ctx.moveTo(X(t[1]), Y(t[2])); ctx.lineTo(X(t[3]), Y(t[4])); ctx.stroke();
+    }
+    ctx.strokeStyle = "#000";
+    for (const vi of D.vias) {
+      ctx.beginPath();
+      ctx.arc(X(vi.x), Y(vi.y), Math.max(2, vi.size / 2 / H * S), 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+    // Arrows of |J| at the phase of the cell, log or linear as the 046 view.
+    const k = Math.max(1, Math.ceil(14 / s));
+    ctx.strokeStyle = "#111";
+    for (let iy = Math.floor(k / 2); iy < F.ny; iy += k) {
+      for (let ix = Math.floor(k / 2); ix < F.nx; ix += k) {
+        const c = layer * FPER + iy * F.nx + ix;
+        if (ST[c] !== 1) continue;
+        const j = Math.hypot(A.jx[c], A.jy[c]);
+        if (!(j > 0) || !(V0.j_max > 0)) continue;
+        let r = logScale ? (Math.log10(j / V0.j_max) + 3) / 3 : j / V0.j_max;
+        r = Math.max(0, Math.min(1, r));
+        if (r <= 0) continue;
+        const len = r * k * s * 0.9, ux = A.jx[c] / j, uy = A.jy[c] / j;
+        const x0 = X(F.origin[0]) + (ix + 0.5) * s, y0 = Y(F.origin[1]) + (iy + 0.5) * s;
+        const x1 = x0 + ux * len, y1 = y0 + uy * len, hl = Math.max(2, len * 0.35);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+        ctx.lineTo(x1 - hl * (ux * 0.866 - uy * 0.5), y1 - hl * (uy * 0.866 + ux * 0.5));
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x1 - hl * (ux * 0.866 + uy * 0.5), y1 - hl * (uy * 0.866 - ux * 0.5));
+        ctx.stroke();
+      }
+    }
+    // Hotspots: return path orange, slot crossing red, layer change purple, near field cyan.
+    const ring = { "return path": "#e08000", "slot crossing": "#d00000", "layer change": "#8000c0", "near field": "#00a0c0" };
+    ctx.lineWidth = 2;
+    for (const h of V0.hotspots) {
+      if (h.layer !== undefined && h.layer !== D.layers[layer] && h.kind !== "layer change") continue;
+      ctx.strokeStyle = ring[h.kind] || "#000";
+      ctx.beginPath();
+      ctx.arc(X(h.x_mm), Y(h.y_mm), 7, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+    document.getElementById("hfnote").textContent = V0.label + ": |J| max " + round(V0.j_max, 4) +
+      " A/mm², |H| max " + round(V0.h_max, 4) + " A/m at " + F.height_mm + " mm, " +
+      V0.hotspots.length + " hotspots";
+    document.getElementById("note").textContent =
+      D.layer_current[layer] ? "" : "no current on " + D.layers[layer];
+  }
+
+  if (F) {
+    document.getElementById("hf").hidden = false;
+    const s = document.getElementById("freq");
+    const add = (value, text) => {
+      const o = document.createElement("option");
+      o.value = String(value);
+      o.textContent = text;
+      s.appendChild(o);
+    };
+    add(-1, "potential (DC)");
+    F.views.forEach((v, i) => { if (i > 0) add(i, v.label); });
+    sel = F.views.length > 1 ? 1 : -1;
+    s.value = String(sel);
+    s.addEventListener("change", () => { sel = Number(s.value); draw(); });
+    document.getElementById("dc").addEventListener("change", (e) => { dcOn = e.target.checked; draw(); });
+    document.getElementById("near").addEventListener("change", (e) => { nearOn = e.target.checked; draw(); });
+  }
+
   // Controls.
   const bar = document.getElementById("layers");
   D.layers.forEach((name, l) => {
@@ -345,6 +477,17 @@
     const r = canvas.getBoundingClientRect();
     const x = D.origin[0] + (e.clientX - r.left) / S * H;
     const y = D.origin[1] + (e.clientY - r.top) / S * H;
+    if (hfShown() >= 0) {
+      const q = hfProbe(hfShown(), layer, x, y);
+      tip.textContent = q.view + " " + q.layer + " " + q.x_mm + ", " + q.y_mm + " mm" +
+        (q.j_a_mm2 !== null && q.j_a_mm2 !== undefined ? "\n|J| " + q.j_a_mm2 + " A/mm²\nphase " +
+          q.phase_deg + "°\ndirection " + q.dir_deg + "°" : "\nno current") +
+        (q.h_a_m !== undefined ? "\n|H| " + q.h_a_m + " A/m" : "");
+      tip.style.left = (e.clientX - r.left + 24) + "px";
+      tip.style.top = (e.clientY - r.top + 14) + "px";
+      tip.style.display = "block";
+      return;
+    }
     const p = click(layer, x, y);
     draw();
     tip.textContent = describe(p, lines.length);
@@ -359,8 +502,27 @@
   const m = /^#test=(.*)$/.exec(decodeURIComponent(location.hash || ""));
   if (m) {
     const out = { layers: D.layers, clicks: [] };
+    if (F) out.hf = { views: F.views.map((v) => v.label), probes: [] };
     for (const cmd of m[1].split(";")) {
       const a = cmd.split(":");
+      // LoHuWiKa#047: view:<label>, dc:on|off, near:on|off, probe:<layer>:<x>:<y>.
+      if (F && a[0] === "view") {
+        sel = a[1] === "potential" ? -1 : F.views.findIndex((v, i) => i > 0 && v.label === a[1]);
+        document.getElementById("freq").value = String(sel);
+        continue;
+      }
+      if (F && (a[0] === "dc" || a[0] === "near")) {
+        const on = a[1] === "on";
+        if (a[0] === "dc") dcOn = on; else nearOn = on;
+        document.getElementById(a[0]).checked = on;
+        continue;
+      }
+      if (F && a[0] === "probe") {
+        const v = hfShown();
+        const l = D.layers.indexOf(a[1]);
+        out.hf.probes.push(v >= 0 ? hfProbe(v, l, Number(a[2]), Number(a[3])) : { view: "potential" });
+        continue;
+      }
       if (a[0] !== "click") continue;
       const l = D.layers.indexOf(a[1]);
       const p = click(l, Number(a[2]), Number(a[3]));
