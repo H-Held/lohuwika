@@ -237,18 +237,24 @@ struct Progress {
     fraction: Option<f64>,
     /// `wall_s + eta_s` of the last line with an estimate.
     total_s: Option<f64>,
-    /// The `done` line.
-    done: Option<Value>,
+}
+
+/// What a run wrote on standard error.
+#[derive(Debug, Default, Clone)]
+struct Output {
+    /// Standard error without progress lines.
+    text: String,
+    /// Lines were left out of `text` ([`MAX_TEXT`]).
+    cut: bool,
+    /// Code of the `done` line of `--progress=json`, if it has one.
+    code: Option<Value>,
 }
 
 struct State {
     status: Status,
     child: Option<Child>,
     progress: Progress,
-    /// Standard error without progress lines.
-    text: String,
-    /// Lines were left out of `text` ([`MAX_TEXT`]).
-    text_cut: bool,
+    out: Output,
     exit_code: Option<i32>,
     ended: Option<Instant>,
     /// Answer fields of an ended run.
@@ -377,8 +383,7 @@ impl Runs {
                 status: Status::Running,
                 child: None,
                 progress: Progress::default(),
-                text: String::new(),
-                text_cut: false,
+                out: Output::default(),
                 exit_code: None,
                 ended: None,
                 result: Map::new(),
@@ -410,9 +415,11 @@ impl Runs {
 // ---------------------------------------------------------------------------------------
 // Processes.
 
-fn read_capped<R: Read>(r: R, cap: u64) -> Vec<u8> {
+/// The first `cap` bytes of `r`; the rest is read and dropped, so the writer never blocks.
+fn read_capped<R: Read>(mut r: R, cap: u64) -> Vec<u8> {
     let mut buf = Vec::new();
-    let _ = r.take(cap).read_to_end(&mut buf);
+    let _ = (&mut r).take(cap).read_to_end(&mut buf);
+    let _ = std::io::copy(&mut r, &mut std::io::sink());
     buf
 }
 
@@ -556,18 +563,18 @@ fn on_stderr_line(r: &Run, text: &str) {
                 s.progress.total_s = Some(w + e);
             }
             if v.get("event").and_then(Value::as_str) == Some("done") {
-                s.progress.done = Some(v);
+                s.out.code = v.get("code").filter(|c| c.is_string()).cloned();
             }
             drop(s);
             r.changed.notify_all();
             return;
         }
     }
-    if s.text.len() + trimmed.len() < MAX_TEXT {
-        s.text.push_str(trimmed);
-        s.text.push('\n');
+    if s.out.text.len() + trimmed.len() < MAX_TEXT {
+        s.out.text.push_str(trimmed);
+        s.out.text.push('\n');
     } else {
-        s.text_cut = true;
+        s.out.cut = true;
     }
 }
 
@@ -602,16 +609,23 @@ fn monitor(
     let stdout = out_rx
         .recv_timeout(Duration::from_secs(5))
         .unwrap_or_default();
+    let out = {
+        let s = lock(&r.state);
+        if s.status != Status::Running {
+            return;
+        }
+        s.out.clone()
+    };
+    // Without the lock: a large result table takes a while to count.
+    let (status, fields) = match r.what {
+        What::Simulation => sim_result(r, &out, code),
+        What::Tests => tests_result(&out, code, &stdout),
+    };
     let mut s = lock(&r.state);
     if s.status != Status::Running {
         return;
     }
     s.exit_code = code;
-    let result = match r.what {
-        What::Simulation => sim_result(r, &s, code),
-        What::Tests => tests_result(&s, code, &stdout),
-    };
-    let (status, fields) = result;
     s.status = status;
     s.result = fields;
     s.ended = Some(Instant::now());
@@ -632,17 +646,11 @@ fn failed(stage: &str, code: Option<i32>, text: &str) -> (Status, Map<String, Va
     (Status::Failed, m)
 }
 
-fn sim_result(r: &Run, s: &State, code: Option<i32>) -> (Status, Map<String, Value>) {
+fn sim_result(r: &Run, s: &Output, code: Option<i32>) -> (Status, Map<String, Value>) {
     // 0: done; 3: done, a .check failed or a limit was exceeded.
     if !matches!(code, Some(0 | 3)) {
         let mut f = failed("run", code, &s.text);
-        if let Some(c) = s
-            .progress
-            .done
-            .as_ref()
-            .and_then(|d| d.get("code"))
-            .filter(|c| c.is_string())
-        {
+        if let Some(c) = &s.code {
             f.1.insert("code".into(), c.clone());
         }
         return f;
@@ -660,9 +668,9 @@ fn sim_result(r: &Run, s: &State, code: Option<i32>) -> (Status, Map<String, Val
 }
 
 /// `messages`, and `truncated` with the reason when lines were left out (trace.md rule 3).
-fn messages(m: &mut Map<String, Value>, s: &State) {
+fn messages(m: &mut Map<String, Value>, s: &Output) {
     m.insert("messages".into(), Value::from(s.text.trim_end()));
-    if s.text_cut {
+    if s.cut {
         m.insert("truncated".into(), Value::from(true));
         m.insert(
             "rest".into(),
@@ -674,7 +682,7 @@ fn messages(m: &mut Map<String, Value>, s: &State) {
     }
 }
 
-fn tests_result(s: &State, code: Option<i32>, stdout: &[u8]) -> (Status, Map<String, Value>) {
+fn tests_result(s: &Output, code: Option<i32>, stdout: &[u8]) -> (Status, Map<String, Value>) {
     let report: Option<Value> = serde_json::from_slice(stdout).ok();
     let Some(list) = report
         .as_ref()
@@ -1240,6 +1248,18 @@ mod tests {
         assert_eq!(analyses_of(&p), vec!["tran", "op"]);
         std::fs::write(&p, "V1 a 0 1\n").unwrap();
         assert!(analyses_of(&p).is_empty());
+    }
+
+    #[test]
+    fn capped_reader_drains_the_rest() {
+        let data = vec![b'x'; 10_000];
+        let mut r = std::io::Cursor::new(data);
+        assert_eq!(read_capped(&mut r, 100), vec![b'x'; 100]);
+        assert_eq!(r.position(), 10_000);
+        assert_eq!(
+            read_capped(std::io::Cursor::new(b"ab".to_vec()), 100),
+            b"ab"
+        );
     }
 
     #[test]
