@@ -7,6 +7,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika-mcp` simulation tools (level `simulate`): `sim_run(analysis)` (netlist of the open KiCad project by
+  `lohuwika import kicad` in a private temporary folder, `lohuwika run --progress=json`; run id, status, summary),
+  `sim_status(run_id)` (status, percent; a run of more than 60 s answers `running` at once), `sim_read_waveform(run_id,
+  signal, max_points)` (at most 20000 points, first and last kept), `sim_stop(run_id)`, `sim_run_tests(filter)`
+  (`lohuwika test --json`, per test status, broken check, measured value and limit). KiCad files are only read
+  ([docs/api/mcp.md](docs/api/mcp.md#simulation-tools), LoHuWiKa#025). (Y)
+- `lohuwika test`: `--filter <text>` (tests whose name contains the text), `--netlist <file>` (replaces the key
+  `netlist`); test report 1.2 with `failure.limit`, the broken limit ([docs/api/test.md](docs/api/test.md),
+  LoHuWiKa#025). (Y)
 - `lohuwika import kicad <file.kicad_pro|file.kicad_sch> [-o <file.cir>]`: KiCad 10 project to netlist, read only,
   without KiCad. Own reader of `.kicad_sch`: units, rotation and mirror, embedded symbols, wires, junctions, buses,
   labels, power symbols, sheets used more than once; net names as KiCad 10 shows them. Models from `[kicad.parts]` of

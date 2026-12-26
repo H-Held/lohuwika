@@ -229,6 +229,112 @@ Done at start (log lines `KiCad: ...`, `LoHuWiKa: ...`) and on every `get_status
 (`initialize`, `tools/list`). `client` is `clientInfo.name` of `initialize`, else `mcp`.
 Arguments are redacted; error records have `error_code` = `data.error`.
 
+## Simulation tools
+
+LoHuWiKa#025. Run LoHuWiKa on the open KiCad project and its project tests, read results.
+LoHuWiKa runs as its own process (`lohuwika`), never linked in. Module
+`crates/lohuwika-mcp/src/sim.rs`.
+
+| Tool | Level | Needs | Arguments | Answer |
+|---|---|---|---|---|
+| `sim_run` | simulate | LoHuWiKa, KiCad | `analysis` (optional: `tran`, `ac`, `dc`, `op`, `noise`, `pz`) | run object |
+| `sim_run_tests` | simulate | LoHuWiKa, KiCad | `filter` (optional text) | run object with `tests` |
+| `sim_status` | simulate | - | `run_id` | run object |
+| `sim_read_waveform` | simulate | - | `run_id`, `signal`, `max_points` (2 to 20000, default 2000) | points |
+| `sim_stop` | simulate | - | `run_id` | run object, `status` `stopped` |
+
+**How a run works.**
+
+1. LoHuWiKa check ([Version checks](#version-checks)) before anything else. Incompatible:
+   -32003 `component incompatible: <text>`, no process started.
+2. Open project from KiCad: `GetOpenDocuments` of the board (project folder and name), else
+   `ExpandTextVariables` of `${KIPRJMOD}` and `${PROJECTNAME}`. File `<folder>/<name>.kicad_pro`,
+   else `<name>.kicad_sch`. None: -32008 `no open document`.
+3. New private folder `lohuwika-mcp-sim-<pid>-<random>` in the temporary folder of the user
+   (Unix mode 0700). There `lohuwika import kicad <project> -o <name>.cir` (time limit 60 s).
+   KiCad files are only read, nothing is written next to them.
+4. `sim_run`: `lohuwika run --progress=json -o result.csv <name>.cir` in that folder.
+   `sim_run_tests`: `lohuwika test <folder>/<name>.lohuwika.toml --netlist <name>.cir --json
+   [--filter <filter>]` (without that file: the project folder, so LoHuWiKa finds the only
+   project file or says why not).
+5. The tool waits until the run ends, at most 60 s. It answers `running` at once when the
+   estimate of LoHuWiKa (`wall_s + eta_s` of `--progress=json`, about 1 s after the start)
+   is above 60 s. Then poll `sim_status`.
+
+`analysis` must be the analysis of the netlist (its `.tran`, `.ac`, ... line; one per
+netlist): else -32602 `analysis '<a>' is not in the netlist of the project; it has <.tran or
+none>`; no run is kept. An unknown name: `analysis must be one of tran, ac, dc, op, noise, pz`.
+
+**Run object.**
+
+```json
+{"run_id": "run-1", "kind": "simulation", "analysis": "tran", "status": "finished",
+ "percent": 100.0, "elapsed_s": 0.04, "exit_code": 0, "checks_failed": false,
+ "messages": "name      | value ...",
+ "summary": {"points": 533, "x": "time", "x_start": 0.0, "x_end": 0.005,
+             "signals": ["v(/out)", "v(/in)", "i(v1)"]}}
+```
+
+| Field | Meaning |
+|---|---|
+| `run_id` | `run-<n>`, counted from 1 per server |
+| `kind` | `simulation` or `tests` |
+| `analysis` | only when given |
+| `status` | `running`, `finished`, `failed`, `stopped` |
+| `percent` | `fraction` of `--progress=json` in percent, one decimal; `100.0` when finished; `null` before the first line and for test runs |
+| `elapsed_s` | wall time since the start, until the end of the run |
+| `exit_code` | exit code of `lohuwika` once it ended (`null` after a signal) |
+| `checks_failed` | `sim_run`: exit code 3, a `.check` failed or a limit was exceeded; the run is complete |
+| `messages` | standard error of `lohuwika` without progress lines (measurement table, warnings) |
+| `summary` | `sim_run`: `points` (rows of the result), `x` (first column, `time` for `tran`), `x_start`, `x_end`, `signals` (the other columns) |
+| `stage`, `error`, `code` | only `failed`: `import`, `run` or `test`; the text of LoHuWiKa unchanged; for `run` the code of the `done` line (`E1012`) |
+| `tests`, `counts`, `message` | only `sim_run_tests`: see below |
+
+A simulation error of LoHuWiKa (floating node, netlist error, import error) is a normal answer
+with `status` `failed`, never a protocol error:
+
+```json
+{"status": "failed", "stage": "run", "exit_code": 1, "code": "E1012",
+ "error": "rc.cir:2: error: nodes '/out', 'unconnected-_c1-pad2_', '/in', 'unconnected-_v1---pad2_' have no DC path to ground (floating)", ...}
+```
+
+**`sim_run_tests`.** `tests` has one entry per test run: `name`, `status` (`pass`, `fail`,
+`error`); for `fail` also `check` (`v(/out) min`), `probe`, `measured`, `limit` (the broken
+limit, `failure.limit` of [test report 1.2](test.md#test-report-12---json)), `unit`, `time`;
+for `error` the `message` of LoHuWiKa. `counts`: `passed`, `failed`, `errors`. `message`:
+`matched <n> tests`. `filter`: tests whose name contains the text, not case sensitive; a filter
+that matches nothing gives `tests: []` and `matched 0 tests`, not an error.
+
+**`sim_read_waveform`.** Only for a finished `sim_run`:
+
+```json
+{"run_id": "run-1", "signal": "v(/out)", "x": "time", "total_points": 533,
+ "returned_points": 500, "points": [[0.0, 0.0], ..., [0.005, 0.3773]]}
+```
+
+- `signal`: a column of the result (`signals` of the summary), not case sensitive.
+- Points: evenly picked by index, `round(k (n - 1) / (m - 1))`, the first and the last kept;
+  all of them when there are at most `max_points`. Values as written by `lohuwika run -o`.
+
+**Errors** (-32602 `invalid_params` unless named):
+
+| Text | When |
+|---|---|
+| `unknown run id '<id>'` | no such run (also an old one, see below) |
+| `run '<id>' is not running` | `sim_stop` on an ended run |
+| `run '<id>' is still running` | `sim_read_waveform` before the end |
+| `run '<id>' has no waveform: it failed` (`stopped`) | `sim_read_waveform` |
+| `run '<id>' is a test run; it has no waveform` | `sim_read_waveform` |
+| `signal '<signal>' not found; signals: <first 20, comma separated>` | unknown column |
+| `max_points must be at most 20000`, `max_points must be at least 2` | |
+| `no open document` (-32008 `no_document`) | no project open in KiCad |
+| `cannot start LoHuWiKa ...`, `LoHuWiKa import did not finish within 60 s`, `cannot create a temporary folder: ...` (-32007 `lohuwika_error`) | |
+
+**Limits.** The server keeps the last 16 runs; when a new run starts, the oldest ended run and
+its folder go. `sim_stop` kills the process at once. When the server ends (also by Ctrl+C) it
+kills every running `lohuwika` and removes the run folders. Results stay on disk only in the
+private folder and only while the run is kept.
+
 ## Rust API for later tickets
 
 `lohuwika_mcp::server::Server::add_tool(Tool)`: name, description, `Level`, needed
