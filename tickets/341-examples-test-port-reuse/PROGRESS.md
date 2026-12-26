@@ -1,6 +1,6 @@
 # 341 - Progress
 
-Updated: 2026-12-26 16:30 UTC
+Updated: 2026-12-26 16:50 UTC
 
 ## State
 
@@ -11,9 +11,16 @@ Updated: 2026-12-26 16:30 UTC
 - `support::closed_port()` (LoHuWiKa#153) already binds a port without `listen` and holds it: a connection is
   refused, no other socket gets the port.
 
+- R1: stress in `unshare -rn`, `ip_local_port_range` 40000 to 40015, 4 Python loops that bind, listen 2 ms and
+  release `127.0.0.1:0`; `examples --exact examples_run` 60 times: 28 failed with `esp32-demo: exit code 1:
+  lohuwika: error E1028: endpoint u1: connection lost while waiting for a reply to 'hello'`.
+- R2: `run_without_endpoint` uses `support::closed_port()`, held until the run ends. No retry, no product change.
+  Same stress, 100 runs: 0 failed.
+- R3: same checks (E1020 with that port). TC-341-1 recorded; CHANGELOG (Z).
+
 ## Next step
 
-Stress reproduction in an own network namespace (as 338), then use `closed_port()`.
+Full run in the shared lock, CI, merge.
 
 ## Decisions and assumptions
 
@@ -24,9 +31,13 @@ Stress reproduction in an own network namespace (as 338), then use `closed_port(
 
 | Command | Result (summary line) |
 |---|---|
+| stress before the fix, 60 runs | `runs=60 failed=28` |
+| stress after the fix, 100 runs | `runs=100 failed=0` |
+| `cargo test --release --locked -p lohuwika-cli --test examples` | `test result: ok. 10 passed; 0 failed` |
 
 ## Test changes
 
-None yet.
+- TC-341-1: the port of the copied `cosim.toml` comes from `support::closed_port()`. Recorded at the test,
+  TEST_CHANGES.md, board, commit trailer.
 
 ## Open problems
