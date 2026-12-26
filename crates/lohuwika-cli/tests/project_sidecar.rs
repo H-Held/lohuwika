@@ -60,9 +60,8 @@ impl Project {
         let mut all = vec![command, f.as_str()];
         all.extend(args);
         let mut r = cli(&all);
-        let dir = self.path("");
-        r.out = r.out.replace(&dir, "");
-        r.err = r.err.replace(&dir, "");
+        r.out = without_folder(&r.out, &self.path(""));
+        r.err = without_folder(&r.err, &self.path(""));
         r
     }
 
@@ -87,6 +86,21 @@ impl Project {
         v.sort();
         v
     }
+}
+
+/// `text` without the folder `dir` (ends with the separator) in the forms the CLI prints it.
+///
+/// TC-337-1: the folder was removed only as given. On Windows it also appears JSON escaped
+/// (`--json`, `\` written as `\\`) and with `/` in files joined to the project folder (stimulus
+/// files go through `lohuwika_libformat::util::display_path`). On Linux and macOS all three forms
+/// are the same text, so nothing changes there. Only the folder prefix goes: a wrong file name,
+/// line, code or text still fails.
+fn without_folder(text: &str, dir: &str) -> String {
+    let escaped = serde_json::to_string(dir).expect("json");
+    let escaped = &escaped[1..escaped.len() - 1];
+    text.replace(escaped, "")
+        .replace(dir, "")
+        .replace(&dir.replace('\\', "/"), "")
 }
 
 /// `check-project` of `toml` on the example board: its output lines without the summary.

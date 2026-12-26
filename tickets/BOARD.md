@@ -340,6 +340,7 @@ Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
 Entries stay after archiving.
 
+- 337: TC-337-1 (`project_sidecar.rs` helper removes the scratch folder also JSON escaped and with `/`; Windows), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 042: TC-042-1 (`lohuwika-mcp` tool list of the binary has the layout tools), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 024: TC-024-1 (`lohuwika-mcp` tool list of the binary), TC-024-2 (fake KiCad of `kicad_fake.rs` stops listening before it closes), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 242: TC-242-1, unknown import format example `eagle` instead of `kicad`, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
