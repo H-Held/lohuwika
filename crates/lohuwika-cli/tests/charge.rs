@@ -57,7 +57,9 @@ fn misses(t: &Table, pairs: &[(&str, &str)]) -> Vec<String> {
     let mut out = Vec::new();
     for (a, b) in pairs {
         for (k, (x, y)) in t.col(a).iter().zip(t.col(b)).enumerate() {
-            if !((x - y).abs() <= rel * y.abs() + abs) {
+            // A NaN is a miss too.
+            let close = (x - y).abs() <= rel * y.abs() + abs;
+            if !close {
                 out.push(format!("{a} at {}: {x:e} != {y:e}", time[k]));
             }
         }
@@ -150,7 +152,7 @@ fn charge_error(time: &[f64], v: &[f64], i: &[f64]) -> (f64, f64) {
     for k in 2..time.len() {
         integral += 0.5 * (time[k] - time[k - 1]) * (i[k] + i[k - 1]);
         let e = (integral - (cubic_q(v[k]) - cubic_q(v[1]))).abs();
-        if !(e <= worst.0) {
+        if e > worst.0 || e.is_nan() {
             worst = (e, time[k]);
         }
     }
@@ -212,7 +214,7 @@ fn plateau(cgd0: &str) -> (f64, f64) {
     };
     let length = cross(0.01) - cross(9.99);
     let (v0, vth, amps) = (2.0, 3.0, 1e-3);
-    let q = |vdg: f64| 10e-9 * v0 * (vdg / v0).atan();
+    let q = |vdg: f64| 10e-9 * v0 * lohuwika_math::atan(vdg / v0);
     (length, (q(10.0 - vth) - q(-vth)) / amps)
 }
 

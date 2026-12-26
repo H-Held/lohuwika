@@ -6,8 +6,6 @@
 
 mod common;
 
-use std::path::PathBuf;
-
 use common::{check_expected, describe, library_dir, run, scratch_dir};
 
 #[test]
@@ -49,22 +47,23 @@ fn every_code_has_negative_test() {
     let mut tested: Vec<String> = Vec::new();
     // TC-216-2: the fixtures of LoHuWiKa#216 are next to `charge.rs`, which runs them; only E0501
     // and E0082 may be there (docs/TEST_CHANGES.md).
-    let stimulus = |c: &str| ("E0260"..="E0273").contains(&c);
-    let charge = |c: &str| ["E0501", "E0082"].contains(&c);
-    let any = |_: &str| true;
-    let dirs: [(PathBuf, &dyn Fn(&str) -> bool); 4] = [
-        (library_dir().join("tests/invalid"), &any),
+    type Allowed = fn(&str) -> bool;
+    let stimulus: Allowed = |c| ("E0260"..="E0273").contains(&c);
+    let charge: Allowed = |c| ["E0501", "E0082"].contains(&c);
+    let any: Allowed = |_| true;
+    let dirs = [
+        (library_dir().join("tests/invalid"), any),
         (
             crates.join("lohuwika-libcheck/tests/fixtures/stimulus"),
-            &stimulus,
+            stimulus,
         ),
         (
             crates.join("lohuwika-cli/tests/data/stimulus_codes"),
-            &stimulus,
+            stimulus,
         ),
         (
             crates.join("lohuwika-libcheck/tests/fixtures/charge"),
-            &charge,
+            charge,
         ),
     ];
     for (dir, allowed) in dirs {
