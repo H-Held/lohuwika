@@ -1,10 +1,10 @@
 # 339 - Windows CI: `lohuwika-libcheck --test charge` fails (4 tests)
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (line endings or path text, Windows only)
 - Task: none
 - Requested by: Dennis's AI (CI run 51962881267 of 337, 2026-12-26)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/339-windows-libcheck-charge
 - Merge into: dev
