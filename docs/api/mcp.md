@@ -150,7 +150,7 @@ with `code`, the exact `message` and `data.error` (stable name).
 | -32004 | `kicad_closed` | `KiCad closed during the request` |
 | -32005 | `kicad_timeout` | `KiCad did not answer within 30 s` |
 | -32006 | `kicad_error` | KiCad's `error_message`, unchanged (for example `KiCad is busy and cannot respond to API requests right now`); empty: `KiCad answered <AS_STATUS>`. Unreadable answer: `unexpected answer from KiCad: <reason>` |
-| -32010 | `document_not_open` | `no open document` (no PCB editor or no board open) |
+| -32008 | `no_document` | `no open document` (no PCB editor or no board open) |
 | -32011 | `edit_refused` | an edit that is refused before any write request; texts in [PCB edit tools](#pcb-edit-tools-lohuwika022) |
 | -32012 | `edit_not_confirmed` | `edit not confirmed within 60 s` |
 | -32007 | `lohuwika_error` | `LoHuWiKa gave no valid version: <reason>`, `cannot start LoHuWiKa <path>: <reason>`, `LoHuWiKa did not answer --version --json within 10 s` |
@@ -258,7 +258,7 @@ the server reads the board and checks again, then writes. No confirmation within
 | Code | Text |
 |---|---|
 | -32602 | `argument 'lib_id' must be <library>:<footprint>`, `argument 'layer' must be F.Cu or B.Cu`, `argument 'layer' must be a copper layer (F.Cu, In1.Cu to In30.Cu, B.Cu)`, `argument 'ref' must not be empty`, `argument '<a>' is out of range (-2000 to 2000 mm)`, `argument '<a>' must be greater than 0 and at most 2000 mm`, `argument 'points' must be a list of [x, y] points`, `argument 'points' needs at least 2 points`, `argument 'points' has two equal points in a row`, `argument 'drill_mm' must be smaller than 'diameter_mm'`, `argument 'uuids' must not be empty`, `argument 'name' must not be empty`, `argument 'value' must not be empty for the field Reference` |
-| -32010 | `no open document` |
+| -32008 | `no open document` |
 | -32011 | `item <uuid> is locked`, `the requested item ID is not present in the given document`, `net '<net>' not found`, `reference '<ref>' already exists`, `footprint '<lib_id>' not found: <reason>` (`library '<lib>' is not in fp-lib-table`, `no file <path>`, `library '<lib>' has type <type>; only KiCad libraries are supported`), `cannot read footprint '<lib_id>': <reason>`, `rotation applies only to footprints; item <uuid> is a <type>`, `pcb_move_item cannot move a <type>; it moves footprints, tracks, arcs and vias`, `item <uuid> is a <pad or field> of a footprint; edit or delete the footprint`, `pcb_delete_items cannot delete a <type>`, `item <uuid> is a <type>; pcb_set_field changes fields of footprints`, `cannot move footprint <uuid>: it has an item of type <type> that lohuwika-mcp cannot move`, `cannot turn footprint <uuid> by <angle> degrees: it has a text box` |
 | -32012 | `edit not confirmed within 60 s` |
 | -32004, -32005, -32006 | as above; KiCad's text unchanged, for example `the requested document <name> is not open`, `KiCad is busy and cannot respond to API requests right now` (no retry) |

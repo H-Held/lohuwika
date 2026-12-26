@@ -963,8 +963,8 @@ fn no_board_open_and_busy_kicad() {
     let mut s = edit_session(c, &fake);
     let doc = fake.state.lock().unwrap().doc.take();
     let a = s.call("pcb_add_via", serde_json::from_str(VIA).unwrap());
-    assert_eq!(error(&a), (-32010, "no open document".into()));
-    assert_eq!(a["error"]["data"]["error"], "document_not_open");
+    assert_eq!(error(&a), (-32008, "no open document".into()));
+    assert_eq!(a["error"]["data"]["error"], "no_document");
     fake.state.lock().unwrap().doc = doc;
     fake.state.lock().unwrap().busy = true;
     fake.clear();

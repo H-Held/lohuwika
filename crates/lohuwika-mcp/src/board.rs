@@ -273,7 +273,7 @@ impl Pcb<'_> {
     /// `AS_UNHANDLED`; that and an empty list give [`NO_DOCUMENT`].
     ///
     /// # Errors
-    /// [`NO_DOCUMENT`] (`document_not_open`) or the KiCad error.
+    /// [`NO_DOCUMENT`] (`no_document`) or the KiCad error.
     pub fn open_board(&self) -> Result<Board, McpError> {
         let r = match self.kicad.request(
             "kiapi.common.commands.GetOpenDocuments",
@@ -283,7 +283,7 @@ impl Pcb<'_> {
             Err(crate::kicad::KicadError::Status { code, .. })
                 if code == crate::kicad::AS_UNHANDLED =>
             {
-                return Err(McpError::document_not_open(NO_DOCUMENT));
+                return Err(McpError::no_document(NO_DOCUMENT));
             }
             Err(e) => return Err(e.into()),
         };
@@ -305,7 +305,7 @@ impl Pcb<'_> {
                 project_dir,
             });
         }
-        Err(McpError::document_not_open(NO_DOCUMENT))
+        Err(McpError::no_document(NO_DOCUMENT))
     }
 
     fn items_answer(&self, value: &[u8]) -> Result<Vec<Item>, McpError> {

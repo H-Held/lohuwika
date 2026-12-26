@@ -62,8 +62,8 @@ kinds! {
     kicad_error = -32006, "kicad_error";
     /// LoHuWiKa failed.
     lohuwika_error = -32007, "lohuwika_error";
-    /// KiCad has no board open (LoHuWiKa#022).
-    document_not_open = -32010, "document_not_open";
+    /// No board or schematic open in KiCad (LoHuWiKa#024).
+    no_document = -32008, "no_document";
     /// An edit was refused before any write request (LoHuWiKa#022): locked item, unknown
     /// item, net, footprint or reference; nothing was sent to KiCad.
     edit_refused = -32011, "edit_refused";

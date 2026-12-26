@@ -13,7 +13,7 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   references are refused before any write. Footprints are read from the project or global `fp-lib-table`. Edits wait
   for the owner by default: `--confirm on|off`, new commands `lohuwika-mcp confirm <call id>` and `lohuwika-mcp
   pending`, control commands `confirm` and `pending`; after 60 s `edit not confirmed within 60 s`. New error codes
-  -32010 `document_not_open`, -32011 `edit_refused`, -32012 `edit_not_confirmed`. `lohuwika-mcp` now depends on
+  -32011 `edit_refused`, -32012 `edit_not_confirmed`; -32008 `no_document` as in LoHuWiKa#024. `lohuwika-mcp` now depends on
   `lohuwika-layout` ([docs/api/mcp.md](docs/api/mcp.md#pcb-edit-tools-lohuwika022), LoHuWiKa#022). (Y)
 - MCP server `lohuwika-mcp` (new crate `crates/lohuwika-mcp`): `serve --stdio` and `serve --http 127.0.0.1:<port>`
   with `initialize`, `tools/list`, `tools/call`; tools `get_status`, `kicad_get_version`, `lohuwika_version`. KiCad 10

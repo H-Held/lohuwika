@@ -27,8 +27,9 @@ Merge origin/dev, full test run, eval, SUMMARY, archive, merge.
   `pcb_place_footprint` reads the `.kicad_mod` itself (project and global `fp-lib-table`)
   and sends the whole footprint. `pcb_move_item` moves the children too (KiCad would keep
   their old coordinates). Read from the KiCad 10.0.8 source of the fork (behaviour only).
-- 2026-12-26: Error codes -32010 `document_not_open` (`no open document`, same text as
-  024), -32011 `edit_refused`, -32012 `edit_not_confirmed`.
+- 2026-12-26: Error codes -32011 `edit_refused`, -32012 `edit_not_confirmed`. No open
+  board: -32008 `no_document`, `no open document`, the same code, name and text as
+  LoHuWiKa#024 (024 has -32008 to -32010).
 - 2026-12-26: `UnpackNet` in KiCad creates an unknown net, so the net is checked first
   with `GetNets` (`net 'X' not found`).
 
