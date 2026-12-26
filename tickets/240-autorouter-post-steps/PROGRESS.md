@@ -1,6 +1,6 @@
 # 240 - Progress
 
-Updated: 2026-12-26 09:40 UTC
+Updated: 2026-12-26 14:50 UTC
 
 ## State
 
@@ -8,9 +8,11 @@ All four steps implemented (`crates/lohuwika-route/src/post.rs`), CLI options, d
 
 ## Next step
 
-Full test run, merge.
+fmt, clippy, deny; KiCad DRC tests; full test run; merge.
 
 ## Decisions and assumptions
+
+- 2026-12-26: takeover. The session with lock 20261226T085210Z-6e648e56 ended about 09:00 UTC. Dennis ordered the takeover; new lock 20261226T134451Z-52dadc26. Its unpushed commit 73cdcddf (KiCad tests in the fast class) is checked and kept.
 
 - 2026-12-26: Henry's prototype has no post steps (only PathFinder). Own design, recorded in `docs/api/route.md`.
 - 2026-12-26: a post step option skips routing: the steps work on the input board and write `--out`.
