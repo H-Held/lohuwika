@@ -199,7 +199,12 @@ impl Sidecar {
         let many = test.is_none();
         let mut out: Vec<Generated> = Vec::new();
         if many {
-            out.extend(self.sweep.iter().filter(|g| g.text.starts_with(".param")).cloned());
+            out.extend(
+                self.sweep
+                    .iter()
+                    .filter(|g| g.text.starts_with(".param"))
+                    .cloned(),
+            );
         }
         for d in &self.devices {
             out.push(d.card(many));
@@ -227,14 +232,18 @@ impl Sidecar {
                 let Some((n, drive)) = o.target.split_once('.') else {
                     continue;
                 };
-                if n.eq_ignore_ascii_case(&d.name) && !d.stimuli.iter().any(|(s, _)| s == drive)
-                {
+                if n.eq_ignore_ascii_case(&d.name) && !d.stimuli.iter().any(|(s, _)| s == drive) {
                     out.push(override_line(d, drive, o));
                 }
             }
         }
         if many {
-            out.extend(self.sweep.iter().filter(|g| g.text.starts_with(".step")).cloned());
+            out.extend(
+                self.sweep
+                    .iter()
+                    .filter(|g| g.text.starts_with(".step"))
+                    .cloned(),
+            );
             out.extend(self.tolerance.iter().cloned());
         }
         ProjectLines {
@@ -331,7 +340,8 @@ fn at_node(n: &Node) -> (usize, usize) {
 /// A name of letters, digits and `_`, starting with a letter or `_`.
 fn is_name(s: &str) -> bool {
     let mut c = s.chars();
-    c.next().is_some_and(|f| f.is_ascii_alphabetic() || f == '_')
+    c.next()
+        .is_some_and(|f| f.is_ascii_alphabetic() || f == '_')
         && c.all(|x| x.is_ascii_alphanumeric() || x == '_')
 }
 
@@ -360,10 +370,10 @@ fn spice_text(text: &str, has_prefix: bool) -> String {
         .find(|&(k, c)| {
             !(c.is_ascii_digit()
                 || c == '.'
-                || ((c == '+' || c == '-')
-                    && (k == 0 || t[..k].ends_with(['e', 'E'])))
+                || ((c == '+' || c == '-') && (k == 0 || t[..k].ends_with(['e', 'E'])))
                 || ((c == 'e' || c == 'E')
-                    && t[k + 1..].starts_with(|n: char| n.is_ascii_digit() || n == '+' || n == '-')))
+                    && t[k + 1..]
+                        .starts_with(|n: char| n.is_ascii_digit() || n == '+' || n == '-')))
         })
         .map_or(t.len(), |(k, _)| k);
     let (number, rest) = (&t[..end], t[end..].trim_start());
@@ -387,7 +397,11 @@ fn spice_text(text: &str, has_prefix: bool) -> String {
 
 /// A value of `unit` (SPEC section 5.1): TOML number, quantity string or `{expression}`.
 /// `Ok`: the SPICE text and the number (`None` for an expression).
-fn value_in(n: &Node, unit: &str, what: &str) -> Result<(String, Option<f64>), (&'static str, String)> {
+fn value_in(
+    n: &Node,
+    unit: &str,
+    what: &str,
+) -> Result<(String, Option<f64>), (&'static str, String)> {
     if let Some((text, v)) = number_text(n) {
         return Ok((text, Some(v)));
     }
@@ -397,12 +411,16 @@ fn value_in(n: &Node, unit: &str, what: &str) -> Result<(String, Option<f64>), (
     let Some(text) = n.as_str() else {
         return Err((
             "E0006",
-            format!("{what} must be a number or quantity, found {}", n.type_name()),
+            format!(
+                "{what} must be a number or quantity, found {}",
+                n.type_name()
+            ),
         ));
     };
     let t = text.trim();
     if let Some(inner) = t.strip_prefix('{').and_then(|r| r.strip_suffix('}')) {
-        if inner.trim().is_empty() || inner.contains(['{', '}']) || inner.contains(char::is_control) {
+        if inner.trim().is_empty() || inner.contains(['{', '}']) || inner.contains(char::is_control)
+        {
             return Err(("E0032", format!("`{text}` is not a valid expression")));
         }
         return Ok((format!("{{{inner}}}"), None));
@@ -422,10 +440,12 @@ fn value_in(n: &Node, unit: &str, what: &str) -> Result<(String, Option<f64>), (
                 format!("unknown unit `{}` in `{text}`{hint}", q.bad_unit),
             ))
         }
-        QuantityError::None if !q.q.unit.is_empty() && q.q.unit != unit && !unit.is_empty() => Err((
-            "E0031",
-            format!("`{text}` is in `{}`, but {what} expects `{unit}`", q.q.unit),
-        )),
+        QuantityError::None if !q.q.unit.is_empty() && q.q.unit != unit && !unit.is_empty() => {
+            Err((
+                "E0031",
+                format!("`{text}` is in `{}`, but {what} expects `{unit}`", q.q.unit),
+            ))
+        }
         QuantityError::None if !q.q.value.is_finite() => {
             Err(("E0033", format!("{what} must be a finite number")))
         }
@@ -434,7 +454,13 @@ fn value_in(n: &Node, unit: &str, what: &str) -> Result<(String, Option<f64>), (
 }
 
 impl Reader<'_> {
-    fn bad(&mut self, code: &str, (line, col): (usize, usize), key: &str, message: impl Into<String>) {
+    fn bad(
+        &mut self,
+        code: &str,
+        (line, col): (usize, usize),
+        key: &str,
+        message: impl Into<String>,
+    ) {
         self.problems.push(Problem {
             code: code.to_owned(),
             message: message.into(),
@@ -505,7 +531,13 @@ impl Reader<'_> {
         if self.kicad.is_none() {
             let full = self.dir.join(&path);
             let read = std::fs::read(&full)
-                .map_err(|err| format!("cannot read kicad_netlist '{path}': {err}"))
+                .map_err(|err| {
+                    let why = match err.kind() {
+                        std::io::ErrorKind::NotFound => "not found".to_owned(),
+                        _ => err.to_string(),
+                    };
+                    format!("cannot read kicad_netlist '{path}': {why}")
+                })
                 .and_then(|b| {
                     KicadNetlist::parse(&String::from_utf8_lossy(&b)).map_err(|(l, m)| {
                         format!("invalid KiCad netlist {}:{l}: {m}", full.display())
@@ -529,7 +561,10 @@ impl Reader<'_> {
         };
         let Some(net) = pins.get(pin) else {
             let list: Vec<&str> = pins.keys().map(String::as_str).collect();
-            let text = format!("connector '{r}' has no pin '{pin}' (pins: {})", list.join(", "));
+            let text = format!(
+                "connector '{r}' has no pin '{pin}' (pins: {})",
+                list.join(", ")
+            );
             self.bad("E1512", at(e), key, text);
             return None;
         };
@@ -551,14 +586,18 @@ fn param<'d>(def: &'d PartDef, name: &str) -> Option<&'d ParamDef> {
 }
 
 /// Read `[[devices]]`; `swept`: `(device, parameter)` -> global parameter of the step.
-fn devices(
-    r: &mut Reader<'_>,
-    node: &Node,
-    swept: &BTreeMap<(String, String), String>,
-) -> Vec<Device> {
+fn devices(r: &mut Reader<'_>, node: &Node, swept: &Swept) -> Vec<Device> {
     let mut out: Vec<Device> = Vec::new();
-    let Some(items) = node.as_array().filter(|_| matches!(node.data, Data::Array(_))) else {
-        r.bad("E1501", at_node(node), "devices", "devices must be [[devices]] tables");
+    let Some(items) = node
+        .as_array()
+        .filter(|_| matches!(node.data, Data::Array(_)))
+    else {
+        r.bad(
+            "E1501",
+            at_node(node),
+            "devices",
+            "devices must be [[devices]] tables",
+        );
         return out;
     };
     if !items.is_empty() && r.library.is_none() && !r.problems.iter().any(|p| p.code == "E1516") {
@@ -739,7 +778,10 @@ fn devices(
                             continue;
                         }
                         let lower = n.to_ascii_lowercase();
-                        if r.names.stimuli.contains(&(format!("x{lower}"), se.key.clone())) {
+                        if r.names
+                            .stimuli
+                            .contains(&(format!("x{lower}"), se.key.clone()))
+                        {
                             let text = format!(
                                 "drive '{}' of 'X{n}' has a .stim line in the netlist too",
                                 se.key
@@ -803,7 +845,12 @@ fn stimulus_text(r: &mut Reader<'_>, n: &Node, place: (usize, usize), key: &str)
         return None;
     };
     if text.contains(char::is_control) {
-        r.bad("E1517", place, key, "stimulus must be one line without control characters");
+        r.bad(
+            "E1517",
+            place,
+            key,
+            "stimulus must be one line without control characters",
+        );
         return None;
     }
     if let Err(e) = lohuwika_libformat::stimulus::parse(text) {
@@ -848,7 +895,12 @@ fn param_value(r: &mut Reader<'_>, d: &PartDef, e: &Entry, key: &str) -> Option<
                 return None;
             };
             if !is_word(s) {
-                r.bad("E1517", at(e), key, format!("value '{s}' cannot be one word of a netlist card"));
+                r.bad(
+                    "E1517",
+                    at(e),
+                    key,
+                    format!("value '{s}' cannot be one word of a netlist card"),
+                );
                 return None;
             }
             if p.ty == "enum" && !p.choices.iter().any(|c| c.eq_ignore_ascii_case(s)) {
@@ -901,7 +953,11 @@ fn shown(n: &Node) -> String {
 /// What a sweep or tolerance entry names: a device parameter or a global parameter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Target {
-    Device { device: String, param: String, unit: String },
+    Device {
+        device: String,
+        param: String,
+        unit: String,
+    },
     Global(String),
 }
 
@@ -915,7 +971,12 @@ fn target(
     let text = r.string(e, key)?;
     if let Some((dev, p)) = text.split_once('.') {
         let Some((name, def)) = devices.get(&dev.to_ascii_lowercase()) else {
-            r.bad("E1532", at(e), key, format!("'{text}': no device '{dev}' in [[devices]]"));
+            r.bad(
+                "E1532",
+                at(e),
+                key,
+                format!("'{text}': no device '{dev}' in [[devices]]"),
+            );
             return None;
         };
         let def = (*def)?;
@@ -925,7 +986,10 @@ fn target(
             return None;
         };
         if !matches!(pd.ty.as_str(), "real" | "integer" | "") {
-            let text = format!("parameter '{p}' of part '{}' is no number; it cannot be swept", def.id);
+            let text = format!(
+                "parameter '{p}' of part '{}' is no number; it cannot be swept",
+                def.id
+            );
             r.bad("E1501", at(e), key, text);
             return None;
         }
@@ -936,24 +1000,36 @@ fn target(
         });
     }
     if !is_name(text) {
-        let text = format!("param '{text}' must be <device>.<parameter> or a .param of the netlist");
+        let text =
+            format!("param '{text}' must be <device>.<parameter> or a .param of the netlist");
         r.bad("E1501", at(e), key, text);
         return None;
     }
     Some(Target::Global(text.to_ascii_lowercase()))
 }
 
+/// Swept device parameters: (device, parameter) -> global parameter of the step.
+type Swept = BTreeMap<(String, String), String>;
+
 /// Read `[[sweep]]`: the `.param` and `.step` lines, and the swept device parameters.
 fn sweep(
     r: &mut Reader<'_>,
     node: &Node,
     devices: &BTreeMap<String, (String, Option<&PartDef>)>,
-) -> (Vec<Generated>, BTreeMap<(String, String), String>, Vec<Target>) {
+) -> (Vec<Generated>, Swept, Vec<Target>) {
     let mut lines = Vec::new();
     let mut swept = BTreeMap::new();
     let mut targets: Vec<Target> = Vec::new();
-    let Some(items) = node.as_array().filter(|_| matches!(node.data, Data::Array(_))) else {
-        r.bad("E1501", at_node(node), "sweep", "sweep must be [[sweep]] tables");
+    let Some(items) = node
+        .as_array()
+        .filter(|_| matches!(node.data, Data::Array(_)))
+    else {
+        r.bad(
+            "E1501",
+            at_node(node),
+            "sweep",
+            "sweep must be [[sweep]] tables",
+        );
         return (lines, swept, targets);
     };
     for (i, item) in items.iter().enumerate() {
@@ -963,10 +1039,21 @@ fn sweep(
         };
         let head = at_node(item);
         if i == MAX_SWEEPS {
-            let text = format!("[[sweep]] has {} entries; at most {MAX_SWEEPS}", items.len());
+            let text = format!(
+                "[[sweep]] has {} entries; at most {MAX_SWEEPS}",
+                items.len()
+            );
             r.bad("E1530", head, &key, text);
         }
-        let allowed = ["param", "values", "start", "stop", "step", "per_decade", "per_octave"];
+        let allowed = [
+            "param",
+            "values",
+            "start",
+            "stop",
+            "step",
+            "per_decade",
+            "per_octave",
+        ];
         r.known(t, &allowed, &key, "a sweep entry");
         let Some(pe) = t.entry("param") else {
             r.bad("E1503", head, &key, "sweep entry needs param");
@@ -975,13 +1062,21 @@ fn sweep(
         let Some(tg) = target(r, pe, &format!("{key}.param"), devices) else {
             continue;
         };
+        let what = match &tg {
+            Target::Device { param, .. } => format!("parameter '{param}'"),
+            Target::Global(g) => format!("parameter '{g}'"),
+        };
         if targets.contains(&tg) {
             let text = format!("parameter '{}' swept twice", shown(&pe.value));
             r.bad("E1536", at(pe), &format!("{key}.param"), text);
             continue;
         }
         let (global, unit) = match &tg {
-            Target::Device { device, param, unit } => {
+            Target::Device {
+                device,
+                param,
+                unit,
+            } => {
                 let g = format!("{}_{param}", device.to_ascii_lowercase());
                 if r.names.params.contains(&g) {
                     let text = format!(
@@ -1017,14 +1112,24 @@ fn sweep(
         }
         let num = |r: &mut Reader<'_>, k: &str| -> Option<(String, f64)> {
             let Some(e) = t.entry(k) else {
-                r.bad("E1531", head, &key, format!("sweep entry with {} needs {k}", forms[0]));
+                r.bad(
+                    "E1531",
+                    head,
+                    &key,
+                    format!("sweep entry with {} needs {k}", forms[0]),
+                );
                 return None;
             };
             let ek = format!("{key}.{k}");
-            match value_in(&e.value, &unit, k) {
+            match value_in(&e.value, &unit, &what) {
                 Ok((text, Some(v))) => Some((text, v)),
                 Ok((_, None)) => {
-                    r.bad("E1501", at(e), &ek, format!("{k} must be a number, not an expression"));
+                    r.bad(
+                        "E1501",
+                        at(e),
+                        &ek,
+                        format!("{k} must be a number, not an expression"),
+                    );
                     None
                 }
                 Err((code, text)) => {
@@ -1039,12 +1144,17 @@ fn sweep(
             };
             let vk = format!("{key}.values");
             let Some(list) = ve.value.as_array().filter(|l| !l.is_empty()) else {
-                r.bad("E1501", at(ve), &vk, "values must be a list with at least one value");
+                r.bad(
+                    "E1501",
+                    at(ve),
+                    &vk,
+                    "values must be a list with at least one value",
+                );
                 continue;
             };
             let mut texts = Vec::new();
             for (j, v) in list.iter().enumerate() {
-                match value_in(v, &unit, "values") {
+                match value_in(v, &unit, &what) {
                     Ok((text, Some(_))) => texts.push(text),
                     Ok((_, None)) => r.bad(
                         "E1501",
@@ -1059,7 +1169,10 @@ fn sweep(
                 continue;
             }
             let first = texts[0].clone();
-            (format!(".step param {global} list {}", texts.join(" ")), first)
+            (
+                format!(".step param {global} list {}", texts.join(" ")),
+                first,
+            )
         } else {
             let (Some((a, av)), Some((b, bv))) = (num(r, "start"), num(r, "stop")) else {
                 continue;
@@ -1130,7 +1243,12 @@ fn tolerance(
     if let Some(e) = t.entry("n") {
         match e.value.as_i64().filter(|v| (1..=MAX_RUNS).contains(v)) {
             Some(v) => n = usize::try_from(v).ok(),
-            None => r.bad("E1542", at(e), "tolerance.n", "n must be a whole number from 1 to 100000"),
+            None => r.bad(
+                "E1542",
+                at(e),
+                "tolerance.n",
+                "n must be a whole number from 1 to 100000",
+            ),
         }
     }
     let mut seed = None;
@@ -1155,7 +1273,12 @@ fn tolerance(
     let method = if wc {
         if t.contains("n") || t.contains("seed") {
             let e = t.entry("wc").expect("wc");
-            r.bad("E1543", at(e), "tolerance.wc", "wc = true cannot be used with n or seed");
+            r.bad(
+                "E1543",
+                at(e),
+                "tolerance.wc",
+                "wc = true cannot be used with n or seed",
+            );
         }
         Some(Method::WorstCase)
     } else if t.contains("seed") && !t.contains("n") {
@@ -1166,13 +1289,23 @@ fn tolerance(
         Some(Method::MonteCarlo { n, seed })
     } else {
         if !t.contains("n") {
-            r.bad("E1544", head, key, "[tolerance] needs n (Monte Carlo runs) or wc = true");
+            r.bad(
+                "E1544",
+                head,
+                key,
+                "[tolerance] needs n (Monte Carlo runs) or wc = true",
+            );
         }
         None
     };
     if let Some(e) = t.entry("items") {
         let Some(items) = e.value.as_array() else {
-            r.bad("E1501", at(e), "tolerance.items", "items must be a list of tables");
+            r.bad(
+                "E1501",
+                at(e),
+                "tolerance.items",
+                "items must be a list of tables",
+            );
             return (lines, method);
         };
         for (i, item) in items.iter().enumerate() {
@@ -1181,7 +1314,12 @@ fn tolerance(
                 continue;
             };
             let place = at_node(item);
-            r.known(it, &["element", "type", "param", "percent", "dist"], &ik, "a tolerance item");
+            r.known(
+                it,
+                &["element", "type", "param", "percent", "dist"],
+                &ik,
+                "a tolerance item",
+            );
             let given: Vec<&Entry> = ["element", "type", "param"]
                 .iter()
                 .filter_map(|k| it.entry(k))
@@ -1203,7 +1341,8 @@ fn tolerance(
                     match value_in(&pe.value, "%", "percent") {
                         Ok((text, Some(v))) if (0.0..100.0).contains(&v) => Some(text),
                         Ok((_, Some(v))) => {
-                            let text = format!("percent {} must be 0 or more and below 100", fmt_g(v));
+                            let text =
+                                format!("percent {} must be 0 or more and below 100", fmt_g(v));
                             r.bad("E1540", at(pe), &pk, text);
                             None
                         }
@@ -1234,7 +1373,10 @@ fn tolerance(
                 "param" => {
                     if let Some(tg) = target(r, te, &tk, devices) {
                         if swept.contains(&tg) {
-                            let text = format!("parameter '{}' is in [[sweep]] and [tolerance]", shown(&te.value));
+                            let text = format!(
+                                "parameter '{}' is in [[sweep]] and [tolerance]",
+                                shown(&te.value)
+                            );
                             r.bad("E1535", at(te), &tk, text);
                         } else {
                             let text = format!(
@@ -1251,7 +1393,12 @@ fn tolerance(
                         Some(ty.to_ascii_lowercase())
                     }
                     Some(ty) => {
-                        r.bad("E1548", at(te), &tk, format!("type '{ty}' must be r, c or l"));
+                        r.bad(
+                            "E1548",
+                            at(te),
+                            &tk,
+                            format!("type '{ty}' must be r, c or l"),
+                        );
                         None
                     }
                     None => None,
@@ -1356,7 +1503,8 @@ pub(crate) fn read(
     };
     for e in &doc.entries {
         if e.key == "instances" {
-            let text = "unknown key 'instances'; devices are [[devices]] tables (docs/api/project.md)";
+            let text =
+                "unknown key 'instances'; devices are [[devices]] tables (docs/api/project.md)";
             r.bad("E1500", at(e), "instances", text);
         } else if !TOP_KEYS.contains(&e.key.as_str()) {
             r.bad("E1500", at(e), &e.key, format!("unknown key '{}'", e.key));
@@ -1376,13 +1524,17 @@ pub(crate) fn read(
     if let Some(Data::Array(items)) = doc.get("devices").map(|n| &n.data) {
         for item in items {
             let Some(t) = item.as_table() else { continue };
-            let Some(n) = t.get("name").and_then(Node::as_str) else { continue };
+            let Some(n) = t.get("name").and_then(Node::as_str) else {
+                continue;
+            };
             let def = t
                 .get("part")
                 .and_then(Node::as_str)
                 .and_then(|p| library.and_then(|l| l.find(p)))
                 .and_then(|f| f.def.as_ref());
-            by_name.entry(n.to_ascii_lowercase()).or_insert((n.to_owned(), def));
+            by_name
+                .entry(n.to_ascii_lowercase())
+                .or_insert((n.to_owned(), def));
         }
     }
     let (sweep_lines, swept, targets) = match doc.get("sweep") {
@@ -1400,14 +1552,21 @@ pub(crate) fn read(
     };
     let mut overrides = Vec::new();
     for s in tests {
-        let Some((dev, drive)) = s.target.split_once('.').filter(|(d, x)| is_name(d) && is_name(x)) else {
+        let Some((dev, drive)) = s
+            .target
+            .split_once('.')
+            .filter(|(d, x)| is_name(d) && is_name(x))
+        else {
             let text = format!("stimulus '{}' must be <device>.<drive>", s.target);
             r.bad("E1520", (s.line, s.col), &s.key, text);
             continue;
         };
         let Some(d) = devices.iter().find(|d| d.name.eq_ignore_ascii_case(dev)) else {
             if !by_name.contains_key(&dev.to_ascii_lowercase()) {
-                let text = format!("stimulus '{}' of test '{}': no device '{dev}' in [[devices]]", s.target, s.test);
+                let text = format!(
+                    "stimulus '{}' of test '{}': no device '{dev}' in [[devices]]",
+                    s.target, s.test
+                );
                 r.bad("E1521", (s.line, s.col), &s.key, text);
             }
             continue;
@@ -1418,7 +1577,12 @@ pub(crate) fn read(
             continue;
         }
         if s.text.contains(char::is_control) {
-            r.bad("E1517", (s.line, s.col), &s.key, "stimulus must be one line without control characters");
+            r.bad(
+                "E1517",
+                (s.line, s.col),
+                &s.key,
+                "stimulus must be one line without control characters",
+            );
             continue;
         }
         if let Err(e) = lohuwika_libformat::stimulus::parse(&s.text) {
@@ -1537,7 +1701,14 @@ pub(crate) fn run_project(
     let mut problems = Vec::new();
     let library = library(a.libraries, &mut problems);
     let names = netlist.is_file().then_some(netlist.as_path());
-    let sidecar = match read(&file, &doc, names, library.as_ref(), !a.libraries.is_empty(), &[]) {
+    let sidecar = match read(
+        &file,
+        &doc,
+        names,
+        library.as_ref(),
+        !a.libraries.is_empty(),
+        &[],
+    ) {
         Ok(s) if problems.is_empty() => s,
         Ok(_) => return fail(err, &problems),
         Err(more) => {
@@ -1561,7 +1732,13 @@ pub(crate) fn run_project(
     let mut args: Vec<String> = a
         .args
         .iter()
-        .map(|x| if x == a.project { shown.clone() } else { x.clone() })
+        .map(|x| {
+            if x == a.project {
+                shown.clone()
+            } else {
+                x.clone()
+            }
+        })
         .collect();
     match sidecar.method {
         Some(Method::MonteCarlo { n, seed }) if !a.wc => {
@@ -1579,9 +1756,7 @@ pub(crate) fn run_project(
         return crate::run_command(&args, out, err);
     }
     let lines = sidecar.lines(&shown, None);
-    lohuwika_spice::netlist::with_project_lines(lines, || {
-        crate::run_command(&args, out, err)
-    })
+    lohuwika_spice::netlist::with_project_lines(lines, || crate::run_command(&args, out, err))
 }
 
 #[cfg(test)]
@@ -1608,13 +1783,22 @@ mod tests {
             },
             data: Data::Str(text.to_owned()),
         };
-        assert_eq!(value_in(&node("3 m"), "m", "p"), Ok(("3".to_owned(), Some(3.0))));
+        assert_eq!(
+            value_in(&node("3 m"), "m", "p"),
+            Ok(("3".to_owned(), Some(3.0)))
+        );
         assert_eq!(
             value_in(&node("3 V"), "m", "p").map_err(|e| e.0),
             Err("E0031")
         );
-        assert_eq!(value_in(&node("3 x"), "m", "p").map_err(|e| e.0), Err("E0030"));
-        assert_eq!(value_in(&node("x"), "m", "p").map_err(|e| e.0), Err("E0032"));
+        assert_eq!(
+            value_in(&node("3 x"), "m", "p").map_err(|e| e.0),
+            Err("E0030")
+        );
+        assert_eq!(
+            value_in(&node("x"), "m", "p").map_err(|e| e.0),
+            Err("E0032")
+        );
         assert_eq!(
             value_in(&node("{2*a}"), "m", "p"),
             Ok(("{2*a}".to_owned(), None))

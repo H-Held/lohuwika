@@ -7,6 +7,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Project file format 1.0 (`<project>.lohuwika.toml`): `[[devices]]` (library parts on nets or on KiCad connector
+  pins, from the KiCad netlist export `kicad_netlist`), their `stimulus`, `[[sweep]]` (up to 3 parameters, device
+  parameters too), `[tolerance]` (`.tol` items with `n`, `seed` or `wc`), optional `format_version`. `lohuwika run
+  <project>` runs the netlist with these lines; `lohuwika test` uses the devices, a test `stimulus`, device probes
+  (`fan.speed` in the unit of the signal, `i(fan.v12)`) and `{ limit_violations = <n> }`. New command `lohuwika
+  check-project [--library <dir>]... [--json]`: every check without a simulation, all problems with file, line and key
+  path (JSON `project_check_version` 1.0). New codes E1500 to E1548. New field `unit` of `ParamDef` in
+  `lohuwika-libformat`; new `with_project_lines` in `lohuwika-spice`. Example `examples/fan-board`
+  ([docs/api/project.md](docs/api/project.md), LoHuWiKa#335). (Y)
 - MCP server `lohuwika-mcp` (new crate `crates/lohuwika-mcp`): `serve --stdio` and `serve --http 127.0.0.1:<port>`
   with `initialize`, `tools/list`, `tools/call`; tools `get_status`, `kicad_get_version`, `lohuwika_version`. KiCad 10
   over the IPC API (own NNG and protobuf code), version checks of KiCad, fork and LoHuWiKa, session and owner tokens in

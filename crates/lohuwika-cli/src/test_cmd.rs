@@ -337,10 +337,13 @@ fn signal_quantity(text: &str) -> Result<(f64, String), String> {
 pub(crate) fn is_device_probe(probe: &str) -> bool {
     let name = |s: &str| {
         let mut c = s.chars();
-        c.next().is_some_and(|f| f.is_ascii_alphabetic() || f == '_')
+        c.next()
+            .is_some_and(|f| f.is_ascii_alphabetic() || f == '_')
             && c.all(|x| x.is_ascii_alphanumeric() || x == '_')
     };
-    probe.split_once('.').is_some_and(|(d, s)| name(d) && name(s))
+    probe
+        .split_once('.')
+        .is_some_and(|(d, s)| name(d) && name(s))
 }
 
 /// `{ limit_violations = <n> }` (LoHuWiKa#335).
@@ -351,7 +354,10 @@ fn read_violations(file: &Path, t: &Table, entry_line: usize) -> Result<Expect, 
         return Err(invalid(
             file,
             other.key_span.start.line,
-            &format!("limit_violations stands alone; unknown key '{}' next to it", other.key),
+            &format!(
+                "limit_violations stands alone; unknown key '{}' next to it",
+                other.key
+            ),
         ));
     }
     let n = e
@@ -807,7 +813,10 @@ fn violations_failed(e: &Expect, violated: &[LimitViolation]) -> Option<Failed> 
     if e.max.is_some_and(|max| n <= max) {
         return None;
     }
-    let time = violated.iter().map(|v| v.first).fold(f64::INFINITY, f64::min);
+    let time = violated
+        .iter()
+        .map(|v| v.first)
+        .fold(f64::INFINITY, f64::min);
     Some(Failed {
         check: "limit_violations max".to_owned(),
         probe: "limit_violations".to_owned(),
@@ -1060,7 +1069,9 @@ fn read_sidecar(
     };
     let doc = sidecar::parse(file).map_err(|p| fail(err, &[p]))?;
     let stimuli: Vec<TestStimulus> = specs.iter().flat_map(|s| s.stimulus.clone()).collect();
-    let needs = ["devices", "sweep", "tolerance"].iter().any(|k| doc.contains(k));
+    let needs = ["devices", "sweep", "tolerance"]
+        .iter()
+        .any(|k| doc.contains(k));
     let mut problems = Vec::new();
     let library = if needs || !stimuli.is_empty() {
         sidecar::library(libraries, &mut problems)

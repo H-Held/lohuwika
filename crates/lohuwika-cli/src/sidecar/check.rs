@@ -11,7 +11,7 @@ use lohuwika_libformat::toml::Data;
 use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
 use lohuwika_spice::netlist::{
     flatten, flatten_with_parts, read_spice_file, step_sweep, tolerances, with_project_lines,
-    ReadOptions, FlattenOptions,
+    FlattenOptions, ReadOptions,
 };
 use lohuwika_spice::parts::{build_simulation_with_parts, BuildError, PartLibrary};
 
@@ -53,7 +53,10 @@ fn parse_args(args: &[String], err: &mut dyn Write) -> Result<Options, i32> {
         k += 1;
     }
     if o.project.is_empty() {
-        return Err(usage_error(err, "check-project needs a project file or folder"));
+        return Err(usage_error(
+            err,
+            "check-project needs a project file or folder",
+        ));
     }
     Ok(o)
 }
@@ -72,7 +75,9 @@ fn plain(code: &str, message: String) -> Problem {
 
 /// `error <code>: <message>` of a [`crate::pdf_report::Failure`] line as a problem.
 fn of_failure(line: &str) -> Problem {
-    let rest = line.trim_start_matches("lohuwika: ").trim_start_matches("error ");
+    let rest = line
+        .trim_start_matches("lohuwika: ")
+        .trim_start_matches("error ");
     match rest.split_once(": ") {
         Some((code, message)) if code.len() == 5 => plain(code, message.to_owned()),
         _ => plain(report::INPUT, rest.to_owned()),
@@ -140,6 +145,10 @@ fn build(
         let mut any = false;
         for d in e.diagnostics() {
             let (code, text) = report::diagnostic(d);
+            let place = format!("{}:{}: ", d.file, d.line);
+            let text = text
+                .strip_prefix(&place)
+                .map_or(text.clone(), str::to_owned);
             problems.push(Problem {
                 code,
                 message: text,
@@ -154,7 +163,7 @@ fn build(
             problems.push(plain(report::INPUT, e.to_string()));
         }
     };
-    let built = match library {
+    match library {
         Some(l) => match build_simulation_with_parts(&flat, l, opt) {
             Ok(s) => Some(s),
             Err(BuildError::Parts(errors)) => {
@@ -176,8 +185,7 @@ fn build(
                 None
             }
         },
-    };
-    built
+    }
 }
 
 /// Probes of the test `spec` (number `index`) against the columns of `simulation`.
@@ -200,7 +208,7 @@ fn probes(
     for (j, e) in spec.expect.iter().enumerate() {
         if let Some(pin) = test_cmd::pin_current(e, devices) {
             if let Err(p) = simulation.add_pin_current(&pin) {
-                problems.push(problem(j, e, &p.code, p.message.clone()));
+                problems.push(problem(j, e, p.code, p.message.clone()));
             }
         }
     }
@@ -318,7 +326,13 @@ fn check(arg: &str, libraries: &[String]) -> (Option<String>, Vec<Problem>) {
     let devices: Vec<String> = sidecar.devices.iter().map(|d| d.name.clone()).collect();
     if sidecar.adds_lines() {
         with_project_lines(sidecar.lines(&path, None), || {
-            build(&path, library.as_ref(), &ImportOptions::default(), &sidecar, &mut problems)
+            build(
+                &path,
+                library.as_ref(),
+                &ImportOptions::default(),
+                &sidecar,
+                &mut problems,
+            )
         });
     }
     if !specs.is_empty() {
@@ -389,6 +403,7 @@ pub(crate) fn check_command(args: &[String], out: &mut dyn Write, err: &mut dyn 
             .collect();
         let json = serde_json::json!({
             "project_check_version": PROJECT_CHECK_VERSION,
+            "project_format": super::PROJECT_FORMAT,
             "project": file.unwrap_or_else(|| o.project.clone()),
             "errors": list,
         });

@@ -1284,25 +1284,26 @@ the engine documentation will be the reference.
 
 ## 17. Using a part in a circuit
 
-Preview of the instance syntax used by netlists and sidecar files
-(`<project>.lohuwika.toml`). The final form is defined with the engine
-(stage 3 and 4).
-
-```toml
-[[instances]]
-name = "C12"
-part = "generic_capacitor"
-nodes = { p = "VCC", n = "GND" }
-params = { capacitance = "10 uF" }
-features = { esr = true }
-```
-
-The same instance as a card of a SPICE netlist (`lohuwika run --library <dir>`,
-[docs/api/library.md](../docs/api/library.md)); nodes in the order of `[[pins]]`,
-values as SPICE numbers:
+A part is an instance in a SPICE netlist (`lohuwika run --library <dir>`,
+[docs/api/library.md](../docs/api/library.md)): nodes in the order of `[[pins]]`, values as SPICE
+numbers, features as `+name` and `-name`.
 
 ```spice
-XC12 VCC GND generic_capacitor capacitance=10u +esr
+XC12 vcc 0 generic_capacitor capacitance=10u +esr
+```
+
+Or a device of the project file `<project>.lohuwika.toml`, format 1.0
+([docs/api/project.md](../docs/api/project.md), LoHuWiKa#335). It gives the same card. Nodes are nets of
+the netlist (`net:<name>`) or connector pins of the KiCad schematic (`J1.1`); values are in the units
+of section 5.
+
+```toml
+[[devices]]
+name = "C12"
+part = "generic_capacitor"
+nodes = { p = "net:vcc", n = "net:0" }
+params = { capacitance = "10 uF" }
+features = { esr = true }
 ```
 
 ## 18. Versioning of this format

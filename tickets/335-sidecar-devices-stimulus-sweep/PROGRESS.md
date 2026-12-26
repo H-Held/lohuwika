@@ -1,19 +1,18 @@
 # 335 - Progress
 
-Updated: 2026-12-26 06:30 UTC
+Updated: 2026-12-26 08:10 UTC
 
 ## State
 
-- Core done, not yet tested: `crates/lohuwika-cli/src/sidecar/` (format 1.0 reader, KiCad netlist pins,
-  `check-project`), `lohuwika run <project>`, `lohuwika test` with devices, `stimulus`, device probes,
-  `limit_violations`. Reader hook `with_project_lines` in `lohuwika-spice` (netlist/read.rs).
-- First manual check: device on nets via sidecar gives the same CSV as the hand-written `X` card and
-  `.stim` line.
+- Implementation, tests (`crates/lohuwika-cli/tests/project_sidecar.rs`, 39 tests, C1 to C25),
+  example `examples/fan-board`, docs (`docs/api/project.md`, test.md, SPEC 17, TEST_PAIRS, TASKS,
+  CHANGELOG) done. Follow-up ticket 336 created on `dev` (e69fff2c).
+- C22 checked by hand: `lohuwika test` (text and JSON, durations removed) on all 9 project files of
+  `tests/fixtures/test_cmd` and `lohuwika run` of all examples equal to the binary of 523b5920.
 
 ## Next step
 
-Tests for all eval checks, example project (R12), docs (`docs/api/project.md`, test.md, SPEC 17,
-TEST_PAIRS, TASKS, CHANGELOG, VERSION.md).
+Affected tests, then merge procedure (merge dev, full run, SUMMARY, archive).
 
 ## Decisions and assumptions
 
@@ -29,6 +28,11 @@ TEST_PAIRS, TASKS, CHANGELOG, VERSION.md).
 - 2026-12-26: device-parameter tolerance is refused (E1545): `.tol` and `--mc` vary netlist R, C, L
   only. Follow-up ticket.
 - 2026-12-26: codes E1500 to E1548 for the project file.
+- 2026-12-26: format version in `check-project --json` (`project_format`), not in
+  `lohuwika --version --json`: that object has a fixed field count (`tests/version.rs`), a change
+  there is a test change for no gain.
+- 2026-12-26: `lohuwika run <project>` reports problems of the project file itself with key path;
+  errors found later (import, `.stim` files, `.tol`) keep the format of `lohuwika run`.
 
 ## Rejected approaches
 

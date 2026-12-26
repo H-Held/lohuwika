@@ -113,13 +113,17 @@ fn parse(text: &str) -> Result<Expr, (usize, String)> {
     top.ok_or_else(|| (1, "empty file".to_owned()))
 }
 
-fn push_atom(stack: &mut [(Vec<Expr>, usize)], s: String, line: usize) -> Result<(), (usize, String)> {
+fn push_atom(
+    stack: &mut [(Vec<Expr>, usize)],
+    s: String,
+    line: usize,
+) -> Result<(), (usize, String)> {
     match stack.last_mut() {
         Some((items, _)) => {
             items.push(Expr::Atom(s));
             Ok(())
         }
-        None => Err((line, format!("'{s}' outside of the netlist")),),
+        None => Err((line, format!("'{s}' outside of the netlist"))),
     }
 }
 
@@ -135,11 +139,18 @@ impl KicadNetlist {
     pub(crate) fn parse(text: &str) -> Result<Self, (usize, String)> {
         let top = parse(text)?;
         if top.head() != Some("export") {
-            return Err((top.line(), "not a KiCad netlist: no (export ...)".to_owned()));
+            return Err((
+                top.line(),
+                "not a KiCad netlist: no (export ...)".to_owned(),
+            ));
         }
         let mut n = Self::default();
         if let Some(components) = top.child("components") {
-            for comp in components.items().iter().filter(|e| e.head() == Some("comp")) {
+            for comp in components
+                .items()
+                .iter()
+                .filter(|e| e.head() == Some("comp"))
+            {
                 let Some(r) = comp.value("ref") else {
                     return Err((comp.line(), "(comp ...) without (ref ...)".to_owned()));
                 };
@@ -155,7 +166,10 @@ impl KicadNetlist {
             };
             for node in net.items().iter().filter(|e| e.head() == Some("node")) {
                 let (Some(r), Some(pin)) = (node.value("ref"), node.value("pin")) else {
-                    return Err((node.line(), "(node ...) needs (ref ...) and (pin ...)".to_owned()));
+                    return Err((
+                        node.line(),
+                        "(node ...) needs (ref ...) and (pin ...)".to_owned(),
+                    ));
                 };
                 n.parts
                     .entry(r.to_owned())
@@ -201,8 +215,10 @@ mod tests {
 
     #[test]
     fn bare_atoms_of_old_exports() {
-        let n = KicadNetlist::parse("(export (version D) (nets (net (code 1) (name VCC) (node (ref J2) (pin 3)))))")
-            .expect("netlist");
+        let n = KicadNetlist::parse(
+            "(export (version D) (nets (net (code 1) (name VCC) (node (ref J2) (pin 3)))))",
+        )
+        .expect("netlist");
         assert_eq!(n.parts["J2"]["3"], "VCC");
     }
 

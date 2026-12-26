@@ -109,6 +109,9 @@ pub const EXIT_CHECK: i32 = 3;
 const USAGE_TEXT: &str = "Usage:
   lohuwika [--trace <dir>] <command>
   lohuwika run [options] <netlist>   simulate a SPICE netlist (.tran) and print CSV
+  lohuwika run [options] <project.lohuwika.toml>
+                                   the netlist of the project with its [[devices]],
+                                   [[sweep]] and [tolerance] (docs/api/project.md)
   lohuwika convert <file> [-o <csv>] [--threads <n|auto>]
                                    turn a binary table (run --format bin) into CSV
                                    (docs/api/table-file.md)
@@ -131,6 +134,10 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika test <project|folder> [--test <name>]... [--json] [-o <csv>]
               [--library <dir>]... [--ratings warn|strict|off]
                                    run the [[tests]] of the project file (docs/api/test.md)
+  lohuwika check-project <project|folder> [--library <dir>]... [--json]
+                                   every check of run and test on the project file, its
+                                   netlist and library, without a simulation; all problems
+                                   (docs/api/project.md)
   lohuwika library-test <dir> [--part <id>]
                                    run the reference tests of a part library
                                    (docs/api/library.md)
@@ -364,6 +371,10 @@ Options of test (docs/api/test.md):
   --json                test report 1.1 as JSON on standard output instead of text
   -o, --output <file>   waveform CSV of the test run (as run -o); needs exactly one --test
 
+Options of check-project (docs/api/project.md):
+  --library <dir>       part library of the devices and the netlist; may repeat
+  --json                problems as JSON (project check 1.0) on standard output
+
 Options of import asc (docs/api/import-asc.md):
   -o, --output <file>   netlist file (default: standard output)
   --symbols <dir>       further folder with .asy symbol files, also more than once;
@@ -431,6 +442,7 @@ Options of route (docs/api/route.md):
 Exit codes: 0 success, 1 netlist or simulation error, 2 invalid command line,
 3 at least one .check failed, a library part outside its limits, or a part rating
 exceeded with --ratings strict.
+check-project: 0 no problem, 1 at least one problem, 2 invalid command line.
 robust: 0 report written (also when faults break checks), 1 netlist error, no
 .tran or .check, or baseline fails a check, 2 invalid command line.
 layout: 0 run ok (findings are not errors), 1 input or config error, 2 invalid
@@ -545,9 +557,7 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             parts_cmd::library_test_command(rest, out, err)
         }
         [cmd, rest @ ..] if cmd == "test" => test_cmd::test_command(rest, out, err),
-        [cmd, rest @ ..] if cmd == "check-project" => {
-            sidecar::check::check_command(rest, out, err)
-        }
+        [cmd, rest @ ..] if cmd == "check-project" => sidecar::check::check_command(rest, out, err),
         [cmd, ..] => usage_error(err, &format!("unknown command '{cmd}'")),
     }
 }
@@ -576,7 +586,6 @@ fn version_json(rest: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i3
         "api": v.api,
         "protocol": v.protocol,
         "library_format": v.library_format,
-        "project_format": sidecar::PROJECT_FORMAT,
     });
     let _ = writeln!(out, "{json}");
     EXIT_OK
@@ -1196,9 +1205,12 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
         return step_cmd::run(&runs(vary), live.as_ref(), out, err).code;
     }
     // LoHuWiKa#062: `.step` in the netlist file. Only files that name it are read twice.
+    // LoHuWiKa#335: or in the lines of the project file of `lohuwika run <project>`.
+    let in_project = lohuwika_spice::netlist::project_lines(&netlist)
+        .is_some_and(|p| p.lines.iter().any(|l| l.text.starts_with(".step")));
     let stepped = std::fs::read(&netlist)
         .ok()
-        .filter(|t| t.windows(5).any(|w| w.eq_ignore_ascii_case(b".step")))
+        .filter(|t| in_project || t.windows(5).any(|w| w.eq_ignore_ascii_case(b".step")))
         .map(|_| lohuwika_spice::netlist::read_spice_file(&netlist, &ReadOptions::default()));
     if let Some(deck) = stepped {
         let sweep = match lohuwika_spice::netlist::step_sweep(&deck) {
