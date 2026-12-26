@@ -107,8 +107,8 @@ fn c1_c2_doc() {
         "## Command line",
         "## `[[tests]]` keys",
         "## Text output",
-        // TC-177-1: was "1.0".
-        "## Test report 1.1 (`--json`)",
+        // TC-177-1: was "1.0". TC-025-1: was "1.1" (LoHuWiKa#025, field `limit`).
+        "## Test report 1.2 (`--json`)",
         "## Exit codes",
         "## Errors",
     ] {
@@ -474,7 +474,8 @@ fn c14_json_report() {
     assert_eq!(r.out.lines().count(), 1, "{}", r.out);
     let v = json(&r);
     // TC-177-1: test report 1.1 (LoHuWiKa#177), was "1.0".
-    assert_eq!(v["test_report_version"], "1.1");
+    // TC-025-1: test report 1.2 (LoHuWiKa#025, field `limit`), was "1.1".
+    assert_eq!(v["test_report_version"], "1.2");
     let tests = v["tests"].as_array().expect("tests");
     assert_eq!(tests.len(), 2);
     assert_eq!(tests[0]["name"], "settles");
@@ -488,7 +489,8 @@ fn c14_json_report() {
         .expect("test data")
         .keys()
         .collect();
-    assert_eq!(keys, ["check", "probe", "time", "unit", "value"]);
+    // TC-025-1: `limit` is new in 1.2 (LoHuWiKa#025).
+    assert_eq!(keys, ["check", "limit", "probe", "time", "unit", "value"]);
 }
 
 // C15 (R7): unknown probe in JSON: status error, message, no failure object.
@@ -576,9 +578,10 @@ fn c18_exit_codes() {
     let r = test(&[&file, "--json"]);
     assert_eq!(r.code, 0);
     // TC-177-1: test report 1.1 (LoHuWiKa#177), was "1.0".
+    // TC-025-1: test report 1.2 (LoHuWiKa#025), was "1.1".
     assert_eq!(
         json(&r),
-        serde_json::json!({"test_report_version": "1.1", "tests": []})
+        serde_json::json!({"test_report_version": "1.2", "tests": []})
     );
     // --test on a file without tests is an unknown test.
     assert_eq!(test(&[&file, "--test", "x"]).code, 2);
