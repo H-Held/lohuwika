@@ -500,6 +500,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Test `lohuwika-mcp` `mcp_http::c2_other_addresses_are_refused_before_any_socket` failed at random with
+  `AddrInUse`: it bound a free port twice. It holds the first listener now (LoHuWiKa#338, TC-338-1). The server
+  binds once and has no such race. (Z)
 - `lohuwika run`: a diode with `rs` and `cjo` behind a capacitor with `uic` gave 2e10 V with exit code 0, without `R14`
   of the netlist `MNA singular or ill-conditioned matrix`. An extrapolated Newton start past the exponential law of a
   diode (exponent above 100) is dropped: the step starts again from the last point with backward Euler, as after an
