@@ -405,7 +405,7 @@ impl Server {
             .unwrap_or("?");
         match &r {
             Ok(v) => {
-                let text = v.to_string();
+                let (text, v) = crate::tools::split_verbatim(v);
                 g.result(&text);
                 (self.log)(&format!("tool {shown}: ok"));
                 let mut out = json!({

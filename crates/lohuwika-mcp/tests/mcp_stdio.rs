@@ -50,28 +50,47 @@ fn c1_initialize_and_tools_list() {
     let tools = a["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     // TC-024-1: run_drc and run_erc are new tools (LoHuWiKa#024 R1, R2).
-    // TC-025-2: the sim_* tools are new, level simulate (LoHuWiKa#025 R1 to R5).
-    assert_eq!(
-        names,
-        [
-            "get_status",
-            "kicad_get_version",
-            "lohuwika_version",
-            "run_drc",
-            "run_erc",
-            "sim_run",
-            "sim_run_tests",
-            "sim_status",
-            "sim_read_waveform",
-            "sim_stop"
-        ]
-    );
+    // TC-042-1: the layout tools are new (LoHuWiKa#042 R1, R3); layout_config_set has level edit.
+    // TC-022-1: LoHuWiKa#022 R1 adds six tools of level edit after them.
+    // TC-025-2: the sim_* tools are new, level simulate (LoHuWiKa#025 R1 to R5), after them.
+    // The other tools and their level are checked as before.
+    let read = [
+        "get_status",
+        "kicad_get_version",
+        "lohuwika_version",
+        "run_drc",
+        "run_erc",
+        "layout_loops",
+        "layout_decoupling",
+        "layout_crossings",
+        "layout_dc",
+    ];
+    let edit = [
+        "layout_config_set",
+        "pcb_place_footprint",
+        "pcb_move_item",
+        "pcb_add_track",
+        "pcb_add_via",
+        "pcb_delete_items",
+        "pcb_set_field",
+    ];
+    let simulate = [
+        "sim_run",
+        "sim_run_tests",
+        "sim_status",
+        "sim_read_waveform",
+        "sim_stop",
+    ];
+    assert_eq!(names, [&read[..], &edit[..], &simulate[..]].concat());
     for t in tools {
         assert_eq!(t["inputSchema"]["type"], "object");
-        let level = if t["name"].as_str().unwrap().starts_with("sim_") {
-            "simulate"
-        } else {
+        let name = t["name"].as_str().unwrap();
+        let level = if read.contains(&name) {
             "read"
+        } else if edit.contains(&name) {
+            "edit"
+        } else {
+            "simulate"
         };
         assert!(t["description"]
             .as_str()

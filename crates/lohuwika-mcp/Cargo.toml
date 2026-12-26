@@ -14,7 +14,11 @@ workspace = true
 
 [dependencies]
 lohuwika-core = { path = "../lohuwika-core" }
+lohuwika-layout = { path = "../lohuwika-layout" }
+lohuwika-libformat = { path = "../lohuwika-libformat" }
 lohuwika-trace = { path = "../lohuwika-trace" }
+# S-expression reader for .kicad_mod and fp-lib-table (LoHuWiKa#022).
+lohuwika-sexpr = { path = "../lohuwika-sexpr" }
 serde_json = "1"
 getrandom = "0.3"
 ctrlc = "3.5.4"

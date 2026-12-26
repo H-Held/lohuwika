@@ -36,7 +36,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout stray`, field of an air gap | `layout/stray::ctl307_c01_gap_field_of_the_coupled_inductor` `layout/stray::every_library_part_with_a_gap_has_its_data` | `layout/stray::ctl307_c02_gap_without_the_data_for_its_field` |
 | `lohuwika report` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
 | `lohuwika test` | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c9_invalid_tests` `cli/test_cmd::a_netlist_with_steps_is_an_error` |
-| `lohuwika check-project` | `cli/project_sidecar::c19_check_of_the_clean_example_writes_nothing` | `cli/project_sidecar::c20_three_kinds_of_problem_at_once` `cli/project_sidecar::c21_check_with_a_wrong_command_line_or_a_missing_file` |
+| `lohuwika check-project` | `cli/project_sidecar::c19_check_of_the_clean_example_writes_nothing` `cli/project_sidecar::paths_with_a_space_in_the_messages` | `cli/project_sidecar::paths_with_a_space_in_the_messages` `cli/project_sidecar::c20_three_kinds_of_problem_at_once` `cli/project_sidecar::c21_check_with_a_wrong_command_line_or_a_missing_file` |
 | `lohuwika run <project>` | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_unknown_part_and_twice_the_same_name` |
 | `lohuwika library-test` | `cli/library_parts::library_reference_tests` | `cli/library_parts::library_reference_tests_detects_wrong_value` |
 | `lohuwika mech modal` | `layout/mech::c1_simply_supported_rectangle_matches_navier` | `cli/mech_cli::unknown_mech_tool_and_option_are_usage_errors` |
@@ -219,6 +219,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `route --progress` | `route/route::json_result_and_progress_lines` | `cli/route_cli::usage_errors` |
 | `route --resume` | `route/route::c7_resume_after_pass_2_equals_an_uninterrupted_run` | `route/route::c8_resume_with_the_state_of_another_board` |
 | `route --config` | `route/old_name_config::route_config_falls_back_to_the_old_name` | `route/route::unknown_net_and_bad_config` |
+| `route --via-pullback` | `route/post::c8_via_pullback_moves_vias_off_pads` | `route/post::c10_via_pullback_on_a_board_without_vias_has_nothing_to_do` |
+| `route --zone-vias` | `route/post::c11_zone_vias_one_per_smd_pad_of_gnd` | `route/post::c12_zone_vias_skip_tht_pads_and_nets_without_zone` |
+| `route --shield` | `route/post::c13_shield_puts_gnd_vias_between_the_tracks` | `route/post::c14_shield_stays_on_the_stretch_and_keeps_the_tracks` |
+| `route --stitch` | `route/post::c6_stitch_gnd_on_the_pitch_inside_the_zone` | `route/post::c7_stitch_on_a_net_without_zone_is_e1365` |
 
 ## Netlist, engine, library
 
@@ -229,7 +233,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | test device probes (`fan.speed`, `i(fan.v12)`) | `cli/project_sidecar::c5_device_probe_passes_and_fails_in_its_unit` `cli/project_sidecar::c5_pin_currents_and_inner_nodes_of_devices` | `cli/project_sidecar::c6_unknown_device_signal_and_wrong_unit` `cli/project_sidecar::c6_probe_of_a_device_that_is_not_in_the_file` |
 | test `limit_violations` | `cli/project_sidecar::c9_limit_violations_within_the_count_pass` | `cli/project_sidecar::c10_too_many_violations_and_wrong_counts` |
 | project `[[sweep]]` | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` `cli/project_sidecar::c11_sweep_of_a_global_parameter_and_two_sweeps` | `cli/project_sidecar::c12_wrong_sweeps` `cli/project_sidecar::c12_wrong_sweep_forms_and_values` |
-| project `[tolerance]` | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` `cli/project_sidecar::c13_worst_case_in_the_file` | `cli/project_sidecar::c14_wrong_tolerance` `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
+| project `[tolerance]` | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` `cli/project_sidecar::c13_worst_case_in_the_file` `cli/project_sidecar::t336_c3_device_parameter_tolerance_is_a_tol_line` | `cli/project_sidecar::c14_wrong_tolerance` `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
 | `lohuwika test` with `[[sweep]]`, `[tolerance]` | `cli/project_sidecar::c15_test_runs_once_at_nominal_with_one_notice` | `cli/project_sidecar::c16_no_notice_without_sweep_and_tolerance` |
 | project `format_version` | `cli/project_sidecar::c21_format_version` | `cli/project_sidecar::c21_format_version` |
 | SPICE lexer | `spice/spice_lexer::tokenize_positive` | `spice/spice_lexer::split_assignments_negative` |
@@ -262,6 +266,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.save` | `cli/compact_results::save_keeps_time_and_the_chosen_columns` | `cli/compact_results::save_syntax_errors` |
 | `.step` | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` `cli/test_cmd::a_netlist_with_steps_is_an_error` |
 | `.tol` | `cli/tolerance::capacitor_default_tolerance` | `spice/netlist/tolerance::errors` |
+| `.tol` of a part parameter | `cli/tolerance::t336_c1_part_parameter_in_monte_carlo` `cli/tolerance::t336_worst_case_of_a_part_parameter` | `cli/tolerance::t336_c2_wrong_part_targets` `spice/netlist/tolerance::part_parameter_errors` |
 | `.meas` | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::syntax_errors_are_e1002` |
 | `.meas` with an expression | `cli/measure::every_function_takes_an_expression` | `cli/measure::expression_errors_name_the_reason` |
 | `.fft` | `cli/fft::c1_a_second_harmonic_of_one_percent` | `cli/fft::wrong_lines_stop_before_the_run` |
@@ -396,9 +401,23 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | MCP tool `get_status` | `mcp/kicad_fake::c3_c5_get_status_with_all_peers_fine` | `mcp/kicad_fake::c4_unsupported_kicad_version` |
 | MCP tool `kicad_get_version` | `mcp/kicad_fake::c3_get_version_from_fake_kicad` | `mcp/kicad_fake::c18_kicad_closes_during_a_call` `mcp/kicad_fake::c18_no_answer_hits_the_time_limit` |
 | MCP tool `lohuwika_version` | `mcp/mcp_stdio::c14_compatible_lohuwika_has_no_problems` `mcp/mcp_stdio::c19_lohuwika_found_in_path` | `mcp/mcp_stdio::c15_incompatible_lohuwika` `mcp/mcp_stdio::c19_wrong_lohuwika_bin_is_named` |
+| MCP tools `layout_loops`, `layout_decoupling`, `layout_crossings`, `layout_dc` | `mcp/layout_tools::c1_loops_answer_is_the_cli_json` `mcp/layout_tools::c1_other_tools_answer_as_the_cli` | `mcp/layout_tools::c10_compare_without_baseline` `mcp/layout_tools::c6_no_board_open` |
+| MCP tool `layout_config_set` | `mcp/layout_tools::c3_config_set_adds_and_changes_a_loop` | `mcp/layout_tools::c4_config_set_needs_level_edit` `mcp/layout_tools::c4_config_set_refuses_bad_entries_and_changes_nothing` |
 | MCP tool arguments | `mcp/kicad_fake::c16_c17_arguments_of_a_tool` | `mcp/tools::invalid_arguments_name_the_argument` |
 | KiCad IPC envelope | `mcp/kicad_fake::request_bytes_match_protoc` | `mcp/proto::truncated_and_invalid_data_is_refused` |
 | KiCad IPC transport (NNG REQ) | `mcp/nng::request_frame_and_reply` | `mcp/nng::wrong_peer_is_refused` |
+| MCP tool `pcb_place_footprint` | `mcp/pcb_edit::c1_place_footprint` `mcp/pcb_edit::c1_place_on_the_back_turned` | `mcp/pcb_edit::c1_unknown_footprint_and_bad_arguments` `mcp/pcb_edit::c16_duplicate_reference` |
+| MCP tool `pcb_move_item` | `mcp/pcb_edit::c5_move_reports_before_and_after` `mcp/pcb_edit::c5_move_track_and_via` | `mcp/pcb_edit::c2_move_unknown_uuid` `mcp/pcb_edit::c13_locked_items_are_refused_before_any_write` |
+| MCP tool `pcb_add_track` | `mcp/pcb_edit::c3_add_track_and_one_undo` | `mcp/pcb_edit::c15_unknown_net` `mcp/pcb_edit::bad_track_and_via_arguments` |
+| MCP tool `pcb_add_via` | `mcp/pcb_edit::c17_edit_session_creates_the_via` | `mcp/pcb_edit::c14_read_session_cannot_edit` `mcp/pcb_edit::c10_kicad_rejects_and_the_commit_is_dropped` |
+| MCP tool `pcb_delete_items` | `mcp/pcb_edit::delete_items_and_undo` | `mcp/pcb_edit::c13_locked_items_are_refused_before_any_write` |
+| MCP tool `pcb_set_field` | `mcp/pcb_edit::c12_edit_an_unlocked_footprint` | `mcp/pcb_edit::c13_locked_items_are_refused_before_any_write` |
+| MCP edit commit (one per call) | `mcp/pcb_edit::c4_one_commit_per_call` | `mcp/pcb_edit::c11_kicad_closes_before_end_commit` `mcp/pcb_edit::c6_failed_call_has_no_commit_id` |
+| MCP edit without open board | `mcp/pcb_edit::c17_edit_session_creates_the_via` | `mcp/pcb_edit::no_board_open_and_busy_kicad` `mcp/pcb_edit::board_closed_after_open_gives_the_kicad_text` |
+| `lohuwika-mcp serve --confirm` | `mcp/pcb_edit::c7_confirmed_edit_is_applied` | `mcp/pcb_edit::c8_unconfirmed_edit_fails_after_60_s` `mcp/cli::serve_usage_errors` |
+| `lohuwika-mcp confirm`, `pending` | `mcp/pcb_edit::c7_confirmed_edit_is_applied` | `mcp/pcb_edit::c9_ai_token_cannot_confirm` `mcp/pcb_edit::confirm_command_errors` |
+| KiCad board messages | `mcp/pcb_edit::request_bytes_match_protoc` `mcp/pcb_edit::protoc_items_decode` | `mcp/msg::truncated_message_is_refused` |
+| KiCad footprint library (`.kicad_mod`, fp-lib-table) | `mcp/footprint::kicad_mod_becomes_a_footprint_instance` | `mcp/footprint::broken_kicad_mod_is_refused` |
 | KiCad fork detection | `mcp/kicad_fake::c3_fork_is_recognised` | `mcp/kicad_fake::fixture_responses_decode` |
 
 ## Diagnostic codes
@@ -630,6 +649,11 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1062 | `cli/tolerance::monte_carlo_divider` | `cli/tolerance::library_parts_are_not_toleranced` |
 | E1063 | `cli/tolerance::zero_tolerance_keeps_the_value` | `cli/tolerance::tolerance_errors` |
 | E1064 | `cli/tolerance::worst_case_sensitivity` | `cli/tolerance::worst_case_sensitivity` |
+| E1065 | `cli/tolerance::t336_c1_part_parameter_in_monte_carlo` | `cli/tolerance::t336_c2_wrong_part_targets` |
+| E1066 | `cli/tolerance::t336_c6_parameters_without_tolerance` | `cli/tolerance::t336_c6_parameters_without_tolerance` `cli/project_sidecar::t336_c4_device_parameters_without_tolerance` |
+| E1067 | `cli/tolerance::t336_c6_parameters_without_tolerance` | `cli/tolerance::t336_c6_parameters_without_tolerance` `cli/project_sidecar::t336_c4_device_parameters_without_tolerance` |
+| E1068 | `cli/tolerance::t336_c5_drawn_value_written_by_hand` | `cli/tolerance::t336_c2_wrong_part_targets` |
+| E1069 | `spice/netlist/tolerance::gauss_draws_stay_inside_the_limits` | `cli/tolerance::t336_c2_wrong_part_targets` |
 | E1070 | `cli/max_ram::a_large_budget_keeps_the_results_in_ram` | `cli/max_ram::invalid_sizes_give_e1070` |
 | E1071 | `cli/record_checks::c1_only_time_and_the_measured_signals` | `cli/record_checks::c2_c9_checks_without_a_measurement_is_e1071` |
 | E1072 | `cli/record_checks::c3_window_cuts_rows_not_measurements` | `cli/record_checks::c4_bad_windows_are_e1072` |
@@ -706,6 +730,7 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1362 | `route/route::c7_resume_after_pass_2_equals_an_uninterrupted_run` | `route/route::c8_resume_with_the_state_of_another_board` |
 | E1363 | `route/route::c1_c6_small_board_routes_completely_and_input_stays` | `route/route::c14_out_equal_to_input_is_refused` |
 | E1364 | `route/route::nets_option_routes_only_the_listed_nets` | `route/route::unknown_net_and_bad_config` |
+| E1365 | `route/post::c6_stitch_gnd_on_the_pitch_inside_the_zone` | `route/post::c7_stitch_on_a_net_without_zone_is_e1365` |
 | E1366 | `route/route::json_result_and_progress_lines` | `route/route::files_that_cannot_be_written_are_e1366` |
 | E1367 | `route/route::c3_power_class_tracks_are_half_a_millimetre` | `route/route::unknown_net_and_bad_config` |
 | E1368 | `route/route::c7_resume_after_pass_2_equals_an_uninterrupted_run` | `route/route::c8_resume_with_the_state_of_another_board` |
@@ -780,7 +805,7 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1542 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
 | E1543 | `cli/project_sidecar::c13_worst_case_in_the_file` | `cli/project_sidecar::c14_wrong_tolerance` |
 | E1544 | `cli/project_sidecar::c13_worst_case_in_the_file` | `cli/project_sidecar::c14_wrong_tolerance` |
-| E1545 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1545 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::t336_c4_device_parameters_without_tolerance` |
 | E1546 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
 | E1547 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
 | E1548 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |

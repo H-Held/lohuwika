@@ -34,7 +34,7 @@ const MAX_REPORT: u64 = 64 * 1024 * 1024;
 
 /// `kiapi.common.types.DocumentType`.
 const DOCTYPE_SCHEMATIC: u64 = 1;
-const DOCTYPE_PCB: u64 = 3;
+pub(crate) const DOCTYPE_PCB: u64 = 3;
 const DOCTYPE_PROJECT: u64 = 6;
 
 /// Settings of the check tools.
@@ -251,7 +251,10 @@ pub fn encode_expand_project(texts: &[&str]) -> Vec<u8> {
 }
 
 /// Open documents of one type; none when no editor handles the type (`AS_UNHANDLED`).
-fn open_documents(k: &KicadClient, doc_type: u64) -> Result<Vec<OpenDocument>, McpError> {
+pub(crate) fn open_documents(
+    k: &KicadClient,
+    doc_type: u64,
+) -> Result<Vec<OpenDocument>, McpError> {
     match k.request(
         "kiapi.common.commands.GetOpenDocuments",
         &encode_get_open_documents(doc_type),
@@ -309,10 +312,10 @@ fn project_from_variables(k: &KicadClient) -> Option<(String, String)> {
 // ---------------------------------------------------------------------------------------
 
 /// Private temporary folder, removed on drop.
-struct TempDir(PathBuf);
+pub(crate) struct TempDir(pub(crate) PathBuf);
 
 impl TempDir {
-    fn new(root: &Path) -> Result<Self, McpError> {
+    pub(crate) fn new(root: &Path) -> Result<Self, McpError> {
         let fail =
             |e: String| McpError::check_failed(format!("cannot create a temporary folder: {e}"));
         let mut r = [0u8; 8];

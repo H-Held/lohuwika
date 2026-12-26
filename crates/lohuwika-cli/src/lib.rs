@@ -445,7 +445,11 @@ Options of route (docs/api/route.md):
   --json <file>         write the result as JSON
   --progress text|json  progress lines on standard error (default text)
   --resume              continue from <out>.route-state (saved after every pass and on Ctrl+C)
-  --config <file>       config with [route.layers] (default lohuwika-layout.toml next to the board)
+  --config <file>       config with [route.layers] and [route.post] (default lohuwika-layout.toml next to the board)
+  --via-pullback        post step: move vias off pads (no routing; also for the other post steps)
+  --zone-vias           post step: one via per SMD pad of a net with a zone
+  --stitch <net>        post step: via stitching of the zones of <net>
+  --shield <victim>,<aggressor>  post step: shield vias between two tracks
 
 Exit codes: 0 success, 1 netlist or simulation error, 2 invalid command line,
 3 at least one .check failed, a library part outside its limits, or a part rating
@@ -1185,7 +1189,17 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
         if flat.directives.iter().any(|d| d.name == ".fft") {
             fft_cmd::not_with(what, err);
         }
-        let tol = match lohuwika_spice::netlist::tolerances(&flat) {
+        // LoHuWiKa#336: parameters of part instances are checked with the library.
+        let parts =
+            if !libraries.is_empty() && lohuwika_spice::netlist::tolerates_part_parameters(&flat) {
+                match parts_cmd::load(&libraries, err) {
+                    Ok(l) => Some(l),
+                    Err(failed) => return failed.code,
+                }
+            } else {
+                None
+            };
+        let tol = match lohuwika_spice::netlist::tolerances_with_parts(&flat, parts.as_ref()) {
             Ok(t) => t,
             Err(e) => {
                 return step_cmd::refused(err, e.code, &e.loc.file, e.loc.line, &e.message).code

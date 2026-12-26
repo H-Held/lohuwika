@@ -68,8 +68,22 @@ kinds! {
     check_failed = -32009, "check_failed";
     /// `kicad-cli` did not finish within the time limit; it was killed (LoHuWiKa#024).
     check_timeout = -32010, "check_timeout";
+    /// An edit was refused before any write request (LoHuWiKa#022): locked item, unknown
+    /// item, net, footprint or reference; nothing was sent to KiCad.
+    edit_refused = -32011, "edit_refused";
+    /// The owner did not confirm an edit in time (LoHuWiKa#022); nothing was changed.
+    edit_not_confirmed = -32012, "edit_not_confirmed";
+    /// `lohuwika layout` refused the input; code and text of the CLI (LoHuWiKa#042).
+    layout_error = -32030, "layout_error";
     /// Bug in lohuwika-mcp.
     internal = -32603, "internal_error";
+}
+
+/// An unreadable message from KiCad (LoHuWiKa#022).
+impl From<crate::proto::ProtoError> for McpError {
+    fn from(e: crate::proto::ProtoError) -> Self {
+        Self::kicad_error(format!("unexpected answer from KiCad: {e}"))
+    }
 }
 
 impl From<KicadError> for McpError {
