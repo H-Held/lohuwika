@@ -15,6 +15,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   another tool names `hf and field`. New in the crate: module `lohuwika_layout::nearfield`, `field::emc`,
   `FieldConfig::nearfield_mm`; `field::run` and `field::viewer` take the HF part
   ([docs/api/layout.md](docs/api/layout.md#high-frequency---freq-lohuwika047), LoHuWiKa#047). (Y)
+- Project file format 1.0 (`<project>.lohuwika.toml`): `[[devices]]` (library parts on nets or on KiCad connector
+  pins, from the KiCad netlist export `kicad_netlist`), their `stimulus`, `[[sweep]]` (up to 3 parameters, device
+  parameters too), `[tolerance]` (`.tol` items with `n`, `seed` or `wc`), optional `format_version`. `lohuwika run
+  <project>` runs the netlist with these lines; `lohuwika test` uses the devices, a test `stimulus`, device probes
+  (`fan.speed` in the unit of the signal, `i(fan.v12)`) and `{ limit_violations = <n> }`. New command `lohuwika
+  check-project [--library <dir>]... [--json]`: every check without a simulation, all problems with file, line and key
+  path (JSON `project_check_version` 1.0). New codes E1500 to E1548. New field `unit` of `ParamDef` in
+  `lohuwika-libformat`; new `with_project_lines` in `lohuwika-spice`. Example `examples/fan-board`
+  ([docs/api/project.md](docs/api/project.md), LoHuWiKa#335). (Y)
 - `lohuwika layout hf <board> --freq <list>`: current distribution in the copper per frequency by PEEC, with the
   resistance of `dc` and partial self and mutual inductances of all segments, also across layers. Complex current per
   segment, |J| and phase per cell, current and voltage per port. `--freq` takes `1e3,1e6` or

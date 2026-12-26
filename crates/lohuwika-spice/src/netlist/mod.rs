@@ -20,7 +20,11 @@ pub use model::{
     CardParam, Deck, Directive, FlatElement, FlatModel, FlatNetlist, FlattenOptions, PartCard,
     ReadOptions, ReportItem, ReportKind,
 };
-pub use read::{read_spice_file, read_spice_text, take_file_read_time};
+pub(crate) use read::is_project_file;
+pub use read::{
+    project_lines, read_spice_file, read_spice_text, take_file_read_time, with_project_lines,
+    ProjectLines,
+};
 pub use step::{step_sweep, StepError, StepSweep, MAX_STEP_LINES, MAX_STEP_RUNS};
 pub use tolerance::{tolerances, Tolerance, Toleranced, MAX_CORNERS, MAX_MC_RUNS};
 
