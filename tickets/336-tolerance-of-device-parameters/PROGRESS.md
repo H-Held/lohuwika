@@ -33,6 +33,9 @@ Tests C1 to C6, docs (tolerance.md, project.md, TEST_PAIRS.md, CHANGELOG, TASKS)
 
 ## Test changes
 
-Planned TC-336-1: `project_sidecar::c14_wrong_tolerance` expects no E1545 for `strip.length` (R2).
+- TC-336-1: `project_sidecar::c14_wrong_tolerance` no longer expects E1545 for `strip.length`. Evidence: R2
+  (E1545 gone for `real` parameters). Proof: the 335 code fails it on the extra line; the other four
+  lines stay exact; `t336_c3`, `t336_c4` check the new path. Comment at the test, TEST_CHANGES.md,
+  board, commit trailer.
 
 ## Open problems

@@ -918,6 +918,9 @@ fn c13_worst_case_in_the_file() {
     let _ = fs::remove_file(p.s.path("b.csv"));
 }
 
+// TC-336-1 (docs/TEST_CHANGES.md): `strip.length` has tolerance runs since LoHuWiKa#336 R2, so
+// the first file no longer gives E1545 for it; the other four lines are unchanged. E1545 of a
+// `.param`: `t336_c4_device_parameters_without_tolerance`.
 #[test]
 fn c14_wrong_tolerance() {
     assert_eq!(
@@ -931,7 +934,6 @@ fn c14_wrong_tolerance() {
             "p.lohuwika.toml:9: error E1543: tolerance.wc: wc = true cannot be used with n or seed",
             "p.lohuwika.toml:10: error E1540: tolerance.items[0].percent: percent -1 must be 0 or more and below 100",
             "p.lohuwika.toml:10: error E1541: tolerance.items[1].dist: dist 'flat' is unknown; uniform or gauss",
-            "p.lohuwika.toml:10: error E1545: tolerance.items[2].param: tolerance of parameter 'strip.length' is not supported: --mc and --wc vary the R, C and L of the netlist",
         ]
     );
     assert_eq!(
