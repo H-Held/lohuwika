@@ -15,4 +15,5 @@ workspace = true
 [dependencies]
 lohuwika-libformat = { path = "../lohuwika-libformat" }
 lohuwika-math = { path = "../lohuwika-math" }
+lohuwika-sexpr = { path = "../lohuwika-sexpr" }
 serde_json = "1"

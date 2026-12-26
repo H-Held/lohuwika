@@ -633,8 +633,9 @@ fn asc280_c2_keyword_forms() {
 #[test]
 fn wrong_command_lines() {
     for (args, want) in [
-        (vec![], "import needs a format: asc"),
-        (vec!["kicad"], "unknown import format 'kicad'"),
+        // TC-242-1: `kicad` is a format since LoHuWiKa#242 (R1); `eagle` is still unknown.
+        (vec![], "import needs a format: asc or kicad"),
+        (vec!["eagle"], "unknown import format 'eagle'"),
         (vec!["asc"], "import asc needs a schematic"),
         (
             vec!["asc", "a.asc", "b.asc"],
