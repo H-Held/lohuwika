@@ -313,6 +313,8 @@ impl TempDir {
                 .join(root)
         };
         let p = root.join(format!("lohuwika-mcp-check-{}-{hex}", std::process::id()));
+        // Windows: the user's temporary folder is private already.
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut b = std::fs::DirBuilder::new();
         #[cfg(unix)]
         {

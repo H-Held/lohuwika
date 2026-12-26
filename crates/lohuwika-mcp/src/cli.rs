@@ -32,7 +32,7 @@ Options of serve:
   --kicad-socket <path>  KiCad API socket (default: KICAD_API_SOCKET, else search)
 
 Environment: LOHUWIKA_BIN (path of lohuwika), KICAD_API_SOCKET, KICAD_API_TOKEN,
-LOHUWIKA_TRACE. Spec: docs/api/mcp.md
+KICAD_CLI (path of kicad-cli), LOHUWIKA_TRACE. Spec: docs/api/mcp.md
 ";
 
 /// Transport of `serve`.

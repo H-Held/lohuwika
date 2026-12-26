@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika-mcp` tools `run_drc` and `run_erc` (level `read`): KiCad DRC of a copy of the live board (by IPC
+  `SaveCopyOfDocument`, with the project's `.kicad_pro` and `.kicad_dru`) and ERC of the saved schematic through
+  `kicad-cli --format json --units mm`; findings with severity, type, description, position in mm and item UUIDs,
+  counts, `clean`. Time limit 120 s, `KICAD_CLI`. New error codes -32008 `no_document`, -32009 `check_failed`,
+  -32010 `check_timeout` ([docs/api/mcp.md](docs/api/mcp.md), LoHuWiKa#024). (Y)
 - MCP server `lohuwika-mcp` (new crate `crates/lohuwika-mcp`): `serve --stdio` and `serve --http 127.0.0.1:<port>`
   with `initialize`, `tools/list`, `tools/call`; tools `get_status`, `kicad_get_version`, `lohuwika_version`. KiCad 10
   over the IPC API (own NNG and protobuf code), version checks of KiCad, fork and LoHuWiKa, session and owner tokens in
