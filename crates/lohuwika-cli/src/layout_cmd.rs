@@ -29,7 +29,8 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         };
         match a {
             "--config" | "--group" | "--loss-out" | "--png" | "--png-dir" | "--view"
-            | "--ref-net" | "--sim" | "--nets" | "--assign" | "--victims" | "--freq" => {
+            | "--ref-net" | "--sim" | "--nets" | "--assign" | "--victims" | "--freq"
+            | "--reduce" | "--ports" | "--fmax" | "-o" => {
                 let v = match value(a) {
                     Ok(v) => v,
                     Err(code) => return code,
@@ -43,6 +44,10 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
                     "--sim" => opts.sim = Some(PathBuf::from(v)),
                     "--assign" => opts.assign = Some(v),
                     "--freq" => opts.freq = Some(v),
+                    "--reduce" => opts.reduce = Some(v),
+                    "--ports" => opts.ports = Some(v),
+                    "--fmax" => opts.fmax = Some(v),
+                    "-o" => opts.out = Some(PathBuf::from(v)),
                     "--nets" | "--victims" => {
                         let names = v.split(',').map(|n| n.trim().to_owned());
                         let names: Vec<String> = names.filter(|n| !n.is_empty()).collect();
@@ -111,6 +116,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         .output("--loss-out", path(&opts.loss_out))
         .output("--png", path(&opts.png))
         .output("--view", path(&opts.view))
+        .output("-o", path(&opts.out))
         .input("the board", &opts.board)
         .config(
             opts.config.as_deref(),

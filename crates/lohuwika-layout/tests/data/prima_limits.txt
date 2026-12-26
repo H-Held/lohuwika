@@ -1,0 +1,12 @@
+# Acceptance limits of the tool peec (LoHuWiKa#080 eval.md C1, C6). Read by tests/prima.rs and
+# lohuwika-cli/tests/prima.rs. Values from the ticket, not from the output of the tool.
+
+# C1: largest port impedance error of the 20-state model up to 1 GHz, dB, below.
+c1_error_db = 0.5
+# C6: the 2-state model is too small: its error, dB, above.
+c6_error_db = 3.0
+# Full network against hf (LoHuWiKa#049): hf writes mV with 4 decimals, so each part of Z (for
+# 1 A) is known to half a unit of the last decimal: 0.00005 mV = 5e-8 ohm.
+hf_rounding_ohm = 5e-8
+# Same: the two solvers differ in the order of the sums only, relative.
+hf_relative = 1e-9

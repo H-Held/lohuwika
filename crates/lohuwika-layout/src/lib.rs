@@ -38,7 +38,7 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 9] = [
+pub const TOOLS: [&str; 10] = [
     "info",
     "dc",
     "field",
@@ -48,6 +48,7 @@ pub const TOOLS: [&str; 9] = [
     "decoupling",
     "stray",
     "hf",
+    "peec",
 ];
 /// Entries kept per list with `--detail summary`.
 pub const SUMMARY_ENTRIES: usize = 10;
@@ -172,6 +173,12 @@ pub struct Options {
     pub victims: Vec<String>,
     /// `hf`: frequencies of `--freq` as given (LoHuWiKa#049).
     pub freq: Option<String>,
+    /// `peec`: `--reduce <order>`, `--ports <list>`, `--fmax <hz>` as given and `-o <file>`
+    /// (LoHuWiKa#080).
+    pub reduce: Option<String>,
+    pub ports: Option<String>,
+    pub fmax: Option<String>,
+    pub out: Option<PathBuf>,
     /// `--strict`: [`Outcome::exit`] is [`EXIT_FINDINGS`] when there are findings.
     pub strict: bool,
 }
@@ -202,6 +209,10 @@ impl Options {
             save_config: false,
             victims: Vec::new(),
             freq: None,
+            reduce: None,
+            ports: None,
+            fmax: None,
+            out: None,
             strict: false,
         }
     }
@@ -359,6 +370,20 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
     if opts.tool == "hf" && opts.freq.is_none() {
         return Err(usage("hf needs --freq <list>".to_owned()));
     }
+    let peec_opts = [&opts.reduce, &opts.ports, &opts.fmax];
+    let any_peec = peec_opts.iter().any(|o| o.is_some()) || opts.out.is_some();
+    if opts.tool != "peec" && any_peec {
+        return Err(usage(format!(
+            "--reduce, --ports, --fmax and -o are options of the tool peec, not '{}'",
+            opts.tool
+        )));
+    }
+    if opts.tool == "peec" && (opts.reduce.is_none() || opts.ports.is_none() || opts.out.is_none())
+    {
+        return Err(usage(
+            "peec needs --reduce <order>, --ports <plus>:<minus>,... and -o <model.cir>".to_owned(),
+        ));
+    }
     let sim = opts.sim.is_some() && opts.tool != "stray";
     if opts.tool != "loops" && (sim || !opts.nets.is_empty()) {
         return Err(usage(format!(
@@ -501,6 +526,19 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             peec::run(&board, &cfg, opts.freq.as_deref().unwrap_or_default())?,
             peec::direction,
         ),
+        "peec" => {
+            let req = peec::prima::Request {
+                order: opts.reduce.as_deref().unwrap_or_default(),
+                ports: opts.ports.as_deref().unwrap_or_default(),
+                fmax: opts.fmax.as_deref(),
+                out: opts.out.as_deref().unwrap_or(Path::new("")),
+                board_name: &file_name(&opts.board),
+            };
+            (
+                peec::prima::run(&board, &cfg, &req)?,
+                peec::prima::direction,
+            )
+        }
         _ => (info::run(&board, &entries), info::direction),
     };
     // The answer names the config file and its hash. It is written when nothing else can fail.

@@ -125,7 +125,7 @@ const USAGE_TEXT: &str = "Usage:
                                    which fault breaks which .check (docs/api/robust.md)
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
-                                   crossings, kelvin, loops, decoupling, stray, hf)
+                                   crossings, kelvin, loops, decoupling, stray, hf, peec)
   lohuwika report <project|netlist|folder> --pdf <file> [options]
                                    PDF report of the check results (docs/api/report.md)
   lohuwika report <project|netlist|folder> --list-checks
@@ -354,6 +354,10 @@ Options of layout (docs/api/layout.md):
   --save-config         with --assign: write these entries into the config file
   --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
   --freq <list>         hf: frequencies in Hz, 1e3,1e6 or log:<from>:<to>:<per_decade>
+  --reduce <order>      peec: states of the reduced model
+  --ports <list>        peec: ports <plus>:<minus>,... of pads REF.PAD or [[dc_source]]/[[dc_sink]] names
+  --fmax <hz>           peec: highest frequency of the error check (default 1e9)
+  -o <model.cir>        peec: write the reduced model as a subcircuit
 
 Options of report (docs/api/report.md):
   --pdf <file>          write the PDF report (A4) to <file>

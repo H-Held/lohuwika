@@ -12,6 +12,7 @@
 
 pub mod dense;
 pub mod partial;
+pub mod prima;
 
 use std::collections::{BTreeMap, HashMap};
 

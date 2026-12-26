@@ -25,6 +25,7 @@ pub mod complex;
 pub mod expm;
 mod fdlibm;
 pub mod fft;
+pub mod krylov;
 pub mod levenberg;
 pub mod linalg;
 pub mod random;
