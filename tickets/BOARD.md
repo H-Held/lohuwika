@@ -341,6 +341,7 @@ Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
 Entries stay after archiving.
 
+- 338: TC-338-1, `mcp_http::c2_other_addresses_are_refused_before_any_socket` holds its first listener instead of binding the port twice, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 336: TC-336-1, `project_sidecar::c14_wrong_tolerance` no longer expects E1545 for `strip.length`, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 042: TC-042-1 (`lohuwika-mcp` tool list of the binary has the layout tools), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 024: TC-024-1 (`lohuwika-mcp` tool list of the binary), TC-024-2 (fake KiCad of `kicad_fake.rs` stops listening before it closes), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
