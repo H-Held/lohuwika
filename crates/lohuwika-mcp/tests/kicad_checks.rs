@@ -244,7 +244,7 @@ fn setup(name: &str, board: &str, rules: bool, project_file: bool) -> Setup {
 }
 
 fn script(path: &Path, body: &str) -> PathBuf {
-    common::write_program(path, &format!("#!/bin/sh\n{body}\n"));
+    common::write_script(path, &format!("#!/bin/sh\n{body}\n"));
     path.to_owned()
 }
 

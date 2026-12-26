@@ -162,11 +162,11 @@ need no task. V28c was replaced by V39.
 | INT-07 | Automatic parasitic detection, crosstalk, windowed computation | 4 | open | INT-03, ENG-11 | V40 |
 | INT-08 | EMC near field from simulated currents | 4 | open | INT-03 | tickets 023, 024 |
 | INT-09 | Project sidecar file: off-board devices, probes, tests; `lohuwika test` (`[[tests]]` and `lohuwika test` done by 141; devices, pins, stimulus, sweep, tolerance, `check-project` done by 335; tolerance of device parameters done by 336; Windows test paths: 337) | 4 | done | LIB-01, INT-01 | KiCad fork plan |
-| INT-10 | `lohuwika-mcp` process: KiCad IPC API client, JSON-RPC API, MCP server | 4 | in progress (core: LoHuWiKa#021; DRC, ERC: LoHuWiKa#024; layout tools: LoHuWiKa#042; test port race: LoHuWiKa#338; test script ETXTBSY: LoHuWiKa#340) | INT-01, RST-04 | KiCad fork plan |
+| INT-10 | `lohuwika-mcp` process: KiCad IPC API client, JSON-RPC API, MCP server | 4 | in progress (core: LoHuWiKa#021; DRC, ERC: LoHuWiKa#024; layout tools: LoHuWiKa#042; test port race: LoHuWiKa#338; PCB edit tools: LoHuWiKa#022; ETXTBSY stress test: LoHuWiKa#340) | INT-01, RST-04 | KiCad fork plan |
 | INT-11 | Event channel in the fork and activity log (fallbacks: polling, file diff) | 4 | open | INT-10 | KiCad fork plan |
 | INT-13 | Watch mode: user watches the AI edit live (follow view, narration, step mode, undo) | 4 | open | INT-10, INT-11 | KiCad fork plan |
 | INT-14 | Engine API specification (C ABI and JSON-RPC, versioned) | 4 | in progress | RST-04 | open questions |
-| INT-15 | Security of local servers (API, MCP): token authentication, edit permissions | 4 | in progress (MCP: LoHuWiKa#021; confirmation: LoHuWiKa#022) | INT-10 | open questions |
+| INT-15 | Security of local servers (API, MCP): token authentication, edit permissions | 4 | in progress (MCP: LoHuWiKa#021; confirmation of edits: LoHuWiKa#022, done) | INT-10 | open questions |
 | INT-12 | Git from the editor and the AI (semantic diff of KiCad files, commit, pull, push) | 4 | open | INT-10 | KiCad fork plan |
 | SIL-00 | Open co-simulation protocol (specification and conformance tests) | 7 | open | - | lohuwika-emu plan |
 | SIL-01 | Emulator coupling through events and checkpoints | 7 | in progress | SIL-00, ENG-09, ENG-11 | V22 |

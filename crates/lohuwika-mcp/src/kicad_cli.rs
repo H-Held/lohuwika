@@ -170,7 +170,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("lohuwika-mcp-cli-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let p = d.join(name);
-        crate::test_support::write_program(&p, &format!("#!/bin/sh\n{body}\n"));
+        crate::test_script::write(&p, &format!("#!/bin/sh\n{body}\n"));
         p
     }
 
@@ -213,7 +213,7 @@ mod tests {
     }
 
     // LoHuWiKa#340: 50 scripts are written and started at once while 4 threads start
-    // programs. A write descriptor of this process would give `Text file busy`.
+    // programs. A write descriptor of this process would give `Text file busy` (TC-022-2).
     #[test]
     fn scripts_start_while_other_threads_spawn() {
         use std::sync::atomic::{AtomicBool, Ordering};

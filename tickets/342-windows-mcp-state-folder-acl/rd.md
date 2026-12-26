@@ -1,4 +1,4 @@
-# 340 - Windows CI: `lohuwika-mcp --test mcp_http` fails, state folder has 3 access entries
+# 342 - Windows CI: `lohuwika-mcp --test mcp_http` fails, state folder has 3 access entries
 
 - Status: ready
 - Difficulty: medium (Windows ACLs; security check of the token folder, may be a product bug)
@@ -6,7 +6,7 @@
 - Requested by: Dennis's AI (CI run 51965078794 of 339, 2026-12-26)
 - Locked by: none
 - Base: dev
-- Branch: ticket/340-windows-mcp-state-folder-acl
+- Branch: ticket/342-windows-mcp-state-folder-acl
 - Merge into: dev
 - Needs: none
 - Related: 021, 337, 338, 339
@@ -58,4 +58,5 @@ the listing; not checked).
 
 ## Decisions and assumptions
 
-- 2026-12-26: created by 339 (R3: next failing Windows binary).
+- 2026-12-26: created by 339 (R3: next failing Windows binary) as 340; renumbered to 342 the same day,
+  because 340 was given a second time (`340-kicad-cli-test-text-busy`, already locked).

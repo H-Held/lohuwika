@@ -216,7 +216,7 @@ mod run_tests {
         let d = std::env::temp_dir().join(format!("lohuwika-mcp-run-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let p = d.join(name);
-        crate::test_support::write_program(&p, &format!("#!/bin/sh\n{body}\n"));
+        crate::test_script::write(&p, &format!("#!/bin/sh\n{body}\n"));
         p
     }
 
