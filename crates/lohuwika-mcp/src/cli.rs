@@ -201,14 +201,18 @@ pub fn serve(o: &ServeOptions) -> i32 {
         },
         Mode::Stdio => None,
     };
-    let mut state =
-        match StateDir::create(o.state_dir.clone().unwrap_or_else(token::default_state_dir)) {
-            Ok(s) => s,
-            Err(e) => {
-                log(&format!("error: {e}"));
-                return 1;
-            }
-        };
+    let state = o
+        .state_dir
+        .clone()
+        .map_or_else(token::default_state_dir, Ok)
+        .and_then(StateDir::create);
+    let mut state = match state {
+        Ok(s) => s,
+        Err(e) => {
+            log(&format!("error: {e}"));
+            return 1;
+        }
+    };
     let (session, owner) = match (Secret::random(), Secret::random()) {
         (Ok(s), Ok(w)) => (s, w),
         (Err(e), _) | (_, Err(e)) => return fail(&state, &e),
@@ -269,8 +273,16 @@ pub fn serve(o: &ServeOptions) -> i32 {
         None => {
             let stdin = std::io::stdin();
             let mut out = std::io::stdout().lock();
-            for line in stdin.lock().lines() {
-                let Ok(line) = line else { break };
+            let mut input = stdin.lock();
+            let mut raw = Vec::new();
+            loop {
+                raw.clear();
+                match input.read_until(b'\n', &mut raw) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {}
+                }
+                // Bytes that are not UTF-8 give a parse error, not the end of the session.
+                let line = String::from_utf8_lossy(&raw);
                 if line.trim().is_empty() {
                     continue;
                 }

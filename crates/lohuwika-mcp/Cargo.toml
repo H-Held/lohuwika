@@ -22,3 +22,7 @@ ctrlc = "3.5.4"
 [[bin]]
 name = "lohuwika-mcp"
 path = "src/main.rs"
+
+[target.'cfg(unix)'.dependencies]
+# Already in the tree through ctrlc; feature `user` for `getuid` (owner checks).
+nix = { version = "0.32", default-features = false, features = ["user"] }

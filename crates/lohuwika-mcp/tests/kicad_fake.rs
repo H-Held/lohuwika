@@ -348,3 +348,27 @@ fn kicad_socket_option_wins_over_the_environment() {
     assert_eq!(result(&a)["kicad"]["status"], "not_running");
     assert!(fake.seen().is_empty());
 }
+
+#[test]
+fn panicking_tool_is_an_internal_error_and_the_server_goes_on() {
+    let d = temp_dir("panic");
+    let fake = FakeKicad::start(&d, Scenario::default());
+    let boom = Tool {
+        name: "test_boom",
+        description: "Panics.",
+        level: Level::Read,
+        needs: &[],
+        params: Vec::new(),
+        handler: Arc::new(|_, _| panic!("boom")),
+    };
+    let s = server_with(&fake, "read", vec![boom]);
+    let a = call(&s, "test_boom", json!({}));
+    assert_eq!(
+        error(&a),
+        (-32603, "internal error: tool test_boom failed".into())
+    );
+    assert_eq!(
+        result(&call(&s, "get_status", json!({})))["permissions"],
+        json!(["read"])
+    );
+}

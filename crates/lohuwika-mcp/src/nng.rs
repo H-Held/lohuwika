@@ -62,9 +62,30 @@ fn io_error(e: &io::Error) -> IpcError {
 }
 
 fn connect_error(e: &io::Error) -> IpcError {
+    // Windows: ERROR_INVALID_NAME (123) for a pipe name that cannot exist.
+    if cfg!(windows) && e.raw_os_error() == Some(123) {
+        return IpcError::NotListening;
+    }
     match e.kind() {
         io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => IpcError::NotListening,
         _ => IpcError::Io(e.to_string()),
+    }
+}
+
+/// Windows: ERROR_PIPE_BUSY (231), all pipe instances busy for a moment.
+#[cfg(windows)]
+fn open_pipe(name: &std::ffi::OsStr, until: std::time::Instant) -> io::Result<std::fs::File> {
+    loop {
+        match std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(name)
+        {
+            Err(e) if e.raw_os_error() == Some(231) && std::time::Instant::now() < until => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            r => return r,
+        }
     }
 }
 
@@ -111,9 +132,15 @@ fn exchange_with_id<S: Read + Write>(s: &mut S, id: u32, body: &[u8]) -> Result<
     if !(4..=MAX_REPLY_BYTES).contains(&len) {
         return Err(IpcError::Protocol(format!("bad reply length {len}")));
     }
-    let len = usize::try_from(len).map_err(|_| IpcError::Protocol("reply too long".into()))?;
-    let mut payload = vec![0u8; len];
-    s.read_exact(&mut payload).map_err(|e| io_error(&e))?;
+    // Grow with the data, never allocate the announced size up front.
+    let mut payload = Vec::new();
+    (&mut *s)
+        .take(len)
+        .read_to_end(&mut payload)
+        .map_err(|e| io_error(&e))?;
+    if (payload.len() as u64) < len {
+        return Err(IpcError::Closed);
+    }
     if payload[..4] != id.to_be_bytes() {
         return Err(IpcError::Protocol("reply has another request id".into()));
     }
@@ -128,11 +155,9 @@ fn exchange_with_id<S: Read + Write>(s: &mut S, id: u32, body: &[u8]) -> Result<
 #[cfg(unix)]
 pub fn call(path: &Path, body: &[u8], timeout: Duration) -> Result<Vec<u8>, IpcError> {
     use std::os::unix::net::UnixStream;
-    let mut s = UnixStream::connect(path).map_err(|e| connect_error(&e))?;
-    s.set_read_timeout(Some(timeout))
-        .map_err(|e| IpcError::Io(e.to_string()))?;
-    s.set_write_timeout(Some(timeout))
-        .map_err(|e| IpcError::Io(e.to_string()))?;
+    let s = UnixStream::connect(path).map_err(|e| connect_error(&e))?;
+    // One limit for the whole request: a peer that drips bytes is cut off too.
+    let mut s = crate::deadline::Deadline::new(s, timeout);
     exchange(&mut s, body)
 }
 
@@ -149,10 +174,8 @@ pub fn call(path: &Path, body: &[u8], timeout: Duration) -> Result<Vec<u8>, IpcE
     let body = body.to_vec();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let r = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(&name)
+        let until = std::time::Instant::now() + Duration::from_secs(1).min(timeout);
+        let r = open_pipe(&name, until)
             .map_err(|e| connect_error(&e))
             .and_then(|mut f| exchange(&mut f, &body));
         let _ = tx.send(r);
@@ -267,6 +290,22 @@ mod tests {
         assert_eq!(
             exchange(&mut p, b""),
             Err(IpcError::Protocol("reply has another request id".into()))
+        );
+    }
+
+    #[test]
+    fn huge_announced_length_is_not_allocated() {
+        let mut r = handshake(PROTO_REP0).to_vec();
+        r.push(1);
+        r.extend_from_slice(&MAX_REPLY_BYTES.to_be_bytes());
+        r.extend_from_slice(&[0x80, 0, 0, 9, 1, 2]);
+        let mut p = Peer {
+            written: Vec::new(),
+            reply: Cursor::new(r),
+        };
+        assert_eq!(
+            exchange_with_id(&mut p, 0x8000_0009, b""),
+            Err(IpcError::Closed)
         );
     }
 

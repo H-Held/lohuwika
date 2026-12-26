@@ -6,6 +6,7 @@
 
 pub mod cli;
 pub mod control;
+pub mod deadline;
 pub mod error;
 pub mod http;
 pub mod kicad;

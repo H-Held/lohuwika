@@ -314,8 +314,8 @@ impl KicadStatus {
     }
 }
 
-/// Where and how to reach KiCad.
-#[derive(Debug, Clone)]
+/// Where and how to reach KiCad. `Debug` hides the token.
+#[derive(Clone)]
 pub struct KicadClient {
     /// Socket given by `--kicad-socket` or `KICAD_API_SOCKET`; `None`: search.
     pub socket: Option<PathBuf>,
@@ -325,6 +325,24 @@ pub struct KicadClient {
     pub client_name: String,
     /// Time limit per request.
     pub timeout: Duration,
+}
+
+impl std::fmt::Debug for KicadClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KicadClient")
+            .field("socket", &self.socket)
+            .field(
+                "token",
+                &if self.token.is_empty() {
+                    ""
+                } else {
+                    "<hidden>"
+                },
+            )
+            .field("client_name", &self.client_name)
+            .field("timeout", &self.timeout)
+            .finish()
+    }
 }
 
 /// Strip an `ipc://` prefix.
@@ -365,6 +383,9 @@ impl KicadClient {
             out.push(d.join("api.sock"));
             out.extend(pid_sockets(&d));
         }
+        // The shared temporary folder is writable for everyone: only sockets of the
+        // current user are trusted there. An explicit socket is not checked.
+        out.retain(|p| own_socket(p));
         out
     }
 
@@ -454,6 +475,18 @@ fn status_of_error(e: KicadError) -> KicadStatus {
         KicadError::NotRunning => KicadStatus::NotRunning,
         e => KicadStatus::Error(e),
     }
+}
+
+/// The socket is missing (tried anyway, gives "not running") or belongs to the current user.
+#[cfg(unix)]
+fn own_socket(p: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(p).map_or(true, |m| m.uid() == nix::unistd::getuid().as_raw())
+}
+
+#[cfg(not(unix))]
+fn own_socket(_p: &Path) -> bool {
+    true
 }
 
 /// `api-<pid>.sock` files in `dir`, newest first.
@@ -549,5 +582,32 @@ mod tests {
         };
         assert_eq!(c.candidates(), vec![PathBuf::from("/x/kicad/api.sock")]);
         assert_eq!(CALL_TIMEOUT, Duration::from_secs(30));
+    }
+
+    #[test]
+    fn debug_hides_the_token() {
+        let c = KicadClient {
+            socket: None,
+            token: "kicad-secret".into(),
+            client_name: "t".into(),
+            timeout: CALL_TIMEOUT,
+        };
+        let d = format!("{c:?}");
+        assert!(!d.contains("kicad-secret") && d.contains("<hidden>"), "{d}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sockets_of_other_users_are_skipped() {
+        use std::os::unix::fs::MetadataExt;
+        let mine = std::env::temp_dir().join(format!("lohuwika-mcp-own-{}", std::process::id()));
+        std::fs::write(&mine, "").unwrap();
+        assert!(own_socket(&mine));
+        assert!(own_socket(Path::new("/no/such/socket")));
+        std::fs::remove_file(&mine).unwrap();
+        let root_file = Path::new("/etc/passwd");
+        if nix::unistd::getuid().as_raw() != 0 && root_file.metadata().unwrap().uid() == 0 {
+            assert!(!own_socket(root_file));
+        }
     }
 }

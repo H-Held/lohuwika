@@ -35,7 +35,7 @@ Transitive dependencies of the direct dependencies (roxmltree has none):
 | itoa | 1.0.19 | MIT OR Apache-2.0 |
 | memchr | 2.8.3 | Unlicense OR MIT |
 | zmij | 1.0.23 | MIT |
-| nix | 0.32.0 | MIT (ctrlc, Unix only) |
+| nix | 0.32.0 | MIT (ctrlc, Unix only; `lohuwika-mcp` uses it directly with feature `user` for `getuid`: owner check of the token folder and of KiCad sockets, LoHuWiKa#021) |
 | libc | 0.2.191 | MIT OR Apache-2.0 (ctrlc through nix and dispatch2; socket2; getrandom on Unix) |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 (nix, dispatch2) |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 (nix, getrandom) |

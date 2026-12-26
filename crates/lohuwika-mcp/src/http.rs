@@ -11,6 +11,7 @@
 //!
 //! One request per connection (`Connection: close`).
 
+use crate::deadline::{Deadline, Slot};
 use crate::server::Server;
 use crate::token::Secret;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -27,8 +28,10 @@ pub const MAX_HEADERS: usize = 100;
 pub const MAX_BODY: u64 = 16 * 1024 * 1024;
 /// Most connections served at the same time.
 pub const MAX_CONNECTIONS: usize = 32;
-/// Time limit for reading a request.
+/// Time limit for reading a whole request.
 pub const READ_TIMEOUT: Duration = Duration::from_secs(30);
+/// Time limit for writing a whole answer.
+pub const WRITE_TIMEOUT: Duration = Duration::from_secs(300);
 /// Body of 401 answers.
 pub const UNAUTHORIZED: &str = "missing or wrong token";
 /// Body of 403 answers.
@@ -97,6 +100,18 @@ fn text_reply(code: u16, reason: &'static str, body: &str) -> Reply {
 }
 
 fn read_head<R: BufRead>(r: &mut R) -> Result<Head, Reply> {
+    let mut origin = false;
+    read_head_inner(r, &mut origin).map_err(|e| {
+        // A browser request is refused as such, even when its head is broken.
+        if origin {
+            text_reply(403, "Forbidden", FORBIDDEN_ORIGIN)
+        } else {
+            e
+        }
+    })
+}
+
+fn read_head_inner<R: BufRead>(r: &mut R, origin: &mut bool) -> Result<Head, Reply> {
     let bad = || text_reply(400, "Bad Request", "bad request");
     let mut lim = r.take(MAX_HEAD);
     let mut head = Head::default();
@@ -135,6 +150,9 @@ fn read_head<R: BufRead>(r: &mut R) -> Result<Head, Reply> {
         let Some((name, value)) = line.split_once(':') else {
             return Err(bad());
         };
+        if name.trim().eq_ignore_ascii_case("origin") {
+            *origin = true;
+        }
         if name.is_empty()
             || name
                 .bytes()
@@ -193,7 +211,7 @@ fn respond<R: BufRead>(r: &mut R, server: &Server, token: &Secret) -> Reply {
     }
     let len = match head.all("content-length").as_slice() {
         [] => return text_reply(411, "Length Required", "length required"),
-        [v] => match v.parse::<u64>() {
+        [v] if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => match v.parse::<u64>() {
             Ok(n) => n,
             Err(_) => return text_reply(400, "Bad Request", "bad request"),
         },
@@ -219,7 +237,7 @@ fn respond<R: BufRead>(r: &mut R, server: &Server, token: &Secret) -> Reply {
     }
 }
 
-fn write_reply(s: &mut TcpStream, rep: &Reply) {
+fn write_reply<W: Write>(s: &mut W, rep: &Reply) {
     let (code, reason, body, ctype, extra) = rep;
     let mut h = format!(
         "HTTP/1.1 {code} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\n\
@@ -235,12 +253,13 @@ fn write_reply(s: &mut TcpStream, rep: &Reply) {
     let _ = s.flush();
 }
 
-fn serve_conn(mut s: TcpStream, server: &Server, token: &Secret) {
-    let _ = s.set_read_timeout(Some(READ_TIMEOUT));
+fn serve_conn(s: TcpStream, server: &Server, token: &Secret) {
     let Ok(rs) = s.try_clone() else { return };
-    let mut r = BufReader::new(rs);
+    // One limit for the whole request, not per read.
+    let mut r = BufReader::new(Deadline::new(rs, READ_TIMEOUT));
     let rep = respond(&mut r, server, token);
-    write_reply(&mut s, &rep);
+    let Ok(ws) = s.try_clone() else { return };
+    write_reply(&mut Deadline::new(ws, WRITE_TIMEOUT), &rep);
     let _ = s.shutdown(std::net::Shutdown::Both);
 }
 
@@ -264,19 +283,25 @@ pub fn local_addr(l: &TcpListener) -> Result<SocketAddr, String> {
 /// [`MAX_CONNECTIONS`]; more get 503.
 pub fn serve(l: &TcpListener, server: &Arc<Server>, token: &Arc<Secret>) {
     let active = Arc::new(AtomicUsize::new(0));
-    for mut s in l.incoming().flatten() {
+    for s in l.incoming() {
+        let Ok(s) = s else {
+            // For example too many open files: do not spin.
+            std::thread::sleep(Duration::from_millis(50));
+            continue;
+        };
         if active.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
             active.fetch_sub(1, Ordering::SeqCst);
             write_reply(
-                &mut s,
+                &mut Deadline::new(s, Duration::from_secs(1)),
                 &text_reply(503, "Service Unavailable", "too many connections"),
             );
             continue;
         }
         let (server, token, active) = (Arc::clone(server), Arc::clone(token), Arc::clone(&active));
         std::thread::spawn(move || {
+            // Released also when a tool panics.
+            let _slot = Slot(&active);
             serve_conn(s, &server, &token);
-            active.fetch_sub(1, Ordering::SeqCst);
         });
     }
 }
@@ -360,6 +385,15 @@ mod tests {
             MAX_BODY + 1
         );
         assert_eq!(run(&huge, &t).2, "request too large");
+        let plus = format!("POST /mcp HTTP/1.1\r\n{auth}Content-Length: +2\r\n\r\n{{}}");
+        assert_eq!(run(&plus, &t).0, 400);
+        let broken =
+            format!("POST /mcp HTTP/1.1\r\nOrigin: https://example.org\r\n{auth}bad line\r\n\r\n");
+        assert_eq!(
+            run(&broken, &t).2,
+            FORBIDDEN_ORIGIN,
+            "Origin wins over a broken head"
+        );
         let short = format!("POST /mcp HTTP/1.1\r\n{auth}Content-Length: 50\r\n\r\n{{}}");
         assert_eq!(run(&short, &t).0, 400);
         let note = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;

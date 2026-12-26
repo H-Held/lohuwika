@@ -20,9 +20,17 @@ struct HttpServer {
 
 impl HttpServer {
     fn start(name: &str) -> Self {
-        let d = temp_dir(name);
+        Self::start_with(&temp_dir(name), None)
+    }
+
+    /// Start in `d`; `kicad`: socket of a fake KiCad.
+    fn start_with(d: &std::path::Path, kicad: Option<&std::path::Path>) -> Self {
         let state = d.join("state");
-        let mut child = mcp_command(&d)
+        let mut cmd = mcp_command(d);
+        if let Some(k) = kicad {
+            cmd.env("KICAD_API_SOCKET", k);
+        }
+        let mut child = cmd
             .args(["serve", "--http", "127.0.0.1:0", "--state-dir"])
             .arg(&state)
             .stdin(Stdio::null())
@@ -184,6 +192,9 @@ fn c2_other_addresses_are_refused_before_any_socket() {
         .local_addr()
         .unwrap()
         .port();
+    // Hold the port on 127.0.0.1: a real bind of 0.0.0.0 would now fail with exit 1
+    // ("cannot listen"), not with the usage error of exit 2.
+    let _hold = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
     for (addr, host) in [
         (format!("0.0.0.0:{port}"), "0.0.0.0"),
         ("0.0.0.0:7000".to_owned(), "0.0.0.0"),
@@ -201,10 +212,6 @@ fn c2_other_addresses_are_refused_before_any_socket() {
         );
         assert!(out.stdout.is_empty());
     }
-    assert!(
-        std::net::TcpStream::connect(("127.0.0.1", port)).is_err(),
-        "nothing listens"
-    );
     assert!(!d.join("run").exists(), "no token files written");
 }
 
@@ -224,4 +231,25 @@ fn port_in_use_fails_without_token_files() {
         "{err}"
     );
     assert!(!d.join("run").exists());
+}
+
+/// C8, C11 "no tool runs": a fake KiCad sees no request from refused calls.
+#[cfg(unix)]
+#[test]
+fn c8_c11_refused_requests_reach_no_tool() {
+    let d = temp_dir("c8k");
+    let fake = FakeKicad::start(&d, Scenario::default());
+    let s = HttpServer::start_with(&d, Some(&fake.path));
+    let call = r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"kicad_get_version","arguments":{}}}"#;
+    // Start checks are done once the server listens.
+    let before = fake.seen().len();
+    let wrong = "Authorization: Bearer 00\r\n".to_owned();
+    let origin = format!("Origin: https://example.org\r\n{}", s.auth());
+    for (extra, code) in [("", 401), (wrong.as_str(), 401), (origin.as_str(), 403)] {
+        assert_eq!(post(&s.addr, extra, call).0, code);
+    }
+    assert_eq!(fake.seen().len(), before, "{:?}", fake.seen());
+    let (code, _, body) = post(&s.addr, &s.auth(), call);
+    assert_eq!(code, 200, "{body}");
+    assert!(fake.seen().len() > before, "the allowed call reaches KiCad");
 }

@@ -399,11 +399,15 @@ impl Server {
         );
         self.with_client(&mut g);
         let r = self.run_tool(name, args);
+        // Only names of known tools go into the log: client text could forge log lines.
+        let shown = name
+            .filter(|n| self.tools.iter().any(|t| t.name == *n))
+            .unwrap_or("?");
         match &r {
             Ok(v) => {
                 let text = v.to_string();
                 g.result(&text);
-                (self.log)(&format!("tool {}: ok", name.unwrap_or("?")));
+                (self.log)(&format!("tool {shown}: ok"));
                 let mut out = json!({
                     "content": [{"type": "text", "text": text}],
                     "isError": false,
@@ -415,7 +419,7 @@ impl Server {
             }
             Err(e) => {
                 g.error(e.name, &e.message);
-                (self.log)(&format!("tool {}: error {}", name.unwrap_or("?"), e.name));
+                (self.log)(&format!("tool {shown}: error {}", e.name));
                 Err(e.clone())
             }
         }
@@ -443,6 +447,15 @@ impl Server {
         for c in tool.needs {
             self.ctx.require(*c)?;
         }
-        (tool.handler)(&self.ctx, args)
+        // A panicking tool must not take the server down or keep an HTTP slot.
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            (tool.handler)(&self.ctx, args)
+        }))
+        .unwrap_or_else(|_| {
+            Err(McpError::internal(format!(
+                "internal error: tool {} failed",
+                tool.name
+            )))
+        })
     }
 }

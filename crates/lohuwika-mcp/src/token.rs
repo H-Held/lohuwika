@@ -83,26 +83,29 @@ pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 /// Default state folder of one `serve` process: `$XDG_RUNTIME_DIR/lohuwika-mcp/<pid>`,
 /// else `<cache>/lohuwika-mcp/<pid>` (`~/.cache` on Linux, `~/Library/Caches` on macOS,
 /// `%LOCALAPPDATA%` on Windows).
-#[must_use]
-pub fn default_state_dir() -> PathBuf {
+///
+/// # Errors
+/// `no folder for the token files: set --state-dir` when none of these is set. There is
+/// no fallback to the shared temporary folder: another user could prepare it.
+pub fn default_state_dir() -> Result<PathBuf, String> {
     let env = |k: &str| {
         std::env::var_os(k)
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
     };
     let base = if cfg!(windows) {
-        env("LOCALAPPDATA").unwrap_or_else(std::env::temp_dir)
+        env("LOCALAPPDATA")
     } else if let Some(r) = env("XDG_RUNTIME_DIR") {
-        r
+        Some(r)
     } else if cfg!(target_os = "macos") {
-        env("HOME").map_or_else(std::env::temp_dir, |h| h.join("Library/Caches"))
+        env("HOME").map(|h| h.join("Library/Caches"))
     } else {
-        env("XDG_CACHE_HOME")
-            .or_else(|| env("HOME").map(|h| h.join(".cache")))
-            .unwrap_or_else(std::env::temp_dir)
+        env("XDG_CACHE_HOME").or_else(|| env("HOME").map(|h| h.join(".cache")))
     };
-    base.join("lohuwika-mcp")
-        .join(std::process::id().to_string())
+    let base = base.ok_or("no folder for the token files: set --state-dir")?;
+    Ok(base
+        .join("lohuwika-mcp")
+        .join(std::process::id().to_string()))
 }
 
 /// Create `dir` and its missing parents; on Unix new folders get mode 0700.
@@ -163,11 +166,11 @@ fn protect(_path: &Path) -> Result<(), String> {
 
 #[cfg(unix)]
 fn check_private(path: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
     let m = fs::symlink_metadata(path)
         .map_err(|e| format!("cannot protect {}: {e}", path.display()))?;
     let mode = m.permissions().mode() & 0o777;
-    if !m.is_file() || mode != 0o600 {
+    if !m.is_file() || mode != 0o600 || m.uid() != nix::unistd::getuid().as_raw() {
         return Err(format!(
             "cannot protect {}: mode is {mode:o}, not 600",
             path.display()
@@ -176,10 +179,40 @@ fn check_private(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The state folder must be a real folder of the current user that nobody else can
+/// enter. A folder of the user with wider rights is set to 0700.
+#[cfg(unix)]
+fn secure_dir(dir: &Path) -> Result<(), String> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let unsafe_dir = |why: &str| format!("unsafe state folder {}: {why}", dir.display());
+    let m = fs::symlink_metadata(dir).map_err(|e| unsafe_dir(&e.to_string()))?;
+    if m.file_type().is_symlink() {
+        return Err(unsafe_dir("it is a link"));
+    }
+    if !m.is_dir() {
+        return Err(unsafe_dir("not a folder"));
+    }
+    if m.uid() != nix::unistd::getuid().as_raw() {
+        return Err(unsafe_dir("owned by another user"));
+    }
+    if m.permissions().mode() & 0o077 != 0 {
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+            .map_err(|e| unsafe_dir(&e.to_string()))?;
+    }
+    Ok(())
+}
+
+/// `%SystemRoot%\System32\<exe>`: never a program found through `PATH`.
+#[cfg(windows)]
+fn system_tool(exe: &str) -> PathBuf {
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+    PathBuf::from(root).join("System32").join(exe)
+}
+
 /// SID of the current user, from `whoami /user /fo csv /nh`.
 #[cfg(windows)]
 fn current_sid() -> Result<String, String> {
-    let out = std::process::Command::new("whoami")
+    let out = std::process::Command::new(system_tool("whoami.exe"))
         .args(["/user", "/fo", "csv", "/nh"])
         .output()
         .map_err(|e| format!("whoami: {e}"))?;
@@ -193,27 +226,54 @@ fn current_sid() -> Result<String, String> {
 }
 
 #[cfg(windows)]
-fn protect(path: &Path) -> Result<(), String> {
-    let err = |m: String| format!("cannot protect {}: {m}", path.display());
-    let sid = current_sid().map_err(err)?;
-    let out = std::process::Command::new("icacls")
+fn icacls(path: &Path, args: &[String]) -> Result<String, String> {
+    let out = std::process::Command::new(system_tool("icacls.exe"))
         .arg(path)
-        .args(["/inheritance:r", "/grant:r"])
-        .arg(format!("*{sid}:(R,W,D)"))
+        .args(args)
         .output()
-        .map_err(|e| err(format!("icacls: {e}")))?;
+        .map_err(|e| format!("icacls: {e}"))?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
     if !out.status.success() {
-        return Err(err(format!(
-            "icacls: {}",
-            String::from_utf8_lossy(&out.stdout).trim()
-        )));
+        return Err(format!("icacls: {}", text.trim()));
+    }
+    Ok(text)
+}
+
+/// Inheritance off, one entry for the current user (`rights` as icacls writes them).
+#[cfg(windows)]
+fn restrict(path: &Path, rights: &str) -> Result<(), String> {
+    let sid = current_sid()?;
+    icacls(
+        path,
+        &[
+            "/inheritance:r".into(),
+            "/grant:r".into(),
+            format!("*{sid}:{rights}"),
+        ],
+    )?;
+    // Read back: exactly one access entry must remain.
+    let listed = icacls(path, &[])?;
+    let entries = listed.matches(":(").count();
+    if entries != 1 {
+        return Err(format!("{entries} access entries instead of 1"));
     }
     Ok(())
 }
 
 #[cfg(windows)]
+fn protect(path: &Path) -> Result<(), String> {
+    restrict(path, "(R,W,D)").map_err(|m| format!("cannot protect {}: {m}", path.display()))
+}
+
+#[cfg(windows)]
 fn check_private(_path: &Path) -> Result<(), String> {
+    // `protect` read the entries back before the value was written.
     Ok(())
+}
+
+#[cfg(windows)]
+fn secure_dir(dir: &Path) -> Result<(), String> {
+    restrict(dir, "(OI)(CI)F").map_err(|m| format!("unsafe state folder {}: {m}", dir.display()))
 }
 
 /// Files of one `serve` process; [`StateDir::cleanup`] removes them.
@@ -226,12 +286,15 @@ pub struct StateDir {
 }
 
 impl StateDir {
-    /// Create the folder.
+    /// Create the folder, or take an existing one, and check it: a real folder of the
+    /// current user that nobody else can enter (Unix: an own folder with wider rights is set
+    /// to 0700; Windows: inheritance removed, only the current user).
     ///
     /// # Errors
-    /// See [`create_private_dir`].
+    /// See [`create_private_dir`]; `unsafe state folder <dir>: <reason>`.
     pub fn create(dir: PathBuf) -> Result<Self, String> {
         create_private_dir(&dir)?;
+        secure_dir(&dir)?;
         Ok(Self {
             dir,
             files: Vec::new(),
@@ -305,5 +368,34 @@ mod tests {
             e.starts_with("cannot write /no/such/dir/lohuwika-mcp/tok: "),
             "{e}"
         );
+    }
+}
+
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used)]
+mod dir_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn open_own_folder_is_closed_and_a_link_is_refused() {
+        let d = std::env::temp_dir().join(format!("lohuwika-mcp-dir-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        fs::set_permissions(&d, fs::Permissions::from_mode(0o777)).unwrap();
+        StateDir::create(d.clone()).unwrap();
+        assert_eq!(
+            fs::metadata(&d).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        let link = d.with_extension("link");
+        let _ = fs::remove_file(&link);
+        std::os::unix::fs::symlink(&d, &link).unwrap();
+        assert_eq!(
+            StateDir::create(link.clone()).unwrap_err(),
+            format!("unsafe state folder {}: it is a link", link.display())
+        );
+        fs::remove_file(&link).unwrap();
+        fs::remove_dir_all(&d).unwrap();
     }
 }

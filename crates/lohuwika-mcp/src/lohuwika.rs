@@ -125,7 +125,16 @@ pub fn check(bin: &Path, client_version: &str) -> LohuwikaStatus {
     }
 }
 
+/// Most bytes read from `--version --json`.
+const MAX_VERSION_OUTPUT: u64 = 1024 * 1024;
+
 fn run_version(bin: &Path) -> Result<String, String> {
+    let timeout = || {
+        format!(
+            "LoHuWiKa did not answer --version --json within {} s",
+            VERSION_TIMEOUT.as_secs()
+        )
+    };
     let mut child = Command::new(bin)
         .args(["--version", "--json"])
         .stdin(Stdio::null())
@@ -133,35 +142,45 @@ fn run_version(bin: &Path) -> Result<String, String> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("cannot start LoHuWiKa {}: {e}", bin.display()))?;
-    let start = Instant::now();
+    let end = Instant::now() + VERSION_TIMEOUT;
+    // Read in a thread: a full pipe must not block the child, and a child that leaves the
+    // pipe open (for example to a grandchild) must not block us.
+    let (tx, rx) = std::sync::mpsc::channel();
+    if let Some(out) = child.stdout.take() {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let r = out
+                .take(MAX_VERSION_OUTPUT)
+                .read_to_end(&mut buf)
+                .map(|_| buf);
+            let _ = tx.send(r);
+        });
+    }
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break s,
-            Ok(None) if start.elapsed() < VERSION_TIMEOUT => {
-                std::thread::sleep(Duration::from_millis(10));
-            }
+            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!(
-                    "LoHuWiKa did not answer --version --json within {} s",
-                    VERSION_TIMEOUT.as_secs()
-                ));
+                return Err(timeout());
             }
             Err(e) => return Err(format!("cannot run LoHuWiKa: {e}")),
         }
     };
-    let mut out = String::new();
-    if let Some(mut s) = child.stdout.take() {
-        s.read_to_string(&mut out)
-            .map_err(|_| "LoHuWiKa gave no valid version: output is not UTF-8".to_owned())?;
-    }
+    let left = end.saturating_duration_since(Instant::now());
+    let out = match rx.recv_timeout(left) {
+        Ok(Ok(b)) => b,
+        Ok(Err(e)) => return Err(format!("cannot run LoHuWiKa: {e}")),
+        Err(_) => return Err(timeout()),
+    };
     if !status.success() {
         return Err(format!(
             "LoHuWiKa gave no valid version: --version --json ended with {status}"
         ));
     }
-    Ok(out)
+    String::from_utf8(out)
+        .map_err(|_| "LoHuWiKa gave no valid version: output is not UTF-8".to_owned())
 }
 
 #[cfg(test)]
@@ -185,5 +204,58 @@ mod tests {
             .unwrap_err(),
             NOT_FOUND
         );
+    }
+}
+
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used)]
+mod run_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn script(name: &str, body: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("lohuwika-mcp-run-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join(name);
+        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    }
+
+    #[test]
+    fn large_output_does_not_block() {
+        // 200 KiB of output: more than a pipe holds.
+        let big = script("big", "head -c 204800 /dev/zero | tr '\\0' x; echo");
+        let t = Instant::now();
+        assert_eq!(
+            check(&big, "0.1.0"),
+            LohuwikaStatus::Error(
+                "LoHuWiKa gave no valid version: output of --version --json is not JSON".into()
+            )
+        );
+        assert!(t.elapsed() < Duration::from_secs(5));
+    }
+
+    /// About 10 s (the time limit): medium class.
+    mod speed_medium {
+        use super::*;
+
+        #[test]
+        fn a_pipe_kept_open_by_a_grandchild_ends_at_the_limit() {
+            let ok = version_ok_json();
+            let kept = script("kept", &format!("(sleep 30 &) ; echo '{ok}'"));
+            let t = Instant::now();
+            assert_eq!(
+                check(&kept, "0.1.0"),
+                LohuwikaStatus::Error(
+                    "LoHuWiKa did not answer --version --json within 10 s".into()
+                )
+            );
+            assert!(t.elapsed() <= VERSION_TIMEOUT + Duration::from_secs(2));
+        }
+    }
+
+    fn version_ok_json() -> &'static str {
+        r#"{"api":"0.1","name":"lohuwika","version":"0.1.0"}"#
     }
 }

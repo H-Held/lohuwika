@@ -171,6 +171,7 @@ dependencies = [
  "getrandom",
  "lohuwika-core",
  "lohuwika-trace",
+ "nix",
  "serde_json",
 ]
 

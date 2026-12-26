@@ -103,6 +103,53 @@ fn c1_json_rpc_errors() {
 }
 
 #[test]
+fn c1_bytes_that_are_not_utf8_give_a_parse_error() {
+    let d = temp_dir("c1u");
+    let mut c = mcp_command(&d);
+    c.arg("serve")
+        .arg("--stdio")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    let mut child = c.spawn().unwrap();
+    {
+        use std::io::Write;
+        let mut i = child.stdin.take().unwrap();
+        i.write_all(b"\xff\xfe\n").unwrap();
+        i.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n")
+            .unwrap();
+    }
+    let out = child.wait_with_output().unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    let lines: Vec<Value> = text
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(error(&lines[0]), (-32700, "parse error".into()));
+    assert_eq!(lines[1]["result"], json!({}), "session goes on");
+}
+
+#[cfg(unix)]
+#[test]
+fn c22_folder_of_another_user_is_refused() {
+    use std::os::unix::fs::MetadataExt;
+    // `/tmp` belongs to root; skip as root, where nothing is foreign.
+    if std::fs::metadata(".").unwrap().uid() == 0 || std::fs::metadata("/tmp").unwrap().uid() != 0 {
+        return;
+    }
+    let d = temp_dir("c22o");
+    let out = mcp_command(&d)
+        .args(["serve", "--stdio", "--state-dir", "/tmp"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "lohuwika-mcp: error: unsafe state folder /tmp: owned by another user\n"
+    );
+}
+
+#[test]
 fn c6_get_status_without_kicad_and_c19_without_lohuwika() {
     let d = temp_dir("c6");
     let mut s = Stdio1::start(mcp_command(&d), &[]);

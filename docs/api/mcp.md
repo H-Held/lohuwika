@@ -23,7 +23,8 @@ lohuwika-mcp --version [--json]
 Environment: `LOHUWIKA_BIN` (path of `lohuwika`; else `lohuwika` is searched in `PATH`),
 `KICAD_API_SOCKET`, `KICAD_API_TOKEN` (sent as `kicad_token`), `LOHUWIKA_TRACE`.
 
-Exit codes: 0 done (stdio: input closed), 1 start failed (port in use, token files cannot
+Exit codes: 0 done (stdio: input closed; a line that is not UTF-8 is a parse error,
+not the end), 1 start failed (port in use, token files cannot
 be written), 2 usage error, 130 Ctrl+C. Standard output in `--stdio` mode carries only
 MCP messages. Every log line goes to standard error and starts with `lohuwika-mcp: `.
 
@@ -40,8 +41,8 @@ lohuwika-mcp: LoHuWiKa: LoHuWiKa 0.1.0 (api 0.1)
 lohuwika-mcp: listening on http://127.0.0.1:<port>/mcp     (only --http)
 ```
 
-Per tool call one line `tool <name>: ok` or `tool <name>: error <name>`. Arguments and
-tokens are never logged.
+Per tool call one line `tool <name>: ok` or `tool <name>: error <name>`; an unknown
+tool name of the client is logged as `?`. Arguments and tokens are never logged.
 
 ## Security
 
@@ -61,8 +62,16 @@ tokens are never logged.
     link at the path is removed first; the new file is created exclusively. If the file
     cannot be protected, the server does not start (exit 1).
   - Default folder: `$XDG_RUNTIME_DIR/lohuwika-mcp/<pid>/`, else
-    `~/.cache/lohuwika-mcp/<pid>/` (Linux), `~/Library/Caches/lohuwika-mcp/<pid>/`
-    (macOS), `%LOCALAPPDATA%\lohuwika-mcp\<pid>\` (Windows). Files are removed when the
+    `$XDG_CACHE_HOME` or `~/.cache/lohuwika-mcp/<pid>/` (Linux),
+    `~/Library/Caches/lohuwika-mcp/<pid>/` (macOS), `%LOCALAPPDATA%\lohuwika-mcp\<pid>\`
+    (Windows). Never the shared temporary folder: without these variables the start
+    fails with `no folder for the token files: set --state-dir` (exit 1).
+  - The folder (also one given with `--state-dir`) must be a real folder, not a link,
+    owned by the current user: else exit 1 with
+    `unsafe state folder <dir>: it is a link`, `not a folder` or `owned by another user`.
+    Unix: an own folder with group or other rights is set to 0700. Windows: inheritance
+    removed, only the current user (read back, exactly one entry). `whoami` and `icacls`
+    are taken from `%SystemRoot%\System32`, never from `PATH`. Files are removed when the
     server ends normally or with Ctrl+C; after a crash they stay, but they belong to a
     dead process.
   - **Limit:** this does not protect against a process of the same OS user. Such a
@@ -78,8 +87,11 @@ tokens are never logged.
      `method not allowed`.
   4. Body: `Content-Length` needed (411 `length required`, also for
      `Transfer-Encoding`), at most 16 MiB (413 `request too large`). Head at most 16 KiB
-     and 100 header lines (431). 30 s to send a request. At most 32 connections at once
-     (503 `too many connections`). One request per connection (`Connection: close`).
+     and 100 header lines (431). 30 s to send the whole request and 300 s to take the
+     whole answer (limits for the whole exchange, not per read). At most 32 connections
+     at once (503 `too many connections`). One request per connection
+     (`Connection: close`). An `Origin` header gives 403 also when the rest of the head is
+     broken.
   - stdio mode needs no token: the parent process owns the pipes.
 - **Permission levels:** `read`, `simulate`, `edit`, `git`. A session has exactly the
   levels of `--allow`; levels do not include each other (`--allow edit` alone cannot
@@ -99,7 +111,7 @@ JSON line per request, one per answer:
 
 Any other token, no token or a line that is not JSON: `{"ok": false, "error": "wrong token"}`.
 Unknown command with the owner token: `{"ok": false, "error": "unknown command '<c>'"}`.
-Request line at most 64 KiB, 10 s to send it. Commands in LoHuWiKa#021: `ping`. Later
+Request line at most 64 KiB, 10 s to send all of it, at most 16 connections at once. Commands in LoHuWiKa#021: `ping`. Later
 tickets add commands (`lohuwika_mcp::control::Commands::add`).
 
 ## MCP
@@ -131,7 +143,7 @@ with `code`, the exact `message` and `data.error` (stable name).
 | -32005 | `kicad_timeout` | `KiCad did not answer within 30 s` |
 | -32006 | `kicad_error` | KiCad's `error_message`, unchanged (for example `KiCad is busy and cannot respond to API requests right now`); empty: `KiCad answered <AS_STATUS>`. Unreadable answer: `unexpected answer from KiCad: <reason>` |
 | -32007 | `lohuwika_error` | `LoHuWiKa gave no valid version: <reason>`, `cannot start LoHuWiKa <path>: <reason>`, `LoHuWiKa did not answer --version --json within 10 s` |
-| -32603 | `internal_error` | `internal error: <reason>` |
+| -32603 | `internal_error` | `internal error: tool <tool> failed` (the tool panicked; the server goes on) |
 
 Argument check order: unknown names first (sorted), then each declared argument in
 order: missing, then wrong type. Permission is checked before the arguments, the
@@ -199,11 +211,13 @@ Done at start (log lines `KiCad: ...`, `LoHuWiKa: ...`) and on every `get_status
 - Socket: `--kicad-socket`, else `KICAD_API_SOCKET`, else `<temp>/kicad/api.sock` and
   `<temp>/kicad/api-<pid>.sock` (newest first), and on Unix also `/tmp/kicad/`. Windows:
   only `%TEMP%\kicad\api.sock` (named pipe `\\.\pipe\<path>`); other names through
-  `KICAD_API_SOCKET`.
+  `KICAD_API_SOCKET`. Unix: in the search, a socket of another user is skipped (`/tmp`
+  is writable for everyone); a socket given by option or env is not checked.
 - Transport: NNG REQ0 over IPC, one connection per request. Messages:
   `kiapi.common.ApiRequest` / `ApiResponse` of KiCad 10.0.8, own protobuf code, no
   KiCad code linked.
-- Time limit 30 s per request; no retry loop.
+- Time limit 30 s for the whole request (also against a peer that sends slowly); no
+  retry loop.
 - Test fixture: `crates/lohuwika-mcp/tests/fixtures/kicad-10.0.8-session.txt`, encoded
   by `protoc` from the KiCad 10.0.8 proto files (`make-kicad-session.sh`). Manual check
   and recording against a real KiCad: `crates/lohuwika-mcp/tests/real_kicad.rs`.

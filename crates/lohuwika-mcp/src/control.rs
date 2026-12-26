@@ -8,18 +8,22 @@
 //! Request: `{"token": "<owner token>", "command": "<name>", "args": {...}}`.
 //! Answer: `{"ok": true, "result": {...}}` or `{"ok": false, "error": "<text>"}`.
 
+use crate::deadline::{Deadline, Slot};
 use crate::token::Secret;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 /// Longest request line.
 pub const MAX_LINE: u64 = 64 * 1024;
-/// Time limit for reading a request.
+/// Time limit for reading a whole request line (and for writing the answer).
 pub const READ_TIMEOUT: Duration = Duration::from_secs(10);
+/// Most connections served at the same time.
+pub const MAX_CONNECTIONS: usize = 16;
 /// Text for every request without the owner token.
 pub const WRONG_TOKEN: &str = "wrong token";
 
@@ -67,20 +71,26 @@ pub fn answer(owner: &Secret, commands: &Commands, line: &str) -> Value {
 }
 
 fn serve_conn(s: TcpStream, owner: &Secret, commands: &Commands) {
-    let _ = s.set_read_timeout(Some(READ_TIMEOUT));
-    let Ok(w) = s.try_clone() else { return };
-    let mut line = String::new();
-    let mut r = BufReader::new(s).take(MAX_LINE);
-    let a = match r.read_line(&mut line) {
-        Ok(_) if line.ends_with('\n') => answer(owner, commands, line.trim_end()),
+    let (Ok(rs), Ok(ws)) = (s.try_clone(), s.try_clone()) else {
+        return;
+    };
+    let mut line = Vec::new();
+    // One limit for the whole request line, not per read.
+    let mut r = BufReader::new(Deadline::new(rs, READ_TIMEOUT)).take(MAX_LINE);
+    let a = match r.read_until(b'\n', &mut line) {
+        Ok(_) if line.ends_with(b"\n") => match std::str::from_utf8(&line) {
+            Ok(text) => answer(owner, commands, text.trim_end()),
+            Err(_) => json!({"ok": false, "error": WRONG_TOKEN}),
+        },
         _ => json!({"ok": false, "error": WRONG_TOKEN}),
     };
-    let mut w = w;
+    let mut w = Deadline::new(ws, READ_TIMEOUT);
     let _ = writeln!(w, "{a}");
     let _ = w.flush();
 }
 
-/// Start the channel on `127.0.0.1` with a free port. One thread per connection.
+/// Start the channel on `127.0.0.1` with a free port. One thread per connection, at most
+/// [`MAX_CONNECTIONS`]; more are closed at once.
 ///
 /// # Errors
 /// `cannot open control channel: <reason>`.
@@ -91,11 +101,23 @@ pub fn start(owner: Secret, commands: Commands) -> Result<SocketAddr, String> {
         .local_addr()
         .map_err(|e| format!("cannot open control channel: {e}"))?;
     let owner = Arc::new(owner);
+    let active = Arc::new(AtomicUsize::new(0));
     std::thread::spawn(move || {
-        for s in l.incoming().flatten() {
-            let owner = Arc::clone(&owner);
-            let commands = commands.clone();
-            std::thread::spawn(move || serve_conn(s, &owner, &commands));
+        for s in l.incoming() {
+            let Ok(s) = s else {
+                std::thread::sleep(Duration::from_millis(50));
+                continue;
+            };
+            if active.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
+                active.fetch_sub(1, Ordering::SeqCst);
+                continue;
+            }
+            let (owner, commands, active) =
+                (Arc::clone(&owner), commands.clone(), Arc::clone(&active));
+            std::thread::spawn(move || {
+                let _slot = Slot(&active);
+                serve_conn(s, &owner, &commands);
+            });
         }
     });
     Ok(addr)
