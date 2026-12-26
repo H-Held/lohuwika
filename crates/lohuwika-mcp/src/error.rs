@@ -64,6 +64,10 @@ kinds! {
     lohuwika_error = -32007, "lohuwika_error";
     /// No board or schematic open in KiCad (LoHuWiKa#024).
     no_document = -32008, "no_document";
+    /// `kicad-cli` failed, or its report cannot be read (LoHuWiKa#024).
+    check_failed = -32009, "check_failed";
+    /// `kicad-cli` did not finish within the time limit; it was killed (LoHuWiKa#024).
+    check_timeout = -32010, "check_timeout";
     /// An edit was refused before any write request (LoHuWiKa#022): locked item, unknown
     /// item, net, footprint or reference; nothing was sent to KiCad.
     edit_refused = -32011, "edit_refused";

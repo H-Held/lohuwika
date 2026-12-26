@@ -40,7 +40,7 @@ confirm and pending talk to the running server over its control channel with the
 token; --state-dir is needed when more than one server runs.
 
 Environment: LOHUWIKA_BIN (path of lohuwika), KICAD_API_SOCKET, KICAD_API_TOKEN,
-LOHUWIKA_TRACE. Spec: docs/api/mcp.md
+KICAD_CLI (path of kicad-cli), LOHUWIKA_TRACE. Spec: docs/api/mcp.md
 ";
 
 /// Transport of `serve`.
@@ -279,7 +279,11 @@ pub fn serve(o: &ServeOptions) -> i32 {
     cfg.kicad = KicadClient::from_env(o.kicad_socket.as_deref());
     cfg.trace = open_trace(o.trace.as_ref());
     cfg.log = Arc::new(log);
+    let checks = crate::checks::CheckConfig::from_env(Arc::clone(&cfg.log));
     let mut server = Server::new(cfg);
+    for t in crate::checks::tools(&checks) {
+        server.add_tool(t);
+    }
     for t in pcb_edit::tools(EditConfig {
         confirm: confirmations,
         log: Arc::new(log),

@@ -49,9 +49,16 @@ fn c1_initialize_and_tools_list() {
     let a = s.request("tools/list", json!({}));
     let tools = a["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    // TC-022-1: LoHuWiKa#022 R1 adds six tools of level edit to the list. The three
-    // read tools and their level are checked as before.
-    let read = ["get_status", "kicad_get_version", "lohuwika_version"];
+    // TC-024-1: run_drc and run_erc are new tools (LoHuWiKa#024 R1, R2).
+    // TC-022-1: LoHuWiKa#022 R1 adds six tools of level edit after them. The read tools
+    // and their level are checked as before.
+    let read = [
+        "get_status",
+        "kicad_get_version",
+        "lohuwika_version",
+        "run_drc",
+        "run_erc",
+    ];
     let edit = [
         "pcb_place_footprint",
         "pcb_move_item",

@@ -5,6 +5,7 @@
 //! and control commands with [`control::Commands::add`]. Spec: `docs/api/mcp.md`.
 
 pub mod board;
+pub mod checks;
 pub mod cli;
 pub mod confirm;
 pub mod control;
@@ -13,6 +14,7 @@ pub mod error;
 pub mod footprint;
 pub mod http;
 pub mod kicad;
+pub mod kicad_cli;
 pub mod lohuwika;
 pub mod msg;
 pub mod nng;

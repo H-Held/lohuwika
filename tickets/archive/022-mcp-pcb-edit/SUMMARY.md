@@ -42,13 +42,13 @@ tests (`tests/fixtures/footprints/`). C8 waits 60 s: `speed_slow`.
 
 ## Test changes
 
-- TC-022-1: `c1_initialize_and_tools_list` expects the six edit tools after the three read tools, each
+- TC-022-1: `c1_initialize_and_tools_list` expects the six edit tools after the read tools, each
   description with its level. Evidence: R1. [TEST_CHANGES.md](../../../docs/TEST_CHANGES.md).
 
 ## Open points
 
 - Not checked against a real KiCad (none on this machine): undo in the editor, drawing of placed
-  footprints, the `B.Cu` mirror, `AS_BUSY` during a user drag. Added as R5, R6 to LoHuWiKa#334, with
+  footprints, the `B.Cu` mirror, `AS_BUSY` during a user drag. Added as R6, R7 to LoHuWiKa#334, with
   the manual test `real_kicad_edit` in `tests/real_kicad.rs`.
 - A footprint with children of other types than pad, shape, text, field, text box and 3D model
   (for example a zone) cannot be moved: the call is refused. Text boxes refuse

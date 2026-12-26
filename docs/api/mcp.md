@@ -24,6 +24,7 @@ lohuwika-mcp --version [--json]
 | `--confirm on\|off` | Edit calls wait for `lohuwika-mcp confirm <call id>` ([PCB edit tools](#pcb-edit-tools-lohuwika022)). Default `on`. `--confirm=off` only on purpose |
 
 Environment: `LOHUWIKA_BIN` (path of `lohuwika`; else `lohuwika` is searched in `PATH`),
+`KICAD_CLI` (path of `kicad-cli` for `run_drc` and `run_erc`, LoHuWiKa#024),
 `KICAD_API_SOCKET`, `KICAD_API_TOKEN` (sent as `kicad_token`), `LOHUWIKA_TRACE`.
 
 Exit codes: 0 done (stdio: input closed; a line that is not UTF-8 is a parse error,
@@ -150,10 +151,12 @@ with `code`, the exact `message` and `data.error` (stable name).
 | -32004 | `kicad_closed` | `KiCad closed during the request` |
 | -32005 | `kicad_timeout` | `KiCad did not answer within 30 s` |
 | -32006 | `kicad_error` | KiCad's `error_message`, unchanged (for example `KiCad is busy and cannot respond to API requests right now`); empty: `KiCad answered <AS_STATUS>`. Unreadable answer: `unexpected answer from KiCad: <reason>` |
-| -32008 | `no_document` | `no open document` (no PCB editor or no board open) |
+| -32007 | `lohuwika_error` | `LoHuWiKa gave no valid version: <reason>`, `cannot start LoHuWiKa <path>: <reason>`, `LoHuWiKa did not answer --version --json within 10 s` |
+| -32008 | `no_document` | `no open document` (also: no PCB editor or no board open for the edit tools), `no saved schematic: <path> does not exist` |
+| -32009 | `check_failed` | `kicad-cli failed with exit code <n>: <stderr>`, `kicad-cli failed with signal <n>: <stderr>` (stdout if stderr is empty; without `: ...` if both are empty), `cannot start kicad-cli <path>: <reason>`, `cannot read DRC report: <reason>`, `cannot read ERC report: <reason>`, `KiCad did not write the board copy <path>`, `cannot copy <file> for the DRC: <reason>`, `cannot create a temporary folder: <reason>` |
+| -32010 | `check_timeout` | `DRC did not finish within 120 s`, `ERC did not finish within 120 s` |
 | -32011 | `edit_refused` | an edit that is refused before any write request; texts in [PCB edit tools](#pcb-edit-tools-lohuwika022) |
 | -32012 | `edit_not_confirmed` | `edit not confirmed within 60 s` |
-| -32007 | `lohuwika_error` | `LoHuWiKa gave no valid version: <reason>`, `cannot start LoHuWiKa <path>: <reason>`, `LoHuWiKa did not answer --version --json within 10 s` |
 | -32603 | `internal_error` | `internal error: tool <tool> failed` (the tool panicked; the server goes on) |
 
 Argument check order: unknown names first (sorted), then each declared argument in
@@ -167,6 +170,76 @@ arguments before the components.
 | `get_status` | read | - | none | see below; works also without KiCad and LoHuWiKa |
 | `kicad_get_version` | read | KiCad | none | `{"version": "10.0.8", "full_version": "..."}` |
 | `lohuwika_version` | read | LoHuWiKa | none | `{"version", "api", "expected_api"}` |
+
+### Tools of LoHuWiKa#024: DRC and ERC
+
+| Tool | Level | Needs | Arguments | Answer |
+|---|---|---|---|---|
+| `run_drc` | read | KiCad with an open board, `kicad-cli` | `severity` (optional): `all` (default), `error`, `warning` | report, see below |
+| `run_erc` | read | KiCad with an open project, `kicad-cli` | as `run_drc` | report, see below |
+
+Order of checks: `severity` (`severity must be one of all, error, warning`, -32602), KiCad
+(-32002, -32003, ...), open document (`no open document`, -32008), `kicad-cli` (-32002
+`kicad-cli not found: install KiCad 10 or set KICAD_CLI`, or
+`kicad-cli not found at <path> (KICAD_CLI)`), then the run.
+
+- **Finding `kicad-cli`:** `KICAD_CLI`, else the path the running KiCad names
+  (`GetKiCadBinaryPath`, used only when absolute and existing), else `kicad-cli` in `PATH`.
+- **`run_drc`:** the live board, with unsaved changes. `GetOpenDocuments(DOCTYPE_PCB)`, then
+  `SaveCopyOfDocument` (`include_project: true`) to `<temp>/lohuwika-mcp-check-<pid>-<random>/<board
+  file name>`, a new folder with mode 0700, removed after the run. KiCad 10 writes the copy's
+  `.kicad_pro` (from its settings in memory) and copies the project's `.kicad_dru`; a file it did
+  not write is copied from the project folder (`<project>.kicad_pro`, `<project>.kicad_dru`) under
+  the copy's base name, so project rules apply. KiCad answers OK also when the save fails: the copy
+  is checked on disk. Then `kicad-cli pcb drc --format json --units mm --severity-<s> --output
+  <temp>/drc.json <copy>`.
+- **`run_erc`:** the saved root schematic: folder from the board's project
+  (`GetOpenDocuments(DOCTYPE_PCB)`) or `${KIPRJMOD}` (`ExpandTextVariables`, KiCad 10.0.7 and
+  later), file name from `GetOpenDocuments(DOCTYPE_SCHEMATIC)` or `<project>.kicad_sch`. Then
+  `kicad-cli sch erc --format json --units mm --severity-<s> --output <temp>/erc.json
+  <schematic>`. Every answer has the warning `schematic may have unsaved changes; ERC ran on the
+  saved file`: plain KiCad gives no access to the live schematic (eda#002 will).
+- **The user's files:** `--save-board`, `--refill-zones` and `--exit-code-violations` are never
+  passed; the copy never has the path of the original (KiCad would save the original then).
+  Limit: KiCad's `SaveCopyOfDocument` itself writes the project's local settings
+  (`<project>.kicad_prl`, `SaveProjectLocalSettings` in KiCad 10). Board, schematic, project and
+  rules files are not written.
+- **Exit code:** 0, and 5 (`ERR_RC_VIOLATIONS`), are a normal answer: findings are not an error.
+  Any other exit or a crash is `check_failed` with standard error.
+- **Time limit:** 120 s per `kicad-cli` run. Then the process group of `kicad-cli` is killed
+  (Unix; Windows: the process) and the error is `DRC did not finish within 120 s`.
+- **Log:** one line per run: `kicad-cli: <arguments>`.
+
+Answer (`run_drc`; field names of the report from KiCad 10 `resources/schemas/drc.v1.json` and
+`erc.v1.json`, to be checked against a real run in LoHuWiKa#334):
+
+```json
+{
+  "clean": false,
+  "counts": {"error": 1, "warning": 0},
+  "findings": [
+    {"severity": "error", "type": "clearance", "description": "Clearance violation (...)",
+     "excluded": false, "group": "violations", "pos": {"x": 10.0, "y": 20.5},
+     "items": [{"uuid": "...", "description": "Track [GND] on F.Cu", "pos": {"x": 10.0, "y": 20.5}}]}
+  ],
+  "severity": "all",
+  "units": "mm",
+  "file": "<project folder>/demo.kicad_pcb",
+  "kicad_version": "10.0.8",
+  "project_files": ["demo.kicad_pro", "demo.kicad_dru"],
+  "warnings": []
+}
+```
+
+- `findings`: DRC groups `violations`, `unconnected_items`, `schematic_parity` in this order
+  (`group`); ERC findings have `sheet` (sheet path) instead of `group`. `pos` is the position of the
+  first item, `null` without items. Positions in mm.
+- `counts`: findings per `severity` text; `error` and `warning` are always there.
+- `clean`: no finding, or only findings with `excluded: true`.
+- `project_files` (only DRC): files next to the copy. Without `.kicad_pro` the warning
+  `board has no project file: DRC used KiCad's default rules`.
+- The report must have `coordinate_units` `mm` (if present) and the lists of the schema; else
+  `cannot read DRC report: <reason>` (for example `violations is not a list`), and no findings.
 
 Tools that need a component answer with its problem (-32002, -32003); the other tools
 stay usable. Answers are never cut; tools with large answers follow
@@ -301,6 +374,8 @@ Done at start (log lines `KiCad: ...`, `LoHuWiKa: ...`) and on every `get_status
 - Test fixture: `crates/lohuwika-mcp/tests/fixtures/kicad-10.0.8-session.txt`, encoded
   by `protoc` from the KiCad 10.0.8 proto files (`make-kicad-session.sh`). Manual check
   and recording against a real KiCad: `crates/lohuwika-mcp/tests/real_kicad.rs`.
+- Messages of `run_drc` and `run_erc`: `crates/lohuwika-mcp/tests/fixtures/kicad-10.0.8-checks.txt`
+  (`make-kicad-checks.sh`, protoc, inner messages only). Real run: LoHuWiKa#334.
 
 ## Trace
 
