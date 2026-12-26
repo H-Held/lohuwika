@@ -1,10 +1,10 @@
 # 024 - MCP tools: run KiCad DRC and ERC
 
-- Status: blocked
+- Status: in-progress
 - Difficulty: medium (kicad-cli call and JSON mapping; clear error paths)
 - Task: INT-10
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/024-mcp-checks
 - Merge into: dev

@@ -1,6 +1,6 @@
 # 023 - MCP tools: images of schematic sheets and PCB areas
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (kicad-cli output handling, SVG to PNG, coordinate mapping for zoom, several KiCad versions)
 - Task: INT-10
 - Requested by: Henry

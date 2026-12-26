@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+// Copyright 2026 The LoHuWiKa Authors
+//! Command line of `lohuwika-mcp`. Exit codes: 0 done, 1 runtime error, 2 usage error.
+
+use crate::control::{self, Commands};
+use crate::http;
+use crate::kicad::KicadClient;
+use crate::server::{Config, Server, VERSION};
+use crate::token::{self, Secret, StateDir};
+use crate::tools::Levels;
+use lohuwika_trace::{Trace, TraceOptions};
+use std::io::{BufRead, Write};
+use std::net::SocketAddrV4;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// Help text.
+pub const USAGE: &str = "\
+lohuwika-mcp: MCP server for KiCad and LoHuWiKa
+
+Usage:
+  lohuwika-mcp serve --stdio [options]
+  lohuwika-mcp serve --http 127.0.0.1:<port> [options]
+  lohuwika-mcp --version [--json]
+  lohuwika-mcp help
+
+Options of serve:
+  --allow <levels>       permission levels of the client, comma separated:
+                         read, simulate, edit, git (default: read)
+  --trace <dir>          record every MCP call (docs/api/trace.md); also env LOHUWIKA_TRACE
+  --state-dir <dir>      folder for the token files (default: per process, user only)
+  --kicad-socket <path>  KiCad API socket (default: KICAD_API_SOCKET, else search)
+
+Environment: LOHUWIKA_BIN (path of lohuwika), KICAD_API_SOCKET, KICAD_API_TOKEN,
+LOHUWIKA_TRACE. Spec: docs/api/mcp.md
+";
+
+/// Transport of `serve`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Mode {
+    /// MCP on standard input and output.
+    Stdio,
+    /// MCP over HTTP on this address.
+    Http(SocketAddrV4),
+}
+
+/// Parsed `serve` options.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServeOptions {
+    /// Transport.
+    pub mode: Mode,
+    /// `--allow`.
+    pub levels: Levels,
+    /// `--trace`.
+    pub trace: Option<PathBuf>,
+    /// `--state-dir`.
+    pub state_dir: Option<PathBuf>,
+    /// `--kicad-socket`.
+    pub kicad_socket: Option<String>,
+}
+
+/// Parse the arguments after `serve`.
+///
+/// # Errors
+/// Usage error text.
+pub fn parse_serve(args: &[String]) -> Result<ServeOptions, String> {
+    let mut stdio = false;
+    let mut http_addr = None;
+    let mut levels = None;
+    let mut trace = None;
+    let mut state_dir = None;
+    let mut kicad_socket = None;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let (name, inline) = match a.split_once('=') {
+            Some((n, v)) if n.starts_with("--") => (n, Some(v.to_owned())),
+            _ => (a.as_str(), None),
+        };
+        let mut value = || {
+            inline
+                .clone()
+                .or_else(|| it.next().cloned())
+                .ok_or_else(|| format!("option {name} needs a value"))
+        };
+        match name {
+            "--stdio" if inline.is_none() => stdio = true,
+            "--http" => http_addr = Some(http::check_bind(&value()?)?),
+            "--allow" => levels = Some(Levels::parse(&value()?)?),
+            "--trace" => trace = Some(PathBuf::from(value()?)),
+            "--state-dir" => state_dir = Some(PathBuf::from(value()?)),
+            "--kicad-socket" => kicad_socket = Some(value()?),
+            _ if a.starts_with('-') => return Err(format!("unknown option '{a}'")),
+            _ => return Err(format!("unexpected argument '{a}'")),
+        }
+    }
+    let mode = match (stdio, http_addr) {
+        (true, Some(_)) => return Err("--stdio and --http cannot be combined".into()),
+        (true, None) => Mode::Stdio,
+        (false, Some(a)) => Mode::Http(a),
+        (false, None) => return Err("serve needs --stdio or --http 127.0.0.1:<port>".into()),
+    };
+    Ok(ServeOptions {
+        mode,
+        levels: levels.unwrap_or_else(Levels::default_read),
+        trace,
+        state_dir,
+        kicad_socket,
+    })
+}
+
+fn log(line: &str) {
+    let mut e = std::io::stderr().lock();
+    let _ = writeln!(e, "lohuwika-mcp: {line}");
+}
+
+fn usage_error(msg: &str) -> i32 {
+    log(&format!("error: {msg}"));
+    2
+}
+
+/// Run the program; returns the exit code.
+#[must_use]
+pub fn main(args: &[String]) -> i32 {
+    match args.first().map(String::as_str) {
+        None => {
+            eprint!("{USAGE}");
+            2
+        }
+        Some("help" | "--help" | "-h") if args.len() == 1 => {
+            print!("{USAGE}");
+            0
+        }
+        Some("--version") => match &args[1..] {
+            [] => {
+                println!("lohuwika-mcp {VERSION}");
+                0
+            }
+            [j] if j == "--json" => {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "name": "lohuwika-mcp",
+                        "version": VERSION,
+                        "lohuwika_api": crate::lohuwika::EXPECTED_API,
+                        "kicad_supported": crate::kicad::SUPPORTED_RANGE,
+                    })
+                );
+                0
+            }
+            [x, ..] => usage_error(&format!("unexpected argument '{x}'")),
+        },
+        Some("serve") => match parse_serve(&args[1..]) {
+            Ok(o) => serve(&o),
+            Err(e) => usage_error(&e),
+        },
+        Some(a) if a.starts_with('-') => usage_error(&format!("unknown option '{a}'")),
+        Some(a) => usage_error(&format!("unknown command '{a}'")),
+    }
+}
+
+fn open_trace(dir: Option<&PathBuf>) -> Trace {
+    let env = std::env::var_os("LOHUWIKA_TRACE").filter(|v| !v.is_empty());
+    let Some(dir) = dir.cloned().or_else(|| env.map(PathBuf::from)) else {
+        return Trace::off();
+    };
+    let mut opts = TraceOptions::new("mcp");
+    for w in lohuwika_trace::apply_config(&dir, &mut opts) {
+        log(&format!("warning: {w}"));
+    }
+    match Trace::open(&dir, opts) {
+        Ok(t) => {
+            if let Some(f) = t.file() {
+                log(&format!("trace on: {}", f.display()));
+            }
+            t
+        }
+        Err(w) => {
+            log(&format!("warning: {w}"));
+            Trace::off()
+        }
+    }
+}
+
+fn fail(state: &StateDir, msg: &str) -> i32 {
+    state.cleanup();
+    log(&format!("error: {msg}"));
+    1
+}
+
+/// `serve`: bind, write tokens, start the control channel, run the transport.
+#[must_use]
+pub fn serve(o: &ServeOptions) -> i32 {
+    // Bind first: a failed start leaves no token files.
+    let listener = match &o.mode {
+        Mode::Http(a) => match http::bind(*a) {
+            Ok(l) => Some(l),
+            Err(e) => {
+                log(&format!("error: {e}"));
+                return 1;
+            }
+        },
+        Mode::Stdio => None,
+    };
+    let state = o
+        .state_dir
+        .clone()
+        .map_or_else(token::default_state_dir, Ok)
+        .and_then(StateDir::create);
+    let mut state = match state {
+        Ok(s) => s,
+        Err(e) => {
+            log(&format!("error: {e}"));
+            return 1;
+        }
+    };
+    let (session, owner) = match (Secret::random(), Secret::random()) {
+        (Ok(s), Ok(w)) => (s, w),
+        (Err(e), _) | (_, Err(e)) => return fail(&state, &e),
+    };
+    let session_file = match state.write(token::SESSION_FILE, session.expose()) {
+        Ok(p) => p,
+        Err(e) => return fail(&state, &e),
+    };
+    let owner_file = match state.write(token::OWNER_FILE, owner.expose()) {
+        Ok(p) => p,
+        Err(e) => return fail(&state, &e),
+    };
+    let control_addr = match control::start(owner, Commands::base()) {
+        Ok(a) => a,
+        Err(e) => return fail(&state, &e),
+    };
+    if let Err(e) = state.write(token::CONTROL_FILE, &control_addr.to_string()) {
+        return fail(&state, &e);
+    }
+    {
+        let state = state.clone();
+        let _ = ctrlc::set_handler(move || {
+            state.cleanup();
+            std::process::exit(130);
+        });
+    }
+    log(&format!("lohuwika-mcp {VERSION}"));
+    log(&format!("session token file: {}", session_file.display()));
+    log(&format!("owner token file: {}", owner_file.display()));
+    log(&format!("control channel: {control_addr}"));
+    log(&format!("permission levels: {}", o.levels));
+
+    let mut cfg = Config::from_env();
+    cfg.levels = o.levels.clone();
+    cfg.kicad = KicadClient::from_env(o.kicad_socket.as_deref());
+    cfg.trace = open_trace(o.trace.as_ref());
+    cfg.log = Arc::new(log);
+    let server = Arc::new(Server::new(cfg));
+    log(&format!(
+        "KiCad: {}",
+        server.context().kicad.status().message()
+    ));
+    log(&format!(
+        "LoHuWiKa: {}",
+        server.context().lohuwika_status(true).message()
+    ));
+
+    match listener {
+        Some(l) => {
+            match http::local_addr(&l) {
+                Ok(a) => log(&format!("listening on http://{a}/mcp")),
+                Err(e) => return fail(&state, &e),
+            }
+            http::serve(&l, &server, &Arc::new(session));
+            state.cleanup();
+            0
+        }
+        None => {
+            let stdin = std::io::stdin();
+            let mut out = std::io::stdout().lock();
+            let mut input = stdin.lock();
+            let mut raw = Vec::new();
+            loop {
+                raw.clear();
+                match input.read_until(b'\n', &mut raw) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {}
+                }
+                // Bytes that are not UTF-8 give a parse error, not the end of the session.
+                let line = String::from_utf8_lossy(&raw);
+                if line.trim().is_empty() {
+                    continue;
+                }
+                if let Some(answer) = server.handle(&line) {
+                    if writeln!(out, "{answer}")
+                        .and_then(|()| out.flush())
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            }
+            state.cleanup();
+            0
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn p(a: &[&str]) -> Result<ServeOptions, String> {
+        parse_serve(&a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn serve_options() {
+        let o = p(&["--stdio", "--allow", "read,simulate", "--trace=t"]).unwrap();
+        assert_eq!(o.mode, Mode::Stdio);
+        assert_eq!(o.levels.to_string(), "read,simulate");
+        assert_eq!(o.trace, Some(PathBuf::from("t")));
+        let o = p(&["--http", "127.0.0.1:0"]).unwrap();
+        assert_eq!(o.levels.to_string(), "read");
+        assert!(matches!(o.mode, Mode::Http(_)));
+    }
+
+    #[test]
+    fn serve_usage_errors() {
+        assert_eq!(
+            p(&[]).unwrap_err(),
+            "serve needs --stdio or --http 127.0.0.1:<port>"
+        );
+        assert_eq!(
+            p(&["--stdio", "--http", "127.0.0.1:1"]).unwrap_err(),
+            "--stdio and --http cannot be combined"
+        );
+        assert_eq!(p(&["--allow"]).unwrap_err(), "option --allow needs a value");
+        assert_eq!(p(&["--x"]).unwrap_err(), "unknown option '--x'");
+        assert_eq!(p(&["x"]).unwrap_err(), "unexpected argument 'x'");
+        assert_eq!(p(&["--stdio=1"]).unwrap_err(), "unknown option '--stdio=1'");
+        assert_eq!(
+            p(&["--http", "0.0.0.0:7000"]).unwrap_err(),
+            "refusing to bind 0.0.0.0: only 127.0.0.1 is allowed"
+        );
+    }
+}
