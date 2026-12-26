@@ -3,10 +3,15 @@
 //! KiCad 10 projects as netlists, read only (LoHuWiKa#242, docs/api/import-kicad.md). Own
 //! reader of `.kicad_sch`, no KiCad code; KiCad need not be installed.
 //!
-//! ```no_run
-//! use lohuwika_spice::kicad::import;
-//! let r = import("rc.kicad_pro".as_ref(), None)?;
-//! print!("{}", r.netlist);
+//! ```
+//! use lohuwika_spice::kicad::{compare_board, import, nets};
+//! let project = std::path::Path::new("../../examples/kicad-rc/rc.kicad_pro");
+//! let r = import(project, None)?;
+//! assert!(r.netlist.contains("\nR1 /out /in 1k\n"));
+//! assert_eq!(compare_board(&r, &[]).len(), 2); // R1 and C1 are not on this empty board
+//! let mut names: Vec<String> = nets(project)?.into_iter().map(|n| n.name).collect();
+//! names.sort();
+//! assert_eq!(names, ["/in", "/out", "GND"]);
 //! # Ok::<(), lohuwika_spice::kicad::KicadError>(())
 //! ```
 
@@ -381,7 +386,7 @@ fn load(input: &Path) -> Result<Project> {
     })
 }
 
-/// Nets of the project of `input` with KiCad names, sorted by name, without models.
+/// Nets of the project of `input` with KiCad names, without models. The order is not fixed.
 pub fn nets(input: &Path) -> Result<Vec<Net>> {
     Ok(load(input)?.connected.nets)
 }
