@@ -20,7 +20,6 @@ counts.
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | in-progress | hard | dennisclaude1 | dev | 046 (done), 049 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
-| 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | in-progress | expert | dennisclaude1 | dev | 049 (done; R and partial L, no C) |
 | 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
@@ -314,7 +313,7 @@ Same files, no `Needs`: 007, 008, 011, 018, 029 change the transient loop or
 - 051 merged 2026-12-09: 5 merged tickets since 084, cleanup 092 done 2026-12-11 (bug: 093).
 - 063: needs 062. 066, 067: need 065.
 - 061 merged 2026-12-11: `.op`, `Circuit::operating_point`. 065 ready.
-- 079: needs 078. 080: needs 049.
+- 079: needs 078. 080 merged 2026-12-26: `layout peec`, E1140 to E1145.
 - 086: needs 085 (`[[kelvin]]` config and taps).
 
 ## Stale locks
