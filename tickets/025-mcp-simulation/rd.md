@@ -1,6 +1,6 @@
 # 025 - MCP tools: run LoHuWiKa simulation and simulation tests
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (depends on project import and test CLI, long runs, result size)
 - Task: INT-10
 - Requested by: Henry
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/025-mcp-simulation
 - Merge into: dev
-- Needs: LoHuWiKa#021: lohuwika-mcp core with MCP server and permission levels; LoHuWiKa#242: read-only KiCad project import (INT-01)
+- Needs: LoHuWiKa#021: lohuwika-mcp core with MCP server and permission levels; LoHuWiKa#242: read-only KiCad project import (INT-01) (both done 2026-12-26)
 - Related: LoHuWiKa#020, studio#007
 - Decision: none
 - Version impact: Y
