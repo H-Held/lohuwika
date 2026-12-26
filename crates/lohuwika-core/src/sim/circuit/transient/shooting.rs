@@ -156,9 +156,11 @@ fn states(c: &Circuit) -> Vec<usize> {
     let branch = branch_unknowns(c);
     let capacitors = c.devices.iter().filter(|d| d.kind() == Kind::C);
     let junctions = c.junctions.iter().filter(|j| j.cj0 > 0.0 || j.tt > 0.0);
+    let charges = c.devices.iter().filter(|d| d.kind() == Kind::Charge);
     let mut list: Vec<usize> = capacitors
         .map(|d| (d.a, d.b))
         .chain(junctions.map(|j| (j.a, j.b)))
+        .chain(charges.flat_map(super::charge_pairs))
         .flat_map(|(a, b)| [a, b])
         .filter(|&k| !fixed[k])
         .map(|k| k - 1)

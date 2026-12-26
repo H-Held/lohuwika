@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# Parts for the tests of LoHuWiKa#216 only.
+format_version = "0.2"
+
+[library]
+name = "lib216-test"
+version = "0.1.0"
+description = "Test parts of LoHuWiKa#216: charge elements and ddt()."
+license = "CC-BY-4.0"
+authors = ["The LoHuWiKa Authors"]
+parts = ["parts/*.toml"]

@@ -123,7 +123,7 @@ impl Solved<'_> {
         let through = |amps: f64| [amps, -amps, 0.0, 0.0];
         match d.kind() {
             Kind::R => through(self.ohmic(d.a, d.b, 1.0 / d.v)),
-            Kind::C => through((self.cap)(k)),
+            Kind::C | Kind::Charge => through((self.cap)(k)),
             Kind::L | Kind::V | Kind::Bv => {
                 through(self.ctl.value(self.x, Term::Current(k), self.t))
             }

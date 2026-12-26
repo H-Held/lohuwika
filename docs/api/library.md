@@ -104,6 +104,35 @@ X1 inp inn out vcc 0 generic_opamp +slew_limit +current_limit slew_rate=0.3meg i
 Not modelled: input offset, bias currents, common-mode range, noise. The output current does not
 flow through the supply pins.
 
+## Charges and `ddt()`
+
+A part element `type = "charge"` with `q` is a charge in C between its two nodes, for example a
+voltage-dependent capacitance (LoHuWiKa#216, [SPEC 9.3](../../library/SPEC.md#93-elements-modelelements)).
+Its current is `dq/dt`; the engine integrates the charge, so a nonlinear `q` moves exactly
+`q(end) - q(start)`. `ddt(x)` in `expr` of a `B` element or an output is the time derivative of
+`x`, integrated in the same way.
+
+```toml
+[[model.elements]]
+name = "Qgd"
+type = "charge"
+nodes = ["d", "g"]
+q = "cgd0 * v0 * atan(V(d, g) / v0)"
+
+[[model.elements]]
+name = "Bc"
+type = "B"
+source = "current"
+nodes = ["p", "n"]
+expr = "c * ddt(V(p, n))"
+```
+
+- A circuit with a charge element runs in the general transient solver, not the compiled one.
+- `ddt(x)` adds a helper net `#(<item> ddt<n>)` at `dx/dt` V with 1 Ohm to ground.
+- The small-signal analyses take `dq/dv` of every control as a capacitance.
+- Outside of a part, `ddt()` is `E0500 ddt() is only allowed in part expressions`, exit 1. A
+  charge element without `q` is E0501.
+
 ## Loads and curves
 
 Parts of kind `load` run, for example `generic_led_strip` and `generic_load_custom` (LoHuWiKa#011). Rules: [SPEC](../../library/SPEC.md), sections 10 and 13.
@@ -345,6 +374,7 @@ Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
 | E0271 | `.stim` for an instance that is no library part of the circuit | `.stim X9 x constant 1` | `.stim X1 x constant 1` |
 | E0272 | Two `.stim` lines for one drive | the line twice | one line |
 | E0273 | Measurement file: header, first column that does not fit the analysis, missing rows or unclear column | `time,x` | `time[s],x[V]` |
+| E0501 | Charge element without `q` | `type = "charge"` alone | `type = "charge"` and `q = "c * V(p, n)"` |
 
 E0234 comes from the run, not from a file: `<netlist>: error[E0234]: state machine '<instance>': transition loop without
 time advance (>1000 transitions at t=<t>)`, exit code 1. E0208 (kind of part not supported) is not used any more.
