@@ -26,6 +26,7 @@ pub use parse::parse_expression;
 pub use tape::{compile, CompileOptions};
 pub use tree::{
     evaluate_constant, fold, resolve, to_string, ExprError, ExprKind, ExprNode, ExprPtr, Resolver,
+    DDT, DDT_OUTSIDE,
 };
 pub(crate) use tree::{node, number};
 

@@ -16,7 +16,7 @@ use super::limits::PartLimit;
 use super::power::PowerPart;
 use super::stimulus::DriveClamp;
 use crate::expr::{
-    compile, node, number, CompileOptions, ControlKind, ControlRef, ExprKind, ExprPtr, Tape,
+    compile, node, number, CompileOptions, ControlKind, ControlRef, ExprKind, ExprPtr, Tape, DDT,
 };
 use crate::import::{is_ground, NetGraph, THERMAL_VOLTAGE};
 use crate::pins::Pins;
@@ -208,6 +208,7 @@ impl Builder<'_> {
             ItemKind::Meter => "meter",
             ItemKind::Element { letter, .. } => letter,
             ItemKind::Source { .. } => "source",
+            ItemKind::Charge { .. } => "charge",
             ItemKind::Noise { .. } => "noise_source",
             ItemKind::Switch { .. } => "switch",
             ItemKind::Signal { .. } => "signal",
@@ -435,6 +436,13 @@ impl Builder<'_> {
                 self.source(item, &a, b, expr, true, &probe)?;
                 Ok(*r_out)
             }
+            ItemKind::Charge { q } => {
+                if self.charge(item, a, b, q)? {
+                    self.tap(item, 0, Terminal::A);
+                    self.tap(item, 1, Terminal::B);
+                }
+                return Ok(());
+            }
             ItemKind::Switch { expr, ron, roff } => {
                 let control = helper(item, "closed");
                 // 0 or 1, whatever the condition gives.
@@ -530,6 +538,59 @@ impl Builder<'_> {
         tape.controls.iter().map(name).collect()
     }
 
+    /// Charge `q` from `a` to `b` (LoHuWiKa#216); `false` when `q` is a constant, which
+    /// carries no current and adds no device.
+    fn charge(&mut self, item: &Item, a: &str, b: &str, q: &ExprPtr) -> Built<bool> {
+        let q = self.derivatives(item, q)?;
+        let tape =
+            compile(&q, &CompileOptions::default()).map_err(|e| reject(item, e.message()))?;
+        let controls = self.controls(&tape).map_err(|e| reject(item, e))?;
+        if controls.is_empty() {
+            return Ok(false);
+        }
+        let names: Vec<&str> = controls.iter().map(String::as_str).collect();
+        let grad = lohuwika_core::expr::gradient(tape.clone(), names.len());
+        let times = tape.breakpoints.clone();
+        let wide = lohuwika_core::expr::wide_gradient(&tape);
+        let f = lohuwika_core::expr::value(tape);
+        let circuit = &mut *self.circuit;
+        times
+            .iter()
+            .try_for_each(|&t| circuit.breakpoint(t))
+            .and_then(|()| circuit.charge(a, b, &names, f, grad))
+            .and_then(|()| match wide {
+                Some(g) => circuit.small_signal_gradient(g),
+                None => Ok(()),
+            })
+            .map_err(|e| reject(item, e.message()))?;
+        Ok(true)
+    }
+
+    /// `e` with every `ddt(x)` replaced by the voltage of a helper net (LoHuWiKa#216): a
+    /// charge `x` from ground into the net and 1 Ohm back, so the net is at `dx/dt` volts.
+    /// The integrator then works on `x` as on a charge. The device count makes the net unique.
+    fn derivatives(&mut self, item: &Item, e: &ExprPtr) -> Built<ExprPtr> {
+        if !has_ddt(e) {
+            return Ok(e.clone());
+        }
+        let mut args = Vec::with_capacity(e.args.len());
+        for a in &e.args {
+            args.push(self.derivatives(item, a)?);
+        }
+        if !matches!(&e.kind, ExprKind::Call(n) if n == DDT) {
+            return Ok(node(e.kind.clone(), args));
+        }
+        let net = helper(item, &format!("ddt{}", self.circuit.devices()));
+        let x = &args[0];
+        if !self.charge(item, "0", &net, x)? {
+            return Ok(number(0.0));
+        }
+        self.circuit
+            .resistor(&net, "0", 1.0)
+            .map_err(|e| reject(item, e.message()))?;
+        Ok(voltage(&net, None))
+    }
+
     /// Source from `a` to `b` with the value of `expr`.
     fn source(
         &mut self,
@@ -543,6 +604,7 @@ impl Builder<'_> {
         if voltage && self.same(a, b) {
             return Err(reject(item, "both ends of a voltage source are one net"));
         }
+        let expr = &self.derivatives(item, expr)?;
         let tape =
             compile(expr, &CompileOptions::default()).map_err(|e| reject(item, e.message()))?;
         let controls = self.controls(&tape).map_err(|e| reject(item, e))?;
@@ -816,6 +878,11 @@ fn meter_of(item: &Item) -> Option<(&str, &str, &str)> {
         (_, Some(m), [a, ..]) => Some((m, a, m)),
         _ => None,
     }
+}
+
+/// `e` contains `ddt()`.
+fn has_ddt(e: &ExprPtr) -> bool {
+    matches!(&e.kind, ExprKind::Call(n) if n == DDT) || e.args.iter().any(has_ddt)
 }
 
 /// Helper net of an item.

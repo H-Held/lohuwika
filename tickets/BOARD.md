@@ -35,7 +35,6 @@ counts.
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | dennisclaude1 | dev | 030, [decision](../decisions/open/2026-12-23-200-speed-up-8-cores.md) |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
-| 216 | [Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts](216-charge-ddt-nonlinear-capacitance/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 218 | [Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters](218-temperature-effects/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | blocked | expert | - | dev | 216, 223 |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
@@ -307,7 +306,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 047: needs 049 (046 merged).
 - 031: needs 030, 018 and 019 (029 done). 031 may end deferred by its
   own hit-rate measurement (R1).
-- 221: needs 216 and 223.
+- 221: needs 223 (216 done 2026-12-26).
 - 173: `--shoot auto`, split from 030 (Henry, 2026-12-17); needs 018 and 030.
 
 Same files, no `Needs`: 007, 008, 011, 018, 029 change the transient loop or
@@ -394,3 +393,4 @@ Entries stay after archiving.
 - TC-310-1: the servo limit test gives `angle_start` a fitting `angle_range`
 - TC-319-1: a test input has the unit of its probe; TC-319-3: number of codes 79
 - TC-316-1: the test of a coupled inductor expects the warning about its table
+- TC-216-1: number of codes 80; TC-216-2: charge fixtures next to their test

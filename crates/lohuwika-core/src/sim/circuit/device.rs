@@ -67,6 +67,8 @@ pub(crate) enum Kind {
     Bi,
     /// Behavioural voltage source (branch unknown).
     Bv,
+    /// Nonlinear charge `q(controls)` between two nodes, current `dq/dt` (LoHuWiKa#216).
+    Charge,
 }
 
 /// Behavioural expression `f(v)` on plain values.
@@ -97,6 +99,9 @@ pub type BehaviourRef = Box<dyn Fn(&[LongDouble]) -> LongDouble>;
 ///   `q` = threshold, `r` = hysteresis, `s` = delay on, `t` = delay off.
 /// - `Led`: `a` anode, `b` cathode; `led`.
 /// - `Bi`, `Bv`: `a`, `b`; `terms` (controls), `fn_`, `fg`, `tape`.
+/// - `Charge`: `a`, `b`; `terms` (controls), `fn_` = charge in C, `fg` its gradient. The
+///   current `dq/dt` flows from `a` through the element to `b`; the transient keeps it in
+///   `cap_current`.
 #[derive(Default)]
 pub(crate) struct Device {
     pub kind: Option<Kind>,

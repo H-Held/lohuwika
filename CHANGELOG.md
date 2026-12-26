@@ -8,11 +8,17 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 ### Added
 
 - Formulas of B sources and library parts run in the loops of the compiled solver, no longer one by one in the
-  interpreter: the same CSV bits, `filt_l3` of suite50 1.37 times faster `solve_s`. A formula with a curve of a part
+  interpreter: the same CSV bits, `filt_l3` of suite50 1.40 times faster `solve_s`. A formula with a curve of a part
   file or more than 8 controls stays in the interpreter; `lohuwika run --timing` names it in the new key
   `interpreted`. New in the crates: module `lohuwika_core::expr` (tape, `evaluate`, moved from `lohuwika-spice`, which
   re-exports it), `Tape::check`, `Circuit::behavioural_current_tape`, `Circuit::behavioural_voltage_tape`,
   `SimResult::interpreted` ([docs/api/timing.md](docs/api/timing.md#formulas), LoHuWiKa#192). (Y)
+- Charge models in library parts: element `type = "charge"` with `q`, a charge in C as an expression of `V()` and
+  parameters; its current is `dq/dt`, integrated as charge, so a nonlinear `q` moves exactly `q(end) - q(start)`.
+  `ddt(x)` in `expr` of `B` elements and outputs. New errors `E0500 ddt() is only allowed in part expressions` (netlist,
+  exit 1) and `E0501 charge element <name>: missing q`; `ddt()` elsewhere in a part is E0082. `ddt` is now a reserved
+  name. New part `generic_capacitor_dc_bias`. Crates: `Circuit::charge`. A circuit with a charge element runs in the
+  general transient solver ([library/SPEC.md](library/SPEC.md#93-elements-modelelements), LoHuWiKa#216). (Y)
 - Diode breakdown knee `nbv` in library parts: element `D` takes `nbv` like a netlist `.model d`. `nbv` <= 0 is the
   new error `E0545 diode <model>: nbv must be > 0`, exit 1 ([library/SPEC.md](library/SPEC.md#92-primitive-elements),
   LoHuWiKa#222). (Y)
