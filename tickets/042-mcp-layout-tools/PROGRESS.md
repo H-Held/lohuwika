@@ -12,6 +12,10 @@ Full test run with flock, then merge.
 
 ## Decisions and assumptions
 
+- 2026-12-26: takeover. The session that started this ticket ended about 09:00 UTC. A new
+  session of Dennis's AI continues on Dennis's order with lock 20261226T134456Z-44196390.
+  No unpushed commits were found; work continues at the full run.
+
 - 2026-12-26: call `lohuwika_layout::run` in process (the CLI calls the same function and
   writes its `stdout` unchanged), not the `lohuwika` binary. No LoHuWiKa install needed.
 - 2026-12-26: board copy as in 024 (`SaveCopyOfDocument` into a private temp folder); config
