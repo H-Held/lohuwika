@@ -1,6 +1,6 @@
 # 047 - EMC: high-frequency return current paths and near field in the viewer
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (viewer modes on top of 046, near field by Biot-Savart, hotspot rules)
 - Task: INT-08
 - Requested by: Henry
