@@ -165,14 +165,12 @@ fn kill_group(_child: &std::process::Child) {}
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     fn script(name: &str, body: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("lohuwika-mcp-cli-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let p = d.join(name);
-        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::test_support::write_program(&p, &format!("#!/bin/sh\n{body}\n"));
         p
     }
 
@@ -212,6 +210,38 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(gone, "sleep {pid} still runs");
+    }
+
+    // LoHuWiKa#340: 50 scripts are written and started at once while 4 threads start
+    // programs. A write descriptor of this process would give `Text file busy`.
+    #[test]
+    fn scripts_start_while_other_threads_spawn() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        let stop = Arc::new(AtomicBool::new(false));
+        let spawners: Vec<_> = (0..4)
+            .map(|_| {
+                let stop = Arc::clone(&stop);
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        Command::new("true").status().unwrap();
+                    }
+                })
+            })
+            .collect();
+        let mut failures = Vec::new();
+        for i in 0..50 {
+            let s = script(&format!("busy-{i}"), "exit 0");
+            match run(&s, &[], Path::new("/"), Duration::from_secs(10)) {
+                Ok(o) if o.status.success() => {}
+                other => failures.push(format!("script {i}: {other:?}")),
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        for t in spawners {
+            t.join().unwrap();
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
     }
 
     #[test]

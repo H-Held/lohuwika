@@ -17,5 +17,7 @@ pub mod lohuwika;
 pub mod nng;
 pub mod proto;
 pub mod server;
+#[cfg(all(test, unix))]
+mod test_support;
 pub mod token;
 pub mod tools;
