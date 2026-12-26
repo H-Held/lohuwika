@@ -1,16 +1,20 @@
 # 336 - Progress
 
-Updated: 2026-12-26 09:01 UTC
+Updated: 2026-12-26 14:05 UTC
 
 ## State
 
 - `.tol x<inst>.<param>` in `lohuwika-spice` (`tolerances_with_parts`), runner re-imports per run,
   `lohuwika run` and `check-project` pass the library, sidecar writes `.tol x<device>.<param>`.
-- Tests and docs: in work.
+- Tests C1 to C6, docs (tolerance.md, project.md, TEST_PAIRS.md, CHANGELOG, TASKS) and TC-336-1
+  are committed and pushed.
+- 2026-12-26 13:44 UTC: takeover by a new session of Dennis's AI on Dennis's order (lock
+  20261226T134445Z-5eecfe47). The old session ended at about 09:00 UTC with everything pushed.
+  Its work was checked: code review of the diff, fmt, clippy and the affected tests pass.
 
 ## Next step
 
-Tests C1 to C6, docs (tolerance.md, project.md, TEST_PAIRS.md, CHANGELOG, TASKS), TC-336-1 for c14.
+Full run in the shared lock, CI of the ticket branch, then merge into `dev`.
 
 ## Decisions and assumptions
 
@@ -30,6 +34,12 @@ Tests C1 to C6, docs (tolerance.md, project.md, TEST_PAIRS.md, CHANGELOG, TASKS)
 
 | Command | Result (summary line) |
 |---|---|
+| `cargo fmt --all --check` | ok |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | ok |
+| `cargo test --release --locked -p lohuwika-spice --lib tolerance` | `test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 98 filtered out` |
+| `cargo test --release --locked -p lohuwika-cli --test tolerance` | `test result: ok. 16 passed; 0 failed; 0 ignored` |
+| `cargo test --release --locked -p lohuwika-cli --test project_sidecar` | `test result: ok. 42 passed; 0 failed; 0 ignored` |
+| `cargo test --release --locked -p lohuwika-cli --test test_pairs` | `test result: ok. 3 passed; 0 failed; 0 ignored` |
 
 ## Test changes
 
