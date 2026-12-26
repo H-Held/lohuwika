@@ -169,7 +169,7 @@ fn plan_move(pcb: &Pcb<'_>, b: &Board, args: &Map<String, Value>) -> R<Plan> {
     let before = where_is(&item);
     match item.type_name.as_str() {
         types::FOOTPRINT => {
-            let (ox, oy, or) = footprint::placement(&item);
+            let (_, _, or) = footprint::placement(&item);
             let pos = item.msg.msg(2)?.unwrap_or_default();
             let xf = Xf {
                 from: (pos.int64(1), pos.int64(2)),
@@ -177,7 +177,6 @@ fn plan_move(pcb: &Pcb<'_>, b: &Board, args: &Map<String, Value>) -> R<Plan> {
                 deg: rotation.map_or(0.0, |r| r - or),
                 mirror: false,
             };
-            let _ = (ox, oy);
             footprint::transform(&mut item, &xf)?;
         }
         t @ (types::VIA | types::TRACK | types::ARC) => {
@@ -307,20 +306,7 @@ fn plan_track(pcb: &Pcb<'_>, b: &Board, args: &Map<String, Value>) -> R<Plan> {
     check_net(pcb, b, net)?;
     let mut create = Vec::new();
     for w in pts.windows(2) {
-        let mut t = Msg::default();
-        t.set_msg(1, &kiid_msg(&board::new_uuid()?));
-        t.set_msg(2, &vec2(w[0].0, w[0].1));
-        t.set_msg(3, &vec2(w[1].0, w[1].1));
-        let mut wd = Msg::default();
-        wd.set_int64(1, nm(width));
-        t.set_msg(4, &wd);
-        t.set(5, Val::Varint(board::LS_UNLOCKED));
-        t.set(6, Val::Varint(layer));
-        t.set_msg(7, &net_msg(net));
-        create.push(Item {
-            type_name: types::TRACK.into(),
-            msg: t,
-        });
+        create.push(track_item(&board::new_uuid()?, w[0], w[1], width, layer, net));
     }
     Ok(plan(Writes {
         create,
@@ -339,6 +325,34 @@ fn plan_via(pcb: &Pcb<'_>, b: &Board, args: &Map<String, Value>) -> R<Plan> {
         ));
     }
     check_net(pcb, b, net)?;
+    Ok(plan(Writes {
+        create: vec![via_item(&board::new_uuid()?, (x, y), d, drill, net)],
+        ..Writes::default()
+    }))
+}
+
+/// A new unlocked `Track` (mm, `BoardLayer`).
+#[must_use]
+pub fn track_item(id: &str, a: (f64, f64), b: (f64, f64), width: f64, layer: u64, net: &str) -> Item {
+    let mut t = Msg::default();
+    t.set_msg(1, &kiid_msg(id));
+    t.set_msg(2, &vec2(a.0, a.1));
+    t.set_msg(3, &vec2(b.0, b.1));
+    let mut wd = Msg::default();
+    wd.set_int64(1, nm(width));
+    t.set_msg(4, &wd);
+    t.set(5, Val::Varint(board::LS_UNLOCKED));
+    t.set(6, Val::Varint(layer));
+    t.set_msg(7, &net_msg(net));
+    Item {
+        type_name: types::TRACK.into(),
+        msg: t,
+    }
+}
+
+/// A new unlocked through `Via` (mm).
+#[must_use]
+pub fn via_item(id: &str, (x, y): (f64, f64), d: f64, drill: f64, net: &str) -> Item {
     let mut dr = Msg::default();
     dr.set(1, Val::Varint(3));
     dr.set(2, Val::Varint(34));
@@ -354,19 +368,16 @@ fn plan_via(pcb: &Pcb<'_>, b: &Board, args: &Map<String, Value>) -> R<Plan> {
     ps.set(4, Val::Varint(1));
     ps.set_msg(5, &cl);
     let mut v = Msg::default();
-    v.set_msg(1, &kiid_msg(&board::new_uuid()?));
+    v.set_msg(1, &kiid_msg(id));
     v.set_msg(2, &vec2(x, y));
     v.set_msg(3, &ps);
     v.set(4, Val::Varint(board::LS_UNLOCKED));
     v.set_msg(5, &net_msg(net));
     v.set(6, Val::Varint(1));
-    Ok(plan(Writes {
-        create: vec![Item {
-            type_name: types::VIA.into(),
-            msg: v,
-        }],
-        ..Writes::default()
-    }))
+    Item {
+        type_name: types::VIA.into(),
+        msg: v,
+    }
 }
 
 fn plan_delete(pcb: &Pcb<'_>, b: &Board, args: &Map<String, Value>) -> R<Plan> {
@@ -609,9 +620,6 @@ pub fn tools(cfg: EditConfig) -> Vec<Tool> {
         cfg,
         busy: Mutex::new(()),
     });
-    let answer = " Answer: commit_id, created, changed (uuid, type, before, after) and deleted \
-                  UUIDs. One undoable KiCad commit.";
-    let _ = answer;
     vec![
         tool(
             &s,

@@ -272,11 +272,9 @@ impl Pcb<'_> {
     /// # Errors
     /// [`NO_DOCUMENT`] (`document_not_open`) or the KiCad error.
     pub fn open_board(&self) -> Result<Board, McpError> {
-        let mut req = Writer::new();
-        req.uint(1, DOCTYPE_PCB);
         let r = match self
             .kicad
-            .request("kiapi.common.commands.GetOpenDocuments", &req.into_bytes())
+            .request("kiapi.common.commands.GetOpenDocuments", &open_documents_request())
         {
             Ok(r) => r,
             Err(crate::kicad::KicadError::Status { code, .. })
@@ -330,14 +328,9 @@ impl Pcb<'_> {
     /// # Errors
     /// [`NOT_PRESENT`] or the KiCad error.
     pub fn items_by_id(&self, board: &Board, ids: &[String]) -> Result<Vec<Item>, McpError> {
-        let mut req = Writer::new();
-        req.message(1, &board.header());
-        for id in ids {
-            req.message(2, &kiid(id));
-        }
         let r = match self
             .kicad
-            .request("kiapi.common.commands.GetItemsById", &req.into_bytes())
+            .request("kiapi.common.commands.GetItemsById", &items_by_id_request(board, ids))
         {
             Ok(r) => r,
             Err(crate::kicad::KicadError::Status { code: 3, message })
@@ -364,12 +357,9 @@ impl Pcb<'_> {
     /// # Errors
     /// The KiCad error.
     pub fn items(&self, board: &Board, kinds: &[u64]) -> Result<Vec<Item>, McpError> {
-        let mut req = Writer::new();
-        req.message(1, &board.header());
-        req.packed(2, kinds);
         let r = self
             .kicad
-            .request("kiapi.common.commands.GetItems", &req.into_bytes())?;
+            .request("kiapi.common.commands.GetItems", &items_request_by_type(board, kinds))?;
         self.items_answer(&r.value)
     }
 
@@ -378,11 +368,9 @@ impl Pcb<'_> {
     /// # Errors
     /// The KiCad error.
     pub fn nets(&self, board: &Board) -> Result<Vec<String>, McpError> {
-        let mut req = Writer::new();
-        req.bytes(1, &board.document);
         let r = self
             .kicad
-            .request("kiapi.board.commands.GetNets", &req.into_bytes())?;
+            .request("kiapi.board.commands.GetNets", &nets_request(board))?;
         let f = proto::fields(&r.value).map_err(bad_answer)?;
         proto::get_all_bytes(&f, 1)
             .map_err(bad_answer)?
@@ -412,6 +400,42 @@ pub struct Committed {
     pub created: Vec<String>,
     /// Updated items, as KiCad answered.
     pub updated: Vec<Item>,
+}
+
+/// `GetOpenDocuments { type: DOCTYPE_PCB }`.
+#[must_use]
+pub fn open_documents_request() -> Vec<u8> {
+    let mut w = Writer::new();
+    w.uint(1, DOCTYPE_PCB);
+    w.into_bytes()
+}
+
+/// `GetItemsById { header, items }`.
+#[must_use]
+pub fn items_by_id_request(board: &Board, ids: &[String]) -> Vec<u8> {
+    let mut w = Writer::new();
+    w.message(1, &board.header());
+    for id in ids {
+        w.message(2, &kiid(id));
+    }
+    w.into_bytes()
+}
+
+/// `GetItems { header, types }`.
+#[must_use]
+pub fn items_request_by_type(board: &Board, kinds: &[u64]) -> Vec<u8> {
+    let mut w = Writer::new();
+    w.message(1, &board.header());
+    w.packed(2, kinds);
+    w.into_bytes()
+}
+
+/// `GetNets { board }`.
+#[must_use]
+pub fn nets_request(board: &Board) -> Vec<u8> {
+    let mut w = Writer::new();
+    w.bytes(1, &board.document);
+    w.into_bytes()
 }
 
 /// `BeginCommit { header }`.
