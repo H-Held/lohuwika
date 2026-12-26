@@ -347,6 +347,15 @@ fn from_sim(c: &Component, places: &Places<'_>) -> Result<Element> {
             .filter(|v| !v.is_empty())
     };
     let device = device_of(c, &f)?;
+    let known = [
+        "R", "C", "L", "V", "I", "D", "NPN", "PNP", "NMOS", "PMOS", "E", "G", "SUBCKT",
+    ];
+    if !known.contains(&device.as_str()) {
+        return Err(invalid(
+            &c.reference,
+            format!("Sim.Device '{device}' is not supported"),
+        ));
+    }
     let kind = f("Sim.Type").unwrap_or_default().to_ascii_uppercase();
     let p = params(&c.reference, &f("Sim.Params").unwrap_or_default())?;
     let sim_pins = f("Sim.Pins");
