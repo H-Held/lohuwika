@@ -157,17 +157,27 @@ fn clean(name: &str) -> String {
 fn nodes(nets: &[Net], warnings: &mut Vec<String>) -> Vec<String> {
     let mut taken: BTreeMap<String, String> = BTreeMap::new();
     let mut out = Vec::with_capacity(nets.len());
-    let ground: Vec<&str> = nets
+    // `lohuwika run` takes `0` and `gnd` in any case as ground; KiCad keeps them apart.
+    let is_ground = |n: &str| n == "0" || n.eq_ignore_ascii_case("GND");
+    let mut ground: Vec<&str> = nets
         .iter()
         .map(|n| n.name.as_str())
-        .filter(|n| *n == "GND" || *n == "0")
+        .filter(|n| is_ground(n))
         .collect();
-    if ground.len() == 2 {
-        warnings.push("warning: nets 'GND' and '0' both become node 0".to_owned());
+    ground.sort_unstable_by(|a, b| b.cmp(a));
+    ground.dedup();
+    if ground.len() > 1 {
+        let quoted: Vec<String> = ground.iter().map(|n| format!("'{n}'")).collect();
+        let (last, rest) = quoted.split_last().expect("two names");
+        let all = if rest.len() == 1 { "both" } else { "all" };
+        warnings.push(format!(
+            "warning: nets {} and {last} {all} become node 0",
+            rest.join(", ")
+        ));
     }
     taken.insert("0".to_owned(), "0".to_owned());
     for n in nets {
-        if n.name == "GND" || n.name == "0" {
+        if is_ground(&n.name) {
             out.push("0".to_owned());
             continue;
         }
@@ -535,4 +545,36 @@ pub fn compare_board(imported: &Imported, footprints: &[Footprint]) -> Vec<Strin
             )
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn net(name: &str) -> Net {
+        Net {
+            name: name.to_owned(),
+            pins: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn names_that_become_equal_get_a_warning_with_both() {
+        let nets = [net("/A"), net("/a"), net("Net-(R1-Pad1)"), net("x y")];
+        let mut w = Vec::new();
+        assert_eq!(nodes(&nets, &mut w), ["/A", "/a_2", "Net-_R1-Pad1_", "x_y"]);
+        assert_eq!(
+            w,
+            ["warning: nets '/A' and '/a' have the same netlist name; '/a' becomes '/a_2'"]
+        );
+        let mut w = Vec::new();
+        assert_eq!(
+            nodes(&[net("0"), net("GND"), net("gnd"), net("/gnd")], &mut w),
+            ["0", "0", "0", "/gnd"]
+        );
+        assert_eq!(w, ["warning: nets 'gnd', 'GND' and '0' all become node 0"]);
+        let mut w = Vec::new();
+        assert_eq!(nodes(&[net("Gnd"), net("R")], &mut w), ["0", "R"]);
+        assert_eq!(w, Vec::<String>::new());
+    }
 }

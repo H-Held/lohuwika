@@ -35,7 +35,6 @@ document. Ticket questions to Henry go to [decisions/](../decisions/README.md).
 | Project sidecar file format `<project>.lohuwika.toml` (devices, probes, tests) | INT-09 |
 | Event format of the activity stream (complete list of kinds and fields) | INT-11 |
 | MCP tool definitions (names, arguments, results, permission level) | INT-10, INT-15 |
-| Mapping of library parts to KiCad `Sim.*` symbol fields | INT-01 |
 | Thermal coupling between parts (LED and driver on one heat sink) | not planned yet; candidate for a new LIB/ENG task |
 | Profiles shipped with the library (solar day, wind, drive cycle): source data must be under an open licence | LIB-08 |
 

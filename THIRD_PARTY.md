@@ -11,7 +11,7 @@ Direct dependencies:
 
 | Crate | Version | Licence | How it is used |
 |---|---|---|---|
-| toml_edit | 0.22.27 | MIT OR Apache-2.0 | Parses TOML for the library validator (`lohuwika-libformat`, default features off, `parse` only); through `lohuwika-libformat` also the layout config `lohuwika-layout.toml` (`lohuwika-layout`). |
+| toml_edit | 0.22.27 | MIT OR Apache-2.0 | Parses TOML for the library validator (`lohuwika-libformat`, default features off, `parse` only); through `lohuwika-libformat` also the layout config `lohuwika-layout.toml` (`lohuwika-layout`) and `[kicad.parts]` of the project file (`lohuwika-spice`, LoHuWiKa#242). |
 | serde_json | 1.0.157 | MIT OR Apache-2.0 | `lohuwika-trace` and `lohuwika-cli`: writes and reads the JSON lines of the trace log (LoHuWiKa#045). `lohuwika-layout`: reads baselines, escapes strings (LoHuWiKa#032). `lohuwika-libcheck`: dev-dependency of the tests only, reads the JSON output of the tool. |
 | roxmltree | 0.20.0 | MIT OR Apache-2.0 | `lohuwika-cli`: dev-dependency of the tests only; checks that the JUnit XML of `--report junit` is well-formed (LoHuWiKa#055). No dependencies of its own. |
 | ctrlc | 3.5.4 | MIT OR Apache-2.0 | `lohuwika-cli`: Ctrl+C ends `lohuwika report --watch` with exit 0 (LoHuWiKa#096) and stops `lohuwika route`, which saves its state (LoHuWiKa#107). Small, widely used; no own `unsafe` signal code in LoHuWiKa. |

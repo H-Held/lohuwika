@@ -7,6 +7,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika import kicad <file.kicad_pro|file.kicad_sch> [-o <file.cir>]`: KiCad 10 project to netlist, read only,
+  without KiCad. Own reader of `.kicad_sch`: units, rotation and mirror, embedded symbols, wires, junctions, buses,
+  labels, power symbols, sheets used more than once; net names as KiCad 10 shows them. Models from `[kicad.parts]` of
+  `<project>.lohuwika.toml`, the `Sim.*` fields or `Value`; the board `<project>.kicad_pcb` is compared with the
+  schematic. New errors E1490 to E1498, warning W1490. New in the crates: `lohuwika_spice::kicad` (`import`, `nets`,
+  `compare_board`), crate `lohuwika-sexpr` (the S-expression reader, moved from `lohuwika-layout`, which re-exports
+  it). Example `examples/kicad-rc` ([docs/api/import-kicad.md](docs/api/import-kicad.md), LoHuWiKa#242). (Y)
 - `lohuwika run --steady <signal> --period-cache` replays the cycles of a settled circuit and simulates only a share of
   them as a check; `--cache-q`, `--cache-guard`. Approximate within the tolerances of `--steady`; the first line of the
   CSV is then a comment. `--progress=json`: `patterns.cache` with the counters and the new field `skipped_periods`. New

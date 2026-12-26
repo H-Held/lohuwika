@@ -63,12 +63,12 @@ In the netlist:
 
 | KiCad net | Netlist node |
 |---|---|
-| `GND`, `0` | `0` |
+| `0`, `GND` in any case (`gnd`, `Gnd`) | `0`, because `lohuwika run` takes `gnd` as ground |
 | a space or one of `,()={}'";$` | `_`: `Net-(R1-Pad1)` becomes `Net-_R1-Pad1_` |
 | two names that become equal (upper and lower case are the same) | the second gets `_2`, with a warning that names both |
 
-When a project has both `GND` and `0`, both are node 0 and a warning names both:
-`warning: nets 'GND' and '0' both become node 0`.
+When a project has more than one of them, all are node 0 and a warning names them:
+`warning: nets 'GND' and '0' both become node 0`. KiCad keeps them apart.
 
 A `/` stays in the node name: `v(/out)` is the column of `lohuwika run`. In a `{...}` expression a `/` is
 a division; there use `.meas` with `v(/out)` or rename the label.
@@ -82,6 +82,9 @@ First match wins:
 2. The fields `Sim.Device`, `Sim.Type`, `Sim.Params`, `Sim.Library`, `Sim.Name`, `Sim.Pins`.
 3. R, C and L from the field `Value`: reference `R...`, `C...` or `L...` with two pins and a number
    as value (`4k7`, `100nF`, `1M` = 1 MΩ, `2.2 kΩ`).
+
+Library parts come only from the project file; the `Sim.*` fields describe SPICE elements and
+models, as in KiCad (decided in LoHuWiKa#242, before an open question of INT-01).
 
 Left out: power symbols, references that start with `#`, symbols without pins, symbols with "exclude
 from simulation" or the field `Sim.Enable` = `0`. Their pins still join nets.
