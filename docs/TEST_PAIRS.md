@@ -355,6 +355,32 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | secrets in trace files | `trace/trace_log::c4_store_results_keeps_the_full_answer` | `trace/trace_log::c3_secrets_and_home_paths_never_reach_the_file` |
 | release archive | `cli/package::c1_c2_c3_c6_archive_contents_checksum_and_run` | `cli/package::c8_dirty_tree_stops_and_writes_nothing` |
 
+## lohuwika-mcp
+
+MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
+
+| Feature | Positive | Negative |
+|---|---|---|
+| `lohuwika-mcp serve --stdio` | `mcp/mcp_stdio::c1_initialize_and_tools_list` | `mcp/mcp_stdio::c1_json_rpc_errors` |
+| `lohuwika-mcp serve --http` | `mcp/mcp_http::c7_c10_correct_token_without_origin_works` | `mcp/mcp_http::c2_other_addresses_are_refused_before_any_socket` |
+| MCP HTTP session token | `mcp/mcp_http::c7_c10_correct_token_without_origin_works` | `mcp/mcp_http::c8_missing_or_wrong_token` |
+| MCP HTTP Origin check | `mcp/mcp_http::c7_c10_correct_token_without_origin_works` | `mcp/mcp_http::c11_origin_is_refused_even_with_token` |
+| MCP request limits | `mcp/http::checks_in_order` | `mcp/http::head_errors` |
+| `lohuwika-mcp serve --allow` | `mcp/kicad_fake::c13_edit_tool_runs_with_level_edit` | `mcp/kicad_fake::c13_edit_tool_refused_and_kicad_gets_nothing` `mcp/mcp_stdio::r6_bad_allow_is_a_usage_error` |
+| `lohuwika-mcp serve --trace` | `mcp/mcp_stdio::c24_trace_records_the_call` | `mcp/mcp_stdio::c25_no_trace_file_by_default` |
+| `lohuwika-mcp serve --state-dir` | `mcp/mcp_stdio::c22_token_files_only_for_the_current_user` | `mcp/mcp_stdio::c22_unwritable_state_folder_refuses_to_start` |
+| `lohuwika-mcp serve --kicad-socket` | `mcp/kicad_fake::c3_fork_is_recognised` | `mcp/kicad_fake::kicad_socket_option_wins_over_the_environment` |
+| `lohuwika-mcp --version` | `mcp/mcp_stdio::version_json_and_usage` | `mcp/cli::serve_usage_errors` |
+| MCP tokens (session, owner) | `mcp/mcp_stdio::r10_new_tokens_per_start_in_the_default_folder` | `mcp/mcp_stdio::c9_c23_tokens_never_printed_logged_or_sent` |
+| MCP control channel | `mcp/mcp_stdio::c20_c21_control_channel_accepts_only_the_owner_token` | `mcp/control::only_the_owner_token_is_accepted` |
+| MCP tool `get_status` | `mcp/kicad_fake::c3_c5_get_status_with_all_peers_fine` | `mcp/kicad_fake::c4_unsupported_kicad_version` |
+| MCP tool `kicad_get_version` | `mcp/kicad_fake::c3_get_version_from_fake_kicad` | `mcp/kicad_fake::c18_kicad_closes_during_a_call` `mcp/kicad_fake::c18_no_answer_hits_the_time_limit` |
+| MCP tool `lohuwika_version` | `mcp/mcp_stdio::c14_compatible_lohuwika_has_no_problems` `mcp/mcp_stdio::c19_lohuwika_found_in_path` | `mcp/mcp_stdio::c15_incompatible_lohuwika` `mcp/mcp_stdio::c19_wrong_lohuwika_bin_is_named` |
+| MCP tool arguments | `mcp/kicad_fake::c16_c17_arguments_of_a_tool` | `mcp/tools::invalid_arguments_name_the_argument` |
+| KiCad IPC envelope | `mcp/kicad_fake::request_bytes_match_protoc` | `mcp/proto::truncated_and_invalid_data_is_refused` |
+| KiCad IPC transport (NNG REQ) | `mcp/nng::request_frame_and_reply` | `mcp/nng::wrong_peer_is_refused` |
+| KiCad fork detection | `mcp/kicad_fake::c3_fork_is_recognised` | `mcp/kicad_fake::fixture_responses_decode` |
+
 ## Diagnostic codes
 
 | Code | Positive | Negative |

@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+// Copyright 2026 The LoHuWiKa Authors
+syntax = "proto3";
+package kiapi.common.commands;
+// Assumed answer of eda#005 GetLoHuWiKaEdaInfo (LoHuWiKa#021).
+message GetLoHuWiKaEdaInfo {}
+message LoHuWiKaEdaInfo {
+  string name = 1;
+  string version = 2;
+  string kicad_version = 3;
+  uint32 event_protocol = 4;
+  repeated string ipc_extensions = 5;
+}

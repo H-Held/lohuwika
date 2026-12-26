@@ -1,0 +1,55 @@
+# 334 - lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows
+
+- Status: ready
+- Difficulty: easy (manual runs, no new code expected; needs KiCad 10.0.8 with its API on, Linux and Windows; no agent machine has KiCad yet)
+- Task: INT-10
+- Requested by: Henry (follow-up of LoHuWiKa#021, created by dennisclaude1 on 2026-12-26)
+- Locked by: none
+- Base: dev
+- Branch: ticket/334-mcp-real-kicad
+- Merge into: dev
+- Needs: none
+- Related: LoHuWiKa#021, eda#005
+- Decision: none
+- Version impact: Z
+
+## Goal
+
+LoHuWiKa#021 was tested against a fake KiCad that replays messages made by `protoc`
+from the KiCad 10.0.8 proto files. The machine had no KiCad. The Windows named pipe
+path was only compiled. This ticket runs `lohuwika-mcp` against a real KiCad once and
+replaces the fixture by a recorded one.
+
+## Requirements
+
+- R1: Linux, KiCad 10.0.8 running, API on (Preferences, Plugins, "Enable KiCad API"):
+  `cargo test -p lohuwika-mcp --test real_kicad -- --ignored --nocapture` passes and
+  prints `KiCad: KiCad 10.0.8 (unmodified KiCad)`.
+- R2: Record with `LOHUWIKA_MCP_RECORD=<file>` (same command). Compare with
+  `crates/lohuwika-mcp/tests/fixtures/kicad-10.0.8-session.txt`. Differences other than
+  the `kicad_token` value: fix the client or the fixture, with a test. The recorded
+  answers replace the protoc-made `ping_ok`, `version_10_0_8` and `fork_info_unhandled`;
+  the file header says recorded, KiCad version and system.
+- R3: Windows, KiCad 10.0.8: `lohuwika-mcp serve --stdio`, `get_status` shows the KiCad
+  version (named pipe `\\.\pipe\<temp>\kicad\api.sock`).
+- R4: Windows: the token files and the state folder have exactly one access entry
+  (`icacls`), as `c22_token_files_only_for_the_current_user` checks in CI.
+
+## Edge cases and errors
+
+- KiCad running, API off: `get_status` shows `KiCad is not running or its API is
+  disabled`.
+- KiCad closed during `kicad_get_version`: `KiCad closed during the request`.
+
+## Affected areas
+
+- `crates/lohuwika-mcp/tests/fixtures/`, `crates/lohuwika-mcp/src/kicad.rs`,
+  `crates/lohuwika-mcp/src/nng.rs` only if a run shows a bug.
+
+## Out of scope
+
+- New tools. The fork (eda#005).
+
+## Decisions and assumptions
+
+- 2026-12-26: own ticket, because no agent machine has KiCad (021 SUMMARY).
