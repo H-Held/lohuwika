@@ -44,6 +44,10 @@ tests (`tests/fixtures/footprints/`). C8 waits 60 s: `speed_slow`.
 
 - TC-022-1: `c1_initialize_and_tools_list` expects the six edit tools after the read tools, each
   description with its level. Evidence: R1. [TEST_CHANGES.md](../../../docs/TEST_CHANGES.md).
+- TC-022-2: the script helpers of the `lohuwika-mcp` tests (021, 024) write the stub scripts through a
+  child process. Evidence: full run 2026-12-26, `Text file busy (os error 26)` in
+  `a_pipe_kept_open_by_a_grandchild_ends_at_the_limit` (write descriptor inherited by a fork of
+  another test thread, execve(2) ETXTBSY). No assertion changed.
 
 ## Open points
 

@@ -211,14 +211,12 @@ mod tests {
 #[allow(clippy::unwrap_used)]
 mod run_tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     fn script(name: &str, body: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("lohuwika-mcp-run-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let p = d.join(name);
-        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::test_script::write(&p, &format!("#!/bin/sh\n{body}\n"));
         p
     }
 
