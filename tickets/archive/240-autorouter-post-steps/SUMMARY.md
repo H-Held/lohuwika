@@ -49,7 +49,7 @@
 | same run: `lohuwika-route --test post`; `lohuwika-cli --test route_cli`, `--test test_pairs` | `ok. 13 passed`; `ok. 10 passed`; `ok. 3 passed` |
 | `KICAD_CLI=<kicad-cli 10.0.9> cargo test --release --locked -p lohuwika-route --test kicad_drc -- --ignored` at `ef29a927` | `test result: ok. 8 passed; 0 failed; 0 ignored` (4 new) |
 | fmt, clippy, deny, libcheck commands of `docs/TESTING.md` | exit 0; libcheck `checked 63 files: 0 errors, 0 warnings` |
-| GitHub Actions `rust`, ticket branch | red, same failures as on `dev` (run 51956401538): Linux `kicad_cli::tests::timeout_kills_the_whole_group` (`Text file busy (os error 26)`), Windows 4 `project_sidecar` path tests (ticket 337). CI stops at the first failing test binary, so the route tests did not run on Windows. `kicad-drc` job green. |
+| GitHub Actions `rust` run 51960854704 at `ef29a927` | Linux green, deny green. Windows red: the 4 `project_sidecar` path tests (`c8_wrong_drives_and_stimuli`, `c19_...`, `c20_...`: absolute Windows temp path in the message), same on `dev` (run 51956401538), ticket 337. CI stops at the first failing test binary, so the route tests did not run on Windows. No macOS job. `kicad-drc` job green at `1dbed428`. |
 
 ## Test changes
 
