@@ -35,14 +35,14 @@ W1490. Example `examples/kicad-rc`, docs `docs/api/import-kicad.md`. INT-01 done
 
 ## Tests
 
-Full run on `e46822cd` (dev merged), machine lock held, 2026-12-26:
+Full run on `2ec19a57` (dev merged), machine lock held, 2026-12-26:
 
 | Command | Result |
 |---|---|
 | `cargo fmt --all --check` | clean |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | clean |
 | `cargo deny check` | `advisories ok, bans ok, licenses ok, sources ok` |
-| `cargo test --workspace --release --locked --no-fail-fast` | 3577 passed, 4 failed, 20 ignored (257 binaries); the 4 = `lohuwika-layout --test field` c1, c4, c5, c6 `no headless browser: install Chromium, Chrome or Edge, or set LOHUWIKA_TEST_BROWSER`. No Chromium here; merged without them as decided by Dennis (2026-12-21, as 135). CI has Chrome |
+| `cargo test --workspace --release --locked --no-fail-fast` | 3598 passed, 4 failed, 20 ignored (259 binaries); the 4 = `lohuwika-layout --test field` c1, c4, c5, c6 `no headless browser: install Chromium, Chrome or Edge, or set LOHUWIKA_TEST_BROWSER`. No Chromium here; merged without them as decided by Dennis (2026-12-21, as 135). CI has Chrome |
 | `cargo test --release -p lohuwika-cli --test import_kicad` (in the run) | `test result: ok. 19 passed; 0 failed` |
 | `cargo test --release -p lohuwika-spice --lib kicad` | `test result: ok. 14 passed; 0 failed` |
 
