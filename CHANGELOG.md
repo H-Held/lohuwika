@@ -14,6 +14,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   dense matrices exceed 4 GB (E0950), warns above condition number 1e12. New errors E0950, E0951, E0952. New in the
   crate: module `lohuwika_layout::peec`, `Options::freq`, `Config::hf`
   ([docs/api/layout.md](docs/api/layout.md#tool-hf-high-frequency-current-peec-lohuwika049), LoHuWiKa#049). (Y)
+- MCP server `lohuwika-mcp` (new crate `crates/lohuwika-mcp`): `serve --stdio` and `serve --http 127.0.0.1:<port>`
+  with `initialize`, `tools/list`, `tools/call`; tools `get_status`, `kicad_get_version`, `lohuwika_version`. KiCad 10
+  over the IPC API (own NNG and protobuf code), version checks of KiCad, fork and LoHuWiKa, session and owner tokens in
+  user-only files, Bearer token and Origin check, permission levels `read`, `simulate`, `edit`, `git`, owner control
+  channel, trace with `--trace`. New in `lohuwika-core`: `version::check_against`. New dependency `getrandom`
+  ([docs/api/mcp.md](docs/api/mcp.md), LoHuWiKa#021). (Y)
 - Charge models in library parts: element `type = "charge"` with `q`, a charge in C as an expression of `V()` and
   parameters; its current is `dq/dt`, integrated as charge, so a nonlinear `q` moves exactly `q(end) - q(start)`.
   `ddt(x)` in `expr` of `B` elements and outputs. New errors `E0500 ddt() is only allowed in part expressions` (netlist,
