@@ -1,14 +1,16 @@
 # 021 - Progress
 
-Updated: 2026-12-26 00:50 UTC
+Updated: 2026-12-26 02:00 UTC
 
 ## State
 
-Locked. Design done, implementation starts in `crates/lohuwika-mcp/`.
+Implementation and docs done; review findings fixed (whole-exchange time limits, state
+folder owner check, panic guard, growing IPC buffer, socket owner check). Waiting for the
+full test run (machine lock queue).
 
 ## Next step
 
-Crate skeleton: protobuf wire codec, NNG REQ client, KiCad client, MCP dispatcher.
+Full run, SUMMARY, archive, merge. Follow-up ticket for the real KiCad run.
 
 ## Decisions and assumptions
 
@@ -27,6 +29,8 @@ Crate skeleton: protobuf wire codec, NNG REQ client, KiCad client, MCP dispatche
 
 | Command | Result (summary line) |
 |---|---|
+| `cargo test -p lohuwika-mcp` (debug) | 32 + 14 + 8 + 24 + 5 doc passed, 1 ignored (`real_kicad`) |
+| `cargo clippy -p lohuwika-mcp --all-targets --target x86_64-pc-windows-gnu -- -D warnings` | pass (Windows compile only, no linker here) |
 
 ## Test changes
 
