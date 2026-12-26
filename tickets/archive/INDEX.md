@@ -298,3 +298,4 @@
 | 336 | Monte Carlo and worst case of library part parameters | done | 2026-12-26 | dev | [SUMMARY](336-tolerance-of-device-parameters/SUMMARY.md) |
 | 240 | Autorouter post steps: stitching, zone vias, shield, via pullback | done | 2026-12-26 | dev | [SUMMARY](240-autorouter-post-steps/SUMMARY.md) |
 | 337 | Windows CI red: `project_sidecar` tests get absolute paths in `check-project` output | done | 2026-12-26 | dev | [SUMMARY](337-windows-project-check-paths/SUMMARY.md) |
+| 338 | `mcp_http` test c2 fails with `AddrInUse` (port race) | done | 2026-12-26 | dev | [SUMMARY](338-mcp-http-port-race/SUMMARY.md) |
