@@ -683,12 +683,20 @@ impl Builder<'_> {
                 .and_then(|()| self.circuit.settle_switch()),
             "D" => {
                 // eg and xti only matter away from the reference temperature.
+                // ngspice: the breakdown emission coefficient defaults to `n` (LoHuWiKa#222).
+                let n = get("n", 1.0);
+                let nbv = get("nbv", n);
+                if nbv.is_nan() || nbv <= 0.0 {
+                    let text = format!("diode {}: nbv must be > 0", item.name);
+                    return Err(PartError::new("E0545", &item.place, text));
+                }
                 let anode = self.series(item, 0, a, get("rs", 0.0), "rs")?;
                 let d = DiodeParams {
                     is: get("is", 1e-14),
-                    vt: get("n", 1.0) * THERMAL_VOLTAGE,
+                    vt: n * THERMAL_VOLTAGE,
                     bv: get("bv", 0.0),
                     ibv: get("ibv", 1e-3),
+                    nbv,
                     cjo: get("cjo", 0.0),
                     vj: get("vj", 1.0),
                     m: get("m", 0.5),

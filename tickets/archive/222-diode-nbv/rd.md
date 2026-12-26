@@ -1,10 +1,10 @@
 # 222 - Diode breakdown knee `nbv`
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (one parameter in a known equation, ngspice cross-check)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/222-diode-nbv
 - Merge into: dev

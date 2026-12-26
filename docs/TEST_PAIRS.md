@@ -508,6 +508,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0521 | `cli/pin_current::c4_c5_c9_measurements_and_checks_of_a_nested_pin` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | E0522 | `cli/pin_current::nested_parts_and_joined_nets_equal_the_source` | `cli/pin_current::a_pin_joined_inside_the_part_has_no_current` |
 | E0530 | `cli/measure::every_function_takes_an_expression` | `cli/measure::division_by_zero_is_e0530` |
+| E0545 | `cli/diode_nbv::c1_knee_equals_ngspice` `cli/diode_nbv::c6_part_equals_netlist_model` | `cli/diode_nbv::c5_nbv_not_above_zero_is_e0545` `cli/diode_nbv::c5_part_with_nbv_zero_is_e0545` |
 | E0700 | `layout/info::c1_counts_equal_the_hand_counts` | `layout/info::c11_missing_board_file` |
 | E0701 | `layout/info::c3_unknown_tokens_are_skipped` | `layout/info::c2_kicad6_board_is_rejected` |
 | E0702 | `layout/config_baseline::route_section_is_left_to_lohuwika_route` | `layout/config_baseline::c5_unknown_key_names_file_and_line` |

@@ -138,7 +138,8 @@ time,v(in),v(out),i(v1)
 - Elements: `R`, `C`, `L`, `V`, `I` (DC, `PULSE`, `SIN`, `PWL`), `D`, `Q` (three nodes),
   `M` (level 1, bulk tied to source), `S`, `B` (`V=` or `I=`), `E` and `G` (gain or
   `value=`/`cur=` expression), subcircuits (`X`, `.subckt`, `params:`).
-- Model parameters: diode `is n bv ibv nbv cjo m vj fc tt rs`; BJT
+- Model parameters: diode `is n bv ibv nbv cjo m vj fc tt rs` (`nbv` defaults to `n` as
+  in ngspice; `nbv` <= 0 is `E0545 diode <model>: nbv must be > 0`); BJT
   `is bf br nf cje vje mje cjc vjc mjc fc tf tr rb re rc`. A series resistance
   (`rs`, `rb`, `re`, `rc`, ohm, default 0, not negative) above 0 adds an internal node
   with the ngspice name (`d1#internal`, `q1#collector`, `q1#base`, `q1#emitter`); it

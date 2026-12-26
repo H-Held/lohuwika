@@ -109,6 +109,7 @@ const D_PARAMS: &[PrimParam] = &[
     p("rs", "Ohm"),
     p("bv", "V"),
     p("ibv", "A"),
+    p("nbv", "1"),
     p("cjo", "F"),
     p("vj", "V"),
     p("m", "1"),
