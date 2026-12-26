@@ -49,7 +49,7 @@ counts.
 | 339 | [Windows CI: `lohuwika-libcheck --test charge` fails (4 tests)](339-windows-libcheck-charge/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 340 | [`kicad_cli` test `timeout_kills_the_whole_group` fails with ETXTBSY](340-kicad-cli-test-text-busy/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 341 | [`lohuwika-cli` `tests/examples.rs` releases a port and binds it again](341-examples-test-port-reuse/rd.md) | ready | easy | - | dev | none |
-| 340 | [Windows CI: `lohuwika-mcp --test mcp_http` fails, state folder has 3 access entries](340-windows-mcp-state-folder-acl/rd.md) | ready | medium | - | dev | none |
+| 342 | [Windows CI: `lohuwika-mcp --test mcp_http` fails, state folder has 3 access entries](342-windows-mcp-state-folder-acl/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
