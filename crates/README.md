@@ -9,6 +9,7 @@ tool `lohuwika` and the part library validator `lohuwika-libcheck`.
 | [lohuwika-spice](lohuwika-spice/) | SPICE lexer, netlist reader and flattener, expressions, import onto `lohuwika-core`, measurements (`.meas`, `.check`) |
 | [lohuwika-cli](lohuwika-cli/) | Binary `lohuwika` |
 | [lohuwika-layout](lohuwika-layout/) | Layout analysis of saved KiCad 10 boards: `info`, DC current in the copper `dc`, current flow viewer `field` (see [docs/api/layout.md](../docs/api/layout.md)); board eigenfrequencies `lohuwika mech modal` (see [docs/api/mech.md](../docs/api/mech.md)) |
+| [lohuwika-sexpr](lohuwika-sexpr/) | S-expression reader for KiCad files, used by `lohuwika-layout` and the KiCad import of `lohuwika-spice` |
 | [lohuwika-trace](lohuwika-trace/) | Trace log of tool calls (see [docs/api/trace.md](../docs/api/trace.md)) |
 | [lohuwika-libformat](lohuwika-libformat/) | Part library data model, TOML loading, validation |
 | [lohuwika-libcheck](lohuwika-libcheck/) | Binary `lohuwika-libcheck` (see [library/README.md](../library/README.md)) |
