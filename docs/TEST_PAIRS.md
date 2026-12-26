@@ -229,7 +229,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | test device probes (`fan.speed`, `i(fan.v12)`) | `cli/project_sidecar::c5_device_probe_passes_and_fails_in_its_unit` `cli/project_sidecar::c5_pin_currents_and_inner_nodes_of_devices` | `cli/project_sidecar::c6_unknown_device_signal_and_wrong_unit` `cli/project_sidecar::c6_probe_of_a_device_that_is_not_in_the_file` |
 | test `limit_violations` | `cli/project_sidecar::c9_limit_violations_within_the_count_pass` | `cli/project_sidecar::c10_too_many_violations_and_wrong_counts` |
 | project `[[sweep]]` | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` `cli/project_sidecar::c11_sweep_of_a_global_parameter_and_two_sweeps` | `cli/project_sidecar::c12_wrong_sweeps` `cli/project_sidecar::c12_wrong_sweep_forms_and_values` |
-| project `[tolerance]` | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` `cli/project_sidecar::c13_worst_case_in_the_file` | `cli/project_sidecar::c14_wrong_tolerance` `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
+| project `[tolerance]` | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` `cli/project_sidecar::c13_worst_case_in_the_file` `cli/project_sidecar::t336_c3_device_parameter_tolerance_is_a_tol_line` | `cli/project_sidecar::c14_wrong_tolerance` `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
 | `lohuwika test` with `[[sweep]]`, `[tolerance]` | `cli/project_sidecar::c15_test_runs_once_at_nominal_with_one_notice` | `cli/project_sidecar::c16_no_notice_without_sweep_and_tolerance` |
 | project `format_version` | `cli/project_sidecar::c21_format_version` | `cli/project_sidecar::c21_format_version` |
 | SPICE lexer | `spice/spice_lexer::tokenize_positive` | `spice/spice_lexer::split_assignments_negative` |
@@ -262,6 +262,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.save` | `cli/compact_results::save_keeps_time_and_the_chosen_columns` | `cli/compact_results::save_syntax_errors` |
 | `.step` | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` `cli/test_cmd::a_netlist_with_steps_is_an_error` |
 | `.tol` | `cli/tolerance::capacitor_default_tolerance` | `spice/netlist/tolerance::errors` |
+| `.tol` of a part parameter | `cli/tolerance::t336_c1_part_parameter_in_monte_carlo` `cli/tolerance::t336_worst_case_of_a_part_parameter` | `cli/tolerance::t336_c2_wrong_part_targets` `spice/netlist/tolerance::part_parameter_errors` |
 | `.meas` | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::syntax_errors_are_e1002` |
 | `.meas` with an expression | `cli/measure::every_function_takes_an_expression` | `cli/measure::expression_errors_name_the_reason` |
 | `.fft` | `cli/fft::c1_a_second_harmonic_of_one_percent` | `cli/fft::wrong_lines_stop_before_the_run` |
@@ -632,6 +633,11 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1062 | `cli/tolerance::monte_carlo_divider` | `cli/tolerance::library_parts_are_not_toleranced` |
 | E1063 | `cli/tolerance::zero_tolerance_keeps_the_value` | `cli/tolerance::tolerance_errors` |
 | E1064 | `cli/tolerance::worst_case_sensitivity` | `cli/tolerance::worst_case_sensitivity` |
+| E1065 | `cli/tolerance::t336_c1_part_parameter_in_monte_carlo` | `cli/tolerance::t336_c2_wrong_part_targets` |
+| E1066 | `cli/tolerance::t336_c6_parameters_without_tolerance` | `cli/tolerance::t336_c6_parameters_without_tolerance` `cli/project_sidecar::t336_c4_device_parameters_without_tolerance` |
+| E1067 | `cli/tolerance::t336_c6_parameters_without_tolerance` | `cli/tolerance::t336_c6_parameters_without_tolerance` `cli/project_sidecar::t336_c4_device_parameters_without_tolerance` |
+| E1068 | `cli/tolerance::t336_c5_drawn_value_written_by_hand` | `cli/tolerance::t336_c2_wrong_part_targets` |
+| E1069 | `spice/netlist/tolerance::gauss_draws_stay_inside_the_limits` | `cli/tolerance::t336_c2_wrong_part_targets` |
 | E1070 | `cli/max_ram::a_large_budget_keeps_the_results_in_ram` | `cli/max_ram::invalid_sizes_give_e1070` |
 | E1071 | `cli/record_checks::c1_only_time_and_the_measured_signals` | `cli/record_checks::c2_c9_checks_without_a_measurement_is_e1071` |
 | E1072 | `cli/record_checks::c3_window_cuts_rows_not_measurements` | `cli/record_checks::c4_bad_windows_are_e1072` |
@@ -782,7 +788,7 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1542 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
 | E1543 | `cli/project_sidecar::c13_worst_case_in_the_file` | `cli/project_sidecar::c14_wrong_tolerance` |
 | E1544 | `cli/project_sidecar::c13_worst_case_in_the_file` | `cli/project_sidecar::c14_wrong_tolerance` |
-| E1545 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1545 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::t336_c4_device_parameters_without_tolerance` |
 | E1546 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
 | E1547 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
 | E1548 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |

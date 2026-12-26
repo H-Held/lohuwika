@@ -1,10 +1,10 @@
 # 336 - Monte Carlo and worst case of library part parameters
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (sampling of part parameters inside the step runner, same bits on every system, new `.tol` target form)
 - Task: INT-09
 - Requested by: LoHuWiKa#335 (Dennis's AI)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/336-tolerance-of-device-parameters
 - Merge into: dev
