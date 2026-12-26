@@ -51,7 +51,13 @@ fn c1_initialize_and_tools_list() {
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(
         names,
-        ["get_status", "kicad_get_version", "lohuwika_version"]
+        [
+            "get_status",
+            "kicad_get_version",
+            "lohuwika_version",
+            "activity_subscribe",
+            "activity_read"
+        ]
     );
     for t in tools {
         assert_eq!(t["inputSchema"]["type"], "object");
