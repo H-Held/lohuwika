@@ -1,10 +1,13 @@
-* LoHuWiKa#216: RC with a clamp diode, C1 linear, X1 the same as a charge.
+* LoHuWiKa#216 R4: two RC stages with a clamp diode. C1 is a linear capacitor, X1 the same
+* capacitance as a charge q = c v. The meters carry the currents of both.
 V1 in 0 sin(0 2 1k)
 R1 in a 100
-C1 a 0 1n
+Vma a a2 0
+C1 a2 0 1n
 D1 a 0 dc
 R2 in b 100
-X1 b 0 generic_test_charge_linear c=1n
+Vmb b b2 0
+X1 b2 0 generic_test_charge_linear c=1n
 D2 b 0 dc
 .model dc d(is=1e-14)
 .tran 1u 3m
