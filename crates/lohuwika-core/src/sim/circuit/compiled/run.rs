@@ -15,9 +15,10 @@ use crate::period_cache::PeriodCacheCounts;
 use crate::sim::circuit::device::{Device, Kind, NEWTON_STEP_LIMIT};
 use crate::sim::circuit::pin_current::Solved;
 use crate::sim::circuit::transient::{
-    behaviour, branch_unknowns, doubtful, eval_with_gradient, partial, refuted, smax as max,
-    smin as min, start_solution, Controls, Counts, Rows, Scratch, Storage, NO_OPERATING_POINT,
-    OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK, OP_NEWTON_MAX, OP_RETRIES, OP_STEP_MIN, TINY_LEAVE,
+    behaviour, branch_unknowns, doubtful, eval_with_gradient, partial, past_diode_law, refuted,
+    smax as max, smin as min, start_solution, Controls, Counts, Rows, Scratch, Storage,
+    NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK, OP_NEWTON_MAX, OP_RETRIES,
+    OP_STEP_MIN, TINY_LEAVE,
 };
 use crate::sim::circuit::{Circuit, Method, SimResult, Waveform, NORMAL_REL_TOL};
 use crate::sim::linear_solver::{LinearBackend, LinearSolver};
@@ -473,16 +474,22 @@ impl<'a> Sim<'a> {
         !self.unstable || self.solve_with_pivoting()
     }
 
-    /// Extrapolated or last solution as Newton start.
-    fn start(&mut self, input: &State, h: f64, extrapolate: bool) {
+    /// Extrapolated or last solution as Newton start; `false` if the extrapolated one is past the
+    /// diode law.
+    fn start(&mut self, input: &State, h: f64, extrapolate: bool) -> bool {
         if extrapolate {
             let f = h / input.h;
             for ((g, &x), &x2) in self.guess.iter_mut().zip(&input.x).zip(&input.x2) {
                 *g = x + f * (x - x2);
             }
-        } else {
+            if !past_diode_law(self.c.circuit, |k| self.guess[k]) {
+                return true;
+            }
             self.guess.copy_from_slice(&input.x);
+            return false;
         }
+        self.guess.copy_from_slice(&input.x);
+        true
     }
 
     /// Factors for `ca` and the switches of `input`, then everything fixed for this step.
@@ -527,7 +534,9 @@ impl<'a> Sim<'a> {
     fn step(&mut self, input: &State, h: f64, out: &mut State, frozen: bool) -> bool {
         // Backward Euler at the start and after an event, and with `method=euler`
         // (LoHuWiKa#163). The Newton start is extrapolated after the start in both methods.
-        let restart = input.steps == 0 || input.restart;
+        let mut restart = input.steps == 0 || input.restart;
+        // As the general solver (LoHuWiKa#330): a prediction past the diode law is a restart.
+        restart |= !self.start(input, h, !restart && input.h > 0.0 && !frozen);
         let euler = restart || self.c.cfg.method == Method::BackwardEuler;
         let (ca, trap) = if euler {
             (1.0 / h, 0.0)
@@ -535,7 +544,6 @@ impl<'a> Sim<'a> {
             (2.0 / h, 1.0)
         };
         let t = if frozen { 0.0 } else { input.t + h };
-        self.start(input, h, !restart && input.h > 0.0 && !frozen);
         self.prepare(input, h, ca, trap, t, frozen);
         let n = self.c.n;
         let [_, at_g, at_j, at_x] = self.c.at;

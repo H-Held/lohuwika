@@ -5,7 +5,7 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 021 | [lohuwika-mcp core: MCP server, KiCad connection, security, version check](021-kicad-mcp-core/rd.md) | ready | expert | - | dev | 020 (done) |
+| 021 | [lohuwika-mcp core: MCP server, KiCad connection, security, version check](021-kicad-mcp-core/rd.md) | in-progress | expert | dennisclaude1 | dev | 020 (done) |
 | 022 | [MCP tools: edit the PCB](022-mcp-pcb-edit/rd.md) | blocked | hard | - | dev | 021 |
 | 023 | [MCP tools: images of schematic sheets and PCB areas](023-mcp-render/rd.md) | blocked | hard | - | dev | 021 |
 | 024 | [MCP tools: run KiCad DRC and ERC](024-mcp-checks/rd.md) | blocked | medium | - | dev | 021 |
@@ -23,7 +23,7 @@ counts.
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
-| 081 | [Exact time steps for linear subcircuits (matrix exponential), measure first](081-exact-linear-steps/rd.md) | ready | expert | - | dev | none |
+| 081 | [Exact time steps for linear subcircuits (matrix exponential), measure first](081-exact-linear-steps/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
@@ -31,7 +31,7 @@ counts.
 | 114 | [MCP tool: create a new part (library, symbol, footprint, manufacturer reference layout)](114-mcp-create-part/rd.md) | blocked | hard | - | dev | 021, 101 |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
 | 178 | [PCB copper as a coil in the simulation, from KiCad tracks and zones](178-pcb-copper-coil/rd.md) | in-progress | expert | dennisclaude1 | dev | none (032, 036 done) |
-| 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | ready | expert | - | dev | none (163 done) |
+| 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | in-progress | expert | dennisclaude1 | dev | none (163 done) |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | dennisclaude1 | dev | 030, [decision](../decisions/open/2026-12-23-200-speed-up-8-cores.md) |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
@@ -51,7 +51,6 @@ counts.
 | 327 | [Bug: `.loop` with few points gives a wrong margin, `.noise` gives nonsense for a gain of 0, both without a message](327-loop-and-noise-doubtful-values/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 328 | [Coupled inductors saturate: `l_vs_current` with `coupling`](328-coupled-inductor-saturation/rd.md) | ready | expert | - | dev | none |
 | 329 | [Cleanup after 067 to 318](329-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 330 | [Bug: `run` reports 2e10 V behind a diode with a B load, exit code 0](330-step-control-runs-away/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 331 | [Netlists take `K` (coupled inductors) and `F` (current-controlled current source)](331-netlist-k-and-f-elements/rd.md) | blocked | hard | - | dev | [decision](../decisions/open/2026-12-25-331-basic-golden-k-line.md) (work done on `ticket/331-netlist-k-and-f-elements`) |
 | 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | blocked | easy | - | dev | [decision](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md) |
 

@@ -14,7 +14,7 @@ use super::delay::Past;
 use super::describe::format_g;
 use super::device::{
     bjt_terminal, junction_charge, limited_exp, limited_exp_slope, mos_id, pmos_id, BehaviourGrad,
-    Device, Junction, Kind, Term, BDF2_MAX_RATIO, GMIN, HUGE, NEWTON_STEP_LIMIT,
+    Device, Junction, Kind, Term, BDF2_MAX_RATIO, EXP_TOP, GMIN, HUGE, NEWTON_STEP_LIMIT,
 };
 use super::drive::{Driver, Schedule};
 use super::machine::{self, Chain, Point, Search};
@@ -637,6 +637,7 @@ impl<'a> Engine<'a> {
         guess.clone_from(&input.x);
         let first = input.steps == 0;
         let iterations_at_start = *iterations;
+        let mut restart = input.restart;
         // Linear extrapolation of the previous two points as Newton start (MODEINITPRED).
         if self.predict_guess
             && !first
@@ -648,9 +649,14 @@ impl<'a> Engine<'a> {
             for ((g, &x), &x2) in guess.iter_mut().zip(&input.x).zip(&input.x2) {
                 *g = x + f * (x - x2);
             }
+            // No prediction: start again from the last point, as after an event.
+            if past_diode_law(c, |k| v_at(guess, k)) {
+                guess.clone_from(&input.x);
+                restart = true;
+            }
         }
         // BE after a source edge damps the trapezoid ringing of the old cap current.
-        let mut scheme = if first || input.restart || self.damped {
+        let mut scheme = if first || restart || self.damped {
             Method::BackwardEuler
         } else {
             self.cfg.method
@@ -913,7 +919,7 @@ impl<'a> Engine<'a> {
                 std::mem::swap(&mut out.x3, &mut out.x2);
                 out.x2.clone_from(&input.x);
                 // A BE start or restart step begins a new smooth segment.
-                out.smooth = if scheme == Method::Trapezoid && !first && !input.restart {
+                out.smooth = if scheme == Method::Trapezoid && !first && !restart {
                     (input.smooth + 1).min(3)
                 } else {
                     2
@@ -1173,6 +1179,20 @@ fn spread(
         }
     }
     Ok(())
+}
+
+/// `true` if the node voltages `v` put a diode junction past the range of its exponential law,
+/// where [`limited_exp`] goes on as a straight line (LoHuWiKa#330).
+///
+/// An extrapolated Newton start can do that after a fast node: 4.5 V forward is `is * e^165`.
+/// Linearised there, the diode has 1e39 S, which leaves nothing of the other conductances at its
+/// nodes, and Newton can wander off by 1e10 V and stop there. Such a step starts again from the
+/// last point with backward Euler, as after an event.
+pub(super) fn past_diode_law(c: &Circuit, v: impl Fn(usize) -> f64) -> bool {
+    let diodes = c.devices.iter().filter(|d| d.kind() == Kind::D);
+    diodes
+        .into_iter()
+        .any(|d| (v(d.a) - v(d.b)) / d.p > EXP_TOP)
 }
 
 /// Current and conductance of the diode `d` at the voltage `vd`.
@@ -3426,7 +3446,7 @@ fn switch_crossing(c: &Circuit, before: &State, after: &State) -> f64 {
 mod tests {
     use super::super::settings::LteMethod;
     use super::super::{Circuit, Method, Settings, Waveform};
-    use super::{spread, Matrix, Run};
+    use super::{past_diode_law, spread, Matrix, Run};
     use crate::sim::linear_solver::{LinearBackend, LinearSolver};
 
     /// Entries of `m` as `(row, column, value)`, in its order.
@@ -3468,6 +3488,28 @@ mod tests {
             entries(&m),
             [(0, 0, 0.0), (0, 2, 0.0), (1, 1, 1.0), (2, 2, 0.0)]
         );
+    }
+
+    /// LoHuWiKa#330: 4.47 V forward on a diode with `n * Vt` = 27 mV is past its law, so is
+    /// 2.8 V on the second diode. Negative: 2.69 V (exponent 99.6) and reverse voltages are not.
+    #[test]
+    fn a_start_past_the_diode_law_is_found() {
+        let mut c = Circuit::new();
+        c.diode("a", "k", 2e-6, 0.027).expect("diode");
+        c.diode("0", "k", 1e-14, 0.026).expect("diode");
+        let (a, k) = (c.node("a"), c.node("k"));
+        let at = |va: f64, vk: f64| {
+            move |n: usize| match n {
+                _ if n == a => va,
+                _ if n == k => vk,
+                _ => 0.0,
+            }
+        };
+        assert!(past_diode_law(&c, at(9.27, 4.8)));
+        assert!(past_diode_law(&c, at(-2.0, -2.8)));
+        assert!(!past_diode_law(&c, at(4.8 + 2.69, 4.8)));
+        assert!(!past_diode_law(&c, at(0.0, 4.8)));
+        assert!(!past_diode_law(&c, at(4.7, 4.8)));
     }
 
     /// LoHuWiKa#224: the rounding of two joined nodes moves both by `e / g`, wherever they
