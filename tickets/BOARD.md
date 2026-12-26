@@ -17,11 +17,10 @@ counts.
 | 039 | [Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade](039-fuse-cascade-scenario/rd.md) | blocked | expert | - | dev | 037, 038 |
 | 040 | [PCB bending from screws and connector force (late, draft)](040-pcb-bending/rd.md) | draft | expert | - | dev | 032 |
 | 042 | [MCP tools: layout analysis for AI](042-mcp-layout-tools/rd.md) | ready | medium | - | dev | 021 (done), 032 (done) |
-| 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | blocked | hard | - | dev | 046 (done), 049 |
-| 049 | [PEEC: high-frequency current distribution on the board (R + jωL)](049-peec-hf-current/rd.md) | in-progress | expert | dennisclaude1 | dev | 036 (done) |
+| 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | in-progress | hard | dennisclaude1 | dev | 046 (done), 049 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
-| 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
+| 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | in-progress | expert | dennisclaude1 | dev | 049 (done; R and partial L, no C) |
 | 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
@@ -51,7 +50,6 @@ counts.
 | 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | blocked | easy | - | dev | [decision](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md) |
 | 333 | [`timer_l1` 1.3 times faster (rest of 192 R4)](333-timer-l1-speed/rd.md) | blocked | hard | - | dev | 192, [decision](../decisions/open/2026-12-26-192-timer-l1-speed.md) |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
-| 335 | [Project sidecar: devices on connector pins, `stimulus`, sweep and Monte Carlo, check without a run (rest of INT-09)](335-sidecar-devices-stimulus-sweep/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 336 | [Monte Carlo and worst case of library part parameters](336-tolerance-of-device-parameters/rd.md) | ready | hard | - | dev | none |
 
 ## Releases
@@ -251,7 +249,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 018: pattern detection. Start of 019 and the cache chain.
 - 030: shooting with given period (029 done). Own test circuits since 2026-12-17, no wait for 018. Feasibility test in its `rd.md`: buck x82 fewer steps.
 - 020 merged 2026-12-11: `lohuwika --version --json`, `check_compat`. eda#006, studio#007 can use it.
-- 335: new 2026-12-26, `Needs: none`. Rest of INT-09 (sidecar devices, connector pins, `stimulus`, sweep and Monte Carlo setup, validator codes, check without a run). Requested by studio#020, which waits for it.
+- 335 merged 2026-12-26: project file format 1.0 ([docs/api/project.md](../docs/api/project.md)), `lohuwika check-project`. studio#020 can go on. 336: tolerance of device parameters (split from 335 R7).
 - 021 merged 2026-12-26: `lohuwika-mcp` core ([docs/api/mcp.md](../docs/api/mcp.md)). 334: run against a real KiCad (not done in 021, no KiCad here). 022, 023, 024, 026, 042, 114 can start; tools go in with `Server::add_tool`.
 - 033, 035: layout tools on top of 032 (merged 2026-12-09).
 - 036 merged 2026-12-09: `lohuwika layout dc`. 037, 049 can start.
@@ -395,3 +393,4 @@ Entries stay after archiving.
 - TC-319-1: a test input has the unit of its probe; TC-319-3: number of codes 79
 - TC-316-1: the test of a coupled inductor expects the warning about its table
 - TC-216-1: number of codes 80; TC-216-2: charge fixtures next to their test
+- TC-049-1, TC-049-2: the layout tool list gets `hf`

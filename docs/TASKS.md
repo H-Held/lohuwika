@@ -156,12 +156,12 @@ need no task. V28c was replaced by V39.
 | INT-01 | Read-only KiCad project import (`lohuwika import kicad`, done by 242) | 4 | done | - | roadmap, ticket 242 |
 | INT-02 | Multi-board assembly | 4 | open | INT-01 | ticket 025, V37 |
 | INT-03 | Trace parasitics R and L from the PCB, switchable | 4 | open | INT-01 | V28a |
-| INT-04 | PEEC parasitics with mutual inductance and capacitance | 4 | open | INT-03, ENG-08 | V28b, ticket 024 |
+| INT-04 | PEEC parasitics with mutual inductance and capacitance (current distribution R + jωL per frequency, `layout hf`, done by 049; reduction 080, capacitance and export open) | 4 | in progress | INT-03, ENG-08 | V28b, ticket 024 |
 | INT-05 | Cable model from geometry | 4 | open | LIB-04 | V38 |
 | INT-06 | Mated connector model | 4 | open | INT-02, LIB-04, ENG-15 | V39 |
 | INT-07 | Automatic parasitic detection, crosstalk, windowed computation | 4 | open | INT-03, ENG-11 | V40 |
 | INT-08 | EMC near field from simulated currents | 4 | open | INT-03 | tickets 023, 024 |
-| INT-09 | Project sidecar file: off-board devices, probes, tests; `lohuwika test` (`[[tests]]` and `lohuwika test` done by 141) | 4 | in progress | LIB-01, INT-01 | KiCad fork plan |
+| INT-09 | Project sidecar file: off-board devices, probes, tests; `lohuwika test` (`[[tests]]` and `lohuwika test` done by 141; devices, pins, stimulus, sweep, tolerance, `check-project` done by 335) | 4 | done | LIB-01, INT-01 | KiCad fork plan |
 | INT-10 | `lohuwika-mcp` process: KiCad IPC API client, JSON-RPC API, MCP server | 4 | in progress (core: LoHuWiKa#021) | INT-01, RST-04 | KiCad fork plan |
 | INT-11 | Event channel in the fork and activity log (fallbacks: polling, file diff) | 4 | open | INT-10 | KiCad fork plan |
 | INT-13 | Watch mode: user watches the AI edit live (follow view, narration, step mode, undo) | 4 | open | INT-10, INT-11 | KiCad fork plan |
@@ -930,8 +930,11 @@ tool `same` and `speed`; LoHuWiKa#161).
   `lohuwika test` CLI with JSON output. See [KICAD_FORK.md](integration/KICAD_FORK.md)
   sections 4 and 8.
 - **Done by 141.** `[[tests]]` (tran, `v()`/`i()` probes) and `lohuwika test`
-  with text output and JSON test report 1.0: [api/test.md](api/test.md). Open:
-  devices, connector pins, device probes, `stimulus`, `limit_violations`.
+  with text output and JSON test report 1.0: [api/test.md](api/test.md).
+- **Done by 335.** Project file format 1.0: `[[devices]]` on nets and KiCad connector pins,
+  `stimulus`, `[[sweep]]`, `[tolerance]`, device probes, `limit_violations`,
+  `lohuwika check-project`: [api/project.md](api/project.md). Example: `examples/fan-board`.
+  Open: tolerance of device parameters (LoHuWiKa#336).
 - **Acceptance.** Example project with a battery, a fan and an LED strip on
   connectors runs; tests report measured values; KiCad files unchanged (hash
   check before and after).

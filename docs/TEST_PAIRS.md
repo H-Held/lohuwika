@@ -32,9 +32,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika layout loops` | `layout/loops::c13_way_along_the_copper_of_a_converter` | `layout/loops::c2_a_pad_without_tracks_is_found` |
 | `lohuwika layout decoupling` | `layout/decoupling::c1_c3_c13_a_close_capacitor_is_good` | `layout/decoupling::c7_a_capacitor_on_other_nets_is_a_finding` |
 | `lohuwika layout stray` | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::c10_inductor_without_construction` |
+| `lohuwika layout hf` | `layout/hf::c5_c12_high_frequency_returns_under_the_trace` `layout/hf::c1_bar_self_inductance_equals_ruehli` | `layout/hf::c10_negative_frequency_is_e0951` `layout/hf::c7_too_fine_grid_stops_before_the_matrix` |
 | `layout stray`, field of an air gap | `layout/stray::ctl307_c01_gap_field_of_the_coupled_inductor` `layout/stray::every_library_part_with_a_gap_has_its_data` | `layout/stray::ctl307_c02_gap_without_the_data_for_its_field` |
 | `lohuwika report` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
 | `lohuwika test` | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c9_invalid_tests` `cli/test_cmd::a_netlist_with_steps_is_an_error` |
+| `lohuwika check-project` | `cli/project_sidecar::c19_check_of_the_clean_example_writes_nothing` | `cli/project_sidecar::c20_three_kinds_of_problem_at_once` `cli/project_sidecar::c21_check_with_a_wrong_command_line_or_a_missing_file` |
+| `lohuwika run <project>` | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_unknown_part_and_twice_the_same_name` |
 | `lohuwika library-test` | `cli/library_parts::library_reference_tests` | `cli/library_parts::library_reference_tests_detects_wrong_value` |
 | `lohuwika mech modal` | `layout/mech::c1_simply_supported_rectangle_matches_navier` | `cli/mech_cli::unknown_mech_tool_and_option_are_usage_errors` |
 | `lohuwika route` | `cli/route_cli::route_writes_the_routed_board_and_exits_0` | `cli/route_cli::unrouted_net_exits_3` |
@@ -188,6 +191,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --ipc-check` | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::other_tools_refuse_the_check` |
 | `layout --strict` | `layout/dc_ipc::c3_c4_c5_narrow_track_is_a_finding_and_strict_exits_3` | `cli/layout_cli::ipc_check_options_and_exit_codes` |
 | `layout --delta-t` | `cli/layout_cli::ipc_check_options_and_exit_codes` | `layout/dc_ipc::c7_delta_t_out_of_range_is_e0960` |
+| `layout --freq` | `cli/layout_cli::hf_through_the_cli` `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::freq_belongs_to_hf_and_hf_needs_it` `cli/layout_cli::hf_through_the_cli` |
+| `[hf]` of the layout config | `layout/hf::hf_config_section` | `layout/hf::hf_config_section` |
 | `report --pdf` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c2_unwritable_output_gives_e1301_and_no_file` |
 | `report --checks` | `cli/pdf_report::c3_config_checks_choose_by_pattern` | `cli/pdf_report::c4_pattern_without_match_gives_e1300` |
 | `report --exclude` | `cli/pdf_report::c5_exclude_wins_with_a_notice` | `cli/pdf_report::exclude_of_every_check_gives_e1306` |
@@ -199,6 +204,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `test --output` | `cli/test_cmd::c16_output_csv` | `cli/test_cmd::c17_output_needs_one_test` |
 | `test --library` | `cli/part_limits::c13_c14_the_test_command_fails_on_a_violated_limit` | `cli/part_limits::the_test_command_takes_ratings_and_library` |
 | `test --ratings` | `cli/part_limits::the_test_command_takes_ratings_and_library` | `cli/part_limits::the_test_command_takes_ratings_and_library` |
+| `check-project --library` | `cli/project_sidecar::c24_the_example_checks_runs_and_passes_without_touching_kicad` | `cli/project_sidecar::c2_devices_need_a_library_and_the_keys` |
+| `check-project --json` | `cli/project_sidecar::c19_check_of_the_clean_example_writes_nothing` | `cli/project_sidecar::c20_check_reports_every_problem_with_its_place` |
 | `mech modal --modes` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c10_modes_zero_is_e1331_exit_2` |
 | `mech modal --config` | `layout/mech::c5_fixed_holes_give_a_higher_first_frequency_than_pinned` | `layout/mech::invalid_config_is_e1334` |
 | `mech modal --json` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c9_schema_check_finds_a_broken_document` |
@@ -216,6 +223,15 @@ Every public feature, command, option and diagnostic code with a positive and a 
 ## Netlist, engine, library
 
 |---|---|---|
+| project `[[devices]]` on nets | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` `cli/project_sidecar::c1_values_in_other_forms_and_features_are_the_hand_written_card` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| project `[[devices]]` on KiCad connector pins | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` `cli/project_sidecar::c25_open_battery_pin_in_the_example` |
+| project device `stimulus`, test `stimulus` | `cli/project_sidecar::c7_drive_in_the_project_file_is_the_stim_line` `cli/project_sidecar::c8_drive_set_twice_and_file_paths_relative_to_the_project` | `cli/project_sidecar::c8_wrong_drives_and_stimuli` |
+| test device probes (`fan.speed`, `i(fan.v12)`) | `cli/project_sidecar::c5_device_probe_passes_and_fails_in_its_unit` `cli/project_sidecar::c5_pin_currents_and_inner_nodes_of_devices` | `cli/project_sidecar::c6_unknown_device_signal_and_wrong_unit` `cli/project_sidecar::c6_probe_of_a_device_that_is_not_in_the_file` |
+| test `limit_violations` | `cli/project_sidecar::c9_limit_violations_within_the_count_pass` | `cli/project_sidecar::c10_too_many_violations_and_wrong_counts` |
+| project `[[sweep]]` | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` `cli/project_sidecar::c11_sweep_of_a_global_parameter_and_two_sweeps` | `cli/project_sidecar::c12_wrong_sweeps` `cli/project_sidecar::c12_wrong_sweep_forms_and_values` |
+| project `[tolerance]` | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` `cli/project_sidecar::c13_worst_case_in_the_file` | `cli/project_sidecar::c14_wrong_tolerance` `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
+| `lohuwika test` with `[[sweep]]`, `[tolerance]` | `cli/project_sidecar::c15_test_runs_once_at_nominal_with_one_notice` | `cli/project_sidecar::c16_no_notice_without_sweep_and_tolerance` |
+| project `format_version` | `cli/project_sidecar::c21_format_version` | `cli/project_sidecar::c21_format_version` |
 | SPICE lexer | `spice/spice_lexer::tokenize_positive` | `spice/spice_lexer::split_assignments_negative` |
 | expressions | `spice/spice_expr::semantics` | `spice/spice_expr_errors::parse_errors_match_reference` |
 | nested expressions | `spice/spice_expr_depth::thousand_nested_parentheses` | `spice/spice_expr_depth::nesting_beyond_the_limit_is_an_error` |
@@ -572,6 +588,9 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E0940 | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::c10_unknown_reference_net_is_e0940` |
 | E0941 | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | E0942 | `layout/field::png_dir_holds_one_image_per_layer` | `layout/field::png_dir_that_cannot_be_created_is_e0942` |
+| E0950 | `layout/hf::c9_c15_same_input_same_output_without_warnings` | `layout/hf::c7_too_fine_grid_stops_before_the_matrix` |
+| E0951 | `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::c10_negative_frequency_is_e0951` |
+| E0952 | `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::unreadable_frequency_lists_are_e0952` |
 | E0960 | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::c7_delta_t_out_of_range_is_e0960` |
 | E1000 | `cli/measure::differential_voltage_source_current_and_alias` | `cli/measure::c2_unknown_signal_is_e1000_before_the_run` |
 | E1001 | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::c10_failed_check_exits_3_with_e1001_last` |
@@ -727,3 +746,41 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1497 | `cli/import_kicad::c4_project_file_before_sim_fields_before_value` | `cli/import_kicad::sim_fields_that_cannot_be_used` |
 | E1498 | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c13_file_that_does_not_exist` |
 | W1490 | `cli/import_kicad::c9_board_that_matches` | `cli/import_kicad::c8_pad_on_another_net_in_the_board` |
+| E1500 | `cli/project_sidecar::c19_check_of_the_clean_example_writes_nothing` | `cli/project_sidecar::c23_unknown_keys_and_the_old_table_name` |
+| E1501 | `cli/project_sidecar::c1_values_in_other_forms_and_features_are_the_hand_written_card` | `cli/project_sidecar::c8_wrong_drives_and_stimuli` `cli/project_sidecar::c21_format_version` |
+| E1502 | `cli/project_sidecar::c21_format_version` | `cli/project_sidecar::c21_format_version` |
+| E1503 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_devices_need_a_library_and_the_keys` |
+| E1504 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| E1505 | `cli/project_sidecar::c24_the_example_checks_runs_and_passes_without_touching_kicad` | `cli/project_sidecar::c2_unknown_part_and_twice_the_same_name` |
+| E1506 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| E1507 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| E1508 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| E1509 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_connector_pins_need_a_good_kicad_export` |
+| E1510 | `cli/project_sidecar::c4_connector_pins_need_a_good_kicad_export` | `cli/project_sidecar::c4_connector_pins_need_a_good_kicad_export` |
+| E1511 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` |
+| E1512 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` |
+| E1513 | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` | `cli/project_sidecar::c4_connector_pins_need_a_good_kicad_export` |
+| E1514 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` `cli/project_sidecar::c25_open_battery_pin_in_the_example` |
+| E1515 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` |
+| E1516 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_devices_need_a_library_and_the_keys` |
+| E1517 | `cli/project_sidecar::c1_values_in_other_forms_and_features_are_the_hand_written_card` | `cli/project_sidecar::c14_text_that_is_no_word_of_a_netlist_line` |
+| E1520 | `cli/project_sidecar::c7_drive_in_the_project_file_is_the_stim_line` | `cli/project_sidecar::c8_wrong_drives_and_stimuli` |
+| E1521 | `cli/project_sidecar::c7_drive_in_the_project_file_is_the_stim_line` | `cli/project_sidecar::c8_wrong_drives_and_stimuli` `cli/project_sidecar::c20_three_kinds_of_problem_at_once` |
+| E1525 | `cli/project_sidecar::c5_device_probe_passes_and_fails_in_its_unit` | `cli/project_sidecar::c6_unknown_device_signal_and_wrong_unit` |
+| E1530 | `cli/project_sidecar::c11_sweep_of_a_global_parameter_and_two_sweeps` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1531 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_wrong_sweep_forms_and_values` |
+| E1532 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1533 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1534 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1535 | `cli/project_sidecar::c15_test_runs_once_at_nominal_with_one_notice` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1536 | `cli/project_sidecar::c11_sweep_of_a_global_parameter_and_two_sweeps` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1537 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_sweep_on_a_parameter_of_a_step_line_of_the_netlist` |
+| E1540 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1541 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1542 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1543 | `cli/project_sidecar::c13_worst_case_in_the_file` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1544 | `cli/project_sidecar::c13_worst_case_in_the_file` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1545 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1546 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1547 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
+| E1548 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |

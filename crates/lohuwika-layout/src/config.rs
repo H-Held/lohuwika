@@ -49,6 +49,8 @@ pub struct Config {
     pub groups: Vec<Group>,
     /// `[dc]`, `[[dc_source]]`, `[[dc_sink]]`, `[[dc_element]]` (LoHuWiKa#036).
     pub dc: DcConfig,
+    /// `[hf]` (LoHuWiKa#049).
+    pub hf: crate::peec::HfConfig,
     /// `[field]` (LoHuWiKa#046).
     pub field: FieldConfig,
     /// `[crossings]`, `[[crossings.class]]` (LoHuWiKa#035).
@@ -432,6 +434,7 @@ impl Config {
             entries: Vec::new(),
             groups: Vec::new(),
             dc: DcConfig::default(),
+            hf: crate::peec::HfConfig::default(),
             field: FieldConfig::default(),
             crossings: CrossingsConfig::default(),
             kelvin: Vec::new(),
@@ -861,6 +864,20 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
                         .as_f64()
                         .filter(|v| v.is_finite() && *v > min)
                         .ok_or_else(|| invalid(&path, line, what))?;
+                }
+            }
+            "hf" => {
+                let t = table(&path, &top.value, "hf")?;
+                for e in &t.entries {
+                    let line = e.key_span.start.line;
+                    if e.key != "peec_grid_mm" {
+                        return Err(unknown_key(&path, &e.key, line));
+                    }
+                    cfg.hf.peec_grid_mm = e
+                        .value
+                        .as_f64()
+                        .filter(|v| v.is_finite() && *v > 0.0)
+                        .ok_or_else(|| invalid(&path, line, "peec_grid_mm must be a number > 0"))?;
                 }
             }
             "field" => {
