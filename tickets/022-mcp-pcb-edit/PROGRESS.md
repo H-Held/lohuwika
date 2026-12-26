@@ -37,8 +37,9 @@ C1 to C17, docs/api/mcp.md.
 
 ## Test changes
 
-None yet. Planned: `c1_initialize_and_tools_list` lists exactly the 3 tools of 021; new
-tools of R1 change that list (TC-022-1).
+- TC-022-1: `c1_initialize_and_tools_list` (`tests/mcp_stdio.rs`) expects the six edit
+  tools after the three read tools, each description with its level. Evidence: R1. See
+  docs/TEST_CHANGES.md.
 
 ## Open problems
 
