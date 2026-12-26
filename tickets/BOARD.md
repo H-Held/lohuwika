@@ -5,7 +5,7 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 022 | [MCP tools: edit the PCB](022-mcp-pcb-edit/rd.md) | ready | hard | - | dev | 021 (done) |
+| 022 | [MCP tools: edit the PCB](022-mcp-pcb-edit/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done) |
 | 023 | [MCP tools: images of schematic sheets and PCB areas](023-mcp-render/rd.md) | ready | hard | - | dev | 021 (done) |
 | 024 | [MCP tools: run KiCad DRC and ERC](024-mcp-checks/rd.md) | in-progress | medium | dennisclaude1 | dev | 021 (done) |
 | 025 | [MCP tools: run LoHuWiKa simulation and simulation tests](025-mcp-simulation/rd.md) | blocked | hard | - | dev | 021 (done), 242 |
