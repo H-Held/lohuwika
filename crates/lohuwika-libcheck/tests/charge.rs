@@ -35,7 +35,17 @@ fn check_linear(name: &str, edit: impl Fn(&str) -> String) -> (Option<i32>, Stri
     let kept = std::fs::read_to_string(&file).expect("read") == text;
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
-    (out.status.code(), stdout + &stderr, kept)
+    (out.status.code(), lf(&(stdout + &stderr)), kept)
+}
+
+/// Console text with `\n` line ends.
+///
+/// TC-339-1: on Windows the tool ends every console line with `\r\n` (`console_bytes` in
+/// `src/cli.rs`, checked by `cli.rs`), so these tests compared `\n` texts with `\r\n` output.
+/// On Linux and macOS the output has no `\r`, so nothing changes there. A wrong code, place or
+/// text still fails.
+fn lf(text: &str) -> String {
+    text.replace("\r\n", "\n")
 }
 
 const Q_LINE: &str = "q = \"c * V(p, n)\"\n";
@@ -86,7 +96,7 @@ fn q_on_another_element_is_e0004() {
 #[test]
 fn explain_e0501() {
     let out = common::run(&["explain", "E0501"]);
-    let text = String::from_utf8_lossy(&out.stdout);
+    let text = lf(&String::from_utf8_lossy(&out.stdout));
     assert_eq!(out.status.code(), Some(0), "{}", describe(&out));
     assert!(
         text.starts_with("# E0501: charge element without q\n"),
