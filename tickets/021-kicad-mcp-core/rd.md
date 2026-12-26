@@ -1,10 +1,10 @@
 # 021 - lohuwika-mcp core: MCP server, KiCad connection, security, version check
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (new process, MCP and IPC protocols, security, several repositories)
 - Task: INT-10, INT-15
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/021-kicad-mcp-core
 - Merge into: dev
