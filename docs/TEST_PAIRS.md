@@ -240,6 +240,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
 | `.ic` | `cli/ic::rc_charges_from_zero_and_discharges_from_its_initial_voltage` | `spice/spice_import::ic_on_unknown_node_is_rejected` |
 | `.options` | `spice/spice_import::options_set_tolerances_and_method` | `spice/spice_import::unknown_option_is_rejected` |
+| `.options linexact` | `spice/spice_import::linexact_option_switches_exact_linear_steps` `core/linexact::rc_pulse_follows_closed_solution` `core/golden::golden_cases_with_linexact` | `spice/spice_import::wrong_linexact_value_is_rejected` `core/linexact::floating_capacitor_loop_is_not_eligible` `core/linexact::diode_is_not_eligible` |
 | `.probe` | `cli/pin_current::same_as_zero_volt_source` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | `.save` | `cli/compact_results::save_keeps_time_and_the_chosen_columns` | `cli/compact_results::save_syntax_errors` |
 | `.step` | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` `cli/test_cmd::a_netlist_with_steps_is_an_error` |
