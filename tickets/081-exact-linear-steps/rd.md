@@ -1,10 +1,10 @@
 # 081 - Exact time steps for linear subcircuits (matrix exponential), measure first
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (partitioning, matrix exponential accuracy, coupling to nonlinear part)
 - Task: ENG-20 (speed idea that needs a measurement first)
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/081-exact-linear-steps
 - Merge into: dev
