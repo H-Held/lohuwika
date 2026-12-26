@@ -8,8 +8,8 @@ counts.
 | 022 | [MCP tools: edit the PCB](022-mcp-pcb-edit/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done) |
 | 023 | [MCP tools: images of schematic sheets and PCB areas](023-mcp-render/rd.md) | ready | hard | - | dev | 021 (done) |
 | 024 | [MCP tools: run KiCad DRC and ERC](024-mcp-checks/rd.md) | in-progress | medium | dennisclaude1 | dev | 021 (done) |
-| 025 | [MCP tools: run LoHuWiKa simulation and simulation tests](025-mcp-simulation/rd.md) | blocked | hard | - | dev | 021 (done), 242 |
-| 026 | [Live event stream for humans and AI, activity log (polling)](026-event-listener-log/rd.md) | ready | hard | - | dev | 021 (done) |
+| 025 | [MCP tools: run LoHuWiKa simulation and simulation tests](025-mcp-simulation/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done), 242 (done) |
+| 026 | [Live event stream for humans and AI, activity log (polling)](026-event-listener-log/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done) |
 | 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022, 026, 241 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021 (done), eda#002 |
 | 037 | [PCB thermal: heat spread and electro-thermal coupling over time](037-pcb-thermal/rd.md) | in-progress | expert | dennisclaude1 | dev | 036 (done) |
@@ -37,7 +37,6 @@ counts.
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 240 | [Autorouter post steps: stitching, zone vias, shield, via pullback](240-autorouter-post-steps/rd.md) | ready | hard | - | dev | none (107 done: `lohuwika route` core on `dev`) |
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
-| 242 | [Read-only KiCad project import: schematic to netlist](242-kicad-project-import/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
 | 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
 | 323 | [Bug: `--reuse` is ignored without `.tran`; `fit --write-params` is refused only after the fit](323-reuse-and-write-params-checks/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
@@ -67,6 +66,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 025: ready since 2026-12-26, 021 and 242 done.
 - 223, 224: ready since 2026-12-21, repro files in `repro/` of each ticket.
 - 216 to 222: gaps from the Lichtmodul v1.3 part library (Henry, 2026-12-21). Covered by open tickets, no new ticket: L1, L2, L21, L22 by 177 (`[[limits]]`, pin limits, differential and common-mode, lower LED bound); L4, L5, L13 by 011 (curves, loads, noise); L18 by 064 (`.dc`). L14, L20, B1, B2 are project-library items.
 - **Priority (Henry, 2026-12-21): 210 to 215 right after cleanup 209, before all other tickets. Order: 213 (merge early) → 210 → 211, 212, 214, 215.** Test rebuild (audit audit `2026-12-21`): 210 mutation yardstick first; 211, 212 maths/physics oracles; 213 protects `tests/oracle/`, `engine-golden/` (merge early, 211, 212, 214 write there); 214 cross-check of TC-137-1; 215 nightly C++ differential, KiCad DRC, skip check. Old tests replaced only after 210 shows new ones catch ≥ as many mutants.
@@ -290,11 +290,10 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 012: needs 229. 013: needs 012.
 - 014, 234 to 237: need 011 and 012. 015, 016, 233: need 229 and 012. 231, 232: need 014. 017: needs 014, 016 and 235.
 - 019: needs 018.
-- 025: needs 242 (021 done).
 - 245: found by 211 (2026-12-22). Two KCL tests miss the limit by rounding, waits for Henry's decision.
 - 332: emu `dev` red since 2026-12-25 (esp32-demo with real firmware). The firmware starts 10 ms later after emu#053 and emu#052; waits for Henry's decision.
 - 333: rest of 192 R4 (`timer_l1` 1.3 times); waits for 192 and Henry's decision on the number.
-- 242 to 244: found by the ticket review (Henry, 2026-12-22). 242: KiCad import (INT-01). 243: DAC and touch for emu#074. 244 done: two-line E1028 on German Windows.
+- 242 to 244: found by the ticket review (Henry, 2026-12-22). 242 done 2026-12-26: KiCad import (INT-01). 243: DAC and touch for emu#074. 244 done: two-line E1028 on German Windows.
 - 027: needs 022, 026 and 241. 028: needs eda#002 (021 done).
 - 034: needs 033. 038: needs 229 and 037.
   039: needs 037 and 038.
@@ -338,8 +337,8 @@ Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
 Entries stay after archiving.
 
-- 080: TC-080-1, TC-080-2, tool list of the layout tests gets `peec`
-
+- 080: TC-080-1, TC-080-2, tool list of the layout tests gets `peec`, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
+- 242: TC-242-1, unknown import format example `eagle` instead of `kicad`, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 331: TC-331-1 to TC-331-6, tests that asserted K and F as not supported, differential list (on `ticket/331-netlist-k-and-f-elements`, not merged yet)
 - 001: TC-001-1, CLI golden test, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 006: TC-006-1, golden cases pin `LinearBackend::Dense` (archived)

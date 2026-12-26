@@ -65,6 +65,7 @@ names it in `project_format`. Another version is E1502.
 | `[report]` | [report.md](report.md) | `report` |
 | `[simulation]` | [cache.md](cache.md), `threads`, `max_ram`; read from `<netlist stem>.lohuwika.toml` | `run` |
 | `[[comm_tolerance]]` | [comm-tolerance.md](comm-tolerance.md) | `run`, `test`, `comm check` |
+| `[kicad.parts]` | models of KiCad symbols, [import-kicad.md](import-kicad.md#project-file) | `import kicad` |
 
 `[[instances]]` (the old name of [SPEC section 17](../../library/SPEC.md#17-using-a-part-in-a-circuit))
 is E1500 with the hint `devices are [[devices]] tables`.
