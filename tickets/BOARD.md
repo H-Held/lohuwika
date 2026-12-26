@@ -50,6 +50,7 @@ counts.
 | 340 | [`kicad_cli` test `timeout_kills_the_whole_group` fails with ETXTBSY](340-kicad-cli-test-text-busy/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 341 | [`lohuwika-cli` `tests/examples.rs` releases a port and binds it again](341-examples-test-port-reuse/rd.md) | ready | easy | - | dev | none |
 | 342 | [Windows CI: `lohuwika-mcp --test mcp_http` fails, state folder has 3 access entries](342-windows-mcp-state-folder-acl/rd.md) | ready | medium | - | dev | none |
+| 343 | [Windows CI: `lohuwika-mcp` unit test `footprint::tests::library_tables` fails (path separators)](343-windows-mcp-footprint-path/rd.md) | ready | easy | - | dev | none |
 
 ## Releases
 
