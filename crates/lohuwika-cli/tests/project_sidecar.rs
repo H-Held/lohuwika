@@ -932,6 +932,9 @@ fn c13_worst_case_in_the_file() {
     let _ = fs::remove_file(p.s.path("b.csv"));
 }
 
+// TC-336-1 (docs/TEST_CHANGES.md): `strip.length` has tolerance runs since LoHuWiKa#336 R2, so
+// the first file no longer gives E1545 for it; the other four lines are unchanged. E1545 of a
+// `.param`: `t336_c4_device_parameters_without_tolerance`.
 #[test]
 fn c14_wrong_tolerance() {
     assert_eq!(
@@ -945,7 +948,6 @@ fn c14_wrong_tolerance() {
             "p.lohuwika.toml:9: error E1543: tolerance.wc: wc = true cannot be used with n or seed",
             "p.lohuwika.toml:10: error E1540: tolerance.items[0].percent: percent -1 must be 0 or more and below 100",
             "p.lohuwika.toml:10: error E1541: tolerance.items[1].dist: dist 'flat' is unknown; uniform or gauss",
-            "p.lohuwika.toml:10: error E1545: tolerance.items[2].param: tolerance of parameter 'strip.length' is not supported: --mc and --wc vary the R, C and L of the netlist",
         ]
     );
     assert_eq!(
@@ -992,6 +994,84 @@ fn c14_text_that_is_no_word_of_a_netlist_line() {
     one_problem(
         &format!("{STRIP}stimulus = {{ dim = \"constant\\n1\" }}\n"),
         "p.lohuwika.toml:7: error E1517: devices[0].stimulus.dim: stimulus must be one line without control characters",
+    );
+}
+
+// LoHuWiKa#336 C3 (R2): `param = "strip.length"` is the line `.tol Xstrip.length 10`, Monte Carlo
+// and worst case equal the netlist written by hand byte for byte.
+#[test]
+fn t336_c3_device_parameter_tolerance_is_a_tol_line() {
+    let strip =
+        format!("{STRIP_NETLIST}Xstrip v12 0 generic_led_strip\n.meas tran iv find i(V1) at=5m\n");
+    let netlist = format!("{STRIP_NETLIST}.meas tran iv find i(V1) at=5m\n.end\n");
+    let p = Project::new(&[
+        ("a.cir", &netlist),
+        ("b.cir", &format!("{strip}.tol Xstrip.length 10\n.end\n")),
+        (
+            "p.lohuwika.toml",
+            &format!(
+                "netlist = \"a.cir\"\n{STRIP}[tolerance]\nn = 20\nseed = 1\n\
+                 items = [{{ param = \"strip.length\", percent = 10 }}]\n"
+            ),
+        ),
+        (
+            "w.lohuwika.toml",
+            &format!(
+                "netlist = \"a.cir\"\n{STRIP}[tolerance]\nwc = true\n\
+                 items = [{{ param = \"strip.length\", percent = 10 }}]\n"
+            ),
+        ),
+    ]);
+    let a = p.run("p.lohuwika.toml", &["-o", &p.path("a.csv")]);
+    let b = p.run(
+        "b.cir",
+        &["--mc", "20", "--seed", "1", "-o", &p.path("b.csv")],
+    );
+    assert_eq!((a.code, b.code), (0, 0), "{}{}", a.err, b.err);
+    let read = |n: &str| fs::read_to_string(p.s.path(n)).expect(n);
+    assert!(read("a.csv") == read("b.csv"));
+    assert!(read("a.csv").starts_with("run,r1,xstrip.length,time,"));
+    assert_eq!(a.err, b.err);
+    let c = p.run("w.lohuwika.toml", &["-o", &p.path("c.csv")]);
+    let d = p.run("b.cir", &["--wc", "-o", &p.path("d.csv")]);
+    assert_eq!((c.code, d.code), (0, 0), "{}{}", c.err, d.err);
+    assert!(read("c.csv") == read("d.csv"));
+    let check = p.check(&[]);
+    assert_eq!((check.code, check.out.as_str()), (0, "check-project: ok\n"));
+    for n in ["a.csv", "b.csv", "c.csv", "d.csv"] {
+        let _ = fs::remove_file(p.s.path(n));
+    }
+}
+
+/// LoHuWiKa#336: a push button on `v12`.
+const BUTTON: &str = "[[devices]]\nname = \"btn\"\npart = \"generic_button_push\"\n\
+                      nodes = { a = \"net:v12\", b = \"net:0\" }\n";
+
+// LoHuWiKa#336 C4 (R4): a boolean, an integer and a fixed parameter give the code of the `.tol`
+// line with the key; a `.param` of the netlist is still E1545; `run` stops before the run.
+#[test]
+fn t336_c4_device_parameters_without_tolerance() {
+    let id = "generic_button_push";
+    one_problem(
+        &format!("{BUTTON}[tolerance]\nn = 5\nitems = [{{ param = \"btn.normally_closed\", percent = 1 }}]\n"),
+        &format!("p.lohuwika.toml:9: error E1066: tolerance.items[0].param: .tol xbtn.normally_closed: parameter 'normally_closed' of part '{id}' is boolean; only real parameters have a tolerance"),
+    );
+    assert_eq!(
+        problems(&format!(
+            "{BUTTON}[[devices]]\nname = \"fan\"\npart = \"generic_fan_4pin\"\n\
+             nodes = {{ v12 = \"net:v12\", gnd = \"net:0\", tach = \"net:tach\", pwm = \"net:pwm\" }}\n\
+             [tolerance]\nn = 5\nitems = [{{ param = \"btn.bounce_count\", percent = 1 }}, \
+             {{ param = \"fan.v_nominal\", percent = 1 }}]\n"
+        )),
+        [
+            format!("p.lohuwika.toml:13: error E1066: tolerance.items[0].param: .tol xbtn.bounce_count: parameter 'bounce_count' of part '{id}' is integer; only real parameters have a tolerance"),
+            "p.lohuwika.toml:13: error E1067: tolerance.items[1].param: .tol xfan.v_nominal: parameter 'v_nominal' of part 'generic_fan_4pin' is not adjustable".to_owned(),
+        ]
+    );
+    // A `.param` of the netlist has no tolerance runs.
+    one_problem(
+        "[tolerance]\nn = 5\nitems = [{ param = \"vref\", percent = 1 }]\n",
+        "p.lohuwika.toml:5: error E1545: tolerance.items[0].param: tolerance of parameter 'vref' is not supported: --mc and --wc vary the R, C and L of the netlist and the parameters of devices",
     );
 }
 

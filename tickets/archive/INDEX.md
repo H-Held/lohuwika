@@ -294,3 +294,5 @@
 | 242 | Read-only KiCad project import: schematic to netlist | done | 2026-12-26 | dev | [SUMMARY](242-kicad-project-import/SUMMARY.md) |
 | 024 | MCP tools: run KiCad DRC and ERC | done | 2026-12-26 | dev | [SUMMARY](024-mcp-checks/SUMMARY.md) |
 | 042 | MCP tools: layout analysis for AI (loops, decoupling, crossings, copper DC) | done | 2026-12-26 | dev | [SUMMARY](042-mcp-layout-tools/SUMMARY.md) |
+| 336 | Monte Carlo and worst case of library part parameters | done | 2026-12-26 | dev | [SUMMARY](336-tolerance-of-device-parameters/SUMMARY.md) |
+| 240 | Autorouter post steps: stitching, zone vias, shield, via pullback | done | 2026-12-26 | dev | [SUMMARY](240-autorouter-post-steps/SUMMARY.md) |
