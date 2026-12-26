@@ -80,48 +80,49 @@ mod speed_medium {
         assert!(e.contains("errors"), "{e}");
         drop(d);
     }
+}
 
-    #[test]
-    #[ignore = "needs kicad-cli (KiCad 10)"]
-    fn post_c6_stitch_passes_kicad_drc() {
-        let steps = PostSteps {
-            stitch: Some("GND".to_owned()),
-            ..PostSteps::default()
-        };
-        let (_d, out) = post("post", steps, "post-c6");
-        assert_eq!(kicad_drc(&out, true), Ok(()));
-    }
+// LoHuWiKa#240, fast class: 1.15 to 1.66 s each (release, 3 runs, KiCad 10.0.9).
+#[test]
+#[ignore = "needs kicad-cli (KiCad 10)"]
+fn post_c6_stitch_passes_kicad_drc() {
+    let steps = PostSteps {
+        stitch: Some("GND".to_owned()),
+        ..PostSteps::default()
+    };
+    let (_d, out) = post("post", steps, "post-c6");
+    assert_eq!(kicad_drc(&out, true), Ok(()));
+}
 
-    #[test]
-    #[ignore = "needs kicad-cli (KiCad 10)"]
-    fn post_c8_via_pullback_passes_kicad_drc() {
-        let steps = PostSteps {
-            via_pullback: true,
-            ..PostSteps::default()
-        };
-        let (_d, out) = post("pullback", steps, "post-c8");
-        assert_eq!(kicad_drc(&out, false), Ok(()));
-    }
+#[test]
+#[ignore = "needs kicad-cli (KiCad 10)"]
+fn post_c8_via_pullback_passes_kicad_drc() {
+    let steps = PostSteps {
+        via_pullback: true,
+        ..PostSteps::default()
+    };
+    let (_d, out) = post("pullback", steps, "post-c8");
+    assert_eq!(kicad_drc(&out, false), Ok(()));
+}
 
-    #[test]
-    #[ignore = "needs kicad-cli (KiCad 10)"]
-    fn post_c11_zone_vias_pass_kicad_drc() {
-        let steps = PostSteps {
-            zone_vias: true,
-            ..PostSteps::default()
-        };
-        let (_d, out) = post("post", steps, "post-c11");
-        assert_eq!(kicad_drc(&out, true), Ok(()));
-    }
+#[test]
+#[ignore = "needs kicad-cli (KiCad 10)"]
+fn post_c11_zone_vias_pass_kicad_drc() {
+    let steps = PostSteps {
+        zone_vias: true,
+        ..PostSteps::default()
+    };
+    let (_d, out) = post("post", steps, "post-c11");
+    assert_eq!(kicad_drc(&out, true), Ok(()));
+}
 
-    #[test]
-    #[ignore = "needs kicad-cli (KiCad 10)"]
-    fn post_c13_shield_passes_kicad_drc() {
-        let steps = PostSteps {
-            shield: Some(("SIG1".to_owned(), "SIG2".to_owned())),
-            ..PostSteps::default()
-        };
-        let (_d, out) = post("post", steps, "post-c13");
-        assert_eq!(kicad_drc(&out, true), Ok(()));
-    }
+#[test]
+#[ignore = "needs kicad-cli (KiCad 10)"]
+fn post_c13_shield_passes_kicad_drc() {
+    let steps = PostSteps {
+        shield: Some(("SIG1".to_owned(), "SIG2".to_owned())),
+        ..PostSteps::default()
+    };
+    let (_d, out) = post("post", steps, "post-c13");
+    assert_eq!(kicad_drc(&out, true), Ok(()));
 }
