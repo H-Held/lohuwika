@@ -1,6 +1,6 @@
 # 080 - Model order reduction (PRIMA) for PEEC board networks
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (Krylov subspace, passivity, large sparse systems)
 - Task: none
 - Requested by: Henry

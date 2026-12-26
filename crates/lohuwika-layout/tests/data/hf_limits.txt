@@ -1,0 +1,13 @@
+# Acceptance limits of the tool hf (LoHuWiKa#049 rd.md R4, R5). Read by tests/hf.rs.
+# Values from the ticket, not from the output of the tool.
+
+# R4: self inductance of a bar and mutual inductance of two bars, relative to the formulas.
+inductance_relative = 0.02
+# R4: limit f -> 0 and 1 kHz equal the DC result of 036, relative.
+dc_relative = 0.01
+# R4: share of the return current under the trace at 10 MHz, at least.
+under_share = 0.90
+# R4: "under the trace": copper within this distance of the centre line of the signal track, mm.
+under_mm = 2.0
+# R5: condition number above which the warning comes.
+condition = 1e12
