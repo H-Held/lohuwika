@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika route` post steps on an existing board, without routing: `--via-pullback` (vias off pads, joined by short
+  tracks), `--zone-vias` (one via per SMD pad of a net with a zone, rework clearance 0.6 mm), `--shield
+  <victim>,<aggressor>` (GND vias between two tracks that run side by side), `--stitch <net>` (vias of a zone net on a
+  2.5 mm lattice). Config `[route.post]` (`stitch_pitch_mm`, `zone_via_clearance_mm`, `shield_pitch_mm`,
+  `shield_net`). New error E1365 `net '<n>' has no zone`; `route: nothing to do`. New module `lohuwika_route::post`,
+  `Options::post` ([docs/api/route.md](docs/api/route.md#post-steps), LoHuWiKa#240). (Y)
 - Monte Carlo and worst case of library part parameters: `.tol X<inst>.<param> <percent> [dist=uniform|gauss]`
   varies a `real`, adjustable parameter of a part instance in `--mc` and `--wc` (needs `--library`), inside its
   `min`/`max`; one CSV column `x<inst>.<param>` after the R, C and L. The project file item
@@ -503,6 +509,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Test `lohuwika-mcp` `mcp_http::c2_other_addresses_are_refused_before_any_socket` failed at random with
   `AddrInUse`: it bound a free port twice. It holds the first listener now (LoHuWiKa#338, TC-338-1). The server
   binds once and has no such race. (Z)
+- Tests of `lohuwika check-project` (`project_sidecar.rs`) pass on Windows: the test helper now removes the scratch
+  folder also in its JSON escaped form and with `/` (TC-337-1). The program output is unchanged; `docs/api/project.md`
+  states how messages name the project file and stimulus files (LoHuWiKa#337). (Z)
 - `lohuwika run`: a diode with `rs` and `cjo` behind a capacitor with `uic` gave 2e10 V with exit code 0, without `R14`
   of the netlist `MNA singular or ill-conditioned matrix`. An extrapolated Newton start past the exponential law of a
   diode (exponent above 100) is dropped: the step starts again from the last point with backward Euler, as after an

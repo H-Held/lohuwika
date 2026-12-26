@@ -60,9 +60,8 @@ impl Project {
         let mut all = vec![command, f.as_str()];
         all.extend(args);
         let mut r = cli(&all);
-        let dir = self.path("");
-        r.out = r.out.replace(&dir, "");
-        r.err = r.err.replace(&dir, "");
+        r.out = without_folder(&r.out, &self.path(""));
+        r.err = without_folder(&r.err, &self.path(""));
         r
     }
 
@@ -87,6 +86,21 @@ impl Project {
         v.sort();
         v
     }
+}
+
+/// `text` without the folder `dir` (ends with the separator) in the forms the CLI prints it.
+///
+/// TC-337-1: the folder was removed only as given. On Windows it also appears JSON escaped
+/// (`--json`, `\` written as `\\`) and with `/` in files joined to the project folder (stimulus
+/// files go through `lohuwika_libformat::util::display_path`). On Linux and macOS all three forms
+/// are the same text, so nothing changes there. Only the folder prefix goes: a wrong file name,
+/// line, code or text still fails.
+fn without_folder(text: &str, dir: &str) -> String {
+    let escaped = serde_json::to_string(dir).expect("json");
+    let escaped = &escaped[1..escaped.len() - 1];
+    text.replace(escaped, "")
+        .replace(dir, "")
+        .replace(&dir.replace('\\', "/"), "")
 }
 
 /// `check-project` of `toml` on the example board: its output lines without the summary.
@@ -1572,4 +1586,60 @@ fn c25_open_battery_pin_in_the_example() {
         ["p.lohuwika.toml:7: error E1514: devices[0].nodes: pin 'n' of part 'generic_battery_li_lfp' is not connected; nodes needs every pin (p, n)"]
     );
     assert_eq!(kicad_hashes(), before);
+}
+
+/// LoHuWiKa#337: a project folder with a space, outside the current folder. Messages name the
+/// project file as given on the command line and a stimulus file joined to its folder with `/`,
+/// on every system ([docs/api/project.md](../../../docs/api/project.md#lohuwika-check-project)).
+#[test]
+fn paths_with_a_space_in_the_messages() {
+    let read = |n: &str| fs::read_to_string(Path::new(EXAMPLE).join(n)).expect(n);
+    let mut s = Scratch::new();
+    fs::create_dir_all(s.path("a b")).expect("folder");
+    s.write("a b/board.cir", &read("board.cir"));
+    s.write("a b/fan-board.net", &read("fan-board.net"));
+    let head = "netlist = \"board.cir\"\nkicad_netlist = \"fan-board.net\"\n";
+    let project = s.path("a b").join("p.lohuwika.toml");
+    let shown = project.to_string_lossy().into_owned();
+    let check = |stim: &str, json: bool| {
+        fs::write(
+            &project,
+            format!("{head}{STRIP}stimulus = {{ dim = \"{stim}\" }}\n"),
+        )
+        .expect("write");
+        let mut args = vec!["check-project", shown.as_str(), "--library", LIBRARY];
+        if json {
+            args.push("--json");
+        }
+        cli(&args)
+    };
+    // Positive: the clean project.
+    let r = check("constant 1", false);
+    assert_eq!(
+        (r.code, r.out.as_str(), r.err.as_str()),
+        (0, "check-project: ok\n", "")
+    );
+    // Negative: a missing stimulus file.
+    let folder = s.path("a b").to_string_lossy().replace('\\', "/");
+    let message = format!("measurement '{folder}/nosuch.csv' not found or unreadable");
+    let r = check("pwl file=nosuch.csv", false);
+    assert_eq!(
+        (r.code, r.out.as_str()),
+        (
+            1,
+            format!(
+                "{shown}:7: error E0264: devices[0].stimulus.dim: {message}\ncheck-project: 1 error\n"
+            )
+            .as_str()
+        )
+    );
+    let r = check("pwl file=nosuch.csv", true);
+    assert_eq!(r.code, 1, "{}", r.out);
+    let v = json(&r.out);
+    assert_eq!(v["project"], shown.as_str());
+    assert_eq!(v["errors"][0]["code"], "E0264");
+    assert_eq!(v["errors"][0]["file"], shown.as_str());
+    assert_eq!(v["errors"][0]["line"], 7);
+    assert_eq!(v["errors"][0]["message"], message.as_str());
+    let _ = fs::remove_dir_all(s.path("a b"));
 }
