@@ -110,7 +110,9 @@ impl Importer<'_> {
                 // LoHuWiKa#062: `lohuwika run` runs the steps of the netlist file; one run
                 // sees its values. In an include file the run would not see the step.
                 ".step" => {
-                    if net.files.first().is_some_and(|top| *top != d.loc.file) {
+                    if net.files.first().is_some_and(|top| *top != d.loc.file)
+                        && !crate::netlist::is_project_file(&d.loc.file)
+                    {
                         return fail(&d.loc, ".step: only in the netlist file, not in an include");
                     }
                 }
