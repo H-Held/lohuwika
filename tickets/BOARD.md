@@ -49,6 +49,7 @@ counts.
 | 333 | [`timer_l1` 1.3 times faster (rest of 192 R4)](333-timer-l1-speed/rd.md) | blocked | hard | - | dev | 192, [decision](../decisions/open/2026-12-26-192-timer-l1-speed.md) |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
 | 336 | [Monte Carlo and worst case of library part parameters](336-tolerance-of-device-parameters/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
+| 337 | [Windows CI red: `project_sidecar` tests get absolute paths in `check-project` output](337-windows-project-check-paths/rd.md) | ready | easy | - | dev | none |
 
 ## Releases
 
