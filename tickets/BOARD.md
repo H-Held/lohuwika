@@ -51,7 +51,6 @@ counts.
 | 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | blocked | easy | - | dev | [decision](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md) |
 | 333 | [`timer_l1` 1.3 times faster (rest of 192 R4)](333-timer-l1-speed/rd.md) | blocked | hard | - | dev | 192, [decision](../decisions/open/2026-12-26-192-timer-l1-speed.md) |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
-| 335 | [Project sidecar: devices on connector pins, `stimulus`, sweep and Monte Carlo, check without a run (rest of INT-09)](335-sidecar-devices-stimulus-sweep/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 | 336 | [Monte Carlo and worst case of library part parameters](336-tolerance-of-device-parameters/rd.md) | ready | hard | - | dev | none |
 
 ## Releases
@@ -250,7 +249,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 018: pattern detection. Start of 019 and the cache chain.
 - 030: shooting with given period (029 done). Own test circuits since 2026-12-17, no wait for 018. Feasibility test in its `rd.md`: buck x82 fewer steps.
 - 020 merged 2026-12-11: `lohuwika --version --json`, `check_compat`. eda#006, studio#007 can use it.
-- 335: new 2026-12-26, `Needs: none`. Rest of INT-09 (sidecar devices, connector pins, `stimulus`, sweep and Monte Carlo setup, validator codes, check without a run). Requested by studio#020, which waits for it.
+- 335 merged 2026-12-26: project file format 1.0 ([docs/api/project.md](../docs/api/project.md)), `lohuwika check-project`. studio#020 can go on. 336: tolerance of device parameters (split from 335 R7).
 - 021 merged 2026-12-26: `lohuwika-mcp` core ([docs/api/mcp.md](../docs/api/mcp.md)). 334: run against a real KiCad (not done in 021, no KiCad here). 022, 023, 024, 026, 042, 114 can start; tools go in with `Server::add_tool`.
 - 033, 035: layout tools on top of 032 (merged 2026-12-09).
 - 036 merged 2026-12-09: `lohuwika layout dc`. 037, 049 can start.
