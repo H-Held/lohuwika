@@ -249,7 +249,8 @@ LoHuWiKa runs as its own process (`lohuwika`), never linked in. Module
    -32003 `component incompatible: <text>`, no process started.
 2. Open project from KiCad: `GetOpenDocuments` of the board (project folder and name), else
    `ExpandTextVariables` of `${KIPRJMOD}` and `${PROJECTNAME}`. File `<folder>/<name>.kicad_pro`,
-   else `<name>.kicad_sch`. None: -32008 `no open document`.
+   else `<name>.kicad_sch`. None, a folder that is not absolute, or a name with a folder part:
+   -32008 `no open document`.
 3. New private folder `lohuwika-mcp-sim-<pid>-<random>` in the temporary folder of the user
    (Unix mode 0700). There `lohuwika import kicad <project> -o <name>.cir` (time limit 60 s).
    KiCad files are only read, nothing is written next to them.
@@ -315,6 +316,9 @@ that matches nothing gives `tests: []` and `matched 0 tests`, not an error.
 - `signal`: a column of the result (`signals` of the summary), not case sensitive.
 - Points: evenly picked by index, `round(k (n - 1) / (m - 1))`, the first and the last kept;
   all of them when there are at most `max_points`. Values as written by `lohuwika run -o`.
+- Fewer points than the run has: `"truncated": true` and `"rest": "<m> of <n> points, evenly
+  picked; a larger max_points (at most 20000) gives more"` ([trace.md](trace.md#rule-for-tools-with-large-answers)).
+  Messages of LoHuWiKa above 256 KiB are left out the same way (`truncated`, `rest`).
 
 **Errors** (-32602 `invalid_params` unless named):
 

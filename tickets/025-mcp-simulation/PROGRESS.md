@@ -1,15 +1,20 @@
 # 025 - Progress
 
-Updated: 2026-12-26 08:10 UTC
+Updated: 2026-12-26 09:10 UTC
 
 ## State
 
-- Lock set (`20261226T072505Z-ce2cd14f`). Design done, implementation starts.
+- Done on the branch: `crates/lohuwika-mcp/src/sim.rs` (5 tools, run list, processes), registered in
+  `cli.rs` (3 lines plus `stop_all` at the end and on Ctrl+C); `lohuwika test --filter`, `--netlist`,
+  `failure.limit` (report 1.2); docs `docs/api/mcp.md#simulation-tools`, `docs/api/test.md`; CHANGELOG,
+  TASKS. Tests `tests/sim_tools.rs` (library, real `lohuwika`), `tests/sim_kicad.rs` (binary, fake
+  KiCad), CLI `t025_*` in `test_cmd.rs`, `part_limits.rs`, `project_sidecar.rs`. TC-025-1, TC-025-2.
+- Own small `open_project` and `no_document()` in `sim.rs` until LoHuWiKa#024 is on `dev`.
 
 ## Next step
 
-- New module `crates/lohuwika-mcp/src/sim.rs`: runs registry, tools `sim_run`, `sim_status`,
-  `sim_read_waveform`, `sim_stop`, `sim_run_tests`. Registered in `cli.rs` with one line.
+- After 024 is on `dev`: merge dev, use its `open_documents`/`project_from_variables` and
+  `McpError::no_document`, drop the copy. Then full run, eval, merge.
 
 ## Decisions and assumptions
 
@@ -28,9 +33,20 @@ Updated: 2026-12-26 08:10 UTC
 
 | Command | Result (summary line) |
 |---|---|
+| `cargo test --release -p lohuwika-mcp` | all binaries ok (lib 37, sim_tools 14, sim_kicad 5, mcp_stdio 24, ...) |
+| `cargo test --release -p lohuwika-cli --test test_cmd --test part_limits --test project_sidecar` | ok (35, 28, 41) |
+
+Time classes (release, median of 3): `speed_medium::c8_no_process_left_after_stop` 2.1 s; all other
+new tests below 2 s (longest `c8_c9_c10_...` 1.7 s, `r5_...` 1.1 s).
 
 ## Test changes
 
-None yet.
+- TC-025-1: `test_report_version` 1.2 and key `limit` in `c14_json_report`, `c18_exit_codes`, `c1_c2_doc`.
+- TC-025-2: sim tools in the tool list of `c1_initialize_and_tools_list`.
+- Board "Test changes" entry: add at merge.
 
 ## Open problems
+
+- `lohuwika::run_tests::speed_medium::a_pipe_kept_open_by_a_grandchild_ends_at_the_limit` (021) failed once
+  of 8 lib runs, fast (0.3 s); probably ETXTBSY between the two script tests of that module. Not ours: note.
+- `/tmp` is over quota on this machine: tests need `TMPDIR` set (the import of `lohuwika` writes there).

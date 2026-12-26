@@ -240,3 +240,15 @@ fn c15_read_session_is_refused() {
         assert_eq!(t["annotations"]["readOnlyHint"], false);
     }
 }
+
+/// A project folder that is not absolute, or one without the project files, is no document.
+#[test]
+fn relative_or_empty_project_folder_is_no_document() {
+    let d = temp_dir("simk-rel");
+    for folder in [PathBuf::from("rc"), d.join("empty")] {
+        let k = FakeKicad::start(&d, Some(folder));
+        let mut s = session(&d, &k, "simulate");
+        let a = s.call("sim_run", json!({}));
+        assert_eq!(error(&a), (-32008, "no open document".into()), "{a}");
+    }
+}

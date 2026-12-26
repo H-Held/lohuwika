@@ -154,6 +154,13 @@ fn c1_c3_c6_c12_c14_run_waveform_tests_and_files_unchanged() {
     let p = w["points"].as_array().unwrap();
     assert_eq!(p.len(), 500);
     assert_eq!(w["returned_points"], 500);
+    assert_eq!(w["truncated"], true);
+    assert_eq!(
+        w["rest"],
+        format!(
+            "500 of {points} points, evenly picked; a larger max_points (at most 20000) gives more"
+        )
+    );
     assert_eq!(p[0], json!([0.0, 0.0]));
     assert_eq!(p[499][0], 0.005);
     // v(/out) at 5 ms: 0.3767 V (examples/kicad-rc/README.md).
@@ -170,6 +177,7 @@ fn c1_c3_c6_c12_c14_run_waveform_tests_and_files_unchanged() {
         json!({"run_id": "run-1", "signal": "i(v1)"}),
     );
     assert_eq!(all["returned_points"], points);
+    assert!(all.get("truncated").is_none(), "{all}");
 
     // C6: two tests, one passes, one fails with measured and expected value.
     let t = s.ok("sim_run_tests", json!({}));

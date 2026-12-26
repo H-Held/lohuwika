@@ -86,6 +86,10 @@ pub fn kicad_project(ctx: &Context) -> Result<PathBuf, McpError> {
         return Err(no_document());
     }
     let dir = PathBuf::from(dir);
+    // An absolute folder: a relative one would be read against our own folder.
+    if !dir.is_absolute() {
+        return Err(no_document());
+    }
     for ext in ["kicad_pro", "kicad_sch"] {
         let p = dir.join(format!("{name}.{ext}"));
         if p.is_file() {
@@ -243,6 +247,8 @@ struct State {
     progress: Progress,
     /// Standard error without progress lines.
     text: String,
+    /// Lines were left out of `text` ([`MAX_TEXT`]).
+    text_cut: bool,
     exit_code: Option<i32>,
     ended: Option<Instant>,
     /// Answer fields of an ended run.
@@ -372,6 +378,7 @@ impl Runs {
                 child: None,
                 progress: Progress::default(),
                 text: String::new(),
+                text_cut: false,
                 exit_code: None,
                 ended: None,
                 result: Map::new(),
@@ -559,6 +566,8 @@ fn on_stderr_line(r: &Run, text: &str) {
     if s.text.len() + trimmed.len() < MAX_TEXT {
         s.text.push_str(trimmed);
         s.text.push('\n');
+    } else {
+        s.text_cut = true;
     }
 }
 
@@ -641,13 +650,28 @@ fn sim_result(r: &Run, s: &State, code: Option<i32>) -> (Status, Map<String, Val
     let mut m = Map::new();
     m.insert("exit_code".into(), code_value(code));
     m.insert("checks_failed".into(), Value::from(code == Some(3)));
-    m.insert("messages".into(), Value::from(s.text.trim_end()));
+    messages(&mut m, s);
     let summary = match csv_summary(&r.csv()) {
         Ok(v) => v,
         Err(e) => json!({"points": 0, "signals": [], "note": e}),
     };
     m.insert("summary".into(), summary);
     (Status::Finished, m)
+}
+
+/// `messages`, and `truncated` with the reason when lines were left out (trace.md rule 3).
+fn messages(m: &mut Map<String, Value>, s: &State) {
+    m.insert("messages".into(), Value::from(s.text.trim_end()));
+    if s.text_cut {
+        m.insert("truncated".into(), Value::from(true));
+        m.insert(
+            "rest".into(),
+            Value::from(format!(
+                "messages of LoHuWiKa above {} KiB are left out; run lohuwika by hand for all",
+                MAX_TEXT / 1024
+            )),
+        );
+    }
 }
 
 fn tests_result(s: &State, code: Option<i32>, stdout: &[u8]) -> (Status, Map<String, Value>) {
@@ -709,7 +733,7 @@ fn tests_result(s: &State, code: Option<i32>, stdout: &[u8]) -> (Status, Map<Str
         json!({"passed": counts[0], "failed": counts[1], "errors": counts[2]}),
     );
     m.insert("tests".into(), Value::Array(tests));
-    m.insert("messages".into(), Value::from(s.text.trim_end()));
+    messages(&mut m, s);
     (Status::Finished, m)
 }
 
@@ -832,13 +856,23 @@ fn read_waveform(path: &Path, signal: &str, max: u64) -> Result<Value, McpError>
             break;
         }
     }
-    Ok(json!({
+    let returned = points.len() as u64;
+    let mut v = json!({
         "signal": head[col],
         "x": head[0],
         "total_points": n,
-        "returned_points": points.len(),
+        "returned_points": returned,
         "points": points,
-    }))
+    });
+    // Never cut silently (trace.md, rule for tools with large answers).
+    if returned < n {
+        v["truncated"] = Value::from(true);
+        v["rest"] = Value::from(format!(
+            "{returned} of {n} points, evenly picked; a larger max_points (at most \
+             {MAX_POINTS}) gives more"
+        ));
+    }
+    Ok(v)
 }
 
 // ---------------------------------------------------------------------------------------
