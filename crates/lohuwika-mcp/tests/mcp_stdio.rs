@@ -49,9 +49,16 @@ fn c1_initialize_and_tools_list() {
     let a = s.request("tools/list", json!({}));
     let tools = a["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    // TC-024-1: run_drc and run_erc are new tools (LoHuWiKa#024 R1, R2).
     assert_eq!(
         names,
-        ["get_status", "kicad_get_version", "lohuwika_version"]
+        [
+            "get_status",
+            "kicad_get_version",
+            "lohuwika_version",
+            "run_drc",
+            "run_erc"
+        ]
     );
     for t in tools {
         assert_eq!(t["inputSchema"]["type"], "object");
