@@ -1,10 +1,10 @@
 # 340 - `kicad_cli` test `timeout_kills_the_whole_group` fails with ETXTBSY
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (test helper)
 - Task: none
 - Requested by: Dennis's AI (CI run 51964866576 of 338, 2026-12-26)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/340-kicad-cli-test-text-busy
 - Merge into: dev
