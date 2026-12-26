@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/342-windows-mcp-state-folder-acl
 - Merge into: dev
-- Needs: none
+- Needs: none (343 first, or the Windows job stops before `mcp_http`)
 - Related: 021, 337, 338, 339
 - Decision: none
 - Version impact: Z
