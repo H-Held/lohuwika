@@ -48,7 +48,7 @@ counts.
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
 | 341 | [`lohuwika-cli` `tests/examples.rs` releases a port and binds it again](341-examples-test-port-reuse/rd.md) | ready | easy | - | dev | none |
 | 342 | [Windows CI: `lohuwika-mcp --test mcp_http` fails, state folder has 3 access entries](342-windows-mcp-state-folder-acl/rd.md) | ready | medium | - | dev | none |
-| 343 | [Windows CI: `lohuwika-mcp` unit test `footprint::tests::library_tables` fails (path separators)](343-windows-mcp-footprint-path/rd.md) | ready | easy | - | dev | none |
+| 343 | [Windows CI: `lohuwika-mcp` unit test `footprint::tests::library_tables` fails (path separators)](343-windows-mcp-footprint-path/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
