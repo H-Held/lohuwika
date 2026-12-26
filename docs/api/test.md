@@ -85,9 +85,11 @@ expect = [
 - Unknown keys in a test, in `run` or in an `expect` entry are errors (E1440),
   so a file written for a newer LoHuWiKa fails loud.
 
-**Stable keys.** The `[[tests]]` keys above are part of the project file format 1.0
-([project.md](project.md#format-version)). Later versions may add keys; they do not change or
-remove them.
+**Stable keys.** The `[[tests]]` keys above are a fixed part of the later
+INT-09 project sidecar format. INT-09 may add keys (for example `stimulus`,
+device probes like `fan.speed`, `limit_violations`). It must not change or
+remove them. That format is now the project file format 1.0
+([project.md](project.md#format-version)); it added the keys below. Later versions may add keys too.
 
 ### Devices of the project file
 
@@ -109,6 +111,8 @@ expect = [
 - `<device>.<signal>`: signal of the part (column `s(x<device>.<signal>)` of `lohuwika run`).
   `min` and `max` are in the unit of the signal (`rpm`, `%`, `degC`); a signal of unit `1` takes
   plain numbers (`"0.5"`). Another unit, or none for a signal with a unit: E1525, status `error`.
+  A signal the part does not have: E1442, status `error`. A device that is not in `[[devices]]`:
+  E1440 `probe '<probe>' must be v(<node>) or i(<device>)`, as before format 1.0; no test runs.
 - `v(<device>.<node>)`: a pin or inner node of the device; `i(<device>.<pin>)`: current into the
   pin, as `--pin-current` of `lohuwika run` ([library.md](library.md)).
 - `stimulus`: `.stim` text of a drive of a device, for this test only. It replaces the stimulus

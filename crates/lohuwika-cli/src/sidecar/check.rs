@@ -214,6 +214,10 @@ fn probes(
     }
     let (names, _) = simulation.shown_columns();
     for (j, e) in spec.expect.iter().enumerate() {
+        if let Some(text) = test_cmd::unknown_device(e, devices) {
+            problems.push(problem(j, e, "E1440", format!("invalid test: {text}")));
+            continue;
+        }
         if test_cmd::column(&names, e, devices).is_none() {
             let text = format!("unknown probe '{}' in test '{}'", e.probe, spec.name);
             problems.push(problem(j, e, "E1442", text));

@@ -333,6 +333,15 @@ fn signal_quantity(text: &str) -> Result<(f64, String), String> {
     }
 }
 
+/// A `<device>.<signal>` probe of `e` whose device is not in `devices`: the problem of E1440, the
+/// text of a probe of no known form (as before LoHuWiKa#335).
+pub(crate) fn unknown_device(e: &Expect, devices: &[String]) -> Option<String> {
+    let (device, _) = e.probe.split_once('.')?;
+    let known = devices.iter().any(|d| d.eq_ignore_ascii_case(device));
+    (e.kind == Kind::Signal && !known)
+        .then(|| format!("probe '{}' must be v(<node>) or i(<device>)", e.probe))
+}
+
 /// `<device>.<signal>`: two names joined by one dot (LoHuWiKa#335).
 pub(crate) fn is_device_probe(probe: &str) -> bool {
     let name = |s: &str| {
@@ -1192,6 +1201,11 @@ pub(crate) fn test_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
         Err(code) => return code,
     };
     let devices: Vec<String> = sidecar.devices.iter().map(|d| d.name.clone()).collect();
+    for e in specs.iter().flat_map(|s| &s.expect) {
+        if let Some(problem) = unknown_device(e, &devices) {
+            return fail(err, &invalid(&file, e.line, &problem).into());
+        }
+    }
     comm_cmd::print(&comm, err);
     let (mut passed, mut failed, mut errors) = (0, 0, 0);
     let mut entries = Vec::with_capacity(chosen.len());

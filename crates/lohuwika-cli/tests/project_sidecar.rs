@@ -420,6 +420,23 @@ fn c5_pin_currents_and_inner_nodes_of_devices() {
 }
 
 #[test]
+fn c6_probe_of_a_device_that_is_not_in_the_file() {
+    let toml = fan_test("{ probe = \"nofan.speed\", at = \"2 s\", min = \"1 rpm\" }");
+    let p = Project::board(&toml);
+    let r = p.cli("test", "p.lohuwika.toml", &["--library", LIBRARY, "--json"]);
+    assert_eq!(r.code, 1, "{}", r.out);
+    assert_eq!(r.out, "");
+    assert_eq!(
+        r.err,
+        "lohuwika: error E1440 invalid test in p.lohuwika.toml line 15: probe 'nofan.speed' must be v(<node>) or i(<device>)\n"
+    );
+    assert_eq!(
+        problems(&toml),
+        ["p.lohuwika.toml:15: error E1440: tests[0].expect[0].probe: invalid test: probe 'nofan.speed' must be v(<node>) or i(<device>)"]
+    );
+}
+
+#[test]
 fn c6_unknown_device_signal_and_wrong_unit() {
     let p = Project::board(&fan_test(
         "{ probe = \"fan.nosuch\", at = \"2 s\", min = \"1 rpm\" }",
@@ -1119,24 +1136,21 @@ fn c17_every_new_code_is_documented_and_tested() {
 
 #[test]
 fn c18_no_new_code_reuses_an_old_one() {
-    let mut old = String::new();
+    // The codes E1500 to E1548 were free in docs/api before LoHuWiKa#335. Only test.md may name
+    // the codes a test reports (device probe, test stimulus); no other page uses one.
     for e in fs::read_dir(Path::new(ROOT).join("docs/api"))
         .expect("docs")
         .flatten()
     {
-        if e.file_name() != "project.md" {
-            old.push_str(&fs::read_to_string(e.path()).unwrap_or_default());
+        let name = e.file_name().to_string_lossy().into_owned();
+        let text = fs::read_to_string(e.path()).unwrap_or_default();
+        let used = project_codes(&text);
+        match name.as_str() {
+            "project.md" => assert_eq!(used.len(), 38, "{used:?}"),
+            "test.md" => assert_eq!(used, ["E1520", "E1521", "E1525"], "{name}"),
+            _ => assert_eq!(used, Vec::<String>::new(), "{name}"),
         }
     }
-    let used: Vec<String> = project_codes(&old)
-        .into_iter()
-        .filter(|c| c != "E1500" || !old.contains("E1500"))
-        .collect();
-    assert_eq!(
-        used,
-        Vec::<String>::new(),
-        "codes of project.md in other docs"
-    );
     // E1440 to E1443 keep their texts (docs/api/test.md).
     let r = cli(&[
         "test",
