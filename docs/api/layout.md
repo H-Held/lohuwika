@@ -521,7 +521,8 @@ Model:
 - Condition number (1-norm, Hager-Higham estimate) of the inductance matrix over 10¹²: warning
   `PEEC matrix ill-conditioned (cond <c>); results may be inaccurate`. A matrix that is not
   positive definite in floating point (for example two identical layers) gives `cond inf`.
-- About 1000 segments take under 1 s per frequency; the time grows with the third power.
+- Time: about 2 s per frequency for 1000 segments on one core (release build); it grows with the third
+  power of the segment count.
 
 Results (units mA, mV, A/mm², degrees, mm):
 
