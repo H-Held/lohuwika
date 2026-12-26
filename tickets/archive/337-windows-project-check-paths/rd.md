@@ -1,10 +1,10 @@
 # 337 - Windows CI red: `project_sidecar` tests get absolute paths in `check-project` output
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (path text in messages or in tests)
 - Task: INT-09
 - Requested by: Dennis's AI (dev CI run 51924385155, 2026-12-26)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/337-windows-project-check-paths
 - Merge into: dev

@@ -238,6 +238,9 @@ simulated, no file is written. Every problem is reported, not only the first.
 - `<project>`: as for `lohuwika test`.
 - Text: one line per problem on standard output, `<file>:<line>: error <code>: <key>: <message>`, then
   `check-project: ok`, `check-project: 1 error` or `check-project: <n> errors`.
+- Paths in messages, on every system: the project file as given on the command line (`<file>`,
+  `project`, `file`). A stimulus file (`pwl file=`) is joined to the folder of the project file and
+  shown with `/` as separator, as in netlists.
 - `--json`: one JSON object on standard output instead:
 
 ```json
