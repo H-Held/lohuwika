@@ -60,8 +60,8 @@ and `core/formula_tape::a_wrong_tape_is_refused_and_adds_nothing`.
 
 | Command | Result |
 |---|---|
-| `cargo test --workspace --release --locked --no-fail-fast -j 4` (flock), state merged into dev (dev with 049, 335, 242 merged) | RESULT |
-| same, earlier states (before 216; with 216, 021, 081) | 3557 / 3578 / 3662 / 3686 passed, always the same 4 failed |
+| `cargo test --workspace --release --locked --no-fail-fast -j 4` (flock), state merged into dev (dev with 024 merged) | RESULT |
+| same, earlier states (before 216; with 216, 021, 081; with 049, 335, 242 at `ea687449`) | 3557 / 3578 / 3662 / 3686 / 3797 passed, always the same 4 failed |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo fmt --all --check`, `cargo deny check` | clean |
 
 ## Test changes
