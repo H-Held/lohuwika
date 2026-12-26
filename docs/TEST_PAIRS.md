@@ -20,6 +20,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika run` | `cli/cli::rc_low_pass_matches_the_analytic_step_response` | `cli/cli::usage_errors_and_help` |
 | `lohuwika convert` | `cli/stream_output::converted_binary_file_equals_the_csv_of_the_run` | `cli/stream_output::damaged_table_keeps_the_old_csv` |
 | `lohuwika import asc` | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::wrong_command_lines` |
+| `lohuwika import kicad` | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::wrong_command_lines` |
 | `lohuwika cache` | `cli/cache::size_limit_info_and_clear` | `cli/usage_errors::cache_command_knows_info_and_clear` |
 | `lohuwika robust` | `cli/robust::c1_open_and_short_of_both_resistors_break_the_check` | `cli/robust::c5_netlist_without_check_is_e1310` |
 | `lohuwika layout` | `cli/layout_cli::c1_info_json_through_the_binary` | `cli/layout_cli::layout_usage_errors` |
@@ -35,6 +36,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout stray`, field of an air gap | `layout/stray::ctl307_c01_gap_field_of_the_coupled_inductor` `layout/stray::every_library_part_with_a_gap_has_its_data` | `layout/stray::ctl307_c02_gap_without_the_data_for_its_field` |
 | `lohuwika report` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
 | `lohuwika test` | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c9_invalid_tests` `cli/test_cmd::a_netlist_with_steps_is_an_error` |
+| `lohuwika check-project` | `cli/project_sidecar::c19_check_of_the_clean_example_writes_nothing` | `cli/project_sidecar::c20_three_kinds_of_problem_at_once` `cli/project_sidecar::c21_check_with_a_wrong_command_line_or_a_missing_file` |
+| `lohuwika run <project>` | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_unknown_part_and_twice_the_same_name` |
 | `lohuwika library-test` | `cli/library_parts::library_reference_tests` | `cli/library_parts::library_reference_tests_detects_wrong_value` |
 | `lohuwika mech modal` | `layout/mech::c1_simply_supported_rectangle_matches_navier` | `cli/mech_cli::unknown_mech_tool_and_option_are_usage_errors` |
 | `lohuwika route` | `cli/route_cli::route_writes_the_routed_board_and_exits_0` | `cli/route_cli::unrouted_net_exits_3` |
@@ -137,6 +140,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `import asc`: nets like keywords | `cli/import_asc::asc280_c1_nets_like_keywords` | `cli/import_asc::asc280_c2_keyword_forms` |
 | `import asc`: `.ac` and `.meas ac` | `cli/import_asc::t303_c1_ac_runs` | `cli/import_asc::t303_c2_unsupported_lines_next_to_ac` |
 | `import asc --symbols` | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_command_lines` |
+| `import kicad --output` | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c11_output_is_never_a_kicad_file` |
+| `import kicad`: nets as KiCad 10 | `cli/import_kicad::c2_c3_every_reference_list_equals_kicad` | `cli/import_kicad::c3_crossing_wires_without_junction_are_two_nets` |
+| `import kicad`: ground `GND` and `0` | `cli/import_kicad::c14_labels_gnd_and_0_are_one_node` | `cli/import_kicad::c14_labels_gnd_and_0_are_one_node` |
 | `comm check --protocol` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
 | `comm check --mode` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
 | `comm check --tx-baud` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::wrong_command_lines` |
@@ -198,6 +204,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `test --output` | `cli/test_cmd::c16_output_csv` | `cli/test_cmd::c17_output_needs_one_test` |
 | `test --library` | `cli/part_limits::c13_c14_the_test_command_fails_on_a_violated_limit` | `cli/part_limits::the_test_command_takes_ratings_and_library` |
 | `test --ratings` | `cli/part_limits::the_test_command_takes_ratings_and_library` | `cli/part_limits::the_test_command_takes_ratings_and_library` |
+| `check-project --library` | `cli/project_sidecar::c24_the_example_checks_runs_and_passes_without_touching_kicad` | `cli/project_sidecar::c2_devices_need_a_library_and_the_keys` |
+| `check-project --json` | `cli/project_sidecar::c19_check_of_the_clean_example_writes_nothing` | `cli/project_sidecar::c20_check_reports_every_problem_with_its_place` |
 | `mech modal --modes` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c10_modes_zero_is_e1331_exit_2` |
 | `mech modal --config` | `layout/mech::c5_fixed_holes_give_a_higher_first_frequency_than_pinned` | `layout/mech::invalid_config_is_e1334` |
 | `mech modal --json` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c9_schema_check_finds_a_broken_document` |
@@ -215,6 +223,15 @@ Every public feature, command, option and diagnostic code with a positive and a 
 ## Netlist, engine, library
 
 |---|---|---|
+| project `[[devices]]` on nets | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` `cli/project_sidecar::c1_values_in_other_forms_and_features_are_the_hand_written_card` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| project `[[devices]]` on KiCad connector pins | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` `cli/project_sidecar::c25_open_battery_pin_in_the_example` |
+| project device `stimulus`, test `stimulus` | `cli/project_sidecar::c7_drive_in_the_project_file_is_the_stim_line` `cli/project_sidecar::c8_drive_set_twice_and_file_paths_relative_to_the_project` | `cli/project_sidecar::c8_wrong_drives_and_stimuli` |
+| test device probes (`fan.speed`, `i(fan.v12)`) | `cli/project_sidecar::c5_device_probe_passes_and_fails_in_its_unit` `cli/project_sidecar::c5_pin_currents_and_inner_nodes_of_devices` | `cli/project_sidecar::c6_unknown_device_signal_and_wrong_unit` `cli/project_sidecar::c6_probe_of_a_device_that_is_not_in_the_file` |
+| test `limit_violations` | `cli/project_sidecar::c9_limit_violations_within_the_count_pass` | `cli/project_sidecar::c10_too_many_violations_and_wrong_counts` |
+| project `[[sweep]]` | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` `cli/project_sidecar::c11_sweep_of_a_global_parameter_and_two_sweeps` | `cli/project_sidecar::c12_wrong_sweeps` `cli/project_sidecar::c12_wrong_sweep_forms_and_values` |
+| project `[tolerance]` | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` `cli/project_sidecar::c13_worst_case_in_the_file` | `cli/project_sidecar::c14_wrong_tolerance` `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
+| `lohuwika test` with `[[sweep]]`, `[tolerance]` | `cli/project_sidecar::c15_test_runs_once_at_nominal_with_one_notice` | `cli/project_sidecar::c16_no_notice_without_sweep_and_tolerance` |
+| project `format_version` | `cli/project_sidecar::c21_format_version` | `cli/project_sidecar::c21_format_version` |
 | SPICE lexer | `spice/spice_lexer::tokenize_positive` | `spice/spice_lexer::split_assignments_negative` |
 | expressions | `spice/spice_expr::semantics` | `spice/spice_expr_errors::parse_errors_match_reference` |
 | nested expressions | `spice/spice_expr_depth::thousand_nested_parentheses` | `spice/spice_expr_depth::nesting_beyond_the_limit_is_an_error` |
@@ -719,3 +736,51 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | W1461 | `cli/cache::second_run_is_a_hit_with_the_same_output` | `cli/cache::unwritable_cache_folder_is_a_warning` |
 | E1470 | `cli/part_limits::c1_a_value_above_the_limit_is_an_error_and_the_run_goes_on` `cli/part_limits::a_limit_without_a_number_is_violated` | `cli/part_limits::c2_c7_below_and_at_the_limit_is_no_violation` |
 | W1470 | `cli/part_limits::c10_c11_ratings_warn_and_off` | `cli/part_limits::c2_c7_below_and_at_the_limit_is_no_violation` |
+| E1490 | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c12_broken_projects` |
+| E1491 | `cli/import_kicad::c7_ic_left_out_of_the_simulation` | `cli/import_kicad::c6_ic_without_a_model` |
+| E1492 | `cli/import_kicad::c2_hierarchy_units_bus_rotation_equal_kicad` | `cli/import_kicad::c12_broken_projects` |
+| E1493 | `cli/import_kicad::c4_project_file_before_sim_fields_before_value` | `cli/import_kicad::c5_project_file_names_a_symbol_that_is_not_there` |
+| E1494 | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c12_broken_projects` |
+| E1495 | `cli/import_kicad::c2_hierarchy_units_bus_rotation_equal_kicad` | `cli/import_kicad::c12_broken_projects` |
+| E1496 | `cli/import_kicad::c4_project_file_before_sim_fields_before_value` | `cli/import_kicad::project_file_errors` |
+| E1497 | `cli/import_kicad::c4_project_file_before_sim_fields_before_value` | `cli/import_kicad::sim_fields_that_cannot_be_used` |
+| E1498 | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c13_file_that_does_not_exist` |
+| W1490 | `cli/import_kicad::c9_board_that_matches` | `cli/import_kicad::c8_pad_on_another_net_in_the_board` |
+| E1500 | `cli/project_sidecar::c19_check_of_the_clean_example_writes_nothing` | `cli/project_sidecar::c23_unknown_keys_and_the_old_table_name` |
+| E1501 | `cli/project_sidecar::c1_values_in_other_forms_and_features_are_the_hand_written_card` | `cli/project_sidecar::c8_wrong_drives_and_stimuli` `cli/project_sidecar::c21_format_version` |
+| E1502 | `cli/project_sidecar::c21_format_version` | `cli/project_sidecar::c21_format_version` |
+| E1503 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_devices_need_a_library_and_the_keys` |
+| E1504 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| E1505 | `cli/project_sidecar::c24_the_example_checks_runs_and_passes_without_touching_kicad` | `cli/project_sidecar::c2_unknown_part_and_twice_the_same_name` |
+| E1506 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| E1507 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| E1508 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| E1509 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_connector_pins_need_a_good_kicad_export` |
+| E1510 | `cli/project_sidecar::c4_connector_pins_need_a_good_kicad_export` | `cli/project_sidecar::c4_connector_pins_need_a_good_kicad_export` |
+| E1511 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` |
+| E1512 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` |
+| E1513 | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` | `cli/project_sidecar::c4_connector_pins_need_a_good_kicad_export` |
+| E1514 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` `cli/project_sidecar::c25_open_battery_pin_in_the_example` |
+| E1515 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` |
+| E1516 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_devices_need_a_library_and_the_keys` |
+| E1517 | `cli/project_sidecar::c1_values_in_other_forms_and_features_are_the_hand_written_card` | `cli/project_sidecar::c14_text_that_is_no_word_of_a_netlist_line` |
+| E1520 | `cli/project_sidecar::c7_drive_in_the_project_file_is_the_stim_line` | `cli/project_sidecar::c8_wrong_drives_and_stimuli` |
+| E1521 | `cli/project_sidecar::c7_drive_in_the_project_file_is_the_stim_line` | `cli/project_sidecar::c8_wrong_drives_and_stimuli` `cli/project_sidecar::c20_three_kinds_of_problem_at_once` |
+| E1525 | `cli/project_sidecar::c5_device_probe_passes_and_fails_in_its_unit` | `cli/project_sidecar::c6_unknown_device_signal_and_wrong_unit` |
+| E1530 | `cli/project_sidecar::c11_sweep_of_a_global_parameter_and_two_sweeps` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1531 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_wrong_sweep_forms_and_values` |
+| E1532 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1533 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1534 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1535 | `cli/project_sidecar::c15_test_runs_once_at_nominal_with_one_notice` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1536 | `cli/project_sidecar::c11_sweep_of_a_global_parameter_and_two_sweeps` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1537 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_sweep_on_a_parameter_of_a_step_line_of_the_netlist` |
+| E1540 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1541 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1542 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1543 | `cli/project_sidecar::c13_worst_case_in_the_file` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1544 | `cli/project_sidecar::c13_worst_case_in_the_file` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1545 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1546 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1547 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
+| E1548 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |

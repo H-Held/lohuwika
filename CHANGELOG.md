@@ -12,6 +12,22 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `kicad-cli --format json --units mm`; findings with severity, type, description, position in mm and item UUIDs,
   counts, `clean`. Time limit 120 s, `KICAD_CLI`. New error codes -32008 `no_document`, -32009 `check_failed`,
   -32010 `check_timeout` ([docs/api/mcp.md](docs/api/mcp.md), LoHuWiKa#024). (Y)
+- `lohuwika import kicad <file.kicad_pro|file.kicad_sch> [-o <file.cir>]`: KiCad 10 project to netlist, read only,
+  without KiCad. Own reader of `.kicad_sch`: units, rotation and mirror, embedded symbols, wires, junctions, buses,
+  labels, power symbols, sheets used more than once; net names as KiCad 10 shows them. Models from `[kicad.parts]` of
+  `<project>.lohuwika.toml`, the `Sim.*` fields or `Value`; the board `<project>.kicad_pcb` is compared with the
+  schematic. New errors E1490 to E1498, warning W1490. New in the crates: `lohuwika_spice::kicad` (`import`, `nets`,
+  `compare_board`), crate `lohuwika-sexpr` (the S-expression reader, moved from `lohuwika-layout`, which re-exports
+  it). Example `examples/kicad-rc` ([docs/api/import-kicad.md](docs/api/import-kicad.md), LoHuWiKa#242). (Y)
+- Project file format 1.0 (`<project>.lohuwika.toml`): `[[devices]]` (library parts on nets or on KiCad connector
+  pins, from the KiCad netlist export `kicad_netlist`), their `stimulus`, `[[sweep]]` (up to 3 parameters, device
+  parameters too), `[tolerance]` (`.tol` items with `n`, `seed` or `wc`), optional `format_version`. `lohuwika run
+  <project>` runs the netlist with these lines; `lohuwika test` uses the devices, a test `stimulus`, device probes
+  (`fan.speed` in the unit of the signal, `i(fan.v12)`) and `{ limit_violations = <n> }`. New command `lohuwika
+  check-project [--library <dir>]... [--json]`: every check without a simulation, all problems with file, line and key
+  path (JSON `project_check_version` 1.0). New codes E1500 to E1548. New field `unit` of `ParamDef` in
+  `lohuwika-libformat`; new `with_project_lines` in `lohuwika-spice`. Example `examples/fan-board`
+  ([docs/api/project.md](docs/api/project.md), LoHuWiKa#335). (Y)
 - `lohuwika layout hf <board> --freq <list>`: current distribution in the copper per frequency by PEEC, with the
   resistance of `dc` and partial self and mutual inductances of all segments, also across layers. Complex current per
   segment, |J| and phase per cell, current and voltage per port. `--freq` takes `1e3,1e6` or

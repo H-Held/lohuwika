@@ -1,10 +1,10 @@
 # 335 - Project sidecar: devices on connector pins, `stimulus`, sweep and Monte Carlo, check without a run (rest of INT-09)
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (new stable file format with many keys and error codes; touches project file reader, netlist building, `lohuwika test` and `lohuwika run`; open design points such as the connector pin source; format must stay stable for Studio)
 - Task: INT-09
 - Requested by: lohuwika-studio#020 (Dennis's AI)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/335-sidecar-devices-stimulus-sweep
 - Merge into: dev
