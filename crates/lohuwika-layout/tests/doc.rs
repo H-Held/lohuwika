@@ -105,7 +105,8 @@ fn doc_covers_the_field_tool_and_its_codes() {
     // LoHuWiKa#046: every `E094n` of `src/field` has a row, and the field sections exist.
     let field_dir = format!("{SRC}/field");
     let codes = codes(&[&field_dir], "E094");
-    assert_eq!(codes, ["E0940", "E0941", "E0942"]);
+    // TC-047-3: E0943 and E0944 of `field --freq` (LoHuWiKa#047, `src/field/emc.rs`).
+    assert_eq!(codes, ["E0940", "E0941", "E0942", "E0943", "E0944"]);
     let doc = fs::read_to_string(DOC).expect("docs/api/layout.md");
     for need in codes.iter().map(|c| format!("| {c} |")).chain(
         [
