@@ -22,7 +22,6 @@ counts.
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
 | 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | ready | expert | - | dev | none (029 done) |
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | blocked | expert | - | dev | 049 (PEEC RLC network of a board on `dev`) |
-| 081 | [Exact time steps for linear subcircuits (matrix exponential), measure first](081-exact-linear-steps/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 083 | [Periodic steady state by harmonic balance (`.hb`)](083-harmonic-balance/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | blocked | hard | - | dev | 101, 022 |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
@@ -52,7 +51,8 @@ counts.
 | 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | blocked | easy | - | dev | [decision](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md) |
 | 333 | [`timer_l1` 1.3 times faster (rest of 192 R4)](333-timer-l1-speed/rd.md) | blocked | hard | - | dev | 192, [decision](../decisions/open/2026-12-26-192-timer-l1-speed.md) |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
-| 335 | [Project sidecar: devices on connector pins, `stimulus`, sweep and Monte Carlo, check without a run (rest of INT-09)](335-sidecar-devices-stimulus-sweep/rd.md) | ready | hard | - | dev | none |
+| 335 | [Project sidecar: devices on connector pins, `stimulus`, sweep and Monte Carlo, check without a run (rest of INT-09)](335-sidecar-devices-stimulus-sweep/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
+| 336 | [Monte Carlo and worst case of library part parameters](336-tolerance-of-device-parameters/rd.md) | ready | hard | - | dev | none |
 
 ## Releases
 

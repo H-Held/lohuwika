@@ -33,6 +33,7 @@ pub mod describe;
 pub mod device;
 pub mod drive;
 pub mod interference;
+mod linexact;
 pub mod load;
 pub mod loop_gain;
 mod machine;
@@ -1775,7 +1776,11 @@ impl Circuit {
     /// # Errors
     /// As [`Circuit::run`].
     pub fn run_with_warning(&self, settings: &Settings, warning: &mut String) -> Result<SimResult> {
-        if settings.compiled || settings.pattern.is_some() || settings.shoot.is_some() {
+        if settings.compiled
+            || settings.linexact
+            || settings.pattern.is_some()
+            || settings.shoot.is_some()
+        {
             return Ok(table::run(self, settings, warning, None, None)?.into_samples());
         }
         transient::run(self, settings, warning)
@@ -1834,7 +1839,7 @@ impl Circuit {
         warning: &mut String,
         sink: &mut dyn FnMut(&[f64]),
     ) -> Result<SimResult> {
-        if settings.compiled || settings.shoot.is_some() {
+        if settings.compiled || settings.linexact || settings.shoot.is_some() {
             let table = table::run(self, settings, warning, None, None)?;
             table.rows().for_each(|r| sink(&r));
             return Ok(table.result);
