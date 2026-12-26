@@ -250,7 +250,12 @@ pub fn serve(o: &ServeOptions) -> i32 {
     cfg.kicad = KicadClient::from_env(o.kicad_socket.as_deref());
     cfg.trace = open_trace(o.trace.as_ref());
     cfg.log = Arc::new(log);
-    let server = Arc::new(Server::new(cfg));
+    let checks = crate::checks::CheckConfig::from_env(Arc::clone(&cfg.log));
+    let mut server = Server::new(cfg);
+    for t in crate::checks::tools(&checks) {
+        server.add_tool(t);
+    }
+    let server = Arc::new(server);
     log(&format!(
         "KiCad: {}",
         server.context().kicad.status().message()
