@@ -44,7 +44,7 @@ Not eligible, with the reason after `linexact: circuit not eligible: `:
 
 | Reason | Cause |
 |---|---|
-| `diode is not linear` (also `MOSFET`, `bipolar transistor`, `switch`, `gate driver`, `LED strand`, `behavioural or controlled source`, `saturable inductor`) | a nonlinear part |
+| `diode is not linear` (also `MOSFET`, `bipolar transistor`, `switch`, `gate driver`, `LED strand`, `behavioural or controlled source`, `saturable inductor`, `nonlinear charge`) | a nonlinear part |
 | `sine source is not piecewise linear`, `interference source is not piecewise linear` | a source that is not linear between its corners |
 | `pin or load drivers`, `monitors or state machines`, `junction charges` | parts the exact map cannot hold |
 | `initial voltages with an operating point` | `.ic` without `uic` |

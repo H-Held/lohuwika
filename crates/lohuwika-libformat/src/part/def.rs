@@ -165,6 +165,12 @@ pub enum ElementKind {
         /// Expression.
         expr: String,
     },
+    /// Charge element (LoHuWiKa#216): the charge `q` in C between its two nodes, an
+    /// expression of `V()` and parameters; its current is `dq/dt`.
+    Charge {
+        /// Expression of the charge.
+        q: String,
+    },
     /// Instance of another part.
     Part {
         /// Part id.
@@ -1242,6 +1248,8 @@ fn element(t: &Table) -> ElementDef {
             id,
             features: switches(t),
         }
+    } else if text(t, "type") == "charge" {
+        ElementKind::Charge { q: text(t, "q") }
     } else if text(t, "type") == "B" {
         ElementKind::Source {
             voltage: text(t, "source") == "voltage",

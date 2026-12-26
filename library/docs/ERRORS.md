@@ -86,6 +86,7 @@ all codes for programs.
 | [E0271](errors/E0271.md) | error | stimulus for an unknown instance |
 | [E0272](errors/E0272.md) | error | two stimuli for one drive |
 | [E0273](errors/E0273.md) | error | malformed measurement file |
+| [E0501](errors/E0501.md) | error | charge element without q |
 | [E1370](errors/E1370.md) | error | inductance rises with current |
 | [E1371](errors/E1371.md) | error | invalid coupling factor or windings |
 | [E1372](errors/E1372.md) | error | spiral outer diameter not above inner |
@@ -100,7 +101,7 @@ E0090-W0096 data files; E0100-E0103 state machines; W0110-E0113 reference
 tests; W0120-E0126 libraries and merging; E0206 reference
 tests that cannot run or failed, also from `lohuwika library-test`; E0260-E0273 stimuli and
 measurement files (`stim`, `.stim`, LoHuWiKa#012; E0264, E0271 and E0272 come
-only from `lohuwika`); E1370-E1372 inductor data (`[inductor]`, LoHuWiKa#109);
+only from `lohuwika`); E0501 charge elements (LoHuWiKa#216); E1370-E1372 inductor data (`[inductor]`, LoHuWiKa#109);
 E1471-E1472 limits (`[[limits]]`, LoHuWiKa#177).
 
 ## Adding a code

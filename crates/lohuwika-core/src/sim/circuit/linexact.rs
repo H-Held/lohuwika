@@ -101,6 +101,7 @@ fn kind_name(d: &super::device::Device) -> &'static str {
         Kind::Drv => "gate driver",
         Kind::Led => "LED strand",
         Kind::Bi | Kind::Bv => "behavioural or controlled source",
+        Kind::Charge => "nonlinear charge",
         Kind::L => "saturable inductor",
         Kind::R | Kind::C | Kind::V | Kind::I => "device",
     }

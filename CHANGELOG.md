@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Charge models in library parts: element `type = "charge"` with `q`, a charge in C as an expression of `V()` and
+  parameters; its current is `dq/dt`, integrated as charge, so a nonlinear `q` moves exactly `q(end) - q(start)`.
+  `ddt(x)` in `expr` of `B` elements and outputs. New errors `E0500 ddt() is only allowed in part expressions` (netlist,
+  exit 1) and `E0501 charge element <name>: missing q`; `ddt()` elsewhere in a part is E0082. `ddt` is now a reserved
+  name. New part `generic_capacitor_dc_bias`. Crates: `Circuit::charge`. A circuit with a charge element runs in the
+  general transient solver ([library/SPEC.md](library/SPEC.md#93-elements-modelelements), LoHuWiKa#216). (Y)
 - `.options linexact=1`: a circuit that is linear as a whole (R, C, L, coupled inductors, sources with DC, pulse,
   PWL or trace waveforms) is stepped with the exact solution of each step (matrix exponential, Padé (13, 13) with
   scaling and squaring); faster on small dense linear networks, slower on long sparse ladders. Other circuits run on

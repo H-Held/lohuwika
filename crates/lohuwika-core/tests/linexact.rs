@@ -359,6 +359,25 @@ fn diode_is_not_eligible() {
 }
 
 #[test]
+fn charge_element_is_not_eligible() {
+    // LoHuWiKa#216: q(v) is a function of the controls, not a capacitance.
+    let mut c = rc(dc(1.0));
+    c.charge(
+        "out",
+        "0",
+        &["out"],
+        Box::new(|v: &[f64]| 1e-9 * v[0]),
+        None,
+    )
+    .unwrap();
+    same_as_default(
+        &c,
+        &settings(1e-3, 1e-5, true),
+        "nonlinear charge is not linear",
+    );
+}
+
+#[test]
 fn capacitor_loop_with_a_source_is_not_eligible() {
     let mut c = rc(dc(1.0));
     c.capacitor("in", "0", 1e-9).unwrap();
