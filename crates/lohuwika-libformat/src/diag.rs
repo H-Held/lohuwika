@@ -406,6 +406,11 @@ pub const CODES: &[CodeInfo] = &[
         title: "malformed measurement file",
     },
     CodeInfo {
+        code: "E0501",
+        severity: E,
+        title: "charge element without q",
+    },
+    CodeInfo {
         code: "E1370",
         severity: E,
         title: "inductance rises with current",

@@ -280,6 +280,15 @@ pub const PRIM_SPECS: &[PrimSpec] = &[
         params: NONE,
         polarities: NO_POL,
     },
+    PrimSpec {
+        element: "charge",
+        what: "charge element",
+        nmin: 2,
+        nmax: 2,
+        node_names: "p n",
+        params: NONE,
+        polarities: NO_POL,
+    },
 ];
 
 /// The primitive with this element name, if any.
@@ -287,11 +296,12 @@ pub fn find_prim(element: &str) -> Option<&'static PrimSpec> {
     PRIM_SPECS.iter().find(|s| s.element == element)
 }
 
-/// Element names of the primitives, optionally without `B`.
+/// Element names of the primitives; without `with_b` also without `B` and `charge`, which
+/// only exist in `elements`.
 pub fn prim_types(with_b: bool) -> Vec<&'static str> {
     PRIM_SPECS
         .iter()
-        .filter(|s| with_b || s.element != "B")
+        .filter(|s| with_b || !matches!(s.element, "B" | "charge"))
         .map(|s| s.element)
         .collect()
 }
