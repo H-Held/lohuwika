@@ -203,7 +203,7 @@ fn copper_box(board: &Board) -> Option<BBox> {
 
 /// What a group of cells stands for.
 #[derive(Clone, Debug, PartialEq)]
-enum GroupKind {
+pub(crate) enum GroupKind {
     Pad(String),
     Via { via: usize, layer: usize },
     Area(String),
@@ -238,10 +238,15 @@ fn no_path(name: &str) -> LayoutError {
 }
 
 /// Painted board: raster, kind of each group, cells of each group.
-type Painted = (Raster, Vec<GroupKind>, Vec<Vec<usize>>);
+pub(crate) type Painted = (Raster, Vec<GroupKind>, Vec<Vec<usize>>);
 
 /// Paint the board into a raster with groups (pads, via lands, areas).
-fn paint(board: &Board, dc: &DcConfig, grid: Grid, warnings: &mut Vec<String>) -> Painted {
+pub(crate) fn paint(
+    board: &Board,
+    dc: &DcConfig,
+    grid: Grid,
+    warnings: &mut Vec<String>,
+) -> Painted {
     let mut r = Raster::new(grid);
     let h = r.grid.h;
     let mut kinds: Vec<GroupKind> = Vec::new();
@@ -374,7 +379,7 @@ fn paint(board: &Board, dc: &DcConfig, grid: Grid, warnings: &mut Vec<String>) -
 }
 
 /// Copper layers a via connects: all layers from its first to its last.
-fn via_span(grid: &Grid, names: &[String]) -> Vec<usize> {
+pub(crate) fn via_span(grid: &Grid, names: &[String]) -> Vec<usize> {
     let l = raster::resolve_layers(grid, names);
     match (l.first(), l.last()) {
         (Some(a), Some(b)) => (*a..=*b).collect(),
@@ -383,7 +388,7 @@ fn via_span(grid: &Grid, names: &[String]) -> Vec<usize> {
 }
 
 /// Union-find root.
-fn root(p: &mut [usize], mut i: usize) -> usize {
+pub(crate) fn root(p: &mut [usize], mut i: usize) -> usize {
     while p[i] != i {
         p[i] = p[p[i]];
         i = p[i];
