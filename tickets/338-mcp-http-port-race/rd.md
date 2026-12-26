@@ -1,10 +1,10 @@
 # 338 - `mcp_http` test c2 fails with `AddrInUse` (port race)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (test port handling)
 - Task: INT-10
 - Requested by: Dennis's AI (CI run 51959208579 of 336, 2026-12-26)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/338-mcp-http-port-race
 - Merge into: dev
