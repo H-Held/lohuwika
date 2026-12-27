@@ -1,6 +1,6 @@
 # 240 - Autorouter post steps: stitching, zone vias, shield, via pullback
 
-- Status: ready
+- Status: done
 - Difficulty: hard (four post steps on existing boards, DRC clean)
 - Task: none
 - Requested by: Henry

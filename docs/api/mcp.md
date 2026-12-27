@@ -11,6 +11,8 @@ Ticket: LoHuWiKa#021. Plan: [KICAD_FORK.md](../integration/KICAD_FORK.md) sectio
 lohuwika-mcp serve --stdio [options]                    # MCP client starts the process
 lohuwika-mcp serve --http 127.0.0.1:<port> [options]    # MCP over HTTP, POST /mcp
 lohuwika-mcp watch [--json] [--state-dir <dir>] [--token-file <file>]   # activity, see below
+lohuwika-mcp confirm <call id> [--state-dir <dir>]      # owner confirms a waiting edit
+lohuwika-mcp pending [--state-dir <dir>]                # owner lists waiting edits
 lohuwika-mcp --version [--json]
 ```
 
@@ -22,8 +24,10 @@ lohuwika-mcp --version [--json]
 | `--kicad-socket <path>` | KiCad API socket, with or without `ipc://`. Wins over env `KICAD_API_SOCKET` |
 | `--share-activity` | The AI may read what happens in KiCad ([Activity](#activity-stream-and-log)). Off by default |
 | `--log-activity` | Record KiCad activity to `<project>-lohuwika/activity/<date>.jsonl`. Off by default |
+| `--confirm on\|off` | Edit calls wait for `lohuwika-mcp confirm <call id>` ([PCB edit tools](#pcb-edit-tools-lohuwika022)). Default `on`. `--confirm=off` only on purpose |
 
 Environment: `LOHUWIKA_BIN` (path of `lohuwika`; else `lohuwika` is searched in `PATH`),
+`KICAD_CLI` (path of `kicad-cli` for `run_drc` and `run_erc`, LoHuWiKa#024),
 `KICAD_API_SOCKET`, `KICAD_API_TOKEN` (sent as `kicad_token`), `LOHUWIKA_TRACE`.
 
 Exit codes: 0 done (stdio: input closed; a line that is not UTF-8 is a parse error,
@@ -41,6 +45,7 @@ lohuwika-mcp: control channel: 127.0.0.1:<port>
 lohuwika-mcp: permission levels: read
 lohuwika-mcp: activity sharing with the AI: off
 lohuwika-mcp: activity log: ON, recording KiCad activity to <project>-lohuwika/activity/<date>.jsonl (local files only)   (only --log-activity)
+lohuwika-mcp: confirm edits: on
 lohuwika-mcp: KiCad: KiCad 10.0.8 (unmodified KiCad)
 lohuwika-mcp: LoHuWiKa: LoHuWiKa 0.1.0 (api 0.1)
 lohuwika-mcp: listening on http://127.0.0.1:<port>/mcp     (only --http)
@@ -116,10 +121,13 @@ JSON line per request, one per answer:
 
 Any other token, no token or a line that is not JSON: `{"ok": false, "error": "wrong token"}`.
 Unknown command with the owner token: `{"ok": false, "error": "unknown command '<c>'"}`.
-Request line at most 64 KiB, 10 s to send all of it, at most 16 connections at once. Commands in LoHuWiKa#021: `ping`.
-Stream command `watch` (LoHuWiKa#026): after the first answer the connection stays open
-and carries JSON lines, see [Activity](#activity-stream-and-log). Later
-tickets add commands (`lohuwika_mcp::control::Commands::add`).
+Request line at most 64 KiB, 10 s to send all of it, at most 16 connections at once. Commands in LoHuWiKa#021: `ping`. Later
+tickets add commands (`lohuwika_mcp::control::Commands::add`). Stream command `watch` (LoHuWiKa#026): after the first answer the connection stays open
+and carries JSON lines, see [Activity](#activity-stream-and-log). LoHuWiKa#022 (only with
+`--confirm on`): `confirm` with `{"call": <call id>}` answers
+`{"call": <id>, "tool": "<tool>", "confirmed": true}`, else `no pending call <id>` or
+`confirm needs args {"call": <call id>}`; `pending` answers
+`{"calls": [{"call", "tool", "arguments"}]}`.
 
 ## MCP
 
@@ -150,8 +158,14 @@ with `code`, the exact `message` and `data.error` (stable name).
 | -32005 | `kicad_timeout` | `KiCad did not answer within 30 s` |
 | -32006 | `kicad_error` | KiCad's `error_message`, unchanged (for example `KiCad is busy and cannot respond to API requests right now`); empty: `KiCad answered <AS_STATUS>`. Unreadable answer: `unexpected answer from KiCad: <reason>` |
 | -32007 | `lohuwika_error` | `LoHuWiKa gave no valid version: <reason>`, `cannot start LoHuWiKa <path>: <reason>`, `LoHuWiKa did not answer --version --json within 10 s` |
+| -32008 | `no_document` | `no open document` (also: no PCB editor or no board open for the edit tools), `no saved schematic: <path> does not exist` |
+| -32009 | `check_failed` | `kicad-cli failed with exit code <n>: <stderr>`, `kicad-cli failed with signal <n>: <stderr>` (stdout if stderr is empty; without `: ...` if both are empty), `cannot start kicad-cli <path>: <reason>`, `cannot read DRC report: <reason>`, `cannot read ERC report: <reason>`, `KiCad did not write the board copy <path>`, `cannot copy <file> for the DRC: <reason>`, `cannot create a temporary folder: <reason>` |
+| -32010 | `check_timeout` | `DRC did not finish within 120 s`, `ERC did not finish within 120 s` |
+| -32011 | `edit_refused` | an edit that is refused before any write request; texts in [PCB edit tools](#pcb-edit-tools-lohuwika022) |
+| -32012 | `edit_not_confirmed` | `edit not confirmed within 60 s` |
+| -32030 | `layout_error` | the error line of `lohuwika layout` unchanged, `error E07xx: <text>` (codes and texts: [layout.md](layout.md#exit-codes-and-errors)); paths name the files in the project folder (LoHuWiKa#042) |
 | -32020 | `activity_off` | `activity sharing is off; start with --share-activity`, `activity log is off; start with --log-activity`, `activity log folder not known yet: open the board in KiCad`, `cannot read activity log <path>: <reason>` |
-| -32603 | `internal_error` | `internal error: tool <tool> failed` (the tool panicked; the server goes on) |
+| -32603 | `internal_error` | `internal error: tool <tool> failed` (the tool panicked; the server goes on); `internal error: answer is not a JSON object` |
 
 Argument check order: unknown names first (sorted), then each declared argument in
 order: missing, then wrong type. Permission is checked before the arguments, the
@@ -164,6 +178,138 @@ arguments before the components.
 | `get_status` | read | - | none | see below; works also without KiCad and LoHuWiKa |
 | `kicad_get_version` | read | KiCad | none | `{"version": "10.0.8", "full_version": "..."}` |
 | `lohuwika_version` | read | LoHuWiKa | none | `{"version", "api", "expected_api"}` |
+
+### Tools of LoHuWiKa#024: DRC and ERC
+
+| Tool | Level | Needs | Arguments | Answer |
+|---|---|---|---|---|
+| `run_drc` | read | KiCad with an open board, `kicad-cli` | `severity` (optional): `all` (default), `error`, `warning` | report, see below |
+| `run_erc` | read | KiCad with an open project, `kicad-cli` | as `run_drc` | report, see below |
+
+Order of checks: `severity` (`severity must be one of all, error, warning`, -32602), KiCad
+(-32002, -32003, ...), open document (`no open document`, -32008), `kicad-cli` (-32002
+`kicad-cli not found: install KiCad 10 or set KICAD_CLI`, or
+`kicad-cli not found at <path> (KICAD_CLI)`), then the run.
+
+- **Finding `kicad-cli`:** `KICAD_CLI`, else the path the running KiCad names
+  (`GetKiCadBinaryPath`, used only when absolute and existing), else `kicad-cli` in `PATH`.
+- **`run_drc`:** the live board, with unsaved changes. `GetOpenDocuments(DOCTYPE_PCB)`, then
+  `SaveCopyOfDocument` (`include_project: true`) to `<temp>/lohuwika-mcp-check-<pid>-<random>/<board
+  file name>`, a new folder with mode 0700, removed after the run. KiCad 10 writes the copy's
+  `.kicad_pro` (from its settings in memory) and copies the project's `.kicad_dru`; a file it did
+  not write is copied from the project folder (`<project>.kicad_pro`, `<project>.kicad_dru`) under
+  the copy's base name, so project rules apply. KiCad answers OK also when the save fails: the copy
+  is checked on disk. Then `kicad-cli pcb drc --format json --units mm --severity-<s> --output
+  <temp>/drc.json <copy>`.
+- **`run_erc`:** the saved root schematic: folder from the board's project
+  (`GetOpenDocuments(DOCTYPE_PCB)`) or `${KIPRJMOD}` (`ExpandTextVariables`, KiCad 10.0.7 and
+  later), file name from `GetOpenDocuments(DOCTYPE_SCHEMATIC)` or `<project>.kicad_sch`. Then
+  `kicad-cli sch erc --format json --units mm --severity-<s> --output <temp>/erc.json
+  <schematic>`. Every answer has the warning `schematic may have unsaved changes; ERC ran on the
+  saved file`: plain KiCad gives no access to the live schematic (eda#002 will).
+- **The user's files:** `--save-board`, `--refill-zones` and `--exit-code-violations` are never
+  passed; the copy never has the path of the original (KiCad would save the original then).
+  Limit: KiCad's `SaveCopyOfDocument` itself writes the project's local settings
+  (`<project>.kicad_prl`, `SaveProjectLocalSettings` in KiCad 10). Board, schematic, project and
+  rules files are not written.
+- **Exit code:** 0, and 5 (`ERR_RC_VIOLATIONS`), are a normal answer: findings are not an error.
+  Any other exit or a crash is `check_failed` with standard error.
+- **Time limit:** 120 s per `kicad-cli` run. Then the process group of `kicad-cli` is killed
+  (Unix; Windows: the process) and the error is `DRC did not finish within 120 s`.
+- **Log:** one line per run: `kicad-cli: <arguments>`.
+
+Answer (`run_drc`; field names of the report from KiCad 10 `resources/schemas/drc.v1.json` and
+`erc.v1.json`, to be checked against a real run in LoHuWiKa#334):
+
+```json
+{
+  "clean": false,
+  "counts": {"error": 1, "warning": 0},
+  "findings": [
+    {"severity": "error", "type": "clearance", "description": "Clearance violation (...)",
+     "excluded": false, "group": "violations", "pos": {"x": 10.0, "y": 20.5},
+     "items": [{"uuid": "...", "description": "Track [GND] on F.Cu", "pos": {"x": 10.0, "y": 20.5}}]}
+  ],
+  "severity": "all",
+  "units": "mm",
+  "file": "<project folder>/demo.kicad_pcb",
+  "kicad_version": "10.0.8",
+  "project_files": ["demo.kicad_pro", "demo.kicad_dru"],
+  "warnings": []
+}
+```
+
+- `findings`: DRC groups `violations`, `unconnected_items`, `schematic_parity` in this order
+  (`group`); ERC findings have `sheet` (sheet path) instead of `group`. `pos` is the position of the
+  first item, `null` without items. Positions in mm.
+- `counts`: findings per `severity` text; `error` and `warning` are always there.
+- `clean`: no finding, or only findings with `excluded: true`.
+- `project_files` (only DRC): files next to the copy. Without `.kicad_pro` the warning
+  `board has no project file: DRC used KiCad's default rules`.
+- The report must have `coordinate_units` `mm` (if present) and the lists of the schema; else
+  `cannot read DRC report: <reason>` (for example `violations is not a list`), and no findings.
+
+### Tools of LoHuWiKa#042: layout analysis
+
+The analysis of [`lohuwika layout`](layout.md) on the live board. Human uses the CLI, AI uses
+MCP; both read and write the same `lohuwika-layout.toml` and the same baselines.
+
+| Tool | Level | `lohuwika layout` tool | Arguments besides the common ones |
+|---|---|---|---|
+| `layout_loops` | read | `loops` | `sim` (string), `suggest` (boolean), `nets` (list of strings) |
+| `layout_decoupling` | read | `decoupling` | `assign` (string `CAP:IC,...`), `reference` (boolean) |
+| `layout_crossings` | read | `crossings` | - |
+| `layout_dc` | read | `dc` | `ipc_check` (boolean), `delta_t` (number, K; only with `ipc_check`, default 10) |
+| `layout_config_set` | edit | - | `kind`, `entry` (below) |
+
+Common arguments of the 4 read tools, all optional: `group` (string, `--group`), `detail`
+(`summary` or `full`; default **`summary`**, unlike the CLI), `save_baseline`, `compare`
+(booleans). Other values of `detail`: -32602 `detail must be one of summary, full`; `delta_t`
+without `ipc_check`: -32602 `delta_t needs ipc_check`. Not offered: `--config` (always the
+project's file), `--loss-out`, `--png`, `--strict`, `--save-config` (use `layout_config_set`).
+
+- **Board:** the first open board, with unsaved changes. `SaveCopyOfDocument` into a private
+  temporary folder as for `run_drc` (mode 0700, removed after the call). The board file is never
+  written.
+- **Config:** `lohuwika-layout.toml` in the project folder (`project.path` of the open board), or
+  `mspice-layout.toml` if only that exists. Paths in it (`part`) are relative to that folder.
+- **Baselines:** `<project folder>/.lohuwika-layout/baseline-<tool>[-<group>].json`, the files of
+  the CLI. `save_baseline` writes only there; it is the only file a read tool writes.
+- **`sim`:** a path relative to the project folder. Absolute paths, `..` and links out of the
+  folder: -32602 `sim must be a relative path inside the project folder`.
+- **Answer:** the `--json` output of `lohuwika layout <tool>` for the copy, byte for byte, as the
+  `text` item (numbers with 4 decimals, pretty printed); `structuredContent` is the same object
+  parsed. `board` is the file name of the board in KiCad.
+- **Errors:** order: arguments (-32602), KiCad (-32002, ...), `no open document` (-32008), then
+  the analysis. An error of `lohuwika layout` is -32030 with its line, for example
+  `error E0704: no baseline at '<project folder>/.lohuwika-layout/baseline-loops.json'; run with
+  --save-baseline first`.
+- **Trace:** every call is one record (tool name `layout_loops`, ...), as all tools.
+
+`layout_config_set`: add an entry to the config, or change the entry with the same identity.
+
+| `kind` | Table | Identity |
+|---|---|---|
+| `loop` | `[[loop]]` | `name` |
+| `decoupling` | `[[decoupling]]` | `ic` and `cap`, or `ic` and `caps` |
+| `crossings_class` | `[[crossings.class]]` | `name` |
+
+- `entry`: the keys of the table as in [layout.md](layout.md#config-file-lohuwika-layouttoml).
+  Values: string, number, boolean, list of strings or list of numbers. Written as `[[<table>]]`,
+  identity keys first, then the other keys sorted. A new entry goes at the end, after an empty
+  line; a changed entry replaces the lines of the old one (header to its last value). Comments
+  and other entries stay. A new file is created when there is none.
+- Checks, in order: `kind` (-32602 `kind must be one of loop, decoupling, crossings_class`), keys
+  (`entry key '<k>' is not a plain TOML key`: only `A-Z a-z 0-9 _ -`), values (`entry value '<k>'
+  must be a string, a number, a boolean or a list of strings or numbers`), identity (`<kind> entry
+  needs '<key>'`), KiCad, open board, the old config (its `lohuwika layout` error, -32030), then the
+  new config is read as `lohuwika layout` reads it and its names are checked against the live
+  board (for example -32030 `error E0703: unknown pad 'X9.1'`). Any failure: the file is
+  unchanged.
+- The file is written next to itself and renamed over the old one: it is the old or the new file,
+  never half. The board is never written.
+- Answer: `{"action": "added"|"changed", "kind", "name", "config": "lohuwika-layout.toml",
+  "config_sha256", "text": "<the TOML of the entry>"}`.
 
 Tools that need a component answer with its problem (-32002, -32003); the other tools
 stay usable. Answers are never cut; tools with large answers follow
@@ -200,6 +346,75 @@ stay usable. Answers are never cut; tools with large answers follow
   LoHuWiKa). Missing components are not problems; their `message` says it.
 - Every call checks again: KiCad may start or stop at any time.
 
+## PCB edit tools (LoHuWiKa#022)
+
+Level `edit`, need KiCad. Lengths in mm, angles in degrees counter-clockwise, KiCad
+coordinates (y grows downwards). Allowed coordinates -2000 to 2000 mm; widths and
+diameters greater than 0 and at most 2000 mm.
+
+| Tool | Arguments | Changes |
+|---|---|---|
+| `pcb_place_footprint` | `lib_id` (`<library>:<footprint>`), `ref`, `x_mm`, `y_mm`, `rotation` (default 0), `layer` (`F.Cu` default, `B.Cu`) | creates the footprint |
+| `pcb_move_item` | `uuid`, `x_mm`, `y_mm`, `rotation` (footprints only; default unchanged) | footprint, track, arc or via |
+| `pcb_add_track` | `net`, `layer` (`F.Cu`, `In1.Cu` to `In30.Cu`, `B.Cu`), `width_mm`, `points` (`[[x, y], ...]`, at least 2) | one track segment per pair of points |
+| `pcb_add_via` | `net`, `x_mm`, `y_mm`, `diameter_mm`, `drill_mm` | one through via |
+| `pcb_delete_items` | `uuids` (list; a repeated UUID counts once) | deletes the items |
+| `pcb_set_field` | `uuid` (footprint), `name`, `value` | sets the field; a new user field is created hidden |
+
+**One call, one commit.** Every call reads the board first (`GetOpenDocuments`,
+`GetItemsById`, `GetItems`, `GetNets`) and checks everything. Only then it sends
+`BeginCommit`, one `CreateItems`, `UpdateItems` or `DeleteItems`, and `EndCommit` with
+the message `lohuwika-mcp: <tool>`. One Ctrl+Z in the editor undoes one call. Any
+failure after `BeginCommit` sends `EndCommit` with `CMA_DROP`; nothing of the call stays.
+KiCad keys a commit by the client name, so the server runs one edit at a time.
+
+**Answer:**
+
+```json
+{"commit_id": "<KIID>", "created": ["<uuid>"], "deleted": ["<uuid>"],
+ "changed": [{"uuid": "<uuid>", "type": "footprint", "before": {}, "after": {}}]}
+```
+
+`before` and `after`: footprint `{"x_mm", "y_mm", "rotation"}`, track and arc also
+`end_x_mm`, `end_y_mm`, via `{"x_mm", "y_mm"}`, field `{"name", "value"}` (`value`
+`null` when the field is new). `pcb_place_footprint` adds `not_transferred`: the
+elements of the `.kicad_mod` file that were not sent (for example `zone`, `group`).
+A failed call has no `commit_id`.
+
+**Footprints.** KiCad 10.0.8 has no IPC request that loads a library footprint, and
+it takes every pad, shape and text of a footprint at board coordinates from the
+message. So the server reads the `.kicad_mod` itself: library from the project
+`fp-lib-table`, then the global one (`KICAD_CONFIG_HOME`, else the KiCad config
+folder, `10.0`), with `${KIPRJMOD}` and `${KICAD10_FOOTPRINT_DIR}`. Only libraries of
+type `KiCad`. Placing and moving turn, mirror (`B.Cu`) and move all children with the
+footprint.
+
+**Confirmation** (`--confirm on`, default). After the checks the call waits. The log
+names it: `call <id> waits for confirmation: tool <tool>; run: lohuwika-mcp confirm <id>`.
+The owner runs `lohuwika-mcp confirm <id>` (prints `call <id> confirmed`) or
+`lohuwika-mcp pending` (JSON of the waiting calls). Both read `control-addr` and
+`owner-token` of `--state-dir`, else of the only state folder of a running server
+(none: `no running lohuwika-mcp found: use --state-dir <dir>`; more than one:
+`more than one lohuwika-mcp runs (<dirs>): use --state-dir <dir>`). The AI client
+never has the owner token; its session token gets `wrong token`. After a confirmation
+the server reads the board and checks again, then writes. No confirmation within
+60 s: error -32012, log line `call <id>: not confirmed within 60 s`, nothing written.
+
+**Errors** (board unchanged in every case):
+
+| Code | Text |
+|---|---|
+| -32602 | `argument 'lib_id' must be <library>:<footprint>`, `argument 'layer' must be F.Cu or B.Cu`, `argument 'layer' must be a copper layer (F.Cu, In1.Cu to In30.Cu, B.Cu)`, `argument 'ref' must not be empty`, `argument '<a>' is out of range (-2000 to 2000 mm)`, `argument '<a>' must be greater than 0 and at most 2000 mm`, `argument 'points' must be a list of [x, y] points`, `argument 'points' needs at least 2 points`, `argument 'points' has two equal points in a row`, `argument 'drill_mm' must be smaller than 'diameter_mm'`, `argument 'uuids' must not be empty`, `argument 'name' must not be empty`, `argument 'value' must not be empty for the field Reference` |
+| -32008 | `no open document` |
+| -32011 | `item <uuid> is locked`, `the requested item ID is not present in the given document`, `net '<net>' not found`, `reference '<ref>' already exists`, `footprint '<lib_id>' not found: <reason>` (`library '<lib>' is not in fp-lib-table`, `no file <path>`, `library '<lib>' has type <type>; only KiCad libraries are supported`), `cannot read footprint '<lib_id>': <reason>`, `rotation applies only to footprints; item <uuid> is a <type>`, `pcb_move_item cannot move a <type>; it moves footprints, tracks, arcs and vias`, `item <uuid> is a <pad or field> of a footprint; edit or delete the footprint`, `pcb_delete_items cannot delete a <type>`, `item <uuid> is a <type>; pcb_set_field changes fields of footprints`, `cannot move footprint <uuid>: it has an item of type <type> that lohuwika-mcp cannot move`, `cannot turn footprint <uuid> by <angle> degrees: it has a text box` |
+| -32012 | `edit not confirmed within 60 s` |
+| -32004, -32005, -32006 | as above; KiCad's text unchanged, for example `the requested document <name> is not open`, `KiCad is busy and cannot respond to API requests right now` (no retry) |
+
+Not checked against a real KiCad yet (fake KiCad of the tests:
+`tests/pcb_fake/mod.rs`, items from `tests/fixtures/kicad-10.0.8-board.txt`, made by
+`make-board-fixture.sh`): undo in the editor, drawing of placed footprints, `B.Cu`
+mirror, `AS_BUSY` during a user edit. Recording: LoHuWiKa#334.
+
 ## Version checks
 
 Done at start (log lines `KiCad: ...`, `LoHuWiKa: ...`) and on every `get_status`.
@@ -233,6 +448,8 @@ Done at start (log lines `KiCad: ...`, `LoHuWiKa: ...`) and on every `get_status
 - Test fixture: `crates/lohuwika-mcp/tests/fixtures/kicad-10.0.8-session.txt`, encoded
   by `protoc` from the KiCad 10.0.8 proto files (`make-kicad-session.sh`). Manual check
   and recording against a real KiCad: `crates/lohuwika-mcp/tests/real_kicad.rs`.
+- Messages of `run_drc` and `run_erc`: `crates/lohuwika-mcp/tests/fixtures/kicad-10.0.8-checks.txt`
+  (`make-kicad-checks.sh`, protoc, inner messages only). Real run: LoHuWiKa#334.
 
 ## Trace
 

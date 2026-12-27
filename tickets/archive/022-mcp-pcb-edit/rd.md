@@ -1,10 +1,10 @@
 # 022 - MCP tools: edit the PCB
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (live edits of user data, commits, confirmation, error paths)
 - Task: INT-10
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/022-mcp-pcb-edit
 - Merge into: dev
@@ -18,7 +18,7 @@
 An AI can create and change the PCB over MCP. Every call is one normal, undoable
 KiCad commit through the IPC API (PCB editing works on KiCad 10.0: `GetItems`,
 `CreateItems`, `UpdateItems`, `DeleteItems`, commits; checked 2026-11-27, see
-[KICAD_FORK.md](../../docs/integration/KICAD_FORK.md) section 2). Files are
+[KICAD_FORK.md](../../../docs/integration/KICAD_FORK.md) section 2). Files are
 never written directly.
 
 ## Requirements

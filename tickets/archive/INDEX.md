@@ -292,3 +292,13 @@
 | 049 | PEEC: high-frequency current distribution on the board (R + jωL) | done | 2026-12-26 | dev | [SUMMARY](049-peec-hf-current/SUMMARY.md) |
 | 335 | Project sidecar: devices on connector pins, `stimulus`, sweep and Monte Carlo, check without a run (rest of INT-09) | done | 2026-12-26 | dev | [SUMMARY](335-sidecar-devices-stimulus-sweep/SUMMARY.md) |
 | 242 | Read-only KiCad project import: schematic to netlist | done | 2026-12-26 | dev | [SUMMARY](242-kicad-project-import/SUMMARY.md) |
+| 022 | MCP tools: edit the PCB | done | 2026-12-26 | dev | [SUMMARY](022-mcp-pcb-edit/SUMMARY.md) |
+| 024 | MCP tools: run KiCad DRC and ERC | done | 2026-12-26 | dev | [SUMMARY](024-mcp-checks/SUMMARY.md) |
+| 042 | MCP tools: layout analysis for AI (loops, decoupling, crossings, copper DC) | done | 2026-12-26 | dev | [SUMMARY](042-mcp-layout-tools/SUMMARY.md) |
+| 336 | Monte Carlo and worst case of library part parameters | done | 2026-12-26 | dev | [SUMMARY](336-tolerance-of-device-parameters/SUMMARY.md) |
+| 240 | Autorouter post steps: stitching, zone vias, shield, via pullback | done | 2026-12-26 | dev | [SUMMARY](240-autorouter-post-steps/SUMMARY.md) |
+| 337 | Windows CI red: `project_sidecar` tests get absolute paths in `check-project` output | done | 2026-12-26 | dev | [SUMMARY](337-windows-project-check-paths/SUMMARY.md) |
+| 338 | `mcp_http` test c2 fails with `AddrInUse` (port race) | done | 2026-12-26 | dev | [SUMMARY](338-mcp-http-port-race/SUMMARY.md) |
+| 339 | Windows CI: `lohuwika-libcheck --test charge` fails (4 tests) | done | 2026-12-26 | dev | [SUMMARY](339-windows-libcheck-charge/SUMMARY.md) |
+| 340 | `kicad_cli` test `timeout_kills_the_whole_group` fails with ETXTBSY | done | 2026-12-26 | dev | [SUMMARY](340-kicad-cli-test-text-busy/SUMMARY.md) |
+| 341 | `lohuwika-cli` `tests/examples.rs` releases a port and binds it again | done | 2026-12-28 | dev | [SUMMARY](341-examples-test-port-reuse/SUMMARY.md) |

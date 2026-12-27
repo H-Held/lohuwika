@@ -134,6 +134,9 @@ impl FakeKicad {
             path.clone(),
         );
         std::thread::spawn(move || {
+            // TC-024-2: on `die_on_next` the socket is gone before the client sees the
+            // connection close; else its next request could still reach the dying listener.
+            let mut dying = None;
             for s in l.incoming() {
                 let Ok(mut s) = s else { break };
                 let mut hs = [0u8; 8];
@@ -155,8 +158,8 @@ impl FakeKicad {
                 let ty = request_type(body);
                 r2.lock().unwrap().push(ty.clone());
                 if d2.load(Ordering::SeqCst) {
-                    drop(s);
                     let _ = std::fs::remove_file(&p2);
+                    dying = Some(s);
                     break;
                 }
                 if h2.load(Ordering::SeqCst) {
@@ -176,6 +179,8 @@ impl FakeKicad {
                 out.extend_from_slice(reply);
                 let _ = s.write_all(&out);
             }
+            drop(l);
+            drop(dying);
         });
         Self {
             path,
@@ -191,14 +196,32 @@ impl FakeKicad {
     }
 }
 
+/// Write an executable script from a child process (TC-022-2). A write descriptor of this
+/// process would be inherited by a child that another test thread forks at that moment, and
+/// starting the script would then fail with ETXTBSY ("Text file busy", execve(2)).
+#[cfg(unix)]
+pub fn write_script(path: &Path, text: &str) {
+    use std::io::Write as _;
+    let mut c = std::process::Command::new("/bin/sh")
+        .args(["-c", "cat > \"$0\" && chmod 755 \"$0\""])
+        .arg(path)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    c.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+    assert!(
+        c.wait().unwrap().success(),
+        "cannot write {}",
+        path.display()
+    );
+}
+
 /// Write a `lohuwika` stub that prints `json` for `--version --json`. Returns its path.
 pub fn lohuwika_stub(dir: &Path, json: &str) -> PathBuf {
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
         let p = dir.join("lohuwika");
-        std::fs::write(&p, format!("#!/bin/sh\necho '{json}'\n")).unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        write_script(&p, &format!("#!/bin/sh\necho '{json}'\n"));
         p
     }
     #[cfg(windows)]

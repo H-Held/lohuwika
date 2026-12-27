@@ -13,6 +13,39 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `<project>-lohuwika/activity/<date>.jsonl` only with `--log-activity`. Slow clients get a `dropped` event after 1000
   missed events. `get_status` names `events: polling (PCB only)`. New error -32020 `activity_off`
   ([docs/api/mcp.md](docs/api/mcp.md#activity-stream-and-log), LoHuWiKa#026). (Y)
+- PCB edit tools in `lohuwika-mcp` (level `edit`): `pcb_place_footprint`, `pcb_move_item`, `pcb_add_track`,
+  `pcb_add_via`, `pcb_delete_items`, `pcb_set_field`. One undoable KiCad commit per call, dropped on any failure; the
+  answer has `commit_id`, created, changed (before, after) and deleted UUIDs. Locked items, unknown nets and duplicate
+  references are refused before any write. Footprints are read from the project or global `fp-lib-table`. Edits wait
+  for the owner by default: `--confirm on|off`, new commands `lohuwika-mcp confirm <call id>` and `lohuwika-mcp
+  pending`, control commands `confirm` and `pending`; after 60 s `edit not confirmed within 60 s`. New error codes
+  -32011 `edit_refused`, -32012 `edit_not_confirmed`; -32008 `no_document` as in LoHuWiKa#024. `lohuwika-mcp` now depends on
+  `lohuwika-sexpr` ([docs/api/mcp.md](docs/api/mcp.md#pcb-edit-tools-lohuwika022), LoHuWiKa#022). (Y)
+- `lohuwika route` post steps on an existing board, without routing: `--via-pullback` (vias off pads, joined by short
+  tracks), `--zone-vias` (one via per SMD pad of a net with a zone, rework clearance 0.6 mm), `--shield
+  <victim>,<aggressor>` (GND vias between two tracks that run side by side), `--stitch <net>` (vias of a zone net on a
+  2.5 mm lattice). Config `[route.post]` (`stitch_pitch_mm`, `zone_via_clearance_mm`, `shield_pitch_mm`,
+  `shield_net`). New error E1365 `net '<n>' has no zone`; `route: nothing to do`. New module `lohuwika_route::post`,
+  `Options::post` ([docs/api/route.md](docs/api/route.md#post-steps), LoHuWiKa#240). (Y)
+- Monte Carlo and worst case of library part parameters: `.tol X<inst>.<param> <percent> [dist=uniform|gauss]`
+  varies a `real`, adjustable parameter of a part instance in `--mc` and `--wc` (needs `--library`), inside its
+  `min`/`max`; one CSV column `x<inst>.<param>` after the R, C and L. The project file item
+  `{ param = "<device>.<parameter>", percent = <p> }` gives that line instead of E1545. New errors E1065 to E1069;
+  E1062 also for an unknown part instance and a missing library; E1545 only for a `.param` of the netlist, with the
+  text `... vary the R, C and L of the netlist and the parameters of devices`. New in `lohuwika-spice`:
+  `tolerances_with_parts`, `tolerance_errors`, `tolerates_part_parameters`, `PartTarget`, fields `params` and
+  `bounds` of `Toleranced` ([docs/api/tolerance.md](docs/api/tolerance.md#part-parameters), LoHuWiKa#336). (Y)
+- `lohuwika-mcp` layout tools (LoHuWiKa#042): `layout_loops`, `layout_decoupling`, `layout_crossings`, `layout_dc`
+  (level `read`) run `lohuwika layout` on a copy of the live board and answer its `--json` text byte for byte;
+  default `detail` `summary`; `save_baseline` and `compare` use the baselines of the project folder.
+  `layout_config_set` (level `edit`) adds or changes `[[loop]]`, `[[decoupling]]` and `[[crossings.class]]` entries
+  of `lohuwika-layout.toml`, checked against the live board. New error code -32030 `layout_error`
+  ([docs/api/mcp.md](docs/api/mcp.md)). (Y)
+- `lohuwika-mcp` tools `run_drc` and `run_erc` (level `read`): KiCad DRC of a copy of the live board (by IPC
+  `SaveCopyOfDocument`, with the project's `.kicad_pro` and `.kicad_dru`) and ERC of the saved schematic through
+  `kicad-cli --format json --units mm`; findings with severity, type, description, position in mm and item UUIDs,
+  counts, `clean`. Time limit 120 s, `KICAD_CLI`. New error codes -32008 `no_document`, -32009 `check_failed`,
+  -32010 `check_timeout` ([docs/api/mcp.md](docs/api/mcp.md), LoHuWiKa#024). (Y)
 - `lohuwika import kicad <file.kicad_pro|file.kicad_sch> [-o <file.cir>]`: KiCad 10 project to netlist, read only,
   without KiCad. Own reader of `.kicad_sch`: units, rotation and mirror, embedded symbols, wires, junctions, buses,
   labels, power symbols, sheets used more than once; net names as KiCad 10 shows them. Models from `[kicad.parts]` of
@@ -487,6 +520,22 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Test `lohuwika-cli` `examples::examples_run` could fail at random for `examples/esp32-demo`: the port for "no
+  endpoint" was released before the run, and another socket could listen on it. It stays bound without listening
+  now (`support::closed_port`, LoHuWiKa#341, TC-341-1). (Z)
+- New test `kicad_cli::tests::scripts_start_while_other_threads_spawn` (`lohuwika-mcp`): 50 scripts written and
+  started while 4 threads start programs. It fails with `Text file busy (os error 26)` before TC-022-2 and passes
+  after it, so the random ETXTBSY of `timeout_kills_the_whole_group` stays fixed (LoHuWiKa#340). The server
+  starts no file it wrote. (Z)
+- Tests of `lohuwika-libcheck` for charge elements (`tests/charge.rs`) pass on Windows: they compare the console
+  text with `\n` line ends; the tool writes `\r\n` there on purpose (TC-339-1, LoHuWiKa#339). The program is
+  unchanged. (Z)
+- Test `lohuwika-mcp` `mcp_http::c2_other_addresses_are_refused_before_any_socket` failed at random with
+  `AddrInUse`: it bound a free port twice. It holds the first listener now (LoHuWiKa#338, TC-338-1). The server
+  binds once and has no such race. (Z)
+- Tests of `lohuwika check-project` (`project_sidecar.rs`) pass on Windows: the test helper now removes the scratch
+  folder also in its JSON escaped form and with `/` (TC-337-1). The program output is unchanged; `docs/api/project.md`
+  states how messages name the project file and stimulus files (LoHuWiKa#337). (Z)
 - `lohuwika run`: a diode with `rs` and `cjo` behind a capacitor with `uic` gave 2e10 V with exit code 0, without `R14`
   of the netlist `MNA singular or ill-conditioned matrix`. An extrapolated Newton start past the exponential law of a
   diode (exponent above 100) is dropped: the step starts again from the last point with backward Euler, as after an

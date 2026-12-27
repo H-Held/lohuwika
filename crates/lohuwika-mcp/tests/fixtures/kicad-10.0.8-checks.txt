@@ -1,0 +1,13 @@
+# Inner KiCad IPC messages of run_drc and run_erc, encoded by protoc from the KiCad 10.0.8
+# proto files. Not recorded from a running KiCad (LoHuWiKa#334). Made by make-kicad-checks.sh.
+# <name> <hex of the inner message>
+get_open_documents_pcb 0803
+get_open_documents_sch 0801
+open_documents_pcb 0a260803220e64656d6f2e6b696361645f7063622a120a0464656d6f120a2f776f726b2f64656d6f
+open_documents_sch 0a120801220e64656d6f2e6b696361645f736368
+open_documents_none 
+save_copy 0a260803220e64656d6f2e6b696361645f7063622a120a0464656d6f120a2f776f726b2f64656d6f12152f746d702f782f64656d6f2e6b696361645f7063621a021001
+get_binary_path 0a096b696361642d636c69
+binary_path 0a122f7573722f62696e2f6b696361642d636c69
+expand_project 0a020806120b247b4b4950524a4d4f447d120e247b50524f4a4543544e414d457d1801
+expanded_project 0a0a2f776f726b2f64656d6f0a0464656d6f

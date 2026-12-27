@@ -963,12 +963,14 @@ enum Target {
     Global(String),
 }
 
-/// Read `param` of a sweep or tolerance entry.
+/// Read `param` of a sweep (`sweep`) or tolerance entry. A tolerance entry leaves the type of a
+/// device parameter to the `.tol` line (LoHuWiKa#336).
 fn target(
     r: &mut Reader<'_>,
     e: &Entry,
     key: &str,
     devices: &BTreeMap<String, (String, Option<&PartDef>)>,
+    sweep: bool,
 ) -> Option<Target> {
     let text = r.string(e, key)?;
     if let Some((dev, p)) = text.split_once('.') {
@@ -987,7 +989,7 @@ fn target(
             r.bad("E0201", at(e), key, text);
             return None;
         };
-        if !matches!(pd.ty.as_str(), "real" | "integer" | "") {
+        if sweep && !matches!(pd.ty.as_str(), "real" | "integer" | "") {
             let text = format!(
                 "parameter '{p}' of part '{}' is no number; it cannot be swept",
                 def.id
@@ -1061,7 +1063,7 @@ fn sweep(
             r.bad("E1503", head, &key, "sweep entry needs param");
             continue;
         };
-        let Some(tg) = target(r, pe, &format!("{key}.param"), devices) else {
+        let Some(tg) = target(r, pe, &format!("{key}.param"), devices, true) else {
             continue;
         };
         let what = match &tg {
@@ -1372,24 +1374,31 @@ fn tolerance(
                 }
             }
             let name = match te.key.as_str() {
-                "param" => {
-                    if let Some(tg) = target(r, te, &tk, devices) {
-                        if swept.contains(&tg) {
-                            let text = format!(
-                                "parameter '{}' is in [[sweep]] and [tolerance]",
-                                shown(&te.value)
-                            );
-                            r.bad("E1535", at(te), &tk, text);
-                        } else {
-                            let text = format!(
-                                "tolerance of parameter '{}' is not supported: --mc and --wc vary the R, C and L of the netlist",
-                                shown(&te.value)
-                            );
-                            r.bad("E1545", at(te), &tk, text);
-                        }
+                "param" => match target(r, te, &tk, devices, false) {
+                    Some(tg) if swept.contains(&tg) => {
+                        let text = format!(
+                            "parameter '{}' is in [[sweep]] and [tolerance]",
+                            shown(&te.value)
+                        );
+                        r.bad("E1535", at(te), &tk, text);
+                        None
                     }
-                    None
-                }
+                    // LoHuWiKa#336: the `.tol` line checks type, value and range of the parameter.
+                    Some(Target::Device { device, param, .. }) => Some(format!(
+                        "x{}.{}",
+                        device.to_ascii_lowercase(),
+                        param.to_ascii_lowercase()
+                    )),
+                    Some(Target::Global(_)) => {
+                        let text = format!(
+                            "tolerance of parameter '{}' is not supported: --mc and --wc vary the R, C and L of the netlist and the parameters of devices",
+                            shown(&te.value)
+                        );
+                        r.bad("E1545", at(te), &tk, text);
+                        None
+                    }
+                    None => None,
+                },
                 "type" => match r.string(te, &tk) {
                     Some(ty) if ["r", "c", "l"].contains(&ty.to_ascii_lowercase().as_str()) => {
                         Some(ty.to_ascii_lowercase())
