@@ -14,12 +14,13 @@ Updated: 2026-12-28 UTC
   067 and 317), and the 20 rows after cleanup 322 in `tickets/archive/INDEX.md`:
   299, 031, 316, 222, 330, 216, 021, 081, 049, 335, 242, 022, 024, 042, 336,
   240, 337, 338, 339, 340.
-- Step 1 (review) running.
+- Steps 1 (review) and 2 (refactor) done. Step 3: no performance finding.
+  Step 4: one test comment fixed, no test merged or removed.
+- Follow-up tickets 344 to 356 on `dev` (c77d79b3).
 
 ## Next step
 
-Review by area, findings list below, then refactor only listed findings in
-files that no locked ticket names.
+Affected tests, commit, push. Then the full run under the machine hold, CI, merge.
 
 ## Files not changed here (locked tickets, R5)
 
@@ -40,17 +41,27 @@ files that no locked ticket names.
 
 - 2026-12-28: scope widened from the 5 tickets of `Related` to all unreviewed
   merged tickets (coordinator). Reason: 28 tickets wait for a cleanup.
+- 2026-12-28: `docs/TASKS.md` not changed: the ticket has `Task: none`, and no
+  task row names a cleanup.
 - 2026-12-28: review split by area to parallel read-only reviewers; every
   finding is checked again before it is listed.
 
 ## Findings
 
-(review running)
+Full list with file, kind and result: [docs/reviews/2026-12-28-329-cleanup.md](../../docs/reviews/2026-12-28-329-cleanup.md).
+
+- Fixed here (12): 335-1, 335-2, 335-3, 335-5, 339-1, 242-2, 242-4, 242-8,
+  240-3, 319-1, 031-4, 336-1 (comment only).
+- Bugs (17): new tickets 344 to 354; security 021-1 and 022-1 in 351.
+- Missing tests: ticket 355. lohuwika-mcp findings (crate locked): ticket 356.
+- Kept or skipped with reason: rest of the list in the report.
 
 ## Tests
 
 | Command | Result (summary line) |
 |---|---|
+| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` | clean |
+| `cargo test --release --locked -p lohuwika-libformat -p lohuwika-libcheck -p lohuwika-spice -p lohuwika-route -p lohuwika-cli -- --skip speed_medium --skip speed_slow` | 2603 passed, 0 failed, 13 ignored |
 
 ## Test changes
 

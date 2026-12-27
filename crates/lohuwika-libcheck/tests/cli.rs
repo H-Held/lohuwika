@@ -7,15 +7,9 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::{describe, library_dir, run, scratch_dir};
+use common::{describe, library_dir, run, scratch_dir, text};
 
 const USAGE_HINT: &str = "\n\nRun `lohuwika-libcheck --help` for usage.\n";
-
-/// Console text with CRLF line ends (Windows text mode, as the reference
-/// tool writes it) turned back into LF for comparisons.
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).replace("\r\n", "\n")
-}
 
 fn stdout(o: &std::process::Output) -> String {
     text(&o.stdout)

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
-use common::{describe, scratch_dir};
+use common::{describe, scratch_dir, text};
 
 const PART: &str = include_str!("fixtures/library_data/table_load.toml");
 
@@ -49,10 +49,6 @@ fn tool(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .output()
         .expect("the lohuwika-libcheck test binary must start")
-}
-
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).replace("\r\n", "\n")
 }
 
 /// `code file:line:column message` of every message.

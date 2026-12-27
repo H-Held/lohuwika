@@ -327,7 +327,6 @@ struct Reader<'a> {
     names: &'a NetlistNames,
     kicad: Option<Result<KicadNetlist, ()>>,
     kicad_path: Option<(String, usize, usize)>,
-    keys: BTreeMap<(usize, usize), String>,
 }
 
 /// Place of an entry: line and column of its key.
@@ -340,7 +339,7 @@ fn at_node(n: &Node) -> (usize, usize) {
 }
 
 /// A name of letters, digits and `_`, starting with a letter or `_`.
-fn is_name(s: &str) -> bool {
+pub(crate) fn is_name(s: &str) -> bool {
     let mut c = s.chars();
     c.next()
         .is_some_and(|f| f.is_ascii_alphabetic() || f == '_')
@@ -602,7 +601,7 @@ fn devices(r: &mut Reader<'_>, node: &Node, swept: &Swept) -> Vec<Device> {
         );
         return out;
     };
-    if !items.is_empty() && r.library.is_none() && !r.problems.iter().any(|p| p.code == "E1516") {
+    if !items.is_empty() && r.library.is_none() {
         let text = "devices need a part library: give --library <dir>";
         r.bad("E1516", at_node(&items[0]), "devices", text);
     }
@@ -1510,7 +1509,6 @@ pub(crate) fn read(
         names: &names,
         kicad: None,
         kicad_path: None,
-        keys: BTreeMap::new(),
     };
     for e in &doc.entries {
         if e.key == "instances" {
@@ -1605,7 +1603,7 @@ pub(crate) fn read(
     if !r.problems.is_empty() {
         return Err(r.problems);
     }
-    let mut keys = std::mem::take(&mut r.keys);
+    let mut keys = BTreeMap::new();
     let mut note = |g: &Generated| {
         keys.insert((g.line, g.col), g.key.clone());
     };
