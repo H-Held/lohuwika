@@ -1,6 +1,6 @@
 # 341 - Progress
 
-Updated: 2026-12-26 16:50 UTC
+Updated: 2026-12-28 (session restart)
 
 ## State
 
@@ -17,6 +17,9 @@ Updated: 2026-12-26 16:50 UTC
 - R2: `run_without_endpoint` uses `support::closed_port()`, held until the run ends. No retry, no product change.
   Same stress, 100 runs: 0 failed.
 - R3: same checks (E1020 with that port). TC-341-1 recorded; CHANGELOG (Z).
+
+- 2026-12-28: the session was interrupted on 2026-12-26 about 17:30 UTC before the full run and restarted by
+  the coordinator. Same lock. `dev` unchanged since `45f69330`; the branch contains it.
 
 ## Next step
 
