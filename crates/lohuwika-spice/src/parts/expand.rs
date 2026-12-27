@@ -55,6 +55,8 @@ pub(crate) enum ItemKind {
         expr: ExprPtr,
         r_out: f64,
     },
+    /// Charge element: charge `q` from the first to the second net (LoHuWiKa#216).
+    Charge { q: ExprPtr },
     /// Noise source; its series is made for the length of the run.
     Noise { voltage: bool, noise: Noise },
     /// Switch that is closed while the expression is not 0.
@@ -412,7 +414,9 @@ impl<'a> Expander<'a> {
                 .iter()
                 .filter(|e| on(&e.feature))
                 .filter_map(|e| match &e.kind {
-                    ElementKind::Source { expr, .. } => Some(expr.as_str()),
+                    ElementKind::Source { expr, .. } | ElementKind::Charge { q: expr } => {
+                        Some(expr.as_str())
+                    }
                     _ => None,
                 })
                 .chain(model.signals.iter().flat_map(|s| {
@@ -1199,6 +1203,12 @@ impl<'a> Expander<'a> {
                     expr,
                     r_out: 0.0,
                 }
+            }
+            ElementKind::Charge { q } => {
+                let Some(q) = self.expression(q, scope, &what, &place) else {
+                    return;
+                };
+                ItemKind::Charge { q }
             }
             ElementKind::Part { .. } => return,
         };

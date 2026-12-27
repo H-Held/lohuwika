@@ -10,7 +10,7 @@ limited by the trace. Ticket: LoHuWiKa#045.
 |---|---|
 | Option before the command | `lohuwika --trace traces/ run rc.cir` (also `--trace=traces/`) |
 | Environment | `LOHUWIKA_TRACE=traces/ lohuwika run rc.cir` |
-| MCP server (later, LoHuWiKa#021) | `lohuwika-mcp serve --trace <dir>` |
+| MCP server ([mcp.md](mcp.md)) | `lohuwika-mcp serve --trace <dir>` |
 
 - `--trace` wins over `LOHUWIKA_TRACE`. Empty `LOHUWIKA_TRACE` = off.
 - When on, standard error gets one line: `trace on: <file>`.

@@ -55,6 +55,7 @@ API and skip the netlist layer; most tests do this.
 | lohuwika-cli | | The `lohuwika` command line tool, callable in-process for tests; run report files (`report`, LoHuWiKa#055). |
 | lohuwika-layout | | Layout analysis of saved KiCad 10 boards: own s-expression reader, board model, config, stable JSON, baseline compare; tool `dc` (module `dc`: copper grid, conjugate gradients, PNG writer); tool `field` (module `field`: hotspots, PNG per layer, HTML viewer with inline JavaScript); see [api/layout.md](api/layout.md). Module `mech`: board eigenfrequencies (Mindlin plate, banded subspace iteration), see [api/mech.md](api/mech.md). |
 | lohuwika-trace | | Trace log of tool calls (JSON lines), `stats` and `compare`; see [api/trace.md](api/trace.md). |
+| lohuwika-mcp | | MCP server `lohuwika-mcp` (stdio, HTTP on 127.0.0.1): KiCad IPC client (NNG REQ, own protobuf code), version checks, session and owner tokens, control channel, permission levels; see [api/mcp.md](api/mcp.md). |
 
 ## Transient solver
 

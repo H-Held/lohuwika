@@ -85,6 +85,8 @@ pub struct ParamDef {
     pub name: String,
     /// `real`, `integer`, `boolean`, `string` or `enum`.
     pub ty: String,
+    /// Unit of the value (SPEC section 5.3); `1` when the file gives none.
+    pub unit: String,
     /// Default value; strings and enums are always [`RawValue::Text`].
     pub default: RawValue,
     /// Smallest allowed value.
@@ -164,6 +166,12 @@ pub enum ElementKind {
         voltage: bool,
         /// Expression.
         expr: String,
+    },
+    /// Charge element (LoHuWiKa#216): the charge `q` in C between its two nodes, an
+    /// expression of `V()` and parameters; its current is `dq/dt`.
+    Charge {
+        /// Expression of the charge.
+        q: String,
     },
     /// Instance of another part.
     Part {
@@ -1087,6 +1095,7 @@ fn param(t: &Table) -> ParamDef {
     ParamDef {
         name: text(t, "name"),
         ty,
+        unit: word(t, "unit").unwrap_or_else(|| "1".to_owned()),
         default,
         min: num(t, "min"),
         max: num(t, "max"),
@@ -1242,6 +1251,8 @@ fn element(t: &Table) -> ElementDef {
             id,
             features: switches(t),
         }
+    } else if text(t, "type") == "charge" {
+        ElementKind::Charge { q: text(t, "q") }
     } else if text(t, "type") == "B" {
         ElementKind::Source {
             voltage: text(t, "source") == "voltage",

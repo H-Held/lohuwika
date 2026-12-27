@@ -55,6 +55,7 @@ mod robust_cmd;
 mod room;
 mod route_cmd;
 mod shoot_cmd;
+mod sidecar;
 mod steady_cmd;
 mod step_cmd;
 mod table_file;
@@ -108,12 +109,18 @@ pub const EXIT_CHECK: i32 = 3;
 const USAGE_TEXT: &str = "Usage:
   lohuwika [--trace <dir>] <command>
   lohuwika run [options] <netlist>   simulate a SPICE netlist (.tran) and print CSV
+  lohuwika run [options] <project.lohuwika.toml>
+                                   the netlist of the project with its [[devices]],
+                                   [[sweep]] and [tolerance] (docs/api/project.md)
   lohuwika convert <file> [-o <csv>] [--threads <n|auto>]
                                    turn a binary table (run --format bin) into CSV
                                    (docs/api/table-file.md)
   lohuwika import asc <file.asc> [-o <file.cir>] [--symbols <dir>]
                                    turn an LTspice schematic into a netlist
                                    (docs/api/import-asc.md)
+  lohuwika import kicad <file.kicad_pro|file.kicad_sch> [-o <file.cir>]
+                                   turn a KiCad 10 project into a netlist, read only
+                                   (docs/api/import-kicad.md)
   lohuwika cache info|clear [<netlist>]
                                    size or removal of stored results (docs/api/cache.md)
   lohuwika robust <netlist> [options]
@@ -121,7 +128,7 @@ const USAGE_TEXT: &str = "Usage:
                                    which fault breaks which .check (docs/api/robust.md)
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
-                                   crossings, kelvin, loops, decoupling, stray)
+                                   crossings, kelvin, loops, decoupling, stray, hf)
   lohuwika report <project|netlist|folder> --pdf <file> [options]
                                    PDF report of the check results (docs/api/report.md)
   lohuwika report <project|netlist|folder> --list-checks
@@ -130,6 +137,10 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika test <project|folder> [--test <name>]... [--json] [-o <csv>]
               [--library <dir>]... [--ratings warn|strict|off]
                                    run the [[tests]] of the project file (docs/api/test.md)
+  lohuwika check-project <project|folder> [--library <dir>]... [--json]
+                                   every check of run and test on the project file, its
+                                   netlist and library, without a simulation; all problems
+                                   (docs/api/project.md)
   lohuwika library-test <dir> [--part <id>]
                                    run the reference tests of a part library
                                    (docs/api/library.md)
@@ -345,6 +356,7 @@ Options of layout (docs/api/layout.md):
   --reference           decoupling: compare with the reference layout of the library part
   --save-config         with --assign: write these entries into the config file
   --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
+  --freq <list>         hf: frequencies in Hz, 1e3,1e6 or log:<from>:<to>:<per_decade>
 
 Options of report (docs/api/report.md):
   --pdf <file>          write the PDF report (A4) to <file>
@@ -363,10 +375,17 @@ Options of test (docs/api/test.md):
   --json                test report 1.1 as JSON on standard output instead of text
   -o, --output <file>   waveform CSV of the test run (as run -o); needs exactly one --test
 
+Options of check-project (docs/api/project.md):
+  --library <dir>       part library of the devices and the netlist; may repeat
+  --json                problems as JSON (project check 1.0) on standard output
+
 Options of import asc (docs/api/import-asc.md):
   -o, --output <file>   netlist file (default: standard output)
   --symbols <dir>       further folder with .asy symbol files, also more than once;
                         the folder of the schematic is always read
+
+Options of import kicad (docs/api/import-kicad.md):
+  -o, --output <file>   netlist file (default: standard output); never a KiCad file
 
 Options of comm check (docs/api/comm-tolerance.md):
   --protocol <p>        uart, i2c, spi, usb, can or lin
@@ -425,11 +444,16 @@ Options of route (docs/api/route.md):
   --json <file>         write the result as JSON
   --progress text|json  progress lines on standard error (default text)
   --resume              continue from <out>.route-state (saved after every pass and on Ctrl+C)
-  --config <file>       config with [route.layers] (default lohuwika-layout.toml next to the board)
+  --config <file>       config with [route.layers] and [route.post] (default lohuwika-layout.toml next to the board)
+  --via-pullback        post step: move vias off pads (no routing; also for the other post steps)
+  --zone-vias           post step: one via per SMD pad of a net with a zone
+  --stitch <net>        post step: via stitching of the zones of <net>
+  --shield <victim>,<aggressor>  post step: shield vias between two tracks
 
 Exit codes: 0 success, 1 netlist or simulation error, 2 invalid command line,
 3 at least one .check failed, a library part outside its limits, or a part rating
 exceeded with --ratings strict.
+check-project: 0 no problem, 1 at least one problem, 2 invalid command line.
 robust: 0 report written (also when faults break checks), 1 netlist error, no
 .tran or .check, or baseline fails a check, 2 invalid command line.
 layout: 0 run ok (findings are not errors), 1 input or config error, 2 invalid
@@ -544,6 +568,7 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             parts_cmd::library_test_command(rest, out, err)
         }
         [cmd, rest @ ..] if cmd == "test" => test_cmd::test_command(rest, out, err),
+        [cmd, rest @ ..] if cmd == "check-project" => sidecar::check::check_command(rest, out, err),
         [cmd, ..] => usage_error(err, &format!("unknown command '{cmd}'")),
     }
 }
@@ -650,7 +675,7 @@ fn convert_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
 }
 
 /// The `run` command.
-fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut netlist = String::new();
     let mut output = String::new();
     let mut op_out = String::new();
@@ -958,6 +983,18 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     if netlist.is_empty() {
         return usage_error(err, "run needs a netlist file");
     }
+    // LoHuWiKa#335: the netlist of a project file with its devices, sweep and tolerance.
+    if sidecar::is_project(&netlist) {
+        let a = sidecar::RunArgs {
+            args,
+            project: &netlist,
+            libraries: &libraries,
+            mc: mc.is_some(),
+            seed: seed.is_some(),
+            wc,
+        };
+        return sidecar::run_project(&a, out, err);
+    }
     let pattern = match steady.settings() {
         Ok(s) => s,
         Err(wrong) => return wrong.print(err),
@@ -1151,7 +1188,17 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         if flat.directives.iter().any(|d| d.name == ".fft") {
             fft_cmd::not_with(what, err);
         }
-        let tol = match lohuwika_spice::netlist::tolerances(&flat) {
+        // LoHuWiKa#336: parameters of part instances are checked with the library.
+        let parts =
+            if !libraries.is_empty() && lohuwika_spice::netlist::tolerates_part_parameters(&flat) {
+                match parts_cmd::load(&libraries, err) {
+                    Ok(l) => Some(l),
+                    Err(failed) => return failed.code,
+                }
+            } else {
+                None
+            };
+        let tol = match lohuwika_spice::netlist::tolerances_with_parts(&flat, parts.as_ref()) {
             Ok(t) => t,
             Err(e) => {
                 return step_cmd::refused(err, e.code, &e.loc.file, e.loc.line, &e.message).code
@@ -1179,9 +1226,12 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         return step_cmd::run(&runs(vary), live.as_ref(), out, err).code;
     }
     // LoHuWiKa#062: `.step` in the netlist file. Only files that name it are read twice.
+    // LoHuWiKa#335: or in the lines of the project file of `lohuwika run <project>`.
+    let in_project = lohuwika_spice::netlist::project_lines(&netlist)
+        .is_some_and(|p| p.lines.iter().any(|l| l.text.starts_with(".step")));
     let stepped = std::fs::read(&netlist)
         .ok()
-        .filter(|t| t.windows(5).any(|w| w.eq_ignore_ascii_case(b".step")))
+        .filter(|t| in_project || t.windows(5).any(|w| w.eq_ignore_ascii_case(b".step")))
         .map(|_| lohuwika_spice::netlist::read_spice_file(&netlist, &ReadOptions::default()));
     if let Some(deck) = stepped {
         let sweep = match lohuwika_spice::netlist::step_sweep(&deck) {

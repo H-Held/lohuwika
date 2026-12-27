@@ -110,7 +110,9 @@ impl Importer<'_> {
                 // LoHuWiKa#062: `lohuwika run` runs the steps of the netlist file; one run
                 // sees its values. In an include file the run would not see the step.
                 ".step" => {
-                    if net.files.first().is_some_and(|top| *top != d.loc.file) {
+                    if net.files.first().is_some_and(|top| *top != d.loc.file)
+                        && !crate::netlist::is_project_file(&d.loc.file)
+                    {
                         return fail(&d.loc, ".step: only in the netlist file, not in an include");
                     }
                 }
@@ -245,7 +247,8 @@ impl Importer<'_> {
         Ok(())
     }
 
-    /// `.options key=value ...`: reltol, abstol and method; returns the method if given.
+    /// `.options key=value ...`: reltol, abstol, fast, linexact and method; returns the method if
+    /// given.
     fn options(&mut self, d: &Directive) -> Result<Option<Method>> {
         let t = &d.tokens;
         let mut method = None;
@@ -273,6 +276,13 @@ impl Importer<'_> {
                         return fail(&d.loc, ".options abstol: must be positive");
                     }
                     self.given.abs_tol = Some(self.sim.settings.abs_tol);
+                }
+                "linexact" => {
+                    self.sim.settings.linexact = match val {
+                        "0" => false,
+                        "1" => true,
+                        _ => return fail(&d.loc, ".options linexact: expected 0 or 1"),
+                    };
                 }
                 "fast" => {
                     let level = match val {

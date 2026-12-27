@@ -183,7 +183,9 @@ impl Linear<'_> {
                     };
                     [Some((d.a, d.b, density)), None]
                 }
-                Kind::C | Kind::L | Kind::V | Kind::I | Kind::Bi | Kind::Bv => continue,
+                Kind::C | Kind::L | Kind::V | Kind::I | Kind::Bi | Kind::Bv | Kind::Charge => {
+                    continue
+                }
             };
             for (from, to, density) in own.into_iter().flatten() {
                 sources.push(Source {

@@ -260,12 +260,14 @@ impl PartChecker<'_> {
         let ty = en.as_str().unwrap_or_default().to_string();
         let ps = find_prim(&ty);
         let ps = match ps {
-            Some(p) if p.element != "B" => p,
+            Some(p) if !matches!(p.element, "B" | "charge") => p,
             _ => {
                 let types = prim_types(false);
                 let s = suggest(&ty, &types);
                 let hint = if ty == "B" {
                     "a behavioral source needs kind = \"behavioral\" or a `B` element in a subcircuit".to_string()
+                } else if ty == "charge" {
+                    "a charge element is only allowed in [[model.elements]]".to_string()
                 } else if s.is_empty() {
                     "see SPEC.md section 9.2".to_string()
                 } else {
@@ -454,6 +456,7 @@ impl PartChecker<'_> {
                 opt("polarity", VT::String),
                 opt("source", VT::String),
                 opt("expr", VT::String),
+                opt("q", VT::String),
                 opt("feature", VT::String),
                 opt("when_disabled", VT::String),
                 opt("description", VT::String),
@@ -742,8 +745,20 @@ impl PartChecker<'_> {
                 );
             }
         }
+        if ty != "charge" && e.contains("q") {
+            let loc = self.ctx.key_at(e, "q");
+            self.ctx.report(
+                "E0004",
+                loc,
+                format!("key `q` is not allowed for {where_}"),
+                "`q` is only used with type = \"charge\"",
+                1,
+            );
+        }
         if ty == "B" {
             self.check_behavioral_element(e, &where_, in_test);
+        } else if ty == "charge" {
+            self.check_charge_element(e, &where_, &name, in_test);
         } else {
             for k in ["source", "expr"] {
                 if e.contains(k) {
@@ -764,6 +779,34 @@ impl PartChecker<'_> {
             }
         }
         self.check_polarity(e, ps, &where_, false);
+    }
+
+    /// A charge element (LoHuWiKa#216): `q` is required, `params`, `source` and `expr` are not
+    /// allowed.
+    fn check_charge_element(&mut self, e: &Table, where_: &str, name: &str, in_test: bool) {
+        for k in ["params", "source", "expr"] {
+            if e.contains(k) {
+                let loc = self.ctx.key_at(e, k);
+                self.ctx.report(
+                    "E0004",
+                    loc,
+                    format!("key `{k}` is not allowed for {where_}"),
+                    "a charge element is defined by q = \"...\"",
+                    k.len(),
+                );
+            }
+        }
+        if !e.contains("q") {
+            let loc = self.ctx.at_table(e);
+            self.ctx.report1(
+                "E0501",
+                loc,
+                format!("charge element {name}: missing q"),
+                "add q = \"<charge in C as an expression of V() and parameters>\"",
+            );
+        } else if !in_test {
+            self.expression(e, "q", where_, ExprKind::Normal);
+        }
     }
 
     /// A behavioral source `B`: `source` and `expr` are required.
@@ -792,7 +835,7 @@ impl PartChecker<'_> {
         self.ctx
             .choice(e, "source", &["voltage", "current"], where_);
         if !in_test {
-            self.expression(e, "expr", where_, ExprKind::Normal);
+            self.expression(e, "expr", where_, ExprKind::Branch);
         }
     }
 

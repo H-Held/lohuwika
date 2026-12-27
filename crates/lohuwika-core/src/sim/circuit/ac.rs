@@ -324,6 +324,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Drv => "gate driver",
         Kind::Led => "led",
         Kind::Bi | Kind::Bv => "expression",
+        Kind::Charge => "charge",
     }
 }
 
@@ -539,6 +540,32 @@ impl<'a> Linear<'a> {
                 parts.conduct(nodes, CD, g(if on { 1.0 / d.v } else { GMIN }));
                 parts.conduct(nodes, CB, g(if on { GMIN } else { 1.0 / d.p }));
                 parts.conduct(nodes, AB, g(GMIN));
+            }
+            Kind::Charge => {
+                // i = jw sum dq/dv_k v_k (LoHuWiKa#216).
+                let ctl = Controls {
+                    branch: &self.branch,
+                    drivers: &[],
+                    drives: &[],
+                    past: None,
+                    slots: &self.bias.slots,
+                };
+                let value = |&term: &Term| ctl.value(x, term, RUNNING);
+                let mut values: Vec<f64> = d.terms.iter().map(value).collect();
+                let slopes = source_slopes(d, &mut values);
+                for (&term, slope) in d.terms.iter().zip(slopes) {
+                    let column = match term {
+                        Term::Node(0) | Term::Time | Term::Slot(_) => continue,
+                        Term::Node(n) => n - 1,
+                        Term::Current(device) => self.branch[device],
+                    };
+                    parts.flows.push(Flow {
+                        from: 0,
+                        to: 1,
+                        column,
+                        coefficient: c(slope),
+                    });
+                }
             }
             Kind::Bi | Kind::Bv => {
                 let ctl = Controls {

@@ -3,6 +3,7 @@
 //! Samples of a transient as one flat table in memory.
 
 use super::compiled::{self, Stop};
+use super::linexact;
 use super::pack::{Packer, ALL_BITS};
 use super::spill::{self, free_above_reserve, RamUse, SpillFile};
 use super::transient::{self, Counts, Rows};
@@ -669,9 +670,45 @@ fn hand_out(sink: &mut dyn RowSink, row: &[f64], counts: Counts) -> bool {
     sink.done()
 }
 
+/// [`Settings::linexact`] (LoHuWiKa#081): exact steps if the circuit is eligible, else
+/// [`solve_normal`] with the notice why not.
+fn solve(
+    c: &Circuit,
+    cfg: &Settings,
+    warning: &mut String,
+    sink: &mut dyn RowSink,
+) -> Result<Streamed> {
+    if !cfg.linexact || cfg.shoot.is_some() {
+        return solve_normal(c, cfg, warning, sink);
+    }
+    let notice = match linexact::Plan::new(c, cfg) {
+        Ok(plan) => {
+            let mut push = |row: &[f64], counts| hand_out(sink, row, counts);
+            let result = plan.run(cfg, &mut push)?;
+            return Ok(Streamed {
+                result,
+                ..Streamed::default()
+            });
+        }
+        Err(reason) => format!("linexact: circuit not eligible: {reason}"),
+    };
+    let add = |text: &mut String| {
+        *text = if text.is_empty() {
+            notice.clone()
+        } else {
+            format!("{notice}\n{text}")
+        };
+    };
+    let ran = solve_normal(c, cfg, warning, sink);
+    add(warning);
+    let mut ran = ran?;
+    add(&mut ran.result.warning);
+    Ok(ran)
+}
+
 /// Run on the compiled solver if asked (fast levels down after a Newton failure), else or
 /// after an unsupported circuit on the general solver; rows to `sink`.
-fn solve(
+fn solve_normal(
     c: &Circuit,
     cfg: &Settings,
     warning: &mut String,

@@ -33,6 +33,7 @@ pub mod describe;
 pub mod device;
 pub mod drive;
 pub mod interference;
+mod linexact;
 pub mod load;
 pub mod loop_gain;
 mod machine;
@@ -1521,6 +1522,50 @@ impl Circuit {
         Ok(())
     }
 
+    /// Nonlinear charge between `a` and `b` (LoHuWiKa#216): `q(v)` coulombs, with the controls
+    /// of [`behavioural_current`](Self::behavioural_current). The current `dq/dt` flows from
+    /// `a` through the element to `b`. The integrator works on the charge, not on
+    /// `C(v) dv/dt`, so the charge it moves is exactly `q(end) - q(start)`. `gradient` as in
+    /// [`behavioural_current_grad`](Self::behavioural_current_grad); without one the Jacobian
+    /// is taken numerically. In the operating point the element carries no current.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::{Circuit, Settings, Waveform};
+    /// // q = 1 uF * v(out): the RC step of the type-level example.
+    /// let mut c = Circuit::new();
+    /// c.voltage("in", "0", Waveform { high: 5.0, ..Waveform::default() }, "").unwrap();
+    /// c.resistor("in", "out", 1000.0).unwrap();
+    /// c.charge("out", "0", &["out"], Box::new(|v: &[f64]| 1e-6 * v[0]), None).unwrap();
+    /// let settings = Settings { stop: 1e-3, max_step: 1e-5, ..Settings::default() };
+    /// let r = c.run(&settings).unwrap();
+    /// let v = r.samples.last().unwrap().volts[2];
+    /// assert!((v - 5.0 * (1.0 - (-1.0_f64).exp())).abs() < 0.03);
+    /// ```
+    ///
+    /// # Errors
+    /// Empty control list or an invalid control name.
+    pub fn charge(
+        &mut self,
+        a: &str,
+        b: &str,
+        controls: &[&str],
+        q: Behaviour,
+        gradient: Option<BehaviourGrad>,
+    ) -> Result<()> {
+        if controls.is_empty() {
+            return invalid("charge needs a function and control nets");
+        }
+        let (na, nb) = (self.node(a), self.node(b));
+        let mut d = Device::new(Kind::Charge, na, nb);
+        for c in controls {
+            d.terms.push(self.control_term(c)?);
+        }
+        d.fn_ = Some(q);
+        d.fg = gradient;
+        self.add(d);
+        Ok(())
+    }
+
     /// Behavioural voltage source (ngspice `B a b V=f(...)`): `v(a) - v(b) = f(v)`. Adds one
     /// branch unknown like an independent voltage source.
     ///
@@ -1731,7 +1776,11 @@ impl Circuit {
     /// # Errors
     /// As [`Circuit::run`].
     pub fn run_with_warning(&self, settings: &Settings, warning: &mut String) -> Result<SimResult> {
-        if settings.compiled || settings.pattern.is_some() || settings.shoot.is_some() {
+        if settings.compiled
+            || settings.linexact
+            || settings.pattern.is_some()
+            || settings.shoot.is_some()
+        {
             return Ok(table::run(self, settings, warning, None, None)?.into_samples());
         }
         transient::run(self, settings, warning)
@@ -1790,7 +1839,7 @@ impl Circuit {
         warning: &mut String,
         sink: &mut dyn FnMut(&[f64]),
     ) -> Result<SimResult> {
-        if settings.compiled || settings.shoot.is_some() {
+        if settings.compiled || settings.linexact || settings.shoot.is_some() {
             let table = table::run(self, settings, warning, None, None)?;
             table.rows().for_each(|r| sink(&r));
             return Ok(table.result);

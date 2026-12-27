@@ -1,0 +1,9 @@
+* LoHuWiKa#216 R3: nonlinear charge q = c0 v + k v^3 (c0 = 1 nF, k = 1 nF/V^2), 2 V sine of
+* 1 kHz through 1 kOhm, 100 periods. Vm carries the current of X1: i(vm) = dq/dt.
+V1 in 0 sin(0 2 1k)
+R1 in b 1k
+Vm b c 0
+X1 c 0 generic_test_charge_cubic c0=1n k=1n
+.options method=trap reltol=1e-6
+.tran 20u 100m
+.end
