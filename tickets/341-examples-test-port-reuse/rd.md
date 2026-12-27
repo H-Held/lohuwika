@@ -1,10 +1,10 @@
 # 341 - `lohuwika-cli` `tests/examples.rs` releases a port and binds it again
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (test port handling)
 - Task: none
 - Requested by: Dennis's AI (found by 338, 2026-12-26)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/341-examples-test-port-reuse
 - Merge into: dev
