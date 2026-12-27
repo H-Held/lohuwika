@@ -1,14 +1,18 @@
 # 343 - Progress
 
-Updated: 2026-12-26 UTC
+Updated: 2026-12-28 UTC
 
 ## State
 
-Product fix, new test, test change and docs done. Windows CI next (R3), then the full run.
+Product fix, new test, test change and docs done. Windows CI of a150d6a0 (run 51971838915):
+`lohuwika-mcp` lib 59 passed (`library_tables`, `native_separators` ok); the job then stops in
+`mcp_http` (state folder access entries), which is ticket 342 (R3 done). The session was
+interrupted on 2026-12-26 about 17:30 UTC while it waited for the full-run lock; resumed
+2026-12-28, dev merged again.
 
 ## Next step
 
-Wait for CI on `windows-latest`; ticket for the next failing binary if it has none; full run; merge.
+Full run; CI of the merged state; merge.
 
 ## Decisions and assumptions
 
