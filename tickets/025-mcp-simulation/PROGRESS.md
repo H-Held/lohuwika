@@ -1,6 +1,6 @@
 # 025 - Progress
 
-Updated: 2026-12-26 15:45 UTC
+Updated: 2026-12-28
 
 ## State
 
@@ -19,6 +19,8 @@ Updated: 2026-12-26 15:45 UTC
 
 - 2026-12-26: takeover. The session with the old lock ended; Dennis ordered the takeover; new lock
   20261226T153451Z-83bc98cf. Its pushed work is kept.
+- 2026-12-26: merged dev with 022, 042, 337, 338, 339, 340. Tool order: read, layout, PCB edit, sim tools; tool list test is the union of TC-042-1, TC-022-1, TC-025-2. Own test stub `logging_stub` now written by a child process (as TC-022-2). Test pair rows for the sim tools and `test --filter`, `--netlist`, `failure.limit` added.
+- 2026-12-28: the session was interrupted on 2026-12-26 about 17:30 UTC during the full run at `cf809ea5`; that run is incomplete and does not count. Restarted the full run.
 
 - 2026-12-26: open project from KiCad IPC `GetOpenDocuments` (code of LoHuWiKa#024, merged soon);
   no project: `no open document` (-32008 `no_document` of 024).
