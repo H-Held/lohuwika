@@ -1,16 +1,22 @@
 # 026 - Progress
 
-Updated: 2026-12-26 07:40 UTC
+Updated: 2026-12-28
 
 ## State
 
-- Lock set (`LOCK.md` on dev). Design done, implementation starts.
+- Lock set (`LOCK.md` on dev). Design done.
+- Commits of the first session (not recorded here before): `8d0b8283` activity stream, poller, day log, `watch`
+  (wip); `47e69c1d` tests against a fake KiCad PCB editor; `a5458915` docs (`docs/api/mcp.md`, TEST_PAIRS,
+  CHANGELOG, TASKS); `e0007002` (unpushed until the takeover) adds R12, C24, C25 to ticket 334 for the real
+  KiCad checks.
+- 2026-12-28: takeover by a new session of Dennis's AI on Dennis's order (lock 20261227T233523Z-8a52b315,
+  old lock 20261226T073523Z-281d4ddb, session ended 2026-12-26 about 09:00 UTC). The worktree had no uncommitted
+  changes; `e0007002` is pushed with this commit.
 
 ## Next step
 
-- New module folder `crates/lohuwika-mcp/src/activity/`: event model, bus with per-client
-  cursor (ring of 1000), PCB poller, day log, `watch` client. Builds on `board.rs` of
-  LoHuWiKa#022 once that is on dev.
+- Merge `dev` (122 commits, among them LoHuWiKa#022 and #025 in `lohuwika-mcp`), build, check every eval row
+  against the tests, full run, CI, merge.
 
 ## Decisions and assumptions
 
