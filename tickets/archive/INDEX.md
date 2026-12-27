@@ -301,3 +301,4 @@
 | 338 | `mcp_http` test c2 fails with `AddrInUse` (port race) | done | 2026-12-26 | dev | [SUMMARY](338-mcp-http-port-race/SUMMARY.md) |
 | 339 | Windows CI: `lohuwika-libcheck --test charge` fails (4 tests) | done | 2026-12-26 | dev | [SUMMARY](339-windows-libcheck-charge/SUMMARY.md) |
 | 340 | `kicad_cli` test `timeout_kills_the_whole_group` fails with ETXTBSY | done | 2026-12-26 | dev | [SUMMARY](340-kicad-cli-test-text-busy/SUMMARY.md) |
+| 341 | `lohuwika-cli` `tests/examples.rs` releases a port and binds it again | done | 2026-12-28 | dev | [SUMMARY](341-examples-test-port-reuse/SUMMARY.md) |
