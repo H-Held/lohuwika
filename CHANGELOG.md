@@ -422,6 +422,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika robust`: a netlist with `.step` is an error (exit 1). Before, only the value of the `.param` line ran and the
+  report could say `pass` although a step was outside of its limits ([docs/api/robust.md](docs/api/robust.md),
+  LoHuWiKa#324). (Z)
 - `lohuwika layout`: a `[[group]]` name with `..`, `/`, `\`, `:` or another character that a file name cannot hold is E0705, as
   are two groups whose names differ only in case. Before, `--save-baseline` could replace a `.json` file outside of
   `.lohuwika-layout`. `--save-baseline` and `--compare` with the baseline of another board in the same folder stop with the

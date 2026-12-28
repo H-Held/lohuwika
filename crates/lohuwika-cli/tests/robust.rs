@@ -630,3 +630,46 @@ fn t300_c3_tran_netlist_keeps_its_report() {
                 robust: 4 faults, 4 break at least one check\n";
     assert_eq!((r.code, r.out.as_str(), r.err.as_str()), (0, want, ""));
 }
+
+/// LoHuWiKa#324 C1, C2: `run` fails step 2 of this netlist. `robust` sees no step, so it refuses
+/// the netlist, prints no result and writes no JSON file. Without `.step` it runs as before.
+#[test]
+fn t324_c1_c2_steps_are_refused() {
+    let net = "* robust and .step\nV1 in 0 pulse(0 5 0 1u 1u 1 2)\n.param r=1k\n\
+               .step param r list 1k 100k\nR1 in out {r}\nC1 out 0 1u\n.tran 10u 10m\n\
+               .meas tran vend find v(out) at=9m\n.check vend min=4.9 max=5.1\n.end\n";
+    let step = ".step param r list 1k 100k\n";
+    let mut s = Scratch::new();
+    let file = s.write("t.cir", net);
+    assert_eq!(cli(&["run", &file]).code, 3);
+    let json = s.path("never.json");
+    let mut refused = |net: &str, want: &str| {
+        let file = s.write("t.cir", net);
+        let r = cli(&["robust", &file, "--json", &json.to_string_lossy()]);
+        let want = want.replace("<file>", &file);
+        assert_eq!((r.code, r.out.as_str(), r.err), (1, "", want));
+        assert!(!json.exists());
+    };
+    let used = "<file>: error: robust cannot be used with .step\n";
+    refused(net, used);
+    refused(&net.replace(step, ".STEP dec param r 1k 10k 2\n"), used);
+    // Lines that `lohuwika run` refuses, with its text.
+    refused(
+        &net.replace(step, ".step param r list 1k x\n"),
+        "<file>:4: error E1053: .step: 'x' is no number\n",
+    );
+    let temperature = "<file>:4: error E1053: .step: expected 'param <name> <start> <stop> <incr>', \
+                       'param <name> list <values>' or 'dec|oct param <name> <start> <stop> <points>'\n";
+    refused(&net.replace(step, ".step temp 0 50 10\n"), temperature);
+    // Another analysis keeps the message of LoHuWiKa#300.
+    refused(
+        &net.replace(".tran 10u 10m\n", ".op\n")
+            .replace(".meas tran vend find v(out) at=9m\n.check vend min=4.9 max=5.1\n", ""),
+        "<file>: error E1316: robust needs a .tran analysis in the netlist\n",
+    );
+
+    let file = s.write("t.cir", &net.replace(step, "* .step param r list 1k 100k\n"));
+    let r = cli(&["robust", &file]);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    assert!(r.out.contains("-    | baseline | pass\n"), "{}", r.out);
+}
