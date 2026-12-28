@@ -44,11 +44,10 @@ Full test run and merge by the coordinator.
 
 | Command | Result (summary line) |
 |---|---|
-| `cargo test --release -p lohuwika-layout --test coil` | 20 passed; 0 failed |
-| `cargo test --release -p lohuwika-cli --test pcb_coils` | 12 passed; 0 failed |
+| `cargo test --release -p lohuwika-layout --test coil` | 21 passed; 0 failed |
+| `cargo test --release -p lohuwika-cli --test pcb_coils` | 13 passed; 0 failed |
 | `cargo test --release -p lohuwika-spice --test board` | 4 passed; 0 failed |
-| all other tests of `lohuwika-layout` and `lohuwika-spice` | passed, without `unknown_tool_is_an_error` (test change) and 4 browser tests |
-| unit tests and 25 test files of `lohuwika-cli` that read netlists, stored results, outputs, docs, examples | passed, without `kelvin_through_the_cli` (test change) |
+| all tests of `lohuwika-layout`, `lohuwika-spice` and `lohuwika-cli` after the merge of `dev`, without `speed_medium` and `speed_slow` | 2501 passed; 4 failed: the browser tests of `tests/field.rs`, no Chromium here |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
 
 ## Test changes
@@ -58,6 +57,6 @@ TC-178-1 and TC-178-2 in `docs/TEST_CHANGES.md`: the list of layout tools gets `
 ## Open problems
 
 - Test boards are written by a script and were not opened in KiCad.
-- No comparison with a measured coil or a field solver.
+- No comparison with a measured coil or another field solver, only with `layout hf`.
 - `dc` takes the box of an arc from its three points. A board without an outline can lose the part of an arc
   outside of it. The tool `coil` is not affected. Not changed: outside of this ticket.
