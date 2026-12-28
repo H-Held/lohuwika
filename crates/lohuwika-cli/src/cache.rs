@@ -543,6 +543,7 @@ fn load_from<R: io::Read + io::Seek>(
             // Not stored either: `--shoot` runs without the cache.
             shoot: None,
             pattern: None,
+            period_cache: None,
         })
     })()
     .ok_or_else(bad)?;

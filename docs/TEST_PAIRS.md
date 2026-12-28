@@ -20,6 +20,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika run` | `cli/cli::rc_low_pass_matches_the_analytic_step_response` | `cli/cli::usage_errors_and_help` |
 | `lohuwika convert` | `cli/stream_output::converted_binary_file_equals_the_csv_of_the_run` | `cli/stream_output::damaged_table_keeps_the_old_csv` |
 | `lohuwika import asc` | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::wrong_command_lines` |
+| `lohuwika import kicad` | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::wrong_command_lines` |
 | `lohuwika cache` | `cli/cache::size_limit_info_and_clear` | `cli/usage_errors::cache_command_knows_info_and_clear` |
 | `lohuwika robust` | `cli/robust::c1_open_and_short_of_both_resistors_break_the_check` | `cli/robust::c5_netlist_without_check_is_e1310` |
 | `lohuwika layout` | `cli/layout_cli::c1_info_json_through_the_binary` | `cli/layout_cli::layout_usage_errors` |
@@ -31,10 +32,13 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika layout loops` | `layout/loops::c13_way_along_the_copper_of_a_converter` | `layout/loops::c2_a_pad_without_tracks_is_found` |
 | `lohuwika layout decoupling` | `layout/decoupling::c1_c3_c13_a_close_capacitor_is_good` | `layout/decoupling::c7_a_capacitor_on_other_nets_is_a_finding` |
 | `lohuwika layout stray` | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::c10_inductor_without_construction` |
+| `lohuwika layout hf` | `layout/hf::c5_c12_high_frequency_returns_under_the_trace` `layout/hf::c1_bar_self_inductance_equals_ruehli` | `layout/hf::c10_negative_frequency_is_e0951` `layout/hf::c7_too_fine_grid_stops_before_the_matrix` |
 | `lohuwika layout thermal` | `layout/thermal::c1_fin_matches_the_formula` `layout/thermal::a_board_cools_by_radiation_with_the_fourth_power_in_kelvin` | `layout/thermal::c2_without_convection_on_one_side_the_fin_check_fails` `layout/thermal::c10_with_half_the_copper_conductivity_the_fin_check_fails` |
 | `layout stray`, field of an air gap | `layout/stray::ctl307_c01_gap_field_of_the_coupled_inductor` `layout/stray::every_library_part_with_a_gap_has_its_data` | `layout/stray::ctl307_c02_gap_without_the_data_for_its_field` |
 | `lohuwika report` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
-| `lohuwika test` | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c9_invalid_tests` |
+| `lohuwika test` | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c9_invalid_tests` `cli/test_cmd::a_netlist_with_steps_is_an_error` |
+| `lohuwika check-project` | `cli/project_sidecar::c19_check_of_the_clean_example_writes_nothing` `cli/project_sidecar::paths_with_a_space_in_the_messages` | `cli/project_sidecar::paths_with_a_space_in_the_messages` `cli/project_sidecar::c20_three_kinds_of_problem_at_once` `cli/project_sidecar::c21_check_with_a_wrong_command_line_or_a_missing_file` |
+| `lohuwika run <project>` | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_unknown_part_and_twice_the_same_name` |
 | `lohuwika library-test` | `cli/library_parts::library_reference_tests` | `cli/library_parts::library_reference_tests_detects_wrong_value` |
 | `lohuwika mech modal` | `layout/mech::c1_simply_supported_rectangle_matches_navier` | `cli/mech_cli::unknown_mech_tool_and_option_are_usage_errors` |
 | `lohuwika route` | `cli/route_cli::route_writes_the_routed_board_and_exits_0` | `cli/route_cli::unrouted_net_exits_3` |
@@ -75,6 +79,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --record checks` | `cli/record_checks::c1_only_time_and_the_measured_signals` | `cli/record_checks::c2_c9_checks_without_a_measurement_is_e1071` |
 | `run --record on-fail`, `pre-post` | `cli/record_on_fail::c1_c7_only_rows_of_failed_runs` | `cli/record_on_fail::c4_c6_errors` |
 | `pre-post`, net at ground | `cli/record_on_fail::t314_a_net_at_ground_is_0_in_every_mode` | `cli/record_on_fail::t314_the_net_with_its_feature_is_not_0` |
+| Rows of library parts one by one | `cli/library_streams::t321_c1_streamed_rows_are_those_of_the_whole_run` `cli/library_streams::t321_long_runs_are_repeated_instead_of_kept` | `cli/library_streams::t321_c2_power_states_behave_as_before` |
+| `--record checks`, net at ground | `cli/library_streams::t321_c3_checks_have_a_net_at_ground` | `cli/library_streams::t321_c3_checks_have_a_net_at_ground` |
 | `run --window` | `cli/record_checks::c3_window_cuts_rows_not_measurements` | `cli/record_checks::c4_bad_windows_are_e1072` |
 | `run --steady` | `cli/steady::steady018_c01_c08_buck_settles` | `cli/steady::steady018_c02_unknown_probe_is_e0320` |
 | `run --steady-tol` | `cli/steady::steady018_c10_slow_drift_needs_a_strict_tolerance` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
@@ -82,7 +88,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --steady-cycles` | `cli/steady::a_large_absolute_tolerance_settles_earlier_more_cycles_later` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
 | `run --steady-stop` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
 | `run --steady-extra-cycles` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
-| `run --shoot` | `cli/shooting::shoot030_c06_first_period_equals_the_settled_run` | `cli/shooting::shoot030_c11_wrong_period_is_no_silent_success` |
+| `run --period-cache` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` `cli/period_cache::cache031_c13_pwm_of_a_second` `cli/period_cache::cache031_c14_astable` `cli/period_cache::cache031_c14_astable_with_another_start` `cli/period_cache::cache031_c14_astable_with_other_values` `cli/period_cache::a_step_of_a_source_is_not_skipped` | `cli/period_cache::a_slow_drift_is_not_frozen` `cli/period_cache::circuits_without_the_cache` `cli/period_cache::options_that_do_not_fit` |
+| `run --cache-q` | `cli/period_cache::cache031_c13_pwm_of_a_second` | `cli/period_cache::cache031_c05_q_is_1_3_or_10` |
+| `run --cache-guard` | `cli/period_cache::cache031_c06_guard_is_a_share` `cli/period_cache::a_guard_of_1_replays_nothing` | `cli/period_cache::cache031_c06_guard_is_a_share` |
+| `run --shoot` | `cli/shooting::shoot030_c06_first_period_equals_the_settled_run` `cli/shooting::shoot299_c01_first_row_is_the_row_one_period_later` | `cli/shooting::shoot030_c11_wrong_period_is_no_silent_success` `cli/shooting::shoot299_c02_the_old_current_is_rejected` |
 | `run --shoot auto` | `cli/shooting_auto::shoot173_c03_same_solution_as_with_the_period` | `cli/shooting_auto::a_period_that_is_slightly_off_is_refused` `cli/shooting_auto::a_part_of_the_period_is_not_taken` |
 | `run --shoot-iter` | `cli/shooting::limits_can_be_changed` | `cli/shooting::shoot030_c04_one_iteration_is_too_few` |
 | `run --shoot-tol` | `cli/shooting::limits_can_be_changed` | `cli/shooting::wrong_values_and_options` |
@@ -141,6 +150,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `import asc`: nets like keywords | `cli/import_asc::asc280_c1_nets_like_keywords` | `cli/import_asc::asc280_c2_keyword_forms` |
 | `import asc`: `.ac` and `.meas ac` | `cli/import_asc::t303_c1_ac_runs` | `cli/import_asc::t303_c2_unsupported_lines_next_to_ac` |
 | `import asc --symbols` | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_command_lines` |
+| `import kicad --output` | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c11_output_is_never_a_kicad_file` |
+| `import kicad`: nets as KiCad 10 | `cli/import_kicad::c2_c3_every_reference_list_equals_kicad` | `cli/import_kicad::c3_crossing_wires_without_junction_are_two_nets` |
+| `import kicad`: ground `GND` and `0` | `cli/import_kicad::c14_labels_gnd_and_0_are_one_node` | `cli/import_kicad::c14_labels_gnd_and_0_are_one_node` |
 | `comm check --protocol` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
 | `comm check --mode` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::c10_unknown_protocol_or_mode` |
 | `comm check --tx-baud` | `cli/comm::c1_rate_inside_the_limit` | `cli/comm::wrong_command_lines` |
@@ -193,6 +205,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --ipc-check` | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::other_tools_refuse_the_check` |
 | `layout --strict` | `layout/dc_ipc::c3_c4_c5_narrow_track_is_a_finding_and_strict_exits_3` | `cli/layout_cli::ipc_check_options_and_exit_codes` |
 | `layout --delta-t` | `cli/layout_cli::ipc_check_options_and_exit_codes` | `layout/dc_ipc::c7_delta_t_out_of_range_is_e0960` |
+| `layout --freq` | `cli/layout_cli::hf_through_the_cli` `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::freq_belongs_to_hf_and_hf_needs_it` `cli/layout_cli::hf_through_the_cli` |
+| `[hf]` of the layout config | `layout/hf::hf_config_section` | `layout/hf::hf_config_section` |
 | `report --pdf` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c2_unwritable_output_gives_e1301_and_no_file` |
 | `report --checks` | `cli/pdf_report::c3_config_checks_choose_by_pattern` | `cli/pdf_report::c4_pattern_without_match_gives_e1300` |
 | `report --exclude` | `cli/pdf_report::c5_exclude_wins_with_a_notice` | `cli/pdf_report::exclude_of_every_check_gives_e1306` |
@@ -204,10 +218,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `test --output` | `cli/test_cmd::c16_output_csv` | `cli/test_cmd::c17_output_needs_one_test` |
 | `test --library` | `cli/part_limits::c13_c14_the_test_command_fails_on_a_violated_limit` | `cli/part_limits::the_test_command_takes_ratings_and_library` |
 | `test --ratings` | `cli/part_limits::the_test_command_takes_ratings_and_library` | `cli/part_limits::the_test_command_takes_ratings_and_library` |
+| `check-project --library` | `cli/project_sidecar::c24_the_example_checks_runs_and_passes_without_touching_kicad` | `cli/project_sidecar::c2_devices_need_a_library_and_the_keys` |
+| `check-project --json` | `cli/project_sidecar::c19_check_of_the_clean_example_writes_nothing` | `cli/project_sidecar::c20_check_reports_every_problem_with_its_place` |
 | `mech modal --modes` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c10_modes_zero_is_e1331_exit_2` |
 | `mech modal --config` | `layout/mech::c5_fixed_holes_give_a_higher_first_frequency_than_pinned` | `layout/mech::invalid_config_is_e1334` |
 | `mech modal --json` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c9_schema_check_finds_a_broken_document` |
-| `mech modal --png-dir` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c14_image_that_cannot_be_written_is_e1333_and_no_json` |
+| `mech modal --png-dir` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c14_image_that_cannot_be_written_is_e1333_and_no_json` `cli/mech_cli::an_image_never_replaces_the_config_or_the_board` `cli/mech_cli::an_image_and_the_json_are_two_files` |
 | `route --out` | `route/route::c1_c6_small_board_routes_completely_and_input_stays` | `route/route::c14_out_equal_to_input_is_refused` |
 | `route --threads` | `route/route::c9_result_does_not_depend_on_threads` | `cli/route_cli::usage_errors` |
 | `route --grid` | `route/route::c1_c6_small_board_routes_completely_and_input_stays` | `route/route::c11_grid_limits` |
@@ -217,10 +233,23 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `route --progress` | `route/route::json_result_and_progress_lines` | `cli/route_cli::usage_errors` |
 | `route --resume` | `route/route::c7_resume_after_pass_2_equals_an_uninterrupted_run` | `route/route::c8_resume_with_the_state_of_another_board` |
 | `route --config` | `route/old_name_config::route_config_falls_back_to_the_old_name` | `route/route::unknown_net_and_bad_config` |
+| `route --via-pullback` | `route/post::c8_via_pullback_moves_vias_off_pads` | `route/post::c10_via_pullback_on_a_board_without_vias_has_nothing_to_do` |
+| `route --zone-vias` | `route/post::c11_zone_vias_one_per_smd_pad_of_gnd` | `route/post::c12_zone_vias_skip_tht_pads_and_nets_without_zone` |
+| `route --shield` | `route/post::c13_shield_puts_gnd_vias_between_the_tracks` | `route/post::c14_shield_stays_on_the_stretch_and_keeps_the_tracks` |
+| `route --stitch` | `route/post::c6_stitch_gnd_on_the_pitch_inside_the_zone` | `route/post::c7_stitch_on_a_net_without_zone_is_e1365` |
 
 ## Netlist, engine, library
 
 |---|---|---|
+| project `[[devices]]` on nets | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` `cli/project_sidecar::c1_values_in_other_forms_and_features_are_the_hand_written_card` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| project `[[devices]]` on KiCad connector pins | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` `cli/project_sidecar::c25_open_battery_pin_in_the_example` |
+| project device `stimulus`, test `stimulus` | `cli/project_sidecar::c7_drive_in_the_project_file_is_the_stim_line` `cli/project_sidecar::c8_drive_set_twice_and_file_paths_relative_to_the_project` | `cli/project_sidecar::c8_wrong_drives_and_stimuli` |
+| test device probes (`fan.speed`, `i(fan.v12)`) | `cli/project_sidecar::c5_device_probe_passes_and_fails_in_its_unit` `cli/project_sidecar::c5_pin_currents_and_inner_nodes_of_devices` | `cli/project_sidecar::c6_unknown_device_signal_and_wrong_unit` `cli/project_sidecar::c6_probe_of_a_device_that_is_not_in_the_file` |
+| test `limit_violations` | `cli/project_sidecar::c9_limit_violations_within_the_count_pass` | `cli/project_sidecar::c10_too_many_violations_and_wrong_counts` |
+| project `[[sweep]]` | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` `cli/project_sidecar::c11_sweep_of_a_global_parameter_and_two_sweeps` | `cli/project_sidecar::c12_wrong_sweeps` `cli/project_sidecar::c12_wrong_sweep_forms_and_values` |
+| project `[tolerance]` | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` `cli/project_sidecar::c13_worst_case_in_the_file` `cli/project_sidecar::t336_c3_device_parameter_tolerance_is_a_tol_line` | `cli/project_sidecar::c14_wrong_tolerance` `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
+| `lohuwika test` with `[[sweep]]`, `[tolerance]` | `cli/project_sidecar::c15_test_runs_once_at_nominal_with_one_notice` | `cli/project_sidecar::c16_no_notice_without_sweep_and_tolerance` |
+| project `format_version` | `cli/project_sidecar::c21_format_version` | `cli/project_sidecar::c21_format_version` |
 | SPICE lexer | `spice/spice_lexer::tokenize_positive` | `spice/spice_lexer::split_assignments_negative` |
 | expressions | `spice/spice_expr::semantics` | `spice/spice_expr_errors::parse_errors_match_reference` |
 | nested expressions | `spice/spice_expr_depth::thousand_nested_parentheses` | `spice/spice_expr_depth::nesting_beyond_the_limit_is_an_error` |
@@ -229,6 +258,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.lib` | `spice/spice_netlist::basic` | `spice/spice_netlist_errors::lib_section_selection_and_missing_section` |
 | `.subckt`, `X` | `spice/spice_netlist::basic` | `spice/spice_netlist_errors::undefined_subcircuit_is_reported` |
 | `.model` | `cli/cli::series_resistance_of_models_through_the_cli` | `spice/spice_netlist_errors::model_missing_closing_parenthesis_is_reported` |
+| part element `charge` | `cli/charge::c1_linear_equivalent` `cli/charge::c5_conserves_charge` `cli/charge::c7_miller_plateau` `libcheck/charge::valid_fixture_has_no_message` | `cli/charge::c12_capacitance_off_by_1e_3_is_rejected` `cli/charge::c6_capacitance_times_dv_is_rejected` `cli/charge::c8_no_plateau_without_qgd` |
+| `ddt()` in parts | `cli/charge::c3_ddt_in_part` | `cli/charge::c4_ddt_in_a_netlist_is_e0500` `libcheck/charge::ddt_in_q_is_e0082` |
 | `.tran` | `spice/spice_import::tran_tstart_and_tmax_are_mapped` | `spice/spice_import::tstart_must_be_below_tstop` |
 | `.dc` | `cli/dc_sweep::c1_c5_c9_divider` `cli/loads::dc_sweep_that_stops_without_earlier_errors_has_one_error` | `cli/dc_sweep::malformed_lines` `cli/loads::dc_sweep_that_stops_tells_the_errors_of_the_points_before` |
 | `.dc` | `cli/dc_sweep::c1_c5_c9_divider` | `cli/dc_sweep::malformed_lines` |
@@ -244,10 +275,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
 | `.ic` | `cli/ic::rc_charges_from_zero_and_discharges_from_its_initial_voltage` | `spice/spice_import::ic_on_unknown_node_is_rejected` |
 | `.options` | `spice/spice_import::options_set_tolerances_and_method` | `spice/spice_import::unknown_option_is_rejected` |
+| `.options linexact` | `spice/spice_import::linexact_option_switches_exact_linear_steps` `core/linexact::rc_pulse_follows_closed_solution` `core/golden::golden_cases_with_linexact` | `spice/spice_import::wrong_linexact_value_is_rejected` `core/linexact::floating_capacitor_loop_is_not_eligible` `core/linexact::diode_is_not_eligible` |
 | `.probe` | `cli/pin_current::same_as_zero_volt_source` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | `.save` | `cli/compact_results::save_keeps_time_and_the_chosen_columns` | `cli/compact_results::save_syntax_errors` |
-| `.step` | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` |
+| `.step` | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` `cli/test_cmd::a_netlist_with_steps_is_an_error` |
 | `.tol` | `cli/tolerance::capacitor_default_tolerance` | `spice/netlist/tolerance::errors` |
+| `.tol` of a part parameter | `cli/tolerance::t336_c1_part_parameter_in_monte_carlo` `cli/tolerance::t336_worst_case_of_a_part_parameter` | `cli/tolerance::t336_c2_wrong_part_targets` `spice/netlist/tolerance::part_parameter_errors` |
 | `.meas` | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::syntax_errors_are_e1002` |
 | `.meas` with an expression | `cli/measure::every_function_takes_an_expression` | `cli/measure::expression_errors_name_the_reason` |
 | `.fft` | `cli/fft::c1_a_second_harmonic_of_one_percent` | `cli/fft::wrong_lines_stop_before_the_run` |
@@ -257,6 +290,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | coupled inductors | `core/invariants::tellegen_transformer` | `core/inductor_types::c6_coupling_of_one_is_e1371` |
 | `coupling` of a library part | `cli/coupled_inductor::c1_winding_2_has_k_times_the_voltage` | `cli/coupled_inductor::c3_a_part_with_one_inductor_is_refused` `libcheck/cli::coupling_without_two_inductors_is_e1371` |
 | `when_disabled = "short"` of a nested part | `cli/nested_part_short::c1_named_nodes_are_shorted_as_a_list` `libcheck/nested_part_short::short_with_two_nodes_is_accepted` | `cli/nested_part_short::c2_part_with_three_pins_is_e0042` `libcheck/nested_part_short::short_with_another_number_of_nodes_is_refused` |
+| `l_vs_current` of a library part | `cli/inductor_tables::c1_the_current_follows_the_flux_of_the_table` | `cli/inductor_tables::c3_coupled_windings_keep_their_inductance_with_a_warning` `cli/inductor_tables::c3_a_table_for_two_inductors_gives_a_warning` |
+| bead tables of a library part | `cli/inductor_tables::c2_bead_impedance_of_the_tables` | `cli/inductor_tables::c3_bead_tables_in_a_transient_give_a_warning` `cli/inductor_tables::c3_bead_with_another_model_gives_a_warning` |
+| inductor tables in `.loop` | `cli/inductor_tables::the_loop_gain_uses_the_tables` | `cli/inductor_tables::the_loop_gain_uses_the_tables` |
+| inductor tables in `.pz` | `cli/inductor_tables::poles_with_the_inductance_at_the_operating_point` `cli/inductor_tables::poles_of_a_filter_with_a_bead_are_those_of_its_model` `cli/inductor_tables::poles_of_a_bead_with_l_vs_current` | `cli/inductor_tables::pole_zero_messages_of_other_parts` |
 | inductor types (table, bead, spiral) | `core/inductor_types::c3_saturable_inductor_integrates_the_flux_of_the_table` | `core/inductor_types::bead_with_bad_table_is_rejected` |
 | V and I sources, waveforms | `core/coverage::waveform_positive_paths` | `core/coverage::waveform_validation_negative_paths` |
 | E and G sources | `spice/spice_import::controlled_gain_source_runs_with_the_expected_output` | `spice/spice_netlist_errors::controlled_elements_not_supported_are_reported` |
@@ -276,7 +313,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `asin`, `acos` in part files | `spice/parts/expr::asin_and_acos_inside_are_unchanged` | `cli/loads::asin_and_acos_of_a_voltage_at_and_beyond_one` |
 | load branches and curves of a library part | `cli/loads::lib011_c03_c24_constant_power_and_its_column` | `cli/loads::values_the_engine_refuses` |
 | `min`, `max` of a signal | `cli/signal_state_limit::c1_the_signal_stops_at_its_limits` | `cli/signal_state_limit::c2_without_limits_the_state_winds_up` |
-| `[[limits]]` of a library part | `cli/part_limits::c3_c4_a_limit_with_when_counts_only_while_it_is_true` | `cli/part_limits::c5_c6_a_violation_counts_only_when_it_is_longer_than_min_time` |
+| `[[limits]]` of a library part | `cli/part_limits::c3_c4_a_limit_with_when_counts_only_while_it_is_true` | `cli/part_limits::c5_c6_a_violation_counts_only_when_it_is_longer_than_min_time` `cli/part_limits::a_limit_without_a_number_is_violated` |
 | `[[drives]]` of a library part | `cli/stimulus::lib012_c01_default_without_a_stimulus` | `cli/stimulus::names_of_drives_are_unique_in_the_part` |
 | `.stim` | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::malformed_lines_are_refused` |
 | `stim` of a reference test | `cli/stimulus::lib012_c29_one_reference_test_per_mode` | `cli/stimulus::stimuli_of_a_reference_test_are_checked` |
@@ -357,6 +394,46 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | secrets in trace files | `trace/trace_log::c4_store_results_keeps_the_full_answer` | `trace/trace_log::c3_secrets_and_home_paths_never_reach_the_file` |
 | release archive | `cli/package::c1_c2_c3_c6_archive_contents_checksum_and_run` | `cli/package::c8_dirty_tree_stops_and_writes_nothing` |
 
+## lohuwika-mcp
+
+MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
+
+| Feature | Positive | Negative |
+|---|---|---|
+| `lohuwika-mcp serve --stdio` | `mcp/mcp_stdio::c1_initialize_and_tools_list` | `mcp/mcp_stdio::c1_json_rpc_errors` |
+| `lohuwika-mcp serve --http` | `mcp/mcp_http::c7_c10_correct_token_without_origin_works` | `mcp/mcp_http::c2_other_addresses_are_refused_before_any_socket` |
+| MCP HTTP session token | `mcp/mcp_http::c7_c10_correct_token_without_origin_works` | `mcp/mcp_http::c8_missing_or_wrong_token` |
+| MCP HTTP Origin check | `mcp/mcp_http::c7_c10_correct_token_without_origin_works` | `mcp/mcp_http::c11_origin_is_refused_even_with_token` |
+| MCP request limits | `mcp/http::checks_in_order` | `mcp/http::head_errors` |
+| `lohuwika-mcp serve --allow` | `mcp/kicad_fake::c13_edit_tool_runs_with_level_edit` | `mcp/kicad_fake::c13_edit_tool_refused_and_kicad_gets_nothing` `mcp/mcp_stdio::r6_bad_allow_is_a_usage_error` |
+| `lohuwika-mcp serve --trace` | `mcp/mcp_stdio::c24_trace_records_the_call` | `mcp/mcp_stdio::c25_no_trace_file_by_default` |
+| `lohuwika-mcp serve --state-dir` | `mcp/mcp_stdio::c22_token_files_only_for_the_current_user` | `mcp/mcp_stdio::c22_unwritable_state_folder_refuses_to_start` |
+| `lohuwika-mcp serve --kicad-socket` | `mcp/kicad_fake::c3_fork_is_recognised` | `mcp/kicad_fake::kicad_socket_option_wins_over_the_environment` |
+| `lohuwika-mcp --version` | `mcp/mcp_stdio::version_json_and_usage` | `mcp/cli::serve_usage_errors` |
+| MCP tokens (session, owner) | `mcp/mcp_stdio::r10_new_tokens_per_start_in_the_default_folder` | `mcp/mcp_stdio::c9_c23_tokens_never_printed_logged_or_sent` |
+| MCP control channel | `mcp/mcp_stdio::c20_c21_control_channel_accepts_only_the_owner_token` | `mcp/control::only_the_owner_token_is_accepted` |
+| MCP tool `get_status` | `mcp/kicad_fake::c3_c5_get_status_with_all_peers_fine` | `mcp/kicad_fake::c4_unsupported_kicad_version` |
+| MCP tool `kicad_get_version` | `mcp/kicad_fake::c3_get_version_from_fake_kicad` | `mcp/kicad_fake::c18_kicad_closes_during_a_call` `mcp/kicad_fake::c18_no_answer_hits_the_time_limit` |
+| MCP tool `lohuwika_version` | `mcp/mcp_stdio::c14_compatible_lohuwika_has_no_problems` `mcp/mcp_stdio::c19_lohuwika_found_in_path` | `mcp/mcp_stdio::c15_incompatible_lohuwika` `mcp/mcp_stdio::c19_wrong_lohuwika_bin_is_named` |
+| MCP tools `layout_loops`, `layout_decoupling`, `layout_crossings`, `layout_dc` | `mcp/layout_tools::c1_loops_answer_is_the_cli_json` `mcp/layout_tools::c1_other_tools_answer_as_the_cli` | `mcp/layout_tools::c10_compare_without_baseline` `mcp/layout_tools::c6_no_board_open` |
+| MCP tool `layout_config_set` | `mcp/layout_tools::c3_config_set_adds_and_changes_a_loop` | `mcp/layout_tools::c4_config_set_needs_level_edit` `mcp/layout_tools::c4_config_set_refuses_bad_entries_and_changes_nothing` |
+| MCP tool arguments | `mcp/kicad_fake::c16_c17_arguments_of_a_tool` | `mcp/tools::invalid_arguments_name_the_argument` |
+| KiCad IPC envelope | `mcp/kicad_fake::request_bytes_match_protoc` | `mcp/proto::truncated_and_invalid_data_is_refused` |
+| KiCad IPC transport (NNG REQ) | `mcp/nng::request_frame_and_reply` | `mcp/nng::wrong_peer_is_refused` |
+| MCP tool `pcb_place_footprint` | `mcp/pcb_edit::c1_place_footprint` `mcp/pcb_edit::c1_place_on_the_back_turned` | `mcp/pcb_edit::c1_unknown_footprint_and_bad_arguments` `mcp/pcb_edit::c16_duplicate_reference` |
+| MCP tool `pcb_move_item` | `mcp/pcb_edit::c5_move_reports_before_and_after` `mcp/pcb_edit::c5_move_track_and_via` | `mcp/pcb_edit::c2_move_unknown_uuid` `mcp/pcb_edit::c13_locked_items_are_refused_before_any_write` |
+| MCP tool `pcb_add_track` | `mcp/pcb_edit::c3_add_track_and_one_undo` | `mcp/pcb_edit::c15_unknown_net` `mcp/pcb_edit::bad_track_and_via_arguments` |
+| MCP tool `pcb_add_via` | `mcp/pcb_edit::c17_edit_session_creates_the_via` | `mcp/pcb_edit::c14_read_session_cannot_edit` `mcp/pcb_edit::c10_kicad_rejects_and_the_commit_is_dropped` |
+| MCP tool `pcb_delete_items` | `mcp/pcb_edit::delete_items_and_undo` | `mcp/pcb_edit::c13_locked_items_are_refused_before_any_write` |
+| MCP tool `pcb_set_field` | `mcp/pcb_edit::c12_edit_an_unlocked_footprint` | `mcp/pcb_edit::c13_locked_items_are_refused_before_any_write` |
+| MCP edit commit (one per call) | `mcp/pcb_edit::c4_one_commit_per_call` | `mcp/pcb_edit::c11_kicad_closes_before_end_commit` `mcp/pcb_edit::c6_failed_call_has_no_commit_id` |
+| MCP edit without open board | `mcp/pcb_edit::c17_edit_session_creates_the_via` | `mcp/pcb_edit::no_board_open_and_busy_kicad` `mcp/pcb_edit::board_closed_after_open_gives_the_kicad_text` |
+| `lohuwika-mcp serve --confirm` | `mcp/pcb_edit::c7_confirmed_edit_is_applied` | `mcp/pcb_edit::c8_unconfirmed_edit_fails_after_60_s` `mcp/cli::serve_usage_errors` |
+| `lohuwika-mcp confirm`, `pending` | `mcp/pcb_edit::c7_confirmed_edit_is_applied` | `mcp/pcb_edit::c9_ai_token_cannot_confirm` `mcp/pcb_edit::confirm_command_errors` |
+| KiCad board messages | `mcp/pcb_edit::request_bytes_match_protoc` `mcp/pcb_edit::protoc_items_decode` | `mcp/msg::truncated_message_is_refused` |
+| KiCad footprint library (`.kicad_mod`, fp-lib-table) | `mcp/footprint::kicad_mod_becomes_a_footprint_instance` | `mcp/footprint::broken_kicad_mod_is_refused` |
+| KiCad fork detection | `mcp/kicad_fake::c3_fork_is_recognised` | `mcp/kicad_fake::fixture_responses_decode` |
+
 ## Diagnostic codes
 
 | Code | Positive | Negative |
@@ -365,7 +442,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0002 | `library/valid/manifest_dependencies` | `library/invalid/E0002_listed_file_missing` |
 | E0003 | `library/valid/part_minimal` | `library/invalid/E0003_format_version` |
 | E0004 | `library/valid/pins_all_keys` | `library/invalid/E0004_key_not_for_model_kind` `library/invalid/E0004_key_not_for_noise_type` `library/invalid/E0004_unknown_key` |
-| E0005 | `library/valid/part_minimal` | `library/invalid/E0005_branch_mode_key` `library/invalid/E0005_missing_key` `library/invalid/E0005_power_nodes` |
+| E0005 | `library/valid/part_minimal` | `library/invalid/E0005_branch_mode_key` `library/invalid/E0005_missing_key` `library/invalid/E0005_power_nodes` `libcheck/test_checks::c2_an_empty_expect_is_refused` |
 | E0006 | `library/valid/parameters_all_types` `libcheck/nested_part_checks::right_values_for_a_nested_part_are_accepted` | `library/invalid/E0006_expression_not_allowed` `library/invalid/E0006_wrong_type` `libcheck/nested_part_checks::c4_wrong_type_in_a_test_element_is_refused` |
 | E0007 | `library/valid/parameters_all_types` | `library/invalid/E0007_bad_choice` `library/invalid/E0007_inductor_construction` |
 | E0010 | `library/valid/part_minimal` | `library/invalid/E0010_part_id` |
@@ -377,10 +454,10 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0021 | `library/valid/source_spice_model` | `library/invalid/E0021_license` `library/invalid/E0021_spice_model_license` |
 | E0022 | `library/valid/quality_datasheet` | `library/invalid/E0022_quality_datasheet` `library/invalid/E0022_vendor_verified` |
 | E0030 | `library/valid/quantities_prefixes` | `library/invalid/E0030_unknown_unit` |
-| E0031 | `library/valid/quantities_prefixes` `libcheck/nested_part_checks::right_values_for_a_nested_part_are_accepted` | `library/invalid/E0031_unit_mismatch` `libcheck/nested_part_checks::c1_wrong_values_for_a_nested_part_are_refused` |
+| E0031 | `library/valid/quantities_prefixes` `libcheck/nested_part_checks::right_values_for_a_nested_part_are_accepted` `libcheck/test_checks::c1_right_units_and_other_probes` | `library/invalid/E0031_unit_mismatch` `libcheck/nested_part_checks::c1_wrong_values_for_a_nested_part_are_refused` `libcheck/test_checks::c1_a_wrong_unit_is_refused` |
 | E0032 | `library/valid/quantities_prefixes` | `library/invalid/E0032_malformed_quantity` |
-| E0033 | `library/valid/load_modes` | `libcheck/finite::values_must_be_finite` `library/invalid/E0033_bead_zero_frequency` `library/invalid/E0033_inductor_gap_width` `library/invalid/E0033_out_of_range` `library/invalid/E0033_peak_width` `library/invalid/E0033_power_current` |
-| E0034 | `library/valid/parameters_all_types` | `library/invalid/E0034_min_above_max` |
+| E0033 | `library/valid/load_modes` `libcheck/test_checks::c3_tests_at_the_limits` | `libcheck/finite::values_must_be_finite` `library/invalid/E0033_bead_zero_frequency` `library/invalid/E0033_inductor_gap_width` `library/invalid/E0033_out_of_range` `library/invalid/E0033_peak_width` `library/invalid/E0033_power_current` `libcheck/test_checks::c3_a_test_that_can_only_fail_is_refused` |
+| E0034 | `library/valid/parameters_all_types` `libcheck/test_checks::c3_tests_at_the_limits` | `library/invalid/E0034_min_above_max` `libcheck/test_checks::c3_a_test_that_can_only_fail_is_refused` |
 | E0035 | `library/valid/parameters_all_types` | `library/invalid/E0035_tolerance` |
 | E0040 | `library/valid/pins_all_keys` | `library/invalid/E0040_power_pin` `library/invalid/E0040_unknown_node` `library/invalid/E0040_unknown_node_in_expression` `libcheck/nested_part_checks::c2_current_of_a_nested_part_is_refused` |
 | W0041 | `library/valid/pins_all_keys` | `library/invalid/W0041_unused_pin` |
@@ -412,7 +489,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0103 | `library/valid/load_modes` | `library/invalid/E0103_unknown_branch` |
 | W0110 | `library/valid/tests_waveforms` | `library/invalid/W0110_no_tests` |
 | E0111 | `library/valid/tests_waveforms` | `library/invalid/E0111_no_tolerance` |
-| E0112 | `library/valid/tests_waveforms` | `library/invalid/E0112_at_outside_range` |
+| E0112 | `library/valid/tests_waveforms` `libcheck/test_checks::c3_tests_at_the_limits` | `library/invalid/E0112_at_outside_range` `libcheck/test_checks::c3_a_test_that_can_only_fail_is_refused` |
 | E0113 | `library/valid/tests_waveforms` | `library/invalid/E0113_unknown_stimulus` |
 | W0120 | `library/valid/manifest_dependencies` | `library/invalid/W0120_pattern_matches_nothing` |
 | E0121 | `library/valid/manifest_dependencies` | `library/invalid/E0121_dependency_missing` |
@@ -421,6 +498,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | W0124 | `libcheck/ctest::merge_override_result_validates` | `library/invalid/W0124_identical_part` `libcheck/library_data::c2_same_data_is_used_once` |
 | W0260 | `cli/stimulus::lib012_c16_clamped_at_the_limit` | `cli/stimulus::lib012_c17_no_warning_inside_the_limits` |
 | W0320 | `cli/steady::steady018_c06_auto_finds_the_astable_period` | `cli/steady::steady018_c20_two_edges_are_too_few` |
+| W0370 | `cli/period_cache::cache031_c07_a_wrong_entry_is_dropped` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` |
+| W0371 | `cli/period_cache::cache031_c16_no_pattern` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` |
+| W0372 | `cli/period_cache::circuits_without_the_cache` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` |
 | E0125 | `library/valid/manifest_dependencies` | `library/invalid/E0125_invalid_override` |
 | E0126 | `library/valid/manifest_dependencies` | `library/invalid/E0126_dependency_cycle` |
 | E0200 | `cli/library_parts::lib010_c01_divider` | `cli/library_parts::lib010_c02_unknown_part` |
@@ -429,7 +509,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0203 | `cli/library_parts::lib010_c08_feature_esr` | `cli/library_parts::lib010_c09_unknown_feature` |
 | E0204 | `cli/library_parts::lib010_c01_divider` | `cli/library_parts::lib010_c03_wrong_node_count` |
 | E0205 | `cli/library_parts::lib010_c20_every_simulated_part_passes` | `cli/library_parts::lib010_c12_unknown_element_type` |
-| E0206 | `cli/library_parts::library_reference_tests` | `cli/library_parts::capacitor_esr_step_detects_a_wrong_esr` |
+| E0206 | `cli/library_parts::library_reference_tests` `libcheck/test_checks::c3_tests_at_the_limits` | `cli/library_parts::capacitor_esr_step_detects_a_wrong_esr` `cli/library_parts::sweep_without_or_with_too_many_points` `libcheck/test_checks::c3_a_test_that_can_only_fail_is_refused` |
 | E0207 | `cli/library_parts::library_reference_tests` | `cli/library_parts::lib010_c17_no_library` |
 | E0209 | `spice/compiled_parts::library_parts_run_on_the_compiled_solver` | `cli/library_parts::model_the_engine_does_not_support` |
 | E0210 | `cli/generic_targets::opamp_parameter_sets` | `cli/library_parts::bad_parameter_values` |
@@ -496,13 +576,19 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0366 | `cli/shooting::a_later_load_step_gives_a_notice` | `cli/shooting::a_source_with_another_period_is_e0366` |
 | E0367 | `cli/shooting::a_run_of_one_period_is_enough` | `cli/shooting::a_period_longer_than_the_run_is_e0367` |
 | E0368 | `cli/shooting_auto::a_free_running_circuit_needs_a_larger_tolerance` | `cli/shooting_auto::a_solution_that_stands_still_is_e0368` |
+| E0370 | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` | `cli/period_cache::cache031_c04_needs_steady` `cli/period_cache::settings_without_a_pattern_or_out_of_range` |
+| E0371 | `cli/period_cache::cache031_c05_q_is_1_3_or_10` | `cli/period_cache::cache031_c05_q_is_1_3_or_10` |
+| E0372 | `cli/period_cache::cache031_c06_guard_is_a_share` | `cli/period_cache::cache031_c06_guard_is_a_share` |
 | E0356 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0357 | `core/pin_drive::pwm_equals_single_edges_bit_for_bit` | `core/pin_drive::drive_errors_leave_the_schedule_unchanged` |
 | E0358 | `cli/power_monitor::c3_c5_c9_registers_of_the_part` | `cli/power_monitor::unknown_monitor_and_not_started` |
+| E0500 | `cli/charge::c3_ddt_in_part` | `cli/charge::c4_ddt_in_a_netlist_is_e0500` |
+| E0501 | `libcheck/charge::c2_charge_with_q_is_valid` | `libcheck/charge::c2_charge_without_q_is_e0501` `libcheck/charge::every_fixture_gives_its_message` `cli/charge::run_with_a_charge_without_q_is_e0501` |
 | E0520 | `cli/pin_current::same_as_zero_volt_source` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | E0521 | `cli/pin_current::c4_c5_c9_measurements_and_checks_of_a_nested_pin` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | E0522 | `cli/pin_current::nested_parts_and_joined_nets_equal_the_source` | `cli/pin_current::a_pin_joined_inside_the_part_has_no_current` |
 | E0530 | `cli/measure::every_function_takes_an_expression` | `cli/measure::division_by_zero_is_e0530` |
+| E0545 | `cli/diode_nbv::c1_knee_equals_ngspice` `cli/diode_nbv::c6_part_equals_netlist_model` | `cli/diode_nbv::c5_nbv_not_above_zero_is_e0545` `cli/diode_nbv::c5_part_with_nbv_zero_is_e0545` |
 | E0700 | `layout/info::c1_counts_equal_the_hand_counts` | `layout/info::c11_missing_board_file` |
 | E0701 | `layout/info::c3_unknown_tokens_are_skipped` | `layout/info::c2_kicad6_board_is_rejected` |
 | E0702 | `layout/config_baseline::route_section_is_left_to_lohuwika_route` | `layout/config_baseline::c5_unknown_key_names_file_and_line` |
@@ -538,6 +624,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E0940 | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::c10_unknown_reference_net_is_e0940` |
 | E0941 | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | E0942 | `layout/field::png_dir_holds_one_image_per_layer` | `layout/field::png_dir_that_cannot_be_created_is_e0942` |
+| E0950 | `layout/hf::c9_c15_same_input_same_output_without_warnings` | `layout/hf::c7_too_fine_grid_stops_before_the_matrix` |
+| E0951 | `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::c10_negative_frequency_is_e0951` |
+| E0952 | `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::unreadable_frequency_lists_are_e0952` |
 | E0960 | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::c7_delta_t_out_of_range_is_e0960` |
 | E1000 | `cli/measure::differential_voltage_source_current_and_alias` | `cli/measure::c2_unknown_signal_is_e1000_before_the_run` |
 | E1001 | `cli/measure::c1_c3_c5_c9_measurements_of_the_rc_step` | `cli/measure::c10_failed_check_exits_3_with_e1001_last` |
@@ -577,6 +666,11 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1062 | `cli/tolerance::monte_carlo_divider` | `cli/tolerance::library_parts_are_not_toleranced` |
 | E1063 | `cli/tolerance::zero_tolerance_keeps_the_value` | `cli/tolerance::tolerance_errors` |
 | E1064 | `cli/tolerance::worst_case_sensitivity` | `cli/tolerance::worst_case_sensitivity` |
+| E1065 | `cli/tolerance::t336_c1_part_parameter_in_monte_carlo` | `cli/tolerance::t336_c2_wrong_part_targets` |
+| E1066 | `cli/tolerance::t336_c6_parameters_without_tolerance` | `cli/tolerance::t336_c6_parameters_without_tolerance` `cli/project_sidecar::t336_c4_device_parameters_without_tolerance` |
+| E1067 | `cli/tolerance::t336_c6_parameters_without_tolerance` | `cli/tolerance::t336_c6_parameters_without_tolerance` `cli/project_sidecar::t336_c4_device_parameters_without_tolerance` |
+| E1068 | `cli/tolerance::t336_c5_drawn_value_written_by_hand` | `cli/tolerance::t336_c2_wrong_part_targets` |
+| E1069 | `spice/netlist/tolerance::gauss_draws_stay_inside_the_limits` | `cli/tolerance::t336_c2_wrong_part_targets` |
 | E1070 | `cli/max_ram::a_large_budget_keeps_the_results_in_ram` | `cli/max_ram::invalid_sizes_give_e1070` |
 | E1071 | `cli/record_checks::c1_only_time_and_the_measured_signals` | `cli/record_checks::c2_c9_checks_without_a_measurement_is_e1071` |
 | E1072 | `cli/record_checks::c3_window_cuts_rows_not_measurements` | `cli/record_checks::c4_bad_windows_are_e1072` |
@@ -653,6 +747,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1362 | `route/route::c7_resume_after_pass_2_equals_an_uninterrupted_run` | `route/route::c8_resume_with_the_state_of_another_board` |
 | E1363 | `route/route::c1_c6_small_board_routes_completely_and_input_stays` | `route/route::c14_out_equal_to_input_is_refused` |
 | E1364 | `route/route::nets_option_routes_only_the_listed_nets` | `route/route::unknown_net_and_bad_config` |
+| E1365 | `route/post::c6_stitch_gnd_on_the_pitch_inside_the_zone` | `route/post::c7_stitch_on_a_net_without_zone_is_e1365` |
 | E1366 | `route/route::json_result_and_progress_lines` | `route/route::files_that_cannot_be_written_are_e1366` |
 | E1367 | `route/route::c3_power_class_tracks_are_half_a_millimetre` | `route/route::unknown_net_and_bad_config` |
 | E1368 | `route/route::c7_resume_after_pass_2_equals_an_uninterrupted_run` | `route/route::c8_resume_with_the_state_of_another_board` |
@@ -690,5 +785,53 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | W1460 | `cli/cache::second_run_is_a_hit_with_the_same_output` | `cli/cache::damaged_entry_is_simulated_again` |
 | E1461 | `cli/cache::reuse_takes_a_file_whose_start_drops_no_row` | `cli/cache::reuse_refuses_a_file_without_the_rows_before_the_start` |
 | W1461 | `cli/cache::second_run_is_a_hit_with_the_same_output` | `cli/cache::unwritable_cache_folder_is_a_warning` |
-| E1470 | `cli/part_limits::c1_a_value_above_the_limit_is_an_error_and_the_run_goes_on` | `cli/part_limits::c2_c7_below_and_at_the_limit_is_no_violation` |
+| E1470 | `cli/part_limits::c1_a_value_above_the_limit_is_an_error_and_the_run_goes_on` `cli/part_limits::a_limit_without_a_number_is_violated` | `cli/part_limits::c2_c7_below_and_at_the_limit_is_no_violation` |
 | W1470 | `cli/part_limits::c10_c11_ratings_warn_and_off` | `cli/part_limits::c2_c7_below_and_at_the_limit_is_no_violation` |
+| E1490 | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c12_broken_projects` |
+| E1491 | `cli/import_kicad::c7_ic_left_out_of_the_simulation` | `cli/import_kicad::c6_ic_without_a_model` |
+| E1492 | `cli/import_kicad::c2_hierarchy_units_bus_rotation_equal_kicad` | `cli/import_kicad::c12_broken_projects` |
+| E1493 | `cli/import_kicad::c4_project_file_before_sim_fields_before_value` | `cli/import_kicad::c5_project_file_names_a_symbol_that_is_not_there` |
+| E1494 | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c12_broken_projects` |
+| E1495 | `cli/import_kicad::c2_hierarchy_units_bus_rotation_equal_kicad` | `cli/import_kicad::c12_broken_projects` |
+| E1496 | `cli/import_kicad::c4_project_file_before_sim_fields_before_value` | `cli/import_kicad::project_file_errors` |
+| E1497 | `cli/import_kicad::c4_project_file_before_sim_fields_before_value` | `cli/import_kicad::sim_fields_that_cannot_be_used` |
+| E1498 | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c13_file_that_does_not_exist` |
+| W1490 | `cli/import_kicad::c9_board_that_matches` | `cli/import_kicad::c8_pad_on_another_net_in_the_board` |
+| E1500 | `cli/project_sidecar::c19_check_of_the_clean_example_writes_nothing` | `cli/project_sidecar::c23_unknown_keys_and_the_old_table_name` |
+| E1501 | `cli/project_sidecar::c1_values_in_other_forms_and_features_are_the_hand_written_card` | `cli/project_sidecar::c8_wrong_drives_and_stimuli` `cli/project_sidecar::c21_format_version` |
+| E1502 | `cli/project_sidecar::c21_format_version` | `cli/project_sidecar::c21_format_version` |
+| E1503 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_devices_need_a_library_and_the_keys` |
+| E1504 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| E1505 | `cli/project_sidecar::c24_the_example_checks_runs_and_passes_without_touching_kicad` | `cli/project_sidecar::c2_unknown_part_and_twice_the_same_name` |
+| E1506 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| E1507 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| E1508 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_names_values_and_nets_of_devices` |
+| E1509 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_connector_pins_need_a_good_kicad_export` |
+| E1510 | `cli/project_sidecar::c4_connector_pins_need_a_good_kicad_export` | `cli/project_sidecar::c4_connector_pins_need_a_good_kicad_export` |
+| E1511 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` |
+| E1512 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` |
+| E1513 | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` | `cli/project_sidecar::c4_connector_pins_need_a_good_kicad_export` |
+| E1514 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` `cli/project_sidecar::c25_open_battery_pin_in_the_example` |
+| E1515 | `cli/project_sidecar::c3_connector_pins_are_the_nets_of_the_kicad_export` | `cli/project_sidecar::c4_wrong_connector_pins_and_part_pins` |
+| E1516 | `cli/project_sidecar::c1_a_device_on_nets_is_the_hand_written_card` | `cli/project_sidecar::c2_devices_need_a_library_and_the_keys` |
+| E1517 | `cli/project_sidecar::c1_values_in_other_forms_and_features_are_the_hand_written_card` | `cli/project_sidecar::c14_text_that_is_no_word_of_a_netlist_line` |
+| E1520 | `cli/project_sidecar::c7_drive_in_the_project_file_is_the_stim_line` | `cli/project_sidecar::c8_wrong_drives_and_stimuli` |
+| E1521 | `cli/project_sidecar::c7_drive_in_the_project_file_is_the_stim_line` | `cli/project_sidecar::c8_wrong_drives_and_stimuli` `cli/project_sidecar::c20_three_kinds_of_problem_at_once` |
+| E1525 | `cli/project_sidecar::c5_device_probe_passes_and_fails_in_its_unit` | `cli/project_sidecar::c6_unknown_device_signal_and_wrong_unit` |
+| E1530 | `cli/project_sidecar::c11_sweep_of_a_global_parameter_and_two_sweeps` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1531 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_wrong_sweep_forms_and_values` |
+| E1532 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1533 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1534 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1535 | `cli/project_sidecar::c15_test_runs_once_at_nominal_with_one_notice` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1536 | `cli/project_sidecar::c11_sweep_of_a_global_parameter_and_two_sweeps` | `cli/project_sidecar::c12_wrong_sweeps` |
+| E1537 | `cli/project_sidecar::c11_sweep_of_a_device_parameter_is_the_step_line` | `cli/project_sidecar::c12_sweep_on_a_parameter_of_a_step_line_of_the_netlist` |
+| E1540 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1541 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1542 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1543 | `cli/project_sidecar::c13_worst_case_in_the_file` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1544 | `cli/project_sidecar::c13_worst_case_in_the_file` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1545 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::t336_c4_device_parameters_without_tolerance` |
+| E1546 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1547 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
+| E1548 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |

@@ -4,7 +4,7 @@
 //! sections, `.control` blocks and `.end`. Port of the reader part of
 //! `engine/src/io/spice_netlist.cpp` / `spice_lexer.cpp`.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -199,6 +199,69 @@ impl Reader<'_> {
 thread_local! {
     /// Time this thread spent reading netlist files, see [`take_file_read_time`].
     static FILE_READ: Cell<Duration> = const { Cell::new(Duration::ZERO) };
+    /// Lines of a project file for one netlist, see [`with_project_lines`].
+    static PROJECT_LINES: RefCell<Option<ProjectLines>> = const { RefCell::new(None) };
+}
+
+/// Lines that a project file (`<name>.lohuwika.toml`, LoHuWiKa#335) adds to a netlist.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProjectLines {
+    /// Netlist path, exactly as given to [`read_spice_file`].
+    pub netlist: String,
+    /// The project file; its lines count as lines of the netlist file.
+    pub file: String,
+    /// The lines, as if written at the end of the netlist file (before `.end`).
+    pub lines: Vec<Line>,
+}
+
+/// Run `f` with `lines` added to every [`read_spice_file`] of `lines.netlist` on this thread,
+/// and the project file added to [`Deck::files`]. Other threads and other files read as before.
+///
+/// ```
+/// use lohuwika_spice::lexer::{Line, SourceLoc};
+/// use lohuwika_spice::netlist::{read_spice_file, with_project_lines, ProjectLines, ReadOptions};
+/// let dir = std::env::temp_dir().join(format!("lohuwika-doc-overlay-{}", std::process::id()));
+/// std::fs::create_dir_all(&dir).unwrap();
+/// let cir = dir.join("a.cir").to_string_lossy().into_owned();
+/// std::fs::write(&cir, "t\nV1 a 0 1\n.end\n").unwrap();
+/// let loc = SourceLoc { file: "a.lohuwika.toml".into(), line: 3, col: 1 };
+/// let line = Line { loc, text: "r1 a 0 1k".into(), orig: "R1 a 0 1k".into() };
+/// let lines = ProjectLines { netlist: cir.clone(), file: "a.lohuwika.toml".into(), lines: vec![line] };
+/// let deck = with_project_lines(lines, || read_spice_file(&cir, &ReadOptions::default()));
+/// assert_eq!(deck.lines.len(), 2);
+/// assert_eq!(deck.files[1], "a.lohuwika.toml");
+/// assert_eq!(read_spice_file(&cir, &ReadOptions::default()).lines.len(), 1);
+/// std::fs::remove_dir_all(&dir).unwrap();
+/// ```
+pub fn with_project_lines<R>(lines: ProjectLines, f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<ProjectLines>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let old = self.0.take();
+            PROJECT_LINES.with(|p| *p.borrow_mut() = old);
+        }
+    }
+    let old = PROJECT_LINES.with(|p| p.borrow_mut().replace(lines));
+    let _restore = Restore(old);
+    f()
+}
+
+/// The project lines of this thread when they belong to `netlist`.
+pub fn project_lines(netlist: &str) -> Option<ProjectLines> {
+    PROJECT_LINES.with(|p| p.borrow().clone().filter(|l| l.netlist == netlist))
+}
+
+/// True when `file` is a project file (`.lohuwika.toml`, `.mspice.toml`): its lines count as
+/// lines of the netlist file, for example for `.step` (LoHuWiKa#335).
+pub(crate) fn is_project_file(file: &str) -> bool {
+    file.ends_with(".lohuwika.toml") || file.ends_with(".mspice.toml")
+}
+
+fn add_project_lines(path: &str, deck: &mut Deck) {
+    if let Some(p) = project_lines(path) {
+        deck.lines.extend(p.lines);
+        deck.files.push(p.file);
+    }
 }
 
 /// `std::fs::read`, its time added to [`take_file_read_time`].
@@ -301,7 +364,9 @@ pub fn read_spice_file(path: &str, opt: &ReadOptions) -> Deck {
             let content = String::from_utf8_lossy(&bytes).into_owned();
             let dir = parent_dir(path);
             let base = if dir.is_empty() { "." } else { dir.as_str() };
-            read_spice_text(&content, base, path, opt)
+            let mut deck = read_spice_text(&content, base, path, opt);
+            add_project_lines(path, &mut deck);
+            deck
         }
         Err(_) => Deck {
             files: vec![path.to_owned()],

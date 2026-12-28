@@ -23,7 +23,7 @@ pub struct ParamInfo {
     pub unit: String,
     pub adjustable: bool,
     pub choices: Vec<String>,
-    /// Limits, when both are right.
+    /// Limits of a number, in `unit`, when both are right.
     pub min: Option<f64>,
     pub max: Option<f64>,
 }

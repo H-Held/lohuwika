@@ -25,6 +25,7 @@ pub mod kelvin;
 pub mod live;
 pub mod loops;
 pub mod mech;
+pub mod peec;
 pub mod png;
 mod reference;
 pub mod sexpr;
@@ -39,7 +40,7 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 9] = [
+pub const TOOLS: [&str; 10] = [
     "info",
     "dc",
     "field",
@@ -48,6 +49,7 @@ pub const TOOLS: [&str; 9] = [
     "loops",
     "decoupling",
     "stray",
+    "hf",
     "thermal",
 ];
 /// Entries kept per list with `--detail summary`.
@@ -172,6 +174,8 @@ pub struct Options {
     pub save_config: bool,
     /// `stray`: nets to look at instead of those of the config (`--victims`, LoHuWiKa#110).
     pub victims: Vec<String>,
+    /// `hf`: frequencies of `--freq` as given (LoHuWiKa#049).
+    pub freq: Option<String>,
     /// `thermal`: length of the run in s (`--t-end`, LoHuWiKa#037).
     pub t_end: Option<f64>,
     /// `thermal`: calculate the steady state (`--steady`).
@@ -209,6 +213,7 @@ impl Options {
             reference: false,
             save_config: false,
             victims: Vec::new(),
+            freq: None,
             t_end: None,
             steady: false,
             csv: None,
@@ -388,6 +393,15 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             opts.tool
         )));
     }
+    if opts.tool != "hf" && opts.freq.is_some() {
+        return Err(usage(format!(
+            "--freq is an option of the tool hf, not '{}'",
+            opts.tool
+        )));
+    }
+    if opts.tool == "hf" && opts.freq.is_none() {
+        return Err(usage("hf needs --freq <list>".to_owned()));
+    }
     let sim = opts.sim.is_some() && opts.tool != "stray";
     if opts.tool != "loops" && (sim || !opts.nets.is_empty()) {
         return Err(usage(format!(
@@ -514,6 +528,10 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 stray::direction,
             )
         }
+        "hf" => (
+            peec::run(&board, &cfg, opts.freq.as_deref().unwrap_or_default())?,
+            peec::direction,
+        ),
         "thermal" => {
             let root = sexpr::parse(&String::from_utf8_lossy(&bytes))
                 .map_err(|e| LayoutError::input("E0701", e))?;

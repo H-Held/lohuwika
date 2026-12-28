@@ -105,7 +105,7 @@ code 2, before anything is written (LoHuWiKa#271).
 - **Inputs of `run`:** the netlist, the files it includes, the files of its `.stim` lines, its project file, the files of `--reuse`,
   `--cosim` and `--power`, the files of the part libraries.
 - **Other commands**, each with its own inputs: `convert -o`, `import asc -o`, `test -o`, `report --pdf`,
-  `robust --json`, `emi --json` and `--png`, `trace --html`, `mech --json`, `route --out` and `--json`,
+  `robust --json`, `emi --json` and `--png`, `trace --html`, `mech --json` and `--png-dir`, `route --out` and `--json`,
   `layout --loss-out`, `--png`, `--view`, `--csv` and the images of `--png-every`. A config with the old default name (`mspice-layout.toml`,
   `mspice-mech.toml`) is protected when it is read. For `report --pdf` the results, their waveforms and
   their netlists are inputs; for a file that ends with `.pdf` only the project file, the netlist with its

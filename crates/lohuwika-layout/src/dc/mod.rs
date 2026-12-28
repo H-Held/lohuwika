@@ -424,7 +424,7 @@ pub(crate) fn via_span(grid: &Grid, names: &[String]) -> Vec<usize> {
 }
 
 /// Union-find root.
-fn root(p: &mut [usize], mut i: usize) -> usize {
+pub(crate) fn root(p: &mut [usize], mut i: usize) -> usize {
     while p[i] != i {
         p[i] = p[p[i]];
         i = p[i];

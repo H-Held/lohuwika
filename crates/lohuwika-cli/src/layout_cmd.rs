@@ -30,7 +30,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         };
         match a {
             "--config" | "--group" | "--loss-out" | "--png" | "--png-dir" | "--view" | "--csv"
-            | "--ref-net" | "--sim" | "--nets" | "--assign" | "--victims" => {
+            | "--ref-net" | "--sim" | "--nets" | "--assign" | "--victims" | "--freq" => {
                 let v = match value(a) {
                     Ok(v) => v,
                     Err(code) => return code,
@@ -44,6 +44,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
                     "--csv" => opts.csv = Some(PathBuf::from(v)),
                     "--sim" => opts.sim = Some(PathBuf::from(v)),
                     "--assign" => opts.assign = Some(v),
+                    "--freq" => opts.freq = Some(v),
                     "--nets" | "--victims" => {
                         let names = v.split(',').map(|n| n.trim().to_owned());
                         let names: Vec<String> = names.filter(|n| !n.is_empty()).collect();

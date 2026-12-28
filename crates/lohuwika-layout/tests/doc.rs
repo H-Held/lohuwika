@@ -121,6 +121,37 @@ fn doc_covers_the_field_tool_and_its_codes() {
     }
 }
 
+/// Sections and code rows of the `hf` tool that `doc` lacks.
+fn missing_hf(doc: &str, codes: &[String]) -> Vec<String> {
+    codes
+        .iter()
+        .map(|c| format!("| {c} |"))
+        .chain(
+            [
+                "## Tool `hf`: high-frequency current (PEEC, LoHuWiKa#049)",
+                "[hf]",
+                "`--freq <list>`",
+                "`frequencies[].segments`",
+                "PEEC matrix ill-conditioned (cond <c>); results may be inaccurate",
+            ]
+            .map(str::to_owned),
+        )
+        .filter(|n| !doc.contains(n.as_str()))
+        .collect()
+}
+
+#[test]
+fn doc_covers_the_hf_tool_and_its_codes() {
+    // LoHuWiKa#049: every `E095n` of `src/peec` has a row, and the hf sections exist.
+    let codes = codes(&[&format!("{SRC}/peec")], "E095");
+    assert_eq!(codes, ["E0950", "E0951", "E0952"]);
+    let doc = fs::read_to_string(DOC).expect("docs/api/layout.md");
+    assert_eq!(missing_hf(&doc, &codes), Vec::<String>::new());
+    // A missing row is found.
+    let broken = doc.replace("| E0951 |", "| E0915 |");
+    assert_eq!(missing_hf(&broken, &codes), ["| E0951 |"]);
+}
+
 const KELVIN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/layout/kelvin.md");
 
 /// What is missing in `docs/layout/kelvin.md`: error codes, finding kinds, targets of links.

@@ -52,11 +52,13 @@ Messages on standard error, exit code 0:
 |---|---|
 | `notice: .pz: poles with a positive real part: <n>. The circuit is not stable` | the circuit oscillates or runs away |
 | `notice: .pz: poles that are zeros too: <n>, first at <p> Hz. The output does not show them` | only with `pz`. Natural frequencies of the circuit that this input or this output does not see. Both rows stay in the table |
+| `<file>:<line>: warning: <x>: z_vs_frequency and z_vs_current of part '<id>' have no effect: poles and zeros need constant elements, L and R of the model count` | a ferrite bead, see [Limits](#limits) |
+| `notice: <l>: current <i> A above the last l_vs_current point (<i> A); inductance of the last point used` | a saturating inductor above its table |
 | `warning: .pz: the pole at <p> Hz is not certain: rounding can move it by <x> %` | the relative error can be above 0.1 %. Typical for many equal poles in one loop |
 | `warning: .pz: the list of poles is not confirmed: a pole can be missing or wrong` | the check in step 5 below failed |
 | `notice: .pz: rounding hides poles below <f> Hz: one there would be at 0`<br>`notice: .pz: rounding hides poles above <f> Hz: one there would be missing` | the check failed far away from all poles in the table, usually by terms that cancel |
 
-The last three rows exist for zeros too. Uncertain poles and zeros stay in the table.
+The rows about certain, confirmed and hidden poles exist for zeros too. Uncertain poles and zeros stay in the table.
 
 ## Method
 
@@ -89,6 +91,10 @@ makes.
 - **Delays** (transmission as `exp(-s*T)`, own functions of the frequency) have no finite list of poles: E1182. Leave the
   delay out, or use [`.ac`](ac-analysis.md) or [`.loop`](loop-gain.md).
 - The engine adds 1 pS to semiconductors, controlled current sources and op-amps. It can add poles far below 1 Hz.
+- **Inductors with tables** ([which analysis uses which table](../parts/inductors.md)): `l_vs_current` counts at the
+  operating point. The impedance tables of a ferrite bead have no effect, a warning says so: a table over the frequency has
+  no poles. L and R of its model count, also at a high DC current, where the real bead has much less impedance. Compare with
+  [`.ac`](ac-analysis.md), which uses the tables (LoHuWiKa#316).
 - Models of parts have their own poles, often far above or below the ones you look for.
 - **Below 1 µHz and above 1 PHz** nothing is checked: a pole or zero there can stand at 0 or be missing without a
   message. The same holds for an influence of the input that is smaller than 1e-13 of the
