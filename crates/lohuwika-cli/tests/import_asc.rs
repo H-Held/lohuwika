@@ -740,3 +740,57 @@ fn t303_c2_unsupported_lines_next_to_ac() {
     want.extend(lost.iter().map(|l| format!("* {l}")));
     assert_eq!(lines(&r.out)[3..], want);
 }
+
+/// LoHuWiKa#326 C1: `.noise` stays, without a warning, and runs.
+#[test]
+fn t326_c1_noise_runs() {
+    let mut s = Scratch::new();
+    let line = ".noise V(out) V1 dec 5 1 1k";
+    let file = s.write("rc.asc", &ac_sheet(&[line]));
+    let out = s.write("rc.cir", "");
+    let r = import(&file, &["-o", &out]);
+    assert_eq!((r.code, r.out.as_str(), r.err.as_str()), (0, "", ""));
+    let netlist = std::fs::read_to_string(&out).expect("netlist");
+    assert_eq!(lines(&netlist)[3..], [line]);
+    let run = cli(&["run", &out]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    let rows: Vec<&str> = run.out.lines().collect();
+    assert_eq!(rows[0], "freq_hz,onoise_v_per_rthz,inoise_v_per_rthz");
+    // 3 decades with 5 points.
+    assert_eq!(rows.len(), 1 + 16);
+    // sqrt(4 k T R) of 1 kOhm, far below the corner.
+    let first: Vec<f64> = rows[1].split(',').flat_map(str::parse).collect();
+    assert!((first[1] / 4.0714e-9 - 1.0).abs() < 1e-4, "{first:?}");
+}
+
+/// LoHuWiKa#326 C2: what `run` does not take next to `.noise` is a comment with the exact
+/// warning, and the netlist still runs. With a second analysis measurements stay, as in 303.
+#[test]
+fn t326_c2_unsupported_lines_next_to_noise() {
+    let mut s = Scratch::new();
+    let noise = ".noise V(out) V1 dec 5 1 1k";
+    let other = [
+        ".noise V(out) V1 list 1 10",
+        ".tf V(out) V1",
+        ".temp 50",
+        ".meas noise n integ V(onoise)",
+        ".meas tran m max V(out)",
+    ];
+    let mut text = vec![noise];
+    text.extend(other);
+    let out = s.write("rc.cir", "");
+    let r = import(&s.write("rc.asc", &ac_sheet(&text)), &["-o", &out]);
+    let lost = other.map(|l| format!("not supported by lohuwika: {l}"));
+    let warnings: String = lost.iter().map(|l| format!("warning: {l}\n")).collect();
+    assert_eq!((r.code, r.err), (0, warnings));
+    let mut want = vec![noise.to_owned()];
+    want.extend(lost.iter().map(|l| format!("* {l}")));
+    let netlist = std::fs::read_to_string(&out).expect("netlist");
+    assert_eq!(lines(&netlist)[3..], want);
+    assert_eq!(cli(&["run", &out]).code, 0);
+
+    let two = [noise, ".tran 1u 1m", ".meas tran m max V(out)"];
+    let r = import(&s.write("two.asc", &ac_sheet(&two)), &[]);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    assert_eq!(lines(&r.out)[3..], two);
+}

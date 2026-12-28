@@ -19,12 +19,32 @@ pub(super) fn is_ac(line: &str) -> bool {
     name.eq_ignore_ascii_case(".ac") && matches!(kind.as_str(), "dec" | "oct" | "lin")
 }
 
+/// Whether `line` is a `.noise` line in a form of `lohuwika run`; LTspice also has `list`.
+fn is_noise(line: &str) -> bool {
+    let (name, rest) = word(line);
+    let kind = rest.split_once(')').map(|(_, r)| word(word(r).1).0);
+    let kind = kind.unwrap_or_default().to_ascii_lowercase();
+    name.eq_ignore_ascii_case(".noise") && matches!(kind.as_str(), "dec" | "oct" | "lin")
+}
+
+/// Whether `.noise` is the only analysis of the `lines` of a sheet.
+pub(super) fn only_noise<'a>(mut lines: impl Iterator<Item = &'a str> + Clone) -> bool {
+    let other = |l: &str| {
+        let name = word(l).0.to_ascii_lowercase();
+        is_ac(l) || matches!(name.as_str(), ".tran" | ".dc")
+    };
+    lines.clone().any(is_noise) && !lines.any(other)
+}
+
 pub(super) fn write(line: &str, out: &mut Netlist) {
     let (first, rest) = word(line);
     let name = first.to_ascii_lowercase();
     let new = match name.as_str() {
         ".tran" => tran(rest, out),
         ".ac" => is_ac(line).then(|| value::numbers(line)),
+        ".noise" => is_noise(line).then(|| value::numbers(line)),
+        // `run` refuses it next to `.noise`; LTspice skips one of another analysis.
+        ".meas" | ".measure" if out.only_noise => None,
         ".meas" | ".measure" => meas(first, rest, out.ac),
         ".options" | ".option" | ".opt" => return options(first, rest, out),
         ".lib" | ".include" | ".inc" => {
@@ -45,7 +65,10 @@ pub(super) fn write(line: &str, out: &mut Netlist) {
         }
         ".param" | ".ic" | ".dc" => Some(value::numbers(line)),
         ".model" | ".subckt" => Some(value::assigned(line)),
-        ".op" | ".ends" | ".save" | ".check" | ".fft" | ".probe" | ".tol" => Some(line.to_owned()),
+        // From `.check` on lines that only LoHuWiKa has.
+        ".op" | ".ends" | ".save" | ".check" | ".fft" | ".loop" | ".probe" | ".stim" | ".tol" => {
+            Some(line.to_owned())
+        }
         ".end" | ".backanno" => return,
         n => n
             .chars()
@@ -427,6 +450,47 @@ mod tests {
             written(line),
             [format!("* not supported by lohuwika: {line}")]
         );
+    }
+
+    /// LoHuWiKa#326: `run` has `.noise`, and refuses `.meas` next to it.
+    #[test]
+    fn noise_forms() {
+        for (given, want) in [
+            (".noise V(out) V1 dec 5 1 1k", ".noise V(out) V1 dec 5 1 1k"),
+            (
+                ".NOISE V(3p3, b) I1 OCT 3 4k7 {F}",
+                ".NOISE V(3p3, b) I1 OCT 3 4.7k {F}",
+            ),
+            (".noise v(a,b) V1 lin 9 1 9", ".noise v(a,b) V1 lin 9 1 9"),
+            (".loop Vp", ".loop Vp"),
+            (".stim X1 x steps 0:1 1m:3", ".stim X1 x steps 0:1 1m:3"),
+        ] {
+            assert_eq!(written(given), [want]);
+        }
+        for line in [
+            ".noise",
+            ".noise V(out)",
+            ".noise V(out) V1 list 1 2 3",
+            ".noise V(out) V1 5 1 1k",
+            ".temp 50",
+            ".tf V(out) V1",
+        ] {
+            assert_eq!(
+                written(line),
+                [format!("* not supported by lohuwika: {line}")]
+            );
+        }
+        let noise = ".noise V(out) V1 dec 5 1 1k";
+        for (sheet, only) in [
+            (&[noise, ".op"][..], true),
+            (&[noise, ".ac list 1 2"], true),
+            (&[noise, ".tran 1m"], false),
+            (&[noise, ".DC V1 0 1 1"], false),
+            (&[noise, ".ac dec 5 1 1k"], false),
+            (&[".noise V(out) V1 list 1"], false),
+        ] {
+            assert_eq!(only_noise(sheet.iter().copied()), only, "{sheet:?}");
+        }
     }
 
     #[test]

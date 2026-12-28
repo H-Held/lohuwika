@@ -422,6 +422,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika import asc`: `.noise V(...) <source> dec|oct|lin` stays a line; before, it became a comment. `.loop` and `.stim`
+  stay too. In a sheet whose only analysis is `.noise`, `.meas` lines become comments, because `lohuwika run` has none for
+  it ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#326). (Z)
 - `lohuwika layout`: a `[[group]]` name with `..`, `/`, `\`, `:` or another character that a file name cannot hold is E0705, as
   are two groups whose names differ only in case. Before, `--save-baseline` could replace a `.json` file outside of
   `.lohuwika-layout`. `--save-baseline` and `--compare` with the baseline of another board in the same folder stop with the
