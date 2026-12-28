@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use lohuwika_core::magnetics::{FerriteBead, InductorCurve};
 use lohuwika_core::sim::circuit::{
     BjtParams, Circuit, DiodeParams, I2cPins, MachineSlots, SpiPins, Terminal, Waveform,
 };
@@ -15,7 +16,7 @@ use super::limits::PartLimit;
 use super::power::PowerPart;
 use super::stimulus::DriveClamp;
 use crate::expr::{
-    compile, node, number, CompileOptions, ControlKind, ControlRef, ExprKind, ExprPtr, Tape,
+    compile, node, number, CompileOptions, ControlKind, ControlRef, ExprKind, ExprPtr, Tape, DDT,
 };
 use crate::import::{behaviour, is_ground, NetGraph, THERMAL_VOLTAGE};
 use crate::pins::Pins;
@@ -147,6 +148,21 @@ impl Builder<'_> {
                     errors.push(reject(&plan.items[a], e.message()));
                 }
             }
+            for c in &plan.curves {
+                let item = &plan.items[c.item];
+                let r = InductorCurve::new(&item.name, &c.points)
+                    .and_then(|curve| self.circuit.saturate(last[c.item], curve));
+                errors.extend(r.err().map(|e| reject(item, e.message())));
+            }
+            for b in &plan.beads {
+                let [l, r] = b.items;
+                let t = &b.tables;
+                // The frequency of `z_vs_current` has no effect on the values.
+                let hz = t.z_reference_frequency.unwrap_or(1.0);
+                let r = FerriteBead::new(&b.name, &t.z_vs_frequency, &t.z_vs_current, hz)
+                    .and_then(|t| self.circuit.ferrite_bead(last[l], last[r], t, b.nominal));
+                errors.extend(r.err().map(|e| reject(&plan.items[l], e.message())));
+            }
         }
         for (k, m) in plan.machines.iter().enumerate() {
             if let Err(e) = self.machine(k, m) {
@@ -192,6 +208,7 @@ impl Builder<'_> {
             ItemKind::Meter => "meter",
             ItemKind::Element { letter, .. } => letter,
             ItemKind::Source { .. } => "source",
+            ItemKind::Charge { .. } => "charge",
             ItemKind::Noise { .. } => "noise_source",
             ItemKind::Switch { .. } => "switch",
             ItemKind::Signal { .. } => "signal",
@@ -419,6 +436,13 @@ impl Builder<'_> {
                 self.source(item, &a, b, expr, true, &probe)?;
                 Ok(*r_out)
             }
+            ItemKind::Charge { q } => {
+                if self.charge(item, a, b, q)? {
+                    self.tap(item, 0, Terminal::A);
+                    self.tap(item, 1, Terminal::B);
+                }
+                return Ok(());
+            }
             ItemKind::Switch { expr, ron, roff } => {
                 let control = helper(item, "closed");
                 // 0 or 1, whatever the condition gives.
@@ -514,6 +538,59 @@ impl Builder<'_> {
         tape.controls.iter().map(name).collect()
     }
 
+    /// Charge `q` from `a` to `b` (LoHuWiKa#216); `false` when `q` is a constant, which
+    /// carries no current and adds no device.
+    fn charge(&mut self, item: &Item, a: &str, b: &str, q: &ExprPtr) -> Built<bool> {
+        let q = self.derivatives(item, q)?;
+        let tape =
+            compile(&q, &CompileOptions::default()).map_err(|e| reject(item, e.message()))?;
+        let controls = self.controls(&tape).map_err(|e| reject(item, e))?;
+        if controls.is_empty() {
+            return Ok(false);
+        }
+        let names: Vec<&str> = controls.iter().map(String::as_str).collect();
+        let grad = behaviour::gradient(tape.clone(), names.len());
+        let times = tape.breakpoints.clone();
+        let wide = behaviour::wide_gradient(&tape);
+        let f = behaviour::value(tape);
+        let circuit = &mut *self.circuit;
+        times
+            .iter()
+            .try_for_each(|&t| circuit.breakpoint(t))
+            .and_then(|()| circuit.charge(a, b, &names, f, grad))
+            .and_then(|()| match wide {
+                Some(g) => circuit.small_signal_gradient(g),
+                None => Ok(()),
+            })
+            .map_err(|e| reject(item, e.message()))?;
+        Ok(true)
+    }
+
+    /// `e` with every `ddt(x)` replaced by the voltage of a helper net (LoHuWiKa#216): a
+    /// charge `x` from ground into the net and 1 Ohm back, so the net is at `dx/dt` volts.
+    /// The integrator then works on `x` as on a charge. The device count makes the net unique.
+    fn derivatives(&mut self, item: &Item, e: &ExprPtr) -> Built<ExprPtr> {
+        if !has_ddt(e) {
+            return Ok(e.clone());
+        }
+        let mut args = Vec::with_capacity(e.args.len());
+        for a in &e.args {
+            args.push(self.derivatives(item, a)?);
+        }
+        if !matches!(&e.kind, ExprKind::Call(n) if n == DDT) {
+            return Ok(node(e.kind.clone(), args));
+        }
+        let net = helper(item, &format!("ddt{}", self.circuit.devices()));
+        let x = &args[0];
+        if !self.charge(item, "0", &net, x)? {
+            return Ok(number(0.0));
+        }
+        self.circuit
+            .resistor(&net, "0", 1.0)
+            .map_err(|e| reject(item, e.message()))?;
+        Ok(voltage(&net, None))
+    }
+
     /// Source from `a` to `b` with the value of `expr`.
     fn source(
         &mut self,
@@ -527,6 +604,7 @@ impl Builder<'_> {
         if voltage && self.same(a, b) {
             return Err(reject(item, "both ends of a voltage source are one net"));
         }
+        let expr = &self.derivatives(item, expr)?;
         let tape =
             compile(expr, &CompileOptions::default()).map_err(|e| reject(item, e.message()))?;
         let controls = self.controls(&tape).map_err(|e| reject(item, e))?;
@@ -667,12 +745,20 @@ impl Builder<'_> {
                 .and_then(|()| self.circuit.settle_switch()),
             "D" => {
                 // eg and xti only matter away from the reference temperature.
+                // ngspice: the breakdown emission coefficient defaults to `n` (LoHuWiKa#222).
+                let n = get("n", 1.0);
+                let nbv = get("nbv", n);
+                if nbv.is_nan() || nbv <= 0.0 {
+                    let text = format!("diode {}: nbv must be > 0", item.name);
+                    return Err(PartError::new("E0545", &item.place, text));
+                }
                 let anode = self.series(item, 0, a, get("rs", 0.0), "rs")?;
                 let d = DiodeParams {
                     is: get("is", 1e-14),
-                    vt: get("n", 1.0) * THERMAL_VOLTAGE,
+                    vt: n * THERMAL_VOLTAGE,
                     bv: get("bv", 0.0),
                     ibv: get("ibv", 1e-3),
+                    nbv,
                     cjo: get("cjo", 0.0),
                     vj: get("vj", 1.0),
                     m: get("m", 0.5),
@@ -802,6 +888,11 @@ fn meter_of(item: &Item) -> Option<(&str, &str, &str)> {
         (_, Some(m), [a, ..]) => Some((m, a, m)),
         _ => None,
     }
+}
+
+/// `e` contains `ddt()`.
+fn has_ddt(e: &ExprPtr) -> bool {
+    matches!(&e.kind, ExprKind::Call(n) if n == DDT) || e.args.iter().any(has_ddt)
 }
 
 /// Helper net of an item.

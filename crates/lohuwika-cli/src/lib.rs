@@ -43,8 +43,10 @@ mod op_cmd;
 mod outputs;
 mod parts_cmd;
 mod pdf_report;
+mod period_cmd;
 mod power_cmd;
 mod progress;
+mod pz_cmd;
 mod ram;
 mod ratings_cmd;
 mod record_cmd;
@@ -53,6 +55,7 @@ mod robust_cmd;
 mod room;
 mod route_cmd;
 mod shoot_cmd;
+mod sidecar;
 mod steady_cmd;
 mod step_cmd;
 mod table_file;
@@ -66,6 +69,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use lohuwika_core::pattern::PatternSettings;
+use lohuwika_core::period_cache::PeriodCacheSettings;
 use lohuwika_core::sim::circuit::table::OUT_OF_ROOM;
 use lohuwika_core::sim::circuit::{ShootSettings, Table};
 use lohuwika_spice::import::{build_simulation, ImportOptions};
@@ -105,12 +109,18 @@ pub const EXIT_CHECK: i32 = 3;
 const USAGE_TEXT: &str = "Usage:
   lohuwika [--trace <dir>] <command>
   lohuwika run [options] <netlist>   simulate a SPICE netlist (.tran) and print CSV
+  lohuwika run [options] <project.lohuwika.toml>
+                                   the netlist of the project with its [[devices]],
+                                   [[sweep]] and [tolerance] (docs/api/project.md)
   lohuwika convert <file> [-o <csv>] [--threads <n|auto>]
                                    turn a binary table (run --format bin) into CSV
                                    (docs/api/table-file.md)
   lohuwika import asc <file.asc> [-o <file.cir>] [--symbols <dir>]
                                    turn an LTspice schematic into a netlist
                                    (docs/api/import-asc.md)
+  lohuwika import kicad <file.kicad_pro|file.kicad_sch> [-o <file.cir>]
+                                   turn a KiCad 10 project into a netlist, read only
+                                   (docs/api/import-kicad.md)
   lohuwika cache info|clear [<netlist>]
                                    size or removal of stored results (docs/api/cache.md)
   lohuwika robust <netlist> [options]
@@ -118,7 +128,7 @@ const USAGE_TEXT: &str = "Usage:
                                    which fault breaks which .check (docs/api/robust.md)
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
-                                   crossings, kelvin, loops, decoupling, stray)
+                                   crossings, kelvin, loops, decoupling, stray, hf)
   lohuwika report <project|netlist|folder> --pdf <file> [options]
                                    PDF report of the check results (docs/api/report.md)
   lohuwika report <project|netlist|folder> --list-checks
@@ -127,6 +137,10 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika test <project|folder> [--test <name>]... [--json] [-o <csv>]
               [--library <dir>]... [--ratings warn|strict|off]
                                    run the [[tests]] of the project file (docs/api/test.md)
+  lohuwika check-project <project|folder> [--library <dir>]... [--json]
+                                   every check of run and test on the project file, its
+                                   netlist and library, without a simulation; all problems
+                                   (docs/api/project.md)
   lohuwika library-test <dir> [--part <id>]
                                    run the reference tests of a part library
                                    (docs/api/library.md)
@@ -207,6 +221,14 @@ Options of run:
   --steady-stop         end the run when settled
   --steady-extra-cycles <n>
                         with --steady-stop: n more cycles first (default: 0)
+  --period-cache        with --steady: simulate only a share of the periods after the
+                        circuit has settled and replay the others; approximate, within the
+                        tolerances of --steady; the first line of the CSV is then a comment
+                        (docs/api/period-cache.md)
+  --cache-q <1|3|10>    with --period-cache: replay when the circuit is within q tenths of
+                        the tolerance of its steady state (default: 1)
+  --cache-guard <x>     with --period-cache: share of the periods that is still simulated
+                        and checks the replayed ones, 0 < x <= 1 (default: 0.05)
   --shoot <seconds|auto>
                         start in the periodic steady state with this period, without a
                         simulation of the start-up; time starts at 0, and the first line of
@@ -300,6 +322,8 @@ Options of run:
   Noise: .noise v(<out>[,<ref>]) <source> dec|oct|lin <points> <fstart> <fstop> prints
   the noise density at the output and as a signal of the source, the noise over the whole
   range on standard error (docs/api/noise-analysis.md).
+  Poles and zeros: .pz <in+> <in-> <out+> <out-> vol|cur pol|zer|pz prints the poles and
+  zeros of the transfer function from the input to the output (docs/api/pole-zero.md).
 
 Options of robust (docs/api/robust.md):
   --faults <list>       comma list of open, short, drift (default: open,short)
@@ -332,6 +356,7 @@ Options of layout (docs/api/layout.md):
   --reference           decoupling: compare with the reference layout of the library part
   --save-config         with --assign: write these entries into the config file
   --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
+  --freq <list>         hf: frequencies in Hz, 1e3,1e6 or log:<from>:<to>:<per_decade>
 
 Options of report (docs/api/report.md):
   --pdf <file>          write the PDF report (A4) to <file>
@@ -350,10 +375,17 @@ Options of test (docs/api/test.md):
   --json                test report 1.1 as JSON on standard output instead of text
   -o, --output <file>   waveform CSV of the test run (as run -o); needs exactly one --test
 
+Options of check-project (docs/api/project.md):
+  --library <dir>       part library of the devices and the netlist; may repeat
+  --json                problems as JSON (project check 1.0) on standard output
+
 Options of import asc (docs/api/import-asc.md):
   -o, --output <file>   netlist file (default: standard output)
   --symbols <dir>       further folder with .asy symbol files, also more than once;
                         the folder of the schematic is always read
+
+Options of import kicad (docs/api/import-kicad.md):
+  -o, --output <file>   netlist file (default: standard output); never a KiCad file
 
 Options of comm check (docs/api/comm-tolerance.md):
   --protocol <p>        uart, i2c, spi, usb, can or lin
@@ -412,11 +444,16 @@ Options of route (docs/api/route.md):
   --json <file>         write the result as JSON
   --progress text|json  progress lines on standard error (default text)
   --resume              continue from <out>.route-state (saved after every pass and on Ctrl+C)
-  --config <file>       config with [route.layers] (default lohuwika-layout.toml next to the board)
+  --config <file>       config with [route.layers] and [route.post] (default lohuwika-layout.toml next to the board)
+  --via-pullback        post step: move vias off pads (no routing; also for the other post steps)
+  --zone-vias           post step: one via per SMD pad of a net with a zone
+  --stitch <net>        post step: via stitching of the zones of <net>
+  --shield <victim>,<aggressor>  post step: shield vias between two tracks
 
 Exit codes: 0 success, 1 netlist or simulation error, 2 invalid command line,
 3 at least one .check failed, a library part outside its limits, or a part rating
 exceeded with --ratings strict.
+check-project: 0 no problem, 1 at least one problem, 2 invalid command line.
 robust: 0 report written (also when faults break checks), 1 netlist error, no
 .tran or .check, or baseline fails a check, 2 invalid command line.
 layout: 0 run ok (findings are not errors), 1 input or config error, 2 invalid
@@ -531,6 +568,7 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             parts_cmd::library_test_command(rest, out, err)
         }
         [cmd, rest @ ..] if cmd == "test" => test_cmd::test_command(rest, out, err),
+        [cmd, rest @ ..] if cmd == "check-project" => sidecar::check::check_command(rest, out, err),
         [cmd, ..] => usage_error(err, &format!("unknown command '{cmd}'")),
     }
 }
@@ -637,7 +675,7 @@ fn convert_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) ->
 }
 
 /// The `run` command.
-fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut netlist = String::new();
     let mut output = String::new();
     let mut op_out = String::new();
@@ -672,6 +710,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut report_signals = Vec::new();
     let mut steady = steady_cmd::Steady::default();
     let mut shoot = shoot_cmd::Shoot::default();
+    let mut periods = period_cmd::PeriodCache::default();
     let mut progress = progress::Options::default();
     let mut k = 0;
     while k < args.len() {
@@ -922,6 +961,11 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 Ok(()) => k += 1,
                 Err(wrong) => return wrong.print(err),
             }
+        } else if let Some(taken) = periods.option(a, args.get(k + 1), err) {
+            match taken {
+                Ok(value) => k += usize::from(value),
+                Err(code) => return code,
+            }
         } else if let Some(taken) = progress.option(a, args.get(k + 1), err) {
             match taken {
                 Ok(value) => k += usize::from(value),
@@ -939,9 +983,33 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     if netlist.is_empty() {
         return usage_error(err, "run needs a netlist file");
     }
+    // LoHuWiKa#335: the netlist of a project file with its devices, sweep and tolerance.
+    if sidecar::is_project(&netlist) {
+        let a = sidecar::RunArgs {
+            args,
+            project: &netlist,
+            libraries: &libraries,
+            mc: mc.is_some(),
+            seed: seed.is_some(),
+            wc,
+        };
+        return sidecar::run_project(&a, out, err);
+    }
     let pattern = match steady.settings() {
         Ok(s) => s,
         Err(wrong) => return wrong.print(err),
+    };
+    let stops = pattern.as_ref().is_some_and(|p| p.stop_after.is_some());
+    let other = [
+        (stops, "--steady-stop"),
+        (shoot.given(), "--shoot"),
+        // The file has no place for the comment line.
+        (format == Format::Binary, "--format bin"),
+        (!opt.adaptive, "--fixed-step"),
+    ];
+    let period_cache = match periods.settings(steady.given(), &other, err) {
+        Ok(s) => s,
+        Err(code) => return code,
     };
     let shooting = match shoot.settings() {
         Ok(s) => s,
@@ -1120,7 +1188,17 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         if flat.directives.iter().any(|d| d.name == ".fft") {
             fft_cmd::not_with(what, err);
         }
-        let tol = match lohuwika_spice::netlist::tolerances(&flat) {
+        // LoHuWiKa#336: parameters of part instances are checked with the library.
+        let parts =
+            if !libraries.is_empty() && lohuwika_spice::netlist::tolerates_part_parameters(&flat) {
+                match parts_cmd::load(&libraries, err) {
+                    Ok(l) => Some(l),
+                    Err(failed) => return failed.code,
+                }
+            } else {
+                None
+            };
+        let tol = match lohuwika_spice::netlist::tolerances_with_parts(&flat, parts.as_ref()) {
             Ok(t) => t,
             Err(e) => {
                 return step_cmd::refused(err, e.code, &e.loc.file, e.loc.line, &e.message).code
@@ -1148,9 +1226,12 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         return step_cmd::run(&runs(vary), live.as_ref(), out, err).code;
     }
     // LoHuWiKa#062: `.step` in the netlist file. Only files that name it are read twice.
+    // LoHuWiKa#335: or in the lines of the project file of `lohuwika run <project>`.
+    let in_project = lohuwika_spice::netlist::project_lines(&netlist)
+        .is_some_and(|p| p.lines.iter().any(|l| l.text.starts_with(".step")));
     let stepped = std::fs::read(&netlist)
         .ok()
-        .filter(|t| t.windows(5).any(|w| w.eq_ignore_ascii_case(b".step")))
+        .filter(|t| in_project || t.windows(5).any(|w| w.eq_ignore_ascii_case(b".step")))
         .map(|_| lohuwika_spice::netlist::read_spice_file(&netlist, &ReadOptions::default()));
     if let Some(deck) = stepped {
         let sweep = match lohuwika_spice::netlist::step_sweep(&deck) {
@@ -1226,6 +1307,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 strict,
                 fft_out,
                 steady: pattern,
+                period_cache,
                 shoot: shooting,
                 shoot_auto: shoot.auto(),
             },
@@ -1388,6 +1470,8 @@ struct Written {
     fft_out: String,
     /// `--steady` and its options (LoHuWiKa#018).
     steady: Option<PatternSettings>,
+    /// `--period-cache` and its options (LoHuWiKa#031).
+    period_cache: Option<PeriodCacheSettings>,
     /// `--shoot` and its options (LoHuWiKa#030).
     shoot: Option<ShootSettings>,
     /// `--shoot auto` (LoHuWiKa#173): the period comes from the pattern of `steady`.
@@ -1550,6 +1634,8 @@ fn simulate(
     }
     simulation.settings.max_steps = max_steps;
     simulation.settings.pattern.clone_from(&written.steady);
+    let period_cache = &mut simulation.settings.period_cache;
+    period_cache.clone_from(&written.period_cache);
     simulation.settings.shoot.clone_from(&written.shoot);
     if let Some(p) = &mut progress {
         let stop = simulation.transient.then_some(simulation.settings.stop);
@@ -1607,7 +1693,11 @@ fn simulate(
         Some(_) => noise_cmd::conflict(&written.output, written.choice, &written.save)
             .map(|option| format!("{option} cannot be used with .noise")),
     };
-    if let Some(text) = ac_text.or(noise_text) {
+    let pz_text = simulation.pz.as_ref().and_then(|_| {
+        noise_cmd::conflict(&written.output, written.choice, &written.save)
+            .map(|option| format!("{option} cannot be used with .pz"))
+    });
+    if let Some(text) = ac_text.or(noise_text).or(pz_text) {
         return RunOutcome {
             code: usage_error(err, &text),
             ..RunOutcome::error(report::INPUT, text)
@@ -1693,14 +1783,16 @@ fn simulate(
         let sweep = simulation.dc.take();
         let ac = simulation.ac.take();
         let noise = simulation.noise.take();
+        let pz = simulation.pz.take();
+        let small = ac.is_some() || noise.is_some() || pz.is_some();
         let unchecked = simulation.circuit.is_rated()
                 // The data of curves is checked in a sweep too (LoHuWiKa#260).
                 || (sweep.is_some() && !simulation.limits.iter().all(PartLimit::is_curve_range))
-                || ((ac.is_some() || noise.is_some()) && !simulation.limits.is_empty());
+                || (small && !simulation.limits.is_empty());
         if written.ratings != Ratings::Off && unchecked {
             let _ = writeln!(err, "notice: ratings are checked in a .tran analysis only");
         }
-        if !op_out.is_empty() && (sweep.is_some() || ac.is_some() || noise.is_some()) {
+        if !op_out.is_empty() && (sweep.is_some() || small) {
             let op = match op_cmd::compute(&simulation, netlist, err) {
                 Ok(op) => op,
                 Err(failed) => return failed,
@@ -1728,6 +1820,14 @@ fn simulate(
                 output,
             };
             return noise_cmd::run(&what, &simulation, &noise, out, err);
+        }
+        if let Some(pz) = pz {
+            let what = pz_cmd::Analysis {
+                netlist,
+                choice: written.choice,
+                output,
+            };
+            return pz_cmd::run(&what, &simulation, &pz, out, err);
         }
         if let Some(sweep) = sweep {
             let what = dc_cmd::Sweep {
@@ -2062,6 +2162,8 @@ fn simulate(
         p.finished(&result);
     }
     steady_cmd::print(result.pattern.as_deref(), steady.as_ref(), err);
+    let replayed = result.period_cache.as_deref();
+    period_cmd::print(replayed, result.pattern.as_deref(), err);
     let (outcomes, violations) = match seen {
         Some((outcomes, violations)) => (Some(outcomes), violations),
         None => {
@@ -2078,7 +2180,9 @@ fn simulate(
     let table = table.unwrap_or_else(|| Table::from_samples(&simulation.shown(&result)));
     let mut options = written.output.clone();
     let found = result.shoot.as_deref();
-    options.comment = found.map(|f| shoot_cmd::comment(f, probe.as_deref()));
+    options.comment = found
+        .map(|f| shoot_cmd::comment(f, probe.as_deref()))
+        .or_else(|| period_cmd::comment(result.period_cache.as_deref()));
     if let Some(c) = chosen {
         options.window = c.window;
         options.save = table.kept().is_none().then_some(c.shown);

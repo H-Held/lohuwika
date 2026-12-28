@@ -1,0 +1,7 @@
+* LoHuWiKa#216 R5: Miller plateau. From 1 us on 1 mA into the gate of X1, drain through 1 kOhm to 10 V.
+Ig 0 g pulse(0 1m 1u 1n 1n 1 2)
+Vdd vdd 0 10
+Rd vdd d 1k
+X1 d g 0 generic_test_gate_charge
+.tran 10n 80u 0 10n
+.end

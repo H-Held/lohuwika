@@ -1,0 +1,13 @@
+* Fan and LED controller board: battery on J1, fan on J2, LED strip on J3
+* The devices on the connectors come from fan-board.lohuwika.toml.
+* RF1: fuse, as its cold resistance
+RF1 vbat v12 20m
+* C1: input capacitor
+C1 v12 0 100u
+* PWM from the controller: held high, full speed
+VPWM pwm 0 5
+* Tach pull-up to the 3.3 V rail of the controller
+V3 v3v3 0 3.3
+R1 v3v3 tach 10k
+.tran 1m 2
+.end

@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.1"
+
+[part]
+id = "generic_test_zener"
+name = "generic_test_zener"
+version = "0.1.0"
+category = "test"
+description = "Diode with reverse breakdown and the breakdown emission coefficient nbv (LoHuWiKa#222)."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Made for a test"
+
+[[pins]]
+name = "a"
+role = "analog"
+
+[[pins]]
+name = "k"
+role = "analog"
+
+[[parameters]]
+name = "nbv"
+type = "real"
+unit = "1"
+default = "2"
+
+[model]
+kind = "primitive"
+element = "D"
+nodes = ["a", "k"]
+params = { is = "1e-14", n = "2", bv = "5 V", nbv = "{nbv}" }

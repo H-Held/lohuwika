@@ -1,0 +1,11 @@
+* LoHuWiKa#222: reverse breakdown knee of diodes around bv.
+* The meters Vm1, Vm2 hold the cathodes at 0 V, so i(vm1), i(vm2) are the diode currents.
+V1 a 0 0
+D1 a k1 dz
+Vm1 k1 0 0
+D2 a k2 dn
+Vm2 k2 0 0
+.model dz d(is=1e-14 n=2 bv=5)
+.model dn d(is=1e-12 n=1.2 bv=5 ibv=5m nbv=1.7)
+.dc V1 -4.5 -5.5 -0.05
+.end

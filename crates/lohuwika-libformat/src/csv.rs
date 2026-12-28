@@ -7,7 +7,9 @@ use std::rc::Rc;
 
 use crate::diag::{Diagnostics, Loc};
 use crate::units::{is_known_unit, known_units};
-use crate::util::{fmt_g, is_lower_ident, normalize_newlines, read_text, suggestion_hint, trim};
+use crate::util::{
+    fmt_g, is_lower_ident, normalize_newlines, not_utf8, read_text, suggestion_hint, trim,
+};
 
 /// A parsed data file.
 #[derive(Debug, Clone, Default)]
@@ -125,6 +127,22 @@ pub(crate) fn check_source(path: &str, display: &str, diags: &mut Diagnostics) {
             1,
         );
     }
+}
+
+/// Reports E0091 for a file with a byte that is not UTF-8 (LoHuWiKa#315): true when it has one.
+pub(crate) fn check_utf8(path: &str, display: &str, diags: &mut Diagnostics) -> bool {
+    let bytes = std::fs::read(path).unwrap_or_default();
+    let Some((line, col, byte)) = not_utf8(&bytes) else {
+        return false;
+    };
+    diags.report(
+        "E0091",
+        Loc::new(display, line, col),
+        format!("the data file is not UTF-8: byte 0x{byte:02x}"),
+        "save the file with the encoding UTF-8",
+        1,
+    );
+    true
 }
 
 fn parse_csv(path: &str, display: &str, diags: &mut Diagnostics) -> CsvTable {
@@ -290,6 +308,10 @@ fn parse_csv(path: &str, display: &str, diags: &mut Diagnostics) -> CsvTable {
             "a curve needs at least two points",
             1,
         );
+        return t;
+    }
+    // Names, units and numbers are checked above, so only a comment can have such a byte.
+    if check_utf8(path, display, diags) {
         return t;
     }
     t.ok = true;

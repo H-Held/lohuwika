@@ -3,10 +3,13 @@
 //! LoHuWiKa#066: noise analysis `.noise`. Every reference is a formula or a small-signal
 //! circuit solved here. C6 at one frequency only needs a test model: unit test of `noise_cmd`.
 
+#[path = "support/small_signal.rs"]
+mod small_signal;
 mod support;
 
+use small_signal::{refused, run, Table};
 use std::f64::consts::PI;
-use support::{broken_links, cli, repo_doc, Run, Scratch, ROOT};
+use support::{broken_links, cli, repo_doc, Scratch, ROOT};
 
 const BOLTZMANN: f64 = 1.380_649e-23;
 const CHARGE: f64 = 1.602_176_634e-19;
@@ -15,45 +18,10 @@ const THERMAL: f64 = 4.0 * BOLTZMANN * 300.15;
 /// Thermal voltage of the models of the engine.
 const VT: f64 = 0.025_85;
 
-struct Table {
-    names: Vec<String>,
-    rows: Vec<Vec<f64>>,
-}
-
-impl Table {
-    fn column(&self, name: &str) -> usize {
-        let k = self.names.iter().position(|n| n == name);
-        k.unwrap_or_else(|| panic!("no column {name} in {:?}", self.names))
-    }
-}
-
-/// `run` of `text`; the file is called `t.cir` in the messages.
-fn run(text: &str, more: &[&str]) -> Run {
-    let mut s = Scratch::new();
-    let f = s.write("t.cir", text);
-    let library = format!("{ROOT}/library");
-    let mut args = vec!["run", f.as_str()];
-    if text.contains("generic_") && !more.contains(&"--library") {
-        args.extend(["--library", &library]);
-    }
-    args.extend(more);
-    let mut r = cli(&args);
-    r.err = r.err.replace(&f, "t.cir");
-    r
-}
-
 fn table(text: &str, more: &[&str]) -> (Table, String) {
     let r = run(text, more);
     assert_eq!(r.code, 0, "{}", r.err);
-    let mut lines = r.out.lines();
-    let head = lines.next().expect("header");
-    let row = |l: &str| l.split(',').map(|v| v.parse().expect("number")).collect();
-    let t = Table {
-        names: head.split(',').map(str::to_owned).collect(),
-        rows: lines.map(row).collect(),
-    };
-    assert!(t.rows.iter().all(|r| r.len() == t.names.len()));
-    (t, r.err)
+    (Table::parse(&r.out), r.err)
 }
 
 /// The noise of the line `integrated output noise: <v> V rms from <f> Hz to <f> Hz`.
@@ -72,16 +40,6 @@ fn within(got: f64, want: f64, relative: f64) -> bool {
 
 fn near(got: f64, want: f64, relative: f64) {
     assert!(within(got, want, relative), "{got} for {want}");
-}
-
-fn refused(text: &str, more: &[&str], code: i32, message: &str) {
-    let r = run(text, more);
-    let err = r.err.replace("Run 'lohuwika --help' for usage.\n", "");
-    let line = format!("{message}\n");
-    assert_eq!(
-        (r.code, err.as_str(), r.out.as_str()),
-        (code, line.as_str(), "")
-    );
 }
 
 const RESISTOR: &str = "t\nI1 out 0 0\nR1 out 0 1k\n.noise v(out) I1 dec 1 1 1k\n";

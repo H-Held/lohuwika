@@ -2,22 +2,14 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#239: loop gain `.loop <probe>`. Every reference is a formula of the loop.
 
+#[path = "support/small_signal.rs"]
+mod small_signal;
 mod support;
 
 use lohuwika_math::complex::Complex;
+use small_signal::{refused, run};
 use std::f64::consts::PI;
-use support::{broken_links, cli, repo_doc, Run, Scratch};
-
-/// `run` of `text`; the file is called `t.cir` in the messages.
-fn run(text: &str, more: &[&str]) -> Run {
-    let mut s = Scratch::new();
-    let f = s.write("t.cir", text);
-    let mut args = vec!["run", f.as_str()];
-    args.extend(more);
-    let mut r = cli(&args);
-    r.err = r.err.replace(&f, "t.cir");
-    r
-}
+use support::{broken_links, repo_doc};
 
 /// Rows of the table with `--ac-format ri`: frequency and loop gain.
 fn curve(text: &str) -> (Vec<(f64, Complex)>, String) {
@@ -45,16 +37,6 @@ fn margin(err: &str, name: &str, unit: &str) -> (f64, f64) {
 
 fn near(got: f64, want: f64, limit: f64) {
     assert!((got - want).abs() <= limit, "{got} for {want}");
-}
-
-fn refused(text: &str, more: &[&str], code: i32, message: &str) {
-    let r = run(text, more);
-    let err = r.err.replace("Run 'lohuwika --help' for usage.\n", "");
-    let line = format!("{message}\n");
-    assert_eq!(
-        (r.code, err.as_str(), r.out.as_str()),
-        (code, line.as_str(), "")
-    );
 }
 
 /// T(s) = K / (s (1 + s / p2)), p2 = 1e6 rad/s, K = 2 p2 / 3.

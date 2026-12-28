@@ -24,7 +24,8 @@ lohuwika-emu checkout with `downloads/` (QEMU and the built examples):
 `examples/esp32-demo` with its firmware (LoHuWiKa#058) need the same:
 `cargo test --release -p lohuwika-cli --test esp32_demo -- --ignored`. The cost of
 `--progress=json` (LoHuWiKa#019) needs a quiet machine:
-`cargo test --release -p lohuwika-cli --test progress -- --ignored`. 2 KCL tests of
+`cargo test --release -p lohuwika-cli --test progress -- --ignored`. The MCP check against a running KiCad 10 with the IPC API on
+(LoHuWiKa#021): `cargo test -p lohuwika-mcp --test real_kicad -- --ignored --nocapture`. 2 KCL tests of
 [Physics invariants](#physics-invariants) wait for LoHuWiKa#245.
 
 ## Test pairs
