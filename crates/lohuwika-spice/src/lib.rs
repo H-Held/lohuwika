@@ -7,6 +7,7 @@ pub mod board;
 pub mod expr;
 pub mod fault;
 pub mod import;
+pub mod kicad;
 pub mod lexer;
 pub mod measure;
 pub mod netlist;

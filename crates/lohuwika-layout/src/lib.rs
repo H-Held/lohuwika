@@ -19,13 +19,13 @@ pub mod decoupling;
 pub mod field;
 pub mod geom;
 mod hot_loop;
-pub mod inductance;
 pub mod info;
 pub mod ipc2221;
 pub mod json;
 pub mod kelvin;
 pub mod loops;
 pub mod mech;
+pub mod peec;
 pub mod png;
 mod reference;
 pub mod sexpr;
@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 9] = [
+pub const TOOLS: [&str; 10] = [
     "info",
     "dc",
     "field",
@@ -48,6 +48,7 @@ pub const TOOLS: [&str; 9] = [
     "loops",
     "decoupling",
     "stray",
+    "hf",
     "coil",
 ];
 /// Entries kept per list with `--detail summary`.
@@ -171,6 +172,8 @@ pub struct Options {
     pub save_config: bool,
     /// `stray`: nets to look at instead of those of the config (`--victims`, LoHuWiKa#110).
     pub victims: Vec<String>,
+    /// `hf`: frequencies of `--freq` as given (LoHuWiKa#049).
+    pub freq: Option<String>,
     /// `coil`: file with one subcircuit per coil (`--netlist`, LoHuWiKa#178).
     pub netlist: Option<PathBuf>,
     /// `--strict`: [`Outcome::exit`] is [`EXIT_FINDINGS`] when there are findings.
@@ -202,6 +205,7 @@ impl Options {
             reference: false,
             save_config: false,
             victims: Vec::new(),
+            freq: None,
             netlist: None,
             strict: false,
         }
@@ -351,6 +355,15 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             opts.tool
         )));
     }
+    if opts.tool != "hf" && opts.freq.is_some() {
+        return Err(usage(format!(
+            "--freq is an option of the tool hf, not '{}'",
+            opts.tool
+        )));
+    }
+    if opts.tool == "hf" && opts.freq.is_none() {
+        return Err(usage("hf needs --freq <list>".to_owned()));
+    }
     if opts.tool != "coil" && opts.netlist.is_some() {
         return Err(usage(format!(
             "--netlist is an option of the tool coil, not '{}'",
@@ -495,6 +508,10 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 stray::direction,
             )
         }
+        "hf" => (
+            peec::run(&board, &cfg, opts.freq.as_deref().unwrap_or_default())?,
+            peec::direction,
+        ),
         "coil" => {
             let list = cfg.coils_for(opts.group.as_deref())?;
             let name = file_name(&opts.board);

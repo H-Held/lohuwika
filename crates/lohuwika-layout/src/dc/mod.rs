@@ -205,7 +205,7 @@ fn copper_box(board: &Board) -> Option<BBox> {
 
 /// What a group of cells stands for.
 #[derive(Clone, Debug, PartialEq)]
-enum GroupKind {
+pub(crate) enum GroupKind {
     Pad(String),
     Via { via: usize, layer: usize },
     Area(String),
@@ -240,7 +240,7 @@ fn no_path(name: &str) -> LayoutError {
 }
 
 /// Painted board: raster, kind of each group, cells of each group.
-type Painted = (Raster, Vec<GroupKind>, Vec<Vec<usize>>);
+pub(crate) type Painted = (Raster, Vec<GroupKind>, Vec<Vec<usize>>);
 
 /// The copper of `board` on its grid, without a solution (LoHuWiKa#178).
 pub(crate) fn copper(board: &Board, dc: &DcConfig) -> Result<Raster, LayoutError> {
@@ -248,7 +248,12 @@ pub(crate) fn copper(board: &Board, dc: &DcConfig) -> Result<Raster, LayoutError
 }
 
 /// Paint the board into a raster with groups (pads, via lands, areas).
-fn paint(board: &Board, dc: &DcConfig, grid: Grid, warnings: &mut Vec<String>) -> Painted {
+pub(crate) fn paint(
+    board: &Board,
+    dc: &DcConfig,
+    grid: Grid,
+    warnings: &mut Vec<String>,
+) -> Painted {
     let mut r = Raster::new(grid);
     let h = r.grid.h;
     let mut kinds: Vec<GroupKind> = Vec::new();

@@ -331,6 +331,11 @@ pub const CODES: &[CodeInfo] = &[
         title: "dependency cycle",
     },
     CodeInfo {
+        code: "E0206",
+        severity: E,
+        title: "reference test cannot run or failed",
+    },
+    CodeInfo {
         code: "E0260",
         severity: E,
         title: "time does not increase",
@@ -399,6 +404,11 @@ pub const CODES: &[CodeInfo] = &[
         code: "E0273",
         severity: E,
         title: "malformed measurement file",
+    },
+    CodeInfo {
+        code: "E0501",
+        severity: E,
+        title: "charge element without q",
     },
     CodeInfo {
         code: "E1370",

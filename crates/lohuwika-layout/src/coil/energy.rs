@@ -5,10 +5,10 @@
 //! Every cell face with a current is a bar from cell centre to cell centre, as wide as a cell.
 //! All bars of one direction have the same size, so the mutual partial inductance depends only
 //! on the offset in cells and on the layers: one table per pair of layers. Bars at a right angle
-//! have none.
+//! have none. The formulas are those of the tool `hf` ([`crate::peec::partial`]).
 
 use crate::dc::raster::Grid;
-use crate::inductance::{mean_inverse_distance, parallel_lines, MU0_4PI};
+use crate::peec::partial::{filaments, Means, MU0_4PI};
 
 /// Partial sums per row that the compiler can add at once.
 const LANES: usize = 4;
@@ -105,6 +105,7 @@ pub(super) fn inductance(g: &Grid, depth: &[f64], x: &[f64], y: &[f64], barrels:
     // Row `dy` holds the offsets -(nx - 1) to nx - 1: the way through it is without a jump.
     let width = 2 * nx - 1;
     let mut table = vec![0.0; width * ny];
+    let means = Means::default();
     let mut sum = 0.0;
     for a in (0..nl).filter(|l| used[*l]) {
         for b in (a..nl).filter(|l| used[*l]) {
@@ -113,7 +114,7 @@ pub(super) fn inductance(g: &Grid, depth: &[f64], x: &[f64], y: &[f64], barrels:
                 let row = &mut table[dy * width..(dy + 1) * width];
                 for dx in 0..nx {
                     let d = (dx as f64 * g.h, dy as f64 * g.h, depth[b] - depth[a]);
-                    let m = mean_inverse_distance(g.h, t, d);
+                    let m = means.prisms(g.h, t, d);
                     row[nx - 1 + dx] = m;
                     row[nx - 1 - dx] = m;
                 }
@@ -147,7 +148,7 @@ pub(super) fn inductance(g: &Grid, depth: &[f64], x: &[f64], y: &[f64], barrels:
             let apart = (dx * dx + dy * dy).sqrt().max(p.radius.max(q.radius));
             let ends = |b: &Barrel| (m(b.z.0), m(b.z.1));
             let weight = if n == k { 1.0 } else { 2.0 };
-            upright += weight * p.amps * q.amps * parallel_lines(ends(p), ends(q), m(apart));
+            upright += weight * p.amps * q.amps * filaments(ends(p), ends(q), m(apart));
         }
     }
     flat + upright

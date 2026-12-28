@@ -98,7 +98,7 @@ fn features(
 
 /// Parameter `name` of the part. A `primitive` part also accepts the name of the element
 /// parameter that is mapped 1:1 to a part parameter (`r` for `resistance`).
-fn find_param<'a>(def: &'a PartDef, name: &str) -> Option<&'a ParamDef> {
+pub(crate) fn find_param<'a>(def: &'a PartDef, name: &str) -> Option<&'a ParamDef> {
     if let Some(p) = def.param(name) {
         return Some(p);
     }
@@ -182,7 +182,7 @@ impl PartLibrary {
 }
 
 /// `given` on a card means the parameter `name` of the part.
-fn is(def: &PartDef, given: &str, name: &str) -> bool {
+pub(crate) fn is(def: &PartDef, given: &str, name: &str) -> bool {
     find_param(def, given).is_some_and(|p| p.name == name)
 }
 

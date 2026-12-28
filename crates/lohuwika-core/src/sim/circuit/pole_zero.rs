@@ -111,7 +111,8 @@ fn ends([plus, minus]: [usize; 2]) -> impl Iterator<Item = (usize, f64)> {
 
 impl Linear<'_> {
     /// The poles: all natural frequencies of the circuit with this input, also those that the
-    /// output does not show.
+    /// output does not show. A ferrite bead has its plain inductor and resistor here: its tables
+    /// over the frequency have no poles.
     ///
     /// ```
     /// use lohuwika_core::sim::circuit::{Circuit, PoleZeroSetup, Settings, Waveform};
@@ -155,16 +156,15 @@ impl Linear<'_> {
         setup: &PoleZeroSetup,
     ) -> Result<(usize, Vec<Entry>, Vec<(usize, f64)>), PoleZeroError> {
         let devices = &self.circuit.devices;
-        let Some(values) = self.pencil() else {
+        let Some(values) = self.plain_pencil() else {
             let special = |d: &super::Device| {
                 d.delay.is_some() || matches!(d.small, SmallSignal::Admittance(_))
             };
             let device = devices.iter().position(special).unwrap_or(0);
             return Err(PoleZeroError::NoList { device });
         };
-        let values = values.iter().zip(&self.sizes);
         let mut entries: Vec<Entry> = (self.entries().iter().zip(values))
-            .map(|(&(row, column), (&(g, c), &(g_size, c_size)))| Entry {
+            .map(|(&(row, column), [(g, c), (g_size, c_size)])| Entry {
                 row,
                 column,
                 g,

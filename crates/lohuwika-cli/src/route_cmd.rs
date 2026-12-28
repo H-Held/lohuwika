@@ -32,6 +32,8 @@ pub(crate) fn route_command(args: &[String], _out: &mut dyn Write, err: &mut dyn
                 | "--json"
                 | "--config"
                 | "--progress"
+                | "--stitch"
+                | "--shield"
         );
         let value = if takes_value {
             match inline {
@@ -91,6 +93,27 @@ pub(crate) fn route_command(args: &[String], _out: &mut dyn Write, err: &mut dyn
                 }
             },
             "--resume" => opts.resume = true,
+            "--via-pullback" => opts.post.via_pullback = true,
+            "--zone-vias" => opts.post.zone_vias = true,
+            "--stitch" => opts.post.stitch = Some(v),
+            "--shield" => match v.split_once(',') {
+                Some((a, b))
+                    if !a.trim().is_empty()
+                        && !b.trim().is_empty()
+                        && !b.contains(',')
+                        && a.trim() != b.trim() =>
+                {
+                    opts.post.shield = Some((a.trim().to_owned(), b.trim().to_owned()))
+                }
+                _ => {
+                    return usage_error(
+                        err,
+                        &format!(
+                            "--shield needs two different nets <victim>,<aggressor>, got '{v}'"
+                        ),
+                    )
+                }
+            },
             _ if a.starts_with('-') => return usage_error(err, &format!("unknown option '{a}'")),
             _ => {
                 if board.is_some() {

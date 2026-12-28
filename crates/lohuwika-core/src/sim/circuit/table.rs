@@ -3,12 +3,14 @@
 //! Samples of a transient as one flat table in memory.
 
 use super::compiled::{self, Stop};
+use super::linexact;
 use super::pack::{Packer, ALL_BITS};
 use super::spill::{self, free_above_reserve, RamUse, SpillFile};
 use super::transient::{self, Counts, Rows};
 use super::{Circuit, Sample, Settings, SimResult};
 use crate::error::{Error, Result};
 use crate::pattern::PatternDetector;
+use crate::period_cache::PeriodCacheReport;
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -527,6 +529,8 @@ pub struct Step<'a> {
     pub newton_iterations: u32,
     /// The detector of [`Settings::pattern`]; it has seen the row.
     pub pattern: Option<&'a PatternDetector>,
+    /// Counters of the period cache of [`Settings::period_cache`] (LoHuWiKa#031).
+    pub cache: Option<crate::period_cache::PeriodCacheCounts>,
 }
 
 /// Rows for a table and for somebody who watches the run.
@@ -607,6 +611,22 @@ pub(super) fn drive(
     warning: &mut String,
     sink: &mut dyn RowSink,
 ) -> Result<Streamed> {
+    if let Some(cache) = &cfg.period_cache {
+        if cfg.pattern.is_none() {
+            let text = "E0370: period cache needs a pattern to look for";
+            return Err(Error::InvalidArgument(text.into()));
+        }
+        if !cache.valid() {
+            return Err(Error::InvalidArgument(
+                "period cache: invalid settings".into(),
+            ));
+        }
+        if cfg.shoot.is_some() {
+            return Err(Error::InvalidArgument(
+                "period cache: not with a shooting".into(),
+            ));
+        }
+    }
     let Some(pattern) = &cfg.pattern else {
         return solve(c, cfg, warning, sink);
     };
@@ -626,6 +646,13 @@ pub(super) fn drive(
         report.ended_at_s = Some(watched.last);
     }
     ran.result.pattern = Some(Box::new(report));
+    if cfg.period_cache.is_some() && ran.result.period_cache.is_none() {
+        // Only the compiled solver has the cache.
+        ran.result.period_cache = Some(Box::new(PeriodCacheReport {
+            off: Some("the general solver runs this circuit"),
+            ..PeriodCacheReport::default()
+        }));
+    }
     Ok(ran)
 }
 
@@ -638,13 +665,50 @@ fn hand_out(sink: &mut dyn RowSink, row: &[f64], counts: Counts) -> bool {
         rejected: counts.rejected,
         newton_iterations: counts.newton_iterations,
         pattern: None,
+        cache: counts.cache,
     });
     sink.done()
 }
 
+/// [`Settings::linexact`] (LoHuWiKa#081): exact steps if the circuit is eligible, else
+/// [`solve_normal`] with the notice why not.
+fn solve(
+    c: &Circuit,
+    cfg: &Settings,
+    warning: &mut String,
+    sink: &mut dyn RowSink,
+) -> Result<Streamed> {
+    if !cfg.linexact || cfg.shoot.is_some() {
+        return solve_normal(c, cfg, warning, sink);
+    }
+    let notice = match linexact::Plan::new(c, cfg) {
+        Ok(plan) => {
+            let mut push = |row: &[f64], counts| hand_out(sink, row, counts);
+            let result = plan.run(cfg, &mut push)?;
+            return Ok(Streamed {
+                result,
+                ..Streamed::default()
+            });
+        }
+        Err(reason) => format!("linexact: circuit not eligible: {reason}"),
+    };
+    let add = |text: &mut String| {
+        *text = if text.is_empty() {
+            notice.clone()
+        } else {
+            format!("{notice}\n{text}")
+        };
+    };
+    let ran = solve_normal(c, cfg, warning, sink);
+    add(warning);
+    let mut ran = ran?;
+    add(&mut ran.result.warning);
+    Ok(ran)
+}
+
 /// Run on the compiled solver if asked (fast levels down after a Newton failure), else or
 /// after an unsupported circuit on the general solver; rows to `sink`.
-fn solve(
+fn solve_normal(
     c: &Circuit,
     cfg: &Settings,
     warning: &mut String,

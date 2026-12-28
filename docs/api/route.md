@@ -3,8 +3,9 @@
 Routes the nets of a saved KiCad 10 board (`.kicad_pcb`) and writes a new board
 with tracks and vias. PathFinder (negotiated congestion) on a grid, all cores.
 Ticket LoHuWiKa#107; based on Henry's prototype. No KiCad needed at run time, no
-KiCad code linked. Extensions (pairs, length matching, priorities, stitching,
-fan-out): LoHuWiKa#108.
+KiCad code linked. Extensions (pairs, length matching, priorities, fan-out):
+LoHuWiKa#108. Post steps (stitching, zone vias, shield, via pullback):
+LoHuWiKa#240, [below](#post-steps).
 
 ## Command line
 
@@ -12,6 +13,9 @@ fan-out): LoHuWiKa#108.
 lohuwika route <board.kicad_pcb> [--out <file>] [--threads <n>] [--grid <mm>]
              [--nets <a,b,...>] [--max-passes <n>] [--json <file>]
              [--progress text|json] [--resume] [--config <file>]
+lohuwika route <board.kicad_pcb> [--via-pullback] [--zone-vias]
+             [--shield <victim>,<aggressor>] [--stitch <net>]
+             [--out <file>] [--json <file>] [--config <file>]
 ```
 
 | Option | Meaning |
@@ -24,7 +28,11 @@ lohuwika route <board.kicad_pcb> [--out <file>] [--threads <n>] [--grid <mm>]
 | `--json <file>` | write the result (below) |
 | `--progress text\|json` | progress lines on standard error. Default `text` |
 | `--resume` | continue from `<out>.route-state` |
-| `--config <file>` | config with `[route.layers]`. Default `lohuwika-layout.toml` next to the board |
+| `--config <file>` | config with `[route.layers]` and `[route.post]`. Default `lohuwika-layout.toml` next to the board |
+| `--via-pullback` | post step: move vias off pads |
+| `--zone-vias` | post step: one via per SMD pad of a net with a zone |
+| `--shield <victim>,<aggressor>` | post step: shield vias between the tracks of two nets |
+| `--stitch <net>` | post step: via stitching of the zones of `<net>` |
 
 The original board is never changed. Existing tracks, vias and copper stay as
 they are; the router only adds `segment` and `via` items before the last `)`
@@ -36,10 +44,10 @@ with the same rules.
 
 | Exit | When |
 |---|---|
-| 0 | all nets routed |
+| 0 | all nets routed; post steps: done, also with nothing to do |
 | 1 | input error: board, rules, config, state (E1360, E1362, E1366 to E1369) |
-| 2 | invalid command line (E1361, E1363, E1364, usage) |
-| 3 | at least one net unrouted; the routed nets are written |
+| 2 | invalid command line (E1361, E1363, E1364, E1365, usage) |
+| 3 | at least one net unrouted; the routed nets are written. Post steps: a via that cannot move or a pad without room for its zone via; the rest is written |
 | 130 | stopped with Ctrl+C; state saved, no board written |
 
 Errors go to standard error, one line, exact text:
@@ -50,13 +58,12 @@ Errors go to standard error, one line, exact text:
 | E1361 | `error E1361: --grid must be > 0 and ≤ 1 mm` |
 | E1362 | `error E1362: route state belongs to another board (hash mismatch)` |
 | E1363 | `error E1363: --out must differ from the input board`; input unchanged |
-| E1364 | `error E1364: unknown net '<net>'` (`--nets`) |
+| E1364 | `error E1364: unknown net '<net>'` (`--nets`, `--stitch`, `--shield`, `shield_net`) |
+| E1365 | `error E1365: net '<net>' has no zone` (`--stitch <net>`; `--shield` when the shield net has no zone); no file written |
 | E1366 | `error E1366: cannot write '<file>': <reason>` (output, state, JSON) |
 | E1367 | `error E1367: invalid config <file>:<line>: <problem>`, `error E1367: invalid config <file>: unknown copper layer '<layer>'`, `error E1367: cannot read config '<file>': <reason>`, `error E1367: invalid rules <file>: <problem>` (`.kicad_pro`, `.kicad_dru`) |
 | E1368 | `error E1368: cannot use route state '<file>': <reason>`; reasons: `made with other options (grid, nets, layers or rules differ)`, `not a route state file`, `file is cut off`, `file is damaged`, a read error |
 | E1369 | `error E1369: grid has <n> cells; raise --grid` (over 200 million cells on all routing layers; `<n>` is `more than 340282366920938463463374607431768211455` when the count does not fit 128 bits), `error E1369: board has <n> nets; at most 65533 are supported` |
-
-E1365 is kept for LoHuWiKa#108 (`--stitch`).
 
 Unrouted nets, on standard error before the exit with code 3:
 
@@ -93,6 +100,48 @@ hash, pass, present factor as `f32` bits, nets to route, current and best
 routes as grid states), then the history as little-endian `f32` per routing
 layer and cell.
 
+## Post steps
+
+LoHuWiKa#240. Each option is one step on an existing board, alone or
+together. With any of them the board is not routed: the steps work on the
+input and write `--out` (default `<board>-routed.kicad_pcb`); `--grid`,
+`--nets`, `--threads`, `--max-passes`, `--progress` and `--resume` have no
+effect. Order: pullback, zone vias, shield, stitching. Existing copper stays,
+only moved vias change their `at`.
+
+Every new or moved via and every new track keeps all rules of
+[What is read](#what-is-read) (own exact check of [Checks](#checks)) against
+the whole board and the copper added before it, lies inside the board outline
+and keeps the net clearance (zone vias: the rework clearance) from every pad
+edge. Via size and drill, track width: net class of the net (moved vias keep
+their size). Zones: all copper zones of a net, outline only; refill zones
+after the step (KiCad: `B`).
+
+| Step | What it does |
+|---|---|
+| `--via-pullback` | Every via that touches a pad moves to the nearest free place (16 directions, steps of 0.05 mm, at most 3 mm). A track of its net joins the old centre and the new place on every layer where the via had a pad of its net or a track end. A via inside a zone of its net stays inside it |
+| `--zone-vias` | Every SMD pad (one copper layer) of a net with a zone gets one via inside a zone of its net, pad edge to via edge `zone_via_clearance_mm` (0.6 mm) or up to 1 mm more, joined to the pad centre by a track on the pad layer. Via edge to every other pad edge at least the same. Not for THT pads, not for nets without a zone. A pad with a via of its net within 2 × the clearance in the input is skipped, so a second run adds nothing |
+| `--shield <v>,<a>` | Vias of `shield_net` (`GND`) on the middle line between every pair of tracks of `<v>` and `<a>` on one layer that run side by side: at most 5° apart, centre lines at most 5 mm apart. Vias `shield_pitch_mm` (1.5 mm) apart, centred on the stretch both tracks cover, never outside it; only inside a zone of the shield net. Tracks unchanged |
+| `--stitch <net>` | Vias of `<net>` on the points (i · p, j · p) of the board coordinates, p = `stitch_pitch_mm` (2.5 mm), that lie inside zones of the net on two copper layers (one, if all its zones are on one layer) |
+
+Standard error, one line per step that did something, then the end:
+
+```text
+route: via-pullback: <n> vias moved
+route: via-pullback: no free place for <n> vias: (<x>, <y>), ...
+route: zone-vias: <n> vias added
+route: zone-vias: no room at <n> pads: <REF.PAD>, ... (board file order)
+route: shield <v>,<a>: <n> vias added
+route: stitch <net>: <n> vias added
+route: nothing to do
+```
+
+`route: nothing to do`: no step changed the board (exit 0, output = input).
+The two `no ...` lines give exit 3. JSON (`--json`): `board`, `out`,
+`board_sha256`, `post` (per step `{"vias": <n>, "failed": [...]}`; keys
+`via_pullback`, `zone_vias`, `shield`, `stitch`), `tracks`, `vias` (added),
+`vias_moved`, `project_files_copied`, `warnings`.
+
 ## Config file `lohuwika-layout.toml`
 
 ```toml
@@ -100,6 +149,18 @@ layer and cell.
 "In1.Cu" = "blocked"
 "In2.Cu" = "blocked"
 ```
+
+```toml
+[route.post]
+stitch_pitch_mm = 2.5
+zone_via_clearance_mm = 0.6
+shield_pitch_mm = 1.5
+shield_net = "GND"
+```
+
+Post steps, defaults shown. Numbers `> 0` and `≤ 100` mm, else E1367
+`route.post.<key> must be a number > 0 and ≤ 100 mm`; unknown keys E1367
+`unknown key 'route.post.<key>'`.
 
 Per copper layer `route` (default) or `blocked`. A blocked layer carries no
 tracks; vias pass through it. Copper zones of a net on a blocked layer
