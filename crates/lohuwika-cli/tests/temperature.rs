@@ -394,6 +394,50 @@ fn monte_carlo_and_worst_case() {
     }
 }
 
+/// Tolerance of a part parameter (LoHuWiKa#336): the drawn value belongs to 27 degC.
+#[test]
+fn tolerance_of_a_part_parameter() {
+    let library = format!("{ROOT}/library");
+    let text = format!(
+        "t\nV1 a 0 5\nR1 a b 1k\nX1 b 0 generic_resistor +thermal resistance=1k tc1=1m\n\
+         Q1 0 0 0 q\n.model q npn\n{TRANSIENT}.tol r1 0\n.tol X1.resistance 10\n.temp 127\n"
+    );
+    for (more, runs) in [(&["--wc"][..], 2), (&["--mc", "3"], 3)] {
+        let all = [more, &["--library", library.as_str()]].concat();
+        let r = accepted(&text, &all);
+        let mut head = r.out.lines().next().expect("header").split(',');
+        let part = head.position(|c| c == "x1.resistance").expect("column");
+        let mut head = r.out.lines().next().expect("header").split(',');
+        let out = head.position(|c| c == "v(b)").expect("column");
+        let table = rows(&r.out);
+        let mut values: Vec<f64> = table.iter().map(|row| row[part]).collect();
+        values.dedup();
+        assert_eq!(values.len(), runs, "{values:?}");
+        for row in &table {
+            let hot = 1.1 * row[part];
+            assert!(
+                (row[out] / (5.0 * hot / (1e3 + hot)) - 1.0).abs() < 1e-7,
+                "{row:?}"
+            );
+        }
+        let notice = "notice: the temperature has no effect on q1 (q)\n";
+        assert_eq!(r.err.matches(notice).count(), 1, "{}", r.err);
+    }
+}
+
+/// The circuit of LoHuWiKa#330 stays below its source at other temperatures too.
+#[test]
+fn step_control_at_other_temperatures() {
+    let text = "t\n.model ss34 d(is=2e-6 n=1.05 rs=0.04 cjo=300p eg=0.69 xti=2)\n\
+                V5 v5 0 PWL(0 5.15 1 5.15 1.001 0)\nD12 sc bak ss34\nCsc sc 0 0.45\n\
+                .ic V(sc)=4.7 V(bak)=4.8 V(v5)=5.15\nCb bak 0 1m\n\
+                Bl bak 0 I=min(max(v(bak) - 1, 0), 1)*0.3\n.tran 0.2m 3 0 0.2m uic\n\
+                .meas tran vb max v(bak)\n";
+    for t in ["-40", "27", "85", "125"] {
+        close(&measured(&accepted(text, &["--temp", t])), &[4.8]);
+    }
+}
+
 /// Another temperature is another result: no entry of the cache fits.
 #[test]
 fn cache_knows_the_temperature() {

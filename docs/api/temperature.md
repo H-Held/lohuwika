@@ -65,7 +65,7 @@ lohuwika run divider.cir --temp -40   # -40 degC, notice: .temp is not used
 | [`.pz`](pole-zero.md) | poles and zeros at the operating point of the temperature |
 | [`.noise`](noise-analysis.md) | device values and thermal noise `4*k*T/R` at the circuit temperature |
 | [`.step`](step.md) | the same for all steps. `.temp {t}` with `.step param t ...` changes it per step. `.step temp` is not supported |
-| [`--mc`, `--wc`](tolerance.md) | the tolerance applies to the value at `tnom`, then the factor of the temperature |
+| [`--mc`, `--wc`](tolerance.md) | the tolerance applies to the value at `tnom`, then the factor of the temperature. A [part parameter](tolerance.md#part-parameters) of `.tol` varies its value at 27 degC, the column shows that value |
 | [`robust`](robust.md), [`test`](test.md), [`fit`](fit-parameters.md) | `.temp` of the netlist. No option `--temp`. `fit` gives the values at 27 degC |
 | `library-test` | always 27 degC |
 | [`run --cache`](cache.md) | the temperature is part of the key |
@@ -91,7 +91,10 @@ A run away from 27 degC gives a notice when the circuit has one of these:
 No notice, always the same value:
 
 - R without `tc1`/`tc2`, C, L, sources, controlled and behavioral sources.
-- Diode `bv`, `ibv`, `nbv`, `rs`, `cjo`, `vj`, `m`, `tt`.
+- Charge elements (`type = "charge"`) and `ddt()` in parts, unless their expression uses `temp`. A part of nothing else
+  gives the notice above.
+- Diode `bv`, `ibv`, `nbv`, `rs`, `cjo`, `vj`, `m`, `tt`. The diode carries `ibv` at `bv` at every temperature; the
+  slope of the breakdown is `nbv` * 25.85 mV.
 - MOSFET `lambda`, `rd`, `rs`, capacitances.
 
 There is no self-heating and no thermal network.

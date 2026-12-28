@@ -192,16 +192,21 @@ fn library(dir: &std::path::Path, model: &str) -> PartLibrary {
     library
 }
 
-/// Current of `generic_t218` with `model` at `volts`, and the notices.
-fn part(name: &str, model: &str, volts: f64, lines: &str) -> (f64, Vec<String>) {
+/// `generic_t218` with `model` at a source V1 with the value `source`.
+fn with_part(name: &str, model: &str, source: &str, lines: &str) -> Simulation {
     let dir = std::env::temp_dir().join(format!("lhw218-{name}-{}", std::process::id()));
     let library = library(&dir, model);
     std::fs::remove_dir_all(&dir).expect("clean");
-    let text = format!("t\nV1 a 0 {volts}\nX1 a 0 generic_t218\n{lines}.op\n");
+    let text = format!("t\nV1 a 0 {source}\nX1 a 0 generic_t218\n{lines}");
     let deck = read_spice_text(&text, ".", "t.cir", &ReadOptions::default());
     let opt = ImportOptions::default();
     let flat = opt.flatten(&deck, true, &[]);
-    let sim = build_simulation_with_parts(&flat, &library, &opt).expect("netlist");
+    build_simulation_with_parts(&flat, &library, &opt).expect("netlist")
+}
+
+/// Current of `generic_t218` with `model` at `volts`, and the notices.
+fn part(name: &str, model: &str, volts: f64, lines: &str) -> (f64, Vec<String>) {
+    let sim = with_part(name, model, &volts.to_string(), &format!("{lines}.op\n"));
     let notices = sim.temperature_notices.iter();
     let notices = notices.map(|d| d.format_with("notice")).collect();
     (current(&sim, "v1"), notices)
@@ -231,6 +236,63 @@ fn elements_of_a_part() {
     let is = 1e-9 * diode_ratio(100.0, 27.0, 1.5, 0.9, 2.0);
     let want = is * (exp(0.3 / (1.5 * vt(100.0))) - 1.0);
     near(part("d", &d, 0.3, ".temp 100\n").0 - 0.3 * GMIN, want);
+}
+
+/// The charge models of LoHuWiKa#216: 1 V/ms at 1 uF that grows by 0.1 % per K.
+#[test]
+fn charge_of_a_part() {
+    let farads = "1e-6 * (1 + 1e-3 * (temp - 27))";
+    let element =
+        "kind = \"subcircuit\"\n\n[[model.elements]]\nname = \"E1\"\nnodes = [\"p\", \"n\"]\n";
+    let charge = format!("{element}type = \"charge\"\nq = \"{farads} * V(p, n)\"\n");
+    let ddt = format!(
+        "{element}type = \"B\"\nsource = \"current\"\nexpr = \"{farads} * ddt(V(p, n))\"\n"
+    );
+    let amps = |name: &str, model: &str, line: &str| {
+        let lines = format!("{line}.tran 1u 1m 0 1u\n");
+        let sim = with_part(name, model, "PWL(0 0 2m 2)", &lines);
+        assert!(sim.temperature_notices.is_empty(), "{name}");
+        let r = sim.circuit.run(&sim.settings).expect("run");
+        let k = r
+            .currents
+            .iter()
+            .position(|c| c == "i(v1)")
+            .expect("current");
+        -r.samples.last().expect("sample").amps[k]
+    };
+    for (name, model) in [("charge", &charge), ("ddt", &ddt)] {
+        let hot = amps(name, model, ".temp 127\n");
+        assert!((hot / 1.1e-3 - 1.0).abs() < 1e-6, "{name}: {hot}");
+        let cold = amps(name, model, "");
+        assert!((cold / 1e-3 - 1.0).abs() < 1e-6, "{name}: {cold}");
+    }
+    // A charge without `temp` does not follow the temperature: notice.
+    let fixed = charge.replace(farads, "1e-6");
+    let sim = with_part("fixed", &fixed, "1", ".temp 127\n.op\n");
+    let text = "the temperature has no effect on x1 (generic_t218)";
+    assert_eq!(sim.temperature_notices.len(), 1);
+    assert_eq!(sim.temperature_notices[0].message, text);
+}
+
+/// `bv` and `ibv` keep their meaning at every temperature, also with `nbv` = `n`
+/// (LoHuWiKa#222): the diode carries `ibv` at `bv`.
+#[test]
+fn breakdown_voltage_stays() {
+    for model in [
+        "n=2 bv=5 ibv=5m",
+        "n=1.2 nbv=1.7 bv=5 ibv=5m",
+        "bv=5 ibv=5m",
+    ] {
+        let text = format!("t\nV1 k 0 5\nD1 0 k d\n.model d d(is=1e-14 {model})\n.op\n");
+        for t in [-40.0, 27.0, 85.0] {
+            let got = amps(&text, Some(t));
+            // The knee is found with a tolerance of 1e-3.
+            assert!((got / 5e-3 - 1.0).abs() < 2e-3, "{model} {t}: {got}");
+        }
+    }
+    let text = "t\nV1 k 0 5\nD1 0 k d\n.model d d(nbv=0 bv=5)\n.op\n";
+    let error = build(text, Some(85.0)).err().expect("refused").to_string();
+    assert_eq!(error, "t.cir:3: error E0545: diode d: nbv must be > 0");
 }
 
 /// A MOSFET that is off: the current is the one of its body diode.
