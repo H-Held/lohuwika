@@ -452,6 +452,18 @@ impl PatternDetector {
         self.watched.map(|k| self.candidates[k])
     }
 
+    /// The pattern is settled: nothing is looked at any more (LoHuWiKa#031).
+    pub(crate) fn settled(&self) -> bool {
+        self.settled.is_some()
+    }
+
+    /// Level of the watched signal, and how far below it the signal has to be before an edge.
+    pub(crate) fn edge(&self) -> Option<(f64, f64)> {
+        let e = self.edges.get(self.watched?)?;
+        let size = e.before.with(e.now).size();
+        Some((e.level, (HYSTERESIS * size).max(self.settings.abs_tol)))
+    }
+
     /// The run can end: settled, and the further periods are over.
     #[must_use]
     pub fn done(&self) -> bool {

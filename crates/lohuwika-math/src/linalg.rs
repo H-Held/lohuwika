@@ -427,10 +427,20 @@ fn hessenberg(a: &mut [Vec<f64>]) {
 /// `P A P` with the reflection `P` on the rows and columns from `at` on: rows in the columns from
 /// `left` on, columns in the rows above `end`.
 fn both_sides(a: &mut [Vec<f64>], v: &[f64], beta: f64, at: usize, left: usize, end: usize) {
-    for c in left..a.len() {
-        let dot: f64 = v.iter().enumerate().map(|(i, x)| x * a[at + i][c]).sum();
-        for (i, x) in v.iter().enumerate() {
-            a[at + i][c] -= beta * dot * x;
+    if beta == 0.0 {
+        return;
+    }
+    // Row by row for the cache; every column gets its sum in the same order.
+    let mut factors = vec![0.0; a.len() - left];
+    for (x, r) in v.iter().zip(&a[at..]) {
+        for (sum, y) in factors.iter_mut().zip(&r[left..]) {
+            *sum += x * y;
+        }
+    }
+    factors.iter_mut().for_each(|f| *f *= beta);
+    for (x, r) in v.iter().zip(&mut a[at..]) {
+        for (y, f) in r[left..].iter_mut().zip(&factors) {
+            *y -= f * x;
         }
     }
     for r in &mut a[..end] {

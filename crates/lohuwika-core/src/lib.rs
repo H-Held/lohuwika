@@ -14,6 +14,7 @@ pub mod firmware;
 pub mod magnetics;
 pub mod noise;
 pub mod pattern;
+pub mod period_cache;
 pub mod power_monitor;
 pub mod sim;
 pub mod version;

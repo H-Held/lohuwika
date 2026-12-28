@@ -44,8 +44,8 @@ libraries and resolves references across them.
 | Situation | Result |
 |---|---|
 | Same id in two libraries, override declared by the later one | the later part is used |
-| Same id, identical files | used once, warning W0124 |
-| Same id, different files, no override | error E0123 |
+| Same id, part file and all data files identical (line ends aside) | used once, warning W0124 |
+| Same id, different part file or data file, no override | error E0123 |
 | Override names an id the other library does not have | error E0125 |
 | Same id twice inside one library | error E0011 |
 | Dependency missing or wrong name | error E0121 |
@@ -78,6 +78,9 @@ lohuwika-libcheck merge -o merged/ lohuwika/library acme-parts
 - Without `--force`, a file in the way stops the merge: the message names
   the first one, nothing is written. `--force` replaces the files that the
   merge writes; other files in the directory stay.
+- A file of a source library is never replaced, also not with `--force`: the
+  merge stops and names the file. This happens when `-o` is the directory of a
+  source library or one around it. A new directory inside of a library is fine.
 
 Check the result with `lohuwika-libcheck check merged/`.
 

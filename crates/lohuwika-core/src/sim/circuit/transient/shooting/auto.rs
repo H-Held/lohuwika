@@ -104,7 +104,7 @@ fn go_on(run: &mut Run<'_>, until: f64) -> Result<()> {
 
 /// The period of a source and the whole number that make `detected`: of the longest one, which
 /// decides the others.
-fn from_source(c: &Circuit, detected: f64) -> Option<(f64, f64)> {
+pub(in crate::sim::circuit) fn from_source(c: &Circuit, detected: f64) -> Option<(f64, f64)> {
     let sources = c.devices.iter();
     let sources = sources.filter(|d| d.kind() == Kind::V || (d.kind() == Kind::I && d.shaped));
     let periods = sources.filter_map(|d| {

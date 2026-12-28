@@ -130,7 +130,8 @@ pub fn read_board(path: &Path) -> Result<BoardFile, RouteError> {
     }
 }
 
-fn net_name(item: &Sx) -> Option<String> {
+/// Net name of a board item (`(net "x")`), `None` without a net.
+pub fn net_name(item: &Sx) -> Option<String> {
     let n = item.child("net")?;
     let name = n.items().iter().skip(1).rev().find_map(|x| match x {
         Sx::Str(s) => Some(s.clone()),
@@ -139,7 +140,8 @@ fn net_name(item: &Sx) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
-fn layer_names(item: &Sx) -> Vec<String> {
+/// Layer names of a board item (`(layers ...)` or `(layer ...)`).
+pub fn layer_names(item: &Sx) -> Vec<String> {
     if let Some(l) = item.child("layers") {
         return l
             .items()
@@ -151,6 +153,30 @@ fn layer_names(item: &Sx) -> Vec<String> {
     item.child("layer")
         .and_then(|l| l.str_arg(0))
         .map(|l| vec![l.to_owned()])
+        .unwrap_or_default()
+}
+
+/// Outline points of a zone (`polygon` with `xy` and `arc` items).
+pub fn zone_outline(item: &Sx) -> Vec<Pt> {
+    item.child("polygon")
+        .and_then(|p| p.child("pts"))
+        .map(|pts| {
+            pts.items()
+                .iter()
+                .skip(1)
+                .flat_map(|x| match x.head() {
+                    Some("xy") => match (x.num(0), x.num(1)) {
+                        (Some(a), Some(c)) => vec![(a, c)],
+                        _ => vec![],
+                    },
+                    Some("arc") => match (x.point("start"), x.point("mid"), x.point("end")) {
+                        (Some(s), Some(m), Some(e)) => arc_points(s, m, e, 8),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -587,29 +613,7 @@ pub fn build(root: &Sx, rules: Rules, blocked: &[String]) -> Result<Problem, Str
                 });
             }
             Some("zone") => {
-                let pts: Vec<Pt> = item
-                    .child("polygon")
-                    .and_then(|p| p.child("pts"))
-                    .map(|pts| {
-                        pts.items()
-                            .iter()
-                            .skip(1)
-                            .flat_map(|x| match x.head() {
-                                Some("xy") => match (x.num(0), x.num(1)) {
-                                    (Some(a), Some(c)) => vec![(a, c)],
-                                    _ => vec![],
-                                },
-                                Some("arc") => {
-                                    match (x.point("start"), x.point("mid"), x.point("end")) {
-                                        (Some(s), Some(m), Some(e)) => arc_points(s, m, e, 8),
-                                        _ => vec![],
-                                    }
-                                }
-                                _ => vec![],
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let pts = zone_outline(item);
                 if pts.len() < 3 {
                     continue;
                 }

@@ -71,6 +71,7 @@ all codes for programs.
 | [W0124](errors/W0124.md) | warning | identical part defined twice |
 | [E0125](errors/E0125.md) | error | invalid override |
 | [E0126](errors/E0126.md) | error | dependency cycle |
+| [E0206](errors/E0206.md) | error | reference test cannot run or failed |
 | [E0260](errors/E0260.md) | error | time does not increase |
 | [E0261](errors/E0261.md) | error | unknown unit in a measurement file |
 | [E0262](errors/E0262.md) | error | row with a wrong number of fields |
@@ -85,6 +86,7 @@ all codes for programs.
 | [E0271](errors/E0271.md) | error | stimulus for an unknown instance |
 | [E0272](errors/E0272.md) | error | two stimuli for one drive |
 | [E0273](errors/E0273.md) | error | malformed measurement file |
+| [E0501](errors/E0501.md) | error | charge element without q |
 | [E1370](errors/E1370.md) | error | inductance rises with current |
 | [E1371](errors/E1371.md) | error | invalid coupling factor or windings |
 | [E1372](errors/E1372.md) | error | spiral outer diameter not above inner |
@@ -96,9 +98,10 @@ versions; E0020-E0022 provenance and licence; E0030-E0035 units and values;
 E0040-E0042 pins and nodes; E0050 parameters; E0060-E0061 features;
 E0070-E0075 elements and part references; E0080-W0083 expressions;
 E0090-W0096 data files; E0100-E0103 state machines; W0110-E0113 reference
-tests; W0120-E0126 libraries and merging; E0260-E0273 stimuli and
+tests; W0120-E0126 libraries and merging; E0206 reference
+tests that cannot run or failed, also from `lohuwika library-test`; E0260-E0273 stimuli and
 measurement files (`stim`, `.stim`, LoHuWiKa#012; E0264, E0271 and E0272 come
-only from `lohuwika`); E1370-E1372 inductor data (`[inductor]`, LoHuWiKa#109);
+only from `lohuwika`); E0501 charge elements (LoHuWiKa#216); E1370-E1372 inductor data (`[inductor]`, LoHuWiKa#109);
 E1471-E1472 limits (`[[limits]]`, LoHuWiKa#177).
 
 ## Adding a code
