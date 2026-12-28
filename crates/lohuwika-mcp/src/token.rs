@@ -371,6 +371,41 @@ mod tests {
     }
 }
 
+#[cfg(all(test, windows))]
+#[allow(clippy::unwrap_used)]
+mod diag_342 {
+    use super::*;
+
+    // Diagnostic of LoHuWiKa#342 on the CI runner only; never merged.
+    #[test]
+    fn a_diag_342_icacls_listings() {
+        let mut out = String::new();
+        let sid = current_sid();
+        out.push_str(&format!("SID: {sid:?}\n"));
+        let parent = std::env::temp_dir();
+        out.push_str(&format!("PARENT:\n{:?}\n", icacls(&parent, &[])));
+        let d = parent.join(format!("lohuwika-mcp-diag-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        out.push_str(&format!("NEW DIR:\n{:?}\n", icacls(&d, &[])));
+        out.push_str(&format!("RESTRICT DIR: {:?}\n", restrict(&d, "(OI)(CI)F")));
+        out.push_str(&format!("AFTER DIR:\n{:?}\n", icacls(&d, &[])));
+        let f = d.join("tok");
+        out.push_str(&format!("WRITE FILE: {:?}\n", write_private_file(&f, "x")));
+        out.push_str(&format!("AFTER FILE:\n{:?}\n", icacls(&f, &[])));
+        let o = std::process::Command::new(system_tool("whoami.exe"))
+            .args(["/groups", "/fo", "csv", "/nh"])
+            .output()
+            .unwrap();
+        out.push_str(&format!(
+            "GROUPS:\n{}\n",
+            String::from_utf8_lossy(&o.stdout)
+        ));
+        let _ = fs::remove_dir_all(&d);
+        panic!("DIAG342 BEGIN\n{out}DIAG342 END");
+    }
+}
+
 #[cfg(all(test, unix))]
 #[allow(clippy::unwrap_used)]
 mod dir_tests {
