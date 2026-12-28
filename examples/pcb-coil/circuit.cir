@@ -1,0 +1,13 @@
+* LoHuWiKa example: coil in the copper of a board, 5 V step over 47 Ohm
+.board "coil.kicad_pcb"
+V1 in 0 pulse(0 5 10n 1p 1p 1 2)
+R1 in a 47
+L1 a 0 coil=ant
+.tran 0.1n 1u
+* Final current: 5 V / (47 Ohm + resistance of the copper)
+.meas tran i_end find i(L1) at=1u
+* 10 % to 90 % rise time of the current: L / R * ln(9)
+.meas tran rise trig i(L1) val=10.5m rise=1 targ i(L1) val=94.4m rise=1
+.check i_end min=104m max=106m
+.check rise min=67n max=72n
+.end

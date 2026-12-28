@@ -9,6 +9,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::model::{Deck, ReadOptions, ReportItem, ReportKind};
+use crate::board::{self, BoardLine};
 use crate::lexer::{first_word, logical_lines, lower, path_argument, trim, Line};
 
 /// Reader state over the include tree.
@@ -148,6 +149,18 @@ impl Reader<'_> {
             }
             if cmd == ".end" {
                 return;
+            }
+            if cmd == ".board" {
+                // Here the folder of the file is known. `board::resolve` names a bad line.
+                if let Some((file, config)) = board::paths(l) {
+                    let path = |s: &mut Self, p: &str| PathBuf::from(s.resolve_path(p, dir, l));
+                    let board = BoardLine {
+                        board: path(self, &file),
+                        config: config.map(|c| path(self, &c)),
+                        loc: l.loc.clone(),
+                    };
+                    self.deck.boards.push(board);
+                }
             }
             self.deck.lines.push(l.clone());
         }

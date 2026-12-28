@@ -45,7 +45,9 @@ pub(super) fn write(line: &str, out: &mut Netlist) {
         }
         ".param" | ".ic" | ".dc" => Some(value::numbers(line)),
         ".model" | ".subckt" => Some(value::assigned(line)),
-        ".op" | ".ends" | ".save" | ".check" | ".fft" | ".probe" | ".tol" => Some(line.to_owned()),
+        ".op" | ".ends" | ".save" | ".check" | ".fft" | ".probe" | ".tol" | ".board" => {
+            Some(line.to_owned())
+        }
         ".end" | ".backanno" => return,
         n => n
             .chars()

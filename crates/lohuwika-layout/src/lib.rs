@@ -10,6 +10,7 @@
 //! ```
 
 pub mod board;
+pub mod coil;
 pub mod config;
 pub mod copper;
 pub mod crossings;
@@ -18,6 +19,7 @@ pub mod decoupling;
 pub mod field;
 pub mod geom;
 mod hot_loop;
+pub mod inductance;
 pub mod info;
 pub mod ipc2221;
 pub mod json;
@@ -37,7 +39,7 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 8] = [
+pub const TOOLS: [&str; 9] = [
     "info",
     "dc",
     "field",
@@ -46,6 +48,7 @@ pub const TOOLS: [&str; 8] = [
     "loops",
     "decoupling",
     "stray",
+    "coil",
 ];
 /// Entries kept per list with `--detail summary`.
 pub const SUMMARY_ENTRIES: usize = 10;
@@ -168,6 +171,8 @@ pub struct Options {
     pub save_config: bool,
     /// `stray`: nets to look at instead of those of the config (`--victims`, LoHuWiKa#110).
     pub victims: Vec<String>,
+    /// `coil`: file with one subcircuit per coil (`--netlist`, LoHuWiKa#178).
+    pub netlist: Option<PathBuf>,
     /// `--strict`: [`Outcome::exit`] is [`EXIT_FINDINGS`] when there are findings.
     pub strict: bool,
 }
@@ -197,6 +202,7 @@ impl Options {
             reference: false,
             save_config: false,
             victims: Vec::new(),
+            netlist: None,
             strict: false,
         }
     }
@@ -345,6 +351,12 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             opts.tool
         )));
     }
+    if opts.tool != "coil" && opts.netlist.is_some() {
+        return Err(usage(format!(
+            "--netlist is an option of the tool coil, not '{}'",
+            opts.tool
+        )));
+    }
     let sim = opts.sim.is_some() && opts.tool != "stray";
     if opts.tool != "loops" && (sim || !opts.nets.is_empty()) {
         return Err(usage(format!(
@@ -482,6 +494,12 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 stray::run(&board, &cfg, (&list, all), &opts.victims, sim)?,
                 stray::direction,
             )
+        }
+        "coil" => {
+            let list = cfg.coils_for(opts.group.as_deref())?;
+            let name = file_name(&opts.board);
+            let netlist = opts.netlist.as_deref().map(|p| (p, name.as_str()));
+            (coil::run(&board, &list, &cfg.dc, netlist)?, coil::direction)
         }
         _ => (info::run(&board, &entries), info::direction),
     };

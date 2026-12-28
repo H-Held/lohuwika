@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+// Copyright 2026 The LoHuWiKa Authors
+//! Netlists with coils of a board (LoHuWiKa#178). Every command reads netlists through this
+//! module, so that none ignores a `.board` line. Format: `docs/api/pcb-coils.md`.
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::Path;
+use std::sync::Mutex;
+
+use lohuwika_layout::coil::CoilBoard;
+use lohuwika_layout::LayoutError;
+use lohuwika_spice::board::{resolve, BoardError, BoardLine, Coil, CoilSource};
+use lohuwika_spice::import::Diagnostic;
+use lohuwika_spice::netlist::{
+    flatten, flatten_with_parts, read_spice_file, Deck, FlatNetlist, FlattenOptions, ReadOptions,
+};
+
+/// The netlist `path` with the values of its coils.
+pub(crate) fn read(path: &str) -> Deck {
+    let mut deck = read_spice_file(path, &ReadOptions::default());
+    add_coils(&mut deck);
+    deck
+}
+
+/// As [`read`], flattened without part libraries.
+pub(crate) fn load(path: &str) -> FlatNetlist {
+    flatten(&read(path), &FlattenOptions::default())
+}
+
+/// Give `deck` the values of its coils.
+pub(crate) fn add_coils(deck: &mut Deck) {
+    resolve(deck, &Boards::default());
+}
+
+/// Print the notices about coils, for commands that do not show those of the import.
+pub(crate) fn print_notices(notices: &[Diagnostic], err: &mut dyn Write) {
+    for n in notices {
+        let _ = writeln!(err, "{}", n.format_with("notice"));
+    }
+}
+
+/// The notices of [`print_notices`] once for all steps of a `.step` run.
+pub(crate) fn step_notices(deck: &Deck, err: &mut dyn Write) {
+    if !deck.boards.is_empty() {
+        print_notices(
+            &flatten_with_parts(deck, &FlattenOptions::default())
+                .board
+                .notices,
+            err,
+        );
+    }
+}
+
+/// Coils this process has solved: checksum of board and config with the name, then the values.
+/// `lohuwika test` reads many netlists with one board.
+static SOLVED: Mutex<BTreeMap<(String, String), Coil>> = Mutex::new(BTreeMap::new());
+
+/// Reads the board of a deck once.
+#[derive(Default)]
+struct Boards {
+    read: Mutex<Option<(BoardLine, CoilBoard)>>,
+}
+
+fn failed(e: LayoutError) -> BoardError {
+    BoardError::Failed {
+        code: e.code.to_owned(),
+        message: e.message,
+    }
+}
+
+impl Boards {
+    fn with<T>(
+        &self,
+        line: &BoardLine,
+        work: impl FnOnce(&CoilBoard) -> Result<T, BoardError>,
+    ) -> Result<T, BoardError> {
+        let mut read = self.read.lock().unwrap_or_else(|e| e.into_inner());
+        let board = match read.take() {
+            Some((l, b)) if l == *line => b,
+            _ => CoilBoard::read(&line.board, line.config.as_deref()).map_err(failed)?,
+        };
+        let done = work(&board);
+        *read = Some((line.clone(), board));
+        done
+    }
+}
+
+impl CoilSource for Boards {
+    fn check(&self, line: &BoardLine) -> Result<String, BoardError> {
+        self.with(line, |b| Ok(b.sha256.clone()))
+    }
+
+    fn coil(&self, line: &BoardLine, name: &str) -> Result<Coil, BoardError> {
+        self.with(line, |b| {
+            let Some(coil) = b.coil(name) else {
+                return Err(BoardError::NoCoil {
+                    config: shown(&b.config_path(&line.board)),
+                });
+            };
+            let key = (b.sha256.clone(), name.to_owned());
+            let mut solved = SOLVED.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(c) = solved.get(&key) {
+                return Ok(c.clone());
+            }
+            let v = b.solve(coil).map_err(failed)?;
+            let c = Coil {
+                henries: v.inductance_h,
+                ohms: v.resistance_ohm,
+                warnings: v.warnings,
+            };
+            solved.insert(key, c.clone());
+            Ok(c)
+        })
+    }
+}
+
+/// A path in a message, on every system with `/`.
+fn shown(path: &Path) -> String {
+    path.display().to_string().replace('\\', "/")
+}
+
+#[cfg(test)]
+mod tests {
+    /// A command that reads a netlist without this module would refuse `.board` lines.
+    #[test]
+    fn every_command_reads_netlists_here() {
+        fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).expect("source folder").flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    sources(&p, out);
+                } else if p.extension().is_some_and(|e| e == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        sources(&src, &mut files);
+        assert!(files.len() > 20);
+        for f in files {
+            let name = f.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            // These two read lines and file names, no values.
+            if ["boards.rs", "cache.rs", "outputs.rs"].contains(&name) {
+                continue;
+            }
+            let text = std::fs::read_to_string(&f).expect("source file");
+            let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+            for call in ["read_spice_file(", "load_spice_file("] {
+                assert!(!code.contains(call), "{}: {call}", f.display());
+            }
+            let decks = code.contains("read_spice_text(");
+            assert!(!decks || code.contains("add_coils("), "{}", f.display());
+        }
+    }
+}

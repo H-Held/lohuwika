@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use lohuwika_layout::config::{DEFAULT_NAME, OLD_DEFAULT_NAME};
 use lohuwika_layout::dc::ipc::DEFAULT_DELTA_T;
-use lohuwika_layout::{run, Detail, Options};
+use lohuwika_layout::{baseline_path, run, Detail, Options};
 
 use crate::outputs::Files;
 use crate::usage_error;
@@ -29,7 +29,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         };
         match a {
             "--config" | "--group" | "--loss-out" | "--png" | "--png-dir" | "--view"
-            | "--ref-net" | "--sim" | "--nets" | "--assign" | "--victims" => {
+            | "--ref-net" | "--sim" | "--nets" | "--assign" | "--victims" | "--netlist" => {
                 let v = match value(a) {
                     Ok(v) => v,
                     Err(code) => return code,
@@ -40,6 +40,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
                     "--loss-out" => opts.loss_out = Some(PathBuf::from(v)),
                     "--png" => opts.png = Some(PathBuf::from(v)),
                     "--png-dir" => opts.png_dir = Some(PathBuf::from(v)),
+                    "--netlist" => opts.netlist = Some(PathBuf::from(v)),
                     "--sim" => opts.sim = Some(PathBuf::from(v)),
                     "--assign" => opts.assign = Some(v),
                     "--nets" | "--victims" => {
@@ -110,6 +111,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         .output("--loss-out", path(&opts.loss_out))
         .output("--png", path(&opts.png))
         .output("--view", path(&opts.view))
+        .output("--netlist", path(&opts.netlist))
         .input("the board", &opts.board)
         .config(
             opts.config.as_deref(),
@@ -117,6 +119,12 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             [DEFAULT_NAME, OLD_DEFAULT_NAME],
         )
         .input("the file of --sim", path(&opts.sim));
+    let files = if opts.netlist.is_some() && (opts.compare || opts.save_baseline) {
+        let baseline = baseline_path(&opts.board, &opts.tool, opts.group.as_deref());
+        files.input("the baseline", baseline)
+    } else {
+        files
+    };
     if let Some(text) = files.clash() {
         return usage_error(err, &text);
     }

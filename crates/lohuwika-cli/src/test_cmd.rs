@@ -14,7 +14,6 @@ use lohuwika_core::sim::circuit::SimResult;
 use lohuwika_libformat::toml::{self, Data, Node, Table};
 use lohuwika_libformat::units::{parse_quantity, QuantityError};
 use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
-use lohuwika_spice::netlist::{load_spice_file, FlattenOptions, ReadOptions};
 use lohuwika_spice::parts::LimitViolation;
 
 use crate::comm_cmd;
@@ -23,7 +22,7 @@ use crate::outputs::Files;
 use crate::pdf_report::project;
 use crate::pdf_report::Failure;
 use crate::ratings_cmd::{self, Ratings};
-use crate::{parts_cmd, report, usage_error, EXIT_CHECK, EXIT_INPUT, EXIT_OK, EXIT_USAGE};
+use crate::{boards, parts_cmd, report, usage_error, EXIT_CHECK, EXIT_INPUT, EXIT_OK, EXIT_USAGE};
 
 /// Version of the JSON test report.
 pub(crate) const TEST_REPORT_VERSION: &str = "1.1";
@@ -628,7 +627,7 @@ fn import(path: &str, stop: f64, o: &Options, err: &mut dyn Write) -> Result<Sim
     if !o.libraries.is_empty() {
         return parts_cmd::build(path, &o.libraries, &opt, err).map_err(|r| failed(r.errors));
     }
-    let flat = load_spice_file(path, &ReadOptions::default(), &FlattenOptions::default());
+    let flat = boards::load(path);
     build_simulation(&flat, &opt).map_err(|e| {
         let mut errors = Vec::new();
         for d in e.diagnostics() {
@@ -661,6 +660,7 @@ fn run_checks(
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
+    boards::print_notices(&simulation.board_notices, err);
     if !simulation.transient {
         let text = format!("{path}: no .tran directive; lohuwika test needs it for the steps");
         let _ = writeln!(err, "lohuwika: error {} {text}", report::INPUT);

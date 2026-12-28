@@ -5,12 +5,13 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use lohuwika_layout::config::{DEFAULT_NAME, OLD_DEFAULT_NAME};
 use lohuwika_spice::asc;
 use lohuwika_spice::import::{build_simulation, ImportOptions};
 use lohuwika_spice::netlist::{flatten, read_spice_text, Deck, FlattenOptions, ReadOptions};
 
 use crate::outputs::Files;
-use crate::{usage_error, EXIT_INPUT, EXIT_OK};
+use crate::{boards, usage_error, EXIT_INPUT, EXIT_OK};
 
 pub(crate) fn import_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     match args.first().map(String::as_str) {
@@ -58,7 +59,7 @@ pub(crate) fn import_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     };
     let place = output.unwrap_or(input);
     let folder = place.parent().unwrap_or(Path::new(""));
-    let deck = read_spice_text(
+    let mut deck = read_spice_text(
         &imported.netlist,
         &folder.to_string_lossy(),
         "netlist",
@@ -67,12 +68,20 @@ pub(crate) fn import_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     for f in deck.files.iter().skip(1) {
         files = files.input("a file the netlist includes", f);
     }
+    for b in &deck.boards {
+        files = files.input("the board of the netlist", &b.board).config(
+            b.config.as_deref(),
+            &b.board,
+            [DEFAULT_NAME, OLD_DEFAULT_NAME],
+        );
+    }
     if let Some(text) = files.clash() {
         return usage_error(err, &text);
     }
     for w in &imported.warnings {
         let _ = writeln!(err, "warning: {w}");
     }
+    boards::add_coils(&mut deck);
     if let Some(problem) = problem(&deck) {
         let _ = writeln!(
             err,

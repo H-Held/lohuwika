@@ -141,10 +141,7 @@ pub fn grid(board: &Board, dc: &DcConfig) -> Result<Grid, LayoutError> {
     if layers.is_empty() {
         return Err(setup("board has no copper layer".to_owned()));
     }
-    let extent = match board.outline {
-        Some(b) => b,
-        None => copper_box(board).ok_or_else(|| setup("board has no copper".to_owned()))?,
-    };
+    let extent = extent(board).ok_or_else(|| setup("board has no copper".to_owned()))?;
     let h = dc.grid_mm;
     let nx = (extent.width() / h).ceil().max(1.0);
     let ny = (extent.height() / h).ceil().max(1.0);
@@ -163,6 +160,11 @@ pub fn grid(board: &Board, dc: &DcConfig) -> Result<Grid, LayoutError> {
         layers: layers.iter().map(|l| l.0.clone()).collect(),
         thickness_mm: layers.iter().map(|l| l.1).collect(),
     })
+}
+
+/// The part of the plane that the grid covers: the outline, else the box of the copper.
+pub(crate) fn extent(board: &Board) -> Option<BBox> {
+    board.outline.or_else(|| copper_box(board))
 }
 
 /// Box of all copper items (board without outline).
@@ -239,6 +241,11 @@ fn no_path(name: &str) -> LayoutError {
 
 /// Painted board: raster, kind of each group, cells of each group.
 type Painted = (Raster, Vec<GroupKind>, Vec<Vec<usize>>);
+
+/// The copper of `board` on its grid, without a solution (LoHuWiKa#178).
+pub(crate) fn copper(board: &Board, dc: &DcConfig) -> Result<Raster, LayoutError> {
+    Ok(paint(board, dc, grid(board, dc)?, &mut Vec::new()).0)
+}
 
 /// Paint the board into a raster with groups (pads, via lands, areas).
 fn paint(board: &Board, dc: &DcConfig, grid: Grid, warnings: &mut Vec<String>) -> Painted {
@@ -374,7 +381,7 @@ fn paint(board: &Board, dc: &DcConfig, grid: Grid, warnings: &mut Vec<String>) -
 }
 
 /// Copper layers a via connects: all layers from its first to its last.
-fn via_span(grid: &Grid, names: &[String]) -> Vec<usize> {
+pub(crate) fn via_span(grid: &Grid, names: &[String]) -> Vec<usize> {
     let l = raster::resolve_layers(grid, names);
     match (l.first(), l.last()) {
         (Some(a), Some(b)) => (*a..=*b).collect(),
@@ -383,7 +390,7 @@ fn via_span(grid: &Grid, names: &[String]) -> Vec<usize> {
 }
 
 /// Union-find root.
-fn root(p: &mut [usize], mut i: usize) -> usize {
+pub(crate) fn root(p: &mut [usize], mut i: usize) -> usize {
     while p[i] != i {
         p[i] = p[p[i]];
         i = p[i];
@@ -397,6 +404,19 @@ pub fn solve(
     board: &Board,
     dc: &DcConfig,
     temperature: Option<&[f64]>,
+) -> Result<Solution, LayoutError> {
+    solve_with(board, dc, temperature, solver::cg)
+}
+
+/// A solver for the voltages: matrix, currents, wanted and still good residual, iterations.
+pub(crate) type Solver = fn(&solver::Csr, &[f64], f64, f64, usize) -> solver::CgResult;
+
+/// As [`solve`], with another solver (LoHuWiKa#178).
+pub(crate) fn solve_with(
+    board: &Board,
+    dc: &DcConfig,
+    temperature: Option<&[f64]>,
+    solver: Solver,
 ) -> Result<Solution, LayoutError> {
     if dc.sources.is_empty() {
         return Err(setup(
@@ -678,7 +698,7 @@ pub fn solve(
         }
     }
     let a = solver::Csr::from_edges(count, &links, ground);
-    let res = solver::cg(&a, &rhs, TOLERANCE, FLOOR, dc.max_iterations);
+    let res = solver(&a, &rhs, TOLERANCE, FLOOR, dc.max_iterations);
     if !res.converged {
         return Err(LayoutError::input(
             "E0902",

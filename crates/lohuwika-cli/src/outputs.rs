@@ -9,7 +9,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use lohuwika_layout::config::{DEFAULT_NAME, OLD_DEFAULT_NAME};
 use lohuwika_libformat::stimulus::{self, Mode};
+use lohuwika_spice::board::BoardLine;
 use lohuwika_spice::lexer::Line;
 use lohuwika_spice::netlist::{read_spice_file, take_file_read_time, ReadOptions};
 
@@ -120,6 +122,8 @@ struct Included {
     files: Vec<String>,
     /// Measurement files of `.stim` lines (LoHuWiKa#286).
     measured: Vec<PathBuf>,
+    /// `.board` lines (LoHuWiKa#178).
+    boards: Vec<BoardLine>,
     /// `.fft` lines in all files.
     ffts: usize,
 }
@@ -161,13 +165,13 @@ impl Files {
         self.input("the config file", explicit.unwrap_or(&default))
     }
 
-    /// `None`: `netlist` names no include and no stimulus. Only files that name one are read
+    /// `None`: `netlist` names no include, no stimulus and no board. Only files that name one are read
     /// twice.
     fn included(&mut self, netlist: &str) -> Option<&Included> {
         if self.included.as_ref().is_some_and(|i| i.netlist != netlist) {
             self.included = None;
         }
-        if self.included.is_none() && has(netlist, &[b".inc", b".lib", b".stim"]) {
+        if self.included.is_none() && has(netlist, &[b".inc", b".lib", b".stim", b".board"]) {
             let deck = read_spice_file(netlist, &ReadOptions::default());
             // Not the reading of the run (`--timing`).
             let _ = take_file_read_time();
@@ -176,6 +180,7 @@ impl Files {
                 netlist: netlist.to_owned(),
                 measured: deck.lines.iter().flat_map(measured_files).collect(),
                 ffts: deck.lines.iter().filter(|l| fft(&l.text)).count(),
+                boards: deck.boards,
                 files: deck.files.into_iter().skip(1).collect(),
             });
         }
@@ -197,8 +202,16 @@ impl Files {
             return self;
         }
         let included = self.included(netlist);
-        let (files, measured) =
-            included.map_or_else(Default::default, |i| (i.files.clone(), i.measured.clone()));
+        let (files, measured, boards) = included.map_or_else(Default::default, |i| {
+            (i.files.clone(), i.measured.clone(), i.boards.clone())
+        });
+        for b in boards {
+            self = self.input("the board of the netlist", &b.board).config(
+                b.config.as_deref(),
+                &b.board,
+                [DEFAULT_NAME, OLD_DEFAULT_NAME],
+            );
+        }
         for f in files {
             self = self.input("a file the netlist includes", f);
         }

@@ -85,6 +85,8 @@ takes such a word for the keyword: rename the net there. Names that only start w
 and `.ac`: leave one active in the schematic. `mag(...)`, `db(...)` and `ph(...)` of LTspice are not translated: write
 `mag_db(...)` and `phase_deg(...)`.
 
+`.board` lines and `coil=` of an inductor ([PCB coils](pcb-coils.md)) stay.
+
 A line LoHuWiKa does not run stays as `* not supported by lohuwika: <line>` and is a warning: for example
 `.four`, `.ac list`, `.tf`, `.func`, `K` elements, `.step temp`, `startup` in `.tran`, plot options. Syntax of measurements:
 [measurements.md](measurements.md).

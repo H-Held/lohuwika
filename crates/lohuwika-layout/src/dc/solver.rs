@@ -71,6 +71,204 @@ impl Csr {
     }
 }
 
+/// Largest work and memory of [`Factor`]; above it [`solve`] iterates.
+const MAX_WORK: f64 = 4e9;
+const MAX_ENTRIES: usize = 40_000_000;
+/// Corrections of a direct solution.
+const CORRECTIONS: usize = 4;
+/// Residual of a direct solution that round-off explains: the voltages are as exact as they get.
+const DIRECT_FLOOR: f64 = 1e-8;
+
+/// Cholesky factor with the rows from their first entry on (LoHuWiKa#178). A long thin conductor
+/// needs as many iterations of [`cg`] as it has cells along it, but its matrix has a narrow band.
+struct Factor {
+    /// Place of every unknown in the factor.
+    place: Vec<usize>,
+    /// First column of every row, and where the row starts in `values`.
+    first: Vec<usize>,
+    start: Vec<usize>,
+    values: Vec<f64>,
+}
+
+impl Factor {
+    /// `None`: the band is too wide, or the matrix is not positive definite.
+    fn new(a: &Csr) -> Option<Self> {
+        let order = order(a);
+        let mut place = vec![0; a.n];
+        for (k, n) in order.iter().enumerate() {
+            place[*n] = k;
+        }
+        let near = |n: usize| a.start[n]..a.start[n + 1];
+        let first: Vec<usize> = order
+            .iter()
+            .enumerate()
+            .map(|(k, n)| near(*n).map(|e| place[a.col[e]]).fold(k, usize::min))
+            .collect();
+        let width = |k: usize| k - first[k] + 1;
+        let work: f64 = (0..a.n)
+            .map(|k| (width(k) as f64) * (width(k) as f64))
+            .sum();
+        let entries: usize = (0..a.n).map(width).sum();
+        if work > MAX_WORK || entries > MAX_ENTRIES {
+            return None;
+        }
+        let mut start = Vec::with_capacity(a.n + 1);
+        start.push(0);
+        for k in 0..a.n {
+            start.push(start[k] + width(k));
+        }
+        let mut values = vec![0.0; entries];
+        let diag = a.diag();
+        for (k, n) in order.iter().enumerate() {
+            for e in near(*n) {
+                let c = place[a.col[e]];
+                if c < k {
+                    values[start[k] + c - first[k]] = -a.g[e];
+                }
+            }
+            values[start[k + 1] - 1] = diag[*n];
+        }
+        for k in 0..a.n {
+            let (done, rest) = values.split_at_mut(start[k]);
+            let row = &mut rest[..start[k + 1] - start[k]];
+            let from = first[k];
+            for c in from..k {
+                let both = from.max(first[c]);
+                let other = &done[start[c]..start[c + 1]];
+                let known = lanes(
+                    &row[both - from..c - from],
+                    &other[both - first[c]..c - first[c]],
+                );
+                row[c - from] = (row[c - from] - known) / other[c - first[c]];
+            }
+            let known = lanes(&row[..k - from], &row[..k - from]);
+            let left = row[k - from] - known;
+            if left.is_nan() || left <= 0.0 {
+                return None;
+            }
+            row[k - from] = left.sqrt();
+        }
+        Some(Self {
+            place,
+            first,
+            start,
+            values,
+        })
+    }
+
+    fn solve(&self, b: &[f64]) -> Vec<f64> {
+        let n = b.len();
+        let mut x = vec![0.0; n];
+        for (v, k) in b.iter().zip(&self.place) {
+            x[*k] = *v;
+        }
+        let row = |k: usize| &self.values[self.start[k]..self.start[k + 1]];
+        for k in 0..n {
+            let (r, from) = (row(k), self.first[k]);
+            x[k] = (x[k] - lanes(&r[..k - from], &x[from..k])) / r[k - from];
+        }
+        for k in (0..n).rev() {
+            let (r, from) = (row(k), self.first[k]);
+            x[k] /= r[k - from];
+            let v = x[k];
+            for (y, l) in x[from..k].iter_mut().zip(r) {
+                *y -= l * v;
+            }
+        }
+        self.place.iter().map(|k| x[*k]).collect()
+    }
+}
+
+/// Unknowns in an order with a narrow band (Cuthill and McKee): neighbours next to each other,
+/// from an end of the copper on.
+fn order(a: &Csr) -> Vec<usize> {
+    let degree = |n: usize| a.start[n + 1] - a.start[n];
+    // 0: not reached; else the number of the pass.
+    let mut seen = vec![0_usize; a.n];
+    let mut pass = 0;
+    let mut out: Vec<usize> = Vec::with_capacity(a.n);
+    for n in 0..a.n {
+        if seen[n] != 0 {
+            continue;
+        }
+        let mut from = n;
+        let begin = out.len();
+        // The last one reached is far away: start there.
+        for _ in 0..3 {
+            out.truncate(begin);
+            pass += 1;
+            out.push(from);
+            seen[from] = pass;
+            let mut at = begin;
+            while at < out.len() {
+                let k = out[at];
+                at += 1;
+                let mut next: Vec<usize> = a.col[a.start[k]..a.start[k + 1]]
+                    .iter()
+                    .copied()
+                    .filter(|c| seen[*c] != pass)
+                    .collect();
+                next.sort_by_key(|c| (degree(*c), *c));
+                for c in next {
+                    seen[c] = pass;
+                    out.push(c);
+                }
+            }
+            from = out[out.len() - 1];
+        }
+    }
+    out
+}
+
+/// Scalar product with four sums that the compiler can add at once.
+fn lanes(a: &[f64], b: &[f64]) -> f64 {
+    let mut sums = [0.0; 4];
+    let (ca, cb) = (a.chunks_exact(4), b.chunks_exact(4));
+    let mut rest = 0.0;
+    for (x, y) in ca.remainder().iter().zip(cb.remainder()) {
+        rest += x * y;
+    }
+    for (x, y) in ca.zip(cb) {
+        for k in 0..4 {
+            sums[k] += x[k] * y[k];
+        }
+    }
+    sums[0] + sums[1] + sums[2] + sums[3] + rest
+}
+
+/// As [`cg`], but direct when the matrix has a narrow band (LoHuWiKa#178).
+pub fn solve(a: &Csr, b: &[f64], tol: f64, floor: f64, max_iter: usize) -> CgResult {
+    let norm = dot(b, b).sqrt();
+    let factor = if norm > 0.0 { Factor::new(a) } else { None };
+    if let Some(f) = factor {
+        let mut x = vec![0.0; a.n];
+        let mut r = b.to_vec();
+        let mut last = f64::INFINITY;
+        for k in 1..=CORRECTIONS {
+            for (x, d) in x.iter_mut().zip(f.solve(&r)) {
+                *x += d;
+            }
+            a.mul(&x, &mut r);
+            for (r, b) in r.iter_mut().zip(b) {
+                *r = b - *r;
+            }
+            let residual = dot(&r, &r).sqrt() / norm;
+            // Round-off: another correction changes nothing.
+            let done = k == CORRECTIONS || residual > last / 2.0;
+            if residual <= tol || (done && residual <= floor.max(DIRECT_FLOOR)) {
+                return CgResult {
+                    x,
+                    iterations: k,
+                    residual,
+                    converged: true,
+                };
+            }
+            last = residual;
+        }
+    }
+    cg(a, b, tol, floor, max_iter)
+}
+
 /// Result of [`cg`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct CgResult {
@@ -194,6 +392,42 @@ mod tests {
         let mut b = vec![0.0; n];
         b[n - 1] = 1.0;
         (Csr::from_edges(n, &edges, ground), b)
+    }
+
+    /// A strip `long` x 3 with a sink at one end: both ways give the same voltages.
+    #[test]
+    fn direct_and_iterated_solutions_agree() {
+        let (long, wide) = (200, 3);
+        let mut edges = Vec::new();
+        for x in 0..long {
+            for y in 0..wide {
+                let n = x * wide + y;
+                if x + 1 < long {
+                    edges.push((n, n + wide, 1.0 + 0.1 * y as f64));
+                }
+                if y + 1 < wide {
+                    edges.push((n, n + 1, 2.0));
+                }
+            }
+        }
+        let n = long * wide;
+        let mut ground = vec![0.0; n + 2];
+        ground[0] = 3.0;
+        // Two unknowns apart from the strip.
+        edges.push((n, n + 1, 1.0));
+        ground[n] = 1.0;
+        let a = Csr::from_edges(n + 2, &edges, ground);
+        let mut b = vec![0.0; n + 2];
+        b[n - 1] = 1.0;
+        b[n + 1] = 0.5;
+        let direct = solve(&a, &b, 1e-12, 1e-10, 10_000);
+        let iterated = cg(&a, &b, 1e-12, 1e-10, 10_000);
+        assert!(direct.converged && direct.iterations <= CORRECTIONS);
+        assert!(iterated.iterations > long / 2);
+        for (x, y) in direct.x.iter().zip(&iterated.x) {
+            assert!((x - y).abs() < 1e-8, "{x} {y}");
+        }
+        assert!((direct.x[n + 1] - 1.0).abs() < 1e-12);
     }
 
     #[test]

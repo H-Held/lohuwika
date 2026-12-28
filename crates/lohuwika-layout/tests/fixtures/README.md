@@ -134,3 +134,18 @@ Own drawings, not the layout of a manufacturer. All pads are 1 x 1 mm on the fro
   (27, 23). C1 at (25, 27), pads 4 mm apart: input loop 4 x 4 mm, plus 0.5 x 4 mm of a detour of the
   ground track. L1 (23, 12) to (33, 12), C2 (33, 20) to (33, 23). Tracks 1 mm. Output loop
   10 x 11 mm less a triangle of 4 x 6 mm: 98 mm².
+
+## coil (LoHuWiKa#178)
+
+Written by `python3 make_coil.py` as text, each with its config `<board>.toml`; not opened in KiCad (not
+available on that machine). Copper 35 µm, thickness 1.6 mm. The script also writes the board of
+`examples/pcb-coil`.
+
+| Board | Content |
+|---|---|
+| `coil_straight_track` | one track 100 x 1 mm; coil `bar` with 99 mm between its two areas |
+| `coil_straight_zone` | the same copper as a filled zone, no track |
+| `coil_hairpin` | two such tracks, 1 mm of space between them, joined at one end; coil `pair` |
+| `coil_two_layer` | 40 mm on the front, a via, 40 mm back on the other side; coil `fold` |
+| `coil_spiral` | square spiral, 14 turns, 9.5 to 30 mm, track 0.4 mm, way back over a via on `B.Cu`; coil `ant` |
+| `coil_spiral_ground` | the same with a ground zone on `B.Cu` below a part of the turns |

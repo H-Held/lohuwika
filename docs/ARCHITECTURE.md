@@ -53,7 +53,7 @@ API and skip the netlist layer; most tests do this.
 | lohuwika-spice | `import` | Mapping of a flattened netlist onto `Circuit` and `Settings`; `.meas`/`.check` parsing. |
 | lohuwika-spice | `measure` | Evaluation of `.meas tran` on a `SimResult`, `.check` verdicts (LoHuWiKa#054). |
 | lohuwika-cli | | The `lohuwika` command line tool, callable in-process for tests; run report files (`report`, LoHuWiKa#055). |
-| lohuwika-layout | | Layout analysis of saved KiCad 10 boards: own s-expression reader, board model, config, stable JSON, baseline compare; tool `dc` (module `dc`: copper grid, conjugate gradients, PNG writer); tool `field` (module `field`: hotspots, PNG per layer, HTML viewer with inline JavaScript); see [api/layout.md](api/layout.md). Module `mech`: board eigenfrequencies (Mindlin plate, banded subspace iteration), see [api/mech.md](api/mech.md). |
+| lohuwika-layout | | Layout analysis of saved KiCad 10 boards: own s-expression reader, board model, config, stable JSON, baseline compare; tool `dc` (module `dc`: copper grid, conjugate gradients, PNG writer); tool `field` (module `field`: hotspots, PNG per layer, HTML viewer with inline JavaScript); tool `coil` (modules `coil`, `inductance`: energy of the current with partial inductances, values for `.board` in netlists, see [api/pcb-coils.md](api/pcb-coils.md)); see [api/layout.md](api/layout.md). Module `mech`: board eigenfrequencies (Mindlin plate, banded subspace iteration), see [api/mech.md](api/mech.md). |
 | lohuwika-trace | | Trace log of tool calls (JSON lines), `stats` and `compare`; see [api/trace.md](api/trace.md). |
 
 ## Transient solver

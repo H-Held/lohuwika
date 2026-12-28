@@ -7,6 +7,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Copper of a KiCad board as a coil in the simulation: `L1 a b coil=ant` with `.board "x.kicad_pcb"` takes inductance and
+  DC resistance from the tracks and zones between two ends (`[[coil]]` in `lohuwika-layout.toml`). In `run` with every
+  analysis, `test`, `robust`, `fit`, `report`, `import asc` and in the key of stored results. New tool `lohuwika layout coil`
+  with `--netlist <file>` for one subcircuit per coil. Direct current: no skin and proximity effect, no winding
+  capacitance. New errors E1480 to E1489. New in the crates: `lohuwika_layout::coil`, `lohuwika_layout::inductance`,
+  `lohuwika_spice::board` ([docs/api/pcb-coils.md](docs/api/pcb-coils.md),
+  [docs/api/layout.md](docs/api/layout.md#tool-coil-inductance-of-copper-lohuwika178), LoHuWiKa#178). (Y)
 - `lohuwika fit <netlist>`: finds parameters of library parts with which the simulation matches a measurement file
   (`--library`, `--measurement`, `--param`, `--target`, `--weight`, `--max-iter`, `--output`, `--write-params`). JSON
   report with standard errors and the quality of every target; parameters that the data do not give are named with the

@@ -17,10 +17,12 @@ use super::model::{
     CardParam, Deck, Directive, FlatElement, FlatModel, FlatNetlist, FlattenOptions, PartCard,
     ReportItem, ReportKind,
 };
+use crate::board::Coils;
 use crate::expr::{
     evaluate_parameter_expression, fmt_g17, fold, parse_expression, resolve, to_string, ExprError,
     Resolver,
 };
+use crate::import::Diagnostic;
 use crate::lexer::{first_word, split_assignments, tokenize_line, trim, Line, SourceLoc};
 
 /// Values of one parameter level.
@@ -121,6 +123,7 @@ fn directive_known(d: &str) -> bool {
             | ".title"
             | ".step"
             | ".stim"
+            | ".board"
     )
 }
 
@@ -171,6 +174,9 @@ struct Flattener {
     reported_models: BTreeSet<String>,
     /// `X` cards without a subcircuit are library parts (LoHuWiKa#010).
     parts: bool,
+    /// Coils of the board (LoHuWiKa#178) and whether there is a `.board` line.
+    coils: Coils,
+    boards: bool,
 }
 
 /// Split the `+feature` and `-feature` words off an `X` card: the rest of the text and the
@@ -541,6 +547,7 @@ impl Flattener {
             expr_key: String::new(),
             expr_text: String::new(),
             expr: None,
+            series_ohms: None,
             loc: l.loc.clone(),
         };
         if !self.names.insert(e.name.clone()) {
@@ -558,6 +565,12 @@ impl Flattener {
             'r' | 'c' | 'l' | 'v' | 'i' => {
                 self.nodes(f, &mut e, &tok, 2, loc);
                 self.store_args(f, &mut e, &tok, 3, loc);
+                if kind == 'l' {
+                    let messages = &mut self.out.board;
+                    if let Some(new) = self.coils.inductor(l, &e.args, self.boards, messages) {
+                        (e.args, e.series_ohms) = (new.args, new.ohms);
+                    }
+                }
             }
             'b' => {
                 self.nodes(f, &mut e, &tok, 2, loc);
@@ -982,6 +995,16 @@ impl Flattener {
         if first_word(&l.text) == ".stim" {
             return self.stimulus(l, top);
         }
+        if first_word(&l.text) == ".board" {
+            // A file name has no `{...}`.
+            self.out.directives.push(Directive {
+                name: ".board".to_owned(),
+                tokens: vec![".board".to_owned()],
+                text: l.text.clone(),
+                loc: l.loc.clone(),
+            });
+            return;
+        }
         let mut tokens = tokenize_line(&l.text);
         let name = tokens.first().cloned().unwrap_or_default();
         let formula = measured_expression(&tokens);
@@ -1069,9 +1092,12 @@ fn flatten_deck(
         files: deck.files.clone(),
         control: deck.control.clone(),
         report: deck.report.clone(),
+        board: deck.coils.messages.clone(),
         ..FlatNetlist::default()
     };
     let defs = Rc::new(collect_definitions(deck, &mut out.report));
+    // Also a malformed line, which is no entry of `deck.boards`.
+    let board = deck.lines.iter().find(|l| first_word(&l.text) == ".board");
     let mut fl = Flattener {
         opt: *opt,
         out,
@@ -1083,7 +1109,13 @@ fn flatten_deck(
         names: BTreeSet::new(),
         reported_models: BTreeSet::new(),
         parts,
+        coils: deck.coils.clone(),
+        boards: board.is_some(),
     };
+    if let (Some(board), false) = (board, deck.coils.resolved) {
+        let text = "E1488: .board: this command does not read boards";
+        fl.out.board.errors.push(Diagnostic::new(&board.loc, text));
+    }
     let top_scope = &defs.scopes[0];
     if overrides.is_empty() {
         fl.eval_params(&top_scope.params, &top_scope.param_locs, 0, "");

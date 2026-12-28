@@ -12,12 +12,12 @@ use std::sync::Mutex;
 use lohuwika_spice::fault::{self, Fault, FaultKind};
 use lohuwika_spice::import::{build_simulation, ImportOptions};
 use lohuwika_spice::measure::{evaluate, Outcome, Verdict};
-use lohuwika_spice::netlist::{load_spice_file, FlatNetlist, FlattenOptions, ReadOptions};
+use lohuwika_spice::netlist::FlatNetlist;
 use serde_json::{json, Value};
 
 use crate::outputs::Files;
 use crate::report::{self, usage_code};
-use crate::{print_warnings, usage_error, EXIT_INPUT, EXIT_OK};
+use crate::{boards, print_warnings, usage_error, EXIT_INPUT, EXIT_OK};
 
 /// Version of the JSON format.
 const ROBUST_VERSION: &str = "1.0";
@@ -324,7 +324,7 @@ pub(crate) fn robust_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         let _ = writeln!(err, "lohuwika: error: cannot read '{netlist}'");
         return EXIT_INPUT;
     }
-    let net = load_spice_file(netlist, &ReadOptions::default(), &FlattenOptions::default());
+    let net = boards::load(netlist);
     let parts = match &o.parts {
         None => fault::default_parts(&net),
         Some(names) => {
@@ -354,6 +354,7 @@ pub(crate) fn robust_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     for w in &sim.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
+    boards::print_notices(&sim.board_notices, err);
     if !sim.transient {
         // Every variant runs a transient; `.meas ac` and `.meas dc` have no value there.
         let _ = writeln!(

@@ -4,7 +4,8 @@ Analyses the saved KiCad 10 board file (`.kicad_pcb`). No KiCad needed at run
 time, no KiCad code linked. Base of all layout tools; MCP wrapper later
 (LoHuWiKa#042). Tickets: LoHuWiKa#032 (core, `info`), LoHuWiKa#036 (`dc`), LoHuWiKa#046
 (`field`), LoHuWiKa#035 (`crossings`), LoHuWiKa#085 (`kelvin`), LoHuWiKa#033 (`loops`),
-LoHuWiKa#034 (`decoupling`), LoHuWiKa#086 (`kelvin --dc`), LoHuWiKa#110 (`stray`).
+LoHuWiKa#034 (`decoupling`), LoHuWiKa#086 (`kelvin --dc`), LoHuWiKa#110 (`stray`),
+LoHuWiKa#178 (`coil`).
 
 ## Command line
 
@@ -15,11 +16,12 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]] [--suggest] [--reference]
               [--nets <n1,n2,...>] [--sim <result.csv>] [--dc]
               [--assign <CAP:IC,...> [--save-config]] [--victims <n1,n2,...>]
+              [--netlist <file>]
 ```
 
 | Option | Meaning |
 |---|---|
-| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033), `decoupling` (034), `stray` (110) |
+| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033), `decoupling` (034), `stray` (110), `coil` (178) |
 | `--config <file>` | config file. Default: `lohuwika-layout.toml` next to the board, if it exists |
 | `--group <name>` | only the entries of this config group |
 | `--json` | one JSON object (below) instead of text |
@@ -42,6 +44,7 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--reference` | `decoupling` only: compare the capacitors with the reference layout in the library part of the IC ([below](#hot-loops-and-reference-layout-lohuwika101)) |
 | `--save-config` | with `--assign`: add these entries to the config file, or to a new `lohuwika-layout.toml` next to the board. A call that fails changes no file |
 | `--victims <n1,n2,...>` | `stray` only: the nets to look at, instead of those of the config |
+| `--netlist <file>` | `coil` only: write one subcircuit per coil ([below](#netlist-file---netlist)) |
 
 With `--trace <dir>` (LoHuWiKa#045) the call is recorded as tool `layout <tool>`
 with `detail` `full` or `summary`.
@@ -51,7 +54,7 @@ with `detail` `full` or `summary`.
 | Exit | When |
 |---|---|
 | 0 | run ok. Findings are not errors |
-| 1 | input or config error (E0700 to E0703, E0705 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1380, E1381), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
+| 1 | input or config error (E0700 to E0703, E0705 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1380, E1381), `dc` errors (E0900 to E0904), `coil` errors (E1480, E1481, E1484 to E1487), `field` errors (E0940 to E0942) |
 | 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), or invalid command line |
 | 3 | findings with `--strict` |
 
@@ -65,7 +68,7 @@ Errors go to standard error, one line, exact text:
 | E0703 | `error E0703: unknown <kind> '<name>'`, kind `pad`, `net`, `ref`, `group`, `entry` |
 | E0704 | `error E0704: no baseline at '<path>'; run with --save-baseline first` |
 | E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name); `error E0705: cannot write config '<path>': <reason>` (`--save-config`) |
-| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --victims is an option of the tool stray, not '<tool>'`, `error E0706: --suggest does not work with --compare or --save-baseline` |
+| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, coil)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --victims is an option of the tool stray, not '<tool>'`, `error E0706: --netlist is an option of the tool coil, not '<tool>'`, `error E0706: --suggest does not work with --compare or --save-baseline` |
 | E0707 | `error E0707: baseline '<path>' is not valid JSON: <reason>` |
 | E0708 | `error E0708: cannot write baseline '<path>': <reason>` |
 | E0709 | `error E0709: baseline '<path>' belongs to board '<a>', not '<b>'; delete the file if the board was renamed` (`--save-baseline`, `--compare`) |
@@ -92,6 +95,12 @@ Errors go to standard error, one line, exact text:
 | E1321 | `error E1321: cannot use part file '<part>' of <ref>: <code>: <problem>`: the first error of the part file of an `[[ic]]` (`decoupling`) |
 | E1380 | `error E1380: net '<net>' not on the board` (`stray`: `--victims` or `[[sensitive]]`) |
 | E1381 | `error E1381: cannot use part file '<part>' of <ref>: <code>: <problem>` (`stray`: the first error of the part file) |
+| E1480 | `error E1480: coil '<name>': no copper path from <from> to <to>`: also when an end touches no copper |
+| E1481 | `error E1481: coil '<name>': <from> is on net '<a>', <to> on net '<b>'` |
+| E1484 | `error E1484: coil '<name>' has <n> conductor pieces (limit <m>); raise grid_mm` |
+| E1485 | `error E1485: coil '<name>': both ends touch the nets '<a>' and '<b>'; make the areas smaller` |
+| E1486 | `error E1486: coil '<name>': grid_mm <h> closes a gap of <w> mm in the copper on <layer> at (<x>, <y>); lower grid_mm` or `error E1486: coil '<name>': <end> holds no copper cell at grid_mm <h>; lower grid_mm or make the area larger` |
+| E1487 | `error E1487: cannot write '<path>': <reason>` or `error E1487: no coil to write to '<path>': no [[coil]] in the config` (`--netlist`) |
 
 KiCad 10 check: `(version n)` with `n >= 20250000`. KiCad 9.0 writes
 20241229, KiCad 10.0.8 writes 20260206.
@@ -325,6 +334,18 @@ gap_height_mm = 0.0             # optional: height of the air gap above the boar
 gap_factor = 3.0                # smallest distance of copper to an air gap, in gap widths; default 3
 outer_gap_mm = 10.0             # smallest distance of a victim to a gap in an outer leg; default 10
 ```
+
+Tool `coil` (LoHuWiKa#178), one entry per coil. `[dc]` gives `grid_mm`, `plating_um` and `temperature_c`:
+
+```toml
+[[coil]]
+name = "ant"                    # letters, digits, _ and -; also the name in a netlist
+from = "L1.1"                   # a pad
+to = { layer = "B.Cu", from = [2, 16], to = [3, 17] }  # or an area
+use = ["tracks", "zones"]       # optional: which copper counts; default both. Pads and vias always count
+```
+
+Two names that differ only in case are an error (E0705): netlists take them as the same.
 
 ## JSON (`--json`)
 
@@ -904,3 +925,93 @@ gives a smaller field. The gap ratio is 21 to 35 for bodies of 6 to 12 mm and a 
 **Limits:** use it to compare two versions, not as an absolute value. No saturation, no field of the
 tracks and vias of the converter, no shielding by other parts, no losses in the plane. Close to a part the real
 field differs from a dipole.
+
+## Tool `coil`: inductance of copper (LoHuWiKa#178)
+
+Inductance and DC resistance of a coil, a loop or a straight piece, from its tracks and zones. For the use in a
+simulation: [pcb-coils.md](pcb-coils.md).
+
+```sh
+lohuwika layout coil board.kicad_pcb
+lohuwika layout coil board.kicad_pcb --json --config coils.toml
+lohuwika layout coil board.kicad_pcb --netlist coils.lib
+```
+
+| Key | Content |
+|---|---|
+| `coils` | one object per `[[coil]]`, in the order of the config |
+| `name` | its name |
+| `inductance_nh` | partial inductance from `from` to `to` |
+| `resistance_mohm` | DC resistance with the vias, at `temperature_c`; the value of the tool `dc` |
+| `track_length_mm`, `zone_area_mm2` | tracks and zone fills that carry current, whole pieces, also below the ends |
+| `vias` | vias that carry current |
+| `layers` | copper layers with current |
+| `pieces` | copper cells of its net |
+| `grid_mm`, `temperature_c` | the settings used |
+
+No `[[coil]]` in the config: warning `no [[coil]] in the config`, exit 0. `--compare`: all values `changed`,
+because no direction is better.
+
+**The ends** are ideal conductors, as in `dc`: the coil begins at the edge of the pad or area. Its value is that of the copper
+between them. The way outside of the board (wires, return) is not in it.
+
+**Warnings:**
+
+- `coil '<name>': copper of net '<net>' overlaps on <layer>; real inductance is lower`: a zone of another net lies over or
+  under the coil. Alternating current in the coil drives eddy currents there. The value does not contain them.
+- `coil '<name>': <n> % of the tracks run at an angle with fewer than 10 grid cells in their width; the resistance is too high; lower grid_mm`
+- Those of `dc`, for example `<n> zones are not filled; their outline is used (fill zones in KiCad)`.
+
+### Netlist file (`--netlist`)
+
+One `.subckt <name> p n` per coil with a resistor and an inductor; `p` is the end `from`. Use it with
+`.include` and `X1 a b <name>`, also in another SPICE program.
+
+### Model
+
+1. **Current:** the solver of [`dc`](#tool-dc-dc-current-in-the-copper-lohuwika036) spreads 1 A over the copper of the net
+   on a grid of `grid_mm`. So a zone and a track with the same copper have the same value.
+2. **Energy:** every cell face with current is a flat bar as thick as the layer. The sum of `I_i I_k M_ik` over all pairs is
+   twice the magnetic energy, so `L = 2 W / I²`. `M_ik` is the exact mean distance integral of two such bars
+   (Hoer and Love), or its series from 10 cells on. The directions count: a way back lowers the value. Via barrels are thin
+   vertical lines (Grover).
+3. Inside of pads and via lands between the ends the current takes the shortest spread way.
+
+**Accuracy**, 35 µm copper, against references that do not use this code:
+
+| Copper | Reference | Difference |
+|---|---|---|
+| straight, 99 x 1 mm, track or zone | formula of Ruehli and Grover, 113.97 nH | below 0.1 % |
+| the same, resistance | `l / (sigma w t)` | below 0.1 % |
+| square spiral, 14 turns, 9.5 to 30 mm | modified Wheeler, 4.69 µH | 1 % |
+| arc of 300 degrees, radius 15 mm, width 1 mm | Neumann sum over 8 filaments | below 2 % |
+| two bars back and forth, side by side or over a via | formulas of Grover | below 5 % (the ends are not in the formula) |
+
+**Grid:**
+
+- The width of a track is a whole number of cells, as in `dc`. Choose `grid_mm` so that width and gap are multiples of it, with
+  at least 4 cells. Otherwise the resistance is off by up to one cell of the width (0.3 mm on 0.08 mm: -7 %) and
+  the inductance by about 1.5 %.
+- **Tracks at an angle and arcs** have steps on the grid: the resistance is too high. Tracks of 0.3 mm:
+
+  | Cells in the width | Resistance | Inductance |
+  |---|---|---|
+  | 4 | up to +41 % | up to +5 % |
+  | 6 | up to +13 % | up to +1.5 % |
+  | 10 | up to +8 % | up to +1 % |
+
+  Below 10 cells the tool warns when more than 5 % of the track length is affected.
+- When the grid closes a gap between two turns, the call stops with E1486. The tool `dc` does not check this.
+
+**Limits:**
+
+- Direct current. No skin effect and no proximity effect: the resistance rises and the inductance falls a
+  little with the frequency. At 35 µm the skin depth is as large as the copper is thick at about 3.5 MHz; at the edges
+  of wide tracks the effect begins earlier.
+- No capacitance between the windings, so no self-resonance.
+- No eddy currents in other copper, no ferrite cores, no coupling between coils.
+- Layers are evenly spaced over the board thickness, as in `dc`; 1.6 mm without a thickness.
+- One net per coil. Net ties and coils of pad copper alone are not supported.
+- At most 150 000 copper cells (E1484) and 4 million grid cells around the coil (E0901). One coil with
+  45 000 cells takes 2.6 s, one with 148 000 cells 18 s and 114 MB (median of 5 runs, one core of a busy machine). A simulation
+  computes each coil in use once per call.
