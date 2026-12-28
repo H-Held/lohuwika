@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `.hb <f0> <harmonics>`: periodic steady state by harmonic balance, amplitude and phase of every harmonic without a
+  simulation of the start-up; `--hb-time <file>` writes one period. The run compares the result with twice as many
+  harmonics and with a transient that starts in it, and warns or refuses. New errors E1150 to E1157. New in the
+  crates: module `sim::circuit::hb` with `Circuit::harmonic_balance`, `Simulation::hb`
+  ([docs/api/hb.md](docs/api/hb.md), LoHuWiKa#083). (Y)
 - `lohuwika run --steady <signal> --period-cache` replays the cycles of a settled circuit and simulates only a share of
   them as a check; `--cache-q`, `--cache-guard`. Approximate within the tolerances of `--steady`; the first line of the
   CSV is then a comment. `--progress=json`: `patterns.cache` with the counters and the new field `skipped_periods`. New

@@ -26,7 +26,7 @@ use crate::error::{invalid, Error, Result};
 use crate::sim::complex_lu::ComplexLu;
 
 /// A pivot below this part of the terms it is the sum of is only their rounding.
-const CANCELLED: f64 = 1e-15;
+pub(super) const CANCELLED: f64 = 1e-15;
 
 /// Time in s for expressions. Not 0: `time > 0 ? <law> : <start value>` must give the law, not
 /// the source that holds the start value for the operating point (LoHuWiKa#301).
@@ -191,7 +191,7 @@ impl Parts {
 }
 
 /// Derivatives of the drain current by the voltages of drain, gate and source.
-fn mosfet_slopes(d: &Device, v: [f64; 3]) -> [f64; 3] {
+pub(super) fn mosfet_slopes(d: &Device, v: [f64; 3]) -> [f64; 3] {
     // Of the N-channel law; the P-channel law is its mirror, with the same slopes.
     let (v, threshold) = if d.kind() == Kind::Nmos {
         (v, d.p)
@@ -224,7 +224,7 @@ fn mosfet_slopes(d: &Device, v: [f64; 3]) -> [f64; 3] {
 
 /// Derivatives of the current into the collector, and into the base, by the voltages of
 /// collector, base and emitter.
-fn bjt_slopes(d: &Device, v: [f64; 3]) -> [[f64; 3]; 2] {
+pub(super) fn bjt_slopes(d: &Device, v: [f64; 3]) -> [[f64; 3]; 2] {
     // Both mirror signs of the PNP cancel in the derivative.
     let sign = if d.kind() == Kind::Npn { 1.0 } else { -1.0 };
     let (vbe, vbc) = (sign * (v[1] - v[2]), sign * (v[1] - v[0]));
@@ -244,7 +244,7 @@ fn bjt_slopes(d: &Device, v: [f64; 3]) -> [[f64; 3]; 2] {
 }
 
 /// Derivatives of the behavioural source `d` by its controls at `values`; 0 for constants.
-fn source_slopes(d: &Device, values: &mut [f64]) -> Vec<f64> {
+pub(super) fn source_slopes(d: &Device, values: &mut [f64]) -> Vec<f64> {
     let mut slopes = vec![0.0; values.len()];
     if let Some(gradient) = &d.fg {
         gradient(values, &mut slopes);

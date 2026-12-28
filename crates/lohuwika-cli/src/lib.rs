@@ -29,6 +29,7 @@ mod dc_cmd;
 mod emi_cmd;
 mod fft_cmd;
 mod fit_cmd;
+mod hb_cmd;
 mod heap;
 mod html_report;
 mod import_cmd;
@@ -280,6 +281,8 @@ Options of run:
                         (docs/api/ac-analysis.md)
   --noise-detail        with .noise: one more column per element with its part of the
                         output noise (docs/api/noise-analysis.md)
+  --hb-time <file>      with .hb: also write one period of every signal as CSV
+                        (docs/api/hb.md)
   --op-out <file>       also write the DC operating point as CSV (name,value,unit)
   --fft-out <file>      spectrum of each .fft line as CSV (freq_hz,magnitude_db,phase_deg);
                         second line: <file>-2 and so on (docs/api/fft.md)
@@ -313,6 +316,8 @@ Options of run:
   range on standard error (docs/api/noise-analysis.md).
   Poles and zeros: .pz <in+> <in-> <out+> <out-> vol|cur pol|zer|pz prints the poles and
   zeros of the transfer function from the input to the output (docs/api/pole-zero.md).
+  Harmonic balance: .hb <f0> <harmonics> prints amplitude and phase of every harmonic of
+  the periodic steady state, without the time to get there (docs/api/hb.md).
 
 Options of robust (docs/api/robust.md):
   --faults <list>       comma list of open, short, drift (default: open,short)
@@ -666,6 +671,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut save: Vec<String> = Vec::new();
     let mut ac_format: Option<ac_cmd::Format> = None;
     let mut noise_detail = false;
+    let mut hb_time = String::new();
     let mut use_cache: Option<bool> = None;
     let mut reuse: Option<String> = None;
     let mut cosim = Cosim::default();
@@ -733,6 +739,12 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             match args.get(k) {
                 Some(file) => op_out = file.clone(),
                 None => return usage_error(err, "option --op-out needs a file name"),
+            }
+        } else if a == "--hb-time" {
+            k += 1;
+            match args.get(k) {
+                Some(file) => hb_time = file.clone(),
+                None => return usage_error(err, "option --hb-time needs a file name"),
             }
         } else if a == "--fft-out" {
             k += 1;
@@ -1024,6 +1036,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
             (window.is_some(), "--window"),
             (!op_out.is_empty(), "--op-out"),
             (!fft_out.is_empty(), "--fft-out"),
+            (!hb_time.is_empty(), "--hb-time"),
             (!cosim.config.is_empty(), "--cosim"),
             (!cosim.events.is_empty(), "--events"),
             (!cosim.power.is_empty(), "--power"),
@@ -1067,6 +1080,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
         (digits_given, "--digits"),
         (!op_out.is_empty(), "--op-out"),
         (!fft_out.is_empty(), "--fft-out"),
+        (!hb_time.is_empty(), "--hb-time"),
         (!reports.is_empty(), "--report"),
         (written.thin.is_some(), "--thin"),
         (steady.given(), "--steady"),
@@ -1091,6 +1105,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
     let mut files = outputs::Files::default()
         .output("--live", live_file)
         .output("--op-out", &op_out)
+        .output("--hb-time", &hb_time)
         .output("--events", &cosim.events)
         .spectra(&fft_out, &netlist);
     for (_, path) in &reports {
@@ -1248,6 +1263,7 @@ fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32
                 save,
                 ac_format,
                 noise_detail,
+                hb_time,
                 cache: use_cache,
                 reuse,
                 threads: threads_given,
@@ -1402,6 +1418,8 @@ struct Written {
     ac_format: Option<ac_cmd::Format>,
     /// `--noise-detail`.
     noise_detail: bool,
+    /// `--hb-time` (LoHuWiKa#083); empty: not given.
+    hb_time: String,
     /// `--cache` (`Some(true)`), `--no-cache` (`Some(false)`) (LoHuWiKa#166).
     cache: Option<bool>,
     /// `--reuse <file.bin>` (LoHuWiKa#166).
@@ -1647,7 +1665,13 @@ fn simulate(
         noise_cmd::conflict(&written.output, written.choice, &written.save)
             .map(|option| format!("{option} cannot be used with .pz"))
     });
-    if let Some(text) = ac_text.or(noise_text).or(pz_text) {
+    let hb_text = match &simulation.hb {
+        None if !written.hb_time.is_empty() => Some("--hb-time needs a .hb analysis".to_owned()),
+        None => None,
+        Some(_) => ac_cmd::conflict(&written.output, written.choice)
+            .map(|option| format!("{option} cannot be used with .hb")),
+    };
+    if let Some(text) = ac_text.or(noise_text).or(pz_text).or(hb_text) {
         return RunOutcome {
             code: usage_error(err, &text),
             ..RunOutcome::error(report::INPUT, text)
@@ -1734,7 +1758,8 @@ fn simulate(
         let ac = simulation.ac.take();
         let noise = simulation.noise.take();
         let pz = simulation.pz.take();
-        let small = ac.is_some() || noise.is_some() || pz.is_some();
+        let hb = simulation.hb.take();
+        let small = ac.is_some() || noise.is_some() || pz.is_some() || hb.is_some();
         let unchecked = simulation.circuit.is_rated()
                 // The data of curves is checked in a sweep too (LoHuWiKa#260).
                 || (sweep.is_some() && !simulation.limits.iter().all(PartLimit::is_curve_range))
@@ -1778,6 +1803,16 @@ fn simulate(
                 output,
             };
             return pz_cmd::run(&what, &simulation, &pz, out, err);
+        }
+        if let Some(hb) = hb {
+            let what = hb_cmd::Analysis {
+                netlist,
+                save: &written.save,
+                choice: written.choice,
+                output,
+                time: &written.hb_time,
+            };
+            return hb_cmd::run(&what, &simulation, &hb, out, err);
         }
         if let Some(sweep) = sweep {
             let what = dc_cmd::Sweep {

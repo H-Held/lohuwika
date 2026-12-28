@@ -116,6 +116,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --threads` | `cli/threads::every_thread_count_gives_the_same_output` | `cli/threads::threads_option_needs_a_positive_integer_or_auto` |
 | `run --timing` | `cli/timing::timing_is_one_json_line_and_leaves_the_csv_unchanged` | `cli/timing::timing_takes_no_value_and_a_failed_run_keeps_its_error` |
 | `run --noise-detail` | `cli/noise_analysis::c4_bipolar_stage_with_the_parts` | `cli/noise_analysis::options_and_files` |
+| `run --hb-time` | `cli/harmonic_balance::c3_waveform_of_one_period` | `cli/harmonic_balance::hb_time_needs_the_analysis_and_a_file` |
 | `run --ac-format` | `cli/ac_analysis::c5_real_and_imaginary_part` | `cli/ac_analysis::c11_unknown_format` |
 | `run --op-out` | `cli/op::c3_c8_op_out_writes_the_file_and_keeps_the_transient` | `cli/op::unwritable_op_out_is_an_error` |
 | `run --report` | `cli/report::c1_passing_run_json_validates` | `cli/report::c7_unknown_format_is_e1010` |
@@ -232,6 +233,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.noise` | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::malformed_lines` |
 | `.temp` | `cli/noise_analysis::temperature_of_the_thermal_noise` | `cli/noise_analysis::temperature_of_the_thermal_noise` |
 | `.pz` | `cli/pole_zero::c1_low_pass` | `cli/pole_zero::malformed_lines` |
+| `.hb` | `cli/harmonic_balance::c1_low_pass` `core/sim/circuit/hb/tests::every_kind_of_part_equals_a_long_transient` | `cli/harmonic_balance::malformed_lines` `cli/harmonic_balance::c5_two_harmonics_are_too_few_for_the_clipper` |
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
 | `.ic` | `cli/ic::rc_charges_from_zero_and_discharges_from_its_initial_voltage` | `spice/spice_import::ic_on_unknown_node_is_rejected` |
 | `.options` | `spice/spice_import::options_set_tolerances_and_method` | `spice/spice_import::unknown_option_is_rejected` |
@@ -599,6 +601,14 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | E1131 | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | E1132 | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | E1133 | `cli/fit::c4_c5_model_beside_the_circuit_in_a_transient` | `cli/fit::output_equal_to_the_input_is_refused` |
+| E1150 | `cli/harmonic_balance::c2_clipper_equals_a_long_transient` | `cli/harmonic_balance::c6_hard_switching` |
+| E1151 | `cli/harmonic_balance::c7_number_of_harmonics` | `cli/harmonic_balance::c7_number_of_harmonics` |
+| E1152 | `cli/harmonic_balance::c1_low_pass` | `cli/harmonic_balance::c8_sources_that_are_no_harmonic` |
+| E1153 | `cli/harmonic_balance::sources_without_a_period` | `cli/harmonic_balance::sources_without_a_period` |
+| E1154 | `cli/harmonic_balance::a_part_with_a_memory_is_refused` | `cli/harmonic_balance::a_part_with_a_memory_is_refused` |
+| E1155 | `cli/harmonic_balance::direct_voltages_that_are_free` | `cli/harmonic_balance::a_resonance_without_losses` |
+| E1156 | `cli/harmonic_balance::c7_number_of_harmonics` | `cli/harmonic_balance::too_many_harmonics_for_the_memory` |
+| E1157 | `cli/harmonic_balance::a_solution_the_circuit_leaves_is_no_result` | `cli/harmonic_balance::a_solution_the_circuit_leaves_is_no_result` |
 | E1160 | `cli/ac_analysis::sweeps_and_source_values` | `cli/ac_analysis::c7_no_source_with_a_magnitude` |
 | E1161 | `cli/ac_analysis::c3_common_source` | `cli/ac_cmd::c8_a_device_without_a_model_is_named` `cli/ac_analysis::a_vertical_slope_is_refused` |
 | E1162 | `cli/ac_analysis::c4_series_resonance` | `cli/ac_cmd::c9_a_singular_frequency_ends_the_table` |

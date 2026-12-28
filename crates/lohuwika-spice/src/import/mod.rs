@@ -32,6 +32,7 @@ pub(crate) mod behaviour;
 mod diagnostic;
 mod directives;
 mod elements;
+mod harmonic;
 mod interference;
 mod laplace;
 mod measure;
@@ -56,6 +57,7 @@ pub use diagnostic::{Diagnostic, ImportError};
 pub(crate) use directives::step_control;
 use directives::Tran;
 pub(crate) use elements::THERMAL_VOLTAGE;
+pub use harmonic::HarmonicBalance;
 pub(crate) use interference::{MAINS_RMS, TELEGRAPH_HIGH, TELEGRAPH_LOW, WIFI_AMP};
 pub(crate) use nets::{is_ground, NetGraph};
 pub use noise::NoiseSweep;
@@ -116,7 +118,9 @@ pub struct Simulation {
     pub noise: Option<NoiseSweep>,
     /// The `.pz` line (LoHuWiKa#067): for [`Circuit::small_signal`] instead of a run.
     pub pz: Option<PoleZero>,
-    /// The netlist has `.tran`. Without it (only with `.op`, `.dc`, `.ac`, `.noise` or `.pz`) `settings` holds the defaults
+    /// The `.hb` line (LoHuWiKa#083): for [`Circuit::harmonic_balance`] instead of a run.
+    pub hb: Option<HarmonicBalance>,
+    /// The netlist has `.tran`. Without it (only with `.op`, `.dc`, `.ac`, `.noise`, `.pz` or `.hb`) `settings` holds the defaults
     /// plus `.options`, and only [`Circuit::operating_point`] applies.
     pub transient: bool,
     /// Result columns of a netlist with library parts (LoHuWiKa#010).
@@ -240,6 +244,7 @@ pub(crate) fn build(
             ac: None,
             noise: None,
             pz: None,
+            hb: None,
             transient: false,
             parts: None,
             power: Vec::new(),
