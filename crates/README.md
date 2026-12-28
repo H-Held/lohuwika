@@ -9,6 +9,7 @@ tool `lohuwika` and the part library validator `lohuwika-libcheck`.
 | [lohuwika-spice](lohuwika-spice/) | SPICE lexer, netlist reader and flattener, expressions, import onto `lohuwika-core`, measurements (`.meas`, `.check`) |
 | [lohuwika-cli](lohuwika-cli/) | Binary `lohuwika` |
 | [lohuwika-layout](lohuwika-layout/) | Layout analysis of saved KiCad 10 boards: `info`, DC current in the copper `dc`, current flow viewer `field` (see [docs/api/layout.md](../docs/api/layout.md)); board eigenfrequencies `lohuwika mech modal` (see [docs/api/mech.md](../docs/api/mech.md)) |
+| [lohuwika-sexpr](lohuwika-sexpr/) | S-expression reader for KiCad files, used by `lohuwika-layout` and the KiCad import of `lohuwika-spice` |
 | [lohuwika-trace](lohuwika-trace/) | Trace log of tool calls (see [docs/api/trace.md](../docs/api/trace.md)) |
 | [lohuwika-libformat](lohuwika-libformat/) | Part library data model, TOML loading, validation |
 | [lohuwika-libcheck](lohuwika-libcheck/) | Binary `lohuwika-libcheck` (see [library/README.md](../library/README.md)) |
@@ -19,7 +20,8 @@ What the engine contains:
   PULSE, SIN, PWL), diode (with breakdown, junction and diffusion charge), NPN/PNP
   (Ebers-Moll transport model with junction and diffusion charges), level-1 NMOS/PMOS,
   voltage-controlled switch, behavioural voltage and current sources with exact gradients
-  (dual numbers), a behavioural gate driver and a fitted LED-strand model.
+  (dual numbers), nonlinear charges `q(v)` integrated as charge (LoHuWiKa#216), a behavioural
+  gate driver and a fitted LED-strand model.
 - Integration: backward Euler, trapezoid, variable-step BDF2; fixed or adaptive steps with
   step doubling or a predictor error estimate; breakpoints at source edges.
 - Linear solvers: dense LU with partial pivoting and a fixed-structure sparse LU
@@ -137,7 +139,8 @@ time,v(in),v(out),i(v1)
 - Elements: `R`, `C`, `L`, `V`, `I` (DC, `PULSE`, `SIN`, `PWL`), `D`, `Q` (three nodes),
   `M` (level 1, bulk tied to source), `S`, `B` (`V=` or `I=`), `E` and `G` (gain or
   `value=`/`cur=` expression), subcircuits (`X`, `.subckt`, `params:`).
-- Model parameters: diode `is n bv ibv nbv cjo m vj fc tt rs`; BJT
+- Model parameters: diode `is n bv ibv nbv cjo m vj fc tt rs` (`nbv` defaults to `n` as
+  in ngspice; `nbv` <= 0 is `E0545 diode <model>: nbv must be > 0`); BJT
   `is bf br nf cje vje mje cjc vjc mjc fc tf tr rb re rc`. A series resistance
   (`rs`, `rb`, `re`, `rc`, ohm, default 0, not negative) above 0 adds an internal node
   with the ngspice name (`d1#internal`, `q1#collector`, `q1#base`, `q1#emitter`); it
@@ -147,7 +150,8 @@ time,v(in),v(out),i(v1)
   `.probe i(<instance>.<pin>)`, `.op`, `.dc` ([docs/api/dc-sweep.md](../docs/api/dc-sweep.md)),
   `.ac` ([docs/api/ac-analysis.md](../docs/api/ac-analysis.md)), `.loop`
   ([docs/api/loop-gain.md](../docs/api/loop-gain.md)), `.noise` with `.temp`
-  ([docs/api/noise-analysis.md](../docs/api/noise-analysis.md)), `.end`; measurements `.meas tran` and limits `.check`
+  ([docs/api/noise-analysis.md](../docs/api/noise-analysis.md)), `.pz`
+  ([docs/api/pole-zero.md](../docs/api/pole-zero.md)), `.end`; measurements `.meas tran` and limits `.check`
   ([docs/api/measurements.md](../docs/api/measurements.md)).
 - Without `uic` a DC operating point is computed first; with `uic` the transient starts
   from 0 V or from the `.ic` values.

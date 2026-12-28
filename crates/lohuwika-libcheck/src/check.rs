@@ -114,19 +114,6 @@ fn walk_toml(base: &str, rel: &str, out_files: &mut Vec<(String, String)>) {
     }
 }
 
-/// Relative path of `path` below `base` (forward slashes).
-fn relative_display(path: &str, base: &str) -> String {
-    let p = lexically_normal(&path.replace('\\', "/"));
-    let b = lexically_normal(&base.replace('\\', "/"));
-    if b == "." {
-        return p;
-    }
-    match p.strip_prefix(&format!("{b}/")) {
-        Some(rest) => rest.to_string(),
-        None => p,
-    }
-}
-
 /// The `check` command.
 pub fn cmd_check(args: &[String]) -> i32 {
     let o = match parse_options(args, false) {
@@ -178,10 +165,8 @@ pub fn cmd_check(args: &[String]) -> i32 {
                 if library_dirs.iter().any(|dir| cf.starts_with(dir.as_str())) {
                     continue;
                 }
-                loose.push((
-                    f.clone(),
-                    path_join_display(&disp, &relative_display(rel, "")),
-                ));
+                let rel = lexically_normal(&rel.replace('\\', "/"));
+                loose.push((f.clone(), path_join_display(&disp, &rel)));
             }
             roots.extend(local_roots);
             check_loose(&loose, &mut diags, &mut loose_count, &mut store);

@@ -22,6 +22,7 @@
 
 mod aor;
 pub mod complex;
+pub mod expm;
 mod fdlibm;
 pub mod fft;
 pub mod levenberg;

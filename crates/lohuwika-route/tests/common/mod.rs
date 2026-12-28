@@ -85,6 +85,21 @@ pub fn own_drc(board: &Path, config: Option<&Path>) -> Result<(), String> {
     }
 }
 
+/// Own clearance check only. Nets joined by zones on routing layers (filled by KiCad) look
+/// unconnected to the own check, so boards with such zones use this one (LoHuWiKa#240).
+pub fn own_clearance(board: &Path) -> Result<(), String> {
+    let (v, _) = lohuwika_route::check::check_board(board, None).map_err(|e| e.to_string())?;
+    if v.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} violations ({:?})",
+            v.len(),
+            v.iter().take(3).map(|x| &x.what).collect::<Vec<_>>()
+        ))
+    }
+}
+
 /// `kicad-cli pcb drc` (KiCad 10) on a board: `Ok` with 0 errors and 0 unconnected items.
 /// `KICAD_CLI` overrides the program.
 pub fn kicad_drc(board: &Path, refill: bool) -> Result<(), String> {

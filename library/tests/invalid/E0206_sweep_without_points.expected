@@ -1,0 +1,4 @@
+code: E0206
+message: part generic_test_resistor test ohms_law: sweep from 1 to 0 with step 0.1 has no points or more than 100000
+file: tests/invalid/E0206_sweep_without_points.toml
+line: 41

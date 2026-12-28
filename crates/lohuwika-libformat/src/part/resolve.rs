@@ -179,6 +179,15 @@ impl PartChecker<'_> {
                             len,
                         );
                     }
+                    if fname == "ddt" && p.kind != ExprKind::Branch {
+                        self.ctx.report(
+                            "E0082",
+                            at(u.pos),
+                            format!("`ddt()` in {} is not allowed", p.what),
+                            "ddt() is only allowed in `expr` of a B element or an output",
+                            len,
+                        );
+                    }
                     if fname == "in_state" && !s.has_sm {
                         self.ctx.report(
                             "E0082",

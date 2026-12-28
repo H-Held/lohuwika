@@ -122,10 +122,12 @@ When two libraries define the same part id:
 1. If the later library has an `[[overrides]]` entry for that `id` whose
    `library` names the earlier library, the later part replaces the earlier
    one. This is how a company library replaces a generic part.
-2. Otherwise, if both part files have identical content (after normalising
-   line endings), the part is kept once and a warning is given [W0124].
+2. Otherwise, if both part files and all their data files have identical
+   content (after normalising line endings), the part is kept once and a
+   warning is given [W0124].
 3. Otherwise the merge fails with a conflict [E0123]. The message names both
-   files and both part versions. Fix it by adding an override, by renaming
+   files and both part versions, and the data files that differ when the part
+   files are identical. Fix it by adding an override, by renaming
    one part, or by removing one of them.
 
 An `[[overrides]]` entry whose `id` is not defined by the named library is an
@@ -135,11 +137,11 @@ error [E0125]: it would hide a typo.
 `library.toml` (name `merged`, version `0.0.0`, its `parts` list naming every
 kept part file) and a copy of every kept part file and the data files it
 uses, below a directory per source library (`out/<library-name>/...`). Part
-files are copied byte for byte. A part file keeps its path inside its library.
+files and data files are copied byte for byte. A part file keeps its path inside its library.
 A part file from outside of the library directory, or one whose name differs
 from another only in case, goes to `out/<library-name>/external/<part id>/`.
 Nothing is written outside of `out/`, and a file there is replaced only with
-`--force`. The option `--on-conflict=error|first|last`
+`--force`, but never a file of a source library. The option `--on-conflict=error|first|last`
 changes rule 3 for one run (`error` is the default).
 
 The merged library has no `[[overrides]]`; the record of what was replaced is
@@ -418,6 +420,7 @@ message = "input too low"        # optional, text for the user
   series with the pin.
 - `min` and `max` are quantities or expressions of parameters. At least one is needed
   [E1471], and `min` must not be above `max` [E1472]. A value at the limit is allowed.
+- A `value`, `min` or `max` that is not a number (`sqrt(-1)`) is a violation while `when` is true.
 - A bound that names a parameter of a disabled feature does not apply.
 - `min_time`: a violation counts only when it lasts longer without a break. At an operating
   point (`.op`) it counts at once, because that state lasts.
@@ -600,7 +603,7 @@ Nodes inside a model are: the part's pin names, the names in
 | `R` resistor | `p n` | **`r`** (Ohm), `tc1` (1/K), `tc2` (1/K^2) |
 | `C` capacitor | `p n` | **`c`** (F), `ic` (V) |
 | `L` inductor | `p n` | **`l`** (H), `ic` (A) |
-| `D` diode | `a k` | `is` (A), `n`, `rs` (Ohm), `bv` (V), `ibv` (A), `cjo` (F), `vj` (V), `m`, `tt` (s), `eg` (V), `xti` |
+| `D` diode | `a k` | `is` (A), `n`, `rs` (Ohm), `bv` (V), `ibv` (A), `nbv`, `cjo` (F), `vj` (V), `m`, `tt` (s), `eg` (V), `xti` |
 | `Q` bipolar transistor | `c b e` | `is` (A), `bf`, `br`, `nf`, `nr`, `vaf` (V), `var` (V), `ikf` (A), `ikr` (A), `ise` (A), `ne`, `rb` (Ohm), `re` (Ohm), `rc` (Ohm), `cje` (F), `vje` (V), `mje`, `cjc` (F), `vjc` (V), `mjc`, `tf` (s), `tr` (s) |
 | `M` MOSFET (level 1) | `d g s` or `d g s b` | `vto` (V), `kp` (A/V^2), `lambda` (1/V), `gamma` (sqrt(V)), `phi` (V), `rd` (Ohm), `rs` (Ohm), `cgso` (F), `cgdo` (F), `cbd` (F), `cbs` (F), `w` (m), `l` (m), `is` (A) |
 | `SW` voltage-controlled switch | `p n cp cn` | `ron` (Ohm), `roff` (Ohm), `vt` (V), `vh` (V) |
@@ -609,6 +612,7 @@ Nodes inside a model are: the part's pin names, the names in
 | `E` voltage-controlled voltage source | `p n cp cn` | **`gain`** |
 | `G` voltage-controlled current source | `p n cp cn` | **`gm`** (S) |
 | `B` behavioral source (only in `elements`) | `p n` | none; uses `source` and `expr` |
+| `charge` charge element (only in `elements`) | `p n` | none; uses `q` |
 
 `Q` and `M` require `polarity`: `npn`/`pnp` for `Q`, `nmos`/`pmos` for `M`
 [E0005, E0007]. Parameter names are lower case as listed; an unknown name is
@@ -616,6 +620,8 @@ Nodes inside a model are: the part's pin names, the names in
 nodes is [E0042]. Parameter values may be expressions; units of quantity
 strings are checked against the table [E0031]. Parameters not given take the
 usual SPICE defaults.
+For `D`, the breakdown emission coefficient `nbv` defaults to `n`, as in ngspice;
+`nbv` <= 0 stops the run with `E0545 diode <item>: nbv must be > 0`.
 
 ```toml
 [model]
@@ -640,6 +646,7 @@ Used by `subcircuit`, `behavioral` and `load`:
 | `polarity` | string | for `Q` and `M` |
 | `source` | string | for `B`: `voltage` or `current` |
 | `expr` | string | for `B`: expression |
+| `q` | string | for `charge`: the charge in C, an expression of `V()` and parameters [E0501] |
 | `feature` | string | element only present when the feature is enabled |
 | `when_disabled` | string | `open` (default) or `short` |
 
@@ -647,6 +654,23 @@ A part must not contain itself, directly or through other parts [E0074]. An
 instance of another part must connect all of its pins [E0042]; pins not
 listed in a table-form `nodes` are an error, so that nothing is left open by
 accident.
+
+A `charge` element (LoHuWiKa#216) carries the current `dq/dt` from `p` through the element to
+`n`. The engine integrates the charge itself, not `C(v) dv/dt`: over any run the current moves
+exactly `q(end) - q(start)`, also when `q` is nonlinear. Use it for voltage-dependent
+capacitances, such as the gate-drain charge of a power MOSFET. `q` may read `V()` of any node of
+the part, `I()` and `time`; a constant `q` carries no current. In the operating point the element
+is open. Without `q` the element is [E0501]. `params`, `source` and `expr` are not allowed with
+it [E0004]. Note that `^` is `abs(x)^y` as in ngspice; write `v * v * v` or `pwr(v, 3)` for an odd
+power.
+
+```toml
+[[model.elements]]
+name = "Qgd"
+type = "charge"
+nodes = ["d", "g"]
+q = "cgd0 * v0 * atan(V(d, g) / v0)"
+```
 
 ### 9.4 Signals (`[[model.signals]]`)
 
@@ -961,14 +985,16 @@ duty,current,speed
   When a curve uses another column as `x`, that column must be strictly
   increasing too.
 - At least two data rows.
-- Any other format problem is [E0091], with line and column.
+- Any other format problem is [E0091], with line and column. A byte that is not
+  UTF-8 is one too, also in a comment.
 
 ### 13.4 Inductor data (`[inductor]`)
 
 Optional top-level table of inductor parts (LoHuWiKa#109). It describes how the
 construction differs: saturation, coupling, bead impedance, spiral geometry
-and the stray field. The `[model]` stays the electrical model; the engine
-reads these values when it builds the part. Tables are arrays of `[x, y]`
+and the stray field. The `[model]` stays the electrical model. The engine
+applies `coupling`, `l_vs_current` and the bead tables to its elements, see below; the
+other keys have no effect in a simulation. Tables are arrays of `[x, y]`
 pairs; each value is a number in the SI unit or a quantity string. x must not
 be negative (`z_vs_frequency`: positive, the engine interpolates log-log [E0033])
 and strictly increasing [E0092], y positive [E0033].
@@ -977,7 +1003,7 @@ and strictly increasing [E0092], y positive [E0033].
 |---|---|---|
 | `construction` | string, required | `drum_unshielded`, `drum_shielded`, `toroid`, `gapped_ferrite`, `pot_core`, `coupled`, `thin_film_chip`, `multilayer_chip`, `ferrite_bead`, `pcb_spiral` [E0007] |
 | `rated_current` | quantity `A` | rated current, positive |
-| `l_vs_current` | pairs `[A, H]` | incremental inductance over DC current; must not rise with current [E1370]. Above the last point the engine uses the last value and notes it once |
+| `l_vs_current` | pairs `[A, H]` | incremental inductance over DC current; must not rise with current [E1370]. Above the last point the engine uses the last value and notes it once. |
 | `coupling` | number | `coupled` only, required there: k = M / sqrt(L1 L2), sign by dot convention (negative = inverse coupling); \|k\| < 1 [E1371] |
 | `z_vs_frequency` | pairs `[Hz, Ohm]` | `ferrite_bead` only, required there: impedance magnitude at 0 A; frequencies above 0 Hz [E0033] |
 | `z_vs_current` | pairs `[A, Ohm]` | `ferrite_bead` only: impedance at `z_reference_frequency` over DC current (DC-bias derating) |
@@ -1003,6 +1029,32 @@ nested parts do not count [E1371].
   `coupling = 0` means no coupling.
 - Instances are never coupled with each other.
 - A winding whose `feature` is off is not there. Then `coupling` has no effect and the engine warns.
+
+**From the tables to the circuit** (LoHuWiKa#316):
+
+| Table | `.tran`, `--shoot`, `lohuwika test`, `library-test` | `.ac`, `.loop`, `.noise` | `.pz` | `.op`, `.dc` |
+|---|---|---|---|---|
+| `l_vs_current` | L(I) at every time | L at the operating point | L at the operating point | not needed: an inductor is a short |
+| `l_vs_current`, `coupling` not 0 | no effect, warning | no effect, warning | no effect, warning | not needed |
+| `z_vs_frequency`, `z_vs_current` | no effect, warning: the plain elements count | \|Z\| of the tables at the operating point | no effect, warning: the plain elements count | not needed |
+
+- `l_vs_current` belongs to the element of type `L` in `[model]`; elements inside of nested parts do not
+  count. With `coupling = 0`, or with one winding switched off, it counts for each winding. A part with no or
+  with several `L` elements gets a warning. A single `L` that its `feature` switches off needs no table.
+- The table counts for the magnitude of the current. The flux is its integral, so a closed current cycle
+  takes no energy.
+- The value `l` of the element, with the parameters of the instance, is the inductance at 0 A. The
+  table gives the shape: `L(I) = l * table(I) / table(first point)`.
+- The bead tables need one `L` and one `R` parallel to it in `[model]`, else the engine warns. The
+  impedance of both gets the same factor, so that with the default parameters its magnitude is
+  `z_vs_frequency(f) * z_vs_current(I) / z_vs_current(first point)`. The phase stays that of `L` and `R`,
+  because the tables have none. Other elements, for example the DC resistance, come on top. Other
+  parameters of the instance change the impedance as they change that of `L` parallel to `R`. Below
+  the first and above the last frequency the factor of that point holds.
+- When a part has bead tables, `.ac`, `.loop` and `.noise` use them and not its `l_vs_current`. `.pz` uses
+  `l_vs_current`.
+- A current above the last point of `l_vs_current` or `z_vs_current` gives one notice per inductor or bead.
+- Each warning names the instance. `library-test` does not print warnings.
 
 ```toml
 [inductor]
@@ -1071,7 +1123,7 @@ structure; the engine will run them in CI (roadmap stage 2 and 5).
 name = "forward_voltage"            # required, ^[a-z][a-z0-9_]*$
 description = "Datasheet table 3"   # optional
 analysis = "op"                     # op, dc, tran
-params = { i_s = "1 nA" }           # instance parameter overrides [E0075, E0050]
+params = { i_s = "1 nA" }           # instance parameter overrides [E0075, E0050], inside of min/max [E0033]
 features = { thermal = false }      # instance feature switches [E0060]
 
 [[tests.stimulus]]
@@ -1095,7 +1147,8 @@ abs_tol = "0.1 V"
 
 - `analysis = "tran"` requires `stop` (value in s); `step` (maximum step) is
   optional. `analysis = "dc"` requires `sweep = { stimulus = "v1", from = 0,
-  to = 5, step = 0.1 }`, where `stimulus` names a stimulus [E0113].
+  to = 5, step = 0.1 }`, where `stimulus` names a stimulus [E0113]. A sweep goes upwards: `step` is positive
+  [E0033], `from` is not above `to`, and there are at most 100000 steps [E0206].
 - Stimulus waveforms and their keys:
   `dc`: `value`;
   `pulse`: `v1`, `v2`, `delay`, `rise`, `fall`, `width`, `period`;
@@ -1104,9 +1157,11 @@ abs_tol = "0.1 V"
 - Stimulus and test element nodes are pin names of the part, names of other
   test bench nodes (any `^[A-Za-z0-9_]+$` name used by `tests.elements`), or
   `0`. A pin not connected by any stimulus or test element is left open.
+- `expect` has at least one entry [E0005].
 - An expectation has a `probe` expression (with `V()` and `I()`), and either
   `value` with optional `at` (time for `tran`, sweep value for `dc`), or
-  `min`/`max` (range check over the whole analysis), or `file` and `column`
+  `min`/`max` (range check over the whole analysis, `min` not above `max`
+  [E0034]), or `file` and `column`
   (reference waveform CSV, x column = time or sweep value).
   Tolerance: `abs_tol` and/or `rel_tol` [E0111] (not needed for `min`/`max`).
   For a reference waveform both the value and the time axis are compared
@@ -1121,7 +1176,11 @@ abs_tol = "0.1 V"
   name. It is converted to s, V or A. A data file (13.3) has no such check: its first column is taken as
   a number in s, V or A.
 - `at` must lie inside the analysis range: `0 ≤ at ≤ stop` for `tran`,
-  between `from` and `to` for `dc` [E0112].
+  between `from` and the last point of the sweep for `dc` [E0112]. The last point is
+  below `to` when `step` does not fit: 0.9 for 0 to 1 in steps of 0.3.
+- Units [E0031]: `value`, `min`, `max` and `abs_tol` are in V for a probe that is a single `V(...)`,
+  in A for a single `I(...)`; other probes have no known unit, so every unit is accepted. `at` is in s
+  for `tran`, for `dc` in the unit of the swept source.
 
 ## 15. Expressions
 
@@ -1160,6 +1219,7 @@ it is a common mistake. Write `1meg` or `1e6`.
 |---|---|---|
 | `abs sqrt exp ln log log10 sin cos tan asin acos atan sinh cosh tanh floor ceil round sgn` | 1 | as usual; `log` is the natural logarithm, as in SPICE; `asin` and `acos` take an x above 1 as 1 and below -1 as -1 |
 | `u(x)` | 1 | unit step: 1 for x > 0, else 0 |
+| `ddt(x)` | 1 | time derivative of x; only in `expr` of a `B` element or of an output [E0082] |
 | `uramp(x)` | 1 | x for x > 0, else 0 |
 | `atan2(y, x)`, `pow(x, y)`, `pwr(x, y)` | 2 | `pwr` is `sgn(x) * abs(x)^y` |
 | `min(a, b, ...)`, `max(a, b, ...)` | 2 or more | |
@@ -1170,6 +1230,12 @@ it is a common mistake. Write `1meg` or `1e6`.
 | `rising(x)`, `falling(x)` | input name | state machines, `on` only: edge events |
 | `in_state(s)` | state name | state machines: 1 while in state `s` |
 | curve name | 1 | value of the curve at x |
+
+`ddt(x)` (LoHuWiKa#216) is integrated as a charge: the engine adds a helper net with the
+charge `x` against ground and 1 Ohm back, so the net is at `dx/dt` V and `x` moves as a charge
+does. `B` with `source = "current"` and `expr = "c * ddt(V(p, n))"` is a capacitor `c`. In the
+operating point `ddt(x)` is 0. In a netlist expression, outside of a part, `ddt()` stops the run
+with `E0500 ddt() is only allowed in part expressions`, exit 1.
 
 Unknown names are [E0081] (with suggestion); unknown functions or a wrong
 number of arguments are [E0082]; any other syntax error is [E0080] with the
@@ -1218,25 +1284,26 @@ the engine documentation will be the reference.
 
 ## 17. Using a part in a circuit
 
-Preview of the instance syntax used by netlists and sidecar files
-(`<project>.lohuwika.toml`). The final form is defined with the engine
-(stage 3 and 4).
-
-```toml
-[[instances]]
-name = "C12"
-part = "generic_capacitor"
-nodes = { p = "VCC", n = "GND" }
-params = { capacitance = "10 uF" }
-features = { esr = true }
-```
-
-The same instance as a card of a SPICE netlist (`lohuwika run --library <dir>`,
-[docs/api/library.md](../docs/api/library.md)); nodes in the order of `[[pins]]`,
-values as SPICE numbers:
+A part is an instance in a SPICE netlist (`lohuwika run --library <dir>`,
+[docs/api/library.md](../docs/api/library.md)): nodes in the order of `[[pins]]`, values as SPICE
+numbers, features as `+name` and `-name`.
 
 ```spice
-XC12 VCC GND generic_capacitor capacitance=10u +esr
+XC12 vcc 0 generic_capacitor capacitance=10u +esr
+```
+
+Or a device of the project file `<project>.lohuwika.toml`, format 1.0
+([docs/api/project.md](../docs/api/project.md), LoHuWiKa#335). It gives the same card. Nodes are nets of
+the netlist (`net:<name>`) or connector pins of the KiCad schematic (`J1.1`); values are in the units
+of section 5.
+
+```toml
+[[devices]]
+name = "C12"
+part = "generic_capacitor"
+nodes = { p = "net:vcc", n = "net:0" }
+params = { capacitance = "10 uF" }
+features = { esr = true }
 ```
 
 ## 18. Versioning of this format
@@ -1266,6 +1333,13 @@ XC12 VCC GND generic_capacitor capacitance=10u +esr
 - 0.2 (2026-12-23): section 13.4 says which elements `coupling` couples (LoHuWiKa#287). No new key. A
   `coupled` part without exactly two `L` elements is now [E1371]; before, its coupling was ignored.
 - 0.2 (2026-12-23): optional `[reference_layout]` (section 6.4, LoHuWiKa#101). Additive.
+- 0.2 (2026-12-23): two parts are identical only when their data files are too, else [E0123] (section 3). A data
+  file that is not UTF-8 is [E0091], also in a comment (sections 13.3, 19; LoHuWiKa#315). No new key.
+- 0.2 (2026-12-23): tests that could only fail or checked nothing are errors (section 14, LoHuWiKa#319): wrong units
+  in `[[tests.expect]]`, an empty `expect`, `min` above `max`, a sweep without points or with more than 100000, `at` behind the last point
+  of a sweep, `params` outside of the limits. No new key.
+- 0.2 (2026-12-26): element `type = "charge"` with `q` (section 9.3), function `ddt(x)` (section
+  15.3), code E0501 (LoHuWiKa#216). Additive. `ddt` is now a reserved name.
 
 ## 19. Measurement files
 
@@ -1278,8 +1352,8 @@ time[ms],speed[rpm],current[mA]
 12.5,600,220
 ```
 
-- UTF-8, comma as separator, point as decimal sign. Lines that start with `#` and empty lines are
-  skipped. The first other line is the header. Rows are counted from 1 after it.
+- UTF-8, else [E0091] in the check of a library; comma as separator, point as decimal sign. Lines that
+  start with `#` and empty lines are skipped. The first other line is the header. Rows are counted from 1 after it.
 - Every header cell is `name[unit]`. The first column is `time[s]`, `time[ms]` or `time[us]`; only in a
   test with `analysis = "dc"` (14) it is the swept value. Names are unique, upper and lower case are the
   same.

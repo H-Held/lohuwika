@@ -368,7 +368,7 @@
       "additionalProperties": false,
       "properties": {
         "name": { "$ref": "#/$defs/element_name" },
-        "type": { "enum": ["R", "C", "L", "D", "Q", "M", "SW", "V", "I", "E", "G", "B"] },
+        "type": { "enum": ["R", "C", "L", "D", "Q", "M", "SW", "V", "I", "E", "G", "B", "charge"] },
         "part": { "type": "string", "pattern": "^generic_[a-z0-9_]+$" },
         "nodes": {
           "oneOf": [
@@ -381,6 +381,7 @@
         "polarity": { "enum": ["npn", "pnp", "nmos", "pmos"] },
         "source": { "enum": ["voltage", "current"] },
         "expr": { "$ref": "#/$defs/expression" },
+        "q": { "$ref": "#/$defs/expression" },
         "feature": { "$ref": "#/$defs/lower_name" },
         "when_disabled": { "enum": ["open", "short"] },
         "description": { "type": "string" }
@@ -388,6 +389,7 @@
       "oneOf": [ { "required": ["type"] }, { "required": ["part"] } ],
       "allOf": [
         { "if": { "required": ["type"], "properties": { "type": { "const": "B" } } }, "then": { "required": ["source", "expr"] } },
+        { "if": { "required": ["type"], "properties": { "type": { "const": "charge" } } }, "then": { "required": ["q"] } },
         { "if": { "required": ["type"], "properties": { "type": { "enum": ["Q", "M"] } } }, "then": { "required": ["polarity"] } }
       ]
     },

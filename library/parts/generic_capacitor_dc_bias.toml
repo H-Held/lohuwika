@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_capacitor_dc_bias"
+name = "Capacitor with DC bias loss"
+version = "0.1.0"
+category = "passive/capacitor"
+description = """
+Capacitor whose capacitance falls with the voltage, as a class II ceramic
+capacitor under DC bias: C(v) = capacitance / (1 + (v / v_half)^2), half the
+capacitance at v_half. Modelled as the charge
+q(v) = capacitance * v_half * atan(v / v_half) (LoHuWiKa#216), so the charge it
+takes is exact also while the capacitance changes."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["passive", "capacitor", "nonlinear"]
+
+[part.source]
+kind = "estimate"
+title = "Smooth C(V) curve of the order of a class II ceramic capacitor; no data of a real part"
+
+[[pins]]
+name = "p"
+role = "analog"
+
+[[pins]]
+name = "n"
+role = "analog"
+
+[[parameters]]
+name = "capacitance"
+type = "real"
+unit = "F"
+default = "100 nF"
+min = "1 fF"
+description = "Capacitance at 0 V"
+
+[[parameters]]
+name = "v_half"
+type = "real"
+unit = "V"
+default = "5 V"
+min = "1 mV"
+description = "Voltage at which the capacitance is half of `capacitance`"
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "Q1"
+type = "charge"
+nodes = ["p", "n"]
+q = "capacitance * v_half * atan(V(p, n) / v_half)"
+
+[[tests]]
+name = "constant_current"
+description = "1 mA into 100 nF for 250 us: q = 250 nC, v = v_half tan(q / (C v_half)) = 2.7315 V (a linear 100 nF would be at 2.5 V)"
+analysis = "tran"
+stop = "250 us"
+step = "1 us"
+
+[[tests.stimulus]]
+name = "icharge"
+nodes = ["0", "p"]
+source = "current"
+waveform = "pulse"
+v1 = 0
+v2 = "1 mA"
+delay = 0
+rise = "1 ns"
+fall = "1 ns"
+width = "1 s"
+period = "2 s"
+
+[[tests.stimulus]]
+name = "vref"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(p, n)"
+at = "250 us"
+value = "2.7315 V"
+abs_tol = "5 mV"

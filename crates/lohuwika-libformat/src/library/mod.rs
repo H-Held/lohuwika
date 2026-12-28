@@ -7,10 +7,11 @@ mod glob;
 mod manifest;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use crate::diag::{Diagnostics, Loc};
 use crate::part::{check_part_set, PartInfo};
-use crate::util::suggestion_hint;
+use crate::util::{join_quoted, suggestion_hint};
 
 pub use glob::{glob_files, has_wildcards};
 
@@ -79,6 +80,34 @@ pub struct MergeRecord {
     pub dropped_library: String,
     /// "override: <reason>", "identical", "on-conflict=first" or "on-conflict=last".
     pub reason: String,
+}
+
+/// The data files that are not the same for two parts with the same text, line ends aside
+/// (LoHuWiKa#315). A file that only one of the parts has, or that cannot be read, is not the same.
+fn other_data(a: &PartInfo, b: &PartInfo) -> Vec<String> {
+    let read = |p: &PartInfo, file: &String| {
+        if !p.data_files.contains(file) {
+            return None;
+        }
+        let folder = Path::new(&p.path).parent().unwrap_or(Path::new(""));
+        std::fs::read(folder.join(file)).ok()
+    };
+    let same = |file: &String| match (read(a, file), read(b, file)) {
+        (Some(a), Some(b)) => a == b || lines(&a).eq(lines(&b)),
+        _ => false,
+    };
+    let files: BTreeSet<&String> = a.data_files.iter().chain(&b.data_files).collect();
+    files.into_iter().filter(|f| !same(f)).cloned().collect()
+}
+
+/// The bytes with `\r\n` and `\r` as `\n`.
+fn lines(bytes: &[u8]) -> impl Iterator<Item = u8> + '_ {
+    let mut last = 0;
+    bytes.iter().filter_map(move |&c| {
+        let end_of_crlf = c == b'\n' && last == b'\r';
+        last = c;
+        (!end_of_crlf).then_some(if c == b'\r' { b'\n' } else { c })
+    })
 }
 
 /// All libraries loaded in one run.
@@ -166,7 +195,13 @@ impl LibrarySet {
                     merged.insert(p.id.clone(), MergedPart { lib: li, part: pi });
                     continue;
                 }
-                if prev_part.content == p.content {
+                let same_text = prev_part.content == p.content;
+                let other_data = if same_text {
+                    other_data(prev_part, p)
+                } else {
+                    Vec::new()
+                };
+                if same_text && other_data.is_empty() {
                     let msg = format!(
                         "part `{}` is identical in libraries `{}` and `{}`; it is used once",
                         p.id, prev_lib.name, lib.name
@@ -188,10 +223,16 @@ impl LibrarySet {
                 }
                 match policy {
                     ConflictPolicy::Error => {
-                        let msg = format!(
+                        let mut msg = format!(
                             "part `{}` is defined by library `{}` (version {}, {}) and by library `{}` (version {})",
                             p.id, prev_lib.name, prev_part.version, prev_part.display, lib.name, p.version
                         );
+                        if !other_data.is_empty() {
+                            msg += &format!(
+                                "; their data files {} differ",
+                                join_quoted(&other_data, 0)
+                            );
+                        }
                         let hint = format!(
                             "add [[overrides]] id = \"{}\", library = \"{}\" to the manifest of `{}`, or rename one of the parts",
                             p.id, prev_lib.name, lib.name
