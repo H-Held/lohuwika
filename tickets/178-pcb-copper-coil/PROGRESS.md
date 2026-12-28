@@ -1,14 +1,14 @@
 # 178 - Progress
 
-Updated: 2026-12-23 14:08 UTC
+Updated: 2026-12-28 08:30 UTC
 
 ## State
 
-Done in the worktree, not committed: tool `layout coil`, `.board` and `coil=` in all commands, tests, docs, example.
+Committed on the ticket branch, `dev` of 2026-12-28 is merged: tool `layout coil`, `.board` and `coil=` in all commands, tests, docs, example.
 
 ## Next step
 
-Merge by the coordinator, with the two test changes below. Full test run.
+Full test run and merge by the coordinator.
 
 ## Decisions and assumptions
 
@@ -26,6 +26,8 @@ Merge by the coordinator, with the two test changes below. Full test run.
   change the inductance only.
 - 2026-12-23: One `.board` line per netlist, not in a `.subckt`.
 - 2026-12-23: Only coils in use are computed. Board and config are always read.
+- 2026-12-28: `layout hf` (LoHuWiKa#049) came in with the same formulas for partial inductances. The own copy is gone, `coil` uses
+  `peec::partial`. A test compares both tools: same values at 1 kHz.
 
 ## Ideas
 
@@ -51,10 +53,7 @@ Merge by the coordinator, with the two test changes below. Full test run.
 
 ## Test changes
 
-Two tests hold the list of tools as exact text and need the new tool `coil`. Not changed here:
-
-- `unknown_tool_is_an_error` (`lohuwika-layout`, `tests/info.rs`)
-- last part of `kelvin_through_the_cli` (`lohuwika-cli`, `tests/layout_cli.rs`)
+TC-178-1 and TC-178-2 in `docs/TEST_CHANGES.md`: the list of layout tools gets `coil`. Own commit.
 
 ## Open problems
 

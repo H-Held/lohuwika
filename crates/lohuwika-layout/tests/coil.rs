@@ -493,6 +493,83 @@ fn pads_as_ends_and_a_sharp_corner() {
     assert_eq!(e.message, "coil 'c': J1.1 is on net 'N', J3.1 on net 'M'");
 }
 
+/// The full equations of the tool `hf` (LoHuWiKa#049): at a low frequency its reactance is that of
+/// `L`, at a high one it is a little lower and the resistance higher. `hf` counts the first and
+/// the last bar from the centre of a cell inside of the end, `coil` from the edge of the end: a
+/// difference of half a cell at each end, which goes away with the grid.
+#[test]
+fn the_tool_hf_has_the_same_values_at_low_frequency() {
+    let dir = Dir::new("coil-hf");
+    let track = |x: f64, y: f64, u: f64, v: f64, layer: &str| {
+        format!(
+            "(segment (start {x} {y}) (end {u} {v}) (width 1) (layer \"{layer}\") (net \"N\"))\n"
+        )
+    };
+    // The land has one cell: `hf` takes a larger one as an ideal conductor without inductance.
+    let via = |h: f64| {
+        let at = |v: f64| v + h / 2.0;
+        format!(
+            "(via (at {} {}) (size {}) (drill 0.1) (layers \"F.Cu\" \"B.Cu\") (net \"N\"))\n",
+            at(17.0),
+            at(9.0),
+            0.8 * h
+        )
+    };
+    let flat = track(5.0, 5.0, 17.0, 5.0, "F.Cu") + &track(17.0, 5.0, 17.0, 9.0, "F.Cu");
+    // A U on one layer, and one with the way back over a via on the other side.
+    let one = flat.clone() + &track(17.0, 9.0, 5.0, 9.0, "F.Cu");
+    let two = flat + &track(17.0, 9.0, 5.0, 9.0, "B.Cu");
+    for (copper, layer) in [(one, "F.Cu"), (two, "B.Cu")] {
+        let values = |h: f64, freq: f64| {
+            let a = "layer = \"F.Cu\"\nfrom = [4, 4]\nto = [6, 6]";
+            let b = format!("layer = \"{layer}\"\nfrom = [4, 8]\nto = [6, 10]");
+            let inline = |p: &str| p.replace('\n', ", ");
+            let text = format!(
+                "[dc]\ngrid_mm = {h}\n[hf]\npeec_grid_mm = {h}\n\
+                 [[dc_source]]\nname = \"in\"\n{a}\ncurrent = 1.0\n\
+                 [[dc_sink]]\nname = \"out\"\n{b}\n\
+                 [[coil]]\nname = \"u\"\nfrom = {{ {} }}\nto = {{ {} }}\n",
+                inline(a),
+                inline(&b)
+            );
+            let hole = if layer == "B.Cu" {
+                via(h)
+            } else {
+                String::new()
+            };
+            let mut o = own_board(&dir, &(hole + &copper), &text);
+            let coil = json(&o);
+            o.tool = "hf".to_owned();
+            o.freq = Some(freq.to_string());
+            let hf = json(&o);
+            let port = &hf["results"]["frequencies"][0]["ports"][0];
+            let volts = |key: &str| number(&port[key]) * 1e-3;
+            let henries = volts("voltage_im_mv") / (2.0 * std::f64::consts::PI * freq);
+            (
+                value(&coil, "inductance_nh") * 1e-9,
+                value(&coil, "resistance_mohm") * 1e-3,
+                henries,
+                volts("voltage_re_mv"),
+            )
+        };
+        let (l, r, hf_l, hf_r) = values(0.5, 1e3);
+        close(r, hf_r, 1e-4);
+        let coarse = hf_l / l - 1.0;
+        let (l, r, hf_l, hf_r) = values(0.25, 1e3);
+        close(r, hf_r, 1e-4);
+        let fine = hf_l / l - 1.0;
+        assert!(coarse > 0.0 && coarse < 0.03, "{coarse}");
+        assert!(fine > 0.0 && fine < 0.6 * coarse, "{coarse} {fine}");
+        println!("{l:e} H, {r:e} Ohm; hf {coarse:.5} and {fine:.5} higher");
+        // Without the half cells: the straight line through both grids.
+        assert!((2.0 * fine - coarse).abs() < 3e-3, "{coarse} {fine}");
+        let (_, _, high_l, high_r) = values(0.5, 1e8);
+        let (_, _, low_l, low_r) = values(0.5, 1e3);
+        assert!(high_l < low_l && high_l > 0.9 * low_l, "{high_l} {low_l}");
+        assert!(high_r > low_r, "{high_r} {low_r}");
+    }
+}
+
 /// C15 (R8).
 #[test]
 fn c15_the_same_call_gives_the_same_bytes() {

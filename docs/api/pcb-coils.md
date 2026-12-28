@@ -58,6 +58,8 @@ Every command that reads a netlist:
 | `run --cache`, `--reuse` | a changed board or config is a miss, also when the coil stays the same |
 | `test`, `robust`, `fit`, `report` | drift faults of `robust` change the inductance only. `open` and `short` replace inductance and resistance |
 | `import asc` | the lines stay. The check after the import reads the board next to the netlist |
+| `run`, `test` and `check-project` with a [project file](project.md) | also with its `[[sweep]]` and `[[tolerance]]` |
+| `import kicad` | a `.board` line as a text item of the schematic stays, as with `import asc` |
 
 A program that uses the crate `lohuwika-spice` gives the values itself (`lohuwika_spice::board::resolve`).
 Without that a `.board` line is an error (E1488), not ignored.

@@ -619,3 +619,75 @@ fn c21_documented_commands_run() {
         );
     }
 }
+
+/// Project files (LoHuWiKa#335) and `import kicad` (LoHuWiKa#242) read the netlist on their own ways.
+#[test]
+fn project_files_and_kicad_projects() {
+    let dir = Dir::new("projects");
+    let (_, r) = dir.values();
+    let project = dir.write(
+        "p.lohuwika.toml",
+        "format_version = \"1.0\"\nnetlist = \"p.cir\"\n\n\
+         [[sweep]]\nparam = \"rs\"\nvalues = [10, 20]\n",
+    );
+    let netlist = |board: &str, coil: &str| {
+        let text = format!(
+            "t\n.param rs=10\nV1 in 0 1\nR1 in a {{rs}}\nL1 a 0 coil={coil}\n\
+             .board \"{board}\" config=\"bar.toml\"\n.tran 1n 1u\n.meas tran i find i(V1) at=1u\n.end\n"
+        );
+        dir.write("p.cir", &text)
+    };
+    netlist("bar.kicad_pcb", "bar");
+    let (code, out, err) = cli(&["check-project", &project]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = cli(&["run", &project]);
+    assert_eq!(code, 0, "{err}");
+    for rs in [10.0, 20.0] {
+        let want = -1.0 / (rs + r);
+        let mut numbers = out
+            .split(|c: char| c == ',' || c == '=' || c.is_whitespace())
+            .filter_map(|w| w.parse::<f64>().ok());
+        assert!(
+            numbers.any(|v| (v / want - 1.0).abs() < 1e-4),
+            "{want}: {out}"
+        );
+    }
+    netlist("none.kicad_pcb", "bar");
+    for command in ["check-project", "run"] {
+        let (code, out, err) = cli(&[command, &project]);
+        assert_eq!(code, 1, "{command}: {out}{err}");
+        assert!((out + &err).contains("E0700"), "{command}: {err}");
+    }
+    netlist("bar.kicad_pcb", "nosuch");
+    let (code, out, err) = cli(&["check-project", &project]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!((out + &err).contains("E1483"), "{err}");
+
+    // A `.board` line as a text item of a schematic.
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/kicad-rc");
+    for file in ["rc.kicad_pro", "rc.kicad_sch"] {
+        let text = fs::read_to_string(example.join(file)).expect("example");
+        for (folder, board) in [("good", "bar"), ("bad", "none")] {
+            let line = format!(".board \\\"../{board}.kicad_pcb\\\" config=\\\"../bar.toml\\\"\\n");
+            fs::create_dir_all(dir.path(folder)).expect("folder");
+            let text = text.replacen(".tran ", &format!("{line}.tran "), 1);
+            dir.write(&format!("{folder}/{file}"), &text);
+        }
+    }
+    let import = |folder: &str, to: &str| {
+        let from = dir.path(&format!("{folder}/rc.kicad_pro"));
+        cli(&["import", "kicad", &from, "-o", &dir.path(to)])
+    };
+    let (code, _, err) = import("good", "good/n.cir");
+    assert_eq!((code, err.as_str()), (0, ""));
+    let written = fs::read_to_string(dir.path("good/n.cir")).expect("netlist");
+    assert!(written.contains(".board \"../bar.kicad_pcb\""), "{written}");
+    let (code, _, err) = import("bad", "bad/n.cir");
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("E0700"), "{err}");
+    // The board of the line is an input: no output replaces it.
+    let (code, _, err) = import("good", "bar.kicad_pcb");
+    assert_eq!(code, 2, "{err}");
+    let board = fs::read_to_string(dir.path("bar.kicad_pcb")).expect("board");
+    assert_eq!(board, fixture("coil_straight_track.kicad_pcb"));
+}

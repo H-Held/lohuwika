@@ -1035,7 +1035,8 @@ One `.subckt <name> p n` per coil with a resistor and an inductor; `p` is the en
    vertical lines (Grover).
 3. Inside of pads and via lands between the ends the current takes the shortest spread way.
 
-**Accuracy**, 35 µm copper, against references that do not use this code:
+**Accuracy**, 35 µm copper, against references that do not use this code (the last row: other equations, same formulas
+for the partial inductances):
 
 | Copper | Reference | Difference |
 |---|---|---|
@@ -1044,6 +1045,13 @@ One `.subckt <name> p n` per coil with a resistor and an inductor; `p` is the en
 | square spiral, 14 turns, 9.5 to 30 mm | modified Wheeler, 4.69 µH | 1 % |
 | arc of 300 degrees, radius 15 mm, width 1 mm | Neumann sum over 8 filaments | below 2 % |
 | two bars back and forth, side by side or over a via | formulas of Grover | below 5 % (the ends are not in the formula) |
+| U of 28 mm, on one layer and over a via | reactance of the tool `hf` at 1 kHz, both without the half cells at the ends | below 0.1 % |
+
+**Difference to [`hf`](#tool-hf-high-frequency-current-peec-lohuwika049):** both use the same formulas for the partial
+inductances. `hf` solves `R + jωL` for each frequency, so it also shows how the current moves at high frequency, but with
+few cells. `coil` takes the current of `dc` and many more cells. Two differences at the ends and vias: `hf` counts the first
+and last bar from the centre of a cell inside of the end (half a cell more at each end), and it takes pads and via lands as
+ideal conductors, `coil` gives the current in them a way. Up to 3 % for a U of 28 mm on a grid of 0.5 mm.
 
 **Grid:**
 
