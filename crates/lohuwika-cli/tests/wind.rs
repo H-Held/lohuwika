@@ -9,7 +9,10 @@ mod support;
 
 use std::fs;
 
-use part_file::{close, finite, reference, refused, run, table, value, PartFile};
+use part_file::{
+    close, finite, integral, reference, refused, run, signal as col, signal_last as last, table,
+    value, PartFile,
+};
 use support::{cli, Table, ROOT};
 
 const TURBINE: &str = "sources/generic_wind_turbine.toml";
@@ -51,14 +54,6 @@ fn wind(speed: f64, tran: &str) -> String {
     format!(".stim X1 wind_speed constant {speed}\n.tran {tran}")
 }
 
-fn col<'a>(t: &'a Table, signal: &str) -> &'a [f64] {
-    t.col(&format!("s(x1.{signal})"))
-}
-
-fn last(t: &Table, signal: &str) -> f64 {
-    *col(t, signal).last().expect("row")
-}
-
 /// The last row against the reference at `name`.
 fn like(t: &Table, name: &str, relative: f64) {
     let all = reference("wind");
@@ -75,13 +70,6 @@ fn open_balance(t: &Table, parts: &[&str]) -> f64 {
     let p = last(t, "p_aero");
     assert!(p > 1.0, "{p}");
     (p - out).abs() / p
-}
-
-/// Integral of the values `f(row)` over the time.
-fn integral(t: &Table, f: impl Fn(usize) -> f64) -> f64 {
-    let time = t.col("time");
-    let part = |k: usize| (time[k] - time[k - 1]) * (f(k) + f(k - 1)) / 2.0;
-    (1..time.len()).map(part).sum()
 }
 
 #[test]
@@ -143,7 +131,7 @@ fn src237_c39_c40_start_from_standstill() {
 #[test]
 fn energy_balance_while_the_speed_rises() {
     let t = table(&turbine("+rectifier", 5.0, &wind(8.0, "10m 5 0 10m")));
-    let sum = |s: &str| integral(&t, |k| col(&t, s)[k]);
+    let sum = |s: &str| integral(&t, 0, |k| col(&t, s)[k]);
     let (w, i) = (last(&t, "speed_rotor"), last(&t, "i_out"));
     let stored = 0.5 * 2.0 * w * w + 0.5 * 5e-3 * i * i;
     let parts = sum("p_gen_elec") + sum("p_loss_gen") + sum("p_friction") + stored;
@@ -214,7 +202,7 @@ fn src237_c45_energy_while_the_wind_rises() {
     let (v, i, e) = (col(&t, "v_out"), col(&t, "i_out"), col(&t, "e_out_wh"));
     close(
         last(&t, "e_out_wh"),
-        integral(&t, |k| v[k] * i[k]) / 3600.0,
+        integral(&t, 0, |k| v[k] * i[k]) / 3600.0,
         0.005,
     );
     assert!(e.windows(2).all(|e| e[1] >= e[0]));

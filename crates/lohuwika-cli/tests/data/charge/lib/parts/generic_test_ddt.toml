@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_test_ddt"
+name = "generic_test_ddt"
+version = "0.1.0"
+category = "test"
+description = "Current c ddt(v) of a B element (LoHuWiKa#216)."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Made for a test"
+
+[[pins]]
+name = "p"
+role = "analog"
+
+[[pins]]
+name = "n"
+role = "analog"
+
+[[parameters]]
+name = "c"
+type = "real"
+unit = "F"
+default = "1 nF"
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "B1"
+type = "B"
+source = "current"
+nodes = ["p", "n"]
+expr = "c * ddt(V(p, n))"

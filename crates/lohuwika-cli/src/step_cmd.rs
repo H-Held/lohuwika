@@ -418,6 +418,8 @@ impl Runs<'_> {
                 });
                 (Some(flat), fits)
             }
+            // Part parameters change the expansion of a part: a new import (LoHuWiKa#336).
+            Vary::Elements { tol, .. } if !tol.params.is_empty() => (None, None),
             Vary::Elements { tol, .. } => {
                 let fits = last.and_then(|mut b| {
                     // Through the text, as in `Toleranced::apply`.

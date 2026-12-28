@@ -1,10 +1,10 @@
 # 192 - Formulas in the compiled code
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (machine code for compare, select, `sqrt`, calls into `lohuwika-math`, derivatives)
 - Task: none
 - Requested by: Henry (2026-12-18, R4 of 163 as own ticket)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/192-formulas-in-compiled-code
 - Merge into: dev

@@ -20,6 +20,7 @@ Examples with library parts need `--library library`; `esp32s3-power` also
 | [ina229-shunt](ina229-shunt/README.md) | 10 A through a 0.5 mΩ shunt on 12 V, power monitor with SPI | SPI master made of sources, current read from the registers (LoHuWiKa#099) |
 | [esp32-demo](esp32-demo/README.md) | ESP32-S3 with LED, UART and button line | real firmware in the emulator lohuwika-emu, co-simulation (LoHuWiKa#058) |
 | [esp32s3-power](esp32s3-power/README.md) | ESP32-S3 supply current: light sleep, Wi-Fi TX, CPU clock | supply current per power state, from a stimulus file and from real firmware (LoHuWiKa#106) |
+| [fan-board](fan-board/README.md) | fan and LED controller board, KiCad schematic; battery, fan and LED strip as devices on its connectors | project file `fan-board.lohuwika.toml`: devices on connector pins, stimulus, tests with a device probe (LoHuWiKa#335) |
 | [ci](ci/README.md) | GitHub Action and GitLab CI | circuit tests in CI (LoHuWiKa#056) |
 
 ```sh

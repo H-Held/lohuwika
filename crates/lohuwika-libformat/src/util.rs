@@ -149,6 +149,16 @@ pub fn read_text(path: &std::path::Path) -> Option<String> {
     })
 }
 
+/// Place of the first byte that is not UTF-8: 1-based line and byte column, and the byte. A byte
+/// order mark at the start and the kind of line ends do not count, as for the text of a data file.
+pub(crate) fn not_utf8(bytes: &[u8]) -> Option<(usize, usize, u8)> {
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    let good = std::str::from_utf8(bytes).err()?.valid_up_to();
+    let before = normalize_newlines(&String::from_utf8_lossy(&bytes[..good]));
+    let line = before.rsplit('\n').next().unwrap_or_default();
+    Some((before.split('\n').count(), line.len() + 1, bytes[good]))
+}
+
 fn is_lower(c: u8) -> bool {
     c.is_ascii_lowercase()
 }

@@ -3,12 +3,14 @@
 //! Samples of a transient as one flat table in memory.
 
 use super::compiled::{self, Stop};
+use super::linexact;
 use super::pack::{Packer, ALL_BITS};
 use super::spill::{self, free_above_reserve, RamUse, SpillFile};
 use super::transient::{self, Counts, Rows};
 use super::{Circuit, Sample, Settings, SimResult};
 use crate::error::{Error, Result};
 use crate::pattern::PatternDetector;
+use crate::period_cache::PeriodCacheReport;
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -110,7 +112,8 @@ impl Clone for Table {
 
 impl Table {
     /// Empty table for [`Table::push_row`] that keeps only the columns `keep` of each row (time
-    /// is `0`), with the RAM budget `max_ram` as [`Settings::max_ram`] (LoHuWiKa#195).
+    /// is `0`), with the RAM budget `max_ram` as [`Settings::max_ram`] (LoHuWiKa#195). A `0` after
+    /// the first column is ground: 0 V (LoHuWiKa#314).
     ///
     /// ```
     /// use lohuwika_core::sim::circuit::Table;
@@ -136,7 +139,8 @@ impl Table {
         if let Some(keep) = &self.keep {
             let mut picked = std::mem::take(&mut self.picked);
             picked.clear();
-            picked.extend(keep.iter().map(|&k| row[k]));
+            let value = |(at, &k)| if at > 0 && k == 0 { 0.0 } else { row[k] };
+            picked.extend(keep.iter().enumerate().map(value));
             self.push_kept(&picked);
             self.picked = picked;
             return;
@@ -525,6 +529,8 @@ pub struct Step<'a> {
     pub newton_iterations: u32,
     /// The detector of [`Settings::pattern`]; it has seen the row.
     pub pattern: Option<&'a PatternDetector>,
+    /// Counters of the period cache of [`Settings::period_cache`] (LoHuWiKa#031).
+    pub cache: Option<crate::period_cache::PeriodCacheCounts>,
 }
 
 /// Rows for a table and for somebody who watches the run.
@@ -605,6 +611,22 @@ pub(super) fn drive(
     warning: &mut String,
     sink: &mut dyn RowSink,
 ) -> Result<Streamed> {
+    if let Some(cache) = &cfg.period_cache {
+        if cfg.pattern.is_none() {
+            let text = "E0370: period cache needs a pattern to look for";
+            return Err(Error::InvalidArgument(text.into()));
+        }
+        if !cache.valid() {
+            return Err(Error::InvalidArgument(
+                "period cache: invalid settings".into(),
+            ));
+        }
+        if cfg.shoot.is_some() {
+            return Err(Error::InvalidArgument(
+                "period cache: not with a shooting".into(),
+            ));
+        }
+    }
     let Some(pattern) = &cfg.pattern else {
         return solve(c, cfg, warning, sink);
     };
@@ -624,6 +646,13 @@ pub(super) fn drive(
         report.ended_at_s = Some(watched.last);
     }
     ran.result.pattern = Some(Box::new(report));
+    if cfg.period_cache.is_some() && ran.result.period_cache.is_none() {
+        // Only the compiled solver has the cache.
+        ran.result.period_cache = Some(Box::new(PeriodCacheReport {
+            off: Some("the general solver runs this circuit"),
+            ..PeriodCacheReport::default()
+        }));
+    }
     Ok(ran)
 }
 
@@ -636,13 +665,50 @@ fn hand_out(sink: &mut dyn RowSink, row: &[f64], counts: Counts) -> bool {
         rejected: counts.rejected,
         newton_iterations: counts.newton_iterations,
         pattern: None,
+        cache: counts.cache,
     });
     sink.done()
 }
 
+/// [`Settings::linexact`] (LoHuWiKa#081): exact steps if the circuit is eligible, else
+/// [`solve_normal`] with the notice why not.
+fn solve(
+    c: &Circuit,
+    cfg: &Settings,
+    warning: &mut String,
+    sink: &mut dyn RowSink,
+) -> Result<Streamed> {
+    if !cfg.linexact || cfg.shoot.is_some() {
+        return solve_normal(c, cfg, warning, sink);
+    }
+    let notice = match linexact::Plan::new(c, cfg) {
+        Ok(plan) => {
+            let mut push = |row: &[f64], counts| hand_out(sink, row, counts);
+            let result = plan.run(cfg, &mut push)?;
+            return Ok(Streamed {
+                result,
+                ..Streamed::default()
+            });
+        }
+        Err(reason) => format!("linexact: circuit not eligible: {reason}"),
+    };
+    let add = |text: &mut String| {
+        *text = if text.is_empty() {
+            notice.clone()
+        } else {
+            format!("{notice}\n{text}")
+        };
+    };
+    let ran = solve_normal(c, cfg, warning, sink);
+    add(warning);
+    let mut ran = ran?;
+    add(&mut ran.result.warning);
+    Ok(ran)
+}
+
 /// Run on the compiled solver if asked (fast levels down after a Newton failure), else or
 /// after an unsupported circuit on the general solver; rows to `sink`.
-fn solve(
+fn solve_normal(
     c: &Circuit,
     cfg: &Settings,
     warning: &mut String,
@@ -751,6 +817,26 @@ mod tests {
             let joined: Vec<f64> = table.blocks().flat_map(|b| b.to_vec()).collect();
             assert_eq!(joined.len(), 600_000);
         }
+    }
+
+    /// LoHuWiKa#314: column 0 is the time in front and ground later.
+    #[test]
+    fn t314_a_later_column_0_is_ground() {
+        let mut table = Table::keeping(vec![0, 2, 0, 1], None);
+        table.push_row(&[0.5, 1.0, 2.0]);
+        table.push_row(&[0.75, 3.0, 4.0]);
+        let rows: Vec<Vec<f64>> = table.rows().map(|r| r.to_vec()).collect();
+        assert_eq!(rows, [[0.5, 2.0, 0.0, 1.0], [0.75, 4.0, 0.0, 3.0]]);
+    }
+
+    /// Negative: without a later column 0 the values are those of the row, also a time of 0.
+    #[test]
+    fn t314_other_columns_stay() {
+        let mut table = Table::keeping(vec![0, 1], None);
+        table.push_row(&[0.0, 1.0, 2.0]);
+        table.push_row(&[0.75, 3.0, 4.0]);
+        let rows: Vec<Vec<f64>> = table.rows().map(|r| r.to_vec()).collect();
+        assert_eq!(rows, [[0.0, 1.0], [0.75, 3.0]]);
     }
 
     /// LoHuWiKa#194: a budget below one block spills every block but the last one; rows

@@ -3,6 +3,7 @@
 //! `[[drives]]` (SPEC section 6.3, LoHuWiKa#012): driving quantities of a part, and `stim` in
 //! `[[tests]]`.
 
+use crate::csv::check_utf8;
 use crate::ctx::{opt, req, VT};
 use crate::measurement::{self, MeasurementError};
 use crate::stimulus::{self, Mode};
@@ -187,7 +188,9 @@ impl PartChecker<'_> {
                     self.ctx
                         .report("E0265", loc, text, "choose another column", len);
                 }
-                Ok(_) => {}
+                Ok(_) => {
+                    check_utf8(&full, &shown, self.ctx.diags);
+                }
             }
         }
     }

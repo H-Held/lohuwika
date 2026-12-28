@@ -78,17 +78,53 @@ fn dc(v: f64) -> Waveform {
 thread_local! {
     /// Backend for all cases of this thread instead of the pinned one (R4b test only).
     static BACKEND: Cell<Option<LinearBackend>> = const { Cell::new(None) };
+    /// How `run` changes the settings (LoHuWiKa#081 test only).
+    static MODE: Cell<Mode> = const { Cell::new(Mode::Normal) };
+    /// Settings of the last run of this thread, after `MODE`.
+    static LAST: std::cell::RefCell<Option<Settings>> = const { std::cell::RefCell::new(None) };
 }
 
-fn run(c: &Circuit, s: &Settings) -> SimResult {
-    match BACKEND.with(Cell::get) {
-        Some(backend) => c.run(&Settings {
+/// Change of the settings of every case (LoHuWiKa#081).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Normal,
+    /// `linexact = true`; when the circuit is eligible, every sample time of the normal run is
+    /// a breakpoint, so the exact run has a value there.
+    Linexact,
+    /// As `Linexact`, with a 16 times smaller `max_step`.
+    Fine,
+}
+
+fn run(c: &mut Circuit, s: &Settings) -> SimResult {
+    let mut s = match BACKEND.with(Cell::get) {
+        Some(backend) => Settings {
             linear_backend: backend,
             ..s.clone()
-        }),
-        None => c.run(s),
+        },
+        None => s.clone(),
+    };
+    match MODE.with(Cell::get) {
+        Mode::Normal => {}
+        Mode::Linexact | Mode::Fine => {
+            let mut exact = Settings {
+                linexact: true,
+                ..s.clone()
+            };
+            if MODE.with(Cell::get) == Mode::Fine {
+                exact.max_step /= 16.0;
+            }
+            let first = c.run(&exact).expect("golden case must run");
+            if first.backend == "linexact" {
+                let normal = c.run(&s).expect("golden case must run");
+                for x in &normal.samples {
+                    c.breakpoint(x.time).unwrap();
+                }
+            }
+            s = exact;
+        }
     }
-    .expect("golden case must run")
+    LAST.with(|l| *l.borrow_mut() = Some(s.clone()));
+    c.run(&s).expect("golden case must run")
 }
 
 // ---- sim_test.cpp ----------------------------------------------------------------------------
@@ -107,7 +143,7 @@ fn sim_rc(adaptive: bool, reuse: bool, method: Method, stop: f64) -> SimResult {
         linear_backend: LinearBackend::Dense,
         ..Settings::default()
     };
-    run(&c, &s)
+    run(&mut c, &s)
 }
 
 fn sim_rlc() -> SimResult {
@@ -117,7 +153,7 @@ fn sim_rlc() -> SimResult {
     c.inductor("Q", "OUT", 0.01, "").unwrap();
     c.capacitor("OUT", "0", 1e-6).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 0.005,
             max_step: 1e-5,
@@ -133,7 +169,7 @@ fn sim_diode() -> SimResult {
     c.resistor("P", "Q", 1000.0).unwrap();
     c.diode("Q", "0", 1e-12, 0.02585).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 0.001,
             max_step: 1e-5,
@@ -150,7 +186,7 @@ fn sim_mos() -> SimResult {
     c.resistor("SUP", "DRAIN", 100.0).unwrap();
     c.nmos("DRAIN", "GATE", "0", 0.02, 2.0, 0.0).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 0.001,
             max_step: 1e-5,
@@ -168,7 +204,7 @@ fn corr_gnd() -> SimResult {
     c.resistor("IN", "OuT", 1000.0).unwrap();
     c.resistor("OuT", "GnD", 1000.0).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-5,
             max_step: 1e-6,
@@ -185,7 +221,7 @@ fn corr_bdf2() -> SimResult {
     c.resistor("IN", "OUT", 1000.0).unwrap();
     c.capacitor("OUT", "0", 1e-6).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 100e-6,
             max_step: 10e-6,
@@ -204,7 +240,7 @@ fn corr_nmos() -> SimResult {
     c.resistor("VDD", "D", 100.0).unwrap();
     c.nmos("D", "G", "0", 0.5, 2.0, 0.01).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 70e-6,
             max_step: 10e-9,
@@ -220,7 +256,7 @@ fn corr_led_dc() -> SimResult {
     c.current("0", "LED", 1e-3).unwrap();
     c.diode("LED", "0", 1e-25, 0.0517).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 2e-8,
             max_step: 2e-8,
@@ -251,7 +287,7 @@ fn corr_led_ladder(channels: usize) -> SimResult {
             .unwrap();
     }
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 7e-6,
             max_step: 20e-9,
@@ -280,7 +316,7 @@ fn models_pmos(p_type: bool) -> SimResult {
         c.nmos("D", "G", "0", 0.5, 2.0, 0.01).unwrap();
     }
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 200e-6,
             max_step: 1e-7,
@@ -305,7 +341,7 @@ fn models_switch() -> SimResult {
     c.voltage_switch("OUT", "0", "CTRL", "0", 1.0, 1e6, 2.5, 0.5, false)
         .unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 200e-6,
             max_step: 1e-7,
@@ -346,7 +382,7 @@ fn models_switch_threshold(initially_on: bool, hysteresis: f64) -> SimResult {
             .unwrap();
     }
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 100e-6,
             max_step: 1e-7,
@@ -388,7 +424,7 @@ fn models_gate_driver(variant: usize) -> SimResult {
             c.capacitor("G", "0", 2e-9).unwrap();
         }
     }
-    run(&c, &s)
+    run(&mut c, &s)
 }
 
 fn models_led_curve(u0: f64, s_fit: f64, k: f64, p: f64, du: f64) -> SimResult {
@@ -407,7 +443,7 @@ fn models_led_curve(u0: f64, s_fit: f64, k: f64, p: f64, du: f64) -> SimResult {
     c.resistor("VS", "A", rs).unwrap();
     c.led_strand("A", "0", &curve, "LED").unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-6,
             max_step: 1e-7,
@@ -427,7 +463,7 @@ fn models_switch_timing(adaptive: bool) -> SimResult {
         .unwrap();
     c.resistor("o", "0", 1e3).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-3,
             max_step: 10e-6,
@@ -463,7 +499,7 @@ fn models_time_breakpoint(with_bp: bool) -> SimResult {
         linear_backend: LinearBackend::Dense,
         ..Settings::default()
     };
-    run(&c, &s)
+    run(&mut c, &s)
 }
 
 fn models_operating_point(op: bool) -> SimResult {
@@ -480,7 +516,7 @@ fn models_operating_point(op: bool) -> SimResult {
     c.resistor("f", "g", 1e3).unwrap();
     c.capacitor("g", "0", 1e-9).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-4,
             max_step: 1e-6,
@@ -507,7 +543,7 @@ fn models_bjt(npn: bool, vin: f64) -> SimResult {
         c.resistor("c", "0", 1e3).unwrap();
     }
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-3,
             max_step: 1e-5,
@@ -528,7 +564,7 @@ fn sf_npn() -> SimResult {
     c.resistor("VCC", "C", 1000.0).unwrap();
     c.npn("C", "B", "0", 1e-15, 100.0, 1.0, 0.02585).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-5,
             max_step: 1e-6,
@@ -546,7 +582,7 @@ fn sf_gmin() -> SimResult {
     c.capacitor("S", "X", 1e-9).unwrap();
     c.resistor("X", "0", 1000.0).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-6,
             max_step: 1e-7,
@@ -563,7 +599,7 @@ fn sf_trap_restart() -> SimResult {
     c.resistor("IN", "OUT", 1e-3).unwrap();
     c.capacitor("OUT", "0", 1e-9).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 3e-6,
             max_step: 1e-7,
@@ -580,7 +616,7 @@ fn sf_current_pwl() -> SimResult {
         .unwrap();
     c.resistor("N", "0", 1000.0).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 2e-3,
             max_step: 1e-4,
@@ -597,7 +633,7 @@ fn sf_pulse_count(cycles: i64) -> SimResult {
     c.current_wave("0", "N", w).unwrap();
     c.resistor("N", "0", 1000.0).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 4e-3,
             max_step: 1e-4,
@@ -629,7 +665,7 @@ fn sf_sine() -> SimResult {
     c.current_wave("0", "T", iw).unwrap();
     c.resistor("T", "0", 1000.0).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 2e-3,
             max_step: 1e-5,
@@ -645,7 +681,7 @@ fn sf_zener(m: &DiodeParams, supply: f64, r: f64) -> SimResult {
     c.resistor("P", "A", r).unwrap();
     c.diode_model("A", "0", m).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-5,
             max_step: 1e-6,
@@ -671,7 +707,7 @@ fn sf_breakdown(breakdown: bool, supply: f64) -> SimResult {
         c.diode("A", "0", 1e-14, 0.02585).unwrap();
     }
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-5,
             max_step: 1e-6,
@@ -687,7 +723,7 @@ fn sf_bjt_vt(vt: f64) -> SimResult {
     c.voltage("C", "0", dc(5.0), "vc").unwrap();
     c.npn("C", "B", "0", 1e-12, 100.0, 2.0, vt).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-5,
             max_step: 1e-6,
@@ -703,7 +739,7 @@ fn sf_rl_probe() -> SimResult {
     c.resistor("V", "X", 10.0).unwrap();
     c.inductor("X", "0", 1e-3, "l1").unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-3,
             max_step: 1e-6,
@@ -720,7 +756,7 @@ fn sf_ammeter_probe() -> SimResult {
     c.resistor("Y", "0", 100.0).unwrap();
     c.probe_current(&meter, "im").unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-3,
             max_step: 1e-6,
@@ -736,7 +772,7 @@ fn sf_initial_voltage() -> SimResult {
     c.resistor("N", "0", 1000.0).unwrap();
     c.initial_voltage("N", 2.0).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-3,
             max_step: 1e-5,
@@ -768,7 +804,7 @@ fn sf_cjo(method: Method, peak: f64) -> SimResult {
     };
     c.diode_model("A", "0", &d).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 5e-6,
             max_step: 5e-9,
@@ -796,7 +832,7 @@ fn sf_tt_recovery() -> SimResult {
     };
     c.diode_model("A", "0", &d).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 400e-9,
             max_step: 0.5e-9,
@@ -832,7 +868,7 @@ fn sf_bjt_inverter(with_params: bool) -> SimResult {
         c.npn("C", "B", "0", 1e-14, 200.0, 2.0, 0.02585).unwrap();
     }
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 5e-6,
             max_step: 5e-9,
@@ -874,7 +910,7 @@ fn sf_bjt_junction_charge(npn: bool) -> SimResult {
         c.pnp_model("0", "B", "0", &m).unwrap();
     }
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 3e-6,
             max_step: 5e-9,
@@ -903,7 +939,7 @@ fn trace_driver() -> SimResult {
     c.resistor("OUT", "0", 1000.0).unwrap();
     c.capacitor("OUT", "0", 1e-8).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 0.001,
             max_step: 1e-5,
@@ -927,7 +963,7 @@ fn bench_rc_ladder(n: usize) -> SimResult {
         prev = node;
     }
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-3,
             max_step: 2e-6,
@@ -947,7 +983,7 @@ fn bench_diode_chain(n: usize) -> SimResult {
     }
     c.resistor(&format!("d{n}"), "0", 100.0).unwrap();
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 1e-4,
             max_step: 1e-6,
@@ -974,7 +1010,7 @@ fn bench_mos_bank(n: usize) -> SimResult {
         c.nmos(&d, "G", "0", 0.5, 2.0, 0.01).unwrap();
     }
     run(
-        &c,
+        &mut c,
         &Settings {
             stop: 70e-6,
             max_step: 1e-7,
@@ -1391,4 +1427,169 @@ fn sparse_lu_matches_dense_on_golden_circuits() {
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     assert!(sparse_cases > 0, "no golden circuit uses sparse-LU");
+}
+
+fn with_mode<T>(mode: Mode, f: impl FnOnce() -> T) -> T {
+    MODE.with(|m| m.set(mode));
+    let out = f();
+    MODE.with(|m| m.set(Mode::Normal));
+    out
+}
+
+/// Largest `|f^(order)|` of each signal from divided differences of `order + 1` neighbouring
+/// samples of `fine`, all inside one interval `[t_(j-1), t_j)` of `cuts`: a corner of a source
+/// lies only on a cut.
+fn derivative_bounds(fine: &[Sample], cuts: &[f64], order: usize) -> Vec<f64> {
+    let width = flatten(&fine[0]).len();
+    let mut bound = vec![0.0_f64; width];
+    let rows: Vec<Vec<f64>> = fine.iter().map(flatten).collect();
+    let piece = |t: f64| cuts.partition_point(|c| *c <= t);
+    for w in rows.windows(order + 1) {
+        if piece(w[0][0]) != piece(w[order][0]) {
+            continue;
+        }
+        for k in 1..width {
+            // Newton divided difference times order! equals f^(order) at a point inside.
+            let mut d: Vec<f64> = w.iter().map(|r| r[k]).collect();
+            for level in 1..=order {
+                for i in 0..=order - level {
+                    d[i] = (d[i + 1] - d[i]) / (w[i + level][0] - w[i][0]);
+                }
+            }
+            let fact = (1..=order).product::<usize>() as f64;
+            bound[k] = bound[k].max((d[0] * fact).abs());
+        }
+    }
+    bound
+}
+
+/// LoHuWiKa#081 R4: every golden circuit with `linexact = true`.
+///
+/// - Not eligible: the notice `linexact: circuit not eligible: ...` and the golden result as
+///   in `all_golden_cases_match_cpp_engine`.
+/// - Eligible: at every golden sample `|exact - golden| <= reltol |golden| + abstol + E(t)`,
+///   `E` the error bound of the golden run (docs/TESTING.md, "Exact solutions"), `h` its
+///   largest step:
+///   - trapezoid: `(1 + K) h^2 / 2 M2 + t h^2 / 12 M3`, `K` the corners up to `t` (one
+///     backward Euler step at the start and after each corner);
+///   - BDF2: `(1 + K) h^2 / 2 M2 + t 2 h^2 / 9 M3` (local error `2 / 9 h^3 x'''`);
+///   - backward Euler: `t h / 2 M2`;
+///   - plus `h |dx'|` for every corner up to `t`, `dx'` the jump of the derivative there: the
+///     step that ends at a corner of a source sees the value after it.
+///
+///   `M2`, `M3` bound the derivatives of the exact solution, from the exact run with a 16 times
+///   smaller step, only inside the golden steps (corners lie on their ends); the largest over
+///   all node voltages for a voltage, over all currents for a current.
+#[test]
+fn golden_cases_with_linexact() {
+    let mut failures = Vec::new();
+    let mut eligible = Vec::new();
+    for name in CASES {
+        let lin = with_mode(Mode::Linexact, || case(name)).unwrap();
+        if lin.backend != "linexact" {
+            if !lin.warning.starts_with("linexact: circuit not eligible: ") {
+                failures.push(format!("{name}: no notice, warning {:?}", lin.warning));
+            }
+            if let Some(msg) = compare_stats(name, &lin) {
+                failures.push(msg);
+            } else if let Err(msg) = compare_csv(name, &lin) {
+                failures.push(msg);
+            }
+            continue;
+        }
+        eligible.push(*name);
+        let golden = case(name).unwrap();
+        let fine = with_mode(Mode::Fine, || case(name)).unwrap();
+        let s = LAST.with(|l| l.borrow().clone()).unwrap();
+        if let Some(msg) = check_linexact(name, &golden, &lin, &fine, &s) {
+            failures.push(msg);
+        }
+    }
+    println!(
+        "linexact: {} eligible golden cases: {eligible:?}",
+        eligible.len()
+    );
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert!(!eligible.is_empty(), "no golden case is eligible");
+}
+
+/// The check of `golden_cases_with_linexact` for one eligible case; the first violation.
+fn check_linexact(
+    name: &str,
+    golden: &SimResult,
+    lin: &SimResult,
+    fine: &SimResult,
+    s: &Settings,
+) -> Option<String> {
+    let cuts: Vec<f64> = golden.samples.iter().map(|x| x.time).collect();
+    let h = cuts.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
+    let nodes = golden.nodes.len();
+    // Largest bound over the signals of one kind (node voltages, currents).
+    let by_kind = |b: Vec<f64>| -> Vec<f64> {
+        let v = b[1..=nodes].iter().copied().fold(0.0, f64::max);
+        let i = b[nodes + 1..].iter().copied().fold(0.0, f64::max);
+        (0..b.len())
+            .map(|k| if k <= nodes { v } else { i })
+            .collect()
+    };
+    let m2 = by_kind(derivative_bounds(&fine.samples, &cuts, 2));
+    let m3 = by_kind(derivative_bounds(&fine.samples, &cuts, 3));
+    let rows: Vec<Vec<f64>> = fine.samples.iter().map(flatten).collect();
+    let width = rows[0].len();
+    let slope = |a: &[f64], b: &[f64], k: usize| (b[k] - a[k]) / (b[0] - a[0]);
+    let mut corners = 0_usize;
+    let mut kink = vec![0.0; width];
+    let mut next = 1;
+    for g in &golden.samples {
+        let t = g.time;
+        // Corners up to t: the derivative of a signal jumps by more than the first differences
+        // on both sides can differ for a smooth signal (h_f M2).
+        while next < cuts.len() && cuts[next] <= t {
+            let tk = cuts[next];
+            next += 1;
+            let i = rows.partition_point(|r| r[0] < tk);
+            if i < 2 || i + 1 >= rows.len() {
+                continue;
+            }
+            let hf = rows[i + 1][0] - rows[i - 2][0];
+            let jump: Vec<f64> = (0..width)
+                .map(|k| {
+                    if k == 0 {
+                        0.0
+                    } else {
+                        (slope(&rows[i], &rows[i + 1], k) - slope(&rows[i - 2], &rows[i - 1], k))
+                            .abs()
+                    }
+                })
+                .collect();
+            if (1..width).any(|k| jump[k] > hf * m2[k]) {
+                corners += 1;
+                for k in 1..width {
+                    kink[k] += h * jump[k];
+                }
+            }
+        }
+        let want = flatten(g);
+        let Some(e) = lin.samples.iter().find(|x| x.time == t) else {
+            return Some(format!("{name}: no exact sample at t={t}"));
+        };
+        let got = flatten(e);
+        let restart = (1 + corners) as f64 * h * h / 2.0;
+        for k in 1..width {
+            let method = match s.method {
+                Method::BackwardEuler => t * h / 2.0 * m2[k],
+                Method::BDF2 => restart * m2[k] + t * 2.0 * h * h / 9.0 * m3[k],
+                Method::Trapezoid => restart * m2[k] + t * h * h / 12.0 * m3[k],
+            };
+            let limit = s.rel_tol * want[k].abs() + s.abs_tol + method + kink[k];
+            let diff = (got[k] - want[k]).abs();
+            if diff.is_nan() || diff > limit {
+                return Some(format!(
+                    "{name}: t={t} value {k}: exact {:e}, golden {:e}, diff {diff:e}, limit {limit:e}",
+                    got[k], want[k]
+                ));
+            }
+        }
+    }
+    None
 }
