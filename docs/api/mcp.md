@@ -375,7 +375,8 @@ it takes every pad, shape and text of a footprint at board coordinates from the
 message. So the server reads the `.kicad_mod` itself: library from the project
 `fp-lib-table`, then the global one (`KICAD_CONFIG_HOME`, else the KiCad config
 folder, `10.0`), with `${KIPRJMOD}` and `${KICAD10_FOOTPRINT_DIR}`. Only libraries of
-type `KiCad`. Placing and moving turn, mirror (`B.Cu`) and move all children with the
+type `KiCad`. The `<path>` of `no file <path>` has the separators of the system (on
+Windows `\`), also where the URI of the table has `/`. Placing and moving turn, mirror (`B.Cu`) and move all children with the
 footprint.
 
 **Confirmation** (`--confirm on`, default). After the checks the call waits. The log
