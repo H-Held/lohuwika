@@ -25,6 +25,7 @@ pub mod kelvin;
 pub mod live;
 pub mod loops;
 pub mod mech;
+pub mod peec;
 pub mod png;
 mod reference;
 pub mod sexpr;
@@ -38,7 +39,7 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 8] = [
+pub const TOOLS: [&str; 9] = [
     "info",
     "dc",
     "field",
@@ -47,6 +48,7 @@ pub const TOOLS: [&str; 8] = [
     "loops",
     "decoupling",
     "stray",
+    "hf",
 ];
 /// Entries kept per list with `--detail summary`.
 pub const SUMMARY_ENTRIES: usize = 10;
@@ -169,6 +171,8 @@ pub struct Options {
     pub save_config: bool,
     /// `stray`: nets to look at instead of those of the config (`--victims`, LoHuWiKa#110).
     pub victims: Vec<String>,
+    /// `hf`: frequencies of `--freq` as given (LoHuWiKa#049).
+    pub freq: Option<String>,
     /// `--strict`: [`Outcome::exit`] is [`EXIT_FINDINGS`] when there are findings.
     pub strict: bool,
 }
@@ -198,6 +202,7 @@ impl Options {
             reference: false,
             save_config: false,
             victims: Vec::new(),
+            freq: None,
             strict: false,
         }
     }
@@ -346,6 +351,15 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             opts.tool
         )));
     }
+    if opts.tool != "hf" && opts.freq.is_some() {
+        return Err(usage(format!(
+            "--freq is an option of the tool hf, not '{}'",
+            opts.tool
+        )));
+    }
+    if opts.tool == "hf" && opts.freq.is_none() {
+        return Err(usage("hf needs --freq <list>".to_owned()));
+    }
     let sim = opts.sim.is_some() && opts.tool != "stray";
     if opts.tool != "loops" && (sim || !opts.nets.is_empty()) {
         return Err(usage(format!(
@@ -472,6 +486,10 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 stray::direction,
             )
         }
+        "hf" => (
+            peec::run(&board, &cfg, opts.freq.as_deref().unwrap_or_default())?,
+            peec::direction,
+        ),
         _ => (info::run(&board, &entries), info::direction),
     };
     // The answer names the config file and its hash. It is written when nothing else can fail.

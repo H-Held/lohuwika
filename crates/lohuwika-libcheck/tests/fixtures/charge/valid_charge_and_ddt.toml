@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_valid_charge"
+name = "Charge and ddt"
+version = "0.1.0"
+category = "test/valid"
+description = "Positive test fixture: charge element and ddt() (LoHuWiKa#216)."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Validator test fixture"
+
+[[pins]]
+name = "p"
+role = "analog"
+
+[[pins]]
+name = "n"
+role = "analog"
+
+[[parameters]]
+name = "c"
+type = "real"
+unit = "F"
+default = "1 nF"
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "Q1"
+type = "charge"
+nodes = ["p", "n"]
+q = "c * V(p, n) + c * V(p, n) * V(p, n) * V(p, n)"
+
+[[model.elements]]
+name = "B1"
+type = "B"
+source = "current"
+nodes = ["p", "n"]
+expr = "c * ddt(V(p, n))"
+
+[[tests]]
+name = "smoke"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "v1"
+nodes = ["p", "n"]
+source = "voltage"
+waveform = "dc"
+value = "1 V"
+
+[[tests.stimulus]]
+name = "vn"
+nodes = ["n", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "I(p)"
+min = "-1 A"
+max = "1 A"

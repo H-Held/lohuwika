@@ -156,7 +156,9 @@ internal_nodes = ["die", "shifted", "rth", "loss"]
 name = "Dled"
 type = "D"
 nodes = ["a", "die"]
-params = { is = "{i_s}", n = "{n_ideality}", rs = "{r_series}", bv = "{v_reverse_max}", ibv = "10 uA", cjo = "20 pF" }
+# nbv = 1: the reverse knee does not follow n_ideality (the ngspice default nbv = n would put the
+# knee below 0 V for a large n_ideality, LoHuWiKa#222).
+params = { is = "{i_s}", n = "{n_ideality}", rs = "{r_series}", bv = "{v_reverse_max}", ibv = "10 uA", nbv = "1", cjo = "20 pF" }
 
 # Another saturation current i_f / exp((v_f - i_f * r_series) / (n_ideality * Vt)) is the same as a
 # voltage in series with the diode. Vt = 25.85 mV as in the engine (300 K).

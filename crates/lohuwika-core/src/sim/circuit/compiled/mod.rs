@@ -304,6 +304,10 @@ fn unsupported(c: &Circuit, cfg: &Settings) -> Option<&'static str> {
         (!c.drivers.is_empty(), "pin drivers"),
         (!c.monitors.is_empty(), "part with registers"),
         (!c.slots.is_empty(), "state machine"),
+        (
+            c.devices.iter().any(|d| d.kind() == Kind::Charge),
+            "charge element",
+        ),
     ];
     checks.iter().find(|c| c.0).map(|c| c.1)
 }
@@ -546,6 +550,8 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
                     driven: false,
                 });
             }
+            // Refused by `unsupported`.
+            Kind::Charge => return no("charge element"),
             Kind::Bi | Kind::Bv => {
                 let column = |t: &Term| match *t {
                     Term::Node(k) => Some(k),

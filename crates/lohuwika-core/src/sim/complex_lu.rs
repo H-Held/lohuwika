@@ -284,6 +284,53 @@ impl ComplexLu {
         Some(least)
     }
 
+    /// Derivative of `ln det A` when the derivatives of the values are `slopes`, in the order of
+    /// the entries: the elimination of [`factor`](Self::factor), differentiated. NaN without
+    /// valid factors or for a wrong number of slopes.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::complex_lu::ComplexLu;
+    /// use lohuwika_math::complex::Complex;
+    /// // det [s 1; 1 s] = s^2 - 1, at s = 2: 2 s / (s^2 - 1)
+    /// let mut lu = ComplexLu::new(2, &[(0, 0), (0, 1), (1, 0), (1, 1)]).unwrap();
+    /// let s = Complex::from(2.0);
+    /// lu.factor(&[s, Complex::ONE, Complex::ONE, s]).unwrap();
+    /// let slope = lu.log_derivative(&[1.0, 0.0, 0.0, 1.0]);
+    /// assert!((slope - Complex::from(4.0 / 3.0)).abs() < 1e-15);
+    /// ```
+    pub fn log_derivative(&mut self, slopes: &[f64]) -> Complex {
+        if !self.ready || slopes.len() != self.a_src.len() {
+            return Complex::new(f64::NAN, f64::NAN);
+        }
+        let mut l_slope = vec![Complex::ZERO; self.l_val.len()];
+        let mut sum = Complex::ZERO;
+        for k in 0..self.n {
+            let j = self.q[k];
+            for p in self.a_ptr[j]..self.a_ptr[j + 1] {
+                self.x[self.a_row[p]] = Complex::from(slopes[self.a_src[p]]);
+            }
+            for p in self.u_ptr[k]..self.u_ptr[k + 1] {
+                let r = self.u_row[p];
+                let (value, slope) = (self.u_val[p], std::mem::take(&mut self.x[r]));
+                let s = self.pinv[r];
+                for m in self.l_ptr[s]..self.l_ptr[s + 1] {
+                    self.x[self.l_row[m]] -= l_slope[m] * value + self.l_val[m] * slope;
+                }
+            }
+            let pivot = self.u_diag[k];
+            let slope = std::mem::take(&mut self.x[self.perm[k]]);
+            for (own, m) in l_slope[self.l_ptr[k]..self.l_ptr[k + 1]]
+                .iter_mut()
+                .zip(self.l_ptr[k]..)
+            {
+                let v = std::mem::take(&mut self.x[self.l_row[m]]);
+                *own = (v - self.l_val[m] * slope) / pivot;
+            }
+            sum += slope / pivot;
+        }
+        sum
+    }
+
     /// Solve `A x = b` in place. Without valid factors `b` stays as it is.
     pub fn solve(&mut self, b: &mut [Complex]) {
         if !self.ready || b.len() != self.n {

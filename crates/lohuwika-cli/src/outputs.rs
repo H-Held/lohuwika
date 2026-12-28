@@ -7,7 +7,7 @@ use std::collections::hash_map::{Entry, HashMap};
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use lohuwika_libformat::stimulus::{self, Mode};
 use lohuwika_spice::lexer::Line;
@@ -39,7 +39,36 @@ fn existing(path: &Path, _: &fs::Metadata) -> Option<Identity> {
     fs::canonicalize(path).ok().map(Identity::Path)
 }
 
-/// `None`: no regular file and none that could be made (device, pipe, folder, missing folder).
+/// Real path of `folder`. Names that are not there yet stay: `--png-dir` makes its folder.
+fn real_folder(folder: &Path) -> Option<PathBuf> {
+    for known in folder.ancestors() {
+        let there = if known.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            known
+        };
+        let mut real = match fs::canonicalize(there) {
+            Ok(real) => real,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(_) => return None,
+        };
+        for part in folder.strip_prefix(known).ok()?.components() {
+            match part {
+                Component::ParentDir => {
+                    real.pop();
+                }
+                Component::Normal(name) => real.push(name),
+                _ => {}
+            }
+            // `new/../old`: old may be there, and may be a link.
+            real = fs::canonicalize(&real).unwrap_or(real);
+        }
+        return Some(real);
+    }
+    None
+}
+
+/// `None`: no regular file and none that could be made (device, pipe, folder).
 /// `/dev/stdout` may be a regular file, but the shell chose it; `/dev/shm` holds normal files.
 fn identity(path: &Path) -> Option<Identity> {
     const STREAMS: [&str; 5] = [
@@ -57,16 +86,19 @@ fn identity(path: &Path) -> Option<Identity> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         _ => return None,
     }
-    // Not there yet: its folder and its name. A link that leads nowhere makes its target.
+    // Not there yet, or behind a folder that is not there yet: its folder and its name. A link
+    // that leads nowhere makes its target.
     let mut path = path.to_owned();
     for _ in 0..MAX_LINKS {
-        let folder = match path.parent() {
-            Some(p) if !p.as_os_str().is_empty() => p,
-            _ => Path::new("."),
-        };
-        let Ok(target) = fs::read_link(&path) else {
-            let folder = fs::canonicalize(folder).ok()?;
-            return Some(Identity::Path(folder.join(path.file_name()?)));
+        let folder = real_folder(path.parent()?)?;
+        let real = folder.join(path.file_name()?);
+        match fs::metadata(&real) {
+            Ok(m) if m.is_file() => return existing(&real, &m),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            _ => return None,
+        }
+        let Ok(target) = fs::read_link(&real) else {
+            return Some(Identity::Path(real));
         };
         path = folder.join(target);
     }
