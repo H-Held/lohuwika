@@ -89,8 +89,12 @@ voltage source, inductor and behavioural voltage source) and integrates it in ti
 - **Small series resistors** (`basis.rs`, LoHuWiKa#281): `100 S + 1e-12 S` on the diagonal rounds 1 %
   of the leakage away, so a blocked diode with `rs=10m` moves its nodes by volts. When every other
   try failed, the rest of the run uses the voltages across the resistors as unknowns. The equations
-  are the same, but the large conductance no longer meets the leakage. Runs that never fail keep the
-  node voltages as unknowns, and their bits.
+  are the same, but the large conductance no longer meets the leakage. A run that converges can lose the
+  leakage too, without a sign: it solves the rounded matrix (`leakage.rs`, LoHuWiKa#325). So both solvers sum
+  the matrix over each group of nodes that small resistors join and only leakage can hold. If the last
+  bit of the largest conductance hides more than a tenth of `reltol` of that sum, the step is repeated with
+  the other unknowns. The groups are found once, before the run. All other runs keep the node voltages as unknowns, and
+  their bits.
 - **Tiny steps:** the error estimate looks at node voltages and inductor currents. After a step
   below 1e-5 of the maximum step is rejected, it looks at the voltages across capacitances and
   junctions instead, until the steps are above 1e-2 of the maximum step again. A node between

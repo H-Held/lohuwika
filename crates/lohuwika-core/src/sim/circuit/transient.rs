@@ -17,6 +17,7 @@ use super::device::{
     Device, Junction, Kind, Term, BDF2_MAX_RATIO, GMIN, HUGE, NEWTON_STEP_LIMIT,
 };
 use super::drive::{Driver, Schedule};
+use super::leakage::{self, Group};
 use super::machine::{self, Chain, Point, Search};
 use super::monitor;
 use super::pin_current::Solved;
@@ -297,6 +298,25 @@ impl Matrix {
         out.iter_mut().for_each(|v| *v *= ROUNDING);
     }
 
+    /// Sum of the entries between the nodes of `g`; the entries are in ascending order.
+    fn sum_inside(&self, g: &Group) -> f64 {
+        let mut sum = 0.0;
+        for &k in &g.nodes {
+            let row = (k - 1) * self.n;
+            let from = self.at.partition_point(|&at| at < row);
+            let nodes = row + g.inside.len() - 1;
+            for (&at, v) in self.at[from..].iter().zip(&self.value[from..]) {
+                if at >= nodes {
+                    break;
+                }
+                if g.inside[at - row + 1] {
+                    sum += v;
+                }
+            }
+        }
+        sum
+    }
+
     /// Bring the entries into ascending order after new positions.
     fn sort(&mut self) {
         if self.sorted {
@@ -516,8 +536,11 @@ struct Engine<'a> {
     cache: LinearSolver,
     reused: u32,
     matrix: Matrix,
-    /// Set once a step failed in every other way, then for the rest of the run.
+    /// Set once a step failed in every other way, or lost the leakage of one of `weak`, then for
+    /// the rest of the run.
     basis: Option<Basis>,
+    /// Nodes that only leakage can hold (LoHuWiKa#325).
+    weak: Vec<Group>,
     steplog: Option<File>,
     scratch: Scratch,
     buffers: StepBuffers,
@@ -564,9 +587,32 @@ impl<'a> Engine<'a> {
     /// On error `out` holds no valid state.
     fn step(&mut self, input: &State, h: f64, iterations: &mut u32, out: &mut State) -> Result<()> {
         let mut buffers = std::mem::take(&mut self.buffers);
-        let result = self.step_with(input, h, iterations, out, &mut buffers);
+        let mut result = self.step_with(input, h, iterations, out, &mut buffers);
+        if !self.weak.is_empty() && self.lost_leakage(&result) && self.change_basis() {
+            self.newton_failure = None;
+            result = self.step_with(input, h, iterations, out, &mut buffers);
+        }
+        if result.is_err() && self.basis.is_some() && self.predict_guess {
+            // After a jump the extrapolated start can lie volts deep in forward conduction: 1e22 S
+            // beside a leakage of 1e-12 S is a singular matrix. The last point is no such place.
+            self.predict_guess = false;
+            result = self.step_with(input, h, iterations, out, &mut buffers);
+            self.predict_guess = true;
+        }
         self.buffers = buffers;
         result
+    }
+
+    /// The last matrix lost the conductance that holds some nodes: the step converged to a wrong
+    /// solution or did not converge. Not in the operating point, whose helper conductance at every
+    /// node decides there.
+    #[cold]
+    fn lost_leakage(&self, last: &Result<()>) -> bool {
+        let solved = last.is_ok() || self.newton_failure.is_some();
+        solved
+            && self.basis.is_none()
+            && self.frozen.is_none()
+            && (self.weak.iter()).any(|g| g.is_lost(self.matrix.sum_inside(g)))
     }
 
     /// [`step`](Self::step) with its Newton buffers.
@@ -1041,7 +1087,8 @@ impl<'a> Engine<'a> {
         self.fresh
     }
 
-    /// After every other try failed: `true` if the step and the rest of the run go on with the
+    /// After every other try failed, or as soon as a leakage is lost ([`leakage`]): `true` if the
+    /// step and the rest of the run go on with the
     /// unknowns of [`Basis`], `false` if they do already or the circuit gains nothing.
     fn change_basis(&mut self) -> bool {
         if self.basis.is_some() {
@@ -1736,6 +1783,7 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         reused: 0,
         matrix: Matrix::new(n, Vec::new()),
         basis: None,
+        weak: leakage::groups(c, cfg),
         steplog,
         scratch: Scratch::default(),
         buffers: StepBuffers::default(),
