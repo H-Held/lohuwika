@@ -508,3 +508,59 @@ fn stray_through_the_cli() {
         assert!(code == 2 && err.contains(want), "{err}");
     }
 }
+
+/// LoHuWiKa#037: `thermal` with its options, and the CSV that stays when the board gets too hot.
+#[test]
+fn thermal_through_the_cli() {
+    let dir = Dir::new("thermal");
+    let board = dir.0.join("b.kicad_pcb");
+    fs::copy(fixture("fin.kicad_pcb"), &board).expect("copy");
+    let config = |power: f64| {
+        let text =
+            format!("[dc]\ngrid_mm = 1.0\n\n[[heat_source]]\nref = \"R1\"\npower_w = {power:?}\n");
+        fs::write(dir.0.join("lohuwika-layout.toml"), text).expect("config");
+    };
+    config(1.0);
+    let board = board.to_string_lossy();
+    let path = |name: &str| dir.0.join(name).to_string_lossy().into_owned();
+    let (csv, images, view) = (path("t.csv"), path("img"), path("v.html"));
+    let run = ["layout", "thermal", &board, "--t-end", "2"];
+    let more = ["--steady", "--json", "--csv", &csv, "--png-every", "1"];
+    let more = [&run[..], &more, &["--png-dir", &images, "--view", &view]].concat();
+    let (code, out, err) = cli(&more);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let v: Value = serde_json::from_str(&out).expect("JSON");
+    assert_eq!(v["results"]["steps"], 20);
+    assert_eq!(v["results"]["images"][2]["name"], "thermal_0002.png");
+    assert!(dir.0.join("img/thermal_0002.png").exists());
+    assert!(fs::read_to_string(&view)
+        .expect("view")
+        .contains("id=\"time\""));
+    let text = fs::read_to_string(&csv).expect("csv");
+    // Header, t = 0, 20 steps, steady state.
+    assert_eq!(text.lines().count(), 23);
+    assert!(text.lines().last().is_some_and(|l| l.starts_with("inf,")));
+
+    config(1000.0);
+    let (code, out, err) = cli(&[&run[..], &["--csv", &csv]].concat());
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert!(
+        err.starts_with("error E0911: temperature ") && err.ends_with(" mm; model not valid\n")
+    );
+    let text = fs::read_to_string(&csv).expect("csv");
+    let lengths: Vec<usize> = text.lines().map(|l| l.split(',').count()).collect();
+    assert!(text.ends_with('\n') && lengths.len() > 1);
+    assert!(lengths.iter().all(|n| *n == lengths[0]));
+
+    let (code, _, err) = cli(&["layout", "thermal", &board]);
+    let want = "error E0706: thermal needs --t-end <s> or --steady\n";
+    assert_eq!((code, err.as_str()), (2, want));
+    let (code, _, err) = cli(&["layout", "thermal", &board, "--t-end", "soon"]);
+    assert!(
+        code == 2 && err.contains("--t-end: cannot read value 'soon'"),
+        "{err}"
+    );
+    let (code, _, err) = cli(&["layout", "dc", &board, "--steady"]);
+    let want = "error E0706: --t-end, --steady, --csv and --png-every are options of the tool thermal, not 'dc'\n";
+    assert_eq!((code, err.as_str()), (2, want));
+}

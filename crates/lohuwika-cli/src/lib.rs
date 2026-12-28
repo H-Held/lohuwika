@@ -120,7 +120,7 @@ const USAGE_TEXT: &str = "Usage:
                                    which fault breaks which .check (docs/api/robust.md)
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
-                                   crossings, kelvin, loops, decoupling, stray)
+                                   crossings, kelvin, loops, decoupling, stray, thermal)
   lohuwika live <board.kicad_pcb> --live <target> [options]
                                    watch a KiCad 10 board and send the layout checks, and a
                                    Monte Carlo analysis with values of the layout, after
@@ -329,7 +329,9 @@ Options of layout (docs/api/layout.md):
   --delta-t <K>         with --ipc-check: temperature rise, > 0 and <= 100 (default 10)
   --strict              with --ipc-check: exit code 3 when there are findings
   --png-dir <dir>       field: one image per copper layer in <dir>
+                        thermal: folder for the images of --png-every
   --view <file>         field: interactive HTML viewer of the current flow
+                        thermal: the same with the temperature and a time slider
   --ref-net <net>       field: net whose lowest voltage shows as 0 mV
   --suggest             kelvin: print config entries for the current shunts of the board
                         loops: list the pads of --nets per part
@@ -340,6 +342,10 @@ Options of layout (docs/api/layout.md):
   --reference           decoupling: compare with the reference layout of the library part
   --save-config         with --assign: write these entries into the config file
   --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
+  --t-end <s>           thermal: calculate the temperature over this time
+  --steady              thermal: calculate the final state, after --t-end if both are given
+  --csv <file>          thermal: temperatures, currents and energy balance of every time step
+  --png-every <s>       thermal: an image of the temperature every so many seconds
 
 Options of live (docs/api/live.md):
   --live stdout|file:<path>|tcp:127.0.0.1:<port>

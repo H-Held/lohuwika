@@ -134,3 +134,9 @@ Own drawings, not the layout of a manufacturer. All pads are 1 x 1 mm on the fro
   (27, 23). C1 at (25, 27), pads 4 mm apart: input loop 4 x 4 mm, plus 0.5 x 4 mm of a detour of the
   ground track. L1 (23, 12) to (33, 12), C2 (33, 20) to (33, 23). Tracks 1 mm. Output loop
   10 x 11 mm less a triangle of 4 x 6 mm: 98 mm².
+
+## fin (LoHuWiKa#037)
+
+Written by `python3 make_thermal.py` as text; not opened in KiCad (not available on that machine).
+Copper strip 100 x 10 mm on the front, 70 um, on a board of the same size, 1.6 mm. R1 (1 x 10 mm) at the left
+end is the heater, TP1 the same at the right end. No copper on the back.

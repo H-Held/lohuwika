@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use lohuwika_layout::config::{DEFAULT_NAME, OLD_DEFAULT_NAME};
 use lohuwika_layout::dc::ipc::DEFAULT_DELTA_T;
+use lohuwika_layout::thermal::output::image_names;
 use lohuwika_layout::{run, Detail, Options};
 
 use crate::outputs::Files;
@@ -28,7 +29,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             }
         };
         match a {
-            "--config" | "--group" | "--loss-out" | "--png" | "--png-dir" | "--view"
+            "--config" | "--group" | "--loss-out" | "--png" | "--png-dir" | "--view" | "--csv"
             | "--ref-net" | "--sim" | "--nets" | "--assign" | "--victims" => {
                 let v = match value(a) {
                     Ok(v) => v,
@@ -40,6 +41,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
                     "--loss-out" => opts.loss_out = Some(PathBuf::from(v)),
                     "--png" => opts.png = Some(PathBuf::from(v)),
                     "--png-dir" => opts.png_dir = Some(PathBuf::from(v)),
+                    "--csv" => opts.csv = Some(PathBuf::from(v)),
                     "--sim" => opts.sim = Some(PathBuf::from(v)),
                     "--assign" => opts.assign = Some(v),
                     "--nets" | "--victims" => {
@@ -68,16 +70,19 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
                 }
                 Err(code) => return *code,
             },
-            "--delta-t" => match value(a) {
+            "--delta-t" | "--t-end" | "--png-every" => match value(a) {
                 Ok(v) => match v.parse::<f64>() {
-                    Ok(t) => delta_t = Some(t),
-                    Err(_) => {
-                        return usage_error(err, &format!("--delta-t: cannot read value '{v}'"))
-                    }
+                    Ok(t) => match a {
+                        "--t-end" => opts.t_end = Some(t),
+                        "--png-every" => opts.png_every = Some(t),
+                        _ => delta_t = Some(t),
+                    },
+                    Err(_) => return usage_error(err, &format!("{a}: cannot read value '{v}'")),
                 },
                 Err(code) => return code,
             },
             "--ipc-check" => ipc_check = true,
+            "--steady" => opts.steady = true,
             "--suggest" => opts.suggest = true,
             "--dc" => opts.dc = true,
             "--strict" => opts.strict = true,
@@ -106,10 +111,11 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     opts.tool = tool.to_owned();
     opts.board = PathBuf::from(board);
     let path = |p: &Option<PathBuf>| p.clone().unwrap_or_default();
-    let files = Files::default()
+    let mut files = Files::default()
         .output("--loss-out", path(&opts.loss_out))
         .output("--png", path(&opts.png))
         .output("--view", path(&opts.view))
+        .output("--csv", path(&opts.csv))
         .input("the board", &opts.board)
         .config(
             opts.config.as_deref(),
@@ -117,6 +123,14 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             [DEFAULT_NAME, OLD_DEFAULT_NAME],
         )
         .input("the file of --sim", path(&opts.sim));
+    if let (Some(dir), Some(end), Some(every)) = (&opts.png_dir, opts.t_end, opts.png_every) {
+        // Values that make no images are refused later.
+        if end.is_finite() && every > 0.0 {
+            for name in image_names(end, every) {
+                files = files.output("--png-dir", dir.join(name));
+            }
+        }
+    }
     if let Some(text) = files.clash() {
         return usage_error(err, &text);
     }

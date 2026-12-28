@@ -11,6 +11,7 @@ use lohuwika_libformat::part::{check_part_file, PartInfo};
 use lohuwika_libformat::toml::{self, Data, Node, Table};
 
 use crate::board::Board;
+use crate::thermal::config as thermal;
 use crate::{sha256, LayoutError};
 
 /// Default file name, looked up next to the board.
@@ -77,6 +78,8 @@ pub struct Config {
     pub stray: StrayRules,
     /// `[[live.param]]` (LoHuWiKa#113).
     pub live: Vec<LiveParam>,
+    /// `[thermal]`, `[[heat_source]]`, `[[fixed_temperature]]` (LoHuWiKa#037).
+    pub thermal: thermal::ThermalConfig,
 }
 
 /// `[[live.param]]`: an element of a netlist whose value comes from the layout.
@@ -475,6 +478,7 @@ impl Config {
             inductors: Vec::new(),
             stray: StrayRules::default(),
             live: Vec::new(),
+            thermal: thermal::ThermalConfig::default(),
         }
     }
 
@@ -645,6 +649,7 @@ impl Config {
                 }
             }
         }
+        self.thermal.check_names(board)?;
         let names = self.entries.iter().map(|e| e.name.as_str());
         let names: BTreeSet<&str> = names
             .chain(self.kelvin.iter().map(|k| k.name.as_str()))
@@ -665,7 +670,7 @@ impl Config {
     }
 }
 
-fn unknown(kind: &str, name: &str) -> LayoutError {
+pub(crate) fn unknown(kind: &str, name: &str) -> LayoutError {
     LayoutError::input("E0703", format!("unknown {kind} '{name}'"))
 }
 
@@ -1007,6 +1012,19 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
                     }
                 }
             }
+            "thermal" => cfg
+                .thermal
+                .settings(&path, table(&path, &top.value, "thermal")?)?,
+            "heat_source" => {
+                for t in tables(&path, &top.value, "heat_source")? {
+                    cfg.thermal.add_heat_source(&path, t)?;
+                }
+            }
+            "fixed_temperature" => {
+                for t in tables(&path, &top.value, "fixed_temperature")? {
+                    cfg.thermal.add_fixed(&path, t)?;
+                }
+            }
             "dc_source" | "dc_sink" => {
                 let source = top.key == "dc_source";
                 for t in tables(&path, &top.value, &top.key)? {
@@ -1028,6 +1046,7 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
             other => return Err(unknown_key(&path, other, top.key_span.start.line)),
         }
     }
+    cfg.thermal.check(&path)?;
     let mut seen = BTreeSet::new();
     let dc_names = cfg
         .dc
@@ -1073,7 +1092,7 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
     Ok(cfg)
 }
 
-fn unknown_key(path: &Path, key: &str, line: usize) -> LayoutError {
+pub(crate) fn unknown_key(path: &Path, key: &str, line: usize) -> LayoutError {
     LayoutError::input(
         "E0702",
         format!("unknown key '{key}' in {}:{line}", path.display()),
@@ -1081,14 +1100,14 @@ fn unknown_key(path: &Path, key: &str, line: usize) -> LayoutError {
 }
 
 /// E0702 for the first key of `t` that is not in `known`.
-fn only_keys(path: &Path, t: &Table, known: &[&str]) -> Result<(), LayoutError> {
+pub(crate) fn only_keys(path: &Path, t: &Table, known: &[&str]) -> Result<(), LayoutError> {
     let wrong = t.entries.iter().find(|k| !known.contains(&k.key.as_str()));
     wrong.map_or(Ok(()), |k| {
         Err(unknown_key(path, &k.key, k.key_span.start.line))
     })
 }
 
-fn invalid(path: &Path, line: usize, what: &str) -> LayoutError {
+pub(crate) fn invalid(path: &Path, line: usize, what: &str) -> LayoutError {
     LayoutError::input(
         "E0705",
         format!("invalid config {}:{line}: {what}", path.display()),
@@ -1112,7 +1131,12 @@ fn tables<'a>(path: &Path, n: &'a Node, key: &str) -> Result<Vec<&'a Table>, Lay
     items.iter().map(|i| i.as_table().ok_or_else(err)).collect()
 }
 
-fn req_str(path: &Path, t: &Table, key: &str, line: usize) -> Result<String, LayoutError> {
+pub(crate) fn req_str(
+    path: &Path,
+    t: &Table,
+    key: &str,
+    line: usize,
+) -> Result<String, LayoutError> {
     match t.get(key) {
         Some(n) => n
             .as_str()
@@ -1753,7 +1777,7 @@ fn dc_element(path: &Path, t: &Table) -> Result<DcElement, LayoutError> {
     })
 }
 
-fn number(path: &Path, t: &Table, key: &str) -> Result<Option<f64>, LayoutError> {
+pub(crate) fn number(path: &Path, t: &Table, key: &str) -> Result<Option<f64>, LayoutError> {
     match t.get(key) {
         None => Ok(None),
         Some(n) => n
@@ -1771,7 +1795,12 @@ fn number(path: &Path, t: &Table, key: &str) -> Result<Option<f64>, LayoutError>
 }
 
 /// As [`number`], but only above 0.
-fn positive(path: &Path, t: &Table, key: &str, line: usize) -> Result<Option<f64>, LayoutError> {
+pub(crate) fn positive(
+    path: &Path,
+    t: &Table,
+    key: &str,
+    line: usize,
+) -> Result<Option<f64>, LayoutError> {
     match number(path, t, key)? {
         Some(v) if v <= 0.0 => Err(invalid(path, line, &format!("{key} must be a number > 0"))),
         v => Ok(v),
@@ -1787,7 +1816,12 @@ fn above_zero(path: &Path, e: &toml::Entry) -> Result<f64, LayoutError> {
     })
 }
 
-fn point(path: &Path, t: &Table, key: &str, line: usize) -> Result<(f64, f64), LayoutError> {
+pub(crate) fn point(
+    path: &Path,
+    t: &Table,
+    key: &str,
+    line: usize,
+) -> Result<(f64, f64), LayoutError> {
     let err = |l: usize| invalid(path, l, &format!("'{key}' must be [x, y] in mm"));
     let n = t.get(key).ok_or_else(|| err(line))?;
     match n.as_array() {

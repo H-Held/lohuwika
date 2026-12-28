@@ -4,7 +4,8 @@ Analyses the saved KiCad 10 board file (`.kicad_pcb`). No KiCad needed at run
 time, no KiCad code linked. Base of all layout tools; MCP wrapper later
 (LoHuWiKa#042). Tickets: LoHuWiKa#032 (core, `info`), LoHuWiKa#036 (`dc`), LoHuWiKa#046
 (`field`), LoHuWiKa#035 (`crossings`), LoHuWiKa#085 (`kelvin`), LoHuWiKa#033 (`loops`),
-LoHuWiKa#034 (`decoupling`), LoHuWiKa#086 (`kelvin --dc`), LoHuWiKa#110 (`stray`).
+LoHuWiKa#034 (`decoupling`), LoHuWiKa#086 (`kelvin --dc`), LoHuWiKa#110 (`stray`),
+LoHuWiKa#037 (`thermal`).
 
 ## Command line
 
@@ -15,11 +16,12 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]] [--suggest] [--reference]
               [--nets <n1,n2,...>] [--sim <result.csv>] [--dc]
               [--assign <CAP:IC,...> [--save-config]] [--victims <n1,n2,...>]
+              [--t-end <s>] [--steady] [--csv <file>] [--png-every <s>]
 ```
 
 | Option | Meaning |
 |---|---|
-| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033), `decoupling` (034), `stray` (110) |
+| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033), `decoupling` (034), `stray` (110), `thermal` (037) |
 | `--config <file>` | config file. Default: `lohuwika-layout.toml` next to the board, if it exists |
 | `--group <name>` | only the entries of this config group |
 | `--json` | one JSON object (below) instead of text |
@@ -31,8 +33,8 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--ipc-check` | `dc` only: compare every track width with IPC-2221 ([below](#track-width-check---ipc-check)) |
 | `--delta-t <K>` | with `--ipc-check`: temperature rise, above 0, at most 100; default 10 |
 | `--strict` | with `--ipc-check`: exit 3 when there are findings |
-| `--png-dir <dir>` | `field` only: one image per copper layer |
-| `--view <file>` | `field` only: interactive HTML viewer |
+| `--png-dir <dir>` | `field`: one image per copper layer. `thermal`: folder for the images of `--png-every` |
+| `--view <file>` | `field`: interactive HTML viewer. `thermal`: the same with the temperature and a time slider |
 | `--ref-net <net>` | `field` only: net whose lowest voltage is 0 mV (wins over `[field] ref_net`) |
 | `--suggest` | `kelvin`: print config entries for the current shunts of the board instead of the check. `loops`: list the pads of `--nets` per part |
 | `--dc` | `kelvin` only: sense errors from the DC current distribution ([below](#sense-error---dc)) |
@@ -42,6 +44,10 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--reference` | `decoupling` only: compare the capacitors with the reference layout in the library part of the IC ([below](#hot-loops-and-reference-layout-lohuwika101)) |
 | `--save-config` | with `--assign`: add these entries to the config file, or to a new `lohuwika-layout.toml` next to the board. A call that fails changes no file |
 | `--victims <n1,n2,...>` | `stray` only: the nets to look at, instead of those of the config |
+| `--t-end <s>` | `thermal` only: calculate the temperature over this time |
+| `--steady` | `thermal` only: calculate the final state; with `--t-end` after the run |
+| `--csv <file>` | `thermal` only: one row per time step |
+| `--png-every <s>` | `thermal` only, with `--t-end` and `--png-dir`: an image every so many seconds |
 
 With `--trace <dir>` (LoHuWiKa#045) the call is recorded as tool `layout <tool>`
 with `detail` `full` or `summary`.
@@ -51,7 +57,7 @@ with `detail` `full` or `summary`.
 | Exit | When |
 |---|---|
 | 0 | run ok. Findings are not errors |
-| 1 | input or config error (E0700 to E0703, E0705 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1380, E1381), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942) |
+| 1 | input or config error (E0700 to E0703, E0705 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1380, E1381), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942), `thermal` errors (E0901 to E0904, E0910 to E0912) |
 | 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), or invalid command line |
 | 3 | findings with `--strict` |
 
@@ -65,7 +71,7 @@ Errors go to standard error, one line, exact text:
 | E0703 | `error E0703: unknown <kind> '<name>'`, kind `pad`, `net`, `ref`, `group`, `entry` |
 | E0704 | `error E0704: no baseline at '<path>'; run with --save-baseline first` |
 | E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name); `error E0705: cannot write config '<path>': <reason>` (`--save-config`) |
-| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --victims is an option of the tool stray, not '<tool>'`, `error E0706: --suggest does not work with --compare or --save-baseline` |
+| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, thermal)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --victims is an option of the tool stray, not '<tool>'`, `error E0706: --suggest does not work with --compare or --save-baseline`; exit 2, `thermal`: `--t-end, --steady, --csv and --png-every are options of the tool thermal, not '<tool>'`, `thermal needs --t-end <s> or --steady`, `<option> must be a number > 0`, `--png-every <s> and --png-dir <dir> need each other`, `--png-every needs --t-end <s>` |
 | E0707 | `error E0707: baseline '<path>' is not valid JSON: <reason>` |
 | E0708 | `error E0708: cannot write baseline '<path>': <reason>` |
 | E0709 | `error E0709: baseline '<path>' belongs to board '<a>', not '<b>'; delete the file if the board was renamed` (`--save-baseline`, `--compare`) |
@@ -80,10 +86,13 @@ Errors go to standard error, one line, exact text:
 | E0742 | `error E0742: kelvin --dc needs [[dc_source]] and [[dc_sink]] items in the config` (one of them is missing) |
 | E0743 | `error E0743: kelvin '<name>': no dc_element for shunt <ref>` (`--dc`: no element between two pads of the shunt) |
 | E0900 | `error E0900: no path from source '<name>' to any sink` (also when the config has no `[[dc_sink]]`) |
-| E0901 | `error E0901: grid has <n> cells; raise grid_mm` (more than 50 million cells over all copper layers) |
+| E0901 | `error E0901: grid has <n> cells; raise grid_mm` (more than 50 million cells over all copper layers; `thermal`: 5 million) |
 | E0902 | `error E0902: solver did not converge (residual <r>)`; no output file is written |
-| E0903 | `dc` setup: `dc needs at least one [[dc_source]] in the config`, `'<name>' touches no copper (pad <REF.PAD>)` or `(area on <layer>)`, `'<a>' and '<b>' use the same copper`, `board has no copper layer`, `board has no copper` |
-| E0904 | `error E0904: cannot write '<path>': <reason>` (`--loss-out`, `--png`) |
+| E0903 | `dc` setup: `dc needs at least one [[dc_source]] in the config`, `'<name>' touches no copper (pad <REF.PAD>)` or `(area on <layer>)`, `'<a>' and '<b>' use the same copper`, `board has no copper layer`, `board has no copper`; `thermal`: `fixed_temperature '<name>' touches no cell of the board`, `'<a>' and '<b>' hold the same place`, `heat_source '<ref>' has no area on the board`, `no steady state: no heat leaves the board (...)`, `<save_every or --png-every> must not be below dt (<s> s)`, `<n> time steps; raise dt`, `<n> images; raise --png-every`, `the view needs <n> temperatures; raise save_every or grid_mm` |
+| E0904 | `error E0904: cannot write '<path>': <reason>` (`--loss-out`, `--png`; `thermal`: `--csv`, `--png-dir`, `--view`) |
+| E0910 | `error E0910: electro-thermal coupling did not converge at t = <s> s` (or `in the steady state`): 50 rounds were not enough. The CSV holds all steps before |
+| E0911 | `error E0911: temperature <T> °C at (<x>, <y>) mm; model not valid`: above 1000 °C. The CSV holds all steps before |
+| E0912 | `error E0912: dt must be > 0` |
 | E0940 | `error E0940: reference net '<net>' not found` |
 | E0941 | `error E0941: reference net '<net>' carries no current (no path to a sink)` |
 | E0942 | `error E0942: cannot write '<path>': <reason>` (`field`: `--view`, `--png-dir`) |
@@ -847,6 +856,97 @@ Warnings: `'<name>' uses both sides; area is the projection`,
 `--reference needs [[ic]] entries with ref and part in the config`, `<ic>: '<part>' has no [reference_layout]`.
 
 `--compare`: the values of the hot loops and both deviations lower is better.
+
+## Tool `thermal`: temperature over time (LoHuWiKa#037)
+
+```text
+lohuwika layout thermal board.kicad_pcb --t-end 300 --csv heat.csv --view heat.html
+lohuwika layout thermal board.kicad_pcb --steady
+```
+
+Heat from the current in the copper (`[[dc_source]]`, `[[dc_sink]]`, `[[dc_element]]` as in [`dc`](#tool-dc-dc-current-in-the-copper-lohuwika036))
+and from parts spreads over the board. Hot copper has more resistance, so the current moves to cooler
+copper; every time step repeats both until they fit. Without `[[dc_source]]` only the parts give heat.
+
+```toml
+[thermal]                       # optional, all keys too
+k_copper = 390.0                # W/(m·K)
+k_fr4_in_plane = 0.8            # W/(m·K), along the board
+k_fr4_through = 0.3             # W/(m·K), through the board; above 0
+cv_copper = 3.45e6              # heat capacity, J/(m³·K)
+cv_fr4 = 2.0e6                  # J/(m³·K)
+tempco = 0.00393                # copper resistance, 1/K at 20 °C; 0: the current does not move
+h = 10.0                        # convection on both sides, W/(m²·K)
+emissivity = 0.9                # radiation on both sides, 0 to 1
+ambient_c = 25.0                # °C
+start_c = 25.0                  # °C at t = 0; default: ambient
+dt = 0.1                        # time step, s
+save_every = 10.0               # s between two saved states (JSON, viewer); default: a tenth of the run
+png_range_c = [25.0, 80.0]      # colour scale of the images; default: lowest to highest of each image
+
+[[heat_source]]                 # loss of a part, spread over its area
+ref = "U1"
+power_w = 1.5
+
+[[fixed_temperature]]           # heat sink or screw
+name = "screw"
+pad = "H1.1"                    # or layer = "B.Cu" with from = [x, y] and to = [x, y]
+temperature_c = 40.0            # default: ambient
+```
+
+The material values are assumptions for usual FR4. The grid and `max_iterations` come from `[dc]`; `temperature_c`
+there is not used. An unknown part, pad or layer is E0703.
+
+### Model
+
+- One temperature per grid cell and copper layer, on the same grid as `dc`. FR4 is shared between the layers:
+  half of each gap belongs to the layer above it, half to the one below.
+- Conduction along the layers in copper and FR4, between the layers through FR4 and the barrels of the vias.
+- The front and the back give heat to the air: `h · (T − Ta) + emissivity · σ · (T⁴ − Ta⁴)`, in kelvin. Inner
+  layers and the edges of the board do not. Air flow and other boards near by are not in the model.
+- Cells outside of the board outline and in its cutouts are no board. When the outline is not closed the whole
+  grid counts, with a warning.
+- The area of a part is the box around its pads, on its side of the board. The loss of a `[[dc_element]]` goes
+  half into each of its two pads.
+- Time steps are implicit (backward Euler), so a long `dt` is stable but less exact: the error falls in
+  proportion to `dt`. Compare with half the step when the start of a curve matters.
+- The rounds of current and temperature end when no cell changes by 0.01 K or more; 50 rounds at most (E0910).
+
+Limits (E0901, E0903): 5 million cells, 10 million time steps, 10 000 images, 50 million temperatures in the viewer.
+
+### Results
+
+`--csv <file>`: the state at t = 0 and after every step; with `--steady` a last row with `t_s` = `inf`. The file grows
+while the run goes on and always ends with a complete row.
+
+| Column | Meaning |
+|---|---|
+| `t_s` | time |
+| `max_c`, `max_layer`, `max_x_mm`, `max_y_mm` | highest temperature and its cell |
+| `electrical_j`, `parts_j` | energy of this step from the ports and from `[[heat_source]]` |
+| `joule_j` | loss in the copper alone |
+| `stored_j`, `convection_j`, `radiation_j`, `fixed_j` | energy that the board stores, and that leaves it to the air and to fixed places |
+| `energy_error` | part of the input that is missing: \|in − stored − out\| / in |
+| `I(<name>)` | current of a port or `[[dc_element]]`, A |
+| `T(<REF.PAD>)`, `T(<REF>)` | mean temperature of a pad (copper cells of all layers) and of the area of a part, °C |
+
+In the row `inf` the energies are those of one second. The input comes from the voltages and currents of the ports
+and from the config, stored and leaving energy from the temperatures: the balance is a check, not a
+result of the solver. It stays below 10⁻⁶.
+
+JSON `results`: `grid`, `ambient_c`, `dt_s`, `steps`, `coupling_rounds` (most of a step), `times` (saved states with
+`t_s`, `max_c`, `layer`, `x_mm`, `y_mm`; `t_s` null: steady state), `max_c` and `max_at` (highest of the whole run),
+`pads` and `parts` at the end (hottest first), `currents` (`current_a` at the end, `start_current_a`), `energy` (sum of the
+run in mJ, `error_ppb` the largest of a step), `steady_power` (mW), `images`. `--compare`: temperatures and
+`error_ppb` lower is better.
+
+`--png-every <s> --png-dir <dir>`: `thermal_0000.png` for t = 0, then one image each time; all copper layers one below
+the other, blue is cold, red is hot, grey is no board.
+
+`--view <file>`: the [viewer of `field`](#tool-field-current-flow-on-the-board-lohuwika046) with the temperature as colour
+(switch `temperature`) and a slider over the saved states. A click shows T of the point and of the part there.
+Arrows and voltages are those of the end. The file needs about 5 bytes more per cell and saved state. Scripted
+checks: `#test=time:<index>;click:...`.
 
 ## Tool `stray`: stray field of inductors (LoHuWiKa#110)
 

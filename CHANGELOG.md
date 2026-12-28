@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout thermal`: temperature of the board over time (`--t-end`) and at the end (`--steady`) from the loss of
+  the copper and of parts (`[[heat_source]]`), with convection, radiation and `[[fixed_temperature]]`. Hot copper has
+  more resistance and moves the current. CSV per step with the energy balance (`--csv`), images (`--png-every`),
+  viewer with a time slider (`--view`). New errors E0910 to E0912
+  ([docs/api/layout.md](docs/api/layout.md#tool-thermal-temperature-over-time-lohuwika037), LoHuWiKa#037). (Y)
 - `lohuwika live <board.kicad_pcb> --live <target>`: runs the layout checks again after every change of a KiCad board
   and sends one JSON line per check with what changed (`--checks`, `--config`). With `--netlist` and `--mc` a Monte
   Carlo analysis follows; `[[live.param]]` in `lohuwika-layout.toml` gives elements of the netlist the trace
