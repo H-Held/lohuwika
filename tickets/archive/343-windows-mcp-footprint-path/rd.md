@@ -1,10 +1,10 @@
 # 343 - Windows CI: `lohuwika-mcp` unit test `footprint::tests::library_tables` fails (path separators)
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (path text in one message or its test)
 - Task: INT-10
 - Requested by: Dennis's AI (CI run 51969062575 of 339, 2026-12-26)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/343-windows-mcp-footprint-path
 - Merge into: dev

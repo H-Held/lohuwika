@@ -46,9 +46,20 @@ counts.
 | 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | blocked | easy | - | dev | [decision](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md) |
 | 333 | [`timer_l1` 1.3 times faster (rest of 192 R4)](333-timer-l1-speed/rd.md) | blocked | hard | - | dev | 192, [decision](../decisions/open/2026-12-26-192-timer-l1-speed.md) |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
-| 341 | [`lohuwika-cli` `tests/examples.rs` releases a port and binds it again](341-examples-test-port-reuse/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 342 | [Windows CI: `lohuwika-mcp --test mcp_http` fails, state folder has 3 access entries](342-windows-mcp-state-folder-acl/rd.md) | ready | medium | - | dev | none |
-| 343 | [Windows CI: `lohuwika-mcp` unit test `footprint::tests::library_tables` fails (path separators)](343-windows-mcp-footprint-path/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 342 | [Windows CI: `lohuwika-mcp --test mcp_http` fails, state folder has 3 access entries](342-windows-mcp-state-folder-acl/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 344 | [Bug: `.pz ... zer` on a singular circuit gives E1184 instead of E1183](344-pz-zeros-singular-code/rd.md) | ready | easy | - | dev | none |
+| 345 | [Bug: `--period-cache --progress=json` says `cache.enabled: false` in progress lines of the general solver](345-progress-period-cache-general-solver/rd.md) | ready | easy | - | dev | none |
+| 346 | [Bug: `.ac`, `.loop` and `.noise` drop `l_vs_current` of a part with bead tables without a message](346-bead-with-l-vs-current-small-signal/rd.md) | ready | medium | - | dev | none |
+| 347 | [Bug: exact linear steps skip the check of the solver settings (endless loop with `max_step` 0)](347-linexact-invalid-settings/rd.md) | ready | easy | - | dev | none |
+| 348 | [Bug: KiCad import ignores an unreadable project file; pad warnings repeat](348-kicad-import-project-file-errors/rd.md) | ready | easy | - | dev | none |
+| 349 | [Bug: `route --zone-vias` adds a second via on a second run](349-route-zone-vias-second-run/rd.md) | ready | medium | - | dev | none |
+| 350 | [Bug: `layout hf` names `grid_mm` in E0901 instead of `[hf] peec_grid_mm`](350-layout-hf-grid-message/rd.md) | ready | easy | - | dev | none |
+| 351 | [Security: lohuwika-mcp trusts KiCad sockets in `/tmp/kicad` by a stat before connect, and takes `lib_id` path parts](351-mcp-kicad-socket-and-lib-id-paths/rd.md) | ready | medium | - | dev | none |
+| 352 | [Bug: lohuwika-mcp: stale state folders break `confirm`; relative `KICAD_CLI`; wait errors reported as timeout](352-mcp-server-state-and-kicad-cli/rd.md) | ready | medium | - | dev | none |
+| 353 | [Bug: `run` of a folder without a project file exits 1 without a message; `test` gives E1012 where `run` gives E1051](353-project-run-and-test-step-messages/rd.md) | ready | easy | - | dev | none |
+| 354 | [Bug: `[[tests.expect]]` reference file gets E0091 next to its cell error](354-libcheck-expect-file-utf8-after-error/rd.md) | ready | easy | - | dev | none |
+| 355 | [Tests: missing tests found by cleanup 329 (engine, CLI, library, route, KiCad import)](355-missing-tests-cleanup-329/rd.md) | ready | medium | - | dev | none |
+| 356 | [lohuwika-mcp: missing tests and duplicated code found by cleanup 329](356-mcp-tests-and-duplication/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
@@ -346,6 +357,8 @@ Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
 Entries stay after archiving.
 
+- 343: TC-343-1 (`lohuwika-mcp` `footprint::tests::library_tables` expects the library folder with the system's separators), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
+- 341: TC-341-1, `examples::examples_run` holds the port of the copied `cosim.toml` bound without listening (`support::closed_port`) instead of releasing it, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 339: TC-339-1 (`lohuwika-libcheck` `charge.rs` compares console text with `\n` line ends; Windows), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 338: TC-338-1, `mcp_http::c2_other_addresses_are_refused_before_any_socket` holds its first listener instead of binding the port twice, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 337: TC-337-1 (`project_sidecar.rs` helper removes the scratch folder also JSON escaped and with `/`; Windows), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
