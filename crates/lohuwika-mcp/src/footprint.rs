@@ -678,17 +678,23 @@ pub fn find(lib: &str, name: &str, env: &LibEnv) -> Result<PathBuf, String> {
                     row.kind
                 ));
             }
-            return file_in(&PathBuf::from(expand(&row.uri, env)), name);
+            return file_in(&native(&expand(&row.uri, env)), name);
         }
     }
     if !global_found {
-        let dir =
-            PathBuf::from(expand("${KICAD10_FOOTPRINT_DIR}", env)).join(format!("{lib}.pretty"));
+        let dir = native(&expand("${KICAD10_FOOTPRINT_DIR}", env)).join(format!("{lib}.pretty"));
         if dir.is_dir() {
             return file_in(&dir, name);
         }
     }
     Err(format!("library '{lib}' is not in fp-lib-table"))
+}
+
+/// `path` with the separators of the system. `fp-lib-table` URIs use `/` on every system
+/// (`${KIPRJMOD}/lib.pretty`); on Windows the parts are joined with `\` again, so messages show
+/// one kind of separator. Elsewhere `\` is a normal character of a name and stays.
+fn native(path: &str) -> PathBuf {
+    Path::new(path).components().collect()
 }
 
 fn file_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
@@ -1496,10 +1502,32 @@ mod tests {
     }
 
     #[test]
+    fn native_separators() {
+        // Positive: a URI with `/` gets the separators of the system.
+        let p = native("base/lib/My.pretty");
+        let want = Path::new("base").join("lib").join("My.pretty");
+        assert_eq!(p.display().to_string(), want.display().to_string());
+        // Negative: `\` is only a separator on Windows; elsewhere it stays part of the name.
+        let q = native("lib\\My.pretty");
+        assert_eq!(q.display().to_string(), "lib\\My.pretty");
+        if cfg!(windows) {
+            assert_eq!(q.components().count(), 2);
+            assert_eq!(
+                native("C:/kicad/lib").display().to_string(),
+                "C:\\kicad\\lib"
+            );
+        } else {
+            assert_eq!(q.components().count(), 1);
+        }
+    }
+
+    #[test]
     fn library_tables() {
         let d = std::env::temp_dir().join(format!("lohuwika-mcp-fp-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let lib = d.join("lib/My.pretty");
+        // TC-343-1: joined part by part; `join("lib/My.pretty")` kept a `/` on Windows, which the
+        // message must not show (docs/api/mcp.md, footprints).
+        let lib = d.join("lib").join("My.pretty");
         std::fs::create_dir_all(&lib).unwrap();
         std::fs::write(lib.join("A.kicad_mod"), FP).unwrap();
         std::fs::write(
