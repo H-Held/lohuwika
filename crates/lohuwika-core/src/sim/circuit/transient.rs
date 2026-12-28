@@ -873,12 +873,21 @@ impl<'a> Engine<'a> {
             // Damped Newton: scale the whole update so no PN junction moves more than the limit.
             if !self.linear {
                 let mut biggest = 0.0_f64;
+                // Only in the restart of [`forget`](Self::forget): with the trapezoid rule the
+                // step would succeed and keep the ringing of the inductor.
+                let wide = self.fresh && self.basis.is_some();
                 let limit = |anode: usize, cathode: usize, biggest: &mut f64| {
                     let before = v_at(guess, anode) - v_at(guess, cathode);
                     let after = v_at(solved, anode) - v_at(solved, cathode);
                     // Bound steps both into and out of forward conduction.
-                    if smax(before, after) > 0.4 {
-                        *biggest = smax(*biggest, (after - before).abs());
+                    if smax(before, after) > FORWARD {
+                        let mut moved = (after - before).abs();
+                        if wide && before < FORWARD {
+                            // The way through the blocked range is free in the last attempt, else a
+                            // junction 100 V in reverse needs 300 iterations (LoHuWiKa#325).
+                            moved *= NEWTON_STEP_LIMIT / (NEWTON_STEP_LIMIT + FORWARD - before);
+                        }
+                        *biggest = smax(*biggest, moved);
                     }
                 };
                 for j in &c.devices {
@@ -889,7 +898,7 @@ impl<'a> Engine<'a> {
                                 // Breakdown junction: anode and cathode swapped, shifted by bv_eff.
                                 let before = v_at(guess, j.b) - v_at(guess, j.a) - j.r;
                                 let after = v_at(solved, j.b) - v_at(solved, j.a) - j.r;
-                                if smax(before, after) > 0.4 {
+                                if smax(before, after) > FORWARD {
                                     biggest = smax(biggest, (after - before).abs());
                                 }
                             }
@@ -1151,9 +1160,9 @@ impl<'a> Engine<'a> {
         self.fresh
     }
 
-    /// After every other try failed, or as soon as a leakage is lost ([`leakage`]): `true` if the
-    /// step and the rest of the run go on with the
-    /// unknowns of [`Basis`], `false` if they do already or the circuit gains nothing.
+    /// After every other try failed, or as soon as a leakage is lost ([`leakage`](super::leakage)):
+    /// `true` if the step and the rest of the run go on with the unknowns of [`Basis`], `false` if
+    /// they do already or the circuit gains nothing.
     fn change_basis(&mut self) -> bool {
         if self.basis.is_some() {
             return false;
@@ -1228,6 +1237,9 @@ fn spread(
     }
     Ok(())
 }
+
+/// Voltage in V above which a junction counts as conducting for the damping of Newton.
+const FORWARD: f64 = 0.4;
 
 /// `true` if the node voltages `v` put a diode junction past the range of its exponential law,
 /// where [`limited_exp`] goes on as a straight line (LoHuWiKa#330).

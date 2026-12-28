@@ -127,3 +127,57 @@ fn with_a_junction_capacitance_the_values_agree() {
         assert!((low(rs) - want).abs() < 1e-3 * want.abs(), "rs={rs}");
     }
 }
+
+/// Largest and smallest inductor current of the rectifier by hand: `L di/dt` is the mains without
+/// the 200 V of the load and two diodes; at zero the current waits for the mains.
+fn rectifier_current(degrees: f64, rs: f64) -> (f64, f64) {
+    let mains = |t: f64| {
+        let angle = 2.0 * std::f64::consts::PI * (50.0 * t + degrees / 360.0);
+        325.0 * lohuwika_math::sin(angle)
+    };
+    let against = |i: f64| {
+        let diode = VT * lohuwika_math::ln(1.0 + i.abs() / 1e-14);
+        200.0 + 2.0 * (diode + rs * i.abs())
+    };
+    // The operating point: the inductor is a short circuit.
+    let first = mains(0.0);
+    let size = bisect(0.0, 1e6, |i| against(i) > first.abs());
+    let mut i = size.copysign(first);
+    let (mut top, mut low) = (i, i);
+    let step = 1e-7;
+    for k in 0..300_000 {
+        let volts = mains((f64::from(k) + 0.5) * step);
+        let way = if i == 0.0 { volts } else { i };
+        let next = i + step / 10e-3 * (volts - against(i).copysign(way));
+        // The diodes let no current through zero.
+        i = if next * way > 0.0 { next } else { 0.0 };
+        top = f64::max(top, i);
+        low = f64::min(low, i);
+    }
+    (top, low)
+}
+
+/// At the end of a pause a diode goes from up to 200 V in reverse to conduction in one step. With
+/// the right leakage Newton stopped on the way: 0.3 V per iteration, 200 iterations.
+#[test]
+fn a_rectifier_gets_out_of_the_pause() {
+    let source = include_str!("data/regress_252/rectifier.cir").replace("\r\n", "\n");
+    for (degrees, rs) in [(137.0, "90m"), (137.0, "100m"), (271.0, "300m")] {
+        let (top, low) = rectifier_current(degrees, ohms(rs));
+        let text = source
+            .replace("(0 325 50)", &format!("(0 325 50 0 0 {degrees})"))
+            .replace(".model D D\n", &format!(".model D D(rs={rs})\n"));
+        assert!(text.contains("rs=") && text.contains(" 0 0 "), "{text}");
+        for mode in [&[][..], &["--fixed-step"], &["--max-step", "5u"]] {
+            let t = run(&text, mode);
+            let i = t.col("i(l1)");
+            let most = i.iter().copied().fold(f64::MIN, f64::max);
+            let least = i.iter().copied().fold(f64::MAX, f64::min);
+            let near = |x: f64, want: f64| (x - want).abs() < 5e-3 * want.abs();
+            assert!(
+                near(most, top) && near(least, low),
+                "{degrees} {rs} {mode:?}: {most} {least}, by hand {top} {low}"
+            );
+        }
+    }
+}
