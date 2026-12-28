@@ -82,12 +82,13 @@ takes such a word for the keyword: rename the net there. Names that only start w
 
 `.ac dec|oct|lin` stays, also `.meas ac` with the functions and signals of
 [`.meas ac`](ac-analysis.md#meas-ac) when the sheet has such a line. `lohuwika run` takes only one of `.tran`, `.dc`,
-`.ac` and `.noise`: leave one active in the schematic. `mag(...)`, `db(...)` and `ph(...)` of LTspice are not translated: write
-`mag_db(...)` and `phase_deg(...)`.
+`.ac`, `.noise` and `.pz`: leave one active in the schematic. `mag(...)`, `db(...)` and `ph(...)` of LTspice are not
+translated: write `mag_db(...)` and `phase_deg(...)`.
 
-`.noise V(...) <source> dec|oct|lin` stays: [noise-analysis.md](noise-analysis.md). `lohuwika run` has no `.meas` for it, so
-in a sheet whose only analysis is `.noise` every `.meas` line becomes a comment. `.check`, `.fft`, `.loop`, `.probe`,
-`.stim` and `.tol` stay as they are: LTspice does not have them.
+`.noise V(...) <source> dec|oct|lin` stays: [noise-analysis.md](noise-analysis.md), also `.pz` in the form of
+[pole-zero.md](pole-zero.md#line). `lohuwika run` has no `.meas` for them, so in a sheet with only such an analysis
+every `.meas` line becomes a comment. `.check`, `.fft`, `.loop`, `.probe`, `.stim` and `.tol` stay as they are:
+they are lines of LoHuWiKa.
 
 A line LoHuWiKa does not run stays as `* not supported by lohuwika: <line>` and is a warning: for example
 `.four`, `.ac list`, `.noise ... list`, `.temp`, `.tf`, `.func`, `K` elements, `.step temp`, `startup` in `.tran`, plot options. Syntax of measurements:

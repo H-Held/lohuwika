@@ -792,6 +792,40 @@ fn t326_c2_unsupported_lines_next_to_noise() {
 
     let two = [noise, ".tran 1u 1m", ".meas tran m max V(out)"];
     let r = import(&s.write("two.asc", &ac_sheet(&two)), &[]);
-    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    let not_yet = "warning: lohuwika run does not take the netlist yet: netlist:5: error: .noise: \
+                   not together with .tran in one netlist\n";
+    assert_eq!((r.code, r.err.as_str()), (0, not_yet));
     assert_eq!(lines(&r.out)[3..], two);
+}
+
+/// LoHuWiKa#326: `.pz` stays and runs, without a `.meas` line. A wrong one is a comment.
+#[test]
+fn t326_pole_zero_runs() {
+    let mut s = Scratch::new();
+    let line = ".pz in 0 out 0 vol pz";
+    let lost = "not supported by lohuwika: .meas ac m max mag_db(V(out))";
+    let file = s.write(
+        "rc.asc",
+        &ac_sheet(&[line, ".meas ac m max mag_db(V(out))"]),
+    );
+    let out = s.write("rc.cir", "");
+    let r = import(&file, &["-o", &out]);
+    assert_eq!((r.code, r.err), (0, format!("warning: {lost}\n")));
+    let netlist = std::fs::read_to_string(&out).expect("netlist");
+    assert_eq!(lines(&netlist)[3..], [line, &format!("* {lost}")]);
+    let run = cli(&["run", &out]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    // One pole at the corner of 1 kHz.
+    let rows: Vec<&str> = run.out.lines().collect();
+    assert_eq!((rows.len(), rows[0]), (2, "kind,real_hz,imag_hz"));
+    let pole: Vec<&str> = rows[1].split(',').collect();
+    let hz: f64 = pole[1].parse().expect("number");
+    assert_eq!((pole[0], pole[2]), ("pole", "0"));
+    assert!((hz / -1e3 - 1.0).abs() < 1e-3, "{hz}");
+
+    let line = ".pz in 0 out 0 vol all";
+    let r = import(&s.write("wrong.asc", &ac_sheet(&[line, ".op"])), &[]);
+    let lost = format!("not supported by lohuwika: {line}");
+    assert_eq!((r.code, r.err), (0, format!("warning: {lost}\n")));
+    assert_eq!(lines(&r.out)[3..], [&format!("* {lost}"), ".op"]);
 }

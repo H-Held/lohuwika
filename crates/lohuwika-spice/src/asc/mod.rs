@@ -72,7 +72,8 @@ pub fn import(file: &Path, symbols: &[PathBuf]) -> Result<Imported> {
         .directives
         .iter()
         .any(|(text, _)| directive::is_ac(text));
-    out.only_noise = directive::only_noise(sheet.directives.iter().map(|(text, _)| text.as_str()));
+    out.no_measures =
+        directive::without_measures(sheet.directives.iter().map(|(text, _)| text.as_str()));
     for (text, _) in &sheet.directives {
         directive::write(text, &mut out);
     }
@@ -98,8 +99,8 @@ pub(crate) struct Netlist {
     warnings: Vec<String>,
     /// The sheet has an `.ac` line that `lohuwika run` reads.
     ac: bool,
-    /// `.noise` is the only analysis of the sheet.
-    only_noise: bool,
+    /// The sheet has only analyses that `lohuwika run` does not take together with `.meas`.
+    no_measures: bool,
 }
 
 impl Netlist {

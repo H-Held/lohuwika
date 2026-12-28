@@ -27,13 +27,27 @@ fn is_noise(line: &str) -> bool {
     name.eq_ignore_ascii_case(".noise") && matches!(kind.as_str(), "dec" | "oct" | "lin")
 }
 
-/// Whether `.noise` is the only analysis of the `lines` of a sheet.
-pub(super) fn only_noise<'a>(mut lines: impl Iterator<Item = &'a str> + Clone) -> bool {
+/// Whether `line` is a `.pz` line in the form of SPICE and `lohuwika run`.
+fn is_pole_zero(line: &str) -> bool {
+    let words: Vec<String> = line
+        .split_whitespace()
+        .map(str::to_ascii_lowercase)
+        .collect();
+    match words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [".pz", _, _, _, _, input, wanted] => {
+            matches!(input, "vol" | "cur") && matches!(wanted, "pol" | "zer" | "pz")
+        }
+        _ => false,
+    }
+}
+
+/// Whether the `lines` of a sheet have `.noise` or `.pz`, and no other analysis.
+pub(super) fn without_measures<'a>(mut lines: impl Iterator<Item = &'a str> + Clone) -> bool {
     let other = |l: &str| {
         let name = word(l).0.to_ascii_lowercase();
         is_ac(l) || matches!(name.as_str(), ".tran" | ".dc")
     };
-    lines.clone().any(is_noise) && !lines.any(other)
+    lines.clone().any(|l| is_noise(l) || is_pole_zero(l)) && !lines.any(other)
 }
 
 pub(super) fn write(line: &str, out: &mut Netlist) {
@@ -43,8 +57,9 @@ pub(super) fn write(line: &str, out: &mut Netlist) {
         ".tran" => tran(rest, out),
         ".ac" => is_ac(line).then(|| value::numbers(line)),
         ".noise" => is_noise(line).then(|| value::numbers(line)),
-        // `run` refuses it next to `.noise`; LTspice skips one of another analysis.
-        ".meas" | ".measure" if out.only_noise => None,
+        ".pz" => is_pole_zero(line).then(|| line.to_owned()),
+        // `run` refuses it next to `.noise` and `.pz`; LTspice skips one of another analysis.
+        ".meas" | ".measure" if out.no_measures => None,
         ".meas" | ".measure" => meas(first, rest, out.ac),
         ".options" | ".option" | ".opt" => return options(first, rest, out),
         ".lib" | ".include" | ".inc" => {
@@ -452,9 +467,9 @@ mod tests {
         );
     }
 
-    /// LoHuWiKa#326: `run` has `.noise`, and refuses `.meas` next to it.
+    /// LoHuWiKa#326: `run` has `.noise`, and the other analysis without `.meas` is `.pz`.
     #[test]
-    fn noise_forms() {
+    fn noise_and_pole_zero_forms() {
         for (given, want) in [
             (".noise V(out) V1 dec 5 1 1k", ".noise V(out) V1 dec 5 1 1k"),
             (
@@ -462,6 +477,8 @@ mod tests {
                 ".NOISE V(3p3, b) I1 OCT 3 4.7k {F}",
             ),
             (".noise v(a,b) V1 lin 9 1 9", ".noise v(a,b) V1 lin 9 1 9"),
+            (".pz in 0 out 0 vol pz", ".pz in 0 out 0 vol pz"),
+            (".PZ 3p3 0 4k7 0 CUR POL", ".PZ 3p3 0 4k7 0 CUR POL"),
             (".loop Vp", ".loop Vp"),
             (".stim X1 x steps 0:1 1m:3", ".stim X1 x steps 0:1 1m:3"),
         ] {
@@ -472,6 +489,8 @@ mod tests {
             ".noise V(out)",
             ".noise V(out) V1 list 1 2 3",
             ".noise V(out) V1 5 1 1k",
+            ".pz in 0 out 0 vol",
+            ".pz in 0 out 0 vol all",
             ".temp 50",
             ".tf V(out) V1",
         ] {
@@ -484,12 +503,14 @@ mod tests {
         for (sheet, only) in [
             (&[noise, ".op"][..], true),
             (&[noise, ".ac list 1 2"], true),
+            (&[".pz in 0 out 0 vol pz"], true),
+            (&[".pz in 0 out 0 vol pz", ".tran 1m"], false),
             (&[noise, ".tran 1m"], false),
             (&[noise, ".DC V1 0 1 1"], false),
             (&[noise, ".ac dec 5 1 1k"], false),
             (&[".noise V(out) V1 list 1"], false),
         ] {
-            assert_eq!(only_noise(sheet.iter().copied()), only, "{sheet:?}");
+            assert_eq!(without_measures(sheet.iter().copied()), only, "{sheet:?}");
         }
     }
 
