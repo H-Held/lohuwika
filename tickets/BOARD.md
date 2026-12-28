@@ -424,3 +424,4 @@ Entries stay after archiving.
 - TC-316-1: the test of a coupled inductor expects the warning about its table
 - TC-216-1: number of codes 80; TC-216-2: charge fixtures next to their test
 - TC-049-1, TC-049-2: the layout tool list gets `hf`
+- TC-178-1, TC-178-2: the layout tool list gets `coil`
