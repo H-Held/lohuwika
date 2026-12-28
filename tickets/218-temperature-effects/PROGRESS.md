@@ -1,6 +1,6 @@
 # 218 - Progress
 
-Updated: 2026-12-23 12:50 UTC
+Updated: 2026-12-23 13:50 UTC
 
 ## State
 
@@ -38,14 +38,15 @@ All 2026-12-23.
 
 ## Tests
 
+After the merge of `ticket/317-project-test-ignores-step--batch`.
+
 | Command | Result (summary line) |
 |---|---|
-| `cargo test --release -p lohuwika-spice --test temperature` | 11 passed; 0 failed |
-| `cargo test --release -p lohuwika-cli --test temperature` | 15 passed; 0 failed |
-| `cargo test --release -p lohuwika-spice -p lohuwika-core -p lohuwika-libcheck -p lohuwika-libformat`, fast | 1221 passed; 0 failed; golden included |
-| `cargo test --release -p lohuwika-cli`, fast | 1628 passed; 2 failed: only the tests of TC-218-1 and TC-218-2. In an earlier run `room::tests::c5_budget_for_two_results_holds_two` failed once under load; three repeats and the last run passed |
+| fast tests of `lohuwika-core`, `-spice`, `-libformat`, `-libcheck`, `-cli` | 2955 passed; 0 failed; 8 ignored; golden included |
+| of these `cargo test --release -p lohuwika-spice --test temperature` | 11 passed; 0 failed |
+| of these `cargo test --release -p lohuwika-cli --test temperature` | 17 passed; 0 failed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
-| old and new program, `run` of all netlists of the repository, with and without library | 400 runs equal, 0 differ, 6 runs (3 netlists) above the time limit of 20 s not compared |
+| old (batch branch) and new program, `run` of all netlists of the repository, with and without library | see the next merge |
 
 ## Test changes
 
