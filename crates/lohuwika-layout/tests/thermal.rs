@@ -92,7 +92,7 @@ fn fin(x: f64) -> f64 {
     let (k, t_copper, t_board, k_through, h) = (390.0, 70e-6, 1.6e-3, 0.3, 10.0);
     // The front gives heat directly, the back through the board.
     let h_eff = h + 1.0 / (1.0 / h + t_board / k_through);
-    let m = (h_eff / (k * t_copper) as f64).sqrt();
+    let m = f64::sqrt(h_eff / (k * t_copper));
     let high = p / (w * d) / h_eff;
     if x < d {
         high * (1.0 - sinh(m * (l - d)) / sinh(m * l) * cosh(m * x))
@@ -411,13 +411,20 @@ fn table(path: &Path) -> Table {
         .split(',')
         .map(str::to_owned)
         .collect();
+    let layer = names.iter().position(|n| n == "max_layer");
     let rows = lines.map(|l| {
-        let row: Vec<f64> = l
-            .split(',')
-            .map(|v| v.parse().unwrap_or(f64::NAN))
-            .collect();
-        assert_eq!(row.len(), names.len(), "{l}");
-        row
+        let fields: Vec<&str> = l.split(',').collect();
+        assert_eq!(fields.len(), names.len(), "{l}");
+        let number = |(k, v): (usize, &&str)| -> f64 {
+            if Some(k) == layer {
+                return f64::NAN;
+            }
+            let v: f64 = v.parse().expect("number");
+            // Only the time of the steady state is infinite.
+            assert!(v.is_finite() || (k == 0 && v > 0.0), "{l}");
+            v
+        };
+        fields.iter().enumerate().map(number).collect()
     });
     Table {
         rows: rows.collect(),

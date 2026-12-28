@@ -66,11 +66,15 @@ pub struct Balance {
 }
 
 impl Balance {
-    /// `|in − stored − out| / in`. Air and fixed places that heat the board count as input.
+    /// `|in − stored − out| / in`. Air and fixed places that heat the board count as input. 0 when
+    /// nothing is missing, also without any energy (t = 0).
     pub fn error(&self) -> f64 {
         let out = [self.convection, self.radiation, self.fixed];
         let into = self.electrical + self.parts;
         let missing = into - self.stored - out.iter().sum::<f64>();
+        if missing == 0.0 {
+            return 0.0;
+        }
         let into = into - out.iter().map(|v| v.min(0.0)).sum::<f64>();
         missing.abs() / into.max(self.least)
     }

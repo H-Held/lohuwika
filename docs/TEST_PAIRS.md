@@ -618,8 +618,8 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E0902 | `layout/dc::c3_current_is_conserved` | `layout/dc::e0902_solver_limit` |
 | E0903 | `layout/dc::area_source_resistive_sink_and_element` | `layout/dc::e0903_setup_errors` |
 | E0904 | `layout/dc::loss_file_and_png` | `layout/dc::loss_file_that_cannot_be_written_is_e0904` |
-| E0910 | `layout/thermal::speed_medium::c4_hot_copper_evens_the_currents` | `layout/thermal::e0910_when_current_and_temperature_do_not_fit` |
-| E0911 | `layout/thermal::speed_medium::c4_hot_copper_evens_the_currents` | `layout/thermal::c8_too_much_current_stops_with_e0911_and_keeps_the_csv` |
+| E0910 | `layout/thermal::c4_hot_copper_evens_the_currents` | `layout/thermal::e0910_when_current_and_temperature_do_not_fit` |
+| E0911 | `layout/thermal::c4_hot_copper_evens_the_currents` | `layout/thermal::c8_too_much_current_stops_with_e0911_and_keeps_the_csv` |
 | E0912 | `layout/thermal::c5_without_tempco_the_currents_stay` | `layout/thermal::c9_dt_must_be_above_zero` |
 | E0940 | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::c10_unknown_reference_net_is_e0940` |
 | E0941 | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |

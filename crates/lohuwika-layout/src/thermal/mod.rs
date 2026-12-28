@@ -369,7 +369,10 @@ impl Totals {
         sum.fixed += b.fixed;
         self.joule += s.joule;
         self.steps += 1;
-        self.error = self.error.max(b.error());
+        // Not `max`: it would hide a NaN.
+        if b.error().is_nan() || b.error() > self.error {
+            self.error = b.error();
+        }
         self.rounds = self.rounds.max(s.rounds);
     }
 }

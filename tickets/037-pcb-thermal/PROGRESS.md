@@ -1,17 +1,18 @@
 # 037 - Progress
 
-Updated: 2026-12-23 14:08 UTC
+Updated: 2026-12-28 08:20 UTC
 
 ## State
 
 - `ticket/113-live-placement-analysis` merged (local, not pushed).
 - Tool `thermal` works: `crates/lohuwika-layout/src/thermal/` (`config.rs`, `model.rs`, `mod.rs`, `output.rs`),
   viewer with temperature and time slider, CLI options, docs, tests for C1 to C18.
+- 2026-12-28: `origin/dev` merged (`hf` of 049 uses the same painted board). E0910 to E0912 are still free.
 - `dc` paints once for a run and takes a start voltage; its own results stay the same.
 
 ## Next step
 
-Coordinator: the two test changes below, full test run, commit, merge.
+Coordinator: the two test changes below, full test run, merge.
 
 ## Decisions and assumptions
 
@@ -44,11 +45,14 @@ See the summary table; commands: `cargo test --release -p lohuwika-layout --test
 
 Needed, not made (the coordinator decides). Both tests expect the full list of tools; the ticket adds one.
 
-- TC-037-1: `unknown_tool_is_an_error` (`crates/lohuwika-layout/tests/info.rs`): `decoupling, stray)` becomes
-  `decoupling, stray, thermal)`; code and exit unchanged. Same reason as TC-036-1, TC-046-1.
-- TC-037-2: `kelvin_through_the_cli` (`crates/lohuwika-cli/tests/layout_cli.rs`): the same text. Same reason as TC-110-2.
+- TC-037-1: `unknown_tool_is_an_error` (`crates/lohuwika-layout/tests/info.rs`): `stray, hf)` becomes
+  `stray, hf, thermal)`; code and exit unchanged. Same reason as TC-049-1.
+- TC-037-2: `kelvin_through_the_cli` (`crates/lohuwika-cli/tests/layout_cli.rs`): the same text. Same reason as TC-049-2.
 
 ## Open problems
 
+- The CSV row of t = 0 had `NaN` as `energy_error`; fixed 2026-12-28, the tests now refuse every NaN in the CSV.
+- `lohuwika-mcp` (042) has no tool for `thermal`; not part of this ticket.
+- One run each with 51 200 cells on a busy machine: 60 s took 88 s, 300 s took 6 minutes at the default `dt`. Larger `dt` or `grid_mm` help.
 - The view was not opened in a browser here (no Chromium).
 - The board `fin` is written by a script and was not opened in KiCad.
