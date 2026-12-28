@@ -80,6 +80,13 @@ numbers. `lohuwika --version --json` prints them; rules in
 |---|---|---|---|
 | 0.1.0 | 0.1 | 0 (no co-simulation yet) | 0.2 |
 
+The MCP server `lohuwika-mcp` ([docs/api/mcp.md](docs/api/mcp.md)) checks these at
+start and in its tool `get_status`:
+
+| lohuwika-mcp | needs LoHuWiKa api | KiCad | lohuwika-eda |
+|---|---|---|---|
+| 0.1.0 | 0.1 | 10.x (KiCad version from IPC `GetVersion`) | reported if present (eda#005); no range check yet |
+
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome. Please read

@@ -134,3 +134,21 @@ Own drawings, not the layout of a manufacturer. All pads are 1 x 1 mm on the fro
   (27, 23). C1 at (25, 27), pads 4 mm apart: input loop 4 x 4 mm, plus 0.5 x 4 mm of a detour of the
   ground track. L1 (23, 12) to (33, 12), C2 (33, 20) to (33, 23). Tracks 1 mm. Output loop
   10 x 11 mm less a triangle of 4 x 6 mm: 98 mm².
+
+## bar, two_bars, return_paths, peec_overlap, peec_large (LoHuWiKa#049)
+
+Written by `python3 make_peec.py` as text; not opened in KiCad. Zones are filled rectangles, so the
+0.5 mm grid of `hf` (origin at the board corner) takes every copper area exactly. 35 um copper, board
+1.6 mm thick unless named.
+
+- `bar`: zone BAR on F.Cu, (5, 9.5) to (25, 10.5): 20 x 1 mm, 2 cell rows. Board 30 x 20 mm. With the
+  ports in the first and last cell column the copper between their centres is 19.5 x 1 mm.
+- `two_bars`: as `bar` twice, nets A (y = 9.5 to 10.5) and B (y = 12.5 to 13.5): 2 mm gap, 3 mm
+  between the centre lines.
+- `return_paths`: board 30 x 30 mm, 0.4 mm thick. Net SIG. Track (4, 5) to (26, 5), 1 mm, F.Cu, pad J1.1
+  (1 x 1 mm, F.Cu) at (4, 5); via (26, 5), 1 mm, drill 0.5 mm, to B.Cu. On B.Cu a ring of 1 mm strips:
+  under the track y = 4.5 to 5.5 (path 1), and beside it x = 3.5 to 4.5 and 25.5 to 26.5 down to y = 25.5
+  and y = 24.5 to 25.5 (path 2, 20 mm beside the track). Pad J2.1 (1 x 1 mm, B.Cu) at (4, 5) under J1.1.
+- `peec_overlap`: `bar` on F.Cu and on B.Cu, board 0.000001 mm thick: two nearly identical layers.
+  THT pads J1.1 (4.5, 10) and J2.1 (25.5, 10), 1 x 1 mm, drill 0.5 mm, join them at both ends.
+- `peec_large`: zone GND on F.Cu over the whole board, 100 x 100 mm.

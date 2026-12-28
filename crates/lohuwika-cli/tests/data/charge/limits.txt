@@ -1,0 +1,8 @@
+# LoHuWiKa#216: limits of the checks of tests/charge.rs, from the requirements of rd.md.
+# R3: |integral of i dt - (q(v(t)) - q(v(t1)))| at every accepted point, in C.
+charge 1e-12
+# R4: |a - b| <= rel * |b| + abs at every time point (V or A).
+rel 1e-9
+abs 1e-12
+# R5: plateau length = Qgd / I within this fraction; without Qgd below this fraction of it.
+plateau 0.01

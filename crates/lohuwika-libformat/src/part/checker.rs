@@ -26,6 +26,8 @@ use super::spec::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ExprKind {
     Normal,
+    /// Expression of a branch (`B` element, output): `ddt()` is allowed (LoHuWiKa#216).
+    Branch,
     Edge,
     Action,
 }

@@ -67,10 +67,12 @@ expect = [
 | `name` | string, not empty, unique in the file |
 | `run` | table: `analysis = "tran"` (only value) and `stop = "<time>"` (> 0 s) |
 | `expect` | list of tables, at least one entry |
-| `expect[].probe` | `v(<node>)` or `i(<device>)`: the CSV column names of `lohuwika run` (not case sensitive) |
+| `expect[].probe` | `v(<node>)` or `i(<device>)`: the CSV column names of `lohuwika run` (not case sensitive); or a [device probe](#devices-of-the-project-file) |
 | `expect[].at` | `"<time>"`: value at this time |
 | `expect[].over` | `"<t1>..<t2>"`: every sample in `[t1, t2]`; a bare number before `..` takes the unit of `t2` (`"0..5 s"`) |
-| `expect[].min`, `expect[].max` | lower and upper limit, inclusive; at least one; unit `V` for `v()`, `A` for `i()` |
+| `expect[].min`, `expect[].max` | lower and upper limit, inclusive; at least one; unit `V` for `v()`, `A` for `i()`, the unit of the signal for a device signal |
+| `expect[].limit_violations` | whole number from 0: [limit violations](#limit_violations) allowed; alone in its table |
+| `stimulus` | table `"<device>.<drive>" = "<mode> <arguments>"`: [stimuli of this test](#devices-of-the-project-file) |
 
 - Exactly one of `at` and `over`. Times in `0..stop`, `t1 < t2`.
 - Values are strings with unit: time `s`, voltage `V`, current `A`. SI
@@ -78,15 +80,56 @@ expect = [
   `"500 us"`). A value without unit or with another unit is an error.
 - Currents exist for the probed devices of `lohuwika run`: voltage sources and
   inductors. `i(R1)` of a resistor is no CSV column: E1442.
-- Other keys of the project file (`[report]`, later INT-09 parts) are not read
-  by `lohuwika test`.
+- Other keys of the project file (`[report]`, `[[sweep]]`, `[tolerance]`) are not read
+  by `lohuwika test`; `[[devices]]` are ([project.md](project.md)).
 - Unknown keys in a test, in `run` or in an `expect` entry are errors (E1440),
   so a file written for a newer LoHuWiKa fails loud.
 
 **Stable keys.** The `[[tests]]` keys above are a fixed part of the later
 INT-09 project sidecar format. INT-09 may add keys (for example `stimulus`,
 device probes like `fan.speed`, `limit_violations`). It must not change or
-remove them.
+remove them. That format is now the project file format 1.0
+([project.md](project.md#format-version)); it added the keys below. Later versions may add keys too.
+
+### Devices of the project file
+
+`[[devices]]` of the project file ([project.md](project.md#devices)) are in the netlist of every
+test. A test can probe them and set their drives:
+
+```toml
+[[tests]]
+name = "fan runs"
+run = { analysis = "tran", stop = "2 s" }
+stimulus = { "strip.dim" = "constant 0.2" }
+expect = [
+  { probe = "fan.speed", at = "2 s", min = "1500 rpm" },
+  { probe = "i(fan.v12)", over = "1 s..2 s", max = "0.5 A" },
+  { limit_violations = 0 },
+]
+```
+
+- `<device>.<signal>`: signal of the part (column `s(x<device>.<signal>)` of `lohuwika run`).
+  `min` and `max` are in the unit of the signal (`rpm`, `%`, `degC`); a signal of unit `1` takes
+  plain numbers (`"0.5"`). Another unit, or none for a signal with a unit: E1525, status `error`.
+  A signal the part does not have: E1442, status `error`. A device that is not in `[[devices]]`:
+  E1440 `probe '<probe>' must be v(<node>) or i(<device>)`, as before format 1.0; no test runs.
+- `v(<device>.<node>)`: a pin or inner node of the device; `i(<device>.<pin>)`: current into the
+  pin, as `--pin-current` of `lohuwika run` ([library.md](library.md)).
+- `stimulus`: `.stim` text of a drive of a device, for this test only. It replaces the stimulus
+  of the device for that drive. Unknown device: E1521; key not `<device>.<drive>`: E1520; drive and
+  text: the codes of `.stim` (E0267, E0268, E0270).
+
+### `limit_violations`
+
+`{ limit_violations = <n> }` counts the violated [limits of library parts](ratings.md#limits-a-part-declares)
+of the test run (each limit of each instance once, as `lohuwika run` lists them).
+
+- Passes when the count is at most `<n>`. More: `fail`, `check` = `limit_violations max`, `probe` =
+  `limit_violations`, `value` = the count, `unit` = `1`, `time` = start of the first violation.
+- With this entry the first violated limit no longer fails the test on its own.
+- `--ratings off` checks no limit: the count is 0.
+- Not a whole number from 0, or another key in its table: E1440 (`limit_violations must be a whole
+  number >= 0`, `limit_violations stands alone; unknown key '<k>' next to it`).
 
 ## Check semantics
 
@@ -173,6 +216,8 @@ One test with an error does not stop the others.
 | E1441 | `lohuwika: error E1441 unknown test '<name>'`; no test runs | 2 |
 | E1442 | `E1442 unknown probe '<probe>' in test '<name>'`: test status `error`, other tests run | 1 |
 | E1443 | `lohuwika: error E1443 -o needs exactly one --test`; no file written | 2 |
+| E1525 | `E1525 probe '<probe>' is in <unit>; <min\|max> is in <u>, in test '<name>'` (or `has no unit`): test status `error`, other tests run | 1 |
+| E15xx | codes of the project file: [project.md](project.md#errors); no test runs | 1 |
 
 E1440 problems: `test has no name`, `test name '<x>' given twice`,
 `unknown key '<k>'` (also `in run`, `in expect entry`), `analysis '<a>' not
@@ -203,7 +248,7 @@ text of `lohuwika run` (E1050, E1053). For checks over all steps use `.meas` and
 ## Not yet
 
 - Tests over the steps of `.step`.
-- Sidecar devices, connector pins, device probes, `stimulus`,
-  `limit_violations`: rest of INT-09.
+- Tests over the `[[sweep]]` steps or the `[tolerance]` runs of the project file: `lohuwika test`
+  runs every test once at nominal values and says so in one `notice:` line ([project.md](project.md#lohuwika-test-project)).
 - `--threads`: with LoHuWiKa#008, as for `lohuwika run`.
 - Other analyses than `tran`.

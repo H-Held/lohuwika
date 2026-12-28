@@ -228,15 +228,20 @@ impl Importer<'_> {
             ],
         )?;
         let rs = Self::series_ohms(e, m, &p, "rs")?;
-        let (t, n_ideal) = (Celsius(self.sim.temperature), get(&p, "n", 1.0));
+        let (t, emission) = (Celsius(self.sim.temperature), get(&p, "n", 1.0));
+        // ngspice: the breakdown emission coefficient defaults to `n` (LoHuWiKa#222).
+        let nbv = get(&p, "nbv", emission);
+        if nbv.is_nan() || nbv <= 0.0 {
+            return fail(&e.loc, format!("E0545: diode {}: nbv must be > 0", m.name));
+        }
         let tnom = Self::tnom(&e.loc, &e.name, p.get("tnom"))?;
-        let warm = t.diode_current(n_ideal, get(&p, "eg", EG), get(&p, "xti", XTI), tnom);
+        let warm = t.diode_current(emission, get(&p, "eg", EG), get(&p, "xti", XTI), tnom);
         let d = DiodeParams {
             is: get(&p, "is", 1e-14) * warm,
-            vt: n_ideal * t.thermal_voltage(),
+            vt: emission * t.thermal_voltage(),
             bv: get(&p, "bv", 0.0),
             ibv: get(&p, "ibv", 1e-3),
-            nbv: get(&p, "nbv", 1.0),
+            nbv,
             cjo: get(&p, "cjo", get(&p, "cj0", 0.0)),
             m: get(&p, "m", 0.5),
             vj: get(&p, "vj", 1.0),

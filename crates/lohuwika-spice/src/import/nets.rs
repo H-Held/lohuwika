@@ -147,7 +147,11 @@ impl Importer<'_> {
             } else {
                 &r.element
             };
-            let msg = if who.is_empty() {
+            // A coded reason (`E0500: ...`, LoHuWiKa#216) stands alone: `error E0500: ...`.
+            let coded = r.reason.as_bytes().get(..6).is_some_and(|m| {
+                m[0] == b'E' && m[1..5].iter().all(u8::is_ascii_digit) && m[5] == b':'
+            });
+            let msg = if who.is_empty() || coded {
                 r.reason.clone()
             } else {
                 format!("{who}: {}", r.reason)
