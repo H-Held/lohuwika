@@ -67,6 +67,8 @@ pub(crate) enum Kind {
     Bi,
     /// Behavioural voltage source (branch unknown).
     Bv,
+    /// Nonlinear charge `q(controls)` between two nodes, current `dq/dt` (LoHuWiKa#216).
+    Charge,
 }
 
 /// Behavioural expression `f(v)` on plain values.
@@ -97,6 +99,9 @@ pub type BehaviourRef = Box<dyn Fn(&[LongDouble]) -> LongDouble>;
 ///   `q` = threshold, `r` = hysteresis, `s` = delay on, `t` = delay off.
 /// - `Led`: `a` anode, `b` cathode; `led`.
 /// - `Bi`, `Bv`: `a`, `b`; `terms` (controls), `fn_`, `fg`.
+/// - `Charge`: `a`, `b`; `terms` (controls), `fn_` = charge in C, `fg` its gradient. The
+///   current `dq/dt` flows from `a` through the element to `b`; the transient keeps it in
+///   `cap_current`.
 #[derive(Default)]
 pub(crate) struct Device {
     pub kind: Option<Kind>,
@@ -272,9 +277,12 @@ pub(crate) fn logistic(x: f64) -> f64 {
     }
 }
 
+/// Exponent above which [`limited_exp`] goes on as a straight line.
+pub(crate) const EXP_TOP: f64 = 100.0;
+
 /// Overflow-safe exponential: linear continuation above 100 keeps value and slope.
 pub(crate) fn limited_exp(a: f64) -> f64 {
-    const TOP: f64 = 100.0;
+    const TOP: f64 = EXP_TOP;
     if a > TOP {
         lohuwika_math::exp(TOP) * (1.0 + a - TOP)
     } else {

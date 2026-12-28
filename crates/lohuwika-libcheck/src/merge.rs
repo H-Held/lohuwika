@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use lohuwika_libformat::diag::{Diagnostics, Loc};
 use lohuwika_libformat::library::{ConflictPolicy, LibrarySet, MergeRecord};
 use lohuwika_libformat::part::{check_part_set, PartInfo};
-use lohuwika_libformat::paths::{join_display, lexically_normal, parent_display};
-use lohuwika_libformat::util::{display_path, json_escape, read_text};
+use lohuwika_libformat::paths::{canonical_key, join_display, lexically_normal, parent_display};
+use lohuwika_libformat::util::{display_path, json_escape};
 
 use crate::check::{finish, path_join_display};
 use crate::cli::{err, parse_options, usage_error, EXIT_OUTPUT};
@@ -46,7 +46,7 @@ fn relative_to(path: &str, base: &str) -> Option<String> {
 struct OutFile {
     /// Path below the output directory, normalised, with forward slashes.
     rel: String,
-    text: String,
+    bytes: Vec<u8>,
 }
 
 /// The places of the merged parts, below the output directory.
@@ -134,9 +134,33 @@ fn beside(place: &str, data: &str) -> String {
     join_display(&parent_display(place), data)
 }
 
-/// Writes the files below `out`. Nothing is written when a file is in the way (without `force`) or
-/// when a link could lead out of `out`. The error is the text for the user.
-fn write_files(out_arg: &str, files: &[OutFile], force: bool) -> Result<(), String> {
+/// Name of the library per file that the merge read, also of the parts that it dropped. The keys are
+/// those of [`canonical_key`].
+fn source_files(libs: &LibrarySet) -> BTreeMap<String, String> {
+    let mut found = BTreeMap::new();
+    for lib in &libs.libs {
+        let mut add = |path: &str| found.insert(canonical_key(path), lib.name.clone());
+        add(&lib.manifest_path);
+        for part in &lib.parts {
+            add(&part.path);
+            let folder = Path::new(&part.path).parent().unwrap_or(Path::new(""));
+            for data in &part.data_files {
+                add(&folder.join(data).to_string_lossy());
+            }
+        }
+    }
+    found
+}
+
+/// Writes the files below `out`. Nothing is written when a file is in the way (without `force`),
+/// when a file of `sources` would be replaced, or when a link could lead out of `out`. The error is
+/// the text for the user.
+fn write_files(
+    out_arg: &str,
+    files: &[OutFile],
+    force: bool,
+    sources: &BTreeMap<String, String>,
+) -> Result<(), String> {
     let out = Path::new(out_arg);
     let shown = |rel: &str| path_join_display(out_arg, rel);
     let cannot = |rel: &str| format!("cannot write `{}`", shown(rel));
@@ -164,6 +188,12 @@ fn write_files(out_arg: &str, files: &[OutFile], force: bool) -> Result<(), Stri
                 }
             } else if meta.is_dir() {
                 return Err(format!("`{}` is a directory", shown(rel)));
+            } else if let Some(name) = sources.get(&canonical_key(&out.join(rel).to_string_lossy()))
+            {
+                return Err(format!(
+                    "`{}` is a file of the source library `{name}`; choose another output directory",
+                    shown(rel)
+                ));
             } else if force {
                 old.push(rel);
             } else {
@@ -182,21 +212,21 @@ fn write_files(out_arg: &str, files: &[OutFile], force: bool) -> Result<(), Stri
         }
     }
     for f in files {
-        write_new(&out.join(&f.rel), &f.text).map_err(|_| cannot(&f.rel))?;
+        write_new(&out.join(&f.rel), &f.bytes).map_err(|_| cannot(&f.rel))?;
     }
     Ok(())
 }
 
-/// Writes a file that does not exist yet, with its parent directories. A file with the same text is
+/// Writes a file that does not exist yet, with its parent directories. A file with the same bytes is
 /// fine: on Windows, a part may name one data file in two spellings.
-fn write_new(path: &Path, text: &str) -> std::io::Result<()> {
+fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
     match std::fs::File::create_new(path) {
-        Ok(mut f) => f.write_all(text.as_bytes()),
+        Ok(mut f) => f.write_all(bytes),
         Err(e) if e.kind() == ErrorKind::AlreadyExists => match std::fs::read(path) {
-            Ok(b) if b == text.as_bytes() => Ok(()),
+            Ok(b) if b == bytes => Ok(()),
             _ => Err(e),
         },
         Err(e) => Err(e),
@@ -276,14 +306,14 @@ pub fn cmd_merge(args: &[String]) -> i32 {
             if files.iter().any(|f| f.rel == rel) {
                 continue; // a data file of two parts
             }
-            let Some(text) = read_text(&from) else {
+            let Ok(bytes) = std::fs::read(&from) else {
                 err(&format!(
                     "lohuwika-libcheck: cannot read `{}`\n",
                     display_path(&from.to_string_lossy())
                 ));
                 return EXIT_OUTPUT;
             };
-            files.push(OutFile { rel, text });
+            files.push(OutFile { rel, bytes });
         }
         part_paths.push(rel_out.clone());
         if !report_parts.is_empty() {
@@ -355,10 +385,10 @@ pub fn cmd_merge(args: &[String]) -> i32 {
     let manifests = [("library.toml", manifest), ("MERGE_REPORT.json", report)];
     let manifests = manifests.map(|(rel, text)| OutFile {
         rel: rel.to_string(),
-        text,
+        bytes: text.into_bytes(),
     });
     files.splice(0..0, manifests);
-    if let Err(e) = write_files(&o.out, &files, o.force) {
+    if let Err(e) = write_files(&o.out, &files, o.force, &source_files(&libs)) {
         err(&format!("lohuwika-libcheck: {e}\n"));
         return EXIT_OUTPUT;
     }

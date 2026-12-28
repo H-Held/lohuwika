@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::check_part_file;
-use part_file::{close, finite, reference, refused, table, value, PartFile};
+use part_file::{close, finite, reference, refused, signal_last as last, table, value, PartFile};
 use support::{cli, Scratch, Table, ROOT};
 
 const PART: &str = "loads/generic_motor_stepper.toml";
@@ -38,10 +38,6 @@ const SIGNALS: [&str; 14] = [
 ];
 /// Time of an edge between two steps in s.
 const EDGE: f64 = 1e-4;
-
-fn last(t: &Table, signal: &str) -> f64 {
-    *t.col(&format!("s(x1.{signal})")).last().expect("row")
-}
 
 /// Points of the full steps +A, +B, -A, -B of one phase, `step` s each; the pattern after
 /// `steps` steps stays.

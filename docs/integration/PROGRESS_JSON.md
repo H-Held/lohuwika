@@ -56,12 +56,12 @@ Every line has all fields without a remark. The order of the keys has no meaning
 | `patterns.settled_at_s` | number or null | s | simulated time at which the circuit had settled |
 | `patterns.edges_seen` | integer | | rising edges of the signal; stops when settled |
 | `patterns.cycles_compared` | integer | | cycles compared with the one before |
-| `patterns.cache` | object | | cache of periods. It does not exist yet (ENG-14): `enabled` is `false`, the numbers are 0 |
-| `patterns.cache.enabled` | boolean | | the cache is in use |
-| `patterns.cache.hits` | integer | | periods taken from the cache |
-| `patterns.cache.misses` | integer | | periods not found in it |
-| `patterns.cache.recomputed` | integer | | periods computed again |
-| `patterns.cache.dropped` | integer | | periods removed from it |
+| `patterns.cache` | object | | `--period-cache` ([period-cache.md](../api/period-cache.md)), counted in periods after the circuit has settled. Without the option `enabled` is `false` and the numbers are 0 |
+| `patterns.cache.enabled` | boolean | | `--period-cache` was given |
+| `patterns.cache.hits` | integer | | periods with a valid entry, replayed or computed again |
+| `patterns.cache.misses` | integer | | periods simulated without a valid entry |
+| `patterns.cache.recomputed` | integer | | hits computed again as a check |
+| `patterns.cache.dropped` | integer | | entries removed after such a check |
 | `version` | string | | only `start`: version of LoHuWiKa |
 | `nodes` | integer or null | | only `start`: nodes without ground, with those inside of subcircuits and parts |
 | `elements` | integer or null | | only `start`: devices, with those inside of subcircuits and parts |
@@ -71,6 +71,12 @@ Every line has all fields without a remark. The order of the keys has no meaning
 | `message` | string or null | | only `done`: its text |
 
 `wall_s`, `t`, `steps`, `rejected` and `newton_iters` never get smaller from line to line.
+
+### Field only with `--period-cache`
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `patterns.cache.skipped_periods` | integer | | periods that were not simulated: `hits - recomputed` |
 
 ### Status of the pattern
 

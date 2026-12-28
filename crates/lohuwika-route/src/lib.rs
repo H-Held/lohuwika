@@ -17,6 +17,7 @@ pub mod config;
 pub mod grid;
 pub mod model;
 pub mod output;
+pub mod post;
 pub mod router;
 pub mod rules;
 pub mod shape;
@@ -103,6 +104,8 @@ pub struct Options {
     pub resume: bool,
     /// Config file; default `lohuwika-layout.toml` next to the board.
     pub config: Option<PathBuf>,
+    /// Post steps (LoHuWiKa#240); any step given: no routing.
+    pub post: post::PostSteps,
 }
 
 impl Options {
@@ -118,6 +121,7 @@ impl Options {
             progress_json: false,
             resume: false,
             config: None,
+            post: post::PostSteps::default(),
         }
     }
 
@@ -224,6 +228,9 @@ pub fn run_with(
             "E1363",
             "--out must differ from the input board".to_owned(),
         ));
+    }
+    if opts.post.any() {
+        return post::run(opts, err);
     }
     let file = model::read_board(&opts.board)?;
     let board_sha = sha256::hex(&file.bytes);

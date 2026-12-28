@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_test_charge_linear"
+name = "generic_test_charge_linear"
+version = "0.1.0"
+category = "test"
+description = "Charge q = c v (LoHuWiKa#216)."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+
+[part.source]
+kind = "estimate"
+title = "Made for a test"
+
+[[pins]]
+name = "p"
+role = "analog"
+
+[[pins]]
+name = "n"
+role = "analog"
+
+[[parameters]]
+name = "c"
+type = "real"
+unit = "F"
+default = "1 nF"
+
+[model]
+kind = "subcircuit"
+
+[[model.elements]]
+name = "Q1"
+type = "charge"
+nodes = ["p", "n"]
+q = "c * V(p, n)"

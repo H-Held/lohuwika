@@ -232,7 +232,7 @@ impl PartChecker<'_> {
                     }
                 }
             }
-            self.expression(o, "expr", &where_, ExprKind::Normal);
+            self.expression(o, "expr", &where_, ExprKind::Branch);
         }
     }
 
