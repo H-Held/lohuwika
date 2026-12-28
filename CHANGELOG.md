@@ -422,6 +422,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run` without `.tran`: `--reuse` is the documented error (exit 1), and `--fast`, `--max-step`, `--max-steps`,
+  `--format bin` and `--thin` are usage errors; before, they were ignored without a message. `--cache` gives a notice.
+  `lohuwika fit --write-params` with a name that cannot be written stops before the fit instead of after it
+  ([docs/api/transient.md](docs/api/transient.md#options-that-need-tran), LoHuWiKa#323). (Z)
 - `lohuwika layout`: a `[[group]]` name with `..`, `/`, `\`, `:` or another character that a file name cannot hold is E0705, as
   are two groups whose names differ only in case. Before, `--save-baseline` could replace a `.json` file outside of
   `.lohuwika-layout`. `--save-baseline` and `--compare` with the baseline of another board in the same folder stop with the
