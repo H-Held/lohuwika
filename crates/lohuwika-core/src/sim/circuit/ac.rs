@@ -728,6 +728,34 @@ impl<'a> System<'a> {
 }
 
 impl System<'_> {
+    /// One step of iterative refinement: solve again for what is left of `b - A x`. An `x` that
+    /// is only rounding of the factors gets smaller by many decades, a real one stays.
+    pub(super) fn refine(
+        &mut self,
+        b: &[Complex],
+        x: &mut [Complex],
+    ) -> std::result::Result<(), AcError> {
+        let mut rest = b.to_vec();
+        for (&(row, column), &a) in self.linear.at.iter().zip(&self.values) {
+            rest[row] -= a * x[column];
+        }
+        self.solve(&mut rest)?;
+        for (x, part) in x.iter_mut().zip(rest) {
+            *x += part;
+        }
+        Ok(())
+    }
+
+    /// Bound for the terms that a result is the sum of: `|way| |A| |x|`, with the solution `x`
+    /// and the solution `way` of the transposed system for this result. A result far below it
+    /// is only their rounding.
+    pub(super) fn terms(&self, way: &[Complex], x: &[Complex]) -> f64 {
+        let entries = self.linear.at.iter().zip(&self.values);
+        entries
+            .map(|(&(row, column), a)| way[row].abs() * a.abs() * x[column].abs())
+            .sum()
+    }
+
     /// Solve with the transposed matrix, as [`solve`](Self::solve).
     pub(super) fn solve_transposed(
         &mut self,

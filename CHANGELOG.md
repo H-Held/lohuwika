@@ -422,6 +422,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `.loop`: right margins also with few `.ac` points or a sharp resonance between them; the phase is followed with at least
+  10 points per decade. Before, a phase that turned by more than 180 degrees between two points gave a wrong margin.
+  `.noise`: a gain that is only rounding counts as no gain (`inf` and the notice) instead of an `inoise` like 2e14
+  ([docs/api/loop-gain.md](docs/api/loop-gain.md#output), [docs/api/noise-analysis.md](docs/api/noise-analysis.md#output),
+  LoHuWiKa#327). (Z)
 - `lohuwika layout`: a `[[group]]` name with `..`, `/`, `\`, `:` or another character that a file name cannot hold is E0705, as
   are two groups whose names differ only in case. Before, `--save-baseline` could replace a `.json` file outside of
   `.lohuwika-layout`. `--save-baseline` and `--compare` with the baseline of another board in the same folder stop with the
