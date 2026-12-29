@@ -336,11 +336,11 @@ No push to the ticket branch for 48 h or more (checked 2026-12-26 13:50 UTC; loc
 - 200, 113 (2026-12-23, last push 2026-12-23).
 - 037, 083, 178, 218, 323, 324, 325, 326, 327 (locks 2026-12-23, no ticket branch on origin).
 
-Dennis's order, 2026-12-28, newer than the takeover order of the same day: the
-session that set these locks works again and finishes 037, 083, 113, 178, 210,
-218 and 323 to 327 itself, with its own lock IDs. No takeover of these. 200 and
-223 wait for Henry's decisions and keep their locks. 329 was taken over (lock
-20261227T233025Z-4cdef4b5) and stays with its new holder.
+Takeover (Dennis's order, 2026-12-29, newer than the orders of 2026-12-28): 037,
+083, 113, 178, 218 and 323 to 327 have new lock IDs and are worked on again. 210
+stays with its lock holder. 200 and 223 wait for Henry's decisions and keep
+their locks. 329 was taken over (lock 20261227T233025Z-4cdef4b5) and stays with
+its new holder.
 
 ## Open decisions
 
