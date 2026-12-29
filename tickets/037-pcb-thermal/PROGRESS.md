@@ -1,18 +1,21 @@
 # 037 - Progress
 
-Updated: 2026-12-28 08:20 UTC
+Updated: 2026-12-29 23:00 UTC
 
 ## State
 
-- `ticket/113-live-placement-analysis` merged (local, not pushed).
+- `ticket/113-live-placement-analysis` merged.
 - Tool `thermal` works: `crates/lohuwika-layout/src/thermal/` (`config.rs`, `model.rs`, `mod.rs`, `output.rs`),
   viewer with temperature and time slider, CLI options, docs, tests for C1 to C18.
 - 2026-12-28: `origin/dev` merged (`hf` of 049 uses the same painted board). E0910 to E0912 are still free.
 - `dc` paints once for a run and takes a start voltage; its own results stay the same.
 
+- 2026-12-29: everything is committed and pushed. CI run 52628693984: Linux and `cargo deny` green. Windows: only the 5 tests of `lohuwika-mcp --test mcp_http` fail, as on `dev` (LoHuWiKa#342). Cargo stops there, so the crates after `lohuwika-mcp` did not run on Windows.
+- Branch 113 was merged here before its last commit; the test fix of 113 (`a_renamed_file_is_seen`) is taken over by cherry-pick. Merge 113 first.
+
 ## Next step
 
-Coordinator: the two test changes below, full test run, merge.
+113 first. Then: merge `dev`, full test run (all time classes), `SUMMARY.md`, merge into `dev`. Waits for LoHuWiKa#342: until then Windows CI is red.
 
 ## Decisions and assumptions
 
@@ -43,7 +46,7 @@ See the summary table; commands: `cargo test --release -p lohuwika-layout --test
 
 ## Test changes
 
-Needed, not made (the coordinator decides). Both tests expect the full list of tools; the ticket adds one.
+Made on 2026-12-28. Both tests expect the full list of tools; the ticket adds one.
 
 - TC-037-1: `unknown_tool_is_an_error` (`crates/lohuwika-layout/tests/info.rs`): `stray, hf)` becomes
   `stray, hf, thermal)`; code and exit unchanged. Same reason as TC-049-1.
