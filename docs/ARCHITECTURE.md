@@ -86,7 +86,9 @@ voltage source, inductor and behavioural voltage source) and integrates it in ti
   In this attempt an update that no longer shrinks counts as converged if the rounding of the
   equations explains it (node voltages: at most 0.1 mV): at a step of 1e-16 s the last bit of a
   node voltage is a visible current in a large capacitance. If that fails too, the step gets a try
-  with backward Euler from the last point (LoHuWiKa#252).
+  with backward Euler from the last point (LoHuWiKa#252). With the other
+  unknowns below, a junction moves in this try freely up to 0.4 V, and only from there by 0.3 V per iteration:
+  the end of a pause in a rectifier takes it out of 100 V in reverse (LoHuWiKa#325).
 - **Small series resistors** (`basis.rs`, LoHuWiKa#281): `100 S + 1e-12 S` on the diagonal rounds 1 %
   of the leakage away, so a blocked diode with `rs=10m` moves its nodes by volts. When every other
   try failed, the rest of the run uses the voltages across the resistors as unknowns. The equations

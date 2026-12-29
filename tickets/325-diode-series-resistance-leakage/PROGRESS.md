@@ -33,8 +33,20 @@ diode, so by 1.6e-10 A, not by 1.6e-7 A. The diagonal is `1 / rs + 1e-12 S`. The
 - Both solvers sum the matrix over such a group after a step. If the last bit of the largest conductance hides more than
   a tenth of `reltol` of the sum, the step is repeated with the unknowns of 281 (`basis.rs`), and the run goes on with them.
 - The compiled solver knows these unknowns now too. It builds its program again and goes on at the same point.
+- The way out of a pause: with the right leakage the rectifier of 252 with `rs=100m` or `300m` stopped at some phases that ran
+  before. Cause, from a trace: at the end of the pause a diode goes from -93 V to conduction in one step. The damping of
+  Newton allows 0.3 V per iteration, 200 iterations are 60 V. The old program stopped there too at `rs=90m`, or at `100m` with
+  `--max-step 5u`. Now the way up to 0.4 V is free, only in the restart step after the last attempt and only with the
+  unknowns of 281. All 54 runs of the check work now (2 phases, 9 values, 3 kinds of steps).
 - General solver with these unknowns: a step that fails from the extrapolated start is tried again from the last point. Without it
   `leak_diode_string.cir` of 169 stopped with `MNA singular or ill-conditioned matrix`: 1e22 S beside 1e-12 S.
+
+## Ticket 330
+
+Not the same cause. 330 has a diode with 1e39 S (exponent 165) after an extrapolated start and drops starts above exponent 100.
+Here the start is right or the exponent is about 50, and the loss is `1 / rs` against `GMIN`. The fix of 330 alone changes nothing in B3 and B7
+and does not catch the start of `leak_diode_string.cir` (checked: without the second try of this ticket it stops again).
+Both stay: 330 checks the start, 325 the matrix.
 
 ## Next step
 
@@ -53,15 +65,18 @@ Full test run and merge.
 - The other unknowns from the start in every circuit with a small resistor: changes the bits of all of them.
 - A smaller `reltol`, more iterations or a second try of the fixed step: the rounded matrix stays wrong.
 
+- The free way through the blocked range already in the last trapezoid attempt: it succeeds and keeps a ringing of 2.3 V at
+  the inductor. `regress_281` found that.
+
 ## Results that move
 
-@MOVES@
+Open: comparison of the old and new program over all netlists.
 
 ## Tests
 
 | Command | Result (summary line) |
 |---|---|
-@TESTS@
+| open | |
 
 ## Test changes
 
@@ -69,4 +84,4 @@ None.
 
 ## Open problems
 
-@OPEN@
+None known.

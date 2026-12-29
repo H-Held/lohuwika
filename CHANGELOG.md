@@ -658,7 +658,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   before keep their bits. (Z)
 - `lohuwika run`: a net that only the leakage of blocked diodes holds has the right voltage behind a series resistance
   up to about 10 Ohm (LoHuWiKa#325). Before, two diodes in series with `rs=1m` gave -150.46 V instead of -162.58 V without
-  a message, and `--fixed-step` stopped with `Newton iteration failed` ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). (Z)
+  a message, and `--fixed-step` stopped with `Newton iteration failed`. Rectifiers with an inductor and `rs` that stopped
+  at the end of a pause run now ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). (Z)
 - Four more ways in which an output replaced a file of the user are a usage error (exit code 2): `run -o <dir>/` over an
   included file or a CSV of a part library, `--fft-out` with `.fft` lines in included files, a config with the old
   default name (`layout`, `mech`, `route`), and `report --pdf` over the waveforms or a netlist of a result
