@@ -358,6 +358,11 @@ mod tests {
         let mut disk = Disk::new(&path);
         assert_eq!(disk.look(ms(0)), Look::Board(bytes("a")));
         std::fs::write(&new, "b").expect("write");
+        // As the clock of `look`: 9 s later. Windows gives the new file the creation time of the old
+        // one, and both writes can fall into one tick of its clock.
+        let later = SystemTime::now() + ms(9000);
+        let file = std::fs::File::options().write(true).open(&new);
+        file.and_then(|f| f.set_modified(later)).expect("time");
         std::fs::rename(&new, &path).expect("rename");
         assert_eq!(disk.look(ms(9000)), Look::Board(bytes("b")));
         std::fs::remove_file(&path).expect("remove");
