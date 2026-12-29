@@ -1,14 +1,17 @@
 # 113 - Progress
 
-Updated: 2026-12-23 13:09 UTC
+Updated: 2026-12-29 23:00 UTC
 
 ## State
 
-Done: code, tests, docs. Not committed; the full run is open.
+Done: code, tests, docs. The full run is open.
+
+- 2026-12-29: everything is committed and pushed. CI run 52628558213: Linux and `cargo deny` green. Windows: only the 5 tests of `lohuwika-mcp --test mcp_http` fail, as on `dev` (LoHuWiKa#342). Cargo stops there, so the crates after `lohuwika-mcp` did not run on Windows.
+- `a_renamed_file_is_seen` failed on Windows: both writes fell into one clock tick. The test now gives the new file its later time; it passes on Windows.
 
 ## Next step
 
-Full run, commit, merge (coordinator).
+Merge `dev`, full test run (all time classes), `SUMMARY.md`, merge into `dev`. Waits for LoHuWiKa#342: until then Windows CI is red.
 
 ## Decisions and assumptions
 
