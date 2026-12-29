@@ -1,10 +1,10 @@
 # 326 - Bug: `import asc` turns `.noise` and other known lines into comments
 
-- Status: in-progress
+- Status: ready
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/326-import-asc-new-analyses
 - Merge into: dev

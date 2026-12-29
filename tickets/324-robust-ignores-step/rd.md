@@ -1,10 +1,10 @@
 # 324 - Bug: `lohuwika robust` ignores `.step` without a message
 
-- Status: in-progress
+- Status: ready
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/324-robust-ignores-step
 - Merge into: dev

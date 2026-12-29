@@ -1,10 +1,10 @@
 # 083 - Periodic steady state by harmonic balance (`.hb`)
 
-- Status: in-progress
+- Status: ready
 - Difficulty: expert (Newton in frequency domain, device evaluation via FFT, convergence)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/083-harmonic-balance
 - Merge into: dev

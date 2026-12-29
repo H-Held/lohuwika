@@ -1,10 +1,10 @@
 # 327 - Bug: `.loop` with few points gives a wrong margin, `.noise` gives nonsense for a gain of 0, both without a message
 
-- Status: in-progress
+- Status: ready
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/327-loop-and-noise-doubtful-values
 - Merge into: dev
