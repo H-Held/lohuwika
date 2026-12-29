@@ -371,9 +371,7 @@ pub(crate) fn robust_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             let _ = writeln!(err, "{netlist}: error: robust cannot be used with .step");
             return EXIT_INPUT;
         }
-        Err(e) => {
-            return step_cmd::refused(err, e.code, &e.loc.file, e.loc.line, &e.message).code
-        }
+        Err(e) => return step_cmd::refused(err, e.code, &e.loc.file, e.loc.line, &e.message).code,
     }
     if !sim.measures.iter().any(|m| m.check.is_some()) {
         let _ = writeln!(

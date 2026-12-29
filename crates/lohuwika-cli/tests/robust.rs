@@ -663,12 +663,17 @@ fn t324_c1_c2_steps_are_refused() {
     refused(&net.replace(step, ".step temp 0 50 10\n"), temperature);
     // Another analysis keeps the message of LoHuWiKa#300.
     refused(
-        &net.replace(".tran 10u 10m\n", ".op\n")
-            .replace(".meas tran vend find v(out) at=9m\n.check vend min=4.9 max=5.1\n", ""),
+        &net.replace(".tran 10u 10m\n", ".op\n").replace(
+            ".meas tran vend find v(out) at=9m\n.check vend min=4.9 max=5.1\n",
+            "",
+        ),
         "<file>: error E1316: robust needs a .tran analysis in the netlist\n",
     );
 
-    let file = s.write("t.cir", &net.replace(step, "* .step param r list 1k 100k\n"));
+    let file = s.write(
+        "t.cir",
+        &net.replace(step, "* .step param r list 1k 100k\n"),
+    );
     let r = cli(&["robust", &file]);
     assert_eq!((r.code, r.err.as_str()), (0, ""));
     assert!(r.out.contains("-    | baseline | pass\n"), "{}", r.out);
