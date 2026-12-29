@@ -1,14 +1,16 @@
 # 327 - Progress
 
-Updated: 2026-12-23 14:01 UTC
+Updated: 2026-12-29 23:00 UTC
 
 ## State
 
-Code, tests and docs are done; all checks of `eval.md` pass. Nothing is committed.
+Code, tests and docs are done; all checks of `eval.md` pass.
+
+- 2026-12-29: everything is committed and pushed. CI run 52628614816: Linux and `cargo deny` green. Windows: only the 5 tests of `lohuwika-mcp --test mcp_http` fail, as on `dev` (LoHuWiKa#342). Cargo stops there, so the crates after `lohuwika-mcp` did not run on Windows.
 
 ## Next step
 
-Coordinator: review, commit, full test run, merge.
+Merge `dev`, full test run (all time classes), `SUMMARY.md`, merge into `dev`. Waits for LoHuWiKa#342: until then Windows CI is red.
 
 ## Decisions and assumptions
 
