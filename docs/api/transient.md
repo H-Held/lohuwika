@@ -16,13 +16,13 @@ else `min(tstep, (tstop - tstart) / 50)`. `--fast[=1|2|3]` trades accuracy for t
 
 ## Options that need `.tran`
 
-`--fast`, `--max-step`, `--max-steps`, `--format bin` and `--thin` have no effect on `.op`, `.dc`, `.ac`, `.noise` and
+`--fast`, `--max-step`, `--max-steps`, `--format bin` and `--thin` have no effect on `.op`, `.dc`, `.ac`, `.noise`, `.pz` and
 `.loop`. With such a netlist each of them is a usage error (LoHuWiKa#323):
 
 | Case | Message | Exit |
 |---|---|---|
 | first of these options, no `.tran` | `lohuwika: error: <option> needs a .tran analysis` | 2 |
-| `--format bin` or `--thin` with `.dc`, `.ac`, `.noise` or `.loop` | `lohuwika: error: <option> cannot be used with <analysis>`, for `.loop` its `.ac` line | 2 |
+| `--format bin` or `--thin` with `.dc`, `.ac`, `.noise`, `.pz` or `.loop` | `lohuwika: error: <option> cannot be used with <analysis>`, for `.loop` its `.ac` line | 2 |
 | `--reuse` | `lohuwika: error: --reuse needs a .tran analysis and excludes --cosim and --power` | 1 |
 
 `--cache` only gives the notice `cache: off without .tran`. `--fixed-step` stays allowed: it also changes the

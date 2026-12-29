@@ -17,6 +17,7 @@ fn others(s: &mut Scratch) -> Vec<(&'static str, String)> {
         ("ac", ".ac dec 10 1 1k"),
         ("loop", ".ac dec 10 1 1k\n.loop Vp"),
         ("noise", ".noise v(out) V1 dec 10 1 1k"),
+        ("pz", ".pz in 0 out 0 vol pz"),
     ]
     .map(|(name, line)| {
         let source = if name == "ac" { "1 ac 1" } else { "1" };
