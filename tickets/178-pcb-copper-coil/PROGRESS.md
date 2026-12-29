@@ -1,14 +1,16 @@
 # 178 - Progress
 
-Updated: 2026-12-28 08:30 UTC
+Updated: 2026-12-29 23:00 UTC
 
 ## State
 
 Committed on the ticket branch, `dev` of 2026-12-28 is merged: tool `layout coil`, `.board` and `coil=` in all commands, tests, docs, example.
 
+- 2026-12-29: everything is committed and pushed. CI run 52628567575: Linux and `cargo deny` green. Windows: only the 5 tests of `lohuwika-mcp --test mcp_http` fail, as on `dev` (LoHuWiKa#342). Cargo stops there, so the crates after `lohuwika-mcp` did not run on Windows.
+
 ## Next step
 
-Full test run and merge by the coordinator.
+Merge `dev`, full test run (all time classes), `SUMMARY.md`, merge into `dev`. Waits for LoHuWiKa#342: until then Windows CI is red.
 
 ## Decisions and assumptions
 
