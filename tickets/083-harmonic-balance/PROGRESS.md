@@ -1,6 +1,6 @@
 # 083 - Progress
 
-Updated: 2026-12-28 08:15 UTC
+Updated: 2026-12-29 23:00 UTC
 
 ## State
 
@@ -10,9 +10,12 @@ Updated: 2026-12-28 08:15 UTC
 - Charge elements and `ddt()` of LoHuWiKa#216 are solved as `j k w Q_k`, tested against a formula, a plain capacitor and a
   long transient.
 
+- 2026-12-29: everything is committed and pushed. CI run 52628551827: Linux and `cargo deny` green. Windows: only the 5 tests of `lohuwika-mcp --test mcp_http` fail, as on `dev` (LoHuWiKa#342). Cargo stops there, so the crates after `lohuwika-mcp` did not run on Windows.
+- The merge of `origin/dev` (568e4aa3) is finished; only `CHANGELOG.md` had a conflict.
+
 ## Next step
 
-Full test run and merge (coordinator).
+Merge `dev`, full test run (all time classes), `SUMMARY.md`, merge into `dev`. Waits for LoHuWiKa#342: until then Windows CI is red.
 
 ## Decisions and assumptions
 
