@@ -1,10 +1,10 @@
 # 325 - Progress
 
-Updated: 2026-12-23 @NOW@ UTC
+Updated: 2026-12-29 23:00 UTC
 
 ## State
 
-Done. The voltage no longer depends on a small `rs`, in both solvers and with fixed steps.
+Code done, one older test fails (see below). The voltage no longer depends on a small `rs`, in both solvers and with fixed steps.
 
 ## Cause
 
@@ -48,9 +48,13 @@ Here the start is right or the exponent is about 50, and the loss is `1 / rs` ag
 and does not catch the start of `leak_diode_string.cir` (checked: without the second try of this ticket it stops again).
 Both stay: 330 checks the start, 325 the matrix.
 
+- 2026-12-29: everything is committed and pushed. CI run 52628599986 is red on Linux and Windows: `sim::circuit::transient::tests::a_snapshot_keeps_the_changed_unknowns` (LoHuWiKa#281) fails at its last assertion. Cargo stops there, so the later crates did not run.
+
 ## Next step
 
-Full test run and merge.
+1. Solve the failing test of 281. Its negative part sets `basis = None` and expects another result. Probable cause, not proven: this ticket finds the lost leakage by itself and changes the unknowns again, so the result is the same. Check that first. A change of the test needs a TC entry.
+2. Compare the old and the new program over all netlists ("Results that move").
+3. Full run and merge.
 
 ## Decisions and assumptions
 
@@ -84,4 +88,4 @@ None.
 
 ## Open problems
 
-None known.
+- `a_snapshot_keeps_the_changed_unknowns` fails, see "Next step".
