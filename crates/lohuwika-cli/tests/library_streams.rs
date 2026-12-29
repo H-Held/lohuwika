@@ -5,7 +5,9 @@
 
 mod support;
 
-use support::{binary, cli, Run, Scratch, CLI_FIXTURES, ROOT};
+#[cfg(target_os = "linux")]
+use support::binary;
+use support::{cli, Run, Scratch, CLI_FIXTURES, ROOT};
 
 const REPEATED: &str = "notice: a check failed: the run is repeated to record all its rows\n";
 const NO_POWER: &str =

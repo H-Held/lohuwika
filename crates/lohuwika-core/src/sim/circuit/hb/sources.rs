@@ -127,12 +127,7 @@ fn special(source: &Interference) -> Result<Series, Problem> {
             let peak = SQRT_2 * rms;
             let mut tones = vec![sine(peak, *freq, 0.0, *phase)];
             for h in harmonics {
-                tones.push(sine(
-                    peak * h.percent / 100.0,
-                    h.order * freq,
-                    0.0,
-                    h.phase,
-                ));
+                tones.push(sine(peak * h.percent / 100.0, h.order * freq, 0.0, h.phase));
             }
             Series::Tones(0.0, tones)
         }
@@ -235,7 +230,9 @@ fn special(source: &Interference) -> Result<Series, Problem> {
             integrated(move |t| source.at(t), bends, *frequency)
         }
         Interference::Eft { .. } => {
-            return Err(Problem::NoRepeat("its pulses are far shorter than a period"))
+            return Err(Problem::NoRepeat(
+                "its pulses are far shorter than a period",
+            ))
         }
         Interference::Pulses { .. } => return Err(Problem::NoRepeat("it ends")),
         Interference::Surge { .. } | Interference::Esd { .. } => return once,
@@ -460,7 +457,10 @@ mod tests {
             trace: vec![point(0.0, 1.0), point(1e-3, last)],
             ..Waveform::default()
         };
-        assert_eq!(spectrum(&trace(1.0), 1e3, 3).expect("constant").0[0].re, 1.0);
+        assert_eq!(
+            spectrum(&trace(1.0), 1e3, 3).expect("constant").0[0].re,
+            1.0
+        );
         let once = spectrum(&trace(2.0), 1e3, 3).expect_err("ramp");
         assert_eq!(once, Problem::NoRepeat("a pwl source has an end"));
         let sine = |freq, damping| Waveform {

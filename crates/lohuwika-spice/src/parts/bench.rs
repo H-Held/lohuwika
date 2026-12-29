@@ -640,7 +640,7 @@ fn scope(def: &PartDef, test: &TestDef) -> Scope {
     }
     s.nodes.insert("0".to_owned(), "0".to_owned());
     let sources = test.elements.iter().filter_map(|e| match &e.kind {
-        ElementKind::Source { expr, .. } => Some(expr.as_str()),
+        ElementKind::Source { expr, .. } | ElementKind::Charge { q: expr } => Some(expr.as_str()),
         _ => None,
     });
     let used = currents_used(sources.chain(test.expects.iter().map(|e| e.probe.as_str())));

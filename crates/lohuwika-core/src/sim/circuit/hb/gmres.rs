@@ -119,7 +119,10 @@ mod tests {
             *r -= b;
         }
         let truth = (dot(&rest, &rest) / dot(&b, &b)).sqrt();
-        assert!(error > 1e-3 && (error - truth).abs() < 1e-12, "{error} {truth}");
+        assert!(
+            error > 1e-3 && (error - truth).abs() < 1e-12,
+            "{error} {truth}"
+        );
         assert_eq!(solve(&[0.0; 2], |_, _| (), 1e-9, 5), (vec![0.0; 2], 0.0));
     }
 }

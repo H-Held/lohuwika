@@ -21,7 +21,7 @@ pub(super) enum Law {
     Mosfet,
     /// Current into the collector, or with `true` into the base.
     Bjt(bool),
-    /// Behavioural source.
+    /// Behavioural source, or a charge that is a formula.
     Source,
     Switch,
     /// Charge of a junction.
@@ -176,7 +176,14 @@ impl Equations {
                 if j.tt > 0.0 {
                     limiters.push(Limiter::new([0, 1, 0], j.is, j.vt, j.knee, j.slope));
                 }
-                all.nonlinear(k, d, Law::Charge(*j), [anode, cathode], &[j.a, j.b], limiters);
+                all.nonlinear(
+                    k,
+                    d,
+                    Law::Charge(*j),
+                    [anode, cathode],
+                    &[j.a, j.b],
+                    limiters,
+                );
             }
         }
         for m in &c.couplings {
@@ -341,15 +348,20 @@ impl Equations {
             Kind::Sw => self.nonlinear(k, d, Law::Switch, AB, &[d.a, d.b, d.c, d.d], Vec::new()),
             // Refused before.
             Kind::Drv => {}
-            Kind::Bi => {
-                let mut element = on_branch(Law::Source, false, d.terms.iter().map(column).collect());
+            // A charge is a source whose derivative by the time counts (LoHuWiKa#216).
+            Kind::Bi | Kind::Charge => {
+                let charge = d.kind() == Kind::Charge;
+                let mut element =
+                    on_branch(Law::Source, charge, d.terms.iter().map(column).collect());
                 element.ends = Some(AB);
                 element.rows = [(d.a, 1.0), (d.b, -1.0)]
                     .into_iter()
                     .filter_map(|(n, sign)| Some((n.checked_sub(1)?, sign)))
                     .collect();
                 self.push(element);
-                self.conduct(k, d, AB, GMIN, 0.0);
+                if !charge {
+                    self.conduct(k, d, AB, GMIN, 0.0);
+                }
             }
             Kind::Bv => match (d.delay, &d.terms[..]) {
                 (Some((_, seconds)), [plus, minus]) => {

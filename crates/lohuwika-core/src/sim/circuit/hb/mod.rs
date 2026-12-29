@@ -202,13 +202,19 @@ impl fmt::Display for HbError {
                 write!(f, "no convergence (residual {residual:.3e} at {at})")
             }
             Self::Unstable { distance, at } => {
-                write!(f, "not stable: a transient from there is {distance:.3e} away at {at}")
+                write!(
+                    f,
+                    "not stable: a transient from there is {distance:.3e} away at {at}"
+                )
             }
             Self::NotHarmonic { device, hz } => {
                 write!(f, "device {device}: {hz} Hz is not a harmonic")
             }
             Self::AboveLast { device, hz, order } => {
-                write!(f, "device {device}: {hz} Hz is harmonic {order}, above the last one")
+                write!(
+                    f,
+                    "device {device}: {hz} Hz is harmonic {order}, above the last one"
+                )
             }
             Self::NotPeriodic { device, reason } => {
                 write!(f, "device {device} is not periodic: {reason}")
@@ -218,7 +224,11 @@ impl fmt::Display for HbError {
                 None => write!(f, "no form for this analysis: {what}"),
             },
             Self::Singular { harmonic, at } => {
-                write!(f, "no unique solution at harmonic {harmonic}: {}", at.join(", "))
+                write!(
+                    f,
+                    "no unique solution at harmonic {harmonic}: {}",
+                    at.join(", ")
+                )
             }
             Self::TooLarge { bytes, limit } => {
                 write!(f, "needs {bytes:.3e} bytes, more than {limit:.3e}")
@@ -263,7 +273,13 @@ fn spectra(c: &Circuit, setup: &HbSetup) -> Result<(Spectra, bool), HbError> {
 }
 
 /// The sources as the right-hand side of the `n` equations of each harmonic.
-fn right_side(c: &Circuit, spectra: &Spectra, branch: &[usize], n: usize, h: usize) -> Vec<Complex> {
+fn right_side(
+    c: &Circuit,
+    spectra: &Spectra,
+    branch: &[usize],
+    n: usize,
+    h: usize,
+) -> Vec<Complex> {
     let mut rhs = vec![Complex::ZERO; (h + 1) * n];
     for (device, values) in spectra {
         let d = &c.devices[*device];
@@ -471,7 +487,9 @@ impl Circuit {
     ) -> Result<HbResult, HbError> {
         let HbSetup { hz, harmonics: h } = *setup;
         if !(hz > 0.0 && hz.is_finite()) {
-            return Err(Error::InvalidArgument(format!("harmonic balance: frequency {hz} Hz")).into());
+            return Err(
+                Error::InvalidArgument(format!("harmonic balance: frequency {hz} Hz")).into(),
+            );
         }
         if !(1..=MAX_HB_HARMONICS).contains(&h) {
             let text = format!("harmonic balance: harmonics must be 1 to {MAX_HB_HARMONICS}");

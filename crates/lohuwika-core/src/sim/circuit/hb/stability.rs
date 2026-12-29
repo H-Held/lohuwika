@@ -47,7 +47,10 @@ fn transient(
     period: f64,
 ) -> HbStability {
     // After the start of all sources.
-    let sources = c.devices.iter().filter(|d| matches!(d.kind(), Kind::V | Kind::I));
+    let sources = c
+        .devices
+        .iter()
+        .filter(|d| matches!(d.kind(), Kind::V | Kind::I));
     let latest = sources.fold(0.0_f64, |a, d| a.max(d.wave.delay));
     let first = (latest / period).ceil() + 1.0;
     let settings = Settings {
@@ -113,7 +116,9 @@ fn transient(
             }
         }
         if worst.0 < AWAY_FAILED {
-            return HbStability::Unknown(e.message().to_owned());
+            // Without the advice about an option that does not count here.
+            let why = e.message().split("; raise it").next();
+            return HbStability::Unknown(why.unwrap_or_default().to_owned());
         }
     }
     for node in 0..nodes {

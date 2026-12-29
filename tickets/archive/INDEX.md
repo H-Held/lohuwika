@@ -275,3 +275,31 @@
 | 313 | Cleanup after 238 to 297 | done | 2026-12-23 | dev | [SUMMARY](313-cleanup/SUMMARY.md) |
 | 314 | Bug: `.step --record pre-post` writes the time for a net that a part shorts to ground | done | 2026-12-23 | dev | [SUMMARY](314-step-record-ground-net-time/SUMMARY.md) |
 | 315 | Bug: libraries with the same part but other data files count as identical; `merge` replaces source files | done | 2026-12-23 | dev | [SUMMARY](315-libraries-same-part-other-data/SUMMARY.md) |
+| 317 | Bug: `lohuwika test` ignores `.step` and says PASS | done | 2026-12-23 | dev | [SUMMARY](317-project-test-ignores-step/SUMMARY.md) |
+| 318 | Bug: a `[[limits]]` value that is NaN never violates the limit | done | 2026-12-23 | dev | [SUMMARY](318-limit-value-nan/SUMMARY.md) |
+| 319 | Bug: `[[tests]]` of parts accept wrong units, an empty `expect` and tests that can only fail | done | 2026-12-23 | dev | [SUMMARY](319-library-test-checks/SUMMARY.md) |
+| 320 | Bug: `lohuwika mech modal --png-dir` can replace its config and its JSON | done | 2026-12-23 | dev | [SUMMARY](320-mech-modal-overwrites/SUMMARY.md) |
+| 321 | Bug: a run with any library part keeps all rows in RAM; `--record checks` misses a net at ground | done | 2026-12-23 | dev | [SUMMARY](321-library-parts-never-stream/SUMMARY.md) |
+| 322 | Cleanup after 281 to 066 | done | 2026-12-23 | dev | [SUMMARY](322-cleanup/SUMMARY.md) |
+| 299 | Bug: `--shoot` writes a wrong source current in the first row | done | 2026-12-23 | dev | [SUMMARY](299-shoot-first-row-source-current/SUMMARY.md) |
+| 031 | Period cache | done | 2026-12-23 | dev | [SUMMARY](031-period-cache/SUMMARY.md) |
+| 316 | Bug: `l_vs_current` and the bead tables of a part have no effect in a netlist | done | 2026-12-23 | dev | [SUMMARY](316-inductor-tables-no-effect/SUMMARY.md) |
+| 222 | Diode breakdown knee `nbv` | done | 2026-12-26 | dev | [SUMMARY](222-diode-nbv/SUMMARY.md) |
+| 330 | Bug: `run` reports 2e10 V behind a diode with a B load, exit code 0 | done | 2026-12-26 | dev | [SUMMARY](330-step-control-runs-away/SUMMARY.md) |
+| 216 | Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts | done | 2026-12-26 | dev | [SUMMARY](216-charge-ddt-nonlinear-capacitance/SUMMARY.md) |
+| 021 | lohuwika-mcp core: MCP server, KiCad connection, security, version check | done | 2026-12-26 | dev | [SUMMARY](021-kicad-mcp-core/SUMMARY.md) |
+| 081 | Exact time steps for linear subcircuits (matrix exponential), measure first | done | 2026-12-26 | dev | [SUMMARY](081-exact-linear-steps/SUMMARY.md) |
+| 049 | PEEC: high-frequency current distribution on the board (R + jωL) | done | 2026-12-26 | dev | [SUMMARY](049-peec-hf-current/SUMMARY.md) |
+| 335 | Project sidecar: devices on connector pins, `stimulus`, sweep and Monte Carlo, check without a run (rest of INT-09) | done | 2026-12-26 | dev | [SUMMARY](335-sidecar-devices-stimulus-sweep/SUMMARY.md) |
+| 242 | Read-only KiCad project import: schematic to netlist | done | 2026-12-26 | dev | [SUMMARY](242-kicad-project-import/SUMMARY.md) |
+| 022 | MCP tools: edit the PCB | done | 2026-12-26 | dev | [SUMMARY](022-mcp-pcb-edit/SUMMARY.md) |
+| 024 | MCP tools: run KiCad DRC and ERC | done | 2026-12-26 | dev | [SUMMARY](024-mcp-checks/SUMMARY.md) |
+| 042 | MCP tools: layout analysis for AI (loops, decoupling, crossings, copper DC) | done | 2026-12-26 | dev | [SUMMARY](042-mcp-layout-tools/SUMMARY.md) |
+| 336 | Monte Carlo and worst case of library part parameters | done | 2026-12-26 | dev | [SUMMARY](336-tolerance-of-device-parameters/SUMMARY.md) |
+| 240 | Autorouter post steps: stitching, zone vias, shield, via pullback | done | 2026-12-26 | dev | [SUMMARY](240-autorouter-post-steps/SUMMARY.md) |
+| 337 | Windows CI red: `project_sidecar` tests get absolute paths in `check-project` output | done | 2026-12-26 | dev | [SUMMARY](337-windows-project-check-paths/SUMMARY.md) |
+| 338 | `mcp_http` test c2 fails with `AddrInUse` (port race) | done | 2026-12-26 | dev | [SUMMARY](338-mcp-http-port-race/SUMMARY.md) |
+| 339 | Windows CI: `lohuwika-libcheck --test charge` fails (4 tests) | done | 2026-12-26 | dev | [SUMMARY](339-windows-libcheck-charge/SUMMARY.md) |
+| 340 | `kicad_cli` test `timeout_kills_the_whole_group` fails with ETXTBSY | done | 2026-12-26 | dev | [SUMMARY](340-kicad-cli-test-text-busy/SUMMARY.md) |
+| 341 | `lohuwika-cli` `tests/examples.rs` releases a port and binds it again | done | 2026-12-28 | dev | [SUMMARY](341-examples-test-port-reuse/SUMMARY.md) |
+| 343 | Windows CI: `lohuwika-mcp` unit test `footprint::tests::library_tables` fails (path separators) | done | 2026-12-28 | dev | [SUMMARY](343-windows-mcp-footprint-path/SUMMARY.md) |

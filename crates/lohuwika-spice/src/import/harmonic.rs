@@ -73,4 +73,16 @@ impl Importer<'_> {
         }
         Ok(())
     }
+
+    /// A pulse without a period of its own would get the end time of the transient.
+    pub(super) fn harmonic_periods(&self) -> Result<()> {
+        let (Some(hb), Some((loc, name))) = (&self.sim.hb, self.no_period.first()) else {
+            return Ok(());
+        };
+        let text = format!(
+            "E1153: source {name} does not repeat with {} Hz: the pulse has no period",
+            hb.setup.hz
+        );
+        fail(loc, text)
+    }
 }

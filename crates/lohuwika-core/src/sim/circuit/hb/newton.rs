@@ -79,6 +79,10 @@ struct Values {
     slopes: Vec<Vec<f64>>,
 }
 
+/// An element whose slopes change: index, place and slope without its middle for each such
+/// control, largest slope.
+type Varying = (usize, Vec<(usize, Vec<f64>)>, f64);
+
 pub(super) struct Solver<'a> {
     circuit: &'a Circuit,
     equations: &'a Equations,
@@ -173,7 +177,11 @@ impl<'a> Solver<'a> {
             element_at,
             at,
             on,
-            tolerance: [settings.rel_tol, settings.abs_of(true), settings.abs_of(false)],
+            tolerance: [
+                settings.rel_tol,
+                settings.abs_of(true),
+                settings.abs_of(false),
+            ],
             settings,
             nodes: circuit.names.len() - 1,
             steps: 0,
@@ -297,7 +305,11 @@ impl<'a> Solver<'a> {
             let mut moved = false;
             if let Some(old) = old.as_deref_mut() {
                 wanted.clone_from(&x);
-                for (l, old) in element.limiters.iter().zip(&mut old[element.first_limiter..]) {
+                for (l, old) in element
+                    .limiters
+                    .iter()
+                    .zip(&mut old[element.first_limiter..])
+                {
                     let new = wanted[l.anode] - wanted[l.cathode];
                     let v = l.limit(new, old[i]);
                     old[i] = v;
@@ -366,7 +378,13 @@ impl<'a> Solver<'a> {
         for (&(_, _, gain, seconds), at) in self.equations.delays.iter().zip(&self.delay_at) {
             y[*at] += self.delay(k, gain, seconds);
         }
-        for ((e, own), middle) in self.equations.elements.iter().zip(&self.element_at).zip(middle) {
+        for ((e, own), middle) in self
+            .equations
+            .elements
+            .iter()
+            .zip(&self.element_at)
+            .zip(middle)
+        {
             let rate = self.rate(e, k);
             for &(at, sign, control) in own {
                 y[at] += rate * (sign * middle[control]);
@@ -381,9 +399,11 @@ impl<'a> Solver<'a> {
     /// The unknowns that the matrix `y` leaves free: the largest ones of the solution with a
     /// small part added to the diagonal.
     fn free(&self, y: &[Complex]) -> Vec<usize> {
+        let uneven = |k: usize| 1.0 + (k as f64 * 0.618) % 1.0;
         let (n, mut at, mut y) = (self.n, self.at.clone(), y.to_vec());
         for k in 0..n {
-            let small = Complex::new(1e-13, 0.0);
+            // Not the same everywhere: in a tank the parts of two equal ones cancel.
+            let small = Complex::new(1e-13 * uneven(k), 0.0);
             match self.at.iter().position(|&e| e == (k, k)) {
                 Some(e) => y[e] += small,
                 None => {
@@ -399,9 +419,7 @@ impl<'a> Solver<'a> {
             return Vec::new();
         }
         // No special direction.
-        let mut x: Vec<Complex> = (0..n)
-            .map(|k| Complex::new(1.0 + (k as f64 * 0.618) % 1.0, 0.0))
-            .collect();
+        let mut x: Vec<Complex> = (0..n).map(|k| Complex::new(uneven(k), 0.0)).collect();
         for _ in 0..3 {
             lu.solve(&mut x);
             let most = x.iter().fold(0.0_f64, |a, x| a.max(x.size()));
@@ -415,8 +433,8 @@ impl<'a> Solver<'a> {
         (0..n).filter(|&k| x[k].size() > 0.1).collect()
     }
 
-    /// One Newton step from `x`; `goal`: relative error of the linear equations. Returns the largest scaled change, its unknown, and whether a
-    /// junction was limited.
+    /// One Newton step from `x`; `goal`: relative error of the linear equations. Returns the
+    /// largest scaled change, its unknown, and whether a junction was limited.
     fn step(
         &mut self,
         x: &mut [Complex],
@@ -428,8 +446,7 @@ impl<'a> Solver<'a> {
         let mut rest = self.linear_rest(x);
         let mut limited = false;
         let mut middle = Vec::with_capacity(self.equations.elements.len());
-        // Elements whose slopes change: index, slopes without their middle, largest slope.
-        let mut varying: Vec<(usize, Vec<(usize, Vec<f64>)>, f64)> = Vec::new();
+        let mut varying: Vec<Varying> = Vec::new();
         for (index, e) in self.equations.elements.iter().enumerate() {
             let (values, moved) = self.evaluate(index, &waves, Some(&mut *old));
             limited |= moved;
@@ -441,10 +458,11 @@ impl<'a> Solver<'a> {
             }
             let (mut middles, mut parts, mut largest) = (Vec::new(), Vec::new(), 0.0_f64);
             for (control, mut slopes) in values.slopes.into_iter().enumerate() {
-                let (low, high) = slopes.iter().fold(
-                    (f64::INFINITY, f64::NEG_INFINITY),
-                    |(low, high), &s| (low.min(s), high.max(s)),
-                );
+                let (low, high) = slopes
+                    .iter()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), &s| {
+                        (low.min(s), high.max(s))
+                    });
                 let center = 0.5 * (low + high);
                 middles.push(center);
                 let place = self.place[index][control];
@@ -576,7 +594,7 @@ impl<'a> Solver<'a> {
             let absolute = if i < self.nodes { volts } else { amps };
             let scaled = change / (relative * size + absolute);
             // Also true for a value that is not a number.
-            if !(scaled <= worst.0) {
+            if scaled > worst.0 || scaled.is_nan() {
                 worst = (scaled, i);
             }
             if !worst.0.is_finite() {
@@ -606,7 +624,11 @@ impl<'a> Solver<'a> {
             }
             close = goal == FINE && !limited && scaled <= STILL;
             // The last steps have to tell the true distance.
-            goal = if scaled < 1.0 && !limited { FINE } else { ROUGH };
+            goal = if scaled < 1.0 && !limited {
+                FINE
+            } else {
+                ROUGH
+            };
             last = Failure::Steps(scaled, at);
         }
         Err(last)
@@ -682,7 +704,12 @@ impl<'a> Solver<'a> {
         let used: Vec<Vec<f64>> = self
             .used
             .iter()
-            .map(|&c| waves.get(c).cloned().unwrap_or_else(|| self.samples_of(x, c)))
+            .map(|&c| {
+                waves
+                    .get(c)
+                    .cloned()
+                    .unwrap_or_else(|| self.samples_of(x, c))
+            })
             .collect();
         // Not from the harmonics: they round off the voltages of the junctions.
         let old = self.junctions(&used);
@@ -743,6 +770,7 @@ impl<'a> Solver<'a> {
     /// Samples of the unknown `column`, for notices.
     pub(super) fn peak(&self, x: &[Complex], column: usize) -> f64 {
         let wave = self.samples_of(x, column);
-        wave.iter().fold(0.0, |a, v| if v.abs() > f64::abs(a) { *v } else { a })
+        wave.iter()
+            .fold(0.0, |a, v| if v.abs() > f64::abs(a) { *v } else { a })
     }
 }

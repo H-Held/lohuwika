@@ -264,6 +264,7 @@ pub(crate) fn build(
         probes: Vec::new(),
         sources: std::collections::HashMap::new(),
         driven: Vec::new(),
+        no_period: Vec::new(),
     }
     .run(library)
 }
@@ -285,6 +286,8 @@ pub(crate) struct Importer<'a> {
     pub(super) sources: std::collections::HashMap<String, (usize, &'static str)>,
     /// `ac` value per source that has one, with a `.ac` line.
     pub(super) driven: Vec<(String, lohuwika_math::complex::Complex)>,
+    /// Pulses whose period is the end time of the transient: location and name.
+    pub(super) no_period: Vec<(crate::netlist::SourceLoc, String)>,
 }
 
 impl Importer<'_> {
@@ -330,6 +333,7 @@ impl Importer<'_> {
         if let Some(plan) = &plan {
             self.parts(plan)?;
         }
+        self.harmonic_periods()?;
         self.nets.check_floating()?;
         self.resolve_sweep()?;
         self.resolve_noise()?;
@@ -367,13 +371,18 @@ impl Importer<'_> {
         self.sim.clamps = builder.clamps;
         self.sim.stimulus_files = plan.items.iter().filter_map(parts::file_of).collect();
         self.sim.parts = Some(PartView::new(plan, &self.sim.circuit));
-        self.sim
-            .warnings
-            .extend(plan.warnings.iter().map(|w| Diagnostic {
-                file: w.file.clone(),
-                line: w.line,
-                message: w.message.clone(),
-            }));
+        let small_signal = self.sim.ac.is_some() || self.sim.noise.is_some();
+        let unused = plan.unused_tables.iter().filter(|(needs, _)| match needs {
+            parts::Needs::Transient => self.sim.transient,
+            parts::Needs::SmallSignal => small_signal,
+            parts::Needs::PoleZero => self.sim.pz.is_some(),
+        });
+        let warnings = plan.warnings.iter().chain(unused.map(|(_, w)| w));
+        self.sim.warnings.extend(warnings.map(|w| Diagnostic {
+            file: w.file.clone(),
+            line: w.line,
+            message: w.message.clone(),
+        }));
         Ok(())
     }
 }

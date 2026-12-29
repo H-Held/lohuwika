@@ -107,7 +107,8 @@ fn every_harmonic_of_a_linear_circuit_is_the_formula() {
     c.coupled_inductors(winding("p", 1e-3), winding("s", 4e-3), 0.9)
         .expect("transformer");
     c.resistor("s", "0", 50.0).expect("load");
-    c.delayed_voltage(["d", "0"], ["a", "0"], 1.23e-3).expect("delay");
+    c.delayed_voltage(["d", "0"], ["a", "0"], 1.23e-3)
+        .expect("delay");
     c.resistor("d", "0", 1.0).expect("load");
     let steady = solve(&c, 40).expect("steady state");
     let (source, _) = sources::spectrum(&pulse, HZ, 40).expect("periodic");
@@ -127,7 +128,10 @@ fn every_harmonic_of_a_linear_circuit_is_the_formula() {
         assert!((row[of("s")] - secondary * 50.0).abs() < 1e-12, "{k}");
     }
     // No element is nonlinear, but the source has more harmonics than 40.
-    let HbCheck::Compared { change, missing, .. } = steady.check else {
+    let HbCheck::Compared {
+        change, missing, ..
+    } = steady.check
+    else {
         panic!("{:?}", steady.check);
     };
     assert!(change < 1e-9 && missing > 1e-3, "{change} {missing}");
@@ -136,6 +140,31 @@ fn every_harmonic_of_a_linear_circuit_is_the_formula() {
         panic!("{:?}", steady.stability);
     };
     assert!(why.contains("delayed source between 'd' and '0'"), "{why}");
+}
+
+#[test]
+fn a_charge_gives_the_harmonics_of_its_derivative() {
+    // LoHuWiKa#216: q = C (v + v^2 / 4 V) at v = 3 V sin(w t); v^2 = 4.5 - 4.5 cos(2 w t).
+    let mut c = Circuit::new();
+    c.voltage("a", "0", sine(0.0, 3.0), "i(v1)").expect("v");
+    c.resistor("a", "0", 1e6).expect("r");
+    let q = |v: &[f64]| 1e-6 * (v[0] + v[0] * v[0] / 4.0);
+    c.charge("a", "0", &["a"], Box::new(q), None)
+        .expect("charge");
+    let steady = solve(&c, 6).expect("steady state");
+    let w = TAU * HZ;
+    // A sine is -j. The current of the source is counted into it.
+    let mut want = [Complex::ZERO; 7];
+    want[1] = Complex::new(-3e-6 * w, 3e-6);
+    want[2] = Complex::new(0.0, 2.0 * w * 1e-6 * 4.5 / 4.0);
+    let i = c.node_names().len() - 1;
+    for (k, (row, want)) in steady.rows.iter().zip(want).enumerate() {
+        assert!(
+            (row[i] - want).abs() < 1e-12,
+            "{k}: {:?} for {want:?}",
+            row[i]
+        );
+    }
 }
 
 /// Modified Bessel function of the first kind by its series.
@@ -164,7 +193,11 @@ fn an_exponential_with_a_sine_gives_bessel_functions() {
         // The current flows out of the source.
         let want = Complex::polar(-size, -90.0 * k as f64);
         // The conductance across every junction.
-        assert!((row[1] - want).abs() < 1e-9 * scale + 2e-12, "{k}: {:?} {want:?}", row[1]);
+        assert!(
+            (row[1] - want).abs() < 1e-9 * scale + 2e-12,
+            "{k}: {:?} {want:?}",
+            row[1]
+        );
     }
 }
 
@@ -174,7 +207,7 @@ mod speed_medium {
     #[test]
     fn every_kind_of_part_equals_a_long_transient() {
         type Build = fn(&mut Circuit);
-        let parts: [(&str, usize, Build); 11] = [
+        let parts: [(&str, usize, Build); 12] = [
             ("diode with charge", 40, |c| {
                 let m = DiodeParams {
                     is: 1e-12,
@@ -216,7 +249,8 @@ mod speed_medium {
             }),
             ("pnp", 40, |c| {
                 c.resistor("a", "b", 1e4).expect("r");
-                c.pnp_model("0", "b", "s", &BjtParams::default()).expect("pnp");
+                c.pnp_model("0", "b", "s", &BjtParams::default())
+                    .expect("pnp");
             }),
             ("switch", 60, |c| {
                 // Its edges are the only error, so they are few: a small part of the signal.
@@ -224,7 +258,9 @@ mod speed_medium {
                     .expect("switch");
             }),
             ("current source", 40, |c| {
-                let f = |v: &[f64]| 1e-3 * v[0] * v[0].abs() + 0.1 * v[1] * lohuwika_math::sin(TAU * 1e3 * v[2]);
+                let f = |v: &[f64]| {
+                    1e-3 * v[0] * v[0].abs() + 0.1 * v[1] * lohuwika_math::sin(TAU * 1e3 * v[2])
+                };
                 let controls = ["a", "I0", "#T"].map(|c| if c == "I0" { "#I0" } else { c });
                 c.behavioural_current("a", "0", &controls, Box::new(f), "i(b1)")
                     .expect("source");
@@ -238,11 +274,20 @@ mod speed_medium {
             ("saturating inductor", 40, |c| {
                 let points = [(0.0, 50e-3), (2e-3, 40e-3), (6e-3, 10e-3)];
                 let curve = InductorCurve::new("l1", &points).expect("curve");
-                c.saturable_inductor("a", "0", curve, "i(l1)").expect("inductor");
+                c.saturable_inductor("a", "0", curve, "i(l1)")
+                    .expect("inductor");
+            }),
+            ("charge", 40, |c| {
+                // Half of the capacitance at 1.5 V, and a control that is no end of it.
+                let q =
+                    |v: &[f64]| 6e-7 * 1.5 * lohuwika_math::atan(v[0] / 1.5) + 1e-8 * v[0] * v[1];
+                c.charge("a", "0", &["a", "in"], Box::new(q), None)
+                    .expect("charge");
             }),
             ("delayed source", 40, |c| {
                 c.diode("a", "0", 1e-12, 0.03).expect("diode");
-                c.delayed_voltage(["d", "0"], ["a", "0"], 0.37e-3).expect("delay");
+                c.delayed_voltage(["d", "0"], ["a", "0"], 0.37e-3)
+                    .expect("delay");
                 c.resistor("d", "s", 1e3).expect("r");
             }),
         ];
@@ -283,7 +328,10 @@ fn pin_currents_hold_all_parts_of_a_transistor() {
     c.probe_terminals("i(node e)", &[(q, B), (i, A), (q + 1, A)])
         .expect("pin");
     let steady = solve(&c, 15).expect("steady state");
-    assert_eq!(c.current_names(), ["i(vcc)", "i(q.c)", "i(q.b)", "i(node e)"]);
+    assert_eq!(
+        c.current_names(),
+        ["i(vcc)", "i(q.c)", "i(q.b)", "i(node e)"]
+    );
     for row in &steady.rows {
         let currents = &row[c.node_names().len() - 1..];
         // Collector: from the supply. Kirchhoff at the emitter.
@@ -307,7 +355,8 @@ fn parts_without_a_periodic_form_are_refused() {
         }),
         (Some(2), "an own function of the frequency", |c| {
             c.resistor("a", "0", 1.0).expect("r");
-            c.small_signal_admittance(Box::new(Complex::from)).expect("y");
+            c.small_signal_admittance(Box::new(Complex::from))
+                .expect("y");
         }),
         (None, "state machine 'm1'", |c| {
             let slots = c.machine_slots(0, &[], 0);
@@ -486,7 +535,7 @@ fn a_formula_of_the_time_has_to_repeat() {
     let steady = with(|t| lohuwika_math::cos(TAU * 2e3 * t)).expect("steady state");
     assert!((steady.rows[2][1] - Complex::ONE).abs() < 1e-9);
     // Digits as people write them.
-    assert!(with(|t| lohuwika_math::cos(6.2831853 * 2e3 * t)).is_ok());
+    assert!(with(|t| lohuwika_math::cos(TAU * (1.0 - 1.1e-9) * 2e3 * t)).is_ok());
     let bad: [fn(f64) -> f64; 3] = [
         |t| lohuwika_math::cos(PI * 1e3 * t),
         |t| 1e3 * t,

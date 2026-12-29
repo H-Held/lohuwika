@@ -95,7 +95,12 @@ fn period(result: &HbResult, kept: &Kept) -> String {
     let waves: Vec<Option<Vec<f64>>> = columns
         .map(|k| k.checked_sub(1).map(|k| result.period(k)))
         .collect();
-    let mut text = format!("time{}\n", kept.head[1..].iter().fold(String::new(), |s, n| s + "," + n));
+    let mut text = format!(
+        "time{}\n",
+        kept.head[1..]
+            .iter()
+            .fold(String::new(), |s, n| s + "," + n)
+    );
     for (i, t) in result.times().iter().enumerate() {
         push_g(&mut text, *t, DIGITS);
         for wave in &waves {
@@ -197,7 +202,10 @@ fn failure(
         ),
         HbError::NotPeriodic { device, reason } => (
             NOT_PERIODIC,
-            format!("source {} does not repeat with {base} Hz: {reason}", name(device)),
+            format!(
+                "source {} does not repeat with {base} Hz: {reason}",
+                name(device)
+            ),
         ),
         HbError::Unsupported { device, what } => {
             let part = device.map_or(String::new(), |d| format!("element {}: ", name(d)));
@@ -215,9 +223,10 @@ fn failure(
         HbError::Singular { harmonic, at } => (
             SINGULAR,
             format!(
-                ".hb: no unique solution at harmonic {harmonic} ({} Hz): {}. A resonance there \
+                ".hb: no unique solution at harmonic {harmonic} ({} Hz){}{}. A resonance there \
                  has no losses",
                 short(harmonic as f64 * setup.hz),
+                if at.is_empty() { "" } else { ": " },
                 at.join(", ")
             ),
         ),
@@ -253,7 +262,9 @@ pub(crate) fn run(
             return RunOutcome::error(&code, text);
         }
     };
-    let solved = simulation.circuit.harmonic_balance(&simulation.settings, &hb.setup);
+    let solved = simulation
+        .circuit
+        .harmonic_balance(&simulation.settings, &hb.setup);
     let result = match solved {
         Ok(r) => r,
         Err(e) => return failure(e, what, simulation, &hb.setup, err),

@@ -1,12 +1,14 @@
 # 083 - Progress
 
-Updated: 2026-12-23 14:15 UTC
+Updated: 2026-12-28 08:15 UTC
 
 ## State
 
 - Core module `sim::circuit::hb` (sources, elements, newton, gmres, stability), importer `import/harmonic.rs`, CLI
   `hb_cmd.rs`, option `--hb-time`, docs `docs/api/hb.md`, tests `lohuwika-cli/tests/harmonic_balance.rs`.
-- `ticket/031-period-cache--batch` is merged into the branch.
+- `ticket/031-period-cache--batch` and `origin/dev` (568e4aa3, with 081, 216, 222, 316) are merged into the branch.
+- Charge elements and `ddt()` of LoHuWiKa#216 are solved as `j k w Q_k`, tested against a formula, a plain capacitor and a
+  long transient.
 
 ## Next step
 
@@ -25,12 +27,18 @@ Full test run and merge (coordinator).
   because C5 needs its error.
 - 2026-12-23: C6 uses a switch that its own output controls. Ordinary converters do converge.
 
+- 2026-12-28: a pulse without `per` is refused (E1153). The importer would take the sum of its edges as the period.
+- 2026-12-28: ferrite beads use their inductor and resistor, not the tables of `.ac`: `.hb` equals the transient.
+- 2026-12-28: C3 uses 80 harmonics. With 20 the corners of the clipped waveform are up to 10 % off; the first harmonics
+  are not.
+
 ## Rejected approaches
 
 - Growth of a disturbance by the state-transition matrix of the shooting: it follows the transient, which leaves an unstable
   solution at once, and it did not end within 50 s on a mains bridge.
 - Sources that grow slowly from 0 (continuation) as second try: the transient start needs far fewer steps.
-- Gear or backward Euler for the check transient: long steps damp a fast growth.
+- Gear alone for the check transient: long steps damp a fast growth. It is the second try when the trapezoid needs too many
+  steps.
 
 ## Tests
 
@@ -42,4 +50,5 @@ None.
 
 ## Open problems
 
+- The mains bridge takes 13 s with 100 harmonics, and its stability check ends without an answer (notice).
 - `--shoot` on a mains bridge with 0.5 ohm source resistance does not end within 50 s. Not touched here.

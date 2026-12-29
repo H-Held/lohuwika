@@ -1,0 +1,11 @@
+* LoHuWiKa example: RC low-pass, tau = R1 * C1 = 1 ms. The circuit of rc.kicad_sch written
+* by hand (LoHuWiKa#242). Node names as KiCad shows them: /in, /out.
+V1 /in 0 PULSE(0 5 0 1u 1u 2.5m 5m)
+R1 /out /in 1k
+C1 /out 0 1u
+.tran 10u 5m
+.meas tran vout_half find v(/out) at=2.5m
+.meas tran vout_end find v(/out) at=5m
+.check vout_half min=4.58 max=4.60
+.check vout_end min=0.37 max=0.38
+.end
