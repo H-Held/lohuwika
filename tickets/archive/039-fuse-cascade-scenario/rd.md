@@ -1,10 +1,10 @@
 # 039 - Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (couples 036, 037, 038 over minutes of simulated time; physics checks)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/039-fuse-cascade-scenario
 - Merge into: dev
