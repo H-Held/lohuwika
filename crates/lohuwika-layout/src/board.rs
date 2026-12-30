@@ -210,7 +210,13 @@ pub fn read(path: &Path) -> Result<(Board, Vec<u8>), LayoutError> {
             format!("cannot read board '{}': {e}", path.display()),
         )
     })?;
-    let text = String::from_utf8_lossy(&bytes);
+    let board = parse(&bytes, path)?;
+    Ok((board, bytes))
+}
+
+/// The board in `bytes`, the content of the file `path` (E0701).
+pub fn parse(bytes: &[u8], path: &Path) -> Result<Board, LayoutError> {
+    let text = String::from_utf8_lossy(bytes);
     let not_board = |why: String| {
         LayoutError::input(
             "E0701",
@@ -226,7 +232,7 @@ pub fn read(path: &Path) -> Result<(Board, Vec<u8>), LayoutError> {
         .and_then(|v| v.str_arg(0))
         .and_then(|v| v.parse::<i64>().ok());
     match version {
-        Some(v) if v >= MIN_VERSION => Ok((parse_board(&root, v), bytes)),
+        Some(v) if v >= MIN_VERSION => Ok(parse_board(&root, v)),
         Some(v) => Err(not_board(format!("version {v}"))),
         None => Err(not_board("version none".to_owned())),
     }

@@ -319,6 +319,9 @@ fn run(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Str
     if !o.write_params.is_empty() && std::fs::symlink_metadata(&o.write_params).is_ok() {
         return Err(exists(&o.write_params));
     }
+    if !o.write_params.is_empty() && !report::creatable(&o.write_params) {
+        return Err(cannot_write(&o.write_params));
+    }
     if !o.output.is_empty() && !report::possible(&o.output) {
         return Err(report::unwritable(&o.output));
     }
@@ -364,6 +367,10 @@ fn exists(file: &str) -> String {
         "E0296",
         &format!("'{file}' already exists, not overwritten"),
     )
+}
+
+fn cannot_write(file: &str) -> String {
+    format!("lohuwika: error: cannot write '{file}'")
 }
 
 /// Messages and files of a finished fit; the exit code.
@@ -415,7 +422,7 @@ fn finish(
             if e.kind() == std::io::ErrorKind::AlreadyExists {
                 exists(&o.write_params)
             } else {
-                format!("lohuwika: error: cannot write '{}'", o.write_params)
+                cannot_write(&o.write_params)
             }
         })?;
     }

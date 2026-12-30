@@ -108,11 +108,21 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | RAM budget of `--jobs` | `cli/many_runs::c1_c5_the_budget_limits_the_runs_at_once` `cli/many_runs::written_results_leave_the_memory` | `cli/many_runs::c6_c8_notice_only_for_a_budget_below_one_result` `cli/many_runs::waiting_results_stay_in_the_budget` |
 | `--timing` of several runs | `cli/many_runs::c3_timing_gives_a_record_per_run_and_the_sum` | `cli/many_runs::c7_a_single_run_has_one_record` |
 | `run --live` | `cli/live::c1_c3_c4_c5_c6_stream_on_standard_output` | `cli/live::c8_c9_c10_errors` `cli/live::the_first_run_cannot_be_built` `cli/live::no_run_can_be_built` |
+| `lohuwika live` | `cli/live_board::c1_c8_a_moved_capacitor_gives_one_line_per_check` `cli/live_board::ctrl_c_ends_the_program` `cli/live_board::a_closed_output_ends_the_program` | `cli/live_board::c3_wrong_command_lines` `layout/live::no_track_and_a_stop_give_an_error` |
+| `live --live` | `cli/live_board::chosen_checks_and_a_file_as_target` `cli/live_board::a_reader_of_the_port_gets_the_lines` | `cli/live_board::c3_wrong_command_lines` |
+| `live --checks` | `cli/live_board::chosen_checks_and_a_file_as_target` | `cli/live_board::c3_wrong_command_lines` |
+| `live --config` | `cli/live_board::chosen_checks_and_a_file_as_target` | `cli/live_board::c3_wrong_command_lines` |
+| `live --netlist` | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c5_elements_that_are_not_in_the_netlist` |
+| `live --mc` | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c3_wrong_command_lines` |
+| `live --seed` | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c3_wrong_command_lines` |
+| `live --jobs` | `cli/live_board::ctrl_c_ends_the_program` | `cli/live_board::c3_wrong_command_lines` |
+| `live --library` | `cli/live_board::parts_of_a_library_in_the_netlist` | `cli/live_board::c3_wrong_command_lines` |
 | `run --mc` | `cli/tolerance::monte_carlo_divider` | `cli/tolerance::tolerance_errors` |
 | `run --seed` | `cli/tolerance::seed_decides_the_values` | `cli/usage_errors::seed_needs_a_whole_number_and_monte_carlo` |
 | `run --wc` | `cli/tolerance::worst_case_corners` | `cli/tolerance::tolerance_without_tran_fails` |
 | `run --fixed-step` | `cli/fixed_step_ramp::c1_fixed_step_ramp_into_threshold_runs_and_hits_the_crossing` | `cli/fast_mode::c17_fast_and_fixed_step_exclude_each_other` |
 | `run --fast` | `cli/fast_mode::c1_levels_run_and_fast_alone_is_level_2` | `cli/fast_mode::c3_bad_level_is_a_usage_error_and_writes_nothing` |
+| `run`: options that need `.tran` | `cli/tran_options::t323_with_tran_as_before` `cli/tran_options::t323_other_options_stay` | `cli/tran_options::t323_reuse_needs_a_tran` `cli/tran_options::t323_options_without_effect_are_refused` |
 | `run --fast`: amplitude and period | `cli/fast_drift::c1_a_lossless_tank_keeps_amplitude_and_frequency` | `cli/fast_drift::c2_a_drifting_run_is_found` |
 | `run --max-step` | `cli/fast_mode::c7_largest_step_without_tmax_and_by_hand` | `cli/fast_mode::c8_bad_max_step_is_a_usage_error` |
 | `run --max-steps` | `cli/max_steps::r1_large_max_steps_runs_adaptive_and_fixed` | `cli/max_steps::r3_invalid_values_are_usage_errors` |
@@ -129,6 +139,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --cosim` | `cli/cosim::c01_handshake_and_run` | `cli/cosim::c02_config_without_address` |
 | `run --events` | `cli/cosim::t146_c2_all_events_are_in_the_file` | `cli/cosim::c19_no_events_file_without_option` |
 | `run --power` | `cli/power::c03_c14_state_change` | `cli/power::c13_stimulus_file_errors` |
+| `robust` with `.step` | `cli/robust::t324_c1_c2_steps_are_refused` | `cli/robust::t324_c1_c2_steps_are_refused` |
 | `robust --faults` | `cli/robust::c1_open_and_short_of_both_resistors_break_the_check` | `cli/robust::unknown_fault_and_usage_errors` |
 | `robust --drift` | `cli/robust::drift_of_60_percent_breaks_the_check` | `cli/robust::c3_drift_out_of_range_is_e1313` |
 | `robust --parts` | `cli/robust::parts_limits_the_faults` | `cli/robust::c4_unknown_part_is_e1312` |
@@ -139,6 +150,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `import asc`: names and numbers | `cli/import_asc::asc266_c5_letter_as_decimal_point` | `cli/import_asc::asc266_c3_names_like_numbers_stay` |
 | `import asc`: nets like keywords | `cli/import_asc::asc280_c1_nets_like_keywords` | `cli/import_asc::asc280_c2_keyword_forms` |
 | `import asc`: `.ac` and `.meas ac` | `cli/import_asc::t303_c1_ac_runs` | `cli/import_asc::t303_c2_unsupported_lines_next_to_ac` |
+| `import asc`: `.noise`, `.pz` | `cli/import_asc::t326_c1_noise_runs` `cli/import_asc::t326_pole_zero_runs` | `cli/import_asc::t326_c2_unsupported_lines_next_to_noise` |
 | `import asc --symbols` | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_command_lines` |
 | `import kicad --output` | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c11_output_is_never_a_kicad_file` |
 | `import kicad`: nets as KiCad 10 | `cli/import_kicad::c2_c3_every_reference_list_equals_kicad` | `cli/import_kicad::c3_crossing_wires_without_junction_are_two_nets` |
@@ -162,7 +174,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `fit --weight` | `cli/fit::fit013_weights` | `cli/fit::fit013_wrong_command_lines` |
 | `fit --max-iter` | `cli/fit::fit013_c09_converged` | `cli/fit::fit013_c10_no_convergence` |
 | `fit --output` | `cli/fit::fit013_c08_report` | `cli/fit::fit013_c21_report_that_cannot_be_written` |
-| `fit --write-params` | `cli/fit::fit013_c13_c14_file_with_the_values` | `cli/fit::fit013_wrong_command_lines` |
+| `fit --write-params` | `cli/fit::fit013_c13_c14_file_with_the_values` | `cli/fit::fit013_wrong_command_lines` `cli/fit::t323_values_that_cannot_be_written_are_refused_first` |
 | `fit rational --order` | `cli/fit::orders_beside_the_true_one` | `cli/fit::wrong_command_lines` |
 | `fit rational --output` | `cli/fit::c4_c5_model_beside_the_circuit_in_a_transient` | `cli/fit::output_equal_to_the_input_is_refused` |
 | `fit rational --form` | `cli/fit::c4_c5_sines_match_the_data` | `cli/fit::wrong_command_lines` |
@@ -252,10 +264,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.ac` | `cli/ac_analysis::c1_low_pass` | `cli/ac_analysis::malformed_lines` |
 | `.ac`: nets that a part shorts to ground | `cli/ac_analysis::t311_c1_a_value_for_every_name` | `cli/ac_analysis::t311_c2_the_net_itself_and_signals_behind_it` |
 | `.loop` | `cli/loop_gain::c3_phase_margin_of_60_degrees` | `cli/loop_gain::malformed_lines` `cli/loop_gain::c9_unknown_probe` |
+| `.loop`: margins with few points | `cli/loop_gain::t327_c2_ten_points_per_decade` | `cli/loop_gain::t327_c1_few_points_give_the_right_margins` |
 | `.ac`: start values of parts, `time > 0` | `cli/ac_analysis::t301_c1_the_angle_of_the_motor_follows_the_speed` | `cli/ac_analysis::t301_a_law_without_a_solution_is_e1162` |
 | `.ac`: two `ac` values on a source line | `cli/ac_analysis::t302_c1_the_last_ac_value_counts` | `cli/ac_analysis::t302_c2_wrong_second_ac_value` |
 | `.meas ac` | `cli/ac_analysis::c6_c12_measurements` | `cli/ac_analysis::malformed_lines` |
 | `.noise` | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::malformed_lines` |
+| `.noise`: gain that is only rounding | `cli/noise_analysis::t327_c4_a_gain_of_minus_200_db_stays` | `cli/noise_analysis::t327_c3_a_gain_of_rounding_is_none` |
 | `.temp` | `cli/noise_analysis::temperature_of_the_thermal_noise` | `cli/noise_analysis::temperature_of_the_thermal_noise` |
 | `.pz` | `cli/pole_zero::c1_low_pass` | `cli/pole_zero::malformed_lines` |
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
@@ -751,6 +765,12 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1410 | `cli/live::c15_a_fast_reader_gets_every_line` | `cli/live::c8_c9_c10_errors` |
 | E1411 | `cli/live::c15_a_fast_reader_gets_every_line` | `cli/live::c8_c9_c10_errors` |
 | E1412 | `cli/live::steps_have_no_seed` | `cli/live::c8_c9_c10_errors` |
+| E1420 | `cli/live_board::c1_c8_a_moved_capacitor_gives_one_line_per_check` | `cli/live_board::c9_a_locked_board_is_an_error_line` |
+| E1421 | `cli/live_board::chosen_checks_and_a_file_as_target` | `cli/live_board::c3_wrong_command_lines` |
+| E1422 | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c5_elements_that_are_not_in_the_netlist` |
+| E1423 | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c5_elements_that_are_not_in_the_netlist` |
+| E1424 | `layout/live::loop_inductance_as_in_the_tool` | `layout/live::loop_inductance_as_in_the_tool` |
+| `[[live.param]]` | `layout/live::trace_resistance_from_the_copper` | `layout/live::wrong_live_entries` |
 | E1440 | `cli/test_cmd::c8_all_keys_parse` | `cli/test_cmd::c9_invalid_tests` |
 | E1441 | `cli/test_cmd::c6_one_test` | `cli/test_cmd::c7_unknown_test` |
 | E1442 | `cli/test_cmd::c10_failure_time_and_value` | `cli/test_cmd::c13_unknown_probe_text` |

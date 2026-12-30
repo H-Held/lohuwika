@@ -1,10 +1,10 @@
 # 323 - Bug: `--reuse` is ignored without `.tran`; `fit --write-params` is refused only after the fit
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/323-reuse-and-write-params-checks
 - Merge into: dev

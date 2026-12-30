@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika live <board.kicad_pcb> --live <target>`: runs the layout checks again after every change of a KiCad board
+  and sends one JSON line per check with what changed (`--checks`, `--config`). With `--netlist` and `--mc` a Monte
+  Carlo analysis follows; `[[live.param]]` in `lohuwika-layout.toml` gives elements of the netlist the trace
+  resistance or loop inductance of the layout (`--seed`, `--jobs`, `--library`). A new change stops the analysis of
+  the state before; every line has its `board_rev`. New errors E1420 to E1424
+  ([docs/api/live.md](docs/api/live.md#live-layout-lohuwika-live), LoHuWiKa#113). (Y)
 - PCB edit tools in `lohuwika-mcp` (level `edit`): `pcb_place_footprint`, `pcb_move_item`, `pcb_add_track`,
   `pcb_add_via`, `pcb_delete_items`, `pcb_set_field`. One undoable KiCad commit per call, dropped on any failure; the
   answer has `commit_id`, created, changed (before, after) and deleted UUIDs. Locked items, unknown nets and duplicate
@@ -517,6 +523,21 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika-mcp serve` on Windows: a state folder with explicit access entries of other accounts (also a new folder, below
   some folders) stopped the start with `unsafe state folder <dir>: 3 access entries instead of 1`. These entries are
   removed now; the check stays: exactly one entry, the current user (LoHuWiKa#342). (Z)
+- `lohuwika run` without `.tran`: `--reuse` is the documented error (exit 1), and `--fast`, `--max-step`, `--max-steps`,
+  `--format bin` and `--thin` are usage errors; before, they were ignored without a message. `--cache` gives a notice.
+  `lohuwika fit --write-params` with a name that cannot be written stops before the fit instead of after it
+  ([docs/api/transient.md](docs/api/transient.md#options-that-need-tran), LoHuWiKa#323). (Z)
+- `lohuwika robust`: a netlist with `.step` is an error (exit 1). Before, only the value of the `.param` line ran and the
+  report could say `pass` although a step was outside of its limits ([docs/api/robust.md](docs/api/robust.md),
+  LoHuWiKa#324). (Z)
+- `lohuwika import asc`: `.noise V(...) <source> dec|oct|lin` and `.pz` stay lines; before, they became comments. `.loop`
+  and `.stim` stay too. In a sheet with only `.noise` or `.pz`, `.meas` lines become comments, because `lohuwika run` has
+  none for them ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#326). (Z)
+- `.loop`: right margins also with few `.ac` points or a sharp resonance between them; the phase is followed with at least
+  10 points per decade. Before, a phase that turned by more than 180 degrees between two points gave a wrong margin.
+  `.noise`: a gain that is only rounding counts as no gain (`inf` and the notice) instead of an `inoise` like 2e14
+  ([docs/api/loop-gain.md](docs/api/loop-gain.md#output), [docs/api/noise-analysis.md](docs/api/noise-analysis.md#output),
+  LoHuWiKa#327). (Z)
 - `lohuwika-mcp` footprint lookup: the path in `footprint '<lib_id>' not found: no file <path>` has the separators of
   the system; on Windows it mixed `\` and the `/` of the `fp-lib-table` URI (LoHuWiKa#343, TC-343-1). (Z)
 - Test `lohuwika-cli` `examples::examples_run` could fail at random for `examples/esp32-demo`: the port for "no
