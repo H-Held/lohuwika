@@ -40,6 +40,8 @@ replaces the fixture by a recorded one.
   for 5 s print nothing (C4); `lohuwika-mcp watch` shows a move within 300 ms, median of
   20 runs (C13); selecting a symbol in the schematic gives no event (C14). Differences:
   fix the poller with a test.
+  Done on Linux on 2026-12-30 with KiCad 10.0.8, mouse by `xdotool` (LoHuWiKa#026). Open: Windows, and there also
+  that KiCad ends while `watch` runs (026 C17).
 
 - R5 (LoHuWiKa#024): `run_drc` and `run_erc` against KiCad 10.0.8 with `kicad-cli`, on a
   copy of a `demos/` project: checks C1, C2, C4, C5, C6, C14 of

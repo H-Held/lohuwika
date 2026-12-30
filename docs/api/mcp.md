@@ -484,8 +484,15 @@ it, for the AI. Plan: [KICAD_FORK.md](../integration/KICAD_FORK.md) section 9b. 
   only; time limit 5 s per request.
 - The difference to the last poll gives the events. The first poll of a board is the
   baseline (no event). Another board file is a new baseline.
-- Latency: at most one interval plus the request time (test with the fake KiCad: median
-  106 ms of 20 moves, LoHuWiKa#026 C13).
+- Latency: at most one interval plus the request time. KiCad 10.0.8, 20 drags of a
+  footprint, busy machine: median 177 ms, longest 241 ms (LoHuWiKa#026 C13).
+- **KiCad that quits is not asked.** KiCad 10 (seen with 10.0.8) hangs for ever when a request
+  arrives after its windows are closed. It removes the lock file `~<board>.kicad_pcb.lck`
+  first. Without that file the poller sends nothing. It only looks whether something listens,
+  until the lock file is back. Without a lock file of the project it asks again after 10 s.
+  So another board outside of a project can take 10 s to be seen.
+- A request of a tool in that moment (`get_status`, ...) can still make KiCad hang. End the
+  KiCad process then; saved files are not affected.
 - `AS_BUSY` (for example during a drag): the poll is skipped. A drag therefore gives one
   `move` at the end. Pan and zoom change nothing and give no event.
 - Limits: no schematic events; `by` is always `unknown` (polling cannot tell who changed

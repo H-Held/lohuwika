@@ -10,6 +10,9 @@ mod common;
 
 use activity_fake::{activity_fixture, uuid, FakePcb, Fp};
 use common::*;
+use lohuwika_mcp::activity::kicad_pcb::KicadPcb;
+use lohuwika_mcp::activity::poll::{PollError, Source};
+use lohuwika_mcp::kicad::KicadClient;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
@@ -284,6 +287,98 @@ fn c17_kicad_closes_while_watching() {
     assert_eq!(w.exit(), 0);
     wait_line(&w.err, &format!("lohuwika-mcp: {CLOSED}"));
     s.err_value(&format!("lohuwika-mcp: {CLOSED}"));
+}
+
+/// Real KiCad 10.0.8: the lock file goes when the board closes, the socket 0.7 to 3.3 s later. A
+/// request in between makes KiCad hang for ever.
+#[test]
+fn c17_no_request_while_kicad_quits() {
+    let e = env("c17-quit", board());
+    let lock = e.project.join("~demo.kicad_pcb.lck");
+    std::fs::write(&lock, "").unwrap();
+    let _s = e.serve(&[]);
+    let mut w = Watch::start(&e, &[]).ready();
+    e.polls(2);
+    // Under the lock of the fake: no request is on its way when the file goes.
+    let asked = e.fake.with(|s| {
+        std::fs::remove_file(&lock).unwrap();
+        s.requests.len()
+    });
+    std::thread::sleep(Duration::from_secs(1));
+    // At most the one that waited for the fake.
+    let now = e.fake.seen().len();
+    assert!(now <= asked + 1, "{asked} {now}");
+    assert_eq!(w.child.try_wait().unwrap(), None, "KiCad still runs");
+    e.fake.close();
+    assert_eq!(w.exit(), 0);
+    wait_line(&w.err, &format!("lohuwika-mcp: {CLOSED}"));
+    assert_eq!(e.fake.seen().len(), now);
+}
+
+fn source(e: &Env, quiet: Duration) -> KicadPcb {
+    let mut k = KicadPcb::new(KicadClient::from_env(Some(&e.fake.path.to_string_lossy())));
+    k.quiet = quiet;
+    k
+}
+
+#[test]
+fn a_closed_board_is_asked_for_again_when_its_lock_file_is_back() {
+    let e = env("lock-back", board());
+    let lock = e.project.join("~demo.kicad_pcb.lck");
+    std::fs::write(&lock, "").unwrap();
+    let mut k = source(&e, Duration::from_secs(3600));
+    assert_eq!(k.snapshot().unwrap().items.len(), 2);
+    let asked = e.fake.seen().len();
+    std::fs::remove_file(&lock).unwrap();
+    for _ in 0..3 {
+        assert_eq!(k.snapshot(), Err(PollError::NoBoard));
+    }
+    assert_eq!(e.fake.seen().len(), asked);
+    std::fs::write(&lock, "").unwrap();
+    assert_eq!(k.snapshot().unwrap().items.len(), 2);
+    std::fs::remove_file(&lock).unwrap();
+    assert_eq!(k.snapshot(), Err(PollError::NoBoard));
+    e.fake.close();
+    assert_eq!(k.snapshot(), Err(PollError::Gone));
+}
+
+#[test]
+fn another_board_is_found_after_the_quiet_time() {
+    let e = env("lock-other", board());
+    let lock = e.project.join("~demo.kicad_pcb.lck");
+    std::fs::write(&lock, "").unwrap();
+    let mut k = source(&e, Duration::from_millis(300));
+    k.snapshot().unwrap();
+    let asked = e.fake.seen().len();
+    std::fs::remove_file(&lock).unwrap();
+    assert_eq!(k.snapshot(), Err(PollError::NoBoard));
+    assert_eq!(e.fake.seen().len(), asked);
+    std::thread::sleep(Duration::from_millis(350));
+    // The board without a lock file (for example in a read-only folder) is polled as before.
+    for _ in 0..2 {
+        assert_eq!(k.snapshot().unwrap().items.len(), 2);
+    }
+}
+
+#[test]
+fn a_project_without_a_board_is_asked_for_once() {
+    let e = env("lock-project", board());
+    let dir = e.project.clone();
+    e.fake.with(|s| {
+        s.project = None;
+        s.variables = Some((dir.display().to_string(), "demo".into()));
+    });
+    std::fs::write(dir.join("~demo.kicad_pro.lck"), "").unwrap();
+    let mut k = source(&e, Duration::from_millis(1));
+    for _ in 0..4 {
+        assert_eq!(k.snapshot(), Err(PollError::NoBoard));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(e.fake.seen(), ["GetOpenDocuments", "ExpandTextVariables"]);
+    // The board opens.
+    e.fake.with(|s| s.project = Some(dir.clone()));
+    std::fs::write(dir.join("~demo.kicad_pcb.lck"), "").unwrap();
+    assert_eq!(k.snapshot().unwrap().board, "demo.kicad_pcb");
 }
 
 #[test]

@@ -4,13 +4,20 @@
 //! `GetItems` (footprints, tracks, arcs, vias) and `GetSelection` per poll. Read requests
 //! only. Messages of KiCad 10.0.8 (`common/commands/editor_commands.proto`,
 //! `board/board_types.proto`), own decoding.
+//!
+//! **KiCad 10 hangs at its end** when a request arrives after its event loop has stopped: the
+//! API thread waits for the answer for ever and the process stays (seen with 10.0.8, same code
+//! in 10.0.9). Before that KiCad removes the lock file of the board (`~<board>.lck`). So every
+//! request needs that file; without it nothing is sent until the board is back or
+//! [`QUIET`] is over, and a bare connect tells whether KiCad still runs.
 
 use super::poll::{Item, PollError, Project, Selected, Snapshot, Source};
+use crate::checks;
 use crate::kicad::{KicadClient, KicadError};
 use crate::proto::{self, Field, ProtoError, Writer};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// `DocumentType.DOCTYPE_PCB`.
 pub const DOCTYPE_PCB: u64 = 3;
@@ -20,6 +27,8 @@ pub const POLLED_TYPES: [u64; 4] = [1, 11, 12, 13];
 pub const POLL_TIMEOUT: Duration = Duration::from_secs(5);
 /// `GetOpenDocuments` again after this many polls (the board can change).
 pub const DOCUMENT_EVERY: u32 = 5;
+/// No request for this long after a board is gone: KiCad may be quitting (0.7 to 3.3 s seen).
+pub const QUIET: Duration = Duration::from_secs(10);
 
 const AS_NOT_READY: u64 = 4;
 const AS_UNHANDLED: u64 = 5;
@@ -287,11 +296,33 @@ fn bad(e: ProtoError) -> PollError {
     ))
 }
 
+/// KiCad's lock file of a board or project file.
+#[must_use]
+pub fn lock_file(file: &Path) -> PathBuf {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    file.with_file_name(format!("~{name}.lck"))
+}
+
+/// No board is open: when to ask KiCad again.
+struct Wait {
+    /// Lock file of the board that may come (back): ask at once when it exists.
+    board: Option<PathBuf>,
+    /// Lock file of the project: while it exists, only its board can come.
+    project: Option<PathBuf>,
+    /// Else not before this time.
+    next: Instant,
+}
+
 /// Polls one KiCad.
 pub struct KicadPcb {
     kicad: KicadClient,
     board: Option<OpenBoard>,
+    /// Lock file of the open board, once it was seen.
+    lock: Option<PathBuf>,
+    wait: Option<Wait>,
     polls: u32,
+    /// [`QUIET`]; shorter in tests.
+    pub quiet: Duration,
 }
 
 impl KicadPcb {
@@ -302,11 +333,52 @@ impl KicadPcb {
         Self {
             kicad,
             board: None,
+            lock: None,
+            wait: None,
             polls: 0,
+            quiet: QUIET,
         }
     }
 
-    fn request(&self, ty: &str, body: &[u8]) -> Result<Vec<u8>, PollError> {
+    /// The board is gone. `project`: the open project, as far as known.
+    fn no_board(&mut self, project: Option<&Project>) -> PollError {
+        let of = |ext: &str| project.map(|p| lock_file(&p.dir.join(format!("{}.{ext}", p.name))));
+        self.wait = Some(Wait {
+            board: self.lock.take().or_else(|| of("kicad_pcb")),
+            project: of("kicad_pro"),
+            next: Instant::now() + self.quiet,
+        });
+        self.board = None;
+        PollError::NoBoard
+    }
+
+    /// `Ok`: KiCad may be asked. No request is sent here.
+    fn may_ask(&mut self) -> Result<(), PollError> {
+        let Some(w) = &mut self.wait else {
+            return Ok(());
+        };
+        let exists = |p: &Option<PathBuf>| p.as_ref().is_some_and(|p| p.exists());
+        if !exists(&w.board) {
+            if !self.kicad.listening() {
+                self.wait = None;
+                return Err(PollError::Gone);
+            }
+            if exists(&w.project) {
+                w.next = Instant::now() + self.quiet;
+            }
+            if Instant::now() < w.next {
+                return Err(PollError::NoBoard);
+            }
+        }
+        self.wait = None;
+        Ok(())
+    }
+
+    fn request(&mut self, ty: &str, body: &[u8]) -> Result<Vec<u8>, PollError> {
+        if self.lock.as_ref().is_some_and(|l| !l.exists()) {
+            let project = self.board.take().and_then(|b| b.2);
+            return Err(self.no_board(project.as_ref()));
+        }
         self.kicad
             .request(ty, body)
             .map(|r| r.value)
@@ -326,6 +398,7 @@ impl KicadPcb {
 
 impl Source for KicadPcb {
     fn snapshot(&mut self) -> Result<Snapshot, PollError> {
+        self.may_ask()?;
         if self.board.is_none() || self.polls % DOCUMENT_EVERY == 0 {
             let r = self.request(
                 "kiapi.common.commands.GetOpenDocuments",
@@ -333,15 +406,28 @@ impl Source for KicadPcb {
             );
             self.board = match r {
                 Ok(v) => decode_board(&v).map_err(bad)?,
+                Err(PollError::NoBoard) => None,
                 Err(e) => {
                     self.board = None;
                     return Err(e);
                 }
             };
+            if self.wait.is_some() {
+                return Err(PollError::NoBoard); // closed before the request
+            }
+            self.lock = self
+                .board
+                .as_ref()
+                .and_then(|(_, file, p)| Some(lock_file(&p.as_ref()?.dir.join(file))))
+                .filter(|l| l.exists());
         }
         self.polls = self.polls.wrapping_add(1);
         let Some((doc, file, project)) = self.board.clone() else {
-            return Err(PollError::NoBoard);
+            let project = checks::project_from_variables(&self.kicad).map(|(dir, name)| Project {
+                dir: PathBuf::from(dir),
+                name,
+            });
+            return Err(self.no_board(project.as_ref()));
         };
         let items = self.board_request("kiapi.common.commands.GetItems", &items_request(&doc))?;
         let f = proto::fields(&items).map_err(bad)?;

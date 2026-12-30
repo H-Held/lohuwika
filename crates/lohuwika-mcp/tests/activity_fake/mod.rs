@@ -107,6 +107,8 @@ pub struct State {
     pub selection: Vec<String>,
     /// Project folder; `None`: no PCB open.
     pub project: Option<PathBuf>,
+    /// Folder and name for `${KIPRJMOD}` and `${PROJECTNAME}`; `None`: no handler.
+    pub variables: Option<(String, String)>,
     /// Answer `AS_BUSY` to board requests (KiCad during a drag).
     pub busy: bool,
     /// `(type, inner message)` of every request.
@@ -218,6 +220,21 @@ impl State {
                     1,
                     "",
                     Some(("kiapi.common.commands.SelectionResponse", w.into_bytes())),
+                )
+            }
+            "ExpandTextVariables" if self.variables.is_some() => {
+                let mut w = Writer::new();
+                if let Some((dir, name)) = &self.variables {
+                    w.string(1, dir);
+                    w.string(1, name);
+                }
+                response(
+                    1,
+                    "",
+                    Some((
+                        "kiapi.common.commands.ExpandTextVariablesResponse",
+                        w.into_bytes(),
+                    )),
                 )
             }
             other => response(5, &format!("no handler for {other}"), None),

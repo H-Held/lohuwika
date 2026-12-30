@@ -1,6 +1,6 @@
 # 026 - Progress
 
-Updated: 2026-12-28
+Updated: 2026-12-30
 
 ## State
 
@@ -23,9 +23,34 @@ Updated: 2026-12-28
 - TC-026-1: the first session changed the expected tool list of `mcp_stdio::c1_initialize_and_tools_list` in
   `47e69c1d` without a record; recorded now in all places.
 
+- 2026-12-30: takeover on Dennis's explicit order (lock 20261230T220027Z-03e5dbb4, old lock 20261227T233523Z-8a52b315,
+  session ended 2026-12-28). `dev` merged. All checks that need a real KiCad ran here, see "Real KiCad". C17 failed
+  there first and is fixed.
+
 ## Next step
 
-- Full run in the shared lock, CI, merge.
+- Merge `dev` after 025, full run, CI, merge.
+
+## Real KiCad (2026-12-30)
+
+KiCad 10.0.8 (Arch package, unpacked, not installed), Linux, virtual screen, mouse and keys by `xdotool`. Copy of
+`examples/kicad-rc`, resistor renamed to R5. Binary with the fix of C17.
+
+| Check | Result |
+|---|---|
+| C3 | click: `select R5`; drag: `move R5 (10.0, 20.0) -> (12.0, 20.0)`, both within 1 s |
+| C4 | 5 s pan and zoom, view moved: no line |
+| C5 | 3 rotations: 3 JSON lines, `by` `unknown` |
+| C7, C11 | `activity_read` gives the events; day file with one line per event |
+| C12, C18, C19 | pass (binary before the fix, code not changed since) |
+| C13 | 20 of 20 drags, median 177 ms, 151 to 241 ms, during a full test run; `polling (PCB only)` |
+| C14 | symbol R1 selected in the schematic editor: no event; `get_status` `polling (PCB only)` |
+| C17 before the fix | 3 of 3: KiCad window gone, process hangs, `watch` never ends. Without polling 3 of 3 end after 2.1 to 2.4 s |
+| C17 after the fix | 8 of 8 (`pcbnew`), also with unsaved changes, project manager alone, manager with editors: KiCad ends after 0.6 to 4.5 s, message, exit 0 |
+| Board closed and opened again in the project manager, 2 times | events come again |
+
+Cause of the hang, from reading the KiCad source: `KINNG_REQUEST_SERVER::listenThread` waits for the reply without a
+look at the shutdown flag; `Stop()` joins that thread. Same code in 10.0.9, changed on KiCad `master`.
 
 ## Decisions and assumptions
 
@@ -35,6 +60,10 @@ Updated: 2026-12-28
   (KICAD_FORK.md section 4); project folder and name come from KiCad `GetOpenDocuments`.
 - 2026-12-26: times in UTC (no date crate; `lohuwika_trace::time`), also in `watch` lines and
   log file names.
+
+- 2026-12-30: the poller asks only while the lock file of the board exists. Rejected: ask less often (hang gets rarer,
+  not impossible); treat no answer as the end (`watch` ends, KiCad still hangs).
+- 2026-12-30: open project without a board: one request, then only a look at the lock files.
 
 ## Tests
 
@@ -49,5 +78,5 @@ Updated: 2026-12-28
 
 ## Open problems
 
-- No real KiCad on this machine (C3, C4, C13, C14 need one): fake KiCad tests here, real run in
-  LoHuWiKa#334.
+- Windows: the fix is not tested with a real KiCad there (LoHuWiKa#334).
+- Every tool request can hit a KiCad that quits; only polling did it nearly always. Limit in `docs/api/mcp.md`.

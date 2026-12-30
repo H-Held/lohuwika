@@ -279,7 +279,7 @@ fn kicad_binary_path(k: &KicadClient) -> Option<PathBuf> {
 }
 
 /// Folder and name of the active project from `${KIPRJMOD}` and `${PROJECTNAME}`.
-fn project_from_variables(k: &KicadClient) -> Option<(String, String)> {
+pub(crate) fn project_from_variables(k: &KicadClient) -> Option<(String, String)> {
     let r = k
         .request(
             "kiapi.common.commands.ExpandTextVariables",

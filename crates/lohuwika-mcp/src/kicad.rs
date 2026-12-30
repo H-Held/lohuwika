@@ -421,6 +421,12 @@ impl KicadClient {
         Err(KicadError::NotRunning)
     }
 
+    /// Does a KiCad listen? Connects without a request: a KiCad that quits is not disturbed.
+    #[must_use]
+    pub fn listening(&self) -> bool {
+        self.candidates().iter().any(|p| nng::listening(p))
+    }
+
     /// `Ping`.
     ///
     /// # Errors
