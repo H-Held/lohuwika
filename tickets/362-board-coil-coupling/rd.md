@@ -1,6 +1,6 @@
 # 362 - Magnetic coupling between copper parts of the board
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (mutual partial inductance exists, passivity of many `K`)
 - Task: INT-04 (rest)
 - Requested by: Henry

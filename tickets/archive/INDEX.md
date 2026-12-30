@@ -134,6 +134,7 @@
 | 209 | Cleanup after 188, 187, 191, 196, 194 | done | 2026-12-21 | dev | [SUMMARY](209-cleanup/SUMMARY.md) |
 | 213 | Protect test oracle folders | done | 2026-12-21 | dev | [SUMMARY](213-protect-test-oracles/SUMMARY.md) |
 | 218 | Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters | done | 2026-12-30 | dev | [SUMMARY](218-temperature-effects/SUMMARY.md) |
+| 223 | Bug: Newton fails when current commutates through inductances and a freewheel diode | done | 2026-12-30 | dev | [SUMMARY](223-newton-fail-inductive-commutation/SUMMARY.md) |
 | 225 | `method=gear` with a `pulse` source: step limit on a plain RC | done | 2026-12-22 | dev | [SUMMARY](225-gear-pulse-step-limit/SUMMARY.md) |
 | 171 | Classic SPICE device bypassing in Newton iterations | dropped | 2026-12-22 | - | [SUMMARY](171-device-bypassing/SUMMARY.md) |
 | 244 | E1028 text has two lines on German Windows | done | 2026-12-22 | dev | [SUMMARY](244-cosim-error-one-line/SUMMARY.md) |
@@ -141,6 +142,7 @@
 | 212 | Generic models with exact target values | done | 2026-12-22 | dev | [SUMMARY](212-generic-model-exact-targets/SUMMARY.md) |
 | 215 | Nightly reference jobs and CI check for silent skips | done | 2026-12-22 | dev | [SUMMARY](215-nightly-reference-jobs/SUMMARY.md) |
 | 214 | Independent cross-check of the 4 golden cases of TC-137-1 | done | 2026-12-22 | dev | [SUMMARY](214-golden-crosscheck-tc137/SUMMARY.md) |
+| 245 | KCL invariant limit below the rounding floor | done | 2026-12-30 | dev | [SUMMARY](245-kcl-limit-rounding-floor/SUMMARY.md) |
 | 246 | Cleanup after 213, 225, 244, 211, 212 | done | 2026-12-22 | dev | [SUMMARY](246-cleanup/SUMMARY.md) |
 | 069 | CLI calculators `lohuwika calc` | done | 2026-12-22 | dev | [SUMMARY](069-cli-calculators/SUMMARY.md) |
 | 087 | Trace redaction: `Authorization` values and home paths inside other paths | done | 2026-12-22 | dev | [SUMMARY](087-trace-redaction-fixes/SUMMARY.md) |
@@ -304,6 +306,8 @@
 | 021 | lohuwika-mcp core: MCP server, KiCad connection, security, version check | done | 2026-12-26 | dev | [SUMMARY](021-kicad-mcp-core/SUMMARY.md) |
 | 081 | Exact time steps for linear subcircuits (matrix exponential), measure first | done | 2026-12-26 | dev | [SUMMARY](081-exact-linear-steps/SUMMARY.md) |
 | 049 | PEEC: high-frequency current distribution on the board (R + jωL) | done | 2026-12-26 | dev | [SUMMARY](049-peec-hf-current/SUMMARY.md) |
+| 331 | Netlists take `K` (coupled inductors) and `F` (current-controlled current source) | done | 2026-12-30 | dev | [SUMMARY](331-netlist-k-and-f-elements/SUMMARY.md) |
+| 332 | ESP32-S3 demo: boot of the real firmware now ends at 53 ms | done | 2026-12-30 | dev | [SUMMARY](332-esp32-demo-boot-time/SUMMARY.md) |
 | 335 | Project sidecar: devices on connector pins, `stimulus`, sweep and Monte Carlo, check without a run (rest of INT-09) | done | 2026-12-26 | dev | [SUMMARY](335-sidecar-devices-stimulus-sweep/SUMMARY.md) |
 | 242 | Read-only KiCad project import: schematic to netlist | done | 2026-12-26 | dev | [SUMMARY](242-kicad-project-import/SUMMARY.md) |
 | 022 | MCP tools: edit the PCB | done | 2026-12-26 | dev | [SUMMARY](022-mcp-pcb-edit/SUMMARY.md) |

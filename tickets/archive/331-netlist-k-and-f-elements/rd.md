@@ -1,16 +1,16 @@
 # 331 - Netlists take `K` (coupled inductors) and `F` (current-controlled current source)
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (netlist, both solvers)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/331-netlist-k-and-f-elements
 - Merge into: dev
 - Needs: none
 - Related: 328, 178, 109
-- Decision: [2026-12-25-331-basic-golden-k-line](../../decisions/closed/2026-12-25-331-basic-golden-k-line.md)
+- Decision: [2026-12-25-331-basic-golden-k-line](../../../decisions/closed/2026-12-25-331-basic-golden-k-line.md)
 - Version impact: Y
 
 ## Goal
