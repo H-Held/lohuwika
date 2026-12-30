@@ -1,0 +1,10 @@
+VDMOS gate charge: 1 mA into the gate, 48 V, 10 Ohm in the drain (LoHuWiKa#221 R3)
+Vdd vdd 0 48
+Rd vdd d 10
+Ig 0 g PULSE(0 1m 1u 1n 1n 1 2)
+Rg g 0 1G
+M1 d g 0 nfet
+.model nfet VDMOS(nchan vto=2.2 kp=60 lambda=0.01 rd=4m rs=3m rg=1.5 rb=2m ksubthres=0.12 cgdmin=20p cgdmax=1.2n a=0.8 cgs=1.5n cjo=0.9n is=2p n=1.05 bv=60 ibv=250u)
+.options reltol=1e-5 abstol=1e-9
+.tran 50n 35u 0 20n
+.end

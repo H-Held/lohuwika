@@ -1,10 +1,10 @@
 # 221 - Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (new device model, Newton stability at switching, reference data)
 - Task: none
 - Requested by: Henry
-- Locked by: H-Held
+- Locked by: none
 - Base: dev
 - Branch: ticket/221-vdmos
 - Merge into: dev

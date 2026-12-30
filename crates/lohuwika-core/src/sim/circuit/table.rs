@@ -5,6 +5,7 @@
 use super::compiled::{self, Stop};
 use super::linexact;
 use super::pack::{Packer, ALL_BITS};
+use super::reduce;
 use super::spill::{self, free_above_reserve, RamUse, SpillFile};
 use super::transient::{self, Counts, Rows};
 use super::{Circuit, Sample, Settings, SimResult};
@@ -677,9 +678,22 @@ fn hand_out(sink: &mut dyn RowSink, row: &[f64], counts: Counts) -> bool {
     sink.done()
 }
 
+/// [`solve_all`], on the smaller circuit with [`Settings::reduce`] (LoHuWiKa#358).
+fn solve(
+    c: &Circuit,
+    cfg: &Settings,
+    warning: &mut String,
+    sink: &mut dyn RowSink,
+) -> Result<Streamed> {
+    if cfg.reduce {
+        return reduce::run(c, cfg, sink, |c, sink| solve_all(c, cfg, warning, sink));
+    }
+    solve_all(c, cfg, warning, sink)
+}
+
 /// [`Settings::linexact`] (LoHuWiKa#081): exact steps if the circuit is eligible, else
 /// [`solve_normal`] with the notice why not.
-fn solve(
+fn solve_all(
     c: &Circuit,
     cfg: &Settings,
     warning: &mut String,

@@ -301,6 +301,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.ic` | `cli/ic::rc_charges_from_zero_and_discharges_from_its_initial_voltage` | `spice/spice_import::ic_on_unknown_node_is_rejected` |
 | `.options` | `spice/spice_import::options_set_tolerances_and_method` | `spice/spice_import::unknown_option_is_rejected` |
 | `.options linexact` | `spice/spice_import::linexact_option_switches_exact_linear_steps` `core/linexact::rc_pulse_follows_closed_solution` `core/golden::golden_cases_with_linexact` | `spice/spice_import::wrong_linexact_value_is_rejected` `core/linexact::floating_capacitor_loop_is_not_eligible` `core/linexact::diode_is_not_eligible` |
+| `.options reduce` | `spice/spice_import::reduce_option_switches_the_merge_of_elements` `cli/reduce::all_columns_stay_and_the_notice_tells_what_was_merged` `core/reduce::merges_resistors_in_series` `core/reduce::merges_capacitors_in_parallel_in_both_directions` | `spice/spice_import::wrong_reduce_value_is_rejected` `cli/reduce::another_value_is_an_error` `cli/reduce::a_named_signal_keeps_the_node` `core/reduce::stays_with_a_third_connection` `core/reduce::stays_when_only_leakage_holds_the_node` |
 | `.probe` | `cli/pin_current::same_as_zero_volt_source` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | `.save` | `cli/compact_results::save_keeps_time_and_the_chosen_columns` | `cli/compact_results::save_syntax_errors` |
 | `.step` | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` `cli/test_cmd::a_netlist_with_steps_is_an_error` |
@@ -624,6 +625,8 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E0521 | `cli/pin_current::c4_c5_c9_measurements_and_checks_of_a_nested_pin` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | E0522 | `cli/pin_current::nested_parts_and_joined_nets_equal_the_source` | `cli/pin_current::a_pin_joined_inside_the_part_has_no_current` |
 | E0530 | `cli/measure::every_function_takes_an_expression` | `cli/measure::division_by_zero_is_e0530` |
+| E0540 | `cli/vdmos::full_model_runs` | `cli/vdmos::wrong_models_are_refused` |
+| E0541 | `cli/vdmos::full_model_runs` | `cli/vdmos::wrong_models_are_refused` |
 | E0545 | `cli/diode_nbv::c1_knee_equals_ngspice` `cli/diode_nbv::c6_part_equals_netlist_model` | `cli/diode_nbv::c5_nbv_not_above_zero_is_e0545` `cli/diode_nbv::c5_part_with_nbv_zero_is_e0545` |
 | E0700 | `layout/info::c1_counts_equal_the_hand_counts` | `layout/info::c11_missing_board_file` |
 | E0701 | `layout/info::c3_unknown_tokens_are_skipped` | `layout/info::c2_kicad6_board_is_rejected` |
