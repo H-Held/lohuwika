@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use super::diagnostic::{fail, Result};
 use super::Importer;
-use crate::expr::{parse_expression, parse_spice_number};
+use crate::expr::{parse_expression, parse_spice_number, ControlKind};
 use crate::measure::{
     Check, Dir, Edge, Fft, Figure, Formula, Measure, Probe, Setup, Shape, Sig, Signal, Spec, Stat,
     POINTS,
@@ -533,6 +533,33 @@ impl Importer<'_> {
             }
         }
         Ok(())
+    }
+
+    /// [`Circuit::keep_net`](lohuwika_core::sim::circuit::Circuit::keep_net) for the nets of all
+    /// signals that `.save`, `.meas`, `.check`, `.fft` or a limit of a library part names.
+    pub(super) fn keep_signals(&mut self) {
+        let sim = &mut self.sim;
+        let saved = sim.save.iter().filter_map(|(text, _)| sim.signal(text));
+        let mut probes: Vec<Probe> = saved.map(|s| s.sig.probe).collect();
+        for m in &mut sim.measures {
+            probes.extend(m.spec.signals_mut().into_iter().map(|s| s.probe.clone()));
+        }
+        probes.extend(sim.ffts.iter().map(|f| f.sig.probe.clone()));
+        let names = sim.circuit.node_names();
+        let mut nets = Vec::new();
+        for p in &probes {
+            if let Probe::Diff(a, b) | Probe::Resistor(a, b, _) = p {
+                nets.extend([names[*a].clone(), names[*b].clone()]);
+            }
+        }
+        for tape in (sim.limits.iter()).flat_map(|l| [Some(&l.value), l.when.as_ref()]) {
+            let controls = tape.iter().flat_map(|t| &t.controls);
+            let nodes = controls.filter(|c| c.kind == ControlKind::Node);
+            nets.extend(nodes.map(|c| c.name.clone()));
+        }
+        for net in nets {
+            sim.circuit.keep_net(&net);
+        }
     }
 
     /// Find every signal of the measurements and of `.fft` in the circuit (E1000 when unknown).

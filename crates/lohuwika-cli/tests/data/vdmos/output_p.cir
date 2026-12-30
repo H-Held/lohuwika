@@ -1,0 +1,8 @@
+P-channel VDMOS output characteristic, both directions, all channel parameters (LoHuWiKa#221 R2)
+Vd d 0 0
+Vg g 0 0
+M1 d g 0 pfet
+.model pfet VDMOS(pchan vto=-2 kp=12 lambda=0.02 theta=0.05 mtriode=0.8 subshift=0.1 ksubthres=0.15 rd=30m rs=20m rds=5k is=1e-30)
+.options reltol=1e-9 abstol=1e-12
+.dc Vd 0.3 -12.1 -0.2 Vg -3 -7 -2
+.end

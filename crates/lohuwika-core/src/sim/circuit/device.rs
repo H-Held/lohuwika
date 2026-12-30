@@ -10,6 +10,7 @@ use super::settings::LedCurve;
 use super::waveform::Waveform;
 use crate::ext::LongDouble;
 use std::fmt;
+use std::rc::Rc;
 
 /// Conductance across every nonlinear branch (SPICE GMIN).
 pub(crate) const GMIN: f64 = 1e-12;
@@ -122,8 +123,9 @@ pub(crate) struct Device {
     pub led: LedCurve,
     pub probe: String,
     pub terms: Vec<Term>,
-    pub fn_: Option<Behaviour>,
-    pub fg: Option<BehaviourGrad>,
+    /// Shared with the smaller circuit of a run (LoHuWiKa#358).
+    pub fn_: Option<Rc<Behaviour>>,
+    pub fg: Option<Rc<BehaviourGrad>>,
     /// Reference evaluation in emulated `long double`, when the source was built from an
     /// [`Expression`](super::Expression).
     pub fr: Option<BehaviourRef>,

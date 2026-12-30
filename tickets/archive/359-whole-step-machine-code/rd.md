@@ -1,10 +1,10 @@
 # 359 - Prototype: whole time steps as machine code
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (code generator, same bits as today)
 - Task: none
 - Requested by: Henry
-- Locked by: H-Held
+- Locked by: none
 - Base: dev
 - Branch: ticket/359-whole-step-machine-code
 - Merge into: dev

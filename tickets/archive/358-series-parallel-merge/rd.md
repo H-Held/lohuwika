@@ -1,10 +1,10 @@
 # 358 - Merge resistors in series and capacitors in parallel before a transient
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (rewrites the circuit of a run: wrong bookkeeping gives wrong results without an error)
 - Task: ENG-20
 - Requested by: Henry (2026-12-30)
-- Locked by: H-Held
+- Locked by: none
 - Base: dev
 - Branch: ticket/358-series-parallel-merge
 - Merge into: dev
