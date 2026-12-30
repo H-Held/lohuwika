@@ -51,6 +51,7 @@ mod spill;
 pub mod stepwise;
 pub mod table;
 pub mod transient;
+mod vdmos;
 pub mod waveform;
 
 use crate::dual::{make_variables, Dual, Scalar};
@@ -88,6 +89,7 @@ pub use settings::{
 pub use stepwise::{Snapshot, Transient};
 pub use table::{RowSink, Step, Streamed, Table};
 pub use transient::shooting::{FoundPeriod, ShootResult, ShootSettings, ShootStart};
+pub use vdmos::{VdmosChannel, VdmosGateDrain};
 pub use waveform::{WavePoint, Waveform};
 
 /// Largest control count that gets an exact dual-number gradient; larger expressions keep
