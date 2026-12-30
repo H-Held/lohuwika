@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- The test files of `lohuwika-cli` run as modules of 8 test programs instead of one program each, for a shorter build
+  and test run; 34 stay programs of their own. Files, function names and checks are unchanged, the module name is new
+  in front of the test names. `tests/test_targets.rs` reports a test file that is in no program or in two. Which
+  program to name with `--test`: [docs/TESTING.md](docs/TESTING.md#test-programs). No change of the programs
+  (LoHuWiKa#TBD). (Z)
 - `scripts/test-levels.py`: count of all tests per level (unit, integration of a library, integration of the command
   line, end to end, doc), from the source without a build; `--csv`, `--check <cargo test log>`. Levels:
   [docs/TESTING.md](docs/TESTING.md#test-levels). No change of the programs. (Z)

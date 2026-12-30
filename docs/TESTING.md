@@ -27,6 +27,42 @@ lohuwika-emu checkout with `downloads/` (QEMU and the built examples):
 `cargo test --release -p lohuwika-cli --test progress -- --ignored`. The MCP check against a running KiCad 10 with the IPC API on
 (LoHuWiKa#021): `cargo test -p lohuwika-mcp --test real_kicad -- --ignored --nocapture`.
 
+## Test programs
+
+Cargo builds and runs one program per test target. In `lohuwika-cli` most files of `tests/` are modules of one of 8
+programs, `tests/suites/suite_*.rs` (`autotests = false`). Test names start with the file name: `op::c1_divider` is
+`c1_divider` of `tests/op.rs`. To find the program of a file: search `tests/suites/` for it.
+
+```sh
+cargo test --release -p lohuwika-cli --test suite_analyses op::               # all tests of tests/op.rs
+cargo test --release -p lohuwika-cli --test suite_analyses op::c1_divider     # tests with this in their name
+cargo test --release -p lohuwika-cli --test timing                            # a file that is its own program
+```
+
+**New test file** in `crates/lohuwika-cli/tests/`:
+
+- Normal case: two lines in the suite of its topic, `#[path = "../name.rs"]` and `mod name;` (module name = file
+  name). In the file, `use crate::support;` instead of `mod support;`, the same for `part_file`, `small_signal` and
+  `fake`; the suite declares them.
+
+| Suite | Topic |
+|---|---|
+| `suite_command_line` | command line, options, output files |
+| `suite_checks` | measurements, checks, reports, repository rules |
+| `suite_analyses` | `.op`, `.dc`, `.ac` family |
+| `suite_time_domain` | transient and steady state methods |
+| `suite_circuits` | circuits, devices, regressions |
+| `suite_parts` | library parts, stimulus |
+| `suite_machines` | motors, sources, controls |
+| `suite_interfaces` | import, communication, protocol |
+
+- Own `[[test]]` entry in `Cargo.toml` with the reason as a comment, and `mod support;` in the file, when the file
+  changes state of the process (environment, current folder, stop flag, `--max-ram` budget, own allocator), measures
+  time or memory, or is named with `--test` in docs, scripts, `.github/` or a ticket.
+- Tests of one program run in parallel threads of one process: scratch paths come from `support::unique_temp_dir`.
+
+`tests/test_targets.rs` fails on a file in no program or in two.
+
 ## Test levels
 
 Behaviour decides the level of a test, not its folder. The first row that fits wins.
