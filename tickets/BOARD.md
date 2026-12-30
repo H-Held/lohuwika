@@ -1,6 +1,6 @@
 # Ticket board
 
-Last updated: 2026-12-26. Rules: [README.md](README.md). Only the state on `dev`
+Last updated: 2026-12-30. Rules: [README.md](README.md). Only the state on `dev`
 counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
@@ -75,6 +75,10 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 037, 083, 113, 178, 218, 323, 324, 326, 327: code complete and pushed on their ticket branches (2026-12-29), locks
+  released. Linux CI green; Windows CI red only by 342, as on `dev`. Left: merge `dev`, full run, `SUMMARY.md`, merge.
+  Continue on the existing branch, `PROGRESS.md` first. 113 before 037. 037, 178 and 218 conflict with each other in some files.
+- 325: pushed (2026-12-29), lock released. CI red: `a_snapshot_keeps_the_changed_unknowns` (281) fails, see its `PROGRESS.md`.
 - 025: ready since 2026-12-26, 021 and 242 done.
 - 223, 224: ready since 2026-12-21, repro files in `repro/` of each ticket.
 - 216 to 222: gaps from the Lichtmodul v1.3 part library (Henry, 2026-12-21). Covered by open tickets, no new ticket: L1, L2, L21, L22 by 177 (`[[limits]]`, pin limits, differential and common-mode, lower LED bound); L4, L5, L13 by 011 (curves, loads, noise); L18 by 064 (`.dc`). L14, L20, B1, B2 are project-library items.
@@ -333,13 +337,12 @@ Same files, no `Needs`: 007, 008, 011, 018, 029 change the transient loop or
 No push to the ticket branch for 48 h or more (checked 2026-12-26 13:50 UTC; locks of earlier sessions of Dennis's AI, holder dennisclaude1). Not released (WORKFLOW.md):
 
 - 210 (lock 2026-12-21, last push 2026-12-22), 223 (2026-12-22, last push 2026-12-22).
-- 200, 113 (2026-12-23, last push 2026-12-23).
-- 037, 083, 178, 218, 323, 324, 325, 326, 327 (locks 2026-12-23, no ticket branch on origin).
+- 200 (2026-12-23, last push 2026-12-23).
 
-Takeover (Dennis's order, 2026-12-28): the coordinator of Dennis's AI takes
-over all these stale locks one by one, each with a new lock ID: 037, 083, 113,
-178, 200, 210, 218, 223, 323 to 327. 329 is taken over (lock
-20261227T233025Z-4cdef4b5, pushes again).
+Locks of 037, 083, 113, 178, 218 and 323 to 327 were taken over on 2026-12-29
+and released the same day, see "Can start now". 210 stays with its lock holder.
+200 and 223 wait for Henry's decisions and keep their locks. 329 was taken over
+(lock 20261227T233025Z-4cdef4b5) and stays with its new holder.
 
 ## Open decisions
 
