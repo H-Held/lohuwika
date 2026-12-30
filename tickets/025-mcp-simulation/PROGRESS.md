@@ -1,6 +1,6 @@
 # 025 - Progress
 
-Updated: 2026-12-28
+Updated: 2026-12-30
 
 ## State
 
@@ -13,10 +13,14 @@ Updated: 2026-12-28
 
 ## Next step
 
-- Merge dev (022, 042, 337, 338 and more), fmt, clippy, deny, full run, eval, merge.
+- Full run, CI, merge.
 
 ## Decisions and assumptions
 
+- 2026-12-30: takeover of lock 20261226T153451Z-83bc98cf on Dennis's explicit order, new lock in `LOCK.md` on `dev`.
+  `dev` merged again (4d60387a, conflicts only in changelog, tasks and between two new tests: both kept).
+- 2026-12-30, review: a run whose process cannot start leaves the list (it stayed `running`); `sim_stop` before the
+  start of the process also stops it; `analysis` takes `hb` (LoHuWiKa#083). Each with a test.
 - 2026-12-26: takeover. The session with the old lock ended; Dennis ordered the takeover; new lock
   20261226T153451Z-83bc98cf. Its pushed work is kept.
 - 2026-12-26: merged dev with 022, 042, 337, 338, 339, 340. Tool order: read, layout, PCB edit, sim tools; tool list test is the union of TC-042-1, TC-022-1, TC-025-2. Own test stub `logging_stub` now written by a child process (as TC-022-2). Test pair rows for the sim tools and `test --filter`, `--netlist`, `failure.limit` added.
