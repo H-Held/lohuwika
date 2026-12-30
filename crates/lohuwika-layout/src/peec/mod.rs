@@ -279,7 +279,8 @@ fn setup(message: String) -> LayoutError {
 /// The network of `dc` on its own grid, with the same conductances as [`dc::solve`].
 fn network(board: &Board, dc: &DcConfig) -> Result<Network, LayoutError> {
     let grid = dc::grid(board, dc)?;
-    let (r, kinds, group_cells) = dc::paint(board, dc, grid, &mut Vec::new());
+    let painted = dc::paint(board, dc, grid);
+    let (r, kinds, group_cells) = (painted.raster, painted.kinds, painted.cells);
     let grid = r.grid.clone();
     let sheet = |c: usize| {
         let (l, _, _) = grid.split(c);

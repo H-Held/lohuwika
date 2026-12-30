@@ -120,14 +120,14 @@ code 2, before anything is written (LoHuWiKa#271).
   `--cosim` and `--power`, the files of the part libraries.
 - **Other commands**, each with its own inputs: `convert -o`, `import asc -o`, `test -o`, `report --pdf`,
   `robust --json`, `emi --json` and `--png`, `trace --html`, `mech --json` and `--png-dir`, `route --out` and `--json`,
-  `layout --loss-out`, `--png` and `--view`. A config with the old default name (`mspice-layout.toml`,
+  `layout --loss-out`, `--png`, `--view`, `--csv` and the images of `--png-every`. A config with the old default name (`mspice-layout.toml`,
   `mspice-mech.toml`) is protected when it is read. For `report --pdf` the results, their waveforms and
   their netlists are inputs; for a file that ends with `.pdf` only the project file, the netlist with its
   included files and `[report] sources` are checked.
 - **Same file:** by the file, not by its name: `./x.cir`, a symbolic link, on Linux and macOS also a hard
   link. Devices and pipes such as `/dev/null` and `/dev/stdout` are not checked.
 - **Not found:** a hard link on Windows; on a file system without upper and lower case two new files whose
-  names differ only in case; images in the folder of `layout --png-dir`; symbol files of `import asc`; a data file of a library
+  names differ only in case; images of `layout field` in the folder of `--png-dir`; symbol files of `import asc`; a data file of a library
   [dependency](library.md) outside of the `--library` folders; files named in the `--cosim` file. A file
   that another program changes between the check and the writing is not protected.
 
