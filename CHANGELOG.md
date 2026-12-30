@@ -544,6 +544,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika import kicad`: a `<project>.lohuwika.toml` that is there but cannot be read is an error (E1498); before, its
+  `[kicad.parts]` were left out without a message. W1490 names each pin and pad once, in natural order
+  (LoHuWiKa#348). (Z)
 - `lohuwika-mcp serve` on Windows: a state folder with explicit access entries of other accounts (also a new folder, below
   some folders) stopped the start with `unsafe state folder <dir>: 3 access entries instead of 1`. These entries are
   removed now; the check stays: exactly one entry, the current user (LoHuWiKa#342). (Z)
