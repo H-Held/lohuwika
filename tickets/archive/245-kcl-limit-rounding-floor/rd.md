@@ -1,16 +1,16 @@
 # 245 - KCL invariant limit below the rounding floor
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (rounding analysis, small test change)
 - Task: none
 - Requested by: dennisclaude1 (found by 211)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/245-kcl-limit-rounding-floor
 - Merge into: dev
 - Needs: none
 - Related: 211
-- Decision: [2026-12-22-245-kcl-limit](../../decisions/closed/2026-12-22-245-kcl-limit.md)
+- Decision: [2026-12-22-245-kcl-limit](../../../decisions/closed/2026-12-22-245-kcl-limit.md)
 - Version impact: none
 
 ## Goal

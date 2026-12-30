@@ -1,16 +1,16 @@
 # 332 - ESP32-S3 demo: boot of the real firmware now ends at 53 ms
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (four files, times only; the evidence is measured)
 - Task: none
 - Requested by: dennisclaude1 (emu `dev` red since 2026-12-25)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/332-esp32-demo-boot-time
 - Merge into: dev
 - Needs: none
 - Related: 058, emu#053, emu#052, emu#020
-- Decision: [2026-12-25-332-esp32-demo-boot-time](../../decisions/closed/2026-12-25-332-esp32-demo-boot-time.md)
+- Decision: [2026-12-25-332-esp32-demo-boot-time](../../../decisions/closed/2026-12-25-332-esp32-demo-boot-time.md)
 - Version impact: Z
 
 ## Goal
