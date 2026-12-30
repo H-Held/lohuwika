@@ -1,10 +1,10 @@
 # 345 - Bug: `--period-cache --progress=json` says `cache.enabled: false` in progress lines of the general solver
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (one value, two tests)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/345-progress-period-cache-general-solver
 - Merge into: dev

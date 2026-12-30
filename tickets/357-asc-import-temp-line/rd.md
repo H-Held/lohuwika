@@ -1,10 +1,10 @@
 # 357 - `import asc` keeps `.temp` as a line
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (one directive, tests)
 - Task: none
 - Requested by: Dennis (2026-12-30)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/357-asc-import-temp-line
 - Merge into: dev

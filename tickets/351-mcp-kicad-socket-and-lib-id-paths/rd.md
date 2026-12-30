@@ -1,10 +1,10 @@
 # 351 - Security: lohuwika-mcp trusts KiCad sockets in `/tmp/kicad` by a stat before connect, and takes `lib_id` path parts
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (security, Linux and Windows)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/351-mcp-kicad-socket-and-lib-id-paths
 - Merge into: dev

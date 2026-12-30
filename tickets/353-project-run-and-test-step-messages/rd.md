@@ -1,10 +1,10 @@
 # 353 - Bug: `run` of a folder without a project file exits 1 without a message; `test` gives E1012 where `run` gives E1051
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (two messages)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/353-project-run-and-test-step-messages
 - Merge into: dev

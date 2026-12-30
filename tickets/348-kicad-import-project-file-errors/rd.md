@@ -1,10 +1,10 @@
 # 348 - Bug: KiCad import ignores an unreadable project file; pad warnings repeat
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (two small changes)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/348-kicad-import-project-file-errors
 - Merge into: dev

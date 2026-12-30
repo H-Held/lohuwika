@@ -1,10 +1,10 @@
 # 352 - Bug: lohuwika-mcp: stale state folders break `confirm`; relative `KICAD_CLI`; wait errors reported as timeout
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (four small changes)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/352-mcp-server-state-and-kicad-cli
 - Merge into: dev

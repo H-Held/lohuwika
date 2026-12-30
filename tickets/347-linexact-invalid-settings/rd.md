@@ -1,10 +1,10 @@
 # 347 - Bug: exact linear steps skip the check of the solver settings (endless loop with `max_step` 0)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (one check, tests)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/347-linexact-invalid-settings
 - Merge into: dev

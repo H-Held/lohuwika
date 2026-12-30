@@ -1,10 +1,10 @@
 # 344 - Bug: `.pz ... zer` on a singular circuit gives E1184 instead of E1183
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (one check, two tests)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/344-pz-zeros-singular-code
 - Merge into: dev

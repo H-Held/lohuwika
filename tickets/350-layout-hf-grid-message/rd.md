@@ -1,10 +1,10 @@
 # 350 - Bug: `layout hf` names `grid_mm` in E0901 instead of `[hf] peec_grid_mm`
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (message and a test)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/350-layout-hf-grid-message
 - Merge into: dev
