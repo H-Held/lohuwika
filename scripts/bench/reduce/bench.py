@@ -5,14 +5,15 @@
     python scripts/bench/reduce/bench.py <lohuwika> [--runs 7] [--more <netlist> ...]
 
 Both options in turn, one process per run. Time: `compute_s` of `--timing` (netlist in memory to
-last value) and `solve_s` + `plan_s`, medians. Also the largest difference of the results, as a
-part of the largest value of its column; rows are compared when both runs have the same number.
+last value) and `solve_s` + `plan_s`, medians. Also the difference of the results as a part of the
+peak of the column, at the times of the run without the pass: largest / RMS, of the worst column.
 """
 
 import argparse
 import csv
 import json
 import pathlib
+import shutil
 import statistics
 import subprocess
 import tempfile
@@ -52,19 +53,38 @@ def run(program, netlist, output):
     return timing[0], notice[0].split("reduce: ")[1] if notice else ""
 
 
+def table(file):
+    """Header and columns of a result file."""
+    with open(file, encoding="utf-8") as f:
+        rows = list(csv.reader(f))
+    return rows[0], [[float(v) for v in c] for c in zip(*rows[1:])]
+
+
+def at_times(times, column, wanted):
+    """`column` on straight lines between its rows, at the ascending times `wanted`."""
+    k = 0
+    for t in wanted:
+        while k + 2 < len(times) and times[k + 1] < t:
+            k += 1
+        step = times[k + 1] - times[k]
+        share = (t - times[k]) / step if step > 0 else 1.0
+        yield column[k] + share * (column[k + 1] - column[k])
+
+
 def difference(a, b):
-    """Largest difference of two result files relative to the peak of its column."""
-    with open(a, encoding="utf-8") as fa, open(b, encoding="utf-8") as fb:
-        x, y = list(csv.reader(fa)), list(csv.reader(fb))
-    if x[0] != y[0] or len(x) != len(y):
-        return f"rows {len(x) - 1} / {len(y) - 1}"
-    worst = 0.0
-    for ca, cb in zip(zip(*x[1:]), zip(*y[1:])):
-        va, vb = [float(v) for v in ca], [float(v) for v in cb]
-        peak = max(map(abs, va))
+    """Largest and RMS difference of two result files, relative to the peak of each column."""
+    (head, x), (other, y) = table(a), table(b)
+    if head != other:
+        raise SystemExit(f"{a}: other columns")
+    worst = rms = 0.0
+    for ca, cb in zip(x[1:], y[1:]):
+        peak = max(map(abs, ca))
         if peak > 0:
-            worst = max(worst, max(abs(p - q) for p, q in zip(va, vb)) / peak)
-    return f"{worst:.1e}"
+            values = cb if x[0] == y[0] else at_times(y[0], cb, x[0])
+            errors = [abs(p - q) / peak for p, q in zip(ca, values)]
+            worst = max(worst, max(errors))
+            rms = max(rms, (sum(e * e for e in errors) / len(errors)) ** 0.5)
+    return f"{worst:.1e} / {rms:.1e}"
 
 
 def main():
@@ -73,17 +93,21 @@ def main():
     p.add_argument("--runs", type=int, default=7)
     p.add_argument("--more", nargs="*", default=[])
     a = p.parse_args()
-    circuits = generated()
+    circuits = {name: (text, None) for name, text in generated().items()}
     for f in a.more:
         path = pathlib.Path(f)
         name = path.stem if path.stem != "circuit" else path.parent.name
-        circuits[name] = path.read_text(encoding="utf-8")
-    print("| Circuit | Merged | Unknowns 0 / 1 | plan + solve ms 0 / 1 | compute ms 0 / 1 "
-          "| Difference |")
-    print("|---|---|---|---|---|---|")
-    with tempfile.TemporaryDirectory() as folder:
-        folder = pathlib.Path(folder)
-        for name, text in circuits.items():
+        circuits[name] = (path.read_text(encoding="utf-8"), path.parent)
+    print("| Circuit | Merged | plan + solve ms 0 / 1 | compute ms 0 / 1 "
+          "| Difference max / RMS |")
+    print("|---|---|---|---|---|")
+    with tempfile.TemporaryDirectory() as root:
+        for name, (text, source) in circuits.items():
+            folder = pathlib.Path(root, name)
+            if source:  # a netlist can read files next to it
+                shutil.copytree(source, folder)
+            else:
+                folder.mkdir()
             files = [folder / f"{name}{v}.cir" for v in (0, 1)]
             outs = [folder / f"{name}{v}.csv" for v in (0, 1)]
             for v in (0, 1):
@@ -95,10 +119,8 @@ def main():
             solve = [statistics.median((t["plan_s"] + t["solve_s"]) * 1e3 for t, _ in r)
                      for r in times]
             total = [statistics.median(t["compute_s"] * 1e3 for t, _ in r) for r in times]
-            unknowns = [r[0][0]["unknowns"] for r in times]
-            print(f"| `{name}` | {times[1][0][1]} | {unknowns[0]} / {unknowns[1]} "
-                  f"| {solve[0]:.2f} / {solve[1]:.2f} | {total[0]:.2f} / {total[1]:.2f} "
-                  f"| {difference(*outs)} |", flush=True)
+            print(f"| `{name}` | {times[1][0][1]} | {solve[0]:.2f} / {solve[1]:.2f} "
+                  f"| {total[0]:.2f} / {total[1]:.2f} | {difference(*outs)} |", flush=True)
 
 
 if __name__ == "__main__":
