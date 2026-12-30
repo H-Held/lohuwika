@@ -32,7 +32,11 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika layout loops` | `layout/loops::c13_way_along_the_copper_of_a_converter` | `layout/loops::c2_a_pad_without_tracks_is_found` |
 | `lohuwika layout decoupling` | `layout/decoupling::c1_c3_c13_a_close_capacitor_is_good` | `layout/decoupling::c7_a_capacitor_on_other_nets_is_a_finding` |
 | `lohuwika layout stray` | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::c10_inductor_without_construction` |
+| `lohuwika layout coil` | `cli/pcb_coils::c21_documented_commands_run` `layout/coil::c1_straight_track_has_the_values_of_the_formula` `layout/coil::c2_a_zone_like_a_track_has_its_values` `layout/coil::c4_square_spiral_is_near_the_wheeler_formula` `layout/coil::c6_two_layers_with_a_via` `layout/coil::an_arc_has_the_inductance_of_a_neumann_sum` `layout/coil::the_tool_hf_has_the_same_values_at_low_frequency` | `layout/coil::c16_too_many_pieces` `layout/coil::c5_the_direction_of_the_current_counts` |
+| `layout coil`, copper of another net | `layout/coil::c4_square_spiral_is_near_the_wheeler_formula` | `layout/coil::c17_copper_of_another_net_is_a_warning` |
+| `[[coil]]` of the layout config | `layout/coil::c3_use_tracks_ignores_zones` | `layout/coil::config_errors` |
 | `lohuwika layout hf` | `layout/hf::c5_c12_high_frequency_returns_under_the_trace` `layout/hf::c1_bar_self_inductance_equals_ruehli` | `layout/hf::c10_negative_frequency_is_e0951` `layout/hf::c7_too_fine_grid_stops_before_the_matrix` |
+| `lohuwika layout thermal` | `layout/thermal::c1_fin_matches_the_formula` `layout/thermal::a_board_cools_by_radiation_with_the_fourth_power_in_kelvin` | `layout/thermal::c2_without_convection_on_one_side_the_fin_check_fails` `layout/thermal::c10_with_half_the_copper_conductivity_the_fin_check_fails` |
 | `layout stray`, field of an air gap | `layout/stray::ctl307_c01_gap_field_of_the_coupled_inductor` `layout/stray::every_library_part_with_a_gap_has_its_data` | `layout/stray::ctl307_c02_gap_without_the_data_for_its_field` |
 | `lohuwika report` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c7_project_without_results_gives_e1302` |
 | `lohuwika test` | `cli/test_cmd::c3_runs_all_tests_in_file_order` | `cli/test_cmd::c9_invalid_tests` `cli/test_cmd::a_netlist_with_steps_is_an_error` |
@@ -72,6 +76,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `--trace` | `cli/trace_cli::c5_trace_option_records_a_run` | `cli/trace_cli::c10_unwritable_trace_warns_and_keeps_the_result` |
 | `run --output` | `cli/stream_output::file_equals_standard_output_for_every_thread_count` | `cli/stream_output::failed_run_keeps_the_old_output_and_leaves_no_part_file` |
 | `run --format` | `cli/compact_results::packed_file_converts_to_the_same_csv` | `cli/stream_output::wrong_convert_and_format_options_are_usage_errors` |
+| `run --temp` | `cli/temperature::c1_line_and_option` | `cli/temperature::c2_below_absolute_zero` |
 | `run --digits` | `cli/compact_results::fewer_digits_give_a_smaller_file_within_the_digits` | `cli/compact_results::bad_options_are_usage_errors` |
 | `run --save` | `cli/compact_results::save_keeps_time_and_the_chosen_columns` | `cli/compact_results::unknown_saved_signals_are_errors` |
 | `run --record` | `cli/record_none::c1_every_measurement_netlist_gives_the_same_bits` | `cli/record_none::options_that_need_the_rows_are_usage_errors` |
@@ -130,6 +135,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --threads` | `cli/threads::every_thread_count_gives_the_same_output` | `cli/threads::threads_option_needs_a_positive_integer_or_auto` |
 | `run --timing` | `cli/timing::timing_is_one_json_line_and_leaves_the_csv_unchanged` | `cli/timing::timing_takes_no_value_and_a_failed_run_keeps_its_error` |
 | `run --noise-detail` | `cli/noise_analysis::c4_bipolar_stage_with_the_parts` | `cli/noise_analysis::options_and_files` |
+| `run --hb-time` | `cli/harmonic_balance::c3_waveform_of_one_period` | `cli/harmonic_balance::hb_time_needs_the_analysis_and_a_file` |
 | `run --ac-format` | `cli/ac_analysis::c5_real_and_imaginary_part` | `cli/ac_analysis::c11_unknown_format` |
 | `run --op-out` | `cli/op::c3_c8_op_out_writes_the_file_and_keeps_the_transient` | `cli/op::unwritable_op_out_is_an_error` |
 | `run --report` | `cli/report::c1_passing_run_json_validates` | `cli/report::c7_unknown_format_is_e1010` |
@@ -198,6 +204,11 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --reference` | `layout/reference_layout::c9_c10_a_capacitor_away_from_its_reference_position` `layout/reference_layout::reference_position_on_the_back` | `layout/reference_layout::reference_without_a_usable_part` `cli/layout_cli::reference_through_the_cli` |
 | `layout --save-config` | `layout/decoupling::saved_entries_are_added_to_a_config` | `layout/decoupling::a_config_that_cannot_be_written_is_e0705` `layout/decoupling::a_failed_call_does_not_save_the_config` |
 | `layout --victims` | `cli/layout_cli::stray_through_the_cli` `layout/stray::c8_unknown_victim_net` | `layout/stray::c8_unknown_victim_net` `layout/stray::wrong_entries_and_options` |
+| `layout --t-end` | `layout/thermal::c5_without_tempco_the_currents_stay` | `layout/thermal::options_belong_to_the_tool` `cli/layout_cli::thermal_through_the_cli` |
+| `layout --steady` | `layout/thermal::c11_without_heat_the_board_has_the_temperature_of_the_air` | `layout/thermal::c12_a_closed_board_stores_all_heat` `layout/thermal::options_belong_to_the_tool` |
+| `layout --csv` | `layout/thermal::c6_c15_c18_images_only_on_request_and_a_column_per_pad` | `layout/thermal::files_that_cannot_be_written_are_e0904` |
+| `layout --png-every` | `layout/thermal::c6_c15_c18_images_only_on_request_and_a_column_per_pad` | `layout/thermal::options_belong_to_the_tool` `layout/thermal::setup_errors_are_e0903` |
+| `layout --netlist` | `layout/coil::netlist_has_one_subcircuit_per_coil` `cli/pcb_coils::c13_exported_subcircuit` | `layout/coil::netlist_has_one_subcircuit_per_coil` `cli/pcb_coils::board_and_config_are_inputs` |
 | `layout --view` | `cli/layout_cli::field_through_the_cli_writes_view_png_and_json` | `layout/field::write_errors_are_e0942_and_options_belong_to_their_tool` |
 | `layout --ref-net` | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | `layout --ipc-check` | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::other_tools_refuse_the_check` |
@@ -270,8 +281,20 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.meas ac` | `cli/ac_analysis::c6_c12_measurements` | `cli/ac_analysis::malformed_lines` |
 | `.noise` | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::malformed_lines` |
 | `.noise`: gain that is only rounding | `cli/noise_analysis::t327_c4_a_gain_of_minus_200_db_stays` | `cli/noise_analysis::t327_c3_a_gain_of_rounding_is_none` |
-| `.temp` | `cli/noise_analysis::temperature_of_the_thermal_noise` | `cli/noise_analysis::temperature_of_the_thermal_noise` |
+| `.temp` | `cli/temperature::c1_line_and_option` `spice/temperature::temper_in_expressions` | `cli/temperature::c2_below_absolute_zero` `cli/temperature::c3_two_lines` |
+| `.dc temp` | `cli/temperature::dc_sweep_of_the_temperature` | `cli/temperature::dc_sweep_of_the_temperature` |
+| Resistor `tc1`, `tc2`, `tnom` | `spice/temperature::c1_c13_resistor` | `spice/temperature::wrong_values` |
+| Diode over the temperature | `spice/temperature::c4_c5_reverse_current_of_a_diode` `spice/temperature::diode_parameters_and_forward_voltage` | `spice/temperature::wrong_values` |
+| MOSFET over the temperature | `spice/temperature::c6_c7_mosfet` `spice/temperature::pmos_has_the_other_sign` | `spice/temperature::c6_c7_mosfet` |
+| Elements and `temp` of a part over the temperature | `spice/temperature::elements_of_a_part` `spice/temperature::c8_c14_temp_in_a_part` | `cli/temperature::part_with_its_own_temperature` |
+| Die temperature of a power monitor | `cli/temperature::power_monitor_measures_the_circuit_temperature` | `cli/temperature::power_monitor_measures_the_circuit_temperature` |
+| `.pz` over the temperature | `cli/temperature::poles_follow_the_temperature` | `cli/temperature::poles_follow_the_temperature` |
+| Charge elements and `ddt()` over the temperature | `spice/temperature::charge_of_a_part` | `spice/temperature::charge_of_a_part` |
+| Diode breakdown over the temperature | `spice/temperature::breakdown_voltage_stays` | `spice/temperature::breakdown_voltage_stays` |
+| Tolerance of a part parameter over the temperature | `cli/temperature::tolerance_of_a_part_parameter` | `cli/tolerance::t336_c2_wrong_part_targets` |
+| Notice about devices without a temperature | `cli/temperature::devices_without_a_temperature` | `cli/temperature::devices_without_a_temperature` |
 | `.pz` | `cli/pole_zero::c1_low_pass` | `cli/pole_zero::malformed_lines` |
+| `.hb` | `cli/harmonic_balance::c1_low_pass` `core/sim/circuit/hb/tests::every_kind_of_part_equals_a_long_transient` | `cli/harmonic_balance::malformed_lines` `cli/harmonic_balance::c5_two_harmonics_are_too_few_for_the_clipper` |
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
 | `.ic` | `cli/ic::rc_charges_from_zero_and_discharges_from_its_initial_voltage` | `spice/spice_import::ic_on_unknown_node_is_rejected` |
 | `.options` | `spice/spice_import::options_set_tolerances_and_method` | `spice/spice_import::unknown_option_is_rejected` |
@@ -315,6 +338,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `min`, `max` of a signal | `cli/signal_state_limit::c1_the_signal_stops_at_its_limits` | `cli/signal_state_limit::c2_without_limits_the_state_winds_up` |
 | `[[limits]]` of a library part | `cli/part_limits::c3_c4_a_limit_with_when_counts_only_while_it_is_true` | `cli/part_limits::c5_c6_a_violation_counts_only_when_it_is_longer_than_min_time` `cli/part_limits::a_limit_without_a_number_is_violated` |
 | `[[drives]]` of a library part | `cli/stimulus::lib012_c01_default_without_a_stimulus` | `cli/stimulus::names_of_drives_are_unique_in_the_part` |
+| `.board` | `cli/pcb_coils::c7_c12_step_into_the_coil` `cli/pcb_coils::path_counts_from_the_file_with_the_line` `cli/pcb_coils::every_analysis_takes_the_coil` `cli/pcb_coils::project_files_and_kicad_projects` | `cli/pcb_coils::project_files_and_kicad_projects` `cli/pcb_coils::c10_missing_board` `cli/pcb_coils::other_commands_take_or_refuse_the_board` |
+| `coil=` of an inductor | `cli/pcb_coils::c7_c12_step_into_the_coil` `cli/pcb_coils::c11_typed_inductance` | `cli/pcb_coils::c8_c9_errors_in_the_netlist` |
+| `run --cache` with a board | `cli/pcb_coils::stored_results_know_the_board` | `cli/pcb_coils::stored_results_know_the_board` |
 | `.stim` | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::malformed_lines_are_refused` |
 | `stim` of a reference test | `cli/stimulus::lib012_c29_one_reference_test_per_mode` | `cli/stimulus::stimuli_of_a_reference_test_are_checked` |
 | measurement file as reference waveform | `cli/stimulus::lib012_c27_reference_in_another_unit_of_the_quantity` | `cli/stimulus::lib012_c28_reference_of_another_quantity` |
@@ -584,6 +610,8 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E0358 | `cli/power_monitor::c3_c5_c9_registers_of_the_part` | `cli/power_monitor::unknown_monitor_and_not_started` |
 | E0500 | `cli/charge::c3_ddt_in_part` | `cli/charge::c4_ddt_in_a_netlist_is_e0500` |
 | E0501 | `libcheck/charge::c2_charge_with_q_is_valid` | `libcheck/charge::c2_charge_without_q_is_e0501` `libcheck/charge::every_fixture_gives_its_message` `cli/charge::run_with_a_charge_without_q_is_e0501` |
+| E0510 | `cli/temperature::c1_line_and_option` | `cli/temperature::c2_below_absolute_zero` |
+| E0511 | `cli/temperature::c1_line_and_option` | `cli/temperature::c3_two_lines` |
 | E0520 | `cli/pin_current::same_as_zero_volt_source` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | E0521 | `cli/pin_current::c4_c5_c9_measurements_and_checks_of_a_nested_pin` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | E0522 | `cli/pin_current::nested_parts_and_joined_nets_equal_the_source` | `cli/pin_current::a_pin_joined_inside_the_part_has_no_current` |
@@ -618,6 +646,9 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E0902 | `layout/dc::c3_current_is_conserved` | `layout/dc::e0902_solver_limit` |
 | E0903 | `layout/dc::area_source_resistive_sink_and_element` | `layout/dc::e0903_setup_errors` |
 | E0904 | `layout/dc::loss_file_and_png` | `layout/dc::loss_file_that_cannot_be_written_is_e0904` |
+| E0910 | `layout/thermal::c4_hot_copper_evens_the_currents` | `layout/thermal::e0910_when_current_and_temperature_do_not_fit` |
+| E0911 | `layout/thermal::c4_hot_copper_evens_the_currents` | `layout/thermal::c8_too_much_current_stops_with_e0911_and_keeps_the_csv` |
+| E0912 | `layout/thermal::c5_without_tempco_the_currents_stay` | `layout/thermal::c9_dt_must_be_above_zero` |
 | E0940 | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::c10_unknown_reference_net_is_e0940` |
 | E0941 | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | E0942 | `layout/field::png_dir_holds_one_image_per_layer` | `layout/field::png_dir_that_cannot_be_created_is_e0942` |
@@ -696,6 +727,14 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1131 | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | E1132 | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | E1133 | `cli/fit::c4_c5_model_beside_the_circuit_in_a_transient` | `cli/fit::output_equal_to_the_input_is_refused` |
+| E1150 | `cli/harmonic_balance::c2_clipper_equals_a_long_transient` | `cli/harmonic_balance::c6_hard_switching` |
+| E1151 | `cli/harmonic_balance::c7_number_of_harmonics` | `cli/harmonic_balance::c7_number_of_harmonics` |
+| E1152 | `cli/harmonic_balance::c1_low_pass` | `cli/harmonic_balance::c8_sources_that_are_no_harmonic` |
+| E1153 | `cli/harmonic_balance::sources_without_a_period` | `cli/harmonic_balance::sources_without_a_period` |
+| E1154 | `cli/harmonic_balance::a_part_with_a_memory_is_refused` | `cli/harmonic_balance::a_part_with_a_memory_is_refused` |
+| E1155 | `cli/harmonic_balance::direct_voltages_that_are_free` | `cli/harmonic_balance::a_resonance_without_losses` |
+| E1156 | `cli/harmonic_balance::c7_number_of_harmonics` | `cli/harmonic_balance::too_many_harmonics_for_the_memory` |
+| E1157 | `cli/harmonic_balance::a_solution_the_circuit_leaves_is_no_result` | `cli/harmonic_balance::a_solution_the_circuit_leaves_is_no_result` |
 | E1160 | `cli/ac_analysis::sweeps_and_source_values` | `cli/ac_analysis::c7_no_source_with_a_magnitude` |
 | E1161 | `cli/ac_analysis::c3_common_source` | `cli/ac_cmd::c8_a_device_without_a_model_is_named` `cli/ac_analysis::a_vertical_slope_is_refused` |
 | E1162 | `cli/ac_analysis::c4_series_resonance` | `cli/ac_cmd::c9_a_singular_frequency_ends_the_table` |
@@ -771,6 +810,9 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1423 | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c5_elements_that_are_not_in_the_netlist` |
 | E1424 | `layout/live::loop_inductance_as_in_the_tool` | `layout/live::loop_inductance_as_in_the_tool` |
 | `[[live.param]]` | `layout/live::trace_resistance_from_the_copper` | `layout/live::wrong_live_entries` |
+| `[thermal]` | `layout/thermal::a_board_cools_by_convection_as_the_exponential` | `layout/thermal::wrong_config_values` |
+| `[[heat_source]]` | `layout/thermal::c13_input_is_the_loss_of_the_copper_and_of_the_part` | `layout/thermal::c14_unknown_names` `layout/thermal::wrong_config_values` |
+| `[[fixed_temperature]]` | `layout/thermal::heat_into_a_held_place_and_from_it` | `layout/thermal::c14_unknown_names` `layout/thermal::setup_errors_are_e0903` |
 | E1440 | `cli/test_cmd::c8_all_keys_parse` | `cli/test_cmd::c9_invalid_tests` |
 | E1441 | `cli/test_cmd::c6_one_test` | `cli/test_cmd::c7_unknown_test` |
 | E1442 | `cli/test_cmd::c10_failure_time_and_value` | `cli/test_cmd::c13_unknown_probe_text` |
@@ -781,6 +823,16 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | W1461 | `cli/cache::second_run_is_a_hit_with_the_same_output` | `cli/cache::unwritable_cache_folder_is_a_warning` |
 | E1470 | `cli/part_limits::c1_a_value_above_the_limit_is_an_error_and_the_run_goes_on` `cli/part_limits::a_limit_without_a_number_is_violated` | `cli/part_limits::c2_c7_below_and_at_the_limit_is_no_violation` |
 | W1470 | `cli/part_limits::c10_c11_ratings_warn_and_off` | `cli/part_limits::c2_c7_below_and_at_the_limit_is_no_violation` |
+| E1480 | `layout/coil::c1_straight_track_has_the_values_of_the_formula` | `layout/coil::c3_use_tracks_ignores_zones` |
+| E1481 | `layout/coil::c6_two_layers_with_a_via` | `layout/coil::c14_ends_on_two_nets` |
+| E1482 | `cli/pcb_coils::c7_c12_step_into_the_coil` | `cli/pcb_coils::c8_c9_errors_in_the_netlist` |
+| E1483 | `cli/pcb_coils::path_counts_from_the_file_with_the_line` | `cli/pcb_coils::c8_c9_errors_in_the_netlist` |
+| E1484 | `layout/coil::c4_square_spiral_is_near_the_wheeler_formula` | `layout/coil::c16_too_many_pieces` |
+| E1485 | `layout/coil::both_ends_on_the_same_two_nets` | `layout/coil::both_ends_on_the_same_two_nets` |
+| E1486 | `layout/coil::c5_the_direction_of_the_current_counts` `layout/coil::pads_as_ends_and_a_sharp_corner` | `layout/coil::a_grid_that_closes_a_gap_is_refused` |
+| E1487 | `layout/coil::netlist_has_one_subcircuit_per_coil` | `layout/coil::netlist_has_one_subcircuit_per_coil` |
+| E1488 | `spice/board::a_source_gives_the_values` | `spice/board::a_deck_without_a_source_is_refused` |
+| E1489 | `cli/pcb_coils::c7_c12_step_into_the_coil` | `cli/pcb_coils::c8_c9_errors_in_the_netlist` |
 | E1490 | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c12_broken_projects` |
 | E1491 | `cli/import_kicad::c7_ic_left_out_of_the_simulation` | `cli/import_kicad::c6_ic_without_a_model` |
 | E1492 | `cli/import_kicad::c2_hierarchy_units_bus_rotation_equal_kicad` | `cli/import_kicad::c12_broken_projects` |

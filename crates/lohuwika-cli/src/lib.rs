@@ -19,6 +19,7 @@
 //! ```
 
 mod ac_cmd;
+mod boards;
 mod cache;
 mod calc_cmd;
 mod comm_cmd;
@@ -29,6 +30,7 @@ mod dc_cmd;
 mod emi_cmd;
 mod fft_cmd;
 mod fit_cmd;
+mod hb_cmd;
 mod heap;
 mod html_report;
 mod import_cmd;
@@ -73,8 +75,8 @@ use lohuwika_core::pattern::PatternSettings;
 use lohuwika_core::period_cache::PeriodCacheSettings;
 use lohuwika_core::sim::circuit::table::OUT_OF_ROOM;
 use lohuwika_core::sim::circuit::{RowSink, ShootSettings, Table};
-use lohuwika_spice::import::{build_simulation, ImportOptions};
-use lohuwika_spice::netlist::{load_spice_file, take_file_read_time, FlattenOptions, ReadOptions};
+use lohuwika_spice::import::{build_simulation, temperature_problem, ImportOptions};
+use lohuwika_spice::netlist::take_file_read_time;
 use lohuwika_spice::parts::PartLimit;
 
 pub use csv::{format_g10, write_csv};
@@ -129,7 +131,8 @@ const USAGE_TEXT: &str = "Usage:
                                    which fault breaks which .check (docs/api/robust.md)
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
-                                   crossings, kelvin, loops, decoupling, stray, hf)
+                                   crossings, kelvin, loops, decoupling, stray,
+                                   hf, thermal, coil)
   lohuwika live <board.kicad_pcb> --live <target> [options]
                                    watch a KiCad 10 board and send the layout checks, and a
                                    Monte Carlo analysis with values of the layout, after
@@ -275,6 +278,8 @@ Options of run:
                         at 200, 100 or 50 points per period, yet resonators and
                         oscillators may drift. Not for oscillator frequencies, high-Q
                         filters or the final verification. Also .options fast=1|2|3
+  --temp <degC>         circuit temperature of the resistors with tc1=, tc2=, diodes, MOSFETs and
+                        parts, wins over .temp (default: 27; docs/api/temperature.md)
   --max-step <seconds>  largest time step, also with a unit (2u); wins over the .tran tmax
   --max-steps <n>       stop after n step attempts, n >= 1 (default: the larger of
                         3000000 and 100 * tstop / maximum step)
@@ -296,6 +301,8 @@ Options of run:
                         (docs/api/ac-analysis.md)
   --noise-detail        with .noise: one more column per element with its part of the
                         output noise (docs/api/noise-analysis.md)
+  --hb-time <file>      with .hb: also write one period of every signal as CSV
+                        (docs/api/hb.md)
   --op-out <file>       also write the DC operating point as CSV (name,value,unit)
   --fft-out <file>      spectrum of each .fft line as CSV (freq_hz,magnitude_db,phase_deg);
                         second line: <file>-2 and so on (docs/api/fft.md)
@@ -329,6 +336,8 @@ Options of run:
   range on standard error (docs/api/noise-analysis.md).
   Poles and zeros: .pz <in+> <in-> <out+> <out-> vol|cur pol|zer|pz prints the poles and
   zeros of the transfer function from the input to the output (docs/api/pole-zero.md).
+  Harmonic balance: .hb <f0> <harmonics> prints amplitude and phase of every harmonic of
+  the periodic steady state, without the time to get there (docs/api/hb.md).
 
 Options of robust (docs/api/robust.md):
   --faults <list>       comma list of open, short, drift (default: open,short)
@@ -350,7 +359,9 @@ Options of layout (docs/api/layout.md):
   --delta-t <K>         with --ipc-check: temperature rise, > 0 and <= 100 (default 10)
   --strict              with --ipc-check: exit code 3 when there are findings
   --png-dir <dir>       field: one image per copper layer in <dir>
+                        thermal: folder for the images of --png-every
   --view <file>         field: interactive HTML viewer of the current flow
+                        thermal: the same with the temperature and a time slider
   --ref-net <net>       field: net whose lowest voltage shows as 0 mV
   --suggest             kelvin: print config entries for the current shunts of the board
                         loops: list the pads of --nets per part
@@ -362,6 +373,10 @@ Options of layout (docs/api/layout.md):
   --save-config         with --assign: write these entries into the config file
   --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
   --freq <list>         hf: frequencies in Hz, 1e3,1e6 or log:<from>:<to>:<per_decade>
+  --t-end <s>           thermal: calculate the temperature over this time
+  --steady              thermal: calculate the final state, after --t-end if both are given
+  --csv <file>          thermal: temperatures, currents and energy balance of every time step
+  --png-every <s>       thermal: an image of the temperature every so many seconds
 
 Options of live (docs/api/live.md):
   --live stdout|file:<path>|tcp:127.0.0.1:<port>
@@ -711,6 +726,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
     let mut save: Vec<String> = Vec::new();
     let mut ac_format: Option<ac_cmd::Format> = None;
     let mut noise_detail = false;
+    let mut hb_time = String::new();
     let mut use_cache: Option<bool> = None;
     let mut reuse: Option<String> = None;
     let mut cosim = Cosim::default();
@@ -778,6 +794,12 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
             match args.get(k) {
                 Some(file) => op_out = file.clone(),
                 None => return usage_error(err, "option --op-out needs a file name"),
+            }
+        } else if a == "--hb-time" {
+            k += 1;
+            match args.get(k) {
+                Some(file) => hb_time = file.clone(),
+                None => return usage_error(err, "option --hb-time needs a file name"),
             }
         } else if a == "--fft-out" {
             k += 1;
@@ -948,6 +970,19 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
                 "3" => Some(3),
                 _ => return usage_error(err, "option --fast needs 1, 2 or 3"),
             };
+        } else if a == "--temp" {
+            k += 1;
+            let celsius = args
+                .get(k)
+                .and_then(|v| lohuwika_spice::expr::parse_spice_number(v))
+                .filter(|v| v.is_finite());
+            let Some(celsius) = celsius else {
+                return usage_error(err, "option --temp needs a temperature in degC");
+            };
+            if let Some(text) = temperature_problem(celsius) {
+                return report::usage_code(err, "E0510", &text);
+            }
+            opt.temperature = Some(celsius);
         } else if a == "--max-step" {
             k += 1;
             let seconds = args
@@ -1081,6 +1116,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
             (window.is_some(), "--window"),
             (!op_out.is_empty(), "--op-out"),
             (!fft_out.is_empty(), "--fft-out"),
+            (!hb_time.is_empty(), "--hb-time"),
             (!cosim.config.is_empty(), "--cosim"),
             (!cosim.events.is_empty(), "--events"),
             (!cosim.power.is_empty(), "--power"),
@@ -1124,6 +1160,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
         (digits_given, "--digits"),
         (!op_out.is_empty(), "--op-out"),
         (!fft_out.is_empty(), "--fft-out"),
+        (!hb_time.is_empty(), "--hb-time"),
         (!reports.is_empty(), "--report"),
         (written.thin.is_some(), "--thin"),
         (steady.given(), "--steady"),
@@ -1148,6 +1185,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
     let mut files = outputs::Files::default()
         .output("--live", live_file)
         .output("--op-out", &op_out)
+        .output("--hb-time", &hb_time)
         .output("--events", &cosim.events)
         .spectra(&fft_out, &netlist);
     for (_, path) in &reports {
@@ -1197,18 +1235,19 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
         if let Some(option) = conflict {
             return usage_error(err, &format!("{option} cannot be used with {what}"));
         }
-        let deck = lohuwika_spice::netlist::read_spice_file(&netlist, &ReadOptions::default());
+        let deck = boards::read(&netlist);
         if !matches!(lohuwika_spice::netlist::step_sweep(&deck), Ok(None)) {
             return usage_error(err, &format!("{what} cannot be used with .step"));
         }
         let flat = if libraries.is_empty() {
-            lohuwika_spice::netlist::flatten(&deck, &FlattenOptions::default())
+            opt.flatten(&deck, false, &[])
         } else {
-            lohuwika_spice::netlist::flatten_with_parts(&deck, &FlattenOptions::default())
+            opt.flatten(&deck, true, &[])
         };
         if flat.directives.iter().any(|d| d.name == ".fft") {
             fft_cmd::not_with(what, err);
         }
+        boards::print_notices(&flat.board.notices, err);
         // LoHuWiKa#336: parameters of part instances are checked with the library.
         let parts =
             if !libraries.is_empty() && lohuwika_spice::netlist::tolerates_part_parameters(&flat) {
@@ -1253,7 +1292,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
     let stepped = std::fs::read(&netlist)
         .ok()
         .filter(|t| in_project || t.windows(5).any(|w| w.eq_ignore_ascii_case(b".step")))
-        .map(|_| lohuwika_spice::netlist::read_spice_file(&netlist, &ReadOptions::default()));
+        .map(|_| boards::read(&netlist));
     if let Some(deck) = stepped {
         let sweep = match lohuwika_spice::netlist::step_sweep(&deck) {
             Ok(s) => s,
@@ -1283,6 +1322,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
             if let Err(f) = comm_cmd::of_netlist(&netlist, err) {
                 return comm_failed(&f, err).code;
             }
+            boards::step_notices(&deck, err);
             return step_cmd::run(&runs(vary), live.as_ref(), out, err).code;
         }
     }
@@ -1319,6 +1359,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
                 save,
                 ac_format,
                 noise_detail,
+                hb_time,
                 cache: use_cache,
                 reuse,
                 threads: threads_given,
@@ -1473,6 +1514,8 @@ struct Written {
     ac_format: Option<ac_cmd::Format>,
     /// `--noise-detail`.
     noise_detail: bool,
+    /// `--hb-time` (LoHuWiKa#083); empty: not given.
+    hb_time: String,
     /// `--cache` (`Some(true)`), `--no-cache` (`Some(false)`) (LoHuWiKa#166).
     cache: Option<bool>,
     /// `--reuse <file.bin>` (LoHuWiKa#166).
@@ -1567,6 +1610,16 @@ pub(crate) fn print_warnings(err: &mut dyn Write, prefix: &str, warnings: &str) 
     }
 }
 
+/// Print what does not follow a temperature other than 27 degC (LoHuWiKa#218).
+pub(crate) fn temperature_notices(
+    simulation: &lohuwika_spice::import::Simulation,
+    err: &mut dyn Write,
+) {
+    for n in &simulation.temperature_notices {
+        let _ = writeln!(err, "{}", n.format_with("notice"));
+    }
+}
+
 /// Print the notices of a run (LoHuWiKa#099) as `<prefix>notice: <text>`.
 pub(crate) fn print_notices(err: &mut dyn Write, prefix: &str, notices: &[String]) {
     for n in notices {
@@ -1643,7 +1696,7 @@ fn simulate(
     let _ = take_file_read_time();
     let begin = Instant::now();
     let built = if libraries.is_empty() {
-        let flat = load_spice_file(netlist, &ReadOptions::default(), &FlattenOptions::default());
+        let flat = opt.flatten(&boards::read(netlist), false, &[]);
         import(&flat, None, opt, err)
     } else {
         parts_cmd::build(netlist, libraries, opt, err)
@@ -1681,6 +1734,7 @@ fn simulate(
     for n in &simulation.notices {
         let _ = writeln!(err, "{}", n.format_with("notice"));
     }
+    temperature_notices(&simulation, err);
     if !written.fft_out.is_empty() && simulation.ffts.is_empty() {
         let (code, text) = fft_cmd::NO_FFT;
         return RunOutcome {
@@ -1725,7 +1779,13 @@ fn simulate(
         noise_cmd::conflict(&written.output, written.choice, &written.save)
             .map(|option| format!("{option} cannot be used with .pz"))
     });
-    if let Some(text) = ac_text.or(noise_text).or(pz_text) {
+    let hb_text = match &simulation.hb {
+        None if !written.hb_time.is_empty() => Some("--hb-time needs a .hb analysis".to_owned()),
+        None => None,
+        Some(_) => ac_cmd::conflict(&written.output, written.choice)
+            .map(|option| format!("{option} cannot be used with .hb")),
+    };
+    if let Some(text) = ac_text.or(noise_text).or(pz_text).or(hb_text) {
         return RunOutcome {
             code: usage_error(err, &text),
             ..RunOutcome::error(report::INPUT, text)
@@ -1835,7 +1895,8 @@ fn simulate(
         let ac = simulation.ac.take();
         let noise = simulation.noise.take();
         let pz = simulation.pz.take();
-        let small = ac.is_some() || noise.is_some() || pz.is_some();
+        let hb = simulation.hb.take();
+        let small = ac.is_some() || noise.is_some() || pz.is_some() || hb.is_some();
         let unchecked = simulation.circuit.is_rated()
                 // The data of curves is checked in a sweep too (LoHuWiKa#260).
                 || (sweep.is_some() && !simulation.limits.iter().all(PartLimit::is_curve_range))
@@ -1879,6 +1940,16 @@ fn simulate(
                 output,
             };
             return pz_cmd::run(&what, &simulation, &pz, out, err);
+        }
+        if let Some(hb) = hb {
+            let what = hb_cmd::Analysis {
+                netlist,
+                save: &written.save,
+                choice: written.choice,
+                output,
+                time: &written.hb_time,
+            };
+            return hb_cmd::run(&what, &simulation, &hb, out, err);
         }
         if let Some(sweep) = sweep {
             let what = dc_cmd::Sweep {

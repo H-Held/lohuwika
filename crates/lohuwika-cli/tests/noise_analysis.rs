@@ -255,34 +255,23 @@ fn differential_output() {
 
 #[test]
 fn temperature_of_the_thermal_noise() {
+    // TC-218-1: `.temp` is the circuit temperature since LoHuWiKa#218, also without `.noise`.
     let text = format!("{RESISTOR}.temp 127\n");
     let (t, err) = table(&text, &[]);
     near(t.rows[0][1], (4.0 * BOLTZMANN * 400.15 * 1e3).sqrt(), 1e-9);
-    let notice =
-        "t.cir:5: notice: .temp: only the thermal noise depends on it, the operating point \
-                  does not\n";
-    assert!(err.starts_with(notice), "{err}");
+    // The operating point follows too: no notice about it.
+    assert!(!err.contains(".temp"), "{err}");
     let with = |more: &str| format!("{RESISTOR}{more}\n");
-    let error = |line: usize, text: &str| format!("t.cir:{line}: error: .temp: {text}");
-    let one = error(5, "expected one temperature in degC");
-    refused(&with(".temp"), &[], 1, &one);
-    refused(&with(".temp 25 50"), &[], 1, &one);
-    refused(
-        &with(".temp -273.15"),
-        &[],
-        1,
-        &error(5, "must be above -273.15"),
-    );
-    refused(
-        &with(".temp 25\n.temp 50"),
-        &[],
-        1,
-        &error(6, "only one line (first in line 5)"),
-    );
-    // Without .noise as before.
-    let text = "t\nV1 a 0 1\nR1 a 0 1k\n.temp 50\n.tran 1u 1m\n";
-    let message = error(4, "directive not supported by lohuwika run");
-    refused(text, &[], 1, &message);
+    let one = "t.cir:5: error: .temp: expected one temperature in degC";
+    refused(&with(".temp"), &[], 1, one);
+    refused(&with(".temp 25 50"), &[], 1, one);
+    let cold = "t.cir:5: error E0510: temperature below absolute zero: -273.15";
+    refused(&with(".temp -273.15"), &[], 1, cold);
+    let twice = "t.cir:6: error E0511: .temp given twice (line 5, line 6)";
+    refused(&with(".temp 25\n.temp 50"), &[], 1, twice);
+    // Without .noise too.
+    let r = run("t\nV1 a 0 1\nR1 a 0 1k\n.temp 50\n.tran 1u 1m\n", &[]);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
 }
 
 /// Amplifier with gain 11 around the op-amp of the library, which has no noise itself.

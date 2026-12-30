@@ -158,6 +158,7 @@ lohuwika run buck.cir -o buck.csv --report html buck.html --report-signals "v(ou
 
 | Code | Text | Exit |
 |---|---|---|
+| E0510, E0511 | temperature ([temperature.md](temperature.md)) | 1; a wrong `--temp` 2 |
 | E1010 | `lohuwika: error E1010: unknown report format '<f>'; known: json, junit, html` | 2, nothing written |
 | E1011 | `lohuwika: error E1011: cannot write report <path>: <reason>` | 1; CSV and other reports are still written |
 | E1012 | in the report: netlist error without own code (file not readable, invalid line) | 1 |
@@ -166,6 +167,7 @@ lohuwika run buck.cir -o buck.csv --report html buck.html --report-signals "v(ou
 | E1015 | `lohuwika: error E1015: --report-signals: unknown signal '<s>'` | 2, nothing written |
 | E1040 | operating point did not converge ([operating-point.md](operating-point.md)) | 1 |
 | E1041 to E1043 | DC sweep ([dc-sweep.md](dc-sweep.md)) | 1 |
+| E1150 to E1157 | harmonic balance ([hb.md](hb.md)) | 1 |
 | E1160 to E1162 | small-signal analysis ([ac-analysis.md](ac-analysis.md)) | 1 |
 | E1170, E1171 | noise analysis ([noise-analysis.md](noise-analysis.md)) | 1 |
 | E1180 to E1184 | pole-zero analysis ([pole-zero.md](pole-zero.md)) | 1 |

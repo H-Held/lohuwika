@@ -90,6 +90,8 @@ translated: write `mag_db(...)` and `phase_deg(...)`.
 every `.meas` line becomes a comment. `.check`, `.fft`, `.loop`, `.probe`, `.stim` and `.tol` stay as they are:
 they are lines of LoHuWiKa.
 
+`.board` lines and `coil=` of an inductor ([PCB coils](pcb-coils.md)) stay.
+
 A line LoHuWiKa does not run stays as `* not supported by lohuwika: <line>` and is a warning: for example
 `.four`, `.ac list`, `.noise ... list`, `.temp`, `.tf`, `.func`, `K` elements, `.step temp`, `startup` in `.tran`, plot options. Syntax of measurements:
 [measurements.md](measurements.md).

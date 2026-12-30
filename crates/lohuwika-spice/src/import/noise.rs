@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! Noise analysis `.noise v(<out>[,<ref>]) <source> dec|oct|lin <points> <fstart> <fstop>` and
-//! `.temp` (LoHuWiKa#066). Format: `docs/api/noise-analysis.md`.
+//! Noise analysis `.noise v(<out>[,<ref>]) <source> dec|oct|lin <points> <fstart> <fstop>`
+//! (LoHuWiKa#066). Format: `docs/api/noise-analysis.md`.
 
 use lohuwika_core::sim::circuit::{NoiseSetup, NOISE_KELVIN};
 
 use super::ac::frequency_list;
 use super::diagnostic::{fail, Diagnostic, Result};
 use super::measure::Cursor;
-use super::values::number;
-use super::Importer;
+use super::{Celsius, Importer};
 use crate::expr::parse_spice_number;
 use crate::measure::{Probe, Sig};
 use crate::netlist::{Directive, SourceLoc};
-
-/// 0 degC in K.
-const ZERO_CELSIUS: f64 = 273.15;
 
 /// The `.noise` line of a netlist, for
 /// [`Linear::noise`](lohuwika_core::sim::circuit::Linear::noise).
@@ -70,20 +66,17 @@ impl Importer<'_> {
         Ok(())
     }
 
-    /// The `.temp` lines, and what does not go together with `.noise`.
+    /// The temperature, and what does not go together with `.noise`.
     pub(super) fn noise_setup(
         &mut self,
-        temperatures: &[&Directive],
         measures: &[&Directive],
         ffts: &[&Directive],
     ) -> Result<()> {
+        let celsius = Celsius(self.sim.temperature);
         let Some(noise) = &mut self.sim.noise else {
-            // Only the noise knows a temperature.
-            return match temperatures.first() {
-                Some(d) => fail(&d.loc, ".temp: directive not supported by lohuwika run"),
-                None => Ok(()),
-            };
+            return Ok(());
         };
+        noise.setup.kelvin = celsius.kelvin();
         let others = [
             (".tran", self.tran.present),
             (".dc", self.sim.dc.is_some()),
@@ -95,22 +88,6 @@ impl Importer<'_> {
         }
         if let Some(d) = measures.first().or(ffts.first()) {
             return fail(&d.loc, format!("{}: not together with .noise", d.name));
-        }
-        if let Some(d) = temperatures.first() {
-            let [_, celsius] = d.tokens.as_slice() else {
-                return fail(&d.loc, ".temp: expected one temperature in degC");
-            };
-            let celsius = number(&d.loc, ".temp", celsius)?;
-            if celsius <= -ZERO_CELSIUS {
-                return fail(&d.loc, ".temp: must be above -273.15");
-            }
-            if let Some(second) = temperatures.get(1) {
-                let text = format!(".temp: only one line (first in line {})", d.loc.line);
-                return fail(&second.loc, text);
-            }
-            noise.setup.kelvin = celsius + ZERO_CELSIUS;
-            let text = ".temp: only the thermal noise depends on it, the operating point does not";
-            self.sim.notices.push(Diagnostic::new(&d.loc, text));
         }
         if let Some((_, loc)) = self.sim.save.first().or(self.probes.first()) {
             let text = ".save and .probe have no effect with .noise";

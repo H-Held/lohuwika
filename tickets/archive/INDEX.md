@@ -7,6 +7,7 @@
 | 004 | SIL-00 part 1: protocol draft | done | 2026-12-07 | dev | [SUMMARY](004-protocol-draft/SUMMARY.md) |
 | 007 | Fewer matrix copies and allocations per step | done | 2026-12-08 | dev | [SUMMARY](007-fewer-matrix-copies/SUMMARY.md) |
 | 006 | Own sparse LU as default solver | done | 2026-12-08 | dev | [SUMMARY](006-sparse-lu/SUMMARY.md) |
+| 037 | PCB thermal: heat spread and electro-thermal coupling over time | done | 2026-12-30 | dev | [SUMMARY](037-pcb-thermal/SUMMARY.md) |
 | 044 | Golden test on Linux: strict list of the 4 known deviations until LoHuWiKa#009 | done | 2026-12-08 | dev | [SUMMARY](044-golden-linux-expected/SUMMARY.md) |
 | 005 | Own maths library, same bits and equally fast on Windows and Linux | done | 2026-12-08 | dev (with 009) | [SUMMARY](005-math-library/SUMMARY.md) |
 | 009 | Engine uses own maths library, new golden data from C++ with the same maths | done | 2026-12-08 | ticket/005-math-library, then dev | [SUMMARY](009-math-engine-switch/SUMMARY.md) |
@@ -16,6 +17,7 @@
 | 036 | PCB copper: DC current distribution and voltage drop | done | 2026-12-09 | dev | [SUMMARY](036-pcb-dc-current/SUMMARY.md) |
 | 046 | Current flow on the board as vector field, interactive viewer | done | 2026-12-09 | dev | [SUMMARY](046-current-field-viewer/SUMMARY.md) |
 | 054 | Measurements with limits, PASS/FAIL for CI | done | 2026-12-09 | dev | [SUMMARY](054-measurements-checks/SUMMARY.md) |
+| 083 | Periodic steady state by harmonic balance (`.hb`) | done | 2026-12-30 | dev | [SUMMARY](083-harmonic-balance/SUMMARY.md) |
 | 084 | Cleanup after 045, 032, 036, 046, 054 | done | 2026-12-09 | dev | [SUMMARY](084-cleanup/SUMMARY.md) |
 | 055 | Run report as JSON and JUnit XML | done | 2026-12-09 | dev | [SUMMARY](055-run-report-json-junit/SUMMARY.md) |
 | 056 | GitHub Action and Docker image for circuit tests in CI | done | 2026-12-09 | dev | [SUMMARY](056-ci-action-docker/SUMMARY.md) |
@@ -93,6 +95,7 @@
 | 174 | Cleanup after 157, 158, 159, 106, 161 | done | 2026-12-17 | dev | [SUMMARY](174-cleanup/SUMMARY.md) |
 | 168 | Tests: sporadic co-simulation failure on Windows, path with spaces | done | 2026-12-17 | dev | [SUMMARY](168-windows-test-fixes/SUMMARY.md) |
 | 162 | Compiled solver: netlist to machine code, always on | done | 2026-12-17 | dev | [SUMMARY](162-compiled-solver/SUMMARY.md) |
+| 178 | PCB copper as a coil in the simulation, from KiCad tracks and zones | done | 2026-12-30 | dev | [SUMMARY](178-pcb-copper-coil/SUMMARY.md) |
 | 179 | Operating point: voltage held only by the helper conductance is taken as real | done | 2026-12-17 | dev | [SUMMARY](179-operating-point-without-dc-path/SUMMARY.md) |
 | 182 | `.ic` without `uic` is ignored | done | 2026-12-17 | dev | [SUMMARY](182-ic-ignored-without-uic/SUMMARY.md) |
 | 180 | Operating point: DC voltage across an ideal inductor gives 1e9 A | done | 2026-12-17 | dev | [SUMMARY](180-operating-point-ideal-inductor-dc/SUMMARY.md) |
@@ -127,6 +130,7 @@
 | 194 | Memory budget `--max-ram` | done | 2026-12-21 | dev | [SUMMARY](194-max-ram-budget/SUMMARY.md) |
 | 209 | Cleanup after 188, 187, 191, 196, 194 | done | 2026-12-21 | dev | [SUMMARY](209-cleanup/SUMMARY.md) |
 | 213 | Protect test oracle folders | done | 2026-12-21 | dev | [SUMMARY](213-protect-test-oracles/SUMMARY.md) |
+| 218 | Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters | done | 2026-12-30 | dev | [SUMMARY](218-temperature-effects/SUMMARY.md) |
 | 225 | `method=gear` with a `pulse` source: step limit on a plain RC | done | 2026-12-22 | dev | [SUMMARY](225-gear-pulse-step-limit/SUMMARY.md) |
 | 171 | Classic SPICE device bypassing in Newton iterations | dropped | 2026-12-22 | - | [SUMMARY](171-device-bypassing/SUMMARY.md) |
 | 244 | E1028 text has two lines on German Windows | done | 2026-12-22 | dev | [SUMMARY](244-cosim-error-one-line/SUMMARY.md) |

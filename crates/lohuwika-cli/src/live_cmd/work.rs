@@ -14,8 +14,7 @@ use lohuwika_layout::live::{check, value, Checked};
 use lohuwika_layout::LayoutError;
 use lohuwika_spice::import::ImportOptions;
 use lohuwika_spice::netlist::{
-    flatten, flatten_with_parts, read_spice_file, step_sweep, tolerances, FlatNetlist,
-    FlattenOptions, ReadOptions, Toleranced,
+    flatten, flatten_with_parts, step_sweep, tolerances, FlatNetlist, FlattenOptions, Toleranced,
 };
 use serde_json::{json, Value};
 
@@ -24,7 +23,7 @@ use crate::live::Live;
 use crate::ratings_cmd::Ratings;
 use crate::record_cmd::{self, Choice, Record};
 use crate::step_cmd::{self, Method, Reuse, Runs, Vary};
-use crate::{parts_cmd, table_file, usage_error, EXIT_INPUT};
+use crate::{boards, parts_cmd, table_file, usage_error, EXIT_INPUT};
 
 /// One state of the board.
 pub(super) struct Job {
@@ -90,7 +89,7 @@ impl Monte {
             let _ = writeln!(err, "lohuwika: error: cannot read '{}'", w.netlist);
             return Err(EXIT_INPUT);
         }
-        let deck = read_spice_file(&w.netlist, &ReadOptions::default());
+        let deck = boards::read(&w.netlist);
         if !matches!(step_sweep(&deck), Ok(None)) {
             return Err(usage_error(err, "--mc cannot be used with .step"));
         }
@@ -106,6 +105,8 @@ impl Monte {
         };
         let simulation = crate::import(&flat, library.as_ref(), &ImportOptions::default(), err)
             .map_err(|f| f.code)?;
+        boards::print_notices(&simulation.board_notices, err);
+        crate::temperature_notices(&simulation, err);
         if !simulation.transient {
             let text = "--mc and --wc needs a .tran analysis";
             let _ = writeln!(err, "{}: error E1063: {text}", w.netlist);

@@ -12,13 +12,11 @@ use std::path::Path;
 use lohuwika_libformat::measurement::{self, Measurement};
 use lohuwika_math::levenberg::{self, Fit, Stop, Unknown};
 use lohuwika_spice::expr::parse_spice_number;
-use lohuwika_spice::netlist::{
-    flatten_with_parts, read_spice_file, step_sweep, FlatNetlist, FlattenOptions, ReadOptions,
-};
+use lohuwika_spice::netlist::{flatten_with_parts, step_sweep, FlatNetlist, FlattenOptions};
 use lohuwika_spice::parts::{PartError, PartLibrary};
 
 use crate::csv::format_g10;
-use crate::{outputs, parts_cmd, usage_error, EXIT_INPUT, EXIT_OK};
+use crate::{boards, outputs, parts_cmd, usage_error, EXIT_INPUT, EXIT_OK};
 use model::{Model, Target};
 
 const MAX_ITER: usize = 50;
@@ -325,7 +323,7 @@ fn run(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Str
     if !o.output.is_empty() && !report::possible(&o.output) {
         return Err(report::unwritable(&o.output));
     }
-    let deck = read_spice_file(&o.netlist, &ReadOptions::default());
+    let deck = boards::read(&o.netlist);
     if !matches!(step_sweep(&deck), Ok(None)) {
         let text = "fit cannot be used with .step";
         return Err(format!("{}: error: {text}", o.netlist));
@@ -383,6 +381,9 @@ fn finish(
     err: &mut dyn Write,
 ) -> Result<i32, String> {
     let quality = model.quality(&fit.residuals);
+    for n in &model.notices {
+        let _ = writeln!(err, "{}", n.format_with("notice"));
+    }
     for w in model.warnings(&fit.values) {
         let _ = writeln!(err, "warning: {w}");
     }

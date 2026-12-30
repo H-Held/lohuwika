@@ -383,7 +383,7 @@ time advance (>1000 transitions at t=<t>)`, exit code 1. E0208 (kind of part not
 
 - Element values are constants of the run. Only sources, signals and outputs
   depend on `time`, `V()`, `I()`.
-- Temperature is 27 degC. `tc1`, `tc2` and other temperature parameters have no
-  effect.
+- Parameters are values at 27 degC. `R` (`tc1`, `tc2`), `D` (`eg`, `xti`) and `M` follow the
+  [circuit temperature](temperature.md), `Q` and `SW` do not. In a part with a drive in degC no element does.
 - `ic` of a capacitor counts only with `uic` and one grounded side.
 - MOSFET body and source must be the same node.

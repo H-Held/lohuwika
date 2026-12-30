@@ -32,6 +32,7 @@ mod delay;
 pub mod describe;
 pub mod device;
 pub mod drive;
+pub mod hb;
 pub mod interference;
 mod leakage;
 mod linexact;
@@ -67,6 +68,7 @@ pub use analog::AnalogSegment;
 pub use compiled::reuse::Plans;
 pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
+pub use hb::{HbCheck, HbError, HbResult, HbSetup, HbStability, MAX_HB_HARMONICS};
 pub use interference::{Dip, Harmonic, Interference};
 pub use load::{LoadPeak, LoadSegment, PeakShape};
 pub use loop_gain::{LoopMargins, Margin};
@@ -75,7 +77,7 @@ pub use machine::{
     MachineTransition,
 };
 pub use monitor::{I2cPins, SpiPins};
-pub use noise::{NoisePoint, NoiseSetup, NOISE_KELVIN};
+pub use noise::{NoisePoint, NoiseSetup, BOLTZMANN, ELECTRON_CHARGE, NOISE_KELVIN};
 pub use pin_current::Terminal;
 pub use pole_zero::{PoleZeroError, PoleZeroList, PoleZeroRoot, PoleZeroSetup};
 pub use ratings::{Limits, Quantity, RatingCheck, Violation};
@@ -312,6 +314,8 @@ pub struct Circuit {
     /// State machines (LoHuWiKa#229) and the start values of their slots.
     pub(crate) machines: Vec<machine::MachineAt>,
     pub(crate) slots: Vec<f64>,
+    /// See [`Circuit::set_temperature`].
+    pub(crate) celsius: f64,
 }
 
 /// Source of [`Circuit`] ids.
@@ -372,7 +376,21 @@ impl Circuit {
             machines: Vec::new(),
             slots: Vec::new(),
             pins: Vec::new(),
+            celsius: 27.0,
         }
+    }
+
+    /// Temperature in degC that the parts with registers measure as their die temperature
+    /// (LoHuWiKa#218); 27 without a call. The parameters of the other devices do not change:
+    /// they are values at the temperature of the caller.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::Circuit;
+    /// let mut c = Circuit::new();
+    /// c.set_temperature(85.0);
+    /// ```
+    pub fn set_temperature(&mut self, celsius: f64) {
+        self.celsius = celsius;
     }
 
     /// Node index of a net, registering it if it is new. `0` and `GND` (any case) are ground.

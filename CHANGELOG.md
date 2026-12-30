@@ -7,12 +7,36 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout thermal`: temperature of the board over time (`--t-end`) and at the end (`--steady`) from the loss of
+  the copper and of parts (`[[heat_source]]`), with convection, radiation and `[[fixed_temperature]]`. Hot copper has
+  more resistance and moves the current. CSV per step with the energy balance (`--csv`), images (`--png-every`),
+  viewer with a time slider (`--view`). New errors E0910 to E0912
+  ([docs/api/layout.md](docs/api/layout.md#tool-thermal-temperature-over-time-lohuwika037), LoHuWiKa#037). (Y)
 - `lohuwika live <board.kicad_pcb> --live <target>`: runs the layout checks again after every change of a KiCad board
   and sends one JSON line per check with what changed (`--checks`, `--config`). With `--netlist` and `--mc` a Monte
   Carlo analysis follows; `[[live.param]]` in `lohuwika-layout.toml` gives elements of the netlist the trace
   resistance or loop inductance of the layout (`--seed`, `--jobs`, `--library`). A new change stops the analysis of
   the state before; every line has its `board_rev`. New errors E1420 to E1424
   ([docs/api/live.md](docs/api/live.md#live-layout-lohuwika-live), LoHuWiKa#113). (Y)
+- `.hb <f0> <harmonics>`: periodic steady state by harmonic balance, amplitude and phase of every harmonic without a
+  simulation of the start-up; `--hb-time <file>` writes one period. The run compares the result with twice as many
+  harmonics and with a transient that starts in it, and warns or refuses. New errors E1150 to E1157. New in the
+  crates: module `sim::circuit::hb` with `Circuit::harmonic_balance`, `Simulation::hb`
+  ([docs/api/hb.md](docs/api/hb.md), LoHuWiKa#083). (Y)
+- Copper of a KiCad board as a coil in the simulation: `L1 a b coil=ant` with `.board "x.kicad_pcb"` takes inductance and
+  DC resistance from the tracks and zones between two ends (`[[coil]]` in `lohuwika-layout.toml`). In `run` with every
+  analysis, `test`, `robust`, `fit`, `report`, `import asc` and in the key of stored results. New tool `lohuwika layout coil`
+  with `--netlist <file>` for one subcircuit per coil. Direct current: no skin and proximity effect, no winding
+  capacitance. New errors E1480 to E1489. New in the crates: `lohuwika_layout::coil`,
+  `lohuwika_spice::board` ([docs/api/pcb-coils.md](docs/api/pcb-coils.md),
+  [docs/api/layout.md](docs/api/layout.md#tool-coil-inductance-of-copper-lohuwika178), LoHuWiKa#178). (Y)
+- Circuit temperature: `.temp <degC>` and `run --temp <degC>`, default 27. Resistors (`tc1`, `tc2`, `tnom`), diodes
+  (`eg`, `xti`, `tnom`) and MOSFETs (`phi`, `tnom`) follow it, also in library parts; `.dc temp` changes the results
+  now; `temp` in parts, `temper` in netlists and the die temperature of power monitors are the circuit temperature.
+  BJT, switches and parts with an own temperature drive do not follow it: notice. At 27 degC all results stay. New
+  errors E0510, E0511. `.temp` works without `.noise` too. New in the crates: `ImportOptions::temperature`,
+  `ImportOptions::flatten`, `netlist::flatten_at`, `Simulation::temperature`, `Circuit::set_temperature`
+  ([docs/api/temperature.md](docs/api/temperature.md), LoHuWiKa#218). (Y)
 - PCB edit tools in `lohuwika-mcp` (level `edit`): `pcb_place_footprint`, `pcb_move_item`, `pcb_add_track`,
   `pcb_add_via`, `pcb_delete_items`, `pcb_set_field`. One undoable KiCad commit per call, dropped on any failure; the
   answer has `commit_id`, created, changed (before, after) and deleted UUIDs. Locked items, unknown nets and duplicate

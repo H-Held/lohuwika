@@ -18,7 +18,7 @@ use super::stimulus::DriveClamp;
 use crate::expr::{
     compile, node, number, CompileOptions, ControlKind, ControlRef, ExprKind, ExprPtr, Tape, DDT,
 };
-use crate::import::{behaviour, is_ground, NetGraph, THERMAL_VOLTAGE};
+use crate::import::{behaviour, is_ground, Celsius, NetGraph, EG, PHI, THERMAL_VOLTAGE, XTI};
 use crate::pins::Pins;
 
 /// Control voltage above which an output switch is closed (the control net is 0 or 1).
@@ -407,6 +407,7 @@ impl Builder<'_> {
                 letter,
                 polarity,
                 params,
+                ..
             } => return self.element(item, a, b, letter, polarity, params),
             ItemKind::Wave { voltage, wave } => self
                 .wave(a, b, *voltage, wave.clone(), &probe)
@@ -690,9 +691,17 @@ impl Builder<'_> {
         };
         let net = |k: usize| item.nets.get(k).map_or("0", String::as_str);
         let probe = format!("i({})", item.name);
+        let t = item.temperature();
         let r = match letter {
-            // tc1 and tc2 have no effect: the engine runs at the reference temperature 27 degC.
-            "R" => self.circuit.resistor(a, b, get("r", 0.0)),
+            "R" => {
+                let factor = t.resistance(get("tc1", 0.0), get("tc2", 0.0), Celsius::default());
+                let (ohms, warm) = (get("r", 0.0), get("r", 0.0) * factor);
+                if ohms > 0.0 && (warm.is_nan() || warm <= 0.0) {
+                    let text = format!("resistance {warm} at {} degC", t.0);
+                    return Err(reject(item, text));
+                }
+                self.circuit.resistor(a, b, warm)
+            }
             "C" => {
                 let ic = get("ic", 0.0);
                 if self.uic && ic != 0.0 {
@@ -744,7 +753,6 @@ impl Builder<'_> {
                 )
                 .and_then(|()| self.circuit.settle_switch()),
             "D" => {
-                // eg and xti only matter away from the reference temperature.
                 // ngspice: the breakdown emission coefficient defaults to `n` (LoHuWiKa#222).
                 let n = get("n", 1.0);
                 let nbv = get("nbv", n);
@@ -753,9 +761,10 @@ impl Builder<'_> {
                     return Err(PartError::new("E0545", &item.place, text));
                 }
                 let anode = self.series(item, 0, a, get("rs", 0.0), "rs")?;
+                let (eg, xti) = (get("eg", EG), get("xti", XTI));
                 let d = DiodeParams {
-                    is: get("is", 1e-14),
-                    vt: n * THERMAL_VOLTAGE,
+                    is: get("is", 1e-14) * t.diode_current(n, eg, xti, Celsius::default()),
+                    vt: n * t.thermal_voltage(),
                     bv: get("bv", 0.0),
                     ibv: get("ibv", 1e-3),
                     nbv,
@@ -808,8 +817,8 @@ impl Builder<'_> {
     }
 
     /// MOSFET level 1. Body effect is not modelled, so the body must be the source net and
-    /// `gamma`, `phi`, `cbs` have no effect. The body diode is added when the part gives
-    /// `is` or `cbd`.
+    /// `gamma` and `cbs` have no effect, `phi` only over the temperature. The body diode is
+    /// added when the part gives `is` or `cbd`.
     fn mosfet(
         &mut self,
         item: &Item,
@@ -830,8 +839,10 @@ impl Builder<'_> {
         if !(w > 0.0 && l > 0.0 && w.is_finite() && l.is_finite()) {
             return Err(reject(item, "w and l must be positive"));
         }
-        let k = get("kp", 2e-5) * w / l;
-        let (vto, lambda) = (get("vto", 0.0), get("lambda", 0.0));
+        let (t, tnom) = (item.temperature(), Celsius::default());
+        let k = get("kp", 2e-5) * t.transconductance(tnom) * w / l;
+        let vto = get("vto", 0.0) + t.threshold_shift(get("phi", PHI), pmos, tnom);
+        let lambda = get("lambda", 0.0);
         let (rd, rs) = (get("rd", 0.0), get("rs", 0.0));
         let di = self.series(item, 0, d, rd, "rd")?;
         let si = self.series(item, 2, s, rs, "rs")?;
@@ -855,8 +866,8 @@ impl Builder<'_> {
         }
         if params.contains_key("is") || params.contains_key("cbd") {
             let m = DiodeParams {
-                is: get("is", 1e-14),
-                vt: THERMAL_VOLTAGE,
+                is: get("is", 1e-14) * t.body_current(),
+                vt: t.thermal_voltage(),
                 cjo: get("cbd", 0.0),
                 vj: 0.8,
                 ..DiodeParams::default()

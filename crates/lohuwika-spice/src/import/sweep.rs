@@ -3,7 +3,8 @@
 //! DC sweep `.dc <source> <start> <stop> <incr> [<source2> ...]` (LoHuWiKa#064). Format:
 //! `docs/api/dc-sweep.md`.
 
-use super::diagnostic::{fail, Diagnostic, Result};
+use super::diagnostic::{fail, Result};
+use super::temperature::temperature_problem;
 use super::values::number;
 use super::Importer;
 use crate::netlist::{Directive, SourceLoc};
@@ -20,7 +21,8 @@ pub enum DcTarget {
     /// The `.param` [`DcAxis::name`]: the netlist is built again with
     /// [`flatten_stepped`](crate::netlist::flatten_stepped).
     Param,
-    /// The temperature in degC.
+    /// The circuit temperature in degC: the netlist is built again with
+    /// [`ImportOptions::temperature`](crate::import::ImportOptions::temperature).
     Temp,
 }
 
@@ -116,6 +118,12 @@ impl Importer<'_> {
                 let text = ".dc: the increment does not lead from start to stop";
                 return fail(&d.loc, text);
             };
+            if target == DcTarget::Temp {
+                // One end is the coldest point.
+                if let Some(text) = temperature_problem(if b < a { b } else { a }) {
+                    return fail(&d.loc, format!("E0510: .dc temp: {text}"));
+                }
+            }
             total *= n;
             axes.push((name.clone(), target, (a, b, c, n)));
         }
@@ -188,11 +196,7 @@ impl Importer<'_> {
                     axis.target = DcTarget::Source(device);
                     axis.unit = unit;
                 }
-                DcTarget::Temp => self.sim.warnings.push(Diagnostic::new(
-                    &sweep.loc,
-                    ".dc temp: the models do not depend on the temperature, all points are equal",
-                )),
-                DcTarget::Param => {}
+                DcTarget::Temp | DcTarget::Param => {}
             }
         }
         Ok(())

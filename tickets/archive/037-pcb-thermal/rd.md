@@ -1,10 +1,10 @@
 # 037 - PCB thermal: heat spread and electro-thermal coupling over time
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (transient heat solver, coupling with 036, validation against analytic cases)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/037-pcb-thermal
 - Merge into: dev

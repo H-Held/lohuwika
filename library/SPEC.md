@@ -619,7 +619,9 @@ Nodes inside a model are: the part's pin names, the names in
 [E0070] (with suggestion), a missing required one [E0071]. A wrong number of
 nodes is [E0042]. Parameter values may be expressions; units of quantity
 strings are checked against the table [E0031]. Parameters not given take the
-usual SPICE defaults.
+usual SPICE defaults. Values are for 27 degC; `R`, `D` and `M` follow the circuit
+temperature, unless the part has a drive in `degC`
+([docs/api/temperature.md](../docs/api/temperature.md)).
 For `D`, the breakdown emission coefficient `nbv` defaults to `n`, as in ngspice;
 `nbv` <= 0 stops the run with `E0545 diode <item>: nbv must be > 0`.
 
@@ -1209,7 +1211,7 @@ it is a common mistake. Write `1meg` or `1e6`.
 | Name | Meaning |
 |---|---|
 | `time` | simulation time in s |
-| `temp` | circuit temperature in degC |
+| `temp` | circuit temperature in degC, default 27 |
 | `pi` | 3.14159... |
 | `time_in_state` | state machines only: time since the current state was entered |
 

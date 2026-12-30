@@ -1,6 +1,6 @@
 # 038 - Fuse parts: blade, glass, SMD; time-current curve, heat, blowing
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (many families, own thermal element model, no datasheet copies allowed)
 - Task: none
 - Requested by: Henry

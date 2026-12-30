@@ -167,6 +167,13 @@ impl Importer<'_> {
                 self.sim.warnings.push(d);
             }
         }
+        // LoHuWiKa#178: `.board` and `coil=`.
+        let board = &self.net.board;
+        errors.extend(board.errors.iter().cloned());
+        self.sim.warnings.extend(board.warnings.iter().cloned());
+        self.sim.notices.extend(board.notices.iter().cloned());
+        self.sim.board_notices.clone_from(&board.notices);
+        self.sim.board_sum.clone_from(&board.sum);
         if errors.is_empty() {
             Ok(())
         } else {
