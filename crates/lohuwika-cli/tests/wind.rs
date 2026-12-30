@@ -3,14 +3,19 @@
 //! Part `generic_wind_turbine` (LoHuWiKa#237): `src237_cNN` is check CNN of the ticket.
 //! Reference values: `data/wind/reference.py`.
 
+use crate::balance;
 use crate::part_file;
 use crate::support;
 
 use std::fs;
 
+use balance::{
+    broken, detected, energy, every_row, inner, into, kcl, power_in, probes, square, Checked, Flow,
+    OPEN,
+};
 use part_file::{
     close, finite, integral, reference, refused, run, signal as col, signal_last as last, table,
-    value, PartFile,
+    value, Case, PartFile,
 };
 use support::{cli, Table, ROOT};
 
@@ -279,6 +284,74 @@ fn src237_c56_rotor_diameter_of_zero() {
     refused(&turbine("rotor_diameter=0", 50.0, ".tran 0.1 1"), 2, text);
 }
 
+fn started(set: &str, load: f64, stim: &str) -> String {
+    turbine(
+        set,
+        load,
+        &format!("{stim}\n{}\n.tran 10m 1", probes(&["p", "n"])),
+    )
+}
+
+/// The rotor takes no more than the Betz limit from the wind. Its energy is the output, the heat
+/// of winding, diode and friction, and the energy of rotor and winding.
+#[allow(clippy::disallowed_methods)] // std maths only for independent reference values
+fn rules(c: &Case, t: &Table) -> Checked {
+    kcl(t, &["p", "n"], 1e-6, OPEN)?;
+    let (electric, i) = (power_in(t, &[("p", "a")]), into(t, "p"));
+    let (w, torque, wind) = (
+        col(t, "speed_rotor"),
+        col(t, "torque_aero"),
+        col(t, "wind_speed"),
+    );
+    let area = std::f64::consts::PI * square(c.value("rotor_diameter") / 2.0);
+    every_row(t, "Betz limit", |k| {
+        let most = 16.0 / 27.0 * 0.5 * c.value("air_density") * area * wind[k].powi(3);
+        torque[k] * w[k] <= most * (1.0 + 1e-3)
+    })?;
+    let after = t.col("v(a)");
+    let flow = Flow {
+        taken: &|k| torque[k] * w[k],
+        given: &|k| {
+            let diode = if c.has("rectifier") {
+                inner(t, "n3")[k] - after[k]
+            } else {
+                0.0
+            };
+            c.value("r_gen") * square(i[k]) - diode * i[k] + c.value("friction") * square(w[k])
+                - electric[k]
+        },
+        stored: &|k| 0.5 * (c.value("inertia") * square(w[k]) + c.value("l_gen") * square(i[k])),
+    };
+    energy("energy of the rotor", t, &flow, 3e-3, 1e-9)
+}
+
+/// The rules of the runs at the limits find a wrong part.
+#[test]
+fn rules_detect_a_wrong_part() {
+    let body = started("+rectifier speed_start=30 inertia=0.1", 1.0, "");
+    let c = PartFile::read(TURBINE).case(&body);
+    rules(&c, &table(&body)).expect("the shipped part");
+    for (old, new, rule) in [
+        (
+            "r = \"{r_gen}\"",
+            "r = \"{1.05 * r_gen}\"",
+            "energy of the rotor",
+        ),
+        (
+            "torque_wind - k_e * gear",
+            "torque_wind - 0.98 * k_e * gear",
+            "energy of the rotor",
+        ),
+        (
+            "expr = \"0.5 * air_density * pi * (rotor_diameter / 2)^3",
+            "expr = \"1.0 * air_density * pi * (rotor_diameter / 2)^3",
+            "Betz limit",
+        ),
+    ] {
+        detected(rules(&c, &broken(TURBINE, old, new, &body)), rule);
+    }
+}
+
 mod speed_medium {
     use super::*;
 
@@ -286,8 +359,8 @@ mod speed_medium {
     #[test]
     fn src237_c03_every_limit_of_every_parameter_and_drive() {
         for load in [50.0, 1.0] {
-            let runs = PartFile::read(TURBINE)
-                .at_every_limit(|set, stim| turbine(set, load, &format!("{stim}\n.tran 10m 1")));
+            let body = |set: &str, stim: &str| started(set, load, stim);
+            let runs = PartFile::read(TURBINE).checked_at_every_limit(body, rules);
             assert_eq!(runs, 2 * (15 + 1));
         }
     }
