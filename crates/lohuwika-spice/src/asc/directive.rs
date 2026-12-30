@@ -490,7 +490,8 @@ mod tests {
             ".noise V(out) V1 5 1 1k",
             ".pz in 0 out 0 vol",
             ".pz in 0 out 0 vol all",
-            ".temp 50",
+            // TC-357-1: a list; one temperature stays now.
+            ".temp 0 50",
             ".tf V(out) V1",
         ] {
             assert_eq!(

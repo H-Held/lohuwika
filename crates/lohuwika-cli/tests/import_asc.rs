@@ -773,7 +773,8 @@ fn t326_c2_unsupported_lines_next_to_noise() {
     let other = [
         ".noise V(out) V1 list 1 10",
         ".tf V(out) V1",
-        ".temp 50",
+        // TC-357-1: a list; one temperature stays now.
+        ".temp 0 50",
         ".meas noise n integ V(onoise)",
         ".meas tran m max V(out)",
     ];
