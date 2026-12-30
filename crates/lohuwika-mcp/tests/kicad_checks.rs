@@ -8,6 +8,8 @@
 
 mod common;
 
+use common::nng::{self, inner, reply, Answer};
+use common::script::{is_gone, script};
 use common::{error, fixture, mcp_command, result, temp_dir, Stdio1};
 use lohuwika_mcp::checks::{self, CheckConfig};
 use lohuwika_mcp::kicad::{self, KicadClient};
@@ -16,7 +18,6 @@ use lohuwika_mcp::server::{Config, Server};
 use lohuwika_mcp::tools::Levels;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -46,31 +47,6 @@ struct FakeKicad {
     path: PathBuf,
     /// `(type name, inner message)` of every request.
     seen: Seen,
-}
-
-fn inner(req: &[u8]) -> (String, Vec<u8>) {
-    let f = proto::fields(req).unwrap();
-    let any = proto::fields(proto::get_bytes(&f, 2).unwrap().unwrap()).unwrap();
-    let url = proto::get_string(&any, 1).unwrap();
-    let value = proto::get_bytes(&any, 2)
-        .unwrap()
-        .unwrap_or_default()
-        .to_vec();
-    (url.rsplit('/').next().unwrap().to_owned(), value)
-}
-
-fn reply(status: u64, message: &str, inner_type: &str, value: &[u8]) -> Vec<u8> {
-    let mut st = Writer::new();
-    st.uint(1, status);
-    st.string(2, message);
-    let mut any = Writer::new();
-    any.string(1, &format!("type.googleapis.com/{inner_type}"));
-    any.bytes(2, value);
-    let mut w = Writer::new();
-    w.message(1, &Writer::new());
-    w.message(2, &st);
-    w.message(3, &any);
-    w.into_bytes()
 }
 
 fn unhandled(ty: &str) -> Vec<u8> {
@@ -158,38 +134,13 @@ impl Kicad {
     }
 
     fn start(self, dir: &Path) -> FakeKicad {
-        use std::os::unix::net::UnixListener;
-        let path = dir.join("api.sock");
-        let _ = std::fs::remove_file(&path);
-        let l = UnixListener::bind(&path).unwrap();
         let fx = fixture();
         let seen = Arc::new(Mutex::new(Vec::new()));
         let s2 = Arc::clone(&seen);
-        std::thread::spawn(move || {
-            for s in l.incoming() {
-                let Ok(mut s) = s else { break };
-                let mut hs = [0u8; 8];
-                if s.read_exact(&mut hs).is_err() {
-                    continue;
-                }
-                s.write_all(&[0, b'S', b'P', 0, 0, 0x31, 0, 0]).unwrap();
-                let mut head = [0u8; 9];
-                if s.read_exact(&mut head).is_err() {
-                    continue;
-                }
-                let len = u64::from_be_bytes(head[1..].try_into().unwrap()) as usize;
-                let mut payload = vec![0u8; len];
-                s.read_exact(&mut payload).unwrap();
-                let (id, body) = payload.split_at(4);
-                let (ty, value) = inner(body);
-                s2.lock().unwrap().push((ty.clone(), value.clone()));
-                let r = self.answer(&ty, &value, &fx);
-                let mut out = vec![1u8];
-                out.extend_from_slice(&((r.len() + 4) as u64).to_be_bytes());
-                out.extend_from_slice(id);
-                out.extend_from_slice(&r);
-                let _ = s.write_all(&out);
-            }
+        let path = nng::serve(dir, move |req| {
+            let (ty, value) = inner(req);
+            s2.lock().unwrap().push((ty.clone(), value.clone()));
+            Answer::Reply(self.answer(&ty, &value, &fx))
         });
         FakeKicad { path, seen }
     }
@@ -241,11 +192,6 @@ fn setup(name: &str, board: &str, rules: bool, project_file: bool) -> Setup {
         project,
         seen,
     }
-}
-
-fn script(path: &Path, body: &str) -> PathBuf {
-    common::write_script(path, &format!("#!/bin/sh\n{body}\n"));
-    path.to_owned()
 }
 
 fn violation(ty: &str, severity: &str, x: f64, uuids: &[&str]) -> String {
@@ -694,10 +640,10 @@ fn hanging_cli(s: &Setup, secs: u32) -> (PathBuf, PathBuf) {
 }
 
 fn assert_gone(pidfile: &Path) {
-    let pid = std::fs::read_to_string(pidfile).unwrap().trim().to_owned();
+    let pid = std::fs::read_to_string(pidfile).unwrap();
+    let pid = pid.trim().parse().unwrap();
     for _ in 0..200 {
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-        if stat.is_empty() || stat.contains(") Z") {
+        if is_gone(pid) {
             return;
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -769,6 +715,33 @@ fn c12_invalid_report_is_an_error_without_findings() {
             "cannot read DRC report: No such file or directory (os error 2)".into()
         )
     );
+}
+
+/// LoHuWiKa#356: a report of exactly 64 MiB is read, one byte more is refused.
+#[test]
+fn a_report_has_a_size_limit() {
+    let s = setup("report-limit", BOARD, false, true);
+    let good = fake_cli(&s);
+    for (bytes, fits) in [(64 * 1024 * 1024, true), (64 * 1024 * 1024 + 1, false)] {
+        // The report of the fake, filled up with spaces.
+        let big = script(
+            &s.dir.join("big"),
+            &format!(
+                "'{}' \"$@\"; for a in \"$@\"; do [ \"$p\" = --output ] && o=\"$a\"; p=\"$a\"; done\n\
+                 n=$(wc -c < \"$o\"); head -c $(({bytes} - n)) /dev/zero | tr '\\0' ' ' >> \"$o\"",
+                good.display()
+            ),
+        );
+        let r = server(&s, kicad(&s), Some(&big), checks::RUN_TIMEOUT);
+        let a = call(&r, "run_drc", json!({}));
+        if fits {
+            assert_eq!(result(&a)["clean"], false);
+        } else {
+            let text = "cannot read DRC report: report larger than 64 MiB";
+            assert_eq!(error(&a), (-32009, text.into()));
+        }
+        assert_eq!(std::fs::read_dir(&r.temp_root).unwrap().count(), 0);
+    }
 }
 
 #[test]
