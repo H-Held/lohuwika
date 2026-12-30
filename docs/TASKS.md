@@ -155,14 +155,14 @@ need no task. V28c was replaced by V39.
 | ENG-20 | Speed ideas that need a measurement first | 3 | deferred | ENG-11 | V13, V16, V17b, V18, V21, V24, V26 |
 | INT-01 | Read-only KiCad project import (`lohuwika import kicad`, done by 242) | 4 | done | - | roadmap, ticket 242 |
 | INT-02 | Multi-board assembly | 4 | open | INT-01 | ticket 025, V37 |
-| INT-03 | Trace parasitics R and L from the PCB, switchable | 4 | open | INT-01 | V28a |
-| INT-04 | PEEC parasitics with mutual inductance and capacitance (current distribution R + jωL per frequency, `layout hf`, done by 049; reduction 080, capacitance and export open) | 4 | in progress | INT-03, ENG-08 | V28b, ticket 024 |
+| INT-03 | Trace parasitics R and L from the PCB, switchable (R and L of a named piece of copper as an inductor done by 178) | 4 | in progress | INT-01 | V28a |
+| INT-04 | PEEC parasitics with mutual inductance and capacitance (current distribution R + jωL per frequency, `layout hf`, done by 049; `.board` with one inductor per coil done by 178; reduction 080, capacitance and export of a coupled network open) | 4 | in progress | INT-03, ENG-08 | V28b, ticket 024 |
 | INT-05 | Cable model from geometry | 4 | open | LIB-04 | V38 |
 | INT-06 | Mated connector model | 4 | open | INT-02, LIB-04, ENG-15 | V39 |
 | INT-07 | Automatic parasitic detection, crosstalk, windowed computation | 4 | open | INT-03, ENG-11 | V40 |
 | INT-08 | EMC near field from simulated currents | 4 | open | INT-03 | tickets 023, 024 |
 | INT-09 | Project sidecar file: off-board devices, probes, tests; `lohuwika test` (`[[tests]]` and `lohuwika test` done by 141; devices, pins, stimulus, sweep, tolerance, `check-project` done by 335; tolerance of device parameters done by 336; Windows test paths: 337) | 4 | done | LIB-01, INT-01 | KiCad fork plan |
-| INT-10 | `lohuwika-mcp` process: KiCad IPC API client, JSON-RPC API, MCP server | 4 | in progress (core: LoHuWiKa#021; DRC, ERC: LoHuWiKa#024; layout tools: LoHuWiKa#042; test port race: LoHuWiKa#338; PCB edit tools: LoHuWiKa#022; ETXTBSY stress test: LoHuWiKa#340) | INT-01, RST-04 | KiCad fork plan |
+| INT-10 | `lohuwika-mcp` process: KiCad IPC API client, JSON-RPC API, MCP server | 4 | in progress (core: LoHuWiKa#021; DRC, ERC: LoHuWiKa#024; layout tools: LoHuWiKa#042; test port race: LoHuWiKa#338; PCB edit tools: LoHuWiKa#022; ETXTBSY stress test: LoHuWiKa#340; Windows state folder: LoHuWiKa#342) | INT-01, RST-04 | KiCad fork plan |
 | INT-11 | Event channel in the fork and activity log (fallbacks: polling, file diff) | 4 | open | INT-10 | KiCad fork plan |
 | INT-13 | Watch mode: user watches the AI edit live (follow view, narration, step mode, undo) | 4 | open | INT-10, INT-11 | KiCad fork plan |
 | INT-14 | Engine API specification (C ABI and JSON-RPC, versioned) | 4 | in progress | RST-04 | open questions |

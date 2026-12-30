@@ -327,8 +327,11 @@ fn read(flat: &FlatNetlist, library: Option<&PartLibrary>) -> (Toleranced, Vec<S
     };
     for (k, e) in flat.elements.iter().enumerate() {
         // Limits (`pmax=0.25`) stay as they are.
-        let words = split_ratings(e).map_or(e.args.len(), |(rest, _)| rest.len());
-        if !matches!(e.kind, 'r' | 'c' | 'l') || words != 1 {
+        let split = split_ratings(e);
+        let args = split.as_ref().map_or(&e.args, |(rest, _)| rest);
+        // `tc1=`, `tc2=` and `tnom=` of an R stay as they are too (LoHuWiKa#218).
+        let keyed = e.kind == 'r' && crate::import::has_resistor_keys(args);
+        if !matches!(e.kind, 'r' | 'c' | 'l') || !(args.len() == 1 || keyed) {
             continue;
         }
         let Some(v) = parse_spice_number(&e.args[0]).filter(|v| v.is_finite()) else {

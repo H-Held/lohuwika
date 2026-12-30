@@ -16,12 +16,12 @@ use lohuwika_libformat::toml::{self, Data, Entry, Node, Table};
 use lohuwika_libformat::units::{parse_quantity, unit_suggestion, QuantityError};
 use lohuwika_libformat::util::fmt_g;
 use lohuwika_spice::lexer::{Line, SourceLoc};
-use lohuwika_spice::netlist::{
-    flatten_with_parts, read_spice_file, FlattenOptions, ProjectLines, ReadOptions,
-};
+use lohuwika_spice::netlist::{flatten_with_parts, FlattenOptions, ProjectLines};
 use lohuwika_spice::parts::{PartError, PartLibrary};
 
 use kicad::KicadNetlist;
+
+use crate::boards;
 
 /// Version `MAJOR.MINOR` of the project file format this program reads.
 pub(crate) const PROJECT_FORMAT: &str = "1.0";
@@ -290,7 +290,7 @@ struct NetlistNames {
 
 impl NetlistNames {
     fn read(netlist: &Path) -> Self {
-        let deck = read_spice_file(&netlist.display().to_string(), &ReadOptions::default());
+        let deck = boards::read(&netlist.display().to_string());
         let flat = flatten_with_parts(&deck, &FlattenOptions::default());
         let mut n = Self::default();
         for e in &flat.elements {
@@ -1683,17 +1683,19 @@ pub(crate) fn run_project(
         }
         crate::EXIT_INPUT
     };
-    let p = match crate::pdf_report::project::load(a.project) {
-        Ok(p) => p,
+    use crate::pdf_report::project;
+    let loaded = project::load(a.project).and_then(|p| match p.file.clone() {
+        Some(file) => Ok((p, file)),
+        None => Err(project::no_project_file(a.project)),
+    });
+    let (p, file) = match loaded {
+        Ok(found) => found,
         Err(f) => {
             for l in &f.lines {
                 let _ = writeln!(err, "{l}");
             }
             return crate::EXIT_INPUT;
         }
-    };
-    let Some(file) = p.file.clone() else {
-        return crate::EXIT_INPUT;
     };
     let doc = match parse(&file) {
         Ok(d) => d,

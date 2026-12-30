@@ -5,12 +5,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::csv::{check_utf8, load_csv};
+use crate::csv::{load_csv, report_not_utf8};
 use crate::ctx::{matches, opt, req, VT};
 use crate::measurement::{self, is_measurement, Axis};
 use crate::toml::{Node, Table};
 use crate::units::{is_known_unit, known_units};
-use crate::util::{fmt_g, is_element_name, join_quoted, read_text, suggestion_hint};
+use crate::util::{fmt_g, is_element_name, join_quoted, suggestion_hint};
 
 use super::checker::{ExprKind, PartChecker, PendingExpr};
 use super::resolve::Scope;
@@ -920,10 +920,13 @@ impl PartChecker<'_> {
             let loc = self.ctx.key_at(x, "unit");
             self.needs_new_format(loc, "`unit` in [[tests.expect]]");
         }
-        let text = read_text(std::path::Path::new(&full)).unwrap_or_default();
+        let bytes = std::fs::read(&full).unwrap_or_default();
+        let text = String::from_utf8_lossy(&bytes);
         if is_measurement(&text) {
-            self.check_expect_measurement(x, xw, (&text, &disp), unit, axis);
-            check_utf8(&full, &disp, self.ctx.diags);
+            // A wrong cell keeps its message and place, as for a drive (LoHuWiKa#315).
+            if self.check_expect_measurement(x, xw, (&text, &disp), unit, axis) {
+                report_not_utf8(&bytes, &disp, self.ctx.diags);
+            }
             return;
         }
         let ct = load_csv(&full, &disp, self.ctx.diags);
@@ -955,6 +958,7 @@ impl PartChecker<'_> {
     }
 
     /// A reference file in the format of SPEC section 19: `(text, path for messages)`.
+    /// Returns whether everything fits.
     fn check_expect_measurement(
         &mut self,
         x: &Table,
@@ -962,17 +966,20 @@ impl PartChecker<'_> {
         (text, shown): (&str, &str),
         unit: Option<String>,
         axis: Option<Axis<'_>>,
-    ) {
+    ) -> bool {
         let loc = self.ctx.key_at(x, "file");
         self.needs_new_format(loc, "a measurement file");
         let Some(column) = self.ctx.str(x, "column") else {
-            return;
+            return false;
         };
-        let Some(axis) = axis else { return };
+        let Some(axis) = axis else { return false };
         let found = measurement::parse_axis(text, shown, axis);
         let column = match found.and_then(|m| m.choose(Some(&column)).cloned()) {
             Ok(c) => c,
-            Err(p) => return self.measurement_problem(&p, shown),
+            Err(p) => {
+                self.measurement_problem(&p, shown);
+                return false;
+            }
         };
         let probe = self.ctx.str(x, "probe").unwrap_or_default();
         let Some(unit) = unit.or_else(|| probe_unit(&probe).map(str::to_owned)) else {
@@ -984,11 +991,13 @@ impl PartChecker<'_> {
                 "add `unit`, the unit of the probe",
                 1,
             );
-            return;
+            return false;
         };
         if column.in_unit(&unit).is_none() {
             self.unit_differs(x, &column.name, &column.unit, &unit);
+            return false;
         }
+        true
     }
 
     fn unit_differs(&mut self, x: &Table, column: &str, found: &str, wanted: &str) {

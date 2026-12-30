@@ -255,34 +255,23 @@ fn differential_output() {
 
 #[test]
 fn temperature_of_the_thermal_noise() {
+    // TC-218-1: `.temp` is the circuit temperature since LoHuWiKa#218, also without `.noise`.
     let text = format!("{RESISTOR}.temp 127\n");
     let (t, err) = table(&text, &[]);
     near(t.rows[0][1], (4.0 * BOLTZMANN * 400.15 * 1e3).sqrt(), 1e-9);
-    let notice =
-        "t.cir:5: notice: .temp: only the thermal noise depends on it, the operating point \
-                  does not\n";
-    assert!(err.starts_with(notice), "{err}");
+    // The operating point follows too: no notice about it.
+    assert!(!err.contains(".temp"), "{err}");
     let with = |more: &str| format!("{RESISTOR}{more}\n");
-    let error = |line: usize, text: &str| format!("t.cir:{line}: error: .temp: {text}");
-    let one = error(5, "expected one temperature in degC");
-    refused(&with(".temp"), &[], 1, &one);
-    refused(&with(".temp 25 50"), &[], 1, &one);
-    refused(
-        &with(".temp -273.15"),
-        &[],
-        1,
-        &error(5, "must be above -273.15"),
-    );
-    refused(
-        &with(".temp 25\n.temp 50"),
-        &[],
-        1,
-        &error(6, "only one line (first in line 5)"),
-    );
-    // Without .noise as before.
-    let text = "t\nV1 a 0 1\nR1 a 0 1k\n.temp 50\n.tran 1u 1m\n";
-    let message = error(4, "directive not supported by lohuwika run");
-    refused(text, &[], 1, &message);
+    let one = "t.cir:5: error: .temp: expected one temperature in degC";
+    refused(&with(".temp"), &[], 1, one);
+    refused(&with(".temp 25 50"), &[], 1, one);
+    let cold = "t.cir:5: error E0510: temperature below absolute zero: -273.15";
+    refused(&with(".temp -273.15"), &[], 1, cold);
+    let twice = "t.cir:6: error E0511: .temp given twice (line 5, line 6)";
+    refused(&with(".temp 25\n.temp 50"), &[], 1, twice);
+    // Without .noise too.
+    let r = run("t\nV1 a 0 1\nR1 a 0 1k\n.temp 50\n.tran 1u 1m\n", &[]);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
 }
 
 /// Amplifier with gain 11 around the op-amp of the library, which has no noise itself.
@@ -438,4 +427,45 @@ fn links_of_the_page() {
     assert_eq!(broken_links(&doc, &base), Vec::<String>::new());
     let bad = doc.replacen("](ac-analysis.md", "](no-such-page.md", 1);
     assert_eq!(broken_links(&bad, &base), ["no-such-page.md"]);
+}
+
+/// LoHuWiKa#327 C3: the output of the op-amp stands at its supply, so nothing comes through.
+#[test]
+fn t327_c3_a_gain_of_rounding_is_none() {
+    let text = "t\nV1 in 0 0\nVp vp 0 5\nVm vm 0 -5\nX1 in m vp vm out generic_opamp\n\
+                R1 out m 10k\nR2 m 0 1k\nRl out 0 10k\n.noise v(out) V1 dec 1 10 100k\n";
+    let r = run(text, &[]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let rows: Vec<&str> = r.out.lines().skip(1).collect();
+    assert_eq!(rows.len(), 5);
+    assert!(rows.iter().all(|l| l.ends_with(",inf")), "{rows:?}");
+    let notice = "notice: .noise: no gain from v1 to the output at 5 of 5 frequencies, first at \
+                  10 Hz: inoise is inf there\n";
+    assert!(r.err.contains(notice), "{}", r.err);
+}
+
+/// LoHuWiKa#327 C4: real gains of -200 dB and less, also next to large currents and as the
+/// difference of two voltages.
+#[test]
+fn t327_c4_a_gain_of_minus_200_db_stays() {
+    for (circuit, output, gain) in [
+        ("R1 in out 1G\nR2 out 0 0.1\nR3 in 0 1m", "out", 1e-10),
+        (
+            "E1 a 0 in 0 1e-5\nR1 a 0 1m\nE2 b 0 a 0 1e-7\nR2 b out 1k",
+            "out",
+            1e-12,
+        ),
+        // 1 / (2 pi f R C)
+        ("R1 in out 1k\nC1 out 0 159.154943m\nR3 in 0 1", "out", 1e-9),
+        (
+            "E1 a 0 in 0 1\nE2 b 0 in 0 1.0000000001\nR1 b out 1k",
+            "out,a",
+            1e-10,
+        ),
+    ] {
+        let text = format!("t\nV1 in 0 0\n{circuit}\n.noise v({output}) V1 lin 1 1Meg 1Meg\n");
+        let (t, err) = table(&text, &[]);
+        assert!(!err.contains("no gain"), "{circuit}: {err}");
+        near(t.rows[0][1] / t.rows[0][2], gain, 1e-4);
+    }
 }

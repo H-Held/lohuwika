@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 //! `lohuwika run --live <target>` (LoHuWiKa#112, `docs/api/live.md`): one JSON line per finished
-//! run of `--mc` or `.step` and running statistics, while the other runs go on.
+//! run of `--mc` or `.step` and running statistics, while the other runs go on. `lohuwika live`
+//! (LoHuWiKa#113) sends its lines the same way.
 
 use std::collections::VecDeque;
 use std::fs::File;
@@ -228,6 +229,8 @@ enum Sink<'a> {
     Out(&'a mut dyn Write),
     File(File, String),
     Port(Port),
+    /// Somebody who sends the lines on.
+    To(&'a mut dyn FnMut(Value)),
 }
 
 /// Running mean and sum of squared distances of a measurement (Welford 1962).
@@ -288,6 +291,8 @@ pub(crate) struct Live<'a> {
     sink: Sink<'a>,
     /// Lines a file or the standard output did not take.
     lost: usize,
+    /// Nobody reads the standard output any more.
+    closed: bool,
     seed: Option<u64>,
     /// Names of the values, of the measurements and of those with a check.
     elements: Vec<String>,
@@ -310,6 +315,29 @@ impl<'a> Live<'a> {
         out: &'a mut dyn Write,
         err: &mut dyn Write,
     ) -> Result<Self, i32> {
+        let mut live = Self::silent(target, out, err)?;
+        live.line(&json!({"kind": "hello", "live_version": VERSION}));
+        Ok(live)
+    }
+
+    /// As [`Live::open`], the first line names the state `board_rev` too.
+    pub(crate) fn open_board(
+        target: &Target,
+        board_rev: u64,
+        out: &'a mut dyn Write,
+        err: &mut dyn Write,
+    ) -> Result<Self, i32> {
+        let mut live = Self::silent(target, out, err)?;
+        live.line(&json!({"kind": "hello", "live_version": VERSION, "board_rev": board_rev}));
+        Ok(live)
+    }
+
+    /// Gives every line to `to`; without a first line.
+    pub(crate) fn relay(to: &'a mut dyn FnMut(Value)) -> Self {
+        Self::new(Sink::To(to))
+    }
+
+    fn silent(target: &Target, out: &'a mut dyn Write, err: &mut dyn Write) -> Result<Self, i32> {
         let sink = match target {
             Target::Stdout => Sink::Out(out),
             Target::File(path) => {
@@ -319,9 +347,14 @@ impl<'a> Live<'a> {
             }
             Target::Tcp(address) => Sink::Port(Port::open(*address, err)?),
         };
-        let mut live = Self {
+        Ok(Self::new(sink))
+    }
+
+    fn new(sink: Sink<'a>) -> Self {
+        Self {
             sink,
             lost: 0,
+            closed: false,
             seed: None,
             elements: Vec::new(),
             measures: Vec::new(),
@@ -332,9 +365,7 @@ impl<'a> Live<'a> {
             running: Vec::new(),
             worst: Vec::new(),
             last: None,
-        };
-        live.line(&json!({"kind": "hello", "live_version": VERSION}));
-        Ok(live)
+        }
     }
 
     /// Before the first of `total` runs. `measures`: names of the measurements and whether they
@@ -355,7 +386,26 @@ impl<'a> Live<'a> {
         self.ran.resize_with(total, || None);
     }
 
-    fn line(&mut self, v: &Value) {
+    /// Whether nobody reads the standard output any more.
+    pub(crate) fn closed(&self) -> bool {
+        self.closed
+    }
+
+    /// Whether a line was lost.
+    pub(crate) fn failed(&self) -> bool {
+        self.lost > 0
+    }
+
+    /// Whether a run has ended.
+    pub(crate) fn ran(&self) -> bool {
+        self.done > 0
+    }
+
+    pub(crate) fn line(&mut self, v: &Value) {
+        if let Sink::To(to) = &mut self.sink {
+            to(v.clone());
+            return;
+        }
         let text = format!("{v}\n");
         let ok = match &mut self.sink {
             Sink::Out(out) => out.write_all(text.as_bytes()).and_then(|()| out.flush()),
@@ -364,7 +414,11 @@ impl<'a> Live<'a> {
                 port.line(text);
                 Ok(())
             }
+            Sink::To(_) => Ok(()),
         };
+        if let (Err(e), Sink::Out(_)) = (&ok, &self.sink) {
+            self.closed |= e.kind() == ErrorKind::BrokenPipe;
+        }
         self.lost += usize::from(ok.is_err());
     }
 
@@ -379,11 +433,16 @@ impl<'a> Live<'a> {
         }
     }
 
-    /// Looks for new readers and writes the statistics when it is time.
-    pub(crate) fn tick(&mut self) {
+    /// Looks for new readers.
+    pub(crate) fn look(&mut self) {
         if let Sink::Port(port) = &mut self.sink {
             port.look();
         }
+    }
+
+    /// Looks for new readers and writes the statistics when it is time.
+    pub(crate) fn tick(&mut self) {
+        self.look();
         if self.last.is_some_and(|t| t.elapsed() >= EVERY) {
             self.last = Some(Instant::now());
             let stats = self.stats(false);
@@ -461,10 +520,15 @@ impl<'a> Live<'a> {
         self.tick();
     }
 
-    /// The last statistics, and what a reader missed. Returns whether a file is incomplete.
+    /// The last statistics, then [`Live::close`].
     pub(crate) fn finish(mut self, err: &mut dyn Write) -> bool {
         let stats = self.stats(true);
         self.line(&stats);
+        self.close(err)
+    }
+
+    /// Tells what a reader missed. Returns whether a file is incomplete.
+    pub(crate) fn close(self, err: &mut dyn Write) -> bool {
         let lost = self.lost > 0;
         match self.sink {
             Sink::Out(_) if lost => {

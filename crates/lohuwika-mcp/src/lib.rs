@@ -20,6 +20,7 @@ pub mod lohuwika;
 pub mod msg;
 pub mod nng;
 pub mod pcb_edit;
+mod peer;
 pub mod proto;
 pub mod server;
 pub mod token;

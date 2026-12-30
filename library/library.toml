@@ -15,4 +15,5 @@ parts = [
   "parts/controls/*.toml",
   "parts/sources/*.toml",
   "parts/actuators/*.toml",
+  "parts/protection/*.toml",
 ]

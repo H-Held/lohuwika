@@ -895,3 +895,29 @@ fn the_page_explains_the_codes() {
         assert!(help.contains(option) && doc.contains(option), "{option}");
     }
 }
+
+/// LoHuWiKa#345: the option shows in every `progress` line, also when the general solver runs
+/// the circuit and nothing is replayed.
+#[test]
+fn progress_lines_of_the_general_solver_know_the_option() {
+    let body = "V1 a 0 PULSE(0 1 0 1u 1u 49u 100u)\nR1 a out 1k\nC1 out 0 100n\n\
+                .options method=gear\n.tran 1u 50m 0 1u UIC";
+    let lines = |more: &[&str]| {
+        let every = ["--progress=json", "--progress-interval", "1u"];
+        let r = run_text(body, &[&["--steady", "v(a)"], &every[..], more].concat());
+        assert_eq!(r.code, 0, "{}", r.err);
+        let all = r.err.lines().filter(|l| l.starts_with('{'));
+        let all = all.map(|l| serde_json::from_str(l).expect("JSON"));
+        let lines: Vec<Value> = all.filter(|v: &Value| v["event"] != "start").collect();
+        assert!(lines.len() > 2, "{}", r.err);
+        lines
+    };
+    let zero = json!({"enabled": true, "hits": 0, "misses": 0, "recomputed": 0, "dropped": 0,
+                      "skipped_periods": 0});
+    for line in lines(&["--period-cache"]) {
+        assert_eq!(line["patterns"]["cache"], zero, "{line}");
+    }
+    for line in lines(&[]) {
+        assert_eq!(line["patterns"]["cache"]["enabled"], false, "{line}");
+    }
+}

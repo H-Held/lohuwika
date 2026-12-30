@@ -237,14 +237,7 @@ fn plan_place(pcb: &Pcb<'_>, b: &Board, args: &Map<String, Value>) -> R<Plan> {
             "argument 'layer' must be F.Cu or B.Cu",
         ));
     }
-    let Some((lib, name)) = lib_id
-        .split_once(':')
-        .filter(|(l, n)| !l.is_empty() && !n.is_empty())
-    else {
-        return Err(McpError::invalid_params(
-            "argument 'lib_id' must be <library>:<footprint>",
-        ));
-    };
+    let (lib, name) = footprint::split_lib_id(lib_id).map_err(McpError::invalid_params)?;
     if reference.trim().is_empty() {
         return Err(McpError::invalid_params("argument 'ref' must not be empty"));
     }

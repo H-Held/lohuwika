@@ -651,6 +651,31 @@ fn read_table(path: &Path) -> Result<Option<Vec<LibRow>>, String> {
     ))
 }
 
+/// Library and footprint of a `lib_id` (`<library>:<footprint>`). Both become parts of a path, so
+/// nothing that leaves the library folder is taken (LoHuWiKa#351).
+///
+/// # Errors
+/// A fixed text without the value.
+///
+/// ```
+/// use lohuwika_mcp::footprint::split_lib_id;
+/// assert_eq!(split_lib_id("Resistor_SMD:R_0603"), Ok(("Resistor_SMD", "R_0603")));
+/// assert!(split_lib_id("Resistor_SMD:../../x").is_err());
+/// ```
+pub fn split_lib_id(lib_id: &str) -> Result<(&str, &str), &'static str> {
+    let Some((lib, name)) = lib_id
+        .split_once(':')
+        .filter(|(l, n)| !l.is_empty() && !n.is_empty())
+    else {
+        return Err("argument 'lib_id' must be <library>:<footprint>");
+    };
+    let leaves = |part: &str| part.contains(['/', '\\', ':']) || part.contains("..");
+    if leaves(lib) || leaves(name) {
+        return Err("library and footprint in 'lib_id' must not contain '/', '\\', '..' or ':'");
+    }
+    Ok((lib, name))
+}
+
 /// Path of the `.kicad_mod` file of `lib:name`. Project table first, then the global
 /// table; without a global table KiCad's own library folder is used.
 ///

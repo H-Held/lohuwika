@@ -151,7 +151,12 @@ impl Importer<'_> {
         w.on = a.get(5).copied().unwrap_or(stop);
         w.period = match a.get(6) {
             Some(&v) if v > 0.0 => v,
-            _ => cpp_max(stop, w.rise + w.on + w.fall),
+            _ => {
+                if w.low != w.high {
+                    self.no_period.push((e.loc.clone(), e.name.clone()));
+                }
+                cpp_max(stop, w.rise + w.on + w.fall)
+            }
         };
         if let Some(&n) = a.get(7) {
             if n < 0.0 || n != n.floor() {

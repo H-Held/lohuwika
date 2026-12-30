@@ -22,7 +22,8 @@ pub fn file_name() -> String {
 }
 
 /// Pick `kicad-cli`: `KICAD_CLI` if set (`kicad_cli`), else the path KiCad names
-/// (`from_kicad`, absolute and existing), else `kicad-cli` in `path`.
+/// (`from_kicad`, absolute and existing), else `kicad-cli` in `path`. The result is absolute: a
+/// relative value counts from the current folder, and the run has another one.
 ///
 /// # Errors
 /// [`NOT_FOUND`], or `kicad-cli not found at <path> (KICAD_CLI)` for a wrong `KICAD_CLI`.
@@ -44,7 +45,7 @@ pub fn find(
     if let Some(bin) = kicad_cli.filter(|b| !b.is_empty()) {
         let p = PathBuf::from(bin);
         if p.is_file() {
-            return Ok(p);
+            return absolute(&p);
         }
         return Err(format!(
             "kicad-cli not found at {} (KICAD_CLI)",
@@ -60,6 +61,11 @@ pub fn find(
         .map(|d| d.join(&name))
         .find(|p| p.is_file())
         .ok_or_else(|| NOT_FOUND.to_owned())
+        .and_then(|p| absolute(&p))
+}
+
+fn absolute(p: &Path) -> Result<PathBuf, String> {
+    std::path::absolute(p).map_err(|e| format!("cannot find the folder of {}: {e}", p.display()))
 }
 
 /// Result of a finished run.
@@ -80,6 +86,8 @@ pub enum RunError {
     Start(String),
     /// Not finished within the time limit; the process (group) was killed.
     Timeout,
+    /// The system cannot tell whether the program ended; the process (group) was killed.
+    Wait(String),
 }
 
 fn reader<R: Read + Send + 'static>(r: Option<R>) -> mpsc::Receiver<Vec<u8>> {
@@ -116,15 +124,12 @@ pub fn run(bin: &Path, args: &[&OsStr], cwd: &Path, limit: Duration) -> Result<O
     let end = Instant::now() + limit;
     let out = reader(child.stdout.take());
     let err = reader(child.stderr.take());
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(s)) => break s,
-            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),
-            Ok(None) | Err(_) => {
-                kill_all(&mut child);
-                let _ = child.wait();
-                return Err(RunError::Timeout);
-            }
+    let status = match wait(|| child.try_wait(), end) {
+        Ok(s) => s,
+        Err(e) => {
+            kill_all(&mut child);
+            let _ = child.wait();
+            return Err(e);
         }
     };
     // Children left behind by kicad-cli must not keep the pipes (and us) waiting.
@@ -140,6 +145,21 @@ pub fn run(bin: &Path, args: &[&OsStr], cwd: &Path, limit: Duration) -> Result<O
         stdout: text(&out),
         stderr: text(&err),
     })
+}
+
+/// Ask `poll` until it has the result or `end` is reached.
+fn wait<T>(
+    mut poll: impl FnMut() -> std::io::Result<Option<T>>,
+    end: Instant,
+) -> Result<T, RunError> {
+    loop {
+        match poll() {
+            Ok(Some(s)) => return Ok(s),
+            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),
+            Ok(None) => return Err(RunError::Timeout),
+            Err(e) => return Err(RunError::Wait(format!("cannot wait for kicad-cli: {e}"))),
+        }
+    }
 }
 
 fn kill_all(child: &mut std::process::Child) {
@@ -242,6 +262,31 @@ mod tests {
             t.join().unwrap();
         }
         assert!(failures.is_empty(), "{failures:#?}");
+    }
+
+    /// LoHuWiKa#352: an error of the system is no timeout.
+    #[test]
+    fn a_failing_wait_is_no_timeout() {
+        let later = Instant::now() + Duration::from_secs(10);
+        let r = wait(
+            || Err::<Option<()>, _>(std::io::Error::other("no child")),
+            later,
+        );
+        match r {
+            Err(RunError::Wait(t)) => assert_eq!(t, "cannot wait for kicad-cli: no child"),
+            other => panic!("{other:?}"),
+        }
+        let r = wait(|| Ok(None::<()>), Instant::now());
+        assert!(matches!(r, Err(RunError::Timeout)), "{r:?}");
+        let mut asked = 0;
+        let r = wait(
+            || {
+                asked += 1;
+                Ok((asked == 3).then_some(7))
+            },
+            later,
+        );
+        assert!(matches!(r, Ok(7)), "{r:?}");
     }
 
     #[test]
