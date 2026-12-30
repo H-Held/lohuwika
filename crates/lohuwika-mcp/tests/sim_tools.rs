@@ -427,7 +427,7 @@ fn c8_c9_c10_long_run_running_percent_and_stop() {
 fn r5_run_longer_than_the_wait_is_polled() {
     let d = temp_dir("sim-r5");
     let pro = project(&d, &|s: String| {
-        // About 0.6 s.
+        // 0.3 to 0.6 s, far above the wait.
         s.replace(".tran 10u 5m", ".tran 1u 0.5 0 1u")
     });
     let s = Session::new(
@@ -435,7 +435,7 @@ fn r5_run_longer_than_the_wait_is_polled() {
         "simulate",
         &real_lohuwika(),
         Some(pro),
-        Duration::from_millis(300),
+        Duration::from_millis(20),
     );
     let r = s.ok("sim_run", json!({}));
     assert_eq!(r["status"], "running", "{r}");
