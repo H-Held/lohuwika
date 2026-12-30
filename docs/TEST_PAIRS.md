@@ -255,10 +255,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.ac` | `cli/ac_analysis::c1_low_pass` | `cli/ac_analysis::malformed_lines` |
 | `.ac`: nets that a part shorts to ground | `cli/ac_analysis::t311_c1_a_value_for_every_name` | `cli/ac_analysis::t311_c2_the_net_itself_and_signals_behind_it` |
 | `.loop` | `cli/loop_gain::c3_phase_margin_of_60_degrees` | `cli/loop_gain::malformed_lines` `cli/loop_gain::c9_unknown_probe` |
+| `.loop`: margins with few points | `cli/loop_gain::t327_c2_ten_points_per_decade` | `cli/loop_gain::t327_c1_few_points_give_the_right_margins` |
 | `.ac`: start values of parts, `time > 0` | `cli/ac_analysis::t301_c1_the_angle_of_the_motor_follows_the_speed` | `cli/ac_analysis::t301_a_law_without_a_solution_is_e1162` |
 | `.ac`: two `ac` values on a source line | `cli/ac_analysis::t302_c1_the_last_ac_value_counts` | `cli/ac_analysis::t302_c2_wrong_second_ac_value` |
 | `.meas ac` | `cli/ac_analysis::c6_c12_measurements` | `cli/ac_analysis::malformed_lines` |
 | `.noise` | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::malformed_lines` |
+| `.noise`: gain that is only rounding | `cli/noise_analysis::t327_c4_a_gain_of_minus_200_db_stays` | `cli/noise_analysis::t327_c3_a_gain_of_rounding_is_none` |
 | `.temp` | `cli/noise_analysis::temperature_of_the_thermal_noise` | `cli/noise_analysis::temperature_of_the_thermal_noise` |
 | `.pz` | `cli/pole_zero::c1_low_pass` | `cli/pole_zero::malformed_lines` |
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
