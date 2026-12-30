@@ -1,10 +1,10 @@
 # 355 - Tests: missing tests found by cleanup 329 (engine, CLI, library, route, KiCad import)
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (many small tests)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/355-missing-tests-cleanup-329
 - Merge into: dev

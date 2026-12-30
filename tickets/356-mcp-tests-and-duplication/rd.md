@@ -1,10 +1,10 @@
 # 356 - lohuwika-mcp: missing tests and duplicated code found by cleanup 329
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (refactor of a locked crate after 025 and 026)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/356-mcp-tests-and-duplication
 - Merge into: dev
