@@ -170,6 +170,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ctrlc",
  "getrandom",
+ "libc",
  "lohuwika-core",
  "lohuwika-layout",
  "lohuwika-libformat",
@@ -177,6 +178,7 @@ dependencies = [
  "lohuwika-trace",
  "nix",
  "serde_json",
+ "windows-sys",
 ]
 
 [[package]]

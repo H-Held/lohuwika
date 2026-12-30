@@ -566,6 +566,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika import asc`: `.noise V(...) <source> dec|oct|lin` and `.pz` stay lines; before, they became comments. `.loop`
   and `.stim` stay too. In a sheet with only `.noise` or `.pz`, `.meas` lines become comments, because `lohuwika run` has
   none for them ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#326). (Z)
+- `lohuwika-mcp` sends KiCad requests, with the token of KiCad, only to a program of the current user. The check runs on the
+  connected socket (Windows: pipe) before the first byte, also for `--kicad-socket` and `KICAD_API_SOCKET`. `lib_id` with
+  `/`, `\`, `..` or a second `:` is refused, so a footprint cannot come from outside of its library folder
+  ([docs/api/mcp.md](docs/api/mcp.md#kicad-ipc), LoHuWiKa#351). (Z)
 - `.loop`: right margins also with few `.ac` points or a sharp resonance between them; the phase is followed with at least
   10 points per decade. Before, a phase that turned by more than 180 degrees between two points gave a wrong margin.
   `.noise`: a gain that is only rounding counts as no gain (`inf` and the notice) instead of an `inoise` like 2e14

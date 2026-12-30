@@ -29,6 +29,9 @@ pub const NOT_RUNNING: &str = "KiCad is not running or its API is disabled";
 /// Text when KiCad closes the connection during a request.
 pub const CLOSED: &str = "KiCad closed during the request";
 
+/// Text when the given socket belongs to a program of another user (LoHuWiKa#351).
+pub const FOREIGN: &str = "the KiCad socket belongs to a program of another user; nothing was sent";
+
 /// `ApiStatusCode` of KiCad.
 #[must_use]
 pub fn status_name(code: u64) -> &'static str {
@@ -383,8 +386,8 @@ impl KicadClient {
             out.push(d.join("api.sock"));
             out.extend(pid_sockets(&d));
         }
-        // The shared temporary folder is writable for everyone: only sockets of the
-        // current user are trusted there. An explicit socket is not checked.
+        // The shared temporary folder is writable for everyone: sockets of other users are
+        // left out here. What counts is the check of [`nng::call`] on the connected socket.
         out.retain(|p| own_socket(p));
         out
     }
@@ -398,6 +401,9 @@ impl KicadClient {
         for path in self.candidates() {
             match nng::call(&path, &body, self.timeout) {
                 Err(IpcError::NotListening) => {}
+                // In the search another candidate can be KiCad.
+                Err(IpcError::Foreign) if self.socket.is_none() => {}
+                Err(IpcError::Foreign) => return Err(KicadError::Protocol(FOREIGN.to_owned())),
                 Err(IpcError::Closed) => return Err(KicadError::Closed),
                 Err(IpcError::Timeout) => {
                     return Err(KicadError::Timeout(self.timeout.as_secs()));
