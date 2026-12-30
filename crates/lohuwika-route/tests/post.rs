@@ -435,3 +435,60 @@ fn zone_vias_without_room_exit_3_and_name_the_pads() {
     );
     assert!(vias(&r.out).is_empty());
 }
+
+/// Number of vias that `--zone-vias` adds to `board`, and the board after it.
+fn zone_vias_added(board: &Path) -> (usize, std::path::PathBuf) {
+    let post = PostSteps {
+        zone_vias: true,
+        ..PostSteps::default()
+    };
+    let before = vias(board).len();
+    let (r, text) = route_text(&opts(board, post));
+    let r = r.expect("zone vias");
+    assert_eq!(r.exit, 0, "{text}");
+    (vias(&r.out).len() - before, r.out)
+}
+
+/// LoHuWiKa#349: a frame of another net on the back pushes the via of C3.2 to the outer places.
+/// The second run on the output knows it.
+#[test]
+fn zone_vias_second_run_adds_nothing() {
+    let d = Dir::new("post-349");
+    let plain = std::fs::read_to_string(d.copy("post.kicad_pcb")).expect("board");
+    let end = plain.rfind(')').expect("end");
+    let with = |more: &str| {
+        let file = d.write("frame.kicad_pcb", &format!("{}{more})\n", &plain[..end]));
+        assert!(own_clearance(&file).is_ok());
+        file
+    };
+    // Pad C3.2: centre (33.95, 6), 1 mm x 1.2 mm.
+    let (x, y) = ([32.55, 35.35], [4.5, 7.5]);
+    let corners = [(x[0], y[0]), (x[1], y[0]), (x[1], y[1]), (x[0], y[1])];
+    let frame: String = (0..4)
+        .map(|k| {
+            let (a, b) = (corners[k], corners[(k + 1) % 4]);
+            format!(
+                "(segment (start {} {}) (end {} {}) (width 0.3) (layer \"B.Cu\") (net \"SIG1\") \
+                 (uuid \"00000000-0000-4000-8000-00000000000{k}\"))\n",
+                a.0, a.1, b.0, b.1
+            )
+        })
+        .collect();
+    let (added, once) = zone_vias_added(&with(&frame));
+    assert_eq!(added, 5);
+    let p = problem(&once);
+    let pad = pads(&p).into_iter().find(|p| p.0 == "C3.2").expect("pad");
+    let gaps = vias(&once)
+        .into_iter()
+        .map(|v| pad.2.dist_to(&circle(v.0, v.1, v.2)));
+    let gap = gaps.fold(f64::INFINITY, f64::min);
+    assert!((1.2..=1.6 + 1e-3).contains(&gap), "outer place: {gap} mm");
+    let again = d.path().join("again.kicad_pcb");
+    std::fs::copy(&once, &again).expect("copy");
+    assert_eq!(zone_vias_added(&again).0, 0);
+
+    // A via of the net at the same distance that no track joins to the pad is not its via.
+    let near = "(via (at 36.15 6) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net \"GND\") \
+                (uuid \"00000000-0000-4000-8000-000000000009\"))\n";
+    assert_eq!(zone_vias_added(&with(near)).0, 5);
+}
