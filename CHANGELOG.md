@@ -514,6 +514,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika-mcp serve` on Windows: a state folder with explicit access entries of other accounts (also a new folder, below
+  some folders) stopped the start with `unsafe state folder <dir>: 3 access entries instead of 1`. These entries are
+  removed now; the check stays: exactly one entry, the current user (LoHuWiKa#342). (Z)
 - `lohuwika-mcp` footprint lookup: the path in `footprint '<lib_id>' not found: no file <path>` has the separators of
   the system; on Windows it mixed `\` and the `/` of the `fp-lib-table` URI (LoHuWiKa#343, TC-343-1). (Z)
 - Test `lohuwika-cli` `examples::examples_run` could fail at random for `examples/esp32-demo`: the port for "no
