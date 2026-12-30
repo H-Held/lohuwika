@@ -396,6 +396,15 @@ impl Net {
             terms,
             hidden_ground: !parts.is_empty(),
             parts,
+            linear: self
+                .elems
+                .iter()
+                .filter_map(|e| match e {
+                    Elem::R(id, _, v) => Some((id.clone(), Linear::R(*v))),
+                    Elem::C(id, _, v) => Some((id.clone(), Linear::C(*v))),
+                    _ => None,
+                })
+                .collect(),
         }
     }
 
@@ -599,6 +608,15 @@ pub struct Terminal {
     pub sign: f64,
 }
 
+/// Element whose conductance in the matrix is known from the netlist.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Linear {
+    /// Ohms: conductance `1 / R`.
+    R(f64),
+    /// Farads: conductance `2 C / h` (trapezoid) or `C / h` (backward Euler).
+    C(f64),
+}
+
 /// Built circuit with its terminal map.
 pub struct Probed {
     /// Circuit name.
@@ -614,6 +632,8 @@ pub struct Probed {
     pub hidden_ground: bool,
     /// Library parts (`X` lines).
     pub parts: Vec<String>,
+    /// R and C elements by device name.
+    pub linear: Vec<(String, Linear)>,
 }
 
 impl Probed {
@@ -639,6 +659,10 @@ pub struct Trace {
     pub hidden_ground: bool,
     /// See [`Probed::parts`].
     pub parts: Vec<String>,
+    /// See [`Probed::linear`].
+    pub linear: Vec<(String, Linear)>,
+    /// Integration method of the run.
+    pub method: Method,
     /// Engine result.
     pub result: SimResult,
 }
@@ -650,6 +674,8 @@ impl Trace {
             terms: p.terms.clone(),
             hidden_ground: p.hidden_ground,
             parts: p.parts.clone(),
+            linear: p.linear.clone(),
+            method: p.settings.method,
             result,
         }
     }
@@ -707,6 +733,42 @@ impl Trace {
             })
             .collect()
     }
+}
+
+/// Largest `G * |v|` of the whole circuit at every sample (LoHuWiKa#245): G = conductance of an
+/// R or C element, v = potential of its pins against ground. h is the step that ends at the
+/// sample. Diodes, transistors and switches are left out: that only makes the limit tighter.
+#[must_use]
+pub fn largest_gv(tr: &Trace) -> Vec<f64> {
+    let per_h = match tr.method {
+        Method::Trapezoid => 2.0,
+        _ => 1.0,
+    };
+    let elems: Vec<(Linear, Vec<usize>)> = tr
+        .linear
+        .iter()
+        .map(|(id, e)| {
+            let pins = tr.terms.iter().filter(|t| t.device == *id && t.at != "0");
+            (*e, pins.map(|t| tr.node(&t.at)).collect())
+        })
+        .collect();
+    let s = &tr.result.samples;
+    (0..s.len())
+        .map(|k| {
+            let h = if k > 0 {
+                s[k].time - s[k - 1].time
+            } else {
+                f64::INFINITY
+            };
+            elems.iter().fold(0.0_f64, |m, (e, pins)| {
+                let g = match *e {
+                    Linear::R(ohms) => 1.0 / ohms,
+                    Linear::C(farads) => per_h * farads / h,
+                };
+                pins.iter().fold(m, |m, &n| m.max(g * s[k].volts[n].abs()))
+            })
+        })
+        .collect()
 }
 
 /// R9 line.
@@ -805,11 +867,11 @@ pub fn tellegen(tr: &Trace, rel: f64, abs: f64) -> Result<(), String> {
     tellegen_worst(tr, rel, abs).check()
 }
 
-/// R2 worst point: `|sum i|` against `rel * sum |i| + abs` at every circuit net (ground only
-/// without a hidden ground) and over the terminals of every device (the device as a cut
-/// set; not for library parts with a hidden ground).
+/// R2 worst point: `|sum i|` against `rel * sum |i| + abs + rounding * eps * Gv` at every circuit
+/// net (ground only without a hidden ground) and over the terminals of every device (the
+/// device as a cut set; not for library parts with a hidden ground). `Gv`: [`largest_gv`].
 #[must_use]
-pub fn kcl_worst(tr: &Trace, rel: f64, abs: f64) -> Worst {
+pub fn kcl_worst(tr: &Trace, rel: f64, abs: f64, rounding: f64) -> Worst {
     let cols = tr.columns();
     let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
     let mut add = |key: String, k: usize| match groups.iter_mut().find(|(n, _)| *n == key) {
@@ -825,7 +887,7 @@ pub fn kcl_worst(tr: &Trace, rel: f64, abs: f64) -> Worst {
         }
     }
     let mut w = Worst::none();
-    for s in &tr.result.samples {
+    for (s, gv) in tr.result.samples.iter().zip(largest_gv(tr)) {
         for (name, ks) in &groups {
             let (mut sum, mut mag) = (0.0_f64, 0.0_f64);
             for &k in ks {
@@ -833,7 +895,7 @@ pub fn kcl_worst(tr: &Trace, rel: f64, abs: f64) -> Worst {
                 sum += sign * s.amps[i];
                 mag += s.amps[i].abs();
             }
-            let limit = rel * mag + abs;
+            let limit = rel * mag + abs + rounding * f64::EPSILON * gv;
             w.see(sum, limit, || {
                 line("KCL", &tr.name, s.time, name, sum, &format!("{limit:e}"))
             });
@@ -846,8 +908,8 @@ pub fn kcl_worst(tr: &Trace, rel: f64, abs: f64) -> Worst {
 ///
 /// # Errors
 /// Worst violation as R9 line `KCL: ...`.
-pub fn kcl(tr: &Trace, rel: f64, abs: f64) -> Result<(), String> {
-    kcl_worst(tr, rel, abs).check()
+pub fn kcl(tr: &Trace, rel: f64, abs: f64, rounding: f64) -> Result<(), String> {
+    kcl_worst(tr, rel, abs, rounding).check()
 }
 
 /// R3 trapezoid: `|E_n - e_ref| <= rel * e_ref` for every sample from `from` on.

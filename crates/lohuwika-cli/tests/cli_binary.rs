@@ -104,8 +104,11 @@ fn golden_dir(name: &str) -> &'static str {
 /// Test-Change TC-001-1: the golden files were written on Windows. `engine-golden/README.md`
 /// ("Known issues") states that the include message contains the platform separator. Only this
 /// one message in `basic` is adapted; every other byte must match.
+/// Test-Change TC-331-7: `K` lines run since LoHuWiKa#331, the C++ program of the golden file did not
+/// know them. Exactly its line about `k1` is left out.
 fn golden_stderr(name: &str, golden: &str, separator: char) -> String {
     const WINDOWS: &str = r"file not found: @INC@\part.inc";
+    const NO_K: &str = "basic.cir:25: error: k1: coupled inductors are not supported\n";
     if name != "basic" {
         return golden.to_owned();
     }
@@ -114,7 +117,8 @@ fn golden_stderr(name: &str, golden: &str, separator: char) -> String {
         1,
         "include message in basic.stderr"
     );
-    golden.replace(
+    assert_eq!(golden.matches(NO_K).count(), 1, "k1 line in basic.stderr");
+    golden.replace(NO_K, "").replace(
         WINDOWS,
         &format!("file not found: @INC@{separator}part.inc"),
     )
@@ -122,10 +126,12 @@ fn golden_stderr(name: &str, golden: &str, separator: char) -> String {
 
 #[test]
 fn golden_stderr_adapts_the_include_separator() {
-    let golden = concat!(r"a\b", "\n", r"x: file not found: @INC@\part.inc", "\n");
+    let k = "basic.cir:25: error: k1: coupled inductors are not supported\n";
+    let windows = concat!(r"a\b", "\n", r"x: file not found: @INC@\part.inc", "\n");
     let unix = concat!(r"a\b", "\n", "x: file not found: @INC@/part.inc", "\n");
-    assert_eq!(golden_stderr("basic", golden, '/'), unix);
-    assert_eq!(golden_stderr("basic", golden, '\x5c'), golden);
+    let golden = format!("{k}{windows}");
+    assert_eq!(golden_stderr("basic", &golden, '/'), unix);
+    assert_eq!(golden_stderr("basic", &golden, '\x5c'), windows);
 }
 
 #[test]
@@ -138,6 +144,12 @@ fn golden_stderr_keeps_other_cases_unchanged() {
 #[should_panic(expected = "include message in basic.stderr")]
 fn golden_stderr_rejects_a_missing_include_message() {
     golden_stderr("basic", "x: file not found: @INC@-part.inc", '/');
+}
+
+#[test]
+#[should_panic(expected = "k1 line in basic.stderr")]
+fn golden_stderr_rejects_a_missing_k_line() {
+    golden_stderr("basic", r"x: file not found: @INC@\part.inc", '/');
 }
 
 #[test]

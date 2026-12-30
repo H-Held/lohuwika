@@ -325,6 +325,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | V and I sources, waveforms | `core/coverage::waveform_positive_paths` | `core/coverage::waveform_validation_negative_paths` |
 | E and G sources | `spice/spice_import::controlled_gain_source_runs_with_the_expected_output` | `spice/spice_netlist_errors::controlled_elements_not_supported_are_reported` |
 | B sources | `core/coverage::behavioural_expression_positive_paths` | `core/coverage::behavioural_negative_paths` |
+| `K` lines (coupled inductors in a netlist) | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` `spice/netlist_k_f::c5_k_transient_matches_ngspice` `spice/netlist_k_f::k_and_f_in_subcircuits_with_params` `cli/netlist_k_f::k_couples_a_coil_of_a_board` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` `spice/netlist_k_f::c6_other_k_leaves_the_band` `cli/netlist_k_f::c1_without_k_the_secondary_stays_at_zero` |
+| `F` lines (current-controlled current source) | `cli/netlist_k_f::c3_f_mirrors_twice_the_sensed_current` `cli/netlist_k_f::c3_f_in_op_and_ac` `spice/netlist_k_f::f_transient_matches_ngspice` | `cli/netlist_k_f::c4_bad_f_lines_are_rejected` `spice/netlist_k_f::f_ac_matches_ngspice` |
 | B sources from a tape (`behavioural_current_tape`, `behavioural_voltage_tape`) | `core/formula_tape::tape_and_closure_give_the_same_bits` `core/formula_tape::tape_formulas_are_within_the_limit_of_the_general_solver` | `core/formula_tape::a_wrong_tape_is_refused_and_adds_nothing` |
 | formulas in the loops of the compiled solver | `cli/formula_loops::suite_circuits_give_the_csv_of_the_interpreter` `cli/formula_loops::a_formula_outside_the_loops_is_named_in_timing` | `cli/formula_loops::edge_values_give_what_the_interpreter_gives` `core/formula_tape::a_curve_stays_in_the_interpreter_with_its_reason` |
 | `params` of a nested part | `cli/nested_part_values::right_values_reach_the_nested_part` | `cli/nested_part_values::wrong_values_stop_the_run` |
@@ -807,6 +809,16 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1372 | `core/inductor_types::c9_spiral_inductance_from_geometry` | `library/invalid/E1372_spiral_diameters` |
 | E1471 | `library/valid/limits` | `library/invalid/E1471_limit_without_bound` |
 | E1472 | `library/valid/limits` | `library/invalid/E1472_limit_min_above_max` |
+| E1450 | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` |
+| E1451 | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` |
+| E1452 | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` |
+| E1453 | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` |
+| E1454 | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` |
+| E1455 | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` |
+| E1456 | `cli/netlist_k_f::c1_secondary_takes_k_times_the_primary_voltage` | `cli/netlist_k_f::c2_bad_k_lines_are_rejected` |
+| E1457 | `cli/netlist_k_f::c3_f_mirrors_twice_the_sensed_current` | `cli/netlist_k_f::c4_bad_f_lines_are_rejected` |
+| E1458 | `cli/netlist_k_f::c3_f_mirrors_twice_the_sensed_current` | `cli/netlist_k_f::c4_bad_f_lines_are_rejected` |
+| E1459 | `cli/netlist_k_f::c3_f_mirrors_twice_the_sensed_current` | `cli/netlist_k_f::c4_bad_f_lines_are_rejected` |
 | E1380 | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::c8_unknown_victim_net` |
 | E1381 | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::part_file_that_cannot_be_used_is_e1381` |
 | E1390 | `cli/calc_sizing::wire_material_temperature_and_default_drop` | `cli/calc_sizing::c2_c3_drop_that_cannot_be_met` |

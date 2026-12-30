@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Netlists take `K<name> <L1> <L2> <k>` (coupled inductors, `M = k sqrt(L1 L2)`) and
+  `F<name> <n+> <n-> <vsense> <gain>` (current-controlled current source) in `.tran`, `.ac`, `.op`, `.dc` and `.noise`,
+  also in subcircuits and with `.param` and `.step`; results agree with ngspice within 1 %. New errors E1450 to E1459
+  ([docs/api/coupled-and-current-controlled.md](docs/api/coupled-and-current-controlled.md), LoHuWiKa#331). (Y)
 - Formulas of B sources and library parts run in the loops of the compiled solver, no longer one by one in the
   interpreter: the same CSV bits, `filt_l3` of suite50 1.40 times faster `solve_s`. A formula with a curve of a part
   file or more than 8 controls stays in the interpreter; `lohuwika run --timing` names it in the new key
@@ -574,6 +578,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Example `examples/esp32-demo`: the button step comes at 58 ms and the run ends at 80 ms, 10 ms later than before. The firmware
+  starts at 53 ms in the current lohuwika-emu (emu#052, emu#053). Measured values and limits are unchanged (LoHuWiKa#332). (Z)
 - `lohuwika import kicad`: a `<project>.lohuwika.toml` that is there but cannot be read is an error (E1498); before, its
   `[kicad.parts]` were left out without a message. W1490 names each pin and pad once, in natural order
   (LoHuWiKa#348). (Z)

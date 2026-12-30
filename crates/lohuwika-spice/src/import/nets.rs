@@ -74,7 +74,8 @@ impl NetGraph {
         }
         let nodes = &e.nodes;
         match e.kind {
-            'i' => {}
+            // Current sources are no DC path.
+            'i' | 'f' => {}
             // drain-source; gate and bulk carry no DC current
             'm' if nodes.len() >= 3 => self.join(&nodes[0], &nodes[2]),
             'q' if nodes.len() >= 3 => {
