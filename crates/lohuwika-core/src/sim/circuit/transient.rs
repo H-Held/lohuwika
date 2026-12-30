@@ -3611,10 +3611,8 @@ mod tests {
             .collect()
     }
 
-    /// LoHuWiKa#281: a mains rectifier with an inductor and 10 mOhm in series with each diode. The
-    /// unknowns that changed and the adaptive steps past a failed fixed step are part of a snapshot.
-    #[test]
-    fn a_snapshot_keeps_the_changed_unknowns() {
+    /// A mains rectifier with an inductor and 10 mOhm in series with each diode.
+    fn rectifier() -> Circuit {
         let mut c = Circuit::new();
         let mains = Waveform {
             high: 325.0,
@@ -3637,19 +3635,34 @@ mod tests {
             ..Waveform::default()
         };
         c.voltage("p", "0", load, "").expect("load");
+        c
+    }
+
+    fn rectifier_settings(adaptive: bool) -> Settings {
+        Settings {
+            stop: 8e-3,
+            max_step: 30e-6,
+            adaptive,
+            lte_method: LteMethod::Predictor,
+            newton_max: if adaptive { 10 } else { 200 },
+            newton_cut: 8.0,
+            predict_guess: adaptive,
+            operating_point: true,
+            ..Settings::default()
+        }
+    }
+
+    /// LoHuWiKa#281: a mains rectifier with an inductor and 10 mOhm in series with each diode. The
+    /// unknowns that changed and the adaptive steps past a failed fixed step are part of a snapshot.
+    #[test]
+    fn a_snapshot_keeps_the_changed_unknowns() {
+        let c = rectifier();
         for adaptive in [true, false] {
-            let s = Settings {
-                stop: 8e-3,
-                max_step: 30e-6,
-                adaptive,
-                lte_method: LteMethod::Predictor,
-                newton_max: if adaptive { 10 } else { 200 },
-                newton_cut: 8.0,
-                predict_guess: adaptive,
-                operating_point: true,
-                ..Settings::default()
-            };
+            let s = rectifier_settings(adaptive);
             let mut run = Run::start(&c, &s).expect("start");
+            // TC-325-1: without the search of LoHuWiKa#325, which changes the unknowns before Newton
+            // fails, and again in the negative part.
+            run.engine.weak.clear();
             // Without the change this fails at 2.1 ms.
             while run.time() < s.stop && run.engine.basis.is_none() {
                 run.advance(run.time() + 1e-9).expect("advance");
@@ -3666,6 +3679,38 @@ mod tests {
             // Negative: with the old unknowns the same point does not go on in the same way.
             run.apply(&saved);
             run.engine.basis = None;
+            let again = run.advance(s.stop);
+            assert!(again.is_err() || tail_bits(&run, from) != first);
+        }
+    }
+
+    /// LoHuWiKa#325: the same when the unknowns change because a leakage is lost. Fixed steps do not
+    /// fail then.
+    #[test]
+    fn a_snapshot_keeps_the_unknowns_of_a_lost_leakage() {
+        let c = rectifier();
+        for adaptive in [true, false] {
+            let s = rectifier_settings(adaptive);
+            let mut run = Run::start(&c, &s).expect("start");
+            assert!(!run.engine.weak.is_empty());
+            while run.time() < s.stop && run.engine.basis.is_none() {
+                run.advance(run.time() + 1e-9).expect("advance");
+            }
+            assert!(run.engine.basis.is_some(), "adaptive {adaptive}");
+            assert!(run.stuck.is_none(), "adaptive {adaptive}");
+            let saved = run.capture();
+            let from = run.result.samples.len();
+            run.advance(s.stop).expect("advance");
+            let first = tail_bits(&run, from);
+            run.engine.basis = None;
+            run.apply(&saved);
+            assert!(run.engine.basis.is_some(), "adaptive {adaptive}");
+            run.advance(s.stop).expect("advance");
+            assert_eq!(tail_bits(&run, from), first, "adaptive {adaptive}");
+            // Negative: with the old unknowns, and nothing that finds the loss again.
+            run.apply(&saved);
+            run.engine.basis = None;
+            run.engine.weak.clear();
             let again = run.advance(s.stop);
             assert!(again.is_err() || tail_bits(&run, from) != first);
         }
