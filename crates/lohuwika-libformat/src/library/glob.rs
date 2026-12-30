@@ -50,9 +50,27 @@ fn match_path(ps: &[&str], i: usize, ss: &[&str], j: usize) -> bool {
     match_segment(ps[i].as_bytes(), ss[j].as_bytes()) && match_path(ps, i + 1, ss, j + 1)
 }
 
-/// Collects the relative paths (forward slashes) of all regular files below
-/// `base`, without following directory links.
-fn collect(base: &Path, rel: &str, out: &mut Vec<String>) {
+/// True if a file below the folder `ss` can match the pattern `ps`. It may say
+/// true too often (that only costs time), but never false too often: `**` can
+/// match any depth, and a file needs at least one segment more than its folder.
+fn can_match_below(ps: &[&str], ss: &[&str]) -> bool {
+    for (i, p) in ps.iter().enumerate() {
+        if *p == "**" {
+            return true;
+        }
+        match ss.get(i) {
+            None => return true,
+            Some(s) if !match_segment(p.as_bytes(), s.as_bytes()) => return false,
+            Some(_) => {}
+        }
+    }
+    false
+}
+
+/// Collects the relative paths (forward slashes) of the regular files below
+/// `base` that match `ps`, without following directory links. Folders that
+/// cannot contain a match are not read.
+fn collect(base: &Path, rel: &str, ps: &[&str], out: &mut Vec<String>) {
     let dir = if rel.is_empty() {
         base.to_path_buf()
     } else {
@@ -69,9 +87,13 @@ fn collect(base: &Path, rel: &str, out: &mut Vec<String>) {
             format!("{rel}/{name}")
         };
         let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
+        let ss: Vec<&str> = child.split('/').collect();
         if is_dir {
-            collect(base, &child, out);
-        } else if entry.path().is_file() {
+            if can_match_below(ps, &ss) {
+                collect(base, &child, ps, out);
+            }
+        // The name test comes first: `is_file` asks the file system.
+        } else if match_path(ps, 0, &ss, 0) && entry.path().is_file() {
             out.push(child);
         }
     }
@@ -80,20 +102,14 @@ fn collect(base: &Path, rel: &str, out: &mut Vec<String>) {
 /// Expands a glob pattern relative to `dir`. Returns relative paths with `/`,
 /// sorted.
 pub fn glob_files(dir: &str, pattern: &str) -> Vec<String> {
-    let mut all = Vec::new();
+    let ps: Vec<&str> = pattern.split('/').collect();
+    let mut out = Vec::new();
     collect(
         Path::new(if dir.is_empty() { "." } else { dir }),
         "",
-        &mut all,
+        &ps,
+        &mut out,
     );
-    let ps: Vec<&str> = pattern.split('/').collect();
-    let mut out: Vec<String> = all
-        .into_iter()
-        .filter(|rel| {
-            let ss: Vec<&str> = rel.split('/').collect();
-            match_path(&ps, 0, &ss, 0)
-        })
-        .collect();
     out.sort();
     out
 }

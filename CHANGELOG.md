@@ -443,6 +443,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- Loading a part library is faster: a pattern of `parts` or `exclude` reads only the folders that can hold a match,
+  not the whole library tree once per pattern. Same files in the same order. `lohuwika run --library library` of
+  `examples/rc-lowpass` takes 0.18 s instead of 0.46 s (median of 7, Windows) (LoHuWiKa#TBD). (Z)
 - Cleanup after 067 to 340: dead code and duplicated helpers removed in the sidecar, the KiCad import, `route`
   post steps, the library bench check and the libcheck tests. No change in results, messages or files. Bugs
   found by reading: tickets 344 to 356 ([review](docs/reviews/2026-12-28-329-cleanup.md), LoHuWiKa#329). (none)
