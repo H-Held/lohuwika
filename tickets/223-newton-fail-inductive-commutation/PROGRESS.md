@@ -1,15 +1,15 @@
 # 223 - Progress
 
-Updated: 2026-12-22 12:35 UTC
+Updated: 2026-12-30 18:40 UTC
 
 ## State
 
-Fix and tests done. Waits for the [decision](../../decisions/open/2026-12-22-223-k1-led-current-limit.md) on the limit of
-one value (K1 `iled`, C4). The branch contains 169 and 170.
+Done. The fix is on `dev` since 160. On 2026-12-30 Henry decided A
+([decision](../../decisions/closed/2026-12-22-223-k1-led-current-limit.md)): 2 % for `iled` of K1. The test compares it now.
 
 ## Next step
 
-After the answer: add `iled` of K1 to `pwm_80_khz` in `crates/lohuwika-cli/tests/regress_223.rs`, merge `dev`, full run, merge.
+Batch with 245, 331, 332, full run, CI, merge.
 
 ## Cause
 
@@ -62,5 +62,5 @@ None.
 
 ## Open problems
 
-- C4: `iled` of K1 is 1.3 % off, limit 1 %. Decision open.
-- Assumption, not checked: the difference comes from the gate-drain capacitance (constant here).
+- `iled` of K1 is 1.3 % off. ngspice with the same level 1 model gives 1.10498 A too, with VDMOS 1.110 A (Henry). The source of the
+  rest is open. When the K1 netlist uses the model of 221, the limit is 1 % again.
