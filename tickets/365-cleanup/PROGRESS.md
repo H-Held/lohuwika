@@ -9,7 +9,7 @@ Updated: 2026-12-30
 
 ## Next step
 
-- Benchmark of 037-2, merge `dev` after 025 and 026, full run, CI, merge.
+- Merge `dev` after 025 and 026, full run, CI, merge.
 
 ## Decisions and assumptions
 

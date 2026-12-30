@@ -393,13 +393,6 @@ impl Model {
                     r[c] += per_k(c) * (t[c] - before[c]);
                 }
             }
-            let left = norm(&r);
-            let done =
-                |scale: f64| left <= TOLERANCE * scale || (left <= FLOOR * scale && left >= last);
-            // Before the matrix, which is most of the work.
-            if scale != 0.0 && done(scale) {
-                return Ok(());
-            }
             let extra = |c: usize| {
                 if free[c] {
                     per_k(c) + self.to_air_slope(c, t[c])
@@ -412,9 +405,10 @@ impl Model {
             if scale == 0.0 {
                 let start = step.map_or(0.0, |(before, _)| norm(&self.excess(before, q)));
                 scale = norm(&heat) + start + SMALL_K * norm(&matrix.diag());
-                if done(scale) {
-                    return Ok(());
-                }
+            }
+            let left = norm(&r);
+            if left <= TOLERANCE * scale || (left <= FLOOR * scale && left >= last) {
+                return Ok(());
             }
             last = left;
             for r in &mut r {
