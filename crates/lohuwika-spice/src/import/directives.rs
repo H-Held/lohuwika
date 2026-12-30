@@ -255,8 +255,8 @@ impl Importer<'_> {
         Ok(())
     }
 
-    /// `.options key=value ...`: reltol, abstol, fast, linexact and method; returns the method if
-    /// given.
+    /// `.options key=value ...`: reltol, abstol, fast, linexact, reduce and method; returns the
+    /// method if given.
     fn options(&mut self, d: &Directive) -> Result<Option<Method>> {
         let t = &d.tokens;
         let mut method = None;
@@ -290,6 +290,13 @@ impl Importer<'_> {
                         "0" => false,
                         "1" => true,
                         _ => return fail(&d.loc, ".options linexact: expected 0 or 1"),
+                    };
+                }
+                "reduce" => {
+                    self.sim.settings.reduce = match val {
+                        "0" => false,
+                        "1" => true,
+                        _ => return fail(&d.loc, ".options reduce: expected 0 or 1"),
                     };
                 }
                 "fast" => {
