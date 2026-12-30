@@ -1,10 +1,10 @@
 # 355 - Tests: missing tests found by cleanup 329 (engine, CLI, library, route, KiCad import)
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (many small tests)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/355-missing-tests-cleanup-329
 - Merge into: dev
@@ -15,7 +15,7 @@
 
 ## Goal
 
-Code paths and messages without any test, found by cleanup 329. List with file and line: the [report](../../docs/reviews/2026-12-28-329-cleanup.md), section "Missing tests". New tests only; a test that fails shows a bug: new ticket, the test stays out until the fix.
+Code paths and messages without any test, found by cleanup 329. List with file and line: the [report](../../../docs/reviews/2026-12-28-329-cleanup.md), section "Missing tests". New tests only; a test that fails shows a bug: new ticket, the test stays out until the fix.
 
 ## Requirements
 
@@ -37,4 +37,4 @@ Code paths and messages without any test, found by cleanup 329. List with file a
 
 ## Decisions and assumptions
 
-- 2026-12-28: created by cleanup 329 ([report](../../docs/reviews/2026-12-28-329-cleanup.md)).
+- 2026-12-28: created by cleanup 329 ([report](../../../docs/reviews/2026-12-28-329-cleanup.md)).
