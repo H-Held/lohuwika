@@ -1,6 +1,6 @@
 # 245 - KCL invariant limit below the rounding floor
 
-- Status: blocked
+- Status: ready
 - Difficulty: medium (rounding analysis, small test change)
 - Task: none
 - Requested by: dennisclaude1 (found by 211)
@@ -8,9 +8,9 @@
 - Base: dev
 - Branch: ticket/245-kcl-limit-rounding-floor
 - Merge into: dev
-- Needs: decision
+- Needs: none
 - Related: 211
-- Decision: [2026-12-22-245-kcl-limit](../../decisions/open/2026-12-22-245-kcl-limit.md)
+- Decision: [2026-12-22-245-kcl-limit](../../decisions/closed/2026-12-22-245-kcl-limit.md)
 - Version impact: none
 
 ## Goal
@@ -52,3 +52,7 @@ rounding, no missing stamp. Tellegen (R1) passes in both circuits.
 ## Out of scope
 
 - No engine change, except with option C of the decision.
+
+## Decisions and assumptions
+
+- 2026-12-30: decision A (Henry), with `G · v` as the largest value of the whole circuit: `diode_bridge` fails with the value per node.

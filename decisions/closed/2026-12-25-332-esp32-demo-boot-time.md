@@ -2,7 +2,7 @@
 
 - Ticket: 332
 - Asked: 2026-12-25, dennisclaude1
-- Status: open
+- Status: closed
 
 ## Question
 
@@ -41,4 +41,4 @@ Everything else.
 
 ## Answer
 
-Only Henry's explicit answer, with date. Filled in by Henry's AI.
+Henry, 2026-12-30 (chat with his AI): A.

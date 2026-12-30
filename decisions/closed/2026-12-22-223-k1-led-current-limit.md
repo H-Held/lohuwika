@@ -2,7 +2,7 @@
 
 - Ticket: 223
 - Asked: 2026-12-22, dennisclaude1
-- Status: open
+- Status: closed
 
 ## Question
 
@@ -34,3 +34,9 @@ Merge of 223 (check C4). 221 needs it.
 All other tickets.
 
 ## Answer
+
+Henry, 2026-12-30 (chat with his AI): A. 2 % for this value until the K1 netlist uses the model of 221, then 1 % again.
+
+Checked on 2026-12-30: ngspice 46 with the same level 1 model also gives 1.10498 A, so the solver is not the cause. With a
+nonlinear gate-drain capacitance (VDMOS) ngspice gives 1.110 A, 0.9 % from 1.120 A: 1 % is tight. The source of the rest is open. The
+fix of 223 is on `dev` already (with 160); open are only the limit and check C4.
