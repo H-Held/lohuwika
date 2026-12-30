@@ -36,10 +36,8 @@ counts.
 | 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | blocked | easy | - | dev | [decision](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md) |
 | 333 | [`timer_l1` 1.3 times faster (rest of 192 R4)](333-timer-l1-speed/rd.md) | blocked | hard | - | dev | 192, [decision](../decisions/open/2026-12-26-192-timer-l1-speed.md) |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
-| 354 | [Bug: `[[tests.expect]]` reference file gets E0091 next to its cell error](354-libcheck-expect-file-utf8-after-error/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 355 | [Tests: missing tests found by cleanup 329 (engine, CLI, library, route, KiCad import)](355-missing-tests-cleanup-329/rd.md) | ready | medium | - | dev | none |
 | 356 | [lohuwika-mcp: missing tests and duplicated code found by cleanup 329](356-mcp-tests-and-duplication/rd.md) | ready | medium | - | dev | none |
-| 357 | [`import asc` keeps `.temp` as a line](357-asc-import-temp-line/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
@@ -340,6 +338,7 @@ Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
 Entries stay after archiving.
 
+- 357: TC-357-1 (two tests name `.temp 0 50` instead of `.temp 50` as a line that `run` does not take), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 343: TC-343-1 (`lohuwika-mcp` `footprint::tests::library_tables` expects the library folder with the system's separators), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 341: TC-341-1, `examples::examples_run` holds the port of the copied `cosim.toml` bound without listening (`support::closed_port`) instead of releasing it, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 339: TC-339-1 (`lohuwika-libcheck` `charge.rs` compares console text with `\n` line ends; Windows), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)

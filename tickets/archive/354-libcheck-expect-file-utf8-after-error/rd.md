@@ -1,10 +1,10 @@
 # 354 - Bug: `[[tests.expect]]` reference file gets E0091 next to its cell error
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (order of two checks)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/354-libcheck-expect-file-utf8-after-error
 - Merge into: dev
@@ -37,4 +37,4 @@
 
 ## Decisions and assumptions
 
-- 2026-12-28: created by cleanup 329 ([report](../../docs/reviews/2026-12-28-329-cleanup.md)).
+- 2026-12-28: created by cleanup 329 ([report](../../../docs/reviews/2026-12-28-329-cleanup.md)).
