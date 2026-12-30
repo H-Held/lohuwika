@@ -1685,17 +1685,19 @@ pub(crate) fn run_project(
         }
         crate::EXIT_INPUT
     };
-    let p = match crate::pdf_report::project::load(a.project) {
-        Ok(p) => p,
+    use crate::pdf_report::project;
+    let loaded = project::load(a.project).and_then(|p| match p.file.clone() {
+        Some(file) => Ok((p, file)),
+        None => Err(project::no_project_file(a.project)),
+    });
+    let (p, file) = match loaded {
+        Ok(found) => found,
         Err(f) => {
             for l in &f.lines {
                 let _ = writeln!(err, "{l}");
             }
             return crate::EXIT_INPUT;
         }
-    };
-    let Some(file) = p.file.clone() else {
-        return crate::EXIT_INPUT;
     };
     let doc = match parse(&file) {
         Ok(d) => d,

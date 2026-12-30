@@ -242,7 +242,7 @@ rc.cir:5: error E1012: .step in line 5: lohuwika test does not run steps; use lo
 ```
 
 The line is the first `.step` line. A `.step` line that `lohuwika run` refuses (syntax, in an include file) has the code and
-text of `lohuwika run` (E1050, E1053). For checks over all steps use `.meas` and `.check` in the netlist
+text of `lohuwika run` (E1050, E1051, E1053). For checks over all steps use `.meas` and `.check` in the netlist
 ([step.md](step.md)).
 
 ## Not yet

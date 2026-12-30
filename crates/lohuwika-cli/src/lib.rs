@@ -1304,10 +1304,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
             if let Some(option) = conflict {
                 return usage_error(err, &format!("{option} cannot be used with .step"));
             }
-            if let Some(p) = step_cmd::unknown_parameter(&deck, &sweep) {
-                let at = sweep.params.iter().position(|q| *q == p).unwrap_or(0);
-                let loc = &sweep.locs[at];
-                let text = format!(".step: unknown parameter '{p}'");
+            if let Some((loc, text)) = step_cmd::unknown_parameter(&deck, &sweep) {
                 return step_cmd::refused(err, "E1051", &loc.file, loc.line, &text).code;
             }
             let word =

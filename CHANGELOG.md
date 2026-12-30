@@ -592,6 +592,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   started while 4 threads start programs. It fails with `Text file busy (os error 26)` before TC-022-2 and passes
   after it, so the random ETXTBSY of `timeout_kills_the_whole_group` stays fixed (LoHuWiKa#340). The server
   starts no file it wrote. (Z)
+- `lohuwika run <folder>.lohuwika.toml` without a project file inside says so (E1303) instead of ending with exit 1 and no
+  text. `lohuwika test` with a `.step` of an unknown parameter gives E1051 like `lohuwika run`
+  ([docs/api/test.md](docs/api/test.md), LoHuWiKa#353). (Z)
 - Tests of `lohuwika-libcheck` for charge elements (`tests/charge.rs`) pass on Windows: they compare the console
   text with `\n` line ends; the tool writes `\r\n` there on purpose (TC-339-1, LoHuWiKa#339). The program is
   unchanged. (Z)

@@ -19,7 +19,9 @@ use lohuwika_core::sim::circuit::{Plans, RowSink, Settings, Table};
 use lohuwika_spice::expr::parse_spice_number;
 use lohuwika_spice::import::{build_simulation, changed_values, ImportOptions, Simulation};
 use lohuwika_spice::measure::{evaluate, Outcome, Verdict};
-use lohuwika_spice::netlist::{collect_definitions, Deck, FlatNetlist, StepSweep, Toleranced};
+use lohuwika_spice::netlist::{
+    collect_definitions, Deck, FlatNetlist, SourceLoc, StepSweep, Toleranced,
+};
 use lohuwika_spice::parts::PartLibrary;
 
 use crate::csv::push_g10;
@@ -190,15 +192,13 @@ fn or_failed(slot: Option<Done>) -> Done {
     })
 }
 
-/// Check the stepped parameters against the global `.param` lines (E1051).
-pub(crate) fn unknown_parameter(deck: &Deck, sweep: &StepSweep) -> Option<String> {
+/// Check the stepped parameters against the global `.param` lines: place and text of E1051.
+pub(crate) fn unknown_parameter(deck: &Deck, sweep: &StepSweep) -> Option<(SourceLoc, String)> {
     let defs = collect_definitions(deck, &mut Vec::new());
     let known = &defs.scopes[0].params;
-    sweep
-        .params
-        .iter()
-        .find(|p| !known.iter().any(|(n, _)| n == *p))
-        .cloned()
+    let mut lines = sweep.params.iter().zip(&sweep.locs);
+    let (name, loc) = lines.find(|(p, _)| !known.iter().any(|(n, _)| n == *p))?;
+    Some((loc.clone(), format!(".step: unknown parameter '{name}'")))
 }
 
 impl Runs<'_> {
