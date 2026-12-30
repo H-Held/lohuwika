@@ -329,3 +329,6 @@
 | 354 | Bug: `[[tests.expect]]` reference file gets E0091 next to its cell error | done | 2026-12-30 | dev | [SUMMARY](354-libcheck-expect-file-utf8-after-error/SUMMARY.md) |
 | 357 | `import asc` keeps `.temp` as a line | done | 2026-12-30 | dev | [SUMMARY](357-asc-import-temp-line/SUMMARY.md) |
 | 333 | `timer_l1` 1.3 times faster (rest of 192 R4) | dropped | 2026-12-30 | - | [SUMMARY](333-timer-l1-speed/SUMMARY.md) |
+| 221 | Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage | done | 2026-12-30 | dev | [SUMMARY](221-power-mosfet-vdmos/SUMMARY.md) |
+| 358 | Merge resistors in series and capacitors in parallel before a transient | done | 2026-12-30 | dev | [SUMMARY](358-series-parallel-merge/SUMMARY.md) |
+| 359 | Prototype: whole time steps as machine code | done | 2026-12-30 | dev | [SUMMARY](359-whole-step-machine-code/SUMMARY.md) |

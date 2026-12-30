@@ -24,7 +24,6 @@ counts.
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | dennisclaude1 | dev | 030, [decision](../decisions/open/2026-12-23-200-speed-up-8-cores.md) |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
-| 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | in-progress | expert | H-Held | dev | 216, 223 (engine part on `dev`) |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | ready | medium | - | dev | none |
@@ -35,13 +34,11 @@ counts.
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
 | 355 | [Tests: missing tests found by cleanup 329 (engine, CLI, library, route, KiCad import)](355-missing-tests-cleanup-329/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 356 | [lohuwika-mcp: missing tests and duplicated code found by cleanup 329](356-mcp-tests-and-duplication/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 358 | [Resistors in series and capacitors in parallel become one element before a transient](358-series-parallel-merge/rd.md) | in-progress | hard | H-Held | dev | none |
-| 359 | [Prototype: whole time steps as machine code](359-whole-step-machine-code/rd.md) | in-progress | expert | H-Held | dev | none |
 | 360 | [Resistance and inductance of every trace in the simulation, switchable](360-board-parasitics-r-l/rd.md) | ready | expert | - | dev | none |
 | 361 | [Capacitance of copper in the simulation](361-board-parasitic-capacitance/rd.md) | blocked | expert | - | dev | 360 |
 | 362 | [Magnetic coupling between copper parts of the board](362-board-coil-coupling/rd.md) | blocked | hard | - | dev | 331 |
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
-| 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | blocked | expert | - | dev | 192, 359 |
+| 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | blocked | expert | - | dev | 192 |
 | 365 | [Cleanup after 323 to 038](365-cleanup/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
@@ -58,6 +55,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 221, 358, 359 done 2026-12-30, in one batch: VDMOS, `.options reduce=1`, prototype `LOHUWIKA_STEP=code`. 360 can start, 364 waits for 192.
 - 329 done 2026-12-30: cleanup after 067 to 340. Next cleanup: 365, ready.
 - 245, 290, 331, 332: ready since 2026-12-30, decided by Henry. 331 needs only one line, then 362 can start. 333 dropped.
 - 039: ready since 2026-12-30, 037 and 038 done.
