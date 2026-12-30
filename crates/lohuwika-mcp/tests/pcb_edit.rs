@@ -20,6 +20,8 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 const LIB: &str = "Resistor_SMD:R_0603_1608Metric";
+const LIB_ID_PARTS: &str =
+    "library and footprint in 'lib_id' must not contain '/', '\\', '..' or ':'";
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
@@ -312,6 +314,27 @@ fn c1_unknown_footprint_and_bad_arguments() {
         (
             json!({"lib_id": "NoColon", "ref": "R5", "x_mm": 1, "y_mm": 1}),
             "argument 'lib_id' must be <library>:<footprint>",
+        ),
+        (
+            // LoHuWiKa#351: no way out of the library folder, and no word about the path.
+            json!({"lib_id": "Resistor_SMD:../../x", "ref": "R5", "x_mm": 1, "y_mm": 1}),
+            LIB_ID_PARTS,
+        ),
+        (
+            json!({"lib_id": "Resistor_SMD:..\\\\x", "ref": "R5", "x_mm": 1, "y_mm": 1}),
+            LIB_ID_PARTS,
+        ),
+        (
+            json!({"lib_id": "../Resistor_SMD:x", "ref": "R5", "x_mm": 1, "y_mm": 1}),
+            LIB_ID_PARTS,
+        ),
+        (
+            json!({"lib_id": "Resistor_SMD:/etc/x", "ref": "R5", "x_mm": 1, "y_mm": 1}),
+            LIB_ID_PARTS,
+        ),
+        (
+            json!({"lib_id": "C:Resistor_SMD:x", "ref": "R5", "x_mm": 1, "y_mm": 1}),
+            LIB_ID_PARTS,
         ),
         (
             json!({"lib_id": LIB, "ref": "R5", "x_mm": 1, "y_mm": 1, "layer": "In1.Cu"}),
