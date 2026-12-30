@@ -38,6 +38,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use super::fuse::FuseDef;
 use super::info::{InductorInfo, PartInfo};
 use crate::csv::load_csv;
 use crate::diag::Diagnostics;
@@ -682,6 +683,8 @@ pub struct PartDef {
     pub coupling: Option<f64>,
     /// `[inductor]` with its tables (LoHuWiKa#316).
     pub inductor: Option<InductorInfo>,
+    /// `[fuse]` (LoHuWiKa#038).
+    pub fuse: Option<FuseDef>,
 }
 
 /// Quantity of a [`LimitDef`].
@@ -877,6 +880,7 @@ impl PartDef {
                 .and_then(Node::as_table)
                 .and_then(|t| num(t, "coupling")),
             inductor: info.inductor.clone(),
+            fuse: info.fuse.clone(),
         })
     }
 

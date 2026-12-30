@@ -7,6 +7,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Fuses as library parts: `generic_fuse_blade_micro2`, `_mini`, `_regular`, `_maxi`, `generic_fuse_cart_5x20_*`,
+  `generic_fuse_cart_6p3x32_*`, `generic_fuse_smd_0402_*`, `_0603_*`, `_1206_*`, `_2410_*` (fast and slow) with `rating_a`.
+  They heat up with `I²·R(T)`, follow the time windows of their family, blow earlier in a hot place (`t_ambient`, also
+  from the table of `lohuwika layout thermal --csv`) and stay open. The run prints
+  `fuse F1 blew at t = ... s, I = ... A, T_element = ... °C`. New in the part format: `[fuse]`; new errors E0920 to E0922.
+  New: `lohuwika-libcheck list`, `lohuwika-libcheck check --datasheet-points <csv> <part.toml>`. New in the crates:
+  `part::fuse`, `Simulation::fuses`, `parts::FuseCheck` ([docs/parts/fuses.md](docs/parts/fuses.md), LoHuWiKa#038). (Y)
 - `lohuwika layout thermal`: temperature of the board over time (`--t-end`) and at the end (`--steady`) from the loss of
   the copper and of parts (`[[heat_source]]`), with convection, radiation and `[[fixed_temperature]]`. Hot copper has
   more resistance and moves the current. CSV per step with the energy balance (`--csv`), images (`--png-every`),
