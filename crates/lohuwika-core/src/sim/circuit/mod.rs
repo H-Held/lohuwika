@@ -46,6 +46,7 @@ mod pin_current;
 pub mod pole_zero;
 mod pulses;
 pub mod ratings;
+mod reduce;
 pub mod settings;
 mod spill;
 pub mod stepwise;
@@ -62,6 +63,7 @@ use crate::period_cache::PeriodCacheReport;
 use device::{is_ground, valid_charge, Device, Junction, Kind, Term};
 use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use ac::{AcError, Admittance, Linear};
@@ -318,6 +320,8 @@ pub struct Circuit {
     pub(crate) slots: Vec<f64>,
     /// See [`Circuit::set_temperature`].
     pub(crate) celsius: f64,
+    /// See [`Circuit::keep_net`].
+    pub(crate) kept: Vec<usize>,
 }
 
 /// Source of [`Circuit`] ids.
@@ -379,6 +383,7 @@ impl Circuit {
             slots: Vec::new(),
             pins: Vec::new(),
             celsius: 27.0,
+            kept: Vec::new(),
         }
     }
 
@@ -1514,8 +1519,8 @@ impl Circuit {
         for c in controls {
             d.terms.push(self.control_term(c)?);
         }
-        d.fn_ = Some(f);
-        d.fg = gradient;
+        d.fn_ = Some(Rc::new(f));
+        d.fg = gradient.map(Rc::new);
         d.probe = probe.to_string();
         self.add(d);
         Ok(())
@@ -1581,8 +1586,8 @@ impl Circuit {
         for c in controls {
             d.terms.push(self.control_term(c)?);
         }
-        d.fn_ = Some(q);
-        d.fg = gradient;
+        d.fn_ = Some(Rc::new(q));
+        d.fg = gradient.map(Rc::new);
         self.add(d);
         Ok(())
     }
@@ -1611,8 +1616,8 @@ impl Circuit {
         for c in controls {
             d.terms.push(self.control_term(c)?);
         }
-        d.fn_ = Some(f);
-        d.fg = gradient;
+        d.fn_ = Some(Rc::new(f));
+        d.fg = gradient.map(Rc::new);
         self.add(d);
         Ok(())
     }
@@ -1799,6 +1804,7 @@ impl Circuit {
     pub fn run_with_warning(&self, settings: &Settings, warning: &mut String) -> Result<SimResult> {
         if settings.compiled
             || settings.linexact
+            || settings.reduce
             || settings.pattern.is_some()
             || settings.shoot.is_some()
         {
@@ -1860,7 +1866,7 @@ impl Circuit {
         warning: &mut String,
         sink: &mut dyn FnMut(&[f64]),
     ) -> Result<SimResult> {
-        if settings.compiled || settings.linexact || settings.shoot.is_some() {
+        if settings.compiled || settings.linexact || settings.reduce || settings.shoot.is_some() {
             let table = table::run(self, settings, warning, None, None)?;
             table.rows().for_each(|r| sink(&r));
             return Ok(table.result);

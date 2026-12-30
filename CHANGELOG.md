@@ -19,6 +19,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `fuse F1 blew at t = ... s, I = ... A, T_element = ... °C`. New in the part format: `[fuse]`; new errors E0920 to E0922.
   New: `lohuwika-libcheck list`, `lohuwika-libcheck check --datasheet-points <csv> <part.toml>`. New in the crates:
   `part::fuse`, `Simulation::fuses`, `parts::FuseCheck` ([docs/parts/fuses.md](docs/parts/fuses.md), LoHuWiKa#038). (Y)
+- `.options reduce=1`: before a transient, resistors in series, resistors in parallel and capacitors in parallel become
+  one element when nothing in the netlist needs their single values. All result columns stay; a notice tells how many
+  elements were merged. Off by default: without it every output keeps its bits. New error `.options reduce: expected 0
+  or 1`. New in the crates: `Settings::reduce`, `Circuit::keep_net`
+  ([docs/api/reduce.md](docs/api/reduce.md), LoHuWiKa#358). (Y)
 - `lohuwika layout thermal`: temperature of the board over time (`--t-end`) and at the end (`--steady`) from the loss of
   the copper and of parts (`[[heat_source]]`), with convection, radiation and `[[fixed_temperature]]`. Hot copper has
   more resistance and moves the current. CSV per step with the energy balance (`--csv`), images (`--png-every`),

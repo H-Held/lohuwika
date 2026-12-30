@@ -319,7 +319,7 @@ fn linearise(
     let value = |c: &Option<usize>| c.map_or(t, |k| x[k]);
     scratch.values.extend(f.controls.iter().map(value));
     let function = behaviour(f.device);
-    let gradient = f.device.fg.as_ref();
+    let gradient = f.device.fg.as_deref();
     let f0 = eval_with_gradient(&mut scratch.values, function, gradient, &mut scratch.grad);
     let mut total = 0.0;
     for (k, control) in f.controls.iter().enumerate() {

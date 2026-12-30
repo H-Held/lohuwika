@@ -401,6 +401,7 @@ impl Importer<'_> {
         self.pin_currents()?;
         self.resolve_measurements()?;
         self.apply_initial_conditions()?;
+        self.keep_signals();
         self.sim.start = self.tran.start;
         Ok(self.sim)
     }

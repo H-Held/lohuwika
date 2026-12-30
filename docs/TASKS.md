@@ -684,6 +684,8 @@ tool `same` and `speed`; LoHuWiKa#161).
   Not built: the split of a linear part from nonlinear parts at ports; the prototype gave the
   same error as trapezoid steps on a buck converter and a diode multiplier
   ([docs/design/081-exact-steps.md](design/081-exact-steps.md)).
+- Merge of series resistors and parallel capacitors before a run (LoHuWiKa#358): done, off by default,
+  `.options reduce=1`, with measurements ([docs/api/reduce.md](api/reduce.md)). Not done: inductors, on by default.
 - Piecewise-linear switching regulators: a switched model against a
   detailed reference.
 - Reduced-order replacement models: `Circuit::linearize()` (ENG-05) plus

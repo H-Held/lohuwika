@@ -455,7 +455,7 @@ pub(super) fn behaviour(d: &Device) -> &dyn Fn(&[f64]) -> f64 {
         0.0
     }
     match d.fn_.as_ref() {
-        Some(f) => f.as_ref(),
+        Some(f) => &***f,
         None => &zero,
     }
 }
@@ -1405,7 +1405,7 @@ fn stamp_device(
                 d.b,
                 &d.terms,
                 function,
-                d.fg.as_ref(),
+                d.fg.as_deref(),
                 scratch,
             );
             mna.conduct(d.a, d.b, GMIN);
@@ -1422,7 +1422,7 @@ fn stamp_device(
             let q = eval_with_gradient(
                 &mut scratch.values,
                 function,
-                d.fg.as_ref(),
+                d.fg.as_deref(),
                 &mut scratch.grad,
             );
             let i0 = rate * q + known;
@@ -1462,7 +1462,7 @@ fn stamp_device(
             let f0 = eval_with_gradient(
                 &mut scratch.values,
                 function,
-                d.fg.as_ref(),
+                d.fg.as_deref(),
                 &mut scratch.grad,
             );
             let exact = d.fg.is_some();
