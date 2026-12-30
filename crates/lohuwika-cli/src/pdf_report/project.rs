@@ -54,6 +54,11 @@ fn cannot_read(arg: &str, reason: &str) -> Failure {
     Failure::code("E1303", format!("cannot read project '{arg}': {reason}"))
 }
 
+/// The argument has no project file, for a command that needs one.
+pub(crate) fn no_project_file(arg: &str) -> Failure {
+    cannot_read(arg, &format!("no project file (*{PROJECT_SUFFIX})"))
+}
+
 fn invalid(file: &Path, line: usize, problem: &str) -> Failure {
     Failure::code(
         "E1304",
