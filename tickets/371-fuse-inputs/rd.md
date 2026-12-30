@@ -1,10 +1,10 @@
 # 371 - Bug: fuse parts with a rating that is no number, thermal tables with a comma in a pad number
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (two input checks)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#365)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/371-fuse-inputs
 - Merge into: dev

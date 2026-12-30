@@ -1,10 +1,10 @@
 # 367 - Bug: `run --mc`, `--wc` and `.step` ignore `--ac-format`, `--noise-detail` and `--strict`
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (three entries in a list, tests)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#365)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/367-many-runs-ignored-options
 - Merge into: dev

@@ -1,10 +1,10 @@
 # 369 - Bug: `import asc` drops `.hb` and `K` and `F` lines that `run` takes
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (three kinds of lines, one question about k=1)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#365)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/369-import-asc-newer-lines
 - Merge into: dev

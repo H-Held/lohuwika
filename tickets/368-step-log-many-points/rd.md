@@ -1,10 +1,10 @@
 # 368 - Bug: `.step dec` with very many points runs for minutes before E1050
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (one check before a loop)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#365)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/368-step-log-many-points
 - Merge into: dev
