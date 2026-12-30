@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Part format: optional key `winding_return_radius` of `[inductor]` for toroids. `lohuwika layout stray` then takes the winding and
+  its return wire as two round turns. With the parts of the source notes the ratios are 64 (drum against toroid) and 14 (return
+  outside against on top). Parts without the key give the same voltages as before (LoHuWiKa#290). (Y)
 - Netlists take `K<name> <L1> <L2> <k>` (coupled inductors, `M = k sqrt(L1 L2)`) and
   `F<name> <n+> <n-> <vsense> <gain>` (current-controlled current source) in `.tran`, `.ac`, `.op`, `.dc` and `.noise`,
   also in subcircuits and with `.param` and `.step`; results agree with ngspice within 1 %. New errors E1450 to E1459

@@ -1141,6 +1141,7 @@ the amounts, as if all peaks came together. Assumptions:
 |---|---|
 | Core types | A point dipole `stray_dipole` in the middle of the body, axis `stray_axis` (default `z`). `stray_dipole` is taken without the field of the air gap and, for a toroid, without the return wire |
 | Toroid, `winding_return = "top"` | The winding is one turn around the ring at half height. The return runs back on top of the ring: a second, opposite dipole half of the body higher. `outside` or no value: nothing is cancelled |
+| Toroid with `winding_return_radius` | Two round turns at half height: the winding around the ring with the area `stray_dipole`, and the return wire with the opposite current at its own radius. `winding_return` (`top`, `outside`) then only names the place (LoHuWiKa#290) |
 | Air gap (`gap_position`, `gap_width_mm`, `l_vs_current`) | Magnetic circuit with a centre leg and a return over the outer legs. The turns follow from the inductance at 0 A. The core halves have the magnetic voltage that drops in the return path: nearly all ampere turns for `outer_leg`, only the part of the ferrite for `center_leg`. Outside this is a current around the body at half height. Assumed: relative permeability 2000, centre leg 20 % of the body area, field doubled by the ferrite surface |
 | PCB spiral | Its turns as rings from the geometry. `stray_dipole` and `ground_plane_distance` of the part are not used: the geometry and the board say it |
 | Plane | An ideal conductor: the image of the source below the plane. Only when one layer has copper under the whole part and along the track, without an opening longer than 3 mm (assumed). A track behind the plane (`between`) gets 0 |
@@ -1154,12 +1155,21 @@ Only the track itself counts, not its return way: the return is taken as far awa
 |---|---|---|---|
 | gap in the outer leg against centre leg | 24 | 27 | yes |
 | spiral, reduction by a plane 1.6 mm below | 93 % | 92 % | yes |
-| unshielded drum against toroid, return on top | 80 | 28 | **no** |
-| unshielded drum against toroid, return outside | 80 | 5 | **no** |
-| toroid, return outside against on top | more than 10 | 5 | **no** |
 
-Open: LoHuWiKa#290. For the toroid the notes give no geometry. A return wire closer to the middle of the winding than assumed here
-gives a smaller field. The gap ratio is 21 to 35 for bodies of 6 to 12 mm and a permeability of 1500 to 3000.
+For the toroid the parts of `library/parts` are not those of the notes: there the ratio of the drum to the toroid is 28 (return on
+top) and 5 (outside), and outside against top is 5. With the parts and the geometry of the source
+([1](https://nearfieldnotes.com/notes/inductor-types-2/), [2](https://nearfieldnotes.com/notes/inductor-types/), a simulation, no
+measurement; LoHuWiKa#290) the ratios hold:
+
+| Ratio | Source | Model | Allowed |
+|---|---|---|---|
+| unshielded drum against toroid without a return wire | 79.5 | 64 | 40 to 160 |
+| toroid, return outside (2.46 mm) against on top (1.68 mm) | 24 | 14 | more than 10 |
+
+Geometry: drum 4.5 x 4.0 x 3.2 mm, toroid 7.8 x 5.2 x 1.8 mm with its long side along the track, track 10 mm long and 1 mm from the
+body, plane 0.2 mm below the track. The winding goes once around the ring at 1.76 mm. The dipole of the drum is that of the library
+drum. The source does not say how high the return wire lies: half height is an assumption. With the wire on top 0.9 mm higher and
+the short side to the track the ratio outside against top is 6.
 
 **Limits:** use it to compare two versions, not as an absolute value. No saturation, no field of the
 tracks and vias of the converter, no shielding by other parts, no losses in the plane. Close to a part the real

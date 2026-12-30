@@ -23,7 +23,6 @@ counts.
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
-| 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | in-progress | hard | dennisclaude1 | dev | 110 (done) |
 | 328 | [Coupled inductors saturate: `l_vs_current` with `coupling`](328-coupled-inductor-saturation/rd.md) | ready | expert | - | dev | none |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
 | 360 | [Resistance and inductance of every trace in the simulation, switchable](360-board-parasitics-r-l/rd.md) | ready | expert | - | dev | none |
@@ -47,13 +46,13 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 290 done 2026-12-30: return wire of a toroid in `layout stray`. No ticket waited for it.
 - 223, 245, 331, 332 done 2026-12-30, in one batch, as Henry decided. 362 can start.
 - 192 done 2026-12-30: formulas in the loops of the compiled solver. 364 can start.
 - 039 done 2026-12-30: fuse cascade, `lohuwika layout scenario`. No ticket waited for it.
 - 355, 356 done 2026-12-30: tests and duplicated code of cleanup 329. No ticket waited for them.
 - 221, 358, 359 done 2026-12-30, in one batch: VDMOS, `.options reduce=1`, prototype `LOHUWIKA_STEP=code`. 360 can start.
 - 329 done 2026-12-30: cleanup after 067 to 340. Next cleanup: 365, ready.
-- 290: in work since 2026-12-30, decided by Henry. 333 dropped.
 - 038 done 2026-12-30: fuse parts.
 - 037, 083, 178, 218 done 2026-12-30, in one batch. `import asc` could keep `.temp` as a line now (326, 218): 357.
 - 113, 323, 324, 326, 327 done 2026-12-30, in one batch. 342 done 2026-12-30: Windows CI is green again.

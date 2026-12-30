@@ -86,7 +86,7 @@ Modified Wheeler formula (Mohan et al., IEEE JSSC 34 (10), 1999):
 ## Stray field
 
 `stray_dipole` (A*m^2 per A), `stray_axis`, `gap_position`, `gap_width_mm`,
-`winding_return`, `ground_plane_distance`. No effect in the engine.
+`winding_return`, `winding_return_radius`, `ground_plane_distance`. No effect in the engine.
 [`lohuwika layout stray`](../api/layout.md#tool-stray-stray-field-of-inductors-lohuwika110) estimates with them
 the voltage in nearby tracks. It adds the field of the air gap and the effect of the return wire itself, so
 `stray_dipole` is the value without them.

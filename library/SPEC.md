@@ -1019,6 +1019,7 @@ and strictly increasing [E0092], y positive [E0033].
 | `gap_position` | string | `center_leg`, `outer_leg`, `none` |
 | `gap_width_mm` | number | air gap in mm, not negative [E0033] |
 | `winding_return` | string | `toroid` only: `top` or `outside` (return wire of a single-layer winding) |
+| `winding_return_radius` | quantity `m` | `toroid` only, optional: radius of the return wire around the ring, positive; needs `winding_return` and `stray_dipole` [E0005]. `lohuwika layout stray` then takes the winding and the return as two rings (LoHuWiKa#290) |
 
 A key of another construction is [E0004]; a key a construction needs is
 missing: [E0005].
