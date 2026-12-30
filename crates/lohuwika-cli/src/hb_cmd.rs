@@ -8,7 +8,7 @@ use lohuwika_core::sim::circuit::{AcError, HbCheck, HbError, HbResult, HbSetup, 
 use lohuwika_math::complex::Complex;
 use lohuwika_spice::import::{HarmonicBalance, Simulation};
 
-use crate::csv::push_g;
+use crate::csv::{push_g, text_g};
 use crate::record_cmd::{Choice, Kept, Record};
 use crate::{ac_cmd, op_cmd, RunOutcome};
 
@@ -46,9 +46,7 @@ pub(crate) struct Analysis<'a> {
 }
 
 fn short(v: f64) -> String {
-    let mut s = String::new();
-    push_g(&mut s, v, 6);
-    s
+    text_g(v, 6)
 }
 
 fn percent(v: f64) -> String {
@@ -285,11 +283,5 @@ pub(crate) fn run(
         let _ = writeln!(err, "notice: {n}");
     }
     let _ = err.write_all(doubts(&result).as_bytes());
-    RunOutcome {
-        code: crate::EXIT_OK,
-        outcomes: Vec::new(),
-        errors: Vec::new(),
-        power: Vec::new(),
-        limits: None,
-    }
+    RunOutcome::good()
 }

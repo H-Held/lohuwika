@@ -28,7 +28,6 @@ counts.
 | 362 | [Magnetic coupling between copper parts of the board](362-board-coil-coupling/rd.md) | ready | hard | - | dev | none (331 done) |
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
-| 365 | [Cleanup after 323 to 038](365-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 366 | [Bug: `lohuwika live --mc` refuses tolerances of library parts](366-live-tolerance-of-parts/rd.md) | ready | easy | - | dev | none |
 | 367 | [Bug: `run --mc`, `--wc` and `.step` ignore `--ac-format`, `--noise-detail` and `--strict`](367-many-runs-ignored-options/rd.md) | ready | easy | - | dev | none |
 | 368 | [Bug: `.step dec` with very many points runs for minutes before E1050](368-step-log-many-points/rd.md) | ready | easy | - | dev | none |
@@ -37,6 +36,7 @@ counts.
 | 371 | [Bug: fuse parts with a rating that is no number, thermal tables with a comma in a pad number](371-fuse-inputs/rd.md) | ready | easy | - | dev | none |
 | 372 | [Bug: `layout coil` and `dc` with board thickness 0, `layout thermal` with a tiny `--png-every`](372-layout-odd-inputs/rd.md) | ready | easy | - | dev | none |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
+| 374 | [Cleanup after 355 to 026](374-cleanup/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
@@ -52,6 +52,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 365 done 2026-12-31: cleanup, no change of behaviour, bug tickets 366 to 372, tests 373.
 - 025 done 2026-12-30: simulation tools of `lohuwika-mcp`. No ticket waited for it.
 - 026 done 2026-12-30: live events and day log of `lohuwika-mcp`, checked with a real KiCad 10.0.8 on Linux. 241 waits only for eda#004, 027 for 241.
 - 366 to 373: found by cleanup 365 (2026-12-30), all `Needs: none`. 373 changes tests: after the test rebuild, or as a part of it.

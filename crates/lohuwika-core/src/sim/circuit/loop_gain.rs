@@ -4,8 +4,6 @@
 //! inside the loop injects a voltage, then a current, and the loop stays closed. Method and
 //! limits: `docs/api/loop-gain.md`.
 
-use std::ops::ControlFlow;
-
 use lohuwika_math::complex::Complex;
 
 use super::ac::{AcError, Linear, System};
@@ -268,24 +266,21 @@ fn refine(
 ) -> Result<Point, AcError> {
     let (mut from, mut to) = (c.from, c.to);
     let side = below(&from);
-    let mut step = |from: &mut Point, to: &mut Point| -> Result<ControlFlow<()>, AcError> {
+    loop {
         let hz = from.hz * (to.hz / from.hz).sqrt();
         if to.hz / from.hz - 1.0 < 1e-12 || hz <= from.hz || hz >= to.hz {
-            return Ok(ControlFlow::Break(()));
+            return Ok(to);
         }
         let gain = probe.gain(hz)?.forward;
         let phase = unwrap(gain.degrees(), 0.5 * (from.phase + to.phase));
         let db = gain.db();
         let middle = Point { hz, db, phase };
         if below(&middle) == side {
-            *from = middle;
+            from = middle;
         } else {
-            *to = middle;
+            to = middle;
         }
-        Ok(ControlFlow::Continue(()))
-    };
-    while step(&mut from, &mut to)?.is_continue() {}
-    Ok(to)
+    }
 }
 
 impl Linear<'_> {

@@ -251,7 +251,7 @@ impl<'a> Thermal<'a> {
             *q += loss;
         }
         // Parts whose loss follows from their current: half of it goes into each pad. The fuses of
-        // LoHuWiKa#038 belong here.
+        // LoHuWiKa#039 belong here.
         for (e, pads) in s.elements.iter().zip(&self.element_pads) {
             for cells in pads {
                 for c in cells {
@@ -281,7 +281,7 @@ impl<'a> Thermal<'a> {
             let limit = self.cfg.dc.max_iterations;
             self.model.advance(step, &q, &mut t, limit)?;
             let (max, c) = hottest(&t);
-            if max.is_nan() || max > MAX_C {
+            if max > MAX_C {
                 let (_, ix, iy) = self.grid().split(c);
                 let (x, y) = self.grid().centre(ix, iy);
                 let what =

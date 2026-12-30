@@ -375,7 +375,7 @@ impl<'a> Files<'a> {
     /// Data of the temperature overlay (R8).
     fn overlay(&self) -> J {
         let all = self.frames.iter().flat_map(|f| &f.temperature);
-        let (lo, hi) = range(&all.map(|t| f64::from(*t)).collect::<Vec<f64>>());
+        let (lo, hi) = range(all.map(|t| f64::from(*t)));
         let parts = self.thermal.parts.iter().enumerate().map(|(k, p)| {
             let (a, b) = (p.area.min, p.area.max);
             J::obj([
@@ -417,7 +417,7 @@ pub(crate) fn image(g: &Grid, t: &[f64], scale: Option<(f64, f64)>) -> Vec<u8> {
     let nl = g.layers.len();
     let k = (1600 / g.nx.max(g.ny * nl)).clamp(1, 8);
     let (w, h) = (g.nx * k, g.ny * k * nl + GAP * (nl - 1));
-    let (lo, hi) = scale.unwrap_or_else(|| range(t));
+    let (lo, hi) = scale.unwrap_or_else(|| range(t.iter().copied()));
     let mut rgb = vec![255u8; w * h * 3];
     for (c, t) in t.iter().enumerate() {
         let (l, ix, iy) = g.split(c);
@@ -442,10 +442,10 @@ fn object(pairs: Vec<(&'static str, J)>) -> J {
 }
 
 /// Lowest and highest temperature of the board.
-fn range(t: &[f64]) -> (f64, f64) {
-    let known = t.iter().filter(|t| !t.is_nan());
+fn range(t: impl Iterator<Item = f64>) -> (f64, f64) {
+    let known = t.filter(|t| !t.is_nan());
     known.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
-        (lo.min(*t), hi.max(*t))
+        (lo.min(t), hi.max(t))
     })
 }
 

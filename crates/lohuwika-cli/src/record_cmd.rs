@@ -62,8 +62,8 @@ impl Record {
     }
 }
 
-/// The first given option of `given` that `run --record none` refuses (it writes a file or
-/// needs the rows): a plain usage error. `None`: no conflict. `-o` is checked before (E1074).
+/// The first given option of `given`, the options that cannot be used together with another one.
+/// `None`: no conflict. For `run --record none`, `-o` is checked before (E1074).
 pub(crate) fn conflict(given: &[(bool, &'static str)]) -> Option<&'static str> {
     given.iter().find(|(g, _)| *g).map(|(_, o)| *o)
 }

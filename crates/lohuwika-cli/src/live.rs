@@ -402,19 +402,18 @@ impl<'a> Live<'a> {
     }
 
     pub(crate) fn line(&mut self, v: &Value) {
-        if let Sink::To(to) = &mut self.sink {
-            to(v.clone());
-            return;
-        }
-        let text = format!("{v}\n");
+        let text = || format!("{v}\n");
         let ok = match &mut self.sink {
-            Sink::Out(out) => out.write_all(text.as_bytes()).and_then(|()| out.flush()),
-            Sink::File(file, _) => file.write_all(text.as_bytes()),
+            Sink::Out(out) => out.write_all(text().as_bytes()).and_then(|()| out.flush()),
+            Sink::File(file, _) => file.write_all(text().as_bytes()),
             Sink::Port(port) => {
-                port.line(text);
+                port.line(text());
                 Ok(())
             }
-            Sink::To(_) => Ok(()),
+            Sink::To(to) => {
+                to(v.clone());
+                Ok(())
+            }
         };
         if let (Err(e), Sink::Out(_)) = (&ok, &self.sink) {
             self.closed |= e.kind() == ErrorKind::BrokenPipe;

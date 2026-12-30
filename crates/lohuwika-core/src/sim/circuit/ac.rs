@@ -541,8 +541,7 @@ impl<'a> Linear<'a> {
                 parts.conduct(nodes, CB, g(if on { GMIN } else { 1.0 / d.p }));
                 parts.conduct(nodes, AB, g(GMIN));
             }
-            Kind::Charge => {
-                // i = jw sum dq/dv_k v_k (LoHuWiKa#216).
+            Kind::Bi | Kind::Bv | Kind::Charge => {
                 let ctl = Controls {
                     branch: &self.branch,
                     drivers: &[],
@@ -559,39 +558,7 @@ impl<'a> Linear<'a> {
                         Term::Node(n) => n - 1,
                         Term::Current(device) => self.branch[device],
                     };
-                    parts.flows.push(Flow {
-                        from: 0,
-                        to: 1,
-                        column,
-                        coefficient: c(slope),
-                    });
-                }
-            }
-            Kind::Bi | Kind::Bv => {
-                let ctl = Controls {
-                    branch: &self.branch,
-                    drivers: &[],
-                    drives: &[],
-                    past: None,
-                    slots: &self.bias.slots,
-                };
-                let value = |&term: &Term| ctl.value(x, term, RUNNING);
-                let mut values: Vec<f64> = d.terms.iter().map(value).collect();
-                let slopes = source_slopes(d, &mut values);
-                for (&term, slope) in d.terms.iter().zip(slopes) {
-                    let column = match term {
-                        Term::Node(0) | Term::Time | Term::Slot(_) => continue,
-                        Term::Node(n) => n - 1,
-                        Term::Current(device) => self.branch[device],
-                    };
-                    if d.kind() == Kind::Bi {
-                        parts.flows.push(Flow {
-                            from: 0,
-                            to: 1,
-                            column,
-                            coefficient: g(slope),
-                        });
-                    } else {
+                    if d.kind() == Kind::Bv {
                         let y = match d.delay {
                             Some((_, seconds)) => Coefficient::Special(Special::Delay {
                                 gain: -slope,
@@ -600,6 +567,15 @@ impl<'a> Linear<'a> {
                             None => g(-slope),
                         };
                         parts.row.push((column, y));
+                    } else {
+                        // Charge: i = jw sum dq/dv_k v_k (LoHuWiKa#216).
+                        let charge = d.kind() == Kind::Charge;
+                        parts.flows.push(Flow {
+                            from: 0,
+                            to: 1,
+                            column,
+                            coefficient: if charge { c(slope) } else { g(slope) },
+                        });
                     }
                 }
                 if d.kind() == Kind::Bi {
