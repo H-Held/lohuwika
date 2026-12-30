@@ -1,10 +1,10 @@
 # 290 - Stray field: reach the toroid ratios of the notes
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/290-stray-field-toroid-ratios
 - Merge into: dev
