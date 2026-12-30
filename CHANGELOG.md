@@ -547,6 +547,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika-mcp serve` on Windows: a state folder with explicit access entries of other accounts (also a new folder, below
   some folders) stopped the start with `unsafe state folder <dir>: 3 access entries instead of 1`. These entries are
   removed now; the check stays: exactly one entry, the current user (LoHuWiKa#342). (Z)
+- `.pz ... zer` on a circuit without a unique solution gives E1183 like `pz` and `pol`; before, it gave E1184 "the input
+  has no influence" (LoHuWiKa#344). (Z)
 - `lohuwika run` without `.tran`: `--reuse` is the documented error (exit 1), and `--fast`, `--max-step`, `--max-steps`,
   `--format bin` and `--thin` are usage errors; before, they were ignored without a message. `--cache` gives a notice.
   `lohuwika fit --write-params` with a name that cannot be written stops before the fit instead of after it
