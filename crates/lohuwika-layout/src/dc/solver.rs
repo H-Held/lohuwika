@@ -93,6 +93,17 @@ const RESTARTS: usize = 3;
 /// residual below `tol` but the true one above), `x` is accepted if its residual is at most
 /// `floor`.
 pub fn cg(a: &Csr, b: &[f64], tol: f64, floor: f64, max_iter: usize) -> CgResult {
+    cg_until(a, b, (tol, floor), max_iter, &|| false)
+}
+
+/// As [`cg`]; it also ends, not converged, as soon as `stop` says so (asked before every step).
+pub fn cg_until(
+    a: &Csr,
+    b: &[f64],
+    (tol, floor): (f64, f64),
+    max_iter: usize,
+    stop: &dyn Fn() -> bool,
+) -> CgResult {
     let n = a.n;
     let bnorm = dot(b, b).sqrt();
     if n == 0 || bnorm == 0.0 {
@@ -146,7 +157,7 @@ pub fn cg(a: &Csr, b: &[f64], tol: f64, floor: f64, max_iter: usize) -> CgResult
             p.copy_from_slice(&z);
             rz = dot(&r, &z);
         }
-        if it >= max_iter {
+        if it >= max_iter || stop() {
             let res = true_residual(&x, &mut q);
             return CgResult {
                 x,

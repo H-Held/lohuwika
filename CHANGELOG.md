@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika live <board.kicad_pcb> --live <target>`: runs the layout checks again after every change of a KiCad board
+  and sends one JSON line per check with what changed (`--checks`, `--config`). With `--netlist` and `--mc` a Monte
+  Carlo analysis follows; `[[live.param]]` in `lohuwika-layout.toml` gives elements of the netlist the trace
+  resistance or loop inductance of the layout (`--seed`, `--jobs`, `--library`). A new change stops the analysis of
+  the state before; every line has its `board_rev`. New errors E1420 to E1424
+  ([docs/api/live.md](docs/api/live.md#live-layout-lohuwika-live), LoHuWiKa#113). (Y)
 - PCB edit tools in `lohuwika-mcp` (level `edit`): `pcb_place_footprint`, `pcb_move_item`, `pcb_add_track`,
   `pcb_add_via`, `pcb_delete_items`, `pcb_set_field`. One undoable KiCad commit per call, dropped on any failure; the
   answer has `commit_id`, created, changed (before, after) and deleted UUIDs. Locked items, unknown nets and duplicate
