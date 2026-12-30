@@ -30,7 +30,6 @@ counts.
 | 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | ready | medium | - | dev | none |
 | 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | ready | hard | - | dev | 110 (done) |
 | 328 | [Coupled inductors saturate: `l_vs_current` with `coupling`](328-coupled-inductor-saturation/rd.md) | ready | expert | - | dev | none |
-| 329 | [Cleanup after 067 to 318](329-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 331 | [Netlists take `K` (coupled inductors) and `F` (current-controlled current source)](331-netlist-k-and-f-elements/rd.md) | ready | hard | - | dev | none (work done on `ticket/331-netlist-k-and-f-elements`) |
 | 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | ready | easy | - | dev | none |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
@@ -43,6 +42,7 @@ counts.
 | 362 | [Magnetic coupling between copper parts of the board](362-board-coil-coupling/rd.md) | blocked | hard | - | dev | 331 |
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | blocked | expert | - | dev | 192, 359 |
+| 365 | [Cleanup after 323 to 038](365-cleanup/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
@@ -58,6 +58,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 329 done 2026-12-30: cleanup after 067 to 340. Next cleanup: 365, ready.
 - 245, 290, 331, 332: ready since 2026-12-30, decided by Henry. 331 needs only one line, then 362 can start. 333 dropped.
 - 039: ready since 2026-12-30, 037 and 038 done.
 - 038 done 2026-12-30: fuse parts.
@@ -326,8 +327,7 @@ No push to the ticket branch for 48 h or more (checked 2026-12-26 13:50 UTC; loc
 
 Locks of 037, 083, 113, 178, 218 and 323 to 327 were taken over on 2026-12-29
 and released the same day, see "Can start now". 210 stays with its lock holder.
-200 waits for a decision and keeps its lock, 223 is decided and keeps its lock. 329 was taken over
-(lock 20261227T233025Z-4cdef4b5) and stays with its new holder.
+200 waits for a decision and keeps its lock, 223 is decided and keeps its lock. 329 is done.
 
 ## Open decisions
 

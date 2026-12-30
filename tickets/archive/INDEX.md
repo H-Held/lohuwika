@@ -296,6 +296,7 @@
 | 325 | Bug: silent wrong voltage behind diodes with a small `rs`; fixed steps stop there | done | 2026-12-30 | dev | [SUMMARY](325-diode-series-resistance-leakage/SUMMARY.md) |
 | 326 | Bug: `import asc` turns `.noise` and other known lines into comments | done | 2026-12-30 | dev | [SUMMARY](326-import-asc-new-analyses/SUMMARY.md) |
 | 327 | Bug: `.loop` with few points gives a wrong margin, `.noise` gives nonsense for a gain of 0, both without a message | done | 2026-12-30 | dev | [SUMMARY](327-loop-and-noise-doubtful-values/SUMMARY.md) |
+| 329 | Cleanup after 067 to 318 | done | 2026-12-30 | dev | [SUMMARY](329-cleanup/SUMMARY.md) |
 | 330 | Bug: `run` reports 2e10 V behind a diode with a B load, exit code 0 | done | 2026-12-26 | dev | [SUMMARY](330-step-control-runs-away/SUMMARY.md) |
 | 216 | Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts | done | 2026-12-26 | dev | [SUMMARY](216-charge-ddt-nonlinear-capacitance/SUMMARY.md) |
 | 021 | lohuwika-mcp core: MCP server, KiCad connection, security, version check | done | 2026-12-26 | dev | [SUMMARY](021-kicad-mcp-core/SUMMARY.md) |
