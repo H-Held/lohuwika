@@ -324,3 +324,5 @@
 | 351 | Security: lohuwika-mcp trusts KiCad sockets in `/tmp/kicad` by a stat before connect, and takes `lib_id` path parts | done | 2026-12-30 | dev | [SUMMARY](351-mcp-kicad-socket-and-lib-id-paths/SUMMARY.md) |
 | 352 | Bug: lohuwika-mcp: stale state folders break `confirm`; relative `KICAD_CLI`; wait errors reported as timeout | done | 2026-12-30 | dev | [SUMMARY](352-mcp-server-state-and-kicad-cli/SUMMARY.md) |
 | 353 | Bug: `run` of a folder without a project file exits 1 without a message; `test` gives E1012 where `run` gives E1051 | done | 2026-12-30 | dev | [SUMMARY](353-project-run-and-test-step-messages/SUMMARY.md) |
+| 354 | Bug: `[[tests.expect]]` reference file gets E0091 next to its cell error | done | 2026-12-30 | dev | [SUMMARY](354-libcheck-expect-file-utf8-after-error/SUMMARY.md) |
+| 357 | `import asc` keeps `.temp` as a line | done | 2026-12-30 | dev | [SUMMARY](357-asc-import-temp-line/SUMMARY.md) |

@@ -561,7 +561,7 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika robust`: a netlist with `.step` is an error (exit 1). Before, only the value of the `.param` line ran and the
   report could say `pass` although a step was outside of its limits ([docs/api/robust.md](docs/api/robust.md),
   LoHuWiKa#324). (Z)
-- `lohuwika run --cache --progress json` with the general solver: the progress lines say `enabled: true` with counts of 0,
+- `lohuwika run --period-cache --progress=json` with the general solver: the progress lines say `enabled: true` with counts of 0,
   as the result does; before, they said `enabled: false` (LoHuWiKa#345). (Z)
 - `lohuwika import asc`: `.noise V(...) <source> dec|oct|lin` and `.pz` stay lines; before, they became comments. `.loop`
   and `.stim` stay too. In a sheet with only `.noise` or `.pz`, `.meas` lines become comments, because `lohuwika run` has
@@ -603,6 +603,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Test `lohuwika-mcp` `mcp_http::c2_other_addresses_are_refused_before_any_socket` failed at random with
   `AddrInUse`: it bound a free port twice. It holds the first listener now (LoHuWiKa#338, TC-338-1). The server
   binds once and has no such race. (Z)
+- `lohuwika-libcheck`: an `expect` file with a wrong cell and bytes that are not UTF-8 gives only the message of the cell, as a
+  `drive` file does; before, a second message about UTF-8 followed (LoHuWiKa#354). (Z)
 - Tests of `lohuwika check-project` (`project_sidecar.rs`) pass on Windows: the test helper now removes the scratch
   folder also in its JSON escaped form and with `/` (TC-337-1). The program output is unchanged; `docs/api/project.md`
   states how messages name the project file and stimulus files (LoHuWiKa#337). (Z)
@@ -610,6 +612,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   of the netlist `MNA singular or ill-conditioned matrix`. An extrapolated Newton start past the exponential law of a
   diode (exponent above 100) is dropped: the step starts again from the last point with backward Euler, as after an
   event, in both solvers (LoHuWiKa#330). (Z)
+- `lohuwika import asc`: `.temp` with one number or one `{expression}` stays a line, so the netlist runs at the temperature of
+  the schematic; before, it became a comment and the run was at 27 degC. A list of temperatures is still a comment with a
+  warning ([docs/api/import-asc.md](docs/api/import-asc.md), LoHuWiKa#357, TC-357-1). (Z)
 - `lohuwika-libcheck check`: tests of parts that checked nothing or could only fail are errors. In `[[tests.expect]]`, a unit
   that does not fit the probe or the sweep is E0031 (`V(p, n)` with `"5 A"` passed before), and an empty `expect` is
   E0005. `min` above `max` is E0034, a sweep downwards or with more than 100000 steps is E0206 as in `library-test`, `at`
