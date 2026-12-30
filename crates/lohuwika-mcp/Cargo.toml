@@ -29,8 +29,8 @@ path = "src/main.rs"
 
 [target.'cfg(unix)'.dependencies]
 # Already in the tree through ctrlc; feature `user` for `getuid` (owner checks), `signal`
-# for killing the process group of kicad-cli (LoHuWiKa#024).
-nix = { version = "0.32", default-features = false, features = ["user", "signal"] }
+# for killing the process group of kicad-cli (LoHuWiKa#024), `process` for `waitid`.
+nix = { version = "0.32", default-features = false, features = ["user", "signal", "process"] }
 # Already in the tree through nix; `SO_PEERCRED` / `getpeereid` in `src/peer.rs` (LoHuWiKa#351).
 libc = "0.2"
 

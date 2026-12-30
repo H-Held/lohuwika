@@ -748,6 +748,93 @@ fn c10_kicad_rejects_and_the_commit_is_dropped() {
     s.finish();
 }
 
+/// LoHuWiKa#356: a commit without an id is dropped, nothing is written.
+#[test]
+fn begin_commit_without_an_id() {
+    let (_d, fake, c) = setup("pcb-noid");
+    let mut s = edit_session(c, &fake);
+    let before = fake.items();
+    fake.state.lock().unwrap().no_commit_id = true;
+    let a = s.call("pcb_delete_items", json!({"uuids": [TRACK_GND]}));
+    assert_eq!(
+        error(&a),
+        (
+            -32006,
+            "unexpected answer from KiCad: BeginCommit gave no commit id".into()
+        )
+    );
+    assert_eq!(fake.writes(), ["BeginCommit", "EndCommit"]);
+    assert_eq!(fake.items(), before);
+    // The next call works again.
+    fake.state.lock().unwrap().no_commit_id = false;
+    result(&s.call("pcb_delete_items", json!({"uuids": [TRACK_GND]})));
+    assert!(fake.item(TRACK_GND).is_none());
+    s.finish();
+}
+
+/// LoHuWiKa#356: KiCad refuses to delete an item; the whole commit is dropped.
+#[test]
+fn an_immutable_item_is_not_deleted() {
+    let (_d, fake, c) = setup("pcb-immutable");
+    let mut s = edit_session(c, &fake);
+    let before = fake.items();
+    fake.state.lock().unwrap().immutable = true;
+    let a = s.call("pcb_delete_items", json!({"uuids": [TRACK_GND, VIA_VCC]}));
+    assert_eq!(error(&a), (-32006, "KiCad answered IDS_IMMUTABLE".into()));
+    assert_eq!(fake.writes(), ["BeginCommit", "DeleteItems", "EndCommit"]);
+    assert_eq!(fake.items(), before);
+    assert!(fake.state.lock().unwrap().commits.is_empty());
+    s.finish();
+}
+
+/// LoHuWiKa#356: an item type this server does not know is refused before any write.
+#[test]
+fn an_unknown_item_type_is_not_deleted() {
+    const BARCODE: &str = "66666666-6666-4666-8666-666666666666";
+    let (_d, fake, c) = setup("pcb-barcode");
+    let mut id = lohuwika_mcp::proto::Writer::new();
+    id.message(1, &board::kiid(BARCODE));
+    let item = ("kiapi.board.types.Barcode".to_owned(), id.into_bytes());
+    fake.state.lock().unwrap().items.push(item);
+    let mut s = edit_session(c, &fake);
+    let before = fake.items();
+    let a = s.call("pcb_delete_items", json!({"uuids": [TRACK_GND, BARCODE]}));
+    assert_eq!(
+        error(&a),
+        (-32011, "pcb_delete_items cannot delete a Barcode".into())
+    );
+    assert!(fake.writes().is_empty());
+    assert_eq!(fake.items(), before);
+    s.finish();
+}
+
+/// LoHuWiKa#356: a library of another program in the project's `fp-lib-table`.
+#[test]
+fn a_library_of_another_type_is_refused() {
+    let (d, fake, c) = setup("pcb-libtype");
+    let table = d.join("prj/fp-lib-table");
+    let kicad = std::fs::read_to_string(&table).unwrap();
+    std::fs::write(&table, kicad.replace("\"KiCad\"", "\"Eagle\"")).unwrap();
+    let mut s = edit_session(c, &fake);
+    let args = json!({"lib_id": LIB, "ref": "R9", "x_mm": 1, "y_mm": 1});
+    let a = s.call("pcb_place_footprint", args.clone());
+    assert_eq!(
+        error(&a),
+        (
+            -32011,
+            format!(
+                "footprint '{LIB}' not found: library 'Resistor_SMD' has type Eagle; \
+                 only KiCad libraries are supported"
+            )
+        )
+    );
+    assert!(fake.writes().is_empty());
+    std::fs::write(&table, kicad).unwrap();
+    result(&s.call("pcb_place_footprint", args));
+    assert_eq!(find_ref(&fake, "R9").len(), 1);
+    s.finish();
+}
+
 #[test]
 fn c11_kicad_closes_before_end_commit() {
     let (_d, fake, c) = setup("pcb-c11");

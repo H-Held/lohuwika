@@ -8,6 +8,7 @@
 
 mod common;
 
+use common::nng::{self, inner, reply, Answer};
 use common::{error, fixture, mcp_command, result, temp_dir, Stdio1};
 use lohuwika_layout::{Detail, Options};
 use lohuwika_mcp::kicad::{self, KicadClient};
@@ -17,7 +18,6 @@ use lohuwika_mcp::server::{Config, Server};
 use lohuwika_mcp::tools::Levels;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -37,31 +37,6 @@ type Seen = Arc<Mutex<Vec<String>>>;
 struct FakeKicad {
     path: PathBuf,
     seen: Seen,
-}
-
-fn inner(req: &[u8]) -> (String, Vec<u8>) {
-    let f = proto::fields(req).unwrap();
-    let any = proto::fields(proto::get_bytes(&f, 2).unwrap().unwrap()).unwrap();
-    let url = proto::get_string(&any, 1).unwrap();
-    let value = proto::get_bytes(&any, 2)
-        .unwrap()
-        .unwrap_or_default()
-        .to_vec();
-    (url.rsplit('/').next().unwrap().to_owned(), value)
-}
-
-fn reply(status: u64, message: &str, inner_type: &str, value: &[u8]) -> Vec<u8> {
-    let mut st = Writer::new();
-    st.uint(1, status);
-    st.string(2, message);
-    let mut any = Writer::new();
-    any.string(1, &format!("type.googleapis.com/{inner_type}"));
-    any.bytes(2, value);
-    let mut w = Writer::new();
-    w.message(1, &Writer::new());
-    w.message(2, &st);
-    w.message(3, &any);
-    w.into_bytes()
 }
 
 impl Kicad {
@@ -104,38 +79,13 @@ impl Kicad {
     }
 
     fn start(self, dir: &Path) -> FakeKicad {
-        use std::os::unix::net::UnixListener;
-        let path = dir.join("api.sock");
-        let _ = std::fs::remove_file(&path);
-        let l = UnixListener::bind(&path).unwrap();
         let fx = fixture();
         let seen = Arc::new(Mutex::new(Vec::new()));
         let s2 = Arc::clone(&seen);
-        std::thread::spawn(move || {
-            for s in l.incoming() {
-                let Ok(mut s) = s else { break };
-                let mut hs = [0u8; 8];
-                if s.read_exact(&mut hs).is_err() {
-                    continue;
-                }
-                s.write_all(&[0, b'S', b'P', 0, 0, 0x31, 0, 0]).unwrap();
-                let mut head = [0u8; 9];
-                if s.read_exact(&mut head).is_err() {
-                    continue;
-                }
-                let len = u64::from_be_bytes(head[1..].try_into().unwrap()) as usize;
-                let mut payload = vec![0u8; len];
-                s.read_exact(&mut payload).unwrap();
-                let (id, body) = payload.split_at(4);
-                let (ty, value) = inner(body);
-                s2.lock().unwrap().push(ty.clone());
-                let r = self.answer(&ty, &value, &fx);
-                let mut out = vec![1u8];
-                out.extend_from_slice(&((r.len() + 4) as u64).to_be_bytes());
-                out.extend_from_slice(id);
-                out.extend_from_slice(&r);
-                let _ = s.write_all(&out);
-            }
+        let path = nng::serve(dir, move |req| {
+            let (ty, value) = inner(req);
+            s2.lock().unwrap().push(ty.clone());
+            Answer::Reply(self.answer(&ty, &value, &fx))
         });
         FakeKicad { path, seen }
     }
@@ -789,4 +739,107 @@ fn binary_lists_the_layout_tools_and_traces_the_call() {
     }
     let all = found.join("\n");
     assert!(all.contains("\"tool\":\"layout_loops\""), "{all}");
+}
+
+/// LoHuWiKa#356: line ends of the config stay as they are.
+#[test]
+fn config_set_keeps_crlf() {
+    let board = layout_fixture("loop_square.kicad_pcb");
+    let config = format!("# mine\n{SQUARE}").replace('\n', "\r\n");
+    let s = Setup::new("crlf", &board, Some(&config));
+    let r = server_with(&s, "edit", true);
+    let pads = json!(["J1.1", "J2.1", "J3.1", "J4.1"]);
+    for (name, action) in [("sq", "changed"), ("two", "added")] {
+        let entry = json!({"name": name, "pads": pads, "max_area_mm2": 40});
+        let a = call(
+            &r,
+            "layout_config_set",
+            json!({"kind": "loop", "entry": entry}),
+        );
+        assert_eq!(result(&a)["action"], action);
+    }
+    let new = s.config().unwrap();
+    assert!(new.starts_with("# mine\r\n[[loop]]\r\n"), "{new:?}");
+    assert_eq!(new.matches('\n').count(), new.matches("\r\n").count());
+    assert_eq!(new.matches("max_area_mm2 = 40\r\n").count(), 2, "{new:?}");
+    assert!(!new.contains("150"), "{new:?}");
+    // A file with `\n` gets no `\r`.
+    let s = Setup::new("lf", &board, Some(SQUARE));
+    let r = server_with(&s, "edit", true);
+    let entry = json!({"name": "sq", "pads": pads});
+    result(&call(
+        &r,
+        "layout_config_set",
+        json!({"kind": "loop", "entry": entry}),
+    ));
+    assert!(!s.config().unwrap().contains('\r'));
+}
+
+/// LoHuWiKa#356: an entry that is no `[[loop]]` table is not touched.
+#[test]
+fn config_set_leaves_an_inline_table_to_the_user() {
+    let config = "loop = [{ name = \"sq\", pads = [\"J1.1\", \"J2.1\", \"J3.1\", \"J4.1\"] }]\n";
+    let s = Setup::new(
+        "inline",
+        &layout_fixture("loop_square.kicad_pcb"),
+        Some(config),
+    );
+    let r = server_with(&s, "edit", true);
+    let entry = json!({"name": "sq", "pads": ["J1.1", "J2.1", "J3.1"]});
+    let a = call(
+        &r,
+        "layout_config_set",
+        json!({"kind": "loop", "entry": entry}),
+    );
+    assert_eq!(
+        error(&a),
+        (
+            -32030,
+            format!(
+                "error E0705: invalid config {}:1: entry 'sq' is not a [[loop]] table; \
+                 change it by hand",
+                s.project.join("lohuwika-layout.toml").display()
+            )
+        )
+    );
+    assert_eq!(s.config().unwrap(), config);
+    temp_is_empty(&r);
+}
+
+/// LoHuWiKa#356: E0707 and E0708 name the baseline in the project folder.
+#[test]
+fn a_baseline_that_cannot_be_read_or_written() {
+    use std::os::unix::fs::PermissionsExt;
+    let board = layout_fixture("loop_square.kicad_pcb");
+    let s = Setup::new("baseline-io", &board, Some(SQUARE));
+    let r = server(&s);
+    let folder = s.project.join(".lohuwika-layout");
+    let base = folder.join("baseline-loops.json");
+    // A file stands where the folder belongs.
+    std::fs::write(&folder, "mine").unwrap();
+    let a = call(&r, "layout_loops", json!({"save_baseline": true}));
+    let (code, text) = error(&a);
+    let want = format!("error E0708: cannot write baseline '{}': ", base.display());
+    assert!(code == -32030 && text.starts_with(&want), "{code} {text}");
+    assert_eq!(std::fs::read_to_string(&folder).unwrap(), "mine");
+    std::fs::remove_file(&folder).unwrap();
+    result(&call(&r, "layout_loops", json!({"save_baseline": true})));
+
+    let mode = |m| std::fs::set_permissions(&base, PermissionsExt::from_mode(m)).unwrap();
+    mode(0o000);
+    if std::fs::read(&base).is_err() {
+        let a = call(&r, "layout_loops", json!({"compare": true}));
+        let (code, text) = error(&a);
+        let want = format!(
+            "error E0707: baseline '{}' cannot be read: ",
+            base.display()
+        );
+        assert!(code == -32030 && text.starts_with(&want), "{code} {text}");
+    } else {
+        // root reads every file.
+        assert!(nix::unistd::geteuid().is_root());
+    }
+    mode(0o600);
+    result(&call(&r, "layout_loops", json!({"compare": true})));
+    temp_is_empty(&r);
 }
