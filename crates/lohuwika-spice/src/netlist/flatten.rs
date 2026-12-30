@@ -212,20 +212,14 @@ fn split_switches(text: &str) -> (String, Vec<(String, bool)>) {
 }
 
 impl Flattener {
-    fn note(
-        &mut self,
-        loc: &SourceLoc,
-        element: &str,
-        feature: String,
-        kind: ReportKind,
-        reason: String,
-    ) {
+    /// Report something that is not supported.
+    fn note(&mut self, loc: &SourceLoc, element: &str, feature: String, reason: String) {
         self.out.report.push(ReportItem {
             file: loc.file.clone(),
             line: loc.line,
             element: element.to_owned(),
             feature,
-            kind,
+            kind: ReportKind::Unsupported,
             reason,
         });
     }
@@ -276,7 +270,6 @@ impl Flattener {
                     &locs[k],
                     element,
                     format!(".param {}", ps[k].0),
-                    ReportKind::Unsupported,
                     err[k].clone(),
                 );
             }
@@ -322,7 +315,6 @@ impl Flattener {
                     loc,
                     element,
                     format!("parameter expression {tok}"),
-                    ReportKind::Unsupported,
                     e.message().to_owned(),
                 );
                 tok.to_owned()
@@ -351,7 +343,6 @@ impl Flattener {
                     loc,
                     element,
                     format!("expression {tok}"),
-                    ReportKind::Unsupported,
                     e.message().to_owned(),
                 );
                 tok.to_owned()
@@ -371,37 +362,27 @@ impl Flattener {
         None
     }
 
-    /// True when a model `name` is visible from frame `f`.
-    fn model_visible(&self, f: &Frame, name: &str) -> bool {
+    /// Scope that defines the model `name`, as seen from frame `f`.
+    fn model_scope(&self, f: &Frame, name: &str) -> Option<usize> {
         let mut s = Some(f.scope);
         while let Some(i) = s {
             if self.defs.scopes[i].models.contains_key(name) {
-                return true;
+                return Some(i);
             }
             s = self.defs.scopes[i].parent;
         }
-        false
+        None
     }
 
     /// Flattened key of model `name` as seen from frame `f`. The model is evaluated once
     /// per instance of its defining scope. Returns an empty key when it is not defined.
     fn model_ref(&mut self, f: &Rc<Frame>, name: &str, loc: &SourceLoc, element: &str) -> String {
         let defs = Rc::clone(&self.defs);
-        let mut owner = None;
-        let mut s = Some(f.scope);
-        while let Some(i) = s {
-            if defs.scopes[i].models.contains_key(name) {
-                owner = Some(i);
-                break;
-            }
-            s = defs.scopes[i].parent;
-        }
-        let Some(owner) = owner else {
+        let Some(owner) = self.model_scope(f, name) else {
             self.note(
                 loc,
                 element,
                 format!("model {name}"),
-                ReportKind::Unsupported,
                 "model not defined".to_owned(),
             );
             return String::new();
@@ -434,7 +415,6 @@ impl Flattener {
                         &md.loc,
                         &key,
                         format!("model parameter {pk}"),
-                        ReportKind::Unsupported,
                         e.message().to_owned(),
                     ),
                 }
@@ -447,7 +427,6 @@ impl Flattener {
                 loc,
                 element,
                 format!("model type {mtype}"),
-                ReportKind::Unsupported,
                 format!("model type not supported (model {key})"),
             );
         }
@@ -484,7 +463,7 @@ impl Flattener {
                     feature = format!("function {}", &msg[a..end]);
                 }
                 let name = e.name.clone();
-                self.note(loc, &name, feature, ReportKind::Unsupported, msg);
+                self.note(loc, &name, feature, msg);
             }
         }
     }
@@ -524,7 +503,6 @@ impl Flattener {
                 loc,
                 &name,
                 "nodes".to_owned(),
-                ReportKind::Unsupported,
                 format!("too few nodes ({n} expected)"),
             );
         }
@@ -546,7 +524,6 @@ impl Flattener {
                     loc,
                     &name,
                     "value".to_owned(),
-                    ReportKind::Unsupported,
                     "expression of the form key=... expected".to_owned(),
                 );
             }
@@ -591,7 +568,6 @@ impl Flattener {
                 &l.loc,
                 &name,
                 "name".to_owned(),
-                ReportKind::Unsupported,
                 "duplicate element name after flattening".to_owned(),
             );
         }
@@ -627,7 +603,6 @@ impl Flattener {
                         loc,
                         &name,
                         format!("{kind} {kw}"),
-                        ReportKind::Unsupported,
                         if kw == "laplace" {
                             "laplace needs four nets: <out+> <out-> <in+> <in-> laplace=<expr>"
                         } else {
@@ -649,7 +624,6 @@ impl Flattener {
                         loc,
                         &name,
                         format!("{kind} poly"),
-                        ReportKind::Unsupported,
                         "form not supported".to_owned(),
                     );
                 } else if let Some(d) = tok.get(3) {
@@ -670,7 +644,7 @@ impl Flattener {
                 let mut mi = 0;
                 for k in 4..=5 {
                     if let Some(t) = tok.get(k) {
-                        if self.model_visible(f, t) {
+                        if self.model_scope(f, t).is_some() {
                             mi = k;
                             break;
                         }
@@ -684,7 +658,6 @@ impl Flattener {
                         loc,
                         &name,
                         "model".to_owned(),
-                        ReportKind::Unsupported,
                         "no defined model found at position 4 or 5".to_owned(),
                     );
                     self.store_args(f, &mut e, &tok, guess, loc);
@@ -718,7 +691,6 @@ impl Flattener {
                     loc,
                     &name,
                     "W".to_owned(),
-                    ReportKind::Unsupported,
                     "current-controlled switch is not supported".to_owned(),
                 );
             }
@@ -750,7 +722,6 @@ impl Flattener {
                     loc,
                     &name,
                     kind.to_ascii_uppercase().to_string(),
-                    ReportKind::Unsupported,
                     "element type not supported".to_owned(),
                 );
             }
@@ -772,7 +743,6 @@ impl Flattener {
                 &l.loc,
                 iname,
                 "X".to_owned(),
-                ReportKind::Unsupported,
                 format!("unreadable part instance: {}", l.text),
             );
             return;
@@ -782,7 +752,6 @@ impl Flattener {
                 &l.loc,
                 iname,
                 "name".to_owned(),
-                ReportKind::Unsupported,
                 "duplicate instance name after flattening".to_owned(),
             );
         }
@@ -825,7 +794,6 @@ impl Flattener {
                 &l.loc,
                 &iname,
                 "X".to_owned(),
-                ReportKind::Unsupported,
                 "subcircuit name missing".to_owned(),
             );
             return;
@@ -845,7 +813,6 @@ impl Flattener {
                 &l.loc,
                 &iname,
                 format!("subcircuit {sub}"),
-                ReportKind::Unsupported,
                 "subcircuit not defined".to_owned(),
             );
             return;
@@ -858,7 +825,6 @@ impl Flattener {
                 &l.loc,
                 &iname,
                 format!("subcircuit {sub}"),
-                ReportKind::Unsupported,
                 format!("connection count {nconn} instead of {}", def.ports.len()),
             );
             return;
@@ -868,7 +834,6 @@ impl Flattener {
                 &l.loc,
                 &iname,
                 format!("subcircuit {sub}"),
-                ReportKind::Unsupported,
                 "nesting depth exceeded".to_owned(),
             );
             return;
@@ -878,7 +843,6 @@ impl Flattener {
                 &l.loc,
                 &iname,
                 "name".to_owned(),
-                ReportKind::Unsupported,
                 "duplicate instance name after flattening".to_owned(),
             );
         }
@@ -907,7 +871,6 @@ impl Flattener {
                 &l.loc,
                 &iname,
                 "instance parameters".to_owned(),
-                ReportKind::Unsupported,
                 format!("unreadable parameter list: {tail}"),
             );
         }
@@ -930,7 +893,6 @@ impl Flattener {
                     &l.loc,
                     &iname,
                     format!("parameter {key}"),
-                    ReportKind::Unsupported,
                     e.message().to_owned(),
                 ),
             }
@@ -945,7 +907,6 @@ impl Flattener {
                     &l.loc,
                     &iname,
                     "instance multiplier m".to_owned(),
-                    ReportKind::Unsupported,
                     format!("m is not declared as a parameter of {sub}"),
                 );
             } else {
@@ -953,7 +914,6 @@ impl Flattener {
                     &l.loc,
                     &iname,
                     format!("parameter {key}"),
-                    ReportKind::Unsupported,
                     format!("not declared in .subckt {sub}"),
                 );
             }
@@ -974,7 +934,6 @@ impl Flattener {
                     &l.loc,
                     &f.path,
                     format!("directive {first} in .subckt"),
-                    ReportKind::Unsupported,
                     "directives inside subcircuits are not evaluated".to_owned(),
                 );
             }
@@ -1051,7 +1010,6 @@ impl Flattener {
                 &l.loc,
                 &name,
                 format!("directive {name}"),
-                ReportKind::Unsupported,
                 "directive not supported".to_owned(),
             );
         }
@@ -1177,7 +1135,6 @@ pub fn flatten_at(
                     &l.loc,
                     ".temp",
                     "directive .temp".to_owned(),
-                    ReportKind::Unsupported,
                     "the value depends on the temperature itself".to_owned(),
                 );
             }

@@ -7,7 +7,7 @@ use std::io::Write;
 use lohuwika_core::sim::circuit::{PoleZeroError, PoleZeroList, PoleZeroRoot};
 use lohuwika_spice::import::{PoleZero, Simulation};
 
-use crate::csv::push_g;
+use crate::csv::text_g;
 use crate::record_cmd::{Choice, Record};
 use crate::{ac_cmd, op_cmd, RunOutcome};
 
@@ -33,10 +33,8 @@ pub(crate) struct Analysis<'a> {
 }
 
 fn text_of(v: f64, digits: i32) -> String {
-    let mut s = String::new();
     // No negative zero.
-    push_g(&mut s, v + 0.0, digits);
-    s
+    text_g(v + 0.0, digits)
 }
 
 fn place(r: &PoleZeroRoot) -> String {
@@ -211,13 +209,7 @@ pub(crate) fn run(
     if let Some(e) = failed {
         return failure(&e, what, simulation, err);
     }
-    RunOutcome {
-        code: crate::EXIT_OK,
-        outcomes: Vec::new(),
-        errors: Vec::new(),
-        power: Vec::new(),
-        limits: None,
-    }
+    RunOutcome::good()
 }
 
 #[cfg(test)]

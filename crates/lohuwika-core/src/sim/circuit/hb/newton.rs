@@ -767,7 +767,7 @@ impl<'a> Solver<'a> {
         None
     }
 
-    /// Samples of the unknown `column`, for notices.
+    /// Sample of the unknown `column` with the largest size, with its sign, for notices.
     pub(super) fn peak(&self, x: &[Complex], column: usize) -> f64 {
         let wave = self.samples_of(x, column);
         wave.iter()

@@ -31,7 +31,8 @@ use crate::{interrupt, report, usage_error, EXIT_INPUT, EXIT_OK, EXIT_USAGE};
 use watch::{Bytes, Changes, Disk, Event, Look};
 use work::{Found, Job, Monte, Task, Wanted};
 
-/// Time between two looks at the file, and the largest part of the time that looks may take.
+/// Time between two looks at the file. After a look the program waits at least [`LOOK_PART`] times
+/// as long as the look took.
 const LOOK: Duration = Duration::from_millis(20);
 const LOOK_PART: u32 = 4;
 /// Results that wait to be written.

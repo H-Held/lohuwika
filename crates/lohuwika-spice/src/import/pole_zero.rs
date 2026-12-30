@@ -66,6 +66,31 @@ impl Importer<'_> {
         Ok(())
     }
 
+    /// What does not go together with the analysis `name` of the line `loc`: the other analyses, those of
+    /// `more` too, `.meas` and `.fft`.
+    pub(super) fn analysis_alone(
+        &self,
+        (name, loc): (&str, &SourceLoc),
+        more: &[(&str, bool)],
+        measures: &[&Directive],
+        ffts: &[&Directive],
+    ) -> Result<()> {
+        let others = [
+            (".tran", self.tran.present),
+            (".dc", self.sim.dc.is_some()),
+            (".ac", self.sim.ac.is_some()),
+            (".noise", self.sim.noise.is_some()),
+        ];
+        if let Some((other, _)) = others.iter().chain(more).find(|o| o.1) {
+            let text = format!("{name}: not together with {other} in one netlist");
+            return fail(loc, text);
+        }
+        if let Some(d) = measures.first().or(ffts.first()) {
+            return fail(&d.loc, format!("{}: not together with {name}", d.name));
+        }
+        Ok(())
+    }
+
     /// What does not go together with `.pz`.
     pub(super) fn pole_zero_alone(
         &mut self,
@@ -75,19 +100,7 @@ impl Importer<'_> {
         let Some(pz) = &self.sim.pz else {
             return Ok(());
         };
-        let others = [
-            (".tran", self.tran.present),
-            (".dc", self.sim.dc.is_some()),
-            (".ac", self.sim.ac.is_some()),
-            (".noise", self.sim.noise.is_some()),
-        ];
-        if let Some((other, _)) = others.iter().find(|o| o.1) {
-            let text = format!(".pz: not together with {other} in one netlist");
-            return fail(&pz.loc, text);
-        }
-        if let Some(d) = measures.first().or(ffts.first()) {
-            return fail(&d.loc, format!("{}: not together with .pz", d.name));
-        }
+        self.analysis_alone((".pz", &pz.loc), &[], measures, ffts)?;
         if let Some((_, loc)) = self.sim.save.first().or(self.probes.first()) {
             let text = ".save and .probe have no effect with .pz";
             self.sim.notices.push(Diagnostic::new(loc, text));
