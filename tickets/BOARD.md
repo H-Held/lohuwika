@@ -10,7 +10,7 @@ counts.
 | 026 | [Live event stream for humans and AI, activity log (polling)](026-event-listener-log/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done) |
 | 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022, 026, 241 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021 (done), eda#002 |
-| 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | ready | hard | - | dev | 229, 037 |
+| 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | in-progress | hard | dennisclaude1 | dev | 229, 037 |
 | 039 | [Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade](039-fuse-cascade-scenario/rd.md) | blocked | expert | - | dev | 037, 038 |
 | 040 | [PCB bending from screws and connector force (late, draft)](040-pcb-bending/rd.md) | draft | expert | - | dev | 032 |
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | in-progress | hard | dennisclaude1 | dev | 046 (done), 049 (done) |
@@ -36,20 +36,8 @@ counts.
 | 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | blocked | easy | - | dev | [decision](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md) |
 | 333 | [`timer_l1` 1.3 times faster (rest of 192 R4)](333-timer-l1-speed/rd.md) | blocked | hard | - | dev | 192, [decision](../decisions/open/2026-12-26-192-timer-l1-speed.md) |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
-| 344 | [Bug: `.pz ... zer` on a singular circuit gives E1184 instead of E1183](344-pz-zeros-singular-code/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 345 | [Bug: `--period-cache --progress=json` says `cache.enabled: false` in progress lines of the general solver](345-progress-period-cache-general-solver/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 346 | [Bug: `.ac`, `.loop` and `.noise` drop `l_vs_current` of a part with bead tables without a message](346-bead-with-l-vs-current-small-signal/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 347 | [Bug: exact linear steps skip the check of the solver settings (endless loop with `max_step` 0)](347-linexact-invalid-settings/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 348 | [Bug: KiCad import ignores an unreadable project file; pad warnings repeat](348-kicad-import-project-file-errors/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 349 | [Bug: `route --zone-vias` adds a second via on a second run](349-route-zone-vias-second-run/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 350 | [Bug: `layout hf` names `grid_mm` in E0901 instead of `[hf] peec_grid_mm`](350-layout-hf-grid-message/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 351 | [Security: lohuwika-mcp trusts KiCad sockets in `/tmp/kicad` by a stat before connect, and takes `lib_id` path parts](351-mcp-kicad-socket-and-lib-id-paths/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 352 | [Bug: lohuwika-mcp: stale state folders break `confirm`; relative `KICAD_CLI`; wait errors reported as timeout](352-mcp-server-state-and-kicad-cli/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 353 | [Bug: `run` of a folder without a project file exits 1 without a message; `test` gives E1012 where `run` gives E1051](353-project-run-and-test-step-messages/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 354 | [Bug: `[[tests.expect]]` reference file gets E0091 next to its cell error](354-libcheck-expect-file-utf8-after-error/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 355 | [Tests: missing tests found by cleanup 329 (engine, CLI, library, route, KiCad import)](355-missing-tests-cleanup-329/rd.md) | ready | medium | - | dev | none |
 | 356 | [lohuwika-mcp: missing tests and duplicated code found by cleanup 329](356-mcp-tests-and-duplication/rd.md) | ready | medium | - | dev | none |
-| 357 | [`import asc` keeps `.temp` as a line](357-asc-import-temp-line/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
@@ -350,6 +338,7 @@ Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
 Entries stay after archiving.
 
+- 357: TC-357-1 (two tests name `.temp 0 50` instead of `.temp 50` as a line that `run` does not take), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 343: TC-343-1 (`lohuwika-mcp` `footprint::tests::library_tables` expects the library folder with the system's separators), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 341: TC-341-1, `examples::examples_run` holds the port of the copied `cosim.toml` bound without listening (`support::closed_port`) instead of releasing it, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 339: TC-339-1 (`lohuwika-libcheck` `charge.rs` compares console text with `\n` line ends; Windows), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
