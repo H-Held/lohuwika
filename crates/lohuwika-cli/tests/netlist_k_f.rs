@@ -80,32 +80,32 @@ fn c2_bad_k_lines_are_rejected() {
     let cases = [
         (
             "K1 La Lv 1.5",
-            "error E1481: k1: coupling factor 1.5 must be above -1 and below 1",
+            "error E1451: k1: coupling factor 1.5 must be above -1 and below 1",
         ),
         (
             "K1 La Lv -1",
-            "error E1481: k1: coupling factor -1 must be above -1 and below 1",
+            "error E1451: k1: coupling factor -1 must be above -1 and below 1",
         ),
         (
             "K1 La Lx 0.2",
-            "error E1482: k1: no inductor 'lx' in the netlist",
+            "error E1452: k1: no inductor 'lx' in the netlist",
         ),
         (
             "K1 La R1 0.2",
-            "error E1482: k1: no inductor 'r1' in the netlist",
+            "error E1452: k1: no inductor 'r1' in the netlist",
         ),
         (
             "K1 La Lv abc",
-            "error E1480: k1: coupling factor 'abc' is not a number",
+            "error E1450: k1: coupling factor 'abc' is not a number",
         ),
-        ("K1 La La 0.2", "error E1483: k1: inductor 'la' is named twice"),
+        ("K1 La La 0.2", "error E1453: k1: inductor 'la' is named twice"),
         (
             "K1 La 0.2",
-            "error E1485: k1: expected two inductors and a coupling factor",
+            "error E1455: k1: expected two inductors and a coupling factor",
         ),
         (
             "K1 La Lv Lw 0.2",
-            "error E1486: k1: 3 inductors in one K line; only two are supported, write one K line per pair",
+            "error E1456: k1: 3 inductors in one K line; only two are supported, write one K line per pair",
         ),
     ];
     for (line, message) in cases {
@@ -118,7 +118,7 @@ fn c2_bad_k_lines_are_rejected() {
     assert_eq!(r.code, 1);
     assert_eq!(
         r.err,
-        "t.cir:7: error E1484: k2: inductors 'lv' and 'la' are coupled already by k1\n"
+        "t.cir:7: error E1454: k2: inductors 'lv' and 'la' are coupled already by k1\n"
     );
 }
 
@@ -169,20 +169,20 @@ fn c4_bad_f_lines_are_rejected() {
     let cases = [
         (
             "F1 0 b Vx 2",
-            "error E1487: f1: no voltage source 'vx' in the netlist",
+            "error E1457: f1: no voltage source 'vx' in the netlist",
         ),
         (
             "F1 0 b R1 2",
-            "error E1487: f1: no voltage source 'r1' in the netlist",
+            "error E1457: f1: no voltage source 'r1' in the netlist",
         ),
-        ("F1 0 b Vs x2", "error E1488: f1: gain 'x2' is not a number"),
+        ("F1 0 b Vs x2", "error E1458: f1: gain 'x2' is not a number"),
         (
             "F1 0 b Vs",
-            "error E1489: f1: expected two nodes, a voltage source and a gain",
+            "error E1459: f1: expected two nodes, a voltage source and a gain",
         ),
         (
             "F1 0 b Vs 2 3",
-            "error E1489: f1: expected two nodes, a voltage source and a gain",
+            "error E1459: f1: expected two nodes, a voltage source and a gain",
         ),
     ];
     for (line, message) in cases {

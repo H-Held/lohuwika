@@ -56,22 +56,22 @@ All errors stop before the run with exit code 1. Each line has file and line:
 
 | Code | Text | When |
 |---|---|---|
-| E1480 | `<k>: coupling factor '<text>' is not a number` | `K1 La Lv abc` |
-| E1481 | `<k>: coupling factor <k> must be above -1 and below 1` | `K1 La Lv 1.5`, also `1` and `-1` |
-| E1482 | `<k>: no inductor '<name>' in the netlist` | the name is unknown or is no `L` |
-| E1483 | `<k>: inductor '<name>' is named twice` | `K1 La La 0.2` |
-| E1484 | `<k>: inductors '<a>' and '<b>' are coupled already by <k0>` | two `K` lines for the same pair |
-| E1485 | `<k>: expected two inductors and a coupling factor` | fewer words |
-| E1486 | `<k>: <n> inductors in one K line; only two are supported, write one K line per pair` | `K1 La Lb Lc 0.5` (LTspice form) |
-| E1487 | `<f>: no voltage source '<name>' in the netlist` | the name is unknown or is no `V` |
-| E1488 | `<f>: gain '<text>' is not a number` | `F1 0 b Vs x2` |
-| E1489 | `<f>: expected two nodes, a voltage source and a gain` | a word is missing or too many |
+| E1450 | `<k>: coupling factor '<text>' is not a number` | `K1 La Lv abc` |
+| E1451 | `<k>: coupling factor <k> must be above -1 and below 1` | `K1 La Lv 1.5`, also `1` and `-1` |
+| E1452 | `<k>: no inductor '<name>' in the netlist` | the name is unknown or is no `L` |
+| E1453 | `<k>: inductor '<name>' is named twice` | `K1 La La 0.2` |
+| E1454 | `<k>: inductors '<a>' and '<b>' are coupled already by <k0>` | two `K` lines for the same pair |
+| E1455 | `<k>: expected two inductors and a coupling factor` | fewer words |
+| E1456 | `<k>: <n> inductors in one K line; only two are supported, write one K line per pair` | `K1 La Lb Lc 0.5` (LTspice form) |
+| E1457 | `<f>: no voltage source '<name>' in the netlist` | the name is unknown or is no `V` |
+| E1458 | `<f>: gain '<text>' is not a number` | `F1 0 b Vs x2` |
+| E1459 | `<f>: expected two nodes, a voltage source and a gain` | a word is missing or too many |
 
 Explained:
 
-- **E1480, E1488:** the value must be a SPICE number or a `{...}` expression of parameters.
-- **E1481:** a coupling of 1 or more would make the windings store negative energy or none at all.
-- **E1482, E1487:** `K` couples only netlist inductors, `F` senses only the current of a netlist voltage
+- **E1450, E1458:** the value must be a SPICE number or a `{...}` expression of parameters.
+- **E1451:** a coupling of 1 or more would make the windings store negative energy or none at all.
+- **E1452, E1457:** `K` couples only netlist inductors, `F` senses only the current of a netlist voltage
   source. Add a `0 V` source in series to sense another current.
-- **E1483, E1484:** an inductor is not coupled with itself, and one pair has one coupling.
-- **E1485, E1486, E1489:** the line does not have the form above.
+- **E1453, E1454:** an inductor is not coupled with itself, and one pair has one coupling.
+- **E1455, E1456, E1459:** the line does not have the form above.

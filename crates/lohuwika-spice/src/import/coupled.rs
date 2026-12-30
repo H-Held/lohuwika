@@ -57,7 +57,7 @@ impl Importer<'_> {
             return fail(
                 &e.loc,
                 format!(
-                    "E1486: {name}: {} inductors in one K line; only two are supported, write one K line per pair",
+                    "E1456: {name}: {} inductors in one K line; only two are supported, write one K line per pair",
                     e.refs.len()
                 ),
             );
@@ -65,25 +65,25 @@ impl Importer<'_> {
         let ([a, b], [text]) = (e.refs.as_slice(), e.args.as_slice()) else {
             return fail(
                 &e.loc,
-                format!("E1485: {name}: expected two inductors and a coupling factor"),
+                format!("E1455: {name}: expected two inductors and a coupling factor"),
             );
         };
         let Some(factor) = parse_spice_number(text).filter(|v| v.is_finite()) else {
             return fail(
                 &e.loc,
-                format!("E1480: {name}: coupling factor '{text}' is not a number"),
+                format!("E1450: {name}: coupling factor '{text}' is not a number"),
             );
         };
         if factor.abs() >= 1.0 {
             return fail(
                 &e.loc,
-                format!("E1481: {name}: coupling factor {text} must be above -1 and below 1"),
+                format!("E1451: {name}: coupling factor {text} must be above -1 and below 1"),
             );
         }
         if a == b {
             return fail(
                 &e.loc,
-                format!("E1483: {name}: inductor '{a}' is named twice"),
+                format!("E1453: {name}: inductor '{a}' is named twice"),
             );
         }
         let inductor = |l: &str| {
@@ -92,7 +92,7 @@ impl Importer<'_> {
                 Some(i) => Ok(i),
                 None => fail(
                     &e.loc,
-                    format!("E1482: {name}: no inductor '{l}' in the netlist"),
+                    format!("E1452: {name}: no inductor '{l}' in the netlist"),
                 ),
             }
         };
@@ -103,7 +103,7 @@ impl Importer<'_> {
         {
             return fail(
                 &e.loc,
-                format!("E1484: {name}: inductors '{a}' and '{b}' are coupled already by {other}"),
+                format!("E1454: {name}: inductors '{a}' and '{b}' are coupled already by {other}"),
             );
         }
         Ok((ia, ib, factor))
@@ -118,19 +118,19 @@ impl Importer<'_> {
         else {
             return fail(
                 &e.loc,
-                format!("E1489: {name}: expected two nodes, a voltage source and a gain"),
+                format!("E1459: {name}: expected two nodes, a voltage source and a gain"),
             );
         };
         let Some(gain) = parse_spice_number(text).filter(|v| v.is_finite()) else {
             return fail(
                 &e.loc,
-                format!("E1488: {name}: gain '{text}' is not a number"),
+                format!("E1458: {name}: gain '{text}' is not a number"),
             );
         };
         let Some(&(device, "V")) = self.sources.get(vsense) else {
             return fail(
                 &e.loc,
-                format!("E1487: {name}: no voltage source '{vsense}' in the netlist"),
+                format!("E1457: {name}: no voltage source '{vsense}' in the netlist"),
             );
         };
         let control = format!("#I{device}");

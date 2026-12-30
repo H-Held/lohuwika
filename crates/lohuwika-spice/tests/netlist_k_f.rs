@@ -266,12 +266,12 @@ R2 d 0 1k
         .replace("F1 0 out Vs {g}\n", "F1 0 out Vs {g}\nK1 La Lv {kc}\n");
     assert_eq!(
         rejected(&other),
-        "x.cir:9: error E1482: k.x2.k1: no inductor 'l.x2.la' in the netlist"
+        "x.cir:9: error E1452: k.x2.k1: no inductor 'l.x2.la' in the netlist"
     );
     // Negative: a parameter that gives |k| >= 1.
     assert_eq!(
         rejected(&text.replace("kc=0.2", "kc=1.2")),
-        "x.cir:4: error E1481: k.x1.k1: coupling factor 1.2 must be above -1 and below 1"
+        "x.cir:4: error E1451: k.x1.k1: coupling factor 1.2 must be above -1 and below 1"
     );
 }
 
