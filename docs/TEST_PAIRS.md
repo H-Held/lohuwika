@@ -20,7 +20,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika run` | `cli/cli::rc_low_pass_matches_the_analytic_step_response` | `cli/cli::usage_errors_and_help` |
 | `lohuwika convert` | `cli/stream_output::converted_binary_file_equals_the_csv_of_the_run` | `cli/stream_output::damaged_table_keeps_the_old_csv` |
 | `lohuwika import asc` | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::wrong_command_lines` |
-| `lohuwika import kicad` | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::wrong_command_lines` |
+| `lohuwika import kicad` | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::wrong_command_lines` `cli/import_kicad::warnings_of_an_unfinished_schematic` |
 | `lohuwika cache` | `cli/cache::size_limit_info_and_clear` | `cli/usage_errors::cache_command_knows_info_and_clear` |
 | `lohuwika robust` | `cli/robust::c1_open_and_short_of_both_resistors_break_the_check` | `cli/robust::c5_netlist_without_check_is_e1310` |
 | `lohuwika layout` | `cli/layout_cli::c1_info_json_through_the_binary` | `cli/layout_cli::layout_usage_errors` |
@@ -94,7 +94,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --steady-cycles` | `cli/steady::a_large_absolute_tolerance_settles_earlier_more_cycles_later` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
 | `run --steady-stop` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
 | `run --steady-extra-cycles` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
-| `run --period-cache` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` `cli/period_cache::cache031_c13_pwm_of_a_second` `cli/period_cache::cache031_c14_astable` `cli/period_cache::cache031_c14_astable_with_another_start` `cli/period_cache::cache031_c14_astable_with_other_values` `cli/period_cache::a_step_of_a_source_is_not_skipped` | `cli/period_cache::a_slow_drift_is_not_frozen` `cli/period_cache::circuits_without_the_cache` `cli/period_cache::options_that_do_not_fit` |
+| `run --period-cache` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` `cli/period_cache::cache031_c13_pwm_of_a_second` `cli/period_cache::cache031_c14_astable` `cli/period_cache::cache031_c14_astable_with_another_start` `cli/period_cache::cache031_c14_astable_with_other_values` `cli/period_cache::a_step_of_a_source_is_not_skipped` | `cli/period_cache::a_slow_drift_is_not_frozen` `cli/period_cache::circuits_without_the_cache` `cli/period_cache::options_that_do_not_fit` `cli/period_cache::a_repeated_pwl_has_no_period` `cli/period_cache::fixed_steps_and_shooting_have_no_cache` |
 | `run --cache-q` | `cli/period_cache::cache031_c13_pwm_of_a_second` | `cli/period_cache::cache031_c05_q_is_1_3_or_10` |
 | `run --cache-guard` | `cli/period_cache::cache031_c06_guard_is_a_share` `cli/period_cache::a_guard_of_1_replays_nothing` | `cli/period_cache::cache031_c06_guard_is_a_share` |
 | `run --shoot` | `cli/shooting::shoot030_c06_first_period_equals_the_settled_run` `cli/shooting::shoot299_c01_first_row_is_the_row_one_period_later` | `cli/shooting::shoot030_c11_wrong_period_is_no_silent_success` `cli/shooting::shoot299_c02_the_old_current_is_rejected` |
@@ -244,7 +244,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `route --progress` | `route/route::json_result_and_progress_lines` | `cli/route_cli::usage_errors` |
 | `route --resume` | `route/route::c7_resume_after_pass_2_equals_an_uninterrupted_run` | `route/route::c8_resume_with_the_state_of_another_board` |
 | `route --config` | `route/old_name_config::route_config_falls_back_to_the_old_name` | `route/route::unknown_net_and_bad_config` |
-| `route --via-pullback` | `route/post::c8_via_pullback_moves_vias_off_pads` | `route/post::c10_via_pullback_on_a_board_without_vias_has_nothing_to_do` |
+| `route --via-pullback` | `route/post::c8_via_pullback_moves_vias_off_pads` | `route/post::c10_via_pullback_on_a_board_without_vias_has_nothing_to_do` `cli/route_cli::a_via_without_a_free_place_stays` |
 | `route --zone-vias` | `route/post::c11_zone_vias_one_per_smd_pad_of_gnd` | `route/post::c12_zone_vias_skip_tht_pads_and_nets_without_zone` |
 | `route --shield` | `route/post::c13_shield_puts_gnd_vias_between_the_tracks` | `route/post::c14_shield_stays_on_the_stretch_and_keeps_the_tracks` |
 | `route --stitch` | `route/post::c6_stitch_gnd_on_the_pitch_inside_the_zone` | `route/post::c7_stitch_on_a_net_without_zone_is_e1365` |
@@ -295,12 +295,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | Diode breakdown over the temperature | `spice/temperature::breakdown_voltage_stays` | `spice/temperature::breakdown_voltage_stays` |
 | Tolerance of a part parameter over the temperature | `cli/temperature::tolerance_of_a_part_parameter` | `cli/tolerance::t336_c2_wrong_part_targets` |
 | Notice about devices without a temperature | `cli/temperature::devices_without_a_temperature` | `cli/temperature::devices_without_a_temperature` |
-| `.pz` | `cli/pole_zero::c1_low_pass` | `cli/pole_zero::malformed_lines` |
+| `.pz` | `cli/pole_zero::c1_low_pass` `cli/pz_cmd::a_certain_list_has_no_message` | `cli/pole_zero::malformed_lines` `cli/pz_cmd::a_root_that_is_not_certain_says_how_far` `cli/pz_cmd::rounding_hides_on_each_side` |
 | `.hb` | `cli/harmonic_balance::c1_low_pass` `core/sim/circuit/hb/tests::every_kind_of_part_equals_a_long_transient` | `cli/harmonic_balance::malformed_lines` `cli/harmonic_balance::c5_two_harmonics_are_too_few_for_the_clipper` |
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
 | `.ic` | `cli/ic::rc_charges_from_zero_and_discharges_from_its_initial_voltage` | `spice/spice_import::ic_on_unknown_node_is_rejected` |
 | `.options` | `spice/spice_import::options_set_tolerances_and_method` | `spice/spice_import::unknown_option_is_rejected` |
-| `.options linexact` | `spice/spice_import::linexact_option_switches_exact_linear_steps` `core/linexact::rc_pulse_follows_closed_solution` `core/golden::golden_cases_with_linexact` | `spice/spice_import::wrong_linexact_value_is_rejected` `core/linexact::floating_capacitor_loop_is_not_eligible` `core/linexact::diode_is_not_eligible` |
+| `.options linexact` | `spice/spice_import::linexact_option_switches_exact_linear_steps` `core/linexact::rc_pulse_follows_closed_solution` `core/golden::golden_cases_with_linexact` | `spice/spice_import::wrong_linexact_value_is_rejected` `core/linexact::floating_capacitor_loop_is_not_eligible` `core/linexact::diode_is_not_eligible` `core/linexact::every_kind_of_element_names_its_reason` `core/linexact::the_number_of_unknowns_has_a_limit` `core/linexact::a_step_without_a_matrix_exponential_is_an_error` |
 | `.probe` | `cli/pin_current::same_as_zero_volt_source` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | `.save` | `cli/compact_results::save_keeps_time_and_the_chosen_columns` | `cli/compact_results::save_syntax_errors` |
 | `.step` | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` `cli/test_cmd::a_netlist_with_steps_is_an_error` |

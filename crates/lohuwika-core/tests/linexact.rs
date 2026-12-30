@@ -9,8 +9,10 @@
 #![allow(clippy::disallowed_methods)] // LoHuWiKa#009 R3: std maths only for independent reference values
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
+use lohuwika_core::magnetics::InductorCurve;
 use lohuwika_core::sim::circuit::{
-    Circuit, RowSink, Settings, SimResult, WavePoint, Waveform, Winding,
+    Circuit, DiodeParams, GateDriver, Interference, LoadSegment, RowSink, Settings, SimResult,
+    WavePoint, Waveform, Winding,
 };
 
 const REL: f64 = 1e-6;
@@ -417,6 +419,111 @@ fn sine_source_is_not_eligible() {
         &rc(w),
         &settings(1e-3, 1e-5, true),
         "sine source is not piecewise linear",
+    );
+}
+
+/// Every other reason (LoHuWiKa#355): one element more than [`rc`], which itself has exact steps.
+#[test]
+fn every_kind_of_element_names_its_reason() {
+    type Add = fn(&mut Circuit) -> lohuwika_core::Result<()>;
+    let cases: [(&str, Add); 9] = [
+        ("pin or load drivers", |c| {
+            let first = LoadSegment::constant(0, 1e-3);
+            c.load_driver("out", "0", first, 1e-9).map(|_| ())
+        }),
+        ("monitors or state machines", |c| {
+            c.machine_slots(0, &[], 0);
+            Ok(())
+        }),
+        ("junction charges", |c| {
+            let d = DiodeParams {
+                cjo: 1e-12,
+                ..DiodeParams::default()
+            };
+            c.diode_model("out", "0", &d)
+        }),
+        ("initial voltages with an operating point", |c| {
+            c.initial_voltage("out", 0.5)
+        }),
+        ("switch is not linear", |c| {
+            c.voltage_switch("out", "0", "in", "0", 1.0, 1e6, 0.5, 0.1, false)
+        }),
+        ("gate driver is not linear", |c| {
+            c.gate_driver("in", "g", "in", "0", &GateDriver::default())?;
+            c.resistor("g", "0", 1e3)
+        }),
+        ("saturable inductor is not linear", |c| {
+            let curve = InductorCurve::new("L1", &[(0.0, 1e-3), (1.0, 5e-4)])?;
+            c.saturable_inductor("out", "0", curve, "")
+        }),
+        ("behavioural or controlled source is not linear", |c| {
+            let f = Box::new(|v: &[f64]| 1e-6 * v[0]);
+            c.behavioural_current("out", "0", &["in"], f, "")
+        }),
+        ("interference source is not piecewise linear", |c| {
+            let mains = Waveform {
+                special: Some(Interference::mains(1.0, 50.0)),
+                ..Waveform::default()
+            };
+            c.current_wave("out", "0", mains)
+        }),
+    ];
+    let s = settings(1e-4, 1e-6, true);
+    for (reason, add) in cases {
+        let mut c = rc(dc(1.0));
+        assert_eq!(c.run(&s).unwrap().backend, "linexact");
+        add(&mut c).unwrap();
+        same_as_default(&c, &s, reason);
+    }
+    // The initial voltage alone does no harm without an operating point.
+    let mut c = rc(dc(1.0));
+    c.initial_voltage("out", 0.5).unwrap();
+    let r = c.run(&settings(1e-4, 1e-6, false)).unwrap();
+    assert_eq!((r.backend.as_str(), r.warning.as_str()), ("linexact", ""));
+}
+
+/// 400 unknowns are the limit (LoHuWiKa#355): the voltage source has one, each net one.
+#[test]
+fn the_number_of_unknowns_has_a_limit() {
+    let chain = |nets: usize| {
+        let mut c = Circuit::new();
+        c.voltage("n1", "0", dc(1.0), "").unwrap();
+        for k in 1..nets {
+            let [a, b] = [k, k + 1].map(|k| format!("n{k}"));
+            c.resistor(&a, &b, 1.0).unwrap();
+        }
+        c.resistor(&format!("n{nets}"), "0", 1.0).unwrap();
+        c
+    };
+    let s = settings(2e-6, 1e-6, true);
+    let r = chain(399).run(&s).unwrap();
+    assert_eq!((r.backend.as_str(), r.warning.as_str()), ("linexact", ""));
+    same_as_default(&chain(400), &s, "more than 400 unknowns");
+    // Nothing to solve.
+    same_as_default(&Circuit::new(), &s, "empty circuit");
+}
+
+/// The rate 1 / (R C) = 1e309 of the circuit is no number, so no step has a finite map
+/// (LoHuWiKa#355).
+#[test]
+fn a_step_without_a_matrix_exponential_is_an_error() {
+    let discharge = |ohms: f64, farads: f64| {
+        let mut c = Circuit::new();
+        c.capacitor("out", "0", farads).unwrap();
+        c.resistor("out", "0", ohms).unwrap();
+        c.initial_voltage("out", 1.0).unwrap();
+        c.run(&settings(1e-3, 1e-3, false))
+    };
+    let r = discharge(1e3, 1e-6).unwrap();
+    assert_eq!((r.backend.as_str(), r.accepted), ("linexact", 1));
+    let end = r.samples.last().unwrap().volts[1];
+    assert!((end - (-1.0_f64).exp()).abs() <= REL, "{end}");
+    let Err(e) = discharge(1e-300, 1e-9) else {
+        panic!("no error");
+    };
+    assert_eq!(
+        e.message(),
+        "linexact: no matrix exponential for the step 1e-3 s"
     );
 }
 
