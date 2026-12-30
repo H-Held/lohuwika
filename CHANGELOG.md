@@ -562,6 +562,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `.noise`: a gain that is only rounding counts as no gain (`inf` and the notice) instead of an `inoise` like 2e14
   ([docs/api/loop-gain.md](docs/api/loop-gain.md#output), [docs/api/noise-analysis.md](docs/api/noise-analysis.md#output),
   LoHuWiKa#327). (Z)
+- `.ac`, `.loop` and `.noise` of a part with bead tables and `l_vs_current` give the warning `l_vs_current of part '<id>' has
+  no effect: the bead tables of the part count`; before, nothing said so ([library/SPEC.md](library/SPEC.md),
+  LoHuWiKa#346). (Z)
 - `lohuwika-mcp` footprint lookup: the path in `footprint '<lib_id>' not found: no file <path>` has the separators of
   the system; on Windows it mixed `\` and the `/` of the `fp-lib-table` URI (LoHuWiKa#343, TC-343-1). (Z)
 - Test `lohuwika-cli` `examples::examples_run` could fail at random for `examples/esp32-demo`: the port for "no
