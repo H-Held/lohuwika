@@ -133,6 +133,9 @@ const USAGE_TEXT: &str = "Usage:
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
                                    crossings, kelvin, loops, decoupling, stray,
                                    hf, thermal, coil)
+  lohuwika layout scenario <file.toml> [--out <dir>]
+                                   current through parallel fuses until they blow, with the
+                                   heat of the board (docs/api/layout.md)
   lohuwika live <board.kicad_pcb> --live <target> [options]
                                    watch a KiCad 10 board and send the layout checks, and a
                                    Monte Carlo analysis with values of the layout, after

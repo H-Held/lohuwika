@@ -13,6 +13,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `interpreted`. New in the crates: module `lohuwika_core::expr` (tape, `evaluate`, moved from `lohuwika-spice`, which
   re-exports it), `Tape::check`, `Circuit::behavioural_current_tape`, `Circuit::behavioural_voltage_tape`,
   `SimResult::interpreted` ([docs/api/timing.md](docs/api/timing.md#formulas), LoHuWiKa#192). (Y)
+- `lohuwika layout scenario <file.toml>`: a current through parallel fuses of a board until they blow, with the heat of
+  the board; report with checks, plots, temperature maps and the status (datasheet or assumed) of every fuse value.
+  Example with 8 and 10 fuses: [examples/fuse-cascade](examples/fuse-cascade/README.md)
+  ([docs/api/layout.md](docs/api/layout.md#scenario-fuses-in-parallel-lohuwika039), LoHuWiKa#039). (Z)
 - Power MOSFET model `VDMOS` for `M` with three nodes, parameters and defaults of ngspice: weak inversion, `rds`,
   series resistances, body diode with `rb` and breakdown, nonlinear gate-drain charge, N- and P-channel. Drain current
   within 1e-6 and gate charge within 2 % of ngspice 46. New errors E0540, E0541. New in the crates:

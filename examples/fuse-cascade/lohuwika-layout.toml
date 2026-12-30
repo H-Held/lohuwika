@@ -1,0 +1,16 @@
+# Written by make_fuse_board (LoHuWiKa#039). Same for all scenarios of this folder.
+
+[dc]
+grid_mm = 2.0
+
+# The bus bar behind the fuses.
+[[dc_sink]]
+name = "bus"
+pad = "J2.1"
+voltage = 0.0
+
+[thermal]
+ambient_c = 25.0
+h = 10.0                        # still air (assumed)
+emissivity = 0.9                # solder mask (assumed)
+dt = 5.0                        # longest time step; the scenario takes shorter ones when needed

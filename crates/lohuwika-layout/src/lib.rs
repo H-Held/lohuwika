@@ -29,6 +29,7 @@ pub mod mech;
 pub mod peec;
 pub mod png;
 mod reference;
+pub mod scenario;
 pub mod sexpr;
 pub mod sha256;
 pub mod stray;

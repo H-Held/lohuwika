@@ -14,6 +14,9 @@ use crate::outputs::Files;
 use crate::usage_error;
 
 pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    if args.first().is_some_and(|a| a == "scenario") {
+        return scenario_command(&args[1..], out, err);
+    }
     let mut positional: Vec<&str> = Vec::new();
     let mut opts = Options::new("", "");
     let mut ipc_check = false;
@@ -145,6 +148,39 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         return usage_error(err, &text);
     }
     match run(&opts) {
+        Ok(o) => {
+            let _ = out.write_all(o.stdout.as_bytes());
+            o.exit
+        }
+        Err(e) => {
+            let _ = writeln!(err, "{e}");
+            e.exit
+        }
+    }
+}
+
+/// `lohuwika layout scenario <file.toml> [--out <dir>]` (LoHuWiKa#039).
+fn scenario_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let (mut file, mut folder) = (None, None);
+    let mut args = args.iter();
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--out" => match args.next().filter(|v| !v.is_empty()) {
+                Some(v) => folder = Some(PathBuf::from(v)),
+                None => return usage_error(err, "option --out needs a value"),
+            },
+            _ if a.starts_with('-') => return usage_error(err, &format!("unknown option '{a}'")),
+            _ if file.is_none() => file = Some(PathBuf::from(a)),
+            _ => return usage_error(err, &format!("unexpected argument '{a}'")),
+        }
+    }
+    let Some(file) = file else {
+        return usage_error(
+            err,
+            "layout scenario needs a scenario file: lohuwika layout scenario <file.toml>",
+        );
+    };
+    match lohuwika_layout::scenario::run(&file, folder.as_deref()) {
         Ok(o) => {
             let _ = out.write_all(o.stdout.as_bytes());
             o.exit

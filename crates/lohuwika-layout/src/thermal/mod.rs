@@ -13,7 +13,7 @@ pub mod output;
 use std::path::Path;
 
 use crate::board::{Board, Side};
-use crate::config::Config;
+use crate::config::{Config, DcConfig};
 use crate::dc::raster::Grid;
 use crate::dc::{self, GroupKind, Painted, Solution};
 use crate::geom::{BBox, Pt};
@@ -112,6 +112,30 @@ pub fn time_text(t: f64) -> String {
     rounded.to_string()
 }
 
+/// Parts whose resistance follows from the run (fuses of `scenario`, LoHuWiKa#039).
+pub(crate) trait Devices {
+    /// Ports and parts with the resistances of now.
+    fn dc(&self) -> &DcConfig;
+    /// Set the resistances for the end of the step from its current and its temperatures. Returns the
+    /// largest relative difference between a wanted resistance and the one that `s` used.
+    fn update(&mut self, s: &Solution, t: &[f64]) -> f64;
+}
+
+/// The resistances of the config.
+struct Constant<'a>(&'a DcConfig);
+
+impl Devices for Constant<'_> {
+    fn dc(&self) -> &DcConfig {
+        self.0
+    }
+    fn update(&mut self, _: &Solution, _: &[f64]) -> f64 {
+        0.0
+    }
+}
+
+/// Resistances fit when none changes more than this between two rounds, relative.
+const DEVICES_FIT: f64 = 1e-7;
+
 /// A board that is ready to run.
 pub struct Thermal<'a> {
     board: &'a Board,
@@ -187,6 +211,10 @@ impl<'a> Thermal<'a> {
         })
     }
 
+    pub(crate) fn painted(&self) -> &Painted {
+        &self.painted
+    }
+
     pub fn grid(&self) -> &Grid {
         &self.model.grid
     }
@@ -197,7 +225,12 @@ impl<'a> Thermal<'a> {
     }
 
     /// Current at the temperatures `t`; `near`: voltages near the solution.
-    fn current(&self, t: &[f64], near: Option<&[f64]>) -> Result<Option<Solution>, LayoutError> {
+    pub(crate) fn current(
+        &self,
+        dc: &DcConfig,
+        t: &[f64],
+        near: Option<&[f64]>,
+    ) -> Result<Option<Solution>, LayoutError> {
         if !has_current(self.cfg) {
             return Ok(None);
         }
@@ -205,8 +238,7 @@ impl<'a> Thermal<'a> {
         let k = self.cfg.thermal.tempco / dc::ALPHA;
         let same: Vec<f64> = t.iter().map(|t| 20.0 + k * (t - 20.0)).collect();
         let near = near.map(|v| (v, CURRENT_LIMITS));
-        let (board, dc) = (self.board, &self.cfg.dc);
-        dc::solve_painted(board, dc, &self.painted, Some(&same), near, &|| false).map(Some)
+        dc::solve_painted(self.board, dc, &self.painted, Some(&same), near, &|| false).map(Some)
     }
 
     /// Heat per cell, W: `[[heat_source]]`, loss of the copper, own loss of parts.
@@ -232,8 +264,9 @@ impl<'a> Thermal<'a> {
 
     /// Repeat current and temperature until they fit. `step`: temperatures before the step and its
     /// length; `None`: steady state. `guess`: first temperatures.
-    fn couple(
+    pub(crate) fn couple(
         &self,
+        devices: &mut dyn Devices,
         step: Option<(&[f64], f64)>,
         mut guess: Vec<f64>,
         near: Option<&[f64]>,
@@ -242,7 +275,7 @@ impl<'a> Thermal<'a> {
         let mut last: Option<Solution> = None;
         for round in 1..=MAX_COUPLING {
             let start = last.as_ref().map(|s| &s.voltage[..]).or(near);
-            let current = self.current(&guess, start)?;
+            let current = self.current(devices.dc(), &guess, start)?;
             let q = self.heat(current.as_ref());
             let mut t = guess.clone();
             let limit = self.cfg.dc.max_iterations;
@@ -257,7 +290,8 @@ impl<'a> Thermal<'a> {
             }
             let change = t.iter().zip(&guess).map(|(a, b)| (a - b).abs());
             let change = change.filter(|d| !d.is_nan()).fold(0.0, f64::max);
-            if current.is_none() || change < COUPLING_K {
+            let moved = current.as_ref().map_or(0.0, |s| devices.update(s, &t));
+            if current.is_none() || change < COUPLING_K && moved < DEVICES_FIT {
                 let dt = step.map_or(1.0, |s| s.1);
                 let mut balance = self.model.balance(step.map(|s| s.0), &t, &q, dt);
                 // Not from the cells: the balance then also checks how the heat was spread.
@@ -302,10 +336,11 @@ impl<'a> Thermal<'a> {
         if n > MAX_STEPS {
             return Err(setup(format!("{n:.0} time steps; raise dt")));
         }
+        let constant = &mut Constant(&self.cfg.dc);
         let start = self.model.start(set.start_c.unwrap_or(set.ambient_c));
         let mut state = State {
             t_s: Some(0.0),
-            current: self.current(&start, None)?,
+            current: self.current(&self.cfg.dc, &start, None)?,
             temperature: start,
             balance: Balance::default(),
             joule: 0.0,
@@ -337,7 +372,7 @@ impl<'a> Thermal<'a> {
                     (s, _) => s.as_ref().map(|s| s.voltage.clone()),
                 };
                 let step = Some((&state.temperature[..], dt));
-                let new = self.couple(step, guess, volts.as_deref(), Some(now))?;
+                let new = self.couple(constant, step, guess, volts.as_deref(), Some(now))?;
                 totals.add(&new);
                 visit(&new)?;
                 before = Some(std::mem::replace(&mut state, new));
@@ -346,7 +381,7 @@ impl<'a> Thermal<'a> {
         if steady {
             let guess = state.temperature.clone();
             let near = state.current.as_ref().map(|s| &s.voltage[..]);
-            state = self.couple(None, guess, near, None)?;
+            state = self.couple(constant, None, guess, near, None)?;
             visit(&state)?;
         }
         Ok((state, totals))
