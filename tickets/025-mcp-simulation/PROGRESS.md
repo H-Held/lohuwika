@@ -63,3 +63,5 @@ new tests below 2 s (longest `c8_c9_c10_...` 1.7 s, `r5_...` 1.1 s).
   (no Chromium on this machine, run in CI) and `c8_c9_c10_long_run_running_percent_and_stop`. Cause of the last:
   the "long" run took only 50 s on this machine, C10 needs more than 60 s, so `sim_run` rightly waited. Test data
   of this ticket changed: `.tran 1u 2000 0 1u`; expected values unchanged.
+- 2026-12-30: full run at `959acf2a`: again 4363 passed, 5 failed, this time `r5_run_longer_than_the_wait_is_polled`: run
+  0.29 s, wait 0.3 s. Wait of the test now 20 ms. No other test of the ticket depends on the speed of a run.
