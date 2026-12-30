@@ -156,6 +156,7 @@ dependencies = [
 name = "lohuwika-libformat"
 version = "0.1.0-dev"
 dependencies = [
+ "lohuwika-math",
  "serde_json",
  "toml_edit",
 ]
@@ -170,10 +171,15 @@ version = "0.1.0-dev"
 dependencies = [
  "ctrlc",
  "getrandom",
+ "libc",
  "lohuwika-core",
+ "lohuwika-layout",
+ "lohuwika-libformat",
+ "lohuwika-sexpr",
  "lohuwika-trace",
  "nix",
  "serde_json",
+ "windows-sys",
 ]
 
 [[package]]

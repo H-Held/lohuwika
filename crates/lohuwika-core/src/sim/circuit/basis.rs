@@ -76,7 +76,7 @@ impl Basis {
     }
 
     /// Unknowns whose sum is the voltage of node `k`.
-    fn path(&self, mut k: usize) -> impl Iterator<Item = usize> + '_ {
+    pub(super) fn path(&self, mut k: usize) -> impl Iterator<Item = usize> + '_ {
         std::iter::from_fn(move || {
             let here = k;
             k = if self.before[k] == k {
@@ -89,7 +89,7 @@ impl Basis {
     }
 
     /// Unknowns and signs of the voltage from node `p` to node `m`, without those that cancel.
-    fn difference(&self, mut p: usize, mut m: usize) -> Vec<(usize, f64)> {
+    pub(super) fn difference(&self, mut p: usize, mut m: usize) -> Vec<(usize, f64)> {
         let mut out = Vec::new();
         while p != m {
             let (deep, sign) = if self.depth[p] >= self.depth[m] {

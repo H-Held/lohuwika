@@ -513,7 +513,7 @@ impl PartChecker<'_> {
     }
 
     /// A number or quantity string in `unit` (E0006, E0032, E0030, E0031).
-    fn node_quantity(&mut self, n: &Node, unit: &str, what: &str) -> Option<f64> {
+    pub(super) fn node_quantity(&mut self, n: &Node, unit: &str, what: &str) -> Option<f64> {
         if n.is_number() {
             return n.as_f64();
         }

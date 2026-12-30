@@ -1,6 +1,6 @@
 # 332 - ESP32-S3 demo: boot of the real firmware now ends at 53 ms
 
-- Status: blocked
+- Status: ready
 - Difficulty: easy (four files, times only; the evidence is measured)
 - Task: none
 - Requested by: dennisclaude1 (emu `dev` red since 2026-12-25)
@@ -8,9 +8,9 @@
 - Base: dev
 - Branch: ticket/332-esp32-demo-boot-time
 - Merge into: dev
-- Needs: Henry's answer to the decision
+- Needs: none
 - Related: 058, emu#053, emu#052, emu#020
-- Decision: [2026-12-25-332-esp32-demo-boot-time](../../decisions/open/2026-12-25-332-esp32-demo-boot-time.md)
+- Decision: [2026-12-25-332-esp32-demo-boot-time](../../decisions/closed/2026-12-25-332-esp32-demo-boot-time.md)
 - Version impact: Z
 
 ## Goal
@@ -78,3 +78,4 @@ Only with option A of the decision.
   `tick 0`, `tick 1`, `btn`, `tick 2`; table `iled 0.00426573`, `period 0.002`,
   `tbtn 0.0138629`, all PASS, the same values as `expected.json`.
   `c05_circuit_with_a_scripted_endpoint` then fails until R2 is done.
+- 2026-12-30: decision A (Henry).

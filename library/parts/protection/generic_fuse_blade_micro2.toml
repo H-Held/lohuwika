@@ -1,0 +1,328 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_fuse_blade_micro2"
+name = "Blade fuse, Micro2"
+version = "0.1.0"
+category = "protection/fuse"
+description = """
+Model of a two-pin Micro2 blade fuse. `rating_a` is one of the rated currents
+5, 7.5, 10, 15, 20, 25, 30 A.
+The element has the resistance `r_cold` at 25 degC, which rises with `tempco`. The current heats
+it: heat capacity `c_th`, thermal resistance `r_th` to `t_ambient`. At `t_melt` it blows: from
+then on it has 1 GOhm until the end of the run. Short pulses blow it by their I2t, because
+nearly no heat leaves the element. `r_cold`, `c_th` and `r_th` come from the row of
+`rating_a` in [[fuse.ratings]]; they are an own fit to the time windows in [[fuse.curve]],
+the middle of a family and not a certain product.
+Not modelled: the arc after the melting, the breaking capacity and the rated voltage,
+ageing, spread between two fuses, heat from a fuse next to it."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["fuse", "protection", "fast"]
+
+[part.source]
+kind = "estimate"
+title = "Own fit of one thermal time constant with a zinc element"
+notes = "Limits typed in by hand: Operating times of public Micro2 blade fuse datasheets, assumed for ISO 8820-3 type. Resistances: own power law of the rated current (assumed)."
+
+[[pins]]
+name = "a"
+role = "analog"
+description = "One end"
+
+[[pins]]
+name = "b"
+role = "analog"
+description = "Other end; the fuse has no direction"
+
+[[parameters]]
+name = "rating_a"
+type = "real"
+unit = "A"
+default = 10
+description = "Rated current, one of [[fuse.ratings]]"
+
+[[parameters]]
+name = "r_cold"
+type = "real"
+unit = "Ohm"
+default = 0.00757
+adjustable = false
+description = "Resistance at 25 degC, from the row of rating_a"
+
+[[parameters]]
+name = "c_th"
+type = "real"
+unit = "J/K"
+default = 0.003667
+adjustable = false
+description = "Heat capacity of the element, from the row of rating_a"
+
+[[parameters]]
+name = "r_th"
+type = "real"
+unit = "K/W"
+default = 150
+adjustable = false
+description = "Thermal resistance from the element to the surroundings, from the row of rating_a"
+
+[[parameters]]
+name = "t_melt"
+type = "real"
+unit = "degC"
+default = 419.5
+adjustable = false
+description = "Melting temperature of zinc"
+
+[[parameters]]
+name = "tempco"
+type = "real"
+unit = "1/K"
+default = 0.0039
+adjustable = false
+description = "Temperature coefficient of the resistance of zinc"
+
+[[drives]]
+name = "t_ambient"
+unit = "degC"
+default = 25
+min = -55
+max = 200
+description = "Temperature around the fuse, for example of the board at its pads"
+
+[fuse]
+
+[[fuse.ratings]]
+rating_a = 5
+r_cold = 0.0174
+c_th = 0.002107
+r_th = 261
+
+[[fuse.ratings]]
+rating_a = 7.5
+r_cold = 0.0107
+c_th = 0.002916
+r_th = 188.6
+
+[[fuse.ratings]]
+rating_a = 10
+r_cold = 0.00757
+c_th = 0.003667
+r_th = 150
+
+[[fuse.ratings]]
+rating_a = 15
+r_cold = 0.00465
+c_th = 0.005069
+r_th = 108.5
+
+[[fuse.ratings]]
+rating_a = 20
+r_cold = 0.0033
+c_th = 0.006395
+r_th = 86
+
+[[fuse.ratings]]
+rating_a = 25
+r_cold = 0.00252
+c_th = 0.00763
+r_th = 72.08
+
+[[fuse.ratings]]
+rating_a = 30
+r_cold = 0.00203
+c_th = 0.008851
+r_th = 62.14
+
+# Time to blow at a multiple of rating_a, 25 degC, from the cold state.
+[[fuse.curve]]
+multiple = 1.1
+t_min = 360000
+assumed = true
+source = "Operating times of public Micro2 blade fuse datasheets, assumed for ISO 8820-3 type"
+
+[[fuse.curve]]
+multiple = 1.35
+t_min = 0.75
+t_max = 120
+assumed = true
+source = "Operating times of public Micro2 blade fuse datasheets, assumed for ISO 8820-3 type"
+
+[[fuse.curve]]
+multiple = 1.6
+t_min = 0.3
+t_max = 50
+assumed = true
+source = "Operating times of public Micro2 blade fuse datasheets, assumed for ISO 8820-3 type"
+
+[[fuse.curve]]
+multiple = 2
+t_min = 0.15
+t_max = 5
+assumed = true
+source = "Operating times of public Micro2 blade fuse datasheets, assumed for ISO 8820-3 type"
+
+[[fuse.curve]]
+multiple = 3.5
+t_min = 0.04
+t_max = 0.5
+assumed = true
+source = "Operating times of public Micro2 blade fuse datasheets, assumed for ISO 8820-3 type"
+
+[[fuse.curve]]
+multiple = 6
+t_min = 0.02
+t_max = 0.1
+assumed = true
+source = "Operating times of public Micro2 blade fuse datasheets, assumed for ISO 8820-3 type"
+
+[model]
+kind = "load"
+
+[[model.branches]]
+name = "i_fuse"
+nodes = ["a", "b"]
+quantity = "resistance"
+mode = "formula"
+expr = "blown ? 1e9 : r_cold * (1 + tempco * (temp_element - 25))"
+description = "Fuse element"
+
+[[model.signals]]
+name = "current"
+expr = "I(i_fuse)"
+unit = "A"
+description = "Current from a to b"
+
+[[model.signals]]
+name = "power"
+expr = "V(a, b) * current"
+unit = "W"
+description = "Power lost in the fuse"
+
+# The maximum keeps the operating point finite: more is far above the melting temperature.
+[[model.signals]]
+name = "temp_rise"
+expr = "power * r_th"
+tau = "{r_th * c_th}"
+min = 0
+max = "{3 * t_melt}"
+unit = "K"
+description = "Element above t_ambient; without meaning after the fuse blew"
+
+[[model.signals]]
+name = "temp_element"
+expr = "temp_rise + t_ambient"
+unit = "degC"
+description = "Temperature of the element; without meaning after the fuse blew"
+
+[model.state_machine]
+initial = "intact"
+
+[[model.state_machine.variables]]
+name = "blown"
+init = 0
+description = "1 after the fuse blew"
+
+[[model.state_machine.variables]]
+name = "t_blow"
+init = 0
+description = "Time of the event in s"
+
+[[model.state_machine.variables]]
+name = "i_blow"
+init = 0
+description = "Current at the event in A"
+
+[[model.state_machine.variables]]
+name = "temp_blow"
+init = 0
+description = "Temperature of the element at the event in degC"
+
+[[model.state_machine.inputs]]
+name = "melted"
+expr = "temp_element"
+high = "{t_melt}"
+low = "{t_melt}"
+
+[[model.state_machine.states]]
+name = "intact"
+
+[[model.state_machine.states]]
+name = "open"
+final = true
+on_enter = ["t_blow = time", "i_blow = current", "temp_blow = temp_element", "blown = 1"]
+
+[[model.state_machine.transitions]]
+from = "intact"
+to = "open"
+when = "melted"
+
+[[tests]]
+name = "blows_inside_the_window"
+description = "6 times rating_a from 1 ms on: open after 0.1 s, the current flows in 1 kOhm next to it"
+analysis = "tran"
+stop = 0.103
+step = 0.0005
+
+[[tests.elements]]
+name = "Rpar"
+type = "R"
+nodes = ["a", "0"]
+params = { r = "1 kOhm" }
+
+[[tests.elements]]
+name = "Rb"
+type = "R"
+nodes = ["b", "0"]
+params = { r = "1 uOhm" }
+
+[[tests.stimulus]]
+name = "iload"
+nodes = ["0", "a"]
+source = "current"
+waveform = "pulse"
+v1 = 0
+v2 = 60
+delay = "1 ms"
+rise = "1 us"
+fall = "1 us"
+width = "1e6 s"
+period = "2e6 s"
+
+[[tests.expect]]
+probe = "V(a, b)"
+value = 0.8039
+at = 0.021
+rel_tol = 0.01
+
+[[tests.expect]]
+probe = "V(a, b)"
+value = 60000
+at = 0.101
+rel_tol = 0.001
+
+[[tests]]
+name = "holds_the_rated_current"
+description = "DC: the fuse stays far below the 1 GOhm of the open state"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "iload"
+nodes = ["0", "a"]
+source = "current"
+waveform = "dc"
+value = 10
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(a, b)"
+min = 0.0757
+max = 0.2018

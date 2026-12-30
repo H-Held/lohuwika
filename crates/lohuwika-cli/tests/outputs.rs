@@ -585,3 +585,39 @@ fn import_does_not_replace_the_schematic() {
         &format!("-o: '{link}' is the schematic"),
     );
 }
+
+/// LoHuWiKa#037: every file of `layout thermal`, also each image in its folder.
+#[test]
+fn layout_thermal_protects_its_files() {
+    let f = Folder::new();
+    f.write("b.kicad_pcb", "(kicad_pcb)");
+    f.write("sub/thermal_0002.png", "(kicad_pcb)");
+    let (board, image) = (f.path("b.kicad_pcb"), f.path("sub/thermal_0002.png"));
+    let folder = f.path("sub");
+    // The names of the images are joined with the separator of the platform.
+    let refused = |args: &[&str], text: &str| {
+        let before = f.state();
+        let r = cli(args);
+        let want = format!("lohuwika: error: {text}\n").replace('\\', "/");
+        assert_eq!((r.code, r.out.as_str()), (2, ""), "{args:?}");
+        assert!(r.err.replace('\\', "/").starts_with(&want), "{}", r.err);
+        assert!(f.state() == before, "{args:?}: files changed");
+    };
+    for option in ["--csv", "--view"] {
+        let args = ["layout", "thermal", &board, "--t-end", "2", option, &board];
+        refused(&args, &format!("{option}: '{board}' is the board"));
+    }
+    let images = ["--png-every", "1", "--png-dir", &folder];
+    let call = |board: &str, more: &[&str], text: &str| {
+        let args = [&["layout", "thermal", board][..], &images, more].concat();
+        refused(&args, text);
+    };
+    let text = format!("--csv and --png-dir write the same file '{image}'");
+    call(&board, &["--t-end", "2", "--csv", &image], &text);
+    // The board has the name of the last image; with fewer images it is safe.
+    let text = format!("--png-dir: '{image}' is the board");
+    call(&image, &["--t-end", "2"], &text);
+    let args = ["layout", "thermal", &image, "--t-end", "1.5"];
+    let r = cli(&[&args[..], &images].concat());
+    assert!(!r.err.contains("is the board"), "{}", r.err);
+}

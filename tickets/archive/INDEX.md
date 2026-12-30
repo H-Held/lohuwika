@@ -7,6 +7,8 @@
 | 004 | SIL-00 part 1: protocol draft | done | 2026-12-07 | dev | [SUMMARY](004-protocol-draft/SUMMARY.md) |
 | 007 | Fewer matrix copies and allocations per step | done | 2026-12-08 | dev | [SUMMARY](007-fewer-matrix-copies/SUMMARY.md) |
 | 006 | Own sparse LU as default solver | done | 2026-12-08 | dev | [SUMMARY](006-sparse-lu/SUMMARY.md) |
+| 037 | PCB thermal: heat spread and electro-thermal coupling over time | done | 2026-12-30 | dev | [SUMMARY](037-pcb-thermal/SUMMARY.md) |
+| 038 | Fuse parts: blade, glass, SMD; time-current curve, heat, blowing | done | 2026-12-30 | dev | [SUMMARY](038-fuse-parts/SUMMARY.md) |
 | 044 | Golden test on Linux: strict list of the 4 known deviations until LoHuWiKa#009 | done | 2026-12-08 | dev | [SUMMARY](044-golden-linux-expected/SUMMARY.md) |
 | 005 | Own maths library, same bits and equally fast on Windows and Linux | done | 2026-12-08 | dev (with 009) | [SUMMARY](005-math-library/SUMMARY.md) |
 | 009 | Engine uses own maths library, new golden data from C++ with the same maths | done | 2026-12-08 | ticket/005-math-library, then dev | [SUMMARY](009-math-engine-switch/SUMMARY.md) |
@@ -16,6 +18,7 @@
 | 036 | PCB copper: DC current distribution and voltage drop | done | 2026-12-09 | dev | [SUMMARY](036-pcb-dc-current/SUMMARY.md) |
 | 046 | Current flow on the board as vector field, interactive viewer | done | 2026-12-09 | dev | [SUMMARY](046-current-field-viewer/SUMMARY.md) |
 | 054 | Measurements with limits, PASS/FAIL for CI | done | 2026-12-09 | dev | [SUMMARY](054-measurements-checks/SUMMARY.md) |
+| 083 | Periodic steady state by harmonic balance (`.hb`) | done | 2026-12-30 | dev | [SUMMARY](083-harmonic-balance/SUMMARY.md) |
 | 084 | Cleanup after 045, 032, 036, 046, 054 | done | 2026-12-09 | dev | [SUMMARY](084-cleanup/SUMMARY.md) |
 | 055 | Run report as JSON and JUnit XML | done | 2026-12-09 | dev | [SUMMARY](055-run-report-json-junit/SUMMARY.md) |
 | 056 | GitHub Action and Docker image for circuit tests in CI | done | 2026-12-09 | dev | [SUMMARY](056-ci-action-docker/SUMMARY.md) |
@@ -31,6 +34,7 @@
 | 073 | Product website with downloads on GitHub Pages | done | 2026-12-11 | dev | [SUMMARY](073-download-website/SUMMARY.md) |
 | 094 | Cleanup after 020, 059, 061, 076, 073 | done | 2026-12-11 | dev | [SUMMARY](094-cleanup/SUMMARY.md) |
 | 095 | Review of 061 and 073: E1040 text, licence page | done | 2026-12-11 | dev | [SUMMARY](095-review-061-073/SUMMARY.md) |
+| 113 | Live analysis while placing: layout checks and Monte Carlo rerun on every board change | done | 2026-12-30 | dev | [SUMMARY](113-live-placement-analysis/SUMMARY.md) |
 | 115 | One version source: `Cargo.toml` `0.1.0-dev`, text and JSON from it | done | 2026-12-11 | dev | [SUMMARY](115-version-from-cargo/SUMMARY.md) |
 | 104 | Interference sources: mains, odd mains loads, burst, surge, ESD, RF from a router | done | 2026-12-11 | dev | [SUMMARY](104-interference-sources/SUMMARY.md) |
 | 096 | PDF report of chosen checks with --watch | done | 2026-12-11 | dev | [SUMMARY](096-pdf-report/SUMMARY.md) |
@@ -92,6 +96,7 @@
 | 174 | Cleanup after 157, 158, 159, 106, 161 | done | 2026-12-17 | dev | [SUMMARY](174-cleanup/SUMMARY.md) |
 | 168 | Tests: sporadic co-simulation failure on Windows, path with spaces | done | 2026-12-17 | dev | [SUMMARY](168-windows-test-fixes/SUMMARY.md) |
 | 162 | Compiled solver: netlist to machine code, always on | done | 2026-12-17 | dev | [SUMMARY](162-compiled-solver/SUMMARY.md) |
+| 178 | PCB copper as a coil in the simulation, from KiCad tracks and zones | done | 2026-12-30 | dev | [SUMMARY](178-pcb-copper-coil/SUMMARY.md) |
 | 179 | Operating point: voltage held only by the helper conductance is taken as real | done | 2026-12-17 | dev | [SUMMARY](179-operating-point-without-dc-path/SUMMARY.md) |
 | 182 | `.ic` without `uic` is ignored | done | 2026-12-17 | dev | [SUMMARY](182-ic-ignored-without-uic/SUMMARY.md) |
 | 180 | Operating point: DC voltage across an ideal inductor gives 1e9 A | done | 2026-12-17 | dev | [SUMMARY](180-operating-point-ideal-inductor-dc/SUMMARY.md) |
@@ -126,6 +131,7 @@
 | 194 | Memory budget `--max-ram` | done | 2026-12-21 | dev | [SUMMARY](194-max-ram-budget/SUMMARY.md) |
 | 209 | Cleanup after 188, 187, 191, 196, 194 | done | 2026-12-21 | dev | [SUMMARY](209-cleanup/SUMMARY.md) |
 | 213 | Protect test oracle folders | done | 2026-12-21 | dev | [SUMMARY](213-protect-test-oracles/SUMMARY.md) |
+| 218 | Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters | done | 2026-12-30 | dev | [SUMMARY](218-temperature-effects/SUMMARY.md) |
 | 225 | `method=gear` with a `pulse` source: step limit on a plain RC | done | 2026-12-22 | dev | [SUMMARY](225-gear-pulse-step-limit/SUMMARY.md) |
 | 171 | Classic SPICE device bypassing in Newton iterations | dropped | 2026-12-22 | - | [SUMMARY](171-device-bypassing/SUMMARY.md) |
 | 244 | E1028 text has two lines on German Windows | done | 2026-12-22 | dev | [SUMMARY](244-cosim-error-one-line/SUMMARY.md) |
@@ -285,6 +291,12 @@
 | 031 | Period cache | done | 2026-12-23 | dev | [SUMMARY](031-period-cache/SUMMARY.md) |
 | 316 | Bug: `l_vs_current` and the bead tables of a part have no effect in a netlist | done | 2026-12-23 | dev | [SUMMARY](316-inductor-tables-no-effect/SUMMARY.md) |
 | 222 | Diode breakdown knee `nbv` | done | 2026-12-26 | dev | [SUMMARY](222-diode-nbv/SUMMARY.md) |
+| 323 | Bug: `--reuse` is ignored without `.tran`; `fit --write-params` is refused only after the fit | done | 2026-12-30 | dev | [SUMMARY](323-reuse-and-write-params-checks/SUMMARY.md) |
+| 324 | Bug: `lohuwika robust` ignores `.step` without a message | done | 2026-12-30 | dev | [SUMMARY](324-robust-ignores-step/SUMMARY.md) |
+| 325 | Bug: silent wrong voltage behind diodes with a small `rs`; fixed steps stop there | done | 2026-12-30 | dev | [SUMMARY](325-diode-series-resistance-leakage/SUMMARY.md) |
+| 326 | Bug: `import asc` turns `.noise` and other known lines into comments | done | 2026-12-30 | dev | [SUMMARY](326-import-asc-new-analyses/SUMMARY.md) |
+| 327 | Bug: `.loop` with few points gives a wrong margin, `.noise` gives nonsense for a gain of 0, both without a message | done | 2026-12-30 | dev | [SUMMARY](327-loop-and-noise-doubtful-values/SUMMARY.md) |
+| 329 | Cleanup after 067 to 318 | done | 2026-12-30 | dev | [SUMMARY](329-cleanup/SUMMARY.md) |
 | 330 | Bug: `run` reports 2e10 V behind a diode with a B load, exit code 0 | done | 2026-12-26 | dev | [SUMMARY](330-step-control-runs-away/SUMMARY.md) |
 | 216 | Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts | done | 2026-12-26 | dev | [SUMMARY](216-charge-ddt-nonlinear-capacitance/SUMMARY.md) |
 | 021 | lohuwika-mcp core: MCP server, KiCad connection, security, version check | done | 2026-12-26 | dev | [SUMMARY](021-kicad-mcp-core/SUMMARY.md) |
@@ -292,5 +304,33 @@
 | 049 | PEEC: high-frequency current distribution on the board (R + jωL) | done | 2026-12-26 | dev | [SUMMARY](049-peec-hf-current/SUMMARY.md) |
 | 335 | Project sidecar: devices on connector pins, `stimulus`, sweep and Monte Carlo, check without a run (rest of INT-09) | done | 2026-12-26 | dev | [SUMMARY](335-sidecar-devices-stimulus-sweep/SUMMARY.md) |
 | 242 | Read-only KiCad project import: schematic to netlist | done | 2026-12-26 | dev | [SUMMARY](242-kicad-project-import/SUMMARY.md) |
+| 022 | MCP tools: edit the PCB | done | 2026-12-26 | dev | [SUMMARY](022-mcp-pcb-edit/SUMMARY.md) |
 | 024 | MCP tools: run KiCad DRC and ERC | done | 2026-12-26 | dev | [SUMMARY](024-mcp-checks/SUMMARY.md) |
-| 192 | Formulas in the compiled code | done | 2026-12-26 | dev | [SUMMARY](192-formulas-in-compiled-code/SUMMARY.md) |
+| 042 | MCP tools: layout analysis for AI (loops, decoupling, crossings, copper DC) | done | 2026-12-26 | dev | [SUMMARY](042-mcp-layout-tools/SUMMARY.md) |
+| 336 | Monte Carlo and worst case of library part parameters | done | 2026-12-26 | dev | [SUMMARY](336-tolerance-of-device-parameters/SUMMARY.md) |
+| 240 | Autorouter post steps: stitching, zone vias, shield, via pullback | done | 2026-12-26 | dev | [SUMMARY](240-autorouter-post-steps/SUMMARY.md) |
+| 337 | Windows CI red: `project_sidecar` tests get absolute paths in `check-project` output | done | 2026-12-26 | dev | [SUMMARY](337-windows-project-check-paths/SUMMARY.md) |
+| 338 | `mcp_http` test c2 fails with `AddrInUse` (port race) | done | 2026-12-26 | dev | [SUMMARY](338-mcp-http-port-race/SUMMARY.md) |
+| 339 | Windows CI: `lohuwika-libcheck --test charge` fails (4 tests) | done | 2026-12-26 | dev | [SUMMARY](339-windows-libcheck-charge/SUMMARY.md) |
+| 340 | `kicad_cli` test `timeout_kills_the_whole_group` fails with ETXTBSY | done | 2026-12-26 | dev | [SUMMARY](340-kicad-cli-test-text-busy/SUMMARY.md) |
+| 341 | `lohuwika-cli` `tests/examples.rs` releases a port and binds it again | done | 2026-12-28 | dev | [SUMMARY](341-examples-test-port-reuse/SUMMARY.md) |
+| 342 | Windows CI: `lohuwika-mcp --test mcp_http` fails, state folder has 3 access entries | done | 2026-12-30 | dev | [SUMMARY](342-windows-mcp-state-folder-acl/SUMMARY.md) |
+| 343 | Windows CI: `lohuwika-mcp` unit test `footprint::tests::library_tables` fails (path separators) | done | 2026-12-28 | dev | [SUMMARY](343-windows-mcp-footprint-path/SUMMARY.md) |
+| 344 | Bug: `.pz ... zer` on a singular circuit gives E1184 instead of E1183 | done | 2026-12-30 | dev | [SUMMARY](344-pz-zeros-singular-code/SUMMARY.md) |
+| 345 | Bug: `--period-cache --progress=json` says `cache.enabled: false` in progress lines of the general solver | done | 2026-12-30 | dev | [SUMMARY](345-progress-period-cache-general-solver/SUMMARY.md) |
+| 346 | Bug: `.ac`, `.loop` and `.noise` drop `l_vs_current` of a part with bead tables without a message | done | 2026-12-30 | dev | [SUMMARY](346-bead-with-l-vs-current-small-signal/SUMMARY.md) |
+| 347 | Bug: exact linear steps skip the check of the solver settings (endless loop with `max_step` 0) | done | 2026-12-30 | dev | [SUMMARY](347-linexact-invalid-settings/SUMMARY.md) |
+| 348 | Bug: KiCad import ignores an unreadable project file; pad warnings repeat | done | 2026-12-30 | dev | [SUMMARY](348-kicad-import-project-file-errors/SUMMARY.md) |
+| 349 | Bug: `route --zone-vias` adds a second via on a second run | done | 2026-12-30 | dev | [SUMMARY](349-route-zone-vias-second-run/SUMMARY.md) |
+| 350 | Bug: `layout hf` names `grid_mm` in E0901 instead of `[hf] peec_grid_mm` | done | 2026-12-30 | dev | [SUMMARY](350-layout-hf-grid-message/SUMMARY.md) |
+| 351 | Security: lohuwika-mcp trusts KiCad sockets in `/tmp/kicad` by a stat before connect, and takes `lib_id` path parts | done | 2026-12-30 | dev | [SUMMARY](351-mcp-kicad-socket-and-lib-id-paths/SUMMARY.md) |
+| 352 | Bug: lohuwika-mcp: stale state folders break `confirm`; relative `KICAD_CLI`; wait errors reported as timeout | done | 2026-12-30 | dev | [SUMMARY](352-mcp-server-state-and-kicad-cli/SUMMARY.md) |
+| 353 | Bug: `run` of a folder without a project file exits 1 without a message; `test` gives E1012 where `run` gives E1051 | done | 2026-12-30 | dev | [SUMMARY](353-project-run-and-test-step-messages/SUMMARY.md) |
+| 354 | Bug: `[[tests.expect]]` reference file gets E0091 next to its cell error | done | 2026-12-30 | dev | [SUMMARY](354-libcheck-expect-file-utf8-after-error/SUMMARY.md) |
+| 355 | Tests: missing tests found by cleanup 329 (engine, CLI, library, route, KiCad import) | done | 2026-12-30 | dev | [SUMMARY](355-missing-tests-cleanup-329/SUMMARY.md) |
+| 356 | lohuwika-mcp: missing tests and duplicated code found by cleanup 329 | done | 2026-12-30 | dev | [SUMMARY](356-mcp-tests-and-duplication/SUMMARY.md) |
+| 357 | `import asc` keeps `.temp` as a line | done | 2026-12-30 | dev | [SUMMARY](357-asc-import-temp-line/SUMMARY.md) |
+| 333 | `timer_l1` 1.3 times faster (rest of 192 R4) | dropped | 2026-12-30 | - | [SUMMARY](333-timer-l1-speed/SUMMARY.md) |
+| 221 | Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage | done | 2026-12-30 | dev | [SUMMARY](221-power-mosfet-vdmos/SUMMARY.md) |
+| 358 | Merge resistors in series and capacitors in parallel before a transient | done | 2026-12-30 | dev | [SUMMARY](358-series-parallel-merge/SUMMARY.md) |
+| 359 | Prototype: whole time steps as machine code | done | 2026-12-30 | dev | [SUMMARY](359-whole-step-machine-code/SUMMARY.md) |

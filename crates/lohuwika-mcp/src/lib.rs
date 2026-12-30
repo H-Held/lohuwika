@@ -4,17 +4,31 @@
 //! clients over MCP (LoHuWiKa#021). Later tickets add tools with [`server::Server::add_tool`]
 //! and control commands with [`control::Commands::add`]. Spec: `docs/api/mcp.md`.
 
+pub mod board;
 pub mod checks;
 pub mod cli;
+pub mod confirm;
 pub mod control;
 pub mod deadline;
 pub mod error;
+pub mod footprint;
 pub mod http;
 pub mod kicad;
 pub mod kicad_cli;
+pub mod layout;
 pub mod lohuwika;
+pub mod msg;
 pub mod nng;
+pub mod pcb_edit;
+mod peer;
+mod program;
 pub mod proto;
 pub mod server;
 pub mod token;
 pub mod tools;
+
+/// Shared with the tests in `tests/`.
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used)]
+#[path = "../tests/common/script.rs"]
+mod test_script;

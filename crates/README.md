@@ -137,21 +137,25 @@ time,v(in),v(out),i(v1)
 ### Supported netlist subset
 
 - Elements: `R`, `C`, `L`, `V`, `I` (DC, `PULSE`, `SIN`, `PWL`), `D`, `Q` (three nodes),
-  `M` (level 1, bulk tied to source), `S`, `B` (`V=` or `I=`), `E` and `G` (gain or
+  `M` (level 1, bulk tied to source; power MOSFET `VDMOS` with three nodes), `S`, `B` (`V=` or `I=`), `E` and `G` (gain or
   `value=`/`cur=` expression), subcircuits (`X`, `.subckt`, `params:`).
 - Model parameters: diode `is n bv ibv nbv cjo m vj fc tt rs` (`nbv` defaults to `n` as
-  in ngspice; `nbv` <= 0 is `E0545 diode <model>: nbv must be > 0`); BJT
+  in ngspice; `nbv` <= 0 is `E0545 diode <model>: nbv must be > 0`) and `eg xti tnom`; BJT
   `is bf br nf cje vje mje cjc vjc mjc fc tf tr rb re rc`. A series resistance
   (`rs`, `rb`, `re`, `rc`, ohm, default 0, not negative) above 0 adds an internal node
   with the ngspice name (`d1#internal`, `q1#collector`, `q1#base`, `q1#emitter`); it
   appears as a `v(...)` column after the netlist nodes.
+- `VDMOS` parameters: `nchan pchan vto kp lambda theta mtriode ksubthres subshift rd rs rg rds cgs
+  cgdmin cgdmax a is n rb bv ibv nbv cjo vj m fc tt`, names and defaults of ngspice
+  ([docs/api/vdmos.md](../docs/api/vdmos.md)). `cgdmin` above `cgdmax` is E0540, `kp` <= 0 is E0541.
 - Directives: `.tran tstep tstop [tstart [tmax]] [uic]`, `.options reltol= abstol=
   method=trap|gear|euler`, `.ic v(node)=value`, `.param`, `.model`, `.include`, `.lib`,
   `.probe i(<instance>.<pin>)`, `.op`, `.dc` ([docs/api/dc-sweep.md](../docs/api/dc-sweep.md)),
   `.ac` ([docs/api/ac-analysis.md](../docs/api/ac-analysis.md)), `.loop`
-  ([docs/api/loop-gain.md](../docs/api/loop-gain.md)), `.noise` with `.temp`
+  ([docs/api/loop-gain.md](../docs/api/loop-gain.md)), `.noise`
   ([docs/api/noise-analysis.md](../docs/api/noise-analysis.md)), `.pz`
-  ([docs/api/pole-zero.md](../docs/api/pole-zero.md)), `.end`; measurements `.meas tran` and limits `.check`
+  ([docs/api/pole-zero.md](../docs/api/pole-zero.md)), `.hb` ([docs/api/hb.md](../docs/api/hb.md)), `.temp`
+  ([docs/api/temperature.md](../docs/api/temperature.md)), `.end`; measurements `.meas tran` and limits `.check`
   ([docs/api/measurements.md](../docs/api/measurements.md)).
 - Without `uic` a DC operating point is computed first; with `uic` the transient starts
   from 0 V or from the `.ic` values.

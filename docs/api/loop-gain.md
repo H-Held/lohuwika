@@ -55,6 +55,9 @@ gain margin: none
 - The phase is continuous for the margins, also below -360 degrees. A first phase beyond 90 degrees counts as
   a lead only when the gain rises there by more than 10 dB per decade.
 - The points of `.ac` only have to find a crossing. Its frequency is then calculated exactly.
+- Between the points of `.ac` the phase is followed with at least 10 points per decade, and with more where it turns by
+  more than 90 degrees from one to the next. These points are not in the CSV. So a sweep with few points gives the same
+  margins (LoHuWiKa#327).
 
 ## Method
 
@@ -79,8 +82,9 @@ opened loop between `x` and `y`: `T = (y21 - y12) / (y11 + y22 + 2 y12)`.
 - **More loops:** one probe sees one loop, with all other loops closed. Margins of a single loop say nothing about
   the stability of the others.
 - **Several crossings** (conditionally stable loops): a positive margin is no proof of stability. Look at the whole curve.
-- **Resonances** narrower than the distance of two points can be missed, also their crossings. A phase that turns by more
-  than 180 degrees between two points is not seen. Take more points.
+- **Resonances** narrower than the distance of two points (at most a tenth of a decade) can be missed, also their
+  crossings, and a phase that turns by about 360 degrees or more between two points, for example by a long delay. Take
+  more points.
 - **Switching converters:** the circuit is linear at one operating point with fixed switches. Use an averaged
   model of the converter.
 - All limits of [`.ac`](ac-analysis.md) apply too. No comparison with another simulator was made.

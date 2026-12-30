@@ -1,0 +1,4 @@
+code: E0921
+message: 'generic_test_fuse' 25 A misses curve point 3.5×I_N: blew at 0.06235 s, allowed 0.08 to 0.5 s
+file: ../crates/lohuwika-libcheck/tests/fixtures/fuse/E0921_half_heat_capacity.toml
+line: 100

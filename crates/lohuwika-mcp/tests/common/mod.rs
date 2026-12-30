@@ -4,6 +4,15 @@
 //! clients for stdio and HTTP.
 #![allow(dead_code, clippy::unwrap_used)]
 
+#[cfg(unix)]
+pub mod nng;
+#[cfg(unix)]
+pub mod script;
+
+#[cfg(unix)]
+use nng::Answer;
+#[cfg(unix)]
+pub use script::write_script;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -67,8 +76,8 @@ impl Default for Scenario {
     }
 }
 
-/// Fake KiCad 10 API server on a Unix socket. Speaks NNG REP over IPC, written here
-/// independently of the crate's client code.
+/// Fake KiCad 10 API server on a Unix socket. Speaks NNG REP over IPC
+/// ([`nng`]).
 pub struct FakeKicad {
     /// Socket path.
     pub path: PathBuf,
@@ -119,68 +128,27 @@ fn request_type(req: &[u8]) -> String {
 impl FakeKicad {
     /// Start in `dir` (socket `dir/api.sock`).
     pub fn start(dir: &Path, sc: Scenario) -> Self {
-        use std::os::unix::net::UnixListener;
-        let path = dir.join("api.sock");
-        let _ = std::fs::remove_file(&path);
-        let l = UnixListener::bind(&path).unwrap();
         let fx = fixture();
         let requests = Arc::new(Mutex::new(Vec::new()));
         let die = Arc::new(AtomicBool::new(false));
         let hang = Arc::new(AtomicBool::new(false));
-        let (r2, d2, h2, p2) = (
-            Arc::clone(&requests),
-            Arc::clone(&die),
-            Arc::clone(&hang),
-            path.clone(),
-        );
-        std::thread::spawn(move || {
-            // TC-024-2: on `die_on_next` the socket is gone before the client sees the
-            // connection close; else its next request could still reach the dying listener.
-            let mut dying = None;
-            for s in l.incoming() {
-                let Ok(mut s) = s else { break };
-                let mut hs = [0u8; 8];
-                if s.read_exact(&mut hs).is_err() {
-                    continue;
-                }
-                assert_eq!(hs, [0, b'S', b'P', 0, 0, 0x30, 0, 0], "REQ0 handshake");
-                s.write_all(&[0, b'S', b'P', 0, 0, 0x31, 0, 0]).unwrap();
-                let mut head = [0u8; 9];
-                if s.read_exact(&mut head).is_err() {
-                    continue;
-                }
-                assert_eq!(head[0], 1);
-                let len = u64::from_be_bytes(head[1..].try_into().unwrap()) as usize;
-                let mut payload = vec![0u8; len];
-                s.read_exact(&mut payload).unwrap();
-                let (id, body) = payload.split_at(4);
-                assert_eq!(id[0] & 0x80, 0x80, "request id has the high bit");
-                let ty = request_type(body);
-                r2.lock().unwrap().push(ty.clone());
-                if d2.load(Ordering::SeqCst) {
-                    let _ = std::fs::remove_file(&p2);
-                    dying = Some(s);
-                    break;
-                }
-                if h2.load(Ordering::SeqCst) {
-                    std::thread::sleep(Duration::from_secs(5));
-                    continue;
-                }
-                let name = match ty.as_str() {
-                    "kiapi.common.commands.Ping" => "ping_ok",
-                    "kiapi.common.commands.GetVersion" => sc.version,
-                    "kiapi.common.commands.GetLoHuWiKaEdaInfo" => sc.fork,
-                    other => panic!("fake KiCad got unexpected {other}"),
-                };
-                let reply = &fx[name];
-                let mut out = vec![1u8];
-                out.extend_from_slice(&((reply.len() + 4) as u64).to_be_bytes());
-                out.extend_from_slice(id);
-                out.extend_from_slice(reply);
-                let _ = s.write_all(&out);
+        let (r2, d2, h2) = (Arc::clone(&requests), Arc::clone(&die), Arc::clone(&hang));
+        let path = nng::serve(dir, move |req| {
+            let ty = request_type(req);
+            r2.lock().unwrap().push(ty.clone());
+            if d2.load(Ordering::SeqCst) {
+                return Answer::Die;
             }
-            drop(l);
-            drop(dying);
+            if h2.load(Ordering::SeqCst) {
+                return Answer::Hang;
+            }
+            let name = match ty.as_str() {
+                "kiapi.common.commands.Ping" => "ping_ok",
+                "kiapi.common.commands.GetVersion" => sc.version,
+                "kiapi.common.commands.GetLoHuWiKaEdaInfo" => sc.fork,
+                other => panic!("fake KiCad got unexpected {other}"),
+            };
+            Answer::Reply(fx[name].clone())
         });
         Self {
             path,
@@ -200,10 +168,8 @@ impl FakeKicad {
 pub fn lohuwika_stub(dir: &Path, json: &str) -> PathBuf {
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
         let p = dir.join("lohuwika");
-        std::fs::write(&p, format!("#!/bin/sh\necho '{json}'\n")).unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        write_script(&p, &format!("#!/bin/sh\necho '{json}'\n"));
         p
     }
     #[cfg(windows)]

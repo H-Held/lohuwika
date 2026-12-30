@@ -32,7 +32,9 @@ mod delay;
 pub mod describe;
 pub mod device;
 pub mod drive;
+pub mod hb;
 pub mod interference;
+mod leakage;
 mod linexact;
 pub mod load;
 pub mod loop_gain;
@@ -44,11 +46,13 @@ mod pin_current;
 pub mod pole_zero;
 mod pulses;
 pub mod ratings;
+mod reduce;
 pub mod settings;
 mod spill;
 pub mod stepwise;
 pub mod table;
 pub mod transient;
+mod vdmos;
 pub mod waveform;
 
 use crate::dual::{make_variables, Dual, Scalar};
@@ -60,6 +64,7 @@ use crate::period_cache::PeriodCacheReport;
 use device::{is_ground, valid_charge, Device, Junction, Kind, Term};
 use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use ac::{AcError, Admittance, Linear};
@@ -67,6 +72,7 @@ pub use analog::AnalogSegment;
 pub use compiled::reuse::Plans;
 pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
+pub use hb::{HbCheck, HbError, HbResult, HbSetup, HbStability, MAX_HB_HARMONICS};
 pub use interference::{Dip, Harmonic, Interference};
 pub use load::{LoadPeak, LoadSegment, PeakShape};
 pub use loop_gain::{LoopMargins, Margin};
@@ -75,7 +81,7 @@ pub use machine::{
     MachineTransition,
 };
 pub use monitor::{I2cPins, SpiPins};
-pub use noise::{NoisePoint, NoiseSetup, NOISE_KELVIN};
+pub use noise::{NoisePoint, NoiseSetup, BOLTZMANN, ELECTRON_CHARGE, NOISE_KELVIN};
 pub use pin_current::Terminal;
 pub use pole_zero::{PoleZeroError, PoleZeroList, PoleZeroRoot, PoleZeroSetup};
 pub use ratings::{Limits, Quantity, RatingCheck, Violation};
@@ -86,6 +92,7 @@ pub use settings::{
 pub use stepwise::{Snapshot, Transient};
 pub use table::{RowSink, Step, Streamed, Table};
 pub use transient::shooting::{FoundPeriod, ShootResult, ShootSettings, ShootStart};
+pub use vdmos::{VdmosChannel, VdmosGateDrain};
 pub use waveform::{WavePoint, Waveform};
 
 /// Largest control count that gets an exact dual-number gradient; larger expressions keep
@@ -316,6 +323,10 @@ pub struct Circuit {
     /// State machines (LoHuWiKa#229) and the start values of their slots.
     pub(crate) machines: Vec<machine::MachineAt>,
     pub(crate) slots: Vec<f64>,
+    /// See [`Circuit::set_temperature`].
+    pub(crate) celsius: f64,
+    /// See [`Circuit::keep_net`].
+    pub(crate) kept: Vec<usize>,
 }
 
 /// Source of [`Circuit`] ids.
@@ -376,7 +387,22 @@ impl Circuit {
             machines: Vec::new(),
             slots: Vec::new(),
             pins: Vec::new(),
+            celsius: 27.0,
+            kept: Vec::new(),
         }
+    }
+
+    /// Temperature in degC that the parts with registers measure as their die temperature
+    /// (LoHuWiKa#218); 27 without a call. The parameters of the other devices do not change:
+    /// they are values at the temperature of the caller.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::Circuit;
+    /// let mut c = Circuit::new();
+    /// c.set_temperature(85.0);
+    /// ```
+    pub fn set_temperature(&mut self, celsius: f64) {
+        self.celsius = celsius;
     }
 
     /// Node index of a net, registering it if it is new. `0` and `GND` (any case) are ground.
@@ -1498,8 +1524,8 @@ impl Circuit {
         for c in controls {
             d.terms.push(self.control_term(c)?);
         }
-        d.fn_ = Some(f);
-        d.fg = gradient;
+        d.fn_ = Some(Rc::new(f));
+        d.fg = gradient.map(Rc::new);
         d.probe = probe.to_string();
         self.add(d);
         Ok(())
@@ -1565,8 +1591,8 @@ impl Circuit {
         for c in controls {
             d.terms.push(self.control_term(c)?);
         }
-        d.fn_ = Some(q);
-        d.fg = gradient;
+        d.fn_ = Some(Rc::new(q));
+        d.fg = gradient.map(Rc::new);
         self.add(d);
         Ok(())
     }
@@ -1595,8 +1621,8 @@ impl Circuit {
         for c in controls {
             d.terms.push(self.control_term(c)?);
         }
-        d.fn_ = Some(f);
-        d.fg = gradient;
+        d.fn_ = Some(Rc::new(f));
+        d.fg = gradient.map(Rc::new);
         self.add(d);
         Ok(())
     }
@@ -1913,6 +1939,7 @@ impl Circuit {
     pub fn run_with_warning(&self, settings: &Settings, warning: &mut String) -> Result<SimResult> {
         if settings.compiled
             || settings.linexact
+            || settings.reduce
             || settings.pattern.is_some()
             || settings.shoot.is_some()
         {
@@ -1974,7 +2001,7 @@ impl Circuit {
         warning: &mut String,
         sink: &mut dyn FnMut(&[f64]),
     ) -> Result<SimResult> {
-        if settings.compiled || settings.linexact || settings.shoot.is_some() {
+        if settings.compiled || settings.linexact || settings.reduce || settings.shoot.is_some() {
             let table = table::run(self, settings, warning, None, None)?;
             table.rows().for_each(|r| sink(&r));
             return Ok(table.result);

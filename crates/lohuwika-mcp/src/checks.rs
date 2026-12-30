@@ -11,6 +11,8 @@
 //! The user's files are never written: `--save-board` and `--refill-zones` are never
 //! passed, the copy never has the path of the original. Spec: `docs/api/mcp.md`.
 
+use crate::board::DOCTYPE_PCB;
+pub use crate::board::NO_DOCUMENT;
 use crate::error::McpError;
 use crate::kicad::{KicadClient, KicadError, AS_UNHANDLED};
 use crate::kicad_cli::{self, RunError};
@@ -25,8 +27,6 @@ use std::time::Duration;
 
 /// Time limit of one `kicad-cli` run.
 pub const RUN_TIMEOUT: Duration = Duration::from_secs(120);
-/// Text when no board or schematic is open.
-pub const NO_DOCUMENT: &str = "no open document";
 /// Warning of `run_erc` on KiCad without a live schematic (eda#002 missing).
 pub const UNSAVED_WARNING: &str = "schematic may have unsaved changes; ERC ran on the saved file";
 /// Most bytes of a report read.
@@ -34,7 +34,6 @@ const MAX_REPORT: u64 = 64 * 1024 * 1024;
 
 /// `kiapi.common.types.DocumentType`.
 const DOCTYPE_SCHEMATIC: u64 = 1;
-const DOCTYPE_PCB: u64 = 3;
 const DOCTYPE_PROJECT: u64 = 6;
 
 /// Settings of the check tools.
@@ -251,7 +250,10 @@ pub fn encode_expand_project(texts: &[&str]) -> Vec<u8> {
 }
 
 /// Open documents of one type; none when no editor handles the type (`AS_UNHANDLED`).
-fn open_documents(k: &KicadClient, doc_type: u64) -> Result<Vec<OpenDocument>, McpError> {
+pub(crate) fn open_documents(
+    k: &KicadClient,
+    doc_type: u64,
+) -> Result<Vec<OpenDocument>, McpError> {
     match k.request(
         "kiapi.common.commands.GetOpenDocuments",
         &encode_get_open_documents(doc_type),
@@ -296,10 +298,10 @@ fn project_from_variables(k: &KicadClient) -> Option<(String, String)> {
 // ---------------------------------------------------------------------------------------
 
 /// Private temporary folder, removed on drop.
-struct TempDir(PathBuf);
+pub(crate) struct TempDir(pub(crate) PathBuf);
 
 impl TempDir {
-    fn new(root: &Path) -> Result<Self, McpError> {
+    pub(crate) fn new(root: &Path) -> Result<Self, McpError> {
         let fail =
             |e: String| McpError::check_failed(format!("cannot create a temporary folder: {e}"));
         let mut r = [0u8; 8];
@@ -369,7 +371,7 @@ fn run_cli(
                 cfg.timeout.as_secs()
             )))
         }
-        Err(RunError::Start(t)) => return Err(McpError::check_failed(t)),
+        Err(RunError::Start(t) | RunError::Wait(t)) => return Err(McpError::check_failed(t)),
     };
     // 5 = ERR_RC_VIOLATIONS (only with --exit-code-violations, never passed): findings.
     if !matches!(o.status.code(), Some(0 | 5)) {
@@ -413,25 +415,33 @@ fn signal_text(_s: &std::process::ExitStatus) -> String {
     "no exit code".to_owned()
 }
 
-fn run_drc(cfg: &CheckConfig, ctx: &Context, args: &Map<String, Value>) -> Result<Value, McpError> {
-    let sev = Severity::parse(args)?;
-    ctx.require(Component::Kicad)?;
-    let k = &ctx.kicad;
+/// The board open in KiCad and its plain file name: KiCad's text must not steer the copy out
+/// of the temporary folder.
+pub(crate) fn open_pcb(k: &KicadClient) -> Result<(OpenDocument, OsString), McpError> {
+    let none = || McpError::no_document(NO_DOCUMENT);
     let doc = open_documents(k, DOCTYPE_PCB)?
         .into_iter()
         .next()
-        .ok_or_else(|| McpError::no_document(NO_DOCUMENT))?;
-    // Only a plain file name: KiCad's text must not steer the copy out of the folder.
+        .ok_or_else(none)?;
     let file_name = Path::new(&doc.file_name)
         .file_name()
         .filter(|n| Path::new(n).extension() == Some(OsStr::new("kicad_pcb")))
-        .ok_or_else(|| McpError::no_document(NO_DOCUMENT))?
+        .ok_or_else(none)?
         .to_owned();
-    let original = Path::new(&doc.project_dir).join(&file_name);
-    let cli = find_cli(cfg, k)?;
-    let tmp = TempDir::new(&cfg.temp_root)?;
-    let copy = tmp.0.join(&file_name);
-    if copy == original {
+    Ok((doc, file_name))
+}
+
+/// Copy of the live board `doc` as `file_name` in a private temporary folder
+/// (`SaveCopyOfDocument`). Returns the folder and the copy.
+pub(crate) fn save_board_copy(
+    k: &KicadClient,
+    doc: &OpenDocument,
+    file_name: &OsStr,
+    temp_root: &Path,
+) -> Result<(TempDir, PathBuf), McpError> {
+    let tmp = TempDir::new(temp_root)?;
+    let copy = tmp.0.join(file_name);
+    if copy == Path::new(&doc.project_dir).join(file_name) {
         // KiCad saves the original for its own path (R3): never ask for that.
         return Err(McpError::check_failed(
             "board copy would replace the original",
@@ -449,6 +459,17 @@ fn run_drc(cfg: &CheckConfig, ctx: &Context, args: &Map<String, Value>) -> Resul
             "KiCad did not write the board copy {copy_text}"
         )));
     }
+    Ok((tmp, copy))
+}
+
+fn run_drc(cfg: &CheckConfig, ctx: &Context, args: &Map<String, Value>) -> Result<Value, McpError> {
+    let sev = Severity::parse(args)?;
+    ctx.require(Component::Kicad)?;
+    let k = &ctx.kicad;
+    let (doc, file_name) = open_pcb(k)?;
+    let original = Path::new(&doc.project_dir).join(&file_name);
+    let cli = find_cli(cfg, k)?;
+    let (tmp, copy) = save_board_copy(k, &doc, &file_name, &cfg.temp_root)?;
     let mut warnings = Vec::new();
     let project_files = copy_project_files(&doc, &copy)?;
     if !project_files.iter().any(|f| f.ends_with(".kicad_pro")) {

@@ -8,7 +8,7 @@ version = "0.1.0"
 category = "passive/resistor"
 description = """
 Linear resistor. With the feature `thermal`, the resistance follows
-R(T) = R * (1 + tc1 * (T - 25 degC) + tc2 * (T - 25 degC)^2) as in common SPICE
+R(T) = R * (1 + tc1 * (T - 27 degC) + tc2 * (T - 27 degC)^2) as in common SPICE
 resistor models. Self-heating is not modelled."""
 author = "The LoHuWiKa Authors"
 license = "CC-BY-4.0"
@@ -34,7 +34,7 @@ unit = "Ohm"
 default = "1 kOhm"
 min = "1 uOhm"
 tolerance = { relative = 0.01, distribution = "uniform" }
-description = "Resistance at 25 degC"
+description = "Resistance at 27 degC"
 
 [[parameters]]
 name = "tc1"

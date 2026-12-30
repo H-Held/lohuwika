@@ -268,3 +268,28 @@ fn a_wrong_tape_is_refused_and_adds_nothing() {
         .unwrap();
     assert_eq!(c.behavioural_sources().len(), 1);
 }
+
+/// The merge of elements (LoHuWiKa#358) copies the devices: the formulas stay in the loops.
+#[test]
+fn formulas_stay_in_the_loops_after_a_merge_of_elements() {
+    let two_in_series = || {
+        let mut c = circuit(true);
+        c.resistor("f", "m", 1e3).unwrap();
+        c.resistor("m", "0", 2e3).unwrap();
+        c
+    };
+    let plain = settings(true);
+    let reduce = Settings {
+        reduce: true,
+        ..plain.clone()
+    };
+    let merged = two_in_series().run(&reduce).unwrap();
+    assert_eq!(merged.interpreted, None);
+    let notice = "series resistors: 1";
+    let told = merged.notices.iter().any(|w| w.contains(notice));
+    assert!(told, "{:?}", merged.notices);
+    let full = two_in_series().run(&plain).unwrap();
+    assert_eq!(full.interpreted, None);
+    let off = worst(&merged, &full, &plain);
+    assert!(off < 1.0, "{off} of the limit");
+}

@@ -25,6 +25,11 @@ Usage:
       Check part files, directories or library manifests (library.toml).
       A directory with a library.toml is checked as a library; otherwise
       every .toml file below it is checked.
+  lohuwika-libcheck check --datasheet-points <csv> <part.toml>
+      Fit r_th and c_th of a fuse part to own points of its time-current
+      curve (columns multiple_in,t_blow_s) and print them. No file changes.
+  lohuwika-libcheck list [--format=text|json] <path>...
+      List id, category and name of all parts of libraries or part files.
   lohuwika-libcheck explain <code>
       Print the long explanation of a diagnostic code, e.g. E0004.
   lohuwika-libcheck codes [--format=text|json]

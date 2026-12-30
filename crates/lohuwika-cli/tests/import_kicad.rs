@@ -566,6 +566,30 @@ fn project_file_errors() {
     );
 }
 
+/// LoHuWiKa#348: a project file that is there but cannot be read is an error; a missing one is not.
+#[test]
+fn project_file_that_cannot_be_read() {
+    let c = Copy::of(&example());
+    let project = s(&c.path("rc.kicad_pro"));
+    let out = c.path("out.cir");
+    let toml = c.path("rc.lohuwika.toml");
+    let _ = fs::remove_file(&toml);
+    let plain = import(&[&project]);
+    assert_eq!((plain.code, plain.err.as_str()), (0, ""));
+    // A folder of that name: no permissions needed, also for root.
+    fs::create_dir(&toml).expect("folder");
+    let r = import(&[&project, "-o", &s(&out)]);
+    let start = format!("error E1498: {}: cannot read: ", s(&toml));
+    assert_eq!((r.code, r.out.as_str()), (1, ""));
+    assert!(
+        r.err.starts_with(&start) && r.err.lines().count() == 1,
+        "{}",
+        r.err
+    );
+    assert!(!out.exists());
+    fs::remove_dir(&toml).expect("folder");
+}
+
 #[test]
 fn sim_fields_that_cannot_be_used() {
     let c = Copy::of(&data("models"));
@@ -651,4 +675,34 @@ fn project_file_with_kicad_parts_passes_check_project() {
         r.out,
         r.err
     );
+}
+
+/// LoHuWiKa#355: warnings of a schematic that is not finished; the netlist is written all the same.
+#[test]
+fn warnings_of_an_unfinished_schematic() {
+    let warnings = |name: &str, from: &str, to: &str| {
+        let c = Copy::of(&data("models"));
+        parts(&c, U1_PART);
+        c.edit(name, from, to);
+        let r = import(&[&s(&c.path("models.kicad_pro"))]);
+        assert_eq!(r.code, 0, "{}", r.err);
+        let ours = [".control", "not annotated", "two symbols"];
+        let found = r.err.lines().filter(|l| ours.iter().any(|o| l.contains(o)));
+        (found.map(str::to_owned).collect::<Vec<_>>(), r.out)
+    };
+    let sheet = "models.kicad_sch";
+    let (found, netlist) = warnings(sheet, "(reference \"R1\")", "(reference \"R?\")");
+    assert_eq!(found, ["warning: symbol R? is not annotated"]);
+    assert!(lines(&netlist).contains(&"R? /out /in 2k"), "{netlist}");
+    let (found, netlist) = warnings(sheet, "(reference \"C1\")", "(reference \"R1\")");
+    assert_eq!(found, ["warning: two symbols have the reference R1"]);
+    assert!(!netlist.contains("C1"), "{netlist}");
+    let control = "\".tran 10u 5m\\n.control\\nrun\\n.endc\\n.temp 30\"";
+    let (found, netlist) = warnings(sheet, "\".tran 10u 5m\"", control);
+    assert_eq!(found, ["warning: .control blocks are left out"]);
+    let all = lines(&netlist);
+    assert_eq!(all[all.len() - 2..], [".tran 10u 5m", ".temp 30"]);
+    // The schematic as it is has none of them.
+    let (found, _) = warnings(sheet, "\".tran 10u 5m\"", "\".tran 10u 5m\"");
+    assert_eq!(found, Vec::<String>::new());
 }

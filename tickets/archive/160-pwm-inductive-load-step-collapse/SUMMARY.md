@@ -34,7 +34,7 @@ current of its capacitance changed sign at every step.
 
 | When | What | Why |
 |---|---|---|
-| 2026-12-22 | Built on 223, its engine part lands here | 160 needs its rule for small steps. 223 stays open only for the limit of one value ([decision](../../../decisions/open/2026-12-22-223-k1-led-current-limit.md)); its tests of today are included and pass |
+| 2026-12-22 | Built on 223, its engine part lands here | 160 needs its rule for small steps. 223 stays open only for the limit of one value ([decision](../../../decisions/closed/2026-12-22-223-k1-led-current-limit.md)); its tests of today are included and pass |
 | 2026-12-22 | Nodes that only inductors join to ground do not limit a step below 1 % of the maximum step, if all other nodes meet the tolerance | Capacitor voltages and inductor currents are still checked, so no step misses the tolerance of a stored quantity |
 | 2026-12-22 | One backward Euler step on leaving the small steps, only in circuits with such nodes | Clears the ringing. For all circuits it changed the golden case `models_time_breakpoint_without` |
 | 2026-12-22 | Fixed steps: finer steps where a diode turns on and a capacitor current would ring | Same way as for B sources (119) and switches (137) |
@@ -65,7 +65,7 @@ None.
 - `kcl_mos_switch` (211) depends on the step pattern: its limit is as small as the rounding
   (residual 1.1e-14 A at a limit of 0.98e-14 A with a floor of 1e-11 V; passes with 1e-13, 3e-12,
   5e-12 and 2e-11 V). Any change of the steps can make it fail. Belongs to the
-  [decision of 245](../../../decisions/open/2026-12-22-245-kcl-limit.md).
+  [decision of 245](../../../decisions/closed/2026-12-22-245-kcl-limit.md).
 - `led_line_no_clamp` with `--fixed-step` still stops: `source-ramp interpolation tolerance not
   reached`. Not required here.
 - `smps_l1` and `smps_l2` with tight tolerances (Findings) not run again.

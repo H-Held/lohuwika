@@ -701,6 +701,7 @@ mod tests {
     use crate::expr::{evaluate, ControlKind, ControlRef, Instr};
     use crate::sim::circuit::device::{Device, Kind};
     use crate::sim::circuit::transient::Scratch;
+    use std::rc::Rc;
 
     /// Tape of a postfix text: `x<k>` control, `#<value>` constant, `st:<r>`/`ld:<r>`
     /// registers, else the name of an opcode.
@@ -886,8 +887,8 @@ mod tests {
 
     fn device(t: &Tape) -> Device {
         let mut d = Device::new(Kind::Bi, 1, 0);
-        d.fn_ = Some(crate::expr::value(t.clone()));
-        d.fg = crate::expr::gradient(t.clone(), t.controls.len());
+        d.fn_ = Some(Rc::new(crate::expr::value(t.clone())));
+        d.fg = crate::expr::gradient(t.clone(), t.controls.len()).map(Rc::new);
         d.tape = Some(t.clone());
         d
     }

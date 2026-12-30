@@ -1,0 +1,306 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_test_fuse"
+name = "Blade fuse, regular"
+version = "0.1.0"
+category = "test/invalid"
+description = "Fixture for validator tests."
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["fuse", "protection", "fast"]
+
+[part.source]
+kind = "estimate"
+title = "Own fit of one thermal time constant with a zinc element"
+notes = "Limits typed in by hand: ISO 8820-3 operating times, as quoted in public blade fuse datasheets. Resistances: own power law of the rated current (assumed)."
+
+[[pins]]
+name = "a"
+role = "analog"
+description = "One end"
+
+[[pins]]
+name = "b"
+role = "analog"
+description = "Other end; the fuse has no direction"
+
+[[parameters]]
+name = "rating_a"
+type = "real"
+unit = "A"
+default = 10
+description = "Rated current, one of [[fuse.ratings]]"
+
+[[parameters]]
+name = "r_cold"
+type = "real"
+unit = "Ohm"
+default = 0.00757
+adjustable = false
+description = "Resistance at 25 degC, from the row of rating_a"
+
+[[parameters]]
+name = "c_th"
+type = "real"
+unit = "J/K"
+default = 0.004496
+adjustable = false
+description = "Heat capacity of the element, from the row of rating_a"
+
+[[parameters]]
+name = "r_th"
+type = "real"
+unit = "K/W"
+default = 137.9
+adjustable = false
+description = "Thermal resistance from the element to the surroundings, from the row of rating_a"
+
+[[parameters]]
+name = "t_melt"
+type = "real"
+unit = "degC"
+default = 419.5
+adjustable = false
+description = "Melting temperature of zinc"
+
+[[parameters]]
+name = "tempco"
+type = "real"
+unit = "1/K"
+default = 0.0039
+adjustable = false
+description = "Temperature coefficient of the resistance of zinc"
+
+[[drives]]
+name = "t_ambient"
+unit = "degC"
+default = 25
+min = -55
+max = 200
+description = "Temperature around the fuse, for example of the board at its pads"
+
+[fuse]
+
+[[fuse.ratings]]
+rating_a = 0
+r_cold = 0.0174
+c_th = 0.002583
+r_th = 240
+
+[[fuse.ratings]]
+rating_a = 10
+r_cold = 0.00757
+c_th = 0.004496
+r_th = 137.9
+
+[[fuse.ratings]]
+rating_a = 25
+r_cold = 0.00252
+c_th = 0.009353
+r_th = 66.29
+
+# Time to blow at a multiple of rating_a, 25 degC, from the cold state.
+[[fuse.curve]]
+multiple = 1.1
+t_min = 360000
+source = "ISO 8820-3 operating times, as quoted in public blade fuse datasheets"
+
+[[fuse.curve]]
+multiple = 1.35
+t_min = 0.75
+t_max = 600
+rating_from = 3
+source = "ISO 8820-3 operating times, as quoted in public blade fuse datasheets"
+
+[[fuse.curve]]
+multiple = 1.35
+t_min = 0.5
+t_max = 600
+rating_to = 2
+source = "ISO 8820-3 operating times, as quoted in public blade fuse datasheets"
+
+[[fuse.curve]]
+multiple = 1.6
+t_min = 0.25
+t_max = 50
+source = "ISO 8820-3 operating times, as quoted in public blade fuse datasheets"
+
+[[fuse.curve]]
+multiple = 2
+t_min = 0.15
+t_max = 5
+rating_from = 3
+source = "ISO 8820-3 operating times, as quoted in public blade fuse datasheets"
+
+[[fuse.curve]]
+multiple = 2
+t_min = 0.1
+t_max = 5
+rating_to = 2
+source = "ISO 8820-3 operating times, as quoted in public blade fuse datasheets"
+
+[[fuse.curve]]
+multiple = 3.5
+t_min = 0.08
+t_max = 0.5
+rating_from = 3
+source = "ISO 8820-3 operating times, as quoted in public blade fuse datasheets"
+
+[[fuse.curve]]
+multiple = 3.5
+t_min = 0.02
+t_max = 0.5
+rating_to = 2
+source = "ISO 8820-3 operating times, as quoted in public blade fuse datasheets"
+
+[model]
+kind = "load"
+
+[[model.branches]]
+name = "i_fuse"
+nodes = ["a", "b"]
+quantity = "resistance"
+mode = "formula"
+expr = "blown ? 1e9 : r_cold * (1 + tempco * (temp_element - 25))"
+description = "Fuse element"
+
+[[model.signals]]
+name = "current"
+expr = "I(i_fuse)"
+unit = "A"
+description = "Current from a to b"
+
+[[model.signals]]
+name = "power"
+expr = "V(a, b) * current"
+unit = "W"
+description = "Power lost in the fuse"
+
+# The maximum keeps the operating point finite: more is far above the melting temperature.
+[[model.signals]]
+name = "temp_rise"
+expr = "power * r_th"
+tau = "{r_th * c_th}"
+min = 0
+max = "{3 * t_melt}"
+unit = "K"
+description = "Element above t_ambient; without meaning after the fuse blew"
+
+[[model.signals]]
+name = "temp_element"
+expr = "temp_rise + t_ambient"
+unit = "degC"
+description = "Temperature of the element; without meaning after the fuse blew"
+
+[model.state_machine]
+initial = "intact"
+
+[[model.state_machine.variables]]
+name = "blown"
+init = 0
+description = "1 after the fuse blew"
+
+[[model.state_machine.variables]]
+name = "t_blow"
+init = 0
+description = "Time of the event in s"
+
+[[model.state_machine.variables]]
+name = "i_blow"
+init = 0
+description = "Current at the event in A"
+
+[[model.state_machine.variables]]
+name = "temp_blow"
+init = 0
+description = "Temperature of the element at the event in degC"
+
+[[model.state_machine.inputs]]
+name = "melted"
+expr = "temp_element"
+high = "{t_melt}"
+low = "{t_melt}"
+
+[[model.state_machine.states]]
+name = "intact"
+
+[[model.state_machine.states]]
+name = "open"
+final = true
+on_enter = ["t_blow = time", "i_blow = current", "temp_blow = temp_element", "blown = 1"]
+
+[[model.state_machine.transitions]]
+from = "intact"
+to = "open"
+when = "melted"
+
+[[tests]]
+name = "blows_inside_the_window"
+description = "3.5 times rating_a from 1 ms on: open after 0.5 s, the current flows in 1 kOhm next to it"
+analysis = "tran"
+stop = 0.511
+step = 0.0025
+
+[[tests.elements]]
+name = "Rpar"
+type = "R"
+nodes = ["a", "0"]
+params = { r = "1 kOhm" }
+
+[[tests.elements]]
+name = "Rb"
+type = "R"
+nodes = ["b", "0"]
+params = { r = "1 uOhm" }
+
+[[tests.stimulus]]
+name = "iload"
+nodes = ["0", "a"]
+source = "current"
+waveform = "pulse"
+v1 = 0
+v2 = 35
+delay = "1 ms"
+rise = "1 us"
+fall = "1 us"
+width = "1e6 s"
+period = "2e6 s"
+
+[[tests.expect]]
+probe = "V(a, b)"
+value = 0.4879
+at = 0.081
+rel_tol = 0.01
+
+[[tests.expect]]
+probe = "V(a, b)"
+value = 35000
+at = 0.501
+rel_tol = 0.001
+
+[[tests]]
+name = "holds_the_rated_current"
+description = "DC: the fuse stays far below the 1 GOhm of the open state"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "iload"
+nodes = ["0", "a"]
+source = "current"
+waveform = "dc"
+value = 10
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(a, b)"
+min = 0.0757
+max = 0.2018
