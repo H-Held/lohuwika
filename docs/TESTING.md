@@ -27,6 +27,31 @@ lohuwika-emu checkout with `downloads/` (QEMU and the built examples):
 `cargo test --release -p lohuwika-cli --test progress -- --ignored`. The MCP check against a running KiCad 10 with the IPC API on
 (LoHuWiKa#021): `cargo test -p lohuwika-mcp --test real_kicad -- --ignored --nocapture`.
 
+## Test levels
+
+Behaviour decides the level of a test, not its folder. The first row that fits wins.
+
+| Level | A test that |
+|---|---|
+| `e2e` | starts a program or needs an external one (KiCad, lohuwika-emu, a shell), also from `src/` |
+| `unclear` | may do so or may run the command line; the source does not show it |
+| `int-cli` | runs a whole command line in the process: `lohuwika_cli::run` or its equivalents |
+| `unit` | is in `src/`, or in `tests/` and calls no product code (own helpers, repository files) |
+| `int-lib` | every other test in `tests/`: a library API |
+| `doc` | doc test |
+
+Count, without a build:
+
+```sh
+python3 scripts/test-levels.py                        # table per crate and level
+python3 scripts/test-levels.py --csv levels.csv       # one line per test, with the reason
+python3 scripts/test-levels.py --check cargo-test.log # names against a log, exit 1 on a difference
+python3 scripts/test-levels-selftest.py               # test of the script
+```
+
+The script reads the source, so it follows calls, not run time values. A method on a value of
+unknown type counts for every type of that name in reach. Tests count for both Windows and Linux.
+
 ## Test pairs
 
 [TEST_PAIRS.md](TEST_PAIRS.md) names the positive and the negative test of every public feature,
