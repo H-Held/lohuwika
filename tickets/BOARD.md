@@ -6,9 +6,7 @@ counts.
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
 | 023 | [MCP tools: images of schematic sheets and PCB areas](023-mcp-render/rd.md) | ready | hard | - | dev | 021 (done) |
-| 025 | [MCP tools: run LoHuWiKa simulation and simulation tests](025-mcp-simulation/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done), 242 (done) |
-| 026 | [Live event stream for humans and AI, activity log (polling)](026-event-listener-log/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done) |
-| 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022, 026, 241 |
+| 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022 (done), 026 (done), 241 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021 (done), eda#002 |
 | 040 | [PCB bending from screws and connector force (late, draft)](040-pcb-bending/rd.md) | draft | expert | - | dev | 032 |
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | in-progress | hard | dennisclaude1 | dev | 046 (done), 049 (done) |
@@ -22,7 +20,7 @@ counts.
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | dennisclaude1 | dev | 030, [decision](../decisions/open/2026-12-23-200-speed-up-8-cores.md) |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
-| 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
+| 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (done), eda#004 (event channel in the fork merged) |
 | 328 | [Coupled inductors saturate: `l_vs_current` with `coupling`](328-coupled-inductor-saturation/rd.md) | ready | expert | - | dev | none |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
 | 360 | [Resistance and inductance of every trace in the simulation, switchable](360-board-parasitics-r-l/rd.md) | ready | expert | - | dev | none |
@@ -54,6 +52,8 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 025 done 2026-12-30: simulation tools of `lohuwika-mcp`. No ticket waited for it.
+- 026 done 2026-12-30: live events and day log of `lohuwika-mcp`, checked with a real KiCad 10.0.8 on Linux. 241 waits only for eda#004, 027 for 241.
 - 366 to 373: found by cleanup 365 (2026-12-30), all `Needs: none`. 373 changes tests: after the test rebuild, or as a part of it.
 - 290 done 2026-12-30: return wire of a toroid in `layout stray`. No ticket waited for it.
 - 223, 245, 331, 332 done 2026-12-30, in one batch, as Henry decided. 362 can start.
@@ -66,7 +66,6 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 037, 083, 178, 218 done 2026-12-30, in one batch. `import asc` could keep `.temp` as a line now (326, 218): 357.
 - 113, 323, 324, 326, 327 done 2026-12-30, in one batch. 342 done 2026-12-30: Windows CI is green again.
 - 325 done 2026-12-30: leakage behind small series resistances.
-- 025: ready since 2026-12-26, 021 and 242 done.
 - 224: ready since 2026-12-21, repro files in `repro/` of the ticket.
 - 216 to 222: gaps from the Lichtmodul v1.3 part library (Henry, 2026-12-21). Covered by open tickets, no new ticket: L1, L2, L21, L22 by 177 (`[[limits]]`, pin limits, differential and common-mode, lower LED bound); L4, L5, L13 by 011 (curves, loads, noise); L18 by 064 (`.dc`). L14, L20, B1, B2 are project-library items.
 - **Priority (Henry, 2026-12-21): 210 to 215 right after cleanup 209, before all other tickets. Order: 213 (merge early) → 210 → 211, 212, 214, 215.** Test rebuild (audit audit `2026-12-21`): 210 mutation yardstick first; 211, 212 maths/physics oracles; 213 protects `tests/oracle/`, `engine-golden/` (merge early, 211, 212, 214 write there); 214 cross-check of TC-137-1; 215 nightly C++ differential, KiCad DRC, skip check. Old tests replaced only after 210 shows new ones catch ≥ as many mutants.
@@ -292,7 +291,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 019: needs 018.
 - 242 to 244: found by the ticket review (Henry, 2026-12-22). 242 done 2026-12-26: KiCad import (INT-01). 243: DAC and touch for emu#074. 244 done: two-line E1028 on German Windows.
 - 022 merged 2026-12-26: PCB edit tools of `lohuwika-mcp` ([docs/api/mcp.md](../docs/api/mcp.md#pcb-edit-tools-lohuwika022)). 102 can start. Real KiCad checks: 334 R6, R7.
-- 027: needs 022 (done), 026 and 241. 028: needs eda#002 (021 done).
+- 027: needs 022 (done), 026 (done) and 241. 028: needs eda#002 (021 done).
 - 034: needs 033. 038: needs 229 and 037.
   039: needs 037 and 038.
 - 040: draft (late, Henry 2026-12-08). Open points in its `rd.md`.
@@ -336,6 +335,7 @@ Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
 Entries stay after archiving.
 
+- 026: TC-026-1, `lohuwika-mcp` tool list of `c1_initialize_and_tools_list` has `activity_subscribe` and `activity_read`, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 038: TC-038-1 (number of codes 80 to 83), TC-038-2 (`every_code_has_negative_test` also reads the fuse fixtures), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 357: TC-357-1 (two tests name `.temp 0 50` instead of `.temp 50` as a line that `run` does not take), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 343: TC-343-1 (`lohuwika-mcp` `footprint::tests::library_tables` expects the library folder with the system's separators), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
@@ -411,3 +411,4 @@ Entries stay after archiving.
 - TC-178-1, TC-178-2: the layout tool list gets `coil`
 - TC-218-1, TC-218-2: `.temp` has an effect; the old refusal and warning are gone
 - TC-325-1: a snapshot test of 281 runs without the new search of 325; assertions unchanged
+- TC-025-1, TC-025-2 (2026-12-26): test report 1.2 with key `limit`, simulation tools in the tool list. Details: docs/TEST_CHANGES.md. (archived)

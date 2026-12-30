@@ -231,6 +231,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `test --output` | `cli/test_cmd::c16_output_csv` | `cli/test_cmd::c17_output_needs_one_test` |
 | `test --library` | `cli/part_limits::c13_c14_the_test_command_fails_on_a_violated_limit` | `cli/part_limits::the_test_command_takes_ratings_and_library` |
 | `test --ratings` | `cli/part_limits::the_test_command_takes_ratings_and_library` | `cli/part_limits::the_test_command_takes_ratings_and_library` |
+| `test --filter` | `cli/test_cmd::t025_filter_runs_matching_tests` | `cli/test_cmd::t025_filter_matching_nothing` `cli/test_cmd::t025_filter_and_netlist_usage_errors` |
+| `test --netlist` | `cli/test_cmd::t025_netlist_replaces_the_key` | `cli/test_cmd::t025_filter_and_netlist_usage_errors` |
+| test report 1.2 `failure.limit` | `cli/test_cmd::t025_failure_has_the_limit` `cli/part_limits::t025_the_test_report_names_the_broken_limit_of_the_part` | `cli/project_sidecar::t025_limit_violations_failure_has_the_allowed_count` |
 | `check-project --library` | `cli/project_sidecar::c24_the_example_checks_runs_and_passes_without_touching_kicad` | `cli/project_sidecar::c2_devices_need_a_library_and_the_keys` |
 | `check-project --json` | `cli/project_sidecar::c19_check_of_the_clean_example_writes_nothing` | `cli/project_sidecar::c20_check_reports_every_problem_with_its_place` |
 | `mech modal --modes` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c10_modes_zero_is_e1331_exit_2` |
@@ -468,9 +471,27 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | MCP edit without open board | `mcp/pcb_edit::c17_edit_session_creates_the_via` | `mcp/pcb_edit::no_board_open_and_busy_kicad` `mcp/pcb_edit::board_closed_after_open_gives_the_kicad_text` |
 | `lohuwika-mcp serve --confirm` | `mcp/pcb_edit::c7_confirmed_edit_is_applied` | `mcp/pcb_edit::c8_unconfirmed_edit_fails_after_60_s` `mcp/cli::serve_usage_errors` |
 | `lohuwika-mcp confirm`, `pending` | `mcp/pcb_edit::c7_confirmed_edit_is_applied` | `mcp/pcb_edit::c9_ai_token_cannot_confirm` `mcp/pcb_edit::confirm_command_errors` |
+| MCP tool `sim_run` | `mcp/sim_tools::c1_c3_c6_c12_c14_run_waveform_tests_and_files_unchanged` `mcp/sim_kicad::c1_c6_open_board_is_simulated` | `mcp/sim_tools::c2_floating_node_is_a_failed_run` `mcp/sim_tools::c13_incompatible_lohuwika_starts_no_process` `mcp/sim_tools::c15_read_session_is_refused` |
+| MCP tool `sim_status` | `mcp/sim_tools::c8_c9_c10_long_run_running_percent_and_stop` | `mcp/sim_tools::c11_unknown_run_id` |
+| MCP tool `sim_read_waveform` | `mcp/sim_tools::c1_c3_c6_c12_c14_run_waveform_tests_and_files_unchanged` | `mcp/sim_tools::c4_c5_waveform_errors` |
+| MCP tool `sim_stop` | `mcp/sim_tools::c8_c9_c10_long_run_running_percent_and_stop` | `mcp/sim_tools::c8_c9_c10_long_run_running_percent_and_stop` `mcp/sim_tools::c11_unknown_run_id` |
+| MCP tool `sim_run_tests` | `mcp/sim_tools::c1_c3_c6_c12_c14_run_waveform_tests_and_files_unchanged` | `mcp/sim_tools::c7_filter_matching_nothing` |
 | KiCad board messages | `mcp/pcb_edit::request_bytes_match_protoc` `mcp/pcb_edit::protoc_items_decode` | `mcp/msg::truncated_message_is_refused` |
 | KiCad footprint library (`.kicad_mod`, fp-lib-table) | `mcp/footprint::kicad_mod_becomes_a_footprint_instance` | `mcp/footprint::broken_kicad_mod_is_refused` |
 | KiCad fork detection | `mcp/kicad_fake::c3_fork_is_recognised` | `mcp/kicad_fake::fixture_responses_decode` |
+| `lohuwika-mcp watch` (LoHuWiKa#026) | `mcp/activity::c3_watch_shows_select_then_move` `mcp/activity::c5_watch_json_three_edits` | `mcp/activity::c4_unchanged_board_prints_nothing` `mcp/activity::c17_kicad_closes_while_watching` `mcp/activity::watch_without_a_server_and_usage_errors` |
+| `lohuwika-mcp watch --json` | `mcp/activity::c5_watch_json_three_edits` | `mcp/activity/watch::options` |
+| `lohuwika-mcp watch --state-dir`, `--token-file` | `mcp/activity::c3_watch_shows_select_then_move` | `mcp/activity::c21_watch_with_a_wrong_owner_token_is_refused` |
+| `lohuwika-mcp watch` stream limit | `mcp/activity::too_many_watchers_are_refused` | `mcp/activity::too_many_watchers_are_refused` |
+| `lohuwika-mcp serve --share-activity` | `mcp/activity::c7_with_share_activity_the_ai_reads_events` | `mcp/activity::c8_without_share_activity_the_ai_gets_nothing` |
+| `lohuwika-mcp serve --log-activity` | `mcp/activity::c11_log_activity_writes_the_day_file` | `mcp/activity::c12_no_log_without_log_activity` `mcp/activity::c18_read_only_log_folder_warns_and_the_stream_goes_on` |
+| MCP tool `activity_subscribe` | `mcp/activity::c7_with_share_activity_the_ai_reads_events` | `mcp/activity::c8_without_share_activity_the_ai_gets_nothing` |
+| MCP tool `activity_read` | `mcp/activity::c6_c20_activity_read_over_http_needs_the_token` `mcp/activity::c19_corrupt_line_in_an_old_log_is_skipped_and_the_file_stays` | `mcp/activity::activity_read_argument_errors` `mcp/activity::activity_tools_need_level_read` |
+| activity events from polling | `mcp/activity/poll::select_then_move` `mcp/activity/poll::add_delete_modify_rotate_and_deselect` | `mcp/activity/poll::unchanged_board_gives_no_event` `mcp/activity::busy_kicad_during_a_drag_gives_one_move_at_the_end` |
+| activity slow clients (`dropped`) | `mcp/activity/bus::client_reading_in_time_loses_nothing` | `mcp/activity::c16_stalled_client_gets_dropped_500` |
+| activity day log | `mcp/activity/log::append_and_read_back` | `mcp/activity/log::corrupt_lines_are_skipped_and_the_file_stays` |
+| KiCad poll requests (`GetItems`, `GetSelection`) | `mcp/activity/kicad_pcb::requests_match_protoc` | `mcp/activity/kicad_pcb::broken_answers_are_errors` |
+| MCP control stream commands | `mcp/activity::c3_watch_shows_select_then_move` | `mcp/activity::c21_watch_with_a_wrong_owner_token_is_refused` |
 
 ## Diagnostic codes
 

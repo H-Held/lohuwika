@@ -188,6 +188,11 @@ impl Context {
             "lohuwika": lohuwika,
             "studio": {"status": "not_checked", "message": "no version check yet (studio#007)"},
             "emu": {"status": "not_checked", "message": "no version check yet (emu#003)"},
+            "events": if matches!(k, KicadStatus::Ok { .. }) {
+                crate::activity::poll::SOURCE
+            } else {
+                "none (no supported KiCad running)"
+            },
             "permissions": self.levels.list().iter().map(|l| l.as_str()).collect::<Vec<_>>(),
             "problems": problems,
         })

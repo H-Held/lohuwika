@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/241-fork-event-source
 - Merge into: dev
-- Needs: 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged)
+- Needs: 026 (done), eda#004 (event channel in the fork merged)
 - Related: 027, eda#005
 - Decision: none
 - Version impact: Y

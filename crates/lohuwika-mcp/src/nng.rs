@@ -173,6 +173,22 @@ fn call_as(path: &Path, body: &[u8], timeout: Duration, own: u32) -> Result<Vec<
     exchange(&mut s, body)
 }
 
+/// Does something listen at `path`? Connects and closes; sends nothing.
+#[cfg(unix)]
+#[must_use]
+pub fn listening(path: &Path) -> bool {
+    std::os::unix::net::UnixStream::connect(path).is_ok()
+}
+
+/// Does something listen at `path`? Opens and closes the pipe; sends nothing.
+#[cfg(windows)]
+#[must_use]
+pub fn listening(path: &Path) -> bool {
+    let mut name = std::ffi::OsString::from(r"\\.\pipe\");
+    name.push(path.as_os_str());
+    open_pipe(&name, std::time::Instant::now() + Duration::from_secs(1)).is_ok()
+}
+
 /// Connect to `path`, send `body`, wait at most `timeout` for the reply. Only a server of the
 /// current user gets a byte, checked on the open pipe. The pipe has no time limit of its own: the request runs in a thread; after the limit the thread is left
 /// to end when the pipe closes.
@@ -335,6 +351,23 @@ mod tests {
             call(&p, b"", Duration::from_secs(1)),
             Err(IpcError::NotListening)
         );
+        assert!(!listening(&p));
+    }
+
+    /// LoHuWiKa#026: the check for a listener sends no byte.
+    #[cfg(unix)]
+    #[test]
+    fn listening_sends_nothing() {
+        let p = std::env::temp_dir().join(format!("lohuwika-mcp-l{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        let l = std::os::unix::net::UnixListener::bind(&p).unwrap();
+        assert!(listening(&p));
+        let mut got = Vec::new();
+        l.accept().unwrap().0.read_to_end(&mut got).unwrap();
+        assert!(got.is_empty());
+        drop(l);
+        assert!(!listening(&p), "socket file without a listener");
+        std::fs::remove_file(&p).unwrap();
     }
 
     /// LoHuWiKa#351: a server of another user gets no byte, the own one the request.

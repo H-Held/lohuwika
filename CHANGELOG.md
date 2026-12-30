@@ -7,6 +7,21 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika-mcp`: live activity stream of KiCad by polling the PCB every 200 ms (selection, add, move, modify,
+  delete; `by` is `unknown`; no schematic events). `lohuwika-mcp watch [--json]` prints it for the human with the owner
+  token; MCP tools `activity_subscribe`, `activity_read` (level `read`) only with `--share-activity`; day log
+  `<project>-lohuwika/activity/<date>.jsonl` only with `--log-activity`. Slow clients get a `dropped` event after 1000
+  missed events. `get_status` names `events: polling (PCB only)`. New error -32020 `activity_off`
+  ([docs/api/mcp.md](docs/api/mcp.md#activity-stream-and-log), LoHuWiKa#026). (Y)
+- `lohuwika-mcp` simulation tools (level `simulate`): `sim_run(analysis)` (netlist of the open KiCad project by
+  `lohuwika import kicad` in a private temporary folder, `lohuwika run --progress=json`; run id, status, summary),
+  `sim_status(run_id)` (status, percent; a run of more than 60 s answers `running` at once), `sim_read_waveform(run_id,
+  signal, max_points)` (at most 20000 points, first and last kept), `sim_stop(run_id)`, `sim_run_tests(filter)`
+  (`lohuwika test --json`, per test status, broken check, measured value and limit). KiCad files are only read
+  ([docs/api/mcp.md](docs/api/mcp.md#simulation-tools), LoHuWiKa#025). (Y)
+- `lohuwika test`: `--filter <text>` (tests whose name contains the text), `--netlist <file>` (replaces the key
+  `netlist`); test report 1.2 with `failure.limit`, the broken limit ([docs/api/test.md](docs/api/test.md),
+  LoHuWiKa#025). (Y)
 - Part format: optional key `winding_return_radius` of `[inductor]` for toroids. `lohuwika layout stray` then takes the winding and
   its return wire as two round turns. With the parts of the source notes the ratios are 64 (drum against toroid) and 14 (return
   outside against on top). Parts without the key give the same voltages as before (LoHuWiKa#290). (Y)
