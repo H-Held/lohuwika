@@ -9,6 +9,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 - Tests of the tool `dc` against exact solutions: squares of several sizes, rectangles, right-angle bend (0.5587
   squares), ring and width step, with the convergence on finer grids. No change of the programs (LoHuWiKa#TBD). (Z)
+- The runs of the motors, sources and controls at the limits of their parameters also check conservation laws: currents
+  of the pins, energy balances with stored energy, Betz limit, diode and single-diode equations, charge of the cells.
+  Each rule has a test with a wrong part. No additional runs at the limits, no change of the programs
+  (LoHuWiKa#TBD). (Z)
 - The test files of `lohuwika-cli` run as modules of 8 test programs instead of one program each, for a shorter build
   and test run; 34 stay programs of their own. Files, function names and checks are unchanged, the module name is new
   in front of the test names. `tests/test_targets.rs` reports a test file that is in no program or in two. Which

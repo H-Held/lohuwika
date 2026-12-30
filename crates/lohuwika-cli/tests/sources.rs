@@ -3,13 +3,20 @@
 //! Batteries of the part library (LoHuWiKa#016): `src016_cNN` is check CNN of the ticket. The
 //! reference values come from `data/sources/reference.py`, which does not use the simulator.
 
+use crate::balance;
+use crate::part_file;
 use crate::support;
 
 use std::fs;
 
+use balance::{
+    broken, closes, detected, energy, every_row, into, kcl, power_in, probes, square, Checked,
+    Flow, OPEN,
+};
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::check_part_file;
 use lohuwika_libformat::part::def::PartDef;
+use part_file::{integral, Case, PartFile};
 use serde_json::Value;
 use support::{cli, Run, Scratch, Table, ROOT};
 
@@ -557,6 +564,86 @@ fn rechargeable_parts_have_the_same_model() {
     assert_ne!(model("primary_alkaline"), first);
 }
 
+fn at_10_ohms(id: &str, set: &str) -> String {
+    let probes = probes(&["p", "n"]);
+    format!("R1 a 0 10\nX1 a 0 generic_battery_{id} {set} +temperature +protection\n{probes}\n.tran 10m 1")
+}
+
+/// The charge that leaves the cells is that of the current (Peukert) and the self-discharge. The
+/// power of the cells at their open-circuit voltage is the output, the heat of the resistances
+/// and the energy of the RC pairs. The second rule leaves out the soft ends of the charge, where
+/// the cells hold back their voltage, and an open protection.
+#[allow(clippy::disallowed_methods)] // std maths only for independent reference values
+fn rules(c: &Case, t: &Table) -> Checked {
+    kcl(t, &["p", "n"], 1e-6, OPEN)?;
+    let (electric, inward) = (power_in(t, &[("p", "a")]), into(t, "p"));
+    let (soc, ocv) = (col(t, "soc"), col(t, "ocv"));
+    every_row(t, "discharge", |k| electric[k] <= 1e-9)?;
+    let (cells, strings) = (c.value("cells_series"), c.value("cells_parallel"));
+    let (ah, knee) = (c.value("capacity_ah") * strings, c.value("soc_knee"));
+    let drawn = |k: usize| {
+        let usual = 0.05 * ah;
+        let peukert = usual * (-inward[k] / usual).max(0.0).powf(c.value("peukert_k"));
+        (soc[k] / knee).min(1.0) * (peukert + c.value("self_discharge") / 72000.0 * ah)
+    };
+    let fallen = 3600.0 * ah * (soc[0] - soc[soc.len() - 1]);
+    let charge = [("fallen", fallen), ("drawn", -integral(t, 0, drawn))];
+    closes("charge of the cells", &charge, 1e-3, 3600.0 * ah * 2e-10)?;
+    let inside = soc.iter().all(|s| (knee..=1.0 - knee).contains(s));
+    if !inside || col(t, "protect_open").iter().any(|x| *x > 0.0) {
+        return Ok(());
+    }
+    let scale = cells / strings;
+    let rise = if c.knows("r0_rise") {
+        c.value("r0_rise")
+    } else {
+        0.0
+    };
+    let r0 = |k: usize| {
+        let r0 = c.value("r0") * (1.0 + rise * (1.0 - soc[k]));
+        scale / (1.0 / r0 + c.value("leak_c") * c.value("capacity_ah"))
+    };
+    let pairs = [("v_rc1", "r1", "c1"), ("v_rc2", "r2", "c2")];
+    let pairs = pairs.map(|(v, r, f)| (col(t, v), c.value(r) * scale, c.value(f) / scale));
+    let flow = Flow {
+        taken: &|k| -ocv[k] * inward[k],
+        given: &|k| {
+            let heat: f64 = pairs.iter().map(|(v, r, _)| square(v[k]) / r).sum();
+            -electric[k] + r0(k) * square(inward[k]) + heat
+        },
+        stored: &|k| pairs.iter().map(|(v, _, f)| 0.5 * f * square(v[k])).sum(),
+    };
+    energy("energy of the cells", t, &flow, 1e-3, 1e-9)
+}
+
+/// The rules of the runs at the limits find a wrong part.
+#[test]
+fn rules_detect_a_wrong_part() {
+    let file = "sources/generic_battery_li_nmc.toml";
+    let body = at_10_ohms("li_nmc", "soc_init=0.5 r0=1 r1=1 c1=1 peukert_k=1.2");
+    let c = PartFile::read(file).case(&body);
+    rules(&c, &table(&body)).expect("the shipped part");
+    for (old, new, rule) in [
+        (
+            "0.05 * pow(uramp(i_batt)",
+            "0.049 * pow(uramp(i_batt)",
+            "charge of the cells",
+        ),
+        (
+            "cells_parallel / cells_series / r0 +",
+            "cells_parallel / cells_series / (1.1 * r0) +",
+            "energy of the cells",
+        ),
+        (
+            "r = \"{r1 * cells",
+            "r = \"{1.1 * r1 * cells",
+            "energy of the cells",
+        ),
+    ] {
+        detected(rules(&c, &broken(file, old, new, &body)), rule);
+    }
+}
+
 mod speed_medium {
     use super::*;
 
@@ -566,17 +653,15 @@ mod speed_medium {
         let mut count = 0;
         for id in IDS {
             let def = part(id);
+            let file = PartFile::read(&format!("sources/generic_battery_{id}.toml"));
             for p in &def.params {
                 assert!(p.adjustable, "{id} {}", p.name);
                 for value in [p.min.expect("min"), p.max.expect("max")] {
-                    let t = table(
-                        &format!(
-                        "R1 a 0 10\nX1 a 0 generic_battery_{id} soc_init=0.5 {}={value:e} +temperature \
-                         +protection\n.tran 10m 1",
-                        p.name
-                    )
-                        .replace("soc_init=0.5 soc_init", "soc_init"),
-                    );
+                    let set = format!("soc_init=0.5 {}={value:e}", p.name);
+                    let body = at_10_ohms(id, &set.replace("soc_init=0.5 soc_init", "soc_init"));
+                    let t = table(&body);
+                    let kept = rules(&file.case(&body), &t);
+                    assert_eq!(kept, Ok(()), "{body}");
                     always(&t, "soc", |s| (0.0..=1.0).contains(&s));
                     count += 1;
                 }

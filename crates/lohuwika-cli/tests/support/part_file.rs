@@ -5,6 +5,7 @@
 
 #![allow(dead_code)]
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -106,6 +107,7 @@ pub struct Quantity {
     pub name: String,
     pub min: Option<f64>,
     pub max: Option<f64>,
+    pub default: Option<f64>,
     pub feature: Option<String>,
 }
 
@@ -144,6 +146,7 @@ impl PartFile {
                 name: text(t, "name").expect("name"),
                 min: number(t, "min"),
                 max: number(t, "max"),
+                default: number(t, "default"),
                 feature: text(t, "feature"),
             })
             .collect()
@@ -168,22 +171,85 @@ impl PartFile {
     /// Run `body(<parameter setting with the switch of its feature>, <.stim line>)` with every
     /// parameter and every drive at its `min` and at its `max`. Returns the number of runs.
     pub fn at_every_limit(&self, body: impl Fn(&str, &str) -> String) -> usize {
+        self.checked_at_every_limit(body, |_, _| Ok(()))
+    }
+
+    /// The same runs, and `check` holds for the table of each.
+    pub fn checked_at_every_limit(
+        &self,
+        body: impl Fn(&str, &str) -> String,
+        check: impl Fn(&Case, &Table) -> Result<(), String>,
+    ) -> usize {
         let mut runs = 0;
+        let mut run = |set: &str, stim: &str| {
+            let text = body(set, stim);
+            let t = table(&text);
+            finite(&t);
+            if let Err(e) = check(&self.case(&text), &t) {
+                panic!("{e}\n{text}");
+            }
+            runs += 1;
+        };
         for p in self.parameters() {
             let feature = p.feature.map(|f| format!(" +{f}")).unwrap_or_default();
             for v in [p.min, p.max].into_iter().flatten() {
-                finite(&table(&body(&format!("{}={v:e}{feature}", p.name), "")));
-                runs += 1;
+                run(&format!("{}={v:e}{feature}", p.name), "");
             }
         }
         for d in self.drives() {
             for v in [d.min, d.max].into_iter().flatten() {
-                let stim = format!(".stim X1 {} constant {v:e}", d.name);
-                finite(&table(&body("", &stim)));
-                runs += 1;
+                run("", &format!(".stim X1 {} constant {v:e}", d.name));
             }
         }
         runs
+    }
+
+    /// The parameters of `X1` in the netlist `body`.
+    pub fn case(&self, body: &str) -> Case {
+        let line = body.lines().find(|l| l.starts_with("X1 ")).expect("X1");
+        let mut values = BTreeMap::new();
+        for p in self.parameters() {
+            values.extend(p.default.map(|v| (p.name, v)));
+        }
+        for (name, v) in line.split(' ').filter_map(|w| w.split_once('=')) {
+            values.extend(spice_number(v).map(|v| (name.to_owned(), v)));
+        }
+        let on = line.split(' ').filter_map(|w| w.strip_prefix('+'));
+        Case {
+            values,
+            features: on.map(str::to_owned).collect(),
+        }
+    }
+}
+
+/// Number of a netlist: `1.5`, `1e-3`, `0.92m`, `100k`, `1meg`.
+fn spice_number(text: &str) -> Option<f64> {
+    let units = [("meg", 1e6), ("k", 1e3), ("m", 1e-3), ("u", 1e-6)];
+    let scaled =
+        |(unit, by): &(&str, f64)| Some(text.strip_suffix(unit)?.parse::<f64>().ok()? * by);
+    text.parse().ok().or_else(|| units.iter().find_map(scaled))
+}
+
+/// Parameters and features of the part `X1` in one netlist.
+pub struct Case {
+    values: BTreeMap<String, f64>,
+    features: Vec<String>,
+}
+
+impl Case {
+    /// Value of a parameter: from the netlist, else its default.
+    pub fn value(&self, name: &str) -> f64 {
+        *self.values.get(name).unwrap_or_else(|| panic!("no {name}"))
+    }
+
+    /// The part has the parameter `name`.
+    pub fn knows(&self, name: &str) -> bool {
+        self.values.contains_key(name)
+    }
+
+    /// Switched on in the netlist.
+    pub fn has(&self, feature: &str) -> bool {
+        self.features.iter().any(|f| f == feature)
     }
 }
 

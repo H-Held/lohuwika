@@ -2,6 +2,8 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Test program: motors, sources and controls. One module per file of `tests/`.
 
+#[path = "../support/balance.rs"]
+mod balance;
 #[path = "../support/part_file.rs"]
 mod part_file;
 #[path = "../support/mod.rs"]

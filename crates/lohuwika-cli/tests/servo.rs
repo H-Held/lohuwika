@@ -3,15 +3,17 @@
 //! Part `generic_servo_hobby` (LoHuWiKa#233): `ctl233_cNN` is check CNN of the ticket.
 //! Reference values: `data/servo/reference.py`.
 
+use crate::balance;
 use crate::part_file;
 use crate::support;
 
 use std::fmt::Write as _;
 use std::fs;
 
+use balance::{broken, detected, every_row, into, kcl, power_in, probes, Checked, OPEN};
 use part_file::{
     close, finite, reference, refused, refuses_a_vendor_id, run, signal as col, signal_at as at,
-    signal_last as last, table, value, PartFile,
+    signal_last as last, table, value, Case, PartFile,
 };
 use support::{cli, Table, ROOT};
 
@@ -384,6 +386,37 @@ fn ctl310_c02_start_at_the_end_of_the_range() {
     }
 }
 
+/// The input is `r_sig`, and a servo gives off heat: the mechanical power is at most the power
+/// into the pins.
+fn rules(c: &Case, t: &Table) -> Checked {
+    kcl(t, &["vcc", "gnd", "sig"], 1e-6, OPEN)?;
+    let (volts, amps) = (t.col("v(s)"), into(t, "sig"));
+    every_row(t, "current of the input", |k| {
+        (amps[k] - volts[k] / c.value("r_sig")).abs() <= 1e-6 * amps[k].abs() + OPEN
+    })?;
+    let electric = power_in(t, &[("vcc", "v"), ("sig", "s")]);
+    let (torque, speed) = (col(t, "torque"), col(t, "speed"));
+    every_row(t, "heat of the servo", |k| {
+        electric[k] >= torque[k] * speed[k].to_radians() * (1.0 - 1e-9)
+    })
+}
+
+/// The rules of the runs at the limits find a wrong part: this servo turns 98 % of its power into
+/// motion, so a supply current that is too small gives more than it takes.
+#[test]
+fn rules_detect_a_wrong_part() {
+    let rest =
+        ".stim X1 load_torque constant 0.15\n.probe i(X1.vcc) i(X1.gnd) i(X1.sig)\n.tran 1m 0.1";
+    let body = servo("i_move_max=0 i_stall=0.2", "5", &every_20_ms(2.0), rest);
+    let c = PartFile::read(SERVO).case(&body);
+    rules(&c, &table(&body)).expect("the shipped part");
+    let old = "i_stall * abs(torque) / t_stall";
+    let t = broken(SERVO, old, "0.9 * i_stall * abs(torque) / t_stall", &body);
+    detected(rules(&c, &t), "heat of the servo");
+    let t = broken(SERVO, "r = \"{r_sig}\"", "r = \"{1.01 * r_sig}\"", &body);
+    detected(rules(&c, &t), "current of the input");
+}
+
 /// One run per limit: 42 runs.
 mod speed_medium {
     use super::*;
@@ -391,7 +424,7 @@ mod speed_medium {
     /// The pulse limits have to fit each other: a limit of one comes with a fitting other one.
     #[test]
     fn ctl233_c03_every_limit_of_every_parameter_and_drive() {
-        let runs = PartFile::read(SERVO).at_every_limit(|set, stim| {
+        let body = |set: &str, stim: &str| {
             let extra = [
                 ("pulse_min=1e-2", "pulse_max=12m"),
                 ("pulse_max=1.9", "pulse_min=10u"),
@@ -412,9 +445,10 @@ mod speed_medium {
                 &format!("{set} {extra}"),
                 "5",
                 "pulse(0 3.3 0.1m 1u 1u 1.5m 20m)",
-                &format!("{stim}\n.tran 1m 0.15"),
+                &format!("{stim}\n{}\n.tran 1m 0.15", probes(&["vcc", "gnd", "sig"])),
             )
-        });
+        };
+        let runs = PartFile::read(SERVO).checked_at_every_limit(body, rules);
         assert_eq!(runs, 2 * (20 + 1));
     }
 }

@@ -3,10 +3,12 @@
 //! Part `generic_power_supply_lab` (LoHuWiKa#235): `src235_cNN` is check CNN of the ticket.
 //! Reference values: `data/lab_supply/reference.py`.
 
+use crate::balance;
 use crate::part_file;
 use crate::support;
 
-use part_file::{close, finite, reference, refused, run, table, value, PartFile};
+use balance::{broken, closes, detected, every_row, into, kcl, probes, Checked, OPEN};
+use part_file::{close, finite, reference, refused, run, signal, table, value, Case, PartFile};
 use support::{cli, Table, ROOT};
 
 const FILE: &str = "sources/generic_power_supply_lab.toml";
@@ -55,10 +57,73 @@ fn src235_c01_the_library_is_valid() {
     assert_eq!(r.out.lines().last(), Some(last));
 }
 
+fn at_10_ohms(set: &str, stim: &str) -> String {
+    loaded(
+        set,
+        10.0,
+        &format!("{stim}\n{}\n.tran 1m 1", probes(&["p", "n"])),
+    )
+}
+
+/// The output voltage stays between 0 and the set value and the current below the limit. In the
+/// last row the current follows from the voltage drop at `r_out` and from the limit.
+#[allow(clippy::disallowed_methods)] // std maths only for independent reference values
+fn supply_rules(c: &Case, t: &Table) -> Checked {
+    kcl(t, &["p", "n"], 1e-6, OPEN)?;
+    let (v, out) = (t.col("v(out)"), into(t, "p"));
+    let (set, limit, on) = (
+        signal(t, "v_set"),
+        signal(t, "i_limit"),
+        signal(t, "enable"),
+    );
+    let most = |k: usize| (set[k].min(10.0 * limit[k])) * (1.0 + 1e-6) + 1e-6;
+    every_row(t, "output voltage", |k| (-1e-6..=most(k)).contains(&v[k]))?;
+    every_row(t, "output power", |k| -v[k] * out[k] >= -1e-9)?;
+    let k = v.len() - 1;
+    let time = t.col("time");
+    let charging = c.value("c_out") * (v[k] - v[k - 1]) / (time[k] - time[k - 1]);
+    let (wanted, limit) = (
+        (signal(t, "v_set_eff")[k] - v[k]) / c.value("r_out"),
+        limit[k],
+    );
+    let knee = (c.value("cc_knee") * limit).max(1e-6);
+    let corner = knee * (-(wanted - limit).abs() / knee).exp().ln_1p();
+    let regulated = if on[k] >= 0.5 {
+        wanted.min(limit) - corner
+    } else {
+        0.0
+    };
+    // The result file has 10 digits of both voltages.
+    let floor = 1e-9 * v[k] / c.value("r_out") + 1e-9;
+    let terms = [
+        ("regulated", regulated),
+        ("out", out[k]),
+        ("c_out", -charging),
+    ];
+    closes("regulated current", &terms, 1e-5, floor)
+}
+
+/// The rules of the runs at the limits find a wrong part.
+#[test]
+fn rules_detect_a_wrong_part() {
+    let part = PartFile::read(FILE);
+    let body = at_10_ohms("r_out=1", ".stim X1 v_set constant 5");
+    let c = part.case(&body);
+    supply_rules(&c, &table(&body)).expect("the shipped part");
+    let old = "(v_set_eff - V(p, n)) / r_out";
+    let t = broken(FILE, old, "(v_set_eff - V(p, n)) / (1.02 * r_out)", &body);
+    detected(supply_rules(&c, &t), "regulated current");
+    let body = at_10_ohms("", "");
+    let c = part.case(&body);
+    let old = "expr = \"min(i_wanted, i_limit) -";
+    let t = broken(FILE, old, "expr = \"min(i_wanted, 1.05 * i_limit) -", &body);
+    detected(supply_rules(&c, &t), "output voltage");
+}
+
 #[test]
 fn src235_c03_every_limit_of_every_parameter_and_drive() {
     let part = PartFile::read(FILE);
-    let runs = part.at_every_limit(|set, stim| loaded(set, 10.0, &format!("{stim}\n.tran 1m 1")));
+    let runs = part.checked_at_every_limit(at_10_ohms, supply_rules);
     assert_eq!(runs, 2 * (5 + 3));
 }
 
