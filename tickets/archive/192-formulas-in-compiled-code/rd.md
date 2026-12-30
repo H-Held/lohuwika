@@ -1,16 +1,16 @@
 # 192 - Formulas in the compiled code
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (machine code for compare, select, `sqrt`, calls into `lohuwika-math`, derivatives)
 - Task: none
 - Requested by: Henry (2026-12-18, R4 of 163 as own ticket)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/192-formulas-in-compiled-code
 - Merge into: dev
 - Needs: none (163 done)
 - Related: 162, 163
-- Decision: [163: formulas in the compiled code](../../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md) (closed: A)
+- Decision: [163: formulas in the compiled code](../../../decisions/closed/2026-12-18-163-formulas-in-compiled-code.md) (closed: A)
 - Version impact: Y (new public API in `lohuwika-core`)
 
 ## Goal
@@ -49,4 +49,4 @@ formulas go into the machine code or the SIMD loops of the compiled solver.
 ## Decisions and assumptions
 
 - 2026-12-18, Henry: option A, R4 of 163 as this ticket.
-- 2026-12-30, Henry: no speed limit for `timer_l1` ([decision](../../decisions/closed/2026-12-26-192-timer-l1-speed.md)).
+- 2026-12-30, Henry: no speed limit for `timer_l1` ([decision](../../../decisions/closed/2026-12-26-192-timer-l1-speed.md)).

@@ -19,7 +19,6 @@ counts.
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
 | 114 | [MCP tool: create a new part (library, symbol, footprint, manufacturer reference layout)](114-mcp-create-part/rd.md) | ready | hard | - | dev | 021 (done), 101 (done) |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
-| 192 | [Formulas in the compiled code](192-formulas-in-compiled-code/rd.md) | in-progress | expert | dennisclaude1 | dev | none (163 done) |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | dennisclaude1 | dev | 030, [decision](../decisions/open/2026-12-23-200-speed-up-8-cores.md) |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
@@ -35,7 +34,7 @@ counts.
 | 361 | [Capacitance of copper in the simulation](361-board-parasitic-capacitance/rd.md) | blocked | expert | - | dev | 360 |
 | 362 | [Magnetic coupling between copper parts of the board](362-board-coil-coupling/rd.md) | blocked | hard | - | dev | 331 |
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
-| 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | blocked | expert | - | dev | 192 |
+| 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
 | 365 | [Cleanup after 323 to 038](365-cleanup/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
@@ -52,9 +51,10 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 192 done 2026-12-30: formulas in the loops of the compiled solver. 364 can start.
 - 039 done 2026-12-30: fuse cascade, `lohuwika layout scenario`. No ticket waited for it.
 - 355, 356 done 2026-12-30: tests and duplicated code of cleanup 329. No ticket waited for them.
-- 221, 358, 359 done 2026-12-30, in one batch: VDMOS, `.options reduce=1`, prototype `LOHUWIKA_STEP=code`. 360 can start, 364 waits for 192.
+- 221, 358, 359 done 2026-12-30, in one batch: VDMOS, `.options reduce=1`, prototype `LOHUWIKA_STEP=code`. 360 can start.
 - 329 done 2026-12-30: cleanup after 067 to 340. Next cleanup: 365, ready.
 - 245, 290, 331, 332: ready since 2026-12-30, decided by Henry. 331 needs only one line, then 362 can start. 333 dropped.
 - 038 done 2026-12-30: fuse parts.
@@ -288,7 +288,6 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 019: needs 018.
 - 245: found by 211 (2026-12-22). Two KCL tests miss the limit by rounding, waits for Henry's decision.
 - 332: emu `dev` red since 2026-12-25 (esp32-demo with real firmware). The firmware starts 10 ms later after emu#053 and emu#052; waits for Henry's decision.
-- 333: rest of 192 R4 (`timer_l1` 1.3 times); waits for 192 and Henry's decision on the number.
 - 242 to 244: found by the ticket review (Henry, 2026-12-22). 242 done 2026-12-26: KiCad import (INT-01). 243: DAC and touch for emu#074. 244 done: two-line E1028 on German Windows.
 - 022 merged 2026-12-26: PCB edit tools of `lohuwika-mcp` ([docs/api/mcp.md](../docs/api/mcp.md#pcb-edit-tools-lohuwika022)). 102 can start. Real KiCad checks: 334 R6, R7.
 - 027: needs 022 (done), 026 and 241. 028: needs eda#002 (021 done).

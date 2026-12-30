@@ -1,6 +1,6 @@
 # 364 - Machine code for the whole run: long simulations and emulators
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (code generator, all modes, co-simulation)
 - Task: none
 - Requested by: Henry
