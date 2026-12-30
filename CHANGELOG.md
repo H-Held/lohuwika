@@ -18,6 +18,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   resistance or loop inductance of the layout (`--seed`, `--jobs`, `--library`). A new change stops the analysis of
   the state before; every line has its `board_rev`. New errors E1420 to E1424
   ([docs/api/live.md](docs/api/live.md#live-layout-lohuwika-live), LoHuWiKa#113). (Y)
+- `.hb <f0> <harmonics>`: periodic steady state by harmonic balance, amplitude and phase of every harmonic without a
+  simulation of the start-up; `--hb-time <file>` writes one period. The run compares the result with twice as many
+  harmonics and with a transient that starts in it, and warns or refuses. New errors E1150 to E1157. New in the
+  crates: module `sim::circuit::hb` with `Circuit::harmonic_balance`, `Simulation::hb`
+  ([docs/api/hb.md](docs/api/hb.md), LoHuWiKa#083). (Y)
 - PCB edit tools in `lohuwika-mcp` (level `edit`): `pcb_place_footprint`, `pcb_move_item`, `pcb_add_track`,
   `pcb_add_via`, `pcb_delete_items`, `pcb_set_field`. One undoable KiCad commit per call, dropped on any failure; the
   answer has `commit_id`, created, changed (before, after) and deleted UUIDs. Locked items, unknown nets and duplicate

@@ -138,6 +138,7 @@ impl Importer<'_> {
                 ".noise" => self.noise_line(d)?,
                 ".temp" => temperatures.push(d),
                 ".pz" => self.pole_zero_line(d)?,
+                ".hb" => self.harmonic_line(d)?,
                 ".op" => {
                     if let Some(extra) = d.tokens.get(1) {
                         return fail(&d.loc, format!(".op: unexpected argument '{extra}'"));
@@ -154,6 +155,7 @@ impl Importer<'_> {
         }
         self.loop_line(&loops, &measures)?;
         self.sim.transient = self.tran.present;
+        self.harmonic_alone(&measures, &ffts)?;
         self.pole_zero_alone(&measures, &ffts)?;
         self.noise_setup(&temperatures, &measures, &ffts)?;
         if let Some(dc) = &self.sim.dc {
@@ -178,9 +180,12 @@ impl Importer<'_> {
             self.measurements(&measures)?;
         }
         let op_alone = self.sim.op && measures.is_empty() && ffts.is_empty();
-        let small = self.sim.ac.is_some() || self.sim.noise.is_some() || self.sim.pz.is_some();
+        let small = self.sim.ac.is_some()
+            || self.sim.noise.is_some()
+            || self.sim.pz.is_some()
+            || self.sim.hb.is_some();
         if !self.tran.present && (op_alone || small || self.sim.dc.is_some()) {
-            // `.dc`, `.ac`, `.noise`, `.pz`, or `.op` alone (LoHuWiKa#061): default settings plus `.options`, Newton control
+            // `.dc`, `.ac`, `.noise`, `.pz`, `.hb`, or `.op` alone (LoHuWiKa#061): default settings plus `.options`, Newton control
             // as with `.tran`, so the values equal the transient start.
             let s = &mut self.sim.settings;
             if let Some(m) = method {
