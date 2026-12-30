@@ -7,11 +7,12 @@
 
 mod periods;
 
-use super::lu::{ITER, PREP, STEP};
+use super::lu::{Terms, ITER, PREP, STEP};
 use super::team::{Frame, Job, Part, Places, Team};
-use super::{Check, Compiled, Formula, Probe, Stop, CA, GOP};
+use super::{build, Check, Compiled, Formula, Probe, Stop, CA, GOP};
 use crate::error::Error;
 use crate::period_cache::PeriodCacheCounts;
+use crate::sim::circuit::basis::Basis;
 use crate::sim::circuit::device::{Device, Kind, NEWTON_STEP_LIMIT};
 use crate::sim::circuit::pin_current::Solved;
 use crate::sim::circuit::transient::{
@@ -532,6 +533,35 @@ impl<'a> Sim<'a> {
     /// One implicit step from `input` over `h`. `frozen`: operating point at t = 0. `false`:
     /// not converged, `out` holds no valid state.
     fn step(&mut self, input: &State, h: f64, out: &mut State, frozen: bool) -> bool {
+        let found = self.step_once(input, h, out, frozen);
+        if self.c.weak.is_empty() || frozen || !self.lost_leakage() || !self.change_basis() {
+            return found;
+        }
+        self.step_once(input, h, out, frozen)
+    }
+
+    /// The last matrix lost the conductance that holds some nodes, see [`Group`](super::Group).
+    #[cold]
+    fn lost_leakage(&self) -> bool {
+        let sum = |t: &Terms| t.iter().map(|(&s, v)| v * self.c.memory[s as usize]).sum();
+        self.c.weak.iter().any(|(g, t)| g.is_lost(sum(t)))
+    }
+
+    /// Go on with the unknowns of [`Basis`] on one core; `false` if they do not compile.
+    fn change_basis(&mut self) -> bool {
+        self.c.weak.clear();
+        let basis = Basis::of(self.c.circuit);
+        let Ok(changed) = build(self.c.circuit, self.c.cfg, basis) else {
+            return false;
+        };
+        self.c = changed;
+        (self.crew, self.parked, self.trial) = (None, None, None);
+        self.prepared = None;
+        self.pivoting = LinearSolver::new();
+        true
+    }
+
+    fn step_once(&mut self, input: &State, h: f64, out: &mut State, frozen: bool) -> bool {
         // Backward Euler at the start and after an event, and with `method=euler`
         // (LoHuWiKa#163). The Newton start is extrapolated after the start in both methods.
         let mut restart = input.steps == 0 || input.restart;
@@ -553,6 +583,9 @@ impl<'a> Sim<'a> {
                 return self.failed(Failure::Singular);
             }
             self.guess[1..].copy_from_slice(&self.c.memory[at_x..at_x + n]);
+            if let Some(basis) = &self.c.basis {
+                basis.to_nodes(&mut self.guess[1..]);
+            }
             return self.accepted(input, h, (ca, trap), out, frozen);
         }
         let limit = if frozen {
@@ -668,6 +701,9 @@ impl<'a> Sim<'a> {
     fn update(&mut self, it: usize) -> bool {
         let at = self.c.at[3];
         self.solved[1..].copy_from_slice(&self.c.memory[at..at + self.c.n]);
+        if let Some(basis) = &self.c.basis {
+            basis.to_nodes(&mut self.solved[1..]);
+        }
         self.damp();
         it > 0 && self.converged()
     }
@@ -1050,8 +1086,8 @@ impl<'a> Sim<'a> {
 
     pub(super) fn run(mut self, result: &mut SimResult, rows: &mut Rows<'_>) -> Result<(), Stop> {
         let outcome = self.time_loop(result, rows);
-        // The trial chose one core: the others only waited (LoHuWiKa#008 R6).
-        if self.parked.is_some() && self.trial.is_none() {
+        // The trial or other unknowns chose one core: the others only waited (LoHuWiKa#008 R6).
+        if (self.parked.is_some() && self.trial.is_none()) || self.c.basis.is_some() {
             result.threads = 1;
         }
         result.newton_iterations = self.iterations;
@@ -1304,7 +1340,7 @@ mod tests {
             compiled: true,
             ..Settings::default()
         };
-        let Ok(compiled) = super::super::build(&c, &cfg) else {
+        let Ok(compiled) = super::super::build(&c, &cfg, None) else {
             panic!("not compiled");
         };
         let mut sim = Sim::new(compiled);
