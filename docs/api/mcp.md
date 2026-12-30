@@ -184,7 +184,7 @@ Order of checks: `severity` (`severity must be one of all, error, warning`, -326
 `kicad-cli not found: install KiCad 10 or set KICAD_CLI`, or
 `kicad-cli not found at <path> (KICAD_CLI)`), then the run.
 
-- **Finding `kicad-cli`:** `KICAD_CLI`, else the path the running KiCad names
+- **Finding `kicad-cli`:** `KICAD_CLI` (a relative path counts from the folder of the server), else the path the running KiCad names
   (`GetKiCadBinaryPath`, used only when absolute and existing), else `kicad-cli` in `PATH`.
 - **`run_drc`:** the live board, with unsaved changes. `GetOpenDocuments(DOCTYPE_PCB)`, then
   `SaveCopyOfDocument` (`include_project: true`) to `<temp>/lohuwika-mcp-check-<pid>-<random>/<board
@@ -383,7 +383,8 @@ footprint.
 names it: `call <id> waits for confirmation: tool <tool>; run: lohuwika-mcp confirm <id>`.
 The owner runs `lohuwika-mcp confirm <id>` (prints `call <id> confirmed`) or
 `lohuwika-mcp pending` (JSON of the waiting calls). Both read `control-addr` and
-`owner-token` of `--state-dir`, else of the only state folder of a running server
+`owner-token` of `--state-dir`, else of the only state folder whose server answers; folders
+that a crash left behind do not count
 (none: `no running lohuwika-mcp found: use --state-dir <dir>`; more than one:
 `more than one lohuwika-mcp runs (<dirs>): use --state-dir <dir>`). The AI client
 never has the owner token; its session token gets `wrong token`. After a confirmation
