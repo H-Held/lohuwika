@@ -21,32 +21,15 @@ pub mod lohuwika;
 pub mod msg;
 pub mod nng;
 pub mod pcb_edit;
+mod peer;
+mod program;
 pub mod proto;
 pub mod server;
 pub mod token;
 pub mod tools;
 
+/// Shared with the tests in `tests/`.
 #[cfg(all(test, unix))]
 #[allow(clippy::unwrap_used)]
-mod test_script {
-    use std::path::Path;
-
-    /// Write an executable script from a child process (TC-022-2). A write descriptor of this
-    /// process would be inherited by a child that another test thread forks at that moment, and
-    /// starting the script would then fail with ETXTBSY ("Text file busy", execve(2)).
-    pub(crate) fn write(path: &Path, text: &str) {
-        use std::io::Write as _;
-        let mut c = std::process::Command::new("/bin/sh")
-            .args(["-c", "cat > \"$0\" && chmod 755 \"$0\""])
-            .arg(path)
-            .stdin(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        c.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
-        assert!(
-            c.wait().unwrap().success(),
-            "cannot write {}",
-            path.display()
-        );
-    }
-}
+#[path = "../tests/common/script.rs"]
+mod test_script;

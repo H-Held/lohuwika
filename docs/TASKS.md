@@ -139,8 +139,8 @@ need no task. V28c was replaced by V39.
 | ENG-04 | Fast solver profile as library default | 3 | open | ENG-01, ENG-02 | 2.2 |
 | ENG-05 | Small-signal AC analysis `.ac` | 3 | done (LoHuWiKa#065) | ENG-02 | V35 |
 | ENG-06 | DC sweep `.dc` | 3 | open | ENG-02 | L1 |
-| ENG-07 | SPICE import: BJT with Early effect, VDMOS, JFET | 3 | open | - | L1e, P2 |
-| ENG-08 | SPICE import: `K`, `F`, `H`, `T`, current probes in expressions | 3 | open | - | L1, L1f |
+| ENG-07 | SPICE import: BJT with Early effect, VDMOS, JFET | 3 | open (VDMOS done, LoHuWiKa#221) | - | L1e, P2 |
+| ENG-08 | SPICE import: `K`, `F`, `H`, `T`, current probes in expressions | 3 | in progress (`K`, `F`: LoHuWiKa#331) | - | L1, L1f |
 | ENG-09 | Event-driven logic gates | 3 | open | - | V15 |
 | ENG-10 | Event location in behavioural sources | 3 | open | - | V29, V33 |
 | ENG-11 | Stepwise engine (`advance_to`, snapshot, restore) | 3 | done | ENG-10 | F3 |
@@ -155,14 +155,14 @@ need no task. V28c was replaced by V39.
 | ENG-20 | Speed ideas that need a measurement first | 3 | deferred | ENG-11 | V13, V16, V17b, V18, V21, V24, V26 |
 | INT-01 | Read-only KiCad project import (`lohuwika import kicad`, done by 242) | 4 | done | - | roadmap, ticket 242 |
 | INT-02 | Multi-board assembly | 4 | open | INT-01 | ticket 025, V37 |
-| INT-03 | Trace parasitics R and L from the PCB, switchable | 4 | open | INT-01 | V28a |
-| INT-04 | PEEC parasitics with mutual inductance and capacitance (current distribution R + jωL per frequency, `layout hf`, done by 049; reduction 080, capacitance and export open) | 4 | in progress | INT-03, ENG-08 | V28b, ticket 024 |
+| INT-03 | Trace parasitics R and L from the PCB, switchable (R and L of a named piece of copper as an inductor done by 178) | 4 | in progress | INT-01 | V28a |
+| INT-04 | PEEC parasitics with mutual inductance and capacitance (current distribution R + jωL per frequency, `layout hf`, done by 049; `.board` with one inductor per coil done by 178; reduction 080, capacitance and export of a coupled network open) | 4 | in progress | INT-03, ENG-08 | V28b, ticket 024 |
 | INT-05 | Cable model from geometry | 4 | open | LIB-04 | V38 |
 | INT-06 | Mated connector model | 4 | open | INT-02, LIB-04, ENG-15 | V39 |
 | INT-07 | Automatic parasitic detection, crosstalk, windowed computation | 4 | open | INT-03, ENG-11 | V40 |
 | INT-08 | EMC near field from simulated currents | 4 | open | INT-03 | tickets 023, 024 |
 | INT-09 | Project sidecar file: off-board devices, probes, tests; `lohuwika test` (`[[tests]]` and `lohuwika test` done by 141; devices, pins, stimulus, sweep, tolerance, `check-project` done by 335; tolerance of device parameters done by 336; Windows test paths: 337) | 4 | done | LIB-01, INT-01 | KiCad fork plan |
-| INT-10 | `lohuwika-mcp` process: KiCad IPC API client, JSON-RPC API, MCP server | 4 | in progress (core: LoHuWiKa#021; DRC, ERC: LoHuWiKa#024; layout tools: LoHuWiKa#042; test port race: LoHuWiKa#338; PCB edit tools: LoHuWiKa#022; ETXTBSY stress test: LoHuWiKa#340) | INT-01, RST-04 | KiCad fork plan |
+| INT-10 | `lohuwika-mcp` process: KiCad IPC API client, JSON-RPC API, MCP server | 4 | in progress (core: LoHuWiKa#021; DRC, ERC: LoHuWiKa#024; layout tools: LoHuWiKa#042; test port race: LoHuWiKa#338; PCB edit tools: LoHuWiKa#022; ETXTBSY stress test: LoHuWiKa#340; Windows state folder: LoHuWiKa#342) | INT-01, RST-04 | KiCad fork plan |
 | INT-11 | Event channel in the fork and activity log (fallbacks: polling, file diff) (stream, `watch`, AI tools, day log and PCB polling done by 026; fork events 241, file diff open) | 4 | in progress | INT-10 | KiCad fork plan |
 | INT-13 | Watch mode: user watches the AI edit live (follow view, narration, step mode, undo) | 4 | open | INT-10, INT-11 | KiCad fork plan |
 | INT-14 | Engine API specification (C ABI and JSON-RPC, versioned) | 4 | in progress | RST-04 | open questions |
@@ -408,7 +408,7 @@ need no task. V28c was replaced by V39.
 ### ENG-07 SPICE import: BJT with Early effect, VDMOS, JFET
 
 - **Goal.** BJT models without Early voltage (`VAF`) cannot be read; the
-  engine has no Early effect at all. VDMOS models are read but not mapped;
+  engine has no Early effect at all. VDMOS models run (LoHuWiKa#221);
   `M` only supports level 1 with bulk tied to source. `J` is missing.
 - **Scope.** BJT: `VAF`, `VAR`, optional substrate node, `IKF`, `RB`, `RC`,
   `RE`. VDMOS subset (threshold, transconductance, body diode, gate
@@ -684,6 +684,8 @@ tool `same` and `speed`; LoHuWiKa#161).
   Not built: the split of a linear part from nonlinear parts at ports; the prototype gave the
   same error as trapezoid steps on a buck converter and a diode multiplier
   ([docs/design/081-exact-steps.md](design/081-exact-steps.md)).
+- Merge of series resistors and parallel capacitors before a run (LoHuWiKa#358): done, off by default,
+  `.options reduce=1`, with measurements ([docs/api/reduce.md](api/reduce.md)). Not done: inductors, on by default.
 - Piecewise-linear switching regulators: a switched model against a
   detailed reference.
 - Reduced-order replacement models: `Circuit::linearize()` (ENG-05) plus

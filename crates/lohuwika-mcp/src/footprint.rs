@@ -651,6 +651,31 @@ fn read_table(path: &Path) -> Result<Option<Vec<LibRow>>, String> {
     ))
 }
 
+/// Library and footprint of a `lib_id` (`<library>:<footprint>`). Both become parts of a path, so
+/// nothing that leaves the library folder is taken (LoHuWiKa#351).
+///
+/// # Errors
+/// A fixed text without the value.
+///
+/// ```
+/// use lohuwika_mcp::footprint::split_lib_id;
+/// assert_eq!(split_lib_id("Resistor_SMD:R_0603"), Ok(("Resistor_SMD", "R_0603")));
+/// assert!(split_lib_id("Resistor_SMD:../../x").is_err());
+/// ```
+pub fn split_lib_id(lib_id: &str) -> Result<(&str, &str), &'static str> {
+    let Some((lib, name)) = lib_id
+        .split_once(':')
+        .filter(|(l, n)| !l.is_empty() && !n.is_empty())
+    else {
+        return Err("argument 'lib_id' must be <library>:<footprint>");
+    };
+    let leaves = |part: &str| part.contains(['/', '\\', ':']) || part.contains("..");
+    if leaves(lib) || leaves(name) {
+        return Err("library and footprint in 'lib_id' must not contain '/', '\\', '..' or ':'");
+    }
+    Ok((lib, name))
+}
+
 /// Path of the `.kicad_mod` file of `lib:name`. Project table first, then the global
 /// table; without a global table KiCad's own library folder is used.
 ///
@@ -678,17 +703,23 @@ pub fn find(lib: &str, name: &str, env: &LibEnv) -> Result<PathBuf, String> {
                     row.kind
                 ));
             }
-            return file_in(&PathBuf::from(expand(&row.uri, env)), name);
+            return file_in(&native(&expand(&row.uri, env)), name);
         }
     }
     if !global_found {
-        let dir =
-            PathBuf::from(expand("${KICAD10_FOOTPRINT_DIR}", env)).join(format!("{lib}.pretty"));
+        let dir = native(&expand("${KICAD10_FOOTPRINT_DIR}", env)).join(format!("{lib}.pretty"));
         if dir.is_dir() {
             return file_in(&dir, name);
         }
     }
     Err(format!("library '{lib}' is not in fp-lib-table"))
+}
+
+/// `path` with the separators of the system. `fp-lib-table` URIs use `/` on every system
+/// (`${KIPRJMOD}/lib.pretty`); on Windows the parts are joined with `\` again, so messages show
+/// one kind of separator. Elsewhere `\` is a normal character of a name and stays.
+fn native(path: &str) -> PathBuf {
+    Path::new(path).components().collect()
 }
 
 fn file_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
@@ -1496,10 +1527,32 @@ mod tests {
     }
 
     #[test]
+    fn native_separators() {
+        // Positive: a URI with `/` gets the separators of the system.
+        let p = native("base/lib/My.pretty");
+        let want = Path::new("base").join("lib").join("My.pretty");
+        assert_eq!(p.display().to_string(), want.display().to_string());
+        // Negative: `\` is only a separator on Windows; elsewhere it stays part of the name.
+        let q = native("lib\\My.pretty");
+        assert_eq!(q.display().to_string(), "lib\\My.pretty");
+        if cfg!(windows) {
+            assert_eq!(q.components().count(), 2);
+            assert_eq!(
+                native("C:/kicad/lib").display().to_string(),
+                "C:\\kicad\\lib"
+            );
+        } else {
+            assert_eq!(q.components().count(), 1);
+        }
+    }
+
+    #[test]
     fn library_tables() {
         let d = std::env::temp_dir().join(format!("lohuwika-mcp-fp-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let lib = d.join("lib/My.pretty");
+        // TC-343-1: joined part by part; `join("lib/My.pretty")` kept a `/` on Windows, which the
+        // message must not show (docs/api/mcp.md, footprints).
+        let lib = d.join("lib").join("My.pretty");
         std::fs::create_dir_all(&lib).unwrap();
         std::fs::write(lib.join("A.kicad_mod"), FP).unwrap();
         std::fs::write(

@@ -196,6 +196,22 @@ pub(super) fn possible(file: &str) -> bool {
     !path.is_dir() && path.file_name().is_some() && folder.map_or(true, Path::is_dir)
 }
 
+/// Name of a second file next to `path`.
+fn part(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_owned();
+    name.push(format!(".{}.part", std::process::id()));
+    path.with_file_name(name)
+}
+
+/// The folder of `file` takes a new file: tried with an empty one of another name.
+pub(super) fn creatable(file: &str) -> bool {
+    let part = part(Path::new(file));
+    possible(file)
+        && write_new(&part, "")
+            .and_then(|()| fs::remove_file(&part))
+            .is_ok()
+}
+
 /// Write `file` whole or not at all: through a second file next to it.
 pub(super) fn write(file: &str, text: &str) -> io::Result<()> {
     let path = Path::new(file);
@@ -203,9 +219,7 @@ pub(super) fn write(file: &str, text: &str) -> io::Result<()> {
     if fs::symlink_metadata(path).is_ok_and(|m| !m.is_file()) {
         return fs::write(path, text);
     }
-    let mut name = path.file_name().unwrap_or_default().to_owned();
-    name.push(format!(".{}.part", std::process::id()));
-    let part: PathBuf = path.with_file_name(name);
+    let part = part(path);
     write_new(&part, text)?;
     fs::rename(&part, path).inspect_err(|_| {
         let _ = fs::remove_file(&part);

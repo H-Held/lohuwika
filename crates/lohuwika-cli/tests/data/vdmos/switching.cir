@@ -1,0 +1,20 @@
+VDMOS at 80 kHz: inductive load with freewheel diode and wiring inductance (LoHuWiKa#221 R6)
+Vin in 0 24
+Lw in vp 20n
+Cp vp cp 10u
+Rcp cp 0 5m
+Ll vp l1 47u
+Rl l1 sw 5
+Dfw sw vp dfast
+Ls sw d 10n
+M1 d g s nfet
+Rsh s 0 10m
+Rsn sw sn 47
+Csn sn 0 1n
+Vdrv drv 0 PULSE(0 12 1u 10n 10n 6.25u 12.5u)
+Rdrv drv g 22
+.model nfet VDMOS(nchan vto=2.2 kp=60 lambda=0.01 rd=4m rs=3m rg=1.5 rb=2m ksubthres=0.12 cgdmin=20p cgdmax=1.2n a=0.8 cgs=1.5n cjo=0.9n is=2p n=1.05 bv=60 ibv=250u)
+.model dfast D(is=1n n=1.2 rs=20m cjo=200p tt=5n)
+.options reltol=1e-3 abstol=1e-6
+.tran 10n 125u 0 10n
+.end

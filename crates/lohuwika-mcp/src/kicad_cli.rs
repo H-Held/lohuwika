@@ -3,6 +3,7 @@
 //! Find and run `kicad-cli` with a time limit (LoHuWiKa#024). On timeout the whole process
 //! group is killed (Unix), so no child of `kicad-cli` keeps running.
 
+use crate::program;
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -22,7 +23,8 @@ pub fn file_name() -> String {
 }
 
 /// Pick `kicad-cli`: `KICAD_CLI` if set (`kicad_cli`), else the path KiCad names
-/// (`from_kicad`, absolute and existing), else `kicad-cli` in `path`.
+/// (`from_kicad`, absolute and existing), else `kicad-cli` in `path`. The result is absolute: a
+/// relative value counts from the current folder, and the run has another one.
 ///
 /// # Errors
 /// [`NOT_FOUND`], or `kicad-cli not found at <path> (KICAD_CLI)` for a wrong `KICAD_CLI`.
@@ -41,25 +43,19 @@ pub fn find(
     from_kicad: Option<&Path>,
     path: Option<&OsString>,
 ) -> Result<PathBuf, String> {
-    if let Some(bin) = kicad_cli.filter(|b| !b.is_empty()) {
-        let p = PathBuf::from(bin);
-        if p.is_file() {
-            return Ok(p);
-        }
-        return Err(format!(
-            "kicad-cli not found at {} (KICAD_CLI)",
-            p.display()
-        ));
+    if let Some(named) = program::from_variable("kicad-cli", "KICAD_CLI", kicad_cli) {
+        return named.and_then(|p| absolute(&p));
     }
     if let Some(p) = from_kicad.filter(|p| p.is_absolute() && p.is_file()) {
         return Ok(p.to_owned());
     }
-    let name = file_name();
-    path.into_iter()
-        .flat_map(std::env::split_paths)
-        .map(|d| d.join(&name))
-        .find(|p| p.is_file())
+    program::in_path(&file_name(), path)
         .ok_or_else(|| NOT_FOUND.to_owned())
+        .and_then(|p| absolute(&p))
+}
+
+fn absolute(p: &Path) -> Result<PathBuf, String> {
+    std::path::absolute(p).map_err(|e| format!("cannot find the folder of {}: {e}", p.display()))
 }
 
 /// Result of a finished run.
@@ -80,6 +76,8 @@ pub enum RunError {
     Start(String),
     /// Not finished within the time limit; the process (group) was killed.
     Timeout,
+    /// The system cannot tell whether the program ended; the process (group) was killed.
+    Wait(String),
 }
 
 fn reader<R: Read + Send + 'static>(r: Option<R>) -> mpsc::Receiver<Vec<u8>> {
@@ -116,19 +114,14 @@ pub fn run(bin: &Path, args: &[&OsStr], cwd: &Path, limit: Duration) -> Result<O
     let end = Instant::now() + limit;
     let out = reader(child.stdout.take());
     let err = reader(child.stderr.take());
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(s)) => break s,
-            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),
-            Ok(None) | Err(_) => {
-                kill_all(&mut child);
-                let _ = child.wait();
-                return Err(RunError::Timeout);
-            }
-        }
-    };
+    if let Err(e) = wait(|| ended(&mut child), end) {
+        kill_all(&mut child);
+        let _ = child.wait();
+        return Err(e);
+    }
     // Children left behind by kicad-cli must not keep the pipes (and us) waiting.
     kill_group(&child);
+    let status = child.wait().map_err(|e| wait_error(&e))?;
     let left = end.saturating_duration_since(Instant::now()) + Duration::from_secs(1);
     let text = |rx: &mpsc::Receiver<Vec<u8>>| {
         rx.recv_timeout(left)
@@ -140,6 +133,42 @@ pub fn run(bin: &Path, args: &[&OsStr], cwd: &Path, limit: Duration) -> Result<O
         stdout: text(&out),
         stderr: text(&err),
     })
+}
+
+/// Ask `poll` until it has the result or `end` is reached.
+fn wait<T>(
+    mut poll: impl FnMut() -> std::io::Result<Option<T>>,
+    end: Instant,
+) -> Result<T, RunError> {
+    loop {
+        match poll() {
+            Ok(Some(s)) => return Ok(s),
+            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),
+            Ok(None) => return Err(RunError::Timeout),
+            Err(e) => return Err(wait_error(&e)),
+        }
+    }
+}
+
+fn wait_error(e: &std::io::Error) -> RunError {
+    RunError::Wait(format!("cannot wait for kicad-cli: {e}"))
+}
+
+/// Whether the child ended. It is not reaped yet: its process id, which is also the id of its
+/// group, cannot belong to another program before `kill_group`.
+#[cfg(target_os = "linux")]
+fn ended(child: &mut std::process::Child) -> std::io::Result<Option<()>> {
+    use nix::sys::wait::{waitid, Id, WaitPidFlag, WaitStatus};
+    let pid = i32::try_from(child.id()).map_err(std::io::Error::other)?;
+    let flags = WaitPidFlag::WEXITED | WaitPidFlag::WNOHANG | WaitPidFlag::WNOWAIT;
+    let s = waitid(Id::Pid(nix::unistd::Pid::from_raw(pid)), flags)?;
+    Ok((s != WaitStatus::StillAlive).then_some(()))
+}
+
+/// Whether the child ended. `nix` has no `waitid` for every other system: reaped here.
+#[cfg(not(target_os = "linux"))]
+fn ended(child: &mut std::process::Child) -> std::io::Result<Option<()>> {
+    Ok(child.try_wait()?.map(|_| ()))
 }
 
 fn kill_all(child: &mut std::process::Child) {
@@ -165,18 +194,17 @@ fn kill_group(_child: &std::process::Child) {}
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::checks::TempDir;
+    use crate::test_script::{is_gone, script};
 
-    fn script(name: &str, body: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("lohuwika-mcp-cli-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        let p = d.join(name);
-        crate::test_script::write(&p, &format!("#!/bin/sh\n{body}\n"));
-        p
+    fn temp() -> TempDir {
+        TempDir::new(&std::env::temp_dir()).unwrap()
     }
 
     #[test]
     fn output_and_exit_code_are_returned() {
-        let s = script("ok", "echo out; echo err >&2; exit 3");
+        let d = temp();
+        let s = script(&d.0.join("ok"), "echo out; echo err >&2; exit 3");
         let o = run(&s, &[], Path::new("/"), Duration::from_secs(10)).unwrap();
         assert_eq!(o.status.code(), Some(3));
         assert_eq!((o.stdout.as_str(), o.stderr.as_str()), ("out\n", "err\n"));
@@ -184,10 +212,10 @@ mod tests {
 
     #[test]
     fn timeout_kills_the_whole_group() {
-        let pids =
-            std::env::temp_dir().join(format!("lohuwika-mcp-cli-pids-{}", std::process::id()));
+        let d = temp();
+        let pids = d.0.join("pids");
         let s = script(
-            "hang",
+            &d.0.join("hang"),
             &format!("sleep 30 & echo $! > {}; wait", pids.display()),
         );
         let t = Instant::now();
@@ -199,17 +227,46 @@ mod tests {
             .trim()
             .parse()
             .unwrap();
-        // The grandchild `sleep` is gone (a zombie is reaped by init soon after).
         let mut gone = false;
         for _ in 0..100 {
-            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-            if stat.is_empty() || stat.contains(") Z") {
-                gone = true;
+            gone = is_gone(pid);
+            if gone {
                 break;
             }
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(gone, "sleep {pid} still runs");
+    }
+
+    /// LoHuWiKa#356: the helper of the test above sees a running program as running.
+    #[test]
+    fn a_running_program_is_not_gone() {
+        let mut c = Command::new("sleep").arg("30").spawn().unwrap();
+        let pid = i32::try_from(c.id()).unwrap();
+        assert!(!is_gone(pid));
+        c.kill().unwrap();
+        c.wait().unwrap();
+        assert!(is_gone(pid));
+    }
+
+    /// LoHuWiKa#356: a program left behind by a finished run is killed too.
+    #[test]
+    fn a_finished_run_leaves_no_program_behind() {
+        let d = temp();
+        let pids = d.0.join("pids");
+        let s = script(
+            &d.0.join("leaves"),
+            &format!("sleep 30 & echo $! > {}; exit 4", pids.display()),
+        );
+        let o = run(&s, &[], Path::new("/"), Duration::from_secs(10)).unwrap();
+        assert_eq!(o.status.code(), Some(4));
+        let pid = std::fs::read_to_string(&pids).unwrap();
+        let pid = pid.trim().parse().unwrap();
+        let end = Instant::now() + Duration::from_secs(5);
+        while !is_gone(pid) && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(is_gone(pid), "sleep {pid} still runs");
     }
 
     // LoHuWiKa#340: 50 scripts are written and started at once while 4 threads start
@@ -229,9 +286,10 @@ mod tests {
                 })
             })
             .collect();
+        let d = temp();
         let mut failures = Vec::new();
         for i in 0..50 {
-            let s = script(&format!("busy-{i}"), "exit 0");
+            let s = script(&d.0.join(format!("busy-{i}")), "exit 0");
             match run(&s, &[], Path::new("/"), Duration::from_secs(10)) {
                 Ok(o) if o.status.success() => {}
                 other => failures.push(format!("script {i}: {other:?}")),
@@ -242,6 +300,31 @@ mod tests {
             t.join().unwrap();
         }
         assert!(failures.is_empty(), "{failures:#?}");
+    }
+
+    /// LoHuWiKa#352: an error of the system is no timeout.
+    #[test]
+    fn a_failing_wait_is_no_timeout() {
+        let later = Instant::now() + Duration::from_secs(10);
+        let r = wait(
+            || Err::<Option<()>, _>(std::io::Error::other("no child")),
+            later,
+        );
+        match r {
+            Err(RunError::Wait(t)) => assert_eq!(t, "cannot wait for kicad-cli: no child"),
+            other => panic!("{other:?}"),
+        }
+        let r = wait(|| Ok(None::<()>), Instant::now());
+        assert!(matches!(r, Err(RunError::Timeout)), "{r:?}");
+        let mut asked = 0;
+        let r = wait(
+            || {
+                asked += 1;
+                Ok((asked == 3).then_some(7))
+            },
+            later,
+        );
+        assert!(matches!(r, Ok(7)), "{r:?}");
     }
 
     #[test]
@@ -263,11 +346,12 @@ mod tests {
 
     #[test]
     fn find_order() {
-        let a = script("kicad-cli", "exit 0");
+        let d = temp();
+        let a = script(&d.0.join("kicad-cli"), "exit 0");
         let dir = a.parent().unwrap().as_os_str().to_owned();
         assert_eq!(find(None, None, Some(&dir)).unwrap(), a);
         // KiCad's own path wins over PATH, KICAD_CLI over both.
-        let b = script("other-cli", "exit 0");
+        let b = script(&d.0.join("other-cli"), "exit 0");
         assert_eq!(find(None, Some(&b), Some(&dir)).unwrap(), b);
         assert_eq!(
             find(Some(&a.clone().into_os_string()), Some(&b), None).unwrap(),

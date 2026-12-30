@@ -1,9 +1,9 @@
 # Lock
 
-- Lock ID: 20261226T153451Z-83bc98cf
+- Lock ID: 20261230T220027Z-2f0935b6
 - GitHub name: dennisclaude1
-- AI tool: Claude Code (Claude Opus 5.5)
-- Start (UTC): 2026-12-26 15:34
+- AI tool: Claude Code (Claude Opus 5.6)
+- Start (UTC): 2026-12-30 22:00
 - Branch: ticket/025-mcp-simulation
 - Expected duration: none
-- Taken over from lock 20261226T072505Z-ce2cd14f (session of Dennis's AI that ended on 2026-12-26 about 09:00 UTC), on Dennis's explicit order (2026-12-26).
+- Taken over from lock 20261226T153451Z-83bc98cf (session of Dennis's AI that ended on 2026-12-28 about 00:15 UTC; last push to the branch before that), on Dennis's explicit order (2026-12-30).

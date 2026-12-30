@@ -27,6 +27,8 @@ pub(crate) struct Timing {
     /// Backend of the run and why it is not the compiled one.
     pub solver: String,
     pub fallback: Option<&'static str>,
+    /// Why a formula ran in the interpreter of the compiled solver (LoHuWiKa#192).
+    pub interpreted: Option<&'static str>,
     /// Counters of the run.
     pub unknowns: usize,
     pub samples: usize,
@@ -50,6 +52,7 @@ impl Timing {
         self.rejected = r.rejected;
         self.newton_iterations = r.newton_iterations;
         self.threads = r.threads;
+        self.interpreted = r.interpreted;
     }
 
     /// Add the times and counters of `other`: the sum of many runs (LoHuWiKa#199).
@@ -70,6 +73,7 @@ impl Timing {
             self.solver.clone_from(&other.solver);
         }
         self.fallback = self.fallback.or(other.fallback);
+        self.interpreted = self.interpreted.or(other.interpreted);
     }
 
     /// The JSON line on `err`.
@@ -98,6 +102,7 @@ impl Timing {
             "peak_rss_bytes": peak_rss_bytes(),
             "solver": self.solver,
             "fallback": self.fallback,
+            "interpreted": self.interpreted,
             "unknowns": self.unknowns,
             "samples": self.samples,
             "accepted": self.accepted,

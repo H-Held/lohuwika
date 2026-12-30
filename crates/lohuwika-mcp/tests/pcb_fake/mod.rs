@@ -8,10 +8,11 @@
 //! Also a small MCP stdio client that can wait longer than `common::WAIT`.
 #![allow(dead_code, clippy::unwrap_used)]
 
+use super::common::nng::{self, Answer};
 use lohuwika_mcp::proto::{self, Writer};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
@@ -72,6 +73,10 @@ pub struct State {
     pub doc: Option<Vec<u8>>,
     /// Answer every `CreateItems` with this status and text.
     pub reject_create: Option<(u64, String)>,
+    /// `BeginCommit` answers without an id.
+    pub no_commit_id: bool,
+    /// `DeleteItems` answers `IDS_IMMUTABLE` for every item and deletes nothing.
+    pub immutable: bool,
     /// Close the connection and stop when a request of this type arrives.
     pub die_on: Option<String>,
     /// The board was closed after `GetOpenDocuments`: every request with a document
@@ -288,7 +293,9 @@ impl State {
                 let id = commit_id(self.commit_count);
                 self.staged = Some((id.clone(), self.items.clone()));
                 let mut w = Writer::new();
-                w.message(1, &kiid(&id));
+                if !self.no_commit_id {
+                    w.message(1, &kiid(&id));
+                }
                 ok("kiapi.common.commands.BeginCommitResponse", w)
             }
             "EndCommit" => {
@@ -375,12 +382,17 @@ impl State {
                 w.uint(2, 1);
                 for k in proto::get_all_bytes(&f, 2).unwrap() {
                     let id = proto::get_string(&proto::fields(k).unwrap(), 1).unwrap();
+                    let immutable = self.immutable;
                     let target = self.target();
                     let before = target.len();
-                    target.retain(|(_, m)| uuid_of(m) != id);
+                    target.retain(|(_, m)| immutable || uuid_of(m) != id);
                     let mut r = Writer::new();
                     r.message(1, &kiid(&id));
-                    r.uint(2, if target.len() < before { 1 } else { 2 });
+                    r.uint(2, match target.len() < before {
+                        _ if immutable => 3,
+                        true => 1,
+                        false => 2,
+                    });
                     w.message(3, &r);
                 }
                 ok("kiapi.common.commands.DeleteItemsResponse", w)
@@ -429,49 +441,18 @@ impl FakeBoard {
 
     #[cfg(unix)]
     fn serve(dir: &Path, st: State) -> Self {
-        use std::os::unix::net::UnixListener;
-        let path = dir.join("api.sock");
-        let _ = std::fs::remove_file(&path);
-        let l = UnixListener::bind(&path).unwrap();
         let state = Arc::new(Mutex::new(st));
-        let (s2, p2) = (Arc::clone(&state), path.clone());
+        let s2 = Arc::clone(&state);
         let fx = super::common::fixture();
-        std::thread::spawn(move || {
-            for s in l.incoming() {
-                let Ok(mut s) = s else { break };
-                let mut hs = [0u8; 8];
-                if s.read_exact(&mut hs).is_err() {
-                    continue;
-                }
-                s.write_all(&[0, b'S', b'P', 0, 0, 0x31, 0, 0]).unwrap();
-                let mut head = [0u8; 9];
-                if s.read_exact(&mut head).is_err() {
-                    continue;
-                }
-                let len = u64::from_be_bytes(head[1..].try_into().unwrap()) as usize;
-                let mut payload = vec![0u8; len];
-                s.read_exact(&mut payload).unwrap();
-                let (id, req) = payload.split_at(4);
-                let f = proto::fields(req).unwrap();
-                let (ty, body) = parse_any(proto::get_bytes(&f, 2).unwrap().unwrap());
-                let short = ty.rsplit('.').next().unwrap().to_owned();
-                let reply = {
-                    let mut st = s2.lock().unwrap();
-                    st.requests.push((ty.clone(), body.clone()));
-                    if st.die_on.as_deref() == Some(short.as_str()) {
-                        drop(st);
-                        drop(s);
-                        let _ = std::fs::remove_file(&p2);
-                        break;
-                    }
-                    st.answer(&short, &body, &fx)
-                };
-                let mut out = vec![1u8];
-                out.extend_from_slice(&((reply.len() + 4) as u64).to_be_bytes());
-                out.extend_from_slice(id);
-                out.extend_from_slice(&reply);
-                let _ = s.write_all(&out);
+        let path = nng::serve(dir, move |req| {
+            let (ty, body) = nng::inner(req);
+            let short = ty.rsplit('.').next().unwrap().to_owned();
+            let mut st = s2.lock().unwrap();
+            st.requests.push((ty, body.clone()));
+            if st.die_on.as_deref() == Some(short.as_str()) {
+                return Answer::Die;
             }
+            Answer::Reply(st.answer(&short, &body, &fx))
         });
         Self { path, state }
     }

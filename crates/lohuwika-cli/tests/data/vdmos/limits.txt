@@ -1,0 +1,15 @@
+# LoHuWiKa#221: limits of the requirements, relative.
+# R2: output and transfer characteristic against ngspice
+dc 1e-6
+# R3: total gate charge against ngspice
+gate_charge 0.02
+# C6: the plateau of a constant Cgd differs by more than this
+linear_plateau 0.1
+# C7: body diode against the diode equation
+body_diode 1e-9
+# R5: leakage and slope against ngspice, less GMIN Vds
+leakage 0.01
+# C15: leakage with rds = 1 MOhm over the one without rds, at least
+shunt_ratio 100
+# C9: time limit in s
+switching_seconds 10

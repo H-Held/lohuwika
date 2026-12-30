@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use lohuwika_core::sim::circuit::{Plans, Sample};
 use lohuwika_libformat::measurement::Column;
 use lohuwika_math::levenberg::Residuals;
-use lohuwika_spice::import::{ImportOptions, Simulation};
+use lohuwika_spice::import::{Diagnostic, ImportOptions, Simulation};
 use lohuwika_spice::netlist::FlatNetlist;
 use lohuwika_spice::parts::PartLibrary;
 
@@ -49,6 +49,8 @@ pub(super) struct Model<'a> {
     pub curves: Vec<Curve>,
     /// Plan of the solver, the same for all runs.
     plans: Arc<Plans>,
+    /// What does not follow the temperature (LoHuWiKa#218).
+    pub notices: Vec<Diagnostic>,
 }
 
 /// The messages of an import or a run that failed, in one line.
@@ -142,9 +144,11 @@ impl<'a> Model<'a> {
             time,
             curves: Vec::new(),
             plans: Arc::default(),
+            notices: Vec::new(),
         };
         let start: Vec<f64> = params.iter().map(|p| p.range.start).collect();
         let mut simulation = model.build(&start).map_err(|e| at_start(&e))?;
+        model.notices.clone_from(&simulation.temperature_notices);
         if !simulation.transient {
             return Err(at_start("the netlist has no .tran analysis"));
         }
@@ -217,7 +221,7 @@ impl<'a> Model<'a> {
             .map(|c| c.target.probe.to_ascii_lowercase())
             .collect();
         add_pin_currents(&mut simulation, &probes, &mut Vec::new()).map_err(reason)?;
-        let place = |d: &lohuwika_spice::import::Diagnostic| {
+        let place = |d: &Diagnostic| {
             let text = d.format_with("");
             text.replacen(": : ", ": ", 1)
         };

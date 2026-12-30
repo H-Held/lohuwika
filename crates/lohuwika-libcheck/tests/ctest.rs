@@ -41,7 +41,8 @@ fn every_code_has_negative_test() {
     // run them (`stimulus_codes.rs` of both crates); no other code may have its fixture there.
     // TC-319-3: 78 -> 79, LoHuWiKa#319 adds E0206 (docs/TEST_CHANGES.md).
     // TC-216-1: 79 -> 80, LoHuWiKa#216 adds E0501 (docs/TEST_CHANGES.md).
-    assert_eq!(listed.len(), 80, "codes listed: {listed:?}");
+    // TC-038-1: 80 -> 83, LoHuWiKa#038 adds E0920 to E0922 (docs/TEST_CHANGES.md).
+    assert_eq!(listed.len(), 83, "codes listed: {listed:?}");
 
     let crates = library_dir().join("../crates");
     let mut tested: Vec<String> = Vec::new();
@@ -50,6 +51,8 @@ fn every_code_has_negative_test() {
     type Allowed = fn(&str) -> bool;
     let stimulus: Allowed = |c| ("E0260"..="E0273").contains(&c);
     let charge: Allowed = |c| ["E0501", "E0082"].contains(&c);
+    // TC-038-2: the same for LoHuWiKa#038 and `fuse.rs` with E0920 to E0922.
+    let fuse: Allowed = |c| ("E0920"..="E0922").contains(&c);
     let any: Allowed = |_| true;
     let dirs = [
         (library_dir().join("tests/invalid"), any),
@@ -65,6 +68,7 @@ fn every_code_has_negative_test() {
             crates.join("lohuwika-libcheck/tests/fixtures/charge"),
             charge,
         ),
+        (crates.join("lohuwika-libcheck/tests/fixtures/fuse"), fuse),
     ];
     for (dir, allowed) in dirs {
         for entry in std::fs::read_dir(&dir)

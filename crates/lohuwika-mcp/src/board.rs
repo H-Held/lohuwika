@@ -4,6 +4,7 @@
 //! Messages of KiCad 10.0.8 (`common/commands/editor_commands.proto`,
 //! `board/board_commands.proto`, `board/board_types.proto`), own encoding.
 
+use crate::checks;
 use crate::error::McpError;
 use crate::kicad::{KicadClient, TYPE_URL_PREFIX};
 use crate::msg::Msg;
@@ -200,10 +201,6 @@ pub fn new_uuid() -> Result<String, McpError> {
     ))
 }
 
-fn bad_answer(e: ProtoError) -> McpError {
-    McpError::kicad_error(format!("unexpected answer from KiCad: {e}"))
-}
-
 /// The board open in KiCad.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Board {
@@ -275,52 +272,29 @@ impl Pcb<'_> {
     /// # Errors
     /// [`NO_DOCUMENT`] (`no_document`) or the KiCad error.
     pub fn open_board(&self) -> Result<Board, McpError> {
-        let r = match self.kicad.request(
-            "kiapi.common.commands.GetOpenDocuments",
-            &open_documents_request(),
-        ) {
-            Ok(r) => r,
-            Err(crate::kicad::KicadError::Status { code, .. })
-                if code == crate::kicad::AS_UNHANDLED =>
-            {
-                return Err(McpError::no_document(NO_DOCUMENT));
-            }
-            Err(e) => return Err(e.into()),
-        };
-        let f = proto::fields(&r.value).map_err(bad_answer)?;
-        for d in proto::get_all_bytes(&f, 1).map_err(bad_answer)? {
-            let m = Msg::parse(d).map_err(bad_answer)?;
-            let file_name = m.string(4);
-            if m.uint(1) != DOCTYPE_PCB || file_name.is_empty() {
-                continue;
-            }
-            let project_dir = m
-                .msg(5)
-                .map_err(bad_answer)?
-                .map(|p| p.string(2))
-                .unwrap_or_default();
-            return Ok(Board {
-                document: d.to_vec(),
-                file_name,
-                project_dir,
-            });
-        }
-        Err(McpError::no_document(NO_DOCUMENT))
+        checks::open_documents(self.kicad, DOCTYPE_PCB)?
+            .into_iter()
+            .find(|d| !d.file_name.is_empty())
+            .map(|d| Board {
+                document: d.raw,
+                file_name: d.file_name,
+                project_dir: d.project_dir,
+            })
+            .ok_or_else(|| McpError::no_document(NO_DOCUMENT))
     }
 
     fn items_answer(&self, value: &[u8]) -> Result<Vec<Item>, McpError> {
-        let f = proto::fields(value).map_err(bad_answer)?;
-        let status = proto::get_uint(&f, 2).map_err(bad_answer)?;
+        let f = proto::fields(value)?;
+        let status = proto::get_uint(&f, 2)?;
         if status != IRS_OK {
             return Err(McpError::kicad_error(format!(
                 "KiCad answered {}",
                 request_status_name(status)
             )));
         }
-        proto::get_all_bytes(&f, 3)
-            .map_err(bad_answer)?
+        proto::get_all_bytes(&f, 3)?
             .into_iter()
-            .map(|a| Item::from_any(a).map_err(bad_answer))
+            .map(|a| Ok(Item::from_any(a)?))
             .collect()
     }
 
@@ -375,11 +349,10 @@ impl Pcb<'_> {
         let r = self
             .kicad
             .request("kiapi.board.commands.GetNets", &nets_request(board))?;
-        let f = proto::fields(&r.value).map_err(bad_answer)?;
-        proto::get_all_bytes(&f, 1)
-            .map_err(bad_answer)?
+        let f = proto::fields(&r.value)?;
+        proto::get_all_bytes(&f, 1)?
             .into_iter()
-            .map(|n| Ok(Msg::parse(n).map_err(bad_answer)?.string(2)))
+            .map(|n| Ok(Msg::parse(n)?.string(2)))
             .collect()
     }
 }
@@ -409,9 +382,7 @@ pub struct Committed {
 /// `GetOpenDocuments { type: DOCTYPE_PCB }`.
 #[must_use]
 pub fn open_documents_request() -> Vec<u8> {
-    let mut w = Writer::new();
-    w.uint(1, DOCTYPE_PCB);
-    w.into_bytes()
+    checks::encode_get_open_documents(DOCTYPE_PCB)
 }
 
 /// `GetItemsById { header, items }`.
@@ -486,8 +457,8 @@ pub fn delete_request(board: &Board, ids: &[String]) -> Vec<u8> {
 /// Check a `CreateItemsResponse` or `UpdateItemsResponse`; returns the items KiCad sent
 /// back. A refused item gives KiCad's text unchanged.
 fn check_items_response(value: &[u8]) -> Result<Vec<Item>, McpError> {
-    let f = proto::fields(value).map_err(bad_answer)?;
-    let status = proto::get_uint(&f, 2).map_err(bad_answer)?;
+    let f = proto::fields(value)?;
+    let status = proto::get_uint(&f, 2)?;
     if status != IRS_OK {
         return Err(McpError::kicad_error(format!(
             "KiCad answered {}",
@@ -495,8 +466,8 @@ fn check_items_response(value: &[u8]) -> Result<Vec<Item>, McpError> {
         )));
     }
     let mut out = Vec::new();
-    for r in proto::get_all_bytes(&f, 3).map_err(bad_answer)? {
-        let (code, text) = item_status(r).map_err(bad_answer)?;
+    for r in proto::get_all_bytes(&f, 3)? {
+        let (code, text) = item_status(r)?;
         if code != ISC_OK {
             return Err(McpError::kicad_error(if text.is_empty() {
                 format!("KiCad answered {}", item_status_name(code))
@@ -504,26 +475,26 @@ fn check_items_response(value: &[u8]) -> Result<Vec<Item>, McpError> {
                 text
             }));
         }
-        let rf = proto::fields(r).map_err(bad_answer)?;
-        if let Some(a) = proto::get_bytes(&rf, 2).map_err(bad_answer)? {
-            out.push(Item::from_any(a).map_err(bad_answer)?);
+        let rf = proto::fields(r)?;
+        if let Some(a) = proto::get_bytes(&rf, 2)? {
+            out.push(Item::from_any(a)?);
         }
     }
     Ok(out)
 }
 
 fn check_delete_response(value: &[u8]) -> Result<(), McpError> {
-    let f = proto::fields(value).map_err(bad_answer)?;
-    let status = proto::get_uint(&f, 2).map_err(bad_answer)?;
+    let f = proto::fields(value)?;
+    let status = proto::get_uint(&f, 2)?;
     if status != IRS_OK {
         return Err(McpError::kicad_error(format!(
             "KiCad answered {}",
             request_status_name(status)
         )));
     }
-    for r in proto::get_all_bytes(&f, 3).map_err(bad_answer)? {
-        let rf = proto::fields(r).map_err(bad_answer)?;
-        match proto::get_uint(&rf, 2).map_err(bad_answer)? {
+    for r in proto::get_all_bytes(&f, 3)? {
+        let rf = proto::fields(r)?;
+        match proto::get_uint(&rf, 2)? {
             IDS_OK => {}
             2 => return Err(McpError::kicad_error(NOT_PRESENT)),
             3 => return Err(McpError::kicad_error("KiCad answered IDS_IMMUTABLE")),

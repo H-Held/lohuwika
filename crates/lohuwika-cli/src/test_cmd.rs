@@ -14,9 +14,7 @@ use lohuwika_core::sim::circuit::SimResult;
 use lohuwika_libformat::toml::{self, Data, Node, Table};
 use lohuwika_libformat::units::{parse_quantity, QuantityError};
 use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
-use lohuwika_spice::netlist::{
-    load_spice_file, read_spice_file, step_sweep, FlattenOptions, ReadOptions,
-};
+use lohuwika_spice::netlist::step_sweep;
 use lohuwika_spice::parts::LimitViolation;
 
 use crate::comm_cmd;
@@ -27,7 +25,7 @@ use crate::pdf_report::Failure;
 use crate::ratings_cmd::{self, Ratings};
 use crate::sidecar::{self, Sidecar, TestStimulus};
 use crate::{
-    parts_cmd, report, step_cmd, usage_error, EXIT_CHECK, EXIT_INPUT, EXIT_OK, EXIT_USAGE,
+    boards, parts_cmd, report, step_cmd, usage_error, EXIT_CHECK, EXIT_INPUT, EXIT_OK, EXIT_USAGE,
 };
 
 /// Version of the JSON test report.
@@ -344,15 +342,9 @@ pub(crate) fn unknown_device(e: &Expect, devices: &[String]) -> Option<String> {
 
 /// `<device>.<signal>`: two names joined by one dot (LoHuWiKa#335).
 pub(crate) fn is_device_probe(probe: &str) -> bool {
-    let name = |s: &str| {
-        let mut c = s.chars();
-        c.next()
-            .is_some_and(|f| f.is_ascii_alphabetic() || f == '_')
-            && c.all(|x| x.is_ascii_alphanumeric() || x == '_')
-    };
     probe
         .split_once('.')
-        .is_some_and(|(d, s)| name(d) && name(s))
+        .is_some_and(|(d, s)| crate::sidecar::is_name(d) && crate::sidecar::is_name(s))
 }
 
 /// `{ limit_violations = <n> }` (LoHuWiKa#335).
@@ -862,7 +854,7 @@ fn import(path: &str, stop: f64, o: &Options, err: &mut dyn Write) -> Result<Sim
     if !o.libraries.is_empty() {
         return parts_cmd::build(path, &o.libraries, &opt, err).map_err(|r| failed(r.errors));
     }
-    let flat = load_spice_file(path, &ReadOptions::default(), &FlattenOptions::default());
+    let flat = boards::load(path);
     build_simulation(&flat, &opt).map_err(|e| {
         let mut errors = Vec::new();
         for d in e.diagnostics() {
@@ -879,16 +871,20 @@ fn import(path: &str, stop: f64, o: &Options, err: &mut dyn Write) -> Result<Sim
 /// A netlist with `.step` is an error: the test would see only the value of its `.param`
 /// (LoHuWiKa#317).
 fn refuse_steps(path: &str, err: &mut dyn Write) -> Result<(), Status> {
-    let (code, loc, text) = match step_sweep(&read_spice_file(path, &ReadOptions::default())) {
+    let deck = boards::read(path);
+    let (code, loc, text) = match step_sweep(&deck) {
         Ok(None) => return Ok(()),
-        Ok(Some(sweep)) => {
-            let loc = sweep.locs[0].clone();
-            let text = format!(
-                ".step in line {}: lohuwika test does not run steps; use lohuwika run with .check",
-                loc.line
-            );
-            (report::INPUT, loc, text)
-        }
+        Ok(Some(sweep)) => match step_cmd::unknown_parameter(&deck, &sweep) {
+            Some((loc, text)) => ("E1051", loc, text),
+            None => {
+                let loc = sweep.locs[0].clone();
+                let text = format!(
+                    ".step in line {}: lohuwika test does not run steps; use lohuwika run with .check",
+                    loc.line
+                );
+                (report::INPUT, loc, text)
+            }
+        },
         Err(e) => (e.code, e.loc, e.message),
     };
     step_cmd::refused(err, code, &loc.file, loc.line, &text);
@@ -925,6 +921,8 @@ fn run_checks(
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
+    boards::print_notices(&simulation.board_notices, err);
+    crate::temperature_notices(&simulation, err);
     if !simulation.transient {
         let text = format!("{path}: no .tran directive; lohuwika test needs it for the steps");
         let _ = writeln!(err, "lohuwika: error {} {text}", report::INPUT);
@@ -949,7 +947,7 @@ fn run_checks(
     };
     crate::print_notices(err, &format!("{}: ", spec.name), &result.notices);
     let found = ratings_cmd::found(o.ratings.check(&simulation), None, &result);
-    ratings_cmd::clamp_lines(&found.clamps, err);
+    found.event_lines(err);
     *limits = found.limits;
     let violated = limits.as_deref().unwrap_or_default();
     o.ratings.limit_lines(violated, err);
@@ -1139,15 +1137,7 @@ pub(crate) fn test_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
         Err(f) => return fail(err, &f),
     };
     let Some(file) = p.file.clone() else {
-        let f = Failure::code(
-            "E1303",
-            format!(
-                "cannot read project '{}': no project file (*{})",
-                o.project,
-                project::PROJECT_SUFFIX
-            ),
-        );
-        return fail(err, &f);
+        return fail(err, &project::no_project_file(&o.project));
     };
     let specs = match read_tests(&file) {
         Ok(s) => s,

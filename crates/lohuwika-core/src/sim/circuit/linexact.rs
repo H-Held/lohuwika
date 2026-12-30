@@ -23,10 +23,10 @@
 use std::collections::HashMap;
 
 use super::device::Kind;
-use super::transient::Counts;
+use super::transient::{check_settings, Counts, INVALID_SETTINGS};
 use super::waveform::Waveform;
 use super::{Circuit, Settings, SimResult};
-use crate::error::{Error, Result};
+use crate::error::{invalid, Error, Result};
 use crate::sim::linear_solver::{LinearBackend, LinearSolver};
 
 /// Largest number of step maps kept; one more clears the cache.
@@ -455,11 +455,19 @@ impl<'a> Plan<'a> {
     }
 
     /// Run to `cfg.stop`; every row goes to `push` (time, node voltages, probed currents).
+    ///
+    /// # Errors
+    /// Invalid settings as on the other solvers, no operating point.
     pub(super) fn run(
         self,
         cfg: &Settings,
         push: &mut dyn FnMut(&[f64], Counts) -> bool,
     ) -> Result<SimResult> {
+        check_settings(cfg)?;
+        // One map per step size: the size counts relative to a finite `max_step`.
+        if !(cfg.stop.is_finite() && cfg.max_step.is_finite()) {
+            return invalid(INVALID_SETTINGS);
+        }
         let (n, r) = (self.n, self.r);
         let mut u = self.inputs_at(0.0);
         let start = if cfg.operating_point {

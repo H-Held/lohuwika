@@ -90,11 +90,6 @@ impl Writer {
         }
     }
 
-    /// `bool` field; `false` is not written.
-    pub fn boolean(&mut self, field: u32, v: bool) {
-        self.uint(field, u64::from(v));
-    }
-
     /// Packed repeated varint field (proto3 default for repeated enums); empty: not written.
     pub fn packed(&mut self, field: u32, values: &[u64]) {
         if values.is_empty() {
@@ -242,31 +237,6 @@ pub fn get_uint(f: &[(u32, Field<'_>)], field: u32) -> Result<u64, ProtoError> {
     Ok(found)
 }
 
-/// Last value of an `int64` field; `0` when absent.
-///
-/// # Errors
-/// [`ProtoError`] when the field has another wire type.
-pub fn get_int64(f: &[(u32, Field<'_>)], field: u32) -> Result<i64, ProtoError> {
-    get_uint(f, field).map(|v| v as i64)
-}
-
-/// Last value of a `double` field; `0.0` when absent.
-///
-/// # Errors
-/// [`ProtoError`] when the field has another wire type.
-pub fn get_double(f: &[(u32, Field<'_>)], field: u32) -> Result<f64, ProtoError> {
-    let mut found = 0.0;
-    for (n, v) in f {
-        if *n == field {
-            match v {
-                Field::Fixed64(x) => found = f64::from_bits(*x),
-                _ => return Err(ProtoError(format!("field {field} has the wrong wire type"))),
-            }
-        }
-    }
-    Ok(found)
-}
-
 /// All values of a repeated length-delimited field (embedded messages), in order.
 ///
 /// # Errors
@@ -331,6 +301,32 @@ pub fn get_strings(f: &[(u32, Field<'_>)], field: u32) -> Result<Vec<String>, Pr
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    // Only the tests need these: they check what `int64`, `double` and `uint` write.
+    impl Writer {
+        fn boolean(&mut self, field: u32, v: bool) {
+            self.uint(field, u64::from(v));
+        }
+    }
+
+    /// Last value of an `int64` field; `0` when absent.
+    fn get_int64(f: &[(u32, Field<'_>)], field: u32) -> Result<i64, ProtoError> {
+        get_uint(f, field).map(|v| v as i64)
+    }
+
+    /// Last value of a `double` field; `0.0` when absent.
+    fn get_double(f: &[(u32, Field<'_>)], field: u32) -> Result<f64, ProtoError> {
+        let mut found = 0.0;
+        for (n, v) in f {
+            if *n == field {
+                match v {
+                    Field::Fixed64(x) => found = f64::from_bits(*x),
+                    _ => return Err(ProtoError(format!("field {field} has the wrong wire type"))),
+                }
+            }
+        }
+        Ok(found)
+    }
 
     #[test]
     fn varint_round_trip() {

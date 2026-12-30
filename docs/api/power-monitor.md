@@ -195,7 +195,7 @@ These points are assumptions. The facts are from SLYS021A, sections 7.3, 7.6 and
 | ENERGY and CHARGE | added at the end of every sequence from its values without averaging; not in triggered mode |
 | CURRENT or POWER too large | full scale, `MATHOF` in DIAG_ALRT |
 | MODE after a triggered conversion | reads as written |
-| Die temperature | 27 °C, no thermal model |
+| Die temperature | [circuit temperature](temperature.md), default 27 °C; no self-heating |
 
 Not modelled: noise, offset and gain errors, the start-up time of 300 µs, reset at a low supply
 voltage, the lower supply current in shutdown.

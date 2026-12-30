@@ -398,7 +398,7 @@ pub fn run(
     let f = analyse(board, &s, &fc)?;
     let mut out = results(&s, &f);
     if let Some(p) = view {
-        let html = viewer(board, &s, &f);
+        let html = viewer(board, &s, &f, None);
         out.warnings.extend(size_warning(html.len()));
         write_file(p, html.as_bytes())?;
     }
@@ -547,7 +547,7 @@ fn line(rgb: &mut [u8], w: usize, h: usize, a: (f64, f64), b: (f64, f64)) {
 }
 
 /// Little-endian f32 values as base64.
-fn b64_f32(v: impl Iterator<Item = f64>) -> String {
+pub(crate) fn b64_f32(v: impl Iterator<Item = f64>) -> String {
     let mut bytes = Vec::new();
     for x in v {
         bytes.extend_from_slice(&(x as f32).to_le_bytes());
@@ -591,7 +591,7 @@ fn num(x: f64) -> J {
 }
 
 /// Data of the viewer as one JSON object.
-fn viewer_data(board: &Board, s: &Solution, f: &Field) -> J {
+fn viewer_data(board: &Board, s: &Solution, f: &Field, thermal: Option<J>) -> J {
     let g = &s.grid;
     let rel_mv = |v: f64| {
         if v.is_nan() {
@@ -705,13 +705,15 @@ fn viewer_data(board: &Board, s: &Solution, f: &Field) -> J {
         ("tracks", J::Arr(tracks)),
         ("zones", J::Arr(zones)),
         ("outline", outline),
+        ("thermal", thermal.unwrap_or(J::Null)),
     ])
 }
 
 /// The self-contained HTML viewer (R1). No network: a content security policy forbids
-/// every request; script, style and data are inline.
-pub fn viewer(board: &Board, s: &Solution, f: &Field) -> String {
-    let data = viewer_data(board, s, f).to_text();
+/// every request; script, style and data are inline. `thermal`: temperatures over time of the tool
+/// `thermal` (LoHuWiKa#037).
+pub fn viewer(board: &Board, s: &Solution, f: &Field, thermal: Option<J>) -> String {
+    let data = viewer_data(board, s, f, thermal).to_text();
     // `</` cannot end the script element early inside JSON strings.
     let data = data.replace("</", "<\\/");
     VIEWER_HTML

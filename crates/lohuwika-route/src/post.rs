@@ -75,20 +75,7 @@ pub fn zones(root: &lohuwika_layout::sexpr::Sx, p: &Problem) -> Vec<CuZone> {
 }
 
 fn mask(p: &Problem, names: &[String]) -> u64 {
-    let mut m = 0u64;
-    for n in names {
-        for (k, l) in p.layers.iter().enumerate() {
-            let hit = match n.as_str() {
-                "*.Cu" => true,
-                "F&B.Cu" => l.name == "F.Cu" || l.name == "B.Cu",
-                other => other == l.name,
-            };
-            if hit {
-                m |= 1 << k;
-            }
-        }
-    }
-    m
+    model::layer_mask(p.layers.iter().map(|l| l.name.as_str()), names)
 }
 
 /// Even-odd test against the board edge segments; no outline: inside.
@@ -338,9 +325,24 @@ fn pullback(w: &mut Work, zones: &[CuZone]) -> Step {
     st
 }
 
+/// One track of `net` on a layer of `pad` goes from the pad to the via.
+fn joined(p: &Problem, net: usize, pad: &Item, via: &Item) -> bool {
+    p.items.iter().any(|t| {
+        let Shape::Capsule { a, b, .. } = t.shape else {
+            return false;
+        };
+        let ends = |from: Pt, to: Pt| pad.shape.dist(from) <= TOL && via.shape.dist(to) <= TOL;
+        t.kind == Kind::Track
+            && t.net == Some(net)
+            && t.layers & pad.layers != 0
+            && (ends(a, b) || ends(b, a))
+    })
+}
+
 /// `--zone-vias`: one via per SMD pad of a net with a zone, `clearance` from every pad edge,
 /// inside a zone of the net, joined to its pad by a track. Pads that already have a via of
-/// their net within twice the clearance (from the input board) are left alone.
+/// their net within twice the clearance (from the input board) are left alone, and pads that a
+/// track joins to a via of their net at the outer places of this step (LoHuWiKa#349).
 fn zone_vias(w: &mut Work, zones: &[CuZone], clearance: f64) -> Step {
     let mut st = Step::default();
     let zone_nets: Vec<usize> = zones.iter().map(|z| z.net).collect();
@@ -364,7 +366,11 @@ fn zone_vias(w: &mut Work, zones: &[CuZone], clearance: f64) -> Step {
         let Some(net) = pad.net else { continue };
         let has_via = via_items.iter().any(|&v| {
             let o = &w.p.items[v];
-            o.net == Some(net) && o.shape.dist_to(&pad.shape) <= 2.0 * clearance
+            let gap = o.shape.dist_to(&pad.shape);
+            // Places are rounded in the file.
+            let reach = clearance + ZONE_VIA_EXTRA + 1e-3;
+            o.net == Some(net)
+                && (gap <= 2.0 * clearance || (gap <= reach && joined(&w.p, net, &pad, o)))
         });
         if has_via {
             continue;

@@ -14,7 +14,7 @@ use crate::tools::Levels;
 use lohuwika_trace::{Trace, TraceOptions};
 use std::io::{BufRead, Write};
 use std::net::SocketAddrV4;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Help text.
@@ -380,8 +380,15 @@ pub fn serve(o: &ServeOptions) -> i32 {
     }
 }
 
+/// The server of the state folder `dir` answers. A crash leaves the folder behind.
+fn is_live(dir: &Path) -> bool {
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+    let addr = read(token::CONTROL_FILE).trim().parse();
+    addr.is_ok_and(|a| control::answers(a, read(token::OWNER_FILE).trim()))
+}
+
 /// State folders of running servers: `--state-dir`, else every folder below the default
-/// base that has a control address.
+/// base whose control channel answers.
 fn find_servers(state_dir: Option<PathBuf>) -> Result<Vec<PathBuf>, String> {
     if let Some(d) = state_dir {
         return Ok(vec![d]);
@@ -392,7 +399,7 @@ fn find_servers(state_dir: Option<PathBuf>) -> Result<Vec<PathBuf>, String> {
         .map(|rd| {
             rd.filter_map(Result::ok)
                 .map(|e| e.path())
-                .filter(|p| p.join(token::CONTROL_FILE).is_file())
+                .filter(|p| p.join(token::CONTROL_FILE).is_file() && is_live(p))
                 .collect()
         })
         .unwrap_or_default();

@@ -20,6 +20,8 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 const LIB: &str = "Resistor_SMD:R_0603_1608Metric";
+const LIB_ID_PARTS: &str =
+    "library and footprint in 'lib_id' must not contain '/', '\\', '..' or ':'";
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
@@ -312,6 +314,27 @@ fn c1_unknown_footprint_and_bad_arguments() {
         (
             json!({"lib_id": "NoColon", "ref": "R5", "x_mm": 1, "y_mm": 1}),
             "argument 'lib_id' must be <library>:<footprint>",
+        ),
+        (
+            // LoHuWiKa#351: no way out of the library folder, and no word about the path.
+            json!({"lib_id": "Resistor_SMD:../../x", "ref": "R5", "x_mm": 1, "y_mm": 1}),
+            LIB_ID_PARTS,
+        ),
+        (
+            json!({"lib_id": "Resistor_SMD:..\\\\x", "ref": "R5", "x_mm": 1, "y_mm": 1}),
+            LIB_ID_PARTS,
+        ),
+        (
+            json!({"lib_id": "../Resistor_SMD:x", "ref": "R5", "x_mm": 1, "y_mm": 1}),
+            LIB_ID_PARTS,
+        ),
+        (
+            json!({"lib_id": "Resistor_SMD:/etc/x", "ref": "R5", "x_mm": 1, "y_mm": 1}),
+            LIB_ID_PARTS,
+        ),
+        (
+            json!({"lib_id": "C:Resistor_SMD:x", "ref": "R5", "x_mm": 1, "y_mm": 1}),
+            LIB_ID_PARTS,
         ),
         (
             json!({"lib_id": LIB, "ref": "R5", "x_mm": 1, "y_mm": 1, "layer": "In1.Cu"}),
@@ -633,6 +656,66 @@ fn confirm_command_errors() {
     );
 }
 
+/// LoHuWiKa#352: `confirm` without `--state-dir` finds the one server that answers next to
+/// folders that a crash left behind; two servers stay an error.
+#[test]
+fn confirm_ignores_stale_state_folders() {
+    let (d, fake, c) = setup("pcb-352");
+    let owner = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_lohuwika-mcp"))
+            .args(args)
+            .env("XDG_RUNTIME_DIR", d.join("run"))
+            .output()
+            .unwrap();
+        let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+        (
+            o.status.code().unwrap_or(-1),
+            text(&o.stdout),
+            text(&o.stderr),
+        )
+    };
+    let folders = d.join("run/lohuwika-mcp");
+    let stale = |name: &str, addr: &str| {
+        std::fs::create_dir_all(folders.join(name)).unwrap();
+        std::fs::write(folders.join(name).join("control-addr"), addr).unwrap();
+        std::fs::write(folders.join(name).join("owner-token"), "old").unwrap();
+    };
+    stale("1", "127.0.0.1:1");
+    let none = "lohuwika-mcp: error: no running lohuwika-mcp found: use --state-dir <dir>\n";
+    assert_eq!(owner(&["pending"]), (1, String::new(), none.to_owned()));
+
+    let mut s = Mcp::start(c, &["--allow", "read,edit"]);
+    let addr = s.err_value("lohuwika-mcp: control channel: ");
+    s.err_value("lohuwika-mcp: LoHuWiKa: ");
+    fake.clear();
+    // The port of a stale folder can belong to another server now: its token is wrong there.
+    stale("2", &addr);
+    stale("3", "no address");
+    s.send("pcb_add_via", serde_json::from_str(VIA).unwrap());
+    s.err_value("lohuwika-mcp: call 1 waits for confirmation: ");
+    let (code, out, err) = owner(&["confirm", "1"]);
+    assert_eq!(
+        (code, out.as_str(), err.as_str()),
+        (0, "call 1 confirmed\n", "")
+    );
+    result(&s.recv(common::WAIT).unwrap());
+
+    let mut c = common::mcp_command(&d);
+    c.env("KICAD_API_SOCKET", &fake.path);
+    let other = Mcp::start(c, &["--allow", "read,edit"]);
+    other.err_value("lohuwika-mcp: LoHuWiKa: ");
+    let (code, out, err) = owner(&["confirm", "1"]);
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert!(
+        err.starts_with("lohuwika-mcp: error: more than one lohuwika-mcp runs (")
+            && err.ends_with("): use --state-dir <dir>\n")
+            && err.matches(", ").count() == 1,
+        "{err}"
+    );
+    other.finish();
+    s.finish();
+}
+
 #[test]
 fn c10_kicad_rejects_and_the_commit_is_dropped() {
     let (_d, fake, c) = setup("pcb-c10");
@@ -662,6 +745,93 @@ fn c10_kicad_rejects_and_the_commit_is_dropped() {
     assert!(st.commits.is_empty());
     drop(st);
     assert_eq!(fake.items(), before);
+    s.finish();
+}
+
+/// LoHuWiKa#356: a commit without an id is dropped, nothing is written.
+#[test]
+fn begin_commit_without_an_id() {
+    let (_d, fake, c) = setup("pcb-noid");
+    let mut s = edit_session(c, &fake);
+    let before = fake.items();
+    fake.state.lock().unwrap().no_commit_id = true;
+    let a = s.call("pcb_delete_items", json!({"uuids": [TRACK_GND]}));
+    assert_eq!(
+        error(&a),
+        (
+            -32006,
+            "unexpected answer from KiCad: BeginCommit gave no commit id".into()
+        )
+    );
+    assert_eq!(fake.writes(), ["BeginCommit", "EndCommit"]);
+    assert_eq!(fake.items(), before);
+    // The next call works again.
+    fake.state.lock().unwrap().no_commit_id = false;
+    result(&s.call("pcb_delete_items", json!({"uuids": [TRACK_GND]})));
+    assert!(fake.item(TRACK_GND).is_none());
+    s.finish();
+}
+
+/// LoHuWiKa#356: KiCad refuses to delete an item; the whole commit is dropped.
+#[test]
+fn an_immutable_item_is_not_deleted() {
+    let (_d, fake, c) = setup("pcb-immutable");
+    let mut s = edit_session(c, &fake);
+    let before = fake.items();
+    fake.state.lock().unwrap().immutable = true;
+    let a = s.call("pcb_delete_items", json!({"uuids": [TRACK_GND, VIA_VCC]}));
+    assert_eq!(error(&a), (-32006, "KiCad answered IDS_IMMUTABLE".into()));
+    assert_eq!(fake.writes(), ["BeginCommit", "DeleteItems", "EndCommit"]);
+    assert_eq!(fake.items(), before);
+    assert!(fake.state.lock().unwrap().commits.is_empty());
+    s.finish();
+}
+
+/// LoHuWiKa#356: an item type this server does not know is refused before any write.
+#[test]
+fn an_unknown_item_type_is_not_deleted() {
+    const BARCODE: &str = "66666666-6666-4666-8666-666666666666";
+    let (_d, fake, c) = setup("pcb-barcode");
+    let mut id = lohuwika_mcp::proto::Writer::new();
+    id.message(1, &board::kiid(BARCODE));
+    let item = ("kiapi.board.types.Barcode".to_owned(), id.into_bytes());
+    fake.state.lock().unwrap().items.push(item);
+    let mut s = edit_session(c, &fake);
+    let before = fake.items();
+    let a = s.call("pcb_delete_items", json!({"uuids": [TRACK_GND, BARCODE]}));
+    assert_eq!(
+        error(&a),
+        (-32011, "pcb_delete_items cannot delete a Barcode".into())
+    );
+    assert!(fake.writes().is_empty());
+    assert_eq!(fake.items(), before);
+    s.finish();
+}
+
+/// LoHuWiKa#356: a library of another program in the project's `fp-lib-table`.
+#[test]
+fn a_library_of_another_type_is_refused() {
+    let (d, fake, c) = setup("pcb-libtype");
+    let table = d.join("prj/fp-lib-table");
+    let kicad = std::fs::read_to_string(&table).unwrap();
+    std::fs::write(&table, kicad.replace("\"KiCad\"", "\"Eagle\"")).unwrap();
+    let mut s = edit_session(c, &fake);
+    let args = json!({"lib_id": LIB, "ref": "R9", "x_mm": 1, "y_mm": 1});
+    let a = s.call("pcb_place_footprint", args.clone());
+    assert_eq!(
+        error(&a),
+        (
+            -32011,
+            format!(
+                "footprint '{LIB}' not found: library 'Resistor_SMD' has type Eagle; \
+                 only KiCad libraries are supported"
+            )
+        )
+    );
+    assert!(fake.writes().is_empty());
+    std::fs::write(&table, kicad).unwrap();
+    result(&s.call("pcb_place_footprint", args));
+    assert_eq!(find_ref(&fake, "R9").len(), 1);
     s.finish();
 }
 
