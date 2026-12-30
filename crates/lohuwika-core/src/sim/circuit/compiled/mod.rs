@@ -14,7 +14,8 @@
 //! [`super::transient`] ([`Stop::Unsupported`]). Nothing is left out or simplified.
 //!
 //! Environment, for tests and measurements: `LOHUWIKA_CODE=table` runs the programs as
-//! tables, `LOHUWIKA_SIMD=base` the device loops without AVX2. Neither changes a bit.
+//! tables, `LOHUWIKA_SIMD=base` the device loops without AVX2, `LOHUWIKA_STEP=code` the loops
+//! around the programs as machine code too (prototype, [`code::whole`]). None changes a bit.
 
 mod code;
 mod devices;
@@ -195,6 +196,8 @@ struct Compiled<'a> {
     basis: Option<Basis>,
     /// Nodes that only leakage can hold, each with the terms of its conductance.
     weak: Vec<(Group, Terms)>,
+    /// Statements of the program per step, for [`code::whole`] only.
+    step_code: Option<Vec<code::Stmt>>,
 }
 
 fn random(state: &mut u64) -> f64 {
@@ -732,6 +735,7 @@ fn build<'a>(
     let saved = shared
         .as_ref()
         .and_then(|(plans, shape)| plans.fitting(shape, &orders));
+    let mut step_code = None;
     let (programs, mut memory, team) = if let Some(saved) = saved {
         let memory = saved.memory(&memory, &st);
         (Arc::clone(&saved.programs), memory, None)
@@ -770,6 +774,9 @@ fn build<'a>(
                 nonlinear,
             )
         };
+        if native && !nonlinear && (cfg!(test) || env("LOHUWIKA_STEP", "code")) {
+            step_code = Some(plan.code[STEP].clone());
+        }
         let size = plan.memory.len();
         let program = |k: usize| {
             Program::new(&plan.code[k], size, native).ok_or(Stop::Unsupported("program too large"))
@@ -844,6 +851,7 @@ fn build<'a>(
         positions,
         basis: st.basis,
         weak,
+        step_code,
     })
 }
 

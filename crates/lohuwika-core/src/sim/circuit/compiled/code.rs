@@ -8,6 +8,8 @@
 
 #![allow(unsafe_code)] // executable memory and the call into it
 
+pub(super) mod whole;
+
 /// Index into the memory of a program.
 pub(super) type Slot = u32;
 
@@ -273,7 +275,11 @@ pub(super) mod x64 {
             if size > (i32::MAX as usize) / 8 {
                 return None;
             }
-            let bytes = encode(code);
+            Self::of(&encode(code), size)
+        }
+
+        /// Pages with these instructions.
+        pub(super) fn of(bytes: &[u8], size: usize) -> Option<Self> {
             let len = bytes.len();
             let at = os::alloc(len)?;
             // SAFETY: `at` points to at least `len` writable bytes that nothing else uses;
@@ -286,6 +292,19 @@ pub(super) mod x64 {
         pub(super) fn run(&self, m: &mut [f64]) {
             // SAFETY: the slice is borrowed for this call only.
             unsafe { self.run_at(m.as_mut_ptr(), m.len()) }
+        }
+
+        /// Call the pages as a function with another argument than the memory.
+        ///
+        /// # Safety
+        /// The pages hold a complete function of this signature that only touches what `arg`
+        /// allows.
+        pub(super) unsafe fn call(&self, arg: *mut core::ffi::c_void) -> u32 {
+            // SAFETY: as above; the pages are executable.
+            unsafe {
+                let f: extern "C" fn(*mut core::ffi::c_void) -> u32 = std::mem::transmute(self.at);
+                f(arg)
+            }
         }
 
         /// # Safety
