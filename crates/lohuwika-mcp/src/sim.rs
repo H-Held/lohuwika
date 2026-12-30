@@ -41,7 +41,7 @@ const MAX_TEXT: usize = 256 * 1024;
 /// Most bytes of the test report read.
 const MAX_REPORT: u64 = 64 * 1024 * 1024;
 /// Analyses of `lohuwika run`, as directives of the netlist.
-pub const ANALYSES: [&str; 6] = ["tran", "ac", "dc", "op", "noise", "pz"];
+pub const ANALYSES: [&str; 7] = ["tran", "ac", "dc", "op", "noise", "pz", "hb"];
 /// Text when no project is open (that of LoHuWiKa#024).
 pub const NO_DOCUMENT: &str = crate::checks::NO_DOCUMENT;
 
@@ -315,6 +315,11 @@ impl Runs {
         lock(&self.map).get(&n).cloned().ok_or_else(unknown)
     }
 
+    /// Take a run that never started off the list.
+    fn forget(&self, run: &Run) {
+        lock(&self.map).retain(|_, r| r.id != run.id);
+    }
+
     /// New run with its folder; drops the oldest ended runs above [`KEEP_RUNS`].
     fn add(&self, what: What, analysis: Option<String>, dir: TempDir) -> Arc<Run> {
         let n = self.next.fetch_add(1, Ordering::Relaxed);
@@ -449,18 +454,29 @@ fn analyses_of(netlist: &Path) -> Vec<String> {
 }
 
 /// Start `cmd` for `run`: stderr reader (progress lines), stdout reader (tests), monitor.
-fn start(run: &Arc<Run>, mut cmd: Command) -> Result<(), McpError> {
+/// Nothing runs when it fails: the run leaves the list.
+fn start(runs: &Runs, run: &Arc<Run>, mut cmd: Command) -> Result<(), McpError> {
     let tests = run.what == What::Tests;
     cmd.current_dir(&run.dir.0)
         .stdin(Stdio::null())
         .stdout(if tests { Stdio::piped() } else { Stdio::null() })
         .stderr(Stdio::piped());
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| McpError::lohuwika_error(format!("cannot start LoHuWiKa: {e}")))?;
+    let mut child = cmd.spawn().map_err(|e| {
+        runs.forget(run);
+        McpError::lohuwika_error(format!("cannot start LoHuWiKa: {e}"))
+    })?;
     let err = child.stderr.take();
     let out = child.stdout.take();
-    lock(&run.state).child = Some(child);
+    {
+        let mut s = lock(&run.state);
+        if s.status != Status::Running {
+            // `sim_stop` or the end of the server came before the start.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(());
+        }
+        s.child = Some(child);
+    }
 
     let (err_tx, err_rx) = std::sync::mpsc::channel::<()>();
     if let Some(err) = err {
@@ -916,7 +932,7 @@ fn sim_run(
     if let Some(a) = &analysis {
         let found = analyses_of(&run.dir.0.join(&netlist));
         if !found.iter().any(|x| x == a) {
-            lock(&runs.map).retain(|_, r| r.id != run.id);
+            runs.forget(&run);
             let has = if found.is_empty() {
                 "none".to_owned()
             } else {
@@ -933,7 +949,7 @@ fn sim_run(
     }
     let mut cmd = Command::new(ctx.lohuwika_bin()?);
     cmd.args(["run", "--progress=json", "-o", "result.csv", &netlist]);
-    start(&run, cmd)?;
+    start(runs, &run, cmd)?;
     wait(&run, cfg.wait);
     Ok(run.answer())
 }
@@ -969,7 +985,7 @@ fn sim_run_tests(
     if let Some(f) = &filter {
         cmd.args(["--filter", f]);
     }
-    start(&run, cmd)?;
+    start(runs, &run, cmd)?;
     wait(&run, cfg.wait);
     Ok(run.answer())
 }
@@ -1079,7 +1095,7 @@ pub fn tools(cfg: &SimConfig) -> Vec<Tool> {
                 name: "analysis",
                 kind: Kind::Str,
                 required: false,
-                description: "Analysis the netlist must have: tran, ac, dc, op, noise or pz. \
+                description: "Analysis the netlist must have: tran, ac, dc, op, noise, pz or hb. \
                               Default: the analysis of the netlist.",
             }],
             handler: Arc::new(move |ctx, a| sim_run(&c1, &r1, ctx, a)),
@@ -1179,6 +1195,32 @@ mod tests {
             assert_eq!(e.code, -32602);
             assert_eq!(e.message, format!("unknown run id '{id}'"));
         }
+    }
+
+    #[test]
+    fn a_run_stopped_before_its_start_starts_no_process() {
+        let runs = Runs::new();
+        let new = || {
+            let dir = TempDir::new(&std::env::temp_dir()).unwrap();
+            runs.add(What::Simulation, None, dir)
+        };
+        // Any program; it runs in the folder of the run.
+        let cmd = || {
+            let mut c = Command::new(std::env::current_exe().unwrap());
+            c.arg("--list");
+            c
+        };
+        let run = new();
+        start(&runs, &run, cmd()).unwrap();
+        wait(&run, WAIT);
+        assert_eq!(run.answer()["status"], "finished");
+
+        let run = new();
+        let args = Map::from_iter([("run_id".to_owned(), Value::from(run.id.as_str()))]);
+        assert_eq!(sim_stop(&runs, &args).unwrap()["status"], "stopped");
+        start(&runs, &run, cmd()).unwrap();
+        assert!(lock(&run.state).child.is_none());
+        assert_eq!(run.answer()["status"], "stopped");
     }
 
     #[test]

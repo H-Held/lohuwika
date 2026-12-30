@@ -461,7 +461,7 @@ LoHuWiKa runs as its own process (`lohuwika`), never linked in. Module
 
 | Tool | Level | Needs | Arguments | Answer |
 |---|---|---|---|---|
-| `sim_run` | simulate | LoHuWiKa, KiCad | `analysis` (optional: `tran`, `ac`, `dc`, `op`, `noise`, `pz`) | run object |
+| `sim_run` | simulate | LoHuWiKa, KiCad | `analysis` (optional: `tran`, `ac`, `dc`, `op`, `noise`, `pz`, `hb`) | run object |
 | `sim_run_tests` | simulate | LoHuWiKa, KiCad | `filter` (optional text) | run object with `tests` |
 | `sim_status` | simulate | - | `run_id` | run object |
 | `sim_read_waveform` | simulate | - | `run_id`, `signal`, `max_points` (2 to 20000, default 2000) | points |
@@ -488,7 +488,7 @@ LoHuWiKa runs as its own process (`lohuwika`), never linked in. Module
 
 `analysis` must be the analysis of the netlist (its `.tran`, `.ac`, ... line; one per
 netlist): else -32602 `analysis '<a>' is not in the netlist of the project; it has <.tran or
-none>`; no run is kept. An unknown name: `analysis must be one of tran, ac, dc, op, noise, pz`.
+none>`; no run is kept. An unknown name: `analysis must be one of tran, ac, dc, op, noise, pz, hb`.
 
 **Run object.**
 

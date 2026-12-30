@@ -496,7 +496,7 @@ fn r1_analysis_must_be_in_the_netlist() {
         s.err("sim_run", json!({"analysis": "fourier"})),
         (
             -32602,
-            "analysis must be one of tran, ac, dc, op, noise, pz".into(),
+            "analysis must be one of tran, ac, dc, op, noise, pz, hb".into(),
             "invalid_params".into()
         )
     );
@@ -595,6 +595,31 @@ fn c13_incompatible_lohuwika_starts_no_process() {
             "component_unavailable".into()
         )
     );
+}
+
+/// A `lohuwika` that is gone after the import: the error, and no run stays `running`.
+#[cfg(unix)]
+#[test]
+fn a_run_that_cannot_start_is_not_kept() {
+    let d = temp_dir("sim-gone");
+    let stub = d.join("lohuwika");
+    common::write_script(
+        &stub,
+        &format!(
+            "#!/bin/sh\nif [ \"$1\" = import ]; then echo '.tran 1u 1m' > \"$5\"; rm \"$0\"; else echo '{}'; fi\n",
+            version_json("0.1.0", "0.1")
+        ),
+    );
+    let pro = project(&d, &unchanged);
+    let s = Session::new(&d, "simulate", &stub, Some(pro), sim::WAIT);
+    let (code, text, name) = s.err("sim_run", json!({}));
+    assert_eq!((code, name.as_str()), (-32007, "lohuwika_error"));
+    assert!(text.starts_with("cannot start LoHuWiKa"), "{text}");
+    assert_eq!(
+        s.err("sim_status", json!({"run_id": "run-1"})).1,
+        "unknown run id 'run-1'"
+    );
+    assert_eq!(std::fs::read_dir(d.join("runs")).unwrap().count(), 0);
 }
 
 /// C15: a session without `simulate` may not use the simulation tools.
