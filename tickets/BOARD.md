@@ -10,7 +10,6 @@ counts.
 | 026 | [Live event stream for humans and AI, activity log (polling)](026-event-listener-log/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done) |
 | 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022, 026, 241 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021 (done), eda#002 |
-| 039 | [Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade](039-fuse-cascade-scenario/rd.md) | in-progress | expert | dennisclaude1 | dev | 037, 038 |
 | 040 | [PCB bending from screws and connector force (late, draft)](040-pcb-bending/rd.md) | draft | expert | - | dev | 032 |
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | in-progress | hard | dennisclaude1 | dev | 046 (done), 049 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
@@ -26,11 +25,11 @@ counts.
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
-| 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | ready | medium | - | dev | none |
-| 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | ready | hard | - | dev | 110 (done) |
+| 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | in-progress | hard | dennisclaude1 | dev | 110 (done) |
 | 328 | [Coupled inductors saturate: `l_vs_current` with `coupling`](328-coupled-inductor-saturation/rd.md) | ready | expert | - | dev | none |
-| 331 | [Netlists take `K` (coupled inductors) and `F` (current-controlled current source)](331-netlist-k-and-f-elements/rd.md) | ready | hard | - | dev | none (work done on `ticket/331-netlist-k-and-f-elements`) |
-| 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | ready | easy | - | dev | none |
+| 331 | [Netlists take `K` (coupled inductors) and `F` (current-controlled current source)](331-netlist-k-and-f-elements/rd.md) | in-progress | hard | dennisclaude1 | dev | none (work done on `ticket/331-netlist-k-and-f-elements`) |
+| 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
 | 360 | [Resistance and inductance of every trace in the simulation, switchable](360-board-parasitics-r-l/rd.md) | ready | expert | - | dev | none |
 | 361 | [Capacitance of copper in the simulation](361-board-parasitic-capacitance/rd.md) | blocked | expert | - | dev | 360 |
@@ -53,11 +52,11 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 039 done 2026-12-30: fuse cascade, `lohuwika layout scenario`. No ticket waited for it.
 - 355, 356 done 2026-12-30: tests and duplicated code of cleanup 329. No ticket waited for them.
 - 221, 358, 359 done 2026-12-30, in one batch: VDMOS, `.options reduce=1`, prototype `LOHUWIKA_STEP=code`. 360 can start, 364 waits for 192.
 - 329 done 2026-12-30: cleanup after 067 to 340. Next cleanup: 365, ready.
 - 245, 290, 331, 332: ready since 2026-12-30, decided by Henry. 331 needs only one line, then 362 can start. 333 dropped.
-- 039: ready since 2026-12-30, 037 and 038 done.
 - 038 done 2026-12-30: fuse parts.
 - 037, 083, 178, 218 done 2026-12-30, in one batch. `import asc` could keep `.temp` as a line now (326, 218): 357.
 - 113, 323, 324, 326, 327 done 2026-12-30, in one batch. 342 done 2026-12-30: Windows CI is green again.
