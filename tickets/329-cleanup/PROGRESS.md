@@ -1,6 +1,6 @@
 # 329 - Progress
 
-Updated: 2026-12-28 UTC
+Updated: 2026-12-30 UTC
 
 ## State
 
@@ -18,9 +18,13 @@ Updated: 2026-12-28 UTC
   Step 4: one test comment fixed, no test merged or removed.
 - Follow-up tickets 344 to 356 on `dev` (c77d79b3).
 
+- 2026-12-30: taken over on Dennis's order, new lock (old: 20261227T233025Z-4cdef4b5). `dev` at 5e3aeed5
+  merged without conflict. Diff of the earlier session read again: every change keeps the behaviour, no file in
+  the `Affected areas` of a locked ticket. Nothing dropped.
+
 ## Next step
 
-Affected tests, commit, push. Then the full run under the machine hold, CI, merge.
+Full run and CI on this commit, summary, merge.
 
 ## Files not changed here (locked tickets, R5)
 
