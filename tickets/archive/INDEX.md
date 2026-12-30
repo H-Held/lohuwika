@@ -343,3 +343,4 @@
 | 221 | Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage | done | 2026-12-30 | dev | [SUMMARY](221-power-mosfet-vdmos/SUMMARY.md) |
 | 358 | Merge resistors in series and capacitors in parallel before a transient | done | 2026-12-30 | dev | [SUMMARY](358-series-parallel-merge/SUMMARY.md) |
 | 359 | Prototype: whole time steps as machine code | done | 2026-12-30 | dev | [SUMMARY](359-whole-step-machine-code/SUMMARY.md) |
+| 365 | Cleanup after 323 to 038 | done | 2026-12-30 | dev | [SUMMARY](365-cleanup/SUMMARY.md) |
