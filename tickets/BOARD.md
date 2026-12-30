@@ -49,6 +49,7 @@ counts.
 | 354 | [Bug: `[[tests.expect]]` reference file gets E0091 next to its cell error](354-libcheck-expect-file-utf8-after-error/rd.md) | ready | easy | - | dev | none |
 | 355 | [Tests: missing tests found by cleanup 329 (engine, CLI, library, route, KiCad import)](355-missing-tests-cleanup-329/rd.md) | ready | medium | - | dev | none |
 | 356 | [lohuwika-mcp: missing tests and duplicated code found by cleanup 329](356-mcp-tests-and-duplication/rd.md) | ready | medium | - | dev | none |
+| 357 | [`import asc` keeps `.temp` as a line](357-asc-import-temp-line/rd.md) | ready | easy | - | dev | none |
 
 ## Releases
 
@@ -65,7 +66,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 ## Can start now
 
 - 038: ready since 2026-12-30, 229 and 037 done.
-- 037, 083, 178, 218 done 2026-12-30, in one batch. `import asc` could keep `.temp` as a line now (326, 218).
+- 037, 083, 178, 218 done 2026-12-30, in one batch. `import asc` could keep `.temp` as a line now (326, 218): 357.
 - 113, 323, 324, 326, 327 done 2026-12-30, in one batch. 342 done 2026-12-30: Windows CI is green again.
 - 325 done 2026-12-30: leakage behind small series resistances.
 - 025: ready since 2026-12-26, 021 and 242 done.
