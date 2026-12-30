@@ -75,20 +75,7 @@ pub fn zones(root: &lohuwika_layout::sexpr::Sx, p: &Problem) -> Vec<CuZone> {
 }
 
 fn mask(p: &Problem, names: &[String]) -> u64 {
-    let mut m = 0u64;
-    for n in names {
-        for (k, l) in p.layers.iter().enumerate() {
-            let hit = match n.as_str() {
-                "*.Cu" => true,
-                "F&B.Cu" => l.name == "F.Cu" || l.name == "B.Cu",
-                other => other == l.name,
-            };
-            if hit {
-                m |= 1 << k;
-            }
-        }
-    }
-    m
+    model::layer_mask(p.layers.iter().map(|l| l.name.as_str()), names)
 }
 
 /// Even-odd test against the board edge segments; no outline: inside.

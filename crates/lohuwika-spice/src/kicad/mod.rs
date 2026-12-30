@@ -433,7 +433,7 @@ pub fn import(input: &Path, output: Option<&Path>) -> Result<Imported> {
     let (mut lines, mut models, mut includes, mut missing) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (c, out) in list {
-        if *out || c.pins.is_empty() {
+        if *out {
             continue;
         }
         match model::element(c, parts.get(&c.reference), &places)? {

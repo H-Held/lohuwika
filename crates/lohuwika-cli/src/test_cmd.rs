@@ -342,15 +342,9 @@ pub(crate) fn unknown_device(e: &Expect, devices: &[String]) -> Option<String> {
 
 /// `<device>.<signal>`: two names joined by one dot (LoHuWiKa#335).
 pub(crate) fn is_device_probe(probe: &str) -> bool {
-    let name = |s: &str| {
-        let mut c = s.chars();
-        c.next()
-            .is_some_and(|f| f.is_ascii_alphabetic() || f == '_')
-            && c.all(|x| x.is_ascii_alphanumeric() || x == '_')
-    };
     probe
         .split_once('.')
-        .is_some_and(|(d, s)| name(d) && name(s))
+        .is_some_and(|(d, s)| crate::sidecar::is_name(d) && crate::sidecar::is_name(s))
 }
 
 /// `{ limit_violations = <n> }` (LoHuWiKa#335).

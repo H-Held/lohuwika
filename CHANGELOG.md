@@ -416,6 +416,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- Cleanup after 067 to 340: dead code and duplicated helpers removed in the sidecar, the KiCad import, `route`
+  post steps, the library bench check and the libcheck tests. No change in results, messages or files. Bugs
+  found by reading: tickets 344 to 356 ([review](docs/reviews/2026-12-28-329-cleanup.md), LoHuWiKa#329). (none)
 - Diodes: `nbv` defaults to `n`, as in ngspice, not to 1. Results change only for diodes with `n` != 1 and `bv`
   without `nbv`. `generic_led` sets `nbv = 1` and keeps its results: with `n_ideality` up to 10 the default would
   put its knee below 0 V (LoHuWiKa#222). (Y)
