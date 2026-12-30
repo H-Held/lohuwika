@@ -10,8 +10,7 @@ counts.
 | 026 | [Live event stream for humans and AI, activity log (polling)](026-event-listener-log/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done) |
 | 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022, 026, 241 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021 (done), eda#002 |
-| 038 | [Fuse parts: blade, glass, SMD; time-current curve, heat, blowing](038-fuse-parts/rd.md) | in-progress | hard | dennisclaude1 | dev | 229, 037 |
-| 039 | [Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade](039-fuse-cascade-scenario/rd.md) | blocked | expert | - | dev | 037, 038 |
+| 039 | [Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade](039-fuse-cascade-scenario/rd.md) | ready | expert | - | dev | 037, 038 |
 | 040 | [PCB bending from screws and connector force (late, draft)](040-pcb-bending/rd.md) | draft | expert | - | dev | 032 |
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | in-progress | hard | dennisclaude1 | dev | 046 (done), 049 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
@@ -53,7 +52,8 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
-- 038: ready since 2026-12-30, 229 and 037 done.
+- 039: ready since 2026-12-30, 037 and 038 done.
+- 038 done 2026-12-30: fuse parts.
 - 037, 083, 178, 218 done 2026-12-30, in one batch. `import asc` could keep `.temp` as a line now (326, 218): 357.
 - 113, 323, 324, 326, 327 done 2026-12-30, in one batch. 342 done 2026-12-30: Windows CI is green again.
 - 325 done 2026-12-30: leakage behind small series resistances.
@@ -338,6 +338,7 @@ Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
 Entries stay after archiving.
 
+- 038: TC-038-1 (number of codes 80 to 83), TC-038-2 (`every_code_has_negative_test` also reads the fuse fixtures), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 357: TC-357-1 (two tests name `.temp 0 50` instead of `.temp 50` as a line that `run` does not take), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 343: TC-343-1 (`lohuwika-mcp` `footprint::tests::library_tables` expects the library folder with the system's separators), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 341: TC-341-1, `examples::examples_run` holds the port of the copied `cosim.toml` bound without listening (`support::closed_port`) instead of releasing it, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)

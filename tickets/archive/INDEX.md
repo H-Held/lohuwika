@@ -8,6 +8,7 @@
 | 007 | Fewer matrix copies and allocations per step | done | 2026-12-08 | dev | [SUMMARY](007-fewer-matrix-copies/SUMMARY.md) |
 | 006 | Own sparse LU as default solver | done | 2026-12-08 | dev | [SUMMARY](006-sparse-lu/SUMMARY.md) |
 | 037 | PCB thermal: heat spread and electro-thermal coupling over time | done | 2026-12-30 | dev | [SUMMARY](037-pcb-thermal/SUMMARY.md) |
+| 038 | Fuse parts: blade, glass, SMD; time-current curve, heat, blowing | done | 2026-12-30 | dev | [SUMMARY](038-fuse-parts/SUMMARY.md) |
 | 044 | Golden test on Linux: strict list of the 4 known deviations until LoHuWiKa#009 | done | 2026-12-08 | dev | [SUMMARY](044-golden-linux-expected/SUMMARY.md) |
 | 005 | Own maths library, same bits and equally fast on Windows and Linux | done | 2026-12-08 | dev (with 009) | [SUMMARY](005-math-library/SUMMARY.md) |
 | 009 | Engine uses own maths library, new golden data from C++ with the same maths | done | 2026-12-08 | ticket/005-math-library, then dev | [SUMMARY](009-math-engine-switch/SUMMARY.md) |
