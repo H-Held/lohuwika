@@ -7,6 +7,8 @@
 | 004 | SIL-00 part 1: protocol draft | done | 2026-12-07 | dev | [SUMMARY](004-protocol-draft/SUMMARY.md) |
 | 007 | Fewer matrix copies and allocations per step | done | 2026-12-08 | dev | [SUMMARY](007-fewer-matrix-copies/SUMMARY.md) |
 | 006 | Own sparse LU as default solver | done | 2026-12-08 | dev | [SUMMARY](006-sparse-lu/SUMMARY.md) |
+| 025 | MCP tools: run LoHuWiKa simulation and simulation tests | done | 2026-12-30 | dev | [SUMMARY](025-mcp-simulation/SUMMARY.md) |
+| 026 | Live event stream for humans and AI, activity log (polling) | done | 2026-12-30 | dev | [SUMMARY](026-event-listener-log/SUMMARY.md) |
 | 037 | PCB thermal: heat spread and electro-thermal coupling over time | done | 2026-12-30 | dev | [SUMMARY](037-pcb-thermal/SUMMARY.md) |
 | 038 | Fuse parts: blade, glass, SMD; time-current curve, heat, blowing | done | 2026-12-30 | dev | [SUMMARY](038-fuse-parts/SUMMARY.md) |
 | 039 | Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade | done | 2026-12-30 | dev | [SUMMARY](039-fuse-cascade-scenario/SUMMARY.md) |
