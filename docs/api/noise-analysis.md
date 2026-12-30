@@ -46,7 +46,8 @@ integrated output noise: 1.84323e-06 V rms from 1000 Hz to 1e+07 Hz
 - Standard error: `integrated output noise: <v> V rms from <f> Hz to <f> Hz`. Between two points the density is a line in
   a plot with logarithmic axes: exact for white and 1/f noise. Around a corner more points help: 10 per decade
   give the noise of an RC low-pass 0.1 % too low.
-- Without a gain from the input to the output `inoise` is `inf`, with a notice. Exit code 0.
+- Without a gain from the input to the output `inoise` is `inf`, with a notice. Exit code 0. A gain that is only the rounding
+  of the calculation (below 1e-14 of the terms it is the sum of, or gone when the solution is refined) counts as none; a small real gain stays (LoHuWiKa#327).
 - `-o`, `--record none` and `--op-out` work. `--save`, `--format bin` and `--thin` do not.
 
 ## Noise sources

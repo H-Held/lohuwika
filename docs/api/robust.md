@@ -13,6 +13,10 @@ lohuwika robust <netlist> [--faults open,short,drift] [--drift <percent>]
 **Analysis:** only `.tran`. A netlist with `.ac` or `.dc`, or with `.op` alone, stops with E1316 before the
 first run. Without any analysis the message is that of `lohuwika run`: `no .tran directive`.
 
+**No `.step`:** every run here would see only the value of the `.param` line, so a netlist with `.step` is an error
+(LoHuWiKa#324). Take the line out and set the value to test in `.param`. Checks over all steps:
+[`lohuwika run`](step.md).
+
 | Option | Meaning | Default |
 |---|---|---|
 | `--faults <list>` | comma list of `open`, `short`, `drift` | `open,short` |
@@ -108,7 +112,7 @@ R1 open: warning: Operating point not found; transient starts from 0 V.
 | Code | Meaning |
 |---|---|
 | 0 | report written, also when faults break checks |
-| 1 | netlist error, no `.tran` (E1316), no `.check` (E1310), baseline fails (E1311), baseline simulation fails, JSON file not writable |
+| 1 | netlist error, no `.tran` (E1316), `.step`, no `.check` (E1310), baseline fails (E1311), baseline simulation fails, JSON file not writable |
 | 2 | invalid command line (E1312 to E1315 and usage errors) |
 
 ## Errors
@@ -122,6 +126,9 @@ R1 open: warning: Operating point not found; transient starts from 0 V.
 | E1314 | `lohuwika: error E1314: --threads must be a whole number of at least 1` | 2 |
 | E1315 | `lohuwika: error E1315: unknown fault '<name>'; known: open, short, drift` | 2 |
 | E1316 | `<netlist>: error E1316: robust needs a .tran analysis in the netlist` | 1 |
+
+`.step` in the netlist: `<netlist>: error: robust cannot be used with .step`, exit 1. A `.step` line that `lohuwika run`
+refuses gives the text of `lohuwika run` (E1053).
 
 Baseline simulation failure: `<netlist>: error E1013: baseline run: simulation
 failed: <message>`, exit 1. E1317 to E1319 are free for later robustness
