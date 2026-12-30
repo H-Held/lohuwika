@@ -63,7 +63,7 @@ pub struct Imported {
     pub netlist: String,
     /// Whole lines: `warning: ...` or `warning W1490: ...`.
     pub warnings: Vec<String>,
-    /// All nets with KiCad names, sorted by name. Power symbols are not in the pin lists.
+    /// All nets with KiCad names, in the order of the pins in the files. Power symbols are not in the pin lists.
     pub nets: Vec<Net>,
     /// Every file read: sheets, project file.
     pub files: Vec<PathBuf>,

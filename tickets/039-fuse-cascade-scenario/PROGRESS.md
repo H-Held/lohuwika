@@ -29,7 +29,7 @@ Full run on the state with dev and the batch of 355 and 356, then the merge.
 
 ## Rejected approaches
 
-- Simulation with the netlist engine and a board as a resistor network: no heat of the board, slower.
+- Simulation with the netlist engine and a board as a resistor network: no heat of the board.
 
 ## Tests
 

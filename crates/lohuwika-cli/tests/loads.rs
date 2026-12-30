@@ -555,3 +555,32 @@ fn dc_sweep_beyond_the_data_with_warn_and_off() {
     let off = ratings("off");
     assert_eq!((off.code, off.err.as_str()), (0, ""));
 }
+
+/// LoHuWiKa#355: a curve whose input is not a number. The solver refuses the point, so no check of
+/// the range sees it.
+#[test]
+fn a_curve_with_an_input_that_is_not_a_number() {
+    let input = "curve = \"iv_strict\"\ninput = \"V(p, n)\"";
+    let root = "curve = \"iv_strict\"\ninput = \"sqrt(V(p, n) + 1)\"";
+    let lib = Lib::changed("generic_test_load.toml", input, root);
+    let body = |sweep: &str| format!("V1 a 0 1\nX1 a 0 generic_test_load +strict\n{sweep}");
+    let r = run(&lib.dir(), &body(".dc V1 0 15 1"));
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    let why = "did not converge (MNA has NaN or infinite coefficients)\n";
+    let r = run(&lib.dir(), &body(".dc V1 -2 15 17"));
+    assert_eq!(r.code, 1);
+    assert!(r.err.ends_with(&format!(".dc point -2 {why}")), "{}", r.err);
+    // The same in a test of the part.
+    let path = lib.0.join("parts/generic_test_load.toml");
+    let text = fs::read_to_string(&path).expect("part");
+    fs::write(
+        &path,
+        text.replacen("value = \"2 V\"", "value = \"-2 V\"", 1),
+    )
+    .expect("write");
+    let r = cli(&["library-test", &lib.dir()]);
+    let text = "part generic_test_load test strict_inside: simulation failed: MNA has NaN or \
+                infinite coefficients\n";
+    assert_eq!(r.code, 1);
+    assert!(r.out.contains(text), "{}", r.out);
+}

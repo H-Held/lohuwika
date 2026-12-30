@@ -139,7 +139,7 @@ need no task. V28c was replaced by V39.
 | ENG-04 | Fast solver profile as library default | 3 | open | ENG-01, ENG-02 | 2.2 |
 | ENG-05 | Small-signal AC analysis `.ac` | 3 | done (LoHuWiKa#065) | ENG-02 | V35 |
 | ENG-06 | DC sweep `.dc` | 3 | open | ENG-02 | L1 |
-| ENG-07 | SPICE import: BJT with Early effect, VDMOS, JFET | 3 | open | - | L1e, P2 |
+| ENG-07 | SPICE import: BJT with Early effect, VDMOS, JFET | 3 | open (VDMOS done, LoHuWiKa#221) | - | L1e, P2 |
 | ENG-08 | SPICE import: `K`, `F`, `H`, `T`, current probes in expressions | 3 | open | - | L1, L1f |
 | ENG-09 | Event-driven logic gates | 3 | open | - | V15 |
 | ENG-10 | Event location in behavioural sources | 3 | open | - | V29, V33 |
@@ -408,7 +408,7 @@ need no task. V28c was replaced by V39.
 ### ENG-07 SPICE import: BJT with Early effect, VDMOS, JFET
 
 - **Goal.** BJT models without Early voltage (`VAF`) cannot be read; the
-  engine has no Early effect at all. VDMOS models are read but not mapped;
+  engine has no Early effect at all. VDMOS models run (LoHuWiKa#221);
   `M` only supports level 1 with bulk tied to source. `J` is missing.
 - **Scope.** BJT: `VAF`, `VAR`, optional substrate node, `IKF`, `RB`, `RC`,
   `RE`. VDMOS subset (threshold, transconductance, body diode, gate
@@ -684,6 +684,8 @@ tool `same` and `speed`; LoHuWiKa#161).
   Not built: the split of a linear part from nonlinear parts at ports; the prototype gave the
   same error as trapezoid steps on a buck converter and a diode multiplier
   ([docs/design/081-exact-steps.md](design/081-exact-steps.md)).
+- Merge of series resistors and parallel capacitors before a run (LoHuWiKa#358): done, off by default,
+  `.options reduce=1`, with measurements ([docs/api/reduce.md](api/reduce.md)). Not done: inductors, on by default.
 - Piecewise-linear switching regulators: a switched model against a
   detailed reference.
 - Reduced-order replacement models: `Circuit::linearize()` (ENG-05) plus

@@ -88,6 +88,16 @@ pub(crate) struct Rating {
     of: Of,
 }
 
+impl Rating {
+    /// Device whose current the check calculates, and the nodes it reads.
+    pub(super) fn reads(&self) -> (Option<usize>, Vec<usize>) {
+        match &self.of {
+            Of::Device(k, nodes) => (Some(*k), nodes.clone()),
+            Of::Pins(pins) => (None, pins.iter().map(|p| p.0).collect()),
+        }
+    }
+}
+
 /// Limited quantity of a [`Violation`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Quantity {

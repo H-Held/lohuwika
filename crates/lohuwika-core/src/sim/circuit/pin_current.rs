@@ -139,7 +139,7 @@ impl Solved<'_> {
                 through(amps + self.ohmic(d.a, d.b, GMIN))
             }
             Kind::Bi => {
-                let amps = self.linear(&d.terms, behaviour(d), d.fg.as_ref(), scratch);
+                let amps = self.linear(&d.terms, behaviour(d), d.fg.as_deref(), scratch);
                 through(amps + self.ohmic(d.a, d.b, GMIN))
             }
             Kind::Sw => {

@@ -77,6 +77,7 @@ A run away from 27 degC gives a notice when the circuit has one of these:
 
 - **BJT** (`Q`): all values stay at 27 degC.
 - **Switches** (`S`, `SW` in parts).
+- **Power MOSFET** ([`VDMOS`](vdmos.md)).
 - **Library parts without a temperature:** no diode, no MOSFET, no `tc1`/`tc2` and no `temp`, for example
   `generic_opamp`. Parts of only R, C, L and sources are ideal: no notice.
 - **Library parts with a drive in degC** (`ambient_temp`, `cell_temp`: LED, incandescent lamp, DC motor, batteries, solar

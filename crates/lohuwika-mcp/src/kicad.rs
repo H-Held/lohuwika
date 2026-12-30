@@ -100,14 +100,9 @@ pub fn encode_request(token: &str, client_name: &str, type_name: &str, inner: &[
     let mut header = Writer::new();
     header.string(1, token);
     header.string(2, client_name);
-    let mut any = Writer::new();
-    any.string(1, &format!("{TYPE_URL_PREFIX}{type_name}"));
-    if !inner.is_empty() {
-        any.bytes(2, inner);
-    }
     let mut req = Writer::new();
     req.message(1, &header);
-    req.message(2, &any);
+    req.message(2, &crate::board::any(type_name, inner));
     req.into_bytes()
 }
 

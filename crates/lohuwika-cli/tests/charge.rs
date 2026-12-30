@@ -324,3 +324,28 @@ fn run_with_a_charge_without_q_is_e0501() {
     );
     assert_eq!(std::fs::read_to_string(&file).expect("part"), part);
 }
+
+/// LoHuWiKa#355: the charge equals the capacitor with the other integration method and in the
+/// periodic solution too; a wrong capacitance is found there as well.
+#[test]
+fn bdf2_and_shooting_take_the_charge() {
+    let trapezoidal = netlist("lin.cir");
+    let gear = with(&trapezoidal, ".tran ", ".options method=gear\n.tran ");
+    let v = |t: &Table| t.col("v(b)").to_vec();
+    assert_ne!(v(&table(&gear, &[])), v(&table(&trapezoidal, &[])));
+    let shoot: &[&str] = &["--shoot", "1m"];
+    for (text, more) in [(&gear, &[][..]), (&trapezoidal, shoot), (&gear, shoot)] {
+        let result = |text: &str| {
+            let r = run(text, more);
+            assert_eq!(r.code, 0, "{}", r.err);
+            let rows: Vec<&str> = r.out.lines().filter(|l| !l.starts_with('#')).collect();
+            Table::parse(&(rows.join("\n") + "\n"))
+        };
+        let t = result(text);
+        assert!(t.col("time").len() > 1000);
+        assert_eq!(misses(&t, &LINEAR_PAIRS), Vec::<String>::new());
+        let t = result(&with(text, "C1 a2 0 1n", "C1 a2 0 1.001n"));
+        let m = misses(&t, &LINEAR_PAIRS);
+        assert!(m.len() > t.col("time").len() / 2, "{}", m.len());
+    }
+}

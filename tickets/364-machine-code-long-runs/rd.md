@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/364-machine-code-long-runs
 - Merge into: dev
-- Needs: 192 merged (same files), 359
+- Needs: 192 merged (same files)
 - Related: 163, 192, 201, 333, 358, 359
 - Decision: [192](../../decisions/closed/2026-12-26-192-timer-l1-speed.md) (closed: A)
 - Version impact: Y

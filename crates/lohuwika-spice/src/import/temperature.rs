@@ -10,7 +10,7 @@ use lohuwika_core::sim::circuit::{BOLTZMANN, ELECTRON_CHARGE, NOISE_KELVIN};
 use lohuwika_math::{exp, ln};
 
 use super::diagnostic::{fail, Diagnostic, Result};
-use super::elements::THERMAL_VOLTAGE;
+use super::elements::{is_vdmos, THERMAL_VOLTAGE};
 use super::sweep::DcTarget;
 use super::values::number;
 use super::Importer;
@@ -204,7 +204,7 @@ impl Importer<'_> {
     fn without_temperature(&self, plan: Option<&Plan>, texts: &mut Vec<String>) {
         let elements = self.net.elements.iter();
         let mut fixed: Vec<String> = elements
-            .filter(|e| matches!(e.kind, 'q' | 's'))
+            .filter(|e| matches!(e.kind, 'q' | 's') || is_vdmos(self.net, e))
             .map(|e| format!("{} ({})", e.name, e.model))
             .collect();
         fixed.extend(plan.iter().flat_map(|p| p.without_temperature.clone()));
