@@ -327,3 +327,4 @@
 | 353 | Bug: `run` of a folder without a project file exits 1 without a message; `test` gives E1012 where `run` gives E1051 | done | 2026-12-30 | dev | [SUMMARY](353-project-run-and-test-step-messages/SUMMARY.md) |
 | 354 | Bug: `[[tests.expect]]` reference file gets E0091 next to its cell error | done | 2026-12-30 | dev | [SUMMARY](354-libcheck-expect-file-utf8-after-error/SUMMARY.md) |
 | 357 | `import asc` keeps `.temp` as a line | done | 2026-12-30 | dev | [SUMMARY](357-asc-import-temp-line/SUMMARY.md) |
+| 333 | `timer_l1` 1.3 times faster (rest of 192 R4) | dropped | 2026-12-30 | - | [SUMMARY](333-timer-l1-speed/SUMMARY.md) |

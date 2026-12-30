@@ -4,7 +4,7 @@
 - Difficulty: hard (rewrites the circuit of a run: wrong bookkeeping gives wrong results without an error)
 - Task: ENG-20
 - Requested by: Henry (2026-12-30)
-- Locked by: none
+- Locked by: H-Held
 - Base: dev
 - Branch: ticket/358-series-parallel-merge
 - Merge into: dev

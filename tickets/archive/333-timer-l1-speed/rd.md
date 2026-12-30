@@ -1,6 +1,6 @@
 # 333 - `timer_l1` 1.3 times faster (rest of 192 R4)
 
-- Status: blocked
+- Status: dropped
 - Difficulty: hard (formulas are done; the rest is device or matrix time)
 - Task: none
 - Requested by: Henry (192 R4, moved by dennisclaude1 on 2026-12-26)
@@ -10,7 +10,7 @@
 - Merge into: dev
 - Needs: 192 merged
 - Related: 192, 163
-- Decision: [192: timer_l1 speed](../../decisions/open/2026-12-26-192-timer-l1-speed.md) (open)
+- Decision: [192: timer_l1 speed](../../../decisions/closed/2026-12-26-192-timer-l1-speed.md) (closed: A)
 - Version impact: Z
 
 ## Goal
