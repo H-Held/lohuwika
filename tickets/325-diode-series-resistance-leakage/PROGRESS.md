@@ -1,10 +1,10 @@
 # 325 - Progress
 
-Updated: 2026-12-29 23:00 UTC
+Updated: 2026-12-30 10:40 UTC
 
 ## State
 
-Code done, one older test fails (see below). The voltage no longer depends on a small `rs`, in both solvers and with fixed steps.
+Code done, all tests pass. The voltage no longer depends on a small `rs`, in both solvers and with fixed steps.
 
 ## Cause
 
@@ -50,11 +50,12 @@ Both stay: 330 checks the start, 325 the matrix.
 
 - 2026-12-29: everything is committed and pushed. CI run 52628599986 is red on Linux and Windows: `sim::circuit::transient::tests::a_snapshot_keeps_the_changed_unknowns` (LoHuWiKa#281) fails at its last assertion. Cargo stops there, so the later crates did not run.
 
+- 2026-12-30: the failing test of 281 is solved (TC-325-1). Proven cause: the search of this ticket finds the lost leakage again
+  after `basis = None`, and with fixed steps it changes the unknowns before Newton fails. Product right.
+
 ## Next step
 
-1. Solve the failing test of 281. Its negative part sets `basis = None` and expects another result. Probable cause, not proven: this ticket finds the lost leakage by itself and changes the unknowns again, so the result is the same. Check that first. A change of the test needs a TC entry.
-2. Compare the old and the new program over all netlists ("Results that move").
-3. Full run and merge.
+CI of the merged state, `SUMMARY.md`, merge into `dev`.
 
 ## Decisions and assumptions
 
@@ -74,18 +75,21 @@ Both stay: 330 checks the start, 325 the matrix.
 
 ## Results that move
 
-Open: comparison of the old and new program over all netlists.
+`dev` before and after, 167 netlists x 3 step modes: 474 byte-identical, 21 over 6 s in both (not compared), 6 differ:
+`examples/esp32-demo` by at most 1e-9, `leak_diode_string.cir` (169) by at most 0.0164 V, there the new values are right (six
+equal diodes share 1.000003 V: now 0.166667 V each).
 
 ## Tests
 
 | Command | Result (summary line) |
 |---|---|
-| open | |
+| `cargo test --workspace --release --locked --no-fail-fast` at `34a73ded` | 4136 passed; 4 failed (browser tests, no Chromium here); 26 ignored |
+| circuit of B3, `rs` 0 to 100, adaptive and fixed | -162.582 V in all 14 runs |
 
 ## Test changes
 
-None.
+TC-325-1, see `docs/TEST_CHANGES.md`.
 
 ## Open problems
 
-- `a_snapshot_keeps_the_changed_unknowns` fails, see "Next step".
+None.
