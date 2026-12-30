@@ -13,7 +13,7 @@
 //!
 //! Spec: `docs/api/mcp.md`, "Tools of LoHuWiKa#042".
 
-use crate::checks::{self, OpenDocument, TempDir, NO_DOCUMENT};
+use crate::checks::{self, TempDir, NO_DOCUMENT};
 use crate::error::McpError;
 use crate::kicad::KicadClient;
 use crate::server::Context;
@@ -22,7 +22,6 @@ use lohuwika_layout::config::{DEFAULT_NAME, OLD_DEFAULT_NAME};
 use lohuwika_layout::{Detail, LayoutError, Options, BASELINE_DIR};
 use lohuwika_libformat::toml;
 use serde_json::{json, Map, Value};
-use std::ffi::OsStr;
 use std::path::{Component as PathPart, Path, PathBuf};
 use std::sync::Arc;
 
@@ -229,40 +228,12 @@ impl LiveBoard {
     fn save(cfg: &LayoutConfig, ctx: &Context) -> Result<Self, McpError> {
         ctx.require(Component::Kicad)?;
         let k: &KicadClient = &ctx.kicad;
-        let doc: OpenDocument = checks::open_documents(k, checks::DOCTYPE_PCB)?
-            .into_iter()
-            .next()
-            .ok_or_else(|| McpError::no_document(NO_DOCUMENT))?;
-        // Only a plain file name: KiCad's text must not steer the copy out of the folder.
-        let file_name = Path::new(&doc.file_name)
-            .file_name()
-            .filter(|n| Path::new(n).extension() == Some(OsStr::new("kicad_pcb")))
-            .ok_or_else(|| McpError::no_document(NO_DOCUMENT))?
-            .to_owned();
+        let (doc, file_name) = checks::open_pcb(k)?;
         if doc.project_dir.is_empty() {
             return Err(McpError::no_document(NO_DOCUMENT));
         }
+        let (tmp, copy) = checks::save_board_copy(k, &doc, &file_name, &cfg.temp_root)?;
         let project = PathBuf::from(&doc.project_dir);
-        let tmp = TempDir::new(&cfg.temp_root)?;
-        let copy = tmp.0.join(&file_name);
-        if copy == project.join(&file_name) {
-            // KiCad saves the original for its own path: never ask for that.
-            return Err(McpError::check_failed(
-                "board copy would replace the original",
-            ));
-        }
-        let copy_text = copy
-            .to_str()
-            .ok_or_else(|| McpError::check_failed("temporary folder path is not UTF-8"))?;
-        k.request(
-            "kiapi.common.commands.SaveCopyOfDocument",
-            &checks::encode_save_copy(&doc.raw, copy_text),
-        )?;
-        if !copy.is_file() {
-            return Err(McpError::check_failed(format!(
-                "KiCad did not write the board copy {copy_text}"
-            )));
-        }
         Ok(Self { tmp, copy, project })
     }
 

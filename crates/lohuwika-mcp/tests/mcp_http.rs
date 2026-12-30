@@ -250,3 +250,34 @@ fn c8_c11_refused_requests_reach_no_tool() {
     assert_eq!(code, 200, "{body}");
     assert!(fake.seen().len() > before, "the allowed call reaches KiCad");
 }
+
+/// LoHuWiKa#356: 32 open connections; the next one gets 503 until one is free again.
+#[test]
+fn too_many_connections() {
+    use std::io::Read;
+    let s = HttpServer::start("limit");
+    let connect = || std::net::TcpStream::connect(&s.addr).unwrap();
+    let mut idle: Vec<_> = (0..lohuwika_mcp::http::MAX_CONNECTIONS)
+        .map(|_| connect())
+        .collect();
+    // Sends nothing: a request that the server does not read could reset the connection.
+    let mut more = connect();
+    more.set_read_timeout(Some(WAIT)).unwrap();
+    let mut text = String::new();
+    more.read_to_string(&mut text).unwrap();
+    assert!(
+        text.starts_with("HTTP/1.1 503 Service Unavailable\r\n")
+            && text.ends_with("\r\n\r\ntoo many connections"),
+        "{text}"
+    );
+    // The other connections still work, and a closed one makes room.
+    let one = idle.pop().unwrap();
+    let request = format!("GET /mcp HTTP/1.1\r\n{}\r\n", s.auth());
+    std::io::Write::write_all(&mut &one, request.as_bytes()).unwrap();
+    let mut text = String::new();
+    (&one).read_to_string(&mut text).unwrap();
+    assert!(text.starts_with("HTTP/1.1 405 "), "{text}");
+    drop(idle);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert_eq!(post(&s.addr, &s.auth(), LIST).0, 200);
+}

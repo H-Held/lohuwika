@@ -20,7 +20,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika run` | `cli/cli::rc_low_pass_matches_the_analytic_step_response` | `cli/cli::usage_errors_and_help` |
 | `lohuwika convert` | `cli/stream_output::converted_binary_file_equals_the_csv_of_the_run` | `cli/stream_output::damaged_table_keeps_the_old_csv` |
 | `lohuwika import asc` | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::wrong_command_lines` |
-| `lohuwika import kicad` | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::wrong_command_lines` |
+| `lohuwika import kicad` | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::wrong_command_lines` `cli/import_kicad::warnings_of_an_unfinished_schematic` |
 | `lohuwika cache` | `cli/cache::size_limit_info_and_clear` | `cli/usage_errors::cache_command_knows_info_and_clear` |
 | `lohuwika robust` | `cli/robust::c1_open_and_short_of_both_resistors_break_the_check` | `cli/robust::c5_netlist_without_check_is_e1310` |
 | `lohuwika layout` | `cli/layout_cli::c1_info_json_through_the_binary` | `cli/layout_cli::layout_usage_errors` |
@@ -94,7 +94,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --steady-cycles` | `cli/steady::a_large_absolute_tolerance_settles_earlier_more_cycles_later` | `cli/steady::steady018_c03_c04_bad_values_are_e0321` |
 | `run --steady-stop` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
 | `run --steady-extra-cycles` | `cli/steady::steady018_c12_c13_stop_when_settled` | `cli/steady::steady018_c05_options_that_do_not_fit` |
-| `run --period-cache` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` `cli/period_cache::cache031_c13_pwm_of_a_second` `cli/period_cache::cache031_c14_astable` `cli/period_cache::cache031_c14_astable_with_another_start` `cli/period_cache::cache031_c14_astable_with_other_values` `cli/period_cache::a_step_of_a_source_is_not_skipped` | `cli/period_cache::a_slow_drift_is_not_frozen` `cli/period_cache::circuits_without_the_cache` `cli/period_cache::options_that_do_not_fit` |
+| `run --period-cache` | `cli/period_cache::cache031_c03_c08_c09_pwm_is_replayed` `cli/period_cache::cache031_c13_pwm_of_a_second` `cli/period_cache::cache031_c14_astable` `cli/period_cache::cache031_c14_astable_with_another_start` `cli/period_cache::cache031_c14_astable_with_other_values` `cli/period_cache::a_step_of_a_source_is_not_skipped` | `cli/period_cache::a_slow_drift_is_not_frozen` `cli/period_cache::circuits_without_the_cache` `cli/period_cache::options_that_do_not_fit` `cli/period_cache::a_repeated_pwl_has_no_period` `cli/period_cache::fixed_steps_and_shooting_have_no_cache` |
 | `run --cache-q` | `cli/period_cache::cache031_c13_pwm_of_a_second` | `cli/period_cache::cache031_c05_q_is_1_3_or_10` |
 | `run --cache-guard` | `cli/period_cache::cache031_c06_guard_is_a_share` `cli/period_cache::a_guard_of_1_replays_nothing` | `cli/period_cache::cache031_c06_guard_is_a_share` |
 | `run --shoot` | `cli/shooting::shoot030_c06_first_period_equals_the_settled_run` `cli/shooting::shoot299_c01_first_row_is_the_row_one_period_later` | `cli/shooting::shoot030_c11_wrong_period_is_no_silent_success` `cli/shooting::shoot299_c02_the_old_current_is_rejected` |
@@ -244,7 +244,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `route --progress` | `route/route::json_result_and_progress_lines` | `cli/route_cli::usage_errors` |
 | `route --resume` | `route/route::c7_resume_after_pass_2_equals_an_uninterrupted_run` | `route/route::c8_resume_with_the_state_of_another_board` |
 | `route --config` | `route/old_name_config::route_config_falls_back_to_the_old_name` | `route/route::unknown_net_and_bad_config` |
-| `route --via-pullback` | `route/post::c8_via_pullback_moves_vias_off_pads` | `route/post::c10_via_pullback_on_a_board_without_vias_has_nothing_to_do` |
+| `route --via-pullback` | `route/post::c8_via_pullback_moves_vias_off_pads` | `route/post::c10_via_pullback_on_a_board_without_vias_has_nothing_to_do` `cli/route_cli::a_via_without_a_free_place_stays` |
 | `route --zone-vias` | `route/post::c11_zone_vias_one_per_smd_pad_of_gnd` | `route/post::c12_zone_vias_skip_tht_pads_and_nets_without_zone` |
 | `route --shield` | `route/post::c13_shield_puts_gnd_vias_between_the_tracks` | `route/post::c14_shield_stays_on_the_stretch_and_keeps_the_tracks` |
 | `route --stitch` | `route/post::c6_stitch_gnd_on_the_pitch_inside_the_zone` | `route/post::c7_stitch_on_a_net_without_zone_is_e1365` |
@@ -295,12 +295,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | Diode breakdown over the temperature | `spice/temperature::breakdown_voltage_stays` | `spice/temperature::breakdown_voltage_stays` |
 | Tolerance of a part parameter over the temperature | `cli/temperature::tolerance_of_a_part_parameter` | `cli/tolerance::t336_c2_wrong_part_targets` |
 | Notice about devices without a temperature | `cli/temperature::devices_without_a_temperature` | `cli/temperature::devices_without_a_temperature` |
-| `.pz` | `cli/pole_zero::c1_low_pass` | `cli/pole_zero::malformed_lines` |
+| `.pz` | `cli/pole_zero::c1_low_pass` `cli/pz_cmd::a_certain_list_has_no_message` | `cli/pole_zero::malformed_lines` `cli/pz_cmd::a_root_that_is_not_certain_says_how_far` `cli/pz_cmd::rounding_hides_on_each_side` |
 | `.hb` | `cli/harmonic_balance::c1_low_pass` `core/sim/circuit/hb/tests::every_kind_of_part_equals_a_long_transient` | `cli/harmonic_balance::malformed_lines` `cli/harmonic_balance::c5_two_harmonics_are_too_few_for_the_clipper` |
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
 | `.ic` | `cli/ic::rc_charges_from_zero_and_discharges_from_its_initial_voltage` | `spice/spice_import::ic_on_unknown_node_is_rejected` |
 | `.options` | `spice/spice_import::options_set_tolerances_and_method` | `spice/spice_import::unknown_option_is_rejected` |
-| `.options linexact` | `spice/spice_import::linexact_option_switches_exact_linear_steps` `core/linexact::rc_pulse_follows_closed_solution` `core/golden::golden_cases_with_linexact` | `spice/spice_import::wrong_linexact_value_is_rejected` `core/linexact::floating_capacitor_loop_is_not_eligible` `core/linexact::diode_is_not_eligible` |
+| `.options linexact` | `spice/spice_import::linexact_option_switches_exact_linear_steps` `core/linexact::rc_pulse_follows_closed_solution` `core/golden::golden_cases_with_linexact` | `spice/spice_import::wrong_linexact_value_is_rejected` `core/linexact::floating_capacitor_loop_is_not_eligible` `core/linexact::diode_is_not_eligible` `core/linexact::every_kind_of_element_names_its_reason` `core/linexact::the_number_of_unknowns_has_a_limit` `core/linexact::a_step_without_a_matrix_exponential_is_an_error` |
 | `.options reduce` | `spice/spice_import::reduce_option_switches_the_merge_of_elements` `cli/reduce::all_columns_stay_and_the_notice_tells_what_was_merged` `core/reduce::merges_resistors_in_series` `core/reduce::merges_capacitors_in_parallel_in_both_directions` | `spice/spice_import::wrong_reduce_value_is_rejected` `cli/reduce::another_value_is_an_error` `cli/reduce::a_named_signal_keeps_the_node` `core/reduce::stays_with_a_third_connection` `core/reduce::stays_when_only_leakage_holds_the_node` |
 | `.probe` | `cli/pin_current::same_as_zero_volt_source` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | `.save` | `cli/compact_results::save_keeps_time_and_the_chosen_columns` | `cli/compact_results::save_syntax_errors` |
@@ -436,14 +436,14 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | `lohuwika-mcp serve --http` | `mcp/mcp_http::c7_c10_correct_token_without_origin_works` | `mcp/mcp_http::c2_other_addresses_are_refused_before_any_socket` |
 | MCP HTTP session token | `mcp/mcp_http::c7_c10_correct_token_without_origin_works` | `mcp/mcp_http::c8_missing_or_wrong_token` |
 | MCP HTTP Origin check | `mcp/mcp_http::c7_c10_correct_token_without_origin_works` | `mcp/mcp_http::c11_origin_is_refused_even_with_token` |
-| MCP request limits | `mcp/http::checks_in_order` | `mcp/http::head_errors` |
+| MCP request limits | `mcp/http::checks_in_order` | `mcp/http::head_errors` `mcp/mcp_http::too_many_connections` |
 | `lohuwika-mcp serve --allow` | `mcp/kicad_fake::c13_edit_tool_runs_with_level_edit` | `mcp/kicad_fake::c13_edit_tool_refused_and_kicad_gets_nothing` `mcp/mcp_stdio::r6_bad_allow_is_a_usage_error` |
 | `lohuwika-mcp serve --trace` | `mcp/mcp_stdio::c24_trace_records_the_call` | `mcp/mcp_stdio::c25_no_trace_file_by_default` |
 | `lohuwika-mcp serve --state-dir` | `mcp/mcp_stdio::c22_token_files_only_for_the_current_user` | `mcp/mcp_stdio::c22_unwritable_state_folder_refuses_to_start` |
 | `lohuwika-mcp serve --kicad-socket` | `mcp/kicad_fake::c3_fork_is_recognised` | `mcp/kicad_fake::kicad_socket_option_wins_over_the_environment` |
 | `lohuwika-mcp --version` | `mcp/mcp_stdio::version_json_and_usage` | `mcp/cli::serve_usage_errors` |
 | MCP tokens (session, owner) | `mcp/mcp_stdio::r10_new_tokens_per_start_in_the_default_folder` | `mcp/mcp_stdio::c9_c23_tokens_never_printed_logged_or_sent` |
-| MCP control channel | `mcp/mcp_stdio::c20_c21_control_channel_accepts_only_the_owner_token` | `mcp/control::only_the_owner_token_is_accepted` |
+| MCP control channel | `mcp/mcp_stdio::c20_c21_control_channel_accepts_only_the_owner_token` | `mcp/control::only_the_owner_token_is_accepted` `mcp/control::connections_have_a_limit` |
 | MCP tool `get_status` | `mcp/kicad_fake::c3_c5_get_status_with_all_peers_fine` | `mcp/kicad_fake::c4_unsupported_kicad_version` |
 | MCP tool `kicad_get_version` | `mcp/kicad_fake::c3_get_version_from_fake_kicad` | `mcp/kicad_fake::c18_kicad_closes_during_a_call` `mcp/kicad_fake::c18_no_answer_hits_the_time_limit` |
 | MCP tool `lohuwika_version` | `mcp/mcp_stdio::c14_compatible_lohuwika_has_no_problems` `mcp/mcp_stdio::c19_lohuwika_found_in_path` | `mcp/mcp_stdio::c15_incompatible_lohuwika` `mcp/mcp_stdio::c19_wrong_lohuwika_bin_is_named` |

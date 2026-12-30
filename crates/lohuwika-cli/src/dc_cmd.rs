@@ -405,3 +405,68 @@ pub(crate) fn run(
         limits: None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn violation(worst: f64, limit: f64, below: bool) -> LimitViolation {
+        LimitViolation {
+            instance: "x1".into(),
+            part: "p".into(),
+            effect: "damage".into(),
+            name: "curve 'c'".into(),
+            unit: "V".into(),
+            worst,
+            worst_at: 0.0,
+            limit,
+            below,
+            first: 0.0,
+            outside: 0.0,
+            message: None,
+        }
+    }
+
+    /// The line of the sweep over `found`, one violation per point: its value and point.
+    fn told(found: &[LimitViolation]) -> (f64, String) {
+        let mut all = Solved {
+            points: Vec::new(),
+            samples: Vec::new(),
+            outside: Vec::new(),
+            clamped: Vec::new(),
+            failed: None,
+        };
+        for (k, v) in found.iter().enumerate() {
+            all.leaves(vec![v.clone()], || format!("point {k}"));
+        }
+        let mut one = one_side(all.outside);
+        assert_eq!(one.len(), 1);
+        let (v, place) = one.swap_remove(0);
+        (v.worst, place)
+    }
+
+    /// LoHuWiKa#355: a value that is not a number counts more than any number, wherever it is in
+    /// the sweep. No run gets there: the solver refuses such a point first.
+    #[test]
+    fn a_value_without_a_number_is_the_worst_of_a_sweep() {
+        let above = |v: f64| violation(v, 4.0, false);
+        let below = |v: f64| violation(v, 0.0, true);
+        let none = f64::NAN;
+        // On one side the first point there keeps its place.
+        let (v, place) = told(&[above(5.0), above(none), above(9.0)]);
+        assert!(v.is_nan() && place == "point 0", "{v} {place}");
+        let (v, place) = told(&[above(none), above(9.0)]);
+        assert!(v.is_nan() && place == "point 0", "{v} {place}");
+        // On the other side it decides the side.
+        let (v, place) = told(&[below(-90.0), above(none)]);
+        assert!(v.is_nan() && place == "point 1", "{v} {place}");
+        let (v, place) = told(&[above(none), below(-90.0)]);
+        assert!(v.is_nan() && place == "point 0", "{v} {place}");
+        // Numbers only: the one furthest outside.
+        assert_eq!(told(&[above(5.0), above(9.0)]), (9.0, "point 0".to_owned()));
+        assert_eq!(
+            told(&[above(5.0), below(-3.0)]),
+            (-3.0, "point 1".to_owned())
+        );
+    }
+}

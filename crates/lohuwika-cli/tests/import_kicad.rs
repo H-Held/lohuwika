@@ -676,3 +676,33 @@ fn project_file_with_kicad_parts_passes_check_project() {
         r.err
     );
 }
+
+/// LoHuWiKa#355: warnings of a schematic that is not finished; the netlist is written all the same.
+#[test]
+fn warnings_of_an_unfinished_schematic() {
+    let warnings = |name: &str, from: &str, to: &str| {
+        let c = Copy::of(&data("models"));
+        parts(&c, U1_PART);
+        c.edit(name, from, to);
+        let r = import(&[&s(&c.path("models.kicad_pro"))]);
+        assert_eq!(r.code, 0, "{}", r.err);
+        let ours = [".control", "not annotated", "two symbols"];
+        let found = r.err.lines().filter(|l| ours.iter().any(|o| l.contains(o)));
+        (found.map(str::to_owned).collect::<Vec<_>>(), r.out)
+    };
+    let sheet = "models.kicad_sch";
+    let (found, netlist) = warnings(sheet, "(reference \"R1\")", "(reference \"R?\")");
+    assert_eq!(found, ["warning: symbol R? is not annotated"]);
+    assert!(lines(&netlist).contains(&"R? /out /in 2k"), "{netlist}");
+    let (found, netlist) = warnings(sheet, "(reference \"C1\")", "(reference \"R1\")");
+    assert_eq!(found, ["warning: two symbols have the reference R1"]);
+    assert!(!netlist.contains("C1"), "{netlist}");
+    let control = "\".tran 10u 5m\\n.control\\nrun\\n.endc\\n.temp 30\"";
+    let (found, netlist) = warnings(sheet, "\".tran 10u 5m\"", control);
+    assert_eq!(found, ["warning: .control blocks are left out"]);
+    let all = lines(&netlist);
+    assert_eq!(all[all.len() - 2..], [".tran 10u 5m", ".temp 30"]);
+    // The schematic as it is has none of them.
+    let (found, _) = warnings(sheet, "\".tran 10u 5m\"", "\".tran 10u 5m\"");
+    assert_eq!(found, Vec::<String>::new());
+}
