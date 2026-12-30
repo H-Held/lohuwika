@@ -62,6 +62,7 @@ All are noise currents without correlation. `I` is the current at the operating 
 | BJT | 2 q \|Ic\| from collector to emitter, 2 q \|Ib\| from base to emitter |
 | MOSFET, channel | 4 k T γ gd0, with gd0 = kp W/L (Vgs - Vto) (1 + lambda Vds) and γ = 2/3 (1 + η + η²) / (1 + η), η = 1 - Vds / (Vgs - Vto), 0 in saturation. So 4 k T 2/3 gm in saturation, and the noise of a resistor at Vds = 0 |
 | MOSFET, flicker | kf \|Id\|^af / f |
+| [`VDMOS`](vdmos.md) | resistances and body diode as above, channel none (warning) |
 | `C`, `L`, `V`, `I`, `B`, `E`, `G` | none |
 
 - **`kf`, `af`:** parameters of the `NMOS` and `PMOS` model, defaults 0 and 1. The models have no oxide thickness, so

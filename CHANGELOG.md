@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Power MOSFET model `VDMOS` for `M` with three nodes, parameters and defaults of ngspice: weak inversion, `rds`,
+  series resistances, body diode with `rb` and breakdown, nonlinear gate-drain charge, N- and P-channel. Drain current
+  within 1e-6 and gate charge within 2 % of ngspice 46. New errors E0540, E0541. New in the crates:
+  `Circuit::vdmos_channel`, `Circuit::vdmos_gate_drain`, `VdmosChannel`, `VdmosGateDrain`
+  ([docs/api/vdmos.md](docs/api/vdmos.md), LoHuWiKa#221). (Y)
 - `lohuwika layout thermal`: temperature of the board over time (`--t-end`) and at the end (`--steady`) from the loss of
   the copper and of parts (`[[heat_source]]`), with convection, radiation and `[[fixed_temperature]]`. Hot copper has
   more resistance and moves the current. CSV per step with the energy balance (`--csv`), images (`--png-every`),
