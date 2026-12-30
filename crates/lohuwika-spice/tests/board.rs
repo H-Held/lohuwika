@@ -14,8 +14,9 @@ struct Source(RefCell<Vec<String>>);
 
 impl CoilSource for Source {
     fn check(&self, line: &BoardLine) -> Result<String, BoardError> {
-        let config = line.config.as_ref().map(|c| c.display().to_string());
-        let asked = format!("{} {config:?}", line.board.display()).replace('\\', "/");
+        let shown = |p: &std::path::Path| p.display().to_string().replace('\\', "/");
+        let config = line.config.as_deref().map(shown);
+        let asked = format!("{} {config:?}", shown(&line.board));
         self.0.borrow_mut().push(asked);
         Ok("sum".to_owned())
     }
