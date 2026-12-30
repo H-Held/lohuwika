@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#225: `method=gear` with step control after the corner of a pulse source.
 
-mod support;
+use crate::support;
 
 use support::{cli, Scratch, Table};
 

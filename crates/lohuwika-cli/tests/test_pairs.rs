@@ -3,7 +3,7 @@
 //! LoHuWiKa#003: `docs/TEST_PAIRS.md` names a positive and a negative test that exist for every
 //! command, option, diagnostic code and listed feature.
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeSet;
 use std::fs;

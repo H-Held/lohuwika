@@ -4,7 +4,7 @@
 //! netlists, through `lohuwika run` (checks C1 to C4 of the ticket). The comparison with
 //! ngspice is in `lohuwika-spice/tests/netlist_k_f.rs`.
 
-mod support;
+use crate::support;
 
 use support::{cli, Run, Scratch, Table, SOLVERS};
 

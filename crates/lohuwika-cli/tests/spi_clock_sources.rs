@@ -3,7 +3,7 @@
 //! LoHuWiKa#279: SPI clocks from sources without corners (`SIN`, B sources of the time). The
 //! known answer is DEVICE_ID = 2291h, whatever the largest step.
 
-mod support;
+use crate::support;
 
 use support::{cli, Scratch, Table};
 

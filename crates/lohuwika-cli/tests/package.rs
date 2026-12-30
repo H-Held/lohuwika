@@ -4,7 +4,7 @@
 //! Linux, `package.ps1` on Windows) packs a small git repository with the real scripts and
 //! the test binary (`LOHUWIKA_PACKAGE_BINARY`, no cargo build inside the test).
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::path::{Path, PathBuf};

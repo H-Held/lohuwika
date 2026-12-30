@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#105: conducted emissions, `lohuwika emi`, the artificial networks and the example.
 
-mod support;
+use crate::support;
 
 use std::f64::consts::{LN_10, PI, SQRT_2};
 use std::fmt::Write as _;

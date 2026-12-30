@@ -3,7 +3,7 @@
 //! LoHuWiKa#219: `i(<instance>.<pin>)`, the current into a pin of a subcircuit or of a
 //! library part (eval C1 to C12).
 
-mod support;
+use crate::support;
 
 use lohuwika_core::sim::circuit::SimResult;
 use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};

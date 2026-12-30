@@ -4,9 +4,8 @@
 //! The reference values come from `data/motor_stepper/reference.py`, which does not use the
 //! simulator.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::part_file;
+use crate::support;
 
 use std::fmt::Write as _;
 

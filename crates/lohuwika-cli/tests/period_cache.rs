@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#031: `run --period-cache`; `cache031_cNN` is check CNN of the ticket.
 
-mod support;
+use crate::support;
 
 use lohuwika_core::pattern::{PatternReport, PatternSettings, PatternStatus};
 use lohuwika_core::period_cache::{PeriodCacheCounts, PeriodCacheReport, PeriodCacheSettings};

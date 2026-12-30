@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#071: `lohuwika run --report html <file>` and `--report-signals`.
 
-mod support;
+use crate::support;
 
 use support::{cli, Run, Scratch};
 

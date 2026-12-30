@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#070: part ratings of `run` (eval C1 to C6, C9, C11 to C13) and of library parts.
 
-mod support;
+use crate::support;
 
 use support::{cli, Scratch, SOLVERS};
 

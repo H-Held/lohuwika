@@ -5,7 +5,7 @@
 //! extrapolated Newton start of the second step put the junction 4.5 V forward: 1e39 S, and
 //! Newton stopped at 1e10 V. Reference: ngspice-47, `bak1` 3.669 V, `bakm` 4.799 V; limit 1 %.
 
-mod support;
+use crate::support;
 
 use support::{cli, meas_value, Scratch, Table, SOLVERS};
 

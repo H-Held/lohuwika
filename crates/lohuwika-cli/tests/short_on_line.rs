@@ -4,7 +4,7 @@
 //! Reference: ngspice 44.2, maximum step 2 ns, limits 5 %. The 73.6 V of the ticket belong to
 //! `v(ds)`: at `v(drain)` the diode D01 clamps to 24 V + 1.1 V + 0.06 Ohm * 233 A = 39 V.
 
-mod support;
+use crate::support;
 
 use support::cli;
 

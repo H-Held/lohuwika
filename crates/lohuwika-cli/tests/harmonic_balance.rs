@@ -4,7 +4,7 @@
 //! shooting. A transient has errors of its own: each reference is checked against a second one
 //! with other time steps first.
 
-mod support;
+use crate::support;
 
 use std::f64::consts::TAU;
 

@@ -4,9 +4,8 @@
 //! The reference values come from `data/motor_induction/reference.py`, which does not use the
 //! simulator.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::part_file;
+use crate::support;
 
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::check_part_file;

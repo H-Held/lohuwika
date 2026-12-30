@@ -3,9 +3,8 @@
 //! Part `generic_power_supply_lab` (LoHuWiKa#235): `src235_cNN` is check CNN of the ticket.
 //! Reference values: `data/lab_supply/reference.py`.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::part_file;
+use crate::support;
 
 use part_file::{close, finite, reference, refused, run, table, value, PartFile};
 use support::{cli, Table, ROOT};

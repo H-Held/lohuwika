@@ -4,9 +4,8 @@
 //! `generic_potentiometer` (LoHuWiKa#234): `ctl234_cNN` is check CNN of the ticket.
 //! Reference values: `data/led_lamp_pot/reference.py`.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::part_file;
+use crate::support;
 
 use std::fs;
 

@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#312: a run with words for `enum` and `string` parameters of a nested part.
 
-mod support;
+use crate::support;
 
 use support::{cli, unique_temp_dir, Run, Scratch};
 

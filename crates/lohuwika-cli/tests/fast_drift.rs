@@ -3,7 +3,7 @@
 //! LoHuWiKa#202: the fast mode keeps amplitude and frequency of oscillators and resonators
 //! within 1 % of the normal mode. All results: `docs/api/fast-mode.md`.
 
-mod support;
+use crate::support;
 
 use support::{cli, Scratch, Table, ROOT};
 

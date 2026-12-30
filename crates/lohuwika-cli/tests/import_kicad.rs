@@ -3,7 +3,7 @@
 //! LoHuWiKa#242: `lohuwika import kicad`. The projects in `data/kicad` are own work, made for
 //! this test (see `data/kicad/README.md`).
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::path::{Path, PathBuf};

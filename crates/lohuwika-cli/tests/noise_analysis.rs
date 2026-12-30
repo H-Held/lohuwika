@@ -3,9 +3,8 @@
 //! LoHuWiKa#066: noise analysis `.noise`. Every reference is a formula or a small-signal
 //! circuit solved here. C6 at one frequency only needs a test model: unit test of `noise_cmd`.
 
-#[path = "support/small_signal.rs"]
-mod small_signal;
-mod support;
+use crate::small_signal;
+use crate::support;
 
 use small_signal::{refused, run, Table};
 use std::f64::consts::PI;

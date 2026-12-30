@@ -3,7 +3,7 @@
 //! LoHuWiKa#069: `lohuwika calc`. Expected values were calculated separately from the formulas in
 //! `docs/api/calc.md` (Python, double precision).
 
-mod support;
+use crate::support;
 
 use serde_json::Value;
 use support::{broken_links, cli, repo_doc};

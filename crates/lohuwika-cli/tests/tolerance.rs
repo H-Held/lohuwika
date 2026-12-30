@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#063: `.tol`, `lohuwika run --mc` / `--seed` / `--wc`.
 
-mod support;
+use crate::support;
 
 use support::{cli, Scratch, ROOT};
 

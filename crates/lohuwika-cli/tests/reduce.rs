@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#358: `.options reduce=1` on the command line program.
 
-mod support;
+use crate::support;
 
 use support::{cli, Scratch, Table};
 

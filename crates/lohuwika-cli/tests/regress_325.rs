@@ -4,7 +4,7 @@
 //! and fixed steps stopped there. The last bit of `1 / rs` in the matrix hid the leakage.
 //! Reference: the one current of the string, from the diode law by bisection. No engine value.
 
-mod support;
+use crate::support;
 
 use support::{cli, Scratch, Table, SOLVERS};
 

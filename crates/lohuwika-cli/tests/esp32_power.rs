@@ -13,7 +13,7 @@
 //! against limits, the part does not "break".
 
 #![allow(clippy::disallowed_methods)] // std maths only for independent reference values
-mod support;
+use crate::support;
 
 use support::{cli, meas_row, Run, Scratch, Table};
 

@@ -3,9 +3,8 @@
 //! Part `generic_wind_turbine` (LoHuWiKa#237): `src237_cNN` is check CNN of the ticket.
 //! Reference values: `data/wind/reference.py`.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::part_file;
+use crate::support;
 
 use std::fs;
 

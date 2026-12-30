@@ -3,9 +3,8 @@
 //! Part `generic_solar_panel` (LoHuWiKa#236): `src236_cNN` is check CNN of the ticket.
 //! Reference values: `data/solar_panel/reference.py`.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::part_file;
+use crate::support;
 
 use part_file::{close, finite, reference, run, table, value, PartFile};
 use support::{cli, Table, ROOT};

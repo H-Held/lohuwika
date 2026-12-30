@@ -9,7 +9,7 @@
 //! through it. It also ties the invalid examples of 9.14 to the vectors, the error
 //! texts to the templates of section 10, and checks the links of the draft.
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeSet;
 use std::fs;

@@ -2,9 +2,8 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#239: loop gain `.loop <probe>`. Every reference is a formula of the loop.
 
-#[path = "support/small_signal.rs"]
-mod small_signal;
-mod support;
+use crate::small_signal;
+use crate::support;
 
 use lohuwika_math::complex::Complex;
 use small_signal::{refused, run};

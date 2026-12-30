@@ -4,7 +4,7 @@
 //! per check of the ticket. Negative tests check the exit code and the exact error text.
 
 #![allow(clippy::disallowed_methods)] // LoHuWiKa#009 R3: std maths only for independent reference values, not for engine input
-mod support;
+use crate::support;
 
 use std::collections::BTreeMap;
 use std::fs;

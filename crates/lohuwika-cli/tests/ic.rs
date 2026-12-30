@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#182: `.ic` with and without `uic` in `lohuwika run`.
 
-mod support;
+use crate::support;
 
 use support::{cli, Run, Scratch, Table, NO_OP_WARNING, SOLVERS};
 

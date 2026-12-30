@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#100: `lohuwika robust` (eval C1 to C14).
 
-mod support;
+use crate::support;
 
 use std::fs;
 

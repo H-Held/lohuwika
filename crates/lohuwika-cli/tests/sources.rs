@@ -3,7 +3,7 @@
 //! Batteries of the part library (LoHuWiKa#016): `src016_cNN` is check CNN of the ticket. The
 //! reference values come from `data/sources/reference.py`, which does not use the simulator.
 
-mod support;
+use crate::support;
 
 use std::fs;
 

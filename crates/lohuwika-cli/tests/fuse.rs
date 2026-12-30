@@ -3,9 +3,8 @@
 //! Fuse parts in the simulation (LoHuWiKa#038): `cNN` is check CNN of the ticket. The windows
 //! come from the part files, `libcheck/fuse` checks their tables.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::part_file;
+use crate::support;
 
 use std::fs;
 

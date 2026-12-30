@@ -4,7 +4,7 @@
 //! checked on unrounded values in `lohuwika-spice/tests/temperature.rs`; here a divider of
 //! 1 kOhm and 1 kOhm with `tc1=1m` shows which temperature a command has used.
 
-mod support;
+use crate::support;
 
 use lohuwika_core::power_monitor::DIETEMP;
 use lohuwika_core::sim::circuit::{Settings, Transient};

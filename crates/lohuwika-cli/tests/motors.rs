@@ -3,7 +3,7 @@
 //! DC motor of the part library (LoHuWiKa#014): `mot014_cNN` is check CNN of the ticket. The
 //! reference values come from `data/motors/reference.py`, which does not use the simulator.
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::path::{Path, PathBuf};

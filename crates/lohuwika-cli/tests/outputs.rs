@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#271: no output replaces an input or another output of the same call.
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::path::PathBuf;

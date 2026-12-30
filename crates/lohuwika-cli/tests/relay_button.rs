@@ -3,9 +3,8 @@
 //! Parts `generic_relay` and `generic_button_push` (LoHuWiKa#015): `ctl015_cNN` is check CNN of
 //! the ticket. Reference values: `data/relay_button/reference.py`.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::part_file;
+use crate::support;
 
 use std::fs;
 

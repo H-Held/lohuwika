@@ -7,7 +7,7 @@
 //! the CSV keeps only 10 digits, the binary table every bit.
 
 #![allow(clippy::disallowed_methods)] // LoHuWiKa#009 R3: std maths only for independent reference values, not for engine input
-mod support;
+use crate::support;
 
 use std::f64::consts::PI;
 use std::fs;

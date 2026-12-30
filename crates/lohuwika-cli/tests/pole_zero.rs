@@ -3,7 +3,7 @@
 //! LoHuWiKa#067: pole-zero analysis `.pz`. Every reference is a formula of the circuit, written
 //! out here; no value comes from the engine.
 
-mod support;
+use crate::support;
 
 use std::f64::consts::PI;
 use std::fmt::Write;

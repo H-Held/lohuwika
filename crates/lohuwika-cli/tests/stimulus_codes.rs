@@ -4,7 +4,7 @@
 //! The other codes from E0260 to E0273 have theirs in `lohuwika-libcheck`, `tests/fixtures/stimulus`.
 //! `tests/data/stimulus_codes/<code>_<what>.expected` names the only message of the netlist next to it.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

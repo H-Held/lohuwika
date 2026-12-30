@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#060: `.fft`, `--fft-out` and the figures of a spectrum in `.meas` (eval C1 to C12).
 
-mod support;
+use crate::support;
 
 use std::fmt::Write;
 

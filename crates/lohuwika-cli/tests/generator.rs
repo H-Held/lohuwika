@@ -4,9 +4,8 @@
 //! `generic_motor_dc`, `generic_motor_bldc_3ph` and `generic_motor_hub_bldc`.
 //! Reference values: `data/generator/reference.py`, which does not use the simulator.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::part_file;
+use crate::support;
 
 use std::f64::consts::PI;
 use std::fs;

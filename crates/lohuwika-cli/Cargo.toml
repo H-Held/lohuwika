@@ -8,6 +8,8 @@ license.workspace = true
 authors.workspace = true
 publish.workspace = true
 rust-version.workspace = true
+# Test programs are listed below; `tests/test_targets.rs` finds a file in none of them.
+autotests = false
 
 [lints]
 workspace = true
@@ -40,3 +42,213 @@ path = "src/old_name.rs"
 roxmltree = "0.20"
 serde_json = "1"
 socket2 = "0.6.7"
+
+# Test programs. Most files of tests/ are modules of a program in tests/suites/
+# (docs/TESTING.md, "Test programs"). The others are programs of their own, with the reason.
+
+[[test]]
+name = "suite_command_line"
+path = "tests/suites/suite_command_line.rs"
+
+[[test]]
+name = "suite_checks"
+path = "tests/suites/suite_checks.rs"
+
+[[test]]
+name = "suite_analyses"
+path = "tests/suites/suite_analyses.rs"
+
+[[test]]
+name = "suite_time_domain"
+path = "tests/suites/suite_time_domain.rs"
+
+[[test]]
+name = "suite_circuits"
+path = "tests/suites/suite_circuits.rs"
+
+[[test]]
+name = "suite_parts"
+path = "tests/suites/suite_parts.rs"
+
+[[test]]
+name = "suite_machines"
+path = "tests/suites/suite_machines.rs"
+
+[[test]]
+name = "suite_interfaces"
+path = "tests/suites/suite_interfaces.rs"
+
+# time measurement
+[[test]]
+name = "ac_analysis"
+path = "tests/ac_analysis.rs"
+
+# --test analytic in docs/TESTING.md
+[[test]]
+name = "analytic"
+path = "tests/analytic.rs"
+
+# time measurement
+[[test]]
+name = "cache"
+path = "tests/cache.rs"
+
+# --test cosim in docs/TESTING.md; time measurement
+[[test]]
+name = "cosim"
+path = "tests/cosim.rs"
+
+# --test differential in .github; reads environment
+[[test]]
+name = "differential"
+path = "tests/differential.rs"
+
+# --test docs_commands in the eval of an open ticket (210)
+[[test]]
+name = "docs_commands"
+path = "tests/docs_commands.rs"
+
+# --test esp32_demo in docs and decisions; reads environment
+[[test]]
+name = "esp32_demo"
+path = "tests/esp32_demo.rs"
+
+# --test esp32s3_power in its source; reads environment
+[[test]]
+name = "esp32s3_power"
+path = "tests/esp32s3_power.rs"
+
+# time measurement
+[[test]]
+name = "examples"
+path = "tests/examples.rs"
+
+# time measurement
+[[test]]
+name = "fit"
+path = "tests/fit.rs"
+
+# time measurement
+[[test]]
+name = "interference"
+path = "tests/interference.rs"
+
+# process state: Ctrl+C handler and stop flag
+[[test]]
+name = "interrupt"
+path = "tests/interrupt.rs"
+
+# changed on an open branch (047, 080)
+[[test]]
+name = "layout_cli"
+path = "tests/layout_cli.rs"
+
+# memory measurement
+[[test]]
+name = "library_streams"
+path = "tests/library_streams.rs"
+
+# time measurement
+[[test]]
+name = "live"
+path = "tests/live.rs"
+
+# process state: stop flag (request_stop); time measurement
+[[test]]
+name = "live_board"
+path = "tests/live_board.rs"
+
+# memory and time measurement
+[[test]]
+name = "many_runs"
+path = "tests/many_runs.rs"
+
+# memory budget of the process (--max-ram)
+[[test]]
+name = "max_ram"
+path = "tests/max_ram.rs"
+
+# --test mech_cli in .github
+[[test]]
+name = "mech_cli"
+path = "tests/mech_cli.rs"
+
+# changed on an open branch (025)
+[[test]]
+name = "part_limits"
+path = "tests/part_limits.rs"
+
+# time measurement
+[[test]]
+name = "pdf_report"
+path = "tests/pdf_report.rs"
+
+# --test progress in docs/TESTING.md; time measurement
+[[test]]
+name = "progress"
+path = "tests/progress.rs"
+
+# changed on an open branch (025); time measurement
+[[test]]
+name = "project_sidecar"
+path = "tests/project_sidecar.rs"
+
+# memory measurement
+[[test]]
+name = "record_checks"
+path = "tests/record_checks.rs"
+
+# memory measurement
+[[test]]
+name = "record_none"
+path = "tests/record_none.rs"
+
+# memory budget of the process (--max-ram)
+[[test]]
+name = "record_on_fail"
+path = "tests/record_on_fail.rs"
+
+# process state: route resets the Ctrl+C stop flag
+[[test]]
+name = "route_cli"
+path = "tests/route_cli.rs"
+
+# time measurement
+[[test]]
+name = "shooting"
+path = "tests/shooting.rs"
+
+# --test site in .github and docs; reads environment
+[[test]]
+name = "site"
+path = "tests/site.rs"
+
+# time measurement
+[[test]]
+name = "state_machines"
+path = "tests/state_machines.rs"
+
+# changed on an open branch (025)
+[[test]]
+name = "test_cmd"
+path = "tests/test_cmd.rs"
+
+# checks the programs, so it must not depend on one of them
+[[test]]
+name = "test_targets"
+path = "tests/test_targets.rs"
+
+# time and memory measurement
+[[test]]
+name = "timing"
+path = "tests/timing.rs"
+
+# memory budget of the process (--max-ram)
+[[test]]
+name = "tran_options"
+path = "tests/tran_options.rs"
+
+# time measurement
+[[test]]
+name = "vdmos"
+path = "tests/vdmos.rs"
