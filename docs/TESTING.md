@@ -25,8 +25,7 @@ lohuwika-emu checkout with `downloads/` (QEMU and the built examples):
 `cargo test --release -p lohuwika-cli --test esp32_demo -- --ignored`. The cost of
 `--progress=json` (LoHuWiKa#019) needs a quiet machine:
 `cargo test --release -p lohuwika-cli --test progress -- --ignored`. The MCP check against a running KiCad 10 with the IPC API on
-(LoHuWiKa#021): `cargo test -p lohuwika-mcp --test real_kicad -- --ignored --nocapture`. 2 KCL tests of
-[Physics invariants](#physics-invariants) wait for LoHuWiKa#245.
+(LoHuWiKa#021): `cargo test -p lohuwika-mcp --test real_kicad -- --ignored --nocapture`.
 
 ## Test pairs
 
@@ -61,7 +60,7 @@ covered devices: [tests/oracle](../crates/lohuwika-core/tests/oracle/README.md).
 | Req | Invariant | Line starts with | Limit |
 |---|---|---|---|
 | R1 | Tellegen: Σ v·i over all branches is 0, every time point | `TELLEGEN:` | 1e-9 · Σ \|v·i\| + 1e-15 W |
-| R2 | Kirchhoff current law: every node, every time point | `KCL:` | 1e-9 · Σ \|i\| + 1e-15 A |
+| R2 | Kirchhoff current law: every node, every time point | `KCL:` | 1e-9 · Σ \|i\| + 1e-15 A + 4 · eps · largest G · \|v\| of the circuit (rounding, LoHuWiKa#245) |
 | R3 | Lossless LC: trapezoid keeps the energy over 100 periods, backward Euler loses energy in every step | `ENERGY:` | 1e-6 relative; strictly decreasing |
 | R4 | Superposition of two sources | `SUPERPOSITION:` | 1e-9 relative |
 | R5 | Impedance scaling: R, L · k, C / k: same voltages, currents / k | `SCALING:` | 1e-9 relative |
