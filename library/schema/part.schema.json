@@ -383,7 +383,8 @@
         "stray_axis": { "enum": ["x", "y", "z"] },
         "gap_position": { "enum": ["center_leg", "outer_leg", "none"] },
         "gap_width_mm": { "type": "number", "minimum": 0 },
-        "winding_return": { "enum": ["top", "outside"] }
+        "winding_return": { "enum": ["top", "outside"] },
+        "winding_return_radius": { "$ref": "#/$defs/fixed_value" }
       }
     },
     "curve": {

@@ -104,6 +104,7 @@ const RESTRICTED: &[(&str, &[&str])] = &[
     ("spiral_shape", &["pcb_spiral"]),
     ("ground_plane_distance", &["pcb_spiral"]),
     ("winding_return", &["toroid"]),
+    ("winding_return_radius", &["toroid"]),
 ];
 
 /// Keys a construction needs: (construction, keys).
@@ -141,6 +142,7 @@ impl PartChecker<'_> {
                 opt("gap_position", VT::String),
                 opt("gap_width_mm", VT::Number),
                 opt("winding_return", VT::String),
+                opt("winding_return_radius", VT::Value),
             ],
             &[],
         );
@@ -309,6 +311,24 @@ impl PartChecker<'_> {
         info.winding_return = self
             .ctx
             .choice(t, "winding_return", WINDING_RETURNS, where_);
+        info.winding_return_radius =
+            self.positive_quantity(t, "winding_return_radius", "m", where_);
+        if construction.as_deref() == Some("toroid") && t.contains("winding_return_radius") {
+            for key in ["winding_return", "stray_dipole"] {
+                if !t.contains(key) {
+                    let loc = self.ctx.at_table(t);
+                    self.ctx.report(
+                        "E0005",
+                        loc,
+                        format!(
+                            "missing required key `{key}` in {where_} with `winding_return_radius`"
+                        ),
+                        "the return wire is compared with the turn of the winding around the ring",
+                        1,
+                    );
+                }
+            }
+        }
         self.info.inductor = Some(info);
     }
 

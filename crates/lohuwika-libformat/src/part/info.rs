@@ -172,4 +172,6 @@ pub struct InductorInfo {
     pub gap_position: Option<String>,
     pub gap_width_mm: Option<f64>,
     pub winding_return: Option<String>,
+    /// Radius of the return wire around the ring in m (LoHuWiKa#290).
+    pub winding_return_radius: Option<f64>,
 }
