@@ -133,10 +133,26 @@ pub fn request(
     command: &str,
     args: &Value,
 ) -> Result<Value, String> {
-    let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(5))
+    request_within(addr, token, command, args, Duration::from_secs(30))
+}
+
+/// Whether the server with this owner token answers at `addr` (LoHuWiKa#352).
+#[must_use]
+pub fn answers(addr: SocketAddr, token: &str) -> bool {
+    let limit = Duration::from_secs(5);
+    request_within(addr, token, "ping", &json!({}), limit).is_ok_and(|a| a["ok"] == true)
+}
+
+fn request_within(
+    addr: SocketAddr,
+    token: &str,
+    command: &str,
+    args: &Value,
+    limit: Duration,
+) -> Result<Value, String> {
+    let mut s = TcpStream::connect_timeout(&addr, limit.min(Duration::from_secs(5)))
         .map_err(|e| format!("cannot reach control channel {addr}: {e}"))?;
-    s.set_read_timeout(Some(Duration::from_secs(30)))
-        .map_err(|e| e.to_string())?;
+    s.set_read_timeout(Some(limit)).map_err(|e| e.to_string())?;
     let req = json!({"token": token, "command": command, "args": args});
     writeln!(s, "{req}").map_err(|e| e.to_string())?;
     let mut line = String::new();

@@ -566,6 +566,30 @@ fn project_file_errors() {
     );
 }
 
+/// LoHuWiKa#348: a project file that is there but cannot be read is an error; a missing one is not.
+#[test]
+fn project_file_that_cannot_be_read() {
+    let c = Copy::of(&example());
+    let project = s(&c.path("rc.kicad_pro"));
+    let out = c.path("out.cir");
+    let toml = c.path("rc.lohuwika.toml");
+    let _ = fs::remove_file(&toml);
+    let plain = import(&[&project]);
+    assert_eq!((plain.code, plain.err.as_str()), (0, ""));
+    // A folder of that name: no permissions needed, also for root.
+    fs::create_dir(&toml).expect("folder");
+    let r = import(&[&project, "-o", &s(&out)]);
+    let start = format!("error E1498: {}: cannot read: ", s(&toml));
+    assert_eq!((r.code, r.out.as_str()), (1, ""));
+    assert!(
+        r.err.starts_with(&start) && r.err.lines().count() == 1,
+        "{}",
+        r.err
+    );
+    assert!(!out.exists());
+    fs::remove_dir(&toml).expect("folder");
+}
+
 #[test]
 fn sim_fields_that_cannot_be_used() {
     let c = Copy::of(&data("models"));

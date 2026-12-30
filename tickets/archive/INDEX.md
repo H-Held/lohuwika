@@ -8,6 +8,7 @@
 | 007 | Fewer matrix copies and allocations per step | done | 2026-12-08 | dev | [SUMMARY](007-fewer-matrix-copies/SUMMARY.md) |
 | 006 | Own sparse LU as default solver | done | 2026-12-08 | dev | [SUMMARY](006-sparse-lu/SUMMARY.md) |
 | 037 | PCB thermal: heat spread and electro-thermal coupling over time | done | 2026-12-30 | dev | [SUMMARY](037-pcb-thermal/SUMMARY.md) |
+| 038 | Fuse parts: blade, glass, SMD; time-current curve, heat, blowing | done | 2026-12-30 | dev | [SUMMARY](038-fuse-parts/SUMMARY.md) |
 | 044 | Golden test on Linux: strict list of the 4 known deviations until LoHuWiKa#009 | done | 2026-12-08 | dev | [SUMMARY](044-golden-linux-expected/SUMMARY.md) |
 | 005 | Own maths library, same bits and equally fast on Windows and Linux | done | 2026-12-08 | dev (with 009) | [SUMMARY](005-math-library/SUMMARY.md) |
 | 009 | Engine uses own maths library, new golden data from C++ with the same maths | done | 2026-12-08 | ticket/005-math-library, then dev | [SUMMARY](009-math-engine-switch/SUMMARY.md) |
@@ -314,3 +315,15 @@
 | 341 | `lohuwika-cli` `tests/examples.rs` releases a port and binds it again | done | 2026-12-28 | dev | [SUMMARY](341-examples-test-port-reuse/SUMMARY.md) |
 | 342 | Windows CI: `lohuwika-mcp --test mcp_http` fails, state folder has 3 access entries | done | 2026-12-30 | dev | [SUMMARY](342-windows-mcp-state-folder-acl/SUMMARY.md) |
 | 343 | Windows CI: `lohuwika-mcp` unit test `footprint::tests::library_tables` fails (path separators) | done | 2026-12-28 | dev | [SUMMARY](343-windows-mcp-footprint-path/SUMMARY.md) |
+| 344 | Bug: `.pz ... zer` on a singular circuit gives E1184 instead of E1183 | done | 2026-12-30 | dev | [SUMMARY](344-pz-zeros-singular-code/SUMMARY.md) |
+| 345 | Bug: `--period-cache --progress=json` says `cache.enabled: false` in progress lines of the general solver | done | 2026-12-30 | dev | [SUMMARY](345-progress-period-cache-general-solver/SUMMARY.md) |
+| 346 | Bug: `.ac`, `.loop` and `.noise` drop `l_vs_current` of a part with bead tables without a message | done | 2026-12-30 | dev | [SUMMARY](346-bead-with-l-vs-current-small-signal/SUMMARY.md) |
+| 347 | Bug: exact linear steps skip the check of the solver settings (endless loop with `max_step` 0) | done | 2026-12-30 | dev | [SUMMARY](347-linexact-invalid-settings/SUMMARY.md) |
+| 348 | Bug: KiCad import ignores an unreadable project file; pad warnings repeat | done | 2026-12-30 | dev | [SUMMARY](348-kicad-import-project-file-errors/SUMMARY.md) |
+| 349 | Bug: `route --zone-vias` adds a second via on a second run | done | 2026-12-30 | dev | [SUMMARY](349-route-zone-vias-second-run/SUMMARY.md) |
+| 350 | Bug: `layout hf` names `grid_mm` in E0901 instead of `[hf] peec_grid_mm` | done | 2026-12-30 | dev | [SUMMARY](350-layout-hf-grid-message/SUMMARY.md) |
+| 351 | Security: lohuwika-mcp trusts KiCad sockets in `/tmp/kicad` by a stat before connect, and takes `lib_id` path parts | done | 2026-12-30 | dev | [SUMMARY](351-mcp-kicad-socket-and-lib-id-paths/SUMMARY.md) |
+| 352 | Bug: lohuwika-mcp: stale state folders break `confirm`; relative `KICAD_CLI`; wait errors reported as timeout | done | 2026-12-30 | dev | [SUMMARY](352-mcp-server-state-and-kicad-cli/SUMMARY.md) |
+| 353 | Bug: `run` of a folder without a project file exits 1 without a message; `test` gives E1012 where `run` gives E1051 | done | 2026-12-30 | dev | [SUMMARY](353-project-run-and-test-step-messages/SUMMARY.md) |
+| 354 | Bug: `[[tests.expect]]` reference file gets E0091 next to its cell error | done | 2026-12-30 | dev | [SUMMARY](354-libcheck-expect-file-utf8-after-error/SUMMARY.md) |
+| 357 | `import asc` keeps `.temp` as a line | done | 2026-12-30 | dev | [SUMMARY](357-asc-import-temp-line/SUMMARY.md) |

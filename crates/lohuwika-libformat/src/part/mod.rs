@@ -11,6 +11,7 @@ mod curves;
 pub mod def;
 mod drives;
 mod features;
+pub mod fuse;
 mod inductor;
 mod info;
 mod limits;

@@ -877,16 +877,20 @@ fn import(path: &str, stop: f64, o: &Options, err: &mut dyn Write) -> Result<Sim
 /// A netlist with `.step` is an error: the test would see only the value of its `.param`
 /// (LoHuWiKa#317).
 fn refuse_steps(path: &str, err: &mut dyn Write) -> Result<(), Status> {
-    let (code, loc, text) = match step_sweep(&boards::read(path)) {
+    let deck = boards::read(path);
+    let (code, loc, text) = match step_sweep(&deck) {
         Ok(None) => return Ok(()),
-        Ok(Some(sweep)) => {
-            let loc = sweep.locs[0].clone();
-            let text = format!(
-                ".step in line {}: lohuwika test does not run steps; use lohuwika run with .check",
-                loc.line
-            );
-            (report::INPUT, loc, text)
-        }
+        Ok(Some(sweep)) => match step_cmd::unknown_parameter(&deck, &sweep) {
+            Some((loc, text)) => ("E1051", loc, text),
+            None => {
+                let loc = sweep.locs[0].clone();
+                let text = format!(
+                    ".step in line {}: lohuwika test does not run steps; use lohuwika run with .check",
+                    loc.line
+                );
+                (report::INPUT, loc, text)
+            }
+        },
         Err(e) => (e.code, e.loc, e.message),
     };
     step_cmd::refused(err, code, &loc.file, loc.line, &text);
@@ -949,7 +953,7 @@ fn run_checks(
     };
     crate::print_notices(err, &format!("{}: ", spec.name), &result.notices);
     let found = ratings_cmd::found(o.ratings.check(&simulation), None, &result);
-    ratings_cmd::clamp_lines(&found.clamps, err);
+    found.event_lines(err);
     *limits = found.limits;
     let violated = limits.as_deref().unwrap_or_default();
     o.ratings.limit_lines(violated, err);
@@ -1139,15 +1143,7 @@ pub(crate) fn test_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
         Err(f) => return fail(err, &f),
     };
     let Some(file) = p.file.clone() else {
-        let f = Failure::code(
-            "E1303",
-            format!(
-                "cannot read project '{}': no project file (*{})",
-                o.project,
-                project::PROJECT_SUFFIX
-            ),
-        );
-        return fail(err, &f);
+        return fail(err, &project::no_project_file(&o.project));
     };
     let specs = match read_tests(&file) {
         Ok(s) => s,

@@ -10,7 +10,7 @@ use super::transient::{self, Counts, Rows};
 use super::{Circuit, Sample, Settings, SimResult};
 use crate::error::{Error, Result};
 use crate::pattern::PatternDetector;
-use crate::period_cache::PeriodCacheReport;
+use crate::period_cache::{PeriodCacheCounts, PeriodCacheReport};
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -530,7 +530,7 @@ pub struct Step<'a> {
     /// The detector of [`Settings::pattern`]; it has seen the row.
     pub pattern: Option<&'a PatternDetector>,
     /// Counters of the period cache of [`Settings::period_cache`] (LoHuWiKa#031).
-    pub cache: Option<crate::period_cache::PeriodCacheCounts>,
+    pub cache: Option<PeriodCacheCounts>,
 }
 
 /// Rows for a table and for somebody who watches the run.
@@ -565,6 +565,8 @@ struct Watched<'a> {
     detector: PatternDetector,
     /// Time of the last row.
     last: f64,
+    /// Counters for a solver without the period cache; `None`: it is not asked for.
+    cache: Option<PeriodCacheCounts>,
 }
 
 impl RowSink for Watched<'_> {
@@ -582,6 +584,7 @@ impl RowSink for Watched<'_> {
     fn step(&mut self, step: &Step<'_>) {
         self.sink.step(&Step {
             pattern: Some(&self.detector),
+            cache: step.cache.or(self.cache),
             ..*step
         });
     }
@@ -638,6 +641,10 @@ pub(super) fn drive(
         sink,
         detector,
         last: 0.0,
+        cache: cfg
+            .period_cache
+            .as_ref()
+            .map(|_| PeriodCacheCounts::default()),
     };
     let mut ran = solve(c, cfg, warning, &mut watched)?;
     let mut report = watched.detector.report();

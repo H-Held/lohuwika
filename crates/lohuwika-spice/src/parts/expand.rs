@@ -252,6 +252,8 @@ pub(crate) struct Plan {
     pub curves: Vec<CurvePlan>,
     pub beads: Vec<BeadPlan>,
     pub warnings: Vec<PartError>,
+    /// Parts with `[fuse]` (LoHuWiKa#038).
+    pub fuses: Vec<super::fuse::FuseWatch>,
     /// Elements and instances that do not follow the circuit temperature, with their kind
     /// (LoHuWiKa#218).
     pub without_temperature: Vec<String>,
@@ -494,6 +496,9 @@ impl<'a> Expander<'a> {
                 .insert(name.clone(), format!("s({path}.{name})"));
         }
         self.instances.insert(path.clone(), id.clone());
+        self.plan
+            .fuses
+            .extend(super::fuse::FuseWatch::new(def, path));
         let model = &def.model;
         let texts =
             model
@@ -782,7 +787,13 @@ impl<'a> Expander<'a> {
         self.unused_table(call, Needs::PoleZero, tables, why);
         let plan = self.bead_plan(call, info, windings, scope);
         match plan {
-            Some(plan) => self.plan.beads.push(plan),
+            Some(plan) => {
+                if self.plan.curves.iter().any(|c| c.item == plan.items[0]) {
+                    let why = "the bead tables of the part count";
+                    self.unused_table(call, Needs::SmallSignal, "l_vs_current", why);
+                }
+                self.plan.beads.push(plan);
+            }
             None => {
                 let why = "the model needs one L and one R parallel to it";
                 self.unused_table(call, Needs::SmallSignal, tables, why);

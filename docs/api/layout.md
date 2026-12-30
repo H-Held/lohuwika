@@ -89,7 +89,7 @@ Errors go to standard error, one line, exact text:
 | E0742 | `error E0742: kelvin --dc needs [[dc_source]] and [[dc_sink]] items in the config` (one of them is missing) |
 | E0743 | `error E0743: kelvin '<name>': no dc_element for shunt <ref>` (`--dc`: no element between two pads of the shunt) |
 | E0900 | `error E0900: no path from source '<name>' to any sink` (also when the config has no `[[dc_sink]]`) |
-| E0901 | `error E0901: grid has <n> cells; raise grid_mm` (more than 50 million cells over all copper layers; `thermal`: 5 million) |
+| E0901 | `error E0901: grid has <n> cells; raise grid_mm` (more than 50 million cells over all copper layers; `thermal`: 5 million). In `hf` the key is `peec_grid_mm` |
 | E0902 | `error E0902: solver did not converge (residual <r>)`; no output file is written |
 | E0903 | `dc` setup: `dc needs at least one [[dc_source]] in the config`, `'<name>' touches no copper (pad <REF.PAD>)` or `(area on <layer>)`, `'<a>' and '<b>' use the same copper`, `board has no copper layer`, `board has no copper`; `thermal`: `fixed_temperature '<name>' touches no cell of the board`, `'<a>' and '<b>' hold the same place`, `heat_source '<ref>' has no area on the board`, `no steady state: no heat leaves the board (...)`, `<save_every or --png-every> must not be below dt (<s> s)`, `<n> time steps; raise dt`, `<n> images; raise --png-every`, `the view needs <n> temperatures; raise save_every or grid_mm` |
 | E0904 | `error E0904: cannot write '<path>': <reason>` (`--loss-out`, `--png`; `thermal`: `--csv`, `--png-dir`, `--view`) |
@@ -1007,6 +1007,9 @@ while the run goes on and always ends with a complete row.
 | `energy_error` | part of the input that is missing: \|in − stored − out\| / in |
 | `I(<name>)` | current of a port or `[[dc_element]]`, A |
 | `T(<REF.PAD>)`, `T(<REF>)` | mean temperature of a pad (copper cells of all layers) and of the area of a part, °C |
+
+The table can be the ambient temperature of a [fuse](../parts/fuses.md#ambient-temperature) (LoHuWiKa#038):
+`.stim XF1 t_ambient pwl file=heat.csv col=T(F1)`.
 
 In the row `inf` the energies are those of one second. The input comes from the voltages and currents of the ports
 and from the config, stored and leaving energy from the temperatures: the balance is a check, not a

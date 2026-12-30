@@ -1762,11 +1762,21 @@ fn inductive_nodes(c: &Circuit) -> Vec<bool> {
     found.split_off(1)
 }
 
+/// Text for settings that no solver takes.
+pub(super) const INVALID_SETTINGS: &str = "invalid solver settings";
+
+/// Refuse settings that no solver takes.
+pub(super) fn check_settings(cfg: &Settings) -> Result<()> {
+    if cfg.stop > 0.0 && cfg.max_step > 0.0 && cfg.abs_tol > 0.0 && cfg.rel_tol > 0.0 {
+        Ok(())
+    } else {
+        invalid(INVALID_SETTINGS)
+    }
+}
+
 /// Validate the settings and build the engine and the start state of a run.
 fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
-    if !(cfg.stop > 0.0 && cfg.max_step > 0.0 && cfg.abs_tol > 0.0 && cfg.rel_tol > 0.0) {
-        return invalid("invalid solver settings");
-    }
+    check_settings(cfg)?;
     let c = circuit;
     let nodes = c.names.len() - 1;
     let branch = branch_unknowns(c);

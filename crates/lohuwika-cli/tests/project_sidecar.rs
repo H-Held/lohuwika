@@ -12,7 +12,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use support::{cli, Run, Scratch, Table, ROOT};
+use support::{cli, unique_temp_dir, Run, Scratch, Table, ROOT};
 
 const LIBRARY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../library");
 /// Part `generic_lim_test`: `v_max` 5 V (LoHuWiKa#177).
@@ -1642,4 +1642,34 @@ fn paths_with_a_space_in_the_messages() {
     assert_eq!(v["errors"][0]["line"], 7);
     assert_eq!(v["errors"][0]["message"], message.as_str());
     let _ = fs::remove_dir_all(s.path("a b"));
+}
+
+/// LoHuWiKa#353: `run` of a folder with the name of a project file, without one inside.
+#[test]
+fn run_of_a_folder_without_a_project_file() {
+    let dir = unique_temp_dir("lohuwika-353");
+    let folder = dir.join("x.lohuwika.toml");
+    std::fs::create_dir_all(&folder).expect("folder");
+    let arg = folder.to_string_lossy().into_owned();
+    let want =
+        format!("error E1303: cannot read project '{arg}': no project file (*.lohuwika.toml)\n");
+    let r = cli(&["run", &arg]);
+    assert_eq!(
+        (r.code, r.out.as_str(), r.err.as_str()),
+        (1, "", want.as_str())
+    );
+    let check = cli(&["check-project", &arg]);
+    assert_eq!(check.code, 1);
+    assert!(
+        format!("{}{}", check.out, check.err).contains(&want),
+        "{}{}",
+        check.out,
+        check.err
+    );
+    // With a project file inside it runs.
+    std::fs::write(folder.join("r.cir"), "t\nV1 a 0 1\nR1 a 0 1k\n.op\n.end\n").expect("netlist");
+    std::fs::write(folder.join("p.lohuwika.toml"), "netlist = \"r.cir\"\n").expect("project");
+    let r = cli(&["run", &arg]);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    let _ = std::fs::remove_dir_all(&dir);
 }

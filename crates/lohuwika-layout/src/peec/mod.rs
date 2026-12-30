@@ -859,7 +859,13 @@ pub fn run(board: &Board, cfg: &Config, freq: &str) -> Result<ToolOutput, Layout
         guard(matrix_bytes((2.0 * cells) as usize, cells as usize), h)?;
     }
     // Checks the ports and gives the solution at 0 Hz.
-    let dc_solution = dc::solve(board, &dc_cfg, None)?;
+    let dc_solution = dc::solve(board, &dc_cfg, None).map_err(|mut e| {
+        if e.code == "E0901" {
+            // The grid of `dc` has another key here.
+            e.message = e.message.replace("grid_mm", "peec_grid_mm");
+        }
+        e
+    })?;
     let mut warnings = dc_solution.warnings.clone();
     let net = network(board, &dc_cfg)?;
     let (nb, nn) = (net.segments.len(), net.count);

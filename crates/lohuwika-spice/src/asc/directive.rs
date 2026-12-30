@@ -41,6 +41,15 @@ fn is_pole_zero(line: &str) -> bool {
     }
 }
 
+/// Whether `line` is a `.temp` line in a form of `lohuwika run`: one number or one `{expression}`.
+fn is_temperature(line: &str) -> bool {
+    let given = word(line).1.trim();
+    match given.strip_prefix('{') {
+        Some(expression) => expression.find('}') == Some(expression.len().wrapping_sub(1)),
+        None => parse_spice_number(&value::numbers(given)).is_some(),
+    }
+}
+
 /// Whether the `lines` of a sheet have `.noise` or `.pz`, and no other analysis.
 pub(super) fn without_measures<'a>(mut lines: impl Iterator<Item = &'a str> + Clone) -> bool {
     let other = |l: &str| {
@@ -58,6 +67,7 @@ pub(super) fn write(line: &str, out: &mut Netlist) {
         ".ac" => is_ac(line).then(|| value::numbers(line)),
         ".noise" => is_noise(line).then(|| value::numbers(line)),
         ".pz" => is_pole_zero(line).then(|| line.to_owned()),
+        ".temp" => is_temperature(line).then(|| value::numbers(line)),
         // `run` refuses it next to `.noise` and `.pz`; LTspice skips one of another analysis.
         ".meas" | ".measure" if out.no_measures => None,
         ".meas" | ".measure" => meas(first, rest, out.ac),
@@ -466,6 +476,32 @@ mod tests {
         );
     }
 
+    /// LoHuWiKa#357: `run` takes one temperature.
+    #[test]
+    fn temperature_forms() {
+        for (given, want) in [
+            (".temp 50", ".temp 50"),
+            (".TEMP -40", ".TEMP -40"),
+            (".temp 4k7", ".temp 4.7k"),
+            (".temp {T}", ".temp {T}"),
+            (".temp {T + 4k7}", ".temp {T + 4.7k}"),
+        ] {
+            assert_eq!(written(given), [want]);
+        }
+        for line in [
+            ".temp",
+            ".temp 0 25 85",
+            ".temp 0,85",
+            ".temp hot",
+            ".temp {T} 85",
+            ".temp {T} {U}",
+            ".temp {T",
+        ] {
+            let want = format!("* not supported by lohuwika: {line}");
+            assert_eq!(written(line), [want]);
+        }
+    }
+
     /// LoHuWiKa#326: `run` has `.noise`, and the other analysis without `.meas` is `.pz`.
     #[test]
     fn noise_and_pole_zero_forms() {
@@ -490,7 +526,8 @@ mod tests {
             ".noise V(out) V1 5 1 1k",
             ".pz in 0 out 0 vol",
             ".pz in 0 out 0 vol all",
-            ".temp 50",
+            // TC-357-1: a list; one temperature stays now.
+            ".temp 0 50",
             ".tf V(out) V1",
         ] {
             assert_eq!(

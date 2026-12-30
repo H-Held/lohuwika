@@ -66,6 +66,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika-libcheck check` | `libcheck/cli::check_valid_file_has_no_diagnostics` | `libcheck/cli::check_missing_path_reports_e0002` |
 | `lohuwika-libcheck explain` | `libcheck/cli::explain_known_code_prints_long_text` `libcheck/stimulus_codes::explain_knows_the_codes` | `libcheck/cli::explain_unknown_code_is_usage_error` |
 | `lohuwika-libcheck codes` | `libcheck/cli::codes_json_lists_all_codes` | `libcheck/cli::codes_unknown_format_is_usage_error` |
+| `lohuwika-libcheck list` | `libcheck/fuse::c1_every_family_is_listed_without_errors` `libcheck/fuse::list_as_json_has_the_ratings_and_errors_have_codes` | `libcheck/fuse::c12_a_missing_file_is_missing_in_the_list` `libcheck/fuse::list_as_json_has_the_ratings_and_errors_have_codes` |
+| `lohuwika-libcheck check --datasheet-points` | `libcheck/fuse::c13_known_values_come_back` | `libcheck/fuse::c14_contradicting_points_are_refused` `libcheck/fuse::wrong_point_files_are_refused` |
 | `lohuwika-libcheck merge` | `libcheck/cli::merge_override_writes_library_and_report` `libcheck/cli::merge_keeps_a_part_from_outside_of_its_library_inside_of_the_output` `libcheck/library_data::c4_merge_copies_the_bytes` | `libcheck/ctest::merge_conflict_is_error` `libcheck/cli::merge_replaces_a_part_file_only_with_force` `libcheck/library_data::c3_merge_keeps_the_files_of_the_sources` |
 | `lohuwika-libcheck selftest` | `libcheck/ctest::selftest_passes` | `libcheck/cli::unknown_command_suggests_a_command` |
 
@@ -367,6 +369,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `generic_battery_primary_alkaline` | `cli/sources::src016_c25_alkaline_resistance_rises` | `cli/sources::src016_c23_primary_cell_takes_no_charge` |
 | `run --reuse` with library parts | `cli/stimulus::a_changed_file_is_another_result` | `cli/stimulus::reuse_without_a_hidden_column_is_refused` |
 | `[reference_layout]` of a library part | `libcheck/reference_layout::c5_a_part_with_a_reference_layout_is_valid` | `libcheck/reference_layout::c6_wrong_values_name_key_and_line` |
+| `[fuse]` of a library part | `libcheck/fuse::c1_every_family_is_listed_without_errors` | `libcheck/fuse::c4_every_fixture_gives_its_message` `libcheck/fuse::wrong_tables_are_refused` |
 | hint of a reference layout | `layout/reference_layout::c7_c8_hint_that_there_is_a_reference_layout` | `layout/reference_layout::c7_c8_hint_that_there_is_a_reference_layout` |
 | roles of a reference layout | `layout/reference_layout::roles_and_their_capacitors` | `layout/reference_layout::roles_and_their_capacitors` |
 | `[[hot_loop]]` of the layout config | `layout/reference_layout::c3_input_loop_of_a_converter` `layout/reference_layout::c13_output_loop_of_a_converter` | `layout/reference_layout::c4_c15_pins_on_a_wrong_net_are_findings` `layout/reference_layout::c14_wrong_config_entries` |
@@ -397,6 +400,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | part `generic_lamp_incandescent` | `cli/led_lamp_pot::ctl234_c30_cold_start` | `cli/led_lamp_pot::ctl234_c31_cold_ratio_out_of_range` |
 | part `generic_potentiometer` | `cli/led_lamp_pot::ctl234_c38_audio_tracks` | `cli/led_lamp_pot::ctl234_c40_unknown_taper` |
 | part `generic_relay` | `cli/relay_button::ctl015_c15_pull_in_and_drop_out` `cli/relay_button::ctl015_c19_bounce_of_the_relay` | `cli/relay_button::ctl015_c16_between_the_thresholds` `cli/relay_button::ctl015_c18_drop_out_above_pull_in` |
+| parts `generic_fuse_*` | `cli/fuse::c3_every_part_blows_inside_its_windows` `cli/fuse::c6_c8_short_circuit_blows_with_a_line_and_opens` `cli/fuse::c7_c10_a_hot_fuse_blows_earlier` | `cli/fuse::c5_c11_rated_current_holds_for_an_hour` `cli/fuse::c11_a_blown_fuse_stays_open` `cli/fuse::c2_c9_wrong_ratings_are_refused` |
+| `.stim pwl` with the table of `layout thermal --csv` | `cli/fuse::the_board_temperature_heats_the_fuse` | `cli/fuse::the_board_temperature_heats_the_fuse` |
 | part `generic_button_push` | `cli/relay_button::ctl015_c33_button_pressed` | `cli/relay_button::ctl015_c34_button_half_pressed` `cli/relay_button::ctl015_c36_no_bounce_is_no_bounce_count` |
 | part `generic_power_supply_lab` | `cli/lab_supply::src235_c04_constant_voltage` `cli/lab_supply::src235_c05_constant_current` | `cli/lab_supply::src235_c06_the_current_never_exceeds_the_limit` `cli/lab_supply::src235_c47_output_resistance_zero` |
 | part `generic_solar_panel` | `cli/solar_panel::src236_c31_standard_conditions` `cli/solar_panel::src236_c36_one_dark_substring` | `cli/solar_panel::src236_c34_values_that_do_not_fit_each_other` `cli/solar_panel::src236_c35_no_light_no_power` |
@@ -610,6 +615,9 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E0358 | `cli/power_monitor::c3_c5_c9_registers_of_the_part` | `cli/power_monitor::unknown_monitor_and_not_started` |
 | E0500 | `cli/charge::c3_ddt_in_part` | `cli/charge::c4_ddt_in_a_netlist_is_e0500` |
 | E0501 | `libcheck/charge::c2_charge_with_q_is_valid` | `libcheck/charge::c2_charge_without_q_is_e0501` `libcheck/charge::every_fixture_gives_its_message` `cli/charge::run_with_a_charge_without_q_is_e0501` |
+| E0920 | `cli/fuse::c3_every_part_blows_inside_its_windows` | `cli/fuse::c2_c9_wrong_ratings_are_refused` `libcheck/fuse::c4_every_fixture_gives_its_message` |
+| E0921 | `libcheck/fuse::c1_every_family_is_listed_without_errors` | `libcheck/fuse::c4_every_fixture_gives_its_message` `libcheck/fuse::c14_contradicting_points_are_refused` |
+| E0922 | `cli/fuse::c3_every_part_blows_inside_its_windows` | `cli/fuse::c2_c9_wrong_ratings_are_refused` `libcheck/fuse::c4_every_fixture_gives_its_message` |
 | E0510 | `cli/temperature::c1_line_and_option` | `cli/temperature::c2_below_absolute_zero` |
 | E0511 | `cli/temperature::c1_line_and_option` | `cli/temperature::c3_two_lines` |
 | E0520 | `cli/pin_current::same_as_zero_volt_source` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
