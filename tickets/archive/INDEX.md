@@ -292,6 +292,7 @@
 | 222 | Diode breakdown knee `nbv` | done | 2026-12-26 | dev | [SUMMARY](222-diode-nbv/SUMMARY.md) |
 | 323 | Bug: `--reuse` is ignored without `.tran`; `fit --write-params` is refused only after the fit | done | 2026-12-30 | dev | [SUMMARY](323-reuse-and-write-params-checks/SUMMARY.md) |
 | 324 | Bug: `lohuwika robust` ignores `.step` without a message | done | 2026-12-30 | dev | [SUMMARY](324-robust-ignores-step/SUMMARY.md) |
+| 325 | Bug: silent wrong voltage behind diodes with a small `rs`; fixed steps stop there | done | 2026-12-30 | dev | [SUMMARY](325-diode-series-resistance-leakage/SUMMARY.md) |
 | 326 | Bug: `import asc` turns `.noise` and other known lines into comments | done | 2026-12-30 | dev | [SUMMARY](326-import-asc-new-analyses/SUMMARY.md) |
 | 327 | Bug: `.loop` with few points gives a wrong margin, `.noise` gives nonsense for a gain of 0, both without a message | done | 2026-12-30 | dev | [SUMMARY](327-loop-and-noise-doubtful-values/SUMMARY.md) |
 | 330 | Bug: `run` reports 2e10 V behind a diode with a B load, exit code 0 | done | 2026-12-26 | dev | [SUMMARY](330-step-control-runs-away/SUMMARY.md) |
