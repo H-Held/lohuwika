@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Netlists take `K<name> <L1> <L2> <k>` (coupled inductors, `M = k sqrt(L1 L2)`) and
+  `F<name> <n+> <n-> <vsense> <gain>` (current-controlled current source) in `.tran`, `.ac`, `.op`, `.dc` and `.noise`,
+  also in subcircuits and with `.param` and `.step`; results agree with ngspice within 1 %. New errors E1450 to E1459
+  ([docs/api/coupled-and-current-controlled.md](docs/api/coupled-and-current-controlled.md), LoHuWiKa#331). (Y)
 - Formulas of B sources and library parts run in the loops of the compiled solver, no longer one by one in the
   interpreter: the same CSV bits, `filt_l3` of suite50 1.40 times faster `solve_s`. A formula with a curve of a part
   file or more than 8 controls stays in the interpreter; `lohuwika run --timing` names it in the new key
