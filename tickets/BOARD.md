@@ -46,7 +46,6 @@ counts.
 | 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | blocked | easy | - | dev | [decision](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md) |
 | 333 | [`timer_l1` 1.3 times faster (rest of 192 R4)](333-timer-l1-speed/rd.md) | blocked | hard | - | dev | 192, [decision](../decisions/open/2026-12-26-192-timer-l1-speed.md) |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
-| 342 | [Windows CI: `lohuwika-mcp --test mcp_http` fails, state folder has 3 access entries](342-windows-mcp-state-folder-acl/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 344 | [Bug: `.pz ... zer` on a singular circuit gives E1184 instead of E1183](344-pz-zeros-singular-code/rd.md) | ready | easy | - | dev | none |
 | 345 | [Bug: `--period-cache --progress=json` says `cache.enabled: false` in progress lines of the general solver](345-progress-period-cache-general-solver/rd.md) | ready | easy | - | dev | none |
 | 346 | [Bug: `.ac`, `.loop` and `.noise` drop `l_vs_current` of a part with bead tables without a message](346-bead-with-l-vs-current-small-signal/rd.md) | ready | medium | - | dev | none |
@@ -76,7 +75,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 ## Can start now
 
 - 037, 083, 113, 178, 218, 323, 324, 326, 327: code complete and pushed on their ticket branches (2026-12-29), locks
-  released. Linux CI green; Windows CI red only by 342, as on `dev`. Left: merge `dev`, full run, `SUMMARY.md`, merge.
+  released. Linux CI green; Windows CI was red only by 342 (done 2026-12-30). Left: merge `dev`, full run, `SUMMARY.md`, merge.
   Continue on the existing branch, `PROGRESS.md` first. 113 before 037. 037, 178 and 218 conflict with each other in some files.
 - 325: pushed (2026-12-29), lock released. CI red: `a_snapshot_keeps_the_changed_unknowns` (281) fails, see its `PROGRESS.md`.
 - 025: ready since 2026-12-26, 021 and 242 done.

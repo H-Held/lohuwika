@@ -75,7 +75,7 @@ tool name of the client is logged as `?`. Arguments and tokens are never logged.
     owned by the current user: else exit 1 with
     `unsafe state folder <dir>: it is a link`, `not a folder` or `owned by another user`.
     Unix: an own folder with group or other rights is set to 0700. Windows: inheritance
-    removed, only the current user (read back, exactly one entry). `whoami` and `icacls`
+    and explicit entries of other accounts removed, only the current user (read back, exactly one entry). `whoami` and `icacls`
     are taken from `%SystemRoot%\System32`, never from `PATH`. Files are removed when the
     server ends normally or with Ctrl+C; after a crash they stay, but they belong to a
     dead process.
