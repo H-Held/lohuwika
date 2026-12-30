@@ -103,6 +103,10 @@ pub struct Simulation {
     /// Informational notices (LoHuWiKa#104): e.g. a test level outside the standard's levels,
     /// or a maximum step the solver reduces near fast pulses.
     pub notices: Vec<Diagnostic>,
+    /// Those of [`Simulation::notices`] about coils of a board (LoHuWiKa#178).
+    pub board_notices: Vec<Diagnostic>,
+    /// Checksum of the board and its config; `None` without `.board`.
+    pub board_sum: Option<String>,
     /// `.meas tran` lines with their `.check` limits, in netlist order (LoHuWiKa#054); see
     /// [`crate::measure::evaluate`].
     pub measures: Vec<crate::measure::Measure>,
@@ -237,6 +241,8 @@ pub(crate) fn build(
             start: 0.0,
             warnings: Vec::new(),
             notices: Vec::new(),
+            board_notices: Vec::new(),
+            board_sum: None,
             measures: Vec::new(),
             ffts: Vec::new(),
             op: false,

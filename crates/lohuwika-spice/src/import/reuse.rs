@@ -27,6 +27,7 @@ fn same_but_value(a: &FlatElement, b: &FlatElement) -> bool {
         expr_key,
         expr_text,
         expr,
+        series_ohms,
         loc,
     } = a;
     has_value(a)
@@ -44,6 +45,7 @@ fn same_but_value(a: &FlatElement, b: &FlatElement) -> bool {
         && *expr_key == b.expr_key
         && *expr_text == b.expr_text
         && *expr == b.expr
+        && *series_ohms == b.series_ohms
         && *loc == b.loc
 }
 
@@ -73,6 +75,7 @@ pub fn changed_values(old: &FlatNetlist, new: &FlatNetlist) -> Option<Vec<(usize
         report,
         parts,
         pins,
+        board,
     } = old;
     let same = elements.len() == new.elements.len()
         && *title == new.title
@@ -82,7 +85,8 @@ pub fn changed_values(old: &FlatNetlist, new: &FlatNetlist) -> Option<Vec<(usize
         && *files == new.files
         && *report == new.report
         && *parts == new.parts
-        && *pins == new.pins;
+        && *pins == new.pins
+        && *board == new.board;
     if !same {
         return None;
     }

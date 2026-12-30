@@ -8,15 +8,13 @@ use std::io::{BufWriter, Write};
 use lohuwika_core::sim::circuit::{Sample, SimResult, SweepPoint};
 use lohuwika_core::Error;
 use lohuwika_spice::import::{DcAxis, DcSweep, DcTarget, ImportOptions, Simulation};
-use lohuwika_spice::netlist::{
-    collect_definitions, flatten_stepped, read_spice_file, Deck, FlattenOptions, ReadOptions,
-};
+use lohuwika_spice::netlist::{collect_definitions, flatten_stepped, Deck, FlattenOptions};
 use lohuwika_spice::parts::{DriveClamp, LimitCheck, LimitViolation, PartLibrary, PartLimit};
 
 use crate::csv::{push_g10, write_g10};
 use crate::ratings_cmd::{self, Ratings};
 use crate::record_cmd::{Choice, Kept};
-use crate::{measure_cmd, parts_cmd, report, RunOutcome};
+use crate::{boards, measure_cmd, parts_cmd, report, RunOutcome};
 
 /// Code of a point that did not converge.
 const NOT_CONVERGED: &str = "E1041";
@@ -44,7 +42,7 @@ struct Rebuild<'a> {
 
 impl<'a> Rebuild<'a> {
     fn new(run: &'a Sweep<'a>, dc: &DcSweep, err: &mut dyn Write) -> Result<Self, RunOutcome> {
-        let deck = read_spice_file(run.netlist, &ReadOptions::default());
+        let deck = boards::read(run.netlist);
         let defs = collect_definitions(&deck, &mut Vec::new());
         let known = &defs.scopes[0].params;
         let unknown = |a: &&DcAxis| {

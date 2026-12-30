@@ -120,6 +120,8 @@ impl Importer<'_> {
                 ".tol" => {}
                 // LoHuWiKa#012: read with the library parts.
                 ".stim" => {}
+                // LoHuWiKa#178: its values are in the elements.
+                ".board" => {}
                 ".save" => {
                     let signals = signals(d)?;
                     self.sim.save.extend(signals);

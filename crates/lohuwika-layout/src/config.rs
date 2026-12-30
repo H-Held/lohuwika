@@ -82,6 +82,8 @@ pub struct Config {
     pub live: Vec<LiveParam>,
     /// `[thermal]`, `[[heat_source]]`, `[[fixed_temperature]]` (LoHuWiKa#037).
     pub thermal: thermal::ThermalConfig,
+    /// `[[coil]]` (LoHuWiKa#178).
+    pub coils: Vec<Coil>,
 }
 
 /// `[[live.param]]`: an element of a netlist whose value comes from the layout.
@@ -109,6 +111,19 @@ impl std::fmt::Display for LiveSource {
             Self::Loop(name) => write!(f, "loop:{name}"),
         }
     }
+}
+
+/// `[[coil]]`: a piece of copper between two ends as an inductor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Coil {
+    /// Also a name in netlists.
+    pub name: String,
+    pub from: DcPlace,
+    pub to: DcPlace,
+    /// `use`: which copper counts besides pads and vias.
+    pub tracks: bool,
+    pub zones: bool,
+    pub line: usize,
 }
 
 /// `[[inductor]]`: an inductor of the board with its library part and its current.
@@ -482,6 +497,7 @@ impl Config {
             stray: StrayRules::default(),
             live: Vec::new(),
             thermal: thermal::ThermalConfig::default(),
+            coils: Vec::new(),
         }
     }
 
@@ -520,6 +536,11 @@ impl Config {
     /// `[[inductor]]` entries, limited to the members of `group` like [`Config::entries_for`].
     pub fn inductors_for(&self, group: Option<&str>) -> Result<Vec<&StrayInductor>, LayoutError> {
         self.in_group(self.inductors.iter(), |l| &l.reference, group)
+    }
+
+    /// `[[coil]]` entries, limited to the members of `group` like [`Config::entries_for`].
+    pub fn coils_for(&self, group: Option<&str>) -> Result<Vec<&Coil>, LayoutError> {
+        self.in_group(self.coils.iter(), |c| &c.name, group)
     }
 
     fn in_group<'a, T>(
@@ -563,8 +584,9 @@ impl Config {
             }
         }
         let dc_ports = self.dc.sources.iter().chain(&self.dc.sinks);
-        for p in dc_ports {
-            match &p.place {
+        let coil_ends = self.coils.iter().flat_map(|c| [&c.from, &c.to]);
+        for place in dc_ports.map(|p| &p.place).chain(coil_ends) {
+            match place {
                 DcPlace::Pad(a) if board.pad(a).is_none() => return Err(unknown("pad", a)),
                 DcPlace::Area { layer, .. } if !board.copper_layers().any(|l| &l.name == layer) => {
                     return Err(unknown("layer", layer))
@@ -661,6 +683,7 @@ impl Config {
             .chain(self.loops.iter().map(|l| l.name.as_str()))
             .chain(self.decoupling.iter().map(|d| d.name.as_str()))
             .chain(self.inductors.iter().map(|l| l.reference.as_str()))
+            .chain(self.coils.iter().map(|c| c.name.as_str()))
             .collect();
         for g in &self.groups {
             for m in &g.members {
@@ -1019,6 +1042,22 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
                     cfg.inductors.push(inductor(&path, t)?);
                 }
             }
+            "coil" => {
+                for t in tables(&path, &top.value, "coil")? {
+                    let new = coil(&path, t)?;
+                    let same = |c: &&Coil| c.name.eq_ignore_ascii_case(&new.name);
+                    // The same name twice has its own message.
+                    if let Some(c) = cfg.coils.iter().find(same).filter(|c| c.name != new.name) {
+                        let what = format!(
+                            "coil names '{}' and '{}' differ only in case; netlists take them as \
+                             the same",
+                            c.name, new.name
+                        );
+                        return Err(invalid(&path, new.line, &what));
+                    }
+                    cfg.coils.push(new);
+                }
+            }
             "stray" => cfg.stray = stray(&path, table(&path, &top.value, "stray")?)?,
             "live" => {
                 let t = table(&path, &top.value, "live")?;
@@ -1084,6 +1123,7 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
         .chain(cfg.loops.iter().map(|l| (&l.name, l.line)))
         .chain(cfg.decoupling.iter().map(|d| (&d.name, d.line)))
         .chain(cfg.inductors.iter().map(|l| (&l.reference, l.line)))
+        .chain(cfg.coils.iter().map(|c| (&c.name, c.line)))
         .chain(dc_names)
     {
         if !seen.insert(name.clone()) {
@@ -1698,6 +1738,78 @@ fn live_param(path: &Path, t: &Table) -> Result<LiveParam, LayoutError> {
     Ok(LiveParam {
         element,
         source,
+        line,
+    })
+}
+
+/// One `[[coil]]`.
+fn coil(path: &Path, t: &Table) -> Result<Coil, LayoutError> {
+    only_keys(path, t, &["name", "from", "to", "use"])?;
+    let line = t.span.start.line;
+    let name = req_str(path, t, "name", line)?;
+    let good = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    if !name.chars().all(good) || !name.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+        let what = format!(
+            "coil name {name:?} cannot be a name in a netlist (allowed: letters, digits, _ and -, \
+             first a letter or a digit)"
+        );
+        return Err(invalid(path, line, &what));
+    }
+    let end = |key: &str| -> Result<DcPlace, LayoutError> {
+        let what = format!(
+            "coil '{name}' needs '{key}': a pad \"REF.PAD\", or an area \
+             {{ layer = \"F.Cu\", from = [x, y], to = [x, y] }}"
+        );
+        let n = t.get(key).ok_or_else(|| invalid(path, line, &what))?;
+        if let Some(area) = n.as_table() {
+            only_keys(path, area, &["layer", "from", "to"])?;
+            let line = n.span.start.line;
+            return Ok(DcPlace::Area {
+                layer: req_str(path, area, "layer", line)?,
+                from: point(path, area, "from", line)?,
+                to: point(path, area, "to", line)?,
+            });
+        }
+        let pad = n.as_str().filter(|s| !s.is_empty());
+        pad.map(|p| DcPlace::Pad(p.to_owned()))
+            .ok_or_else(|| invalid(path, n.span.start.line, &what))
+    };
+    let (from, to) = (end("from")?, end("to")?);
+    let together = match (&from, &to) {
+        (DcPlace::Pad(a), DcPlace::Pad(b)) => a == b,
+        (
+            DcPlace::Area { layer, from, to },
+            DcPlace::Area {
+                layer: other,
+                from: a,
+                to: b,
+            },
+        ) => {
+            let apart = |p: f64, q: f64, r: f64, s: f64| p.max(q) < r.min(s) || r.max(s) < p.min(q);
+            layer == other && !apart(from.0, to.0, a.0, b.0) && !apart(from.1, to.1, a.1, b.1)
+        }
+        _ => false,
+    };
+    if together {
+        let what = format!("coil '{name}': 'from' and 'to' are the same copper");
+        return Err(invalid(path, line, &what));
+    }
+    let (mut tracks, mut zones) = (true, true);
+    if t.get("use").is_some() {
+        let kinds = str_list(path, t, "use")?;
+        if kinds.is_empty() || kinds.iter().any(|k| k != "tracks" && k != "zones") {
+            let what = format!("coil '{name}': 'use' must list \"tracks\", \"zones\" or both");
+            return Err(invalid(path, line, &what));
+        }
+        let given = |kind: &str| kinds.iter().any(|k| k == kind);
+        (tracks, zones) = (given("tracks"), given("zones"));
+    }
+    Ok(Coil {
+        name,
+        from,
+        to,
+        tracks,
+        zones,
         line,
     })
 }

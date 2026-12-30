@@ -19,6 +19,7 @@
 //! ```
 
 mod ac_cmd;
+mod boards;
 mod cache;
 mod calc_cmd;
 mod comm_cmd;
@@ -75,7 +76,7 @@ use lohuwika_core::period_cache::PeriodCacheSettings;
 use lohuwika_core::sim::circuit::table::OUT_OF_ROOM;
 use lohuwika_core::sim::circuit::{RowSink, ShootSettings, Table};
 use lohuwika_spice::import::{build_simulation, ImportOptions};
-use lohuwika_spice::netlist::{load_spice_file, take_file_read_time, FlattenOptions, ReadOptions};
+use lohuwika_spice::netlist::{take_file_read_time, FlattenOptions};
 use lohuwika_spice::parts::PartLimit;
 
 pub use csv::{format_g10, write_csv};
@@ -130,7 +131,8 @@ const USAGE_TEXT: &str = "Usage:
                                    which fault breaks which .check (docs/api/robust.md)
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
-                                   crossings, kelvin, loops, decoupling, stray, hf, thermal)
+                                   crossings, kelvin, loops, decoupling, stray,
+                                   hf, thermal, coil)
   lohuwika live <board.kicad_pcb> --live <target> [options]
                                    watch a KiCad 10 board and send the layout checks, and a
                                    Monte Carlo analysis with values of the layout, after
@@ -1218,7 +1220,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
         if let Some(option) = conflict {
             return usage_error(err, &format!("{option} cannot be used with {what}"));
         }
-        let deck = lohuwika_spice::netlist::read_spice_file(&netlist, &ReadOptions::default());
+        let deck = boards::read(&netlist);
         if !matches!(lohuwika_spice::netlist::step_sweep(&deck), Ok(None)) {
             return usage_error(err, &format!("{what} cannot be used with .step"));
         }
@@ -1230,6 +1232,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
         if flat.directives.iter().any(|d| d.name == ".fft") {
             fft_cmd::not_with(what, err);
         }
+        boards::print_notices(&flat.board.notices, err);
         // LoHuWiKa#336: parameters of part instances are checked with the library.
         let parts =
             if !libraries.is_empty() && lohuwika_spice::netlist::tolerates_part_parameters(&flat) {
@@ -1274,7 +1277,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
     let stepped = std::fs::read(&netlist)
         .ok()
         .filter(|t| in_project || t.windows(5).any(|w| w.eq_ignore_ascii_case(b".step")))
-        .map(|_| lohuwika_spice::netlist::read_spice_file(&netlist, &ReadOptions::default()));
+        .map(|_| boards::read(&netlist));
     if let Some(deck) = stepped {
         let sweep = match lohuwika_spice::netlist::step_sweep(&deck) {
             Ok(s) => s,
@@ -1304,6 +1307,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
             if let Err(f) = comm_cmd::of_netlist(&netlist, err) {
                 return comm_failed(&f, err).code;
             }
+            boards::step_notices(&deck, err);
             return step_cmd::run(&runs(vary), live.as_ref(), out, err).code;
         }
     }
@@ -1667,7 +1671,7 @@ fn simulate(
     let _ = take_file_read_time();
     let begin = Instant::now();
     let built = if libraries.is_empty() {
-        let flat = load_spice_file(netlist, &ReadOptions::default(), &FlattenOptions::default());
+        let flat = boards::load(netlist);
         import(&flat, None, opt, err)
     } else {
         parts_cmd::build(netlist, libraries, opt, err)

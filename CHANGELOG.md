@@ -23,6 +23,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   harmonics and with a transient that starts in it, and warns or refuses. New errors E1150 to E1157. New in the
   crates: module `sim::circuit::hb` with `Circuit::harmonic_balance`, `Simulation::hb`
   ([docs/api/hb.md](docs/api/hb.md), LoHuWiKa#083). (Y)
+- Copper of a KiCad board as a coil in the simulation: `L1 a b coil=ant` with `.board "x.kicad_pcb"` takes inductance and
+  DC resistance from the tracks and zones between two ends (`[[coil]]` in `lohuwika-layout.toml`). In `run` with every
+  analysis, `test`, `robust`, `fit`, `report`, `import asc` and in the key of stored results. New tool `lohuwika layout coil`
+  with `--netlist <file>` for one subcircuit per coil. Direct current: no skin and proximity effect, no winding
+  capacitance. New errors E1480 to E1489. New in the crates: `lohuwika_layout::coil`,
+  `lohuwika_spice::board` ([docs/api/pcb-coils.md](docs/api/pcb-coils.md),
+  [docs/api/layout.md](docs/api/layout.md#tool-coil-inductance-of-copper-lohuwika178), LoHuWiKa#178). (Y)
 - PCB edit tools in `lohuwika-mcp` (level `edit`): `pcb_place_footprint`, `pcb_move_item`, `pcb_add_track`,
   `pcb_add_via`, `pcb_delete_items`, `pcb_set_field`. One undoable KiCad commit per call, dropped on any failure; the
   answer has `commit_id`, created, changed (before, after) and deleted UUIDs. Locked items, unknown nets and duplicate

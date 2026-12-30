@@ -32,6 +32,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika layout loops` | `layout/loops::c13_way_along_the_copper_of_a_converter` | `layout/loops::c2_a_pad_without_tracks_is_found` |
 | `lohuwika layout decoupling` | `layout/decoupling::c1_c3_c13_a_close_capacitor_is_good` | `layout/decoupling::c7_a_capacitor_on_other_nets_is_a_finding` |
 | `lohuwika layout stray` | `layout/stray::c13_voltage_of_a_drum_equals_the_hand_value` | `layout/stray::c10_inductor_without_construction` |
+| `lohuwika layout coil` | `cli/pcb_coils::c21_documented_commands_run` `layout/coil::c1_straight_track_has_the_values_of_the_formula` `layout/coil::c2_a_zone_like_a_track_has_its_values` `layout/coil::c4_square_spiral_is_near_the_wheeler_formula` `layout/coil::c6_two_layers_with_a_via` `layout/coil::an_arc_has_the_inductance_of_a_neumann_sum` `layout/coil::the_tool_hf_has_the_same_values_at_low_frequency` | `layout/coil::c16_too_many_pieces` `layout/coil::c5_the_direction_of_the_current_counts` |
+| `layout coil`, copper of another net | `layout/coil::c4_square_spiral_is_near_the_wheeler_formula` | `layout/coil::c17_copper_of_another_net_is_a_warning` |
+| `[[coil]]` of the layout config | `layout/coil::c3_use_tracks_ignores_zones` | `layout/coil::config_errors` |
 | `lohuwika layout hf` | `layout/hf::c5_c12_high_frequency_returns_under_the_trace` `layout/hf::c1_bar_self_inductance_equals_ruehli` | `layout/hf::c10_negative_frequency_is_e0951` `layout/hf::c7_too_fine_grid_stops_before_the_matrix` |
 | `lohuwika layout thermal` | `layout/thermal::c1_fin_matches_the_formula` `layout/thermal::a_board_cools_by_radiation_with_the_fourth_power_in_kelvin` | `layout/thermal::c2_without_convection_on_one_side_the_fin_check_fails` `layout/thermal::c10_with_half_the_copper_conductivity_the_fin_check_fails` |
 | `layout stray`, field of an air gap | `layout/stray::ctl307_c01_gap_field_of_the_coupled_inductor` `layout/stray::every_library_part_with_a_gap_has_its_data` | `layout/stray::ctl307_c02_gap_without_the_data_for_its_field` |
@@ -204,6 +207,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --steady` | `layout/thermal::c11_without_heat_the_board_has_the_temperature_of_the_air` | `layout/thermal::c12_a_closed_board_stores_all_heat` `layout/thermal::options_belong_to_the_tool` |
 | `layout --csv` | `layout/thermal::c6_c15_c18_images_only_on_request_and_a_column_per_pad` | `layout/thermal::files_that_cannot_be_written_are_e0904` |
 | `layout --png-every` | `layout/thermal::c6_c15_c18_images_only_on_request_and_a_column_per_pad` | `layout/thermal::options_belong_to_the_tool` `layout/thermal::setup_errors_are_e0903` |
+| `layout --netlist` | `layout/coil::netlist_has_one_subcircuit_per_coil` `cli/pcb_coils::c13_exported_subcircuit` | `layout/coil::netlist_has_one_subcircuit_per_coil` `cli/pcb_coils::board_and_config_are_inputs` |
 | `layout --view` | `cli/layout_cli::field_through_the_cli_writes_view_png_and_json` | `layout/field::write_errors_are_e0942_and_options_belong_to_their_tool` |
 | `layout --ref-net` | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | `layout --ipc-check` | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::other_tools_refuse_the_check` |
@@ -322,6 +326,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `min`, `max` of a signal | `cli/signal_state_limit::c1_the_signal_stops_at_its_limits` | `cli/signal_state_limit::c2_without_limits_the_state_winds_up` |
 | `[[limits]]` of a library part | `cli/part_limits::c3_c4_a_limit_with_when_counts_only_while_it_is_true` | `cli/part_limits::c5_c6_a_violation_counts_only_when_it_is_longer_than_min_time` `cli/part_limits::a_limit_without_a_number_is_violated` |
 | `[[drives]]` of a library part | `cli/stimulus::lib012_c01_default_without_a_stimulus` | `cli/stimulus::names_of_drives_are_unique_in_the_part` |
+| `.board` | `cli/pcb_coils::c7_c12_step_into_the_coil` `cli/pcb_coils::path_counts_from_the_file_with_the_line` `cli/pcb_coils::every_analysis_takes_the_coil` `cli/pcb_coils::project_files_and_kicad_projects` | `cli/pcb_coils::project_files_and_kicad_projects` `cli/pcb_coils::c10_missing_board` `cli/pcb_coils::other_commands_take_or_refuse_the_board` |
+| `coil=` of an inductor | `cli/pcb_coils::c7_c12_step_into_the_coil` `cli/pcb_coils::c11_typed_inductance` | `cli/pcb_coils::c8_c9_errors_in_the_netlist` |
+| `run --cache` with a board | `cli/pcb_coils::stored_results_know_the_board` | `cli/pcb_coils::stored_results_know_the_board` |
 | `.stim` | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::malformed_lines_are_refused` |
 | `stim` of a reference test | `cli/stimulus::lib012_c29_one_reference_test_per_mode` | `cli/stimulus::stimuli_of_a_reference_test_are_checked` |
 | measurement file as reference waveform | `cli/stimulus::lib012_c27_reference_in_another_unit_of_the_quantity` | `cli/stimulus::lib012_c28_reference_of_another_quantity` |
@@ -802,6 +809,16 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | W1461 | `cli/cache::second_run_is_a_hit_with_the_same_output` | `cli/cache::unwritable_cache_folder_is_a_warning` |
 | E1470 | `cli/part_limits::c1_a_value_above_the_limit_is_an_error_and_the_run_goes_on` `cli/part_limits::a_limit_without_a_number_is_violated` | `cli/part_limits::c2_c7_below_and_at_the_limit_is_no_violation` |
 | W1470 | `cli/part_limits::c10_c11_ratings_warn_and_off` | `cli/part_limits::c2_c7_below_and_at_the_limit_is_no_violation` |
+| E1480 | `layout/coil::c1_straight_track_has_the_values_of_the_formula` | `layout/coil::c3_use_tracks_ignores_zones` |
+| E1481 | `layout/coil::c6_two_layers_with_a_via` | `layout/coil::c14_ends_on_two_nets` |
+| E1482 | `cli/pcb_coils::c7_c12_step_into_the_coil` | `cli/pcb_coils::c8_c9_errors_in_the_netlist` |
+| E1483 | `cli/pcb_coils::path_counts_from_the_file_with_the_line` | `cli/pcb_coils::c8_c9_errors_in_the_netlist` |
+| E1484 | `layout/coil::c4_square_spiral_is_near_the_wheeler_formula` | `layout/coil::c16_too_many_pieces` |
+| E1485 | `layout/coil::both_ends_on_the_same_two_nets` | `layout/coil::both_ends_on_the_same_two_nets` |
+| E1486 | `layout/coil::c5_the_direction_of_the_current_counts` `layout/coil::pads_as_ends_and_a_sharp_corner` | `layout/coil::a_grid_that_closes_a_gap_is_refused` |
+| E1487 | `layout/coil::netlist_has_one_subcircuit_per_coil` | `layout/coil::netlist_has_one_subcircuit_per_coil` |
+| E1488 | `spice/board::a_source_gives_the_values` | `spice/board::a_deck_without_a_source_is_refused` |
+| E1489 | `cli/pcb_coils::c7_c12_step_into_the_coil` | `cli/pcb_coils::c8_c9_errors_in_the_netlist` |
 | E1490 | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c12_broken_projects` |
 | E1491 | `cli/import_kicad::c7_ic_left_out_of_the_simulation` | `cli/import_kicad::c6_ic_without_a_model` |
 | E1492 | `cli/import_kicad::c2_hierarchy_units_bus_rotation_equal_kicad` | `cli/import_kicad::c12_broken_projects` |

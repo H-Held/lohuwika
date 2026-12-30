@@ -14,9 +14,7 @@ use lohuwika_core::sim::circuit::SimResult;
 use lohuwika_libformat::toml::{self, Data, Node, Table};
 use lohuwika_libformat::units::{parse_quantity, QuantityError};
 use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
-use lohuwika_spice::netlist::{
-    load_spice_file, read_spice_file, step_sweep, FlattenOptions, ReadOptions,
-};
+use lohuwika_spice::netlist::step_sweep;
 use lohuwika_spice::parts::LimitViolation;
 
 use crate::comm_cmd;
@@ -27,7 +25,7 @@ use crate::pdf_report::Failure;
 use crate::ratings_cmd::{self, Ratings};
 use crate::sidecar::{self, Sidecar, TestStimulus};
 use crate::{
-    parts_cmd, report, step_cmd, usage_error, EXIT_CHECK, EXIT_INPUT, EXIT_OK, EXIT_USAGE,
+    boards, parts_cmd, report, step_cmd, usage_error, EXIT_CHECK, EXIT_INPUT, EXIT_OK, EXIT_USAGE,
 };
 
 /// Version of the JSON test report.
@@ -862,7 +860,7 @@ fn import(path: &str, stop: f64, o: &Options, err: &mut dyn Write) -> Result<Sim
     if !o.libraries.is_empty() {
         return parts_cmd::build(path, &o.libraries, &opt, err).map_err(|r| failed(r.errors));
     }
-    let flat = load_spice_file(path, &ReadOptions::default(), &FlattenOptions::default());
+    let flat = boards::load(path);
     build_simulation(&flat, &opt).map_err(|e| {
         let mut errors = Vec::new();
         for d in e.diagnostics() {
@@ -879,7 +877,7 @@ fn import(path: &str, stop: f64, o: &Options, err: &mut dyn Write) -> Result<Sim
 /// A netlist with `.step` is an error: the test would see only the value of its `.param`
 /// (LoHuWiKa#317).
 fn refuse_steps(path: &str, err: &mut dyn Write) -> Result<(), Status> {
-    let (code, loc, text) = match step_sweep(&read_spice_file(path, &ReadOptions::default())) {
+    let (code, loc, text) = match step_sweep(&boards::read(path)) {
         Ok(None) => return Ok(()),
         Ok(Some(sweep)) => {
             let loc = sweep.locs[0].clone();
@@ -925,6 +923,7 @@ fn run_checks(
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
+    boards::print_notices(&simulation.board_notices, err);
     if !simulation.transient {
         let text = format!("{path}: no .tran directive; lohuwika test needs it for the steps");
         let _ = writeln!(err, "lohuwika: error {} {text}", report::INPUT);

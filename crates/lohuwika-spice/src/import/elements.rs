@@ -92,11 +92,12 @@ impl Importer<'_> {
             'l' => {
                 let n = nodes(e, 2)?;
                 let v = value(e)?;
+                let first = self.behind_coil(e)?;
                 core(
                     e,
                     self.sim
                         .circuit
-                        .inductor(&n[0], &n[1], v, &current_name(&e.name)),
+                        .inductor(&first, &n[1], v, &current_name(&e.name)),
                 )
             }
             'v' => {
@@ -176,6 +177,25 @@ impl Importer<'_> {
         if ohms == 0.0 {
             return Ok(net.clone());
         }
+        let inner = self.inner_node(e, suffix)?;
+        core(e, self.sim.circuit.resistor(net, &inner, ohms))?;
+        self.tap(e, k, Terminal::A);
+        Ok(inner)
+    }
+
+    /// Net the inductor of a coil on a board (LoHuWiKa#178) connects to: `<element>#coil` behind
+    /// the resistance of the copper. The inductor stays the last device and the one with the pins.
+    fn behind_coil(&mut self, e: &FlatElement) -> Result<String> {
+        let Some(ohms) = e.series_ohms else {
+            return Ok(e.nodes[0].clone());
+        };
+        let inner = self.inner_node(e, "coil")?;
+        core(e, self.sim.circuit.resistor(&e.nodes[0], &inner, ohms))?;
+        Ok(inner)
+    }
+
+    /// The name `<element>#<suffix>` of a node inside an element.
+    fn inner_node(&self, e: &FlatElement, suffix: &str) -> Result<String> {
         let inner = format!("{}#{suffix}", e.name);
         if self.net.elements.iter().any(|x| x.nodes.contains(&inner)) {
             return fail(
@@ -186,8 +206,6 @@ impl Importer<'_> {
                 ),
             );
         }
-        core(e, self.sim.circuit.resistor(net, &inner, ohms))?;
-        self.tap(e, k, Terminal::A);
         Ok(inner)
     }
 

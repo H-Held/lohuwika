@@ -393,6 +393,11 @@ pub(crate) fn key_text(netlist: &str, simulation: &Simulation, libraries: &[Stri
         short.push(format!("stimulus {}", line_without_folder(&line)));
         lines.push(format!("stimulus {line}"));
     }
+    // Board and config of the coils (LoHuWiKa#178), as they were read.
+    if let Some(sum) = &simulation.board_sum {
+        short.push(format!("board {sum}"));
+        lines.push(format!("board {sum}"));
+    }
     Key {
         file: key_with(FILE_KEY_FORMAT, short, netlist, simulation),
         text: key_with(KEY_FORMAT, lines, netlist, simulation),

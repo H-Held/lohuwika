@@ -144,10 +144,7 @@ pub fn grid(board: &Board, dc: &DcConfig) -> Result<Grid, LayoutError> {
     if layers.is_empty() {
         return Err(setup("board has no copper layer".to_owned()));
     }
-    let extent = match board.outline {
-        Some(b) => b,
-        None => copper_box(board).ok_or_else(|| setup("board has no copper".to_owned()))?,
-    };
+    let extent = extent(board).ok_or_else(|| setup("board has no copper".to_owned()))?;
     let h = dc.grid_mm;
     let nx = (extent.width() / h).ceil().max(1.0);
     let ny = (extent.height() / h).ceil().max(1.0);
@@ -166,6 +163,11 @@ pub fn grid(board: &Board, dc: &DcConfig) -> Result<Grid, LayoutError> {
         layers: layers.iter().map(|l| l.0.clone()).collect(),
         thickness_mm: layers.iter().map(|l| l.1).collect(),
     })
+}
+
+/// The part of the plane that the grid covers: the outline, else the box of the copper.
+pub(crate) fn extent(board: &Board) -> Option<BBox> {
+    board.outline.or_else(|| copper_box(board))
 }
 
 /// Box of all copper items (board without outline).
@@ -273,6 +275,11 @@ impl Painted {
             })
             .collect()
     }
+}
+
+/// The copper of `board` on its grid, without a solution (LoHuWiKa#178).
+pub(crate) fn copper(board: &Board, dc: &DcConfig) -> Result<Raster, LayoutError> {
+    Ok(paint(board, dc, grid(board, dc)?).raster)
 }
 
 /// Paint the board into a raster with groups (pads, via lands, areas).
@@ -468,6 +475,29 @@ pub(crate) fn check_ports(dc: &DcConfig) -> Result<(), LayoutError> {
     Ok(())
 }
 
+/// A solver for the voltages: matrix, currents, wanted and still good residual, iterations.
+pub(crate) type Solver = fn(&solver::Csr, &[f64], f64, f64, usize) -> solver::CgResult;
+
+/// As [`solve`], with another solver (LoHuWiKa#178).
+pub(crate) fn solve_with(
+    board: &Board,
+    dc: &DcConfig,
+    temperature: Option<&[f64]>,
+    solver: Solver,
+) -> Result<Solution, LayoutError> {
+    check_ports(dc)?;
+    let painted = paint(board, dc, grid(board, dc)?);
+    solve_nodes(
+        board,
+        dc,
+        &painted,
+        temperature,
+        None,
+        &|| false,
+        Some(solver),
+    )
+}
+
 /// As [`solve_until`] on a painted board, for a `dc` that passed [`check_ports`]. `start`: voltage
 /// per cell near the solution and the limits (tolerance, floor) of the residual; without it the solver
 /// starts at 0 with [`TOLERANCE`] and [`FLOOR`].
@@ -478,6 +508,19 @@ pub(crate) fn solve_painted(
     temperature: Option<&[f64]>,
     start: Option<(&[f64], (f64, f64))>,
     stop: &dyn Fn() -> bool,
+) -> Result<Solution, LayoutError> {
+    solve_nodes(board, dc, painted, temperature, start, stop, None)
+}
+
+/// [`solve_painted`]; a `solver` of its own gets neither `start` nor `stop`.
+fn solve_nodes(
+    board: &Board,
+    dc: &DcConfig,
+    painted: &Painted,
+    temperature: Option<&[f64]>,
+    start: Option<(&[f64], (f64, f64))>,
+    stop: &dyn Fn() -> bool,
+    solver: Option<Solver>,
 ) -> Result<Solution, LayoutError> {
     let (r, kinds, group_cells) = (&painted.raster, &painted.kinds, &painted.cells);
     let grid = r.grid.clone();
@@ -764,9 +807,10 @@ pub(crate) fn solve_painted(
         }
         (x, limits)
     });
-    let res = match first {
-        Some((x, limits)) => solver::cg_from(&a, &rhs, x, limits, dc.max_iterations, stop),
-        None => solver::cg_until(&a, &rhs, (TOLERANCE, FLOOR), dc.max_iterations, stop),
+    let res = match (solver, first) {
+        (Some(solve), _) => solve(&a, &rhs, TOLERANCE, FLOOR, dc.max_iterations),
+        (None, Some((x, limits))) => solver::cg_from(&a, &rhs, x, limits, dc.max_iterations, stop),
+        (None, None) => solver::cg_until(&a, &rhs, (TOLERANCE, FLOOR), dc.max_iterations, stop),
     };
     if !res.converged {
         return Err(LayoutError::input(

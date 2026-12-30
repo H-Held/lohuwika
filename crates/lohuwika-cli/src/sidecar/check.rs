@@ -10,15 +10,14 @@ use std::path::Path;
 use lohuwika_libformat::toml::Data;
 use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
 use lohuwika_spice::netlist::{
-    flatten, flatten_with_parts, read_spice_file, step_sweep, tolerance_errors, with_project_lines,
-    FlattenOptions, ReadOptions,
+    flatten, flatten_with_parts, step_sweep, tolerance_errors, with_project_lines, FlattenOptions,
 };
 use lohuwika_spice::parts::{build_simulation_with_parts, BuildError, PartLibrary};
 
 use super::{Problem, Sidecar};
 use crate::pdf_report::project;
 use crate::test_cmd::{self, Spec};
-use crate::{report, step_cmd, usage_error, EXIT_INPUT, EXIT_OK};
+use crate::{boards, report, step_cmd, usage_error, EXIT_INPUT, EXIT_OK};
 
 /// Version of the JSON answer.
 pub(crate) const PROJECT_CHECK_VERSION: &str = "1.0";
@@ -92,7 +91,7 @@ fn build(
     sidecar: &Sidecar,
     problems: &mut Vec<Problem>,
 ) -> Option<Simulation> {
-    let deck = read_spice_file(netlist, &ReadOptions::default());
+    let deck = boards::read(netlist);
     let key_of_line = |file: &str, line: usize| {
         (1..200)
             .map(|col| sidecar.key_at(file, line, col))
@@ -340,7 +339,7 @@ fn check(arg: &str, libraries: &[String]) -> (Option<String>, Vec<Problem>) {
         });
     }
     if !specs.is_empty() {
-        let own = step_sweep(&read_spice_file(&path, &ReadOptions::default()));
+        let own = step_sweep(&boards::read(&path));
         if let Ok(Some(sweep)) = own {
             let loc = &sweep.locs[0];
             problems.push(Problem {

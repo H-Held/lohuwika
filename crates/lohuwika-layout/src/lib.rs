@@ -10,6 +10,7 @@
 //! ```
 
 pub mod board;
+pub mod coil;
 pub mod config;
 pub mod copper;
 pub mod crossings;
@@ -40,7 +41,7 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 10] = [
+pub const TOOLS: [&str; 11] = [
     "info",
     "dc",
     "field",
@@ -51,6 +52,7 @@ pub const TOOLS: [&str; 10] = [
     "stray",
     "hf",
     "thermal",
+    "coil",
 ];
 /// Entries kept per list with `--detail summary`.
 pub const SUMMARY_ENTRIES: usize = 10;
@@ -184,6 +186,8 @@ pub struct Options {
     pub csv: Option<PathBuf>,
     /// `thermal`: an image every so many seconds (`--png-every`).
     pub png_every: Option<f64>,
+    /// `coil`: file with one subcircuit per coil (`--netlist`, LoHuWiKa#178).
+    pub netlist: Option<PathBuf>,
     /// `--strict`: [`Outcome::exit`] is [`EXIT_FINDINGS`] when there are findings.
     pub strict: bool,
 }
@@ -218,6 +222,7 @@ impl Options {
             steady: false,
             csv: None,
             png_every: None,
+            netlist: None,
             strict: false,
         }
     }
@@ -402,6 +407,12 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
     if opts.tool == "hf" && opts.freq.is_none() {
         return Err(usage("hf needs --freq <list>".to_owned()));
     }
+    if opts.tool != "coil" && opts.netlist.is_some() {
+        return Err(usage(format!(
+            "--netlist is an option of the tool coil, not '{}'",
+            opts.tool
+        )));
+    }
     let sim = opts.sim.is_some() && opts.tool != "stray";
     if opts.tool != "loops" && (sim || !opts.nets.is_empty()) {
         return Err(usage(format!(
@@ -546,6 +557,12 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 thermal::run(&board, &root, &cfg, &request)?,
                 thermal::direction,
             )
+        }
+        "coil" => {
+            let list = cfg.coils_for(opts.group.as_deref())?;
+            let name = file_name(&opts.board);
+            let netlist = opts.netlist.as_deref().map(|p| (p, name.as_str()));
+            (coil::run(&board, &list, &cfg.dc, netlist)?, coil::direction)
         }
         _ => (info::run(&board, &entries), info::direction),
     };
