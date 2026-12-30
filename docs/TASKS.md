@@ -155,8 +155,8 @@ need no task. V28c was replaced by V39.
 | ENG-20 | Speed ideas that need a measurement first | 3 | deferred | ENG-11 | V13, V16, V17b, V18, V21, V24, V26 |
 | INT-01 | Read-only KiCad project import (`lohuwika import kicad`, done by 242) | 4 | done | - | roadmap, ticket 242 |
 | INT-02 | Multi-board assembly | 4 | open | INT-01 | ticket 025, V37 |
-| INT-03 | Trace parasitics R and L from the PCB, switchable | 4 | open | INT-01 | V28a |
-| INT-04 | PEEC parasitics with mutual inductance and capacitance (current distribution R + jωL per frequency, `layout hf`, done by 049; reduction 080, capacitance and export open) | 4 | in progress | INT-03, ENG-08 | V28b, ticket 024 |
+| INT-03 | Trace parasitics R and L from the PCB, switchable (R and L of a named piece of copper as an inductor done by 178) | 4 | in progress | INT-01 | V28a |
+| INT-04 | PEEC parasitics with mutual inductance and capacitance (current distribution R + jωL per frequency, `layout hf`, done by 049; `.board` with one inductor per coil done by 178; reduction 080, capacitance and export of a coupled network open) | 4 | in progress | INT-03, ENG-08 | V28b, ticket 024 |
 | INT-05 | Cable model from geometry | 4 | open | LIB-04 | V38 |
 | INT-06 | Mated connector model | 4 | open | INT-02, LIB-04, ENG-15 | V39 |
 | INT-07 | Automatic parasitic detection, crosstalk, windowed computation | 4 | open | INT-03, ENG-11 | V40 |

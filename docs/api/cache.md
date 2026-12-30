@@ -46,6 +46,7 @@ with the same hash never share a result):
 - logical netlist lines after includes, without comments, title and repeated spaces; not in
   it: `.meas`, `.measure`, `.check`, `.save`, `.print`, `.plot`, `.probe`, `.width`, `.title`,
   `.end`; the [pin currents](measurements.md#pin-currents) they ask for are in it;
+- the [board](pcb-coils.md) of a `.board` line and its config, by checksum (LoHuWiKa#178);
 - every file below the part library folders (`--library`), by checksum; directory links in
   them are not followed (like the part globs of the library loader);
 - every file the library loader reads outside these folders, by checksum: manifests, part
@@ -53,7 +54,8 @@ with the same hash never share a result):
   such files keep their key text. Entries stored before LoHuWiKa#188 with such a dependency, or
   with a directory link in a library folder, are misses once;
 - all solver settings after command line and netlist (stop, steps, tolerances, method, fast
-  level) and the `.tran` start;
+  level), the `.tran` start and the [temperature](temperature.md) (entries stored before
+  LoHuWiKa#218 are misses once);
 - version of LoHuWiKa and a checksum of the running program: another build never takes the
   result of an older one. The program file is read on every run that builds a key (about
   5 ms for 40 MB), no checksum is stored. Entries and files stored before LoHuWiKa#227 are

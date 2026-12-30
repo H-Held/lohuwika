@@ -7,6 +7,7 @@
 //! and `min`/`max` with more than two arguments exist. Names are replaced while parsing,
 //! so the tree needs no resolve step; folding, tapes and gradients are the shared ones.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -14,9 +15,8 @@ use lohuwika_libformat::part::def::PartDef;
 
 use super::machine::Names;
 use crate::expr::{fold, node, number, parse_spice_number, CurveTable, ExprKind, ExprPtr};
+use crate::import::Celsius;
 
-/// Circuit temperature in degC; the engine has one fixed temperature.
-const TEMPERATURE: f64 = 27.0;
 /// Deepest nesting of parentheses, calls and signs.
 const MAX_NESTING: usize = 200;
 /// Lower limit of `1 - x^2` in `asin` and `acos`. Far below 2^-53, so it changes no value inside of
@@ -51,6 +51,10 @@ pub(crate) struct Scope {
     pub machine: Option<Names>,
     /// Curves by name.
     pub curves: BTreeMap<String, Arc<CurveTable>>,
+    /// Circuit temperature, the value of `temp`.
+    pub temperature: Celsius,
+    /// An expression has read `temp`.
+    pub temp_read: Cell<bool>,
 }
 
 impl Scope {
@@ -399,7 +403,10 @@ impl Parser<'_> {
         }
         match n {
             "time" => Ok(node(ExprKind::Time, Vec::new())),
-            "temp" => Ok(number(TEMPERATURE)),
+            "temp" => {
+                s.temp_read.set(true);
+                Ok(number(s.temperature.0))
+            }
             "pi" => Ok(number(std::f64::consts::PI)),
             _ => Err(format!("unknown name '{n}'")),
         }

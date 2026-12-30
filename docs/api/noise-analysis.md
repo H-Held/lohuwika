@@ -30,8 +30,8 @@ integrated output noise: 1.84323e-06 V rms from 1000 Hz to 1e+07 Hz
 - `v(<out>)` or `v(<out>,<ref>)`: the output voltage. `<source>`: a `V` or `I` source, the input. Its values do not
   matter for the noise, only for the operating point.
 - Frequencies as for [`.ac`](ac-analysis.md#lines).
-- `.temp <degC>`: temperature of the thermal noise, default 27. The operating point does not depend on it (notice).
-  `.temp` works only together with `.noise`.
+- `.temp <degC>`: circuit temperature, default 27. Thermal noise and operating point depend on it
+  ([temperature.md](temperature.md)).
 - One `.noise` line per netlist, not with `.tran`, `.dc`, `.ac`, `.step`, `.meas` or `.fft`.
 
 ## Output
@@ -74,7 +74,7 @@ All are noise currents without correlation. `I` is the current at the operating 
   op-amp of the library has no input noise (notice). Put a resistor or a noisy source in front of it.
 - Noise sources of library parts (`[model.noise]`) work in a transient only (notice with their names).
 - Diode and BJT: no noise at zero current, although the slope there has 4 k T g. No avalanche noise.
-- The thermal voltage of the diode and BJT models is fixed at 25.85 mV.
+- The thermal voltage is 25.85 mV at 27 degC. The diode follows the temperature, the BJT does not.
 - The conductance of 1 pS that the engine adds to devices has no noise.
 - No comparison with another simulator was made.
 

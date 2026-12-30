@@ -19,9 +19,7 @@ use lohuwika_core::sim::circuit::{Plans, RowSink, Settings, Table};
 use lohuwika_spice::expr::parse_spice_number;
 use lohuwika_spice::import::{build_simulation, changed_values, ImportOptions, Simulation};
 use lohuwika_spice::measure::{evaluate, Outcome, Verdict};
-use lohuwika_spice::netlist::{
-    collect_definitions, flatten_stepped, Deck, FlatNetlist, FlattenOptions, StepSweep, Toleranced,
-};
+use lohuwika_spice::netlist::{collect_definitions, Deck, FlatNetlist, StepSweep, Toleranced};
 use lohuwika_spice::parts::PartLibrary;
 
 use crate::csv::push_g10;
@@ -128,6 +126,8 @@ struct Done {
     bytes: u64,
     timing: Timing,
     total: Duration,
+    /// What does not follow the temperature.
+    temperature: Vec<u8>,
     /// Its warnings and errors, in the order of a single run.
     text: Vec<u8>,
     outcomes: Vec<Outcome>,
@@ -418,7 +418,7 @@ impl Runs<'_> {
                     .cloned()
                     .zip(values.iter().copied())
                     .collect();
-                flatten_stepped(deck, &FlattenOptions::default(), library.is_some(), &named)
+                self.opt.flatten(deck, library.is_some(), &named)
             }
             Vary::Elements { flat, tol, .. } => tol.apply(flat, values),
         }
@@ -552,6 +552,7 @@ impl Runs<'_> {
             Err(failed) => return stopped(d, &failed),
         };
         d.timing.parse = begin.elapsed();
+        crate::temperature_notices(simulation, &mut d.temperature);
         for w in &simulation.warnings {
             let _ = writeln!(d.text, "{}", w.format_with("warning"));
         }
@@ -771,7 +772,13 @@ impl Runs<'_> {
         let label = self.label();
         let mut failed = Vec::new();
         let mut measured = Vec::new();
+        let mut temperature = Vec::new();
         for (k, d) in done.into_iter().enumerate() {
+            // Once for all runs with the same text.
+            if d.temperature != temperature {
+                let _ = err.write_all(&d.temperature);
+                temperature = d.temperature;
+            }
             // `.step`: one progress line per step with its values; tolerance runs: a line
             // only before the messages of a run (the values are in the CSV).
             if values || matches!(self.vary, Vary::Params { .. }) {
