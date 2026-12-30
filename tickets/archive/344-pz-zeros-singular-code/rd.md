@@ -1,10 +1,10 @@
 # 344 - Bug: `.pz ... zer` on a singular circuit gives E1184 instead of E1183
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one check, two tests)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/344-pz-zeros-singular-code
 - Merge into: dev
@@ -15,7 +15,7 @@
 
 ## Goal
 
-`.pz in 0 out 0 vol zer` (zeros only) never runs the singularity check: `CircuitSim::zeros` maps a missing root list to `NoGain`, so a circuit without a unique solution (for example `V1 in a 0` and `V2 a 0 0` in a loop) gives E1184 "input has no influence". With `pz` or `pol`, `poles()` reports E1183 "no unique solution" first. Found by reading in cleanup 329 (finding 067-1 of the [report](../../docs/reviews/2026-12-28-329-cleanup.md)). Confirm with a test first.
+`.pz in 0 out 0 vol zer` (zeros only) never runs the singularity check: `CircuitSim::zeros` maps a missing root list to `NoGain`, so a circuit without a unique solution (for example `V1 in a 0` and `V2 a 0 0` in a loop) gives E1184 "input has no influence". With `pz` or `pol`, `poles()` reports E1183 "no unique solution" first. Found by reading in cleanup 329 (finding 067-1 of the [report](../../../docs/reviews/2026-12-28-329-cleanup.md)). Confirm with a test first.
 
 ## Requirements
 
@@ -37,4 +37,4 @@
 
 ## Decisions and assumptions
 
-- 2026-12-28: created by cleanup 329 ([report](../../docs/reviews/2026-12-28-329-cleanup.md)).
+- 2026-12-28: created by cleanup 329 ([report](../../../docs/reviews/2026-12-28-329-cleanup.md)).

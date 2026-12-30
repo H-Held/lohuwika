@@ -36,13 +36,8 @@ counts.
 | 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | blocked | easy | - | dev | [decision](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md) |
 | 333 | [`timer_l1` 1.3 times faster (rest of 192 R4)](333-timer-l1-speed/rd.md) | blocked | hard | - | dev | 192, [decision](../decisions/open/2026-12-26-192-timer-l1-speed.md) |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
-| 344 | [Bug: `.pz ... zer` on a singular circuit gives E1184 instead of E1183](344-pz-zeros-singular-code/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 345 | [Bug: `--period-cache --progress=json` says `cache.enabled: false` in progress lines of the general solver](345-progress-period-cache-general-solver/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 346 | [Bug: `.ac`, `.loop` and `.noise` drop `l_vs_current` of a part with bead tables without a message](346-bead-with-l-vs-current-small-signal/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 347 | [Bug: exact linear steps skip the check of the solver settings (endless loop with `max_step` 0)](347-linexact-invalid-settings/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 348 | [Bug: KiCad import ignores an unreadable project file; pad warnings repeat](348-kicad-import-project-file-errors/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 349 | [Bug: `route --zone-vias` adds a second via on a second run](349-route-zone-vias-second-run/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 350 | [Bug: `layout hf` names `grid_mm` in E0901 instead of `[hf] peec_grid_mm`](350-layout-hf-grid-message/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 351 | [Security: lohuwika-mcp trusts KiCad sockets in `/tmp/kicad` by a stat before connect, and takes `lib_id` path parts](351-mcp-kicad-socket-and-lib-id-paths/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 352 | [Bug: lohuwika-mcp: stale state folders break `confirm`; relative `KICAD_CLI`; wait errors reported as timeout](352-mcp-server-state-and-kicad-cli/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 353 | [Bug: `run` of a folder without a project file exits 1 without a message; `test` gives E1012 where `run` gives E1051](353-project-run-and-test-step-messages/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
