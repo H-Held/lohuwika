@@ -202,7 +202,7 @@ fn body_diode_follows_the_diode_equation() {
         // Diode with GMIN behind `rb`; `rds` = 1e15 Ohm and the conductance of the node.
         let equation = |is: f64, rb: f64| {
             let v = volts - rb * amps;
-            is * ((v / (1.05 * VT)).exp() - 1.0) + GMIN * v + (1e-15 + NODE) * volts
+            is * (lohuwika_math::exp(v / (1.05 * VT)) - 1.0) + GMIN * v + (1e-15 + NODE) * volts
         };
         let got = equation(2e-12, 2e-3);
         assert!(near(got, amps, rel), "{got:e} for {amps:e} at {volts} V");
@@ -238,7 +238,10 @@ fn leakage(t: &Table) -> Vec<f64> {
 
 /// Steps of ln(Id) between the points from 1 V to 2 V, without the current at 0 V.
 fn slopes(amps: &[f64]) -> Vec<f64> {
-    let own: Vec<f64> = amps[10..=20].iter().map(|i| (i - amps[0]).ln()).collect();
+    let own: Vec<f64> = amps[10..=20]
+        .iter()
+        .map(|i| lohuwika_math::ln(i - amps[0]))
+        .collect();
     own.windows(2).map(|w| w[1] - w[0]).collect()
 }
 
@@ -318,7 +321,7 @@ fn switching_80khz_check_finds_an_early_end() {
     let text = with(&file("switching.cir"), ".tran 10n 125u", ".tran 10n 12.5u");
     let t = table(&text);
     assert!(check_end(&t, 12.5e-6).is_ok());
-    let error = check_end(&t, 125e-6).unwrap_err();
+    let error = check_end(&t, 125e-6).expect_err("ends early");
     assert!(error.starts_with("ends at Some(1.25"), "{error}");
 }
 

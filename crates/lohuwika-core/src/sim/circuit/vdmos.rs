@@ -309,7 +309,7 @@ mod tests {
             },
         ];
         for m in wrong {
-            let e = c.vdmos_channel("d", "g", "s", &m).unwrap_err();
+            let e = c.vdmos_channel("d", "g", "s", &m).expect_err("refused");
             assert_eq!(e.message(), "invalid VDMOS channel parameters", "{m:?}");
         }
         let wrong = [
@@ -328,12 +328,12 @@ mod tests {
             },
         ];
         for m in wrong {
-            let e = c.vdmos_gate_drain("g", "d", &m).unwrap_err();
+            let e = c.vdmos_gate_drain("g", "d", &m).expect_err("refused");
             assert_eq!(e.message(), "invalid VDMOS gate-drain parameters", "{m:?}");
         }
         assert_eq!(c.devices(), 0);
-        c.vdmos_channel("d", "g", "s", &N).unwrap();
-        c.vdmos_gate_drain("g", "d", &CGD).unwrap();
+        c.vdmos_channel("d", "g", "s", &N).expect("valid");
+        c.vdmos_gate_drain("g", "d", &CGD).expect("valid");
         assert_eq!(c.devices(), 2);
     }
 }
