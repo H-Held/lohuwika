@@ -1,0 +1,21 @@
+# LoHuWiKa#039 R3: screw at the end of the row, in line with fuse 1.
+title = "300 A through 10 fuses of 25 A, screw at fuse 1"
+board = "edge.kicad_pcb"
+config = "lohuwika-layout.toml"
+t_end = 600.0                   # s; ends earlier when all fuses blew
+
+[source]
+pad = "J1.1"                    # M5 screw
+current_a = 300.0
+contact_ohm = 50e-6             # screw on the pad (assumed)
+
+[fuses]
+part = "../../library/parts/protection/generic_fuse_blade_regular.toml"
+rating_a = 25
+refs = ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10"]
+ambient_from_board = true       # false: air temperature around the elements
+
+[expect]
+blown = "all"
+first = "F1"
+order_by_distance = true

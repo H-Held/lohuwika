@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout scenario <file.toml>`: a current through parallel fuses of a board until they blow, with the heat of
+  the board; report with checks, plots, temperature maps and the status (datasheet or assumed) of every fuse value.
+  Example with 8 and 10 fuses: [examples/fuse-cascade](examples/fuse-cascade/README.md)
+  ([docs/api/layout.md](docs/api/layout.md#scenario-fuses-in-parallel-lohuwika039), LoHuWiKa#039). (Z)
 - Fuses as library parts: `generic_fuse_blade_micro2`, `_mini`, `_regular`, `_maxi`, `generic_fuse_cart_5x20_*`,
   `generic_fuse_cart_6p3x32_*`, `generic_fuse_smd_0402_*`, `_0603_*`, `_1206_*`, `_2410_*` (fast and slow) with `rating_a`.
   They heat up with `I²·R(T)`, follow the time windows of their family, blow earlier in a hot place (`t_ambient`, also

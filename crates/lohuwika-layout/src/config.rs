@@ -1243,7 +1243,7 @@ fn opt_str(path: &Path, t: &Table, key: &str, line: usize) -> Result<Option<Stri
     given.then(|| req_str(path, t, key, line)).transpose()
 }
 
-fn str_list(path: &Path, t: &Table, key: &str) -> Result<Vec<String>, LayoutError> {
+pub(crate) fn str_list(path: &Path, t: &Table, key: &str) -> Result<Vec<String>, LayoutError> {
     let Some(n) = t.get(key) else {
         return Ok(Vec::new());
     };
