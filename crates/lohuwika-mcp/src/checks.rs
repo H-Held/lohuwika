@@ -372,7 +372,7 @@ fn run_cli(
                 cfg.timeout.as_secs()
             )))
         }
-        Err(RunError::Start(t)) => return Err(McpError::check_failed(t)),
+        Err(RunError::Start(t) | RunError::Wait(t)) => return Err(McpError::check_failed(t)),
     };
     // 5 = ERR_RC_VIOLATIONS (only with --exit-code-violations, never passed): findings.
     if !matches!(o.status.code(), Some(0 | 5)) {

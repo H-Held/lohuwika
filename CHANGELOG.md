@@ -580,6 +580,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   LoHuWiKa#346). (Z)
 - `lohuwika-mcp` footprint lookup: the path in `footprint '<lib_id>' not found: no file <path>` has the separators of
   the system; on Windows it mixed `\` and the `/` of the `fp-lib-table` URI (LoHuWiKa#343, TC-343-1). (Z)
+- `lohuwika-mcp confirm` and `pending` without `--state-dir` ignore the state folders that a crash left behind. A relative
+  `KICAD_CLI` works. An error while waiting for `kicad-cli` is no longer called a timeout, and an error while writing the
+  config for the check names the file ([docs/api/mcp.md](docs/api/mcp.md), LoHuWiKa#352). (Z)
 - Test `lohuwika-cli` `examples::examples_run` could fail at random for `examples/esp32-demo`: the port for "no
   endpoint" was released before the run, and another socket could listen on it. It stays bound without listening
   now (`support::closed_port`, LoHuWiKa#341, TC-341-1). (Z)

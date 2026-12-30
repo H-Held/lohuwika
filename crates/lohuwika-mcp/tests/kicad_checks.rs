@@ -1059,6 +1059,32 @@ fn binary_lists_the_tools_and_uses_kicad_cli_env() {
     assert!(err.contains(&"lohuwika-mcp: tool run_drc: error check_failed".to_owned()));
 }
 
+/// LoHuWiKa#352: a relative `KICAD_CLI` counts from the folder of the server, a missing one is
+/// named as given.
+#[test]
+fn a_relative_kicad_cli_runs() {
+    let s = setup("rel", BOARD, false, true);
+    script(&s.dir.join("boom"), "echo boom >&2; exit 1");
+    for (cli, want) in [
+        (
+            "./boom",
+            (-32009, "kicad-cli failed with exit code 1: boom"),
+        ),
+        (
+            "./none",
+            (-32002, "kicad-cli not found at ./none (KICAD_CLI)"),
+        ),
+    ] {
+        let fake = kicad(&s).start(&s.dir);
+        let mut c = mcp_command(&s.dir);
+        c.env("KICAD_API_SOCKET", &fake.path).env("KICAD_CLI", cli);
+        let mut m = Stdio1::start(c, &[]);
+        let a = m.call("run_drc", json!({}));
+        assert_eq!(error(&a), (want.0, want.1.into()));
+        m.finish();
+    }
+}
+
 /// Over 60 s: slow class.
 mod speed_slow {
     use super::*;
