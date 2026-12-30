@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `scripts/test-levels.py`: count of all tests per level (unit, integration of a library, integration of the command
+  line, end to end, doc), from the source without a build; `--csv`, `--check <cargo test log>`. Levels:
+  [docs/TESTING.md](docs/TESTING.md#test-levels). No change of the programs. (Z)
 - Part format: optional key `winding_return_radius` of `[inductor]` for toroids. `lohuwika layout stray` then takes the winding and
   its return wire as two round turns. With the parts of the source notes the ratios are 64 (drum against toroid) and 14 (return
   outside against on top). Parts without the key give the same voltages as before (LoHuWiKa#290). (Y)
