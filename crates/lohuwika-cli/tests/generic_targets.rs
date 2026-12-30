@@ -641,83 +641,6 @@ fn switch_got(set: &Set) -> (f64, f64) {
     (row[bin.col("v(on)")], row[bin.col("v(off)")])
 }
 
-#[test]
-fn other_generic_parts() {
-    for (set, want) in part_sets("resistor_divider") {
-        let w = divider_want(&set, &want);
-        let got = divider_got(&set);
-        dc_check("generic_resistor", "divider", &set, w, got).unwrap_or_else(|e| panic!("{e}"));
-    }
-    for (set, want) in part_sets("switch_states") {
-        let (on, off) = switch_want(&set, &want);
-        let (g_on, g_off) = switch_got(&set);
-        dc_check("generic_switch", "closed", &set, on, g_on).unwrap_or_else(|e| panic!("{e}"));
-        dc_check("generic_switch", "open", &set, off, g_off).unwrap_or_else(|e| panic!("{e}"));
-    }
-    for (part, case, file, probe) in STEP_CASES {
-        for (set, want) in part_sets(case) {
-            let step = part_step(case, &set, &want);
-            let c = &oracle()[case];
-            let n =
-                step_case(part, file, c, &set, step, step, probe).unwrap_or_else(|e| panic!("{e}"));
-            assert!(
-                n as f64 >= rule("min_points"),
-                "{case} {}: {n} points",
-                set.name
-            );
-        }
-    }
-}
-
-#[test]
-fn other_parts_detect_wrong_target() {
-    let wrong = rule("wrong_result_factor");
-    let dividers = part_sets("resistor_divider");
-    for (set, want) in &dividers {
-        let got = divider_got(set);
-        let err = dc_check(
-            "generic_resistor",
-            "divider",
-            set,
-            divider_want(set, want),
-            got * wrong,
-        )
-        .expect_err("wrong divider accepted");
-        assert_target_line(&err, "generic_resistor");
-        for (other, w) in dividers.iter().filter(|(o, _)| o.name != set.name) {
-            let r = dc_check(
-                "generic_resistor",
-                "divider",
-                other,
-                divider_want(other, w),
-                got,
-            );
-            r.expect_err("target of another set accepted");
-        }
-    }
-    for (set, want) in part_sets("switch_states") {
-        let (on, off) = switch_want(&set, &want);
-        let (g_on, g_off) = switch_got(&set);
-        let err = dc_check("generic_switch", "closed", &set, on, g_on * wrong).expect_err("on");
-        assert_target_line(&err, "generic_switch");
-        let err = dc_check("generic_switch", "open", &set, off, g_off * wrong).expect_err("off");
-        assert_target_line(&err, "generic_switch");
-        // Closed and open swapped: r_on and r_off must both reach the result.
-        dc_check("generic_switch", "closed", &set, off, g_on).expect_err("swapped");
-    }
-    for (part, case, file, probe) in STEP_CASES {
-        for (set, want) in part_sets(case) {
-            let real = part_step(case, &set, &want);
-            let mut step = real;
-            step.tau *= rule("wrong_tau_factor");
-            let c = &oracle()[case];
-            let err =
-                step_case(part, file, c, &set, real, step, probe).expect_err("wrong tau accepted");
-            assert_target_line(&err, part);
-        }
-    }
-}
-
 /// R5: README of the oracle lists every part and case with its formula.
 #[test]
 fn oracle_readme_lists_every_part() {
@@ -788,4 +711,86 @@ fn literal_check_finds_numbers_in_code() {
         ],
         "literals in code"
     );
+}
+
+mod speed_medium {
+    use super::*;
+
+    #[test]
+    fn other_generic_parts() {
+        for (set, want) in part_sets("resistor_divider") {
+            let w = divider_want(&set, &want);
+            let got = divider_got(&set);
+            dc_check("generic_resistor", "divider", &set, w, got).unwrap_or_else(|e| panic!("{e}"));
+        }
+        for (set, want) in part_sets("switch_states") {
+            let (on, off) = switch_want(&set, &want);
+            let (g_on, g_off) = switch_got(&set);
+            dc_check("generic_switch", "closed", &set, on, g_on).unwrap_or_else(|e| panic!("{e}"));
+            dc_check("generic_switch", "open", &set, off, g_off).unwrap_or_else(|e| panic!("{e}"));
+        }
+        for (part, case, file, probe) in STEP_CASES {
+            for (set, want) in part_sets(case) {
+                let step = part_step(case, &set, &want);
+                let c = &oracle()[case];
+                let n = step_case(part, file, c, &set, step, step, probe)
+                    .unwrap_or_else(|e| panic!("{e}"));
+                assert!(
+                    n as f64 >= rule("min_points"),
+                    "{case} {}: {n} points",
+                    set.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn other_parts_detect_wrong_target() {
+        let wrong = rule("wrong_result_factor");
+        let dividers = part_sets("resistor_divider");
+        for (set, want) in &dividers {
+            let got = divider_got(set);
+            let err = dc_check(
+                "generic_resistor",
+                "divider",
+                set,
+                divider_want(set, want),
+                got * wrong,
+            )
+            .expect_err("wrong divider accepted");
+            assert_target_line(&err, "generic_resistor");
+            for (other, w) in dividers.iter().filter(|(o, _)| o.name != set.name) {
+                let r = dc_check(
+                    "generic_resistor",
+                    "divider",
+                    other,
+                    divider_want(other, w),
+                    got,
+                );
+                r.expect_err("target of another set accepted");
+            }
+        }
+        for (set, want) in part_sets("switch_states") {
+            let (on, off) = switch_want(&set, &want);
+            let (g_on, g_off) = switch_got(&set);
+            let err = dc_check("generic_switch", "closed", &set, on, g_on * wrong).expect_err("on");
+            assert_target_line(&err, "generic_switch");
+            let err =
+                dc_check("generic_switch", "open", &set, off, g_off * wrong).expect_err("off");
+            assert_target_line(&err, "generic_switch");
+            // Closed and open swapped: r_on and r_off must both reach the result.
+            dc_check("generic_switch", "closed", &set, off, g_on).expect_err("swapped");
+        }
+        for (part, case, file, probe) in STEP_CASES {
+            for (set, want) in part_sets(case) {
+                let real = part_step(case, &set, &want);
+                let mut step = real;
+                step.tau *= rule("wrong_tau_factor");
+                let c = &oracle()[case];
+                let err = step_case(part, file, c, &set, real, step, probe)
+                    .expect_err("wrong tau accepted");
+                assert_target_line(&err, part);
+            }
+        }
+    }
 }

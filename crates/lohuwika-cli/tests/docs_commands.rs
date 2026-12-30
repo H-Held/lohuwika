@@ -187,12 +187,6 @@ fn run_guide(md: &str, lang: &str) -> Vec<String> {
 }
 
 #[test]
-fn c1_c2_every_guide_command_runs() {
-    let failures = run_guide(&guide(), shell_lang());
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-#[test]
 fn c3_a_wrong_command_fails_with_block_and_output() {
     let lang = shell_lang();
     let md = format!("# x\n\n```{lang}\nlohuwika run no-such-file.cir\n```\n");
@@ -316,4 +310,14 @@ fn c6_c7_readme_links_the_guide_at_the_top() {
 fn guide_links_resolve() {
     let (g, base) = support::repo_doc("docs/GETTING_STARTED.md");
     assert_eq!(support::broken_links(&g, &base), Vec::<String>::new());
+}
+
+mod speed_medium {
+    use super::*;
+
+    #[test]
+    fn c1_c2_every_guide_command_runs() {
+        let failures = run_guide(&guide(), shell_lang());
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
 }

@@ -146,12 +146,6 @@ fn run(netlist: &Path, extra: &[&OsStr], limit: Duration) -> Result<(), String> 
 }
 
 #[test]
-fn examples_run() {
-    let problems = check_examples(&Path::new(ROOT).join("examples"), LIMIT);
-    assert_eq!(problems, Vec::<String>::new());
-}
-
-#[test]
 fn c1_the_four_examples_exist() {
     for name in ["rc-lowpass", "buck-12v-to-5v", "led-pwm", "opamp-inverting"] {
         let dir = Path::new(ROOT).join("examples").join(name);
@@ -273,34 +267,44 @@ fn c9_missing_check_fails_and_names_the_folder() {
 const PIN_MAP: &str = "[[endpoint]]\nname = \"u1\"\naddress = \"tcp:127.0.0.1:4000\"\n\
      [[endpoint.pin]]\npin = \"P\"\nnet = \"a\"\nmode = \"in\"\nthreshold_low = 1.0\nthreshold_high = 2.0\n";
 
-// LoHuWiKa#058: an example with `cosim.toml` passes up to the connection; a wrong net, a
-// wrong key and a broken netlist in it are found.
-#[test]
-fn example_with_firmware_is_checked_up_to_the_connection() {
-    let check = |cir: &str, toml: &str| {
-        TempExamples::new(
-            "fw",
-            &[
-                ("circuit.cir", cir),
-                ("cosim.toml", toml),
-                ("README.md", "x\n"),
-            ],
-        )
-        .check(LIMIT)
-    };
-    assert_eq!(check(GOOD, PIN_MAP), Vec::<String>::new());
-    assert_eq!(
-        check(GOOD, &PIN_MAP.replace("\"a\"", "\"nonet\"")),
-        ["fw: exit code 1: lohuwika: error E1025: cosim pin P: unknown net 'nonet'"]
-    );
-    let p = check(GOOD, &PIN_MAP.replace("mode", "mood"));
-    assert_eq!(p.len(), 1, "{p:?}");
-    assert!(
-        p[0].ends_with("cosim.toml:7:1: unknown key 'mood' in [[endpoint.pin]]"),
-        "{p:?}"
-    );
-    let p = check(&GOOD.replace("R1 a 0 1k", "R1 a 0"), PIN_MAP);
-    assert_eq!(p.len(), 1, "{p:?}");
-    assert!(p[0].starts_with("fw: exit code 1: "), "{p:?}");
-    assert!(!p[0].contains("E1020"), "{p:?}");
+mod speed_medium {
+    use super::*;
+
+    #[test]
+    fn examples_run() {
+        let problems = check_examples(&Path::new(ROOT).join("examples"), LIMIT);
+        assert_eq!(problems, Vec::<String>::new());
+    }
+
+    // LoHuWiKa#058: an example with `cosim.toml` passes up to the connection; a wrong net, a
+    // wrong key and a broken netlist in it are found.
+    #[test]
+    fn example_with_firmware_is_checked_up_to_the_connection() {
+        let check = |cir: &str, toml: &str| {
+            TempExamples::new(
+                "fw",
+                &[
+                    ("circuit.cir", cir),
+                    ("cosim.toml", toml),
+                    ("README.md", "x\n"),
+                ],
+            )
+            .check(LIMIT)
+        };
+        assert_eq!(check(GOOD, PIN_MAP), Vec::<String>::new());
+        assert_eq!(
+            check(GOOD, &PIN_MAP.replace("\"a\"", "\"nonet\"")),
+            ["fw: exit code 1: lohuwika: error E1025: cosim pin P: unknown net 'nonet'"]
+        );
+        let p = check(GOOD, &PIN_MAP.replace("mode", "mood"));
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert!(
+            p[0].ends_with("cosim.toml:7:1: unknown key 'mood' in [[endpoint.pin]]"),
+            "{p:?}"
+        );
+        let p = check(&GOOD.replace("R1 a 0 1k", "R1 a 0"), PIN_MAP);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert!(p[0].starts_with("fw: exit code 1: "), "{p:?}");
+        assert!(!p[0].contains("E1020"), "{p:?}");
+    }
 }

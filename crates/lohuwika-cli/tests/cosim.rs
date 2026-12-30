@@ -493,48 +493,6 @@ fn c18_input_at_t_acc_needs_no_restore() {
     assert_eq!(applied_edges(&rec), [(1_000_000_000, 1)]);
 }
 
-// C10 (R8) and C11: after a run the fake got `bye` and its port is closed; with nothing
-// listening: E1020 within 6 s, no CSV.
-#[test]
-fn c10_c11_bye_and_unreachable_endpoint() {
-    let fake = Fake::start(Script::default());
-    let port = fake.port;
-    let mut s = Scratch::new();
-    let r = run(
-        &mut s,
-        LED,
-        &endpoint("u1", &fake.address(), &out_pin("LED", "pin")),
-        &[],
-    );
-    let rec = fake.finish();
-    assert_eq!(r.code, 0, "{}", r.err);
-    assert_eq!(bye_of(&rec), json!({"type": "bye", "reason": "done"}));
-    assert!(rec.closed);
-    assert!(port_closed(port));
-
-    let closed = closed_port();
-    let port = closed.port;
-    let started = Instant::now();
-    let addr = format!("tcp:127.0.0.1:{port}");
-    let r = run(
-        &mut s,
-        LED,
-        &endpoint("u1", &addr, &out_pin("LED", "pin")),
-        &[],
-    );
-    assert!(started.elapsed() < Duration::from_secs(6));
-    assert_eq!(r.code, 1);
-    assert!(
-        r.err.starts_with(&format!(
-            "lohuwika: error E1020: endpoint u1: cannot connect to {addr}: "
-        )),
-        "{}",
-        r.err
-    );
-    assert_eq!(r.err.lines().count(), 1);
-    assert_eq!(r.out, "");
-}
-
 // LoHuWiKa#153 C1, C2: while the test holds the port nobody can listen on it, and a
 // connection is refused.
 #[test]
@@ -1983,32 +1941,6 @@ fn t154_c5_uart_message_is_on_time() {
     });
 }
 
-// LoHuWiKa#154 R1: frames without a pause, every format.
-#[test]
-fn t154_frames_without_a_pause() {
-    type Levels = fn(u8) -> Vec<u8>;
-    let frames: [(&str, Levels); 4] = [
-        ("8N1", |b| frame(b, None, &[1])),
-        ("8E1", |b| frame(b, Some(b.count_ones() as u8 % 2), &[1])),
-        ("8O1", |b| {
-            frame(b, Some(1 - b.count_ones() as u8 % 2), &[1])
-        }),
-        ("8N2", |b| frame(b, None, &[1, 1])),
-    ];
-    for (format, levels) in frames {
-        let bits: Vec<u8> = [65, 170].into_iter().flat_map(levels).collect();
-        every_reader(
-            BITBANG,
-            format,
-            &bit_edges(&bits, FRAME),
-            |what, _, r, _, a| {
-                assert_eq!(kept_bytes(a), [65, 170], "{format} {what}");
-                assert!(!r.err.contains("dropped"), "{format} {what}");
-            },
-        );
-    }
-}
-
 // LoHuWiKa#154 R1: the frame is complete only in the last window, and one that is still
 // open at the stop time gives nothing.
 #[test]
@@ -2097,29 +2029,6 @@ fn t156_c1_c2_answer_to_a_late_byte() {
     }
     let (low, high) = (windows.iter().min(), windows.iter().max());
     assert!(high.unwrap() - low.unwrap() <= 10, "{windows:?}");
-}
-
-// LoHuWiKa#156 R1: the same in the last window, and with a second endpoint in both orders.
-#[test]
-fn t156_answer_at_the_stop_time_and_with_a_second_endpoint() {
-    let cir = BITBANG.replace(".tran", "R2 tx 0 1k\n.tran");
-    for stop in ["132.5u", "300u"] {
-        let cir = cir.replace("300u", stop);
-        for delay in [0, 1] {
-            for other in [true, false] {
-                let a = answering(delay, true);
-                let b = part("b", other, uart_pin("8N1"));
-                for order in [vec![&a], vec![&a, &b], vec![&b, &a]] {
-                    let (r, events, recs) = run_parts(&cir, &order);
-                    let what = format!("{stop} {delay} {other} {}: {}", order.len(), r.err);
-                    assert_eq!(kept_bytes(&recs["a"]), [65], "{what}");
-                    let tx = events.lines().filter(|l| l.contains("\"TX\""));
-                    assert_eq!(tx.count(), 1, "{what}\n{events}");
-                    assert!(!r.err.contains("dropped"), "{what}");
-                }
-            }
-        }
-    }
 }
 
 /// Without `checkpoint`: the notice for the byte of the frame at [`FRAME`], once.
@@ -2404,6 +2313,101 @@ mod speed_slow {
                 (w[1] - w[0] - 2e-3).abs() <= 2e-5,
                 "rising period 2 ms +-1 %"
             );
+        }
+    }
+}
+
+mod speed_medium {
+    use super::*;
+
+    // C10 (R8) and C11: after a run the fake got `bye` and its port is closed; with nothing
+    // listening: E1020 within 6 s, no CSV.
+    #[test]
+    fn c10_c11_bye_and_unreachable_endpoint() {
+        let fake = Fake::start(Script::default());
+        let port = fake.port;
+        let mut s = Scratch::new();
+        let r = run(
+            &mut s,
+            LED,
+            &endpoint("u1", &fake.address(), &out_pin("LED", "pin")),
+            &[],
+        );
+        let rec = fake.finish();
+        assert_eq!(r.code, 0, "{}", r.err);
+        assert_eq!(bye_of(&rec), json!({"type": "bye", "reason": "done"}));
+        assert!(rec.closed);
+        assert!(port_closed(port));
+
+        let closed = closed_port();
+        let port = closed.port;
+        let started = Instant::now();
+        let addr = format!("tcp:127.0.0.1:{port}");
+        let r = run(
+            &mut s,
+            LED,
+            &endpoint("u1", &addr, &out_pin("LED", "pin")),
+            &[],
+        );
+        assert!(started.elapsed() < Duration::from_secs(6));
+        assert_eq!(r.code, 1);
+        assert!(
+            r.err.starts_with(&format!(
+                "lohuwika: error E1020: endpoint u1: cannot connect to {addr}: "
+            )),
+            "{}",
+            r.err
+        );
+        assert_eq!(r.err.lines().count(), 1);
+        assert_eq!(r.out, "");
+    }
+
+    // LoHuWiKa#154 R1: frames without a pause, every format.
+    #[test]
+    fn t154_frames_without_a_pause() {
+        type Levels = fn(u8) -> Vec<u8>;
+        let frames: [(&str, Levels); 4] = [
+            ("8N1", |b| frame(b, None, &[1])),
+            ("8E1", |b| frame(b, Some(b.count_ones() as u8 % 2), &[1])),
+            ("8O1", |b| {
+                frame(b, Some(1 - b.count_ones() as u8 % 2), &[1])
+            }),
+            ("8N2", |b| frame(b, None, &[1, 1])),
+        ];
+        for (format, levels) in frames {
+            let bits: Vec<u8> = [65, 170].into_iter().flat_map(levels).collect();
+            every_reader(
+                BITBANG,
+                format,
+                &bit_edges(&bits, FRAME),
+                |what, _, r, _, a| {
+                    assert_eq!(kept_bytes(a), [65, 170], "{format} {what}");
+                    assert!(!r.err.contains("dropped"), "{format} {what}");
+                },
+            );
+        }
+    }
+
+    // LoHuWiKa#156 R1: the same in the last window, and with a second endpoint in both orders.
+    #[test]
+    fn t156_answer_at_the_stop_time_and_with_a_second_endpoint() {
+        let cir = BITBANG.replace(".tran", "R2 tx 0 1k\n.tran");
+        for stop in ["132.5u", "300u"] {
+            let cir = cir.replace("300u", stop);
+            for delay in [0, 1] {
+                for other in [true, false] {
+                    let a = answering(delay, true);
+                    let b = part("b", other, uart_pin("8N1"));
+                    for order in [vec![&a], vec![&a, &b], vec![&b, &a]] {
+                        let (r, events, recs) = run_parts(&cir, &order);
+                        let what = format!("{stop} {delay} {other} {}: {}", order.len(), r.err);
+                        assert_eq!(kept_bytes(&recs["a"]), [65], "{what}");
+                        let tx = events.lines().filter(|l| l.contains("\"TX\""));
+                        assert_eq!(tx.count(), 1, "{what}\n{events}");
+                        assert!(!r.err.contains("dropped"), "{what}");
+                    }
+                }
+            }
         }
     }
 }

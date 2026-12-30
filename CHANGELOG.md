@@ -446,6 +446,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- Tests: 29 tests over 2 s moved into `speed_medium` (names, content and limits unchanged), so the fast run
+  (`--skip speed_medium --skip speed_slow`) leaves them out. No change of the programs. (Z)
 - Loading a part library is faster: a pattern of `parts` or `exclude` reads only the folders that can hold a match,
   not the whole library tree once per pattern. Same files in the same order. `lohuwika run --library library` of
   `examples/rc-lowpass` takes 0.18 s instead of 0.46 s (median of 7, Windows) (LoHuWiKa#TBD). (Z)

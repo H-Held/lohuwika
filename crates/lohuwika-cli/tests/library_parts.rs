@@ -454,36 +454,6 @@ fn lib010_c22_no_part_is_skipped() {
 }
 
 #[test]
-fn lib010_c23_broken_part_stops_no_other_part() {
-    let c = Copy::new(
-        &library(),
-        "generic_ferrite_bead.toml",
-        "nodes = [\"p\"",
-        "nodes = [\"nowhere\"",
-    );
-    let r = cli(&["library-test", &c.dir()]);
-    assert_eq!(r.code, 1);
-    let good = cli(&["library-test", &library()]);
-    let (l, all) = (lines(&r), lines(&good));
-    let broken: Vec<&&str> = l["FAIL"].iter().filter(|x| x.contains("E0205")).collect();
-    assert!(!broken.is_empty(), "{}", r.out);
-    for x in &broken {
-        assert!(
-            x.contains("generic_ferrite_bead.toml") && x.contains("nowhere"),
-            "{x}"
-        );
-    }
-    let rest: Vec<&str> = all["PASS"]
-        .iter()
-        .copied()
-        .filter(|x| !x.contains("generic_ferrite_bead"))
-        .collect();
-    assert_eq!(l["PASS"], rest);
-    // TC-229-2: no part is skipped.
-    assert!(!l.contains_key("SKIP"), "{}", r.out);
-}
-
-#[test]
 fn every_stimulus_and_expectation_kind() {
     let r = cli(&[
         "library-test",
@@ -839,5 +809,39 @@ fn opamp_gain_test_detects_a_limit_before_the_pole() {
     for (x, test) in l["FAIL"].iter().zip(tests) {
         let text = format!("error[E0206]: part generic_opamp test {test} probe V(out): got ");
         assert!(x.contains(&text), "{x}");
+    }
+}
+
+mod speed_medium {
+    use super::*;
+
+    #[test]
+    fn lib010_c23_broken_part_stops_no_other_part() {
+        let c = Copy::new(
+            &library(),
+            "generic_ferrite_bead.toml",
+            "nodes = [\"p\"",
+            "nodes = [\"nowhere\"",
+        );
+        let r = cli(&["library-test", &c.dir()]);
+        assert_eq!(r.code, 1);
+        let good = cli(&["library-test", &library()]);
+        let (l, all) = (lines(&r), lines(&good));
+        let broken: Vec<&&str> = l["FAIL"].iter().filter(|x| x.contains("E0205")).collect();
+        assert!(!broken.is_empty(), "{}", r.out);
+        for x in &broken {
+            assert!(
+                x.contains("generic_ferrite_bead.toml") && x.contains("nowhere"),
+                "{x}"
+            );
+        }
+        let rest: Vec<&str> = all["PASS"]
+            .iter()
+            .copied()
+            .filter(|x| !x.contains("generic_ferrite_bead"))
+            .collect();
+        assert_eq!(l["PASS"], rest);
+        // TC-229-2: no part is skipped.
+        assert!(!l.contains_key("SKIP"), "{}", r.out);
     }
 }

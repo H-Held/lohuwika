@@ -235,39 +235,6 @@ fn every_corpus_file_has_an_expectation() {
     assert!(listed.len() >= 30, "the corpus has {} files", listed.len());
 }
 
-#[test]
-fn syntax_errors_report_position_and_message_json() {
-    for (file, line, col, message) in CASES {
-        let out = run_in_corpus(file, &["--format=json"]);
-        assert_eq!(
-            out.status.code(),
-            Some(1),
-            "{file}: {}",
-            common::describe(&out)
-        );
-        let v: serde_json::Value = serde_json::from_slice(&out.stdout)
-            .unwrap_or_else(|e| panic!("{file}: output is not JSON ({e})"));
-        let diags = v["diagnostics"].as_array().cloned().unwrap_or_default();
-        assert_eq!(diags.len(), 1, "{file}: {diags:?}");
-        assert_eq!(diags[0]["code"], "E0001", "{file}");
-        assert_eq!(diags[0]["file"], *file, "{file}");
-        assert_eq!(diags[0]["line"], *line, "{file}: line");
-        assert_eq!(diags[0]["column"], *col, "{file}: column");
-        assert_eq!(diags[0]["message"], *message, "{file}: message");
-    }
-}
-
-#[test]
-fn syntax_errors_report_the_same_message_in_text_output() {
-    for (file, line, col, message) in CASES {
-        let out = run_in_corpus(file, &[]);
-        assert_eq!(out.status.code(), Some(1), "{file}");
-        let text = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
-        let head = format!("error[E0001]: {message}\n --> {file}:{line}:{col}\n");
-        assert!(text.starts_with(&head), "{file}:\n{text}");
-    }
-}
-
 /// A data file that is not UTF-8 is reported as a malformed cell, without a panic.
 #[test]
 fn non_utf8_csv_cell_is_reported_without_panic() {
@@ -287,4 +254,41 @@ fn non_utf8_csv_cell_is_reported_without_panic() {
     assert!(first["message"]
         .as_str()
         .is_some_and(|m| m.ends_with("is not a plain number")));
+}
+
+mod speed_medium {
+    use super::*;
+
+    #[test]
+    fn syntax_errors_report_position_and_message_json() {
+        for (file, line, col, message) in CASES {
+            let out = run_in_corpus(file, &["--format=json"]);
+            assert_eq!(
+                out.status.code(),
+                Some(1),
+                "{file}: {}",
+                common::describe(&out)
+            );
+            let v: serde_json::Value = serde_json::from_slice(&out.stdout)
+                .unwrap_or_else(|e| panic!("{file}: output is not JSON ({e})"));
+            let diags = v["diagnostics"].as_array().cloned().unwrap_or_default();
+            assert_eq!(diags.len(), 1, "{file}: {diags:?}");
+            assert_eq!(diags[0]["code"], "E0001", "{file}");
+            assert_eq!(diags[0]["file"], *file, "{file}");
+            assert_eq!(diags[0]["line"], *line, "{file}: line");
+            assert_eq!(diags[0]["column"], *col, "{file}: column");
+            assert_eq!(diags[0]["message"], *message, "{file}: message");
+        }
+    }
+
+    #[test]
+    fn syntax_errors_report_the_same_message_in_text_output() {
+        for (file, line, col, message) in CASES {
+            let out = run_in_corpus(file, &[]);
+            assert_eq!(out.status.code(), Some(1), "{file}");
+            let text = String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n");
+            let head = format!("error[E0001]: {message}\n --> {file}:{line}:{col}\n");
+            assert!(text.starts_with(&head), "{file}:\n{text}");
+        }
+    }
 }

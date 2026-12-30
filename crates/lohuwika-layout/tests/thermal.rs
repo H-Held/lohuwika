@@ -260,30 +260,6 @@ fn sum(states: &[State], f: impl Fn(&Balance) -> f64) -> f64 {
 const ENERGY_LIMIT: f64 = 1e-6;
 
 #[test]
-fn c12_a_closed_board_stores_all_heat() {
-    let dir = Dir::new("th-c12");
-    let text = FIN.replace("[thermal]\n", "[thermal]\nh = 0\n");
-    let case = Case::new(&dir, &fixture("fin.kicad_pcb"), &text);
-    let all = states(&case.thermal(), 10.0);
-    assert_eq!(all.len(), 100);
-    // 1 W for 10 s, from the config.
-    let stored = sum(&all, |b| b.stored);
-    assert!((stored / 10.0 - 1.0).abs() < ENERGY_LIMIT, "{stored}");
-    assert_eq!(sum(&all, |b| b.convection + b.radiation + b.fixed), 0.0);
-    // With air the same check finds the heat that leaves.
-    let open = Case::new(&dir, &fixture("fin.kicad_pcb"), FIN);
-    let open = states(&open.thermal(), 10.0);
-    assert!(sum(&open, |b| b.stored) < 9.99);
-    // No steady state without an exit for the heat.
-    let e = case.thermal().run(None, true, &mut |_| Ok(()));
-    assert_eq!(
-        e.expect_err("closed").to_string(),
-        "error E0903: no steady state: no heat leaves the board (h and emissivity are 0, no \
-         [[fixed_temperature]])"
-    );
-}
-
-#[test]
 fn c13_input_is_the_loss_of_the_copper_and_of_the_part() {
     let dir = Dir::new("th-c13");
     let text = format!(
@@ -1067,5 +1043,29 @@ mod speed_medium {
             .iter()
             .all(|b| b[last] < i[0][last] && b[last] > b[0]));
         assert!(worst(&t) < ENERGY_LIMIT);
+    }
+
+    #[test]
+    fn c12_a_closed_board_stores_all_heat() {
+        let dir = Dir::new("th-c12");
+        let text = FIN.replace("[thermal]\n", "[thermal]\nh = 0\n");
+        let case = Case::new(&dir, &fixture("fin.kicad_pcb"), &text);
+        let all = states(&case.thermal(), 10.0);
+        assert_eq!(all.len(), 100);
+        // 1 W for 10 s, from the config.
+        let stored = sum(&all, |b| b.stored);
+        assert!((stored / 10.0 - 1.0).abs() < ENERGY_LIMIT, "{stored}");
+        assert_eq!(sum(&all, |b| b.convection + b.radiation + b.fixed), 0.0);
+        // With air the same check finds the heat that leaves.
+        let open = Case::new(&dir, &fixture("fin.kicad_pcb"), FIN);
+        let open = states(&open.thermal(), 10.0);
+        assert!(sum(&open, |b| b.stored) < 9.99);
+        // No steady state without an exit for the heat.
+        let e = case.thermal().run(None, true, &mut |_| Ok(()));
+        assert_eq!(
+            e.expect_err("closed").to_string(),
+            "error E0903: no steady state: no heat leaves the board (h and emissivity are 0, no \
+             [[fixed_temperature]])"
+        );
     }
 }
