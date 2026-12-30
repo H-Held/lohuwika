@@ -1,10 +1,10 @@
 # 113 - Live analysis while placing: layout checks and Monte Carlo rerun on every board change
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (incremental reruns within a time budget, cancelling stale runs, two event sources)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/113-live-placement-analysis
 - Merge into: dev

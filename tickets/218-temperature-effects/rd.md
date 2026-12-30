@@ -1,10 +1,10 @@
 # 218 - Temperature: `.temp`, `tc1`/`tc2`, diode and MOSFET temperature parameters
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (device equations over temperature, defaults, golden data at 27 °C must stay)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/218-temperature
 - Merge into: dev
