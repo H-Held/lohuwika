@@ -31,6 +31,7 @@
 | 073 | Product website with downloads on GitHub Pages | done | 2026-12-11 | dev | [SUMMARY](073-download-website/SUMMARY.md) |
 | 094 | Cleanup after 020, 059, 061, 076, 073 | done | 2026-12-11 | dev | [SUMMARY](094-cleanup/SUMMARY.md) |
 | 095 | Review of 061 and 073: E1040 text, licence page | done | 2026-12-11 | dev | [SUMMARY](095-review-061-073/SUMMARY.md) |
+| 113 | Live analysis while placing: layout checks and Monte Carlo rerun on every board change | done | 2026-12-30 | dev | [SUMMARY](113-live-placement-analysis/SUMMARY.md) |
 | 115 | One version source: `Cargo.toml` `0.1.0-dev`, text and JSON from it | done | 2026-12-11 | dev | [SUMMARY](115-version-from-cargo/SUMMARY.md) |
 | 104 | Interference sources: mains, odd mains loads, burst, surge, ESD, RF from a router | done | 2026-12-11 | dev | [SUMMARY](104-interference-sources/SUMMARY.md) |
 | 096 | PDF report of chosen checks with --watch | done | 2026-12-11 | dev | [SUMMARY](096-pdf-report/SUMMARY.md) |
@@ -285,6 +286,10 @@
 | 031 | Period cache | done | 2026-12-23 | dev | [SUMMARY](031-period-cache/SUMMARY.md) |
 | 316 | Bug: `l_vs_current` and the bead tables of a part have no effect in a netlist | done | 2026-12-23 | dev | [SUMMARY](316-inductor-tables-no-effect/SUMMARY.md) |
 | 222 | Diode breakdown knee `nbv` | done | 2026-12-26 | dev | [SUMMARY](222-diode-nbv/SUMMARY.md) |
+| 323 | Bug: `--reuse` is ignored without `.tran`; `fit --write-params` is refused only after the fit | done | 2026-12-30 | dev | [SUMMARY](323-reuse-and-write-params-checks/SUMMARY.md) |
+| 324 | Bug: `lohuwika robust` ignores `.step` without a message | done | 2026-12-30 | dev | [SUMMARY](324-robust-ignores-step/SUMMARY.md) |
+| 326 | Bug: `import asc` turns `.noise` and other known lines into comments | done | 2026-12-30 | dev | [SUMMARY](326-import-asc-new-analyses/SUMMARY.md) |
+| 327 | Bug: `.loop` with few points gives a wrong margin, `.noise` gives nonsense for a gain of 0, both without a message | done | 2026-12-30 | dev | [SUMMARY](327-loop-and-noise-doubtful-values/SUMMARY.md) |
 | 330 | Bug: `run` reports 2e10 V behind a diode with a B load, exit code 0 | done | 2026-12-26 | dev | [SUMMARY](330-step-control-runs-away/SUMMARY.md) |
 | 216 | Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts | done | 2026-12-26 | dev | [SUMMARY](216-charge-ddt-nonlinear-capacitance/SUMMARY.md) |
 | 021 | lohuwika-mcp core: MCP server, KiCad connection, security, version check | done | 2026-12-26 | dev | [SUMMARY](021-kicad-mcp-core/SUMMARY.md) |
