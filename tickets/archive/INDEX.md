@@ -318,4 +318,9 @@
 | 345 | Bug: `--period-cache --progress=json` says `cache.enabled: false` in progress lines of the general solver | done | 2026-12-30 | dev | [SUMMARY](345-progress-period-cache-general-solver/SUMMARY.md) |
 | 346 | Bug: `.ac`, `.loop` and `.noise` drop `l_vs_current` of a part with bead tables without a message | done | 2026-12-30 | dev | [SUMMARY](346-bead-with-l-vs-current-small-signal/SUMMARY.md) |
 | 347 | Bug: exact linear steps skip the check of the solver settings (endless loop with `max_step` 0) | done | 2026-12-30 | dev | [SUMMARY](347-linexact-invalid-settings/SUMMARY.md) |
+| 348 | Bug: KiCad import ignores an unreadable project file; pad warnings repeat | done | 2026-12-30 | dev | [SUMMARY](348-kicad-import-project-file-errors/SUMMARY.md) |
+| 349 | Bug: `route --zone-vias` adds a second via on a second run | done | 2026-12-30 | dev | [SUMMARY](349-route-zone-vias-second-run/SUMMARY.md) |
 | 350 | Bug: `layout hf` names `grid_mm` in E0901 instead of `[hf] peec_grid_mm` | done | 2026-12-30 | dev | [SUMMARY](350-layout-hf-grid-message/SUMMARY.md) |
+| 351 | Security: lohuwika-mcp trusts KiCad sockets in `/tmp/kicad` by a stat before connect, and takes `lib_id` path parts | done | 2026-12-30 | dev | [SUMMARY](351-mcp-kicad-socket-and-lib-id-paths/SUMMARY.md) |
+| 352 | Bug: lohuwika-mcp: stale state folders break `confirm`; relative `KICAD_CLI`; wait errors reported as timeout | done | 2026-12-30 | dev | [SUMMARY](352-mcp-server-state-and-kicad-cli/SUMMARY.md) |
+| 353 | Bug: `run` of a folder without a project file exits 1 without a message; `test` gives E1012 where `run` gives E1051 | done | 2026-12-30 | dev | [SUMMARY](353-project-run-and-test-step-messages/SUMMARY.md) |
