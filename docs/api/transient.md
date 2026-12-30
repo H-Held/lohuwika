@@ -14,6 +14,20 @@ the netlist, `2u`); it wins over the `.tran` tmax. Without it the largest step i
 else `min(tstep, (tstop - tstart) / 50)`. `--fast[=1|2|3]` trades accuracy for time:
 [fast-mode.md](fast-mode.md).
 
+## Options that need `.tran`
+
+`--fast`, `--max-step`, `--max-steps`, `--format bin` and `--thin` have no effect on `.op`, `.dc`, `.ac`, `.noise`, `.pz` and
+`.loop`. With such a netlist each of them is a usage error (LoHuWiKa#323):
+
+| Case | Message | Exit |
+|---|---|---|
+| first of these options, no `.tran` | `lohuwika: error: <option> needs a .tran analysis` | 2 |
+| `--format bin` or `--thin` with `.dc`, `.ac`, `.noise`, `.pz` or `.loop` | `lohuwika: error: <option> cannot be used with <analysis>`, for `.loop` its `.ac` line | 2 |
+| `--reuse` | `lohuwika: error: --reuse needs a .tran analysis and excludes --cosim and --power` | 1 |
+
+`--cache` only gives the notice `cache: off without .tran`. `--fixed-step` stays allowed: it also changes the
+Newton iteration of the operating point. `.options fast` in the netlist has no effect there and is no error.
+
 ## Step limit (`--max-steps`)
 
 Ticket: LoHuWiKa#118. A run stops after a number of step attempts (accepted and

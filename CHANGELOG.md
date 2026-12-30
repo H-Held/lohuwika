@@ -517,6 +517,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika-mcp serve` on Windows: a state folder with explicit access entries of other accounts (also a new folder, below
   some folders) stopped the start with `unsafe state folder <dir>: 3 access entries instead of 1`. These entries are
   removed now; the check stays: exactly one entry, the current user (LoHuWiKa#342). (Z)
+- `lohuwika run` without `.tran`: `--reuse` is the documented error (exit 1), and `--fast`, `--max-step`, `--max-steps`,
+  `--format bin` and `--thin` are usage errors; before, they were ignored without a message. `--cache` gives a notice.
+  `lohuwika fit --write-params` with a name that cannot be written stops before the fit instead of after it
+  ([docs/api/transient.md](docs/api/transient.md#options-that-need-tran), LoHuWiKa#323). (Z)
 - `lohuwika-mcp` footprint lookup: the path in `footprint '<lib_id>' not found: no file <path>` has the separators of
   the system; on Windows it mixed `\` and the `/` of the `fp-lib-table` URI (LoHuWiKa#343, TC-343-1). (Z)
 - Test `lohuwika-cli` `examples::examples_run` could fail at random for `examples/esp32-demo`: the port for "no

@@ -1589,6 +1589,13 @@ pub(crate) fn add_pin_currents(
     Ok(())
 }
 
+/// `--reuse` of a run that is never stored.
+fn reuse_refused(err: &mut dyn Write) -> RunOutcome {
+    let text = "--reuse needs a .tran analysis and excludes --cosim and --power";
+    let _ = writeln!(err, "lohuwika: error: {text}");
+    RunOutcome::error(report::INPUT, text.to_owned())
+}
+
 /// Read, import and simulate `netlist`; CSV to `out` or `output`, table to `err`.
 #[allow(clippy::too_many_arguments)]
 fn simulate(
@@ -1730,6 +1737,29 @@ fn simulate(
             code: usage_error(err, &text),
             ..RunOutcome::error(report::INPUT, text)
         };
+    }
+    if !simulation.transient {
+        if written.reuse.is_some() {
+            return reuse_refused(err);
+        }
+        // LoHuWiKa#323: `--fixed-step` is not here, it also changes the Newton control.
+        let given = [
+            (opt.fast.is_some(), "--fast"),
+            (opt.max_step.is_some(), "--max-step"),
+            (max_steps.is_some(), "--max-steps"),
+            (written.output.format == Format::Binary, "--format bin"),
+            (written.output.thin.is_some(), "--thin"),
+        ];
+        if let Some(option) = record_cmd::conflict(&given) {
+            let text = format!("{option} needs a .tran analysis");
+            return RunOutcome {
+                code: usage_error(err, &text),
+                ..RunOutcome::error(report::INPUT, text)
+            };
+        }
+        if written.cache == Some(true) {
+            let _ = writeln!(err, "cache: off without .tran");
+        }
     }
     let record_none = written.choice.record == record_cmd::Record::None;
     if let Some(fast) = simulation.settings.fast.filter(|_| simulation.transient) {
@@ -1934,9 +1964,7 @@ fn simulate(
         let _ = writeln!(err, "cache: off for {what}");
     }
     if written.reuse.is_some() && !solver_only {
-        let text = "--reuse needs a .tran analysis and excludes --cosim and --power";
-        let _ = writeln!(err, "lohuwika: error: {text}");
-        return RunOutcome::error(report::INPUT, text.to_owned());
+        return reuse_refused(err);
     }
     if record_none {
         if want_cache {
