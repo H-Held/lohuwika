@@ -62,15 +62,14 @@ fn c6_c8_short_circuit_blows_with_a_line_and_opens() {
     );
     assert_eq!(r.err.lines().count(), 1);
 
-    // A 12 V source: the current stops.
-    let body =
-        format!("V1 s 0 PULSE(0 12 1m 1u 1u 10 20)\nR1 s a 0.1\nXF1 a 0 {F25}\n.tran 1m 0.5");
+    // A 9 V source: the current stops.
+    let body = format!("V1 s 0 PULSE(0 9 1m 1u 1u 10 20)\nR1 s a 0.1\nXF1 a 0 {F25}\n.tran 1m 0.5");
     let r = run(&body);
     assert!(blew(&r).is_some());
     let t = Table::parse(&r.out);
     let amps = last(&t, "s(xf1.current)").abs();
-    assert!(amps < 1.3e-8, "{amps}");
-    close(12.0 / amps, 1e9, 1e-3);
+    assert!(amps < 1e-8, "{amps}");
+    close(9.0 / amps, 1e9, 1e-3);
 }
 
 #[test]
