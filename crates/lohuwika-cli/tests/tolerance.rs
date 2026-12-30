@@ -275,7 +275,9 @@ fn zero_tolerance_keeps_the_value() {
     assert!(per_run(&r.out, "r2").iter().any(|v| *v != 1000.0));
 }
 
-// Cleanup 203 (C10): parts of a library are not toleranced, `.tol` on them is E1062.
+// Cleanup 203 (C10): a part of a library without `.tol` is not toleranced, and `.tol` on the
+// part instance without a parameter is E1062. Since LoHuWiKa#336 a part parameter can be
+// toleranced (`t336_c1_part_parameter_in_monte_carlo`); the name of this test is older.
 #[test]
 fn library_parts_are_not_toleranced() {
     let mut s = Scratch::new();

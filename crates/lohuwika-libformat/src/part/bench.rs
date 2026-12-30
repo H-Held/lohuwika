@@ -86,9 +86,9 @@ impl PartChecker<'_> {
             let analysis = self
                 .ctx
                 .choice(t, "analysis", &["op", "dc", "tran"], &where_);
-            let mut t_stop = -1.0f64;
+            // `stop` of the test, when it is valid.
+            let mut t_stop = None;
             let mut sweep = None;
-            let mut have_range = false;
             let mut sweep_unit = None;
             if let Some(an) = analysis.as_deref() {
                 if an == "tran" && !t.contains("stop") {
@@ -144,8 +144,7 @@ impl PartChecker<'_> {
                         "",
                     );
                 } else {
-                    t_stop = stop.num;
-                    have_range = true;
+                    t_stop = Some(stop.num);
                 }
             }
             if step.ok && step.num <= 0.0 {
@@ -193,7 +192,6 @@ impl PartChecker<'_> {
                 analysis.as_deref(),
                 &tnodes,
                 &tnames,
-                have_range,
                 t_stop,
                 sweep,
                 sweep_unit,
@@ -652,8 +650,7 @@ impl PartChecker<'_> {
         analysis: Option<&str>,
         tnodes: &BTreeSet<String>,
         tnames: &BTreeSet<String>,
-        have_range: bool,
-        t_stop: f64,
+        t_stop: Option<f64>,
         sweep: Option<Sweep>,
         sweep_unit: Option<&str>,
     ) {
@@ -819,7 +816,7 @@ impl PartChecker<'_> {
             let atv = self.value(x, "at", at_unit, false, &xw, ExprKind::Normal);
             if atv.ok {
                 if let Some(an) = analysis {
-                    self.check_at_range(x, &xw, an, atv.num, have_range, t_stop, sweep);
+                    self.check_at_range(x, &xw, an, atv.num, t_stop, sweep);
                 }
             }
             if x.contains("file") {
@@ -836,8 +833,7 @@ impl PartChecker<'_> {
         xw: &str,
         analysis: &str,
         at: f64,
-        have_range: bool,
-        t_stop: f64,
+        t_stop: Option<f64>,
         sweep: Option<Sweep>,
     ) {
         let at_node = match x.get("at") {
@@ -854,7 +850,8 @@ impl PartChecker<'_> {
                 "remove `at`; an operating point has a single value",
                 len,
             );
-        } else if have_range && analysis == "tran" && (at < 0.0 || at > t_stop) {
+        } else if let Some(t_stop) = t_stop.filter(|&s| analysis == "tran" && (at < 0.0 || at > s))
+        {
             let loc = self.ctx.at(at_node);
             let len = self.ctx.value_len(at_node);
             let msg = format!(
