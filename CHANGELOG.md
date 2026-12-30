@@ -524,6 +524,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika robust`: a netlist with `.step` is an error (exit 1). Before, only the value of the `.param` line ran and the
   report could say `pass` although a step was outside of its limits ([docs/api/robust.md](docs/api/robust.md),
   LoHuWiKa#324). (Z)
+- `lohuwika import asc`: `.noise V(...) <source> dec|oct|lin` and `.pz` stay lines; before, they became comments. `.loop`
+  and `.stim` stay too. In a sheet with only `.noise` or `.pz`, `.meas` lines become comments, because `lohuwika run` has
+  none for them ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#326). (Z)
 - `lohuwika-mcp` footprint lookup: the path in `footprint '<lib_id>' not found: no file <path>` has the separators of
   the system; on Windows it mixed `\` and the `/` of the `fp-lib-table` URI (LoHuWiKa#343, TC-343-1). (Z)
 - Test `lohuwika-cli` `examples::examples_run` could fail at random for `examples/esp32-demo`: the port for "no
