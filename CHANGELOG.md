@@ -544,6 +544,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika import kicad`: a `<project>.lohuwika.toml` that is there but cannot be read is an error (E1498); before, its
+  `[kicad.parts]` were left out without a message. W1490 names each pin and pad once, in natural order
+  (LoHuWiKa#348). (Z)
 - `lohuwika-mcp serve` on Windows: a state folder with explicit access entries of other accounts (also a new folder, below
   some folders) stopped the start with `unsafe state folder <dir>: 3 access entries instead of 1`. These entries are
   removed now; the check stays: exactly one entry, the current user (LoHuWiKa#342). (Z)
@@ -553,6 +556,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `--format bin` and `--thin` are usage errors; before, they were ignored without a message. `--cache` gives a notice.
   `lohuwika fit --write-params` with a name that cannot be written stops before the fit instead of after it
   ([docs/api/transient.md](docs/api/transient.md#options-that-need-tran), LoHuWiKa#323). (Z)
+- `lohuwika route --zone-vias`: a second run knows its own vias at the outer places too, so it adds nothing
+  ([docs/api/route.md](docs/api/route.md), LoHuWiKa#349). (Z)
 - `lohuwika robust`: a netlist with `.step` is an error (exit 1). Before, only the value of the `.param` line ran and the
   report could say `pass` although a step was outside of its limits ([docs/api/robust.md](docs/api/robust.md),
   LoHuWiKa#324). (Z)
@@ -561,6 +566,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika import asc`: `.noise V(...) <source> dec|oct|lin` and `.pz` stay lines; before, they became comments. `.loop`
   and `.stim` stay too. In a sheet with only `.noise` or `.pz`, `.meas` lines become comments, because `lohuwika run` has
   none for them ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#326). (Z)
+- `lohuwika-mcp` sends KiCad requests, with the token of KiCad, only to a program of the current user. The check runs on the
+  connected socket (Windows: pipe) before the first byte, also for `--kicad-socket` and `KICAD_API_SOCKET`. `lib_id` with
+  `/`, `\`, `..` or a second `:` is refused, so a footprint cannot come from outside of its library folder
+  ([docs/api/mcp.md](docs/api/mcp.md#kicad-ipc), LoHuWiKa#351). (Z)
 - `.loop`: right margins also with few `.ac` points or a sharp resonance between them; the phase is followed with at least
   10 points per decade. Before, a phase that turned by more than 180 degrees between two points gave a wrong margin.
   `.noise`: a gain that is only rounding counts as no gain (`inf` and the notice) instead of an `inoise` like 2e14
@@ -571,6 +580,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   LoHuWiKa#346). (Z)
 - `lohuwika-mcp` footprint lookup: the path in `footprint '<lib_id>' not found: no file <path>` has the separators of
   the system; on Windows it mixed `\` and the `/` of the `fp-lib-table` URI (LoHuWiKa#343, TC-343-1). (Z)
+- `lohuwika-mcp confirm` and `pending` without `--state-dir` ignore the state folders that a crash left behind. A relative
+  `KICAD_CLI` works. An error while waiting for `kicad-cli` is no longer called a timeout, and an error while writing the
+  config for the check names the file ([docs/api/mcp.md](docs/api/mcp.md), LoHuWiKa#352). (Z)
 - Test `lohuwika-cli` `examples::examples_run` could fail at random for `examples/esp32-demo`: the port for "no
   endpoint" was released before the run, and another socket could listen on it. It stays bound without listening
   now (`support::closed_port`, LoHuWiKa#341, TC-341-1). (Z)
@@ -580,6 +592,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   started while 4 threads start programs. It fails with `Text file busy (os error 26)` before TC-022-2 and passes
   after it, so the random ETXTBSY of `timeout_kills_the_whole_group` stays fixed (LoHuWiKa#340). The server
   starts no file it wrote. (Z)
+- `lohuwika run <folder>.lohuwika.toml` without a project file inside says so (E1303) instead of ending with exit 1 and no
+  text. `lohuwika test` with a `.step` of an unknown parameter gives E1051 like `lohuwika run`
+  ([docs/api/test.md](docs/api/test.md), LoHuWiKa#353). (Z)
 - Tests of `lohuwika-libcheck` for charge elements (`tests/charge.rs`) pass on Windows: they compare the console
   text with `\n` line ends; the tool writes `\r\n` there on purpose (TC-339-1, LoHuWiKa#339). The program is
   unchanged. (Z)

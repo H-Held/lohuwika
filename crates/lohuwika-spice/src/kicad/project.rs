@@ -35,13 +35,21 @@ fn text(n: &Node) -> Option<String> {
     }
 }
 
-/// Entries of `[kicad.parts]`; empty when the file or the table is missing.
+/// Entries of `[kicad.parts]`; empty when the file or the table is missing. A file that is there
+/// but cannot be read is an error.
 pub(crate) fn parts(file: &Path) -> Result<BTreeMap<String, PartEntry>> {
     let mut out = BTreeMap::new();
-    let Ok(bytes) = std::fs::read(file) else {
-        return Ok(out);
-    };
     let shown = file.display();
+    let bytes = match std::fs::read(file) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+        Err(e) => {
+            return Err(KicadError::new(
+                "E1498",
+                format!("{shown}: cannot read: {e}"),
+            ))
+        }
+    };
     let bad = |line: usize, why: String| KicadError::new("E1496", format!("{shown}:{line}: {why}"));
     let doc =
         toml::parse(&String::from_utf8_lossy(&bytes)).map_err(|e| bad(e.pos.line, e.message))?;

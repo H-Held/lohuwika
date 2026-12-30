@@ -1,10 +1,10 @@
 # 353 - Bug: `run` of a folder without a project file exits 1 without a message; `test` gives E1012 where `run` gives E1051
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (two messages)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/353-project-run-and-test-step-messages
 - Merge into: dev
@@ -38,4 +38,4 @@ Found by reading in cleanup 329 (findings 335-10, 317-1). (1) `sidecar/mod.rs` `
 
 ## Decisions and assumptions
 
-- 2026-12-28: created by cleanup 329 ([report](../../docs/reviews/2026-12-28-329-cleanup.md)).
+- 2026-12-28: created by cleanup 329 ([report](../../../docs/reviews/2026-12-28-329-cleanup.md)).

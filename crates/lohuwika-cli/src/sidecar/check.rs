@@ -108,12 +108,10 @@ fn build(
             col: e.loc.col,
         }),
         Ok(Some(sweep)) => {
-            if let Some(p) = step_cmd::unknown_parameter(&deck, &sweep) {
-                let at = sweep.params.iter().position(|q| *q == p).unwrap_or(0);
-                let loc = &sweep.locs[at];
+            if let Some((loc, message)) = step_cmd::unknown_parameter(&deck, &sweep) {
                 problems.push(Problem {
                     code: "E1051".to_owned(),
-                    message: format!(".step: unknown parameter '{p}'"),
+                    message,
                     key: sidecar.key_at(&loc.file, loc.line, loc.col),
                     file: loc.file.clone(),
                     line: loc.line,

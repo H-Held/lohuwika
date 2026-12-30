@@ -1,10 +1,10 @@
 # 349 - Bug: `route --zone-vias` adds a second via on a second run
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (search distance and a test board)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/349-route-zone-vias-second-run
 - Merge into: dev
@@ -37,4 +37,4 @@
 
 ## Decisions and assumptions
 
-- 2026-12-28: created by cleanup 329 ([report](../../docs/reviews/2026-12-28-329-cleanup.md)).
+- 2026-12-28: created by cleanup 329 ([report](../../../docs/reviews/2026-12-28-329-cleanup.md)).
