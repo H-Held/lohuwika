@@ -327,6 +327,7 @@ Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
 Entries stay after archiving.
 
+- 026: TC-026-1, `lohuwika-mcp` tool list of `c1_initialize_and_tools_list` has `activity_subscribe` and `activity_read`, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 038: TC-038-1 (number of codes 80 to 83), TC-038-2 (`every_code_has_negative_test` also reads the fuse fixtures), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 357: TC-357-1 (two tests name `.temp 0 50` instead of `.temp 50` as a line that `run` does not take), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 343: TC-343-1 (`lohuwika-mcp` `footprint::tests::library_tables` expects the library folder with the system's separators), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
