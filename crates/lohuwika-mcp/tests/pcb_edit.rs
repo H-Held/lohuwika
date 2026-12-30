@@ -633,29 +633,6 @@ fn confirm_command_errors() {
     );
 }
 
-#[test]
-fn c10_kicad_rejects_and_the_commit_is_dropped() {
-    let (_d, fake, c) = setup("pcb-c10");
-    let mut s = edit_session(c, &fake);
-    let before = fake.items();
-    let text = "attempted to add item with no overlapping layers with the board";
-    fake.state.lock().unwrap().reject_create = Some((3, text.into()));
-    let a = s.call(
-        "pcb_add_track",
-        json!({"net": "GND", "layer": "F.Cu", "width_mm": 0.2, "points": [[1, 1], [2, 2]]}),
-    );
-    assert_eq!(error(&a), (-32006, text.into()));
-    assert_eq!(a["error"]["data"]["error"], "kicad_error");
-    assert_eq!(fake.writes(), ["BeginCommit", "CreateItems", "EndCommit"]);
-    let st = fake.state.lock().unwrap();
-    let (_, end) = st
-        .requests
-        .iter()
-        .rev()
-        .find(|(t, _)| t.ends_with("EndCommit"))
-        .unwrap();
-    let f = lohuwika_mcp::proto::fields(end).unwrap();
-    assert_eq!(
 /// LoHuWiKa#352: `confirm` without `--state-dir` finds the one server that answers next to
 /// folders that a crash left behind; two servers stay an error.
 #[test]
@@ -716,6 +693,29 @@ fn confirm_ignores_stale_state_folders() {
     s.finish();
 }
 
+#[test]
+fn c10_kicad_rejects_and_the_commit_is_dropped() {
+    let (_d, fake, c) = setup("pcb-c10");
+    let mut s = edit_session(c, &fake);
+    let before = fake.items();
+    let text = "attempted to add item with no overlapping layers with the board";
+    fake.state.lock().unwrap().reject_create = Some((3, text.into()));
+    let a = s.call(
+        "pcb_add_track",
+        json!({"net": "GND", "layer": "F.Cu", "width_mm": 0.2, "points": [[1, 1], [2, 2]]}),
+    );
+    assert_eq!(error(&a), (-32006, text.into()));
+    assert_eq!(a["error"]["data"]["error"], "kicad_error");
+    assert_eq!(fake.writes(), ["BeginCommit", "CreateItems", "EndCommit"]);
+    let st = fake.state.lock().unwrap();
+    let (_, end) = st
+        .requests
+        .iter()
+        .rev()
+        .find(|(t, _)| t.ends_with("EndCommit"))
+        .unwrap();
+    let f = lohuwika_mcp::proto::fields(end).unwrap();
+    assert_eq!(
         lohuwika_mcp::proto::get_uint(&f, 2).unwrap(),
         board::CMA_DROP
     );
