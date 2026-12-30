@@ -248,6 +248,28 @@ class Levels(unittest.TestCase):
     def test_every_level(self):
         self.assertEqual({k[2]: r["level"] for k, r in self.rows.items()}, WANT)
 
+    def test_listed_test_programs(self):
+        files = {
+            "Cargo.toml": '[package]\nname = "lohuwika-two"\nautotests = false\n\n'
+            '[[test]]\nname = "suite"\npath = "tests/suites/suite.rs"\n',
+            "src/lib.rs": "pub fn call() {}\n",
+            "tests/suites/suite.rs": '#[path = "../support/mod.rs"]\nmod support;\n'
+            '#[path = "../one.rs"]\nmod one;\n',
+            "tests/support/mod.rs": "pub fn help() { lohuwika_two::call(); }\n",
+            "tests/one.rs": "use crate::support;\n#[test]\nfn through_the_suite() { support::help(); }\n",
+            "tests/unlisted.rs": "#[test]\nfn never_built() {}\n",
+        }
+        with tempfile.TemporaryDirectory() as root:
+            for name, text in files.items():
+                path = os.path.join(root, "crates", "lohuwika-two", name)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+            rows = levels.collect(levels.Workspace(root), levels.PLATFORMS)
+        self.assertEqual(
+            {k[2]: r["level"] for k, r in rows.items()}, {"one::through_the_suite": "int-lib"}
+        )
+
     def test_platforms(self):
         by_name = {k[2]: r["platforms"] for k, r in self.rows.items()}
         self.assertEqual(by_name["tests::only_on_unix"], ["linux"])

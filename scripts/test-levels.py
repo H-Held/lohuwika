@@ -419,11 +419,22 @@ class Workspace:
             bins["src/main.rs"] = package
         for path, name in sorted(bins.items()):
             out.append((package, "bin", name, path))
+        # `[[test]]` entries; with `autotests = false` they are the only test targets.
+        listed = set()
+        for section in re.findall(r"^\[\[test\]\](.*?)(?=^\[|\Z)", text, re.M | re.S):
+            n = re.search(r'^name\s*=\s*"([^"]+)"', section, re.M)
+            p = re.search(r'^path\s*=\s*"([^"]+)"', section, re.M)
+            if n:
+                source = p.group(1) if p else "tests/%s.rs" % n.group(1)
+                out.append((package, "test", n.group(1), source))
+                listed.add(source)
         tests = os.path.join(folder, "tests")
-        if os.path.isdir(tests):
+        auto = not re.search(r"^autotests\s*=\s*false\b", text, re.M)
+        if auto and os.path.isdir(tests):
             for entry in sorted(os.listdir(tests)):
                 if entry.endswith(".rs"):
-                    out.append((package, "test", entry[:-3], "tests/" + entry))
+                    if "tests/" + entry not in listed:
+                        out.append((package, "test", entry[:-3], "tests/" + entry))
                 elif os.path.isfile(os.path.join(tests, entry, "main.rs")):
                     out.append((package, "test", entry, "tests/%s/main.rs" % entry))
         return out
