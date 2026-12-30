@@ -90,6 +90,9 @@ lohuwika layout thermal board.kicad_pcb --t-end 300 --csv heat.csv
 
 The board does not know the loss of the fuse in the simulation: give it with `[[heat_source]]` if it matters.
 
+Many fuses in parallel on one board, with the heat of the board: `lohuwika layout scenario`
+([docs/api/layout.md](../api/layout.md#scenario-fuses-in-parallel-lohuwika039), LoHuWiKa#039).
+
 ## Own curve
 
 Copy a part file into an own library and put `r_cold` of the product into the row of its rating. Then fit the other

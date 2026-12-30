@@ -605,3 +605,72 @@ fn thermal_through_the_cli() {
     let want = "error E0706: --t-end, --steady, --csv and --png-every are options of the tool thermal, not 'dc'\n";
     assert_eq!((code, err.as_str()), (2, want));
 }
+
+/// `sym.toml` of `examples/fuse-cascade` for 10 ms, in `dir`.
+fn short_scenario(dir: &Dir) -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let from = root.join("examples/fuse-cascade");
+    for name in ["sym.kicad_pcb", "lohuwika-layout.toml"] {
+        fs::copy(from.join(name), dir.0.join(name)).expect(name);
+    }
+    let library = root.join("library").to_string_lossy().replace('\\', "/");
+    let text = fs::read_to_string(from.join("sym.toml")).expect("sym.toml");
+    let text = text.replace("t_end = 600.0", "t_end = 0.01");
+    let text = text.replace("../../library", &library);
+    let path = dir.0.join("sym.toml");
+    fs::write(&path, text).expect("scenario");
+    path.to_string_lossy().into_owned()
+}
+
+#[test]
+fn scenario_writes_its_report() {
+    let dir = Dir::new("scenario");
+    let file = short_scenario(&dir);
+    let (code, out, err) = cli(&["layout", "scenario", &file]);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    assert!(out.starts_with("scenario sym: passed\n"), "{out}");
+    assert!(out.contains("5 assumed (r_cold, r_th, c_th, t_melt, tempco)"));
+    assert!(dir.0.join("sym-report/report.md").is_file());
+    let other = dir.0.join("other");
+    let to = other.to_string_lossy();
+    let (code, _, _) = cli(&["layout", "scenario", "--out", &to, &file]);
+    assert_eq!(code, 0);
+    let read = |folder: &Path| fs::read(folder.join("log.csv")).expect("log.csv");
+    assert_eq!(read(&other), read(&dir.0.join("sym-report")));
+}
+
+#[test]
+fn scenario_errors() {
+    let hint = "Run 'lohuwika --help' for usage.\n";
+    for (args, msg) in [
+        (
+            vec!["layout", "scenario"],
+            "layout scenario needs a scenario file: lohuwika layout scenario <file.toml>",
+        ),
+        (
+            vec!["layout", "scenario", "a.toml", "--out"],
+            "option --out needs a value",
+        ),
+        (
+            vec!["layout", "scenario", "a.toml", "--steady"],
+            "unknown option '--steady'",
+        ),
+        (
+            vec!["layout", "scenario", "a.toml", "b.toml"],
+            "unexpected argument 'b.toml'",
+        ),
+    ] {
+        let (code, out, err) = cli(&args);
+        assert_eq!((code, out.as_str()), (2, ""), "{args:?}");
+        assert_eq!(err, format!("lohuwika: error: {msg}\n{hint}"), "{args:?}");
+    }
+    let dir = Dir::new("scenario-missing");
+    let file = dir.0.join("missing.toml").to_string_lossy().into_owned();
+    let (code, out, err) = cli(&["layout", "scenario", &file]);
+    assert_eq!((code, out.as_str()), (1, ""), "{err}");
+    assert!(
+        err.contains("E0705") && err.contains("missing.toml"),
+        "{err}"
+    );
+    assert!(!dir.0.join("missing-report").exists());
+}

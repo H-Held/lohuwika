@@ -5,7 +5,7 @@ time, no KiCad code linked. Base of all layout tools; MCP wrapper later
 (LoHuWiKa#042). Tickets: LoHuWiKa#032 (core, `info`), LoHuWiKa#036 (`dc`), LoHuWiKa#046
 (`field`), LoHuWiKa#035 (`crossings`), LoHuWiKa#085 (`kelvin`), LoHuWiKa#033 (`loops`),
 LoHuWiKa#034 (`decoupling`), LoHuWiKa#086 (`kelvin --dc`), LoHuWiKa#110 (`stray`),
-LoHuWiKa#037 (`thermal`), LoHuWiKa#178 (`coil`).
+LoHuWiKa#037 (`thermal`), LoHuWiKa#178 (`coil`), LoHuWiKa#039 (`scenario`).
 
 ## Command line
 
@@ -18,7 +18,10 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--assign <CAP:IC,...> [--save-config]] [--victims <n1,n2,...>]
               [--freq <list>] [--netlist <file>]
               [--t-end <s>] [--steady] [--csv <file>] [--png-every <s>]
+lohuwika layout scenario <file.toml> [--out <dir>]
 ```
+
+`scenario` reads a file of its own instead of a board: [below](#scenario-fuses-in-parallel-lohuwika039).
 
 | Option | Meaning |
 |---|---|
@@ -1028,6 +1031,64 @@ the other, blue is cold, red is hot, grey is no board.
 (switch `temperature`) and a slider over the saved states. A click shows T of the point and of the part there.
 Arrows and voltages are those of the end. The file needs about 5 bytes more per cell and saved state. Scripted
 checks: `#test=time:<index>;click:...`.
+
+## Scenario: fuses in parallel (LoHuWiKa#039)
+
+```text
+lohuwika layout scenario examples/fuse-cascade/edge.toml [--out <dir>]
+```
+
+A constant current enters the board at one pad and goes through parallel fuses to the `[[dc_sink]]` of the layout
+config, until all fuses blew or the time is over. Example with three scenarios:
+[examples/fuse-cascade](../../examples/fuse-cascade/README.md).
+
+```toml
+title = "300 A through 10 fuses"  # optional
+board = "edge.kicad_pcb"        # paths start at the folder of this file
+config = "lohuwika-layout.toml" # [dc], [thermal], [[dc_sink]]; no [[dc_source]], no [[dc_element]]
+t_end = 600.0                   # s
+
+[source]
+pad = "J1.1"
+current_a = 300.0
+contact_ohm = 50e-6             # optional, default 0: its loss heats the part of the pad
+
+[fuses]
+part = "../../library/parts/protection/generic_fuse_blade_regular.toml"
+rating_a = 25
+refs = ["F1", "F2"]             # each between its pads 1 and 2
+ambient_from_board = true       # default. false: air (`ambient_c`) around the elements
+
+[expect]                        # optional: what makes the scenario pass
+blown = "all"                   # or "none"
+first = "F1"
+order_by_distance = true        # from [source] pad to the middle of the fuse; from the 3rd blow on direct neighbours may swap
+equal_within = 0.01             # each current against their mean, while all fuses are intact
+```
+
+**Model.** Current and heat as in [`thermal`](#tool-thermal-temperature-over-time-lohuwika037), solved together with one
+temperature per fuse element: `c_th·dT/dt = I²·R(T) − (T − T_pads)/r_th`, `R(T) = r_cold·(1 + tempco·(T − 25 °C))`, the
+same equations as the [fuse part](../parts/fuses.md). `T_pads` is the mean of its two pads. The electrical loss of a fuse
+goes half into each pad. An element at `t_melt` opens for ever (10⁹ Ω); after the last blow the run ends.
+
+**Time steps.** At most `dt` of `[thermal]`, at most 10 K more in an element, and shorter so that a step ends when an
+element melts (0 to 0.5 K above `t_melt`). In `edge` the first blow moves by 0.8 % with steps of 0.02 s and by 1.4 %
+with a grid of 1 mm. Fuses that melt in the same step get the same time, ordered by distance.
+
+**Report.** Folder `<name>-report` next to the scenario file, or `--out`:
+
+| File | Content |
+|---|---|
+| `report.md` | input, checks, blown fuses, temperatures over time, and for every fuse value whether it comes from a datasheet or is **assumed** |
+| `currents.svg`, `cascade.svg` | current of every fuse; all the time, and from the first blow on |
+| `blow_<NN>_<ref>.png`, `end.png` | temperature map at every blow and at the end, one colour scale |
+| `log.csv` | every step: `t_s`, `max_c`, `energy_error`, `I(<ref>)`, `T_element(<ref>)` (empty when blown), `T_pads(<ref>)`; after a blow a second row with the same time and the new currents |
+
+**Checks.** Always: sum of the fuse currents equals the source within 0.1 %, a blown fuse carries less than 10⁻⁶ A, energy
+balance of every step within 10⁻⁶. Then `[expect]`. Exit code 0: all passed; 3: one failed.
+
+**Errors.** Unreadable or wrong file E0705, unknown key E0702, unknown pad E0703, source or element in the config and a part that is no
+fuse E0903, rating E0920 and E0922. A board above 1000 °C is E0911: the report is written, says so and has the states before.
 
 ## Tool `stray`: stray field of inductors (LoHuWiKa#110)
 

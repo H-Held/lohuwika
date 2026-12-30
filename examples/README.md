@@ -21,6 +21,7 @@ Examples with library parts need `--library library`; `esp32s3-power` also
 | [esp32-demo](esp32-demo/README.md) | ESP32-S3 with LED, UART and button line | real firmware in the emulator lohuwika-emu, co-simulation (LoHuWiKa#058) |
 | [esp32s3-power](esp32s3-power/README.md) | ESP32-S3 supply current: light sleep, Wi-Fi TX, CPU clock | supply current per power state, from a stimulus file and from real firmware (LoHuWiKa#106) |
 | [pcb-coil](pcb-coil/README.md) | step into a spiral in the copper of a KiCad board | inductance and resistance from the board file, `.board` and `coil=` (LoHuWiKa#178) |
+| [fuse-cascade](fuse-cascade/README.md) | 200 A and 300 A by a screw into a row of 25 A fuses on a board | current and heat of a board, fuses that blow one after the other; no netlist, run with `lohuwika layout scenario` (LoHuWiKa#039) |
 | [fan-board](fan-board/README.md) | fan and LED controller board, KiCad schematic; battery, fan and LED strip as devices on its connectors | project file `fan-board.lohuwika.toml`: devices on connector pins, stimulus, tests with a device probe (LoHuWiKa#335) |
 | [ci](ci/README.md) | GitHub Action and GitLab CI | circuit tests in CI (LoHuWiKa#056) |
 

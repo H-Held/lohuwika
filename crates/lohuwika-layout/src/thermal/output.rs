@@ -7,6 +7,7 @@ use std::io::Write;
 use std::path::Path;
 
 use crate::board::Board;
+use crate::dc::raster::Grid;
 use crate::dc::{self, Painted, Solution};
 use crate::field::{self, Field};
 use crate::json::J;
@@ -43,7 +44,7 @@ fn due(t: f64, k: usize, every: f64) -> bool {
     t >= k as f64 * every - 1e-9 * every
 }
 
-fn cannot_write(path: &Path, e: &std::io::Error) -> LayoutError {
+pub(crate) fn cannot_write(path: &Path, e: &std::io::Error) -> LayoutError {
     LayoutError::input("E0904", format!("cannot write '{}': {e}", path.display()))
 }
 
@@ -273,33 +274,7 @@ impl<'a> Files<'a> {
 
     /// All layers one below the other: blue (low), white, red (high); grey beside the board.
     fn image(&self, t: &[f64]) -> Vec<u8> {
-        let g = self.thermal.grid();
-        let nl = g.layers.len();
-        let k = (1600 / g.nx.max(g.ny * nl)).clamp(1, 8);
-        let (w, h) = (g.nx * k, g.ny * k * nl + GAP * (nl - 1));
-        let (lo, hi) = self
-            .thermal
-            .cfg
-            .thermal
-            .png_range_c
-            .unwrap_or_else(|| range(t));
-        let mut rgb = vec![255u8; w * h * 3];
-        for (c, t) in t.iter().enumerate() {
-            let (l, ix, iy) = g.split(c);
-            let px = if t.is_nan() {
-                [200, 200, 200]
-            } else {
-                field::potential_colour(if hi > lo { (t - lo) / (hi - lo) } else { 0.5 })
-            };
-            let top = l * (g.ny * k + GAP) + iy * k;
-            for y in top..top + k {
-                let at = (y * w + ix * k) * 3;
-                for p in rgb[at..at + 3 * k].chunks_exact_mut(3) {
-                    p.copy_from_slice(&px);
-                }
-            }
-        }
-        png::encode_rgb(w, h, &rgb)
+        image(self.thermal.grid(), t, self.thermal.cfg.thermal.png_range_c)
     }
 
     /// Write the viewer and build the JSON results.
@@ -434,6 +409,32 @@ impl<'a> Files<'a> {
             ("parts", J::Arr(parts.collect())),
         ])
     }
+}
+
+/// PNG of the temperatures `t`, all copper layers one below the other. `scale`: colours from blue to
+/// red; `None`: lowest to highest temperature.
+pub(crate) fn image(g: &Grid, t: &[f64], scale: Option<(f64, f64)>) -> Vec<u8> {
+    let nl = g.layers.len();
+    let k = (1600 / g.nx.max(g.ny * nl)).clamp(1, 8);
+    let (w, h) = (g.nx * k, g.ny * k * nl + GAP * (nl - 1));
+    let (lo, hi) = scale.unwrap_or_else(|| range(t));
+    let mut rgb = vec![255u8; w * h * 3];
+    for (c, t) in t.iter().enumerate() {
+        let (l, ix, iy) = g.split(c);
+        let px = if t.is_nan() {
+            [200, 200, 200]
+        } else {
+            field::potential_colour(if hi > lo { (t - lo) / (hi - lo) } else { 0.5 })
+        };
+        let top = l * (g.ny * k + GAP) + iy * k;
+        for y in top..top + k {
+            let at = (y * w + ix * k) * 3;
+            for p in rgb[at..at + 3 * k].chunks_exact_mut(3) {
+                p.copy_from_slice(&px);
+            }
+        }
+    }
+    png::encode_rgb(w, h, &rgb)
 }
 
 fn object(pairs: Vec<(&'static str, J)>) -> J {
