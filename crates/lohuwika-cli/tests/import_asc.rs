@@ -830,3 +830,76 @@ fn t326_pole_zero_runs() {
     assert_eq!((r.code, r.err), (0, format!("warning: {lost}\n")));
     assert_eq!(lines(&r.out)[3..], [&format!("* {lost}"), ".op"]);
 }
+
+/// LoHuWiKa#357: `.temp` with one temperature stays and counts in the run. What `run` does not take
+/// is a comment, and the netlist runs at 27 degC.
+#[test]
+fn t357_temperature() {
+    let mut s = Scratch::new();
+    let mut netlist = |lines: &[&str]| {
+        let body = "SYMBOL current 0 80 R0\nSYMATTR InstName I1\nSYMATTR Value 1m\n\
+                    FLAG 0 80 0\nFLAG 0 160 a\nSYMBOL res 200 80 R0\nSYMATTR InstName R1\n\
+                    SYMATTR Value 1k tc1=4m\nFLAG 216 96 a\nFLAG 216 176 0\n";
+        let text = |(k, l): (usize, &&str)| format!("TEXT 0 {} Left 2 !{l}\n", 300 + 40 * k);
+        let body: String =
+            body.to_owned() + &lines.iter().enumerate().map(text).collect::<String>();
+        let out = s.write("t.cir", "");
+        let r = import(&s.write("t.asc", &sheet(&body)), &["-o", &out]);
+        assert_eq!((r.code, r.out.as_str()), (0, ""));
+        (r.err, std::fs::read_to_string(&out).expect("netlist"), out)
+    };
+    let (err, plain, file) = netlist(&[".op"]);
+    assert_eq!(err, "");
+    let at_27 = cli(&["run", &file]);
+    let at_85 = cli(&["run", "--temp", "85", &file]);
+    assert_eq!(
+        (at_27.code, at_85.code),
+        (0, 0),
+        "{}{}",
+        at_27.err,
+        at_85.err
+    );
+    assert_ne!(at_27.out, at_85.out);
+
+    for lines in [
+        &[".op", ".temp 85"][..],
+        &[".op", ".temp {T}", ".param T=85"],
+    ] {
+        let (err, text, file) = netlist(lines);
+        assert_eq!(err, "");
+        assert!(text.contains(&format!("\n{}\n", lines[1])), "{text}");
+        let r = cli(&["run", &file]);
+        assert_eq!(
+            (r.code, r.out.as_str()),
+            (0, at_85.out.as_str()),
+            "{}",
+            r.err
+        );
+    }
+    for line in [".temp", ".temp 0 25 85", ".temp hot"] {
+        let (err, text, file) = netlist(&[".op", line]);
+        assert_eq!(err, format!("warning: not supported by lohuwika: {line}\n"));
+        let want = plain.replace(
+            ".op\n",
+            &format!(".op\n* not supported by lohuwika: {line}\n"),
+        );
+        assert_eq!(text, want);
+        let r = cli(&["run", &file]);
+        assert_eq!(
+            (r.code, r.out.as_str()),
+            (0, at_27.out.as_str()),
+            "{}",
+            r.err
+        );
+    }
+    // Two lines stay, as in a netlist by hand.
+    let (err, _, file) = netlist(&[".op", ".temp 85", ".temp 27"]);
+    assert!(err.contains("E0511: .temp given twice"), "{err}");
+    let r = cli(&["run", &file]);
+    assert_eq!(r.code, 1);
+    assert!(
+        r.err.contains("error E0511: .temp given twice (line "),
+        "{}",
+        r.err
+    );
+}
