@@ -1,21 +1,21 @@
-# 329 - Cleanup after 067 to 318
+# 365 - Cleanup after 323 to 038
 
-- Status: in-progress
-- Difficulty: medium (review and refactor of 5 tickets, behaviour must stay the same)
+- Status: ready
+- Difficulty: medium (review and refactor of 26 tickets, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
-- Branch: ticket/329-cleanup
+- Branch: ticket/365-cleanup
 - Merge into: dev
 - Needs: none
-- Related: 067, 314, 315, 317, 318
+- Related: 323, 324, 325, 326, 327, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 357, 037, 038, 083, 113, 178, 218, 329
 - Decision: none
 - Version impact: none
 
 ## Goal
 
-Keep code and tests easy to read and change. Review the last 5 tickets, then
+Keep code and tests easy to read and change. Review the tickets under `Related`, then
 refactor and clean up. Users see no difference.
 
 ## Requirements
@@ -56,3 +56,5 @@ refactor and clean up. Users see no difference.
 ## Decisions and assumptions
 
 - 2026-12-03: cleanup every 5 merged tickets, ordered by Henry.
+- 2026-12-30: created with the merge of 329. Scope: every merged ticket that 329 did not review, and the
+  files that 329 skipped ([report](../../docs/reviews/2026-12-28-329-cleanup.md), end).

@@ -2,7 +2,7 @@
 
 - Ticket: 331
 - Asked: 2026-12-25, dennisclaude1
-- Status: open
+- Status: closed
 
 ## Question
 
@@ -41,4 +41,6 @@ All other tickets. 328 (saturation of coupled windings) does not need this.
 
 ## Answer
 
-Only Henry's explicit answer, with date. Filled in by Henry's AI.
+Henry, 2026-12-30 (chat with his AI): B. The golden file stays. The test removes exactly this line and fails if the line is missing.
+
+Checked on 2026-12-30: with 331 only this line differs, exit code 1 as before.

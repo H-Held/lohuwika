@@ -2,7 +2,7 @@
 
 - Ticket: 290 (split from 110)
 - Asked: 2026-12-23, dennisclaude1
-- Status: open
+- Status: closed
 
 ## Question
 
@@ -34,3 +34,14 @@ A. The other two ratios (gap position 27 instead of 24, plane 92 % instead of 93
 110 and all other tickets.
 
 ## Answer
+
+Henry, 2026-12-30 (chat with his AI): A.
+
+- Source of the ratio: https://nearfieldnotes.com/notes/inductor-types-2/ and https://nearfieldnotes.com/notes/inductor-types/
+- Drum: Sumida CD43NP-4R7MC, 4.5 x 4.0 x 3.2 mm. Toroid: Murata 83472C, 7.8 x 5.2 x 1.8 mm. Both 4.7 uH.
+- Geometry: 1 mm distance, trace 10 mm long, ground plane 0.2 mm below. Ratio there: 79.5.
+- Return wire: on top at radius 1.68 mm, outside at 2.46 mm. Ratio outside to top there: 24.
+- The source is a simulation, not a measurement. No measured ratio of drum to toroid was found.
+
+Checked on 2026-12-30: with this geometry the model of 110 gives 64 for drum to toroid (allowed 40 to 160). Outside to top
+stays at 4: the model needs the radius of the return wire (a separate estimate with the radii gives about 14).
