@@ -65,6 +65,35 @@ fn c1_secondary_takes_k_times_the_primary_voltage() {
     }
 }
 
+/// K takes a coil of a board (`coil=`, LoHuWiKa#178) like an inductor with a value: the
+/// secondary follows `k * sqrt(L2 / L1)` times the voltage across L1 (without load).
+#[test]
+fn k_couples_a_coil_of_a_board() {
+    let board = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/pcb-coil/coil.kicad_pcb"
+    )
+    .replace('\\', "/");
+    let deck = |k_line: &str| {
+        format!(
+            "* coil\n.board \"{board}\"\nV1 in 0 pulse(0 5 10n 1n 1n 1 2)\nR1 in a 47\n\
+             L1 a 0 coil=ant\nL2 s 0 1u\nR2 s 0 1meg\n{k_line}\n.tran 0.1n 200n\n.end\n"
+        )
+    };
+    let t = table(&deck("K1 L1 L2 0.5"));
+    // L1 = 1.513 uH (`lohuwika layout coil`), from node `l1#coil` to ground.
+    let ratio = 0.5 * (1.0_f64 / 1.513).sqrt();
+    for at in [50e-9, 100e-9, 150e-9] {
+        let (v1, v2) = (t.at("v(l1#coil)", at), t.at("v(s)", at));
+        assert!(
+            (v2 / v1 - ratio).abs() <= 0.002 * ratio,
+            "{at}: {v2} of {v1}"
+        );
+    }
+    let t = table(&deck(""));
+    assert!(t.at("v(s)", 50e-9).abs() < 1e-12, "no K line, no voltage");
+}
+
 /// C1 negative: without the K line the secondary stays at 0 V (the coupling is not a
 /// side effect of the two inductors).
 #[test]
