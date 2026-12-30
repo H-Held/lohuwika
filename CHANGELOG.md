@@ -547,6 +547,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika-mcp serve` on Windows: a state folder with explicit access entries of other accounts (also a new folder, below
   some folders) stopped the start with `unsafe state folder <dir>: 3 access entries instead of 1`. These entries are
   removed now; the check stays: exactly one entry, the current user (LoHuWiKa#342). (Z)
+- `.pz ... zer` on a circuit without a unique solution gives E1183 like `pz` and `pol`; before, it gave E1184 "the input
+  has no influence" (LoHuWiKa#344). (Z)
 - `lohuwika run` without `.tran`: `--reuse` is the documented error (exit 1), and `--fast`, `--max-step`, `--max-steps`,
   `--format bin` and `--thin` are usage errors; before, they were ignored without a message. `--cache` gives a notice.
   `lohuwika fit --write-params` with a name that cannot be written stops before the fit instead of after it
@@ -554,6 +556,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `lohuwika robust`: a netlist with `.step` is an error (exit 1). Before, only the value of the `.param` line ran and the
   report could say `pass` although a step was outside of its limits ([docs/api/robust.md](docs/api/robust.md),
   LoHuWiKa#324). (Z)
+- `lohuwika run --cache --progress json` with the general solver: the progress lines say `enabled: true` with counts of 0,
+  as the result does; before, they said `enabled: false` (LoHuWiKa#345). (Z)
 - `lohuwika import asc`: `.noise V(...) <source> dec|oct|lin` and `.pz` stay lines; before, they became comments. `.loop`
   and `.stim` stay too. In a sheet with only `.noise` or `.pz`, `.meas` lines become comments, because `lohuwika run` has
   none for them ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#326). (Z)
@@ -562,11 +566,16 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `.noise`: a gain that is only rounding counts as no gain (`inf` and the notice) instead of an `inoise` like 2e14
   ([docs/api/loop-gain.md](docs/api/loop-gain.md#output), [docs/api/noise-analysis.md](docs/api/noise-analysis.md#output),
   LoHuWiKa#327). (Z)
+- `.ac`, `.loop` and `.noise` of a part with bead tables and `l_vs_current` give the warning `l_vs_current of part '<id>' has
+  no effect: the bead tables of the part count`; before, nothing said so ([library/SPEC.md](library/SPEC.md),
+  LoHuWiKa#346). (Z)
 - `lohuwika-mcp` footprint lookup: the path in `footprint '<lib_id>' not found: no file <path>` has the separators of
   the system; on Windows it mixed `\` and the `/` of the `fp-lib-table` URI (LoHuWiKa#343, TC-343-1). (Z)
 - Test `lohuwika-cli` `examples::examples_run` could fail at random for `examples/esp32-demo`: the port for "no
   endpoint" was released before the run, and another socket could listen on it. It stays bound without listening
   now (`support::closed_port`, LoHuWiKa#341, TC-341-1). (Z)
+- Library `lohuwika-core`: the exact solver for linear circuits refuses invalid settings with `invalid solver settings` like
+  the other solvers, also an infinite `stop` or `max_step`; before, it ran with them (LoHuWiKa#347). (Z)
 - New test `kicad_cli::tests::scripts_start_while_other_threads_spawn` (`lohuwika-mcp`): 50 scripts written and
   started while 4 threads start programs. It fails with `Text file busy (os error 26)` before TC-022-2 and passes
   after it, so the random ETXTBSY of `timeout_kills_the_whole_group` stays fixed (LoHuWiKa#340). The server
@@ -574,6 +583,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Tests of `lohuwika-libcheck` for charge elements (`tests/charge.rs`) pass on Windows: they compare the console
   text with `\n` line ends; the tool writes `\r\n` there on purpose (TC-339-1, LoHuWiKa#339). The program is
   unchanged. (Z)
+- `lohuwika layout hf`: E0901 names the key that counts there, `peec_grid_mm`, instead of `grid_mm`
+  ([docs/api/layout.md](docs/api/layout.md), LoHuWiKa#350). (Z)
 - Test `lohuwika-mcp` `mcp_http::c2_other_addresses_are_refused_before_any_socket` failed at random with
   `AddrInUse`: it bound a free port twice. It holds the first listener now (LoHuWiKa#338, TC-338-1). The server
   binds once and has no such race. (Z)

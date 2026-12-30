@@ -1,10 +1,10 @@
 # 346 - Bug: `.ac`, `.loop` and `.noise` drop `l_vs_current` of a part with bead tables without a message
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (small-signal plan of beads)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/346-bead-with-l-vs-current-small-signal
 - Merge into: dev
@@ -37,4 +37,4 @@ A part with both `l_vs_current` and bead tables: in `.ac`, `.loop` and `.noise` 
 
 ## Decisions and assumptions
 
-- 2026-12-28: created by cleanup 329 ([report](../../docs/reviews/2026-12-28-329-cleanup.md)).
+- 2026-12-28: created by cleanup 329 ([report](../../../docs/reviews/2026-12-28-329-cleanup.md)).

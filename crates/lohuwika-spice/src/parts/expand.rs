@@ -782,7 +782,13 @@ impl<'a> Expander<'a> {
         self.unused_table(call, Needs::PoleZero, tables, why);
         let plan = self.bead_plan(call, info, windings, scope);
         match plan {
-            Some(plan) => self.plan.beads.push(plan),
+            Some(plan) => {
+                if self.plan.curves.iter().any(|c| c.item == plan.items[0]) {
+                    let why = "the bead tables of the part count";
+                    self.unused_table(call, Needs::SmallSignal, "l_vs_current", why);
+                }
+                self.plan.beads.push(plan);
+            }
             None => {
                 let why = "the model needs one L and one R parallel to it";
                 self.unused_table(call, Needs::SmallSignal, tables, why);

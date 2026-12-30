@@ -1053,8 +1053,8 @@ nested parts do not count [E1371].
   because the tables have none. Other elements, for example the DC resistance, come on top. Other
   parameters of the instance change the impedance as they change that of `L` parallel to `R`. Below
   the first and above the last frequency the factor of that point holds.
-- When a part has bead tables, `.ac`, `.loop` and `.noise` use them and not its `l_vs_current`. `.pz` uses
-  `l_vs_current`.
+- When a part has bead tables, `.ac`, `.loop` and `.noise` use them and not its `l_vs_current`, with a warning:
+  `z_vs_current` has the effect of the current already. `.pz` uses `l_vs_current`.
 - A current above the last point of `l_vs_current` or `z_vs_current` gives one notice per inductor or bead.
 - Each warning names the instance. `library-test` does not print warnings.
 
