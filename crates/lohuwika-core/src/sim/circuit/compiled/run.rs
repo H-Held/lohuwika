@@ -1502,7 +1502,7 @@ mod tests {
         };
         let mut result = SimResult::default();
         assert!(sim.run(&mut result, &mut rows).is_ok());
-        let counters = [result.newton_iterations, result.rejected as u32];
+        let counters = [result.newton_iterations, result.rejected];
         (bits, counters, steps)
     }
 
