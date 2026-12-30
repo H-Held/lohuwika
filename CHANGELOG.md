@@ -578,6 +578,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Example `examples/esp32-demo`: the button step comes at 58 ms and the run ends at 80 ms, 10 ms later than before. The firmware
+  starts at 53 ms in the current lohuwika-emu (emu#052, emu#053). Measured values and limits are unchanged (LoHuWiKa#332). (Z)
 - `lohuwika import kicad`: a `<project>.lohuwika.toml` that is there but cannot be read is an error (E1498); before, its
   `[kicad.parts]` were left out without a message. W1490 names each pin and pad once, in natural order
   (LoHuWiKa#348). (Z)
