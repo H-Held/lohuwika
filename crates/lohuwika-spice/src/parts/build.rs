@@ -18,7 +18,7 @@ use super::stimulus::DriveClamp;
 use crate::expr::{
     compile, node, number, CompileOptions, ControlKind, ControlRef, ExprKind, ExprPtr, Tape, DDT,
 };
-use crate::import::{behaviour, is_ground, Celsius, NetGraph, EG, PHI, THERMAL_VOLTAGE, XTI};
+use crate::import::{is_ground, Celsius, NetGraph, EG, PHI, THERMAL_VOLTAGE, XTI};
 use crate::pins::Pins;
 
 /// Control voltage above which an output switch is closed (the control net is 0 or 1).
@@ -550,10 +550,10 @@ impl Builder<'_> {
             return Ok(false);
         }
         let names: Vec<&str> = controls.iter().map(String::as_str).collect();
-        let grad = behaviour::gradient(tape.clone(), names.len());
+        let grad = lohuwika_core::expr::gradient(tape.clone(), names.len());
         let times = tape.breakpoints.clone();
-        let wide = behaviour::wide_gradient(&tape);
-        let f = behaviour::value(tape);
+        let wide = lohuwika_core::expr::wide_gradient(&tape);
+        let f = lohuwika_core::expr::value(tape);
         let circuit = &mut *self.circuit;
         times
             .iter()
@@ -619,29 +619,19 @@ impl Builder<'_> {
             }
         } else {
             let names: Vec<&str> = controls.iter().map(String::as_str).collect();
-            let grad = behaviour::gradient(tape.clone(), names.len());
-            let times = tape.breakpoints.clone();
-            let wide = behaviour::wide_gradient(&tape);
-            let f = behaviour::value(tape);
-            times
-                .iter()
-                .try_for_each(|&t| circuit.breakpoint(t))
-                .and_then(|()| {
-                    if voltage {
-                        circuit.behavioural_voltage(a, b, &names, f, grad)?;
+            if voltage {
+                circuit
+                    .behavioural_voltage_tape(a, b, &names, tape)
+                    .and_then(|()| {
                         if probe.is_empty() {
                             Ok(())
                         } else {
                             circuit.probe_last_current(probe)
                         }
-                    } else {
-                        circuit.behavioural_current_grad(a, b, &names, f, grad, "")
-                    }
-                })
-                .and_then(|()| match wide {
-                    Some(g) => circuit.small_signal_gradient(g),
-                    None => Ok(()),
-                })
+                    })
+            } else {
+                circuit.behavioural_current_tape(a, b, &names, tape, "")
+            }
         };
         r.map_err(|e| reject(item, e.message()))
     }

@@ -2,8 +2,8 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Tape evaluation, generic over the number type.
 
-use lohuwika_core::dual::{Dual, Scalar};
-use lohuwika_core::ext::{ln10, DoubleDouble};
+use crate::dual::{Dual, Scalar};
+use crate::ext::{ln10, DoubleDouble};
 
 use super::tape::{OpCode, Tape, TAPE_MAX_REGISTERS, TAPE_MAX_STACK};
 
@@ -75,7 +75,7 @@ impl<const N: usize> ExprScalar for Dual<N> {
         self.with_slope(f, df)
     }
     fn with_slope(self, f: f64, df: f64) -> Self {
-        lohuwika_core::dual::chain(&self, f, df)
+        crate::dual::chain(&self, f, df)
     }
     fn ln10() -> Self {
         Self::from(core::f64::consts::LN_10)
@@ -88,11 +88,18 @@ impl<const N: usize> ExprScalar for Dual<N> {
 /// `tape.controls.len()` long (for constant tapes an empty slice is enough).
 ///
 /// ```
-/// use lohuwika_spice::expr::{compile, evaluate, parse_expression, resolve, CompileOptions, Resolver};
-/// let e = resolve(&parse_expression("min(max(v(a)*2, 0), v(b))").unwrap(), &Resolver::default())
-///     .unwrap();
-/// let t = compile(&e, &CompileOptions::default()).unwrap();
-/// assert_eq!(evaluate::<f64>(&t, &[1.0, 5.0]), 2.0);
+/// use lohuwika_core::expr::{evaluate, ControlKind, ControlRef, Instr, OpCode, Tape};
+/// // 2 * v(a) + 1
+/// let i = |op, arg| Instr { op, arg };
+/// let t = Tape {
+///     code: vec![i(OpCode::Const, 0), i(OpCode::Control, 0), i(OpCode::Mul, 0),
+///                i(OpCode::Const, 1), i(OpCode::Add, 0)],
+///     constants: vec![2.0, 1.0],
+///     controls: vec![ControlRef { kind: ControlKind::Node, name: "a".into() }],
+///     max_stack: 2,
+///     ..Tape::default()
+/// };
+/// assert_eq!(evaluate::<f64>(&t, &[3.0]), 7.0);
 /// ```
 ///
 /// # Panics

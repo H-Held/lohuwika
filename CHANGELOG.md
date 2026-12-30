@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Formulas of B sources and library parts run in the loops of the compiled solver, no longer one by one in the
+  interpreter: the same CSV bits, `filt_l3` of suite50 1.40 times faster `solve_s`. A formula with a curve of a part
+  file or more than 8 controls stays in the interpreter; `lohuwika run --timing` names it in the new key
+  `interpreted`. New in the crates: module `lohuwika_core::expr` (tape, `evaluate`, moved from `lohuwika-spice`, which
+  re-exports it), `Tape::check`, `Circuit::behavioural_current_tape`, `Circuit::behavioural_voltage_tape`,
+  `SimResult::interpreted` ([docs/api/timing.md](docs/api/timing.md#formulas), LoHuWiKa#192). (Y)
 - `lohuwika layout scenario <file.toml>`: a current through parallel fuses of a board until they blow, with the heat of
   the board; report with checks, plots, temperature maps and the status (datasheet or assumed) of every fuse value.
   Example with 8 and 10 fuses: [examples/fuse-cascade](examples/fuse-cascade/README.md)

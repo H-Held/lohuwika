@@ -14,11 +14,14 @@
 //! [`super::transient`] ([`Stop::Unsupported`]). Nothing is left out or simplified.
 //!
 //! Environment, for tests and measurements: `LOHUWIKA_CODE=table` runs the programs as
-//! tables, `LOHUWIKA_SIMD=base` the device loops without AVX2, `LOHUWIKA_STEP=code` the loops
-//! around the programs as machine code too (prototype, [`code::whole`]). None changes a bit.
+//! tables, `LOHUWIKA_SIMD=base` the device loops without AVX2,
+//! `LOHUWIKA_FORMULAS=interpreter` every formula through the interpreter ([`formula`]),
+//! `LOHUWIKA_STEP=code` the loops around the programs as machine code too (prototype,
+//! [`code::whole`]). None changes a bit.
 
 mod code;
 mod devices;
+mod formula;
 mod lu;
 pub(super) mod reuse;
 mod run;
@@ -180,6 +183,8 @@ struct Compiled<'a> {
     drivers: Vec<Driver>,
     sources: Vec<Source<'a>>,
     formulas: Vec<Formula<'a>>,
+    /// The formulas in loops, and those left to the interpreter.
+    loops: formula::Formulas,
     devices: Devices,
     charges: usize,
     /// 1 for unknowns of the local error estimate, else 0 (without ground).
@@ -835,6 +840,7 @@ fn build<'a>(
         switches,
         drivers,
         sources,
+        loops: formula::Formulas::new(&formulas, env("LOHUWIKA_FORMULAS", "interpreter")),
         formulas,
         devices,
         charges: nq,
@@ -872,6 +878,7 @@ pub(super) fn run(
         currents: c.current_names(),
         backend: if native { "machine code" } else { "table" }.into(),
         threads: compiled.team.as_ref().map_or(1, |t| t.parts.len()),
+        interpreted: compiled.loops.reason,
         ..SimResult::default()
     };
     let plan = begin.elapsed();

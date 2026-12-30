@@ -508,6 +508,7 @@ fn copied(d: &Device) -> Device {
         gain: d.gain,
         delay: d.delay,
         drive: d.drive,
+        tape: d.tape.clone(),
         // For the export, checks of the formulas and small signals only.
         instance: None,
         fr: None,
