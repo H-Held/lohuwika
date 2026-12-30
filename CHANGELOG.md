@@ -583,6 +583,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Tests of `lohuwika-libcheck` for charge elements (`tests/charge.rs`) pass on Windows: they compare the console
   text with `\n` line ends; the tool writes `\r\n` there on purpose (TC-339-1, LoHuWiKa#339). The program is
   unchanged. (Z)
+- `lohuwika layout hf`: E0901 names the key that counts there, `peec_grid_mm`, instead of `grid_mm`
+  ([docs/api/layout.md](docs/api/layout.md), LoHuWiKa#350). (Z)
 - Test `lohuwika-mcp` `mcp_http::c2_other_addresses_are_refused_before_any_socket` failed at random with
   `AddrInUse`: it bound a free port twice. It holds the first listener now (LoHuWiKa#338, TC-338-1). The server
   binds once and has no such race. (Z)
