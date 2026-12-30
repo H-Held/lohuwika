@@ -1,7 +1,7 @@
 # Experiment: the whole circuit step as machine code
 
 Date: 2026-12-30. Requested by Henry. Base `5df3ae9e`, branch
-`experiment/whole-circuit-machine-code`. Local prototype, off by default, not merged.
+`ticket/359-whole-step-machine-code`. Prototype, off by default. Ticket: LoHuWiKa#359, next steps: LoHuWiKa#364.
 
 **Recommendation: go, in small steps.** The loops around the equation system are the larger part
 of the time. As machine code they make `solve_s` 1.09 to 1.77 times faster (geometric mean 1.32,
