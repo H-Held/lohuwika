@@ -130,6 +130,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `run --cosim` | `cli/cosim::c01_handshake_and_run` | `cli/cosim::c02_config_without_address` |
 | `run --events` | `cli/cosim::t146_c2_all_events_are_in_the_file` | `cli/cosim::c19_no_events_file_without_option` |
 | `run --power` | `cli/power::c03_c14_state_change` | `cli/power::c13_stimulus_file_errors` |
+| `robust` with `.step` | `cli/robust::t324_c1_c2_steps_are_refused` | `cli/robust::t324_c1_c2_steps_are_refused` |
 | `robust --faults` | `cli/robust::c1_open_and_short_of_both_resistors_break_the_check` | `cli/robust::unknown_fault_and_usage_errors` |
 | `robust --drift` | `cli/robust::drift_of_60_percent_breaks_the_check` | `cli/robust::c3_drift_out_of_range_is_e1313` |
 | `robust --parts` | `cli/robust::parts_limits_the_faults` | `cli/robust::c4_unknown_part_is_e1312` |

@@ -12,12 +12,14 @@ use std::sync::Mutex;
 use lohuwika_spice::fault::{self, Fault, FaultKind};
 use lohuwika_spice::import::{build_simulation, ImportOptions};
 use lohuwika_spice::measure::{evaluate, Outcome, Verdict};
-use lohuwika_spice::netlist::{load_spice_file, FlatNetlist, FlattenOptions, ReadOptions};
+use lohuwika_spice::netlist::{
+    load_spice_file, read_spice_file, step_sweep, FlatNetlist, FlattenOptions, ReadOptions,
+};
 use serde_json::{json, Value};
 
 use crate::outputs::Files;
 use crate::report::{self, usage_code};
-use crate::{print_warnings, usage_error, EXIT_INPUT, EXIT_OK};
+use crate::{print_warnings, step_cmd, usage_error, EXIT_INPUT, EXIT_OK};
 
 /// Version of the JSON format.
 const ROBUST_VERSION: &str = "1.0";
@@ -361,6 +363,15 @@ pub(crate) fn robust_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             "{netlist}: error E1316: robust needs a .tran analysis in the netlist"
         );
         return EXIT_INPUT;
+    }
+    // LoHuWiKa#324: every run here would see only the value of the `.param` line.
+    match step_sweep(&read_spice_file(netlist, &ReadOptions::default())) {
+        Ok(None) => {}
+        Ok(Some(_)) => {
+            let _ = writeln!(err, "{netlist}: error: robust cannot be used with .step");
+            return EXIT_INPUT;
+        }
+        Err(e) => return step_cmd::refused(err, e.code, &e.loc.file, e.loc.line, &e.message).code,
     }
     if !sim.measures.iter().any(|m| m.check.is_some()) {
         let _ = writeln!(
