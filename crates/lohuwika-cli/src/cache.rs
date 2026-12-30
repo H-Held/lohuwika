@@ -411,6 +411,7 @@ fn key_with(format: &str, library: Vec<String>, netlist: &str, simulation: &Simu
         format!("engine {}", engine()),
         format!("start {:?}", simulation.start),
         format!("transient {}", simulation.transient),
+        format!("temperature {:?}", simulation.temperature),
         "[netlist]".to_owned(),
     ];
     let deck = read_spice_file(netlist, &ReadOptions::default());

@@ -158,8 +158,9 @@ impl Importer<'_> {
         self.loop_line(&loops, &measures)?;
         self.sim.transient = self.tran.present;
         self.harmonic_alone(&measures, &ffts)?;
+        self.temperature_lines(&temperatures)?;
         self.pole_zero_alone(&measures, &ffts)?;
-        self.noise_setup(&temperatures, &measures, &ffts)?;
+        self.noise_setup(&measures, &ffts)?;
         if let Some(dc) = &self.sim.dc {
             if self.tran.present {
                 return fail(&dc.loc, ".dc: not together with .tran in one netlist");

@@ -231,6 +231,9 @@ pub struct FlatNetlist {
     pub pins: Pins,
     /// Messages about `.board` and `coil=` (LoHuWiKa#178).
     pub board: Messages,
+    /// Circuit temperature in degC, from [`flatten_at`](crate::netlist::flatten_at) or
+    /// `.temp` (LoHuWiKa#218); `None`: 27.
+    pub temperature: Option<f64>,
 }
 
 impl FlatNetlist {

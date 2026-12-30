@@ -6,7 +6,7 @@
 use std::io::Write;
 
 use lohuwika_spice::import::{ImportOptions, Simulation};
-use lohuwika_spice::netlist::{flatten_with_parts, FlatNetlist, FlattenOptions};
+use lohuwika_spice::netlist::FlatNetlist;
 use lohuwika_spice::parts::bench::{run_tests, Outcome};
 use lohuwika_spice::parts::{build_simulation_with_parts, BuildError, PartError, PartLibrary};
 
@@ -55,8 +55,7 @@ pub(crate) fn build(
     err: &mut dyn Write,
 ) -> Result<Simulation, RunOutcome> {
     let library = load(dirs, err)?;
-    let deck = boards::read(netlist);
-    let flat = flatten_with_parts(&deck, &FlattenOptions::default());
+    let flat = opt.flatten(&boards::read(netlist), true, &[]);
     from_flat(&flat, &library, opt, err)
 }
 

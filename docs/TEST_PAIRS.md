@@ -76,6 +76,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `--trace` | `cli/trace_cli::c5_trace_option_records_a_run` | `cli/trace_cli::c10_unwritable_trace_warns_and_keeps_the_result` |
 | `run --output` | `cli/stream_output::file_equals_standard_output_for_every_thread_count` | `cli/stream_output::failed_run_keeps_the_old_output_and_leaves_no_part_file` |
 | `run --format` | `cli/compact_results::packed_file_converts_to_the_same_csv` | `cli/stream_output::wrong_convert_and_format_options_are_usage_errors` |
+| `run --temp` | `cli/temperature::c1_line_and_option` | `cli/temperature::c2_below_absolute_zero` |
 | `run --digits` | `cli/compact_results::fewer_digits_give_a_smaller_file_within_the_digits` | `cli/compact_results::bad_options_are_usage_errors` |
 | `run --save` | `cli/compact_results::save_keeps_time_and_the_chosen_columns` | `cli/compact_results::unknown_saved_signals_are_errors` |
 | `run --record` | `cli/record_none::c1_every_measurement_netlist_gives_the_same_bits` | `cli/record_none::options_that_need_the_rows_are_usage_errors` |
@@ -280,7 +281,18 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `.meas ac` | `cli/ac_analysis::c6_c12_measurements` | `cli/ac_analysis::malformed_lines` |
 | `.noise` | `cli/noise_analysis::c1_c8_thermal_noise_of_a_resistor` | `cli/noise_analysis::malformed_lines` |
 | `.noise`: gain that is only rounding | `cli/noise_analysis::t327_c4_a_gain_of_minus_200_db_stays` | `cli/noise_analysis::t327_c3_a_gain_of_rounding_is_none` |
-| `.temp` | `cli/noise_analysis::temperature_of_the_thermal_noise` | `cli/noise_analysis::temperature_of_the_thermal_noise` |
+| `.temp` | `cli/temperature::c1_line_and_option` `spice/temperature::temper_in_expressions` | `cli/temperature::c2_below_absolute_zero` `cli/temperature::c3_two_lines` |
+| `.dc temp` | `cli/temperature::dc_sweep_of_the_temperature` | `cli/temperature::dc_sweep_of_the_temperature` |
+| Resistor `tc1`, `tc2`, `tnom` | `spice/temperature::c1_c13_resistor` | `spice/temperature::wrong_values` |
+| Diode over the temperature | `spice/temperature::c4_c5_reverse_current_of_a_diode` `spice/temperature::diode_parameters_and_forward_voltage` | `spice/temperature::wrong_values` |
+| MOSFET over the temperature | `spice/temperature::c6_c7_mosfet` `spice/temperature::pmos_has_the_other_sign` | `spice/temperature::c6_c7_mosfet` |
+| Elements and `temp` of a part over the temperature | `spice/temperature::elements_of_a_part` `spice/temperature::c8_c14_temp_in_a_part` | `cli/temperature::part_with_its_own_temperature` |
+| Die temperature of a power monitor | `cli/temperature::power_monitor_measures_the_circuit_temperature` | `cli/temperature::power_monitor_measures_the_circuit_temperature` |
+| `.pz` over the temperature | `cli/temperature::poles_follow_the_temperature` | `cli/temperature::poles_follow_the_temperature` |
+| Charge elements and `ddt()` over the temperature | `spice/temperature::charge_of_a_part` | `spice/temperature::charge_of_a_part` |
+| Diode breakdown over the temperature | `spice/temperature::breakdown_voltage_stays` | `spice/temperature::breakdown_voltage_stays` |
+| Tolerance of a part parameter over the temperature | `cli/temperature::tolerance_of_a_part_parameter` | `cli/tolerance::t336_c2_wrong_part_targets` |
+| Notice about devices without a temperature | `cli/temperature::devices_without_a_temperature` | `cli/temperature::devices_without_a_temperature` |
 | `.pz` | `cli/pole_zero::c1_low_pass` | `cli/pole_zero::malformed_lines` |
 | `.hb` | `cli/harmonic_balance::c1_low_pass` `core/sim/circuit/hb/tests::every_kind_of_part_equals_a_long_transient` | `cli/harmonic_balance::malformed_lines` `cli/harmonic_balance::c5_two_harmonics_are_too_few_for_the_clipper` |
 | `.op` | `cli/op::c1_divider` | `cli/op::op_with_arguments_is_an_import_error` |
@@ -598,6 +610,8 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E0358 | `cli/power_monitor::c3_c5_c9_registers_of_the_part` | `cli/power_monitor::unknown_monitor_and_not_started` |
 | E0500 | `cli/charge::c3_ddt_in_part` | `cli/charge::c4_ddt_in_a_netlist_is_e0500` |
 | E0501 | `libcheck/charge::c2_charge_with_q_is_valid` | `libcheck/charge::c2_charge_without_q_is_e0501` `libcheck/charge::every_fixture_gives_its_message` `cli/charge::run_with_a_charge_without_q_is_e0501` |
+| E0510 | `cli/temperature::c1_line_and_option` | `cli/temperature::c2_below_absolute_zero` |
+| E0511 | `cli/temperature::c1_line_and_option` | `cli/temperature::c3_two_lines` |
 | E0520 | `cli/pin_current::same_as_zero_volt_source` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | E0521 | `cli/pin_current::c4_c5_c9_measurements_and_checks_of_a_nested_pin` | `cli/pin_current::c2_c3_unknown_instances_and_pins_are_errors` |
 | E0522 | `cli/pin_current::nested_parts_and_joined_nets_equal_the_source` | `cli/pin_current::a_pin_joined_inside_the_part_has_no_current` |

@@ -30,6 +30,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   capacitance. New errors E1480 to E1489. New in the crates: `lohuwika_layout::coil`,
   `lohuwika_spice::board` ([docs/api/pcb-coils.md](docs/api/pcb-coils.md),
   [docs/api/layout.md](docs/api/layout.md#tool-coil-inductance-of-copper-lohuwika178), LoHuWiKa#178). (Y)
+- Circuit temperature: `.temp <degC>` and `run --temp <degC>`, default 27. Resistors (`tc1`, `tc2`, `tnom`), diodes
+  (`eg`, `xti`, `tnom`) and MOSFETs (`phi`, `tnom`) follow it, also in library parts; `.dc temp` changes the results
+  now; `temp` in parts, `temper` in netlists and the die temperature of power monitors are the circuit temperature.
+  BJT, switches and parts with an own temperature drive do not follow it: notice. At 27 degC all results stay. New
+  errors E0510, E0511. `.temp` works without `.noise` too. New in the crates: `ImportOptions::temperature`,
+  `ImportOptions::flatten`, `netlist::flatten_at`, `Simulation::temperature`, `Circuit::set_temperature`
+  ([docs/api/temperature.md](docs/api/temperature.md), LoHuWiKa#218). (Y)
 - PCB edit tools in `lohuwika-mcp` (level `edit`): `pcb_place_footprint`, `pcb_move_item`, `pcb_add_track`,
   `pcb_add_via`, `pcb_delete_items`, `pcb_set_field`. One undoable KiCad commit per call, dropped on any failure; the
   answer has `commit_id`, created, changed (before, after) and deleted UUIDs. Locked items, unknown nets and duplicate

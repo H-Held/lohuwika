@@ -75,8 +75,8 @@ use lohuwika_core::pattern::PatternSettings;
 use lohuwika_core::period_cache::PeriodCacheSettings;
 use lohuwika_core::sim::circuit::table::OUT_OF_ROOM;
 use lohuwika_core::sim::circuit::{RowSink, ShootSettings, Table};
-use lohuwika_spice::import::{build_simulation, ImportOptions};
-use lohuwika_spice::netlist::{take_file_read_time, FlattenOptions};
+use lohuwika_spice::import::{build_simulation, temperature_problem, ImportOptions};
+use lohuwika_spice::netlist::take_file_read_time;
 use lohuwika_spice::parts::PartLimit;
 
 pub use csv::{format_g10, write_csv};
@@ -278,6 +278,8 @@ Options of run:
                         at 200, 100 or 50 points per period, yet resonators and
                         oscillators may drift. Not for oscillator frequencies, high-Q
                         filters or the final verification. Also .options fast=1|2|3
+  --temp <degC>         circuit temperature of the resistors with tc1=, tc2=, diodes, MOSFETs and
+                        parts, wins over .temp (default: 27; docs/api/temperature.md)
   --max-step <seconds>  largest time step, also with a unit (2u); wins over the .tran tmax
   --max-steps <n>       stop after n step attempts, n >= 1 (default: the larger of
                         3000000 and 100 * tstop / maximum step)
@@ -968,6 +970,19 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
                 "3" => Some(3),
                 _ => return usage_error(err, "option --fast needs 1, 2 or 3"),
             };
+        } else if a == "--temp" {
+            k += 1;
+            let celsius = args
+                .get(k)
+                .and_then(|v| lohuwika_spice::expr::parse_spice_number(v))
+                .filter(|v| v.is_finite());
+            let Some(celsius) = celsius else {
+                return usage_error(err, "option --temp needs a temperature in degC");
+            };
+            if let Some(text) = temperature_problem(celsius) {
+                return report::usage_code(err, "E0510", &text);
+            }
+            opt.temperature = Some(celsius);
         } else if a == "--max-step" {
             k += 1;
             let seconds = args
@@ -1225,9 +1240,9 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
             return usage_error(err, &format!("{what} cannot be used with .step"));
         }
         let flat = if libraries.is_empty() {
-            lohuwika_spice::netlist::flatten(&deck, &FlattenOptions::default())
+            opt.flatten(&deck, false, &[])
         } else {
-            lohuwika_spice::netlist::flatten_with_parts(&deck, &FlattenOptions::default())
+            opt.flatten(&deck, true, &[])
         };
         if flat.directives.iter().any(|d| d.name == ".fft") {
             fft_cmd::not_with(what, err);
@@ -1595,6 +1610,16 @@ pub(crate) fn print_warnings(err: &mut dyn Write, prefix: &str, warnings: &str) 
     }
 }
 
+/// Print what does not follow a temperature other than 27 degC (LoHuWiKa#218).
+pub(crate) fn temperature_notices(
+    simulation: &lohuwika_spice::import::Simulation,
+    err: &mut dyn Write,
+) {
+    for n in &simulation.temperature_notices {
+        let _ = writeln!(err, "{}", n.format_with("notice"));
+    }
+}
+
 /// Print the notices of a run (LoHuWiKa#099) as `<prefix>notice: <text>`.
 pub(crate) fn print_notices(err: &mut dyn Write, prefix: &str, notices: &[String]) {
     for n in notices {
@@ -1671,7 +1696,7 @@ fn simulate(
     let _ = take_file_read_time();
     let begin = Instant::now();
     let built = if libraries.is_empty() {
-        let flat = boards::load(netlist);
+        let flat = opt.flatten(&boards::read(netlist), false, &[]);
         import(&flat, None, opt, err)
     } else {
         parts_cmd::build(netlist, libraries, opt, err)
@@ -1709,6 +1734,7 @@ fn simulate(
     for n in &simulation.notices {
         let _ = writeln!(err, "{}", n.format_with("notice"));
     }
+    temperature_notices(&simulation, err);
     if !written.fft_out.is_empty() && simulation.ffts.is_empty() {
         let (code, text) = fft_cmd::NO_FFT;
         return RunOutcome {

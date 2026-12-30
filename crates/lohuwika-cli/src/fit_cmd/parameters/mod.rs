@@ -381,6 +381,9 @@ fn finish(
     err: &mut dyn Write,
 ) -> Result<i32, String> {
     let quality = model.quality(&fit.residuals);
+    for n in &model.notices {
+        let _ = writeln!(err, "{}", n.format_with("notice"));
+    }
     for w in model.warnings(&fit.values) {
         let _ = writeln!(err, "warning: {w}");
     }

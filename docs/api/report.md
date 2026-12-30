@@ -158,6 +158,7 @@ lohuwika run buck.cir -o buck.csv --report html buck.html --report-signals "v(ou
 
 | Code | Text | Exit |
 |---|---|---|
+| E0510, E0511 | temperature ([temperature.md](temperature.md)) | 1; a wrong `--temp` 2 |
 | E1010 | `lohuwika: error E1010: unknown report format '<f>'; known: json, junit, html` | 2, nothing written |
 | E1011 | `lohuwika: error E1011: cannot write report <path>: <reason>` | 1; CSV and other reports are still written |
 | E1012 | in the report: netlist error without own code (file not readable, invalid line) | 1 |

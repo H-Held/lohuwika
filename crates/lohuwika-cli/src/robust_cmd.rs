@@ -355,6 +355,7 @@ pub(crate) fn robust_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
     boards::print_notices(&sim.board_notices, err);
+    crate::temperature_notices(&sim, err);
     if !sim.transient {
         // Every variant runs a transient; `.meas ac` and `.meas dc` have no value there.
         let _ = writeln!(

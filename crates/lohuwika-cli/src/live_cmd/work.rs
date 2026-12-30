@@ -106,6 +106,7 @@ impl Monte {
         let simulation = crate::import(&flat, library.as_ref(), &ImportOptions::default(), err)
             .map_err(|f| f.code)?;
         boards::print_notices(&simulation.board_notices, err);
+        crate::temperature_notices(&simulation, err);
         if !simulation.transient {
             let text = "--mc and --wc needs a .tran analysis";
             let _ = writeln!(err, "{}: error E1063: {text}", w.netlist);
