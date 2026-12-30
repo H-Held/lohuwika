@@ -9,7 +9,9 @@
 #![allow(clippy::disallowed_methods)] // LoHuWiKa#009 R3: std maths only for independent reference values
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
-use lohuwika_core::sim::circuit::{Circuit, Settings, SimResult, WavePoint, Waveform, Winding};
+use lohuwika_core::sim::circuit::{
+    Circuit, RowSink, Settings, SimResult, WavePoint, Waveform, Winding,
+};
 
 const REL: f64 = 1e-6;
 const ABS: f64 = 1e-9;
@@ -416,4 +418,79 @@ fn sine_source_is_not_eligible() {
         &settings(1e-3, 1e-5, true),
         "sine source is not piecewise linear",
     );
+}
+
+// ---- settings (LoHuWiKa#347) ------------------------------------------------------------
+
+/// The settings that no solver takes, also for a circuit with exact steps. A thread with a time
+/// limit: with `max_step` 0 the old loop never ended.
+#[test]
+fn invalid_settings_are_refused() {
+    let good = settings(1e-3, 1e-5, true);
+    let bad = [
+        Settings {
+            max_step: 0.0,
+            ..good.clone()
+        },
+        Settings {
+            max_step: -1e-5,
+            ..good.clone()
+        },
+        Settings {
+            max_step: f64::NAN,
+            ..good.clone()
+        },
+        Settings {
+            max_step: f64::INFINITY,
+            ..good.clone()
+        },
+        Settings {
+            stop: 0.0,
+            ..good.clone()
+        },
+        Settings {
+            stop: -1e-3,
+            ..good.clone()
+        },
+        Settings {
+            stop: f64::INFINITY,
+            ..good.clone()
+        },
+        Settings {
+            abs_tol: 0.0,
+            ..good.clone()
+        },
+        Settings {
+            rel_tol: 0.0,
+            ..good.clone()
+        },
+    ];
+    for (k, s) in bad.into_iter().enumerate() {
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut rows = 0_u32;
+            let ran = rc(dc(1.0)).run_stream(&s, &mut String::new(), &mut Limited(&mut rows));
+            let _ = send.send((ran.map(|_| ()).map_err(|e| e.message().to_owned()), rows));
+        });
+        let got = receive.recv_timeout(std::time::Duration::from_secs(20));
+        let want = (Err("invalid solver settings".to_owned()), 0);
+        assert_eq!(got, Ok(want), "case {k}");
+    }
+    let r = rc(dc(1.0)).run(&good).unwrap();
+    assert_eq!((r.backend.as_str(), r.accepted), ("linexact", 100));
+}
+
+/// Counts the rows and ends a run that has far too many.
+struct Limited<'a>(&'a mut u32);
+
+impl RowSink for Limited<'_> {
+    fn row(&mut self, _row: &[f64]) {
+        *self.0 += 1;
+    }
+
+    fn restart(&mut self) {}
+
+    fn done(&self) -> bool {
+        *self.0 > 100_000
+    }
 }
