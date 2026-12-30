@@ -1,10 +1,10 @@
 # 345 - Bug: `--period-cache --progress=json` says `cache.enabled: false` in progress lines of the general solver
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one value, two tests)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#329)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/345-progress-period-cache-general-solver
 - Merge into: dev
@@ -37,4 +37,4 @@ On a circuit that the general solver runs, every `progress` line has `patterns.c
 
 ## Decisions and assumptions
 
-- 2026-12-28: created by cleanup 329 ([report](../../docs/reviews/2026-12-28-329-cleanup.md)).
+- 2026-12-28: created by cleanup 329 ([report](../../../docs/reviews/2026-12-28-329-cleanup.md)).

@@ -314,3 +314,8 @@
 | 341 | `lohuwika-cli` `tests/examples.rs` releases a port and binds it again | done | 2026-12-28 | dev | [SUMMARY](341-examples-test-port-reuse/SUMMARY.md) |
 | 342 | Windows CI: `lohuwika-mcp --test mcp_http` fails, state folder has 3 access entries | done | 2026-12-30 | dev | [SUMMARY](342-windows-mcp-state-folder-acl/SUMMARY.md) |
 | 343 | Windows CI: `lohuwika-mcp` unit test `footprint::tests::library_tables` fails (path separators) | done | 2026-12-28 | dev | [SUMMARY](343-windows-mcp-footprint-path/SUMMARY.md) |
+| 344 | Bug: `.pz ... zer` on a singular circuit gives E1184 instead of E1183 | done | 2026-12-30 | dev | [SUMMARY](344-pz-zeros-singular-code/SUMMARY.md) |
+| 345 | Bug: `--period-cache --progress=json` says `cache.enabled: false` in progress lines of the general solver | done | 2026-12-30 | dev | [SUMMARY](345-progress-period-cache-general-solver/SUMMARY.md) |
+| 346 | Bug: `.ac`, `.loop` and `.noise` drop `l_vs_current` of a part with bead tables without a message | done | 2026-12-30 | dev | [SUMMARY](346-bead-with-l-vs-current-small-signal/SUMMARY.md) |
+| 347 | Bug: exact linear steps skip the check of the solver settings (endless loop with `max_step` 0) | done | 2026-12-30 | dev | [SUMMARY](347-linexact-invalid-settings/SUMMARY.md) |
+| 350 | Bug: `layout hf` names `grid_mm` in E0901 instead of `[hf] peec_grid_mm` | done | 2026-12-30 | dev | [SUMMARY](350-layout-hf-grid-message/SUMMARY.md) |
