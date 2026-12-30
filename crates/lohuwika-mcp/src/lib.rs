@@ -4,6 +4,7 @@
 //! clients over MCP (LoHuWiKa#021). Later tickets add tools with [`server::Server::add_tool`]
 //! and control commands with [`control::Commands::add`]. Spec: `docs/api/mcp.md`.
 
+pub mod activity;
 pub mod board;
 pub mod checks;
 pub mod cli;

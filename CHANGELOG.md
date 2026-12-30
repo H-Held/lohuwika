@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika-mcp`: live activity stream of KiCad by polling the PCB every 200 ms (selection, add, move, modify,
+  delete; `by` is `unknown`; no schematic events). `lohuwika-mcp watch [--json]` prints it for the human with the owner
+  token; MCP tools `activity_subscribe`, `activity_read` (level `read`) only with `--share-activity`; day log
+  `<project>-lohuwika/activity/<date>.jsonl` only with `--log-activity`. Slow clients get a `dropped` event after 1000
+  missed events. `get_status` names `events: polling (PCB only)`. New error -32020 `activity_off`
+  ([docs/api/mcp.md](docs/api/mcp.md#activity-stream-and-log), LoHuWiKa#026). (Y)
 - `lohuwika-mcp` simulation tools (level `simulate`): `sim_run(analysis)` (netlist of the open KiCad project by
   `lohuwika import kicad` in a private temporary folder, `lohuwika run --progress=json`; run id, status, summary),
   `sim_status(run_id)` (status, percent; a run of more than 60 s answers `running` at once), `sim_read_waveform(run_id,

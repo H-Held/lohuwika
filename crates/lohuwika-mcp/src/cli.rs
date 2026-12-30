@@ -2,6 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Command line of `lohuwika-mcp`. Exit codes: 0 done, 1 runtime error, 2 usage error.
 
+use crate::activity::{Activity, Config as ActivityConfig};
 use crate::confirm::Confirmations;
 use crate::control::{self, Commands};
 use crate::http;
@@ -23,6 +24,7 @@ lohuwika-mcp: MCP server for KiCad and LoHuWiKa
 Usage:
   lohuwika-mcp serve --stdio [options]
   lohuwika-mcp serve --http 127.0.0.1:<port> [options]
+  lohuwika-mcp watch [--json] [--state-dir <dir>] [--token-file <file>]
   lohuwika-mcp confirm <call id> [--state-dir <dir>]
   lohuwika-mcp pending [--state-dir <dir>]
   lohuwika-mcp --version [--json]
@@ -34,7 +36,13 @@ Options of serve:
   --trace <dir>          record every MCP call (docs/api/trace.md); also env LOHUWIKA_TRACE
   --state-dir <dir>      folder for the token files (default: per process, user only)
   --kicad-socket <path>  KiCad API socket (default: KICAD_API_SOCKET, else search)
+  --share-activity       the AI may read what happens in KiCad (activity_read); default off
+  --log-activity         record KiCad activity to <project>-lohuwika/activity/<date>.jsonl
+                         (local files only); default off
   --confirm on|off       edit calls wait for `lohuwika-mcp confirm <call id>` (default: on)
+
+watch prints what happens in KiCad, one line per event (--json: the JSON lines), using
+the owner token of the running server; --state-dir is needed when more than one runs.
 
 confirm and pending talk to the running server over its control channel with the owner
 token; --state-dir is needed when more than one server runs.
@@ -65,6 +73,10 @@ pub struct ServeOptions {
     pub state_dir: Option<PathBuf>,
     /// `--kicad-socket`.
     pub kicad_socket: Option<String>,
+    /// `--share-activity` (LoHuWiKa#026): the AI may read activity events. Default off.
+    pub share_activity: bool,
+    /// `--log-activity` (LoHuWiKa#026): write the day log. Default off.
+    pub log_activity: bool,
     /// `--confirm` (LoHuWiKa#022): edit calls wait for the owner. Default on.
     pub confirm: bool,
 }
@@ -80,6 +92,7 @@ pub fn parse_serve(args: &[String]) -> Result<ServeOptions, String> {
     let mut trace = None;
     let mut state_dir = None;
     let mut kicad_socket = None;
+    let (mut share_activity, mut log_activity) = (false, false);
     let mut confirm = true;
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -95,6 +108,8 @@ pub fn parse_serve(args: &[String]) -> Result<ServeOptions, String> {
         };
         match name {
             "--stdio" if inline.is_none() => stdio = true,
+            "--share-activity" if inline.is_none() => share_activity = true,
+            "--log-activity" if inline.is_none() => log_activity = true,
             "--http" => http_addr = Some(http::check_bind(&value()?)?),
             "--allow" => levels = Some(Levels::parse(&value()?)?),
             "--trace" => trace = Some(PathBuf::from(value()?)),
@@ -123,6 +138,8 @@ pub fn parse_serve(args: &[String]) -> Result<ServeOptions, String> {
         trace,
         state_dir,
         kicad_socket,
+        share_activity,
+        log_activity,
         confirm,
     })
 }
@@ -168,6 +185,7 @@ pub fn main(args: &[String]) -> i32 {
             }
             [x, ..] => usage_error(&format!("unexpected argument '{x}'")),
         },
+        Some("watch") => crate::activity::watch::main(&args[1..]),
         Some("serve") => match parse_serve(&args[1..]) {
             Ok(o) => serve(&o),
             Err(e) => usage_error(&e),
@@ -245,8 +263,17 @@ pub fn serve(o: &ServeOptions) -> i32 {
         Ok(p) => p,
         Err(e) => return fail(&state, &e),
     };
+    let kicad = KicadClient::from_env(o.kicad_socket.as_deref());
+    let activity = Activity::new(ActivityConfig {
+        share: o.share_activity,
+        log: o.log_activity,
+        kicad: kicad.clone(),
+        server_log: Arc::new(log),
+        interval: crate::activity::poll::INTERVAL,
+    });
     let confirmations = o.confirm.then(Confirmations::new);
     let mut commands = Commands::base();
+    activity.add_commands(&mut commands);
     if let Some(c) = &confirmations {
         c.add_commands(&mut commands);
     }
@@ -270,6 +297,9 @@ pub fn serve(o: &ServeOptions) -> i32 {
     log(&format!("owner token file: {}", owner_file.display()));
     log(&format!("control channel: {control_addr}"));
     log(&format!("permission levels: {}", o.levels));
+    for l in activity.start_lines() {
+        log(&l);
+    }
     log(&format!(
         "confirm edits: {}",
         if o.confirm { "on" } else { "off" }
@@ -277,11 +307,14 @@ pub fn serve(o: &ServeOptions) -> i32 {
 
     let mut cfg = Config::from_env();
     cfg.levels = o.levels.clone();
-    cfg.kicad = KicadClient::from_env(o.kicad_socket.as_deref());
+    cfg.kicad = kicad;
     cfg.trace = open_trace(o.trace.as_ref());
     cfg.log = Arc::new(log);
     let checks = crate::checks::CheckConfig::from_env(Arc::clone(&cfg.log));
     let mut server = Server::new(cfg);
+    for t in activity.tools() {
+        server.add_tool(t);
+    }
     for t in crate::checks::tools(&checks) {
         server.add_tool(t);
     }
@@ -298,6 +331,9 @@ pub fn serve(o: &ServeOptions) -> i32 {
         server.add_tool(t);
     }
     let server = Arc::new(server);
+    if o.log_activity {
+        activity.ensure_polling();
+    }
     log(&format!(
         "KiCad: {}",
         server.context().kicad.status().message()
@@ -476,6 +512,16 @@ mod tests {
         assert_eq!(o.mode, Mode::Stdio);
         assert_eq!(o.levels.to_string(), "read,simulate");
         assert_eq!(o.trace, Some(PathBuf::from("t")));
+        assert!(
+            !o.share_activity && !o.log_activity,
+            "activity is off by default"
+        );
+        let o = p(&["--stdio", "--share-activity", "--log-activity"]).unwrap();
+        assert!(o.share_activity && o.log_activity);
+        assert_eq!(
+            p(&["--stdio", "--share-activity=yes"]).unwrap_err(),
+            "unknown option '--share-activity=yes'"
+        );
         assert!(o.confirm, "confirmation is on by default");
         assert!(!p(&["--stdio", "--confirm=off"]).unwrap().confirm);
         assert!(p(&["--stdio", "--confirm", "on"]).unwrap().confirm);

@@ -10,6 +10,7 @@ Ticket: LoHuWiKa#021. Plan: [KICAD_FORK.md](../integration/KICAD_FORK.md) sectio
 ```sh
 lohuwika-mcp serve --stdio [options]                    # MCP client starts the process
 lohuwika-mcp serve --http 127.0.0.1:<port> [options]    # MCP over HTTP, POST /mcp
+lohuwika-mcp watch [--json] [--state-dir <dir>] [--token-file <file>]   # activity, see below
 lohuwika-mcp confirm <call id> [--state-dir <dir>]      # owner confirms a waiting edit
 lohuwika-mcp pending [--state-dir <dir>]                # owner lists waiting edits
 lohuwika-mcp --version [--json]
@@ -21,6 +22,8 @@ lohuwika-mcp --version [--json]
 | `--trace <dir>` | Record every MCP call ([trace.md](trace.md)). Also env `LOHUWIKA_TRACE`; `--trace` wins; empty env = off. Off by default |
 | `--state-dir <dir>` | Folder for the token files. Default: one folder per process (below) |
 | `--kicad-socket <path>` | KiCad API socket, with or without `ipc://`. Wins over env `KICAD_API_SOCKET` |
+| `--share-activity` | The AI may read what happens in KiCad ([Activity](#activity-stream-and-log)). Off by default |
+| `--log-activity` | Record KiCad activity to `<project>-lohuwika/activity/<date>.jsonl`. Off by default |
 | `--confirm on\|off` | Edit calls wait for `lohuwika-mcp confirm <call id>` ([PCB edit tools](#pcb-edit-tools-lohuwika022)). Default `on`. `--confirm=off` only on purpose |
 
 Environment: `LOHUWIKA_BIN` (path of `lohuwika`; else `lohuwika` is searched in `PATH`),
@@ -40,6 +43,8 @@ lohuwika-mcp: session token file: <state>/session-token
 lohuwika-mcp: owner token file: <state>/owner-token
 lohuwika-mcp: control channel: 127.0.0.1:<port>
 lohuwika-mcp: permission levels: read
+lohuwika-mcp: activity sharing with the AI: off
+lohuwika-mcp: activity log: ON, recording KiCad activity to <project>-lohuwika/activity/<date>.jsonl (local files only)   (only --log-activity)
 lohuwika-mcp: confirm edits: on
 lohuwika-mcp: KiCad: KiCad 10.0.8 (unmodified KiCad)
 lohuwika-mcp: LoHuWiKa: LoHuWiKa 0.1.0 (api 0.1)
@@ -117,7 +122,8 @@ JSON line per request, one per answer:
 Any other token, no token or a line that is not JSON: `{"ok": false, "error": "wrong token"}`.
 Unknown command with the owner token: `{"ok": false, "error": "unknown command '<c>'"}`.
 Request line at most 64 KiB, 10 s to send all of it, at most 16 connections at once. Commands in LoHuWiKa#021: `ping`. Later
-tickets add commands (`lohuwika_mcp::control::Commands::add`). LoHuWiKa#022 (only with
+tickets add commands (`lohuwika_mcp::control::Commands::add`). Stream command `watch` (LoHuWiKa#026): after the first answer the connection stays open
+and carries JSON lines, see [Activity](#activity-stream-and-log). LoHuWiKa#022 (only with
 `--confirm on`): `confirm` with `{"call": <call id>}` answers
 `{"call": <id>, "tool": "<tool>", "confirmed": true}`, else `no pending call <id>` or
 `confirm needs args {"call": <call id>}`; `pending` answers
@@ -158,6 +164,7 @@ with `code`, the exact `message` and `data.error` (stable name).
 | -32011 | `edit_refused` | an edit that is refused before any write request; texts in [PCB edit tools](#pcb-edit-tools-lohuwika022) |
 | -32012 | `edit_not_confirmed` | `edit not confirmed within 60 s` |
 | -32030 | `layout_error` | the error line of `lohuwika layout` unchanged, `error E07xx: <text>` (codes and texts: [layout.md](layout.md#exit-codes-and-errors)); paths name the files in the project folder (LoHuWiKa#042) |
+| -32020 | `activity_off` | `activity sharing is off; start with --share-activity`, `activity log is off; start with --log-activity`, `activity log folder not known yet: open the board in KiCad`, `cannot read activity log <path>: <reason>` |
 | -32603 | `internal_error` | `internal error: tool <tool> failed` (the tool panicked; the server goes on); `internal error: answer is not a JSON object` |
 
 Argument check order: unknown names first (sorted), then each declared argument in
@@ -319,6 +326,7 @@ stay usable. Answers are never cut; tools with large answers follow
   "lohuwika": {"status": "ok", "message": "LoHuWiKa 0.1.0 (api 0.1)", "version": "0.1.0", "api": "0.1"},
   "studio": {"status": "not_checked", "message": "no version check yet (studio#007)"},
   "emu": {"status": "not_checked", "message": "no version check yet (emu#003)"},
+  "events": "polling (PCB only)",
   "permissions": ["read"],
   "problems": []
 }
@@ -331,6 +339,9 @@ stay usable. Answers are never cut; tools with large answers follow
   `kicad_version`, `event_protocol`. `features`: `pcb_read`, `pcb_edit` for every
   supported KiCad, plus the `ipc_extensions` of the fork (for example `schematic_edit`).
 - `lohuwika.status`: `ok`, `not_found`, `incompatible`, `error`.
+- `events`: source of the [activity stream](#activity-stream-and-log): `polling (PCB only)`
+  while a supported KiCad answers, else `none (no supported KiCad running)`. No schematic
+  events in this mode.
 - `problems`: every compatibility problem as text (unsupported KiCad, incompatible
   LoHuWiKa). Missing components are not problems; their `message` says it.
 - Every call checks again: KiCad may start or stop at any time.
@@ -569,3 +580,127 @@ private folder and only while the run is kept.
 `Component`s, `Param`s (checked before the handler runs) and the handler
 `Fn(&Context, &Map) -> Result<Value, McpError>`. `Context::kicad` is the KiCad client
 (`KicadClient::request(type_name, bytes)`), `Context::lohuwika_bin()` the checked binary.
+
+## Activity stream and log
+
+LoHuWiKa#026. What happens in KiCad, live, for the human and, only when the user allows
+it, for the AI. Plan: [KICAD_FORK.md](../integration/KICAD_FORK.md) section 9b. Code:
+`crates/lohuwika-mcp/src/activity/`.
+
+### Source: polling (PCB only)
+
+- Every 200 ms: `GetOpenDocuments` (type PCB; again every 5th poll), `GetItems`
+  (footprints, tracks, vias, arcs) and `GetSelection` of the open board. Read requests
+  only; time limit 5 s per request.
+- The difference to the last poll gives the events. The first poll of a board is the
+  baseline (no event). Another board file is a new baseline.
+- Latency: at most one interval plus the request time. KiCad 10.0.8, 20 drags of a
+  footprint, busy machine: median 177 ms, longest 241 ms (LoHuWiKa#026 C13).
+- **KiCad that quits is not asked.** KiCad 10 (seen with 10.0.8) hangs for ever when a request
+  arrives after its windows are closed. It removes the lock file `~<board>.kicad_pcb.lck`
+  first. Without that file the poller sends nothing. It only looks whether something listens,
+  until the lock file is back. Without a lock file of the project it asks again after 10 s.
+  So another board outside of a project can take 10 s to be seen.
+- A request of a tool in that moment (`get_status`, ...) can still make KiCad hang. End the
+  KiCad process then; saved files are not affected.
+- `AS_BUSY` (for example during a drag): the poll is skipped. A drag therefore gives one
+  `move` at the end. Pan and zoom change nothing and give no event.
+- Limits: no schematic events; `by` is always `unknown` (polling cannot tell who changed
+  an item); zones, shapes and texts are not compared. Events from the fork: LoHuWiKa#241.
+- Polling starts with the first consumer: `watch`, `activity_subscribe`, `activity_read`
+  or `--log-activity` (at start). It never stops before the server ends.
+
+### Events
+
+JSON objects, one per line. Field names of eda#004 R4:
+
+| Field | Meaning |
+|---|---|
+| `t` | UTC time, ms: `2026-12-26T14:03:11.204Z` |
+| `editor` | `pcb` |
+| `kind` | `select`, `deselect`, `add`, `move`, `modify`, `delete`; `dropped` (below) |
+| `ref` or `refs` | Reference of the footprint, or list for several items (`refs[i]` belongs to `uuids[i]`) |
+| `uuid` or `uuids` | KiCad item id, or list |
+| `from`, `to` | Position in mm, `[x, y]` (KiCad coordinates, y down); `move`: both; `add`: `to`; `delete`: `from` |
+| `by` | `unknown` |
+| `item` | Item type: `footprint`, `track`, `arc`, `via`, `pad`, ... (`item` when mixed) |
+| `rot` | `move` with a new orientation: `[from, to]` in degrees |
+| `changed` | `modify`: names of changed properties (`value`, `layer`, `locked`, `reference`, `width`, `start`, `end`, `mid`, `net`, `pad_stack`) |
+| `net` | Net of a track, arc or via |
+| `count` | `dropped`: number of lost events |
+
+Order within one poll: `deselect`, `select`, then items in UUID order (`delete`, `add`,
+`move`, `modify`).
+
+```json
+{"t":"2026-12-26T14:03:11.204Z","editor":"pcb","kind":"move","ref":"R5","uuid":"...","item":"footprint","from":[102.1,55.0],"to":[104.2,55.0],"by":"unknown"}
+```
+
+### Slow clients
+
+The source never waits for a client. The server keeps the last 1000 events; every client
+reads with its own cursor. A client more than 1000 events behind loses the oldest and
+then gets one event `{"t": ..., "kind": "dropped", "count": <n>}` first. Other clients
+are not affected.
+
+### `watch` (human)
+
+```sh
+lohuwika-mcp watch [--json] [--state-dir <dir>] [--token-file <file>]
+```
+
+- Connects to the control channel of the running server with the owner token
+  (`<state>/owner-token`, or `--token-file`). `--state-dir` is needed when more than one
+  server runs. Works without `--share-activity`: the human can always watch.
+- Prints one line per event on standard output:
+  `14:03:11.204 pcb unknown move R5 (102.1, 55.0) -> (104.2, 55.0)` (UTC clock).
+  Other forms: `select R5, C7`, `add R9 at (1.0, 2.0)`, `modify R9 (value)`,
+  `add track 33333333 net GND`, `rot 0.0 -> 90.0`, `dropped 500 events (client too slow)`.
+  `--json`: the JSON lines unchanged.
+- Standard error: `lohuwika-mcp: watching KiCad (<status>); events: polling (PCB only)`.
+- KiCad closes: `lohuwika-mcp: KiCad closed; event stream ended`, exit 0. Before KiCad
+  is seen, `watch` waits.
+- Errors, exit 1: `wrong token` (any token but the owner token; no event is sent),
+  `too many watchers (maximum 4)`, `no running lohuwika-mcp found: use --state-dir <dir>`,
+  `more than one lohuwika-mcp runs (<dirs>): use --state-dir <dir>`,
+  `connection to lohuwika-mcp lost`, `cannot read <file>: <reason>`. Usage error: exit 2.
+- Control channel protocol: request `{"token": ..., "command": "watch", "args": {}}`,
+  first answer `{"ok": true, "result": {"events": "polling (PCB only)", "kicad": "<status>",
+  "buffer": 1000}}`, then `{"event": {...}}` lines, last `{"end": "KiCad closed; event
+  stream ended"}`. At most 4 streams. A stream line not taken within 60 s ends the stream.
+
+### MCP tools (AI)
+
+Only with `--share-activity`; otherwise both answer -32020
+`activity sharing is off; start with --share-activity` and nothing is polled. Level
+`read`; over HTTP the session token and the Origin check apply as for every tool.
+
+| Tool | Arguments | Answer |
+|---|---|---|
+| `activity_subscribe` | none | `{"next": <cursor>, "buffer": 1000, "events": "polling (PCB only)", "poll_ms": 200}`; starts polling |
+| `activity_read` | `since` (integer ≥ 0, cursor; default: oldest kept event), `limit` (1 to 1000, default 100), `date` (`YYYY-MM-DD`) | stream: `{"events": [...], "next": <cursor>, "source": "stream"}`; with `date`: `{"events", "next", "source": "log", "file", "warnings"}` |
+
+- Pass `next` as `since` of the next read. A cursor after the newest event reads nothing.
+- `date`: reads the day file of the project log; `since` is then the number of lines
+  already read, `limit` counts events. Needs `--log-activity` (else
+  `activity log is off; start with --log-activity`) and a board seen by the poller (else
+  `activity log folder not known yet: open the board in KiCad`). A missing day file reads
+  as empty.
+- Argument errors (-32602): `argument 'limit' must be between 1 and 1000`,
+  `argument 'since' must be at least 0`, `argument 'date' must be a date YYYY-MM-DD`.
+
+### Log
+
+- `--log-activity`: every event is appended to
+  `<project folder>/<project>-lohuwika/activity/<YYYY-MM-DD>.jsonl` (UTC day; project
+  folder and name from KiCad `GetOpenDocuments`). One JSON line per event, `dropped` events
+  are not logged. Unix: folder 0700, file 0600. Local files only. Off by default: without
+  the option no file or folder is created.
+- Start line: `activity log: ON, recording KiCad activity to
+  <project>-lohuwika/activity/<date>.jsonl (local files only)`; on the first write
+  `activity log file: <path>`.
+- Write fails: `warning: cannot write activity log <path>: <reason>` once (again only after
+  a successful write); the stream goes on unchanged.
+- Reading (`activity_read` with `date`): a line that is not a JSON object is skipped with
+  `skipped corrupt line <n> in <file>` (answer `warnings` and server log). The file is opened
+  read-only and never rewritten. A last line without line end is left for the next read.

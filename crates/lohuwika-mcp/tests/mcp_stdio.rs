@@ -51,6 +51,7 @@ fn c1_initialize_and_tools_list() {
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     // TC-024-1: run_drc and run_erc are new tools (LoHuWiKa#024 R1, R2).
     // TC-042-1: the layout tools are new (LoHuWiKa#042 R1, R3); layout_config_set has level edit.
+    // TC-026-1: activity_subscribe and activity_read are new tools of level read (LoHuWiKa#026 R4).
     // TC-022-1: LoHuWiKa#022 R1 adds six tools of level edit after them.
     // TC-025-2: the sim_* tools are new, level simulate (LoHuWiKa#025 R1 to R5), after them.
     // The other tools and their level are checked as before.
@@ -58,6 +59,8 @@ fn c1_initialize_and_tools_list() {
         "get_status",
         "kicad_get_version",
         "lohuwika_version",
+        "activity_subscribe",
+        "activity_read",
         "run_drc",
         "run_erc",
         "layout_loops",
