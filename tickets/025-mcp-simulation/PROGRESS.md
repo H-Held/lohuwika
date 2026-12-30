@@ -58,3 +58,8 @@ new tests below 2 s (longest `c8_c9_c10_...` 1.7 s, `r5_...` 1.1 s).
 - `lohuwika::run_tests::speed_medium::a_pipe_kept_open_by_a_grandchild_ends_at_the_limit` (021) failed once
   of 8 lib runs, fast (0.3 s); probably ETXTBSY between the two script tests of that module. Not ours: note.
 - `/tmp` is over quota on this machine: tests need `TMPDIR` set (the import of `lohuwika` writes there).
+
+- 2026-12-30: full run at `35b1b736`: 4363 passed, 5 failed: 4 browser tests of `lohuwika-layout --test field`
+  (no Chromium on this machine, run in CI) and `c8_c9_c10_long_run_running_percent_and_stop`. Cause of the last:
+  the "long" run took only 50 s on this machine, C10 needs more than 60 s, so `sim_run` rightly waited. Test data
+  of this ticket changed: `.tran 1u 2000 0 1u`; expected values unchanged.

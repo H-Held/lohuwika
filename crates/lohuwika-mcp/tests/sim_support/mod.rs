@@ -73,8 +73,9 @@ pub fn project(dir: &Path, edit: &dyn Fn(String) -> String) -> PathBuf {
     p.join("rc.kicad_pro")
 }
 
-/// Schematic with a run of about 2 minutes (`.tran 1u 200 0 1u`).
+/// Schematic with a run far above the 60 s limit of the tools on every machine (8 minutes or
+/// more; `.tran 1u 200 0 1u` took only 50 s on a fast one).
 pub fn long_run(s: String) -> String {
     assert_eq!(s.matches(".tran 10u 5m").count(), 1);
-    s.replace(".tran 10u 5m", ".tran 1u 200 0 1u")
+    s.replace(".tran 10u 5m", ".tran 1u 2000 0 1u")
 }
