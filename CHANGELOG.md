@@ -574,6 +574,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Test `lohuwika-cli` `examples::examples_run` could fail at random for `examples/esp32-demo`: the port for "no
   endpoint" was released before the run, and another socket could listen on it. It stays bound without listening
   now (`support::closed_port`, LoHuWiKa#341, TC-341-1). (Z)
+- Library `lohuwika-core`: the exact solver for linear circuits refuses invalid settings with `invalid solver settings` like
+  the other solvers, also an infinite `stop` or `max_step`; before, it ran with them (LoHuWiKa#347). (Z)
 - New test `kicad_cli::tests::scripts_start_while_other_threads_spawn` (`lohuwika-mcp`): 50 scripts written and
   started while 4 threads start programs. It fails with `Text file busy (os error 26)` before TC-022-2 and passes
   after it, so the random ETXTBSY of `timeout_kills_the_whole_group` stays fixed (LoHuWiKa#340). The server
