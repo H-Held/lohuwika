@@ -16,6 +16,7 @@ validator, generic parts, load models and guides.
 | [parts/noise/](parts/noise/) | Interference sources |
 | [parts/controls/](parts/controls/) | Lamp and potentiometer ([docs](../docs/parts/led-lamp-potentiometer.md)); Relay and push button ([docs](../docs/parts/relay-button.md)) |
 | [parts/sources/](parts/sources/) | Supplies and storage: laboratory supply ([docs](../docs/parts/lab-supply.md)); solar panel ([docs](../docs/parts/solar-panel.md)); battery packs ([docs](../docs/api/library.md#batteries)); wind turbine ([docs](../docs/parts/wind-turbine.md)) |
+| [parts/protection/](parts/protection/) | Fuses: blade, cartridge, SMD ([docs](../docs/parts/fuses.md)) |
 | [parts/actuators/](parts/actuators/) | Hobby servo ([docs](../docs/parts/servo.md)) |
 | [spice/interference.lib](spice/interference.lib) | Mains, odd mains loads, burst, surge, ESD, RF and Wi-Fi coupling as SPICE subcircuits ([docs](../docs/parts/interference.md), LoHuWiKa#104) |
 | [../crates/lohuwika-libcheck/](../crates/lohuwika-libcheck/) | Validator `lohuwika-libcheck` (Rust; format and validation in [../crates/lohuwika-libformat/](../crates/lohuwika-libformat/)) |

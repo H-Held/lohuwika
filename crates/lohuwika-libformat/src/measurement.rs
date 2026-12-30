@@ -226,7 +226,61 @@ fn header_cell(cell: &str) -> Option<(&str, &str)> {
 /// # Errors
 /// The first problem of the file.
 pub fn parse(text: &str, file: &str) -> Result<Measurement, MeasurementError> {
+    if let Some(m) = board_temperatures(text, file) {
+        return m;
+    }
     parse_axis(text, file, Axis::Time)
+}
+
+/// The columns `T(<REF.PAD>)` and `T(<REF>)` in degC of a table of `lohuwika layout thermal --csv`
+/// (LoHuWiKa#037), for the ambient temperature of a part (LoHuWiKa#038 R4). `None`: another file.
+/// The row `inf`, the steady state, is no time and ends the table.
+fn board_temperatures(text: &str, file: &str) -> Option<Result<Measurement, MeasurementError>> {
+    let mut lines = content(text);
+    let (first, header) = lines.next()?;
+    let head: Vec<&str> = header.split(',').map(trim).collect();
+    if head[0] != "t_s" {
+        return None;
+    }
+    let names = head.iter().enumerate();
+    let chosen: Vec<(usize, &str)> = names
+        .filter(|(_, n)| n.starts_with("T(") && n.ends_with(')'))
+        .map(|(k, n)| (k, *n))
+        .collect();
+    if chosen.is_empty() {
+        let text = "no column T(<REF>): add the part to [[heat_source]] or its pads to the config";
+        return Some(Err(problem("E0273", file, first, text)));
+    }
+    let mut table = String::from("time[s]");
+    let numbers: Vec<String> = (0..chosen.len()).map(|k| format!(",c{k}[degC]")).collect();
+    table.push_str(&numbers.concat());
+    // Same line numbers as in the file.
+    let mut at = first;
+    for (line, row) in lines {
+        let cells: Vec<&str> = row.split(',').map(trim).collect();
+        if cells[0] == "inf" {
+            break;
+        }
+        if cells.len() != head.len() {
+            let (n, m) = (cells.len(), head.len());
+            let text = format!("row {} has {n} fields, header has {m}", line - first);
+            return Some(Err(problem("E0262", file, line, &text)));
+        }
+        table.push_str(&"\n".repeat(line - at));
+        at = line;
+        table.push_str(cells[0]);
+        for (k, _) in &chosen {
+            table.push(',');
+            table.push_str(cells[*k]);
+        }
+    }
+    let result = parse_axis(&table, file, Axis::Time).map(|mut m| {
+        for (column, (_, name)) in m.columns.iter_mut().zip(&chosen) {
+            (*name).clone_into(&mut column.name);
+        }
+        m
+    });
+    Some(result)
 }
 
 /// As [`parse`], with `axis` in the first column.

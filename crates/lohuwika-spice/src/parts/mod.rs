@@ -24,6 +24,7 @@ pub mod bench;
 mod build;
 mod expand;
 mod expr;
+mod fuse;
 mod instance;
 mod library;
 mod limits;
@@ -34,6 +35,7 @@ mod view;
 
 use std::fmt;
 
+pub use fuse::{FuseCheck, FuseWatch};
 pub use instance::PartParameter;
 pub use library::{PartError, PartFile, PartLibrary};
 pub use limits::{LimitCheck, LimitViolation, PartLimit};

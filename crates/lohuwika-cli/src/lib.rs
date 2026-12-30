@@ -1982,7 +1982,7 @@ fn simulate(
             check.operating_point(&op);
             // The ratings need a run, see the notice.
             let all = check.finish();
-            (found.limits, found.clamps) = (all.limits, all.clamps);
+            (found.limits, found.events) = (all.limits, all.events);
         }
         let code = written.ratings.conclude(&found, EXIT_OK, &mut errors, err);
         return RunOutcome {

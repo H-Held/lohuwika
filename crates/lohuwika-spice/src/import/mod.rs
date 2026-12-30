@@ -161,6 +161,8 @@ pub struct Simulation {
     pub limits: Vec<crate::parts::PartLimit>,
     /// Drives whose stimulus leaves their limits (LoHuWiKa#012).
     pub clamps: Vec<crate::parts::DriveClamp>,
+    /// Fuses (LoHuWiKa#038), for [`crate::parts::FuseCheck`].
+    pub fuses: Vec<crate::parts::FuseWatch>,
     /// Files the `.stim` lines read, in the order of the drives (LoHuWiKa#012).
     pub stimulus_files: Vec<crate::parts::StimulusFile>,
     /// `.save` signals as written (`v(out)`, `i(l1)`, lower case) with their line
@@ -295,6 +297,7 @@ pub(crate) fn build(
             power: Vec::new(),
             limits: Vec::new(),
             clamps: Vec::new(),
+            fuses: Vec::new(),
             stimulus_files: Vec::new(),
             save: Vec::new(),
             resistors: measure::Resistors::new(),
@@ -426,6 +429,7 @@ impl Importer<'_> {
         self.sim.power = builder.power;
         self.sim.limits = builder.limits;
         self.sim.clamps = builder.clamps;
+        self.sim.fuses.clone_from(&plan.fuses);
         self.sim.stimulus_files = plan.items.iter().filter_map(parts::file_of).collect();
         self.sim.parts = Some(PartView::new(plan, &self.sim.circuit));
         let small_signal = self.sim.ac.is_some() || self.sim.noise.is_some();

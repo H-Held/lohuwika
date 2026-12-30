@@ -1,0 +1,4 @@
+code: E0920
+message: rating 12 A not available for 'generic_test_fuse'; allowed: 5, 10, 25
+file: ../crates/lohuwika-libcheck/tests/fixtures/fuse/E0920_default_not_in_the_list.toml
+line: 85

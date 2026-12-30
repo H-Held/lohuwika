@@ -10,7 +10,9 @@ mod check;
 mod cli;
 mod docs;
 mod info;
+mod list;
 mod merge;
+mod points;
 
 use std::process::ExitCode;
 
@@ -37,10 +39,11 @@ pub fn run(args: &[String]) -> i32 {
         "check" => check::cmd_check(rest),
         "explain" => info::cmd_explain(rest),
         "codes" => info::cmd_codes(rest),
+        "list" => list::cmd_list(rest),
         "merge" => merge::cmd_merge(rest),
         "selftest" => info::cmd_selftest(),
         other => {
-            let commands = ["check", "explain", "codes", "merge", "selftest"];
+            let commands = ["check", "explain", "codes", "list", "merge", "selftest"];
             let s = lohuwika_libformat::util::suggest(other, &commands);
             let did = if s.is_empty() {
                 String::new()

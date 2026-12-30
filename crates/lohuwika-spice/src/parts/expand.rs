@@ -252,6 +252,8 @@ pub(crate) struct Plan {
     pub curves: Vec<CurvePlan>,
     pub beads: Vec<BeadPlan>,
     pub warnings: Vec<PartError>,
+    /// Parts with `[fuse]` (LoHuWiKa#038).
+    pub fuses: Vec<super::fuse::FuseWatch>,
     /// Elements and instances that do not follow the circuit temperature, with their kind
     /// (LoHuWiKa#218).
     pub without_temperature: Vec<String>,
@@ -494,6 +496,9 @@ impl<'a> Expander<'a> {
                 .insert(name.clone(), format!("s({path}.{name})"));
         }
         self.instances.insert(path.clone(), id.clone());
+        self.plan
+            .fuses
+            .extend(super::fuse::FuseWatch::new(def, path));
         let model = &def.model;
         let texts =
             model

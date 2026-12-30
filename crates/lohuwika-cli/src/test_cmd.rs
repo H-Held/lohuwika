@@ -953,7 +953,7 @@ fn run_checks(
     };
     crate::print_notices(err, &format!("{}: ", spec.name), &result.notices);
     let found = ratings_cmd::found(o.ratings.check(&simulation), None, &result);
-    ratings_cmd::clamp_lines(&found.clamps, err);
+    found.event_lines(err);
     *limits = found.limits;
     let violated = limits.as_deref().unwrap_or_default();
     o.ratings.limit_lines(violated, err);
