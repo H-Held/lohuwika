@@ -157,6 +157,11 @@ two RC stages. Run: `cargo test --release -p lohuwika-cli --test analytic`.
 - `reltol · |x| + abstol`: limit of the step control.
 - Never a chosen number: a new case brings its formula, its derivation and its derivatives.
 
+[`crates/lohuwika-layout/tests/dc_exact.rs`](../crates/lohuwika-layout/tests/dc_exact.rs) compares
+the tool `dc` with exact resistances of flat conductors: squares and rectangles, right-angle bend,
+ring, width step (conformal maps, derivations in the file). Run:
+`cargo test --release -p lohuwika-layout --test dc_exact`.
+
 ## Nightly jobs
 
 `.github/workflows/nightly.yml` (LoHuWiKa#215), every night on `dev`, or by hand:
