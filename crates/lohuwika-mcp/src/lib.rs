@@ -24,6 +24,7 @@ mod peer;
 mod program;
 pub mod proto;
 pub mod server;
+pub mod sim;
 pub mod token;
 pub mod tools;
 

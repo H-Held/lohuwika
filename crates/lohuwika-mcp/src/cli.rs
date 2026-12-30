@@ -260,6 +260,7 @@ pub fn serve(o: &ServeOptions) -> i32 {
     {
         let state = state.clone();
         let _ = ctrlc::set_handler(move || {
+            crate::sim::stop_all();
             state.cleanup();
             std::process::exit(130);
         });
@@ -293,6 +294,9 @@ pub fn serve(o: &ServeOptions) -> i32 {
     }) {
         server.add_tool(t);
     }
+    for t in crate::sim::tools(&crate::sim::SimConfig::from_env()) {
+        server.add_tool(t);
+    }
     let server = Arc::new(server);
     log(&format!(
         "KiCad: {}",
@@ -310,6 +314,7 @@ pub fn serve(o: &ServeOptions) -> i32 {
                 Err(e) => return fail(&state, &e),
             }
             http::serve(&l, &server, &Arc::new(session));
+            crate::sim::stop_all();
             state.cleanup();
             0
         }
@@ -338,6 +343,7 @@ pub fn serve(o: &ServeOptions) -> i32 {
                     }
                 }
             }
+            crate::sim::stop_all();
             state.cleanup();
             0
         }

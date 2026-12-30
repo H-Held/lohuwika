@@ -100,7 +100,7 @@ reason = "receiver with 32 samples per bit"   # required
 - `lohuwika run`, `lohuwika test` and `comm check --config` print on standard error
   `notice: tolerance for <protocol> <mode> changed by user: <old> -> <new> (reason: <reason>)`.
 - The report files name it too: `comm_overrides` in the JSON of [run](report.md#json) and
-  [test](test.md#test-report-11---json), a property in JUnit, the messages of the HTML page, a line in the
+  [test](test.md#test-report-12---json), a property in JUnit, the messages of the HTML page, a line in the
   text of `lohuwika test`.
 - Above the physical limit it is allowed, with
   `warning: <protocol> <mode> limit <new> is above the physical limit <hard>; frames will fail`.

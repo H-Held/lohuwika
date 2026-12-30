@@ -1588,6 +1588,20 @@ fn c25_open_battery_pin_in_the_example() {
     assert_eq!(kicad_hashes(), before);
 }
 
+// LoHuWiKa#025: report 1.2 gives the allowed count as `limit` of `limit_violations`.
+#[test]
+fn t025_limit_violations_failure_has_the_allowed_count() {
+    let (code, v) = limit_test(&limits(2, "{ limit_violations = 1 }"));
+    assert_eq!(code, 3, "{v}");
+    let f = &v["tests"][0]["failure"];
+    assert_eq!(
+        (&f["check"], &f["value"], &f["limit"]),
+        (&"limit_violations max".into(), &2.0.into(), &1.0.into())
+    );
+    let (code, v) = limit_test(&limits(1, "{ limit_violations = 1 }"));
+    assert_eq!((code, &v["tests"][0]["failure"]), (0, &Value::Null), "{v}");
+}
+
 /// LoHuWiKa#337: a project folder with a space, outside the current folder. Messages name the
 /// project file as given on the command line and a stimulus file joined to its folder with `/`,
 /// on every system ([docs/api/project.md](../../../docs/api/project.md#lohuwika-check-project)).

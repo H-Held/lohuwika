@@ -278,6 +278,19 @@ fn kicad_binary_path(k: &KicadClient) -> Option<PathBuf> {
     (!p.is_empty()).then(|| PathBuf::from(p))
 }
 
+/// Folder and name of the open project: from the open board, else from `${KIPRJMOD}` and
+/// `${PROJECTNAME}`. `None`: no project open. Also used by the simulation tools (LoHuWiKa#025).
+///
+/// # Errors
+/// KiCad problems of `GetOpenDocuments`.
+pub fn open_project(k: &KicadClient) -> Result<Option<(String, String)>, McpError> {
+    let pcb = open_documents(k, DOCTYPE_PCB)?
+        .into_iter()
+        .find(|d| !d.project_dir.is_empty() && !d.project_name.is_empty())
+        .map(|d| (d.project_dir, d.project_name));
+    Ok(pcb.or_else(|| project_from_variables(k)))
+}
+
 /// Folder and name of the active project from `${KIPRJMOD}` and `${PROJECTNAME}`.
 fn project_from_variables(k: &KicadClient) -> Option<(String, String)> {
     let r = k
