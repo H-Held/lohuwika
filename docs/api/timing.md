@@ -15,6 +15,7 @@ One JSON line on standard error after the run. The CSV does not change. Times in
 | `peak_rss_bytes` | peak resident memory (Windows: peak working set), `null` if unknown |
 | `solver` | `machine code`, `table` (no machine code for this system), or the backend of the general solver |
 | `fallback` | why the general solver did the run, else `null` |
+| `interpreted` | why a formula ran in the interpreter of the compiled solver, else `null`, see [Formulas](#formulas) |
 | `unknowns`, `samples`, `accepted`, `rejected`, `newton_iterations` | counters of the run |
 | `threads` | cores the solver really used (LoHuWiKa#008), see [Cores of one run](#cores-of-one-run) |
 | `ram_budget` | `max-ram` (given by `--max-ram` or the project file) or `auto` (LoHuWiKa#194) |
@@ -49,6 +50,25 @@ Values of `fallback` (LoHuWiKa#162, #163):
 | `structurally singular matrix` | no pivot order holds for all step sizes, e.g. a current source into a capacitor with series resistance |
 | `empty circuit`, `charge without junction`, `current probe without branch`, `program too large` | rare circuits |
 | `step doubling`, `solver option`, `step log`, `no extrapolated start` | only through the Rust API |
+
+## Formulas
+
+LoHuWiKa#192. The compiled solver runs the formulas of B sources and library parts in its own
+loops: formulas with the same code at once, value and derivatives with the operations of the
+interpreter in the same order. The CSV is bit for bit the one of the interpreter. Values of
+`interpreted`, the first formula left to the interpreter:
+
+| Value | Cause |
+|---|---|
+| `curve in a formula` | the formula reads a curve of a part file |
+| `formula with more than 8 controls` | more than 8 voltages, currents and `time`: no exact derivatives, differences |
+| `formula from a closure` | sources of the Rust API without a tape, transfer functions (`laplace`) |
+| `LOHUWIKA_FORMULAS=interpreter` | environment variable for tests and measurements: every formula in the interpreter |
+
+Only that formula runs in the interpreter; the run stays on the compiled solver. On the general
+solver `interpreted` is `null`. API: `Circuit::behavioural_current_tape` and
+`behavioural_voltage_tape` take a `lohuwika_core::expr::Tape`; the closure API
+(`behavioural_current_grad`, `behavioural_voltage`) stays and runs in the interpreter.
 
 ## Cores of one run
 

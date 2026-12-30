@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Functions known to the expression language (ngspice B-source names).
 
-use super::tape::OpCode;
+use lohuwika_core::expr::OpCode;
 
 /// Function table entry.
 pub(crate) struct FuncInfo {

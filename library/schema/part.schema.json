@@ -21,6 +21,7 @@
     "limits": { "type": "array", "items": { "$ref": "#/$defs/limit" } },
     "registers": { "$ref": "#/$defs/registers" },
     "reference_layout": { "$ref": "#/$defs/reference_layout" },
+    "fuse": { "$ref": "#/$defs/fuse" },
     "drives": { "type": "array", "items": { "$ref": "#/$defs/drive" } },
     "model": { "$ref": "#/$defs/model" },
     "tests": { "type": "array", "items": { "$ref": "#/$defs/test" } }
@@ -162,6 +163,45 @@
         "imax": { "$ref": "#/$defs/fixed_value" },
         "pmax": { "$ref": "#/$defs/fixed_value" },
         "pavg": { "$ref": "#/$defs/fixed_value" }
+      }
+    },
+    "fuse": {
+      "description": "Ratings and time-current curve of a fuse (SPEC 13.6). Needs format_version 0.2.",
+      "type": "object",
+      "required": ["ratings", "curve"],
+      "additionalProperties": false,
+      "properties": {
+        "ratings": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["rating_a", "r_cold", "c_th", "r_th"],
+            "additionalProperties": false,
+            "properties": {
+              "rating_a": { "$ref": "#/$defs/value" },
+              "r_cold": { "$ref": "#/$defs/value" },
+              "c_th": { "$ref": "#/$defs/value" },
+              "r_th": { "$ref": "#/$defs/value" }
+            }
+          }
+        },
+        "curve": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["multiple", "source"],
+            "additionalProperties": false,
+            "properties": {
+              "multiple": { "$ref": "#/$defs/value" },
+              "t_min": { "$ref": "#/$defs/value" },
+              "t_max": { "$ref": "#/$defs/value" },
+              "rating_from": { "$ref": "#/$defs/value" },
+              "rating_to": { "$ref": "#/$defs/value" },
+              "assumed": { "type": "boolean" },
+              "source": { "type": "string" }
+            }
+          }
+        }
       }
     },
     "reference_layout": {
@@ -368,7 +408,7 @@
       "additionalProperties": false,
       "properties": {
         "name": { "$ref": "#/$defs/element_name" },
-        "type": { "enum": ["R", "C", "L", "D", "Q", "M", "SW", "V", "I", "E", "G", "B"] },
+        "type": { "enum": ["R", "C", "L", "D", "Q", "M", "SW", "V", "I", "E", "G", "B", "charge"] },
         "part": { "type": "string", "pattern": "^generic_[a-z0-9_]+$" },
         "nodes": {
           "oneOf": [
@@ -381,6 +421,7 @@
         "polarity": { "enum": ["npn", "pnp", "nmos", "pmos"] },
         "source": { "enum": ["voltage", "current"] },
         "expr": { "$ref": "#/$defs/expression" },
+        "q": { "$ref": "#/$defs/expression" },
         "feature": { "$ref": "#/$defs/lower_name" },
         "when_disabled": { "enum": ["open", "short"] },
         "description": { "type": "string" }
@@ -388,6 +429,7 @@
       "oneOf": [ { "required": ["type"] }, { "required": ["part"] } ],
       "allOf": [
         { "if": { "required": ["type"], "properties": { "type": { "const": "B" } } }, "then": { "required": ["source", "expr"] } },
+        { "if": { "required": ["type"], "properties": { "type": { "const": "charge" } } }, "then": { "required": ["q"] } },
         { "if": { "required": ["type"], "properties": { "type": { "enum": ["Q", "M"] } } }, "then": { "required": ["polarity"] } }
       ]
     },

@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+# Copyright 2026 The LoHuWiKa Authors
+[package]
+name = "lohuwika-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lohuwika-core = { path = "../lohuwika-core" }
+lohuwika-layout = { path = "../lohuwika-layout" }
+lohuwika-libformat = { path = "../lohuwika-libformat" }
+lohuwika-trace = { path = "../lohuwika-trace" }
+# S-expression reader for .kicad_mod and fp-lib-table (LoHuWiKa#022).
+lohuwika-sexpr = { path = "../lohuwika-sexpr" }
+serde_json = "1"
+getrandom = "0.3"
+ctrlc = "3.5.4"
+
+[[bin]]
+name = "lohuwika-mcp"
+path = "src/main.rs"
+
+[target.'cfg(unix)'.dependencies]
+# Already in the tree through ctrlc; feature `user` for `getuid` (owner checks), `signal`
+# for killing the process group of kicad-cli (LoHuWiKa#024), `process` for `waitid`.
+nix = { version = "0.32", default-features = false, features = ["user", "signal", "process"] }
+# Already in the tree through nix; `SO_PEERCRED` / `getpeereid` in `src/peer.rs` (LoHuWiKa#351).
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# Already in the tree through ctrlc; owner of the pipe server in `src/peer.rs` (LoHuWiKa#351).
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }

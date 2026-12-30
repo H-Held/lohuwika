@@ -3,13 +3,15 @@
 //! Samples of a transient as one flat table in memory.
 
 use super::compiled::{self, Stop};
+use super::linexact;
 use super::pack::{Packer, ALL_BITS};
+use super::reduce;
 use super::spill::{self, free_above_reserve, RamUse, SpillFile};
 use super::transient::{self, Counts, Rows};
 use super::{Circuit, Sample, Settings, SimResult};
 use crate::error::{Error, Result};
 use crate::pattern::PatternDetector;
-use crate::period_cache::PeriodCacheReport;
+use crate::period_cache::{PeriodCacheCounts, PeriodCacheReport};
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -529,7 +531,7 @@ pub struct Step<'a> {
     /// The detector of [`Settings::pattern`]; it has seen the row.
     pub pattern: Option<&'a PatternDetector>,
     /// Counters of the period cache of [`Settings::period_cache`] (LoHuWiKa#031).
-    pub cache: Option<crate::period_cache::PeriodCacheCounts>,
+    pub cache: Option<PeriodCacheCounts>,
 }
 
 /// Rows for a table and for somebody who watches the run.
@@ -564,6 +566,8 @@ struct Watched<'a> {
     detector: PatternDetector,
     /// Time of the last row.
     last: f64,
+    /// Counters for a solver without the period cache; `None`: it is not asked for.
+    cache: Option<PeriodCacheCounts>,
 }
 
 impl RowSink for Watched<'_> {
@@ -581,6 +585,7 @@ impl RowSink for Watched<'_> {
     fn step(&mut self, step: &Step<'_>) {
         self.sink.step(&Step {
             pattern: Some(&self.detector),
+            cache: step.cache.or(self.cache),
             ..*step
         });
     }
@@ -637,6 +642,10 @@ pub(super) fn drive(
         sink,
         detector,
         last: 0.0,
+        cache: cfg
+            .period_cache
+            .as_ref()
+            .map(|_| PeriodCacheCounts::default()),
     };
     let mut ran = solve(c, cfg, warning, &mut watched)?;
     let mut report = watched.detector.report();
@@ -669,9 +678,58 @@ fn hand_out(sink: &mut dyn RowSink, row: &[f64], counts: Counts) -> bool {
     sink.done()
 }
 
+/// [`solve_all`], on the smaller circuit with [`Settings::reduce`] (LoHuWiKa#358).
+fn solve(
+    c: &Circuit,
+    cfg: &Settings,
+    warning: &mut String,
+    sink: &mut dyn RowSink,
+) -> Result<Streamed> {
+    if cfg.reduce {
+        return reduce::run(c, cfg, sink, |c, sink| solve_all(c, cfg, warning, sink));
+    }
+    solve_all(c, cfg, warning, sink)
+}
+
+/// [`Settings::linexact`] (LoHuWiKa#081): exact steps if the circuit is eligible, else
+/// [`solve_normal`] with the notice why not.
+fn solve_all(
+    c: &Circuit,
+    cfg: &Settings,
+    warning: &mut String,
+    sink: &mut dyn RowSink,
+) -> Result<Streamed> {
+    if !cfg.linexact || cfg.shoot.is_some() {
+        return solve_normal(c, cfg, warning, sink);
+    }
+    let notice = match linexact::Plan::new(c, cfg) {
+        Ok(plan) => {
+            let mut push = |row: &[f64], counts| hand_out(sink, row, counts);
+            let result = plan.run(cfg, &mut push)?;
+            return Ok(Streamed {
+                result,
+                ..Streamed::default()
+            });
+        }
+        Err(reason) => format!("linexact: circuit not eligible: {reason}"),
+    };
+    let add = |text: &mut String| {
+        *text = if text.is_empty() {
+            notice.clone()
+        } else {
+            format!("{notice}\n{text}")
+        };
+    };
+    let ran = solve_normal(c, cfg, warning, sink);
+    add(warning);
+    let mut ran = ran?;
+    add(&mut ran.result.warning);
+    Ok(ran)
+}
+
 /// Run on the compiled solver if asked (fast levels down after a Newton failure), else or
 /// after an unsupported circuit on the general solver; rows to `sink`.
-fn solve(
+fn solve_normal(
     c: &Circuit,
     cfg: &Settings,
     warning: &mut String,

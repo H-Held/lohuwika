@@ -1,0 +1,9 @@
+# Settings of `lohuwika layout` for coil.kicad_pcb.
+[dc]
+grid_mm = 0.125             # 4 cells in the width of the track
+temperature_c = 25
+
+[[coil]]
+name = "ant"
+from = "J1.1"
+to = "J1.2"

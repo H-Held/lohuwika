@@ -26,6 +26,7 @@ use super::machine::{self, MachinePlan};
 use super::power::PowerPlan;
 use super::stimulus::{DrivePlan, Stimulus, StimulusFile};
 use crate::expr::{node, number, CurveTable, ExprKind, ExprPtr};
+use crate::import::Celsius;
 use crate::pins::{End, Pins};
 
 /// Voltage below which a power branch is a resistor, when the part does not give it.
@@ -38,6 +39,11 @@ pub(crate) fn is_hidden(net: &str) -> bool {
     net.starts_with("#(") || net.starts_with("s(")
 }
 
+/// The part has a drive in degC: it models its own temperature.
+fn own_temperature(def: &PartDef) -> bool {
+    def.drives.iter().any(|d| d.unit == "degC")
+}
+
 /// What an item is.
 #[derive(Debug, Clone)]
 pub(crate) enum ItemKind {
@@ -48,6 +54,9 @@ pub(crate) enum ItemKind {
         letter: String,
         polarity: String,
         params: BTreeMap<String, f64>,
+        /// Circuit temperature; `None`: the part has a drive for its own one, its elements keep
+        /// their values at 27 degC (LoHuWiKa#218).
+        temperature: Option<Celsius>,
     },
     /// Source given by an expression.
     Source {
@@ -55,6 +64,8 @@ pub(crate) enum ItemKind {
         expr: ExprPtr,
         r_out: f64,
     },
+    /// Charge element: charge `q` from the first to the second net (LoHuWiKa#216).
+    Charge { q: ExprPtr },
     /// Noise source; its series is made for the length of the run.
     Noise { voltage: bool, noise: Noise },
     /// Switch that is closed while the expression is not 0.
@@ -87,6 +98,16 @@ pub(crate) struct Item {
     pub meter: Option<String>,
     /// Where errors of this item point to.
     pub place: Place,
+}
+
+impl Item {
+    /// Temperature of a built-in element.
+    pub fn temperature(&self) -> Celsius {
+        match self.kind {
+            ItemKind::Element { temperature, .. } => temperature.unwrap_or_default(),
+            _ => Celsius::default(),
+        }
+    }
 }
 
 /// The file that the drive `item` read.
@@ -231,6 +252,13 @@ pub(crate) struct Plan {
     pub curves: Vec<CurvePlan>,
     pub beads: Vec<BeadPlan>,
     pub warnings: Vec<PartError>,
+    /// Parts with `[fuse]` (LoHuWiKa#038).
+    pub fuses: Vec<super::fuse::FuseWatch>,
+    /// Elements and instances that do not follow the circuit temperature, with their kind
+    /// (LoHuWiKa#218).
+    pub without_temperature: Vec<String>,
+    /// Drives in degC at their default.
+    pub own_temperature: Vec<String>,
     /// Tables without effect, each a warning in one kind of analysis.
     pub unused_tables: Vec<(Needs, PartError)>,
 }
@@ -278,6 +306,9 @@ pub(crate) struct Expander<'a> {
     pub pins: Pins,
     /// Curves of the instance at hand with `extrapolation = "error"`.
     ranges: Vec<StrictCurve>,
+    pub temperature: Celsius,
+    /// An expression of the instance at hand has read `temp`, or it has a drive in degC.
+    pub reads_temperature: bool,
 }
 
 impl<'a> Expander<'a> {
@@ -290,6 +321,57 @@ impl<'a> Expander<'a> {
             instances: BTreeMap::new(),
             pins: Pins::default(),
             ranges: Vec::new(),
+            temperature: Celsius::default(),
+            reads_temperature: false,
+        }
+    }
+
+    /// Note what of the instance `path` of part `id` does not follow the temperature; its items
+    /// and registers start at `first`.
+    pub(crate) fn temperature_of(&mut self, path: &str, id: &str, first: (usize, usize)) {
+        let items = &self.plan.items[first.0..];
+        let letter = |i: &Item| match &i.kind {
+            ItemKind::Element { letter, .. } => letter.clone(),
+            _ => String::new(),
+        };
+        // The registers of a power monitor hold the die temperature.
+        let follows = self.reads_temperature
+            || self.plan.registers.len() > first.1
+            || items.iter().any(|i| match &i.kind {
+                ItemKind::Element {
+                    letter,
+                    params,
+                    temperature: Some(_),
+                    ..
+                } => {
+                    let set = |key| params.get(key).is_some_and(|v| *v != 0.0);
+                    match letter.as_str() {
+                        "D" | "M" => true,
+                        "R" => set("tc1") || set("tc2"),
+                        _ => false,
+                    }
+                }
+                _ => false,
+            });
+        // Ideal elements have no temperature that could be missing.
+        let ideal = |i: &Item| match &i.kind {
+            ItemKind::Element { letter, .. } => {
+                matches!(letter.as_str(), "R" | "C" | "L" | "V" | "I" | "E" | "G")
+            }
+            ItemKind::Meter => true,
+            _ => false,
+        };
+        if follows {
+            for i in items {
+                let l = letter(i);
+                if matches!(l.as_str(), "Q" | "SW") {
+                    let text = format!("{} ({})", i.name, l.to_ascii_lowercase());
+                    self.plan.without_temperature.push(text);
+                }
+            }
+        } else if !items.iter().all(ideal) {
+            let text = format!("{path} ({id})");
+            self.plan.without_temperature.push(text);
         }
     }
 
@@ -333,8 +415,16 @@ impl<'a> Expander<'a> {
         for d in &call.def.drives {
             let mine = |s: &Stimulus| s.instance == call.path && s.drive == d.name;
             let given = self.stimuli.iter().position(mine);
+            let own = d.unit == "degC";
+            self.reads_temperature |= own;
             let plan = match given.map(|k| self.stimuli.remove(k)) {
-                None => Ok((DrivePlan::default_of(d, &call.path), at(call.def, d.pos))),
+                None => {
+                    if own {
+                        let name = format!("{}.{}", call.path, d.name);
+                        self.plan.own_temperature.push(name);
+                    }
+                    Ok((DrivePlan::default_of(d, &call.path), at(call.def, d.pos)))
+                }
                 Some(s) => s.plan(d, self.library).map(|p| (p, s.place)),
             };
             let (plan, place) = match plan {
@@ -391,6 +481,7 @@ impl<'a> Expander<'a> {
                 .state_machine
                 .as_ref()
                 .map(|m| machine::Names::new(path, m)),
+            temperature: self.temperature,
             ..Scope::default()
         };
         scope.nodes.insert("0".to_owned(), "0".to_owned());
@@ -405,6 +496,9 @@ impl<'a> Expander<'a> {
                 .insert(name.clone(), format!("s({path}.{name})"));
         }
         self.instances.insert(path.clone(), id.clone());
+        self.plan
+            .fuses
+            .extend(super::fuse::FuseWatch::new(def, path));
         let model = &def.model;
         let texts =
             model
@@ -412,7 +506,9 @@ impl<'a> Expander<'a> {
                 .iter()
                 .filter(|e| on(&e.feature))
                 .filter_map(|e| match &e.kind {
-                    ElementKind::Source { expr, .. } => Some(expr.as_str()),
+                    ElementKind::Source { expr, .. } | ElementKind::Charge { q: expr } => {
+                        Some(expr.as_str())
+                    }
                     _ => None,
                 })
                 .chain(model.signals.iter().flat_map(|s| {
@@ -691,7 +787,13 @@ impl<'a> Expander<'a> {
         self.unused_table(call, Needs::PoleZero, tables, why);
         let plan = self.bead_plan(call, info, windings, scope);
         match plan {
-            Some(plan) => self.plan.beads.push(plan),
+            Some(plan) => {
+                if self.plan.curves.iter().any(|c| c.item == plan.items[0]) {
+                    let why = "the bead tables of the part count";
+                    self.unused_table(call, Needs::SmallSignal, "l_vs_current", why);
+                }
+                self.plan.beads.push(plan);
+            }
             None => {
                 let why = "the model needs one L and one R parallel to it";
                 self.unused_table(call, Needs::SmallSignal, tables, why);
@@ -1076,7 +1178,9 @@ impl<'a> Expander<'a> {
         what: &str,
         place: &Place,
     ) -> Option<ExprPtr> {
-        match expr::parse(text, scope) {
+        let parsed = expr::parse(text, scope);
+        self.reads_temperature |= scope.temp_read.get();
+        match parsed {
             Ok(e) => {
                 self.ranges.extend(strict_curves(&e));
                 Some(e)
@@ -1101,7 +1205,10 @@ impl<'a> Expander<'a> {
             raw => Given::from_raw("", raw).value,
         };
         match r {
-            Ok(v) => Some(v),
+            Ok(v) => {
+                self.reads_temperature |= scope.temp_read.get();
+                Some(v)
+            }
             Err(e) => {
                 self.error("E0209", place, format!("{what}: {e}"));
                 None
@@ -1188,6 +1295,7 @@ impl<'a> Expander<'a> {
                     letter: letter.clone(),
                     polarity: polarity.clone(),
                     params,
+                    temperature: (!own_temperature(call.def)).then_some(self.temperature),
                 }
             }
             ElementKind::Source { voltage, expr } => {
@@ -1199,6 +1307,12 @@ impl<'a> Expander<'a> {
                     expr,
                     r_out: 0.0,
                 }
+            }
+            ElementKind::Charge { q } => {
+                let Some(q) = self.expression(q, scope, &what, &place) else {
+                    return;
+                };
+                ItemKind::Charge { q }
             }
             ElementKind::Part { .. } => return,
         };

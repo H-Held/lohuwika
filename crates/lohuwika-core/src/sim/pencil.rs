@@ -87,26 +87,20 @@ impl Roots {
     }
 }
 
+/// The entries that are not 0. A sum that cancels is 0.
+fn without_cancelled(entries: &[Entry]) -> Vec<Entry> {
+    let value = |v: f64, size: f64| if v.abs() <= EPS * size { 0.0 } else { v };
+    let kept = entries.iter().map(|e| Entry {
+        g: value(e.g, e.g_size),
+        c: value(e.c, e.c_size),
+        ..*e
+    });
+    kept.filter(|e| e.g != 0.0 || e.c != 0.0).collect()
+}
+
 /// All finite roots of the determinant of the matrix of size `n`; `None`: it is 0 for every `s`.
 pub(crate) fn roots(n: usize, entries: &[Entry]) -> Result<Option<Roots>> {
-    let entries: Vec<Entry> = entries
-        .iter()
-        .map(|e| Entry {
-            // A sum that cancels is 0.
-            g: if e.g.abs() <= EPS * e.g_size {
-                0.0
-            } else {
-                e.g
-            },
-            c: if e.c.abs() <= EPS * e.c_size {
-                0.0
-            } else {
-                e.c
-            },
-            ..*e
-        })
-        .filter(|e| e.g != 0.0 || e.c != 0.0)
-        .collect();
+    let entries = without_cancelled(entries);
     let mut all = Roots {
         confirmed: true,
         ..Roots::default()
@@ -541,6 +535,20 @@ fn block_roots(n: usize, entries: &[Entry]) -> Result<Option<Roots>> {
     Ok(Some(first.unwrap_or_default()))
 }
 
+/// Whether the determinant of the matrix of size `n` is 0 for every `s`, as [`roots`] sees it.
+pub(crate) fn singular(n: usize, entries: &[Entry]) -> Result<bool> {
+    let Some(blocks) = blocks(n, &without_cancelled(entries)) else {
+        return Ok(true);
+    };
+    for (size, block) in blocks {
+        // One element that is not 0 is no zero determinant.
+        if block.len() > 1 && is_singular(size, &block)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// The pivots of the matrix itself say at every size of `s` that the determinant is 0.
 fn is_singular(n: usize, entries: &[Entry]) -> Result<bool> {
     let at: Vec<(usize, usize)> = entries.iter().map(|e| (e.row, e.column)).collect();
@@ -927,6 +935,22 @@ mod tests {
             (e.g_size, e.c_size) = (16.0 * e.g_size.max(1.0), 16.0 * e.c_size.max(1.0));
         }
         found
+    }
+
+    /// LoHuWiKa#344: [`singular`] says the same as [`roots`].
+    #[test]
+    fn singular_as_the_roots_see_it() {
+        let mut random = Random::new(344);
+        for rank in 0..=3 {
+            let (mut g, mut c) = (zeros(3), zeros(3));
+            for k in 0..rank {
+                (g[k][k], c[k][k]) = (1.0 + k as f64, 1.0);
+            }
+            for e in [entries(&g, &c), hidden(&mut random, &g, &c)] {
+                assert_eq!(singular(3, &e).expect("pivots"), rank < 3, "{rank}");
+                assert_eq!(roots(3, &e).expect("roots").is_none(), rank < 3, "{rank}");
+            }
+        }
     }
 
     fn zeros(n: usize) -> Vec<Vec<f64>> {

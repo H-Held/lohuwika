@@ -24,6 +24,7 @@ pub mod bench;
 mod build;
 mod expand;
 mod expr;
+mod fuse;
 mod instance;
 mod library;
 mod limits;
@@ -34,6 +35,7 @@ mod view;
 
 use std::fmt;
 
+pub use fuse::{FuseCheck, FuseWatch};
 pub use instance::PartParameter;
 pub use library::{PartError, PartFile, PartLibrary};
 pub use limits::{LimitCheck, LimitViolation, PartLimit};
@@ -42,9 +44,10 @@ pub use view::PartView;
 
 pub(crate) use build::{join, Builder};
 pub(crate) use expand::{file_of, Needs, Plan};
+pub(crate) use instance::{find_param, is as means_param};
 pub(crate) use stimulus::{no_instance, stimuli};
 
-use crate::import::{Diagnostic, ImportError, ImportOptions, Simulation};
+use crate::import::{Celsius, Diagnostic, ImportError, ImportOptions, Simulation};
 use crate::netlist::{FlatNetlist, PartCard};
 use crate::pins::Pins;
 use expand::{Call, Expander};
@@ -116,11 +119,13 @@ pub(crate) fn plan(
     cards: &[PartCard],
     stimuli: Vec<stimulus::Stimulus>,
     library: &PartLibrary,
+    temperature: Celsius,
     pins: &mut Pins,
 ) -> Result<Plan, BuildError> {
     let mut x = Expander::new(library);
     x.pins = std::mem::take(pins);
     x.stimuli = stimuli;
+    x.temperature = temperature;
     for card in cards {
         let place = Place {
             file: card.loc.file.clone(),
@@ -144,7 +149,10 @@ pub(crate) fn plan(
             switches: card.features.clone(),
             place,
         };
+        let first = (x.plan.items.len(), x.plan.registers.len());
+        x.reads_temperature = false;
         x.expand(&call, 0);
+        x.temperature_of(&card.name, &card.part, first);
     }
     x.unused_stimuli();
     *pins = x.pins;

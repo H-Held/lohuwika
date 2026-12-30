@@ -449,6 +449,44 @@ fn poles_of_a_bead_with_l_vs_current() {
     }
 }
 
+/// LoHuWiKa#346: `.ac`, `.loop` and `.noise` use the bead tables and say that `l_vs_current` of
+/// the same part does not count. The result is that of the part without `l_vs_current`.
+#[test]
+fn small_signal_of_a_bead_with_l_vs_current_gives_a_warning() {
+    let table = "l_vs_current = [[\"0 A\", \"0.5 uH\"], [\"3 A\", \"0.25 uH\"]]\n[[features]]\n";
+    let both = OnePart::new("generic_ferrite_bead", &[("[[features]]\n", table)]);
+    let bead = OnePart::new("generic_ferrite_bead", &[]);
+    let want = "t.cir:3: warning: x1: l_vs_current of part 'generic_ferrite_bead' has no effect: \
+                the bead tables of the part count\n";
+    let noise = "t.cir:4: notice: .noise: library parts only have the noise of their resistors, \
+                 diodes, transistors and switches, an op-amp has no input noise\n\
+                 integrated output noise: ";
+    for (analysis, more) in [
+        (".ac lin 1 100meg 100meg", ""),
+        (".noise v(a) I1 lin 1 100meg 100meg", noise),
+    ] {
+        let body = format!("I1 0 a 3 AC 1\nX1 a 0 generic_ferrite_bead\n{analysis}\n");
+        let r = run_with(&both.dir(), &[], &body);
+        let plain = run_with(&bead.dir(), &[], &body);
+        assert_eq!((r.code, plain.code), (0, 0), "{analysis}");
+        assert_eq!(r.err, format!("{want}{}", plain.err), "{analysis}");
+        assert!(plain.err.starts_with(more), "{}", plain.err);
+        assert_eq!(plain.err.is_empty(), more.is_empty(), "{}", plain.err);
+        assert_eq!(r.out, plain.out, "{analysis}");
+    }
+    // Without an L parallel to an R the bead tables do not count: the curve does.
+    let other = "type = \"R\"\nnodes = [\"p\", \"n1\"]";
+    let edits = [
+        ("[[features]]\n", table),
+        (other, &other.replace("n1", "n")),
+    ];
+    let lib = OnePart::new("generic_ferrite_bead", &edits);
+    let body = "I1 0 a 3 AC 1\nX1 a 0 generic_ferrite_bead\n.ac lin 1 1meg 1meg\n";
+    let r = run_with(&lib.dir(), &[], body);
+    let why = "the model needs one L and one R parallel to it\n";
+    assert_eq!((r.code, r.err), (0, format!("t.cir:3{BEAD}{why}")));
+}
+
 /// `.pz`: what has no poles is named, not the bead before it; tables that no analysis can use
 /// give their one warning.
 #[test]

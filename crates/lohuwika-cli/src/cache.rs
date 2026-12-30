@@ -393,6 +393,11 @@ pub(crate) fn key_text(netlist: &str, simulation: &Simulation, libraries: &[Stri
         short.push(format!("stimulus {}", line_without_folder(&line)));
         lines.push(format!("stimulus {line}"));
     }
+    // Board and config of the coils (LoHuWiKa#178), as they were read.
+    if let Some(sum) = &simulation.board_sum {
+        short.push(format!("board {sum}"));
+        lines.push(format!("board {sum}"));
+    }
     Key {
         file: key_with(FILE_KEY_FORMAT, short, netlist, simulation),
         text: key_with(KEY_FORMAT, lines, netlist, simulation),
@@ -406,6 +411,7 @@ fn key_with(format: &str, library: Vec<String>, netlist: &str, simulation: &Simu
         format!("engine {}", engine()),
         format!("start {:?}", simulation.start),
         format!("transient {}", simulation.transient),
+        format!("temperature {:?}", simulation.temperature),
         "[netlist]".to_owned(),
     ];
     let deck = read_spice_file(netlist, &ReadOptions::default());
@@ -544,6 +550,8 @@ fn load_from<R: io::Read + io::Seek>(
             shoot: None,
             pattern: None,
             period_cache: None,
+            // Not stored: `--timing` of a stored run tells the reason of the general solver only.
+            interpreted: None,
         })
     })()
     .ok_or_else(bad)?;

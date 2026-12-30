@@ -26,6 +26,8 @@ use super::spec::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ExprKind {
     Normal,
+    /// Expression of a branch (`B` element, output): `ddt()` is allowed (LoHuWiKa#216).
+    Branch,
     Edge,
     Action,
 }
@@ -306,6 +308,7 @@ impl<'a> PartChecker<'a> {
                 opt("limits", VT::ArrayOfTables),
                 opt("registers", VT::Table),
                 opt("reference_layout", VT::Table),
+                opt("fuse", VT::Table),
                 req("model", VT::Table),
                 opt("tests", VT::ArrayOfTables),
             ],
@@ -339,6 +342,7 @@ impl<'a> PartChecker<'a> {
         self.check_ratings(&root);
         self.check_limits(&root);
         self.check_reference_layout(&root);
+        self.check_fuse(&root);
 
         let errors_before_model = self.ctx.diags.errors();
         let model = root.get("model").and_then(Node::as_table);

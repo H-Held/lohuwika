@@ -2,23 +2,61 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Element mapping: one flattened element onto the circuit.
 
-use lohuwika_core::sim::circuit::{BjtParams, DiodeParams, Limits, Terminal};
+use lohuwika_core::sim::circuit::{
+    BjtParams, DiodeParams, Limits, Terminal, VdmosChannel, VdmosGateDrain,
+};
 use lohuwika_core::Error as CoreError;
 
-use super::behaviour;
 use super::diagnostic::{fail, Diagnostic, ImportError, Result};
 use super::laplace::Transfer;
 use super::values::{
     current_name, get, is_positive, keyed_args, letter, model, no_extra, nodes, number, params,
     value,
 };
-use super::Importer;
+use super::{has_resistor_keys, Celsius, Importer, EG, PHI, RESISTOR_KEYS, XTI};
 use crate::expr::{compile, CompileOptions, ControlKind};
-use crate::netlist::{split_ratings, FlatElement, FlatModel};
+use crate::netlist::{split_ratings, FlatElement, FlatModel, FlatNetlist};
 use std::collections::BTreeMap;
 
-/// Thermal voltage at 300 K used by the diode and BJT stamps.
+/// Thermal voltage at 27 degC used by the diode and BJT stamps.
 pub(crate) const THERMAL_VOLTAGE: f64 = 0.02585;
+
+/// Parameters of a VDMOS model, names of ngspice.
+const VDMOS_KEYS: [&str; 28] = [
+    "nchan",
+    "pchan",
+    "vto",
+    "kp",
+    "lambda",
+    "theta",
+    "ksubthres",
+    "subshift",
+    "mtriode",
+    "rd",
+    "rs",
+    "rg",
+    "rb",
+    "rds",
+    "cgdmin",
+    "cgdmax",
+    "a",
+    "cgs",
+    "is",
+    "n",
+    "bv",
+    "ibv",
+    "nbv",
+    "cjo",
+    "vj",
+    "m",
+    "fc",
+    "tt",
+];
+
+/// The model of `e` is a VDMOS.
+pub(super) fn is_vdmos(net: &FlatNetlist, e: &FlatElement) -> bool {
+    e.kind == 'm' && (net.models.get(&e.model)).is_some_and(|m| m.model_type == "vdmos")
+}
 
 /// Circuit call result as an import error for element `e` (`"<name>: <message>"`).
 fn core<T>(e: &FlatElement, r: lohuwika_core::Result<T>) -> Result<T> {
@@ -78,7 +116,7 @@ impl Importer<'_> {
         match e.kind {
             'r' => {
                 let n = nodes(e, 2)?;
-                let v = value(e)?;
+                let v = self.ohms(e)?;
                 self.sim
                     .resistors
                     .insert(e.name.clone(), (n[0].clone(), n[1].clone(), v));
@@ -92,11 +130,12 @@ impl Importer<'_> {
             'l' => {
                 let n = nodes(e, 2)?;
                 let v = value(e)?;
+                let first = self.behind_coil(e)?;
                 core(
                     e,
                     self.sim
                         .circuit
-                        .inductor(&n[0], &n[1], v, &current_name(&e.name)),
+                        .inductor(&first, &n[1], v, &current_name(&e.name)),
                 )
             }
             'v' => {
@@ -140,6 +179,30 @@ impl Importer<'_> {
         }
     }
 
+    /// Value of the resistor `R a b <ohms> [tc1=] [tc2=] [tnom=]` at the circuit temperature.
+    fn ohms(&mut self, e: &FlatElement) -> Result<f64> {
+        // `value` refuses anything else after the value.
+        if !has_resistor_keys(&e.args) {
+            return value(e);
+        }
+        let (args, keys) = e.args.split_at(1);
+        let with = |args: &[String]| FlatElement {
+            args: args.to_vec(),
+            ..e.clone()
+        };
+        let v = value(&with(args))?;
+        let p = keyed_args(&with(keys), &RESISTOR_KEYS)?;
+        let tnom = Self::tnom(&e.loc, &e.name, p.get("tnom"))?;
+        let t = Celsius(self.sim.temperature);
+        self.factor = t.resistance(get(&p, "tc1", 0.0), get(&p, "tc2", 0.0), tnom);
+        let warm = v * self.factor;
+        if v > 0.0 && (warm.is_nan() || warm <= 0.0) {
+            let text = format!("{}: resistance {warm} at {} degC", e.name, t.0);
+            return fail(&e.loc, text);
+        }
+        Ok(warm)
+    }
+
     /// Series resistance `key` of model `m` (ohm, default 0): finite and not negative
     /// (LoHuWiKa#120 R4).
     fn series_ohms(
@@ -176,6 +239,25 @@ impl Importer<'_> {
         if ohms == 0.0 {
             return Ok(net.clone());
         }
+        let inner = self.inner_node(e, suffix)?;
+        core(e, self.sim.circuit.resistor(net, &inner, ohms))?;
+        self.tap(e, k, Terminal::A);
+        Ok(inner)
+    }
+
+    /// Net the inductor of a coil on a board (LoHuWiKa#178) connects to: `<element>#coil` behind
+    /// the resistance of the copper. The inductor stays the last device and the one with the pins.
+    fn behind_coil(&mut self, e: &FlatElement) -> Result<String> {
+        let Some(ohms) = e.series_ohms else {
+            return Ok(e.nodes[0].clone());
+        };
+        let inner = self.inner_node(e, "coil")?;
+        core(e, self.sim.circuit.resistor(&e.nodes[0], &inner, ohms))?;
+        Ok(inner)
+    }
+
+    /// The name `<element>#<suffix>` of a node inside an element.
+    fn inner_node(&self, e: &FlatElement, suffix: &str) -> Result<String> {
         let inner = format!("{}#{suffix}", e.name);
         if self.net.elements.iter().any(|x| x.nodes.contains(&inner)) {
             return fail(
@@ -186,8 +268,6 @@ impl Importer<'_> {
                 ),
             );
         }
-        core(e, self.sim.circuit.resistor(net, &inner, ohms))?;
-        self.tap(e, k, Terminal::A);
         Ok(inner)
     }
 
@@ -199,16 +279,25 @@ impl Importer<'_> {
             e,
             m,
             &[
-                "is", "n", "bv", "ibv", "nbv", "cjo", "cj0", "m", "vj", "fc", "tt", "rs",
+                "is", "n", "bv", "ibv", "nbv", "cjo", "cj0", "m", "vj", "fc", "tt", "rs", "eg",
+                "xti", "tnom",
             ],
         )?;
         let rs = Self::series_ohms(e, m, &p, "rs")?;
+        let (t, emission) = (Celsius(self.sim.temperature), get(&p, "n", 1.0));
+        // ngspice: the breakdown emission coefficient defaults to `n` (LoHuWiKa#222).
+        let nbv = get(&p, "nbv", emission);
+        if nbv.is_nan() || nbv <= 0.0 {
+            return fail(&e.loc, format!("E0545: diode {}: nbv must be > 0", m.name));
+        }
+        let tnom = Self::tnom(&e.loc, &e.name, p.get("tnom"))?;
+        let warm = t.diode_current(emission, get(&p, "eg", EG), get(&p, "xti", XTI), tnom);
         let d = DiodeParams {
-            is: get(&p, "is", 1e-14),
-            vt: get(&p, "n", 1.0) * THERMAL_VOLTAGE,
+            is: get(&p, "is", 1e-14) * warm,
+            vt: emission * t.thermal_voltage(),
             bv: get(&p, "bv", 0.0),
             ibv: get(&p, "ibv", 1e-3),
-            nbv: get(&p, "nbv", 1.0),
+            nbv,
             cjo: get(&p, "cjo", get(&p, "cj0", 0.0)),
             m: get(&p, "m", 0.5),
             vj: get(&p, "vj", 1.0),
@@ -293,6 +382,9 @@ impl Importer<'_> {
     }
 
     fn mosfet(&mut self, e: &FlatElement) -> Result<()> {
+        if is_vdmos(self.net, e) {
+            return self.vdmos(e);
+        }
         if e.nodes.len() != 4 {
             return fail(
                 &e.loc,
@@ -310,7 +402,11 @@ impl Importer<'_> {
             );
         }
         let m = model(self.net, e, &["nmos", "pmos"])?;
-        let p = params(e, m, &["level", "kp", "vto", "lambda", "kf", "af"])?;
+        let p = params(
+            e,
+            m,
+            &["level", "kp", "vto", "lambda", "kf", "af", "phi", "tnom"],
+        )?;
         if p.get("level").is_some_and(|&l| l != 1.0) {
             return fail(
                 &e.loc,
@@ -323,8 +419,11 @@ impl Importer<'_> {
         if !is_positive(w) || !is_positive(l) {
             return fail(&e.loc, format!("{}: w and l must be positive", e.name));
         }
-        let kp = get(&p, "kp", 2e-5);
-        let vto = get(&p, "vto", 0.0);
+        let t = Celsius(self.sim.temperature);
+        let tnom = Self::tnom(&e.loc, &e.name, p.get("tnom"))?;
+        let kp = get(&p, "kp", 2e-5) * t.transconductance(tnom);
+        let pmos = m.model_type == "pmos";
+        let vto = get(&p, "vto", 0.0) + t.threshold_shift(get(&p, "phi", PHI), pmos, tnom);
         let lambda = get(&p, "lambda", 0.0);
         if m.model_type == "nmos" {
             core(
@@ -353,6 +452,124 @@ impl Importer<'_> {
             self.tap(e, k, terminal);
         }
         Ok(())
+    }
+
+    /// Power MOSFET (LoHuWiKa#221) from devices of the engine: channel, body diode with `rb`,
+    /// `rds`, `cgs`, charge of `cgd`, and `rd`, `rg`, `rs` with internal nodes.
+    fn vdmos(&mut self, e: &FlatElement) -> Result<()> {
+        let n = &e.nodes;
+        if n.len() != 3 && !(n.len() == 4 && n[3] == n[2]) {
+            return fail(
+                &e.loc,
+                format!("{}: expected drain, gate and source nodes", e.name),
+            );
+        }
+        keyed_args(e, &[])?;
+        let m = model(self.net, e, &["vdmos"])?;
+        let p = params(e, m, &VDMOS_KEYS)?;
+        // Defaults of ngspice 46.
+        let pmos = p.contains_key("pchan");
+        let kp = get(&p, "kp", if pmos { 10.0 } else { 20.0 });
+        if !is_positive(kp) {
+            return fail(&e.loc, format!("E0541: VDMOS {}: kp must be > 0", m.name));
+        }
+        let (cgdmin, cgdmax) = (get(&p, "cgdmin", 20e-12), get(&p, "cgdmax", 2e-9));
+        if cgdmin > cgdmax {
+            return fail(&e.loc, format!("E0540: VDMOS {}: cgdmin > cgdmax", m.name));
+        }
+        let ohms = |key: &str| Self::series_ohms(e, m, &p, key);
+        let (rd, rg, rs, rb) = (ohms("rd")?, ohms("rg")?, ohms("rs")?, ohms("rb")?);
+        let channel = VdmosChannel {
+            pmos,
+            kp,
+            vto: get(&p, "vto", if pmos { -3.0 } else { 3.0 }),
+            lambda: get(&p, "lambda", 0.0),
+            theta: get(&p, "theta", 0.0),
+            ksubthres: get(&p, "ksubthres", 0.1),
+            subshift: get(&p, "subshift", 0.0),
+            mtriode: get(&p, "mtriode", 1.0),
+        };
+        let miller = VdmosGateDrain {
+            pmos,
+            cgdmin,
+            cgdmax,
+            a: get(&p, "a", 1.0),
+        };
+        let body = DiodeParams {
+            is: get(&p, "is", 1e-14),
+            vt: get(&p, "n", 1.0) * THERMAL_VOLTAGE,
+            bv: get(&p, "bv", 0.0),
+            ibv: get(&p, "ibv", 1e-10),
+            // Not `n` as in the diode model: ngspice has 1 here.
+            nbv: get(&p, "nbv", 1.0),
+            cjo: get(&p, "cjo", 0.5e-9),
+            m: get(&p, "m", 0.5),
+            vj: get(&p, "vj", 0.8),
+            fc: get(&p, "fc", 0.5),
+            tt: get(&p, "tt", 0.0),
+        };
+        if self.net.directives.iter().any(|d| d.name == ".noise") {
+            self.sim.warnings.push(Diagnostic::new(
+                &e.loc,
+                format!("{}: the channel of a VDMOS makes no noise", e.name),
+            ));
+        }
+        // Netlist nets first, internal nodes after them.
+        for net in &n[..3] {
+            self.sim.circuit.node(net);
+        }
+        let drain = self.behind_series(e, 0, rd, "drain")?;
+        let gate = self.behind_series(e, 1, rg, "gate")?;
+        let source = self.behind_series(e, 2, rs, "source")?;
+        // Body diode and `rds` are at the outer nodes, as in ngspice. The diode of an N-channel
+        // conducts from source to drain.
+        let inner = self.behind_series(e, 2, rb, "body_diode")?;
+        let (anode, cathode) = if pmos {
+            (&n[0], &inner)
+        } else {
+            (&inner, &n[0])
+        };
+        core(e, self.sim.circuit.diode_model(anode, cathode, &body))?;
+        let (at_drain, at_source) = if pmos {
+            (Terminal::A, Terminal::B)
+        } else {
+            (Terminal::B, Terminal::A)
+        };
+        self.tap(e, 0, at_drain);
+        if rb == 0.0 {
+            self.tap(e, 2, at_source);
+        }
+        let shunt = self
+            .sim
+            .circuit
+            .resistor(&n[0], &n[2], get(&p, "rds", 1e15));
+        core(e, shunt)?;
+        self.tap(e, 0, Terminal::A);
+        self.tap(e, 2, Terminal::B);
+
+        let cgs = get(&p, "cgs", 1.4e-9);
+        if cgs != 0.0 {
+            core(e, self.sim.circuit.capacitor(&gate, &source, cgs))?;
+            self.tap_direct(e, &[(1, rg, Terminal::A), (2, rs, Terminal::B)]);
+        }
+        if cgdmax != 0.0 {
+            core(e, self.sim.circuit.vdmos_gate_drain(&gate, &drain, &miller))?;
+            self.tap_direct(e, &[(1, rg, Terminal::A), (0, rd, Terminal::B)]);
+        }
+        let circuit = &mut self.sim.circuit;
+        core(e, circuit.vdmos_channel(&drain, &gate, &source, &channel))?;
+        self.tap_direct(e, &[(0, rd, Terminal::A), (2, rs, Terminal::B)]);
+        Ok(())
+    }
+
+    /// [`tap`](Self::tap) of the device added last for each `(node, series resistance,
+    /// terminal)` without a resistance in between.
+    fn tap_direct(&mut self, e: &FlatElement, ends: &[(usize, f64, Terminal)]) {
+        for &(k, ohms, terminal) in ends {
+            if ohms == 0.0 {
+                self.tap(e, k, terminal);
+            }
+        }
     }
 
     /// `S a b ctrl+ ctrl- model [on|off]`
@@ -407,28 +624,18 @@ impl Importer<'_> {
             }
         }
         let names = tape.control_names();
-        for &t in &tape.breakpoints {
-            core(e, self.sim.circuit.breakpoint(t))?;
-        }
         let controls: Vec<&str> = names.iter().map(String::as_str).collect();
-        let grad = behaviour::gradient(tape.clone(), controls.len());
-        let wide = behaviour::wide_gradient(&tape);
-        let f = behaviour::value(tape);
         let (a, b) = (&n[0], &n[1]);
         let r = if voltage {
             self.sim
                 .circuit
-                .behavioural_voltage(a, b, &controls, f, grad)
+                .behavioural_voltage_tape(a, b, &controls, tape)
         } else {
             self.sim
                 .circuit
-                .behavioural_current_grad(a, b, &controls, f, grad, "")
+                .behavioural_current_tape(a, b, &controls, tape, "")
         };
-        core(e, r)?;
-        match wide {
-            Some(g) => core(e, self.sim.circuit.small_signal_gradient(g)),
-            None => Ok(()),
-        }
+        core(e, r)
     }
 
     /// `E`/`G` with a transfer function (LoHuWiKa#078).

@@ -57,6 +57,44 @@ fn options_set_tolerances_and_method() {
 }
 
 #[test]
+fn linexact_option_switches_exact_linear_steps() {
+    // LoHuWiKa#081: `.options linexact=1` on, `linexact=0` and no option off.
+    let on = "o\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n.options linexact=1\n.end\n";
+    assert!(
+        build(on, &ImportOptions::default())
+            .expect("valid netlist")
+            .settings
+            .linexact
+    );
+    let off = "o\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n.options linexact=0\n.end\n";
+    assert!(
+        !build(off, &ImportOptions::default())
+            .expect("valid netlist")
+            .settings
+            .linexact
+    );
+    assert!(
+        !build(RC, &ImportOptions::default())
+            .expect("valid netlist")
+            .settings
+            .linexact
+    );
+}
+
+#[test]
+fn reduce_option_switches_the_merge_of_elements() {
+    // LoHuWiKa#358: `.options reduce=1` on, `reduce=0` and no option off.
+    let reduce = |line: &str| {
+        let text = format!("o\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n{line}.end\n");
+        let sim = build(&text, &ImportOptions::default()).expect("valid netlist");
+        sim.settings.reduce
+    };
+    assert!(reduce(".options reduce=1\n"));
+    assert!(!reduce(".options reduce=0\n"));
+    assert!(!reduce(""));
+}
+
+#[test]
 fn fixed_step_option_keeps_step_control_defaults() {
     // TC-164-2: `..ImportOptions::default()` for the new fields `fast` and `max_step`
     // (LoHuWiKa#164); the checks are unchanged.
@@ -219,6 +257,30 @@ fn unknown_option_is_rejected() {
         rejected("t\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n.options foo=1\n.end\n"),
         "x.cir:5: error: .options: option 'foo' is not supported"
     );
+}
+
+#[test]
+fn wrong_linexact_value_is_rejected() {
+    for value in ["2", "yes", "-1"] {
+        assert_eq!(
+            rejected(&format!(
+                "t\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n.options linexact={value}\n.end\n"
+            )),
+            "x.cir:5: error: .options linexact: expected 0 or 1"
+        );
+    }
+}
+
+#[test]
+fn wrong_reduce_value_is_rejected() {
+    for value in ["2", "yes", "-1"] {
+        assert_eq!(
+            rejected(&format!(
+                "t\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n.options reduce={value}\n.end\n"
+            )),
+            "x.cir:5: error: .options reduce: expected 0 or 1"
+        );
+    }
 }
 
 #[test]

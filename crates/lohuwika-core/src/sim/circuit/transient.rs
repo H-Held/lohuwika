@@ -14,9 +14,10 @@ use super::delay::Past;
 use super::describe::format_g;
 use super::device::{
     bjt_terminal, junction_charge, limited_exp, limited_exp_slope, mos_id, pmos_id, BehaviourGrad,
-    Device, Junction, Kind, Term, BDF2_MAX_RATIO, GMIN, HUGE, NEWTON_STEP_LIMIT,
+    Device, Junction, Kind, Term, BDF2_MAX_RATIO, EXP_TOP, GMIN, HUGE, NEWTON_STEP_LIMIT,
 };
 use super::drive::{Driver, Schedule};
+use super::leakage::{self, Group};
 use super::machine::{self, Chain, Point, Search};
 use super::monitor;
 use super::pin_current::Solved;
@@ -34,10 +35,6 @@ pub(super) const OP_NEWTON_MAX: usize = 200;
 pub(super) const OP_RETRIES: u32 = 200;
 /// Smallest step in s that is shortened again.
 pub(super) const OP_STEP_MIN: f64 = 1e-13;
-/// Die temperature of a part in °C while no thermal model gives one: the nominal temperature of
-/// the engine.
-const DIE_TEMPERATURE: f64 = 27.0;
-
 /// Simplified-Newton acceptance (`Settings::reuse_jacobian`): a reused-LU iteration is kept
 /// only well inside the tolerance.
 const REUSED_ACCEPT: f64 = 0.1;
@@ -297,6 +294,25 @@ impl Matrix {
         out.iter_mut().for_each(|v| *v *= ROUNDING);
     }
 
+    /// Sum of the entries between the nodes of `g`; the entries are in ascending order.
+    fn sum_inside(&self, g: &Group) -> f64 {
+        let mut sum = 0.0;
+        for &k in &g.nodes {
+            let row = (k - 1) * self.n;
+            let from = self.at.partition_point(|&at| at < row);
+            let nodes = row + g.inside.len() - 1;
+            for (&at, v) in self.at[from..].iter().zip(&self.value[from..]) {
+                if at >= nodes {
+                    break;
+                }
+                if g.inside[at - row + 1] {
+                    sum += v;
+                }
+            }
+        }
+        sum
+    }
+
     /// Bring the entries into ascending order after new positions.
     fn sort(&mut self) {
         if self.sorted {
@@ -439,8 +455,59 @@ pub(super) fn behaviour(d: &Device) -> &dyn Fn(&[f64]) -> f64 {
         0.0
     }
     match d.fn_.as_ref() {
-        Some(f) => f.as_ref(),
+        Some(f) => &***f,
         None => &zero,
+    }
+}
+
+/// Voltages that store the charge of the [`Kind::Charge`] device `d`: across its two control
+/// nodes, else from each control node to ground.
+pub(super) fn charge_pairs(d: &Device) -> Vec<(usize, usize)> {
+    let nodes: Vec<usize> = d
+        .terms
+        .iter()
+        .filter_map(|t| match *t {
+            Term::Node(k) => Some(k),
+            _ => None,
+        })
+        .collect();
+    match nodes[..] {
+        [a, b] => vec![(a, b)],
+        _ => nodes.into_iter().map(|k| (k, 0)).collect(),
+    }
+}
+
+/// Charge of the [`Kind::Charge`] device `d` at the state `x` and time `t`.
+fn charge_at(ctl: &Controls<'_>, d: &Device, x: &[f64], t: f64) -> f64 {
+    let values: Vec<f64> = d.terms.iter().map(|&term| ctl.value(x, term, t)).collect();
+    behaviour(d)(&values)
+}
+
+/// Companion form of the current `dq/dt` of the charge `d` (device `pi`) over the step `h`
+/// from `input`: the current is `rate * q(end) + known` (LoHuWiKa#216). Trapezoid:
+/// `2/h (q - q1) - i1`; backward Euler and BDF2: `alpha q + beta q1 + gamma q2`. The earlier
+/// charges are taken from the accepted points, so the steps add up to `q(end) - q(start)`.
+#[allow(clippy::too_many_arguments)]
+fn charge_history(
+    ctl: &Controls<'_>,
+    d: &Device,
+    pi: usize,
+    input: &State,
+    scheme: Method,
+    alpha: f64,
+    beta: f64,
+    gamma: f64,
+    h: f64,
+) -> (f64, f64) {
+    let q1 = charge_at(ctl, d, &input.x, input.t);
+    if scheme == Method::Trapezoid {
+        let rate = 2.0 / h;
+        (rate, -rate * q1 - input.cap_current[pi])
+    } else if gamma == 0.0 {
+        (alpha, beta * q1)
+    } else {
+        let q2 = charge_at(ctl, d, &input.x2, input.t - input.previous_h);
+        (alpha, beta * q1 + gamma * q2)
     }
 }
 
@@ -516,8 +583,11 @@ struct Engine<'a> {
     cache: LinearSolver,
     reused: u32,
     matrix: Matrix,
-    /// Set once a step failed in every other way, then for the rest of the run.
+    /// Set once a step failed in every other way, or lost the leakage of one of `weak`, then for
+    /// the rest of the run.
     basis: Option<Basis>,
+    /// Nodes that only leakage can hold (LoHuWiKa#325).
+    weak: Vec<Group>,
     steplog: Option<File>,
     scratch: Scratch,
     buffers: StepBuffers,
@@ -564,9 +634,33 @@ impl<'a> Engine<'a> {
     /// On error `out` holds no valid state.
     fn step(&mut self, input: &State, h: f64, iterations: &mut u32, out: &mut State) -> Result<()> {
         let mut buffers = std::mem::take(&mut self.buffers);
-        let result = self.step_with(input, h, iterations, out, &mut buffers);
+        let mut result = self.step_with(input, h, iterations, out, &mut buffers);
+        if !self.weak.is_empty() && self.lost_leakage(&result) && self.change_basis() {
+            self.newton_failure = None;
+            result = self.step_with(input, h, iterations, out, &mut buffers);
+        }
+        if result.is_err() && self.basis.is_some() && self.predict_guess {
+            // After a jump the extrapolated start can lie volts deep in forward conduction, still
+            // below the limit of `past_diode_law`: 1e22 S beside a leakage of 1e-12 S is a
+            // singular matrix. The last point is no such place.
+            self.predict_guess = false;
+            result = self.step_with(input, h, iterations, out, &mut buffers);
+            self.predict_guess = true;
+        }
         self.buffers = buffers;
         result
+    }
+
+    /// The last matrix lost the conductance that holds some nodes: the step converged to a wrong
+    /// solution or did not converge. Not in the operating point, whose helper conductance at every
+    /// node decides there.
+    #[cold]
+    fn lost_leakage(&self, last: &Result<()>) -> bool {
+        let solved = last.is_ok() || self.newton_failure.is_some();
+        solved
+            && self.basis.is_none()
+            && self.frozen.is_none()
+            && (self.weak.iter()).any(|g| g.is_lost(self.matrix.sum_inside(g)))
     }
 
     /// [`step`](Self::step) with its Newton buffers.
@@ -586,6 +680,7 @@ impl<'a> Engine<'a> {
         guess.clone_from(&input.x);
         let first = input.steps == 0;
         let iterations_at_start = *iterations;
+        let mut restart = input.restart;
         // Linear extrapolation of the previous two points as Newton start (MODEINITPRED).
         if self.predict_guess
             && !first
@@ -597,9 +692,14 @@ impl<'a> Engine<'a> {
             for ((g, &x), &x2) in guess.iter_mut().zip(&input.x).zip(&input.x2) {
                 *g = x + f * (x - x2);
             }
+            // No prediction: start again from the last point, as after an event.
+            if past_diode_law(c, |k| v_at(guess, k)) {
+                guess.clone_from(&input.x);
+                restart = true;
+            }
         }
         // BE after a source edge damps the trapezoid ringing of the old cap current.
-        let mut scheme = if first || input.restart || self.damped {
+        let mut scheme = if first || restart || self.damped {
             Method::BackwardEuler
         } else {
             self.cfg.method
@@ -769,12 +869,21 @@ impl<'a> Engine<'a> {
             // Damped Newton: scale the whole update so no PN junction moves more than the limit.
             if !self.linear {
                 let mut biggest = 0.0_f64;
+                // Only in the restart of [`forget`](Self::forget): with the trapezoid rule the
+                // step would succeed and keep the ringing of the inductor.
+                let wide = self.fresh && self.basis.is_some();
                 let limit = |anode: usize, cathode: usize, biggest: &mut f64| {
                     let before = v_at(guess, anode) - v_at(guess, cathode);
                     let after = v_at(solved, anode) - v_at(solved, cathode);
                     // Bound steps both into and out of forward conduction.
-                    if smax(before, after) > 0.4 {
-                        *biggest = smax(*biggest, (after - before).abs());
+                    if smax(before, after) > FORWARD {
+                        let mut moved = (after - before).abs();
+                        if wide && before < FORWARD {
+                            // The way through the blocked range is free in the last attempt, else a
+                            // junction 100 V in reverse needs 300 iterations (LoHuWiKa#325).
+                            moved *= NEWTON_STEP_LIMIT / (NEWTON_STEP_LIMIT + FORWARD - before);
+                        }
+                        *biggest = smax(*biggest, moved);
                     }
                 };
                 for j in &c.devices {
@@ -785,7 +894,7 @@ impl<'a> Engine<'a> {
                                 // Breakdown junction: anode and cathode swapped, shifted by bv_eff.
                                 let before = v_at(guess, j.b) - v_at(guess, j.a) - j.r;
                                 let after = v_at(solved, j.b) - v_at(solved, j.a) - j.r;
-                                if smax(before, after) > 0.4 {
+                                if smax(before, after) > FORWARD {
                                     biggest = smax(biggest, (after - before).abs());
                                 }
                             }
@@ -862,7 +971,7 @@ impl<'a> Engine<'a> {
                 std::mem::swap(&mut out.x3, &mut out.x2);
                 out.x2.clone_from(&input.x);
                 // A BE start or restart step begins a new smooth segment.
-                out.smooth = if scheme == Method::Trapezoid && !first && !input.restart {
+                out.smooth = if scheme == Method::Trapezoid && !first && !restart {
                     (input.smooth + 1).min(3)
                 } else {
                     2
@@ -884,6 +993,12 @@ impl<'a> Engine<'a> {
                     }
                 }
                 for (pi, d) in c.devices.iter().enumerate() {
+                    if d.kind() == Kind::Charge {
+                        let (rate, known) =
+                            charge_history(&ctl, d, pi, input, scheme, alpha, beta, gamma, h);
+                        out.cap_current[pi] = rate * charge_at(&ctl, d, &out.x, ts) + known;
+                        continue;
+                    }
                     if d.kind() != Kind::C {
                         continue;
                     }
@@ -954,7 +1069,7 @@ impl<'a> Engine<'a> {
     /// step ended at an event.
     fn remember(&mut self, s: &State, event: bool) {
         for (m, at) in self.monitors.iter_mut().zip(&self.circuit.monitors) {
-            m.advance(s.t, monitor::measured(at, &s.x, DIE_TEMPERATURE));
+            m.advance(s.t, monitor::measured(at, &s.x, self.circuit.celsius));
         }
         if self.past.is_empty() {
             return;
@@ -1041,8 +1156,9 @@ impl<'a> Engine<'a> {
         self.fresh
     }
 
-    /// After every other try failed: `true` if the step and the rest of the run go on with the
-    /// unknowns of [`Basis`], `false` if they do already or the circuit gains nothing.
+    /// After every other try failed, or as soon as a leakage is lost ([`leakage`](super::leakage)):
+    /// `true` if the step and the rest of the run go on with the unknowns of [`Basis`], `false` if
+    /// they do already or the circuit gains nothing.
     fn change_basis(&mut self) -> bool {
         if self.basis.is_some() {
             return false;
@@ -1116,6 +1232,23 @@ fn spread(
         }
     }
     Ok(())
+}
+
+/// Voltage in V above which a junction counts as conducting for the damping of Newton.
+const FORWARD: f64 = 0.4;
+
+/// `true` if the node voltages `v` put a diode junction past the range of its exponential law,
+/// where [`limited_exp`] goes on as a straight line (LoHuWiKa#330).
+///
+/// An extrapolated Newton start can do that after a fast node: 4.5 V forward is `is * e^165`.
+/// Linearised there, the diode has 1e39 S, which leaves nothing of the other conductances at its
+/// nodes, and Newton can wander off by 1e10 V and stop there. Such a step starts again from the
+/// last point with backward Euler, as after an event.
+pub(super) fn past_diode_law(c: &Circuit, v: impl Fn(usize) -> f64) -> bool {
+    let diodes = c.devices.iter().filter(|d| d.kind() == Kind::D);
+    diodes
+        .into_iter()
+        .any(|d| (v(d.a) - v(d.b)) / d.p > EXP_TOP)
 }
 
 /// Current and conductance of the diode `d` at the voltage `vd`.
@@ -1272,10 +1405,38 @@ fn stamp_device(
                 d.b,
                 &d.terms,
                 function,
-                d.fg.as_ref(),
+                d.fg.as_deref(),
                 scratch,
             );
             mna.conduct(d.a, d.b, GMIN);
+        }
+        Kind::Charge => {
+            // i = dq/dt, the charge at the guess and at the accepted points before it.
+            let function = behaviour(d);
+            let (rate, known) = charge_history(ctl, d, pi, input, scheme, alpha, beta, gamma, h);
+            scratch.values.clear();
+            for &term in &d.terms {
+                scratch.values.push(ctl.value(guess, term, ts));
+            }
+            let exact = d.fg.is_some();
+            let q = eval_with_gradient(
+                &mut scratch.values,
+                function,
+                d.fg.as_deref(),
+                &mut scratch.grad,
+            );
+            let i0 = rate * q + known;
+            let mut total = 0.0;
+            for (k, &term) in d.terms.iter().enumerate() {
+                let col = ctl.column(term);
+                if col < 0 {
+                    continue;
+                }
+                let g = rate * partial(scratch, exact, k, function, q);
+                mna.transfer(d.a, d.b, col, g);
+                total += g * scratch.values[k];
+            }
+            mna.inject(d.a, d.b, total - i0);
         }
         Kind::Bv => {
             // Branch row: v(a) - v(b) - f(v) = 0, linearised around the Newton guess.
@@ -1301,7 +1462,7 @@ fn stamp_device(
             let f0 = eval_with_gradient(
                 &mut scratch.values,
                 function,
-                d.fg.as_ref(),
+                d.fg.as_deref(),
                 &mut scratch.grad,
             );
             let exact = d.fg.is_some();
@@ -1500,6 +1661,7 @@ impl Storage {
         let pairs: Vec<(usize, usize)> = of(Kind::C)
             .map(|(_, d)| (d.a, d.b))
             .chain(c.junctions.iter().map(|j| (j.a, j.b)))
+            .chain(of(Kind::Charge).flat_map(|(_, d)| charge_pairs(d)))
             .collect();
         // Smallest node of each group joined by anything but inductors and current sources.
         let mut group: Vec<usize> = (0..c.names.len()).collect();
@@ -1600,11 +1762,21 @@ fn inductive_nodes(c: &Circuit) -> Vec<bool> {
     found.split_off(1)
 }
 
+/// Text for settings that no solver takes.
+pub(super) const INVALID_SETTINGS: &str = "invalid solver settings";
+
+/// Refuse settings that no solver takes.
+pub(super) fn check_settings(cfg: &Settings) -> Result<()> {
+    if cfg.stop > 0.0 && cfg.max_step > 0.0 && cfg.abs_tol > 0.0 && cfg.rel_tol > 0.0 {
+        Ok(())
+    } else {
+        invalid(INVALID_SETTINGS)
+    }
+}
+
 /// Validate the settings and build the engine and the start state of a run.
 fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
-    if !(cfg.stop > 0.0 && cfg.max_step > 0.0 && cfg.abs_tol > 0.0 && cfg.rel_tol > 0.0) {
-        return invalid("invalid solver settings");
-    }
+    check_settings(cfg)?;
     let c = circuit;
     let nodes = c.names.len() - 1;
     let branch = branch_unknowns(c);
@@ -1625,6 +1797,14 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
                 }
             }
             Kind::L => lte_unknown[branch[p]] = true,
+            // The charge is stored in its control voltages (LoHuWiKa#216).
+            Kind::Charge => {
+                for term in &d.terms {
+                    if let Term::Node(k @ 1..) = *term {
+                        lte_unknown[k - 1] = true;
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -1708,6 +1888,7 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
                     | Kind::Led
                     | Kind::Bi
                     | Kind::Bv
+                    | Kind::Charge
             )
     });
     let backend = match cfg.linear_backend {
@@ -1736,6 +1917,7 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         reused: 0,
         matrix: Matrix::new(n, Vec::new()),
         basis: None,
+        weak: leakage::groups(c, cfg),
         steplog,
         scratch: Scratch::default(),
         buffers: StepBuffers::default(),
@@ -3331,7 +3513,7 @@ fn switch_crossing(c: &Circuit, before: &State, after: &State) -> f64 {
 mod tests {
     use super::super::settings::LteMethod;
     use super::super::{Circuit, Method, Settings, Waveform};
-    use super::{spread, Matrix, Run};
+    use super::{past_diode_law, spread, Matrix, Run};
     use crate::sim::linear_solver::{LinearBackend, LinearSolver};
 
     /// Entries of `m` as `(row, column, value)`, in its order.
@@ -3375,6 +3557,28 @@ mod tests {
         );
     }
 
+    /// LoHuWiKa#330: 4.47 V forward on a diode with `n * Vt` = 27 mV is past its law, so is
+    /// 2.8 V on the second diode. Negative: 2.69 V (exponent 99.6) and reverse voltages are not.
+    #[test]
+    fn a_start_past_the_diode_law_is_found() {
+        let mut c = Circuit::new();
+        c.diode("a", "k", 2e-6, 0.027).expect("diode");
+        c.diode("0", "k", 1e-14, 0.026).expect("diode");
+        let (a, k) = (c.node("a"), c.node("k"));
+        let at = |va: f64, vk: f64| {
+            move |n: usize| match n {
+                _ if n == a => va,
+                _ if n == k => vk,
+                _ => 0.0,
+            }
+        };
+        assert!(past_diode_law(&c, at(9.27, 4.8)));
+        assert!(past_diode_law(&c, at(-2.0, -2.8)));
+        assert!(!past_diode_law(&c, at(4.8 + 2.69, 4.8)));
+        assert!(!past_diode_law(&c, at(0.0, 4.8)));
+        assert!(!past_diode_law(&c, at(4.7, 4.8)));
+    }
+
     /// LoHuWiKa#224: the rounding of two joined nodes moves both by `e / g`, wherever they
     /// are in the matrix. Negative: an exact equation moves nothing.
     #[test]
@@ -3413,10 +3617,8 @@ mod tests {
             .collect()
     }
 
-    /// LoHuWiKa#281: a mains rectifier with an inductor and 10 mOhm in series with each diode. The
-    /// unknowns that changed and the adaptive steps past a failed fixed step are part of a snapshot.
-    #[test]
-    fn a_snapshot_keeps_the_changed_unknowns() {
+    /// A mains rectifier with an inductor and 10 mOhm in series with each diode.
+    fn rectifier() -> Circuit {
         let mut c = Circuit::new();
         let mains = Waveform {
             high: 325.0,
@@ -3439,19 +3641,34 @@ mod tests {
             ..Waveform::default()
         };
         c.voltage("p", "0", load, "").expect("load");
+        c
+    }
+
+    fn rectifier_settings(adaptive: bool) -> Settings {
+        Settings {
+            stop: 8e-3,
+            max_step: 30e-6,
+            adaptive,
+            lte_method: LteMethod::Predictor,
+            newton_max: if adaptive { 10 } else { 200 },
+            newton_cut: 8.0,
+            predict_guess: adaptive,
+            operating_point: true,
+            ..Settings::default()
+        }
+    }
+
+    /// LoHuWiKa#281: a mains rectifier with an inductor and 10 mOhm in series with each diode. The
+    /// unknowns that changed and the adaptive steps past a failed fixed step are part of a snapshot.
+    #[test]
+    fn a_snapshot_keeps_the_changed_unknowns() {
+        let c = rectifier();
         for adaptive in [true, false] {
-            let s = Settings {
-                stop: 8e-3,
-                max_step: 30e-6,
-                adaptive,
-                lte_method: LteMethod::Predictor,
-                newton_max: if adaptive { 10 } else { 200 },
-                newton_cut: 8.0,
-                predict_guess: adaptive,
-                operating_point: true,
-                ..Settings::default()
-            };
+            let s = rectifier_settings(adaptive);
             let mut run = Run::start(&c, &s).expect("start");
+            // TC-325-1: without the search of LoHuWiKa#325, which changes the unknowns before Newton
+            // fails, and again in the negative part.
+            run.engine.weak.clear();
             // Without the change this fails at 2.1 ms.
             while run.time() < s.stop && run.engine.basis.is_none() {
                 run.advance(run.time() + 1e-9).expect("advance");
@@ -3468,6 +3685,38 @@ mod tests {
             // Negative: with the old unknowns the same point does not go on in the same way.
             run.apply(&saved);
             run.engine.basis = None;
+            let again = run.advance(s.stop);
+            assert!(again.is_err() || tail_bits(&run, from) != first);
+        }
+    }
+
+    /// LoHuWiKa#325: the same when the unknowns change because a leakage is lost. Fixed steps do not
+    /// fail then.
+    #[test]
+    fn a_snapshot_keeps_the_unknowns_of_a_lost_leakage() {
+        let c = rectifier();
+        for adaptive in [true, false] {
+            let s = rectifier_settings(adaptive);
+            let mut run = Run::start(&c, &s).expect("start");
+            assert!(!run.engine.weak.is_empty());
+            while run.time() < s.stop && run.engine.basis.is_none() {
+                run.advance(run.time() + 1e-9).expect("advance");
+            }
+            assert!(run.engine.basis.is_some(), "adaptive {adaptive}");
+            assert!(run.stuck.is_none(), "adaptive {adaptive}");
+            let saved = run.capture();
+            let from = run.result.samples.len();
+            run.advance(s.stop).expect("advance");
+            let first = tail_bits(&run, from);
+            run.engine.basis = None;
+            run.apply(&saved);
+            assert!(run.engine.basis.is_some(), "adaptive {adaptive}");
+            run.advance(s.stop).expect("advance");
+            assert_eq!(tail_bits(&run, from), first, "adaptive {adaptive}");
+            // Negative: with the old unknowns, and nothing that finds the loss again.
+            run.apply(&saved);
+            run.engine.basis = None;
+            run.engine.weak.clear();
             let again = run.advance(s.stop);
             assert!(again.is_err() || tail_bits(&run, from) != first);
         }

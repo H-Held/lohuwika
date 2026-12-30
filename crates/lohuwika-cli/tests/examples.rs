@@ -7,7 +7,6 @@ mod support;
 
 use std::ffi::OsStr;
 use std::fs;
-use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -80,10 +79,11 @@ fn run_without_endpoint(
     limit: Duration,
 ) -> Result<(), String> {
     let text = fs::read_to_string(config).map_err(|e| e.to_string())?;
-    let port = TcpListener::bind("127.0.0.1:0")
-        .and_then(|l| l.local_addr())
-        .map_err(|e| e.to_string())?
-        .port();
+    // Bound without listening for the whole run: a connection is refused, and no other
+    // socket can take the port and listen on it (LoHuWiKa#341, TC-341-1 in
+    // docs/TEST_CHANGES.md).
+    let closed = support::closed_port();
+    let port = closed.port;
     let lines: Vec<String> = text
         .lines()
         .map(|l| {

@@ -10,7 +10,7 @@
 - Merge into: dev
 - Needs: none
 - Related: 328, 178, 109
-- Decision: none
+- Decision: [2026-12-25-331-basic-golden-k-line](../../decisions/closed/2026-12-25-331-basic-golden-k-line.md)
 - Version impact: Y
 
 ## Goal
@@ -47,3 +47,4 @@ Today such netlists have to run in ngspice.
 ## Decisions and assumptions
 
 - 2026-12-25: codes of new errors are chosen by the ticket (assumed).
+- 2026-12-30: decision B (Henry). Left: this one line in `golden_stderr` of `cli_binary.rs`, then merge.

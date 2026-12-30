@@ -123,6 +123,17 @@ pub struct Settings {
     /// Plan of the compiled solver shared by runs with other element values (LoHuWiKa#198).
     /// Values and steps do not change.
     pub plans: Option<std::sync::Arc<super::Plans>>,
+    /// Exact steps for a circuit that is linear as a whole (LoHuWiKa#081, `.options
+    /// linexact=1`): steps of `max_step`, cut at source corners and breakpoints, by the
+    /// matrix exponential of the circuit. Other circuits run as without it and get the
+    /// notice `linexact: circuit not eligible: <reason>`.
+    pub linexact: bool,
+    /// Merge resistors in series, resistors in parallel and capacitors in parallel before a run
+    /// (LoHuWiKa#358, `.options reduce=1`). The rows keep all columns: a node between merged
+    /// resistors has its voltage from the voltage divider. One entry of
+    /// [`SimResult::notices`](super::SimResult::notices) tells how many elements were merged. Not
+    /// for [`Transient`](super::Transient).
+    pub reduce: bool,
 }
 
 impl Settings {
@@ -171,6 +182,8 @@ impl Settings {
             shoot,
             // Not part of the key: a shared plan gives the same bits (LoHuWiKa#198).
             plans: _,
+            linexact,
+            reduce,
         } = self;
         let fast = fast.map(|f| {
             let Fast {
@@ -194,6 +207,9 @@ impl Settings {
             Some(s) => format!("shoot = {s:?}\n"),
             None => String::new(),
         };
+        // The line is new: old keys stay valid.
+        let linexact = if *linexact { "linexact = true\n" } else { "" };
+        let reduce = if *reduce { "reduce = true\n" } else { "" };
         format!(
             "stop = {stop:?}\nmax_step = {max_step:?}\nabs_tol = {abs_tol:?}\n\
              rel_tol = {rel_tol:?}\nadaptive = {adaptive}\nreuse_matrix = {reuse_matrix}\n\
@@ -204,7 +220,7 @@ impl Settings {
              newton_cut = {newton_cut:?}\npredict_guess = {predict_guess}\n\
              lte_chgtol = {lte_chgtol:?}\nlte_chgtol_cmax = {lte_chgtol_cmax:?}\n\
              steplog = {steplog:?}\nmax_steps = {max_steps:?}\ncompiled = {compiled}\n\
-             fast = {fast:?}\n{pattern}{period_cache}{shoot}"
+             fast = {fast:?}\n{pattern}{period_cache}{shoot}{linexact}{reduce}"
         )
     }
 }
@@ -240,6 +256,8 @@ impl Default for Settings {
             period_cache: None,
             shoot: None,
             plans: None,
+            linexact: false,
+            reduce: false,
         }
     }
 }

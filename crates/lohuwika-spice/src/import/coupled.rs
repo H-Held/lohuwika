@@ -24,7 +24,7 @@ impl Importer<'_> {
             let first = self.sim.circuit.devices();
             if e.kind == 'k' {
                 let (a, b, factor) = self.coupling(e, &pairs)?;
-                let device = |i: usize| self.sim.valued[i].as_ref().map_or(0, |d| d.0);
+                let device = |i: usize| self.sim.valued[i].as_ref().map_or(0, |d| d.device);
                 let (la, lb) = (device(a), device(b));
                 if let Err(err) = self.sim.circuit.couple(la, lb, factor) {
                     return fail(&e.loc, format!("{}: {}", e.name, err.message()));

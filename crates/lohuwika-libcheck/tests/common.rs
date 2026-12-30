@@ -35,6 +35,12 @@ pub fn scratch_dir(name: &str) -> PathBuf {
     dir
 }
 
+/// Console text with CRLF line ends (Windows text mode, as the reference
+/// tool writes it) turned back into LF for comparisons.
+pub fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).replace("\r\n", "\n")
+}
+
 /// Describes a failed command: status, stdout and stderr.
 pub fn describe(out: &Output) -> String {
     format!(

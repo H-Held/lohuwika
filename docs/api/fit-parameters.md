@@ -117,7 +117,8 @@ params = { r_winding = 3.3, k_e = 0.021 }
 ```
 
 Form of [SPEC section 17](../../library/SPEC.md). `lohuwika run` does not read it yet: copy the values into the netlist. The file is
-not written when the fit does not converge.
+not written when the fit does not converge. A name that cannot be written stops before the fit:
+`lohuwika: error: cannot write '<file>'`, exit code 1.
 
 ## Errors
 

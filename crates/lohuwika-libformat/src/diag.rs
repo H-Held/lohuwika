@@ -406,6 +406,26 @@ pub const CODES: &[CodeInfo] = &[
         title: "malformed measurement file",
     },
     CodeInfo {
+        code: "E0501",
+        severity: E,
+        title: "charge element without q",
+    },
+    CodeInfo {
+        code: "E0920",
+        severity: E,
+        title: "fuse rating not available",
+    },
+    CodeInfo {
+        code: "E0921",
+        severity: E,
+        title: "fuse misses its time-current curve",
+    },
+    CodeInfo {
+        code: "E0922",
+        severity: E,
+        title: "fuse rating not above zero",
+    },
+    CodeInfo {
         code: "E1370",
         severity: E,
         title: "inductance rises with current",

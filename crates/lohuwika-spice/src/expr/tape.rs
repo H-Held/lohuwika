@@ -1,189 +1,22 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! Flat tape: postfix code with a constant pool, control references, common
-//! subexpression registers and time breakpoints.
+//! Compiler of a tree into the flat tape of `lohuwika-core` ([`Tape`]): postfix code with a
+//! constant pool, control references, common subexpression registers and time breakpoints.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::curve::CurveTable;
-use super::eval::evaluate;
+use lohuwika_core::expr::{
+    evaluate, ControlKind, ControlRef, Instr, OpCode, Tape, TapeCurve, TAPE_MAX_REGISTERS,
+    TAPE_MAX_STACK,
+};
+
 use super::func::find_func;
 use super::tree::{fold, op_of, ExprError, ExprKind, ExprNode, ExprPtr};
 
-/// Maximum stack depth of a tape (fixed-size stack in [`evaluate`]).
-pub const TAPE_MAX_STACK: usize = 64;
-/// Maximum number of common-subexpression registers of a tape.
-pub const TAPE_MAX_REGISTERS: usize = 64;
 /// Most instructions of a tape. Only an expression that needs far more registers than there
 /// are, each used by the next one, reaches it.
 const TAPE_MAX_CODE: usize = 1 << 20;
-
-/// Opcodes of the tape (postfix, fixed stack). Operands are read from the top of stack.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OpCode {
-    /// Push `constants[arg]`.
-    Const,
-    /// Push `controls[arg]`.
-    Control,
-    /// Push register `arg` (common subexpression).
-    Load,
-    /// Copy top of stack into register `arg` (no pop).
-    Store,
-    /// Negate.
-    Neg,
-    /// Logical not (1 for 0, else 0).
-    Not,
-    /// Addition.
-    Add,
-    /// Subtraction.
-    Sub,
-    /// Multiplication.
-    Mul,
-    /// Division.
-    Div,
-    /// `<` (1 or 0).
-    Lt,
-    /// `<=`.
-    Le,
-    /// `>`.
-    Gt,
-    /// `>=`.
-    Ge,
-    /// `==`.
-    Eq,
-    /// `!=`.
-    Ne,
-    /// `&&` on values (1 or 0).
-    And,
-    /// `||` on values (1 or 0).
-    Or,
-    /// `c a b -> c != 0 ? a : b`.
-    Select,
-    /// `|a|^b`.
-    Pow,
-    /// `|a|^constants[arg]`.
-    PowC,
-    /// `sign(a)|a|^b`.
-    Pwr,
-    /// `sign(a)|a|^constants[arg]`.
-    PwrC,
-    /// `a*a` (replaces `PowC` with exponent 2; same value and derivative).
-    Sqr,
-    /// Smaller of two (`b < a ? b : a`).
-    Min,
-    /// Larger of two (`a < b ? b : a`).
-    Max,
-    /// Absolute value.
-    Abs,
-    /// Square root.
-    Sqrt,
-    /// Exponential.
-    Exp,
-    /// Natural logarithm.
-    Ln,
-    /// Base-10 logarithm.
-    Log10,
-    /// Hyperbolic tangent.
-    Tanh,
-    /// Sine.
-    Sin,
-    /// Cosine.
-    Cos,
-    /// Tangent.
-    Tan,
-    /// Arc tangent.
-    Atan,
-    /// Hyperbolic sine.
-    Sinh,
-    /// Hyperbolic cosine.
-    Cosh,
-    /// Floor.
-    Floor,
-    /// Ceiling.
-    Ceil,
-    /// Unit step `u(x)` (0.5 at 0).
-    Step,
-    /// Sign: 1, -1 or 0.
-    Sgn,
-    /// `x > 0 ? x : 0`.
-    Uramp,
-    /// `x lo hi -> clamp(x, lo, hi)`.
-    Limit,
-    /// `curves[arg]` at `x`.
-    Curve,
-}
-
-/// One tape instruction.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Instr {
-    /// Operation.
-    pub op: OpCode,
-    /// Operand index (constant, control, register) where the opcode uses one.
-    pub arg: u32,
-}
-
-/// Kind of a control value read by a tape.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ControlKind {
-    /// Voltage of a node.
-    Node,
-    /// Current of a device.
-    Current,
-    /// Simulation time.
-    Time,
-}
-
-/// Control quantity read by a tape (`controls[k]` is the value passed for it).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ControlRef {
-    /// Kind of control.
-    pub kind: ControlKind,
-    /// Node or device name; empty for time.
-    pub name: String,
-}
-
-/// Compiled expression: postfix code, constants, controls and time breakpoints.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Tape {
-    /// Instructions in execution order.
-    pub code: Vec<Instr>,
-    /// Constant pool.
-    pub constants: Vec<f64>,
-    /// Curves of part files.
-    pub curves: Vec<Arc<CurveTable>>,
-    /// Controls in order of first appearance (unique).
-    pub controls: Vec<ControlRef>,
-    /// Sorted, unique times where the expression changes behaviour (`c` of `u(time-c)`,
-    /// `time > c`, ...).
-    pub breakpoints: Vec<f64>,
-    /// Largest stack depth used by [`evaluate`].
-    pub max_stack: usize,
-    /// Number of common-subexpression registers used.
-    pub registers: usize,
-}
-
-impl Tape {
-    /// Control names in the form the circuit expects: nodes by name, time as `#T`,
-    /// currents as `i(<device>)` (the caller maps them to `#I<n>`).
-    ///
-    /// ```
-    /// use lohuwika_spice::expr::{compile, parse_expression, resolve, CompileOptions, Resolver};
-    /// let e = resolve(&parse_expression("u(time-4m)*v(a)").unwrap(), &Resolver::default()).unwrap();
-    /// let t = compile(&e, &CompileOptions::default()).unwrap();
-    /// assert_eq!(t.control_names(), vec!["#T".to_owned(), "a".to_owned()]);
-    /// ```
-    pub fn control_names(&self) -> Vec<String> {
-        self.controls
-            .iter()
-            .map(|c| match c.kind {
-                ControlKind::Node => c.name.clone(),
-                ControlKind::Time => "#T".to_owned(),
-                ControlKind::Current => format!("i({})", c.name),
-            })
-            .collect()
-    }
-}
 
 /// Options of [`compile`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -586,7 +419,7 @@ impl Compiler {
                     self.t.breakpoints.extend(times);
                 }
                 let arg = self.t.curves.len() as u32;
-                self.t.curves.push(Arc::clone(c));
+                self.t.curves.push(Arc::clone(c) as Arc<dyn TapeCurve>);
                 tasks.push(Task::Store(e));
                 tasks.push(Task::Push {
                     op: OpCode::Curve,

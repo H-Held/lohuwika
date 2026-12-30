@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 
 use lohuwika_spice::import::{build_simulation, ImportOptions};
 use lohuwika_spice::measure::Measure;
-use lohuwika_spice::netlist::{load_spice_file, FlattenOptions, ReadOptions};
 use serde_json::Value;
 
 use super::project::{dir_files, Project, Utc};
@@ -198,7 +197,7 @@ fn read_netlist(project: &Project, path: &Path) -> Result<NetlistInfo, Failure> 
     })?;
     let p = path.to_string_lossy();
     let sim = if project.libraries.is_empty() {
-        let flat = load_spice_file(&p, &ReadOptions::default(), &FlattenOptions::default());
+        let flat = crate::boards::load(&p);
         build_simulation(&flat, &ImportOptions::default()).map_err(|e| Failure {
             lines: e.diagnostics().iter().map(|d| d.format()).collect(),
         })?

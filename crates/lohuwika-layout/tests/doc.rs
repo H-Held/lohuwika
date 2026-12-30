@@ -121,6 +121,37 @@ fn doc_covers_the_field_tool_and_its_codes() {
     }
 }
 
+/// Sections and code rows of the `hf` tool that `doc` lacks.
+fn missing_hf(doc: &str, codes: &[String]) -> Vec<String> {
+    codes
+        .iter()
+        .map(|c| format!("| {c} |"))
+        .chain(
+            [
+                "## Tool `hf`: high-frequency current (PEEC, LoHuWiKa#049)",
+                "[hf]",
+                "`--freq <list>`",
+                "`frequencies[].segments`",
+                "PEEC matrix ill-conditioned (cond <c>); results may be inaccurate",
+            ]
+            .map(str::to_owned),
+        )
+        .filter(|n| !doc.contains(n.as_str()))
+        .collect()
+}
+
+#[test]
+fn doc_covers_the_hf_tool_and_its_codes() {
+    // LoHuWiKa#049: every `E095n` of `src/peec` has a row, and the hf sections exist.
+    let codes = codes(&[&format!("{SRC}/peec")], "E095");
+    assert_eq!(codes, ["E0950", "E0951", "E0952"]);
+    let doc = fs::read_to_string(DOC).expect("docs/api/layout.md");
+    assert_eq!(missing_hf(&doc, &codes), Vec::<String>::new());
+    // A missing row is found.
+    let broken = doc.replace("| E0951 |", "| E0915 |");
+    assert_eq!(missing_hf(&broken, &codes), ["| E0951 |"]);
+}
+
 const KELVIN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/layout/kelvin.md");
 
 /// What is missing in `docs/layout/kelvin.md`: error codes, finding kinds, targets of links.
@@ -178,4 +209,37 @@ fn kelvin_doc_explains_every_finding_and_code() {
             "../api/layout.md#tol-kelvin-sense-connection-of-shunts-lohuwika085"
         ]
     );
+}
+
+/// LoHuWiKa#037: the codes, columns, keys and options of `thermal`.
+#[test]
+fn doc_covers_the_thermal_tool_and_its_codes() {
+    let doc = fs::read_to_string(DOC).expect("layout.md");
+    let codes = codes(&[&format!("{SRC}/thermal")], "E091");
+    assert_eq!(codes, ["E0910", "E0911", "E0912"]);
+    assert_eq!(missing(&doc, &codes), Vec::<String>::new());
+    let (_, own) = doc.split_once("## Tool `thermal`").expect("section");
+    let own = own.split("\n## ").next().expect("text");
+    let source = fs::read_to_string(format!("{SRC}/thermal/config.rs")).expect("config.rs");
+    let keys: Vec<&str> = source
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("pub ")?.split_once(": "))
+        .map(|(key, _)| key)
+        .filter(|k| !["reference", "place", "heat_sources", "fixed"].contains(k))
+        .collect();
+    assert_eq!(keys.len(), 16, "{keys:?}");
+    for key in keys {
+        assert!(own.contains(&format!("\n{key} = ")), "{key}");
+    }
+    for name in [
+        "`stored_j`",
+        "`energy_error`",
+        "`I(<name>)`",
+        "`T(<REF.PAD>)`",
+    ] {
+        assert!(own.contains(name), "{name}");
+    }
+    for option in ["--t-end <s>", "--steady", "--csv <file>", "--png-every <s>"] {
+        assert!(doc.contains(&format!("| `{option}` |")), "{option}");
+    }
 }

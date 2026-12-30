@@ -1,0 +1,350 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_fuse_cart_6p3x32_fast"
+name = "Cartridge fuse 6.3x32 mm, fast"
+version = "0.1.0"
+category = "protection/fuse"
+description = """
+Model of a quick-acting 6.3x32 mm glass or ceramic cartridge fuse. `rating_a` is one of the rated currents
+0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10 A.
+The element has the resistance `r_cold` at 25 degC, which rises with `tempco`. The current heats
+it: heat capacity `c_th`, thermal resistance `r_th` to `t_ambient`. At `t_melt` it blows: from
+then on it has 1 GOhm until the end of the run. Short pulses blow it by their I2t, because
+nearly no heat leaves the element. `r_cold`, `c_th` and `r_th` come from the row of
+`rating_a` in [[fuse.ratings]]; they are an own fit to the time windows in [[fuse.curve]],
+the middle of a family and not a certain product.
+Not modelled: the arc after the melting, the breaking capacity and the rated voltage,
+ageing, spread between two fuses, heat from a fuse next to it."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["fuse", "protection", "fast"]
+
+[part.source]
+kind = "estimate"
+title = "Own fit of one thermal time constant with a silver element"
+notes = "Limits typed in by hand: UL 248-14 opening times, as quoted in public 6.3x32 mm fuse datasheets. Resistances: own power law of the rated current (assumed)."
+
+[[pins]]
+name = "a"
+role = "analog"
+description = "One end"
+
+[[pins]]
+name = "b"
+role = "analog"
+description = "Other end; the fuse has no direction"
+
+[[parameters]]
+name = "rating_a"
+type = "real"
+unit = "A"
+default = 1
+description = "Rated current, one of [[fuse.ratings]]"
+
+[[parameters]]
+name = "r_cold"
+type = "real"
+unit = "Ohm"
+default = 0.14
+adjustable = false
+description = "Resistance at 25 degC, from the row of rating_a"
+
+[[parameters]]
+name = "c_th"
+type = "real"
+unit = "J/K"
+default = 0.0002846
+adjustable = false
+description = "Heat capacity of the element, from the row of rating_a"
+
+[[parameters]]
+name = "r_th"
+type = "real"
+unit = "K/W"
+default = 1054
+adjustable = false
+description = "Thermal resistance from the element to the surroundings, from the row of rating_a"
+
+[[parameters]]
+name = "t_melt"
+type = "real"
+unit = "degC"
+default = 961.8
+adjustable = false
+description = "Melting temperature of silver"
+
+[[parameters]]
+name = "tempco"
+type = "real"
+unit = "1/K"
+default = 0.0038
+adjustable = false
+description = "Temperature coefficient of the resistance of silver"
+
+[[drives]]
+name = "t_ambient"
+unit = "degC"
+default = 25
+min = -55
+max = 200
+description = "Temperature around the fuse, for example of the board at its pads"
+
+[fuse]
+
+[[fuse.ratings]]
+rating_a = 0.25
+r_cold = 1.29
+c_th = 0.0001639
+r_th = 1830
+
+[[fuse.ratings]]
+rating_a = 0.5
+r_cold = 0.424
+c_th = 0.0002155
+r_th = 1392
+
+[[fuse.ratings]]
+rating_a = 0.75
+r_cold = 0.222
+c_th = 0.0002538
+r_th = 1182
+
+[[fuse.ratings]]
+rating_a = 1
+r_cold = 0.14
+c_th = 0.0002846
+r_th = 1054
+
+[[fuse.ratings]]
+rating_a = 1.25
+r_cold = 0.108
+c_th = 0.0003431
+r_th = 874.4
+
+[[fuse.ratings]]
+rating_a = 1.5
+r_cold = 0.0878
+c_th = 0.0004017
+r_th = 746.9
+
+[[fuse.ratings]]
+rating_a = 2
+r_cold = 0.0631
+c_th = 0.0005132
+r_th = 584.6
+
+[[fuse.ratings]]
+rating_a = 2.5
+r_cold = 0.0488
+c_th = 0.0006201
+r_th = 483.8
+
+[[fuse.ratings]]
+rating_a = 3
+r_cold = 0.0396
+c_th = 0.0007246
+r_th = 414
+
+[[fuse.ratings]]
+rating_a = 4
+r_cold = 0.0284
+c_th = 0.0009239
+r_th = 324.7
+
+[[fuse.ratings]]
+rating_a = 5
+r_cold = 0.022
+c_th = 0.001118
+r_th = 268.3
+
+[[fuse.ratings]]
+rating_a = 6
+r_cold = 0.0178
+c_th = 0.001303
+r_th = 230.3
+
+[[fuse.ratings]]
+rating_a = 7
+r_cold = 0.0149
+c_th = 0.001484
+r_th = 202.1
+
+[[fuse.ratings]]
+rating_a = 8
+r_cold = 0.0128
+c_th = 0.001666
+r_th = 180.1
+
+[[fuse.ratings]]
+rating_a = 10
+r_cold = 0.00991
+c_th = 0.002015
+r_th = 148.9
+
+# Time to blow at a multiple of rating_a, 25 degC, from the cold state.
+[[fuse.curve]]
+multiple = 1
+t_min = 14400
+source = "UL 248-14 opening times, as quoted in public 6.3x32 mm fuse datasheets"
+
+[[fuse.curve]]
+multiple = 1.35
+t_max = 3600
+source = "UL 248-14 opening times, as quoted in public 6.3x32 mm fuse datasheets"
+
+[[fuse.curve]]
+multiple = 2
+t_max = 120
+source = "UL 248-14 opening times, as quoted in public 6.3x32 mm fuse datasheets"
+
+[[fuse.curve]]
+multiple = 10
+t_max = 0.02
+assumed = true
+source = "Own assumption"
+
+[model]
+kind = "load"
+
+[[model.branches]]
+name = "i_fuse"
+nodes = ["a", "b"]
+quantity = "resistance"
+mode = "formula"
+expr = "blown ? 1e9 : r_cold * (1 + tempco * (temp_element - 25))"
+description = "Fuse element"
+
+[[model.signals]]
+name = "current"
+expr = "I(i_fuse)"
+unit = "A"
+description = "Current from a to b"
+
+[[model.signals]]
+name = "power"
+expr = "V(a, b) * current"
+unit = "W"
+description = "Power lost in the fuse"
+
+# The maximum keeps the operating point finite: more is far above the melting temperature.
+[[model.signals]]
+name = "temp_rise"
+expr = "power * r_th"
+tau = "{r_th * c_th}"
+min = 0
+max = "{3 * t_melt}"
+unit = "K"
+description = "Element above t_ambient; without meaning after the fuse blew"
+
+[[model.signals]]
+name = "temp_element"
+expr = "temp_rise + t_ambient"
+unit = "degC"
+description = "Temperature of the element; without meaning after the fuse blew"
+
+[model.state_machine]
+initial = "intact"
+
+[[model.state_machine.variables]]
+name = "blown"
+init = 0
+description = "1 after the fuse blew"
+
+[[model.state_machine.variables]]
+name = "t_blow"
+init = 0
+description = "Time of the event in s"
+
+[[model.state_machine.variables]]
+name = "i_blow"
+init = 0
+description = "Current at the event in A"
+
+[[model.state_machine.variables]]
+name = "temp_blow"
+init = 0
+description = "Temperature of the element at the event in degC"
+
+[[model.state_machine.inputs]]
+name = "melted"
+expr = "temp_element"
+high = "{t_melt}"
+low = "{t_melt}"
+
+[[model.state_machine.states]]
+name = "intact"
+
+[[model.state_machine.states]]
+name = "open"
+final = true
+on_enter = ["t_blow = time", "i_blow = current", "temp_blow = temp_element", "blown = 1"]
+
+[[model.state_machine.transitions]]
+from = "intact"
+to = "open"
+when = "melted"
+
+[[tests]]
+name = "blows_inside_the_window"
+description = "10 times rating_a from 1 ms on: open after 0.02 s, the current flows in 1 kOhm next to it"
+analysis = "tran"
+stop = 0.0214
+step = 0.0001
+
+[[tests.elements]]
+name = "Rpar"
+type = "R"
+nodes = ["a", "0"]
+params = { r = "1 kOhm" }
+
+[[tests.elements]]
+name = "Rb"
+type = "R"
+nodes = ["b", "0"]
+params = { r = "1 uOhm" }
+
+[[tests.stimulus]]
+name = "iload"
+nodes = ["0", "a"]
+source = "current"
+waveform = "pulse"
+v1 = 0
+v2 = 10
+delay = "1 ms"
+rise = "1 us"
+fall = "1 us"
+width = "1e6 s"
+period = "2e6 s"
+
+[[tests.expect]]
+probe = "V(a, b)"
+value = 10000
+at = 0.021
+rel_tol = 0.001
+
+[[tests]]
+name = "holds_the_rated_current"
+description = "DC: the fuse stays far below the 1 GOhm of the open state"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "iload"
+nodes = ["0", "a"]
+source = "current"
+waveform = "dc"
+value = 1
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(a, b)"
+min = 0.14
+max = 0.6703

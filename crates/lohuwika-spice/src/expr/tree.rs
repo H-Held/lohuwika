@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use super::curve::CurveTable;
 use super::func::find_func;
-use super::tape::{apply_constant, compile, CompileOptions, OpCode};
+use super::tape::{apply_constant, compile, CompileOptions};
+use lohuwika_core::expr::OpCode;
 
 /// Error in an expression (syntax, unknown names or functions, limits).
 ///
@@ -39,6 +40,13 @@ impl fmt::Display for ExprError {
 }
 
 impl std::error::Error for ExprError {}
+
+/// Name of the time derivative `ddt(x)`. Only part expressions may use it (LoHuWiKa#216): the
+/// part builder turns it into a charge element before the tape is made.
+pub const DDT: &str = "ddt";
+
+/// Error of `ddt()` outside a part expression.
+pub const DDT_OUTSIDE: &str = "E0500: ddt() is only allowed in part expressions";
 
 /// Kind of a tree node with its payload.
 #[derive(Debug, Clone, PartialEq)]
@@ -233,6 +241,7 @@ fn resolve_leaf(e: &ExprPtr, r: &Resolver<'_>) -> Result<Option<ExprPtr>, ExprEr
             };
             node(kind, Vec::new())
         }
+        ExprKind::Call(name) if name == DDT => return Err(ExprError::new(DDT_OUTSIDE)),
         ExprKind::Call(name) => {
             let f = find_func(name)
                 .ok_or_else(|| ExprError::new(format!("unknown function '{name}'")))?;
@@ -344,12 +353,14 @@ pub fn fold(e: &ExprPtr) -> Result<ExprPtr, ExprError> {
                     continue;
                 }
                 if let ExprKind::Call(name) = &n.kind {
-                    let f = find_func(name)
-                        .ok_or_else(|| ExprError::new(format!("unknown function '{name}'")))?;
-                    if n.args.len() != f.arity {
+                    let arity = match find_func(name) {
+                        Some(f) => f.arity,
+                        None if name == DDT => 1,
+                        None => return Err(ExprError::new(format!("unknown function '{name}'"))),
+                    };
+                    if n.args.len() != arity {
                         return Err(ExprError::new(format!(
-                            "function '{name}' expects {} argument(s), got {}",
-                            f.arity,
+                            "function '{name}' expects {arity} argument(s), got {}",
                             n.args.len()
                         )));
                     }
@@ -389,6 +400,14 @@ fn fold_node(e: &ExprPtr, args: Vec<ExprPtr>) -> Result<ExprPtr, ExprError> {
     }
     if matches!(e.kind, ExprKind::Unary("+")) {
         return Ok(args[0].clone());
+    }
+    if matches!(&e.kind, ExprKind::Call(n) if n == DDT) {
+        // The derivative of a constant is 0.
+        return Ok(if all_const {
+            number(0.0)
+        } else {
+            with_args(e, args)
+        });
     }
     let pwr_negative = matches!(&e.kind, ExprKind::Call(n) if n == "pwr")
         && all_const
@@ -438,7 +457,7 @@ pub fn evaluate_constant(e: &ExprPtr) -> Result<f64, ExprError> {
             to_string(e)
         )));
     }
-    Ok(super::eval::evaluate::<f64>(&t, &[]))
+    Ok(lohuwika_core::expr::evaluate::<f64>(&t, &[]))
 }
 
 /// Human-readable, fully parenthesised form of a tree (reports and tests).

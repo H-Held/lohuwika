@@ -140,9 +140,13 @@ impl Linear<'_> {
     /// frequency that the output does not show is a pole and a zero.
     ///
     /// # Errors
-    /// [`PoleZeroError::NoList`], [`PoleZeroError::NoGain`].
+    /// [`PoleZeroError::NoList`], [`PoleZeroError::Singular`], [`PoleZeroError::NoGain`].
     pub fn zeros(&self, setup: &PoleZeroSetup) -> Result<PoleZeroList, PoleZeroError> {
         let (n, mut entries, drive) = self.driven(setup)?;
+        // The larger matrix can have roots also when the circuit has no solution.
+        if pencil::singular(n, &entries)? {
+            return Err(PoleZeroError::Singular);
+        }
         entries.extend(drive.into_iter().map(|(row, v)| one(row, n, v)));
         entries.extend(ends(setup.output).map(|(column, v)| one(n, column, v)));
         let found = pencil::roots(n + 1, &entries)?;

@@ -625,3 +625,25 @@ fn reports_show_a_limit_without_a_number() {
     let r = project("-10", &["--library", &library, "--ratings", "off"]);
     assert_eq!(r.err, "");
 }
+
+/// LoHuWiKa#355: an infinite value and one that is not a number are both infinitely far outside:
+/// one line, with the first of them.
+#[test]
+fn an_infinite_value_and_none_give_one_line() {
+    let l = OneLimit::new(
+        "effect = \"damage\"\nvalue = \"sqrt(V(p, n)) + exp(1000*V(p, n))\"\nmax = 1000",
+    );
+    for (source, what) in [
+        ("PWL(0 1 10u 1 11u -1)", "inf 1 above max 1000 1"),
+        (
+            "PWL(0 -1 10u -1 11u 1)",
+            "value is not a number, max 1000 1",
+        ),
+    ] {
+        let r = l.run(source, "0", ".tran 50n 50u", &[]);
+        let line = lim("damage", what) + "0 s\n";
+        assert_eq!((r.code, r.err), (3, line), "{source}");
+    }
+    let r = l.run("0", "0", ".tran 50n 50u", &[]);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+}

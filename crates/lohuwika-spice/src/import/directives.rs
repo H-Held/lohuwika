@@ -110,7 +110,9 @@ impl Importer<'_> {
                 // LoHuWiKa#062: `lohuwika run` runs the steps of the netlist file; one run
                 // sees its values. In an include file the run would not see the step.
                 ".step" => {
-                    if net.files.first().is_some_and(|top| *top != d.loc.file) {
+                    if net.files.first().is_some_and(|top| *top != d.loc.file)
+                        && !crate::netlist::is_project_file(&d.loc.file)
+                    {
                         return fail(&d.loc, ".step: only in the netlist file, not in an include");
                     }
                 }
@@ -118,6 +120,8 @@ impl Importer<'_> {
                 ".tol" => {}
                 // LoHuWiKa#012: read with the library parts.
                 ".stim" => {}
+                // LoHuWiKa#178: its values are in the elements.
+                ".board" => {}
                 ".save" => {
                     let signals = signals(d)?;
                     self.sim.save.extend(signals);
@@ -136,6 +140,7 @@ impl Importer<'_> {
                 ".noise" => self.noise_line(d)?,
                 ".temp" => temperatures.push(d),
                 ".pz" => self.pole_zero_line(d)?,
+                ".hb" => self.harmonic_line(d)?,
                 ".op" => {
                     if let Some(extra) = d.tokens.get(1) {
                         return fail(&d.loc, format!(".op: unexpected argument '{extra}'"));
@@ -152,8 +157,10 @@ impl Importer<'_> {
         }
         self.loop_line(&loops, &measures)?;
         self.sim.transient = self.tran.present;
+        self.harmonic_alone(&measures, &ffts)?;
+        self.temperature_lines(&temperatures)?;
         self.pole_zero_alone(&measures, &ffts)?;
-        self.noise_setup(&temperatures, &measures, &ffts)?;
+        self.noise_setup(&measures, &ffts)?;
         if let Some(dc) = &self.sim.dc {
             if self.tran.present {
                 return fail(&dc.loc, ".dc: not together with .tran in one netlist");
@@ -176,9 +183,12 @@ impl Importer<'_> {
             self.measurements(&measures)?;
         }
         let op_alone = self.sim.op && measures.is_empty() && ffts.is_empty();
-        let small = self.sim.ac.is_some() || self.sim.noise.is_some() || self.sim.pz.is_some();
+        let small = self.sim.ac.is_some()
+            || self.sim.noise.is_some()
+            || self.sim.pz.is_some()
+            || self.sim.hb.is_some();
         if !self.tran.present && (op_alone || small || self.sim.dc.is_some()) {
-            // `.dc`, `.ac`, `.noise`, `.pz`, or `.op` alone (LoHuWiKa#061): default settings plus `.options`, Newton control
+            // `.dc`, `.ac`, `.noise`, `.pz`, `.hb`, or `.op` alone (LoHuWiKa#061): default settings plus `.options`, Newton control
             // as with `.tran`, so the values equal the transient start.
             let s = &mut self.sim.settings;
             if let Some(m) = method {
@@ -245,7 +255,8 @@ impl Importer<'_> {
         Ok(())
     }
 
-    /// `.options key=value ...`: reltol, abstol and method; returns the method if given.
+    /// `.options key=value ...`: reltol, abstol, fast, linexact, reduce and method; returns the
+    /// method if given.
     fn options(&mut self, d: &Directive) -> Result<Option<Method>> {
         let t = &d.tokens;
         let mut method = None;
@@ -273,6 +284,20 @@ impl Importer<'_> {
                         return fail(&d.loc, ".options abstol: must be positive");
                     }
                     self.given.abs_tol = Some(self.sim.settings.abs_tol);
+                }
+                "linexact" => {
+                    self.sim.settings.linexact = match val {
+                        "0" => false,
+                        "1" => true,
+                        _ => return fail(&d.loc, ".options linexact: expected 0 or 1"),
+                    };
+                }
+                "reduce" => {
+                    self.sim.settings.reduce = match val {
+                        "0" => false,
+                        "1" => true,
+                        _ => return fail(&d.loc, ".options reduce: expected 0 or 1"),
+                    };
                 }
                 "fast" => {
                     let level = match val {

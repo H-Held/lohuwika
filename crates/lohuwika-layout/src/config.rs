@@ -11,6 +11,7 @@ use lohuwika_libformat::part::{check_part_file, PartInfo};
 use lohuwika_libformat::toml::{self, Data, Node, Table};
 
 use crate::board::Board;
+use crate::thermal::config as thermal;
 use crate::{sha256, LayoutError};
 
 /// Default file name, looked up next to the board.
@@ -49,6 +50,8 @@ pub struct Config {
     pub groups: Vec<Group>,
     /// `[dc]`, `[[dc_source]]`, `[[dc_sink]]`, `[[dc_element]]` (LoHuWiKa#036).
     pub dc: DcConfig,
+    /// `[hf]` (LoHuWiKa#049).
+    pub hf: crate::peec::HfConfig,
     /// `[field]` (LoHuWiKa#046).
     pub field: FieldConfig,
     /// `[crossings]`, `[[crossings.class]]` (LoHuWiKa#035).
@@ -75,6 +78,52 @@ pub struct Config {
     pub inductors: Vec<StrayInductor>,
     /// `[stray]` (LoHuWiKa#110).
     pub stray: StrayRules,
+    /// `[[live.param]]` (LoHuWiKa#113).
+    pub live: Vec<LiveParam>,
+    /// `[thermal]`, `[[heat_source]]`, `[[fixed_temperature]]` (LoHuWiKa#037).
+    pub thermal: thermal::ThermalConfig,
+    /// `[[coil]]` (LoHuWiKa#178).
+    pub coils: Vec<Coil>,
+}
+
+/// `[[live.param]]`: an element of a netlist whose value comes from the layout.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LiveParam {
+    /// Name of the R or L in the netlist.
+    pub element: String,
+    pub source: LiveSource,
+    pub line: usize,
+}
+
+/// Where the value of a [`LiveParam`] comes from.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LiveSource {
+    /// `dc:<REF.PAD>:<REF.PAD>`: resistance of the copper between two pads.
+    Trace([String; 2]),
+    /// `loop:<name>`: inductance of a `[[loop]]`.
+    Loop(String),
+}
+
+impl std::fmt::Display for LiveSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Trace([a, b]) => write!(f, "dc:{a}:{b}"),
+            Self::Loop(name) => write!(f, "loop:{name}"),
+        }
+    }
+}
+
+/// `[[coil]]`: a piece of copper between two ends as an inductor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Coil {
+    /// Also a name in netlists.
+    pub name: String,
+    pub from: DcPlace,
+    pub to: DcPlace,
+    /// `use`: which copper counts besides pads and vias.
+    pub tracks: bool,
+    pub zones: bool,
+    pub line: usize,
 }
 
 /// `[[inductor]]`: an inductor of the board with its library part and its current.
@@ -432,6 +481,7 @@ impl Config {
             entries: Vec::new(),
             groups: Vec::new(),
             dc: DcConfig::default(),
+            hf: crate::peec::HfConfig::default(),
             field: FieldConfig::default(),
             crossings: CrossingsConfig::default(),
             kelvin: Vec::new(),
@@ -445,6 +495,9 @@ impl Config {
             sensitive: Vec::new(),
             inductors: Vec::new(),
             stray: StrayRules::default(),
+            live: Vec::new(),
+            thermal: thermal::ThermalConfig::default(),
+            coils: Vec::new(),
         }
     }
 
@@ -483,6 +536,11 @@ impl Config {
     /// `[[inductor]]` entries, limited to the members of `group` like [`Config::entries_for`].
     pub fn inductors_for(&self, group: Option<&str>) -> Result<Vec<&StrayInductor>, LayoutError> {
         self.in_group(self.inductors.iter(), |l| &l.reference, group)
+    }
+
+    /// `[[coil]]` entries, limited to the members of `group` like [`Config::entries_for`].
+    pub fn coils_for(&self, group: Option<&str>) -> Result<Vec<&Coil>, LayoutError> {
+        self.in_group(self.coils.iter(), |c| &c.name, group)
     }
 
     fn in_group<'a, T>(
@@ -526,8 +584,9 @@ impl Config {
             }
         }
         let dc_ports = self.dc.sources.iter().chain(&self.dc.sinks);
-        for p in dc_ports {
-            match &p.place {
+        let coil_ends = self.coils.iter().flat_map(|c| [&c.from, &c.to]);
+        for place in dc_ports.map(|p| &p.place).chain(coil_ends) {
+            match place {
                 DcPlace::Pad(a) if board.pad(a).is_none() => return Err(unknown("pad", a)),
                 DcPlace::Area { layer, .. } if !board.copper_layers().any(|l| &l.name == layer) => {
                     return Err(unknown("layer", layer))
@@ -608,6 +667,14 @@ impl Config {
                 return Err(unknown("ref", &l.reference));
             }
         }
+        for l in &self.live {
+            if let LiveSource::Trace(pads) = &l.source {
+                if let Some(p) = pads.iter().find(|p| board.pad(p).is_none()) {
+                    return Err(unknown("pad", p));
+                }
+            }
+        }
+        self.thermal.check_names(board)?;
         let names = self.entries.iter().map(|e| e.name.as_str());
         let names: BTreeSet<&str> = names
             .chain(self.kelvin.iter().map(|k| k.name.as_str()))
@@ -616,6 +683,7 @@ impl Config {
             .chain(self.loops.iter().map(|l| l.name.as_str()))
             .chain(self.decoupling.iter().map(|d| d.name.as_str()))
             .chain(self.inductors.iter().map(|l| l.reference.as_str()))
+            .chain(self.coils.iter().map(|c| c.name.as_str()))
             .collect();
         for g in &self.groups {
             for m in &g.members {
@@ -628,7 +696,7 @@ impl Config {
     }
 }
 
-fn unknown(kind: &str, name: &str) -> LayoutError {
+pub(crate) fn unknown(kind: &str, name: &str) -> LayoutError {
     LayoutError::input("E0703", format!("unknown {kind} '{name}'"))
 }
 
@@ -863,6 +931,20 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
                         .ok_or_else(|| invalid(&path, line, what))?;
                 }
             }
+            "hf" => {
+                let t = table(&path, &top.value, "hf")?;
+                for e in &t.entries {
+                    let line = e.key_span.start.line;
+                    if e.key != "peec_grid_mm" {
+                        return Err(unknown_key(&path, &e.key, line));
+                    }
+                    cfg.hf.peec_grid_mm = e
+                        .value
+                        .as_f64()
+                        .filter(|v| v.is_finite() && *v > 0.0)
+                        .ok_or_else(|| invalid(&path, line, "peec_grid_mm must be a number > 0"))?;
+                }
+            }
             "field" => {
                 let t = table(&path, &top.value, "field")?;
                 for e in &t.entries {
@@ -960,7 +1042,45 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
                     cfg.inductors.push(inductor(&path, t)?);
                 }
             }
+            "coil" => {
+                for t in tables(&path, &top.value, "coil")? {
+                    let new = coil(&path, t)?;
+                    let same = |c: &&Coil| c.name.eq_ignore_ascii_case(&new.name);
+                    // The same name twice has its own message.
+                    if let Some(c) = cfg.coils.iter().find(same).filter(|c| c.name != new.name) {
+                        let what = format!(
+                            "coil names '{}' and '{}' differ only in case; netlists take them as \
+                             the same",
+                            c.name, new.name
+                        );
+                        return Err(invalid(&path, new.line, &what));
+                    }
+                    cfg.coils.push(new);
+                }
+            }
             "stray" => cfg.stray = stray(&path, table(&path, &top.value, "stray")?)?,
+            "live" => {
+                let t = table(&path, &top.value, "live")?;
+                only_keys(&path, t, &["param"])?;
+                for e in &t.entries {
+                    for t in tables(&path, &e.value, "live.param")? {
+                        cfg.live.push(live_param(&path, t)?);
+                    }
+                }
+            }
+            "thermal" => cfg
+                .thermal
+                .settings(&path, table(&path, &top.value, "thermal")?)?,
+            "heat_source" => {
+                for t in tables(&path, &top.value, "heat_source")? {
+                    cfg.thermal.add_heat_source(&path, t)?;
+                }
+            }
+            "fixed_temperature" => {
+                for t in tables(&path, &top.value, "fixed_temperature")? {
+                    cfg.thermal.add_fixed(&path, t)?;
+                }
+            }
             "dc_source" | "dc_sink" => {
                 let source = top.key == "dc_source";
                 for t in tables(&path, &top.value, &top.key)? {
@@ -982,6 +1102,7 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
             other => return Err(unknown_key(&path, other, top.key_span.start.line)),
         }
     }
+    cfg.thermal.check(&path)?;
     let mut seen = BTreeSet::new();
     let dc_names = cfg
         .dc
@@ -1002,16 +1123,33 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
         .chain(cfg.loops.iter().map(|l| (&l.name, l.line)))
         .chain(cfg.decoupling.iter().map(|d| (&d.name, d.line)))
         .chain(cfg.inductors.iter().map(|l| (&l.reference, l.line)))
+        .chain(cfg.coils.iter().map(|c| (&c.name, c.line)))
         .chain(dc_names)
     {
         if !seen.insert(name.clone()) {
             return Err(invalid(&path, line, &format!("name '{name}' used twice")));
         }
     }
+    for (k, l) in cfg.live.iter().enumerate() {
+        let bad = |why: &str| {
+            let what = format!("live.param '{}' {why}", l.element);
+            Err(invalid(&path, l.line, &what))
+        };
+        // The names of a netlist do not depend on the case.
+        let same = |o: &LiveParam| o.element.eq_ignore_ascii_case(&l.element);
+        if cfg.live[..k].iter().any(same) {
+            return bad("given twice");
+        }
+        if let LiveSource::Loop(name) = &l.source {
+            if !cfg.loops.iter().any(|c| c.name == *name) {
+                return bad(&format!("needs a [[loop]] with the name '{name}'"));
+            }
+        }
+    }
     Ok(cfg)
 }
 
-fn unknown_key(path: &Path, key: &str, line: usize) -> LayoutError {
+pub(crate) fn unknown_key(path: &Path, key: &str, line: usize) -> LayoutError {
     LayoutError::input(
         "E0702",
         format!("unknown key '{key}' in {}:{line}", path.display()),
@@ -1019,14 +1157,14 @@ fn unknown_key(path: &Path, key: &str, line: usize) -> LayoutError {
 }
 
 /// E0702 for the first key of `t` that is not in `known`.
-fn only_keys(path: &Path, t: &Table, known: &[&str]) -> Result<(), LayoutError> {
+pub(crate) fn only_keys(path: &Path, t: &Table, known: &[&str]) -> Result<(), LayoutError> {
     let wrong = t.entries.iter().find(|k| !known.contains(&k.key.as_str()));
     wrong.map_or(Ok(()), |k| {
         Err(unknown_key(path, &k.key, k.key_span.start.line))
     })
 }
 
-fn invalid(path: &Path, line: usize, what: &str) -> LayoutError {
+pub(crate) fn invalid(path: &Path, line: usize, what: &str) -> LayoutError {
     LayoutError::input(
         "E0705",
         format!("invalid config {}:{line}: {what}", path.display()),
@@ -1050,7 +1188,12 @@ fn tables<'a>(path: &Path, n: &'a Node, key: &str) -> Result<Vec<&'a Table>, Lay
     items.iter().map(|i| i.as_table().ok_or_else(err)).collect()
 }
 
-fn req_str(path: &Path, t: &Table, key: &str, line: usize) -> Result<String, LayoutError> {
+pub(crate) fn req_str(
+    path: &Path,
+    t: &Table,
+    key: &str,
+    line: usize,
+) -> Result<String, LayoutError> {
     match t.get(key) {
         Some(n) => n
             .as_str()
@@ -1100,7 +1243,7 @@ fn opt_str(path: &Path, t: &Table, key: &str, line: usize) -> Result<Option<Stri
     given.then(|| req_str(path, t, key, line)).transpose()
 }
 
-fn str_list(path: &Path, t: &Table, key: &str) -> Result<Vec<String>, LayoutError> {
+pub(crate) fn str_list(path: &Path, t: &Table, key: &str) -> Result<Vec<String>, LayoutError> {
     let Some(n) = t.get(key) else {
         return Ok(Vec::new());
     };
@@ -1573,6 +1716,104 @@ fn stray(path: &Path, t: &Table) -> Result<StrayRules, LayoutError> {
     Ok(r)
 }
 
+/// One `[[live.param]]`.
+fn live_param(path: &Path, t: &Table) -> Result<LiveParam, LayoutError> {
+    only_keys(path, t, &["element", "source"])?;
+    let line = t.span.start.line;
+    let element = req_str(path, t, "element", line)?;
+    let text = req_str(path, t, "source", line)?;
+    let source = match text.split_once(':') {
+        Some(("loop", name)) if !name.is_empty() => Some(LiveSource::Loop(name.to_owned())),
+        Some(("dc", pads)) => pads
+            .split_once(':')
+            .filter(|(a, b)| !a.is_empty() && !b.is_empty() && a != b)
+            .map(|(a, b)| LiveSource::Trace([a.to_owned(), b.to_owned()])),
+        _ => None,
+    };
+    let source = source.ok_or_else(|| {
+        let what =
+            format!("'source' must be \"dc:<REF.PAD>:<REF.PAD>\" or \"loop:<name>\", got '{text}'");
+        invalid(path, line, &what)
+    })?;
+    Ok(LiveParam {
+        element,
+        source,
+        line,
+    })
+}
+
+/// One `[[coil]]`.
+fn coil(path: &Path, t: &Table) -> Result<Coil, LayoutError> {
+    only_keys(path, t, &["name", "from", "to", "use"])?;
+    let line = t.span.start.line;
+    let name = req_str(path, t, "name", line)?;
+    let good = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    if !name.chars().all(good) || !name.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+        let what = format!(
+            "coil name {name:?} cannot be a name in a netlist (allowed: letters, digits, _ and -, \
+             first a letter or a digit)"
+        );
+        return Err(invalid(path, line, &what));
+    }
+    let end = |key: &str| -> Result<DcPlace, LayoutError> {
+        let what = format!(
+            "coil '{name}' needs '{key}': a pad \"REF.PAD\", or an area \
+             {{ layer = \"F.Cu\", from = [x, y], to = [x, y] }}"
+        );
+        let n = t.get(key).ok_or_else(|| invalid(path, line, &what))?;
+        if let Some(area) = n.as_table() {
+            only_keys(path, area, &["layer", "from", "to"])?;
+            let line = n.span.start.line;
+            return Ok(DcPlace::Area {
+                layer: req_str(path, area, "layer", line)?,
+                from: point(path, area, "from", line)?,
+                to: point(path, area, "to", line)?,
+            });
+        }
+        let pad = n.as_str().filter(|s| !s.is_empty());
+        pad.map(|p| DcPlace::Pad(p.to_owned()))
+            .ok_or_else(|| invalid(path, n.span.start.line, &what))
+    };
+    let (from, to) = (end("from")?, end("to")?);
+    let together = match (&from, &to) {
+        (DcPlace::Pad(a), DcPlace::Pad(b)) => a == b,
+        (
+            DcPlace::Area { layer, from, to },
+            DcPlace::Area {
+                layer: other,
+                from: a,
+                to: b,
+            },
+        ) => {
+            let apart = |p: f64, q: f64, r: f64, s: f64| p.max(q) < r.min(s) || r.max(s) < p.min(q);
+            layer == other && !apart(from.0, to.0, a.0, b.0) && !apart(from.1, to.1, a.1, b.1)
+        }
+        _ => false,
+    };
+    if together {
+        let what = format!("coil '{name}': 'from' and 'to' are the same copper");
+        return Err(invalid(path, line, &what));
+    }
+    let (mut tracks, mut zones) = (true, true);
+    if t.get("use").is_some() {
+        let kinds = str_list(path, t, "use")?;
+        if kinds.is_empty() || kinds.iter().any(|k| k != "tracks" && k != "zones") {
+            let what = format!("coil '{name}': 'use' must list \"tracks\", \"zones\" or both");
+            return Err(invalid(path, line, &what));
+        }
+        let given = |kind: &str| kinds.iter().any(|k| k == kind);
+        (tracks, zones) = (given("tracks"), given("zones"));
+    }
+    Ok(Coil {
+        name,
+        from,
+        to,
+        tracks,
+        zones,
+        line,
+    })
+}
+
 /// One `[[dc_source]]` (`source`) or `[[dc_sink]]`.
 fn dc_port(path: &Path, t: &Table, source: bool) -> Result<DcPort, LayoutError> {
     only_keys(path, t, &PORT_KEYS)?;
@@ -1665,7 +1906,7 @@ fn dc_element(path: &Path, t: &Table) -> Result<DcElement, LayoutError> {
     })
 }
 
-fn number(path: &Path, t: &Table, key: &str) -> Result<Option<f64>, LayoutError> {
+pub(crate) fn number(path: &Path, t: &Table, key: &str) -> Result<Option<f64>, LayoutError> {
     match t.get(key) {
         None => Ok(None),
         Some(n) => n
@@ -1683,7 +1924,12 @@ fn number(path: &Path, t: &Table, key: &str) -> Result<Option<f64>, LayoutError>
 }
 
 /// As [`number`], but only above 0.
-fn positive(path: &Path, t: &Table, key: &str, line: usize) -> Result<Option<f64>, LayoutError> {
+pub(crate) fn positive(
+    path: &Path,
+    t: &Table,
+    key: &str,
+    line: usize,
+) -> Result<Option<f64>, LayoutError> {
     match number(path, t, key)? {
         Some(v) if v <= 0.0 => Err(invalid(path, line, &format!("{key} must be a number > 0"))),
         v => Ok(v),
@@ -1699,7 +1945,12 @@ fn above_zero(path: &Path, e: &toml::Entry) -> Result<f64, LayoutError> {
     })
 }
 
-fn point(path: &Path, t: &Table, key: &str, line: usize) -> Result<(f64, f64), LayoutError> {
+pub(crate) fn point(
+    path: &Path,
+    t: &Table,
+    key: &str,
+    line: usize,
+) -> Result<(f64, f64), LayoutError> {
     let err = |l: usize| invalid(path, l, &format!("'{key}' must be [x, y] in mm"));
     let n = t.get(key).ok_or_else(|| err(line))?;
     match n.as_array() {

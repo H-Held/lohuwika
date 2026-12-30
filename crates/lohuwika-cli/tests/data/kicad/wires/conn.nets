@@ -1,0 +1,26 @@
+# Nets of conn.kicad_sch: kicad-cli sch export netlist, KiCad 10.0.9, 2026-12-26.
+# One line per net: KiCad net name, tab, reference.pin of every pin.
+/aaa	R10.1
+/mid	R9.1
+Net-(R12-Pad2)	R12.2 R13.1
+Net-(R5-Pad1)	R5.1 R6.1
+glob	R11.1
+unconnected-(R1-Pad1)	R1.1
+unconnected-(R1-Pad2)	R1.2
+unconnected-(R10-Pad2)	R10.2
+unconnected-(R11-Pad2)	R11.2
+unconnected-(R12-Pad1)	R12.1
+unconnected-(R13-Pad2)	R13.2
+unconnected-(R2-Pad1)	R2.1
+unconnected-(R2-Pad2)	R2.2
+unconnected-(R3-Pad1)	R3.1
+unconnected-(R3-Pad2)	R3.2
+unconnected-(R4-Pad1)	R4.1
+unconnected-(R4-Pad2)	R4.2
+unconnected-(R5-Pad2)	R5.2
+unconnected-(R6-Pad2)	R6.2
+unconnected-(R7-Pad1)	R7.1
+unconnected-(R7-Pad2)	R7.2
+unconnected-(R8-Pad1)	R8.1
+unconnected-(R8-Pad2)	R8.2
+unconnected-(R9-Pad2)	R9.2

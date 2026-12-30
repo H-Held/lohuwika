@@ -1,0 +1,7 @@
+[dc]
+grid_mm = 0.1
+
+[[coil]]
+name = "pair"
+from = { layer = "F.Cu", from = [4, 3], to = [5.5, 4.7] }
+to = { layer = "F.Cu", from = [4, 5.3], to = [5.5, 7] }

@@ -7,12 +7,16 @@ use std::path::PathBuf;
 
 use lohuwika_layout::config::{DEFAULT_NAME, OLD_DEFAULT_NAME};
 use lohuwika_layout::dc::ipc::DEFAULT_DELTA_T;
-use lohuwika_layout::{run, Detail, Options};
+use lohuwika_layout::thermal::output::image_names;
+use lohuwika_layout::{baseline_path, run, Detail, Options};
 
 use crate::outputs::Files;
 use crate::usage_error;
 
 pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    if args.first().is_some_and(|a| a == "scenario") {
+        return scenario_command(&args[1..], out, err);
+    }
     let mut positional: Vec<&str> = Vec::new();
     let mut opts = Options::new("", "");
     let mut ipc_check = false;
@@ -28,8 +32,9 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             }
         };
         match a {
-            "--config" | "--group" | "--loss-out" | "--png" | "--png-dir" | "--view"
-            | "--ref-net" | "--sim" | "--nets" | "--assign" | "--victims" => {
+            "--config" | "--group" | "--loss-out" | "--png" | "--png-dir" | "--view" | "--csv"
+            | "--ref-net" | "--sim" | "--nets" | "--assign" | "--victims" | "--freq"
+            | "--netlist" => {
                 let v = match value(a) {
                     Ok(v) => v,
                     Err(code) => return code,
@@ -40,8 +45,11 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
                     "--loss-out" => opts.loss_out = Some(PathBuf::from(v)),
                     "--png" => opts.png = Some(PathBuf::from(v)),
                     "--png-dir" => opts.png_dir = Some(PathBuf::from(v)),
+                    "--csv" => opts.csv = Some(PathBuf::from(v)),
+                    "--netlist" => opts.netlist = Some(PathBuf::from(v)),
                     "--sim" => opts.sim = Some(PathBuf::from(v)),
                     "--assign" => opts.assign = Some(v),
+                    "--freq" => opts.freq = Some(v),
                     "--nets" | "--victims" => {
                         let names = v.split(',').map(|n| n.trim().to_owned());
                         let names: Vec<String> = names.filter(|n| !n.is_empty()).collect();
@@ -68,16 +76,19 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
                 }
                 Err(code) => return *code,
             },
-            "--delta-t" => match value(a) {
+            "--delta-t" | "--t-end" | "--png-every" => match value(a) {
                 Ok(v) => match v.parse::<f64>() {
-                    Ok(t) => delta_t = Some(t),
-                    Err(_) => {
-                        return usage_error(err, &format!("--delta-t: cannot read value '{v}'"))
-                    }
+                    Ok(t) => match a {
+                        "--t-end" => opts.t_end = Some(t),
+                        "--png-every" => opts.png_every = Some(t),
+                        _ => delta_t = Some(t),
+                    },
+                    Err(_) => return usage_error(err, &format!("{a}: cannot read value '{v}'")),
                 },
                 Err(code) => return code,
             },
             "--ipc-check" => ipc_check = true,
+            "--steady" => opts.steady = true,
             "--suggest" => opts.suggest = true,
             "--dc" => opts.dc = true,
             "--strict" => opts.strict = true,
@@ -106,10 +117,12 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     opts.tool = tool.to_owned();
     opts.board = PathBuf::from(board);
     let path = |p: &Option<PathBuf>| p.clone().unwrap_or_default();
-    let files = Files::default()
+    let mut files = Files::default()
         .output("--loss-out", path(&opts.loss_out))
         .output("--png", path(&opts.png))
         .output("--view", path(&opts.view))
+        .output("--csv", path(&opts.csv))
+        .output("--netlist", path(&opts.netlist))
         .input("the board", &opts.board)
         .config(
             opts.config.as_deref(),
@@ -117,10 +130,57 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             [DEFAULT_NAME, OLD_DEFAULT_NAME],
         )
         .input("the file of --sim", path(&opts.sim));
+    if let (Some(dir), Some(end), Some(every)) = (&opts.png_dir, opts.t_end, opts.png_every) {
+        // Values that make no images are refused later.
+        if end.is_finite() && every > 0.0 {
+            for name in image_names(end, every) {
+                files = files.output("--png-dir", dir.join(name));
+            }
+        }
+    }
+    let files = if opts.netlist.is_some() && (opts.compare || opts.save_baseline) {
+        let baseline = baseline_path(&opts.board, &opts.tool, opts.group.as_deref());
+        files.input("the baseline", baseline)
+    } else {
+        files
+    };
     if let Some(text) = files.clash() {
         return usage_error(err, &text);
     }
     match run(&opts) {
+        Ok(o) => {
+            let _ = out.write_all(o.stdout.as_bytes());
+            o.exit
+        }
+        Err(e) => {
+            let _ = writeln!(err, "{e}");
+            e.exit
+        }
+    }
+}
+
+/// `lohuwika layout scenario <file.toml> [--out <dir>]` (LoHuWiKa#039).
+fn scenario_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let (mut file, mut folder) = (None, None);
+    let mut args = args.iter();
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--out" => match args.next().filter(|v| !v.is_empty()) {
+                Some(v) => folder = Some(PathBuf::from(v)),
+                None => return usage_error(err, "option --out needs a value"),
+            },
+            _ if a.starts_with('-') => return usage_error(err, &format!("unknown option '{a}'")),
+            _ if file.is_none() => file = Some(PathBuf::from(a)),
+            _ => return usage_error(err, &format!("unexpected argument '{a}'")),
+        }
+    }
+    let Some(file) = file else {
+        return usage_error(
+            err,
+            "layout scenario needs a scenario file: lohuwika layout scenario <file.toml>",
+        );
+    };
+    match lohuwika_layout::scenario::run(&file, folder.as_deref()) {
         Ok(o) => {
             let _ = out.write_all(o.stdout.as_bytes());
             o.exit

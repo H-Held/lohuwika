@@ -633,8 +633,9 @@ fn asc280_c2_keyword_forms() {
 #[test]
 fn wrong_command_lines() {
     for (args, want) in [
-        (vec![], "import needs a format: asc"),
-        (vec!["kicad"], "unknown import format 'kicad'"),
+        // TC-242-1: `kicad` is a format since LoHuWiKa#242 (R1); `eagle` is still unknown.
+        (vec![], "import needs a format: asc or kicad"),
+        (vec!["eagle"], "unknown import format 'eagle'"),
         (vec!["asc"], "import asc needs a schematic"),
         (
             vec!["asc", "a.asc", "b.asc"],
@@ -739,4 +740,166 @@ fn t303_c2_unsupported_lines_next_to_ac() {
     let mut want = vec![".ac dec 10 1 1Meg".to_owned()];
     want.extend(lost.iter().map(|l| format!("* {l}")));
     assert_eq!(lines(&r.out)[3..], want);
+}
+
+/// LoHuWiKa#326 C1: `.noise` stays, without a warning, and runs.
+#[test]
+fn t326_c1_noise_runs() {
+    let mut s = Scratch::new();
+    let line = ".noise V(out) V1 dec 5 1 1k";
+    let file = s.write("rc.asc", &ac_sheet(&[line]));
+    let out = s.write("rc.cir", "");
+    let r = import(&file, &["-o", &out]);
+    assert_eq!((r.code, r.out.as_str(), r.err.as_str()), (0, "", ""));
+    let netlist = std::fs::read_to_string(&out).expect("netlist");
+    assert_eq!(lines(&netlist)[3..], [line]);
+    let run = cli(&["run", &out]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    let rows: Vec<&str> = run.out.lines().collect();
+    assert_eq!(rows[0], "freq_hz,onoise_v_per_rthz,inoise_v_per_rthz");
+    // 3 decades with 5 points.
+    assert_eq!(rows.len(), 1 + 16);
+    // sqrt(4 k T R) of 1 kOhm, far below the corner.
+    let first: Vec<f64> = rows[1].split(',').flat_map(str::parse).collect();
+    assert!((first[1] / 4.0714e-9 - 1.0).abs() < 1e-4, "{first:?}");
+}
+
+/// LoHuWiKa#326 C2: what `run` does not take next to `.noise` is a comment with the exact
+/// warning, and the netlist still runs. With a second analysis measurements stay, as in 303.
+#[test]
+fn t326_c2_unsupported_lines_next_to_noise() {
+    let mut s = Scratch::new();
+    let noise = ".noise V(out) V1 dec 5 1 1k";
+    let other = [
+        ".noise V(out) V1 list 1 10",
+        ".tf V(out) V1",
+        // TC-357-1: a list; one temperature stays now.
+        ".temp 0 50",
+        ".meas noise n integ V(onoise)",
+        ".meas tran m max V(out)",
+    ];
+    let mut text = vec![noise];
+    text.extend(other);
+    let out = s.write("rc.cir", "");
+    let r = import(&s.write("rc.asc", &ac_sheet(&text)), &["-o", &out]);
+    let lost = other.map(|l| format!("not supported by lohuwika: {l}"));
+    let warnings: String = lost.iter().map(|l| format!("warning: {l}\n")).collect();
+    assert_eq!((r.code, r.err), (0, warnings));
+    let mut want = vec![noise.to_owned()];
+    want.extend(lost.iter().map(|l| format!("* {l}")));
+    let netlist = std::fs::read_to_string(&out).expect("netlist");
+    assert_eq!(lines(&netlist)[3..], want);
+    assert_eq!(cli(&["run", &out]).code, 0);
+
+    let two = [noise, ".tran 1u 1m", ".meas tran m max V(out)"];
+    let r = import(&s.write("two.asc", &ac_sheet(&two)), &[]);
+    let not_yet = "warning: lohuwika run does not take the netlist yet: netlist:5: error: .noise: \
+                   not together with .tran in one netlist\n";
+    assert_eq!((r.code, r.err.as_str()), (0, not_yet));
+    assert_eq!(lines(&r.out)[3..], two);
+}
+
+/// LoHuWiKa#326: `.pz` stays and runs, without a `.meas` line. A wrong one is a comment.
+#[test]
+fn t326_pole_zero_runs() {
+    let mut s = Scratch::new();
+    let line = ".pz in 0 out 0 vol pz";
+    let lost = "not supported by lohuwika: .meas ac m max mag_db(V(out))";
+    let file = s.write(
+        "rc.asc",
+        &ac_sheet(&[line, ".meas ac m max mag_db(V(out))"]),
+    );
+    let out = s.write("rc.cir", "");
+    let r = import(&file, &["-o", &out]);
+    assert_eq!((r.code, r.err), (0, format!("warning: {lost}\n")));
+    let netlist = std::fs::read_to_string(&out).expect("netlist");
+    assert_eq!(lines(&netlist)[3..], [line, &format!("* {lost}")]);
+    let run = cli(&["run", &out]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    // One pole at the corner of 1 kHz.
+    let rows: Vec<&str> = run.out.lines().collect();
+    assert_eq!((rows.len(), rows[0]), (2, "kind,real_hz,imag_hz"));
+    let pole: Vec<&str> = rows[1].split(',').collect();
+    let hz: f64 = pole[1].parse().expect("number");
+    assert_eq!((pole[0], pole[2]), ("pole", "0"));
+    assert!((hz / -1e3 - 1.0).abs() < 1e-3, "{hz}");
+
+    let line = ".pz in 0 out 0 vol all";
+    let r = import(&s.write("wrong.asc", &ac_sheet(&[line, ".op"])), &[]);
+    let lost = format!("not supported by lohuwika: {line}");
+    assert_eq!((r.code, r.err), (0, format!("warning: {lost}\n")));
+    assert_eq!(lines(&r.out)[3..], [&format!("* {lost}"), ".op"]);
+}
+
+/// LoHuWiKa#357: `.temp` with one temperature stays and counts in the run. What `run` does not take
+/// is a comment, and the netlist runs at 27 degC.
+#[test]
+fn t357_temperature() {
+    let mut s = Scratch::new();
+    let mut netlist = |lines: &[&str]| {
+        let body = "SYMBOL current 0 80 R0\nSYMATTR InstName I1\nSYMATTR Value 1m\n\
+                    FLAG 0 80 0\nFLAG 0 160 a\nSYMBOL res 200 80 R0\nSYMATTR InstName R1\n\
+                    SYMATTR Value 1k tc1=4m\nFLAG 216 96 a\nFLAG 216 176 0\n";
+        let text = |(k, l): (usize, &&str)| format!("TEXT 0 {} Left 2 !{l}\n", 300 + 40 * k);
+        let body: String =
+            body.to_owned() + &lines.iter().enumerate().map(text).collect::<String>();
+        let out = s.write("t.cir", "");
+        let r = import(&s.write("t.asc", &sheet(&body)), &["-o", &out]);
+        assert_eq!((r.code, r.out.as_str()), (0, ""));
+        (r.err, std::fs::read_to_string(&out).expect("netlist"), out)
+    };
+    let (err, plain, file) = netlist(&[".op"]);
+    assert_eq!(err, "");
+    let at_27 = cli(&["run", &file]);
+    let at_85 = cli(&["run", "--temp", "85", &file]);
+    assert_eq!(
+        (at_27.code, at_85.code),
+        (0, 0),
+        "{}{}",
+        at_27.err,
+        at_85.err
+    );
+    assert_ne!(at_27.out, at_85.out);
+
+    for lines in [
+        &[".op", ".temp 85"][..],
+        &[".op", ".temp {T}", ".param T=85"],
+    ] {
+        let (err, text, file) = netlist(lines);
+        assert_eq!(err, "");
+        assert!(text.contains(&format!("\n{}\n", lines[1])), "{text}");
+        let r = cli(&["run", &file]);
+        assert_eq!(
+            (r.code, r.out.as_str()),
+            (0, at_85.out.as_str()),
+            "{}",
+            r.err
+        );
+    }
+    for line in [".temp", ".temp 0 25 85", ".temp hot"] {
+        let (err, text, file) = netlist(&[".op", line]);
+        assert_eq!(err, format!("warning: not supported by lohuwika: {line}\n"));
+        let want = plain.replace(
+            ".op\n",
+            &format!(".op\n* not supported by lohuwika: {line}\n"),
+        );
+        assert_eq!(text, want);
+        let r = cli(&["run", &file]);
+        assert_eq!(
+            (r.code, r.out.as_str()),
+            (0, at_27.out.as_str()),
+            "{}",
+            r.err
+        );
+    }
+    // Two lines stay, as in a netlist by hand.
+    let (err, _, file) = netlist(&[".op", ".temp 85", ".temp 27"]);
+    assert!(err.contains("E0511: .temp given twice"), "{err}");
+    let r = cli(&["run", &file]);
+    assert_eq!(r.code, 1);
+    assert!(
+        r.err.contains("error E0511: .temp given twice (line "),
+        "{}",
+        r.err
+    );
 }

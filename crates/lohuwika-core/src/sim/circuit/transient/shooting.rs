@@ -156,9 +156,11 @@ fn states(c: &Circuit) -> Vec<usize> {
     let branch = branch_unknowns(c);
     let capacitors = c.devices.iter().filter(|d| d.kind() == Kind::C);
     let junctions = c.junctions.iter().filter(|j| j.cj0 > 0.0 || j.tt > 0.0);
+    let charges = c.devices.iter().filter(|d| d.kind() == Kind::Charge);
     let mut list: Vec<usize> = capacitors
         .map(|d| (d.a, d.b))
         .chain(junctions.map(|j| (j.a, j.b)))
+        .chain(charges.flat_map(super::charge_pairs))
         .flat_map(|(a, b)| [a, b])
         .filter(|&k| !fixed[k])
         .map(|k| k - 1)
@@ -781,6 +783,35 @@ pub(in crate::sim::circuit) fn transition(
     let p = shooter.free(start)?;
     let phi = shooter.transition(&p)?.phi;
     Ok((shooter.states, phi))
+}
+
+/// A run up to the end of `cfg` that begins in `at` (LoHuWiKa#083). `row` takes the time and the
+/// other columns of every step.
+pub(in crate::sim::circuit) fn follow(
+    c: &Circuit,
+    cfg: &Settings,
+    at: &PeriodStart,
+    row: &mut dyn FnMut(&[f64]),
+) -> Result<()> {
+    check_memory(c)?;
+    let mut run = Run::start(c, cfg)?;
+    let mut start = run.state.clone();
+    if start.x.len() != at.x.len() || start.on.len() != at.on.len() {
+        return invalid("shooting: the start is of another circuit");
+    }
+    start.x.clone_from(&at.x);
+    start.on.clone_from(&at.on);
+    begin(&mut run, &start, at.t);
+    let mut sink = |values: &[f64], _: Counts| {
+        row(values);
+        false
+    };
+    run.rows = Some(Rows {
+        sink: &mut sink,
+        row: Vec::new(),
+        done: false,
+    });
+    run.advance(cfg.stop)
 }
 
 /// [`Circuit::shoot`].

@@ -104,6 +104,35 @@ X1 inp inn out vcc 0 generic_opamp +slew_limit +current_limit slew_rate=0.3meg i
 Not modelled: input offset, bias currents, common-mode range, noise. The output current does not
 flow through the supply pins.
 
+## Charges and `ddt()`
+
+A part element `type = "charge"` with `q` is a charge in C between its two nodes, for example a
+voltage-dependent capacitance (LoHuWiKa#216, [SPEC 9.3](../../library/SPEC.md#93-elements-modelelements)).
+Its current is `dq/dt`; the engine integrates the charge, so a nonlinear `q` moves exactly
+`q(end) - q(start)`. `ddt(x)` in `expr` of a `B` element or an output is the time derivative of
+`x`, integrated in the same way.
+
+```toml
+[[model.elements]]
+name = "Qgd"
+type = "charge"
+nodes = ["d", "g"]
+q = "cgd0 * v0 * atan(V(d, g) / v0)"
+
+[[model.elements]]
+name = "Bc"
+type = "B"
+source = "current"
+nodes = ["p", "n"]
+expr = "c * ddt(V(p, n))"
+```
+
+- A circuit with a charge element runs in the general transient solver, not the compiled one.
+- `ddt(x)` adds a helper net `#(<item> ddt<n>)` at `dx/dt` V with 1 Ohm to ground.
+- The small-signal analyses take `dq/dv` of every control as a capacitance.
+- Outside of a part, `ddt()` is `E0500 ddt() is only allowed in part expressions`, exit 1. A
+  charge element without `q` is E0501.
+
 ## Loads and curves
 
 Parts of kind `load` run, for example `generic_led_strip` and `generic_load_custom` (LoHuWiKa#011). Rules: [SPEC](../../library/SPEC.md), sections 10 and 13.
@@ -345,6 +374,9 @@ Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
 | E0271 | `.stim` for an instance that is no library part of the circuit | `.stim X9 x constant 1` | `.stim X1 x constant 1` |
 | E0272 | Two `.stim` lines for one drive | the line twice | one line |
 | E0273 | Measurement file: header, first column that does not fit the analysis, missing rows or unclear column | `time,x` | `time[s],x[V]` |
+| E0501 | Charge element without `q` | `type = "charge"` alone | `type = "charge"` and `q = "c * V(p, n)"` |
+| E0920 | Rated current that the fuse does not have | `rating_a=23` for `generic_fuse_blade_regular` | `rating_a=25` |
+| E0922 | Rated current of a fuse not above 0 | `rating_a=0` | `rating_a=10` |
 
 E0234 comes from the run, not from a file: `<netlist>: error[E0234]: state machine '<instance>': transition loop without
 time advance (>1000 transitions at t=<t>)`, exit code 1. E0208 (kind of part not supported) is not used any more.
@@ -353,7 +385,7 @@ time advance (>1000 transitions at t=<t>)`, exit code 1. E0208 (kind of part not
 
 - Element values are constants of the run. Only sources, signals and outputs
   depend on `time`, `V()`, `I()`.
-- Temperature is 27 degC. `tc1`, `tc2` and other temperature parameters have no
-  effect.
+- Parameters are values at 27 degC. `R` (`tc1`, `tc2`), `D` (`eg`, `xti`) and `M` follow the
+  [circuit temperature](temperature.md), `Q` and `SW` do not. In a part with a drive in degC no element does.
 - `ic` of a capacitor counts only with `uic` and one grounded side.
 - MOSFET body and source must be the same node.

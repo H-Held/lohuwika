@@ -6,7 +6,7 @@ mod support;
 
 use lohuwika_core::pattern::{PatternReport, PatternSettings, PatternStatus};
 use lohuwika_core::period_cache::{PeriodCacheCounts, PeriodCacheReport, PeriodCacheSettings};
-use lohuwika_core::sim::circuit::{RowSink, Settings};
+use lohuwika_core::sim::circuit::{RowSink, Settings, ShootSettings};
 use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
 use lohuwika_spice::netlist::{load_spice_file, FlattenOptions, ReadOptions};
 use serde_json::{json, Value};
@@ -805,6 +805,26 @@ fn circuits_without_the_cache() {
     assert_eq!(unchanged(&short, "v(a)"), off(why));
 }
 
+/// A triangle written as `PWL` has no period of its own, however often it repeats (LoHuWiKa#355).
+/// The same triangle as `PULSE` is replayed.
+#[test]
+fn a_repeated_pwl_has_no_period() {
+    let circuit = |source: &str| {
+        format!("V1 a 0 {source}\nR1 a out 1k\nC1 out 0 100n\n.tran 1u 50m 0 1u UIC")
+    };
+    let mut corners = String::new();
+    for k in 0..500 {
+        corners += &format!("{}u 0 {}u 1 ", 100 * k, 100 * k + 50);
+    }
+    let pwl = circuit(&format!("PWL({corners}50m 0)"));
+    let why = "no source has the detected period";
+    assert_eq!(unchanged(&pwl, "v(a)"), off(why));
+    let pulse = circuit("PULSE(0 1 0 50u 50u 0 100u)");
+    let r = run_text(&pulse, &["--steady", "v(a)", "--period-cache"]);
+    assert_eq!(r.code, 0);
+    assert!(r.err.contains(" settled periods replayed, "), "{}", r.err);
+}
+
 /// The period fits the time steps, so rows of a replayed period meet the present row but for
 /// rounding, and late in the run two times can become one. The time must rise all the same.
 #[test]
@@ -881,6 +901,24 @@ fn settings_without_a_pattern_or_out_of_range() {
     assert!(error(&wrong).ends_with(text), "{}", error(&wrong));
 }
 
+/// LoHuWiKa#355: neither the command line nor the library takes fixed steps or a shooting with the
+/// cache.
+#[test]
+fn fixed_steps_and_shooting_have_no_cache() {
+    let fixed = [&ON[..], &["--fixed-step"]].concat();
+    let text = "error: --period-cache cannot be used with --fixed-step";
+    usage(&fixed, text);
+    let s = load("pwm_rc.cir", 1e-3);
+    let mut both = settings(&s, "v(out)", usual());
+    assert!(s.circuit.run_table(&both).is_ok());
+    both.shoot = Some(ShootSettings::new(5e-5));
+    let Err(e) = s.circuit.run_table(&both) else {
+        panic!("no error");
+    };
+    let text = "period cache: not with a shooting";
+    assert!(e.to_string().ends_with(text), "{e}");
+}
+
 #[test]
 fn the_page_explains_the_codes() {
     let (doc, dir) = support::repo_doc("docs/api/period-cache.md");
@@ -893,5 +931,31 @@ fn the_page_explains_the_codes() {
     let help = cli(&["--help"]).out;
     for option in ["--period-cache", "--cache-q", "--cache-guard"] {
         assert!(help.contains(option) && doc.contains(option), "{option}");
+    }
+}
+
+/// LoHuWiKa#345: the option shows in every `progress` line, also when the general solver runs
+/// the circuit and nothing is replayed.
+#[test]
+fn progress_lines_of_the_general_solver_know_the_option() {
+    let body = "V1 a 0 PULSE(0 1 0 1u 1u 49u 100u)\nR1 a out 1k\nC1 out 0 100n\n\
+                .options method=gear\n.tran 1u 50m 0 1u UIC";
+    let lines = |more: &[&str]| {
+        let every = ["--progress=json", "--progress-interval", "1u"];
+        let r = run_text(body, &[&["--steady", "v(a)"], &every[..], more].concat());
+        assert_eq!(r.code, 0, "{}", r.err);
+        let all = r.err.lines().filter(|l| l.starts_with('{'));
+        let all = all.map(|l| serde_json::from_str(l).expect("JSON"));
+        let lines: Vec<Value> = all.filter(|v: &Value| v["event"] != "start").collect();
+        assert!(lines.len() > 2, "{}", r.err);
+        lines
+    };
+    let zero = json!({"enabled": true, "hits": 0, "misses": 0, "recomputed": 0, "dropped": 0,
+                      "skipped_periods": 0});
+    for line in lines(&["--period-cache"]) {
+        assert_eq!(line["patterns"]["cache"], zero, "{line}");
+    }
+    for line in lines(&[]) {
+        assert_eq!(line["patterns"]["cache"]["enabled"], false, "{line}");
     }
 }

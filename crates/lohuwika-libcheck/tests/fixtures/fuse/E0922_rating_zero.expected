@@ -1,0 +1,4 @@
+code: E0922
+message: rating must be > 0
+file: ../crates/lohuwika-libcheck/tests/fixtures/fuse/E0922_rating_zero.toml
+line: 88

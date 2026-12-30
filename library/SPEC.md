@@ -221,6 +221,7 @@ rel_tol = 1e-6
 | `parameters` | array of tables | no | user-visible parameters |
 | `drives` | array of tables | no | driving quantities such as irradiance or speed, see 6.3 |
 | `reference_layout` | table | no | places of the capacitors in the layout of the manufacturer, see 6.4 |
+| `fuse` | table | no | ratings and time-current curve of a fuse, see 13.6 |
 | `features` | array of tables | no | optional behaviours |
 | `curves` | array of tables | no | CSV-based curves |
 | `model` | table | yes | how the part is simulated |
@@ -603,7 +604,7 @@ Nodes inside a model are: the part's pin names, the names in
 | `R` resistor | `p n` | **`r`** (Ohm), `tc1` (1/K), `tc2` (1/K^2) |
 | `C` capacitor | `p n` | **`c`** (F), `ic` (V) |
 | `L` inductor | `p n` | **`l`** (H), `ic` (A) |
-| `D` diode | `a k` | `is` (A), `n`, `rs` (Ohm), `bv` (V), `ibv` (A), `cjo` (F), `vj` (V), `m`, `tt` (s), `eg` (V), `xti` |
+| `D` diode | `a k` | `is` (A), `n`, `rs` (Ohm), `bv` (V), `ibv` (A), `nbv`, `cjo` (F), `vj` (V), `m`, `tt` (s), `eg` (V), `xti` |
 | `Q` bipolar transistor | `c b e` | `is` (A), `bf`, `br`, `nf`, `nr`, `vaf` (V), `var` (V), `ikf` (A), `ikr` (A), `ise` (A), `ne`, `rb` (Ohm), `re` (Ohm), `rc` (Ohm), `cje` (F), `vje` (V), `mje`, `cjc` (F), `vjc` (V), `mjc`, `tf` (s), `tr` (s) |
 | `M` MOSFET (level 1) | `d g s` or `d g s b` | `vto` (V), `kp` (A/V^2), `lambda` (1/V), `gamma` (sqrt(V)), `phi` (V), `rd` (Ohm), `rs` (Ohm), `cgso` (F), `cgdo` (F), `cbd` (F), `cbs` (F), `w` (m), `l` (m), `is` (A) |
 | `SW` voltage-controlled switch | `p n cp cn` | `ron` (Ohm), `roff` (Ohm), `vt` (V), `vh` (V) |
@@ -612,13 +613,18 @@ Nodes inside a model are: the part's pin names, the names in
 | `E` voltage-controlled voltage source | `p n cp cn` | **`gain`** |
 | `G` voltage-controlled current source | `p n cp cn` | **`gm`** (S) |
 | `B` behavioral source (only in `elements`) | `p n` | none; uses `source` and `expr` |
+| `charge` charge element (only in `elements`) | `p n` | none; uses `q` |
 
 `Q` and `M` require `polarity`: `npn`/`pnp` for `Q`, `nmos`/`pmos` for `M`
 [E0005, E0007]. Parameter names are lower case as listed; an unknown name is
 [E0070] (with suggestion), a missing required one [E0071]. A wrong number of
 nodes is [E0042]. Parameter values may be expressions; units of quantity
 strings are checked against the table [E0031]. Parameters not given take the
-usual SPICE defaults.
+usual SPICE defaults. Values are for 27 degC; `R`, `D` and `M` follow the circuit
+temperature, unless the part has a drive in `degC`
+([docs/api/temperature.md](../docs/api/temperature.md)).
+For `D`, the breakdown emission coefficient `nbv` defaults to `n`, as in ngspice;
+`nbv` <= 0 stops the run with `E0545 diode <item>: nbv must be > 0`.
 
 ```toml
 [model]
@@ -643,6 +649,7 @@ Used by `subcircuit`, `behavioral` and `load`:
 | `polarity` | string | for `Q` and `M` |
 | `source` | string | for `B`: `voltage` or `current` |
 | `expr` | string | for `B`: expression |
+| `q` | string | for `charge`: the charge in C, an expression of `V()` and parameters [E0501] |
 | `feature` | string | element only present when the feature is enabled |
 | `when_disabled` | string | `open` (default) or `short` |
 
@@ -650,6 +657,23 @@ A part must not contain itself, directly or through other parts [E0074]. An
 instance of another part must connect all of its pins [E0042]; pins not
 listed in a table-form `nodes` are an error, so that nothing is left open by
 accident.
+
+A `charge` element (LoHuWiKa#216) carries the current `dq/dt` from `p` through the element to
+`n`. The engine integrates the charge itself, not `C(v) dv/dt`: over any run the current moves
+exactly `q(end) - q(start)`, also when `q` is nonlinear. Use it for voltage-dependent
+capacitances, such as the gate-drain charge of a power MOSFET. `q` may read `V()` of any node of
+the part, `I()` and `time`; a constant `q` carries no current. In the operating point the element
+is open. Without `q` the element is [E0501]. `params`, `source` and `expr` are not allowed with
+it [E0004]. Note that `^` is `abs(x)^y` as in ngspice; write `v * v * v` or `pwr(v, 3)` for an odd
+power.
+
+```toml
+[[model.elements]]
+name = "Qgd"
+type = "charge"
+nodes = ["d", "g"]
+q = "cgd0 * v0 * atan(V(d, g) / v0)"
+```
 
 ### 9.4 Signals (`[[model.signals]]`)
 
@@ -1030,8 +1054,8 @@ nested parts do not count [E1371].
   because the tables have none. Other elements, for example the DC resistance, come on top. Other
   parameters of the instance change the impedance as they change that of `L` parallel to `R`. Below
   the first and above the last frequency the factor of that point holds.
-- When a part has bead tables, `.ac`, `.loop` and `.noise` use them and not its `l_vs_current`. `.pz` uses
-  `l_vs_current`.
+- When a part has bead tables, `.ac`, `.loop` and `.noise` use them and not its `l_vs_current`, with a warning:
+  `z_vs_current` has the effect of the current already. `.pz` uses `l_vs_current`.
 - A current above the last point of `l_vs_current` or `z_vs_current` gives one notice per inductor or bead.
 - Each warning names the instance. `library-test` does not print warnings.
 
@@ -1089,6 +1113,52 @@ count = 4
 
 Values are facts from the datasheet named in `[part.source]`. A value that is not known stays
 out.
+
+### 13.6 Fuses (`[fuse]`)
+
+Optional (LoHuWiKa#038): rated currents of a fuse with the data of its element, and the time windows of
+its time-current curve. Use: [docs/parts/fuses.md](../docs/parts/fuses.md).
+
+```toml
+[[fuse.ratings]]
+rating_a = 25
+r_cold = "2.52 mOhm"
+c_th = 0.0098
+r_th = 63.4
+
+[[fuse.curve]]
+multiple = 2.0
+t_min = 0.15
+t_max = 5
+source = "ISO 8820-3 operating times"
+```
+
+| Table | Key | Type | Meaning |
+|---|---|---|---|
+| `fuse.ratings` | `rating_a` | quantity `A`, required | rated current, above 0 [E0922], each once [E0013] |
+| | `r_cold` | quantity `Ohm`, required | resistance at 25 degC, positive |
+| | `c_th` | quantity `J/K`, required | heat capacity of the element, positive |
+| | `r_th` | quantity `K/W`, required | thermal resistance from the element to the surroundings, positive |
+| `fuse.curve` | `multiple` | number, required | multiple of `rating_a`, positive |
+| | `t_min`, `t_max` | quantity `s` | shortest and longest time to blow; at least one [E0005], `t_min` not above `t_max` [E0034]. Without `t_max` the fuse may hold for ever |
+| | `rating_from`, `rating_to` | quantity `A` | the window is only for ratings from and to this value |
+| | `source` | string, required | name of the source, no copied text or figure |
+| | `assumed` | boolean | the limit is no standard value; for the reader |
+
+- The part needs the parameters `rating_a`, `r_cold`, `c_th`, `r_th`, `t_melt` (degC) and `tempco` (1/K) with a
+  number as default [E0005]. The default of `rating_a` is one of the rows [E0920].
+- **Instance:** the row of `rating_a` gives `r_cold`, `c_th` and `r_th` their values, not the defaults of the
+  parameters. Another rating is [E0920], 0 or less is [E0922].
+- **Element:** `c_th * dT/dt = I^2 * R(T) - (T - T_ambient) / r_th` with
+  `R(T) = r_cold * (1 + tempco * (T - 25 degC))`. It blows at `T = t_melt`.
+- **Check of the curve:** a constant current from the cold state, 25 degC. Every rating must be inside of every
+  window [E0921]. The check uses the table, not `[model]`: `[[tests]]` show that both agree.
+- **Event:** a part with a state machine that has the variables `blown`, `t_blow`, `i_blow` and `temp_blow` gives the
+  line `fuse <ref> blew at t = <s> s, I = <A> A, T_element = <degC> °C` at the end of a run.
+- `lohuwika-libcheck check --datasheet-points <csv> <part.toml>` fits `r_th` and `c_th` of the default rating to
+  own points (columns `multiple_in,t_blow_s`) and prints them. It changes no file. A point that the best fit misses by
+  more than a factor of 2 is [E0921].
+- Needs `format_version = "0.2"` [E0003].
 
 ## 14. Reference tests
 
@@ -1188,7 +1258,7 @@ it is a common mistake. Write `1meg` or `1e6`.
 | Name | Meaning |
 |---|---|
 | `time` | simulation time in s |
-| `temp` | circuit temperature in degC |
+| `temp` | circuit temperature in degC, default 27 |
 | `pi` | 3.14159... |
 | `time_in_state` | state machines only: time since the current state was entered |
 
@@ -1198,6 +1268,7 @@ it is a common mistake. Write `1meg` or `1e6`.
 |---|---|---|
 | `abs sqrt exp ln log log10 sin cos tan asin acos atan sinh cosh tanh floor ceil round sgn` | 1 | as usual; `log` is the natural logarithm, as in SPICE; `asin` and `acos` take an x above 1 as 1 and below -1 as -1 |
 | `u(x)` | 1 | unit step: 1 for x > 0, else 0 |
+| `ddt(x)` | 1 | time derivative of x; only in `expr` of a `B` element or of an output [E0082] |
 | `uramp(x)` | 1 | x for x > 0, else 0 |
 | `atan2(y, x)`, `pow(x, y)`, `pwr(x, y)` | 2 | `pwr` is `sgn(x) * abs(x)^y` |
 | `min(a, b, ...)`, `max(a, b, ...)` | 2 or more | |
@@ -1208,6 +1279,12 @@ it is a common mistake. Write `1meg` or `1e6`.
 | `rising(x)`, `falling(x)` | input name | state machines, `on` only: edge events |
 | `in_state(s)` | state name | state machines: 1 while in state `s` |
 | curve name | 1 | value of the curve at x |
+
+`ddt(x)` (LoHuWiKa#216) is integrated as a charge: the engine adds a helper net with the
+charge `x` against ground and 1 Ohm back, so the net is at `dx/dt` V and `x` moves as a charge
+does. `B` with `source = "current"` and `expr = "c * ddt(V(p, n))"` is a capacitor `c`. In the
+operating point `ddt(x)` is 0. In a netlist expression, outside of a part, `ddt()` stops the run
+with `E0500 ddt() is only allowed in part expressions`, exit 1.
 
 Unknown names are [E0081] (with suggestion); unknown functions or a wrong
 number of arguments are [E0082]; any other syntax error is [E0080] with the
@@ -1256,25 +1333,26 @@ the engine documentation will be the reference.
 
 ## 17. Using a part in a circuit
 
-Preview of the instance syntax used by netlists and sidecar files
-(`<project>.lohuwika.toml`). The final form is defined with the engine
-(stage 3 and 4).
-
-```toml
-[[instances]]
-name = "C12"
-part = "generic_capacitor"
-nodes = { p = "VCC", n = "GND" }
-params = { capacitance = "10 uF" }
-features = { esr = true }
-```
-
-The same instance as a card of a SPICE netlist (`lohuwika run --library <dir>`,
-[docs/api/library.md](../docs/api/library.md)); nodes in the order of `[[pins]]`,
-values as SPICE numbers:
+A part is an instance in a SPICE netlist (`lohuwika run --library <dir>`,
+[docs/api/library.md](../docs/api/library.md)): nodes in the order of `[[pins]]`, values as SPICE
+numbers, features as `+name` and `-name`.
 
 ```spice
-XC12 VCC GND generic_capacitor capacitance=10u +esr
+XC12 vcc 0 generic_capacitor capacitance=10u +esr
+```
+
+Or a device of the project file `<project>.lohuwika.toml`, format 1.0
+([docs/api/project.md](../docs/api/project.md), LoHuWiKa#335). It gives the same card. Nodes are nets of
+the netlist (`net:<name>`) or connector pins of the KiCad schematic (`J1.1`); values are in the units
+of section 5.
+
+```toml
+[[devices]]
+name = "C12"
+part = "generic_capacitor"
+nodes = { p = "net:vcc", n = "net:0" }
+params = { capacitance = "10 uF" }
+features = { esr = true }
 ```
 
 ## 18. Versioning of this format
@@ -1309,6 +1387,10 @@ XC12 VCC GND generic_capacitor capacitance=10u +esr
 - 0.2 (2026-12-23): tests that could only fail or checked nothing are errors (section 14, LoHuWiKa#319): wrong units
   in `[[tests.expect]]`, an empty `expect`, `min` above `max`, a sweep without points or with more than 100000, `at` behind the last point
   of a sweep, `params` outside of the limits. No new key.
+- 0.2 (2026-12-26): element `type = "charge"` with `q` (section 9.3), function `ddt(x)` (section
+  15.3), code E0501 (LoHuWiKa#216). Additive. `ddt` is now a reserved name.
+- 0.2 (2026-12-30): optional `[fuse]` (section 13.6), codes E0920 to E0922; `pwl` reads the table of
+  `lohuwika layout thermal --csv` (section 19) (LoHuWiKa#038). Additive.
 
 ## 19. Measurement files
 
@@ -1331,6 +1413,9 @@ time[ms],speed[rpm],current[mA]
 - The first column increases strictly. All values are finite numbers.
 - A `# Source:` line should say where the data comes from. It is required for shipped profiles.
 - The program only reads these files.
+- **Board temperatures:** the table of `lohuwika layout thermal --csv` is a measurement file for `pwl` too
+  (LoHuWiKa#038): time `t_s`, columns `T(<REF.PAD>)` and `T(<REF>)` in degC. The row `inf` (steady state) is
+  left out.
 
 | Code | Text after `measurement '<file>': ` |
 |---|---|

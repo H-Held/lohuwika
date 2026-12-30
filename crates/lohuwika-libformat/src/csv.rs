@@ -131,8 +131,12 @@ pub(crate) fn check_source(path: &str, display: &str, diags: &mut Diagnostics) {
 
 /// Reports E0091 for a file with a byte that is not UTF-8 (LoHuWiKa#315): true when it has one.
 pub(crate) fn check_utf8(path: &str, display: &str, diags: &mut Diagnostics) -> bool {
-    let bytes = std::fs::read(path).unwrap_or_default();
-    let Some((line, col, byte)) = not_utf8(&bytes) else {
+    report_not_utf8(&std::fs::read(path).unwrap_or_default(), display, diags)
+}
+
+/// [`check_utf8`] for the bytes of a file.
+pub(crate) fn report_not_utf8(bytes: &[u8], display: &str, diags: &mut Diagnostics) -> bool {
+    let Some((line, col, byte)) = not_utf8(bytes) else {
         return false;
     };
     diags.report(

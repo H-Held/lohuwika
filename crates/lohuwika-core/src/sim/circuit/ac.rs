@@ -28,7 +28,7 @@ use crate::magnetics::FerriteBead;
 use crate::sim::complex_lu::ComplexLu;
 
 /// A pivot below this part of the terms it is the sum of is only their rounding.
-const CANCELLED: f64 = 1e-15;
+pub(super) const CANCELLED: f64 = 1e-15;
 
 /// Time in s for expressions. Not 0: `time > 0 ? <law> : <start value>` must give the law, not
 /// the source that holds the start value for the operating point (LoHuWiKa#301).
@@ -204,7 +204,7 @@ impl Parts {
 }
 
 /// Derivatives of the drain current by the voltages of drain, gate and source.
-fn mosfet_slopes(d: &Device, v: [f64; 3]) -> [f64; 3] {
+pub(super) fn mosfet_slopes(d: &Device, v: [f64; 3]) -> [f64; 3] {
     // Of the N-channel law; the P-channel law is its mirror, with the same slopes.
     let (v, threshold) = if d.kind() == Kind::Nmos {
         (v, d.p)
@@ -237,7 +237,7 @@ fn mosfet_slopes(d: &Device, v: [f64; 3]) -> [f64; 3] {
 
 /// Derivatives of the current into the collector, and into the base, by the voltages of
 /// collector, base and emitter.
-fn bjt_slopes(d: &Device, v: [f64; 3]) -> [[f64; 3]; 2] {
+pub(super) fn bjt_slopes(d: &Device, v: [f64; 3]) -> [[f64; 3]; 2] {
     // Both mirror signs of the PNP cancel in the derivative.
     let sign = if d.kind() == Kind::Npn { 1.0 } else { -1.0 };
     let (vbe, vbc) = (sign * (v[1] - v[2]), sign * (v[1] - v[0]));
@@ -257,7 +257,7 @@ fn bjt_slopes(d: &Device, v: [f64; 3]) -> [[f64; 3]; 2] {
 }
 
 /// Derivatives of the behavioural source `d` by its controls at `values`; 0 for constants.
-fn source_slopes(d: &Device, values: &mut [f64]) -> Vec<f64> {
+pub(super) fn source_slopes(d: &Device, values: &mut [f64]) -> Vec<f64> {
     let mut slopes = vec![0.0; values.len()];
     if let Some(gradient) = &d.fg {
         gradient(values, &mut slopes);
@@ -324,6 +324,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Drv => "gate driver",
         Kind::Led => "led",
         Kind::Bi | Kind::Bv => "expression",
+        Kind::Charge => "charge",
     }
 }
 
@@ -539,6 +540,32 @@ impl<'a> Linear<'a> {
                 parts.conduct(nodes, CD, g(if on { 1.0 / d.v } else { GMIN }));
                 parts.conduct(nodes, CB, g(if on { GMIN } else { 1.0 / d.p }));
                 parts.conduct(nodes, AB, g(GMIN));
+            }
+            Kind::Charge => {
+                // i = jw sum dq/dv_k v_k (LoHuWiKa#216).
+                let ctl = Controls {
+                    branch: &self.branch,
+                    drivers: &[],
+                    drives: &[],
+                    past: None,
+                    slots: &self.bias.slots,
+                };
+                let value = |&term: &Term| ctl.value(x, term, RUNNING);
+                let mut values: Vec<f64> = d.terms.iter().map(value).collect();
+                let slopes = source_slopes(d, &mut values);
+                for (&term, slope) in d.terms.iter().zip(slopes) {
+                    let column = match term {
+                        Term::Node(0) | Term::Time | Term::Slot(_) => continue,
+                        Term::Node(n) => n - 1,
+                        Term::Current(device) => self.branch[device],
+                    };
+                    parts.flows.push(Flow {
+                        from: 0,
+                        to: 1,
+                        column,
+                        coefficient: c(slope),
+                    });
+                }
             }
             Kind::Bi | Kind::Bv => {
                 let ctl = Controls {
@@ -838,6 +865,34 @@ impl<'a> System<'a> {
 }
 
 impl System<'_> {
+    /// One step of iterative refinement: solve again for what is left of `b - A x`. An `x` that
+    /// is only rounding of the factors gets smaller by many decades, a real one stays.
+    pub(super) fn refine(
+        &mut self,
+        b: &[Complex],
+        x: &mut [Complex],
+    ) -> std::result::Result<(), AcError> {
+        let mut rest = b.to_vec();
+        for (&(row, column), &a) in self.linear.at.iter().zip(&self.values) {
+            rest[row] -= a * x[column];
+        }
+        self.solve(&mut rest)?;
+        for (x, part) in x.iter_mut().zip(rest) {
+            *x += part;
+        }
+        Ok(())
+    }
+
+    /// Bound for the terms that a result is the sum of: `|way| |A| |x|`, with the solution `x`
+    /// and the solution `way` of the transposed system for this result. A result far below it
+    /// is only their rounding.
+    pub(super) fn terms(&self, way: &[Complex], x: &[Complex]) -> f64 {
+        let entries = self.linear.at.iter().zip(&self.values);
+        entries
+            .map(|(&(row, column), a)| way[row].abs() * a.abs() * x[column].abs())
+            .sum()
+    }
+
     /// Solve with the transposed matrix, as [`solve`](Self::solve).
     pub(super) fn solve_transposed(
         &mut self,

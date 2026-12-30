@@ -20,8 +20,13 @@ pub const ELECTRON_CHARGE: f64 = 1.602_176_634e-19;
 /// Default temperature in K: 27 degC.
 pub const NOISE_KELVIN: f64 = 300.15;
 
-/// A gain below this part of the two voltages it is the difference of is only their rounding.
+/// A gain below this part of the terms it is the sum of is only their rounding: the two voltages
+/// of the output, and the terms of the equations behind them (LoHuWiKa#327).
 const CANCELLED: f64 = 1e-14;
+
+/// A gain that still changes by more than half after so many refinements is only the rounding of
+/// the factors: each one makes it smaller by many decades (LoHuWiKa#327).
+const REFINEMENTS: usize = 3;
 
 /// Power density of a noise current in A^2/Hz.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -183,7 +188,9 @@ impl Linear<'_> {
                     };
                     [Some((d.a, d.b, density)), None]
                 }
-                Kind::C | Kind::L | Kind::V | Kind::I | Kind::Bi | Kind::Bv => continue,
+                Kind::C | Kind::L | Kind::V | Kind::I | Kind::Bi | Kind::Bv | Kind::Charge => {
+                    continue
+                }
             };
             for (from, to, density) in own.into_iter().flatten() {
                 sources.push(Source {
@@ -264,9 +271,20 @@ impl Linear<'_> {
             system.solve(&mut x)?;
             way.clone_from(&output);
             system.solve_transposed(&mut way)?;
+            let mut gain = at(&x, plus) - at(&x, minus);
+            let mut settled = false;
+            for _ in 0..REFINEMENTS {
+                system.refine(&drive, &mut x)?;
+                let better = at(&x, plus) - at(&x, minus);
+                settled = (better - gain).abs() <= 0.5 * better.abs();
+                if settled {
+                    break;
+                }
+                gain = better;
+            }
             let (a, b) = (at(&x, plus), at(&x, minus));
-            let mut gain = (a - b).abs();
-            if gain < CANCELLED * (a.abs() + b.abs()) {
+            let mut gain = if settled { gain.abs() } else { 0.0 };
+            if gain < CANCELLED * (a.abs() + b.abs()).max(system.terms(&way, &x)) {
                 gain = 0.0;
             }
             parts.fill(0.0);
