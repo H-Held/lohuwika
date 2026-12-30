@@ -3,8 +3,10 @@
 //! LoHuWiKa#110: stray field of inductors into tracks (eval C1 to C21). The boards are written here
 //! as text; they were not opened in KiCad. The parts are those of `library/parts`.
 //!
-//! The ratios of the notes hold for C2 and C3. The dipole model does not reach them for the toroid
-//! (C1, C21): those tests check the value of the model against a formula of their own.
+//! The ratios of the notes hold for C2 and C3. Without the radius of the return wire the dipole model
+//! does not reach them for the toroid of the library (C1, C21): those tests check the value of the
+//! model against a formula of their own. With the parts and the geometry of the source the ratios
+//! hold: `t290_*` (LoHuWiKa#290).
 
 mod common;
 
@@ -200,8 +202,9 @@ fn c13_voltage_of_a_drum_equals_the_hand_value() {
     assert_eq!(v["findings"], Value::Array(Vec::new()));
 }
 
-/// C1. The notes say 80 (40 to 160 allowed). The model gives about 28 with the return on top of the
-/// winding and 5 with the return outside: NOT REACHED.
+/// C1. The notes say 80 (40 to 160 allowed). With the parts of the library, which are not those of the
+/// notes, the model gives about 28 (return on top) and 5 (outside). With the parts of the notes:
+/// [`t290_drum_against_toroid_is_near_80`].
 #[test]
 fn c1_drum_against_toroid_is_the_value_of_two_dipoles() {
     let drum = answer("c1", &board(&victim(10.0)), &library("drum_unshielded"), "");
@@ -214,7 +217,8 @@ fn c1_drum_against_toroid_is_the_value_of_two_dipoles() {
     assert!(top > 25.0 && outside > 4.0, "{top} {outside}");
 }
 
-/// C21. The notes say above 10. The model gives about 5: NOT REACHED.
+/// C21. The notes say above 10. Without the radius of the return wire the model gives about 5. With it:
+/// [`t290_return_outside_against_top_is_above_10`].
 #[test]
 fn c21_return_on_top_is_the_value_of_two_dipoles() {
     let of = |way| worst(&answer("c21", &board(&victim(12.0)), &toroid(way), TOROID));
@@ -222,6 +226,117 @@ fn c21_return_on_top_is_the_value_of_two_dipoles() {
     let ratio = of("outside") / of("top");
     close(ratio, one / (one - by_hand(1e-4, 12.0, 6.0)), 1e-5);
     assert!(ratio > 5.0, "{ratio}");
+}
+
+/// Board of the source of the ratios (decision 290): the middle of L1 at (30, 30), its body
+/// `half` mm wide to the track, 1 mm of distance, track 10 mm long, plane 0.2 mm below it.
+fn near_board(half: f64) -> String {
+    let x = 30.0 + half + 1.0;
+    let square = [(10.0, 10.0), (50.0, 10.0), (50.0, 50.0), (10.0, 50.0)];
+    let more = track("FB", "F.Cu", (x, 25.0), (x, 35.0)) + &zone("B.Cu", &square);
+    changed(&board(&more), "(thickness 1.6)", "(thickness 0.2)")
+}
+
+/// Drum 4.5 x 4.0 x 3.2 mm (CD43NP-4R7MC) with the dipole of the library drum.
+fn small_drum() -> f64 {
+    let size = "body_mm = [4.5, 4.0]\nheight_mm = 3.2\n";
+    worst(&answer(
+        "t290-drum",
+        &near_board(2.25),
+        &library("drum_unshielded"),
+        size,
+    ))
+}
+
+/// Radius of the turn that the winding makes around the ring in the source, mm.
+const ADVANCE: f64 = 1.76;
+
+/// Toroid 7.8 x 5.2 x 1.8 mm (83472C), long side along the track. `way`: place and radius (mm)
+/// of the return wire.
+fn small_toroid(way: Option<(&str, f64)>) -> f64 {
+    let name = format!("t290-{way:?}").replace(|c: char| !c.is_ascii_alphanumeric(), "");
+    let area = PI * ADVANCE * ADVANCE * 1e-6;
+    let text = changed(
+        &library("toroid"),
+        "\"1e-4 m^2\"",
+        &format!("\"{area:e} m^2\""),
+    );
+    let back = way.map_or(String::new(), |(place, mm)| {
+        format!("winding_return = \"{place}\"\nwinding_return_radius = \"{mm} mm\"")
+    });
+    let text = changed(&text, "winding_return = \"outside\"", &back);
+    let size = "body_mm = [5.2, 7.8]\nheight_mm = 1.8\n";
+    worst(&answer(&name, &near_board(2.6), &text, size))
+}
+
+/// Peak voltage in µV by hand: round turn (radius in mm) at half the height of the toroid, track of
+/// 10 mm 3.6 mm from its middle, and the image in the plane. The track integral of 1/r has a closed
+/// form, the turn is a sum over its angle.
+fn ring_by_hand(radius: f64) -> f64 {
+    let (r, far, half, n) = (radius * 1e-3, 3.6e-3, 5e-3, 20_000);
+    let step = 2.0 * PI / f64::from(n);
+    let mut sum = 0.0;
+    for (up, sign) in [(0.9e-3, 1.0), (1.3e-3, -1.0)] {
+        for k in 0..n {
+            let (sin, cos) = ((f64::from(k) + 0.5) * step).sin_cos();
+            let away = f64::hypot(far - r * cos, up);
+            let line = f64::asinh((half - r * sin) / away) + f64::asinh((half + r * sin) / away);
+            sum += sign * r * cos * step * line;
+        }
+    }
+    PI * 500e3 * 1e-7 * sum * 1e6
+}
+
+/// 80 within a factor of 2.
+fn is_near_80(drum: f64, toroid: f64) -> bool {
+    (40.0..=160.0).contains(&(drum / toroid))
+}
+
+/// 290 C1, C3. The source compares the drum with the toroid without a return wire: 79.5.
+#[test]
+fn t290_drum_against_toroid_is_near_80() {
+    let (drum, toroid) = (small_drum(), small_toroid(None));
+    assert!(is_near_80(drum, toroid), "{}", drum / toroid);
+    // C3: the two swapped are found.
+    assert!(toroid / drum < 1.0 && !is_near_80(toroid, drum));
+}
+
+/// 290 C2, C3. Return wire at 1.68 mm on top, at 2.46 mm outside. The source gives 24.
+#[test]
+fn t290_return_outside_against_top_is_above_10() {
+    let (top, outside) = (
+        small_toroid(Some(("top", 1.68))),
+        small_toroid(Some(("outside", 2.46))),
+    );
+    let one = ring_by_hand(ADVANCE);
+    // The polygon of 72 sides against the round turn.
+    close(top, (one - ring_by_hand(1.68)).abs(), 5e-3);
+    close(outside, (one - ring_by_hand(2.46)).abs(), 5e-3);
+    assert!(outside / top > 10.0, "{}", outside / top);
+    // C3: swapped it is far below 1.
+    assert!(top / outside < 1.0);
+    // The place alone does not count, only the radius: the same radius cancels the field.
+    let none = small_toroid(Some(("top", ADVANCE)));
+    assert!(none < 1e-6 * outside, "{none}");
+}
+
+/// 290 C4: without the radius the voltages are those of 110.
+#[test]
+fn t290_without_a_radius_nothing_changes() {
+    let of = |part: &str| worst(&answer("t290c4", &board(&victim(12.0)), part, TOROID));
+    let one = by_hand(1e-4, 12.0, 3.0);
+    close(of(&toroid("outside")), one, 1e-6);
+    close(of(&toroid("top")), one - by_hand(1e-4, 12.0, 6.0), 1e-6);
+    let with = changed(
+        &toroid("outside"),
+        "winding_return = \"outside\"",
+        "winding_return = \"outside\"\nwinding_return_radius = \"9 mm\"",
+    );
+    let far = of(&with);
+    assert!(
+        (far - one).abs() > 0.1 * one,
+        "the radius counts: {far} {one}"
+    );
 }
 
 /// Outer against centre leg, within a factor of 2 of the notes.

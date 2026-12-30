@@ -22,3 +22,6 @@ compile_commands.json
 # Release archives (scripts/package.sh, LoHuWiKa#077)
 /dist/
 __pycache__/
+
+# Reports of `lohuwika layout scenario` (LoHuWiKa#039)
+/examples/fuse-cascade/*-report/

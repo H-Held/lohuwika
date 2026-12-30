@@ -168,7 +168,9 @@ fn problems(d: &Demo) -> Vec<String> {
 }
 
 /// Firmware script for the fake: boot text at 10 ms, GPIO2 toggles every 1 ms from
-/// 43 ms, tick lines as the firmware sends them, `btn` at 61.9 ms when `btn`.
+/// 53 ms, tick lines as the firmware sends them, `btn` at 71.9 ms when `btn`.
+/// Test-Change TC-332-1: 10 ms later, as the real firmware since emu#052 and emu#053
+/// (decisions/closed/2026-12-25-332-esp32-demo-boot-time.md).
 fn firmware_script(btn: bool) -> Script {
     const US: u64 = 1_000_000;
     let uart = |t: u64, text: &str| {
@@ -176,14 +178,14 @@ fn firmware_script(btn: bool) -> Script {
                "data": text.as_bytes()})
     };
     let mut outputs: Vec<Value> = (0..27_u64)
-        .map(|k| json!({"type": "edge", "t": (43_000 + k * 1000) * US, "pin": "GPIO2", "level": (k + 1) % 2}))
+        .map(|k| json!({"type": "edge", "t": (53_000 + k * 1000) * US, "pin": "GPIO2", "level": (k + 1) % 2}))
         .collect();
     outputs.push(uart(10_000 * US, "ESP-ROM\r\n"));
     for k in 0..3_u64 {
-        outputs.push(uart((43_050 + k * 10_000) * US, &format!("tick {k}\r\n")));
+        outputs.push(uart((53_050 + k * 10_000) * US, &format!("tick {k}\r\n")));
     }
     if btn {
-        outputs.push(uart(61_900 * US, "btn\r\n"));
+        outputs.push(uart(71_900 * US, "btn\r\n"));
     }
     outputs.sort_by_key(|o| o["t"].as_u64().unwrap());
     Script {
@@ -204,7 +206,7 @@ fn run_with_fake(circuit: &str, btn: bool) -> (Demo, Record) {
 }
 
 // C5 without emulator: same circuit, scripted edges and text. The circuit sends one
-// rising edge to GPIO4, 13.9 ms after the step at 48 ms.
+// rising edge to GPIO4, 13.9 ms after the step at 58 ms.
 #[test]
 fn c05_circuit_with_a_scripted_endpoint() {
     let (d, rec) = run_with_fake(&example("circuit.cir"), true);
@@ -215,7 +217,7 @@ fn c05_circuit_with_a_scripted_endpoint() {
     assert_eq!(inputs[0]["level"], 1);
     let t = inputs[0]["t"].as_u64().unwrap() as f64 * 1e-12;
     // 10 ms * ln 4 to 0.75 of the step.
-    let want = 48e-3 + 10e-3 * 2.0 * std::f64::consts::LN_2;
+    let want = 58e-3 + 10e-3 * 2.0 * std::f64::consts::LN_2;
     assert!((t - want).abs() <= 1e-4, "GPIO4 high at {t} s, not {want}");
 }
 

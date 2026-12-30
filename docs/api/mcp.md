@@ -75,7 +75,7 @@ tool name of the client is logged as `?`. Arguments and tokens are never logged.
     owned by the current user: else exit 1 with
     `unsafe state folder <dir>: it is a link`, `not a folder` or `owned by another user`.
     Unix: an own folder with group or other rights is set to 0700. Windows: inheritance
-    removed, only the current user (read back, exactly one entry). `whoami` and `icacls`
+    and explicit entries of other accounts removed, only the current user (read back, exactly one entry). `whoami` and `icacls`
     are taken from `%SystemRoot%\System32`, never from `PATH`. Files are removed when the
     server ends normally or with Ctrl+C; after a crash they stay, but they belong to a
     dead process.
@@ -184,7 +184,7 @@ Order of checks: `severity` (`severity must be one of all, error, warning`, -326
 `kicad-cli not found: install KiCad 10 or set KICAD_CLI`, or
 `kicad-cli not found at <path> (KICAD_CLI)`), then the run.
 
-- **Finding `kicad-cli`:** `KICAD_CLI`, else the path the running KiCad names
+- **Finding `kicad-cli`:** `KICAD_CLI` (a relative path counts from the folder of the server), else the path the running KiCad names
   (`GetKiCadBinaryPath`, used only when absolute and existing), else `kicad-cli` in `PATH`.
 - **`run_drc`:** the live board, with unsaved changes. `GetOpenDocuments(DOCTYPE_PCB)`, then
   `SaveCopyOfDocument` (`include_project: true`) to `<temp>/lohuwika-mcp-check-<pid>-<random>/<board
@@ -383,7 +383,8 @@ footprint.
 names it: `call <id> waits for confirmation: tool <tool>; run: lohuwika-mcp confirm <id>`.
 The owner runs `lohuwika-mcp confirm <id>` (prints `call <id> confirmed`) or
 `lohuwika-mcp pending` (JSON of the waiting calls). Both read `control-addr` and
-`owner-token` of `--state-dir`, else of the only state folder of a running server
+`owner-token` of `--state-dir`, else of the only state folder whose server answers; folders
+that a crash left behind do not count
 (none: `no running lohuwika-mcp found: use --state-dir <dir>`; more than one:
 `more than one lohuwika-mcp runs (<dirs>): use --state-dir <dir>`). The AI client
 never has the owner token; its session token gets `wrong token`. After a confirmation
@@ -394,7 +395,7 @@ the server reads the board and checks again, then writes. No confirmation within
 
 | Code | Text |
 |---|---|
-| -32602 | `argument 'lib_id' must be <library>:<footprint>`, `argument 'layer' must be F.Cu or B.Cu`, `argument 'layer' must be a copper layer (F.Cu, In1.Cu to In30.Cu, B.Cu)`, `argument 'ref' must not be empty`, `argument '<a>' is out of range (-2000 to 2000 mm)`, `argument '<a>' must be greater than 0 and at most 2000 mm`, `argument 'points' must be a list of [x, y] points`, `argument 'points' needs at least 2 points`, `argument 'points' has two equal points in a row`, `argument 'drill_mm' must be smaller than 'diameter_mm'`, `argument 'uuids' must not be empty`, `argument 'name' must not be empty`, `argument 'value' must not be empty for the field Reference` |
+| -32602 | `argument 'lib_id' must be <library>:<footprint>`, `library and footprint in 'lib_id' must not contain '/', '\', '..' or ':'`, `argument 'layer' must be F.Cu or B.Cu`, `argument 'layer' must be a copper layer (F.Cu, In1.Cu to In30.Cu, B.Cu)`, `argument 'ref' must not be empty`, `argument '<a>' is out of range (-2000 to 2000 mm)`, `argument '<a>' must be greater than 0 and at most 2000 mm`, `argument 'points' must be a list of [x, y] points`, `argument 'points' needs at least 2 points`, `argument 'points' has two equal points in a row`, `argument 'drill_mm' must be smaller than 'diameter_mm'`, `argument 'uuids' must not be empty`, `argument 'name' must not be empty`, `argument 'value' must not be empty for the field Reference` |
 | -32008 | `no open document` |
 | -32011 | `item <uuid> is locked`, `the requested item ID is not present in the given document`, `net '<net>' not found`, `reference '<ref>' already exists`, `footprint '<lib_id>' not found: <reason>` (`library '<lib>' is not in fp-lib-table`, `no file <path>`, `library '<lib>' has type <type>; only KiCad libraries are supported`), `cannot read footprint '<lib_id>': <reason>`, `rotation applies only to footprints; item <uuid> is a <type>`, `pcb_move_item cannot move a <type>; it moves footprints, tracks, arcs and vias`, `item <uuid> is a <pad or field> of a footprint; edit or delete the footprint`, `pcb_delete_items cannot delete a <type>`, `item <uuid> is a <type>; pcb_set_field changes fields of footprints`, `cannot move footprint <uuid>: it has an item of type <type> that lohuwika-mcp cannot move`, `cannot turn footprint <uuid> by <angle> degrees: it has a text box` |
 | -32012 | `edit not confirmed within 60 s` |
@@ -428,8 +429,12 @@ Done at start (log lines `KiCad: ...`, `LoHuWiKa: ...`) and on every `get_status
 - Socket: `--kicad-socket`, else `KICAD_API_SOCKET`, else `<temp>/kicad/api.sock` and
   `<temp>/kicad/api-<pid>.sock` (newest first), and on Unix also `/tmp/kicad/`. Windows:
   only `%TEMP%\kicad\api.sock` (named pipe `\\.\pipe\<path>`); other names through
-  `KICAD_API_SOCKET`. Unix: in the search, a socket of another user is skipped (`/tmp`
-  is writable for everyone); a socket given by option or env is not checked.
+  `KICAD_API_SOCKET`. Every local user can create these names, so each connection is
+  checked before the first byte: the program at the other end must run as the current user
+  (Unix: peer credentials of the socket; Windows: user of the process that serves the
+  pipe). In the search a server of another user is skipped; for a socket given by option or
+  env the error is `unexpected answer from KiCad: the KiCad socket belongs to a program of
+  another user; nothing was sent` (LoHuWiKa#351).
 - Transport: NNG REQ0 over IPC, one connection per request. Messages:
   `kiapi.common.ApiRequest` / `ApiResponse` of KiCad 10.0.8, own protobuf code, no
   KiCad code linked.

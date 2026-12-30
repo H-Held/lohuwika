@@ -44,6 +44,7 @@ f3db | 992.142 | Hz   | -   | -   | -
 - [`.loop`](loop-gain.md) next to `.ac` gives the loop gain with its margins instead.
 - [`.noise`](noise-analysis.md) is the noise analysis at the same operating point, [`.pz`](pole-zero.md) gives the
   poles and zeros.
+- Large signals, distortion, several harmonics: [`.hb`](hb.md).
 
 ## Output
 

@@ -35,8 +35,8 @@ Transitive dependencies of the direct dependencies (roxmltree has none):
 | itoa | 1.0.19 | MIT OR Apache-2.0 |
 | memchr | 2.8.3 | Unlicense OR MIT |
 | zmij | 1.0.23 | MIT |
-| nix | 0.32.0 | MIT (ctrlc, Unix only; `lohuwika-mcp` uses it directly with feature `user` for `getuid`: owner check of the token folder and of KiCad sockets, LoHuWiKa#021) |
-| libc | 0.2.191 | MIT OR Apache-2.0 (ctrlc through nix and dispatch2; socket2; getrandom on Unix) |
+| nix | 0.32.0 | MIT (ctrlc, Unix only; `lohuwika-mcp` uses it directly with feature `user` for `getuid`: owner check of the token folder and of KiCad sockets, LoHuWiKa#021; `signal` and `process`: end the process group of `kicad-cli`, LoHuWiKa#024, LoHuWiKa#356) |
+| libc | 0.2.191 | MIT OR Apache-2.0 (ctrlc through nix and dispatch2; socket2; getrandom on Unix; `lohuwika-mcp` uses it directly for the user of a KiCad socket, LoHuWiKa#351) |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 (nix, dispatch2) |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 (nix, getrandom) |
 | cfg_aliases | 0.2.2 | MIT (build dependency of nix) |
@@ -44,7 +44,7 @@ Transitive dependencies of the direct dependencies (roxmltree has none):
 | block2 | 0.6.2 | MIT (dispatch2, macOS only) |
 | objc2 | 0.6.5 | MIT (dispatch2, macOS only) |
 | objc2-encode | 4.1.0 | MIT (objc2, macOS only) |
-| windows-sys | 0.61.2 | MIT OR Apache-2.0 (ctrlc, socket2; Windows only) |
+| windows-sys | 0.61.2 | MIT OR Apache-2.0 (ctrlc, socket2; Windows only; `lohuwika-mcp` uses it directly for the user of the KiCad pipe, LoHuWiKa#351) |
 | windows-link | 0.2.1 | MIT OR Apache-2.0 (windows-sys) |
 | r-efi | 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later; used under MIT (getrandom, UEFI targets only, not built for our targets) |
 | wasip2 | 1.0.4+wasi-0.2.12 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT (getrandom, WASI targets only, not built for our targets) |

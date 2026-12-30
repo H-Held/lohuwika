@@ -279,7 +279,8 @@ fn setup(message: String) -> LayoutError {
 /// The network of `dc` on its own grid, with the same conductances as [`dc::solve`].
 fn network(board: &Board, dc: &DcConfig) -> Result<Network, LayoutError> {
     let grid = dc::grid(board, dc)?;
-    let (r, kinds, group_cells) = dc::paint(board, dc, grid, &mut Vec::new());
+    let painted = dc::paint(board, dc, grid);
+    let (r, kinds, group_cells) = (painted.raster, painted.kinds, painted.cells);
     let grid = r.grid.clone();
     let sheet = |c: usize| {
         let (l, _, _) = grid.split(c);
@@ -858,7 +859,13 @@ pub fn run(board: &Board, cfg: &Config, freq: &str) -> Result<ToolOutput, Layout
         guard(matrix_bytes((2.0 * cells) as usize, cells as usize), h)?;
     }
     // Checks the ports and gives the solution at 0 Hz.
-    let dc_solution = dc::solve(board, &dc_cfg, None)?;
+    let dc_solution = dc::solve(board, &dc_cfg, None).map_err(|mut e| {
+        if e.code == "E0901" {
+            // The grid of `dc` has another key here.
+            e.message = e.message.replace("grid_mm", "peec_grid_mm");
+        }
+        e
+    })?;
     let mut warnings = dc_solution.warnings.clone();
     let net = network(board, &dc_cfg)?;
     let (nb, nn) = (net.segments.len(), net.count);

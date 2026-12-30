@@ -219,15 +219,16 @@ fn instances(item: &Sx) -> Vec<(String, String, Option<u32>)> {
         return found;
     };
     for project in list.children("project") {
-        for path in project.children("path") {
-            let reference = path.child("reference").and_then(|r| r.str_arg(0));
-            if let (Some(p), Some(r)) = (path.str_arg(0), reference) {
-                let unit = path.child("unit").and_then(|u| u.num(0)).map(|u| u as u32);
-                found.push((p.to_owned(), r.to_owned(), unit));
-            }
-        }
+        found.extend(project.children("path").filter_map(path_entry));
     }
     found
+}
+
+/// `(path "<path>" (reference "<r>") (unit <n>))`: path, reference and unit.
+fn path_entry(path: &Sx) -> Option<(String, String, Option<u32>)> {
+    let reference = path.child("reference").and_then(|r| r.str_arg(0))?;
+    let unit = path.child("unit").and_then(|u| u.num(0)).map(|u| u as u32);
+    Some((path.str_arg(0)?.to_owned(), reference.to_owned(), unit))
 }
 
 fn symbol(item: &Sx) -> Option<Symbol> {
@@ -351,12 +352,8 @@ pub(crate) fn sheet(file: &Path) -> Result<Sheet> {
                 }
             }
             Some("symbol_instances") => {
-                for path in item.children("path") {
-                    let reference = path.child("reference").and_then(|r| r.str_arg(0));
-                    if let (Some(p), Some(r)) = (path.str_arg(0), reference) {
-                        let unit = path.child("unit").and_then(|u| u.num(0)).map(|u| u as u32);
-                        s.old_instances.insert(p.to_owned(), (r.to_owned(), unit));
-                    }
+                for (p, r, unit) in item.children("path").filter_map(path_entry) {
+                    s.old_instances.insert(p, (r, unit));
                 }
             }
             _ => {}

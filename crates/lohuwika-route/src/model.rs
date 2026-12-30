@@ -231,22 +231,26 @@ struct Builder<'a> {
     _root: &'a Sx,
 }
 
+/// Bit k is set when copper layer k (in `copper` order) is one of `names`; `*.Cu` and
+/// `F&B.Cu` as KiCad writes them.
+pub(crate) fn layer_mask<'a>(copper: impl Iterator<Item = &'a str>, names: &[String]) -> u64 {
+    let mut m = 0u64;
+    for (k, c) in copper.enumerate() {
+        let hit = names.iter().any(|n| match n.as_str() {
+            "*.Cu" => true,
+            "F&B.Cu" => c == "F.Cu" || c == "B.Cu",
+            other => other == c,
+        });
+        if hit {
+            m |= 1 << k;
+        }
+    }
+    m
+}
+
 impl Builder<'_> {
     fn layer_mask(&self, names: &[String]) -> u64 {
-        let mut m = 0u64;
-        for n in names {
-            for (k, c) in self.copper.iter().enumerate() {
-                let hit = match n.as_str() {
-                    "*.Cu" => true,
-                    "F&B.Cu" => c == "F.Cu" || c == "B.Cu",
-                    other => other == c,
-                };
-                if hit {
-                    m |= 1 << k;
-                }
-            }
-        }
-        m
+        layer_mask(self.copper.iter().map(String::as_str), names)
     }
 
     fn net(&mut self, name: Option<String>) -> Option<usize> {

@@ -10,6 +10,7 @@ use super::settings::LedCurve;
 use super::waveform::Waveform;
 use crate::ext::LongDouble;
 use std::fmt;
+use std::rc::Rc;
 
 /// Conductance across every nonlinear branch (SPICE GMIN).
 pub(crate) const GMIN: f64 = 1e-12;
@@ -98,7 +99,7 @@ pub type BehaviourRef = Box<dyn Fn(&[LongDouble]) -> LongDouble>;
 /// - `Drv`: `a` input, `b` GND, `c` output, `d` VDD; `v` = r_high, `p` = r_low,
 ///   `q` = threshold, `r` = hysteresis, `s` = delay on, `t` = delay off.
 /// - `Led`: `a` anode, `b` cathode; `led`.
-/// - `Bi`, `Bv`: `a`, `b`; `terms` (controls), `fn_`, `fg`.
+/// - `Bi`, `Bv`: `a`, `b`; `terms` (controls), `fn_`, `fg`, `tape`.
 /// - `Charge`: `a`, `b`; `terms` (controls), `fn_` = charge in C, `fg` its gradient. The
 ///   current `dq/dt` flows from `a` through the element to `b`; the transient keeps it in
 ///   `cap_current`.
@@ -122,8 +123,9 @@ pub(crate) struct Device {
     pub led: LedCurve,
     pub probe: String,
     pub terms: Vec<Term>,
-    pub fn_: Option<Behaviour>,
-    pub fg: Option<BehaviourGrad>,
+    /// Shared with the smaller circuit of a run (LoHuWiKa#358).
+    pub fn_: Option<Rc<Behaviour>>,
+    pub fg: Option<Rc<BehaviourGrad>>,
     /// Reference evaluation in emulated `long double`, when the source was built from an
     /// [`Expression`](super::Expression).
     pub fr: Option<BehaviourRef>,
@@ -143,6 +145,9 @@ pub(crate) struct Device {
     pub delay: Option<(usize, f64)>,
     /// Small-signal form (LoHuWiKa#065); the transient does not read it.
     pub small: super::ac::SmallSignal,
+    /// Formula of a `Bi` or `Bv` from the tape API (LoHuWiKa#192): `fn_` and `fg` evaluate
+    /// it, the compiled solver runs it in its own loops with the same bits.
+    pub tape: Option<crate::expr::Tape>,
 }
 
 impl Device {

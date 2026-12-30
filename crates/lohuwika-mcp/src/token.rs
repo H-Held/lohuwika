@@ -240,24 +240,33 @@ fn icacls(path: &Path, args: &[String]) -> Result<String, String> {
 }
 
 /// Inheritance off, one entry for the current user (`rights` as icacls writes them).
+///
+/// `/inheritance:r` leaves explicit entries of other accounts. A new folder can have them: below a
+/// folder without the auto-inherit flag Windows copies the entries as explicit ones
+/// (LoHuWiKa#342). `/reset` turns them into inherited ones, then they go too.
 #[cfg(windows)]
 fn restrict(path: &Path, rights: &str) -> Result<(), String> {
-    let sid = current_sid()?;
-    icacls(
-        path,
-        &[
-            "/inheritance:r".into(),
-            "/grant:r".into(),
-            format!("*{sid}:{rights}"),
-        ],
-    )?;
-    // Read back: exactly one access entry must remain.
-    let listed = icacls(path, &[])?;
-    let entries = listed.matches(":(").count();
-    if entries != 1 {
-        return Err(format!("{entries} access entries instead of 1"));
+    let only_user = [
+        "/inheritance:r".into(),
+        "/grant:r".into(),
+        format!("*{}:{rights}", current_sid()?),
+    ];
+    icacls(path, &only_user)?;
+    if one_entry(&icacls(path, &[])?).is_ok() {
+        return Ok(());
     }
-    Ok(())
+    icacls(path, &["/reset".into()])?;
+    icacls(path, &only_user)?;
+    one_entry(&icacls(path, &[])?)
+}
+
+/// Read back: exactly one access entry in the listing of `icacls`.
+#[cfg(any(windows, test))]
+fn one_entry(listing: &str) -> Result<(), String> {
+    match listing.matches(":(").count() {
+        1 => Ok(()),
+        n => Err(format!("{n} access entries instead of 1")),
+    }
 }
 
 #[cfg(windows)]
@@ -360,6 +369,20 @@ mod tests {
         fs::remove_dir_all(&d).unwrap();
     }
 
+    /// Listings of the GitHub runner (LoHuWiKa#342).
+    #[test]
+    fn only_one_access_entry_is_accepted() {
+        let end = "\n\nSuccessfully processed 1 files; Failed processing 0 files\r\n";
+        let user = r"C:\Users\RUNNER~1\tok runnervm\runneradmin:(R,W,D)";
+        assert_eq!(one_entry(&format!("{user}{end}")), Ok(()));
+        let three = r"C:\Users\RUNNER~1\state NT AUTHORITY\SYSTEM:(OI)(CI)(F)
+            BUILTIN\Administrators:(OI)(CI)(F)
+            runnervm\runneradmin:(OI)(CI)(F)";
+        let refused = |n| Err(format!("{n} access entries instead of 1"));
+        assert_eq!(one_entry(&format!("{three}{end}")), refused(3));
+        assert_eq!(one_entry(end), refused(0));
+    }
+
     #[test]
     fn unwritable_place_is_an_error() {
         let p = Path::new("/no/such/dir/lohuwika-mcp/tok");
@@ -397,5 +420,48 @@ mod dir_tests {
         );
         fs::remove_file(&link).unwrap();
         fs::remove_dir_all(&d).unwrap();
+    }
+}
+
+#[cfg(all(test, windows))]
+#[allow(clippy::unwrap_used)]
+mod acl_tests {
+    use super::*;
+
+    fn folder(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("lohuwika-mcp-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// LoHuWiKa#342: explicit entries of other accounts (Everyone, SYSTEM) are removed.
+    #[test]
+    fn explicit_entries_of_others_are_removed() {
+        let d = folder("acl");
+        let others = ["/grant", "*S-1-1-0:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F"].map(String::from);
+        icacls(&d, &others).unwrap();
+        assert!(one_entry(&icacls(&d, &[]).unwrap()).is_err());
+        let mut state = StateDir::create(d.clone()).unwrap();
+        let file = state.write("tok", "x").unwrap();
+        for path in [&d, &file] {
+            assert_eq!(one_entry(&icacls(path, &[]).unwrap()), Ok(()));
+            // The entry left is the one of the current user.
+            let sid = format!("*{}", current_sid().unwrap());
+            let found = icacls(path, &["/findsid".into(), sid]).unwrap();
+            assert!(found.contains(&*path.to_string_lossy()), "{found}");
+        }
+        assert_eq!(fs::read_to_string(&file).unwrap(), "x");
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// Entries that cannot be changed: here the folder does not exist.
+    #[test]
+    fn a_folder_that_cannot_be_protected_is_refused() {
+        let d = folder("acl-gone");
+        fs::remove_dir_all(&d).unwrap();
+        let e = secure_dir(&d).unwrap_err();
+        let start = format!("unsafe state folder {}: icacls: ", d.display());
+        assert!(e.starts_with(&start), "{e}");
     }
 }

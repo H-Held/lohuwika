@@ -32,8 +32,19 @@ fn check_kcl(name: &str) -> Trace {
     let l = Limits::load();
     let tr = run(name);
     assert!(tr.result.samples.len() > 1, "{name}: no samples");
-    kcl(&tr, l.get("kcl_rel"), l.get("kcl_abs_a")).unwrap();
+    kcl_limits(&tr, &l).unwrap();
     tr
+}
+
+/// R2 with the limits of `limits.txt`.
+/// Test-Change TC-245-1: with the rounding term `kcl_rounding` (LoHuWiKa#245, decisions/closed/2026-12-22-245-kcl-limit.md).
+fn kcl_limits(tr: &Trace, l: &Limits) -> Result<(), String> {
+    kcl(
+        tr,
+        l.get("kcl_rel"),
+        l.get("kcl_abs_a"),
+        l.get("kcl_rounding"),
+    )
 }
 
 #[test]
@@ -74,7 +85,6 @@ fn kcl_rlc() {
 }
 
 #[test]
-#[ignore = "bug LoHuWiKa#245: KCL limit below the rounding floor at ground"]
 fn kcl_diode_bridge() {
     check_kcl("diode_bridge");
 }
@@ -85,7 +95,6 @@ fn kcl_mos_switch() {
 }
 
 #[test]
-#[ignore = "bug LoHuWiKa#245: KCL limit below the rounding floor at the switch event"]
 fn kcl_ideal_switch() {
     let tr = check_kcl("ideal_switch");
     assert!(tr.result.switch_events >= 1, "no switch event");
@@ -143,10 +152,51 @@ fn kcl_detects_flipped_current() {
     let l = Limits::load();
     for f in [|i: f64| -i, |_: f64| 0.0] {
         let (tr, t) = corrupted(f);
-        let err = kcl(&tr, l.get("kcl_rel"), l.get("kcl_abs_a")).unwrap_err();
+        let err = kcl_limits(&tr, &l).unwrap_err();
         assert_r9(&err, "KCL");
         assert!(err.starts_with(&format!("KCL: rlc: {t} node=")), "{err}");
     }
+    assert_eq!(missed_flips("diode_bridge", &l), []);
+    // The switch closes with a step of 1e-14 s: 2 C / h * v * 4 eps = 4.6e-7 A. The 2.4e-9 A
+    // of r1 and s1 at this one time point are below it; the 1.3 mA of c1 are found there too.
+    let missed = missed_flips("ideal_switch", &l);
+    assert!(missed.len() <= 4, "{missed:?}");
+    for (probe, h, amps) in &missed {
+        assert!(*h < 1e-13 && amps.abs() < 1e-8, "{probe}: h={h:e} {amps:e}");
+        assert!(["m.r1.", "m.s1."].iter().any(|p| probe.starts_with(p)));
+    }
+}
+
+/// Flips the sign of every meter current above 1 nA of circuit `name`, one at a time. Returns
+/// probe, step and current of the flips that R2 does not find.
+fn missed_flips(name: &str, l: &Limits) -> Vec<(String, f64, f64)> {
+    let tr = run(name);
+    let mut window = tr.clone();
+    let mut missed = Vec::new();
+    let mut flips = 0;
+    for k in 1..tr.result.samples.len() {
+        // Two samples: the limit needs the step.
+        window.result.samples = tr.result.samples[k - 1..=k].to_vec();
+        for t in tr.terms.iter().filter(|t| t.at != t.node) {
+            let c = tr.probe(&t.probe);
+            let amps = tr.result.samples[k].amps[c];
+            if amps.abs() <= 1e-9 {
+                continue;
+            }
+            flips += 1;
+            window.result.samples[1].amps[c] = -amps;
+            match kcl_limits(&window, l) {
+                Err(e) => assert!(e.starts_with(&format!("KCL: {name}: t=")), "{e}"),
+                Ok(()) => {
+                    let h = tr.result.samples[k].time - tr.result.samples[k - 1].time;
+                    missed.push((t.probe.clone(), h, amps));
+                }
+            }
+            window.result.samples[1].amps[c] = amps;
+        }
+    }
+    assert!(flips > 1000, "{name}: only {flips} currents above 1 nA");
+    missed
 }
 
 /// Times, energies `C v^2 / 2 + L i^2 / 2` and omega of the `lc` circuit with `method`.

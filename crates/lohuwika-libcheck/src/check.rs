@@ -12,6 +12,7 @@ use lohuwika_libformat::paths::{canonical_key, lexically_normal};
 use lohuwika_libformat::util::display_path;
 
 use crate::cli::{out, parse_options, usage_error, Options, EXIT_ERRORS, EXIT_OK};
+use crate::points::cmd_points;
 
 /// Joins a display directory and a relative path with `/`.
 pub fn path_join_display(base: &str, rel: &str) -> String {
@@ -116,10 +117,21 @@ fn walk_toml(base: &str, rel: &str, out_files: &mut Vec<(String, String)>) {
 
 /// The `check` command.
 pub fn cmd_check(args: &[String]) -> i32 {
-    let o = match parse_options(args, false) {
+    // LoHuWiKa#038 R7.
+    let mut args = args.to_vec();
+    let points = args.iter().position(|a| a == "--datasheet-points");
+    let points = match points {
+        None => None,
+        Some(k) if k + 1 < args.len() => args.drain(k..k + 2).nth(1),
+        Some(_) => return usage_error("--datasheet-points needs a CSV file"),
+    };
+    let o = match parse_options(&args, false) {
         Ok(o) => o,
         Err(e) => return usage_error(&e),
     };
+    if let Some(csv) = points {
+        return cmd_points(&csv, &o);
+    }
     if o.paths.is_empty() {
         return usage_error("check needs at least one path");
     }

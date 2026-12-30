@@ -63,7 +63,7 @@ pub struct Imported {
     pub netlist: String,
     /// Whole lines: `warning: ...` or `warning W1490: ...`.
     pub warnings: Vec<String>,
-    /// All nets with KiCad names, sorted by name. Power symbols are not in the pin lists.
+    /// All nets with KiCad names, in the order of the pins in the files. Power symbols are not in the pin lists.
     pub nets: Vec<Net>,
     /// Every file read: sheets, project file.
     pub files: Vec<PathBuf>,
@@ -433,7 +433,7 @@ pub fn import(input: &Path, output: Option<&Path>) -> Result<Imported> {
     let (mut lines, mut models, mut includes, mut missing) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (c, out) in list {
-        if *out || c.pins.is_empty() {
+        if *out {
             continue;
         }
         match model::element(c, parts.get(&c.reference), &places)? {
@@ -499,12 +499,15 @@ pub fn compare_board(imported: &Imported, footprints: &[Footprint]) -> Vec<Strin
             what.push("no footprint in the board".to_owned());
             continue;
         };
-        for (pin, net) in pins {
-            let on: Vec<Option<&str>> = pads
-                .iter()
-                .filter(|(n, _)| n == pin)
-                .map(|(_, net)| net.as_deref())
-                .collect();
+        let mut in_order: Vec<(&String, &String)> = pins.iter().collect();
+        in_order.sort_by(|a, b| model::natural(a.0, b.0));
+        for (pin, net) in in_order {
+            let mut on: Vec<Option<&str>> = Vec::new();
+            for (n, net) in pads.iter() {
+                if n == pin && !on.contains(&net.as_deref()) {
+                    on.push(net.as_deref());
+                }
+            }
             if on.is_empty() {
                 what.push(format!("pin {pin} has no pad"));
             }
@@ -523,6 +526,7 @@ pub fn compare_board(imported: &Imported, footprints: &[Footprint]) -> Vec<Strin
             .filter(|(n, net)| !n.is_empty() && !pins.contains_key(n) && !open(net.as_deref()))
             .map(|(n, _)| n.as_str())
             .collect();
+        extra.sort_by(|a, b| model::natural(a, b).then(a.cmp(b)));
         extra.dedup();
         for n in extra {
             what.push(format!("pad {n} has no pin"));
@@ -561,6 +565,43 @@ mod tests {
             name: name.to_owned(),
             pins: Vec::new(),
         }
+    }
+
+    /// LoHuWiKa#348: every pad and pin once, in natural order.
+    #[test]
+    fn board_differences_come_once_in_natural_order() {
+        let pins = ["1", "2", "10", "3"].map(|n| (n.to_owned(), format!("/{n}")));
+        let imported = Imported {
+            netlist: String::new(),
+            warnings: Vec::new(),
+            nets: Vec::new(),
+            files: Vec::new(),
+            board: None,
+            board_pins: BTreeMap::from([("U1".to_owned(), BTreeMap::from(pins))]),
+        };
+        let pad = |n: &str, net: &str| (n.to_owned(), Some(net.to_owned()));
+        let differ = |pads: Vec<(String, Option<String>)>| {
+            compare_board(&imported, &[("U1".to_owned(), pads)])
+        };
+        let mut pads = vec![
+            pad("1", "/1"),
+            pad("2", "/x"),
+            pad("2", "/x"),
+            pad("3", "/3"),
+        ];
+        for n in ["5", "6", "12", "5"] {
+            pads.push(pad(n, "/y"));
+        }
+        assert_eq!(
+            differ(pads),
+            [
+                "warning W1490: U1: schematic and board differ: pad 2 is on net '/x' in the board, \
+                 on '/2' in the schematic; pin 10 has no pad; pad 5 has no pin; pad 6 has no pin; \
+                 pad 12 has no pin"
+            ]
+        );
+        let good = ["1", "2", "3", "10", "2"].map(|n| pad(n, &format!("/{n}")));
+        assert_eq!(differ(good.to_vec()), [""; 0]);
     }
 
     #[test]

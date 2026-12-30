@@ -21,6 +21,8 @@ header button.layer.idle { color: #888; }
 canvas { background: #c8c8c8; cursor: crosshair; }
 #tip { position: absolute; display: none; background: #fff; border: 1px solid #888;
        padding: 4px 6px; white-space: pre; pointer-events: none; }
+#thermal { margin-left: 14px; }
+#time { width: 260px; vertical-align: middle; }
 #test-out { display: none; }
 </style>
 </head>
@@ -29,6 +31,11 @@ canvas { background: #c8c8c8; cursor: crosshair; }
   <span id="layers"></span>
   <label><input type="checkbox" id="log" checked> log |J|</label>
   <span id="legend"><span id="lo"></span> <span id="bar"></span> <span id="hi"></span> <span id="ref"></span></span>
+  <span id="thermal" hidden>
+    <label><input type="checkbox" id="show-t" checked> temperature</label>
+    <input type="range" id="time" min="0" value="0" step="1" aria-label="time">
+    <span id="time-text"></span>
+  </span>
   <span id="note"></span>
 </header>
 <div id="wrap"><canvas id="view"></canvas><div id="tip"></div></div>

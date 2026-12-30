@@ -375,6 +375,8 @@ Form: `<file>:<line>:<col>: error[<code>]: <text>`. Codes of the format check
 | E0272 | Two `.stim` lines for one drive | the line twice | one line |
 | E0273 | Measurement file: header, first column that does not fit the analysis, missing rows or unclear column | `time,x` | `time[s],x[V]` |
 | E0501 | Charge element without `q` | `type = "charge"` alone | `type = "charge"` and `q = "c * V(p, n)"` |
+| E0920 | Rated current that the fuse does not have | `rating_a=23` for `generic_fuse_blade_regular` | `rating_a=25` |
+| E0922 | Rated current of a fuse not above 0 | `rating_a=0` | `rating_a=10` |
 
 E0234 comes from the run, not from a file: `<netlist>: error[E0234]: state machine '<instance>': transition loop without
 time advance (>1000 transitions at t=<t>)`, exit code 1. E0208 (kind of part not supported) is not used any more.
@@ -383,7 +385,7 @@ time advance (>1000 transitions at t=<t>)`, exit code 1. E0208 (kind of part not
 
 - Element values are constants of the run. Only sources, signals and outputs
   depend on `time`, `V()`, `I()`.
-- Temperature is 27 degC. `tc1`, `tc2` and other temperature parameters have no
-  effect.
+- Parameters are values at 27 degC. `R` (`tc1`, `tc2`), `D` (`eg`, `xti`) and `M` follow the
+  [circuit temperature](temperature.md), `Q` and `SW` do not. In a part with a drive in degC no element does.
 - `ic` of a capacitor counts only with `uic` and one grounded side.
 - MOSFET body and source must be the same node.

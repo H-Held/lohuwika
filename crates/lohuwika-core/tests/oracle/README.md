@@ -41,8 +41,12 @@ not observable. So in `opamp` KCL is not checked at ground and not over the pins
 All other nodes are checked. Tellegen is complete: a ground terminal has potential 0 and adds
 no power.
 
-**Open:** KCL of `diode_bridge` and `ideal_switch` misses the limit by rounding, tests are
-ignored, see LoHuWiKa#245.
+**Rounding (LoHuWiKa#245):** the KCL limit has the term `4 · eps · Gv`, Gv = largest G · |v| of the
+whole circuit at that time point (`kcl_rounding` in `limits.txt`). G comes from R and C only;
+diodes, transistors and switches would only make the limit looser. In the 1e-14 s step after a
+switch event the term is 4.6e-7 A in `ideal_switch`: a wrong sign of a smaller current is not found
+there (4 currents of 2.4 nA at this one time point). At all other time points of `diode_bridge`
+and `ideal_switch` every current above 1 nA is checked.
 
 ## Netlist format
 

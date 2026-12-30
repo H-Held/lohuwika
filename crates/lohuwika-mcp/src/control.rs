@@ -133,10 +133,26 @@ pub fn request(
     command: &str,
     args: &Value,
 ) -> Result<Value, String> {
-    let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(5))
+    request_within(addr, token, command, args, Duration::from_secs(30))
+}
+
+/// Whether the server with this owner token answers at `addr` (LoHuWiKa#352).
+#[must_use]
+pub fn answers(addr: SocketAddr, token: &str) -> bool {
+    let limit = Duration::from_secs(5);
+    request_within(addr, token, "ping", &json!({}), limit).is_ok_and(|a| a["ok"] == true)
+}
+
+fn request_within(
+    addr: SocketAddr,
+    token: &str,
+    command: &str,
+    args: &Value,
+    limit: Duration,
+) -> Result<Value, String> {
+    let mut s = TcpStream::connect_timeout(&addr, limit.min(Duration::from_secs(5)))
         .map_err(|e| format!("cannot reach control channel {addr}: {e}"))?;
-    s.set_read_timeout(Some(Duration::from_secs(30)))
-        .map_err(|e| e.to_string())?;
+    s.set_read_timeout(Some(limit)).map_err(|e| e.to_string())?;
     let req = json!({"token": token, "command": command, "args": args});
     writeln!(s, "{req}").map_err(|e| e.to_string())?;
     let mut line = String::new();
@@ -176,5 +192,30 @@ mod tests {
             answer(&owner, &c, &unknown),
             json!({"ok": false, "error": "unknown command 'nope'"})
         );
+    }
+
+    /// LoHuWiKa#356: 16 open connections; the next one is closed without an answer.
+    #[test]
+    fn connections_have_a_limit() {
+        let owner = Secret::random().unwrap();
+        let token = owner.expose().to_owned();
+        let addr = start(owner, Commands::base()).unwrap();
+        let connect = || {
+            let s = TcpStream::connect(addr).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            s
+        };
+        let mut idle: Vec<_> = (0..MAX_CONNECTIONS).map(|_| connect()).collect();
+        let mut buf = [0; 1];
+        assert_eq!(connect().read(&mut buf).unwrap(), 0, "closed at once");
+        // An accepted one still gets its answer, and a closed one makes room.
+        let mut one = idle.pop().unwrap();
+        writeln!(one, "{}", json!({"token": token, "command": "ping"})).unwrap();
+        let mut line = String::new();
+        BufReader::new(one).read_line(&mut line).unwrap();
+        assert!(line.starts_with("{\"ok\":true"), "{line}");
+        drop(idle);
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(answers(addr, &token));
     }
 }

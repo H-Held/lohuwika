@@ -1,7 +1,8 @@
 # Periodic steady state by shooting (`lohuwika run --shoot`)
 
 Starts a run in the periodic steady state, without a simulation of the start-up. For converters and other
-circuits with a known period and a long settling time. Ticket: LoHuWiKa#030.
+circuits with a known period and a long settling time. Ticket: LoHuWiKa#030. For weakly nonlinear circuits and
+filters with a high Q, [`.hb`](hb.md) gives the harmonics directly.
 
 ```sh
 lohuwika run --shoot 1e-5 buck.cir -o buck.csv

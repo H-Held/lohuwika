@@ -257,6 +257,7 @@ type End<'a> = (&'a str, Option<usize>);
 /// Resistor element `name` between `a` and `b`, at the place of `like`.
 fn resistor(like: &FlatElement, name: String, a: End<'_>, b: End<'_>, ohms: f64) -> FlatElement {
     FlatElement {
+        series_ohms: None,
         kind: 'r',
         name,
         path: like.path.clone(),

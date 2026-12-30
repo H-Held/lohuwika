@@ -1037,6 +1037,17 @@ fn a_netlist_with_steps_is_an_error() {
     // Lines that `lohuwika run` refuses, with its text.
     netlist(".step param rr list 1k x\n");
     refused("step.cir", 7, "E1053", ".step: 'x' is no number");
+    // LoHuWiKa#353: also a parameter that no `.param` line has.
+    for lines in [
+        ".step param nope list 1k 9k\n",
+        ".step param nope list 1k 9k\n.step param rr list 1k 9k\n",
+    ] {
+        netlist(lines);
+        refused("step.cir", 7, "E1051", ".step: unknown parameter 'nope'");
+        let r = cli(&["run", &d.path("step.cir")]);
+        let want = "<dir>/step.cir:7: error E1051: .step: unknown parameter 'nope'\n";
+        assert_eq!((r.code, shown(&r).as_str()), (1, want));
+    }
     d.write("steps.inc", "* steps\n.step param rr list 1k 9k\n");
     netlist(".include steps.inc\n");
     let include = ".step: only in the netlist file, not in an include";

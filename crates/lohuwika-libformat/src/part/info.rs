@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use super::fuse::FuseDef;
 use crate::diag::Loc;
 
 /// A name with its location, used for references in other files.
@@ -104,6 +105,8 @@ pub struct PartInfo {
     pub inductor: Option<InductorInfo>,
     /// `[reference_layout]` (LoHuWiKa#101), when the table is present.
     pub reference_layout: Option<ReferenceLayout>,
+    /// `[fuse]` (LoHuWiKa#038), when the table is present and without errors.
+    pub fuse: Option<FuseDef>,
 }
 
 /// `[reference_layout]` (SPEC section 6.4): where the manufacturer places the capacitors of an IC.
@@ -169,4 +172,6 @@ pub struct InductorInfo {
     pub gap_position: Option<String>,
     pub gap_width_mm: Option<f64>,
     pub winding_return: Option<String>,
+    /// Radius of the return wire around the ring in m (LoHuWiKa#290).
+    pub winding_return_radius: Option<f64>,
 }

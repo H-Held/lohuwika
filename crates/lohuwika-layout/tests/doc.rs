@@ -210,3 +210,36 @@ fn kelvin_doc_explains_every_finding_and_code() {
         ]
     );
 }
+
+/// LoHuWiKa#037: the codes, columns, keys and options of `thermal`.
+#[test]
+fn doc_covers_the_thermal_tool_and_its_codes() {
+    let doc = fs::read_to_string(DOC).expect("layout.md");
+    let codes = codes(&[&format!("{SRC}/thermal")], "E091");
+    assert_eq!(codes, ["E0910", "E0911", "E0912"]);
+    assert_eq!(missing(&doc, &codes), Vec::<String>::new());
+    let (_, own) = doc.split_once("## Tool `thermal`").expect("section");
+    let own = own.split("\n## ").next().expect("text");
+    let source = fs::read_to_string(format!("{SRC}/thermal/config.rs")).expect("config.rs");
+    let keys: Vec<&str> = source
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("pub ")?.split_once(": "))
+        .map(|(key, _)| key)
+        .filter(|k| !["reference", "place", "heat_sources", "fixed"].contains(k))
+        .collect();
+    assert_eq!(keys.len(), 16, "{keys:?}");
+    for key in keys {
+        assert!(own.contains(&format!("\n{key} = ")), "{key}");
+    }
+    for name in [
+        "`stored_j`",
+        "`energy_error`",
+        "`I(<name>)`",
+        "`T(<REF.PAD>)`",
+    ] {
+        assert!(own.contains(name), "{name}");
+    }
+    for option in ["--t-end <s>", "--steady", "--csv <file>", "--png-every <s>"] {
+        assert!(doc.contains(&format!("| `{option}` |")), "{option}");
+    }
+}

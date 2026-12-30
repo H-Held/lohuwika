@@ -45,6 +45,10 @@ const OPENING: f64 = 3.0;
 const THICKNESS: f64 = 1.6;
 /// Pieces of an arc track.
 const ARC_PIECES: usize = 16;
+/// Sides of the polygon for a round turn.
+const RING_SIDES: usize = 72;
+/// Radius of a wire of unknown thickness, m. It only keeps the field finite on the wire itself.
+const THIN_WIRE: f64 = 1e-6;
 
 type V3 = [f64; 3];
 
@@ -273,6 +277,20 @@ fn rings(s: &SpiralGeometry, frame: &Frame<'_>) -> Vec<Source> {
     out
 }
 
+/// Round turn around `at`, normal to the part axis `axis`, as a polygon of the same area.
+fn round_turn(axes: [V3; 3], axis: usize, at: V3, radius: f64, current: f64) -> Vec<Source> {
+    let step = 2.0 * PI / RING_SIDES as f64;
+    let r = radius * (step / sin(step)).sqrt();
+    let (e1, e2) = (axes[(axis + 1) % 3], axes[(axis + 2) % 3]);
+    let corners: Vec<V3> = (0..RING_SIDES)
+        .map(|k| {
+            let a = step * k as f64;
+            along(along(at, e1, r * cos(a)), e2, r * sin(a))
+        })
+        .collect();
+    closed(&corners, current, THIN_WIRE).collect()
+}
+
 /// Field of the air gap: the ampere turns that drop outside of the core, as a current around the body.
 ///
 /// Magnetic circuit of a core with two halves, a centre leg and a return over the outer legs. The
@@ -342,8 +360,16 @@ fn sources(info: &InductorInfo, frame: &Frame<'_>) -> Vec<Source> {
     let mut out = gap_field(info, frame, axis);
     let m = info.stray_dipole.unwrap_or(0.0);
     if m > 0.0 {
-        let n = frame.axes()[axis];
+        let axes = frame.axes();
+        let n = axes[axis];
         let at = frame.space(frame.centre, frame.height / 2.0);
+        if let (Some(back), Some(_)) = (info.winding_return_radius, &info.winding_return) {
+            // The winding is one turn of the area `m` around the ring. The return wire runs back at
+            // its own radius. Both at half height: the winding is spread over the whole ring.
+            out.extend(round_turn(axes, axis, at, (m / PI).sqrt(), 1.0));
+            out.extend(round_turn(axes, axis, at, back, -1.0));
+            return out;
+        }
         let moment = along([0.0; 3], n, m);
         out.push(Source::Dipole { moment, at });
         if info.winding_return.as_deref() == Some("top") {

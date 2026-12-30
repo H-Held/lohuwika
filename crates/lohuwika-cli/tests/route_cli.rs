@@ -282,3 +282,28 @@ mod signals {
         assert!(d.0.join("dense-routed.kicad_pcb").is_file());
     }
 }
+
+/// LoHuWiKa#355: a via in the middle of a pad of 12 mm finds no place within 3 mm. It stays as it
+/// was, the other one moves, and the exit code tells it.
+#[test]
+fn a_via_without_a_free_place_stays() {
+    let d = Dir::new("pullback-stays");
+    let board = d.copy("pullback.kicad_pcb");
+    let text = fs::read_to_string(&board).expect("board");
+    let pad = "(size 1.5 1.5)";
+    assert_eq!(text.matches(pad).count(), 1);
+    fs::write(&board, text.replace(pad, "(size 12 12)")).expect("write");
+    let (code, err) = lohuwika(&["route", &board, "--via-pullback"]);
+    let want = "route: via-pullback: 1 vias moved\n\
+                route: via-pullback: no free place for 1 vias: (10, 10)\n";
+    assert_eq!((code, err.as_str()), (3, want));
+    let vias = |file: &str| {
+        let text = fs::read_to_string(d.0.join(file)).expect("board");
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let all = words.join(" ");
+        let at = "(via (at 10 10) (size 0.6) (drill 0.3)";
+        (all.matches("(via (at").count(), all.contains(at))
+    };
+    assert_eq!(vias("pullback.kicad_pcb"), (4, true));
+    assert_eq!(vias("pullback-routed.kicad_pcb"), (4, true));
+}

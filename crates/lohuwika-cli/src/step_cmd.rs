@@ -10,17 +10,17 @@
 //! exit 1 at the end.
 
 use std::io::Write;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use lohuwika_core::sim::circuit::{Plans, Settings, Table};
+use lohuwika_core::sim::circuit::{Plans, RowSink, Settings, Table};
 use lohuwika_spice::expr::parse_spice_number;
 use lohuwika_spice::import::{build_simulation, changed_values, ImportOptions, Simulation};
 use lohuwika_spice::measure::{evaluate, Outcome, Verdict};
 use lohuwika_spice::netlist::{
-    collect_definitions, flatten_stepped, Deck, FlatNetlist, FlattenOptions, StepSweep, Toleranced,
+    collect_definitions, Deck, FlatNetlist, SourceLoc, StepSweep, Toleranced,
 };
 use lohuwika_spice::parts::PartLibrary;
 
@@ -81,6 +81,21 @@ pub(crate) struct Runs<'a> {
     /// `--timing` (LoHuWiKa#199): one record per run and the sum.
     pub timing: bool,
     pub reuse: Reuse,
+    /// Ends the runs early when it is set; their results are then worthless (LoHuWiKa#113).
+    pub cancel: Option<&'a AtomicBool>,
+}
+
+/// Ends a run as soon as its flag is set.
+struct Cancel<'a>(&'a AtomicBool);
+
+impl RowSink for Cancel<'_> {
+    fn row(&mut self, _: &[f64]) {}
+
+    fn restart(&mut self) {}
+
+    fn done(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
 }
 
 /// What all runs share (LoHuWiKa#198).
@@ -113,6 +128,8 @@ struct Done {
     bytes: u64,
     timing: Timing,
     total: Duration,
+    /// What does not follow the temperature.
+    temperature: Vec<u8>,
     /// Its warnings and errors, in the order of a single run.
     text: Vec<u8>,
     outcomes: Vec<Outcome>,
@@ -129,7 +146,7 @@ struct Done {
 impl Done {
     /// Count the exceeded limits of the run and add their table and lines to its messages.
     fn exceeded(&mut self, mode: Ratings, found: &Found) {
-        ratings_cmd::clamp_lines(&found.clamps, &mut self.text);
+        found.event_lines(&mut self.text);
         self.violations = found.ratings.as_ref().map(Vec::len);
         if let Some(list @ [_, ..]) = found.ratings.as_deref() {
             ratings_cmd::table(list, &mut self.text);
@@ -175,15 +192,13 @@ fn or_failed(slot: Option<Done>) -> Done {
     })
 }
 
-/// Check the stepped parameters against the global `.param` lines (E1051).
-pub(crate) fn unknown_parameter(deck: &Deck, sweep: &StepSweep) -> Option<String> {
+/// Check the stepped parameters against the global `.param` lines: place and text of E1051.
+pub(crate) fn unknown_parameter(deck: &Deck, sweep: &StepSweep) -> Option<(SourceLoc, String)> {
     let defs = collect_definitions(deck, &mut Vec::new());
     let known = &defs.scopes[0].params;
-    sweep
-        .params
-        .iter()
-        .find(|p| !known.iter().any(|(n, _)| n == *p))
-        .cloned()
+    let mut lines = sweep.params.iter().zip(&sweep.locs);
+    let (name, loc) = lines.find(|(p, _)| !known.iter().any(|(n, _)| n == *p))?;
+    Some((loc.clone(), format!(".step: unknown parameter '{name}'")))
 }
 
 impl Runs<'_> {
@@ -255,7 +270,7 @@ impl Runs<'_> {
                 let send = send.clone();
                 scope.spawn(move || {
                     let mut base = None;
-                    while let Some(k) = room.take() {
+                    while let Some(k) = self.next(room) {
                         let mut result = Delivery {
                             k,
                             done: None,
@@ -318,6 +333,15 @@ impl Runs<'_> {
             let _ = writeln!(err, "notice: --jobs 1 because of --max-ram");
         }
         Ok(done.into_iter().map(or_failed).collect())
+    }
+
+    /// The next run to start.
+    fn next(&self, room: &Room) -> Option<usize> {
+        let cancelled = self.cancel.is_some_and(|c| c.load(Ordering::Relaxed));
+        if cancelled {
+            return None;
+        }
+        room.take()
     }
 
     /// Names of the measurements of the runs and whether they have a check, in the order of the
@@ -394,7 +418,7 @@ impl Runs<'_> {
                     .cloned()
                     .zip(values.iter().copied())
                     .collect();
-                flatten_stepped(deck, &FlattenOptions::default(), library.is_some(), &named)
+                self.opt.flatten(deck, library.is_some(), &named)
             }
             Vary::Elements { flat, tol, .. } => tol.apply(flat, values),
         }
@@ -528,6 +552,7 @@ impl Runs<'_> {
             Err(failed) => return stopped(d, &failed),
         };
         d.timing.parse = begin.elapsed();
+        crate::temperature_notices(simulation, &mut d.temperature);
         for w in &simulation.warnings {
             let _ = writeln!(d.text, "{}", w.format_with("warning"));
         }
@@ -570,6 +595,7 @@ impl Runs<'_> {
         let mut quiet = Vec::new();
         let notices = if part { &mut d.text } else { &mut quiet };
         let row_by_row = none || record_cmd::streams(simulation, notices);
+        let mut cancel = self.cancel.map(Cancel);
         let begin = Instant::now();
         let table = if row_by_row {
             let expect = |bytes| room.expect(bytes);
@@ -584,7 +610,7 @@ impl Runs<'_> {
                 (!none).then_some(&kept),
                 record,
                 (!record.failed_only()).then_some(&expect),
-                None,
+                cancel.as_mut().map(|c| c as &mut dyn RowSink),
                 &mut warning,
             );
             print_warnings(&mut d.text, "", &warning);
@@ -629,9 +655,12 @@ impl Runs<'_> {
         } else {
             // Its size shows only at the end; the others do not wait for it.
             room.expect(0);
-            let ran = simulation
-                .circuit
-                .run_table_with_warning(&simulation.settings, &mut warning);
+            let settings = &simulation.settings;
+            let circuit = &simulation.circuit;
+            let ran = match &mut cancel {
+                Some(c) => circuit.run_table_watched(settings, &mut warning, None, c),
+                None => circuit.run_table_with_warning(settings, &mut warning),
+            };
             print_warnings(&mut d.text, "", &warning);
             let result = match ran {
                 Ok(t) => {
@@ -743,7 +772,13 @@ impl Runs<'_> {
         let label = self.label();
         let mut failed = Vec::new();
         let mut measured = Vec::new();
+        let mut temperature = Vec::new();
         for (k, d) in done.into_iter().enumerate() {
+            // Once for all runs with the same text.
+            if d.temperature != temperature {
+                let _ = err.write_all(&d.temperature);
+                temperature = d.temperature;
+            }
             // `.step`: one progress line per step with its values; tolerance runs: a line
             // only before the messages of a run (the values are in the CSV).
             if values || matches!(self.vary, Vary::Params { .. }) {
@@ -868,6 +903,12 @@ pub(crate) fn run(
         },
         _ => ran,
     }
+}
+
+/// As [`run`] with an open stream, without files and standard output (LoHuWiKa#113). The caller
+/// ends the stream.
+pub(crate) fn run_into(s: &Runs<'_>, live: &mut Live<'_>, err: &mut dyn Write) -> RunOutcome {
+    run_all(s, Some(live), &mut std::io::sink(), err)
 }
 
 fn run_all(
@@ -1176,6 +1217,8 @@ mod tests {
             timing: false,
             // TC-198-1: new field, default value.
             reuse: Reuse::default(),
+            // TC-113-1: new field, nothing cancels.
+            cancel: None,
         };
         // TC-199-1: the rows go through the writer of many runs, same expected text.
         let done = vec![
@@ -1237,6 +1280,8 @@ mod tests {
             ratings: Ratings::Warn,
             timing: false,
             reuse: Reuse::default(),
+            // TC-113-1: new field, nothing cancels.
+            cancel: None,
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         assert_eq!(run(&runs, None, &mut out, &mut err).code, EXIT_OK);
@@ -1310,6 +1355,8 @@ mod tests {
             ratings: Ratings::Warn,
             timing: false,
             reuse: Reuse::default(),
+            // TC-113-1: new field, nothing cancels.
+            cancel: None,
         };
         let room = Room::new(sweep.runs.len(), Some(ram), None);
         let (mut out, mut err) = (Vec::new(), Vec::new());
