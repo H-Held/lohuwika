@@ -1,6 +1,6 @@
 # 290 - Stray field: reach the toroid ratios of the notes
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard
 - Task: none
 - Requested by: dennisclaude1
@@ -8,9 +8,9 @@
 - Base: dev
 - Branch: ticket/290-stray-field-toroid-ratios
 - Merge into: dev
-- Needs: 110
+- Needs: none (110 done)
 - Related: 110, 109
-- Decision: [open](../../decisions/open/2026-12-23-290-toroid-ratios.md)
+- Decision: [closed: A](../../decisions/closed/2026-12-23-290-toroid-ratios.md)
 - Version impact: Y
 
 ## Goal
@@ -47,3 +47,5 @@ body height above the winding, so it cancels only about 80 % at 5 mm.
 ## Decisions and assumptions
 
 - 2026-12-23: split from 110. The targets are not changed.
+- 2026-12-30: decision A (Henry): parts, sizes, distance and radius of the return wire are in the decision. Outside to top
+  needs the radius of the return wire in the model.

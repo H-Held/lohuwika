@@ -24,19 +24,25 @@ counts.
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | dennisclaude1 | dev | 030, [decision](../decisions/open/2026-12-23-200-speed-up-8-cores.md) |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
-| 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | blocked | expert | - | dev | 216, 223 |
+| 221 | [Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage](221-power-mosfet-vdmos/rd.md) | in-progress | expert | H-Held | dev | 216, 223 (engine part on `dev`) |
 | 223 | [Bug: Newton fails when current commutates through inductances and a freewheel diode](223-newton-fail-inductive-commutation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (stream, log and `watch` on `dev`), eda#004 (event channel in the fork merged) |
-| 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | blocked | medium | - | dev | [decision](../decisions/open/2026-12-22-245-kcl-limit.md) |
-| 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | blocked | hard | - | dev | 110, [decision](../decisions/open/2026-12-23-290-toroid-ratios.md) |
+| 245 | [KCL invariant limit below the rounding floor](245-kcl-limit-rounding-floor/rd.md) | ready | medium | - | dev | none |
+| 290 | [Stray field: reach the toroid ratios of the notes](290-stray-field-toroid-ratios/rd.md) | ready | hard | - | dev | 110 (done) |
 | 328 | [Coupled inductors saturate: `l_vs_current` with `coupling`](328-coupled-inductor-saturation/rd.md) | ready | expert | - | dev | none |
 | 329 | [Cleanup after 067 to 318](329-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 331 | [Netlists take `K` (coupled inductors) and `F` (current-controlled current source)](331-netlist-k-and-f-elements/rd.md) | blocked | hard | - | dev | [decision](../decisions/open/2026-12-25-331-basic-golden-k-line.md) (work done on `ticket/331-netlist-k-and-f-elements`) |
-| 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | blocked | easy | - | dev | [decision](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md) |
-| 333 | [`timer_l1` 1.3 times faster (rest of 192 R4)](333-timer-l1-speed/rd.md) | blocked | hard | - | dev | 192, [decision](../decisions/open/2026-12-26-192-timer-l1-speed.md) |
+| 331 | [Netlists take `K` (coupled inductors) and `F` (current-controlled current source)](331-netlist-k-and-f-elements/rd.md) | ready | hard | - | dev | none (work done on `ticket/331-netlist-k-and-f-elements`) |
+| 332 | [ESP32-S3 demo: boot of the real firmware now ends at 53 ms](332-esp32-demo-boot-time/rd.md) | ready | easy | - | dev | none |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
 | 355 | [Tests: missing tests found by cleanup 329 (engine, CLI, library, route, KiCad import)](355-missing-tests-cleanup-329/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 356 | [lohuwika-mcp: missing tests and duplicated code found by cleanup 329](356-mcp-tests-and-duplication/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 358 | [Resistors in series and capacitors in parallel become one element before a transient](358-series-parallel-merge/rd.md) | in-progress | hard | H-Held | dev | none |
+| 359 | [Prototype: whole time steps as machine code](359-whole-step-machine-code/rd.md) | in-progress | expert | H-Held | dev | none |
+| 360 | [Resistance and inductance of every trace in the simulation, switchable](360-board-parasitics-r-l/rd.md) | ready | expert | - | dev | none |
+| 361 | [Capacitance of copper in the simulation](361-board-parasitic-capacitance/rd.md) | blocked | expert | - | dev | 360 |
+| 362 | [Magnetic coupling between copper parts of the board](362-board-coil-coupling/rd.md) | blocked | hard | - | dev | 331 |
+| 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
+| 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | blocked | expert | - | dev | 192, 359 |
 
 ## Releases
 
@@ -52,6 +58,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 245, 290, 331, 332: ready since 2026-12-30, decided by Henry. 331 needs only one line, then 362 can start. 333 dropped.
 - 039: ready since 2026-12-30, 037 and 038 done.
 - 038 done 2026-12-30: fuse parts.
 - 037, 083, 178, 218 done 2026-12-30, in one batch. `import asc` could keep `.temp` as a line now (326, 218): 357.
@@ -72,7 +79,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 090 done 2026-12-22.
 - 093 done 2026-12-22.
 - 075 done 2026-12-22: `lohuwika trace stats|compare --html`.
-- 223: fixed on its branch, waits for a [decision](../decisions/open/2026-12-22-223-k1-led-current-limit.md) (limit of one value).
+- 223: decided 2026-12-30 (A): 2 % for one value until K1 uses the model of 221. [Decision](../decisions/closed/2026-12-22-223-k1-led-current-limit.md).
 - 169 done 2026-12-22: last Newton attempt with 200 iterations; also lets 170 run.
 - 170 done 2026-12-22: rounding floor in the last Newton attempt.
 - 089 done 2026-12-22.
@@ -319,17 +326,11 @@ No push to the ticket branch for 48 h or more (checked 2026-12-26 13:50 UTC; loc
 
 Locks of 037, 083, 113, 178, 218 and 323 to 327 were taken over on 2026-12-29
 and released the same day, see "Can start now". 210 stays with its lock holder.
-200 and 223 wait for Henry's decisions and keep their locks. 329 was taken over
+200 waits for a decision and keeps its lock, 223 is decided and keeps its lock. 329 was taken over
 (lock 20261227T233025Z-4cdef4b5) and stays with its new holder.
 
 ## Open decisions
 
-- [331](../decisions/open/2026-12-25-331-basic-golden-k-line.md): golden stderr of `basic.cir` without the K line (2026-12-25).
-- [332](../decisions/open/2026-12-25-332-esp32-demo-boot-time.md): times of the ESP32-S3 demo example +10 ms (2026-12-25).
-- [192](../decisions/open/2026-12-26-192-timer-l1-speed.md): speed limit of `timer_l1` in 192 R4 (2026-12-26).
-- [245](../decisions/open/2026-12-22-245-kcl-limit.md): rounding term in the KCL limit of the invariant tests (2026-12-22).
-- [290](../decisions/open/2026-12-23-290-toroid-ratios.md): toroid ratios of the notes (2026-12-23).
-- [223](../decisions/open/2026-12-22-223-k1-led-current-limit.md): limit of the LED current of K1 (2026-12-22).
 - [200](../decisions/open/2026-12-23-200-speed-up-8-cores.md): speed-up of parallel shooting needs a machine with 8 cores (2026-12-23).
 
 Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
