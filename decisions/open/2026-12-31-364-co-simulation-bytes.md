@@ -1,6 +1,6 @@
 # 364: may a co-simulation change in the last digits?
 
-- Ticket: 364
+- Ticket: 407 (was R5 of 364)
 - Asked: 2026-12-31, dennisclaude1
 - Status: open
 
@@ -35,10 +35,10 @@ A. `.tran` runs without firmware made the same change with 163, with these limit
 
 ## Blocked
 
-R5 of 364.
+407.
 
 ## Can continue
 
-R1 to R4, R6 and R8 of 364.
+364 without R5.
 
 ## Answer
