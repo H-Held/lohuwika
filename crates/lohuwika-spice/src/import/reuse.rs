@@ -104,7 +104,76 @@ pub fn changed_values(old: &FlatNetlist, new: &FlatNetlist) -> Option<Vec<(usize
     Some(out)
 }
 
+/// A value of the netlist that can change while it runs (LoHuWiKa#074).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Param(Place);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Place {
+    /// R, C or L: index in [`FlatNetlist::elements`].
+    Element(usize),
+    /// Device of a source.
+    Source(usize),
+}
+
+impl Param {
+    /// It has to be above 0.
+    #[must_use]
+    pub fn positive(self) -> bool {
+        matches!(self.0, Place::Element(_))
+    }
+}
+
 impl Simulation {
+    /// The parameter `key` of `element` of the netlist `flat`: `r`, `c` or `l` of a resistor,
+    /// capacitor or inductor, `dc` of a voltage or current source with a constant value. `None`
+    /// for everything else, also for coupled and saturating inductors.
+    ///
+    /// ```
+    /// use lohuwika_spice::import::{build_simulation, ImportOptions};
+    /// use lohuwika_spice::netlist::{flatten, read_spice_text, FlattenOptions, ReadOptions};
+    /// let deck = read_spice_text("t\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n", ".", "x", &ReadOptions::default());
+    /// let flat = flatten(&deck, &FlattenOptions::default());
+    /// let mut sim = build_simulation(&flat, &ImportOptions::default()).expect("valid netlist");
+    /// let r1 = sim.param(&flat, "R1", "r").expect("a resistor");
+    /// assert!(sim.set_param(r1, 2e3) && !sim.set_param(r1, 0.0));
+    /// assert_eq!(sim.param_value(r1), Some(2e3));
+    /// assert_eq!(sim.param(&flat, "R1", "c"), None);
+    /// ```
+    #[must_use]
+    pub fn param(&self, flat: &FlatNetlist, element: &str, key: &str) -> Option<Param> {
+        let (name, key) = (element.to_ascii_lowercase(), key.to_ascii_lowercase());
+        let found = if key == "dc" {
+            Param(Place::Source(self.sources.get(&name)?.0))
+        } else {
+            let k = flat.elements.iter().position(|e| e.name == name)?;
+            let own = has_value(&flat.elements[k]) && key == flat.elements[k].kind.to_string();
+            Param(Place::Element(own.then_some(k)?))
+        };
+        self.param_value(found).map(|_| found)
+    }
+
+    /// The value of `param` now, as in the netlist.
+    #[must_use]
+    pub fn param_value(&self, param: Param) -> Option<f64> {
+        match param.0 {
+            Place::Element(k) => {
+                let valued = self.valued.get(k)?.as_ref()?;
+                Some(self.circuit.value(valued.device)? / valued.factor)
+            }
+            Place::Source(device) => self.circuit.value(device),
+        }
+    }
+
+    /// Change `param`. `false`: not possible, nothing changed.
+    #[must_use]
+    pub fn set_param(&mut self, param: Param, value: f64) -> bool {
+        match param.0 {
+            Place::Element(k) => self.set_values(&[(k, value)]),
+            Place::Source(device) => self.circuit.set_source(device, value).is_ok(),
+        }
+    }
+
     /// Give the R, C and L of the netlist new values, `(index in FlatNetlist::elements, value)`,
     /// as if it had been imported with them. `false`: not possible, for example a value of 0;
     /// nothing changed, the netlist needs a new import.

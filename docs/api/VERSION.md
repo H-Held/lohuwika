@@ -52,8 +52,7 @@ Rust: `lohuwika_core::version::check_compat(client, client_version, expect_api)`
 
 ## JSON-RPC
 
-The JSON-RPC server comes with INT-14; this section fixes its version fields
-now.
+The JSON-RPC server is [`lohuwika session`](session.md) (LoHuWiKa#074).
 
 - Every response carries `"lohuwika_api": "MAJOR.MINOR"` next to `jsonrpc` and
   `id`, also error responses.

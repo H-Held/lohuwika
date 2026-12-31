@@ -64,7 +64,7 @@ pub(crate) use interference::{MAINS_RMS, TELEGRAPH_HIGH, TELEGRAPH_LOW, WIFI_AMP
 pub(crate) use nets::{is_ground, NetGraph};
 pub use noise::NoiseSweep;
 pub use pole_zero::{PoleZero, MAX_PZ_NODES};
-pub use reuse::changed_values;
+pub use reuse::{changed_values, Param};
 pub use sweep::{DcAxis, DcSweep, DcTarget, MAX_DC_POINTS};
 pub(crate) use temperature::{has_resistor_keys, Celsius, EG, PHI, RESISTOR_KEYS, XTI};
 pub use temperature::{temperature_problem, ABSOLUTE_ZERO, NOMINAL_CELSIUS};
@@ -180,6 +180,8 @@ pub struct Simulation {
     pub temperature_notices: Vec<Diagnostic>,
     /// The R, C and L among the elements of the netlist (LoHuWiKa#198).
     pub(crate) valued: Vec<Option<Valued>>,
+    /// Device index and unit of the V and I sources.
+    pub(crate) sources: std::collections::HashMap<String, (usize, &'static str)>,
     /// First device of each element and part item with its name and model, ascending.
     pub(crate) owners: Vec<Owner>,
 }
@@ -306,6 +308,7 @@ pub(crate) fn build(
             temperature: NOMINAL_CELSIUS,
             temperature_notices: Vec::new(),
             valued: Vec::new(),
+            sources: std::collections::HashMap::new(),
             owners: Vec::new(),
         },
         tran: Tran::default(),
@@ -416,6 +419,7 @@ impl Importer<'_> {
         self.apply_initial_conditions()?;
         self.keep_signals();
         self.sim.start = self.tran.start;
+        self.sim.sources = self.sources;
         Ok(self.sim)
     }
     /// Add the expanded part instances.

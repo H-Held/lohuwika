@@ -73,6 +73,13 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// It was taken from a run of `c`, and no device was added since.
+    fn fits(&self, c: &Circuit) -> bool {
+        self.circuit == c.id
+            && self.devices == c.devices.len()
+            && self.junctions == c.junctions.len()
+    }
+
     /// Time of the snapshot: the time the [`Transient`] had reached
     /// ([`Transient::time`]).
     #[must_use]
@@ -195,6 +202,31 @@ impl<'a> Transient<'a> {
     /// - `E0354: advance_to: time <t> is after stop time <stop>`;
     ///   `E0354: advance_to: time must be a number, got NaN`
     pub fn advance_to(&mut self, t: f64) -> Result<()> {
+        self.advance_while(t, &mut |_| true).map(|_| ())
+    }
+
+    /// [`advance_to`](Self::advance_to) that asks `go_on` after every accepted step, with the time
+    /// of the step (LoHuWiKa#074). After a `false` the transient stays at that time and can go on
+    /// from there. Returns whether it reached `t`.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::{Circuit, Settings, Transient, Waveform};
+    /// let mut c = Circuit::new();
+    /// c.voltage("in", "0", Waveform { high: 1.0, ..Waveform::default() }, "").unwrap();
+    /// c.resistor("in", "out", 1e3).unwrap();
+    /// c.capacitor("out", "0", 1e-6).unwrap();
+    /// let settings = Settings { stop: 1e-3, max_step: 1e-5, ..Settings::default() };
+    /// let mut t = Transient::new();
+    /// t.start(&c, &settings).unwrap();
+    /// assert!(!t.advance_while(1e-3, &mut |now| now < 0.5e-3).unwrap());
+    /// let now = t.time().unwrap();
+    /// assert!(now >= 0.5e-3 && now < 0.52e-3);
+    /// assert!(t.advance_while(1e-3, &mut |_| true).unwrap());
+    /// ```
+    ///
+    /// # Errors
+    /// As [`advance_to`](Self::advance_to).
+    pub fn advance_while(&mut self, t: f64, go_on: &mut dyn FnMut(f64) -> bool) -> Result<bool> {
         let Some(run) = self.run.as_mut() else {
             return not_started("advance_to");
         };
@@ -208,17 +240,23 @@ impl<'a> Transient<'a> {
         let stop = run.settings().stop;
         check_stop("advance_to", t, stop)?;
         if t == self.now {
-            return Ok(());
+            return Ok(true);
         }
         if t < stop {
             run.add_stop(t);
         }
-        let outcome = run.advance(t);
+        let outcome = run.advance_while(t, go_on);
         run.finish();
         match outcome {
+            // The tolerance of the time loop.
+            Ok(()) if run.time() < t - 1e-14 => {
+                run.remove_stop(t);
+                self.now = run.time();
+                Ok(false)
+            }
             Ok(()) => {
                 self.now = t;
-                Ok(())
+                Ok(true)
             }
             Err(e) => Err(step_failed("advance_to", run.time(), &e)),
         }
@@ -257,16 +295,56 @@ impl<'a> Transient<'a> {
             return not_started("restore");
         };
         let c = run.circuit();
-        if snapshot.circuit != c.id
-            || snapshot.unknowns != run.unknowns()
-            || snapshot.devices != c.devices.len()
-            || snapshot.junctions != c.junctions.len()
-        {
+        if !snapshot.fits(c) || snapshot.unknowns != run.unknowns() {
             return invalid("E0351: restore: snapshot belongs to another circuit");
         }
         run.apply(&snapshot.run);
         self.now = snapshot.now;
         Ok(())
+    }
+
+    /// Go on from `snapshot` after [`Circuit::set_value`] or [`Circuit::set_source`] changed
+    /// `circuit` (LoHuWiKa#074). Node voltages and inductor currents, and with them the state of
+    /// every capacitor and inductor, stay as in the snapshot. `result` is the
+    /// [`into_result`](Self::into_result) of the earlier transient; samples after the snapshot are
+    /// removed.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::{Circuit, Settings, Transient, Waveform};
+    /// let mut c = Circuit::new();
+    /// c.voltage("in", "0", Waveform { high: 1.0, ..Waveform::default() }, "").unwrap();
+    /// let r = c.devices();
+    /// c.resistor("in", "out", 1e3).unwrap();
+    /// c.capacitor("out", "0", 1e-6).unwrap();
+    /// let settings = Settings { stop: 3e-3, max_step: 1e-5, ..Settings::default() };
+    /// let mut t = Transient::new();
+    /// t.start(&c, &settings).unwrap();
+    /// t.advance_to(1e-3).unwrap();
+    /// let (saved, result) = (t.snapshot().unwrap(), t.into_result().unwrap());
+    /// c.set_value(r, 2e3).unwrap();
+    /// let mut t = Transient::resume(&c, &settings, &saved, result).unwrap();
+    /// t.advance_to(3e-3).unwrap();
+    /// // 1 ms with tau = 1 ms, then 2 ms with tau = 2 ms.
+    /// let v = t.result().unwrap().samples.last().unwrap().volts[2];
+    /// assert!((v - (1.0 - (-2.0_f64).exp())).abs() < 1e-3);
+    /// ```
+    ///
+    /// # Errors
+    /// `E0351: resume: snapshot belongs to another circuit`; invalid settings as
+    /// [`start`](Self::start).
+    pub fn resume(
+        circuit: &'a Circuit,
+        settings: &'a Settings,
+        snapshot: &Snapshot,
+        result: SimResult,
+    ) -> Result<Self> {
+        if !snapshot.fits(circuit) {
+            return invalid("E0351: resume: snapshot belongs to another circuit");
+        }
+        Ok(Self {
+            run: Some(Run::resume(circuit, settings, &snapshot.run, result)?),
+            now: snapshot.now,
+        })
     }
 
     /// Compare the rates of both sides of the communication link `link` at the time reached

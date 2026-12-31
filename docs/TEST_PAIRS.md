@@ -409,6 +409,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | adaptive steps | `core/sim::rc_fixed_adaptive_reuse_and_bdf2` | `core/sim::invalid_settings_are_rejected` |
 | dense and sparse solver | `core/sparse_lu::sparse_lu_random_matrices_meet_residual_limit` | `core/sparse_lu::singular_matrix_with_default_backend` |
 | compiled solver | `core/compiled_parts::led_strands_run_compiled_within_the_limit` | `core/sparse_plan::building_on_bad_input_is_an_error` |
+| stepwise run with new values | `core/stepwise::step074_new_values_in_a_switching_circuit` | `core/stepwise::step074_resume_of_another_circuit_fails_with_e0351` |
+| live session (JSON-RPC) | `cli/session::step074_c10_example_of_the_docs` `cli/session::step074_c06_progress_comes_every_100_ms` | `cli/session::step074_c11_messages_that_are_no_requests` `cli/session::step074_c09_closed_input_ends_the_process` |
 | stepwise run, snapshot | `core/stepwise::step029_c07_restore_reproduces_the_run` | `core/stepwise::step029_c08_snapshot_of_another_circuit_fails_with_e0351` |
 | library part in a netlist | `cli/library_parts::lib010_c01_divider` | `cli/library_parts::all_card_errors_in_one_run` |
 | reference test of a part | `cli/library_parts::every_stimulus_and_expectation_kind` | `cli/library_parts::every_expectation_kind_detects_a_wrong_value` |
@@ -763,6 +765,12 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1104 | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::c10_c11_files_that_are_no_schematic` |
 | E1105 | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_symbol_files` |
 | E1106 | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::c10_c11_files_that_are_no_schematic` |
+| E1110 | `cli/session::step074_c02_same_values_as_a_run` | `cli/session::step074_c07_nothing_works_without_a_netlist` |
+| E1111 | `cli/session::step074_c03_new_resistor_counts_at_once` | `cli/session::step074_c08_unknown_parameters` |
+| E1112 | `cli/session::step074_c03_source` | `cli/session::step074_c04_zero_ohm_is_refused` |
+| E1113 | `cli/session::step074_c05_restore_gives_the_same_again` | `cli/session::step074_c12_other_errors` |
+| E1114 | `cli/session::step074_c02_same_values_as_a_run` | `cli/session::step074_c12_other_errors` |
+| E1115 | `cli/session::step074_library_parts` | `cli/session::step074_load_errors_leave_no_netlist` |
 | E1120 | `cli/laplace::c1_c2_c16_first_order_low_pass` | `cli/laplace::c4_c6_c9_c10_c12_c17_refused_expressions` |
 | E1121 | `cli/laplace::numerator_of_full_degree_and_two_sources` | `cli/laplace::c4_c6_c9_c10_c12_c17_refused_expressions` |
 | E1122 | `cli/laplace::c3_second_order_overshoot` | `cli/laplace::c4_c6_c9_c10_c12_c17_refused_expressions` |

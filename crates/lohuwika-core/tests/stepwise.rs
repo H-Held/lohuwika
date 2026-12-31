@@ -10,8 +10,8 @@ use std::fs;
 use std::time::Instant;
 
 use lohuwika_core::sim::circuit::{
-    Circuit, GateDriver, LteMethod, Method, Sample, Settings, Snapshot, Transient, Waveform,
-    TIME_CONTROL,
+    Circuit, GateDriver, LteMethod, Method, Sample, Settings, Snapshot, Transient, WavePoint,
+    Waveform, TIME_CONTROL,
 };
 use lohuwika_core::Error;
 
@@ -698,4 +698,139 @@ fn step029_every_code_has_an_explain_text() {
     // Negative: a doc without the E0353 row is caught.
     let cut = doc.replace("| E0353 |", "| E0353x |");
     assert_eq!(undocumented(&cut, &c), ["E0353"]);
+}
+
+/// Chopper with a diode, an inductor and a capacitor; `supply` and the load resistor are the first
+/// two devices.
+fn chopper(supply: Waveform, load: f64) -> Circuit {
+    let mut c = Circuit::new();
+    c.voltage("in", "0", supply, "").unwrap();
+    c.resistor("out", "0", load).unwrap();
+    c.voltage("g", "0", pulse(0.0, 5.0, 1e-6, 1e-7, 1e-7, 4e-6, 1e-5), "")
+        .unwrap();
+    c.voltage_switch("in", "sw", "g", "0", 0.05, 1e6, 2.5, 0.1, false)
+        .unwrap();
+    c.diode("0", "sw", 1e-12, 0.02585).unwrap();
+    c.inductor("sw", "out", 47e-6, "i(l)").unwrap();
+    c.capacitor("out", "0", 10e-6).unwrap();
+    c
+}
+
+fn output(t: &Transient<'_>) -> (f64, f64) {
+    let r = t.result().unwrap();
+    let out = r.nodes.iter().position(|n| n == "out").unwrap();
+    let last = r.samples.last().unwrap();
+    (last.volts[out], last.amps[0])
+}
+
+/// LoHuWiKa#074: a new supply voltage at 205 us gives the same as one run whose source jumps there,
+/// with every method; a new load resistor changes the output, not the state at the change.
+#[test]
+fn step074_new_values_in_a_switching_circuit() {
+    let jump = |v: &[(f64, f64)]| Waveform {
+        trace: v
+            .iter()
+            .map(|&(time, volts)| WavePoint { time, volts })
+            .collect(),
+        ..Waveform::default()
+    };
+    let at = 205e-6;
+    for method in [Method::BackwardEuler, Method::Trapezoid, Method::BDF2] {
+        for (adaptive, lte_method) in [
+            (false, LteMethod::default()),
+            (true, LteMethod::StepDoubling),
+            (true, LteMethod::Predictor),
+        ] {
+            let settings = Settings {
+                stop: 500e-6,
+                max_step: 2e-8,
+                method,
+                adaptive,
+                lte_method,
+                ..Settings::default()
+            };
+            let what = format!("{method:?} {adaptive} {lte_method:?}");
+            let supply = jump(&[(0.0, 12.0), (at, 12.0), (at + 1e-12, 18.0), (1.0, 18.0)]);
+            let whole = chopper(supply, 5.0);
+            let mut t = Transient::new();
+            t.start(&whole, &settings).unwrap();
+            t.advance_to(settings.stop).unwrap();
+            let expected = output(&t);
+
+            let mut c = chopper(dc(12.0), 5.0);
+            let mut t = Transient::new();
+            t.start(&c, &settings).unwrap();
+            t.advance_to(at).unwrap();
+            let before = output(&t);
+            let (saved, result) = (t.snapshot().unwrap(), t.into_result().unwrap());
+            let kept = bits(&result.samples);
+            c.set_source(0, 18.0).unwrap();
+            let mut t = Transient::resume(&c, &settings, &saved, result.clone()).unwrap();
+            assert_eq!(output(&t), before, "{what}");
+            t.advance_to(settings.stop).unwrap();
+            assert!(bits(&t.result().unwrap().samples).starts_with(&kept));
+            let found = output(&t);
+            let near = |a: f64, b: f64| (a - b).abs() < 5e-3 * b.abs();
+            assert!(
+                near(found.0, expected.0) && near(found.1, expected.1),
+                "{what}: {found:?} {expected:?}"
+            );
+            // The change matters.
+            assert!(found.0 > 1.2 * before.0, "{what}: {found:?} {before:?}");
+
+            c.set_source(0, 12.0).unwrap();
+            c.set_value(1, 10.0).unwrap();
+            let n = result.samples.len();
+            let mut t = Transient::resume(&c, &settings, &saved, result).unwrap();
+            t.advance_to(at + 1e-6).unwrap();
+            let r = t.result().unwrap();
+            let (a, b) = (&r.samples[n - 1], &r.samples[n]);
+            let out = r.nodes.iter().position(|n| n == "out").unwrap();
+            assert!((a.volts[out] - b.volts[out]).abs() < 1e-3, "{what}");
+            assert!((a.amps[0] - b.amps[0]).abs() < 1e-2, "{what}");
+        }
+    }
+}
+
+#[test]
+fn step074_resume_of_another_circuit_fails_with_e0351() {
+    let (a, mut b) = (rc(), rc());
+    let s = rc_settings();
+    let mut t = Transient::new();
+    t.start(&a, &s).unwrap();
+    t.advance_to(1e-3).unwrap();
+    let saved = t.snapshot().unwrap();
+    let result = t.into_result().unwrap();
+    let text = "E0351: resume: snapshot belongs to another circuit";
+    let e = Transient::resume(&b, &s, &saved, result.clone())
+        .err()
+        .unwrap();
+    assert_eq!(message(&e), text);
+    // A device more is another circuit too.
+    let mut t = Transient::new();
+    t.start(&b, &s).unwrap();
+    let saved = t.snapshot().unwrap();
+    drop(t);
+    b.resistor("out", "0", 1.0).unwrap();
+    let e = Transient::resume(&b, &s, &saved, result).err().unwrap();
+    assert_eq!(message(&e), text);
+}
+
+/// A piece that `go_on` ends early stays at its last step and goes on from there.
+#[test]
+fn step074_advance_while_stops_and_goes_on() {
+    let (c, s) = (rc(), rc_settings());
+    let mut t = Transient::new();
+    let e = t.advance_while(1e-3, &mut |_| true).err().unwrap();
+    assert_eq!(message(&e), "E0352: advance_to called before start");
+    t.start(&c, &s).unwrap();
+    assert_eq!(t.advance_while(1.5e-3, &mut |now| now < 1e-3), Ok(false));
+    let now = t.time().unwrap();
+    assert!((1e-3..1.02e-3).contains(&now), "{now}");
+    assert_eq!(t.result().unwrap().samples.last().unwrap().time, now);
+    t.advance_to(s.stop).unwrap();
+    let times: Vec<f64> = t.result().unwrap().samples.iter().map(|s| s.time).collect();
+    assert!(times.windows(2).all(|w| w[0] < w[1]));
+    let v = t.result().unwrap().samples.last().unwrap().volts[2];
+    assert!((v - (1.0 - (-2.0_f64).exp())).abs() < 1e-4, "{v}");
 }
