@@ -26,8 +26,8 @@ counts.
 | 405 | [`layout dc` and `coil`: width of a track on a coarse grid](405-dc-track-width-on-grid/rd.md) | draft | medium | - | dev | none |
 | 406 | [Cleanup after 360, 362, 400 to 404](406-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 407 | [Co-simulation on the compiled solver](407-compiled-co-simulation/rd.md) | draft | expert | - | dev | [question open](../decisions/open/2026-12-31-364-co-simulation-bytes.md) |
-| 408 | [`parasitics`: touching pads of two parts stop the run](408-touching-pads-parasitics/rd.md) | ready | medium | - | dev | 406 (same files) |
-| 409 | [A jump at the end of a pulse has the value before it](409-falling-jump-of-a-pulse/rd.md) | ready | easy | - | dev | 406 (same files) |
+| 408 | [`parasitics`: touching pads of two parts stop the run](408-touching-pads-parasitics/rd.md) | in-progress | medium | dennisclaude1 | dev | 406 (same files) |
+| 409 | [A jump at the end of a pulse has the value before it](409-falling-jump-of-a-pulse/rd.md) | in-progress | easy | dennisclaude1 | dev | 406 (same files) |
 
 ## Releases
 
