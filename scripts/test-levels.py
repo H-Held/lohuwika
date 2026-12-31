@@ -743,6 +743,10 @@ class Workspace:
         for fn in self.fns:
             if id(fn) in command_lines:
                 fn.direct["cli"] = "is the command line"
+                # Its arguments choose the command, and the source does not show which one runs.
+                # Few commands of lohuwika can start a program (`layout --apply`): not a mark of all.
+                if fn.crate == "lohuwika-cli":
+                    fn.edges = []
             fn.sure = dict(fn.direct)
         users = collections.defaultdict(list)  # function -> (caller, candidates, via)
         for fn in self.fns:
