@@ -234,4 +234,46 @@ mod tests {
         let mirrored = [0, 1, 2, 3].map(|t| at(true, t));
         assert_eq!(mirrored, [(84, 296), (196, 216), (116, 104), (4, 184)]);
     }
+
+    fn placed(symbol: &str, name: Option<&str>) -> Placed {
+        let name = name.map(|n| attribute("InstName", n));
+        Placed {
+            symbol: symbol.to_owned(),
+            at: (0, 0),
+            orientation: (false, 0),
+            attributes: name.into_iter().collect(),
+        }
+    }
+
+    fn parts(symbols: Vec<Placed>) -> Result<Vec<Part>> {
+        let sheet = Sheet {
+            symbols,
+            ..Sheet::default()
+        };
+        place(&sheet, &[], "a.asc")
+    }
+
+    #[test]
+    fn a_name_gets_the_letter_of_its_element() {
+        let found = parts(vec![
+            placed("res", Some("R1")),
+            placed("RES", Some("load 2")),
+            placed("cap", None),
+        ])
+        .expect("standard symbols");
+        let names: Vec<&str> = found.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["R1", "Rload_2", "C_3"]);
+    }
+
+    #[test]
+    fn a_symbol_without_pin_data_is_refused() {
+        let e = parts(vec![placed("opamp", None)])
+            .map(|_| ())
+            .expect_err("opamp");
+        assert_eq!(e.code, "E1100");
+        assert_eq!(
+            e.message,
+            "symbol 'opamp' at (0, 0): no pin data; put opamp.asy next to the file or use --symbols"
+        );
+    }
 }

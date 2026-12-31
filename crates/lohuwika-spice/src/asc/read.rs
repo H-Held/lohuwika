@@ -222,3 +222,90 @@ impl Sheet {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn utf16(text: &str, mark: bool) -> Vec<u8> {
+        let mark = mark.then_some(0xfeff);
+        let units = mark.into_iter().chain(text.encode_utf16());
+        units.flat_map(u16::to_le_bytes).collect()
+    }
+
+    #[test]
+    fn utf16_utf8_and_windows_1252_are_read() {
+        assert_eq!(decode(&utf16("Ab", true)).as_deref(), Some("\u{feff}Ab"));
+        assert_eq!(decode(&utf16("Ab", false)).as_deref(), Some("Ab"));
+        assert_eq!(decode("µ".as_bytes()).as_deref(), Some("µ"));
+        // Windows-1252: 0x80 is the euro sign, 0xB5 the micro sign.
+        assert_eq!(decode(&[b'a', 0x80, 0xb5]).as_deref(), Some("a€µ"));
+    }
+
+    #[test]
+    fn half_a_utf16_unit_a_nul_or_an_unused_byte_is_no_text() {
+        assert_eq!(decode(&[0xff, 0xfe, b'a']), None);
+        assert_eq!(decode(b"abc\0"), None);
+        // 0x81 has no character in Windows-1252.
+        assert_eq!(decode(&[b'a', 0x81]), None);
+    }
+
+    #[test]
+    fn coordinates_beyond_the_limit_are_no_point() {
+        assert_eq!(
+            point("-100000000 100000000 x"),
+            Some(((-LARGEST, LARGEST), "x"))
+        );
+        for text in ["100000001 0", "0 -100000001", "1", "1.5 0", ""] {
+            assert_eq!(point(text), None, "'{text}'");
+        }
+    }
+
+    #[test]
+    fn orientations_are_r_or_m_with_a_right_angle() {
+        assert_eq!(orientation("R0"), Some((false, 0)));
+        assert_eq!(orientation("m270"), Some((true, 3)));
+        for text in ["R45", "X90", "R", ""] {
+            assert_eq!(orientation(text), None, "'{text}'");
+        }
+    }
+
+    #[test]
+    fn a_semicolon_in_a_quoted_name_is_no_comment() {
+        assert_eq!(without_comment(".op ; x"), ".op ");
+        assert_eq!(without_comment(".inc \"a;b\" ;c"), ".inc \"a;b\" ");
+    }
+
+    #[test]
+    fn one_text_holds_several_directives_and_continuations() {
+        let mut s = Sheet::default();
+        s.directive(".tran 1m\\n+ uic\\n* note\\n\\n.op ; c", 7);
+        let want = [(".tran 1m uic".to_owned(), 7), (".op".to_owned(), 7)];
+        assert_eq!(s.directives, want);
+        // Nothing to continue: the line stays as written.
+        let mut s = Sheet::default();
+        s.directive("+ uic", 1);
+        assert_eq!(s.directives, [("+ uic".to_owned(), 1)]);
+    }
+
+    #[test]
+    fn a_broken_line_names_its_number() {
+        let message = |line: &str| {
+            let text = format!("Version 4\n{line}\n");
+            sheet(&text, "a.asc").map(|_| ()).expect_err(line)
+        };
+        for (line, key) in [
+            ("WIRE 0 0 1", "WIRE"),
+            ("FLAG 0 0", "FLAG"),
+            ("SYMBOL res 0 R0", "SYMBOL"),
+            ("TEXT 0", "TEXT"),
+        ] {
+            let e = message(line);
+            let want = format!("a.asc line 2: invalid {key} line");
+            assert_eq!((e.code, e.message), ("E1106", want), "{line}");
+        }
+        let e = message("SYMBOL res 0 0 R45");
+        let want = "a.asc line 2: unknown orientation 'R45'".to_owned();
+        assert_eq!((e.code, e.message), ("E1103", want));
+    }
+}
