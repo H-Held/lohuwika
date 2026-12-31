@@ -82,20 +82,28 @@ takes such a word for the keyword: rename the net there. Names that only start w
 
 `.ac dec|oct|lin` stays, also `.meas ac` with the functions and signals of
 [`.meas ac`](ac-analysis.md#meas-ac) when the sheet has such a line. `lohuwika run` takes only one of `.tran`, `.dc`,
-`.ac`, `.noise` and `.pz`: leave one active in the schematic. `mag(...)`, `db(...)` and `ph(...)` of LTspice are not
+`.ac`, `.noise`, `.pz` and `.hb`: leave one active in the schematic. `mag(...)`, `db(...)` and `ph(...)` of LTspice are not
 translated: write `mag_db(...)` and `phase_deg(...)`.
 
 `.noise V(...) <source> dec|oct|lin` stays: [noise-analysis.md](noise-analysis.md), also `.pz` in the form of
-[pole-zero.md](pole-zero.md#line). `lohuwika run` has no `.meas` for them, so in a sheet with only such an analysis
+[pole-zero.md](pole-zero.md#line) and `.hb <f0> <harmonics>` ([hb.md](hb.md#line)). `lohuwika run` has no `.meas` for them, so in a sheet with only such an analysis
 every `.meas` line becomes a comment. `.check`, `.fft`, `.loop`, `.probe`, `.stim` and `.tol` stay as they are:
 they are lines of LoHuWiKa.
+
+`.dc` with start, stop and increment stays ([dc-sweep.md](dc-sweep.md)).
+
+`K` lines with two inductors and a factor between -1 and 1, and `F` lines with a voltage source and a gain, stay:
+[coupled-and-current-controlled.md](coupled-and-current-controlled.md). `K1 L1 L2 1`, the ideal transformer of LTspice,
+becomes a comment, so **the windings are not coupled**: write 0.9999 in the schematic. For three windings write one line per
+pair.
 
 `.temp` with one number or one `{expression}` stays: [temperature](temperature.md).
 
 `.board` lines and `coil=` of an inductor ([PCB coils](pcb-coils.md)) stay.
 
 A line LoHuWiKa does not run stays as `* not supported by lohuwika: <line>` and is a warning: for example
-`.four`, `.ac list`, `.noise ... list`, `.temp` with a list of temperatures, `.tf`, `.func`, `K` elements, `.step temp`, `startup` in `.tran`, plot options. Syntax of measurements:
+`.four`, `.ac list`, `.noise ... list`, `.dc ... list`, `.temp` with a list of temperatures, `.tf`, `.func`, `K` lines with a factor of 1
+or with three inductors, `.step temp`, `startup` in `.tran`, plot options. Syntax of measurements:
 [measurements.md](measurements.md).
 
 ## Included files

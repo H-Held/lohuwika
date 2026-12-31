@@ -1059,3 +1059,60 @@ mod speed_medium {
         p.revs_rise();
     }
 }
+
+/// LoHuWiKa#366 C1, C2: `.tol` of a part parameter, as with `run --mc`; without a library E1062.
+#[test]
+fn t366_tolerance_of_a_part_parameter() {
+    let dir = Dir::new();
+    let part = "XRL out 0 generic_resistor resistance=1\n.tol xrl.resistance 10";
+    let net = dir.write("n.cir", &netlist(20).replace("RL out 0 1", part));
+    let library = format!("{ROOT}/library");
+    let args = ["--netlist", &net, "--mc", "2", "--checks", "kelvin"];
+    let mut p = Program::start(&dir, &[&args[..], &["--library", &library]].concat());
+    let last = p.finished(0);
+    let drop = &last["meas"]["drop"];
+    assert!(
+        number(&drop["max"]) > number(&drop["min"]),
+        "no spread: {last}"
+    );
+
+    let net = dir.write(
+        "plain.cir",
+        &netlist(20).replace(".tol c 0", ".tol xrl.resistance 10"),
+    );
+    let args = ["--netlist", &net, "--mc", "2", "--checks", "kelvin"];
+    let (mut child, _) = spawn(&dir.board(), &args);
+    let (code, err) = ended(&mut child);
+    let want = "error E1062: .tol: 'xrl.resistance' needs a part library: give --library <dir>\n";
+    assert!(code == 1 && err.ends_with(want), "{code} {err}");
+}
+
+/// LoHuWiKa#366 C3, C4: warnings of the import come once at the start.
+#[test]
+fn t366_warnings_of_the_import() {
+    let dir = Dir::new();
+    for (source, count) in [("V1 in 0 dc 10 ac 1", 1), ("V1 in 0 10", 0)] {
+        let net = dir.write("n.cir", &netlist(10).replace("V1 in 0 10", source));
+        let args = [
+            "--netlist",
+            &net,
+            "--mc",
+            "3",
+            "--seed",
+            "1",
+            "--checks",
+            "kelvin",
+        ];
+        let mut p = Program::start(&dir, &args);
+        p.finished(0);
+        // A second state does not repeat it.
+        dir.save(moved(if count == 0 { 0.1 } else { 0.2 }));
+        p.finished(1);
+        p.child.kill().expect("kill");
+        let (_, err) = ended(&mut p.child);
+        let warnings: Vec<&str> = err.lines().filter(|l| l.contains("warning")).collect();
+        assert_eq!(warnings.len(), count, "{err}");
+        let text = "warning: v1: ac specification ignored (transient only)";
+        assert!(warnings.iter().all(|w| w.ends_with(text)), "{err}");
+    }
+}

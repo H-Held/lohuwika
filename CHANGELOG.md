@@ -596,6 +596,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika live --mc --library`: `.tol` takes parameters of library parts, as `run --mc` does; before, it ended with E1062. Warnings
+  about the netlist come once at the start ([docs/api/live.md](docs/api/live.md#when-it-runs), LoHuWiKa#366). (Z)
+- `lohuwika import asc`: `.hb`, `K` lines with two inductors and `F` lines are copied; before, they became comments, so the
+  coupling of a transformer was lost. `.dc` with `list`, `dec` or `oct` becomes a comment with a warning; before, `run` stopped at it.
+  A coupling of 1 or more stays a comment, because `run` refuses it. `.meas` lines next to `.hb` become comments
+  ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#369). (Z)
 - Example `examples/esp32-demo`: the button step comes at 58 ms and the run ends at 80 ms, 10 ms later than before. The firmware
   starts at 53 ms in the current lohuwika-emu (emu#052, emu#053). Measured values and limits are unchanged (LoHuWiKa#332). (Z)
 - `lohuwika import kicad`: a `<project>.lohuwika.toml` that is there but cannot be read is an error (E1498); before, its

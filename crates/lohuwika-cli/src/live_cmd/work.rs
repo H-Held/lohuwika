@@ -13,7 +13,7 @@ use lohuwika_layout::config::{Config, LiveSource};
 use lohuwika_layout::live::{check, value, Checked};
 use lohuwika_layout::LayoutError;
 use lohuwika_spice::import::ImportOptions;
-use lohuwika_spice::netlist::{step_sweep, tolerances, FlatNetlist, Toleranced};
+use lohuwika_spice::netlist::{step_sweep, tolerances_with_parts, FlatNetlist, Toleranced};
 use serde_json::{json, Value};
 
 use super::watch::Bytes;
@@ -106,7 +106,12 @@ impl Monte {
             let _ = writeln!(err, "{}: error E1063: {text}", w.netlist);
             return Err(EXIT_INPUT);
         }
-        let tol = tolerances(&flat).map_err(|e| crate::step_refused(&e, err))?;
+        // The runs print none.
+        for w in &simulation.warnings {
+            let _ = writeln!(err, "{}", w.format_with("warning"));
+        }
+        let tol = tolerances_with_parts(&flat, library.as_ref());
+        let tol = tol.map_err(|e| crate::step_refused(&e, err))?;
         let mut params = Vec::new();
         for p in &config.live {
             let name = p.element.to_ascii_lowercase();
