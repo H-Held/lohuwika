@@ -1,10 +1,10 @@
 # 408 - `parasitics`: touching pads of two parts stop the run
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bugs get their own ticket)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/408-touching-pads-parasitics
 - Merge into: dev

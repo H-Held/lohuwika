@@ -306,18 +306,10 @@ pub fn resolve(deck: &mut Deck, source: &dyn CoilSource) {
         let text = "E1489: .board: only one .board line is supported";
         errors.push(Diagnostic::new(&second.loc, text));
     }
-    let failed = |line: &BoardLine, code: &str, message: &str| {
-        Diagnostic::new(&line.loc, format!("{code}: {message}"))
-    };
     if let (Some(board), true) = (deck.boards.first(), errors.is_empty()) {
         match source.check(board) {
             Ok(sum) => coils.messages.sum = Some(sum),
-            Err(BoardError::Failed { code, message }) => {
-                errors.push(failed(board, &code, &message));
-            }
-            Err(BoardError::NoCoil { config }) => {
-                errors.push(failed(board, "E1483", &format!("no coils in {config}")));
-            }
+            Err(e) => errors.push(refused(board, e)),
         }
         if coils.messages.errors.is_empty() {
             for name in deck.lines.iter().filter_map(coil_of) {
@@ -338,8 +330,8 @@ pub fn resolve(deck: &mut Deck, source: &dyn CoilSource) {
                     Err(BoardError::NoCoil { config }) => {
                         coils.missing.insert(name, config);
                     }
-                    Err(BoardError::Failed { code, message }) => {
-                        coils.messages.errors.push(failed(board, &code, &message));
+                    Err(e) => {
+                        coils.messages.errors.push(refused(board, e));
                         coils.missing.insert(name, String::new());
                     }
                 }
@@ -357,13 +349,7 @@ pub fn resolve(deck: &mut Deck, source: &dyn CoilSource) {
                         let key = (a.clone(), b.clone());
                         coils.mutual.insert(key, format!("{m:e}"));
                     }
-                    Err(BoardError::Failed { code, message }) => {
-                        coils.messages.errors.push(failed(board, &code, &message));
-                    }
-                    Err(BoardError::NoCoil { config }) => {
-                        let text = format!("no coils in {config}");
-                        coils.messages.errors.push(failed(board, "E1483", &text));
-                    }
+                    Err(e) => coils.messages.errors.push(refused(board, e)),
                 }
             }
         }
@@ -375,16 +361,21 @@ pub fn resolve(deck: &mut Deck, source: &dyn CoilSource) {
         let used: Vec<String> = deck.coils.values.keys().cloned().collect();
         match source.traces(&board, &connections(deck), &used) {
             Ok(copper) => deck.coils.add_traces(&board, &copper),
-            Err(BoardError::Failed { code, message }) => {
+            Err(e) => {
                 let errors = &mut deck.coils.messages.errors;
-                errors.push(failed(&board, &code, &message));
-            }
-            Err(BoardError::NoCoil { config }) => {
-                let errors = &mut deck.coils.messages.errors;
-                errors.push(failed(&board, "E1483", &format!("no coils in {config}")));
+                errors.push(refused(&board, e));
             }
         }
     }
+}
+
+/// The error of the import at the `.board` line `line`.
+fn refused(line: &BoardLine, e: BoardError) -> Diagnostic {
+    let text = match e {
+        BoardError::Failed { code, message } => format!("{code}: {message}"),
+        BoardError::NoCoil { config } => format!("E1483: no coils in {config}"),
+    };
+    Diagnostic::new(&line.loc, text)
 }
 
 /// The nets outside of subcircuits with what is connected to them, in the order of the netlist.

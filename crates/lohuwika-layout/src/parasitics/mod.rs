@@ -18,9 +18,9 @@ use crate::board::{Board, Pad};
 use crate::coil::energy::{self, Barrel};
 use crate::coil::shapes::{self, Shape};
 use crate::coil::{self, CoilBoard, Currents, MAX_PIECES};
-use crate::config::{DcConfig, DcElement, DcPlace, DcPort};
+use crate::config::{DcConfig, DcElement, DcPlace};
 use crate::dc::raster::{Raster, NONE};
-use crate::dc::{self, solver, GroupKind};
+use crate::dc::{self, solver, GroupKind, Painted};
 use crate::LayoutError;
 use tree::Tree;
 
@@ -68,6 +68,8 @@ pub struct Terminal {
     pub pads: Vec<String>,
     /// The elements of the netlist that are this part.
     pub elements: Vec<String>,
+    /// Its node: its own number, or that of an earlier terminal whose pads touch its pads.
+    pub node: usize,
 }
 
 /// Copper between two nodes.
@@ -79,7 +81,8 @@ pub struct Branch {
     pub henries: f64,
 }
 
-/// The copper of a net. The first nodes are the terminals, the others are junctions.
+/// The copper of a net. The first nodes are the terminals, the others are junctions. A terminal that touches
+/// an earlier one has no branch.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NetTree {
     pub net: String,
@@ -201,6 +204,7 @@ fn terminals(board: &Board, net: &str, pins: &[Pin]) -> Result<Vec<(Terminal, Pa
             part: part.reference.clone(),
             pads: numbers,
             elements: vec![pin.element.clone()],
+            node: found.len(),
         };
         found.push((f, new, pads));
     }
@@ -353,12 +357,51 @@ impl Flow {
     }
 }
 
+/// Terminals on one piece of ideal copper.
+struct Point {
+    /// Ascending.
+    terminals: Vec<usize>,
+    pads: Vec<String>,
+    /// Numbers out of [`touching`].
+    groups: BTreeSet<usize>,
+}
+
+/// Per pad the number of the ideal copper it belongs to: pads and lands that touch on the grid have one number.
+/// And the cells where they touch.
+fn touching(painted: &Painted) -> (BTreeMap<String, usize>, BTreeSet<usize>) {
+    let r = &painted.raster;
+    let g = &r.grid;
+    let mut group: Vec<usize> = (0..painted.kinds.len()).collect();
+    let mut contacts = BTreeSet::new();
+    for c in (0..r.group.len()).filter(|c| r.group[*c] != NONE) {
+        let (_, ix, iy) = g.split(c);
+        let right = (ix + 1 < g.nx).then_some(c + 1);
+        let down = (iy + 1 < g.ny).then_some(c + g.nx);
+        for d in [right, down].into_iter().flatten() {
+            if r.group[d] == NONE || r.group[d] == r.group[c] {
+                continue;
+            }
+            let (a, b) = (r.group[c] as usize, r.group[d] as usize);
+            let (a, b) = (dc::root(&mut group, a), dc::root(&mut group, b));
+            group[a.max(b)] = a.min(b);
+            contacts.extend([c, d]);
+        }
+    }
+    let mut out = BTreeMap::new();
+    for (k, kind) in painted.kinds.iter().enumerate() {
+        if let GroupKind::Pad(id) = kind {
+            out.insert(id.clone(), dc::root(&mut group, k));
+        }
+    }
+    (out, contacts)
+}
+
 /// The tree of the net `name` of the board; `Err` inside: why its copper has none.
 fn solve(
     board: &Board,
     net: &str,
     name: &str,
-    terminals: Vec<(Terminal, Pads)>,
+    mut terminals: Vec<(Terminal, Pads)>,
     dc: &DcConfig,
 ) -> Result<Result<NetTree, String>, LayoutError> {
     let named = |e: LayoutError| LayoutError::input(e.code, format!("net '{net}': {}", e.message));
@@ -388,18 +431,56 @@ fn solve(
         let mut all = painted.kinds.iter().zip(&painted.cells);
         !all.any(|(k, c)| *k == GroupKind::Pad(id.to_owned()) && !c.is_empty())
     };
-    // The first pad of each terminal; its others are joined to it inside the part. A pad under
-    // another one has no copper of its own.
+    // Pads that touch are one point, and the pads of a part are joined inside of it.
+    let (touching, contacts) = touching(&painted);
+    let mut points: Vec<Point> = Vec::new();
+    for (k, (terminal, places)) in terminals.iter().enumerate() {
+        let ids = places.iter().map(|(f, k)| format!("F{f}.{k}"));
+        // A pad under another one has no copper of its own.
+        let ids: Vec<String> = ids.filter(|id| !hidden(id)).collect();
+        if ids.is_empty() {
+            return Ok(Err(format!("{} lies under another pad", terminal.pads[0])));
+        }
+        let groups = ids.iter().filter_map(|id| touching.get(id).copied());
+        let mut new = Point {
+            terminals: vec![k],
+            groups: groups.collect(),
+            pads: ids,
+        };
+        // It may join points that were apart until now.
+        let (same, apart): (Vec<Point>, Vec<Point>) = points
+            .into_iter()
+            .partition(|p| !p.groups.is_disjoint(&new.groups));
+        for p in same {
+            new.terminals.extend(p.terminals);
+            new.groups.extend(p.groups);
+            new.pads.splice(0..0, p.pads);
+        }
+        new.terminals.sort_unstable();
+        points = apart;
+        points.push(new);
+    }
+    points.sort_by_key(|p| p.terminals[0]);
+    if points.iter().any(|p| p.terminals.len() > 1) {
+        let shapes = shapes::closed_gap(r, &shapes, &|c| contacts.contains(&c));
+        if let Some(gap) = shapes {
+            return Ok(Err(shapes::closes(&r.grid, &gap)));
+        }
+    }
+    if points.len() < 2 {
+        return Ok(Err("its pads touch each other".to_owned()));
+    }
+    for p in &points {
+        for k in &p.terminals {
+            terminals[*k].0.node = p.terminals[0];
+        }
+    }
     let mut pads: Vec<(String, String)> = Vec::new();
     let mut joints: Vec<DcElement> = Vec::new();
-    for (terminal, places) in &terminals {
-        let ids = places.iter().map(|(f, k)| format!("F{f}.{k}"));
-        let ids: Vec<String> = ids.filter(|id| !hidden(id)).collect();
-        let Some(first) = ids.first() else {
-            return Ok(Err(format!("{} lies under another pad", terminal.pads[0])));
-        };
-        pads.push((first.clone(), terminal.pads[0].clone()));
-        joints.extend(ids[1..].iter().map(|id| DcElement {
+    for p in &points {
+        let first = &p.pads[0];
+        pads.push((first.clone(), terminals[p.terminals[0]].0.pads[0].clone()));
+        joints.extend(p.pads[1..].iter().map(|id| DcElement {
             name: id.clone(),
             pads: [first.clone(), id.clone()],
             resistance: JOINT,
@@ -425,7 +506,7 @@ fn solve(
         )));
     }
     let warm = width::temperatures(&own, dc, r);
-    let results = solve_pads(&own, dc, &pads, &cells, r, &warm, &shapes);
+    let results = solve_pads(&own, dc, &pads, &cells, &painted, &warm, &shapes);
     let count = pads.len();
     // From each terminal to the first one.
     let mut volts = vec![vec![0.0; count]];
@@ -448,10 +529,12 @@ fn solve(
             far[b * count + a] = far[a * count + b];
         }
     }
-    if far.iter().all(|d| *d <= 0.0) {
-        return Ok(Err("its pads touch each other".to_owned()));
-    }
     let tree = Tree::new(count, &far);
+    // The junctions come after all terminals.
+    let node = |k: usize| match points.get(k) {
+        Some(p) => p.terminals[0],
+        None => k - count + terminals.len(),
+    };
     let depths: Vec<f64> = (0..r.grid.layers.len())
         .map(|l| coil::depth(&own, &r.grid, l))
         .collect();
@@ -467,20 +550,23 @@ fn solve(
         let barrels: Vec<Barrel> = common.barrels.values().copied().collect();
         let (x, y) = (whole(&common.x), whole(&common.y));
         Branch {
-            a: tree.edges[k].a,
-            b: tree.edges[k].b,
+            a: node(tree.edges[k].a),
+            b: node(tree.edges[k].b),
             ohms: tree.edges[k].ohms,
             henries: energy::inductance(&r.grid, &depths, &x, &y, &barrels),
         }
     });
-    let branches = branches.collect();
+    let branches: Vec<Branch> = branches.collect();
+    if branches.iter().any(|b| b.ohms <= 0.0 || b.henries <= 0.0) {
+        return Ok(Err("its pads touch each other".to_owned()));
+    }
     let bare = own.vias.iter().filter(|v| v.drill <= 0.0).count();
     let warnings = (bare > 0)
         .then(|| format!("net '{net}': {bare} vias have no drill size; they do not join layers"));
     Ok(Ok(NetTree {
         net: net.to_owned(),
+        nodes: tree.nodes - count + terminals.len(),
         terminals: terminals.into_iter().map(|t| t.0).collect(),
-        nodes: tree.nodes,
         branches,
         error: tree.error(&far),
         covered: covered(board, name, &layers, r, &cells),
@@ -497,41 +583,29 @@ fn solve_pads(
     dc: &DcConfig,
     pads: &[(String, String)],
     cells: &[usize],
-    r: &Raster,
+    painted: &Painted,
     warm: &[f64],
     shapes: &[&Shape],
 ) -> Vec<PadResult> {
+    let r = &painted.raster;
     let one = |i: usize| -> PadResult {
-        let port = |id: &str, current: Option<f64>| DcPort {
-            name: id.to_owned(),
-            place: DcPlace::Pad(id.to_owned()),
-            current,
-            voltage: current.is_none().then_some(0.0),
-            resistance: None,
-            line: 0,
-        };
-        let setup = DcConfig {
-            sources: vec![port(&pads[i].0, Some(1.0))],
-            sinks: vec![port(&pads[0].0, None)],
-            ..dc.clone()
-        };
+        let place = |p: usize| DcPlace::Pad(pads[p].0.clone());
+        let (from, to) = ((&*pads[i].0, &place(i)), (&*pads[0].0, &place(0)));
+        let setup = coil::one_amp(dc, from, to, 0);
         let apart = || format!("no copper from pad {} to pad {}", pads[i].1, pads[0].1);
-        let s = match dc::solve_with(own, &setup, Some(warm), solver::solve) {
+        let s = match dc::solve_painted_with(own, &setup, painted, Some(warm), solver::solve) {
             Ok(s) => s,
             Err(e) if e.code == "E0900" => return Ok(Err(apart())),
             Err(e) => return Err(e),
         };
-        let end = |p: usize| coil::end_group(&s, "", &DcPlace::Pad(pads[p].0.clone()));
+        let end = |p: usize| coil::end_group(&s, "", &place(p));
         let (Some(from), Some(to)) = (end(i), end(0)) else {
             return Ok(Err(apart()));
         };
         let c = coil::currents(own, &setup, &s, [from, to], Some(warm))?;
-        if let Some(gap) = shapes::closed_gap(r, shapes, &|k| coil::significant(&r.grid, &c, k)) {
-            return Ok(Err(format!(
-                "grid_mm {} closes a gap of {:.3} mm in the copper on {} at ({:.2}, {:.2}); \
-                 lower grid_mm",
-                r.grid.h, gap.width, r.grid.layers[gap.layer], gap.at.0, gap.at.1
-            )));
+        let counts = |k| coil::significant(&r.grid, &c, k);
+        if let Some(gap) = shapes::closed_gap(r, shapes, &counts) {
+            return Ok(Err(shapes::closes(&r.grid, &gap)));
         }
         let by_name: BTreeMap<&str, f64> = s.pads.iter().map(|(n, v)| (n.as_str(), *v)).collect();
         // A pad that hangs on nothing has none; its own turn names it.
@@ -582,17 +656,10 @@ impl NetTree {
     /// Resistance (ohm) and inductance (H) of the copper from node `a` to node `b`: the sum of the branches
     /// between them.
     pub fn between(&self, a: usize, b: usize) -> (f64, f64) {
-        let edges = self.branches.iter().map(|b| tree::Edge {
-            a: b.a,
-            b: b.b,
-            ohms: b.ohms,
-        });
-        let tree = Tree {
-            terminals: self.terminals.len(),
-            nodes: self.nodes,
-            edges: edges.collect(),
-        };
-        let way = tree.way(a, b);
+        let node = |k: usize| self.terminals.get(k).map_or(k, |t| t.node);
+        let (a, b) = (node(a), node(b));
+        let ends = self.branches.iter().map(|b| (b.a, b.b));
+        let way = tree::way(self.nodes, ends, a, b);
         let sum = |of: &dyn Fn(&Branch) -> f64| way.iter().map(|k| of(&self.branches[*k])).sum();
         (sum(&|b| b.ohms), sum(&|b| b.henries))
     }
@@ -630,6 +697,13 @@ impl Row {
                     .map(String::as_str)
                     .collect();
                 let one = |k: usize| {
+                    if let Some(on) = t
+                        .terminals
+                        .get(t.terminals[k].node)
+                        .filter(|_| t.terminals[k].node != k)
+                    {
+                        return format!("{} touches {}", t.terminals[k].pads[0], on.pads[0]);
+                    }
                     let (ohms, henries) = t.between(0, k);
                     format!(
                         "{} to {} {} mOhm {} nH",

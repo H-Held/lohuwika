@@ -24,10 +24,7 @@ counts.
 | 392 | [Unit tests, positive and negative, for modules without their own](392-unit-test-pairs/rd.md) | in-progress | medium | H-Held | dev | none |
 | 398 | [`lohuwika live` once did not see the second save of a board](398-live-second-save-missed/rd.md) | ready | medium | - | dev | none |
 | 405 | [`layout dc` and `coil`: width of a track on a coarse grid](405-dc-track-width-on-grid/rd.md) | draft | medium | - | dev | none |
-| 406 | [Cleanup after 360, 362, 400 to 404](406-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 407 | [Co-simulation on the compiled solver](407-compiled-co-simulation/rd.md) | draft | expert | - | dev | [question open](../decisions/open/2026-12-31-364-co-simulation-bytes.md) |
-| 408 | [`parasitics`: touching pads of two parts stop the run](408-touching-pads-parasitics/rd.md) | in-progress | medium | dennisclaude1 | dev | 406 (same files) |
-| 409 | [A jump at the end of a pulse has the value before it](409-falling-jump-of-a-pulse/rd.md) | in-progress | easy | dennisclaude1 | dev | 406 (same files) |
 
 ## Releases
 
@@ -47,6 +44,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
   at the start. 398: ready, needs Windows (200 runs of its test). 399: cleanup after 373, 389, 393 to 397.
 - 399 to 402 done 2026-12-31: cleanup, and its bugs: pulses late in a long run, pulses without rise time, form of prereleases.
 - 360, 362, 403, 404 done 2026-12-31: traces and coupled coils of a board in the simulation, charge of short pulses, faults of coupled inductors. 361 (capacitance) can start.
+- 364, 406, 408, 409 done 2026-12-31: long runs, Gear and fixed steps on the compiled solver, cleanup, touching pads with `parasitics=`, jumps at the end of a pulse.
 - 405: draft. The width in cells is a documented limit of `coil`; Henry says whether `dc` and `coil` get the correction of 360.
 - 407: draft. R5 of 364; Henry says whether the last digits of a co-simulation may change.
 - 373 done 2026-12-31: tests for the gaps cleanup 365 found. 384 done 2026-12-31: test rebuild, first round. 080 and 200: a new test file of `lohuwika-cli` needs an entry, see [docs/TESTING.md](../docs/TESTING.md#test-programs).

@@ -268,3 +268,29 @@ fn t404_c3_faults_of_coupled_coils() {
     // The current source drives its 1 A through the break too.
     assert!(open.is_some_and(|l| l.contains("pass")), "{}", r.out);
 }
+
+/// Coupled coils keep their voltage when another net of the board goes through its traces (LoHuWiKa#406).
+#[test]
+fn coupling_and_parasitics_together() {
+    let dir = Dir::pair(false);
+    let board = fs::read_to_string(dir.0.join("b.kicad_pcb")).expect("board");
+    let part = |name: &str, x: f64| {
+        format!(
+            "(footprint \"t:p\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"{name}\" (at 0 0) \
+             (layer \"F.SilkS\")) (pad \"1\" smd rect (at {x} 25) (size 0.5 0.5) (layers \"F.Cu\") (net \"T\")))\n"
+        )
+    };
+    let track = "(segment (start 5 25) (end 45 25) (width 0.5) (layer \"F.Cu\") (net \"T\"))\n";
+    let more = part("I9", 5.0) + &part("R9", 45.0) + track;
+    dir.write(
+        "b.kicad_pcb",
+        &board.replacen("(gr_rect", &(more + "(gr_rect"), 1),
+    );
+    let lines = format!("{OPEN}I9 0 t 1\nR9 t 0 1k\n");
+    let (alone, _) = dir.good(&lines, " coupling=on");
+    let (both, _) = dir.good(&lines, " coupling=on parasitics=full");
+    let traces = |t: &Table| t.names.iter().filter(|n| n.starts_with("i(lt#")).count();
+    assert_eq!((traces(&alone), traces(&both)), (0, 1), "{:?}", both.names);
+    let (a, b) = (middle(&alone, "v(b)"), middle(&both, "v(b)"));
+    assert!(a.abs() > 1e-3 && off(b, a) < 1e-3, "{b} V, alone {a} V");
+}

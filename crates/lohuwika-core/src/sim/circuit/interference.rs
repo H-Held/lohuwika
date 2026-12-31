@@ -383,10 +383,11 @@ impl Interference {
                 }
                 let period = burst / duty;
                 let mut tau = (t - delay) % period;
-                // As in `Waveform::at` (LoHuWiKa#401).
-                let start = delay + ((t - delay) / period).round() * period;
-                if *rise == 0.0 && tau > 0.5 * period && start <= after(t) {
+                if *rise == 0.0 && super::waveform::jump_reached(period - tau, t) {
                     tau = 0.0;
+                }
+                if *rise == 0.0 && super::waveform::jump_reached(burst - tau, t) {
+                    return 0.0;
                 }
                 if tau < *rise {
                     amp * tau / rise

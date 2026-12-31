@@ -12,7 +12,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::board::{Board, Footprint, Pad, Side, Track};
-use crate::config::{DcConfig, DcPlace, DcPort};
+use crate::coil;
+use crate::config::{DcConfig, DcPlace};
 use crate::dc::raster::{self, Raster, NONE};
 use crate::dc::{self, solver};
 use crate::geom::{self, BBox, Pt};
@@ -33,7 +34,7 @@ fn like(t_c: f64, factor: f64) -> f64 {
 pub(super) fn temperatures(own: &Board, dc: &DcConfig, r: &Raster) -> Vec<f64> {
     let g = &r.grid;
     let mut out = vec![dc.temperature_c; g.cells()];
-    let mut known: BTreeMap<[u64; 5], f64> = BTreeMap::new();
+    let mut known: BTreeMap<[u64; 4], f64> = BTreeMap::new();
     for t in &own.tracks {
         let Some(l) = g.layer(&t.layer) else { continue };
         if t.width >= WIDE * g.h {
@@ -58,7 +59,7 @@ pub(super) fn temperatures(own: &Board, dc: &DcConfig, r: &Raster) -> Vec<f64> {
             }
             let own = cells(r, l, (p[0], p[1]), t.width / 2.0);
             let straight = t.mid.is_none() && (dx == 0.0 || dy == 0.0);
-            let key = [t.width, angle, at.0, at.1, l as f64].map(f64::to_bits);
+            let key = [t.width, angle, at.0, at.1].map(f64::to_bits);
             let factor = if straight {
                 // The cells side by side at its middle: rounding decides about those on the edge.
                 let at = g.cell_of(((p[0].0 + p[1].0) / 2.0, (p[0].1 + p[1].1) / 2.0));
@@ -173,20 +174,12 @@ fn factor(t: &Track, at: Pt, angle: f64, h: f64, dc: &DcConfig) -> Option<f64> {
         }),
         ..Board::default()
     };
-    let port = |name: &str, current: Option<f64>| DcPort {
-        name: name.to_owned(),
-        place: DcPlace::Pad(name.to_owned()),
-        current,
-        voltage: current.is_none().then_some(0.0),
-        resistance: None,
-        line: 0,
-    };
+    let place = |name: &str| DcPlace::Pad(name.to_owned());
+    let (from, to) = (("T.1", &place("T.1")), ("T.2", &place("T.2")));
     let setup = DcConfig {
         grid_mm: h,
-        sources: vec![port("T.1", Some(1.0))],
-        sinks: vec![port("T.2", None)],
         elements: Vec::new(),
-        ..dc.clone()
+        ..coil::one_amp(dc, from, to, 0)
     };
     let s = dc::solve_with(&board, &setup, None, solver::solve).ok()?;
     // Slope of the voltage along the track, by least squares over its middle half.

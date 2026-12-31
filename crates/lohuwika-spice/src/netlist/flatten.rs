@@ -90,6 +90,27 @@ fn device_name(f: &Frame, n: &str) -> String {
     }
 }
 
+/// An element that a `.board` line adds: no part of a subcircuit, one argument.
+fn of_board(kind: char, name: String, arg: String, loc: SourceLoc) -> FlatElement {
+    FlatElement {
+        kind,
+        path: String::new(),
+        local_name: name.clone(),
+        name,
+        nodes: Vec::new(),
+        pins: Vec::new(),
+        model: String::new(),
+        refs: Vec::new(),
+        args: vec![arg],
+        expr_key: String::new(),
+        expr_text: String::new(),
+        expr: None,
+        series_ohms: None,
+        trace: false,
+        loc,
+    }
+}
+
 /// Model types the import supports.
 fn model_type_supported(t: &str) -> bool {
     matches!(t, "d" | "npn" | "pnp" | "nmos" | "pmos" | "vdmos" | "sw")
@@ -1030,21 +1051,8 @@ impl Flattener {
             // `#`: no name of a netlist.
             let name = format!("k#{}", k + 1);
             self.out.elements.push(FlatElement {
-                kind: 'k',
-                path: String::new(),
-                local_name: name.clone(),
-                name,
-                nodes: Vec::new(),
-                pins: Vec::new(),
-                model: String::new(),
                 refs: c.inductors.to_vec(),
-                args: vec![c.factor],
-                expr_key: String::new(),
-                expr_text: String::new(),
-                expr: None,
-                series_ohms: None,
-                trace: false,
-                loc: c.loc,
+                ..of_board('k', name, c.factor, c.loc)
             });
         }
     }
@@ -1053,21 +1061,11 @@ impl Flattener {
     fn traces(&mut self) {
         for t in std::mem::take(&mut self.coils.traces) {
             self.out.elements.push(FlatElement {
-                kind: 'l',
-                path: String::new(),
-                local_name: t.name.clone(),
-                name: t.name,
                 nodes: t.nodes.to_vec(),
                 pins: vec![None; 2],
-                model: String::new(),
-                refs: Vec::new(),
-                args: vec![t.henries],
-                expr_key: String::new(),
-                expr_text: String::new(),
-                expr: None,
                 series_ohms: parse_spice_number(&t.ohms),
                 trace: true,
-                loc: t.loc,
+                ..of_board('l', t.name, t.henries, t.loc)
             });
         }
     }

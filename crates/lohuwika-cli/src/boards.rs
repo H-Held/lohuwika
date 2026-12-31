@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use lohuwika_layout::coil::{CoilBoard, Field};
-use lohuwika_layout::parasitics::{self, Choice, Parasitics, Pin, Row, Wanted};
+use lohuwika_layout::parasitics::{self, Choice, Parasitics, Pin, Row, Terminal, Wanted};
 use lohuwika_layout::LayoutError;
 use lohuwika_spice::board::{
     resolve, BoardError, BoardLine, Coil, CoilSource, Copper, CopperBranch, NetCopper, NetPins,
@@ -66,6 +66,9 @@ static SOLVED: Mutex<Solved> = Mutex::new(BTreeMap::new());
 /// The same for the traces: checksum with the nets of the netlist, then their copper.
 static TRACES: Mutex<BTreeMap<(String, String), Copper>> = Mutex::new(BTreeMap::new());
 
+/// The same for the mutual inductance of two coils: checksum and names.
+static MUTUAL: Mutex<BTreeMap<[String; 3], f64>> = Mutex::new(BTreeMap::new());
+
 /// Reads the board of a deck once.
 #[derive(Default)]
 struct Boards {
@@ -110,13 +113,18 @@ impl CoilSource for Boards {
 
     fn mutual(&self, line: &BoardLine, a: &str, b: &str) -> Result<f64, BoardError> {
         self.with(line, |board| {
+            let key = [board.sha256.clone(), a.to_owned(), b.to_owned()];
+            let mut mutual = MUTUAL.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(m) = mutual.get(&key) {
+                return Ok(*m);
+            }
             let mut solved = SOLVED.lock().unwrap_or_else(|e| e.into_inner());
             let fields = (
                 solve(&mut solved, board, line, a)?.1,
                 solve(&mut solved, board, line, b)?.1,
             );
             match fields {
-                (Some(a), Some(b)) => Ok(a.mutual(&b)),
+                (Some(a), Some(b)) => Ok(*mutual.entry(key).or_insert_with(|| a.mutual(&b))),
                 _ => Err(BoardError::Failed {
                     code: "E1488".to_owned(),
                     message: ".board: coupling of coils without coupling=on".to_owned(),
@@ -196,12 +204,14 @@ fn copper(found: &Parasitics) -> Copper {
     let mut nets = Vec::new();
     for row in &found.rows {
         let Row::Tree(t) = row else { continue };
-        let parts = t.terminals.iter();
+        let part = |p: &Terminal| (parasitics::word(&p.part), Vec::new());
+        let mut parts: Vec<(String, Vec<String>)> = t.terminals.iter().map(part).collect();
+        for p in &t.terminals {
+            parts[p.node].1.extend(p.elements.iter().cloned());
+        }
         nets.push(NetCopper {
             net: t.net.clone(),
-            parts: parts
-                .map(|p| (parasitics::word(&p.part), p.elements.clone()))
-                .collect(),
+            parts,
             branches: t
                 .branches
                 .iter()

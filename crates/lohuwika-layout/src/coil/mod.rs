@@ -436,6 +436,28 @@ fn hole_places(board: &Board, s: &Solution) -> Vec<HolePlace> {
         .collect()
 }
 
+/// `dc` with 1 A into the first place and 0 V at the second one, each with its name. `line`: of both in the config.
+pub(crate) fn one_amp(
+    dc: &DcConfig,
+    from: (&str, &DcPlace),
+    to: (&str, &DcPlace),
+    line: usize,
+) -> DcConfig {
+    let port = |(name, place): (&str, &DcPlace), current: Option<f64>| DcPort {
+        name: name.to_owned(),
+        place: place.clone(),
+        current,
+        voltage: current.is_none().then_some(0.0),
+        resistance: None,
+        line,
+    };
+    DcConfig {
+        sources: vec![port(from, Some(1.0))],
+        sinks: vec![port(to, None)],
+        ..dc.clone()
+    }
+}
+
 /// Inductance, resistance and copper of `coil` (E1480, E1481, E1484 to E1486 and errors of `dc`).
 ///
 /// ```no_run
@@ -468,21 +490,12 @@ pub fn solve_field(
         .map(|(_, s)| s)
         .collect();
     crop(&mut own, &shapes, board, dc.grid_mm)?;
-    let port = |name: &str, place: &DcPlace, current: Option<f64>| DcPort {
-        name: name.to_owned(),
-        place: place.clone(),
-        current,
-        voltage: current.is_none().then_some(0.0),
-        resistance: None,
-        line: coil.line,
-    };
     let setup = DcConfig {
-        sources: vec![port(FROM, &coil.from, Some(1.0))],
-        sinks: vec![port(TO, &coil.to, None)],
         elements: Vec::new(),
-        ..dc.clone()
+        ..one_amp(dc, (FROM, &coil.from), (TO, &coil.to), coil.line)
     };
-    let r = dc::copper(&own, &setup)?;
+    let painted = dc::paint(&own, &setup, dc::grid(&own, &setup)?);
+    let r = &painted.raster;
     let pieces = r.net.iter().filter(|n| **n != NONE).count();
     if pieces > MAX_PIECES {
         let what = format!(
@@ -491,29 +504,32 @@ pub fn solve_field(
         );
         return Err(LayoutError::input("E1484", what));
     }
-    let s = dc::solve_with(&own, &setup, None, solver::solve).map_err(|e| match e.code {
-        "E0900" => no_path(coil),
-        // The copper is there, but between the centres of the cells.
-        "E0903" if e.message.contains("touches no copper") => {
-            let end = [(FROM, &coil.from), (TO, &coil.to)]
-                .into_iter()
-                .find(|(n, _)| e.message.starts_with(&format!("'{n}'")))
-                .map_or_else(String::new, |(_, p)| place_text(p));
-            let what = format!(
+    let s =
+        dc::solve_painted_with(&own, &setup, &painted, None, solver::solve).map_err(|e| match e
+            .code
+        {
+            "E0900" => no_path(coil),
+            // The copper is there, but between the centres of the cells.
+            "E0903" if e.message.contains("touches no copper") => {
+                let end = [(FROM, &coil.from), (TO, &coil.to)]
+                    .into_iter()
+                    .find(|(n, _)| e.message.starts_with(&format!("'{n}'")))
+                    .map_or_else(String::new, |(_, p)| place_text(p));
+                let what = format!(
                 "{end} holds no copper cell at grid_mm {}; lower grid_mm or make the area larger",
                 dc.grid_mm
             );
-            error("E1486", coil, &what)
-        }
-        _ => LayoutError::input(e.code, format!("coil '{}': {}", coil.name, e.message)),
-    })?;
+                error("E1486", coil, &what)
+            }
+            _ => LayoutError::input(e.code, format!("coil '{}': {}", coil.name, e.message)),
+        })?;
     let ends = [(FROM, &coil.from), (TO, &coil.to)].map(|(n, p)| end_group(&s, n, p));
     let [Some(from), Some(to)] = ends else {
         return Err(no_path(coil));
     };
     let flow = currents(&own, &setup, &s, [from, to], None)?;
     let g = &s.grid;
-    check_gaps(coil, &r, &shapes, &flow)?;
+    check_gaps(coil, r, &shapes, &flow)?;
     let depths: Vec<f64> = (0..g.layers.len()).map(|l| depth(&own, g, l)).collect();
     let inductance_h = energy::inductance(g, &depths, &flow.x, &flow.y, &flow.barrels);
     let resistance_ohm = s
@@ -563,10 +579,7 @@ fn check_gaps(
     let Some(gap) = shapes::closed_gap(r, shapes, &|c| significant(g, flow, c)) else {
         return Ok(());
     };
-    let what = format!(
-        "grid_mm {} closes a gap of {:.3} mm in the copper on {} at ({:.2}, {:.2}); lower grid_mm",
-        g.h, gap.width, g.layers[gap.layer], gap.at.0, gap.at.1
-    );
+    let what = shapes::closes(g, &gap);
     Err(error("E1486", coil, &what))
 }
 

@@ -82,6 +82,12 @@ pub(super) fn reached_periodic(t: f64) -> f64 {
     t + late(t.abs())
 }
 
+/// A jump `left` seconds after `t` counts as reached at `t`: the remainder of a period may be rounded to
+/// just before it (LoHuWiKa#401, #409).
+pub(super) fn jump_reached(left: f64, t: f64) -> bool {
+    left <= late(t.abs())
+}
+
 impl Waveform {
     /// Value at physical time `t` in seconds.
     #[must_use]
@@ -126,15 +132,16 @@ impl Waveform {
             return self.low;
         }
         let mut tau = (t - self.delay) % self.period;
-        // At the start of a period the remainder may be rounded to its end (LoHuWiKa#401).
-        if self.rise == 0.0 && tau > 0.5 * self.period {
+        if self.rise == 0.0 && jump_reached(self.period - tau, t) {
             let start = ((t - self.delay) / self.period).round();
-            if self.delay + start * self.period <= reached_periodic(t) {
-                if self.cycles > 0 && start >= self.cycles as f64 {
-                    return self.low;
-                }
-                tau = 0.0;
+            if self.cycles > 0 && start >= self.cycles as f64 {
+                return self.low;
             }
+            tau = 0.0;
+        }
+        let end = self.rise + self.on;
+        if self.fall == 0.0 && tau < end && jump_reached(end - tau, t) {
+            return self.low;
         }
         if tau < self.rise && self.rise > 0.0 {
             return self.low + (self.high - self.low) * tau / self.rise;

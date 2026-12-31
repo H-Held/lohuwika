@@ -367,3 +367,130 @@ fn only_the_selected_nets_have_values() {
     assert_eq!(trees(Choice::Selected), ["not selected", "tree"]);
     assert_eq!(trees(Choice::Full), ["tree", "tree"]);
 }
+
+/// Reasons and warnings without a value of their own (LoHuWiKa#406).
+#[test]
+fn hidden_pads_two_nets_and_bare_vias_are_named() {
+    // The larger pad is painted later and covers the first one.
+    let hidden = part("R1", 0.5, &[(5.0, 5.0)])
+        + &part("C1", 1.0, &[(5.0, 5.0)])
+        + &part("C2", 0.5, &[(30.0, 5.0)])
+        + &track((5.0, 5.0), (30.0, 5.0), 0.5);
+    assert_eq!(
+        reason(&hidden, 0.1, &["r1", "c1", "c2"]),
+        "R1.1 lies under another pad"
+    );
+    // The netlist does not know upper case.
+    let small = track((5.0, 20.0), (30.0, 20.0), 0.5).replace("\"N\"", "\"n\"");
+    let text = reason(&(straight(0.5) + &small), 0.1, &["r1", "c1"]);
+    assert_eq!(text, "the board has the nets 'N' and 'n' for it");
+    let via =
+        "(via (at 20 5) (size 0.6) (drill 0) (layers \"F.Cu\" \"B.Cu\") (net \"N\"))\n".to_owned();
+    let found = full(&(straight(0.5) + &via), 0.1, &["r1", "c1"]).expect("solved");
+    let want = "net 'n': 1 vias have no drill size; they do not join layers";
+    let all = found.warnings();
+    assert!(all.iter().any(|w| w.contains(want)), "{all:?}");
+}
+
+/// Many parts on wide copper: the memory for the currents has a limit of its own.
+#[test]
+fn cells_times_parts_have_a_limit() {
+    let mut copper = track((10.0, 30.0), (58.0, 30.0), 28.0);
+    let names: Vec<String> = (0..240).map(|k| format!("R{k}")).collect();
+    for (k, name) in names.iter().enumerate() {
+        let at = (10.0 + 2.0 * (k % 24) as f64, 20.0 + 2.0 * (k / 24) as f64);
+        copper += &part(name, 0.5, &[at]);
+    }
+    let parts: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
+    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+    let e = full(&copper, 0.12, &parts).expect_err("too much");
+    let want = "240 parts (limit 30000000 as a product); raise grid_mm";
+    assert!(e.code == "E1484" && e.message.contains(want), "{e}");
+}
+
+/// Half a turn as one arc: the resistance of its length, on a grid that gives a slanted track steps.
+#[test]
+fn an_arc_has_the_resistance_of_its_length() {
+    // From pad edge to pad edge the way is `pi r` without the pads.
+    let radius = 15.0;
+    let arc =
+        "(arc (start 5 30) (mid 20 15) (end 35 30) (width 0.5) (layer \"F.Cu\") (net \"N\"))\n";
+    let copper = part("R1", 0.5, &[(5.0, 30.0)]) + &part("C1", 0.5, &[(35.0, 30.0)]) + arc;
+    let t = tree(&copper, 0.1, &["r1", "c1"]);
+    let want = ohms(std::f64::consts::PI * radius - 0.5, 0.5);
+    close(t.branches[0].ohms, want, 0.02);
+}
+
+/// LoHuWiKa#408: pads that touch or overlap are one point.
+#[test]
+fn t408_two_touching_pads_are_ideal() {
+    let two = |apart: f64| part("I1", 0.5, &[(5.0, 5.0)]) + &part("R1", 0.5, &[(5.0 + apart, 5.0)]);
+    for grid in [0.05, 0.1] {
+        for apart in [0.45, 0.5] {
+            let text = reason(&two(apart), grid, &["i1", "r1"]);
+            assert_eq!(text, "its pads touch each other", "{grid} {apart}");
+        }
+    }
+    let want = "no copper from pad R1.1 to pad I1.1";
+    assert_eq!(reason(&two(0.55), 0.05, &["i1", "r1"]), want);
+    // Too coarse a grid joins them: that is no copper.
+    let text = reason(&two(0.55), 0.1, &["i1", "r1"]);
+    assert!(text.contains("closes a gap of 0.050 mm"), "{text}");
+}
+
+/// A third part keeps its trace, in every order of the parts.
+#[test]
+fn t408_touching_pads_and_a_trace() {
+    let copper = part("A", 0.5, &[(5.0, 5.0)])
+        + &part("B", 0.5, &[(5.5, 5.0)])
+        + &part("C", 0.5, &[(6.0, 5.0)])
+        + &part("D", 0.5, &[(30.0, 5.0)])
+        + &track((6.0, 5.0), (30.0, 5.0), 0.5);
+    for grid in [0.05, 0.1] {
+        for k in 0..4 {
+            let mut parts = ["a", "b", "c", "d"];
+            parts.rotate_left(k);
+            let t = tree(&copper, grid, &parts);
+            assert_eq!((t.nodes, t.branches.len()), (4, 1), "{parts:?}");
+            close(t.branches[0].ohms, ohms(23.5, 0.5), 0.01);
+            // The width of the current is that of whole cells.
+            let part = if grid < 0.1 { 0.02 } else { 0.05 };
+            close(t.branches[0].henries, henries(23.5, 0.5), part);
+            let far = parts.iter().position(|p| *p == "d").expect("d");
+            for j in 0..4 {
+                let (r, l) = t.between(j, far);
+                assert_eq!((r > 0.0, l > 0.0), (j != far, j != far), "{parts:?} {j}");
+                assert!(t.terminals[j].node <= j);
+            }
+            let text = full(&copper, grid, &parts).expect("solved").table();
+            assert_eq!(text.matches(" touches ").count(), 2, "{text}");
+        }
+    }
+}
+
+/// Lands of vias between two pads are ideal copper too.
+#[test]
+fn t408_pads_that_meet_at_a_land() {
+    let via = "(via (at 5.5 5) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net \"N\"))\n";
+    let copper = part("A", 0.5, &[(5.0, 5.0)]) + &part("B", 0.5, &[(6.0, 5.0)]) + via;
+    let text = reason(&copper, 0.05, &["a", "b"]);
+    assert_eq!(text, "its pads touch each other");
+}
+
+/// Two pads close together on a long trace: their short piece keeps its resistance.
+#[test]
+fn t408_a_short_piece_of_a_long_trace() {
+    let copper = part("A", 0.5, &[(5.0, 5.0)])
+        + &part("B", 0.5, &[(5.55, 5.0)])
+        + &part("C", 0.5, &[(66.0, 5.0)])
+        + &track((5.0, 5.0), (66.0, 5.0), 0.5);
+    for parts in [["a", "b", "c"], ["b", "c", "a"], ["c", "a", "b"]] {
+        let t = tree(&copper, 0.05, &parts);
+        let at = |name: &str| parts.iter().position(|p| *p == name).expect("part");
+        assert_eq!((t.nodes, t.branches.len()), (3, 2), "{parts:?}");
+        let (r, l) = t.between(at("a"), at("b"));
+        close(r, ohms(0.05, 0.5), 0.01);
+        assert!(l > 0.0, "{parts:?}");
+        close(t.between(at("b"), at("c")).0, ohms(59.95, 0.5), 0.01);
+    }
+}
