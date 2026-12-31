@@ -645,6 +645,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- A run with nodes that only inductors join to ground (an LED strip at the end of a line) could go back to steps below 1 % of
+  the maximum step each time it had left them. A short at the end of such a line: 1.6 s and 49 MB instead of 31 s and 1.7 GB.
+  The 50 circuits of the speed test give the same bytes (LoHuWiKa#389). (Z)
 - `generic_led_strip`: `v_nominal` not above `v_knee` stops before the run with E1472 (limit `v_knee_below_v_nominal`); before, the
   strip gave current back to the supply, or divided by 0. Accepted values give the same results (LoHuWiKa#385). (Z)
 - `generic_motor_dc +brush_drop`: the current out of pin `b` is the current into pin `a`; before, up to 0.9 mA of 0.2 A were missing with a
