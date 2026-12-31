@@ -30,6 +30,7 @@ counts.
 | 395 | [`lohuwika calc` prints five and six digits for large values](395-calc-four-digits/rd.md) | ready | easy | - | dev | none |
 | 396 | [Test `c5_budget_for_two_results_holds_two` fails sometimes under load](396-room-budget-test-flaky/rd.md) | ready | easy | - | dev | none |
 | 397 | [`layout scenario`: a fuse above its melting point at the start ends in a wrong error](397-fuse-hot-at-start/rd.md) | ready | easy | - | dev | none |
+| 398 | [`lohuwika live` once did not see the second save of a board](398-live-second-save-missed/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
@@ -45,7 +46,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
-- 393 to 397: ready, found by the review of 392. 393 first: wrong results without a warning.
+- 393 to 398: ready, found by the review of 392. 393 first: wrong results without a warning.
 - 373 done 2026-12-31: tests for the gaps cleanup 365 found. 384 done 2026-12-31: test rebuild, first round. 080 and 200: a new test file of `lohuwika-cli` needs an entry, see [docs/TESTING.md](../docs/TESTING.md#test-programs).
 - 385 to 389, 391 done 2026-12-31: bugs found by the test rebuild 384, a run that took 31 s takes 1.6 s, cleanup.
 - 390: paused. 200 runs under load passed on Linux, the reason (R1) is not known. More output of the test is merged. Goes on when the test fails again.
