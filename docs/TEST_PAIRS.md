@@ -417,7 +417,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | stepwise run, snapshot | `core/stepwise::step029_c07_restore_reproduces_the_run` | `core/stepwise::step029_c08_snapshot_of_another_circuit_fails_with_e0351` |
 | library part in a netlist | `cli/library_parts::lib010_c01_divider` | `cli/library_parts::all_card_errors_in_one_run` |
 | reference test of a part | `cli/library_parts::every_stimulus_and_expectation_kind` | `cli/library_parts::every_expectation_kind_detects_a_wrong_value` |
-| parts `generic_led`, `generic_led_strip` | `cli/led_lamp_pot::ctl234_c25_self_heating` `cli/led_lamp_pot::ctl234_c27_powers_of_the_strip` | `cli/led_lamp_pot::ctl234_c26_negative_thermal_resistance` `cli/led_lamp_pot::ctl234_c28_dimmer_above_one` |
+| parts `generic_led`, `generic_led_strip` | `cli/led_lamp_pot::ctl234_c25_self_heating` `cli/led_lamp_pot::ctl234_c27_powers_of_the_strip` `cli/led_lamp_pot::ctl385_c02_nominal_voltage_above_the_knee` | `cli/led_lamp_pot::ctl234_c26_negative_thermal_resistance` `cli/led_lamp_pot::ctl234_c28_dimmer_above_one` `cli/led_lamp_pot::ctl385_c01_nominal_voltage_not_above_the_knee` |
 | part `generic_lamp_incandescent` | `cli/led_lamp_pot::ctl234_c30_cold_start` | `cli/led_lamp_pot::ctl234_c31_cold_ratio_out_of_range` |
 | part `generic_potentiometer` | `cli/led_lamp_pot::ctl234_c38_audio_tracks` | `cli/led_lamp_pot::ctl234_c40_unknown_taper` |
 | part `generic_relay` | `cli/relay_button::ctl015_c15_pull_in_and_drop_out` `cli/relay_button::ctl015_c19_bounce_of_the_relay` | `cli/relay_button::ctl015_c16_between_the_thresholds` `cli/relay_button::ctl015_c18_drop_out_above_pull_in` |

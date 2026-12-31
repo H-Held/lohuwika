@@ -645,6 +645,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `generic_led_strip`: `v_nominal` not above `v_knee` stops before the run with E1472 (limit `v_knee_below_v_nominal`); before, the
+  strip gave current back to the supply, or divided by 0. Accepted values give the same results (LoHuWiKa#385). (Z)
 - Coupled windings saturate: `l_vs_current` of a `coupled` part counts in `.tran`, `--shoot`, `.ac`, `.loop`, `.noise`, `.pz` and `.hb`; the
   warning "coupled inductances are constant" is gone. Each winding has a leakage flux, both have one common flux, so no
   coupling from -1 to 1 makes energy ([docs/parts/inductors.md](docs/parts/inductors.md#coupled-windings-that-saturate)). Rust:
