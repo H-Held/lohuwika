@@ -117,6 +117,12 @@ fn c4_every_fixture_gives_its_message() {
     assert_eq!(n, 3);
 }
 
+const RATING: &str = "type = \"real\"\nunit = \"A\"\ndefault = 10\n";
+const CHOICE: &str = "type = \"enum\"\nchoices = [\"10\", \"25\"]\ndefault = \"10\"\n";
+const TEXT: &str = "type = \"string\"\ndefault = \"10\"\n";
+const NO_NUMBER: &str =
+    "error[E0005]: [fuse] needs the parameter `rating_a` of type `real` or `integer`";
+
 /// Each change of the valid fixture gives exactly this error.
 #[test]
 fn wrong_tables_are_refused() {
@@ -135,6 +141,9 @@ fn wrong_tables_are_refused() {
             "name = \"other\"",
             "error[E0005]: [fuse] needs the parameter `tempco` with a number as default",
         ),
+        // LoHuWiKa#371: the index of a choice would count as the rating.
+        (RATING, CHOICE, NO_NUMBER),
+        (RATING, TEXT, NO_NUMBER),
         (
             point,
             "multiple = 1.6\n",

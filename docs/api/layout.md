@@ -1012,7 +1012,7 @@ while the run goes on and always ends with a complete row.
 | `T(<REF.PAD>)`, `T(<REF>)` | mean temperature of a pad (copper cells of all layers) and of the area of a part, °C |
 
 The table can be the ambient temperature of a [fuse](../parts/fuses.md#ambient-temperature) (LoHuWiKa#038):
-`.stim XF1 t_ambient pwl file=heat.csv col=T(F1)`.
+`.stim XF1 t_ambient pwl file=heat.csv col=T(F1)`. A pad number with a comma needs quotes: `col="T(U1.1,2)"`.
 
 In the row `inf` the energies are those of one second. The input comes from the voltages and currents of the ports
 and from the config, stored and leaving energy from the temperatures: the balance is a check, not a

@@ -70,6 +70,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika-libcheck codes` | `libcheck/cli::codes_json_lists_all_codes` | `libcheck/cli::codes_unknown_format_is_usage_error` |
 | `lohuwika-libcheck list` | `libcheck/fuse::c1_every_family_is_listed_without_errors` `libcheck/fuse::list_as_json_has_the_ratings_and_errors_have_codes` | `libcheck/fuse::c12_a_missing_file_is_missing_in_the_list` `libcheck/fuse::list_as_json_has_the_ratings_and_errors_have_codes` |
 | `lohuwika-libcheck check --datasheet-points` | `libcheck/fuse::c13_known_values_come_back` | `libcheck/fuse::c14_contradicting_points_are_refused` `libcheck/fuse::wrong_point_files_are_refused` |
+| `[fuse]`: type of the parameters; `.stim` with a comma in a pad number | `libcheck/fuse::c1_every_family_is_listed_without_errors` `cli/fuse::t371_comma_in_a_pad_number` | `libcheck/fuse::wrong_tables_are_refused` `cli/fuse::t371_comma_in_a_pad_number` |
 | `lohuwika-libcheck merge` | `libcheck/cli::merge_override_writes_library_and_report` `libcheck/cli::merge_keeps_a_part_from_outside_of_its_library_inside_of_the_output` `libcheck/library_data::c4_merge_copies_the_bytes` | `libcheck/ctest::merge_conflict_is_error` `libcheck/cli::merge_replaces_a_part_file_only_with_force` `libcheck/library_data::c3_merge_keeps_the_files_of_the_sources` |
 | `lohuwika-libcheck selftest` | `libcheck/ctest::selftest_passes` | `libcheck/cli::unknown_command_suggests_a_command` |
 

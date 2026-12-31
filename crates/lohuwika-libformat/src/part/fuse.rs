@@ -288,6 +288,19 @@ impl PartChecker<'_> {
                 self.ctx.report("E0005", loc, text, hint, 1);
             }
         }
+        // LoHuWiKa#371: a choice or a text counts as its index in the simulation, not as its number.
+        for p in params.iter().filter_map(Node::as_table) {
+            let text = |key: &str| p.get(key).and_then(Node::as_str).unwrap_or_default();
+            let (name, ty) = (text("name"), text("type"));
+            let needed = name == RATING || ROW.contains(&name) || MATERIAL.contains(&name);
+            if needed && matches!(ty, "enum" | "string") && default(name).is_some() {
+                let (loc, len) = self.place(p, "type");
+                let text =
+                    format!("[fuse] needs the parameter `{name}` of type `real` or `integer`");
+                let hint = "SPEC.md section 13.6 lists the parameters of a fuse";
+                self.ctx.report("E0005", loc, text, hint, len);
+            }
+        }
         let [t_melt, tempco] = MATERIAL.map(|n| default(n).unwrap_or(0.0));
         let mut fuse = FuseDef::default();
         let mut places = Vec::new();
