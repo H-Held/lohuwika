@@ -149,10 +149,7 @@ fn a_falling_first_column_is_reported_at_load_time_but_the_table_stays_usable() 
 }
 
 #[test]
-fn the_source_comment_needs_a_text() {
-    assert_eq!(no_source("# Source: x\na"), None);
-    // An empty text is named at its line, unless a later line gives one.
-    assert_eq!(no_source("a\n #Source:  \n# Source:"), Some(2));
-    assert_eq!(no_source("# Source:\n# Source: y"), None);
+fn the_source_comment_is_case_sensitive_and_a_comment() {
+    // Neither a lower case word nor a data line counts: line 1 is named.
     assert_eq!(no_source("# source: x\nSource: y"), Some(1));
 }

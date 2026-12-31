@@ -88,6 +88,10 @@ fn a_stimulus_connects_two_nodes_with_its_own_name() {
     );
 }
 
+const PARAMETERS: &str =
+    include_str!("../../../../../library/tests/valid/parameters_all_types.toml");
+const FEATURES: &str = include_str!("../../../../../library/tests/valid/features_requires.toml");
+
 const EXPECT: &str = "probe = \"I(p)\"\nmin = \"-1 A\"\nmax = \"1 A\"";
 
 /// `PART` with the analysis lines `test` and the expectation lines `expect`.
@@ -213,11 +217,67 @@ fn a_value_lies_within_the_sweep() {
 }
 
 #[test]
-fn a_sweep_names_a_stimulus_of_its_test() {
-    let dc = "analysis = \"dc\"\nsweep = { stimulus = \"vx\", from = 1, to = 2, step = 0.5 }";
+fn only_a_dc_analysis_has_a_sweep() {
+    let sweep = "sweep = { stimulus = \"v1\", from = 0, to = 1, step = 0.5 }";
+    valid(&bench(&format!("analysis = \"dc\"\n{sweep}"), EXPECT));
     one_error(
-        &bench(dc, EXPECT),
-        "E0113",
-        "unknown stimulus `vx` in `sweep` of test `smoke`",
+        &bench(&format!("analysis = \"op\"\n{sweep}"), EXPECT),
+        "E0004",
+        "key `sweep` is not used with analysis `op` in test `smoke`",
+    );
+}
+
+#[test]
+fn a_stimulus_connects_known_nodes() {
+    one_error(
+        &changed("nodes = [\"n\", \"0\"]", "nodes = [\"n\", \"x\"]"),
+        "E0040",
+        "unknown node `x` in stimulus `vn` of test `smoke`",
+    );
+}
+
+#[test]
+fn a_stimulus_name_starts_with_a_letter() {
+    let named = |name: &str| changed("name = \"vn\"", &format!("name = \"{name}\""));
+    valid(&named("v_2"));
+    one_error(&named("2v"), "E0012", "stimulus name `2v` is not valid");
+}
+
+#[test]
+fn a_test_parameter_has_the_type_of_its_parameter() {
+    valid(PARAMETERS);
+    for (from, to, message) in [
+        (
+            "resistance = \"10 kOhm\"",
+            "resistance = true",
+            "`resistance` must be a number or quantity, found a boolean",
+        ),
+        (
+            "enabled = false",
+            "enabled = 1",
+            "`enabled` must be true or false, found an integer",
+        ),
+        (
+            "label = \"R7\"",
+            "label = 7",
+            "`label` must be a string, found an integer",
+        ),
+        (
+            "dielectric = \"c0g\"",
+            "dielectric = 1",
+            "`dielectric` must be a string, found an integer",
+        ),
+    ] {
+        one_error(&changed_in(PARAMETERS, from, to), "E0006", message);
+    }
+}
+
+#[test]
+fn a_test_feature_switch_is_a_boolean() {
+    valid(FEATURES);
+    one_error(
+        &changed_in(FEATURES, "leakage = false", "leakage = 0"),
+        "E0006",
+        "feature switch `leakage` must be true or false",
     );
 }

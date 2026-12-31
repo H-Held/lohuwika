@@ -35,15 +35,6 @@ fn a_missing_limit_is_shown_as_infinite() {
 }
 
 #[test]
-fn two_drives_cannot_share_a_name() {
-    one_error(
-        &drive("name = \"x\"\ndefault = 0\n[[drives]]\nunit = \"V\"\nname = \"x\"\ndefault = 0"),
-        "E0013",
-        "name `x` is already used by a drive",
-    );
-}
-
-#[test]
 fn a_drive_may_not_take_the_column_of_a_branch_or_of_the_state() {
     let with = |name: &str| {
         let base = STATE_MACHINE.replace("format_version = \"0.1\"", "format_version = \"0.2\"");

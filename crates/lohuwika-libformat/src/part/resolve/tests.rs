@@ -91,6 +91,10 @@ fn a_curve_is_called_with_one_argument() {
         only("1 + iv(1, 2)", ExprKind::Normal, false),
         want("E0082", 5, "curve `iv` takes 1 argument, found 2")
     );
+    assert_eq!(
+        only("iv()", ExprKind::Normal, false),
+        want("E0082", 1, "curve `iv` takes 1 argument, found 0")
+    );
 }
 
 #[test]

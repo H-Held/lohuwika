@@ -29,6 +29,11 @@ fn the_nodes_are_two_different_pins() {
     for (nodes, code, message) in [
         ("\"p\"", "E0042", "`nodes` in [power] needs 2 pins, found 1"),
         (
+            "\"p\", \"n\", \"p\"",
+            "E0042",
+            "`nodes` in [power] needs 2 pins, found 3",
+        ),
+        (
             "\"p\", \"p\"",
             "E0042",
             "`nodes` in [power] needs 2 different pins, found `p` twice",

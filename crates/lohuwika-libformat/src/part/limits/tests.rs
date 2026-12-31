@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! `[[limits]]`: the edges of the bounds (SPEC section 6.2).
 
-use crate::part::testing::{changed, errors, one_error, valid};
+use crate::part::testing::{changed, one_error, valid};
 
 /// `PART` in format 0.2 with a limit of the keys `keys`.
 fn limit(keys: &str) -> String {
@@ -25,8 +25,10 @@ fn equal_bounds_are_a_limit_and_crossed_ones_are_not() {
 
 #[test]
 fn an_expression_bound_is_not_compared() {
-    // Its value is known only in a run.
-    assert_eq!(errors(&limit("min = \"{resistance}\"\nmax = 1")), []);
+    // Its value is known only in a run. The checker holds 0 for it: -1 as `max` and 1 as `min`
+    // would be crossed if that 0 were compared.
+    valid(&limit("min = \"{resistance}\"\nmax = -1"));
+    valid(&limit("min = 1\nmax = \"{resistance}\""));
 }
 
 #[test]

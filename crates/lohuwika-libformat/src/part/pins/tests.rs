@@ -71,3 +71,29 @@ fn pin_names_are_unique() {
         "pin `p` is defined twice",
     );
 }
+
+/// A part without parameters and tests, with the pin list `pins`. Its model is a resistor between
+/// two internal nodes, so it needs no pin.
+fn with_pins(pins: &str) -> String {
+    let base = changed(
+        "format_version = \"0.1\"",
+        &format!("format_version = \"0.1\"\n{pins}"),
+    );
+    let head = base.split("[[pins]]").next().expect("head");
+    // `pins` stands before the first table; the pins of `PART` are cut off.
+    format!(
+        "{head}[model]\nkind = \"subcircuit\"\ninternal_nodes = [\"a\", \"b\"]\n\
+         [[model.elements]]\nname = \"r1\"\ntype = \"R\"\nnodes = [\"a\", \"b\"]\n\
+         params = {{ r = 1 }}\n"
+    )
+}
+
+#[test]
+fn a_part_needs_at_least_one_pin() {
+    valid(&with_pins("pins = [{ name = \"p\", role = \"analog\" }]"));
+    one_error(
+        &with_pins("pins = []"),
+        "E0005",
+        "a part needs at least one pin",
+    );
+}

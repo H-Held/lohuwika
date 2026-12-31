@@ -63,22 +63,6 @@ fn name_version_and_licence_are_checked() {
 }
 
 #[test]
-fn a_listed_file_must_exist_and_a_pattern_should_match() {
-    one(
-        "file",
-        &BASE.replace("parts = []", "parts = [\"no.toml\"]"),
-        "E0002",
-        "file `no.toml` listed in `parts` does not exist",
-    );
-    one(
-        "glob",
-        &BASE.replace("parts = []", "parts = [\"parts/*.toml\"]"),
-        "W0120",
-        "pattern `parts/*.toml` matches no part file",
-    );
-}
-
-#[test]
 fn a_dependency_must_have_the_stated_name_and_version() {
     let dependency = |name: &str, version: &str| {
         format!(

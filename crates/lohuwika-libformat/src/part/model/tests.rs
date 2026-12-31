@@ -2,7 +2,10 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Primitive models and elements (SPEC sections 9.2 and 9.3).
 
-use crate::part::testing::{changed, errors, one_error, valid};
+use crate::part::testing::{changed, changed_in, errors, one_error, valid};
+
+const STATE_MACHINE: &str =
+    include_str!("../../../../../library/tests/valid/state_machine_full.toml");
 
 const PRIMITIVE: &str =
     "kind = \"primitive\"\nelement = \"R\"\nnodes = [\"p\", \"n\"]\nparams = { r = \"{resistance}\" }";
@@ -157,5 +160,65 @@ fn node_names_are_strings_in_a_list_or_a_table() {
         &nodes("{ a = \"p\" }", "type = \"R\"\nparams = { r = 1 }"),
         "E0006",
         "`nodes` of element `x1` (`R`) must be an array, found a table",
+    );
+}
+
+#[test]
+fn a_model_needs_its_kind() {
+    one_error(
+        &changed("kind = \"primitive\"\n", ""),
+        "E0005",
+        "missing required key `kind` in [model]",
+    );
+}
+
+#[test]
+fn a_transistor_needs_a_polarity() {
+    for (ty, what, polarity) in [("Q", "bipolar transistor", "npn"), ("M", "MOSFET", "nmos")] {
+        let key = format!("polarity = \"{polarity}\"");
+        // As the model itself ...
+        let model = |polarity: &str| {
+            changed(
+                PRIMITIVE,
+                &format!(
+                    "kind = \"primitive\"\nelement = \"{ty}\"\nnodes = [\"p\", \"n\", \"p\"]\n\
+                     {polarity}"
+                ),
+            )
+        };
+        valid(&model(&key));
+        one_error(
+            &model(""),
+            "E0005",
+            &format!("missing required key `polarity` in [model] (`{ty}`, {what})"),
+        );
+        // ... and as an element of it.
+        let element = |polarity: &str| {
+            subcircuit(&format!(
+                "[[model.elements]]\nname = \"t1\"\ntype = \"{ty}\"\n\
+                 nodes = [\"p\", \"n\", \"p\"]\n{polarity}\n"
+            ))
+        };
+        valid(&element(&key));
+        one_error(
+            &element(""),
+            "E0005",
+            &format!("missing required key `polarity` in element `t1` (`{ty}`)"),
+        );
+    }
+}
+
+#[test]
+fn a_state_sets_only_branches_of_mode_state_machine() {
+    let text = changed_in(
+        STATE_MACHINE,
+        "values = { supply = 0 }",
+        "values = { status = 0 }",
+    );
+    valid(STATE_MACHINE);
+    one_error(
+        &text,
+        "E0103",
+        "state `error` sets branch `status`, which has mode `formula`",
     );
 }

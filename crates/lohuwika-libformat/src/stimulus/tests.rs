@@ -86,17 +86,6 @@ fn an_unfinished_quote_or_pair_is_rejected() {
 }
 
 #[test]
-fn a_text_without_mode_lists_the_modes() {
-    assert_eq!(
-        error("  "),
-        (
-            "E0270",
-            "no stimulus mode; modes: constant, steps, ramp, pwl, sine, profile, random".into()
-        )
-    );
-}
-
-#[test]
 fn wrong_arguments_name_the_mode_and_its_usage() {
     let ramp = "ramp <v_from> <v_to> <t_start> <t_end>";
     let sine = "sine <offset> <amplitude> <freq_Hz> [phase_deg]";

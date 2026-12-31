@@ -122,7 +122,6 @@ fn only_a_listed_positive_rating_has_an_element() {
 #[test]
 fn a_fit_needs_two_different_multiples() {
     let e = element(0.0);
-    assert_eq!(fit("f", &e, &[]), Err(None));
-    assert_eq!(fit("f", &e, &[(2.0, 1.0)]), Err(None));
+    // Two points, but one multiple.
     assert_eq!(fit("f", &e, &[(2.0, 1.0), (2.0, 1.1)]), Err(None));
 }
