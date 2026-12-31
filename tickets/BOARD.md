@@ -31,6 +31,7 @@ counts.
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
 | 376 | [Test `listening_sends_nothing` fails now and then](376-nng-listening-test/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 377 | [`run_erc` writes the `.kicad_prl` of the user](377-erc-writes-prl/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
