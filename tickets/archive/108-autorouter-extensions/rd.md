@@ -1,10 +1,10 @@
 # 108 - Autorouter: differential pairs, length matching, priorities
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (coupled routing, length tuning, interaction with negotiated congestion)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/108-autorouter-extensions
 - Merge into: dev

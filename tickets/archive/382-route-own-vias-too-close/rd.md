@@ -1,10 +1,10 @@
 # 382 - Bug: `route` never solves two vias of one net that are too close
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/382-route-own-vias-too-close
 - Merge into: dev
