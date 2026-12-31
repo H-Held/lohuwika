@@ -449,11 +449,6 @@ fn strip_rules(c: &Case, t: &Table) -> Checked {
         }
         let terms = [("in", v[k] * i[k]), ("rails", -rail), ("LEDs", -lamps)];
         closes("strip power", &terms, 1e-6, v[k] * 10.0 * OPEN)?;
-        // Known defect of the part: it allows `v_nominal` below `v_knee` and then gives power
-        // (-0.46 A at 12 V with v_nominal=1). This rule waits for a limit in the part file.
-        if nominal < knee {
-            continue;
-        }
         let most = 4.0 * share * (v[k] - knee).max(0.0) / (nominal - knee);
         let ok = |_| (0.0..=most * (1.0 + 1e-9) + 1e-9).contains(&i[k]);
         every_row(t, "strip current", ok)?;
@@ -574,8 +569,16 @@ mod speed_medium {
         assert_eq!(runs, 5 + 2 * 6 + 2);
         let part = PartFile::read(STRIP);
         // Drive `dim`; i_per_metre, v_nominal, v_knee and r_rail have no `max`.
-        let at_12_v =
-            |set: &str, stim: &str| strip(set, &format!("{stim}\n{}", probes(&["vplus", "gnd"])));
+        // TC-385-1: `v_nominal` not above `v_knee` is E1472 since LoHuWiKa#385.
+        let at_12_v = |set: &str, stim: &str| {
+            let knee = if set.starts_with("v_nominal=1e0") {
+                " v_knee=0.5"
+            } else {
+                ""
+            };
+            let lines = format!("{stim}\n{}", probes(&["vplus", "gnd"]));
+            strip(&format!("{set}{knee}"), &lines)
+        };
         assert_eq!(part.checked_at_every_limit(at_12_v, strip_rules), 4 + 4 + 2);
         let runs = PartFile::read(LAMP).checked_at_every_limit(switched_lamp, lamp_rules);
         assert_eq!(runs, 2 * (4 + 1));
