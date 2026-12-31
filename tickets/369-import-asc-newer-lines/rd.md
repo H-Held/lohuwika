@@ -10,7 +10,7 @@
 - Merge into: dev
 - Needs: none
 - Related: 072, 083, 326, 331, 365
-- Decision: none
+- Decision: [open](../../decisions/open/2026-12-31-369-coupling-of-one.md), does not block
 - Version impact: Z
 
 ## Goal
