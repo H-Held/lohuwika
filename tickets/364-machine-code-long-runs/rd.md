@@ -1,10 +1,10 @@
 # 364 - Machine code for the whole run: long simulations and emulators
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (code generator, all modes, co-simulation)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/364-machine-code-long-runs
 - Merge into: dev
