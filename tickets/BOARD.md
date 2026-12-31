@@ -26,7 +26,7 @@ counts.
 | 390 | [Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s](390-cosim-test-hang/rd.md) | paused | medium | - | dev | none |
 | 392 | [Unit tests, positive and negative, for modules without their own](392-unit-test-pairs/rd.md) | in-progress | medium | H-Held | dev | none |
 | 398 | [`lohuwika live` once did not see the second save of a board](398-live-second-save-missed/rd.md) | ready | medium | - | dev | none |
-| 399 | [Cleanup after 373, 389, 393 to 397](399-cleanup/rd.md) | ready | medium | - | dev | none |
+| 399 | [Cleanup after 373, 389, 393 to 397](399-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 

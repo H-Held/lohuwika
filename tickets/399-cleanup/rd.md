@@ -1,10 +1,10 @@
 # 399 - Cleanup after 373, 389, 393 to 397
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (review and refactor of 5 tickets, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/399-cleanup
 - Merge into: dev
@@ -21,7 +21,7 @@ refactor and clean up. Users see no difference.
 ## Requirements
 
 - R1: Review done. `PROGRESS.md`, later `SUMMARY.md`, lists every finding with
-  file, kind and result (`fixed`, `new ticket 399`, `kept, reason`). Kinds:
+  file, kind and result (`fixed`, `new ticket NNN`, `kept, reason`). Kinds:
   bug, duplication, dead code, naming, unclear structure, missing test,
   duplicate test, other.
 - R2: Only listed findings are refactored. Behaviour unchanged: all tests pass,
