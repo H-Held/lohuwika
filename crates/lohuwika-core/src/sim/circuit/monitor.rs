@@ -571,8 +571,13 @@ mod tests {
     #[test]
     fn input_levels_need_a_low_one_below_the_high_one() {
         assert!(Levels::new(1.0, 2.0, "SPI").is_ok());
-        for (low, high) in [(2.0, 2.0), (3.0, 2.0), (f64::NAN, 2.0), (1.0, f64::INFINITY)] {
-            let err = Levels::new(low, high, "SPI").unwrap_err();
+        for (low, high) in [
+            (2.0, 2.0),
+            (3.0, 2.0),
+            (f64::NAN, 2.0),
+            (1.0, f64::INFINITY),
+        ] {
+            let err = Levels::new(low, high, "SPI").expect_err("refused");
             assert_eq!(
                 err.message(),
                 "SPI input levels must be finite, the low one below the high one",

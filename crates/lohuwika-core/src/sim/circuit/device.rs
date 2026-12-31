@@ -389,7 +389,12 @@ mod tests {
     #[test]
     fn a_mosfet_follows_the_square_law_in_every_region() {
         // k = 2, VTO = 1, no lambda: off, triode k (ov vds - vds^2 / 2), saturation k ov^2 / 2.
-        for (vd, vg, want) in [(5.0, 1.0, 0.0), (1.0, 3.0, 3.0), (2.0, 3.0, 4.0), (5.0, 3.0, 4.0)] {
+        for (vd, vg, want) in [
+            (5.0, 1.0, 0.0),
+            (1.0, 3.0, 3.0),
+            (2.5, 3.0, 4.0),
+            (5.0, 3.0, 4.0),
+        ] {
             assert_eq!(mos_id(vd, vg, 0.0, 2.0, 1.0, 0.0), want, "vd {vd} vg {vg}");
         }
         // lambda adds the factor 1 + 0.1 * 5.
@@ -519,7 +524,10 @@ mod tests {
             (0.0, 1.0, 0.5, 0.5, -1e-9),
             (0.0, 1.0, f64::NAN, 0.5, 0.0),
         ] {
-            assert!(!valid_charge(cj0, vj, m, fc, tt), "{cj0} {vj} {m} {fc} {tt}");
+            assert!(
+                !valid_charge(cj0, vj, m, fc, tt),
+                "{cj0} {vj} {m} {fc} {tt}"
+            );
         }
     }
 

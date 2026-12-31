@@ -292,12 +292,7 @@ mod tests {
     fn a_schmitt_input_switches_on_reaching_a_threshold() {
         let mut p = PinBridge::new();
         let th = InputCharacteristics::default();
-        for (volts, high) in [
-            (1.999, false),
-            (2.0, true),
-            (0.801, true),
-            (0.8, false),
-        ] {
+        for (volts, high) in [(1.999, false), (2.0, true), (0.801, true), (0.8, false)] {
             let got = p.sample_input(1, volts, th, 0.0).expect("sample");
             assert_eq!(got, high, "{volts} V");
         }
@@ -317,7 +312,9 @@ mod tests {
         for _ in 0..200 {
             p.add_edge(0.0, 1, true).expect("edge");
         }
-        assert!(p.events()[200..].iter().all(|e| (0.0..=0.25).contains(&e.time)));
+        assert!(p.events()[200..]
+            .iter()
+            .all(|e| (0.0..=0.25).contains(&e.time)));
     }
 
     #[test]

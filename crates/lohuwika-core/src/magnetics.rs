@@ -363,7 +363,7 @@ mod tests {
             (vec![(f64::NAN, 1e-6)], values),
             (vec![(1.0, 2e-6), (1.0, 1e-6)], order),
         ] {
-            let err = InductorCurve::new("L1", &table).unwrap_err();
+            let err = InductorCurve::new("L1", &table).expect_err("refused");
             assert_eq!(err.message(), text, "{table:?}");
         }
         // Equal inductances do not rise.
@@ -388,7 +388,7 @@ mod tests {
     #[test]
     fn a_bead_needs_a_positive_reference_frequency() {
         for f in [0.0, -1.0, f64::INFINITY, f64::NAN] {
-            let err = FerriteBead::new("FB1", &[(1e6, 5.0)], &[], f).unwrap_err();
+            let err = FerriteBead::new("FB1", &[(1e6, 5.0)], &[], f).expect_err("refused");
             assert_eq!(
                 err.message(),
                 "FB1: z_reference_frequency must be positive",

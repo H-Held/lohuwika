@@ -356,6 +356,9 @@ mod tests {
             period: 5.999,
             ..pulse()
         };
-        assert_eq!(over.validate().unwrap_err().message(), "invalid pulse timing");
+        assert_eq!(
+            over.validate().expect_err("refused").message(),
+            "invalid pulse timing"
+        );
     }
 }

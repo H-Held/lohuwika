@@ -318,17 +318,17 @@ mod tests {
         assert_eq!(t.check(), Ok(()));
         t.code = vec![ins(OpCode::Const, 2)];
         assert_eq!(
-            t.check().unwrap_err(),
+            t.check().expect_err("refused"),
             "instruction 0 (Const) reads constant 2, the tape has 2"
         );
         t.code = vec![ins(OpCode::Const, 0), ins(OpCode::PowC, 2)];
         assert_eq!(
-            t.check().unwrap_err(),
+            t.check().expect_err("refused"),
             "instruction 1 (PowC) reads constant 2, the tape has 2"
         );
         t.code = vec![ins(OpCode::Const, 0), ins(OpCode::Curve, 0)];
         assert_eq!(
-            t.check().unwrap_err(),
+            t.check().expect_err("refused"),
             "instruction 1 (Curve) reads curve 0, the tape has 0"
         );
         t.curves.push(Arc::new(Line));
@@ -346,14 +346,14 @@ mod tests {
         assert_eq!(t.check(), Ok(()));
         t.code = vec![ins(OpCode::Const, 0), ins(OpCode::Store, 1)];
         assert_eq!(
-            t.check().unwrap_err(),
+            t.check().expect_err("refused"),
             "instruction 1 (Store) reads register 1, the tape has 1"
         );
         // A declared count above TAPE_MAX_REGISTERS (64) does not widen the array.
         t.registers = 100;
         t.code = vec![ins(OpCode::Const, 0), ins(OpCode::Store, 64)];
         assert_eq!(
-            t.check().unwrap_err(),
+            t.check().expect_err("refused"),
             "instruction 1 (Store) reads register 64, the tape has 64"
         );
     }
@@ -377,7 +377,10 @@ mod tests {
             constants: vec![1.0],
             ..Tape::default()
         };
-        assert_eq!(t.check().unwrap_err(), "the tape leaves 2 values, not 1");
+        assert_eq!(
+            t.check().expect_err("refused"),
+            "the tape leaves 2 values, not 1"
+        );
     }
 
     #[test]

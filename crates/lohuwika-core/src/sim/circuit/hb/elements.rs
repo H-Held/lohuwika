@@ -497,6 +497,8 @@ mod tests {
     fn a_junction_step_below_the_steep_part_or_small_is_taken_as_it_is() {
         // critical = 1, vt = 0.1.
         assert_eq!(step(1.0, -5.0, 0.1, 1.0), 1.0);
+        // Far down, but still below the steep part.
+        assert_eq!(step(0.5, 2.0, 0.1, 1.0), 0.5);
         assert_eq!(step(3.1875, 3.0, 0.1, 1.0), 3.1875);
     }
 

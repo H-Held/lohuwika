@@ -259,7 +259,12 @@ mod tests {
             error: 0.0,
         };
         let out = list(pencil::Roots {
-            roots: vec![root(0.0, 8.0), root(0.0, -8.0), root(-8.0, 0.0), root(2.0, 0.0)],
+            roots: vec![
+                root(0.0, 8.0),
+                root(0.0, -8.0),
+                root(-8.0, 0.0),
+                root(2.0, 0.0),
+            ],
             confirmed: true,
             blind: [Some(tau), None],
         });

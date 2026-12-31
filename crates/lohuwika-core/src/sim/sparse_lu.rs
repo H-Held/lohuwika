@@ -567,7 +567,7 @@ mod tests {
         lu.analyze(&[1.0, 0.0, 1.0, 1.0]).expect("analyze");
         lu.refactor(&[super::REFACTOR_TOL, 0.0, 1.0, 1.0])
             .expect("at the limit");
-        let err = lu.refactor(&[0.0099, 0.0, 1.0, 1.0]).unwrap_err();
+        let err = lu.refactor(&[0.0099, 0.0, 1.0, 1.0]).expect_err("refused");
         assert_eq!(err.message(), "bad pivot");
         // The work vector is clean again: x = (1, 2) for the next values.
         lu.refactor(&[2.0, 0.0, 1.0, 1.0]).expect("refactor");
@@ -580,7 +580,7 @@ mod tests {
     fn a_pivot_below_the_smallest_magnitude_is_singular() {
         let mut lu = SparseLu::new(1, &[true]).expect("pattern");
         lu.analyze(&[super::PIVOT_MIN]).expect("at the limit");
-        let err = lu.analyze(&[0.9 * super::PIVOT_MIN]).unwrap_err();
+        let err = lu.analyze(&[0.9 * super::PIVOT_MIN]).expect_err("refused");
         assert_eq!(err.message(), SINGULAR);
         assert!(!lu.analyzed() && !lu.ready());
     }
@@ -589,7 +589,7 @@ mod tests {
     fn a_rank_deficient_matrix_is_singular() {
         // Row 1 is twice row 0.
         let mut lu = SparseLu::new(2, &[true; 4]).expect("pattern");
-        let err = lu.analyze(&[1.0, 2.0, 2.0, 4.0]).unwrap_err();
+        let err = lu.analyze(&[1.0, 2.0, 2.0, 4.0]).expect_err("refused");
         assert_eq!(err.message(), SINGULAR);
     }
 

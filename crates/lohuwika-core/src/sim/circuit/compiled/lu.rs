@@ -462,7 +462,11 @@ mod tests {
         st
     }
 
-    fn pivots(st: &Stamps, value: impl Fn(Slot) -> f64, newton: Slot) -> Option<Vec<(usize, usize)>> {
+    fn pivots(
+        st: &Stamps,
+        value: impl Fn(Slot) -> f64,
+        newton: Slot,
+    ) -> Option<Vec<(usize, usize)>> {
         let sample = |s| [value(s); SAMPLES];
         let o = order(st, 2, &sample, &|s| s == newton, 1000)?;
         Some(o.row.into_iter().zip(o.col).collect())
@@ -475,12 +479,7 @@ mod tests {
         let got: Vec<_> = st.a.iter().map(|(&at, t)| (at, t[&7])).collect();
         assert_eq!(
             got,
-            [
-                ((0, 0), 2.0),
-                ((0, 1), -2.0),
-                ((1, 0), -2.0),
-                ((1, 1), 2.0)
-            ]
+            [((0, 0), 2.0), ((0, 1), -2.0), ((1, 0), -2.0), ((1, 1), 2.0)]
         );
         let mut st = Stamps::default();
         st.conduct(1, 0, 7, 2.0);
@@ -494,6 +493,13 @@ mod tests {
     fn a_zero_diagonal_is_ordered_across() {
         let st = stamps(&[(0, 1), (1, 0)]);
         assert_eq!(pivots(&st, |_| 1.0, 0), Some(vec![(0, 1), (1, 0)]));
+    }
+
+    #[test]
+    fn a_tie_in_fill_prefers_the_diagonal() {
+        let st = stamps(&[(0, 0), (0, 1), (1, 0), (1, 1)]);
+        let value = |s| if s == 1 || s == 4 { 3.0 } else { 1.0 };
+        assert_eq!(pivots(&st, value, 0), Some(vec![(0, 0), (1, 1)]));
     }
 
     #[test]

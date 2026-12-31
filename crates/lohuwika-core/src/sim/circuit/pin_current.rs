@@ -302,13 +302,19 @@ mod tests {
             let r = c.probe_terminals(name, &[(k, Terminal::A)]);
             r.map_err(|e| e.message().to_owned())
         };
-        assert_eq!(add("", 0), Err("current probe needs a new name, got ''".into()));
+        assert_eq!(
+            add("", 0),
+            Err("current probe needs a new name, got ''".into())
+        );
         assert_eq!(add("i(p)", 0), Ok(()));
         assert_eq!(
             add("i(p)", 0),
             Err("current probe needs a new name, got 'i(p)'".into())
         );
-        assert_eq!(add("i(q)", 1), Err("current probe i(q): no device 1".into()));
+        assert_eq!(
+            add("i(q)", 1),
+            Err("current probe i(q): no device 1".into())
+        );
         assert_eq!(c.terminal_probes().collect::<Vec<_>>(), ["i(p)"]);
     }
 

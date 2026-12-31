@@ -310,10 +310,12 @@ mod tests {
         for (s, x) in [2.0, 1.0, 1.0, 3.0].into_iter().enumerate() {
             v[2 * s..2 * s + 2].fill(x);
         }
-        let err = batch.factor(&mut v.clone(), 2, &mut [false]).unwrap_err();
+        let err = batch
+            .factor(&mut v.clone(), 2, &mut [false])
+            .expect_err("refused");
         assert_eq!(err.message(), "BatchedPlan::factor: bad arguments");
         assert_eq!(batch.factor(&mut v, 2, &mut [false; 2]).expect("fits"), 2);
-        let err = batch.solve(&v, 2, &mut [1.0; 3]).unwrap_err();
+        let err = batch.solve(&v, 2, &mut [1.0; 3]).expect_err("refused");
         assert_eq!(err.message(), "BatchedPlan::solve: bad arguments");
         // x = (1, 1) for b = (3, 4) in both lanes.
         let mut rhs = [3.0, 3.0, 4.0, 4.0];
@@ -329,7 +331,7 @@ mod tests {
         // Divide the pivot row of step 0 by itself.
         batch.ldiv[batch.ldiv_ptr[0]] = batch.diag[0];
         assert_eq!(
-            batch.check_distinct_rows().unwrap_err().message(),
+            batch.check_distinct_rows().expect_err("refused").message(),
             "BatchedPlan: an operation reads and writes the same row"
         );
     }
