@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#074: `lohuwika session`, eval C1 to C15.
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::disallowed_methods)] // LoHuWiKa#009 R3: std maths only for independent reference values
 
 mod support;
 

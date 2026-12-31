@@ -832,5 +832,5 @@ fn step074_advance_while_stops_and_goes_on() {
     let times: Vec<f64> = t.result().unwrap().samples.iter().map(|s| s.time).collect();
     assert!(times.windows(2).all(|w| w[0] < w[1]));
     let v = t.result().unwrap().samples.last().unwrap().volts[2];
-    assert!((v - (1.0 - (-2.0_f64).exp())).abs() < 1e-4, "{v}");
+    assert!((v - (1.0 - lohuwika_math::exp(-2.0))).abs() < 1e-4, "{v}");
 }
