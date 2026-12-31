@@ -401,13 +401,15 @@ fn rules(c: &Case, t: &Table) -> Checked {
     })
 }
 
-/// The rules of the runs at the limits find a wrong part: this servo turns 98 % of its power into
+/// The rules of the runs at the limits find a wrong part: this servo turns 91 % of its power into
 /// motion, so a supply current that is too small gives more than it takes.
 #[test]
 fn rules_detect_a_wrong_part() {
     let rest =
         ".stim X1 load_torque constant 0.15\n.probe i(X1.vcc) i(X1.gnd) i(X1.sig)\n.tran 1m 0.1";
-    let body = servo("i_move_max=0 i_stall=0.2", "5", &every_20_ms(2.0), rest);
+    // TC-388-1: at 4.85 V the supply power still covers the shaft (LoHuWiKa#388).
+    let set = "i_move_max=0 i_stall=0.216 v_min_operate=4.85";
+    let body = servo(set, "5", &every_20_ms(2.0), rest);
     let c = PartFile::read(SERVO).case(&body);
     rules(&c, &table(&body)).expect("the shipped part");
     let old = "i_stall * abs(torque) / t_stall";
@@ -434,6 +436,11 @@ mod speed_medium {
                 ("pulse_valid_max=9.9", "pulse_valid_min=1u"),
                 // TC-310-1: `angle_start` above `angle_range` is E1472 since LoHuWiKa#310.
                 ("angle_start=3.6e3", "angle_range=3600"),
+                // TC-388-2: more power at the shaft than from the supply is E1472 since
+                // LoHuWiKa#388.
+                ("speed_max=1e4", "t_stall=0.02"),
+                ("t_stall=1e2", "speed_max=1"),
+                ("v_min_operate=5e-1", "t_stall=0.1"),
             ];
             let extra = extra.iter().find(|(start, _)| set.starts_with(start));
             let extra = extra.map_or("", |(_, fitting)| fitting);
