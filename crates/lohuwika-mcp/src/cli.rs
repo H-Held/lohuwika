@@ -338,10 +338,14 @@ pub fn serve(o: &ServeOptions) -> i32 {
     for t in crate::sim::tools(&crate::sim::SimConfig::from_env()) {
         server.add_tool(t);
     }
+    let render = crate::render::tools(&checks);
     for t in crate::create_part::tools(&crate::create_part::PartConfig {
         library: o.library.clone(),
         checks,
     }) {
+        server.add_tool(t);
+    }
+    for t in render {
         server.add_tool(t);
     }
     let server = Arc::new(server);

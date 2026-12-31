@@ -6,7 +6,8 @@
 //! - DRC: copy of the live board by IPC `SaveCopyOfDocument` into a private temporary
 //!   folder, with the project's `.kicad_pro` and `.kicad_dru` next to it under the copy's
 //!   base name, then `kicad-cli pcb drc --format json --units mm`.
-//! - ERC: `kicad-cli sch erc --format json --units mm` on the saved root schematic.
+//! - ERC: `kicad-cli sch erc --format json --units mm` on a copy of the saved schematic with all
+//!   its sheets.
 //!
 //! The user's files are never written: `--save-board` and `--refill-zones` are never
 //! passed, the copy never has the path of the original. Spec: `docs/api/mcp.md`.
@@ -18,6 +19,7 @@ use crate::kicad::{KicadClient, KicadError, AS_UNHANDLED};
 use crate::kicad_cli::{self, RunError};
 use crate::leftovers;
 use crate::proto::{self, Writer};
+use crate::schematic::{self, Schematic};
 use crate::server::{Context, Log};
 use crate::tools::{Component, Kind, Level, Param, Tool};
 use serde_json::{json, Map, Value};
@@ -568,10 +570,14 @@ fn run_erc(cfg: &CheckConfig, ctx: &Context, args: &Map<String, Value>) -> Resul
     let sev = Severity::parse(args)?;
     ctx.require(Component::Kicad)?;
     let k = &ctx.kicad;
-    let schematic = saved_schematic(k)?;
+    let saved = saved_schematic(k)?;
     let cli = find_cli(cfg, k)?;
     let tmp = TempDir::new(&cfg.temp_root)?;
     let report = tmp.0.join("erc.json");
+    // `kicad-cli` writes the `.kicad_prl` next to its input (LoHuWiKa#377).
+    let copy = Schematic::read(&schematic::normal(&saved))
+        .map_err(|bad| schematic::broken(cfg, &cli, &tmp.0, &bad))?
+        .copy(&tmp.0.join("project"))?;
     let cli_args: Vec<&OsStr> = vec![
         OsStr::new("sch"),
         OsStr::new("erc"),
@@ -582,7 +588,7 @@ fn run_erc(cfg: &CheckConfig, ctx: &Context, args: &Map<String, Value>) -> Resul
         OsStr::new(sev.flag()),
         OsStr::new("--output"),
         report.as_os_str(),
-        schematic.as_os_str(),
+        copy.as_os_str(),
     ];
     let r = run_cli(cfg, Check::Erc, &cli, &cli_args, &tmp.0, &report)?;
     let findings = parse_erc(&r)
@@ -592,14 +598,14 @@ fn run_erc(cfg: &CheckConfig, ctx: &Context, args: &Map<String, Value>) -> Resul
         &r,
         findings,
         sev,
-        &schematic,
+        &saved,
         None,
         vec![Value::from(UNSAVED_WARNING)],
     ))
 }
 
 /// The saved root schematic of the open project.
-fn saved_schematic(k: &KicadClient) -> Result<PathBuf, McpError> {
+pub(crate) fn saved_schematic(k: &KicadClient) -> Result<PathBuf, McpError> {
     let sch_name = open_documents(k, DOCTYPE_SCHEMATIC)?
         .into_iter()
         .next()

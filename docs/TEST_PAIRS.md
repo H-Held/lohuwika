@@ -498,6 +498,11 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | MCP tool `activity_read` | `mcp/activity::c6_c20_activity_read_over_http_needs_the_token` `mcp/activity::c19_corrupt_line_in_an_old_log_is_skipped_and_the_file_stays` | `mcp/activity::activity_read_argument_errors` `mcp/activity::activity_tools_need_level_read` |
 | MCP tool `create_part` | `mcp/create_part::c1_c12_three_files_and_no_errors` `mcp/create_part::a_second_part_leaves_the_first_one_alone` `mcp/create_part::power_states_are_stored` | `mcp/create_part::a_failed_check_writes_nothing` `mcp/create_part::c13_c14_reading_is_not_enough_to_create` `mcp/create_part::wrong_input_is_named` |
 | MCP tool `get_part_template` | `mcp/create_part::c9_every_template_is_complete` | `mcp/create_part::c10_unknown_category_lists_the_known_ones` |
+| MCP tool `render_schematic_sheet` | `mcp/render::c1_c3_c14_one_image_per_sheet` | `mcp/render::c2_an_unknown_sheet_gives_the_list` |
+| MCP tool `render_schematic_all` | `mcp/render::c1_c3_c14_one_image_per_sheet` `mcp/render::sheets_outside_of_the_project_folder` | `mcp/render::c4_c18_a_cut_sheet_is_an_error` |
+| MCP tool `render_board_layers` | `mcp/render::c5_only_the_area_is_shown` `mcp/render::c13_the_live_board_is_shown` `mcp/render::c15_the_whole_board_without_an_area` | `mcp/render::c6_c7_c8_c16_wrong_areas_layers_and_sizes` `mcp/render::c12_without_kicad_cli_or_document` |
+| MCP tool `render_board_3d` | `mcp/render::c9_c10_3d` | `mcp/render::c9_c10_3d` |
+| MCP tool `run_erc`: the project stays as it is (LoHuWiKa#377) | `mcp/kicad_checks::t377_c1_c2_erc_writes_nothing_into_the_project` | `mcp/kicad_checks::t377_c3_a_cut_sheet_is_an_error` |
 | activity events from polling | `mcp/activity/poll::select_then_move` `mcp/activity/poll::add_delete_modify_rotate_and_deselect` | `mcp/activity/poll::unchanged_board_gives_no_event` `mcp/activity::busy_kicad_during_a_drag_gives_one_move_at_the_end` |
 | activity slow clients (`dropped`) | `mcp/activity/bus::client_reading_in_time_loses_nothing` | `mcp/activity::c16_stalled_client_gets_dropped_500` |
 | activity day log | `mcp/activity/log::append_and_read_back` | `mcp/activity/log::corrupt_lines_are_skipped_and_the_file_stays` |

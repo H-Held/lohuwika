@@ -238,6 +238,52 @@ pub fn split_verbatim(v: &Value) -> (String, Value) {
     (v.to_string(), v.clone())
 }
 
+/// Key of the images of an answer made by [`with_images`].
+const IMAGES_KEY: &str = "$png_images";
+
+/// Answer `v` (an object) with PNG images: MCP content of the type `image` after the text
+/// (LoHuWiKa#023). Neither the text nor `structuredContent` has the images.
+#[must_use]
+pub fn with_images(mut v: Value, images: &[Vec<u8>]) -> Value {
+    let list: Vec<Value> = images.iter().map(|i| base64(i).into()).collect();
+    if let Some(o) = v.as_object_mut() {
+        o.insert(IMAGES_KEY.to_owned(), list.into());
+    }
+    v
+}
+
+/// The answer without its images, and the images as MCP content.
+#[must_use]
+pub fn split_images(v: &Value) -> (Value, Vec<Value>) {
+    let mut v = v.clone();
+    let images = v.as_object_mut().and_then(|o| o.remove(IMAGES_KEY));
+    let content = |data: Value| json!({"type": "image", "data": data, "mimeType": "image/png"});
+    let images = match images {
+        Some(Value::Array(list)) => list.into_iter().map(content).collect(),
+        _ => Vec::new(),
+    };
+    (v, images)
+}
+
+/// RFC 4648, section 4.
+fn base64(bytes: &[u8]) -> String {
+    const SIGNS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for three in bytes.chunks(3) {
+        let at = |k: usize| u32::from(three.get(k).copied().unwrap_or(0));
+        let bits = at(0) << 16 | at(1) << 8 | at(2);
+        for k in 0..4 {
+            let sign = SIGNS[(bits >> (18 - 6 * k)) as usize & 63];
+            out.push(if k > three.len() {
+                '='
+            } else {
+                char::from(sign)
+            });
+        }
+    }
+    out
+}
+
 /// Handler of a tool: gets the checked arguments.
 pub type Handler =
     Arc<dyn Fn(&Context, &Map<String, Value>) -> Result<Value, McpError> + Send + Sync>;
@@ -336,6 +382,33 @@ impl Tool {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// Test vectors of RFC 4648, section 10.
+    #[test]
+    fn base64_of_the_rfc() {
+        for (text, want) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(base64(text.as_bytes()), want);
+        }
+        assert_eq!(base64(&[0xfb, 0xff, 0xfe]), "+//+");
+    }
+
+    #[test]
+    fn images_are_not_in_the_text() {
+        let v = with_images(json!({"a": 1}), &[b"foo".to_vec()]);
+        let (v, images) = split_images(&v);
+        assert_eq!(v, json!({"a": 1}));
+        let want = json!([{"type": "image", "data": "Zm9v", "mimeType": "image/png"}]);
+        assert_eq!(Value::from(images), want);
+        assert_eq!(split_images(&json!([1])), (json!([1]), Vec::new()));
+    }
 
     fn tool() -> Tool {
         Tool {

@@ -26,6 +26,8 @@ pub mod pcb_edit;
 mod peer;
 mod program;
 pub mod proto;
+pub mod render;
+mod schematic;
 pub mod server;
 pub mod sim;
 pub mod token;

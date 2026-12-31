@@ -28,7 +28,7 @@ lohuwika-mcp --version [--json]
 | `--confirm on\|off` | Edit calls wait for `lohuwika-mcp confirm <call id>` ([PCB edit tools](#pcb-edit-tools-lohuwika022)). Default `on`. `--confirm=off` only on purpose |
 
 Environment: `LOHUWIKA_BIN` (path of `lohuwika`; else `lohuwika` is searched in `PATH`),
-`KICAD_CLI` (path of `kicad-cli` for `run_drc`, `run_erc`, LoHuWiKa#024, and `create_part`),
+`KICAD_CLI` (path of `kicad-cli` for `run_drc`, `run_erc`, LoHuWiKa#024, `create_part`, LoHuWiKa#114, and the images, LoHuWiKa#023),
 `KICAD_API_SOCKET`, `KICAD_API_TOKEN` (sent as `kicad_token`), `LOHUWIKA_TRACE`.
 
 Exit codes: 0 done (stdio: input closed; a line that is not UTF-8 is a parse error,
@@ -161,7 +161,7 @@ with `code`, the exact `message` and `data.error` (stable name).
 | -32007 | `lohuwika_error` | `LoHuWiKa gave no valid version: <reason>`, `cannot start LoHuWiKa <path>: <reason>`, `LoHuWiKa did not answer --version --json within 10 s` |
 | -32008 | `no_document` | `no open document` (also: no PCB editor or no board open for the edit tools), `no saved schematic: <path> does not exist` |
 | -32009 | `check_failed` | `kicad-cli failed with exit code <n>: <stderr>`, `kicad-cli failed with signal <n>: <stderr>` (stdout if stderr is empty; without `: ...` if both are empty), `cannot start kicad-cli <path>: <reason>`, `cannot read DRC report: <reason>`, `cannot read ERC report: <reason>`, `KiCad did not write the board copy <path>`, `cannot copy <file> for the DRC: <reason>`, `cannot create a temporary folder: <reason>`; `create_part`: `no library of the project; start with --library <dir>`, `library folder <dir> does not exist`, `library.toml does not list <file>; add "parts/*.toml" to 'parts'`, `cannot use <file>: <reason>`, `cannot read <file>: <reason>`, `cannot write <file>: <reason>`, `kicad/lohuwika.kicad_sym was changed during the check; try again` |
-| -32010 | `check_timeout` | `DRC did not finish within 120 s`, `ERC did not finish within 120 s`, `the check of the part did not finish within 120 s` |
+| -32010 | `check_timeout` | `DRC did not finish within 120 s`, `ERC did not finish within 120 s`, `the check of the part did not finish within 120 s`, `the image did not finish within 120 s` |
 | -32011 | `edit_refused` | an edit that is refused before any write request; texts in [PCB edit tools](#pcb-edit-tools-lohuwika022) |
 | -32012 | `edit_not_confirmed` | `edit not confirmed within 60 s` |
 | -32030 | `layout_error` | the error line of `lohuwika layout` unchanged, `error E07xx: <text>` (codes and texts: [layout.md](layout.md#exit-codes-and-errors)); paths name the files in the project folder (LoHuWiKa#042) |
@@ -207,7 +207,10 @@ Order of checks: `severity` (`severity must be one of all, error, warning`, -326
   (`GetOpenDocuments(DOCTYPE_PCB)`) or `${KIPRJMOD}` (`ExpandTextVariables`, KiCad 10.0.7 and
   later), file name from `GetOpenDocuments(DOCTYPE_SCHEMATIC)` or `<project>.kicad_sch`. Then
   `kicad-cli sch erc --format json --units mm --severity-<s> --output <temp>/erc.json
-  <schematic>`. Every answer has the warning `schematic may have unsaved changes; ERC ran on the
+  <copy>`. The copy has every sheet file, also those outside of the project folder, and from the project folder `.kicad_pro`,
+  `.kicad_dru`, `sym-lib-table`, `fp-lib-table` (with `${KIPRJMOD}` replaced by the project folder) and drawing sheets:
+  `kicad-cli` writes a `.kicad_prl` next to its input. A sheet file that cannot be read is `check_failed` with
+  `cannot read sheet <file>: <reason>`; `kicad-cli` would leave it out. Every answer has the warning `schematic may have unsaved changes; ERC ran on the
   saved file`: plain KiCad gives no access to the live schematic (eda#002 will).
 - **The user's files:** `--save-board`, `--refill-zones` and `--exit-code-violations` are never
   passed; the copy never has the path of the original (KiCad would save the original then).
@@ -250,6 +253,38 @@ Answer (`run_drc`; field names of the report from KiCad 10 `resources/schemas/dr
   `board has no project file: DRC used KiCad's default rules`.
 - The report must have `coordinate_units` `mm` (if present) and the lists of the schema; else
   `cannot read DRC report: <reason>` (for example `violations is not a list`), and no findings.
+
+### Tools of LoHuWiKa#023: images
+
+All have level `read` and need a running KiCad and `kicad-cli`.
+
+| Tool | Arguments | Image |
+|---|---|---|
+| `render_schematic_sheet` | `sheet`: path (`/`, `/power/`), page number or name, searched in this order; `scale` | one sheet of the saved schematic |
+| `render_schematic_all` | `scale` | every sheet of the saved schematic, in the order of the pages |
+| `render_board_layers` | `layers` (default: `F.Cu`, `B.Cu`, `F.SilkS`, `Edge.Cuts`); `area`: `x_mm`, `y_mm` (upper left corner), `width_mm`, `height_mm` in board coordinates; `scale` | layers of the live board, seen from the front; with `area` exactly this part, else the outline with 1 mm around it |
+| `render_board_3d` | `side`: `top` (default), `bottom`, `left`, `right`, `front`, `back`; `zoom` (default 1); `rotation`: `X,Y,Z` in degrees | 3D view of the live board, at most 1280 x 960 px (KiCad 10.0.8 gives 1264 x 928) |
+
+- `scale`: pixels per mm. Default: the longer side of a sheet has 2048 px, that of a board 1024 px. No image is larger than
+  2048 x 2048 px; more is an error, not a smaller image.
+- The answer has the images as MCP content of the type `image` (PNG, white background) after the text. Per image the text
+  has `kicad_version` (of `kicad-cli`), `arguments` (of `kicad-cli`, exact), `area` in mm, `width_px`, `height_px`, `source`,
+  and `sheet` (`path`, `name`, `page`), `layers` or `side`. `render_schematic_all` has them in the list `sheets`, in the
+  order of the images.
+- `source` is `live` for a board: a copy from KiCad with unsaved changes. For a schematic it is `saved file`, with the warning
+  `schematic may have unsaved changes; the image shows the saved file`: KiCad 10 gives no live schematic.
+- `kicad-cli` only gets copies in a private temporary folder, which is removed after the call: with a project next to its input
+  it writes a `.kicad_prl`. The copy has all sheet files, also those outside of the project folder, the project file and the
+  drawing sheets (`.kicad_wks`) next to the root.
+- A sheet file that is missing or cut is an error. `kicad-cli` 10.0.8 would leave it out without a word.
+
+Errors: `sheet '<sheet>' not found; sheets: <list>`, `sheet '<sheet>' is there more than once; sheets: <list>`, `area (<x>, <y>,
+<w>, <h>) mm is outside the board (<x0>, <y0>, <x1>, <y1>) mm`, `area must have positive width and height`, `area needs the
+number <key>`, `unknown key '<key>' in 'area'`, `the board has no outline on Edge.Cuts; give an area`, `layer '<layer>' not
+found; layers: <list>`, `layers is empty`, `image would be <w> x <h> px; maximum is 2048 x 2048`, `scale must be above 0`, `side
+must be one of top, bottom, left, right, front, back`, `zoom must be from 0.01 to 100`, `rotation must be three angles in degrees:
+X,Y,Z` (all `invalid_params`); `cannot read sheet <file>: <reason>`, `two sheets have the image name '<name>'; rename one of
+them` (`check_failed`).
 
 ### Tools of LoHuWiKa#042: layout analysis
 

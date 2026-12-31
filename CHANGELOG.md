@@ -16,6 +16,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `kicad-cli`); nothing is overwritten. `get_part_template` (level `read`) gives the arguments for 11 categories. New
   error -32040 `part_refused` with E1430 to E1434
   ([docs/api/mcp.md](docs/api/mcp.md#tools-of-lohuwika114-new-parts), LoHuWiKa#114). (Y)
+- `lohuwika-mcp`: images of the design for the AI (level `read`): `render_schematic_sheet`, `render_schematic_all`,
+  `render_board_layers` (layers and part of the live board, exact in mm) and `render_board_3d`, as PNG with at most
+  2048 x 2048 px ([docs/api/mcp.md](docs/api/mcp.md#tools-of-lohuwika023-images), LoHuWiKa#023). (Y)
 - `lohuwika-mcp`: live activity stream of KiCad by polling the PCB every 200 ms (selection, add, move, modify,
   delete; `by` is `unknown`; no schematic events). `lohuwika-mcp watch [--json]` prints it for the human with the owner
   token; MCP tools `activity_subscribe`, `activity_read` (level `read`) only with `--share-activity`; day log
@@ -605,6 +608,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika-mcp`: `run_erc` leaves the project as it is. `kicad-cli` wrote the project's `.kicad_prl` (visible layers, selection
+  filter) with default values. A sheet file that is missing or cut is an error now, not a sheet that is left out (LoHuWiKa#377). (Z)
 - `lohuwika-mcp`: Ctrl+C while a tool waits for `lohuwika import` or `kicad-cli` ends that program too and removes its temporary folder; before, both
   stayed (LoHuWiKa#375). (Z)
 - `lohuwika layout dc` and `layout coil`: a board thickness that is not above 0 counts as 1.6 mm, as in `layout thermal`; before, E0902 with

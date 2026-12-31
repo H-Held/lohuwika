@@ -407,13 +407,17 @@ impl Server {
             .unwrap_or("?");
         match &r {
             Ok(v) => {
-                let (text, v) = crate::tools::split_verbatim(v);
+                let (v, images) = crate::tools::split_images(v);
+                let (text, v) = crate::tools::split_verbatim(&v);
                 g.result(&text);
                 (self.log)(&format!("tool {shown}: ok"));
                 let mut out = json!({
                     "content": [{"type": "text", "text": text}],
                     "isError": false,
                 });
+                if let Some(content) = out["content"].as_array_mut() {
+                    content.extend(images);
+                }
                 if v.is_object() {
                     out["structuredContent"] = v.clone();
                 }
