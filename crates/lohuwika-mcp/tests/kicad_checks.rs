@@ -947,7 +947,10 @@ fn c4_c5_erc_finding_with_position_and_warning() {
             "--output"
         ]
     );
-    assert_eq!(args[9], s.project.join("demo.kicad_sch").to_str().unwrap());
+    // TC-377-1: a copy, no longer the original, next to which kicad-cli writes a `.kicad_prl`.
+    let input = Path::new(args[9]);
+    assert_eq!(input.file_name().unwrap(), "demo.kicad_sch");
+    assert!(input.starts_with(&r.temp_root), "{input:?}");
 }
 
 #[test]
@@ -972,6 +975,142 @@ fn c4_erc_clean_schematic_and_project_from_variables() {
         .iter()
         .any(|t| t.ends_with("ExpandTextVariables")));
     assert!(log(&s)[0].contains(" --severity-warning "));
+}
+
+/// Like the real `kicad-cli` 10.0.8: writes a `.kicad_prl` next to an input with a project, and
+/// refuses a cut file.
+fn writing_cli(s: &Setup) -> PathBuf {
+    let checked = fake_cli(s);
+    script(
+        &s.dir.join("writing-cli"),
+        &format!(
+            r#"for in in "$@"; do :; done
+[ -f "${{in%.*}}.kicad_pro" ] && echo written > "${{in%.*}}.kicad_prl"
+[ "$(tail -c 2 "$in")" = ")" ] || {{ echo 'Failed to load schematic' >&2; exit 3; }}
+cp -R "$(dirname "$in")/." '{seen}/'
+exec '{cli}' "$@""#,
+            seen = s.seen.display(),
+            cli = checked.display(),
+        ),
+    )
+}
+
+/// LoHuWiKa#377 C1, C2: with and without a `.kicad_prl` of the user.
+#[test]
+fn t377_c1_c2_erc_writes_nothing_into_the_project() {
+    for own in [true, false] {
+        let s = setup("377", BOARD, true, true);
+        if own {
+            std::fs::write(s.project.join("demo.kicad_prl"), "{\"user\": \"view\"}\n").unwrap();
+        }
+        let table = "(sym_lib_table (lib (name \"a\") (type \"KiCad\") (uri \"${KIPRJMOD}/a.kicad_sym\")))\n";
+        std::fs::write(s.project.join("sym-lib-table"), table).unwrap();
+        let before = files(&s.project);
+        let cli = writing_cli(&s);
+        let r = server(&s, kicad(&s), Some(&cli), checks::RUN_TIMEOUT);
+        let v = result(&call(&r, "run_erc", json!({}))).clone();
+        assert_eq!(files(&s.project), before, "own .kicad_prl: {own}");
+        assert_eq!(v["counts"], json!({"error": 1, "warning": 0}));
+        assert_eq!(
+            v["file"],
+            s.project.join("demo.kicad_sch").to_str().unwrap()
+        );
+        // The same rules and libraries as in the project.
+        for name in ["demo.kicad_pro", "demo.kicad_dru"] {
+            let want = std::fs::read(s.project.join(name)).unwrap();
+            assert_eq!(std::fs::read(s.seen.join(name)).unwrap(), want, "{name}");
+        }
+        let copy = std::fs::read_to_string(s.seen.join("sym-lib-table")).unwrap();
+        assert_eq!(
+            copy,
+            table.replace("${KIPRJMOD}", s.project.to_str().unwrap())
+        );
+        assert_eq!(files(&r.temp_root), []);
+    }
+}
+
+/// LoHuWiKa#377 C3: `kicad-cli` checks a schematic with a cut sheet and says nothing about it.
+#[test]
+fn t377_c3_a_cut_sheet_is_an_error() {
+    let s = setup("377c3", BOARD, false, true);
+    let root = "(kicad_sch (sheet (property \"Sheetname\" \"a\") (property \"Sheetfile\" \"a.kicad_sch\")))\n";
+    std::fs::write(s.project.join("demo.kicad_sch"), root).unwrap();
+    let sheet = s.project.join("a.kicad_sch");
+    std::fs::write(&sheet, "(kicad_sch (uuid").unwrap();
+    let cli = writing_cli(&s);
+    let r = server(&s, kicad(&s), Some(&cli), checks::RUN_TIMEOUT);
+    let text = format!(
+        "cannot read sheet {}: kicad-cli failed with exit code 3: Failed to load schematic",
+        sheet.display()
+    );
+    assert_eq!(error(&call(&r, "run_erc", json!({}))), (-32009, text));
+    std::fs::write(&sheet, "(kicad_sch)\n").unwrap();
+    let v = result(&call(&r, "run_erc", json!({}))).clone();
+    assert_eq!(v["clean"], true);
+}
+
+/// LoHuWiKa#377 C4: the real `kicad-cli` finds the same in the original and in the copy, with a
+/// symbol library that the project names by `${KIPRJMOD}`.
+#[test]
+#[ignore = "needs kicad-cli of KiCad 10 in KICAD_CLI"]
+fn real_t377_c4_same_findings_as_the_original() {
+    let cli = PathBuf::from(std::env::var_os("KICAD_CLI").expect("KICAD_CLI"));
+    let s = setup("377r", BOARD, false, true);
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lohuwika-cli/tests/data/kicad/hier");
+    for (from, to) in [("hier", "demo"), ("amp", "amp")] {
+        let (from, to) = (format!("{from}.kicad_sch"), format!("{to}.kicad_sch"));
+        std::fs::copy(data.join(from), s.project.join(to)).unwrap();
+    }
+    let library = "(kicad_symbol_lib (version 20251024) (generator \"test\"))\n";
+    std::fs::write(s.project.join("empty.kicad_sym"), library).unwrap();
+    let table = "(sym_lib_table (version 7) (lib (name \"Device\") (type \"KiCad\") (uri \"${KIPRJMOD}/empty.kicad_sym\") (options \"\") (descr \"\")))\n";
+    std::fs::write(s.project.join("sym-lib-table"), table).unwrap();
+    std::fs::write(s.project.join("demo.kicad_prl"), "{\"user\": \"view\"}\n").unwrap();
+    let before = files(&s.project);
+    let r = server(&s, kicad(&s), Some(&cli), checks::RUN_TIMEOUT);
+    let v = result(&call(&r, "run_erc", json!({}))).clone();
+    assert_eq!(files(&s.project), before);
+    let report = s.dir.join("original.json");
+    let status = std::process::Command::new(&cli)
+        .args([
+            "sch",
+            "erc",
+            "--format",
+            "json",
+            "--units",
+            "mm",
+            "--severity-all",
+            "--output",
+        ])
+        .args([&report, &s.project.join("demo.kicad_sch")])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert_ne!(files(&s.project), before, "kicad-cli writes the .kicad_prl");
+    let original: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
+    let mut want = Vec::new();
+    for sheet in original["sheets"].as_array().unwrap() {
+        for f in sheet["violations"].as_array().unwrap() {
+            want.push((
+                sheet["path"].clone(),
+                f["type"].clone(),
+                f["description"].clone(),
+            ));
+        }
+    }
+    let findings = v["findings"].as_array().unwrap().iter();
+    let got: Vec<_> = findings
+        .map(|f| {
+            (
+                f["sheet"].clone(),
+                f["type"].clone(),
+                f["description"].clone(),
+            )
+        })
+        .collect();
+    println!("{} findings: {want:?}", want.len());
+    assert!(!want.is_empty());
+    assert_eq!(got, want);
 }
 
 #[test]
