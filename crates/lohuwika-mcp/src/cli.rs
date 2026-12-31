@@ -39,6 +39,7 @@ Options of serve:
   --share-activity       the AI may read what happens in KiCad (activity_read); default off
   --log-activity         record KiCad activity to <project>-lohuwika/activity/<date>.jsonl
                          (local files only); default off
+  --library <dir>        library of the project; create_part writes new parts into it
   --confirm on|off       edit calls wait for `lohuwika-mcp confirm <call id>` (default: on)
 
 watch prints what happens in KiCad, one line per event (--json: the JSON lines), using
@@ -79,6 +80,8 @@ pub struct ServeOptions {
     pub log_activity: bool,
     /// `--confirm` (LoHuWiKa#022): edit calls wait for the owner. Default on.
     pub confirm: bool,
+    /// `--library` (LoHuWiKa#114): library of the project, for `create_part`.
+    pub library: Option<PathBuf>,
 }
 
 /// Parse the arguments after `serve`.
@@ -94,6 +97,7 @@ pub fn parse_serve(args: &[String]) -> Result<ServeOptions, String> {
     let mut kicad_socket = None;
     let (mut share_activity, mut log_activity) = (false, false);
     let mut confirm = true;
+    let mut library = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let (name, inline) = match a.split_once('=') {
@@ -115,6 +119,7 @@ pub fn parse_serve(args: &[String]) -> Result<ServeOptions, String> {
             "--trace" => trace = Some(PathBuf::from(value()?)),
             "--state-dir" => state_dir = Some(PathBuf::from(value()?)),
             "--kicad-socket" => kicad_socket = Some(value()?),
+            "--library" => library = Some(PathBuf::from(value()?)),
             "--confirm" => {
                 confirm = match value()?.as_str() {
                     "on" => true,
@@ -141,6 +146,7 @@ pub fn parse_serve(args: &[String]) -> Result<ServeOptions, String> {
         share_activity,
         log_activity,
         confirm,
+        library,
     })
 }
 
@@ -330,6 +336,16 @@ pub fn serve(o: &ServeOptions) -> i32 {
         server.add_tool(t);
     }
     for t in crate::sim::tools(&crate::sim::SimConfig::from_env()) {
+        server.add_tool(t);
+    }
+    let render = crate::render::tools(&checks);
+    for t in crate::create_part::tools(&crate::create_part::PartConfig {
+        library: o.library.clone(),
+        checks,
+    }) {
+        server.add_tool(t);
+    }
+    for t in render {
         server.add_tool(t);
     }
     let server = Arc::new(server);

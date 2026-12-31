@@ -361,12 +361,22 @@ mod tests {
         let p = std::env::temp_dir().join(format!("lohuwika-mcp-l{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&p);
         let l = std::os::unix::net::UnixListener::bind(&p).unwrap();
+        // Without a connection `accept` fails and does not wait for ever.
+        l.set_nonblocking(true).unwrap();
         assert!(listening(&p));
         let mut got = Vec::new();
         l.accept().unwrap().0.read_to_end(&mut got).unwrap();
         assert!(got.is_empty());
         drop(l);
-        assert!(!listening(&p), "socket file without a listener");
+        // TC-376-1: a program that another test starts holds a copy of the socket until its `exec`.
+        let end = std::time::Instant::now() + Duration::from_secs(5);
+        while listening(&p) {
+            assert!(
+                std::time::Instant::now() < end,
+                "socket file without a listener"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
         std::fs::remove_file(&p).unwrap();
     }
 

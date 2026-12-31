@@ -1197,6 +1197,7 @@ fn tools_are_listed_with_level_edit() {
         .map(|t| t["name"].as_str().unwrap())
         .collect();
     // layout_config_set of LoHuWiKa#042 is the first tool of level edit.
+    // TC-114-2: create_part of LoHuWiKa#114 is the last one.
     assert_eq!(
         edit,
         [
@@ -1206,7 +1207,8 @@ fn tools_are_listed_with_level_edit() {
             "pcb_add_track",
             "pcb_add_via",
             "pcb_delete_items",
-            "pcb_set_field"
+            "pcb_set_field",
+            "create_part"
         ]
     );
     for t in tools

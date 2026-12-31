@@ -57,6 +57,7 @@ mod report;
 mod robust_cmd;
 mod room;
 mod route_cmd;
+mod session_cmd;
 mod shoot_cmd;
 mod sidecar;
 mod steady_cmd;
@@ -140,6 +141,8 @@ const USAGE_TEXT: &str = "Usage:
                                    watch a KiCad 10 board and send the layout checks, and a
                                    Monte Carlo analysis with values of the layout, after
                                    every change (docs/api/live.md)
+  lohuwika session                   JSON-RPC on stdin and stdout: run a netlist step by step and
+                                   change its values on the way (docs/api/session.md)
   lohuwika report <project|netlist|folder> --pdf <file> [options]
                                    PDF report of the check results (docs/api/report.md)
   lohuwika report <project|netlist|folder> --list-checks
@@ -594,6 +597,7 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         [cmd, rest @ ..] if cmd == "cache" => cache::command(rest, out, err),
         [cmd, rest @ ..] if cmd == "robust" => robust_cmd::robust_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "live" => live_cmd::live_command(rest, out, err),
+        [cmd, rest @ ..] if cmd == "session" => session_cmd::session_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "layout" => layout_cmd::layout_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "mech" => mech_cmd::mech_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "route" => route_cmd::route_command(rest, out, err),

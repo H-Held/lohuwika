@@ -54,6 +54,8 @@ fn c1_initialize_and_tools_list() {
     // TC-026-1: activity_subscribe and activity_read are new tools of level read (LoHuWiKa#026 R4).
     // TC-022-1: LoHuWiKa#022 R1 adds six tools of level edit after them.
     // TC-025-2: the sim_* tools are new, level simulate (LoHuWiKa#025 R1 to R5), after them.
+    // TC-114-1: get_part_template (read) and create_part (edit) are new, after them (LoHuWiKa#114).
+    // TC-023-1: the four render_* tools (read) are new, after them (LoHuWiKa#023).
     // The other tools and their level are checked as before.
     let read = [
         "get_status",
@@ -84,17 +86,28 @@ fn c1_initialize_and_tools_list() {
         "sim_read_waveform",
         "sim_stop",
     ];
-    assert_eq!(names, [&read[..], &edit[..], &simulate[..]].concat());
+    let parts = ["get_part_template", "create_part"];
+    let images = [
+        "render_schematic_sheet",
+        "render_schematic_all",
+        "render_board_layers",
+        "render_board_3d",
+    ];
+    assert_eq!(
+        names,
+        [&read[..], &edit[..], &simulate[..], &parts[..], &images[..]].concat()
+    );
     for t in tools {
         assert_eq!(t["inputSchema"]["type"], "object");
         let name = t["name"].as_str().unwrap();
-        let level = if read.contains(&name) {
-            "read"
-        } else if edit.contains(&name) {
-            "edit"
-        } else {
-            "simulate"
-        };
+        let level =
+            if [&read[..], &images[..]].concat().contains(&name) || name == "get_part_template" {
+                "read"
+            } else if edit.contains(&name) || name == "create_part" {
+                "edit"
+            } else {
+                "simulate"
+            };
         assert!(t["description"]
             .as_str()
             .unwrap()

@@ -222,7 +222,7 @@ Errors are `lohuwika_core::Error` values; the message starts with the code.
 | Code | Text |
 |---|---|
 | E0350 | `E0350: advance_to: time <t> is before current time <t0>`; current time = last `advance_to` target (0 after `start`) |
-| E0351 | `E0351: restore: snapshot belongs to another circuit`: snapshot of another `Circuit` object, or the circuit changed since (unknowns, devices, junctions); state unchanged |
+| E0351 | `E0351: restore: snapshot belongs to another circuit` (also with `resume`): snapshot of another `Circuit` object, or the circuit changed since (unknowns, devices, junctions); state unchanged |
 | E0352 | `E0352: <method> called before start` with `<method>` `advance_to`, `snapshot`, `restore` or `result`; also after a failed `start` |
 | E0353 | `E0353: advance_to: simulation failed at t=<t>: <engine message>`: `<t>` last accepted point, engine message as from `Circuit::run`; state stays at the last accepted step, samples up to it kept, `restore` works |
 | E0354 | `E0354: advance_to: time <t> is after stop time <stop>`; `E0354: advance_to: time must be a number, got NaN` |

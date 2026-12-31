@@ -2331,6 +2331,32 @@ impl Circuit {
         }
     }
 
+    /// Value that [`set_value`](Self::set_value) or [`set_source`](Self::set_source) would change
+    /// (LoHuWiKa#074). `None`: another kind of device, or a source with a waveform.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::{Circuit, Waveform};
+    /// let mut c = Circuit::new();
+    /// c.resistor("a", "0", 1e3).unwrap();
+    /// c.voltage("a", "0", Waveform { high: 5.0, ..Waveform::default() }, "").unwrap();
+    /// c.diode("a", "0", 1e-14, 0.02585).unwrap();
+    /// assert_eq!([0, 1, 2].map(|d| c.value(d)), [Some(1e3), Some(5.0), None]);
+    /// ```
+    #[must_use]
+    pub fn value(&self, device: usize) -> Option<f64> {
+        let d = self.devices.get(device)?;
+        let constant = Waveform {
+            high: d.wave.high,
+            ..Waveform::default()
+        };
+        match d.kind() {
+            Kind::R | Kind::C | Kind::L if d.curve.is_none() => Some(d.v),
+            Kind::V if d.drive.is_none() && d.wave == constant => Some(d.wave.high),
+            Kind::I if d.drive.is_none() && !d.shaped => Some(d.v),
+            _ => None,
+        }
+    }
+
     /// One point of a DC sweep (LoHuWiKa#064): the operating point reached from the `previous`
     /// point, so circuits with hysteresis stay in their state until their threshold. Every
     /// switch follows its control voltage.

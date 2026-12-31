@@ -1,10 +1,10 @@
 # 377 - `run_erc` writes the `.kicad_prl` of the user
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (the copy of the schematic comes with 023)
 - Task: INT-10
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/377-erc-writes-prl
 - Merge into: dev
