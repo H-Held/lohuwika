@@ -244,6 +244,54 @@ fn c14_contradicting_points_are_refused() {
     assert_eq!(std::fs::read(dir.join("part.toml")).expect("part"), bytes);
 }
 
+/// LoHuWiKa#373 R5: E0921 of the curve in the file does not stop the fit, which can mend it. Any
+/// other error does.
+#[test]
+fn t373_a_part_that_misses_its_curve_can_be_fitted() {
+    let csv = "multiple_in,t_blow_s\n2,1\n5,0.05\n";
+    let (dir, valid) = points("fuse_t373", csv);
+    let good = fitted(&dir);
+    assert!(good.status.success(), "{}", describe(&good));
+    // The heat capacity does not go into the fit, only into the line that compares.
+    let valid = String::from_utf8(valid).expect("UTF-8");
+    let at = valid.find("rating_a = 10\n").expect("row");
+    let row = at + valid[at..].find("c_th = ").expect("c_th");
+    let end = row + valid[row..].find('\n').expect("line");
+    let c_th: f64 = valid[row + 7..end].trim().parse().expect("number");
+    let missed = format!("{}c_th = {}{}", &valid[..row], c_th / 100.0, &valid[end..]);
+    let part = dir.join("part.toml");
+    std::fs::write(&part, &missed).expect("write");
+    let check = run(&["check", &part.to_string_lossy()]);
+    assert_eq!(check.status.code(), Some(1));
+    let errors = text(&check);
+    let codes: Vec<&str> = errors.lines().filter(|l| l.contains("error[")).collect();
+    assert!(!codes.is_empty(), "{errors}");
+    assert!(codes.iter().all(|l| l.contains("error[E0921]")), "{errors}");
+    let o = fitted(&dir);
+    assert!(o.status.success(), "{}", describe(&o));
+    let line = |o: &Output, key: &str| {
+        let text = text(o);
+        let line = text.lines().find(|l| l.starts_with(key)).expect("line");
+        line.split(" (").next().unwrap_or_default().to_owned()
+    };
+    for key in ["r_th", "c_th"] {
+        assert_eq!(line(&o, key), line(&good, key));
+    }
+    assert_eq!(std::fs::read_to_string(&part).expect("part"), missed);
+    // Negative: another error in the same file stops the fit.
+    let broken = missed.replacen("rating_a = 25\n", "rating_a = 10\n", 1);
+    assert_ne!(broken, missed);
+    std::fs::write(&part, broken).expect("write");
+    let o = fitted(&dir);
+    assert_eq!(o.status.code(), Some(1));
+    let text = text(&o);
+    assert!(
+        text.contains("error[E0013]: rating 10 A is given twice"),
+        "{text}"
+    );
+    assert!(!text.contains("r_th = "), "{text}");
+}
+
 #[test]
 fn wrong_point_files_are_refused() {
     for (name, csv, message) in [

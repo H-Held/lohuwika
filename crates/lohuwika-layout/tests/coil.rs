@@ -736,46 +736,117 @@ fn netlist_has_one_subcircuit_per_coil() {
     );
 }
 
-/// R1: what the config refuses, with its line.
+/// A pad `J<n>.1` of net N at (`x`, 10) with `more` after its kind.
+fn pad_at(n: u8, x: f64, kind: &str, more: &str) -> String {
+    format!(
+        "(footprint \"own:J{n}\" (layer \"F.Cu\") (at {x} 10 0)\n\
+         (property \"Reference\" \"J{n}\" (at 0 0) (layer \"F.SilkS\"))\n\
+         (pad \"1\" {kind} circle (at 0 0 0) (size 1.6 1.6) {more} (net \"N\")))\n"
+    )
+}
+
+/// A track of net N from (`from`, 10) to (`to`, 10).
+fn track_at(layer: &str, from: f64, to: f64) -> String {
+    format!("(segment (start {from} 10) (end {to} 10) (width 1) (layer \"{layer}\") (net \"N\"))\n")
+}
+
+const ENDS: &str = "[dc]\ngrid_mm = 0.2\n[[coil]]\nname = \"c\"\nfrom = \"J1.1\"\nto = \"J2.1\"\n";
+
+/// LoHuWiKa#373 R2: a break in the copper of one net.
+#[test]
+fn t373_a_break_in_the_copper_is_no_path() {
+    let dir = Dir::new("coil-t373-break");
+    let smd = "(layers \"F.Cu\")";
+    let pads = pad_at(1, 10.0, "smd", smd) + &pad_at(2, 50.0, "smd", smd);
+    let board = |second: f64| {
+        let tracks = track_at("F.Cu", 10.0, 30.0) + &track_at("F.Cu", second, 50.0);
+        own_board(&dir, &(pads.clone() + &tracks), ENDS)
+    };
+    let e = error(&board(32.0));
+    assert_eq!((e.code, e.exit), ("E1480", 1));
+    assert_eq!(e.message, "coil 'c': no copper path from J1.1 to J2.1");
+    close(value(&json(&board(30.0)), "track_length_mm"), 40.0, 1e-9);
+}
+
+/// LoHuWiKa#373 R2: the current changes the layer through the hole of a plated pad, as through a
+/// via of the same size. A hole without plating does not join the layers.
+#[test]
+fn t373_a_plated_pad_joins_two_layers() {
+    let dir = Dir::new("coil-t373-hole");
+    let ends = pad_at(1, 10.0, "smd", "(layers \"F.Cu\")")
+        + &pad_at(2, 20.0, "smd", "(layers \"B.Cu\")")
+        + &track_at("F.Cu", 10.0, 50.0)
+        + &track_at("B.Cu", 50.0, 20.0);
+    let hole = "(drill 0.8) (layers \"*.Cu\" \"*.Mask\")";
+    let board = |middle: &str| own_board(&dir, &(ends.clone() + middle), ENDS);
+    let pad = json(&board(&pad_at(3, 50.0, "thru_hole", hole)));
+    assert_eq!(first(&pad)["layers"], serde_json::json!(["F.Cu", "B.Cu"]));
+    assert_eq!(value(&pad, "vias"), 0.0);
+    let via = "(via (at 50 10) (size 1.6) (drill 0.8) (layers \"F.Cu\" \"B.Cu\") (net \"N\"))\n";
+    let via = json(&board(via));
+    assert_eq!(value(&via, "vias"), 1.0);
+    let of = |key: &str| (value(&pad, key), value(&via, key));
+    let (l, by_via) = of("inductance_nh");
+    close(l, by_via, 1e-9);
+    // A pad is one ideal conductor through all layers; a via has the resistance of its wall.
+    let (r, by_via) = of("resistance_mohm");
+    let wall = 1.6e-3 / (SIGMA * std::f64::consts::PI * 0.8e-3 * 25e-6) * 1e3;
+    close(by_via - r, wall, 0.05);
+    let e = error(&board(&pad_at(3, 50.0, "np_thru_hole", hole)));
+    assert_eq!(e.message, "coil 'c': no copper path from J1.1 to J2.1");
+}
+
+/// R1: what the config refuses, with its line. TC-373-3: the whole text of every message.
 #[test]
 fn config_errors() {
     let dir = Dir::new("coil-config");
     let name = "name = \"bar\"";
     let to = "to = { layer = \"F.Cu\", from = [104.5, 4], to = [106, 6] }";
-    for (from, new, code, part) in [
+    const USE: &str =
+        "invalid config C:4: coil 'bar': 'use' must list \"tracks\", \"zones\" or both";
+    let no_end = |line: u8| {
+        format!(
+            "invalid config C:{line}: coil 'bar' needs 'to': a pad \"REF.PAD\", or an area \
+             {{ layer = \"F.Cu\", from = [x, y], to = [x, y] }}"
+        )
+    };
+    for (from, new, code, want) in [
         (
             name,
             "name = \"a b\"",
             "E0705",
-            "coil name \"a b\" cannot be a name in a netlist",
+            "invalid config C:4: coil name \"a b\" cannot be a name in a netlist (allowed: \
+             letters, digits, _ and -, first a letter or a digit)",
         ),
-        (name, "name = \"bar\"\nuse = []", "E0705", "'use' must list"),
+        (name, "name = \"bar\"\nuse = []", "E0705", USE),
+        (name, "name = \"bar\"\nuse = [\"pads\"]", "E0705", USE),
         (
             name,
-            "name = \"bar\"\nuse = [\"pads\"]",
-            "E0705",
-            "'use' must list",
+            "name = \"bar\"\nturns = 3",
+            "E0702",
+            "unknown key 'turns' in C:6",
         ),
-        (name, "name = \"bar\"\nturns = 3", "E0702", "turns"),
-        (to, "", "E0705", "coil 'bar' needs 'to'"),
-        (to, "to = 3", "E0705", "coil 'bar' needs 'to'"),
+        (to, "", "E0705", &no_end(4)),
+        (to, "to = 3", "E0705", &no_end(7)),
         (
             to,
             "to = { layer = \"F.Cu\", from = [5, 5], to = [6, 6] }",
             "E0705",
-            "'from' and 'to' are the same copper",
+            "invalid config C:4: coil 'bar': 'from' and 'to' are the same copper",
         ),
-        (to, "to = \"L9.1\"", "E0703", "L9"),
+        (to, "to = \"L9.1\"", "E0703", "unknown pad 'L9.1'"),
         (
             to,
             "to = { layer = \"X.Cu\", from = [104.5, 4], to = [106, 6] }",
             "E0703",
-            "X.Cu",
+            "unknown layer 'X.Cu'",
         ),
     ] {
-        let e = error(&config(&dir, "coil_straight_track", from, new));
-        assert_eq!(e.code, code, "{}", e.message);
-        assert!(e.message.contains(part), "{}", e.message);
+        let o = config(&dir, "coil_straight_track", from, new);
+        let file = o.config.as_ref().expect("config").display().to_string();
+        let e = error(&o);
+        assert_eq!((e.code, e.exit), (code, 1), "{}", e.message);
+        assert_eq!(e.message.replace(&file, "C"), want);
     }
     let o = options("coil_straight_track");
     let text = fs::read_to_string(o.config.as_deref().unwrap_or(Path::new(""))).expect("config");
@@ -784,5 +855,7 @@ fn config_errors() {
     let mut o = o;
     o.config = Some(dir.write("twice.toml", &twice));
     let e = error(&o);
-    assert!(e.message.contains("differ only in case"), "{}", e.message);
+    let file = o.config.expect("config").display().to_string();
+    assert_eq!(e.message.replace(&file, "C"), "invalid config C:9: coil names 'bar' and 'BAR' differ only in case; netlists take them as \
+         the same");
 }

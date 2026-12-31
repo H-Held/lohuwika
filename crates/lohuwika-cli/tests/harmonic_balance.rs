@@ -326,6 +326,56 @@ fn sources_without_a_period() {
     assert!((v[2] - Complex::ONE).abs() < 1e-9, "{:?}", v[2]);
 }
 
+/// LoHuWiKa#373 R4: the other reasons why a source does not repeat.
+#[test]
+fn t373_every_reason_of_a_source_without_a_period() {
+    let once = "it happens once";
+    for (source, why) in [
+        (
+            "PULSE(0 1 0 1u 1u 0.3m 1m 5)",
+            "it ends after its last pulse",
+        ),
+        ("mains(rms=230 f=1k dips=(0.1 0.1 50))", "it has dips"),
+        ("esd(level=2k)", once),
+        ("surge(level=1k)", once),
+        ("eft(level=1k)", "its pulses are far shorter than a period"),
+        (
+            "wifi(amp=1 burst=0.2m duty=20 rise=0.3m)",
+            "its edges are longer than its pauses",
+        ),
+    ] {
+        let text = LOW_PASS.replace("SIN(0 1 1k)", source);
+        let end = "source v1 does not repeat with 1000 Hz:";
+        refused(&text, &[], 1, &format!("t.cir: error E1153: {end} {why}"));
+    }
+    // Without dips and with short edges both have harmonics.
+    let of = |source: &str| {
+        let text = LOW_PASS.replace("SIN(0 1 1k)", source);
+        harmonics(&hb(&text).0, "in")
+    };
+    let mains = of("mains(rms=230 f=1k)");
+    assert!((mains[1].abs() / (230.0 * 2.0_f64.sqrt()) - 1.0).abs() < 1e-9);
+    let wifi = of("wifi(amp=1 burst=0.5m duty=50 rise=1u)");
+    assert!((wifi[0].re - 0.499).abs() < 2e-3, "{:?}", wifi[0]);
+}
+
+/// LoHuWiKa#373 R4: a delay of the circuit cannot start in the middle of a transient, so nobody
+/// knows whether the steady state is stable, and the program says so.
+#[test]
+fn t373_notice_of_an_unchecked_steady_state() {
+    let notice = "notice: .hb: not checked whether the steady state is stable: ";
+    let text = LOW_PASS.replace(
+        ".hb",
+        "E1 far 0 out 0 laplace=exp(-s*0.1m)\nR2 far 0 1k\n.hb",
+    );
+    let (_, err) = hb(&text);
+    let line = err.lines().find(|l| l.contains(notice));
+    let line = line.unwrap_or_else(|| panic!("{err}"));
+    assert!(line.contains("delayed source between "), "{line}");
+    let (_, err) = hb(LOW_PASS);
+    assert!(!err.contains("not checked whether"), "{err}");
+}
+
 #[test]
 fn rectifier_equals_shooting() {
     let text = "rectifier
