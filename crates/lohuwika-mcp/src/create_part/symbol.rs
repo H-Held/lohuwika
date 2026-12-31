@@ -187,14 +187,20 @@ mod tests {
 
     #[test]
     fn another_file_is_not_a_library() {
-        assert_eq!(names("(footprint \"x\")").unwrap_err(), "no kicad_symbol_lib");
+        assert_eq!(
+            names("(footprint \"x\")").unwrap_err(),
+            "no kicad_symbol_lib"
+        );
         assert!(library(Some("(kicad_symbol_lib"), "").is_err());
     }
 
     #[test]
     fn pins_get_the_electrical_type_of_kicad() {
         assert_eq!(pin("g", "ground", None).electrical(), "power_in");
-        assert_eq!(pin("o", "output", Some("open_drain")).electrical(), "open_collector");
+        assert_eq!(
+            pin("o", "output", Some("open_drain")).electrical(),
+            "open_collector"
+        );
         assert_eq!(pin("o", "output", Some("push_pull")).electrical(), "output");
         assert_eq!(pin("n", "no_connect", None).electrical(), "no_connect");
     }

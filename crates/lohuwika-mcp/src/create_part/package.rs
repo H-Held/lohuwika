@@ -118,13 +118,48 @@ const NO_LEAD: Joint = Joint {
 /// sides: JEDEC MS-012, MS-013, MO-137, MO-150, MO-153, MO-187.
 type Dual = (&'static [&'static str], f64, f64, Range, Range, Range);
 const DUAL: [Dual; 7] = [
-    (&["SOIC", "SO", "SOP"], 3.9, 1.27, (5.8, 6.2), (0.31, 0.51), (0.4, 1.27)),
-    (&["SOIC", "SO", "SOP"], 7.5, 1.27, (10.0, 10.65), (0.31, 0.51), (0.4, 1.27)),
-    (&["SSOP", "QSOP"], 3.9, 0.635, (5.8, 6.2), (0.2, 0.3), (0.4, 1.27)),
+    (
+        &["SOIC", "SO", "SOP"],
+        3.9,
+        1.27,
+        (5.8, 6.2),
+        (0.31, 0.51),
+        (0.4, 1.27),
+    ),
+    (
+        &["SOIC", "SO", "SOP"],
+        7.5,
+        1.27,
+        (10.0, 10.65),
+        (0.31, 0.51),
+        (0.4, 1.27),
+    ),
+    (
+        &["SSOP", "QSOP"],
+        3.9,
+        0.635,
+        (5.8, 6.2),
+        (0.2, 0.3),
+        (0.4, 1.27),
+    ),
     (&["SSOP"], 5.3, 0.65, (7.4, 8.2), (0.22, 0.38), (0.55, 0.95)),
     (&["TSSOP"], 4.4, 0.65, (6.2, 6.6), (0.19, 0.3), (0.45, 0.75)),
-    (&["MSOP", "VSSOP"], 3.0, 0.65, (4.75, 5.05), (0.22, 0.38), (0.4, 0.8)),
-    (&["MSOP", "VSSOP"], 3.0, 0.5, (4.75, 5.05), (0.17, 0.27), (0.4, 0.8)),
+    (
+        &["MSOP", "VSSOP"],
+        3.0,
+        0.65,
+        (4.75, 5.05),
+        (0.22, 0.38),
+        (0.4, 0.8),
+    ),
+    (
+        &["MSOP", "VSSOP"],
+        3.0,
+        0.5,
+        (4.75, 5.05),
+        (0.17, 0.27),
+        (0.4, 0.8),
+    ),
 ];
 
 /// Pitch and lead width of quad flat packages with leads, JEDEC MS-026.
@@ -419,12 +454,19 @@ pub fn footprint(name: &str, description: &str, p: &Package) -> String {
         let cut = (x.min(y) / 2.0).min(1.0);
         let corners = [(-x + cut, -y), (x, -y), (x, y), (-x, y), (-x, -y + cut)];
         for k in 0..corners.len() {
-            line(&mut out, corners[k], corners[(k + 1) % corners.len()], 0.1, "F.Fab");
+            line(
+                &mut out,
+                corners[k],
+                corners[(k + 1) % corners.len()],
+                0.1,
+                "F.Fab",
+            );
         }
         // Along the two ends without pads.
         let y = y + 0.11;
         let free = |y: f64| {
-            let near = |p: &Pad| (p.y - y).abs() < p.h / 2.0 + 0.2 && p.x.abs() - p.w / 2.0 < x + 0.2;
+            let near =
+                |p: &Pad| (p.y - y).abs() < p.h / 2.0 + 0.2 && p.x.abs() - p.w / 2.0 < x + 0.2;
             !p.pads.iter().any(near)
         };
         for y in [-y, y] {
@@ -468,7 +510,9 @@ fn pad_text(out: &mut String, pad: &Pad) {
         (None, true) => ("smd", "\"F.Cu\" \"F.Mask\""),
         (None, false) => ("smd", "\"F.Cu\" \"F.Mask\" \"F.Paste\""),
     };
-    let drill = pad.drill.map_or(String::new(), |d| format!(" (drill {})", mm(d)));
+    let drill = pad
+        .drill
+        .map_or(String::new(), |d| format!(" (drill {})", mm(d)));
     let ratio = if pad.shape == Shape::RoundRect {
         " (roundrect_rratio 0.25)"
     } else {

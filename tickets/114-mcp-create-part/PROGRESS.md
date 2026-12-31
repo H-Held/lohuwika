@@ -1,7 +1,6 @@
 # 114 - Progress
 
-- State: code of both tools written (`crates/lohuwika-mcp/src/create_part/`), not built yet.
-- Next step: build, tests C1 to C14 (`crates/lohuwika-mcp/tests/create_part.rs`), docs, CHANGELOG, TEST_PAIRS.
+- State: tools, tests, docs done. Next step: batch with 074, full run, CI, merge.
 
 ## Decisions and assumptions
 
@@ -19,4 +18,12 @@
 
 ## Tests
 
-None run yet.
+| Command | Result |
+|---|---|
+| `cargo test -p lohuwika-mcp --test create_part` (C1, C2, C4 to C14) | 19 passed |
+| C3 with `kicad-cli` of KiCad 10.0.8 (`-- --ignored`): 14 packages and their symbols | passed, 12 s; pictures looked at |
+
+## Open problems
+
+`nng::tests::listening_sends_nothing` (old, not touched) fails now and then beside other tests: 2 of 5 runs, alone 0 of
+40. A child of another test holds the socket between fork and exec. Own ticket.

@@ -493,6 +493,8 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | `lohuwika-mcp serve --log-activity` | `mcp/activity::c11_log_activity_writes_the_day_file` | `mcp/activity::c12_no_log_without_log_activity` `mcp/activity::c18_read_only_log_folder_warns_and_the_stream_goes_on` |
 | MCP tool `activity_subscribe` | `mcp/activity::c7_with_share_activity_the_ai_reads_events` | `mcp/activity::c8_without_share_activity_the_ai_gets_nothing` |
 | MCP tool `activity_read` | `mcp/activity::c6_c20_activity_read_over_http_needs_the_token` `mcp/activity::c19_corrupt_line_in_an_old_log_is_skipped_and_the_file_stays` | `mcp/activity::activity_read_argument_errors` `mcp/activity::activity_tools_need_level_read` |
+| MCP tool `create_part` | `mcp/create_part::c1_c12_three_files_and_no_errors` `mcp/create_part::a_second_part_leaves_the_first_one_alone` `mcp/create_part::power_states_are_stored` | `mcp/create_part::a_failed_check_writes_nothing` `mcp/create_part::c13_c14_reading_is_not_enough_to_create` `mcp/create_part::wrong_input_is_named` |
+| MCP tool `get_part_template` | `mcp/create_part::c9_every_template_is_complete` | `mcp/create_part::c10_unknown_category_lists_the_known_ones` |
 | activity events from polling | `mcp/activity/poll::select_then_move` `mcp/activity/poll::add_delete_modify_rotate_and_deselect` | `mcp/activity/poll::unchanged_board_gives_no_event` `mcp/activity::busy_kicad_during_a_drag_gives_one_move_at_the_end` |
 | activity slow clients (`dropped`) | `mcp/activity/bus::client_reading_in_time_loses_nothing` | `mcp/activity::c16_stalled_client_gets_dropped_500` |
 | activity day log | `mcp/activity/log::append_and_read_back` | `mcp/activity/log::corrupt_lines_are_skipped_and_the_file_stays` |
@@ -861,6 +863,11 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1411 | `cli/live::c15_a_fast_reader_gets_every_line` | `cli/live::c8_c9_c10_errors` |
 | E1412 | `cli/live::steps_have_no_seed` | `cli/live::c8_c9_c10_errors` |
 | E1420 | `cli/live_board::c1_c8_a_moved_capacitor_gives_one_line_per_check` | `cli/live_board::c9_a_locked_board_is_an_error_line` |
+| E1430 | `mcp/create_part::a_second_part_leaves_the_first_one_alone` | `mcp/create_part::c2_an_existing_part_is_refused` |
+| E1431 | `mcp/create_part::c1_c12_three_files_and_no_errors` | `mcp/create_part::c5_other_ids_are_refused` |
+| E1432 | `mcp/create_part::c1_c12_three_files_and_no_errors` | `mcp/create_part::c4_pins_and_pads_have_to_match` |
+| E1433 | `mcp/create_part::the_pads_of_every_package_keep_their_distance` | `mcp/create_part::c6_unknown_packages_are_refused` |
+| E1434 | `mcp/create_part::c1_c12_three_files_and_no_errors` | `mcp/create_part::c11_a_long_source_is_refused` |
 | E1421 | `cli/live_board::chosen_checks_and_a_file_as_target` | `cli/live_board::c3_wrong_command_lines` |
 | E1422 | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c5_elements_that_are_not_in_the_netlist` |
 | E1423 | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c5_elements_that_are_not_in_the_netlist` |

@@ -7,6 +7,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika-mcp`: `create_part` (level `edit`) makes a new part in the library of the project (`--library <dir>`): part
+  file, KiCad symbol and KiCad footprint, the pads calculated from the package name (IPC-7351) or given as a list,
+  optional `reference_layout` and `power_states`. Checked before anything is written (libcheck, pins against pads,
+  `kicad-cli`); nothing is overwritten. `get_part_template` (level `read`) gives the arguments for 11 categories. New
+  error -32040 `part_refused` with E1430 to E1434
+  ([docs/api/mcp.md](docs/api/mcp.md#tools-of-lohuwika114-new-parts), LoHuWiKa#114). (Y)
 - `lohuwika-mcp`: live activity stream of KiCad by polling the PCB every 200 ms (selection, add, move, modify,
   delete; `by` is `unknown`; no schematic events). `lohuwika-mcp watch [--json]` prints it for the human with the owner
   token; MCP tools `activity_subscribe`, `activity_read` (level `read`) only with `--share-activity`; day log

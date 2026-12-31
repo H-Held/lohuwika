@@ -104,7 +104,12 @@ pub fn tools(cfg: &PartConfig) -> Vec<Tool> {
             level: Level::Edit,
             needs: &[],
             params: vec![
-                p("id", Kind::Str, true, "generic_<name>, never a real part number."),
+                p(
+                    "id",
+                    Kind::Str,
+                    true,
+                    "generic_<name>, never a real part number.",
+                ),
                 p("name", Kind::Str, true, "Short readable name."),
                 p("category", Kind::Str, true, "Path such as analog/opamp."),
                 p(
@@ -217,7 +222,10 @@ fn exists(id: &str, file: &str) -> McpError {
 }
 
 fn no_pad(number: &str, place: &str) -> McpError {
-    refused("E1432", &format!("pin '{number}' in {place} but not in footprint"))
+    refused(
+        "E1432",
+        &format!("pin '{number}' in {place} but not in footprint"),
+    )
 }
 
 fn invalid(text: impl Into<String>) -> McpError {
@@ -286,7 +294,9 @@ fn read_pins(args: &Object) -> R<(Vec<Pin>, Vec<Object>)> {
             None => None,
         };
         let numbers = numbers.ok_or_else(|| {
-            invalid(format!("{at} needs number: 1 to 20 characters, or a list of them"))
+            invalid(format!(
+                "{at} needs number: 1 to 20 characters, or a list of them"
+            ))
         })?;
         for n in &numbers {
             if seen.contains(n) {
@@ -297,9 +307,7 @@ fn read_pins(args: &Object) -> R<(Vec<Pin>, Vec<Object>)> {
         let kind = PIN_TYPES
             .into_iter()
             .find(|t| *t == str_arg(given, "type"))
-            .ok_or_else(|| {
-                invalid(format!("{at} needs type: one of {}", PIN_TYPES.join(", ")))
-            })?;
+            .ok_or_else(|| invalid(format!("{at} needs type: one of {}", PIN_TYPES.join(", "))))?;
         let mut name = str_arg(given, "name").to_owned();
         if name.is_empty() {
             if kind != "no_connect" {
@@ -318,7 +326,10 @@ fn read_pins(args: &Object) -> R<(Vec<Pin>, Vec<Object>)> {
             name,
             numbers,
             kind,
-            driver: given.get("driver").and_then(Value::as_str).map(str::to_owned),
+            driver: given
+                .get("driver")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
         });
     }
     if seen.len() > MAX_PINS {
@@ -329,7 +340,13 @@ fn read_pins(args: &Object) -> R<(Vec<Pin>, Vec<Object>)> {
 
 fn read_pads(args: &Object) -> R<Vec<Pad>> {
     let known = [
-        "number", "x_mm", "y_mm", "width_mm", "height_mm", "shape", "drill_mm",
+        "number",
+        "x_mm",
+        "y_mm",
+        "width_mm",
+        "height_mm",
+        "shape",
+        "drill_mm",
     ];
     let mut pads = Vec::new();
     for (k, given) in objects(args, "pads").enumerate() {
@@ -358,7 +375,9 @@ fn read_pads(args: &Object) -> R<Vec<Pad>> {
             w: size("width_mm", 0.05, 100.0)?,
             h: size("height_mm", 0.05, 100.0)?,
             shape: shape.ok_or_else(|| {
-                invalid(format!("{at}: shape must be rect, roundrect, circle or oval"))
+                invalid(format!(
+                    "{at}: shape must be rect, roundrect, circle or oval"
+                ))
             })?,
             drill: match given.get("drill_mm") {
                 None => None,
@@ -386,7 +405,10 @@ fn read_package(args: &Object, id: &str) -> R<(String, Package, bool)> {
             return Err(invalid("missing argument 'package' or 'pads'"));
         }
         let p = package::named(name).ok_or_else(|| {
-            refused("E1433", &format!("unknown package '{name}'; give a pad list"))
+            refused(
+                "E1433",
+                &format!("unknown package '{name}'; give a pad list"),
+            )
         })?;
         return Ok((name.to_owned(), p, true));
     }
@@ -415,10 +437,15 @@ fn source_table(args: &Object) -> Object {
 /// The part file.
 fn part_text(args: &Object, pins: &[Object]) -> R<String> {
     let empty = Object::new();
-    let data = args.get("data").and_then(Value::as_object).unwrap_or(&empty);
+    let data = args
+        .get("data")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
     if let Some(k) = data.keys().find(|k| !DATA.contains(&k.as_str())) {
         let known = DATA.join(", ");
-        return Err(invalid(format!("unknown table '{k}' in 'data'; tables: {known}")));
+        return Err(invalid(format!(
+            "unknown table '{k}' in 'data'; tables: {known}"
+        )));
     }
     let or = |name: &str, default: &str| match str_arg(args, name) {
         "" => default.to_owned(),
@@ -436,7 +463,10 @@ fn part_text(args: &Object, pins: &[Object]) -> R<String> {
         part.insert("compatible".to_owned(), list.clone());
     }
     part.insert("version".to_owned(), "0.1.0".into());
-    part.insert("author".to_owned(), or("author", "lohuwika-mcp create_part").into());
+    part.insert(
+        "author".to_owned(),
+        or("author", "lohuwika-mcp create_part").into(),
+    );
     part.insert("license".to_owned(), license.clone().into());
     part.insert("quality".to_owned(), or("quality", "draft").into());
 
@@ -451,7 +481,9 @@ fn part_text(args: &Object, pins: &[Object]) -> R<String> {
                     .ok_or_else(|| invalid(format!("'{path}' must be a list of objects")))?;
                 text::table(&mut out, path, true, t).ok_or_else(null)
             }),
-            _ => Err(invalid(format!("'{path}' must be an object or a list of objects"))),
+            _ => Err(invalid(format!(
+                "'{path}' must be an object or a list of objects"
+            ))),
         }
     };
     add("part", &Value::Object(part))?;
@@ -575,10 +607,12 @@ impl Library {
         if std::fs::symlink_metadata(self.dir.join(file)).is_ok() {
             return Err(exists(id, file));
         }
-        let symbols = self.symbols.as_deref().map_or(Ok(Vec::new()), symbol::names);
-        let symbols = symbols.map_err(|e| {
-            McpError::check_failed(format!("cannot use {SYMBOLS}: {e}"))
-        })?;
+        let symbols = self
+            .symbols
+            .as_deref()
+            .map_or(Ok(Vec::new()), symbol::names);
+        let symbols =
+            symbols.map_err(|e| McpError::check_failed(format!("cannot use {SYMBOLS}: {e}")))?;
         if symbols.iter().any(|s| s == id) {
             return Err(exists(id, SYMBOLS));
         }
@@ -596,7 +630,9 @@ impl Library {
             let patterns = library.and_then(|l| l.get(key)?.as_array()).unwrap_or(&[]);
             patterns.iter().filter_map(|p| p.as_str()).any(|p| {
                 let p = p.strip_prefix("./").unwrap_or(p);
-                glob_files(&stage.to_string_lossy(), p).iter().any(|f| f == file)
+                glob_files(&stage.to_string_lossy(), p)
+                    .iter()
+                    .any(|f| f == file)
             })
         };
         if listed("parts") && !listed("exclude") {
@@ -618,7 +654,13 @@ fn libcheck(path: &Path, file: &str, library: &Library) -> R<String> {
     all.extend(&library.parts);
     check_part_set(&all, &mut others, false, true);
     for d in others.items().iter().filter(|d| d.loc.file == file) {
-        found.report(&d.code, d.loc.clone(), d.message.clone(), d.hint.clone(), d.len);
+        found.report(
+            &d.code,
+            d.loc.clone(),
+            d.message.clone(),
+            d.hint.clone(),
+            d.len,
+        );
     }
     found.finalize();
     let report = render_report_text(&found, 1);
@@ -692,7 +734,11 @@ fn create(cfg: &PartConfig, kicad: &KicadClient, args: &Object) -> R<Value> {
     }
     let reused = old.is_some();
     let footprint_text = old.unwrap_or_else(|| {
-        package::footprint(&footprint, &format!("{footprint}, IPC-7351 level B"), &package)
+        package::footprint(
+            &footprint,
+            &format!("{footprint}, IPC-7351 level B"),
+            &package,
+        )
     });
     let pads = pads_of(&footprint_text).ok_or_else(|| {
         McpError::check_failed(format!("cannot use {footprint_file}: no footprint"))
@@ -728,7 +774,9 @@ fn create(cfg: &PartConfig, kicad: &KicadClient, args: &Object) -> R<Value> {
     let mut files = vec![part_file.as_str(), SYMBOLS];
     let mut messages = Vec::new();
     if reused {
-        messages.push(format!("footprint {footprint_file} was there and is used as it is"));
+        messages.push(format!(
+            "footprint {footprint_file} was there and is used as it is"
+        ));
     } else {
         files.push(&footprint_file);
     }

@@ -326,12 +326,6 @@ pub fn serve(o: &ServeOptions) -> i32 {
     for t in crate::checks::tools(&checks) {
         server.add_tool(t);
     }
-    for t in crate::create_part::tools(&crate::create_part::PartConfig {
-        library: o.library.clone(),
-        checks: checks.clone(),
-    }) {
-        server.add_tool(t);
-    }
     for t in crate::layout::tools(&crate::layout::LayoutConfig::from_env()) {
         server.add_tool(t);
     }
@@ -342,6 +336,12 @@ pub fn serve(o: &ServeOptions) -> i32 {
         server.add_tool(t);
     }
     for t in crate::sim::tools(&crate::sim::SimConfig::from_env()) {
+        server.add_tool(t);
+    }
+    for t in crate::create_part::tools(&crate::create_part::PartConfig {
+        library: o.library.clone(),
+        checks,
+    }) {
         server.add_tool(t);
     }
     let server = Arc::new(server);

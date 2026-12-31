@@ -6,7 +6,9 @@ use serde_json::{Map, Value};
 use std::fmt::Write;
 
 /// Keys that come first in their table; the others follow by name.
-const FIRST: [&str; 8] = ["id", "name", "role", "type", "kind", "title", "domain", "state"];
+const FIRST: [&str; 8] = [
+    "id", "name", "role", "type", "kind", "title", "domain", "state",
+];
 
 /// A TOML string. JSON escapes are TOML escapes; TOML also wants DEL escaped.
 fn string(text: &str) -> String {
