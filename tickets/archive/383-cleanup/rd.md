@@ -1,10 +1,10 @@
 # 383 - Cleanup after 102 to 382
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (review and refactor of 6 tickets, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/383-cleanup
 - Merge into: dev
