@@ -25,4 +25,6 @@ Batch with other bug tickets, full run, CI, merge.
 
 ## Test changes
 
-None. `other_directives` expects `K1 L1 L2 1` as a comment, that is still so.
+TC-369-1: `import_of_a_schematic_keeps_the_line_as_a_comment` (`harmonic_balance.rs`) expected the old behaviour that R1 changes. It now
+expects the copied line. Evidence: [TEST_CHANGES.md](../../docs/TEST_CHANGES.md). `other_directives` still expects `K1 L1 L2 1` as a
+comment, unchanged.
