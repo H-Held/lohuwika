@@ -89,7 +89,7 @@ fn chosen_detectors_keep_one_order_and_appear_once() {
     let line: Vec<String> = ["r", "--probe", "a", "--detector", "avg,peak,avg"]
         .map(str::to_owned)
         .to_vec();
-    let o = parse(&line).ok().expect("valid");
+    let o = parse(&line).expect("valid");
     assert_eq!(o.detectors, [Detector::Peak, Detector::Average]);
 }
 

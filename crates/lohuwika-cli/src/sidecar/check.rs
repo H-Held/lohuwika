@@ -473,7 +473,7 @@ mod tests {
     #[test]
     fn options_and_the_project_are_read_in_any_order() {
         let line = args(&["--library", "a", "p", "--json", "--library", "b"]);
-        let o = parse_args(&line, &mut Vec::new()).ok().expect("valid");
+        let o = parse_args(&line, &mut Vec::new()).expect("valid");
         assert_eq!((o.project.as_str(), o.json), ("p", true));
         assert_eq!(o.libraries, ["a", "b"]);
     }

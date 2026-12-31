@@ -705,9 +705,7 @@ mod tests {
 
     #[test]
     fn a_notification_keeps_no_id_and_params_must_be_an_object() {
-        let r = parse(br#"{"jsonrpc":"2.0","method":"stop"}"#)
-            .ok()
-            .expect("request");
+        let r = parse(br#"{"jsonrpc":"2.0","method":"stop"}"#).expect("request");
         assert_eq!((r.id, r.method.as_str()), (None, "stop"));
         assert!(r.params.is_empty());
         let (id, failure) = refused(r#"{"jsonrpc":"2.0","id":1,"method":"get","params":[]}"#);
