@@ -24,10 +24,6 @@ counts.
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
 | 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | paused | medium | - | dev | none |
-| 385 | [Bug: `generic_led_strip` feeds in power when `v_nominal` is below `v_knee`](385-led-strip-nominal-below-knee/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 386 | [Bug: `torque_shaft` of `generic_motor_dc +speed_input` rings with `uic`](386-dc-motor-speed-input-ringing/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 387 | [Bug: pin currents of `generic_motor_dc +brush_drop` differ by up to 0.4 %](387-dc-motor-brush-current/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 388 | [`generic_servo_hobby`: no warning when it gives more power than it takes](388-servo-power-without-warning/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 389 | [Speed: `short_no_trip.cir` takes 28 s instead of 1 s](389-short-on-line-slow/rd.md) | ready | hard | - | dev | none |
 | 390 | [Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s](390-cosim-test-hang/rd.md) | ready | medium | - | dev | none |
 
@@ -339,6 +335,10 @@ Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
 Entries stay after archiving.
 
+- 385: TC-385-1 (strip at its limits with a fitting `v_knee`), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
+- 386: TC-386-1 (mechanical energy of the DC motor also with `speed_input`), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
+- 387: TC-387-1 (1 nA instead of 1 mA between the pins of the DC motor), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
+- 388: TC-388-1, TC-388-2 (servo values that keep the power rule), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 026: TC-026-1, `lohuwika-mcp` tool list of `c1_initialize_and_tools_list` has `activity_subscribe` and `activity_read`, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 038: TC-038-1 (number of codes 80 to 83), TC-038-2 (`every_code_has_negative_test` also reads the fuse fixtures), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 328: TC-328-1 to TC-328-3 (coupled windings with a table saturate, no warning), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)

@@ -1,10 +1,10 @@
 # 388 - `generic_servo_hobby`: no warning when it gives more power than it takes
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one limit or warning)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/388-servo-power-without-warning
 - Merge into: dev
