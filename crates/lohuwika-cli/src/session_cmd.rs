@@ -676,4 +676,90 @@ mod tests {
         assert!(!peer.go_on());
         assert!(LATEST_END > LAST_REQUESTS);
     }
+
+    fn refused(line: &str) -> (Option<Value>, Failure) {
+        parse(line.as_bytes()).err().expect(line)
+    }
+
+    #[test]
+    fn a_line_that_is_no_request_names_the_reason() {
+        for (line, id, why) in [
+            ("[]", Value::Null, "one JSON object per line"),
+            (r#"{"id":1}"#, json!(1), "\"jsonrpc\" must be \"2.0\""),
+            (
+                r#"{"jsonrpc":"2.0","id":[1],"method":"stop"}"#,
+                Value::Null,
+                "\"id\" must be a string or a number",
+            ),
+            (
+                r#"{"jsonrpc":"2.0","id":"a","method":2}"#,
+                json!("a"),
+                "\"method\" must be a string",
+            ),
+        ] {
+            let text = format!("Invalid Request: {why}");
+            assert_eq!(refused(line), (Some(id), (INVALID_REQUEST, text)), "{line}");
+        }
+        assert_eq!(refused("{").1 .0, PARSE);
+    }
+
+    #[test]
+    fn a_notification_keeps_no_id_and_params_must_be_an_object() {
+        let r = parse(br#"{"jsonrpc":"2.0","method":"stop"}"#)
+            .ok()
+            .expect("request");
+        assert_eq!((r.id, r.method.as_str()), (None, "stop"));
+        assert!(r.params.is_empty());
+        let (id, failure) = refused(r#"{"jsonrpc":"2.0","id":1,"method":"get","params":[]}"#);
+        let text = "\"params\" must be an object".to_owned();
+        assert_eq!((id, failure), (Some(json!(1)), (INVALID_PARAMS, text)));
+    }
+
+    fn params(v: Value) -> Map<String, Value> {
+        v.as_object().expect("object").clone()
+    }
+
+    #[test]
+    fn a_number_may_be_a_text_as_in_a_netlist() {
+        let p = params(json!({"a": "4.7k", "b": 2, "c": "x", "d": true, "e": "1e999"}));
+        assert_eq!(number(&p, "a"), Ok(4700.0));
+        assert_eq!(number(&p, "b"), Ok(2.0));
+        for key in ["c", "d", "e", "missing"] {
+            let text = format!("\"{key}\" must be a number, or a text such as \"4.7k\"");
+            assert_eq!(number(&p, key), Err((INVALID_PARAMS, text)), "{key}");
+        }
+    }
+
+    #[test]
+    fn get_returns_the_rows_from_and_to_both_included() {
+        use lohuwika_core::sim::circuit::Sample;
+        let sample = |time: f64| Sample {
+            time,
+            volts: vec![0.0, 2.0 * time],
+            amps: vec![-time],
+        };
+        let r = SimResult {
+            samples: vec![sample(1.0), sample(2.0), sample(3.0), sample(4.0)],
+            ..SimResult::default()
+        };
+        // Place 2 is past the two node voltages: the first current.
+        let columns = [("v(a)".to_owned(), 1), ("I(R1)".to_owned(), 2)];
+        let ask = |v: Value| get(&params(v), &columns, &r);
+        assert_eq!(
+            ask(json!({"from": 2, "to": 3, "signals": ["i(r1)"]})),
+            Ok(json!({"time": [2.0, 3.0], "signals": {"I(R1)": [-2.0, -3.0]}}))
+        );
+        assert_eq!(
+            ask(json!({"from": 5})),
+            Ok(json!({"time": [], "signals": {"v(a)": [], "I(R1)": []}}))
+        );
+        assert_eq!(
+            ask(json!({"from": 3, "to": 2})),
+            Err((INVALID_PARAMS, "\"from\" is after \"to\"".to_owned()))
+        );
+        assert_eq!(
+            ask(json!({"signals": ["v(b)"]})),
+            Err((NO_SIGNAL, "E1114: unknown signal v(b)".to_owned()))
+        );
+    }
 }

@@ -622,4 +622,37 @@ mod tests {
             Some("--thin")
         );
     }
+
+    #[test]
+    fn pre_post_needs_two_whole_numbers() {
+        assert_eq!(Record::parse("pre-post=0,7"), Some(Record::PrePost(0, 7)));
+        for bad in [
+            "pre-post=",
+            "pre-post=1",
+            "pre-post=1,",
+            "pre-post=-1,2",
+            "pre-post=1,2,3",
+            "prepost=1,2",
+        ] {
+            assert_eq!(Record::parse(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_on_fail_and_pre_post_keep_failed_runs_only() {
+        assert!(Record::OnFail.failed_only() && Record::PrePost(1, 1).failed_only());
+        for r in [Record::All, Record::None, Record::Checks] {
+            assert!(!r.failed_only(), "{r:?}");
+        }
+    }
+
+    #[test]
+    fn a_window_starts_at_zero_or_later_and_before_its_end() {
+        let of = |t: &str| window(Some(&t.to_owned()));
+        assert_eq!(of("0, 2m"), Some((0.0, 2e-3)));
+        for bad in ["1m,1m", "2m,1m", "-1m,1m", "1m", "1m,", "a,2m"] {
+            assert_eq!(of(bad), None, "{bad}");
+        }
+        assert_eq!(window(None), None);
+    }
 }

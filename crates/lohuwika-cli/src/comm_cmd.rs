@@ -530,4 +530,47 @@ mod tests {
         // An input error stays the exit code.
         assert_eq!(run(true, EXIT_INPUT).0, EXIT_INPUT);
     }
+
+    #[test]
+    fn a_measured_half_goes_up_at_four_decimals() {
+        assert_eq!(measured(0.15625, "%"), "0.1563 %");
+        assert_eq!(measured(0.15624, "%"), "0.1562 %");
+        assert_eq!(measured(400_000.0, "Hz"), "400000 Hz");
+    }
+
+    fn over(limit: f64, hard: Option<f64>) -> Override {
+        Override {
+            protocol: "uart".to_owned(),
+            mode: "8N1".to_owned(),
+            limit,
+            unit: Unit::Percent,
+            old: Row::Missing,
+            hard,
+            reason: "test".to_owned(),
+        }
+    }
+
+    #[test]
+    fn only_a_limit_above_the_physical_one_is_warned() {
+        assert_eq!(over(5.0, Some(5.0)).warning(), None);
+        assert_eq!(over(50.0, None).warning(), None);
+        assert_eq!(
+            over(5.5, Some(5.0)).warning().as_deref(),
+            Some("warning: uart 8N1 limit 5.5 % is above the physical limit 5.0 %; frames will fail")
+        );
+    }
+
+    #[test]
+    fn an_override_without_an_old_value_says_none_and_null() {
+        let o = over(5.0, None);
+        assert_eq!(
+            o.notice(),
+            "notice: tolerance for uart 8N1 changed by user: none -> 5.0 % (reason: test)"
+        );
+        assert_eq!(o.json()["old"], Value::Null);
+        let part = Override { old: Row::Part, ..o };
+        assert!(part
+            .notice()
+            .contains(": limit of the receiving part -> 5.0 %"));
+    }
 }

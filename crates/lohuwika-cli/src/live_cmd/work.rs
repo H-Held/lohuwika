@@ -281,3 +281,19 @@ impl Task {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_finite_value_above_zero_goes_into_an_element() {
+        let source = LiveSource::Trace(Default::default());
+        assert_eq!(positive(1e-9, &source).ok(), Some(1e-9));
+        for v in [0.0, -1.0, f64::INFINITY, f64::NAN] {
+            let e = positive(v, &source).expect_err("refused");
+            let want = format!("'{source}' gives no value above 0");
+            assert_eq!((e.code, e.message.as_str()), ("E1424", want.as_str()), "{v}");
+        }
+    }
+}
