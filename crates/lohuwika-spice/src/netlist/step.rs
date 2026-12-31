@@ -465,7 +465,7 @@ mod tests {
         assert_eq!(runs.len(), 44);
         for (k, v) in runs.iter().enumerate() {
             // The steps are 2.3e-9 wide; the product of up to 43 factors is rounded each time.
-            let want = (k as f64 * std::f64::consts::LN_10 / 1e9).exp();
+            let want = lohuwika_math::exp(k as f64 * std::f64::consts::LN_10 / 1e9);
             assert!((v[0] - want).abs() < 3e-14, "{k}: {v:?}");
         }
     }
