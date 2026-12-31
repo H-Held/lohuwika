@@ -39,6 +39,7 @@
 | 073 | Product website with downloads on GitHub Pages | done | 2026-12-11 | dev | [SUMMARY](073-download-website/SUMMARY.md) |
 | 094 | Cleanup after 020, 059, 061, 076, 073 | done | 2026-12-11 | dev | [SUMMARY](094-cleanup/SUMMARY.md) |
 | 095 | Review of 061 and 073: E1040 text, licence page | done | 2026-12-11 | dev | [SUMMARY](095-review-061-073/SUMMARY.md) |
+| 102 | Decoupling: apply the manufacturer reference layout automatically | done | 2026-12-31 | dev | [SUMMARY](102-decoupling-apply-reference/SUMMARY.md) |
 | 113 | Live analysis while placing: layout checks and Monte Carlo rerun on every board change | done | 2026-12-30 | dev | [SUMMARY](113-live-placement-analysis/SUMMARY.md) |
 | 114 | MCP tool: create a new part (LoHuWiKa library, KiCad symbol and footprint, manufacturer reference layout) | done | 2026-12-31 | dev | [SUMMARY](114-mcp-create-part/SUMMARY.md) |
 | 115 | One version source: `Cargo.toml` `0.1.0-dev`, text and JSON from it | done | 2026-12-11 | dev | [SUMMARY](115-version-from-cargo/SUMMARY.md) |
@@ -358,3 +359,6 @@
 | 375 | Bug: Ctrl+C ends `lohuwika-mcp`, but not the import or `kicad-cli`; the temporary folder stays | done | 2026-12-31 | dev | [SUMMARY](375-mcp-ctrl-c-leftovers/SUMMARY.md) |
 | 376 | Test `listening_sends_nothing` fails now and then | done | 2026-12-31 | dev | [SUMMARY](376-nng-listening-test/SUMMARY.md) |
 | 377 | `run_erc` writes the `.kicad_prl` of the user | done | 2026-12-31 | dev | [SUMMARY](377-erc-writes-prl/SUMMARY.md) |
+| 379 | Cleanup after 375 to 114 | done | 2026-12-31 | dev | [SUMMARY](379-cleanup/SUMMARY.md) |
+| 380 | Bug: `create_part` makes QFN footprints with pads that touch, and other wrong inputs | done | 2026-12-31 | dev | [SUMMARY](380-create-part-errors/SUMMARY.md) |
+| 381 | Bug: `lohuwika session` answers notifications, uses snapshot ids twice, ends on a wrong `stop` | done | 2026-12-31 | dev | [SUMMARY](381-session-errors/SUMMARY.md) |
