@@ -1,10 +1,10 @@
 # 334 - lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (manual runs, no new code expected; needs KiCad 10.0.8 with its API on, Linux and Windows; no agent machine has KiCad yet)
 - Task: INT-10
 - Requested by: Henry (follow-up of LoHuWiKa#021, created by dennisclaude1 on 2026-12-26)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/334-mcp-real-kicad
 - Merge into: dev
