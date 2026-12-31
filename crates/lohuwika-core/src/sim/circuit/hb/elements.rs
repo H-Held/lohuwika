@@ -10,7 +10,7 @@ use super::super::ac::{bjt_slopes, mosfet_slopes, source_slopes};
 use super::super::device::{bjt_terminal, junction_charge, Device, Junction, Kind, Term, GMIN};
 use super::super::pin_current::junction_terminals;
 use super::super::transient::{behaviour, diode_law, mosfet_law};
-use super::super::Circuit;
+use super::super::{Circuit, Core};
 use super::HbError;
 
 /// Law of an [`Element`].
@@ -28,6 +28,8 @@ pub(super) enum Law {
     Charge(Junction),
     /// Flux of a saturating inductor.
     Flux,
+    /// Common flux of saturating windings, index in the cores of the circuit.
+    Common(usize),
 }
 
 /// A junction whose voltage may only grow by the logarithm of the wanted step: the exponential
@@ -196,6 +198,19 @@ impl Equations {
                     c: -m.m,
                 });
             }
+        }
+        for (k, core) in c.cores.iter().enumerate() {
+            let windings = core.windings();
+            all.push(Element {
+                device: core.l1,
+                law: Law::Common(k),
+                charge: true,
+                rows: windings.map(|(l, turns)| (branch[l], -turns)).to_vec(),
+                ends: None,
+                columns: windings.map(|(l, _)| Some(branch[l])).to_vec(),
+                first_limiter: 0,
+                limiters: Vec::new(),
+            });
         }
         Ok(all)
     }
@@ -383,7 +398,8 @@ impl Equations {
 
 impl Element {
     /// Value at the controls `x` and its derivatives by them.
-    pub(super) fn evaluate(&self, d: &Device, x: &mut [f64], slopes: &mut [f64]) -> f64 {
+    pub(super) fn evaluate(&self, c: &Circuit, x: &mut [f64], slopes: &mut [f64]) -> f64 {
+        let d = &c.devices[self.device];
         let two = |slopes: &mut [f64], (value, slope): (f64, f64)| {
             slopes[0] = slope;
             slopes[1] = -slope;
@@ -411,6 +427,12 @@ impl Element {
                 }
                 None => 0.0,
             },
+            Law::Common(k) => {
+                let Core { turns, curve, .. } = &c.cores[k];
+                let (phi, henries) = curve.flux_and_inductance(x[0] + turns * x[1]);
+                slopes.copy_from_slice(&[henries, turns * henries]);
+                phi
+            }
             Law::Source => match &d.fg {
                 Some(gradient) => gradient(x, slopes),
                 None => {

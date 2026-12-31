@@ -303,6 +303,8 @@ pub struct Circuit {
     pub(crate) current_instance: Option<usize>,
     /// Magnetic couplings of linear inductors (LoHuWiKa#109).
     pub(crate) couplings: Vec<Coupling>,
+    /// Common fluxes of saturating coupled windings (LoHuWiKa#328).
+    pub(crate) cores: Vec<Core>,
     /// Pin, load and analog drivers (LoHuWiKa#057, LoHuWiKa#106, LoHuWiKa#243), index = [`Device::drive`].
     pub(crate) drivers: Vec<drive::Driver>,
     /// Unique per circuit object of the process: a [`Snapshot`] restores only into a run
@@ -338,6 +340,31 @@ pub(crate) struct Coupling {
     pub l1: usize,
     pub l2: usize,
     pub m: f64,
+}
+
+/// Common flux `phi(i1 + turns i2)` of two saturating windings with the device indices `l1` and
+/// `l2` (LoHuWiKa#328). It adds `phi` to the flux of `l1` and `turns phi` to that of `l2`; the
+/// curves of the two devices hold only their leakage fluxes. Every part has one flux of one
+/// current, so the pair stores energy and makes none.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Core {
+    pub l1: usize,
+    pub l2: usize,
+    /// Turns of winding 2 per turn of winding 1, negative for inverse coupling.
+    pub turns: f64,
+    pub curve: crate::magnetics::InductorCurve,
+}
+
+impl Core {
+    /// Magnetising current in amperes of winding 1; `current` gives that of a device.
+    pub fn amps(&self, current: impl Fn(usize) -> f64) -> f64 {
+        current(self.l1) + self.turns * current(self.l2)
+    }
+
+    /// Both windings with their turns.
+    pub fn windings(&self) -> [(usize, f64); 2] {
+        [(self.l1, 1.0), (self.l2, self.turns)]
+    }
 }
 
 /// One winding of [`Circuit::coupled_inductors`]: terminals, inductance and current probe.
@@ -377,6 +404,7 @@ impl Circuit {
             instances: Vec::new(),
             current_instance: None,
             couplings: Vec::new(),
+            cores: Vec::new(),
             drivers: Vec::new(),
             id: NEXT_CIRCUIT_ID.fetch_add(1, Ordering::Relaxed),
             aliases: BTreeMap::new(),
@@ -684,6 +712,73 @@ impl Circuit {
         }
         let m = k * (h1 * h2).sqrt();
         self.couplings.push(Coupling { l1, l2, m });
+        Ok(())
+    }
+
+    /// Couple two linear inductors that are in the circuit already, with saturation
+    /// (LoHuWiKa#328). `curve` is the inductance of winding `l1` over its own current with
+    /// winding `l2` open; its value at 0 A becomes the inductance of `l1`. Winding `l2` keeps its
+    /// inductance at 0 A and has `n = sqrt(L2 / L1)` turns per turn of `l1`: the core saturates at
+    /// the same ampere-turns. With the flux `phi(i)` of the curve and `s` the sign of `k`:
+    ///
+    /// - `phi1 = (1 - |k|) phi(i1) + |k| phi(i1 + s n i2)`
+    /// - `phi2 = n (1 - |k|) phi(n i2) + s n |k| phi(i1 + s n i2)`
+    ///
+    /// At small currents that is `M = k sqrt(L1 L2)`, as [`couple`](Self::couple). `|k| = 1` is
+    /// allowed: both windings then have the common flux only. A current beyond the table adds one
+    /// entry to [`SimResult::notices`] per winding (`name2` names `l2`) and one for the sum.
+    ///
+    /// ```
+    /// use lohuwika_core::magnetics::InductorCurve;
+    /// use lohuwika_core::sim::circuit::Circuit;
+    /// let curve = InductorCurve::new("L1", &[(0.0, 10e-6), (2.0, 5e-6)]).unwrap();
+    /// let mut c = Circuit::new();
+    /// c.inductor("p", "0", 10e-6, "").unwrap();
+    /// c.inductor("s", "0", 40e-6, "").unwrap();
+    /// c.couple_saturating(0, 1, -0.5, curve.clone(), "L2").unwrap();
+    /// assert!(c.couple_saturating(0, 1, -0.5, curve, "L2").is_err(), "coupled already");
+    /// ```
+    ///
+    /// # Errors
+    /// `|k| > 1`, a device that is no linear inductor, or inductors that are the same or coupled
+    /// already; nothing changed.
+    pub fn couple_saturating(
+        &mut self,
+        l1: usize,
+        l2: usize,
+        k: f64,
+        curve: crate::magnetics::InductorCurve,
+        name2: &str,
+    ) -> Result<()> {
+        if k.is_nan() || k.abs() > 1.0 {
+            return invalid("couple_saturating: coupling k must satisfy |k| <= 1");
+        }
+        let coupled = |l: usize| self.couplings.iter().any(|c| c.l1 == l || c.l2 == l);
+        let linear = |l: usize| {
+            let d = self.devices.get(l)?;
+            (d.kind() == Kind::L && d.curve.is_none() && !coupled(l)).then_some(d.v)
+        };
+        let (Some(_), Some(h2), true) = (linear(l1), linear(l2), l1 != l2) else {
+            return invalid("couple_saturating needs two linear inductors without coupling");
+        };
+        let h1 = curve.inductance(0.0);
+        let n = (h2 / h1).sqrt();
+        let leakage = 1.0 - k.abs();
+        let name = curve.name().to_owned();
+        let own = [
+            (l1, h1, curve.scaled(&name, 1.0, leakage)),
+            (l2, h2, curve.scaled(name2, 1.0 / n, n * n * leakage)),
+        ];
+        for (l, henries, leak) in own {
+            self.devices[l].v = henries;
+            self.devices[l].curve = Some(leak);
+        }
+        self.cores.push(Core {
+            l1,
+            l2,
+            turns: n.copysign(k),
+            curve: curve.scaled(&format!("{name} with {name2}"), 1.0, k.abs()),
+        });
         Ok(())
     }
 

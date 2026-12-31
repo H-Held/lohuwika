@@ -75,6 +75,22 @@ struct Inductor<'a> {
     flux: Vec<(f64, usize)>,
     /// Saturating: the curve and the unknown of the current; `flux` is empty.
     curve: Option<(&'a InductorCurve, usize)>,
+    /// Common flux with another winding: index in [`Compiled::cores`] and turns.
+    core: Option<(usize, f64)>,
+}
+
+/// Common flux of two saturating windings (LoHuWiKa#328): the curve, and the unknown of each
+/// current with its turns.
+struct CommonFlux<'a> {
+    curve: &'a InductorCurve,
+    windings: [(usize, f64); 2],
+}
+
+impl CommonFlux<'_> {
+    fn amps(&self, x: &[f64]) -> f64 {
+        let [(one, _), (two, turns)] = self.windings;
+        x[one] + turns * x[two]
+    }
 }
 
 struct Switch {
@@ -179,6 +195,7 @@ struct Compiled<'a> {
     currents: usize,
     caps: Vec<Capacitor>,
     inductors: Vec<Inductor<'a>>,
+    cores: Vec<CommonFlux<'a>>,
     switches: Vec<Switch>,
     drivers: Vec<Driver>,
     sources: Vec<Source<'a>>,
@@ -342,7 +359,7 @@ fn build<'a>(
     let mut br = vec![0_usize; c.devices.len()]; // unknown + 1
     let mut n = nodes;
     let (mut ne, mut nm, mut nsw, mut nc, mut na, mut nl) = (0, 0, 0, 0, 0, 0);
-    let mut ns = 0;
+    let mut ns = c.cores.len();
     for (p, d) in c.devices.iter().enumerate() {
         match d.kind() {
             Kind::L | Kind::V | Kind::Bv => {
@@ -451,6 +468,10 @@ fn build<'a>(
                         slot,
                         flux: vec![],
                         curve: Some((curve, br[pi])),
+                        core: (c.cores.iter().enumerate()).find_map(|(k, core)| {
+                            let mut windings = core.windings().into_iter();
+                            windings.find(|w| w.0 == pi).map(|w| (k, w.1))
+                        }),
                     });
                     continue;
                 }
@@ -470,6 +491,7 @@ fn build<'a>(
                     slot,
                     flux,
                     curve: None,
+                    core: None,
                 });
             }
             Kind::V => {
@@ -650,6 +672,25 @@ fn build<'a>(
                 st.conduct(d.a, d.b, 0, GMIN);
             }
         }
+    }
+    let mut common = Vec::with_capacity(c.cores.len());
+    for core in &c.cores {
+        let windings = core.windings().map(|(l, turns)| (br[l], turns));
+        let k = devices.saturating.push_common(windings, &core.curve);
+        let (g, j) = (
+            g_of(ne + 2 * nm + nq + 2 * na + nl + k),
+            j_of(ne + nm + nq + na + nl + k),
+        );
+        for (row, turns) in windings {
+            st.rhs(row, j, turns);
+            for (column, t) in windings {
+                st.mat(row, column, g, -turns * t);
+            }
+        }
+        common.push(CommonFlux {
+            curve: &core.curve,
+            windings,
+        });
     }
     for k in (1..=nodes).filter(|k| !c.meter_nodes.contains(k)) {
         st.mat(k, k, GOP, 1.0);
@@ -837,6 +878,7 @@ fn build<'a>(
         currents: nj,
         caps,
         inductors,
+        cores: common,
         switches,
         drivers,
         sources,

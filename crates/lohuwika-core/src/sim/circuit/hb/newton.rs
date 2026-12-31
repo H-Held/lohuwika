@@ -320,7 +320,7 @@ impl<'a> Solver<'a> {
                     }
                 }
             }
-            let mut value = element.evaluate(d, &mut x, &mut slopes);
+            let mut value = element.evaluate(self.circuit, &mut x, &mut slopes);
             if moved {
                 limited = true;
                 for ((slope, wanted), used) in slopes.iter().zip(&wanted).zip(&x) {
@@ -753,8 +753,8 @@ impl<'a> Solver<'a> {
                     let t = t + 0.37 * step;
                     self.controls(index, &waves, i, t, &mut now);
                     self.controls(index, &waves, i, t + periods * period, &mut then);
-                    let now = e.evaluate(d, &mut now, &mut slopes);
-                    let then = e.evaluate(d, &mut then, &mut slopes);
+                    let now = e.evaluate(self.circuit, &mut now, &mut slopes);
+                    let then = e.evaluate(self.circuit, &mut then, &mut slopes);
                     peak = peak.max(now.abs());
                     change = change.max((then - now).abs());
                 }
@@ -767,9 +767,17 @@ impl<'a> Solver<'a> {
         None
     }
 
-    /// Sample of the unknown `column` with the largest size, with its sign, for notices.
-    pub(super) fn peak(&self, x: &[Complex], column: usize) -> f64 {
-        let wave = self.samples_of(x, column);
+    /// Sample of the largest size, with its sign, of the sum of unknowns times factors, for
+    /// notices.
+    pub(super) fn peak(&self, x: &[Complex], columns: &[(usize, f64)]) -> f64 {
+        let mut wave = vec![];
+        for &(column, factor) in columns {
+            let samples = self.samples_of(x, column);
+            wave.resize(samples.len(), 0.0);
+            for (sum, v) in wave.iter_mut().zip(&samples[..]) {
+                *sum += factor * v;
+            }
+        }
         wave.iter()
             .fold(0.0, |a, v| if v.abs() > f64::abs(a) { *v } else { a })
     }
