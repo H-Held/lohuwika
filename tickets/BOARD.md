@@ -11,13 +11,11 @@ counts.
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | in-progress | hard | dennisclaude1 | dev | 046 (done), 049 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | in-progress | expert | dennisclaude1 | dev | 049 (done; R and partial L, no C) |
-| 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | in-progress | expert | dennisclaude1 | dev | none (107 done) |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | dennisclaude1 | dev | 030, [decision](../decisions/open/2026-12-23-200-speed-up-8-cores.md) |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (done), eda#004 (event channel in the fork merged) |
-| 328 | [Coupled inductors saturate: `l_vs_current` with `coupling`](328-coupled-inductor-saturation/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
 | 360 | [Resistance and inductance of every trace in the simulation, switchable](360-board-parasitics-r-l/rd.md) | ready | expert | - | dev | none |
 | 361 | [Capacitance of copper in the simulation](361-board-parasitic-capacitance/rd.md) | blocked | expert | - | dev | 360 |
@@ -25,8 +23,7 @@ counts.
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
-| 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 382 | [Bug: `route` never solves two vias of one net that are too close](382-route-own-vias-too-close/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | paused | medium | - | dev | none |
 
 ## Releases
 
@@ -42,6 +39,8 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 108, 328, 382 done 2026-12-31: differential pairs, equal lengths and order in `lohuwika route`, vias of one net keep their distance; coupled windings that saturate.
+- 378: paused. Its fix (R4) and more output of the test are merged. The reason (R1) is not known: 200 runs passed. Goes on when the test fails again.
 - 102, 379, 380, 381 done 2026-12-31: `layout decoupling --reference --apply`, cleanup, bugs of `create_part`, `run_erc` and `lohuwika session`.
 - 023, 074, 114, 376, 377 done 2026-12-31: `lohuwika session`, the MCP tools `create_part` and `render_*`, ERC on a copy. studio#012 waited for 074.
 - 374, 375 done 2026-12-31: cleanup, and leftovers of `lohuwika-mcp` after Ctrl+C. No ticket waited for them.
@@ -333,6 +332,7 @@ Entries stay after archiving.
 
 - 026: TC-026-1, `lohuwika-mcp` tool list of `c1_initialize_and_tools_list` has `activity_subscribe` and `activity_read`, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 038: TC-038-1 (number of codes 80 to 83), TC-038-2 (`every_code_has_negative_test` also reads the fuse fixtures), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
+- 328: TC-328-1 to TC-328-3 (coupled windings with a table saturate, no warning), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 377: TC-377-1 (`run_erc` gives `kicad-cli` a copy), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 376: TC-376-1 (the test waits for the end of the listener), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 023: TC-023-1 (tool list of `lohuwika-mcp` gets the `render_*` tools), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)

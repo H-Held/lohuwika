@@ -1,10 +1,10 @@
 # 378 - A program left behind by `kicad-cli` still ran once
 
-- Status: in-progress
+- Status: paused
 - Difficulty: medium (rare: the reason is not known)
 - Task: INT-10
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/378-left-program-still-runs
 - Merge into: dev
@@ -45,3 +45,9 @@ The reason is not known. It can be the test or `Program::finish` (`crates/lohuwi
 - 2026-12-31: found while testing LoHuWiKa#376.
 - 2026-12-31: 264 more runs of the tests of `kicad_cli` and `leftovers`, 8 at a time, on a free machine: all passed. The other tests or a busy
   disk seem to matter.
+- 2026-12-31: R2 (200 of 200 runs), R4 and C3 are done and merged (batch of 328). The test prints `stat`, `status` and `wchan` of a program that still
+  runs. R1 is open: no run shows the reason. R4 has no test: an error of `waitid` cannot be provoked from outside.
+- 2026-12-31: one unit test of `lohuwika-mcp` failed once more, right after a new build. Its name was not kept, so it may be another test. 13 more
+  runs of that kind passed.
+- 2026-12-31: paused. Next step when it fails again: read the printed state. `D`: a busy disk. `S` with another group (5th value of `stat`): the
+  program was not in the group. `S` with the right group: the signal was not sent.

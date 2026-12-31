@@ -39,9 +39,80 @@ fn post(name: &str, steps: PostSteps, tag: &str) -> (Dir, std::path::PathBuf) {
     (d, r.out)
 }
 
+/// LoHuWiKa#108: routed with `config` in the folder of the board.
+fn extended(name: &str, config: &str) -> (Dir, std::path::PathBuf) {
+    let d = Dir::new(&format!("kicad-108-{name}"));
+    let board = d.copy(&format!("{name}.kicad_pcb"));
+    d.write("lohuwika-layout.toml", config);
+    let r = route(&Options::new(&board)).expect("route");
+    assert_eq!(r.exit, 0, "{:?}", r.findings);
+    (d, r.out)
+}
+
 /// Medium class: 2.3 to 31 s each (release, median of 3, KiCad 10.0.8 start and DRC).
 mod speed_medium {
     use super::*;
+
+    /// LoHuWiKa#108 C1: the gap of 0.15 mm in the pair is below the clearance of 0.2 mm.
+    #[test]
+    #[ignore = "needs kicad-cli (KiCad 10)"]
+    fn t108_c1_usb_pair_passes_kicad_drc() {
+        let (_d, out) = extended("usb", "");
+        assert_eq!(kicad_drc(&out, false), Ok(()));
+    }
+
+    /// KiCad does not know CAN_H and CAN_L as a pair: the clearance counts, not the gap.
+    #[test]
+    #[ignore = "needs kicad-cli (KiCad 10)"]
+    fn t108_a_pair_with_other_names_passes_kicad_drc() {
+        let d = Dir::new("kicad-108-can");
+        let board = d.copy("usb.kicad_pcb");
+        for (file, old, new) in [
+            (board.clone(), ["USB_P", "USB_N"], ["CAN_H", "CAN_L"]),
+            (
+                board.with_extension("kicad_pro"),
+                ["USB_*"; 2],
+                ["CAN_*"; 2],
+            ),
+        ] {
+            let text = std::fs::read_to_string(&file).expect("read");
+            let text = text.replace(old[0], new[0]).replace(old[1], new[1]);
+            std::fs::write(&file, text).expect("write");
+        }
+        let config = "[route.pairs]\nnets = [[\"CAN_H\", \"CAN_L\"]]\nmax_uncoupled_mm = 4\n";
+        d.write("lohuwika-layout.toml", config);
+        let r = route(&Options::new(&board)).expect("route");
+        assert_eq!(r.exit, 0, "{:?}", r.findings);
+        assert_eq!(kicad_drc(&r.out, false), Ok(()));
+    }
+
+    /// A clearance rule of the board wins over the gap of the pair.
+    #[test]
+    #[ignore = "needs kicad-cli (KiCad 10)"]
+    fn t108_a_pair_under_a_custom_rule_passes_kicad_drc() {
+        let d = Dir::new("kicad-108-dru");
+        let board = d.copy("usb.kicad_pcb");
+        let rule = "(version 1)\n(rule wide (constraint clearance (min 0.21mm)) (condition \"A.NetClass == 'USB'\"))\n";
+        d.write("usb.kicad_dru", rule);
+        let r = route(&Options::new(&board)).expect("route");
+        assert_eq!(kicad_drc(&r.out, false), Ok(()));
+    }
+
+    #[test]
+    #[ignore = "needs kicad-cli (KiCad 10)"]
+    fn t108_a_pair_with_vias_passes_kicad_drc() {
+        let (_d, out) = extended("usb_wall", "");
+        assert_eq!(kicad_drc(&out, false), Ok(()));
+    }
+
+    #[test]
+    #[ignore = "needs kicad-cli (KiCad 10)"]
+    fn t108_c3_matched_bus_passes_kicad_drc() {
+        let nets = "\"D0\", \"D1\", \"D2\", \"D3\", \"D4\", \"D5\", \"D6\", \"D7\"";
+        let config = format!("[[route.match]]\nnets = [{nets}]\ntolerance_mm = 0.5\n");
+        let (_d, out) = extended("bus", &config);
+        assert_eq!(kicad_drc(&out, false), Ok(()));
+    }
 
     #[test]
     #[ignore = "needs kicad-cli (KiCad 10)"]

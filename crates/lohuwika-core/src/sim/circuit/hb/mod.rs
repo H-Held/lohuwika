@@ -539,9 +539,16 @@ impl Circuit {
             notices: Vec::new(),
             stability,
         };
+        for core in &self.cores {
+            let columns = core.windings().map(|(l, turns)| (branch[l], turns));
+            let amps = solver.peak(&x, &columns);
+            if core.curve.beyond_table(amps) {
+                result.notices.push(core.curve.notice(amps));
+            }
+        }
         for (device, d) in self.devices.iter().enumerate() {
             if let Some(curve) = &d.curve {
-                let amps = solver.peak(&x, branch[device]);
+                let amps = solver.peak(&x, &[(branch[device], 1.0)]);
                 if curve.beyond_table(amps) {
                     result.notices.push(curve.notice(amps));
                 }

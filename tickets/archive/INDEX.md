@@ -40,6 +40,7 @@
 | 094 | Cleanup after 020, 059, 061, 076, 073 | done | 2026-12-11 | dev | [SUMMARY](094-cleanup/SUMMARY.md) |
 | 095 | Review of 061 and 073: E1040 text, licence page | done | 2026-12-11 | dev | [SUMMARY](095-review-061-073/SUMMARY.md) |
 | 102 | Decoupling: apply the manufacturer reference layout automatically | done | 2026-12-31 | dev | [SUMMARY](102-decoupling-apply-reference/SUMMARY.md) |
+| 108 | Autorouter: differential pairs, length matching, priorities | done | 2026-12-31 | dev | [SUMMARY](108-autorouter-extensions/SUMMARY.md) |
 | 113 | Live analysis while placing: layout checks and Monte Carlo rerun on every board change | done | 2026-12-30 | dev | [SUMMARY](113-live-placement-analysis/SUMMARY.md) |
 | 114 | MCP tool: create a new part (LoHuWiKa library, KiCad symbol and footprint, manufacturer reference layout) | done | 2026-12-31 | dev | [SUMMARY](114-mcp-create-part/SUMMARY.md) |
 | 115 | One version source: `Cargo.toml` `0.1.0-dev`, text and JSON from it | done | 2026-12-11 | dev | [SUMMARY](115-version-from-cargo/SUMMARY.md) |
@@ -307,6 +308,7 @@
 | 325 | Bug: silent wrong voltage behind diodes with a small `rs`; fixed steps stop there | done | 2026-12-30 | dev | [SUMMARY](325-diode-series-resistance-leakage/SUMMARY.md) |
 | 326 | Bug: `import asc` turns `.noise` and other known lines into comments | done | 2026-12-30 | dev | [SUMMARY](326-import-asc-new-analyses/SUMMARY.md) |
 | 327 | Bug: `.loop` with few points gives a wrong margin, `.noise` gives nonsense for a gain of 0, both without a message | done | 2026-12-30 | dev | [SUMMARY](327-loop-and-noise-doubtful-values/SUMMARY.md) |
+| 328 | Coupled inductors saturate: `l_vs_current` with `coupling` | done | 2026-12-31 | dev | [SUMMARY](328-coupled-inductor-saturation/SUMMARY.md) |
 | 329 | Cleanup after 067 to 318 | done | 2026-12-30 | dev | [SUMMARY](329-cleanup/SUMMARY.md) |
 | 330 | Bug: `run` reports 2e10 V behind a diode with a B load, exit code 0 | done | 2026-12-26 | dev | [SUMMARY](330-step-control-runs-away/SUMMARY.md) |
 | 216 | Charge models: `ddt()` and nonlinear capacitance `Q(V)` in parts | done | 2026-12-26 | dev | [SUMMARY](216-charge-ddt-nonlinear-capacitance/SUMMARY.md) |
@@ -362,3 +364,4 @@
 | 379 | Cleanup after 375 to 114 | done | 2026-12-31 | dev | [SUMMARY](379-cleanup/SUMMARY.md) |
 | 380 | Bug: `create_part` makes QFN footprints with pads that touch, and other wrong inputs | done | 2026-12-31 | dev | [SUMMARY](380-create-part-errors/SUMMARY.md) |
 | 381 | Bug: `lohuwika session` answers notifications, uses snapshot ids twice, ends on a wrong `stop` | done | 2026-12-31 | dev | [SUMMARY](381-session-errors/SUMMARY.md) |
+| 382 | Bug: `route` never solves two vias of one net that are too close | done | 2026-12-31 | dev | [SUMMARY](382-route-own-vias-too-close/SUMMARY.md) |

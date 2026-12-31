@@ -3,14 +3,14 @@
 How inductor constructions differ, and how LoHuWiKa models it (LoHuWiKa#109).
 Format: [SPEC.md section 13.4](../../library/SPEC.md#134-inductor-data-inductor).
 Engine: [`magnetics.rs`](../../crates/lohuwika-core/src/magnetics.rs),
-`Circuit::saturable_inductor`, `Circuit::coupled_inductors`, `Circuit::ferrite_bead`.
+`Circuit::saturable_inductor`, `Circuit::coupled_inductors`, `Circuit::couple_saturating`, `Circuit::ferrite_bead`.
 
 Which analysis uses which table in a netlist (LoHuWiKa#316):
 
 | | Transient (`.tran`, `--shoot`, `test`) | Small signal (`.ac`, `.loop`, `.noise`) | Poles and zeros (`.pz`) | Harmonic balance (`.hb`) |
 |---|---|---|---|---|
 | `l_vs_current` | yes | yes, at the operating point | yes, at the operating point | yes |
-| `l_vs_current` of coupled windings | no, warning | no, warning | no, warning | no, warning |
+| `l_vs_current` of coupled windings | yes | yes, at the operating point | yes, at the operating point | yes |
 | Bead tables | no, warning | yes, at the operating point | no, warning | no, warning |
 
 `.op` and `.dc` need no table: at DC an inductor is a short. Rules and formulas:
@@ -47,8 +47,8 @@ Example: `generic_inductor_gapped_ferrite` at 1 V reaches 5.858 A after 50 us. A
 
 Two windings, `M = k sqrt(L1 L2)`, sign by dot convention. In a netlist
 (`lohuwika run --library`) the engine couples the two `L` elements of the part;
-pins `p1` and `p2` are the dotted ends (LoHuWiKa#287). The coupled inductances are constant:
-`l_vs_current` has no effect then, and the engine warns. With winding 2 open its
+pins `p1` and `p2` are the dotted ends (LoHuWiKa#287). They saturate
+together, see [below](#coupled-windings-that-saturate). With winding 2 open its
 voltage is `k sqrt(L2 / L1)` times the voltage across L1. In an ideal
 two-phase buck with equal self-inductance L, inverse coupling k < 0 and duty
 cycle D <= 0.5, the phase current rises in its own on-time with slope
@@ -61,6 +61,31 @@ The source notes say "about 2 A to about 1 A" (ratio 0.5). At equal
 self-inductance and k = -0.6 the ideal ratio cannot go below 0.625. Henry
 set the C5 band to 0.625 +-10 % (2026-12-13, LoHuWiKa#136); see
 `decisions/closed/2026-12-11-109-coupled-ripple-ratio.md`.
+
+### Coupled windings that saturate
+
+Since LoHuWiKa#328 `l_vs_current` counts for coupled windings too. A constant M next to a falling L would make energy from
+nothing. So the engine divides the flux: each winding has a leakage part, and both have one common flux of the core. `phi(i)` is the
+integral of the table, `s` the sign of the coupling, `n = sqrt(L2 / L1)` the turns of winding 2 per turn of winding 1:
+
+- `phi1 = (1 - |k|) phi(i1) + |k| phi(i1 + s n i2)`
+- `phi2 = n (1 - |k|) phi(n i2) + s n |k| phi(i1 + s n i2)`
+
+What follows from that:
+
+- At small currents it is `M = k sqrt(L1 L2)`, as without a table.
+- With winding 2 open, winding 1 has exactly the inductance of the table. So the table is the one of a **single winding** (the first
+  `L` element) with the other one open, as data sheets give it. A table for both windings in series is a different one.
+- Inverse coupling: equal currents in both windings cancel in the core. Only the leakage parts saturate then, and both windings keep
+  more inductance than one winding alone. Currents of opposite direction add up and saturate the core at half of the current.
+- Different numbers of turns: the core saturates at the same ampere-turns, so winding 2 reaches a point of the table at `1 / n` of its
+  current.
+
+This is a model with one common path. A real core can saturate at different places, and its leakage paths go mostly through
+air, so they saturate less than here. For those the data sheet has no numbers.
+
+A current above the last point gives a notice per flux: `x1.l1`, `x1.l2`, and `x1.l1 with x1.l2` for the common one, whose current is
+`i1 + s n i2`.
 
 ## Ferrite bead
 

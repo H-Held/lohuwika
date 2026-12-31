@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika route`: differential pairs (names `_P` and `_N`, `+` and `-`, or `[route.pairs]`) run side by side with the gap of their net class;
+  serpentines give the nets of a `[[route.match]]` group the same length; `[route] order` names the nets that go first. Findings
+  `pair_incomplete`, `pair_uncoupled` (exit 3 with `[route.pairs]`) and `match_failed` (exit 3). Boards with such net names get other tracks than before
+  ([docs/api/route.md](docs/api/route.md#pairs-equal-lengths-order), LoHuWiKa#108). (Y)
 - `lohuwika layout decoupling --reference --apply [--dry-run]` moves the capacitors to the reference layout of the
   manufacturer, in the KiCad that has the board open, and saves; a copy of the board stays next to it. Findings
   `reference_apply_blocked` and `reroute_needed`, errors E1325 to E1328
@@ -612,6 +616,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Coupled windings saturate: `l_vs_current` of a `coupled` part counts in `.tran`, `--shoot`, `.ac`, `.loop`, `.noise`, `.pz` and `.hb`; the
+  warning "coupled inductances are constant" is gone. Each winding has a leakage flux, both have one common flux, so no
+  coupling from -1 to 1 makes energy ([docs/parts/inductors.md](docs/parts/inductors.md#coupled-windings-that-saturate)). Rust:
+  `Circuit::couple_saturating`. Parts without a table give the same results as before (LoHuWiKa#328). (Z)
+- `lohuwika route`: pads of one net whose vias would be closer than the hole to hole distance get vias with that distance; before, the net stayed
+  unrouted (LoHuWiKa#382). (Z)
 - `lohuwika-mcp`: `create_part` made QFN packages with many pins on a small body, for example `QFN-24_3x3mm_P0.4mm`, with pads that touch at
   the corners. Now 0.15 mm stay free. A QFP or QFN that is not square is refused (E1433), a drill has to be smaller than both sides of its
   pad, a `circle` is round, E1434 also counts for `[[fuse.curve]]`, own pads are not called IPC-7351, ids of more than 100 characters work, a
@@ -621,6 +631,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   with wrong `params` ends nothing. `restore` without `id` is -32602. Notices of a failed `advance` come with the next one. Rust:
   after a failed `Transient::advance_to` a target before the last accepted step is E0350, and targets after 128 s are hit exactly; new
   `ImportOptions::open_end` (LoHuWiKa#381). (Z)
+- `lohuwika-mcp`: when the system cannot tell whether `lohuwika import` ended, that program is killed too; before, it went on running
+  (LoHuWiKa#378). (Z)
 - `lohuwika-mcp`: `run_erc` leaves the project as it is. `kicad-cli` wrote the project's `.kicad_prl` (visible layers, selection
   filter) with default values. A sheet file that is missing or cut is an error now, not a sheet that is left out (LoHuWiKa#377). (Z)
 - `lohuwika-mcp`: Ctrl+C while a tool waits for `lohuwika import` or `kicad-cli` ends that program too and removes its temporary folder; before, both

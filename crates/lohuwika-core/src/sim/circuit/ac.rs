@@ -420,6 +420,15 @@ impl<'a> Linear<'a> {
             linear.add(&mut index, one, two, c(-m.m));
             linear.add(&mut index, two, one, c(-m.m));
         }
+        for core in &circuit.cores {
+            let henries = core.curve.inductance(linear.common_amps(core));
+            for (me, turns) in core.windings() {
+                for (other, t) in core.windings() {
+                    let (row, column) = (linear.branch[me], linear.branch[other]);
+                    linear.add(&mut index, row, column, c(-henries * turns * t));
+                }
+            }
+        }
         // A row or column without an entry stays: the matrix is singular then.
         for (k, d) in circuit.devices.iter().enumerate() {
             if d.is_probed() {
@@ -592,6 +601,11 @@ impl<'a> Linear<'a> {
         (d.curve.as_ref()).map_or(d.v, |curve| curve.inductance(amps))
     }
 
+    /// DC magnetising current of two saturating windings.
+    fn common_amps(&self, core: &super::Core) -> f64 {
+        core.amps(|l| self.bias.x[self.branch[l]])
+    }
+
     /// DC current of a bead.
     fn bead_amps(&self, bead: &Bead) -> f64 {
         self.bias.x[self.branch[bead.inductor]]
@@ -625,6 +639,11 @@ impl<'a> Linear<'a> {
 
     fn notes(&self, beads: bool) -> Vec<String> {
         let mut out = Vec::new();
+        for core in &self.circuit.cores {
+            let amps = self.common_amps(core);
+            let beyond = core.curve.beyond_table(amps);
+            out.extend(beyond.then(|| core.curve.notice(amps)));
+        }
         for (k, d) in self.circuit.devices.iter().enumerate() {
             match (&d.small, &d.curve) {
                 (SmallSignal::Bead(b), _) if beads && b.inductor == k => {
@@ -1114,6 +1133,12 @@ mod tests {
             for m in &c.couplings {
                 charge[branch[m.l1] + 1] -= m.m * x[branch[m.l2]];
                 charge[branch[m.l2] + 1] -= m.m * x[branch[m.l1]];
+            }
+            for core in &c.cores {
+                let phi = core.curve.flux(core.amps(|l| x[branch[l]]));
+                for (l, turns) in core.windings() {
+                    charge[branch[l] + 1] -= turns * phi;
+                }
             }
             for j in &c.junctions {
                 let (q, _) = junction_charge(j, v_at(x, j.a) - v_at(x, j.b));

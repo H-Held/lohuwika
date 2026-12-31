@@ -787,6 +787,29 @@ impl<'a> Engine<'a> {
                     mna.rhs[row] += known;
                 }
             }
+            // Common flux of saturating windings (LoHuWiKa#328), linearised at the guess as the
+            // flux of one inductor in `stamp_device`.
+            for core in &c.cores {
+                let amps = |x: &[f64]| core.amps(|l| x[self.branch[l]]);
+                let ig = amps(guess);
+                let (phi, lg) = core.curve.flux_and_inductance(ig);
+                let lin = phi - lg * ig;
+                let phi_p = core.curve.flux(amps(&input.x));
+                let (g, known) = if scheme == Method::Trapezoid {
+                    let k = 2.0 / h;
+                    (k * lg, k * (lin - phi_p))
+                } else {
+                    let phi_pp = core.curve.flux(amps(&input.x2));
+                    (alpha * lg, alpha * lin + beta * phi_p + gamma * phi_pp)
+                };
+                for (me, turns) in core.windings() {
+                    let row = self.branch[me];
+                    mna.rhs[row] += turns * known;
+                    for (other, t) in core.windings() {
+                        mna.mat(row as isize, self.branch[other] as isize, -g * turns * t);
+                    }
+                }
+            }
             // Junction charges: companion model of i = dq/dt linearised at the guess.
             for (ji, j) in junctions.iter().enumerate() {
                 let vg = v_at(guess, j.a) - v_at(guess, j.b);
@@ -3360,15 +3383,20 @@ fn probed_currents(
         past: None,
         slots: &s.slots,
     };
+    let mut note = |curve: &crate::magnetics::InductorCurve, current: f64| {
+        if curve.beyond_table(current) {
+            let prefix = format!("{}:", curve.name());
+            if !notices.iter().any(|n| n.starts_with(&prefix)) {
+                notices.push(curve.notice(current));
+            }
+        }
+    };
+    for core in &c.cores {
+        note(&core.curve, core.amps(|l| s.x[branch[l]]));
+    }
     for (pi, p) in c.devices.iter().enumerate() {
         if let Some(curve) = &p.curve {
-            let current = s.x[branch[pi]];
-            if curve.beyond_table(current) {
-                let prefix = format!("{}:", curve.name());
-                if !notices.iter().any(|n| n.starts_with(&prefix)) {
-                    notices.push(curve.notice(current));
-                }
-            }
+            note(curve, s.x[branch[pi]]);
         }
         if p.probe.is_empty() {
             continue;

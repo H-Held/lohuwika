@@ -79,6 +79,18 @@ impl InductorCurve {
         })
     }
 
+    /// The curve with its currents times `amperes` and its inductances times `henries` (0 is
+    /// allowed: no flux) under another name (coupled windings, LoHuWiKa#328).
+    pub(crate) fn scaled(&self, name: &str, amperes: f64, henries: f64) -> Self {
+        let points = self.points.iter();
+        let flux = self.flux_at.iter();
+        Self {
+            name: name.to_string(),
+            points: points.map(|&(i, l)| (i * amperes, l * henries)).collect(),
+            flux_at: flux.map(|phi| phi * (amperes * henries)).collect(),
+        }
+    }
+
     /// Name given to [`new`](Self::new).
     #[must_use]
     pub fn name(&self) -> &str {

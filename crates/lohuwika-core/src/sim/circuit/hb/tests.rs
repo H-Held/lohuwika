@@ -207,7 +207,7 @@ mod speed_medium {
     #[test]
     fn every_kind_of_part_equals_a_long_transient() {
         type Build = fn(&mut Circuit);
-        let parts: [(&str, usize, Build); 12] = [
+        let parts: [(&str, usize, Build); 13] = [
             ("diode with charge", 40, |c| {
                 let m = DiodeParams {
                     is: 1e-12,
@@ -276,6 +276,16 @@ mod speed_medium {
                 let curve = InductorCurve::new("l1", &points).expect("curve");
                 c.saturable_inductor("a", "0", curve, "i(l1)")
                     .expect("inductor");
+            }),
+            ("saturating windings", 40, |c| {
+                let points = [(0.0, 50e-3), (2e-3, 40e-3), (6e-3, 10e-3)];
+                let curve = InductorCurve::new("l1", &points).expect("curve");
+                c.inductor("a", "0", 50e-3, "i(l1)").expect("winding 1");
+                let l1 = c.devices() - 1;
+                c.inductor("t", "0", 200e-3, "i(l2)").expect("winding 2");
+                c.resistor("t", "s", 1e3).expect("r");
+                c.couple_saturating(l1, l1 + 1, -0.7, curve, "l2")
+                    .expect("core");
             }),
             ("charge", 40, |c| {
                 // Half of the capacitance at 1.5 V, and a control that is no end of it.

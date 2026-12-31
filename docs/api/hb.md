@@ -100,7 +100,7 @@ currents hold a node.
 - **Switches** use the mean conductance around each sample. Two switches that change at the same time can both conduct a part of one sample:
   the current spike is wrong, and the warning about too few harmonics shows it.
 - **Ferrite beads** use the inductor and the resistor of the part, as a transient does, not the tables of `.ac`. A warning says
-  so, also for `l_vs_current` of coupled windings.
+  so.
 - `.options linexact` has no effect.
 - A pulse with edges of length 0 has ideal edges here. In a transient they get a length.
 - **Resonance without losses** exactly at a harmonic has no solution (E1155). Near to it the result is finite, but a real

@@ -100,7 +100,7 @@ fn in_zone(c: Pt, r: f64, z: &CuZone) -> bool {
     shape::inside(c, &z.pts) && shape::edge_dist(c, &z.pts) >= r - TOL
 }
 
-fn centre(s: &Shape) -> Pt {
+pub(crate) fn centre(s: &Shape) -> Pt {
     match s {
         Shape::RoundRect { c, .. } => *c,
         Shape::Capsule { a, b, .. } => ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0),
@@ -125,6 +125,17 @@ struct Work {
     vias: Vec<ViaOut>,
     /// (old centre, moved via).
     moved: Vec<(Pt, ViaOut)>,
+}
+
+/// Vias become copper and holes of the board.
+pub(crate) fn add_vias(p: &mut Problem, vias: &[ViaOut]) {
+    let all = (1u64 << p.layers.len()) - 1;
+    for v in vias {
+        let (it, hole) = Work::via_item(v, all);
+        p.nets[v.net].items.push(p.items.len());
+        p.items.push(it);
+        p.holes.push(hole);
+    }
 }
 
 impl Work {
@@ -798,6 +809,7 @@ pub fn run(opts: &Options, err: &mut dyn Write) -> Result<Report, RouteError> {
         })?;
     }
     Ok(Report {
+        findings: Vec::new(),
         exit,
         out: out_path,
         passes: 0,

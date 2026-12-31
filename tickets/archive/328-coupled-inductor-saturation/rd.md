@@ -1,10 +1,10 @@
 # 328 - Coupled inductors saturate: `l_vs_current` with `coupling`
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/328-coupled-inductor-saturation
 - Merge into: dev
