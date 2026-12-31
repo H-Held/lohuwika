@@ -627,9 +627,8 @@ mod tests {
             laplace,
             ..Default::default()
         };
-        let show = |laplace| {
-            to_string(&resolve(&tree("s*k"), &resolver(laplace)).expect("resolves"))
-        };
+        let show =
+            |laplace| to_string(&resolve(&tree("s*k"), &resolver(laplace)).expect("resolves"));
         assert_eq!(show(true), "(s * 5)");
         assert_eq!(show(false), "(5 * 5)");
     }
@@ -639,14 +638,22 @@ mod tests {
         for (text, shown) in [("i(v1)", "i(v1)"), ("2*time", "(2 * time)")] {
             let e = resolve(&tree(text), &Resolver::default()).expect("resolves");
             let err = evaluate_constant(&e).expect_err(text);
-            assert_eq!(err.message(), format!("expression is not constant: {shown}"));
+            assert_eq!(
+                err.message(),
+                format!("expression is not constant: {shown}")
+            );
         }
     }
 
     #[test]
     fn trees_are_equal_only_with_the_same_kinds_and_operands() {
         assert!(tree("min(v(a), 2) + 1") == tree("min(v(a),2)+1"));
-        for other in ["min(v(a), 3) + 1", "min(v(b), 2) + 1", "max(v(a), 2) + 1", "v(a) + 1"] {
+        for other in [
+            "min(v(a), 3) + 1",
+            "min(v(b), 2) + 1",
+            "max(v(a), 2) + 1",
+            "v(a) + 1",
+        ] {
             assert!(tree("min(v(a), 2) + 1") != tree(other), "{other}");
         }
     }

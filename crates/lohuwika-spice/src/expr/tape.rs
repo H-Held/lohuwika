@@ -507,7 +507,11 @@ mod tests {
     use crate::expr::{parse_expression, resolve, Resolver};
 
     fn tree(text: &str) -> ExprPtr {
-        resolve(&parse_expression(text).expect("parses"), &Resolver::default()).expect("resolves")
+        resolve(
+            &parse_expression(text).expect("parses"),
+            &Resolver::default(),
+        )
+        .expect("resolves")
     }
 
     fn tape(text: &str, psa: bool) -> Tape {
@@ -549,7 +553,10 @@ mod tests {
 
     #[test]
     fn breakpoints_are_sorted_unique_and_need_a_slope() {
-        assert_eq!(tape("u(time-2)+u(time-1)+uramp(time-2)", false).breakpoints, [1.0, 2.0]);
+        assert_eq!(
+            tape("u(time-2)+u(time-1)+uramp(time-2)", false).breakpoints,
+            [1.0, 2.0]
+        );
         // time - time has slope 0: nothing ever switches.
         assert!(tape("u(time-time+1)", false).breakpoints.is_empty());
     }
@@ -567,7 +574,10 @@ mod tests {
     #[test]
     fn psa_turns_pwr_into_pow() {
         use OpCode::{Control, Pow, Pwr};
-        assert_eq!(ops(&tape("pwr(v(a), v(b))", false)), [Control, Control, Pwr]);
+        assert_eq!(
+            ops(&tape("pwr(v(a), v(b))", false)),
+            [Control, Control, Pwr]
+        );
         assert_eq!(ops(&tape("pwr(v(a), v(b))", true)), [Control, Control, Pow]);
     }
 

@@ -371,9 +371,17 @@ mod tests {
 
     #[test]
     fn continuation_lines_join_the_line_before_across_comments() {
-        let lines = logical_lines("R1 a\r\n* note\r\n\r\n+ B ; c\r\n  R2", "f.cir", false, None);
+        let lines = logical_lines(
+            "R1 a\r\n* note\r\n\r\n+ B ; c\r\n  R2",
+            "f.cir",
+            false,
+            None,
+        );
         assert_eq!(lines.len(), 2);
-        assert_eq!((lines[0].orig.as_str(), lines[0].text.as_str()), ("R1 a B", "r1 a b"));
+        assert_eq!(
+            (lines[0].orig.as_str(), lines[0].text.as_str()),
+            ("R1 a B", "r1 a b")
+        );
         assert_eq!((lines[0].loc.line, lines[0].loc.col), (1, 1));
         // Physical line 5, after two blanks.
         assert_eq!((lines[1].loc.line, lines[1].loc.col), (5, 3));
@@ -419,7 +427,11 @@ mod tests {
             (".lib 'a b.lib' ss", "a b.lib", "ss"),
             (".lib a.lib tt x", "a.lib", "tt x"),
         ] {
-            assert_eq!(path_argument(line), (path.to_owned(), rest.to_owned()), "{line}");
+            assert_eq!(
+                path_argument(line),
+                (path.to_owned(), rest.to_owned()),
+                "{line}"
+            );
         }
     }
 
