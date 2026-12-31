@@ -31,7 +31,7 @@ pub const SIGMA_20: f64 = 5.96e7;
 pub const ALPHA: f64 = 0.00393;
 /// Largest grid (cells of all layers) before E0901 `(assumed)`.
 pub const MAX_CELLS: f64 = 50e6;
-/// Board thickness when the file has none, in mm.
+/// Board thickness when the file has none, in mm ([`Board::height_mm`]).
 pub const DEFAULT_BOARD_MM: f64 = 1.6;
 /// Relative residual the solver aims for.
 pub const TOLERANCE: f64 = 1e-13;
@@ -594,7 +594,7 @@ fn solve_nodes(
     }
     // Via barrels between the lands of neighbouring layers.
     let nl = grid.layers.len();
-    let seg_m = board.thickness_mm.unwrap_or(DEFAULT_BOARD_MM) / (nl.max(2) - 1) as f64 * 1e-3;
+    let seg_m = board.height_mm() / (nl.max(2) - 1) as f64 * 1e-3;
     let mut lands: BTreeMap<(usize, usize), usize> = BTreeMap::new();
     for (g, k) in kinds.iter().enumerate() {
         if let GroupKind::Via { via, layer } = k {

@@ -222,6 +222,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --ref-net` | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | `layout --ipc-check` | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::other_tools_refuse_the_check` |
 | `layout --strict` | `layout/dc_ipc::c3_c4_c5_narrow_track_is_a_finding_and_strict_exits_3` | `cli/layout_cli::ipc_check_options_and_exit_codes` |
+| `layout dc`, `layout coil`: board without a thickness | `layout/coil::t372_board_without_a_real_thickness` | `layout/coil::t372_board_without_a_real_thickness` `layout/thermal::setup_errors_are_e0903` |
 | `layout --delta-t` | `cli/layout_cli::ipc_check_options_and_exit_codes` | `layout/dc_ipc::c7_delta_t_out_of_range_is_e0960` |
 | `layout --freq` | `cli/layout_cli::hf_through_the_cli` `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::freq_belongs_to_hf_and_hf_needs_it` `cli/layout_cli::hf_through_the_cli` |
 | `[hf]` of the layout config | `layout/hf::hf_config_section` | `layout/hf::hf_config_section` |
