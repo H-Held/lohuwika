@@ -21,7 +21,7 @@ counts.
 | 361 | [Capacitance of copper in the simulation](361-board-parasitic-capacitance/rd.md) | blocked | expert | - | dev | 360 |
 | 362 | [Magnetic coupling between copper parts of the board](362-board-coil-coupling/rd.md) | in-progress | hard | dennisclaude1 | dev | none (331 done) |
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
-| 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | in-progress | expert | dennisclaude1 | dev | none (192 done) |
+| 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | in-progress | expert | dennisclaude1 | dev | none (192 done); R5: [question open](../decisions/open/2026-12-31-364-co-simulation-bytes.md) |
 | 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | paused | medium | - | dev | none |
 | 390 | [Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s](390-cosim-test-hang/rd.md) | paused | medium | - | dev | none |
 | 392 | [Unit tests, positive and negative, for modules without their own](392-unit-test-pairs/rd.md) | in-progress | medium | H-Held | dev | none |
