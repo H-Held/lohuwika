@@ -27,6 +27,9 @@ counts.
 | 392 | [Unit tests, positive and negative, for modules without their own](392-unit-test-pairs/rd.md) | in-progress | medium | H-Held | dev | none |
 | 398 | [`lohuwika live` once did not see the second save of a board](398-live-second-save-missed/rd.md) | ready | medium | - | dev | none |
 | 399 | [Cleanup after 373, 389, 393 to 397](399-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 400 | [Corners of sources late in a long run are skipped](400-late-corners-skipped/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 401 | [Value of a pulse without rise time at the start of a period](401-jump-at-period-start/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 402 | [Versions of libraries: malformed prereleases are accepted](402-malformed-prerelease/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
@@ -44,6 +47,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 - 393 to 397 done 2026-12-31: skipped corners of pulses, versions of libraries, digits of `calc`, a test that needed luck, a fuse that is hot
   at the start. 398: ready, needs Windows (200 runs of its test). 399: cleanup after 373, 389, 393 to 397.
+- 400 to 402: ready, bugs found by cleanup 399. 400 first: pulses late in a long run are lost without a warning.
 - 373 done 2026-12-31: tests for the gaps cleanup 365 found. 384 done 2026-12-31: test rebuild, first round. 080 and 200: a new test file of `lohuwika-cli` needs an entry, see [docs/TESTING.md](../docs/TESTING.md#test-programs).
 - 385 to 389, 391 done 2026-12-31: bugs found by the test rebuild 384, a run that took 31 s takes 1.6 s, cleanup.
 - 390: paused. 200 runs under load passed on Linux, the reason (R1) is not known. More output of the test is merged. Goes on when the test fails again.
