@@ -21,12 +21,12 @@ counts.
 | 361 | [Capacitance of copper in the simulation](361-board-parasitic-capacitance/rd.md) | blocked | expert | - | dev | 360 |
 | 362 | [Magnetic coupling between copper parts of the board](362-board-coil-coupling/rd.md) | in-progress | hard | dennisclaude1 | dev | none (331 done) |
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
-| 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
+| 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | in-progress | expert | dennisclaude1 | dev | none (192 done) |
 | 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | paused | medium | - | dev | none |
 | 390 | [Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s](390-cosim-test-hang/rd.md) | paused | medium | - | dev | none |
 | 392 | [Unit tests, positive and negative, for modules without their own](392-unit-test-pairs/rd.md) | in-progress | medium | H-Held | dev | none |
 | 398 | [`lohuwika live` once did not see the second save of a board](398-live-second-save-missed/rd.md) | ready | medium | - | dev | none |
-| 403 | [Method trap loses charge of very short pulses](403-charge-of-short-pulses/rd.md) | ready | medium | - | dev | none |
+| 403 | [Method trap loses charge of very short pulses](403-charge-of-short-pulses/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 404 | [`robust`: open and short of a coupled inductor](404-robust-coupled-inductors/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 405 | [`layout dc` and `coil`: width of a track on a coarse grid](405-dc-track-width-on-grid/rd.md) | ready | medium | - | dev | none |
 
