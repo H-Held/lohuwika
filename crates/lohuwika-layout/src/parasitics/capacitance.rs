@@ -6,12 +6,12 @@
 //! Each track is cut into short pieces. A piece has a cross-section: itself, the nearest zone of
 //! another net over and under it, and with `full` the parallel tracks next to it. The field of
 //! [`section`](super::section) gives its capacitance per length. The sum over the pieces of a
-//! branch goes half to each of its ends.
+//! branch goes half to each of its ends, that of copper without current to its node.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::section::{Section, Strip, Values};
-use super::{short, Owners, Row};
+use super::{short, Owner, Owners, Row};
 use crate::board::Board;
 use crate::coil::shapes::{self, Shape};
 use crate::config::Capacitance;
@@ -76,6 +76,12 @@ fn stack(board: &Board) -> Result<Stack, LayoutError> {
             return Err(missing(format!("layer '{name}'")));
         }
     }
+    // Without copper there is no trace.
+    for l in board.layers.iter().filter(|l| is_copper(&l.name).is_some()) {
+        if l.thickness_mm.is_some_and(|t| t <= 0.0) {
+            return Err(missing(format!("thickness of '{}'", l.name)));
+        }
+    }
     let place = |l: &crate::board::StackLayer| is_copper(&l.name).is_some();
     let first = board.stackup.iter().position(place).unwrap_or(0);
     let last = board.stackup.iter().rposition(place).unwrap_or(0);
@@ -129,8 +135,54 @@ fn stack(board: &Board) -> Result<Stack, LayoutError> {
     Ok(out)
 }
 
+/// A zone with its edges sorted into stripes along x: a test looks at one stripe only.
+struct Area {
+    low: f64,
+    stripe: f64,
+    edges: Vec<Vec<(Pt, Pt)>>,
+}
+
+impl Area {
+    fn new(shape: &Shape) -> Self {
+        let all = shape.pieces();
+        let ends = all.iter().flat_map(|e| [e.0 .1, e.1 .1]);
+        let (low, high) = ends.fold((f64::INFINITY, f64::NEG_INFINITY), |a, y| {
+            (a.0.min(y), a.1.max(y))
+        });
+        let count = all.len().clamp(1, 1000);
+        let stripe = ((high - low) / count as f64).max(1e-9);
+        let mut out = Self {
+            low,
+            stripe,
+            edges: vec![Vec::new(); count],
+        };
+        for (a, b) in all {
+            let from = out.number(a.1.min(b.1));
+            let to = out.number(a.1.max(b.1));
+            for stripe in &mut out.edges[from..=to] {
+                stripe.push((a, b));
+            }
+        }
+        out
+    }
+
+    fn number(&self, y: f64) -> usize {
+        // Below 0 is 0.
+        (((y - self.low) / self.stripe) as usize).min(self.edges.len() - 1)
+    }
+
+    /// As [`raster::in_polygon`].
+    fn contains(&self, p: Pt) -> bool {
+        let crossed = self.edges[self.number(p.1)].iter().filter(|(a, b)| {
+            (a.1 > p.1) != (b.1 > p.1) && p.0 < (b.0 - a.0) * (p.1 - a.1) / (b.1 - a.1) + a.0
+        });
+        crossed.count() % 2 == 1
+    }
+}
+
 /// Straight copper of a track.
 struct Bar<'a> {
+    number: usize,
     net: &'a str,
     level: usize,
     a: Pt,
@@ -147,6 +199,20 @@ impl Bar<'_> {
     fn way(&self) -> Pt {
         let l = self.length();
         ((self.b.0 - self.a.0) / l, (self.b.1 - self.a.1) / l)
+    }
+
+    /// The place `p` of another bar with the direction across `n` is on this one too.
+    fn covers(&self, p: Pt, n: Pt) -> bool {
+        self.meets(p, n).is_some_and(|x| x.abs() < self.width / 2.0)
+    }
+
+    /// Where both lie, this one counts and `other` does not.
+    fn hides(&self, other: &Bar) -> bool {
+        let rank = |b: &Bar| (b.width, std::cmp::Reverse(b.number));
+        self.net == other.net
+            && self.level == other.level
+            && rank(self) > rank(other)
+            && self.near(other, self.width)
     }
 
     /// The boxes around both are at most `reach` apart.
@@ -187,6 +253,8 @@ enum Known<'a> {
 enum End {
     /// Tree and branch.
     Branch(usize, usize),
+    /// Tree and node.
+    Node(usize, usize),
     Net(String),
 }
 
@@ -204,14 +272,31 @@ struct Piece {
 /// Length of all tracks, of those without a plane, and the places of these: level and ends.
 type Bare = (f64, f64, Vec<(usize, Pt, Pt)>);
 
-/// Three significant digits: the same sections come back.
-fn rounded(v: f64) -> f64 {
-    // Steps per mm.
-    let mut steps = 1e5;
-    while steps > 1.0 && v.abs() * steps >= 1000.0 {
-        steps /= 10.0;
+/// The distance `x` between the middles of two tracks for a section; `half`: half of both widths.
+/// Next to a track that is not parallel it goes in steps of 5 %, so that the same sections come
+/// back; their errors have both signs along the track.
+fn stepped(x: f64, half: f64, slanted: bool) -> f64 {
+    let fine = |v: f64| (v * 1e6).round() / 1e6;
+    if !slanted {
+        return fine(x);
     }
-    (v * steps).round() / steps
+    let gap = x.abs() - half;
+    if gap <= 0.0 {
+        // One over the other.
+        let unit = half / 20.0;
+        return fine((x / unit).round() * unit);
+    }
+    let mut step = 1e-3;
+    while step < gap {
+        step *= 1.05;
+    }
+    // The nearer one of two steps.
+    let near = if step - gap > gap - step / 1.05 {
+        step / 1.05
+    } else {
+        step
+    };
+    fine((half + near).copysign(x))
 }
 
 fn key(s: &Section) -> Vec<u64> {
@@ -276,6 +361,7 @@ pub(super) fn find(
         };
         for w in track_pieces(t.start, t.mid, t.end, STEP).windows(2) {
             let bar = Bar {
+                number: bars.len(),
                 net,
                 level,
                 a: w[0],
@@ -289,11 +375,11 @@ pub(super) fn find(
     }
     let layers: Vec<String> = stack.levels.iter().map(|l| l.name.clone()).collect();
     let zones = board.zones.iter();
-    let planes: Vec<(usize, &str, Shape)> = zones
+    let planes: Vec<(usize, &str, Area)> = zones
         .flat_map(|z| {
             let net = z.net.as_deref().unwrap_or("");
             let shapes = shapes::zone_shapes(z, &layers).into_iter();
-            shapes.filter_map(move |s| Some((level(&s.layer)?, net, s)))
+            shapes.filter_map(move |s| Some((level(&s.layer)?, net, Area::new(&s))))
         })
         .collect();
     let height = stack.levels.last().map_or(0.0, |l| l.top + l.thickness);
@@ -303,7 +389,10 @@ pub(super) fn find(
     let mut strange: BTreeSet<&str> = BTreeSet::new();
     let end = |net: &str, level: usize, p: Pt| match known.get(net)? {
         Known::Ideal(n) => Some(End::Net((*n).to_owned())),
-        Known::Tree(t) => Some(End::Branch(*t, owners[*t].branch(&layers[level], p)?)),
+        Known::Tree(t) => match owners[*t].at(&layers[level], p)? {
+            Owner::Branch(k) => Some(End::Branch(*t, k)),
+            Owner::Node(k) => Some(End::Node(*t, k)),
+        },
     };
     // Per tree: length, length without a plane and the places of it.
     let mut bare: Vec<Bare> = vec![(0.0, 0.0, Vec::new()); trees.len()];
@@ -312,13 +401,19 @@ pub(super) fn find(
             continue;
         };
         let (d, own) = (bar.way(), &stack.levels[bar.level]);
-        let n = (-d.1, d.0);
+        // The same side for both drawing directions.
+        let n = if d.0 > 0.0 || (d.0 == 0.0 && d.1 > 0.0) {
+            (-d.1, d.0)
+        } else {
+            (d.1, -d.0)
+        };
+        let twins: Vec<&Bar> = bars.iter().filter(|b| b.hides(bar)).collect();
         let count = (bar.length() / STEP).ceil().max(1.0);
         // Only what can be next to this bar.
         let around: Vec<&Bar> = match kind {
             Capacitance::Full => bars
                 .iter()
-                .filter(|b| b.near(bar, REACH * height))
+                .filter(|b| b.near(bar, REACH * height + (b.width + bar.width) / 2.0))
                 .collect(),
             _ => Vec::new(),
         };
@@ -330,10 +425,19 @@ pub(super) fn find(
             };
             let middle = (k as f64 + 0.5) * length;
             let p = at(middle, 0.0);
+            if twins.iter().any(|b| b.covers(p, n)) {
+                continue;
+            }
             let across = [0.0, -bar.width / 2.0, bar.width / 2.0].map(|s| at(middle, s));
             let plane = |level: usize| {
-                let mut on = planes.iter().filter(|z| z.0 == level && z.1 != bar.net);
-                on.find(|z| across.iter().all(|p| z.2.contains(*p)))
+                // Zones of one net may share the place.
+                let on = |p: &Pt| {
+                    let mut on = planes.iter().filter(|z| z.0 == level && z.1 != bar.net);
+                    on.find(|z| z.2.contains(*p))
+                };
+                let first = on(&across[0])?;
+                let whole = across.iter().all(|p| on(p).is_some_and(|z| z.1 == first.1));
+                whole.then_some(first)
             };
             let above = (0..bar.level).rev().find_map(plane);
             let below = (bar.level + 1..stack.levels.len()).find_map(plane);
@@ -419,36 +523,51 @@ pub(super) fn find(
         }
     }
     let values = solve(&sections);
-    let mut pairs: BTreeMap<(End, End), f64> = BTreeMap::new();
+    // From the pieces of the first to the second.
+    let mut seen: BTreeMap<(End, End), f64> = BTreeMap::new();
     for p in pieces {
         let v = &values[p.section];
-        let mut add = |to: Option<End>, farads: f64, part: f64| {
+        let mut add = |to: Option<End>, farads: f64| {
             if let Some(to) = to {
-                let key = if p.end <= to {
-                    (p.end.clone(), to)
-                } else {
-                    (to, p.end.clone())
-                };
-                *pairs.entry(key).or_insert(0.0) += farads * part * p.length * 1e-3;
+                let key = (p.end.clone(), to);
+                *seen.entry(key).or_insert(0.0) += farads * p.length * 1e-3;
             }
         };
-        add(p.above, v.above, 1.0);
-        add(p.below, v.below, 1.0);
+        add(p.above, v.above);
+        add(p.below, v.below);
         for (to, farads) in p.strips.into_iter().zip(&v.strips) {
-            // The other trace has pieces of its own with the same capacitance.
-            let part = if matches!(to, Some(End::Branch(..))) {
-                0.5
-            } else {
-                1.0
-            };
-            add(to, *farads, part);
+            add(to, *farads);
         }
+    }
+    // Two traces have the capacitance of both views, about the same. A wide one may not see all
+    // others: the larger value of two nets counts.
+    let tree = |e: &End| match e {
+        End::Branch(t, _) | End::Node(t, _) => Some(*t),
+        End::Net(_) => None,
+    };
+    let mut views: BTreeMap<(usize, usize), f64> = BTreeMap::new();
+    for ((a, b), farads) in &seen {
+        if let (Some(a), Some(b)) = (tree(a), tree(b)) {
+            *views.entry((a, b)).or_insert(0.0) += farads;
+        }
+    }
+    let mut pairs: BTreeMap<(End, End), f64> = BTreeMap::new();
+    for ((a, b), farads) in seen {
+        if let (Some(t), Some(u)) = (tree(&a), tree(&b)) {
+            let view = |k: (usize, usize)| views.get(&k).copied().unwrap_or(0.0);
+            let (own, other) = (view((t, u)), view((u, t)));
+            if own < other || (own == other && t > u) {
+                continue;
+            }
+        }
+        let key = if a <= b { (a, b) } else { (b, a) };
+        *pairs.entry(key).or_insert(0.0) += farads;
     }
     let before = pairs.len();
     pairs.retain(|_, farads| *farads >= LEAST);
     let left_out = before - pairs.len();
     let net = |e: &End| match e {
-        End::Branch(t, _) => trees[*t].net.clone(),
+        End::Branch(t, _) | End::Node(t, _) => trees[*t].net.clone(),
         End::Net(n) => n.clone(),
     };
     let nodes = |e: &End| match e {
@@ -456,6 +575,7 @@ pub(super) fn find(
             let b = &trees[*t].branches[*k];
             vec![(net(e), b.a), (net(e), b.b)]
         }
+        End::Node(_, k) => vec![(net(e), *k)],
         End::Net(n) => vec![(n.clone(), 0)],
     };
     let mut caps: BTreeMap<(Node, Node), f64> = BTreeMap::new();
@@ -510,7 +630,12 @@ pub(super) fn find(
     }
     for n in strange {
         let what = "is no node of the netlist; the capacitance to it is left out";
-        out.warnings.push(format!("plane '{n}' {what}"));
+        let plane = if n.is_empty() {
+            "a plane without a net".to_owned()
+        } else {
+            format!("plane '{n}'")
+        };
+        out.warnings.push(format!("{plane} {what}"));
     }
     Ok(out)
 }
@@ -519,8 +644,12 @@ fn near(a: Pt, b: Pt) -> bool {
     (a.0 - b.0).hypot(a.1 - b.1) < 1e-6
 }
 
-/// The nearest parallel tracks of other nets on `level` at the place `p` of `own`, one on each
-/// side of the line along `n`: their distance along it. Copper of the own net ends the view.
+/// Most tracks of a neighbouring layer in one section.
+const MOST: usize = 6;
+
+/// The parallel tracks of other nets on `level` at the place `p` of `own`, with their distance
+/// along `n`. On the own layer the nearest one on each side; copper of the own net ends the view.
+/// On another layer the nearest ones, as far as they do not touch each other.
 fn beside<'a>(
     bars: &[&'a Bar<'a>],
     own: &Bar,
@@ -530,28 +659,38 @@ fn beside<'a>(
     reach: f64,
     counts: &dyn Fn(&str) -> bool,
 ) -> Vec<(f64, &'a Bar<'a>)> {
-    let mut sides: [Option<(f64, &Bar)>; 2] = [None, None];
+    let same = level == own.level;
+    let mut found: Vec<(f64, &Bar)> = Vec::new();
     for b in bars.iter().copied().filter(|b| b.level == level) {
         let Some(x) = b.meets(p, n) else { continue };
-        let same = level == own.level;
+        let gap = x.abs() - (own.width + b.width) / 2.0;
         // On the own layer copper that touches is no neighbour.
-        if x.abs() > reach
-            || !(b.net == own.net || counts(b.net))
-            || (same && x.abs() <= (own.width + b.width) / 2.0)
-        {
+        if gap > reach || (same && gap <= 0.0) {
             continue;
         }
-        let side = &mut sides[usize::from(x > 0.0)];
-        if side.map_or(true, |s| x.abs() < s.0.abs()) {
-            *side = Some((x, b));
+        if if same {
+            b.net == own.net || counts(b.net)
+        } else {
+            b.net != own.net && counts(b.net)
+        } {
+            let w = own.way();
+            let d = b.way();
+            let slanted = (w.0 * d.1 - w.1 * d.0).abs() > 1e-9;
+            found.push((stepped(x, (own.width + b.width) / 2.0, slanted), b));
         }
     }
-    let sides = sides.into_iter().flatten().filter(|s| s.1.net != own.net);
-    let mut out: Vec<(f64, &Bar)> = sides.map(|(x, b)| (rounded(x), b)).collect();
-    // On another layer two tracks may overlap each other in the view.
-    if let [a, b] = out[..] {
-        if b.0 - a.0 <= (a.1.width + b.1.width) / 2.0 {
-            out.remove(usize::from(a.0.abs() <= b.0.abs()));
+    let face = |x: &(f64, &Bar)| x.0.abs() - x.1.width / 2.0;
+    found.sort_by(|a, b| face(a).total_cmp(&face(b)).then(a.0.total_cmp(&b.0)));
+    if same {
+        let side = |right: bool| found.iter().find(|x| (x.0 > 0.0) == right).copied();
+        let sides = [side(false), side(true)].into_iter().flatten();
+        return sides.filter(|s| s.1.net != own.net).collect();
+    }
+    let mut out: Vec<(f64, &Bar)> = Vec::new();
+    for x in found {
+        let apart = |y: &(f64, &Bar)| (x.0 - y.0).abs() > (x.1.width + y.1.width) / 2.0;
+        if out.len() < MOST && out.iter().all(apart) {
+            out.push(x);
         }
     }
     out

@@ -86,7 +86,7 @@ impl Shape {
         })
     }
 
-    fn pieces(&self) -> Vec<(Pt, Pt)> {
+    pub fn pieces(&self) -> Vec<(Pt, Pt)> {
         match &self.outline {
             Outline::Line(p, _) if p.len() == 1 => vec![(p[0], p[0])],
             Outline::Line(p, _) => p.windows(2).map(|w| (w[0], w[1])).collect(),

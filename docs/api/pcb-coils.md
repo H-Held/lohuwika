@@ -140,19 +140,23 @@ a trace begins at the edge of its pad. The resistance counts the drawn width of 
 ```
 
 - **Stack-up:** thickness and `epsilon_r` of every dielectric between the copper layers come from `(stackup ...)` of the board (KiCad: Board
-  Setup, Physical Stackup). A missing value is E1551. Copper without a thickness counts as 0.035 mm.
+  Setup, Physical Stackup). A missing value is E1551. Copper without a thickness counts as 0.035 mm; a
+  thickness of 0 is E1551.
 - **How it is computed:** each track is cut into pieces of 0.1 mm. The electrostatic field in the cross-section of a piece gives its
   capacitance per length. The sum of a branch is half at each end, that of two branches a quarter between every two ends.
+  Copper without current, a pad or a trace that ends nowhere, belongs to the node it hangs on. Tracks that lie on each other count once.
 - **Accuracy:** within 5 % of the closed formulas for microstrip (Hammerstad and Jensen) and stripline (Cohn), within 10 % of an
   independent field solution for two parallel traces.
-- **A plane** is a zone that lies under or over the whole width of the trace. In the field it has no end. Parts of a trace without one have no
+- **A plane** is a zone, or several zones of one net, that lies under or over the whole width of the trace. In the field it has no end. Parts of a trace without one have no
   capacitance to a plane; the table names them.
 - **Nets:** a plane or trace whose net is not in the netlist, or is a coil, gets no capacitor. A warning names such planes.
-- Traces count as parallel up to 30 degrees. On each side the nearest one counts, up to 10 times the distance to the plane, without a plane 10
-  times the height of the board.
+- Traces count as parallel up to 30 degrees. On the own layer the nearest one on each side counts, on a neighbouring layer the
+  nearest six. The gap is up to 10 times the distance to the plane, without a plane 10 times the height of the board. Next to a trace that is
+  not parallel the gap goes in steps of 5 %.
 - **Not included:** pads and vias, zones on the layer of the trace, the solder mask, traces that cross, two pieces of the same net,
   losses of the dielectric. One capacitor at each end of a branch is enough for traces much shorter than a wavelength.
-- 150 parallel traces of 100 mm take 4 s more than without capacitance.
+- Time on 4 cores: 150 parallel traces of 100 mm over a plane need less than 1 s more than without capacitance, 18 traces on six layers without a
+  plane 4 s.
 
 ## Coupling of the coils: `coupling=`
 

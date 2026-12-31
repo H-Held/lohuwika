@@ -15,13 +15,13 @@ mod section;
 mod tree;
 mod width;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::board::{Board, Pad};
 use crate::coil::energy::{self, Barrel};
 use crate::coil::shapes::{self, Shape};
 use crate::coil::{self, CoilBoard, Currents, MAX_PIECES};
-use crate::config::{DcConfig, DcElement, DcPlace};
+use crate::config::{Capacitance, Config, DcConfig, DcElement, DcPlace};
 use crate::dc::raster::{Grid, Raster, NONE};
 use crate::dc::{self, solver, GroupKind, Painted};
 use crate::geom::Pt;
@@ -124,37 +124,107 @@ pub struct Parasitics {
     temperature_c: f64,
 }
 
-/// The branch of a tree that each place of its copper belongs to.
+/// Where the charge of a place of the copper goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Owner {
+    Branch(usize),
+    /// Copper without current hangs on one node: a pad, and a trace that ends nowhere.
+    Node(usize),
+}
+
+/// The owner of each place of the copper of a tree.
 struct Owners {
     grid: Grid,
-    /// Per cell of the grid, or [`NONE`].
-    branch: Vec<u32>,
+    /// By cell, ascending; `None`: joined to no pad.
+    cells: Vec<(usize, Option<Owner>)>,
 }
 
 impl Owners {
-    /// The branch at `p`; without current there, that of the nearest copper with one.
-    fn branch(&self, layer: &str, p: Pt) -> Option<usize> {
-        let g = &self.grid;
-        let place = |v: f64, from: f64, n: usize| {
-            let k = ((v - from) / g.h).floor();
-            (k >= 0.0 && k < n as f64).then_some(k as usize)
-        };
-        let (x, y) = (place(p.0, g.origin.0, g.nx), place(p.1, g.origin.1, g.ny));
-        if let (Some(l), Some(x), Some(y)) = (g.layer(layer), x, y) {
-            let b = self.branch[g.index(l, x, y)];
-            if b != NONE {
-                return Some(b as usize);
+    /// `known`: the owner of the cells with current and of the pads. Other copper belongs to
+    /// what it hangs on.
+    fn new(painted: &Painted, cells: &[usize], known: &BTreeMap<usize, Owner>) -> Self {
+        let g = &painted.raster.grid;
+        let mut owner: Vec<Option<Owner>> = cells.iter().map(|c| known.get(c).copied()).collect();
+        // The lands of a via are one conductor.
+        let mut lands: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (k, kind) in painted.kinds.iter().enumerate() {
+            if let GroupKind::Via { via, .. } = kind {
+                lands.entry(*via).or_default().push(k);
             }
         }
-        let far = |c: usize| {
-            let (_, ix, iy) = g.split(c);
-            let q = g.centre(ix, iy);
-            let (x, y) = (q.0 - p.0, q.1 - p.1);
-            x * x + y * y
+        let same = |c: usize| {
+            let k = painted.raster.group[c];
+            let kind = painted.kinds.get(k as usize).filter(|_| k != NONE);
+            match kind {
+                Some(GroupKind::Via { via, .. }) => lands[via].clone(),
+                Some(_) => vec![k as usize],
+                None => Vec::new(),
+            }
         };
-        let all = (0..self.branch.len()).filter(|c| self.branch[*c] != NONE);
-        let near = all.min_by(|a, b| far(*a).total_cmp(&far(*b)))?;
-        Some(self.branch[near] as usize)
+        let mut seen = BTreeSet::new();
+        let mut queue: VecDeque<usize> = (0..cells.len()).filter(|k| owner[*k].is_some()).collect();
+        while let Some(k) = queue.pop_front() {
+            let c = cells[k];
+            let (_, ix, iy) = g.split(c);
+            let mut next: Vec<usize> = Vec::new();
+            next.extend((ix > 0).then(|| c - 1));
+            next.extend((ix + 1 < g.nx).then_some(c + 1));
+            next.extend((iy > 0).then(|| c - g.nx));
+            next.extend((iy + 1 < g.ny).then_some(c + g.nx));
+            for group in same(c) {
+                if seen.insert(group) {
+                    next.extend(&painted.cells[group]);
+                }
+            }
+            for n in next {
+                if let Ok(n) = cells.binary_search(&n) {
+                    if owner[n].is_none() {
+                        owner[n] = owner[k];
+                        queue.push_back(n);
+                    }
+                }
+            }
+        }
+        Self {
+            grid: g.clone(),
+            cells: cells.iter().copied().zip(owner).collect(),
+        }
+    }
+
+    /// The owner at `p`. A narrow track may lie beside the cells of the grid: the nearest cell
+    /// within three of them counts.
+    fn at(&self, layer: &str, p: Pt) -> Option<Owner> {
+        let g = &self.grid;
+        let l = g.layer(layer)?;
+        let place = |v: f64, from: f64| ((v - from) / g.h).floor() as i64;
+        let (x, y) = (place(p.0, g.origin.0), place(p.1, g.origin.1));
+        let mut best: Option<(f64, Option<Owner>)> = None;
+        for ring in 0..=3i64 {
+            for iy in y - ring..=y + ring {
+                for ix in x - ring..=x + ring {
+                    let edge = (ix - x).abs().max((iy - y).abs()) == ring;
+                    let inside = ix >= 0 && iy >= 0 && ix < g.nx as i64 && iy < g.ny as i64;
+                    if !edge || !inside {
+                        continue;
+                    }
+                    let (ix, iy) = (ix as usize, iy as usize);
+                    let c = g.index(l, ix, iy);
+                    let Ok(k) = self.cells.binary_search_by_key(&c, |c| c.0) else {
+                        continue;
+                    };
+                    let q = g.centre(ix, iy);
+                    let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+                    let far = dx * dx + dy * dy;
+                    if best.map_or(true, |b| far < b.0) {
+                        best = Some((far, self.cells[k].1));
+                    }
+                }
+            }
+            if best.is_some() {
+                break;
+            }
+        }
+        best?.1
     }
 }
 
@@ -322,9 +392,9 @@ pub fn find(
             (Some(reason), _) => row(all, reason, false),
             (None, Err(reason)) => row(Vec::new(), reason, true),
             (None, Ok(t)) if t.len() < 2 => row(all, "only one part on it".to_owned(), false),
-            (None, Ok(t)) => match solve(board, &w.net, name, t, &config.dc)? {
+            (None, Ok(t)) => match solve(board, &w.net, name, t, config)? {
                 Ok((tree, own)) => {
-                    owners.push(own);
+                    owners.extend(own);
                     Row::Tree(tree)
                 }
                 Err(reason) => row(all, reason, true),
@@ -451,8 +521,9 @@ fn solve(
     net: &str,
     name: &str,
     mut terminals: Vec<(Terminal, Pads)>,
-    dc: &DcConfig,
-) -> Result<Result<(NetTree, Owners), String>, LayoutError> {
+    config: &Config,
+) -> Result<Result<(NetTree, Option<Owners>), String>, LayoutError> {
+    let dc = &config.dc;
     let named = |e: LayoutError| LayoutError::input(e.code, format!("net '{net}': {}", e.message));
     // Every pad gets a name of its own: a part may have several with one number.
     let mut own = board.clone();
@@ -620,14 +691,20 @@ fn solve(
     let bare = own.vias.iter().filter(|v| v.drill <= 0.0).count();
     let warnings = (bare > 0)
         .then(|| format!("net '{net}': {bare} vias have no drill size; they do not join layers"));
-    let mut branch = vec![NONE; r.net.len()];
-    for (c, (_, k)) in cells.iter().zip(&most) {
-        branch[*c] = *k;
-    }
-    let owners = Owners {
-        grid: r.grid.clone(),
-        branch,
-    };
+    let owners = (config.capacitance != Capacitance::Off).then(|| {
+        let mut known: BTreeMap<usize, Owner> = BTreeMap::new();
+        for (c, (_, k)) in cells.iter().zip(&most).filter(|(_, m)| m.1 != NONE) {
+            known.insert(*c, Owner::Branch(*k as usize));
+        }
+        for (kind, on) in painted.kinds.iter().zip(&painted.cells) {
+            let GroupKind::Pad(id) = kind else { continue };
+            if let Some(p) = points.iter().find(|p| p.pads.contains(id)) {
+                let owner = Owner::Node(p.terminals[0]);
+                known.extend(on.iter().map(|c| (*c, owner)));
+            }
+        }
+        Owners::new(&painted, &cells, &known)
+    });
     let tree = NetTree {
         net: net.to_owned(),
         nodes: tree.nodes - count + terminals.len(),

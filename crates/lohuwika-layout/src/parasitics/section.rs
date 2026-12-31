@@ -97,6 +97,19 @@ fn sorted(mut points: Vec<(f64, bool)>) -> Vec<(f64, bool)> {
     out
 }
 
+/// Eight sums side by side: the same result on every machine, and fast.
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    let (mut x, mut y) = (a.chunks_exact(8), b.chunks_exact(8));
+    let mut sums = [0.0; 8];
+    for (x, y) in (&mut x).zip(&mut y) {
+        for ((s, x), y) in sums.iter_mut().zip(x).zip(y) {
+            *s += x * y;
+        }
+    }
+    let rest = x.remainder().iter().zip(y.remainder());
+    sums.iter().sum::<f64>() + rest.map(|(x, y)| x * y).sum::<f64>()
+}
+
 /// Solution of the symmetric positive system with `band` values per row left of and on the
 /// diagonal (`a[row * band + k]`: column `row + 1 - band + k`), by Cholesky.
 fn solve_banded(a: &mut [f64], band: usize, b: &mut [f64]) {
@@ -111,16 +124,7 @@ fn solve_banded(a: &mut [f64], band: usize, b: &mut [f64]) {
                 j * band + from + band - 1 - j,
             );
             let count = j - from;
-            let sum: f64 = if i == j {
-                a[pi..pi + count].iter().map(|v| v * v).sum()
-            } else {
-                let (low, high) = a.split_at(i * band);
-                let row = &high[pi - i * band..][..count];
-                row.iter()
-                    .zip(&low[pj..][..count])
-                    .map(|(x, y)| x * y)
-                    .sum()
-            };
+            let sum = dot(&a[pi..pi + count], &a[pj..pj + count]);
             let at = i * band + j + band - 1 - i;
             a[at] = if i == j {
                 (a[at] - sum).sqrt()

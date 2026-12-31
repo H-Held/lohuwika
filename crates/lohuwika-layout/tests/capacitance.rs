@@ -361,3 +361,166 @@ fn a_plane_without_a_node_is_named() {
         "parasitics: plane 'SHIELD' is no node of the netlist; the capacitance to it is left out";
     assert!(p.warnings().iter().any(|w| w == text), "{:?}", p.warnings());
 }
+
+/// Copper of a stack-up of three layers with the signal layers `F.Cu` and `In1.Cu`.
+fn three(height: f64) -> String {
+    copper("F.Cu", 0.035)
+        + &dielectric(1, height, 4.5)
+        + &copper("In1.Cu", 0.035)
+        + &dielectric(2, height, 4.5)
+        + &copper("B.Cu", 0.035)
+}
+
+/// The distance to a neighbour counts from face to face: wide traces see each other too.
+#[test]
+fn wide_neighbours_couple() {
+    let c = |w: f64| {
+        let items = trace("A", "F.Cu", 15.0, w, ["J1", "J2"])
+            + &trace("B", "F.Cu", 15.1 + w, w, ["J3", "J4"])
+            + &plane("B.Cu", ALL);
+        between(&good(&two(0.2, 4.5), &items, "full"), "a", "b")
+    };
+    let (wide, narrow) = (c(3.0), c(1.8));
+    assert!(wide > narrow && wide < narrow * 1.1, "{wide} {narrow}");
+}
+
+/// Narrow traces under a wide one have the same value, for both drawing directions.
+#[test]
+fn traces_under_a_wide_one_count_in_full() {
+    let pads = |turned: bool| {
+        let (a, b) = ((10.0, 20.0), (30.0, 20.0));
+        let (a, b) = if turned { (b, a) } else { (a, b) };
+        let wide = trace("A", "F.Cu", 20.0, 0.2, ["J1", "J2"]);
+        let one = |y: f64, k: usize| {
+            let net = ["B", "C"][k];
+            trace(net, "In1.Cu", y, 0.2, [["J3", "J4"], ["J5", "J6"]][k])
+        };
+        let items = wide + &track("A", "F.Cu", a, b, 3.0) + &one(19.0, 0) + &one(21.0, 1);
+        let config = "capacitance = \"full\"";
+        let (_dir, board) = read(&three(0.2), &(items + &plane("B.Cu", ALL)), config);
+        let nets = [
+            ("a", ["j1", "j2"]),
+            ("b", ["j3", "j4"]),
+            ("c", ["j5", "j6"]),
+        ];
+        let wanted = nets.map(|(net, parts)| Wanted {
+            net: net.to_owned(),
+            pins: parts
+                .map(|p| Pin {
+                    element: p.to_owned(),
+                    number: 1,
+                    sense: false,
+                })
+                .to_vec(),
+        });
+        let p = find(&board, Choice::Full, &wanted, &[]).expect("parasitics");
+        (between(&p, "a", "b"), between(&p, "a", "c"))
+    };
+    let (left, right) = pads(false);
+    close(left, right, 1e-6);
+    // A plate of the narrow width is the least.
+    assert!(left > 8.854 * 4.5 * 0.2 / 0.2 * LONG * 1e-3, "{left}");
+    assert_eq!(pads(true), (left, right));
+}
+
+/// The same copper drawn twice counts once.
+#[test]
+fn overlapping_tracks_count_once() {
+    let line = trace("A", "F.Cu", 20.0, 0.2, ["J1", "J2"]) + &plane("B.Cu", ALL);
+    let c = |more: &str| {
+        let p = good(&two(0.2, 4.5), &(line.clone() + more), "full");
+        between(&p, "a", "0")
+    };
+    let one = c("");
+    let again = |a: f64, b: f64| track("A", "F.Cu", (a, 20.0), (b, 20.0), 0.2);
+    close(c(&again(10.0, 30.0)), one, 1e-9);
+    close(c(&again(15.0, 25.0)), one, 1e-9);
+    close(c(&again(28.0, 12.0)), one, 1e-9);
+}
+
+/// Copper without thickness is a missing value.
+#[test]
+fn copper_needs_a_thickness() {
+    let stackup = copper("F.Cu", 0.035) + &dielectric(1, 0.2, 4.5) + &copper("B.Cu", 0.0);
+    let items =
+        trace("A", "F.Cu", 20.0, 0.2, ["J1", "J2"]) + &trace("B", "B.Cu", 20.0, 0.2, ["J3", "J4"]);
+    // `B` has one part only: nobody computes its resistance.
+    let items = items.replace("\"J4\"", "\"J9\"");
+    let e = solve(&stackup, &items, "capacitance = \"full\"").expect_err("no value");
+    let text = "capacitance needs the stack-up of the board: thickness of 'B.Cu' is missing";
+    assert_eq!((e.code, &*e.message), ("E1551", text));
+}
+
+/// The gap to a wide neighbour counts, not a rounded distance of the middles. `B` has one part
+/// only: nobody computes its resistance.
+#[test]
+fn a_small_gap_to_a_wide_trace_is_exact() {
+    let c = |gap: f64| {
+        let items = trace("A", "F.Cu", 10.0, 0.2, ["J1", "J2"])
+            + &trace("B", "F.Cu", 20.0 + gap, 19.8, ["J3", "J9"])
+            + &plane("B.Cu", ALL);
+        between(&good(&two(1.5, 4.5), &items, "full"), "a", "b")
+    };
+    let all = [0.04, 0.06, 0.1, 0.14, 0.15, 0.16].map(c);
+    for w in all.windows(2) {
+        assert!(w[1] < w[0] && w[1] > w[0] * 0.8, "{all:?}");
+    }
+}
+
+/// A slanted neighbour has about the value of a parallel one in the middle of its distances, and
+/// needs few cross-sections.
+#[test]
+fn a_slanted_neighbour_fits_a_parallel_one() {
+    let c = |a: f64, b: f64| {
+        let ends = trace("B", "F.Cu", 35.0, 0.2, ["J3", "J4"]);
+        let items = trace("A", "F.Cu", 20.0, 0.2, ["J1", "J2"])
+            + &ends
+            + &track("B", "F.Cu", (10.0, 35.0), (10.0, a), 0.2)
+            + &track("B", "F.Cu", (10.0, a), (30.0, b), 0.2)
+            + &plane("B.Cu", ALL);
+        between(&good(&two(0.2, 4.5), &items, "full"), "a", "b")
+    };
+    close(c(20.39, 20.41), c(20.4, 20.4), 0.05);
+    close(c(20.41, 20.39), c(20.39, 20.41), 1e-3);
+}
+
+/// A trace that ends nowhere hangs on the node where it starts, not on the branch beside it.
+#[test]
+fn a_dead_end_belongs_to_its_pad() {
+    let line = trace("A", "F.Cu", 20.0, 0.2, ["J1", "J2"]) + &plane("B.Cu", ALL);
+    let stub = track("A", "F.Cu", (10.0, 20.0), (10.0, 21.0), 0.2)
+        + &track("A", "F.Cu", (10.0, 21.0), (29.0, 21.0), 0.2);
+    let ends = |items: &str| {
+        let p = good(&two(0.2, 4.5), items, "plane");
+        let at = |k: usize| {
+            let all = p.capacitance.all.iter();
+            let on = all.filter(|c| c.a == ("a".to_owned(), k) || c.b == ("a".to_owned(), k));
+            on.map(|c| c.farads * 1e12).sum::<f64>()
+        };
+        (at(0), at(1))
+    };
+    let (alone, with) = (ends(&line), ends(&(line.clone() + &stub)));
+    close(with.1, alone.1, 1e-6);
+    close(with.0 - alone.0, (alone.0 + alone.1) * 20.0 / 20.0, 0.03);
+}
+
+/// Two zones of one net that meet under the trace are one plane.
+#[test]
+fn a_plane_may_have_two_zones() {
+    let line = trace("A", "F.Cu", 20.0, 0.5, ["J1", "J2"]);
+    let half = |a: f64, b: f64| {
+        let points = format!("(pts (xy 0 {a}) (xy 40 {a}) (xy 40 {b}) (xy 0 {b}))");
+        format!(
+            "(zone (net \"GND\") (layer \"B.Cu\") (polygon {points}) \
+             (filled_polygon (layer \"B.Cu\") {points}))\n"
+        )
+    };
+    let p = good(
+        &two(0.2, 4.5),
+        &(line.clone() + &half(0.0, 20.0) + &half(20.0, 40.0)),
+        "plane",
+    );
+    assert!(!p.table().contains("no plane"), "{}", p.table());
+    let whole = good(&two(0.2, 4.5), &(line + &plane("B.Cu", ALL)), "plane");
+    assert_eq!(between(&p, "a", "0"), between(&whole, "a", "0"));
+}
