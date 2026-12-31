@@ -25,7 +25,7 @@ counts.
 | 392 | [Unit tests, positive and negative, for modules without their own](392-unit-test-pairs/rd.md) | in-progress | medium | H-Held | dev | none |
 | 398 | [`lohuwika live` once did not see the second save of a board](398-live-second-save-missed/rd.md) | ready | medium | - | dev | none |
 | 405 | [`layout dc` and `coil`: width of a track on a coarse grid](405-dc-track-width-on-grid/rd.md) | draft | medium | - | dev | none |
-| 406 | [Cleanup after 360, 362, 400 to 404](406-cleanup/rd.md) | ready | medium | - | dev | none |
+| 406 | [Cleanup after 360, 362, 400 to 404](406-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 407 | [Co-simulation on the compiled solver](407-compiled-co-simulation/rd.md) | draft | expert | - | dev | 364; [question open](../decisions/open/2026-12-31-364-co-simulation-bytes.md) |
 
 ## Releases
