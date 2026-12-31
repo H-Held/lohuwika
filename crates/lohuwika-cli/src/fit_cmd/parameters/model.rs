@@ -347,8 +347,8 @@ mod tests {
             "no extrapolation"
         );
         assert_eq!(
-            interpolate(&samples[..1], &[1], &[0.0, 5.0]),
-            [[2.0, 2.0]],
+            interpolate(&samples[..1], &[1], &[0.0, 1.0, 5.0]),
+            [[2.0, 2.0, 2.0]],
             "one sample"
         );
     }

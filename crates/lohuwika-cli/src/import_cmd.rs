@@ -241,7 +241,9 @@ mod tests {
 
     #[test]
     fn a_netlist_that_is_refused_gives_one_line() {
-        let got = problem(&deck("t\nV1 a 0 1\nX1 a 0 nosuch\n.tran 1u 1m\n")).expect("problem");
+        // Two unknown subcircuits, the first in line 3.
+        let text = "t\nV1 a 0 1\nX1 a 0 nosuch\nX2 a 0 other\n.tran 1u 1m\n";
+        let got = problem(&deck(text)).expect("problem");
         assert!(got.starts_with("t.cir:3:") && got.contains("x1"), "{got}");
         assert!(!got.contains('\n'), "{got}");
     }

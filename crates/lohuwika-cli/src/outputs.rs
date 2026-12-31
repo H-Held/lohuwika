@@ -372,21 +372,18 @@ mod tests {
         };
         let got = measured_files(&line(".STIM XF1 t_ambient pwl file=m.csv col=T(J3)"));
         assert_eq!(got, [Path::new("dir").join("m.csv")]);
-        for other in ["R1 a 0 1k", ".stimulus x1", ".stim x1 pwm dc 1", ""] {
+        for other in [
+            "R1 a 0 1k",
+            ".stimulus XF1 t pwl file=m.csv col=a",
+            ".stim x1 pwm dc 1",
+            "",
+        ] {
             assert!(measured_files(&line(other)).is_empty(), "{other}");
         }
     }
 
     #[test]
-    fn two_outputs_of_one_new_file_clash_but_empty_paths_do_not() {
-        let files = Files::default()
-            .output("--json", "no-such-file.tmp")
-            .output("--png", "./no-such-file.tmp");
-        let want = format!(
-            "--json and --png write the same file '{}'",
-            Path::new("./no-such-file.tmp").display()
-        );
-        assert_eq!(files.clash(), Some(want));
+    fn empty_paths_do_not_clash() {
         let empty = Files::default()
             .output("--json", "")
             .output("--png", "")

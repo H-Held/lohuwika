@@ -351,6 +351,9 @@ mod tests {
         assert!((level - 6.020_599_913_279_624).abs() < 1e-12, "{level}");
         assert!((rms - level).abs() < 1e-12);
         assert_eq!(phase, 0.0);
+        // Half the model: -6 dB, the size counts.
+        let level = of(4.0).1;
+        assert!((level - 6.020_599_913_279_624).abs() < 1e-12, "{level}");
         // The opposite sign is half a turn.
         assert_eq!(of(-2.0).2, 180.0);
     }

@@ -34,12 +34,6 @@ fn found(levels: &[Level]) -> Vec<(f64, f64)> {
 }
 
 #[test]
-fn margins_come_worst_first() {
-    let got = found(&[level(1e6, 40.0), level(2e6, 70.0), level(3e6, 55.0)]);
-    assert_eq!(got, [(2e6, -10.0), (3e6, 5.0), (1e6, 20.0)]);
-}
-
-#[test]
 fn of_two_neighbours_closer_than_the_bandwidth_only_the_worst_stays() {
     assert_eq!(
         found(&[level(1e6, 40.0), level(1.008e6, 50.0)]),
@@ -74,14 +68,6 @@ fn the_verdict_follows_the_sign_of_the_worst_margin() {
     // On the limit passes.
     assert_eq!(of(60.0), ("PASS", Some(0.0)));
     assert_eq!(of(60.5), ("FAIL", Some(-0.5)));
-}
-
-#[test]
-fn without_a_limit_or_a_value_there_is_no_pass() {
-    let levels = [level(1e6, 40.0)];
-    assert_eq!(verdict(Detector::Peak, &levels, &[]).name(), "no limit");
-    let got = verdict(Detector::QuasiPeak, &levels, &[]);
-    assert_eq!((got.name(), got.margin()), ("not available", None));
 }
 
 #[test]

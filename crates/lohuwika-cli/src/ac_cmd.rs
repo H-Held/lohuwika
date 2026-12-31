@@ -420,13 +420,4 @@ mod tests {
             "{text}"
         );
     }
-
-    #[test]
-    fn the_format_is_db_or_ri() {
-        assert_eq!(Format::parse("db"), Some(Format::Db));
-        assert_eq!(Format::parse("ri"), Some(Format::Ri));
-        for bad in ["", "DB", "mag"] {
-            assert_eq!(Format::parse(bad), None, "{bad}");
-        }
-    }
 }

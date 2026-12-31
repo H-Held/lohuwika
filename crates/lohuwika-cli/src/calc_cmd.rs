@@ -599,6 +599,8 @@ mod tests {
     #[test]
     fn series_values_below_one_are_correctly_rounded() {
         assert_eq!(series_value(470, -3), 0.0047);
+        // 200 / 1e11; 200 * (1 / 1e11) is one bit off.
+        assert_eq!(series_value(200, -9), 2e-9);
         assert_eq!(series_value(470, 4), 47_000.0);
     }
 
@@ -631,6 +633,8 @@ mod tests {
             (999.94, "999.9 Ohm"),
             (999.96, "1.000 kOhm"),
             (-0.0027, "-2.700 mOhm"),
+            // Exponent -4: the group below, not the one towards zero.
+            (2e-4, "200.0 uOhm"),
             (1e-15, "0.001000 pOhm"),
             (5e12, "5000 GOhm"),
         ] {

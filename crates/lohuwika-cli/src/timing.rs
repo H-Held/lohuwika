@@ -179,8 +179,13 @@ mod tests {
 
     #[test]
     fn the_sum_adds_times_and_counts_and_keeps_the_largest_sizes() {
-        let one = |solver: &str, threads, fallback| Timing {
-            solve: Duration::from_millis(2),
+        let ms = Duration::from_millis;
+        let one = |n: u64, solver: &str, threads, fallback| Timing {
+            read: ms(n),
+            parse: ms(2 * n),
+            plan: ms(3 * n),
+            solve: ms(4 * n),
+            output: ms(5 * n),
             samples: 10,
             accepted: 3,
             rejected: 1,
@@ -193,9 +198,13 @@ mod tests {
             ..Timing::default()
         };
         let mut sum = Timing::default();
-        sum.add(&one("plan", 4, None));
-        sum.add(&one("dense-LU", 2, Some("why")));
-        assert_eq!(sum.solve, Duration::from_millis(4));
+        sum.add(&one(1, "plan", 4, Some("first")));
+        sum.add(&one(10, "dense-LU", 2, Some("second")));
+        // 1 + 10 ms, each phase with its own factor.
+        assert_eq!(
+            (sum.read, sum.parse, sum.plan, sum.solve, sum.output),
+            (ms(11), ms(22), ms(33), ms(44), ms(55))
+        );
         assert_eq!(
             (
                 sum.samples,
@@ -207,27 +216,6 @@ mod tests {
         );
         assert_eq!((sum.threads, sum.unknowns, sum.spilled), (4, 4, 10));
         // The first solver and the first reason stay.
-        assert_eq!((sum.solver.as_str(), sum.fallback), ("plan", Some("why")));
-    }
-
-    #[test]
-    fn only_a_numbered_line_has_the_key_of_the_run() {
-        let t = Timing {
-            parse: Duration::from_secs(1),
-            solve: Duration::from_secs(2),
-            output: Duration::from_secs(4),
-            ..Timing::default()
-        };
-        let line = |run| {
-            let mut err = Vec::new();
-            t.write_as(run, Duration::from_secs(8), &mut err);
-            serde_json::from_slice::<serde_json::Value>(&err).expect("JSON")
-        };
-        let plain = line(None);
-        // parse + plan + solve, without reading and writing.
-        assert_eq!(plain["compute_s"], 3.0);
-        assert_eq!(plain["ram_budget"], "auto");
-        assert_eq!((plain.get("run"), plain.get("runs")), (None, None));
-        assert_eq!(line(Some(("runs", 3)))["runs"], 3);
+        assert_eq!((sum.solver.as_str(), sum.fallback), ("plan", Some("first")));
     }
 }

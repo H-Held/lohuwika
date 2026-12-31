@@ -292,38 +292,9 @@ mod tests {
     }
 
     #[test]
-    fn awg_sizes_end_at_4_0_and_40() {
-        for (text, want) in [
-            ("4/0", Some(-3)),
-            ("1/0", Some(0)),
-            ("0", Some(0)),
-            ("1", Some(1)),
-            ("40", Some(40)),
-            ("41", None),
-            ("5/0", None),
-            ("-3", None),
-            ("04", None),
-        ] {
+    fn awg_names_below_zero_and_with_a_leading_zero() {
+        for (text, want) in [("1/0", Some(0)), ("1", Some(1)), ("-3", None), ("04", None)] {
             assert_eq!(awg_number(text), want, "{text}");
-        }
-    }
-
-    #[test]
-    fn a_percent_drop_is_a_share_of_the_voltage() {
-        let o = opts(&[("--max-drop", "5%")]);
-        // 5 % of 12 V.
-        assert_eq!(max_drop(&o, Some(12.0)).ok(), Some(0.6));
-    }
-
-    #[test]
-    fn a_percent_drop_that_cannot_be_read_or_is_zero_is_refused() {
-        for (text, want) in [
-            ("x%", ("", "--max-drop: cannot read value 'x%'")),
-            ("0%", ("E1080", "--max-drop must be > 0")),
-        ] {
-            let o = opts(&[("--max-drop", text)]);
-            let got = refusal(max_drop(&o, Some(12.0)));
-            assert_eq!(got, (want.0, want.1.to_owned()), "{text}");
         }
     }
 

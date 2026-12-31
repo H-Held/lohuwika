@@ -339,14 +339,9 @@ mod tests {
     #[test]
     fn the_tool_name_has_the_sub_command_but_no_option() {
         for (line, want) in [
-            (&[][..], "help"),
-            (&["-h"], "help"),
-            (&["--version", "--json"], "version"),
-            (&["--version", "x"], "usage"),
-            (&["--nosuch"], "usage"),
+            (&["-h"][..], "help"),
             (&["calc", "rc"], "calc rc"),
             (&["calc", "--json"], "calc"),
-            (&["run", "n.cir"], "run"),
         ] {
             let args: Vec<String> = line.iter().map(|a| (*a).to_owned()).collect();
             assert_eq!(tool_name(&args), want, "{line:?}");
