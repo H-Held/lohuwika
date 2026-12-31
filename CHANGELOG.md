@@ -596,6 +596,19 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- A library part with `[fuse]` whose `rating_a` (or another parameter of the fuse) has the type `enum` or `string` is refused with E0005;
+  before, the index of the choice counted as the rating. `.stim ... pwl file=` reads tables of `lohuwika layout thermal --csv` with
+  a comma in a pad number, also `col="T(U1.1,2)"` ([docs/api/layout.md](docs/api/layout.md), LoHuWiKa#371). (Z)
+- `.step dec` and `.step oct` with very many points give E1050 at once; before, the program computed the factor of a step for minutes. A tiny
+  range with up to 4e9 points ends at once too. Values of sweeps with up to 3e6 points per decade keep their bits (LoHuWiKa#368). (Z)
+- `lohuwika run` with `--mc`, `--wc` or a `.step` line refuses `--ac-format`, `--noise-detail` and `--strict` with exit code 2. Before, they were
+  ignored without a message ([docs/api/step.md](docs/api/step.md), LoHuWiKa#367). (Z)
+- `lohuwika live --mc --library`: `.tol` takes parameters of library parts, as `run --mc` does; before, it ended with E1062. Warnings
+  about the netlist come once at the start ([docs/api/live.md](docs/api/live.md#when-it-runs), LoHuWiKa#366). (Z)
+- `lohuwika import asc`: `.hb`, `K` lines with two inductors and `F` lines are copied; before, they became comments, so the
+  coupling of a transformer was lost. `.dc` with `list`, `dec` or `oct` becomes a comment with a warning; before, `run` stopped at it.
+  A coupling of 1 or more stays a comment, because `run` refuses it. `.meas` lines next to `.hb` become comments
+  ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#369). (Z)
 - Example `examples/esp32-demo`: the button step comes at 58 ms and the run ends at 80 ms, 10 ms later than before. The firmware
   starts at 53 ms in the current lohuwika-emu (emu#052, emu#053). Measured values and limits are unchanged (LoHuWiKa#332). (Z)
 - `lohuwika import kicad`: a `<project>.lohuwika.toml` that is there but cannot be read is an error (E1498); before, its

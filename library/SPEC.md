@@ -1146,8 +1146,8 @@ source = "ISO 8820-3 operating times"
 | | `source` | string, required | name of the source, no copied text or figure |
 | | `assumed` | boolean | the limit is no standard value; for the reader |
 
-- The part needs the parameters `rating_a`, `r_cold`, `c_th`, `r_th`, `t_melt` (degC) and `tempco` (1/K) with a
-  number as default [E0005]. The default of `rating_a` is one of the rows [E0920].
+- The part needs the parameters `rating_a`, `r_cold`, `c_th`, `r_th`, `t_melt` (degC) and `tempco` (1/K) of type `real` or
+  `integer`, with a number as default [E0005]. The default of `rating_a` is one of the rows [E0920].
 - **Instance:** the row of `rating_a` gives `r_cold`, `c_th` and `r_th` their values, not the defaults of the
   parameters. Another rating is [E0920], 0 or less is [E0922].
 - **Element:** `c_th * dT/dt = I^2 * R(T) - (T - T_ambient) / r_th` with

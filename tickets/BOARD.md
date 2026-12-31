@@ -28,12 +28,7 @@ counts.
 | 362 | [Magnetic coupling between copper parts of the board](362-board-coil-coupling/rd.md) | ready | hard | - | dev | none (331 done) |
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
-| 366 | [Bug: `lohuwika live --mc` refuses tolerances of library parts](366-live-tolerance-of-parts/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 367 | [Bug: `run --mc`, `--wc` and `.step` ignore `--ac-format`, `--noise-detail` and `--strict`](367-many-runs-ignored-options/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 368 | [Bug: `.step dec` with very many points runs for minutes before E1050](368-step-log-many-points/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 369 | [Bug: `import asc` drops `.hb` and `K` and `F` lines that `run` takes](369-import-asc-newer-lines/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 370 | [Bug: `.hb` refuses circuits with a delayed `wifi` or `rfam` source](370-hb-delayed-sources/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 371 | [Bug: fuse parts with a rating that is no number, thermal tables with a comma in a pad number](371-fuse-inputs/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 372 | [Bug: `layout coil` and `dc` with board thickness 0, `layout thermal` with a tiny `--png-every`](372-layout-odd-inputs/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
 | 374 | [Cleanup after 355 to 026](374-cleanup/rd.md) | ready | medium | - | dev | none |
@@ -52,6 +47,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 366 to 369 and 371 done 2026-12-31: bugs found by cleanup 365. No ticket waited for them.
 - 365 done 2026-12-31: cleanup, no change of behaviour, bug tickets 366 to 372, tests 373.
 - 025 done 2026-12-30: simulation tools of `lohuwika-mcp`. No ticket waited for it.
 - 026 done 2026-12-30: live events and day log of `lohuwika-mcp`, checked with a real KiCad 10.0.8 on Linux. 241 waits only for eda#004, 027 for 241.
@@ -338,6 +334,7 @@ Entries stay after archiving.
 
 - 026: TC-026-1, `lohuwika-mcp` tool list of `c1_initialize_and_tools_list` has `activity_subscribe` and `activity_read`, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 038: TC-038-1 (number of codes 80 to 83), TC-038-2 (`every_code_has_negative_test` also reads the fuse fixtures), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
+- 369: TC-369-1 (`.hb` in an LTspice schematic is copied, not a comment), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 357: TC-357-1 (two tests name `.temp 0 50` instead of `.temp 50` as a line that `run` does not take), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 343: TC-343-1 (`lohuwika-mcp` `footprint::tests::library_tables` expects the library folder with the system's separators), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 341: TC-341-1, `examples::examples_run` holds the port of the copied `cosim.toml` bound without listening (`support::closed_port`) instead of releasing it, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)

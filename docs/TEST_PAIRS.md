@@ -70,6 +70,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika-libcheck codes` | `libcheck/cli::codes_json_lists_all_codes` | `libcheck/cli::codes_unknown_format_is_usage_error` |
 | `lohuwika-libcheck list` | `libcheck/fuse::c1_every_family_is_listed_without_errors` `libcheck/fuse::list_as_json_has_the_ratings_and_errors_have_codes` | `libcheck/fuse::c12_a_missing_file_is_missing_in_the_list` `libcheck/fuse::list_as_json_has_the_ratings_and_errors_have_codes` |
 | `lohuwika-libcheck check --datasheet-points` | `libcheck/fuse::c13_known_values_come_back` | `libcheck/fuse::c14_contradicting_points_are_refused` `libcheck/fuse::wrong_point_files_are_refused` |
+| `[fuse]`: type of the parameters; `.stim` with a comma in a pad number | `libcheck/fuse::c1_every_family_is_listed_without_errors` `cli/fuse::t371_comma_in_a_pad_number` | `libcheck/fuse::wrong_tables_are_refused` `cli/fuse::t371_comma_in_a_pad_number` |
 | `lohuwika-libcheck merge` | `libcheck/cli::merge_override_writes_library_and_report` `libcheck/cli::merge_keeps_a_part_from_outside_of_its_library_inside_of_the_output` `libcheck/library_data::c4_merge_copies_the_bytes` | `libcheck/ctest::merge_conflict_is_error` `libcheck/cli::merge_replaces_a_part_file_only_with_force` `libcheck/library_data::c3_merge_keeps_the_files_of_the_sources` |
 | `lohuwika-libcheck selftest` | `libcheck/ctest::selftest_passes` | `libcheck/cli::unknown_command_suggests_a_command` |
 
@@ -123,10 +124,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `live --config` | `cli/live_board::chosen_checks_and_a_file_as_target` | `cli/live_board::c3_wrong_command_lines` |
 | `live --netlist` | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c5_elements_that_are_not_in_the_netlist` |
 | `live --mc` | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c3_wrong_command_lines` |
+| `live --mc`: `.tol` of a part parameter, warnings of the netlist | `cli/live_board::t366_tolerance_of_a_part_parameter` `cli/live_board::t366_warnings_of_the_import` | `cli/live_board::t366_tolerance_of_a_part_parameter` `cli/live_board::t366_warnings_of_the_import` |
 | `live --seed` | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c3_wrong_command_lines` |
 | `live --jobs` | `cli/live_board::ctrl_c_ends_the_program` | `cli/live_board::c3_wrong_command_lines` |
 | `live --library` | `cli/live_board::parts_of_a_library_in_the_netlist` | `cli/live_board::c3_wrong_command_lines` |
 | `run --mc` | `cli/tolerance::monte_carlo_divider` | `cli/tolerance::tolerance_errors` |
+| `run --mc`, `--wc`, `.step`: `--ac-format`, `--noise-detail`, `--strict` | `cli/many_runs::t367_unused_options_are_refused` | `cli/many_runs::t367_unused_options_are_refused` |
 | `run --seed` | `cli/tolerance::seed_decides_the_values` | `cli/usage_errors::seed_needs_a_whole_number_and_monte_carlo` |
 | `run --wc` | `cli/tolerance::worst_case_corners` | `cli/tolerance::tolerance_without_tran_fails` |
 | `run --fixed-step` | `cli/fixed_step_ramp::c1_fixed_step_ramp_into_threshold_runs_and_hits_the_crossing` | `cli/fast_mode::c17_fast_and_fixed_step_exclude_each_other` |
@@ -161,6 +164,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `import asc`: nets like keywords | `cli/import_asc::asc280_c1_nets_like_keywords` | `cli/import_asc::asc280_c2_keyword_forms` |
 | `import asc`: `.ac` and `.meas ac` | `cli/import_asc::t303_c1_ac_runs` | `cli/import_asc::t303_c2_unsupported_lines_next_to_ac` |
 | `import asc`: `.noise`, `.pz` | `cli/import_asc::t326_c1_noise_runs` `cli/import_asc::t326_pole_zero_runs` | `cli/import_asc::t326_c2_unsupported_lines_next_to_noise` |
+| `import asc`: `.hb`, `K`, `F` | `cli/import_asc::t369_c1_harmonic_balance_runs` `cli/import_asc::t369_c3_coupling_and_current_source` | `cli/import_asc::t369_c2_measurement_next_to_harmonic_balance` `cli/import_asc::t369_c4_c5_what_run_refuses` |
 | `import asc --symbols` | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_command_lines` |
 | `import kicad --output` | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c11_output_is_never_a_kicad_file` |
 | `import kicad`: nets as KiCad 10 | `cli/import_kicad::c2_c3_every_reference_list_equals_kicad` | `cli/import_kicad::c3_crossing_wires_without_junction_are_two_nets` |
@@ -724,6 +728,7 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1042 | `cli/dc_sweep::c3_nested_sweep_of_two_sources` | `cli/dc_sweep::c7_too_many_points` |
 | E1043 | `cli/dc_sweep::c12_parameter` | `cli/dc_sweep::c8_unknown_source_or_parameter` |
 | E1050 | `cli/step::list_and_decade_steps` | `spice/netlist/step::no_step_and_bad_steps` |
+| `.step dec` with very many points | `spice/netlist/step::t368_values_keep_their_bits` `spice/netlist/step::t368_tiny_range_ends` | `spice/netlist/step::t368_very_many_points_are_refused_at_once` |
 | E1051 | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` |
 | E1052 | `cli/step::jobs_do_not_change_the_output` | `cli/step::step_errors` |
 | E1053 | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_without_tran_fails` |
