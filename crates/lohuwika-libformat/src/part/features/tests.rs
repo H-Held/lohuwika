@@ -10,7 +10,9 @@ fn feature(name: &str, requires: &str) -> String {
 
 #[test]
 fn a_feature_name_is_used_once() {
-    valid(&with(&(feature("esr", "[]") + &feature("esl", "[\"esr\"]"))));
+    valid(&with(
+        &(feature("esr", "[]") + &feature("esl", "[\"esr\"]")),
+    ));
     one_error(
         &with(&(feature("esr", "[]") + &feature("esr", "[]"))),
         "E0013",

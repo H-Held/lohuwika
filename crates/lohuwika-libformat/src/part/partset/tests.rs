@@ -103,7 +103,11 @@ fn a_cycle_is_shown_from_the_part_that_repeats() {
 
 #[test]
 fn two_ways_to_the_same_part_are_no_cycle() {
-    let a = part("generic_a", &[], vec![uses("generic_b", 0), uses("generic_c", 0)]);
+    let a = part(
+        "generic_a",
+        &[],
+        vec![uses("generic_b", 0), uses("generic_c", 0)],
+    );
     let b = part("generic_b", &[], vec![uses("generic_c", 0)]);
     let c = part("generic_c", &[], vec![]);
     assert_eq!(check(&[&a, &b, &c], true, true), []);

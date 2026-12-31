@@ -122,7 +122,11 @@ fn functions_of_one_place_are_refused_elsewhere() {
     );
     assert_eq!(
         only("falling(clk)", ExprKind::Normal, true),
-        want("E0082", 1, "`falling()` can only be used in `on` of a transition")
+        want(
+            "E0082",
+            1,
+            "`falling()` can only be used in `on` of a transition"
+        )
     );
 }
 

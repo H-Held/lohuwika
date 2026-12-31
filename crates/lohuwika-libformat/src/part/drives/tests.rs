@@ -4,7 +4,8 @@
 
 use crate::part::testing::{changed, errors, one_error, valid};
 
-const STATE_MACHINE: &str = include_str!("../../../../../library/tests/valid/state_machine_full.toml");
+const STATE_MACHINE: &str =
+    include_str!("../../../../../library/tests/valid/state_machine_full.toml");
 
 /// `PART` in format 0.2 with a drive of the keys `keys`.
 fn drive(keys: &str) -> String {

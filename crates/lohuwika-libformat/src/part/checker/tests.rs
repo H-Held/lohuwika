@@ -91,7 +91,11 @@ fn a_model_license_belongs_to_a_spice_model() {
 
 #[test]
 fn a_source_date_is_an_iso_date() {
-    let dated = |d: &str| source(&format!("kind = \"measurement\"\ntitle = \"t\"\ndate = \"{d}\""));
+    let dated = |d: &str| {
+        source(&format!(
+            "kind = \"measurement\"\ntitle = \"t\"\ndate = \"{d}\""
+        ))
+    };
     valid(&dated("2026-11-27"));
     one_error(
         &dated("27.11.2026"),

@@ -68,8 +68,16 @@ fn internal_nodes_are_new_names() {
     valid(&nodes("[\"mid\"]"));
     for (list, code, message) in [
         ("[\"0\"]", "E0012", "internal node name `0` is not valid"),
-        ("[\"a-b\"]", "E0012", "internal node name `a-b` is not valid"),
-        ("[\"p\"]", "E0013", "internal node `p` has the name of a pin"),
+        (
+            "[\"a-b\"]",
+            "E0012",
+            "internal node name `a-b` is not valid",
+        ),
+        (
+            "[\"p\"]",
+            "E0013",
+            "internal node `p` has the name of a pin",
+        ),
         (
             "[\"mid\", \"mid\"]",
             "E0013",
@@ -121,7 +129,11 @@ fn keys_of_other_element_kinds_are_refused() {
             "key `source` is not allowed for element `r2`, which uses `part`",
         ),
     ] {
-        one_error(&element(&format!("name = \"r2\"\n{keys}")), "E0004", message);
+        one_error(
+            &element(&format!("name = \"r2\"\n{keys}")),
+            "E0004",
+            message,
+        );
     }
 }
 

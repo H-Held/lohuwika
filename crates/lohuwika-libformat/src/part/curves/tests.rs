@@ -42,7 +42,10 @@ fn units_are_those_of_the_file() {
     assert_eq!(curve(ROWS, &keys("voltage", "V", "current", "A")), []);
     assert_eq!(
         curve(ROWS, &keys("voltage", "V", "current", "V")),
-        error("E0031", "`y_unit` is `V`, but column `current` of `FILE` is in `A`")
+        error(
+            "E0031",
+            "`y_unit` is `V`, but column `current` of `FILE` is in `A`"
+        )
     );
     // Only the unknown unit is reported, not also that it differs from the file.
     assert_eq!(

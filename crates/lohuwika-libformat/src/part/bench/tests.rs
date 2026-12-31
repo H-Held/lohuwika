@@ -138,7 +138,10 @@ const ENTRY: &str = "[[tests.expect]] entry 1 of test `smoke`";
 fn an_expectation_has_exactly_one_form() {
     for (keys, message) in [
         ("", "has no expected result"),
-        ("value = 1\nmax = 1", "mixes `value`, `min`/`max` and `file`"),
+        (
+            "value = 1\nmax = 1",
+            "mixes `value`, `min`/`max` and `file`",
+        ),
     ] {
         let expect = format!("probe = \"I(p)\"\n{keys}");
         let message = format!("{ENTRY} {message}");
@@ -168,7 +171,11 @@ fn a_tolerance_may_be_zero_but_not_negative() {
     valid(&bench(op, &expect("rel_tol = 0")));
     for key in ["abs_tol", "rel_tol"] {
         let message = format!("`{key}` in {ENTRY} is negative");
-        one_error(&bench(op, &expect(&format!("{key} = -1"))), "E0033", &message);
+        one_error(
+            &bench(op, &expect(&format!("{key} = -1"))),
+            "E0033",
+            &message,
+        );
     }
 }
 
