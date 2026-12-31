@@ -801,7 +801,10 @@ mod tests {
     fn only_copper_layers_are_taken() {
         // KiCad BoardLayer: F.Cu = 3, B.Cu = 34.
         let none = Map::new();
-        assert_eq!(layer_arg(&none, "layer", "F.Cu"), Ok(("F.Cu".to_owned(), 3)));
+        assert_eq!(
+            layer_arg(&none, "layer", "F.Cu"),
+            Ok(("F.Cu".to_owned(), 3))
+        );
         let b = args(json!({"layer": "B.Cu"}));
         assert_eq!(layer_arg(&b, "layer", "F.Cu"), Ok(("B.Cu".to_owned(), 34)));
         for bad in ["In31.Cu", "F.SilkS", ""] {

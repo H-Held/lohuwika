@@ -893,7 +893,11 @@ mod tests {
     #[test]
     fn a_pad_number_is_a_short_text_or_a_whole_number() {
         let twenty = "A".repeat(20);
-        for (v, want) in [(json!(7), "7"), (json!("A1"), "A1"), (json!(twenty), &twenty)] {
+        for (v, want) in [
+            (json!(7), "7"),
+            (json!("A1"), "A1"),
+            (json!(twenty), &twenty),
+        ] {
             assert_eq!(number(&v).as_deref(), Some(want), "{v}");
         }
         for v in [
@@ -913,7 +917,10 @@ mod tests {
     #[test]
     fn a_source_text_is_the_title_of_an_estimate() {
         let t = source_table(&args(json!({"source": "guess"})));
-        assert_eq!(Value::Object(t), json!({"kind": "estimate", "title": "guess"}));
+        assert_eq!(
+            Value::Object(t),
+            json!({"kind": "estimate", "title": "guess"})
+        );
         let own = json!({"kind": "datasheet"});
         let t = source_table(&args(json!({"source": own})));
         assert_eq!(Value::Object(t), own);
@@ -936,9 +943,15 @@ mod tests {
             part_text(&a, &[]).map_err(|e| e.message)
         };
         let ok = text(json!({})).unwrap();
-        assert!(ok.starts_with("# SPDX-License-Identifier: CC-BY-4.0\n"), "{ok}");
+        assert!(
+            ok.starts_with("# SPDX-License-Identifier: CC-BY-4.0\n"),
+            "{ok}"
+        );
         for (extra, want) in [
-            (json!({"license": "CC BY"}), "license must be an SPDX identifier"),
+            (
+                json!({"license": "CC BY"}),
+                "license must be an SPDX identifier",
+            ),
             (
                 json!({"model": 1}),
                 "'model' must be an object or a list of objects",

@@ -432,7 +432,8 @@ mod tests {
 
     #[test]
     fn an_existing_file_is_accepted_only_with_the_same_bytes() {
-        let dir = std::env::temp_dir().join(format!("lohuwika-libcheck-new-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("lohuwika-libcheck-new-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let file = dir.join("sub").join("f");
         assert!(write_new(&file, b"one").is_ok());

@@ -318,7 +318,8 @@ mod tests {
     fn a_missing_sheet_file_is_named() {
         let d = TempDir::create(&std::env::temp_dir(), "schematic-miss").unwrap();
         let root = d.0.join("a.kicad_sch");
-        let sheet = "(sheet (property \"Sheetname\" \"s\") (property \"Sheetfile\" \"no.kicad_sch\"))";
+        let sheet =
+            "(sheet (property \"Sheetname\" \"s\") (property \"Sheetfile\" \"no.kicad_sch\"))";
         std::fs::write(&root, format!("(kicad_sch {sheet})")).unwrap();
         let bad = Schematic::read(&root).err().unwrap();
         assert_eq!(bad.file, d.0.join("no.kicad_sch"));

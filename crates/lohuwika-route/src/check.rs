@@ -347,7 +347,10 @@ mod tests {
     }
 
     fn found(p: &Problem, t: TrackOut) -> Vec<String> {
-        violations(p, &[t], &[]).into_iter().map(|v| v.what).collect()
+        violations(p, &[t], &[])
+            .into_iter()
+            .map(|v| v.what)
+            .collect()
     }
 
     #[test]
@@ -388,7 +391,10 @@ mod tests {
             "(zone (layer \"F.Cu\") (keepout (tracks not_allowed) (vias allowed)) \
              (polygon (pts (xy 4 1) (xy 5 1) (xy 5 3) (xy 4 3))))",
         );
-        assert_eq!(found(&p, track(3.0, 6.0, 2.0, 0.2, 0)), ["copper in a keepout"]);
+        assert_eq!(
+            found(&p, track(3.0, 6.0, 2.0, 0.2, 0)),
+            ["copper in a keepout"]
+        );
         assert_eq!(found(&p, track(3.0, 6.0, 2.0, 0.2, 1)), [""; 0]);
     }
 

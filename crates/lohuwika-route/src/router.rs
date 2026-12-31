@@ -1123,10 +1123,7 @@ mod tests {
         // close, 6 apart is fine.
         for (apart, conflicts) in [(5u32, true), (6, false)] {
             let route = RoutedNet {
-                paths: vec![
-                    path(vec![0, n], false),
-                    path(vec![apart, n + apart], false),
-                ],
+                paths: vec![path(vec![0, n], false), path(vec![apart, n + apart], false)],
                 unreachable: Vec::new(),
             };
             let got = Occupancy::new(&s).conflicts(&s, 0, &route);

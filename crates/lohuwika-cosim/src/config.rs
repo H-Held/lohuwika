@@ -583,7 +583,11 @@ uart_baud = 115200
     #[test]
     fn a_wrong_value_is_named_with_its_place() {
         for (from, to, want) in [
-            ("name = \"u1\"", "name = \"\"", "3:8: 'name' must not be empty"),
+            (
+                "name = \"u1\"",
+                "name = \"\"",
+                "3:8: 'name' must not be empty",
+            ),
             (
                 "encoding = \"json\"",
                 "encoding = \"xml\"",
@@ -647,7 +651,10 @@ uart_baud = 115200
             }
             s
         };
-        assert_eq!(parse(&file(1024)).expect("1024").endpoints[0].pins.len(), 1024);
+        assert_eq!(
+            parse(&file(1024)).expect("1024").endpoints[0].pins.len(),
+            1024
+        );
         assert_eq!(
             fault(&file(1025)),
             "1:1: endpoint 'a' has more than 1024 pins"

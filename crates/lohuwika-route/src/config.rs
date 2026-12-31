@@ -437,9 +437,24 @@ mod tests {
         let table = "[[route.match]] must be a list of tables";
         for (name, config, line, why) in [
             ("route", "route = 1\n", 1, "[route] must be a table"),
-            ("layers", "[route]\nlayers = 1\n", 2, "[route.layers] must be a table"),
-            ("pairs", "[route]\npairs = 1\n", 2, "[route.pairs] must be a table"),
-            ("post", "[route]\npost = 1\n", 2, "[route.post] must be a table"),
+            (
+                "layers",
+                "[route]\nlayers = 1\n",
+                2,
+                "[route.layers] must be a table",
+            ),
+            (
+                "pairs",
+                "[route]\npairs = 1\n",
+                2,
+                "[route.pairs] must be a table",
+            ),
+            (
+                "post",
+                "[route]\npost = 1\n",
+                2,
+                "[route.post] must be a table",
+            ),
             ("match", "[route]\nmatch = 1\n", 2, table),
             ("entry", "[route]\nmatch = [1]\n", 2, table),
             (

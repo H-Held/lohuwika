@@ -635,8 +635,18 @@ mod tests {
     fn each_state_allows_exactly_its_messages() {
         // DRAFT section 8: `bye` in every open state, each reply only where it is due.
         let all = [
-            "hello", "edge", "pwm", "pulses", "uart", "power", "analog", "sample", "stopped",
-            "checkpoint", "restore", "bye",
+            "hello",
+            "edge",
+            "pwm",
+            "pulses",
+            "uart",
+            "power",
+            "analog",
+            "sample",
+            "stopped",
+            "checkpoint",
+            "restore",
+            "bye",
         ];
         for state in STATES {
             let want: &[&str] = match state {

@@ -163,7 +163,9 @@ mod tests {
         // Limits: multiple below 1e6, time below 1e12 s.
         let read = |row: &str| read_points(&format!("{HEADER}\n{row}\n"));
         assert_eq!(read("999999,9e11"), Ok(vec![(999_999.0, 9e11)]));
-        for bad in ["1e6,1", "1,1e12", "0,1", "1,0", "1", "1,2,3", "a,1", "nan,1"] {
+        for bad in [
+            "1e6,1", "1,1e12", "0,1", "1,0", "1", "1,2,3", "a,1", "nan,1",
+        ] {
             let why = format!("`{bad}` is not two positive numbers `multiple_in,t_blow_s`");
             assert_eq!(read(bad), Err((2, why)), "{bad}");
         }

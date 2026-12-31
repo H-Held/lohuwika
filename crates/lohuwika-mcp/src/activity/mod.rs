@@ -420,7 +420,9 @@ mod tests {
     #[test]
     fn a_watch_slot_is_free_again_after_its_drop() {
         let a = activity(false);
-        let mut slots: Vec<_> = (0..MAX_WATCHERS).map(|_| WatchSlot::take(&a).ok()).collect();
+        let mut slots: Vec<_> = (0..MAX_WATCHERS)
+            .map(|_| WatchSlot::take(&a).ok())
+            .collect();
         assert!(slots.iter().all(Option::is_some));
         assert_eq!(
             WatchSlot::take(&a).err(),

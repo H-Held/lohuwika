@@ -176,7 +176,10 @@ mod tests {
 
     #[test]
     fn merge_reads_its_own_options() {
-        let o = parse(&["--force", "--on-conflict=last", "-o", "d", "a", "-"], true);
+        let o = parse(
+            &["--force", "--on-conflict=last", "-o", "d", "a", "-"],
+            true,
+        );
         let want = Options {
             on_conflict: "last".to_owned(),
             force: true,

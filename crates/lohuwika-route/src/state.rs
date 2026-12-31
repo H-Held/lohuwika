@@ -219,8 +219,16 @@ mod tests {
         let head = |json: &str| format!("{MAGIC}{json}\n").into_bytes();
         let ids = "\"board_sha256\":\"b\",\"fingerprint\":\"f\"";
         for (name, bytes, why) in [
-            ("magic", b"LOHUWIKA-ROUTE-STATE 2\n".to_vec(), "not a route state file"),
-            ("line", format!("{MAGIC}{{}}").into_bytes(), "file is cut off"),
+            (
+                "magic",
+                b"LOHUWIKA-ROUTE-STATE 2\n".to_vec(),
+                "not a route state file",
+            ),
+            (
+                "line",
+                format!("{MAGIC}{{}}").into_bytes(),
+                "file is cut off",
+            ),
             // One byte of the three history values is missing.
             ("blob", good[..good.len() - 1].to_vec(), "file is cut off"),
             ("len", head(&format!("{{{ids}}}")), "file is damaged"),
