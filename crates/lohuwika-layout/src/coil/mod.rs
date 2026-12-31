@@ -21,6 +21,7 @@ use crate::geom::{self, BBox, Pt};
 use crate::json::J;
 use crate::{sha256, Direction, LayoutError, ToolOutput};
 use energy::Barrel;
+pub use energy::Field;
 use shapes::Shape;
 
 /// Most copper cells of a coil (E1484). The time grows with the square of their number.
@@ -414,6 +415,15 @@ fn hole_places(board: &Board, s: &Solution) -> Vec<HolePlace> {
 /// println!("{} nH, {} mOhm", v.inductance_h * 1e9, v.resistance_ohm * 1e3);
 /// ```
 pub fn solve(board: &Board, coil: &Coil, dc: &DcConfig) -> Result<CoilValues, LayoutError> {
+    Ok(solve_field(board, coil, dc)?.0)
+}
+
+/// [`solve`] with the currents of the coil, for [`Field::mutual`].
+pub fn solve_field(
+    board: &Board,
+    coil: &Coil,
+    dc: &DcConfig,
+) -> Result<(CoilValues, Field), LayoutError> {
     let layers: Vec<String> = raster::physical_layers(board)
         .into_iter()
         .map(|l| l.0)
@@ -488,7 +498,7 @@ pub fn solve(board: &Board, coil: &Coil, dc: &DcConfig) -> Result<CoilValues, La
     let per_layer = g.nx * g.ny;
     let carries =
         |l: &usize| (l * per_layer..(l + 1) * per_layer).any(|c| significant(g, &flow, c));
-    Ok(CoilValues {
+    let values = CoilValues {
         name: coil.name.clone(),
         inductance_h,
         resistance_ohm,
@@ -501,7 +511,9 @@ pub fn solve(board: &Board, coil: &Coil, dc: &DcConfig) -> Result<CoilValues, La
             .collect(),
         pieces,
         warnings,
-    })
+    };
+    let field = Field::new(g, depths, &flow.x, &flow.y, flow.barrels);
+    Ok((values, field))
 }
 
 /// The cell carries more than numerical noise: a copper strip as wide as the grid with this
@@ -760,5 +772,10 @@ impl CoilBoard {
 
     pub fn solve(&self, coil: &Coil) -> Result<CoilValues, LayoutError> {
         solve(&self.board, coil, &self.config.dc)
+    }
+
+    /// As [`CoilBoard::solve`], with the currents for the coupling with other coils.
+    pub fn solve_field(&self, coil: &Coil) -> Result<(CoilValues, Field), LayoutError> {
+        solve_field(&self.board, coil, &self.config.dc)
     }
 }
