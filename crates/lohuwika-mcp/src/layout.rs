@@ -662,27 +662,7 @@ fn write_replace(path: &Path, bytes: &[u8]) -> Result<(), McpError> {
             path.display()
         ))
     };
-    let mut r = [0u8; 8];
-    getrandom::fill(&mut r).map_err(|e| fail(std::io::Error::other(e.to_string())))?;
-    let hex: String = r.iter().map(|x| format!("{x:02x}")).collect();
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let tmp = path.with_file_name(format!(".{name}.lohuwika-mcp-{hex}"));
-    let write = || -> std::io::Result<()> {
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp)?;
-        std::io::Write::write_all(&mut f, bytes)?;
-        f.sync_all()?;
-        if let Ok(m) = std::fs::metadata(path) {
-            std::fs::set_permissions(&tmp, m.permissions())?;
-        }
-        std::fs::rename(&tmp, path)
-    };
-    write().map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        fail(e)
-    })
+    crate::write_replace(path, bytes).map_err(fail)
 }
 
 #[cfg(test)]

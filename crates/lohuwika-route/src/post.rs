@@ -100,7 +100,7 @@ fn in_zone(c: Pt, r: f64, z: &CuZone) -> bool {
     shape::inside(c, &z.pts) && shape::edge_dist(c, &z.pts) >= r - TOL
 }
 
-fn centre(s: &Shape) -> Pt {
+pub(crate) fn centre(s: &Shape) -> Pt {
     match s {
         Shape::RoundRect { c, .. } => *c,
         Shape::Capsule { a, b, .. } => ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0),
@@ -127,13 +127,20 @@ struct Work {
     moved: Vec<(Pt, ViaOut)>,
 }
 
+/// Vias become copper and holes of the board.
+pub(crate) fn add_vias(p: &mut Problem, vias: &[ViaOut]) {
+    let all = (1u64 << p.layers.len()) - 1;
+    for v in vias {
+        let (it, hole) = Work::via_item(v, all);
+        p.nets[v.net].items.push(p.items.len());
+        p.items.push(it);
+        p.holes.push(hole);
+    }
+}
+
 impl Work {
     fn via_item(v: &ViaOut, all: u64) -> (Item, Hole) {
-        let shape = Shape::Capsule {
-            a: v.at,
-            b: v.at,
-            r: v.size / 2.0,
-        };
+        let shape = v.shape();
         (
             Item {
                 net: Some(v.net),
@@ -157,20 +164,7 @@ impl Work {
         self.p.items.push(it);
         self.p.holes.push(h);
         for t in stubs {
-            let shape = Shape::Capsule {
-                a: t.a,
-                b: t.b,
-                r: t.width / 2.0,
-            };
-            self.p.items.push(Item {
-                net: Some(t.net),
-                layers: 1 << t.layer,
-                core: shape.clone(),
-                shape,
-                clearance: 0.0,
-                kind: Kind::Track,
-                label: String::new(),
-            });
+            self.p.items.push(t.item());
         }
         self.tracks.extend_from_slice(stubs);
     }
@@ -182,11 +176,7 @@ impl Work {
         if !inside_outline(via.at, &self.p.edges) {
             return false;
         }
-        let circle = Shape::Capsule {
-            a: via.at,
-            b: via.at,
-            r,
-        };
+        let circle = Shape::disc(via.at, r);
         let near_pad = self
             .p
             .items
@@ -262,8 +252,8 @@ fn pullback(w: &mut Work, zones: &[CuZone]) -> Step {
             Item {
                 net: None,
                 layers: 0,
-                shape: Shape::Capsule { a: c, b: c, r: 0.0 },
-                core: Shape::Capsule { a: c, b: c, r: 0.0 },
+                shape: Shape::disc(c, 0.0),
+                core: Shape::disc(c, 0.0),
                 clearance: 0.0,
                 kind: Kind::Graphic,
                 label: String::new(),
@@ -798,6 +788,7 @@ pub fn run(opts: &Options, err: &mut dyn Write) -> Result<Report, RouteError> {
         })?;
     }
     Ok(Report {
+        findings: Vec::new(),
         exit,
         out: out_path,
         passes: 0,

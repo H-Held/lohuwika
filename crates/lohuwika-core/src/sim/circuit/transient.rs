@@ -787,6 +787,29 @@ impl<'a> Engine<'a> {
                     mna.rhs[row] += known;
                 }
             }
+            // Common flux of saturating windings (LoHuWiKa#328), linearised at the guess as the
+            // flux of one inductor in `stamp_device`.
+            for core in &c.cores {
+                let amps = |x: &[f64]| core.amps(|l| x[self.branch[l]]);
+                let ig = amps(guess);
+                let (phi, lg) = core.curve.flux_and_inductance(ig);
+                let lin = phi - lg * ig;
+                let phi_p = core.curve.flux(amps(&input.x));
+                let (g, known) = if scheme == Method::Trapezoid {
+                    let k = 2.0 / h;
+                    (k * lg, k * (lin - phi_p))
+                } else {
+                    let phi_pp = core.curve.flux(amps(&input.x2));
+                    (alpha * lg, alpha * lin + beta * phi_p + gamma * phi_pp)
+                };
+                for (me, turns) in core.windings() {
+                    let row = self.branch[me];
+                    mna.rhs[row] += turns * known;
+                    for (other, t) in core.windings() {
+                        mna.mat(row as isize, self.branch[other] as isize, -g * turns * t);
+                    }
+                }
+            }
             // Junction charges: companion model of i = dq/dt linearised at the guess.
             for (ji, j) in junctions.iter().enumerate() {
                 let vg = v_at(guess, j.a) - v_at(guess, j.b);
@@ -2520,10 +2543,38 @@ impl<'a> Run<'a> {
     }
 
     /// [`start`](Self::start) with a receiver of the samples.
-    fn start_with(
+    fn start_with(circuit: &'a Circuit, cfg: &'a Settings, rows: Option<Rows<'a>>) -> Result<Self> {
+        Self::begin(circuit, cfg, rows, cfg.operating_point)
+    }
+
+    /// The run of `circuit` from the captured point `s` of a run with other element values
+    /// (LoHuWiKa#074): node voltages and inductor currents stay, and with them the state of the
+    /// capacitors and inductors. As after a breakpoint, the next step is short and of first order.
+    /// `result` holds the samples of the earlier run.
+    pub(super) fn resume(
+        circuit: &'a Circuit,
+        cfg: &'a Settings,
+        s: &RunState,
+        result: SimResult,
+    ) -> Result<Self> {
+        let mut run = Self::begin(circuit, cfg, None, false)?;
+        run.result = result;
+        // Factors and unknowns of the matrix belong to the old values.
+        let unused = run.engine.cache.clone();
+        run.apply(s);
+        run.engine.cache = unused;
+        run.engine.basis = None;
+        run.state.restart = true;
+        run.finish();
+        Ok(run)
+    }
+
+    /// Validate the settings, find the operating point if `solve`, record the first sample.
+    fn begin(
         circuit: &'a Circuit,
         cfg: &'a Settings,
         mut rows: Option<Rows<'a>>,
+        solve: bool,
     ) -> Result<Self> {
         let Setup {
             mut engine,
@@ -2536,9 +2587,7 @@ impl<'a> Run<'a> {
             lte_floor,
         } = setup(circuit, cfg)?;
         engine.hold = true;
-        if cfg.operating_point
-            && find_operating_point(&mut engine, &mut state, &mut result)?.is_err()
-        {
+        if solve && find_operating_point(&mut engine, &mut state, &mut result)?.is_err() {
             result.warning = NO_OPERATING_POINT.into();
         }
         if !cfg.adaptive && cfg.max_step > cfg.stop / 5.0 {
@@ -2656,6 +2705,11 @@ impl<'a> Run<'a> {
         }
     }
 
+    /// Take back [`add_stop`](Self::add_stop).
+    pub(super) fn remove_stop(&mut self, t: f64) {
+        self.stops.retain(|&b| b != t);
+    }
+
     /// Copy of the state needed to continue from the last accepted point.
     pub(super) fn capture(&self) -> RunState {
         let e = &self.engine;
@@ -2732,6 +2786,15 @@ impl<'a> Run<'a> {
     /// Step until the time reaches `until` (at most `Settings::stop`). The time loop of the
     /// C++ `Circuit::run`; on error the state stays at the last accepted point.
     pub(super) fn advance(&mut self, until: f64) -> Result<()> {
+        self.advance_while(until, &mut |_| true)
+    }
+
+    /// [`advance`](Self::advance) that asks `go_on` after every accepted step, with its time.
+    pub(super) fn advance_while(
+        &mut self,
+        until: f64,
+        go_on: &mut dyn FnMut(f64) -> bool,
+    ) -> Result<()> {
         let Run {
             circuit: c,
             cfg,
@@ -3196,6 +3259,9 @@ impl<'a> Run<'a> {
                 let run = (&mut *engine, &mut *state, &mut *next);
                 settle_events(run, branch, result, rows, settling, changed)?;
             }
+            if !go_on(state.t) {
+                break;
+            }
         }
         Ok(())
     }
@@ -3317,15 +3383,20 @@ fn probed_currents(
         past: None,
         slots: &s.slots,
     };
+    let mut note = |curve: &crate::magnetics::InductorCurve, current: f64| {
+        if curve.beyond_table(current) {
+            let prefix = format!("{}:", curve.name());
+            if !notices.iter().any(|n| n.starts_with(&prefix)) {
+                notices.push(curve.notice(current));
+            }
+        }
+    };
+    for core in &c.cores {
+        note(&core.curve, core.amps(|l| s.x[branch[l]]));
+    }
     for (pi, p) in c.devices.iter().enumerate() {
         if let Some(curve) = &p.curve {
-            let current = s.x[branch[pi]];
-            if curve.beyond_table(current) {
-                let prefix = format!("{}:", curve.name());
-                if !notices.iter().any(|n| n.starts_with(&prefix)) {
-                    notices.push(curve.notice(current));
-                }
-            }
+            note(curve, s.x[branch[pi]]);
         }
         if p.probe.is_empty() {
             continue;

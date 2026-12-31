@@ -86,6 +86,11 @@ pub fn edge_dist(p: Pt, pts: &[Pt]) -> f64 {
 }
 
 impl Shape {
+    /// Circle around `c`.
+    pub fn disc(c: Pt, r: f64) -> Shape {
+        Shape::Capsule { a: c, b: c, r }
+    }
+
     /// Signed distance of `p`: outside `> 0`, inside `<= 0` (polygons: minus the distance to
     /// the outline).
     pub fn dist(&self, p: Pt) -> f64 {

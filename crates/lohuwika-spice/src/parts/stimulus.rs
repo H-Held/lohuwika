@@ -320,6 +320,10 @@ impl DrivePlan {
         }
     }
 
+    pub(crate) fn is_random(&self) -> bool {
+        matches!(self.shape, Shape::Random { .. })
+    }
+
     /// Source waveform up to the time `stop`, and the limits if the stimulus leaves them.
     pub(crate) fn waveform(
         &self,

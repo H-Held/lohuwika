@@ -4,6 +4,7 @@
 
 use crate::error::McpError;
 use crate::server::Context;
+use lohuwika_layout::field::base64;
 use serde_json::{json, Map, Value};
 use std::fmt;
 use std::sync::Arc;
@@ -134,6 +135,10 @@ pub enum Kind {
     StrList,
     /// Object.
     Object,
+    /// List of objects (LoHuWiKa#114).
+    Objects,
+    /// String or object (LoHuWiKa#114).
+    TextOrObject,
     /// List of points `[[x, y], ...]` (numbers; LoHuWiKa#022).
     Points,
 }
@@ -147,6 +152,8 @@ impl Kind {
             Kind::Bool => json!({"type": "boolean"}),
             Kind::StrList => json!({"type": "array", "items": {"type": "string"}}),
             Kind::Object => json!({"type": "object"}),
+            Kind::Objects => json!({"type": "array", "items": {"type": "object"}}),
+            Kind::TextOrObject => json!({"type": ["string", "object"]}),
             Kind::Points => json!({
                 "type": "array",
                 "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
@@ -162,6 +169,8 @@ impl Kind {
             Kind::Bool => v.is_boolean(),
             Kind::StrList => v.as_array().is_some_and(|a| a.iter().all(Value::is_string)),
             Kind::Object => v.is_object(),
+            Kind::Objects => v.as_array().is_some_and(|a| a.iter().all(Value::is_object)),
+            Kind::TextOrObject => v.is_string() || v.is_object(),
             Kind::Points => v.as_array().is_some_and(|a| {
                 a.iter().all(|p| {
                     p.as_array()
@@ -179,6 +188,8 @@ impl Kind {
             Kind::Bool => "a boolean",
             Kind::StrList => "a list of strings",
             Kind::Object => "an object",
+            Kind::Objects => "a list of objects",
+            Kind::TextOrObject => "a string or an object",
             Kind::Points => "a list of [x, y] points",
         }
     }
@@ -228,9 +239,51 @@ pub fn split_verbatim(v: &Value) -> (String, Value) {
     (v.to_string(), v.clone())
 }
 
+/// Key of the images of an answer made by [`with_images`].
+const IMAGES_KEY: &str = "$png_images";
+
+/// Answer `v` (an object) with PNG images: MCP content of the type `image` after the text
+/// (LoHuWiKa#023). Neither the text nor `structuredContent` has the images.
+#[must_use]
+pub fn with_images(mut v: Value, images: &[Vec<u8>]) -> Value {
+    let list: Vec<Value> = images.iter().map(|i| base64(i).into()).collect();
+    if let Some(o) = v.as_object_mut() {
+        o.insert(IMAGES_KEY.to_owned(), list.into());
+    }
+    v
+}
+
+/// The answer without its images, and the images as MCP content.
+#[must_use]
+pub fn split_images(v: &Value) -> (Value, Vec<Value>) {
+    let mut v = v.clone();
+    let images = v.as_object_mut().and_then(|o| o.remove(IMAGES_KEY));
+    let content = |data: Value| json!({"type": "image", "data": data, "mimeType": "image/png"});
+    let images = match images {
+        Some(Value::Array(list)) => list.into_iter().map(content).collect(),
+        _ => Vec::new(),
+    };
+    (v, images)
+}
+
 /// Handler of a tool: gets the checked arguments.
 pub type Handler =
     Arc<dyn Fn(&Context, &Map<String, Value>) -> Result<Value, McpError> + Send + Sync>;
+
+/// A parameter in one line.
+pub(crate) fn param(
+    name: &'static str,
+    kind: Kind,
+    required: bool,
+    description: &'static str,
+) -> Param {
+    Param {
+        name,
+        kind,
+        required,
+        description,
+    }
+}
 
 /// One MCP tool.
 #[derive(Clone)]
@@ -326,6 +379,33 @@ impl Tool {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// Test vectors of RFC 4648, section 10.
+    #[test]
+    fn base64_of_the_rfc() {
+        for (text, want) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(base64(text.as_bytes()), want);
+        }
+        assert_eq!(base64(&[0xfb, 0xff, 0xfe]), "+//+");
+    }
+
+    #[test]
+    fn images_are_not_in_the_text() {
+        let v = with_images(json!({"a": 1}), &[b"foo".to_vec()]);
+        let (v, images) = split_images(&v);
+        assert_eq!(v, json!({"a": 1}));
+        let want = json!([{"type": "image", "data": "Zm9v", "mimeType": "image/png"}]);
+        assert_eq!(Value::from(images), want);
+        assert_eq!(split_images(&json!([1])), (json!([1]), Vec::new()));
+    }
 
     fn tool() -> Tool {
         Tool {

@@ -15,7 +15,7 @@ use crate::error::McpError;
 use crate::footprint::{self, mm, nm, LibEnv, Xf};
 use crate::msg::{Msg, Val};
 use crate::server::{Context, Log};
-use crate::tools::{Component, Kind, Level, Param, Tool};
+use crate::tools::{param as p, Component, Kind, Level, Param, Tool};
 use serde_json::{json, Map, Value};
 use std::sync::{Arc, Mutex};
 
@@ -615,15 +615,6 @@ fn run(
         o.extend(plan.extra);
     }
     Ok(out)
-}
-
-fn p(name: &'static str, kind: Kind, required: bool, description: &'static str) -> Param {
-    Param {
-        name,
-        kind,
-        required,
-        description,
-    }
 }
 
 fn tool(

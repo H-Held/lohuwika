@@ -94,6 +94,29 @@ pub struct Problem {
     pub bbox: (Pt, Pt),
     pub rules: Rules,
     pub warnings: Vec<String>,
+    /// Differential pairs: their gap counts between them, not the clearance.
+    pub pairs: Vec<crate::pairs::Pair>,
+}
+
+impl Problem {
+    /// Clearance between copper of two nets that is `need` without a pair.
+    pub fn pair_clearance(&self, a: usize, b: Option<usize>, need: f64) -> f64 {
+        let is = |x: &&crate::pairs::Pair| Some(x.n) == b && x.p == a || Some(x.p) == b && x.n == a;
+        (self.pairs.iter().find(is)).map_or(need, |x| need.min(self.gap(*x)))
+    }
+
+    /// Gap between the two tracks of a pair. KiCad allows less than the clearance only for pairs
+    /// that it knows by their names.
+    pub fn gap(&self, x: crate::pairs::Pair) -> f64 {
+        let (p, n) = (&self.nets[x.p], &self.nets[x.n]);
+        let gap = p.rule.pair_gap.max(n.rule.pair_gap);
+        let known = crate::pairs::partner(&p.name).is_some_and(|(other, _)| other == n.name);
+        if known {
+            gap
+        } else {
+            gap.max(p.rule.clearance).max(n.rule.clearance)
+        }
+    }
 }
 
 /// Board file bytes and parsed tree.
@@ -596,11 +619,7 @@ pub fn build(root: &Sx, rules: Rules, blocked: &[String]) -> Result<Problem, Str
                     layers = (1u64 << b.copper.len()) - 1;
                 }
                 let net = b.net(net_name(item));
-                let shape = Shape::Capsule {
-                    a: c,
-                    b: c,
-                    r: size / 2.0,
-                };
+                let shape = Shape::disc(c, size / 2.0);
                 b.items.push(Item {
                     net,
                     layers,
@@ -709,6 +728,7 @@ pub fn build(root: &Sx, rules: Rules, blocked: &[String]) -> Result<Problem, Str
     let mut warnings = rules.warnings.clone();
     warnings.append(&mut b.warnings);
     Ok(Problem {
+        pairs: Vec::new(),
         layers,
         nets,
         items: b.items,

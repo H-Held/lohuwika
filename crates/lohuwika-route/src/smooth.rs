@@ -12,7 +12,9 @@ use std::collections::BTreeSet;
 use lohuwika_layout::geom::Pt;
 
 use crate::grid::allowed;
+use crate::model::{Item, Kind};
 use crate::router::{via_cells, Occupancy, Path, RoutedNet, Setup};
+use crate::shape::Shape;
 
 /// Cells `(j, i)` of a two-piece octilinear line from `a` to `b`, both ends included.
 fn octi(a: (i32, i32), b: (i32, i32), diag_first: bool) -> Vec<(i32, i32)> {
@@ -158,6 +160,36 @@ pub struct ViaOut {
     pub size: f64,
     pub drill: f64,
     pub net: usize,
+}
+
+impl TrackOut {
+    pub fn shape(&self) -> Shape {
+        Shape::Capsule {
+            a: self.a,
+            b: self.b,
+            r: self.width / 2.0,
+        }
+    }
+
+    /// The track as copper of the board.
+    pub fn item(&self) -> Item {
+        let shape = self.shape();
+        Item {
+            net: Some(self.net),
+            layers: 1 << self.layer,
+            core: shape.clone(),
+            shape,
+            clearance: 0.0,
+            kind: Kind::Track,
+            label: String::new(),
+        }
+    }
+}
+
+impl ViaOut {
+    pub fn shape(&self) -> Shape {
+        Shape::disc(self.at, self.size / 2.0)
+    }
 }
 
 /// Tracks (collinear cells merged) and vias of the routes, in net and path order.

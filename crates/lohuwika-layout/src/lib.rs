@@ -9,6 +9,7 @@
 //! print!("{}", out.stdout);
 //! ```
 
+pub mod apply;
 pub mod board;
 pub mod coil;
 pub mod config;
@@ -172,6 +173,9 @@ pub struct Options {
     /// `decoupling`: compare with the reference layout of the library part (`--reference`,
     /// LoHuWiKa#101).
     pub reference: bool,
+    /// `decoupling --reference`: what `--apply` did or would do, for the answer (LoHuWiKa#102). The board
+    /// file already has it.
+    pub apply: Option<apply::Plan>,
     /// `decoupling`: write the entries of [`Options::assign`] into the config file
     /// (`--save-config`).
     pub save_config: bool,
@@ -216,6 +220,7 @@ impl Options {
             sim: None,
             assign: None,
             reference: false,
+            apply: None,
             save_config: false,
             victims: Vec::new(),
             freq: None,
@@ -528,7 +533,14 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             )
         }
         "decoupling" => (
-            decoupling_all(&board, &cfg, opts.group.as_deref(), opts.reference)?,
+            {
+                let group = opts.group.as_deref();
+                let mut out = decoupling_all(&board, &cfg, group, opts.reference)?;
+                if let Some(plan) = &opts.apply {
+                    plan.add(&mut out);
+                }
+                out
+            },
             decoupling::direction,
         ),
         "stray" => {
@@ -652,6 +664,7 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         );
     }
 
+    let applied = opts.apply.as_ref().map(|p| p.summary(&out.findings));
     let mut findings = out.findings;
     let exit = if opts.strict && !findings.is_empty() {
         EXIT_FINDINGS
@@ -696,7 +709,8 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
     let stdout = if opts.json {
         doc.to_text()
     } else {
-        text_report(&doc)
+        let line = applied.map_or_else(String::new, |line| format!("{line}\n"));
+        text_report(&doc) + &line
     };
     Ok(Outcome {
         stdout,

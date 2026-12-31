@@ -19,6 +19,7 @@
 //! ```
 
 mod ac_cmd;
+mod apply_cmd;
 mod boards;
 mod cache;
 mod calc_cmd;
@@ -57,6 +58,7 @@ mod report;
 mod robust_cmd;
 mod room;
 mod route_cmd;
+mod session_cmd;
 mod shoot_cmd;
 mod sidecar;
 mod steady_cmd;
@@ -140,6 +142,8 @@ const USAGE_TEXT: &str = "Usage:
                                    watch a KiCad 10 board and send the layout checks, and a
                                    Monte Carlo analysis with values of the layout, after
                                    every change (docs/api/live.md)
+  lohuwika session                   JSON-RPC on stdin and stdout: run a netlist step by step and
+                                   change its values on the way (docs/api/session.md)
   lohuwika report <project|netlist|folder> --pdf <file> [options]
                                    PDF report of the check results (docs/api/report.md)
   lohuwika report <project|netlist|folder> --list-checks
@@ -374,6 +378,9 @@ Options of layout (docs/api/layout.md):
   --sim <file>          loops, stray: CSV of 'run' with the currents of the loops or inductors
   --assign <list>       decoupling: more capacitors with their IC, C5:U3,C6:U3
   --reference           decoupling: compare with the reference layout of the library part
+  --apply               with --reference: move the capacitors there, in the KiCad that has the
+                        board open, and save; a copy of the board file stays next to it
+  --dry-run             with --apply: only say what would move
   --save-config         with --assign: write these entries into the config file
   --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
   --freq <list>         hf: frequencies in Hz, 1e3,1e6 or log:<from>:<to>:<per_decade>
@@ -482,7 +489,7 @@ Options of route (docs/api/route.md):
   --json <file>         write the result as JSON
   --progress text|json  progress lines on standard error (default text)
   --resume              continue from <out>.route-state (saved after every pass and on Ctrl+C)
-  --config <file>       config with [route.layers] and [route.post] (default lohuwika-layout.toml next to the board)
+  --config <file>       config with [route] sections (default lohuwika-layout.toml next to the board)
   --via-pullback        post step: move vias off pads (no routing; also for the other post steps)
   --zone-vias           post step: one via per SMD pad of a net with a zone
   --stitch <net>        post step: via stitching of the zones of <net>
@@ -594,6 +601,7 @@ fn dispatch(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         [cmd, rest @ ..] if cmd == "cache" => cache::command(rest, out, err),
         [cmd, rest @ ..] if cmd == "robust" => robust_cmd::robust_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "live" => live_cmd::live_command(rest, out, err),
+        [cmd, rest @ ..] if cmd == "session" => session_cmd::session_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "layout" => layout_cmd::layout_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "mech" => mech_cmd::mech_command(rest, out, err),
         [cmd, rest @ ..] if cmd == "route" => route_cmd::route_command(rest, out, err),

@@ -18,6 +18,7 @@ workspace = true
 lohuwika-core = { path = "../lohuwika-core" }
 lohuwika-spice = { path = "../lohuwika-spice" }
 lohuwika-layout = { path = "../lohuwika-layout" }
+lohuwika-mcp = { path = "../lohuwika-mcp" }
 lohuwika-trace = { path = "../lohuwika-trace" }
 lohuwika-libformat = { path = "../lohuwika-libformat" }
 lohuwika-math = { path = "../lohuwika-math" }
@@ -212,6 +213,11 @@ path = "tests/record_on_fail.rs"
 [[test]]
 name = "route_cli"
 path = "tests/route_cli.rs"
+
+# time measurement
+[[test]]
+name = "session"
+path = "tests/session.rs"
 
 # time measurement
 [[test]]

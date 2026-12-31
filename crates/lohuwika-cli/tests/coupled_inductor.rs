@@ -4,7 +4,8 @@
 
 use crate::support;
 
-use lohuwika_core::sim::circuit::{Circuit, Waveform, Winding};
+use lohuwika_core::magnetics::InductorCurve;
+use lohuwika_core::sim::circuit::{Circuit, Waveform};
 use lohuwika_spice::import::ImportOptions;
 use lohuwika_spice::netlist::{flatten_with_parts, read_spice_text, FlattenOptions, ReadOptions};
 use lohuwika_spice::parts::{build_simulation_with_parts, PartLibrary};
@@ -67,7 +68,8 @@ fn c1_winding_2_has_k_times_the_voltage() {
     }
 }
 
-/// C2: the netlist gives the values of `Circuit::coupled_inductors`, with and without `dcr`.
+/// C2: the netlist gives the values of the circuit in Rust, with and without `dcr`.
+/// TC-328-3: that is `Circuit::couple_saturating` with the table of the part (LoHuWiKa#328).
 #[test]
 fn c2_same_as_the_circuit_in_rust() {
     let library = PartLibrary::load(&[library()]).expect("library");
@@ -93,14 +95,19 @@ fn c2_same_as_the_circuit_in_rust() {
         } else {
             ("0", "0")
         };
-        let winding = |a, b| Winding {
-            a,
-            b,
-            henries: 3e-6,
-            probe: "",
-        };
-        c.coupled_inductors(winding("a", n1), winding("b", n2), K)
-            .expect("windings");
+        c.inductor("a", n1, 3e-6, "").expect("winding 1");
+        c.inductor("b", n2, 3e-6, "").expect("winding 2");
+        let table = [
+            (0.0, 3e-6),
+            (7.0, 2.9e-6),
+            (10.0, 2.8e-6),
+            (13.0, 2.4e-6),
+            (17.0, 1.8e-6),
+        ];
+        let curve = InductorCurve::new("l1", &table).expect("table");
+        let l2 = c.devices() - 1;
+        c.couple_saturating(l2 - 1, l2, K, curve, "l2")
+            .expect("coupling");
         if let Some(ohms) = dcr {
             c.resistor(n1, "0", ohms).expect("dcr");
             c.resistor(n2, "0", ohms).expect("dcr");
@@ -295,15 +302,9 @@ fn a_winding_that_is_off_gives_a_warning() {
         ),
     ]);
     let on = run_in(&lib.dir(), &format!("{SINE}{USE}"));
-    // TC-316-1: the part has `l_vs_current`, and coupled windings do not use it. 1 V at 100 kHz
-    // gives at most 2 / (2 pi 100 kHz) = 3.18 uVs, so 1.06 A in 3 uH. The table has 2.985 uH
-    // there, the engine uses 3 uH: the table has no effect, and the message says so.
-    assert_eq!(on.code, 0, "{}", on.err);
-    assert_eq!(
-        on.err,
-        "t.cir:4: warning: x1: l_vs_current of part 'generic_inductor_coupled' has no effect: \
-         coupled inductances are constant\n"
-    );
+    // TC-328-2: coupled windings use `l_vs_current` (LoHuWiKa#328), so the warning of TC-316-1 is
+    // gone.
+    assert_eq!((on.code, on.err.as_str()), (0, ""));
     assert!((peak(&Table::parse(&on.out), "v(b)") - 0.6).abs() <= LIMIT);
     let card = USE.replace("coupled\n", "coupled -second\n");
     let off = run_in(&lib.dir(), &format!("{SINE}{card}"));

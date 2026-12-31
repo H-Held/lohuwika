@@ -133,6 +133,8 @@ pub(super) struct Leds {
 pub(super) struct Saturating {
     /// Unknown of the current (ground first).
     pub i: Vec<u32>,
+    /// Unknown of the current of a second winding and its turns (LoHuWiKa#328).
+    pub second: Vec<Option<(u32, f64)>>,
     pub curve: Vec<InductorCurve>,
 }
 
@@ -342,8 +344,20 @@ impl Leds {
 impl Saturating {
     pub(super) fn push(&mut self, i: usize, curve: &InductorCurve) -> usize {
         self.i.push(i as u32);
+        self.second.push(None);
         self.curve.push(curve.clone());
         self.i.len() - 1
+    }
+
+    /// Common flux over the sum of two currents: unknown and turns, the first with one turn.
+    pub(super) fn push_common(
+        &mut self,
+        [(one, _), (two, turns)]: [(usize, f64); 2],
+        curve: &InductorCurve,
+    ) -> usize {
+        let k = self.push(one, curve);
+        self.second[k] = Some((two as u32, turns));
+        k
     }
 
     /// `ca L(ig)` for the matrix and `ca (phi(ig) - L(ig) ig)` for the right-hand side.
@@ -352,7 +366,10 @@ impl Saturating {
         let n = self.i.len();
         let (g, j) = (&mut g[..n], &mut j[..n]);
         for k in 0..n {
-            let ig = x[self.i[k] as usize];
+            let mut ig = x[self.i[k] as usize];
+            if let Some((two, turns)) = self.second[k] {
+                ig += turns * x[two as usize];
+            }
             let c = &self.curve[k];
             let (phi, lg) = c.flux_and_inductance(ig);
             g[k] = ca * lg;

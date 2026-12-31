@@ -63,6 +63,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika fit rational` | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | `lohuwika trace stats` | `trace/stats::c6_repeats_error_loops_and_top_10` | `cli/trace_cli::c11_stats_skips_corrupt_lines` |
 | `lohuwika trace compare` | `cli/trace_cli::c7_compare_reports_and_exits_0` | `cli/trace_cli::c8_fail_above_exits_1_and_names_the_tool` |
+| `lohuwika session` | `cli/session::step074_c01_hello_has_the_version` `cli/session::t381_a_pulse_goes_on_after_the_end_of_tran` | `cli/session::step074_arguments_are_refused` `cli/session::t381_a_wrong_stop_is_refused` `cli/session::t381_ids_are_not_used_again` |
 | `lohuwika --version` | `cli/version::c3_plain_version_unchanged` | `cli/version::c4_other_arguments_after_version_are_usage_errors` |
 | `lohuwika --help` | `cli/cli::usage_errors_and_help` | `cli/docs_commands::c5_options_exist_in_help` |
 | `lohuwika-libcheck check` | `libcheck/cli::check_valid_file_has_no_diagnostics` | `libcheck/cli::check_missing_path_reports_e0002` |
@@ -211,6 +212,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --sim` | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` |
 | `layout --assign` | `layout/decoupling::c4_assigned_entries_are_saved_in_the_config` | `layout/decoupling::c5_bad_assign_values` |
 | `layout --reference` | `layout/reference_layout::c9_c10_a_capacitor_away_from_its_reference_position` `layout/reference_layout::reference_position_on_the_back` | `layout/reference_layout::reference_without_a_usable_part` `cli/layout_cli::reference_through_the_cli` |
+| `layout --apply` | `mcp/layout_apply::c1_c2_c6_both_capacitors_go_to_their_places` `mcp/layout_apply::c7_c13_tracks_that_have_to_be_routed_again` | `mcp/layout_apply::c5_c11_c12_a_place_that_is_not_free` `mcp/layout_apply::c9_wrong_options` `mcp/layout_apply::other_reasons_to_stay` |
+| `layout --dry-run` | `mcp/layout_apply::c4_dry_run_only_lists` | `mcp/layout_apply::c9_wrong_options` `mcp/layout_apply::c10_dry_run_with_a_blocked_move` |
 | `layout --save-config` | `layout/decoupling::saved_entries_are_added_to_a_config` | `layout/decoupling::a_config_that_cannot_be_written_is_e0705` `layout/decoupling::a_failed_call_does_not_save_the_config` |
 | `layout --victims` | `cli/layout_cli::stray_through_the_cli` `layout/stray::c8_unknown_victim_net` | `layout/stray::c8_unknown_victim_net` `layout/stray::wrong_entries_and_options` |
 | `layout --t-end` | `layout/thermal::c5_without_tempco_the_currents_stay` | `layout/thermal::options_belong_to_the_tool` `cli/layout_cli::thermal_through_the_cli` |
@@ -327,7 +330,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | coupled inductors | `core/invariants::tellegen_transformer` | `core/inductor_types::c6_coupling_of_one_is_e1371` |
 | `coupling` of a library part | `cli/coupled_inductor::c1_winding_2_has_k_times_the_voltage` | `cli/coupled_inductor::c3_a_part_with_one_inductor_is_refused` `libcheck/cli::coupling_without_two_inductors_is_e1371` |
 | `when_disabled = "short"` of a nested part | `cli/nested_part_short::c1_named_nodes_are_shorted_as_a_list` `libcheck/nested_part_short::short_with_two_nodes_is_accepted` | `cli/nested_part_short::c2_part_with_three_pins_is_e0042` `libcheck/nested_part_short::short_with_another_number_of_nodes_is_refused` |
-| `l_vs_current` of a library part | `cli/inductor_tables::c1_the_current_follows_the_flux_of_the_table` | `cli/inductor_tables::c3_coupled_windings_keep_their_inductance_with_a_warning` `cli/inductor_tables::c3_a_table_for_two_inductors_gives_a_warning` |
+| `l_vs_current` of a library part | `cli/inductor_tables::c1_the_current_follows_the_flux_of_the_table` | `cli/inductor_tables::c3_coupled_windings_use_the_table_without_a_warning` `cli/inductor_tables::c3_a_table_for_two_inductors_gives_a_warning` |
 | bead tables of a library part | `cli/inductor_tables::c2_bead_impedance_of_the_tables` | `cli/inductor_tables::c3_bead_tables_in_a_transient_give_a_warning` `cli/inductor_tables::c3_bead_with_another_model_gives_a_warning` |
 | inductor tables in `.loop` | `cli/inductor_tables::the_loop_gain_uses_the_tables` | `cli/inductor_tables::the_loop_gain_uses_the_tables` |
 | inductor tables in `.pz` | `cli/inductor_tables::poles_with_the_inductance_at_the_operating_point` `cli/inductor_tables::poles_of_a_filter_with_a_bead_are_those_of_its_model` `cli/inductor_tables::poles_of_a_bead_with_l_vs_current` | `cli/inductor_tables::pole_zero_messages_of_other_parts` |
@@ -409,6 +412,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | adaptive steps | `core/sim::rc_fixed_adaptive_reuse_and_bdf2` | `core/sim::invalid_settings_are_rejected` |
 | dense and sparse solver | `core/sparse_lu::sparse_lu_random_matrices_meet_residual_limit` | `core/sparse_lu::singular_matrix_with_default_backend` |
 | compiled solver | `core/compiled_parts::led_strands_run_compiled_within_the_limit` | `core/sparse_plan::building_on_bad_input_is_an_error` |
+| stepwise run with new values | `core/stepwise::step074_new_values_in_a_switching_circuit` | `core/stepwise::step074_resume_of_another_circuit_fails_with_e0351` |
+| live session (JSON-RPC) | `cli/session::step074_c10_example_of_the_docs` `cli/session::step074_c06_progress_comes_every_100_ms` | `cli/session::step074_c11_messages_that_are_no_requests` `cli/session::step074_c09_closed_input_ends_the_process` |
 | stepwise run, snapshot | `core/stepwise::step029_c07_restore_reproduces_the_run` | `core/stepwise::step029_c08_snapshot_of_another_circuit_fails_with_e0351` |
 | library part in a netlist | `cli/library_parts::lib010_c01_divider` | `cli/library_parts::all_card_errors_in_one_run` |
 | reference test of a part | `cli/library_parts::every_stimulus_and_expectation_kind` | `cli/library_parts::every_expectation_kind_detects_a_wrong_value` |
@@ -493,6 +498,13 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | `lohuwika-mcp serve --log-activity` | `mcp/activity::c11_log_activity_writes_the_day_file` | `mcp/activity::c12_no_log_without_log_activity` `mcp/activity::c18_read_only_log_folder_warns_and_the_stream_goes_on` |
 | MCP tool `activity_subscribe` | `mcp/activity::c7_with_share_activity_the_ai_reads_events` | `mcp/activity::c8_without_share_activity_the_ai_gets_nothing` |
 | MCP tool `activity_read` | `mcp/activity::c6_c20_activity_read_over_http_needs_the_token` `mcp/activity::c19_corrupt_line_in_an_old_log_is_skipped_and_the_file_stays` | `mcp/activity::activity_read_argument_errors` `mcp/activity::activity_tools_need_level_read` |
+| MCP tool `create_part` | `mcp/create_part::c1_c12_three_files_and_no_errors` `mcp/create_part::a_second_part_leaves_the_first_one_alone` `mcp/create_part::power_states_are_stored` | `mcp/create_part::a_failed_check_writes_nothing` `mcp/create_part::c13_c14_reading_is_not_enough_to_create` `mcp/create_part::wrong_input_is_named` |
+| MCP tool `get_part_template` | `mcp/create_part::c9_every_template_is_complete` | `mcp/create_part::c10_unknown_category_lists_the_known_ones` |
+| MCP tool `render_schematic_sheet` | `mcp/render::c1_c3_c14_one_image_per_sheet` | `mcp/render::c2_an_unknown_sheet_gives_the_list` |
+| MCP tool `render_schematic_all` | `mcp/render::c1_c3_c14_one_image_per_sheet` `mcp/render::sheets_outside_of_the_project_folder` | `mcp/render::c4_c18_a_cut_sheet_is_an_error` |
+| MCP tool `render_board_layers` | `mcp/render::c5_only_the_area_is_shown` `mcp/render::c13_the_live_board_is_shown` `mcp/render::c15_the_whole_board_without_an_area` | `mcp/render::c6_c7_c8_c16_wrong_areas_layers_and_sizes` `mcp/render::c12_without_kicad_cli_or_document` |
+| MCP tool `render_board_3d` | `mcp/render::c9_c10_3d` | `mcp/render::c9_c10_3d` |
+| MCP tool `run_erc`: the project stays as it is (LoHuWiKa#377) | `mcp/kicad_checks::t377_c1_c2_erc_writes_nothing_into_the_project` | `mcp/kicad_checks::t377_c3_a_cut_sheet_is_an_error` |
 | activity events from polling | `mcp/activity/poll::select_then_move` `mcp/activity/poll::add_delete_modify_rotate_and_deselect` | `mcp/activity/poll::unchanged_board_gives_no_event` `mcp/activity::busy_kicad_during_a_drag_gives_one_move_at_the_end` |
 | activity slow clients (`dropped`) | `mcp/activity/bus::client_reading_in_time_loses_nothing` | `mcp/activity::c16_stalled_client_gets_dropped_500` |
 | activity day log | `mcp/activity/log::append_and_read_back` | `mcp/activity/log::corrupt_lines_are_skipped_and_the_file_stays` |
@@ -764,6 +776,12 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1104 | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::c10_c11_files_that_are_no_schematic` |
 | E1105 | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_symbol_files` |
 | E1106 | `cli/import_asc::c1_c6_c7_c13_rc_low_pass_runs` | `cli/import_asc::c10_c11_files_that_are_no_schematic` |
+| E1110 | `cli/session::step074_c02_same_values_as_a_run` | `cli/session::step074_c07_nothing_works_without_a_netlist` |
+| E1111 | `cli/session::step074_c03_new_resistor_counts_at_once` | `cli/session::step074_c08_unknown_parameters` |
+| E1112 | `cli/session::step074_c03_source` | `cli/session::step074_c04_zero_ohm_is_refused` |
+| E1113 | `cli/session::step074_c05_restore_gives_the_same_again` | `cli/session::step074_c12_other_errors` |
+| E1114 | `cli/session::step074_c02_same_values_as_a_run` | `cli/session::step074_c12_other_errors` |
+| E1115 | `cli/session::step074_library_parts` | `cli/session::step074_load_errors_leave_no_netlist` |
 | E1120 | `cli/laplace::c1_c2_c16_first_order_low_pass` | `cli/laplace::c4_c6_c9_c10_c12_c17_refused_expressions` |
 | E1121 | `cli/laplace::numerator_of_full_degree_and_two_sources` | `cli/laplace::c4_c6_c9_c10_c12_c17_refused_expressions` |
 | E1122 | `cli/laplace::c3_second_order_overshoot` | `cli/laplace::c4_c6_c9_c10_c12_c17_refused_expressions` |
@@ -809,6 +827,10 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1316 | `cli/robust::t300_c3_tran_netlist_keeps_its_report` | `cli/robust::t300_c1_c2_other_analyses_are_e1316` |
 | E1320 | `layout/reference_layout::c1_one_row_per_pin_of_the_list` | `layout/reference_layout::c2_a_listed_pin_that_is_not_on_the_board_is_e1320` |
 | E1321 | `layout/reference_layout::c9_c10_a_capacitor_away_from_its_reference_position` | `layout/reference_layout::reference_without_a_usable_part` |
+| E1325 | `mcp/layout_apply::c1_c2_c6_both_capacitors_go_to_their_places` | `mcp/layout_apply::c8_unsaved_changes` |
+| E1326 | `mcp/layout_apply::c1_c2_c6_both_capacitors_go_to_their_places` | `mcp/layout_apply::c3_no_backup_no_change` |
+| E1327 | `mcp/layout_apply::c1_c2_c6_both_capacitors_go_to_their_places` | `mcp/layout_apply::e1327_the_board_is_not_open` |
+| E1328 | `mcp/layout_apply::c1_c2_c6_both_capacitors_go_to_their_places` | `mcp/layout_apply::e1328_kicad_refuses` |
 | E1330 | `layout/mech::cutout_and_arc_outline_are_read` | `layout/mech::c11_open_outline_is_e1330` |
 | E1331 | `layout/mech::json_has_the_documented_fields` | `layout/mech::modes_out_of_range_is_e1331` |
 | E1332 | `layout/mech::c5_fixed_holes_give_a_higher_first_frequency_than_pinned` | `layout/mech::c6_hole_not_on_the_board_is_e1332` |
@@ -861,6 +883,11 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1411 | `cli/live::c15_a_fast_reader_gets_every_line` | `cli/live::c8_c9_c10_errors` |
 | E1412 | `cli/live::steps_have_no_seed` | `cli/live::c8_c9_c10_errors` |
 | E1420 | `cli/live_board::c1_c8_a_moved_capacitor_gives_one_line_per_check` | `cli/live_board::c9_a_locked_board_is_an_error_line` |
+| E1430 | `mcp/create_part::a_second_part_leaves_the_first_one_alone` | `mcp/create_part::c2_an_existing_part_is_refused` |
+| E1431 | `mcp/create_part::c1_c12_three_files_and_no_errors` | `mcp/create_part::c5_other_ids_are_refused` |
+| E1432 | `mcp/create_part::c1_c12_three_files_and_no_errors` | `mcp/create_part::c4_pins_and_pads_have_to_match` |
+| E1433 | `mcp/create_part::the_pads_of_every_package_keep_their_distance` | `mcp/create_part::c6_unknown_packages_are_refused` `mcp/create_part::t380_rows_keep_their_distance_at_the_corners` |
+| E1434 | `mcp/create_part::c1_c12_three_files_and_no_errors` | `mcp/create_part::c11_a_long_source_is_refused` `mcp/create_part::t380_the_source_of_a_fuse_point_is_a_citation` |
 | E1421 | `cli/live_board::chosen_checks_and_a_file_as_target` | `cli/live_board::c3_wrong_command_lines` |
 | E1422 | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c5_elements_that_are_not_in_the_netlist` |
 | E1423 | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c5_elements_that_are_not_in_the_netlist` |

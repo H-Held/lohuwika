@@ -93,6 +93,19 @@ fn reader<R: Read + Send + 'static>(r: Option<R>) -> mpsc::Receiver<Vec<u8>> {
     rx
 }
 
+/// `<kind> export svg <more> --output <out> <file>`.
+pub(crate) fn svg_args<'a>(
+    kind: &'static str,
+    more: &[&'a OsStr],
+    out: &'a Path,
+    file: &'a Path,
+) -> Vec<&'a OsStr> {
+    let mut args: Vec<&OsStr> = [kind, "export", "svg"].map(OsStr::new).to_vec();
+    args.extend(more);
+    args.extend([OsStr::new("--output"), out.as_os_str(), file.as_os_str()]);
+    args
+}
+
 /// Run `bin args` in `cwd` with standard input closed. Never runs longer than `limit`.
 ///
 /// # Errors
@@ -230,7 +243,11 @@ mod tests {
         while !is_gone(pid) && Instant::now() < end {
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert!(is_gone(pid), "sleep {pid} still runs");
+        // State, parent, group and pending signals tell why (LoHuWiKa#378).
+        let about = |f: &str| std::fs::read_to_string(format!("/proc/{pid}/{f}"));
+        let (stat, status, place) = (about("stat"), about("status"), about("wchan"));
+        let state = format!("{stat:?}\n{status:?}\n{place:?}");
+        assert!(is_gone(pid), "sleep {pid} still runs: {state}");
     }
 
     // LoHuWiKa#340: 50 scripts are written and started at once while 4 threads start

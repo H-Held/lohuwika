@@ -387,7 +387,7 @@ impl<'a> Sim<'a> {
             op_retries: 0,
             ring_points: c.cfg.fast.map_or(0.0, |f| f.points()),
             rings: vec![(0.0, f64::NEG_INFINITY); 184],
-            noted: vec![false; c.inductors.len()],
+            noted: vec![false; c.cores.len() + c.inductors.len()],
             tiny: false,
             storage: Storage::of(c.circuit),
             pins: (!c.circuit.pins.is_empty()).then(|| Slots::of(c.circuit)),
@@ -559,7 +559,13 @@ impl<'a> Sim<'a> {
         }
         for l in &c.inductors {
             let flux: f64 = match l.curve {
-                Some((curve, i)) => curve.flux(input.x[i]),
+                Some((curve, i)) => {
+                    let common = l.core.map_or(0.0, |(k, turns)| {
+                        let core = &c.cores[k];
+                        turns * core.curve.flux(core.amps(&input.x))
+                    });
+                    curve.flux(input.x[i]) + common
+                }
                 None => l.flux.iter().map(|&(l, i)| l * input.x[i]).sum(),
             };
             c.memory[l.slot] = -ca * flux - trap * (input.x[l.a] - input.x[l.b]);
@@ -1072,11 +1078,13 @@ impl<'a> Sim<'a> {
     /// solver (`probed_currents`); `noted` marks the inductors already past it, so a long run
     /// above the table builds no text per row.
     fn note_curves(&mut self, s: &State, result: &mut SimResult) {
-        for (l, noted) in self.c.inductors.iter().zip(&mut self.noted) {
-            let Some((curve, i)) = l.curve else {
+        let common = self.c.cores.iter().map(|k| Some((k.curve, k.amps(&s.x))));
+        let own = self.c.inductors.iter();
+        let own = own.map(|l| l.curve.map(|(curve, i)| (curve, s.x[i])));
+        for (one, noted) in common.chain(own).zip(&mut self.noted) {
+            let Some((curve, current)) = one else {
                 continue;
             };
-            let current = s.x[i];
             if !*noted && curve.beyond_table(current) {
                 *noted = true;
                 let prefix = format!("{}:", curve.name());

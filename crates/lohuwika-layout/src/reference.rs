@@ -16,7 +16,7 @@ use crate::{LayoutError, ToolOutput};
 /// Position and rotation of a capacitor of the reference layout on the board. The offset is as in
 /// the footprint on the front; KiCad mirrors y of a footprint on the back, and angles there run
 /// the other way round.
-fn target(ic: &Footprint, r: &ReferenceRole) -> (Pt, Option<f64>) {
+fn target(ic: &Footprint, r: &ReferenceRole) -> Target {
     let (x, y) = r.offset_mm;
     let sign = match ic.side {
         Side::Front => 1.0,
@@ -28,7 +28,7 @@ fn target(ic: &Footprint, r: &ReferenceRole) -> (Pt, Option<f64>) {
 }
 
 /// Smallest angle between two directions, 0 to 180 degrees.
-fn angle(a: f64, b: f64) -> f64 {
+pub(crate) fn angle(a: f64, b: f64) -> f64 {
     let d = (a - b).rem_euclid(360.0);
     d.min(360.0 - d)
 }
@@ -82,6 +82,41 @@ fn assign<'a>(
         Err(format!("{ic}: role '{}' at pin {} {found}", r.role, r.pin))
     };
     layout.roles.iter().map(one).collect()
+}
+
+/// Position and rotation of the reference layout.
+type Target = (Pt, Option<f64>);
+
+/// Name `<IC>:<role>`, IC, capacitor and target of every role that has a capacitor in `list`.
+pub(crate) fn targets<'a>(
+    board: &'a Board,
+    cfg: &Config,
+    list: &[&Decoupling],
+) -> Result<Vec<(String, &'a Footprint, &'a Footprint, Target)>, LayoutError> {
+    let mut found = Vec::new();
+    for part in &cfg.ics {
+        let name = &part.reference;
+        let layout = cfg.part_file(&part.part, name, "E1321")?.reference_layout;
+        let Some((ic, layout)) = board.footprint(name).zip(layout) else {
+            continue;
+        };
+        let entries: Vec<&Decoupling> = cfg.decoupling.iter().filter(|d| d.ic == *name).collect();
+        let caps = assign(board, name, &layout, &entries);
+        for (r, cap) in layout.roles.iter().zip(caps) {
+            let Ok(cap) = cap else { continue };
+            if in_run(board, list, name, cap) {
+                found.push((format!("{name}:{}", r.role), ic, cap, target(ic, r)));
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// Whether `cap` at the IC `ic` is one of the entries `list` of the run.
+fn in_run(board: &Board, list: &[&Decoupling], ic: &str, cap: &Footprint) -> bool {
+    let same = |c: &Footprint| std::ptr::eq(c, cap);
+    let mut list = list.iter();
+    list.any(|d| d.ic == ic && chosen(board, d).is_some_and(same))
 }
 
 /// One role on the board; second: distance as a part of its limit, for the order.
@@ -187,10 +222,7 @@ pub(crate) fn add(
         for (r, cap) in layout.roles.iter().zip(caps) {
             match cap {
                 Ok(cap) => {
-                    let of_run = |d: &&Decoupling| {
-                        d.ic == *name && chosen(board, d).is_some_and(|c| std::ptr::eq(c, cap))
-                    };
-                    if list.iter().any(of_run) {
+                    if in_run(board, list, name, cap) {
                         rows.push(compare(ic, cap, r, &mut out.findings));
                     }
                 }

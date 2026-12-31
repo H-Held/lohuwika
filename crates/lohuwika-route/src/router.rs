@@ -77,6 +77,9 @@ pub struct NetSetup {
     pub vstamp: Vec<Stamp>,
     /// Hole distance between two own vias, in cells squared (same-net hole to hole).
     pub via_gap2: f64,
+    /// Place in `[route] order` (LoHuWiKa#108). Such a net is routed once, before the nets
+    /// without one, and keeps its route; the other nets go around it.
+    pub priority: Option<usize>,
 }
 
 /// Immutable routing data.
@@ -280,6 +283,10 @@ pub fn setup(p: &Problem, g: f64, selected: &[usize]) -> Setup {
                 bbox: bb,
             });
         }
+        // One piece of copper: the net is whole (LoHuWiKa#108).
+        if groups.is_empty() && dead.len() == 1 && zones.is_empty() {
+            dead.clear();
+        }
         let gap = r.via_drill + h2h;
         let gap = (gap + grid::margin(g, gap)) / g;
         nets.push(NetSetup {
@@ -293,6 +300,7 @@ pub fn setup(p: &Problem, g: f64, selected: &[usize]) -> Setup {
             tstamp,
             vstamp,
             via_gap2: gap * gap,
+            priority: None,
         });
     }
     let via_cost = (VIA_COST_MM / g) as f32;
@@ -315,6 +323,13 @@ pub struct Occupancy {
     mark: Vec<bool>,
     mark2: Vec<bool>,
     list: Vec<u32>,
+}
+
+/// Squared distance of two cells, in cells.
+fn cells_apart2(a: usize, b: usize, nx: usize) -> f64 {
+    let dj = (a / nx) as f64 - (b / nx) as f64;
+    let di = (a % nx) as f64 - (b % nx) as f64;
+    dj * dj + di * di
 }
 
 /// Via cells of a path: cells where the layer changes, and the end cell of a zone via.
@@ -456,9 +471,7 @@ impl Occupancy {
                 if ca == cb {
                     continue;
                 }
-                let dj = (ca / nx) as f64 - (cb / nx) as f64;
-                let di = (ca % nx) as f64 - (cb % nx) as f64;
-                if dj * dj + di * di < ns.via_gap2 {
+                if cells_apart2(ca, cb, nx) < ns.via_gap2 {
                     bad.push(ca);
                     bad.push(cb);
                 }
@@ -555,7 +568,7 @@ fn octile(j: usize, i: usize, b: (usize, usize, usize, usize)) -> f32 {
 
 impl Ctx<'_> {
     /// A* from `sources` to states with `buf.target != 0` (or the zone). Returns the path and
-    /// whether it ends with a zone via.
+    /// whether it ends with a zone via. `own`: cells of the vias that the net already has.
     fn search(
         &self,
         k: usize,
@@ -563,6 +576,7 @@ impl Ctx<'_> {
         sources: &[u32],
         zone: bool,
         boxes: &[(usize, usize, usize, usize)],
+        own: &[usize],
     ) -> Option<(Vec<u32>, bool)> {
         let s = self.s;
         let ns = &s.nets[k];
@@ -577,6 +591,11 @@ impl Ctx<'_> {
         let occ = &self.occ.track[ns.tp];
         let occv = &self.occ.via[ns.vp];
         let zone_cells = if zone { ns.zone.as_deref() } else { None };
+        // The holes of two vias keep their distance also in one net (LoHuWiKa#382).
+        let too_close = |c: usize| {
+            own.iter()
+                .any(|&v| v != c && cells_apart2(c, v, nx) < ns.via_gap2)
+        };
         let h = |c: usize| -> f32 {
             if zone_cells.is_some() {
                 return 0.0;
@@ -646,7 +665,7 @@ impl Ctx<'_> {
                     relax(t, d + cost, st, h(tc), buf);
                 }
             }
-            if (nr > 1 || zone_cells.is_some()) && allowed(vmap[c], net) {
+            if (nr > 1 || zone_cells.is_some()) && allowed(vmap[c], net) && !too_close(c) {
                 let hv = (0..nr).map(|l| self.hist[l * n + c]).fold(0.0f32, f32::max);
                 let cost = s.via_cost * (1.0 + hv) * (1.0 + self.pres * f32::from(occv[c]));
                 let mut hc = None;
@@ -680,6 +699,8 @@ impl Ctx<'_> {
             paths: Vec::new(),
             unreachable: ns.dead.clone(),
         };
+        let n = self.s.cells();
+        let mut own: Vec<usize> = Vec::new();
         if ns.zone.is_some() {
             // Each group to the plane or to the tree.
             let mut tree: Vec<u32> = Vec::new();
@@ -687,7 +708,7 @@ impl Ctx<'_> {
                 for &t in &tree {
                     buf.target[t as usize] = 1;
                 }
-                let r = self.search(k, buf, &g.states, true, &[]);
+                let r = self.search(k, buf, &g.states, true, &[], &own);
                 for &t in &tree {
                     buf.target[t as usize] = 0;
                 }
@@ -696,10 +717,12 @@ impl Ctx<'_> {
                     Some((p, zone_end)) => {
                         tree.extend_from_slice(&p);
                         tree.extend_from_slice(&g.states);
-                        out.paths.push(Path {
+                        let path = Path {
                             states: p,
                             zone_end,
-                        });
+                        };
+                        own.extend(via_cells(&path, n));
+                        out.paths.push(path);
                     }
                     None => out.unreachable.push(g.label.clone()),
                 }
@@ -718,7 +741,7 @@ impl Ctx<'_> {
                 }
             }
             let boxes: Vec<_> = open.iter().map(|&g| ns.groups[g].bbox).collect();
-            let r = self.search(k, buf, &tree, false, &boxes);
+            let r = self.search(k, buf, &tree, false, &boxes, &own);
             let reached = r
                 .as_ref()
                 .and_then(|(p, _)| p.last())
@@ -733,10 +756,12 @@ impl Ctx<'_> {
                 (Some((p, _)), Some(g)) => {
                     tree.extend_from_slice(&p);
                     tree.extend_from_slice(&ns.groups[g].states);
-                    out.paths.push(Path {
+                    let path = Path {
                         states: p,
                         zone_end: false,
-                    });
+                    };
+                    own.extend(via_cells(&path, n));
+                    out.paths.push(path);
                     open.retain(|&x| x != g);
                 }
                 _ => {
@@ -836,10 +861,13 @@ pub fn negotiate(
     let spread = s.grid.disc(3.0 * s.grid.g + 1e-9);
     while !neg.done && neg.pass < max_passes {
         let pass = neg.pass;
-        let mut order = neg.to_route.clone();
+        let place = |k: &usize| s.nets[*k].priority;
+        let (mut first, mut order): (Vec<usize>, Vec<usize>) =
+            neg.to_route.iter().partition(|k| place(k).is_some());
+        first.sort_by_key(place);
         let rot = (pass * 7) % order.len().max(1);
         order.rotate_left(rot);
-        for batch in order.chunks(BATCH) {
+        for batch in first.chunks(1).chain(order.chunks(BATCH)) {
             if stop.load(AtOrd::SeqCst) {
                 return Ok(End::Interrupted);
             }
@@ -851,11 +879,16 @@ pub fn negotiate(
             while bufs.len() < workers {
                 bufs.push(Buf::new(s));
             }
+            let pres = if place(&batch[0]).is_some() {
+                PRES_MAX
+            } else {
+                neg.pres
+            };
             let ctx = Ctx {
                 s,
                 occ: &occ,
                 hist: &neg.hist,
-                pres: neg.pres,
+                pres,
             };
             let next = AtomicUsize::new(0);
             let mut results: Vec<(usize, RoutedNet)> = std::thread::scope(|sc| {
@@ -970,6 +1003,9 @@ pub fn negotiate(
         } else {
             conflict_nets.clone()
         };
+        let stuck = stuck(s, &neg.routes, &conflict_nets);
+        neg.to_route
+            .retain(|k| place(k).is_none() || stuck.contains(k));
         neg.pres = (neg.pres * PRES_GROWTH).min(PRES_MAX);
         let stats = PassStats {
             pass: neg.pass,
@@ -982,8 +1018,26 @@ pub fn negotiate(
     Ok(if neg.done { End::Clean } else { End::MaxPasses })
 }
 
+/// Nets of `[route] order` with a conflict that the other nets cannot solve: with themselves or
+/// with each other.
+fn stuck(s: &Setup, routes: &[RoutedNet], conflict_nets: &[usize]) -> Vec<usize> {
+    let ordered = |k: &usize| s.nets[*k].priority.is_some();
+    if !conflict_nets.iter().any(ordered) {
+        return Vec::new();
+    }
+    let mut occ = Occupancy::new(s);
+    let all: Vec<usize> = (0..routes.len()).filter(ordered).collect();
+    for &k in &all {
+        occ.stamp(s, k, &routes[k], true);
+    }
+    (all.into_iter())
+        .filter(|&k| !occ.conflicts(s, k, &routes[k]).is_empty())
+        .collect()
+}
+
 /// Take the best routes and remove nets until no conflict is left: the net with the most
-/// conflict cells first (lowest index on ties). Returns the routes and the removed nets.
+/// conflict cells first (lowest index on ties), nets of `[route] order` last. Returns the routes
+/// and the removed nets.
 pub fn resolve(s: &Setup, neg: &Negotiation) -> (Vec<RoutedNet>, Vec<usize>, Occupancy) {
     let mut routes = match &neg.best {
         Some(b) if !neg.done => b.routes.clone(),
@@ -998,7 +1052,11 @@ pub fn resolve(s: &Setup, neg: &Negotiation) -> (Vec<RoutedNet>, Vec<usize>, Occ
         let worst = (0..routes.len())
             .map(|k| (occ.conflicts(s, k, &routes[k]).len(), k))
             .filter(|(c, _)| *c > 0)
-            .max_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+            .max_by(|a, b| {
+                let place = |k: usize| s.nets[k].priority.unwrap_or(usize::MAX);
+                let by_place = place(a.1).cmp(&place(b.1));
+                by_place.then(a.0.cmp(&b.0)).then(b.1.cmp(&a.1))
+            });
         let Some((_, k)) = worst else { break };
         let old = std::mem::take(&mut routes[k]);
         occ.stamp(s, k, &old, false);
