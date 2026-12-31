@@ -17,6 +17,7 @@ pub mod http;
 pub mod kicad;
 pub mod kicad_cli;
 pub mod layout;
+mod leftovers;
 pub mod lohuwika;
 pub mod msg;
 pub mod nng;

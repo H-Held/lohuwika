@@ -9,6 +9,7 @@
 mod common;
 mod sim_support;
 
+use common::script::{is_gone, script};
 use common::{error, fixture, mcp_command, result, temp_dir, Stdio1};
 use lohuwika_mcp::kicad;
 use lohuwika_mcp::proto::{self, Writer};
@@ -17,6 +18,7 @@ use sim_support::{project, real_lohuwika};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// Fake KiCad 10 with one open board of the project in `project` (`None`: nothing open).
 struct FakeKicad {
@@ -251,4 +253,76 @@ fn relative_or_empty_project_folder_is_no_document() {
         let a = s.call("sim_run", json!({}));
         assert_eq!(error(&a), (-32008, "no open document".into()), "{a}");
     }
+}
+
+/// Shell line: the ids of this program and of a child go to `<d>/pids`, then both wait.
+fn waiting(d: &Path) -> String {
+    format!(
+        "/bin/sleep 20 & echo $! $$ > {0}/new; /bin/mv {0}/new {0}/pids; wait",
+        d.display()
+    )
+}
+
+/// LoHuWiKa#375: SIGINT while `tool` waits for a program that runs [`waiting`]. Exit code 130; the
+/// program ends (its child too, if `children`), no temporary folder stays.
+fn ctrl_c_during(tool: &str, d: &Path, mut cmd: std::process::Command, children: bool) {
+    let tmp = d.join("tmp");
+    std::fs::create_dir_all(&tmp).unwrap();
+    cmd.env("TMPDIR", &tmp);
+    let mut s = Stdio1::start(cmd, &["--allow", "read,simulate"]);
+    let server = nix::unistd::Pid::from_raw(i32::try_from(s.child.id()).unwrap());
+    let pids = d.join("pids");
+    let seen = pids.clone();
+    let stopper = std::thread::spawn(move || {
+        let end = Instant::now() + Duration::from_secs(20);
+        while !seen.exists() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        nix::sys::signal::kill(server, nix::sys::signal::Signal::SIGINT).unwrap();
+    });
+    s.send("tools/call", json!({"name": tool, "arguments": {}}));
+    stopper.join().unwrap();
+    assert_eq!(s.child.wait().unwrap().code(), Some(130));
+    let pids = std::fs::read_to_string(pids).unwrap();
+    let pids: Vec<i32> = pids.split(' ').map(|p| p.trim().parse().unwrap()).collect();
+    let end = Instant::now() + Duration::from_secs(5);
+    let ended = |pid: i32| {
+        while !is_gone(pid) && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        is_gone(pid)
+    };
+    assert!(ended(pids[1]), "the program of {tool} still runs");
+    assert!(!children || ended(pids[0]), "its child still runs");
+    let left: Vec<_> = std::fs::read_dir(&tmp).unwrap().collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+/// LoHuWiKa#375 C1.
+#[test]
+fn ctrl_c_ends_the_import() {
+    let d = temp_dir("simk-ctrlc-import");
+    let pro = project(&d, &|s| s);
+    let k = FakeKicad::start(&d, Some(pro.parent().unwrap().to_owned()));
+    let text = format!(
+        "[ \"$1\" = import ] || exec {} \"$@\"\n{}",
+        real_lohuwika().display(),
+        waiting(&d)
+    );
+    let mut c = mcp_command(&d);
+    c.env("KICAD_API_SOCKET", &k.socket)
+        .env("LOHUWIKA_BIN", script(&d.join("slow-lohuwika"), &text));
+    ctrl_c_during("sim_run", &d, c, false);
+}
+
+/// LoHuWiKa#375 C2: `kicad-cli` has a process group of its own, Ctrl+C does not reach it.
+#[test]
+fn ctrl_c_ends_kicad_cli_and_its_children() {
+    let d = temp_dir("simk-ctrlc-cli");
+    let pro = project(&d, &|s| s);
+    let k = FakeKicad::start(&d, Some(pro.parent().unwrap().to_owned()));
+    let mut c = mcp_command(&d);
+    c.env("KICAD_API_SOCKET", &k.socket)
+        .env("KICAD_CLI", script(&d.join("kicad-cli"), &waiting(&d)));
+    ctrl_c_during("run_erc", &d, c, true);
 }

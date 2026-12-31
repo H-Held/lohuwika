@@ -571,7 +571,8 @@ that matches nothing gives `tests: []` and `matched 0 tests`, not an error.
 
 **Limits.** The server keeps the last 16 runs; when a new run starts, the oldest ended run and
 its folder go. `sim_stop` kills the process at once. When the server ends (also by Ctrl+C) it
-kills every running `lohuwika` and removes the run folders. Results stay on disk only in the
+kills every running `lohuwika` (the import too) and removes the run folders. Ctrl+C also ends a
+running `kicad-cli` and removes the private folders of the other tools. Results stay on disk only in the
 private folder and only while the run is kept.
 
 ## Rust API for later tickets

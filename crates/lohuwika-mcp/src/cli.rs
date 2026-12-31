@@ -287,6 +287,8 @@ pub fn serve(o: &ServeOptions) -> i32 {
     {
         let state = state.clone();
         let _ = ctrlc::set_handler(move || {
+            // First the import, so that no simulation starts behind it.
+            crate::leftovers::end_all();
             crate::sim::stop_all();
             state.cleanup();
             std::process::exit(130);

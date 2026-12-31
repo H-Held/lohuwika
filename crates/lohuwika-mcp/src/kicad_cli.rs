@@ -3,6 +3,7 @@
 //! Find and run `kicad-cli` with a time limit (LoHuWiKa#024). On timeout the whole process
 //! group is killed (Unix), so no child of `kicad-cli` keeps running.
 
+use crate::leftovers;
 use crate::program;
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
@@ -114,14 +115,13 @@ pub fn run(bin: &Path, args: &[&OsStr], cwd: &Path, limit: Duration) -> Result<O
     let end = Instant::now() + limit;
     let out = reader(child.stdout.take());
     let err = reader(child.stderr.take());
-    if let Err(e) = wait(|| ended(&mut child), end) {
-        kill_all(&mut child);
-        let _ = child.wait();
+    let program = leftovers::program(child, true);
+    if let Err(e) = wait(|| program.ended(), end) {
+        program.kill();
         return Err(e);
     }
     // Children left behind by kicad-cli must not keep the pipes (and us) waiting.
-    kill_group(&child);
-    let status = child.wait().map_err(|e| wait_error(&e))?;
+    let status = program.finish().map_err(|e| wait_error(&e))?;
     let left = end.saturating_duration_since(Instant::now()) + Duration::from_secs(1);
     let text = |rx: &mpsc::Receiver<Vec<u8>>| {
         rx.recv_timeout(left)
@@ -153,42 +153,6 @@ fn wait<T>(
 fn wait_error(e: &std::io::Error) -> RunError {
     RunError::Wait(format!("cannot wait for kicad-cli: {e}"))
 }
-
-/// Whether the child ended. It is not reaped yet: its process id, which is also the id of its
-/// group, cannot belong to another program before `kill_group`.
-#[cfg(target_os = "linux")]
-fn ended(child: &mut std::process::Child) -> std::io::Result<Option<()>> {
-    use nix::sys::wait::{waitid, Id, WaitPidFlag, WaitStatus};
-    let pid = i32::try_from(child.id()).map_err(std::io::Error::other)?;
-    let flags = WaitPidFlag::WEXITED | WaitPidFlag::WNOHANG | WaitPidFlag::WNOWAIT;
-    let s = waitid(Id::Pid(nix::unistd::Pid::from_raw(pid)), flags)?;
-    Ok((s != WaitStatus::StillAlive).then_some(()))
-}
-
-/// Whether the child ended. `nix` has no `waitid` for every other system: reaped here.
-#[cfg(not(target_os = "linux"))]
-fn ended(child: &mut std::process::Child) -> std::io::Result<Option<()>> {
-    Ok(child.try_wait()?.map(|_| ()))
-}
-
-fn kill_all(child: &mut std::process::Child) {
-    kill_group(child);
-    let _ = child.kill();
-}
-
-#[cfg(unix)]
-fn kill_group(child: &std::process::Child) {
-    use nix::sys::signal::{killpg, Signal};
-    use nix::unistd::Pid;
-    if let Ok(pid) = i32::try_from(child.id()) {
-        // The group id is the pid of the child (`process_group(0)`). ESRCH: already gone.
-        let _ = killpg(Pid::from_raw(pid), Signal::SIGKILL);
-    }
-}
-
-/// Windows: no process group; only the child itself is killed.
-#[cfg(not(unix))]
-fn kill_group(_child: &std::process::Child) {}
 
 #[cfg(all(test, unix))]
 #[allow(clippy::unwrap_used)]
