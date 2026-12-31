@@ -251,7 +251,7 @@ fn c2_the_words_of_parasitics() {
         let ok = if bad == "full off" {
             first.ends_with(
                 ":2: error E1489: .board: expected \"<file.kicad_pcb>\" [config=\"<file>\"] \
-                 [parasitics=off|selected|full]",
+                 [parasitics=off|selected|full] [coupling=off|on]",
             )
         } else {
             first.ends_with(&format!(
