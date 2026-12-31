@@ -208,15 +208,8 @@ fn copy_project_files(board: &Path, out: &Path) -> Vec<PathBuf> {
     copied
 }
 
-/// Finding of a net without its partner. It alone does not change the exit code.
-const INCOMPLETE: &str = "pair_incomplete: ";
-
 fn micrometres(mm: f64) -> f64 {
     (mm * 1000.0).round() / 1000.0
-}
-
-fn long(t: &smooth::TrackOut) -> f64 {
-    lohuwika_layout::geom::dist(t.a, t.b)
 }
 
 /// Net and length of every track of the input board.
@@ -240,7 +233,7 @@ fn couple(
     grid: f64,
     selected: &[usize],
     order: &[Option<usize>],
-    findings: &mut Vec<String>,
+    (findings, err): (&mut Vec<String>, &mut dyn Write),
 ) -> Vec<(pairs::Pair, Option<pairs::Coupled>)> {
     let to_route = |k: usize| {
         let net = &problem.nets[k];
@@ -256,10 +249,23 @@ fn couple(
                 .all(|&i| problem.items[i].kind == model::Kind::Pad)
             && !problem.zones.iter().any(|z| z.net == k)
     };
-    let (all, alone) = pairs::find(problem, cfg);
+    let (mut all, alone) = pairs::find(problem, cfg);
     for k in alone.into_iter().filter(|&k| to_route(k)) {
-        findings.push(format!("{INCOMPLETE}{}", problem.nets[k].name));
+        findings.push(format!("pair_incomplete: {}", problem.nets[k].name));
     }
+    let mut thin = Vec::new();
+    all.retain(|x| {
+        let names = [x.p, x.n].map(|k| &problem.nets[k].name);
+        let by_name = !cfg.nets.iter().any(|(p, _)| p == names[0]);
+        let skip = by_name && pairs::too_thin(problem, *x);
+        if skip && to_route(x.p) && to_route(x.n) {
+            let [p, n] = names;
+            thin.push(format!(
+                "'{p}' and '{n}' are not routed as a pair: the pair width of their class is less than half of its track width"
+            ));
+        }
+        !skip
+    });
     let mut todo: Vec<pairs::Pair> = (all.iter().copied())
         .filter(|x| to_route(x.p) && to_route(x.n))
         .collect();
@@ -268,18 +274,28 @@ fn couple(
         one(x.p).min(one(x.n))
     };
     todo.sort_by_key(place);
-    problem.pairs = all;
-    for x in &todo {
-        for k in [x.p, x.n] {
-            let rule = &mut problem.nets[k].rule;
-            rule.track_width = rule.pair_width;
-        }
+    for text in &thin {
+        let _ = writeln!(err, "route: warning: {text}");
     }
+    problem.warnings.extend(thin);
+    problem.pairs = all;
     todo.into_iter()
         .map(|x| {
+            let nets = [x.p, x.n];
+            let classes = nets.map(|k| problem.nets[k].rule.track_width);
+            for k in nets {
+                let rule = &mut problem.nets[k].rule;
+                rule.track_width = rule.pair_width;
+            }
             let found = pairs::route(problem, grid, x);
-            if let Some(c) = &found {
-                pairs::add_tracks(problem, &c.tracks);
+            match &found {
+                Some(c) => pairs::add_tracks(problem, &c.tracks),
+                // Alone they are tracks of their class.
+                None => {
+                    for (k, width) in nets.into_iter().zip(classes) {
+                        problem.nets[k].rule.track_width = width;
+                    }
+                }
             }
             (x, found)
         })
@@ -402,7 +418,7 @@ pub fn run_with(
         opts.grid,
         &selected,
         &order,
-        &mut findings,
+        (&mut findings, &mut *err),
     );
     let mut setup = router::setup(&problem, opts.grid, &selected);
     for ns in &mut setup.nets {
@@ -426,8 +442,9 @@ pub fn run_with(
             String::new()
         } else {
             let first: Vec<&str> = first.iter().map(|n| n.name.as_str()).collect();
-            let tracks = coupled.iter().filter_map(|c| c.1.as_ref());
-            format!(";order={first:?};pairs={:?}", tracks.collect::<Vec<_>>())
+            let pairs =
+                (coupled.iter()).map(|(x, c)| ([x.p, x.n].map(|k| &problem.nets[k].name), c));
+            format!(";order={first:?};pairs={:?}", pairs.collect::<Vec<_>>())
         };
         sha256::hex(
             format!(
@@ -537,31 +554,8 @@ pub fn run_with(
     let (mut tracks, mut vias) = smooth::geometry(&setup, &routes, &widths);
     // Safety net: exact clearance check of the new copper; nets with a violation are dropped.
     let violations = check::violations(&problem, &tracks, &vias);
-    let mut pairs_json = Vec::new();
     let mut pair_tracks = Vec::new();
-    for (pair, found) in &coupled {
-        let part = |k: usize, net: usize| {
-            let routed = tracks.iter().filter(|t| t.net == net);
-            let own = found.iter().flat_map(|c| &c.tracks);
-            let all: f64 = routed.chain(own.filter(|t| t.net == net)).map(long).sum();
-            let coupled = found.as_ref().map_or(0.0, |c| c.coupled[k]);
-            (coupled, all - coupled)
-        };
-        let (p, n) = (part(0, pair.p), part(1, pair.n));
-        let uncoupled = p.1.max(n.1);
-        let names = [pair.p, pair.n].map(|k| problem.nets[k].name.as_str());
-        if uncoupled > cfg.pairs.max_uncoupled + 1e-9 {
-            findings.push(format!(
-                "pair_uncoupled: {}, {}: {} mm",
-                names[0],
-                names[1],
-                output::mm(micrometres(uncoupled))
-            ));
-        }
-        pairs_json.push(
-            json!({"nets": names, "coupled_mm": micrometres(p.0.min(n.0)),
-                               "uncoupled_mm": micrometres(uncoupled)}),
-        );
+    for (_, found) in &coupled {
         pair_tracks.extend(found.iter().flat_map(|c| c.tracks.iter().cloned()));
     }
     let mut bad: Vec<usize> = violations.iter().map(|v| v.net).collect();
@@ -593,14 +587,41 @@ pub fn run_with(
     let groups: Vec<_> = (cfg.matches.iter())
         .map(|g| {
             let nets = g.nets.iter().filter_map(|n| problem.net_index(n));
-            let nets = nets.filter(|&k| selected.contains(&k) && !open(k));
+            // Nets outside of `--nets` count with the length they have.
+            let nets = nets.map(|k| (k, selected.contains(&k)));
+            let nets =
+                nets.filter(|&(k, free)| !open(k) && (free || tune::length(k, &old, &[]) > 0.0));
             (g.clone(), nets.collect::<Vec<_>>())
         })
         .collect();
     let matched = tune::run(&problem, &groups, &old, kept, &mut tracks, &vias);
+    let mut pairs_json = Vec::new();
+    let mut missed = false;
+    for (pair, found) in &coupled {
+        let part = |k: usize, net: usize| {
+            let coupled = found.as_ref().map_or(0.0, |c| c.coupled[k]);
+            (coupled, tune::length(net, &old, &tracks) - coupled)
+        };
+        let (p, n) = (part(0, pair.p), part(1, pair.n));
+        let uncoupled = p.1.max(n.1);
+        let names = [pair.p, pair.n].map(|k| problem.nets[k].name.as_str());
+        if uncoupled > cfg.pairs.max_uncoupled + 1e-9 {
+            missed |= cfg.pairs.given;
+            let mm = output::mm(micrometres(uncoupled));
+            findings.push(format!(
+                "pair_uncoupled: {}, {}: {mm} mm",
+                names[0], names[1]
+            ));
+        }
+        pairs_json.push(
+            json!({"nets": names, "coupled_mm": micrometres(p.0.min(n.0)),
+                               "uncoupled_mm": micrometres(uncoupled)}),
+        );
+    }
     for m in &matched {
         if m.shortfall() > 0.0 {
             let mm = output::mm(micrometres(m.shortfall()));
+            missed = true;
             findings.push(format!("match_failed: {}: {mm} mm", m.name));
         }
     }
@@ -619,9 +640,14 @@ pub fn run_with(
     for f in &findings {
         let _ = writeln!(err, "route: {f}");
     }
-    let missed = |f: &String| !f.starts_with(INCOMPLETE);
+    if !unrouted.is_empty() && coupled.iter().any(|c| c.1.is_some()) {
+        let _ = writeln!(
+            err,
+            "route: pairs were placed before the other nets; without them: [route.pairs] by_name = false"
+        );
+    }
     let exit = if unrouted.is_empty() {
-        if findings.iter().any(missed) {
+        if missed {
             EXIT_UNROUTED
         } else {
             EXIT_OK

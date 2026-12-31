@@ -100,7 +100,7 @@ fn in_zone(c: Pt, r: f64, z: &CuZone) -> bool {
     shape::inside(c, &z.pts) && shape::edge_dist(c, &z.pts) >= r - TOL
 }
 
-fn centre(s: &Shape) -> Pt {
+pub(crate) fn centre(s: &Shape) -> Pt {
     match s {
         Shape::RoundRect { c, .. } => *c,
         Shape::Capsule { a, b, .. } => ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0),

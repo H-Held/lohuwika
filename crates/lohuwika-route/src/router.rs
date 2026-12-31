@@ -283,6 +283,10 @@ pub fn setup(p: &Problem, g: f64, selected: &[usize]) -> Setup {
                 bbox: bb,
             });
         }
+        // One piece of copper: the net is whole (LoHuWiKa#108).
+        if groups.is_empty() && dead.len() == 1 && zones.is_empty() {
+            dead.clear();
+        }
         let gap = r.via_drill + h2h;
         let gap = (gap + grid::margin(g, gap)) / g;
         nets.push(NetSetup {
@@ -982,7 +986,9 @@ pub fn negotiate(
         } else {
             conflict_nets.clone()
         };
-        neg.to_route.retain(|k| place(k).is_none());
+        let stuck = stuck(s, &neg.routes, &conflict_nets);
+        neg.to_route
+            .retain(|k| place(k).is_none() || stuck.contains(k));
         neg.pres = (neg.pres * PRES_GROWTH).min(PRES_MAX);
         let stats = PassStats {
             pass: neg.pass,
@@ -995,8 +1001,26 @@ pub fn negotiate(
     Ok(if neg.done { End::Clean } else { End::MaxPasses })
 }
 
+/// Nets of `[route] order` with a conflict that the other nets cannot solve: with themselves or
+/// with each other.
+fn stuck(s: &Setup, routes: &[RoutedNet], conflict_nets: &[usize]) -> Vec<usize> {
+    let ordered = |k: &usize| s.nets[*k].priority.is_some();
+    if !conflict_nets.iter().any(ordered) {
+        return Vec::new();
+    }
+    let mut occ = Occupancy::new(s);
+    let all: Vec<usize> = (0..routes.len()).filter(ordered).collect();
+    for &k in &all {
+        occ.stamp(s, k, &routes[k], true);
+    }
+    (all.into_iter())
+        .filter(|&k| !occ.conflicts(s, k, &routes[k]).is_empty())
+        .collect()
+}
+
 /// Take the best routes and remove nets until no conflict is left: the net with the most
-/// conflict cells first (lowest index on ties), nets of `[route] order` last. Returns the routes and the removed nets.
+/// conflict cells first (lowest index on ties), nets of `[route] order` last. Returns the routes
+/// and the removed nets.
 pub fn resolve(s: &Setup, neg: &Negotiation) -> (Vec<RoutedNet>, Vec<usize>, Occupancy) {
     let mut routes = match &neg.best {
         Some(b) if !neg.done => b.routes.clone(),

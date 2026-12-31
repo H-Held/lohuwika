@@ -61,6 +61,50 @@ mod speed_medium {
         assert_eq!(kicad_drc(&out, false), Ok(()));
     }
 
+    /// KiCad does not know CAN_H and CAN_L as a pair: the clearance counts, not the gap.
+    #[test]
+    #[ignore = "needs kicad-cli (KiCad 10)"]
+    fn t108_a_pair_with_other_names_passes_kicad_drc() {
+        let d = Dir::new("kicad-108-can");
+        let board = d.copy("usb.kicad_pcb");
+        for (file, old, new) in [
+            (board.clone(), ["USB_P", "USB_N"], ["CAN_H", "CAN_L"]),
+            (
+                board.with_extension("kicad_pro"),
+                ["USB_*"; 2],
+                ["CAN_*"; 2],
+            ),
+        ] {
+            let text = std::fs::read_to_string(&file).expect("read");
+            let text = text.replace(old[0], new[0]).replace(old[1], new[1]);
+            std::fs::write(&file, text).expect("write");
+        }
+        let config = "[route.pairs]\nnets = [[\"CAN_H\", \"CAN_L\"]]\nmax_uncoupled_mm = 4\n";
+        d.write("lohuwika-layout.toml", config);
+        let r = route(&Options::new(&board)).expect("route");
+        assert_eq!(r.exit, 0, "{:?}", r.findings);
+        assert_eq!(kicad_drc(&r.out, false), Ok(()));
+    }
+
+    /// A clearance rule of the board wins over the gap of the pair.
+    #[test]
+    #[ignore = "needs kicad-cli (KiCad 10)"]
+    fn t108_a_pair_under_a_custom_rule_passes_kicad_drc() {
+        let d = Dir::new("kicad-108-dru");
+        let board = d.copy("usb.kicad_pcb");
+        let rule = "(version 1)\n(rule wide (constraint clearance (min 0.21mm)) (condition \"A.NetClass == 'USB'\"))\n";
+        d.write("usb.kicad_dru", rule);
+        let r = route(&Options::new(&board)).expect("route");
+        assert_eq!(kicad_drc(&r.out, false), Ok(()));
+    }
+
+    #[test]
+    #[ignore = "needs kicad-cli (KiCad 10)"]
+    fn t108_a_pair_with_vias_passes_kicad_drc() {
+        let (_d, out) = extended("usb_wall", "");
+        assert_eq!(kicad_drc(&out, false), Ok(()));
+    }
+
     #[test]
     #[ignore = "needs kicad-cli (KiCad 10)"]
     fn t108_c3_matched_bus_passes_kicad_drc() {

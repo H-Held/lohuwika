@@ -14,6 +14,7 @@ use lohuwika_layout::geom::{dist, Pt};
 use crate::config::PairConfig;
 use crate::grid::{self, Grid, Probe};
 use crate::model::{Item, Kind, Problem};
+use crate::post::centre;
 use crate::router::VIA_COST_MM;
 use crate::shape::Shape;
 use crate::smooth::TrackOut;
@@ -24,6 +25,9 @@ const REACH_MM: f64 = 3.0;
 const CORNER_COST_MM: f64 = 0.5;
 /// Cost of 1 mm between the pads and the section, in mm of section.
 const LEAD_COST: f32 = 1.5;
+
+/// States of one search; more need too much memory (about 50 bytes each).
+const MAX_STATES: usize = 6_000_000;
 
 /// The unit steps of the grid, each 45 degrees after the one before.
 const DIRS: [(i32, i32); 8] = [
@@ -62,7 +66,7 @@ pub fn partner(name: &str) -> Option<(String, bool)> {
 }
 
 /// Pairs of the board: those of the config, then those by name. Second: nets whose name asks for
-/// a partner that does not exist.
+/// a partner that does not exist. A lone `_N` is no such net: most of them are active low.
 pub fn find(p: &Problem, cfg: &PairConfig) -> (Vec<Pair>, Vec<usize>) {
     let mut pairs = Vec::new();
     let mut used = vec![false; p.nets.len()];
@@ -89,7 +93,8 @@ pub fn find(p: &Problem, cfg: &PairConfig) -> (Vec<Pair>, Vec<usize>) {
         match p.net_index(&other) {
             Some(o) if positive && !used[o] => pairs.push(Pair { p: k, n: o }),
             Some(_) => {}
-            None => alone.push(k),
+            None if positive => alone.push(k),
+            None => {}
         }
     }
     (pairs, alone)
@@ -111,11 +116,6 @@ struct End {
     n: Pt,
     layers: u64,
     items: [usize; 2],
-}
-
-fn centre(s: &Shape) -> Pt {
-    let (lo, hi) = s.bbox();
-    ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0)
 }
 
 /// The two ends of a pair that lie farthest apart. `None`: a net with less than two pads or with
@@ -249,6 +249,9 @@ impl Area<'_> {
         while let Some(Node { d, s, .. }) = heap.pop() {
             if d > seen.get(&s)?.0 {
                 continue;
+            }
+            if seen.len() > MAX_STATES {
+                return None;
             }
             if s == goal {
                 let mut points = Vec::new();
@@ -404,13 +407,22 @@ fn finish(e: &End, lines: [&[Pt]; 2], how: Finish) -> [Vec<Pt>; 2] {
     }
 }
 
+/// Whether both nets have a class with a track that is more than twice as wide as the one of a
+/// pair: supply nets such as `BAT+` and `BAT-`.
+pub fn too_thin(p: &Problem, x: Pair) -> bool {
+    [x.p, x.n].iter().any(|&k| {
+        let rule = &p.nets[k].rule;
+        rule.track_width > 2.0 * rule.pair_width + 1e-9
+    })
+}
+
 /// Route the coupled section of `pair`. `None`: there is no place for one, or the pads do not
 /// allow it; the router then routes both nets alone.
 pub fn route(p: &Problem, g: f64, pair: Pair) -> Option<Coupled> {
     let ends = ends(p, pair)?;
     let (rp, rn) = (&p.nets[pair.p].rule, &p.nets[pair.n].rule);
     let width = rp.pair_width.max(rn.pair_width);
-    let gap = rp.pair_gap.max(rn.pair_gap);
+    let gap = p.gap(pair);
     let off = (width + gap) / 2.0;
     let clearance = rp.clearance.max(rn.clearance);
     let grid = Grid::new(p.bbox, g);

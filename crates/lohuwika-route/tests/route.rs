@@ -474,6 +474,24 @@ fn c8_resume_with_the_state_of_another_board() {
     let e = route(&o).expect_err("order").to_string();
     assert!(e.contains("made with other options"), "{e}");
     fs::remove_file(&config).expect("rm");
+    // Other pairs, also when neither gets a coupled section.
+    let bus = d.copy("bus.kicad_pcb");
+    let pair = |nets: &str| {
+        let text = format!("[route.pairs]\nnets = [{nets}]\n");
+        d.write("lohuwika-layout.toml", &text);
+    };
+    let project =
+        "{\"net_settings\": {\"classes\": [{\"name\": \"Default\", \"diff_pair_gap\": 60}]}}";
+    d.write("bus.kicad_pro", project);
+    pair("[\"D0\", \"D1\"]");
+    let mut o = Options::new(&bus);
+    route(&o).expect("first pair");
+    o.resume = true;
+    route(&o).expect("same pair");
+    pair("[\"D2\", \"D3\"]");
+    let e = route(&o).expect_err("other pair").to_string();
+    assert!(e.contains("made with other options"), "{e}");
+    fs::remove_file(&config).expect("rm");
     // Missing state.
     fs::remove_file(&state).expect("rm");
     let mut o = Options::new(&small);

@@ -52,6 +52,8 @@ pub struct PairConfig {
     pub nets: Vec<(String, String)>,
     /// Allowed length of a net outside of the coupled section, mm.
     pub max_uncoupled: f64,
+    /// The config has this part: too much uncoupled length is an error.
+    pub given: bool,
 }
 
 impl Default for PairConfig {
@@ -60,6 +62,7 @@ impl Default for PairConfig {
             by_name: true,
             nets: Vec::new(),
             max_uncoupled: 2.0,
+            given: false,
         }
     }
 }
@@ -255,7 +258,10 @@ fn millimetres(
 }
 
 fn pairs(path: &Path, line: usize, value: &toml::Node) -> Result<PairConfig, RouteError> {
-    let mut out = PairConfig::default();
+    let mut out = PairConfig {
+        given: true,
+        ..PairConfig::default()
+    };
     let Data::Table(t) = &value.data else {
         return Err(invalid(path, line, "[route.pairs] must be a table"));
     };

@@ -16,6 +16,7 @@ invented. No tracks: the router adds them. Built with KiCad 10.0.8 `pcbnew` by
 | `pullback.kicad_pcb` | 2 | 40 x 30 mm (LoHuWiKa#240), routed by hand, no zone; via in the middle of TP1 (net A), via half on TP3 (net B), both to B.Cu and back to F.Cu by a second via outside pads | post C8 |
 | `usb.kicad_pcb` + `.kicad_pro` | 2 | 40 x 20 mm (LoHuWiKa#108); USB_P, USB_N, VBUS, GND from pads 0.5 mm apart to pads 0.65 mm apart; a GND pad in the way; net class `USB` with gap 0.15 mm | 108 C1 |
 | `usb_alone.kicad_pcb` + `.kicad_pro` | 2 | `usb` without the net USB_N | 108 C2 |
+| `usb_wall.kicad_pcb` + `.kicad_pro` | 2 | `usb` with a keepout for tracks on F.Cu from x = 26 to 28, vias allowed: the pair has to change the layer | 108 |
 | `bus.kicad_pcb` | 2 | 50 x 31 mm (LoHuWiKa#108); D0 to D7, 3 mm apart, 40 mm to 29.5 mm long | 108 C3 |
 | `bus_tight.kicad_pcb` | 2 | the same, 0.6 mm apart: no room for serpentines | 108 C4 |
 
