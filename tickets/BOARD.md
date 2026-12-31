@@ -26,7 +26,7 @@ counts.
 | 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | paused | medium | - | dev | none |
 | 389 | [Speed: `short_no_trip.cir` takes 28 s instead of 1 s](389-short-on-line-slow/rd.md) | ready | hard | - | dev | none |
 | 390 | [Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s](390-cosim-test-hang/rd.md) | ready | medium | - | dev | none |
-| 391 | [Cleanup after 384 to 388](391-cleanup/rd.md) | ready | medium | - | dev | none |
+| 391 | [Cleanup after 384 to 388](391-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
