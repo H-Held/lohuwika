@@ -1,10 +1,10 @@
 # 385 - Bug: `generic_led_strip` feeds in power when `v_nominal` is below `v_knee`
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (one part file, one limit)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/385-led-strip-nominal-below-knee
 - Merge into: dev

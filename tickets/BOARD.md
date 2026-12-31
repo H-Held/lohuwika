@@ -24,10 +24,10 @@ counts.
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
 | 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | paused | medium | - | dev | none |
-| 385 | [Bug: `generic_led_strip` feeds in power when `v_nominal` is below `v_knee`](385-led-strip-nominal-below-knee/rd.md) | ready | easy | - | dev | none |
-| 386 | [Bug: `torque_shaft` of `generic_motor_dc +speed_input` rings with `uic`](386-dc-motor-speed-input-ringing/rd.md) | ready | medium | - | dev | none |
-| 387 | [Bug: pin currents of `generic_motor_dc +brush_drop` differ by up to 0.4 %](387-dc-motor-brush-current/rd.md) | ready | medium | - | dev | none |
-| 388 | [`generic_servo_hobby`: no warning when it gives more power than it takes](388-servo-power-without-warning/rd.md) | ready | easy | - | dev | none |
+| 385 | [Bug: `generic_led_strip` feeds in power when `v_nominal` is below `v_knee`](385-led-strip-nominal-below-knee/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 386 | [Bug: `torque_shaft` of `generic_motor_dc +speed_input` rings with `uic`](386-dc-motor-speed-input-ringing/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 387 | [Bug: pin currents of `generic_motor_dc +brush_drop` differ by up to 0.4 %](387-dc-motor-brush-current/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 388 | [`generic_servo_hobby`: no warning when it gives more power than it takes](388-servo-power-without-warning/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 389 | [Speed: `short_no_trip.cir` takes 28 s instead of 1 s](389-short-on-line-slow/rd.md) | ready | hard | - | dev | none |
 | 390 | [Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s](390-cosim-test-hang/rd.md) | ready | medium | - | dev | none |
 
