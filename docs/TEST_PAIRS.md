@@ -369,7 +369,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `generic_motor_ac_3ph +delta` | `cli/motor_induction::mot231_c21_delta_at_a_lower_voltage` | `cli/motor_induction::without_delta_the_lower_voltage_is_too_low` |
 | `generic_motor_ac_1ph` with its signals | `cli/motor_induction::single_phase_transient_against_an_own_integration` `cli/motor_induction::mot231_c24_symmetrical_two_phase_motor` | `cli/motor_induction::mot231_c26_main_winding_alone_does_not_start` `cli/motor_induction::mot231_c27_turns_ratio_of_zero` |
 | `generic_motor_dc` with its signals | `cli/motors::mot014_c11_speed_and_time_constant` `cli/motors::mot014_c09_power_balance` | `cli/motors::mot014_c33_power_balance_detects_a_wrong_loss` `cli/motors::mot014_c04_inertia_of_zero` |
-| `generic_motor_dc +brush_drop` | `cli/motors::mot014_c14_brush_drop` | `cli/motors::mot014_c10_supply_below_the_brush_drop` |
+| `generic_motor_dc +brush_drop` | `cli/motors::mot014_c14_brush_drop` `cli/motors::t387_c1_both_pin_currents_are_equal` | `cli/motors::mot014_c10_supply_below_the_brush_drop` |
 | `generic_motor_dc +coulomb_friction` | `cli/motors::transient_with_all_features` | `cli/motors::mot014_c15_default_features_change_nothing` |
 | `generic_motor_dc +thermal` | `cli/motors::mot014_c16_winding_heats_up` | `cli/motors::mot014_c17_heat_capacity_of_zero` |
 | `generic_motor_stepper` with its signals | `cli/motor_stepper::mot232_c28_twenty_full_steps` `cli/motor_stepper::mot232_c29_static_torque` `cli/motor_stepper::power_balance_at_constant_speed` | `cli/motor_stepper::mot232_c36_overload_loses_steps` `cli/motor_stepper::mot232_c31_steps_per_rev_of_zero` |

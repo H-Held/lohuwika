@@ -453,6 +453,35 @@ fn transient_with_all_features() {
     }
 }
 
+/// LoHuWiKa#387: what enters at `a` leaves at `b`, also when the winding with a large inductance
+/// makes the solver inexact.
+#[test]
+fn t387_c1_both_pin_currents_are_equal() {
+    let all = "+coulomb_friction +thermal";
+    for (volts, set, current) in [
+        ("12", "", true),
+        ("12", all, true),
+        ("sin(0 12 50)", all, true),
+        // Below `v_brush` no current flows.
+        ("0.5", all, false),
+        ("0", "", false),
+    ] {
+        let t = table(&format!(
+            "V1 a 0 {volts}\nX1 a 0 generic_motor_dc l_winding=100 +brush_drop {set}\n{}\n.tran 10u 1m",
+            probes(&["a", "b"])
+        ));
+        let (a, b) = (into(&t, "a"), into(&t, "b"));
+        for (a, b) in a.iter().zip(b) {
+            assert!(
+                (a + b).abs() <= (1e-6 * a.abs()).max(1e-9),
+                "{volts} {set}: {a:e} {b:e}"
+            );
+        }
+        let largest = a.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        assert_eq!(largest > 1e-9, current, "{volts} {set}: {largest:e}");
+    }
+}
+
 /// The energy into the terminals is the heat of winding and brushes, the energy of the winding
 /// and the work on the back-EMF. The work of the torque `k_t * i` is the friction, the work on
 /// load and shaft and the energy of the rotor. TC-386-1: also at a given speed, from the row after

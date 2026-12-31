@@ -645,6 +645,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `generic_motor_dc +brush_drop`: the current out of pin `b` is the current into pin `a`; before, up to 0.9 mA of 0.2 A were missing with a
+  large `l_winding`. Voltage and current of the brushes keep their curve; without `+brush_drop` nothing changes (LoHuWiKa#387). (Z)
 - `generic_motor_dc` and `generic_motor_bldc_3ph` with `+speed_input`: a speed that is there at time 0 with `uic` gives a large
   `torque_shaft` in one step only; before, `torque_shaft` and `p_shaft` changed their sign in every step until the end of the run (DC motor at
   100 rad/s: 15.8 kN m instead of -0.0549 N m). Runs with `+speed_input` have about 20 more rows after time 0; without it nothing changes
