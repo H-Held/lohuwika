@@ -16,6 +16,7 @@ pub use crate::board::NO_DOCUMENT;
 use crate::error::McpError;
 use crate::kicad::{KicadClient, KicadError, AS_UNHANDLED};
 use crate::kicad_cli::{self, RunError};
+use crate::leftovers;
 use crate::proto::{self, Writer};
 use crate::server::{Context, Log};
 use crate::tools::{Component, Kind, Level, Param, Tool};
@@ -343,7 +344,7 @@ impl TempDir {
             use std::os::unix::fs::DirBuilderExt;
             b.mode(0o700);
         }
-        b.create(&p).map_err(|e| fail(e.to_string()))?;
+        leftovers::folder(&p, || b.create(&p)).map_err(|e| fail(e.to_string()))?;
         Ok(Self(p))
     }
 }
@@ -351,6 +352,7 @@ impl TempDir {
 impl Drop for TempDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
+        leftovers::forget_folder(&self.0);
     }
 }
 

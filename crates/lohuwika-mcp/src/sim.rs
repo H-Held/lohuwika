@@ -14,6 +14,7 @@
 
 use crate::checks::TempDir;
 use crate::error::McpError;
+use crate::leftovers;
 use crate::lock;
 use crate::server::Context;
 use crate::tools::{Component, Kind, Level, Param, Tool};
@@ -367,14 +368,17 @@ fn import(
             let _ = tx.send(read_capped(err, MAX_TEXT as u64));
         });
     }
+    let program = leftovers::program(child, false);
     let end = Instant::now() + IMPORT_TIMEOUT;
     let status = loop {
-        match child.try_wait() {
+        match program
+            .ended()
+            .and_then(|e| e.map(|()| program.finish()).transpose())
+        {
             Ok(Some(s)) => break s,
             Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),
             Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait();
+                program.kill();
                 return Err(McpError::lohuwika_error(format!(
                     "LoHuWiKa import did not finish within {} s",
                     IMPORT_TIMEOUT.as_secs()
