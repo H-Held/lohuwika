@@ -1,10 +1,10 @@
 # 373 - Missing and weak tests found by cleanup 365
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (many small tests in 6 crates)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#365)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/373-tests-after-365
 - Merge into: dev
