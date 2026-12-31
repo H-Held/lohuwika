@@ -680,3 +680,88 @@ fn step074_arguments_are_refused() {
         assert!(r.err.contains(text), "{}", r.err);
     }
 }
+
+/// LoHuWiKa#381: `.tran` ends at 5 ms, the pulse does not.
+#[test]
+fn t381_a_pulse_goes_on_after_the_end_of_tran() {
+    let text = "pulse\nV1 in 0 pulse(0 5 1m)\nR1 in 0 1k\n.tran 10u 5m\n.end\n";
+    let mut s = Session::loaded("session-pulse", text);
+    s.ok("advance", json!({"until": "20m"}));
+    let curve = s.get("v(in)", 1.1e-3);
+    assert!(curve.len() > 100);
+    assert!(curve.iter().all(|p| p.1 == 5.0), "{curve:?}");
+    // A width in the netlist counts.
+    let text = text.replace("(0 5 1m)", "(0 5 1m 1u 1u 7m 50m)");
+    let mut s = Session::loaded("session-pulse-width", &text);
+    s.ok("advance", json!({"until": "20m"}));
+    let curve = s.get("v(in)", 0.0);
+    assert_eq!((at(&curve, 7.9e-3), at(&curve, 8.2e-3)), (5.0, 0.0));
+}
+
+/// LoHuWiKa#381: random values end with `.tran`: `load` says so. Notices of the import are there.
+#[test]
+fn t381_load_names_random_sources() {
+    let text = "noise\nV1 in 0 telegraph(ton=1u toff=1u)\nR1 in 0 1k\n.tran 1u 100u\n.end\n";
+    let mut s = Session::new("session-random", text);
+    let r = s.ok("load", json!({"netlist": "n.cir"}));
+    let notices = r["warnings"].as_array().unwrap();
+    let end = "v1: random values up to the .tran end time only; constant after it";
+    let has = |n: &Value| n.as_str().unwrap().ends_with(end);
+    assert_eq!(notices.iter().filter(|n| has(n)).count(), 1, "{r}");
+    std::fs::write(s.dir.join("n.cir"), RC).unwrap();
+    let r = s.ok("load", json!({"netlist": "n.cir"}));
+    assert_eq!(r["warnings"], json!([]));
+}
+
+/// LoHuWiKa#381: a wrong notification is dropped like a right one.
+#[test]
+fn t381_notifications_get_no_answer() {
+    let mut s = Session::loaded("session-notify", RC);
+    s.line(r#"{"jsonrpc":"2.0","method":"advance","params":[1]}"#);
+    s.line(r#"{"jsonrpc":"2.0","method":"advance","expect_api":"99"}"#);
+    s.line(r#"{"jsonrpc":"2.0","method":"fly"}"#);
+    // `call` takes the next line: it has to be this answer.
+    assert_eq!(s.ok("snapshot", json!({}))["time"], 0.0);
+    // With an id the same is answered.
+    let a = s.raw(r#"{"jsonrpc":"2.0","id":9,"method":"advance","params":[1]}"#);
+    assert_eq!((&a["id"], &a["error"]["code"]), (&json!(9), &json!(-32602)));
+}
+
+/// LoHuWiKa#381: the id of a snapshot that is gone does not come back.
+#[test]
+fn t381_ids_are_not_used_again() {
+    let mut s = Session::loaded("session-ids", RC);
+    for id in 1..3 {
+        assert_eq!(s.ok("snapshot", json!({}))["id"], id);
+        s.ok("advance", json!({"until": f64::from(id) * 1e-3}));
+    }
+    s.ok("restore", json!({"id": 1}));
+    assert_eq!(s.ok("snapshot", json!({}))["id"], 3);
+    let gone = "E1113: unknown snapshot 2";
+    s.fails("restore", json!({"id": 2}), -32004, gone);
+    let missing = "\"id\" must be the id of a snapshot";
+    s.fails("restore", json!({}), -32602, missing);
+}
+
+/// LoHuWiKa#381: a `stop` with a mistake ends nothing.
+#[test]
+fn t381_a_wrong_stop_is_refused() {
+    let mut s = Session::new("session-stop", RC);
+    let text = "unknown key \"x\" in \"params\"";
+    s.fails("stop", json!({"x": 1}), -32602, text);
+    s.ok("load", json!({"netlist": "n.cir"}));
+    let a = s.send("advance", json!({"until": "5m"}));
+    let b = s.send("stop", json!({"x": 1}));
+    let done = s.read();
+    assert_eq!(
+        (&done["id"], &done["result"]["done"]),
+        (&json!(a), &json!(true))
+    );
+    let refused = s.read();
+    assert_eq!(
+        (&refused["id"], &refused["error"]["message"]),
+        (&json!(b), &json!(text))
+    );
+    s.ok("stop", json!({}));
+    assert_eq!(s.end().0, Some(0));
+}

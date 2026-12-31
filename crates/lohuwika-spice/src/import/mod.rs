@@ -81,6 +81,9 @@ pub struct ImportOptions {
     /// Replaces the `.tran` tstop, in s: everything is built as if the netlist had it (defaults of
     /// sources, random sources, largest step, windows of `.meas` and `.fft`, [`Settings::stop`]).
     pub stop: Option<f64>,
+    /// The run may go on after the `.tran` tstop (`lohuwika session`, LoHuWiKa#381): a pulse without a
+    /// width or a period has no end, and a notice names every source whose values end at tstop.
+    pub open_end: bool,
     /// Circuit temperature in degC (`--temp`, LoHuWiKa#218); wins over `.temp`. Flatten the
     /// netlist with [`ImportOptions::flatten`]: `temper` in its expressions needs it.
     pub temperature: Option<f64>,
@@ -105,6 +108,12 @@ impl ImportOptions {
     }
 }
 
+/// Notice of [`ImportOptions::open_end`] about a trace of random values.
+fn random_ends(loc: &crate::netlist::SourceLoc, name: &str) -> Diagnostic {
+    let text = format!("{name}: random values up to the .tran end time only; constant after it");
+    Diagnostic::new(loc, text)
+}
+
 impl Default for ImportOptions {
     fn default() -> Self {
         Self {
@@ -112,6 +121,7 @@ impl Default for ImportOptions {
             fast: None,
             max_step: None,
             stop: None,
+            open_end: false,
             temperature: None,
         }
     }
@@ -448,6 +458,12 @@ impl Importer<'_> {
         self.sim.limits = builder.limits;
         self.sim.clamps = builder.clamps;
         self.sim.fuses.clone_from(&plan.fuses);
+        if self.opt.open_end {
+            let loc = self.net.parts.first().map(|c| c.loc.clone());
+            let names = plan.items.iter().filter_map(parts::random_source);
+            let notices = names.filter_map(|n| Some(random_ends(loc.as_ref()?, &n)));
+            self.sim.notices.extend(notices);
+        }
         self.sim.stimulus_files = plan.items.iter().filter_map(parts::file_of).collect();
         self.sim.parts = Some(PartView::new(plan, &self.sim.circuit));
         let small_signal = self.sim.ac.is_some() || self.sim.noise.is_some();

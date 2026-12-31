@@ -43,7 +43,7 @@ pub use stimulus::{DriveClamp, StimulusFile};
 pub use view::PartView;
 
 pub(crate) use build::{join, Builder};
-pub(crate) use expand::{file_of, Needs, Plan};
+pub(crate) use expand::{file_of, random_source, Needs, Plan};
 pub(crate) use instance::{find_param, is as means_param};
 pub(crate) use stimulus::{no_instance, stimuli};
 

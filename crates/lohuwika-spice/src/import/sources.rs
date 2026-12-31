@@ -135,7 +135,12 @@ impl Importer<'_> {
             );
         }
         let step = self.tran.step;
-        let stop = self.tran.stop;
+        // Without an end: later than any run, but a number that still adds.
+        let stop = if self.opt.open_end {
+            1e9
+        } else {
+            self.tran.stop
+        };
         w.pulse = true;
         w.low = a[0];
         w.high = a[1];

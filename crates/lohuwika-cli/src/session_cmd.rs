@@ -10,8 +10,8 @@ use std::collections::VecDeque;
 use std::io::{BufRead, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, Receiver, TryRecvError};
-use std::sync::Arc;
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use lohuwika_core::sim::circuit::{SimResult, Snapshot, Transient};
@@ -77,13 +77,15 @@ pub(crate) fn session_command(args: &[String], out: &mut dyn Write, err: &mut dy
         return usage_error(err, &format!("{what} '{a}'"));
     }
     let over = Arc::new(AtomicBool::new(false));
-    serve(&mut Peer::new(read_stdin(over.clone()), out));
+    let ended = Arc::new(OnceLock::new());
+    let lines = read_stdin(over.clone(), ended.clone());
+    serve(&mut Peer::new(lines, ended, out));
     over.store(true, Ordering::SeqCst);
     EXIT_OK
 }
 
-/// The lines of the standard input. `over`: the session ended by itself.
-fn read_stdin(over: Arc<AtomicBool>) -> Receiver<Vec<u8>> {
+/// The lines of the standard input. `over`: the session ended by itself. `ended`: when the input did.
+fn read_stdin(over: Arc<AtomicBool>, ended: Arc<OnceLock<Instant>>) -> Receiver<Vec<u8>> {
     let (send, lines) = channel();
     std::thread::spawn(move || {
         let mut input = std::io::stdin().lock();
@@ -95,6 +97,7 @@ fn read_stdin(over: Arc<AtomicBool>) -> Receiver<Vec<u8>> {
                 Ok(_) => {}
             }
         }
+        ended.get_or_init(Instant::now);
         drop(send);
         std::thread::sleep(LATEST_END);
         if !over.load(Ordering::SeqCst) {
@@ -108,20 +111,24 @@ fn read_stdin(over: Arc<AtomicBool>) -> Receiver<Vec<u8>> {
 struct Peer<'a> {
     lines: Receiver<Vec<u8>>,
     /// Requests that came while another one ran.
-    waiting: VecDeque<Result<Request, (Value, Failure)>>,
-    /// The input ended: when the session ends at the latest.
-    end: Option<Instant>,
+    waiting: VecDeque<Result<Request, (Option<Value>, Failure)>>,
+    /// When the input ended.
+    ended: Arc<OnceLock<Instant>>,
     out: &'a mut dyn Write,
     /// Nobody reads the output any more.
     deaf: bool,
 }
 
 impl<'a> Peer<'a> {
-    fn new(lines: Receiver<Vec<u8>>, out: &'a mut dyn Write) -> Self {
+    fn new(
+        lines: Receiver<Vec<u8>>,
+        ended: Arc<OnceLock<Instant>>,
+        out: &'a mut dyn Write,
+    ) -> Self {
         Self {
             lines,
             waiting: VecDeque::new(),
-            end: None,
+            ended,
             out,
             deaf: false,
         }
@@ -133,13 +140,12 @@ impl<'a> Peer<'a> {
         }
     }
 
-    fn input_ended(&mut self) {
-        self.end
-            .get_or_insert_with(|| Instant::now() + LAST_REQUESTS);
-    }
-
     fn late(&self) -> bool {
-        self.deaf || self.end.is_some_and(|end| Instant::now() >= end)
+        self.deaf
+            || self
+                .ended
+                .get()
+                .is_some_and(|end| end.elapsed() >= LAST_REQUESTS)
     }
 
     /// The next request; the ones that need no circuit are answered here. `None`: the session ends.
@@ -156,7 +162,7 @@ impl<'a> Peer<'a> {
                 continue;
             };
             match request {
-                Err((id, failure)) => self.answer(Some(id), Err(failure)),
+                Err((id, failure)) => self.answer(id, Err(failure)),
                 Ok(r) if matches!(&r.method[..], "hello" | "lohuwika.version") => {
                     let v = VersionInfo::current();
                     let version = json!({
@@ -179,17 +185,10 @@ impl<'a> Peer<'a> {
 
     /// Whether a running `advance` goes on: not after `stop`, the end of the input or of the reader.
     fn go_on(&mut self) -> bool {
-        loop {
-            match self.lines.try_recv() {
-                Ok(line) => self.take(&line),
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    self.input_ended();
-                    break;
-                }
-            }
+        while let Ok(line) = self.lines.try_recv() {
+            self.take(&line);
         }
-        let stop = |r: &Result<Request, _>| matches!(r, Ok(r) if r.method == "stop");
+        let stop = |r: &Result<Request, _>| matches!(r, Ok(r) if r.method == "stop" && r.params.is_empty());
         !self.late() && !self.waiting.iter().any(stop)
     }
 
@@ -209,14 +208,17 @@ impl<'a> Peer<'a> {
     }
 }
 
-/// The request in `line`, or the id and the error of its answer.
-fn parse(line: &[u8]) -> Result<Request, (Value, Failure)> {
+/// The request in `line`, or the id and the error of its answer. No id: a notification, no answer.
+fn parse(line: &[u8]) -> Result<Request, (Option<Value>, Failure)> {
     let message: Value = serde_json::from_slice(line)
-        .map_err(|e| (Value::Null, (PARSE, format!("Parse error: {e}"))))?;
+        .map_err(|e| (Some(Value::Null), (PARSE, format!("Parse error: {e}"))))?;
     let id = message.get("id").cloned();
     let known = id.clone().filter(|i| i.is_string() || i.is_number());
-    let refuse = |code, text: &str| (known.clone().unwrap_or_default(), (code, text.to_owned()));
-    let invalid = |why: &str| refuse(INVALID_REQUEST, &format!("Invalid Request: {why}"));
+    // What is no request at all is answered with the id `null`.
+    let invalid = |why: &str| {
+        let failure = (INVALID_REQUEST, format!("Invalid Request: {why}"));
+        (Some(known.clone().unwrap_or_default()), failure)
+    };
     if !message.is_object() {
         return Err(invalid("one JSON object per line"));
     }
@@ -240,12 +242,15 @@ fn parse(line: &[u8]) -> Result<Request, (Value, Failure)> {
         let name = text(client.and_then(|c| c.get("name")), "client");
         let version = text(client.and_then(|c| c.get("version")), "0.0.0");
         check_compat(&name, &version, &text(Some(expect), ""))
-            .map_err(|e| refuse(RPC_INCOMPATIBLE, &e.to_string()))?;
+            .map_err(|e| (id.clone(), (RPC_INCOMPATIBLE, e.to_string())))?;
     }
     let params = match message.get("params") {
         None => Map::new(),
         Some(Value::Object(p)) => p.clone(),
-        Some(_) => return Err(refuse(INVALID_PARAMS, "\"params\" must be an object")),
+        Some(_) => {
+            let text = "\"params\" must be an object".to_owned();
+            return Err((id, (INVALID_PARAMS, text)));
+        }
     };
     Ok(Request {
         id,
@@ -324,7 +329,10 @@ fn load(params: &Map<String, Value>) -> Result<Loaded, Failure> {
     } else {
         Some(parts_cmd::load(&libraries, nowhere).map_err(first)?)
     };
-    let opt = ImportOptions::default();
+    let opt = ImportOptions {
+        open_end: true,
+        ..ImportOptions::default()
+    };
     let flat = opt.flatten(&boards::read(netlist), library.is_some(), &[]);
     let mut sim = crate::import(&flat, library.as_ref(), &opt, nowhere).map_err(first)?;
     if !sim.transient {
@@ -421,7 +429,11 @@ fn serve(peer: &mut Peer<'_>) {
                 },
                 Err(e) => peer.answer(request.id, Err(e)),
             },
-            "stop" => return stop(peer, request),
+            "stop" => {
+                if stop(peer, request) {
+                    return;
+                }
+            }
             _ => peer.answer(
                 request.id,
                 Err((NO_NETLIST, "E1110: no netlist loaded".into())),
@@ -430,8 +442,12 @@ fn serve(peer: &mut Peer<'_>) {
     }
 }
 
-fn stop(peer: &mut Peer<'_>, request: Request) {
-    peer.answer(request.id, only(&request.params, &[]).map(|()| json!({})));
+/// Whether the session ends: not with wrong `params`.
+fn stop(peer: &mut Peer<'_>, request: Request) -> bool {
+    let answer = only(&request.params, &[]).map(|()| json!({}));
+    let ends = answer.is_ok();
+    peer.answer(request.id, answer);
+    ends
 }
 
 /// What follows a loaded netlist.
@@ -461,6 +477,8 @@ fn run(peer: &mut Peer<'_>, mut net: Loaded, id: Option<Value>) -> After {
         .iter()
         .map(|w| w.format_with("warning"))
         .collect();
+    let notices = net.sim.notices.iter().chain(&net.sim.temperature_notices);
+    warnings.extend(notices.map(|n| n.format_with("notice")));
     if let Ok(r) = t.result() {
         warnings.extend(r.warning.lines().map(str::to_owned));
     }
@@ -468,9 +486,10 @@ fn run(peer: &mut Peer<'_>, mut net: Loaded, id: Option<Value>) -> After {
     let answer = json!({"time": 0.0, "signals": names, "warnings": warnings});
     peer.answer(id, Ok(answer));
 
-    let mut saved: Vec<Saved> = Vec::new();
+    let mut saved = Vec::new();
+    let (mut last_id, mut told) = (0, 0);
     loop {
-        let change = match follow(peer, &net, &mut t, &mut saved) {
+        let change = match follow(peer, &net, &mut t, &mut saved, &mut last_id, &mut told) {
             Ok(change) => change,
             Err(after) => return after,
         };
@@ -510,23 +529,30 @@ fn follow(
     net: &Loaded,
     t: &mut Transient<'_>,
     saved: &mut Vec<Saved>,
+    last_id: &mut u64,
+    told: &mut usize,
 ) -> Result<Change, After> {
     while let Some(request) = peer.next() {
         let Request { id, method, params } = &request;
         let answer = match &method[..] {
             "load" => return Err(After::Load(request)),
             "stop" => {
-                stop(peer, request);
-                return Err(After::End);
+                if stop(peer, request) {
+                    return Err(After::End);
+                }
+                continue;
             }
-            "advance" => advance(peer, t, params, id.as_ref()),
+            "advance" => advance(peer, t, params, id.as_ref(), told),
             "get" => t
                 .result()
                 .map_err(|e| engine(&e))
                 .and_then(|r| get(params, &net.columns, r)),
             "snapshot" => only(params, &[])
                 .and_then(|()| t.snapshot().map_err(|e| engine(&e)))
-                .map(|state| snapshot(net, saved, state)),
+                .map(|state| {
+                    *last_id += 1;
+                    snapshot(net, saved, state, *last_id)
+                }),
             "set_param" => match new_value(net, params) {
                 Ok(value) => match t.snapshot() {
                     Ok(from) => {
@@ -567,8 +593,7 @@ fn follow(
     Err(After::End)
 }
 
-fn snapshot(net: &Loaded, saved: &mut Vec<Saved>, state: Snapshot) -> Value {
-    let id = saved.last().map_or(1, |s| s.id + 1);
+fn snapshot(net: &Loaded, saved: &mut Vec<Saved>, state: Snapshot, id: u64) -> Value {
     // Every snapshot has the same parameters, see `run`.
     let values = saved.last().map_or(Vec::new(), |s| {
         let now = |&(p, _): &(Param, f64)| Some((p, net.sim.param_value(p)?));
@@ -582,7 +607,9 @@ fn snapshot(net: &Loaded, saved: &mut Vec<Saved>, state: Snapshot) -> Value {
 /// Index in `saved` of the snapshot that `restore` names.
 fn find(saved: &[Saved], params: &Map<String, Value>) -> Result<usize, Failure> {
     only(params, &["id"])?;
-    let id = params.get("id").unwrap_or(&Value::Null);
+    let id = params
+        .get("id")
+        .ok_or_else(|| needs("id", "the id of a snapshot"))?;
     let k = saved.iter().position(|s| id.as_u64() == Some(s.id));
     k.ok_or_else(|| (NO_SNAPSHOT, format!("E1113: unknown snapshot {id}")))
 }
@@ -602,21 +629,22 @@ fn new_value(net: &Loaded, params: &Map<String, Value>) -> Result<(Param, f64), 
     Ok((p, value))
 }
 
-/// Run on, with `progress` messages.
+/// Run on, with `progress` messages. `told`: number of notices of the run the client has.
 fn advance(
     peer: &mut Peer<'_>,
     t: &mut Transient<'_>,
     params: &Map<String, Value>,
     id: Option<&Value>,
+    told: &mut usize,
 ) -> Answer {
     only(params, &["until"])?;
     let until = number(params, "until")?;
-    let notices = |t: &Transient<'_>| t.result().map_or(0, |r| r.notices.len());
-    let before = notices(t);
-    let mut told = Instant::now();
+    // After a `restore` the later ones are gone, and come again.
+    *told = (*told).min(t.result().map_or(0, |r| r.notices.len()));
+    let mut shown = Instant::now();
     let done = t.advance_while(until, &mut |now| {
-        if told.elapsed() >= PROGRESS {
-            told = Instant::now();
+        if shown.elapsed() >= PROGRESS {
+            shown = Instant::now();
             let params = json!({"id": id, "time": now, "until": until});
             peer.send(&json!({"jsonrpc": "2.0", "method": "progress", "params": params}));
         }
@@ -624,6 +652,28 @@ fn advance(
     });
     let done = done.map_err(|e| engine(&e))?;
     let r = t.result().map_err(|e| engine(&e))?;
-    let new = r.notices.get(before..).unwrap_or_default();
+    let new = r.notices.get(*told..).unwrap_or_default();
+    *told = r.notices.len();
     Ok(json!({"time": t.time(), "done": done, "notices": new}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// LoHuWiKa#381: the time for the last requests counts from the end of the input, not from the
+    /// moment a request notices it.
+    #[test]
+    fn the_last_requests_count_from_the_end_of_the_input() {
+        let (_send, lines) = channel();
+        let ended = Arc::new(OnceLock::new());
+        let mut out = Vec::new();
+        let mut peer = Peer::new(lines, ended.clone(), &mut out);
+        assert!(peer.go_on());
+        std::thread::sleep(Duration::from_millis(20));
+        let now = Instant::now();
+        assert_eq!(ended.set(now - LAST_REQUESTS), Ok(()));
+        assert!(!peer.go_on());
+        assert!(LATEST_END > LAST_REQUESTS);
+    }
 }
