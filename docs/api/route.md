@@ -265,6 +265,7 @@ tracks; vias pass through it. Copper zones of a net on a blocked layer
   required distance `h`, so the straight pieces between two cell centres keep
   the clearance too.
 - Each net is a tree: A* from the routed part to the nearest open pad group.
+  A new via keeps the hole to hole distance to the vias that the net already has.
 - Cost of a cell `(1 + history) · (1 + present · occupancy)`. Present factor
   0.5, times 1.3 per pass, at most 30. Conflict cells get history 0.6 per pass
   plus 3.2 spread over 3 cells around. Every 4th pass routes all nets again,

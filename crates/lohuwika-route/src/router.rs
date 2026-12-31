@@ -325,6 +325,13 @@ pub struct Occupancy {
     list: Vec<u32>,
 }
 
+/// Squared distance of two cells, in cells.
+fn cells_apart2(a: usize, b: usize, nx: usize) -> f64 {
+    let dj = (a / nx) as f64 - (b / nx) as f64;
+    let di = (a % nx) as f64 - (b % nx) as f64;
+    dj * dj + di * di
+}
+
 /// Via cells of a path: cells where the layer changes, and the end cell of a zone via.
 pub fn via_cells(path: &Path, n: usize) -> Vec<usize> {
     let mut v = Vec::new();
@@ -464,9 +471,7 @@ impl Occupancy {
                 if ca == cb {
                     continue;
                 }
-                let dj = (ca / nx) as f64 - (cb / nx) as f64;
-                let di = (ca % nx) as f64 - (cb % nx) as f64;
-                if dj * dj + di * di < ns.via_gap2 {
+                if cells_apart2(ca, cb, nx) < ns.via_gap2 {
                     bad.push(ca);
                     bad.push(cb);
                 }
@@ -563,7 +568,7 @@ fn octile(j: usize, i: usize, b: (usize, usize, usize, usize)) -> f32 {
 
 impl Ctx<'_> {
     /// A* from `sources` to states with `buf.target != 0` (or the zone). Returns the path and
-    /// whether it ends with a zone via.
+    /// whether it ends with a zone via. `own`: cells of the vias that the net already has.
     fn search(
         &self,
         k: usize,
@@ -571,6 +576,7 @@ impl Ctx<'_> {
         sources: &[u32],
         zone: bool,
         boxes: &[(usize, usize, usize, usize)],
+        own: &[usize],
     ) -> Option<(Vec<u32>, bool)> {
         let s = self.s;
         let ns = &s.nets[k];
@@ -585,6 +591,11 @@ impl Ctx<'_> {
         let occ = &self.occ.track[ns.tp];
         let occv = &self.occ.via[ns.vp];
         let zone_cells = if zone { ns.zone.as_deref() } else { None };
+        // The holes of two vias keep their distance also in one net (LoHuWiKa#382).
+        let too_close = |c: usize| {
+            own.iter()
+                .any(|&v| v != c && cells_apart2(c, v, nx) < ns.via_gap2)
+        };
         let h = |c: usize| -> f32 {
             if zone_cells.is_some() {
                 return 0.0;
@@ -654,7 +665,7 @@ impl Ctx<'_> {
                     relax(t, d + cost, st, h(tc), buf);
                 }
             }
-            if (nr > 1 || zone_cells.is_some()) && allowed(vmap[c], net) {
+            if (nr > 1 || zone_cells.is_some()) && allowed(vmap[c], net) && !too_close(c) {
                 let hv = (0..nr).map(|l| self.hist[l * n + c]).fold(0.0f32, f32::max);
                 let cost = s.via_cost * (1.0 + hv) * (1.0 + self.pres * f32::from(occv[c]));
                 let mut hc = None;
@@ -688,6 +699,8 @@ impl Ctx<'_> {
             paths: Vec::new(),
             unreachable: ns.dead.clone(),
         };
+        let n = self.s.cells();
+        let mut own: Vec<usize> = Vec::new();
         if ns.zone.is_some() {
             // Each group to the plane or to the tree.
             let mut tree: Vec<u32> = Vec::new();
@@ -695,7 +708,7 @@ impl Ctx<'_> {
                 for &t in &tree {
                     buf.target[t as usize] = 1;
                 }
-                let r = self.search(k, buf, &g.states, true, &[]);
+                let r = self.search(k, buf, &g.states, true, &[], &own);
                 for &t in &tree {
                     buf.target[t as usize] = 0;
                 }
@@ -704,10 +717,12 @@ impl Ctx<'_> {
                     Some((p, zone_end)) => {
                         tree.extend_from_slice(&p);
                         tree.extend_from_slice(&g.states);
-                        out.paths.push(Path {
+                        let path = Path {
                             states: p,
                             zone_end,
-                        });
+                        };
+                        own.extend(via_cells(&path, n));
+                        out.paths.push(path);
                     }
                     None => out.unreachable.push(g.label.clone()),
                 }
@@ -726,7 +741,7 @@ impl Ctx<'_> {
                 }
             }
             let boxes: Vec<_> = open.iter().map(|&g| ns.groups[g].bbox).collect();
-            let r = self.search(k, buf, &tree, false, &boxes);
+            let r = self.search(k, buf, &tree, false, &boxes, &own);
             let reached = r
                 .as_ref()
                 .and_then(|(p, _)| p.last())
@@ -741,10 +756,12 @@ impl Ctx<'_> {
                 (Some((p, _)), Some(g)) => {
                     tree.extend_from_slice(&p);
                     tree.extend_from_slice(&ns.groups[g].states);
-                    out.paths.push(Path {
+                    let path = Path {
                         states: p,
                         zone_end: false,
-                    });
+                    };
+                    own.extend(via_cells(&path, n));
+                    out.paths.push(path);
                     open.retain(|&x| x != g);
                 }
                 _ => {
