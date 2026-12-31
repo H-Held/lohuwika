@@ -11,7 +11,12 @@ pub(crate) const PART: &str = include_str!("../../../../library/tests/valid/part
 
 /// `PART` with `from` replaced once by `to`.
 pub(crate) fn changed(from: &str, to: &str) -> String {
-    let text = PART.replace("\r\n", "\n");
+    changed_in(PART, from, to)
+}
+
+/// The part `base` with `from` replaced once by `to`.
+pub(crate) fn changed_in(base: &str, from: &str, to: &str) -> String {
+    let text = base.replace("\r\n", "\n");
     assert!(text.contains(from), "{from:?} is not in the part");
     text.replacen(from, to, 1)
 }

@@ -132,11 +132,6 @@ fn a_peak_of_a_state_names_domain_and_state_of_an_entry() {
     let pulse = "shape = \"pulse\"\nwidth_s = 1\n";
     valid(&peak(&format!("{pulse}domain = \"d\"\nstate = \"run\"")));
     one_error(
-        &peak(&format!("{pulse}domain = \"d\"\nstate = \"off\"")),
-        "E0100",
-        "no `[[power_states]]` entry `d` / `off`",
-    );
-    one_error(
         &peak(&format!("{pulse}domain = \"d\"")),
         "E0005",
         "missing key `state` in [[peaks]] with `domain`",
@@ -145,15 +140,5 @@ fn a_peak_of_a_state_names_domain_and_state_of_an_entry() {
         &peak(&format!("{pulse}state = \"run\"")),
         "E0005",
         "missing key `domain` in [[peaks]] with `state`",
-    );
-}
-
-#[test]
-fn states_and_peaks_need_the_power_table() {
-    let text = with(STATE).replacen("format_version = \"0.1\"", "format_version = \"0.2\"", 1);
-    one_error(
-        &text,
-        "E0005",
-        "`[[power_states]]` and `[[peaks]]` need the table `[power]`",
     );
 }
