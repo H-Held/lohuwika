@@ -7,7 +7,7 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
-- About 770 more unit tests in all crates: every module with logic of its own has valid cases with values from a calculation or the
+- 794 more tests, nearly all unit tests, for modules that had few or none: valid cases with values from a calculation or the
   documentation, and invalid input or limits with the exact error text. An independent review broke the code about 1400 times to see that the
   tests notice it. They found the bugs of the tickets 393 to 395 and 397. No change of the programs (LoHuWiKa#392). (Z)
 - Tests for code that had none: a loop as the value of an element in `lohuwika live`, breaks and plated pads in `layout coil`, held pads and
