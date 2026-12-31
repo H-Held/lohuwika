@@ -10,7 +10,7 @@ use crate::expr::parse_spice_number;
 use crate::lexer::path_argument;
 
 /// Element letters `lohuwika run` takes.
-const ELEMENTS: &str = "rclvidqmsbegx";
+const ELEMENTS: &str = "rclvidqmsbegxkf";
 
 /// Whether `line` is an `.ac` line in a form of `lohuwika run`; LTspice also has `.ac list`.
 pub(super) fn is_ac(line: &str) -> bool {
@@ -50,13 +50,45 @@ fn is_temperature(line: &str) -> bool {
     }
 }
 
-/// Whether the `lines` of a sheet have `.noise` or `.pz`, and no other analysis.
+/// Whether `line` is an `.hb` line in the form of `lohuwika run`: frequency and harmonics.
+fn is_harmonic(line: &str) -> bool {
+    let (name, rest) = word(line);
+    let (hz, harmonics) = word(rest);
+    name.eq_ignore_ascii_case(".hb") && !hz.is_empty() && !harmonics.trim().is_empty()
+}
+
+/// Whether `line` is a `.dc` line in a form of `lohuwika run`; LTspice also has `list`, `dec` and `oct`.
+fn is_sweep(line: &str) -> bool {
+    let form = |w: &str| {
+        let forms = ["list", "dec", "oct", "lin"];
+        forms.iter().any(|f| w.eq_ignore_ascii_case(f))
+    };
+    word(line).0.eq_ignore_ascii_case(".dc") && !line.split_whitespace().any(form)
+}
+
+/// Whether `lohuwika run` takes the element `line` of `kind`. Only `K` and `F` are looked at: a `K` line
+/// couples two inductors, with a factor between -1 and 1, and `F` has no `POLY`.
+fn is_element(kind: char, line: &str) -> bool {
+    let names = if kind == 'k' { 3 } else { 4 };
+    let last = value::behind_words(line, names);
+    let expression = last.starts_with('{') && last.ends_with('}');
+    match kind {
+        'k' => {
+            expression || parse_spice_number(&value::numbers(last)).is_some_and(|k| k.abs() < 1.0)
+        }
+        'f' => expression || parse_spice_number(&value::numbers(last)).is_some(),
+        _ => true,
+    }
+}
+
+/// Whether the `lines` of a sheet have `.noise`, `.pz` or `.hb`, and no other analysis.
 pub(super) fn without_measures<'a>(mut lines: impl Iterator<Item = &'a str> + Clone) -> bool {
     let other = |l: &str| {
         let name = word(l).0.to_ascii_lowercase();
-        is_ac(l) || matches!(name.as_str(), ".tran" | ".dc")
+        is_ac(l) || is_sweep(l) || name == ".tran"
     };
-    lines.clone().any(|l| is_noise(l) || is_pole_zero(l)) && !lines.any(other)
+    let alone = |l| is_noise(l) || is_pole_zero(l) || is_harmonic(l);
+    lines.clone().any(alone) && !lines.any(other)
 }
 
 pub(super) fn write(line: &str, out: &mut Netlist) {
@@ -67,8 +99,10 @@ pub(super) fn write(line: &str, out: &mut Netlist) {
         ".ac" => is_ac(line).then(|| value::numbers(line)),
         ".noise" => is_noise(line).then(|| value::numbers(line)),
         ".pz" => is_pole_zero(line).then(|| line.to_owned()),
+        ".hb" => is_harmonic(line).then(|| value::numbers(line)),
+        ".dc" => is_sweep(line).then(|| value::numbers(line)),
         ".temp" => is_temperature(line).then(|| value::numbers(line)),
-        // `run` refuses it next to `.noise` and `.pz`; LTspice skips one of another analysis.
+        // `run` refuses it next to `.noise`, `.pz` and `.hb`; LTspice skips one of another analysis.
         ".meas" | ".measure" if out.no_measures => None,
         ".meas" | ".measure" => meas(first, rest, out.ac),
         ".options" | ".option" | ".opt" => return options(first, rest, out),
@@ -88,7 +122,7 @@ pub(super) fn write(line: &str, out: &mut Netlist) {
             let (key, v) = word(rest);
             Some(value::numbers(&format!("{first} {key}={v}")))
         }
-        ".param" | ".ic" | ".dc" => Some(value::numbers(line)),
+        ".param" | ".ic" => Some(value::numbers(line)),
         ".model" | ".subckt" => Some(value::assigned(line)),
         // From `.check` on lines that only LoHuWiKa has.
         ".op" | ".ends" | ".save" | ".check" | ".fft" | ".loop" | ".probe" | ".stim" | ".tol"
@@ -97,7 +131,7 @@ pub(super) fn write(line: &str, out: &mut Netlist) {
         n => n
             .chars()
             .next()
-            .filter(|&c| ELEMENTS.contains(c))
+            .filter(|&c| ELEMENTS.contains(c) && is_element(c, line))
             .map(|c| value::element_line(c, line)),
     };
     match new {
@@ -548,6 +582,49 @@ mod tests {
         ] {
             assert_eq!(without_measures(sheet.iter().copied()), only, "{sheet:?}");
         }
+    }
+
+    /// LoHuWiKa#369: `run` has `.hb`, `K` and `F` lines; `.dc` has no list.
+    #[test]
+    fn harmonic_coupling_and_sweep_forms() {
+        for (given, want) in [
+            (".hb 1k 9", ".hb 1k 9"),
+            (".HB 4k7 {N}", ".HB 4.7k {N}"),
+            ("K1 L1 L2 0.99", "K1 L1 L2 0.99"),
+            ("k_t L1 L2 -.5", "k_t L1 L2 -.5"),
+            ("K1 L4k7 L2 {k}", "K1 L4k7 L2 {k}"),
+            ("K1 L1 L2 {1 - 1m5}", "K1 L1 L2 {1 - 1.5m}"),
+            ("F1 3p3 0 V4k7 4k7", "F1 3p3 0 V4k7 4.7k"),
+            ("f1 a 0 V1 {2 * 4k7}", "f1 a 0 V1 {2 * 4.7k}"),
+            (".dc V1 0 5 4k7", ".dc V1 0 5 4.7k"),
+            (".dc V1 0 5 1 I2 0 1 1", ".dc V1 0 5 1 I2 0 1 1"),
+        ] {
+            assert_eq!(written(given), [want]);
+        }
+        for line in [
+            ".hb",
+            ".hb 1k",
+            "K1 L1 L2 1",
+            "K1 L1 L2 -1",
+            "K1 L1 L2 1.5",
+            "K1 L1 L2",
+            "K1 L1 L2 L3 0.9",
+            "K1 L1 L2 tight",
+            "F1 a 0 V1",
+            "F1 a 0 POLY(1) V1 0 1",
+            "F1 a 0 value = 5",
+            ".dc V1 list 1 2 3",
+            ".dc V1 0 5 1 I2 LIST 1 2",
+            ".dc V1 dec 1 10 5",
+        ] {
+            let want = format!("* not supported by lohuwika: {line}");
+            assert_eq!(written(line), [want]);
+        }
+        let hb = ".hb 1k 9";
+        assert!(without_measures([hb].into_iter()));
+        assert!(without_measures([hb, ".dc V1 list 1 2"].into_iter()));
+        assert!(!without_measures([hb, ".tran 1m"].into_iter()));
+        assert!(!without_measures([".hb"].into_iter()));
     }
 
     #[test]
