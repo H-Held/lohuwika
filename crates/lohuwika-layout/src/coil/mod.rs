@@ -205,7 +205,7 @@ impl Currents {
 
 /// Middle of layer `l`, mm below the first one: the distances of the via barrels in `dc`.
 fn depth(board: &Board, g: &Grid, l: usize) -> f64 {
-    let thickness = board.thickness_mm.unwrap_or(dc::DEFAULT_BOARD_MM);
+    let thickness = board.height_mm();
     thickness / (g.layers.len().max(2) - 1) as f64 * l as f64
 }
 

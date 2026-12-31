@@ -28,10 +28,9 @@ counts.
 | 362 | [Magnetic coupling between copper parts of the board](362-board-coil-coupling/rd.md) | ready | hard | - | dev | none (331 done) |
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
-| 370 | [Bug: `.hb` refuses circuits with a delayed `wifi` or `rfam` source](370-hb-delayed-sources/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 372 | [Bug: `layout coil` and `dc` with board thickness 0, `layout thermal` with a tiny `--png-every`](372-layout-odd-inputs/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
 | 374 | [Cleanup after 355 to 026](374-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 375 | [Bug: Ctrl+C leaves the import, `kicad-cli` and temporary folders of `lohuwika-mcp`](375-mcp-ctrl-c-leftovers/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
@@ -47,6 +46,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 370, 372 done 2026-12-31: bugs found by cleanup 365. No ticket waited for them.
 - 366 to 369 and 371 done 2026-12-31: bugs found by cleanup 365. No ticket waited for them.
 - 365 done 2026-12-31: cleanup, no change of behaviour, bug tickets 366 to 372, tests 373.
 - 025 done 2026-12-30: simulation tools of `lohuwika-mcp`. No ticket waited for it.

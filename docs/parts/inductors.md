@@ -7,11 +7,11 @@ Engine: [`magnetics.rs`](../../crates/lohuwika-core/src/magnetics.rs),
 
 Which analysis uses which table in a netlist (LoHuWiKa#316):
 
-| | Transient (`.tran`, `--shoot`, `test`) | Small signal (`.ac`, `.loop`, `.noise`) | Poles and zeros (`.pz`) |
-|---|---|---|---|
-| `l_vs_current` | yes | yes, at the operating point | yes, at the operating point |
-| `l_vs_current` of coupled windings | no, warning | no, warning | no, warning |
-| Bead tables | no, warning | yes, at the operating point | no, warning |
+| | Transient (`.tran`, `--shoot`, `test`) | Small signal (`.ac`, `.loop`, `.noise`) | Poles and zeros (`.pz`) | Harmonic balance (`.hb`) |
+|---|---|---|---|---|
+| `l_vs_current` | yes | yes, at the operating point | yes, at the operating point | yes |
+| `l_vs_current` of coupled windings | no, warning | no, warning | no, warning | no, warning |
+| Bead tables | no, warning | yes, at the operating point | no, warning | no, warning |
 
 `.op` and `.dc` need no table: at DC an inductor is a short. Rules and formulas:
 [SPEC.md section 13.4](../../library/SPEC.md#134-inductor-data-inductor).

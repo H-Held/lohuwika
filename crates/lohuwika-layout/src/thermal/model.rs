@@ -11,7 +11,7 @@ use crate::board::Board;
 use crate::config::{Config, DcPlace};
 use crate::dc::raster::{Grid, NONE};
 use crate::dc::solver::{self, Csr};
-use crate::dc::{self, GroupKind, Painted, DEFAULT_BOARD_MM};
+use crate::dc::{self, GroupKind, Painted};
 use crate::mech::outline::Shape;
 use crate::LayoutError;
 
@@ -115,8 +115,7 @@ impl Model {
         let on_board: Vec<bool> = (0..n).map(|c| column[c % column.len()]).collect();
 
         // Each layer gets half of the FR4 to its neighbours.
-        let total = board.thickness_mm.filter(|t| *t > 0.0);
-        let total = total.unwrap_or(DEFAULT_BOARD_MM) * 1e-3;
+        let total = board.height_mm() * 1e-3;
         let gap = total / (nl.max(2) - 1) as f64;
         let fr4 = |l: usize| match nl {
             1 => total,

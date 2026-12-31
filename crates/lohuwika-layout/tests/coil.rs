@@ -251,6 +251,54 @@ fn c6_two_layers_with_a_via() {
     close(value(&v, "inductance_nh"), want * 1e9, 0.05);
 }
 
+/// LoHuWiKa#372 C1, C2: a board thickness that is not above 0 counts as 1.6 mm in `coil` and `dc`.
+#[test]
+fn t372_board_without_a_real_thickness() {
+    let dir = Dir::new("coil-t372");
+    let mut o = options("coil_two_layer");
+    let text = fs::read_to_string(&o.board).expect("board");
+    let dc = dir.write(
+        "dc.toml",
+        "[dc]\ngrid_mm = 0.5\n\
+         [[dc_source]]\nname = \"in\"\nlayer = \"F.Cu\"\nfrom = [4, 4]\nto = [5.5, 6]\n\
+         current = 1.0\n\
+         [[dc_sink]]\nname = \"out\"\nlayer = \"B.Cu\"\nfrom = [4, 4]\nto = [5.5, 6]\n\
+         voltage = 0.0\n",
+    );
+    let coil = fs::read_to_string(fixture("coil_two_layer.toml")).expect("config");
+    let coil = Some(dir.write(
+        "coil.toml",
+        &changed(&coil, "grid_mm = 0.1", "grid_mm = 0.5"),
+    ));
+    let mut results = |thickness: &str| {
+        let board = changed(
+            &text,
+            "(thickness 1.6)",
+            &format!("(thickness {thickness})"),
+        );
+        o.board = dir.write("b.kicad_pcb", &board);
+        ["coil", "dc"].map(|tool| {
+            o.tool = tool.to_owned();
+            o.config = if tool == "dc" {
+                Some(dc.clone())
+            } else {
+                coil.clone()
+            };
+            json(&o)["results"].clone()
+        })
+    };
+    let normal = results("1.6");
+    for odd in ["0", "-1"] {
+        assert_eq!(results(odd), normal, "{odd}");
+    }
+    // Half of the barrel: less resistance.
+    let [coil, dc] = results("0.8");
+    let ohms = |v: &Value| number(&v["coils"][0]["resistance_mohm"]);
+    let volts = |v: &Value| number(&v["sources"][0]["voltage_mv"]);
+    assert!(ohms(&coil) < ohms(&normal[0]));
+    assert!(volts(&dc) < volts(&normal[1]));
+}
+
 const PADS: &str = "[dc]\ngrid_mm = 0.1\n[[coil]]\nname = \"c\"\n";
 
 /// R7: the direction on the board does not matter, within the grid.
