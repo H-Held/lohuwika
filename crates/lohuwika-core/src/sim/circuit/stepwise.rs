@@ -51,6 +51,8 @@ pub struct Transient<'a> {
     pub(super) run: Option<Run<'a>>,
     /// Time reached: 0 after `start`, then the last `advance_to` target.
     now: f64,
+    /// Time of the last accepted step when the last `advance_to` failed, else 0.
+    failed: f64,
 }
 
 /// Full state of a [`Transient`] at one time: node voltages, branch currents, device
@@ -69,6 +71,8 @@ pub struct Snapshot {
     devices: usize,
     junctions: usize,
     now: f64,
+    /// Time of the last accepted step when the last `advance_to` failed, else 0.
+    failed: f64,
     run: RunState,
 }
 
@@ -159,6 +163,7 @@ impl<'a> Transient<'a> {
         Self {
             run: None,
             now: 0.0,
+            failed: 0.0,
         }
     }
 
@@ -172,6 +177,7 @@ impl<'a> Transient<'a> {
     pub fn start(&mut self, circuit: &'a Circuit, settings: &'a Settings) -> Result<()> {
         self.run = None;
         self.now = 0.0;
+        self.failed = 0.0;
         self.run = Some(Run::start(circuit, settings)?);
         Ok(())
     }
@@ -193,7 +199,8 @@ impl<'a> Transient<'a> {
     /// time does nothing and records no sample. A `t` before `stop` becomes a breakpoint.
     ///
     /// # Errors
-    /// - `E0350: advance_to: time <t> is before current time <t0>`
+    /// - `E0350: advance_to: time <t> is before current time <t0>`; after an E0353 `<t0>` is the time of
+    ///   the last accepted step
     /// - `E0352: advance_to called before start`
     /// - `E0353: advance_to: simulation failed at t=<t>: <engine message>` with `<t>` the
     ///   last accepted point; the engine message is the error of [`Circuit::run`], same
@@ -231,10 +238,11 @@ impl<'a> Transient<'a> {
             return not_started("advance_to");
         };
         check_number("advance_to", t)?;
-        if t < self.now {
+        // After a failed step the state is later than the last target.
+        if t < self.now.max(self.failed) {
             return invalid(format!(
                 "E0350: advance_to: time {t} is before current time {}",
-                self.now
+                self.now.max(self.failed)
             ));
         }
         let stop = run.settings().stop;
@@ -245,20 +253,28 @@ impl<'a> Transient<'a> {
         if t < stop {
             run.add_stop(t);
         }
-        let outcome = run.advance_while(t, go_on);
+        // The time loop ends up to 1e-14 s before its target. Late times have no steps that small.
+        let tolerance = (4.0 * f64::EPSILON * t).max(1e-14);
+        let outcome = run.advance_while(t - (tolerance - 1e-14), go_on);
         run.finish();
         match outcome {
             // The tolerance of the time loop.
-            Ok(()) if run.time() < t - 1e-14 => {
+            Ok(()) if run.time() < t - tolerance => {
                 run.remove_stop(t);
+                self.failed = 0.0;
                 self.now = run.time();
                 Ok(false)
             }
             Ok(()) => {
+                self.failed = 0.0;
                 self.now = t;
                 Ok(true)
             }
-            Err(e) => Err(step_failed("advance_to", run.time(), &e)),
+            Err(e) => {
+                run.remove_stop(t);
+                self.failed = run.time();
+                Err(step_failed("advance_to", run.time(), &e))
+            }
         }
     }
 
@@ -277,6 +293,7 @@ impl<'a> Transient<'a> {
             devices: c.devices.len(),
             junctions: c.junctions.len(),
             now: self.now,
+            failed: self.failed,
             run: run.capture(),
         })
     }
@@ -300,6 +317,7 @@ impl<'a> Transient<'a> {
         }
         run.apply(&snapshot.run);
         self.now = snapshot.now;
+        self.failed = snapshot.failed;
         Ok(())
     }
 
@@ -344,6 +362,7 @@ impl<'a> Transient<'a> {
         Ok(Self {
             run: Some(Run::resume(circuit, settings, &snapshot.run, result)?),
             now: snapshot.now,
+            failed: snapshot.failed,
         })
     }
 

@@ -834,3 +834,53 @@ fn step074_advance_while_stops_and_goes_on() {
     let v = t.result().unwrap().samples.last().unwrap().volts[2];
     assert!((v - (1.0 - lohuwika_math::exp(-2.0))).abs() < 1e-4, "{v}");
 }
+
+/// LoHuWiKa#381: above 128 s two half steps can end one bit before the target. No step after it
+/// (128 of 299 targets before).
+#[test]
+fn t381_late_targets_are_the_last_point() {
+    let c = rc();
+    let settings = Settings {
+        stop: 1e9,
+        max_step: 0.5,
+        adaptive: true,
+        method: Method::BDF2,
+        ..Settings::default()
+    };
+    let mut t = Transient::new();
+    t.start(&c, &settings).unwrap();
+    t.advance_to(1000.0).unwrap();
+    for k in 1..200 {
+        let until = 1000.0 + f64::from(k) * 0.737;
+        t.advance_to(until).unwrap();
+        let last = t.result().unwrap().samples.last().unwrap().time;
+        assert!((last - until).abs() < 1e-9, "{until}: {last}");
+        assert_eq!(t.time(), Some(until));
+    }
+}
+
+/// LoHuWiKa#381: after a failed step a target before the last accepted one is refused, also after
+/// `resume`, and `restore` ends that.
+#[test]
+fn t381_a_failed_advance_does_not_go_back() {
+    let c = failing();
+    let s = rc_settings();
+    let mut t = Transient::new();
+    t.start(&c, &s).unwrap();
+    t.advance_to(2e-4).unwrap();
+    let before = t.snapshot().unwrap();
+    t.advance_to(s.stop).unwrap_err();
+    let last = t.result().unwrap().samples.last().unwrap().time;
+    let samples = t.result().unwrap().samples.len();
+    let want = |to: f64| format!("E0350: advance_to: time {to} is before current time {last}");
+    for to in [2e-4, 3e-4] {
+        assert_eq!(message(&t.advance_to(to).unwrap_err()), want(to));
+    }
+    assert_eq!(t.result().unwrap().samples.len(), samples);
+    let after = t.snapshot().unwrap();
+    let mut again = Transient::resume(&c, &s, &after, t.result().unwrap().clone()).unwrap();
+    assert_eq!(message(&again.advance_to(3e-4).unwrap_err()), want(3e-4));
+    t.restore(&before).unwrap();
+    t.advance_to(3e-4).unwrap();
+    assert_eq!(t.time(), Some(3e-4));
+}

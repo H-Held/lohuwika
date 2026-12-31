@@ -118,6 +118,15 @@ pub(crate) fn file_of(item: &Item) -> Option<StimulusFile> {
     }
 }
 
+/// Name of a source whose random values are made for the time of the run.
+pub(crate) fn random_source(item: &Item) -> Option<String> {
+    match &item.kind {
+        ItemKind::Drive(d) if d.is_random() => Some(format!("{}.{}", d.instance, d.drive)),
+        ItemKind::Noise { .. } => Some(item.name.clone()),
+        _ => None,
+    }
+}
+
 /// Result column of a signal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SignalColumn {
