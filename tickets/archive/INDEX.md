@@ -351,6 +351,7 @@
 | 359 | Prototype: whole time steps as machine code | done | 2026-12-30 | dev | [SUMMARY](359-whole-step-machine-code/SUMMARY.md) |
 | 360 | Resistance and inductance of every trace in the simulation, switchable | done | 2026-12-31 | dev | [SUMMARY](360-board-parasitics-r-l/SUMMARY.md) |
 | 362 | Magnetic coupling between copper parts of the board | done | 2026-12-31 | dev | [SUMMARY](362-board-coil-coupling/SUMMARY.md) |
+| 364 | Machine code for the whole run: long simulations and emulators | done | 2026-12-31 | dev | [SUMMARY](364-machine-code-long-runs/SUMMARY.md) |
 | 365 | Cleanup after 323 to 038 | done | 2026-12-30 | dev | [SUMMARY](365-cleanup/SUMMARY.md) |
 | 366 | Bug: `lohuwika live --mc` refuses tolerances of library parts | done | 2026-12-31 | dev | [SUMMARY](366-live-tolerance-of-parts/SUMMARY.md) |
 | 367 | Bug: `run --mc`, `--wc` and `.step` ignore `--ac-format`, `--noise-detail` and `--strict` | done | 2026-12-31 | dev | [SUMMARY](367-many-runs-ignored-options/SUMMARY.md) |

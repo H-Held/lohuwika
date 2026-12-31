@@ -1,23 +1,23 @@
 # 364 - Machine code for the whole run: long simulations and emulators
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (code generator, all modes, co-simulation)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/364-machine-code-long-runs
 - Merge into: dev
 - Needs: 192 merged (same files)
 - Related: 163, 192, 201, 333, 358, 359, 407
-- Decision: [192](../../decisions/closed/2026-12-26-192-timer-l1-speed.md) (closed: A)
+- Decision: [192](../../../decisions/closed/2026-12-26-192-timer-l1-speed.md) (closed: A)
 - Version impact: Y
 
 ## Goal
 
 Runs of seconds instead of milliseconds, alone and together with an emulator (co-simulation), are too slow. The start of
 a run hardly counts there; every step does. As much of the step as useful runs as machine code. Starting point and
-measurements: [review](../../docs/reviews/2026-12-30-whole-circuit-machine-code.md) (359, `solve_s` 1.09 to 1.77 times faster).
+measurements: [review](../../../docs/reviews/2026-12-30-whole-circuit-machine-code.md) (359, `solve_s` 1.09 to 1.77 times faster).
 
 ## Requirements
 

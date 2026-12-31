@@ -1,6 +1,6 @@
 # 361 - Capacitance of copper in the simulation
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (field solution per cross-section, limits of the model)
 - Task: INT-04 (rest)
 - Requested by: Henry
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/361-board-parasitic-capacitance
 - Merge into: dev
-- Needs: 360 (net tree)
+- Needs: none (360 merged 2026-12-31)
 - Related: 049, 080
 - Decision: none
 - Version impact: Y
