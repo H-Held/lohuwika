@@ -14,14 +14,15 @@ use super::{build, Check, Compiled, Formula, Probe, Stop, CA, GOP};
 use crate::error::Error;
 use crate::period_cache::PeriodCacheCounts;
 use crate::sim::circuit::basis::Basis;
-use crate::sim::circuit::device::{Device, Kind, NEWTON_STEP_LIMIT};
+use crate::sim::circuit::device::{Device, Kind, BDF2_MAX_RATIO, NEWTON_STEP_LIMIT};
 use crate::sim::circuit::pin_current::Solved;
 use crate::sim::circuit::table::NEWTON_FAILED;
 use crate::sim::circuit::transient::{
-    behaviour, branch_unknowns, doubtful, eval_with_gradient, least_step, partial, past_diode_law,
-    refuted, smax as max, smin as min, start_solution, Controls, Counts, Rows, Scratch, Storage,
-    Tiny, NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK, OP_NEWTON_MAX, OP_RETRIES,
-    OP_STEP_MIN,
+    behaviour, behaviour_jump, branch_unknowns, charge_rings, diode_turned_on, doubtful,
+    eval_with_gradient, inductive_nodes, least_step, partial, past_diode_law, refuted, smax as max,
+    smin as min, start_solution, Controls, Counts, JumpBuf, Rows, Scratch, Storage, Tiny,
+    COARSE_STEP, FIXED_MIN_STEP, NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK,
+    OP_NEWTON_MAX, OP_RETRIES, OP_STEP_MIN,
 };
 use crate::sim::circuit::waveform::reached;
 use crate::sim::circuit::{Circuit, Method, SimResult, Waveform, NORMAL_REL_TOL};
@@ -70,6 +71,8 @@ struct State {
     x3: Vec<f64>,
     cap_current: Vec<f64>,
     charge: Vec<f64>,
+    /// Charges at the point before.
+    charge2: Vec<f64>,
     charge_current: Vec<f64>,
     /// Pin currents ([`crate::sim::circuit::Circuit::probe_terminals`]).
     pins: Vec<f64>,
@@ -77,6 +80,77 @@ struct State {
     /// Per gate driver: sensed input level, time and level of the next output change.
     sensed: Vec<bool>,
     pending: Vec<(f64, bool)>,
+}
+
+/// The point an implicit step starts from, as the companion models see it.
+///
+/// Backward Euler and the trapezoid rule take the last point. BDF2 is `alpha q + beta q1 +
+/// gamma q2` with `alpha + beta + gamma = 0`: a backward Euler step of rate `alpha` from
+/// `q1 + bend (q1 - q2)`, `bend = gamma / alpha`. So all programs also serve BDF2
+/// (LoHuWiKa#364).
+#[derive(Clone, Copy)]
+struct Origin<'a> {
+    x: &'a [f64],
+    charge: &'a [f64],
+    bend: f64,
+}
+
+/// `1/h`, `2/h` or `alpha`, and 1 for the trapezoid rule, else 0.
+type Rule = (f64, f64);
+
+impl State {
+    /// Currents of the capacitors and of the junction charges.
+    fn currents(&self) -> [&[f64]; 2] {
+        [&self.cap_current, &self.charge_current]
+    }
+}
+
+/// What a run with fixed steps carries from one step to the next.
+struct Fixed {
+    /// Adaptive steps until the local error allows the largest step again.
+    settling: bool,
+    /// They go on past a step that found no solution, with backward Euler.
+    stuck: bool,
+    /// Nonlinear circuit: outputs can bend inside a step.
+    bends: bool,
+    /// Nodes whose voltage can hold a part `L di/dt`.
+    inductive: Vec<bool>,
+    branch: Vec<usize>,
+    buffer: JumpBuf,
+}
+
+/// As `Engine::linear` of the general solver, which also counts every behavioural source.
+fn bends(c: &Circuit) -> bool {
+    let straight = |d: &Device| match d.kind() {
+        Kind::R | Kind::C | Kind::L | Kind::V | Kind::I | Kind::Sw | Kind::Drv => d.curve.is_none(),
+        _ => false,
+    };
+    !c.devices.iter().all(straight)
+}
+
+impl Fixed {
+    fn of(c: &Circuit, bends: bool) -> Self {
+        Self {
+            settling: false,
+            stuck: false,
+            bends,
+            inductive: inductive_nodes(c),
+            branch: branch_unknowns(c),
+            buffer: JumpBuf::default(),
+        }
+    }
+
+    /// A behavioural source jumped between the two points.
+    fn jumps(&mut self, c: &Circuit, before: &State, after: &State) -> bool {
+        behaviour_jump(
+            c,
+            &self.branch,
+            [&before.x[1..], &after.x[1..]],
+            [before.t, after.t],
+            &[],
+            &mut self.buffer,
+        )
+    }
 }
 
 type Work<'a> = dyn Fn(Job, &mut Part, &Frame) + Sync + 'a;
@@ -289,6 +363,12 @@ struct Sim<'a> {
     storage: Storage,
     /// Only with pin currents.
     pins: Option<Slots>,
+    /// Vectors of [`Origin`] for BDF2.
+    bent: [Vec<f64>; 2],
+    /// Largest step ratio of a BDF2 step; larger runs as backward Euler.
+    bdf2_ratio: f64,
+    /// Backward Euler only: past a step that found no solution (LoHuWiKa#281).
+    damped: bool,
     /// Period cache (LoHuWiKa#031). Until it repeats a period it only watches.
     cache: Option<Box<periods::Cache>>,
     /// Its counters.
@@ -367,10 +447,6 @@ enum Failure {
 }
 
 impl<'a> Sim<'a> {
-    fn new(c: Compiled<'a>) -> Self {
-        Self::with(c, coded_steps())
-    }
-
     /// `coded`: the loops of a step as machine code too, where that is possible.
     fn with(mut c: Compiled<'a>, coded: bool) -> Self {
         let whole = if coded { Self::coded(&mut c) } else { None };
@@ -411,6 +487,9 @@ impl<'a> Sim<'a> {
             tiny: Tiny::Off,
             storage: Storage::of(c.circuit),
             pins: (!c.circuit.pins.is_empty()).then(|| Slots::of(c.circuit)),
+            bent: [vec![0.0; c.n + 1], vec![0.0; c.charges]],
+            bdf2_ratio: BDF2_MAX_RATIO,
+            damped: false,
             cache: periods::Cache::of(&c),
             cached: c
                 .cfg
@@ -535,9 +614,9 @@ impl<'a> Sim<'a> {
     /// Factors for `ca` and the switches of `input`, then everything fixed for this step.
     fn prepare(
         &mut self,
-        input: &State,
+        (input, from): (&State, Origin<'_>),
         h: f64,
-        (ca, trap): (f64, f64),
+        (ca, trap): Rule,
         t: f64,
         out: &mut State,
         frozen: bool,
@@ -551,8 +630,13 @@ impl<'a> Sim<'a> {
             }
             // Operations in the order of the general solver: the same last digits.
             let factor = if trap > 0.0 { 2.0 } else { 1.0 };
+            let bdf2 = trap == 0.0 && ca != 1.0 / h;
             for cap in &c.caps {
-                c.memory[cap.g] = factor * cap.farads / h;
+                c.memory[cap.g] = if bdf2 {
+                    ca * cap.farads
+                } else {
+                    factor * cap.farads / h
+                };
             }
             run_program(c, &mut self.crew, PREP);
             self.prepared = Some((ca, frozen));
@@ -565,7 +649,7 @@ impl<'a> Sim<'a> {
         }
         if let Some(whole) = &mut self.whole {
             let v = Vectors {
-                x: &input.x,
+                x: from.x,
                 i: &input.cap_current,
                 new_x: &mut out.x,
                 new_i: &mut out.cap_current,
@@ -574,19 +658,28 @@ impl<'a> Sim<'a> {
             return run_program(c, &mut self.crew, STEP);
         }
         for (cap, &i) in c.caps.iter().zip(&input.cap_current) {
-            let v = input.x[cap.a] - input.x[cap.b];
+            let v = from.x[cap.a] - from.x[cap.b];
             c.memory[cap.slot] = c.memory[cap.g] * v + trap * i;
         }
         for l in &c.inductors {
             let flux: f64 = match l.curve {
                 Some((curve, i)) => {
-                    let common = l.core.map_or(0.0, |(k, turns)| {
-                        let core = &c.cores[k];
-                        turns * core.curve.flux(core.amps(&input.x))
-                    });
-                    curve.flux(input.x[i]) + common
+                    let flux = |x: &[f64]| {
+                        let common = l.core.map_or(0.0, |(k, turns)| {
+                            let core = &c.cores[k];
+                            turns * core.curve.flux(core.amps(x))
+                        });
+                        curve.flux(x[i]) + common
+                    };
+                    let last = flux(&input.x);
+                    // Not linear in the current: the fluxes are bent, not the currents.
+                    if from.bend == 0.0 {
+                        last
+                    } else {
+                        last + from.bend * (last - flux(&input.x2))
+                    }
                 }
-                None => l.flux.iter().map(|&(l, i)| l * input.x[i]).sum(),
+                None => l.flux.iter().map(|&(l, i)| l * from.x[i]).sum(),
             };
             c.memory[l.slot] = -ca * flux - trap * (input.x[l.a] - input.x[l.b]);
         }
@@ -595,7 +688,13 @@ impl<'a> Sim<'a> {
 
     /// Whole step of a linear circuit in one program; `false`: nothing done, because there is
     /// none or the factors are new or need a pivot search.
-    fn linear_step(&mut self, input: &State, rule: (f64, f64), t: f64, out: &mut State) -> bool {
+    fn linear_step(
+        &mut self,
+        (input, from): (&State, Origin<'_>),
+        rule: Rule,
+        t: f64,
+        out: &mut State,
+    ) -> bool {
         let ready = self.prepared == Some((rule.0, false)) && self.prepared_on == input.on;
         if !ready || self.unchecked || self.unstable || self.crew.is_some() {
             return false;
@@ -607,7 +706,7 @@ impl<'a> Sim<'a> {
             self.c.memory[s.slot] = s.wave.at(t);
         }
         let v = Vectors {
-            x: &input.x,
+            x: from.x,
             i: &input.cap_current,
             new_x: &mut out.x,
             new_i: &mut out.cap_current,
@@ -657,18 +756,55 @@ impl<'a> Sim<'a> {
         if self.c.nonlinear {
             restart |= !self.start(input, h, !restart && input.h > 0.0 && !frozen);
         }
-        let euler = restart || self.c.cfg.method == Method::BackwardEuler;
-        let (ca, trap) = if euler {
-            (1.0 / h, 0.0)
-        } else {
-            (2.0 / h, 1.0)
+        let last = Origin {
+            x: &input.x,
+            charge: &input.charge,
+            bend: 0.0,
         };
-        let t = if frozen { 0.0 } else { input.t + h };
-        if !self.c.nonlinear && !frozen && self.linear_step(input, (ca, trap), t, out) {
-            self.iterations += 1;
-            return self.accepted(input, h, (ca, trap), out, frozen, true);
+        let restart = restart || self.damped;
+        match self.c.cfg.method {
+            Method::Trapezoid if !restart => {
+                self.solve_step((input, last), h, (2.0 / h, 1.0), out, frozen)
+            }
+            Method::BDF2 if !restart && input.h > 0.0 && h / input.h <= self.bdf2_ratio => {
+                let r = h / input.h;
+                let alpha = (1.0 + 2.0 * r) / ((1.0 + r) * h);
+                let bend = r * r / (1.0 + 2.0 * r);
+                let mut bent = std::mem::take(&mut self.bent);
+                let [x, charge] = &mut bent;
+                let ends = [
+                    (&mut *x, &input.x, &input.x2),
+                    (&mut *charge, &input.charge, &input.charge2),
+                ];
+                for (to, one, two) in ends {
+                    for ((v, &q1), &q2) in to.iter_mut().zip(one).zip(two) {
+                        *v = q1 + bend * (q1 - q2);
+                    }
+                }
+                let from = Origin { x, charge, bend };
+                let solved = self.solve_step((input, from), h, (alpha, 0.0), out, frozen);
+                self.bent = bent;
+                solved
+            }
+            _ => self.solve_step((input, last), h, (1.0 / h, 0.0), out, frozen),
         }
-        self.prepare(input, h, (ca, trap), t, out, frozen);
+    }
+
+    /// The step from `input` with the Newton start in `guess`.
+    fn solve_step(
+        &mut self,
+        (input, from): (&State, Origin<'_>),
+        h: f64,
+        (ca, trap): Rule,
+        out: &mut State,
+        frozen: bool,
+    ) -> bool {
+        let t = if frozen { 0.0 } else { input.t + h };
+        if !self.c.nonlinear && !frozen && self.linear_step((input, from), (ca, trap), t, out) {
+            self.iterations += 1;
+            return self.accepted((input, from), h, (ca, trap), out, frozen, true);
+        }
+        self.prepare((input, from), h, (ca, trap), t, out, frozen);
         let n = self.c.n;
         let [_, at_g, at_j, at_x] = self.c.at;
         if !self.c.nonlinear {
@@ -680,7 +816,7 @@ impl<'a> Sim<'a> {
             if let Some(basis) = &self.c.basis {
                 basis.to_nodes(&mut self.guess[1..]);
             }
-            return self.accepted(input, h, (ca, trap), out, frozen, false);
+            return self.accepted((input, from), h, (ca, trap), out, frozen, false);
         }
         let limit = if frozen {
             OP_NEWTON_MAX
@@ -691,7 +827,7 @@ impl<'a> Sim<'a> {
         for it in 0..limit {
             self.iterations += 1;
             let c = &mut self.c;
-            let (q, iq) = (&input.charge, &input.charge_current);
+            let (q, iq) = (from.charge, &input.charge_current);
             if let Some(crew) = &mut self.crew {
                 let mut f = frame(c, &self.guess, ca, trap);
                 (f.q0, f.iq0) = (q.as_ptr(), iq.as_ptr());
@@ -742,7 +878,7 @@ impl<'a> Sim<'a> {
             }
             std::mem::swap(&mut self.guess, &mut self.solved);
             if done {
-                return self.accepted(input, h, (ca, trap), out, frozen, false);
+                return self.accepted((input, from), h, (ca, trap), out, frozen, false);
             }
         }
         self.failed(Failure::Newton)
@@ -757,14 +893,14 @@ impl<'a> Sim<'a> {
     /// [`Sim::accept`]; a refused solution is [`Failure::Source`].
     fn accepted(
         &mut self,
-        input: &State,
+        (input, from): (&State, Origin<'_>),
         h: f64,
-        (ca, trap): (f64, f64),
+        (ca, trap): Rule,
         out: &mut State,
         frozen: bool,
         whole: bool,
     ) -> bool {
-        if !self.accept(input, h, (ca, trap), out, whole) {
+        if !self.accept((input, from), h, (ca, trap), out, whole) {
             return self.failed(Failure::Source);
         }
         if let Some(places) = &self.pins {
@@ -786,7 +922,7 @@ impl<'a> Sim<'a> {
                 t: if frozen { 0.0 } else { out.t },
                 on: &|k| input.on[places.local[k]],
                 cap: &|k| out.cap_current[places.local[k]],
-                charge: &|n, q| ca * (q - input.charge[n]) - trap * input.charge_current[n],
+                charge: &|n, q| ca * (q - from.charge[n]) - trap * input.charge_current[n],
                 rate: ca,
                 exact: true,
             };
@@ -842,9 +978,9 @@ impl<'a> Sim<'a> {
     /// `whole`: `out` has the solution and the capacitor currents already.
     fn accept(
         &mut self,
-        input: &State,
+        (input, from): (&State, Origin<'_>),
         h: f64,
-        (ca, trap): (f64, f64),
+        (ca, trap): Rule,
         out: &mut State,
         whole: bool,
     ) -> bool {
@@ -861,6 +997,7 @@ impl<'a> Sim<'a> {
         };
         out.x3.copy_from_slice(&input.x2);
         out.x2.copy_from_slice(&input.x);
+        out.charge2.copy_from_slice(&input.charge);
         if !whole {
             std::mem::swap(&mut out.x, &mut self.guess);
             out.x[0] = 0.0;
@@ -882,7 +1019,7 @@ impl<'a> Sim<'a> {
         }
         if let Some(whole) = &mut self.whole {
             let v = Vectors {
-                x: &input.x,
+                x: from.x,
                 i: &input.cap_current,
                 new_x: &mut out.x,
                 new_i: &mut out.cap_current,
@@ -892,29 +1029,28 @@ impl<'a> Sim<'a> {
             let currents = out.cap_current.iter_mut().zip(&input.cap_current);
             for (cap, (i, &i0)) in c.caps.iter().zip(currents) {
                 let v = out.x[cap.a] - out.x[cap.b];
-                let v0 = input.x[cap.a] - input.x[cap.b];
+                let v0 = from.x[cap.a] - from.x[cap.b];
                 *i = c.memory[cap.g] * (v - v0) - trap * i0;
             }
         }
         if c.charges > 0 {
             if let Some(crew) = &mut self.crew {
                 let mut f = frame(c, &out.x, ca, trap);
-                (f.q0, f.iq0) = (input.charge.as_ptr(), input.charge_current.as_ptr());
+                (f.q0, f.iq0) = (from.charge.as_ptr(), input.charge_current.as_ptr());
                 f.q = out.charge.as_mut_ptr();
                 f.iq = out.charge_current.as_mut_ptr();
                 crew.all(Job::Charges, f, || {});
                 return true;
             }
         }
-        Self::new_charges(c, input, ca, trap, out)
+        Self::new_charges(c, (input, from), (ca, trap), out)
     }
 
     /// Charges and their currents on one core.
     fn new_charges(
         c: &mut Compiled<'_>,
-        input: &State,
-        ca: f64,
-        trap: f64,
+        (input, from): (&State, Origin<'_>),
+        (ca, trap): Rule,
         out: &mut State,
     ) -> bool {
         if c.charges > 0 {
@@ -922,7 +1058,7 @@ impl<'a> Sim<'a> {
             out.charge.copy_from_slice(&c.devices.charges.q);
             for k in 0..c.charges {
                 out.charge_current[k] =
-                    ca * (out.charge[k] - input.charge[k]) - trap * input.charge_current[k];
+                    ca * (out.charge[k] - from.charge[k]) - trap * input.charge_current[k];
             }
         }
         true
@@ -1254,11 +1390,107 @@ impl<'a> Sim<'a> {
             x,
             cap_current: vec![0.0; self.c.caps.len()],
             charge: self.c.devices.charges.q.clone(),
+            charge2: self.c.devices.charges.q.clone(),
             charge_current: vec![0.0; self.c.charges],
             pins: vec![0.0; self.c.circuit.pins.len()],
             on: self.c.switches.iter().map(|s| s.initial).collect(),
             sensed: vec![false; self.c.drivers.len()],
             pending: vec![(f64::INFINITY, false); self.c.drivers.len()],
+        }
+    }
+
+    /// One fixed step from `s` over at most `dt`, as `Run::advance` of the general solver:
+    /// shorter where the output bends inside the step, up to a switching time, or left to the
+    /// adaptive steps (`f.settling`). The size of the step, with the new point in `s` and the
+    /// old one in `next`; `None`: no solution.
+    fn fixed_step(
+        &mut self,
+        s: &mut State,
+        mut dt: f64,
+        (next, half, half2): (&mut State, &mut State, &mut State),
+        f: &mut Fixed,
+        result: &mut SimResult,
+    ) -> Option<f64> {
+        let cfg = self.c.cfg;
+        let nodes = self.c.nodes;
+        // Only a Newton failure next to an inductor, whose voltage can jump at any step size
+        // (LoHuWiKa#281), is left to the adaptive steps.
+        let stuck = |failure: Failure, s: &mut State, f: &mut Fixed| {
+            if failure != Failure::Newton || !f.inductive.contains(&true) {
+                return None;
+            }
+            (f.stuck, f.settling) = (true, true);
+            s.restart |= s.steps > 0;
+            Some(0.0)
+        };
+        loop {
+            if !self.step(s, dt, next, false) {
+                return stuck(self.failure, s, f);
+            }
+            let bends = |src: &super::Source<'_>| {
+                src.wave.at(s.t + dt * 0.25) != src.wave.at(s.t + dt * 0.75)
+            };
+            // Without a waveform the output of a behavioural source bends too, but as before
+            // only ramps of sources are looked at. The zero state at the start is no solution.
+            let ramp = f.bends && s.steps > 0 && self.c.sources.iter().any(bends);
+            let (mut worst, mut only_jumps, mut inductive) = (0.0_f64, true, false);
+            if ramp {
+                if !self.step(s, dt / 2.0, half, false) {
+                    return stuck(self.failure, s, f);
+                }
+                for i in 1..=nodes {
+                    let (a, b, m) = (s.x[i], next.x[i], half.x[i]);
+                    let size = a.abs().max(b.abs()).max(m.abs());
+                    let scale = cfg.abs_of(true) + cfg.rel_tol * size;
+                    let e = (m - (a + b) / 2.0).abs() / scale;
+                    if e > 1.0 && (m - a).abs() > scale && (m - b).abs() > scale {
+                        only_jumps = false;
+                    }
+                    worst = max(worst, e);
+                    inductive |= e > 1.0 && f.inductive[i - 1];
+                }
+            }
+            // A jump never meets the tolerance: at the smallest step it is placed.
+            if worst > 1.0 && only_jumps && dt <= cfg.max_step * FIXED_MIN_STEP {
+                worst = 0.0;
+            }
+            if worst > 1.0 {
+                if dt <= cfg.max_step * FIXED_MIN_STEP {
+                    let failure = if inductive {
+                        Failure::Newton
+                    } else {
+                        Failure::None
+                    };
+                    return stuck(failure, s, f);
+                }
+                dt *= (0.8 / worst.sqrt()).clamp(0.1, 0.5);
+                result.rejected += 1;
+                continue;
+            }
+            let tsw = self.crossing(s, next);
+            if tsw < next.t && next.t - tsw > 1e-3 * dt && tsw - s.t > cfg.max_step * 1e-9 {
+                dt = (tsw - s.t) * (1.0 + 1e-6);
+                continue;
+            }
+            if f.jumps(self.c.circuit, s, next) {
+                f.settling = true;
+                return Some(0.0);
+            }
+            if cfg.method == Method::Trapezoid
+                && diode_turned_on(self.c.circuit, &s.x[1..], &next.x[1..])
+            {
+                let halves =
+                    self.step(s, dt / 2.0, half, false) && self.step(half, dt / 2.0, half2, false);
+                if !halves {
+                    return stuck(self.failure, s, f);
+                }
+                if charge_rings(next.currents(), half2.currents()) {
+                    f.settling = true;
+                    return Some(0.0);
+                }
+            }
+            std::mem::swap(s, next);
+            return Some(dt);
         }
     }
 
@@ -1298,8 +1530,15 @@ impl<'a> Sim<'a> {
                 result.warning = NO_OPERATING_POINT.into();
             }
         }
+        if !cfg.adaptive && max_step > stop / 5.0 {
+            if !result.warning.is_empty() {
+                result.warning.push('\n');
+            }
+            result.warning.push_str(COARSE_STEP);
+        }
         self.record(&s, result, rows);
         self.note_curves(&s, result);
+        let mut fixed = (!cfg.adaptive).then(|| Fixed::of(self.c.circuit, bends(self.c.circuit)));
         let mut h = max_step;
         let mut count = 0_u64;
         let max_steps = cfg.step_limit();
@@ -1342,6 +1581,12 @@ impl<'a> Sim<'a> {
             if s.restart && s.steps > 0 {
                 dt = min(dt, max(0.1 * h, max_step * 1e-6));
             }
+            let settling = fixed.as_ref().is_some_and(|f| f.settling);
+            if cfg.method == Method::BDF2 && s.h > 0.0 {
+                // Step doubling accepts two half steps: the ratio limit holds for those.
+                let halves = if cfg.adaptive || settling { 2.0 } else { 1.0 };
+                dt = min(dt, halves * BDF2_MAX_RATIO * s.h);
+            }
             let hits_event = limit < h && limit < stop - s.t;
             let least = least_step(max_step, limit);
             if dt <= 0.0 {
@@ -1349,8 +1594,21 @@ impl<'a> Sim<'a> {
             }
             // The predictor error estimate needs three smooth trapezoid points; Euler always
             // doubles the step, as the general solver.
-            let trapezoid = cfg.method == Method::Trapezoid;
-            if trapezoid && !s.restart && s.smooth >= 3 && s.h > 0.0 && s.h2 > 0.0 {
+            let predict = cfg.method == Method::Trapezoid && cfg.adaptive;
+            if let Some(f) = fixed.as_mut().filter(|f| !f.settling) {
+                let Some(size) =
+                    self.fixed_step(&mut s, dt, (&mut next, &mut half, &mut half2), f, result)
+                else {
+                    return failed();
+                };
+                if f.settling {
+                    result.rejected += 1;
+                    h = max_step;
+                    continue;
+                }
+                s.restart = hits_event && (size - limit).abs() <= size * 1e-9;
+                self.settle(&next, &mut s, result);
+            } else if predict && !s.restart && s.smooth >= 3 && s.h > 0.0 && s.h2 > 0.0 {
                 if !self.step(&s, dt, &mut next, false) {
                     if dt < max_step * 1e-6 {
                         return failed();
@@ -1393,9 +1651,16 @@ impl<'a> Sim<'a> {
                     h = min(h, max(ring, usual));
                 }
             } else {
-                let solved = self.step(&s, dt, &mut next, false)
+                self.damped = fixed.as_ref().is_some_and(|f| f.stuck);
+                // The full step only estimates the error, it is never accepted: no stability
+                // limit, but the same method as the half steps.
+                self.bdf2_ratio = 2.0 * BDF2_MAX_RATIO;
+                let full = self.step(&s, dt, &mut next, false);
+                self.bdf2_ratio = BDF2_MAX_RATIO;
+                let solved = full
                     && self.step(&s, dt / 2.0, &mut half, false)
                     && self.step(&half, dt / 2.0, &mut half2, false);
+                self.damped = false;
                 if !solved {
                     if dt < max_step * 1e-6 {
                         return failed();
@@ -1422,15 +1687,30 @@ impl<'a> Sim<'a> {
                     h = (tsw - s.t) * (1.0 + 1e-6);
                     continue;
                 }
+                // A jump of a behavioural source is placed as on a fixed step (LoHuWiKa#119).
+                if let Some(f) = &mut fixed {
+                    if dt > max_step * FIXED_MIN_STEP && f.jumps(self.c.circuit, &s, &half2) {
+                        result.rejected += 1;
+                        h = dt / 2.0;
+                        continue;
+                    }
+                }
                 std::mem::swap(&mut s, &mut half2);
                 s.restart = hits_event;
-                self.settle(&half2, &mut s, result);
                 h = if worst > 1.0 {
                     min(max_step, 2.0 * dt)
                 } else {
                     let f = 0.85 / max(worst, 1e-6).sqrt();
                     min(max_step, dt * f.clamp(0.6, 2.0))
                 };
+                self.settle(&half2, &mut s, result);
+                if let Some(f) = &mut fixed {
+                    if worst <= 1.0 && dt >= max_step * (1.0 - 1e-9) {
+                        f.settling = false;
+                        s.restart |= std::mem::take(&mut f.stuck);
+                        h = max_step;
+                    }
+                }
             }
             result.accepted += 1;
             self.record(&s, result, rows);
@@ -1447,6 +1727,10 @@ impl<'a> Sim<'a> {
                     self.note_curves(&s, result);
                 } else {
                     result.post_switch_skipped += 1;
+                }
+                // Settle after a switch event as after a jump (LoHuWiKa#137).
+                if let Some(f) = &mut fixed {
+                    f.settling = true;
                 }
             }
             if let Some(mut cache) = self.cache.take() {
@@ -1482,7 +1766,7 @@ mod tests {
         let Ok(compiled) = super::super::build(&c, &cfg, None) else {
             panic!("not compiled");
         };
-        let mut sim = Sim::new(compiled);
+        let mut sim = Sim::with(compiled, coded_steps());
         let mut op = sim.first_state();
         let mut next = op.clone();
         let found = sim.continuation(&mut op, &mut next);
@@ -1775,6 +2059,35 @@ mod tests {
                 let team = run(2, coded);
                 assert_eq!(team.1, several && native());
                 assert!(team.0 == usual.0, "two cores, coded {coded}: other bits");
+            }
+        }
+    }
+
+    /// LoHuWiKa#364 R4: Gear and fixed steps through the coded loops, linear and with a diode.
+    #[test]
+    fn t364_gear_and_fixed_steps_give_the_same_bits_coded() {
+        let mut nonlinear = ladder(2);
+        let d = DiodeParams {
+            cjo: 1e-11,
+            ..DiodeParams::default()
+        };
+        nonlinear.diode_model("n2", "0", &d).expect("diode");
+        for c in [ladder(2), nonlinear] {
+            for (method, adaptive) in [
+                (Method::BDF2, true),
+                (Method::BDF2, false),
+                (Method::Trapezoid, false),
+            ] {
+                let cfg = Settings {
+                    method,
+                    adaptive,
+                    ..whole_settings()
+                };
+                let (usual, coded) = (rows_of(&c, &cfg, false), rows_of(&c, &cfg, true));
+                assert_eq!((usual.2, coded.2.is_some()), (None, native()));
+                assert!(usual.0.len() > 1000);
+                assert!(usual.0 == coded.0, "{method:?} {adaptive}: other bits");
+                assert_eq!(usual.1, coded.1);
             }
         }
     }

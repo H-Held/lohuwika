@@ -43,7 +43,7 @@ const REUSED_ACCEPT: f64 = 0.1;
 const MAX_LU_REUSES: u32 = 4;
 /// Smallest fixed step, relative to the maximum step: a source ramp that never meets the
 /// interpolation check fails there, and a jump is placed to this (LoHuWiKa#117, LoHuWiKa#119).
-const FIXED_MIN_STEP: f64 = 1e-9;
+pub(super) const FIXED_MIN_STEP: f64 = 1e-9;
 /// Solutions at one time point in which only switches or inputs of state machines change.
 const MAX_IDLE: u32 = 8;
 
@@ -120,6 +120,11 @@ struct State {
 }
 
 impl State {
+    /// Currents of the capacitors and of the junction charges.
+    fn currents(&self) -> [&[f64]; 2] {
+        [&self.cap_current, &self.junction_current]
+    }
+
     /// Compute `charge` and `charge2` after `x` or `x2` was set from outside a step.
     fn charge_junctions(&mut self, junctions: &[Junction]) {
         let at = |x: &[f64]| {
@@ -1783,7 +1788,7 @@ impl Storage {
 
 /// Nodes (without ground) whose voltage can hold a part `L di/dt`: the ends of the inductors, and
 /// what resistors, switches and semiconductors join to them.
-fn inductive_nodes(c: &Circuit) -> Vec<bool> {
+pub(super) fn inductive_nodes(c: &Circuit) -> Vec<bool> {
     let mut found = vec![false; c.names.len()];
     for d in c.devices.iter().filter(|d| d.kind() == Kind::L) {
         (found[d.a], found[d.b]) = (true, true);
@@ -1813,6 +1818,10 @@ fn inductive_nodes(c: &Circuit) -> Vec<bool> {
     }
     found.split_off(1)
 }
+
+/// Warning for a fixed step above a fifth of the run.
+pub(super) const COARSE_STEP: &str =
+    "Coarse fixed step: fast dynamics may be lost; use adaptive mode or smaller step.";
 
 /// Text for settings that no solver takes.
 pub(super) const INVALID_SETTINGS: &str = "invalid solver settings";
@@ -2337,7 +2346,7 @@ fn step_error(message: &str, t: f64, dt: f64) -> Error {
 
 /// Control values of one B source at the step start, end and middle; reused over the run.
 #[derive(Default)]
-struct JumpBuf {
+pub(super) struct JumpBuf {
     v0: Vec<f64>,
     v1: Vec<f64>,
     mid: Vec<f64>,
@@ -2346,11 +2355,14 @@ struct JumpBuf {
 /// A behavioural source jumped inside the step from `before` to `after` (LoHuWiKa#119):
 /// its value at the middle of the step (controls interpolated) equals the value at one
 /// end, the two ends differ.
-fn behaviour_jump(
+///
+/// `x`, `t`: unknowns without ground and time of the two points; `slots` are constant between.
+pub(super) fn behaviour_jump(
     c: &Circuit,
     branch: &[usize],
-    before: &State,
-    after: &State,
+    x: [&[f64]; 2],
+    t: [f64; 2],
+    slots: &[f64],
     buf: &mut JumpBuf,
 ) -> bool {
     let ctl = Controls {
@@ -2358,10 +2370,9 @@ fn behaviour_jump(
         drivers: &[],
         drives: &[],
         past: None,
-        // Constant during the step.
-        slots: &before.slots,
+        slots,
     };
-    let tm = 0.5 * (before.t + after.t);
+    let tm = 0.5 * (t[0] + t[1]);
     let JumpBuf { v0, v1, mid } = buf;
     for d in &c.devices {
         if !matches!(d.kind(), Kind::Bv | Kind::Bi) || d.delay.is_some() {
@@ -2372,8 +2383,8 @@ fn behaviour_jump(
         v1.clear();
         mid.clear();
         for &term in &d.terms {
-            let a = ctl.value(&before.x, term, before.t);
-            let b = ctl.value(&after.x, term, after.t);
+            let a = ctl.value(x[0], term, t[0]);
+            let b = ctl.value(x[1], term, t[1]);
             v0.push(a);
             v1.push(b);
             mid.push(if matches!(term, Term::Time) {
@@ -2394,8 +2405,9 @@ fn behaviour_jump(
 }
 
 /// A diode that blocks at the start of the step conducts at its end (LoHuWiKa#160).
-fn diode_turned_on(c: &Circuit, before: &State, after: &State) -> bool {
-    let volts = |s: &State, d: &Device| v_at(&s.x, d.a) - v_at(&s.x, d.b);
+/// The unknowns have no ground.
+pub(super) fn diode_turned_on(c: &Circuit, before: &[f64], after: &[f64]) -> bool {
+    let volts = |x: &[f64], d: &Device| v_at(x, d.a) - v_at(x, d.b);
     c.devices
         .iter()
         .any(|d| d.kind() == Kind::D && volts(before, d) < 0.0 && volts(after, d) > 0.4)
@@ -2403,12 +2415,12 @@ fn diode_turned_on(c: &Circuit, before: &State, after: &State) -> bool {
 
 /// The currents of the capacitors after one step (`full`) and after two half steps (`halves`)
 /// differ by more than a tenth of the largest one: the trapezoid rule would ring from here on.
-fn charge_rings(full: &State, halves: &State) -> bool {
-    let currents = |s: &State| [s.cap_current.clone(), s.junction_current.clone()].concat();
-    let (full, halves) = (currents(full), currents(halves));
-    let size = |v: &[f64]| v.iter().fold(0.0, |m, i| smax(m, i.abs()));
-    let limit = 0.1 * smax(size(&full), size(&halves));
-    full.iter().zip(&halves).any(|(a, b)| (a - b).abs() > limit)
+/// The currents come as capacitors and junction charges.
+pub(super) fn charge_rings(full: [&[f64]; 2], halves: [&[f64]; 2]) -> bool {
+    let size = |v: [&[f64]; 2]| v.into_iter().flatten().fold(0.0, |m, i| smax(m, i.abs()));
+    let limit = 0.1 * smax(size(full), size(halves));
+    let pairs = full.into_iter().flatten().zip(halves.into_iter().flatten());
+    pairs.into_iter().any(|(a, b)| (a - b).abs() > limit)
 }
 
 /// A transient run in progress: everything the time loop carries from one step to the next
@@ -2623,9 +2635,7 @@ impl<'a> Run<'a> {
             if !result.warning.is_empty() {
                 result.warning.push('\n');
             }
-            result.warning.push_str(
-                "Coarse fixed step: fast dynamics may be lost; use adaptive mode or smaller step.",
-            );
+            result.warning.push_str(COARSE_STEP);
         }
         engine.remember(&state, true);
         engine.serve(&mut state, &mut result);
@@ -3108,7 +3118,14 @@ impl<'a> Run<'a> {
                 // when the jumping node stores no charge.
                 if *settling
                     && dt > cfg.max_step * FIXED_MIN_STEP
-                    && behaviour_jump(c, branch, state, half2, jump_buf)
+                    && behaviour_jump(
+                        c,
+                        branch,
+                        [&state.x, &half2.x],
+                        [state.t, half2.t],
+                        &state.slots,
+                        jump_buf,
+                    )
                 {
                     result.rejected += 1;
                     *h = dt / 2.0;
@@ -3221,12 +3238,20 @@ impl<'a> Run<'a> {
                                 continue;
                             }
                         }
-                        if behaviour_jump(c, branch, state, next, jump_buf) {
+                        if behaviour_jump(
+                            c,
+                            branch,
+                            [&state.x, &next.x],
+                            [state.t, next.t],
+                            &state.slots,
+                            jump_buf,
+                        ) {
                             // Redo this step with adaptive steps (LoHuWiKa#119).
                             *settling = true;
                             break;
                         }
-                        if cfg.method == Method::Trapezoid && diode_turned_on(c, state, next) {
+                        if cfg.method == Method::Trapezoid && diode_turned_on(c, &state.x, &next.x)
+                        {
                             let its = &mut result.newton_iterations;
                             let halves = engine
                                 .step(state, dt / 2.0, its, half)
@@ -3235,7 +3260,7 @@ impl<'a> Run<'a> {
                                 *stuck = Some(engine.past_inductor(e)?);
                                 break;
                             }
-                            if charge_rings(next, half2) {
+                            if charge_rings(next.currents(), half2.currents()) {
                                 *settling = true;
                                 break;
                             }

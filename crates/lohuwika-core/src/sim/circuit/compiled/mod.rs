@@ -323,11 +323,13 @@ fn cores(
 
 /// Settings and circuit features only [`super::transient`] knows.
 fn unsupported(c: &Circuit, cfg: &Settings) -> Option<&'static str> {
+    // The guard of the fast mode knows only the predictor of the trapezoid rule.
+    let guarded = cfg.fast.is_some();
     let valid = cfg.stop > 0.0 && cfg.max_step > 0.0 && cfg.abs_tol > 0.0 && cfg.rel_tol > 0.0;
     let checks = [
         (!valid, "invalid settings"),
-        (!cfg.adaptive, "fixed step"),
-        (cfg.method == Method::BDF2, "integration method"),
+        (!cfg.adaptive && guarded, "fixed step"),
+        (cfg.method == Method::BDF2 && guarded, "integration method"),
         (cfg.lte_method != LteMethod::Predictor, "step doubling"),
         (!cfg.predict_guess, "no extrapolated start"),
         (cfg.reuse_jacobian || cfg.lte_chgtol > 0.0, "solver option"),

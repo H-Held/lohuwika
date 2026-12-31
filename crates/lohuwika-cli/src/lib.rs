@@ -76,7 +76,7 @@ use std::time::Instant;
 use lohuwika_core::pattern::PatternSettings;
 use lohuwika_core::period_cache::PeriodCacheSettings;
 use lohuwika_core::sim::circuit::table::OUT_OF_ROOM;
-use lohuwika_core::sim::circuit::{RowSink, ShootSettings, Table};
+use lohuwika_core::sim::circuit::{Method, RowSink, ShootSettings, Table};
 use lohuwika_spice::import::{build_simulation, temperature_problem, ImportOptions};
 use lohuwika_spice::netlist::take_file_read_time;
 use lohuwika_spice::parts::PartLimit;
@@ -1856,7 +1856,16 @@ fn simulate(
     if let Some(fast) = simulation.settings.fast.filter(|_| simulation.transient) {
         mode.asked = Some(fast.level);
         mode.used = Some(fast.level);
-        if cosim.config.is_empty() && cosim.power.is_empty() {
+        let gear = simulation.settings.method == Method::BDF2;
+        if gear {
+            simulation.settings = simulation.settings.fast_level(0);
+            mode.used = None;
+            let _ = writeln!(
+                err,
+                "notice: fast mode off: method=gear has no guard against drifting oscillations, \
+                 result computed in normal mode"
+            );
+        } else if cosim.config.is_empty() && cosim.power.is_empty() {
             let rel = format!("{:e}", simulation.settings.rel_tol);
             let _ = writeln!(
                 err,

@@ -66,7 +66,7 @@ for bit, as without the option.
 
 - **A rare event inside of the circuit** that no source and no state announces cannot be seen. The
   simulated cycles are the only check.
-- Only for the compiled solver. A circuit that needs the general one gives W0372.
+- Only for the compiled solver. A circuit that needs the general one gives W0372. So does `method=gear`.
 - The matrix costs about two cycles per capacitor and inductor. The cache stays off when that is more
   than half of the time left.
 - `accepted`, `rejected` and the switch events of `--timing` count the simulated cycles only.
