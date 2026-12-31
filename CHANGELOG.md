@@ -596,6 +596,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `.hb` takes delayed `wifi` and `rfam` sources; before, the check of the steady state ended with E1157. `SIN` without a frequency gives E1153 and names
+  the reason. Tables of a part that harmonic balance does not use (ferrite bead, `l_vs_current` of coupled windings) give a warning
+  ([docs/api/hb.md](docs/api/hb.md#limits), LoHuWiKa#370). (Z)
 - A library part with `[fuse]` whose `rating_a` (or another parameter of the fuse) has the type `enum` or `string` is refused with E0005;
   before, the index of the choice counted as the rating. `.stim ... pwl file=` reads tables of `lohuwika layout thermal --csv` with
   a comma in a pad number, also `col="T(U1.1,2)"` ([docs/api/layout.md](docs/api/layout.md), LoHuWiKa#371). (Z)

@@ -691,3 +691,48 @@ fn c9_c10_links_of_the_page() {
     let bad = doc.replacen("](shooting.md", "](no-such-page.md", 1);
     assert_eq!(broken_links(&bad, &base), ["no-such-page.md"]);
 }
+
+/// LoHuWiKa#370 C1: a delay of `wifi` and `rfam` changes nothing when it is a multiple of the period.
+#[test]
+fn t370_c1_delayed_interference() {
+    for (source, delay, line) in [
+        ("wifi(amp=5 burst=0.3m duty=30", "30m", ".hb 1k 40"),
+        ("rfam(level=1 f=20k fm=1k depth=0.8", "7m", ".hb 1k 40"),
+    ] {
+        let text = |delay: &str| {
+            format!(
+                "t\nV1 in 0 {source}{delay})\nR1 in out 1k\nD1 out 0 DM\n.model DM D(IS=1e-14 N=1)\n{line}\n"
+            )
+        };
+        let (at_once, _) = hb(&text(""));
+        let (late, _) = hb(&text(&format!(" delay={delay}")));
+        for net in ["in", "out"] {
+            let (a, b) = (harmonics(&at_once, net), harmonics(&late, net));
+            assert_eq!(a.len(), 41);
+            for (k, (a, b)) in a.iter().zip(&b).enumerate() {
+                assert!((*a - *b).abs() < 1e-6, "{source} {net} {k}: {a:?} {b:?}");
+            }
+        }
+    }
+}
+
+/// LoHuWiKa#370 C3: a sine without a frequency would get the one of a transient.
+#[test]
+fn t370_c3_sine_without_a_frequency() {
+    let text = LOW_PASS.replace("SIN(0 1 1k)", "SIN(0 5)");
+    let message =
+        "t.cir:2: error E1153: source v1 does not repeat with 1000 Hz: the sine has no frequency";
+    refused(&text, &[], 1, message);
+}
+
+/// LoHuWiKa#370 C4, C5: tables that `.hb` does not use give a warning.
+#[test]
+fn t370_c4_c5_unused_tables() {
+    let text = |part: &str| format!("t\nV1 in 0 SIN(0 1 1k)\n{part}\nR1 out 0 50\n.hb 1k 3\n");
+    let (_, err) = hb(&text("X1 in out generic_ferrite_bead"));
+    let want = "t.cir:3: warning: x1: z_vs_frequency and z_vs_current of part 'generic_ferrite_bead' have no \
+                effect: harmonic balance uses L and R of the model\n";
+    assert_eq!(err, want);
+    let (_, err) = hb(&text("L1 in out 1u"));
+    assert_eq!(err, "");
+}

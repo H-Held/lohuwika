@@ -259,6 +259,14 @@ impl Interference {
         }
     }
 
+    /// Start in s of a source that repeats from then on; 0 for the others.
+    pub(super) fn start(&self) -> f64 {
+        match self {
+            Self::RfAm { delay, .. } | Self::Wifi { delay, .. } => *delay,
+            _ => 0.0,
+        }
+    }
+
     /// Name of the source function (`mains`, `eft`, `surge`, `esd`, `rfam`, `wifi`,
     /// `ripple`, `pulses`, `cutsine`).
     #[must_use]
