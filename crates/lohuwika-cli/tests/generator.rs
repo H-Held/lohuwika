@@ -252,7 +252,75 @@ fn dc_generator_backwards_and_as_a_motor() {
     all(&t, "mode", |m| m == 0.0);
 }
 
+/// Rows with more than `limit` N m at the shaft.
+fn torque_peaks(t: &Table, limit: f64) -> usize {
+    let torque = col(t, "torque_shaft");
+    torque.iter().filter(|x| x.abs() > limit).count()
+}
+
+/// LoHuWiKa#386 C1: a speed that is there at time 0 with `uic` needs a large torque in one step
+/// only. After it the torque is the friction less the torque of the winding.
+#[test]
+fn t386_c1_given_speed_at_the_start() {
+    for method in ["", ".options method=gear\n"] {
+        let t = table(&format!(
+            "V1 a 0 12\nX1 a 0 generic_motor_dc +speed_input\n\
+             .stim X1 shaft_speed constant 100\n{method}.tran 1m 20m uic"
+        ));
+        assert_eq!(torque_peaks(&t, 0.06), 1, "{method}");
+        assert!(col(&t, "torque_shaft")[1].abs() > 1e3, "{method}");
+        let (torque, winding) = (col(&t, "torque_shaft"), col(&t, "torque_el"));
+        for k in 2..torque.len() {
+            let want = 1e-6 * 100.0 - winding[k];
+            assert!((torque[k] - want).abs() <= 1e-6, "{} {want}", torque[k]);
+        }
+        close(last(&t, "torque_shaft"), -0.0549, 0.01);
+        close(last(&t, "p_shaft"), -5.49, 0.01);
+    }
+}
+
+/// LoHuWiKa#386 C3: the torque of a speed ramp has the share J * d(speed)/dt.
+#[test]
+fn t386_c3_ramp_of_the_given_speed() {
+    let ramp = |inertia: &str| {
+        table(&format!(
+            "R1 a 0 1meg\nX1 a 0 generic_motor_dc +speed_input inertia={inertia}\n\
+             .stim X1 shaft_speed ramp 0 100 0 20m\n.tran 1m 20m uic"
+        ))
+    };
+    let t = ramp("1e-3");
+    let rows = col(&t, "torque_shaft").iter().zip(col(&t, "speed"));
+    let friction = 1e-6;
+    for (torque, speed) in rows.skip(1) {
+        // 5000 rad/s^2; the winding has no current worth mentioning.
+        close(*torque, 1e-3 * 5000.0 + friction * speed, 1e-3);
+    }
+}
+
+/// A jump during the run: one step with the large torque, no ringing after it.
+#[test]
+fn t386_jump_of_the_given_speed_during_the_run() {
+    for start in ["", "uic"] {
+        let t = table(&format!(
+            "V1 a 0 12\nX1 a 0 generic_motor_dc +speed_input\n\
+             .stim X1 shaft_speed steps 0:0 5m:100 10m:-50\n.tran 1m 20m {start}"
+        ));
+        assert_eq!(torque_peaks(&t, 0.1), 2, "{start}");
+    }
+}
+
 // Three-phase machine
+
+/// LoHuWiKa#386: the same source of the speed as in the DC motor. 5 N m are far above the
+/// torque of the loaded machine.
+#[test]
+fn t386_three_phase_machine_at_a_given_speed_from_the_start() {
+    let t = table(
+        "Ru u 0 5\nRv v 0 5\nRw w 0 5\nX1 u v w generic_motor_bldc_3ph +speed_input\n\
+         .stim X1 shaft_speed constant 100\n.tran 10u 2m uic",
+    );
+    assert_eq!(torque_peaks(&t, 5.0), 1);
+}
 
 #[test]
 fn gen017_c08_sine_back_emf() {

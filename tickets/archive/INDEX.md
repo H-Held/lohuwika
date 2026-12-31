@@ -367,3 +367,7 @@
 | 382 | Bug: `route` never solves two vias of one net that are too close | done | 2026-12-31 | dev | [SUMMARY](382-route-own-vias-too-close/SUMMARY.md) |
 | 383 | Cleanup after 102 to 382 | done | 2026-12-31 | dev | [SUMMARY](383-cleanup/SUMMARY.md) |
 | 384 | Test rebuild, first round: faster runs, tests per level, exact references | done | 2026-12-31 | dev | [SUMMARY](384-test-rebuild/SUMMARY.md) |
+| 385 | Bug: `generic_led_strip` feeds in power when `v_nominal` is below `v_knee` | done | 2026-12-31 | dev | [SUMMARY](385-led-strip-nominal-below-knee/SUMMARY.md) |
+| 386 | Bug: `torque_shaft` of `generic_motor_dc +speed_input` rings with `uic` | done | 2026-12-31 | dev | [SUMMARY](386-dc-motor-speed-input-ringing/SUMMARY.md) |
+| 387 | Bug: pin currents of `generic_motor_dc +brush_drop` differ by up to 0.4 % | done | 2026-12-31 | dev | [SUMMARY](387-dc-motor-brush-current/SUMMARY.md) |
+| 388 | `generic_servo_hobby`: no warning when it gives more power than it takes | done | 2026-12-31 | dev | [SUMMARY](388-servo-power-without-warning/SUMMARY.md) |

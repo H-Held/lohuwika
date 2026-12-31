@@ -4,7 +4,7 @@ format_version = "0.2"
 [part]
 id = "generic_led_strip"
 name = "LED strip with series resistors, fed from one end"
-version = "0.2.0"
+version = "0.2.1"
 category = "load/led"
 description = """
 LED strip of the common kind with groups of LEDs and a series resistor per
@@ -58,6 +58,7 @@ type = "real"
 unit = "V"
 default = "12 V"
 min = "1 V"
+description = "Supply voltage with the current i_per_metre; must be above v_knee"
 
 [[parameters]]
 name = "v_knee"
@@ -90,6 +91,16 @@ default = 1
 min = 0
 max = 1
 description = "Dimmer, scales the current of every segment"
+
+# At or below v_knee the strip would be dark at its nominal voltage, and the formula of the segments
+# would divide by 0 or turn the current around (LoHuWiKa#385).
+[[limits]]
+name = "v_knee_below_v_nominal"
+effect = "malfunction"
+value = "v_knee"
+unit = "V"
+min = "{v_knee}"
+max = "{v_nominal * 0.999999}"
 
 [model]
 kind = "load"

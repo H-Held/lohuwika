@@ -10,7 +10,7 @@ use crate::support;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use balance::{broken, detected, energy, into, kcl, power_in, probes, square, Checked, Flow, OPEN};
+use balance::{broken, detected, energy, into, kcl, power_in, probes, square, Checked, Flow};
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::check_part_file;
 use lohuwika_libformat::part::def::PartDef;
@@ -453,25 +453,51 @@ fn transient_with_all_features() {
     }
 }
 
+/// LoHuWiKa#387: what enters at `a` leaves at `b`, also when the winding with a large inductance
+/// makes the solver inexact.
+#[test]
+fn t387_c1_both_pin_currents_are_equal() {
+    let all = "+coulomb_friction +thermal";
+    for (volts, set, current) in [
+        ("12", "", true),
+        ("12", all, true),
+        ("sin(0 12 50)", all, true),
+        // Below `v_brush` no current flows.
+        ("0.5", all, false),
+        ("0", "", false),
+    ] {
+        let t = table(&format!(
+            "V1 a 0 {volts}\nX1 a 0 generic_motor_dc l_winding=100 +brush_drop {set}\n{}\n.tran 10u 1m",
+            probes(&["a", "b"])
+        ));
+        let (a, b) = (into(&t, "a"), into(&t, "b"));
+        for (a, b) in a.iter().zip(b) {
+            assert!(
+                (a + b).abs() <= (1e-6 * a.abs()).max(1e-9),
+                "{volts} {set}: {a:e} {b:e}"
+            );
+        }
+        let largest = a.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        assert_eq!(largest > 1e-9, current, "{volts} {set}: {largest:e}");
+    }
+}
+
 /// The energy into the terminals is the heat of winding and brushes, the energy of the winding
 /// and the work on the back-EMF. The work of the torque `k_t * i` is the friction, the work on
-/// load and shaft and the energy of the rotor. A given speed takes any torque, so then only the
-/// first rule holds.
+/// load and shaft and the energy of the rotor. TC-386-1: also at a given speed, from the row after
+/// the jump at time 0 on, whose torque depends on the size of the step.
 #[allow(clippy::disallowed_methods)] // std maths only for independent reference values
 pub fn dc_motor_rules(c: &Case, t: &Table) -> Checked {
-    // Above `v_brush` the brushes have 1 MS: 1 nV of the solver is 1 mA.
-    let open = if c.has("brush_drop") {
-        1e-3
-    } else {
-        2.0 * OPEN
-    };
-    kcl(t, &["a", "b"], 1e-6, open)?;
     let of = |s: &str| t.col(&format!("s(x1.{s})"));
+    // TC-387-1: 1e-6 of the current or 1 nA, also with the brushes. The operating point has a
+    // conductance of 1 pS at each node: 0.1 mA at the 1e8 V of a motor that runs away.
+    let emf = of("v_emf").iter().fold(0.0f64, |m, v| m.max(v.abs()));
+    kcl(t, &["a", "b"], 1e-6, 1e-9 + 1.01e-12 * emf)?;
     let (electric, i) = (power_in(t, &[("a", "a")]), into(t, "a"));
     let (w, load, shaft, warm) = (
         of("speed"),
         of("load_torque"),
-        of("shaft_torque"),
+        of("torque_shaft"),
         of("temp_winding"),
     );
     let ohms = |k: usize| {
@@ -495,10 +521,10 @@ pub fn dc_motor_rules(c: &Case, t: &Table) -> Checked {
         given: &|k| (ohms(k) * i[k] + brushes(k) + c.value("k_e") * w[k]) * i[k],
         stored: &|k| 0.5 * c.value("l_winding") * square(i[k]),
     };
-    energy("electric energy", t, &flow, 1e-3, 1e-12)?;
-    if c.has("speed_input") {
-        return Ok(());
-    }
+    // The table has 10 digits: a motor that runs away moves 0.4 GW between two terms of the sum.
+    let largest = i.iter().fold(0.0f64, |m, i| m.max(i.abs()));
+    let digits = 1e-9 * emf * largest * t.col("time")[i.len() - 1];
+    energy("electric energy", t, &flow, 1e-3, 1e-12 + digits)?;
     let still = if c.has("coulomb_friction") {
         c.value("t_coulomb")
     } else {
@@ -508,10 +534,12 @@ pub fn dc_motor_rules(c: &Case, t: &Table) -> Checked {
         let friction = c.value("friction") * w[k] + still * (w[k] / 0.5).tanh();
         friction + c.value("t_load") + load[k] - shaft[k]
     };
+    let from = if c.has("speed_input") { 2 } else { 0 };
+    let row = |k: usize| k.max(from);
     let flow = Flow {
-        taken: &|k| c.value("k_t") * i[k] * w[k],
-        given: &|k| against(k) * w[k],
-        stored: &|k| 0.5 * c.value("inertia") * square(w[k]),
+        taken: &|k| c.value("k_t") * i[row(k)] * w[row(k)],
+        given: &|k| against(row(k)) * w[row(k)],
+        stored: &|k| 0.5 * c.value("inertia") * square(w[row(k)]),
     };
     energy("mechanical energy", t, &flow, 1e-3, 1e-12)
 }

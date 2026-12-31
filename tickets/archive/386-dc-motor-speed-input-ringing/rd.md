@@ -1,10 +1,10 @@
 # 386 - Bug: `torque_shaft` of `generic_motor_dc +speed_input` rings with `uic`
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (choice between model and integration method)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/386-dc-motor-speed-input-ringing
 - Merge into: dev

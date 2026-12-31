@@ -386,6 +386,47 @@ fn ctl310_c02_start_at_the_end_of_the_range() {
     }
 }
 
+/// LoHuWiKa#388 C1: more power at the shaft than from the supply stops before the run.
+#[test]
+fn t388_c1_more_power_at_the_shaft_than_from_the_supply() {
+    for set in [
+        "speed_max=1e4",
+        // 6 V * 0.175 A = 1.05 W are above 0.2 N m * 300 deg/s = 1.047 W, 4 V are not.
+        "i_move_max=0 i_stall=0.175",
+        "i_move_max=0 i_stall=0",
+        "v_min_operate=0.6",
+    ] {
+        let body = servo(
+            set,
+            "6",
+            &every_20_ms(2.0),
+            ".stim X1 load_torque constant 0.1\n.tran 1m 10m",
+        );
+        let r = run(&body);
+        assert_eq!((r.code, r.out.as_str()), (1, ""), "{set}: {}", r.err);
+        assert!(r.err.contains(&format!("library/parts/{SERVO}:")), "{set}");
+        let text = "error[E1472]: generic_servo_hobby: limit \
+                    'supply_power_covers_t_stall_times_speed_max': min must not be above max\n";
+        assert!(r.err.ends_with(text), "{set}: {}", r.err);
+        assert_eq!(r.err.lines().count(), 1, "{set}: {}", r.err);
+    }
+}
+
+/// Values just inside of the rule run without a message, and the servo gives off heat in the
+/// worst case: `speed_max` against `t_stall` at the lowest supply voltage.
+#[test]
+fn t388_c2_power_just_enough() {
+    let t = table(&servo(
+        "i_move_max=0.1 i_stall=0.162 i_idle=1u",
+        "4.11",
+        &every_20_ms(2.0),
+        ".stim X1 load_torque constant 0.2\n.tran 1m 0.1",
+    ));
+    close(at(&t, "speed", 0.05), 300.0, 1e-9);
+    close(at(&t, "p_mech", 0.05), 0.2 * 300f64.to_radians(), 1e-6);
+    assert!(col(&t, "p_loss").iter().all(|p| *p > 0.0));
+}
+
 /// The input is `r_sig`, and a servo gives off heat: the mechanical power is at most the power
 /// into the pins.
 fn rules(c: &Case, t: &Table) -> Checked {
@@ -401,13 +442,15 @@ fn rules(c: &Case, t: &Table) -> Checked {
     })
 }
 
-/// The rules of the runs at the limits find a wrong part: this servo turns 98 % of its power into
+/// The rules of the runs at the limits find a wrong part: this servo turns 91 % of its power into
 /// motion, so a supply current that is too small gives more than it takes.
 #[test]
 fn rules_detect_a_wrong_part() {
     let rest =
         ".stim X1 load_torque constant 0.15\n.probe i(X1.vcc) i(X1.gnd) i(X1.sig)\n.tran 1m 0.1";
-    let body = servo("i_move_max=0 i_stall=0.2", "5", &every_20_ms(2.0), rest);
+    // TC-388-1: at 4.85 V the supply power still covers the shaft (LoHuWiKa#388).
+    let set = "i_move_max=0 i_stall=0.216 v_min_operate=4.85";
+    let body = servo(set, "5", &every_20_ms(2.0), rest);
     let c = PartFile::read(SERVO).case(&body);
     rules(&c, &table(&body)).expect("the shipped part");
     let old = "i_stall * abs(torque) / t_stall";
@@ -434,6 +477,11 @@ mod speed_medium {
                 ("pulse_valid_max=9.9", "pulse_valid_min=1u"),
                 // TC-310-1: `angle_start` above `angle_range` is E1472 since LoHuWiKa#310.
                 ("angle_start=3.6e3", "angle_range=3600"),
+                // TC-388-2: more power at the shaft than from the supply is E1472 since
+                // LoHuWiKa#388.
+                ("speed_max=1e4", "t_stall=0.02"),
+                ("t_stall=1e2", "speed_max=1"),
+                ("v_min_operate=5e-1", "t_stall=0.1"),
             ];
             let extra = extra.iter().find(|(start, _)| set.starts_with(start));
             let extra = extra.map_or("", |(_, fitting)| fitting);

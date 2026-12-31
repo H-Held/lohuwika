@@ -23,6 +23,8 @@ R1 a 0 4
 - Drive `shaft_torque` (N*m, -100 to 100): torque that turns the shaft. The speed follows from the torques.
 - Feature `speed_input` with the drive `shaft_speed` (rad/s, -5000 to 5000): the shaft has this speed, whatever torque it
   takes. Without the feature `shaft_speed` has no effect.
+  A jump of the speed, also one at time 0 with `uic`, gives a large `torque_shaft` in one step. Its size depends on the
+  step, use a ramp for the torque of the inertia.
 - `torque_shaft`, `p_shaft`: torque and power that the shaft gets from outside. With `speed_input` they contain the
   torque that keeps the speed.
 - `mode`: 2 standstill (below 1 mrad/s), 1 generator (`p_el` below -1 mW), else 0.

@@ -4,7 +4,7 @@ format_version = "0.2"
 [part]
 id = "generic_motor_bldc_3ph"
 name = "BLDC machine with three phase terminals"
-version = "0.1.0"
+version = "0.1.1"
 category = "motor/bldc"
 description = """
 Permanent-magnet machine with three phases in star, the star point is not brought out.
@@ -267,12 +267,15 @@ nodes = ["omega", "0"]
 params = { r = "{1 / friction}" }
 
 # The current of this source is the torque that keeps the speed.
+# The comparison with the time makes 1 ns a breakpoint. The solver starts there again, so a speed that
+# is there at time 0 with `uic` needs its large torque in one step only and does not make the torque
+# of Cinertia ring (LoHuWiKa#386).
 [[model.elements]]
 name = "Bspeed"
 type = "B"
 source = "voltage"
 nodes = ["omega", "0"]
-expr = "shaft_speed"
+expr = "time > 1e-9 ? shaft_speed : shaft_speed"
 feature = "speed_input"
 
 # Angle: 1 V = 1 rad. At time 0 the source holds the angle at 0.

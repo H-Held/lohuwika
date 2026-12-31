@@ -1,10 +1,10 @@
 # 387 - Bug: pin currents of `generic_motor_dc +brush_drop` differ by up to 0.4 %
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (steep curve, tolerance of the solver)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/387-dc-motor-brush-current
 - Merge into: dev
