@@ -7,7 +7,7 @@
 
 mod periods;
 
-use super::code::whole::{Vectors, Whole};
+use super::code::whole::{Residuals, Vectors, Whole};
 use super::lu::{Terms, ITER, PREP, STEP};
 use super::team::{Frame, Job, Part, Places, Team};
 use super::{build, Check, Compiled, Formula, Probe, Stop, CA, GOP};
@@ -127,12 +127,22 @@ fn run_program(c: &mut Compiled<'_>, crew: &mut Option<Crew<'_>>, level: usize) 
 
 /// Run `c`, on several cores if it was planned for them.
 pub(super) fn run(
-    mut c: Compiled<'_>,
+    c: Compiled<'_>,
     result: &mut SimResult,
     rows: &mut Rows<'_>,
 ) -> Result<(), Stop> {
+    run_with(c, result, rows, coded_steps())
+}
+
+/// [`run`]; `coded`: with the coded loops, where that is possible.
+fn run_with(
+    mut c: Compiled<'_>,
+    result: &mut SimResult,
+    rows: &mut Rows<'_>,
+    coded: bool,
+) -> Result<(), Stop> {
     let Some(plan) = c.team.take() else {
-        return Sim::new(c).run(result, rows);
+        return Sim::with(c, coded).run(result, rows);
     };
     let mut parts = plan.parts;
     let (ne, nm, _) = c.devices.counts();
@@ -145,8 +155,18 @@ pub(super) fn run(
         nm,
     };
     let team = Team::new(parts.len());
+    let whole = if coded { Sim::coded(&mut c) } else { None };
+    let coded: Option<Residuals> =
+        (whole.as_ref()).and_then(|w| w.residuals(&c, parts.iter().map(Part::rows)));
     let check = c.check.clone();
     let exact = move |rows: std::ops::Range<usize>, f: &Frame| {
+        if let Some(coded) = &coded {
+            // SAFETY: the memory has `length` values, and nobody writes them while residuals
+            // are computed.
+            if let Some(holds) = unsafe { coded.hold(&rows, f.memory, f.length) } {
+                return holds;
+            }
+        }
         // SAFETY: nobody writes the memory while residuals are computed.
         let m = unsafe { std::slice::from_raw_parts(f.memory, f.length) };
         residual_holds(&check, rows, m)
@@ -154,7 +174,7 @@ pub(super) fn run(
     let work = |job: Job, p: &mut Part, f: &Frame| team.work(job, p, f, &at, &exact);
     let shared = [false, plan.pays[PREP], plan.pays[STEP], true];
     let ran = team.run_guarded(&mut parts, &work, |own| {
-        let mut sim = Sim::new(c);
+        let mut sim = Sim::of(c, whole);
         sim.crew = Some(Crew {
             team: &team,
             own,
@@ -169,6 +189,11 @@ pub(super) fn run(
         sim.run(result, rows)
     });
     ran.map_err(Stop::Failed)?
+}
+
+/// `LOHUWIKA_STEP=loops` turns the coded loops off.
+fn coded_steps() -> bool {
+    std::env::var("LOHUWIKA_STEP").map_or(true, |v| v != "loops")
 }
 
 /// Newton iterations of one block of the trial, and blocks of the trial.
@@ -216,8 +241,8 @@ fn residual_holds(c: &Check, rows: std::ops::Range<usize>, m: &[f64]) -> bool {
             size += v.abs();
         }
         (i, k) = (matrix, rhs);
-        // NaN counts as missed.
-        let holds = sum.abs() <= RESIDUAL_MAX * size;
+        // NaN and infinity count as missed: `inf <= inf` must not hold (LoHuWiKa#364).
+        let holds = sum.abs() <= (RESIDUAL_MAX * size).min(f64::MAX);
         missed |= !holds;
     }
     !missed && largest < 1.0 / PIVOT_MIN
@@ -225,7 +250,7 @@ fn residual_holds(c: &Check, rows: std::ops::Range<usize>, m: &[f64]) -> bool {
 
 struct Sim<'a> {
     c: Compiled<'a>,
-    /// Prototype: the loops of a step as machine code (`LOHUWIKA_STEP=code`), one core only.
+    /// The loops of a step as machine code; the whole linear step on one core only.
     whole: Option<Box<Whole>>,
     /// The other cores, when they take part; `parked` while one core runs alone.
     crew: Option<Crew<'a>>,
@@ -343,18 +368,24 @@ enum Failure {
 
 impl<'a> Sim<'a> {
     fn new(c: Compiled<'a>) -> Self {
-        let whole = std::env::var("LOHUWIKA_STEP").is_ok_and(|v| v == "code");
-        Self::with(c, whole)
+        Self::with(c, coded_steps())
     }
 
-    /// `whole`: the loops of a step as machine code too, where that is possible.
-    fn with(mut c: Compiled<'a>, whole: bool) -> Self {
-        let whole = if whole && c.programs[ITER].is_native() {
-            let step = c.step_code.take();
-            Whole::new(&mut c, step.as_deref()).map(Box::new)
-        } else {
-            None
-        };
+    /// `coded`: the loops of a step as machine code too, where that is possible.
+    fn with(mut c: Compiled<'a>, coded: bool) -> Self {
+        let whole = if coded { Self::coded(&mut c) } else { None };
+        Self::of(c, whole)
+    }
+
+    fn coded(c: &mut Compiled<'a>) -> Option<Box<Whole>> {
+        if !c.programs[ITER].is_native() {
+            return None;
+        }
+        let step = c.step_code.take();
+        Whole::new(c, step.as_deref()).map(Box::new)
+    }
+
+    fn of(c: Compiled<'a>, whole: Option<Box<Whole>>) -> Self {
         Self {
             whole,
             crew: None,
@@ -623,8 +654,7 @@ impl<'a> Sim<'a> {
         let mut restart = input.steps == 0 || input.restart;
         // As the general solver (LoHuWiKa#330): a prediction past the diode law is a restart.
         // A linear circuit needs no start: its solution overwrites the guess, and it has no diode.
-        let guessless = self.whole.is_some() && !self.c.nonlinear;
-        if !guessless {
+        if self.c.nonlinear {
             restart |= !self.start(input, h, !restart && input.h > 0.0 && !frozen);
         }
         let euler = restart || self.c.cfg.method == Method::BackwardEuler;
@@ -850,7 +880,7 @@ impl<'a> Sim<'a> {
         if whole {
             return true;
         }
-        if let (Some(whole), None) = (&mut self.whole, &self.crew) {
+        if let Some(whole) = &mut self.whole {
             let v = Vectors {
                 x: &input.x,
                 i: &input.cap_current,
@@ -858,13 +888,13 @@ impl<'a> Sim<'a> {
                 new_i: &mut out.cap_current,
             };
             whole.currents(&mut c.memory, v, (ca, trap));
-            return Self::new_charges(c, input, ca, trap, out);
-        }
-        let currents = out.cap_current.iter_mut().zip(&input.cap_current);
-        for (cap, (i, &i0)) in c.caps.iter().zip(currents) {
-            let v = out.x[cap.a] - out.x[cap.b];
-            let v0 = input.x[cap.a] - input.x[cap.b];
-            *i = c.memory[cap.g] * (v - v0) - trap * i0;
+        } else {
+            let currents = out.cap_current.iter_mut().zip(&input.cap_current);
+            for (cap, (i, &i0)) in c.caps.iter().zip(currents) {
+                let v = out.x[cap.a] - out.x[cap.b];
+                let v0 = input.x[cap.a] - input.x[cap.b];
+                *i = c.memory[cap.g] * (v - v0) - trap * i0;
+            }
         }
         if c.charges > 0 {
             if let Some(crew) = &mut self.crew {
@@ -1626,6 +1656,142 @@ mod tests {
             m[sim.c.caps[0].g] = g;
             assert!(!both(&mut m));
         }
+    }
+
+    /// Solved step of [`ladder`], with the coded loops.
+    fn solved<'a>(c: &'a Circuit, cfg: &'a Settings) -> Sim<'a> {
+        let Ok(compiled) = build(c, cfg, None) else {
+            panic!("not compiled");
+        };
+        let mut sim = Sim::with(compiled, true);
+        let s = sim.first_state();
+        let mut next = s.clone();
+        assert!(sim.step(&s, 1e-8, &mut next, false));
+        sim
+    }
+
+    /// LoHuWiKa#364: `inf <= 1e-9 * inf` accepted a solution with an infinite value.
+    #[test]
+    fn t364_an_infinite_solution_does_not_hold() {
+        let (c, cfg) = (ladder(3), whole_settings());
+        let mut sim = solved(&c, &cfg);
+        assert!(residual_holds(&sim.c.check, 0..sim.c.n, &sim.c.memory));
+        let (x, n) = (sim.c.check.x, sim.c.n);
+        for k in x..x + n {
+            for v in [f64::INFINITY, f64::NEG_INFINITY] {
+                let mut m = sim.c.memory.clone();
+                m[k] = v;
+                assert!(!residual_holds(&sim.c.check, 0..n, &m), "unknown {}", k - x);
+                if let Some(whole) = &mut sim.whole {
+                    assert!(!whole.holds(&mut m), "coded, unknown {}", k - x);
+                }
+            }
+        }
+    }
+
+    /// LoHuWiKa#364 R2: every part of the coded check gives the answer of the loop for its rows.
+    #[test]
+    fn t364_parts_of_the_check_answer_as_the_loop() {
+        let (c, cfg) = (ladder(3), whole_settings());
+        let sim = solved(&c, &cfg);
+        let Some(whole) = &sim.whole else {
+            assert!(!native());
+            return;
+        };
+        let (x, n) = (sim.c.check.x, sim.c.n);
+        let parts = [0..2, 2..2, 2..n - 1, n - 1..n];
+        let coded = whole
+            .residuals(&sim.c, parts.iter().cloned())
+            .expect("routines");
+        let mut answers = [0; 2];
+        for k in x..x + n {
+            for v in [
+                sim.c.memory[k],
+                f64::NAN,
+                f64::INFINITY,
+                sim.c.memory[k] + 1.0,
+            ] {
+                let mut m = sim.c.memory.clone();
+                m[k] = v;
+                for rows in &parts {
+                    let holds = residual_holds(&sim.c.check, rows.clone(), &m);
+                    // SAFETY: `m` is not written.
+                    let got = unsafe { coded.hold(rows, m.as_mut_ptr(), m.len()) };
+                    assert_eq!(got, Some(holds), "unknown {}, {v}, {rows:?}", k - x);
+                    answers[usize::from(holds)] += 1;
+                }
+            }
+        }
+        assert!(answers[0] > n && answers[1] > n, "{answers:?}");
+        let mut m = sim.c.memory.clone();
+        // SAFETY: as above.
+        let other = unsafe { coded.hold(&(0..n), m.as_mut_ptr(), m.len()) };
+        assert_eq!(other, None, "no routine for other rows");
+    }
+
+    /// LoHuWiKa#364 R2: several cores give the same bits with the coded loops, for a linear
+    /// circuit and one with diodes.
+    #[test]
+    fn t364_coded_loops_on_two_cores_give_the_same_bits() {
+        let mut diodes = ladder(60);
+        for k in 1..60 {
+            let d = DiodeParams {
+                cjo: 1e-11,
+                ..DiodeParams::default()
+            };
+            (diodes.diode_model(&format!("n{k}"), &format!("d{k}"), &d)).expect("diode");
+            (diodes.resistor(&format!("d{k}"), "0", 1e4)).expect("load");
+        }
+        for (c, stop) in [(ladder(400), 1e-6), (diodes, 2e-6)] {
+            let run = |threads: usize, coded: bool| {
+                let cfg = Settings {
+                    stop,
+                    threads,
+                    ..whole_settings()
+                };
+                let Ok(compiled) = build(&c, &cfg, None) else {
+                    panic!("not compiled");
+                };
+                let team = compiled.team.is_some();
+                let mut bits: Vec<u64> = vec![];
+                let mut sink = |row: &[f64], _: Counts| {
+                    bits.extend(row.iter().map(|v| v.to_bits()));
+                    false
+                };
+                let mut rows = Rows {
+                    sink: &mut sink,
+                    row: vec![],
+                    done: false,
+                };
+                let mut result = SimResult::default();
+                assert!(run_with(compiled, &mut result, &mut rows, coded).is_ok());
+                (bits, team)
+            };
+            let usual = run(1, false);
+            assert!(usual.0.len() > 1000 && !usual.1);
+            assert!(run(1, true).0 == usual.0, "one core: other bits");
+            let several = std::thread::available_parallelism().map_or(1, |k| k.get()) > 1;
+            for coded in [false, true] {
+                let team = run(2, coded);
+                assert_eq!(team.1, several && native());
+                assert!(team.0 == usual.0, "two cores, coded {coded}: other bits");
+            }
+        }
+    }
+
+    /// LoHuWiKa#364 R2: a run with the plan of an earlier one has the program of the whole step.
+    #[test]
+    fn t364_a_shared_plan_keeps_the_whole_step() {
+        let plans = std::sync::Arc::new(crate::sim::circuit::Plans::default());
+        let cfg = Settings {
+            plans: Some(plans.clone()),
+            ..whole_settings()
+        };
+        let c = ladder(2);
+        let (first, second) = (rows_of(&c, &cfg, true), rows_of(&c, &cfg, true));
+        assert_eq!(plans.made(), 1);
+        assert_eq!((first.2, second.2), (native().then_some(true), first.2));
+        assert!(first.0 == second.0);
     }
 
     #[test]

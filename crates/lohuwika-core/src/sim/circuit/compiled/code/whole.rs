@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! Prototype, off by default (`LOHUWIKA_STEP=code`): the loops of `run` around the programs
-//! as straight-line machine code too, for one core.
+//! The loops of `run` around the programs as straight-line machine code too (LoHuWiKa#359,
+//! #364). `LOHUWIKA_STEP=loops` turns it off.
 //!
 //! - `step`: whole time step of a linear circuit (companion sources, right-hand side and
-//!   solution, new state) in one program.
+//!   solution, new state) in one program, on one core.
 //! - `companion`, `currents`: the parts of it before and after the Newton loop.
-//! - `residual`: [`residual_holds`](super::super::run) of one circuit.
+//! - `residual`: [`residual_holds`](super::super::run) of one circuit; with several cores
+//!   one routine per core ([`Residuals`]).
 //! - `error`: largest scaled difference to the predictor.
 //!
 //! Same IEEE operations in the same order as the loops, so the same bits. Left out are only
@@ -17,8 +18,10 @@ use super::super::Compiled;
 use super::{Slot, Stmt};
 use crate::sim::sparse_lu::PIVOT_MIN;
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 /// Argument of every routine: vectors, then numbers in pairs.
+#[derive(Clone)]
 #[repr(C, align(16))]
 struct Frame {
     /// Memory, `x`, `x2`, `x3`, capacitor currents, new `x`, new currents, unused.
@@ -53,6 +56,8 @@ const TRAP: usize = 14;
 const NEG_CA: usize = 15;
 /// Results of `error`.
 const TOP: usize = 16;
+/// Largest finite number.
+const FINITE: usize = 18;
 
 // Instructions: mandatory prefix and opcode.
 const ONE: u8 = 0xf2;
@@ -66,6 +71,7 @@ const XOR: u8 = 0x57;
 const ADD: u8 = 0x58;
 const MUL: u8 = 0x59;
 const SUB: u8 = 0x5c;
+const MIN: u8 = 0x5d;
 const DIV: u8 = 0x5e;
 const MAX: u8 = 0x5f;
 const CMP: u8 = 0xc2;
@@ -234,12 +240,25 @@ fn currents(a: &mut Asm, c: &Compiled<'_>) {
     }
 }
 
-/// Returns 0 when every row holds.
-fn residual(a: &mut Asm, c: &Compiled<'_>, coef: &dyn Fn(f64) -> Slot) -> Option<()> {
+/// Returns 0 when the equations `rows` hold.
+fn residual(
+    a: &mut Asm,
+    c: &Compiled<'_>,
+    coef: &dyn Fn(f64) -> Slot,
+    rows: Range<usize>,
+) -> Option<()> {
     let check = &c.check;
+    let end = |r: usize| {
+        check
+            .rows
+            .get(r)
+            .map_or((0, 0), |e| (e.0 as usize, e.1 as usize))
+    };
+    let (mut i, mut j) = rows.start.checked_sub(1).map_or((0, 0), end);
+    let last = rows.end.checked_sub(1).map_or(0, |r| end(r).0);
     // Largest coefficient of the matrix: per symbol only its largest factor counts.
     let mut factor: BTreeMap<Slot, f64> = BTreeMap::new();
-    for &(v, s, _) in &check.matrix {
+    for &(v, s, _) in &check.matrix[i..last.max(i)] {
         let f = factor.entry(s).or_insert(0.0);
         *f = f.max(v.abs());
     }
@@ -266,8 +285,7 @@ fn residual(a: &mut Asm, c: &Compiled<'_>, coef: &dyn Fn(f64) -> Slot) -> Option
     a.op(ONE, CMP, 0, k(LIMIT));
     a.code.push(NOT_LESS);
     a.regs(TWO, COPY, 4, 0);
-    let (mut i, mut j) = (0, 0);
-    for &(matrix, rhs) in &check.rows {
+    for &(matrix, rhs) in &check.rows[rows] {
         let (matrix, rhs) = (matrix as usize, rhs as usize);
         a.regs(TWO, XOR, 0, 0);
         a.op(ONE, LOAD, 1, k(TINY));
@@ -299,6 +317,8 @@ fn residual(a: &mut Asm, c: &Compiled<'_>, coef: &dyn Fn(f64) -> Slot) -> Option
         }
         (i, j) = (matrix, rhs);
         a.op(ONE, MUL, 1, k(MISS));
+        // An infinite summand makes both sides infinite: it must not hold.
+        a.op(ONE, MIN, 1, k(FINITE));
         a.regs(TWO, AND, 0, 5);
         a.regs(ONE, CMP, 0, 1);
         a.code.push(NOT_LESS_EQUAL);
@@ -371,6 +391,42 @@ pub(in super::super) struct Whole {
     /// Lengths the code was checked against.
     len: [usize; 7],
     routines: Routines,
+    /// Slots of the coefficients in the memory.
+    known: BTreeMap<u64, Slot>,
+}
+
+/// The residual check in parts, one per core.
+pub(in super::super) struct Residuals {
+    /// Vectors empty: every call has its own copy.
+    k: [[f64; 2]; 19],
+    /// Memory the code was checked against.
+    length: usize,
+    parts: Vec<(Range<usize>, Routine)>,
+}
+
+impl Residuals {
+    /// The equations `rows` hold at the solution in the memory; `None` without a routine for
+    /// exactly these rows.
+    ///
+    /// # Safety
+    /// `memory` points to `length` values that nobody writes during the call.
+    pub(in super::super) unsafe fn hold(
+        &self,
+        rows: &Range<usize>,
+        memory: *mut f64,
+        length: usize,
+    ) -> Option<bool> {
+        let (_, routine) = self.parts.iter().find(|p| p.0 == *rows)?;
+        assert!(length >= self.length, "memory of a routine too short");
+        let mut frame = Frame {
+            at: [std::ptr::null_mut(); 8],
+            k: self.k,
+        };
+        frame.at[M] = memory;
+        // SAFETY: `Asm::at` checked every index of the routine against `self.length`; it only
+        // reads the memory (caller), no other vector and the numbers of its own frame.
+        Some(unsafe { routine.run(&mut frame) } & 1 == 0)
+    }
 }
 
 struct Routines {
@@ -426,7 +482,7 @@ impl Whole {
             a.end()
         };
         let mut a = Asm::new(len, &[]);
-        residual(&mut a, c, &coef)?;
+        residual(&mut a, c, &coef, 0..c.n)?;
         let residual = a.end()?;
         let mut a = Asm::new(len, &[(X, 2), (X2, 8), (OX, 9), (X3, 10)]);
         error(&mut a, c);
@@ -446,6 +502,7 @@ impl Whole {
         frame.k[TOL + 2] = [amp; 2];
         frame.k[LEFT] = [1.0, 0.0];
         frame.k[RIGHT] = [0.0, 1.0];
+        frame.k[FINITE] = [f64::MAX; 2];
         Some(Self {
             frame,
             len,
@@ -456,6 +513,26 @@ impl Whole {
                 residual,
                 error,
             },
+            known,
+        })
+    }
+
+    /// The residual check in parts of these rows; `None` if one part has no routine.
+    pub(in super::super) fn residuals(
+        &self,
+        c: &Compiled<'_>,
+        parts: impl Iterator<Item = Range<usize>>,
+    ) -> Option<Residuals> {
+        let coef = |v: f64| self.known.get(&v.to_bits()).copied().unwrap_or(Slot::MAX);
+        let parts = parts.map(|rows| {
+            let mut a = Asm::new(self.len, &[]);
+            residual(&mut a, c, &coef, rows.clone())?;
+            Some((rows, a.end()?))
+        });
+        Some(Residuals {
+            k: self.frame.k,
+            length: self.len[M],
+            parts: parts.collect::<Option<_>>()?,
         })
     }
 
