@@ -7,20 +7,24 @@
 //! voltages follows the resistance between each two pads, and from these the [`tree`] of the net.
 //! The current in a branch is the part that all ways over this branch have in common; its
 //! magnetic energy is the partial inductance of the branch, with the formulas of
-//! [`crate::peec::partial`] as for a `[[coil]]`. Branches do not see each other.
+//! [`crate::peec::partial`] as for a `[[coil]]`. Branches do not see each other, except for the
+//! [`capacitance`] (LoHuWiKa#361).
 
+pub mod capacitance;
+mod section;
 mod tree;
 mod width;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::board::{Board, Pad};
 use crate::coil::energy::{self, Barrel};
 use crate::coil::shapes::{self, Shape};
 use crate::coil::{self, CoilBoard, Currents, MAX_PIECES};
-use crate::config::{DcConfig, DcElement, DcPlace};
-use crate::dc::raster::{Raster, NONE};
+use crate::config::{Capacitance, Config, DcConfig, DcElement, DcPlace};
+use crate::dc::raster::{Grid, Raster, NONE};
 use crate::dc::{self, solver, GroupKind, Painted};
+use crate::geom::Pt;
 use crate::LayoutError;
 use tree::Tree;
 
@@ -116,7 +120,112 @@ pub struct Parasitics {
     pub rows: Vec<Row>,
     /// Nets of the board that the netlist does not have.
     pub others: Vec<String>,
+    pub capacitance: capacitance::Caps,
     temperature_c: f64,
+}
+
+/// Where the charge of a place of the copper goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Owner {
+    Branch(usize),
+    /// Copper without current hangs on one node: a pad, and a trace that ends nowhere.
+    Node(usize),
+}
+
+/// The owner of each place of the copper of a tree.
+struct Owners {
+    grid: Grid,
+    /// By cell, ascending; `None`: joined to no pad.
+    cells: Vec<(usize, Option<Owner>)>,
+}
+
+impl Owners {
+    /// `known`: the owner of the cells with current and of the pads. Other copper belongs to
+    /// what it hangs on.
+    fn new(painted: &Painted, cells: &[usize], known: &BTreeMap<usize, Owner>) -> Self {
+        let g = &painted.raster.grid;
+        let mut owner: Vec<Option<Owner>> = cells.iter().map(|c| known.get(c).copied()).collect();
+        // The lands of a via are one conductor.
+        let mut lands: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (k, kind) in painted.kinds.iter().enumerate() {
+            if let GroupKind::Via { via, .. } = kind {
+                lands.entry(*via).or_default().push(k);
+            }
+        }
+        let same = |c: usize| {
+            let k = painted.raster.group[c];
+            let kind = painted.kinds.get(k as usize).filter(|_| k != NONE);
+            match kind {
+                Some(GroupKind::Via { via, .. }) => lands[via].clone(),
+                Some(_) => vec![k as usize],
+                None => Vec::new(),
+            }
+        };
+        let mut seen = BTreeSet::new();
+        let mut queue: VecDeque<usize> = (0..cells.len()).filter(|k| owner[*k].is_some()).collect();
+        while let Some(k) = queue.pop_front() {
+            let c = cells[k];
+            let (_, ix, iy) = g.split(c);
+            let mut next: Vec<usize> = Vec::new();
+            next.extend((ix > 0).then(|| c - 1));
+            next.extend((ix + 1 < g.nx).then_some(c + 1));
+            next.extend((iy > 0).then(|| c - g.nx));
+            next.extend((iy + 1 < g.ny).then_some(c + g.nx));
+            for group in same(c) {
+                if seen.insert(group) {
+                    next.extend(&painted.cells[group]);
+                }
+            }
+            for n in next {
+                if let Ok(n) = cells.binary_search(&n) {
+                    if owner[n].is_none() {
+                        owner[n] = owner[k];
+                        queue.push_back(n);
+                    }
+                }
+            }
+        }
+        Self {
+            grid: g.clone(),
+            cells: cells.iter().copied().zip(owner).collect(),
+        }
+    }
+
+    /// The owner at `p`. A narrow track may lie beside the cells of the grid: the nearest cell
+    /// within three of them counts.
+    fn at(&self, layer: &str, p: Pt) -> Option<Owner> {
+        let g = &self.grid;
+        let l = g.layer(layer)?;
+        let place = |v: f64, from: f64| ((v - from) / g.h).floor() as i64;
+        let (x, y) = (place(p.0, g.origin.0), place(p.1, g.origin.1));
+        let mut best: Option<(f64, Option<Owner>)> = None;
+        for ring in 0..=3i64 {
+            for iy in y - ring..=y + ring {
+                for ix in x - ring..=x + ring {
+                    let edge = (ix - x).abs().max((iy - y).abs()) == ring;
+                    let inside = ix >= 0 && iy >= 0 && ix < g.nx as i64 && iy < g.ny as i64;
+                    if !edge || !inside {
+                        continue;
+                    }
+                    let (ix, iy) = (ix as usize, iy as usize);
+                    let c = g.index(l, ix, iy);
+                    let Ok(k) = self.cells.binary_search_by_key(&c, |c| c.0) else {
+                        continue;
+                    };
+                    let q = g.centre(ix, iy);
+                    let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+                    let far = dx * dx + dy * dy;
+                    if best.map_or(true, |b| far < b.0) {
+                        best = Some((far, self.cells[k].1));
+                    }
+                }
+            }
+            if best.is_some() {
+                break;
+            }
+        }
+        best?.1
+    }
 }
 
 /// Name of a net or part as a word of a netlist, as `lohuwika import kicad` writes it, lower
@@ -239,6 +348,8 @@ pub fn find(
     }
     let mut rows = Vec::new();
     let mut known: BTreeSet<&str> = BTreeSet::new();
+    let mut owners = Vec::new();
+    let mut on_board: Vec<Vec<&str>> = Vec::new();
     for w in wanted {
         let row = |pads: Vec<String>, reason: String, problem: bool| Row::Ideal {
             net: w.net.clone(),
@@ -248,6 +359,9 @@ pub fn find(
         };
         let names = same_net(&nets, &w.net);
         known.extend(&names);
+        // The copper of a coil has no single node.
+        let single = names.iter().copied().filter(|n| !wound.contains_key(*n));
+        on_board.push(single.collect());
         let name = match names[..] {
             [name] => name,
             [] => {
@@ -278,15 +392,20 @@ pub fn find(
             (Some(reason), _) => row(all, reason, false),
             (None, Err(reason)) => row(Vec::new(), reason, true),
             (None, Ok(t)) if t.len() < 2 => row(all, "only one part on it".to_owned(), false),
-            (None, Ok(t)) => match solve(board, &w.net, name, t, &config.dc)? {
-                Ok(tree) => Row::Tree(tree),
+            (None, Ok(t)) => match solve(board, &w.net, name, t, config)? {
+                Ok((tree, own)) => {
+                    owners.extend(own);
+                    Row::Tree(tree)
+                }
                 Err(reason) => row(all, reason, true),
             },
         });
     }
     let others = nets.iter().filter(|n| !n.is_empty() && !known.contains(*n));
+    let capacitance = capacitance::find(board, config.capacitance, &rows, &on_board, &owners)?;
     Ok(Parasitics {
         rows,
+        capacitance,
         others: others.map(|n| (*n).to_owned()).collect(),
         temperature_c: config.dc.temperature_c,
     })
@@ -402,8 +521,9 @@ fn solve(
     net: &str,
     name: &str,
     mut terminals: Vec<(Terminal, Pads)>,
-    dc: &DcConfig,
-) -> Result<Result<NetTree, String>, LayoutError> {
+    config: &Config,
+) -> Result<Result<(NetTree, Option<Owners>), String>, LayoutError> {
+    let dc = &config.dc;
     let named = |e: LayoutError| LayoutError::input(e.code, format!("net '{net}': {}", e.message));
     // Every pad gets a name of its own: a part may have several with one number.
     let mut own = board.clone();
@@ -538,8 +658,16 @@ fn solve(
     let depths: Vec<f64> = (0..r.grid.layers.len())
         .map(|l| coil::depth(&own, &r.grid, l))
         .collect();
+    // Per cell of the net the branch with the most current, and its square.
+    let mut most = vec![(0.0, NONE); cells.len()];
     let branches = (0..tree.edges.len()).map(|k| {
         let common = Flow::common(&flows, &tree.side(k));
+        for ((m, x), y) in most.iter_mut().zip(&common.x).zip(&common.y) {
+            let square = x * x + y * y;
+            if square > m.0 {
+                *m = (square, k as u32);
+            }
+        }
         let whole = |part: &[f64]| {
             let mut all = vec![0.0; r.net.len()];
             for (c, v) in cells.iter().zip(part) {
@@ -563,7 +691,21 @@ fn solve(
     let bare = own.vias.iter().filter(|v| v.drill <= 0.0).count();
     let warnings = (bare > 0)
         .then(|| format!("net '{net}': {bare} vias have no drill size; they do not join layers"));
-    Ok(Ok(NetTree {
+    let owners = (config.capacitance != Capacitance::Off).then(|| {
+        let mut known: BTreeMap<usize, Owner> = BTreeMap::new();
+        for (c, (_, k)) in cells.iter().zip(&most).filter(|(_, m)| m.1 != NONE) {
+            known.insert(*c, Owner::Branch(*k as usize));
+        }
+        for (kind, on) in painted.kinds.iter().zip(&painted.cells) {
+            let GroupKind::Pad(id) = kind else { continue };
+            if let Some(p) = points.iter().find(|p| p.pads.contains(id)) {
+                let owner = Owner::Node(p.terminals[0]);
+                known.extend(on.iter().map(|c| (*c, owner)));
+            }
+        }
+        Owners::new(&painted, &cells, &known)
+    });
+    let tree = NetTree {
         net: net.to_owned(),
         nodes: tree.nodes - count + terminals.len(),
         terminals: terminals.into_iter().map(|t| t.0).collect(),
@@ -571,7 +713,8 @@ fn solve(
         error: tree.error(&far),
         covered: covered(board, name, &layers, r, &cells),
         warnings: warnings.into_iter().collect(),
-    }))
+    };
+    Ok(Ok((tree, owners)))
 }
 
 /// Voltages of the pads and the current for 1 A from a pad to pad 0, or why there is none.
@@ -761,6 +904,9 @@ impl Parasitics {
         for (a, b, c) in &lines {
             out += &format!("\n  {a:net$}  {b:pads$}  {c}");
         }
+        for l in &self.capacitance.lines {
+            out += &format!("\n  {l}");
+        }
         out
     }
 
@@ -785,6 +931,8 @@ impl Parasitics {
                 }
             }
         }
+        let caps = self.capacitance.warnings.iter();
+        out.extend(caps.map(|w| format!("parasitics: {w}")));
         if !over.is_empty() {
             out.push(format!(
                 "parasitics: a zone of another net lies over or under '{}'; real inductance is lower",

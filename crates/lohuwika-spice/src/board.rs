@@ -105,10 +105,20 @@ pub struct CopperBranch {
     pub henries: f64,
 }
 
+/// Capacitance between two nodes: the name of the net and the number of the node as in
+/// [`CopperBranch`], 0 for a net without an entry in [`Copper::nets`] (LoHuWiKa#361).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CopperCapacitor {
+    pub a: (String, usize),
+    pub b: (String, usize),
+    pub farads: f64,
+}
+
 /// The copper of the nets of a netlist. Nets without an entry in `nets` stay ideal.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Copper {
     pub nets: Vec<NetCopper>,
+    pub capacitors: Vec<CopperCapacitor>,
     /// Every net with its values or the reason why it is ideal, for a person.
     pub table: String,
     pub warnings: Vec<String>,
@@ -175,13 +185,18 @@ pub trait CoilSource {
     }
 }
 
-/// A branch as an element of the flat netlist, its values as text that gives back the same bits.
+/// A branch or a capacitor as an element of the flat netlist, its values as text that gives back
+/// the same bits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Trace {
+    /// `l` or `c`.
+    pub kind: char,
     pub name: String,
     pub nodes: [String; 2],
-    pub henries: String,
-    pub ohms: String,
+    /// Henry or farad.
+    pub value: String,
+    /// Resistance in series with an inductance.
+    pub ohms: Option<String>,
     pub loc: SourceLoc,
 }
 
@@ -516,12 +531,13 @@ pub(crate) struct Coupled {
 impl Coils {
     fn add_traces(&mut self, board: &BoardLine, copper: &Copper) {
         let text = |v: f64| format!("{v:e}");
+        let name = |n: &NetCopper, k: usize| match n.parts.get(k) {
+            _ if k == 0 => n.net.clone(),
+            Some((part, _)) => format!("{}#{part}", n.net),
+            None => format!("{}#{}", n.net, k + 1 - n.parts.len()),
+        };
         for n in &copper.nets {
-            let node = |k: usize| match n.parts.get(k) {
-                _ if k == 0 => n.net.clone(),
-                Some((part, _)) => format!("{}#{part}", n.net),
-                None => format!("{}#{}", n.net, k + 1 - n.parts.len()),
-            };
+            let node = |k: usize| name(n, k);
             for (k, (_, elements)) in n.parts.iter().enumerate() {
                 for e in elements {
                     self.pads.insert((e.clone(), n.net.clone()), node(k));
@@ -535,13 +551,29 @@ impl Coils {
             self.others.insert(n.net.clone(), others);
             for (k, b) in n.branches.iter().enumerate() {
                 self.traces.push(Trace {
+                    kind: 'l',
                     name: format!("l{}#{}", n.net, k + 1),
                     nodes: [node(b.a), node(b.b)],
-                    henries: text(b.henries),
-                    ohms: text(b.ohms),
+                    value: text(b.henries),
+                    ohms: Some(text(b.ohms)),
                     loc: board.loc.clone(),
                 });
             }
+        }
+        for (k, c) in copper.capacitors.iter().enumerate() {
+            let node = |(net, k): &(String, usize)| {
+                let tree = copper.nets.iter().find(|n| n.net == *net);
+                tree.map_or_else(|| net.clone(), |n| name(n, *k))
+            };
+            self.traces.push(Trace {
+                kind: 'c',
+                // No name of a netlist.
+                name: format!("c#{}", k + 1),
+                nodes: [node(&c.a), node(&c.b)],
+                value: text(c.farads),
+                ohms: None,
+                loc: board.loc.clone(),
+            });
         }
         for w in &copper.warnings {
             self.messages.warnings.push(Diagnostic::new(&board.loc, w));

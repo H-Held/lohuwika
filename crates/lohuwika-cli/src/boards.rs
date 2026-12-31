@@ -12,8 +12,8 @@ use lohuwika_layout::coil::{CoilBoard, Field};
 use lohuwika_layout::parasitics::{self, Choice, Parasitics, Pin, Row, Terminal, Wanted};
 use lohuwika_layout::LayoutError;
 use lohuwika_spice::board::{
-    resolve, BoardError, BoardLine, Coil, CoilSource, Copper, CopperBranch, NetCopper, NetPins,
-    Traces,
+    resolve, BoardError, BoardLine, Coil, CoilSource, Copper, CopperBranch, CopperCapacitor,
+    NetCopper, NetPins, Traces,
 };
 use lohuwika_spice::import::Diagnostic;
 use lohuwika_spice::netlist::{
@@ -224,8 +224,14 @@ fn copper(found: &Parasitics) -> Copper {
                 .collect(),
         });
     }
+    let capacitors = found.capacitance.all.iter().map(|c| CopperCapacitor {
+        a: c.a.clone(),
+        b: c.b.clone(),
+        farads: c.farads,
+    });
     Copper {
         nets,
+        capacitors: capacitors.collect(),
         table: found.table(),
         warnings: found.warnings(),
     }

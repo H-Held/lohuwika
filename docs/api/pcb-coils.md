@@ -113,13 +113,50 @@ a trace begins at the edge of its pad. The resistance counts the drawn width of 
 
 **Limits:**
 
-- Direct current: no skin effect. No capacitance and no coupling (`coupling=` is only for coils): neither between nets nor between the branches of
-  one net. The return path is not part of a partial inductance.
+- Direct current: no skin effect. No magnetic coupling (`coupling=` is only for coils): neither between nets nor between the branches of
+  one net. Capacitance only with [`capacitance`](#capacitance-of-the-traces). The return path is not part of a partial inductance.
 - A zone of another net over or under a trace lowers the real inductance. One warning names these nets.
 - A net with a loop is not a tree. The tree is an approximation; the table says `loop in the copper` with the
   largest error of a resistance when it is above 2 %.
 - The limits of a coil apply to each net: 150 000 copper cells and 30 million cells times parts (E1484), 4 million grid
   cells (E0901). A net with 8 parts and about 38 000 cells takes 0.1 s and 180 MB, once per call.
+
+### Capacitance of the traces
+
+`[parasitics] capacitance` in the config adds capacitors to the traces of `parasitics=selected|full` (LoHuWiKa#361):
+
+| Value | Capacitors |
+|---|---|
+| `"off"` | none, the default. Results and output are the same bytes as without the key |
+| `"plane"` | from every branch to the nearest zone of another net over it and under it |
+| `"full"` | also between parallel traces of different nets on the same and on the neighbouring layers |
+
+```text
+  capacitance to planes and to parallel traces, from the cross-sections of the traces
+  a to 0: 3.216 pF
+  a to b: 0.4339 pF
+  a: no plane over or under 5.00 of 20.00 mm: F.Cu (15.00, 20.00) to (20.00, 20.00)
+  3 pairs below 1 fF left out
+```
+
+- **Stack-up:** thickness and `epsilon_r` of every dielectric between the copper layers come from `(stackup ...)` of the board (KiCad: Board
+  Setup, Physical Stackup). A missing value is E1551. Copper without a thickness counts as 0.035 mm; a
+  thickness of 0 is E1551.
+- **How it is computed:** each track is cut into pieces of 0.1 mm. The electrostatic field in the cross-section of a piece gives its
+  capacitance per length. The sum of a branch is half at each end, that of two branches a quarter between every two ends.
+  Copper without current, a pad or a trace that ends nowhere, belongs to the node it hangs on. Tracks that lie on each other count once.
+- **Accuracy:** within 5 % of the closed formulas for microstrip (Hammerstad and Jensen) and stripline (Cohn), within 10 % of an
+  independent field solution for two parallel traces.
+- **A plane** is a zone, or several zones of one net, that lies under or over the whole width of the trace. In the field it has no end. Parts of a trace without one have no
+  capacitance to a plane; the table names them.
+- **Nets:** a plane or trace whose net is not in the netlist, or is a coil, gets no capacitor. A warning names such planes.
+- Traces count as parallel up to 30 degrees. On the own layer the nearest one on each side counts, on a neighbouring layer the
+  nearest six. The gap is up to 10 times the distance to the plane, without a plane 10 times the height of the board. Next to a trace that is
+  not parallel the gap goes in steps of 5 %.
+- **Not included:** pads and vias, zones on the layer of the trace, the solder mask, traces that cross, two pieces of the same net,
+  losses of the dielectric. One capacitor at each end of a branch is enough for traces much shorter than a wavelength.
+- Time on 4 cores: 150 parallel traces of 100 mm over a plane need less than 1 s more than without capacitance, 18 traces on six layers without a
+  plane 4 s.
 
 ## Coupling of the coils: `coupling=`
 
@@ -180,6 +217,7 @@ All with file and line, exit code 1.
 | E1488 | `.board: this command does not read boards`, `.board: this command does not read traces`, `.board: this command does not read the coupling of coils`: only in programs that use the library |
 | E1489 | `.board: expected "<file.kicad_pcb>" [config="<file>"] [parasitics=off\|selected\|full] [coupling=off\|on]`, `.board: coupling=<word>: expected coupling=off or coupling=on`, `.board: parasitics=<word>: expected parasitics=off, parasitics=selected or parasitics=full`, `.board: only one .board line is supported`, `.board: not inside a .subckt; one line for the whole netlist`, `<element>: coil= needs the name of a coil` |
 | E1550 | `parasitics: net '<net>' is not on the board`: a net of `[parasitics] nets`, with `selected` and `full` |
+| E1551 | `capacitance needs the stack-up of the board: <what> is missing`: with `[parasitics] capacitance`; `<what>` is `(stackup ...)`, `layer '<name>'`, or `thickness` or `epsilon_r` of a layer |
 | E1552 | `coupling of the coils is not physical (smallest eigenvalue <x> H)`: with `coupling=on`, a coil in two elements or coils that share copper |
 
 Errors of the board, its config and the copper come at the `.board` line with the codes of

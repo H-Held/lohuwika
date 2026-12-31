@@ -967,4 +967,5 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1547 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
 | E1548 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
 | E1550 | `layout/parasitics::c13_a_net_of_the_config_must_exist` | `cli/board_parasitics::c13_an_unknown_net_of_the_config` |
+| E1551 | `layout/capacitance::c5_c6_a_microstrip_fits_hammerstad_and_jensen` | `cli/board_capacitance::c4_errors_end_with_exit_1` |
 | E1552 | `cli/board_coupling::c7_ten_coils` | `cli/board_coupling::c8_the_same_copper_twice_is_not_physical` |

@@ -368,6 +368,7 @@ fn via_board(with_via: bool) -> Board {
     let mut outline = BBox::of((0.0, 0.0));
     outline.add((30.0, 10.0));
     Board {
+        stackup: Vec::new(),
         version: 20_260_206,
         layers: vec![layer("F.Cu"), layer("B.Cu")],
         thickness_mm: Some(1.6),
