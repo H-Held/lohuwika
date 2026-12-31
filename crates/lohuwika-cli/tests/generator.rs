@@ -5,6 +5,7 @@
 //! Reference values: `data/generator/reference.py`, which does not use the simulator.
 
 use crate::balance;
+// The rules of the DC motor are next to its tests.
 use crate::motors::dc_motor_rules;
 use crate::part_file;
 use crate::support;
@@ -14,7 +15,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use balance::{
-    broken, detected, energy, inner, into, kcl, power_in, probes, square, Checked, Flow, OPEN,
+    broken, detected, energy, inner, into, kcl, largest, power_in, probes, square, Checked, Flow,
+    OPEN,
 };
 use part_file::{
     close, finite, integral, reference, refused, run, signal as col, signal_last as last, table,
@@ -282,18 +284,16 @@ fn t386_c1_given_speed_at_the_start() {
 /// LoHuWiKa#386 C3: the torque of a speed ramp has the share J * d(speed)/dt.
 #[test]
 fn t386_c3_ramp_of_the_given_speed() {
-    let ramp = |inertia: &str| {
-        table(&format!(
-            "R1 a 0 1meg\nX1 a 0 generic_motor_dc +speed_input inertia={inertia}\n\
-             .stim X1 shaft_speed ramp 0 100 0 20m\n.tran 1m 20m uic"
-        ))
-    };
-    let t = ramp("1e-3");
+    let inertia = 1e-3;
+    let t = table(&format!(
+        "R1 a 0 1meg\nX1 a 0 generic_motor_dc +speed_input inertia={inertia}\n\
+         .stim X1 shaft_speed ramp 0 100 0 20m\n.tran 1m 20m uic"
+    ));
     let rows = col(&t, "torque_shaft").iter().zip(col(&t, "speed"));
     let friction = 1e-6;
     for (torque, speed) in rows.skip(1) {
         // 5000 rad/s^2; the winding has no current worth mentioning.
-        close(*torque, 1e-3 * 5000.0 + friction * speed, 1e-3);
+        close(*torque, inertia * 5000.0 + friction * speed, 1e-3);
     }
 }
 
@@ -817,7 +817,7 @@ fn loaded_bldc(set: &str, stim: &str) -> String {
 /// work on the load, and the energy of the windings and of the rotor. The star point is tied to
 /// ground with 10 GOhm.
 fn bldc_rules(c: &Case, t: &Table) -> Checked {
-    let star = inner(t, "star").iter().fold(0.0f64, |a, v| a.max(v.abs()));
+    let star = largest(inner(t, "star"));
     kcl(t, &["u", "v", "w"], 1e-6, OPEN + star / 9e9)?;
     let electric = power_in(t, &[("u", "u"), ("v", "v"), ("w", "w")]);
     let (w, load, shaft) = (

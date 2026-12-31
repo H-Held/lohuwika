@@ -10,11 +10,13 @@ use crate::support;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use balance::{broken, detected, energy, into, kcl, power_in, probes, square, Checked, Flow};
+use balance::{
+    broken, detected, energy, into, kcl, largest, power_in, probes, square, Checked, Flow,
+};
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::check_part_file;
 use lohuwika_libformat::part::def::PartDef;
-use part_file::{Case, FewParts, PartFile};
+use part_file::{close, finite, signal, signal_last as last, table, Case, FewParts, PartFile};
 use serde_json::Value;
 use support::{cli, unique_temp_dir, Run, Scratch, Table, NO_OP_WARNING, ROOT};
 
@@ -52,33 +54,11 @@ fn run_in(library: &str, body: &str) -> Run {
     r
 }
 
-fn table(body: &str) -> Table {
-    let r = run_in(&library(), body);
-    assert_eq!((r.code, r.err.as_str()), (0, ""));
-    Table::parse(&r.out)
-}
-
 /// The motor with `settings` at a source of `volts`, from rest without an operating point.
 fn motor(volts: f64, settings: &str, tran: &str) -> Table {
     table(&format!(
         "V1 a 0 {volts}\nX1 a 0 generic_motor_dc {settings}\n.tran {tran} uic"
     ))
-}
-
-fn last(t: &Table, signal: &str) -> f64 {
-    *t.col(&format!("s(x1.{signal})")).last().expect("row")
-}
-
-/// Every value of the table is finite.
-fn finite(t: &Table) {
-    for n in &t.names {
-        assert!(t.col(n).iter().all(|v| v.is_finite()), "{n}");
-    }
-}
-
-#[track_caller]
-fn close(got: f64, want: f64, rel: f64) {
-    assert!((got - want).abs() <= rel * want.abs(), "{got}, not {want}");
 }
 
 /// The reference value at a path like `powers_loaded/p_el`.
@@ -477,7 +457,7 @@ fn t387_c1_both_pin_currents_are_equal() {
                 "{volts} {set}: {a:e} {b:e}"
             );
         }
-        let largest = a.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        let largest = largest(a);
         assert_eq!(largest > 1e-9, current, "{volts} {set}: {largest:e}");
     }
 }
@@ -488,10 +468,10 @@ fn t387_c1_both_pin_currents_are_equal() {
 /// the jump at time 0 on, whose torque depends on the size of the step.
 #[allow(clippy::disallowed_methods)] // std maths only for independent reference values
 pub fn dc_motor_rules(c: &Case, t: &Table) -> Checked {
-    let of = |s: &str| t.col(&format!("s(x1.{s})"));
+    let of = |s: &str| signal(t, s);
     // TC-387-1: 1e-6 of the current or 1 nA, also with the brushes. The operating point has a
     // conductance of 1 pS at each node: 0.1 mA at the 1e8 V of a motor that runs away.
-    let emf = of("v_emf").iter().fold(0.0f64, |m, v| m.max(v.abs()));
+    let emf = largest(of("v_emf"));
     kcl(t, &["a", "b"], 1e-6, 1e-9 + 1.01e-12 * emf)?;
     let (electric, i) = (power_in(t, &[("a", "a")]), into(t, "a"));
     let (w, load, shaft, warm) = (
@@ -500,14 +480,8 @@ pub fn dc_motor_rules(c: &Case, t: &Table) -> Checked {
         of("torque_shaft"),
         of("temp_winding"),
     );
-    let ohms = |k: usize| {
-        let rise = if c.has("thermal") {
-            c.value("tc_cu") * (warm[k] - 20.0)
-        } else {
-            0.0
-        };
-        c.value("r_winding") * (1.0 + rise)
-    };
+    let ohms =
+        |k: usize| c.value("r_winding") * (1.0 + c.value_if("thermal", "tc_cu") * (warm[k] - 20.0));
     let brushes = |k: usize| {
         let volts = t.col("v(x1.n2)")[k] - t.col("v(x1.n3)")[k];
         if c.has("brush_drop") {
@@ -522,14 +496,9 @@ pub fn dc_motor_rules(c: &Case, t: &Table) -> Checked {
         stored: &|k| 0.5 * c.value("l_winding") * square(i[k]),
     };
     // The table has 10 digits: a motor that runs away moves 0.4 GW between two terms of the sum.
-    let largest = i.iter().fold(0.0f64, |m, i| m.max(i.abs()));
-    let digits = 1e-9 * emf * largest * t.col("time")[i.len() - 1];
+    let digits = 1e-9 * emf * largest(i) * t.col("time")[i.len() - 1];
     energy("electric energy", t, &flow, 1e-3, 1e-12 + digits)?;
-    let still = if c.has("coulomb_friction") {
-        c.value("t_coulomb")
-    } else {
-        0.0
-    };
+    let still = c.value_if("coulomb_friction", "t_coulomb");
     let against = |k: usize| {
         let friction = c.value("friction") * w[k] + still * (w[k] / 0.5).tanh();
         friction + c.value("t_load") + load[k] - shaft[k]

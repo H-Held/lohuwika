@@ -24,7 +24,7 @@ pub fn run(body: &str) -> Run {
 }
 
 /// The same with the library folder `library`.
-fn run_with(library: &str, body: &str) -> Run {
+pub fn run_with(library: &str, body: &str) -> Run {
     let mut s = Scratch::new();
     let path = s.write("t.cir", &format!("test\n{body}\n.end\n"));
     let mut r = cli(&["run", "--library", library, &path]);
@@ -38,7 +38,9 @@ pub fn table(body: &str) -> Table {
     table_of(&run(body), body)
 }
 
-fn table_of(r: &Run, body: &str) -> Table {
+/// Table of the run `r` of `body`, which gave no message.
+#[track_caller]
+pub fn table_of(r: &Run, body: &str) -> Table {
     assert_eq!((r.code, r.err.as_str()), (0, ""), "{body}");
     Table::parse(&r.out)
 }
@@ -117,6 +119,36 @@ pub fn refused(body: &str, line: usize, text: &str) {
     assert_eq!(r.err, format!("t.cir:{line}:1: {text}\n"));
 }
 
+/// `body` stops before the run, because the bounds of the limit `limit` of the part `file` (below
+/// `library/parts`) are in the wrong order. The place in the message is the one in the part file.
+#[track_caller]
+pub fn refused_by_limit(file: &str, limit: &str, body: &str) {
+    let r = run(body);
+    assert_eq!((r.code, r.out.as_str()), (1, ""), "{limit}: {}", r.err);
+    assert!(
+        r.err.contains(&format!("library/parts/{file}:")),
+        "{}",
+        r.err
+    );
+    let id = file
+        .rsplit('/')
+        .next()
+        .and_then(|n| n.strip_suffix(".toml"));
+    let id = id.expect("part file");
+    let text = format!("error[E1472]: {id}: limit '{limit}': min must not be above max\n");
+    assert!(r.err.ends_with(&text), "{}", r.err);
+    assert_eq!(r.err.lines().count(), 1, "{}", r.err);
+}
+
+/// Text of a `library.toml` with the only part file `part.toml`.
+pub fn one_part_manifest(name: &str) -> String {
+    format!(
+        "format_version = \"0.2\"\n\n[library]\nname = \"{name}\"\nversion = \"0.1.0\"\n\
+         description = \"Test.\"\nlicense = \"CC-BY-4.0\"\nauthors = [\"A\"]\n\
+         parts = [\"part.toml\"]\n"
+    )
+}
+
 /// A library with a copy of the part `file` under an id without `generic_` is refused with E0010.
 pub fn refuses_a_vendor_id(file: &str) {
     let dir = unique_temp_dir("lohuwika-vendor-id");
@@ -126,10 +158,7 @@ pub fn refuses_a_vendor_id(file: &str) {
     let id = name.strip_suffix(".toml").expect("part file");
     let text = text.replace(&format!("\"{id}\""), "\"servo_vendor_x\"");
     fs::write(dir.join("part.toml"), text).expect("part");
-    let manifest = "format_version = \"0.2\"\n\n[library]\nname = \"copy\"\nversion = \"0.1.0\"\n\
-                    description = \"Copy.\"\nlicense = \"CC-BY-4.0\"\nauthors = [\"A\"]\n\
-                    parts = [\"part.toml\"]\n";
-    fs::write(dir.join("library.toml"), manifest).expect("manifest");
+    fs::write(dir.join("library.toml"), one_part_manifest("copy")).expect("manifest");
     let r = cli(&["library-test", &dir.to_string_lossy()]);
     let _ = fs::remove_dir_all(&dir);
     assert_eq!((r.code, r.err.as_str()), (1, ""), "{}", r.out);
@@ -166,6 +195,7 @@ pub fn integral(t: &Table, from: usize, f: impl Fn(usize) -> f64) -> f64 {
 }
 
 /// `got` is `want` within `relative` of `want`.
+#[track_caller]
 pub fn close(got: f64, want: f64, relative: f64) {
     let limit = relative * want.abs();
     assert!((got - want).abs() <= limit, "{got}, not {want}");
@@ -255,12 +285,8 @@ impl PartFile {
     }
 
     /// Run `body(<parameter setting with the switch of its feature>, <.stim line>)` with every
-    /// parameter and every drive at its `min` and at its `max`. Returns the number of runs.
-    pub fn at_every_limit(&self, body: impl Fn(&str, &str) -> String) -> usize {
-        self.checked_at_every_limit(body, |_, _| Ok(()))
-    }
-
-    /// The same runs, and `check` holds for the table of each.
+    /// parameter and every drive at its `min` and at its `max`. `check` holds for the table of each
+    /// run. Returns the number of runs.
     pub fn checked_at_every_limit(
         &self,
         body: impl Fn(&str, &str) -> String,
@@ -328,6 +354,15 @@ impl Case {
     /// Value of a parameter: from the netlist, else its default.
     pub fn value(&self, name: &str) -> f64 {
         *self.values.get(name).unwrap_or_else(|| panic!("no {name}"))
+    }
+
+    /// The same, 0 when `feature` is off.
+    pub fn value_if(&self, feature: &str, name: &str) -> f64 {
+        if self.has(feature) {
+            self.value(name)
+        } else {
+            0.0
+        }
     }
 
     /// The part has the parameter `name`.

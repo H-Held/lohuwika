@@ -3,7 +3,7 @@
 //! LoHuWiKa#177: a library part reports use outside of its declared range (eval C1 to C14,
 //! C19, C20, C22 to C25).
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::path::Path;
