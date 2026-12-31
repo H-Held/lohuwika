@@ -1003,6 +1003,8 @@ tool `same` and `speed`; LoHuWiKa#161).
   method with a positive and a negative test, examples in two languages.
 - **Tests.** Negative: wrong API major version, unknown method, invalid
   parameters (exact error), request after stop.
+- **State.** JSON-RPC: [`lohuwika session`](api/session.md) runs a netlist, reads waveforms and changes values (LoHuWiKa#074). Open: C ABI,
+  projects, measurements, co-simulation.
 - **Depends on.** RST-04.
 
 ### INT-15 Security of local servers
