@@ -10,7 +10,7 @@ use crate::support;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use balance::{broken, detected, energy, into, kcl, power_in, probes, square, Checked, Flow, OPEN};
+use balance::{broken, detected, energy, into, kcl, power_in, probes, square, Checked, Flow};
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::check_part_file;
 use lohuwika_libformat::part::def::PartDef;
@@ -488,14 +488,11 @@ fn t387_c1_both_pin_currents_are_equal() {
 /// the jump at time 0 on, whose torque depends on the size of the step.
 #[allow(clippy::disallowed_methods)] // std maths only for independent reference values
 pub fn dc_motor_rules(c: &Case, t: &Table) -> Checked {
-    // Above `v_brush` the brushes have 1 MS: 1 nV of the solver is 1 mA.
-    let open = if c.has("brush_drop") {
-        1e-3
-    } else {
-        2.0 * OPEN
-    };
-    kcl(t, &["a", "b"], 1e-6, open)?;
     let of = |s: &str| t.col(&format!("s(x1.{s})"));
+    // TC-387-1: 1e-6 of the current or 1 nA, also with the brushes. The operating point has a
+    // conductance of 1 pS at each node: 0.1 mA at the 1e8 V of a motor that runs away.
+    let emf = of("v_emf").iter().fold(0.0f64, |m, v| m.max(v.abs()));
+    kcl(t, &["a", "b"], 1e-6, 1e-9 + 1.01e-12 * emf)?;
     let (electric, i) = (power_in(t, &[("a", "a")]), into(t, "a"));
     let (w, load, shaft, warm) = (
         of("speed"),
@@ -524,7 +521,10 @@ pub fn dc_motor_rules(c: &Case, t: &Table) -> Checked {
         given: &|k| (ohms(k) * i[k] + brushes(k) + c.value("k_e") * w[k]) * i[k],
         stored: &|k| 0.5 * c.value("l_winding") * square(i[k]),
     };
-    energy("electric energy", t, &flow, 1e-3, 1e-12)?;
+    // The table has 10 digits: a motor that runs away moves 0.4 GW between two terms of the sum.
+    let largest = i.iter().fold(0.0f64, |m, i| m.max(i.abs()));
+    let digits = 1e-9 * emf * largest * t.col("time")[i.len() - 1];
+    energy("electric energy", t, &flow, 1e-3, 1e-12 + digits)?;
     let still = if c.has("coulomb_friction") {
         c.value("t_coulomb")
     } else {
