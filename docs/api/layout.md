@@ -1323,7 +1323,8 @@ ideal conductors, `coil` gives the current in them a way. Up to 3 % for a U of 2
   little with the frequency. At 35 µm the skin depth is as large as the copper is thick at about 3.5 MHz; at the edges
   of wide tracks the effect begins earlier.
 - No capacitance between the windings, so no self-resonance.
-- No eddy currents in other copper, no ferrite cores, no coupling between coils.
+- No eddy currents in other copper, no ferrite cores, no coupling between coils in this tool; in a simulation:
+  [`coupling=on`](pcb-coils.md#coupling-of-the-coils-coupling).
 - Layers are evenly spaced over the board thickness, as in `dc`; 1.6 mm without a thickness above 0.
 - One net per coil. Net ties and coils of pad copper alone are not supported.
 - At most 150 000 copper cells (E1484) and 4 million grid cells around the coil (E0901). One coil with

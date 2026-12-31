@@ -19,7 +19,7 @@ use super::model::{
     CardParam, Deck, Directive, FlatElement, FlatModel, FlatNetlist, FlattenOptions, PartCard,
     ReportItem, ReportKind,
 };
-use crate::board::{Coils, NetPin};
+use crate::board::{Coils, NetPin, Used};
 use crate::expr::{
     evaluate_parameter_expression, fmt_g17, fold, parse_expression, parse_spice_number, resolve,
     to_string, ExprError, Resolver,
@@ -179,6 +179,8 @@ struct Flattener {
     parts: bool,
     /// Coils of the board (LoHuWiKa#178) and whether there is a `.board` line.
     coils: Coils,
+    /// The inductors with a coil that has values (LoHuWiKa#362).
+    used: Vec<Used>,
     boards: bool,
     /// What the lines outside of subcircuits connect to which net (LoHuWiKa#360).
     connections: Vec<(String, NetPin)>,
@@ -599,6 +601,10 @@ impl Flattener {
                     let messages = &mut self.out.board;
                     if let Some(new) = self.coils.inductor(l, &e.args, self.boards, messages) {
                         (e.args, e.series_ohms) = (new.args, new.ohms);
+                        if let Some(coil) = new.coil {
+                            let element = e.name.clone();
+                            self.used.push(Used { element, coil });
+                        }
                     }
                 }
             }
@@ -1017,6 +1023,32 @@ impl Flattener {
         tokens.extend(more);
     }
 
+    /// The coupling of the coils of the board as `K` elements (LoHuWiKa#362).
+    fn couplings(&mut self) {
+        let all = self.coils.couplings(&self.used, &mut self.out.board);
+        for (k, c) in all.into_iter().enumerate() {
+            // `#`: no name of a netlist.
+            let name = format!("k#{}", k + 1);
+            self.out.elements.push(FlatElement {
+                kind: 'k',
+                path: String::new(),
+                local_name: name.clone(),
+                name,
+                nodes: Vec::new(),
+                pins: Vec::new(),
+                model: String::new(),
+                refs: c.inductors.to_vec(),
+                args: vec![c.factor],
+                expr_key: String::new(),
+                expr_text: String::new(),
+                expr: None,
+                series_ohms: None,
+                trace: false,
+                loc: c.loc,
+            });
+        }
+    }
+
     /// The traces of the board as inductors with their resistance (LoHuWiKa#360).
     fn traces(&mut self) {
         for t in std::mem::take(&mut self.coils.traces) {
@@ -1188,6 +1220,7 @@ fn flattened(
         reported_models: BTreeSet::new(),
         parts,
         coils: deck.coils.clone(),
+        used: Vec::new(),
         boards: board.is_some(),
         connections: Vec::new(),
     };
@@ -1232,6 +1265,7 @@ fn flattened(
     });
     fl.expand(&top);
     fl.traces();
+    fl.couplings();
     for l in &top_scope.directives {
         fl.directive(l, &top);
     }

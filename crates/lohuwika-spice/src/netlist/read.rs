@@ -158,6 +158,7 @@ impl Reader<'_> {
                         board: path(self, &line.board),
                         config: line.config.map(|c| path(self, &c)),
                         parasitics: line.parasitics,
+                        coupling: line.coupling,
                         loc: l.loc.clone(),
                     };
                     self.deck.boards.push(board);

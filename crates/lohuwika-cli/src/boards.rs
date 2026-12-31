@@ -6,9 +6,9 @@
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-use lohuwika_layout::coil::CoilBoard;
+use lohuwika_layout::coil::{CoilBoard, Field};
 use lohuwika_layout::parasitics::{self, Choice, Parasitics, Pin, Row, Wanted};
 use lohuwika_layout::LayoutError;
 use lohuwika_spice::board::{
@@ -56,9 +56,12 @@ pub(crate) fn step_notices(deck: &Deck, err: &mut dyn Write) {
     }
 }
 
+/// Values of coils and, for a netlist with `coupling=on`, their currents.
+type Solved = BTreeMap<(String, String), (Coil, Option<Arc<Field>>)>;
+
 /// Coils this process has solved: checksum of board and config with the name, then the values.
 /// `lohuwika test` reads many netlists with one board.
-static SOLVED: Mutex<BTreeMap<(String, String), Coil>> = Mutex::new(BTreeMap::new());
+static SOLVED: Mutex<Solved> = Mutex::new(BTreeMap::new());
 
 /// The same for the traces: checksum with the nets of the netlist, then their copper.
 static TRACES: Mutex<BTreeMap<(String, String), Copper>> = Mutex::new(BTreeMap::new());
@@ -100,24 +103,25 @@ impl CoilSource for Boards {
 
     fn coil(&self, line: &BoardLine, name: &str) -> Result<Coil, BoardError> {
         self.with(line, |b| {
-            let Some(coil) = b.coil(name) else {
-                return Err(BoardError::NoCoil {
-                    config: shown(&b.config_path(&line.board)),
-                });
-            };
-            let key = (b.sha256.clone(), name.to_owned());
             let mut solved = SOLVED.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(c) = solved.get(&key) {
-                return Ok(c.clone());
+            Ok(solve(&mut solved, b, line, name)?.0)
+        })
+    }
+
+    fn mutual(&self, line: &BoardLine, a: &str, b: &str) -> Result<f64, BoardError> {
+        self.with(line, |board| {
+            let mut solved = SOLVED.lock().unwrap_or_else(|e| e.into_inner());
+            let fields = (
+                solve(&mut solved, board, line, a)?.1,
+                solve(&mut solved, board, line, b)?.1,
+            );
+            match fields {
+                (Some(a), Some(b)) => Ok(a.mutual(&b)),
+                _ => Err(BoardError::Failed {
+                    code: "E1488".to_owned(),
+                    message: ".board: coupling of coils without coupling=on".to_owned(),
+                }),
             }
-            let v = b.solve(coil).map_err(failed)?;
-            let c = Coil {
-                henries: v.inductance_h,
-                ohms: v.resistance_ohm,
-                warnings: v.warnings,
-            };
-            solved.insert(key, c.clone());
-            Ok(c)
         })
     }
 
@@ -144,6 +148,35 @@ impl CoilSource for Boards {
             Ok(c)
         })
     }
+}
+
+/// The values of a coil out of `solved` or from the board.
+fn solve(
+    solved: &mut Solved,
+    b: &CoilBoard,
+    line: &BoardLine,
+    name: &str,
+) -> Result<(Coil, Option<Arc<Field>>), BoardError> {
+    let Some(coil) = b.coil(name) else {
+        return Err(BoardError::NoCoil {
+            config: shown(&b.config_path(&line.board)),
+        });
+    };
+    let key = (b.sha256.clone(), name.to_owned());
+    if let Some(found) = solved.get(&key) {
+        if found.1.is_some() || !line.coupling {
+            return Ok(found.clone());
+        }
+    }
+    let (v, field) = b.solve_field(coil).map_err(failed)?;
+    let c = Coil {
+        henries: v.inductance_h,
+        ohms: v.resistance_ohm,
+        warnings: v.warnings,
+    };
+    let found = (c, line.coupling.then(|| Arc::new(field)));
+    solved.insert(key, found.clone());
+    Ok(found)
 }
 
 fn wanted(n: &NetPins) -> Wanted {
@@ -195,6 +228,34 @@ fn shown(path: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// One process that reads a board without and then with the coupling: the stored values of the
+    /// first time have no currents (LoHuWiKa#362).
+    #[test]
+    fn t362_both_words_in_one_process() {
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../lohuwika-layout/tests/fixtures/coil_straight_track"
+        );
+        let mut line = BoardLine {
+            board: format!("{dir}.kicad_pcb").into(),
+            config: Some(format!("{dir}.toml").into()),
+            parasitics: Traces::Off,
+            coupling: false,
+            loc: Default::default(),
+        };
+        let source = Boards::default();
+        let coil = source.coil(&line, "bar").expect("coil");
+        let refused = source.mutual(&line, "bar", "bar");
+        assert!(matches!(refused, Err(BoardError::Failed { code, .. }) if code == "E1488"));
+        line.coupling = true;
+        // The energy of the same current in its own field, without the vias: the inductance.
+        let own = source.mutual(&line, "bar", "bar").expect("currents");
+        assert!((own / coil.henries - 1.0).abs() < 1e-9, "{own}");
+        assert!(source.coil(&line, "bar").expect("coil") == coil);
+    }
+
     /// A command that reads a netlist without this module would refuse `.board` lines.
     #[test]
     fn every_command_reads_netlists_here() {

@@ -276,6 +276,22 @@ fn resistor(like: &FlatElement, name: String, a: End<'_>, b: End<'_>, ohms: f64)
     }
 }
 
+/// `change` for the part `e`. A coupled inductor stays, with the resistor beside it: its `K` line needs it, and a
+/// short in one winding is seen by the others (LoHuWiKa#404).
+fn change(net: &FlatNetlist, e: &FlatElement, change: &Change) -> Change {
+    let names = |k: &FlatElement| k.kind == 'k' && k.refs.contains(&e.name);
+    match change {
+        Change::Replace(ohms) if e.kind == 'l' && net.elements.iter().any(names) => {
+            if *ohms == OPEN_OHMS {
+                Change::OpenPin(0)
+            } else {
+                Change::ShortPins(0, 1)
+            }
+        }
+        other => other.clone(),
+    }
+}
+
 /// Copy of `net` with `fault` applied.
 #[must_use]
 pub fn apply(net: &FlatNetlist, fault: &Fault) -> FlatNetlist {
@@ -285,7 +301,7 @@ pub fn apply(net: &FlatNetlist, fault: &Fault) -> FlatNetlist {
     };
     let added = format!("r{ADDED}");
     let end = |k: usize| (e.nodes[k].as_str(), e.pins[k]);
-    match fault.change {
+    match change(net, &e, &fault.change) {
         Change::Replace(ohms) => {
             let mut r = resistor(&e, e.name.clone(), end(0), end(1), ohms);
             r.local_name.clone_from(&e.local_name);
@@ -442,6 +458,22 @@ mod tests {
     }
 
     const BJT: &str = "t\nV1 c 0 5\nR1 c b 100k\nQ1 c b 0 qn\n.model qn npn\n.end\n";
+
+    /// LoHuWiKa#404 C2, C4: only a coupled inductor stays in the netlist.
+    #[test]
+    fn t404_a_coupled_inductor_stays() {
+        let text = "t\nV1 a 0 1\nL1 a 0 1m\nL2 b 0 1m\nL3 a b 1m\nK1 L1 L2 0.9\n.end\n";
+        let n = net(text);
+        for (name, stays) in [("l1", true), ("l2", true), ("l3", false)] {
+            let k = find_part(&n, name).expect("inductor");
+            for f in faults(&n, &[k], &[FaultKind::Open, FaultKind::Short], 0.2) {
+                let after = apply(&n, &f);
+                let kind = after.elements[k].kind;
+                assert_eq!(kind, if stays { 'l' } else { 'r' }, "{}", f.label());
+                assert_eq!(after.elements.len() - n.elements.len(), usize::from(stays));
+            }
+        }
+    }
 
     #[test]
     fn three_pin_part_has_three_opens_and_three_shorts() {

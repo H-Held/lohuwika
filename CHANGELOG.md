@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `.board "<file>" coupling=on`: the coils of a board (`coil=`) see each other. The mutual inductance of every pair comes from the copper,
+  with the sign of `from` and `to`. Default `off`: same results and output as before. New error E1552; the text of E1489 names the
+  option ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#coupling-of-the-coils-coupling), LoHuWiKa#362). (Y)
 - `.board "<file>" parasitics=off|selected|full`: the traces between the pads of a net have their resistance and partial
   inductance in the simulation, for the nets of the new config table `[parasitics]` or for all nets. Each part is at its own pad, a table
   before the run lists every net. Default `off`: same results and output as before. New error E1550; the text of E1489 names the
@@ -652,6 +655,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika robust`: `open` and `short` of an inductor in a `K` line are simulated; the coupling stays. Before, every such fault counted as
+  a break with E1452 ([docs/api/robust.md](docs/api/robust.md), LoHuWiKa#404). (Z)
 - PULSE sources: the corners after the end of a period could be skipped (rounding). With a largest step above the pulse width single
   pulses were too small, without a warning: 190 of 500 in the example of the ticket, mean value 0.0916 V instead of 0.1 V. Changed runs:
   periodic pulses with a largest step above the pulse width ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#393). (Z)

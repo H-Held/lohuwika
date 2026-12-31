@@ -61,6 +61,8 @@ robust: 4 faults, 4 break at least one check
 | `short` | part replaced by 1 mΩ between its pins | one fault per pin pair on different nets (`pins <a>-<b>`): 1 mΩ added between the two pins |
 | `drift` | value × (1 + d) (`+<d>%`), then value × (1 − d) (`-<d>%`) | none |
 
+- An inductor in a `K` line, or coupled by `coupling=on` of a [board](pcb-coils.md#coupling-of-the-coils-coupling), stays with its coupling:
+  `open` puts 1 TΩ in series, `short` 1 mΩ between its ends. So the other windings see the short (LoHuWiKa#404).
 - 1 TΩ and 1 mΩ instead of a true open or short: no net loses its DC path and
   no voltage loop appears, so the matrix stays regular.
 - Pins count from 1 in netlist order. A MOSFET has the pins drain, gate and
