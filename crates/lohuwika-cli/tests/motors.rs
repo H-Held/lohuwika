@@ -455,8 +455,8 @@ fn transient_with_all_features() {
 
 /// The energy into the terminals is the heat of winding and brushes, the energy of the winding
 /// and the work on the back-EMF. The work of the torque `k_t * i` is the friction, the work on
-/// load and shaft and the energy of the rotor. A given speed takes any torque, so then only the
-/// first rule holds.
+/// load and shaft and the energy of the rotor. TC-386-1: also at a given speed, from the row after
+/// the jump at time 0 on, whose torque depends on the size of the step.
 #[allow(clippy::disallowed_methods)] // std maths only for independent reference values
 pub fn dc_motor_rules(c: &Case, t: &Table) -> Checked {
     // Above `v_brush` the brushes have 1 MS: 1 nV of the solver is 1 mA.
@@ -471,7 +471,7 @@ pub fn dc_motor_rules(c: &Case, t: &Table) -> Checked {
     let (w, load, shaft, warm) = (
         of("speed"),
         of("load_torque"),
-        of("shaft_torque"),
+        of("torque_shaft"),
         of("temp_winding"),
     );
     let ohms = |k: usize| {
@@ -496,9 +496,6 @@ pub fn dc_motor_rules(c: &Case, t: &Table) -> Checked {
         stored: &|k| 0.5 * c.value("l_winding") * square(i[k]),
     };
     energy("electric energy", t, &flow, 1e-3, 1e-12)?;
-    if c.has("speed_input") {
-        return Ok(());
-    }
     let still = if c.has("coulomb_friction") {
         c.value("t_coulomb")
     } else {
@@ -508,10 +505,12 @@ pub fn dc_motor_rules(c: &Case, t: &Table) -> Checked {
         let friction = c.value("friction") * w[k] + still * (w[k] / 0.5).tanh();
         friction + c.value("t_load") + load[k] - shaft[k]
     };
+    let from = if c.has("speed_input") { 2 } else { 0 };
+    let row = |k: usize| k.max(from);
     let flow = Flow {
-        taken: &|k| c.value("k_t") * i[k] * w[k],
-        given: &|k| against(k) * w[k],
-        stored: &|k| 0.5 * c.value("inertia") * square(w[k]),
+        taken: &|k| c.value("k_t") * i[row(k)] * w[row(k)],
+        given: &|k| against(row(k)) * w[row(k)],
+        stored: &|k| 0.5 * c.value("inertia") * square(w[row(k)]),
     };
     energy("mechanical energy", t, &flow, 1e-3, 1e-12)
 }
