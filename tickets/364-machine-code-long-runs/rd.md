@@ -9,9 +9,8 @@
 - Branch: ticket/364-machine-code-long-runs
 - Merge into: dev
 - Needs: 192 merged (same files)
-- Related: 163, 192, 201, 333, 358, 359
-- Decision: [192](../../decisions/closed/2026-12-26-192-timer-l1-speed.md) (closed: A),
-  [364](../../decisions/open/2026-12-31-364-co-simulation-bytes.md) (open: bytes of a co-simulation, R5)
+- Related: 163, 192, 201, 333, 358, 359, 407
+- Decision: [192](../../decisions/closed/2026-12-26-192-timer-l1-speed.md) (closed: A)
 - Version impact: Y
 
 ## Goal
@@ -29,7 +28,7 @@ measurements: [review](../../docs/reviews/2026-12-30-whole-circuit-machine-code.
   several cores.
 - R3: No Newton start for linear circuits.
 - R4: `method=gear` and `--fixed-step` run on the compiled solver.
-- R5: Co-simulation uses the compiled step between two exchanges. The order of events with the emulator does not change.
+- R5: moved to [407](../407-compiled-co-simulation/rd.md), waits for a decision of Henry. Here: co-simulations keep their bytes and the order of events.
 - R6: Output does not limit a long run: its share of the wall time in R1 is measured before and after.
 - R7: R2, R3, R5 and R6 keep the bytes of the output. R4 stays within the limits of 163 R3 against the general solver.
 - R8: The speed goal is set after R1 from the measured split, before the work on R2 to R6. No number is assumed here.
@@ -53,3 +52,16 @@ measurements: [review](../../docs/reviews/2026-12-30-whole-circuit-machine-code.
 
 - 2026-12-30: Henry: machine code for as much as possible, above all for long runs and with the emulators.
 - 2026-12-30: may be split into parts with `--part` branches (assumed).
+- 2026-12-31: split of 2 s simulated time (R1, one run each, before R2 to R6), in seconds:
+
+  | Netlist | Wall | Solver | Exchange | Emulator | Output |
+  |---|---|---|---|---|---|
+  | `linear` | 2.3 | 1.9 | - | - | 0.4 |
+  | `converter` | 13.2 | 12.0 | - | - | 1.1 |
+  | `cosim_small` | 4.6 | 1.0 | 1.1 | 2.2 | 0.2 |
+  | `cosim_board` | 179.8 | 122.0 | 10.9 | 42.8 | 3.0 |
+
+- 2026-12-31: speed goal (R8): solver of `linear` 1.2 times and of `converter` 1.1 times faster; output 1.2 times faster with one core; gear and fixed
+  steps 3 times faster (review of 359); no netlist of the benchmark slower. Only the figure for gear and fixed steps is older than the work. The others
+  were written down after R2 to R4 and R6 had been tried with 0.2 s, not before as R8 asks: they hold the result, they did not lead to it.
+- 2026-12-31: R5 is the largest part of `cosim_board`, so that run gains little here.

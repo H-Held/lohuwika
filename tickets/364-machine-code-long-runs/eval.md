@@ -14,7 +14,7 @@
 | C4 | R2, R7 | negative | comparison with one changed digit | reported as different |
 | C5 | R4, R7 | positive | golden circuits with `method=gear` and `--fixed-step` | within 163 R3 of the general solver |
 | C6 | R4 | negative | circuit the compiled solver refuses | general solver runs, a note says it |
-| C7 | R5, R7 | positive | all co-simulation tests, traces against `dev` before 364 | same bytes, same order of events |
+| C7 | R5, R7 | positive | all co-simulation tests | pass unchanged; the solver itself is in 407 |
 | C8 | R5 | negative | emulator that stops in the middle of a window | same error as today |
 | C9 | R6 | positive | share of the output before and after | table |
 | C10 | R8 | positive | speed against the goal that was written down after R1 | goal reached |
