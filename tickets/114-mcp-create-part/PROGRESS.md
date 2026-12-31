@@ -23,6 +23,10 @@
 | `cargo test -p lohuwika-mcp --test create_part` (C1, C2, C4 to C14) | 19 passed |
 | C3 with `kicad-cli` of KiCad 10.0.8 (`-- --ignored`): 14 packages and their symbols | passed, 12 s; pictures looked at |
 
+## Test changes
+
+TC-114-1, TC-114-2: tool lists of `mcp_stdio` and `pcb_edit` get the two new tools.
+
 ## Open problems
 
 `nng::tests::listening_sends_nothing` (old, not touched) fails now and then beside other tests: 2 of 5 runs, alone 0 of
