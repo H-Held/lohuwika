@@ -17,7 +17,7 @@ counts.
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (done), eda#004 (event channel in the fork merged) |
 | 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (needs a machine with KiCad 10.0.8) |
-| 360 | [Resistance and inductance of every trace in the simulation, switchable](360-board-parasitics-r-l/rd.md) | ready | expert | - | dev | none |
+| 360 | [Resistance and inductance of every trace in the simulation, switchable](360-board-parasitics-r-l/rd.md) | in-progress | expert | dennisclaude1 | dev | none |
 | 361 | [Capacitance of copper in the simulation](361-board-parasitic-capacitance/rd.md) | blocked | expert | - | dev | 360 |
 | 362 | [Magnetic coupling between copper parts of the board](362-board-coil-coupling/rd.md) | ready | hard | - | dev | none (331 done) |
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
@@ -25,11 +25,11 @@ counts.
 | 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | paused | medium | - | dev | none |
 | 390 | [Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s](390-cosim-test-hang/rd.md) | paused | medium | - | dev | none |
 | 392 | [Unit tests, positive and negative, for modules without their own](392-unit-test-pairs/rd.md) | in-progress | medium | H-Held | dev | none |
-| 393 | [Corners of single pulses are skipped, pulses too small without a warning](393-pulse-corners-skipped/rd.md) | ready | medium | - | dev | none |
-| 394 | [Version rules of libraries: `^0.x` and the order of prereleases](394-library-version-rules/rd.md) | ready | easy | - | dev | none |
-| 395 | [`lohuwika calc` prints five and six digits for large values](395-calc-four-digits/rd.md) | ready | easy | - | dev | none |
-| 396 | [Test `c5_budget_for_two_results_holds_two` fails sometimes under load](396-room-budget-test-flaky/rd.md) | ready | easy | - | dev | none |
-| 397 | [`layout scenario`: a fuse above its melting point at the start ends in a wrong error](397-fuse-hot-at-start/rd.md) | ready | easy | - | dev | none |
+| 393 | [Corners of single pulses are skipped, pulses too small without a warning](393-pulse-corners-skipped/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 394 | [Version rules of libraries: `^0.x` and the order of prereleases](394-library-version-rules/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 395 | [`lohuwika calc` prints five and six digits for large values](395-calc-four-digits/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 396 | [Test `c5_budget_for_two_results_holds_two` fails sometimes under load](396-room-budget-test-flaky/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 397 | [`layout scenario`: a fuse above its melting point at the start ends in a wrong error](397-fuse-hot-at-start/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 398 | [`lohuwika live` once did not see the second save of a board](398-live-second-save-missed/rd.md) | ready | medium | - | dev | none |
 
 ## Releases

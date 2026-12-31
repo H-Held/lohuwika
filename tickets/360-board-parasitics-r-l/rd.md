@@ -1,10 +1,10 @@
 # 360 - Resistance and inductance of every trace in the simulation, switchable
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (net tree from the layout, split of the schematic nets, no change when off)
 - Task: INT-03
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/360-board-parasitics-r-l
 - Merge into: dev

@@ -1,10 +1,10 @@
 # 394 - Version rules of libraries: `^0.x` and the order of prereleases
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/394-library-version-rules
 - Merge into: dev

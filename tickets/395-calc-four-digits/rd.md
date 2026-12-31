@@ -1,10 +1,10 @@
 # 395 - `lohuwika calc` prints five and six digits for large values
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/395-calc-four-digits
 - Merge into: dev
