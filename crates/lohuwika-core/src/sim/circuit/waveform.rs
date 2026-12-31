@@ -305,7 +305,7 @@ mod tests {
         (w.rise, w.fall) = (0.0, 0.0);
         let got = corners(&w, 600);
         for (k, t) in got.iter().enumerate() {
-            let (period, half) = ((k + 1) / 2, (k + 1) % 2);
+            let (period, half) = (k.div_ceil(2), (k + 1) % 2);
             let want = period as f64 * 10e-6 + half as f64 * 0.9e-6;
             assert!((t - want).abs() < 1e-12, "{k}: {t}, not {want}");
         }
