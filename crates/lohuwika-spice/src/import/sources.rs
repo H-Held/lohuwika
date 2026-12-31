@@ -190,6 +190,14 @@ impl Importer<'_> {
                 ),
             );
         }
+        if let (None, Some(hb)) = (a.get(2), &self.sim.hb) {
+            // It would get the end time of a transient, as a pulse without a period.
+            let (name, hz) = (&e.name, hb.setup.hz);
+            let text = format!(
+                "E1153: source {name} does not repeat with {hz} Hz: the sine has no frequency"
+            );
+            return fail(&e.loc, text);
+        }
         w.sine = true;
         w.low = a[0];
         w.high = a[1];

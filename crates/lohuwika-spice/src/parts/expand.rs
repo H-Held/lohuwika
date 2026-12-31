@@ -219,6 +219,7 @@ pub(crate) enum Needs {
     Transient,
     SmallSignal,
     PoleZero,
+    Harmonics,
 }
 
 /// `[registers.i2c]` of one instance (LoHuWiKa#238).
@@ -739,7 +740,8 @@ impl<'a> Expander<'a> {
             (n, _) => format!("the model needs one element of type L, it has {n}"),
         };
         if !why.is_empty() {
-            for needs in [Needs::Transient, Needs::SmallSignal, Needs::PoleZero] {
+            use Needs::{Harmonics, PoleZero, SmallSignal, Transient};
+            for needs in [Transient, SmallSignal, PoleZero, Harmonics] {
                 self.unused_table(call, needs, "l_vs_current", &why);
             }
             return;
@@ -785,6 +787,8 @@ impl<'a> Expander<'a> {
         self.unused_table(call, Needs::Transient, tables, why);
         let why = "poles and zeros need constant elements, L and R of the model count";
         self.unused_table(call, Needs::PoleZero, tables, why);
+        let why = "harmonic balance uses L and R of the model";
+        self.unused_table(call, Needs::Harmonics, tables, why);
         let plan = self.bead_plan(call, info, windings, scope);
         match plan {
             Some(plan) => {

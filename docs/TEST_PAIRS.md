@@ -165,6 +165,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `import asc`: `.ac` and `.meas ac` | `cli/import_asc::t303_c1_ac_runs` | `cli/import_asc::t303_c2_unsupported_lines_next_to_ac` |
 | `import asc`: `.noise`, `.pz` | `cli/import_asc::t326_c1_noise_runs` `cli/import_asc::t326_pole_zero_runs` | `cli/import_asc::t326_c2_unsupported_lines_next_to_noise` |
 | `import asc`: `.hb`, `K`, `F` | `cli/import_asc::t369_c1_harmonic_balance_runs` `cli/import_asc::t369_c3_coupling_and_current_source` | `cli/import_asc::t369_c2_measurement_next_to_harmonic_balance` `cli/import_asc::t369_c4_c5_what_run_refuses` |
+| `.hb`: delayed `wifi` and `rfam`, sine without a frequency, unused tables | `cli/harmonic_balance::t370_c1_delayed_interference` `cli/harmonic_balance::t370_c4_c5_unused_tables` | `cli/harmonic_balance::t370_c3_sine_without_a_frequency` `cli/harmonic_balance::a_solution_the_circuit_leaves_is_no_result` |
 | `import asc --symbols` | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_command_lines` |
 | `import kicad --output` | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c11_output_is_never_a_kicad_file` |
 | `import kicad`: nets as KiCad 10 | `cli/import_kicad::c2_c3_every_reference_list_equals_kicad` | `cli/import_kicad::c3_crossing_wires_without_junction_are_two_nets` |
@@ -728,7 +729,7 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1042 | `cli/dc_sweep::c3_nested_sweep_of_two_sources` | `cli/dc_sweep::c7_too_many_points` |
 | E1043 | `cli/dc_sweep::c12_parameter` | `cli/dc_sweep::c8_unknown_source_or_parameter` |
 | E1050 | `cli/step::list_and_decade_steps` | `spice/netlist/step::no_step_and_bad_steps` |
-| `.step dec` with very many points | `spice/step::t368_values_keep_their_bits` `spice/step::t368_tiny_range_ends` | `spice/step::t368_very_many_points_are_refused_at_once` |
+| `.step dec` with very many points | `spice/netlist/step::t368_values_keep_their_bits` `spice/netlist/step::t368_tiny_range_ends` | `spice/netlist/step::t368_very_many_points_are_refused_at_once` |
 | E1051 | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` |
 | E1052 | `cli/step::jobs_do_not_change_the_output` | `cli/step::step_errors` |
 | E1053 | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_without_tran_fails` |
