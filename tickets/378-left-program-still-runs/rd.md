@@ -1,10 +1,10 @@
 # 378 - A program left behind by `kicad-cli` still ran once
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (rare: the reason is not known)
 - Task: INT-10
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/378-left-program-still-runs
 - Merge into: dev
@@ -26,6 +26,7 @@ The reason is not known. It can be the test or `Program::finish` (`crates/lohuwi
 - R1: The reason is found and written down, with a run that shows it.
 - R2: The test passes in 200 runs of all unit tests, 4 at a time.
 - R3: If the program is wrong: fix it, with a test that fails before. If the test is wrong: `Test-Change` record.
+- R4: `import` in `sim.rs` kills its program also after an error of `waitid`, as `kicad_cli.rs` does (found by cleanup LoHuWiKa#379).
 
 ## Edge cases and errors
 

@@ -26,8 +26,10 @@ counts.
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
-| 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | ready | medium | - | dev | none |
+| 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 379 | [Cleanup after 375 to 114](379-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 380 | [Bug: `create_part` makes QFN footprints with pads that touch, and other wrong inputs](380-create-part-errors/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 381 | [Bug: `lohuwika session` answers notifications, uses snapshot ids twice, ends on a wrong `stop`](381-session-errors/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
