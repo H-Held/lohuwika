@@ -16,6 +16,7 @@ workspace = true
 lohuwika-core = { path = "../lohuwika-core" }
 lohuwika-spice = { path = "../lohuwika-spice" }
 lohuwika-layout = { path = "../lohuwika-layout" }
+lohuwika-mcp = { path = "../lohuwika-mcp" }
 lohuwika-trace = { path = "../lohuwika-trace" }
 lohuwika-libformat = { path = "../lohuwika-libformat" }
 lohuwika-math = { path = "../lohuwika-math" }

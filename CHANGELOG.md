@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout decoupling --reference --apply [--dry-run]` moves the capacitors to the reference layout of the
+  manufacturer, in the KiCad that has the board open, and saves; a copy of the board stays next to it. Findings
+  `reference_apply_blocked` and `reroute_needed`, errors E1325 to E1328
+  ([docs/api/layout.md](docs/api/layout.md#apply-the-reference-layout---apply-lohuwika102), LoHuWiKa#102). (Y)
 - `lohuwika session` runs a netlist step by step and changes values on the way, for example a potentiometer: JSON-RPC 2.0 on standard
   input and output with `load`, `advance`, `set_param`, `get`, `snapshot`, `restore` and `stop`. Rust: `Transient::resume`,
   `Transient::advance_while`, `Circuit::value`, `Simulation::set_param` ([docs/api/session.md](docs/api/session.md), LoHuWiKa#074). (Y)

@@ -13,7 +13,8 @@ LoHuWiKa#037 (`thermal`), LoHuWiKa#178 (`coil`), LoHuWiKa#039 (`scenario`).
 lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--json] [--detail full|summary] [--save-baseline] [--compare]
               [--loss-out <file>] [--png <file>] [--png-dir <dir>] [--view <file>]
-              [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]] [--suggest] [--reference]
+              [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]] [--suggest]
+              [--reference [--apply [--dry-run]]]
               [--nets <n1,n2,...>] [--sim <result.csv>] [--dc]
               [--assign <CAP:IC,...> [--save-config]] [--victims <n1,n2,...>]
               [--freq <list>] [--netlist <file>]
@@ -46,6 +47,8 @@ lohuwika layout scenario <file.toml> [--out <dir>]
 | `--sim <file>` | `loops` and `stray`: CSV of `lohuwika run` with the currents of the loops or inductors |
 | `--assign <CAP:IC,...>` | `decoupling` only: more entries for this run, for example `C5:U3,C6:U3`. An entry of the config for the same two parts wins. Not with `--group` |
 | `--reference` | `decoupling` only: compare the capacitors with the reference layout in the library part of the IC ([below](#hot-loops-and-reference-layout-lohuwika101)) |
+| `--apply` | with `--reference`: move the capacitors to the reference layout, in the KiCad that has the board open ([below](#apply-the-reference-layout---apply-lohuwika102)). Not with `--assign` |
+| `--dry-run` | with `--apply`: only say what would move. Needs no KiCad |
 | `--save-config` | with `--assign`: add these entries to the config file, or to a new `lohuwika-layout.toml` next to the board. A call that fails changes no file |
 | `--victims <n1,n2,...>` | `stray` only: the nets to look at, instead of those of the config |
 | `--freq <list>` | `hf` only, needed: frequencies in Hz, a list `1e3,1e6` or `log:<from>:<to>:<per_decade>` ([below](#tool-hf-high-frequency-current-peec-lohuwika049)) |
@@ -63,7 +66,7 @@ with `detail` `full` or `summary`.
 | Exit | When |
 |---|---|
 | 0 | run ok. Findings are not errors |
-| 1 | input or config error (E0700 to E0703, E0705 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1380, E1381), `dc` errors (E0900 to E0904), `coil` errors (E1480, E1481, E1484 to E1487), `field` errors (E0940 to E0942), `hf` errors (E0950 to E0952), `thermal` errors (E0901 to E0904, E0910 to E0912) |
+| 1 | input or config error (E0700 to E0703, E0705 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1325 to E1328, E1380, E1381), `dc` errors (E0900 to E0904), `coil` errors (E1480, E1481, E1484 to E1487), `field` errors (E0940 to E0942), `hf` errors (E0950 to E0952), `thermal` errors (E0901 to E0904, E0910 to E0912) |
 | 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), or invalid command line |
 | 3 | findings with `--strict` |
 
@@ -108,6 +111,10 @@ Errors go to standard error, one line, exact text:
 | E0960 | `error E0960: --delta-t must be in (0, 100] K`, exit 2 |
 | E1320 | `error E1320: pad '<REF.PAD>' not found on the board`: a pin of `power_pins` |
 | E1321 | `error E1321: cannot use part file '<part>' of <ref>: <code>: <problem>`: the first error of the part file of an `[[ic]]` (`decoupling`) |
+| E1325 | `error E1325: board has unsaved changes in KiCad; save or close it first` (`--apply`). Nothing changed |
+| E1326 | `error E1326: cannot write backup '<file>': <reason>` (`--apply`). Nothing changed |
+| E1327 | `error E1327: --apply needs '<board>' open in KiCad: <reason>`. Nothing changed |
+| E1328 | `error E1328: cannot move <ref>: <reason>; <n> moved in KiCad, not saved: undo them there with Ctrl+Z` or `...; nothing was moved`, `error E1328: KiCad did not save the board: <reason>; the capacitors are moved there, the board before is in '<backup>'` (`--apply`). The board file is as before |
 | E1380 | `error E1380: net '<net>' not on the board` (`stray`: `--victims` or `[[sensitive]]`) |
 | E1381 | `error E1381: cannot use part file '<part>' of <ref>: <code>: <problem>` (`stray`: the first error of the part file) |
 | E1480 | `error E1480: coil '<name>': no copper path from <from> to <to>`: also when an end touches no copper |
@@ -937,6 +944,46 @@ Warnings: `'<name>' uses both sides; area is the projection`,
 `--reference needs [[ic]] entries with ref and part in the config`, `<ic>: '<part>' has no [reference_layout]`.
 
 `--compare`: the values of the hot loops and both deviations lower is better.
+
+### Apply the reference layout: `--apply` (LoHuWiKa#102)
+
+```sh
+lohuwika layout decoupling board.kicad_pcb --reference --apply --dry-run
+lohuwika layout decoupling board.kicad_pcb --reference --apply
+```
+
+Moves every capacitor of a role to its reference position and rotation. Needs KiCad 10 with this board open and
+"Enable KiCad API" on. The IC never moves.
+
+1. KiCad gives a copy of its board. It has to be the same as the file, else E1325. A file that KiCad 10 has not
+   written itself also differs: save it in KiCad once.
+2. Copy of the file: `<board>.bak-YYYYMMDD-HHMMSS` next to it, time in UTC. Without it nothing moves (E1326).
+3. The capacitors move with the MCP tool [`pcb_move_item`](mcp.md): one undo step each, `Ctrl+Z` works.
+4. KiCad saves the board. The check runs again on the new file: its answer is the output.
+
+Nothing to move: no copy, no KiCad needed. Without an angle in the role the capacitor keeps its own.
+Socket and token as in `lohuwika-mcp`: `KICAD_API_SOCKET`, `KICAD_API_TOKEN`.
+
+| Finding | Message |
+|---|---|
+| `reference_apply_blocked` | `reference_apply_blocked: <ref>: <reason>`. This capacitor stays where it is |
+| `reroute_needed` | `reroute_needed: <ref>`: a track or a via ends at a pad of the moved capacitor. Tracks stay as they are |
+
+Reasons: `courtyard collision with <ref>`, `outside the board outline`, `on the other side of the board than the IC`,
+`the footprint is locked`, `the footprint has no UUID`, `it is the capacitor of <ic>:<role> too`.
+
+- **Collision:** the box of the courtyard in the footprint, turned with it; without a courtyard the box of the pads.
+  Counted where all capacitors are at the end. Two that want the same place: the first one of the board file gets it.
+- **Outline:** courtyard inside the outline, no cutout in it. A board without an outline is not checked.
+
+The last line of the text is `apply: <n> moved, <k> blocked, <d> deviations left`, with `--dry-run`
+`apply: <n> to move, <k> blocked, nothing changed (--dry-run)`. In JSON `results.apply`:
+
+| Key | Content |
+|---|---|
+| `dry_run` | `true`: nothing was moved |
+| `moves` | `name` (`<ic>:<role>`), `cap`, `from` and `to`, each with `x_mm`, `y_mm`, `rotation_deg` |
+| `blocked`, `deviations_left` | number of capacitors that stayed; number of `reference_deviation` findings |
 
 ## Tool `thermal`: temperature over time (LoHuWiKa#037)
 

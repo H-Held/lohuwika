@@ -212,6 +212,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --sim` | `layout/loops::c9_slope_of_the_current_from_a_simulation` | `layout/loops::c10_missing_signal_and_broken_result_file` |
 | `layout --assign` | `layout/decoupling::c4_assigned_entries_are_saved_in_the_config` | `layout/decoupling::c5_bad_assign_values` |
 | `layout --reference` | `layout/reference_layout::c9_c10_a_capacitor_away_from_its_reference_position` `layout/reference_layout::reference_position_on_the_back` | `layout/reference_layout::reference_without_a_usable_part` `cli/layout_cli::reference_through_the_cli` |
+| `layout --reference --apply`, `--dry-run` | `mcp/layout_apply::c1_c2_c6_both_capacitors_go_to_their_places` `mcp/layout_apply::c4_dry_run_only_lists` `mcp/layout_apply::c7_c13_tracks_that_have_to_be_routed_again` | `mcp/layout_apply::c5_c11_c12_a_place_that_is_not_free` `mcp/layout_apply::c9_wrong_options` `mcp/layout_apply::c10_dry_run_with_a_blocked_move` `mcp/layout_apply::other_reasons_to_stay` |
 | `layout --save-config` | `layout/decoupling::saved_entries_are_added_to_a_config` | `layout/decoupling::a_config_that_cannot_be_written_is_e0705` `layout/decoupling::a_failed_call_does_not_save_the_config` |
 | `layout --victims` | `cli/layout_cli::stray_through_the_cli` `layout/stray::c8_unknown_victim_net` | `layout/stray::c8_unknown_victim_net` `layout/stray::wrong_entries_and_options` |
 | `layout --t-end` | `layout/thermal::c5_without_tempco_the_currents_stay` | `layout/thermal::options_belong_to_the_tool` `cli/layout_cli::thermal_through_the_cli` |
@@ -825,6 +826,10 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1316 | `cli/robust::t300_c3_tran_netlist_keeps_its_report` | `cli/robust::t300_c1_c2_other_analyses_are_e1316` |
 | E1320 | `layout/reference_layout::c1_one_row_per_pin_of_the_list` | `layout/reference_layout::c2_a_listed_pin_that_is_not_on_the_board_is_e1320` |
 | E1321 | `layout/reference_layout::c9_c10_a_capacitor_away_from_its_reference_position` | `layout/reference_layout::reference_without_a_usable_part` |
+| E1325 | `mcp/layout_apply::c1_c2_c6_both_capacitors_go_to_their_places` | `mcp/layout_apply::c8_unsaved_changes` |
+| E1326 | `mcp/layout_apply::c1_c2_c6_both_capacitors_go_to_their_places` | `mcp/layout_apply::c3_no_backup_no_change` |
+| E1327 | `mcp/layout_apply::c1_c2_c6_both_capacitors_go_to_their_places` | `mcp/layout_apply::e1327_the_board_is_not_open` |
+| E1328 | `mcp/layout_apply::c1_c2_c6_both_capacitors_go_to_their_places` | `mcp/layout_apply::e1328_kicad_refuses` |
 | E1330 | `layout/mech::cutout_and_arc_outline_are_read` | `layout/mech::c11_open_outline_is_e1330` |
 | E1331 | `layout/mech::json_has_the_documented_fields` | `layout/mech::modes_out_of_range_is_e1331` |
 | E1332 | `layout/mech::c5_fixed_holes_give_a_higher_first_frequency_than_pinned` | `layout/mech::c6_hole_not_on_the_board_is_e1332` |
