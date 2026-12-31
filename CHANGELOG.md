@@ -596,6 +596,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika-mcp`: Ctrl+C while a tool waits for `lohuwika import` or `kicad-cli` ends that program too and removes its temporary folder; before, both
+  stayed (LoHuWiKa#375). (Z)
 - `lohuwika layout dc` and `layout coil`: a board thickness that is not above 0 counts as 1.6 mm, as in `layout thermal`; before, E0902 with
   `residual NaN`. `layout thermal`: a count of images or states too large for a number gives E0903; before, it wrapped to 0
   (LoHuWiKa#372). (Z)

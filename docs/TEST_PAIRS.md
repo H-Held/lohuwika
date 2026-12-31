@@ -498,6 +498,7 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | activity day log | `mcp/activity/log::append_and_read_back` | `mcp/activity/log::corrupt_lines_are_skipped_and_the_file_stays` |
 | KiCad poll requests (`GetItems`, `GetSelection`) | `mcp/activity/kicad_pcb::requests_match_protoc` | `mcp/activity/kicad_pcb::broken_answers_are_errors` |
 | MCP control stream commands | `mcp/activity::c3_watch_shows_select_then_move` | `mcp/activity::c21_watch_with_a_wrong_owner_token_is_refused` |
+| MCP server: Ctrl+C during a tool call | `mcp/sim_kicad::ctrl_c_ends_the_import` `mcp/sim_kicad::ctrl_c_ends_kicad_cli_and_its_children` | `mcp/leftovers::only_running_programs_are_killed` `mcp/leftovers::listed_folders_are_removed_and_no_others` |
 
 ## Diagnostic codes
 

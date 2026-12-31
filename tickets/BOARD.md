@@ -29,8 +29,6 @@ counts.
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
-| 374 | [Cleanup after 355 to 026](374-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 375 | [Bug: Ctrl+C leaves the import, `kicad-cli` and temporary folders of `lohuwika-mcp`](375-mcp-ctrl-c-leftovers/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
@@ -46,6 +44,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 374, 375 done 2026-12-31: cleanup, and leftovers of `lohuwika-mcp` after Ctrl+C. No ticket waited for them.
 - 370, 372 done 2026-12-31: bugs found by cleanup 365. No ticket waited for them.
 - 366 to 369 and 371 done 2026-12-31: bugs found by cleanup 365. No ticket waited for them.
 - 365 done 2026-12-31: cleanup, no change of behaviour, bug tickets 366 to 372, tests 373.

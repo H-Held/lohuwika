@@ -271,6 +271,16 @@ impl Stdio1 {
         serde_json::from_str(&a).unwrap()
     }
 
+    /// Send a request and do not wait for the answer.
+    pub fn send(&mut self, method: &str, params: Value) {
+        let s = self.stdin.as_mut().unwrap();
+        let line =
+            json!({"jsonrpc": "2.0", "id": self.next_id, "method": method, "params": params});
+        self.next_id += 1;
+        writeln!(s, "{line}").unwrap();
+        s.flush().unwrap();
+    }
+
     /// Send a request, return the answer.
     pub fn request(&mut self, method: &str, params: Value) -> Value {
         let id = self.next_id;

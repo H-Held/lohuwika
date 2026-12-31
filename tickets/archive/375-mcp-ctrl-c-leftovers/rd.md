@@ -1,10 +1,10 @@
 # 375 - Bug: Ctrl+C ends `lohuwika-mcp`, but not the import or `kicad-cli`; the temporary folder stays
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (end of the server while another thread waits for a program)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#374)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/375-mcp-ctrl-c-leftovers
 - Merge into: dev
@@ -15,7 +15,7 @@
 
 ## Goal
 
-Ctrl+C during `sim_run` while `lohuwika import kicad` runs: the server ends with 130, the import runs on, and its folder `lohuwika-mcp-sim-*` with the netlist stays (reproduced on 2026-12-31, finding 025-1). [mcp.md](../../docs/api/mcp.md) says that nothing stays. `run_drc`, `run_erc` and the layout tools use the same kind of folder; it holds a copy of the board. `kicad-cli` has a process group of its own, so Ctrl+C in the terminal does not reach it.
+Ctrl+C during `sim_run` while `lohuwika import kicad` runs: the server ends with 130, the import runs on, and its folder `lohuwika-mcp-sim-*` with the netlist stays (reproduced on 2026-12-31, finding 025-1). [mcp.md](../../../docs/api/mcp.md) says that nothing stays. `run_drc`, `run_erc` and the layout tools use the same kind of folder; it holds a copy of the board. `kicad-cli` has a process group of its own, so Ctrl+C in the terminal does not reach it.
 
 ## Requirements
 

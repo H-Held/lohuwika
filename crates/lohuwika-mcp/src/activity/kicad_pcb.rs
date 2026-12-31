@@ -12,15 +12,15 @@
 //! [`QUIET`] is over, and a bare connect tells whether KiCad still runs.
 
 use super::poll::{Item, PollError, Project, Selected, Snapshot, Source};
+use crate::board::IRS_OK;
+pub use crate::board::{open_documents_request, DOCTYPE_PCB};
 use crate::checks;
-use crate::kicad::{KicadClient, KicadError};
+use crate::kicad::{KicadClient, KicadError, AS_UNHANDLED};
 use crate::proto::{self, Field, ProtoError, Writer};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// `DocumentType.DOCTYPE_PCB`.
-pub const DOCTYPE_PCB: u64 = 3;
 /// `KiCadObjectType` values polled: footprint, track, via, arc.
 pub const POLLED_TYPES: [u64; 4] = [1, 11, 12, 13];
 /// Time limit of one poll request: a hanging KiCad must not stop the poller for 30 s.
@@ -31,9 +31,7 @@ pub const DOCUMENT_EVERY: u32 = 5;
 pub const QUIET: Duration = Duration::from_secs(10);
 
 const AS_NOT_READY: u64 = 4;
-const AS_UNHANDLED: u64 = 5;
 const AS_BUSY: u64 = 7;
-const IRS_OK: u64 = 1;
 
 type Fields<'a> = Vec<(u32, Field<'a>)>;
 
@@ -42,13 +40,7 @@ fn msg<'a>(f: &Fields<'a>, n: u32) -> Result<Fields<'a>, ProtoError> {
 }
 
 fn all<'a>(f: &Fields<'a>, n: u32) -> Result<Vec<&'a [u8]>, ProtoError> {
-    f.iter()
-        .filter(|(k, _)| *k == n)
-        .map(|(_, v)| match v {
-            Field::Bytes(b) => Ok(*b),
-            _ => Err(ProtoError(format!("field {n} has the wrong wire type"))),
-        })
-        .collect()
+    proto::get_all_bytes(f, n)
 }
 
 /// `int64` as written on the wire (two's complement in a varint).
@@ -211,14 +203,6 @@ pub fn decode_selected(data: &[u8]) -> Result<Selected, ProtoError> {
             None
         },
     })
-}
-
-/// `GetOpenDocuments { type: DOCTYPE_PCB }`.
-#[must_use]
-pub fn open_documents_request() -> Vec<u8> {
-    let mut w = Writer::new();
-    w.uint(1, DOCTYPE_PCB);
-    w.into_bytes()
 }
 
 fn header(document: &[u8]) -> Writer {
