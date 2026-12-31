@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::ctx::{opt, req, Ctx, Misplaced, VT};
 use crate::diag::{Diagnostics, Loc};
@@ -242,7 +243,7 @@ impl<'a> PartChecker<'a> {
         self.info.content = normalize_newlines(&text);
         self.ctx.diags.add_source(&self.ctx.file.clone(), &text);
         let root = match toml::parse_bytes(&bytes) {
-            Ok(r) => r,
+            Ok(r) => Arc::new(r),
             Err(e) => {
                 let loc = self.ctx.at_pos(e.pos);
                 self.ctx.report1(
@@ -254,6 +255,9 @@ impl<'a> PartChecker<'a> {
                 return;
             }
         };
+
+        // With other line ends the places of the text are not those of `content`.
+        self.info.parsed = (self.info.content == text).then(|| Arc::clone(&root));
 
         // format_version
         self.old_format = root.get("format_version").and_then(Node::as_str) == Some("0.1");

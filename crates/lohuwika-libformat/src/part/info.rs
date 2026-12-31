@@ -4,9 +4,11 @@
 //! the merge command.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use super::fuse::FuseDef;
 use crate::diag::Loc;
+use crate::toml::Table;
 
 /// A name with its location, used for references in other files.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -101,6 +103,9 @@ pub struct PartInfo {
     pub data_files: Vec<String>,
     /// File text with normalised line endings.
     pub content: String,
+    /// `content` as the check parsed it, so that [`PartDef::from_info`](super::def::PartDef::from_info)
+    /// does not parse it again. Set it to `None` with another `content`.
+    pub parsed: Option<Arc<Table>>,
     /// `[inductor]` values (LoHuWiKa#109), when the table is present.
     pub inductor: Option<InductorInfo>,
     /// `[reference_layout]` (LoHuWiKa#101), when the table is present.
