@@ -200,4 +200,45 @@ mod tests {
         assert_eq!(c.confirm(1).unwrap_err(), "no pending call 1");
         assert_eq!(TIMEOUT, Duration::from_secs(60));
     }
+
+    #[test]
+    fn a_call_is_confirmed_once_only() {
+        let c = Confirmations::new();
+        c.lock().pending.insert(
+            7,
+            Pending {
+                tool: "pcb_add_via".to_owned(),
+                args: Value::Null,
+                confirmed: false,
+            },
+        );
+        assert_eq!(
+            c.confirm(7),
+            Ok(json!({"call": 7, "tool": "pcb_add_via", "confirmed": true}))
+        );
+        assert_eq!(c.confirm(7), Err("no pending call 7".to_owned()));
+        assert_eq!(c.pending(), json!({"calls": []}));
+    }
+
+    #[test]
+    fn the_confirm_command_needs_a_call_number() {
+        let owner = crate::token::Secret::random().unwrap();
+        let mut commands = Commands::base();
+        Confirmations::new().add_commands(&mut commands);
+        let ask = |args: Value| {
+            let line = json!({"token": owner.expose(), "command": "confirm", "args": args});
+            crate::control::answer(&owner, &commands, &line.to_string())
+        };
+        for bad in [json!({}), json!({"call": "1"}), json!({"call": -1})] {
+            assert_eq!(
+                ask(bad.clone()),
+                json!({"ok": false, "error": "confirm needs args {\"call\": <call id>}"}),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            ask(json!({"call": 3})),
+            json!({"ok": false, "error": "no pending call 3"})
+        );
+    }
 }

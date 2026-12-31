@@ -196,4 +196,24 @@ mod tests {
         );
         assert_eq!(p(&["x"]).unwrap_err(), "unexpected argument 'x'");
     }
+
+    #[test]
+    fn a_given_state_folder_is_the_only_server() {
+        let d = PathBuf::from("some-dir");
+        assert_eq!(find_servers(Some(&d)), Ok(vec![d.clone()]));
+    }
+
+    #[test]
+    fn a_bad_control_address_names_the_folder() {
+        let d = crate::checks::TempDir::create(&std::env::temp_dir(), "watch").unwrap();
+        std::fs::write(d.0.join(token::CONTROL_FILE), "nonsense").unwrap();
+        let o = WatchOptions {
+            state_dir: Some(d.0.clone()),
+            ..WatchOptions::default()
+        };
+        assert_eq!(
+            connect(&o).err(),
+            Some(format!("bad control address in {}", d.0.display()))
+        );
+    }
 }
