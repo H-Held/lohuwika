@@ -19,6 +19,7 @@
 //! ```
 
 mod ac_cmd;
+mod apply_cmd;
 mod boards;
 mod cache;
 mod calc_cmd;
@@ -377,6 +378,9 @@ Options of layout (docs/api/layout.md):
   --sim <file>          loops, stray: CSV of 'run' with the currents of the loops or inductors
   --assign <list>       decoupling: more capacitors with their IC, C5:U3,C6:U3
   --reference           decoupling: compare with the reference layout of the library part
+  --apply               with --reference: move the capacitors there, in the KiCad that has the
+                        board open, and save; a copy of the board file stays next to it
+  --dry-run             with --apply: only say what would move
   --save-config         with --assign: write these entries into the config file
   --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
   --freq <list>         hf: frequencies in Hz, 1e3,1e6 or log:<from>:<to>:<per_decade>

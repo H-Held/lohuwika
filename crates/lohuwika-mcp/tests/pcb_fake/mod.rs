@@ -10,6 +10,7 @@
 
 use super::common::nng::{self, Answer};
 use lohuwika_mcp::proto::{self, Writer};
+use lohuwika_mcp::{board, footprint};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -86,6 +87,10 @@ pub struct State {
     pub busy: bool,
     /// A write arrived without an open commit.
     pub write_outside_commit: bool,
+    /// The board file, for `SaveDocument`.
+    pub file: Option<PathBuf>,
+    /// Refuse `SaveDocument`.
+    pub no_save: bool,
     commit_count: usize,
 }
 
@@ -199,6 +204,24 @@ impl State {
         }
     }
 
+    /// The board of `file` with the footprints where they are now. A footprint in the file is
+    /// `(footprint ... (uuid "...") (at x y degrees)` on one line.
+    fn board_text(&self, file: &Path) -> String {
+        let mut text = std::fs::read_to_string(file).unwrap();
+        for (t, m) in &self.items {
+            let key = format!("(uuid \"{}\") (at ", uuid_of(m));
+            let Some(start) = text.find(&key).map(|k| k + key.len()) else {
+                continue;
+            };
+            assert_eq!(t, "kiapi.board.types.FootprintInstance");
+            let end = start + text[start..].find(')').unwrap();
+            let (x, y, deg) =
+                footprint::placement(&board::Item::from_any(&any(t, m).into_bytes()).unwrap());
+            text.replace_range(start..end, &format!("{x} {y} {deg}"));
+        }
+        text
+    }
+
     fn target(&mut self) -> &mut Vec<Item> {
         if self.staged.is_none() {
             self.write_outside_commit = true;
@@ -268,6 +291,25 @@ impl State {
                     w.message(3, &any(t, m));
                 }
                 ok("kiapi.common.commands.GetItemsResponse", w)
+            }
+            "SaveCopyOfDocument" | "SaveDocument" => {
+                // Field 1 is the document itself, without a header.
+                let mut h = Writer::new();
+                h.bytes(1, header.unwrap_or_default());
+                if let Err(e) = self.board_doc_ok(Some(&h.into_bytes())) {
+                    return e;
+                }
+                let file = self.file.clone().unwrap();
+                let path = if ty == "SaveDocument" {
+                    file.clone()
+                } else {
+                    PathBuf::from(proto::get_string(&f, 2).unwrap())
+                };
+                if self.no_save && ty == "SaveDocument" {
+                    return response(3, "the file is read-only", None);
+                }
+                std::fs::write(path, self.board_text(&file)).unwrap();
+                response(1, "", Some(("google.protobuf.Empty", Vec::new())))
             }
             "GetNets" => {
                 let mut w = Writer::new();
