@@ -68,6 +68,8 @@ pub struct Terminal {
     pub pads: Vec<String>,
     /// The elements of the netlist that are this part.
     pub elements: Vec<String>,
+    /// Its node: its own number, or that of an earlier terminal whose pads touch its pads.
+    pub node: usize,
 }
 
 /// Copper between two nodes.
@@ -79,7 +81,8 @@ pub struct Branch {
     pub henries: f64,
 }
 
-/// The copper of a net. The first nodes are the terminals, the others are junctions.
+/// The copper of a net. The first nodes are the terminals, the others are junctions. A terminal that touches
+/// an earlier one has no branch.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NetTree {
     pub net: String,
@@ -201,6 +204,7 @@ fn terminals(board: &Board, net: &str, pins: &[Pin]) -> Result<Vec<(Terminal, Pa
             part: part.reference.clone(),
             pads: numbers,
             elements: vec![pin.element.clone()],
+            node: found.len(),
         };
         found.push((f, new, pads));
     }
@@ -353,12 +357,51 @@ impl Flow {
     }
 }
 
+/// Terminals on one piece of ideal copper.
+struct Point {
+    /// Ascending.
+    terminals: Vec<usize>,
+    pads: Vec<String>,
+    /// Numbers out of [`touching`].
+    groups: BTreeSet<usize>,
+}
+
+/// Per pad the number of the ideal copper it belongs to: pads and lands that touch on the grid have one number.
+/// And the cells where they touch.
+fn touching(painted: &Painted) -> (BTreeMap<String, usize>, BTreeSet<usize>) {
+    let r = &painted.raster;
+    let g = &r.grid;
+    let mut group: Vec<usize> = (0..painted.kinds.len()).collect();
+    let mut contacts = BTreeSet::new();
+    for c in (0..r.group.len()).filter(|c| r.group[*c] != NONE) {
+        let (_, ix, iy) = g.split(c);
+        let right = (ix + 1 < g.nx).then_some(c + 1);
+        let down = (iy + 1 < g.ny).then_some(c + g.nx);
+        for d in [right, down].into_iter().flatten() {
+            if r.group[d] == NONE || r.group[d] == r.group[c] {
+                continue;
+            }
+            let (a, b) = (r.group[c] as usize, r.group[d] as usize);
+            let (a, b) = (dc::root(&mut group, a), dc::root(&mut group, b));
+            group[a.max(b)] = a.min(b);
+            contacts.extend([c, d]);
+        }
+    }
+    let mut out = BTreeMap::new();
+    for (k, kind) in painted.kinds.iter().enumerate() {
+        if let GroupKind::Pad(id) = kind {
+            out.insert(id.clone(), dc::root(&mut group, k));
+        }
+    }
+    (out, contacts)
+}
+
 /// The tree of the net `name` of the board; `Err` inside: why its copper has none.
 fn solve(
     board: &Board,
     net: &str,
     name: &str,
-    terminals: Vec<(Terminal, Pads)>,
+    mut terminals: Vec<(Terminal, Pads)>,
     dc: &DcConfig,
 ) -> Result<Result<NetTree, String>, LayoutError> {
     let named = |e: LayoutError| LayoutError::input(e.code, format!("net '{net}': {}", e.message));
@@ -388,18 +431,56 @@ fn solve(
         let mut all = painted.kinds.iter().zip(&painted.cells);
         !all.any(|(k, c)| *k == GroupKind::Pad(id.to_owned()) && !c.is_empty())
     };
-    // The first pad of each terminal; its others are joined to it inside the part. A pad under
-    // another one has no copper of its own.
+    // Pads that touch are one point, and the pads of a part are joined inside of it.
+    let (touching, contacts) = touching(&painted);
+    let mut points: Vec<Point> = Vec::new();
+    for (k, (terminal, places)) in terminals.iter().enumerate() {
+        let ids = places.iter().map(|(f, k)| format!("F{f}.{k}"));
+        // A pad under another one has no copper of its own.
+        let ids: Vec<String> = ids.filter(|id| !hidden(id)).collect();
+        if ids.is_empty() {
+            return Ok(Err(format!("{} lies under another pad", terminal.pads[0])));
+        }
+        let groups = ids.iter().filter_map(|id| touching.get(id).copied());
+        let mut new = Point {
+            terminals: vec![k],
+            groups: groups.collect(),
+            pads: ids,
+        };
+        // It may join points that were apart until now.
+        let (same, apart): (Vec<Point>, Vec<Point>) = points
+            .into_iter()
+            .partition(|p| !p.groups.is_disjoint(&new.groups));
+        for p in same {
+            new.terminals.extend(p.terminals);
+            new.groups.extend(p.groups);
+            new.pads.splice(0..0, p.pads);
+        }
+        new.terminals.sort_unstable();
+        points = apart;
+        points.push(new);
+    }
+    points.sort_by_key(|p| p.terminals[0]);
+    if points.iter().any(|p| p.terminals.len() > 1) {
+        let shapes = shapes::closed_gap(r, &shapes, &|c| contacts.contains(&c));
+        if let Some(gap) = shapes {
+            return Ok(Err(shapes::closes(&r.grid, &gap)));
+        }
+    }
+    if points.len() < 2 {
+        return Ok(Err("its pads touch each other".to_owned()));
+    }
+    for p in &points {
+        for k in &p.terminals {
+            terminals[*k].0.node = p.terminals[0];
+        }
+    }
     let mut pads: Vec<(String, String)> = Vec::new();
     let mut joints: Vec<DcElement> = Vec::new();
-    for (terminal, places) in &terminals {
-        let ids = places.iter().map(|(f, k)| format!("F{f}.{k}"));
-        let ids: Vec<String> = ids.filter(|id| !hidden(id)).collect();
-        let Some(first) = ids.first() else {
-            return Ok(Err(format!("{} lies under another pad", terminal.pads[0])));
-        };
-        pads.push((first.clone(), terminal.pads[0].clone()));
-        joints.extend(ids[1..].iter().map(|id| DcElement {
+    for p in &points {
+        let first = &p.pads[0];
+        pads.push((first.clone(), terminals[p.terminals[0]].0.pads[0].clone()));
+        joints.extend(p.pads[1..].iter().map(|id| DcElement {
             name: id.clone(),
             pads: [first.clone(), id.clone()],
             resistance: JOINT,
@@ -448,10 +529,12 @@ fn solve(
             far[b * count + a] = far[a * count + b];
         }
     }
-    if far.iter().all(|d| *d <= 0.0) {
-        return Ok(Err("its pads touch each other".to_owned()));
-    }
     let tree = Tree::new(count, &far);
+    // The junctions come after all terminals.
+    let node = |k: usize| match points.get(k) {
+        Some(p) => p.terminals[0],
+        None => k - count + terminals.len(),
+    };
     let depths: Vec<f64> = (0..r.grid.layers.len())
         .map(|l| coil::depth(&own, &r.grid, l))
         .collect();
@@ -467,20 +550,23 @@ fn solve(
         let barrels: Vec<Barrel> = common.barrels.values().copied().collect();
         let (x, y) = (whole(&common.x), whole(&common.y));
         Branch {
-            a: tree.edges[k].a,
-            b: tree.edges[k].b,
+            a: node(tree.edges[k].a),
+            b: node(tree.edges[k].b),
             ohms: tree.edges[k].ohms,
             henries: energy::inductance(&r.grid, &depths, &x, &y, &barrels),
         }
     });
-    let branches = branches.collect();
+    let branches: Vec<Branch> = branches.collect();
+    if branches.iter().any(|b| b.ohms <= 0.0 || b.henries <= 0.0) {
+        return Ok(Err("its pads touch each other".to_owned()));
+    }
     let bare = own.vias.iter().filter(|v| v.drill <= 0.0).count();
     let warnings = (bare > 0)
         .then(|| format!("net '{net}': {bare} vias have no drill size; they do not join layers"));
     Ok(Ok(NetTree {
         net: net.to_owned(),
+        nodes: tree.nodes - count + terminals.len(),
         terminals: terminals.into_iter().map(|t| t.0).collect(),
-        nodes: tree.nodes,
         branches,
         error: tree.error(&far),
         covered: covered(board, name, &layers, r, &cells),
@@ -570,6 +656,8 @@ impl NetTree {
     /// Resistance (ohm) and inductance (H) of the copper from node `a` to node `b`: the sum of the branches
     /// between them.
     pub fn between(&self, a: usize, b: usize) -> (f64, f64) {
+        let node = |k: usize| self.terminals.get(k).map_or(k, |t| t.node);
+        let (a, b) = (node(a), node(b));
         let ends = self.branches.iter().map(|b| (b.a, b.b));
         let way = tree::way(self.nodes, ends, a, b);
         let sum = |of: &dyn Fn(&Branch) -> f64| way.iter().map(|k| of(&self.branches[*k])).sum();
@@ -609,6 +697,13 @@ impl Row {
                     .map(String::as_str)
                     .collect();
                 let one = |k: usize| {
+                    if let Some(on) = t
+                        .terminals
+                        .get(t.terminals[k].node)
+                        .filter(|_| t.terminals[k].node != k)
+                    {
+                        return format!("{} touches {}", t.terminals[k].pads[0], on.pads[0]);
+                    }
                     let (ohms, henries) = t.between(0, k);
                     format!(
                         "{} to {} {} mOhm {} nH",

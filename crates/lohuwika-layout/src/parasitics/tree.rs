@@ -89,20 +89,37 @@ impl Tree {
             edges,
         }
         .joined(NONE * largest)
+        .direct(NONE * largest, d)
+    }
+
+    /// Between two terminals the branches up to `limit` get their resistance in `d`: a joined junction may have
+    /// taken it (LoHuWiKa#408).
+    fn direct(mut self, limit: f64, d: &[f64]) -> Self {
+        let n = self.terminals;
+        for e in &mut self.edges {
+            if e.ohms <= limit && e.a.max(e.b) < n {
+                e.ohms = d[e.a * n + e.b];
+            }
+        }
+        self
     }
 
     /// Without the branches up to `limit`; terminals stay apart.
     fn joined(self, limit: f64) -> Self {
         let mut name: Vec<usize> = (0..self.nodes).collect();
-        let mut kept = Vec::new();
-        for e in self.edges {
+        let mut kept = vec![true; self.edges.len()];
+        // The shortest ones first: a junction belongs to its nearest terminal (LoHuWiKa#408).
+        let mut order: Vec<usize> = (0..self.edges.len()).collect();
+        order.sort_by(|a, b| self.edges[*a].ohms.total_cmp(&self.edges[*b].ohms));
+        for i in order {
+            let e = self.edges[i];
             let (a, b) = (name[e.a], name[e.b]);
             // The lower number stays: a terminal, if there is one.
             let (low, high) = (a.min(b), a.max(b));
             if e.ohms > limit || high < self.terminals {
-                kept.push(e);
                 continue;
             }
+            kept[i] = false;
             for k in &mut name {
                 if *k == high {
                     *k = low;
@@ -118,9 +135,9 @@ impl Tree {
         Self {
             terminals: self.terminals,
             nodes: used.len(),
-            edges: kept
-                .into_iter()
-                .map(|e| Edge {
+            edges: (self.edges.into_iter().zip(kept))
+                .filter(|(_, kept)| *kept)
+                .map(|(e, _)| Edge {
                     a: number(e.a),
                     b: number(e.b),
                     ohms: e.ohms,

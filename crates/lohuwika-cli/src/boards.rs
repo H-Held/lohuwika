@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use lohuwika_layout::coil::{CoilBoard, Field};
-use lohuwika_layout::parasitics::{self, Choice, Parasitics, Pin, Row, Wanted};
+use lohuwika_layout::parasitics::{self, Choice, Parasitics, Pin, Row, Terminal, Wanted};
 use lohuwika_layout::LayoutError;
 use lohuwika_spice::board::{
     resolve, BoardError, BoardLine, Coil, CoilSource, Copper, CopperBranch, NetCopper, NetPins,
@@ -204,12 +204,14 @@ fn copper(found: &Parasitics) -> Copper {
     let mut nets = Vec::new();
     for row in &found.rows {
         let Row::Tree(t) = row else { continue };
-        let parts = t.terminals.iter();
+        let part = |p: &Terminal| (parasitics::word(&p.part), Vec::new());
+        let mut parts: Vec<(String, Vec<String>)> = t.terminals.iter().map(part).collect();
+        for p in &t.terminals {
+            parts[p.node].1.extend(p.elements.iter().cloned());
+        }
         nets.push(NetCopper {
             net: t.net.clone(),
-            parts: parts
-                .map(|p| (parasitics::word(&p.part), p.elements.clone()))
-                .collect(),
+            parts,
             branches: t
                 .branches
                 .iter()

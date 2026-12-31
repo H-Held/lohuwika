@@ -438,3 +438,28 @@ fn traces_have_no_tolerance_and_no_faults() {
     let varied = r.out.split(",time,").next().unwrap_or_default();
     assert_eq!(varied, "run,r.xj2.r1,r.xj3.r1");
 }
+
+/// LoHuWiKa#408: a part whose pad touches the one of another part shares its node.
+#[test]
+fn t408_touching_pads_share_a_node() {
+    let dir = Dir::new();
+    let pads = |name: &str, x: f64| part(name, &[("1", "OUT", (x, 20.0)), ("2", "GND", (x, 2.0))]);
+    let copper = track("OUT", (5.0, 20.0), (45.0, 20.0)) + PLANE;
+    dir.board(
+        &(pads("J1", 5.0) + &pads("R2", 45.0) + &pads("R3", 45.5) + &copper),
+        "",
+    );
+    let lines = format!("{SUPPLY}R2 out 0 1\nR3 out 0 1\n.tran 1u 10u\n");
+    let (t, r) = dir.good(&lines, " parasitics=full");
+    assert!(r.err.contains("R3.1 touches R2.1"), "{}", r.err);
+    let has = |n: &str| t.names.iter().any(|h| h == n);
+    assert_eq!(
+        (has("v(out#r2)"), has("v(out#r3)")),
+        (true, false),
+        "{:?}",
+        t.names
+    );
+    // 2 ohm of load in parallel behind 39.5 mm of trace.
+    let v = t.col("v(out#r2)");
+    close(v[v.len() - 1], 5.0 * 0.5 / (0.5 + ohms(39.5)), 1e-4);
+}

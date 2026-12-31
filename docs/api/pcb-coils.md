@@ -102,6 +102,8 @@ power.cir:4: notice: parasitics: resistance and inductance of the copper from pa
 | `no copper from pad <a> to pad <b>`, `<pad> lies under another pad`, `its pads touch each other` | yes |
 | `grid_mm <h> closes a gap of ...` | yes |
 
+Parts whose pads touch or overlap are one node. With further parts on the net the table says `<pad b> touches <pad a>` (LoHuWiKa#408).
+
 The warning is `parasitics: net '<net>' stays ideal: <reason>`. The run goes on. Parts of the board that the netlist does not
 have give no warning.
 

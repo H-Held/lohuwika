@@ -420,3 +420,77 @@ fn an_arc_has_the_resistance_of_its_length() {
     let want = ohms(std::f64::consts::PI * radius - 0.5, 0.5);
     close(t.branches[0].ohms, want, 0.02);
 }
+
+/// LoHuWiKa#408: pads that touch or overlap are one point.
+#[test]
+fn t408_two_touching_pads_are_ideal() {
+    let two = |apart: f64| part("I1", 0.5, &[(5.0, 5.0)]) + &part("R1", 0.5, &[(5.0 + apart, 5.0)]);
+    for grid in [0.05, 0.1] {
+        for apart in [0.45, 0.5] {
+            let text = reason(&two(apart), grid, &["i1", "r1"]);
+            assert_eq!(text, "its pads touch each other", "{grid} {apart}");
+        }
+    }
+    let want = "no copper from pad R1.1 to pad I1.1";
+    assert_eq!(reason(&two(0.55), 0.05, &["i1", "r1"]), want);
+    // Too coarse a grid joins them: that is no copper.
+    let text = reason(&two(0.55), 0.1, &["i1", "r1"]);
+    assert!(text.contains("closes a gap of 0.050 mm"), "{text}");
+}
+
+/// A third part keeps its trace, in every order of the parts.
+#[test]
+fn t408_touching_pads_and_a_trace() {
+    let copper = part("A", 0.5, &[(5.0, 5.0)])
+        + &part("B", 0.5, &[(5.5, 5.0)])
+        + &part("C", 0.5, &[(6.0, 5.0)])
+        + &part("D", 0.5, &[(30.0, 5.0)])
+        + &track((6.0, 5.0), (30.0, 5.0), 0.5);
+    for grid in [0.05, 0.1] {
+        for k in 0..4 {
+            let mut parts = ["a", "b", "c", "d"];
+            parts.rotate_left(k);
+            let t = tree(&copper, grid, &parts);
+            assert_eq!((t.nodes, t.branches.len()), (4, 1), "{parts:?}");
+            close(t.branches[0].ohms, ohms(23.5, 0.5), 0.01);
+            // The width of the current is that of whole cells.
+            let part = if grid < 0.1 { 0.02 } else { 0.05 };
+            close(t.branches[0].henries, henries(23.5, 0.5), part);
+            let far = parts.iter().position(|p| *p == "d").expect("d");
+            for j in 0..4 {
+                let (r, l) = t.between(j, far);
+                assert_eq!((r > 0.0, l > 0.0), (j != far, j != far), "{parts:?} {j}");
+                assert!(t.terminals[j].node <= j);
+            }
+            let text = full(&copper, grid, &parts).expect("solved").table();
+            assert_eq!(text.matches(" touches ").count(), 2, "{text}");
+        }
+    }
+}
+
+/// Lands of vias between two pads are ideal copper too.
+#[test]
+fn t408_pads_that_meet_at_a_land() {
+    let via = "(via (at 5.5 5) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net \"N\"))\n";
+    let copper = part("A", 0.5, &[(5.0, 5.0)]) + &part("B", 0.5, &[(6.0, 5.0)]) + via;
+    let text = reason(&copper, 0.05, &["a", "b"]);
+    assert_eq!(text, "its pads touch each other");
+}
+
+/// Two pads close together on a long trace: their short piece keeps its resistance.
+#[test]
+fn t408_a_short_piece_of_a_long_trace() {
+    let copper = part("A", 0.5, &[(5.0, 5.0)])
+        + &part("B", 0.5, &[(5.55, 5.0)])
+        + &part("C", 0.5, &[(66.0, 5.0)])
+        + &track((5.0, 5.0), (66.0, 5.0), 0.5);
+    for parts in [["a", "b", "c"], ["b", "c", "a"], ["c", "a", "b"]] {
+        let t = tree(&copper, 0.05, &parts);
+        let at = |name: &str| parts.iter().position(|p| *p == name).expect("part");
+        assert_eq!((t.nodes, t.branches.len()), (3, 2), "{parts:?}");
+        let (r, l) = t.between(at("a"), at("b"));
+        close(r, ohms(0.05, 0.5), 0.01);
+        assert!(l > 0.0, "{parts:?}");
+        close(t.between(at("b"), at("c")).0, ohms(59.95, 0.5), 0.01);
+    }
+}
