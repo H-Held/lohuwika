@@ -1,16 +1,16 @@
 # 369 - Bug: `import asc` drops `.hb` and `K` and `F` lines that `run` takes
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (three kinds of lines, one question about k=1)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#365)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/369-import-asc-newer-lines
 - Merge into: dev
 - Needs: none
 - Related: 072, 083, 326, 331, 365
-- Decision: [open](../../decisions/open/2026-12-31-369-coupling-of-one.md), does not block
+- Decision: [open](../../../decisions/open/2026-12-31-369-coupling-of-one.md), does not block
 - Version impact: Z
 
 ## Goal

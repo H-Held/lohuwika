@@ -11,7 +11,7 @@ LTspice schematics often have `K1 L1 L2 1` for an ideal transformer. `lohuwika r
 ## Why it matters
 
 `import asc` keeps the line as a comment with a warning. The netlist then runs without the coupling, so a transformer has no output
-voltage. Details: [369](../../tickets/369-import-asc-newer-lines/rd.md),
+voltage. Details: [369](../../tickets/archive/369-import-asc-newer-lines/rd.md),
 [coupled inductors](../../docs/api/coupled-and-current-controlled.md).
 
 ## Options
