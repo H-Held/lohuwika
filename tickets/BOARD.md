@@ -30,6 +30,7 @@ counts.
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
 | 376 | [Test `listening_sends_nothing` fails now and then](376-nng-listening-test/rd.md) | ready | easy | - | dev | none |
+| 377 | [`run_erc` writes the `.kicad_prl` of the user](377-erc-writes-prl/rd.md) | ready | easy | - | dev | 023 |
 
 ## Releases
 
