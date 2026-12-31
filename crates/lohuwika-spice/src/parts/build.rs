@@ -939,6 +939,7 @@ fn reject(item: &Item, text: impl std::fmt::Display) -> PartError {
 mod tests {
     use super::*;
     use crate::expr::{evaluate_constant, to_string};
+    use lohuwika_core::sim::circuit::Settings;
 
     fn clamped(v: f64, lo: Option<f64>, hi: Option<f64>) -> f64 {
         let e = clamp(&number(v), &[lo.map(number), hi.map(number)]);
@@ -978,6 +979,16 @@ mod tests {
         params: &[(&str, f64)],
         uic: bool,
     ) -> Result<(), (String, String)> {
+        element_in(&mut Circuit::new(), letter, nets, params, uic)
+    }
+
+    fn element_in(
+        circuit: &mut Circuit,
+        letter: &str,
+        nets: &[&str],
+        params: &[(&str, f64)],
+        uic: bool,
+    ) -> Result<(), (String, String)> {
         let params = params.iter().map(|&(k, v)| (k.to_owned(), v)).collect();
         let item = Item {
             name: "x1.e1".to_owned(),
@@ -993,7 +1004,7 @@ mod tests {
             place: Place::default(),
         };
         let mut builder = Builder {
-            circuit: &mut Circuit::new(),
+            circuit,
             nets: &mut NetGraph::default(),
             pins: &mut Pins::default(),
             uic,
@@ -1022,6 +1033,22 @@ mod tests {
         assert_eq!(c(&["0", "b"], true), Ok(()));
         // Without uic `ic` has no effect.
         assert_eq!(c(&["a", "b"], false), Ok(()));
+        // 1 V from the first to the second net, so the net that is not ground starts at +1 V or -1 V.
+        for (nets, volts) in [(["n", "0"], 1.0), (["0", "n"], -1.0)] {
+            let mut circuit = Circuit::new();
+            let params = [("c", 1e-9), ("ic", 1.0)];
+            element_in(&mut circuit, "C", &nets, &params, true).expect("element");
+            circuit.resistor("n", "0", 1e3).expect("resistor");
+            let settings = Settings {
+                stop: 1e-9,
+                max_step: 1e-9,
+                operating_point: false,
+                ..Settings::default()
+            };
+            let run = circuit.run(&settings).expect("run");
+            let n = run.nodes.iter().position(|name| name == "n").expect("net");
+            assert_eq!(run.samples[0].volts[n], volts, "{nets:?}");
+        }
     }
 
     #[test]

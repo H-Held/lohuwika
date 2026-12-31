@@ -3,10 +3,11 @@
 ## State
 
 - Written, reviewed by an independent agent, findings fixed: cli, core and math, layout, libformat, spice, and mcp with route, cosim, trace, libcheck.
-- Method of the review (R6): every test read, expected values calculated again, about 1300 changes of the product code, one active at a time.
-  Every new test was seen failing, except one in `layout` that was sharpened afterwards.
-- Bugs found: 393 (skipped corners of pulses), 394, 395; an old flaky test: 396.
-- Open: last gaps of the list below, their review, full test run.
+- Method of the review (R6): every new test read, expected values calculated again, about 1400 changes of the product code, one active at a time.
+  A second independent agent reviewed the last tests and everything the fixes added or removed: 2 weak, 1 repeated, 0 wrong.
+- Bugs found: 393 (skipped corners of pulses), 394, 395, 397; an old flaky test: 396.
+- R2: old valid-input tests of core and math compared one by one; the other crates by reading, with a random sample of 40 checked again: no gap.
+- Open: full test run without other load, merge.
 
 ## Modules without own unit tests (R1)
 
@@ -27,6 +28,13 @@
 | mcp `main.rs`, `program.rs` | tests with real processes in `crates/lohuwika-mcp/tests/` |
 | spice `asc/`, `expr/format.rs`, `expr/number.rs`, `expr/mod.rs`, `import/coupled.rs`, `diagnostic.rs`, `harmonic.rs`, `noise.rs`, `parts/view.rs`, `lib.rs` | exact tests in `import_asc.rs`, `spice_expr_errors.rs`, `netlist_k_f.rs`, `spice_import.rs`, `harmonic_balance.rs`, `noise_analysis.rs`, `library_parts.rs` |
 
-## Last gaps
+## Branches without a test
 
-In work on `ticket/392-unit-test-pairs--gaps`: error texts and limits that no test names.
+| Place | Why |
+|---|---|
+| layout `scenario/mod.rs`: `no time step fits the fuses` | only reached through bug 397, tested there |
+| layout `scenario/fuse.rs`: guard `x > 50` | the clamp after it gives the same result |
+| layout `dc/solver.rs`: `MAX_ENTRIES` | needs about 400,000 unknowns and 320 MB |
+| layout `peec/mod.rs`: E0902 | file changed by 047 and 080 now; possible with a segment without resistance and inductance |
+| mcp `live_board.rs`: `cannot read the copy` | needs a KiCad that writes an unreadable copy |
+| spice `import/elements.rs`: `expected four nodes and a gain`; `parts/machine.rs`: unknown variable of an action | refused before by the reader and by the library check |

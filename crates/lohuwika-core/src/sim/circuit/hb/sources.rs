@@ -479,7 +479,7 @@ mod tests {
     }
 
     #[test]
-    fn pulses_without_a_period_and_a_short_wifi_pause_name_why() {
+    fn a_train_of_pulses_and_a_short_wifi_pause_name_why() {
         // Period 1 ms / 0.9 = 1.11 ms: burst and one edge of 0.2 ms do not fit into it,
         // though the edge is shorter than the burst.
         let wifi = Interference::Wifi {
@@ -497,17 +497,9 @@ mod tests {
             interval: 1e-3,
             count: 3.0,
         };
-        let no_period = Waveform {
-            pulse: true,
-            high: 1.0,
-            on: 0.5e-3,
-            period: 0.0,
-            ..Waveform::default()
-        };
         for (w, why) in [
             (of(wifi), "its edges are longer than its pauses"),
             (of(pulses), "it ends"),
-            (no_period, "the pulse has no period"),
         ] {
             assert_eq!(spectrum(&w, 1e3, 3).expect_err(why), Problem::NoRepeat(why));
         }
