@@ -388,3 +388,6 @@
 | 402 | Versions of libraries: malformed prereleases are accepted | done | 2026-12-31 | dev | [SUMMARY](402-malformed-prerelease/SUMMARY.md) |
 | 403 | Method trap loses charge of very short pulses | done | 2026-12-31 | dev | [SUMMARY](403-charge-of-short-pulses/SUMMARY.md) |
 | 404 | `robust`: open and short of a coupled inductor | done | 2026-12-31 | dev | [SUMMARY](404-robust-coupled-inductors/SUMMARY.md) |
+| 406 | Cleanup after 360, 362, 400 to 404 | done | 2026-12-31 | dev | [SUMMARY](406-cleanup/SUMMARY.md) |
+| 408 | `parasitics`: touching pads of two parts stop the run | done | 2026-12-31 | dev | [SUMMARY](408-touching-pads-parasitics/SUMMARY.md) |
+| 409 | A jump at the end of a pulse has the value before it | done | 2026-12-31 | dev | [SUMMARY](409-falling-jump-of-a-pulse/SUMMARY.md) |
