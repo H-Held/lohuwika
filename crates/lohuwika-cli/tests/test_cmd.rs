@@ -4,7 +4,7 @@
 //! Fixtures: `tests/fixtures/test_cmd/` (`rc/`: RC low pass, tau 1 ms; `cases/`: further
 //! projects; `negative/`: one project per error code, header lines say how it runs).
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::path::{Path, PathBuf};

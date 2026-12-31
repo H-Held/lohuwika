@@ -42,8 +42,8 @@ cargo test --release -p lohuwika-cli --test timing                            # 
 **New test file** in `crates/lohuwika-cli/tests/`:
 
 - Normal case: two lines in the suite of its topic, `#[path = "../name.rs"]` and `mod name;` (module name = file
-  name). In the file, `use crate::support;` instead of `mod support;`, the same for `part_file`, `small_signal` and
-  `fake`; the suite declares them.
+  name). In the file, `use crate::support;` instead of `mod support;`, the same for `part_file`, `balance`,
+  `small_signal` and `fake`. A helper that the suite does not declare yet needs its own `#[path]` and `mod` lines there.
 
 | Suite | Topic |
 |---|---|
