@@ -101,12 +101,21 @@ pub struct Problem {
 impl Problem {
     /// Clearance between copper of two nets that is `need` without a pair.
     pub fn pair_clearance(&self, a: usize, b: Option<usize>, need: f64) -> f64 {
-        let is = |x: &crate::pairs::Pair| Some(x.n) == b && x.p == a || Some(x.p) == b && x.n == a;
-        if !self.pairs.iter().any(is) {
-            return need;
+        let is = |x: &&crate::pairs::Pair| Some(x.n) == b && x.p == a || Some(x.p) == b && x.n == a;
+        (self.pairs.iter().find(is)).map_or(need, |x| need.min(self.gap(*x)))
+    }
+
+    /// Gap between the two tracks of a pair. KiCad allows less than the clearance only for pairs
+    /// that it knows by their names.
+    pub fn gap(&self, x: crate::pairs::Pair) -> f64 {
+        let (p, n) = (&self.nets[x.p], &self.nets[x.n]);
+        let gap = p.rule.pair_gap.max(n.rule.pair_gap);
+        let known = crate::pairs::partner(&p.name).is_some_and(|(other, _)| other == n.name);
+        if known {
+            gap
+        } else {
+            gap.max(p.rule.clearance).max(n.rule.clearance)
         }
-        let gap = |k: usize| self.nets[k].rule.pair_gap;
-        need.min(gap(a).max(b.map_or(0.0, gap)))
     }
 }
 

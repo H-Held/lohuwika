@@ -382,6 +382,8 @@ impl Rules {
             }
             if let Some(v) = d.clearance {
                 r.clearance = r.clearance.max(v);
+                // KiCad: a clearance of the custom rules also counts inside of a pair.
+                r.pair_gap = r.pair_gap.max(v);
             }
             if let Some(v) = d.track_width {
                 r.track_width = r.track_width.max(v);

@@ -62,7 +62,7 @@ Errors go to standard error, one line, exact text:
 | E1365 | `error E1365: net '<net>' has no zone` (`--stitch <net>`; `--shield` when the shield net has no zone); no file written |
 | E1366 | `error E1366: cannot write '<file>': <reason>` (output, state, JSON) |
 | E1367 | `error E1367: invalid config <file>:<line>: <problem>`, `error E1367: invalid config <file>: unknown copper layer '<layer>'`, `error E1367: invalid config <file>: unknown net '<net>'`, `error E1367: cannot read config '<file>': <reason>`, `error E1367: invalid rules <file>: <problem>` (`.kicad_pro`, `.kicad_dru`) |
-| E1368 | `error E1368: cannot use route state '<file>': <reason>`; reasons: `made with other options (grid, nets, layers or rules differ)`, `not a route state file`, `file is cut off`, `file is damaged`, a read error |
+| E1368 | `error E1368: cannot use route state '<file>': <reason>`; reasons: `made with other options (grid, nets, layers or rules differ)` (also order and pairs), `not a route state file`, `file is cut off`, `file is damaged`, a read error |
 | E1369 | `error E1369: grid has <n> cells; raise --grid` (over 200 million cells on all routing layers; `<n>` is `more than 340282366920938463463374607431768211455` when the count does not fit 128 bits), `error E1369: board has <n> nets; at most 65533 are supported` |
 
 Unrouted nets, on standard error before the exit with code 3:
@@ -107,17 +107,24 @@ LoHuWiKa#108. All three are set in the [config](#config-file-lohuwika-layouttoml
 **Differential pairs.** Nets `<name>_P` and `<name>_N`, or `<name>+` and `<name>-`, and those of
 `route.pairs.nets`. Both nets get one coupled section before all other nets: side by side on one layer, with
 `diff_pair_width` and `diff_pair_gap` of their net class (KiCad default 0.2 and 0.25 mm; `diff_pair_gap` also
-from `.kicad_dru`). Between the two nets this gap counts, also when it is smaller than the clearance. The section
+from `.kicad_dru`). Between the two nets this gap counts, also when it is smaller than the clearance of the class; as
+in KiCad, not when it is smaller than a clearance of `.kicad_dru`, and not for nets whose names do not make a pair.
+The section
 joins the two pads of each net that lie farthest apart, with 45° corners; the ends run straight to the pads. Pads
 on another layer and further pads are joined by the router. No coupled section, so both nets are routed alone: a
-net with less than two pads, with tracks already, with a zone, not in `--nets`, or no room.
+net with less than two pads, with tracks already, with a zone, not in `--nets`, no room, or a search of more than 6
+million states (a large free board with a fine grid). Then the track width of the class counts. Two nets with the
+names of a pair, but a class whose track is more than twice as wide as its pair width (`BAT+`, `BAT-`), are no pair;
+a warning says so. `route.pairs.nets` makes them one.
 
 **Equal lengths.** After routing, every net of a `[[route.match]]` group that is shorter than the longest one by
 more than `tolerance_mm` gets bumps with cut corners in its straight tracks, at most 10 mm high. Coupled sections
-and tracks of the input stay as they are. Length: all tracks of a net, also those of the input, without vias.
+and tracks of the input stay as they are. Length: all tracks of a net, also those of the input, without vias. Nets
+that are not in `--nets` count with their tracks, but do not change.
 
 **Order.** Nets of `route.order` are routed first, one after the other, and keep their route; the other nets go
-around them. When a conflict stays after the last pass, they are the last to be removed. Tracks and vias of the
+around them. Only a conflict with themselves or with each other routes them again. The coupled sections of pairs come
+before; those of pairs with a net in the order first. When a conflict stays after the last pass, they are the last to be removed. Tracks and vias of the
 input are never moved, locked or not.
 
 Lines on standard error:
@@ -131,9 +138,11 @@ route: match_failed: <name>: <shortfall> mm
 
 | Finding | Meaning | Exit |
 |---|---|---|
-| `pair_incomplete` | the partner net does not exist; the net is routed alone | 0 |
-| `pair_uncoupled` | one net of the pair has more than `max_uncoupled_mm` of track outside of the coupled section | 3 |
+| `pair_incomplete` | `<name>_P`, `<name>+` or `<name>-` without a partner net; the net is routed alone. Not for `<name>_N`: most are active low | 0 |
+| `pair_uncoupled` | one net of the pair has more than `max_uncoupled_mm` of track outside of the coupled section | 3 with `[route.pairs]` in the config, else 0 |
 | `match_failed` | no room for the length; the largest length that is missing | 3 |
+
+When nets stay unrouted on a board with pairs, a line names the way to route without them.
 
 Not matched: the lengths of vias, and the two nets of a pair inside of their coupled section.
 

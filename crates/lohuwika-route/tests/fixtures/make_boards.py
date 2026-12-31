@@ -420,11 +420,12 @@ def pullback():
     return b
 
 
-def usb(partner=True):
+def usb(partner=True, wall=False):
     """2 layers, 40 x 20 mm (LoHuWiKa#108): USB_P and USB_N from J1 (pads 0.5 mm apart, left)
     to U1 (pads 0.65 mm apart, right, 5 mm lower); VBUS and GND beside them; TP1 (GND) in the
     straight way. Net class USB: 0.2 mm tracks, 0.15 mm gap, less than the clearance of
-    0.2 mm (usb.kicad_pro). `partner` False: no net USB_N."""
+    0.2 mm (usb.kicad_pro). `partner` False: no net USB_N.
+    `wall`: a keepout for tracks on F.Cu over the full height, vias allowed."""
     b = pcbnew.BOARD()
     n = Nets(b)
     minus = "USB_N" if partner else None
@@ -433,6 +434,8 @@ def usb(partner=True):
     for k, net in enumerate(["VBUS", minus, "USB_P", "GND"]):
         single_pad(b, n, f"U{k + 1}", 35, 11 + 0.65 * k, net, 1.4, 0.4)
     single_pad(b, n, "TP1", 20, 8.5, "GND", 2.0, 2.0)
+    if wall:
+        keepout(b, [pcbnew.F_Cu], [(26, 0), (28, 0), (28, 20), (26, 20)], vias_allowed=True)
     outline(b, 0, 0, 40, 20)
     return b
 
@@ -483,6 +486,7 @@ BOARDS = {
     "pullback": pullback,
     "usb": usb,
     "usb_alone": lambda: usb(False),
+    "usb_wall": lambda: usb(wall=True),
     "bus": bus,
     "bus_tight": lambda: bus(0.6),
 }

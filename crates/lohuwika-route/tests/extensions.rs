@@ -112,6 +112,16 @@ fn a_pair_from_the_config_is_coupled() {
 
 #[test]
 fn too_much_uncoupled_length_is_a_finding() {
+    // Without `[route.pairs]` it does not change the exit code.
+    let d = Dir::new("108-by-name");
+    let board = renamed(&d, "OUT+", "OUT-", "OUT*");
+    let text = std::fs::read_to_string(&board).expect("board");
+    // The end of OUT- far away from the one of OUT+.
+    let text = text.replacen("(at 35 11.65)", "(at 35 16)", 1);
+    std::fs::write(&board, text).expect("write");
+    let r = route(&Options::new(&board)).expect("route");
+    assert_eq!((r.exit, r.findings.len()), (EXIT_OK, 1));
+    assert!(r.findings[0].starts_with("pair_uncoupled: OUT+, OUT-: "));
     let d = Dir::new("108-uncoupled");
     let (r, text) = with(
         &d,
@@ -188,6 +198,170 @@ fn c4_a_tight_bus_cannot_be_matched() {
     assert_eq!(r.findings.len(), 1);
     assert!(text.contains(&format!("route: {}\n", r.findings[0])));
     assert_eq!(own_drc(&r.out, None), Ok(()));
+}
+
+/// The project of `usb` for the nets `a` and `b` instead of USB_P and USB_N.
+fn renamed(d: &Dir, a: &str, b: &str, pattern: &str) -> std::path::PathBuf {
+    let board = d.copy("usb.kicad_pcb");
+    let change = |file: &Path, text: &dyn Fn(String) -> String| {
+        let old = std::fs::read_to_string(file).expect("read");
+        std::fs::write(file, text(old)).expect("write");
+    };
+    change(&board, &|t| t.replace("USB_P", a).replace("USB_N", b));
+    let project = board.with_extension("kicad_pro");
+    change(&project, &|t| t.replace("USB_*", pattern));
+    board
+}
+
+/// Widths of the tracks of `net`.
+fn widths(board: &Path, net: &str) -> Vec<f64> {
+    let of_net = segments(board).into_iter().filter(|s| s.2 == net);
+    of_net.map(|s| s.1).collect()
+}
+
+/// `BAT+` and `BAT-` have the names of a pair, but a class with wide tracks.
+#[test]
+fn supply_nets_keep_the_track_width_of_their_class() {
+    let d = Dir::new("108-supply");
+    let board = d.copy("bus.kicad_pcb");
+    let text = std::fs::read_to_string(&board).expect("board");
+    let text = text
+        .replace("\"D0\"", "\"BAT+\"")
+        .replace("\"D1\"", "\"BAT-\"");
+    d.write("bus.kicad_pcb", &text);
+    let class = |width: f64| {
+        format!(
+            "{{\"net_settings\": {{\"classes\": [{{\"name\": \"Default\", \"track_width\": {width}, \"diff_pair_width\": 0.2}}]}}}}"
+        )
+    };
+    d.write("bus.kicad_pro", &class(1.0));
+    let (r, text) = route_text(&Options::new(&board));
+    let r = r.expect("route");
+    assert_eq!((r.exit, r.findings.len()), (EXIT_OK, 0), "{text}");
+    assert_eq!(r.json["pairs"], serde_json::json!([]));
+    for net in ["BAT+", "BAT-", "D2"] {
+        let w = widths(&r.out, net);
+        assert!(!w.is_empty() && w.iter().all(|w| *w == 1.0), "{net}: {w:?}");
+    }
+    let warning = "route: warning: 'BAT+' and 'BAT-' are not routed as a pair: the pair width of their class is less than half of its track width\n";
+    assert_eq!(text.matches(warning).count(), 1, "{text}");
+    // Up to twice the width they are a pair.
+    d.write("bus.kicad_pro", &class(0.4));
+    let r = route(&Options::new(&board)).expect("route");
+    assert_eq!(
+        r.json["pairs"][0]["nets"],
+        serde_json::json!(["BAT+", "BAT-"])
+    );
+    assert!(widths(&r.out, "BAT+").iter().all(|w| *w == 0.2));
+}
+
+/// No room for a coupled section: both nets get tracks of their class.
+#[test]
+fn a_pair_without_room_is_routed_with_the_width_of_its_class() {
+    let d = Dir::new("108-no-room");
+    let board = d.copy("usb.kicad_pcb");
+    let project = board.with_extension("kicad_pro");
+    let text = std::fs::read_to_string(&project).expect("project");
+    let text = text.replace("\"diff_pair_gap\": 0.15", "\"diff_pair_gap\": 30");
+    std::fs::write(
+        &project,
+        text.replace("\"track_width\": 0.2", "\"track_width\": 0.25"),
+    )
+    .expect("write");
+    let r = route(&Options::new(&board)).expect("route");
+    assert_eq!(r.exit, EXIT_OK);
+    assert_eq!(r.json["pairs"][0]["coupled_mm"], 0.0);
+    assert!(r.findings[0].starts_with("pair_uncoupled: USB_P, USB_N: "));
+    assert!(widths(&r.out, "USB_P").iter().all(|w| *w == 0.25));
+}
+
+/// Pads of the pair behind a wall on F.Cu: the section is on B.Cu, vias join it.
+#[test]
+fn a_pair_changes_the_layer_in_front_of_a_wall() {
+    let d = Dir::new("108-wall");
+    let (r, text) = with(&d, "usb_wall.kicad_pcb", "");
+    assert_eq!((r.exit, r.vias >= 4), (EXIT_OK, true), "{text}");
+    assert_eq!(own_drc(&r.out, None), Ok(()));
+    let pair = &r.json["pairs"][0];
+    assert!(pair["coupled_mm"].as_f64() > Some(20.0), "{pair}");
+    let on_back = tracks(&r.out, "USB_P").iter().any(|t| t.2 == "B.Cu");
+    assert!(on_back);
+}
+
+/// KiCad knows pairs only by their names, and its custom rules win over the gap of the class.
+#[test]
+fn the_gap_is_at_least_the_clearance_that_kicad_checks() {
+    for (names, pattern, rule, apart) in [
+        (["CAN_H", "CAN_L"], "CAN_*", "", 0.4),
+        (
+            ["USB_P", "USB_N"],
+            "USB_*",
+            "(version 1)\n(rule wide (constraint clearance (min 0.25mm)))\n",
+            0.45,
+        ),
+    ] {
+        let d = Dir::new("108-gap");
+        let board = renamed(&d, names[0], names[1], pattern);
+        if !rule.is_empty() {
+            d.write("usb.kicad_dru", rule);
+        }
+        d.write(
+            "lohuwika-layout.toml",
+            &format!("[route.pairs]\nnets = [{names:?}]\nmax_uncoupled_mm = 4\n"),
+        );
+        let (r, text) = route_text(&Options::new(&board));
+        let r = r.expect("route");
+        assert_eq!(r.exit, EXIT_OK, "{text}");
+        assert!(uncoupled(&r.out, names[0], names[1], apart) < 4.0);
+    }
+}
+
+/// Two nets that cross on the only layer: the way around the other net is 40 mm longer, so the
+/// second one goes through the first one until both are routed again.
+#[test]
+fn two_nets_of_the_order_solve_their_conflict() {
+    let d = Dir::new("108-cross");
+    let board = d.copy("bus.kicad_pcb");
+    let mut text = std::fs::read_to_string(&board).expect("board");
+    for (from, to) in [
+        ("(at 5 5)", "(at 5 15.5)"),
+        ("(at 45 5)", "(at 45 15.5)"),
+        ("(at 5 8)", "(at 25 5)"),
+        ("(at 43.5 8)", "(at 25 26)"),
+    ] {
+        assert_eq!(text.matches(from).count(), 1, "{from}");
+        text = text.replace(from, to);
+    }
+    std::fs::write(&board, text).expect("write");
+    let config = "[route]\norder = [\"D0\", \"D1\"]\n[route.layers]\n\"B.Cu\" = \"blocked\"\n";
+    d.write("lohuwika-layout.toml", config);
+    let mut o = Options::new(&board);
+    o.nets = Some(vec!["D0".to_owned(), "D1".to_owned()]);
+    let (r, text) = route_text(&o);
+    let r = r.expect("route");
+    assert!(text.contains("route: pass 1: 2 conflicts"), "{text}");
+    assert_eq!(r.exit, EXIT_OK, "{text}");
+}
+
+/// Nets that are not in `--nets` count in their group with the length they have.
+#[test]
+fn a_group_counts_nets_that_are_not_routed_now() {
+    let d = Dir::new("108-part");
+    let mut o = Options::new(d.copy("bus.kicad_pcb"));
+    o.out = Some(d.path().join("first.kicad_pcb"));
+    o.nets = Some(vec!["D0".to_owned()]);
+    route(&o).expect("first");
+    let config = "[[route.match]]\nnets = [\"D0\", \"D4\", \"D5\"]\ntolerance_mm = 0.2\n";
+    d.write("lohuwika-layout.toml", config);
+    let mut next = Options::new(d.path().join("first.kicad_pcb"));
+    next.nets = Some(vec!["D4".to_owned()]);
+    let r = route(&next).expect("second");
+    assert_eq!((r.exit, r.findings.len()), (EXIT_OK, 0));
+    assert!((length(&r.out, "D0") - length(&r.out, "D4")).abs() <= 0.2);
+    assert_eq!(
+        r.json["matches"][0]["nets"].as_array().map(Vec::len),
+        Some(2)
+    );
 }
 
 /// Serpentines never go into the coupled section of a pair.

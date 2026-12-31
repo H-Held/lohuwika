@@ -63,17 +63,17 @@ fn added(height: f64, cut: f64) -> f64 {
 }
 
 /// Length of all tracks of a net, the ones of the input board included.
-fn length(net: usize, old: &[(usize, f64)], tracks: &[TrackOut]) -> f64 {
+pub fn length(net: usize, old: &[(usize, f64)], tracks: &[TrackOut]) -> f64 {
     let new = tracks.iter().filter(|t| t.net == net);
     let old = old.iter().filter(|o| o.0 == net);
     new.map(|t| dist(t.a, t.b)).sum::<f64>() + old.map(|o| o.1).sum::<f64>()
 }
 
-/// Match all `groups` (with their problem net indices). `old`: lengths of tracks of the input
+/// Match all `groups` (with their problem net indices and whether the net may change). `old`: lengths of tracks of the input
 /// board. The first `coupled` tracks are coupled sections of pairs and stay. `p` is the board with its input copper and `tracks` and `vias` the new copper.
 pub fn run(
     p: &Problem,
-    groups: &[(MatchGroup, Vec<usize>)],
+    groups: &[(MatchGroup, Vec<(usize, bool)>)],
     old: &[(usize, f64)],
     coupled: usize,
     tracks: &mut Vec<TrackOut>,
@@ -87,10 +87,10 @@ pub fn run(
     crate::post::add_vias(&mut board, vias);
     let mut out = Vec::new();
     for (group, nets) in groups {
-        let now: Vec<f64> = nets.iter().map(|&k| length(k, old, tracks)).collect();
+        let now: Vec<f64> = nets.iter().map(|n| length(n.0, old, tracks)).collect();
         let target = now.iter().copied().fold(0.0, f64::max);
-        for (&k, &now) in nets.iter().zip(&now) {
-            if target - now > group.tolerance {
+        for (&(k, free), &now) in nets.iter().zip(&now) {
+            if free && target - now > group.tolerance {
                 lengthen(&mut board, k, target - now, coupled, tracks);
             }
         }
@@ -98,7 +98,9 @@ pub fn run(
             name: group.name.clone(),
             tolerance: group.tolerance,
             target,
-            nets: nets.iter().map(|&k| (k, length(k, old, tracks))).collect(),
+            nets: (nets.iter())
+                .map(|&(k, _)| (k, length(k, old, tracks)))
+                .collect(),
         });
     }
     out
