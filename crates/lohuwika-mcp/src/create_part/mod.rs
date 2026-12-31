@@ -298,6 +298,9 @@ fn read_pins(args: &Object) -> R<(Vec<Pin>, Vec<Object>)> {
                 "{at} needs number: 1 to 20 characters, or a list of them"
             ))
         })?;
+        if seen.len() + numbers.len() > MAX_PINS {
+            return Err(invalid(format!("more than {MAX_PINS} pins")));
+        }
         for n in &numbers {
             if seen.contains(n) {
                 return Err(invalid(format!("pin number '{n}' is given twice")));
@@ -331,9 +334,6 @@ fn read_pins(args: &Object) -> R<(Vec<Pin>, Vec<Object>)> {
                 .and_then(Value::as_str)
                 .map(str::to_owned),
         });
-    }
-    if seen.len() > MAX_PINS {
-        return Err(invalid(format!("more than {MAX_PINS} pins")));
     }
     Ok((pins, tables))
 }
@@ -385,6 +385,11 @@ fn read_pads(args: &Object) -> R<Vec<Pad>> {
             },
             windows: false,
         };
+        if pad.shape == Shape::Circle && pad.w != pad.h {
+            return Err(invalid(format!(
+                "{at}: a circle needs width_mm equal to height_mm"
+            )));
+        }
         if pad.drill.is_some_and(|d| !package::drill_fits(&pad, d)) {
             return Err(invalid(format!("{at}: the drill is larger than the pad")));
         }
@@ -414,7 +419,7 @@ fn read_package(args: &Object, id: &str) -> R<(String, Package, bool)> {
     }
     let name = if name.is_empty() { id } else { name };
     let fits = |c: char| c.is_ascii_alphanumeric() || "_-.".contains(c);
-    if name.len() > 100 || name.starts_with('.') || !name.chars().all(fits) {
+    if name.len() > 100 && name != id || name.starts_with('.') || !name.chars().all(fits) {
         return Err(invalid(
             "the name of a footprint has 1 to 100 of A-Z, a-z, 0-9, _, - and .",
         ));
@@ -712,6 +717,10 @@ fn create(cfg: &PartConfig, kicad: &KicadClient, args: &Object) -> R<Value> {
     check_id(id)?;
     check_source(args.get("source"))?;
     check_source(args.get("reference_layout").and_then(|l| l.get("source")))?;
+    let curve = args.get("data").and_then(|d| d.get("fuse")?.get("curve"));
+    for point in curve.and_then(Value::as_array).into_iter().flatten() {
+        check_source(point.get("source"))?;
+    }
     for key in ["data", "model"] {
         args.get(key).map_or(Ok(()), check_no_files)?;
     }
@@ -734,11 +743,12 @@ fn create(cfg: &PartConfig, kicad: &KicadClient, args: &Object) -> R<Value> {
     }
     let reused = old.is_some();
     let footprint_text = old.unwrap_or_else(|| {
-        package::footprint(
-            &footprint,
-            &format!("{footprint}, IPC-7351 level B"),
-            &package,
-        )
+        let origin = if known {
+            "IPC-7351 level B"
+        } else {
+            "pads as given to create_part"
+        };
+        package::footprint(&footprint, &format!("{footprint}, {origin}"), &package)
     });
     let pads = pads_of(&footprint_text).ok_or_else(|| {
         McpError::check_failed(format!("cannot use {footprint_file}: no footprint"))

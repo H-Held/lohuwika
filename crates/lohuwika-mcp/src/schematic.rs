@@ -232,7 +232,7 @@ pub(crate) fn broken(cfg: &CheckConfig, cli: &Path, tmp: &Path, bad: &BadSheet) 
             .map(OsStr::new)
             .to_vec();
         args.extend([out.as_os_str(), copy.as_os_str()]);
-        if let Err(e) = checks::run_checked(cfg, "the image", cli, &args, tmp, &[0]) {
+        if let Err(e) = checks::run_checked(cfg, "kicad-cli", cli, &args, tmp, &[0]) {
             let text = format!("cannot read sheet {}: {}", bad.file.display(), e.message);
             return McpError { message: text, ..e };
         }

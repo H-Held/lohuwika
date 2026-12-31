@@ -4,7 +4,6 @@
 //! IPC-7351 (density level B) from the size of its leads in the JEDEC outlines; nothing is taken
 //! from a footprint library.
 
-use std::f64::consts::SQRT_2;
 use std::fmt::Write;
 
 /// Shape of a pad.
@@ -70,6 +69,8 @@ const PLACEMENT: f64 = 0.05;
 const COURTYARD: f64 = 0.25;
 /// Between a lead pad and the pad below the body.
 const TO_EXPOSED: f64 = 0.2;
+/// Between the last pad of a row and the row around the corner; 0.15 is left after rounding.
+const AT_CORNER: f64 = 0.16;
 
 fn round(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
@@ -342,14 +343,21 @@ fn with_rows(name: &str) -> Option<Package> {
     };
     let rows = if upright.is_some() { 4 } else { 2 };
     let count = pins / rows;
+    // How many pins are on which side of one that is not square is not in its name (LoHuWiKa#380).
+    if rows == 4 && !same(body.0, body.1) {
+        return None;
+    }
     // The pins have to fit along the body.
     let length = |side: f64| (count as f64 - 1.0) * pitch < side;
     if pins % rows != 0 || !length(body.1) || !(rows == 2 || length(body.0)) {
         return None;
     }
-    // The pad in the middle keeps its distance from the others.
+    // The rows keep their distance from the pad in the middle and from the rows around the corner.
+    let corner = upright.map_or(0.0, |u| {
+        (count as f64 - 1.0) * pitch + u.2 + 2.0 * AT_CORNER
+    });
     let clear = |l: (f64, f64, f64), pad: Option<f64>| {
-        let least = pad.map_or(0.0, |p| p + 2.0 * TO_EXPOSED);
+        let least = pad.map_or(0.0, |p| p + 2.0 * TO_EXPOSED).max(corner);
         (l.1.max(least) + 0.2 < l.0).then_some((l.0, l.1.max(least), l.2))
     };
     let sides = clear(sides, middle.map(|m| m.0))?;
@@ -548,7 +556,7 @@ fn pad_text(out: &mut String, pad: &Pad) {
     }
 }
 
-/// The diagonal of a pad is a limit for its drill.
+/// Copper is left all around the hole.
 pub fn drill_fits(pad: &Pad, drill: f64) -> bool {
-    drill > 0.0 && drill * SQRT_2 < pad.w.hypot(pad.h)
+    drill > 0.0 && drill < pad.w.min(pad.h)
 }
