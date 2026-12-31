@@ -14,7 +14,7 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   Each rule has a test with a wrong part. No additional runs at the limits, no change of the programs
   (LoHuWiKa#384). (Z)
 - The test files of `lohuwika-cli` run as modules of 8 test programs instead of one program each, for a shorter build
-  and test run; 34 stay programs of their own. Files, function names and checks are unchanged, the module name is new
+  and test run; 35 stay programs of their own. Files, function names and checks are unchanged, the module name is new
   in front of the test names. `tests/test_targets.rs` reports a test file that is in no program or in two. Which
   program to name with `--test`: [docs/TESTING.md](docs/TESTING.md#test-programs). No change of the programs
   (LoHuWiKa#384). (Z)
