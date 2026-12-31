@@ -608,6 +608,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika-mcp`: when the system cannot tell whether `lohuwika import` ended, that program is killed too; before, it went on running
+  (LoHuWiKa#378). (Z)
 - `lohuwika-mcp`: `run_erc` leaves the project as it is. `kicad-cli` wrote the project's `.kicad_prl` (visible layers, selection
   filter) with default values. A sheet file that is missing or cut is an error now, not a sheet that is left out (LoHuWiKa#377). (Z)
 - `lohuwika-mcp`: Ctrl+C while a tool waits for `lohuwika import` or `kicad-cli` ends that program too and removes its temporary folder; before, both
