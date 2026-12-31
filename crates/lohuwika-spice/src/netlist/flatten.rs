@@ -1057,15 +1057,16 @@ impl Flattener {
         }
     }
 
-    /// The traces of the board as inductors with their resistance (LoHuWiKa#360).
+    /// The traces of the board as inductors with their resistance (LoHuWiKa#360) and their
+    /// capacitors (LoHuWiKa#361).
     fn traces(&mut self) {
         for t in std::mem::take(&mut self.coils.traces) {
             self.out.elements.push(FlatElement {
                 nodes: t.nodes.to_vec(),
                 pins: vec![None; 2],
-                series_ohms: parse_spice_number(&t.ohms),
+                series_ohms: t.ohms.as_deref().and_then(parse_spice_number),
                 trace: true,
-                ..of_board('l', t.name, t.henries, t.loc)
+                ..of_board(t.kind, t.name, t.value, t.loc)
             });
         }
     }

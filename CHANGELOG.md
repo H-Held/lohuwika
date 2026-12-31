@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `[parasitics] capacitance = "off"|"plane"|"full"` in `lohuwika-layout.toml`: the traces of `.board ... parasitics=` have their capacitance to
+  the planes and, with `full`, to parallel traces, from the stack-up of the board and the field in the cross-section. The table names traces
+  without a plane. Default `off`: same results and output as before. New error E1551
+  ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#capacitance-of-the-traces), LoHuWiKa#361). (Y)
 - `.board "<file>" coupling=on`: the coils of a board (`coil=`) see each other. The mutual inductance of every pair comes from the copper,
   with the sign of `from` and `to`. Default `off`: same results and output as before. New error E1552; the text of E1489 names the
   option ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#coupling-of-the-coils-coupling), LoHuWiKa#362). (Y)

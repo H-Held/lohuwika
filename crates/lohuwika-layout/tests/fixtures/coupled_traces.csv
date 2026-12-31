@@ -1,0 +1,5 @@
+# make_coupled_traces.py: boundary elements, one plane, copper on the dielectric, air above
+width_mm,gap_mm,height_mm,thickness_mm,epsilon_r,between_pf_per_m,to_plane_pf_per_m
+0.2,0.1,0.2,0.035,4.5,21.066,74.269
+0.2,0.2,0.2,0.035,4.5,10.565,79.891
+0.2,0.4,0.2,0.035,4.5,3.664,85.215
