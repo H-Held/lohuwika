@@ -421,6 +421,36 @@ fn led_rules(c: &Case, t: &Table) -> Checked {
     )
 }
 
+/// LoHuWiKa#385 C1: a strip that is dark at its nominal voltage stops before the run.
+#[test]
+fn ctl385_c01_nominal_voltage_not_above_the_knee() {
+    for set in [
+        "v_nominal=1",
+        "v_nominal=9",
+        "v_knee=12",
+        "v_knee=30",
+        "v_nominal=24 v_knee=24",
+    ] {
+        let r = run(&strip(set, ""));
+        assert_eq!((r.code, r.out.as_str()), (1, ""), "{set}: {}", r.err);
+        assert!(r.err.contains(&format!("library/parts/{STRIP}:")), "{set}");
+        let text = "error[E1472]: generic_led_strip: limit 'v_knee_below_v_nominal': \
+                    min must not be above max\n";
+        assert!(r.err.ends_with(text), "{set}: {}", r.err);
+        assert_eq!(r.err.lines().count(), 1, "{set}: {}", r.err);
+    }
+}
+
+/// LoHuWiKa#385 C2: a knee just below the nominal voltage is valid, and so is a supply below
+/// the knee.
+#[test]
+fn ctl385_c02_nominal_voltage_above_the_knee() {
+    let t = table(&strip("r_rail=0 v_knee=11.99", ""));
+    close(-last(&t, "i(v1)"), 1.2, 1e-3);
+    let t = table(&strip("v_nominal=24 v_knee=18", ""));
+    assert!(last(&t, "i(v1)").abs() <= 1e-9);
+}
+
 /// The strip gives its power to the rails and to the LEDs, which take no more than their
 /// current at the full voltage.
 fn strip_rules(c: &Case, t: &Table) -> Checked {
