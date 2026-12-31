@@ -436,4 +436,14 @@ mod tests {
         assert!(is_hash(&"a".repeat(40)));
         assert!(!is_hash("ref: refs/heads/dev"));
     }
+
+    #[test]
+    fn a_hash_has_40_or_64_hex_digits() {
+        // SHA-1 has 40 digits, SHA-256 has 64.
+        assert!(is_hash(&"0F".repeat(32)));
+        for n in [39, 41, 63, 65] {
+            assert!(!is_hash(&"a".repeat(n)), "{n}");
+        }
+        assert!(!is_hash(&format!("{}g", "a".repeat(39))));
+    }
 }

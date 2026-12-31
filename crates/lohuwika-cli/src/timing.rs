@@ -172,3 +172,50 @@ fn peak_rss_bytes() -> Option<u64> {
 fn peak_rss_bytes() -> Option<u64> {
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sum_adds_times_and_counts_and_keeps_the_largest_sizes() {
+        let ms = Duration::from_millis;
+        let one = |n: u64, solver: &str, threads, fallback| Timing {
+            read: ms(n),
+            parse: ms(2 * n),
+            plan: ms(3 * n),
+            solve: ms(4 * n),
+            output: ms(5 * n),
+            samples: 10,
+            accepted: 3,
+            rejected: 1,
+            newton_iterations: 7,
+            threads,
+            unknowns: 4,
+            spilled: 5,
+            solver: solver.to_owned(),
+            fallback,
+            ..Timing::default()
+        };
+        let mut sum = Timing::default();
+        sum.add(&one(1, "plan", 4, Some("first")));
+        sum.add(&one(10, "dense-LU", 2, Some("second")));
+        // 1 + 10 ms, each phase with its own factor.
+        assert_eq!(
+            (sum.read, sum.parse, sum.plan, sum.solve, sum.output),
+            (ms(11), ms(22), ms(33), ms(44), ms(55))
+        );
+        assert_eq!(
+            (
+                sum.samples,
+                sum.accepted,
+                sum.rejected,
+                sum.newton_iterations
+            ),
+            (20, 6, 2, 14)
+        );
+        assert_eq!((sum.threads, sum.unknowns, sum.spilled), (4, 4, 10));
+        // The first solver and the first reason stay.
+        assert_eq!((sum.solver.as_str(), sum.fallback), ("plan", Some("first")));
+    }
+}

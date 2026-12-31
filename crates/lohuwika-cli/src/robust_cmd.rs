@@ -432,3 +432,76 @@ pub(crate) fn robust_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     }
     EXIT_OK
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn result(verdicts: &[(&str, Verdict)], error: Option<(&str, &str)>) -> RunResult {
+        let outcome = |&(name, verdict): &(&str, Verdict)| Outcome {
+            name: name.to_owned(),
+            value: None,
+            time: None,
+            unit: String::new(),
+            check: None,
+            verdict,
+            reason: None,
+        };
+        RunResult {
+            outcomes: verdicts.iter().map(outcome).collect(),
+            error: error.map(|(c, m)| (c.to_owned(), m.to_owned())),
+            warning: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_variant_breaks_by_a_failed_check_or_by_no_result() {
+        let pass = result(&[("a", Verdict::Pass), ("b", Verdict::Unchecked)], None);
+        assert_eq!((pass.breaks(), pass.text()), (false, "pass".to_owned()));
+        let fail = result(&[("a", Verdict::Fail), ("b", Verdict::Fail)], None);
+        assert_eq!(
+            (fail.breaks(), fail.text()),
+            (true, "breaks: a, b".to_owned())
+        );
+        let gone = result(&[], Some(("E1013", "no")));
+        let want = "breaks: no convergence (E1013: no)".to_owned();
+        assert_eq!((gone.breaks(), gone.text()), (true, want));
+    }
+
+    #[test]
+    fn the_table_aligns_characters_and_ends_no_line_with_spaces() {
+        let rows = |list: &[[&str; 2]]| -> Vec<Vec<String>> {
+            list.iter()
+                .map(|r| r.iter().map(|c| (*c).to_owned()).collect())
+                .collect()
+        };
+        let mut out = Vec::new();
+        // The micro sign is two bytes and one column.
+        table(&rows(&[["\u{b5}F", "x"], ["a", ""]]), &mut out);
+        assert_eq!(out, "\u{b5}F | x\na  |\n".as_bytes());
+        out.clear();
+        table(&[], &mut out);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn faults_and_breaks_are_counted_per_part() {
+        let fault = |part: &str| Fault {
+            element: 0,
+            part: part.to_owned(),
+            kind: FaultKind::Open,
+            detail: String::new(),
+            change: fault::Change::OpenPin(0),
+        };
+        let faults = [fault("r1"), fault("r1"), fault("c1")];
+        let results = [
+            result(&[("a", Verdict::Fail)], None),
+            result(&[("a", Verdict::Pass)], None),
+            result(&[("a", Verdict::Pass)], None),
+        ];
+        assert_eq!(
+            criticality(&faults, &results),
+            [("r1".to_owned(), 2, 1), ("c1".to_owned(), 1, 0)]
+        );
+    }
+}

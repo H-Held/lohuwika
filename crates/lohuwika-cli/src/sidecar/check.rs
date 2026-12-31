@@ -431,3 +431,62 @@ pub(crate) fn check_command(args: &[String], out: &mut dyn Write, err: &mut dyn 
         EXIT_INPUT
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|a| (*a).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_failure_line_gives_code_and_message() {
+        let p = of_failure("lohuwika: error E1303: cannot read project 'p': gone");
+        assert_eq!(
+            p,
+            plain("E1303", "cannot read project 'p': gone".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_failure_line_without_a_code_is_an_input_error() {
+        for (line, text) in [
+            ("lohuwika: disk full: x", "disk full: x"),
+            ("no colon here", "no colon here"),
+        ] {
+            assert_eq!(
+                of_failure(line),
+                plain(report::INPUT, text.to_owned()),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_repeated_problem_is_kept_once_in_the_order_found() {
+        let (a, b) = (plain("E1", "a".to_owned()), plain("E1", "b".to_owned()));
+        let list = vec![b.clone(), a.clone(), b.clone(), a.clone()];
+        assert_eq!(dedup(list), [b, a]);
+    }
+
+    #[test]
+    fn options_and_the_project_are_read_in_any_order() {
+        let line = args(&["--library", "a", "p", "--json", "--library", "b"]);
+        let o = parse_args(&line, &mut Vec::new()).expect("valid");
+        assert_eq!((o.project.as_str(), o.json), ("p", true));
+        assert_eq!(o.libraries, ["a", "b"]);
+    }
+
+    #[test]
+    fn a_call_without_a_project_is_refused() {
+        let mut err = Vec::new();
+        let code = parse_args(&args(&["--json"]), &mut err).err();
+        assert_eq!(code, Some(crate::EXIT_USAGE));
+        let text = String::from_utf8(err).expect("text");
+        assert!(
+            text.starts_with("lohuwika: error: check-project needs a project file or folder\n"),
+            "{text}"
+        );
+    }
+}

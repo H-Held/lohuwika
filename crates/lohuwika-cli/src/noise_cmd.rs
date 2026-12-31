@@ -236,4 +236,27 @@ mod tests {
             "t.cir: error E1162: .noise: singular matrix at 100 Hz\n"
         );
     }
+
+    #[test]
+    fn a_write_error_counts_only_for_a_file() {
+        struct Full;
+        impl Write for Full {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::StorageFull.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        for (checked, written) in [(true, false), (false, true)] {
+            let mut sink = Full;
+            let mut table = Table {
+                sink: Some(&mut sink),
+                checked,
+                failed: false,
+            };
+            table.write("x\n");
+            assert_eq!(table.finish(), written, "checked {checked}");
+        }
+    }
 }

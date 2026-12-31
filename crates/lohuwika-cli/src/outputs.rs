@@ -354,3 +354,54 @@ fn count(path: &str, word: &[u8]) -> usize {
 fn has(path: &str, words: &[&[u8]]) -> bool {
     words.iter().any(|w| count(path, w) > 0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stimulus_file_is_next_to_the_netlist_that_names_it() {
+        let line = |orig: &str| Line {
+            orig: orig.to_owned(),
+            text: orig.to_ascii_lowercase(),
+            loc: lohuwika_spice::lexer::SourceLoc {
+                file: "dir/a.cir".to_owned(),
+                line: 1,
+                col: 1,
+            },
+        };
+        let got = measured_files(&line(".STIM XF1 t_ambient pwl file=m.csv col=T(J3)"));
+        assert_eq!(got, [Path::new("dir").join("m.csv")]);
+        for other in [
+            "R1 a 0 1k",
+            ".stimulus XF1 t pwl file=m.csv col=a",
+            ".stim x1 pwm dc 1",
+            "",
+        ] {
+            assert!(measured_files(&line(other)).is_empty(), "{other}");
+        }
+    }
+
+    #[test]
+    fn empty_paths_do_not_clash() {
+        let empty = Files::default()
+            .output("--json", "")
+            .output("--png", "")
+            .input("the netlist", "");
+        assert_eq!(empty.clash(), None);
+    }
+
+    #[test]
+    fn an_output_that_is_an_input_names_the_input() {
+        let files = Files::default()
+            .output("-o", "Cargo.toml")
+            .input("the netlist", "Cargo.toml")
+            .input("the limit file", "Cargo.toml");
+        assert_eq!(
+            files.clash(),
+            Some("-o: 'Cargo.toml' is the netlist".to_owned())
+        );
+        assert!(!same_file(Path::new("Cargo.toml"), Path::new("src")));
+        assert!(!same_file(Path::new(""), Path::new("")));
+    }
+}

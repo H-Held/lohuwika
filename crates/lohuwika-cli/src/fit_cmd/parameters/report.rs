@@ -239,3 +239,48 @@ pub(super) fn write_new(file: impl AsRef<Path>, text: &str) -> io::Result<()> {
     }
     done
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lohuwika_math::levenberg::Unknown;
+
+    fn params() -> Vec<Parameter> {
+        ["x1.a", "x1.b", "x2.c"]
+            .map(|shown| Parameter {
+                shown: shown.to_owned(),
+                card: 0,
+                name: String::new(),
+                range: Unknown {
+                    start: 1.0,
+                    min: 0.0,
+                    max: 2.0,
+                },
+            })
+            .into()
+    }
+
+    #[test]
+    fn a_large_error_or_a_dependence_on_no_name_has_its_reason() {
+        for (doubt, want) in [
+            (
+                Doubt::Uncertain,
+                "its standard error is larger than a factor of e",
+            ),
+            (
+                Doubt::Depends(Vec::new()),
+                "the derivatives are not accurate enough",
+            ),
+        ] {
+            assert_eq!(why(&params(), &doubt), want);
+        }
+    }
+
+    #[test]
+    fn a_report_needs_a_file_name_in_a_folder_that_is_there() {
+        assert!(possible("report.json"));
+        for file in ["no-such-folder/report.json", "src", "..", ""] {
+            assert!(!possible(file), "{file}");
+        }
+    }
+}

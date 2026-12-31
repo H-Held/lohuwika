@@ -391,4 +391,13 @@ mod tests {
         assert!(d.iter().any(|p| p.1 == 10.0), "peak lost");
         assert!(d.windows(2).all(|w| w[0].0 <= w[1].0), "time order");
     }
+
+    #[test]
+    fn few_points_or_an_empty_range_are_not_reduced() {
+        let pts: Vec<(f64, f64)> = (0..=2 * MAX_COLUMNS).map(|k| (k as f64, 0.0)).collect();
+        // All in one column of this wide range: a reduction would drop most.
+        let few = &pts[..2 * MAX_COLUMNS];
+        assert_eq!(decimate(few, 0.0, 1e9), few);
+        assert_eq!(decimate(&pts, 5.0, 5.0), pts);
+    }
 }

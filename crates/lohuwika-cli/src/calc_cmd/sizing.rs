@@ -271,3 +271,65 @@ pub(super) fn decap(o: &Opts) -> Result<Vec<Row>, Bad> {
     }
     Ok(rows)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opts<'a>(values: &[(&'a str, &'a str)]) -> Opts<'a> {
+        Opts {
+            tool: "wire",
+            values: values.to_vec(),
+            flags: Vec::new(),
+        }
+    }
+
+    fn refusal<T>(r: Result<T, Bad>) -> (&'static str, String) {
+        match r {
+            Ok(_) => panic!("accepted"),
+            Err(Bad(code, text)) => (code, text),
+        }
+    }
+
+    #[test]
+    fn awg_names_below_zero_and_with_a_leading_zero() {
+        for (text, want) in [("1/0", Some(0)), ("1", Some(1)), ("-3", None), ("04", None)] {
+            assert_eq!(awg_number(text), want, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_temperature_range_includes_minus_50_and_200() {
+        let with = |t| {
+            wire(&opts(&[
+                ("--current", "1"),
+                ("--length", "1"),
+                ("--max-drop", "1"),
+                ("--temp", t),
+            ]))
+        };
+        assert!(with("-50").is_ok());
+        assert!(with("200").is_ok());
+        for t in ["-50.1", "200.1"] {
+            let want = "--temp needs a value from -50 to 200".to_owned();
+            assert_eq!(refusal(with(t)), ("", want), "{t}");
+        }
+    }
+
+    #[test]
+    fn a_power_margin_of_one_is_the_lowest() {
+        let with = |m| {
+            shunt(&opts(&[
+                ("--current", "2"),
+                ("--range", "0.1"),
+                ("--power-margin", m),
+            ]))
+        };
+        let rows = with("1").ok().expect("accepted");
+        let rating = rows.iter().find(|r| r.key == "rating_w").expect("rating");
+        // 2 A times 0.1 V, times 1.
+        assert!(matches!(rating.value, super::super::Cell::Num(v, _) if v == 0.2));
+        let want = "--power-margin must be at least 1".to_owned();
+        assert_eq!(refusal(with("0.999")), ("", want));
+    }
+}

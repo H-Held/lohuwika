@@ -211,4 +211,49 @@ mod tests {
             );
         }
     }
+
+    const HEADER: &str = "freq_hz,limit_dbuv,detector\n";
+
+    fn parsed(rows: &str) -> Result<Limit, Vec<String>> {
+        Limit::parse("f", &format!("{HEADER}{rows}")).map_err(|e| e.lines)
+    }
+
+    #[test]
+    fn a_dash_ends_a_segment_and_the_gap_has_no_limit() {
+        let l = parsed("1e6,50,qp\n2e6,50,qp\n2e6,-,qp\n3e6,40,qp\n4e6,40,qp\n").expect("valid");
+        assert_eq!(l.segments.len(), 2);
+        assert_eq!(l.at(Detector::QuasiPeak, 1.5e6), Some(50.0));
+        assert_eq!(l.at(Detector::QuasiPeak, 2.5e6), None);
+        assert_eq!(l.at(Detector::QuasiPeak, 3.5e6), Some(40.0));
+    }
+
+    #[test]
+    fn detectors_have_their_own_frequency_order() {
+        let l = parsed("2e6,50,qp\n1e6,40,avg\n").expect("valid");
+        assert_eq!(l.at(Detector::Average, 1e6), Some(40.0));
+        assert_eq!(l.at(Detector::QuasiPeak, 1e6), None);
+    }
+
+    #[test]
+    fn a_frequency_within_one_millionth_is_on_the_line() {
+        let l = parsed("1e6,50,qp\n2e6,50,qp\n").expect("valid");
+        assert_eq!(l.at(Detector::QuasiPeak, 1e6 * (1.0 - 5e-7)), Some(50.0));
+        assert_eq!(l.at(Detector::QuasiPeak, 1e6 * (1.0 - 2e-6)), None);
+    }
+
+    #[test]
+    fn infinite_values_and_a_file_of_dashes_are_refused() {
+        for (rows, want) in [
+            ("inf,50,qp\n", "2: frequency must be a number above 0"),
+            ("1e6,inf,qp\n", "2: limit must be a number or '-'"),
+            ("1e6,-,qp\n", "2: no limit"),
+        ] {
+            let got = parsed(rows).expect_err("invalid");
+            assert_eq!(
+                got,
+                [format!("error E1354: invalid limit file 'f':{want}")],
+                "{rows}"
+            );
+        }
+    }
 }
