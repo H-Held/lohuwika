@@ -211,3 +211,39 @@ pub fn add(out: &mut ToolOutput, board: &Board, s: &Solution, delta_t: f64, t_c:
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 3 mm to the right, a doubled point, 4 mm down.
+    const PATH: [Pt; 4] = [(0.0, 0.0), (3.0, 0.0), (3.0, 0.0), (3.0, 4.0)];
+
+    #[test]
+    fn a_length_on_a_path_gives_the_point_and_the_direction() {
+        assert_eq!(point_at(&PATH, 1.0), Some(((1.0, 0.0), (1.0, 0.0))));
+        // 5 mm: 2 mm down the second leg; the piece of length 0 has no direction.
+        assert_eq!(point_at(&PATH, 5.0), Some(((3.0, 2.0), (0.0, 1.0))));
+        assert_eq!(point_at(&PATH, 7.0), Some(((3.0, 4.0), (0.0, 1.0))));
+    }
+
+    #[test]
+    fn a_length_beyond_the_path_has_no_point() {
+        assert_eq!(point_at(&PATH, 7.001), None);
+        assert_eq!(point_at(&PATH[1..3], 0.0), None);
+    }
+
+    #[test]
+    fn a_track_of_exactly_the_required_width_passes() {
+        let with = |actual_mm: f64| Checked {
+            net: String::new(),
+            layer: String::new(),
+            at: (0.0, 0.0),
+            current_a: 1.0,
+            required_mm: 0.5,
+            actual_mm,
+        };
+        assert!(with(0.5).ok());
+        assert!(!with(0.499).ok());
+    }
+}
