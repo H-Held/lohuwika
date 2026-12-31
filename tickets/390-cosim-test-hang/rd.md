@@ -1,10 +1,10 @@
 # 390 - Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (rare: the reason is not known)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/390-cosim-test-hang
 - Merge into: dev
