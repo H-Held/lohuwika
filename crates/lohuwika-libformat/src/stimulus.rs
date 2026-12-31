@@ -372,3 +372,6 @@ fn steps(a: &Args<'_>) -> Result<Mode, StimulusError> {
     }
     Ok(Mode::Steps(points))
 }
+
+#[cfg(test)]
+mod tests;
