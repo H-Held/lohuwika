@@ -20,6 +20,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     let mut positional: Vec<&str> = Vec::new();
     let mut opts = Options::new("", "");
     let mut ipc_check = false;
+    let (mut apply, mut dry_run) = (false, false);
     let mut delta_t = None;
     let mut k = 0;
     while k < args.len() {
@@ -94,6 +95,8 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             "--strict" => opts.strict = true,
             "--json" => opts.json = true,
             "--reference" => opts.reference = true,
+            "--apply" => apply = true,
+            "--dry-run" => dry_run = true,
             "--save-config" => opts.save_config = true,
             "--save-baseline" => opts.save_baseline = true,
             "--compare" => opts.compare = true,
@@ -112,6 +115,15 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         if given && !ipc_check {
             return usage_error(err, &format!("{name} needs --ipc-check"));
         }
+    }
+    if dry_run && !apply {
+        return usage_error(err, "--dry-run needs --apply");
+    }
+    if apply && !opts.reference {
+        return usage_error(err, "--apply needs --reference");
+    }
+    if apply && opts.assign.is_some() {
+        return usage_error(err, "--apply does not work with --assign");
     }
     opts.ipc_check = ipc_check.then(|| delta_t.unwrap_or(DEFAULT_DELTA_T));
     opts.tool = tool.to_owned();
@@ -146,6 +158,15 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     };
     if let Some(text) = files.clash() {
         return usage_error(err, &text);
+    }
+    if apply {
+        match crate::apply_cmd::apply(&opts, dry_run) {
+            Ok(plan) => opts.apply = Some(plan),
+            Err(e) => {
+                let _ = writeln!(err, "{e}");
+                return e.exit;
+            }
+        }
     }
     match run(&opts) {
         Ok(o) => {

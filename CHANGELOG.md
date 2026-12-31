@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout decoupling --reference --apply [--dry-run]` moves the capacitors to the reference layout of the
+  manufacturer, in the KiCad that has the board open, and saves; a copy of the board stays next to it. Findings
+  `reference_apply_blocked` and `reroute_needed`, errors E1325 to E1328
+  ([docs/api/layout.md](docs/api/layout.md#apply-the-reference-layout---apply-lohuwika102), LoHuWiKa#102). (Y)
 - `lohuwika session` runs a netlist step by step and changes values on the way, for example a potentiometer: JSON-RPC 2.0 on standard
   input and output with `load`, `advance`, `set_param`, `get`, `snapshot`, `restore` and `stop`. Rust: `Transient::resume`,
   `Transient::advance_while`, `Circuit::value`, `Simulation::set_param` ([docs/api/session.md](docs/api/session.md), LoHuWiKa#074). (Y)
@@ -608,6 +612,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika-mcp`: `create_part` made QFN packages with many pins on a small body, for example `QFN-24_3x3mm_P0.4mm`, with pads that touch at
+  the corners. Now 0.15 mm stay free. A QFP or QFN that is not square is refused (E1433), a drill has to be smaller than both sides of its
+  pad, a `circle` is round, E1434 also counts for `[[fuse.curve]]`, own pads are not called IPC-7351, ids of more than 100 characters work, a
+  symbol library that is a link stays one. A sheet that `run_erc` cannot read is no longer an "image" (LoHuWiKa#380). (Z)
+- `lohuwika session`: a `pulse` without a width or a period no longer falls at the end time of `.tran`; `load` names random sources, whose
+  values end there, and the notices of the import. No answer to a wrong request without `id`. An id of a snapshot is never used again. A `stop`
+  with wrong `params` ends nothing. `restore` without `id` is -32602. Notices of a failed `advance` come with the next one. Rust:
+  after a failed `Transient::advance_to` a target before the last accepted step is E0350, and targets after 128 s are hit exactly; new
+  `ImportOptions::open_end` (LoHuWiKa#381). (Z)
 - `lohuwika-mcp`: `run_erc` leaves the project as it is. `kicad-cli` wrote the project's `.kicad_prl` (visible layers, selection
   filter) with default values. A sheet file that is missing or cut is an error now, not a sheet that is left out (LoHuWiKa#377). (Z)
 - `lohuwika-mcp`: Ctrl+C while a tool waits for `lohuwika import` or `kicad-cli` ends that program too and removes its temporary folder; before, both

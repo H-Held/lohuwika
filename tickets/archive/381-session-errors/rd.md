@@ -1,10 +1,10 @@
 # 381 - Bug: `lohuwika session` answers notifications, uses snapshot ids twice, ends on a wrong `stop`
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (one engine part)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#379)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/381-session-errors
 - Merge into: dev

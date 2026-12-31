@@ -11,7 +11,6 @@ counts.
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | in-progress | hard | dennisclaude1 | dev | 046 (done), 049 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | in-progress | expert | dennisclaude1 | dev | 049 (done; R and partial L, no C) |
-| 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | in-progress | hard | dennisclaude1 | dev | 101 (done), 022 (done) |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | dennisclaude1 | dev | 030, [decision](../decisions/open/2026-12-23-200-speed-up-8-cores.md) |
@@ -27,9 +26,6 @@ counts.
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
 | 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 379 | [Cleanup after 375 to 114](379-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 380 | [Bug: `create_part` makes QFN footprints with pads that touch, and other wrong inputs](380-create-part-errors/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 381 | [Bug: `lohuwika session` answers notifications, uses snapshot ids twice, ends on a wrong `stop`](381-session-errors/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
@@ -45,6 +41,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 102, 379, 380, 381 done 2026-12-31: `layout decoupling --reference --apply`, cleanup, bugs of `create_part`, `run_erc` and `lohuwika session`.
 - 023, 074, 114, 376, 377 done 2026-12-31: `lohuwika session`, the MCP tools `create_part` and `render_*`, ERC on a copy. studio#012 waited for 074.
 - 374, 375 done 2026-12-31: cleanup, and leftovers of `lohuwika-mcp` after Ctrl+C. No ticket waited for them.
 - 370, 372 done 2026-12-31: bugs found by cleanup 365. No ticket waited for them.

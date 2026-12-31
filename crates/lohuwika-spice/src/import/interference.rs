@@ -412,6 +412,11 @@ impl Importer<'_> {
             time: 0.0,
             volts: low,
         });
+        if self.opt.open_end {
+            self.sim
+                .notices
+                .push(super::random_ends(&p.e.loc, &p.e.name));
+        }
         let mut on = false;
         for t in toggles() {
             let (from, to) = if on { (high, low) } else { (low, high) };

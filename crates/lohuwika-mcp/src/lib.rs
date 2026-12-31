@@ -19,6 +19,7 @@ pub mod kicad;
 pub mod kicad_cli;
 pub mod layout;
 mod leftovers;
+pub mod live_board;
 pub mod lohuwika;
 pub mod msg;
 pub mod nng;
@@ -52,8 +53,11 @@ fn write_new(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     done
 }
 
-/// Write `bytes` next to `path`, then rename over it: the file is either old or new.
+/// Write `bytes` next to `path`, then rename over it: the file is either old or new. A link stays a
+/// link: the file it names is replaced (LoHuWiKa#380).
 fn write_replace(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    let target = path.canonicalize();
+    let path = target.as_deref().unwrap_or(path);
     let mut r = [0u8; 8];
     getrandom::fill(&mut r).map_err(|e| std::io::Error::other(e.to_string()))?;
     let hex: String = r.iter().map(|x| format!("{x:02x}")).collect();

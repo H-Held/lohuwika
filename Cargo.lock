@@ -230,6 +230,7 @@ dependencies = [
  "lohuwika-layout",
  "lohuwika-libformat",
  "lohuwika-math",
+ "lohuwika-mcp",
  "lohuwika-route",
  "lohuwika-spice",
  "lohuwika-trace",

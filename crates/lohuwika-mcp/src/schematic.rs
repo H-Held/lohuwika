@@ -5,6 +5,7 @@
 
 use crate::checks::{self, CheckConfig};
 use crate::error::McpError;
+use crate::kicad_cli::svg_args;
 use lohuwika_sexpr::{self as sexpr, Sx};
 use std::ffi::OsStr;
 use std::path::{Component as Part, Path, PathBuf};
@@ -198,7 +199,8 @@ impl Schematic {
                 .and_then(|()| std::fs::copy(file, &place).map(|_| ()))
                 .map_err(|e| failed(file, e))?;
         }
-        let copy = folder(&to.join(root.strip_prefix(&base).unwrap_or(root)));
+        let root_copy = to.join(root.strip_prefix(&base).unwrap_or(root));
+        let copy = folder(&root_copy);
         // The libraries stay where they are: the tables of the copy name them by the folder of the
         // project.
         let project = folder(root).to_string_lossy().replace('\\', "/");
@@ -210,7 +212,7 @@ impl Schematic {
                 std::fs::write(copy.join(name), text).map_err(|e| failed(&file, e))?;
             }
         }
-        Ok(to.join(root.strip_prefix(&base).unwrap_or(root)))
+        Ok(root_copy)
     }
 }
 
@@ -228,11 +230,8 @@ pub(crate) fn broken(cfg: &CheckConfig, cli: &Path, tmp: &Path, bad: &BadSheet) 
     let copy = tmp.join(name);
     if std::fs::copy(&bad.file, &copy).is_ok() {
         let out = tmp.join("svg");
-        let mut args = ["sch", "export", "svg", "--output"]
-            .map(OsStr::new)
-            .to_vec();
-        args.extend([out.as_os_str(), copy.as_os_str()]);
-        if let Err(e) = checks::run_checked(cfg, "the image", cli, &args, tmp, &[0]) {
+        let args = svg_args("sch", &[], &out, &copy);
+        if let Err(e) = checks::run_checked(cfg, "kicad-cli", cli, &args, tmp, &[0]) {
             let text = format!("cannot read sheet {}: {}", bad.file.display(), e.message);
             return McpError { message: text, ..e };
         }

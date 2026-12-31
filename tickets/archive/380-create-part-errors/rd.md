@@ -1,10 +1,10 @@
 # 380 - Bug: `create_part` makes QFN footprints with pads that touch, and other wrong inputs
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (geometry of the packages)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#379)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/380-create-part-errors
 - Merge into: dev

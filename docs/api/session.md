@@ -7,6 +7,7 @@ potentiometer, and see the effect at once (LoHuWiKa#074). It talks JSON-RPC 2.0 
 - Requests are answered in their order. A request without `id` runs too, but gets no answer.
 - Every answer has `lohuwika_api`. Requests may carry `expect_api` and `client`: [VERSION.md](VERSION.md#json-rpc).
 - Clients ignore keys they do not know.
+- For a file of requests (`lohuwika session < file`): a `stop` ends the `advance` before it as soon as it is read. Leave it out there.
 - When the input is closed, the process ends within 1 s with exit code 0. Requests before the end get up to 0.7 s of it; an
   `advance` that needs longer stops where it is.
 
@@ -65,7 +66,10 @@ A number in `params` is a JSON number, or a text as in a netlist: `"4.7k"`, `"10
 
 - Takes the netlist and starts at time 0, with the operating point unless the netlist says `uic`. It replaces the netlist before it, also
   when it fails.
-- The netlist needs a `.tran` line. Its step and options count, its end time does not: `advance` goes further.
+- The netlist needs a `.tran` line. Its step and options count, its end time does not: `advance` goes further. A `pulse` without a width or a
+  period has no end. Two things still use the end time: a sine without a frequency, and random values (`telegraph`, noise and random inputs of
+  library parts). These stay constant after it; `warnings` names them.
+- `warnings` also has the notices of the import.
 - `.meas`, `.fft`, `.step` and co-simulation do not run.
 
 ### `set_param`
@@ -82,7 +86,8 @@ A number in `params` is a JSON number, or a text as in a netlist: `"4.7k"`, `"10
 ### `snapshot` and `restore`
 
 - `restore` goes back to the state, the samples and all values of `set_param` at the time of the snapshot. The same requests then give the
-  same samples.
+  same samples. When `set_param` came after the snapshot, the first step is short, as after every `set_param`: the samples then differ
+  within the tolerance of the steps.
 - Snapshots taken after the restored one are gone: their course did not happen.
 
 ### `progress`
