@@ -339,6 +339,24 @@ fn xf_graphic(g: &mut Msg, xf: &Xf) -> R<()> {
             })?;
         }
     }
+    if g.has(8) {
+        g.edit(8, |ps: &mut Msg| {
+            let mut polys = ps.msgs(1)?;
+            for p in &mut polys {
+                if p.has(1) {
+                    p.edit(1, |o: &mut Msg| xf_polyline(o, xf))?;
+                }
+                let mut holes = p.msgs(2)?;
+                for h in &mut holes {
+                    xf_polyline(h, xf)?;
+                }
+                p.set_msgs(2, &holes);
+            }
+            ps.set_msgs(1, &polys);
+            Ok::<(), McpError>(())
+        })?;
+    }
+    // After the polygons: the corners of a new one have moved already.
     if let Some(r) = g.msg(5)? {
         let a = r.msg(1)?.unwrap_or_default();
         let b = r.msg(2)?.unwrap_or_default();
@@ -360,23 +378,6 @@ fn xf_graphic(g: &mut Msg, xf: &Xf) -> R<()> {
             g.remove(5);
             g.set_msg(8, &polyset(&corners));
         }
-    }
-    if g.has(8) {
-        g.edit(8, |ps: &mut Msg| {
-            let mut polys = ps.msgs(1)?;
-            for p in &mut polys {
-                if p.has(1) {
-                    p.edit(1, |o: &mut Msg| xf_polyline(o, xf))?;
-                }
-                let mut holes = p.msgs(2)?;
-                for h in &mut holes {
-                    xf_polyline(h, xf)?;
-                }
-                p.set_msgs(2, &holes);
-            }
-            ps.set_msgs(1, &polys);
-            Ok::<(), McpError>(())
-        })?;
     }
     Ok(())
 }
