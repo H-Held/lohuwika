@@ -271,3 +271,94 @@ pub(super) fn decap(o: &Opts) -> Result<Vec<Row>, Bad> {
     }
     Ok(rows)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opts<'a>(values: &[(&'a str, &'a str)]) -> Opts<'a> {
+        Opts {
+            tool: "wire",
+            values: values.to_vec(),
+            flags: Vec::new(),
+        }
+    }
+
+    fn refusal<T>(r: Result<T, Bad>) -> (&'static str, String) {
+        match r {
+            Ok(_) => panic!("accepted"),
+            Err(Bad(code, text)) => (code, text),
+        }
+    }
+
+    #[test]
+    fn awg_sizes_end_at_4_0_and_40() {
+        for (text, want) in [
+            ("4/0", Some(-3)),
+            ("1/0", Some(0)),
+            ("0", Some(0)),
+            ("1", Some(1)),
+            ("40", Some(40)),
+            ("41", None),
+            ("5/0", None),
+            ("-3", None),
+            ("04", None),
+        ] {
+            assert_eq!(awg_number(text), want, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_percent_drop_is_a_share_of_the_voltage() {
+        let o = opts(&[("--max-drop", "5%")]);
+        // 5 % of 12 V.
+        assert_eq!(max_drop(&o, Some(12.0)).ok(), Some(0.6));
+    }
+
+    #[test]
+    fn a_percent_drop_that_cannot_be_read_or_is_zero_is_refused() {
+        for (text, want) in [
+            ("x%", ("", "--max-drop: cannot read value 'x%'")),
+            ("0%", ("E1080", "--max-drop must be > 0")),
+        ] {
+            let o = opts(&[("--max-drop", text)]);
+            let got = refusal(max_drop(&o, Some(12.0)));
+            assert_eq!(got, (want.0, want.1.to_owned()), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_temperature_range_includes_minus_50_and_200() {
+        let with = |t| {
+            wire(&opts(&[
+                ("--current", "1"),
+                ("--length", "1"),
+                ("--max-drop", "1"),
+                ("--temp", t),
+            ]))
+        };
+        assert!(with("-50").is_ok());
+        assert!(with("200").is_ok());
+        for t in ["-50.1", "200.1"] {
+            let want = "--temp needs a value from -50 to 200".to_owned();
+            assert_eq!(refusal(with(t)), ("", want), "{t}");
+        }
+    }
+
+    #[test]
+    fn a_power_margin_of_one_is_the_lowest() {
+        let with = |m| {
+            shunt(&opts(&[
+                ("--current", "2"),
+                ("--range", "0.1"),
+                ("--power-margin", m),
+            ]))
+        };
+        let rows = with("1").ok().expect("accepted");
+        let rating = rows.iter().find(|r| r.key == "rating_w").expect("rating");
+        // 2 A times 0.1 V, times 1.
+        assert!(matches!(rating.value, super::super::Cell::Num(v, _) if v == 0.2));
+        let want = "--power-margin must be at least 1".to_owned();
+        assert_eq!(refusal(with("0.999")), ("", want));
+    }
+}

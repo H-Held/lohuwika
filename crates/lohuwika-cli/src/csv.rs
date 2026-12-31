@@ -322,4 +322,95 @@ mod tests {
             check(v);
         }
     }
+
+    #[test]
+    fn the_precision_decides_between_fixed_and_exponent_form() {
+        for (v, want) in [
+            (0.000_123_456, "0.000123"),
+            (100.0, "100"),
+            (1000.0, "1e+03"),
+            (1_234_567.0, "1.23e+06"),
+        ] {
+            assert_eq!(text_g(v, 3), want, "{v}");
+        }
+    }
+
+    #[test]
+    fn ten_digit_text_at_the_limits_is_the_one_of_c() {
+        for (v, want) in [
+            (1e-4, "0.0001"),
+            (9.999_999_999e-5, "9.999999999e-05"),
+            (9_999_999_999.4, "9999999999"),
+            (9_999_999_999.6, "1e+10"),
+            (1e100, "1e+100"),
+            // Exact ties go to the even digit.
+            (1_234_567_890.5, "1234567890"),
+            (1_234_567_891.5, "1234567892"),
+            (-0.0, "-0"),
+            (f64::NEG_INFINITY, "-inf"),
+            (-f64::NAN, "-nan"),
+        ] {
+            assert_eq!(format_g10(v), want, "{v:e}");
+            assert_eq!(fast(v), want, "{v:e}");
+        }
+    }
+
+    #[test]
+    fn the_exact_digits_round_up_into_the_next_decade() {
+        assert_eq!(ten_digits(1.5), Some((1_500_000_000, 0)));
+        assert_eq!(ten_digits(1_234_567_890.75), Some((1_234_567_891, 9)));
+        assert_eq!(ten_digits(9_999_999_999.6), Some((1_000_000_000, 10)));
+    }
+
+    #[test]
+    fn ties_subnormals_and_far_exponents_have_no_exact_digits() {
+        for v in [1_234_567_890.5, f64::MIN_POSITIVE / 2.0, 1e11, 1e-30] {
+            assert_eq!(ten_digits(v), None, "{v:e}");
+        }
+    }
+
+    #[test]
+    fn only_zeros_behind_the_point_are_removed() {
+        for (s, want) in [("1.500", "1.5"), ("2.000", "2"), ("100", "100")] {
+            assert_eq!(strip_zeros(s), want, "{s}");
+        }
+    }
+
+    fn result() -> SimResult {
+        use lohuwika_core::sim::circuit::Sample;
+        let sample = |time, v| Sample {
+            time,
+            volts: vec![0.0, v],
+            amps: vec![-v],
+        };
+        SimResult {
+            nodes: vec!["0".to_owned(), "a".to_owned()],
+            currents: vec!["i(r1)".to_owned()],
+            samples: vec![sample(0.0, 1.0), sample(1.0, 2.0), sample(2.0, 3.0)],
+            ..SimResult::default()
+        }
+    }
+
+    #[test]
+    fn rows_start_at_the_start_time_and_leave_out_ground() {
+        let mut out = Vec::new();
+        write_csv(&result(), 1.0, &mut out).expect("written");
+        let text = String::from_utf8(out).expect("ASCII");
+        assert_eq!(text, "time,v(a),i(r1)\n1,2,-2\n2,3,-3\n");
+    }
+
+    #[test]
+    fn an_error_of_the_writer_is_returned() {
+        struct Full;
+        impl Write for Full {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::StorageFull.into())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let error = write_csv(&result(), 0.0, &mut Full).expect_err("full");
+        assert_eq!(error.kind(), io::ErrorKind::StorageFull);
+    }
 }

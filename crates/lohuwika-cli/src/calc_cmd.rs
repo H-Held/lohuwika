@@ -572,3 +572,94 @@ pub(crate) fn calc_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
         Err(Bad(code, msg)) => usage_code(err, code, &msg),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const E12: [u32; 12] = [100, 120, 150, 180, 220, 270, 330, 390, 470, 560, 680, 820];
+
+    #[test]
+    fn a_value_between_two_series_values_gets_both() {
+        for (x, want) in [
+            (1000.0, (1000.0, 1000.0)),
+            // Above the last value of a decade: the first of the next one.
+            (950.0, (820.0, 1000.0)),
+            // Inside the round-off limit of 1e-9: still the series value.
+            (1000.0 * (1.0 + 1e-12), (1000.0, 1000.0)),
+            (1000.0 * (1.0 - 1e-12), (1000.0, 1000.0)),
+            // Outside of it: two different values.
+            (1000.0 * (1.0 + 1e-6), (1000.0, 1200.0)),
+            (1000.0 * (1.0 - 1e-6), (820.0, 1000.0)),
+        ] {
+            assert_eq!(neighbours(&E12, x), want, "{x}");
+        }
+    }
+
+    #[test]
+    fn series_values_below_one_are_correctly_rounded() {
+        assert_eq!(series_value(470, -3), 0.0047);
+        assert_eq!(series_value(470, 4), 47_000.0);
+    }
+
+    #[test]
+    fn e96_has_the_values_of_iec_60063() {
+        let s = e96();
+        assert_eq!(s.len(), 96);
+        assert_eq!(s[..5], [100, 102, 105, 107, 110]);
+        assert_eq!((s[48], s[94], s[95]), (316, 953, 976));
+        assert!(s.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn four_digits_switch_to_exponent_form_outside_1e_4_to_1e6() {
+        for (v, want) in [
+            (0.0, "0"),
+            (1e-4, "0.0001000"),
+            (0.000_099_99, "9.999e-5"),
+            (999.96, "1000"),
+            (999_949.0, "999949"),
+            // Rounds to 1.000e6: outside.
+            (999_999.0, "1.000e6"),
+        ] {
+            assert_eq!(digits4(v), want, "{v}");
+        }
+    }
+
+    #[test]
+    fn si_prefix_follows_the_rounded_value_and_stops_at_pico_and_giga() {
+        for (v, want) in [
+            (999.94, "999.9 Ohm"),
+            (999.96, "1.000 kOhm"),
+            (-0.0027, "-2.700 mOhm"),
+            (1e-15, "0.001000 pOhm"),
+            (5e12, "5000 GOhm"),
+        ] {
+            assert_eq!(si_text(v, "Ohm"), want, "{v}");
+        }
+    }
+
+    #[test]
+    fn a_negative_value_with_a_suffix_is_read() {
+        assert_eq!(si_number("-4k7"), Some(-4700.0));
+        assert_eq!(si_number("-2m"), Some(-0.002));
+    }
+
+    #[test]
+    fn a_sign_in_the_wrong_place_is_not_a_number() {
+        for bad in ["", "-k", "--4k", "+4k7", "4k-7", "4.7.1k"] {
+            assert_eq!(si_number(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_last_option_of_a_name_counts() {
+        let o = Opts {
+            tool: "rc",
+            values: vec![("--r", "0"), ("--c", "1u"), ("--r", "2k")],
+            flags: Vec::new(),
+        };
+        assert_eq!(o.number("--r").ok(), Some(Some(2000.0)));
+        assert_eq!(o.number("--f").ok(), Some(None));
+    }
+}
