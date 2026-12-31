@@ -671,14 +671,17 @@ fn other_commands_refuse_the_analysis() {
 }
 
 #[test]
-fn import_of_a_schematic_keeps_the_line_as_a_comment() {
+fn import_of_a_schematic_keeps_the_line() {
     let mut s = Scratch::new();
     let asc = "Version 4\nSHEET 1 880 680\nWIRE 0 0 100 0\nTEXT 0 100 Left 2 !.hb 1k 5\n";
     let f = s.write("t.asc", asc);
     let net = s.path("t.cir").to_string_lossy().into_owned();
     let r = cli(&["import", "asc", &f, "-o", &net]);
     assert_eq!(r.code, 0, "{}", r.err);
-    assert!(r.err.contains(".hb"), "{}", r.err);
+    // TC-369-1: since LoHuWiKa#369 the line is copied, as `run` takes it.
+    assert!(!r.err.contains("not supported by lohuwika"), "{}", r.err);
+    let netlist = std::fs::read_to_string(&net).expect("netlist");
+    assert!(netlist.lines().any(|l| l == ".hb 1k 5"), "{netlist}");
 }
 
 #[test]
