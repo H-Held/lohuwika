@@ -4,6 +4,7 @@
 
 use crate::error::McpError;
 use crate::server::Context;
+use lohuwika_layout::field::base64;
 use serde_json::{json, Map, Value};
 use std::fmt;
 use std::sync::Arc;
@@ -265,28 +266,24 @@ pub fn split_images(v: &Value) -> (Value, Vec<Value>) {
     (v, images)
 }
 
-/// RFC 4648, section 4.
-fn base64(bytes: &[u8]) -> String {
-    const SIGNS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for three in bytes.chunks(3) {
-        let at = |k: usize| u32::from(three.get(k).copied().unwrap_or(0));
-        let bits = at(0) << 16 | at(1) << 8 | at(2);
-        for k in 0..4 {
-            let sign = SIGNS[(bits >> (18 - 6 * k)) as usize & 63];
-            out.push(if k > three.len() {
-                '='
-            } else {
-                char::from(sign)
-            });
-        }
-    }
-    out
-}
-
 /// Handler of a tool: gets the checked arguments.
 pub type Handler =
     Arc<dyn Fn(&Context, &Map<String, Value>) -> Result<Value, McpError> + Send + Sync>;
+
+/// A parameter in one line.
+pub(crate) fn param(
+    name: &'static str,
+    kind: Kind,
+    required: bool,
+    description: &'static str,
+) -> Param {
+    Param {
+        name,
+        kind,
+        required,
+        description,
+    }
+}
 
 /// One MCP tool.
 #[derive(Clone)]
