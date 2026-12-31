@@ -4,15 +4,18 @@
 //! The reference values come from `data/motor_stepper/reference.py`, which does not use the
 //! simulator.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::balance;
+use crate::part_file;
+use crate::support;
 
 use std::fmt::Write as _;
 
+use balance::{broken, detected, energy, into, kcl, power_in, probes, square, Checked, Flow, OPEN};
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::check_part_file;
-use part_file::{close, finite, reference, refused, signal_last as last, table, value, PartFile};
+use part_file::{
+    close, finite, reference, refused, signal, signal_last as last, table, value, Case, PartFile,
+};
 use support::{cli, Scratch, Table, ROOT};
 
 const PART: &str = "loads/generic_motor_stepper.toml";
@@ -331,6 +334,69 @@ fn detent_holds_without_current() {
     assert!(end(0.005, "-detent") < -10.0, "without the feature");
 }
 
+/// The rules of the runs at the limits find a wrong part.
+#[test]
+fn rules_detect_a_wrong_part() {
+    let body = started("+detent t_detent=0.1", "");
+    let c = PartFile::read(PART).case(&body);
+    rules(&c, &table(&body)).expect("the shipped part");
+    for (old, new) in [
+        ("0 - t_detent * sin", "0 - 0.9 * t_detent * sin"),
+        ("expr = \"-k_m * V(omega)", "expr = \"-1.1 * k_m * V(omega)"),
+        (
+            "nodes = [\"a1\", \"na1\"]\nparams = { r = \"{r_phase}\"",
+            "nodes = [\"a1\", \"na1\"]\nparams = { r = \"{1.02 * r_phase}\"",
+        ),
+    ] {
+        detected(
+            rules(&c, &broken(PART, old, new, &body)),
+            "energy of the motor",
+        );
+    }
+}
+
+fn started(setting: &str, stim: &str) -> String {
+    let probes = probes(&["a1", "a2", "b1", "b2"]);
+    format!(
+        "V1 a 0 PULSE(0 4 0 10u 10u 1 2)\nV2 b 0 2\nX1 a 0 b 0 generic_motor_stepper {setting}\n\
+         {stim}\n{probes}\n.tran 10u 1m uic"
+    )
+}
+
+/// The energy into the phases is their heat, the friction, the work on the load, and the energy
+/// of the windings, of the rotor and of the detent torque.
+#[allow(clippy::disallowed_methods)] // std maths only for independent reference values
+fn rules(c: &Case, t: &Table) -> Checked {
+    kcl(t, &["a1", "a2"], 1e-6, OPEN)?;
+    kcl(t, &["b1", "b2"], 1e-6, OPEN)?;
+    let electric = power_in(t, &[("a1", "a"), ("b1", "b")]);
+    let (a, b) = (into(t, "a1"), into(t, "b1"));
+    let (w, angle, load) = (
+        signal(t, "speed"),
+        signal(t, "angle"),
+        signal(t, "load_torque"),
+    );
+    let both = |k: usize| square(a[k]) + square(b[k]);
+    let steps = c.value("steps_per_rev");
+    let detent = if c.has("detent") {
+        c.value("t_detent") / steps
+    } else {
+        0.0
+    };
+    let flow = Flow {
+        taken: &|k| electric[k],
+        given: &|k| {
+            let torque = c.value("friction") * w[k] + c.value("t_load") + load[k];
+            c.value("r_phase") * both(k) + torque * w[k]
+        },
+        stored: &|k| {
+            let moving = c.value("l_phase") * both(k) + c.value("inertia") * square(w[k]);
+            0.5 * moving - detent * (steps * angle[k]).cos()
+        },
+    };
+    energy("energy of the motor", t, &flow, 1e-3, 1e-12)
+}
+
 mod speed_medium {
     use super::*;
 
@@ -342,12 +408,7 @@ mod speed_medium {
         for q in parameters.iter().chain(&drives) {
             assert!(q.min.is_some() && q.max.is_some(), "{}", q.name);
         }
-        let runs = part.at_every_limit(|setting, stim| {
-            format!(
-                "V1 a 0 PULSE(0 4 0 10u 10u 1 2)\nV2 b 0 2\nX1 a 0 b 0 generic_motor_stepper {setting}\n\
-                 {stim}\n.tran 10u 1m uic"
-            )
-        });
+        let runs = part.checked_at_every_limit(started, rules);
         assert_eq!(runs, 2 * (8 + 1));
     }
 }

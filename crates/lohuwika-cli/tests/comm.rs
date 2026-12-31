@@ -3,7 +3,7 @@
 //! LoHuWiKa#041: `lohuwika comm check`, `[[comm_tolerance]]` in `run` and `test`, docs. C7 and
 //! C8 (violations of a run): `src/comm_cmd.rs`.
 
-mod support;
+use crate::support;
 
 use lohuwika_libformat::comm::{Limit, Tolerances, Unit};
 use serde_json::{json, Value};

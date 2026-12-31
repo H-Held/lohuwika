@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#064: DC sweep `.dc` and `.meas dc`.
 
-mod support;
+use crate::support;
 
 use support::{cli, meas_value, Run, Scratch};
 

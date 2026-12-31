@@ -4,13 +4,14 @@
 //! The reference values come from `data/motor_induction/reference.py`, which does not use the
 //! simulator.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::balance;
+use crate::part_file;
+use crate::support;
 
+use balance::{broken, detected, energy, into, kcl, power_in, probes, square, Checked, Flow};
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::check_part_file;
-use part_file::{close, finite, reference, refused, table, value, PartFile};
+use part_file::{close, finite, reference, refused, signal as col, table, value, Case, PartFile};
 use serde_json::Value;
 use support::{cli, Table, ROOT};
 
@@ -399,6 +400,105 @@ fn mot231_c25_capacitor_motor() {
     assert!(balance(&t, 1.5) <= 0.01, "{}", balance(&t, 1.5));
 }
 
+/// Energy of the rotor side, the same for both machines: the friction and the work on the load,
+/// the energy of the rotor and its heat and field per squared current and flux.
+struct Rotor<'a> {
+    speed: &'a [f64],
+    load: &'a [f64],
+    current: [&'a [f64]; 2],
+    flux: [&'a [f64]; 2],
+}
+
+impl<'a> Rotor<'a> {
+    fn new(t: &'a Table) -> Self {
+        Self {
+            speed: col(t, "speed"),
+            load: col(t, "load_torque"),
+            current: [col(t, "i_ra"), col(t, "i_rb")],
+            flux: [col(t, "psi_ra"), col(t, "psi_rb")],
+        }
+    }
+
+    fn given(&self, c: &Case, phases: f64, k: usize) -> f64 {
+        let torque = c.value("friction") * self.speed[k] + c.value("t_load") + self.load[k];
+        let currents = square(self.current[0][k]) + square(self.current[1][k]);
+        torque * self.speed[k] + phases * c.value("r_r") * currents
+    }
+
+    fn stored(&self, c: &Case, phases: f64, k: usize) -> f64 {
+        let fluxes = square(self.flux[0][k]) + square(self.flux[1][k]);
+        let field = phases * fluxes / (c.value("l_m") + c.value("l_lr"));
+        0.5 * (c.value("inertia") * square(self.speed[k]) + field)
+    }
+}
+
+/// `l_m` parallel to `l_lr`.
+fn seen_from_the_stator(c: &Case) -> f64 {
+    c.value("l_m") * c.value("l_lr") / (c.value("l_m") + c.value("l_lr"))
+}
+
+/// The energy into the terminals is the heat of stator, rotor and friction, the work on the
+/// load, and the energy of the field and of the rotor.
+fn three_phase_rules(c: &Case, t: &Table) -> Checked {
+    kcl(t, &["u", "v", "w"], 1e-6, 1e-9)?;
+    let electric = power_in(t, &[("u", "u"), ("v", "v"), ("w", "w")]);
+    let coils = ["u", "v", "w"].map(|p| t.col(&format!("i(x1.l{p})")));
+    let squares = |k: usize| coils.iter().map(|i| square(i[k])).sum::<f64>();
+    let (rotor, l) = (Rotor::new(t), c.value("l_ls") + seen_from_the_stator(c));
+    let flow = Flow {
+        taken: &|k| electric[k],
+        given: &|k| c.value("r_s") * squares(k) + rotor.given(c, 1.5, k),
+        stored: &|k| 0.5 * l * squares(k) + rotor.stored(c, 1.5, k),
+    };
+    energy("energy of the motor", t, &flow, 1e-3, 1e-9)
+}
+
+fn one_phase_rules(c: &Case, t: &Table) -> Checked {
+    kcl(t, &["m1", "m2"], 1e-6, 1e-9)?;
+    kcl(t, &["a1", "a2"], 1e-6, 1e-9)?;
+    let electric = power_in(t, &[("m1", "a"), ("a1", "b")]);
+    let (main, aux) = (into(t, "m1"), into(t, "a1"));
+    let (rotor, field) = (Rotor::new(t), seen_from_the_stator(c));
+    let l_main = c.value("l_ls") + field;
+    let l_aux = c.value("l_aux") + square(c.value("turns_ratio")) * field;
+    let flow = Flow {
+        taken: &|k| electric[k],
+        given: &|k| {
+            let heat = c.value("r_s") * square(main[k]) + c.value("r_aux") * square(aux[k]);
+            heat + rotor.given(c, 1.0, k)
+        },
+        stored: &|k| {
+            0.5 * (l_main * square(main[k]) + l_aux * square(aux[k])) + rotor.stored(c, 1.0, k)
+        },
+    };
+    energy("energy of the motor", t, &flow, 1e-3, 1e-9)
+}
+
+/// The rules of the runs at the limits find a wrong part.
+#[test]
+fn rules_detect_a_wrong_part() {
+    let old = "r = \"{r_s}\" }\n\n[[model.elements]]\nname = \"Lu\"";
+    let new = old.replace("r_s", "1.05 * r_s");
+    let torque = "1.5 * pole_pairs * (V(f_rb)";
+    let lines = format!("{}\n.tran 0.1m 20m uic", probes(&["u", "v", "w"]));
+    let body = format!("{}X1 u v w generic_motor_ac_3ph\n{lines}", mains(400.0));
+    let c = PartFile::read(THREE).case(&body);
+    three_phase_rules(&c, &table(&body)).expect("the shipped part");
+    for (old, new) in [(old, new.as_str()), (torque, "1.4 * pole_pairs * (V(f_rb)")] {
+        let t = broken(THREE, old, new, &body);
+        detected(three_phase_rules(&c, &t), "energy of the motor");
+    }
+    let lines = format!("{}\n.tran 0.1m 20m uic", probes(&["m1", "m2", "a1", "a2"]));
+    let supply = "V1 a 0 SIN(0 325 50 0 0 60)\nV2 b 0 SIN(0 325 50 0 0 -30)";
+    let body = format!("{supply}\nX1 a 0 b 0 generic_motor_ac_1ph\n{lines}");
+    let c = PartFile::read(ONE).case(&body);
+    one_phase_rules(&c, &table(&body)).expect("the shipped part");
+    let old = "expr = \"turns_ratio * l_m / (l_m + l_lr)";
+    let new = "expr = \"0.9 * turns_ratio * l_m / (l_m + l_lr)";
+    let t = broken(ONE, old, new, &body);
+    detected(one_phase_rules(&c, &t), "energy of the motor");
+}
+
 /// 2 to 11 s each on the machine of the ticket.
 mod speed_medium {
     use super::*;
@@ -430,9 +530,20 @@ mod speed_medium {
                 &[""]
             };
             for feature in more {
-                let count = part.at_every_limit(|setting, stim| {
-                    format!("{supply} {setting} {feature}\n{stim}\n.tran 10u 1m uic")
-                });
+                let body = |setting: &str, stim: &str| {
+                    let probes = probes(if file == THREE {
+                        &["u", "v", "w"]
+                    } else {
+                        &["m1", "m2", "a1", "a2"]
+                    });
+                    format!("{supply} {setting} {feature}\n{stim}\n{probes}\n.tran 10u 1m uic")
+                };
+                let rules = if file == THREE {
+                    three_phase_rules
+                } else {
+                    one_phase_rules
+                };
+                let count = part.checked_at_every_limit(body, rules);
                 assert_eq!(count, runs);
             }
         }

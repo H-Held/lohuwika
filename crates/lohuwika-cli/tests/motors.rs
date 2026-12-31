@@ -3,14 +3,18 @@
 //! DC motor of the part library (LoHuWiKa#014): `mot014_cNN` is check CNN of the ticket. The
 //! reference values come from `data/motors/reference.py`, which does not use the simulator.
 
-mod support;
+use crate::balance;
+use crate::part_file;
+use crate::support;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use balance::{broken, detected, energy, into, kcl, power_in, probes, square, Checked, Flow, OPEN};
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::check_part_file;
 use lohuwika_libformat::part::def::PartDef;
+use part_file::{Case, FewParts, PartFile};
 use serde_json::Value;
 use support::{cli, unique_temp_dir, Run, Scratch, Table, NO_OP_WARNING, ROOT};
 
@@ -449,6 +453,113 @@ fn transient_with_all_features() {
     }
 }
 
+/// The energy into the terminals is the heat of winding and brushes, the energy of the winding
+/// and the work on the back-EMF. The work of the torque `k_t * i` is the friction, the work on
+/// load and shaft and the energy of the rotor. A given speed takes any torque, so then only the
+/// first rule holds.
+#[allow(clippy::disallowed_methods)] // std maths only for independent reference values
+pub fn dc_motor_rules(c: &Case, t: &Table) -> Checked {
+    // Above `v_brush` the brushes have 1 MS: 1 nV of the solver is 1 mA.
+    let open = if c.has("brush_drop") {
+        1e-3
+    } else {
+        2.0 * OPEN
+    };
+    kcl(t, &["a", "b"], 1e-6, open)?;
+    let of = |s: &str| t.col(&format!("s(x1.{s})"));
+    let (electric, i) = (power_in(t, &[("a", "a")]), into(t, "a"));
+    let (w, load, shaft, warm) = (
+        of("speed"),
+        of("load_torque"),
+        of("shaft_torque"),
+        of("temp_winding"),
+    );
+    let ohms = |k: usize| {
+        let rise = if c.has("thermal") {
+            c.value("tc_cu") * (warm[k] - 20.0)
+        } else {
+            0.0
+        };
+        c.value("r_winding") * (1.0 + rise)
+    };
+    let brushes = |k: usize| {
+        let volts = t.col("v(x1.n2)")[k] - t.col("v(x1.n3)")[k];
+        if c.has("brush_drop") {
+            volts
+        } else {
+            0.0
+        }
+    };
+    let flow = Flow {
+        taken: &|k| electric[k],
+        given: &|k| (ohms(k) * i[k] + brushes(k) + c.value("k_e") * w[k]) * i[k],
+        stored: &|k| 0.5 * c.value("l_winding") * square(i[k]),
+    };
+    energy("electric energy", t, &flow, 1e-3, 1e-12)?;
+    if c.has("speed_input") {
+        return Ok(());
+    }
+    let still = if c.has("coulomb_friction") {
+        c.value("t_coulomb")
+    } else {
+        0.0
+    };
+    let against = |k: usize| {
+        let friction = c.value("friction") * w[k] + still * (w[k] / 0.5).tanh();
+        friction + c.value("t_load") + load[k] - shaft[k]
+    };
+    let flow = Flow {
+        taken: &|k| c.value("k_t") * i[k] * w[k],
+        given: &|k| against(k) * w[k],
+        stored: &|k| 0.5 * c.value("inertia") * square(w[k]),
+    };
+    energy("mechanical energy", t, &flow, 1e-3, 1e-12)
+}
+
+/// The rules of the runs at the limits find a wrong part.
+#[test]
+fn rules_detect_a_wrong_part() {
+    let probes = probes(&["a", "b"]);
+    let set = "+brush_drop +coulomb_friction +thermal c_th=0.01";
+    let body = format!("V1 a 0 12\nX1 a 0 generic_motor_dc {set}\n{probes}\n.tran 10u 20m uic");
+    let c = PartFile::read(PART).case(&body);
+    dc_motor_rules(&c, &table(&body)).expect("the shipped part");
+    for (old, new, rule) in [
+        (
+            "r = \"{r_winding}\"",
+            "r = \"{1.02 * r_winding}\"",
+            "electric energy",
+        ),
+        (
+            "l = \"{l_winding}\"",
+            "l = \"{1.1 * l_winding}\"",
+            "electric energy",
+        ),
+        (
+            "c = \"{inertia}\"",
+            "c = \"{1.1 * inertia}\"",
+            "mechanical energy",
+        ),
+        (
+            "r = \"{1 / friction}\"",
+            "r = \"{0.1 / friction}\"",
+            "mechanical energy",
+        ),
+        (
+            "expr = \"t_coulomb * tanh",
+            "expr = \"0.8 * t_coulomb * tanh",
+            "mechanical energy",
+        ),
+        (
+            "nodes = [\"n3\", \"n4\"]\nexpr = \"r_winding",
+            "nodes = [\"n3\", \"n4\"]\nexpr = \"1.2 * r_winding",
+            "electric energy",
+        ),
+    ] {
+        detected(dc_motor_rules(&c, &broken(PART, old, new, &body)), rule);
+    }
+}
+
 mod speed_medium {
     use super::*;
 
@@ -457,6 +568,8 @@ mod speed_medium {
     fn mot014_c03_parameters_at_their_limits() {
         let def = part();
         let all = "+brush_drop +coulomb_friction +thermal";
+        let (file, probes) = (PartFile::read(PART), probes(&["a", "b"]));
+        let library = FewParts::new(&[PART]);
         let mut count = 0;
         for p in &def.params {
             assert!(p.adjustable, "{}", p.name);
@@ -466,17 +579,18 @@ mod speed_medium {
                     if features.is_empty() && p.feature.is_some() {
                         continue;
                     }
-                    let r = run_in(
-                        &library(),
-                        &format!(
-                            "V1 a 0 12\nX1 a 0 generic_motor_dc {}={value:e} {features}\n.tran 10u 1m",
-                            p.name
-                        ),
+                    let body = format!(
+                        "V1 a 0 12\nX1 a 0 generic_motor_dc {}={value:e} {features}\n{probes}\n.tran 10u 1m",
+                        p.name
                     );
+                    let r = library.run(&body);
                     // The engine finds no operating point with a time constant of days.
                     let ok = r.err.is_empty() || r.err == NO_OP_WARNING;
                     assert!(r.code == 0 && ok, "{} {which}: {}", p.name, r.err);
-                    finite(&Table::parse(&r.out));
+                    let t = Table::parse(&r.out);
+                    finite(&t);
+                    let kept = dc_motor_rules(&file.case(&body), &t);
+                    assert_eq!(kept, Ok(()), "{body}");
                     count += 1;
                 }
             }

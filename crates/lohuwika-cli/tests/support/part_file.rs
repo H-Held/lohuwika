@@ -5,9 +5,13 @@
 
 #![allow(dead_code)]
 
+use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
+use lohuwika_libformat::diag::Diagnostics;
+use lohuwika_libformat::part::check_part_file;
 use lohuwika_libformat::toml::{parse, Node, Table as Toml};
 use lohuwika_libformat::units::{parse_quantity, QuantityError};
 use serde_json::Value;
@@ -16,10 +20,14 @@ use super::support::{cli, unique_temp_dir, Run, Scratch, Table, ROOT};
 
 /// Run a netlist with the shipped library; paths in the messages are `t.cir` and `library`.
 pub fn run(body: &str) -> Run {
-    let library = format!("{ROOT}/library");
+    run_with(&format!("{ROOT}/library"), body)
+}
+
+/// The same with the library folder `library`.
+fn run_with(library: &str, body: &str) -> Run {
     let mut s = Scratch::new();
     let path = s.write("t.cir", &format!("test\n{body}\n.end\n"));
-    let mut r = cli(&["run", "--library", &library, &path]);
+    let mut r = cli(&["run", "--library", library, &path]);
     let shown = r.err.replace(&path, "t.cir").replace('\\', "/");
     r.err = shown.replace(&library.replace('\\', "/"), "library");
     r
@@ -27,9 +35,79 @@ pub fn run(body: &str) -> Run {
 
 /// Table of a run without any message.
 pub fn table(body: &str) -> Table {
-    let r = run(body);
+    table_of(&run(body), body)
+}
+
+fn table_of(r: &Run, body: &str) -> Table {
     assert_eq!((r.code, r.err.as_str()), (0, ""), "{body}");
     Table::parse(&r.out)
+}
+
+/// A library with copies of a few shipped parts and their data files, for tests with many runs of
+/// them: `run --library` reads and checks every part of a library before each run, which
+/// took nine tenths of their time with the shipped library. The first run is repeated with the
+/// shipped library and must give the same output.
+pub struct FewParts {
+    dir: PathBuf,
+    compared: AtomicBool,
+}
+
+impl FewParts {
+    /// `files`: part files below `library/parts`.
+    pub fn new(files: &[&str]) -> Self {
+        let dir = unique_temp_dir("lohuwika-few-parts");
+        let parts = Path::new(ROOT).join("library/parts");
+        for file in files {
+            let source = parts.join(file);
+            let mut diags = Diagnostics::new();
+            let info = check_part_file(&source.to_string_lossy(), file, &mut diags);
+            assert!(info.loaded && diags.errors() == 0, "{file}");
+            let folder = Path::new(file).parent().expect("folder");
+            let data = info.data_files.iter().map(|d| folder.join(d));
+            for path in data.chain([PathBuf::from(file)]) {
+                let to = dir.join("parts").join(&path);
+                fs::create_dir_all(to.parent().expect("folder")).expect("folder");
+                fs::copy(parts.join(&path), to).expect("copy");
+            }
+        }
+        let shipped = fs::read_to_string(format!("{ROOT}/library/library.toml"));
+        let shipped = shipped.expect("manifest").replace("\r\n", "\n");
+        let (head, _) = shipped.split_once("\nparts = [").expect("parts");
+        let list: String = files.iter().map(|f| format!("\"parts/{f}\", ")).collect();
+        let manifest = format!("{head}\nparts = [{list}]\n");
+        fs::write(dir.join("library.toml"), manifest).expect("manifest");
+        Self {
+            dir,
+            compared: AtomicBool::new(false),
+        }
+    }
+
+    /// The library folder.
+    pub fn folder(&self) -> String {
+        self.dir.to_string_lossy().into_owned()
+    }
+
+    /// As the function [`run`].
+    pub fn run(&self, body: &str) -> Run {
+        let r = run_with(&self.folder(), body);
+        if !self.compared.swap(true, Ordering::Relaxed) {
+            let shipped = run(body);
+            assert_eq!((r.code, &r.err), (shipped.code, &shipped.err), "{body}");
+            assert!(r.out == shipped.out, "other output: {body}");
+        }
+        r
+    }
+
+    /// As the function [`table`].
+    pub fn table(&self, body: &str) -> Table {
+        table_of(&self.run(body), body)
+    }
+}
+
+impl Drop for FewParts {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
 }
 
 /// The only message of a run that stops: `t.cir:<line>:1: <text>`.
@@ -106,11 +184,14 @@ pub struct Quantity {
     pub name: String,
     pub min: Option<f64>,
     pub max: Option<f64>,
+    pub default: Option<f64>,
     pub feature: Option<String>,
 }
 
 /// Tables of a part file.
 pub struct PartFile {
+    /// Part files that the runs need: this one first.
+    files: Vec<String>,
     root: Toml,
 }
 
@@ -132,8 +213,15 @@ impl PartFile {
         let path = Path::new(ROOT).join("library/parts").join(name);
         let content = fs::read_to_string(path).expect("part file");
         Self {
+            files: vec![name.to_owned()],
             root: parse(&content).expect("TOML"),
         }
+    }
+
+    /// The runs also need the part file `other`.
+    pub fn and(mut self, other: &str) -> Self {
+        self.files.push(other.to_owned());
+        self
     }
 
     fn tables(&self, root: Option<&Toml>, key: &str) -> Vec<Quantity> {
@@ -144,6 +232,7 @@ impl PartFile {
                 name: text(t, "name").expect("name"),
                 min: number(t, "min"),
                 max: number(t, "max"),
+                default: number(t, "default"),
                 feature: text(t, "feature"),
             })
             .collect()
@@ -168,22 +257,87 @@ impl PartFile {
     /// Run `body(<parameter setting with the switch of its feature>, <.stim line>)` with every
     /// parameter and every drive at its `min` and at its `max`. Returns the number of runs.
     pub fn at_every_limit(&self, body: impl Fn(&str, &str) -> String) -> usize {
+        self.checked_at_every_limit(body, |_, _| Ok(()))
+    }
+
+    /// The same runs, and `check` holds for the table of each.
+    pub fn checked_at_every_limit(
+        &self,
+        body: impl Fn(&str, &str) -> String,
+        check: impl Fn(&Case, &Table) -> Result<(), String>,
+    ) -> usize {
         let mut runs = 0;
+        let files: Vec<&str> = self.files.iter().map(String::as_str).collect();
+        let library = FewParts::new(&files);
+        let mut run = |set: &str, stim: &str| {
+            let text = body(set, stim);
+            let t = library.table(&text);
+            finite(&t);
+            if let Err(e) = check(&self.case(&text), &t) {
+                panic!("{e}\n{text}");
+            }
+            runs += 1;
+        };
         for p in self.parameters() {
             let feature = p.feature.map(|f| format!(" +{f}")).unwrap_or_default();
             for v in [p.min, p.max].into_iter().flatten() {
-                finite(&table(&body(&format!("{}={v:e}{feature}", p.name), "")));
-                runs += 1;
+                run(&format!("{}={v:e}{feature}", p.name), "");
             }
         }
         for d in self.drives() {
             for v in [d.min, d.max].into_iter().flatten() {
-                let stim = format!(".stim X1 {} constant {v:e}", d.name);
-                finite(&table(&body("", &stim)));
-                runs += 1;
+                run("", &format!(".stim X1 {} constant {v:e}", d.name));
             }
         }
         runs
+    }
+
+    /// The parameters of `X1` in the netlist `body`.
+    pub fn case(&self, body: &str) -> Case {
+        let line = body.lines().find(|l| l.starts_with("X1 ")).expect("X1");
+        let mut values = BTreeMap::new();
+        for p in self.parameters() {
+            values.extend(p.default.map(|v| (p.name, v)));
+        }
+        for (name, v) in line.split(' ').filter_map(|w| w.split_once('=')) {
+            values.extend(spice_number(v).map(|v| (name.to_owned(), v)));
+        }
+        let on = line.split(' ').filter_map(|w| w.strip_prefix('+'));
+        Case {
+            values,
+            features: on.map(str::to_owned).collect(),
+        }
+    }
+}
+
+/// Number of a netlist: `1.5`, `1e-3`, `0.92m`, `100k`, `1meg`.
+fn spice_number(text: &str) -> Option<f64> {
+    let units = [("meg", 1e6), ("k", 1e3), ("m", 1e-3), ("u", 1e-6)];
+    let scaled =
+        |(unit, by): &(&str, f64)| Some(text.strip_suffix(unit)?.parse::<f64>().ok()? * by);
+    text.parse().ok().or_else(|| units.iter().find_map(scaled))
+}
+
+/// Parameters and features of the part `X1` in one netlist.
+pub struct Case {
+    values: BTreeMap<String, f64>,
+    features: Vec<String>,
+}
+
+impl Case {
+    /// Value of a parameter: from the netlist, else its default.
+    pub fn value(&self, name: &str) -> f64 {
+        *self.values.get(name).unwrap_or_else(|| panic!("no {name}"))
+    }
+
+    /// The part has the parameter `name`.
+    pub fn knows(&self, name: &str) -> bool {
+        self.values.contains_key(name)
+    }
+
+    /// Switched on in the netlist.
+    pub fn has(&self, feature: &str) -> bool {
+        self.features.iter().any(|f| f == feature)
     }
 }
 

@@ -4,7 +4,7 @@
 //! `engine/tests/cli/run_cli.cmake`) and the byte-for-byte comparison with every case of
 //! `engine-golden/cli` (stdout, standard error and exit code).
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::path::Path;

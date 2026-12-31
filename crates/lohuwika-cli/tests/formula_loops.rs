@@ -4,7 +4,7 @@
 //! formula in the interpreter (`LOHUWIKA_FORMULAS=interpreter`, the state before), and the
 //! reason of a formula left to the interpreter in `--timing`.
 
-mod support;
+use crate::support;
 
 use serde_json::Value;
 use std::process::Command;

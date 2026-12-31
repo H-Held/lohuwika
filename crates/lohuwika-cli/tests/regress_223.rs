@@ -6,7 +6,7 @@
 //! only `iled` of K1 has 2 %.
 //! `data/regress_223/lib` is a project part library under CC-BY-4.0, see its manifest.
 
-mod support;
+use crate::support;
 
 use support::{cli, meas_value, Scratch};
 

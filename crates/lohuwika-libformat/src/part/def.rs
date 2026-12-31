@@ -37,6 +37,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use super::fuse::FuseDef;
 use super::info::{InductorInfo, PartInfo};
@@ -845,7 +846,10 @@ impl PartDef {
         if !info.loaded {
             return None;
         }
-        let root = toml::parse(&info.content).ok()?;
+        let root = match &info.parsed {
+            Some(root) => Arc::clone(root),
+            None => Arc::new(toml::parse(&info.content).ok()?),
+        };
         let model = model(root.get("model")?.as_table()?)?;
         let dir = Path::new(&info.path).parent().unwrap_or(Path::new(""));
         Some(Self {
@@ -1482,6 +1486,7 @@ fn expect(t: &Table, dir: &Path) -> ExpectDef {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::part::check_part_file;
 
     #[test]
     fn state_machine_in_file_order() {
@@ -1557,5 +1562,49 @@ after = "1 ms"
         };
         let model = PartDef::from_info(&wrong).expect("part").model;
         assert_eq!(model.state_machine, None);
+    }
+
+    /// The parsed text of the check gives the same part as `content`, for every shipped part.
+    #[test]
+    fn the_parsed_text_of_the_check_gives_the_same_part() {
+        let library = concat!(env!("CARGO_MANIFEST_DIR"), "/../../library");
+        let files = crate::library::glob_files(library, "parts/**/*.toml");
+        assert!(files.len() > 70, "{}", files.len());
+        for file in files {
+            let path = format!("{library}/{file}");
+            let info = check_part_file(&path, &file, &mut Diagnostics::new());
+            let again = PartInfo {
+                parsed: None,
+                ..info.clone()
+            };
+            assert!(info.parsed.is_some(), "{file}");
+            let def = PartDef::from_info(&info);
+            assert!(def.is_some(), "{file}");
+            assert!(def == PartDef::from_info(&again), "{file}");
+        }
+    }
+
+    /// Other line ends or an error in the text: `content` is parsed, as before.
+    #[test]
+    fn a_text_that_is_not_the_content_is_not_kept() {
+        let dir = std::env::temp_dir().join(format!("lohuwika-def-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("folder");
+        let part = "[part]\nid = \"generic_r\"\n[model]\nkind = \"primitive\"\nelement = \"R\"\n";
+        let read = |text: &str| {
+            let path = dir.join("part.toml");
+            std::fs::write(&path, text).expect("part");
+            check_part_file(
+                &path.to_string_lossy(),
+                "part.toml",
+                &mut Diagnostics::new(),
+            )
+        };
+        let (unix, windows) = (read(part), read(&part.replace('\n', "\r\n")));
+        let broken = read("[part\n");
+        std::fs::remove_dir_all(&dir).expect("removed");
+        assert!(unix.parsed.is_some() && windows.parsed.is_none());
+        assert_eq!(unix.content, windows.content);
+        assert_eq!(PartDef::from_info(&unix), PartDef::from_info(&windows));
+        assert!(broken.parsed.is_none() && PartDef::from_info(&broken).is_none());
     }
 }

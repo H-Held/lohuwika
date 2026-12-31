@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#173: `run --shoot auto --steady <probe>`; `shoot173_cNN` is check CNN of the ticket.
 
-mod support;
+use crate::support;
 
 use lohuwika_core::pattern::PatternSettings;
 use lohuwika_core::sim::circuit::{FoundPeriod, Settings, ShootResult, ShootSettings};

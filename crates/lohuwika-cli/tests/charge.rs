@@ -3,7 +3,7 @@
 //! LoHuWiKa#216: charge elements `q(V)` and `ddt()` in parts. Circuits and test parts in
 //! `data/charge/`, limits of the requirements in `data/charge/limits.txt`.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

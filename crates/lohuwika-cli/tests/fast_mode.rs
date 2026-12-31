@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#164: `lohuwika run --fast`, `.options fast=`, `--max-step`, notices and report.
 
-mod support;
+use crate::support;
 
 use serde_json::Value;
 use support::{cli, Scratch, Table, ROOT};

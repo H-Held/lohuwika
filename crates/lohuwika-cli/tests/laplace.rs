@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#078: `E`/`G` with `laplace=`.
 
-mod support;
+use crate::support;
 
 use support::{broken_links, cli, repo_doc, Run, Scratch};
 

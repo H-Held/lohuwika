@@ -3,8 +3,10 @@
 //! LoHuWiKa#279: SPI clocks from sources without corners (`SIN`, B sources of the time). The
 //! known answer is DEVICE_ID = 2291h, whatever the largest step.
 
-mod support;
+use crate::part_file;
+use crate::support;
 
+use part_file::FewParts;
 use support::{cli, Scratch, Table};
 
 const LIBRARY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../library");
@@ -17,10 +19,15 @@ const PART: &str = "sine clock\nV1 bus 0 12\nVS vs 0 3.3\nRshunt bus load 0.5m\n
 
 /// Run `text`: standard error and the bits of SDO at `first + k * period`.
 fn read(text: &str, first: f64, period: f64) -> (String, u64) {
+    read_with(LIBRARY, text, first, period)
+}
+
+/// The same with the library folder `library`.
+fn read_with(library: &str, text: &str, first: f64, period: f64) -> (String, u64) {
     let mut dir = Scratch::new();
     let file = dir.write("n.cir", text);
     let csv = dir.write("n.csv", "");
-    let r = cli(&["run", &file, "--library", LIBRARY, "-o", &csv]);
+    let r = cli(&["run", &file, "--library", library, "-o", &csv]);
     assert_eq!(r.code, 0, "{}\n{text}", r.err);
     let csv = Table::parse(&std::fs::read_to_string(&csv).expect("result"));
     let word = (0..24).fold(0, |word, k| {
@@ -71,8 +78,12 @@ impl Master {
     }
 
     fn read(&self, clock: &str, step: f64) -> (String, u64) {
+        self.read_with(LIBRARY, clock, step)
+    }
+
+    fn read_with(&self, library: &str, clock: &str, step: f64) -> (String, u64) {
         let first = self.low() + 0.7 * self.period();
-        read(&self.netlist(clock, step), first, self.period())
+        read_with(library, &self.netlist(clock, step), first, self.period())
     }
 }
 
@@ -139,18 +150,35 @@ fn t279_c2_clock_above_the_maximum_is_decoded() {
     assert_eq!(err.lines().count(), 1, "{err}");
 }
 
-/// Sweeps, 8 to 13 s each.
+/// Sweeps.
 mod speed_medium {
     use super::*;
 
+    /// The library of the sweeps, after a run that gives the same with the shipped one.
+    fn only_the_monitor() -> FewParts {
+        let library = FewParts::new(&["generic_power_monitor_20bit_spi.toml"]);
+        let m = Master {
+            freq: 1e6,
+            phase: -90.0,
+        };
+        let text = m.netlist(&m.clocks()[0], 0.31 * m.period());
+        // `run` adds a title and the end.
+        let body = text.strip_prefix("sine clock\n");
+        let body = body.and_then(|b| b.strip_suffix(".end\n"));
+        assert_eq!(library.run(body.expect("netlist")).code, 0);
+        library
+    }
+
     #[test]
     fn t279_c1_frequencies_steps_and_phases() {
+        let monitor = only_the_monitor();
+        let library = monitor.folder();
         for freq in [1e5, 1e6, 1e7] {
             for phase in [-90.0, -125.0, -60.0] {
                 let m = Master { freq, phase };
                 for clock in m.clocks() {
                     for part in [0.03, 0.31, 0.5, 1.0, 2.7, 30.0] {
-                        let got = m.read(&clock, part * m.period());
+                        let got = m.read_with(&library, &clock, part * m.period());
                         assert_eq!(got, (String::new(), DEVICE_ID), "{part} periods, {clock}");
                     }
                 }
@@ -162,6 +190,8 @@ mod speed_medium {
     /// comparator, a current source, a transformed copy.
     #[test]
     fn t279_c1_clock_behind_other_parts() {
+        let monitor = only_the_monitor();
+        let library = monitor.folder();
         for freq in [1e5, 1e6, 5e6] {
             let m = Master { freq, phase: -90.0 };
             let farad = 1.0 / (std::f64::consts::TAU * freq * 1e3);
@@ -174,7 +204,7 @@ mod speed_medium {
                 ];
                 for clock in clocks {
                     for part in [0.31, 1.0, 2.7, 30.0] {
-                        let got = m.read(&clock, part * m.period());
+                        let got = m.read_with(&library, &clock, part * m.period());
                         assert_eq!(got, (String::new(), DEVICE_ID), "{part} periods, {clock}");
                     }
                 }

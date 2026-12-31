@@ -4,7 +4,7 @@
 //! between two inductors: nothing but `L di/dt` sets its voltage to ground.
 //! Reference: ngspice 44.2, maximum step 0.2 ns, limits 2 %.
 
-mod support;
+use crate::support;
 
 use lohuwika_spice::import::{build_simulation, ImportOptions};
 use lohuwika_spice::netlist::{flatten, read_spice_text, FlattenOptions, ReadOptions};

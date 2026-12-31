@@ -3,7 +3,7 @@
 //! LoHuWiKa#222: diode breakdown knee `nbv`. Default `n` as in ngspice, ngspice 47 reference
 //! around `bv` (`data/diode_nbv/knee.ngspice.txt`, `gen_ngspice.sh`), library parts, E0545.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

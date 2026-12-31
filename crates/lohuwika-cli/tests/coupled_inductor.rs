@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#287: the windings of a library part with `coupling` are coupled in a netlist.
 
-mod support;
+use crate::support;
 
 use lohuwika_core::magnetics::InductorCurve;
 use lohuwika_core::sim::circuit::{Circuit, Waveform};

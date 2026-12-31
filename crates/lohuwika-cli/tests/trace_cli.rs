@@ -3,7 +3,7 @@
 //! `--trace`, `LOHUWIKA_TRACE`, `trace stats` and `trace compare` (LoHuWiKa#045): eval checks C5,
 //! C7, C8, C10, C11 through the command line.
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::path::{Path, PathBuf};

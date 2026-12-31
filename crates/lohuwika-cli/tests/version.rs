@@ -4,7 +4,7 @@
 //! API version in the README (eval C1 to C4, C8 to C11). C5 to C7c: unit tests in
 //! `lohuwika-core/src/version.rs`.
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::path::Path;

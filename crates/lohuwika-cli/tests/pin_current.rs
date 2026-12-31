@@ -3,7 +3,7 @@
 //! LoHuWiKa#219: `i(<instance>.<pin>)`, the current into a pin of a subcircuit or of a
 //! library part (eval C1 to C12).
 
-mod support;
+use crate::support;
 
 use lohuwika_core::sim::circuit::SimResult;
 use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
@@ -177,45 +177,6 @@ fn pins_of(file: &std::path::Path) -> Vec<String> {
         )
     };
     text.split("[[pins]]").skip(1).filter_map(name).collect()
-}
-
-/// Library parts, every pin at its own ramp behind 100 Ohm.
-#[test]
-fn library_parts_equal_the_source_too() {
-    let loads = format!("{ROOT}/library/parts/loads");
-    let mut files: Vec<_> = ["parts", "parts/loads"]
-        .iter()
-        .flat_map(|d| std::fs::read_dir(format!("{ROOT}/library/{d}")).expect("library"))
-        .map(|f| f.expect("file").path())
-        .filter(|f| f.extension().is_some_and(|e| e == "toml"))
-        // Models of kind `load` are not supported yet (E0208).
-        .filter(|f| !f.starts_with(&loads) || f.to_string_lossy().contains("_mcu_"))
-        .collect();
-    files.sort();
-    assert!(files.len() > 25);
-    for file in files {
-        let mut card = file
-            .file_stem()
-            .expect("name")
-            .to_string_lossy()
-            .into_owned();
-        if card == "generic_capacitor_electrolytic" {
-            // With the default of 100 uF the rounding of both currents is above 1e-9.
-            card += " capacitance=1u";
-        }
-        let all = pins_of(&file);
-        let pins: Vec<&str> = all.iter().map(String::as_str).collect();
-        for options in SOLVERS {
-            let mut text = "t\n".to_owned();
-            for (k, p) in pins.iter().enumerate() {
-                let end = 6.0 - 1.5 * k as f64;
-                text += &format!("Vs{p} s{p} 0 PWL(0 0 5u {end})\nRs{p} s{p} {p} 100\n");
-            }
-            text += &metered(&pins, &card);
-            let sim = build_parts(&format!("{text}{options}.tran 0.05u 10u\n"));
-            beside_source(&sim, &pins);
-        }
-    }
 }
 
 /// Sources for the pins `a` to `e` of `generic_pin_outer`.
@@ -419,4 +380,47 @@ fn c10_c11_the_documentation_names_the_signal_and_its_links_resolve() {
     assert!(support::broken_links(&page, &base).is_empty());
     let broken = page.replace("](library.md)", "](librari.md)");
     assert_eq!(support::broken_links(&broken, &base).len(), 1);
+}
+
+mod speed_medium {
+    use super::*;
+
+    /// Library parts, every pin at its own ramp behind 100 Ohm.
+    #[test]
+    fn library_parts_equal_the_source_too() {
+        let loads = format!("{ROOT}/library/parts/loads");
+        let mut files: Vec<_> = ["parts", "parts/loads"]
+            .iter()
+            .flat_map(|d| std::fs::read_dir(format!("{ROOT}/library/{d}")).expect("library"))
+            .map(|f| f.expect("file").path())
+            .filter(|f| f.extension().is_some_and(|e| e == "toml"))
+            // Models of kind `load` are not supported yet (E0208).
+            .filter(|f| !f.starts_with(&loads) || f.to_string_lossy().contains("_mcu_"))
+            .collect();
+        files.sort();
+        assert!(files.len() > 25);
+        for file in files {
+            let mut card = file
+                .file_stem()
+                .expect("name")
+                .to_string_lossy()
+                .into_owned();
+            if card == "generic_capacitor_electrolytic" {
+                // With the default of 100 uF the rounding of both currents is above 1e-9.
+                card += " capacitance=1u";
+            }
+            let all = pins_of(&file);
+            let pins: Vec<&str> = all.iter().map(String::as_str).collect();
+            for options in SOLVERS {
+                let mut text = "t\n".to_owned();
+                for (k, p) in pins.iter().enumerate() {
+                    let end = 6.0 - 1.5 * k as f64;
+                    text += &format!("Vs{p} s{p} 0 PWL(0 0 5u {end})\nRs{p} s{p} {p} 100\n");
+                }
+                text += &metered(&pins, &card);
+                let sim = build_parts(&format!("{text}{options}.tran 0.05u 10u\n"));
+                beside_source(&sim, &pins);
+            }
+        }
+    }
 }

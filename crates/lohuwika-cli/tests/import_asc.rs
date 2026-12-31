@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#072: `lohuwika import asc`. The schematics in `data/asc` are drawn for this test.
 
-mod support;
+use crate::support;
 
 use std::path::{Path, PathBuf};
 

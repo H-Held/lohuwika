@@ -7,6 +7,20 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Tests of the tool `dc` against exact solutions: squares of several sizes, rectangles, right-angle bend (0.5587
+  squares), ring and width step, with the convergence on finer grids. No change of the programs (LoHuWiKa#384). (Z)
+- The runs of the motors, sources and controls at the limits of their parameters also check conservation laws: currents
+  of the pins, energy balances with stored energy, Betz limit, diode and single-diode equations, charge of the cells.
+  Each rule has a test with a wrong part. No additional runs at the limits, no change of the programs
+  (LoHuWiKa#384). (Z)
+- The test files of `lohuwika-cli` run as modules of 8 test programs instead of one program each, for a shorter build
+  and test run; 35 stay programs of their own. Files, function names and checks are unchanged, the module name is new
+  in front of the test names. `tests/test_targets.rs` reports a test file that is in no program or in two. Which
+  program to name with `--test`: [docs/TESTING.md](docs/TESTING.md#test-programs). No change of the programs
+  (LoHuWiKa#384). (Z)
+- `scripts/test-levels.py`: count of all tests per level (unit, integration of a library, integration of the command
+  line, end to end, doc), from the source without a build; `--csv`, `--check <cargo test log>`. Levels:
+  [docs/TESTING.md](docs/TESTING.md#test-levels). No change of the programs (LoHuWiKa#384). (Z)
 - `lohuwika route`: differential pairs (names `_P` and `_N`, `+` and `-`, or `[route.pairs]`) run side by side with the gap of their net class;
   serpentines give the nets of a `[[route.match]]` group the same length; `[route] order` names the nets that go first. Findings
   `pair_incomplete`, `pair_uncoupled` (exit 3 with `[route.pairs]`) and `match_failed` (exit 3). Boards with such net names get other tracks than before
@@ -478,6 +492,21 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- `layout dc`, `layout thermal` and `layout scenario` build and solve their equations faster, and the Fourier transform
+  of the EMI receiver, noise and harmonic balance keeps its values in the cache. All sums stay in the same order: same
+  results to the last bit. The scenario `examples/fuse-cascade/sym.toml` takes 41 s instead of 51 s, the EMI levels of
+  a signal of 1 s without a period 21 s instead of 31 s (Windows, 8 cores) (LoHuWiKa#384). (Z)
+- Loading a part library parses the text of every part once, not twice. Same parts and messages. `lohuwika run
+  --library library` of `examples/rc-lowpass` takes 0.12 s instead of 0.16 s (median of 31, Windows)
+  (LoHuWiKa#384). (Z)
+- Tests with many runs of one part (limits of the parameters of batteries, motors, sources and controls, fuse curves,
+  SPI clock sweeps) use a library with copies of only the parts they need, and compare one run with the shipped
+  library. Same runs, checks and limits. No change of the programs (LoHuWiKa#384). (Z)
+- Tests: 29 tests over 2 s moved into `speed_medium` (names, content and limits unchanged), so the fast run
+  (`--skip speed_medium --skip speed_slow`) leaves them out. No change of the programs. (Z)
+- Loading a part library is faster: a pattern of `parts` or `exclude` reads only the folders that can hold a match,
+  not the whole library tree once per pattern. Same files in the same order. `lohuwika run --library library` of
+  `examples/rc-lowpass` takes 0.18 s instead of 0.46 s (median of 7, Windows) (LoHuWiKa#384). (Z)
 - Cleanup after 067 to 340: dead code and duplicated helpers removed in the sidecar, the KiCad import, `route`
   post steps, the library bench check and the libcheck tests. No change in results, messages or files. Bugs
   found by reading: tickets 344 to 356 ([review](docs/reviews/2026-12-28-329-cleanup.md), LoHuWiKa#329). (none)

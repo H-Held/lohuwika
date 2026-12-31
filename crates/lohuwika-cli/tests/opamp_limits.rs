@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#217: features `slew_limit` and `current_limit` of `generic_opamp`.
 
-mod support;
+use crate::support;
 
 use support::{broken_links, cli, repo_doc, Run, Scratch, ROOT};
 

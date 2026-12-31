@@ -3,7 +3,7 @@
 //! LoHuWiKa#111: `lohuwika calc wire|awg|shunt|ripple|decap`. Expected values: calculated by hand
 //! from the formulas in `docs/api/calc.md`, AWG areas from the table of ASTM B258.
 
-mod support;
+use crate::support;
 
 use serde_json::Value;
 use support::{broken_links, cli, repo_doc, Run};

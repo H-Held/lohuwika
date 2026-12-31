@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#098: `generic_power_monitor_20bit` in a circuit, registers through the Rust interface.
 
-mod support;
+use crate::support;
 
 use lohuwika_core::power_monitor::{
     ADC_CONFIG, CHARGE, CURRENT, DEVICE_ID, DIAG_ALRT, ENERGY, MANUFACTURER_ID, MEMSTAT, SHNTOL,

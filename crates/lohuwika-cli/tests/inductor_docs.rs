@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#109: links of `docs/parts/inductors.md` (C10, C13).
 
-mod support;
+use crate::support;
 
 use support::{broken_links, repo_doc};
 

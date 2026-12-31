@@ -4,7 +4,7 @@
 //! (C1 to C5). The action supports Linux x86_64 runners only (ticket scope), so the
 //! self-test runs on Linux.
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::path::{Path, PathBuf};

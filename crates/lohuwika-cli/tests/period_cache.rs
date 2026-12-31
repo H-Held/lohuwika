@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#031: `run --period-cache`; `cache031_cNN` is check CNN of the ticket.
 
-mod support;
+use crate::support;
 
 use lohuwika_core::pattern::{PatternReport, PatternSettings, PatternStatus};
 use lohuwika_core::period_cache::{PeriodCacheCounts, PeriodCacheReport, PeriodCacheSettings};
@@ -677,29 +677,6 @@ fn cached_equals_full(variant: usize, stop: f64) {
 }
 
 #[test]
-fn cache031_c14_astable() {
-    cached_equals_full(0, 3.0);
-}
-
-#[test]
-fn cache031_c14_astable_with_another_start() {
-    cached_equals_full(1, 3.0);
-}
-
-#[test]
-fn cache031_c14_astable_with_other_values() {
-    cached_equals_full(2, 3.0);
-}
-
-/// Negative: with the default step the check of the reference finds that it is not valid. The
-/// phase stays within its limit. The numbers are in `docs/api/period-cache.md`.
-#[test]
-fn cache031_c14_the_default_step_gives_no_valid_reference() {
-    let r = astable(0, 3.0, None);
-    assert!(r.own.0 > 0, "{:?}", r.own);
-}
-
-#[test]
 #[ignore = "six runs of 30 s take minutes: --release -- --ignored --nocapture"]
 fn cache031_c14_astable_of_30_seconds() {
     for variant in 0..ASTABLES.len() {
@@ -825,33 +802,6 @@ fn a_repeated_pwl_has_no_period() {
     assert!(r.err.contains(" settled periods replayed, "), "{}", r.err);
 }
 
-/// The period fits the time steps, so rows of a replayed period meet the present row but for
-/// rounding, and late in the run two times can become one. The time must rise all the same.
-#[test]
-fn the_time_rises_from_row_to_row() {
-    for (body, probe) in [
-        (
-            "V1 a 0 PULSE(0 1 0 1u 1u 49u 100u)
-R1 a out 1k
-C1 out 0 100n
-.tran 1u 20 0 1u UIC",
-            "v(a)",
-        ),
-        (
-            "V1 a 0 SIN(0 1 1k)
-R1 a out 1k
-C1 out 0 100n
-.tran 5u 50 0 5u UIC",
-            "v(a)",
-        ),
-    ] {
-        let mut b = Samples::new((1, 0.5), vec![]);
-        let ran = stream(&load_text(body), probe, usual(), &mut b);
-        assert!(ran.counts().skipped_periods > 10_000, "{:?}", ran.cache);
-        assert!(!b.disorder, "{body}");
-    }
-}
-
 /// Every period is a check: nothing is replayed, no bit changes.
 #[test]
 fn a_guard_of_1_replays_nothing() {
@@ -957,5 +907,59 @@ fn progress_lines_of_the_general_solver_know_the_option() {
     }
     for line in lines(&[]) {
         assert_eq!(line["patterns"]["cache"]["enabled"], false, "{line}");
+    }
+}
+
+mod speed_medium {
+    use super::*;
+
+    #[test]
+    fn cache031_c14_astable() {
+        cached_equals_full(0, 3.0);
+    }
+
+    #[test]
+    fn cache031_c14_astable_with_another_start() {
+        cached_equals_full(1, 3.0);
+    }
+
+    #[test]
+    fn cache031_c14_astable_with_other_values() {
+        cached_equals_full(2, 3.0);
+    }
+
+    /// Negative: with the default step the check of the reference finds that it is not valid. The
+    /// phase stays within its limit. The numbers are in `docs/api/period-cache.md`.
+    #[test]
+    fn cache031_c14_the_default_step_gives_no_valid_reference() {
+        let r = astable(0, 3.0, None);
+        assert!(r.own.0 > 0, "{:?}", r.own);
+    }
+
+    /// The period fits the time steps, so rows of a replayed period meet the present row but for
+    /// rounding, and late in the run two times can become one. The time must rise all the same.
+    #[test]
+    fn the_time_rises_from_row_to_row() {
+        for (body, probe) in [
+            (
+                "V1 a 0 PULSE(0 1 0 1u 1u 49u 100u)
+    R1 a out 1k
+    C1 out 0 100n
+    .tran 1u 20 0 1u UIC",
+                "v(a)",
+            ),
+            (
+                "V1 a 0 SIN(0 1 1k)
+    R1 a out 1k
+    C1 out 0 100n
+    .tran 5u 50 0 5u UIC",
+                "v(a)",
+            ),
+        ] {
+            let mut b = Samples::new((1, 0.5), vec![]);
+            let ran = stream(&load_text(body), probe, usual(), &mut b);
+            assert!(ran.counts().skipped_periods > 10_000, "{:?}", ran.cache);
+            assert!(!b.disorder, "{body}");
+        }
     }
 }

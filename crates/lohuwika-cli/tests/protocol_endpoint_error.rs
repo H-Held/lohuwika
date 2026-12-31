@@ -8,7 +8,7 @@
 //! text and independent of the engine code (`lohuwika-cosim`), and checks that the error
 //! table, the rule texts and the examples agree with it.
 
-mod support;
+use crate::support;
 
 use serde_json::Value;
 

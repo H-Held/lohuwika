@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#309: a run with `params` of a nested part: right values count, wrong ones stop it.
 
-mod support;
+use crate::support;
 
 use support::{cli, unique_temp_dir, Run, Scratch};
 

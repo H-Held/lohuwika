@@ -25,7 +25,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika robust` | `cli/robust::c1_open_and_short_of_both_resistors_break_the_check` | `cli/robust::c5_netlist_without_check_is_e1310` |
 | `lohuwika layout` | `cli/layout_cli::c1_info_json_through_the_binary` | `cli/layout_cli::layout_usage_errors` |
 | `lohuwika layout info` | `layout/info::c1_counts_equal_the_hand_counts` | `layout/info::c11_missing_board_file` |
-| `lohuwika layout dc` | `layout/dc::c1_strip_resistance_equals_rho_l_over_wt` | `layout/dc::c8_source_without_sink_is_e0900` |
+| `lohuwika layout dc` | `layout/dc::c1_strip_resistance_equals_rho_l_over_wt` `layout/dc_exact::a_bend_counts_0_559_squares_and_converges` | `layout/dc::c8_source_without_sink_is_e0900` |
 | `lohuwika layout field` | `layout/field::c2_strip_arrows_point_from_source_to_sink` | `layout/field::c10_unknown_reference_net_is_e0940` |
 | `lohuwika layout crossings` | `layout/crossings::c1_c2_crossing_sticks_are_counted_once` | `layout/crossings::config_errors_name_file_and_line` |
 | `lohuwika layout kelvin` | `layout/kelvin::c1_c4_c6_c9_a_good_connection_has_no_finding` `layout/kelvin::a_cut_next_to_a_sharp_corner_does_not_move_the_tap` | `layout/kelvin::c2_a_tap_on_the_outer_edge_is_found` `layout/kelvin::random_cuts_do_not_change_the_answer` |

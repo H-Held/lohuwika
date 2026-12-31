@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#062: `.step` in `lohuwika run`, `--jobs`.
 
-mod support;
+use crate::support;
 
 use support::{cli, Scratch, ROOT};
 

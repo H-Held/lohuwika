@@ -3,9 +3,8 @@
 //! Driving quantities, `.stim`, profiles and measurement files (LoHuWiKa#012): `lib012_cNN` is
 //! check CNN of the ticket.
 
-#[path = "../../lohuwika-cosim/tests/support/fake.rs"]
-mod fake;
-mod support;
+use crate::fake;
+use crate::support;
 
 use std::fs;
 use std::path::{Path, PathBuf};

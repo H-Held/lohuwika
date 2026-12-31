@@ -4,7 +4,7 @@
 //!
 //! References are calculated by hand from the tables of the parts, never with the engine.
 
-mod support;
+use crate::support;
 
 use std::f64::consts::PI;
 use std::fmt::Write as _;

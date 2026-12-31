@@ -1,10 +1,10 @@
 # 384 - Test rebuild, first round: faster runs, tests per level, exact references
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (all test programs of `lohuwika-cli`, library reader, layout solver)
 - Task: none
 - Requested by: Henry
-- Locked by: H-Held
+- Locked by: none
 - Base: dev
 - Branch: ticket/384-test-rebuild
 - Merge into: dev

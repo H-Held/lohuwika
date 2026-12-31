@@ -122,36 +122,6 @@ const KINDS: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
-#[test]
-fn values_must_be_finite() {
-    for (k, (fixture, from, to, place)) in KINDS.iter().enumerate() {
-        let file = format!("{fixture}.toml");
-        for (n, bad) in ["nan", "inf", "-inf", "\"1e999\"", "\"1e308 k\""]
-            .iter()
-            .enumerate()
-        {
-            let (dir, line) = copy(&format!("kind_{k}_{n}"), &file, from, &to.replace('#', bad));
-            let want = format!("E0033 {file}:{line} {place} is not a finite number");
-            assert_eq!(check(&dir, &file), (Some(1), vec![want]), "{fixture} {bad}");
-        }
-        // The largest and smallest numbers of the ticket are numbers. Another rule can still
-        // refuse them (for example `default` above `max`), but not as "not finite".
-        for (n, good) in ["1e300", "-0.0", "5e-324"].iter().enumerate() {
-            let (dir, _) = copy(
-                &format!("good_{k}_{n}"),
-                &file,
-                from,
-                &to.replace('#', good),
-            );
-            let (_, errors) = check(&dir, &file);
-            assert!(
-                errors.iter().all(|e| !e.contains("finite")),
-                "{fixture} {good}: {errors:?}"
-            );
-        }
-    }
-}
-
 /// Keys that only take a TOML number.
 #[test]
 fn plain_numbers_must_be_finite() {
@@ -274,5 +244,40 @@ fn numbers_in_expressions_must_be_finite() {
             (Some(1), vec![text])
         };
         assert_eq!(check(&dir, "limits.toml"), want, "{number}");
+    }
+}
+
+mod speed_medium {
+    use super::*;
+
+    #[test]
+    fn values_must_be_finite() {
+        for (k, (fixture, from, to, place)) in KINDS.iter().enumerate() {
+            let file = format!("{fixture}.toml");
+            for (n, bad) in ["nan", "inf", "-inf", "\"1e999\"", "\"1e308 k\""]
+                .iter()
+                .enumerate()
+            {
+                let (dir, line) =
+                    copy(&format!("kind_{k}_{n}"), &file, from, &to.replace('#', bad));
+                let want = format!("E0033 {file}:{line} {place} is not a finite number");
+                assert_eq!(check(&dir, &file), (Some(1), vec![want]), "{fixture} {bad}");
+            }
+            // The largest and smallest numbers of the ticket are numbers. Another rule can still
+            // refuse them (for example `default` above `max`), but not as "not finite".
+            for (n, good) in ["1e300", "-0.0", "5e-324"].iter().enumerate() {
+                let (dir, _) = copy(
+                    &format!("good_{k}_{n}"),
+                    &file,
+                    from,
+                    &to.replace('#', good),
+                );
+                let (_, errors) = check(&dir, &file);
+                assert!(
+                    errors.iter().all(|e| !e.contains("finite")),
+                    "{fixture} {good}: {errors:?}"
+                );
+            }
+        }
     }
 }

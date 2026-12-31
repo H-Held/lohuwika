@@ -3,7 +3,7 @@
 //! LoHuWiKa#099: `generic_power_monitor_20bit_spi`, read and written by an SPI master made of
 //! voltage sources. The frames are built by hand from section 7.5.1 of the data sheet SLYS023A.
 
-mod support;
+use crate::support;
 
 use lohuwika_core::power_monitor::{BOVL, CURRENT, DEVICE_ID, DIAG_ALRT, SHUNT_CAL};
 use lohuwika_core::sim::circuit::{Circuit, Settings, SpiPins, Transient};

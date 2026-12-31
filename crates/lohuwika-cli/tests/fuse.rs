@@ -3,15 +3,14 @@
 //! Fuse parts in the simulation (LoHuWiKa#038): `cNN` is check CNN of the ticket. The windows
 //! come from the part files, `libcheck/fuse` checks their tables.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::part_file;
+use crate::support;
 
 use std::fs;
 
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::{check_part_file, PartInfo};
-use part_file::{close, last, refused, run};
+use part_file::{close, last, refused, run, FewParts};
 use support::{cli, Run, Scratch, Table, ROOT};
 
 /// Part files of all fuses.
@@ -172,40 +171,6 @@ fn every_run_of_a_sweep_has_its_line() {
     assert_eq!(lines.count(), 1, "{}", r.err);
 }
 
-/// R4: the temperature of a pad from `lohuwika layout thermal --csv` is the ambient of the fuse.
-#[test]
-fn the_board_temperature_heats_the_fuse() {
-    let mut s = Scratch::new();
-    let board = format!("{ROOT}/crates/lohuwika-layout/tests/fixtures/fan_asym.kicad_pcb");
-    let board = s.write("fan.kicad_pcb", &fs::read_to_string(board).expect("board"));
-    let config = "[thermal]\ndt = 10.0\n[[heat_source]]\nref = \"J3\"\npower_w = 1.0\n";
-    s.write("lohuwika-layout.toml", config);
-    let csv = s.path("heat.csv").to_string_lossy().into_owned();
-    let r = cli(&["layout", "thermal", &board, "--t-end", "300", "--csv", &csv]);
-    assert_eq!(r.code, 0, "{}", r.err);
-
-    let simulate = |s: &mut Scratch, stim: &str| {
-        let body = step(F25, 25.0, 300.0, stim);
-        let path = s.write("t.cir", &format!("test\n{body}\n.end\n"));
-        cli(&["run", "--library", &format!("{ROOT}/library"), &path])
-    };
-    let r = simulate(&mut s, ".stim XF1 t_ambient pwl file=heat.csv col=T(J3)");
-    assert_eq!((r.code, r.err.as_str()), (0, ""));
-    let t = Table::parse(&r.out);
-    let heat = Table::parse(&fs::read_to_string(&csv).expect("csv").replace("F.Cu", "0"));
-    close(last(&t, "s(xf1.t_ambient)"), last(&heat, "T(J3)"), 1e-6);
-    assert!(last(&t, "s(xf1.t_ambient)") > 40.0);
-
-    let r = simulate(&mut s, ".stim XF1 t_ambient pwl file=heat.csv col=T(F9)");
-    assert_eq!(r.code, 1);
-    let want = "error[E0273]";
-    assert!(
-        r.err.contains(want) && r.err.contains("no column 'T(F9)'"),
-        "{}",
-        r.err
-    );
-}
-
 /// The example of the documentation runs and blows its fuse.
 #[test]
 fn the_documented_example_runs() {
@@ -228,13 +193,15 @@ mod speed_medium {
         let check = |p: &PartInfo| {
             let fuse = p.fuse.as_ref().expect("[fuse]");
             let n = fuse.ratings.len();
+            let library = FewParts::new(&[&format!("protection/{}.toml", p.id)]);
             let mut points = 0;
             for e in [0, n / 2, n - 1].map(|k| fuse.ratings[k]) {
                 for point in fuse.curve.iter().filter(|c| c.applies(e.rating_a)) {
                     let part = format!("{} rating_a={}", p.id, e.rating_a);
                     let holds = point.t_max.is_infinite();
                     let stop = if holds { point.t_min } else { point.t_max } * 1.01 + 1e-3;
-                    let found = blew(&run(&step(&part, point.multiple * e.rating_a, stop, "")));
+                    let body = step(&part, point.multiple * e.rating_a, stop, "");
+                    let found = blew(&library.run(&body));
                     let at = format!("{part} at {} times: {found:?}", point.multiple);
                     match found {
                         None => assert!(holds, "{at}"),
@@ -268,6 +235,40 @@ mod speed_medium {
         // Far from the 1 GOhm of the open state, below the melting temperature.
         assert!(last(&t, "v(a)") / 25.0 < 0.01);
         assert!(last(&t, "s(xf1.temp_element)") < 419.5);
+    }
+
+    /// R4: the temperature of a pad from `lohuwika layout thermal --csv` is the ambient of the fuse.
+    #[test]
+    fn the_board_temperature_heats_the_fuse() {
+        let mut s = Scratch::new();
+        let board = format!("{ROOT}/crates/lohuwika-layout/tests/fixtures/fan_asym.kicad_pcb");
+        let board = s.write("fan.kicad_pcb", &fs::read_to_string(board).expect("board"));
+        let config = "[thermal]\ndt = 10.0\n[[heat_source]]\nref = \"J3\"\npower_w = 1.0\n";
+        s.write("lohuwika-layout.toml", config);
+        let csv = s.path("heat.csv").to_string_lossy().into_owned();
+        let r = cli(&["layout", "thermal", &board, "--t-end", "300", "--csv", &csv]);
+        assert_eq!(r.code, 0, "{}", r.err);
+
+        let simulate = |s: &mut Scratch, stim: &str| {
+            let body = step(F25, 25.0, 300.0, stim);
+            let path = s.write("t.cir", &format!("test\n{body}\n.end\n"));
+            cli(&["run", "--library", &format!("{ROOT}/library"), &path])
+        };
+        let r = simulate(&mut s, ".stim XF1 t_ambient pwl file=heat.csv col=T(J3)");
+        assert_eq!((r.code, r.err.as_str()), (0, ""));
+        let t = Table::parse(&r.out);
+        let heat = Table::parse(&fs::read_to_string(&csv).expect("csv").replace("F.Cu", "0"));
+        close(last(&t, "s(xf1.t_ambient)"), last(&heat, "T(J3)"), 1e-6);
+        assert!(last(&t, "s(xf1.t_ambient)") > 40.0);
+
+        let r = simulate(&mut s, ".stim XF1 t_ambient pwl file=heat.csv col=T(F9)");
+        assert_eq!(r.code, 1);
+        let want = "error[E0273]";
+        assert!(
+            r.err.contains(want) && r.err.contains("no column 'T(F9)'"),
+            "{}",
+            r.err
+        );
     }
 }
 

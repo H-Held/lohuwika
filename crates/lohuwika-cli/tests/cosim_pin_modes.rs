@@ -4,9 +4,8 @@
 //! endpoint. Check numbers `cNN` follow `eval.md` of the ticket.
 #![allow(clippy::unwrap_used)]
 
-#[path = "../../lohuwika-cosim/tests/support/fake.rs"]
-mod fake;
-mod support;
+use crate::fake;
+use crate::support;
 
 use fake::{Fake, Record, Script};
 use serde_json::{json, Value};

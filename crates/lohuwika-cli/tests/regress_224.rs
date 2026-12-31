@@ -3,7 +3,7 @@
 //! LoHuWiKa#224: current sink with opamp, 2.5 uH wiring and 50 nF LED strip, `abstol=1e-12`.
 //! Reference: operating point of the same circuits, 0.1029 mA and 1.0029 mA, limit 1 %.
 
-mod support;
+use crate::support;
 
 use support::cli;
 

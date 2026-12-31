@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Loads and curves in the engine (LoHuWiKa#011), one test per check of the ticket.
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::path::{Path, PathBuf};
