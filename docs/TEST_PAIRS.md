@@ -165,6 +165,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `import asc`: `.ac` and `.meas ac` | `cli/import_asc::t303_c1_ac_runs` | `cli/import_asc::t303_c2_unsupported_lines_next_to_ac` |
 | `import asc`: `.noise`, `.pz` | `cli/import_asc::t326_c1_noise_runs` `cli/import_asc::t326_pole_zero_runs` | `cli/import_asc::t326_c2_unsupported_lines_next_to_noise` |
 | `import asc`: `.hb`, `K`, `F` | `cli/import_asc::t369_c1_harmonic_balance_runs` `cli/import_asc::t369_c3_coupling_and_current_source` | `cli/import_asc::t369_c2_measurement_next_to_harmonic_balance` `cli/import_asc::t369_c4_c5_what_run_refuses` |
+| `.hb`: delayed `wifi` and `rfam`, sine without a frequency, unused tables | `cli/harmonic_balance::t370_c1_delayed_interference` `cli/harmonic_balance::t370_c4_c5_unused_tables` | `cli/harmonic_balance::t370_c3_sine_without_a_frequency` `cli/harmonic_balance::a_solution_the_circuit_leaves_is_no_result` |
 | `import asc --symbols` | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_command_lines` |
 | `import kicad --output` | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c11_output_is_never_a_kicad_file` |
 | `import kicad`: nets as KiCad 10 | `cli/import_kicad::c2_c3_every_reference_list_equals_kicad` | `cli/import_kicad::c3_crossing_wires_without_junction_are_two_nets` |
@@ -221,6 +222,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --ref-net` | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | `layout --ipc-check` | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::other_tools_refuse_the_check` |
 | `layout --strict` | `layout/dc_ipc::c3_c4_c5_narrow_track_is_a_finding_and_strict_exits_3` | `cli/layout_cli::ipc_check_options_and_exit_codes` |
+| `layout dc`, `layout coil`: board without a thickness | `layout/coil::t372_board_without_a_real_thickness` | `layout/coil::t372_board_without_a_real_thickness` `layout/thermal::setup_errors_are_e0903` |
 | `layout --delta-t` | `cli/layout_cli::ipc_check_options_and_exit_codes` | `layout/dc_ipc::c7_delta_t_out_of_range_is_e0960` |
 | `layout --freq` | `cli/layout_cli::hf_through_the_cli` `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::freq_belongs_to_hf_and_hf_needs_it` `cli/layout_cli::hf_through_the_cli` |
 | `[hf]` of the layout config | `layout/hf::hf_config_section` | `layout/hf::hf_config_section` |

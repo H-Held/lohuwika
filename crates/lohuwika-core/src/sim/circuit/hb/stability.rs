@@ -7,7 +7,7 @@ use lohuwika_math::complex::Complex;
 
 use super::super::device::Kind;
 use super::super::transient::shooting::{follow, PeriodStart};
-use super::super::{Circuit, Method, Settings};
+use super::super::{Circuit, Interference, Method, Settings, Waveform};
 use super::HbStability;
 
 /// Periods of the transient: a disturbance that doubles in each becomes a million times larger.
@@ -51,7 +51,8 @@ fn transient(
         .devices
         .iter()
         .filter(|d| matches!(d.kind(), Kind::V | Kind::I));
-    let latest = sources.fold(0.0_f64, |a, d| a.max(d.wave.delay));
+    let start = |w: &Waveform| w.special.as_ref().map_or(w.delay, Interference::start);
+    let latest = sources.fold(0.0_f64, |a, d| a.max(start(&d.wave)));
     let first = (latest / period).ceil() + 1.0;
     let settings = Settings {
         stop: (first + PERIODS as f64) * period,

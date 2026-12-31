@@ -26,7 +26,7 @@ const GAP: usize = 4;
 
 /// Number of times 0, `every`, 2 · `every`, ... up to `t_end`.
 fn times(t_end: f64, every: f64) -> usize {
-    (t_end / every + 1e-9).floor() as usize + 1
+    ((t_end / every + 1e-9).floor() as usize).saturating_add(1)
 }
 
 /// File names of the images of a run, in the folder of `--png-dir`.
@@ -112,7 +112,7 @@ impl<'a> Files<'a> {
             }
         }
         if request.view.is_some() {
-            let states = times(end, save_every) + 1 + usize::from(request.steady);
+            let states = times(end, save_every).saturating_add(1 + usize::from(request.steady));
             let n = states.saturating_mul(thermal.grid().cells());
             if n > MAX_VIEW_VALUES {
                 let what = format!("the view needs {n} temperatures; raise save_every or grid_mm");

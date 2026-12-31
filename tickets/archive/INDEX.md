@@ -348,4 +348,6 @@
 | 367 | Bug: `run --mc`, `--wc` and `.step` ignore `--ac-format`, `--noise-detail` and `--strict` | done | 2026-12-31 | dev | [SUMMARY](367-many-runs-ignored-options/SUMMARY.md) |
 | 368 | Bug: `.step dec` with very many points runs for minutes before E1050 | done | 2026-12-31 | dev | [SUMMARY](368-step-log-many-points/SUMMARY.md) |
 | 369 | Bug: `import asc` drops `.hb` and `K` and `F` lines that `run` takes | done | 2026-12-31 | dev | [SUMMARY](369-import-asc-newer-lines/SUMMARY.md) |
+| 370 | Bug: `.hb` refuses circuits with a delayed `wifi` or `rfam` source | done | 2026-12-31 | dev | [SUMMARY](370-hb-delayed-sources/SUMMARY.md) |
 | 371 | Bug: fuse parts with a rating that is no number, thermal tables with a comma in a pad number | done | 2026-12-31 | dev | [SUMMARY](371-fuse-inputs/SUMMARY.md) |
+| 372 | Bug: `layout coil` and `dc` with board thickness 0, `layout thermal` with a tiny `--png-every` | done | 2026-12-31 | dev | [SUMMARY](372-layout-odd-inputs/SUMMARY.md) |

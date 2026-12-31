@@ -911,7 +911,12 @@ fn setup_errors_are_e0903() {
         o.png_every = Some(every);
         assert_eq!(error(&o).to_string(), format!("error E0903: {want}"));
     }
-    (o.png_every, o.png_dir) = (None, None);
+    // LoHuWiKa#372: the count does not wrap to 0. Three images are fine.
+    dir.write("lohuwika-layout.toml", "[thermal]\ndt = 1e-30\n");
+    (o.png_every, o.t_end) = (Some(1e-30), Some(1.0));
+    let want = "error E0903: 18446744073709551615 images; raise --png-every";
+    assert_eq!(error(&o).to_string(), want);
+    (o.png_every, o.png_dir, o.t_end) = (None, None, Some(1e6));
     let text = "[thermal]\nsave_every = 1\n";
     dir.write("lohuwika-layout.toml", text);
     o.view = Some(dir.path().join("v.html"));
