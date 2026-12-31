@@ -125,4 +125,14 @@ mod tests {
         );
         assert_eq!(solve(&[0.0; 2], |_, _| (), 1e-9, 5), (vec![0.0; 2], 0.0));
     }
+
+    #[test]
+    fn a_singular_matrix_gives_the_least_error_and_no_nan() {
+        // A = [1 1; 1 1], b = (1, 0): A x = (s, s), nearest to b at s = 1/2,
+        // the rest (1/2, -1/2) has the relative length sqrt(1/2).
+        let apply = |x: &[f64], y: &mut [f64]| y.fill(x[0] + x[1]);
+        let (x, error) = solve(&[1.0, 0.0], apply, 1e-13, 9);
+        assert!((error - 0.5_f64.sqrt()).abs() < 1e-15, "{error}");
+        assert!((x[0] + x[1] - 0.5).abs() < 1e-15, "{x:?}");
+    }
 }

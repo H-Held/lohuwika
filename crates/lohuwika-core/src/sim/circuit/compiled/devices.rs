@@ -972,4 +972,16 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn exp_and_ln_hold_at_the_ends_of_their_ranges() {
+        for x in [-707.9, -700.0, 700.0, 708.9] {
+            let (a, b) = (exp(x), lohuwika_math::exp(x));
+            assert!(close(a, b, 3.0 * f64::EPSILON), "exp({x}) = {a}, {b}");
+        }
+        for x in [f64::MIN_POSITIVE, 1e-300, 1e300, f64::MAX] {
+            let (a, b) = (ln(x), lohuwika_math::ln(x));
+            assert!(close(a, b, 3.0 * f64::EPSILON), "ln({x}) = {a}, {b}");
+        }
+    }
 }
