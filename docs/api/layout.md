@@ -99,7 +99,7 @@ Errors go to standard error, one line, exact text:
 | E0902 | `error E0902: solver did not converge (residual <r>)`; no output file is written |
 | E0903 | `dc` setup: `dc needs at least one [[dc_source]] in the config`, `'<name>' touches no copper (pad <REF.PAD>)` or `(area on <layer>)`, `'<a>' and '<b>' use the same copper`, `board has no copper layer`, `board has no copper`; `thermal`: `fixed_temperature '<name>' touches no cell of the board`, `'<a>' and '<b>' hold the same place`, `heat_source '<ref>' has no area on the board`, `no steady state: no heat leaves the board (...)`, `<save_every or --png-every> must not be below dt (<s> s)`, `<n> time steps; raise dt`, `<n> images; raise --png-every`, `the view needs <n> temperatures; raise save_every or grid_mm` |
 | E0904 | `error E0904: cannot write '<path>': <reason>` (`--loss-out`, `--png`; `thermal`: `--csv`, `--png-dir`, `--view`) |
-| E0910 | `error E0910: electro-thermal coupling did not converge at t = <s> s` (or `in the steady state`): 50 rounds were not enough. The CSV holds all steps before |
+| E0910 | `error E0910: electro-thermal coupling did not converge at t = <s> s` (or `in the steady state`): 50 rounds were not enough. The CSV holds all steps before. `scenario`: `no time step fits the fuses at t = <s> s`, no step was short enough for the elements |
 | E0911 | `error E0911: temperature <T> °C at (<x>, <y>) mm; model not valid`: above 1000 °C. The CSV holds all steps before |
 | E0912 | `error E0912: dt must be > 0` |
 | E0940 | `error E0940: reference net '<net>' not found` |
@@ -1116,7 +1116,8 @@ equal_within = 0.01             # each current against their mean, while all fus
 **Model.** Current and heat as in [`thermal`](#tool-thermal-temperature-over-time-lohuwika037), solved together with one
 temperature per fuse element: `c_th·dT/dt = I²·R(T) − (T − T_pads)/r_th`, `R(T) = r_cold·(1 + tempco·(T − 25 °C))`, the
 same equations as the [fuse part](../parts/fuses.md). `T_pads` is the mean of its two pads. The electrical loss of a fuse
-goes half into each pad. An element at `t_melt` opens for ever (10⁹ Ω); after the last blow the run ends.
+goes half into each pad. An element at `t_melt` opens for ever (10⁹ Ω), at t = 0 too when it starts at
+or above it; after the last blow the run ends.
 
 **Time steps.** At most `dt` of `[thermal]`, at most 10 K more in an element, and shorter so that a step ends when an
 element melts (0 to 0.5 K above `t_melt`). In `edge` the first blow moves by 0.8 % with steps of 0.02 s and by 1.4 %

@@ -160,19 +160,41 @@ impl Room {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Duration;
 
     /// `n` runs of `size` bytes on `jobs` threads, each written after its end; the most bytes
     /// held at once and the most runs open at once.
-    fn work(n: usize, jobs: usize, size: u64, max_ram: Option<u64>) -> (u64, usize) {
+    ///
+    /// The runs after the first one, which is alone, end only when `together` were open at the
+    /// same time, at the latest after 10 s. TC-396-1: before, every run ended after 2 ms, also
+    /// when the system had not yet let another thread go on. Thread `k` starts `k * late` ms
+    /// after the first one, as on a busy machine.
+    fn work(
+        (n, jobs): (usize, u64),
+        size: u64,
+        max_ram: Option<u64>,
+        together: u64,
+        late: u64,
+    ) -> (u64, usize) {
         let room = Room::new(n, max_ram, None);
+        let start = std::time::Instant::now();
         let (now, most) = (AtomicU64::new(0), AtomicU64::new(0));
         std::thread::scope(|s| {
-            for _ in 0..jobs {
-                s.spawn(|| {
+            for thread in 0..jobs {
+                let (room, now, most, start) = (&room, &now, &most, &start);
+                s.spawn(move || {
+                    std::thread::sleep(Duration::from_millis(thread * late));
                     while let Some(k) = room.take() {
                         let held = now.fetch_add(size, Ordering::SeqCst) + size;
                         most.fetch_max(held, Ordering::SeqCst);
-                        std::thread::sleep(std::time::Duration::from_millis(2));
+                        // Time for one run too many.
+                        std::thread::sleep(Duration::from_millis(2));
+                        while k > 0
+                            && most.load(Ordering::SeqCst) < together * size
+                            && start.elapsed() < Duration::from_secs(10)
+                        {
+                            std::thread::sleep(Duration::from_millis(1));
+                        }
                         room.ended(k, size, Some(size));
                         now.fetch_sub(size, Ordering::SeqCst);
                         room.written(k, ());
@@ -186,14 +208,17 @@ mod tests {
 
     #[test]
     fn c5_budget_for_two_results_holds_two() {
-        assert_eq!(work(8, 8, 100, Some(250)), (200, 2));
-        assert_eq!(work(8, 8, 100, Some(200)), (200, 2));
-        assert_eq!(work(8, 8, 100, Some(199)), (100, 1));
+        for late in [0, 20] {
+            let work = |max_ram, together| work((8, 8), 100, Some(max_ram), together, late);
+            assert_eq!(work(250, 2), (200, 2));
+            assert_eq!(work(200, 2), (200, 2));
+            assert_eq!(work(199, 1), (100, 1));
+        }
     }
 
     #[test]
     fn c8_a_result_above_the_budget_runs_alone() {
-        assert_eq!(work(4, 4, 100, Some(1)), (100, 1));
+        assert_eq!(work((4, 4), 100, Some(1), 1, 0), (100, 1));
         let room = Room::new(2, Some(1), None);
         assert!(!room.too_small());
         let k = room.take().unwrap();

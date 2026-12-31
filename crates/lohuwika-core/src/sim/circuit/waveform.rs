@@ -149,24 +149,24 @@ impl Waveform {
             return f64::INFINITY;
         }
         let cycle = ((t - self.delay) / self.period).floor();
-        let start = self.delay + cycle * self.period;
         let tol = 1e-13 * 1.0_f64.max(t.abs());
-        for boundary in [
-            start,
-            start + self.rise,
-            start + self.rise + self.on,
-            start + self.rise + self.on + self.fall,
-            start + self.period,
-        ] {
-            if boundary > t + tol {
-                return boundary;
+        // At the end of a period the quotient may be rounded to the period before: then its
+        // corners are all behind `t`, and those of the next period count (LoHuWiKa#393).
+        for start in [cycle, cycle + 1.0].map(|k| self.delay + k * self.period) {
+            for boundary in [
+                start,
+                start + self.rise,
+                start + self.rise + self.on,
+                start + self.rise + self.on + self.fall,
+                start + self.period,
+            ] {
+                if boundary > t + tol {
+                    return boundary;
+                }
             }
         }
-        if self.cycles > 0 {
-            f64::INFINITY
-        } else {
-            start + 2.0 * self.period
-        }
+        // Only for periods below the tolerance.
+        t + self.period.max(2.0 * tol)
     }
 
     /// Largest time step the solver may take at `t` (infinity: no limit). Only interference
@@ -237,5 +237,80 @@ impl Waveform {
             return invalid("invalid sine parameters");
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 1 us wide trapezoid every 10 us, as in LoHuWiKa#393.
+    fn pulse(delay: f64, cycles: i64) -> Waveform {
+        Waveform {
+            high: 1.0,
+            pulse: true,
+            delay,
+            rise: 0.1e-6,
+            on: 0.9e-6,
+            fall: 0.1e-6,
+            period: 10e-6,
+            cycles,
+            ..Waveform::default()
+        }
+    }
+
+    /// The corners from 0 on, at most `most`.
+    fn corners(w: &Waveform, most: usize) -> Vec<f64> {
+        let next = |t: &f64| Some(w.next_event(*t)).filter(|e| e.is_finite());
+        std::iter::successors(next(&0.0), next).take(most).collect()
+    }
+
+    /// LoHuWiKa#393 C1: every corner of 500 periods, none twice and none left out.
+    #[test]
+    fn t393_c1_every_corner_of_every_period() {
+        for delay in [0.0, 1e-3] {
+            let w = pulse(delay, 0);
+            let offsets = [0.0, 0.1e-6, 1.0e-6, 1.1e-6];
+            let all = (0..501).flat_map(|k| offsets.map(|o| delay + f64::from(k) * 10e-6 + o));
+            // A corner at 0 is the start, not an event after it.
+            let want: Vec<f64> = all.filter(|t| *t > 0.0).take(2000).collect();
+            let got = corners(&w, 2000);
+            for (k, (got, want)) in got.iter().zip(&want).enumerate() {
+                assert!((got - want).abs() < 1e-12, "{delay} {k}: {got}, not {want}");
+            }
+            assert_eq!(got.len(), 2000);
+        }
+    }
+
+    /// LoHuWiKa#393 C3: the last pulse is complete, then there is no corner.
+    #[test]
+    fn t393_c3_no_corner_after_the_last_pulse() {
+        for (delay, cycles) in [(1e-3, 7), (0.0, 300), (1e-3, 300)] {
+            let w = pulse(delay, cycles);
+            let got = corners(&w, 5000);
+            let n = cycles as usize * 4;
+            // The end of the last period counts as a corner, the start at 0 does not.
+            assert_eq!(got.len(), if delay > 0.0 { n + 1 } else { n });
+            let end = delay + cycles as f64 * 10e-6;
+            assert!((got[got.len() - 1] - end).abs() < 1e-12);
+            assert!((got[got.len() - 2] - (end - 8.9e-6)).abs() < 1e-12);
+            assert!(w.next_event(end).is_infinite() && w.next_event(end + 1.0).is_infinite());
+        }
+    }
+
+    /// Corners at the same time count once, and the walk always goes on.
+    #[test]
+    fn t393_corners_at_one_time_count_once() {
+        let mut w = pulse(0.0, 0);
+        (w.rise, w.fall) = (0.0, 0.0);
+        let got = corners(&w, 600);
+        for (k, t) in got.iter().enumerate() {
+            let (period, half) = (k.div_ceil(2), (k + 1) % 2);
+            let want = period as f64 * 10e-6 + half as f64 * 0.9e-6;
+            assert!((t - want).abs() < 1e-12, "{k}: {t}, not {want}");
+        }
+        // Shorter than the tolerance: no corner can be named, the time still goes on.
+        (w.on, w.period) = (0.0, 1e-14);
+        assert!(w.next_event(1.0) > 1.0);
     }
 }

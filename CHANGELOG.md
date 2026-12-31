@@ -648,6 +648,14 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- PULSE sources: the corners after the end of a period could be skipped (rounding). With a largest step above the pulse width single
+  pulses were too small, without a warning: 190 of 500 in the example of the ticket, mean value 0.0916 V instead of 0.1 V. Changed runs:
+  periodic pulses with a largest step above the pulse width ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#393). (Z)
+- `lohuwika layout scenario`: a fuse at or above its melting point at the start is blown at t = 0; before, the run ended in E0902 or
+  E0910 (LoHuWiKa#397). (Z)
+- Versions of libraries: `1.0.0-rc.10` is higher than `1.0.0-rc.2` (SemVer 2.0.0, section 11). `library/SPEC.md` says that `^0.2.0` does
+  not accept `0.3.0`, as the program did before (LoHuWiKa#394). (Z)
+- `lohuwika calc`: 4 significant digits also from 10000 to 999999 without a prefix: `1.235e4 mm` instead of `12346 mm` (LoHuWiKa#395). (Z)
 - A run with nodes that only inductors join to ground (an LED strip at the end of a line) could go back to steps below 1 % of
   the maximum step each time it had left them. A short at the end of such a line: 1.6 s and 49 MB instead of 31 s and 1.7 GB.
   The 50 circuits of the speed test give the same bytes (LoHuWiKa#389). (Z)
