@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Tests for code that had none: a loop as the value of an element in `lohuwika live`, breaks and plated pads in `layout coil`, held pads and
+  the colour range in `layout thermal`, all reasons of E1153 and the notice of an unchecked steady state in `.hb`, a fit of a fuse that misses
+  its curve. Three old tests check more (TC-373-1 to TC-373-3). No change of the programs (LoHuWiKa#373). (Z)
 - Tests of the tool `dc` against exact solutions: squares of several sizes, rectangles, right-angle bend (0.5587
   squares), ring and width step, with the convergence on finer grids. No change of the programs (LoHuWiKa#384). (Z)
 - The runs of the motors, sources and controls at the limits of their parameters also check conservation laws: currents
