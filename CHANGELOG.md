@@ -620,6 +620,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   warning "coupled inductances are constant" is gone. Each winding has a leakage flux, both have one common flux, so no
   coupling from -1 to 1 makes energy ([docs/parts/inductors.md](docs/parts/inductors.md#coupled-windings-that-saturate)). Rust:
   `Circuit::couple_saturating`. Parts without a table give the same results as before (LoHuWiKa#328). (Z)
+- `lohuwika route`: pads of one net whose vias would be closer than the hole to hole distance get vias with that distance; before, the net stayed
+  unrouted (LoHuWiKa#382). (Z)
 - `lohuwika-mcp`: `create_part` made QFN packages with many pins on a small body, for example `QFN-24_3x3mm_P0.4mm`, with pads that touch at
   the corners. Now 0.15 mm stay free. A QFP or QFN that is not square is refused (E1433), a drill has to be smaller than both sides of its
   pad, a `circle` is round, E1434 also counts for `[[fuse.curve]]`, own pads are not called IPC-7351, ids of more than 100 characters work, a
