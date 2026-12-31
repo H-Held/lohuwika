@@ -259,10 +259,11 @@ mod tests {
             placed("res", Some("R1")),
             placed("RES", Some("load 2")),
             placed("cap", None),
+            placed("res", Some("r9")),
         ])
         .expect("standard symbols");
         let names: Vec<&str> = found.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["R1", "Rload_2", "C_3"]);
+        assert_eq!(names, ["R1", "Rload_2", "C_3", "r9"]);
     }
 
     #[test]
