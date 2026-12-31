@@ -1,10 +1,10 @@
 # 102 - Decoupling: apply the manufacturer reference layout automatically
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (board edits through the MCP edit tools, collisions, safe backup)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/102-decoupling-apply-reference
 - Merge into: dev
