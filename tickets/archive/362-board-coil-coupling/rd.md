@@ -1,10 +1,10 @@
 # 362 - Magnetic coupling between copper parts of the board
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (mutual partial inductance exists, passivity of many `K`)
 - Task: INT-04 (rest)
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/362-board-coil-coupling
 - Merge into: dev

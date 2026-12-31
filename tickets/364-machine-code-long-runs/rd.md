@@ -10,7 +10,8 @@
 - Merge into: dev
 - Needs: 192 merged (same files)
 - Related: 163, 192, 201, 333, 358, 359
-- Decision: [192](../../decisions/closed/2026-12-26-192-timer-l1-speed.md) (closed: A)
+- Decision: [192](../../decisions/closed/2026-12-26-192-timer-l1-speed.md) (closed: A),
+  [364](../../decisions/open/2026-12-31-364-co-simulation-bytes.md) (open: bytes of a co-simulation, R5)
 - Version impact: Y
 
 ## Goal
