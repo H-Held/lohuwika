@@ -129,40 +129,19 @@ impl Tree {
         }
     }
 
-    /// The branches from node `a` to node `b`.
-    pub fn way(&self, a: usize, b: usize) -> Vec<usize> {
-        // Branch over which each node was reached.
-        let mut over = vec![usize::MAX; self.nodes];
-        let mut open = vec![a];
-        while let Some(n) = open.pop() {
-            for (k, e) in self.edges.iter().enumerate() {
-                let next = match (e.a == n, e.b == n) {
-                    (true, _) => e.b,
-                    (_, true) => e.a,
-                    _ => continue,
-                };
-                if next != a && over[next] == usize::MAX {
-                    over[next] = k;
-                    open.push(next);
-                }
-            }
-        }
-        let mut way = Vec::new();
-        let mut at = b;
-        while at != a && over[at] != usize::MAX {
-            let e = &self.edges[over[at]];
-            way.push(over[at]);
-            at = e.a + e.b - at;
-        }
-        way.reverse();
-        way
+    fn ends(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.edges.iter().map(|e| (e.a, e.b))
     }
 
     /// Per terminal: it is on the side `a` of branch `k`.
     pub fn side(&self, k: usize) -> Vec<bool> {
         let a = self.edges[k].a;
-        let near = |t: usize| !self.way(a, t).contains(&k);
-        (0..self.terminals).map(near).collect()
+        // Without branch `k` only that side is reached.
+        let others = self.ends().enumerate().filter(|(i, _)| *i != k);
+        let from = reach(self.nodes, others, a);
+        (0..self.terminals)
+            .map(|t| t == a || from[t].is_some())
+            .collect()
     }
 
     /// Largest difference to the resistances `d`, as part of the largest of them.
@@ -170,8 +149,9 @@ impl Tree {
         let n = self.terminals;
         let (mut off, mut largest) = (0.0_f64, 0.0_f64);
         for a in 0..n {
+            let from = reach(self.nodes, self.ends().enumerate(), a);
             for b in a + 1..n {
-                let ohms: f64 = self.way(a, b).iter().map(|k| self.edges[*k].ohms).sum();
+                let ohms: f64 = back(&from, b).iter().map(|k| self.edges[*k].ohms).sum();
                 off = off.max((ohms - d[a * n + b]).abs());
                 largest = largest.max(d[a * n + b]);
             }
@@ -180,9 +160,60 @@ impl Tree {
     }
 }
 
+/// The branches from node `a` to node `b` of a tree with these ends of its branches.
+pub(crate) fn way(
+    nodes: usize,
+    ends: impl Iterator<Item = (usize, usize)>,
+    a: usize,
+    b: usize,
+) -> Vec<usize> {
+    back(&reach(nodes, ends.enumerate(), a), b)
+}
+
+/// Per node the branch over which it is reached from `a`, and the node before it.
+fn reach(
+    nodes: usize,
+    ends: impl Iterator<Item = (usize, (usize, usize))>,
+    a: usize,
+) -> Vec<Option<(usize, usize)>> {
+    let mut at: Vec<Vec<(usize, usize)>> = vec![Vec::new(); nodes];
+    for (k, (p, q)) in ends {
+        at[p].push((k, q));
+        at[q].push((k, p));
+    }
+    let mut from = vec![None; nodes];
+    let mut open = vec![a];
+    while let Some(n) = open.pop() {
+        for &(k, next) in &at[n] {
+            if next != a && from[next].is_none() {
+                from[next] = Some((k, n));
+                open.push(next);
+            }
+        }
+    }
+    from
+}
+
+/// The branches to `b` out of [`reach`], from its start on.
+fn back(from: &[Option<(usize, usize)>], mut b: usize) -> Vec<usize> {
+    let mut way = Vec::new();
+    while let Some((k, before)) = from[b] {
+        way.push(k);
+        b = before;
+    }
+    way.reverse();
+    way
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    impl Tree {
+        fn way(&self, a: usize, b: usize) -> Vec<usize> {
+            way(self.nodes, self.ends(), a, b)
+        }
+    }
 
     /// Resistances between the first `n` nodes of a tree.
     fn far(n: usize, edges: &[(usize, usize, f64)]) -> Vec<f64> {

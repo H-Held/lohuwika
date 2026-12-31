@@ -141,18 +141,28 @@ pub(crate) fn inductance(g: &Grid, depth: &[f64], x: &[f64], y: &[f64], barrels:
     }
     // Every bar is `h` long; mm to m.
     let flat = MU0_4PI * sum * g.h * g.h * 1e-3;
-    let m = |v: f64| v * 1e-3;
     let mut upright = 0.0;
     for (k, p) in barrels.iter().enumerate() {
         for (n, q) in barrels.iter().enumerate().skip(k) {
-            let (dx, dy) = (p.at.0 - q.at.0, p.at.1 - q.at.1);
-            let apart = (dx * dx + dy * dy).sqrt().max(p.radius.max(q.radius));
-            let ends = |b: &Barrel| (m(b.z.0), m(b.z.1));
             let weight = if n == k { 1.0 } else { 2.0 };
-            upright += weight * p.amps * q.amps * filaments(ends(p), ends(q), m(apart));
+            upright += weight * p.amps * q.amps * pair(p, q);
         }
     }
     flat + upright
+}
+
+/// Mutual inductance of two barrels in H, for 1 A in each.
+fn pair(p: &Barrel, q: &Barrel) -> f64 {
+    let m = |v: f64| v * 1e-3;
+    let (dx, dy) = (p.at.0 - q.at.0, p.at.1 - q.at.1);
+    let apart = (dx * dx + dy * dy).sqrt().max(p.radius.max(q.radius));
+    let ends = |b: &Barrel| (m(b.z.0), m(b.z.1));
+    filaments(ends(p), ends(q), m(apart))
+}
+
+/// The runs on one layer.
+fn on(runs: &[Run], layer: usize) -> Vec<&Run> {
+    runs.iter().filter(|r| r.layer == layer).collect()
 }
 
 /// The currents of one coil for 1 A from `from` to `to`, for the coupling with other coils of the
@@ -204,20 +214,14 @@ impl Field {
         let mut sum = 0.0;
         for a in 0..self.depth.len() {
             for b in 0..other.depth.len() {
-                let pairs = |k: usize| {
-                    let of = |f: &Field, l: usize| -> Vec<usize> {
-                        let on = f.both[k].iter().enumerate();
-                        on.filter(|(_, r)| r.layer == l).map(|(i, _)| i).collect()
-                    };
-                    (of(self, a), of(other, b))
-                };
+                let pairs = |k: usize| (on(&self.both[k], a), on(&other.both[k], b));
                 let lists = [pairs(0), pairs(1)];
                 // The offsets that occur: columns with their sign, rows without.
                 let (mut lo, mut hi) = (isize::MAX, isize::MIN);
                 let (mut near, mut far) = (usize::MAX, 0);
-                for (k, (ps, qs)) in lists.iter().enumerate() {
-                    for p in ps.iter().map(|i| &self.both[k][*i]) {
-                        for q in qs.iter().map(|i| &other.both[k][*i]) {
+                for (ps, qs) in &lists {
+                    for p in ps {
+                        for q in qs {
                             lo = lo.min(first(p, q) - at(p.amps.len() - 1));
                             hi = hi.max(first(p, q) + at(q.amps.len() - 1));
                             near = near.min(rows(p, q));
@@ -239,9 +243,9 @@ impl Field {
                         *m = means.prisms(self.h, t, d);
                     }
                 }
-                for (k, (ps, qs)) in lists.iter().enumerate() {
-                    for p in ps.iter().map(|i| &self.both[k][*i]) {
-                        for q in qs.iter().map(|i| &other.both[k][*i]) {
+                for (ps, qs) in &lists {
+                    for p in ps {
+                        for q in qs {
                             let row = (rows(p, q) - near) * width;
                             for (i, amps) in p.amps.iter().enumerate() {
                                 let from = row + (first(p, q) - at(i) - lo) as usize;
@@ -253,14 +257,10 @@ impl Field {
             }
         }
         let flat = MU0_4PI * sum * self.h * self.h * 1e-3;
-        let m = |v: f64| v * 1e-3;
         let mut upright = 0.0;
         for p in &self.barrels {
             for q in &other.barrels {
-                let (dx, dy) = (p.at.0 - q.at.0, p.at.1 - q.at.1);
-                let apart = (dx * dx + dy * dy).sqrt().max(p.radius.max(q.radius));
-                let ends = |b: &Barrel| (m(b.z.0), m(b.z.1));
-                upright += p.amps * q.amps * filaments(ends(p), ends(q), m(apart));
+                upright += p.amps * q.amps * pair(p, q);
             }
         }
         flat + upright

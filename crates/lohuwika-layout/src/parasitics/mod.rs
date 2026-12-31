@@ -18,9 +18,9 @@ use crate::board::{Board, Pad};
 use crate::coil::energy::{self, Barrel};
 use crate::coil::shapes::{self, Shape};
 use crate::coil::{self, CoilBoard, Currents, MAX_PIECES};
-use crate::config::{DcConfig, DcElement, DcPlace, DcPort};
+use crate::config::{DcConfig, DcElement, DcPlace};
 use crate::dc::raster::{Raster, NONE};
-use crate::dc::{self, solver, GroupKind};
+use crate::dc::{self, solver, GroupKind, Painted};
 use crate::LayoutError;
 use tree::Tree;
 
@@ -425,7 +425,7 @@ fn solve(
         )));
     }
     let warm = width::temperatures(&own, dc, r);
-    let results = solve_pads(&own, dc, &pads, &cells, r, &warm, &shapes);
+    let results = solve_pads(&own, dc, &pads, &cells, &painted, &warm, &shapes);
     let count = pads.len();
     // From each terminal to the first one.
     let mut volts = vec![vec![0.0; count]];
@@ -497,41 +497,29 @@ fn solve_pads(
     dc: &DcConfig,
     pads: &[(String, String)],
     cells: &[usize],
-    r: &Raster,
+    painted: &Painted,
     warm: &[f64],
     shapes: &[&Shape],
 ) -> Vec<PadResult> {
+    let r = &painted.raster;
     let one = |i: usize| -> PadResult {
-        let port = |id: &str, current: Option<f64>| DcPort {
-            name: id.to_owned(),
-            place: DcPlace::Pad(id.to_owned()),
-            current,
-            voltage: current.is_none().then_some(0.0),
-            resistance: None,
-            line: 0,
-        };
-        let setup = DcConfig {
-            sources: vec![port(&pads[i].0, Some(1.0))],
-            sinks: vec![port(&pads[0].0, None)],
-            ..dc.clone()
-        };
+        let place = |p: usize| DcPlace::Pad(pads[p].0.clone());
+        let (from, to) = ((&*pads[i].0, &place(i)), (&*pads[0].0, &place(0)));
+        let setup = coil::one_amp(dc, from, to, 0);
         let apart = || format!("no copper from pad {} to pad {}", pads[i].1, pads[0].1);
-        let s = match dc::solve_with(own, &setup, Some(warm), solver::solve) {
+        let s = match dc::solve_painted_with(own, &setup, painted, Some(warm), solver::solve) {
             Ok(s) => s,
             Err(e) if e.code == "E0900" => return Ok(Err(apart())),
             Err(e) => return Err(e),
         };
-        let end = |p: usize| coil::end_group(&s, "", &DcPlace::Pad(pads[p].0.clone()));
+        let end = |p: usize| coil::end_group(&s, "", &place(p));
         let (Some(from), Some(to)) = (end(i), end(0)) else {
             return Ok(Err(apart()));
         };
         let c = coil::currents(own, &setup, &s, [from, to], Some(warm))?;
-        if let Some(gap) = shapes::closed_gap(r, shapes, &|k| coil::significant(&r.grid, &c, k)) {
-            return Ok(Err(format!(
-                "grid_mm {} closes a gap of {:.3} mm in the copper on {} at ({:.2}, {:.2}); \
-                 lower grid_mm",
-                r.grid.h, gap.width, r.grid.layers[gap.layer], gap.at.0, gap.at.1
-            )));
+        let counts = |k| coil::significant(&r.grid, &c, k);
+        if let Some(gap) = shapes::closed_gap(r, shapes, &counts) {
+            return Ok(Err(shapes::closes(&r.grid, &gap)));
         }
         let by_name: BTreeMap<&str, f64> = s.pads.iter().map(|(n, v)| (n.as_str(), *v)).collect();
         // A pad that hangs on nothing has none; its own turn names it.
@@ -582,17 +570,8 @@ impl NetTree {
     /// Resistance (ohm) and inductance (H) of the copper from node `a` to node `b`: the sum of the branches
     /// between them.
     pub fn between(&self, a: usize, b: usize) -> (f64, f64) {
-        let edges = self.branches.iter().map(|b| tree::Edge {
-            a: b.a,
-            b: b.b,
-            ohms: b.ohms,
-        });
-        let tree = Tree {
-            terminals: self.terminals.len(),
-            nodes: self.nodes,
-            edges: edges.collect(),
-        };
-        let way = tree.way(a, b);
+        let ends = self.branches.iter().map(|b| (b.a, b.b));
+        let way = tree::way(self.nodes, ends, a, b);
         let sum = |of: &dyn Fn(&Branch) -> f64| way.iter().map(|k| of(&self.branches[*k])).sum();
         (sum(&|b| b.ohms), sum(&|b| b.henries))
     }

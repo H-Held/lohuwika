@@ -277,11 +277,6 @@ impl Painted {
     }
 }
 
-/// The copper of `board` on its grid, without a solution (LoHuWiKa#178).
-pub(crate) fn copper(board: &Board, dc: &DcConfig) -> Result<Raster, LayoutError> {
-    Ok(paint(board, dc, grid(board, dc)?).raster)
-}
-
 /// Paint the board into a raster with groups (pads, via lands, areas).
 pub(crate) fn paint(board: &Board, dc: &DcConfig, grid: Grid) -> Painted {
     let mut warnings = Vec::new();
@@ -487,15 +482,19 @@ pub(crate) fn solve_with(
 ) -> Result<Solution, LayoutError> {
     check_ports(dc)?;
     let painted = paint(board, dc, grid(board, dc)?);
-    solve_nodes(
-        board,
-        dc,
-        &painted,
-        temperature,
-        None,
-        &|| false,
-        Some(solver),
-    )
+    solve_painted_with(board, dc, &painted, temperature, solver)
+}
+
+/// [`solve_with`] on a painted board, for a `dc` that passed [`check_ports`].
+pub(crate) fn solve_painted_with(
+    board: &Board,
+    dc: &DcConfig,
+    painted: &Painted,
+    temperature: Option<&[f64]>,
+    solver: Solver,
+) -> Result<Solution, LayoutError> {
+    let never = || false;
+    solve_nodes(board, dc, painted, temperature, None, &never, Some(solver))
 }
 
 /// As [`solve_until`] on a painted board, for a `dc` that passed [`check_ports`]. `start`: voltage

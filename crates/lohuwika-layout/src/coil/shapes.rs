@@ -5,7 +5,7 @@
 //! far too small without any sign of it.
 
 use crate::board::{Board, Pad, Zone};
-use crate::dc::raster::{self, Raster, NONE};
+use crate::dc::raster::{self, Grid, Raster, NONE};
 use crate::geom::{self, BBox, Pt};
 
 /// Longest straight piece of an arc track, mm.
@@ -291,7 +291,7 @@ pub(crate) fn shapes(board: &Board, layers: &[String]) -> Vec<(Option<String>, S
 }
 
 /// The nets of the shapes that touch the box from `a` to `b` on `layer`, sorted.
-pub(crate) fn nets_under(
+pub(super) fn nets_under(
     shapes: &[(Option<String>, Shape)],
     layer: &str,
     a: Pt,
@@ -319,6 +319,14 @@ pub(crate) struct Closed {
     pub width: f64,
     pub layer: usize,
     pub at: Pt,
+}
+
+/// What the user can do about `gap`.
+pub(crate) fn closes(g: &Grid, gap: &Closed) -> String {
+    format!(
+        "grid_mm {} closes a gap of {:.3} mm in the copper on {} at ({:.2}, {:.2}); lower grid_mm",
+        g.h, gap.width, g.layers[gap.layer], gap.at.0, gap.at.1
+    )
 }
 
 /// The first gap between copper of `shapes` (one net) that the raster closes although nothing
