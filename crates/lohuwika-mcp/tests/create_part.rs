@@ -630,6 +630,123 @@ fn the_pads_of_every_package_keep_their_distance() {
     }
 }
 
+/// LoHuWiKa#380: many pins on a small body. The heel at the corners is shorter, the toe is not.
+#[test]
+fn t380_rows_keep_their_distance_at_the_corners() {
+    for (name, outer) in [
+        ("QFN-12_2x2mm_P0.5mm", 2.0),
+        ("QFN-20_3x3mm_P0.4mm", 3.0),
+        ("QFN-24_3x3mm_P0.4mm", 3.0),
+        ("QFN-24-1EP_3x3mm_P0.4mm_EP1.7x1.7mm", 3.0),
+        ("QFN-32_4x4mm_P0.4mm", 4.0),
+        ("QFN-32-1EP_4x4mm_P0.4mm_EP2.65x2.65mm", 4.0),
+        ("QFN-40_5x5mm_P0.4mm", 5.0),
+        ("LQFP-64_7x7mm_P0.4mm", 9.0),
+    ] {
+        let p = package::named(name).unwrap_or_else(|| panic!("{name}"));
+        for (k, a) in p.pads.iter().enumerate() {
+            assert!(a.w > 0.12 && a.h > 0.12, "{name} {a:?}");
+            for b in &p.pads[k + 1..] {
+                let gap = ((a.x - b.x).abs() - (a.w + b.w) / 2.0)
+                    .max((a.y - b.y).abs() - (a.h + b.h) / 2.0);
+                assert!(gap > 0.149, "{name}: {a:?} {b:?} {gap}");
+            }
+        }
+        // The pads go past the lead ends, and stay longer than wide.
+        let first = &p.pads[0];
+        assert!(first.x - first.w / 2.0 < -outer / 2.0 - 0.2, "{name}");
+        assert!(first.w > first.h, "{name} {first:?}");
+    }
+    let s = setup("t380-quad");
+    for name in [
+        "QFN-28-1EP_4x5mm_P0.5mm_EP2.65x3.65mm",
+        "LQFP-100_14x20mm_P0.65mm",
+    ] {
+        let text = format!("error E1433: unknown package '{name}'; give a pad list");
+        s.refused(&with(opamp(), "package", json!(name)), REFUSED, &text);
+    }
+}
+
+#[test]
+fn t380_a_hole_is_smaller_than_its_pad() {
+    let s = setup("t380-hole");
+    let pad = |w: f64, h: f64, shape: &str, drill: f64| {
+        let mut list = pads(8);
+        list[0] = json!({"number": "1", "x_mm": -5, "y_mm": 0, "width_mm": w, "height_mm": h,
+            "shape": shape, "drill_mm": drill});
+        with(with(opamp(), "pads", list), "package", json!("own_8"))
+    };
+    let large = "pad 1 of 'pads': the drill is larger than the pad";
+    s.refused(&pad(1.0, 3.0, "oval", 2.0), -32602, large);
+    s.refused(&pad(3.0, 1.0, "rect", 1.0), -32602, large);
+    let round = "pad 1 of 'pads': a circle needs width_mm equal to height_mm";
+    s.refused(&pad(2.0, 3.0, "circle", 1.0), -32602, round);
+    result(&s.create(&pad(1.0, 3.0, "oval", 0.9)));
+    // Nobody calculated these pads.
+    let file = &s.files()["kicad/lohuwika.pretty/own_8.kicad_mod"];
+    assert!(
+        file.contains("(descr \"own_8, pads as given to create_part\")"),
+        "{file}"
+    );
+    let s = setup("t380-known");
+    result(&s.create(&opamp()));
+    let file = &s.files()[&format!("kicad/lohuwika.pretty/{SOIC}.kicad_mod")];
+    assert!(
+        file.contains(&format!("(descr \"{SOIC}, IPC-7351 level B\")")),
+        "{file}"
+    );
+}
+
+#[test]
+fn t380_the_source_of_a_fuse_point_is_a_citation() {
+    let s = setup("t380-source");
+    let curve = |n: usize| {
+        let mut args = opamp();
+        args["data"]["fuse"] =
+            json!({"curve": [{"multiple": 2, "t_max": 1, "source": "x".repeat(n)}]});
+        args
+    };
+    let text = "error E1434: source text over 300 characters; cite, do not copy";
+    s.refused(&curve(301), REFUSED, text);
+    // With 300 the next check answers: the rest of the table is missing.
+    let e = error(&s.create(&curve(300)));
+    assert!(e.0 == REFUSED && !e.1.contains("E1434"), "{e:?}");
+}
+
+#[test]
+fn t380_long_ids_and_many_pins() {
+    let s = setup("t380-limits");
+    let id = format!("generic_{}", "x".repeat(100));
+    let args = with(without(opamp(), "package"), "pads", pads(8));
+    result(&s.create(&with(args.clone(), "id", json!(id))));
+    assert!(s
+        .files()
+        .contains_key(&format!("kicad/lohuwika.pretty/{id}.kicad_mod")));
+    // Another name of that length is refused as before.
+    let name = with(args, "package", json!("y".repeat(101)));
+    let text = "the name of a footprint has 1 to 100 of A-Z, a-z, 0-9, _, - and .";
+    s.refused(&name, -32602, text);
+    // The limit comes before the search for a number that is there twice.
+    let numbers: Vec<u32> = (0..2000).chain([0]).collect();
+    let many = json!([{"number": numbers, "type": "no_connect"}]);
+    s.refused(&with(opamp(), "pins", many), -32602, "more than 2000 pins");
+}
+
+/// The symbol library is a link to a file for several projects.
+#[cfg(unix)]
+#[test]
+fn t380_a_linked_symbol_library_stays_a_link() {
+    let s = setup("t380-link");
+    result(&s.create(&opamp()));
+    let (link, shared) = (s.library.join(SYMBOLS), s.dir.join("shared.kicad_sym"));
+    std::fs::rename(&link, &shared).unwrap();
+    std::os::unix::fs::symlink(&shared, &link).unwrap();
+    result(&s.create(&with(opamp(), "id", json!("generic_second"))));
+    assert!(link.is_symlink());
+    let text = std::fs::read_to_string(&shared).unwrap();
+    assert!(text.contains("generic_test_opamp") && text.contains("generic_second"));
+}
+
 /// C3: the real `kicad-cli` of KiCad 10 loads the symbol and the footprint of every package.
 #[test]
 #[ignore = "needs kicad-cli of KiCad 10 in KICAD_CLI"]

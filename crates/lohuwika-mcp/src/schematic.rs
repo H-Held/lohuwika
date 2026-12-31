@@ -231,7 +231,7 @@ pub(crate) fn broken(cfg: &CheckConfig, cli: &Path, tmp: &Path, bad: &BadSheet) 
     if std::fs::copy(&bad.file, &copy).is_ok() {
         let out = tmp.join("svg");
         let args = svg_args("sch", &[], &out, &copy);
-        if let Err(e) = checks::run_checked(cfg, "the image", cli, &args, tmp, &[0]) {
+        if let Err(e) = checks::run_checked(cfg, "kicad-cli", cli, &args, tmp, &[0]) {
             let text = format!("cannot read sheet {}: {}", bad.file.display(), e.message);
             return McpError { message: text, ..e };
         }

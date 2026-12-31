@@ -160,7 +160,7 @@ with `code`, the exact `message` and `data.error` (stable name).
 | -32006 | `kicad_error` | KiCad's `error_message`, unchanged (for example `KiCad is busy and cannot respond to API requests right now`); empty: `KiCad answered <AS_STATUS>`. Unreadable answer: `unexpected answer from KiCad: <reason>` |
 | -32007 | `lohuwika_error` | `LoHuWiKa gave no valid version: <reason>`, `cannot start LoHuWiKa <path>: <reason>`, `LoHuWiKa did not answer --version --json within 10 s` |
 | -32008 | `no_document` | `no open document` (also: no PCB editor or no board open for the edit tools), `no saved schematic: <path> does not exist` |
-| -32009 | `check_failed` | `kicad-cli failed with exit code <n>: <stderr>`, `kicad-cli failed with signal <n>: <stderr>` (stdout if stderr is empty; without `: ...` if both are empty), `cannot start kicad-cli <path>: <reason>`, `cannot read DRC report: <reason>`, `cannot read ERC report: <reason>`, `KiCad did not write the board copy <path>`, `cannot copy <file> for the DRC: <reason>`, `cannot create a temporary folder: <reason>`; `create_part`: `no library of the project; start with --library <dir>`, `library folder <dir> does not exist`, `library.toml does not list <file>; add "parts/*.toml" to 'parts'`, `cannot use <file>: <reason>`, `cannot read <file>: <reason>`, `cannot write <file>: <reason>`, `kicad/lohuwika.kicad_sym was changed during the check; try again` |
+| -32009 | `check_failed` | `kicad-cli failed with exit code <n>: <stderr>`, `kicad-cli failed with signal <n>: <stderr>` (stdout if stderr is empty; without `: ...` if both are empty), `cannot start kicad-cli <path>: <reason>`, `cannot read DRC report: <reason>`, `cannot read ERC report: <reason>`, `KiCad did not write the board copy <path>`, `cannot copy <file> for the DRC: <reason>`, `cannot copy <file>: <reason>` (ERC and images of the schematic), `cannot create a temporary folder: <reason>`; `create_part`: `no library of the project; start with --library <dir>`, `library folder <dir> does not exist`, `library.toml does not list <file>; add "parts/*.toml" to 'parts'`, `cannot use <file>: <reason>`, `cannot read <file>: <reason>`, `cannot write <file>: <reason>`, `kicad/lohuwika.kicad_sym was changed during the check; try again` |
 | -32010 | `check_timeout` | `DRC did not finish within 120 s`, `ERC did not finish within 120 s`, `the check of the part did not finish within 120 s`, `the image did not finish within 120 s` |
 | -32011 | `edit_refused` | an edit that is refused before any write request; texts in [PCB edit tools](#pcb-edit-tools-lohuwika022) |
 | -32012 | `edit_not_confirmed` | `edit not confirmed within 60 s` |
@@ -388,7 +388,7 @@ stay usable. Answers are never cut; tools with large answers follow
 | Tool | Level | Needs | Arguments | Answer |
 |---|---|---|---|---|
 | `get_part_template` | read | - | `category`: short name (`opamp`) or path (`analog/opamp`) | the arguments of `create_part` for such a part; an empty text is a value to fill in |
-| `create_part` | edit | `--library`, `kicad-cli` | below | `id`, `library`, `files` (written, relative to the library), `libcheck` (summary), `report`, `messages`, `kicad_parts` |
+| `create_part` | edit | `--library`, `kicad-cli` | below | `id`, `library`, `files` (of the part, written or extended, relative to the library; a new `library.toml` is in `messages`), `libcheck` (summary), `report`, `messages`, `kicad_parts` |
 
 `create_part` makes a part in the library of the project: LoHuWiKa part file, KiCad symbol and KiCad footprint.
 
@@ -409,16 +409,18 @@ Footprint Libraries). `kicad_parts` is the entry of the part for `[kicad.parts]`
 | `source` | required: `[part.source]`, or a text: title of an estimate. At most 300 characters per text |
 | `pins` | required, in the order of the model: `number` (a pad or a list of pads), `name`, `type` (`power`, `ground`, `input`, `output`, `bidirectional`, `analog`, or `no_connect`: only in the symbol), and the other keys of `[[pins]]` |
 | `package` | a known package, see below. With `pads`: name of the new footprint (default: the id) |
-| `pads` | pads of another package: `number`, `x_mm`, `y_mm` (right and down from the middle, seen from above), `width_mm`, `height_mm`, `shape` (`rect`, `roundrect` = default, `circle`, `oval`), `drill_mm` for a hole |
+| `pads` | pads of another package: `number`, `x_mm`, `y_mm` (right and down from the middle, seen from above), `width_mm`, `height_mm`, `shape` (`rect`, `roundrect` = default, `circle`, `oval`), `drill_mm` for a hole, smaller than width and height. A `circle` has the same width and height |
 | `model` | required, `[model]` |
 | `data` | more tables: `ratings`, `limits`, `parameters`, `drives`, `features`, `power`, `peaks`, `inductor`, `fuse`, `registers`, `tests`. Nothing that reads a data file |
 | `power_states` | `[[power_states]]`, with `data.power` |
 | `reference_layout` | `[reference_layout]`: `source` and `roles` |
 | `compatible`, `quality`, `author`, `license` | optional; defaults: none, `draft`, `lohuwika-mcp create_part`, `CC-BY-4.0` |
 
-Known packages, names as in KiCad: `SOIC`, `SSOP`, `TSSOP`, `MSOP`, `LQFP`, `TQFP`, `QFN`, `DFN` with
-`-<pins>[-1EP]_<width>x<length>mm_P<pitch>mm[_EP<width>x<length>mm]`; `SOT-23`, `SOT-23-5`, `SOT-23-6`; chips from
-`0402_1005Metric` to `2512_6332Metric`, also with `R_`, `C_`, `L_`, `D_`. The pads are calculated by IPC-7351 (density
+Known packages, names as in KiCad: `SOIC` (also `SO`, `SOP`), `SSOP`, `QSOP`, `TSSOP`, `MSOP`, `VSSOP`, `LQFP`, `TQFP`,
+`QFN`, `VQFN`, `WQFN`, `UQFN`, `DFN`, `VDFN`, `WDFN`, `UDFN` with
+`-<pins>[-1EP]_<width>x<length>mm_P<pitch>mm[_EP<width>x<length>mm]`; `SOT-23` (`SOT-23-3`), `SOT-23-5`, `SOT-23-6`; chips from
+`0402_1005Metric` to `2512_6332Metric`, also with `R_`, `C_`, `L_`, `D_`, `LED_`, `Fuse_`.
+A QFP or QFN has to be square: the name of another one does not say how many pins are on which side. The pads are calculated by IPC-7351 (density
 level B) from the lead sizes of the JEDEC outlines. A package with other leads needs `pads`: compare with the
 datasheet before you order a board.
 

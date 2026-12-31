@@ -1049,6 +1049,23 @@ fn t377_c3_a_cut_sheet_is_an_error() {
     assert_eq!(v["clean"], true);
 }
 
+/// LoHuWiKa#380: `run_erc` draws nothing, so its error does not speak of an image.
+#[test]
+fn t380_a_sheet_that_kicad_never_reads() {
+    let s = setup("380c", BOARD, false, true);
+    let root = "(kicad_sch (sheet (property \"Sheetname\" \"a\") (property \"Sheetfile\" \"a.kicad_sch\")))\n";
+    std::fs::write(s.project.join("demo.kicad_sch"), root).unwrap();
+    let sheet = s.project.join("a.kicad_sch");
+    std::fs::write(&sheet, "(kicad_sch (uuid").unwrap();
+    let cli = script(&s.dir.join("slow"), "exec sleep 20");
+    let r = server(&s, kicad(&s), Some(&cli), Duration::from_secs(1));
+    let text = format!(
+        "cannot read sheet {}: kicad-cli did not finish within 1 s",
+        sheet.display()
+    );
+    assert_eq!(error(&call(&r, "run_erc", json!({}))).1, text);
+}
+
 /// LoHuWiKa#377 C4: the real `kicad-cli` finds the same in the original and in the copy, with a
 /// symbol library that the project names by `${KIPRJMOD}`.
 #[test]
