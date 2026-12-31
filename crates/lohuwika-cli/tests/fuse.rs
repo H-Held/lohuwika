@@ -270,3 +270,26 @@ mod speed_medium {
         assert!(last(&t, "s(xf1.temp_element)") < 419.5);
     }
 }
+
+/// LoHuWiKa#371 C3, C4: a table of `layout thermal --csv` with a comma in a pad number.
+#[test]
+fn t371_comma_in_a_pad_number() {
+    let mut s = Scratch::new();
+    let mut simulate = |table: &str, column: &str| {
+        s.write("heat.csv", table);
+        let stim = format!(".stim XF1 t_ambient pwl file=heat.csv col={column}");
+        let body = step(F25, 25.0, 10.0, &stim);
+        let path = s.write("t.cir", &format!("test\n{body}\n.end\n"));
+        cli(&["run", "--library", &format!("{ROOT}/library"), &path])
+    };
+    let table = "t_s,max_c,\"T(U1.1,2)\",T(U1)\n0,90,25,25\n10,90,45,35\ninf,90,80,80\n";
+    for (column, want) in [("T(U1)", 35.0), ("\"T(U1.1,2)\"", 45.0)] {
+        let r = simulate(table, column);
+        assert_eq!((r.code, r.err.as_str()), (0, ""), "{column}");
+        close(last(&Table::parse(&r.out), "s(xf1.t_ambient)"), want, 1e-6);
+    }
+    let r = simulate(&table.replace("45,35", "45,35,1"), "T(U1)");
+    assert_eq!(r.code, 1);
+    let want = "row 2 has 5 fields, header has 4";
+    assert!(r.err.contains("E0262") && r.err.contains(want), "{}", r.err);
+}

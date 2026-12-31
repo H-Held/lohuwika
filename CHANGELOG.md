@@ -596,6 +596,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- A library part with `[fuse]` whose `rating_a` (or another parameter of the fuse) has the type `enum` or `string` is refused with E0005;
+  before, the index of the choice counted as the rating. `.stim ... pwl file=` reads tables of `lohuwika layout thermal --csv` with
+  a comma in a pad number, also `col="T(U1.1,2)"` ([docs/api/layout.md](docs/api/layout.md), LoHuWiKa#371). (Z)
 - `.step dec` and `.step oct` with very many points give E1050 at once; before, the program computed the factor of a step for minutes. A tiny
   range with up to 4e9 points ends at once too. Values of sweeps with up to 3e6 points per decade keep their bits (LoHuWiKa#368). (Z)
 - `lohuwika run` with `--mc`, `--wc` or a `.step` line refuses `--ac-format`, `--noise-detail` and `--strict` with exit code 2. Before, they were
