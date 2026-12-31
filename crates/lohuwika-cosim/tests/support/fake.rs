@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 pub struct Gate(Mutex<bool>, Condvar);
 
 impl Gate {
-    fn open(&self) {
+    pub fn open(&self) {
         *self.0.lock().unwrap() = true;
         self.1.notify_all();
     }

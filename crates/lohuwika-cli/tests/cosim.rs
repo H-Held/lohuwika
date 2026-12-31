@@ -2468,3 +2468,57 @@ mod speed_medium {
         }
     }
 }
+
+/// LoHuWiKa#364 R1: the time of a slow endpoint is not solver time, and the parts add up.
+#[test]
+fn t364_timing_names_the_slow_side() {
+    let gate = std::sync::Arc::new(fake::Gate::default());
+    let fake = Fake::start(Script {
+        outputs: vec![edge(1_000_000_000, "LED", 1)],
+        wait_for: Some(gate.clone()),
+        ..Script::default()
+    });
+    let slow = Duration::from_millis(600);
+    let opener = std::thread::spawn(move || {
+        std::thread::sleep(slow);
+        gate.open();
+    });
+    let mut s = Scratch::new();
+    let toml = endpoint("u1", &fake.address(), &out_pin("LED", "pin"));
+    let r = run(&mut s, LED, &toml, &["--timing"]);
+    opener.join().unwrap();
+    fake.finish();
+    assert_eq!(r.code, 0, "{}", r.err);
+    let v: Value = serde_json::from_str(&r.err).expect("JSON");
+    let of = |key: &str| v[key].as_f64().unwrap_or_else(|| panic!("{key} in {v}"));
+    // The test starts its clock before the run connects.
+    assert!(of("emulator_s") > 0.4 * slow.as_secs_f64(), "{v}");
+    assert!(of("solve_s") > 0.0 && of("exchange_s") > 0.0, "{v}");
+    assert_eq!(v["fallback"], "pin drivers");
+    let keys = [
+        "read_s",
+        "parse_s",
+        "plan_s",
+        "solve_s",
+        "exchange_s",
+        "emulator_s",
+        "output_s",
+    ];
+    let parts: f64 = keys.into_iter().map(of).sum();
+    let total = of("total_s");
+    assert!(parts <= total && parts > 0.9 * total, "{parts} of {v}");
+}
+
+/// Without an endpoint the two parts are there and 0.
+#[test]
+fn t364_no_endpoint_no_exchange() {
+    let mut s = Scratch::new();
+    let net = s.write("c.cir", LED);
+    let r = cli(&["run", "--timing", net.as_str()]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let v: Value = serde_json::from_str(&r.err).expect("JSON");
+    assert_eq!(
+        (&v["exchange_s"], &v["emulator_s"]),
+        (&json!(0.0), &json!(0.0))
+    );
+}

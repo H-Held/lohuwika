@@ -2111,6 +2111,8 @@ fn simulate(
     // Measurements and ratings of such a run.
     let mut seen = None;
     let mut table = None;
+    // Co-simulation: the parts of its time.
+    let mut parts = None;
     let result = if let Some(part) = part {
         let mut warning = String::new();
         let ran = record_cmd::run(
@@ -2243,7 +2245,10 @@ fn simulate(
         }
     } else {
         match cosim_cmd::run(netlist, &mut simulation, cosim, &power, err) {
-            cosim_cmd::Ran::Done(r) => r,
+            cosim_cmd::Ran::Done(r, times) => {
+                parts = Some(times);
+                r
+            }
             cosim_cmd::Ran::Failed(failed) => return failed,
             cosim_cmd::Ran::Stopped { result, at, failed } => {
                 comm_cmd::report(
@@ -2279,6 +2284,11 @@ fn simulate(
     };
     if !cosim.config.is_empty() || !power.is_empty() {
         timing.solve = begin.elapsed();
+        if let Some(t) = parts {
+            (timing.exchange, timing.emulator) = (t.exchange(), t.emulator);
+            timing.fallback = Some("pin drivers");
+            timing.solve = timing.solve.saturating_sub(t.exchange() + t.emulator);
+        }
         timing.samples = result.samples.len();
     }
     timing.counters(&result);
