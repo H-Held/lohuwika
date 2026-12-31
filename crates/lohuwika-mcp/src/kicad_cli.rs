@@ -243,7 +243,11 @@ mod tests {
         while !is_gone(pid) && Instant::now() < end {
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert!(is_gone(pid), "sleep {pid} still runs");
+        // State, parent, group and pending signals tell why (LoHuWiKa#378).
+        let about = |f: &str| std::fs::read_to_string(format!("/proc/{pid}/{f}"));
+        let (stat, status, place) = (about("stat"), about("status"), about("wchan"));
+        let state = format!("{stat:?}\n{status:?}\n{place:?}");
+        assert!(is_gone(pid), "sleep {pid} still runs: {state}");
     }
 
     // LoHuWiKa#340: 50 scripts are written and started at once while 4 threads start

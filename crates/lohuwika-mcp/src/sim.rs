@@ -385,9 +385,10 @@ fn import(
                 )));
             }
             Err(e) => {
+                program.kill();
                 return Err(McpError::lohuwika_error(format!(
                     "cannot run LoHuWiKa: {e}"
-                )))
+                )));
             }
         }
     };
