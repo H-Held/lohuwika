@@ -23,7 +23,7 @@ struct Run {
 
 /// Current through a barrel along z.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Barrel {
+pub(crate) struct Barrel {
     pub at: (f64, f64),
     /// Depth of both ends, mm, first the end where a positive current goes in.
     pub z: (f64, f64),
@@ -91,7 +91,7 @@ fn extent(runs: &[Run]) -> (usize, usize) {
 
 /// `L = 2 W / I²` in H for the currents `x` and `y` (A, per cell: through its right and its
 /// lower face, for 1 A in the coil) and `barrels`. `depth`: middle of each layer, mm.
-pub(super) fn inductance(g: &Grid, depth: &[f64], x: &[f64], y: &[f64], barrels: &[Barrel]) -> f64 {
+pub(crate) fn inductance(g: &Grid, depth: &[f64], x: &[f64], y: &[f64], barrels: &[Barrel]) -> f64 {
     let both = [runs(g, x), runs(g, y)];
     let (mut nx, mut ny) = (1, 1);
     for r in &both {

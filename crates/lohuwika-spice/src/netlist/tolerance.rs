@@ -298,7 +298,7 @@ fn read(flat: &FlatNetlist, library: Option<&PartLibrary>) -> (Toleranced, Vec<S
                 && !flat
                     .elements
                     .iter()
-                    .any(|e| e.name == target && matches!(e.kind, 'r' | 'c' | 'l'))
+                    .any(|e| e.name == target && matches!(e.kind, 'r' | 'c' | 'l') && !e.trace)
             {
                 return Err(error(
                     "E1062",
@@ -331,7 +331,7 @@ fn read(flat: &FlatNetlist, library: Option<&PartLibrary>) -> (Toleranced, Vec<S
         let args = split.as_ref().map_or(&e.args, |(rest, _)| rest);
         // `tc1=`, `tc2=` and `tnom=` of an R stay as they are too (LoHuWiKa#218).
         let keyed = e.kind == 'r' && crate::import::has_resistor_keys(args);
-        if !matches!(e.kind, 'r' | 'c' | 'l') || !(args.len() == 1 || keyed) {
+        if e.trace || !matches!(e.kind, 'r' | 'c' | 'l') || !(args.len() == 1 || keyed) {
             continue;
         }
         let Some(v) = parse_spice_number(&e.args[0]).filter(|v| v.is_finite()) else {

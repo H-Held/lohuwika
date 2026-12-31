@@ -19,10 +19,10 @@ use super::model::{
     CardParam, Deck, Directive, FlatElement, FlatModel, FlatNetlist, FlattenOptions, PartCard,
     ReportItem, ReportKind,
 };
-use crate::board::Coils;
+use crate::board::{Coils, NetPin};
 use crate::expr::{
-    evaluate_parameter_expression, fmt_g17, fold, parse_expression, resolve, to_string, ExprError,
-    Resolver,
+    evaluate_parameter_expression, fmt_g17, fold, parse_expression, parse_spice_number, resolve,
+    to_string, ExprError, Resolver,
 };
 use crate::import::{Diagnostic, ABSOLUTE_ZERO};
 use crate::lexer::{first_word, split_assignments, tokenize_line, trim, Line, SourceLoc};
@@ -180,6 +180,8 @@ struct Flattener {
     /// Coils of the board (LoHuWiKa#178) and whether there is a `.board` line.
     coils: Coils,
     boards: bool,
+    /// What the lines outside of subcircuits connect to which net (LoHuWiKa#360).
+    connections: Vec<(String, NetPin)>,
 }
 
 /// Split the `+feature` and `-feature` words off an `X` card: the rest of the text and the
@@ -484,6 +486,22 @@ impl Flattener {
         }
     }
 
+    /// Net of pin `k` of the element or instance `name` for the node `n`: outside of
+    /// subcircuits the pad on the board, if its copper counts (LoHuWiKa#360).
+    fn pad_node(&mut self, f: &Frame, name: &str, k: usize, n: &str) -> String {
+        let net = node_name(f, n);
+        if !f.path.is_empty() {
+            return net;
+        }
+        let pin = NetPin {
+            element: name.to_owned(),
+            number: k + 1,
+            sense: k >= 2 && name.starts_with(['e', 'g', 's']),
+        };
+        self.connections.push((net.clone(), pin));
+        self.coils.pad(name, net)
+    }
+
     /// Node names of tokens 1..=n (report when there are too few).
     fn nodes(
         &mut self,
@@ -493,8 +511,8 @@ impl Flattener {
         n: usize,
         loc: &SourceLoc,
     ) {
-        for t in tok.iter().skip(1).take(n) {
-            e.nodes.push(node_name(f, t));
+        for (k, t) in tok.iter().skip(1).take(n).enumerate() {
+            e.nodes.push(self.pad_node(f, &e.name, k, t));
             e.pins.push(pin_of(f, t));
         }
         if tok.len() <= n {
@@ -560,6 +578,7 @@ impl Flattener {
             expr_text: String::new(),
             expr: None,
             series_ohms: None,
+            trace: false,
             loc: l.loc.clone(),
         };
         if !self.names.insert(e.name.clone()) {
@@ -765,10 +784,12 @@ impl Flattener {
                 text,
             })
             .collect();
+        let nodes = w[1..w.len() - 1].iter().enumerate();
+        let nodes = nodes.map(|(k, n)| self.pad_node(f, iname, k, n)).collect();
         self.out.parts.push(PartCard {
             name: iname.to_owned(),
             part: w[w.len() - 1].to_owned(),
-            nodes: w[1..w.len() - 1].iter().map(|n| node_name(f, n)).collect(),
+            nodes,
             pins: w[1..w.len() - 1].iter().map(|n| pin_of(f, n)).collect(),
             params,
             features,
@@ -849,7 +870,8 @@ impl Flattener {
         self.out.pins.add_instance(&iname);
         let mut ports = BTreeMap::new();
         for (k, p) in def.ports.iter().enumerate() {
-            let (net, outer) = (node_name(f, w[k + 1]), pin_of(f, w[k + 1]));
+            let outer = pin_of(f, w[k + 1]);
+            let net = self.pad_node(f, &iname, k, w[k + 1]);
             let pin = self.out.pins.add(&iname, p, &net, outer);
             ports.insert(p.clone(), (net, pin));
         }
@@ -979,6 +1001,45 @@ impl Flattener {
         });
     }
 
+    /// The voltages of an `.ic` line also for the other pads of their nets (LoHuWiKa#360).
+    fn spread(&self, tokens: &mut Vec<String>) {
+        let mut more = Vec::new();
+        for k in 1..tokens.len().saturating_sub(5) {
+            let [v, open, net, close, eq, value] = &tokens[k..k + 6] else {
+                continue;
+            };
+            if v == "v" && open == "(" && close == ")" && eq == "=" {
+                for other in self.coils.others(net) {
+                    more.extend([v, open, other, close, eq, value].map(String::clone));
+                }
+            }
+        }
+        tokens.extend(more);
+    }
+
+    /// The traces of the board as inductors with their resistance (LoHuWiKa#360).
+    fn traces(&mut self) {
+        for t in std::mem::take(&mut self.coils.traces) {
+            self.out.elements.push(FlatElement {
+                kind: 'l',
+                path: String::new(),
+                local_name: t.name.clone(),
+                name: t.name,
+                nodes: t.nodes.to_vec(),
+                pins: vec![None; 2],
+                model: String::new(),
+                refs: Vec::new(),
+                args: vec![t.henries],
+                expr_key: String::new(),
+                expr_text: String::new(),
+                expr: None,
+                series_ohms: parse_spice_number(&t.ohms),
+                trace: true,
+                loc: t.loc,
+            });
+        }
+    }
+
     /// Store a top-level directive (braces evaluated with the global parameters).
     fn directive(&mut self, l: &Line, top: &Rc<Frame>) {
         if first_word(&l.text) == ".stim" {
@@ -1004,6 +1065,9 @@ impl Flattener {
                 self.value_token(top, t.as_str(), &l.loc, &name)
             };
             *t = v;
+        }
+        if name == ".ic" {
+            self.spread(&mut tokens);
         }
         if !directive_known(&name) {
             self.note(
@@ -1085,6 +1149,22 @@ pub fn flatten_at(
     overrides: &[(String, f64)],
     celsius: Option<f64>,
 ) -> FlatNetlist {
+    flattened(deck, opt, parts, overrides, celsius).out
+}
+
+/// What the lines of `deck` outside of subcircuits connect to which net, in their order.
+pub(crate) fn connections(deck: &Deck) -> Vec<(String, NetPin)> {
+    // Names of parts are no error here: `X` lines count without their library.
+    flattened(deck, &FlattenOptions::default(), true, &[], None).connections
+}
+
+fn flattened(
+    deck: &Deck,
+    opt: &FlattenOptions,
+    parts: bool,
+    overrides: &[(String, f64)],
+    celsius: Option<f64>,
+) -> Flattener {
     let mut out = FlatNetlist {
         title: deck.title.clone(),
         files: deck.files.clone(),
@@ -1109,6 +1189,7 @@ pub fn flatten_at(
         parts,
         coils: deck.coils.clone(),
         boards: board.is_some(),
+        connections: Vec::new(),
     };
     if let (Some(board), false) = (board, deck.coils.resolved) {
         let text = "E1488: .board: this command does not read boards";
@@ -1150,10 +1231,11 @@ pub fn flatten_at(
         depth: 0,
     });
     fl.expand(&top);
+    fl.traces();
     for l in &top_scope.directives {
         fl.directive(l, &top);
     }
-    fl.out
+    fl
 }
 
 /// Read and flatten a file in one call.

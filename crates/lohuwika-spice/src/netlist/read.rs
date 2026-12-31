@@ -152,11 +152,12 @@ impl Reader<'_> {
             }
             if cmd == ".board" {
                 // Here the folder of the file is known. `board::resolve` names a bad line.
-                if let Some((file, config)) = board::paths(l) {
+                if let Ok(line) = board::written(l) {
                     let path = |s: &mut Self, p: &str| PathBuf::from(s.resolve_path(p, dir, l));
                     let board = BoardLine {
-                        board: path(self, &file),
-                        config: config.map(|c| path(self, &c)),
+                        board: path(self, &line.board),
+                        config: line.config.map(|c| path(self, &c)),
+                        parasitics: line.parasitics,
                         loc: l.loc.clone(),
                     };
                     self.deck.boards.push(board);

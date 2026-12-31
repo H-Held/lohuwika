@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 //! Coils in the copper of a board as inductors (LoHuWiKa#178):
-//! `.board "<file.kicad_pcb>" [config="<file>"]` and `L<name> <n1> <n2> coil=<name>`.
+//! `.board "<file.kicad_pcb>" [config="<file>"] [parasitics=off|selected|full]` and
+//! `L<name> <n1> <n2> coil=<name>`. With
+//! `parasitics=selected|full` also the resistance and inductance of the traces (LoHuWiKa#360).
 //!
 //! This crate does not read boards. [`resolve`] asks a [`CoilSource`] for the values and keeps
 //! them in the [`Deck`]; [`flatten`](crate::netlist::flatten) puts them into the elements. A deck
@@ -35,7 +37,7 @@ use std::path::PathBuf;
 use lohuwika_core::sim::circuit::interference::format_g6;
 
 use crate::expr::parse_spice_number;
-use crate::import::Diagnostic;
+use crate::import::{is_ground, Diagnostic};
 use crate::lexer::{path_argument, tokenize_line, Line, SourceLoc};
 use crate::netlist::Deck;
 
@@ -45,7 +47,68 @@ pub struct BoardLine {
     pub board: PathBuf,
     /// `config=`; `None`: the config next to the board.
     pub config: Option<PathBuf>,
+    pub parasitics: Traces,
     pub loc: SourceLoc,
+}
+
+/// `parasitics=`: the nets whose traces get their resistance and inductance (LoHuWiKa#360).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Traces {
+    #[default]
+    Off,
+    /// The nets that the config of the board names.
+    Selected,
+    /// All nets that the netlist and the board have.
+    Full,
+}
+
+/// What a netlist connects to a net, for [`CoilSource::traces`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NetPins {
+    /// Lower case.
+    pub net: String,
+    /// In the order of the netlist.
+    pub pins: Vec<NetPin>,
+}
+
+/// A connection of an element outside of subcircuits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NetPin {
+    /// Name of the element, lower case.
+    pub element: String,
+    /// From 1.
+    pub number: usize,
+    /// Control input of E, G and S: no current.
+    pub sense: bool,
+}
+
+/// The copper of one net between its parts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NetCopper {
+    /// As in [`NetPins::net`].
+    pub net: String,
+    /// The first nodes: each a part with its elements. The first part keeps the node of the net.
+    pub parts: Vec<(String, Vec<String>)>,
+    /// Numbers from that of the last part on are junctions of the copper.
+    pub branches: Vec<CopperBranch>,
+}
+
+/// Resistance in series with an inductance between two nodes of a [`NetCopper`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CopperBranch {
+    pub a: usize,
+    pub b: usize,
+    pub ohms: f64,
+    pub henries: f64,
+}
+
+/// The copper of the nets of a netlist. Nets without an entry in `nets` stay ideal.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Copper {
+    pub nets: Vec<NetCopper>,
+    /// Every net with its values or the reason why it is ideal, for a person.
+    pub table: String,
+    pub warnings: Vec<String>,
 }
 
 /// Values of one coil.
@@ -78,6 +141,33 @@ pub trait CoilSource {
     /// # Errors
     /// [`BoardError`] when there are none.
     fn coil(&self, line: &BoardLine, name: &str) -> Result<Coil, BoardError>;
+
+    /// The copper between the parts on `nets`, for `parasitics=selected|full`. `coils`: the coils
+    /// that the netlist uses.
+    ///
+    /// # Errors
+    /// [`BoardError::Failed`]. A source without an own function has no values (E1488).
+    fn traces(
+        &self,
+        _line: &BoardLine,
+        _nets: &[NetPins],
+        _coils: &[String],
+    ) -> Result<Copper, BoardError> {
+        Err(BoardError::Failed {
+            code: "E1488".to_owned(),
+            message: ".board: this command does not read traces".to_owned(),
+        })
+    }
+}
+
+/// A branch as an element of the flat netlist, its values as text that gives back the same bits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Trace {
+    pub name: String,
+    pub nodes: [String; 2],
+    pub henries: String,
+    pub ohms: String,
+    pub loc: SourceLoc,
 }
 
 /// What a deck knows about the coils of its board.
@@ -89,6 +179,11 @@ pub struct Coils {
     values: BTreeMap<String, (String, String)>,
     /// Names that the config does not have, and the config.
     missing: BTreeMap<String, String>,
+    /// Element outside of subcircuits and net: the node of its pad (LoHuWiKa#360).
+    pads: BTreeMap<(String, String), String>,
+    /// The other nodes of a net.
+    others: BTreeMap<String, Vec<String>>,
+    pub(crate) traces: Vec<Trace>,
     pub(crate) messages: Messages,
 }
 
@@ -102,20 +197,52 @@ pub struct Messages {
     pub sum: Option<String>,
 }
 
-/// Paths of a `.board` line as written: the board and the config.
-pub(crate) fn paths(line: &Line) -> Option<(String, Option<String>)> {
-    let (board, rest) = path_argument(&line.orig);
+/// A `.board` line as written: the paths and `parasitics=`.
+pub(crate) struct Written {
+    pub board: String,
+    pub config: Option<String>,
+    pub parasitics: Traces,
+}
+
+/// Text of E1489 for a line that is none of the known forms.
+const FORM: &str = "E1489: .board: expected \"<file.kicad_pcb>\" [config=\"<file>\"] \
+                    [parasitics=off|selected|full]";
+
+/// The parts of a `.board` line; `Err`: what is wrong with it.
+pub(crate) fn written(line: &Line) -> Result<Written, String> {
+    let form = || FORM.to_owned();
+    let (board, mut rest) = path_argument(&line.orig);
     if board.is_empty() {
-        return None;
+        return Err(form());
     }
-    if rest.is_empty() {
-        return Some((board, None));
+    let (mut config, mut parasitics) = (None, None);
+    while !rest.is_empty() {
+        let (key, value) = rest.split_once('=').ok_or_else(form)?;
+        let (value, more) = path_argument(&format!("= {}", value.trim_start()));
+        match key.trim().to_ascii_lowercase().as_str() {
+            "config" if config.is_none() && !value.is_empty() => config = Some(value),
+            "parasitics" if parasitics.is_none() => {
+                parasitics = Some(match value.to_ascii_lowercase().as_str() {
+                    "off" => Traces::Off,
+                    "selected" => Traces::Selected,
+                    "full" => Traces::Full,
+                    _ => {
+                        return Err(format!(
+                            "E1489: .board: parasitics={value}: expected parasitics=off, \
+                             parasitics=selected or parasitics=full"
+                        ))
+                    }
+                });
+            }
+            _ => return Err(form()),
+        }
+        rest = more;
     }
-    let key = rest.get(..6)?;
-    let value = rest[6..].trim_start().strip_prefix('=')?;
-    let (config, more) = path_argument(&format!("= {}", value.trim_start()));
-    let good = key.eq_ignore_ascii_case("config") && !config.is_empty() && more.is_empty();
-    good.then_some((board, Some(config)))
+    Ok(Written {
+        board,
+        config,
+        parasitics: parasitics.unwrap_or_default(),
+    })
 }
 
 /// Give `deck` the values of the coils that its inductors name. Problems are errors of the
@@ -135,9 +262,10 @@ pub fn resolve(deck: &mut Deck, source: &dyn CoilSource) {
                 let text = "E1489: .board: not inside a .subckt; one line for the whole netlist";
                 errors.push(Diagnostic::new(&l.loc, text));
             }
-            Some(".board") if paths(l).is_none() => {
-                let text = "E1489: .board: expected \"<file.kicad_pcb>\" [config=\"<file>\"]";
-                errors.push(Diagnostic::new(&l.loc, text));
+            Some(".board") => {
+                if let Err(text) = written(l) {
+                    errors.push(Diagnostic::new(&l.loc, text));
+                }
             }
             _ => {}
         }
@@ -187,6 +315,41 @@ pub fn resolve(deck: &mut Deck, source: &dyn CoilSource) {
         }
     }
     deck.coils = coils;
+    let ready = deck.coils.messages.errors.is_empty();
+    let board = deck.boards.first().filter(|b| b.parasitics != Traces::Off);
+    if let (Some(board), true) = (board.cloned(), ready) {
+        let used: Vec<String> = deck.coils.values.keys().cloned().collect();
+        match source.traces(&board, &connections(deck), &used) {
+            Ok(copper) => deck.coils.add_traces(&board, &copper),
+            Err(BoardError::Failed { code, message }) => {
+                let errors = &mut deck.coils.messages.errors;
+                errors.push(failed(&board, &code, &message));
+            }
+            Err(BoardError::NoCoil { config }) => {
+                let errors = &mut deck.coils.messages.errors;
+                errors.push(failed(&board, "E1483", &format!("no coils in {config}")));
+            }
+        }
+    }
+}
+
+/// The nets outside of subcircuits with what is connected to them, in the order of the netlist.
+fn connections(deck: &Deck) -> Vec<NetPins> {
+    let mut nets: Vec<NetPins> = Vec::new();
+    let mut number: BTreeMap<String, usize> = BTreeMap::new();
+    for (net, pin) in crate::netlist::connections(deck) {
+        // Both are node 0.
+        let net = if is_ground(&net) { "0".to_owned() } else { net };
+        let k = *number.entry(net.clone()).or_insert_with(|| {
+            nets.push(NetPins {
+                net,
+                pins: Vec::new(),
+            });
+            nets.len() - 1
+        });
+        nets[k].pins.push(pin);
+    }
+    nets
 }
 
 /// Name (lower case) behind `coil=` in the line of an inductor.
@@ -213,6 +376,59 @@ pub(crate) struct Args {
 }
 
 impl Coils {
+    fn add_traces(&mut self, board: &BoardLine, copper: &Copper) {
+        let text = |v: f64| format!("{v:e}");
+        for n in &copper.nets {
+            let node = |k: usize| match n.parts.get(k) {
+                _ if k == 0 => n.net.clone(),
+                Some((part, _)) => format!("{}#{part}", n.net),
+                None => format!("{}#{}", n.net, k + 1 - n.parts.len()),
+            };
+            for (k, (_, elements)) in n.parts.iter().enumerate() {
+                for e in elements {
+                    self.pads.insert((e.clone(), n.net.clone()), node(k));
+                }
+            }
+            let ends = n.branches.iter().flat_map(|b| [b.a, b.b]);
+            let mut others: Vec<usize> = ends.filter(|k| *k > 0).collect();
+            others.sort_unstable();
+            others.dedup();
+            let others = others.into_iter().map(node).collect();
+            self.others.insert(n.net.clone(), others);
+            for (k, b) in n.branches.iter().enumerate() {
+                self.traces.push(Trace {
+                    name: format!("l{}#{}", n.net, k + 1),
+                    nodes: [node(b.a), node(b.b)],
+                    henries: text(b.henries),
+                    ohms: text(b.ohms),
+                    loc: board.loc.clone(),
+                });
+            }
+        }
+        for w in &copper.warnings {
+            self.messages.warnings.push(Diagnostic::new(&board.loc, w));
+        }
+        if !copper.table.is_empty() {
+            let table = Diagnostic::new(&board.loc, &copper.table);
+            self.messages.notices.push(table);
+        }
+    }
+
+    /// Node of the pad of `element` on `net`, both outside of subcircuits.
+    pub(crate) fn pad(&self, element: &str, net: String) -> String {
+        if self.pads.is_empty() {
+            return net;
+        }
+        let key = if is_ground(&net) { "0" } else { &net };
+        let node = self.pads.get(&(element.to_owned(), key.to_owned()));
+        node.cloned().unwrap_or(net)
+    }
+
+    /// The nodes of `net` besides its own.
+    pub(crate) fn others(&self, net: &str) -> &[String] {
+        self.others.get(net).map_or(&[], Vec::as_slice)
+    }
+
     /// The arguments of the inductor on `line` whose tokens from the fourth on are `args`;
     /// `None` without `coil=`. Messages go to `out`.
     pub(crate) fn inductor(

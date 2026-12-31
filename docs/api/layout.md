@@ -119,10 +119,11 @@ Errors go to standard error, one line, exact text:
 | E1381 | `error E1381: cannot use part file '<part>' of <ref>: <code>: <problem>` (`stray`: the first error of the part file) |
 | E1480 | `error E1480: coil '<name>': no copper path from <from> to <to>`: also when an end touches no copper |
 | E1481 | `error E1481: coil '<name>': <from> is on net '<a>', <to> on net '<b>'` |
-| E1484 | `error E1484: coil '<name>' has <n> conductor pieces (limit <m>); raise grid_mm` |
+| E1484 | `error E1484: coil '<name>' has <n> conductor pieces (limit <m>); raise grid_mm`; with `parasitics=` in a netlist `net '<net>' has ...`, also `... and <p> parts (limit <m> as a product)` |
 | E1485 | `error E1485: coil '<name>': both ends touch the nets '<a>' and '<b>'; make the areas smaller` |
 | E1486 | `error E1486: coil '<name>': grid_mm <h> closes a gap of <w> mm in the copper on <layer> at (<x>, <y>); lower grid_mm` or `error E1486: coil '<name>': <end> holds no copper cell at grid_mm <h>; lower grid_mm or make the area larger` |
 | E1487 | `error E1487: cannot write '<path>': <reason>` or `error E1487: no coil to write to '<path>': no [[coil]] in the config` (`--netlist`) |
+| E1550 | `error E1550: parasitics: net '<net>' is not on the board`: only in a simulation with `parasitics=selected` or `full` |
 
 KiCad 10 check: `(version n)` with `n >= 20250000`. KiCad 9.0 writes
 20241229, KiCad 10.0.8 writes 20260206.
@@ -393,6 +394,14 @@ use = ["tracks", "zones"]       # optional: which copper counts; default both. P
 ```
 
 Two names that differ only in case are an error (E0705): netlists take them as the same.
+
+`[parasitics]` (LoHuWiKa#360) is for simulations with `.board "<file>" parasitics=selected`
+([pcb-coils.md](pcb-coils.md#traces-parasitics)). The layout tools check the table, but do not use it:
+
+```toml
+[parasitics]
+nets = ["OUT", "/SW"]           # names as on the board; their traces get resistance and inductance
+```
 
 ## JSON (`--json`)
 

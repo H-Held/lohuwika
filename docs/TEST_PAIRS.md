@@ -35,6 +35,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika layout coil` | `cli/pcb_coils::c21_documented_commands_run` `layout/coil::c1_straight_track_has_the_values_of_the_formula` `layout/coil::c2_a_zone_like_a_track_has_its_values` `layout/coil::c4_square_spiral_is_near_the_wheeler_formula` `layout/coil::c6_two_layers_with_a_via` `layout/coil::an_arc_has_the_inductance_of_a_neumann_sum` `layout/coil::the_tool_hf_has_the_same_values_at_low_frequency` | `layout/coil::c16_too_many_pieces` `layout/coil::c5_the_direction_of_the_current_counts` |
 | `layout coil`, copper of another net | `layout/coil::c4_square_spiral_is_near_the_wheeler_formula` | `layout/coil::c17_copper_of_another_net_is_a_warning` |
 | `[[coil]]` of the layout config | `layout/coil::c3_use_tracks_ignores_zones` | `layout/coil::config_errors` |
+| `[parasitics]` of the layout config | `layout/parasitics::c13_a_net_of_the_config_must_exist` | `cli/board_parasitics::c13_an_unknown_net_of_the_config` |
 | `lohuwika layout hf` | `layout/hf::c5_c12_high_frequency_returns_under_the_trace` `layout/hf::c1_bar_self_inductance_equals_ruehli` | `layout/hf::c10_negative_frequency_is_e0951` `layout/hf::c7_too_fine_grid_stops_before_the_matrix` |
 | `lohuwika layout thermal` | `layout/thermal::c1_fin_matches_the_formula` `layout/thermal::a_board_cools_by_radiation_with_the_fourth_power_in_kelvin` | `layout/thermal::c2_without_convection_on_one_side_the_fin_check_fails` `layout/thermal::c10_with_half_the_copper_conductivity_the_fin_check_fails` |
 | `lohuwika layout scenario` | `cli/layout_cli::scenario_writes_its_report` `layout/scenario::c8_small_board_writes_the_whole_report` `layout/scenario::c2_c5_c9_edge_cascade_starts_at_the_screw` | `cli/layout_cli::scenario_errors` `layout/scenario::wrong_scenario_files` `layout/scenario::physics_checks_find_a_wrong_log` |
@@ -361,6 +362,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `[[drives]]` of a library part | `cli/stimulus::lib012_c01_default_without_a_stimulus` | `cli/stimulus::names_of_drives_are_unique_in_the_part` |
 | `.board` | `cli/pcb_coils::c7_c12_step_into_the_coil` `cli/pcb_coils::path_counts_from_the_file_with_the_line` `cli/pcb_coils::every_analysis_takes_the_coil` `cli/pcb_coils::project_files_and_kicad_projects` | `cli/pcb_coils::project_files_and_kicad_projects` `cli/pcb_coils::c10_missing_board` `cli/pcb_coils::other_commands_take_or_refuse_the_board` |
 | `coil=` of an inductor | `cli/pcb_coils::c7_c12_step_into_the_coil` `cli/pcb_coils::c11_typed_inductance` | `cli/pcb_coils::c8_c9_errors_in_the_netlist` |
+| `parasitics=` of `.board` | `cli/board_parasitics::c5_c6_a_load_step_drops_the_voltage_of_its_pad` `cli/board_parasitics::c3_c4_off_changes_nothing` | `cli/board_parasitics::c2_the_words_of_parasitics` `cli/board_parasitics::c11_a_missing_part_leaves_its_net_ideal` |
 | `run --cache` with a board | `cli/pcb_coils::stored_results_know_the_board` | `cli/pcb_coils::stored_results_know_the_board` |
 | `.stim` | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::malformed_lines_are_refused` |
 | `stim` of a reference test | `cli/stimulus::lib012_c29_one_reference_test_per_mode` | `cli/stimulus::stimuli_of_a_reference_test_are_checked` |
@@ -964,3 +966,4 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1546 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
 | E1547 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
 | E1548 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1550 | `layout/parasitics::c13_a_net_of_the_config_must_exist` | `cli/board_parasitics::c13_an_unknown_net_of_the_config` |
