@@ -323,7 +323,7 @@ mod tests {
     }
 
     #[test]
-    fn a_support_is_pinned_unless_said_and_only_a_hole_may_be_free() {
+    fn a_support_is_pinned_unless_said_and_is_case_sensitive() {
         let of = |value: &str, hole: bool| {
             let (t, path) = node(value);
             support(Path::new(path), &t, 1, hole).map_err(|e| e.message)

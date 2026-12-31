@@ -247,4 +247,11 @@ mod tests {
         assert_eq!(natural_cmp("A10", "A9"), Ordering::Greater);
         assert_eq!(natural_cmp("1", "EP"), Ordering::Less);
     }
+
+    #[test]
+    fn only_the_same_text_is_equal() {
+        assert_eq!(natural_cmp("R1", "R1"), Ordering::Equal);
+        // The same number written differently still has an order.
+        assert_eq!(natural_cmp("R01", "R1"), Ordering::Less);
+    }
 }

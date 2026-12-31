@@ -523,3 +523,61 @@ fn plot(log: &Log, (from, to): (f64, f64)) -> String {
     o.push_str("</svg>\n");
     o
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scenario::Row;
+
+    #[test]
+    fn a_time_axis_has_at_most_ten_steps_of_1_2_or_5() {
+        for (span, step) in [(10.0, 1.0), (10.1, 2.0), (25.0, 5.0), (60.0, 10.0)] {
+            // 1e-9: the step grows from 1e-6 by factors of 10.
+            assert!((tick(span) - step).abs() < 1e-9, "{span}: {}", tick(span));
+        }
+    }
+
+    #[test]
+    fn a_blown_element_leaves_its_temperature_field_empty() {
+        let log = Log {
+            names: vec!["F1".to_owned()],
+            distance_mm: vec![0.0],
+            source_a: 1.0,
+            element: FuseElement {
+                rating_a: 1.0,
+                r_cold: 1.0,
+                c_th: 1.0,
+                r_th: 1.0,
+                t_melt: 400.0,
+                tempco: 0.004,
+            },
+            rows: [false, true]
+                .map(|blown| Row {
+                    t_s: 1.0,
+                    current_a: vec![2.0],
+                    element_c: vec![30.0],
+                    pads_c: vec![26.0],
+                    blown: vec![blown],
+                    max_c: 31.0,
+                    energy_error: 0.0,
+                })
+                .to_vec(),
+            blows: Vec::new(),
+            maps: Vec::new(),
+            grid: crate::dc::raster::Grid {
+                origin: (0.0, 0.0),
+                h: 1.0,
+                nx: 1,
+                ny: 1,
+                layers: Vec::new(),
+                thickness_mm: Vec::new(),
+            },
+            warnings: Vec::new(),
+            error: None,
+        };
+        let want = "t_s,max_c,energy_error,I(F1),T_element(F1),T_pads(F1)\n\
+                    1,31.0000,0.000e0,2.000000e0,30.000,26.000\n\
+                    1,31.0000,0.000e0,2.000000e0,,26.000\n";
+        assert_eq!(csv(&log), want);
+    }
+}

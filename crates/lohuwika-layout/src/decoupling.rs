@@ -341,4 +341,27 @@ mod tests {
             assert!(!is_ground(net), "{net}");
         }
     }
+
+    #[test]
+    fn an_assignment_is_trimmed_and_a_repeated_one_counts_once() {
+        let got = assigned(" C1 : U1 ,C2:U1,C1:U1").unwrap();
+        let names: Vec<&str> = got.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, ["C1:U1", "C2:U1"]);
+    }
+
+    #[test]
+    fn an_assignment_without_two_different_parts_is_refused() {
+        for (list, bad) in [
+            ("C1", "C1"),
+            ("C1:", "C1:"),
+            (":U1", ":U1"),
+            ("C1:U1:2", "C1:U1:2"),
+            ("U1:U1", "U1:U1"),
+            ("C1:U1,", ""),
+        ] {
+            let e = assigned(list).unwrap_err();
+            let want = format!("bad --assign value '{bad}'; use CAP:IC");
+            assert_eq!((e.code, e.message), ("E0721", want), "{list}");
+        }
+    }
 }

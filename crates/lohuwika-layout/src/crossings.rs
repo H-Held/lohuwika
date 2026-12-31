@@ -351,4 +351,30 @@ mod tests {
         }
         assert!((of(&got) - best).abs() < 1e-12, "{} {best}", of(&got));
     }
+
+    fn class(nets: &str, width_mm: Option<f64>, current_a: Option<f64>) -> NetClass {
+        NetClass {
+            name: "c".to_owned(),
+            nets: vec![nets.to_owned()],
+            width_mm,
+            current_a,
+            line: 1,
+        }
+    }
+
+    #[test]
+    fn a_net_takes_the_widest_of_its_classes_or_else_the_default() {
+        let cfg = CrossingsConfig {
+            classes: vec![
+                class("A", Some(0.5), None),
+                class("A", Some(1.5), Some(0.001)),
+                class("B", None, Some(2.0)),
+            ],
+            ..CrossingsConfig::default()
+        };
+        assert_eq!(width("A", &cfg), 1.5);
+        assert_eq!(width("C", &cfg), 0.25);
+        // IPC-2221 outside, 2 A, 10 K, 35 um: 0.781 mm (as in the dc test of the same rule).
+        assert!((width("B", &cfg) - 0.781).abs() < 0.001, "{}", width("B", &cfg));
+    }
 }

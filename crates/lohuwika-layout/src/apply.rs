@@ -397,4 +397,36 @@ mod tests {
         assert!(!on_board(&at(10.0, 5.0, 0.0), &shape));
         assert!(on_board(&at(10.0, 6.0, 0.0), &shape));
     }
+
+    #[test]
+    fn the_summary_counts_only_deviation_findings() {
+        let kind = |k: &str| J::finding(k, "U1:cin", String::new());
+        let findings = [kind("reference_deviation"), kind("reroute_needed")];
+        let mut plan = Plan::default();
+        let want = "apply: 0 moved, 0 blocked, 1 deviations left";
+        assert_eq!(plan.summary(&findings), want);
+        plan.dry_run = true;
+        let want = "apply: 0 to move, 0 blocked, nothing changed (--dry-run)";
+        assert_eq!(plan.summary(&findings), want);
+    }
+
+    #[test]
+    fn a_footprint_with_a_courtyard_on_one_side_has_no_area_on_the_other() {
+        let text = "(kicad_pcb (version 20260206) (footprint \"c\" (at 0 0) \
+                    (pad \"1\" smd rect (at 0 0) (size 2 1) (layers \"F.Cu\" \"B.Cu\"))))";
+        let board = board::parse(text.as_bytes(), std::path::Path::new("b")).unwrap();
+        let cap = &board.footprints[0];
+        let moved = ((5.0, 5.0), 0.0);
+        // Without a courtyard the pads count on both sides.
+        let none = Extra::default();
+        let want = quad(((4.0, 4.5), (6.0, 5.5)));
+        assert_eq!(area(cap, &none, Side::Back, moved), Some(want));
+        let front = Extra {
+            courtyard: [Some(quad(((-2.0, -2.0), (2.0, 2.0)))), None],
+            ..Extra::default()
+        };
+        let want = quad(((3.0, 3.0), (7.0, 7.0)));
+        assert_eq!(area(cap, &front, Side::Front, moved), Some(want));
+        assert_eq!(area(cap, &front, Side::Back, moved), None);
+    }
 }
