@@ -123,6 +123,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `live --config` | `cli/live_board::chosen_checks_and_a_file_as_target` | `cli/live_board::c3_wrong_command_lines` |
 | `live --netlist` | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c5_elements_that_are_not_in_the_netlist` |
 | `live --mc` | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c3_wrong_command_lines` |
+| `live --mc`: `.tol` of a part parameter, warnings of the netlist | `cli/live_board::t366_tolerance_of_a_part_parameter` `cli/live_board::t366_warnings_of_the_import` | `cli/live_board::t366_tolerance_of_a_part_parameter` `cli/live_board::t366_warnings_of_the_import` |
 | `live --seed` | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c3_wrong_command_lines` |
 | `live --jobs` | `cli/live_board::ctrl_c_ends_the_program` | `cli/live_board::c3_wrong_command_lines` |
 | `live --library` | `cli/live_board::parts_of_a_library_in_the_netlist` | `cli/live_board::c3_wrong_command_lines` |
