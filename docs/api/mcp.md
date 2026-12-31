@@ -24,10 +24,11 @@ lohuwika-mcp --version [--json]
 | `--kicad-socket <path>` | KiCad API socket, with or without `ipc://`. Wins over env `KICAD_API_SOCKET` |
 | `--share-activity` | The AI may read what happens in KiCad ([Activity](#activity-stream-and-log)). Off by default |
 | `--log-activity` | Record KiCad activity to `<project>-lohuwika/activity/<date>.jsonl`. Off by default |
+| `--library <dir>` | Library of the project; [`create_part`](#tools-of-lohuwika114-new-parts) writes new parts into it |
 | `--confirm on\|off` | Edit calls wait for `lohuwika-mcp confirm <call id>` ([PCB edit tools](#pcb-edit-tools-lohuwika022)). Default `on`. `--confirm=off` only on purpose |
 
 Environment: `LOHUWIKA_BIN` (path of `lohuwika`; else `lohuwika` is searched in `PATH`),
-`KICAD_CLI` (path of `kicad-cli` for `run_drc` and `run_erc`, LoHuWiKa#024),
+`KICAD_CLI` (path of `kicad-cli` for `run_drc`, `run_erc`, LoHuWiKa#024, and `create_part`),
 `KICAD_API_SOCKET`, `KICAD_API_TOKEN` (sent as `kicad_token`), `LOHUWIKA_TRACE`.
 
 Exit codes: 0 done (stdio: input closed; a line that is not UTF-8 is a parse error,
@@ -150,7 +151,7 @@ with `code`, the exact `message` and `data.error` (stable name).
 | -32700 | `parse_error` | `parse error` |
 | -32600 | `invalid_request` | `invalid request` |
 | -32601 | `method_not_found` | `method not found: <method>` |
-| -32602 | `invalid_params` | `unknown tool '<tool>'`, `missing parameter 'name'`, `arguments must be an object`, `missing argument '<a>'`, `unknown argument '<a>'`, `argument '<a>' must be <a string, an integer, a number, a boolean, a list of strings, an object>` |
+| -32602 | `invalid_params` | `unknown tool '<tool>'`, `missing parameter 'name'`, `arguments must be an object`, `missing argument '<a>'`, `unknown argument '<a>'`, `argument '<a>' must be <a string, an integer, a number, a boolean, a list of strings, an object, a list of objects, a string or an object>` |
 | -32001 | `permission_denied` | `permission denied: tool <tool> needs level <level>, session has <levels>` |
 | -32002 | `component_unavailable` | `KiCad is not running or its API is disabled`, `LoHuWiKa not found: install it or set LOHUWIKA_BIN`, `LoHuWiKa not found at <path> (LOHUWIKA_BIN)` |
 | -32003 | `component_incompatible` | `component incompatible: <text>`; `<text>` is the LoHuWiKa#020 `CompatError` text or `unsupported KiCad API version <v>; supported: KiCad 10.x` |
@@ -159,11 +160,12 @@ with `code`, the exact `message` and `data.error` (stable name).
 | -32006 | `kicad_error` | KiCad's `error_message`, unchanged (for example `KiCad is busy and cannot respond to API requests right now`); empty: `KiCad answered <AS_STATUS>`. Unreadable answer: `unexpected answer from KiCad: <reason>` |
 | -32007 | `lohuwika_error` | `LoHuWiKa gave no valid version: <reason>`, `cannot start LoHuWiKa <path>: <reason>`, `LoHuWiKa did not answer --version --json within 10 s` |
 | -32008 | `no_document` | `no open document` (also: no PCB editor or no board open for the edit tools), `no saved schematic: <path> does not exist` |
-| -32009 | `check_failed` | `kicad-cli failed with exit code <n>: <stderr>`, `kicad-cli failed with signal <n>: <stderr>` (stdout if stderr is empty; without `: ...` if both are empty), `cannot start kicad-cli <path>: <reason>`, `cannot read DRC report: <reason>`, `cannot read ERC report: <reason>`, `KiCad did not write the board copy <path>`, `cannot copy <file> for the DRC: <reason>`, `cannot create a temporary folder: <reason>` |
-| -32010 | `check_timeout` | `DRC did not finish within 120 s`, `ERC did not finish within 120 s` |
+| -32009 | `check_failed` | `kicad-cli failed with exit code <n>: <stderr>`, `kicad-cli failed with signal <n>: <stderr>` (stdout if stderr is empty; without `: ...` if both are empty), `cannot start kicad-cli <path>: <reason>`, `cannot read DRC report: <reason>`, `cannot read ERC report: <reason>`, `KiCad did not write the board copy <path>`, `cannot copy <file> for the DRC: <reason>`, `cannot create a temporary folder: <reason>`; `create_part`: `no library of the project; start with --library <dir>`, `library folder <dir> does not exist`, `library.toml does not list <file>; add "parts/*.toml" to 'parts'`, `cannot use <file>: <reason>`, `cannot read <file>: <reason>`, `cannot write <file>: <reason>`, `kicad/lohuwika.kicad_sym was changed during the check; try again` |
+| -32010 | `check_timeout` | `DRC did not finish within 120 s`, `ERC did not finish within 120 s`, `the check of the part did not finish within 120 s` |
 | -32011 | `edit_refused` | an edit that is refused before any write request; texts in [PCB edit tools](#pcb-edit-tools-lohuwika022) |
 | -32012 | `edit_not_confirmed` | `edit not confirmed within 60 s` |
 | -32030 | `layout_error` | the error line of `lohuwika layout` unchanged, `error E07xx: <text>` (codes and texts: [layout.md](layout.md#exit-codes-and-errors)); paths name the files in the project folder (LoHuWiKa#042) |
+| -32040 | `part_refused` | `error E143x: <text>`, or the report of the part check ([new parts](#tools-of-lohuwika114-new-parts), LoHuWiKa#114) |
 | -32020 | `activity_off` | `activity sharing is off; start with --share-activity`, `activity log is off; start with --log-activity`, `activity log folder not known yet: open the board in KiCad`, `cannot read activity log <path>: <reason>` |
 | -32603 | `internal_error` | `internal error: tool <tool> failed` (the tool panicked; the server goes on); `internal error: answer is not a JSON object` |
 
@@ -345,6 +347,58 @@ stay usable. Answers are never cut; tools with large answers follow
 - `problems`: every compatibility problem as text (unsupported KiCad, incompatible
   LoHuWiKa). Missing components are not problems; their `message` says it.
 - Every call checks again: KiCad may start or stop at any time.
+
+### Tools of LoHuWiKa#114: new parts
+
+| Tool | Level | Needs | Arguments | Answer |
+|---|---|---|---|---|
+| `get_part_template` | read | - | `category`: short name (`opamp`) or path (`analog/opamp`) | the arguments of `create_part` for such a part; an empty text is a value to fill in |
+| `create_part` | edit | `--library`, `kicad-cli` | below | `id`, `library`, `files` (written, relative to the library), `libcheck` (summary), `report`, `messages`, `kicad_parts` |
+
+`create_part` makes a part in the library of the project: LoHuWiKa part file, KiCad symbol and KiCad footprint.
+
+| File in `--library <dir>` | Content |
+|---|---|
+| `parts/<id>.toml` | the part ([library format](../../library/SPEC.md)) |
+| `kicad/lohuwika.kicad_sym` | symbols of all created parts; a new one is added, the others stay byte for byte |
+| `kicad/lohuwika.pretty/<package>.kicad_mod` | footprint. Parts with the same known package share it: a footprint that is there is used as it is |
+| `library.toml` | only written when there is none; one that is there has to list `parts/<id>.toml` |
+
+In KiCad add both libraries once under the name `lohuwika` (Preferences, Manage Symbol Libraries and Manage
+Footprint Libraries). `kicad_parts` is the entry of the part for `[kicad.parts]` of the
+[project file](import-kicad.md#project-file).
+
+| Argument | Meaning |
+|---|---|
+| `id`, `name`, `category`, `description` | required, `[part]` of the library format |
+| `source` | required: `[part.source]`, or a text: title of an estimate. At most 300 characters per text |
+| `pins` | required, in the order of the model: `number` (a pad or a list of pads), `name`, `type` (`power`, `ground`, `input`, `output`, `bidirectional`, `analog`, or `no_connect`: only in the symbol), and the other keys of `[[pins]]` |
+| `package` | a known package, see below. With `pads`: name of the new footprint (default: the id) |
+| `pads` | pads of another package: `number`, `x_mm`, `y_mm` (right and down from the middle, seen from above), `width_mm`, `height_mm`, `shape` (`rect`, `roundrect` = default, `circle`, `oval`), `drill_mm` for a hole |
+| `model` | required, `[model]` |
+| `data` | more tables: `ratings`, `limits`, `parameters`, `drives`, `features`, `power`, `peaks`, `inductor`, `fuse`, `registers`, `tests`. Nothing that reads a data file |
+| `power_states` | `[[power_states]]`, with `data.power` |
+| `reference_layout` | `[reference_layout]`: `source` and `roles` |
+| `compatible`, `quality`, `author`, `license` | optional; defaults: none, `draft`, `lohuwika-mcp create_part`, `CC-BY-4.0` |
+
+Known packages, names as in KiCad: `SOIC`, `SSOP`, `TSSOP`, `MSOP`, `LQFP`, `TQFP`, `QFN`, `DFN` with
+`-<pins>[-1EP]_<width>x<length>mm_P<pitch>mm[_EP<width>x<length>mm]`; `SOT-23`, `SOT-23-5`, `SOT-23-6`; chips from
+`0402_1005Metric` to `2512_6332Metric`, also with `R_`, `C_`, `L_`, `D_`. The pads are calculated by IPC-7351 (density
+level B) from the lead sizes of the JEDEC outlines. A package with other leads needs `pads`: compare with the
+datasheet before you order a board.
+
+Before anything is written, the files are built in a private temporary folder and checked: the part as
+`lohuwika-libcheck check` does, pins against pads in both directions, symbol and footprint loaded by `kicad-cli`. After
+an error the library is as before. The call does not wait for `lohuwika-mcp confirm`: it overwrites nothing.
+
+| Error (-32040 `part_refused`) | Text |
+|---|---|
+| E1430 | `part '<id>' already exists in <file>`, `footprint '<name>' already exists in <file>` |
+| E1431 | `part id must start with 'generic_'`, `part id must be 'generic_' and 1 to 100 of a-z, 0-9 and _` |
+| E1432 | `pin '<n>' in symbol but not in footprint`, `pin '<n>' in footprint but not in symbol`, `pin '<n>' in reference_layout but not in footprint` |
+| E1433 | `unknown package '<name>'; give a pad list` |
+| E1434 | `source text over 300 characters; cite, do not copy` |
+| codes of `lohuwika-libcheck` | `the part file has errors, nothing was written`, then the report |
 
 ## PCB edit tools (LoHuWiKa#022)
 
