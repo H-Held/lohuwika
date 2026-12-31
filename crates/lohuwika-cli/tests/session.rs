@@ -372,7 +372,9 @@ fn step074_c06_progress_comes_every_100_ms() {
     assert_eq!(answer["id"], id);
     assert_eq!(answer["result"]["done"], false);
     let time = answer["result"]["time"].as_f64().unwrap();
-    assert!(time > seen[4].1 && time < 1.0, "{time}");
+    // Equal when `stop` is there before the next step: a step sends `progress`, then looks for `stop`.
+    let last = seen[4].1;
+    assert!(time >= last && time < 1.0, "{time} after {last}");
     assert_eq!(s.read()["id"], stop);
     let (code, took) = s.end();
     assert_eq!(code, Some(0));
