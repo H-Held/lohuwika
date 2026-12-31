@@ -351,3 +351,5 @@
 | 370 | Bug: `.hb` refuses circuits with a delayed `wifi` or `rfam` source | done | 2026-12-31 | dev | [SUMMARY](370-hb-delayed-sources/SUMMARY.md) |
 | 371 | Bug: fuse parts with a rating that is no number, thermal tables with a comma in a pad number | done | 2026-12-31 | dev | [SUMMARY](371-fuse-inputs/SUMMARY.md) |
 | 372 | Bug: `layout coil` and `dc` with board thickness 0, `layout thermal` with a tiny `--png-every` | done | 2026-12-31 | dev | [SUMMARY](372-layout-odd-inputs/SUMMARY.md) |
+| 374 | Cleanup after 355 to 026 | done | 2026-12-31 | dev | [SUMMARY](374-cleanup/SUMMARY.md) |
+| 375 | Bug: Ctrl+C ends `lohuwika-mcp`, but not the import or `kicad-cli`; the temporary folder stays | done | 2026-12-31 | dev | [SUMMARY](375-mcp-ctrl-c-leftovers/SUMMARY.md) |
