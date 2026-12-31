@@ -423,3 +423,6 @@ pub fn read(path: &Path, file: &str) -> Result<Measurement, MeasurementError> {
     let bytes = std::fs::read(path).map_err(|_| unreadable(file))?;
     parse(&String::from_utf8_lossy(&bytes), file)
 }
+
+#[cfg(test)]
+mod tests;

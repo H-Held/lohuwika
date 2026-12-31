@@ -356,3 +356,6 @@ pub fn check_increasing(t: &CsvTable, col: usize, display: &str, diags: &mut Dia
     }
     true
 }
+
+#[cfg(test)]
+mod tests;

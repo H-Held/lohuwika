@@ -433,3 +433,6 @@ impl LibrarySet {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

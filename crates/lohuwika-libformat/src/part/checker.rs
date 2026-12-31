@@ -1066,3 +1066,6 @@ pub(super) fn array_of_tables<'t>(t: &'t Table, key: &str) -> Option<&'t Node> {
         None
     }
 }
+
+#[cfg(test)]
+mod tests;

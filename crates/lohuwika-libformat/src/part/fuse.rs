@@ -430,3 +430,6 @@ fn rows<'t>(t: &'t Table, key: &str) -> impl Iterator<Item = &'t Table> {
         .iter()
         .filter_map(Node::as_table)
 }
+
+#[cfg(test)]
+mod tests;
