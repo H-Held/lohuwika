@@ -286,3 +286,51 @@ impl BatchedPlan {
         (self.fwd.len() + self.bwd.len()) / 2
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::sparse_plan::Pattern;
+
+    /// Plan of [2 1; 1 3].
+    fn two_by_two() -> BatchedPlan {
+        let p = Pattern {
+            n: 2,
+            row: vec![0, 0, 1, 1],
+            col: vec![0, 1, 0, 1],
+        };
+        let plan = SparsePlan::build(&p, &[2.0, 1.0, 1.0, 3.0]).expect("plan");
+        BatchedPlan::new(&plan).expect("batch")
+    }
+
+    #[test]
+    fn a_flag_or_right_side_one_short_of_the_width_is_rejected() {
+        let batch = two_by_two();
+        let mut v = vec![0.0; batch.slots() * 2];
+        for (s, x) in [2.0, 1.0, 1.0, 3.0].into_iter().enumerate() {
+            v[2 * s..2 * s + 2].fill(x);
+        }
+        let err = batch.factor(&mut v.clone(), 2, &mut [false]).unwrap_err();
+        assert_eq!(err.message(), "BatchedPlan::factor: bad arguments");
+        assert_eq!(batch.factor(&mut v, 2, &mut [false; 2]).expect("fits"), 2);
+        let err = batch.solve(&v, 2, &mut [1.0; 3]).unwrap_err();
+        assert_eq!(err.message(), "BatchedPlan::solve: bad arguments");
+        // x = (1, 1) for b = (3, 4) in both lanes.
+        let mut rhs = [3.0, 3.0, 4.0, 4.0];
+        batch.solve(&v, 2, &mut rhs).expect("fits");
+        // One rounding in each of the few operations.
+        assert!(rhs.iter().all(|x| (x - 1.0).abs() < 1e-14), "{rhs:?}");
+    }
+
+    #[test]
+    fn an_operation_that_writes_the_row_it_reads_is_refused() {
+        let mut batch = two_by_two();
+        assert!(batch.check_distinct_rows().is_ok());
+        // Divide the pivot row of step 0 by itself.
+        batch.ldiv[batch.ldiv_ptr[0]] = batch.diag[0];
+        assert_eq!(
+            batch.check_distinct_rows().unwrap_err().message(),
+            "BatchedPlan: an operation reads and writes the same row"
+        );
+    }
+}

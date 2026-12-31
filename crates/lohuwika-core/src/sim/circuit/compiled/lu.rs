@@ -448,3 +448,81 @@ pub(super) fn plan(
         memory: mem.value,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Stamps with the value of slot `k + 1` at entry `k` of `at`.
+    fn stamps(at: &[(usize, usize)]) -> Stamps {
+        let mut st = Stamps::default();
+        for (k, &(r, c)) in at.iter().enumerate() {
+            st.mat(r + 1, c + 1, k as Slot + 1, 1.0);
+        }
+        st
+    }
+
+    fn pivots(st: &Stamps, value: impl Fn(Slot) -> f64, newton: Slot) -> Option<Vec<(usize, usize)>> {
+        let sample = |s| [value(s); SAMPLES];
+        let o = order(st, 2, &sample, &|s| s == newton, 1000)?;
+        Some(o.row.into_iter().zip(o.col).collect())
+    }
+
+    #[test]
+    fn a_conductance_stamps_both_nodes_and_skips_ground() {
+        let mut st = Stamps::default();
+        st.conduct(1, 2, 7, 2.0);
+        let got: Vec<_> = st.a.iter().map(|(&at, t)| (at, t[&7])).collect();
+        assert_eq!(
+            got,
+            [
+                ((0, 0), 2.0),
+                ((0, 1), -2.0),
+                ((1, 0), -2.0),
+                ((1, 1), 2.0)
+            ]
+        );
+        let mut st = Stamps::default();
+        st.conduct(1, 0, 7, 2.0);
+        st.inject(0, 1, 8, 3.0);
+        assert_eq!(st.a.keys().collect::<Vec<_>>(), [&(0, 0)]);
+        assert_eq!(st.b[&0][&8], -3.0);
+        assert_eq!(st.b.len(), 1);
+    }
+
+    #[test]
+    fn a_zero_diagonal_is_ordered_across() {
+        let st = stamps(&[(0, 1), (1, 0)]);
+        assert_eq!(pivots(&st, |_| 1.0, 0), Some(vec![(0, 1), (1, 0)]));
+    }
+
+    #[test]
+    fn a_newton_entry_is_eliminated_after_the_linear_one() {
+        let st = stamps(&[(0, 0), (1, 1)]);
+        assert_eq!(pivots(&st, |_| 1.0, 0), Some(vec![(0, 0), (1, 1)]));
+        assert_eq!(pivots(&st, |_| 1.0, 1), Some(vec![(1, 1), (0, 0)]));
+    }
+
+    #[test]
+    fn a_singular_matrix_has_no_order() {
+        // All ones: the second pivot cancels to 0. Then an empty column.
+        let st = stamps(&[(0, 0), (0, 1), (1, 0), (1, 1)]);
+        assert_eq!(pivots(&st, |_| 1.0, 0), None);
+        assert_eq!(pivots(&stamps(&[(0, 0), (1, 0)]), |_| 1.0, 0), None);
+    }
+
+    #[test]
+    fn equal_numbers_share_a_slot_only_when_asked() {
+        let mut mem = Memory {
+            value: vec![1.0],
+            share: true,
+            numbers: BTreeMap::new(),
+        };
+        // 1 is always slot 0.
+        assert_eq!(mem.number(1.0), 0);
+        assert_eq!((mem.number(2.5), mem.number(2.5)), (1, 1));
+        mem.share = false;
+        assert_eq!((mem.number(2.5), mem.number(2.5)), (2, 3));
+        assert_eq!(mem.value, [1.0, 2.5, 2.5, 2.5]);
+    }
+}

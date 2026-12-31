@@ -534,4 +534,69 @@ mod tests {
         entries.refactor(&values).expect("refactor");
         assert_eq!(solve_bits(&mut full), solve_bits(&mut entries));
     }
+
+    const SINGULAR: &str = "MNA singular or ill-conditioned matrix";
+
+    #[test]
+    fn a_permutation_matrix_is_solved_exactly() {
+        // x2 = 1, x0 = 2, x1 = 3.
+        let a = [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        let stamped: Vec<bool> = a.iter().map(|&v| v != 0.0).collect();
+        let mut lu = SparseLu::new(3, &stamped).expect("pattern");
+        lu.analyze(&a).expect("analyze");
+        let mut b = vec![1.0, 2.0, 3.0];
+        lu.solve(&mut b);
+        assert_eq!(b, [2.0, 3.0, 1.0]);
+        let mut short = vec![1.0, 2.0];
+        lu.solve(&mut short);
+        assert_eq!(short, [1.0, 2.0]);
+    }
+
+    #[test]
+    fn the_diagonal_stays_pivot_down_to_a_tenth_of_the_column() {
+        let mut lu = SparseLu::new(2, &[true; 4]).expect("pattern");
+        lu.analyze(&[super::PIVOT_TOL, 1.0, 1.0, 1.0]).expect("at");
+        assert_eq!(lu.perm, [0, 1]);
+        lu.analyze(&[0.0999, 1.0, 1.0, 1.0]).expect("below");
+        assert_eq!(lu.perm, [1, 0]);
+    }
+
+    #[test]
+    fn a_reused_pivot_is_bad_below_a_hundredth_of_the_column() {
+        let mut lu = SparseLu::new(2, &[true; 4]).expect("pattern");
+        lu.analyze(&[1.0, 0.0, 1.0, 1.0]).expect("analyze");
+        lu.refactor(&[super::REFACTOR_TOL, 0.0, 1.0, 1.0])
+            .expect("at the limit");
+        let err = lu.refactor(&[0.0099, 0.0, 1.0, 1.0]).unwrap_err();
+        assert_eq!(err.message(), "bad pivot");
+        // The work vector is clean again: x = (1, 2) for the next values.
+        lu.refactor(&[2.0, 0.0, 1.0, 1.0]).expect("refactor");
+        let mut b = vec![2.0, 3.0];
+        lu.solve(&mut b);
+        assert_eq!(b, [1.0, 2.0]);
+    }
+
+    #[test]
+    fn a_pivot_below_the_smallest_magnitude_is_singular() {
+        let mut lu = SparseLu::new(1, &[true]).expect("pattern");
+        lu.analyze(&[super::PIVOT_MIN]).expect("at the limit");
+        let err = lu.analyze(&[0.9 * super::PIVOT_MIN]).unwrap_err();
+        assert_eq!(err.message(), SINGULAR);
+        assert!(!lu.analyzed() && !lu.ready());
+    }
+
+    #[test]
+    fn a_rank_deficient_matrix_is_singular() {
+        // Row 1 is twice row 0.
+        let mut lu = SparseLu::new(2, &[true; 4]).expect("pattern");
+        let err = lu.analyze(&[1.0, 2.0, 2.0, 4.0]).unwrap_err();
+        assert_eq!(err.message(), SINGULAR);
+    }
+
+    #[test]
+    fn minimum_degree_takes_leaves_before_the_hub() {
+        // Star around node 0: leaves 1, 2; then 0 and 3 tie, the lower index wins.
+        let adj = vec![vec![1, 2, 3], vec![0], vec![0], vec![0]];
+        assert_eq!(super::eliminate(adj), [1, 2, 0, 3]);
+    }
 }
