@@ -375,6 +375,10 @@ mod tests {
         assert_eq!(width("A", &cfg), 1.5);
         assert_eq!(width("C", &cfg), 0.25);
         // IPC-2221 outside, 2 A, 10 K, 35 um: 0.781 mm (as in the dc test of the same rule).
-        assert!((width("B", &cfg) - 0.781).abs() < 0.001, "{}", width("B", &cfg));
+        assert!(
+            (width("B", &cfg) - 0.781).abs() < 0.001,
+            "{}",
+            width("B", &cfg)
+        );
     }
 }

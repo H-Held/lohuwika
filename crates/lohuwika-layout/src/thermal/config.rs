@@ -247,7 +247,7 @@ mod tests {
         assert_eq!(check(0.01, None, -79.9), Ok(()));
         let want = "invalid config c: with tempco 0.01 the copper has no resistance at -80 °C";
         for e in [check(0.01, None, -80.0), check(0.01, Some(-80.0), 25.0)] {
-            let e = e.unwrap_err();
+            let e = e.expect_err("refused");
             assert_eq!((e.code, e.message.as_str()), ("E0705", want));
         }
     }

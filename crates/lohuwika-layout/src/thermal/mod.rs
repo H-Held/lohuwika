@@ -500,8 +500,13 @@ mod tests {
 
     #[test]
     fn a_rest_below_a_rounding_error_adds_no_time_step() {
-        for (end, dt, n) in [(1.0, 0.1, 10.0), (0.3, 0.1, 3.0), (1.01, 0.1, 11.0), (0.01, 0.1, 1.0), (2.1, 0.7, 3.0)]
-        {
+        for (end, dt, n) in [
+            (1.0, 0.1, 10.0),
+            (0.3, 0.1, 3.0),
+            (1.01, 0.1, 11.0),
+            (0.01, 0.1, 1.0),
+            (2.1, 0.7, 3.0),
+        ] {
             assert_eq!(steps(end, dt), n, "{end} {dt}");
         }
     }

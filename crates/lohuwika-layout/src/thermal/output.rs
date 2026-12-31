@@ -528,7 +528,10 @@ mod tests {
 
     #[test]
     fn the_image_names_count_from_zero_up_to_the_limit() {
-        assert_eq!(image_names(0.2, 0.1), ["thermal_0000.png", "thermal_0001.png", "thermal_0002.png"]);
+        assert_eq!(
+            image_names(0.2, 0.1),
+            ["thermal_0000.png", "thermal_0001.png", "thermal_0002.png"]
+        );
         assert_eq!(image_names(1e9, 1.0).len(), MAX_IMAGES);
     }
 

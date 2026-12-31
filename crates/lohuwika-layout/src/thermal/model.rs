@@ -533,7 +533,7 @@ mod tests {
         // Both faces of 1 mm² with h = 10: G = 2e-5 W/K, so 0.001 W gives 50 K.
         let m = row(1, 10.0);
         let mut t = m.start(25.0);
-        m.advance(None, &[1e-3], &mut t, 100).unwrap();
+        m.advance(None, &[1e-3], &mut t, 100).expect("valid");
         // Solver tolerance 1e-10 of the heat.
         assert!((t[0] - 75.0).abs() < 1e-6, "{t:?}");
     }
@@ -544,7 +544,8 @@ mod tests {
         let m = row(1, 10.0);
         let before = m.start(25.0);
         let mut t = before.clone();
-        m.advance(Some((&before, 1000.0)), &[1e-3], &mut t, 100).unwrap();
+        m.advance(Some((&before, 1000.0)), &[1e-3], &mut t, 100)
+            .expect("valid");
         let rise = 1e-3 / (2e-3 + 2e-5);
         assert!((t[0] - 25.0 - rise).abs() < 1e-6, "{t:?}");
         let b = m.balance(Some(&before), &t, &[1e-3], 1000.0);
@@ -561,14 +562,14 @@ mod tests {
         assert!(m.has_exit());
         let mut t = m.start(25.0);
         assert_eq!(t, [25.0, 40.0]);
-        m.advance(None, &[1.0, 7.0], &mut t, 100).unwrap();
+        m.advance(None, &[1.0, 7.0], &mut t, 100).expect("valid");
         assert!((t[0] - 42.0).abs() < 1e-6 && t[1] == 40.0, "{t:?}");
         let b = m.balance(None, &t, &[1.0, 0.0], 1.0);
         assert!((b.fixed - 1.0).abs() < 1e-6, "{b:?}");
         // The same with the held cell first in the link.
         (m.fixed[0], m.fixed[1]) = (40.0, f64::NAN);
         let mut t = m.start(25.0);
-        m.advance(None, &[0.0, 1.0], &mut t, 100).unwrap();
+        m.advance(None, &[0.0, 1.0], &mut t, 100).expect("valid");
         let b = m.balance(None, &t, &[0.0, 1.0], 1.0);
         assert!((b.fixed - 1.0).abs() < 1e-6, "{b:?}");
     }

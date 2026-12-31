@@ -178,15 +178,15 @@ mod tests {
             "board = \"b\"\nconfig = \"c\"\nt_end = 1\n\
              [source]\npad = \"J1.1\"\ncurrent_a = 1\n[fuses]\npart = \"f\"\nrefs = [\"F1\"]\n{fuses}"
         );
-        std::fs::write(&path, text).unwrap();
+        std::fs::write(&path, text).expect("valid");
         let read = Scenario::read(&path);
-        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_file(&path).expect("valid");
         read
     }
 
     #[test]
     fn a_scenario_takes_the_ambient_from_the_board_and_expects_nothing_by_default() {
-        let s = read("scenario-defaults", "rating_a = 2\n").unwrap();
+        let s = read("scenario-defaults", "rating_a = 2\n").expect("valid");
         assert!(s.ambient_from_board);
         assert_eq!((s.contact_ohm, s.expect), (0.0, Expect::default()));
         assert_eq!(s.title, s.name);
@@ -194,9 +194,13 @@ mod tests {
 
     #[test]
     fn a_scenario_without_a_fuse_rating_is_refused() {
-        let e = read("scenario-rating", "").unwrap_err();
+        let e = read("scenario-rating", "").expect_err("refused");
         assert_eq!(e.code, "E0705");
         // Line 7 is [fuses].
-        assert!(e.message.ends_with(".toml:7: 'rating_a' missing"), "{}", e.message);
+        assert!(
+            e.message.ends_with(".toml:7: 'rating_a' missing"),
+            "{}",
+            e.message
+        );
     }
 }

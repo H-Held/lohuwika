@@ -834,7 +834,10 @@ mod tests {
         };
         let out = subcircuits(&[value], "a\nb");
         // A line end in the board name must not start a netlist line.
-        assert!(out.starts_with("* Coils in the copper of a?b, written by"), "{out}");
+        assert!(
+            out.starts_with("* Coils in the copper of a?b, written by"),
+            "{out}"
+        );
         assert!(
             out.ends_with(".subckt L1 p n\nR1 p m 5e-1\nL1 m n 2e-9\n.ends L1\n"),
             "{out}"
@@ -868,7 +871,7 @@ mod tests {
     #[test]
     fn a_coil_grid_above_the_limit_is_refused() {
         assert_eq!(cropped(190.0), Ok(()));
-        let e = cropped(200.0).unwrap_err();
+        let e = cropped(200.0).expect_err("refused");
         // One cell of margin on each side of 2000 cells: 2002 x 2002.
         let want = "grid has 4008004 cells; raise grid_mm";
         assert_eq!((e.code, e.message.as_str()), ("E0901", want));

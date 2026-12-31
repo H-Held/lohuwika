@@ -314,10 +314,10 @@ mod tests {
 
     fn node(value: &str) -> (Table, &'static str) {
         let text = format!("[[hole]]\n{value}\n");
-        let doc = toml::parse(&text).unwrap();
-        let t = doc.entries[0].value.as_array().unwrap()[0]
+        let doc = toml::parse(&text).expect("valid");
+        let t = doc.entries[0].value.as_array().expect("valid")[0]
             .as_table()
-            .unwrap()
+            .expect("valid")
             .clone();
         (t, "c")
     }

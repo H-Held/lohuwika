@@ -173,12 +173,11 @@ mod tests {
     fn a_run_ends_at_a_cell_without_current_and_at_the_row_end() {
         // 3 x 2 cells, one layer of 2 rows.
         let found = runs(&grid(3, 2), &[1.0, 0.0, 2.0, 3.0, 4.0, 0.0]);
-        let found: Vec<_> = found.iter().map(|r| (r.row, r.start, r.amps.clone())).collect();
-        let want = [
-            (0, 0, vec![1.0]),
-            (0, 2, vec![2.0]),
-            (1, 0, vec![3.0, 4.0]),
-        ];
+        let found: Vec<_> = found
+            .iter()
+            .map(|r| (r.row, r.start, r.amps.clone()))
+            .collect();
+        let want = [(0, 0, vec![1.0]), (0, 2, vec![2.0]), (1, 0, vec![3.0, 4.0])];
         assert_eq!(found, want);
         assert!(runs(&grid(3, 2), &[0.0; 6]).is_empty());
     }
@@ -215,7 +214,10 @@ mod tests {
         assert_eq!(of(&[barrel(0.0, -1.0)]), one);
         let pair = of(&[barrel(0.0, 1.0), barrel(1.0, -1.0)]);
         let same = of(&[barrel(0.0, 1.0), barrel(1.0, 1.0)]);
-        assert!(pair > 0.0 && pair < 2.0 * one && 2.0 * one < same, "{one} {pair} {same}");
+        assert!(
+            pair > 0.0 && pair < 2.0 * one && 2.0 * one < same,
+            "{one} {pair} {same}"
+        );
         // (L + L - 2 M) + (L + L + 2 M) = 4 L; 1e-12: a few rounding steps.
         assert!((pair + same - 4.0 * one).abs() < 1e-12 * one);
         // Twice the current in one place: four times the energy, so M counts twice.

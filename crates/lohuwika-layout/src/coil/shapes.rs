@@ -396,12 +396,12 @@ mod tests {
     use super::*;
 
     fn line(a: Pt, b: Pt, half: f64) -> Shape {
-        Shape::new("F.Cu", Outline::Line(vec![a, b], half)).unwrap()
+        Shape::new("F.Cu", Outline::Line(vec![a, b], half)).expect("valid")
     }
 
     fn square(x: f64, side: f64) -> Shape {
         let pts = vec![(x, 0.0), (x + side, 0.0), (x + side, side), (x, side)];
-        Shape::new("F.Cu", Outline::Polygon(pts)).unwrap()
+        Shape::new("F.Cu", Outline::Polygon(pts)).expect("valid")
     }
 
     #[test]
@@ -449,7 +449,10 @@ mod tests {
         let s = line((0.0, 0.0), (2.0, 0.0), 0.5);
         assert_eq!(cut(&s, 0.0, false), [(-0.5, 2.5)]);
         let c = cut(&s, 0.3, false);
-        assert!((c[0].0 + 0.4).abs() < 1e-12 && (c[0].1 - 2.4).abs() < 1e-12, "{c:?}");
+        assert!(
+            (c[0].0 + 0.4).abs() < 1e-12 && (c[0].1 - 2.4).abs() < 1e-12,
+            "{c:?}"
+        );
         // Across at x = 1.
         assert_eq!(cut(&s, 1.0, true), [(-0.5, 0.5)]);
         assert!(cut(&s, 0.6, false).is_empty());
@@ -460,7 +463,7 @@ mod tests {
         let pts = [(0.0, 0.0), (1.0, 0.0), (1.0, 2.0), (2.0, 2.0)];
         let pts = pts.into_iter();
         let rest = [(2.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)];
-        let u = Shape::new("F.Cu", Outline::Polygon(pts.chain(rest).collect())).unwrap();
+        let u = Shape::new("F.Cu", Outline::Polygon(pts.chain(rest).collect())).expect("valid");
         assert_eq!(cut(&u, 1.0, false), [(0.0, 1.0), (2.0, 3.0)]);
         assert_eq!(cut(&u, 2.5, false), [(0.0, 3.0)]);
     }
@@ -488,16 +491,27 @@ mod tests {
         // Half width 0.5, ends 1.5 - 0.5 = 1 from the centre.
         let oval = Outline::Line(vec![(9.0, 5.0), (11.0, 5.0)], 0.5);
         assert_eq!(pad_outline(&pad("oval")), oval);
-        assert_eq!(pad_outline(&pad("circle")), Outline::Line(vec![(10.0, 5.0)], 1.5));
+        assert_eq!(
+            pad_outline(&pad("circle")),
+            Outline::Line(vec![(10.0, 5.0)], 1.5)
+        );
         assert!(matches!(pad_outline(&pad("roundrect")), Outline::Polygon(p) if p.len() == 4));
     }
 
     #[test]
     fn a_box_names_each_net_under_it_once() {
         let at = |net: Option<&str>, x: f64| (net.map(str::to_owned), square(x, 1.0));
-        let shapes = [at(Some("B"), 0.0), at(Some("A"), 0.5), at(Some("B"), 1.0), at(None, 9.0)];
+        let shapes = [
+            at(Some("B"), 0.0),
+            at(Some("A"), 0.5),
+            at(Some("B"), 1.0),
+            at(None, 9.0),
+        ];
         // The box may be given by any two opposite corners.
-        assert_eq!(nets_under(&shapes, "F.Cu", (2.0, 1.0), (0.0, 0.0)), ["A", "B"]);
+        assert_eq!(
+            nets_under(&shapes, "F.Cu", (2.0, 1.0), (0.0, 0.0)),
+            ["A", "B"]
+        );
         assert_eq!(nets_under(&shapes, "F.Cu", (9.5, 0.5), (9.6, 0.6)), [""]);
         assert!(nets_under(&shapes, "B.Cu", (0.0, 0.0), (10.0, 1.0)).is_empty());
     }

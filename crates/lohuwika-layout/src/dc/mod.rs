@@ -1220,7 +1220,7 @@ mod tests {
 
     fn parsed(body: &str) -> Board {
         let text = format!("(kicad_pcb (version 20260206) {body})");
-        crate::board::parse(text.as_bytes(), Path::new("b")).unwrap()
+        crate::board::parse(text.as_bytes(), Path::new("b")).expect("valid")
     }
 
     fn ports() -> DcConfig {
@@ -1239,8 +1239,7 @@ mod tests {
         }
     }
 
-    const TRACK: &str =
-        "(segment (start 1 1) (end 9 1) (width 1) (layer \"F.Cu\") (net \"S\"))";
+    const TRACK: &str = "(segment (start 1 1) (end 9 1) (width 1) (layer \"F.Cu\") (net \"S\"))";
 
     #[test]
     fn the_box_of_the_copper_includes_widths_and_via_radius() {
@@ -1249,7 +1248,7 @@ mod tests {
             "(segment (start 0 0) (end 10 0) (width 1) (layer \"F.Cu\")) \
              (via (at 5 5) (size 2) (layers \"F.Cu\" \"B.Cu\"))",
         );
-        let e = extent(&b).unwrap();
+        let e = extent(&b).expect("valid");
         assert_eq!((e.min, e.max), ((-0.5, -0.5), (10.5, 6.0)));
         assert_eq!(extent(&parsed("")), None);
     }
@@ -1261,7 +1260,7 @@ mod tests {
             "(layers (0 \"F.Cu\" signal)) \
              (gr_rect (start 0 0) (end 1.1 1) (layer \"Edge.Cuts\"))",
         );
-        let g = grid(&b, &DcConfig::default()).unwrap();
+        let g = grid(&b, &DcConfig::default()).expect("valid");
         assert_eq!((g.nx, g.ny, g.layers.len()), (5, 4, 1));
     }
 
@@ -1271,7 +1270,7 @@ mod tests {
             ("", "board has no copper layer"),
             ("(layers (0 \"F.Cu\" signal))", "board has no copper"),
         ] {
-            let e = grid(&parsed(body), &DcConfig::default()).unwrap_err();
+            let e = grid(&parsed(body), &DcConfig::default()).expect_err("refused");
             assert_eq!((e.code, e.message.as_str()), ("E0903", what), "{body}");
         }
     }
@@ -1296,9 +1295,9 @@ mod tests {
     fn a_temperature_field_of_another_size_is_refused() {
         // Pads and track: 10 mm x 2 mm from the copper box, in 0.25 mm cells on 2 layers.
         let b = board(TRACK);
-        let n = grid(&b, &ports()).unwrap().cells();
+        let n = grid(&b, &ports()).expect("valid").cells();
         assert!(solve(&b, &ports(), Some(&vec![20.0; n])).is_ok());
-        let e = solve(&b, &ports(), Some(&vec![20.0; n - 1])).unwrap_err();
+        let e = solve(&b, &ports(), Some(&vec![20.0; n - 1])).expect_err("refused");
         let want = format!("temperature field has {} cells, grid has {n}", n - 1);
         assert_eq!((e.code, e.message), ("E0903", want));
     }
@@ -1312,7 +1311,7 @@ mod tests {
             resistance: 1.0,
             line: 1,
         });
-        let e = solve(&board(TRACK), &dc, None).unwrap_err();
+        let e = solve(&board(TRACK), &dc, None).expect_err("refused");
         let want = "'r' touches no copper (pad J9.1)";
         assert_eq!((e.code, e.message.as_str()), ("E0903", want));
     }
@@ -1320,8 +1319,9 @@ mod tests {
     #[test]
     fn a_via_without_drill_is_named_in_a_warning() {
         let via = |drill: &str| {
-            let item = format!("(via (at 5 1) (size 1) {drill} (layers \"F.Cu\" \"B.Cu\") (net \"S\"))");
-            solve(&board(&format!("{TRACK}{item}")), &ports(), None).unwrap()
+            let item =
+                format!("(via (at 5 1) (size 1) {drill} (layers \"F.Cu\" \"B.Cu\") (net \"S\"))");
+            solve(&board(&format!("{TRACK}{item}")), &ports(), None).expect("valid")
         };
         let text = "1 vias have no drill size; they do not join layers";
         assert!(via("").warnings.iter().any(|w| w == text));

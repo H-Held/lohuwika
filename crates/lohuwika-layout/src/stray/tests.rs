@@ -40,7 +40,7 @@ fn two_parallel_wires_have_the_mutual_inductance_of_neumann() {
     // M = mu0/2pi l (ln(l/d + sqrt(1 + l²/d²)) - sqrt(1 + d²/l²) + d/l).
     let (l, d) = (0.02_f64, 0.005_f64);
     let k = l / d;
-    let want = 2e-7 * l * ((k + (1.0 + k * k).sqrt()).ln() - (1.0 + 1.0 / (k * k)).sqrt() + 1.0 / k);
+    let want = 2e-7 * l * (ln(k + (1.0 + k * k).sqrt()) - (1.0 + 1.0 / (k * k)).sqrt() + 1.0 / k);
     let got = wire([0.0; 3], [l, 0.0, 0.0]).coupling([0.0, d, 0.0], [l, d, 0.0]);
     // Midpoint sum in steps of 0.1 mm at 5 mm distance: error of order (0.1 / 5)² / 24 = 2e-5.
     assert!((got / want - 1.0).abs() < 1e-4, "{got} {want}");
@@ -112,7 +112,10 @@ fn an_air_gap_names_the_data_that_is_missing() {
         ..InductorInfo::default()
     };
     let missing = |i: &InductorInfo| missing_gap_data(i).join(",");
-    assert_eq!(missing(&info(Some("center_leg"), None)), "gap_width_mm,l_vs_current");
+    assert_eq!(
+        missing(&info(Some("center_leg"), None)),
+        "gap_width_mm,l_vs_current"
+    );
     assert_eq!(missing(&info(None, Some(0.5))), "gap_position,l_vs_current");
     // No gap at all: nothing is missing.
     for none in [

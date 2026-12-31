@@ -217,11 +217,24 @@ mod tests {
 
     #[test]
     fn a_row_beyond_a_limit_names_the_value_and_the_time() {
-        let r = row([1001.5, 0.0, 0.0, 1e-6], [false, false, false, true], 1.1e-6);
+        let r = row(
+            [1001.5, 0.0, 0.0, 1e-6],
+            [false, false, false, true],
+            1.1e-6,
+        );
         let [sum, open, energy] = failures(r);
-        assert_eq!(sum.as_deref(), Some("sum 1001.5000 A, source 1000 A at t = 0.5 s"));
-        assert_eq!(open.as_deref(), Some("blown fuse d carries 1e-6 A at t = 0.5 s"));
-        assert_eq!(energy.as_deref(), Some("1.1e-6 of the energy is missing at t = 0.5 s"));
+        assert_eq!(
+            sum.as_deref(),
+            Some("sum 1001.5000 A, source 1000 A at t = 0.5 s")
+        );
+        assert_eq!(
+            open.as_deref(),
+            Some("blown fuse d carries 1e-6 A at t = 0.5 s")
+        );
+        assert_eq!(
+            energy.as_deref(),
+            Some("1.1e-6 of the energy is missing at t = 0.5 s")
+        );
     }
 
     #[test]
@@ -240,7 +253,13 @@ mod tests {
     fn after_two_blows_the_order_may_be_one_place_off() {
         let l = log(Vec::new());
         assert_eq!(by_distance(&l, &[0, 1, 3, 2]), None);
-        assert_eq!(by_distance(&l, &[1, 0]).as_deref(), Some("b blew as number 1"));
-        assert_eq!(by_distance(&l, &[0, 3]).as_deref(), Some("d blew as number 2"));
+        assert_eq!(
+            by_distance(&l, &[1, 0]).as_deref(),
+            Some("b blew as number 1")
+        );
+        assert_eq!(
+            by_distance(&l, &[0, 3]).as_deref(),
+            Some("d blew as number 2")
+        );
     }
 }

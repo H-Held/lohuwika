@@ -537,7 +537,7 @@ mod tests {
 
     fn board(body: &str) -> Board {
         let text = format!("(kicad_pcb (version {MIN_VERSION}) {body})");
-        parse(text.as_bytes(), Path::new("b")).unwrap()
+        parse(text.as_bytes(), Path::new("b")).expect("valid")
     }
 
     fn pad(kind: &str, layers: &[&str]) -> Pad {
@@ -558,7 +558,7 @@ mod tests {
     fn the_first_version_before_the_oldest_accepted_one_is_refused() {
         assert_eq!(board("").version, MIN_VERSION);
         let text = format!("(kicad_pcb (version {}))", MIN_VERSION - 1);
-        let e = parse(text.as_bytes(), Path::new("b")).unwrap_err();
+        let e = parse(text.as_bytes(), Path::new("b")).expect_err("refused");
         let want = "'b' is not a KiCad 10 board (version 20249999)";
         assert_eq!((e.code, e.message.as_str()), ("E0701", want));
     }
@@ -614,9 +614,14 @@ mod tests {
              (footprint \"x\" (at 20 0 90) \
              (fp_line (start 0 0) (end 0 2) (layer \"Edge.Cuts\")))",
         );
-        let o = b.outline.unwrap();
+        let o = b.outline.expect("valid");
         // 1e-12: rounding of cos 90°.
-        for (got, want) in [(o.min.0, 5.0), (o.min.1, 0.0), (o.max.0, 22.0), (o.max.1, 15.0)] {
+        for (got, want) in [
+            (o.min.0, 5.0),
+            (o.min.1, 0.0),
+            (o.max.0, 22.0),
+            (o.max.1, 15.0),
+        ] {
             assert!((got - want).abs() < 1e-12, "{got} {want}");
         }
     }

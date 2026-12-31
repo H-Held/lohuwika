@@ -414,7 +414,7 @@ mod tests {
     fn a_footprint_with_a_courtyard_on_one_side_has_no_area_on_the_other() {
         let text = "(kicad_pcb (version 20260206) (footprint \"c\" (at 0 0) \
                     (pad \"1\" smd rect (at 0 0) (size 2 1) (layers \"F.Cu\" \"B.Cu\"))))";
-        let board = board::parse(text.as_bytes(), std::path::Path::new("b")).unwrap();
+        let board = board::parse(text.as_bytes(), std::path::Path::new("b")).expect("valid");
         let cap = &board.footprints[0];
         let moved = ((5.0, 5.0), 0.0);
         // Without a courtyard the pads count on both sides.

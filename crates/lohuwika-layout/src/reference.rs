@@ -282,7 +282,13 @@ mod tests {
             rotation_deg: Some(30.0),
             max_distance_mm: 1.0,
         };
-        assert_eq!(target(&ic(Side::Front, 0.0), &role), ((11.0, 22.0), Some(30.0)));
-        assert_eq!(target(&ic(Side::Back, 0.0), &role), ((11.0, 18.0), Some(330.0)));
+        assert_eq!(
+            target(&ic(Side::Front, 0.0), &role),
+            ((11.0, 22.0), Some(30.0))
+        );
+        assert_eq!(
+            target(&ic(Side::Back, 0.0), &role),
+            ((11.0, 18.0), Some(330.0))
+        );
     }
 }

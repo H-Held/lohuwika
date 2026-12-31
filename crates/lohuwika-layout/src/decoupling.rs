@@ -344,7 +344,7 @@ mod tests {
 
     #[test]
     fn an_assignment_is_trimmed_and_a_repeated_one_counts_once() {
-        let got = assigned(" C1 : U1 ,C2:U1,C1:U1").unwrap();
+        let got = assigned(" C1 : U1 ,C2:U1,C1:U1").expect("valid");
         let names: Vec<&str> = got.iter().map(|d| d.name.as_str()).collect();
         assert_eq!(names, ["C1:U1", "C2:U1"]);
     }
@@ -359,7 +359,7 @@ mod tests {
             ("U1:U1", "U1:U1"),
             ("C1:U1,", ""),
         ] {
-            let e = assigned(list).unwrap_err();
+            let e = assigned(list).expect_err("refused");
             let want = format!("bad --assign value '{bad}'; use CAP:IC");
             assert_eq!((e.code, e.message), ("E0721", want), "{list}");
         }

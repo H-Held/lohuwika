@@ -577,7 +577,10 @@ mod tests {
         // 3 x 3 cells without the middle one: all 16 nodes stay, all on an edge.
         let g = Grid::new((0.0, 0.0), (3.0, 3.0), 1.0, &|x, y| (x, y) != (1.5, 1.5));
         let p = Plate::new(g);
-        assert_eq!((p.grid.cells(), p.nodes.len(), p.boundary().len()), (8, 16, 16));
+        assert_eq!(
+            (p.grid.cells(), p.nodes.len(), p.boundary().len()),
+            (8, 16, 16)
+        );
         // Without a corner cell its outer corner has no node.
         let g = Grid::new((0.0, 0.0), (2.0, 2.0), 1.0, &|x, y| (x, y) != (0.5, 0.5));
         let p = Plate::new(g);

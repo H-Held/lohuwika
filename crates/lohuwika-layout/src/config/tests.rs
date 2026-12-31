@@ -18,10 +18,19 @@ fn assert_invalid(text: &str, line: usize, what: &str) {
 #[test]
 fn a_dc_setting_at_or_below_its_limit_is_refused() {
     let cases = [
-        ("max_iterations = 0", "max_iterations must be an integer >= 1"),
-        ("max_iterations = 1.5", "max_iterations must be an integer >= 1"),
+        (
+            "max_iterations = 0",
+            "max_iterations must be an integer >= 1",
+        ),
+        (
+            "max_iterations = 1.5",
+            "max_iterations must be an integer >= 1",
+        ),
         ("plating_um = 0", "plating_um must be a number > 0"),
-        ("temperature_c = -234", "temperature_c must be a number > -234"),
+        (
+            "temperature_c = -234",
+            "temperature_c must be a number > -234",
+        ),
     ];
     for (line, what) in cases {
         assert_invalid(&format!("[dc]\n{line}\n"), 2, what);
@@ -31,20 +40,25 @@ fn a_dc_setting_at_or_below_its_limit_is_refused() {
 #[test]
 fn a_dc_setting_just_above_its_limit_is_taken() {
     // Copper has resistance down to about -234.5 °C, so -233.9 °C is inside.
-    let c = read("[dc]\nmax_iterations = 1\ntemperature_c = -233.9\n").unwrap();
+    let c = read("[dc]\nmax_iterations = 1\ntemperature_c = -233.9\n").expect("valid");
     assert_eq!((c.dc.max_iterations, c.dc.temperature_c), (1, -233.9));
 }
 
 #[test]
 fn zero_is_allowed_for_same_percent_but_nothing_below() {
-    assert_eq!(read("[compare]\nsame_percent = 0\n").unwrap().same_percent, 0.0);
+    assert_eq!(
+        read("[compare]\nsame_percent = 0\n")
+            .expect("valid")
+            .same_percent,
+        0.0
+    );
     let text = "[compare]\nsame_percent = -0.001\n";
     assert_invalid(text, 2, "same_percent must be a number >= 0");
 }
 
 #[test]
 fn only_the_clearance_of_the_crossings_may_be_zero() {
-    let c = read("[crossings]\nclearance_mm = 0\n").unwrap();
+    let c = read("[crossings]\nclearance_mm = 0\n").expect("valid");
     assert_eq!(c.crossings.clearance_mm, 0.0);
     let text = "[crossings]\ncopper_um = 0\n";
     assert_invalid(text, 2, "copper_um must be a number > 0");
@@ -65,7 +79,7 @@ fn a_group_name_that_cannot_be_a_file_name_is_refused() {
 
 #[test]
 fn a_group_name_with_one_dot_and_a_space_is_taken() {
-    let c = read("[[group]]\nname = \"rev 1.2\"\nmembers = [\"a\"]\n").unwrap();
+    let c = read("[[group]]\nname = \"rev 1.2\"\nmembers = [\"a\"]\n").expect("valid");
     assert_eq!(c.groups[0].name, "rev 1.2");
     assert_eq!(c.groups[0].members, ["a"]);
 }
@@ -96,7 +110,7 @@ fn a_dc_port_takes_only_the_values_of_its_kind() {
 fn a_sink_without_voltage_is_held_at_zero_and_a_source_gets_none() {
     let text = "[[dc_source]]\nname = \"in\"\npad = \"J1.1\"\ncurrent = 2\n\
                 [[dc_sink]]\nname = \"out\"\npad = \"J1.2\"\n";
-    let c = read(text).unwrap();
+    let c = read(text).expect("valid");
     assert_eq!(c.dc.sources[0].voltage, None);
     assert_eq!(c.dc.sinks[0].voltage, Some(0.0));
 }
@@ -142,7 +156,7 @@ fn coil_ends_whose_boxes_touch_are_the_same_copper() {
         ("[-1, 0]", "[0, 1]"),
         ("[0, -1]", "[1, 0]"),
     ] {
-        let e = coil_between("F.Cu", "F.Cu", from, to).unwrap_err();
+        let e = coil_between("F.Cu", "F.Cu", from, to).expect_err("refused");
         assert_eq!((e.code, e.message), ("E0705", want.clone()), "{from} {to}");
     }
 }
@@ -161,7 +175,11 @@ fn a_coil_without_an_end_or_with_a_leading_underscore_is_refused() {
     assert_invalid("[[coil]]\nname = \"c\"\nto = \"A.1\"\n", 1, want);
     let want = "coil name \"_c\" cannot be a name in a netlist (allowed: letters, digits, _ and \
                 -, first a letter or a digit)";
-    assert_invalid("[[coil]]\nname = \"_c\"\nfrom = \"A.1\"\nto = \"A.2\"\n", 1, want);
+    assert_invalid(
+        "[[coil]]\nname = \"_c\"\nfrom = \"A.1\"\nto = \"A.2\"\n",
+        1,
+        want,
+    );
 }
 
 fn live(source: &str) -> Result<Config, LayoutError> {
@@ -172,7 +190,7 @@ fn live(source: &str) -> Result<Config, LayoutError> {
 
 #[test]
 fn a_live_trace_source_names_its_two_pads_in_order() {
-    let c = live("dc:J1.1:U1.a.2").unwrap();
+    let c = live("dc:J1.1:U1.a.2").expect("valid");
     let pads = ["J1.1".to_owned(), "U1.a.2".to_owned()];
     assert_eq!(c.live[0].source, LiveSource::Trace(pads));
     assert_eq!(c.live[0].source.to_string(), "dc:J1.1:U1.a.2");
@@ -180,7 +198,14 @@ fn a_live_trace_source_names_its_two_pads_in_order() {
 
 #[test]
 fn a_live_source_with_a_missing_or_double_pad_is_refused() {
-    for source in ["dc:A.1:A.1", "dc::A.2", "dc:A.1:", "dc:A.1", "loop:", "ac:x"] {
+    for source in [
+        "dc:A.1:A.1",
+        "dc::A.2",
+        "dc:A.1:",
+        "dc:A.1",
+        "loop:",
+        "ac:x",
+    ] {
         let what = format!(
             "'source' must be \"dc:<REF.PAD>:<REF.PAD>\" or \"loop:<name>\", got '{source}'"
         );
@@ -195,14 +220,14 @@ fn a_quoted_string_is_read_back_unchanged() {
     // TOML basic string: a backslash and a quote need a backslash before them.
     assert_eq!(quoted("a\\b\"c"), "\"a\\\\b\\\"c\"");
     let text = format!("[[sensitive]]\nnet = {}\n", quoted("a\\b\"c"));
-    assert_eq!(read(&text).unwrap().sensitive, ["a\\b\"c"]);
+    assert_eq!(read(&text).expect("valid").sensitive, ["a\\b\"c"]);
 }
 
 #[test]
 fn a_new_config_gets_the_entries_with_one_blank_line_between() {
     // Nothing is written: without a config path no file is read either.
     let new = [Decoupling::new("C1", "U1"), Decoupling::new("C2", "U1")];
-    let added = add_decoupling(&Config::none(), &new, Path::new("b.kicad_pcb")).unwrap();
+    let added = add_decoupling(&Config::none(), &new, Path::new("b.kicad_pcb")).expect("valid");
     let want = "[[decoupling]]\ncap = \"C1\"\nic = \"U1\"\n\n\
                 [[decoupling]]\ncap = \"C2\"\nic = \"U1\"\n";
     assert_eq!(added.text, want);
@@ -215,7 +240,9 @@ fn a_new_config_gets_the_entries_with_one_blank_line_between() {
 fn a_new_entry_that_makes_the_config_invalid_gives_no_text() {
     let new = [Decoupling::new("C1", "U1"), Decoupling::new("C1", "U1")];
     let board = Path::new("b.kicad_pcb");
-    let e = add_decoupling(&Config::none(), &new, board).err().unwrap();
+    let e = add_decoupling(&Config::none(), &new, board)
+        .err()
+        .expect("refused");
     // The second entry starts in line 5: three lines, one blank.
     let want = format!("invalid config {DEFAULT_NAME}:5: name 'C1:U1' used twice");
     assert_eq!((e.code, e.message), ("E0705", want));

@@ -668,7 +668,7 @@ mod tests {
                 ))
                 .collect::<String>()
         );
-        let board = board::parse(text.as_bytes(), Path::new("b")).unwrap();
+        let board = board::parse(text.as_bytes(), Path::new("b")).expect("valid");
         board.footprints[0].clone()
     }
 
