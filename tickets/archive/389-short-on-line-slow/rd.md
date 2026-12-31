@@ -1,6 +1,6 @@
 # 389 - Speed: `short_no_trip.cir` takes 28 s instead of 1 s
 
-- Status: ready
+- Status: done
 - Difficulty: hard (step control of the compiled solver)
 - Task: none
 - Requested by: Henry

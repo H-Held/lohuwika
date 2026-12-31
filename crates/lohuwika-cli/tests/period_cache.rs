@@ -942,17 +942,13 @@ mod speed_medium {
     fn the_time_rises_from_row_to_row() {
         for (body, probe) in [
             (
-                "V1 a 0 PULSE(0 1 0 1u 1u 49u 100u)
-    R1 a out 1k
-    C1 out 0 100n
-    .tran 1u 20 0 1u UIC",
+                "V1 a 0 PULSE(0 1 0 1u 1u 49u 100u)\n\
+                 R1 a out 1k\nC1 out 0 100n\n.tran 1u 20 0 1u UIC",
                 "v(a)",
             ),
             (
-                "V1 a 0 SIN(0 1 1k)
-    R1 a out 1k
-    C1 out 0 100n
-    .tran 5u 50 0 5u UIC",
+                "V1 a 0 SIN(0 1 1k)\n\
+                 R1 a out 1k\nC1 out 0 100n\n.tran 5u 50 0 5u UIC",
                 "v(a)",
             ),
         ] {

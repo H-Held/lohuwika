@@ -29,6 +29,8 @@ mod nested_part_values;
 mod nested_part_words;
 #[path = "../noise_sources.rs"]
 mod noise_sources;
+#[path = "../part_limits.rs"]
+mod part_limits;
 #[path = "../pcb_coils.rs"]
 mod pcb_coils;
 #[path = "../stimulus.rs"]

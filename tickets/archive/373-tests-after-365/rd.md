@@ -1,6 +1,6 @@
 # 373 - Missing and weak tests found by cleanup 365
 
-- Status: ready
+- Status: done
 - Difficulty: medium (many small tests in 6 crates)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#365)

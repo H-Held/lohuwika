@@ -7,14 +7,17 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Tests for code that had none: a loop as the value of an element in `lohuwika live`, breaks and plated pads in `layout coil`, held pads and
+  the colour range in `layout thermal`, all reasons of E1153 and the notice of an unchecked steady state in `.hb`, a fit of a fuse that misses
+  its curve. Three old tests check more (TC-373-1 to TC-373-3). No change of the programs (LoHuWiKa#373). (Z)
 - Tests of the tool `dc` against exact solutions: squares of several sizes, rectangles, right-angle bend (0.5587
   squares), ring and width step, with the convergence on finer grids. No change of the programs (LoHuWiKa#384). (Z)
 - The runs of the motors, sources and controls at the limits of their parameters also check conservation laws: currents
   of the pins, energy balances with stored energy, Betz limit, diode and single-diode equations, charge of the cells.
-  Each rule has a test with a wrong part. No additional runs at the limits, no change of the programs
+  Tests with wrong parts and wrong tables show that the checks find errors. No additional runs at the limits, no change of the programs
   (LoHuWiKa#384). (Z)
 - The test files of `lohuwika-cli` run as modules of 8 test programs instead of one program each, for a shorter build
-  and test run; 35 stay programs of their own. Files, function names and checks are unchanged, the module name is new
+  and test run; 34 stay programs of their own. Files, function names and checks are unchanged, the module name is new
   in front of the test names. `tests/test_targets.rs` reports a test file that is in no program or in two. Which
   program to name with `--test`: [docs/TESTING.md](docs/TESTING.md#test-programs). No change of the programs
   (LoHuWiKa#384). (Z)
@@ -645,6 +648,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- A run with nodes that only inductors join to ground (an LED strip at the end of a line) could go back to steps below 1 % of
+  the maximum step each time it had left them. A short at the end of such a line: 1.6 s and 49 MB instead of 31 s and 1.7 GB.
+  The 50 circuits of the speed test give the same bytes (LoHuWiKa#389). (Z)
 - `generic_led_strip`: `v_nominal` not above `v_knee` stops before the run with E1472 (limit `v_knee_below_v_nominal`); before, the
   strip gave current back to the supply, or divided by 0. Accepted values give the same results (LoHuWiKa#385). (Z)
 - `generic_motor_dc +brush_drop`: the current out of pin `b` is the current into pin `a`; before, up to 0.9 mA of 0.2 A were missing with a

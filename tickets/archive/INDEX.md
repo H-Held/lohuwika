@@ -357,6 +357,7 @@
 | 370 | Bug: `.hb` refuses circuits with a delayed `wifi` or `rfam` source | done | 2026-12-31 | dev | [SUMMARY](370-hb-delayed-sources/SUMMARY.md) |
 | 371 | Bug: fuse parts with a rating that is no number, thermal tables with a comma in a pad number | done | 2026-12-31 | dev | [SUMMARY](371-fuse-inputs/SUMMARY.md) |
 | 372 | Bug: `layout coil` and `dc` with board thickness 0, `layout thermal` with a tiny `--png-every` | done | 2026-12-31 | dev | [SUMMARY](372-layout-odd-inputs/SUMMARY.md) |
+| 373 | Missing and weak tests found by cleanup 365 | done | 2026-12-31 | dev | [SUMMARY](373-tests-after-365/SUMMARY.md) |
 | 374 | Cleanup after 355 to 026 | done | 2026-12-31 | dev | [SUMMARY](374-cleanup/SUMMARY.md) |
 | 375 | Bug: Ctrl+C ends `lohuwika-mcp`, but not the import or `kicad-cli`; the temporary folder stays | done | 2026-12-31 | dev | [SUMMARY](375-mcp-ctrl-c-leftovers/SUMMARY.md) |
 | 376 | Test `listening_sends_nothing` fails now and then | done | 2026-12-31 | dev | [SUMMARY](376-nng-listening-test/SUMMARY.md) |
@@ -371,3 +372,5 @@
 | 386 | Bug: `torque_shaft` of `generic_motor_dc +speed_input` rings with `uic` | done | 2026-12-31 | dev | [SUMMARY](386-dc-motor-speed-input-ringing/SUMMARY.md) |
 | 387 | Bug: pin currents of `generic_motor_dc +brush_drop` differ by up to 0.4 % | done | 2026-12-31 | dev | [SUMMARY](387-dc-motor-brush-current/SUMMARY.md) |
 | 388 | `generic_servo_hobby`: no warning when it gives more power than it takes | done | 2026-12-31 | dev | [SUMMARY](388-servo-power-without-warning/SUMMARY.md) |
+| 389 | Speed: `short_no_trip.cir` takes 28 s instead of 1 s | done | 2026-12-31 | dev | [SUMMARY](389-short-on-line-slow/SUMMARY.md) |
+| 391 | Cleanup after 384 to 388 | done | 2026-12-31 | dev | [SUMMARY](391-cleanup/SUMMARY.md) |

@@ -453,7 +453,8 @@ fn button_rules(c: &Case, t: &Table) -> Checked {
     contact(t, c, &volts, into(t, "a"), signal(t, "contact_closed"))
 }
 
-/// Each rule of the runs at the limits finds a wrong part.
+/// The rules of the runs at the limits find a wrong part. The tests of `support/balance.rs` cover
+/// the other rules.
 #[test]
 fn rules_detect_a_wrong_part() {
     let c = |file: &str, body: &str| PartFile::read(file).case(body);

@@ -6,7 +6,8 @@
 
 use std::fs;
 
-use super::support::{cli, unique_temp_dir, Scratch, Table, ROOT};
+use super::part_file::{one_part_manifest, run_with, table_of};
+use super::support::{unique_temp_dir, Table, ROOT};
 
 /// The rule that a run violates, with the numbers.
 pub type Checked = Result<(), String>;
@@ -35,6 +36,11 @@ pub fn square(x: f64) -> f64 {
     x * x
 }
 
+/// Largest absolute value of a column.
+pub fn largest(column: &[f64]) -> f64 {
+    column.iter().fold(0.0, |a, x| a.max(x.abs()))
+}
+
 /// Every row fulfils `ok`.
 pub fn every_row(t: &Table, what: &str, ok: impl Fn(usize) -> bool) -> Checked {
     let time = t.col("time");
@@ -48,11 +54,7 @@ pub fn every_row(t: &Table, what: &str, ok: impl Fn(usize) -> bool) -> Checked {
 /// run and within `open` A.
 pub fn kcl(t: &Table, pins: &[&str], limit: f64, open: f64) -> Checked {
     let columns: Vec<&[f64]> = pins.iter().map(|p| into(t, p)).collect();
-    let largest = columns
-        .iter()
-        .copied()
-        .flatten()
-        .fold(0.0f64, |a, i| a.max(i.abs()));
+    let largest = columns.iter().fold(0.0, |a: f64, c| a.max(largest(c)));
     let sum = |k: usize| columns.iter().map(|c| c[k]).sum::<f64>();
     let rows = 0..t.col("time").len();
     let k = rows
@@ -129,17 +131,10 @@ pub fn broken(file: &str, old: &str, new: &str, body: &str) -> Table {
         fs::copy(format!("{folder}/{curve}"), dir.join(curve)).expect("curve");
     }
     fs::write(dir.join("part.toml"), text.replace(old, new)).expect("part");
-    let manifest =
-        "format_version = \"0.2\"\n\n[library]\nname = \"broken\"\nversion = \"0.1.0\"\n\
-                    description = \"Broken.\"\nlicense = \"CC-BY-4.0\"\nauthors = [\"A\"]\n\
-                    parts = [\"part.toml\"]\n";
-    fs::write(dir.join("library.toml"), manifest).expect("manifest");
-    let mut s = Scratch::new();
-    let path = s.write("t.cir", &format!("test\n{body}\n.end\n"));
-    let r = cli(&["run", "--library", &dir.to_string_lossy(), &path]);
+    fs::write(dir.join("library.toml"), one_part_manifest("broken")).expect("manifest");
+    let r = run_with(&dir.to_string_lossy(), body);
     let _ = fs::remove_dir_all(&dir);
-    assert_eq!((r.code, r.err.as_str()), (0, ""), "{body}");
-    Table::parse(&r.out)
+    table_of(&r, body)
 }
 
 /// `run` violates the rule whose text starts with `rule`.
@@ -159,4 +154,62 @@ pub fn power_in(t: &Table, pins: &[(&str, &str)]) -> Vec<f64> {
         }
     }
     sum
+}
+
+/// Each check accepts a table that is right, and finds a wrong value and a value that is no number.
+mod tests {
+    use super::*;
+
+    /// 1 A for 1 s into `a`, `out` A into `b` in the last row.
+    fn currents(out: &str) -> Table {
+        Table::parse(&format!("time,i(x1.a),i(x1.b)\n0,0,0\n1,1,{out}\n"))
+    }
+
+    #[test]
+    fn kcl_finds_a_missing_current() {
+        let kept = |out: &str| kcl(&currents(out), &["a", "b"], 1e-6, 1e-9);
+        assert_eq!(kept("-1"), Ok(()));
+        assert_eq!(kept("-0.9999999"), Ok(()));
+        for wrong in ["-0.99999", "1", "0", "NaN"] {
+            detected(kept(wrong), "KCL of [\"a\", \"b\"]");
+        }
+        // Without any current only `open` counts.
+        let t = |a: &str| Table::parse(&format!("time,i(x1.a)\n0,{a}\n"));
+        assert_eq!(kcl(&t("1e-9"), &["a"], 0.0, 1e-9), Ok(()));
+        detected(kcl(&t("2e-9"), &["a"], 0.0, 1e-9), "KCL of [\"a\"]");
+    }
+
+    #[test]
+    fn every_row_names_the_time_of_the_wrong_row() {
+        let t = currents("-1");
+        assert_eq!(every_row(&t, "rule", |_| true), Ok(()));
+        assert_eq!(every_row(&t, "rule", |k| k == 0), Err("rule at 1 s".into()));
+    }
+
+    #[test]
+    fn closes_finds_a_missing_term() {
+        let sum = |x: f64| closes("sum", &[("a", 2.0), ("b", x)], 1e-3, 0.0);
+        assert_eq!(sum(-2.001), Ok(()));
+        for wrong in [-2.01, 0.0, 2.0, f64::NAN] {
+            detected(sum(wrong), "sum: ");
+        }
+    }
+
+    #[test]
+    fn energy_finds_a_missing_part() {
+        let t = Table::parse("time\n0\n1\n2\n");
+        // 3 W in, 2 W out, 1 W into the store.
+        let run = |given: f64, store: f64| {
+            let flow = Flow {
+                taken: &|_| 3.0,
+                given: &|_| given,
+                stored: &|k| 5.0 + store * k as f64,
+            };
+            energy("energy", &t, &flow, 1e-3, 0.0)
+        };
+        assert_eq!(run(2.0, 1.0), Ok(()));
+        for (given, store) in [(2.1, 1.0), (2.0, 0.9), (-2.0, 1.0), (f64::NAN, 1.0)] {
+            detected(run(given, store), "energy: ");
+        }
+    }
 }

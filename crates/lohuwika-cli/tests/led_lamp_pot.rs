@@ -15,8 +15,8 @@ use balance::{
     OPEN,
 };
 use part_file::{
-    close, finite, last, reference, refused, refuses_a_vendor_id, run, signal, table, value, Case,
-    PartFile,
+    close, finite, last, reference, refused, refused_by_limit, refuses_a_vendor_id, run, signal,
+    table, value, Case, PartFile,
 };
 use support::{cli, Table, ROOT};
 
@@ -395,12 +395,7 @@ fn led_rules(c: &Case, t: &Table) -> Checked {
     every_row(t, "LED takes power", |k| v[k] * i[k] >= -v[k] * OPEN)?;
     every_row(t, "light", |k| light[k] >= 0.0)?;
     let (warm, hot) = (signal(t, "ambient_temp"), signal(t, "temp_junction"));
-    let r_th = if c.has("thermal") {
-        c.value("r_th")
-    } else {
-        0.0
-    };
-    let rise = v[0] * i[0] * r_th;
+    let rise = v[0] * i[0] * c.value_if("thermal", "r_th");
     let terms = [("junction", hot[0]), ("ambient", -warm[0]), ("rise", -rise)];
     closes("LED heat", &terms, 1e-6, 0.0)?;
     let (n, r_s) = (c.value("n_ideality") * 0.02585, c.value("r_series"));
@@ -431,13 +426,7 @@ fn ctl385_c01_nominal_voltage_not_above_the_knee() {
         "v_knee=30",
         "v_nominal=24 v_knee=24",
     ] {
-        let r = run(&strip(set, ""));
-        assert_eq!((r.code, r.out.as_str()), (1, ""), "{set}: {}", r.err);
-        assert!(r.err.contains(&format!("library/parts/{STRIP}:")), "{set}");
-        let text = "error[E1472]: generic_led_strip: limit 'v_knee_below_v_nominal': \
-                    min must not be above max\n";
-        assert!(r.err.ends_with(text), "{set}: {}", r.err);
-        assert_eq!(r.err.lines().count(), 1, "{set}: {}", r.err);
+        refused_by_limit(STRIP, "v_knee_below_v_nominal", &strip(set, ""));
     }
 }
 
@@ -480,8 +469,9 @@ fn strip_rules(c: &Case, t: &Table) -> Checked {
         let terms = [("in", v[k] * i[k]), ("rails", -rail), ("LEDs", -lamps)];
         closes("strip power", &terms, 1e-6, v[k] * 10.0 * OPEN)?;
         let most = 4.0 * share * (v[k] - knee).max(0.0) / (nominal - knee);
-        let ok = |_| (0.0..=most * (1.0 + 1e-9) + 1e-9).contains(&i[k]);
-        every_row(t, "strip current", ok)?;
+        if !(0.0..=most * (1.0 + 1e-9) + 1e-9).contains(&i[k]) {
+            return Err(format!("strip current at {} s", t.col("time")[k]));
+        }
     }
     Ok(())
 }
@@ -549,7 +539,8 @@ fn pot_rules(c: &Case, t: &Table) -> Checked {
     )
 }
 
-/// Each rule of the runs at the limits finds a wrong part.
+/// The rules of the runs at the limits find a wrong part. The tests of `support/balance.rs` cover
+/// the other rules.
 #[test]
 fn rules_detect_a_wrong_part() {
     let run =
