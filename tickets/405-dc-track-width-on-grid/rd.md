@@ -1,6 +1,6 @@
 # 405 - `layout dc` and `coil`: width of a track on a coarse grid
 
-- Status: ready
+- Status: draft
 - Difficulty: medium
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bugs get their own ticket)
@@ -16,7 +16,7 @@
 ## Goal
 
 The resistance of a track follows its drawn width, also when the grid does not fit it. Today a track is as wide as the cells whose centre it covers: 0.5 mm on the default
-grid of 0.1 mm becomes 6 cells, 17 % too little resistance. The voltage drops of the tool `dc` and the resistance of `coil` have this error, without a warning.
+grid of 0.1 mm becomes 6 cells, 17 % too little resistance. The voltage drops of the tool `dc` and the resistance of `coil` have this error. For `coil` docs/api/layout.md names it as a limit ("Grid"), the runs give no warning.
 
 ## Requirements
 
@@ -40,4 +40,5 @@ grid of 0.1 mm becomes 6 cells, 17 % too little resistance. The voltage drops of
 ## Decisions and assumptions
 
 - 2026-12-31: found in #360. `parasitics/width.rs` has a correction (at most 0.5 % off for 4 widths and 3 directions); use it, no second one.
+- 2026-12-31: draft, because the limit is documented: Henry says whether the correction is wanted.
 - 2026-12-31: expected values of tests and golden files of `dc` can change. That is a test change with evidence, or a decision of Henry (docs/TESTING.md).
