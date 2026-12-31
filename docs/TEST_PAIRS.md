@@ -727,7 +727,7 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1042 | `cli/dc_sweep::c3_nested_sweep_of_two_sources` | `cli/dc_sweep::c7_too_many_points` |
 | E1043 | `cli/dc_sweep::c12_parameter` | `cli/dc_sweep::c8_unknown_source_or_parameter` |
 | E1050 | `cli/step::list_and_decade_steps` | `spice/netlist/step::no_step_and_bad_steps` |
-| `.step dec` with very many points | `spice/step::t368_values_keep_their_bits` `spice/step::t368_tiny_range_ends` | `spice/step::t368_very_many_points_are_refused_at_once` |
+| `.step dec` with very many points | `spice/netlist/step::t368_values_keep_their_bits` `spice/netlist/step::t368_tiny_range_ends` | `spice/netlist/step::t368_very_many_points_are_refused_at_once` |
 | E1051 | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` |
 | E1052 | `cli/step::jobs_do_not_change_the_output` | `cli/step::step_errors` |
 | E1053 | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_without_tran_fails` |
