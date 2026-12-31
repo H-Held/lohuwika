@@ -42,3 +42,5 @@ The reason is not known. It can be the test or `Program::finish` (`crates/lohuwi
 ## Decisions and assumptions
 
 - 2026-12-31: found while testing LoHuWiKa#376.
+- 2026-12-31: 264 more runs of the tests of `kicad_cli` and `leftovers`, 8 at a time, on a free machine: all passed. The other tests or a busy
+  disk seem to matter.
