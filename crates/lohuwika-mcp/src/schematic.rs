@@ -243,3 +243,56 @@ pub(crate) fn broken(cfg: &CheckConfig, cli: &Path, tmp: &Path, bad: &BadSheet) 
         bad.reason
     ))
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::checks::TempDir;
+
+    fn pages(root: &str, below: &str) -> Result<Vec<(String, String)>, String> {
+        let d = TempDir::create(&std::env::temp_dir(), "schematic").unwrap();
+        std::fs::write(d.0.join("a.kicad_sch"), root).unwrap();
+        std::fs::write(d.0.join("b.kicad_sch"), below).unwrap();
+        let s = Schematic::read(&d.0.join("a.kicad_sch")).map_err(|b| b.reason)?;
+        assert_eq!(s.files, [d.0.join("a.kicad_sch"), d.0.join("b.kicad_sch")]);
+        Ok(s.sheets
+            .iter()
+            .map(|s| (s.path(), s.page.clone()))
+            .collect())
+    }
+
+    /// KiCad 6 and 7: names with a space, all pages in the root. KiCad 8 and later: the page is at
+    /// the sheet. The order is that of the pages.
+    #[test]
+    fn sheets_of_old_and_new_files() {
+        let sheet = |uuid: &str, name: &str, space: &str, more: &str| {
+            format!(
+                "(sheet (uuid \"{uuid}\") (property \"Sheet{space}name\" \"{name}\") \
+                 (property \"Sheet{space}file\" \"b.kicad_sch\"){more})"
+            )
+        };
+        let old = format!(
+            "(kicad_sch (uuid \"r\") {} {} (sheet_instances (path \"/\" (page \"1\")) \
+             (path \"/x\" (page \"3\")) (path \"/y\" (page \"2\"))))",
+            sheet("x", "one", " ", ""),
+            sheet("y", "two", " ", "")
+        );
+        let page = |n: u8| {
+            format!("(instances (project \"\" (path \"/other\" (page \"9\")) (path \"/r\" (page \"{n}\"))))")
+        };
+        let new = format!(
+            "(kicad_sch (uuid \"r\") {} {} (sheet_instances (path \"/\" (page \"1\"))))",
+            sheet("x", "one", "", &page(3)),
+            sheet("y", "two", "", &page(2))
+        );
+        let want =
+            [("/", "1"), ("/two/", "2"), ("/one/", "3")].map(|(p, n)| (p.to_owned(), n.to_owned()));
+        assert_eq!(pages(&old, "(kicad_sch)").unwrap(), want);
+        assert_eq!(pages(&new, "(kicad_sch)").unwrap(), want);
+        assert_eq!(pages(&new, "(kicad_pcb)"), Err("no kicad_sch".to_owned()));
+        let bare = new.replace("Sheetfile", "File");
+        let text = "a sheet without name or file";
+        assert_eq!(pages(&bare, "(kicad_sch)"), Err(text.to_owned()));
+    }
+}
