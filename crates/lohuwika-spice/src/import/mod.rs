@@ -482,3 +482,29 @@ impl Importer<'_> {
         Ok(())
     }
 }
+
+/// Netlist text to simulation, for the unit tests of the import.
+#[cfg(test)]
+pub(crate) mod testing {
+    use super::*;
+    use crate::netlist::{flatten, read_spice_text, FlattenOptions, ReadOptions};
+
+    /// Import of `body` below a title line, so its first line is line 2.
+    pub(crate) fn import(body: &str) -> std::result::Result<Simulation, ImportError> {
+        let text = format!("t\n{body}\n");
+        let deck = read_spice_text(&text, ".", "t.cir", &ReadOptions::default());
+        let net = flatten(&deck, &FlattenOptions::default());
+        build_simulation(&net, &ImportOptions::default())
+    }
+
+    /// `(line, message)` of the only problem of `body`.
+    pub(crate) fn problem(body: &str) -> (usize, String) {
+        let Err(e) = import(body) else {
+            panic!("'{body}' imported");
+        };
+        match e.diagnostics() {
+            [d] => (d.line, d.message.clone()),
+            other => panic!("'{body}': {other:?}"),
+        }
+    }
+}

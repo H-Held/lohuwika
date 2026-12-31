@@ -182,3 +182,43 @@ impl Importer<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn graph(uses: &[&str], joins: &[(&str, &str)]) -> NetGraph {
+        let mut g = NetGraph::default();
+        for n in uses {
+            g.touch(n, &SourceLoc::default());
+        }
+        for (a, b) in joins {
+            g.join(a, b);
+        }
+        g
+    }
+
+    #[test]
+    fn a_path_over_any_number_of_nets_reaches_ground() {
+        let g = graph(&["a", "b", "c"], &[("a", "b"), ("b", "c"), ("c", "gnd")]);
+        assert!(g.floating().is_empty());
+        // Ground stays the root, whichever side it is joined from.
+        let g = graph(&["a", "b"], &[("0", "a"), ("b", "a")]);
+        assert!(g.floating().is_empty());
+    }
+
+    #[test]
+    fn floating_nets_are_grouped_in_the_order_of_their_first_use() {
+        let g = graph(&["x", "a", "y", "z"], &[("y", "x"), ("z", "0")]);
+        assert_eq!(g.floating(), [vec!["x", "y"], vec!["a"]]);
+    }
+
+    #[test]
+    fn only_ground_and_used_nets_are_known() {
+        let g = graph(&["a"], &[]);
+        for n in ["a", "0", "gnd"] {
+            assert!(g.knows(n), "{n}");
+        }
+        assert!(!g.knows("b"));
+    }
+}

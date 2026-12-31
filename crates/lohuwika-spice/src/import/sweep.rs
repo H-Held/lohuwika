@@ -202,3 +202,58 @@ impl Importer<'_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::problem;
+    use super::*;
+
+    #[test]
+    fn a_sweep_counts_both_ends_despite_rounding() {
+        // 0, 0.1, 0.2, 0.3: (0.3 - 0) / 0.1 is just below 3.
+        assert_eq!(count(0.0, 0.3, 0.1), Some(4.0));
+        assert_eq!(count(1.0, 0.0, -0.5), Some(3.0));
+        assert_eq!(count(2.0, 2.0, 1.0), Some(1.0));
+        assert_eq!(count(0.0, 1.0, 0.4), Some(3.0));
+    }
+
+    #[test]
+    fn a_step_of_zero_or_away_from_the_stop_has_no_count() {
+        assert_eq!(count(0.0, 1.0, 0.0), None);
+        assert_eq!(count(0.0, 1.0, -0.1), None);
+        assert_eq!(count(1.0, 0.0, 0.1), None);
+    }
+
+    fn axis(name: &str, target: DcTarget, values: &[f64]) -> DcAxis {
+        DcAxis {
+            name: name.to_owned(),
+            target,
+            unit: "-",
+            values: values.to_vec(),
+        }
+    }
+
+    #[test]
+    fn the_first_axis_runs_fastest_and_a_parameter_keeps_its_own_column() {
+        let sweep = DcSweep {
+            axes: vec![
+                axis("v1", DcTarget::Source(0), &[1.0, 2.0]),
+                axis("v1", DcTarget::Param, &[5.0, 6.0]),
+            ],
+            loc: SourceLoc::default(),
+        };
+        let points: Vec<Vec<f64>> = sweep.points().collect();
+        assert_eq!(points, [[1.0, 5.0], [2.0, 5.0], [1.0, 6.0], [2.0, 6.0]]);
+        assert_eq!(sweep.columns(), ["v1", "param(v1)"]);
+    }
+
+    #[test]
+    fn a_million_points_is_the_limit() {
+        // 1001 * 1000 = 1001000 points.
+        let body = "V1 a 0 1\nI1 a 0 1\nR1 a 0 1\n.dc v1 0 1000 1 i1 1 1000 1";
+        assert_eq!(
+            problem(body).1,
+            "E1042: .dc gives 1001000 points, limit 1000000"
+        );
+    }
+}

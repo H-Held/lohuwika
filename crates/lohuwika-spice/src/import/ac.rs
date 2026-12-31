@@ -505,3 +505,74 @@ fn signal(c: &mut Cursor<'_>) -> Result<AcSignal> {
     }
     Ok(AcSignal { part, of })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn list(line: &str) -> std::result::Result<Vec<f64>, String> {
+        let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
+        let d = Directive {
+            name: ".ac".to_owned(),
+            tokens: Vec::new(),
+            text: String::new(),
+            loc: SourceLoc::default(),
+        };
+        frequency_list(&d, &words, SYNTAX).map_err(|e| e.diagnostics()[0].message.clone())
+    }
+
+    #[test]
+    fn linear_points_include_both_ends() {
+        assert_eq!(list("lin 3 10 20"), Ok(vec![10.0, 15.0, 20.0]));
+        assert_eq!(list("lin 1 10 20"), Ok(vec![10.0]));
+    }
+
+    #[test]
+    fn logarithmic_points_are_counted_per_decade_or_octave() {
+        assert_eq!(list("dec 1 1 1000"), Ok(vec![1.0, 10.0, 100.0, 1000.0]));
+        assert_eq!(list("oct 1 1 8"), Ok(vec![1.0, 2.0, 4.0, 8.0]));
+        // 1500 is not reached: the last point stays below it.
+        assert_eq!(list("dec 1 1 1500").map(|f| f.len()), Ok(4));
+    }
+
+    #[test]
+    fn a_frequency_list_needs_a_whole_count_and_rising_positive_ends() {
+        for (line, want) in [
+            ("dec 0 1 10", ".ac: points must be a whole number from 1"),
+            ("dec 1.5 1 10", ".ac: points must be a whole number from 1"),
+            ("lin 2 0 10", ".ac: needs 0 < fstart <= fstop"),
+            ("lin 2 10 9", ".ac: needs 0 < fstart <= fstop"),
+            ("log 2 1 10", SYNTAX),
+            ("lin 1000001 1 2", ".ac gives 1000001 points, limit 1000000"),
+        ] {
+            assert_eq!(list(line), Err(want.to_owned()), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_stimulus_takes_magnitude_and_phase_until_the_next_word() {
+        let value = |args: &[&str]| {
+            let e = FlatElement {
+                kind: 'v',
+                name: String::new(),
+                path: String::new(),
+                local_name: String::new(),
+                nodes: Vec::new(),
+                pins: Vec::new(),
+                model: String::new(),
+                refs: Vec::new(),
+                args: args.iter().map(|a| (*a).to_owned()).collect(),
+                expr_key: String::new(),
+                expr_text: String::new(),
+                expr: None,
+                series_ohms: None,
+                loc: SourceLoc::default(),
+            };
+            let mut i = 0;
+            (stimulus(&e, &mut i).expect("numbers"), i)
+        };
+        assert_eq!(value(&[]), (Complex::polar(1.0, 0.0), 0));
+        assert_eq!(value(&["2", "sin"]), (Complex::polar(2.0, 0.0), 1));
+        assert_eq!(value(&["2", "90", "3"]), (Complex::polar(2.0, 90.0), 2));
+    }
+}

@@ -147,3 +147,43 @@ impl Importer<'_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::{import, problem};
+    use super::*;
+
+    fn deck(line: &str) -> String {
+        format!("V1 in 0 1\nR1 in out 1k\nC1 out 0 1n\n{line}")
+    }
+
+    #[test]
+    fn the_line_picks_poles_zeros_and_the_input_quantity() {
+        let read = |line: &str| {
+            let pz = import(&deck(line)).expect(line).pz.expect("a .pz");
+            (pz.setup.current, pz.poles, pz.zeros)
+        };
+        assert_eq!(read(".pz in 0 out 0 vol pol"), (false, true, false));
+        assert_eq!(read(".pz in 0 out 0 cur zer"), (true, false, true));
+        assert_eq!(read(".pz in 0 out gnd vol pz"), (false, true, true));
+    }
+
+    #[test]
+    fn an_unknown_word_or_node_is_refused() {
+        for line in [
+            ".pz in 0 out 0 volt pol",
+            ".pz in 0 out 0 vol poles",
+            ".pz in 0 out 0 vol",
+        ] {
+            assert_eq!(problem(&deck(line)).1, SYNTAX, "{line}");
+        }
+        assert_eq!(
+            problem(&deck(".pz in 0 nix 0 vol pz")).1,
+            "E1181: .pz: unknown node 'nix'"
+        );
+        assert_eq!(
+            problem(&deck(".pz in in out 0 vol pz")).1,
+            ".pz: both nodes of the input are the same"
+        );
+    }
+}
