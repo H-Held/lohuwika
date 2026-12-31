@@ -844,3 +844,6 @@ pub fn parse_assignment(text: &str) -> (ExprResult, String, usize) {
     }
     (r, target, i)
 }
+
+#[cfg(test)]
+mod tests;

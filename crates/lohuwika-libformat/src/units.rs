@@ -220,3 +220,119 @@ pub fn parse_quantity(text: &str) -> QuantityResult {
 pub fn unit_suggestion(word: &str) -> String {
     suggest(word, &known_units())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Relative 1e-12: one decimal parse and one multiplication, each within 2^-53.
+    fn close(got: f64, want: f64, text: &str) {
+        assert!(
+            (got - want).abs() <= 1e-12 * want.abs(),
+            "{text:?}: {got}, not {want}"
+        );
+    }
+
+    #[test]
+    fn every_prefix_of_the_spec_scales_the_value() {
+        // SPEC section 5.2, with both micro signs U+00B5 and U+03BC.
+        for (p, factor) in [
+            ("f", 1e-15),
+            ("p", 1e-12),
+            ("n", 1e-9),
+            ("u", 1e-6),
+            ("\u{b5}", 1e-6),
+            ("\u{3bc}", 1e-6),
+            ("m", 1e-3),
+            ("k", 1e3),
+            ("M", 1e6),
+            ("G", 1e9),
+            ("T", 1e12),
+        ] {
+            for (text, unit) in [(format!("2 {p}V"), "V"), (format!("2{p}"), "")] {
+                // A bare `m` is the unit metre, tested below.
+                if text == "2m" {
+                    continue;
+                }
+                let r = parse_quantity(&text);
+                assert_eq!(r.kind(), QuantityError::None, "{text:?}");
+                assert_eq!((r.q.unit.as_str(), r.q.has_prefix), (unit, true));
+                close(r.q.value, 2.0 * factor, &text);
+            }
+        }
+    }
+
+    #[test]
+    fn a_whole_unit_wins_over_prefix_plus_unit() {
+        // SPEC 5.2: "5 m" is five metres; "kg" is a unit of its own.
+        for (text, unit) in [("5 m", "m"), ("5 kg", "kg"), ("5 m/s", "m/s")] {
+            let r = parse_quantity(text);
+            assert_eq!(
+                (r.q.value, r.q.unit.as_str(), r.q.has_prefix),
+                (5.0, unit, false),
+                "{text:?}"
+            );
+        }
+        let mm = parse_quantity("5 mm");
+        assert_eq!((mm.q.unit.as_str(), mm.q.has_prefix), ("m", true));
+        close(mm.q.value, 0.005, "5 mm");
+    }
+
+    #[test]
+    fn signs_exponents_and_outer_blanks_belong_to_a_quantity() {
+        for (text, want) in [
+            (" \t-4.5e-3 ", -4.5e-3),
+            ("+.5", 0.5),
+            ("5.", 5.0),
+            ("1E+3V", 1000.0),
+            ("1e3 kOhm", 1e6),
+        ] {
+            let r = parse_quantity(text);
+            assert_eq!(r.kind(), QuantityError::None, "{text:?}");
+            close(r.q.value, want, text);
+        }
+    }
+
+    #[test]
+    fn a_text_without_digits_is_malformed_at_its_first_character() {
+        for (text, offset) in [("", 0), ("  -", 2), (" .", 1), ("kOhm", 0), ("+-1", 0)] {
+            let r = parse_quantity(text);
+            assert_eq!(
+                (r.kind(), r.bad_offset),
+                (QuantityError::Malformed, offset),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_second_number_is_malformed_at_its_start() {
+        for (text, offset) in [("1.2.3", 3), ("5 6", 2), ("1 -2", 2), ("7  +", 3)] {
+            let r = parse_quantity(text);
+            assert_eq!(
+                (r.kind(), r.bad_offset),
+                (QuantityError::Malformed, offset),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unknown_unit_reports_the_whole_rest_and_its_offset() {
+        // A prefix before an unknown unit is not split off; prefix and unit are not spaced.
+        for (text, bad, offset) in [
+            ("3 kbogus", "kbogus", 2),
+            ("1 k Ohm", "k Ohm", 2),
+            ("1e", "e", 1),
+            ("2 v", "v", 2),
+            ("10 K Ohm ", "K Ohm", 3),
+        ] {
+            let r = parse_quantity(text);
+            assert_eq!(
+                (r.kind(), r.bad_unit.as_str(), r.bad_offset),
+                (QuantityError::UnknownUnit, bad, offset),
+                "{text:?}"
+            );
+        }
+    }
+}
