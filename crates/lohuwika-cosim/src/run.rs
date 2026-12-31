@@ -1184,3 +1184,106 @@ mod tests {
         assert_eq!(lost_level(&[level(9, true)], &events), Some(&events[1]));
     }
 }
+
+#[cfg(test)]
+mod helper_tests {
+    use super::*;
+
+    fn byte(t: u64) -> InEvent {
+        InEvent {
+            t,
+            p: Payload::Byte(0x55),
+        }
+    }
+
+    /// 8N1 at 10 kBd: 10 bits of 100 us = 1 ms per frame, half a frame 500 us.
+    fn uart_pin() -> PinConfig {
+        PinConfig {
+            pin: "RX".into(),
+            net: "rx".into(),
+            mode: Mode::In,
+            v_low: 0.0,
+            v_high: 0.0,
+            r_out: 0.0,
+            t_edge: 0.0,
+            threshold_low: 1.0,
+            threshold_high: 2.0,
+            uart_baud: Some(10_000),
+            uart_format: crate::protocol::UartFormat::N1,
+            line: 1,
+        }
+    }
+
+    #[test]
+    fn seconds_become_picoseconds_without_going_negative() {
+        // 1.2 ps: up to 2, nearest 1.
+        assert_eq!((ps_ceil(1.2e-12), ps_round(1.2e-12)), (2, 1));
+        // 2^-20 s is exact in binary: 953674.31640625 ps.
+        let t = 1.0 / 1_048_576.0;
+        assert_eq!((ps_ceil(t), ps_round(t)), (953_675, 953_674));
+        assert_eq!((ps_ceil(-1.0), ps_round(-1.0)), (0, 0));
+    }
+
+    #[test]
+    fn two_bytes_within_half_a_frame_are_the_same_byte() {
+        const HALF: u64 = 500_000_000;
+        let cfg = uart_pin();
+        assert_eq!(half_frame(&cfg), HALF);
+        let events = [byte(2_000_000_000), byte(4_000_000_000)];
+        let a = byte(2_000_000_000 + HALF);
+        assert_eq!(same_frame(&events, &a, &cfg), Some(&events[0]));
+        let early = byte(2_000_000_000 - HALF);
+        assert_eq!(same_frame(&events, &early, &cfg), Some(&events[0]));
+        for t in [2_000_000_001 + HALF, 1_999_999_999 - HALF] {
+            assert_eq!(same_frame(&events, &byte(t), &cfg), None, "{t}");
+        }
+    }
+
+    #[test]
+    fn the_endpoint_has_a_byte_up_to_half_a_frame_after_its_last_one() {
+        let cfg = uart_pin();
+        let applied = [byte(1_000_000_000)];
+        assert!(has_byte(&applied, &byte(1_500_000_000), &cfg));
+        assert!(!has_byte(&applied, &byte(1_500_000_001), &cfg));
+        assert!(!has_byte(&[], &byte(0), &cfg));
+    }
+
+    #[test]
+    fn the_last_level_skips_bytes_and_starts_low() {
+        let level = |t, l| InEvent {
+            t,
+            p: Payload::Level(l),
+        };
+        assert!(!last_level(&[]));
+        assert!(!last_level(&[byte(1)]));
+        assert!(last_level(&[level(1, false), level(2, true), byte(3)]));
+        assert!(!last_level(&[level(1, true), level(2, false)]));
+    }
+
+    #[test]
+    fn a_notice_is_given_once_per_head() {
+        let mut n = Vec::new();
+        notice_once(&mut n, "a", "at 1 s");
+        notice_once(&mut n, "a", "at 2 s");
+        notice_once(&mut n, "b", "at 3 s");
+        assert_eq!(n, ["a at 1 s", "b at 3 s"]);
+    }
+
+    #[test]
+    fn a_sampled_voltage_is_linear_between_the_samples() {
+        let s = |time, v| Sample {
+            time,
+            volts: vec![0.0, v],
+            amps: Vec::new(),
+        };
+        let run = [s(1e-6, 1.0), s(3e-6, 5.0)];
+        let at = |t| Loop::volts_at(&run, 1, t);
+        // Half way: (1 + 5) / 2; a quarter: 1 + 4 / 4.
+        assert!((at(2_000_000) - 3.0).abs() < 1e-9);
+        assert!((at(1_500_000) - 2.0).abs() < 1e-9);
+        // Outside of the samples the end values hold.
+        assert_eq!((at(0), at(9_000_000)), (1.0, 5.0));
+        assert_eq!(Loop::volts_at(&run, 7, 2_000_000), 0.0);
+        assert_eq!(Loop::volts_at(&[], 1, 0), 0.0);
+    }
+}

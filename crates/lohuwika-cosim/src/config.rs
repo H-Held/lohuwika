@@ -552,4 +552,105 @@ uart_baud = 115200
             fault("[[endpoint]\n")
         );
     }
+
+    #[test]
+    fn integer_limits_are_part_of_the_range() {
+        for ms in ["100", "3600000"] {
+            let c = parse(&GOOD.replace("timeout_ms = 500", &format!("timeout_ms = {ms}")));
+            assert_eq!(c.expect(ms).endpoints[0].timeout_ms.to_string(), ms);
+        }
+        for (from, to, want) in [
+            (
+                "timeout_ms = 500",
+                "timeout_ms = 3600001",
+                "5:14: 'timeout_ms' must be 100 to 3600000, got 3600001",
+            ),
+            (
+                "timeout_ms = 500",
+                "timeout_ms = 500.5",
+                "5:14: 'timeout_ms' must be an integer, got a float",
+            ),
+            (
+                "uart_baud = 115200",
+                "uart_baud = 0",
+                "22:13: 'uart_baud' must be 1 to 100000000, got 0",
+            ),
+        ] {
+            assert_eq!(fault(&GOOD.replace(from, to)), want, "{to}");
+        }
+    }
+
+    #[test]
+    fn a_wrong_value_is_named_with_its_place() {
+        for (from, to, want) in [
+            ("name = \"u1\"", "name = \"\"", "3:8: 'name' must not be empty"),
+            (
+                "encoding = \"json\"",
+                "encoding = \"xml\"",
+                "6:12: 'encoding' must be 'cbor' or 'json', got 'xml'",
+            ),
+            (
+                "v_high = 3.3",
+                "v_high = inf",
+                "12:10: 'v_high' must be finite",
+            ),
+            (
+                "uart_baud = 115200",
+                "uart_format = \"8N1\"",
+                "22:15: 'uart_format' needs 'uart_baud'",
+            ),
+            (
+                "uart_baud = 115200",
+                "uart_baud = 9600\nuart_format = \"7N1\"",
+                "23:15: 'uart_format' must be '8N1', '8E1', '8O1' or '8N2', got '7N1'",
+            ),
+        ] {
+            assert_eq!(fault(&GOOD.replace(from, to)), want, "{to}");
+        }
+    }
+
+    #[test]
+    fn equal_thresholds_are_refused() {
+        assert_eq!(
+            fault(&GOOD.replace("threshold_low = 1.0", "threshold_low = 2.3")),
+            "21:18: 'threshold_low' must be less than 'threshold_high'"
+        );
+    }
+
+    #[test]
+    fn two_endpoints_need_their_own_name_and_part() {
+        let one = |name: &str, part: &str| {
+            format!(
+                "[[endpoint]]\nname = \"{name}\"\naddress = \"unix:/x\"\npart = \"{part}\"\n\
+                 [[endpoint.pin]]\npin = \"A\"\nnet = \"a\"\nmode = \"adc\"\n"
+            )
+        };
+        let c = parse(&(one("a", "U1") + &one("b", "U2"))).expect("two");
+        // The part name is kept in lower case.
+        assert_eq!(c.endpoints[1].part.as_deref(), Some("u2"));
+        assert_eq!(
+            fault(&(one("a", "U1") + &one("a", "U2"))),
+            "10:8: endpoint name 'a' used twice"
+        );
+        assert_eq!(
+            fault(&(one("a", "U1") + &one("b", "u1"))),
+            "12:8: 'part' is tied to another endpoint already"
+        );
+    }
+
+    #[test]
+    fn an_endpoint_takes_1024_pins_and_no_more() {
+        let file = |n: usize| {
+            let mut s = "[[endpoint]]\nname = \"a\"\naddress = \"unix:/x\"\n".to_owned();
+            for i in 0..n {
+                s += &format!("[[endpoint.pin]]\npin = \"P{i}\"\nnet = \"n\"\nmode = \"adc\"\n");
+            }
+            s
+        };
+        assert_eq!(parse(&file(1024)).expect("1024").endpoints[0].pins.len(), 1024);
+        assert_eq!(
+            fault(&file(1025)),
+            "1:1: endpoint 'a' has more than 1024 pins"
+        );
+    }
 }
