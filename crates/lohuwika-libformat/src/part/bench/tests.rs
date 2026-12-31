@@ -3,7 +3,7 @@
 //! `[[tests]]`: probe units, waveforms and points (SPEC section 14).
 
 use super::{probe_unit, source_unit};
-use crate::part::testing::{changed, one_error, valid};
+use crate::part::testing::{changed, changed_in, one_error, valid};
 
 #[test]
 fn only_a_single_voltage_or_current_has_a_unit() {
@@ -85,5 +85,132 @@ fn a_stimulus_connects_two_nodes_with_its_own_name() {
         &changed("name = \"vn\"", "name = \"v1\""),
         "E0013",
         "name `v1` is used twice in test `smoke`",
+    );
+}
+
+const EXPECT: &str = "probe = \"I(p)\"\nmin = \"-1 A\"\nmax = \"1 A\"";
+
+/// `PART` with the analysis lines `test` and the expectation lines `expect`.
+fn bench(test: &str, expect: &str) -> String {
+    let text = changed("analysis = \"op\"", test);
+    changed_in(&text, EXPECT, expect)
+}
+
+const TRAN: &str = "analysis = \"tran\"\nstop = \"1 ms\"";
+
+#[test]
+fn an_analysis_takes_only_its_own_keys() {
+    valid(&bench(TRAN, EXPECT));
+    for (test, code, message) in [
+        (
+            "analysis = \"tran\"",
+            "E0005",
+            "missing required key `stop` in test `smoke` (analysis `tran`)",
+        ),
+        (
+            "analysis = \"dc\"",
+            "E0005",
+            "missing required key `sweep` in test `smoke` (analysis `dc`)",
+        ),
+        (
+            "analysis = \"op\"\nstop = 1",
+            "E0004",
+            "key `stop` is not used with analysis `op` in test `smoke`",
+        ),
+        (
+            "analysis = \"tran\"\nstop = 0",
+            "E0033",
+            "`stop` of test `smoke` must be positive",
+        ),
+        (
+            "analysis = \"tran\"\nstop = 1\nstep = 0",
+            "E0033",
+            "`step` of test `smoke` must be positive",
+        ),
+    ] {
+        one_error(&bench(test, EXPECT), code, message);
+    }
+}
+
+const ENTRY: &str = "[[tests.expect]] entry 1 of test `smoke`";
+
+#[test]
+fn an_expectation_has_exactly_one_form() {
+    for (keys, message) in [
+        ("", "has no expected result"),
+        ("value = 1\nmax = 1", "mixes `value`, `min`/`max` and `file`"),
+    ] {
+        let expect = format!("probe = \"I(p)\"\n{keys}");
+        let message = format!("{ENTRY} {message}");
+        one_error(&bench("analysis = \"op\"", &expect), "E0072", &message);
+    }
+}
+
+#[test]
+fn keys_of_a_form_need_that_form() {
+    for (key, needs) in [
+        ("at = 0", "value"),
+        ("column = \"x\"", "file"),
+        ("unit = \"A\"", "file"),
+    ] {
+        let name = key.split(' ').next().expect("key");
+        let message = format!("key `{name}` is only used together with `{needs}` in {ENTRY}");
+        let expect = format!("{EXPECT}\n{key}");
+        one_error(&bench(TRAN, &expect), "E0004", &message);
+    }
+}
+
+#[test]
+fn a_tolerance_may_be_zero_but_not_negative() {
+    let expect = |tol: &str| format!("probe = \"I(p)\"\nvalue = 1\n{tol}");
+    let op = "analysis = \"op\"";
+    valid(&bench(op, &expect("abs_tol = 0")));
+    valid(&bench(op, &expect("rel_tol = 0")));
+    for key in ["abs_tol", "rel_tol"] {
+        let message = format!("`{key}` in {ENTRY} is negative");
+        one_error(&bench(op, &expect(&format!("{key} = -1"))), "E0033", &message);
+    }
+}
+
+#[test]
+fn a_time_lies_within_the_transient() {
+    let at = |test: &str, at: &str| {
+        bench(
+            test,
+            &format!("probe = \"I(p)\"\nvalue = 1\nabs_tol = 1\nat = {at}"),
+        )
+    };
+    valid(&at(TRAN, "0"));
+    valid(&at(TRAN, "\"1 ms\""));
+    for (given, shown) in [("\"2 ms\"", "0.002"), ("-1", "-1")] {
+        let message = format!("`at` ({shown} s) in {ENTRY} is outside the analysis 0 .. 0.001 s");
+        one_error(&at(TRAN, given), "E0112", &message);
+    }
+    let message = format!("`at` in {ENTRY} has no meaning for analysis `op`");
+    one_error(&at("analysis = \"op\"", "0"), "E0112", &message);
+}
+
+#[test]
+fn a_value_lies_within_the_sweep() {
+    let dc = "analysis = \"dc\"\nsweep = { stimulus = \"v1\", from = 1, to = 2, step = 0.5 }";
+    let at = |at: &str| {
+        bench(
+            dc,
+            &format!("probe = \"I(p)\"\nvalue = 1\nabs_tol = 1\nat = {at}"),
+        )
+    };
+    valid(&at("1"));
+    valid(&at("2"));
+    let message = format!("`at` (0.5) in {ENTRY} is outside the sweep 1 .. 2");
+    one_error(&at("0.5"), "E0112", &message);
+}
+
+#[test]
+fn a_sweep_names_a_stimulus_of_its_test() {
+    let dc = "analysis = \"dc\"\nsweep = { stimulus = \"vx\", from = 1, to = 2, step = 0.5 }";
+    one_error(
+        &bench(dc, EXPECT),
+        "E0113",
+        "unknown stimulus `vx` in `sweep` of test `smoke`",
     );
 }
