@@ -594,11 +594,16 @@ fn c4_c7_a_longer_trace_has_a_larger_drop() {
     }
     assert!(drops[1] > 1.5 * drops[0], "{drops:?}");
     // The runs of both states have the same random numbers.
-    let value = |rev, name: &str| number(&p.of("mc_run", rev)[0]["values"][name]);
-    let of_run = |rev| p.of("mc_run", rev)[0]["run"].clone();
-    if of_run(0) == of_run(1) {
-        assert_eq!(value(0, "rl").to_bits(), value(1, "rl").to_bits());
+    let value = |rev, run: u64| {
+        let lines = p.of("mc_run", rev);
+        let line = lines.iter().find(|l| l["run"] == run);
+        number(&line.unwrap_or_else(|| panic!("no run {run} of {rev}"))["values"]["rl"])
+    };
+    // TC-373-1: the runs end in any order, so a run is found by its number.
+    for run in 1..=100_u64 {
+        assert_eq!(value(0, run).to_bits(), value(1, run).to_bits(), "{run}");
     }
+    assert_ne!(value(0, 1).to_bits(), value(0, 2).to_bits());
     p.revs_rise();
 }
 
@@ -626,6 +631,52 @@ fn a_trace_that_is_not_routed_keeps_the_netlist_value() {
     assert_eq!(row["text"], "no path from source 'J3.1' to any sink");
     assert_eq!(number(&row["netlist_value"]), 1e-3);
     assert!((mean / (10.0 * 1e-3 / 1.001) - 1.0).abs() < 0.02, "{mean}");
+}
+
+/// LoHuWiKa#373 R1: the inductance of a loop as the value of an element is that of the tool
+/// `loops`. Without tracks and with a width above the size of the loop there is none: E1424, and
+/// the element keeps the value of the netlist.
+#[test]
+fn t373_a_loop_gives_the_value_of_an_inductor() {
+    let dir = Dir::new();
+    let part = "[[live.param]]\nelement = \"LT\"\nsource = \"loop:sup\"\n\
+                [[loop]]\nname = \"sup\"\npads = [\"C1.1\", \"U1.1\", \"U1.2\", \"C1.2\"]\n";
+    let base = config().replace(PARAM, "");
+    dir.write("lohuwika-layout.toml", &(base.clone() + part));
+    let net = netlist(20).replace("RT in out 1m", "LT in out 5n");
+    let net = dir.write("n.cir", &(net.replace(".tol r 1", ".tol r 1\n.tol l 0")));
+    let args = ["--netlist", &net, "--mc", "2", "--checks", "kelvin"];
+    let row = |p: &mut Program| {
+        p.finished(0);
+        p.of("params", 0)[0]["params"][0].clone()
+    };
+    let found = row(&mut Program::start(&dir, &args));
+    let tool = Command::new(env!("CARGO_BIN_EXE_lohuwika"))
+        .args(["layout", "loops", &dir.board(), "--json"])
+        .output()
+        .expect("loops");
+    let tool: Value = serde_json::from_slice(&tool.stdout).expect("JSON");
+    let want = number(&tool["results"][0]["routed"]["L_nH"]) * 1e-9;
+    assert_eq!(
+        (&found["element"], &found["source"]),
+        (&"lt".into(), &"loop:sup".into())
+    );
+    assert_eq!(number(&found["value"]).to_bits(), want.to_bits());
+    assert!(want > 1e-10 && want < 1e-7, "{want}");
+    assert_eq!(found["code"], Value::Null);
+
+    let text = Layout::default().text();
+    let bare = text.lines().filter(|l| !l.starts_with("(segment"));
+    dir.save_text(&bare.map(|l| format!("{l}\n")).collect::<String>());
+    let wide = format!("{base}{part}default_width_mm = 1000\n");
+    dir.write("lohuwika-layout.toml", &wide);
+    let found = row(&mut Program::start(&dir, &args));
+    assert_eq!(
+        (&found["value"], &found["code"]),
+        (&Value::Null, &"E1424".into())
+    );
+    assert_eq!(found["text"], "loop 'sup' is smaller than its track");
+    assert_eq!(number(&found["netlist_value"]), 5e-9);
 }
 
 /// A part of the library as the load; without the library it is an error at the start.
@@ -809,10 +860,20 @@ fn ctrl_c_ends_the_program() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(thread.join().expect("thread"), 0);
-    // Whole lines only, and the analysis was not complete.
+    // Whole lines only, and the analysis was not complete. TC-373-2: the last statistics count,
+    // the last line of all can be a run without `done` and `total`.
     let text = text();
-    let last: Value = serde_json::from_str(text.lines().last().expect("line")).expect("JSON");
-    assert_ne!(last["done"], last["total"].as_u64().unwrap_or(1));
+    let lines = text.lines();
+    let lines: Vec<Value> = lines
+        .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("{e}: {l}")))
+        .collect();
+    let of = |kind: &str| lines.iter().filter(|l| l["kind"] == kind).count() as u64;
+    if let Some(last) = lines.iter().rev().find(|l| l["kind"] == "mc_stats") {
+        assert_eq!(last["total"], 100_000);
+        let done = last["done"].as_u64().expect("done");
+        assert!(done < 100_000 && done <= of("mc_run"), "{last}");
+    }
+    assert!((1..100_000).contains(&of("mc_run")));
 }
 
 /// The real signal to the real program.

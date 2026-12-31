@@ -336,6 +336,84 @@ fn heat_into_a_held_place_and_from_it() {
     assert!(all.iter().all(|s| s.hottest().0 <= 80.0 + 1e-9));
 }
 
+/// LoHuWiKa#373 R3: a place given as a pad holds its temperature, as the area of this pad does.
+#[test]
+fn t373_a_held_pad_keeps_its_temperature() {
+    let dir = Dir::new("th-held-pad");
+    let text = "[thermal]\ndt = 1\n\n[[heat_source]]\nref = \"R1\"\npower_w = 0.5\n\n\
+                [[fixed_temperature]]\nname = \"screw\"\npad = \"TP1.1\"\ntemperature_c = 40\n";
+    let (o, csv) = opts(&dir, "fin.kicad_pcb", text, 50.0);
+    json(&o);
+    let t = table(&csv);
+    let held = t.column("T(TP1.1)");
+    assert!(
+        held.len() == 51 && held.iter().all(|v| *v == 40.0),
+        "{held:?}"
+    );
+    // The rest of the board follows its heat and the air.
+    let hot = t.column("T(R1)");
+    assert!(hot[0] == 25.0 && hot[50] > 26.0, "{hot:?}");
+    // Negative: without the entry the pad does not stay.
+    let free = text.split("[[fixed").next().expect("text");
+    let (o, csv) = opts(&dir, "fin.kicad_pcb", free, 50.0);
+    json(&o);
+    assert!(table(&csv).column("T(TP1.1)").iter().all(|v| *v < 39.0));
+}
+
+/// The pixels of an image of the tools: 8 bit RGB, packed without compression.
+fn pixels(png: &[u8]) -> (usize, Vec<u8>) {
+    let word = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().expect("4")) as usize;
+    let width = word(16);
+    let mut packed = Vec::new();
+    let mut at = 8;
+    while at < png.len() {
+        let size = word(at);
+        if &png[at + 4..at + 8] == b"IDAT" {
+            packed.extend_from_slice(&png[at + 8..at + 8 + size]);
+        }
+        at += size + 12;
+    }
+    // Two bytes of head, then stored blocks: last, length, its complement.
+    let (mut raw, mut at) = (Vec::new(), 2);
+    loop {
+        let size = usize::from(u16::from_le_bytes([packed[at + 1], packed[at + 2]]));
+        raw.extend_from_slice(&packed[at + 5..at + 5 + size]);
+        let last = packed[at] == 1;
+        at += 5 + size;
+        if last {
+            break;
+        }
+    }
+    // Each row starts with its filter: none.
+    let rows = raw.chunks_exact(1 + 3 * width);
+    assert!(rows.clone().all(|r| r[0] == 0) && rows.remainder().is_empty());
+    (width, rows.flat_map(|r| r[1..].to_vec()).collect())
+}
+
+/// LoHuWiKa#373 R3: `png_range_c` sets the colours: a board at 50 degC everywhere.
+#[test]
+fn t373_the_range_sets_the_colours_of_the_images() {
+    let dir = Dir::new("th-png-range");
+    for (range, want) in [
+        // A fifth of the way from blue (40, 90, 220) over white to red (255, 80, 50).
+        ("[40, 90]", [126, 156, 234]),
+        ("[60, 90]", [40, 90, 220]),
+        ("[0, 40]", [255, 80, 50]),
+    ] {
+        let text = format!("[thermal]\nambient_c = 50\ndt = 1\npng_range_c = {range}\n");
+        let (mut o, _) = opts(&dir, "fin.kicad_pcb", &text, 1.0);
+        let images = dir.path().join("img");
+        o.png_every = Some(1.0);
+        o.png_dir = Some(images.clone());
+        json(&o);
+        for name in ["thermal_0000.png", "thermal_0001.png"] {
+            let (width, rgb) = pixels(&fs::read(images.join(name)).expect("image"));
+            assert_eq!(&rgb[..3], &want, "{range}");
+            assert!(width > 100 && rgb.len() > 3 * width);
+        }
+    }
+}
+
 #[test]
 fn c11_without_heat_the_board_has_the_temperature_of_the_air() {
     let dir = Dir::new("th-c11");
