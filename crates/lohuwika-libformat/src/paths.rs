@@ -105,4 +105,18 @@ mod tests {
         assert_eq!(parent_display("tests/a/library.toml"), "tests/a");
         assert_eq!(parent_display("library.toml"), "");
     }
+
+    #[test]
+    fn dot_dot_does_not_remove_a_leading_dot_dot_or_the_root() {
+        for (path, want) in [
+            ("a/../..", ".."),
+            ("../../a", "../../a"),
+            ("/../x", "/x"),
+            ("/..", "/"),
+            ("a//b/", "a/b"),
+        ] {
+            assert_eq!(lexically_normal(path), want, "{path}");
+        }
+        assert_eq!(parent_display("/x"), "/");
+    }
 }

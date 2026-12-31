@@ -24,7 +24,7 @@ fn close(got: f64, want: f64) {
 #[test]
 fn without_tempco_the_time_is_that_of_an_rc_charge() {
     // 2 A give 4 W and 400 K at rest: t = R C ln(400 / (400 - 100)).
-    close(element(0.0).t_blow(2.0, 25.0), 50.0 * (4.0f64 / 3.0).ln());
+    close(element(0.0).t_blow(2.0, 25.0), 50.0 * ln(4.0 / 3.0));
 }
 
 #[test]
@@ -44,7 +44,7 @@ fn an_ambient_at_the_melting_temperature_blows_at_once() {
 #[test]
 fn tempco_raises_the_power_with_the_temperature() {
     // At 75 degC and 2 A: 4.8 W, plus 0.016 W/K, minus 0.01 W/K of losses, 50 K to go.
-    let want = 0.5 / 0.006 * (1.0f64 + 0.006 * 50.0 / 4.8).ln();
+    let want = 0.5 / 0.006 * ln(1.0 + 0.006 * 50.0 / 4.8);
     close(element(0.004).t_blow(2.0, 75.0), want);
     // Tempco that just makes up the losses: C * 100 K / 1 W.
     close(element(0.01).t_blow(1.0, 25.0), 50.0);
