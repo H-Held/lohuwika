@@ -25,6 +25,9 @@ pub struct NetClass {
     pub track_width: f64,
     pub via_diameter: f64,
     pub via_drill: f64,
+    /// Track width and gap of a differential pair (LoHuWiKa#108).
+    pub pair_width: f64,
+    pub pair_gap: f64,
 }
 
 impl NetClass {
@@ -35,6 +38,8 @@ impl NetClass {
             track_width: 0.2,
             via_diameter: 0.6,
             via_drill: 0.3,
+            pair_width: 0.2,
+            pair_gap: 0.25,
         }
     }
 }
@@ -47,6 +52,9 @@ pub struct NetRule {
     pub track_width: f64,
     pub via_diameter: f64,
     pub via_drill: f64,
+    /// Track width and gap of a differential pair (LoHuWiKa#108).
+    pub pair_width: f64,
+    pub pair_gap: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -63,6 +71,7 @@ struct DruRule {
     track_width: Option<f64>,
     via_diameter: Option<f64>,
     via_drill: Option<f64>,
+    pair_gap: Option<f64>,
 }
 
 /// All rules of a board.
@@ -208,6 +217,8 @@ impl Rules {
                     track_width: num(c, "track_width").unwrap_or(base.track_width),
                     via_diameter: num(c, "via_diameter").unwrap_or(base.via_diameter),
                     via_drill: num(c, "via_drill").unwrap_or(base.via_drill),
+                    pair_width: num(c, "diff_pair_width").unwrap_or(base.pair_width),
+                    pair_gap: num(c, "diff_pair_gap").unwrap_or(base.pair_gap),
                 };
                 if name == "Default" {
                     self.classes[0] = class;
@@ -283,6 +294,7 @@ impl Rules {
                 track_width: None,
                 via_diameter: None,
                 via_drill: None,
+                pair_gap: None,
             };
             for c in rule.children("constraint") {
                 let kind = c.str_arg(0).unwrap_or("");
@@ -304,6 +316,7 @@ impl Rules {
                     "track_width" => d.track_width = strictest,
                     "via_diameter" => d.via_diameter = strictest,
                     "hole_size" => d.via_drill = strictest,
+                    "diff_pair_gap" => d.pair_gap = strictest,
                     "edge_clearance" => {
                         if let Some(m) = min {
                             self.edge_clearance = self.edge_clearance.max(m);
@@ -350,6 +363,8 @@ impl Rules {
             track_width: class.track_width.max(self.min_track_width),
             via_diameter: class.via_diameter,
             via_drill: class.via_drill,
+            pair_width: class.pair_width.max(self.min_track_width),
+            pair_gap: class.pair_gap.max(self.min_clearance),
         };
         for d in &self.dru {
             let hit = match &d.cond {
@@ -370,12 +385,16 @@ impl Rules {
             }
             if let Some(v) = d.track_width {
                 r.track_width = r.track_width.max(v);
+                r.pair_width = r.pair_width.max(v);
             }
             if let Some(v) = d.via_diameter {
                 r.via_diameter = r.via_diameter.max(v);
             }
             if let Some(v) = d.via_drill {
                 r.via_drill = r.via_drill.max(v);
+            }
+            if let Some(v) = d.pair_gap {
+                r.pair_gap = r.pair_gap.max(v);
             }
         }
         r

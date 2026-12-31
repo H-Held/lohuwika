@@ -3,7 +3,7 @@
 Routes the nets of a saved KiCad 10 board (`.kicad_pcb`) and writes a new board
 with tracks and vias. PathFinder (negotiated congestion) on a grid, all cores.
 Ticket LoHuWiKa#107; based on Henry's prototype. No KiCad needed at run time, no
-KiCad code linked. Extensions (pairs, length matching, priorities, fan-out):
+KiCad code linked. [Pairs, equal lengths, order of the nets](#pairs-equal-lengths-order):
 LoHuWiKa#108. Post steps (stitching, zone vias, shield, via pullback):
 LoHuWiKa#240, [below](#post-steps).
 
@@ -28,7 +28,7 @@ lohuwika route <board.kicad_pcb> [--via-pullback] [--zone-vias]
 | `--json <file>` | write the result (below) |
 | `--progress text\|json` | progress lines on standard error. Default `text` |
 | `--resume` | continue from `<out>.route-state` |
-| `--config <file>` | config with `[route.layers]` and `[route.post]`. Default `lohuwika-layout.toml` next to the board |
+| `--config <file>` | [config](#config-file-lohuwika-layouttoml). Default `lohuwika-layout.toml` next to the board |
 | `--via-pullback` | post step: move vias off pads |
 | `--zone-vias` | post step: one via per SMD pad of a net with a zone |
 | `--shield <victim>,<aggressor>` | post step: shield vias between the tracks of two nets |
@@ -47,7 +47,7 @@ with the same rules.
 | 0 | all nets routed; post steps: done, also with nothing to do |
 | 1 | input error: board, rules, config, state (E1360, E1362, E1366 to E1369) |
 | 2 | invalid command line (E1361, E1363, E1364, E1365, usage) |
-| 3 | at least one net unrouted; the routed nets are written. Post steps: a via that cannot move or a pad without room for its zone via; the rest is written |
+| 3 | at least one net unrouted, `match_failed` or `pair_uncoupled` ([findings](#pairs-equal-lengths-order)); everything routed is written. Post steps: a via that cannot move or a pad without room for its zone via; the rest is written |
 | 130 | stopped with Ctrl+C; state saved, no board written |
 
 Errors go to standard error, one line, exact text:
@@ -61,7 +61,7 @@ Errors go to standard error, one line, exact text:
 | E1364 | `error E1364: unknown net '<net>'` (`--nets`, `--stitch`, `--shield`, `shield_net`) |
 | E1365 | `error E1365: net '<net>' has no zone` (`--stitch <net>`; `--shield` when the shield net has no zone); no file written |
 | E1366 | `error E1366: cannot write '<file>': <reason>` (output, state, JSON) |
-| E1367 | `error E1367: invalid config <file>:<line>: <problem>`, `error E1367: invalid config <file>: unknown copper layer '<layer>'`, `error E1367: cannot read config '<file>': <reason>`, `error E1367: invalid rules <file>: <problem>` (`.kicad_pro`, `.kicad_dru`) |
+| E1367 | `error E1367: invalid config <file>:<line>: <problem>`, `error E1367: invalid config <file>: unknown copper layer '<layer>'`, `error E1367: invalid config <file>: unknown net '<net>'`, `error E1367: cannot read config '<file>': <reason>`, `error E1367: invalid rules <file>: <problem>` (`.kicad_pro`, `.kicad_dru`) |
 | E1368 | `error E1368: cannot use route state '<file>': <reason>`; reasons: `made with other options (grid, nets, layers or rules differ)`, `not a route state file`, `file is cut off`, `file is damaged`, a read error |
 | E1369 | `error E1369: grid has <n> cells; raise --grid` (over 200 million cells on all routing layers; `<n>` is `more than 340282366920938463463374607431768211455` when the count does not fit 128 bits), `error E1369: board has <n> nets; at most 65533 are supported` |
 
@@ -99,6 +99,43 @@ State format: line `LOHUWIKA-ROUTE-STATE 1`, one JSON line (board hash, options
 hash, pass, present factor as `f32` bits, nets to route, current and best
 routes as grid states), then the history as little-endian `f32` per routing
 layer and cell.
+
+## Pairs, equal lengths, order
+
+LoHuWiKa#108. All three are set in the [config](#config-file-lohuwika-layouttoml); pairs are also found by name.
+
+**Differential pairs.** Nets `<name>_P` and `<name>_N`, or `<name>+` and `<name>-`, and those of
+`route.pairs.nets`. Both nets get one coupled section before all other nets: side by side on one layer, with
+`diff_pair_width` and `diff_pair_gap` of their net class (KiCad default 0.2 and 0.25 mm; `diff_pair_gap` also
+from `.kicad_dru`). Between the two nets this gap counts, also when it is smaller than the clearance. The section
+joins the two pads of each net that lie farthest apart, with 45° corners; the ends run straight to the pads. Pads
+on another layer and further pads are joined by the router. No coupled section, so both nets are routed alone: a
+net with less than two pads, with tracks already, with a zone, not in `--nets`, or no room.
+
+**Equal lengths.** After routing, every net of a `[[route.match]]` group that is shorter than the longest one by
+more than `tolerance_mm` gets bumps with cut corners in its straight tracks, at most 10 mm high. Coupled sections
+and tracks of the input stay as they are. Length: all tracks of a net, also those of the input, without vias.
+
+**Order.** Nets of `route.order` are routed first, one after the other, and keep their route; the other nets go
+around them. When a conflict stays after the last pass, they are the last to be removed. Tracks and vias of the
+input are never moved, locked or not.
+
+Lines on standard error:
+
+```text
+route: order: <net>, <net>, ...
+route: pair_incomplete: <net>
+route: pair_uncoupled: <net>, <net>: <length> mm
+route: match_failed: <name>: <shortfall> mm
+```
+
+| Finding | Meaning | Exit |
+|---|---|---|
+| `pair_incomplete` | the partner net does not exist; the net is routed alone | 0 |
+| `pair_uncoupled` | one net of the pair has more than `max_uncoupled_mm` of track outside of the coupled section | 3 |
+| `match_failed` | no room for the length; the largest length that is missing | 3 |
+
+Not matched: the lengths of vias, and the two nets of a pair inside of their coupled section.
 
 ## Post steps
 
@@ -145,6 +182,23 @@ The two `no ...` lines give exit 3. JSON (`--json`): `board`, `out`,
 ## Config file `lohuwika-layout.toml`
 
 ```toml
+[route]
+order = ["CLK", "VCC"]          # first net first
+
+[route.pairs]
+by_name = true                  # default
+nets = [["CAN_H", "CAN_L"]]     # positive, negative; for other names
+max_uncoupled_mm = 2.0          # default, 0 to 100
+
+[[route.match]]
+name = "bus"                    # default: the net names, joined by commas
+nets = ["D0", "D1", "D2"]       # two or more, in one group only
+tolerance_mm = 0.5              # above 0, at most 100
+```
+
+[Pairs, equal lengths, order](#pairs-equal-lengths-order). A net that is not on the board is E1367.
+
+```toml
 [route.layers]
 "In1.Cu" = "blocked"
 "In2.Cu" = "blocked"
@@ -180,14 +234,14 @@ tracks; vias pass through it. Copper zones of a net on a blocked layer
 - Copper zones: on blocked layers via targets of their net. Zones on routing
   layers are ignored: refill zones after routing (KiCad: `B`).
 - Board outline from `Edge.Cuts`; cells outside are blocked.
-- Rules: net classes (clearance, track width, via size and drill) from
+- Rules: net classes (clearance, track width, via size and drill, pair width and gap) from
   `<board>.kicad_pro` (`net_settings.classes`, `netclass_patterns` with `*`
   and `?`, `netclass_assignments`), board minimums (edge clearance, hole
   clearance, hole to hole, track width, clearance). Without project file the
   KiCad 10 defaults (clearance 0.2, track 0.2, via 0.6 / 0.3, edge 0.5, hole
   clearance 0.25, hole to hole 0.25 mm).
 - `<board>.kicad_dru` constraints `clearance`, `track_width`, `via_diameter`,
-  `hole_size`, `edge_clearance`, `hole_clearance`, `hole_to_hole` (`min`,
+  `hole_size`, `diff_pair_gap`, `edge_clearance`, `hole_clearance`, `hole_to_hole` (`min`,
   `opt`; units mm, mil, in, um). Conditions `A.NetClass == 'x'`,
   `A.NetName == 'x'`, `A.hasNetclass('x')` (also `B.`), joined with `||`. A
   rule with another condition applies to all nets (stricter is safe) and gives
@@ -227,6 +281,9 @@ tracks; vias pass through it. Copper zones of a net on a blocked layer
 | `peak_rss_bytes` | peak resident memory of the process (Linux), else `null` |
 | `project_files_copied` | `.kicad_pro` / `.kicad_dru` copied next to the output |
 | `warnings` | rule and board warnings |
+| `findings` | the findings as on standard error, without `route: ` |
+| `pairs` | per pair `{nets, coupled_mm, uncoupled_mm}`: shorter coupled track, longer rest |
+| `matches` | per group `{name, tolerance_mm, target_mm, nets: [{net, length_mm}]}`; `target_mm`: longest net; without unrouted nets |
 
 ## Checks
 

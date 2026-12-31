@@ -177,7 +177,7 @@ pub fn violations(p: &Problem, tracks: &[TrackOut], vias: &[ViaOut]) -> Vec<Viol
                         continue;
                     }
                     if ob.layers & oa.layers != 0 {
-                        let need = clr(oa).max(clr(ob));
+                        let need = p.pair_clearance(net, ob.net, clr(oa).max(clr(ob)));
                         let d = oa.shape.dist_to(&ob.shape);
                         if d < need - TOL {
                             bad(format!("{d:.4} mm to copper of another net (need {need})"));
@@ -275,6 +275,7 @@ pub fn check_board(
     let cfg = crate::config::load(config, board)?;
     let mut p = crate::model::build(&file.root, rules, &cfg.blocked())
         .map_err(|why| crate::model::board_error(board, why))?;
+    p.pairs = crate::pairs::find(&p, &cfg.pairs).0;
     let mut tracks = Vec::new();
     let mut vias = Vec::new();
     for it in &p.items {

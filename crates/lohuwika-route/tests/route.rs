@@ -468,6 +468,12 @@ fn c8_resume_with_the_state_of_another_board() {
             state.display()
         )
     );
+    // Another order of the nets (LoHuWiKa#108).
+    let config = d.write("lohuwika-layout.toml", "[route]\norder = [\"EN\"]\n");
+    o.grid = Options::new(&small).grid;
+    let e = route(&o).expect_err("order").to_string();
+    assert!(e.contains("made with other options"), "{e}");
+    fs::remove_file(&config).expect("rm");
     // Missing state.
     fs::remove_file(&state).expect("rm");
     let mut o = Options::new(&small);

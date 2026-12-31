@@ -17,12 +17,14 @@ pub mod config;
 pub mod grid;
 pub mod model;
 pub mod output;
+pub mod pairs;
 pub mod post;
 pub mod router;
 pub mod rules;
 pub mod shape;
 pub mod smooth;
 pub mod state;
+pub mod tune;
 
 use std::fmt;
 use std::io::Write;
@@ -160,6 +162,8 @@ pub struct Report {
     pub out: PathBuf,
     pub passes: usize,
     pub unrouted: Vec<Unrouted>,
+    /// What the pairs and length groups did not reach (LoHuWiKa#108), as on standard error.
+    pub findings: Vec<String>,
     pub tracks: usize,
     pub vias: usize,
     pub json: Value,
@@ -204,6 +208,84 @@ fn copy_project_files(board: &Path, out: &Path) -> Vec<PathBuf> {
     copied
 }
 
+/// Finding of a net without its partner. It alone does not change the exit code.
+const INCOMPLETE: &str = "pair_incomplete: ";
+
+fn micrometres(mm: f64) -> f64 {
+    (mm * 1000.0).round() / 1000.0
+}
+
+fn long(t: &smooth::TrackOut) -> f64 {
+    lohuwika_layout::geom::dist(t.a, t.b)
+}
+
+/// Net and length of every track of the input board.
+fn track_lengths(p: &model::Problem) -> Vec<(usize, f64)> {
+    let tracks = p.items.iter().filter(|it| it.kind == model::Kind::Track);
+    tracks
+        .filter_map(|it| match &it.shape {
+            shape::Shape::Capsule { a, b, .. } => {
+                Some((it.net?, lohuwika_layout::geom::dist(*a, *b)))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Route the coupled sections of the pairs, those with a place in `order` first, and add them to
+/// the board. `None` for a pair without a section.
+fn couple(
+    problem: &mut model::Problem,
+    cfg: &config::PairConfig,
+    grid: f64,
+    selected: &[usize],
+    order: &[Option<usize>],
+    findings: &mut Vec<String>,
+) -> Vec<(pairs::Pair, Option<pairs::Coupled>)> {
+    let to_route = |k: usize| {
+        let net = &problem.nets[k];
+        let pads = net
+            .items
+            .iter()
+            .filter(|&&i| problem.items[i].kind == model::Kind::Pad);
+        selected.contains(&k)
+            && pads.count() >= 2
+            && net
+                .items
+                .iter()
+                .all(|&i| problem.items[i].kind == model::Kind::Pad)
+            && !problem.zones.iter().any(|z| z.net == k)
+    };
+    let (all, alone) = pairs::find(problem, cfg);
+    for k in alone.into_iter().filter(|&k| to_route(k)) {
+        findings.push(format!("{INCOMPLETE}{}", problem.nets[k].name));
+    }
+    let mut todo: Vec<pairs::Pair> = (all.iter().copied())
+        .filter(|x| to_route(x.p) && to_route(x.n))
+        .collect();
+    let place = |x: &pairs::Pair| {
+        let one = |k: usize| order[k].unwrap_or(usize::MAX);
+        one(x.p).min(one(x.n))
+    };
+    todo.sort_by_key(place);
+    problem.pairs = all;
+    for x in &todo {
+        for k in [x.p, x.n] {
+            let rule = &mut problem.nets[k].rule;
+            rule.track_width = rule.pair_width;
+        }
+    }
+    todo.into_iter()
+        .map(|x| {
+            let found = pairs::route(problem, grid, x);
+            if let Some(c) = &found {
+                pairs::add_tracks(problem, &c.tracks);
+            }
+            (x, found)
+        })
+        .collect()
+}
+
 /// Route a board. Progress lines go to `err`. `stop` ends the run after the current batch.
 pub fn run(opts: &Options, err: &mut dyn Write, stop: &AtomicBool) -> Result<Report, RouteError> {
     run_with(opts, err, stop, &mut |_| {})
@@ -237,7 +319,7 @@ pub fn run_with(
     let rules = rules::Rules::load(&opts.board)?;
     let cfg = config::load(opts.config.as_deref(), &opts.board)?;
     let blocked = cfg.blocked();
-    let problem = model::build(&file.root, rules, &blocked)
+    let mut problem = model::build(&file.root, rules, &blocked)
         .map_err(|why| model::board_error(&opts.board, why))?;
     for name in cfg.layers.keys() {
         if !problem.layers.iter().any(|l| &l.name == name) {
@@ -249,6 +331,15 @@ pub fn run_with(
                 ),
             ));
         }
+    }
+    if let Some(name) = cfg.named_nets().find(|n| problem.net_index(n).is_none()) {
+        return Err(RouteError::input(
+            "E1367",
+            format!(
+                "invalid config {}: unknown net '{name}'",
+                cfg.path.display()
+            ),
+        ));
     }
     if problem.nets.len() > grid::MAX_NETS {
         return Err(RouteError::input(
@@ -301,7 +392,28 @@ pub fn run_with(
     for w in &problem.warnings {
         let _ = writeln!(err, "route: warning: {w}");
     }
-    let setup = router::setup(&problem, opts.grid, &selected);
+    let old: Vec<(usize, f64)> = track_lengths(&problem);
+    let place = |k: usize| cfg.order.iter().position(|n| *n == problem.nets[k].name);
+    let order: Vec<Option<usize>> = (0..problem.nets.len()).map(place).collect();
+    let mut findings = Vec::new();
+    let coupled = couple(
+        &mut problem,
+        &cfg.pairs,
+        opts.grid,
+        &selected,
+        &order,
+        &mut findings,
+    );
+    let mut setup = router::setup(&problem, opts.grid, &selected);
+    for ns in &mut setup.nets {
+        ns.priority = order[ns.net];
+    }
+    let mut first: Vec<_> = setup.nets.iter().filter(|n| n.priority.is_some()).collect();
+    first.sort_by_key(|n| n.priority);
+    if !first.is_empty() {
+        let names: Vec<&str> = first.iter().map(|n| n.name.as_str()).collect();
+        let _ = writeln!(err, "route: order: {}", names.join(", "));
+    }
     let fingerprint = {
         let layers: Vec<String> = problem
             .layers
@@ -309,9 +421,17 @@ pub fn run_with(
             .map(|l| format!("{}={}", l.name, if l.route { "route" } else { "blocked" }))
             .collect();
         let nets: Vec<&str> = setup.nets.iter().map(|n| n.name.as_str()).collect();
+        // Only when they exist: a state file from before LoHuWiKa#108 stays valid.
+        let more = if first.is_empty() && coupled.is_empty() {
+            String::new()
+        } else {
+            let first: Vec<&str> = first.iter().map(|n| n.name.as_str()).collect();
+            let tracks = coupled.iter().filter_map(|c| c.1.as_ref());
+            format!(";order={first:?};pairs={:?}", tracks.collect::<Vec<_>>())
+        };
         sha256::hex(
             format!(
-                "route-state v1;grid={};layers={layers:?};nets={nets:?};rules={}",
+                "route-state v1;grid={};layers={layers:?};nets={nets:?};rules={}{more}",
                 opts.grid.to_bits(),
                 sha256::hex(&problem.rules.bytes)
             )
@@ -398,6 +518,7 @@ pub fn run_with(
             out: out_path,
             passes: neg.pass,
             unrouted: Vec::new(),
+            findings: Vec::new(),
             tracks: 0,
             vias: 0,
             json: json!({"interrupted": true, "passes": neg.pass}),
@@ -416,6 +537,33 @@ pub fn run_with(
     let (mut tracks, mut vias) = smooth::geometry(&setup, &routes, &widths);
     // Safety net: exact clearance check of the new copper; nets with a violation are dropped.
     let violations = check::violations(&problem, &tracks, &vias);
+    let mut pairs_json = Vec::new();
+    let mut pair_tracks = Vec::new();
+    for (pair, found) in &coupled {
+        let part = |k: usize, net: usize| {
+            let routed = tracks.iter().filter(|t| t.net == net);
+            let own = found.iter().flat_map(|c| &c.tracks);
+            let all: f64 = routed.chain(own.filter(|t| t.net == net)).map(long).sum();
+            let coupled = found.as_ref().map_or(0.0, |c| c.coupled[k]);
+            (coupled, all - coupled)
+        };
+        let (p, n) = (part(0, pair.p), part(1, pair.n));
+        let uncoupled = p.1.max(n.1);
+        let names = [pair.p, pair.n].map(|k| problem.nets[k].name.as_str());
+        if uncoupled > cfg.pairs.max_uncoupled + 1e-9 {
+            findings.push(format!(
+                "pair_uncoupled: {}, {}: {} mm",
+                names[0],
+                names[1],
+                output::mm(micrometres(uncoupled))
+            ));
+        }
+        pairs_json.push(
+            json!({"nets": names, "coupled_mm": micrometres(p.0.min(n.0)),
+                               "uncoupled_mm": micrometres(uncoupled)}),
+        );
+        pair_tracks.extend(found.iter().flat_map(|c| c.tracks.iter().cloned()));
+    }
     let mut bad: Vec<usize> = violations.iter().map(|v| v.net).collect();
     bad.sort_unstable();
     bad.dedup();
@@ -439,6 +587,23 @@ pub fn run_with(
             });
         }
     }
+    let kept = pair_tracks.len();
+    tracks.splice(0..0, pair_tracks);
+    let open = |k: usize| unrouted.iter().any(|u| u.net == problem.nets[k].name);
+    let groups: Vec<_> = (cfg.matches.iter())
+        .map(|g| {
+            let nets = g.nets.iter().filter_map(|n| problem.net_index(n));
+            let nets = nets.filter(|&k| selected.contains(&k) && !open(k));
+            (g.clone(), nets.collect::<Vec<_>>())
+        })
+        .collect();
+    let matched = tune::run(&problem, &groups, &old, kept, &mut tracks, &vias);
+    for m in &matched {
+        if m.shortfall() > 0.0 {
+            let mm = output::mm(micrometres(m.shortfall()));
+            findings.push(format!("match_failed: {}: {mm} mm", m.name));
+        }
+    }
     let bytes = output::write(&file.bytes, &problem, &tracks, &vias, &board_sha);
     std::fs::write(&out_path, &bytes).map_err(|e| {
         RouteError::input(
@@ -451,8 +616,16 @@ pub fn run_with(
         .iter()
         .map(|t| lohuwika_layout::geom::dist(t.a, t.b))
         .sum();
+    for f in &findings {
+        let _ = writeln!(err, "route: {f}");
+    }
+    let missed = |f: &String| !f.starts_with(INCOMPLETE);
     let exit = if unrouted.is_empty() {
-        EXIT_OK
+        if findings.iter().any(missed) {
+            EXIT_UNROUTED
+        } else {
+            EXIT_OK
+        }
     } else {
         let names: Vec<&str> = unrouted.iter().map(|u| u.net.as_str()).collect();
         let _ = writeln!(
@@ -480,6 +653,14 @@ pub fn run_with(
         "peak_rss_bytes": peak_rss_bytes(),
         "project_files_copied": copied.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
         "warnings": problem.warnings,
+        "findings": findings,
+        "pairs": pairs_json,
+        "matches": matched.iter().map(|m| json!({
+            "name": m.name,
+            "tolerance_mm": m.tolerance,
+            "target_mm": micrometres(m.target),
+            "nets": m.nets.iter().map(|&(k, l)| json!({"net": problem.nets[k].name, "length_mm": micrometres(l)})).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
     });
     if let Some(j) = &opts.json {
         let mut text = serde_json::to_string_pretty(&report_json).unwrap_or_default();
@@ -493,6 +674,7 @@ pub fn run_with(
         out: out_path,
         passes: neg.pass,
         unrouted,
+        findings,
         tracks: tracks.len(),
         vias: vias.len(),
         json: report_json,
