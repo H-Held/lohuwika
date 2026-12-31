@@ -24,6 +24,13 @@ counts.
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
 | 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | paused | medium | - | dev | none |
+| 384 | [Test rebuild, first round: faster runs, tests per level, exact references](384-test-rebuild/rd.md) | in-progress | expert | H-Held | dev | none |
+| 385 | [Bug: `generic_led_strip` feeds in power when `v_nominal` is below `v_knee`](385-led-strip-nominal-below-knee/rd.md) | ready | easy | - | dev | none |
+| 386 | [Bug: `torque_shaft` of `generic_motor_dc +speed_input` rings with `uic`](386-dc-motor-speed-input-ringing/rd.md) | ready | medium | - | dev | none |
+| 387 | [Bug: pin currents of `generic_motor_dc +brush_drop` differ by up to 0.4 %](387-dc-motor-brush-current/rd.md) | ready | medium | - | dev | none |
+| 388 | [`generic_servo_hobby`: no warning when it gives more power than it takes](388-servo-power-without-warning/rd.md) | ready | easy | - | dev | none |
+| 389 | [Speed: `short_no_trip.cir` takes 28 s instead of 1 s](389-short-on-line-slow/rd.md) | ready | hard | - | dev | none |
+| 390 | [Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s](390-cosim-test-hang/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
@@ -39,6 +46,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 385 to 390: found by the test rebuild 384 (2026-12-31), all `Needs: none`.
 - 383 done 2026-12-31: cleanup after 102 to 382; `lohuwika route` is faster with pairs.
 - 108, 328, 382 done 2026-12-31: differential pairs, equal lengths and order in `lohuwika route`, vias of one net keep their distance; coupled windings that saturate.
 - 378: paused. Its fix (R4) and more output of the test are merged. The reason (R1) is not known: 200 runs passed. Goes on when the test fails again.
