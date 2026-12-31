@@ -1,10 +1,10 @@
 # 390 - Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s
 
-- Status: in-progress
+- Status: paused
 - Difficulty: medium (rare: the reason is not known)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/390-cosim-test-hang
 - Merge into: dev
@@ -38,3 +38,11 @@
 ## Decisions and assumptions
 
 - 2026-12-31: found by the test rebuild LoHuWiKa#384. Not fixed there, because a fix changes behaviour.
+- 2026-12-31: R2 is done: 200 of 200 runs of the whole program `cosim` passed on Linux, on 3 cores beside 9 busy programs (11 to 28 s each).
+  The hang did not show. R1 is open, no run shows the reason; not tried on Windows, where it happened.
+- 2026-12-31: by reading: each wait for an endpoint ends after 5 s with E1022, only writing to the connection has no limit. So a lost answer
+  does not explain 20 s; a slow start of the process on Windows is possible, not proven.
+- 2026-12-31: merged with 389: a run that hangs reports the time to start the process, size of the CSV and standard error; tests with several
+  parts also the connection of each part, number of messages, longest wait and last messages. Limit still 20 s.
+- 2026-12-31: paused. Next step when it fails again: `no connection` for all parts: the process did not start in time. Many messages and a
+  long wait: read the message after it. All messages up to `bye`: the end of the process.
