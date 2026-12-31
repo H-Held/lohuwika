@@ -44,5 +44,6 @@ X1 vcc 0 sig generic_servo_hobby
 | `s(x1.p_mech)`, `s(x1.p_loss)` | power into the load and heat in W: `p_supply = p_mech + p_loss` |
 | `s(x1.slip)`, `s(x1.t_rise)`, `s(x1.started)`, `s(x1.blocked)` | internal values of the model |
 
-The part does not check that the electrical power covers the mechanical one: keep the supply voltage times
-(`i_move_max` + `i_stall`) above `t_stall` times `speed_max` in rad/s. Else `p_loss` gets negative.
+The electrical power has to cover the mechanical one: `v_min_operate` times (`i_move_max` + `i_stall`) must not be below
+`t_stall` times `speed_max` in rad/s, else the run stops with E1472 (LoHuWiKa#388). The rule uses `v_min_operate`, because
+the supply voltage is not known before the run. A servo for a higher supply voltage needs a fitting `v_min_operate`.
