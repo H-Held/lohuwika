@@ -212,6 +212,8 @@ Order of checks: `severity` (`severity must be one of all, error, warning`, -326
   `kicad-cli` writes a `.kicad_prl` next to its input. A sheet file that cannot be read is `check_failed` with
   `cannot read sheet <file>: <reason>`; `kicad-cli` would leave it out. Every answer has the warning `schematic may have unsaved changes; ERC ran on the
   saved file`: plain KiCad gives no access to the live schematic (eda#002 will).
+- **Schematic editor alone:** `eeschema` of KiCad 10.0.8 started without the project window answers no request (`no handler available for request of type
+  kiapi.common.commands.Ping`). Open the schematic from the project window (LoHuWiKa#334).
 - **The user's files:** `--save-board`, `--refill-zones` and `--exit-code-violations` are never
   passed; the copy never has the path of the original (KiCad would save the original then).
   Limit: KiCad's `SaveCopyOfDocument` itself writes the project's local settings
@@ -224,7 +226,7 @@ Order of checks: `severity` (`severity must be one of all, error, warning`, -326
 - **Log:** one line per run: `kicad-cli: <arguments>`.
 
 Answer (`run_drc`; field names of the report from KiCad 10 `resources/schemas/drc.v1.json` and
-`erc.v1.json`, to be checked against a real run in LoHuWiKa#334):
+`erc.v1.json`, the same in runs with KiCad 10.0.8 on Linux, LoHuWiKa#334):
 
 ```json
 {

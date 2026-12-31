@@ -659,6 +659,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `pcb_move_item` and `pcb_place_footprint` with an angle that is no multiple of 90 degrees: rectangles of the footprint (courtyard, outline on
+  `F.Fab`) were moved and turned twice and lay beside the part. Seen with a real KiCad 10.0.8 (LoHuWiKa#334). (Z)
 - `lohuwika robust`: `open` and `short` of an inductor in a `K` line are simulated; the coupling stays. Before, every such fault counted as
   a break with E1452 ([docs/api/robust.md](docs/api/robust.md), LoHuWiKa#404). (Z)
 - The charge of a pulse that is much shorter than the largest step is right: up to 6 % too small before (2 ns with a largest step of 1 s), below 0.1 %

@@ -4,7 +4,8 @@
 # Builds kicad-10.0.8-session.txt with protoc from the KiCad 10.0.8 proto files
 # (LoHuWiKa#021). Usage: make-kicad-session.sh <dir with KiCad's api/proto> > kicad-10.0.8-session.txt
 # The KiCad proto files are GPL and stay outside this repository; only the encoded
-# messages are kept here.
+# messages are kept here. ping_ok, version_10_0_8 and fork_info_unhandled of the kept file are recorded from a
+# real KiCad (LoHuWiKa#334): put them back after a new run.
 set -eu
 KI="$1"
 HERE="$(dirname "$0")"
