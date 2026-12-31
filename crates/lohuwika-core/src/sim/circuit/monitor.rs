@@ -536,3 +536,48 @@ impl Transient<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LEVELS: Levels = Levels {
+        low: 1.0,
+        high: 2.0,
+    };
+
+    #[test]
+    fn an_input_keeps_its_level_between_and_on_the_limits() {
+        // A 1 stays down to `low`, a 0 stays up to `high`.
+        assert!(LEVELS.next(true, 1.0));
+        assert!(!LEVELS.next(true, 0.999));
+        assert!(!LEVELS.next(false, 2.0));
+        assert!(LEVELS.next(false, 2.001));
+        // The first point is decided at the middle.
+        assert!(!LEVELS.start(1.5));
+        assert!(LEVELS.start(1.501));
+    }
+
+    #[test]
+    fn an_edge_is_placed_where_the_limit_is_crossed() {
+        // Rising 0 to 4 V crosses `high` halfway, falling crosses `low` at 3/4.
+        assert_eq!(LEVELS.crossing(false, 0.0, 4.0), 0.5);
+        assert_eq!(LEVELS.crossing(true, 4.0, 0.0), 0.75);
+        // No slope: at the end; a limit outside the step: clamped.
+        assert_eq!(LEVELS.crossing(false, 3.0, 3.0), 1.0);
+        assert_eq!(LEVELS.crossing(false, 3.0, 4.0), 0.0);
+    }
+
+    #[test]
+    fn input_levels_need_a_low_one_below_the_high_one() {
+        assert!(Levels::new(1.0, 2.0, "SPI").is_ok());
+        for (low, high) in [(2.0, 2.0), (3.0, 2.0), (f64::NAN, 2.0), (1.0, f64::INFINITY)] {
+            let err = Levels::new(low, high, "SPI").unwrap_err();
+            assert_eq!(
+                err.message(),
+                "SPI input levels must be finite, the low one below the high one",
+                "{low} {high}"
+            );
+        }
+    }
+}

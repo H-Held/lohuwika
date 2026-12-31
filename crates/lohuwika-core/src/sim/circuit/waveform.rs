@@ -239,3 +239,123 @@ impl Waveform {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pulse() -> Waveform {
+        // 1 to 5: delay 1, rise 2, high 3, fall 1, period 8 (times exact in binary).
+        Waveform {
+            pulse: true,
+            low: 1.0,
+            high: 5.0,
+            delay: 1.0,
+            rise: 2.0,
+            on: 3.0,
+            fall: 1.0,
+            period: 8.0,
+            ..Waveform::default()
+        }
+    }
+
+    #[test]
+    fn a_pulse_follows_its_edges_in_every_period() {
+        let w = pulse();
+        for (t, v) in [
+            (0.5, 1.0),
+            (1.0, 1.0),
+            (2.0, 3.0),
+            (3.0, 5.0),
+            (6.0, 5.0),
+            (6.5, 3.0),
+            (7.0, 1.0),
+            (10.0, 3.0),
+        ] {
+            assert_eq!(w.at(t), v, "t = {t}");
+        }
+    }
+
+    #[test]
+    fn a_pulse_rests_at_low_after_its_count() {
+        let w = Waveform {
+            cycles: 1,
+            ..pulse()
+        };
+        assert_eq!(w.at(4.0), 5.0);
+        assert_eq!(w.at(12.0), 1.0);
+        // The corners of the one period, then none.
+        let mut t = 0.0;
+        for want in [1.0, 3.0, 6.0, 7.0, 9.0, f64::INFINITY] {
+            t = w.next_event(t);
+            assert_eq!(t, want);
+        }
+    }
+
+    #[test]
+    fn an_endless_pulse_always_has_a_next_corner() {
+        let w = pulse();
+        assert_eq!(w.next_event(7.0), 9.0);
+        assert_eq!(w.next_event(9.0), 11.0);
+    }
+
+    #[test]
+    fn a_trace_is_linear_held_at_its_ends_and_jumps_at_a_double_time() {
+        let p = |time, volts| WavePoint { time, volts };
+        let w = Waveform {
+            trace: vec![p(1.0, 2.0), p(3.0, 6.0), p(3.0, 10.0), p(4.0, 10.0)],
+            ..Waveform::default()
+        };
+        for (t, v) in [(0.0, 2.0), (2.0, 4.0), (3.0, 10.0), (9.0, 10.0)] {
+            assert_eq!(w.at(t), v, "t = {t}");
+        }
+        assert_eq!(w.next_event(1.0), 3.0);
+        assert_eq!(w.next_event(3.0), 4.0);
+        assert_eq!(w.next_event(4.0), f64::INFINITY);
+        assert_eq!(w.validate(), Ok(()));
+    }
+
+    #[test]
+    fn a_sine_holds_its_start_value_until_the_delay() {
+        let w = Waveform {
+            sine: true,
+            low: 1.0,
+            high: 2.0,
+            delay: 1.0,
+            freq: 0.25,
+            phase: 90.0,
+            ..Waveform::default()
+        };
+        // 1 + 2 sin 90 deg = 3; a quarter period later sin 180 deg = 0.
+        assert_eq!(w.at(0.0), 3.0);
+        assert!((w.at(2.0) - 1.0).abs() < 1e-15);
+        assert_eq!(w.next_event(0.0), 1.0);
+        assert_eq!(w.next_event(1.0), f64::INFINITY);
+    }
+
+    #[test]
+    fn a_plain_source_is_constant_without_corners() {
+        let w = Waveform {
+            high: 7.0,
+            low: -1.0,
+            ..Waveform::default()
+        };
+        assert_eq!((w.at(0.0), w.at(1e9)), (7.0, 7.0));
+        assert_eq!(w.next_event(0.0), f64::INFINITY);
+        assert_eq!(w.step_limit(0.0), f64::INFINITY);
+    }
+
+    #[test]
+    fn edges_may_fill_the_period_but_not_exceed_it() {
+        let full = Waveform {
+            period: 6.0,
+            ..pulse()
+        };
+        assert_eq!(full.validate(), Ok(()));
+        let over = Waveform {
+            period: 5.999,
+            ..pulse()
+        };
+        assert_eq!(over.validate().unwrap_err().message(), "invalid pulse timing");
+    }
+}

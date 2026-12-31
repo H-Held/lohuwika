@@ -565,3 +565,48 @@ pub(super) fn run(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_leakage_budget_is_used_up_node_by_node() {
+        let mut leakage = Leakage {
+            ohms: vec![0.0, 100.0, 100.0, f64::INFINITY, 0.0],
+            left: OP_LEAK * 100.0,
+        };
+        assert!(!leakage.allows(3), "no path to ground");
+        assert!(leakage.allows(1), "exactly the budget");
+        assert!(!leakage.allows(2), "nothing left");
+        assert!(leakage.allows(4), "a grounded node costs nothing");
+    }
+
+    #[test]
+    fn the_best_path_to_ground_counts_for_the_leakage() {
+        let mut c = Circuit::new();
+        c.resistor("a", "0", 30.0).expect("r");
+        c.resistor("a", "b", 2.0).expect("r");
+        c.resistor("b", "0", 3.0).expect("r");
+        c.resistor("x", "y", 1.0).expect("r");
+        let l = Leakage::new(&c, &Settings::default());
+        // a: 2 + 3 is shorter than 30; x and y float.
+        assert_eq!(l.ohms[..3], [0.0, 5.0, 3.0]);
+        assert!(l.ohms[3].is_infinite() && l.ohms[4].is_infinite());
+    }
+
+    #[test]
+    fn capacitors_whose_sum_overflows_stay_separate() {
+        let mut c = Circuit::new();
+        for value in [1e308, 1e308] {
+            c.capacitor("a", "0", value).expect("c");
+        }
+        assert!(parallel_capacitors(&c, &Fixed::of(&c)).is_empty());
+        // One between the same nets, the other way round, is summed.
+        let mut c = Circuit::new();
+        c.capacitor("a", "b", 1.0).expect("c");
+        c.capacitor("b", "a", 2.0).expect("c");
+        let out = parallel_capacitors(&c, &Fixed::of(&c));
+        assert_eq!(out, BTreeMap::from([(0, Some(3.0)), (1, None)]));
+    }
+}
