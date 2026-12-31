@@ -217,3 +217,54 @@ fn list(found: pencil::Roots) -> PoleZeroList {
         blind: found.blind.map(|limit| limit.map(hz)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_reason_without_roots_has_its_text() {
+        let other = Error::Solver("bad pivot".into());
+        for (error, text) in [
+            (
+                PoleZeroError::NoList { device: 3 },
+                "device 3 has no finite list of poles".to_owned(),
+            ),
+            (
+                PoleZeroError::Singular,
+                "no unique solution at any frequency".to_owned(),
+            ),
+            (
+                PoleZeroError::NoGain,
+                "the input has no influence on the output".to_owned(),
+            ),
+            (other.clone().into(), other.to_string()),
+        ] {
+            assert_eq!(error.to_string(), text);
+        }
+    }
+
+    #[test]
+    fn ground_has_no_entry_in_the_ends_of_a_pair() {
+        assert_eq!(ends([2, 1]).collect::<Vec<_>>(), [(1, 1.0), (0, -1.0)]);
+        assert_eq!(ends([0, 3]).collect::<Vec<_>>(), [(2, -1.0)]);
+        assert_eq!(ends([0, 0]).count(), 0);
+    }
+
+    #[test]
+    fn roots_come_in_hz_by_magnitude_then_real_then_imaginary_part() {
+        let tau = 2.0 * PI;
+        let root = |re: f64, im: f64| pencil::Root {
+            at: Complex::new(re * tau, im * tau),
+            error: 0.0,
+        };
+        let out = list(pencil::Roots {
+            roots: vec![root(0.0, 8.0), root(0.0, -8.0), root(-8.0, 0.0), root(2.0, 0.0)],
+            confirmed: true,
+            blind: [Some(tau), None],
+        });
+        let got: Vec<_> = out.roots.iter().map(|r| (r.hz.re, r.hz.im)).collect();
+        assert_eq!(got, [(2.0, 0.0), (-8.0, 0.0), (0.0, -8.0), (0.0, 8.0)]);
+        assert_eq!((out.confirmed, out.blind), (true, [Some(1.0), None]));
+    }
+}

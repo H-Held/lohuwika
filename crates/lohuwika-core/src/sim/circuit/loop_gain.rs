@@ -409,4 +409,54 @@ mod tests {
         let (t, e) = rows(&c, 0);
         assert_eq!((t.len(), e), (1, Err(AcError::Singular { hz: 100.0 })));
     }
+
+    #[test]
+    fn a_phase_is_unwrapped_to_the_neighbour() {
+        assert_eq!(unwrap(-170.0, 170.0), 190.0);
+        assert_eq!(unwrap(170.0, -170.0), -190.0);
+        assert_eq!(unwrap(10.0, 725.0), 730.0);
+        // Turns count from -180 degrees.
+        assert_eq!(
+            (turn(-180.1), turn(-180.0), turn(179.9), turn(180.0)),
+            (-1.0, 0.0, 0.0, 1.0)
+        );
+    }
+
+    #[test]
+    fn the_first_phase_moves_by_a_turn_only_against_the_slope() {
+        let p = |hz, db, phase| Point { hz, db, phase };
+        // One decade: up to 10 dB do not count as rising.
+        let at = |phase, rise| first_turn(p(1.0, 0.0, phase), p(10.0, rise, phase));
+        assert_eq!(at(170.0, -20.0), -360.0);
+        assert_eq!(at(170.0, 20.0), 0.0);
+        assert_eq!(at(-170.0, 20.0), 360.0);
+        assert_eq!(at(-170.0, -20.0), 0.0);
+        assert_eq!(at(90.0, -20.0), 0.0);
+    }
+
+    #[test]
+    fn the_worst_crossing_is_kept_and_all_are_counted() {
+        let p = Point {
+            hz: 1.0,
+            db: 0.0,
+            phase: 0.0,
+        };
+        let mut place = None;
+        for value in [60.0, 30.0, 45.0] {
+            keep(&mut place, [p, p], value, |new, old| new < old);
+        }
+        let got = place.map(|c| (c.value, c.crossings));
+        assert_eq!(got, Some((30.0, 3)));
+    }
+
+    #[test]
+    fn a_gain_without_signal_adds_no_point() {
+        let mut curve = Curve::default();
+        curve.add(1.0, Complex::ZERO);
+        assert_eq!(curve.points, 0);
+        assert!(curve.last.is_none());
+        curve.add(2.0, Complex::ONE);
+        assert_eq!(curve.points, 1);
+        assert_eq!(curve.last.map(|p| (p.hz, p.db)), Some((2.0, 0.0)));
+    }
 }

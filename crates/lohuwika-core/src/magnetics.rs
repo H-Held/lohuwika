@@ -333,7 +333,7 @@ fn short(v: f64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::InductorCurve;
+    use super::{FerriteBead, InductorCurve};
 
     /// Cleanup 203 (T2): one search gives exactly the values of `flux` and `inductance`, for
     /// both signs, below the first point, inside and beyond the table.
@@ -349,5 +349,70 @@ mod tests {
         // Odd flux, even inductance.
         assert_eq!(curve.flux(-1.5), -curve.flux(1.5));
         assert_eq!(curve.inductance(-1.5), curve.inductance(1.5));
+    }
+
+    #[test]
+    fn a_wrong_inductor_table_names_the_fault() {
+        let values = "L1: l_vs_current needs currents >= 0 and positive finite inductances";
+        let order = "L1: l_vs_current currents must be strictly increasing";
+        for (table, text) in [
+            (vec![], "L1: l_vs_current needs at least one point"),
+            (vec![(-1.0, 1e-6)], values),
+            (vec![(0.0, 0.0)], values),
+            (vec![(0.0, f64::INFINITY)], values),
+            (vec![(f64::NAN, 1e-6)], values),
+            (vec![(1.0, 2e-6), (1.0, 1e-6)], order),
+        ] {
+            let err = InductorCurve::new("L1", &table).unwrap_err();
+            assert_eq!(err.message(), text, "{table:?}");
+        }
+        // Equal inductances do not rise.
+        assert!(InductorCurve::new("L1", &[(0.0, 1e-6), (1.0, 1e-6)]).is_ok());
+    }
+
+    #[test]
+    fn scaling_a_curve_scales_current_inductance_and_flux() {
+        // 4 H up to 1 A, 2 H at 2 A; currents x 2, inductances x 0.5.
+        let curve = InductorCurve::new("L1", &[(1.0, 4.0), (2.0, 2.0)]).expect("table");
+        let scaled = curve.scaled("L2", 2.0, 0.5);
+        assert_eq!(scaled.name(), "L2");
+        assert_eq!(scaled.last_current(), 4.0);
+        assert!(!scaled.beyond_table(-4.0) && scaled.beyond_table(-4.5));
+        assert_eq!(scaled.inductance(3.0), 1.5);
+        // Flux at 4 A: 2 A * 2 H + mean of 2 H and 1 H over 2 A = 7 Wb.
+        assert_eq!(scaled.flux(4.0), 7.0);
+        let off = curve.scaled("L3", 1.0, 0.0);
+        assert_eq!((off.inductance(1.5), off.flux(1.5)), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_bead_needs_a_positive_reference_frequency() {
+        for f in [0.0, -1.0, f64::INFINITY, f64::NAN] {
+            let err = FerriteBead::new("FB1", &[(1e6, 5.0)], &[], f).unwrap_err();
+            assert_eq!(
+                err.message(),
+                "FB1: z_reference_frequency must be positive",
+                "{f}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_bead_interpolates_on_log_axes_and_holds_its_ends() {
+        // |Z| proportional to f between the points; half derating at 1 A.
+        let mut bead = FerriteBead::new(
+            "FB1",
+            &[(1e6, 10.0), (1e8, 1000.0)],
+            &[(0.0, 8.0), (2.0, 0.5)],
+            1e6,
+        )
+        .expect("tables");
+        // ln and pow round: a few ulp of 100.
+        assert!((bead.impedance(1e7, 0.0) - 100.0).abs() < 1e-11);
+        assert_eq!(bead.impedance(1.0, 0.0), 10.0);
+        assert_eq!(bead.impedance(1e9, 0.0), 1000.0);
+        // Linear in the current: 8 - 7.5 / 2 = 4.25 of 8, either sign.
+        assert_eq!(bead.impedance(1.0, -1.0), 5.3125);
+        assert!(bead.notice(2.0).is_none());
     }
 }

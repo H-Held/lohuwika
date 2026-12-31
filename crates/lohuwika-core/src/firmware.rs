@@ -283,3 +283,57 @@ fn level_at(now: f64, tr: (f64, f64, f64, f64)) -> f64 {
     let fraction = ((now - start_time) / duration).clamp(0.0, 1.0);
     start_v + (target_v - start_v) * fraction
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_schmitt_input_switches_on_reaching_a_threshold() {
+        let mut p = PinBridge::new();
+        let th = InputCharacteristics::default();
+        for (volts, high) in [
+            (1.999, false),
+            (2.0, true),
+            (0.801, true),
+            (0.8, false),
+        ] {
+            let got = p.sample_input(1, volts, th, 0.0).expect("sample");
+            assert_eq!(got, high, "{volts} V");
+        }
+        assert_eq!(p.input_events().len(), 2);
+    }
+
+    #[test]
+    fn jitter_stays_within_its_amplitude_and_not_before_zero() {
+        let mut p = PinBridge::new();
+        // Seed 0 is replaced: xorshift of 0 would stay 0.
+        p.jitter(0.25, 0).expect("jitter");
+        for _ in 0..200 {
+            p.add_edge(10.0, 1, true).expect("edge");
+        }
+        assert!(p.events().iter().all(|e| (e.time - 10.0).abs() <= 0.25));
+        assert!(p.events().iter().any(|e| e.time != 10.0));
+        for _ in 0..200 {
+            p.add_edge(0.0, 1, true).expect("edge");
+        }
+        assert!(p.events()[200..].iter().all(|e| (0.0..=0.25).contains(&e.time)));
+    }
+
+    #[test]
+    fn equal_times_keep_their_order_and_a_zero_edge_time_jumps() {
+        let mut p = PinBridge::new();
+        let sharp = OutputCharacteristics {
+            rise_s: 0.0,
+            fall_s: 0.0,
+            ..OutputCharacteristics::default()
+        };
+        p.configure_output(1, sharp).expect("output");
+        p.add_edge(1.0, 1, false).expect("edge");
+        p.add_edge(1.0, 1, true).expect("edge");
+        p.finalize();
+        assert!(!p.logic_at(1, 0.999));
+        assert!(p.logic_at(1, 1.0));
+        assert_eq!(p.voltage_at(1, 1.0), 3.3);
+    }
+}
