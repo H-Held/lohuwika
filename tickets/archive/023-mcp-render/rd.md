@@ -1,10 +1,10 @@
 # 023 - MCP tools: images of schematic sheets and PCB areas
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (kicad-cli output handling, SVG to PNG, coordinate mapping for zoom, several KiCad versions)
 - Task: INT-10
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/023-mcp-render
 - Merge into: dev
@@ -17,7 +17,7 @@
 
 The AI can look at the design: one schematic sheet, the whole schematic, and a
 zoomed area of the PCB, to check the layout visually. Plan: section 2 of
-[KICAD_FORK.md](../../docs/integration/KICAD_FORK.md), "KiCad 10 path": PCB copy
+[KICAD_FORK.md](../../../docs/integration/KICAD_FORK.md), "KiCad 10 path": PCB copy
 by IPC `SaveCopyOfDocument` into a temporary folder, then `kicad-cli`, then PNG
 inside `lohuwika-mcp`. The user's files are never written.
 

@@ -5,17 +5,14 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 023 | [MCP tools: images of schematic sheets and PCB areas](023-mcp-render/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done) |
 | 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022 (done), 026 (done), 241 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021 (done), eda#002 |
 | 040 | [PCB bending from screws and connector force (late, draft)](040-pcb-bending/rd.md) | draft | expert | - | dev | 032 |
 | 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | in-progress | hard | dennisclaude1 | dev | 046 (done), 049 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
-| 074 | [Live session: change values while the simulation runs](074-live-session-rpc/rd.md) | in-progress | expert | dennisclaude1 | dev | none (029 done) |
 | 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | in-progress | expert | dennisclaude1 | dev | 049 (done; R and partial L, no C) |
 | 102 | [Decoupling: apply the manufacturer reference layout automatically](102-decoupling-apply-reference/rd.md) | ready | hard | - | dev | 101 (done), 022 (done) |
 | 108 | [Autorouter: differential pairs, length matching, priorities](108-autorouter-extensions/rd.md) | ready | expert | - | dev | none (107 done) |
-| 114 | [MCP tool: create a new part (library, symbol, footprint, manufacturer reference layout)](114-mcp-create-part/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done), 101 (done) |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | dennisclaude1 | dev | 030, [decision](../decisions/open/2026-12-23-200-speed-up-8-cores.md) |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
@@ -29,8 +26,6 @@ counts.
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
-| 376 | [Test `listening_sends_nothing` fails now and then](376-nng-listening-test/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 377 | [`run_erc` writes the `.kicad_prl` of the user](377-erc-writes-prl/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
@@ -47,6 +42,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 023, 074, 114, 376, 377 done 2026-12-31: `lohuwika session`, the MCP tools `create_part` and `render_*`, ERC on a copy. studio#012 waited for 074.
 - 374, 375 done 2026-12-31: cleanup, and leftovers of `lohuwika-mcp` after Ctrl+C. No ticket waited for them.
 - 370, 372 done 2026-12-31: bugs found by cleanup 365. No ticket waited for them.
 - 366 to 369 and 371 done 2026-12-31: bugs found by cleanup 365. No ticket waited for them.
@@ -336,6 +332,10 @@ Entries stay after archiving.
 
 - 026: TC-026-1, `lohuwika-mcp` tool list of `c1_initialize_and_tools_list` has `activity_subscribe` and `activity_read`, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 038: TC-038-1 (number of codes 80 to 83), TC-038-2 (`every_code_has_negative_test` also reads the fuse fixtures), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
+- 377: TC-377-1 (`run_erc` gives `kicad-cli` a copy), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
+- 376: TC-376-1 (the test waits for the end of the listener), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
+- 023: TC-023-1 (tool list of `lohuwika-mcp` gets the `render_*` tools), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
+- 114: TC-114-1, TC-114-2 (tool lists of `lohuwika-mcp` get `get_part_template` and `create_part`), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 369: TC-369-1 (`.hb` in an LTspice schematic is copied, not a comment), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 357: TC-357-1 (two tests name `.temp 0 50` instead of `.temp 50` as a line that `run` does not take), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 343: TC-343-1 (`lohuwika-mcp` `footprint::tests::library_tables` expects the library folder with the system's separators), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
