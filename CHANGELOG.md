@@ -645,6 +645,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `generic_servo_hobby`: parameters with more power at the shaft than from the supply stop before the run with E1472 (limit
+  `supply_power_covers_t_stall_times_speed_max`): `v_min_operate * (i_move_max + i_stall)` must not be below `t_stall * speed_max`.
+  Before, such a servo ran with a negative `p_loss`. Accepted values give the same results (LoHuWiKa#388). (Z)
 - Coupled windings saturate: `l_vs_current` of a `coupled` part counts in `.tran`, `--shoot`, `.ac`, `.loop`, `.noise`, `.pz` and `.hb`; the
   warning "coupled inductances are constant" is gone. Each winding has a leakage flux, both have one common flux, so no
   coupling from -1 to 1 makes energy ([docs/parts/inductors.md](docs/parts/inductors.md#coupled-windings-that-saturate)). Rust:

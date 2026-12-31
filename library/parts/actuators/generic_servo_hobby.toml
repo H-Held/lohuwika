@@ -4,7 +4,7 @@ format_version = "0.2"
 [part]
 id = "generic_servo_hobby"
 name = "Hobby servo"
-version = "0.1.1"
+version = "0.1.2"
 category = "motor/servo"
 description = """
 Hobby servo: the width of each pulse at `sig` sets the angle, the supply current follows
@@ -21,8 +21,8 @@ Up to `t_stall` the servo holds against it and its speed does not depend on it. 
 Below `v_min_operate` the state is 3 (unpowered): the gears hold the shaft, pulses are not
 read, and the supply current is a share of `i_idle` that falls to 0 with the voltage. The
 servo starts again `t_restart` after the supply is back.
-Power balance: p_supply = p_mech + p_loss. The servo does not check that its parameters
-can give the mechanical power: keep v * (i_move_max + i_stall) above t_stall * speed_max.
+Power balance: p_supply = p_mech + p_loss. The parameters have to give the mechanical power:
+v_min_operate * (i_move_max + i_stall) must not be below t_stall * speed_max (in rad/s).
 Not modelled: DC motor and gears inside, inertia while the servo itself moves, a speed that
 depends on supply or load, current peaks at the start, resolution and jitter of the pulse
 measurement, limits of the pulse rate, temperature."""
@@ -267,6 +267,16 @@ value = "angle_start"
 unit = "1"
 min = "{angle_start}"
 max = "{angle_range}"
+
+# The rule of the power balance at the lowest voltage at which the servo moves: a bound cannot use the
+# supply voltage of the run, and the limit has to speak before the run (LoHuWiKa#388).
+[[limits]]
+name = "supply_power_covers_t_stall_times_speed_max"
+effect = "malfunction"
+value = "t_stall * speed_max * pi / 180"
+unit = "W"
+min = "{t_stall * speed_max * pi / 180}"
+max = "{v_min_operate * (i_move_max + i_stall)}"
 
 [model]
 kind = "load"
