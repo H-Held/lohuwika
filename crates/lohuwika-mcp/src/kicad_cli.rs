@@ -93,6 +93,19 @@ fn reader<R: Read + Send + 'static>(r: Option<R>) -> mpsc::Receiver<Vec<u8>> {
     rx
 }
 
+/// `<kind> export svg <more> --output <out> <file>`.
+pub(crate) fn svg_args<'a>(
+    kind: &'static str,
+    more: &[&'a OsStr],
+    out: &'a Path,
+    file: &'a Path,
+) -> Vec<&'a OsStr> {
+    let mut args: Vec<&OsStr> = [kind, "export", "svg"].map(OsStr::new).to_vec();
+    args.extend(more);
+    args.extend([OsStr::new("--output"), out.as_os_str(), file.as_os_str()]);
+    args
+}
+
 /// Run `bin args` in `cwd` with standard input closed. Never runs longer than `limit`.
 ///
 /// # Errors

@@ -16,9 +16,10 @@ mod text;
 use crate::checks::{self, CheckConfig, TempDir};
 use crate::error::McpError;
 use crate::kicad::KicadClient;
+use crate::kicad_cli::svg_args;
 use crate::lock;
 use crate::server::Context;
-use crate::tools::{Kind, Level, Param, Tool};
+use crate::tools::{param as p, Kind, Level, Tool};
 use lohuwika_libformat::diag::{render_report_text, Diagnostics, Severity};
 use lohuwika_libformat::library::{glob_files, LibrarySet};
 use lohuwika_libformat::part::{check_part_file, check_part_set, PartInfo};
@@ -67,12 +68,6 @@ pub struct PartConfig {
 /// The tools `create_part` and `get_part_template`.
 #[must_use]
 pub fn tools(cfg: &PartConfig) -> Vec<Tool> {
-    let p = |name, kind, required, description| Param {
-        name,
-        kind,
-        required,
-        description,
-    };
     let cfg = cfg.clone();
     // One part at a time: the symbol library is read, extended and written.
     let busy = Arc::new(Mutex::new(()));
@@ -697,13 +692,11 @@ fn check_with_kicad(cfg: &CheckConfig, kicad: &KicadClient, stage: &Path, id: &s
     let out = stage.join("svg");
     std::fs::create_dir_all(&out).map_err(|e| failed("write", "svg", &e))?;
     let (symbols, footprints) = (stage.join(SYMBOLS), stage.join(FOOTPRINTS));
-    let export = |kind: &str, more: &[&str], library: &Path| {
-        let mut args: Vec<&OsStr> = [kind, "export", "svg"].map(OsStr::new).to_vec();
-        args.extend(more.iter().map(OsStr::new));
-        args.extend([OsStr::new("--output"), out.as_os_str(), library.as_os_str()]);
+    let export = |kind, more: &[&OsStr], library: &Path| {
+        let args = svg_args(kind, more, &out, library);
         checks::run_checked(cfg, "the check of the part", &cli, &args, stage, &[0])
     };
-    export("sym", &["--symbol", id], &symbols)?;
+    export("sym", &["--symbol".as_ref(), id.as_ref()], &symbols)?;
     export("fp", &[], &footprints)
 }
 

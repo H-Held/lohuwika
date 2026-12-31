@@ -19,7 +19,6 @@ use lohuwika_core::version::{check_compat, VersionInfo, API_VERSION, RPC_INCOMPA
 use lohuwika_spice::expr::parse_spice_number;
 use lohuwika_spice::import::{ImportOptions, Param, Simulation};
 use lohuwika_spice::netlist::FlatNetlist;
-use lohuwika_spice::parts::power::PowerRun;
 use serde_json::{json, Map, Value};
 
 use crate::{boards, parts_cmd, usage_error, EXIT_OK};
@@ -454,15 +453,6 @@ fn run(peer: &mut Peer<'_>, mut net: Loaded, id: Option<Value>) -> After {
     let mut t = Transient::new();
     if let Err(e) = t.start(&net.sim.circuit, &net.sim.settings) {
         peer.answer(id, Err(engine(&e)));
-        return After::NoNetlist;
-    }
-    let mut power = PowerRun {
-        parts: &mut net.sim.power,
-        events: &[],
-        notices: Vec::new(),
-    };
-    if let Err(e) = power.start(&mut t, FOREVER) {
-        peer.answer(id, Err((ENGINE, format!("{}: {}", e.code, e.message))));
         return After::NoNetlist;
     }
     let mut warnings: Vec<String> = net

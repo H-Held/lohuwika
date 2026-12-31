@@ -11,10 +11,10 @@
 use crate::checks::{self, CheckConfig, TempDir};
 use crate::error::McpError;
 use crate::kicad::KicadClient;
-use crate::kicad_cli;
+use crate::kicad_cli::{self, svg_args};
 use crate::schematic::{broken, listed, normal, plain, Schematic, Sheet};
 use crate::server::Context;
-use crate::tools::{with_images, Component, Kind, Level, Param, Tool};
+use crate::tools::{param as p, with_images, Component, Kind, Level, Tool};
 use lohuwika_layout::board;
 use resvg::{tiny_skia, usvg};
 use serde_json::{json, Map, Value};
@@ -40,12 +40,6 @@ const UNSAVED: &str = "schematic may have unsaved changes; the image shows the s
 /// The render tools.
 #[must_use]
 pub fn tools(cfg: &CheckConfig) -> Vec<Tool> {
-    let p = |name, kind, required, description| Param {
-        name,
-        kind,
-        required,
-        description,
-    };
     let scale = || {
         p(
             "scale",
@@ -313,18 +307,6 @@ struct Drawn<'a> {
     /// Plain name and path of every SVG file.
     files: Vec<(String, PathBuf)>,
     _tmp: TempDir,
-}
-
-fn svg_args<'a>(
-    kind: &'static str,
-    more: &[&'a OsStr],
-    out: &'a Path,
-    file: &'a Path,
-) -> Vec<&'a OsStr> {
-    let mut args: Vec<&OsStr> = [kind, "export", "svg"].map(OsStr::new).to_vec();
-    args.extend(more);
-    args.extend([OsStr::new("--output"), out.as_os_str(), file.as_os_str()]);
-    args
 }
 
 impl<'a> Drawn<'a> {
