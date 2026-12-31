@@ -529,7 +529,7 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E0011 | `library/valid/manifest_dependencies` | `library/invalid/E0011_duplicate_id` |
 | E0012 | `library/valid/pins_all_keys` | `library/invalid/E0012_invalid_name` |
 | E0013 | `library/valid/pins_all_keys` | `library/invalid/E0013_duplicate_name` |
-| E0014 | `library/valid/manifest_dependencies` | `library/invalid/E0014_version` |
+| E0014 | `library/valid/manifest_dependencies` | `library/invalid/E0014_version`, `library/invalid/E0014_prerelease` |
 | E0020 | `library/valid/source_standard` | `library/invalid/E0020_source_title` |
 | E0021 | `library/valid/source_spice_model` | `library/invalid/E0021_license` `library/invalid/E0021_spice_model_license` |
 | E0022 | `library/valid/quality_datasheet` | `library/invalid/E0022_quality_datasheet` `library/invalid/E0022_vendor_verified` |

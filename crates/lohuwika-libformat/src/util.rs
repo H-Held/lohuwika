@@ -260,11 +260,14 @@ pub fn parse_semver(s: &str) -> Option<SemVer> {
     let (core, pre) = match s.find('-') {
         Some(dash) => {
             let pre = &s[dash + 1..];
-            if pre.is_empty()
-                || !pre
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || c == b'.' || c == b'-')
-            {
+            // SemVer 2.0.0, section 9.
+            let valid = |id: &str| {
+                let number = id.bytes().all(|c| c.is_ascii_digit());
+                let zero = number && id.len() > 1 && id.starts_with('0');
+                let letters = |c: u8| c.is_ascii_alphanumeric() || c == b'-';
+                !id.is_empty() && !zero && id.bytes().all(letters)
+            };
+            if !pre.split('.').all(valid) {
                 return None;
             }
             (&s[..dash], pre.to_string())
@@ -283,19 +286,22 @@ pub fn parse_semver(s: &str) -> Option<SemVer> {
     })
 }
 
-/// Order of two prerelease identifiers (SemVer 2.0.0, section 11): numbers by value and below
+/// Prerelease identifier in the order of SemVer 2.0.0, section 11: numbers by value and below
 /// text, text by its bytes.
-fn compare_identifiers(a: &str, b: &str) -> Ordering {
-    let number = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
-    match (number(a), number(b)) {
-        (true, true) => {
-            // Any number of digits: the longer one is larger.
-            let (a, b) = (a.trim_start_matches('0'), b.trim_start_matches('0'));
-            (a.len(), a).cmp(&(b.len(), b))
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Identifier<'a> {
+    /// Number of digits and digits, without leading zeros: any length.
+    Number(usize, &'a str),
+    Text(&'a str),
+}
+
+impl<'a> Identifier<'a> {
+    fn new(s: &'a str) -> Self {
+        if s.is_empty() || !s.bytes().all(|c| c.is_ascii_digit()) {
+            return Self::Text(s);
         }
-        (true, false) => Ordering::Less,
-        (false, true) => Ordering::Greater,
-        (false, false) => a.cmp(b),
+        let digits = s.trim_start_matches('0');
+        Self::Number(digits.len(), digits)
     }
 }
 
@@ -317,19 +323,9 @@ pub fn compare_semver(a: &SemVer, b: &SemVer) -> Ordering {
             } else if b.pre.is_empty() {
                 Ordering::Less
             } else {
-                let (mut a, mut b) = (a.pre.split('.'), b.pre.split('.'));
-                loop {
-                    let order = match (a.next(), b.next()) {
-                        (None, None) => return Ordering::Equal,
-                        // More identifiers are higher when all before are equal.
-                        (None, Some(_)) => Ordering::Less,
-                        (Some(_), None) => Ordering::Greater,
-                        (Some(a), Some(b)) => compare_identifiers(a, b),
-                    };
-                    if order.is_ne() {
-                        return order;
-                    }
-                }
+                // More identifiers are higher when all before are equal.
+                let (a, b) = (a.pre.split('.'), b.pre.split('.'));
+                a.map(Identifier::new).cmp(b.map(Identifier::new))
             }
         })
 }

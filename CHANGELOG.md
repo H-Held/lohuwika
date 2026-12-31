@@ -657,6 +657,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 - `lohuwika robust`: `open` and `short` of an inductor in a `K` line are simulated; the coupling stays. Before, every such fault counted as
   a break with E1452 ([docs/api/robust.md](docs/api/robust.md), LoHuWiKa#404). (Z)
+- Short edges and pulses late in a long run were passed over without a warning, for example a pulse of 3 ns after an hour. With
+  `linexact=1` the wave behind such an edge was wrong. Runs without such corners give the same results as before
+  ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#400). (Z)
+- Pulses and `wifi` sources without a rise time, from the Rust interface: the value at the start of a period could be that before the jump
+  (LoHuWiKa#401). (Z)
+- Versions with a malformed prerelease (`1.0.0-rc.01`, `1.0.0-rc..1`) give E0014 now, as SemVer 2.0.0 says (LoHuWiKa#402). (Z)
 - PULSE sources: the corners after the end of a period could be skipped (rounding). With a largest step above the pulse width single
   pulses were too small, without a warning: 190 of 500 in the example of the ticket, mean value 0.0916 V instead of 0.1 V. Changed runs:
   periodic pulses with a largest step above the pulse width ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#393). (Z)

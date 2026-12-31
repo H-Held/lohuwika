@@ -1,10 +1,10 @@
 # 395 - `lohuwika calc` prints five and six digits for large values
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/395-calc-four-digits
 - Merge into: dev
@@ -15,7 +15,7 @@
 
 ## Goal
 
-The text output of `lohuwika calc` has 4 significant digits, as [docs/api/calc.md](../../docs/api/calc.md) says. Today `digits4` in `crates/lohuwika-cli/src/calc_cmd.rs` prints all digits before the point from 10000 to 999999: 12345.6 gives `12346` in units without an SI prefix (`12346 mm`), 999949 gives `999949`.
+The text output of `lohuwika calc` has 4 significant digits, as [docs/api/calc.md](../../../docs/api/calc.md) says. Today `digits4` in `crates/lohuwika-cli/src/calc_cmd.rs` prints all digits before the point from 10000 to 999999: 12345.6 gives `12346` in units without an SI prefix (`12346 mm`), 999949 gives `999949`.
 
 ## Requirements
 

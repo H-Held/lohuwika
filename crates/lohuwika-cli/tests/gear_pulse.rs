@@ -86,7 +86,7 @@ fn pulses(t: &Table) -> (usize, f64) {
     for k in 1..x.len() {
         // A pulse and its corners are in the first 2 us of the period.
         let period = ((x[k] - 1e-3) / 10e-6 + 1e-6).floor();
-        if period >= 0.0 && period < 500.0 {
+        if (0.0..500.0).contains(&period) {
             areas[period as usize] += (x[k] - x[k - 1]) * (y[k] + y[k - 1]) / 2.0;
         }
     }

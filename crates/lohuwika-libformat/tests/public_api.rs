@@ -415,6 +415,31 @@ fn t394_prereleases_have_the_order_of_semver() {
     assert_eq!(order, Ordering::Less);
 }
 
+/// LoHuWiKa#402 C1, C2: the form of a prerelease (SemVer 2.0.0 section 9).
+#[test]
+fn t402_only_well_formed_prereleases_are_versions() {
+    for v in [
+        "1.0.0-rc.1",
+        "1.0.0-0",
+        "1.0.0-0a.x-y",
+        "1.0.0-a.10.0",
+        "1.0.0--",
+    ] {
+        assert!(parse_semver(v).is_some(), "{v}");
+    }
+    for v in [
+        "1.0.0-rc.01",
+        "1.0.0-rc..1",
+        "1.0.0-.",
+        "1.0.0-",
+        "1.0.0-00",
+        "1.0.0-a.",
+        "1.0.0-ä",
+    ] {
+        assert!(parse_semver(v).is_none(), "{v}");
+    }
+}
+
 /// LoHuWiKa#394 C1, C2: the rule of `^` as `library/SPEC.md` says it.
 #[test]
 fn t394_caret_keeps_the_first_number_that_is_not_0() {
