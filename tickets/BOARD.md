@@ -24,6 +24,7 @@ counts.
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
 | 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | paused | medium | - | dev | none |
+| 383 | [Cleanup after 102 to 382](383-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
