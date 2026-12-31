@@ -64,6 +64,24 @@ pub struct Waveform {
 /// `2 * pi` as in the C++ source.
 const TWO_PI: f64 = std::f64::consts::TAU;
 
+/// Events up to this time count as reached at `t`: steps end at an event only up to rounding. As
+/// small as rounding allows late in a run, else the next corner of a short pulse would be passed
+/// over too (LoHuWiKa#400).
+pub(super) fn reached(t: f64) -> f64 {
+    let size = t.abs();
+    t + 1e-15_f64.max((1e-12 * size).min(late(size)))
+}
+
+/// 0.1 ps; from a minute on some units in the last place of `size`.
+fn late(size: f64) -> f64 {
+    1e-13_f64.max(8.0 * f64::EPSILON * size)
+}
+
+/// [`reached`] for sources that repeat: their corners are sums and products.
+pub(super) fn reached_periodic(t: f64) -> f64 {
+    t + late(t.abs())
+}
+
 impl Waveform {
     /// Value at physical time `t` in seconds.
     #[must_use]
@@ -107,7 +125,17 @@ impl Waveform {
         if self.cycles > 0 && t - self.delay >= self.cycles as f64 * self.period {
             return self.low;
         }
-        let tau = (t - self.delay) % self.period;
+        let mut tau = (t - self.delay) % self.period;
+        // At the start of a period the remainder may be rounded to its end (LoHuWiKa#401).
+        if self.rise == 0.0 && tau > 0.5 * self.period {
+            let start = ((t - self.delay) / self.period).round();
+            if self.delay + start * self.period <= reached_periodic(t) {
+                if self.cycles > 0 && start >= self.cycles as f64 {
+                    return self.low;
+                }
+                tau = 0.0;
+            }
+        }
         if tau < self.rise && self.rise > 0.0 {
             return self.low + (self.high - self.low) * tau / self.rise;
         }
@@ -127,7 +155,7 @@ impl Waveform {
             return s.next_event(t);
         }
         if !self.trace.is_empty() {
-            let after = t + 1e-15_f64.max(t.abs() * 1e-12);
+            let after = reached(t);
             let idx = self.trace.partition_point(|p| p.time <= after);
             return self.trace.get(idx).map_or(f64::INFINITY, |p| p.time);
         }
@@ -145,11 +173,11 @@ impl Waveform {
             return self.delay;
         }
         let end = self.delay + self.cycles as f64 * self.period;
-        if self.cycles > 0 && t >= end - 1e-13 * 1.0_f64.max(t.abs()) {
+        if self.cycles > 0 && reached_periodic(t) >= end {
             return f64::INFINITY;
         }
         let cycle = ((t - self.delay) / self.period).floor();
-        let tol = 1e-13 * 1.0_f64.max(t.abs());
+        let after = reached_periodic(t);
         // At the end of a period the quotient may be rounded to the period before: then its
         // corners are all behind `t`, and those of the next period count (LoHuWiKa#393).
         for start in [cycle, cycle + 1.0].map(|k| self.delay + k * self.period) {
@@ -160,13 +188,13 @@ impl Waveform {
                 start + self.rise + self.on + self.fall,
                 start + self.period,
             ] {
-                if boundary > t + tol {
+                if boundary > after {
                     return boundary;
                 }
             }
         }
         // Only for periods below the tolerance.
-        t + self.period.max(2.0 * tol)
+        t + self.period.max(2.0 * (after - t))
     }
 
     /// Largest time step the solver may take at `t` (infinity: no limit). Only interference
@@ -295,6 +323,53 @@ mod tests {
             assert!((got[got.len() - 1] - end).abs() < 1e-12);
             assert!((got[got.len() - 2] - (end - 8.9e-6)).abs() < 1e-12);
             assert!(w.next_event(end).is_infinite() && w.next_event(end + 1.0).is_infinite());
+        }
+    }
+
+    /// LoHuWiKa#400 C4: the same after hours, with 1 ns edges.
+    #[test]
+    fn t400_c4_every_corner_late_in_a_run() {
+        let mut w = pulse(0.0, 0);
+        (w.rise, w.on, w.fall, w.period) = (1e-9, 3e-9, 1e-9, 20.0);
+        let mut t = 2e4;
+        for k in 1000..2000 {
+            let start = f64::from(k) * 20.0;
+            for want in [start + 1e-9, start + 4e-9, start + 5e-9, start + 20.0] {
+                // A step ends at a corner only up to rounding.
+                for t in [t, t * (1.0 - f64::EPSILON), t * (1.0 + f64::EPSILON)] {
+                    let got = w.next_event(t);
+                    assert!((got - want).abs() < 2e-11, "{t}: {got}, not {want}");
+                }
+                t = want;
+            }
+        }
+        let at = [3600.0, 3600.0 + 1e-9, 3600.0 + 2e-9, 3600.0 + 3e-9];
+        let point = |(time, volts)| WavePoint { time, volts };
+        let trace = at.into_iter().zip([0.0, 1.0, 1.0, 0.0]).map(point);
+        let w = Waveform {
+            trace: trace.collect(),
+            ..Waveform::default()
+        };
+        assert_eq!(corners(&w, 9), at);
+    }
+
+    /// LoHuWiKa#401 C1, C2: the value after the jump at every start of a period, not before it.
+    #[test]
+    fn t401_c1_c2_value_at_the_start_of_a_period() {
+        for delay in [0.0, 1e-3] {
+            for cycles in [0, 500] {
+                let mut w = pulse(delay, cycles);
+                (w.rise, w.fall) = (0.0, 0.0);
+                for k in 0..500 {
+                    let start = delay + f64::from(k) * 10e-6;
+                    assert_eq!(w.at(start), 1.0, "{delay} {k}");
+                    if k > 0 {
+                        assert_eq!(w.at(start - 1e-12), 0.0, "{delay} {k}");
+                    }
+                }
+                let end = w.at(delay + 500.0 * 10e-6);
+                assert_eq!(end, if cycles > 0 { 0.0 } else { 1.0 });
+            }
         }
     }
 
