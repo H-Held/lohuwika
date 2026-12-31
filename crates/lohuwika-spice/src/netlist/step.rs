@@ -200,6 +200,17 @@ fn logarithmic(a: f64, b: f64, base: f64, points: u32) -> Result<(Count, Vec<f64
     if a <= 0.0 || b < a {
         return Err(".step: dec and oct need 0 < start <= stop".to_owned());
     }
+    // LoHuWiKa#368: far too many are refused before anything is built. Near the limit the loop counts.
+    let ratio = match b / a {
+        r if r.is_finite() => lohuwika_math::ln(r),
+        _ => lohuwika_math::ln(b) - lohuwika_math::ln(a),
+    };
+    let factors = ratio / lohuwika_math::ln(base);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let count = (f64::from(points) * factors + 1e-9).floor() as u128 + 1;
+    if count > MAX_STEP_RUNS + 2 {
+        return Ok((Some(count), Vec::new()));
+    }
     // Multiply instead of powers: the bits do not depend on the system (LoHuWiKa#009).
     let mut out = Vec::new();
     let factor = nth_root(base, points);
@@ -208,10 +219,6 @@ fn logarithmic(a: f64, b: f64, base: f64, points: u32) -> Result<(Count, Vec<f64
     while v <= b * (1.0 + 1e-9) {
         out.push(v);
         if out.len() as u128 > MAX_STEP_RUNS {
-            // Count without building them (LoHuWiKa#206): `points` per factor `base`.
-            let factors = lohuwika_math::ln(b / a) / lohuwika_math::ln(base);
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let count = (f64::from(points) * factors + 1e-9).floor() as u128 + 1;
             return Ok((Some(count.max(MAX_STEP_RUNS + 1)), Vec::new()));
         }
         k += 1;
@@ -230,6 +237,31 @@ fn repeat(base: f64, n: u32) -> f64 {
     (0..n).fold(1.0, |p, _| p * base)
 }
 
+/// Most factors that [`nth_root`] multiplies one by one.
+const MOST_FACTORS: u32 = 3_000_000;
+
+/// Whether `x^n < base`, for `x` of 1 or more.
+fn power_is_below(x: f64, n: u32, base: f64) -> bool {
+    if n > MOST_FACTORS {
+        // Square and multiply (LoHuWiKa#368): 32 steps, but other last bits than one by one.
+        let (mut p, mut square, mut left) = (1.0, x, n);
+        while left > 0 {
+            if left % 2 == 1 {
+                p *= square;
+            }
+            square *= square;
+            left /= 2;
+        }
+        return p < base;
+    }
+    // The product never falls, so it can stop at `base`.
+    let mut p = 1.0;
+    (0..n).all(|_| {
+        p *= x;
+        p < base
+    })
+}
+
 /// `x` with `x^n = base` (bisection, the same bits on every system).
 fn nth_root(base: f64, n: u32) -> f64 {
     if n == 1 {
@@ -238,7 +270,11 @@ fn nth_root(base: f64, n: u32) -> f64 {
     let (mut lo, mut hi) = (1.0_f64, base);
     for _ in 0..200 {
         let mid = 0.5 * (lo + hi);
-        if repeat(mid, n) < base {
+        if mid == lo || mid == hi {
+            // Nothing between them: every further turn would give the same.
+            break;
+        }
+        if power_is_below(mid, n, base) {
             lo = mid;
         } else {
             hi = mid;
@@ -396,5 +432,55 @@ mod tests {
             .expect("valid")
             .expect("steps");
         assert_eq!(s.runs.len(), 9997);
+    }
+
+    /// LoHuWiKa#368: `run` on a thread of its own; fails when it takes longer than 5 s.
+    fn in_time(line: &'static str) -> Result<Option<StepSweep>, StepError> {
+        let (send, done) = std::sync::mpsc::channel();
+        std::thread::spawn(move || send.send(sweep(line)));
+        done.recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap_or_else(|_| panic!("no answer: {line}"))
+    }
+
+    /// LoHuWiKa#368 C1: far too many points are refused at once.
+    #[test]
+    fn t368_very_many_points_are_refused_at_once() {
+        for (line, count) in [
+            (".step dec param r 1 10 1000000000\n", 1_000_000_001_u64),
+            (".step dec param r 1 10 4294967295\n", 4_294_967_296),
+            (".step oct param r 1 4 1000000000\n", 2_000_000_001),
+        ] {
+            let e = in_time(line).expect_err("refused");
+            let want = format!(".step gives {count} runs, limit 10000");
+            assert_eq!((e.code, e.message), ("E1050", want));
+        }
+    }
+
+    /// LoHuWiKa#368 C3: a tiny range with very many points has few values.
+    #[test]
+    fn t368_tiny_range_ends() {
+        let s = in_time(".step dec param r 1 1.0000001 1000000000\n");
+        let runs = s.expect("valid").expect("steps").runs;
+        // 1e9 * log10(1.0000001) = 43.4, and 1e-9 more at the end.
+        assert_eq!(runs.len(), 44);
+        for (k, v) in runs.iter().enumerate() {
+            // The steps are 2.3e-9 wide; the product of up to 43 factors is rounded each time.
+            let want = (k as f64 * std::f64::consts::LN_10 / 1e9).exp();
+            assert!((v[0] - want).abs() < 3e-14, "{k}: {v:?}");
+        }
+    }
+
+    /// LoHuWiKa#368 C2: sweeps inside the limit keep their bits. Values from before the change.
+    #[test]
+    fn t368_values_keep_their_bits() {
+        for (base, points, bits) in [
+            (10.0, 1, 0x4024_0000_0000_0000),
+            (10.0, 10, 0x3ff4_248e_f8fc_2604),
+            (10.0, 3333, 0x3ff0_02d4_a742_c9e6),
+            (2.0, 3, 0x3ff4_28a2_f98d_728b),
+            (10.0, 1_000_000, 0x3ff0_0002_6a18_9ffa),
+        ] {
+            assert_eq!(nth_root(base, points).to_bits(), bits, "{base} {points}");
+        }
     }
 }
