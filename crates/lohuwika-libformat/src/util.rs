@@ -260,11 +260,14 @@ pub fn parse_semver(s: &str) -> Option<SemVer> {
     let (core, pre) = match s.find('-') {
         Some(dash) => {
             let pre = &s[dash + 1..];
-            if pre.is_empty()
-                || !pre
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || c == b'.' || c == b'-')
-            {
+            // SemVer 2.0.0, section 9.
+            let valid = |id: &str| {
+                let number = id.bytes().all(|c| c.is_ascii_digit());
+                let zero = number && id.len() > 1 && id.starts_with('0');
+                let letters = |c: u8| c.is_ascii_alphanumeric() || c == b'-';
+                !id.is_empty() && !zero && id.bytes().all(letters)
+            };
+            if !pre.split('.').all(valid) {
                 return None;
             }
             (&s[..dash], pre.to_string())

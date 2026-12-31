@@ -23,6 +23,7 @@ use crate::sim::circuit::transient::{
     NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK, OP_NEWTON_MAX, OP_RETRIES,
     OP_STEP_MIN,
 };
+use crate::sim::circuit::waveform::reached;
 use crate::sim::circuit::{Circuit, Method, SimResult, Waveform, NORMAL_REL_TOL};
 use crate::sim::linear_solver::{LinearBackend, LinearSolver};
 use crate::sim::sparse_lu::PIVOT_MIN;
@@ -1302,7 +1303,7 @@ impl<'a> Sim<'a> {
             }
             // Breakpoints of the circuit (LoHuWiKa#163), with the tolerance of the general
             // solver: a breakpoint just reached is not hit again.
-            let after = s.t + max(1e-15, s.t.abs() * 1e-12);
+            let after = reached(s.t);
             if let Some(&bp) = self.c.circuit.breakpoints.iter().find(|&&b| b > after) {
                 limit = min(limit, bp - s.t);
             }

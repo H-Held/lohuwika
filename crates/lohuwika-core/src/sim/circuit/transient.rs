@@ -22,6 +22,7 @@ use super::machine::{self, Chain, Point, Search};
 use super::monitor;
 use super::pin_current::Solved;
 use super::settings::{LteMethod, Method, Settings};
+use super::waveform::reached;
 use super::{Circuit, Sample, SimResult};
 use crate::error::{invalid, Error, Result};
 use crate::power_monitor::PowerMonitor;
@@ -2864,8 +2865,8 @@ impl<'a> Run<'a> {
             // Interference sources (LoHuWiKa#104) need fine steps on their pulse fronts.
             let mut wave_step = f64::INFINITY;
             let mut past_step = f64::INFINITY;
-            // Same tolerance as Waveform::next_event for a trace: a boundary just reached is not hit again.
-            let after = state.t + smax(1e-15, state.t.abs() * 1e-12);
+            // Same tolerance as Waveform::next_event: a boundary just reached is not hit again.
+            let after = reached(state.t);
             for d in &c.devices {
                 if let Some(k) = d.drive {
                     limit = smin(
