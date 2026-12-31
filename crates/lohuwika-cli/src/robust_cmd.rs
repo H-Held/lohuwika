@@ -459,7 +459,10 @@ mod tests {
         let pass = result(&[("a", Verdict::Pass), ("b", Verdict::Unchecked)], None);
         assert_eq!((pass.breaks(), pass.text()), (false, "pass".to_owned()));
         let fail = result(&[("a", Verdict::Fail), ("b", Verdict::Fail)], None);
-        assert_eq!((fail.breaks(), fail.text()), (true, "breaks: a, b".to_owned()));
+        assert_eq!(
+            (fail.breaks(), fail.text()),
+            (true, "breaks: a, b".to_owned())
+        );
         let gone = result(&[], Some(("E1013", "no")));
         let want = "breaks: no convergence (E1013: no)".to_owned();
         assert_eq!((gone.breaks(), gone.text()), (true, want));
@@ -474,8 +477,8 @@ mod tests {
         };
         let mut out = Vec::new();
         // The micro sign is two bytes and one column.
-        table(&rows(&[["\u{b5}F", "x"], ["abc", ""]]), &mut out);
-        assert_eq!(out, "\u{b5}F  | x\nabc |\n".as_bytes());
+        table(&rows(&[["\u{b5}F", "x"], ["a", ""]]), &mut out);
+        assert_eq!(out, "\u{b5}F | x\na  |\n".as_bytes());
         out.clear();
         table(&[], &mut out);
         assert!(out.is_empty());

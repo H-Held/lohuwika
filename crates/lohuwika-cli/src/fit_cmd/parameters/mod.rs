@@ -459,9 +459,8 @@ mod tests {
 
     #[test]
     fn a_method_name_is_not_the_fit_of_a_netlist() {
-        let meant = |line: &[&str]| {
-            meant(&line.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>())
-        };
+        let meant =
+            |line: &[&str]| meant(&line.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>());
         assert!(meant(&["no-such-file.cir", "--target", "v(a)=c"]));
         assert!(!meant(&["rational", "--order", "3"]));
         assert!(!meant(&[]));

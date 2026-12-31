@@ -556,7 +556,9 @@ mod tests {
         assert_eq!(over(50.0, None).warning(), None);
         assert_eq!(
             over(5.5, Some(5.0)).warning().as_deref(),
-            Some("warning: uart 8N1 limit 5.5 % is above the physical limit 5.0 %; frames will fail")
+            Some(
+                "warning: uart 8N1 limit 5.5 % is above the physical limit 5.0 %; frames will fail"
+            )
         );
     }
 
@@ -568,7 +570,10 @@ mod tests {
             "notice: tolerance for uart 8N1 changed by user: none -> 5.0 % (reason: test)"
         );
         assert_eq!(o.json()["old"], Value::Null);
-        let part = Override { old: Row::Part, ..o };
+        let part = Override {
+            old: Row::Part,
+            ..o
+        };
         assert!(part
             .notice()
             .contains(": limit of the receiving part -> 5.0 %"));

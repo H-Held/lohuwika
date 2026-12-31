@@ -197,7 +197,12 @@ mod tests {
         sum.add(&one("dense-LU", 2, Some("why")));
         assert_eq!(sum.solve, Duration::from_millis(4));
         assert_eq!(
-            (sum.samples, sum.accepted, sum.rejected, sum.newton_iterations),
+            (
+                sum.samples,
+                sum.accepted,
+                sum.rejected,
+                sum.newton_iterations
+            ),
             (20, 6, 2, 14)
         );
         assert_eq!((sum.threads, sum.unknowns, sum.spilled), (4, 4, 10));

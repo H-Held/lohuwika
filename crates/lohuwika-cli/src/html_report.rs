@@ -717,7 +717,14 @@ mod tests {
     #[test]
     fn a_pixel_column_keeps_first_low_high_and_last_in_time_order() {
         let mut c = curve();
-        for (x, v) in [(0.0, 1.0), (0.1, 3.0), (0.2, 5.0), (0.3, -2.0), (0.4, 2.0), (0.5, 3.0)] {
+        for (x, v) in [
+            (0.0, 1.0),
+            (0.1, 3.0),
+            (0.2, 5.0),
+            (0.3, -2.0),
+            (0.4, 2.0),
+            (0.5, 3.0),
+        ] {
             c.push(x, v);
         }
         c.close();
@@ -731,10 +738,11 @@ mod tests {
         c.push(0.5, f64::INFINITY);
         c.close();
         assert!(c.points.is_empty());
-        // One point is kept once; 2000 is in the column of 1999.5.
-        c.push(1999.5, 1.0);
-        c.push(2000.0, 1.0);
+        // 2000 is in the column of 1999: of equal values the first and the last stay.
+        for x in [1999.2, 1999.5, 2000.0] {
+            c.push(x, 1.0);
+        }
         c.close();
-        assert_eq!(c.points, [(1999.5, 1.0), (2000.0, 1.0)]);
+        assert_eq!(c.points, [(1999.2, 1.0), (2000.0, 1.0)]);
     }
 }

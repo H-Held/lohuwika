@@ -415,7 +415,10 @@ mod tests {
         };
         let text = margin_lines(&none, "vp");
         assert!(text.starts_with("phase margin: none\ngain margin: none\n"));
-        assert!(text.ends_with("first node of vp: exchange its nodes\n"), "{text}");
+        assert!(
+            text.ends_with("first node of vp: exchange its nodes\n"),
+            "{text}"
+        );
     }
 
     #[test]

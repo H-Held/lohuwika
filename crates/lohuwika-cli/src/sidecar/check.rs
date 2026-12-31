@@ -443,7 +443,10 @@ mod tests {
     #[test]
     fn a_failure_line_gives_code_and_message() {
         let p = of_failure("lohuwika: error E1303: cannot read project 'p': gone");
-        assert_eq!(p, plain("E1303", "cannot read project 'p': gone".to_owned()));
+        assert_eq!(
+            p,
+            plain("E1303", "cannot read project 'p': gone".to_owned())
+        );
     }
 
     #[test]

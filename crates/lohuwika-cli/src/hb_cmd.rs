@@ -293,10 +293,7 @@ mod tests {
     fn result(check: HbCheck, stability: HbStability) -> HbResult {
         HbResult {
             hz: 50.0,
-            rows: vec![
-                vec![Complex::from(2.0)],
-                vec![Complex::from(-3.0)],
-            ],
+            rows: vec![vec![Complex::from(2.0)], vec![Complex::from(-3.0)]],
             check,
             stability,
             steps: 1,

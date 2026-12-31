@@ -233,7 +233,10 @@ mod tests {
 
     #[test]
     fn a_netlist_that_runs_has_no_problem() {
-        assert_eq!(problem(&deck("t\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n")), None);
+        assert_eq!(
+            problem(&deck("t\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n")),
+            None
+        );
     }
 
     #[test]
