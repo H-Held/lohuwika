@@ -289,12 +289,11 @@ fn t386_c3_ramp_of_the_given_speed() {
         ))
     };
     let t = ramp("1e-3");
-    let (time, torque) = (t.col("time"), col(&t, "torque_shaft"));
+    let rows = col(&t, "torque_shaft").iter().zip(col(&t, "speed"));
     let friction = 1e-6;
-    for k in 1..time.len() {
+    for (torque, speed) in rows.skip(1) {
         // 5000 rad/s^2; the winding has no current worth mentioning.
-        let want = 1e-3 * 5000.0 + friction * col(&t, "speed")[k];
-        close(torque[k], want, 1e-3);
+        close(*torque, 1e-3 * 5000.0 + friction * speed, 1e-3);
     }
 }
 
