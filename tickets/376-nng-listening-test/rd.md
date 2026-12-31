@@ -1,10 +1,10 @@
 # 376 - Test `listening_sends_nothing` fails now and then
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (one test)
 - Task: INT-10
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/376-nng-listening-test
 - Merge into: dev

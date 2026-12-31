@@ -1,15 +1,15 @@
 # 377 - `run_erc` writes the `.kicad_prl` of the user
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (the copy of the schematic comes with 023)
 - Task: INT-10
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/377-erc-writes-prl
 - Merge into: dev
-- Needs: 023 (copy of a schematic with all sheets, `crates/lohuwika-mcp/src/render.rs`)
-- Related: 024
+- Needs: none
+- Related: 024, 023 (copy of a schematic with all sheets; in the same batch, never without it)
 - Decision: none
 - Version impact: Z
 
