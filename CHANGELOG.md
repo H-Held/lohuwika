@@ -645,6 +645,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `generic_motor_dc` and `generic_motor_bldc_3ph` with `+speed_input`: a speed that is there at time 0 with `uic` gives a large
+  `torque_shaft` in one step only; before, `torque_shaft` and `p_shaft` changed their sign in every step until the end of the run (DC motor at
+  100 rad/s: 15.8 kN m instead of -0.0549 N m). Runs with `+speed_input` have about 20 more rows after time 0; without it nothing changes
+  (LoHuWiKa#386). (Z)
 - Coupled windings saturate: `l_vs_current` of a `coupled` part counts in `.tran`, `--shoot`, `.ac`, `.loop`, `.noise`, `.pz` and `.hb`; the
   warning "coupled inductances are constant" is gone. Each winding has a leakage flux, both have one common flux, so no
   coupling from -1 to 1 makes energy ([docs/parts/inductors.md](docs/parts/inductors.md#coupled-windings-that-saturate)). Rust:
