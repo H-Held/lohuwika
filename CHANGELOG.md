@@ -457,6 +457,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- `layout dc`, `layout thermal` and `layout scenario` build and solve their equations faster, and the Fourier transform
+  of the EMI receiver, noise and harmonic balance keeps its values in the cache. All sums stay in the same order: same
+  results to the last bit. The scenario `examples/fuse-cascade/sym.toml` takes 41 s instead of 51 s, the EMI levels of
+  a signal of 1 s without a period 21 s instead of 31 s (Windows, 8 cores) (LoHuWiKa#TBD). (Z)
 - Loading a part library parses the text of every part once, not twice. Same parts and messages. `lohuwika run
   --library library` of `examples/rc-lowpass` takes 0.12 s instead of 0.16 s (median of 31, Windows)
   (LoHuWiKa#TBD). (Z)

@@ -23,29 +23,42 @@ impl Csr {
     /// From edges `(i, j, G)` between unknowns (`i != j`) and the conductance to ground per
     /// unknown. Parallel edges are added in input order (deterministic sums).
     pub fn from_edges(n: usize, edges: &[(usize, usize, f64)], ground: Vec<f64>) -> Self {
-        let mut t: Vec<(usize, usize, f64)> = Vec::with_capacity(edges.len() * 2);
-        for &(i, j, g) in edges {
-            t.push((i, j, g));
-            t.push((j, i, g));
-        }
-        // Stable sort keeps the order of equal positions.
-        t.sort_by_key(|&(r, c, _)| (r, c));
-        let mut start = vec![0usize; n + 1];
-        let mut col = Vec::with_capacity(t.len());
-        let mut val: Vec<f64> = Vec::with_capacity(t.len());
-        let mut last: Option<(usize, usize)> = None;
-        for (r, c, v) in t {
-            if last == Some((r, c)) {
-                *val.last_mut().expect("entry") += v;
-            } else {
-                col.push(c);
-                val.push(v);
-                start[r + 1] += 1;
-                last = Some((r, c));
-            }
+        // The entries of every row in input order; `end`: where the next one goes.
+        let mut first = vec![0usize; n + 1];
+        for &(i, j, _) in edges {
+            first[i + 1] += 1;
+            first[j + 1] += 1;
         }
         for r in 0..n {
-            start[r + 1] += start[r];
+            first[r + 1] += first[r];
+        }
+        let mut end = first.clone();
+        let mut entries = vec![(0usize, 0.0f64); edges.len() * 2];
+        for &(i, j, g) in edges {
+            for (r, c) in [(i, j), (j, i)] {
+                entries[end[r]] = (c, g);
+                end[r] += 1;
+            }
+        }
+        let mut start = Vec::with_capacity(n + 1);
+        start.push(0);
+        let mut col = Vec::with_capacity(entries.len());
+        let mut val: Vec<f64> = Vec::with_capacity(entries.len());
+        for r in 0..n {
+            let row = &mut entries[first[r]..first[r + 1]];
+            // Stable sort keeps the order of equal positions.
+            row.sort_by_key(|&(c, _)| c);
+            let mut last = None;
+            for &(c, v) in row.iter() {
+                if last == Some(c) {
+                    *val.last_mut().expect("entry") += v;
+                } else {
+                    col.push(c);
+                    val.push(v);
+                    last = Some(c);
+                }
+            }
+            start.push(col.len());
         }
         Csr {
             n,
@@ -58,9 +71,10 @@ impl Csr {
 
     pub fn mul(&self, x: &[f64], y: &mut [f64]) {
         for r in 0..self.n {
-            let mut s = self.ground[r] * x[r];
-            for k in self.start[r]..self.start[r + 1] {
-                s += self.g[k] * (x[r] - x[self.col[k]]);
+            let (row, here) = (self.start[r]..self.start[r + 1], x[r]);
+            let mut s = self.ground[r] * here;
+            for (g, c) in self.g[row.clone()].iter().zip(&self.col[row]) {
+                s += g * (here - x[*c]);
             }
             y[r] = s;
         }
@@ -422,6 +436,8 @@ struct Cholesky<'a> {
     a: &'a Csr,
     /// 1 / pivot.
     inv: Vec<f64>,
+    /// Where the earlier unknowns end and the later ones start in every row.
+    middle: Vec<(usize, usize)>,
 }
 
 impl<'a> Cholesky<'a> {
@@ -438,7 +454,14 @@ impl<'a> Cholesky<'a> {
             let pivot = if pivot > 0.0 { pivot } else { inv[r] };
             inv[r] = if pivot > 0.0 { 1.0 / pivot } else { 1.0 };
         }
-        Cholesky { a, inv }
+        let middle = (0..a.n).map(|r| {
+            let row = &a.col[a.start[r]..a.start[r + 1]];
+            let at = |n: usize| a.start[r] + n;
+            let earlier = row.partition_point(|c| *c < r);
+            (at(earlier), at(row.partition_point(|c| *c <= r)))
+        });
+        let middle = middle.collect();
+        Cholesky { a, inv, middle }
     }
 
     /// `z = M⁻¹ r`.
@@ -446,21 +469,17 @@ impl<'a> Cholesky<'a> {
         let (a, n) = (self.a, r.len());
         for i in 0..n {
             let mut s = r[i];
-            for k in a.start[i]..a.start[i + 1] {
-                if a.col[k] >= i {
-                    break;
-                }
-                s += a.g[k] * z[a.col[k]];
+            let row = a.start[i]..self.middle[i].0;
+            for (g, c) in a.g[row.clone()].iter().zip(&a.col[row]) {
+                s += g * z[*c];
             }
             z[i] = s * self.inv[i];
         }
         for i in (0..n).rev() {
             let mut s = 0.0;
-            for k in (a.start[i]..a.start[i + 1]).rev() {
-                if a.col[k] <= i {
-                    break;
-                }
-                s += a.g[k] * z[a.col[k]];
+            let row = self.middle[i].1..a.start[i + 1];
+            for (g, c) in a.g[row.clone()].iter().zip(&a.col[row]).rev() {
+                s += g * z[*c];
             }
             z[i] += s * self.inv[i];
         }
@@ -518,6 +537,60 @@ mod tests {
         let mut b = vec![0.0; n];
         b[n - 1] = 1.0;
         (Csr::from_edges(n, &edges, ground), b)
+    }
+
+    /// The definition of the rows, products and preconditioner, with the sums in this order: the
+    /// solver gives the same bits, also with parallel edges, groups of many cells and loops.
+    #[test]
+    fn sums_are_those_of_the_definition() {
+        let n = 40;
+        let mut random = lohuwika_math::random::Random::new(178);
+        let mut next = |k: usize| (random.uniform() * k as f64) as usize % k;
+        let mut edges = Vec::new();
+        for _ in 0..200 {
+            // Node 3 as a pad: many neighbours.
+            let i = if next(4) == 0 { 3 } else { next(n) };
+            edges.push((i, next(n), 0.1 + next(1000) as f64 / 7.0));
+        }
+        let ground: Vec<f64> = (0..n).map(|k| k as f64 / 3.0).collect();
+        let a = Csr::from_edges(n, &edges, ground.clone());
+        let mut sorted: Vec<(usize, usize, f64)> = edges
+            .iter()
+            .flat_map(|&(i, j, g)| [(i, j, g), (j, i, g)])
+            .collect();
+        sorted.sort_by_key(|&(r, c, _)| (r, c));
+        let mut rows: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
+        for (r, c, g) in sorted {
+            match rows[r].last_mut() {
+                Some(e) if e.0 == c => e.1 += g,
+                _ => rows[r].push((c, g)),
+            }
+        }
+        assert!(rows
+            .iter()
+            .enumerate()
+            .any(|(r, l)| l.iter().any(|e| e.0 == r)));
+        let of = |r: usize| (a.start[r]..a.start[r + 1]).map(|k| (a.col[k], a.g[k]));
+        for (r, row) in rows.iter().enumerate() {
+            assert_eq!(&of(r).collect::<Vec<_>>(), row, "row {r}");
+        }
+        let x: Vec<f64> = (0..n).map(|_| next(1000) as f64 / 11.0).collect();
+        let m = Cholesky::new(&a);
+        let (mut product, mut z) = (vec![0.0; n], vec![0.0; n]);
+        a.mul(&x, &mut product);
+        m.apply(&x, &mut z);
+        let mut want = vec![0.0; n];
+        for r in 0..n {
+            let terms = rows[r].iter().map(|(c, g)| g * (x[r] - x[*c]));
+            assert_eq!(product[r], terms.fold(ground[r] * x[r], |s, t| s + t));
+            let earlier = rows[r].iter().filter(|e| e.0 < r);
+            want[r] = earlier.fold(x[r], |s, (c, g)| s + g * want[*c]) * m.inv[r];
+        }
+        for r in (0..n).rev() {
+            let later = rows[r].iter().rev().filter(|e| e.0 > r);
+            want[r] += later.fold(0.0, |s, (c, g)| s + g * want[*c]) * m.inv[r];
+        }
+        assert_eq!(z, want);
     }
 
     /// A strip `long` x 3 with a sink at one end: both ways give the same voltages.
