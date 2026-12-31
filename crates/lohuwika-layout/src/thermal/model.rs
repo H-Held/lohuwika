@@ -493,3 +493,116 @@ pub(crate) fn pad_cells(p: &Painted, name: &str) -> Vec<usize> {
         .flat_map(|(_, cells)| cells.iter().copied())
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One layer of `nx` cells of 1 mm in a row, at 25 °C air, without radiation.
+    fn row(nx: usize, h: f64) -> Model {
+        Model {
+            grid: Grid {
+                origin: (0.0, 0.0),
+                h: 1.0,
+                nx,
+                ny: 1,
+                layers: vec!["F.Cu".to_owned()],
+                thickness_mm: vec![0.035],
+            },
+            right: vec![0.0; nx],
+            down: vec![0.0; nx],
+            below: vec![0.0; nx],
+            capacity: vec![2.0; nx],
+            board: vec![true; nx],
+            fixed: vec![f64::NAN; nx],
+            h: [h; 2],
+            emissivity: [0.0; 2],
+            ambient_c: 25.0,
+        }
+    }
+
+    #[test]
+    fn the_harmonic_mean_of_two_sheets_is_zero_without_either() {
+        assert_eq!(harmonic(1.0, 3.0), 1.5);
+        assert_eq!(harmonic(0.0, 3.0), 0.0);
+        assert_eq!(harmonic(0.0, 0.0), 0.0);
+    }
+
+    #[test]
+    fn one_cell_in_air_reaches_the_temperature_of_newton_cooling() {
+        // Both faces of 1 mm² with h = 10: G = 2e-5 W/K, so 0.001 W gives 50 K.
+        let m = row(1, 10.0);
+        let mut t = m.start(25.0);
+        m.advance(None, &[1e-3], &mut t, 100).unwrap();
+        // Solver tolerance 1e-10 of the heat.
+        assert!((t[0] - 75.0).abs() < 1e-6, "{t:?}");
+    }
+
+    #[test]
+    fn one_backward_euler_step_shares_the_heat_with_store_and_air() {
+        // C/dt (T - 25) + G (T - 25) = q with C = 2 J/K, dt = 1000 s: (2e-3 + 2e-5) x = 1e-3.
+        let m = row(1, 10.0);
+        let before = m.start(25.0);
+        let mut t = before.clone();
+        m.advance(Some((&before, 1000.0)), &[1e-3], &mut t, 100).unwrap();
+        let rise = 1e-3 / (2e-3 + 2e-5);
+        assert!((t[0] - 25.0 - rise).abs() < 1e-6, "{t:?}");
+        let b = m.balance(Some(&before), &t, &[1e-3], 1000.0);
+        assert!((b.stored - 2.0 * rise).abs() < 1e-5, "{b:?}");
+        assert!((b.convection - 2e-5 * rise * 1000.0).abs() < 1e-7, "{b:?}");
+    }
+
+    #[test]
+    fn a_held_cell_keeps_its_temperature_and_takes_the_heat() {
+        // 1 W into the free cell, 0.5 W/K to the held one, no air: 2 K above it.
+        let mut m = row(2, 0.0);
+        m.right[0] = 0.5;
+        m.fixed[1] = 40.0;
+        assert!(m.has_exit());
+        let mut t = m.start(25.0);
+        assert_eq!(t, [25.0, 40.0]);
+        m.advance(None, &[1.0, 7.0], &mut t, 100).unwrap();
+        assert!((t[0] - 42.0).abs() < 1e-6 && t[1] == 40.0, "{t:?}");
+        let b = m.balance(None, &t, &[1.0, 0.0], 1.0);
+        assert!((b.fixed - 1.0).abs() < 1e-6, "{b:?}");
+        // The same with the held cell first in the link.
+        (m.fixed[0], m.fixed[1]) = (40.0, f64::NAN);
+        let mut t = m.start(25.0);
+        m.advance(None, &[0.0, 1.0], &mut t, 100).unwrap();
+        let b = m.balance(None, &t, &[0.0, 1.0], 1.0);
+        assert!((b.fixed - 1.0).abs() < 1e-6, "{b:?}");
+    }
+
+    #[test]
+    fn a_board_without_air_or_held_cell_has_no_exit_and_holes_have_no_temperature() {
+        let mut m = row(2, 0.0);
+        m.board[1] = false;
+        assert!(!m.has_exit());
+        assert!(!m.is_free(1));
+        assert!(m.start(30.0)[1].is_nan());
+    }
+
+    #[test]
+    fn the_error_of_a_balance_is_the_missing_part_of_all_that_went_in() {
+        let b = Balance {
+            electrical: 3.0,
+            parts: 1.0,
+            stored: 1.0,
+            convection: 4.0,
+            radiation: -1.0,
+            fixed: 0.0,
+            least: 0.0,
+        };
+        // In: 3 + 1 + 1 (radiation coming in) = 5; missing: 4 - 1 - (4 - 1) = 0.
+        assert_eq!(b.error(), 0.0);
+        let off = Balance { stored: 0.5, ..b };
+        assert_eq!(off.error(), 0.5 / 5.0);
+        // A run that moves hardly any heat is measured against `least`.
+        let small = Balance {
+            stored: -1e-9,
+            least: 1.0,
+            ..Balance::default()
+        };
+        assert_eq!(small.error(), 1e-9);
+    }
+}

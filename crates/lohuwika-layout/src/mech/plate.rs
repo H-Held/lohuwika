@@ -571,4 +571,45 @@ mod tests {
         assert_eq!(p.nodes.len(), 41 * 33);
         assert_eq!(p.boundary().len(), 2 * 40 + 2 * 32);
     }
+
+    #[test]
+    fn a_missing_cell_takes_no_node_of_its_own_and_adds_boundary() {
+        // 3 x 3 cells without the middle one: all 16 nodes stay, all on an edge.
+        let g = Grid::new((0.0, 0.0), (3.0, 3.0), 1.0, &|x, y| (x, y) != (1.5, 1.5));
+        let p = Plate::new(g);
+        assert_eq!((p.grid.cells(), p.nodes.len(), p.boundary().len()), (8, 16, 16));
+        // Without a corner cell its outer corner has no node.
+        let g = Grid::new((0.0, 0.0), (2.0, 2.0), 1.0, &|x, y| (x, y) != (0.5, 0.5));
+        let p = Plate::new(g);
+        assert_eq!(p.node(0, 0), None);
+        assert_eq!(p.node(3, 0), None);
+        assert_eq!(p.nodes.len(), 8);
+        assert_eq!(p.area_m2(), 3e-6);
+    }
+
+    #[test]
+    fn an_eigenvalue_gives_its_frequency_and_a_negative_one_zero() {
+        let mode = |lambda: f64| Mode {
+            lambda,
+            kind: Kind::OutOfPlane,
+            shape: vec![(3.0, 4.0)],
+            mass_share: 0.0,
+        };
+        let tau = std::f64::consts::TAU;
+        assert!((mode(tau * tau * 100.0).frequency_hz() - 10.0).abs() < 1e-12);
+        assert_eq!(mode(-1e-6).frequency_hz(), 0.0);
+        assert_eq!(mode(0.0).amplitude(0), 5.0);
+    }
+
+    #[test]
+    fn the_stiffness_of_a_plate_follows_the_cube_of_its_thickness() {
+        // D = E h³ / (12 (1 - nu²)) = 12e9 * 1e-9 / (12 * 0.75) = 4/3.
+        let m = Material {
+            e: 12e9,
+            nu: 0.5,
+            rho: 1.0,
+            h: 1e-3,
+        };
+        assert!((m.d() - 4.0 / 3.0).abs() < 1e-12);
+    }
 }

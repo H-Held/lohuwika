@@ -514,3 +514,46 @@ fn no_current(board: &Board, painted: &Painted) -> (Solution, Field) {
     };
     (solution, field)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_saved_times_start_at_zero_and_include_an_exact_multiple() {
+        assert_eq!(times(1.0, 0.1), 11);
+        assert_eq!(times(0.99, 0.1), 10);
+        assert_eq!(times(0.0, 0.1), 1);
+    }
+
+    #[test]
+    fn the_image_names_count_from_zero_up_to_the_limit() {
+        assert_eq!(image_names(0.2, 0.1), ["thermal_0000.png", "thermal_0001.png", "thermal_0002.png"]);
+        assert_eq!(image_names(1e9, 1.0).len(), MAX_IMAGES);
+    }
+
+    #[test]
+    fn a_multiple_is_reached_despite_rounding_but_not_before() {
+        // 3 * 0.1 is above 0.3 in binary.
+        assert!(due(0.3, 3, 0.1));
+        assert!(!due(0.299, 3, 0.1));
+    }
+
+    #[test]
+    fn a_csv_field_with_a_comma_or_quote_is_quoted() {
+        for (field, out) in [
+            ("J1.1", "J1.1"),
+            ("J1.1,2", "\"J1.1,2\""),
+            ("a\"b", "\"a\"\"b\""),
+            ("a\nb", "\"a\nb\""),
+        ] {
+            assert_eq!(quoted(field), out, "{field}");
+        }
+    }
+
+    #[test]
+    fn the_range_of_temperatures_leaves_out_cells_off_the_board() {
+        let t = [f64::NAN, 30.0, 20.0, f64::NAN];
+        assert_eq!(range(t.into_iter()), (20.0, 30.0));
+    }
+}

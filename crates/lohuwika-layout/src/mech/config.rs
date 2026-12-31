@@ -307,3 +307,39 @@ fn point(path: &Path, t: &Table, key: &str, line: usize) -> Result<Pt, LayoutErr
         _ => Err(err(n.span.start.line)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn node(value: &str) -> (Table, &'static str) {
+        let text = format!("[[hole]]\n{value}\n");
+        let doc = toml::parse(&text).unwrap();
+        let t = doc.entries[0].value.as_array().unwrap()[0]
+            .as_table()
+            .unwrap()
+            .clone();
+        (t, "c")
+    }
+
+    #[test]
+    fn a_support_is_pinned_unless_said_and_only_a_hole_may_be_free() {
+        let of = |value: &str, hole: bool| {
+            let (t, path) = node(value);
+            support(Path::new(path), &t, 1, hole).map_err(|e| e.message)
+        };
+        assert_eq!(of("", false), Ok(Support::Pinned));
+        assert_eq!(of("support = \"fixed\"", false), Ok(Support::Fixed));
+        assert_eq!(of("support = \"free\"", true), Ok(Support::Free));
+        let want = "invalid config c:2: 'support' must be 'fixed', 'pinned' or 'free'";
+        assert_eq!(of("support = \"Fixed\"", true), Err(want.to_owned()));
+    }
+
+    #[test]
+    fn the_name_of_a_support_reads_back() {
+        for s in [Support::Fixed, Support::Pinned, Support::Free] {
+            assert_eq!(Support::parse(s.as_str()), Some(s));
+        }
+        assert_eq!(Support::parse(""), None);
+    }
+}

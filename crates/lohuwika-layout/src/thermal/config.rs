@@ -226,3 +226,35 @@ impl ThermalConfig {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check(tempco: f64, start: Option<f64>, ambient: f64) -> Result<(), LayoutError> {
+        let cfg = ThermalConfig {
+            tempco,
+            start_c: start,
+            ambient_c: ambient,
+            ..ThermalConfig::default()
+        };
+        cfg.check(Path::new("c"))
+    }
+
+    #[test]
+    fn the_coldest_temperature_must_leave_the_copper_a_resistance() {
+        // 1 + 0.01 (T - 20) is 0 at T = -80.
+        assert_eq!(check(0.01, None, -79.9), Ok(()));
+        let want = "invalid config c: with tempco 0.01 the copper has no resistance at -80 °C";
+        for e in [check(0.01, None, -80.0), check(0.01, Some(-80.0), 25.0)] {
+            let e = e.unwrap_err();
+            assert_eq!((e.code, e.message.as_str()), ("E0705", want));
+        }
+    }
+
+    #[test]
+    fn a_temperature_lies_above_absolute_zero_and_at_most_1000() {
+        assert!(is_temperature(1000.0) && is_temperature(-273.14));
+        assert!(!is_temperature(1000.1) && !is_temperature(-273.15));
+    }
+}
