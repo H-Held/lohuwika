@@ -1170,6 +1170,10 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
         (steady.given(), "--steady"),
         (shoot.given(), "--shoot"),
         (progress.on(), "--progress"),
+        // LoHuWiKa#367: before, they did nothing.
+        (ac_format.is_some(), "--ac-format"),
+        (noise_detail, "--noise-detail"),
+        (strict, "--strict"),
     ];
     let conflict = record_cmd::conflict(&other);
     if mc.is_some() && wc {
