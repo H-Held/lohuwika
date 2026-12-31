@@ -634,7 +634,7 @@ impl Write for Tee<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::without_folder;
+    use super::*;
 
     #[test]
     fn the_folder_itself_is_shortened() {
@@ -668,5 +668,73 @@ mod tests {
         // A netlist `out/n.cir`: the word is no path.
         assert_eq!(without_folder("net 'out'", "out", ""), "net 'out'");
         assert_eq!(without_folder("out/a.cir", "out", ""), "a.cir");
+    }
+
+    #[test]
+    fn signals_are_split_at_commas_outside_of_parentheses() {
+        assert_eq!(split("v(a,b), i(r1),,out "), ["v(a,b)", "i(r1)", "out"]);
+        assert!(split(" , ").is_empty());
+    }
+
+    #[test]
+    fn a_number_has_at_most_one_decimal_and_no_minus_zero() {
+        for (v, want) in [(2.0, "2"), (2.25001, "2.3"), (-0.01, "0"), (-1.0, "-1")] {
+            assert_eq!(short(v), want, "{v}");
+        }
+    }
+
+    #[test]
+    fn text_is_escaped_in_blocks_and_table_cells() {
+        assert_eq!(block("a<b\r\n&"), "a&lt;b\n&amp;\n");
+        let mut t = String::new();
+        rows(&[["h<".to_owned()], ["'".to_owned()]], "over", &mut t);
+        assert_eq!(
+            t,
+            "<table>\n<tr><th>h&lt;</th></tr>\n<tr class=\"over\"><td>&apos;</td></tr>\n</table>\n"
+        );
+        assert_eq!(file_name("a/b.cir"), "b.cir");
+        assert_eq!(file_name(".."), "..");
+    }
+
+    #[test]
+    fn only_warnings_and_notices_are_kept_as_messages() {
+        let mut page = Page::default();
+        page.messages(b"warning: a\nn.cir:3: notice: b\nerror: c\nwarnings: d\n");
+        assert_eq!(page.messages, ["warning: a", "n.cir:3: notice: b"]);
+    }
+
+    /// A curve of `v(a)`; the values do not come from the signal here.
+    fn curve() -> Curve {
+        use lohuwika_spice::import::{build_simulation, ImportOptions};
+        use lohuwika_spice::netlist::{flatten, read_spice_text, FlattenOptions, ReadOptions};
+        let text = "t\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n";
+        let deck = read_spice_text(text, ".", "t.cir", &ReadOptions::default());
+        let flat = flatten(&deck, &FlattenOptions::default());
+        let s = build_simulation(&flat, &ImportOptions::default()).expect("netlist");
+        Curve::new("v(a)".to_owned(), s.signal("v(a)").expect("signal"))
+    }
+
+    #[test]
+    fn a_pixel_column_keeps_first_low_high_and_last_in_time_order() {
+        let mut c = curve();
+        for (x, v) in [(0.0, 1.0), (0.1, 3.0), (0.2, 5.0), (0.3, -2.0), (0.4, 2.0), (0.5, 3.0)] {
+            c.push(x, v);
+        }
+        c.close();
+        assert_eq!(c.points, [(0.0, 1.0), (0.2, 5.0), (0.3, -2.0), (0.5, 3.0)]);
+    }
+
+    #[test]
+    fn values_that_are_not_finite_are_left_out_and_the_end_stays_in_the_last_column() {
+        let mut c = curve();
+        c.push(0.0, f64::NAN);
+        c.push(0.5, f64::INFINITY);
+        c.close();
+        assert!(c.points.is_empty());
+        // One point is kept once; 2000 is in the column of 1999.5.
+        c.push(1999.5, 1.0);
+        c.push(2000.0, 1.0);
+        c.close();
+        assert_eq!(c.points, [(1999.5, 1.0), (2000.0, 1.0)]);
     }
 }

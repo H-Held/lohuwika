@@ -335,4 +335,31 @@ mod tests {
         assert_eq!(detail("fs", &[full, summary].concat()), "summary");
         assert_eq!(detail("none", &[]), "full");
     }
+
+    #[test]
+    fn the_tool_name_has_the_sub_command_but_no_option() {
+        for (line, want) in [
+            (&[][..], "help"),
+            (&["-h"], "help"),
+            (&["--version", "--json"], "version"),
+            (&["--version", "x"], "usage"),
+            (&["--nosuch"], "usage"),
+            (&["calc", "rc"], "calc rc"),
+            (&["calc", "--json"], "calc"),
+            (&["run", "n.cir"], "run"),
+        ] {
+            let args: Vec<String> = line.iter().map(|a| (*a).to_owned()).collect();
+            assert_eq!(tool_name(&args), want, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn the_copy_ends_at_the_limit_and_the_count_does_not() {
+        let mut inner = Vec::new();
+        let mut tee = Tee::new(&mut inner, 3);
+        tee.write_all(b"ab").expect("write");
+        tee.write_all(b"cde").expect("write");
+        assert_eq!((tee.bytes, tee.captured.as_slice()), (5, &b"abc"[..]));
+        assert_eq!(inner, b"abcde");
+    }
 }

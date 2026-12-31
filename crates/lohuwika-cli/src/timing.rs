@@ -172,3 +172,57 @@ fn peak_rss_bytes() -> Option<u64> {
 fn peak_rss_bytes() -> Option<u64> {
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sum_adds_times_and_counts_and_keeps_the_largest_sizes() {
+        let one = |solver: &str, threads, fallback| Timing {
+            solve: Duration::from_millis(2),
+            samples: 10,
+            accepted: 3,
+            rejected: 1,
+            newton_iterations: 7,
+            threads,
+            unknowns: 4,
+            spilled: 5,
+            solver: solver.to_owned(),
+            fallback,
+            ..Timing::default()
+        };
+        let mut sum = Timing::default();
+        sum.add(&one("plan", 4, None));
+        sum.add(&one("dense-LU", 2, Some("why")));
+        assert_eq!(sum.solve, Duration::from_millis(4));
+        assert_eq!(
+            (sum.samples, sum.accepted, sum.rejected, sum.newton_iterations),
+            (20, 6, 2, 14)
+        );
+        assert_eq!((sum.threads, sum.unknowns, sum.spilled), (4, 4, 10));
+        // The first solver and the first reason stay.
+        assert_eq!((sum.solver.as_str(), sum.fallback), ("plan", Some("why")));
+    }
+
+    #[test]
+    fn only_a_numbered_line_has_the_key_of_the_run() {
+        let t = Timing {
+            parse: Duration::from_secs(1),
+            solve: Duration::from_secs(2),
+            output: Duration::from_secs(4),
+            ..Timing::default()
+        };
+        let line = |run| {
+            let mut err = Vec::new();
+            t.write_as(run, Duration::from_secs(8), &mut err);
+            serde_json::from_slice::<serde_json::Value>(&err).expect("JSON")
+        };
+        let plain = line(None);
+        // parse + plan + solve, without reading and writing.
+        assert_eq!(plain["compute_s"], 3.0);
+        assert_eq!(plain["ram_budget"], "auto");
+        assert_eq!((plain.get("run"), plain.get("runs")), (None, None));
+        assert_eq!(line(Some(("runs", 3)))["runs"], 3);
+    }
+}

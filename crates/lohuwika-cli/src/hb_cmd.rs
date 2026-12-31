@@ -285,3 +285,77 @@ pub(crate) fn run(
     let _ = err.write_all(doubts(&result).as_bytes());
     RunOutcome::good()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn result(check: HbCheck, stability: HbStability) -> HbResult {
+        HbResult {
+            hz: 50.0,
+            rows: vec![
+                vec![Complex::from(2.0)],
+                vec![Complex::from(-3.0)],
+            ],
+            check,
+            stability,
+            steps: 1,
+            notices: Vec::new(),
+        }
+    }
+
+    fn compared(change: f64, missing: f64) -> String {
+        let check = HbCheck::Compared {
+            change,
+            change_at: "a".to_owned(),
+            missing,
+            missing_at: "b".to_owned(),
+        };
+        doubts(&result(check, HbStability::Passive))
+    }
+
+    #[test]
+    fn doubts_start_only_above_the_limits() {
+        assert_eq!(compared(2e-3, 1e-2), "");
+        assert_eq!(
+            compared(3e-3, 0.0),
+            "warning: .hb: too few harmonics: with twice as many, a harmonic of a changes by \
+             0.3 % of the largest one\n"
+        );
+        assert_eq!(
+            compared(0.0, 1.5),
+            "notice: .hb: a harmonic of b above the last one of the table has 150 % of the \
+             largest one\n"
+        );
+    }
+
+    #[test]
+    fn an_unchecked_result_says_so() {
+        let got = doubts(&result(
+            HbCheck::Unknown,
+            HbStability::Unknown("why".to_owned()),
+        ));
+        assert!(got.starts_with(
+            "notice: .hb: not checked whether the steady state is stable: why\n\
+             warning: .hb: the accuracy is not known"
+        ));
+        assert_eq!(doubts(&result(HbCheck::Exact, HbStability::Passive)), "");
+    }
+
+    #[test]
+    fn the_table_has_magnitude_and_phase_and_zero_for_a_grounded_net() {
+        let kept = Kept {
+            head: ["time", "v(out)", "v(gnd2)"].map(str::to_owned).to_vec(),
+            // Column 0 after the first one is a net at ground.
+            columns: vec![0, 1, 0],
+            shown: vec![0, 1, 2],
+            window: None,
+        };
+        let r = result(HbCheck::Exact, HbStability::Passive);
+        assert_eq!(
+            table(&r, &kept),
+            "harmonic,freq_hz,out_mag,out_phase,gnd2_mag,gnd2_phase\n\
+             0,0,2,0,0,0\n1,50,3,180,0,0\n"
+        );
+    }
+}

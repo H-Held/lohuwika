@@ -389,4 +389,41 @@ mod tests {
         let (outcome, out, _) = analyse(&s, &ac);
         assert_eq!((outcome.code, out.lines().count()), (0, 4));
     }
+
+    #[test]
+    fn margins_name_the_chosen_one_of_several_crossings() {
+        let margin = |value, hz, crossings| {
+            Some(Margin {
+                value,
+                hz,
+                crossings,
+            })
+        };
+        let m = LoopMargins {
+            phase: margin(45.0, 1000.0, 2),
+            gain: margin(12.5, 5000.0, 1),
+            reversed: false,
+        };
+        assert_eq!(
+            margin_lines(&m, "vp"),
+            "phase margin: 45 deg at 1000 Hz (smallest of 2 crossings)\n\
+             gain margin: 12.5 dB at 5000 Hz\n"
+        );
+        let none = LoopMargins {
+            reversed: true,
+            ..LoopMargins::default()
+        };
+        let text = margin_lines(&none, "vp");
+        assert!(text.starts_with("phase margin: none\ngain margin: none\n"));
+        assert!(text.ends_with("first node of vp: exchange its nodes\n"), "{text}");
+    }
+
+    #[test]
+    fn the_format_is_db_or_ri() {
+        assert_eq!(Format::parse("db"), Some(Format::Db));
+        assert_eq!(Format::parse("ri"), Some(Format::Ri));
+        for bad in ["", "DB", "mag"] {
+            assert_eq!(Format::parse(bad), None, "{bad}");
+        }
+    }
 }
