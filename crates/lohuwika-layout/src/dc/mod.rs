@@ -1198,3 +1198,150 @@ pub fn results(s: &Solution, dc: &DcConfig) -> ToolOutput {
         warnings: s.warnings.clone(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two 1 mm pads J1.1 at (1, 1) and J2.1 at (9, 1) on F.Cu, and `items`.
+    fn board(items: &str) -> Board {
+        let pad = |r: &str, x: f64| {
+            format!(
+                "(footprint \"t\" (at {x} 1) (property \"Reference\" \"{r}\") \
+                 (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net \"S\")))"
+            )
+        };
+        parsed(&format!(
+            "(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal)) {}{}{items}",
+            pad("J1", 1.0),
+            pad("J2", 9.0)
+        ))
+    }
+
+    fn parsed(body: &str) -> Board {
+        let text = format!("(kicad_pcb (version 20260206) {body})");
+        crate::board::parse(text.as_bytes(), Path::new("b")).expect("valid")
+    }
+
+    fn ports() -> DcConfig {
+        let port = |name: &str, pad: &str, current: Option<f64>| DcPort {
+            name: name.to_owned(),
+            place: DcPlace::Pad(pad.to_owned()),
+            current,
+            voltage: None,
+            resistance: None,
+            line: 1,
+        };
+        DcConfig {
+            sources: vec![port("in", "J1.1", Some(1.0))],
+            sinks: vec![port("out", "J2.1", None)],
+            ..DcConfig::default()
+        }
+    }
+
+    const TRACK: &str = "(segment (start 1 1) (end 9 1) (width 1) (layer \"F.Cu\") (net \"S\"))";
+
+    #[test]
+    fn the_box_of_the_copper_includes_widths_and_via_radius() {
+        // Track of width 1 from (0, 0) to (10, 0): half a width more; via of size 2 at (5, 5).
+        let b = parsed(
+            "(segment (start 0 0) (end 10 0) (width 1) (layer \"F.Cu\")) \
+             (via (at 5 5) (size 2) (layers \"F.Cu\" \"B.Cu\"))",
+        );
+        let e = extent(&b).expect("valid");
+        assert_eq!((e.min, e.max), ((-0.5, -0.5), (10.5, 6.0)));
+        assert_eq!(extent(&parsed("")), None);
+    }
+
+    #[test]
+    fn the_grid_rounds_the_extent_up_to_whole_cells() {
+        // 1.6 mm x 1.1 mm in cells of 0.25 mm: ceil(6.4) = 7 by ceil(4.4) = 5.
+        let b = parsed(
+            "(layers (0 \"F.Cu\" signal)) \
+             (gr_rect (start 0 0) (end 1.6 1.1) (layer \"Edge.Cuts\"))",
+        );
+        let g = grid(&b, &DcConfig::default()).expect("valid");
+        assert_eq!((g.nx, g.ny, g.layers.len()), (7, 5, 1));
+    }
+
+    #[test]
+    fn a_board_without_a_copper_layer_or_without_copper_has_no_grid() {
+        for (body, what) in [
+            ("", "board has no copper layer"),
+            ("(layers (0 \"F.Cu\" signal))", "board has no copper"),
+        ] {
+            let e = grid(&parsed(body), &DcConfig::default()).expect_err("refused");
+            assert_eq!((e.code, e.message.as_str()), ("E0903", what), "{body}");
+        }
+    }
+
+    #[test]
+    fn a_via_joins_all_layers_from_its_first_to_its_last() {
+        let names = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"].map(str::to_owned);
+        let g = Grid {
+            origin: (0.0, 0.0),
+            h: 1.0,
+            nx: 1,
+            ny: 1,
+            layers: names.to_vec(),
+            thickness_mm: vec![0.035; 4],
+        };
+        let ends = [names[0].clone(), names[3].clone()];
+        assert_eq!(via_span(&g, &ends), [0, 1, 2, 3]);
+        assert_eq!(via_span(&g, &["F.Mask".to_owned()]), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn a_temperature_field_of_another_size_is_refused() {
+        // Pads and track: 10 mm x 2 mm from the copper box, in 0.25 mm cells on 2 layers.
+        let b = board(TRACK);
+        let n = grid(&b, &ports()).expect("valid").cells();
+        assert!(solve(&b, &ports(), Some(&vec![20.0; n])).is_ok());
+        let e = solve(&b, &ports(), Some(&vec![20.0; n - 1])).expect_err("refused");
+        let want = format!("temperature field has {} cells, grid has {n}", n - 1);
+        assert_eq!((e.code, e.message), ("E0903", want));
+    }
+
+    #[test]
+    fn a_part_on_a_pad_without_copper_is_refused() {
+        let mut dc = ports();
+        dc.elements.push(crate::config::DcElement {
+            name: "r".to_owned(),
+            pads: ["J1.1".to_owned(), "J9.1".to_owned()],
+            resistance: 1.0,
+            line: 1,
+        });
+        let e = solve(&board(TRACK), &dc, None).expect_err("refused");
+        let want = "'r' touches no copper (pad J9.1)";
+        assert_eq!((e.code, e.message.as_str()), ("E0903", want));
+    }
+
+    #[test]
+    fn a_via_without_drill_is_named_in_a_warning() {
+        let via = |drill: &str| {
+            let item =
+                format!("(via (at 5 1) (size 1) {drill} (layers \"F.Cu\" \"B.Cu\") (net \"S\"))");
+            solve(&board(&format!("{TRACK}{item}")), &ports(), None).expect("valid")
+        };
+        let text = "1 vias have no drill size; they do not join layers";
+        assert!(via("").warnings.iter().any(|w| w == text));
+        // With a drill there is no such warning at all, whatever the count.
+        let drilled = via("(drill 0.4)").warnings;
+        let none = drilled.iter().all(|w| !w.contains("have no drill size"));
+        assert!(none, "{drilled:?}");
+    }
+
+    #[test]
+    fn the_heat_colours_go_from_black_over_red_to_yellow() {
+        for (x, rgb) in [
+            (-1.0, [0, 0, 0]),
+            (0.0, [0, 0, 0]),
+            (0.25, [128, 0, 0]),
+            (0.5, [255, 0, 0]),
+            (1.0, [255, 255, 0]),
+            (2.0, [255, 255, 0]),
+        ] {
+            assert_eq!(heat(x), rgb, "{x}");
+        }
+    }
+}

@@ -259,4 +259,36 @@ mod tests {
         assert_eq!(angle(-90.0, 90.0), 180.0);
         assert_eq!(angle(0.0, 360.0), 0.0);
     }
+
+    fn ic(side: Side, rotation: f64) -> Footprint {
+        Footprint {
+            reference: "U1".to_owned(),
+            value: String::new(),
+            lib_id: String::new(),
+            pos: (10.0, 20.0),
+            rotation,
+            side,
+            pads: Vec::new(),
+            net_ties: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_reference_place_of_an_ic_on_the_back_is_mirrored() {
+        let role = ReferenceRole {
+            role: "cin".to_owned(),
+            pin: "1".to_owned(),
+            offset_mm: (1.0, 2.0),
+            rotation_deg: Some(30.0),
+            max_distance_mm: 1.0,
+        };
+        assert_eq!(
+            target(&ic(Side::Front, 0.0), &role),
+            ((11.0, 22.0), Some(30.0))
+        );
+        assert_eq!(
+            target(&ic(Side::Back, 0.0), &role),
+            ((11.0, 18.0), Some(330.0))
+        );
+    }
 }

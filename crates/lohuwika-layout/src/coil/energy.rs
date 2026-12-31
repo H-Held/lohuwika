@@ -153,3 +153,75 @@ pub(super) fn inductance(g: &Grid, depth: &[f64], x: &[f64], y: &[f64], barrels:
     }
     flat + upright
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn grid(nx: usize, ny: usize) -> Grid {
+        Grid {
+            origin: (0.0, 0.0),
+            h: 0.25,
+            nx,
+            ny,
+            layers: vec!["F.Cu".to_owned()],
+            thickness_mm: vec![0.035],
+        }
+    }
+
+    #[test]
+    fn a_run_ends_at_a_cell_without_current_and_at_the_row_end() {
+        // 3 x 2 cells, one layer of 2 rows.
+        let found = runs(&grid(3, 2), &[1.0, 0.0, 2.0, 3.0, 4.0, 0.0]);
+        let found: Vec<_> = found
+            .iter()
+            .map(|r| (r.row, r.start, r.amps.clone()))
+            .collect();
+        let want = [(0, 0, vec![1.0]), (0, 2, vec![2.0]), (1, 0, vec![3.0, 4.0])];
+        assert_eq!(found, want);
+        assert!(runs(&grid(3, 2), &[0.0; 6]).is_empty());
+    }
+
+    #[test]
+    fn the_extent_of_runs_spans_all_their_cells() {
+        // Columns 1 to 3, rows 0 and 1.
+        let r = runs(&grid(4, 2), &[0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
+        assert_eq!(extent(&r), (3, 2));
+        assert_eq!(extent(&[]), (1, 1));
+    }
+
+    #[test]
+    fn the_sum_of_products_takes_the_rest_of_the_lanes() {
+        // Six values: one block of four and two more. 1*6 + 2*5 + 3*4 + 4*3 + 5*2 + 6*1 = 56.
+        let a = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let b = [6.0, 5.0, 4.0, 3.0, 2.0, 1.0];
+        assert_eq!(dot(&a, &b), 56.0);
+        assert_eq!(dot(&[], &[]), 0.0);
+    }
+
+    #[test]
+    fn two_opposite_barrels_have_less_inductance_than_one_alone() {
+        let barrel = |x: f64, amps: f64| Barrel {
+            at: (x, 0.0),
+            z: (0.0, 1.6),
+            radius: 0.15,
+            amps,
+        };
+        let g = grid(1, 1);
+        let of = |b: &[Barrel]| inductance(&g, &[0.0], &[0.0], &[0.0], b);
+        let one = of(&[barrel(0.0, 1.0)]);
+        // Sign does not count for one; the pair is 2 (L - M) with 0 < M < L.
+        assert_eq!(of(&[barrel(0.0, -1.0)]), one);
+        let pair = of(&[barrel(0.0, 1.0), barrel(1.0, -1.0)]);
+        let same = of(&[barrel(0.0, 1.0), barrel(1.0, 1.0)]);
+        assert!(
+            pair > 0.0 && pair < 2.0 * one && 2.0 * one < same,
+            "{one} {pair} {same}"
+        );
+        // (L + L - 2 M) + (L + L + 2 M) = 4 L; 1e-12: a few rounding steps.
+        assert!((pair + same - 4.0 * one).abs() < 1e-12 * one);
+        // Twice the current in one place: four times the energy, so M counts twice.
+        let twice = of(&[barrel(0.0, 1.0), barrel(0.0, 1.0)]);
+        assert!((twice - 4.0 * one).abs() < 1e-12 * one, "{one} {twice}");
+    }
+}

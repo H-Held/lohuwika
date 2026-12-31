@@ -341,4 +341,11 @@ mod tests {
             assert!(!is_ground(net), "{net}");
         }
     }
+
+    #[test]
+    fn an_assignment_is_trimmed_and_a_repeated_one_counts_once() {
+        let got = assigned(" C1 : U1 ,C2:U1,C1:U1").expect("valid");
+        let names: Vec<&str> = got.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, ["C1:U1", "C2:U1"]);
+    }
 }
