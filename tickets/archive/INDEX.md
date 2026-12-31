@@ -374,3 +374,8 @@
 | 388 | `generic_servo_hobby`: no warning when it gives more power than it takes | done | 2026-12-31 | dev | [SUMMARY](388-servo-power-without-warning/SUMMARY.md) |
 | 389 | Speed: `short_no_trip.cir` takes 28 s instead of 1 s | done | 2026-12-31 | dev | [SUMMARY](389-short-on-line-slow/SUMMARY.md) |
 | 391 | Cleanup after 384 to 388 | done | 2026-12-31 | dev | [SUMMARY](391-cleanup/SUMMARY.md) |
+| 393 | Corners of single pulses are skipped, pulses too small without a warning | done | 2026-12-31 | dev | [SUMMARY](393-pulse-corners-skipped/SUMMARY.md) |
+| 394 | Version rules of libraries: `^0.x` and the order of prereleases | done | 2026-12-31 | dev | [SUMMARY](394-library-version-rules/SUMMARY.md) |
+| 395 | `lohuwika calc` prints five and six digits for large values | done | 2026-12-31 | dev | [SUMMARY](395-calc-four-digits/SUMMARY.md) |
+| 396 | Test `c5_budget_for_two_results_holds_two` fails sometimes under load | done | 2026-12-31 | dev | [SUMMARY](396-room-budget-test-flaky/SUMMARY.md) |
+| 397 | `layout scenario`: a fuse above its melting point at the start ends in a wrong error | done | 2026-12-31 | dev | [SUMMARY](397-fuse-hot-at-start/SUMMARY.md) |

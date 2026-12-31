@@ -1,10 +1,10 @@
 # 396 - Test `c5_budget_for_two_results_holds_two` fails sometimes under load
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/396-room-budget-test-flaky
 - Merge into: dev

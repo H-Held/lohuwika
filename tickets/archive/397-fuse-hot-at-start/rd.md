@@ -1,10 +1,10 @@
 # 397 - `layout scenario`: a fuse above its melting point at the start ends in a wrong error
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/397-fuse-hot-at-start
 - Merge into: dev

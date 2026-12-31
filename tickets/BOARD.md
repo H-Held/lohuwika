@@ -25,12 +25,8 @@ counts.
 | 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | paused | medium | - | dev | none |
 | 390 | [Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s](390-cosim-test-hang/rd.md) | paused | medium | - | dev | none |
 | 392 | [Unit tests, positive and negative, for modules without their own](392-unit-test-pairs/rd.md) | in-progress | medium | H-Held | dev | none |
-| 393 | [Corners of single pulses are skipped, pulses too small without a warning](393-pulse-corners-skipped/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 394 | [Version rules of libraries: `^0.x` and the order of prereleases](394-library-version-rules/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 395 | [`lohuwika calc` prints five and six digits for large values](395-calc-four-digits/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 396 | [Test `c5_budget_for_two_results_holds_two` fails sometimes under load](396-room-budget-test-flaky/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
-| 397 | [`layout scenario`: a fuse above its melting point at the start ends in a wrong error](397-fuse-hot-at-start/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 398 | [`lohuwika live` once did not see the second save of a board](398-live-second-save-missed/rd.md) | ready | medium | - | dev | none |
+| 399 | [Cleanup after 373, 389, 393 to 397](399-cleanup/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
@@ -46,7 +42,8 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
-- 393 to 398: ready, found by the review of 392. 393 first: wrong results without a warning.
+- 393 to 397 done 2026-12-31: skipped corners of pulses, versions of libraries, digits of `calc`, a test that needed luck, a fuse that is hot
+  at the start. 398: ready, needs Windows (200 runs of its test). 399: cleanup after 373, 389, 393 to 397.
 - 373 done 2026-12-31: tests for the gaps cleanup 365 found. 384 done 2026-12-31: test rebuild, first round. 080 and 200: a new test file of `lohuwika-cli` needs an entry, see [docs/TESTING.md](../docs/TESTING.md#test-programs).
 - 385 to 389, 391 done 2026-12-31: bugs found by the test rebuild 384, a run that took 31 s takes 1.6 s, cleanup.
 - 390: paused. 200 runs under load passed on Linux, the reason (R1) is not known. More output of the test is merged. Goes on when the test fails again.
@@ -341,6 +338,7 @@ Closed on 2026-12-21: [201](../decisions/closed/2026-12-18-201-gpu-batching.md).
 
 Entries stay after archiving.
 
+- 396: TC-396-1 (budget of two results: the runs wait for each other), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 385: TC-385-1 (strip at its limits with a fitting `v_knee`), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 386: TC-386-1 (mechanical energy of the DC motor also with `speed_input`), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 373: TC-373-1 to TC-373-3 (random values of all runs, the last statistics line, whole texts), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)

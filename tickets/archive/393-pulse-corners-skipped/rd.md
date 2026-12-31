@@ -1,10 +1,10 @@
 # 393 - Corners of single pulses are skipped, pulses too small without a warning
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (small fix, results of runs with large steps change)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/393-pulse-corners-skipped
 - Merge into: dev
