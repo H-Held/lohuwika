@@ -596,6 +596,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `.step dec` and `.step oct` with very many points give E1050 at once; before, the program computed the factor of a step for minutes. A tiny
+  range with up to 4e9 points ends at once too. Values of sweeps with up to 3e6 points per decade keep their bits (LoHuWiKa#368). (Z)
 - `lohuwika run` with `--mc`, `--wc` or a `.step` line refuses `--ac-format`, `--noise-detail` and `--strict` with exit code 2. Before, they were
   ignored without a message ([docs/api/step.md](docs/api/step.md), LoHuWiKa#367). (Z)
 - `lohuwika live --mc --library`: `.tol` takes parameters of library parts, as `run --mc` does; before, it ended with E1062. Warnings
