@@ -148,6 +148,12 @@ Notices of the engine follow after the run in the same form, with `notice: `: a
 [SPI clock above the maximum](power-monitor.md#spi-and-alert) or an
 [I²C time that is too short](power-monitor.md#i2c). `lohuwika robust` does not print them.
 
+## Corners of sources
+
+A step ends at every corner of a PULSE and PWL source, whatever the largest step is: no pulse is lost or cut. Before
+LoHuWiKa#393 a corner after the end of a period could be missed. Then single pulses were too small when the largest
+step was larger than a pulse. Such runs give other results now; runs with smaller steps can change in the last digits.
+
 ## Fixed steps (`--fixed-step`)
 
 Steps of the `.tran` maximum step instead of the adaptive step control.

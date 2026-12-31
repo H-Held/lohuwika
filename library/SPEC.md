@@ -98,7 +98,8 @@ Rules:
   dependency `name` [E0121]. If `version` is given, the dependency version
   must satisfy it [E0122]. Version requirements are a comma-separated list of
   comparators `=`, `>`, `>=`, `<`, `<=`, `^` (same major version, at least the
-  given version) and `~` (same major and minor version, at least the given
+  given version; with major version 0 also the same minor version:
+  `^0.2.0` accepts `0.2.5`, not `0.3.0`) and `~` (same major and minor version, at least the given
   version); all comparators must hold.
 - Dependency cycles are errors [E0126].
 - Part ids must be unique inside one library [E0011].

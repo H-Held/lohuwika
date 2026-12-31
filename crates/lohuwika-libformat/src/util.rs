@@ -283,7 +283,29 @@ pub fn parse_semver(s: &str) -> Option<SemVer> {
     })
 }
 
-/// Orders two versions; a release is greater than its prereleases.
+/// Order of two prerelease identifiers (SemVer 2.0.0, section 11): numbers by value and below
+/// text, text by its bytes.
+fn compare_identifiers(a: &str, b: &str) -> Ordering {
+    let number = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+    match (number(a), number(b)) {
+        (true, true) => {
+            // Any number of digits: the longer one is larger.
+            let (a, b) = (a.trim_start_matches('0'), b.trim_start_matches('0'));
+            (a.len(), a).cmp(&(b.len(), b))
+        }
+        (true, false) => Ordering::Less,
+        (false, true) => Ordering::Greater,
+        (false, false) => a.cmp(b),
+    }
+}
+
+/// Orders two versions as SemVer 2.0.0, section 11; a release is greater than its prereleases.
+///
+/// ```
+/// use lohuwika_libformat::util::{compare_semver, parse_semver};
+/// let version = |s| parse_semver(s).expect("version");
+/// assert!(compare_semver(&version("1.0.0-rc.2"), &version("1.0.0-rc.10")).is_lt());
+/// ```
 pub fn compare_semver(a: &SemVer, b: &SemVer) -> Ordering {
     (a.major, a.minor, a.patch)
         .cmp(&(b.major, b.minor, b.patch))
@@ -295,7 +317,19 @@ pub fn compare_semver(a: &SemVer, b: &SemVer) -> Ordering {
             } else if b.pre.is_empty() {
                 Ordering::Less
             } else {
-                a.pre.cmp(&b.pre)
+                let (mut a, mut b) = (a.pre.split('.'), b.pre.split('.'));
+                loop {
+                    let order = match (a.next(), b.next()) {
+                        (None, None) => return Ordering::Equal,
+                        // More identifiers are higher when all before are equal.
+                        (None, Some(_)) => Ordering::Less,
+                        (Some(_), None) => Ordering::Greater,
+                        (Some(a), Some(b)) => compare_identifiers(a, b),
+                    };
+                    if order.is_ne() {
+                        return order;
+                    }
+                }
             }
         })
 }
