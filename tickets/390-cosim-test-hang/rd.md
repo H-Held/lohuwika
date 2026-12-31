@@ -46,3 +46,6 @@
   parts also the connection of each part, number of messages, longest wait and last messages. Limit still 20 s.
 - 2026-12-31: paused. Next step when it fails again: `no connection` for all parts: the process did not start in time. Many messages and a
   long wait: read the message after it. All messages up to `bye`: the end of the process.
+- 2026-12-31: `t390_a_run_that_hangs_tells_where_it_stood` failed once on Windows beside other builds with `no connection`: the process had not
+  connected within the 1 s of the test. Alone it passed 12 of 12 times. This supports the slow start of the process as the reason (R1, not proven),
+  and 1 s is too short for this test on a busy machine.
