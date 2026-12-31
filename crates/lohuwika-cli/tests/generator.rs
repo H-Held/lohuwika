@@ -834,7 +834,8 @@ mod speed_medium {
         body: impl Fn(&str, &str) -> String,
         rules: impl Fn(&Case, &Table) -> Checked,
     ) {
-        let part = PartFile::read(file);
+        // The hub runs from a battery.
+        let part = PartFile::read(file).and("sources/generic_battery_li_nmc.toml");
         for q in part.parameters().iter().chain(&part.drives()) {
             let text = q.name == "emf_shape";
             assert!(text || (q.min.is_some() && q.max.is_some()), "{}", q.name);

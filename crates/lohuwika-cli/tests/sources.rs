@@ -16,7 +16,7 @@ use balance::{
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::check_part_file;
 use lohuwika_libformat::part::def::PartDef;
-use part_file::{integral, Case, PartFile};
+use part_file::{integral, Case, FewParts, PartFile};
 use serde_json::Value;
 use support::{cli, Run, Scratch, Table, ROOT};
 
@@ -53,7 +53,10 @@ fn run(body: &str) -> Run {
 }
 
 fn table(body: &str) -> Table {
-    let r = run(body);
+    finite_table(&run(body))
+}
+
+fn finite_table(r: &Run) -> Table {
     assert_eq!((r.code, r.err.as_str()), (0, ""));
     let t = Table::parse(&r.out);
     for n in &t.names {
@@ -647,19 +650,20 @@ fn rules_detect_a_wrong_part() {
 mod speed_medium {
     use super::*;
 
-    /// 198 runs, 18 s on the machine of the ticket.
+    /// 198 runs.
     #[test]
     fn src016_c03_parameters_at_their_limits() {
         let mut count = 0;
         for id in IDS {
             let def = part(id);
-            let file = PartFile::read(&format!("sources/generic_battery_{id}.toml"));
+            let name = format!("sources/generic_battery_{id}.toml");
+            let (file, library) = (PartFile::read(&name), FewParts::new(&[&name]));
             for p in &def.params {
                 assert!(p.adjustable, "{id} {}", p.name);
                 for value in [p.min.expect("min"), p.max.expect("max")] {
                     let set = format!("soc_init=0.5 {}={value:e}", p.name);
                     let body = at_10_ohms(id, &set.replace("soc_init=0.5 soc_init", "soc_init"));
-                    let t = table(&body);
+                    let t = finite_table(&library.run(&body));
                     let kept = rules(&file.case(&body), &t);
                     assert_eq!(kept, Ok(()), "{body}");
                     always(&t, "soc", |s| (0.0..=1.0).contains(&s));

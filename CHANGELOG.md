@@ -460,6 +460,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Loading a part library parses the text of every part once, not twice. Same parts and messages. `lohuwika run
   --library library` of `examples/rc-lowpass` takes 0.12 s instead of 0.16 s (median of 31, Windows)
   (LoHuWiKa#TBD). (Z)
+- Tests with many runs of one part (limits of the parameters of batteries, motors, sources and controls, fuse curves,
+  SPI clock sweeps) use a library with copies of only the parts they need, and compare one run with the shipped
+  library. Same runs, checks and limits. No change of the programs (LoHuWiKa#TBD). (Z)
 - Tests: 29 tests over 2 s moved into `speed_medium` (names, content and limits unchanged), so the fast run
   (`--skip speed_medium --skip speed_slow`) leaves them out. No change of the programs. (Z)
 - Loading a part library is faster: a pattern of `parts` or `exclude` reads only the folders that can hold a match,

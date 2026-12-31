@@ -14,7 +14,7 @@ use balance::{broken, detected, energy, into, kcl, power_in, probes, square, Che
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::check_part_file;
 use lohuwika_libformat::part::def::PartDef;
-use part_file::{Case, PartFile};
+use part_file::{Case, FewParts, PartFile};
 use serde_json::Value;
 use support::{cli, unique_temp_dir, Run, Scratch, Table, NO_OP_WARNING, ROOT};
 
@@ -569,6 +569,7 @@ mod speed_medium {
         let def = part();
         let all = "+brush_drop +coulomb_friction +thermal";
         let (file, probes) = (PartFile::read(PART), probes(&["a", "b"]));
+        let library = FewParts::new(&[PART]);
         let mut count = 0;
         for p in &def.params {
             assert!(p.adjustable, "{}", p.name);
@@ -582,7 +583,7 @@ mod speed_medium {
                         "V1 a 0 12\nX1 a 0 generic_motor_dc {}={value:e} {features}\n{probes}\n.tran 10u 1m",
                         p.name
                     );
-                    let r = run_in(&library(), &body);
+                    let r = library.run(&body);
                     // The engine finds no operating point with a time constant of days.
                     let ok = r.err.is_empty() || r.err == NO_OP_WARNING;
                     assert!(r.code == 0 && ok, "{} {which}: {}", p.name, r.err);

@@ -4,6 +4,8 @@
 
 #[path = "../../../lohuwika-cosim/tests/support/fake.rs"]
 mod fake;
+#[path = "../support/part_file.rs"]
+mod part_file;
 #[path = "../support/mod.rs"]
 mod support;
 

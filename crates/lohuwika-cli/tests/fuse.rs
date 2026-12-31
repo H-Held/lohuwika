@@ -10,7 +10,7 @@ use std::fs;
 
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::{check_part_file, PartInfo};
-use part_file::{close, last, refused, run};
+use part_file::{close, last, refused, run, FewParts};
 use support::{cli, Run, Scratch, Table, ROOT};
 
 /// Part files of all fuses.
@@ -193,13 +193,15 @@ mod speed_medium {
         let check = |p: &PartInfo| {
             let fuse = p.fuse.as_ref().expect("[fuse]");
             let n = fuse.ratings.len();
+            let library = FewParts::new(&[&format!("protection/{}.toml", p.id)]);
             let mut points = 0;
             for e in [0, n / 2, n - 1].map(|k| fuse.ratings[k]) {
                 for point in fuse.curve.iter().filter(|c| c.applies(e.rating_a)) {
                     let part = format!("{} rating_a={}", p.id, e.rating_a);
                     let holds = point.t_max.is_infinite();
                     let stop = if holds { point.t_min } else { point.t_max } * 1.01 + 1e-3;
-                    let found = blew(&run(&step(&part, point.multiple * e.rating_a, stop, "")));
+                    let body = step(&part, point.multiple * e.rating_a, stop, "");
+                    let found = blew(&library.run(&body));
                     let at = format!("{part} at {} times: {found:?}", point.multiple);
                     match found {
                         None => assert!(holds, "{at}"),
