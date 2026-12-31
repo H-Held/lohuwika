@@ -1648,3 +1648,86 @@ pub(crate) fn at(def: &PartDef, pos: lohuwika_libformat::toml::Pos) -> Place {
         col: pos.col,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use lohuwika_libformat::part::def::{CurveDef, Extrapolation, Interpolation};
+
+    use super::*;
+    use crate::expr::to_string;
+
+    fn curve(extrapolation: Extrapolation, input: ExprPtr) -> ExprPtr {
+        let table = CurveTable::new(CurveDef {
+            name: "c".into(),
+            x: vec![0.0, 1.0],
+            y: vec![0.0, 1.0],
+            x_unit: "V".into(),
+            interpolation: Interpolation::Linear,
+            extrapolation,
+        });
+        node(ExprKind::Curve(Arc::new(table)), vec![input])
+    }
+
+    fn name(n: &str) -> ExprPtr {
+        node(ExprKind::Name(n.to_owned()), Vec::new())
+    }
+
+    fn ternary(c: ExprPtr, a: ExprPtr, b: ExprPtr) -> ExprPtr {
+        node(ExprKind::Ternary, vec![c, a, b])
+    }
+
+    /// Conditions of the strict curves of `e`; "" is always.
+    fn conditions(e: &ExprPtr) -> Vec<String> {
+        let found = strict_curves(e);
+        let when = |s: &StrictCurve| s.when.as_ref().map_or_else(String::new, to_string);
+        found.iter().map(when).collect()
+    }
+
+    #[test]
+    fn a_curve_in_a_branch_counts_only_while_the_branch_is_taken() {
+        let c = || curve(Extrapolation::Error, name("x"));
+        assert_eq!(conditions(&ternary(name("k"), c(), number(0.0))), ["k"]);
+        assert_eq!(
+            conditions(&ternary(name("k"), number(0.0), c())),
+            ["(k == 0)"]
+        );
+        let inner = ternary(name("j"), c(), number(0.0));
+        assert_eq!(
+            conditions(&ternary(name("k"), inner, number(0.0))),
+            ["(k && j)"]
+        );
+    }
+
+    #[test]
+    fn a_curve_read_on_two_ways_counts_for_either() {
+        let c = curve(Extrapolation::Error, name("x"));
+        // In both branches: k or not k.
+        let both = ternary(name("k"), c.clone(), c.clone());
+        assert_eq!(strict_curves(&both).len(), 1);
+        let got = conditions(&both)[0].clone();
+        assert!(got.contains("||") && got.contains("(k == 0)"), "{got}");
+        // Once without a condition: always.
+        let sum = bin("+", c.clone(), ternary(name("k"), c, number(0.0)));
+        assert_eq!(conditions(&sum), [""]);
+    }
+
+    #[test]
+    fn a_curve_that_may_be_left_is_not_strict() {
+        for e in [
+            Extrapolation::Clamp,
+            Extrapolation::Zero,
+            Extrapolation::Linear,
+        ] {
+            assert!(conditions(&curve(e, name("x"))).is_empty());
+        }
+    }
+
+    #[test]
+    fn helper_and_signal_nets_are_hidden() {
+        assert!(is_hidden("#(x1 state)"));
+        assert!(is_hidden("s(x1.a)"));
+        for net in ["s", "a#(", "x1.s(a)"] {
+            assert!(!is_hidden(net), "{net}");
+        }
+    }
+}

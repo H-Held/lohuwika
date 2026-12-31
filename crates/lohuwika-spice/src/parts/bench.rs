@@ -857,4 +857,40 @@ max = 1e6
         }
         std::fs::remove_dir_all(&dir).expect("cleanup");
     }
+
+    fn curve(x: &[f64], y: &[f64]) -> Curve {
+        Curve {
+            x: x.to_vec(),
+            y: y.to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_curve_is_read_between_its_points_in_both_directions() {
+        let up = curve(&[0.0, 2.0, 4.0], &[0.0, 10.0, 30.0]);
+        assert_eq!(
+            [0.0, 1.0, 3.0, 4.0].map(|x| up.at(x)),
+            [Some(0.0), Some(5.0), Some(20.0), Some(30.0)]
+        );
+        // A falling sweep.
+        let down = curve(&[4.0, 2.0, 0.0], &[30.0, 10.0, 0.0]);
+        assert_eq!([3.0, 1.0].map(|x| down.at(x)), [Some(20.0), Some(5.0)]);
+    }
+
+    #[test]
+    fn a_curve_ends_a_rounding_step_outside_of_its_axis() {
+        // Slack is 1e-9 of the length 4.
+        let up = curve(&[0.0, 4.0], &[1.0, 2.0]);
+        assert_eq!((up.at(-3e-9), up.at(4.0 + 3e-9)), (Some(1.0), Some(2.0)));
+        assert_eq!((up.at(-1e-8), up.at(4.0 + 1e-8)), (None, None));
+        assert_eq!(curve(&[], &[]).at(0.0), None);
+    }
+
+    #[test]
+    fn a_swept_value_replaces_the_stimulus() {
+        let w = waveform(&StimulusWave::Dc(1.0), Some(7.0));
+        assert_eq!((w.low, w.high, w.pulse), (7.0, 7.0, false));
+        let w = waveform(&StimulusWave::Dc(1.0), None);
+        assert_eq!((w.low, w.high), (1.0, 1.0));
+    }
 }

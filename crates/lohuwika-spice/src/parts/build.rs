@@ -934,3 +934,40 @@ fn clamp(v: &ExprPtr, limits: &[Option<ExprPtr>; 2]) -> ExprPtr {
 fn reject(item: &Item, text: impl std::fmt::Display) -> PartError {
     PartError::new("E0211", &item.place, format!("{}: {text}", item.name))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::expr::{evaluate_constant, to_string};
+
+    fn clamped(v: f64, lo: Option<f64>, hi: Option<f64>) -> f64 {
+        let e = clamp(&number(v), &[lo.map(number), hi.map(number)]);
+        evaluate_constant(&e).expect("constant")
+    }
+
+    #[test]
+    fn a_value_is_held_between_the_limits_that_exist() {
+        assert_eq!(clamped(9.0, Some(1.0), Some(5.0)), 5.0);
+        assert_eq!(clamped(0.0, Some(1.0), Some(5.0)), 1.0);
+        assert_eq!(clamped(3.0, Some(1.0), Some(5.0)), 3.0);
+        assert_eq!(clamped(0.0, Some(1.0), None), 1.0);
+        assert_eq!(clamped(9.0, None, Some(5.0)), 5.0);
+        let v = clamp(&number(9.0), &[None, None]);
+        assert_eq!(to_string(&v), "9");
+    }
+
+    #[test]
+    fn crossed_limits_give_their_middle() {
+        // [4, 2] has the middle 3.
+        for v in [0.0, 3.0, 9.0] {
+            assert_eq!(clamped(v, Some(4.0), Some(2.0)), 3.0, "{v}");
+        }
+    }
+
+    #[test]
+    fn ground_wins_then_outer_nets_then_helper_nets() {
+        let mut nets = ["#(x1 a)", "x1.x2.n", "s(y)", "x1.n", "0", "out"];
+        nets.sort_by_key(|n| rank(n));
+        assert_eq!(nets, ["0", "out", "x1.n", "x1.x2.n", "#(x1 a)", "s(y)"]);
+    }
+}
