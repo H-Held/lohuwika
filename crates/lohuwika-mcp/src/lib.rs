@@ -29,6 +29,11 @@ pub mod sim;
 pub mod token;
 pub mod tools;
 
+/// Lock `m`; a panic of another thread does not spread.
+fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// Shared with the tests in `tests/`.
 #[cfg(all(test, unix))]
 #[allow(clippy::unwrap_used)]

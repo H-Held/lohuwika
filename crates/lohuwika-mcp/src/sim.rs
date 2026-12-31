@@ -12,7 +12,9 @@
 //! KiCad files are only read (by the import). A run that takes longer than
 //! [`WAIT`] answers `running` at once; the client polls `sim_status`. Spec: `docs/api/mcp.md`.
 
+use crate::checks::TempDir;
 use crate::error::McpError;
+use crate::lock;
 use crate::server::Context;
 use crate::tools::{Component, Kind, Level, Param, Tool};
 use serde_json::{json, Map, Value};
@@ -21,7 +23,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 /// Longest wait of `sim_run` and `sim_run_tests` before they answer `running`.
@@ -108,10 +110,6 @@ pub fn no_document() -> McpError {
 // ---------------------------------------------------------------------------------------
 // Runs.
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 /// What a run does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum What {
@@ -136,43 +134,6 @@ impl Status {
             Status::Failed => "failed",
             Status::Stopped => "stopped",
         }
-    }
-}
-
-/// Private temporary folder, removed on drop.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(root: &Path) -> Result<Self, McpError> {
-        let fail =
-            |e: String| McpError::lohuwika_error(format!("cannot create a temporary folder: {e}"));
-        let mut r = [0u8; 8];
-        getrandom::fill(&mut r).map_err(|e| fail(e.to_string()))?;
-        let hex: String = r.iter().map(|x| format!("{x:02x}")).collect();
-        let root = if root.is_absolute() {
-            root.to_owned()
-        } else {
-            std::env::current_dir()
-                .map_err(|e| fail(e.to_string()))?
-                .join(root)
-        };
-        let p = root.join(format!("lohuwika-mcp-sim-{}-{hex}", std::process::id()));
-        // Windows: the user's temporary folder is private already.
-        #[cfg_attr(not(unix), allow(unused_mut))]
-        let mut b = std::fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            b.mode(0o700);
-        }
-        b.create(&p).map_err(|e| fail(e.to_string()))?;
-        Ok(Self(p))
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -204,6 +165,16 @@ struct State {
     ended: Option<Instant>,
     /// Answer fields of an ended run.
     result: Map<String, Value>,
+}
+
+impl State {
+    /// End the process, if one runs.
+    fn kill(&mut self) {
+        if let Some(mut c) = self.child.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
 }
 
 /// One run.
@@ -268,10 +239,7 @@ pub fn stop_all() {
     let runs: Vec<Arc<Run>> = lock(all_runs()).iter().filter_map(Weak::upgrade).collect();
     for r in runs {
         let mut s = lock(&r.state);
-        if let Some(mut c) = s.child.take() {
-            let _ = c.kill();
-            let _ = c.wait();
-        }
+        s.kill();
         if s.status == Status::Running {
             s.status = Status::Stopped;
         }
@@ -289,11 +257,7 @@ pub struct Runs {
 impl Drop for Runs {
     fn drop(&mut self) {
         for r in lock(&self.map).values() {
-            let mut s = lock(&r.state);
-            if let Some(mut c) = s.child.take() {
-                let _ = c.kill();
-                let _ = c.wait();
-            }
+            lock(&r.state).kill();
         }
     }
 }
@@ -666,24 +630,16 @@ fn tests_result(s: &Output, code: Option<i32>, stdout: &[u8]) -> (Status, Map<St
             e.insert("name".into(), t.get("name").cloned().unwrap_or(Value::Null));
             e.insert("status".into(), Value::from(status));
             if let Some(f) = t.get("failure").filter(|f| f.is_object()) {
-                e.insert(
-                    "check".into(),
-                    f.get("check").cloned().unwrap_or(Value::Null),
-                );
-                e.insert(
-                    "probe".into(),
-                    f.get("probe").cloned().unwrap_or(Value::Null),
-                );
-                e.insert(
-                    "measured".into(),
-                    f.get("value").cloned().unwrap_or(Value::Null),
-                );
-                e.insert(
-                    "limit".into(),
-                    f.get("limit").cloned().unwrap_or(Value::Null),
-                );
-                e.insert("unit".into(), f.get("unit").cloned().unwrap_or(Value::Null));
-                e.insert("time".into(), f.get("time").cloned().unwrap_or(Value::Null));
+                for (name, key) in [
+                    ("check", "check"),
+                    ("probe", "probe"),
+                    ("measured", "value"),
+                    ("limit", "limit"),
+                    ("unit", "unit"),
+                    ("time", "time"),
+                ] {
+                    e.insert(name.into(), f.get(key).cloned().unwrap_or(Value::Null));
+                }
             }
             if let Some(msg) = t.get("message") {
                 e.insert("message".into(), msg.clone());
@@ -875,7 +831,7 @@ fn str_arg<'a>(args: &'a Map<String, Value>, k: &str) -> Option<&'a str> {
 }
 
 fn new_run_dir(cfg: &SimConfig) -> Result<TempDir, McpError> {
-    TempDir::new(&cfg.temp_root)
+    TempDir::create(&cfg.temp_root, "sim").map_err(McpError::lohuwika_error)
 }
 
 /// Run, netlist file name and project file; `Err`: the answer of a failed import.
@@ -1005,10 +961,7 @@ fn sim_stop(runs: &Runs, args: &Map<String, Value>) -> Result<Value, McpError> {
                 run.id
             )));
         }
-        if let Some(mut c) = s.child.take() {
-            let _ = c.kill();
-            let _ = c.wait();
-        }
+        s.kill();
         s.status = Status::Stopped;
         s.ended = Some(Instant::now());
     }

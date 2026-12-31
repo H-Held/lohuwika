@@ -11,7 +11,7 @@ use lohuwika_libformat::part::check_part_file;
 use lohuwika_libformat::part::fuse::FuseElement;
 use lohuwika_libformat::toml::{self, Node, Table};
 
-use super::check::{spread, Check};
+use super::check::{passed, spread, Check};
 use super::config::Scenario;
 use super::{Input, Log};
 use crate::dc::write_coded;
@@ -80,9 +80,9 @@ fn values(root: &Table, e: &FuseElement) -> Vec<Value> {
     let sub = |t: &Table, key: &str| t.get(key).and_then(Node::as_table).cloned();
     let source = sub(root, "part").and_then(|p| sub(&p, "source"));
     let title = source.as_ref().map_or("", |s| text(s, "title")).to_owned();
-    let estimate = source.as_ref().map_or(true, |s| {
-        ["", "estimate"].contains(&text(s, "kind")) || s.get("kind").is_none()
-    });
+    // No `kind` counts as an estimate.
+    let kind = source.as_ref().map_or("", |s| text(s, "kind"));
+    let estimate = ["", "estimate"].contains(&kind);
     let fuse = sub(root, "fuse");
     let curve = fuse.as_ref().and_then(|f| f.get("curve")?.as_array());
     let rows = curve.into_iter().flatten().filter_map(Node::as_table);
@@ -214,7 +214,7 @@ pub fn write(
 }
 
 fn verdict(checks: &[Check]) -> &'static str {
-    if checks.iter().all(|c| c.failed.is_none()) {
+    if passed(checks) {
         "passed"
     } else {
         "failed"
@@ -458,7 +458,6 @@ fn plot(log: &Log, (from, to): (f64, f64)) -> String {
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {W} {H}\" font-family=\"sans-serif\" font-size=\"12\">\n\
          <rect width=\"{W}\" height=\"{H}\" fill=\"white\"/>\n"
     );
-    let label = |v: f64| time_text(v);
     let step = tick(to - from);
     let mut v = (from / step).ceil() * step;
     while v <= to * (1.0 + 1e-12) {
@@ -468,7 +467,7 @@ fn plot(log: &Log, (from, to): (f64, f64)) -> String {
             x(v),
             H - BOTTOM,
             H - BOTTOM + 16.0,
-            label(v)
+            time_text(v)
         );
         v += step;
     }
@@ -482,7 +481,7 @@ fn plot(log: &Log, (from, to): (f64, f64)) -> String {
             W - RIGHT,
             LEFT - 6.0,
             y(v) + 4.0,
-            label(v)
+            time_text(v)
         );
         v += step;
     }
