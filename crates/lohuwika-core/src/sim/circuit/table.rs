@@ -455,7 +455,7 @@ fn unpacked(packer: &mut Packer, raw: &[u8], rows: usize, columns: usize) -> Vec
 }
 
 /// Newton failure of the compiled solver, the cue to try the next finer fast level.
-const NEWTON_FAILED: &str = "Newton iteration failed";
+pub(super) const NEWTON_FAILED: &str = "Newton iteration failed";
 
 /// Hint after an error of a run in fast mode (LoHuWiKa#164).
 const FAST_HINT: &str = "; try without --fast or a lower level";

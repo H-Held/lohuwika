@@ -16,6 +16,7 @@ use crate::period_cache::PeriodCacheCounts;
 use crate::sim::circuit::basis::Basis;
 use crate::sim::circuit::device::{Device, Kind, NEWTON_STEP_LIMIT};
 use crate::sim::circuit::pin_current::Solved;
+use crate::sim::circuit::table::NEWTON_FAILED;
 use crate::sim::circuit::transient::{
     behaviour, branch_unknowns, doubtful, eval_with_gradient, partial, past_diode_law, refuted,
     smax as max, smin as min, start_solution, Controls, Counts, Rows, Scratch, Storage, Tiny,
@@ -33,36 +34,23 @@ pub(super) const RESIDUAL_MAX: f64 = 1e-9;
 /// Fast mode: periods an oscillation must last before it limits the step (LoHuWiKa#164).
 const RING_PERIODS: f64 = 2.0;
 
-/// Next event of a waveform. [`Waveform::next_event`] may name a later event when it is asked
-/// within its tolerance before the end of a period, so a value is kept only after two different
-/// times gave it.
+/// Next event of a waveform, kept until the run comes near it.
 #[derive(Clone, Copy)]
-struct NextEvent {
-    at: f64,
-    asked: f64,
-    sure: bool,
-}
+struct NextEvent(f64);
 
 impl Default for NextEvent {
     fn default() -> Self {
-        Self {
-            at: f64::NEG_INFINITY,
-            asked: f64::NEG_INFINITY,
-            sure: false,
-        }
+        Self(f64::NEG_INFINITY)
     }
 }
 
 impl NextEvent {
     fn after(&mut self, wave: &Waveform, t: f64) -> f64 {
-        let near = t + 1e-12 * max(1.0, t) >= self.at;
-        if !self.sure || near || wave.special.is_some() {
-            let at = wave.next_event(t);
-            self.sure = !near && at == self.at && t > self.asked;
-            self.at = at;
-            self.asked = t;
+        let near = t + 1e-12 * max(1.0, t) >= self.0;
+        if near || wave.special.is_some() {
+            self.0 = wave.next_event(t);
         }
-        self.at
+        self.0
     }
 }
 
@@ -1248,7 +1236,7 @@ impl<'a> Sim<'a> {
         let cfg = self.c.cfg;
         let (stop, max_step) = (cfg.stop, cfg.max_step);
         let newton_cut = cfg.newton_cut.max(1.5);
-        let failed = || Err(Stop::Unsupported("Newton iteration failed"));
+        let failed = || Err(Stop::Unsupported(NEWTON_FAILED));
         let mut s = self.first_state();
         let mut next = s.clone();
         let mut half = s.clone();

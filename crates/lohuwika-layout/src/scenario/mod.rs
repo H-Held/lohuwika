@@ -72,7 +72,7 @@ pub struct Log {
     pub distance_mm: Vec<f64>,
     pub source_a: f64,
     pub element: FuseElement,
-    /// t = 0, every step, and after every blow a second row with the same time.
+    /// t = 0, every step, and after a blow a second row with the same time while a fuse is left.
     pub rows: Vec<Row>,
     pub blows: Vec<Blow>,
     /// Temperature of the board at every blow and at the end, with the name of its image.
@@ -207,10 +207,8 @@ pub fn simulate(s: &Scenario, input: &Input) -> Result<Log, LayoutError> {
     };
     let mut dt = set.dt.min(input.element.r_th * input.element.c_th / 10.0);
     let mut t = 0.0;
-    // An element can be too hot before any current flows (LoHuWiKa#397).
-    if let Err(e) = blow(&thermal, &mut fuses, &mut state, &mut log, t) {
-        log.error = Some(e);
-    }
+    // An element can be too hot at the start already (LoHuWiKa#397).
+    log.error = blow(&thermal, &mut fuses, &mut state, &mut log, t).err();
     while log.error.is_none() && t < s.t_end && fuses.list.iter().any(|f| !f.blown) {
         // No rest that is only rounding.
         let left = s.t_end - t;
@@ -230,9 +228,7 @@ pub fn simulate(s: &Scenario, input: &Input) -> Result<Log, LayoutError> {
         state = new;
         state.t_s = Some(t);
         log.rows.push(row(&fuses, &state));
-        if let Err(e) = blow(&thermal, &mut fuses, &mut state, &mut log, t) {
-            log.error = Some(e);
-        }
+        log.error = blow(&thermal, &mut fuses, &mut state, &mut log, t).err();
     }
     log.maps.push(("end.png".to_owned(), state.temperature));
     Ok(log)
@@ -251,6 +247,10 @@ fn blow(
     let mut now: Vec<usize> = (0..fuses.list.len())
         .filter(|k| melted(&fuses.list[*k]))
         .collect();
+    if now.is_empty() {
+        fuses.accept();
+        return Ok(());
+    }
     now.sort_by(|a, b| log.distance_mm[*a].total_cmp(&log.distance_mm[*b]));
     let last = log.rows.last().expect("the state at `t`").clone();
     for k in &now {
@@ -267,7 +267,7 @@ fn blow(
         log.maps.push((name, state.temperature.clone()));
     }
     fuses.accept();
-    if !now.is_empty() && fuses.list.iter().any(|f| !f.blown) {
+    if fuses.list.iter().any(|f| !f.blown) {
         // The current moves at once, the temperatures stay.
         state.current = thermal.current(&fuses.dc, &state.temperature, None)?;
         state.balance = Default::default();

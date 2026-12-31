@@ -107,7 +107,7 @@ fn kind_name(d: &super::device::Device) -> &'static str {
     }
 }
 
-/// Why a source is not piecewise linear without jumps, if it is not.
+/// Why a source is not piecewise linear, if it is not.
 /// Jumps are allowed: the algebraic unknowns follow them (see [`Plan::run`]).
 fn wave_problem(w: &Waveform) -> Option<&'static str> {
     if w.special.is_some() {

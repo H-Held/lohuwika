@@ -1544,7 +1544,7 @@ pub(super) enum Tiny {
 /// Part of the maximum step below which a rejected step is judged by [`Storage`].
 const TINY_ENTER: f64 = 1e-5;
 /// Part of the maximum step from which the node voltages count again.
-pub(super) const TINY_LEAVE: f64 = 1e-2;
+const TINY_LEAVE: f64 = 1e-2;
 /// Rounding of one equation relative to the sum of its terms.
 const ROUNDING: f64 = f64::EPSILON;
 /// Largest node voltage update taken as rounding, in V.
@@ -1678,7 +1678,7 @@ pub(super) struct Storage {
     ///
     /// The trapezoid rule keeps an error of `L di/dt` and only changes its sign, so a run leaves
     /// the small steps with one step of backward Euler, which forgets it (LoHuWiKa#160).
-    pub(super) loose: bool,
+    loose: bool,
 }
 
 impl Storage {
@@ -2864,7 +2864,7 @@ impl<'a> Run<'a> {
             // Interference sources (LoHuWiKa#104) need fine steps on their pulse fronts.
             let mut wave_step = f64::INFINITY;
             let mut past_step = f64::INFINITY;
-            // Same tolerance as Waveform::next_event: a boundary just reached is not hit again.
+            // Same tolerance as Waveform::next_event for a trace: a boundary just reached is not hit again.
             let after = state.t + smax(1e-15, state.t.abs() * 1e-12);
             for d in &c.devices {
                 if let Some(k) = d.drive {

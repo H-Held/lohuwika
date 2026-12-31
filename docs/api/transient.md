@@ -150,7 +150,9 @@ Notices of the engine follow after the run in the same form, with `notice: `: a
 
 ## Corners of sources
 
-A step ends at every corner of a PULSE and PWL source, whatever the largest step is: no pulse is lost or cut. Before
+A step ends at every corner of a PULSE and PWL source, whatever the largest step is: no pulse is lost or cut.
+Exception: corners that are closer together than 1e-12 (PWL) or 1e-13 (PULSE) of the time since the start, for example 1 ns
+after an hour (LoHuWiKa#400). Before
 LoHuWiKa#393 a corner after the end of a period could be missed. Then single pulses were too small when the largest
 step was larger than a pulse. Such runs give other results now; runs with smaller steps can change in the last digits.
 

@@ -1130,7 +1130,7 @@ with a grid of 1 mm. Fuses that melt in the same step get the same time, ordered
 | `report.md` | input, checks, blown fuses, temperatures over time, and for every fuse value whether it comes from a datasheet or is **assumed** |
 | `currents.svg`, `cascade.svg` | current of every fuse; all the time, and from the first blow on |
 | `blow_<NN>_<ref>.png`, `end.png` | temperature map at every blow and at the end, one colour scale |
-| `log.csv` | every step: `t_s`, `max_c`, `energy_error`, `I(<ref>)`, `T_element(<ref>)` (empty when blown), `T_pads(<ref>)`; after a blow a second row with the same time and the new currents |
+| `log.csv` | every step: `t_s`, `max_c`, `energy_error`, `I(<ref>)`, `T_element(<ref>)` (empty when blown), `T_pads(<ref>)`; after a blow a second row with the same time and the new currents, as long as a fuse is left |
 
 **Checks.** Always: sum of the fuse currents equals the source within 0.1 %, a blown fuse carries less than 10⁻⁶ A, energy
 balance of every step within 10⁻⁶. Then `[expect]`. Exit code 0: all passed; 3: one failed.
