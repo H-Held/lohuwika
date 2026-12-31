@@ -596,6 +596,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika run` with `--mc`, `--wc` or a `.step` line refuses `--ac-format`, `--noise-detail` and `--strict` with exit code 2. Before, they were
+  ignored without a message ([docs/api/step.md](docs/api/step.md), LoHuWiKa#367). (Z)
 - `lohuwika live --mc --library`: `.tol` takes parameters of library parts, as `run --mc` does; before, it ended with E1062. Warnings
   about the netlist come once at the start ([docs/api/live.md](docs/api/live.md#when-it-runs), LoHuWiKa#366). (Z)
 - `lohuwika import asc`: `.hb`, `K` lines with two inductors and `F` lines are copied; before, they became comments, so the

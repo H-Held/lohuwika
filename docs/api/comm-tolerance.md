@@ -118,6 +118,7 @@ time     | link | protocol | mode | measured | limit
 ```
 
 - `lohuwika run --strict`: a violation ends with exit code 3 and `error E0800: <n> communication tolerance violations`.
+  Not with `--mc`, `--wc` and `.step`.
 - `lohuwika test`: a violation gives the test the status `error` with E0800.
 - **Not yet:** no command reports links by itself. The coupling with firmware emulators (SIL-01) will do it.
 

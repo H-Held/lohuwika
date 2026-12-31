@@ -111,7 +111,7 @@ line `lohuwika: error: --mc: run <i>, ... failed` (or `--wc`) follows, exit 1.
 ([live.md](live.md)).
 
 `--jobs`, the RAM budget, `-o <dir>/` and `--timing` as for `.step` ([step.md](step.md)). Not with `--mc` and `--wc`: `.step`, `--cosim`, `--power`,
-`--reuse`, `--cache`, `--digits`, `--op-out`, `--report`, `--thin`
+`--reuse`, `--cache`, `--digits`, `--op-out`, `--report`, `--thin`, `--ac-format`, `--noise-detail`, `--strict`
 (exit 2, `lohuwika: error: <option> cannot be used with --mc`).
 
 ## Errors
