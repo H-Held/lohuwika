@@ -1,15 +1,15 @@
 # 374 - Cleanup after 355 to 026
 
-- Status: ready
-- Difficulty: medium (review and refactor of 14 tickets, behaviour must stay the same)
+- Status: in-progress
+- Difficulty: medium (review and refactor of 21 tickets, behaviour must stay the same)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket")
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/374-cleanup
 - Merge into: dev
 - Needs: none
-- Related: 355, 356, 039, 221, 358, 359, 192, 223, 245, 331, 332, 290, 025, 026
+- Related: 355, 356, 039, 221, 358, 359, 192, 223, 245, 331, 332, 290, 025, 026, 366, 367, 368, 369, 370, 371, 372
 - Decision: none
 - Version impact: none
 
@@ -58,3 +58,5 @@ refactor and clean up. Users see no difference.
 - 2026-12-03: cleanup every 5 merged tickets, ordered by Henry.
 - 2026-12-31: created with the merge of 365. Scope: every merged ticket that 365 did not review, and the files
   that 365 skipped ([report](../../docs/reviews/2026-12-30-365-cleanup.md), end).
+- 2026-12-31: 366 to 372 added, so no second cleanup ticket is needed for them. 221, 358 and 359 and their files are left out: they are
+  areas of Henry.

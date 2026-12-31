@@ -31,7 +31,7 @@ counts.
 | 370 | [Bug: `.hb` refuses circuits with a delayed `wifi` or `rfam` source](370-hb-delayed-sources/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 372 | [Bug: `layout coil` and `dc` with board thickness 0, `layout thermal` with a tiny `--png-every`](372-layout-odd-inputs/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
-| 374 | [Cleanup after 355 to 026](374-cleanup/rd.md) | ready | medium | - | dev | none |
+| 374 | [Cleanup after 355 to 026](374-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
