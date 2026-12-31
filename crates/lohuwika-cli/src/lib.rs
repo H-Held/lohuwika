@@ -141,8 +141,8 @@ const USAGE_TEXT: &str = "Usage:
                                    watch a KiCad 10 board and send the layout checks, and a
                                    Monte Carlo analysis with values of the layout, after
                                    every change (docs/api/live.md)
-  lohuwika session                   run a netlist step by step and change its values on the
-                                   way: JSON-RPC on stdin and stdout (docs/api/session.md)
+  lohuwika session                   JSON-RPC on stdin and stdout: run a netlist step by step and
+                                   change its values on the way (docs/api/session.md)
   lohuwika report <project|netlist|folder> --pdf <file> [options]
                                    PDF report of the check results (docs/api/report.md)
   lohuwika report <project|netlist|folder> --list-checks
