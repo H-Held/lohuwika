@@ -134,6 +134,10 @@ pub enum Kind {
     StrList,
     /// Object.
     Object,
+    /// List of objects (LoHuWiKa#114).
+    Objects,
+    /// String or object (LoHuWiKa#114).
+    TextOrObject,
     /// List of points `[[x, y], ...]` (numbers; LoHuWiKa#022).
     Points,
 }
@@ -147,6 +151,8 @@ impl Kind {
             Kind::Bool => json!({"type": "boolean"}),
             Kind::StrList => json!({"type": "array", "items": {"type": "string"}}),
             Kind::Object => json!({"type": "object"}),
+            Kind::Objects => json!({"type": "array", "items": {"type": "object"}}),
+            Kind::TextOrObject => json!({"type": ["string", "object"]}),
             Kind::Points => json!({
                 "type": "array",
                 "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
@@ -162,6 +168,8 @@ impl Kind {
             Kind::Bool => v.is_boolean(),
             Kind::StrList => v.as_array().is_some_and(|a| a.iter().all(Value::is_string)),
             Kind::Object => v.is_object(),
+            Kind::Objects => v.as_array().is_some_and(|a| a.iter().all(Value::is_object)),
+            Kind::TextOrObject => v.is_string() || v.is_object(),
             Kind::Points => v.as_array().is_some_and(|a| {
                 a.iter().all(|p| {
                     p.as_array()
@@ -179,6 +187,8 @@ impl Kind {
             Kind::Bool => "a boolean",
             Kind::StrList => "a list of strings",
             Kind::Object => "an object",
+            Kind::Objects => "a list of objects",
+            Kind::TextOrObject => "a string or an object",
             Kind::Points => "a list of [x, y] points",
         }
     }

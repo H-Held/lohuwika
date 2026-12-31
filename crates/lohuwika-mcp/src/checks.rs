@@ -356,7 +356,7 @@ impl Drop for TempDir {
     }
 }
 
-fn find_cli(cfg: &CheckConfig, k: &KicadClient) -> Result<PathBuf, McpError> {
+pub(crate) fn find_cli(cfg: &CheckConfig, k: &KicadClient) -> Result<PathBuf, McpError> {
     let from_kicad = if cfg.kicad_cli.as_ref().is_some_and(|v| !v.is_empty()) {
         None
     } else {
@@ -370,15 +370,15 @@ fn find_cli(cfg: &CheckConfig, k: &KicadClient) -> Result<PathBuf, McpError> {
     .map_err(McpError::component_unavailable)
 }
 
-/// Run `kicad-cli` and read its JSON report.
-fn run_cli(
+/// Run `kicad-cli` for `what` (`DRC`); an exit code that is not in `good` is an error.
+pub(crate) fn run_checked(
     cfg: &CheckConfig,
-    check: Check,
+    what: &str,
     cli: &Path,
     args: &[&OsStr],
     cwd: &Path,
-    report: &Path,
-) -> Result<Value, McpError> {
+    good: &[i32],
+) -> Result<(), McpError> {
     let shown: Vec<String> = args
         .iter()
         .map(|a| a.to_string_lossy().into_owned())
@@ -389,14 +389,13 @@ fn run_cli(
         Err(RunError::Timeout) => {
             return Err(McpError::check_timeout(format!(
                 "{} did not finish within {} s",
-                check.name(),
+                what,
                 cfg.timeout.as_secs()
             )))
         }
         Err(RunError::Start(t) | RunError::Wait(t)) => return Err(McpError::check_failed(t)),
     };
-    // 5 = ERR_RC_VIOLATIONS (only with --exit-code-violations, never passed): findings.
-    if !matches!(o.status.code(), Some(0 | 5)) {
+    if !o.status.code().is_some_and(|c| good.contains(&c)) {
         let how = match o.status.code() {
             Some(c) => format!("exit code {c}"),
             None => signal_text(&o.status),
@@ -413,6 +412,20 @@ fn run_cli(
         };
         return Err(McpError::check_failed(msg));
     }
+    Ok(())
+}
+
+/// Run `kicad-cli` and read its JSON report.
+fn run_cli(
+    cfg: &CheckConfig,
+    check: Check,
+    cli: &Path,
+    args: &[&OsStr],
+    cwd: &Path,
+    report: &Path,
+) -> Result<Value, McpError> {
+    // 5 = ERR_RC_VIOLATIONS (only with --exit-code-violations, never passed): findings.
+    run_checked(cfg, check.name(), cli, args, cwd, &[0, 5])?;
     let unreadable =
         |r: String| McpError::check_failed(format!("cannot read {} report: {r}", check.name()));
     let f = std::fs::File::open(report).map_err(|e| unreadable(e.to_string()))?;

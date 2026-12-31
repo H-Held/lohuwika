@@ -75,6 +75,8 @@ kinds! {
     edit_not_confirmed = -32012, "edit_not_confirmed";
     /// `lohuwika layout` refused the input; code and text of the CLI (LoHuWiKa#042).
     layout_error = -32030, "layout_error";
+    /// `create_part` refused the part; nothing was written (LoHuWiKa#114).
+    part_refused = -32040, "part_refused";
     /// Activity sharing or the activity log is off (LoHuWiKa#026).
     activity_off = -32020, "activity_off";
     /// Bug in lohuwika-mcp.
