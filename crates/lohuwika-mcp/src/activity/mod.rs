@@ -16,6 +16,7 @@ pub mod watch;
 use crate::control::{Commands, StreamBody, StreamOut};
 use crate::error::McpError;
 use crate::kicad::KicadClient;
+use crate::lock;
 use crate::server::Log;
 use crate::tools::{Kind, Level, Param, Tool};
 use bus::{Bus, Entry, CLIENT_BUFFER};
@@ -71,10 +72,6 @@ pub struct Activity {
     stop: AtomicBool,
     log: Mutex<LogState>,
     watchers: AtomicUsize,
-}
-
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl Activity {

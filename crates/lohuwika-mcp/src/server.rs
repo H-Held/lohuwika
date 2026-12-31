@@ -6,13 +6,14 @@
 
 use crate::error::McpError;
 use crate::kicad::{Edition, KicadClient, KicadStatus};
+use crate::lock;
 use crate::lohuwika::{self, LohuwikaStatus};
 use crate::tools::{Component, Level, Levels, Tool};
 use lohuwika_trace::Trace;
 use serde_json::{json, Map, Value};
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 /// Version of this program.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -52,10 +53,6 @@ impl Config {
             log: Arc::new(|_| {}),
         }
     }
-}
-
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// What tools may use.

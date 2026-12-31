@@ -338,10 +338,13 @@ pub fn run(path: &Path, out: Option<&Path>) -> Result<Outcome, LayoutError> {
     if let Some(e) = log.error {
         return Err(e);
     }
-    let passed = checks.iter().all(|c| c.failed.is_none());
     Ok(Outcome {
         stdout,
         warnings: log.warnings,
-        exit: if passed { EXIT_OK } else { EXIT_FINDINGS },
+        exit: if check::passed(&checks) {
+            EXIT_OK
+        } else {
+            EXIT_FINDINGS
+        },
     })
 }

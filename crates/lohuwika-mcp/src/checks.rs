@@ -315,8 +315,15 @@ pub(crate) struct TempDir(pub(crate) PathBuf);
 
 impl TempDir {
     pub(crate) fn new(root: &Path) -> Result<Self, McpError> {
-        let fail =
-            |e: String| McpError::check_failed(format!("cannot create a temporary folder: {e}"));
+        Self::create(root, "check").map_err(McpError::check_failed)
+    }
+
+    /// `lohuwika-mcp-<what>-<process>-<random>` in `root`.
+    ///
+    /// # Errors
+    /// The text says why there is no folder.
+    pub(crate) fn create(root: &Path, what: &str) -> Result<Self, String> {
+        let fail = |e: String| format!("cannot create a temporary folder: {e}");
         let mut r = [0u8; 8];
         getrandom::fill(&mut r).map_err(|e| fail(e.to_string()))?;
         let hex: String = r.iter().map(|x| format!("{x:02x}")).collect();
@@ -327,7 +334,7 @@ impl TempDir {
                 .map_err(|e| fail(e.to_string()))?
                 .join(root)
         };
-        let p = root.join(format!("lohuwika-mcp-check-{}-{hex}", std::process::id()));
+        let p = root.join(format!("lohuwika-mcp-{what}-{}-{hex}", std::process::id()));
         // Windows: the user's temporary folder is private already.
         #[cfg_attr(not(unix), allow(unused_mut))]
         let mut b = std::fs::DirBuilder::new();

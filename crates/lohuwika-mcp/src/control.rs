@@ -106,37 +106,52 @@ enum Routed {
     Stream(Value, StreamBody),
 }
 
-fn route(owner: &Secret, commands: &Commands, line: &str) -> Routed {
-    let req: Value = serde_json::from_str(line).unwrap_or(Value::Null);
+/// Command name and arguments of a request line; `None` without the owner token.
+fn authorised(owner: &Secret, line: &str) -> Option<(String, Value)> {
+    let mut req: Value = serde_json::from_str(line).unwrap_or(Value::Null);
     let token = req.get("token").and_then(Value::as_str).unwrap_or("");
     if !owner.matches(token) {
-        return Routed::Answer(json!({"ok": false, "error": WRONG_TOKEN}));
+        return None;
     }
     let name = req.get("command").and_then(Value::as_str).unwrap_or("");
-    match commands.streams.get(name) {
-        Some(cmd) => match cmd(req.get("args").unwrap_or(&Value::Null)) {
+    let name = name.to_owned();
+    let args = req.get_mut("args").map_or(Value::Null, Value::take);
+    Some((name, args))
+}
+
+fn refused(error: &str) -> Value {
+    json!({"ok": false, "error": error})
+}
+
+fn route(owner: &Secret, commands: &Commands, line: &str) -> Routed {
+    let Some((name, args)) = authorised(owner, line) else {
+        return Routed::Answer(refused(WRONG_TOKEN));
+    };
+    match commands.streams.get(&name) {
+        Some(cmd) => match cmd(&args) {
             Ok((first, body)) => Routed::Stream(json!({"ok": true, "result": first}), body),
-            Err(e) => Routed::Answer(json!({"ok": false, "error": e})),
+            Err(e) => Routed::Answer(refused(&e)),
         },
-        None => Routed::Answer(answer(owner, commands, line)),
+        None => Routed::Answer(run_plain(commands, &name, &args)),
     }
 }
 
 /// Answer one request line (commands without a stream).
 #[must_use]
 pub fn answer(owner: &Secret, commands: &Commands, line: &str) -> Value {
-    let req: Value = serde_json::from_str(line).unwrap_or(Value::Null);
-    let token = req.get("token").and_then(Value::as_str).unwrap_or("");
-    if !owner.matches(token) {
-        return json!({"ok": false, "error": WRONG_TOKEN});
+    match authorised(owner, line) {
+        Some((name, args)) => run_plain(commands, &name, &args),
+        None => refused(WRONG_TOKEN),
     }
-    let name = req.get("command").and_then(Value::as_str).unwrap_or("");
+}
+
+fn run_plain(commands: &Commands, name: &str, args: &Value) -> Value {
     let Some(cmd) = commands.plain.get(name) else {
-        return json!({"ok": false, "error": format!("unknown command '{name}'")});
+        return refused(&format!("unknown command '{name}'"));
     };
-    match cmd(req.get("args").unwrap_or(&Value::Null)) {
+    match cmd(args) {
         Ok(r) => json!({"ok": true, "result": r}),
-        Err(e) => json!({"ok": false, "error": e}),
+        Err(e) => refused(&e),
     }
 }
 
@@ -150,9 +165,9 @@ fn serve_conn(s: TcpStream, owner: &Secret, commands: &Commands) {
     let routed = match r.read_until(b'\n', &mut line) {
         Ok(_) if line.ends_with(b"\n") => match std::str::from_utf8(&line) {
             Ok(text) => route(owner, commands, text.trim_end()),
-            Err(_) => Routed::Answer(json!({"ok": false, "error": WRONG_TOKEN})),
+            Err(_) => Routed::Answer(refused(WRONG_TOKEN)),
         },
-        _ => Routed::Answer(json!({"ok": false, "error": WRONG_TOKEN})),
+        _ => Routed::Answer(refused(WRONG_TOKEN)),
     };
     let (a, body) = match routed {
         Routed::Answer(a) => (a, None),
