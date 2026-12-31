@@ -30,6 +30,7 @@ counts.
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
 | 374 | [Cleanup after 355 to 026](374-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 375 | [Bug: Ctrl+C leaves the import, `kicad-cli` and temporary folders of `lohuwika-mcp`](375-mcp-ctrl-c-leftovers/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 
 ## Releases
 
