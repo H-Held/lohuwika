@@ -162,3 +162,46 @@ pub(crate) fn plan(
         Err(BuildError::Parts(x.errors))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn errors() -> BuildError {
+        let place = |line| Place {
+            file: "t.cir".to_owned(),
+            line,
+            col: 2,
+        };
+        BuildError::Parts(vec![
+            PartError::new("E0201", &place(3), "a"),
+            PartError::new("E0202", &place(4), "b"),
+        ])
+    }
+
+    #[test]
+    fn part_errors_are_printed_one_per_line() {
+        let want = "t.cir:3:2: error[E0201]: a\nt.cir:4:2: error[E0202]: b";
+        assert_eq!(errors().to_string(), want);
+    }
+
+    #[test]
+    fn part_errors_become_diagnostics_with_the_code_in_the_message() {
+        let got = ImportError::from(errors());
+        let want = ImportError::new(vec![
+            Diagnostic {
+                file: "t.cir".to_owned(),
+                line: 3,
+                message: "E0201: a".to_owned(),
+            },
+            Diagnostic {
+                file: "t.cir".to_owned(),
+                line: 4,
+                message: "E0202: b".to_owned(),
+            },
+        ]);
+        assert_eq!(got, want);
+        // A netlist error stays as it is.
+        assert_eq!(ImportError::from(BuildError::Import(want.clone())), want);
+    }
+}

@@ -934,3 +934,110 @@ fn clamp(v: &ExprPtr, limits: &[Option<ExprPtr>; 2]) -> ExprPtr {
 fn reject(item: &Item, text: impl std::fmt::Display) -> PartError {
     PartError::new("E0211", &item.place, format!("{}: {text}", item.name))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::expr::{evaluate_constant, to_string};
+
+    fn clamped(v: f64, lo: Option<f64>, hi: Option<f64>) -> f64 {
+        let e = clamp(&number(v), &[lo.map(number), hi.map(number)]);
+        evaluate_constant(&e).expect("constant")
+    }
+
+    #[test]
+    fn a_value_is_held_between_the_limits_that_exist() {
+        assert_eq!(clamped(9.0, Some(1.0), Some(5.0)), 5.0);
+        assert_eq!(clamped(0.0, Some(1.0), Some(5.0)), 1.0);
+        assert_eq!(clamped(3.0, Some(1.0), Some(5.0)), 3.0);
+        assert_eq!(clamped(0.0, Some(1.0), None), 1.0);
+        assert_eq!(clamped(9.0, None, Some(5.0)), 5.0);
+        let v = clamp(&number(9.0), &[None, None]);
+        assert_eq!(to_string(&v), "9");
+    }
+
+    #[test]
+    fn crossed_limits_give_their_middle() {
+        // [4, 2] has the middle 3.
+        for v in [0.0, 3.0, 9.0] {
+            assert_eq!(clamped(v, Some(4.0), Some(2.0)), 3.0, "{v}");
+        }
+    }
+
+    #[test]
+    fn ground_wins_then_outer_nets_then_helper_nets() {
+        let mut nets = ["#(x1 a)", "x1.x2.n", "s(y)", "x1.n", "0", "out"];
+        nets.sort_by_key(|n| rank(n));
+        assert_eq!(nets, ["0", "out", "x1.n", "x1.x2.n", "#(x1 a)", "s(y)"]);
+    }
+
+    /// Adds one built-in element between `nets`; the error as `(code, text)`.
+    fn element(
+        letter: &str,
+        nets: &[&str],
+        params: &[(&str, f64)],
+        uic: bool,
+    ) -> Result<(), (String, String)> {
+        let params = params.iter().map(|&(k, v)| (k.to_owned(), v)).collect();
+        let item = Item {
+            name: "x1.e1".to_owned(),
+            nets: nets.iter().map(|n| (*n).to_owned()).collect(),
+            pins: vec![None; nets.len()],
+            kind: ItemKind::Element {
+                letter: letter.to_owned(),
+                polarity: String::new(),
+                params,
+                temperature: None,
+            },
+            meter: None,
+            place: Place::default(),
+        };
+        let mut builder = Builder {
+            circuit: &mut Circuit::new(),
+            nets: &mut NetGraph::default(),
+            pins: &mut Pins::default(),
+            uic,
+            stop: 0.0,
+            meters: BTreeMap::new(),
+            memory: BTreeMap::new(),
+            machines: Vec::new(),
+            power: Vec::new(),
+            limits: Vec::new(),
+            clamps: Vec::new(),
+            owners: &mut Vec::new(),
+        };
+        builder.item(&item).map_err(|e| (e.code, e.message))
+    }
+
+    fn refused(text: &str) -> Result<(), (String, String)> {
+        Err(("E0209".to_owned(), format!("x1.e1: {text}")))
+    }
+
+    #[test]
+    fn with_uic_a_capacitor_with_ic_needs_one_end_on_ground() {
+        let c = |nets: &[&str], uic| element("C", nets, &[("c", 1e-9), ("ic", 1.0)], uic);
+        let want = "ic of a capacitor that is not connected to ground is not supported with uic";
+        assert_eq!(c(&["a", "b"], true), refused(want));
+        assert_eq!(c(&["a", "0"], true), Ok(()));
+        assert_eq!(c(&["0", "b"], true), Ok(()));
+        // Without uic `ic` has no effect.
+        assert_eq!(c(&["a", "b"], false), Ok(()));
+    }
+
+    #[test]
+    fn with_uic_an_inductor_takes_no_ic() {
+        let l = |ic, uic| element("L", &["a", "0"], &[("l", 1e-6), ("ic", ic)], uic);
+        let want = "ic of an inductor is not supported with uic";
+        assert_eq!(l(0.1, true), refused(want));
+        assert_eq!(l(0.0, true), Ok(()));
+        assert_eq!(l(0.1, false), Ok(()));
+    }
+
+    #[test]
+    fn the_body_of_a_mosfet_is_on_its_source() {
+        let m = |body| element("M", &["d", "g", "s", body], &[], false);
+        let want = "the body must be connected to the source (body effect is not modelled)";
+        assert_eq!(m("0"), refused(want));
+        assert_eq!(m("s"), Ok(()));
+    }
+}

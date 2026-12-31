@@ -690,3 +690,98 @@ impl Importer<'_> {
         core(e, r)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::{import, problem};
+
+    fn deck(lines: &str) -> String {
+        format!("V1 a 0 1\n{lines}\n.tran 1u 1m")
+    }
+
+    fn refused(lines: &str) -> String {
+        problem(&deck(lines)).1
+    }
+
+    #[test]
+    fn a_resistance_that_the_temperature_takes_to_zero_is_refused() {
+        // 1 - 0.1 * (37 - 27) = 0; one degree less leaves 100 ohm.
+        let line = "R1 a 0 1k tc1=-0.1\n.temp";
+        assert!(import(&deck(&format!("{line} 36"))).is_ok());
+        assert_eq!(
+            refused(&format!("{line} 37")),
+            "r1: resistance 0 at 37 degC"
+        );
+    }
+
+    #[test]
+    fn a_mosfet_needs_bulk_on_source_and_a_positive_size() {
+        let m = |line: &str| format!("R1 a 0 1k\n{line}\n.model mm nmos(kp=1m vto=1)");
+        assert!(import(&deck(&m("M1 a a 0 0 mm w=2 l=1"))).is_ok());
+        assert_eq!(
+            refused(&m("M1 a a 0 a mm")),
+            "m1: bulk must be connected to source (body effect is not modelled)"
+        );
+        for size in ["w=0", "l=-1"] {
+            assert_eq!(
+                refused(&m(&format!("M1 a a 0 0 mm {size}"))),
+                "m1: w and l must be positive",
+                "{size}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_bjt_has_no_substrate_node_and_no_negative_series_resistance() {
+        let q = |line: &str, model: &str| format!("R1 a 0 1k\n{line}\n.model qm npn({model})");
+        assert_eq!(
+            refused(&q("Q1 a a 0 0 qm", "bf=100")),
+            "q1: substrate node is not supported"
+        );
+        assert_eq!(
+            refused(&q("Q1 a a 0 qm", "rb=-1")),
+            "q1: model parameter 'rb' of model 'qm' must be finite and not negative"
+        );
+    }
+
+    #[test]
+    fn a_switch_starts_on_or_off_and_nothing_else() {
+        let s = |arg: &str| format!("R1 a 0 1k\nS1 a 0 a 0 sm {arg}\n.model sm sw(vt=1)");
+        for arg in ["", "on", "off"] {
+            assert!(import(&deck(&s(arg))).is_ok(), "{arg}");
+        }
+        assert_eq!(refused(&s("open")), "s1: unexpected argument 'open'");
+        assert_eq!(refused(&s("on 1")), "s1: unexpected argument '1'");
+    }
+
+    #[test]
+    fn a_b_source_is_v_or_i_and_reads_no_current() {
+        assert_eq!(
+            refused("B1 b 0 x=1\nR1 b 0 1"),
+            "b1: expected v=... or i=..."
+        );
+        assert_eq!(
+            refused("B1 b 0 v=i(v1)\nR1 b 0 1"),
+            "b1: current control i(v1) is not supported by lohuwika run"
+        );
+    }
+
+    #[test]
+    fn a_linear_controlled_source_takes_exactly_one_gain() {
+        assert!(import(&deck("E1 b 0 a 0 2\nR1 b 0 1")).is_ok());
+        assert_eq!(refused("E1 b 0 a 0\nR1 b 0 1"), "e1: gain missing");
+        assert_eq!(
+            refused("G1 b 0 a 0 2 3\nR1 b 0 1"),
+            "g1: unexpected argument '3'"
+        );
+    }
+
+    #[test]
+    fn a_level_1_mosfet_with_three_nodes_is_refused() {
+        // Three nodes are read for any `m`; only a VDMOS model may have them.
+        assert_eq!(
+            refused("R1 a 0 1k\nM1 a a 0 mm\n.model mm nmos(kp=1m vto=1)"),
+            "m1: expected drain, gate, source and bulk nodes"
+        );
+    }
+}

@@ -395,3 +395,140 @@ pub fn read_spice_file(path: &str, opt: &ReadOptions) -> Deck {
         },
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(text: &str, opt: &ReadOptions) -> Deck {
+        read_spice_text(text, "base", "x.cir", opt)
+    }
+
+    fn texts(lines: &[Line]) -> Vec<&str> {
+        lines.iter().map(|l| l.text.as_str()).collect()
+    }
+
+    /// `(feature, reason)` of the report entries.
+    fn notes(d: &Deck) -> Vec<(&str, &str)> {
+        d.report
+            .iter()
+            .map(|r| (r.feature.as_str(), r.reason.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn dot_and_parent_parts_of_a_path_are_resolved_lexically() {
+        for (path, want) in [
+            ("a/./b", "a/b"),
+            ("a/b/../c", "a/c"),
+            ("a/..", "."),
+            // Nothing left to go up from: the step stays.
+            ("../a", "../a"),
+            ("../../a", "../../a"),
+        ] {
+            assert_eq!(lexically_normal(Path::new(path)), Path::new(want), "{path}");
+        }
+    }
+
+    #[test]
+    fn only_both_project_file_endings_count() {
+        assert!(is_project_file("a.lohuwika.toml"));
+        assert!(is_project_file("d/a.mspice.toml"));
+        for other in ["a.toml", "lohuwika.toml.bak", "a.cir"] {
+            assert!(!is_project_file(other), "{other}");
+        }
+    }
+
+    #[test]
+    fn placeholders_are_replaced_without_regard_to_case() {
+        let mut opt = ReadOptions::default();
+        opt.path_vars.insert("Lib".to_owned(), "models".to_owned());
+        // A file that is not there: the note shows the resolved path.
+        let d = read("t\n.include @LIB@/@lib@.none\n", &opt);
+        let want = Path::new("base").join("models").join("models.none");
+        assert_eq!(
+            d.report[0].reason,
+            format!("file not found: {}", want.to_string_lossy())
+        );
+        assert_eq!(d.report.len(), 1);
+    }
+
+    #[test]
+    fn a_placeholder_without_value_is_reported_and_kept() {
+        let d = read("t\n.include @No@/a.none\n", &ReadOptions::default());
+        assert_eq!(
+            notes(&d)[0],
+            (
+                "placeholder @no@",
+                "placeholder without a value (ReadOptions::path_vars)"
+            )
+        );
+        assert!(
+            d.report[1].reason.contains("@No@"),
+            "{}",
+            d.report[1].reason
+        );
+    }
+
+    #[test]
+    fn a_single_at_sign_is_part_of_the_file_name() {
+        let d = read("t\n.include a@b.none\n", &ReadOptions::default());
+        assert_eq!(d.report.len(), 1);
+        assert_eq!(d.report[0].kind, ReportKind::Unsupported);
+        assert!(d.report[0].reason.ends_with("a@b.none"));
+    }
+
+    #[test]
+    fn the_include_depth_limit_refuses_before_reading() {
+        let opt = ReadOptions {
+            max_include_depth: 0,
+            ..ReadOptions::default()
+        };
+        let d = read("t\n.include a.none\n", &opt);
+        let want = Path::new("base").join("a.none");
+        assert_eq!(
+            d.report[0].reason,
+            format!("include depth exceeded: {}", want.to_string_lossy())
+        );
+    }
+
+    #[test]
+    fn an_unrequested_lib_section_is_skipped_up_to_its_endl() {
+        let d = read(
+            "t\n.lib fast\nr1 a 0 1\n.lib inner\nr2 a 0 1\n.endl\nr3 a 0 1\n.endl\nr4 a 0 1\n",
+            &ReadOptions::default(),
+        );
+        assert_eq!(texts(&d.lines), ["r4 a 0 1"]);
+        // Only the outer section is named.
+        assert_eq!(notes(&d), [(".lib fast", "section skipped, not requested")]);
+    }
+
+    #[test]
+    fn control_lines_are_kept_apart_and_end_stops_the_deck() {
+        let d = read(
+            "t\n.control\nrun\n.end\n.endc\nr1 a 0 1\n.end\nr2 a 0 1\n",
+            &ReadOptions::default(),
+        );
+        // `.end` inside the block is a control line.
+        assert_eq!(texts(&d.control), ["run", ".end"]);
+        assert_eq!(texts(&d.lines), ["r1 a 0 1"]);
+        assert!(d.report.is_empty());
+    }
+
+    #[test]
+    fn project_lines_belong_to_one_netlist_and_end_with_the_call() {
+        let lines = |netlist: &str| ProjectLines {
+            netlist: netlist.to_owned(),
+            ..ProjectLines::default()
+        };
+        with_project_lines(lines("a.cir"), || {
+            assert_eq!(project_lines("b.cir"), None);
+            with_project_lines(lines("b.cir"), || {
+                assert_eq!(project_lines("b.cir"), Some(lines("b.cir")));
+            });
+            // The outer lines are back.
+            assert_eq!(project_lines("a.cir"), Some(lines("a.cir")));
+        });
+        assert_eq!(project_lines("a.cir"), None);
+    }
+}

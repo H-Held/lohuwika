@@ -1170,3 +1170,6 @@ pub fn load_spice_file(
 ) -> FlatNetlist {
     flatten(&super::read::read_spice_file(path, ropt), fopt)
 }
+
+#[cfg(test)]
+mod tests;

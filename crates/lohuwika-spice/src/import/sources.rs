@@ -254,3 +254,85 @@ fn cpp_max(a: f64, b: f64) -> f64 {
         a
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::{import, problem};
+
+    fn source(value: &str) -> String {
+        format!("V1 a 0 {value}\nR1 a 0 1k\n.tran 1u 1m")
+    }
+
+    fn refused(value: &str) -> String {
+        let (line, message) = problem(&source(value));
+        assert_eq!(line, 2, "{value}");
+        message
+    }
+
+    #[test]
+    fn a_source_has_one_value_and_one_shape() {
+        assert!(import(&source("dc 1 sin(0 1 1k)")).is_ok());
+        for (value, want) in [
+            ("dc", "v1: value missing after dc"),
+            ("sin(0 1) pwl(0 0)", "v1: more than one source function"),
+            (
+                "sin(0 1) esd(level=2000)",
+                "v1: more than one source function",
+            ),
+            ("1 2", "v1: unexpected argument '2'"),
+        ] {
+            assert_eq!(refused(value), want, "{value}");
+        }
+    }
+
+    #[test]
+    fn a_pulse_must_fit_into_its_period() {
+        // tr + pw + tf = 1 + 2 + 1 = 4 u: a period of 4 u fits, 3.9 u does not.
+        assert!(import(&source("pulse(0 1 0 1u 1u 2u 4u)")).is_ok());
+        assert_eq!(
+            refused("pulse(0 1 0 1u 1u 2u 3.9u)"),
+            "v1: invalid pulse timing (tr + pw + tf must not exceed per)"
+        );
+        for count in ["-1", "1.5"] {
+            assert_eq!(
+                refused(&format!("pulse(0 1 0 1u 1u 2u 4u {count})")),
+                "v1: pulse count must be a non-negative integer",
+                "{count}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_sine_refuses_negative_frequency_delay_and_seven_values() {
+        for value in ["sin(0 1 -1k)", "sin(0 1 1k -1u)"] {
+            assert_eq!(
+                refused(value),
+                "v1: sin frequency and delay must not be negative",
+                "{value}"
+            );
+        }
+        assert_eq!(
+            refused("sin(0 1 1 1 1 1 1)"),
+            "v1: sin expects 2 to 6 values (vo va freq td theta phase)"
+        );
+    }
+
+    #[test]
+    fn pwl_takes_pairs_with_times_that_do_not_fall() {
+        assert!(import(&source("pwl(0 0 1u 1 1u 2)")).is_ok());
+        for value in ["pwl(0 0 1u)", "pwl(0)"] {
+            assert_eq!(
+                refused(value),
+                "v1: pwl expects pairs of time and value",
+                "{value}"
+            );
+        }
+        for value in ["pwl(-1u 0 0 1)", "pwl(0 0 2u 1 1u 2)"] {
+            assert_eq!(
+                refused(value),
+                "v1: pwl times must be non-negative and non-decreasing",
+                "{value}"
+            );
+        }
+    }
+}

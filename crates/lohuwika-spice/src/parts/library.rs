@@ -290,3 +290,71 @@ impl PartLibrary {
         self.by_id.get(id).map(|&k| &self.files[k])
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use lohuwika_libformat::diag::{Diagnostic, Loc};
+
+    use super::*;
+
+    fn error(file: &str, line: usize) -> String {
+        let place = Place {
+            file: file.to_owned(),
+            line,
+            col: 4,
+        };
+        PartError::new("E0201", &place, "m").to_string()
+    }
+
+    fn converted(code: &str, message: &str) -> (String, String) {
+        let e = PartError::from_diagnostic(&Diagnostic {
+            code: code.to_owned(),
+            severity: Severity::Error,
+            message: message.to_owned(),
+            loc: Loc::new("f", 2, 3),
+            len: 0,
+            hint: String::new(),
+        });
+        (e.code, e.message)
+    }
+
+    #[test]
+    fn a_message_gives_as_much_position_as_is_known() {
+        assert_eq!(error("", 3), "error[E0201]: m");
+        assert_eq!(error("a.toml", 0), "a.toml: error[E0201]: m");
+        assert_eq!(error("a.toml", 3), "a.toml:3:4: error[E0201]: m");
+    }
+
+    #[test]
+    fn an_unknown_element_type_or_node_becomes_e0205() {
+        for start in ["`type` of element ", "`element` "] {
+            let got = converted("E0007", &format!("{start}is `Q9`"));
+            let want = "unknown model element type 'Q9'".to_owned();
+            assert_eq!(got, ("E0205".to_owned(), want), "{start}");
+        }
+        assert_eq!(converted("E0040", "no node").0, "E0205");
+    }
+
+    #[test]
+    fn other_validator_errors_keep_code_and_text() {
+        let text = "`name` is `Q9`";
+        assert_eq!(
+            converted("E0007", text),
+            ("E0007".to_owned(), text.to_owned())
+        );
+    }
+
+    #[test]
+    fn a_profile_that_no_library_has_is_looked_for_in_the_last_one() {
+        let folder = |d: &str| (d.to_owned(), d.to_owned());
+        let library = PartLibrary {
+            folders: vec![folder("no-a"), folder("no-b")],
+            ..PartLibrary::default()
+        };
+        let (_, shown) = library.profile("day").expect("no conflict");
+        assert_eq!(shown, "no-b/profiles/day.csv");
+        let (path, shown) = PartLibrary::default().profile("day").expect("no library");
+        assert_eq!(shown, "profiles/day.csv");
+        assert_eq!(path, PathBuf::from("profiles/day.csv"));
+    }
+}

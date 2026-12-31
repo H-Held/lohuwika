@@ -483,4 +483,31 @@ mod tests {
             assert_eq!(nth_root(base, points).to_bits(), bits, "{base} {points}");
         }
     }
+
+    #[test]
+    fn an_increment_must_lead_from_start_to_stop() {
+        for bad in ["1 2 0", "1 1 0", "1 2 -1", "2 1 1"] {
+            let e = sweep(&format!(".step param r {bad}\n")).expect_err(bad);
+            let want = ".step: the increment does not lead from start to stop";
+            assert_eq!((e.code, e.message.as_str()), ("E1053", want), "{bad}");
+        }
+        // Start and stop in one point: one run, for either sign.
+        for good in ["1 1 1", "1 1 -1"] {
+            let s = sweep(&format!(".step param r {good}\n")).expect(good);
+            assert_eq!(s.expect("steps").runs, [[1.0]], "{good}");
+        }
+    }
+
+    #[test]
+    fn dec_and_oct_need_a_positive_rising_range() {
+        for bad in ["dec param r 0 10", "dec param r -1 10", "oct param r 2 1"] {
+            let e = sweep(&format!(".step {bad} 3\n")).expect_err(bad);
+            let want = ".step: dec and oct need 0 < start <= stop";
+            assert_eq!((e.code, e.message.as_str()), ("E1053", want), "{bad}");
+        }
+        for kind in ["dec", "oct"] {
+            let s = sweep(&format!(".step {kind} param r 2 2 3\n")).expect(kind);
+            assert_eq!(s.expect("steps").runs, [[2.0]], "{kind}");
+        }
+    }
 }
