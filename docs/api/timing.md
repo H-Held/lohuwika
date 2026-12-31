@@ -8,7 +8,9 @@ One JSON line on standard error after the run. The CSV does not change. Times in
 | `read_s` | netlist and include files, disk to memory |
 | `parse_s` | lexer, flattening, import into a circuit |
 | `plan_s` | turning the netlist into machine code |
-| `solve_s` | operating point and time loop |
+| `solve_s` | operating point and time loop; in a co-simulation without the two parts below |
+| `exchange_s` | co-simulation (LoHuWiKa#364): messages, input events and bookkeeping between the solver and the endpoints, else 0 |
+| `emulator_s` | co-simulation: waiting for the endpoints, else 0 |
 | `output_s` | formatting and writing the output |
 | `compute_s` | `parse_s + plan_s + solve_s`: netlist in memory to last value handed to the writer |
 | `total_s` | whole command in the process |
@@ -22,6 +24,9 @@ One JSON line on standard error after the run. The CSV does not change. Times in
 | `ram_budget_bytes` | RAM budget of the results at the end of the command, `null` if unknown ([transient.md](transient.md#ram-budget---max-ram)) |
 | `ram_free_bytes` | free RAM at the end of the command: smallest of machine, cgroup, job object; `null` if unknown |
 | `spilled_bytes` | bytes of packed rows the run put into the temporary file; `0`: all in RAM |
+
+A co-simulation that stops early has 0 in `solve_s`, `exchange_s` and `emulator_s`.
+Benchmark of long runs with this split: [scripts/bench/long](../../scripts/bench/long/README.md).
 
 ## Several runs
 
@@ -41,7 +46,8 @@ Values of `fallback` (LoHuWiKa#162, #163):
 
 | Value | Cause |
 |---|---|
-| `invalid settings`, `fixed step`, `integration method` | settings: zero step or tolerance, `--fixed-step`, `.options method=gear` |
+| `invalid settings` | settings: zero step or tolerance |
+| `fixed step`, `integration method` | fast mode with fixed steps or `method=gear`: only through the Rust API. Without fast mode both run on the compiled solver (LoHuWiKa#364) |
 | `pin drivers` | co-simulation pins |
 | `Newton iteration failed` | the compiled run gave up; the general solver runs the whole circuit again |
 | `driven source` | load drivers of co-simulation |

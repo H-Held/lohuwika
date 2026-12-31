@@ -95,6 +95,15 @@ fn g(v: f64) -> String {
     text
 }
 
+/// Reasons that hold for the whole run, whether a pattern was found or not.
+fn never(why: &str) -> bool {
+    [
+        "the general solver runs this circuit",
+        "method=gear has no cache",
+    ]
+    .contains(&why)
+}
+
 /// The messages after the run: W0370 per dropped entry, then the result, or W0371 or W0372 when no
 /// period was repeated.
 pub(crate) fn print(
@@ -118,14 +127,9 @@ pub(crate) fn print(
         let _ = match r.off {
             // With a guard of 1 nothing is wrong.
             None => writeln!(err, "period cache: no period replayed"),
-            Some(why) if settled || c.hits + c.misses > 0 => writeln!(
+            Some(why) if settled || c.hits + c.misses > 0 || never(why) => writeln!(
                 err,
                 "warning W0372: period cache: {why}, running without cache"
-            ),
-            Some("the general solver runs this circuit") => writeln!(
-                err,
-                "warning W0372: period cache: the general solver runs this circuit, running \
-                 without cache"
             ),
             Some(_) => writeln!(
                 err,

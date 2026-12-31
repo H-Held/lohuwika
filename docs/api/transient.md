@@ -161,7 +161,8 @@ whatever their error was: a pulse of 2 ns with a largest step of 1 s could lose 
 
 ## Fixed steps (`--fixed-step`)
 
-Steps of the `.tran` maximum step instead of the adaptive step control.
+Steps of the `.tran` maximum step instead of the adaptive step control. Since LoHuWiKa#364 on the
+compiled solver, 3 to 8 times faster, as `.options method=gear`.
 Shorter steps only where needed:
 
 - Breakpoints of V and I sources (PULSE, PWL corners) and switch events.

@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/407-compiled-co-simulation
 - Merge into: dev
-- Needs: 364 merged (same files)
+- Needs: none (364 merged)
 - Related: 163, 359, 364, 390
 - Decision: [364](../../decisions/open/2026-12-31-364-co-simulation-bytes.md) (open: may the last digits change)
 - Version impact: Y
