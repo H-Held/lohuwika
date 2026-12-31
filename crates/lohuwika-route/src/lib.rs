@@ -302,6 +302,39 @@ fn couple(
         .collect()
 }
 
+/// JSON of the pairs; `length` is that of all tracks of a net. More than `max_uncoupled` mm outside
+/// of the coupled section is a finding.
+fn pair_report(
+    problem: &model::Problem,
+    coupled: &[(pairs::Pair, Option<pairs::Coupled>)],
+    length: &dyn Fn(usize) -> f64,
+    max_uncoupled: f64,
+    findings: &mut Vec<String>,
+) -> Vec<serde_json::Value> {
+    let mut pairs_json = Vec::new();
+    for (pair, found) in coupled {
+        let part = |k: usize, net: usize| {
+            let coupled = found.as_ref().map_or(0.0, |c| c.coupled[k]);
+            (coupled, length(net) - coupled)
+        };
+        let (p, n) = (part(0, pair.p), part(1, pair.n));
+        let uncoupled = p.1.max(n.1);
+        let names = [pair.p, pair.n].map(|k| problem.nets[k].name.as_str());
+        if uncoupled > max_uncoupled + 1e-9 {
+            let mm = output::mm(micrometres(uncoupled));
+            findings.push(format!(
+                "pair_uncoupled: {}, {}: {mm} mm",
+                names[0], names[1]
+            ));
+        }
+        pairs_json.push(
+            json!({"nets": names, "coupled_mm": micrometres(p.0.min(n.0)),
+                               "uncoupled_mm": micrometres(uncoupled)}),
+        );
+    }
+    pairs_json
+}
+
 /// Route a board. Progress lines go to `err`. `stop` ends the run after the current batch.
 pub fn run(opts: &Options, err: &mut dyn Write, stop: &AtomicBool) -> Result<Report, RouteError> {
     run_with(opts, err, stop, &mut |_| {})
@@ -595,29 +628,15 @@ pub fn run_with(
         })
         .collect();
     let matched = tune::run(&problem, &groups, &old, kept, &mut tracks, &vias);
-    let mut pairs_json = Vec::new();
-    let mut missed = false;
-    for (pair, found) in &coupled {
-        let part = |k: usize, net: usize| {
-            let coupled = found.as_ref().map_or(0.0, |c| c.coupled[k]);
-            (coupled, tune::length(net, &old, &tracks) - coupled)
-        };
-        let (p, n) = (part(0, pair.p), part(1, pair.n));
-        let uncoupled = p.1.max(n.1);
-        let names = [pair.p, pair.n].map(|k| problem.nets[k].name.as_str());
-        if uncoupled > cfg.pairs.max_uncoupled + 1e-9 {
-            missed |= cfg.pairs.given;
-            let mm = output::mm(micrometres(uncoupled));
-            findings.push(format!(
-                "pair_uncoupled: {}, {}: {mm} mm",
-                names[0], names[1]
-            ));
-        }
-        pairs_json.push(
-            json!({"nets": names, "coupled_mm": micrometres(p.0.min(n.0)),
-                               "uncoupled_mm": micrometres(uncoupled)}),
-        );
-    }
+    let before = findings.len();
+    let pairs_json = pair_report(
+        &problem,
+        &coupled,
+        &|net| tune::length(net, &old, &tracks),
+        cfg.pairs.max_uncoupled,
+        &mut findings,
+    );
+    let mut missed = cfg.pairs.given && findings.len() > before;
     for m in &matched {
         if m.shortfall() > 0.0 {
             let mm = output::mm(micrometres(m.shortfall()));

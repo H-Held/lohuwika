@@ -365,3 +365,4 @@
 | 380 | Bug: `create_part` makes QFN footprints with pads that touch, and other wrong inputs | done | 2026-12-31 | dev | [SUMMARY](380-create-part-errors/SUMMARY.md) |
 | 381 | Bug: `lohuwika session` answers notifications, uses snapshot ids twice, ends on a wrong `stop` | done | 2026-12-31 | dev | [SUMMARY](381-session-errors/SUMMARY.md) |
 | 382 | Bug: `route` never solves two vias of one net that are too close | done | 2026-12-31 | dev | [SUMMARY](382-route-own-vias-too-close/SUMMARY.md) |
+| 383 | Cleanup after 102 to 382 | done | 2026-12-31 | dev | [SUMMARY](383-cleanup/SUMMARY.md) |

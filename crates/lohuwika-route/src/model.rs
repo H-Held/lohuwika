@@ -619,11 +619,7 @@ pub fn build(root: &Sx, rules: Rules, blocked: &[String]) -> Result<Problem, Str
                     layers = (1u64 << b.copper.len()) - 1;
                 }
                 let net = b.net(net_name(item));
-                let shape = Shape::Capsule {
-                    a: c,
-                    b: c,
-                    r: size / 2.0,
-                };
+                let shape = Shape::disc(c, size / 2.0);
                 b.items.push(Item {
                     net,
                     layers,
