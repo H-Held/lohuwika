@@ -281,3 +281,6 @@ impl PartChecker<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
