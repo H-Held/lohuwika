@@ -27,6 +27,7 @@ pub mod kelvin;
 pub mod live;
 pub mod loops;
 pub mod mech;
+pub mod parasitics;
 pub mod peec;
 pub mod png;
 mod reference;

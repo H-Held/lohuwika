@@ -133,13 +133,14 @@ pub fn find_part(net: &FlatNetlist, name: &str) -> Option<usize> {
 }
 
 /// Parts tested without `--parts`: every element with at least two pins except the
-/// independent V and I sources (they are the test bench: supply and stimulus).
+/// independent V and I sources (they are the test bench: supply and stimulus) and the traces of
+/// a board.
 #[must_use]
 pub fn default_parts(net: &FlatNetlist) -> Vec<usize> {
     net.elements
         .iter()
         .enumerate()
-        .filter(|(_, e)| e.nodes.len() >= 2 && !matches!(e.kind, 'v' | 'i'))
+        .filter(|(_, e)| e.nodes.len() >= 2 && !matches!(e.kind, 'v' | 'i') && !e.trace)
         .map(|(k, _)| k)
         .collect()
 }
@@ -258,6 +259,7 @@ type End<'a> = (&'a str, Option<usize>);
 fn resistor(like: &FlatElement, name: String, a: End<'_>, b: End<'_>, ohms: f64) -> FlatElement {
     FlatElement {
         series_ohms: None,
+        trace: false,
         kind: 'r',
         name,
         path: like.path.clone(),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! Netlists with coils of a board (LoHuWiKa#178). Every command reads netlists through this
+//! Netlists with coils (LoHuWiKa#178) and traces (LoHuWiKa#360) of a board. Every command reads netlists through this
 //! module, so that none ignores a `.board` line. Format: `docs/api/pcb-coils.md`.
 
 use std::collections::BTreeMap;
@@ -9,8 +9,12 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use lohuwika_layout::coil::CoilBoard;
+use lohuwika_layout::parasitics::{self, Choice, Parasitics, Pin, Row, Wanted};
 use lohuwika_layout::LayoutError;
-use lohuwika_spice::board::{resolve, BoardError, BoardLine, Coil, CoilSource};
+use lohuwika_spice::board::{
+    resolve, BoardError, BoardLine, Coil, CoilSource, Copper, CopperBranch, NetCopper, NetPins,
+    Traces,
+};
 use lohuwika_spice::import::Diagnostic;
 use lohuwika_spice::netlist::{
     flatten, flatten_with_parts, read_spice_file, Deck, FlatNetlist, FlattenOptions, ReadOptions,
@@ -55,6 +59,9 @@ pub(crate) fn step_notices(deck: &Deck, err: &mut dyn Write) {
 /// Coils this process has solved: checksum of board and config with the name, then the values.
 /// `lohuwika test` reads many netlists with one board.
 static SOLVED: Mutex<BTreeMap<(String, String), Coil>> = Mutex::new(BTreeMap::new());
+
+/// The same for the traces: checksum with the nets of the netlist, then their copper.
+static TRACES: Mutex<BTreeMap<(String, String), Copper>> = Mutex::new(BTreeMap::new());
 
 /// Reads the board of a deck once.
 #[derive(Default)]
@@ -112,6 +119,72 @@ impl CoilSource for Boards {
             solved.insert(key, c.clone());
             Ok(c)
         })
+    }
+
+    fn traces(
+        &self,
+        line: &BoardLine,
+        nets: &[NetPins],
+        coils: &[String],
+    ) -> Result<Copper, BoardError> {
+        let choice = match line.parasitics {
+            Traces::Off => return Ok(Copper::default()),
+            Traces::Selected => Choice::Selected,
+            Traces::Full => Choice::Full,
+        };
+        self.with(line, |b| {
+            let key = (b.sha256.clone(), format!("{choice:?} {nets:?} {coils:?}"));
+            let mut solved = TRACES.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(c) = solved.get(&key) {
+                return Ok(c.clone());
+            }
+            let wanted: Vec<Wanted> = nets.iter().map(wanted).collect();
+            let c = copper(&parasitics::find(b, choice, &wanted, coils).map_err(failed)?);
+            solved.insert(key, c.clone());
+            Ok(c)
+        })
+    }
+}
+
+fn wanted(n: &NetPins) -> Wanted {
+    let pins = n.pins.iter().map(|p| Pin {
+        element: p.element.clone(),
+        number: p.number,
+        sense: p.sense,
+    });
+    Wanted {
+        net: n.net.clone(),
+        pins: pins.collect(),
+    }
+}
+
+/// The copper of the board in the words of the netlist.
+fn copper(found: &Parasitics) -> Copper {
+    let mut nets = Vec::new();
+    for row in &found.rows {
+        let Row::Tree(t) = row else { continue };
+        let parts = t.terminals.iter();
+        nets.push(NetCopper {
+            net: t.net.clone(),
+            parts: parts
+                .map(|p| (parasitics::word(&p.part), p.elements.clone()))
+                .collect(),
+            branches: t
+                .branches
+                .iter()
+                .map(|b| CopperBranch {
+                    a: b.a,
+                    b: b.b,
+                    ohms: b.ohms,
+                    henries: b.henries,
+                })
+                .collect(),
+        });
+    }
+    Copper {
+        nets,
+        table: found.table(),
+        warnings: found.warnings(),
     }
 }
 

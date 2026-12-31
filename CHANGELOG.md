@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `.board "<file>" parasitics=off|selected|full`: the traces between the pads of a net have their resistance and partial
+  inductance in the simulation, for the nets of the new config table `[parasitics]` or for all nets. Each part is at its own pad, a table
+  before the run lists every net. Default `off`: same results and output as before. New error E1550; the text of E1489 names the
+  new option ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#traces-parasitics), LoHuWiKa#360). (Y)
 - Tests for code that had none: a loop as the value of an element in `lohuwika live`, breaks and plated pads in `layout coil`, held pads and
   the colour range in `layout thermal`, all reasons of E1153 and the notice of an unchecked steady state in `.hb`, a fit of a fuse that misses
   its curve. Three old tests check more (TC-373-1 to TC-373-3). No change of the programs (LoHuWiKa#373). (Z)

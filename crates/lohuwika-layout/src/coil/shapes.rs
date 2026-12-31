@@ -17,14 +17,14 @@ const SAME: f64 = 1e-6;
 
 /// Outline of one item on one layer.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Outline {
+pub(crate) enum Outline {
     /// Line through the points with round ends and corners, and its half width.
     Line(Vec<Pt>, f64),
     Polygon(Vec<Pt>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Shape {
+pub(crate) struct Shape {
     pub layer: String,
     pub outline: Outline,
     pub bounds: (Pt, Pt),
@@ -228,7 +228,7 @@ fn pad_outline(p: &Pad) -> Outline {
 }
 
 /// Outlines of a copper zone: its fills, or its outline as long as it is not filled.
-pub(super) fn zone_shapes(z: &Zone, layers: &[String]) -> Vec<Shape> {
+pub(crate) fn zone_shapes(z: &Zone, layers: &[String]) -> Vec<Shape> {
     if z.rule_area {
         return Vec::new();
     }
@@ -254,7 +254,7 @@ fn on_layer(names: &[String], layer: &str) -> bool {
 }
 
 /// Outlines of all copper of `board` with their nets.
-pub(super) fn shapes(board: &Board, layers: &[String]) -> Vec<(Option<String>, Shape)> {
+pub(crate) fn shapes(board: &Board, layers: &[String]) -> Vec<(Option<String>, Shape)> {
     let mut out = Vec::new();
     for t in &board.tracks {
         let points = raster::track_pieces(t.start, t.mid, t.end, ARC_STEP);
@@ -291,7 +291,7 @@ pub(super) fn shapes(board: &Board, layers: &[String]) -> Vec<(Option<String>, S
 }
 
 /// The nets of the shapes that touch the box from `a` to `b` on `layer`, sorted.
-pub(super) fn nets_under(
+pub(crate) fn nets_under(
     shapes: &[(Option<String>, Shape)],
     layer: &str,
     a: Pt,
@@ -315,7 +315,7 @@ pub(super) fn nets_under(
 
 /// A gap that the grid closes.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Closed {
+pub(crate) struct Closed {
     pub width: f64,
     pub layer: usize,
     pub at: Pt,
@@ -323,7 +323,7 @@ pub(super) struct Closed {
 
 /// The first gap between copper of `shapes` (one net) that the raster closes although nothing
 /// near joins its two sides. `counts`: whether a cell matters (carries current).
-pub(super) fn closed_gap(
+pub(crate) fn closed_gap(
     r: &Raster,
     shapes: &[&Shape],
     counts: &dyn Fn(usize) -> bool,
