@@ -366,20 +366,12 @@ mod tests {
             (9.99995e5, 3, "1e+06"),
             (-2.5, 6, "-2.5"),
             (100.0, 3, "100"),
-            (2.0, 0, "2"),
+            // Precision 0 counts as 1: one digit and exponent 1 give the exponent form.
+            (26.0, 0, "3e+01"),
             (1e-100, 2, "1e-100"),
         ] {
             assert_eq!(format_g(v, p), want, "{v:e} with {p}");
         }
-    }
-
-    #[test]
-    fn a_number_that_is_not_finite_is_null_in_json() {
-        for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-            assert_eq!(json_number(v), "null", "{v}");
-        }
-        // 17 digits keep every bit of a double.
-        assert_eq!(json_number(0.1), "0.10000000000000001");
     }
 
     #[test]

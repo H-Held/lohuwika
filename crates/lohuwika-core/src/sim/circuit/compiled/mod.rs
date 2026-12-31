@@ -956,11 +956,18 @@ mod tests {
 
     #[test]
     fn the_random_numbers_repeat_from_a_seed_and_stay_in_the_unit_range() {
-        let (mut a, mut b) = (7_u64, 7_u64);
+        // By hand from state 1: 1 ^ (1 << 13) = 8193, 8193 ^ (8193 >> 7 = 64) = 8257,
+        // 8257 ^ (8257 << 17) = 1082269761. The value is its upper 53 bits:
+        // (1082269761 >> 11 = 528452) / 2^53.
+        let mut state = 1;
+        let first = random(&mut state);
+        assert_eq!(
+            (first, state),
+            (528_452.0 / 9_007_199_254_740_992.0, 1_082_269_761)
+        );
         for _ in 0..1000 {
-            let x = random(&mut a);
+            let x = random(&mut state);
             assert!((0.0..1.0).contains(&x), "{x}");
-            assert_eq!(x.to_bits(), random(&mut b).to_bits());
         }
         // xorshift never leaves 0.
         let mut zero = 0;

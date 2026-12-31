@@ -432,6 +432,10 @@ mod tests {
         assert_eq!(at(-170.0, 20.0), 360.0);
         assert_eq!(at(-170.0, -20.0), 0.0);
         assert_eq!(at(90.0, -20.0), 0.0);
+        // Both sides of the limit of 10 dB per decade, over one and over two decades.
+        assert_eq!((at(-170.0, 9.9), at(-170.0, 10.1)), (0.0, 360.0));
+        let two = |rise| first_turn(p(1.0, 0.0, -170.0), p(100.0, rise, -170.0));
+        assert_eq!((two(19.9), two(20.1)), (0.0, 360.0));
     }
 
     #[test]

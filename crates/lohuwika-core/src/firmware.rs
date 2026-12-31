@@ -302,7 +302,6 @@ mod tests {
     #[test]
     fn jitter_stays_within_its_amplitude_and_not_before_zero() {
         let mut p = PinBridge::new();
-        // Seed 0 is replaced: xorshift of 0 would stay 0.
         p.jitter(0.25, 0).expect("jitter");
         for _ in 0..200 {
             p.add_edge(10.0, 1, true).expect("edge");
@@ -315,6 +314,21 @@ mod tests {
         assert!(p.events()[200..]
             .iter()
             .all(|e| (0.0..=0.25).contains(&e.time)));
+    }
+
+    #[test]
+    fn jitter_with_seed_zero_is_jitter_with_seed_one() {
+        let times = |seed| {
+            let mut p = PinBridge::new();
+            p.jitter(0.25, seed).expect("jitter");
+            for _ in 0..10 {
+                p.add_edge(10.0, 1, true).expect("edge");
+            }
+            p.events().iter().map(|e| e.time).collect::<Vec<_>>()
+        };
+        let zero = times(0);
+        assert_eq!(zero, times(1));
+        assert!(zero.iter().any(|&t| t != zero[0]), "{zero:?}");
     }
 
     #[test]

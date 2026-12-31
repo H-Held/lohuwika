@@ -326,13 +326,26 @@ mod tests {
 
     #[test]
     fn an_operation_that_writes_the_row_it_reads_is_refused() {
-        let mut batch = two_by_two();
+        let batch = two_by_two();
         assert!(batch.check_distinct_rows().is_ok());
-        // Divide the pivot row of step 0 by itself.
-        batch.ldiv[batch.ldiv_ptr[0]] = batch.diag[0];
-        assert_eq!(
-            batch.check_distinct_rows().expect_err("refused").message(),
-            "BatchedPlan: an operation reads and writes the same row"
-        );
+        // Make one row of an update, forward or backward operation both written and read.
+        // `upd` holds (written, read, read), `fwd` and `bwd` hold (slot, read row); the only
+        // forward pair belongs to step 1, the only backward pair to step 0.
+        type Fault = fn(&mut BatchedPlan);
+        let faults: [(&str, Fault); 4] = [
+            ("upd, first source", |b| b.upd[1] = b.upd[0]),
+            ("upd, second source", |b| b.upd[2] = b.upd[0]),
+            ("fwd", |b| b.fwd[1] = 1),
+            ("bwd", |b| b.bwd[1] = 0),
+        ];
+        for (name, fault) in faults {
+            let mut b = batch.clone();
+            fault(&mut b);
+            assert_eq!(
+                b.check_distinct_rows().expect_err(name).message(),
+                "BatchedPlan: an operation reads and writes the same row",
+                "{name}"
+            );
+        }
     }
 }

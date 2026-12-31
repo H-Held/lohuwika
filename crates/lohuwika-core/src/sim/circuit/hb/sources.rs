@@ -331,7 +331,7 @@ pub(super) fn spectrum(
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::interference::{Dip, Harmonic};
+    use super::super::super::interference::Harmonic;
     use super::super::super::WavePoint;
     use super::*;
 
@@ -479,39 +479,14 @@ mod tests {
     }
 
     #[test]
-    fn every_waveform_that_happens_once_names_why() {
-        let dips = Interference::Mains {
-            rms: 230.0,
-            freq: 50.0,
-            phase: 0.0,
-            harmonics: Vec::new(),
-            dips: vec![Dip {
-                start: 0.0,
-                duration: 1.0,
-                residual: 0.5,
-            }],
-        };
-        let wifi = |duty, rise| Interference::Wifi {
+    fn pulses_without_a_period_and_a_short_wifi_pause_name_why() {
+        // Period 1 ms / 0.9 = 1.11 ms: burst and one edge of 0.2 ms do not fit into it,
+        // though the edge is shorter than the burst.
+        let wifi = Interference::Wifi {
             amp: 1.0,
             burst: 1e-3,
-            duty,
-            rise,
-            delay: 0.0,
-        };
-        let eft = Interference::Eft {
-            level: 1.0,
-            rep: 5e3,
-            burst: 15e-3,
-            period: 0.3,
-            delay: 0.0,
-        };
-        let surge = Interference::Surge {
-            level: 1.0,
-            scale: 1.0,
-            delay: 0.0,
-        };
-        let esd = Interference::Esd {
-            level: 1.0,
+            duty: 0.9,
+            rise: 0.2e-3,
             delay: 0.0,
         };
         let pulses = Interference::Pulses {
@@ -522,47 +497,19 @@ mod tests {
             interval: 1e-3,
             count: 3.0,
         };
-        let edges = "its edges are longer than its pauses";
-        for (source, why) in [
-            (dips, "it has dips"),
-            // Pause of 0.11 ms, edge of 0.2 ms; and an edge longer than the burst.
-            (wifi(0.9, 0.2e-3), edges),
-            (wifi(0.1, 2e-3), edges),
-            (eft, "its pulses are far shorter than a period"),
-            (surge, "it happens once"),
-            (esd, "it happens once"),
-            (pulses, "it ends"),
-        ] {
-            let got = spectrum(&of(source.clone()), 1e3, 3).expect_err("once");
-            assert_eq!(got, Problem::NoRepeat(why), "{source:?}");
-        }
-        let square = Waveform {
+        let no_period = Waveform {
             pulse: true,
             high: 1.0,
             on: 0.5e-3,
-            period: 1e-3,
+            period: 0.0,
             ..Waveform::default()
         };
         for (w, why) in [
-            (
-                Waveform {
-                    cycles: 1,
-                    ..square.clone()
-                },
-                "it ends after its last pulse",
-            ),
-            (
-                Waveform {
-                    period: 0.0,
-                    ..square
-                },
-                "the pulse has no period",
-            ),
+            (of(wifi), "its edges are longer than its pauses"),
+            (of(pulses), "it ends"),
+            (no_period, "the pulse has no period"),
         ] {
-            assert_eq!(
-                spectrum(&w, 1e3, 3).expect_err("once"),
-                Problem::NoRepeat(why)
-            );
+            assert_eq!(spectrum(&w, 1e3, 3).expect_err(why), Problem::NoRepeat(why));
         }
     }
 

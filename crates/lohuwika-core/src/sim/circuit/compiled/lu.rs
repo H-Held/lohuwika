@@ -498,8 +498,10 @@ mod tests {
     #[test]
     fn a_tie_in_fill_prefers_the_diagonal() {
         let st = stamps(&[(0, 0), (0, 1), (1, 0), (1, 1)]);
-        let value = |s| if s == 1 || s == 4 { 3.0 } else { 1.0 };
-        assert_eq!(pivots(&st, value, 0), Some(vec![(0, 0), (1, 1)]));
+        // (0, 0) is below the pivot threshold (1e-3 < 1e-2 of its column), so (0, 1) is seen
+        // before (1, 1). All entries have the same fill: the diagonal one wins.
+        let value = |s| if s == 1 { 1e-3 } else { 1.0 };
+        assert_eq!(pivots(&st, value, 0), Some(vec![(1, 1), (0, 0)]));
     }
 
     #[test]

@@ -141,14 +141,17 @@ mod tests {
     #[test]
     fn exact_identities_hold_in_every_reduction_range() {
         use core::f64::consts::LN_2;
-        // e^(k ln 2) - 1 = 2^k - 1, for k = -1, 1, 4, 30 and 60.
-        for k in [-1_i32, 1, 4, 30, 60] {
+        // e^(k ln 2) - 1 = 2^k - 1, for k = -4, -1, 1, 4, 30 and 60.
+        for k in [-4_i32, -1, 1, 4, 30, 60] {
             let want = 2.0_f64.powi(k) - 1.0;
             let got = expm1(f64::from(k) * LN_2);
             // The argument k ln 2 is rounded: an error of |k ln 2| epsilon in the result.
             let limit = 2.0 * f64::EPSILON * (1.0 + f64::from(k).abs() * LN_2) * want.abs();
             assert!((got - want).abs() <= limit, "{k}: {got}");
         }
+        // Between 0.5 ln 2 and 0.44: e^0.4 - 1 = 0.49182469764127031..., within a few ulp
+        // of 5.6e-17.
+        assert!((expm1(0.4) - 0.491_824_697_641_270_3).abs() <= 3e-16);
         // x + x^2 / 2 for a small x keeps the digits that exp(x) - 1 loses.
         assert_eq!(expm1(1e-10), 1.000_000_000_05e-10);
     }

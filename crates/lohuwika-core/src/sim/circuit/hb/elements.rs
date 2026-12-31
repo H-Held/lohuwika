@@ -509,6 +509,8 @@ mod tests {
         assert!((step(4.0, 2.0, 0.1, 1.0) - want).abs() < 1e-15);
         // From a reverse voltage: to the critical voltage, not beyond the wanted one.
         assert_eq!(step(4.0, -1.0, 0.1, 1.0), 1.0);
+        // A negative critical voltage gives 0 here, which is beyond the wanted -0.1.
+        assert_eq!(step(-0.1, -2.0, 0.1, -1.0), -0.1);
         // A large step down with no logarithm left: the critical voltage.
         assert_eq!(step(2.0, 5.0, 0.1, 1.0), 1.0);
     }
