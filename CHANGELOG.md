@@ -21,6 +21,21 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - `scripts/test-levels.py`: count of all tests per level (unit, integration of a library, integration of the command
   line, end to end, doc), from the source without a build; `--csv`, `--check <cargo test log>`. Levels:
   [docs/TESTING.md](docs/TESTING.md#test-levels). No change of the programs. (Z)
+- `lohuwika-mcp`: live activity stream of KiCad by polling the PCB every 200 ms (selection, add, move, modify,
+  delete; `by` is `unknown`; no schematic events). `lohuwika-mcp watch [--json]` prints it for the human with the owner
+  token; MCP tools `activity_subscribe`, `activity_read` (level `read`) only with `--share-activity`; day log
+  `<project>-lohuwika/activity/<date>.jsonl` only with `--log-activity`. Slow clients get a `dropped` event after 1000
+  missed events. `get_status` names `events: polling (PCB only)`. New error -32020 `activity_off`
+  ([docs/api/mcp.md](docs/api/mcp.md#activity-stream-and-log), LoHuWiKa#026). (Y)
+- `lohuwika-mcp` simulation tools (level `simulate`): `sim_run(analysis)` (netlist of the open KiCad project by
+  `lohuwika import kicad` in a private temporary folder, `lohuwika run --progress=json`; run id, status, summary),
+  `sim_status(run_id)` (status, percent; a run of more than 60 s answers `running` at once), `sim_read_waveform(run_id,
+  signal, max_points)` (at most 20000 points, first and last kept), `sim_stop(run_id)`, `sim_run_tests(filter)`
+  (`lohuwika test --json`, per test status, broken check, measured value and limit). KiCad files are only read
+  ([docs/api/mcp.md](docs/api/mcp.md#simulation-tools), LoHuWiKa#025). (Y)
+- `lohuwika test`: `--filter <text>` (tests whose name contains the text), `--netlist <file>` (replaces the key
+  `netlist`); test report 1.2 with `failure.limit`, the broken limit ([docs/api/test.md](docs/api/test.md),
+  LoHuWiKa#025). (Y)
 - Part format: optional key `winding_return_radius` of `[inductor]` for toroids. `lohuwika layout stray` then takes the winding and
   its return wire as two round turns. With the parts of the source notes the ratios are 64 (drum against toroid) and 14 (return
   outside against on top). Parts without the key give the same voltages as before (LoHuWiKa#290). (Y)
@@ -610,6 +625,27 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika-mcp`: Ctrl+C while a tool waits for `lohuwika import` or `kicad-cli` ends that program too and removes its temporary folder; before, both
+  stayed (LoHuWiKa#375). (Z)
+- `lohuwika layout dc` and `layout coil`: a board thickness that is not above 0 counts as 1.6 mm, as in `layout thermal`; before, E0902 with
+  `residual NaN`. `layout thermal`: a count of images or states too large for a number gives E0903; before, it wrapped to 0
+  (LoHuWiKa#372). (Z)
+- `.hb` takes delayed `wifi` and `rfam` sources; before, the check of the steady state ended with E1157. `SIN` without a frequency gives E1153 and names
+  the reason. Tables of a part that harmonic balance does not use (ferrite bead, `l_vs_current` of coupled windings) give a warning
+  ([docs/api/hb.md](docs/api/hb.md#limits), LoHuWiKa#370). (Z)
+- A library part with `[fuse]` whose `rating_a` (or another parameter of the fuse) has the type `enum` or `string` is refused with E0005;
+  before, the index of the choice counted as the rating. `.stim ... pwl file=` reads tables of `lohuwika layout thermal --csv` with
+  a comma in a pad number, also `col="T(U1.1,2)"` ([docs/api/layout.md](docs/api/layout.md), LoHuWiKa#371). (Z)
+- `.step dec` and `.step oct` with very many points give E1050 at once; before, the program computed the factor of a step for minutes. A tiny
+  range with up to 4e9 points ends at once too. Values of sweeps with up to 3e6 points per decade keep their bits (LoHuWiKa#368). (Z)
+- `lohuwika run` with `--mc`, `--wc` or a `.step` line refuses `--ac-format`, `--noise-detail` and `--strict` with exit code 2. Before, they were
+  ignored without a message ([docs/api/step.md](docs/api/step.md), LoHuWiKa#367). (Z)
+- `lohuwika live --mc --library`: `.tol` takes parameters of library parts, as `run --mc` does; before, it ended with E1062. Warnings
+  about the netlist come once at the start ([docs/api/live.md](docs/api/live.md#when-it-runs), LoHuWiKa#366). (Z)
+- `lohuwika import asc`: `.hb`, `K` lines with two inductors and `F` lines are copied; before, they became comments, so the
+  coupling of a transformer was lost. `.dc` with `list`, `dec` or `oct` becomes a comment with a warning; before, `run` stopped at it.
+  A coupling of 1 or more stays a comment, because `run` refuses it. `.meas` lines next to `.hb` become comments
+  ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#369). (Z)
 - Example `examples/esp32-demo`: the button step comes at 58 ms and the run ends at 80 ms, 10 ms later than before. The firmware
   starts at 53 ms in the current lohuwika-emu (emu#052, emu#053). Measured values and limits are unchanged (LoHuWiKa#332). (Z)
 - `lohuwika import kicad`: a `<project>.lohuwika.toml` that is there but cannot be read is an error (E1498); before, its

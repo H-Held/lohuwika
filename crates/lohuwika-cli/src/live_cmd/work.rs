@@ -13,9 +13,7 @@ use lohuwika_layout::config::{Config, LiveSource};
 use lohuwika_layout::live::{check, value, Checked};
 use lohuwika_layout::LayoutError;
 use lohuwika_spice::import::ImportOptions;
-use lohuwika_spice::netlist::{
-    flatten, flatten_with_parts, step_sweep, tolerances, FlatNetlist, FlattenOptions, Toleranced,
-};
+use lohuwika_spice::netlist::{step_sweep, tolerances_with_parts, FlatNetlist, Toleranced};
 use serde_json::{json, Value};
 
 use super::watch::Bytes;
@@ -98,11 +96,7 @@ impl Monte {
         } else {
             Some(parts_cmd::load(&w.libraries, err).map_err(|f| f.code)?)
         };
-        let flat = if library.is_some() {
-            flatten_with_parts(&deck, &FlattenOptions::default())
-        } else {
-            flatten(&deck, &FlattenOptions::default())
-        };
+        let flat = ImportOptions::default().flatten(&deck, library.is_some(), &[]);
         let simulation = crate::import(&flat, library.as_ref(), &ImportOptions::default(), err)
             .map_err(|f| f.code)?;
         boards::print_notices(&simulation.board_notices, err);
@@ -112,9 +106,12 @@ impl Monte {
             let _ = writeln!(err, "{}: error E1063: {text}", w.netlist);
             return Err(EXIT_INPUT);
         }
-        let tol = tolerances(&flat).map_err(|e| {
-            step_cmd::refused(err, e.code, &e.loc.file, e.loc.line, &e.message).code
-        })?;
+        // The runs print none.
+        for w in &simulation.warnings {
+            let _ = writeln!(err, "{}", w.format_with("warning"));
+        }
+        let tol = tolerances_with_parts(&flat, library.as_ref());
+        let tol = tol.map_err(|e| crate::step_refused(&e, err))?;
         let mut params = Vec::new();
         for p in &config.live {
             let name = p.element.to_ascii_lowercase();

@@ -15,7 +15,7 @@ FAIL too fast: v(out) min = 0.632 V at 0.001 s (1 ms)
 ## Command line
 
 ```text
-lohuwika test <project> [--test <name>]... [--library <dir>]... [--ratings <mode>] [--json] [-o <csv>]
+lohuwika test <project> [--test <name>]... [--filter <text>] [--netlist <file>] [--library <dir>]... [--ratings <mode>] [--json] [-o <csv>]
 ```
 
 - `<project>`: project file `<name>.lohuwika.toml`, a folder with exactly one
@@ -26,6 +26,13 @@ lohuwika test <project> [--test <name>]... [--library <dir>]... [--ratings <mode
   netlist given on the command line wins.
 - Without `--test`: all tests, in file order, in one call.
 - `--test <name>`: only this test. May repeat. Tests still run in file order.
+- `--filter <text>`: only the tests whose name contains `<text>`, not case sensitive, in file
+  order (LoHuWiKa#025). Not together with `--test` (exit 2). No test matches: no test runs,
+  exit 0, text `no test name contains '<text>' in <file>`, JSON `"tests": []`.
+- `--netlist <file>`: this netlist instead of the key `netlist` of the project file, relative to
+  the current folder (LoHuWiKa#025). The project file then needs no key `netlist`. Its other
+  paths stay relative to its own folder. `lohuwika-mcp` uses it for the netlist that
+  `lohuwika import kicad` made in a temporary folder.
 - `--library <dir>`: part library, as `lohuwika run --library` ([library.md](library.md)).
   May repeat. Without it a netlist with library parts is an error.
 - `--ratings warn|strict|off`: [limits of library parts](ratings.md#limits-a-part-declares).
@@ -163,17 +170,17 @@ ERROR <name>: <code> <message>
   JSON report has the full values.
 - No `[[tests]]` in the file: one line `no [[tests]] in <file>`, exit 0.
 
-## Test report 1.1 (`--json`)
+## Test report 1.2 (`--json`)
 
 One JSON object on standard output, nothing else on standard output:
 
 ```json
-{"test_report_version": "1.1",
+{"test_report_version": "1.2",
  "tests": [
   {"name": "settles", "status": "pass", "duration_ms": 2, "failure": null},
   {"name": "too fast", "status": "fail", "duration_ms": 1,
    "failure": {"check": "v(out) min", "probe": "v(out)",
-               "value": 0.6321205142166393, "unit": "V", "time": 0.001}},
+               "value": 0.6321205142166393, "unit": "V", "time": 0.001, "limit": 0.98}},
   {"name": "bus", "status": "error", "duration_ms": 0, "failure": null,
    "message": "E1442 unknown probe 'v(vbus)' in test 'bus'"}
  ]}
@@ -181,12 +188,12 @@ One JSON object on standard output, nothing else on standard output:
 
 | Field | Meaning |
 |---|---|
-| `test_report_version` | `"1.1"`. MAJOR changes when a field changes meaning or goes away; MINOR adds fields |
+| `test_report_version` | `"1.2"`. MAJOR changes when a field changes meaning or goes away; MINOR adds fields |
 | `tests[]` | one entry per test run, in run order; `[]` without tests |
 | `name` | test name |
 | `status` | `pass`, `fail` or `error` |
 | `duration_ms` | wall time of the test (simulation and checks), whole ms |
-| `failure` | `null`, or for `fail`: `check`, `probe`, `value`, `unit` (`V`, `A`, or that of a limit), `time` (s). `value` is `null` when the value of a limit is not a number |
+| `failure` | `null`, or for `fail`: `check`, `probe`, `value`, `unit` (`V`, `A`, or that of a limit), `time` (s). `value` is `null` when the value of a limit is not a number. Since 1.2 also `limit`: the broken limit in `unit` (`min` or `max` of the entry, the limit of the part, or the allowed count of `limit_violations`); `null` when it is not a number |
 | `message` | only for `error`: `<code> <text>`, the code first |
 | `comm_overrides` | next to `tests`, only with `[[comm_tolerance]]` in the project file: changed [timing tolerances](comm-tolerance.md#own-limits) with `protocol`, `mode`, `unit`, `old`, `new`, `reason`. The text report has one `notice:` line each before the last line |
 | `limits` | since 1.1, only with library parts that declare limits: the violated ones, fields as in the [run report](report.md#json) |

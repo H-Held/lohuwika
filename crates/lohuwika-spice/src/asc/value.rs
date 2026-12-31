@@ -81,6 +81,11 @@ fn split_words(text: &str, n: usize) -> (&str, &str) {
     text.split_at(text.len() - rest.len())
 }
 
+/// `text` behind its first `n` words.
+pub(super) fn behind_words(text: &str, n: usize) -> &str {
+    split_words(text, n).1.trim_matches(separator)
+}
+
 /// [`numbers`] behind the first `n` words.
 fn behind(text: &str, n: usize) -> String {
     let (names, values) = split_words(text, n);
@@ -111,7 +116,7 @@ pub(super) fn element(kind: char, text: &str) -> String {
         // `POLY(1) in 0 ...`: nets between the numbers. `lohuwika run` does not take it.
         'e' | 'g' if keyword(text).is_some_and(|w| w == "poly") => text.to_owned(),
         'r' | 'c' | 'l' | 'v' | 'i' | 'b' | 'e' | 'g' => numbers(text),
-        'd' => behind(text, 1),
+        'd' | 'f' => behind(text, 1),
         _ => assigned(text),
     }
 }
@@ -119,8 +124,8 @@ pub(super) fn element(kind: char, text: &str) -> String {
 /// Numbers of a whole element line of `kind`.
 pub(super) fn element_line(kind: char, line: &str) -> String {
     match kind {
-        'r' | 'c' | 'l' | 'v' | 'i' | 'b' => behind(line, 3),
-        'd' => behind(line, 4),
+        'r' | 'c' | 'l' | 'v' | 'i' | 'b' | 'k' => behind(line, 3),
+        'd' | 'f' => behind(line, 4),
         'e' | 'g' => match keyword(split_words(line, 3).1) {
             Some(w) if w == "poly" => line.to_owned(),
             Some(_) => behind(line, 3),
@@ -300,6 +305,7 @@ mod tests {
             assert_eq!(element_line(kind.expect("kind"), given), want);
         }
         assert_eq!(element('d', "1N4148 1k5"), "1N4148 1.5k");
+        assert_eq!(element('f', "V4k7 4k7"), "V4k7 4.7k");
         assert_eq!(element('g', "POLY(1) 1p8 0 0 1"), "POLY(1) 1p8 0 0 1");
         assert_eq!(element('x', "2N2222 r=4K7"), "2N2222 r=4.7K");
     }

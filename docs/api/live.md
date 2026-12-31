@@ -121,7 +121,9 @@ lohuwika live board.kicad_pcb --live stdout --netlist supply.cir --mc 200 --seed
   change. A file that stays half written for longer is E1420, and the next content is a new state.
 - As soon as a new content is seen, the analysis of the state before is stopped. None of its lines follows,
   so a state that was replaced has no last `mc_stats`.
-- The config file, the netlist and the part library are read at the start only.
+- The config file and the netlist are read at the start only. The part library is checked at the start and read again for
+  every state of the board. A library that is gone then gives an `error` line, and the program goes on.
+- Warnings about the netlist come once at the start, on standard error.
 
 ### Lines
 

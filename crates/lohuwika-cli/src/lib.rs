@@ -146,6 +146,7 @@ const USAGE_TEXT: &str = "Usage:
                                    print the selectable checks with their source
                                    (--library <dir>: part library of the netlist)
   lohuwika test <project|folder> [--test <name>]... [--json] [-o <csv>]
+              [--filter <text>] [--netlist <file>]
               [--library <dir>]... [--ratings warn|strict|off]
                                    run the [[tests]] of the project file (docs/api/test.md)
   lohuwika check-project <project|folder> [--library <dir>]... [--json]
@@ -521,8 +522,8 @@ fn usage(out: &mut dyn Write, version: &str) -> i32 {
     EXIT_OK
 }
 
-/// Stop the running command as Ctrl+C does (LoHuWiKa#124): `report --watch` ends with exit 0,
-/// `route` saves its state and ends with exit 130. Without a running command no effect: the
+/// Stop the running command as Ctrl+C does (LoHuWiKa#124): `report --watch` and `live` end with exit
+/// 0, `route` saves its state and ends with exit 130. Without a running command no effect: the
 /// next command resets the flag at its start.
 pub fn request_stop() {
     interrupt::request();
@@ -1169,8 +1170,12 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
         (steady.given(), "--steady"),
         (shoot.given(), "--shoot"),
         (progress.on(), "--progress"),
+        // LoHuWiKa#367: before, they did nothing.
+        (ac_format.is_some(), "--ac-format"),
+        (noise_detail, "--noise-detail"),
+        (strict, "--strict"),
     ];
-    let conflict = other.iter().find(|(given, _)| *given).map(|(_, o)| *o);
+    let conflict = record_cmd::conflict(&other);
     if mc.is_some() && wc {
         return report::usage_code(err, "E1060", "choose --mc or --wc");
     }
@@ -1242,11 +1247,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
         if !matches!(lohuwika_spice::netlist::step_sweep(&deck), Ok(None)) {
             return usage_error(err, &format!("{what} cannot be used with .step"));
         }
-        let flat = if libraries.is_empty() {
-            opt.flatten(&deck, false, &[])
-        } else {
-            opt.flatten(&deck, true, &[])
-        };
+        let flat = opt.flatten(&deck, !libraries.is_empty(), &[]);
         if flat.directives.iter().any(|d| d.name == ".fft") {
             fft_cmd::not_with(what, err);
         }
@@ -1263,9 +1264,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
             };
         let tol = match lohuwika_spice::netlist::tolerances_with_parts(&flat, parts.as_ref()) {
             Ok(t) => t,
-            Err(e) => {
-                return step_cmd::refused(err, e.code, &e.loc.file, e.loc.line, &e.message).code
-            }
+            Err(e) => return step_refused(&e, err),
         };
         let method = match mc {
             Some(n) => step_cmd::Method::MonteCarlo(
@@ -1299,9 +1298,7 @@ pub(crate) fn run_command(args: &[String], out: &mut dyn Write, err: &mut dyn Wr
     if let Some(deck) = stepped {
         let sweep = match lohuwika_spice::netlist::step_sweep(&deck) {
             Ok(s) => s,
-            Err(e) => {
-                return step_cmd::refused(err, e.code, &e.loc.file, e.loc.line, &e.message).code
-            }
+            Err(e) => return step_refused(&e, err),
         };
         if let Some(sweep) = sweep {
             if let Some(option) = conflict {
@@ -1476,6 +1473,35 @@ impl RunOutcome {
     fn error(code: &str, message: String) -> Self {
         Self::failed(vec![(code.to_owned(), message)])
     }
+
+    /// Wrong options, found after the netlist was read: [`usage_error`].
+    fn usage(err: &mut dyn Write, text: String) -> Self {
+        Self {
+            code: usage_error(err, &text),
+            ..Self::error(report::INPUT, text)
+        }
+    }
+
+    /// As [`RunOutcome::usage`], with an error code.
+    fn usage_code(err: &mut dyn Write, code: &str, text: &str) -> Self {
+        Self {
+            code: report::usage_code(err, code, text),
+            ..Self::error(code, text.to_owned())
+        }
+    }
+
+    /// Nothing to report: exit code [`EXIT_OK`].
+    fn good() -> Self {
+        Self {
+            code: EXIT_OK,
+            ..Self::failed(Vec::new())
+        }
+    }
+}
+
+/// Print the error of a `.step` or `.tol` line; the exit code.
+fn step_refused(e: &lohuwika_spice::netlist::StepError, err: &mut dyn Write) -> i32 {
+    step_cmd::refused(err, e.code, &e.loc.file, e.loc.line, &e.message).code
 }
 
 /// Error in `[[comm_tolerance]]` of the project file (LoHuWiKa#041).
@@ -1737,16 +1763,10 @@ fn simulate(
     temperature_notices(&simulation, err);
     if !written.fft_out.is_empty() && simulation.ffts.is_empty() {
         let (code, text) = fft_cmd::NO_FFT;
-        return RunOutcome {
-            code: report::usage_code(err, code, text),
-            ..RunOutcome::error(code, text.to_owned())
-        };
+        return RunOutcome::usage_code(err, code, text);
     }
     if let Err((code, text)) = written.choice.fits(&simulation) {
-        return RunOutcome {
-            code: report::usage_code(err, code, text),
-            ..RunOutcome::error(code, text.to_owned())
-        };
+        return RunOutcome::usage_code(err, code, text);
     }
     if simulation.dc.is_some() {
         let options = &written.output;
@@ -1754,10 +1774,7 @@ fn simulate(
         if binary || options.thin.is_some() {
             let option = if binary { "--format bin" } else { "--thin" };
             let text = format!("{option} cannot be used with .dc");
-            return RunOutcome {
-                code: usage_error(err, &text),
-                ..RunOutcome::error(report::INPUT, text)
-            };
+            return RunOutcome::usage(err, text);
         }
     }
     let ac_text = match &simulation.ac {
@@ -1786,26 +1803,17 @@ fn simulate(
             .map(|option| format!("{option} cannot be used with .hb")),
     };
     if let Some(text) = ac_text.or(noise_text).or(pz_text).or(hb_text) {
-        return RunOutcome {
-            code: usage_error(err, &text),
-            ..RunOutcome::error(report::INPUT, text)
-        };
+        return RunOutcome::usage(err, text);
     }
     if let Err(name) = page.choose(&simulation, err) {
         let text = format!("--report-signals: unknown signal '{name}'");
-        return RunOutcome {
-            code: report::usage_code(err, html_report::UNKNOWN, &text),
-            ..RunOutcome::error(html_report::UNKNOWN, text)
-        };
+        return RunOutcome::usage_code(err, html_report::UNKNOWN, &text);
     }
     let steady = simulation.settings.pattern.clone();
     if let Some(s) = &steady {
         if !simulation.transient {
             let text = "--steady needs a .tran analysis".to_owned();
-            return RunOutcome {
-                code: usage_error(err, &text),
-                ..RunOutcome::error(report::INPUT, text)
-            };
+            return RunOutcome::usage(err, text);
         }
         if let Err((code, text)) = steady_cmd::check(&simulation.circuit, s) {
             let _ = writeln!(err, "lohuwika: error {code}: {text}");
@@ -1814,10 +1822,7 @@ fn simulate(
     }
     if written.shoot.is_some() && !simulation.transient {
         let text = "--shoot needs a .tran analysis".to_owned();
-        return RunOutcome {
-            code: usage_error(err, &text),
-            ..RunOutcome::error(report::INPUT, text)
-        };
+        return RunOutcome::usage(err, text);
     }
     if !simulation.transient {
         if written.reuse.is_some() {
@@ -1833,10 +1838,7 @@ fn simulate(
         ];
         if let Some(option) = record_cmd::conflict(&given) {
             let text = format!("{option} needs a .tran analysis");
-            return RunOutcome {
-                code: usage_error(err, &text),
-                ..RunOutcome::error(report::INPUT, text)
-            };
+            return RunOutcome::usage(err, text);
         }
         if written.cache == Some(true) {
             let _ = writeln!(err, "cache: off without .tran");
@@ -2005,12 +2007,7 @@ fn simulate(
     let sidecar = match cache::read_sidecar(netlist) {
         Ok(s) => s,
         Err(cache::SidecarError::Usage(text)) => {
-            let _ = writeln!(err, "lohuwika: error: {text}");
-            let _ = writeln!(err, "Run 'lohuwika --help' for usage.");
-            return RunOutcome {
-                code: EXIT_USAGE,
-                ..RunOutcome::error(report::INPUT, text)
-            };
+            return RunOutcome::usage(err, text);
         }
         Err(cache::SidecarError::Input(text)) => {
             let _ = writeln!(err, "{text}");
@@ -2026,8 +2023,8 @@ fn simulate(
     simulation.settings.threads = threads.unwrap_or(0);
     simulation.settings.max_ram = written.max_ram.or(sidecar.max_ram).flatten();
     timing.max_ram = simulation.settings.max_ram;
-    let solver_only = cosim.config.is_empty() && power.is_empty() && simulation.transient;
-    let mut want_cache = written.cache.unwrap_or(sidecar.cache) && simulation.transient;
+    let solver_only = cosim.config.is_empty() && power.is_empty();
+    let mut want_cache = written.cache.unwrap_or(sidecar.cache);
     // LoHuWiKa#173: the detection is a run of its own, before the shooting.
     let mut probe = None;
     if written.shoot_auto {

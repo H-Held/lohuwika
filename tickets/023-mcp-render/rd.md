@@ -1,10 +1,10 @@
 # 023 - MCP tools: images of schematic sheets and PCB areas
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (kicad-cli output handling, SVG to PNG, coordinate mapping for zoom, several KiCad versions)
 - Task: INT-10
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/023-mcp-render
 - Merge into: dev

@@ -28,6 +28,11 @@ fn check(name: &str, failed: Option<String>) -> Check {
     }
 }
 
+/// No check failed.
+pub fn passed(checks: &[Check]) -> bool {
+    checks.iter().all(|c| c.failed.is_none())
+}
+
 /// The physics checks of every state, then those of `[expect]`.
 pub fn all(s: &Scenario, log: &Log) -> Vec<Check> {
     let mut out = physics(log);

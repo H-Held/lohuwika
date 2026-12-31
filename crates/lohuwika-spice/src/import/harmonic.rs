@@ -57,21 +57,8 @@ impl Importer<'_> {
         let Some(hb) = &self.sim.hb else {
             return Ok(());
         };
-        let others = [
-            (".tran", self.tran.present),
-            (".dc", self.sim.dc.is_some()),
-            (".ac", self.sim.ac.is_some()),
-            (".noise", self.sim.noise.is_some()),
-            (".pz", self.sim.pz.is_some()),
-        ];
-        if let Some((other, _)) = others.iter().find(|o| o.1) {
-            let text = format!(".hb: not together with {other} in one netlist");
-            return fail(&hb.loc, text);
-        }
-        if let Some(d) = measures.first().or(ffts.first()) {
-            return fail(&d.loc, format!("{}: not together with .hb", d.name));
-        }
-        Ok(())
+        let more = [(".pz", self.sim.pz.is_some())];
+        self.analysis_alone((".hb", &hb.loc), &more, measures, ffts)
     }
 
     /// A pulse without a period of its own would get the end time of the transient.

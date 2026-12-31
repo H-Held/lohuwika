@@ -16,6 +16,7 @@ pub use crate::board::NO_DOCUMENT;
 use crate::error::McpError;
 use crate::kicad::{KicadClient, KicadError, AS_UNHANDLED};
 use crate::kicad_cli::{self, RunError};
+use crate::leftovers;
 use crate::proto::{self, Writer};
 use crate::server::{Context, Log};
 use crate::tools::{Component, Kind, Level, Param, Tool};
@@ -278,8 +279,21 @@ fn kicad_binary_path(k: &KicadClient) -> Option<PathBuf> {
     (!p.is_empty()).then(|| PathBuf::from(p))
 }
 
+/// Folder and name of the open project: from the open board, else from `${KIPRJMOD}` and
+/// `${PROJECTNAME}`. `None`: no project open. Also used by the simulation tools (LoHuWiKa#025).
+///
+/// # Errors
+/// KiCad problems of `GetOpenDocuments`.
+pub fn open_project(k: &KicadClient) -> Result<Option<(String, String)>, McpError> {
+    let pcb = open_documents(k, DOCTYPE_PCB)?
+        .into_iter()
+        .find(|d| !d.project_dir.is_empty() && !d.project_name.is_empty())
+        .map(|d| (d.project_dir, d.project_name));
+    Ok(pcb.or_else(|| project_from_variables(k)))
+}
+
 /// Folder and name of the active project from `${KIPRJMOD}` and `${PROJECTNAME}`.
-fn project_from_variables(k: &KicadClient) -> Option<(String, String)> {
+pub(crate) fn project_from_variables(k: &KicadClient) -> Option<(String, String)> {
     let r = k
         .request(
             "kiapi.common.commands.ExpandTextVariables",
@@ -302,8 +316,15 @@ pub(crate) struct TempDir(pub(crate) PathBuf);
 
 impl TempDir {
     pub(crate) fn new(root: &Path) -> Result<Self, McpError> {
-        let fail =
-            |e: String| McpError::check_failed(format!("cannot create a temporary folder: {e}"));
+        Self::create(root, "check").map_err(McpError::check_failed)
+    }
+
+    /// `lohuwika-mcp-<what>-<process>-<random>` in `root`.
+    ///
+    /// # Errors
+    /// The text says why there is no folder.
+    pub(crate) fn create(root: &Path, what: &str) -> Result<Self, String> {
+        let fail = |e: String| format!("cannot create a temporary folder: {e}");
         let mut r = [0u8; 8];
         getrandom::fill(&mut r).map_err(|e| fail(e.to_string()))?;
         let hex: String = r.iter().map(|x| format!("{x:02x}")).collect();
@@ -314,7 +335,7 @@ impl TempDir {
                 .map_err(|e| fail(e.to_string()))?
                 .join(root)
         };
-        let p = root.join(format!("lohuwika-mcp-check-{}-{hex}", std::process::id()));
+        let p = root.join(format!("lohuwika-mcp-{what}-{}-{hex}", std::process::id()));
         // Windows: the user's temporary folder is private already.
         #[cfg_attr(not(unix), allow(unused_mut))]
         let mut b = std::fs::DirBuilder::new();
@@ -323,7 +344,7 @@ impl TempDir {
             use std::os::unix::fs::DirBuilderExt;
             b.mode(0o700);
         }
-        b.create(&p).map_err(|e| fail(e.to_string()))?;
+        leftovers::folder(&p, || b.create(&p)).map_err(|e| fail(e.to_string()))?;
         Ok(Self(p))
     }
 }
@@ -331,6 +352,7 @@ impl TempDir {
 impl Drop for TempDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
+        leftovers::forget_folder(&self.0);
     }
 }
 

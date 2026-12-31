@@ -156,10 +156,9 @@ impl Linear<'_> {
             let across = v[0] - v[2];
             let on = self.bias.on[k];
             let own: [Option<(usize, usize, Density)>; 2] = match d.kind() {
-                _ if matches!(d.small, SmallSignal::Admittance(_)) => {
-                    [Some((d.a, d.b, Density::Form)), None]
-                }
-                Kind::R if matches!(d.small, SmallSignal::Bead(_)) => {
+                kind if matches!(d.small, SmallSignal::Admittance(_))
+                    || (kind == Kind::R && matches!(d.small, SmallSignal::Bead(_))) =>
+                {
                     [Some((d.a, d.b, Density::Form)), None]
                 }
                 Kind::R => [Some((d.a, d.b, white(thermal / d.v.abs()))), None],

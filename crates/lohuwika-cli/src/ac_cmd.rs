@@ -205,16 +205,6 @@ pub(crate) fn failure_of(
     RunOutcome::error(code, text)
 }
 
-fn good() -> RunOutcome {
-    RunOutcome {
-        code: crate::EXIT_OK,
-        outcomes: Vec::new(),
-        errors: Vec::new(),
-        power: Vec::new(),
-        limits: None,
-    }
-}
-
 /// The two lines with the margins, and a notice when the probe looks turned around.
 fn margin_lines(m: &LoopMargins, probe: &str) -> String {
     let line = |name: &str, unit: &str, margin: Option<Margin>, choice: &str| {
@@ -268,7 +258,7 @@ fn run_loop(
     match solved {
         Ok(margins) => {
             let _ = err.write_all(margin_lines(&margins, &probe.name).as_bytes());
-            good()
+            RunOutcome::good()
         }
         Err(e) => failure(e, what.netlist, simulation, err),
     }
@@ -324,7 +314,7 @@ pub(crate) fn run(
         code,
         errors: measure_cmd::errors(code, &outcomes),
         outcomes,
-        ..good()
+        ..RunOutcome::good()
     }
 }
 

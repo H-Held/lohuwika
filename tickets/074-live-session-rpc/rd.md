@@ -1,10 +1,10 @@
 # 074 - Live session: change values while the simulation runs
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (engine state across parameter changes, versioned RPC, concurrency with Studio)
 - Task: INT-14 (part: JSON-RPC session), ENG-11 user
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/074-live-session
 - Merge into: dev

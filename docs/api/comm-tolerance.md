@@ -100,7 +100,7 @@ reason = "receiver with 32 samples per bit"   # required
 - `lohuwika run`, `lohuwika test` and `comm check --config` print on standard error
   `notice: tolerance for <protocol> <mode> changed by user: <old> -> <new> (reason: <reason>)`.
 - The report files name it too: `comm_overrides` in the JSON of [run](report.md#json) and
-  [test](test.md#test-report-11---json), a property in JUnit, the messages of the HTML page, a line in the
+  [test](test.md#test-report-12---json), a property in JUnit, the messages of the HTML page, a line in the
   text of `lohuwika test`.
 - Above the physical limit it is allowed, with
   `warning: <protocol> <mode> limit <new> is above the physical limit <hard>; frames will fail`.
@@ -118,6 +118,7 @@ time     | link | protocol | mode | measured | limit
 ```
 
 - `lohuwika run --strict`: a violation ends with exit code 3 and `error E0800: <n> communication tolerance violations`.
+  Not with `--mc`, `--wc` and `.step`.
 - `lohuwika test`: a violation gives the test the status `error` with E0800.
 - **Not yet:** no command reports links by itself. The coupling with firmware emulators (SIL-01) will do it.
 

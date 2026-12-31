@@ -99,7 +99,7 @@ impl ThermalConfig {
         for e in &t.entries {
             let line = e.key_span.start.line;
             let bad = |what: &str| invalid(path, line, &format!("{} must be {what}", e.key));
-            // Smallest value, and whether it is allowed itself.
+            // Where the value goes, and whether it may be 0.
             let (slot, zero) = match e.key.as_str() {
                 "k_copper" => (&mut self.k_copper, true),
                 "k_fr4_in_plane" => (&mut self.k_fr4_in_plane, true),

@@ -95,11 +95,12 @@ currents hold a node.
   stable states: the result is the one near the operating point.
 - **Not supported** (E1154): gate drivers with delays, drivers and loads with a schedule, state machines, power monitors,
   devices with an own function of the frequency.
-- **Not periodic** (E1153): damped sines, PWL and file sources, pulses with a count or without a period, mains
+- **Not periodic** (E1153): damped sines, PWL and file sources, pulses with a count or without a period, sines without a frequency, mains
   with dips, surge, burst and ESD. A formula with `time` is compared with itself up to 10000 periods later.
 - **Switches** use the mean conductance around each sample. Two switches that change at the same time can both conduct a part of one sample:
   the current spike is wrong, and the warning about too few harmonics shows it.
-- **Ferrite beads** use the inductor and the resistor of the part, as a transient does, not the tables of `.ac`.
+- **Ferrite beads** use the inductor and the resistor of the part, as a transient does, not the tables of `.ac`. A warning says
+  so, also for `l_vs_current` of coupled windings.
 - `.options linexact` has no effect.
 - A pulse with edges of length 0 has ideal edges here. In a transient they get a length.
 - **Resonance without losses** exactly at a harmonic has no solution (E1155). Near to it the result is finite, but a real
@@ -121,7 +122,7 @@ currents hold a node.
 | No convergence in 100 Newton steps | `<netlist>: error E1150: .hb did not converge (residual <r>)`, then `hint: try more harmonics or shooting (030)` | 1 | E1150 |
 | Number of harmonics | `<file>:<line>: error E1151: .hb harmonics must be 1 to 1000` | 1 | E1151 |
 | Frequency of a source | `<netlist>: error E1152: source <s> frequency <f> is not a harmonic of <f0>`<br>`<netlist>: error E1152: source <s> frequency <f> is harmonic <k> of <f0>, above the <n> harmonics of .hb` | 1 | E1152 |
-| Source that does not repeat | `<netlist>: error E1153: source <s> does not repeat with <f0> Hz: <reason>`, for a pulse without a period `<file>:<line>: error E1153: ...` | 1 | E1153 |
+| Source that does not repeat | `<netlist>: error E1153: source <s> does not repeat with <f0> Hz: <reason>`, for a pulse without a period and a sine without a frequency `<file>:<line>: error E1153: ...` | 1 | E1153 |
 | Part without a periodic form | `<netlist>: error E1154: .hb: element <e>: <what> is not supported` | 1 | E1154 |
 | Direct voltage or current that is free | `<netlist>: error E1155: .hb: the direct voltages or currents are not unique: <names>. ...` | 1 | E1155 |
 | Resonance without losses at a harmonic | `<netlist>: error E1155: .hb: no unique solution at harmonic <k> (<f> Hz): <names>. ...` | 1 | E1155 |

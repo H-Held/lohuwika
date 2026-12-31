@@ -232,20 +232,41 @@ pub fn parse(text: &str, file: &str) -> Result<Measurement, MeasurementError> {
     parse_axis(text, file, Axis::Time)
 }
 
+/// Fields of a CSV line. A field in quotes may hold commas, `""` in it is a quote (LoHuWiKa#371).
+fn fields(line: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                chars.next();
+                field.push(c);
+            }
+            '"' if quoted || trim(&field).is_empty() => quoted = !quoted,
+            ',' if !quoted => out.push(std::mem::take(&mut field)),
+            _ => field.push(c),
+        }
+    }
+    out.push(field);
+    out.iter().map(|f| trim(f).to_owned()).collect()
+}
+
 /// The columns `T(<REF.PAD>)` and `T(<REF>)` in degC of a table of `lohuwika layout thermal --csv`
 /// (LoHuWiKa#037), for the ambient temperature of a part (LoHuWiKa#038 R4). `None`: another file.
 /// The row `inf`, the steady state, is no time and ends the table.
 fn board_temperatures(text: &str, file: &str) -> Option<Result<Measurement, MeasurementError>> {
     let mut lines = content(text);
     let (first, header) = lines.next()?;
-    let head: Vec<&str> = header.split(',').map(trim).collect();
+    let head = fields(header);
     if head[0] != "t_s" {
         return None;
     }
     let names = head.iter().enumerate();
     let chosen: Vec<(usize, &str)> = names
         .filter(|(_, n)| n.starts_with("T(") && n.ends_with(')'))
-        .map(|(k, n)| (k, *n))
+        .map(|(k, n)| (k, n.as_str()))
         .collect();
     if chosen.is_empty() {
         let text = "no column T(<REF>): add the part to [[heat_source]] or its pads to the config";
@@ -257,7 +278,7 @@ fn board_temperatures(text: &str, file: &str) -> Option<Result<Measurement, Meas
     // Same line numbers as in the file.
     let mut at = first;
     for (line, row) in lines {
-        let cells: Vec<&str> = row.split(',').map(trim).collect();
+        let cells = fields(row);
         if cells[0] == "inf" {
             break;
         }
@@ -268,10 +289,10 @@ fn board_temperatures(text: &str, file: &str) -> Option<Result<Measurement, Meas
         }
         table.push_str(&"\n".repeat(line - at));
         at = line;
-        table.push_str(cells[0]);
+        table.push_str(&cells[0]);
         for (k, _) in &chosen {
             table.push(',');
-            table.push_str(cells[*k]);
+            table.push_str(&cells[*k]);
         }
     }
     let result = parse_axis(&table, file, Axis::Time).map(|mut m| {

@@ -1012,7 +1012,7 @@ while the run goes on and always ends with a complete row.
 | `T(<REF.PAD>)`, `T(<REF>)` | mean temperature of a pad (copper cells of all layers) and of the area of a part, °C |
 
 The table can be the ambient temperature of a [fuse](../parts/fuses.md#ambient-temperature) (LoHuWiKa#038):
-`.stim XF1 t_ambient pwl file=heat.csv col=T(F1)`.
+`.stim XF1 t_ambient pwl file=heat.csv col=T(F1)`. A pad number with a comma needs quotes: `col="T(U1.1,2)"`.
 
 In the row `inf` the energies are those of one second. The input comes from the voltages and currents of the ports
 and from the config, stored and leaving energy from the temperatures: the balance is a check, not a
@@ -1145,7 +1145,7 @@ the amounts, as if all peaks came together. Assumptions:
 | Air gap (`gap_position`, `gap_width_mm`, `l_vs_current`) | Magnetic circuit with a centre leg and a return over the outer legs. The turns follow from the inductance at 0 A. The core halves have the magnetic voltage that drops in the return path: nearly all ampere turns for `outer_leg`, only the part of the ferrite for `center_leg`. Outside this is a current around the body at half height. Assumed: relative permeability 2000, centre leg 20 % of the body area, field doubled by the ferrite surface |
 | PCB spiral | Its turns as rings from the geometry. `stray_dipole` and `ground_plane_distance` of the part are not used: the geometry and the board say it |
 | Plane | An ideal conductor: the image of the source below the plane. Only when one layer has copper under the whole part and along the track, without an opening longer than 3 mm (assumed). A track behind the plane (`between`) gets 0 |
-| Layers | evenly spaced over the board thickness, as in `dc`; 1.6 mm without a thickness |
+| Layers | evenly spaced over the board thickness, as in `dc`; 1.6 mm without a thickness above 0 |
 
 Only the track itself counts, not its return way: the return is taken as far away, or as lying on the plane.
 
@@ -1267,7 +1267,7 @@ ideal conductors, `coil` gives the current in them a way. Up to 3 % for a U of 2
   of wide tracks the effect begins earlier.
 - No capacitance between the windings, so no self-resonance.
 - No eddy currents in other copper, no ferrite cores, no coupling between coils.
-- Layers are evenly spaced over the board thickness, as in `dc`; 1.6 mm without a thickness.
+- Layers are evenly spaced over the board thickness, as in `dc`; 1.6 mm without a thickness above 0.
 - One net per coil. Net ties and coils of pad copper alone are not supported.
 - At most 150 000 copper cells (E1484) and 4 million grid cells around the coil (E0901). One coil with
   45 000 cells takes 2.6 s, one with 148 000 cells 18 s and 114 MB (median of 5 runs, one core of a busy machine). A simulation

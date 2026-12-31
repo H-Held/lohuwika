@@ -47,6 +47,13 @@ pub fn push_g10(out: &mut String, v: f64) {
     push_g(out, v, PRECISION);
 }
 
+/// [`push_g`] as a text of its own.
+pub(crate) fn text_g(v: f64, precision: i32) -> String {
+    let mut s = String::new();
+    push_g(&mut s, v, precision);
+    s
+}
+
 /// C `printf("%.*g", precision, v)`; see [`push_g10`].
 pub(crate) fn push_g(out: &mut String, v: f64, precision: i32) {
     if v.is_nan() {

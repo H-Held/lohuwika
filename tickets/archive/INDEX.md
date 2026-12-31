@@ -7,6 +7,8 @@
 | 004 | SIL-00 part 1: protocol draft | done | 2026-12-07 | dev | [SUMMARY](004-protocol-draft/SUMMARY.md) |
 | 007 | Fewer matrix copies and allocations per step | done | 2026-12-08 | dev | [SUMMARY](007-fewer-matrix-copies/SUMMARY.md) |
 | 006 | Own sparse LU as default solver | done | 2026-12-08 | dev | [SUMMARY](006-sparse-lu/SUMMARY.md) |
+| 025 | MCP tools: run LoHuWiKa simulation and simulation tests | done | 2026-12-30 | dev | [SUMMARY](025-mcp-simulation/SUMMARY.md) |
+| 026 | Live event stream for humans and AI, activity log (polling) | done | 2026-12-30 | dev | [SUMMARY](026-event-listener-log/SUMMARY.md) |
 | 037 | PCB thermal: heat spread and electro-thermal coupling over time | done | 2026-12-30 | dev | [SUMMARY](037-pcb-thermal/SUMMARY.md) |
 | 038 | Fuse parts: blade, glass, SMD; time-current curve, heat, blowing | done | 2026-12-30 | dev | [SUMMARY](038-fuse-parts/SUMMARY.md) |
 | 039 | Test scenario: 200 A or 300 A by screw into 10 fuses of 25 A, cascade | done | 2026-12-30 | dev | [SUMMARY](039-fuse-cascade-scenario/SUMMARY.md) |
@@ -341,3 +343,13 @@
 | 221 | Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage | done | 2026-12-30 | dev | [SUMMARY](221-power-mosfet-vdmos/SUMMARY.md) |
 | 358 | Merge resistors in series and capacitors in parallel before a transient | done | 2026-12-30 | dev | [SUMMARY](358-series-parallel-merge/SUMMARY.md) |
 | 359 | Prototype: whole time steps as machine code | done | 2026-12-30 | dev | [SUMMARY](359-whole-step-machine-code/SUMMARY.md) |
+| 365 | Cleanup after 323 to 038 | done | 2026-12-30 | dev | [SUMMARY](365-cleanup/SUMMARY.md) |
+| 366 | Bug: `lohuwika live --mc` refuses tolerances of library parts | done | 2026-12-31 | dev | [SUMMARY](366-live-tolerance-of-parts/SUMMARY.md) |
+| 367 | Bug: `run --mc`, `--wc` and `.step` ignore `--ac-format`, `--noise-detail` and `--strict` | done | 2026-12-31 | dev | [SUMMARY](367-many-runs-ignored-options/SUMMARY.md) |
+| 368 | Bug: `.step dec` with very many points runs for minutes before E1050 | done | 2026-12-31 | dev | [SUMMARY](368-step-log-many-points/SUMMARY.md) |
+| 369 | Bug: `import asc` drops `.hb` and `K` and `F` lines that `run` takes | done | 2026-12-31 | dev | [SUMMARY](369-import-asc-newer-lines/SUMMARY.md) |
+| 370 | Bug: `.hb` refuses circuits with a delayed `wifi` or `rfam` source | done | 2026-12-31 | dev | [SUMMARY](370-hb-delayed-sources/SUMMARY.md) |
+| 371 | Bug: fuse parts with a rating that is no number, thermal tables with a comma in a pad number | done | 2026-12-31 | dev | [SUMMARY](371-fuse-inputs/SUMMARY.md) |
+| 372 | Bug: `layout coil` and `dc` with board thickness 0, `layout thermal` with a tiny `--png-every` | done | 2026-12-31 | dev | [SUMMARY](372-layout-odd-inputs/SUMMARY.md) |
+| 374 | Cleanup after 355 to 026 | done | 2026-12-31 | dev | [SUMMARY](374-cleanup/SUMMARY.md) |
+| 375 | Bug: Ctrl+C ends `lohuwika-mcp`, but not the import or `kicad-cli`; the temporary folder stays | done | 2026-12-31 | dev | [SUMMARY](375-mcp-ctrl-c-leftovers/SUMMARY.md) |

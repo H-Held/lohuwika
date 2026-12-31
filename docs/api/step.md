@@ -64,7 +64,7 @@ Default: the cores the process may use. The output is byte for byte the same for
 `.step`, `--jobs` does nothing.
 
 Not with `.step`: `--cosim`, `--power`, `--reuse`, `--cache`, `--digits`, `--op-out`,
-`--report`, `--thin` (exit 2, `lohuwika: error: <option> cannot be used with
+`--report`, `--thin`, `--ac-format`, `--noise-detail`, `--strict` (exit 2, `lohuwika: error: <option> cannot be used with
 .step`). [`lohuwika test`](test.md#errors) refuses a netlist with `.step`: status `error`,
 exit 1. A project file with `cache = true` is ignored for steps.
 

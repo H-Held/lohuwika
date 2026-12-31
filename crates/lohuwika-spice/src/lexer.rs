@@ -31,13 +31,18 @@ pub(crate) fn lower(s: &str) -> String {
     s.to_ascii_lowercase()
 }
 
+/// True for the characters the C++ `isspace` accepts.
+pub(crate) fn is_c_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0b' | '\x0c')
+}
+
 /// Trim C `isspace` characters from both ends.
 pub(crate) fn trim(s: &str) -> &str {
-    s.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0b' | '\x0c'))
+    s.trim_matches(is_c_space)
 }
 
 fn is_space(c: u8) -> bool {
-    matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)
+    is_c_space(char::from(c))
 }
 
 /// First whitespace-separated word of `s`, lower case.
@@ -114,32 +119,15 @@ pub(crate) fn logical_lines(
         if t.is_empty() || t.starts_with('*') {
             continue;
         }
-        let body = trim(strip_comment(t));
-        if let Some(rest) = t.strip_prefix('+') {
-            let cont = trim(strip_comment(rest));
-            if let Some(last) = out.last_mut() {
-                if !cont.is_empty() {
-                    last.orig.push(' ');
-                    last.orig.push_str(cont);
-                }
-                continue;
-            }
-            // A continuation without a preceding line is kept as its own line.
-            if cont.is_empty() {
-                continue;
-            }
-            out.push(Line {
-                loc: SourceLoc {
-                    file: file.to_owned(),
-                    line: k + 1,
-                    col: start_col(raw, cont),
-                },
-                text: String::new(),
-                orig: cont.to_owned(),
-            });
+        let next = t.strip_prefix('+');
+        let body = trim(strip_comment(next.unwrap_or(t)));
+        if body.is_empty() {
             continue;
         }
-        if body.is_empty() {
+        // A continuation without a preceding line is kept as its own line.
+        if let (Some(_), Some(last)) = (next, out.last_mut()) {
+            last.orig.push(' ');
+            last.orig.push_str(body);
             continue;
         }
         out.push(Line {

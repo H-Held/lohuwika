@@ -1,10 +1,10 @@
 # 026 - Live event stream for humans and AI, activity log (polling)
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (concurrency, two event sources, privacy, security)
 - Task: INT-11
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/026-event-listener-log
 - Merge into: dev
@@ -20,7 +20,7 @@ then moved it from (102.1, 55.0) to (104.2, 55.0)", and so can the AI.
 Listener, local stream and log live in `lohuwika-mcp`. Event source here:
 polling of KiCad 10 (PCB only). The event channel of the fork is 241. Format of
 events: field list of eda#004 R4.
-Design: section 9b of [KICAD_FORK.md](../../docs/integration/KICAD_FORK.md).
+Design: section 9b of [KICAD_FORK.md](../../../docs/integration/KICAD_FORK.md).
 
 ## Requirements
 

@@ -158,6 +158,12 @@ pub struct Board {
 }
 
 impl Board {
+    /// Thickness in mm; 1.6 mm when the file has none above 0 (LoHuWiKa#372).
+    pub fn height_mm(&self) -> f64 {
+        let given = self.thickness_mm.filter(|t| *t > 0.0);
+        given.unwrap_or(crate::dc::DEFAULT_BOARD_MM)
+    }
+
     pub fn copper_layers(&self) -> impl Iterator<Item = &Layer> {
         self.layers.iter().filter(|l| l.is_copper())
     }

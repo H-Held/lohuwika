@@ -70,6 +70,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika-libcheck codes` | `libcheck/cli::codes_json_lists_all_codes` | `libcheck/cli::codes_unknown_format_is_usage_error` |
 | `lohuwika-libcheck list` | `libcheck/fuse::c1_every_family_is_listed_without_errors` `libcheck/fuse::list_as_json_has_the_ratings_and_errors_have_codes` | `libcheck/fuse::c12_a_missing_file_is_missing_in_the_list` `libcheck/fuse::list_as_json_has_the_ratings_and_errors_have_codes` |
 | `lohuwika-libcheck check --datasheet-points` | `libcheck/fuse::c13_known_values_come_back` | `libcheck/fuse::c14_contradicting_points_are_refused` `libcheck/fuse::wrong_point_files_are_refused` |
+| `[fuse]`: type of the parameters; `.stim` with a comma in a pad number | `libcheck/fuse::c1_every_family_is_listed_without_errors` `cli/fuse::t371_comma_in_a_pad_number` | `libcheck/fuse::wrong_tables_are_refused` `cli/fuse::t371_comma_in_a_pad_number` |
 | `lohuwika-libcheck merge` | `libcheck/cli::merge_override_writes_library_and_report` `libcheck/cli::merge_keeps_a_part_from_outside_of_its_library_inside_of_the_output` `libcheck/library_data::c4_merge_copies_the_bytes` | `libcheck/ctest::merge_conflict_is_error` `libcheck/cli::merge_replaces_a_part_file_only_with_force` `libcheck/library_data::c3_merge_keeps_the_files_of_the_sources` |
 | `lohuwika-libcheck selftest` | `libcheck/ctest::selftest_passes` | `libcheck/cli::unknown_command_suggests_a_command` |
 
@@ -123,10 +124,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `live --config` | `cli/live_board::chosen_checks_and_a_file_as_target` | `cli/live_board::c3_wrong_command_lines` |
 | `live --netlist` | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c5_elements_that_are_not_in_the_netlist` |
 | `live --mc` | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c3_wrong_command_lines` |
+| `live --mc`: `.tol` of a part parameter, warnings of the netlist | `cli/live_board::t366_tolerance_of_a_part_parameter` `cli/live_board::t366_warnings_of_the_import` | `cli/live_board::t366_tolerance_of_a_part_parameter` `cli/live_board::t366_warnings_of_the_import` |
 | `live --seed` | `cli/live_board::c4_c7_a_longer_trace_has_a_larger_drop` | `cli/live_board::c3_wrong_command_lines` |
 | `live --jobs` | `cli/live_board::ctrl_c_ends_the_program` | `cli/live_board::c3_wrong_command_lines` |
 | `live --library` | `cli/live_board::parts_of_a_library_in_the_netlist` | `cli/live_board::c3_wrong_command_lines` |
 | `run --mc` | `cli/tolerance::monte_carlo_divider` | `cli/tolerance::tolerance_errors` |
+| `run --mc`, `--wc`, `.step`: `--ac-format`, `--noise-detail`, `--strict` | `cli/many_runs::t367_unused_options_are_refused` | `cli/many_runs::t367_unused_options_are_refused` |
 | `run --seed` | `cli/tolerance::seed_decides_the_values` | `cli/usage_errors::seed_needs_a_whole_number_and_monte_carlo` |
 | `run --wc` | `cli/tolerance::worst_case_corners` | `cli/tolerance::tolerance_without_tran_fails` |
 | `run --fixed-step` | `cli/fixed_step_ramp::c1_fixed_step_ramp_into_threshold_runs_and_hits_the_crossing` | `cli/fast_mode::c17_fast_and_fixed_step_exclude_each_other` |
@@ -161,6 +164,8 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `import asc`: nets like keywords | `cli/import_asc::asc280_c1_nets_like_keywords` | `cli/import_asc::asc280_c2_keyword_forms` |
 | `import asc`: `.ac` and `.meas ac` | `cli/import_asc::t303_c1_ac_runs` | `cli/import_asc::t303_c2_unsupported_lines_next_to_ac` |
 | `import asc`: `.noise`, `.pz` | `cli/import_asc::t326_c1_noise_runs` `cli/import_asc::t326_pole_zero_runs` | `cli/import_asc::t326_c2_unsupported_lines_next_to_noise` |
+| `import asc`: `.hb`, `K`, `F` | `cli/import_asc::t369_c1_harmonic_balance_runs` `cli/import_asc::t369_c3_coupling_and_current_source` | `cli/import_asc::t369_c2_measurement_next_to_harmonic_balance` `cli/import_asc::t369_c4_c5_what_run_refuses` |
+| `.hb`: delayed `wifi` and `rfam`, sine without a frequency, unused tables | `cli/harmonic_balance::t370_c1_delayed_interference` `cli/harmonic_balance::t370_c4_c5_unused_tables` | `cli/harmonic_balance::t370_c3_sine_without_a_frequency` `cli/harmonic_balance::a_solution_the_circuit_leaves_is_no_result` |
 | `import asc --symbols` | `cli/import_asc::c4_symbol_file_next_to_the_schematic` | `cli/import_asc::wrong_command_lines` |
 | `import kicad --output` | `cli/import_kicad::c1_r8_example_runs_like_the_hand_written_netlist` | `cli/import_kicad::c11_output_is_never_a_kicad_file` |
 | `import kicad`: nets as KiCad 10 | `cli/import_kicad::c2_c3_every_reference_list_equals_kicad` | `cli/import_kicad::c3_crossing_wires_without_junction_are_two_nets` |
@@ -217,6 +222,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --ref-net` | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | `layout --ipc-check` | `layout/dc_ipc::c1_c2_c10_current_and_width_of_a_straight_track` | `layout/dc_ipc::other_tools_refuse_the_check` |
 | `layout --strict` | `layout/dc_ipc::c3_c4_c5_narrow_track_is_a_finding_and_strict_exits_3` | `cli/layout_cli::ipc_check_options_and_exit_codes` |
+| `layout dc`, `layout coil`: board without a thickness | `layout/coil::t372_board_without_a_real_thickness` | `layout/coil::t372_board_without_a_real_thickness` `layout/thermal::setup_errors_are_e0903` |
 | `layout --delta-t` | `cli/layout_cli::ipc_check_options_and_exit_codes` | `layout/dc_ipc::c7_delta_t_out_of_range_is_e0960` |
 | `layout --freq` | `cli/layout_cli::hf_through_the_cli` `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::freq_belongs_to_hf_and_hf_needs_it` `cli/layout_cli::hf_through_the_cli` |
 | `[hf]` of the layout config | `layout/hf::hf_config_section` | `layout/hf::hf_config_section` |
@@ -231,6 +237,9 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `test --output` | `cli/test_cmd::c16_output_csv` | `cli/test_cmd::c17_output_needs_one_test` |
 | `test --library` | `cli/part_limits::c13_c14_the_test_command_fails_on_a_violated_limit` | `cli/part_limits::the_test_command_takes_ratings_and_library` |
 | `test --ratings` | `cli/part_limits::the_test_command_takes_ratings_and_library` | `cli/part_limits::the_test_command_takes_ratings_and_library` |
+| `test --filter` | `cli/test_cmd::t025_filter_runs_matching_tests` | `cli/test_cmd::t025_filter_matching_nothing` `cli/test_cmd::t025_filter_and_netlist_usage_errors` |
+| `test --netlist` | `cli/test_cmd::t025_netlist_replaces_the_key` | `cli/test_cmd::t025_filter_and_netlist_usage_errors` |
+| test report 1.2 `failure.limit` | `cli/test_cmd::t025_failure_has_the_limit` `cli/part_limits::t025_the_test_report_names_the_broken_limit_of_the_part` | `cli/project_sidecar::t025_limit_violations_failure_has_the_allowed_count` |
 | `check-project --library` | `cli/project_sidecar::c24_the_example_checks_runs_and_passes_without_touching_kicad` | `cli/project_sidecar::c2_devices_need_a_library_and_the_keys` |
 | `check-project --json` | `cli/project_sidecar::c19_check_of_the_clean_example_writes_nothing` | `cli/project_sidecar::c20_check_reports_every_problem_with_its_place` |
 | `mech modal --modes` | `cli/mech_cli::c9_json_matches_the_schema_and_one_png_per_mode` | `cli/mech_cli::c10_modes_zero_is_e1331_exit_2` |
@@ -468,9 +477,28 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | MCP edit without open board | `mcp/pcb_edit::c17_edit_session_creates_the_via` | `mcp/pcb_edit::no_board_open_and_busy_kicad` `mcp/pcb_edit::board_closed_after_open_gives_the_kicad_text` |
 | `lohuwika-mcp serve --confirm` | `mcp/pcb_edit::c7_confirmed_edit_is_applied` | `mcp/pcb_edit::c8_unconfirmed_edit_fails_after_60_s` `mcp/cli::serve_usage_errors` |
 | `lohuwika-mcp confirm`, `pending` | `mcp/pcb_edit::c7_confirmed_edit_is_applied` | `mcp/pcb_edit::c9_ai_token_cannot_confirm` `mcp/pcb_edit::confirm_command_errors` |
+| MCP tool `sim_run` | `mcp/sim_tools::c1_c3_c6_c12_c14_run_waveform_tests_and_files_unchanged` `mcp/sim_kicad::c1_c6_open_board_is_simulated` | `mcp/sim_tools::c2_floating_node_is_a_failed_run` `mcp/sim_tools::c13_incompatible_lohuwika_starts_no_process` `mcp/sim_tools::c15_read_session_is_refused` |
+| MCP tool `sim_status` | `mcp/sim_tools::c8_c9_c10_long_run_running_percent_and_stop` | `mcp/sim_tools::c11_unknown_run_id` |
+| MCP tool `sim_read_waveform` | `mcp/sim_tools::c1_c3_c6_c12_c14_run_waveform_tests_and_files_unchanged` | `mcp/sim_tools::c4_c5_waveform_errors` |
+| MCP tool `sim_stop` | `mcp/sim_tools::c8_c9_c10_long_run_running_percent_and_stop` | `mcp/sim_tools::c8_c9_c10_long_run_running_percent_and_stop` `mcp/sim_tools::c11_unknown_run_id` |
+| MCP tool `sim_run_tests` | `mcp/sim_tools::c1_c3_c6_c12_c14_run_waveform_tests_and_files_unchanged` | `mcp/sim_tools::c7_filter_matching_nothing` |
 | KiCad board messages | `mcp/pcb_edit::request_bytes_match_protoc` `mcp/pcb_edit::protoc_items_decode` | `mcp/msg::truncated_message_is_refused` |
 | KiCad footprint library (`.kicad_mod`, fp-lib-table) | `mcp/footprint::kicad_mod_becomes_a_footprint_instance` | `mcp/footprint::broken_kicad_mod_is_refused` |
 | KiCad fork detection | `mcp/kicad_fake::c3_fork_is_recognised` | `mcp/kicad_fake::fixture_responses_decode` |
+| `lohuwika-mcp watch` (LoHuWiKa#026) | `mcp/activity::c3_watch_shows_select_then_move` `mcp/activity::c5_watch_json_three_edits` | `mcp/activity::c4_unchanged_board_prints_nothing` `mcp/activity::c17_kicad_closes_while_watching` `mcp/activity::watch_without_a_server_and_usage_errors` |
+| `lohuwika-mcp watch --json` | `mcp/activity::c5_watch_json_three_edits` | `mcp/activity/watch::options` |
+| `lohuwika-mcp watch --state-dir`, `--token-file` | `mcp/activity::c3_watch_shows_select_then_move` | `mcp/activity::c21_watch_with_a_wrong_owner_token_is_refused` |
+| `lohuwika-mcp watch` stream limit | `mcp/activity::too_many_watchers_are_refused` | `mcp/activity::too_many_watchers_are_refused` |
+| `lohuwika-mcp serve --share-activity` | `mcp/activity::c7_with_share_activity_the_ai_reads_events` | `mcp/activity::c8_without_share_activity_the_ai_gets_nothing` |
+| `lohuwika-mcp serve --log-activity` | `mcp/activity::c11_log_activity_writes_the_day_file` | `mcp/activity::c12_no_log_without_log_activity` `mcp/activity::c18_read_only_log_folder_warns_and_the_stream_goes_on` |
+| MCP tool `activity_subscribe` | `mcp/activity::c7_with_share_activity_the_ai_reads_events` | `mcp/activity::c8_without_share_activity_the_ai_gets_nothing` |
+| MCP tool `activity_read` | `mcp/activity::c6_c20_activity_read_over_http_needs_the_token` `mcp/activity::c19_corrupt_line_in_an_old_log_is_skipped_and_the_file_stays` | `mcp/activity::activity_read_argument_errors` `mcp/activity::activity_tools_need_level_read` |
+| activity events from polling | `mcp/activity/poll::select_then_move` `mcp/activity/poll::add_delete_modify_rotate_and_deselect` | `mcp/activity/poll::unchanged_board_gives_no_event` `mcp/activity::busy_kicad_during_a_drag_gives_one_move_at_the_end` |
+| activity slow clients (`dropped`) | `mcp/activity/bus::client_reading_in_time_loses_nothing` | `mcp/activity::c16_stalled_client_gets_dropped_500` |
+| activity day log | `mcp/activity/log::append_and_read_back` | `mcp/activity/log::corrupt_lines_are_skipped_and_the_file_stays` |
+| KiCad poll requests (`GetItems`, `GetSelection`) | `mcp/activity/kicad_pcb::requests_match_protoc` | `mcp/activity/kicad_pcb::broken_answers_are_errors` |
+| MCP control stream commands | `mcp/activity::c3_watch_shows_select_then_move` | `mcp/activity::c21_watch_with_a_wrong_owner_token_is_refused` |
+| MCP server: Ctrl+C during a tool call | `mcp/sim_kicad::ctrl_c_ends_the_import` `mcp/sim_kicad::ctrl_c_ends_kicad_cli_and_its_children` | `mcp/leftovers::only_running_programs_are_killed` `mcp/leftovers::listed_folders_are_removed_and_no_others` |
 
 ## Diagnostic codes
 
@@ -703,6 +731,7 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1042 | `cli/dc_sweep::c3_nested_sweep_of_two_sources` | `cli/dc_sweep::c7_too_many_points` |
 | E1043 | `cli/dc_sweep::c12_parameter` | `cli/dc_sweep::c8_unknown_source_or_parameter` |
 | E1050 | `cli/step::list_and_decade_steps` | `spice/netlist/step::no_step_and_bad_steps` |
+| `.step dec` with very many points | `spice/netlist/step::t368_values_keep_their_bits` `spice/netlist/step::t368_tiny_range_ends` | `spice/netlist/step::t368_very_many_points_are_refused_at_once` |
 | E1051 | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_errors` |
 | E1052 | `cli/step::jobs_do_not_change_the_output` | `cli/step::step_errors` |
 | E1053 | `cli/step::linear_step_gives_one_run_per_value` | `cli/step::step_without_tran_fails` |
