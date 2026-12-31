@@ -83,3 +83,28 @@ pub(crate) fn mech_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(args: &[&str]) -> (i32, String) {
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let mut err = Vec::new();
+        let code = mech_command(&args, &mut Vec::new(), &mut err);
+        (code, String::from_utf8(err).expect("text"))
+    }
+
+    #[test]
+    fn mech_takes_exactly_a_tool_and_a_board() {
+        let need = "lohuwika: error: mech needs a tool and a board file: \
+                    lohuwika mech modal <board.kicad_pcb>\nRun 'lohuwika --help' for usage.\n";
+        for args in [&["modal"][..], &["modal", "a.kicad_pcb", "b.kicad_pcb"]] {
+            assert_eq!(run(args), (2, need.to_owned()), "{args:?}");
+        }
+        // Two words pass the count; the next check is the name of the tool.
+        let (code, text) = run(&["model", "a.kicad_pcb"]);
+        assert_eq!(code, 2);
+        assert!(text.contains("unknown mech tool 'model'"), "{text}");
+    }
+}

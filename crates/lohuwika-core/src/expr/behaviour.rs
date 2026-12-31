@@ -105,3 +105,59 @@ pub fn wide_gradient(tape: &Tape) -> Option<BehaviourGrad> {
         value
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::expr::{ControlKind, ControlRef, Instr, OpCode};
+
+    /// `sum of k * x_k^2 (k = 1..=n) + x_1 * x_n`.
+    fn tape(n: u16) -> Tape {
+        let op = |op, arg: u16| Instr {
+            op,
+            arg: arg.into(),
+        };
+        let mut code = Vec::new();
+        for k in 0..n {
+            code.extend([op(OpCode::Control, k), op(OpCode::Control, k)]);
+            code.extend([op(OpCode::Mul, 0), op(OpCode::Const, k), op(OpCode::Mul, 0)]);
+            if k > 0 {
+                code.push(op(OpCode::Add, 0));
+            }
+        }
+        code.extend([op(OpCode::Control, 0), op(OpCode::Control, n - 1)]);
+        code.extend([op(OpCode::Mul, 0), op(OpCode::Add, 0)]);
+        Tape {
+            code,
+            constants: (1..=n).map(f64::from).collect(),
+            controls: (0..n)
+                .map(|k| ControlRef {
+                    kind: ControlKind::Node,
+                    name: format!("n{k}"),
+                })
+                .collect(),
+            max_stack: 3,
+            ..Tape::default()
+        }
+    }
+
+    #[test]
+    fn eight_controls_are_not_wide() {
+        assert!(wide_gradient(&tape(8)).is_none());
+        assert!(gradient(tape(8), 8).is_some());
+    }
+
+    #[test]
+    fn nine_controls_have_the_exact_derivative_of_each() {
+        assert!(gradient(tape(9), 9).is_none());
+        let wide = wide_gradient(&tape(9)).expect("wide");
+        // x_k = k: the value is the sum of the cubes 45^2 = 2025 and x_1 x_9 = 9.
+        let x: Vec<f64> = (1..=9).map(f64::from).collect();
+        let mut g = [f64::NAN; 9];
+        // Small integers: exact in f64.
+        assert_eq!(wide(&x, &mut g), 2034.0);
+        // 2 k x_k = 2 k^2, plus x_9 = 9 for the first and x_1 = 1 for the ninth.
+        let want = [11.0, 8.0, 18.0, 32.0, 50.0, 72.0, 98.0, 128.0, 163.0];
+        assert_eq!(g, want);
+    }
+}

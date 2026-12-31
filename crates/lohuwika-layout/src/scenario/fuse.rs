@@ -135,3 +135,27 @@ impl Devices for Fuses {
         moved
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_temperature_rise_ends_at_three_melting_temperatures() {
+        // 1 A, R_th = C_th = 1, no tempco: after 100 time constants the rise is R in kelvin.
+        // The limit is 3 x 100 K above the 25 degC around the element.
+        for (r_cold, want) in [(299.0, 324.0), (301.0, 325.0)] {
+            let e = FuseElement {
+                rating_a: 1.0,
+                r_cold,
+                c_th: 1.0,
+                r_th: 1.0,
+                t_melt: 100.0,
+                tempco: 0.0,
+            };
+            // exp(-100) is below the spacing of f64 here: only rounding is left.
+            let t = advance(&e, 1.0, 25.0, 25.0, 100.0);
+            assert!((t - want).abs() < 1e-9, "{r_cold}: {t}");
+        }
+    }
+}
