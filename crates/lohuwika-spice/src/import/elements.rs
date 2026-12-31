@@ -775,4 +775,13 @@ mod tests {
             "g1: unexpected argument '3'"
         );
     }
+
+    #[test]
+    fn a_level_1_mosfet_with_three_nodes_is_refused() {
+        // Three nodes are read for any `m`; only a VDMOS model may have them.
+        assert_eq!(
+            refused("R1 a 0 1k\nM1 a a 0 mm\n.model mm nmos(kp=1m vto=1)"),
+            "m1: expected drain, gate, source and bulk nodes"
+        );
+    }
 }

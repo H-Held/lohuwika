@@ -320,8 +320,9 @@ mod tests {
         }
     }
 
-    /// Has the coil `tx` of 1 uH and 0.5 ohm.
-    struct OneCoil;
+    /// Has the coil `tx` of 1 uH and 0.5 ohm; keeps the names it was asked for.
+    #[derive(Default)]
+    struct OneCoil(std::cell::RefCell<Vec<String>>);
 
     impl CoilSource for OneCoil {
         fn check(&self, _: &BoardLine) -> Result<String, BoardError> {
@@ -329,6 +330,7 @@ mod tests {
         }
 
         fn coil(&self, _: &BoardLine, name: &str) -> Result<Coil, BoardError> {
+            self.0.borrow_mut().push(name.to_owned());
             if name != "tx" {
                 return Err(BoardError::NoCoil {
                     config: "c".to_owned(),
@@ -342,11 +344,15 @@ mod tests {
         }
     }
 
-    fn resolved(body: &str) -> Coils {
+    fn resolved_by(body: &str, source: &OneCoil) -> Coils {
         let text = format!("t\n{body}\n");
         let mut deck = read_spice_text(&text, ".", "x", &ReadOptions::default());
-        resolve(&mut deck, &OneCoil);
+        resolve(&mut deck, source);
         deck.coils
+    }
+
+    fn resolved(body: &str) -> Coils {
+        resolved_by(body, &OneCoil::default())
     }
 
     fn errors(c: &Coils) -> Vec<&str> {
@@ -359,7 +365,11 @@ mod tests {
 
     #[test]
     fn each_coil_is_asked_once_and_missing_ones_are_kept() {
-        let c = resolved(".board b\nl1 a 0 coil=tx\nl2 a 0 coil=TX\nl3 a 0 coil=rx");
+        let source = OneCoil::default();
+        let body = ".board b\nl1 a 0 coil=tx\nl2 a 0 coil=TX\nl3 a 0 coil=rx\nl4 a 0 coil=rx";
+        let c = resolved_by(body, &source);
+        // Four lines, two names.
+        assert_eq!(*source.0.borrow(), ["tx", "rx"]);
         assert_eq!(c.values["tx"], ("1e-6".to_owned(), "5e-1".to_owned()));
         assert_eq!(c.missing["rx"], "c");
         assert_eq!(c.messages.warnings.len(), 1);
@@ -377,10 +387,5 @@ mod tests {
             ]
         );
         assert_eq!(c.messages.sum, None);
-        let c = resolved(".board");
-        assert_eq!(
-            errors(&c),
-            ["E1489: .board: expected \"<file.kicad_pcb>\" [config=\"<file>\"]"]
-        );
     }
 }

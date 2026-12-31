@@ -386,7 +386,8 @@ mod tests {
         for (text, at) in [
             ("a b x=1", 4),
             ("a x = 1", 2),
-            ("a (b=1) c=2", 8),
+            ("a ( b=1) c=2", 9),
+            ("a { b=1} c=2", 9),
             ("a {b=1} params: c=2", 8),
         ] {
             assert_eq!(first_assignment(text), Some(at), "{text}");
@@ -395,7 +396,7 @@ mod tests {
 
     #[test]
     fn a_comparison_or_a_name_inside_parentheses_is_no_assignment() {
-        for text in ["a == b", "(x=1)", "{x=1}", "a 1x=2", "a b"] {
+        for text in ["a == b", "( x=1)", "{ x=1}", "a 1x=2", "a b"] {
             assert_eq!(first_assignment(text), None, "{text}");
         }
     }

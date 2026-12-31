@@ -970,4 +970,74 @@ mod tests {
         nets.sort_by_key(|n| rank(n));
         assert_eq!(nets, ["0", "out", "x1.n", "x1.x2.n", "#(x1 a)", "s(y)"]);
     }
+
+    /// Adds one built-in element between `nets`; the error as `(code, text)`.
+    fn element(
+        letter: &str,
+        nets: &[&str],
+        params: &[(&str, f64)],
+        uic: bool,
+    ) -> Result<(), (String, String)> {
+        let params = params.iter().map(|&(k, v)| (k.to_owned(), v)).collect();
+        let item = Item {
+            name: "x1.e1".to_owned(),
+            nets: nets.iter().map(|n| (*n).to_owned()).collect(),
+            pins: vec![None; nets.len()],
+            kind: ItemKind::Element {
+                letter: letter.to_owned(),
+                polarity: String::new(),
+                params,
+                temperature: None,
+            },
+            meter: None,
+            place: Place::default(),
+        };
+        let mut builder = Builder {
+            circuit: &mut Circuit::new(),
+            nets: &mut NetGraph::default(),
+            pins: &mut Pins::default(),
+            uic,
+            stop: 0.0,
+            meters: BTreeMap::new(),
+            memory: BTreeMap::new(),
+            machines: Vec::new(),
+            power: Vec::new(),
+            limits: Vec::new(),
+            clamps: Vec::new(),
+            owners: &mut Vec::new(),
+        };
+        builder.item(&item).map_err(|e| (e.code, e.message))
+    }
+
+    fn refused(text: &str) -> Result<(), (String, String)> {
+        Err(("E0209".to_owned(), format!("x1.e1: {text}")))
+    }
+
+    #[test]
+    fn with_uic_a_capacitor_with_ic_needs_one_end_on_ground() {
+        let c = |nets: &[&str], uic| element("C", nets, &[("c", 1e-9), ("ic", 1.0)], uic);
+        let want = "ic of a capacitor that is not connected to ground is not supported with uic";
+        assert_eq!(c(&["a", "b"], true), refused(want));
+        assert_eq!(c(&["a", "0"], true), Ok(()));
+        assert_eq!(c(&["0", "b"], true), Ok(()));
+        // Without uic `ic` has no effect.
+        assert_eq!(c(&["a", "b"], false), Ok(()));
+    }
+
+    #[test]
+    fn with_uic_an_inductor_takes_no_ic() {
+        let l = |ic, uic| element("L", &["a", "0"], &[("l", 1e-6), ("ic", ic)], uic);
+        let want = "ic of an inductor is not supported with uic";
+        assert_eq!(l(0.1, true), refused(want));
+        assert_eq!(l(0.0, true), Ok(()));
+        assert_eq!(l(0.1, false), Ok(()));
+    }
+
+    #[test]
+    fn the_body_of_a_mosfet_is_on_its_source() {
+        let m = |body| element("M", &["d", "g", "s", body], &[], false);
+        let want = "the body must be connected to the source (body effect is not modelled)";
+        assert_eq!(m("0"), refused(want));
+        assert_eq!(m("s"), Ok(()));
+    }
 }

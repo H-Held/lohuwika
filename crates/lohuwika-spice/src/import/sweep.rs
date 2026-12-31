@@ -205,7 +205,7 @@ impl Importer<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::testing::problem;
+    use super::super::testing::{import, problem};
     use super::*;
 
     #[test]
@@ -249,11 +249,15 @@ mod tests {
 
     #[test]
     fn a_million_points_is_the_limit() {
-        // 1001 * 1000 = 1001000 points.
-        let body = "V1 a 0 1\nI1 a 0 1\nR1 a 0 1\n.dc v1 0 1000 1 i1 1 1000 1";
+        // 1000 * 1000 points.
+        let body = "V1 a 0 1\nI1 a 0 1\nR1 a 0 1\n.dc v1 1 1000 1 i1 1 1000 1";
+        let dc = import(body).expect("at the limit").dc.expect("a .dc");
+        assert_eq!(dc.points().count(), 1_000_000);
+        // 0, 1, ... 1000000.
+        let body = "V1 a 0 1\nR1 a 0 1\n.dc v1 0 1000000 1";
         assert_eq!(
             problem(body).1,
-            "E1042: .dc gives 1001000 points, limit 1000000"
+            "E1042: .dc gives 1000001 points, limit 1000000"
         );
     }
 }

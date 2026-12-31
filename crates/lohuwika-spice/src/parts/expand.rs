@@ -1730,4 +1730,30 @@ mod tests {
             assert!(!is_hidden(net), "{net}");
         }
     }
+
+    #[test]
+    fn parts_are_nested_at_most_50_deep() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../library");
+        let library = PartLibrary::load(&[dir]).expect("library");
+        let file = library.find("generic_led_strip").expect("part");
+        let def = file.def.as_ref().expect("readable");
+        let errors = |depth: usize| {
+            let call = Call {
+                def,
+                path: "x1".to_owned(),
+                nets: vec!["a".to_owned(), "0".to_owned()],
+                pins: vec![None; 2],
+                given: Vec::new(),
+                switches: Vec::new(),
+                place: Place::default(),
+            };
+            let mut x = Expander::new(&library);
+            x.expand(&call, depth);
+            let errors = x.errors.into_iter();
+            errors.map(|e| (e.code, e.message)).collect::<Vec<_>>()
+        };
+        assert_eq!(errors(50), []);
+        let text = "part 'generic_led_strip': parts nested deeper than 50";
+        assert_eq!(errors(51), [("E0209".to_owned(), text.to_owned())]);
+    }
 }

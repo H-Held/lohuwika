@@ -653,6 +653,8 @@ mod tests {
             "min(v(b), 2) + 1",
             "max(v(a), 2) + 1",
             "v(a) + 1",
+            // Only the root differs.
+            "min(v(a), 2) - 1",
         ] {
             assert!(tree("min(v(a), 2) + 1") != tree(other), "{other}");
         }

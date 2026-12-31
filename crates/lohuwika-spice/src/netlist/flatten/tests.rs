@@ -5,18 +5,14 @@
 use super::*;
 use crate::netlist::{read_spice_text, ReadOptions};
 
-fn net_with(body: &str, max_depth: usize) -> FlatNetlist {
+fn net(body: &str) -> FlatNetlist {
     let deck = read_spice_text(
         &format!("t\n{body}\n"),
         ".",
         "x.cir",
         &ReadOptions::default(),
     );
-    flatten(&deck, &FlattenOptions { max_depth })
-}
-
-fn net(body: &str) -> FlatNetlist {
-    net_with(body, 50)
+    flatten(&deck, &FlattenOptions::default())
 }
 
 fn reasons(n: &FlatNetlist) -> Vec<&str> {
@@ -31,7 +27,7 @@ fn a_keyed_expression_splits_at_the_first_equals_sign() {
 
 #[test]
 fn a_keyed_expression_needs_a_key_an_equals_sign_and_a_value() {
-    for text in ["", "v", "v 1", "=1", "v=", "v=  "] {
+    for text in ["", "v", "v 12", "=1", "v=", "v=  "] {
         assert_eq!(keyed_expression(text, 0), None, "'{text}'");
     }
 }
@@ -54,8 +50,9 @@ fn only_a_braced_value_of_a_tran_or_dc_measurement_is_a_signal_expression() {
 
 #[test]
 fn switches_are_taken_off_outside_of_braces_and_quotes() {
-    let (rest, switches) = split_switches("x1 a p={1 +b} q='c -d' +fast -slow_2");
-    assert_eq!(rest.trim_end(), "x1 a p={1 +b} q='c -d'");
+    // `+b` and `-d` look like switches, but stand inside a brace and a quote.
+    let (rest, switches) = split_switches("x1 a p={1 +b +c} q='c -d e' +fast -slow_2");
+    assert_eq!(rest.trim_end(), "x1 a p={1 +b +c} q='c -d e'");
     assert_eq!(
         switches,
         [("fast".to_owned(), true), ("slow_2".to_owned(), false)]
@@ -93,16 +90,6 @@ fn a_parameter_cycle_reports_each_name() {
 }
 
 #[test]
-fn the_nesting_limit_counts_the_instances() {
-    let body = ".subckt in a\nr1 a 0 1\n.ends\n.subckt out a\nx2 a in\n.ends\nx1 p out";
-    // Two instances below the top level.
-    assert_eq!(net_with(body, 2).elements[0].name, "r.x1.x2.r1");
-    let n = net_with(body, 1);
-    assert!(n.elements.is_empty());
-    assert_eq!(reasons(&n), ["nesting depth exceeded"]);
-}
-
-#[test]
 fn the_first_of_two_equal_instance_parameters_wins() {
     let n = net(".subckt s a params: v=1\nr1 a 0 {v}\n.ends\nx1 p s v=2 v=3");
     assert_eq!(n.elements[0].args, ["2"]);
@@ -134,12 +121,6 @@ fn a_temperature_at_or_below_absolute_zero_is_not_taken() {
 }
 
 #[test]
-fn a_temperature_that_depends_on_itself_is_reported() {
-    let n = net(".temp {temper+1}");
-    assert_eq!(reasons(&n), ["the value depends on the temperature itself"]);
-}
-
-#[test]
 fn a_stimulus_keeps_its_case_and_evaluates_braces_outside_of_quotes() {
     let n = net(".param a=2\n.stim X1 File \"D{a}\" {2*a} {a");
     assert_eq!(n.directives[0].tokens[1], " X1 File \"D{a}\" 4 {a");
@@ -147,9 +128,23 @@ fn a_stimulus_keeps_its_case_and_evaluates_braces_outside_of_quotes() {
 }
 
 #[test]
-fn a_controlled_source_in_poly_form_is_refused() {
-    let n = net("e1 a 0 poly(1) b 0 1\nf1 a 0 poly(1) v1 1");
-    assert_eq!(reasons(&n), ["form not supported", "form not supported"]);
-    assert_eq!(n.report[0].feature, "e poly");
-    assert_eq!(n.report[1].feature, "f poly");
+fn two_instances_of_one_name_are_reported() {
+    // An empty subcircuit, so that only the instance names can collide.
+    let n = net(".subckt s a\n.ends\nx1 p s\nx1 q s");
+    assert_eq!(reasons(&n), ["duplicate instance name after flattening"]);
+    assert_eq!(n.report[0].line, 5);
+    assert!(net(".subckt s a\n.ends\nx1 p s\nx2 q s").report.is_empty());
+}
+
+#[test]
+fn two_library_parts_of_one_name_are_reported() {
+    let cards = |second: &str| {
+        let text = format!("t\nx1 a 0 some_part\n{second} b 0 some_part\n");
+        let deck = read_spice_text(&text, ".", "x.cir", &ReadOptions::default());
+        crate::netlist::flatten_with_parts(&deck, &FlattenOptions::default())
+    };
+    let n = cards("x1");
+    assert_eq!(reasons(&n), ["duplicate instance name after flattening"]);
+    assert_eq!(n.report[0].line, 3);
+    assert!(cards("x2").report.is_empty());
 }

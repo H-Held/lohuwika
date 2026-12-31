@@ -678,4 +678,20 @@ mod tests {
             assert_eq!(back.to_bits(), v[k].to_bits());
         }
     }
+
+    #[test]
+    fn a_tol_line_of_the_wrong_form_names_the_syntax() {
+        let want = ".tol: expected <element|type> <percent> [dist=uniform|gauss]";
+        for bad in [
+            ".tol r",
+            ".tol r x",
+            ".tol r 1 dist=x",
+            ".tol r 1 dist=gauss 2",
+        ] {
+            let e = tolerances(&flat(&format!("{DIVIDER}{bad}\n"))).expect_err(bad);
+            assert_eq!((e.code, e.message.as_str()), ("E1063", want), "{bad}");
+        }
+        let longest = format!("{DIVIDER}.tol r 1 dist=uniform\n");
+        assert!(tolerances(&flat(&longest)).is_ok());
+    }
 }

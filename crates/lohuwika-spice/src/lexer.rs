@@ -352,7 +352,7 @@ mod tests {
             assert_eq!(strip_comment(line), line, "{line}");
         }
         // A closing brace without an opening one does not hide what follows.
-        assert_eq!(strip_comment("a} ; c"), "a} ");
+        assert_eq!(strip_comment("a} {b ; c}"), "a} {b ; c}");
     }
 
     #[test]

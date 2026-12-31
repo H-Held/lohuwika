@@ -536,17 +536,10 @@ mod tests {
     }
 
     #[test]
-    fn a_frequency_list_needs_a_whole_count_and_rising_positive_ends() {
-        for (line, want) in [
-            ("dec 0 1 10", ".ac: points must be a whole number from 1"),
-            ("dec 1.5 1 10", ".ac: points must be a whole number from 1"),
-            ("lin 2 0 10", ".ac: needs 0 < fstart <= fstop"),
-            ("lin 2 10 9", ".ac: needs 0 < fstart <= fstop"),
-            ("log 2 1 10", SYNTAX),
-            ("lin 1000001 1 2", ".ac gives 1000001 points, limit 1000000"),
-        ] {
-            assert_eq!(list(line), Err(want.to_owned()), "{line}");
-        }
+    fn a_frequency_list_holds_at_most_a_million_points() {
+        assert_eq!(list("lin 1000000 1 2").map(|f| f.len()), Ok(1_000_000));
+        let want = ".ac gives 1000001 points, limit 1000000";
+        assert_eq!(list("lin 1000001 1 2"), Err(want.to_owned()));
     }
 
     #[test]

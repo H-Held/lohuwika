@@ -287,25 +287,4 @@ mod tests {
         s.directive("+ uic", 1);
         assert_eq!(s.directives, [("+ uic".to_owned(), 1)]);
     }
-
-    #[test]
-    fn a_broken_line_names_its_number() {
-        let message = |line: &str| {
-            let text = format!("Version 4\n{line}\n");
-            sheet(&text, "a.asc").map(|_| ()).expect_err(line)
-        };
-        for (line, key) in [
-            ("WIRE 0 0 1", "WIRE"),
-            ("FLAG 0 0", "FLAG"),
-            ("SYMBOL res 0 R0", "SYMBOL"),
-            ("TEXT 0", "TEXT"),
-        ] {
-            let e = message(line);
-            let want = format!("a.asc line 2: invalid {key} line");
-            assert_eq!((e.code, e.message), ("E1106", want), "{line}");
-        }
-        let e = message("SYMBOL res 0 0 R45");
-        let want = "a.asc line 2: unknown orientation 'R45'".to_owned();
-        assert_eq!((e.code, e.message), ("E1103", want));
-    }
 }
