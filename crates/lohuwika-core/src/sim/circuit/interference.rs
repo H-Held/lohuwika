@@ -958,4 +958,57 @@ mod tests {
             "invalid wifi parameters"
         );
     }
+
+    #[test]
+    fn parameters_are_accepted_at_their_limit_and_refused_past_it() {
+        use super::super::interference::Harmonic;
+        let eft = |period, delay| Interference::Eft {
+            level: 1.0,
+            rep: 5e3,
+            burst: 15e-3,
+            period,
+            delay,
+        };
+        let mains = |order| Interference::Mains {
+            rms: 230.0,
+            freq: 50.0,
+            phase: 0.0,
+            harmonics: vec![Harmonic {
+                order,
+                percent: 0.0,
+                phase: 0.0,
+            }],
+            dips: Vec::new(),
+        };
+        let rf = |depth| Interference::RfAm {
+            level: 1.0,
+            freq: 9e3,
+            fm: 0.0,
+            depth,
+            delay: 0.0,
+        };
+        let ripple = |frequency| Interference::Ripple {
+            amplitude: 1.0,
+            frequency,
+            offset: 0.0,
+            phase: 0.0,
+            shape: RippleShape::Sine,
+        };
+        for (limit, past, name) in [
+            (eft(15e-3, 0.0), eft(14.9e-3, 0.0), "eft"),
+            (eft(0.3, 0.0), eft(0.3, -1e-9), "eft"),
+            (mains(1.0), mains(0.999), "mains"),
+            (rf(1.0), rf(1.000_001), "rfam"),
+            (rf(0.0), rf(-1e-9), "rfam"),
+            (ripple(1e-9), ripple(0.0), "ripple"),
+        ] {
+            limit.validate().expect(name);
+            let e = past.validate().expect_err(name);
+            assert_eq!(
+                e.to_string(),
+                format!("invalid {name} parameters"),
+                "{past:?}"
+            );
+        }
+    }
 }

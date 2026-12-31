@@ -558,3 +558,47 @@ impl<'a> Plan<'a> {
         Ok(result)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dependent_rows_give_a_null_vector() {
+        // Row 1 is twice row 0; row 2 is zero.
+        let m = [1.0, 2.0, 2.0, 4.0, 0.0, 0.0];
+        let (rows, null) = row_basis(&m, 3, 2);
+        assert_eq!(rows, [0]);
+        assert_eq!(null.len(), 2);
+        for y in &null {
+            assert!(y.iter().any(|&v| v != 0.0));
+            for col in 0..2 {
+                let sum: f64 = (0..3).map(|r| y[r] * m[r * 2 + col]).sum();
+                assert_eq!(sum, 0.0, "{y:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn independent_rows_of_any_size_have_full_rank() {
+        // Rows are scaled first: 1e-20 is not small on its own.
+        assert!(regular(&[1.0, 0.0, 0.0, 1e-20], 2));
+        assert!(regular(&[0.0, 1.0, 1.0, 0.0], 2));
+        assert!(!regular(&[1.0, 0.0, 0.0, 0.0], 2));
+    }
+
+    #[test]
+    fn rows_closer_than_the_rank_tolerance_count_as_dependent() {
+        assert!(!regular(&[1.0, 1.0, 1.0, 1.0 + 1e-12], 2));
+        assert!(regular(&[1.0, 1.0, 1.0, 1.0 + 1e-8], 2));
+    }
+
+    #[test]
+    fn a_product_is_added_to_what_is_there() {
+        let mut y = [10.0, 20.0];
+        add_product(&mut y, &[1.0, 2.0, 3.0, 4.0], &[5.0, 6.0]);
+        assert_eq!(y, [27.0, 59.0]);
+        add_product(&mut y, &[], &[]);
+        assert_eq!(y, [27.0, 59.0]);
+    }
+}

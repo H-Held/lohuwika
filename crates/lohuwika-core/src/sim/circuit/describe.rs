@@ -348,3 +348,36 @@ pub(crate) fn describe_json(c: &Circuit) -> String {
     out.push_str("]}");
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_are_written_as_printf_g_writes_them() {
+        // C standard, %g: exponent form below 1e-4 and from 10^precision on.
+        for (v, p, want) in [
+            (0.0, 6, "0"),
+            (-0.0, 6, "-0"),
+            (1e-4, 6, "0.0001"),
+            (1e-5, 6, "1e-05"),
+            (123456.0, 6, "123456"),
+            (1234567.0, 6, "1.23457e+06"),
+            (9.99995e5, 3, "1e+06"),
+            (-2.5, 6, "-2.5"),
+            (100.0, 3, "100"),
+            // Precision 0 counts as 1: one digit and exponent 1 give the exponent form.
+            (26.0, 0, "3e+01"),
+            (1e-100, 2, "1e-100"),
+        ] {
+            assert_eq!(format_g(v, p), want, "{v:e} with {p}");
+        }
+    }
+
+    #[test]
+    fn a_json_string_escapes_quotes_backslashes_and_control_characters() {
+        assert_eq!(json_string("a\"b\\c"), "\"a\\\"b\\\\c\"");
+        assert_eq!(json_string("\n\r\t\u{1}"), "\"\\n\\r\\t\\u0001\"");
+        assert_eq!(json_string("µΩ /"), "\"µΩ /\"");
+    }
+}

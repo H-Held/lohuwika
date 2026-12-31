@@ -808,4 +808,14 @@ mod tests {
         near(s[0], 5.0_f64.sqrt(), 1e-14);
         near(s[1], 45.0_f64.sqrt(), 1e-14);
     }
+
+    #[test]
+    fn dependent_columns_have_a_zero_singular_value() {
+        // Rank 1: the sum of the squares of all entries, 10, goes into one value.
+        let (mut s, v) = singular(vec![vec![1.0, 1.0], vec![2.0, 2.0]]);
+        s.sort_by(f64::total_cmp);
+        assert!(s[0] < 1e-14, "{s:?}");
+        near(s[1], 10.0_f64.sqrt(), 1e-14);
+        assert!(dot(&v[0], &v[1]).abs() < 1e-14);
+    }
 }
