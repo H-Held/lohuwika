@@ -77,6 +77,9 @@ pub struct NetSetup {
     pub vstamp: Vec<Stamp>,
     /// Hole distance between two own vias, in cells squared (same-net hole to hole).
     pub via_gap2: f64,
+    /// Place in `[route] order` (LoHuWiKa#108). Such a net is routed once, before the nets
+    /// without one, and keeps its route; the other nets go around it.
+    pub priority: Option<usize>,
 }
 
 /// Immutable routing data.
@@ -293,6 +296,7 @@ pub fn setup(p: &Problem, g: f64, selected: &[usize]) -> Setup {
             tstamp,
             vstamp,
             via_gap2: gap * gap,
+            priority: None,
         });
     }
     let via_cost = (VIA_COST_MM / g) as f32;
@@ -836,10 +840,13 @@ pub fn negotiate(
     let spread = s.grid.disc(3.0 * s.grid.g + 1e-9);
     while !neg.done && neg.pass < max_passes {
         let pass = neg.pass;
-        let mut order = neg.to_route.clone();
+        let place = |k: &usize| s.nets[*k].priority;
+        let (mut first, mut order): (Vec<usize>, Vec<usize>) =
+            neg.to_route.iter().partition(|k| place(k).is_some());
+        first.sort_by_key(place);
         let rot = (pass * 7) % order.len().max(1);
         order.rotate_left(rot);
-        for batch in order.chunks(BATCH) {
+        for batch in first.chunks(1).chain(order.chunks(BATCH)) {
             if stop.load(AtOrd::SeqCst) {
                 return Ok(End::Interrupted);
             }
@@ -851,11 +858,16 @@ pub fn negotiate(
             while bufs.len() < workers {
                 bufs.push(Buf::new(s));
             }
+            let pres = if place(&batch[0]).is_some() {
+                PRES_MAX
+            } else {
+                neg.pres
+            };
             let ctx = Ctx {
                 s,
                 occ: &occ,
                 hist: &neg.hist,
-                pres: neg.pres,
+                pres,
             };
             let next = AtomicUsize::new(0);
             let mut results: Vec<(usize, RoutedNet)> = std::thread::scope(|sc| {
@@ -970,6 +982,7 @@ pub fn negotiate(
         } else {
             conflict_nets.clone()
         };
+        neg.to_route.retain(|k| place(k).is_none());
         neg.pres = (neg.pres * PRES_GROWTH).min(PRES_MAX);
         let stats = PassStats {
             pass: neg.pass,
@@ -983,7 +996,7 @@ pub fn negotiate(
 }
 
 /// Take the best routes and remove nets until no conflict is left: the net with the most
-/// conflict cells first (lowest index on ties). Returns the routes and the removed nets.
+/// conflict cells first (lowest index on ties), nets of `[route] order` last. Returns the routes and the removed nets.
 pub fn resolve(s: &Setup, neg: &Negotiation) -> (Vec<RoutedNet>, Vec<usize>, Occupancy) {
     let mut routes = match &neg.best {
         Some(b) if !neg.done => b.routes.clone(),
@@ -998,7 +1011,11 @@ pub fn resolve(s: &Setup, neg: &Negotiation) -> (Vec<RoutedNet>, Vec<usize>, Occ
         let worst = (0..routes.len())
             .map(|k| (occ.conflicts(s, k, &routes[k]).len(), k))
             .filter(|(c, _)| *c > 0)
-            .max_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+            .max_by(|a, b| {
+                let place = |k: usize| s.nets[k].priority.unwrap_or(usize::MAX);
+                let by_place = place(a.1).cmp(&place(b.1));
+                by_place.then(a.0.cmp(&b.0)).then(b.1.cmp(&a.1))
+            });
         let Some((_, k)) = worst else { break };
         let old = std::mem::take(&mut routes[k]);
         occ.stamp(s, k, &old, false);

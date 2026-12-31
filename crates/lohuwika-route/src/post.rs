@@ -127,6 +127,17 @@ struct Work {
     moved: Vec<(Pt, ViaOut)>,
 }
 
+/// Vias become copper and holes of the board.
+pub(crate) fn add_vias(p: &mut Problem, vias: &[ViaOut]) {
+    let all = (1u64 << p.layers.len()) - 1;
+    for v in vias {
+        let (it, hole) = Work::via_item(v, all);
+        p.nets[v.net].items.push(p.items.len());
+        p.items.push(it);
+        p.holes.push(hole);
+    }
+}
+
 impl Work {
     fn via_item(v: &ViaOut, all: u64) -> (Item, Hole) {
         let shape = Shape::Capsule {
@@ -798,6 +809,7 @@ pub fn run(opts: &Options, err: &mut dyn Write) -> Result<Report, RouteError> {
         })?;
     }
     Ok(Report {
+        findings: Vec::new(),
         exit,
         out: out_path,
         passes: 0,

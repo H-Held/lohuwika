@@ -489,7 +489,7 @@ Options of route (docs/api/route.md):
   --json <file>         write the result as JSON
   --progress text|json  progress lines on standard error (default text)
   --resume              continue from <out>.route-state (saved after every pass and on Ctrl+C)
-  --config <file>       config with [route.layers] and [route.post] (default lohuwika-layout.toml next to the board)
+  --config <file>       config with [route] sections (default lohuwika-layout.toml next to the board)
   --via-pullback        post step: move vias off pads (no routing; also for the other post steps)
   --zone-vias           post step: one via per SMD pad of a net with a zone
   --stitch <net>        post step: via stitching of the zones of <net>

@@ -7,6 +7,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika route`: differential pairs (names `_P` and `_N`, `+` and `-`, or `[route.pairs]`) run side by side with the gap of their net class;
+  serpentines give the nets of a `[[route.match]]` group the same length; `[route] order` names the nets that go first. Findings
+  `pair_incomplete`, `pair_uncoupled` and `match_failed`, the last two with exit 3. Boards with such net names get other tracks than before
+  ([docs/api/route.md](docs/api/route.md#pairs-equal-lengths-order), LoHuWiKa#108). (Y)
 - `lohuwika layout decoupling --reference --apply [--dry-run]` moves the capacitors to the reference layout of the
   manufacturer, in the KiCad that has the board open, and saves; a copy of the board stays next to it. Findings
   `reference_apply_blocked` and `reroute_needed`, errors E1325 to E1328

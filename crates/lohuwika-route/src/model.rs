@@ -94,6 +94,20 @@ pub struct Problem {
     pub bbox: (Pt, Pt),
     pub rules: Rules,
     pub warnings: Vec<String>,
+    /// Differential pairs: their gap counts between them, not the clearance.
+    pub pairs: Vec<crate::pairs::Pair>,
+}
+
+impl Problem {
+    /// Clearance between copper of two nets that is `need` without a pair.
+    pub fn pair_clearance(&self, a: usize, b: Option<usize>, need: f64) -> f64 {
+        let is = |x: &crate::pairs::Pair| Some(x.n) == b && x.p == a || Some(x.p) == b && x.n == a;
+        if !self.pairs.iter().any(is) {
+            return need;
+        }
+        let gap = |k: usize| self.nets[k].rule.pair_gap;
+        need.min(gap(a).max(b.map_or(0.0, gap)))
+    }
 }
 
 /// Board file bytes and parsed tree.
@@ -709,6 +723,7 @@ pub fn build(root: &Sx, rules: Rules, blocked: &[String]) -> Result<Problem, Str
     let mut warnings = rules.warnings.clone();
     warnings.append(&mut b.warnings);
     Ok(Problem {
+        pairs: Vec::new(),
         layers,
         nets,
         items: b.items,
