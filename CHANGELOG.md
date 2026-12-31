@@ -648,6 +648,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- The charge of a pulse that is much shorter than the largest step is right: up to 6 % too small before (2 ns with a largest step of 1 s), below 0.1 %
+  now. The 50 circuits of the speed test give the same bytes ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#403). (Z)
 - Short edges and pulses late in a long run were passed over without a warning, for example a pulse of 3 ns after an hour. With
   `linexact=1` the wave behind such an edge was wrong. Runs without such corners give the same results as before
   ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#400). (Z)

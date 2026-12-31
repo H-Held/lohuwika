@@ -156,6 +156,9 @@ in a run, count as one (LoHuWiKa#400). Before LoHuWiKa#393 a corner after the en
 too small when the largest step was larger than a pulse. Such runs give other results now; runs with smaller steps can change in the
 last digits.
 
+The error of a step inside of a short pulse counts too. Before LoHuWiKa#403 steps below a millionth of the largest step were taken
+whatever their error was: a pulse of 2 ns with a largest step of 1 s could lose 6 % of its charge.
+
 ## Fixed steps (`--fixed-step`)
 
 Steps of the `.tran` maximum step instead of the adaptive step control.
