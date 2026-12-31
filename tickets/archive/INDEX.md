@@ -379,3 +379,7 @@
 | 395 | `lohuwika calc` prints five and six digits for large values | done | 2026-12-31 | dev | [SUMMARY](395-calc-four-digits/SUMMARY.md) |
 | 396 | Test `c5_budget_for_two_results_holds_two` fails sometimes under load | done | 2026-12-31 | dev | [SUMMARY](396-room-budget-test-flaky/SUMMARY.md) |
 | 397 | `layout scenario`: a fuse above its melting point at the start ends in a wrong error | done | 2026-12-31 | dev | [SUMMARY](397-fuse-hot-at-start/SUMMARY.md) |
+| 399 | Cleanup after 373, 389, 393 to 397 | done | 2026-12-31 | dev | [SUMMARY](399-cleanup/SUMMARY.md) |
+| 400 | Corners of sources late in a long run are skipped | done | 2026-12-31 | dev | [SUMMARY](400-late-corners-skipped/SUMMARY.md) |
+| 401 | Value of a pulse without rise time at the start of a period | done | 2026-12-31 | dev | [SUMMARY](401-jump-at-period-start/SUMMARY.md) |
+| 402 | Versions of libraries: malformed prereleases are accepted | done | 2026-12-31 | dev | [SUMMARY](402-malformed-prerelease/SUMMARY.md) |
