@@ -22,7 +22,6 @@ counts.
 | 362 | [Magnetic coupling between copper parts of the board](362-board-coil-coupling/rd.md) | ready | hard | - | dev | none (331 done) |
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
-| 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | paused | medium | - | dev | none |
 | 390 | [Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s](390-cosim-test-hang/rd.md) | paused | medium | - | dev | none |
 | 392 | [Unit tests, positive and negative, for modules without their own](392-unit-test-pairs/rd.md) | in-progress | medium | H-Held | dev | none |
@@ -41,7 +40,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
-- 384 done 2026-12-31: test rebuild, first round. 373 can start. 080 and 200: a new test file of `lohuwika-cli` needs an entry, see [docs/TESTING.md](../docs/TESTING.md#test-programs).
+- 373 done 2026-12-31: tests for the gaps cleanup 365 found. 384 done 2026-12-31: test rebuild, first round. 080 and 200: a new test file of `lohuwika-cli` needs an entry, see [docs/TESTING.md](../docs/TESTING.md#test-programs).
 - 385 to 389, 391 done 2026-12-31: bugs found by the test rebuild 384, a run that took 31 s takes 1.6 s, cleanup.
 - 390: paused. 200 runs under load passed on Linux, the reason (R1) is not known. More output of the test is merged. Goes on when the test fails again.
 - 383 done 2026-12-31: cleanup after 102 to 382; `lohuwika route` is faster with pairs.
@@ -55,7 +54,6 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 - 365 done 2026-12-31: cleanup, no change of behaviour, bug tickets 366 to 372, tests 373.
 - 025 done 2026-12-30: simulation tools of `lohuwika-mcp`. No ticket waited for it.
 - 026 done 2026-12-30: live events and day log of `lohuwika-mcp`, checked with a real KiCad 10.0.8 on Linux. 241 waits only for eda#004, 027 for 241.
-- 366 to 373: found by cleanup 365 (2026-12-30), all `Needs: none`. 373 changes tests: after the test rebuild, or as a part of it.
 - 290 done 2026-12-30: return wire of a toroid in `layout stray`. No ticket waited for it.
 - 223, 245, 331, 332 done 2026-12-30, in one batch, as Henry decided. 362 can start.
 - 192 done 2026-12-30: formulas in the loops of the compiled solver. 364 can start.
@@ -338,6 +336,7 @@ Entries stay after archiving.
 
 - 385: TC-385-1 (strip at its limits with a fitting `v_knee`), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 386: TC-386-1 (mechanical energy of the DC motor also with `speed_input`), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
+- 373: TC-373-1 to TC-373-3 (random values of all runs, the last statistics line, whole texts), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 387: TC-387-1 (1 nA instead of 1 mA between the pins of the DC motor), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 388: TC-388-1, TC-388-2 (servo values that keep the power rule), see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
 - 026: TC-026-1, `lohuwika-mcp` tool list of `c1_initialize_and_tools_list` has `activity_subscribe` and `activity_read`, see [TEST_CHANGES.md](../docs/TEST_CHANGES.md)
