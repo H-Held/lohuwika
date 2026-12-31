@@ -7,6 +7,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `.board "<file>" coupling=on`: the coils of a board (`coil=`) see each other. The mutual inductance of every pair comes from the copper,
+  with the sign of `from` and `to`. Default `off`: same results and output as before. New error E1552; the text of E1489 names the
+  option ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#coupling-of-the-coils-coupling), LoHuWiKa#362). (Y)
+- `.board "<file>" parasitics=off|selected|full`: the traces between the pads of a net have their resistance and partial
+  inductance in the simulation, for the nets of the new config table `[parasitics]` or for all nets. Each part is at its own pad, a table
+  before the run lists every net. Default `off`: same results and output as before. New error E1550; the text of E1489 names the
+  new option ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#traces-parasitics), LoHuWiKa#360). (Y)
 - Tests for code that had none: a loop as the value of an element in `lohuwika live`, breaks and plated pads in `layout coil`, held pads and
   the colour range in `layout thermal`, all reasons of E1153 and the notice of an unchecked steady state in `.hb`, a fit of a fuse that misses
   its curve. Three old tests check more (TC-373-1 to TC-373-3). No change of the programs (LoHuWiKa#373). (Z)
@@ -648,6 +655,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika robust`: `open` and `short` of an inductor in a `K` line are simulated; the coupling stays. Before, every such fault counted as
+  a break with E1452 ([docs/api/robust.md](docs/api/robust.md), LoHuWiKa#404). (Z)
+- The charge of a pulse that is much shorter than the largest step is right: up to 6 % too small before (2 ns with a largest step of 1 s), below 0.1 %
+  now. The 50 circuits of the speed test give the same bytes ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#403). (Z)
 - Short edges and pulses late in a long run were passed over without a warning, for example a pulse of 3 ns after an hour. With
   `linexact=1` the wave behind such an edge was wrong. Runs without such corners give the same results as before
   ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#400). (Z)

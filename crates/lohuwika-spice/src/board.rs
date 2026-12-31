@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
 //! Coils in the copper of a board as inductors (LoHuWiKa#178):
-//! `.board "<file.kicad_pcb>" [config="<file>"]` and `L<name> <n1> <n2> coil=<name>`.
+//! `.board "<file.kicad_pcb>" [config="<file>"] [parasitics=off|selected|full]
+//! [coupling=off|on]` and `L<name> <n1> <n2> coil=<name>`. With
+//! `parasitics=selected|full` also the resistance and inductance of the traces (LoHuWiKa#360),
+//! with `coupling=on` the magnetic coupling of the coils (LoHuWiKa#362).
 //!
 //! This crate does not read boards. [`resolve`] asks a [`CoilSource`] for the values and keeps
 //! them in the [`Deck`]; [`flatten`](crate::netlist::flatten) puts them into the elements. A deck
@@ -35,7 +38,7 @@ use std::path::PathBuf;
 use lohuwika_core::sim::circuit::interference::format_g6;
 
 use crate::expr::parse_spice_number;
-use crate::import::Diagnostic;
+use crate::import::{is_ground, Diagnostic};
 use crate::lexer::{path_argument, tokenize_line, Line, SourceLoc};
 use crate::netlist::Deck;
 
@@ -45,7 +48,70 @@ pub struct BoardLine {
     pub board: PathBuf,
     /// `config=`; `None`: the config next to the board.
     pub config: Option<PathBuf>,
+    pub parasitics: Traces,
+    /// `coupling=on`: the coils have a mutual inductance (LoHuWiKa#362).
+    pub coupling: bool,
     pub loc: SourceLoc,
+}
+
+/// `parasitics=`: the nets whose traces get their resistance and inductance (LoHuWiKa#360).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Traces {
+    #[default]
+    Off,
+    /// The nets that the config of the board names.
+    Selected,
+    /// All nets that the netlist and the board have.
+    Full,
+}
+
+/// What a netlist connects to a net, for [`CoilSource::traces`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NetPins {
+    /// Lower case.
+    pub net: String,
+    /// In the order of the netlist.
+    pub pins: Vec<NetPin>,
+}
+
+/// A connection of an element outside of subcircuits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NetPin {
+    /// Name of the element, lower case.
+    pub element: String,
+    /// From 1.
+    pub number: usize,
+    /// Control input of E, G and S: no current.
+    pub sense: bool,
+}
+
+/// The copper of one net between its parts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NetCopper {
+    /// As in [`NetPins::net`].
+    pub net: String,
+    /// The first nodes: each a part with its elements. The first part keeps the node of the net.
+    pub parts: Vec<(String, Vec<String>)>,
+    /// Numbers from that of the last part on are junctions of the copper.
+    pub branches: Vec<CopperBranch>,
+}
+
+/// Resistance in series with an inductance between two nodes of a [`NetCopper`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CopperBranch {
+    pub a: usize,
+    pub b: usize,
+    pub ohms: f64,
+    pub henries: f64,
+}
+
+/// The copper of the nets of a netlist. Nets without an entry in `nets` stay ideal.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Copper {
+    pub nets: Vec<NetCopper>,
+    /// Every net with its values or the reason why it is ideal, for a person.
+    pub table: String,
+    pub warnings: Vec<String>,
 }
 
 /// Values of one coil.
@@ -78,6 +144,45 @@ pub trait CoilSource {
     /// # Errors
     /// [`BoardError`] when there are none.
     fn coil(&self, line: &BoardLine, name: &str) -> Result<Coil, BoardError>;
+
+    /// The copper between the parts on `nets`, for `parasitics=selected|full`. `coils`: the coils
+    /// that the netlist uses.
+    ///
+    /// # Errors
+    /// [`BoardError::Failed`]. A source without an own function has no values (E1488).
+    fn traces(
+        &self,
+        _line: &BoardLine,
+        _nets: &[NetPins],
+        _coils: &[String],
+    ) -> Result<Copper, BoardError> {
+        Err(BoardError::Failed {
+            code: "E1488".to_owned(),
+            message: ".board: this command does not read traces".to_owned(),
+        })
+    }
+
+    /// Mutual inductance in H of the coils `a` and `b` (lower case), for `coupling=on`. Its sign is that for
+    /// currents from `from` to `to` in both.
+    ///
+    /// # Errors
+    /// [`BoardError::Failed`]. A source without an own function has no values (E1488).
+    fn mutual(&self, _line: &BoardLine, _a: &str, _b: &str) -> Result<f64, BoardError> {
+        Err(BoardError::Failed {
+            code: "E1488".to_owned(),
+            message: ".board: this command does not read the coupling of coils".to_owned(),
+        })
+    }
+}
+
+/// A branch as an element of the flat netlist, its values as text that gives back the same bits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Trace {
+    pub name: String,
+    pub nodes: [String; 2],
+    pub henries: String,
+    pub ohms: String,
+    pub loc: SourceLoc,
 }
 
 /// What a deck knows about the coils of its board.
@@ -89,6 +194,15 @@ pub struct Coils {
     values: BTreeMap<String, (String, String)>,
     /// Names that the config does not have, and the config.
     missing: BTreeMap<String, String>,
+    /// Element outside of subcircuits and net: the node of its pad (LoHuWiKa#360).
+    pads: BTreeMap<(String, String), String>,
+    /// The other nodes of a net.
+    others: BTreeMap<String, Vec<String>>,
+    pub(crate) traces: Vec<Trace>,
+    /// Place of the `.board` line with `coupling=on`.
+    coupling: Option<SourceLoc>,
+    /// Mutual inductance of two coils in H as text, the names in the order of `values`.
+    mutual: BTreeMap<(String, String), String>,
     pub(crate) messages: Messages,
 }
 
@@ -102,20 +216,65 @@ pub struct Messages {
     pub sum: Option<String>,
 }
 
-/// Paths of a `.board` line as written: the board and the config.
-pub(crate) fn paths(line: &Line) -> Option<(String, Option<String>)> {
-    let (board, rest) = path_argument(&line.orig);
+/// A `.board` line as written: the paths, `parasitics=` and `coupling=`.
+pub(crate) struct Written {
+    pub board: String,
+    pub config: Option<String>,
+    pub parasitics: Traces,
+    pub coupling: bool,
+}
+
+/// Text of E1489 for a line that is none of the known forms.
+const FORM: &str = "E1489: .board: expected \"<file.kicad_pcb>\" [config=\"<file>\"] \
+                    [parasitics=off|selected|full] [coupling=off|on]";
+
+/// The parts of a `.board` line; `Err`: what is wrong with it.
+pub(crate) fn written(line: &Line) -> Result<Written, String> {
+    let form = || FORM.to_owned();
+    let (board, mut rest) = path_argument(&line.orig);
     if board.is_empty() {
-        return None;
+        return Err(form());
     }
-    if rest.is_empty() {
-        return Some((board, None));
+    let (mut config, mut parasitics, mut coupling) = (None, None, None);
+    while !rest.is_empty() {
+        let (key, value) = rest.split_once('=').ok_or_else(form)?;
+        let (value, more) = path_argument(&format!("= {}", value.trim_start()));
+        match key.trim().to_ascii_lowercase().as_str() {
+            "config" if config.is_none() && !value.is_empty() => config = Some(value),
+            "parasitics" if parasitics.is_none() => {
+                parasitics = Some(match value.to_ascii_lowercase().as_str() {
+                    "off" => Traces::Off,
+                    "selected" => Traces::Selected,
+                    "full" => Traces::Full,
+                    _ => {
+                        return Err(format!(
+                            "E1489: .board: parasitics={value}: expected parasitics=off, \
+                             parasitics=selected or parasitics=full"
+                        ))
+                    }
+                });
+            }
+            "coupling" if coupling.is_none() => {
+                coupling = Some(match value.to_ascii_lowercase().as_str() {
+                    "off" => false,
+                    "on" => true,
+                    _ => {
+                        return Err(format!(
+                            "E1489: .board: coupling={value}: expected coupling=off or coupling=on"
+                        ))
+                    }
+                });
+            }
+            _ => return Err(form()),
+        }
+        rest = more;
     }
-    let key = rest.get(..6)?;
-    let value = rest[6..].trim_start().strip_prefix('=')?;
-    let (config, more) = path_argument(&format!("= {}", value.trim_start()));
-    let good = key.eq_ignore_ascii_case("config") && !config.is_empty() && more.is_empty();
-    good.then_some((board, Some(config)))
+    Ok(Written {
+        board,
+        config,
+        parasitics: parasitics.unwrap_or_default(),
+        coupling: coupling.unwrap_or(false),
+    })
 }
 
 /// Give `deck` the values of the coils that its inductors name. Problems are errors of the
@@ -135,9 +294,10 @@ pub fn resolve(deck: &mut Deck, source: &dyn CoilSource) {
                 let text = "E1489: .board: not inside a .subckt; one line for the whole netlist";
                 errors.push(Diagnostic::new(&l.loc, text));
             }
-            Some(".board") if paths(l).is_none() => {
-                let text = "E1489: .board: expected \"<file.kicad_pcb>\" [config=\"<file>\"]";
-                errors.push(Diagnostic::new(&l.loc, text));
+            Some(".board") => {
+                if let Err(text) = written(l) {
+                    errors.push(Diagnostic::new(&l.loc, text));
+                }
             }
             _ => {}
         }
@@ -186,7 +346,64 @@ pub fn resolve(deck: &mut Deck, source: &dyn CoilSource) {
             }
         }
     }
+    let board = deck.boards.first().filter(|b| b.coupling);
+    if let (Some(board), true) = (board, coils.messages.errors.is_empty()) {
+        coils.coupling = Some(board.loc.clone());
+        let names: Vec<String> = coils.values.keys().cloned().collect();
+        for (k, a) in names.iter().enumerate() {
+            for b in &names[k + 1..] {
+                match source.mutual(board, a, b) {
+                    Ok(m) => {
+                        let key = (a.clone(), b.clone());
+                        coils.mutual.insert(key, format!("{m:e}"));
+                    }
+                    Err(BoardError::Failed { code, message }) => {
+                        coils.messages.errors.push(failed(board, &code, &message));
+                    }
+                    Err(BoardError::NoCoil { config }) => {
+                        let text = format!("no coils in {config}");
+                        coils.messages.errors.push(failed(board, "E1483", &text));
+                    }
+                }
+            }
+        }
+    }
     deck.coils = coils;
+    let ready = deck.coils.messages.errors.is_empty();
+    let board = deck.boards.first().filter(|b| b.parasitics != Traces::Off);
+    if let (Some(board), true) = (board.cloned(), ready) {
+        let used: Vec<String> = deck.coils.values.keys().cloned().collect();
+        match source.traces(&board, &connections(deck), &used) {
+            Ok(copper) => deck.coils.add_traces(&board, &copper),
+            Err(BoardError::Failed { code, message }) => {
+                let errors = &mut deck.coils.messages.errors;
+                errors.push(failed(&board, &code, &message));
+            }
+            Err(BoardError::NoCoil { config }) => {
+                let errors = &mut deck.coils.messages.errors;
+                errors.push(failed(&board, "E1483", &format!("no coils in {config}")));
+            }
+        }
+    }
+}
+
+/// The nets outside of subcircuits with what is connected to them, in the order of the netlist.
+fn connections(deck: &Deck) -> Vec<NetPins> {
+    let mut nets: Vec<NetPins> = Vec::new();
+    let mut number: BTreeMap<String, usize> = BTreeMap::new();
+    for (net, pin) in crate::netlist::connections(deck) {
+        // Both are node 0.
+        let net = if is_ground(&net) { "0".to_owned() } else { net };
+        let k = *number.entry(net.clone()).or_insert_with(|| {
+            nets.push(NetPins {
+                net,
+                pins: Vec::new(),
+            });
+            nets.len() - 1
+        });
+        nets[k].pins.push(pin);
+    }
+    nets
 }
 
 /// Name (lower case) behind `coil=` in the line of an inductor.
@@ -210,9 +427,199 @@ pub(crate) struct Args {
     /// The arguments without `coil=`, with the inductance as first one.
     pub args: Vec<String>,
     pub ohms: Option<f64>,
+    /// Name (lower case) of the coil that has values.
+    pub coil: Option<String>,
+}
+
+/// Smallest eigenvalue of the coupling factors, relative to 1, that is not rounding.
+const DEFINITE: f64 = 1e-9;
+/// Coupling factor below which a pair can be left out.
+const WEAK: f64 = 1e-4;
+
+/// The coupling factors of coils with the inductances `l` and the mutual inductances
+/// `m[i * n + j]`: `(i, j, k)` with `i < j`. Pairs below 1e-4 are left out if the rest stays physical.
+///
+/// # Errors
+/// The smallest eigenvalue in H of a matrix that is not positive definite.
+fn factors(l: &[f64], m: &[f64]) -> Result<Vec<(usize, usize, f64)>, f64> {
+    let n = l.len();
+    let k = |i: usize, j: usize| m[i * n + j] / (l[i] * l[j]).sqrt();
+    let lowest = |all: &[(usize, usize, f64)]| {
+        let mut unit = vec![0.0; n * n];
+        for i in 0..n {
+            unit[i * n + i] = 1.0;
+        }
+        for &(i, j, k) in all {
+            unit[i * n + j] = k;
+            unit[j * n + i] = k;
+        }
+        smallest_eigenvalue(unit, n)
+    };
+    let pairs = (0..n).flat_map(|i| (i + 1..n).map(move |j| (i, j)));
+    let all: Vec<_> = pairs.map(|(i, j)| (i, j, k(i, j))).collect();
+    if lowest(&all) <= DEFINITE {
+        let mut henries = m.to_vec();
+        for i in 0..n {
+            henries[i * n + i] = l[i];
+        }
+        return Err(smallest_eigenvalue(henries, n));
+    }
+    let strong: Vec<_> = all.iter().copied().filter(|p| p.2.abs() >= WEAK).collect();
+    if lowest(&strong) > DEFINITE {
+        return Ok(strong);
+    }
+    Ok(all)
+}
+
+/// Smallest eigenvalue of the symmetric matrix `a` with `n` rows, by the rotations of Jacobi.
+fn smallest_eigenvalue(mut a: Vec<f64>, n: usize) -> f64 {
+    for _ in 0..60 {
+        let mut turned = false;
+        for p in 0..n {
+            for q in p + 1..n {
+                let (off, x, y) = (a[p * n + q], a[p * n + p], a[q * n + q]);
+                // As much as the rounding of the diagonal does not count.
+                if off.abs() <= f64::EPSILON * (x.abs() * y.abs()).sqrt() * 0.5 {
+                    continue;
+                }
+                turned = true;
+                let theta = (y - x) / (2.0 * off);
+                let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
+                let c = 1.0 / (t * t + 1.0).sqrt();
+                let s = t * c;
+                for r in 0..n {
+                    let (u, v) = (a[r * n + p], a[r * n + q]);
+                    a[r * n + p] = c * u - s * v;
+                    a[r * n + q] = s * u + c * v;
+                }
+                for r in 0..n {
+                    let (u, v) = (a[p * n + r], a[q * n + r]);
+                    a[p * n + r] = c * u - s * v;
+                    a[q * n + r] = s * u + c * v;
+                }
+            }
+        }
+        if !turned {
+            break;
+        }
+    }
+    (0..n).map(|i| a[i * n + i]).fold(f64::INFINITY, f64::min)
+}
+
+/// An inductor of the netlist that is a coil of the board.
+#[derive(Clone, Debug)]
+pub(crate) struct Used {
+    pub element: String,
+    pub coil: String,
+}
+
+/// Coupling of two inductors of the netlist.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Coupled {
+    pub inductors: [String; 2],
+    /// As text that gives back the same bits.
+    pub factor: String,
+    pub loc: SourceLoc,
 }
 
 impl Coils {
+    fn add_traces(&mut self, board: &BoardLine, copper: &Copper) {
+        let text = |v: f64| format!("{v:e}");
+        for n in &copper.nets {
+            let node = |k: usize| match n.parts.get(k) {
+                _ if k == 0 => n.net.clone(),
+                Some((part, _)) => format!("{}#{part}", n.net),
+                None => format!("{}#{}", n.net, k + 1 - n.parts.len()),
+            };
+            for (k, (_, elements)) in n.parts.iter().enumerate() {
+                for e in elements {
+                    self.pads.insert((e.clone(), n.net.clone()), node(k));
+                }
+            }
+            let ends = n.branches.iter().flat_map(|b| [b.a, b.b]);
+            let mut others: Vec<usize> = ends.filter(|k| *k > 0).collect();
+            others.sort_unstable();
+            others.dedup();
+            let others = others.into_iter().map(node).collect();
+            self.others.insert(n.net.clone(), others);
+            for (k, b) in n.branches.iter().enumerate() {
+                self.traces.push(Trace {
+                    name: format!("l{}#{}", n.net, k + 1),
+                    nodes: [node(b.a), node(b.b)],
+                    henries: text(b.henries),
+                    ohms: text(b.ohms),
+                    loc: board.loc.clone(),
+                });
+            }
+        }
+        for w in &copper.warnings {
+            self.messages.warnings.push(Diagnostic::new(&board.loc, w));
+        }
+        if !copper.table.is_empty() {
+            let table = Diagnostic::new(&board.loc, &copper.table);
+            self.messages.notices.push(table);
+        }
+    }
+
+    /// The couplings of the inductors `used` with `coupling=on`. Problems go to `out`.
+    pub(crate) fn couplings(&self, used: &[Used], out: &mut Messages) -> Vec<Coupled> {
+        let Some(loc) = &self.coupling else {
+            return Vec::new();
+        };
+        let number = |t: &String| parse_spice_number(t).unwrap_or(f64::NAN);
+        let own = |c: &String| self.values.get(c).map_or(f64::NAN, |v| number(&v.0));
+        let l: Vec<f64> = used.iter().map(|u| own(&u.coil)).collect();
+        let mutual = |a: &String, b: &String| {
+            if a == b {
+                // The same copper twice.
+                return own(a);
+            }
+            let key = (a.min(b).clone(), a.max(b).clone());
+            self.mutual.get(&key).map_or(f64::NAN, number)
+        };
+        let pairs = used
+            .iter()
+            .flat_map(|a| used.iter().map(move |b| mutual(&a.coil, &b.coil)));
+        let m: Vec<f64> = pairs.collect();
+        // The reason is an error of the board already.
+        if l.iter().chain(&m).any(|v| v.is_nan()) {
+            return Vec::new();
+        }
+        match factors(&l, &m) {
+            Ok(all) => {
+                let of = |(i, j, k): (usize, usize, f64)| Coupled {
+                    inductors: [used[i].element.clone(), used[j].element.clone()],
+                    factor: format!("{k:e}"),
+                    loc: loc.clone(),
+                };
+                all.into_iter().map(of).collect()
+            }
+            Err(x) => {
+                let text = format!(
+                    "E1552: coupling of the coils is not physical (smallest eigenvalue {} H)",
+                    format_g6(x)
+                );
+                out.errors.push(Diagnostic::new(loc, text));
+                Vec::new()
+            }
+        }
+    }
+
+    /// Node of the pad of `element` on `net`, both outside of subcircuits.
+    pub(crate) fn pad(&self, element: &str, net: String) -> String {
+        if self.pads.is_empty() {
+            return net;
+        }
+        let key = if is_ground(&net) { "0" } else { &net };
+        let node = self.pads.get(&(element.to_owned(), key.to_owned()));
+        node.cloned().unwrap_or(net)
+    }
+
+    /// The nodes of `net` besides its own.
+    pub(crate) fn others(&self, net: &str) -> &[String] {
+        self.others.get(net).map_or(&[], Vec::as_slice)
+    }
+
     /// The arguments of the inductor on `line` whose tokens from the fourth on are `args`;
     /// `None` without `coil=`. Messages go to `out`.
     pub(crate) fn inductor(
@@ -231,6 +638,7 @@ impl Coils {
         let mut done = Args {
             args: rest,
             ohms: None,
+            coil: None,
         };
         let mut error = |text: String| {
             let d = Diagnostic::new(&line.loc, text);
@@ -255,11 +663,17 @@ impl Coils {
             return Some(done);
         };
         done.ohms = parse_spice_number(ohms);
+        done.coil = Some(key);
         let typed = !done.args.is_empty() && done.args.get(1).map(String::as_str) != Some("=");
         if typed {
             let nano = parse_spice_number(henries).unwrap_or(0.0) * 1e9;
+            let kept = if self.coupling.is_some() {
+                "; its coupling factors stay those of the coil"
+            } else {
+                ""
+            };
             let text = format!(
-                "{element}: typed inductance used instead of coil '{name}' ({} nH)",
+                "{element}: typed inductance used instead of coil '{name}' ({} nH){kept}",
                 format_g6(nano)
             );
             let d = Diagnostic::new(&line.loc, text);
@@ -271,5 +685,80 @@ impl Coils {
             done.args.insert(0, henries.clone());
         }
         Some(done)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Matrix with the coupling factor `k` between all coils of 1 uH, 4 uH, 9 uH and so on.
+    fn coils(n: usize, k: f64) -> (Vec<f64>, Vec<f64>) {
+        let l: Vec<f64> = (1..=n).map(|i| (i * i) as f64 * 1e-6).collect();
+        let m = (0..n * n).map(|p| k * (l[p / n] * l[p % n]).sqrt());
+        let m = m.collect();
+        (l, m)
+    }
+
+    #[test]
+    fn eigenvalues_of_known_matrices() {
+        // 1 - k once and 1 + (n - 1) k for equal factors.
+        for (n, k) in [(1, 0.0_f64), (2, 0.5), (2, -0.5), (5, 0.9), (4, -0.2)] {
+            let mut a = vec![k; n * n];
+            for i in 0..n {
+                a[i * n + i] = 1.0;
+            }
+            let want = if n == 1 {
+                1.0
+            } else {
+                (1.0 - k).min(1.0 + (n - 1) as f64 * k)
+            };
+            let got = smallest_eigenvalue(a, n);
+            assert!((got - want).abs() < 1e-14, "{n} {k}: {got}, not {want}");
+        }
+        // [[2, 1], [1, 5]] uH.
+        let got = smallest_eigenvalue(vec![2e-6, 1e-6, 1e-6, 5e-6], 2);
+        assert!((got / ((7.0 - 13.0_f64.sqrt()) / 2.0 * 1e-6) - 1.0).abs() < 1e-14);
+    }
+
+    /// LoHuWiKa#362 C8: factors that no real coils have.
+    #[test]
+    fn t362_c8_a_factor_above_one_is_refused() {
+        let (l, m) = coils(2, 1.2);
+        let x = factors(&l, &m).expect_err("k = 1.2");
+        // [[1, 2.4], [2.4, 4]] uH.
+        let want = (5.0 - (9.0_f64 + 4.0 * 2.4 * 2.4).sqrt()) / 2.0 * 1e-6;
+        assert!((x / want - 1.0).abs() < 1e-12, "{x}");
+        // Every pair alone is possible, all three are not.
+        let (l, m) = coils(3, -0.6);
+        assert!(factors(&l, &m).is_err());
+        let (l, m) = coils(3, -0.4);
+        assert_eq!(factors(&l, &m).expect("possible").len(), 3);
+        assert!(factors(&coils(2, 1.0).0, &coils(2, 1.0).1).is_err());
+    }
+
+    /// LoHuWiKa#362 R4: weak pairs go only if the rest stays physical.
+    #[test]
+    fn t362_weak_pairs_are_left_out_only_when_possible() {
+        let (l, mut m) = coils(3, 0.5);
+        let mut set = |i: usize, j: usize, k: f64| {
+            let v = k * (l[i] * l[j]).sqrt();
+            (m[i * 3 + j], m[j * 3 + i]) = (v, v);
+        };
+        set(0, 2, 9e-5);
+        let kept = factors(&l, &m).expect("possible");
+        let names: Vec<_> = kept.iter().map(|p| (p.0, p.1)).collect();
+        assert_eq!(names, [(0, 1), (1, 2)]);
+        // a = b = sqrt(1/2) alone has the eigenvalue 0; the weak pair makes it positive.
+        let mut set = |i: usize, j: usize, k: f64| {
+            let v = k * (l[i] * l[j]).sqrt();
+            (m[i * 3 + j], m[j * 3 + i]) = (v, v);
+        };
+        let half = 0.5_f64.sqrt();
+        set(0, 1, half);
+        set(1, 2, half);
+        set(0, 2, 9e-5);
+        let kept = factors(&l, &m).expect("possible");
+        assert_eq!(kept.len(), 3);
     }
 }

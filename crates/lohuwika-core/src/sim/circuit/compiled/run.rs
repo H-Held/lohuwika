@@ -18,9 +18,9 @@ use crate::sim::circuit::device::{Device, Kind, NEWTON_STEP_LIMIT};
 use crate::sim::circuit::pin_current::Solved;
 use crate::sim::circuit::table::NEWTON_FAILED;
 use crate::sim::circuit::transient::{
-    behaviour, branch_unknowns, doubtful, eval_with_gradient, partial, past_diode_law, refuted,
-    smax as max, smin as min, start_solution, Controls, Counts, Rows, Scratch, Storage, Tiny,
-    NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK, OP_NEWTON_MAX, OP_RETRIES,
+    behaviour, branch_unknowns, doubtful, eval_with_gradient, least_step, partial, past_diode_law,
+    refuted, smax as max, smin as min, start_solution, Controls, Counts, Rows, Scratch, Storage,
+    Tiny, NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK, OP_NEWTON_MAX, OP_RETRIES,
     OP_STEP_MIN,
 };
 use crate::sim::circuit::waveform::reached;
@@ -1313,6 +1313,7 @@ impl<'a> Sim<'a> {
                 dt = min(dt, max(0.1 * h, max_step * 1e-6));
             }
             let hits_event = limit < h && limit < stop - s.t;
+            let least = least_step(max_step, limit);
             if dt <= 0.0 {
                 return failed();
             }
@@ -1329,7 +1330,7 @@ impl<'a> Sim<'a> {
                     continue;
                 }
                 let ratio = self.predictor_ratio(&s, &next, dt);
-                if ratio > 1.0 && dt > max_step * 1e-6 {
+                if ratio > 1.0 && dt > least {
                     result.rejected += 1;
                     h = dt * (0.9 / lohuwika_math::cbrt(ratio)).clamp(0.2, 0.8);
                     continue;
@@ -1381,7 +1382,7 @@ impl<'a> Sim<'a> {
                 let (x, y) = (|i: usize| half2.x[i], |i: usize| next.x[i]);
                 let by = (dt, 1.0 / cfg.trtol);
                 worst = self.storage.judge(&mut self.tiny, worst, by, x, y, cfg);
-                if worst > 1.0 && dt > max_step * 1e-6 {
+                if worst > 1.0 && dt > least {
                     result.rejected += 1;
                     h = dt * (0.85 / worst.sqrt()).clamp(0.2, 0.8);
                     continue;

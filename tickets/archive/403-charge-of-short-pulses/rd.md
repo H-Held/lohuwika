@@ -1,10 +1,10 @@
 # 403 - Method trap loses charge of very short pulses
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (step control; golden files must stay)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bugs get their own ticket)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/403-charge-of-short-pulses
 - Merge into: dev

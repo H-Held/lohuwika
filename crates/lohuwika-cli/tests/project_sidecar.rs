@@ -1231,14 +1231,18 @@ fn c17_every_new_code_is_documented_and_tested() {
 #[test]
 fn c18_no_new_code_reuses_an_old_one() {
     // The codes E1500 to E1548 were free in docs/api before LoHuWiKa#335. Only test.md may name
-    // the codes a test reports (device probe, test stimulus); no other page uses one.
+    // the codes a test reports (device probe, test stimulus); no other page uses one. Codes from
+    // E1549 on belong to other tickets, for example E1550 to LoHuWiKa#360.
     for e in fs::read_dir(Path::new(ROOT).join("docs/api"))
         .expect("docs")
         .flatten()
     {
         let name = e.file_name().to_string_lossy().into_owned();
         let text = fs::read_to_string(e.path()).unwrap_or_default();
-        let used = project_codes(&text);
+        let mut used = project_codes(&text);
+        if name != "project.md" {
+            used.retain(|c| c.as_str() <= "E1548");
+        }
         match name.as_str() {
             "project.md" => assert_eq!(used.len(), 38, "{used:?}"),
             "test.md" => assert_eq!(used, ["E1520", "E1521", "E1525"], "{name}"),

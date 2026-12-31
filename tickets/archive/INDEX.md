@@ -349,6 +349,8 @@
 | 221 | Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage | done | 2026-12-30 | dev | [SUMMARY](221-power-mosfet-vdmos/SUMMARY.md) |
 | 358 | Merge resistors in series and capacitors in parallel before a transient | done | 2026-12-30 | dev | [SUMMARY](358-series-parallel-merge/SUMMARY.md) |
 | 359 | Prototype: whole time steps as machine code | done | 2026-12-30 | dev | [SUMMARY](359-whole-step-machine-code/SUMMARY.md) |
+| 360 | Resistance and inductance of every trace in the simulation, switchable | done | 2026-12-31 | dev | [SUMMARY](360-board-parasitics-r-l/SUMMARY.md) |
+| 362 | Magnetic coupling between copper parts of the board | done | 2026-12-31 | dev | [SUMMARY](362-board-coil-coupling/SUMMARY.md) |
 | 365 | Cleanup after 323 to 038 | done | 2026-12-30 | dev | [SUMMARY](365-cleanup/SUMMARY.md) |
 | 366 | Bug: `lohuwika live --mc` refuses tolerances of library parts | done | 2026-12-31 | dev | [SUMMARY](366-live-tolerance-of-parts/SUMMARY.md) |
 | 367 | Bug: `run --mc`, `--wc` and `.step` ignore `--ac-format`, `--noise-detail` and `--strict` | done | 2026-12-31 | dev | [SUMMARY](367-many-runs-ignored-options/SUMMARY.md) |
@@ -383,3 +385,5 @@
 | 400 | Corners of sources late in a long run are skipped | done | 2026-12-31 | dev | [SUMMARY](400-late-corners-skipped/SUMMARY.md) |
 | 401 | Value of a pulse without rise time at the start of a period | done | 2026-12-31 | dev | [SUMMARY](401-jump-at-period-start/SUMMARY.md) |
 | 402 | Versions of libraries: malformed prereleases are accepted | done | 2026-12-31 | dev | [SUMMARY](402-malformed-prerelease/SUMMARY.md) |
+| 403 | Method trap loses charge of very short pulses | done | 2026-12-31 | dev | [SUMMARY](403-charge-of-short-pulses/SUMMARY.md) |
+| 404 | `robust`: open and short of a coupled inductor | done | 2026-12-31 | dev | [SUMMARY](404-robust-coupled-inductors/SUMMARY.md) |

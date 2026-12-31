@@ -9,6 +9,10 @@ mod part_file;
 #[path = "../support/mod.rs"]
 mod support;
 
+#[path = "../board_coupling.rs"]
+mod board_coupling;
+#[path = "../board_parasitics.rs"]
+mod board_parasitics;
 #[path = "../fuse.rs"]
 mod fuse;
 #[path = "../inductor_docs.rs"]

@@ -84,6 +84,8 @@ pub struct Config {
     pub thermal: thermal::ThermalConfig,
     /// `[[coil]]` (LoHuWiKa#178).
     pub coils: Vec<Coil>,
+    /// `[parasitics] nets` (LoHuWiKa#360): nets of `.board ... parasitics=selected`.
+    pub parasitic_nets: Vec<String>,
 }
 
 /// `[[live.param]]`: an element of a netlist whose value comes from the layout.
@@ -498,6 +500,7 @@ impl Config {
             live: Vec::new(),
             thermal: thermal::ThermalConfig::default(),
             coils: Vec::new(),
+            parasitic_nets: Vec::new(),
         }
     }
 
@@ -1057,6 +1060,11 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
                     }
                     cfg.coils.push(new);
                 }
+            }
+            "parasitics" => {
+                let t = table(&path, &top.value, "parasitics")?;
+                only_keys(&path, t, &["nets"])?;
+                cfg.parasitic_nets = str_list(&path, t, "nets")?;
             }
             "stray" => cfg.stray = stray(&path, table(&path, &top.value, "stray")?)?,
             "live" => {

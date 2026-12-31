@@ -14,6 +14,7 @@ use crate::peec::partial::{filaments, Means, MU0_4PI};
 const LANES: usize = 4;
 
 /// Currents next to each other in one row.
+#[derive(Clone, Debug, PartialEq)]
 struct Run {
     layer: usize,
     row: usize,
@@ -23,7 +24,7 @@ struct Run {
 
 /// Current through a barrel along z.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Barrel {
+pub(crate) struct Barrel {
     pub at: (f64, f64),
     /// Depth of both ends, mm, first the end where a positive current goes in.
     pub z: (f64, f64),
@@ -91,7 +92,7 @@ fn extent(runs: &[Run]) -> (usize, usize) {
 
 /// `L = 2 W / I²` in H for the currents `x` and `y` (A, per cell: through its right and its
 /// lower face, for 1 A in the coil) and `barrels`. `depth`: middle of each layer, mm.
-pub(super) fn inductance(g: &Grid, depth: &[f64], x: &[f64], y: &[f64], barrels: &[Barrel]) -> f64 {
+pub(crate) fn inductance(g: &Grid, depth: &[f64], x: &[f64], y: &[f64], barrels: &[Barrel]) -> f64 {
     let both = [runs(g, x), runs(g, y)];
     let (mut nx, mut ny) = (1, 1);
     for r in &both {
@@ -152,4 +153,116 @@ pub(super) fn inductance(g: &Grid, depth: &[f64], x: &[f64], y: &[f64], barrels:
         }
     }
     flat + upright
+}
+
+/// The currents of one coil for 1 A from `from` to `to`, for the coupling with other coils of the
+/// same board (LoHuWiKa#362).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Field {
+    h: f64,
+    /// Corner of the grid, mm. The grids of all coils of a board have the same cells.
+    origin: (f64, f64),
+    thickness: Vec<f64>,
+    depth: Vec<f64>,
+    /// Along x and along y.
+    both: [Vec<Run>; 2],
+    barrels: Vec<Barrel>,
+}
+
+impl Field {
+    pub(super) fn new(
+        g: &Grid,
+        depth: Vec<f64>,
+        x: &[f64],
+        y: &[f64],
+        barrels: Vec<Barrel>,
+    ) -> Self {
+        Self {
+            h: g.h,
+            origin: g.origin,
+            thickness: g.thickness_mm.clone(),
+            depth,
+            both: [runs(g, x), runs(g, y)],
+            barrels,
+        }
+    }
+
+    /// Mutual inductance with `other` in H, with the sign for a current from `from` to `to` in
+    /// both: the energy `M I1 I2` of the two currents in the field of each other. Same bars and
+    /// formulas as the inductance of one coil.
+    pub fn mutual(&self, other: &Field) -> f64 {
+        let cells = |a: f64, b: f64| ((b - a) / self.h).round() as isize;
+        let (sx, sy) = (
+            cells(self.origin.0, other.origin.0),
+            cells(self.origin.1, other.origin.1),
+        );
+        let at = |v: usize| v as isize;
+        // Offsets of the first cells of two runs, and of the last cells.
+        let rows = |p: &Run, q: &Run| (at(q.row) + sy - at(p.row)).unsigned_abs();
+        let first = |p: &Run, q: &Run| at(q.start) + sx - at(p.start);
+        let means = Means::default();
+        let mut sum = 0.0;
+        for a in 0..self.depth.len() {
+            for b in 0..other.depth.len() {
+                let pairs = |k: usize| {
+                    let of = |f: &Field, l: usize| -> Vec<usize> {
+                        let on = f.both[k].iter().enumerate();
+                        on.filter(|(_, r)| r.layer == l).map(|(i, _)| i).collect()
+                    };
+                    (of(self, a), of(other, b))
+                };
+                let lists = [pairs(0), pairs(1)];
+                // The offsets that occur: columns with their sign, rows without.
+                let (mut lo, mut hi) = (isize::MAX, isize::MIN);
+                let (mut near, mut far) = (usize::MAX, 0);
+                for (k, (ps, qs)) in lists.iter().enumerate() {
+                    for p in ps.iter().map(|i| &self.both[k][*i]) {
+                        for q in qs.iter().map(|i| &other.both[k][*i]) {
+                            lo = lo.min(first(p, q) - at(p.amps.len() - 1));
+                            hi = hi.max(first(p, q) + at(q.amps.len() - 1));
+                            near = near.min(rows(p, q));
+                            far = far.max(rows(p, q));
+                        }
+                    }
+                }
+                if lo > hi {
+                    continue;
+                }
+                let width = (hi - lo) as usize + 1;
+                let t = (self.thickness[a], other.thickness[b]);
+                let dz = other.depth[b] - self.depth[a];
+                let mut table = vec![0.0; width * (far - near + 1)];
+                for (dy, row) in table.chunks_exact_mut(width).enumerate() {
+                    for (dx, m) in row.iter_mut().enumerate() {
+                        let x = (lo + at(dx)) as f64;
+                        let d = (x * self.h, (near + dy) as f64 * self.h, dz);
+                        *m = means.prisms(self.h, t, d);
+                    }
+                }
+                for (k, (ps, qs)) in lists.iter().enumerate() {
+                    for p in ps.iter().map(|i| &self.both[k][*i]) {
+                        for q in qs.iter().map(|i| &other.both[k][*i]) {
+                            let row = (rows(p, q) - near) * width;
+                            for (i, amps) in p.amps.iter().enumerate() {
+                                let from = row + (first(p, q) - at(i) - lo) as usize;
+                                sum += amps * dot(&q.amps, &table[from..from + q.amps.len()]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let flat = MU0_4PI * sum * self.h * self.h * 1e-3;
+        let m = |v: f64| v * 1e-3;
+        let mut upright = 0.0;
+        for p in &self.barrels {
+            for q in &other.barrels {
+                let (dx, dy) = (p.at.0 - q.at.0, p.at.1 - q.at.1);
+                let apart = (dx * dx + dy * dy).sqrt().max(p.radius.max(q.radius));
+                let ends = |b: &Barrel| (m(b.z.0), m(b.z.1));
+                upright += p.amps * q.amps * filaments(ends(p), ends(q), m(apart));
+            }
+        }
+        flat + upright
+    }
 }

@@ -1,10 +1,10 @@
 # 404 - `robust`: open and short of a coupled inductor
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bugs get their own ticket)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/404-robust-coupled-inductors
 - Merge into: dev

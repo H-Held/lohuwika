@@ -1542,6 +1542,13 @@ pub(super) enum Tiny {
     Cleared,
 }
 
+/// Steps up to this size are taken whatever their error is, else a jump would never end. `limit`: time to the next
+/// event. Between corners closer than 1e-4 of the maximum step it is 1 % of that time, so that
+/// the error counts inside of a short pulse too (LoHuWiKa#403).
+pub(super) fn least_step(max_step: f64, limit: f64) -> f64 {
+    smin(max_step * 1e-6, 1e-2 * limit)
+}
+
 /// Part of the maximum step below which a rejected step is judged by [`Storage`].
 const TINY_ENTER: f64 = 1e-5;
 /// Part of the maximum step from which the node voltages count again.
@@ -2929,6 +2936,7 @@ impl<'a> Run<'a> {
             // `hits_event` misses a largest step that ends exactly at the event.
             let event = (state.t + limit, 1e-9 * limit + 4.0 * f64::EPSILON * state.t);
             let hits_event = limit < *h && limit < cfg.stop - state.t && limit <= past_step;
+            let least = least_step(cfg.max_step, limit);
             dt = smin(dt, search.step);
             // The step up to an event says nothing about the size of the next one.
             let usual = if machine_step <= dt { *h } else { 0.0 };
@@ -3005,7 +3013,7 @@ impl<'a> Run<'a> {
                 ratio = engine
                     .storage
                     .judge(&mut engine.tiny, ratio, by, x, xp, cfg);
-                if ratio > 1.0 && dt > cfg.max_step * 1e-6 {
+                if ratio > 1.0 && dt > least {
                     result.rejected += 1;
                     *h = dt * (0.9 / lohuwika_math::cbrt(ratio)).clamp(0.2, 0.8);
                     continue;
@@ -3084,7 +3092,7 @@ impl<'a> Run<'a> {
                 let (x, y) = (|k| v_at(&half2.x, k), |k| v_at(&next.x, k));
                 let by = (dt, 1.0 / cfg.trtol);
                 worst = engine.storage.judge(&mut engine.tiny, worst, by, x, y, cfg);
-                if worst > 1.0 && dt > cfg.max_step * 1e-6 {
+                if worst > 1.0 && dt > least {
                     result.rejected += 1;
                     *h = dt * (0.85 / worst.sqrt()).clamp(0.2, 0.8);
                     continue;

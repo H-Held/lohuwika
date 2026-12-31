@@ -126,8 +126,7 @@ fn t400_c3_late_periods_agree_with_the_normal_solver() {
 #[test]
 fn t400_c1_a_short_pulse_late_in_the_run_is_there() {
     let mut s = Scratch::new();
-    // Method trap can lose some of the charge, also early in a run (LoHuWiKa#403).
-    for (method, tol) in [("trap", 0.15), ("gear", 2e-3)] {
+    for method in ["trap", "gear"] {
         // 1 kA for 2 ns (without the edges) into 1 uF: the charge shows the area of the pulse.
         let at = "(0 0 3600 0 3600.000000001 1 3600.000000002 1 3600.000000003 0)";
         let kilo = at.replace(" 1 ", " 1k ");
@@ -139,6 +138,6 @@ fn t400_c1_a_short_pulse_late_in_the_run_is_there() {
         let most = t.col("v(a)").iter().fold(0.0_f64, |a, b| a.max(*b));
         assert!((most - 1.0).abs() < 1e-6, "{method}: {most}");
         let volts = value_at(&t, "v(q)", 3700.0);
-        assert!((volts - 2.0).abs() < tol, "{method}: {volts}");
+        assert!((volts - 2.0).abs() < 2e-3, "{method}: {volts}");
     }
 }
