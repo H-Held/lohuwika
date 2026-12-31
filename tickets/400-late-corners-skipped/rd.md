@@ -1,10 +1,10 @@
 # 400 - Corners of sources late in a long run are skipped
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (small change, but golden files must stay)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bugs get their own ticket)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/400-late-corners-skipped
 - Merge into: dev

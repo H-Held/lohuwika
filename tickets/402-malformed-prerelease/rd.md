@@ -1,10 +1,10 @@
 # 402 - Versions of libraries: malformed prereleases are accepted
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bugs get their own ticket)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/402-malformed-prerelease
 - Merge into: dev

@@ -27,9 +27,9 @@ counts.
 | 392 | [Unit tests, positive and negative, for modules without their own](392-unit-test-pairs/rd.md) | in-progress | medium | H-Held | dev | none |
 | 398 | [`lohuwika live` once did not see the second save of a board](398-live-second-save-missed/rd.md) | ready | medium | - | dev | none |
 | 399 | [Cleanup after 373, 389, 393 to 397](399-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 400 | [Corners of sources late in a long run are skipped](400-late-corners-skipped/rd.md) | ready | medium | - | dev | none |
-| 401 | [Value of a pulse without rise time at the start of a period](401-jump-at-period-start/rd.md) | ready | easy | - | dev | none |
-| 402 | [Versions of libraries: malformed prereleases are accepted](402-malformed-prerelease/rd.md) | ready | easy | - | dev | none |
+| 400 | [Corners of sources late in a long run are skipped](400-late-corners-skipped/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 401 | [Value of a pulse without rise time at the start of a period](401-jump-at-period-start/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 402 | [Versions of libraries: malformed prereleases are accepted](402-malformed-prerelease/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 
 ## Releases
 
