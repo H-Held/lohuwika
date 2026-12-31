@@ -57,6 +57,17 @@ mod speed_medium {
         check_short(&format!("{NETS}short_no_trip.cir"));
     }
 
+    /// LoHuWiKa#389: the run leaves the small steps after the short. It went back to them at once,
+    /// again and again: over 800 000 steps, up to 64 s and 1.7 GB. Now it needs about 133 000.
+    #[test]
+    fn t389_the_run_leaves_the_small_steps_again() {
+        let net = format!("{NETS}short_no_trip.cir");
+        let r = cli(&["run", &net, "--max-steps", "200000", "--save", "v(ds)"]);
+        assert_eq!(r.code, 0, "{}", r.err);
+        let t = Table::parse(&r.out);
+        assert!((t.col("time").last().expect("rows") - 205e-6).abs() < 1e-9);
+    }
+
     /// With half the maximum step the run cuts a step to 6e-16 s, where the current of `V24`
     /// is only rounding: 200 iterations alone do not help.
     #[test]
