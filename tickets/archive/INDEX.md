@@ -371,4 +371,5 @@
 | 386 | Bug: `torque_shaft` of `generic_motor_dc +speed_input` rings with `uic` | done | 2026-12-31 | dev | [SUMMARY](386-dc-motor-speed-input-ringing/SUMMARY.md) |
 | 387 | Bug: pin currents of `generic_motor_dc +brush_drop` differ by up to 0.4 % | done | 2026-12-31 | dev | [SUMMARY](387-dc-motor-brush-current/SUMMARY.md) |
 | 388 | `generic_servo_hobby`: no warning when it gives more power than it takes | done | 2026-12-31 | dev | [SUMMARY](388-servo-power-without-warning/SUMMARY.md) |
+| 389 | Speed: `short_no_trip.cir` takes 28 s instead of 1 s | done | 2026-12-31 | dev | [SUMMARY](389-short-on-line-slow/SUMMARY.md) |
 | 391 | Cleanup after 384 to 388 | done | 2026-12-31 | dev | [SUMMARY](391-cleanup/SUMMARY.md) |

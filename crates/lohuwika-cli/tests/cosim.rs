@@ -1107,12 +1107,28 @@ fn t158_c2_exchanged_pins_keep_the_dead_time() {
     }
 }
 
+/// Longest time of [`run_limited`] and [`run_parts`]. They need less than 0.1 s; a wait for an
+/// endpoint ends after 5 s with E1022.
+const LIMIT: Duration = Duration::from_secs(20);
+
 /// [`run`] as a process of its own with a time limit: a run that hangs is killed and fails
 /// the test (LoHuWiKa#144).
 fn run_limited(s: &mut Scratch, cir: &str, toml: &str, extra: &[&str]) -> Run {
+    try_limited(s, cir, toml, extra, LIMIT).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The same with the time limit `limit`; the error tells how far the killed run came.
+fn try_limited(
+    s: &mut Scratch,
+    cir: &str,
+    toml: &str,
+    extra: &[&str],
+    limit: Duration,
+) -> Result<Run, String> {
     let net = s.write("c.cir", cir);
     let cfg = s.write("c.toml", toml);
     let (out, err) = (s.write("out", ""), s.write("err", ""));
+    let start = Instant::now();
     let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_lohuwika"))
         .args(["run", net.as_str(), "--cosim", cfg.as_str()])
         .args(extra)
@@ -1120,23 +1136,52 @@ fn run_limited(s: &mut Scratch, cir: &str, toml: &str, extra: &[&str]) -> Run {
         .stderr(std::fs::File::create(&err).unwrap())
         .spawn()
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(20);
-    let code = loop {
+    let started = start.elapsed();
+    let read = |path: &str| std::fs::read_to_string(path).unwrap();
+    loop {
         if let Some(status) = child.try_wait().unwrap() {
-            break status.code().unwrap_or(-1);
+            return Ok(Run {
+                code: status.code().unwrap_or(-1),
+                out: read(&out),
+                err: read(&err),
+            });
         }
-        if Instant::now() > deadline {
+        if start.elapsed() > limit {
             child.kill().unwrap();
             child.wait().unwrap();
-            panic!("no end within 20 s: {extra:?}\n{cir}");
+            return Err(format!(
+                "no end within {limit:?}: {extra:?}\n{cir}process started after {started:.3?}, \
+                 {} bytes of CSV, standard error: {:?}",
+                read(&out).len(),
+                read(&err)
+            ));
         }
         std::thread::sleep(Duration::from_millis(5));
-    };
-    Run {
-        code,
-        out: std::fs::read_to_string(&out).unwrap(),
-        err: std::fs::read_to_string(&err).unwrap(),
     }
+}
+
+/// LoHuWiKa#390: a run that hangs tells where it stood.
+#[test]
+fn t390_a_run_that_hangs_tells_where_it_stood() {
+    let fake = Fake::start(Script {
+        silent_after: Some(2),
+        ..Script::default()
+    });
+    let mut s = Scratch::new();
+    let toml = endpoint("u1", &fake.address(), &out_pin("LED", "pin"));
+    let limit = Duration::from_secs(1);
+    let e = try_limited(&mut s, &rc_tran("1u 200u"), &toml, &[], limit);
+    let e = e.err().expect("killed");
+    assert!(e.starts_with("no end within 1s: []\n* rc\n"), "{e}");
+    assert!(e.contains(" bytes of CSV, standard error: \""), "{e}");
+    let seen = fake.finish().progress();
+    assert!(seen.starts_with("connected after "), "{seen}");
+    // `hello`, `pinmap` and the third `advance`, which got no answer.
+    assert!(seen.contains(", 5 messages, longest wait "), "{seen}");
+    let last = seen.lines().last().expect("line");
+    assert!(last.contains("\"type\":\"advance\""), "{seen}");
+    // Nobody came.
+    assert_eq!(Record::default().progress(), "no connection");
 }
 
 /// RC behind the pin with the given `.tran` values.
@@ -1455,8 +1500,20 @@ fn run_parts(cir: &str, parts: &[&Part]) -> (Run, String, BTreeMap<&'static str,
         fakes.push((*name, fake));
     }
     let ev = s.write("ev.jsonl", "");
-    let r = run_limited(&mut s, cir, &toml, &["--fixed-step", "--events", &ev]);
+    let r = try_limited(
+        &mut s,
+        cir,
+        &toml,
+        &["--fixed-step", "--events", &ev],
+        LIMIT,
+    );
     let recs: BTreeMap<_, _> = fakes.into_iter().map(|(n, f)| (n, f.finish())).collect();
+    let r = r.unwrap_or_else(|e| {
+        let seen = recs
+            .iter()
+            .map(|(n, rec)| format!("\n{n}: {}", rec.progress()));
+        panic!("{e}{}", seen.collect::<String>())
+    });
     assert_eq!(r.code, 0, "{}", r.err);
     for rec in recs.values() {
         assert_eq!(bye_of(rec), json!({"type": "bye", "reason": "done"}));

@@ -24,8 +24,7 @@ counts.
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
 | 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | paused | medium | - | dev | none |
-| 389 | [Speed: `short_no_trip.cir` takes 28 s instead of 1 s](389-short-on-line-slow/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
-| 390 | [Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s](390-cosim-test-hang/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
+| 390 | [Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s](390-cosim-test-hang/rd.md) | paused | medium | - | dev | none |
 | 392 | [Unit tests, positive and negative, for modules without their own](392-unit-test-pairs/rd.md) | in-progress | medium | H-Held | dev | none |
 
 ## Releases
@@ -43,7 +42,8 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 ## Can start now
 
 - 384 done 2026-12-31: test rebuild, first round. 373 can start. 080 and 200: a new test file of `lohuwika-cli` needs an entry, see [docs/TESTING.md](../docs/TESTING.md#test-programs).
-- 385 to 390: found by the test rebuild 384 (2026-12-31), all `Needs: none`.
+- 385 to 389, 391 done 2026-12-31: bugs found by the test rebuild 384, a run that took 31 s takes 1.6 s, cleanup.
+- 390: paused. 200 runs under load passed on Linux, the reason (R1) is not known. More output of the test is merged. Goes on when the test fails again.
 - 383 done 2026-12-31: cleanup after 102 to 382; `lohuwika route` is faster with pairs.
 - 108, 328, 382 done 2026-12-31: differential pairs, equal lengths and order in `lohuwika route`, vias of one net keep their distance; coupled windings that saturate.
 - 378: paused. Its fix (R4) and more output of the test are merged. The reason (R1) is not known: 200 runs passed. Goes on when the test fails again.

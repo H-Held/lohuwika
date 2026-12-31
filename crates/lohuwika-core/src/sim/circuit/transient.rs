@@ -604,7 +604,7 @@ struct Engine<'a> {
     damped: bool,
     /// Judge the step by `storage`: from a rejected step below [`TINY_ENTER`] until the steps
     /// are above [`TINY_LEAVE`] again.
-    tiny: bool,
+    tiny: Tiny,
     storage: Storage,
     /// Per node unknown: joined to an inductor by parts that conduct, not through ground.
     inductive: Vec<bool>,
@@ -1532,6 +1532,15 @@ struct Setup<'a> {
 pub(super) const OP_LEAK: f64 = 1e-12;
 /// Helper capacitance of a sweep point that did not converge without it.
 const OP_INERTIA: f64 = 1e-12;
+/// Whether [`Storage`] judges the steps.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Tiny {
+    Off,
+    On,
+    /// On, and the Euler step before the larger steps is done.
+    Cleared,
+}
+
 /// Part of the maximum step below which a rejected step is judged by [`Storage`].
 const TINY_ENTER: f64 = 1e-5;
 /// Part of the maximum step from which the node voltages count again.
@@ -1715,12 +1724,24 @@ impl Storage {
         }
     }
 
+    /// Whether the next step of about `h` has to be an Euler step because the steps are about to
+    /// leave the small ones: it clears the ringing of nodes that only inductors hold. The stored
+    /// quantities go on judging until a step is really above [`TINY_LEAVE`]: the short Euler step
+    /// is a small one, the node voltages would send the run back at once (LoHuWiKa#389).
+    pub(super) fn clear(&self, tiny: &mut Tiny, h: f64, cfg: &Settings) -> bool {
+        let now = *tiny == Tiny::On && self.loose && h >= TINY_LEAVE * cfg.max_step;
+        if now {
+            *tiny = Tiny::Cleared;
+        }
+        now
+    }
+
     /// Error of the step `dt` from the solution `x` and its estimate `y`; both give the value of
     /// an unknown, 0 is ground. `ratio` is the error at the nodes, `factor` scales a difference
     /// to an error. `tiny`: the stored quantities judged the step before, and judge this one.
     pub(super) fn judge(
         &self,
-        tiny: &mut bool,
+        tiny: &mut Tiny,
         ratio: f64,
         (dt, factor): (f64, f64),
         x: impl Fn(usize) -> f64,
@@ -1731,10 +1752,10 @@ impl Storage {
             |x: f64, y: f64| (x - y).abs() / (cfg.abs_tol + cfg.rel_tol * x.abs()) * factor;
         let at = |list: &[usize]| list.iter().map(|&i| scaled(x(i), y(i))).fold(0.0, smax);
         if dt >= TINY_LEAVE * cfg.max_step {
-            *tiny = false;
+            *tiny = Tiny::Off;
             return ratio;
         }
-        if !*tiny {
+        if *tiny == Tiny::Off {
             if ratio <= 1.0 {
                 return ratio;
             }
@@ -1742,7 +1763,7 @@ impl Storage {
             if dt >= TINY_ENTER * cfg.max_step && !only_loose {
                 return ratio;
             }
-            *tiny = true;
+            *tiny = Tiny::On;
         }
         let across = |&(a, b): &(usize, usize)| scaled(x(a) - x(b), y(a) - y(b));
         smax(
@@ -1948,7 +1969,7 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         patient: false,
         fresh: false,
         damped: false,
-        tiny: false,
+        tiny: Tiny::Off,
         storage: Storage::of(circuit),
         inductive: inductive_nodes(circuit),
         newton_cut: cfg.newton_cut.max(1.5),
@@ -2485,7 +2506,7 @@ pub(super) struct RunState {
     basis: Option<Basis>,
     lte_hits: Vec<u32>,
     newton_failure: Option<(f64, usize)>,
-    tiny: bool,
+    tiny: Tiny,
     drives: Vec<Schedule>,
     past: Vec<Past>,
     monitors: Vec<PowerMonitor>,
@@ -2887,10 +2908,7 @@ impl<'a> Run<'a> {
                     limit = smin(limit, bp - state.t);
                 }
             }
-            if engine.tiny && engine.storage.loose && *h >= TINY_LEAVE * cfg.max_step {
-                engine.tiny = false;
-                state.restart = true;
-            }
+            state.restart |= engine.storage.clear(&mut engine.tiny, *h, cfg);
             let window = smin(smin(smin(*h, limit), wave_step), past_step);
             past_step = smin(
                 past_step,
@@ -2930,7 +2948,7 @@ impl<'a> Run<'a> {
                     Ok(()) => (engine.patient, engine.fresh) = (false, false),
                     Err(Error::Solver(message)) => {
                         let smallest = dt < cfg.max_step * 1e-6;
-                        if (engine.tiny || smallest) && engine.last_attempt() {
+                        if (engine.tiny != Tiny::Off || smallest) && engine.last_attempt() {
                             *h = dt;
                             continue;
                         }
@@ -3035,7 +3053,7 @@ impl<'a> Run<'a> {
                     Ok(()) => (engine.patient, engine.fresh) = (false, false),
                     Err(Error::Solver(message)) => {
                         let smallest = dt < cfg.max_step * 1e-6;
-                        if (engine.tiny || smallest) && engine.last_attempt() {
+                        if (engine.tiny != Tiny::Off || smallest) && engine.last_attempt() {
                             *h = dt;
                             continue;
                         }
@@ -3584,13 +3602,51 @@ fn switch_crossing(c: &Circuit, before: &State, after: &State) -> f64 {
 mod tests {
     use super::super::settings::LteMethod;
     use super::super::{Circuit, Method, Settings, Waveform};
-    use super::{past_diode_law, spread, Matrix, Run};
+    use super::{past_diode_law, spread, Matrix, Run, Storage, Tiny};
     use crate::sim::linear_solver::{LinearBackend, LinearSolver};
 
     /// Entries of `m` as `(row, column, value)`, in its order.
     fn entries(m: &Matrix) -> Vec<(usize, usize, f64)> {
         let at = m.at.iter().zip(&m.value);
         at.map(|(&p, &v)| (p / m.n, p % m.n, v)).collect()
+    }
+
+    /// LoHuWiKa#389: the stored quantities judge until a step is above the limit; only circuits
+    /// with nodes that nothing but inductors holds need the Euler step.
+    #[test]
+    fn t389_small_steps_end_with_a_step_above_the_limit() {
+        let cfg = Settings {
+            max_step: 1e-6,
+            ..Settings::default()
+        };
+        let mut storage = Storage {
+            pairs: vec![],
+            branches: vec![],
+            held: vec![],
+            loose: true,
+        };
+        // The nodes are ten times beyond their tolerance, the stored quantities exact.
+        let judge = |s: &Storage, tiny: &mut Tiny, dt| {
+            s.judge(tiny, 10.0, (dt, 1.0), |_| 0.0, |_| 0.0, &cfg)
+        };
+        let mut tiny = Tiny::Off;
+        assert!(!storage.clear(&mut tiny, 2e-8, &cfg));
+        assert_eq!(judge(&storage, &mut tiny, 5e-9), 0.0);
+        assert_eq!(tiny, Tiny::On);
+        assert!(!storage.clear(&mut tiny, 9e-9, &cfg));
+        // The Euler step comes once, and it is a small step.
+        assert!(storage.clear(&mut tiny, 2e-8, &cfg));
+        assert_eq!(judge(&storage, &mut tiny, 2e-9), 0.0);
+        assert!(!storage.clear(&mut tiny, 2e-8, &cfg));
+        assert_eq!(tiny, Tiny::Cleared);
+        // Above the limit the nodes count again.
+        assert_eq!(judge(&storage, &mut tiny, 2e-8), 10.0);
+        assert_eq!(tiny, Tiny::Off);
+        storage.loose = false;
+        tiny = Tiny::On;
+        assert!(!storage.clear(&mut tiny, 2e-8, &cfg));
+        assert_eq!(judge(&storage, &mut tiny, 2e-8), 10.0);
+        assert_eq!(tiny, Tiny::Off);
     }
 
     /// Cleanup 183 (K10 of 174): stamps in another order and a new position in the middle

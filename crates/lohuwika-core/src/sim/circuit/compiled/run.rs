@@ -18,9 +18,9 @@ use crate::sim::circuit::device::{Device, Kind, NEWTON_STEP_LIMIT};
 use crate::sim::circuit::pin_current::Solved;
 use crate::sim::circuit::transient::{
     behaviour, branch_unknowns, doubtful, eval_with_gradient, partial, past_diode_law, refuted,
-    smax as max, smin as min, start_solution, Controls, Counts, Rows, Scratch, Storage,
+    smax as max, smin as min, start_solution, Controls, Counts, Rows, Scratch, Storage, Tiny,
     NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK, OP_NEWTON_MAX, OP_RETRIES,
-    OP_STEP_MIN, TINY_LEAVE,
+    OP_STEP_MIN,
 };
 use crate::sim::circuit::{Circuit, Method, SimResult, Waveform, NORMAL_REL_TOL};
 use crate::sim::linear_solver::{LinearBackend, LinearSolver};
@@ -271,7 +271,7 @@ struct Sim<'a> {
     /// Per inductor: the notice beyond its table is out (saturating inductors).
     noted: Vec<bool>,
     /// As `Engine::tiny` and `Engine::storage` of the general solver.
-    tiny: bool,
+    tiny: Tiny,
     storage: Storage,
     /// Only with pin currents.
     pins: Option<Slots>,
@@ -388,7 +388,7 @@ impl<'a> Sim<'a> {
             ring_points: c.cfg.fast.map_or(0.0, |f| f.points()),
             rings: vec![(0.0, f64::NEG_INFINITY); 184],
             noted: vec![false; c.cores.len() + c.inductors.len()],
-            tiny: false,
+            tiny: Tiny::Off,
             storage: Storage::of(c.circuit),
             pins: (!c.circuit.pins.is_empty()).then(|| Slots::of(c.circuit)),
             cache: periods::Cache::of(&c),
@@ -1318,10 +1318,7 @@ impl<'a> Sim<'a> {
             if let Some(&bp) = self.c.circuit.breakpoints.iter().find(|&&b| b > after) {
                 limit = min(limit, bp - s.t);
             }
-            if self.tiny && self.storage.loose && h >= TINY_LEAVE * max_step {
-                self.tiny = false;
-                s.restart = true;
-            }
+            s.restart |= self.storage.clear(&mut self.tiny, h, cfg);
             let mut dt = min(min(h, limit), wave_step);
             if s.restart && s.steps > 0 {
                 dt = min(dt, max(0.1 * h, max_step * 1e-6));

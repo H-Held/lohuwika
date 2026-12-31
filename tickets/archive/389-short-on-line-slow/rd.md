@@ -1,10 +1,10 @@
 # 389 - Speed: `short_no_trip.cir` takes 28 s instead of 1 s
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (step control of the compiled solver)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/389-short-on-line-slow
 - Merge into: dev
