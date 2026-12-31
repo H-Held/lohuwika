@@ -5,7 +5,7 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 023 | [MCP tools: images of schematic sheets and PCB areas](023-mcp-render/rd.md) | ready | hard | - | dev | 021 (done) |
+| 023 | [MCP tools: images of schematic sheets and PCB areas](023-mcp-render/rd.md) | in-progress | hard | dennisclaude1 | dev | 021 (done) |
 | 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022 (done), 026 (done), 241 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021 (done), eda#002 |
 | 040 | [PCB bending from screws and connector force (late, draft)](040-pcb-bending/rd.md) | draft | expert | - | dev | 032 |
@@ -29,6 +29,9 @@ counts.
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
 | 364 | [Machine code for the whole run: long simulations and emulators](364-machine-code-long-runs/rd.md) | ready | expert | - | dev | none (192 done) |
 | 373 | [Missing and weak tests found by cleanup 365](373-tests-after-365/rd.md) | ready | medium | - | dev | none |
+| 376 | [Test `listening_sends_nothing` fails now and then](376-nng-listening-test/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 377 | [`run_erc` writes the `.kicad_prl` of the user](377-erc-writes-prl/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
+| 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
