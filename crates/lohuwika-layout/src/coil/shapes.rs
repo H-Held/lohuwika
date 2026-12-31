@@ -415,8 +415,15 @@ mod tests {
     #[test]
     fn two_lines_touch_up_to_the_sum_of_their_half_widths() {
         let a = line((0.0, 0.0), (2.0, 0.0), 0.5);
-        assert!(a.touches(&line((0.0, 0.8), (2.0, 0.8), 0.3)));
-        assert!(!a.touches(&line((0.0, 0.801), (2.0, 0.801), 0.3)));
+        // Diagonal lines, so that the boxes overlap and the distance decides.
+        let d = line((0.0, 0.0), (2.0, 2.0), 0.5);
+        // The same line moved by `gap` at a right angle to it.
+        let beside = |gap: f64| {
+            let u = gap / 2.0_f64.sqrt();
+            line((-u, u), (2.0 - u, 2.0 + u), 0.3)
+        };
+        assert!(d.touches(&beside(0.8)));
+        assert!(!d.touches(&beside(0.801)));
         // Crossing lines.
         assert!(a.touches(&line((1.0, -1.0), (1.0, 1.0), 0.0)));
     }

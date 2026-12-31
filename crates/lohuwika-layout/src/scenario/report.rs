@@ -530,6 +530,31 @@ mod tests {
     use crate::scenario::Row;
 
     #[test]
+    fn a_part_without_a_fuse_element_is_refused() {
+        // A correct library part that is a diode, next to the scenario file.
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library/parts");
+        let s = Scenario {
+            path: dir.join("case.toml"),
+            name: String::new(),
+            title: String::new(),
+            board: "b".into(),
+            config: "c".into(),
+            t_end: 1.0,
+            pad: "J1.1".to_owned(),
+            current_a: 1.0,
+            contact_ohm: 0.0,
+            part: "generic_diode.toml".to_owned(),
+            rating_a: 1.0,
+            refs: vec!["F1".to_owned()],
+            ambient_from_board: true,
+            expect: Default::default(),
+        };
+        let e = part(&s).expect_err("no fuse");
+        let want = "cannot use fuse part 'generic_diode.toml': it has no [fuse]";
+        assert_eq!((e.code, e.message.as_str()), ("E0903", want));
+    }
+
+    #[test]
     fn a_time_axis_has_at_most_ten_steps_of_1_2_or_5() {
         for (span, step) in [(10.0, 1.0), (10.1, 2.0), (25.0, 5.0), (60.0, 10.0)] {
             // 1e-9: the step grows from 1e-6 by factors of 10.

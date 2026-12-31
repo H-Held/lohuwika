@@ -692,6 +692,9 @@ mod tests {
         // From the part origin (10, 10) to the pad at (12, 10) with half size 2 around it.
         assert_eq!((b.min, b.max), ((10.0, 8.0), (14.0, 12.0)));
         assert!(in_box(&b, (14.0, 12.0)));
-        assert!(!in_box(&b, (14.001, 12.0)));
+        // Just outside each of the four edges.
+        for p in [(14.001, 12.0), (9.999, 10.0), (12.0, 7.999), (12.0, 12.001)] {
+            assert!(!in_box(&b, p), "{p:?}");
+        }
     }
 }

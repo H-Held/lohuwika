@@ -401,9 +401,14 @@ mod tests {
     #[test]
     fn the_summary_counts_only_deviation_findings() {
         let kind = |k: &str| J::finding(k, "U1:cin", String::new());
-        let findings = [kind("reference_deviation"), kind("reroute_needed")];
+        // Two deviations and one other finding: 2.
+        let findings = [
+            kind("reference_deviation"),
+            kind("reroute_needed"),
+            kind("reference_deviation"),
+        ];
         let mut plan = Plan::default();
-        let want = "apply: 0 moved, 0 blocked, 1 deviations left";
+        let want = "apply: 0 moved, 0 blocked, 2 deviations left";
         assert_eq!(plan.summary(&findings), want);
         plan.dry_run = true;
         let want = "apply: 0 to move, 0 blocked, nothing changed (--dry-run)";

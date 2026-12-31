@@ -1255,13 +1255,13 @@ mod tests {
 
     #[test]
     fn the_grid_rounds_the_extent_up_to_whole_cells() {
-        // 1.1 mm x 1 mm in cells of 0.25 mm: ceil(4.4) = 5 by 4.
+        // 1.6 mm x 1.1 mm in cells of 0.25 mm: ceil(6.4) = 7 by ceil(4.4) = 5.
         let b = parsed(
             "(layers (0 \"F.Cu\" signal)) \
-             (gr_rect (start 0 0) (end 1.1 1) (layer \"Edge.Cuts\"))",
+             (gr_rect (start 0 0) (end 1.6 1.1) (layer \"Edge.Cuts\"))",
         );
         let g = grid(&b, &DcConfig::default()).expect("valid");
-        assert_eq!((g.nx, g.ny, g.layers.len()), (5, 4, 1));
+        assert_eq!((g.nx, g.ny, g.layers.len()), (7, 5, 1));
     }
 
     #[test]
@@ -1325,7 +1325,10 @@ mod tests {
         };
         let text = "1 vias have no drill size; they do not join layers";
         assert!(via("").warnings.iter().any(|w| w == text));
-        assert!(!via("(drill 0.4)").warnings.iter().any(|w| w == text));
+        // With a drill there is no such warning at all, whatever the count.
+        let drilled = via("(drill 0.4)").warnings;
+        let none = drilled.iter().all(|w| !w.contains("have no drill size"));
+        assert!(none, "{drilled:?}");
     }
 
     #[test]

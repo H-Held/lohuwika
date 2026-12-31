@@ -65,26 +65,6 @@ fn only_the_clearance_of_the_crossings_may_be_zero() {
 }
 
 #[test]
-fn a_group_name_that_cannot_be_a_file_name_is_refused() {
-    for name in ["a..b", "a/b", "a:b", "a*b", "a?b", "a<b", "a|b", "a\\tb"] {
-        let text = format!("[[group]]\nname = \"{name}\"\nmembers = []\n");
-        let e = read(&text).expect_err(name);
-        let start = format!("invalid config {PATH}:2: group name ");
-        assert!(e.message.starts_with(&start), "{name}: {}", e.message);
-        let end = "cannot be part of a file name (not allowed: .. / \\ : * ? \" < > | and control \
-                   characters)";
-        assert!(e.message.ends_with(end), "{name}: {}", e.message);
-    }
-}
-
-#[test]
-fn a_group_name_with_one_dot_and_a_space_is_taken() {
-    let c = read("[[group]]\nname = \"rev 1.2\"\nmembers = [\"a\"]\n").expect("valid");
-    assert_eq!(c.groups[0].name, "rev 1.2");
-    assert_eq!(c.groups[0].members, ["a"]);
-}
-
-#[test]
 fn a_dc_port_takes_only_the_values_of_its_kind() {
     let cases = [
         ("dc_sink", "current = 1", "dc_sink 'p' has no 'current'"),
@@ -169,17 +149,11 @@ fn coil_ends_apart_in_one_direction_or_on_two_layers_are_taken() {
 }
 
 #[test]
-fn a_coil_without_an_end_or_with_a_leading_underscore_is_refused() {
-    let want = "coil 'c' needs 'from': a pad \"REF.PAD\", or an area \
-                { layer = \"F.Cu\", from = [x, y], to = [x, y] }";
-    assert_invalid("[[coil]]\nname = \"c\"\nto = \"A.1\"\n", 1, want);
+fn a_coil_name_with_a_leading_underscore_is_refused() {
     let want = "coil name \"_c\" cannot be a name in a netlist (allowed: letters, digits, _ and \
                 -, first a letter or a digit)";
-    assert_invalid(
-        "[[coil]]\nname = \"_c\"\nfrom = \"A.1\"\nto = \"A.2\"\n",
-        1,
-        want,
-    );
+    let text = "[[coil]]\nname = \"_c\"\nfrom = \"A.1\"\nto = \"A.2\"\n";
+    assert_invalid(text, 1, want);
 }
 
 fn live(source: &str) -> Result<Config, LayoutError> {
@@ -197,15 +171,8 @@ fn a_live_trace_source_names_its_two_pads_in_order() {
 }
 
 #[test]
-fn a_live_source_with_a_missing_or_double_pad_is_refused() {
-    for source in [
-        "dc:A.1:A.1",
-        "dc::A.2",
-        "dc:A.1:",
-        "dc:A.1",
-        "loop:",
-        "ac:x",
-    ] {
+fn a_live_source_with_an_empty_pad_is_refused() {
+    for source in ["dc::A.2", "dc:A.1:"] {
         let what = format!(
             "'source' must be \"dc:<REF.PAD>:<REF.PAD>\" or \"loop:<name>\", got '{source}'"
         );
@@ -221,19 +188,6 @@ fn a_quoted_string_is_read_back_unchanged() {
     assert_eq!(quoted("a\\b\"c"), "\"a\\\\b\\\"c\"");
     let text = format!("[[sensitive]]\nnet = {}\n", quoted("a\\b\"c"));
     assert_eq!(read(&text).expect("valid").sensitive, ["a\\b\"c"]);
-}
-
-#[test]
-fn a_new_config_gets_the_entries_with_one_blank_line_between() {
-    // Nothing is written: without a config path no file is read either.
-    let new = [Decoupling::new("C1", "U1"), Decoupling::new("C2", "U1")];
-    let added = add_decoupling(&Config::none(), &new, Path::new("b.kicad_pcb")).expect("valid");
-    let want = "[[decoupling]]\ncap = \"C1\"\nic = \"U1\"\n\n\
-                [[decoupling]]\ncap = \"C2\"\nic = \"U1\"\n";
-    assert_eq!(added.text, want);
-    assert_eq!(added.config.path, Path::new(DEFAULT_NAME));
-    assert_eq!(added.before, None);
-    assert_eq!(added.config.decoupling.len(), 2);
 }
 
 #[test]

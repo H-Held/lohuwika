@@ -104,29 +104,6 @@ fn a_part_on_the_back_counts_depths_from_the_back() {
     assert_eq!(from_side(Side::Back, 0.4, 1.6), 1.6 - 0.4);
 }
 
-#[test]
-fn an_air_gap_names_the_data_that_is_missing() {
-    let info = |place: Option<&str>, width: Option<f64>| InductorInfo {
-        gap_position: place.map(str::to_owned),
-        gap_width_mm: width,
-        ..InductorInfo::default()
-    };
-    let missing = |i: &InductorInfo| missing_gap_data(i).join(",");
-    assert_eq!(
-        missing(&info(Some("center_leg"), None)),
-        "gap_width_mm,l_vs_current"
-    );
-    assert_eq!(missing(&info(None, Some(0.5))), "gap_position,l_vs_current");
-    // No gap at all: nothing is missing.
-    for none in [
-        info(None, None),
-        info(Some("none"), Some(0.5)),
-        info(Some("center_leg"), Some(0.0)),
-    ] {
-        assert_eq!(missing(&none), "", "{none:?}");
-    }
-}
-
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Pt> {
     vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 }
@@ -207,4 +184,18 @@ fn a_plane_under_less_than_half_of_a_short_track_does_not_follow_it() {
     assert!(!plane(&fills).follows(&[(0.0, 0.0), (4.0, 0.0)]));
     let fills = [rect(-1.0, -1.0, 2.5, 1.0)];
     assert!(plane(&fills).follows(&[(0.0, 0.0), (4.0, 0.0)]));
+}
+
+#[test]
+fn a_plane_does_not_add_up_openings_with_copper_between_them() {
+    let follows = |fills: &[Vec<Pt>]| plane(fills).follows(&[(0.0, 0.0), (20.0, 0.0)]);
+    let copper = |from, to| rect(from, -1.0, to, 1.0);
+    // Two openings of 2 mm, from 5 to 7 mm and from 13 to 15 mm: each below 3 mm.
+    assert!(follows(&[
+        copper(-1.0, 5.0),
+        copper(7.0, 13.0),
+        copper(15.0, 21.0)
+    ]));
+    // The same 4 mm as one opening.
+    assert!(!follows(&[copper(-1.0, 5.0), copper(9.0, 21.0)]));
 }

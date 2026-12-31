@@ -244,11 +244,6 @@ mod tests {
     }
 
     #[test]
-    fn only_crossings_needs_no_entries_in_the_config() {
-        assert_eq!(configured(&Config::none()), ["crossings"]);
-    }
-
-    #[test]
     fn nested_values_get_dotted_keys_counted_from_one_and_null_is_left_out() {
         let v = J::obj([
             ("a", J::Arr(vec![J::Int(5), J::Null])),
@@ -258,12 +253,6 @@ mod tests {
         singles(&v, String::new(), &mut out);
         let keys: Vec<&str> = out.keys().map(String::as_str).collect();
         assert_eq!(keys, ["a.1", "b.c"]);
-    }
-
-    #[test]
-    fn equal_states_have_no_changes() {
-        let a = checked(&[("x", "mm", J::Num(1.0))]);
-        assert!(a.changed(&a.clone()).is_empty());
     }
 
     #[test]

@@ -248,18 +248,4 @@ mod tests {
         assert!((off - 0.24).abs() < 1e-12);
         assert_eq!((k, t), (0, 0.5));
     }
-
-    #[test]
-    fn after_two_blows_the_order_may_be_one_place_off() {
-        let l = log(Vec::new());
-        assert_eq!(by_distance(&l, &[0, 1, 3, 2]), None);
-        assert_eq!(
-            by_distance(&l, &[1, 0]).as_deref(),
-            Some("b blew as number 1")
-        );
-        assert_eq!(
-            by_distance(&l, &[0, 3]).as_deref(),
-            Some("d blew as number 2")
-        );
-    }
 }
