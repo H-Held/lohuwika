@@ -1039,16 +1039,19 @@ nested parts do not count [E1371].
 | Table | `.tran`, `--shoot`, `lohuwika test`, `library-test` | `.ac`, `.loop`, `.noise` | `.pz` | `.op`, `.dc` |
 |---|---|---|---|---|
 | `l_vs_current` | L(I) at every time | L at the operating point | L at the operating point | not needed: an inductor is a short |
-| `l_vs_current`, `coupling` not 0 | no effect, warning | no effect, warning | no effect, warning | not needed |
 | `z_vs_frequency`, `z_vs_current` | no effect, warning: the plain elements count | \|Z\| of the tables at the operating point | no effect, warning: the plain elements count | not needed |
 
 - `l_vs_current` belongs to the element of type `L` in `[model]`; elements inside of nested parts do not
   count. With `coupling = 0`, or with one winding switched off, it counts for each winding. A part with no or
-  with several `L` elements gets a warning. A single `L` that its `feature` switches off needs no table.
+  with several `L` elements that are not `coupled` gets a warning. A single `L` that its `feature` switches off needs no table.
 - The table counts for the magnitude of the current. The flux is its integral, so a closed current cycle
   takes no energy.
 - The value `l` of the element, with the parameters of the instance, is the inductance at 0 A. The
   table gives the shape: `L(I) = l * table(I) / table(first point)`.
+- With `coupling` not 0 the table is that of the first `L` element with the other winding open (LoHuWiKa#328). With its flux
+  `phi`, `s` the sign of `k` and `n = sqrt(L2 / L1)`: `phi1 = (1 - |k|) phi(i1) + |k| phi(i1 + s n i2)` and
+  `phi2 = n (1 - |k|) phi(n i2) + s n |k| phi(i1 + s n i2)`. At small currents that is `M = k sqrt(L1 L2)`. Reason and limits:
+  [inductors.md](../docs/parts/inductors.md#coupled-windings-that-saturate).
 - The bead tables need one `L` and one `R` parallel to it in `[model]`, else the engine warns. The
   impedance of both gets the same factor, so that with the default parameters its magnitude is
   `z_vs_frequency(f) * z_vs_current(I) / z_vs_current(first point)`. The phase stays that of `L` and `R`,
@@ -1057,7 +1060,8 @@ nested parts do not count [E1371].
   the first and above the last frequency the factor of that point holds.
 - When a part has bead tables, `.ac`, `.loop` and `.noise` use them and not its `l_vs_current`, with a warning:
   `z_vs_current` has the effect of the current already. `.pz` uses `l_vs_current`.
-- A current above the last point of `l_vs_current` or `z_vs_current` gives one notice per inductor or bead.
+- A current above the last point of `l_vs_current` or `z_vs_current` gives one notice per inductor or bead, and one for the common flux
+  of coupled windings.
 - Each warning names the instance. `library-test` does not print warnings.
 
 ```toml
@@ -1392,6 +1396,7 @@ features = { esr = true }
   15.3), code E0501 (LoHuWiKa#216). Additive. `ddt` is now a reserved name.
 - 0.2 (2026-12-30): optional `[fuse]` (section 13.6), codes E0920 to E0922; `pwl` reads the table of
   `lohuwika layout thermal --csv` (section 19) (LoHuWiKa#038). Additive.
+- 0.2 (2026-12-31): `l_vs_current` counts for coupled windings (section 13.4, LoHuWiKa#328). No new key.
 
 ## 19. Measurement files
 

@@ -194,11 +194,13 @@ pub(crate) struct SpiPlan {
 }
 
 /// The two windings of an instance with `coupling` (LoHuWiKa#287).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) struct CouplingPlan {
     /// Numbers of the inductors in [`Plan::items`].
     pub windings: [usize; 2],
     pub k: f64,
+    /// `l_vs_current` of the first winding in amperes and henries (LoHuWiKa#328).
+    pub points: Option<Vec<(f64, f64)>>,
 }
 
 /// `l_vs_current` for one inductor (LoHuWiKa#316).
@@ -704,8 +706,15 @@ impl<'a> Expander<'a> {
                 // No coupling: each winding follows its table.
                 return;
             }
+            let info = call.def.inductor.as_ref();
+            let points = info.and_then(|i| self.scaled_curve(i, a));
             let windings = [a, b];
-            return self.plan.couplings.push(CouplingPlan { windings, k });
+            let plan = CouplingPlan {
+                windings,
+                k,
+                points,
+            };
+            return self.plan.couplings.push(plan);
         }
         let off = windings.iter().find(|(_, item)| item.is_none());
         if let Some(feature) = off.and_then(|(e, _)| e.feature.as_ref()) {
@@ -737,12 +746,13 @@ impl<'a> Expander<'a> {
         info: &InductorInfo,
         windings: &[(&ElementDef, Option<usize>)],
     ) {
-        let Some(&(_, first)) = info.l_vs_current.first() else {
+        if info.l_vs_current.is_empty() {
             return;
-        };
+        }
         let on: Vec<usize> = windings.iter().filter_map(|(_, item)| *item).collect();
         let why = match (on.len(), call.def.coupling) {
-            (2, Some(k)) if k != 0.0 => "coupled inductances are constant".to_owned(),
+            // The curve is in the coupling (LoHuWiKa#328).
+            (2, Some(k)) if k != 0.0 => return,
             (1, _) | (_, Some(_)) => String::new(),
             // The only inductor is switched off.
             (0, _) if !windings.is_empty() => return,
@@ -756,15 +766,18 @@ impl<'a> Expander<'a> {
             return;
         }
         for item in on {
-            let Some(henries) = self.param_of(item, "l") else {
-                continue;
-            };
-            let points = info.l_vs_current.iter();
-            self.plan.curves.push(CurvePlan {
-                item,
-                points: points.map(|&(i, l)| (i, henries * (l / first))).collect(),
-            });
+            if let Some(points) = self.scaled_curve(info, item) {
+                self.plan.curves.push(CurvePlan { item, points });
+            }
         }
+    }
+
+    /// `l_vs_current` with the inductance of the element `item` at 0 A.
+    fn scaled_curve(&self, info: &InductorInfo, item: usize) -> Option<Vec<(f64, f64)>> {
+        let &(_, first) = info.l_vs_current.first()?;
+        let henries = self.param_of(item, "l")?;
+        let points = info.l_vs_current.iter();
+        Some(points.map(|&(i, l)| (i, henries * (l / first))).collect())
     }
 
     /// Parameter `key` of an element that is an item already.

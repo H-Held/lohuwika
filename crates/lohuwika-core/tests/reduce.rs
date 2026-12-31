@@ -279,6 +279,21 @@ fn merges_beside_other_parts() {
     );
 }
 
+/// The common flux of saturating windings keeps its windings too (LoHuWiKa#328).
+#[test]
+fn merges_beside_saturating_windings() {
+    let mut c = Circuit::new();
+    chain(&mut c, "in", "x", "p", &[1.0, 2.0, 3.0]);
+    c.voltage("in", "0", pulse(5.0), "i(v1)").unwrap();
+    c.inductor("x", "0", 1e-3, "i(l1)").unwrap();
+    let l1 = c.devices() - 1;
+    c.inductor("y", "0", 2e-3, "i(l2)").unwrap();
+    let curve = InductorCurve::new("L1", &[(0.0, 1e-3), (0.2, 0.9e-3), (0.9, 0.2e-3)]).unwrap();
+    c.couple_saturating(l1, l1 + 1, -0.6, curve, "L2").unwrap();
+    chain(&mut c, "y", "0", "q", &[4.0, 5.0]);
+    agree(&c, &settings(1e-3, 1e-5), &notice(3, 8, [3, 0, 0]));
+}
+
 #[test]
 fn merges_on_the_general_solver_too() {
     let s = Settings {

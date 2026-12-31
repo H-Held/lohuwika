@@ -144,7 +144,15 @@ impl Builder<'_> {
         if errors.is_empty() {
             for c in &plan.couplings {
                 let [a, b] = c.windings;
-                if let Err(e) = self.circuit.couple(last[a], last[b], c.k) {
+                let (one, two) = (&plan.items[a].name, &plan.items[b].name);
+                let circuit = &mut self.circuit;
+                let coupled = match &c.points {
+                    None => circuit.couple(last[a], last[b], c.k),
+                    Some(points) => InductorCurve::new(one, points).and_then(|curve| {
+                        circuit.couple_saturating(last[a], last[b], c.k, curve, two)
+                    }),
+                };
+                if let Err(e) = coupled {
                     errors.push(reject(&plan.items[a], e.message()));
                 }
             }

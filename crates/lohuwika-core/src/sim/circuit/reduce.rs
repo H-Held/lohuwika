@@ -13,7 +13,7 @@ use super::device::{Device, Kind, Term};
 use super::pin_current::PinProbe;
 use super::table::{RowSink, Step};
 use super::transient::{smax, OP_LEAK};
-use super::{Circuit, Coupling, Settings};
+use super::{Circuit, Core, Coupling, Settings};
 use crate::error::Result;
 use std::cmp::Reverse;
 use std::collections::btree_map::Entry;
@@ -465,6 +465,12 @@ fn rebuilt(
         m: k.m,
     });
     out.couplings = couplings.collect();
+    let cores = c.cores.iter().map(|k| Core {
+        l1: place[k.l1],
+        l2: place[k.l2],
+        ..k.clone()
+    });
+    out.cores = cores.collect();
     let pins = c.pins.iter().map(|p| PinProbe {
         name: p.name.clone(),
         terminals: (p.terminals.iter())
