@@ -1,10 +1,10 @@
 # 372 - Bug: `layout coil` and `dc` with board thickness 0, `layout thermal` with a tiny `--png-every`
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (two input checks)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#365)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/372-layout-odd-inputs
 - Merge into: dev
