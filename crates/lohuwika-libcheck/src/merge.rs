@@ -409,7 +409,39 @@ pub fn cmd_merge(args: &[String]) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::relative_to;
+    use super::{beside, free_name, relative_to, toml_escape, write_new, BTreeSet};
+
+    #[test]
+    fn quotes_and_backslashes_are_escaped_for_toml() {
+        assert_eq!(toml_escape(r#"a"b\c"#), r#"a\"b\\c"#);
+        assert_eq!(toml_escape("plain 'x'"), "plain 'x'");
+    }
+
+    #[test]
+    fn a_taken_name_gets_the_next_free_number() {
+        let used: BTreeSet<String> = ["a", "a-2"].map(String::from).into();
+        assert_eq!(free_name("a", &used), "a-3");
+        assert_eq!(free_name("b", &used), "b");
+    }
+
+    #[test]
+    fn a_data_file_lies_next_to_its_part() {
+        assert_eq!(beside("lib/parts/x.toml", "d.csv"), "lib/parts/d.csv");
+        assert_eq!(beside("x.toml", "d.csv"), "d.csv");
+    }
+
+    #[test]
+    fn an_existing_file_is_accepted_only_with_the_same_bytes() {
+        let dir = std::env::temp_dir().join(format!("lohuwika-libcheck-new-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("sub").join("f");
+        assert!(write_new(&file, b"one").is_ok());
+        assert!(write_new(&file, b"one").is_ok());
+        let e = write_new(&file, b"two").map_err(|e| e.kind());
+        assert_eq!(e, Err(std::io::ErrorKind::AlreadyExists));
+        assert_eq!(std::fs::read(&file).ok().as_deref(), Some(&b"one"[..]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// LoHuWiKa#293: a path that is not below the library directory is no relative path.
     #[test]

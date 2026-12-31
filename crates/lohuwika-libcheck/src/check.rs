@@ -239,3 +239,35 @@ fn parent_string(path: &str) -> String {
         _ => ".".to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_displayed_path_gets_one_separator() {
+        for (base, want) in [
+            ("", "x.toml"),
+            ("lib", "lib/x.toml"),
+            ("lib/", "lib/x.toml"),
+            ("lib\\", "lib/x.toml"),
+            ("./lib", "lib/x.toml"),
+        ] {
+            assert_eq!(path_join_display(base, "x.toml"), want, "{base}");
+        }
+    }
+
+    #[test]
+    fn only_the_file_name_library_toml_is_a_manifest() {
+        assert!(is_manifest("a/library.toml"));
+        for other in ["a/mylibrary.toml", "library.toml.bak", "a/library", ""] {
+            assert!(!is_manifest(other), "{other}");
+        }
+    }
+
+    #[test]
+    fn a_file_without_a_folder_has_the_parent_dot() {
+        assert_eq!(parent_string("a/b.toml"), "a");
+        assert_eq!(parent_string("b.toml"), ".");
+    }
+}

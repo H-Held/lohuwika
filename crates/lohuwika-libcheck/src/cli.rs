@@ -164,3 +164,53 @@ pub fn parse_options(args: &[String], merge: bool) -> Result<Options, String> {
     }
     Ok(o)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str], merge: bool) -> Result<Options, String> {
+        let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        parse_options(&args, merge)
+    }
+
+    #[test]
+    fn merge_reads_its_own_options() {
+        let o = parse(&["--force", "--on-conflict=last", "-o", "d", "a", "-"], true);
+        let want = Options {
+            on_conflict: "last".to_owned(),
+            force: true,
+            out: "d".to_owned(),
+            paths: vec!["a".to_owned(), "-".to_owned()],
+            ..Options::default()
+        };
+        assert_eq!(o, Ok(want));
+    }
+
+    #[test]
+    fn check_does_not_know_the_merge_options() {
+        for a in ["--force", "--on-conflict=last", "-o"] {
+            assert_eq!(
+                parse(&[a], false),
+                Err(format!("unknown option `{a}`")),
+                "{a}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_wrong_merge_value_is_named() {
+        assert_eq!(
+            parse(&["--on-conflict=both"], true),
+            Err("unknown --on-conflict value `both` (use error, first or last)".to_owned())
+        );
+        assert_eq!(parse(&["-o"], true), Err("-o needs a directory".to_owned()));
+    }
+
+    #[test]
+    fn console_line_ends_follow_the_system() {
+        let want: &[u8] = if cfg!(windows) { b"a\r\nb" } else { b"a\nb" };
+        assert_eq!(console_bytes(b"a\nb"), want);
+        assert_eq!(console_bytes(b"a"), b"a");
+    }
+}
