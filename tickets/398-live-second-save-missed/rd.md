@@ -1,10 +1,10 @@
 # 398 - `lohuwika live` once did not see the second save of a board
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (rare, seen once in CI on Windows)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/398-live-second-save-missed
 - Merge into: dev
