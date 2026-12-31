@@ -415,3 +415,127 @@ fn post(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Load `text` as an explicit config file.
+    fn load_text(name: &str, text: &str) -> (PathBuf, Result<Config, RouteError>) {
+        let file = std::env::temp_dir().join(format!(
+            "lohuwika-route-cfg-{}-{name}.toml",
+            std::process::id()
+        ));
+        std::fs::write(&file, text).expect("write config");
+        let r = load(Some(&file), Path::new("unused.kicad_pcb"));
+        let _ = std::fs::remove_file(&file);
+        (file, r)
+    }
+
+    #[test]
+    fn parts_of_the_wrong_type_name_their_line() {
+        let table = "[[route.match]] must be a list of tables";
+        for (name, config, line, why) in [
+            ("route", "route = 1\n", 1, "[route] must be a table"),
+            ("layers", "[route]\nlayers = 1\n", 2, "[route.layers] must be a table"),
+            ("pairs", "[route]\npairs = 1\n", 2, "[route.pairs] must be a table"),
+            ("post", "[route]\npost = 1\n", 2, "[route.post] must be a table"),
+            ("match", "[route]\nmatch = 1\n", 2, table),
+            ("entry", "[route]\nmatch = [1]\n", 2, table),
+            (
+                "name",
+                "[[route.match]]\nname = \"\"\n",
+                2,
+                "route.match.name must be a text",
+            ),
+            (
+                "shield",
+                "[route.post]\nshield_net = \"\"\n",
+                2,
+                "route.post.shield_net must be a net name",
+            ),
+            (
+                "groups",
+                "[route]\nmatch = [{nets = [\"A\", \"B\"], tolerance_mm = 1}, \
+                 {nets = [\"B\", \"C\"], tolerance_mm = 1}]\n",
+                2,
+                "[[route.match]]: 'B' is in two groups",
+            ),
+        ] {
+            let (file, r) = load_text(name, config);
+            let e = r.expect_err(config);
+            assert_eq!(
+                (e.code, e.message),
+                (
+                    "E1367",
+                    format!("invalid config {}:{line}: {why}", file.display())
+                ),
+                "{config}"
+            );
+        }
+    }
+
+    #[test]
+    fn millimetre_values_end_at_100() {
+        // Upper limit of every length of the config: 100 mm.
+        let (_, r) = load_text(
+            "max",
+            "[route.post]\nstitch_pitch_mm = 100\n[route.pairs]\nmax_uncoupled_mm = 0\n",
+        );
+        let c = r.expect("at the limits");
+        assert_eq!((c.post.stitch_pitch, c.pairs.max_uncoupled), (100.0, 0.0));
+        let (file, r) = load_text("over", "[route.post]\nshield_pitch_mm = 100.001\n");
+        assert_eq!(
+            r.expect_err("over").message,
+            format!(
+                "invalid config {}:2: route.post.shield_pitch_mm must be a number > 0 and ≤ 100 mm",
+                file.display()
+            )
+        );
+    }
+
+    #[test]
+    fn an_empty_route_section_keeps_the_defaults() {
+        let (file, r) = load_text("empty", "[route]\n");
+        let want = Config {
+            path: file,
+            ..Config::default()
+        };
+        assert_eq!(r.expect("empty"), want);
+        // Documented defaults of `[route.post]` and `[route.pairs]`.
+        let p = want.post;
+        assert_eq!(
+            (p.stitch_pitch, p.zone_via_clearance, p.shield_pitch),
+            (2.5, 0.6, 1.5)
+        );
+        assert_eq!(p.shield_net, "GND");
+        assert!(want.pairs.by_name && !want.pairs.given);
+    }
+
+    #[test]
+    fn an_explicit_config_that_is_missing_is_an_error() {
+        let file = Path::new("no-such-dir/none.toml");
+        let e = load(Some(file), Path::new("b.kicad_pcb")).expect_err("missing");
+        assert_eq!(e.code, "E1367");
+        let start = "cannot read config 'no-such-dir/none.toml': ";
+        assert!(e.message.starts_with(start), "{}", e.message);
+        // Without `--config` a missing file is fine.
+        let c = load(None, Path::new("no-such-dir/b.kicad_pcb")).expect("default");
+        assert_eq!(c, Config::default());
+    }
+
+    #[test]
+    fn blocked_layers_and_named_nets_are_collected() {
+        let (_, r) = load_text(
+            "names",
+            "[route]\norder = [\"O\"]\nmatch = [{nets = [\"M1\", \"M2\"], tolerance_mm = 1}]\n\
+             [route.layers]\n\"F.Cu\" = \"route\"\n\"In1.Cu\" = \"blocked\"\n\
+             [route.pairs]\nnets = [[\"P\", \"N\"]]\n",
+        );
+        let c = r.expect("config");
+        assert_eq!(c.blocked(), ["In1.Cu"]);
+        let nets: Vec<&String> = c.named_nets().collect();
+        assert_eq!(nets, ["O", "P", "N", "M1", "M2"]);
+        assert_eq!(c.matches[0].name, "M1,M2");
+    }
+}

@@ -167,3 +167,87 @@ pub fn load(path: &Path, board_sha256: &str, fingerprint: &str) -> Result<Negoti
             .ok_or_else(damaged)?,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Negotiation {
+        let routes = vec![RoutedNet {
+            paths: vec![RPath {
+                states: vec![1, 2, u32::MAX],
+                zone_end: true,
+            }],
+            unreachable: vec!["R1.1".to_owned()],
+        }];
+        Negotiation {
+            pass: 3,
+            pres: 1.5,
+            hist: vec![0.0, 0.6, -2.5],
+            routes: routes.clone(),
+            to_route: vec![0],
+            best: Some(Best {
+                key: (2, 9),
+                pass: 2,
+                routes,
+            }),
+            done: false,
+        }
+    }
+
+    /// Load `bytes` as the state of board "b" with options "f".
+    fn load_bytes(name: &str, bytes: &[u8]) -> (String, Result<Negotiation, RouteError>) {
+        let file = std::env::temp_dir().join(format!(
+            "lohuwika-route-state-{}-{name}",
+            std::process::id()
+        ));
+        std::fs::write(&file, bytes).expect("write state");
+        let r = load(&file, "b", "f");
+        let _ = std::fs::remove_file(&file);
+        (file.display().to_string(), r)
+    }
+
+    #[test]
+    fn a_state_reads_back_as_it_was_written() {
+        let (_, r) = load_bytes("round", &encode("b", "f", &sample()));
+        assert_eq!(r.expect("load"), sample());
+    }
+
+    #[test]
+    fn a_broken_state_file_says_what_is_wrong() {
+        let good = encode("b", "f", &sample());
+        let head = |json: &str| format!("{MAGIC}{json}\n").into_bytes();
+        let ids = "\"board_sha256\":\"b\",\"fingerprint\":\"f\"";
+        for (name, bytes, why) in [
+            ("magic", b"LOHUWIKA-ROUTE-STATE 2\n".to_vec(), "not a route state file"),
+            ("line", format!("{MAGIC}{{}}").into_bytes(), "file is cut off"),
+            // One byte of the three history values is missing.
+            ("blob", good[..good.len() - 1].to_vec(), "file is cut off"),
+            ("len", head(&format!("{{{ids}}}")), "file is damaged"),
+            (
+                "fields",
+                head(&format!("{{{ids},\"hist_len\":0}}")),
+                "file is damaged",
+            ),
+        ] {
+            let (file, r) = load_bytes(name, &bytes);
+            let e = r.expect_err(name);
+            assert_eq!(
+                (e.code, e.message),
+                ("E1368", format!("cannot use route state '{file}': {why}")),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_state_number_over_32_bit_is_refused() {
+        let route = |s: u64| json!([{"paths": [{"s": [s], "z": false}], "unreachable": []}]);
+        let max = u64::from(u32::MAX);
+        assert_eq!(
+            routes_from(&route(max)).expect("fits")[0].paths[0].states,
+            [u32::MAX]
+        );
+        assert_eq!(routes_from(&route(max + 1)), None);
+    }
+}
