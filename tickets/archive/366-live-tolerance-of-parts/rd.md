@@ -1,10 +1,10 @@
 # 366 - Bug: `lohuwika live --mc` refuses tolerances of library parts
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one call, two tests)
 - Task: none
 - Requested by: Henry (standing order; found by cleanup LoHuWiKa#365)
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/366-live-tolerance-of-parts
 - Merge into: dev

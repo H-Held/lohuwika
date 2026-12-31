@@ -344,3 +344,8 @@
 | 358 | Merge resistors in series and capacitors in parallel before a transient | done | 2026-12-30 | dev | [SUMMARY](358-series-parallel-merge/SUMMARY.md) |
 | 359 | Prototype: whole time steps as machine code | done | 2026-12-30 | dev | [SUMMARY](359-whole-step-machine-code/SUMMARY.md) |
 | 365 | Cleanup after 323 to 038 | done | 2026-12-30 | dev | [SUMMARY](365-cleanup/SUMMARY.md) |
+| 366 | Bug: `lohuwika live --mc` refuses tolerances of library parts | done | 2026-12-31 | dev | [SUMMARY](366-live-tolerance-of-parts/SUMMARY.md) |
+| 367 | Bug: `run --mc`, `--wc` and `.step` ignore `--ac-format`, `--noise-detail` and `--strict` | done | 2026-12-31 | dev | [SUMMARY](367-many-runs-ignored-options/SUMMARY.md) |
+| 368 | Bug: `.step dec` with very many points runs for minutes before E1050 | done | 2026-12-31 | dev | [SUMMARY](368-step-log-many-points/SUMMARY.md) |
+| 369 | Bug: `import asc` drops `.hb` and `K` and `F` lines that `run` takes | done | 2026-12-31 | dev | [SUMMARY](369-import-asc-newer-lines/SUMMARY.md) |
+| 371 | Bug: fuse parts with a rating that is no number, thermal tables with a comma in a pad number | done | 2026-12-31 | dev | [SUMMARY](371-fuse-inputs/SUMMARY.md) |
