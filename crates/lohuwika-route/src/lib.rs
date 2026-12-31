@@ -766,6 +766,26 @@ mod tests {
     }
 
     #[test]
+    fn project_files_are_copied_but_never_over_an_existing_one() {
+        let dir = std::env::temp_dir().join(format!("lohuwika-route-copy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let file = |name: &str| dir.join(name);
+        for (name, text) in [
+            ("a.kicad_pro", "new"),
+            ("a.kicad_dru", "rules"),
+            ("b.kicad_pro", "mine"),
+        ] {
+            std::fs::write(file(name), text).expect("write");
+        }
+        let copied = copy_project_files(&file("a.kicad_pcb"), &file("b.kicad_pcb"));
+        let read = |name: &str| std::fs::read_to_string(file(name)).expect("read");
+        let texts = (read("b.kicad_pro"), read("b.kicad_dru"));
+        std::fs::remove_dir_all(&dir).expect("remove");
+        assert_eq!(copied, [file("b.kicad_dru")]);
+        assert_eq!(texts, ("mine".to_owned(), "rules".to_owned()));
+    }
+
+    #[test]
     fn a_peak_at_the_limit_is_too_much() {
         assert_eq!(check_peak(99, 100), Ok(()));
         assert_eq!(

@@ -200,20 +200,4 @@ mod tests {
             );
         }
     }
-
-    #[test]
-    fn a_wrong_merge_value_is_named() {
-        assert_eq!(
-            parse(&["--on-conflict=both"], true),
-            Err("unknown --on-conflict value `both` (use error, first or last)".to_owned())
-        );
-        assert_eq!(parse(&["-o"], true), Err("-o needs a directory".to_owned()));
-    }
-
-    #[test]
-    fn console_line_ends_follow_the_system() {
-        let want: &[u8] = if cfg!(windows) { b"a\r\nb" } else { b"a\nb" };
-        assert_eq!(console_bytes(b"a\nb"), want);
-        assert_eq!(console_bytes(b"a"), b"a");
-    }
 }

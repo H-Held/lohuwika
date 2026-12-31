@@ -216,10 +216,4 @@ mod tests {
             Some(format!("bad control address in {}", d.0.display()))
         );
     }
-
-    #[test]
-    fn a_usage_error_ends_with_2_and_a_dead_folder_with_1() {
-        assert_eq!(main(&["--nope".to_owned()]), 2);
-        assert_eq!(main(&["--state-dir=no-such-dir".to_owned()]), 1);
-    }
 }

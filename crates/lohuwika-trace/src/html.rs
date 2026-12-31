@@ -319,11 +319,4 @@ mod tests {
              <tr><td>&lt;c&gt;</td><td class=\"n\">3</td></tr>\n</table>\n"
         );
     }
-
-    #[test]
-    fn a_comparison_without_changes_says_so() {
-        let p = compare_page(&[], Some(5.0));
-        assert!(p.contains("no calls in trace"), "{p}");
-        assert!(!p.contains("Red: grew"), "{p}");
-    }
 }

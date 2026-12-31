@@ -860,6 +860,38 @@ mod tests {
     }
 
     #[test]
+    fn only_a_blind_or_buried_via_stops_at_its_layer_pair() {
+        let mask = |kind: &str, from: &str, to: &str| {
+            let text = format!(
+                "(kicad_pcb (layers (0 \"F.Cu\" signal) (1 \"In1.Cu\" signal) \
+                 (2 \"In2.Cu\" signal) (31 \"B.Cu\" signal)) (via {kind} (at 1 1) (size 0.6) \
+                 (drill 0.3) (layers \"{from}\" \"{to}\") (net \"A\")))"
+            );
+            let root = sexpr::parse(&text).expect("parse");
+            build(&root, Rules::default(), &[]).expect("build").items[0].layers
+        };
+        // Bit 0 is the front; the layers between the pair belong to the via.
+        assert_eq!(mask("blind", "F.Cu", "In2.Cu"), 0b0111);
+        assert_eq!(mask("buried", "In1.Cu", "In2.Cu"), 0b0110);
+        assert_eq!(mask("", "F.Cu", "In2.Cu"), 0b1111);
+    }
+
+    #[test]
+    fn a_drill_gives_a_hole_of_half_its_largest_size() {
+        let radii = |drill: &str| {
+            let text = format!(
+                "(footprint \"p\" (at 1 1) (pad \"1\" thru_hole oval (at 0 0) (size 2 2) \
+                 {drill} (layers \"*.Cu\") (net \"A\")))"
+            );
+            let holes = built(&text, &[]).holes;
+            holes.iter().map(|h| h.r).collect::<Vec<_>>()
+        };
+        assert_eq!(radii("(drill oval 1.2 0.8)"), [0.6]);
+        assert_eq!(radii("(drill oval 0.8 1.2)"), [0.6]);
+        assert!(radii("(drill 0)").is_empty());
+    }
+
+    #[test]
     fn a_zone_outline_needs_complete_points() {
         let pts = |t: &str| zone_outline(&sexpr::parse(t).expect("parse"));
         assert_eq!(

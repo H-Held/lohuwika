@@ -500,11 +500,14 @@ mod tests {
         assert_eq!(handle(json!({"jsonrpc": "2.0", "id": 1})), Some(invalid));
     }
 
+    /// The list of docs/api/mcp.md.
     #[test]
-    fn a_known_protocol_version_is_answered_as_asked() {
-        let a = handle(json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": {"protocolVersion": "2024-11-05"}}));
-        let got = a.map(|a| a["result"]["protocolVersion"].clone());
-        assert_eq!(got, Some(json!("2024-11-05")));
+    fn every_documented_protocol_version_is_answered_as_asked() {
+        for v in ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"] {
+            let a = handle(json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {"protocolVersion": v}}));
+            let got = a.map(|a| a["result"]["protocolVersion"].clone());
+            assert_eq!(got, Some(json!(v)), "{v}");
+        }
     }
 }

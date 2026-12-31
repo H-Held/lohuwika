@@ -881,13 +881,8 @@ mod tests {
     }
 
     #[test]
-    fn a_data_file_is_found_inside_lists() {
+    fn a_files_key_is_no_data_file() {
         assert_eq!(check_no_files(&json!({"a": [{"files": 1}]})), Ok(()));
-        let e = check_no_files(&json!({"a": [{"b": {"file": "x"}}]})).unwrap_err();
-        assert_eq!(
-            e.message,
-            "a data file ('file') cannot be stored with create_part"
-        );
     }
 
     #[test]

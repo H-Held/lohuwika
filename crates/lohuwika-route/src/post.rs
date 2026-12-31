@@ -839,7 +839,8 @@ mod tests {
 
     #[test]
     fn only_the_at_of_a_top_level_via_is_found() {
-        let text = b"(kicad_pcb (footprint (via (at 1 1))) (via (at x 2)) (via (size 1)))";
+        let text = b"(kicad_pcb (footprint \"f\" (at 1 2)) (footprint (via (at 1 1))) \
+                     (via (at x 2)) (via (size 1)))";
         assert!(via_at_spans(text).is_empty());
     }
 

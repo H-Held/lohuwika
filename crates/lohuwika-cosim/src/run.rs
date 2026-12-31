@@ -1270,6 +1270,23 @@ mod helper_tests {
     }
 
     #[test]
+    fn a_net_is_found_without_regard_to_case() {
+        let mut c = Circuit::new();
+        let out = c.node("Out");
+        assert_eq!(find_net(&c, "out"), Some(out));
+        assert_eq!(find_net(&c, "ou"), None);
+    }
+
+    #[test]
+    fn two_nets_that_differ_in_case_need_the_exact_name() {
+        let mut c = Circuit::new();
+        let (mixed, upper) = (c.node("Out"), c.node("OUT"));
+        assert_eq!(find_net(&c, "Out"), Some(mixed));
+        assert_eq!(find_net(&c, "OUT"), Some(upper));
+        assert_eq!(find_net(&c, "out"), None);
+    }
+
+    #[test]
     fn a_sampled_voltage_is_linear_between_the_samples() {
         let s = |time, v| Sample {
             time,

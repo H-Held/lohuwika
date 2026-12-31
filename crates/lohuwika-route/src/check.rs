@@ -419,6 +419,42 @@ mod tests {
     }
 
     #[test]
+    fn new_copper_keeps_the_hole_clearance_to_a_mechanical_hole() {
+        // Hole of radius 0.5 at (6, 2), half width 0.1, hole clearance 0.25: |y - 2| >= 0.85.
+        let p = board(
+            "(footprint \"h\" (at 6 2) (pad \"\" np_thru_hole circle (at 0 0) (size 1 1) \
+             (drill 1) (layers \"*.Cu\")))",
+        );
+        assert_eq!(found(&p, track(3.0, 9.0, 2.85, 0.2, 0)), [""; 0]);
+        assert_eq!(
+            found(&p, track(3.0, 9.0, 2.84, 0.2, 0)),
+            ["hole clearance 0.2400 mm"]
+        );
+    }
+
+    #[test]
+    fn a_new_via_hole_keeps_the_hole_clearance_to_another_net() {
+        let mut p = board("");
+        // Above the copper clearance of 0.2, so only the hole rule can fail.
+        p.rules.hole_clearance = 0.5;
+        let via = |x: f64| ViaOut {
+            at: (x, 5.0),
+            size: 0.6,
+            drill: 0.3,
+            net: 0,
+        };
+        // Pad B starts at x = 9.5; drill radius 0.15: x <= 9.5 - 0.15 - 0.5 = 8.85.
+        assert_eq!(violations(&p, &[], &[via(8.85)]), []);
+        assert_eq!(
+            violations(&p, &[], &[via(8.86)]),
+            [Violation {
+                net: 0,
+                what: "hole clearance 0.4900 mm".to_owned()
+            }]
+        );
+    }
+
+    #[test]
     fn a_net_is_unconnected_until_a_track_joins_its_pads() {
         let p = board(
             "(footprint \"p\" (at 2 8) (pad \"1\" smd rect (at 0 0) (size 1 1) \

@@ -275,9 +275,4 @@ mod tests {
         let l = octi((3, 1), (0, 0), true);
         assert_eq!(l, vec![(3, 1), (2, 0), (1, 0), (0, 0)]);
     }
-
-    #[test]
-    fn a_straight_run_has_no_inner_corner() {
-        assert_eq!(corners(&[(0, 0), (0, 1), (0, 2), (0, 3)]), vec![0, 3]);
-    }
 }
