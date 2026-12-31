@@ -180,3 +180,20 @@ pub fn template(category: &str) -> Result<Value, String> {
         "data": {"parameters": parameters},
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_category_path_gives_the_same_skeleton_as_the_short_name() {
+        assert_eq!(template("opamp"), template("analog/opamp"));
+        assert!(template("opamp").is_ok());
+        // Only the whole path counts.
+        let want = format!(
+            "unknown category 'analog'; categories: {}",
+            categories().join(", ")
+        );
+        assert_eq!(template("analog"), Err(want));
+    }
+}

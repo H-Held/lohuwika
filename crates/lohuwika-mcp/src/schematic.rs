@@ -294,4 +294,33 @@ mod tests {
         let text = "a sheet without name or file";
         assert_eq!(pages(&bare, "(kicad_sch)"), Err(text.to_owned()));
     }
+
+    #[test]
+    fn dots_in_a_path_are_resolved() {
+        assert_eq!(normal(Path::new("a/./b/../c")), Path::new("a/c"));
+        // Nothing to go up to: the `..` is dropped.
+        assert_eq!(normal(Path::new("../x")), Path::new("x"));
+    }
+
+    #[test]
+    fn a_sheet_file_name_has_no_sign_that_a_system_refuses() {
+        let s = Sheet {
+            names: vec!["a/b".to_owned(), "c:d?".to_owned()],
+            page: "2".to_owned(),
+        };
+        assert_eq!(s.stem("top"), "top-a_b-c_d_");
+        assert_eq!(s.path(), "/a/b/c:d?/");
+        assert_eq!(listed(&[s]), "/a/b/c:d?/ (page 2)");
+        assert_eq!(listed(&[]), "");
+    }
+
+    #[test]
+    fn a_missing_sheet_file_is_named() {
+        let d = TempDir::create(&std::env::temp_dir(), "schematic-miss").unwrap();
+        let root = d.0.join("a.kicad_sch");
+        let sheet = "(sheet (property \"Sheetname\" \"s\") (property \"Sheetfile\" \"no.kicad_sch\"))";
+        std::fs::write(&root, format!("(kicad_sch {sheet})")).unwrap();
+        let bad = Schematic::read(&root).err().unwrap();
+        assert_eq!(bad.file, d.0.join("no.kicad_sch"));
+    }
 }

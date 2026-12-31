@@ -313,4 +313,30 @@ mod tests {
         std::thread::sleep(Duration::from_millis(500));
         assert!(answers(addr, &token));
     }
+
+    #[test]
+    fn a_plain_command_replaces_a_stream_and_passes_its_error() {
+        let owner = Secret::random().unwrap();
+        let mut c = Commands::default();
+        c.add_stream("x", Arc::new(|_| Err("stream".to_owned())));
+        c.add(
+            "x",
+            Arc::new(|a| {
+                a["n"]
+                    .as_u64()
+                    .map(|n| json!(n))
+                    .ok_or_else(|| "no n".to_owned())
+            }),
+        );
+        let ask = |args: Value| {
+            let line = json!({"token": owner.expose(), "command": "x", "args": args});
+            // `route` asks the stream commands first: the stream must be gone.
+            match route(&owner, &c, &line.to_string()) {
+                Routed::Answer(a) => a,
+                Routed::Stream(a, _) => a,
+            }
+        };
+        assert_eq!(ask(json!({"n": 4})), json!({"ok": true, "result": 4}));
+        assert_eq!(ask(json!({})), json!({"ok": false, "error": "no n"}));
+    }
 }

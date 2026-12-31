@@ -394,3 +394,39 @@ impl Sink for Activity {
         (self.cfg.server_log)(&format!("warning: {text}"));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn activity(log: bool) -> Arc<Activity> {
+        Activity::new(Config {
+            share: true,
+            log,
+            kicad: KicadClient::from_env(None),
+            server_log: Arc::new(|_| {}),
+            interval: poll::INTERVAL,
+        })
+    }
+
+    #[test]
+    fn a_day_log_is_not_readable_before_the_project_is_known() {
+        let mut args = Map::new();
+        args.insert("date".to_owned(), json!("2026-01-31"));
+        let e = activity(true).read(&args).map_err(|e| e.message);
+        assert_eq!(e, Err(NO_LOG_FOLDER.to_owned()));
+    }
+
+    #[test]
+    fn a_watch_slot_is_free_again_after_its_drop() {
+        let a = activity(false);
+        let mut slots: Vec<_> = (0..MAX_WATCHERS).map(|_| WatchSlot::take(&a).ok()).collect();
+        assert!(slots.iter().all(Option::is_some));
+        assert_eq!(
+            WatchSlot::take(&a).err(),
+            Some("too many watchers (maximum 4)".to_owned())
+        );
+        slots.pop();
+        assert!(WatchSlot::take(&a).is_ok());
+    }
+}
