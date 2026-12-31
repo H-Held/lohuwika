@@ -54,11 +54,7 @@ fn objects(p: &Problem, tracks: &[TrackOut], vias: &[ViaOut]) -> Vec<Obj> {
         v.push(Obj {
             net: None,
             layers: 0,
-            shape: Shape::Capsule {
-                a: h.c,
-                b: h.c,
-                r: h.r,
-            },
+            shape: Shape::disc(h.c, h.r),
             clearance: if h.plated { -1.0 } else { 0.0 },
             new: false,
             hole: Some((h.c, h.r)),
@@ -68,11 +64,7 @@ fn objects(p: &Problem, tracks: &[TrackOut], vias: &[ViaOut]) -> Vec<Obj> {
         v.push(Obj {
             net: Some(t.net),
             layers: 1 << t.layer,
-            shape: Shape::Capsule {
-                a: t.a,
-                b: t.b,
-                r: t.width / 2.0,
-            },
+            shape: t.shape(),
             clearance: 0.0,
             new: true,
             hole: None,
@@ -82,11 +74,7 @@ fn objects(p: &Problem, tracks: &[TrackOut], vias: &[ViaOut]) -> Vec<Obj> {
         v.push(Obj {
             net: Some(w.net),
             layers: all,
-            shape: Shape::Capsule {
-                a: w.at,
-                b: w.at,
-                r: w.size / 2.0,
-            },
+            shape: w.shape(),
             clearance: 0.0,
             new: true,
             hole: Some((w.at, w.drill / 2.0)),
@@ -186,7 +174,7 @@ pub fn violations(p: &Problem, tracks: &[TrackOut], vias: &[ViaOut]) -> Vec<Viol
                     // Mechanical hole (clearance 0, no layers) to new copper.
                     if ob.layers == 0 && ob.clearance == 0.0 {
                         if let Some((c, r)) = ob.hole {
-                            let d = oa.shape.dist_to(&Shape::Capsule { a: c, b: c, r });
+                            let d = oa.shape.dist_to(&Shape::disc(c, r));
                             if d < rules.hole_clearance - TOL {
                                 bad(format!("hole clearance {d:.4} mm"));
                             }
@@ -194,7 +182,7 @@ pub fn violations(p: &Problem, tracks: &[TrackOut], vias: &[ViaOut]) -> Vec<Viol
                     }
                     // New via hole to copper of another net.
                     if let (Some((c, r)), true) = (oa.hole, ob.layers != 0) {
-                        let d = ob.shape.dist_to(&Shape::Capsule { a: c, b: c, r });
+                        let d = ob.shape.dist_to(&Shape::disc(c, r));
                         if d < rules.hole_clearance - TOL {
                             bad(format!("hole clearance {d:.4} mm"));
                         }

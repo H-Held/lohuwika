@@ -8,12 +8,13 @@
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
+use std::hash::{BuildHasherDefault, Hasher};
 
 use lohuwika_layout::geom::{dist, Pt};
 
 use crate::config::PairConfig;
 use crate::grid::{self, Grid, Probe};
-use crate::model::{Item, Kind, Problem};
+use crate::model::{Kind, Problem};
 use crate::post::centre;
 use crate::router::VIA_COST_MM;
 use crate::shape::Shape;
@@ -201,6 +202,31 @@ impl PartialOrd for Node {
     }
 }
 
+/// Hash of a state. The one of the standard library is made against hostile keys and takes most of
+/// the time of a search (LoHuWiKa#383).
+#[derive(Default)]
+struct Mix(u64);
+
+type Mixed = BuildHasherDefault<Mix>;
+
+impl Hasher for Mix {
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.write_u64(u64::from(*b));
+        }
+    }
+
+    fn write_u64(&mut self, v: u64) {
+        // 2^64 divided by the golden ratio.
+        let x = (self.0 ^ v).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        self.0 = x ^ (x >> 32);
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
 /// Free cells of the centre line on one layer.
 struct Area<'a> {
     grid: &'a Grid,
@@ -220,13 +246,15 @@ impl Area<'_> {
         let corner = (CORNER_COST_MM / g) as f32;
         let far = |c: usize, e: &End| (dist(self.grid.centre(c), e.mid) / g) as f32;
         let reach = (REACH_MM / g) as f32;
-        let mut seen: HashMap<u64, (f32, u64)> = HashMap::new();
-        let mut heap = BinaryHeap::new();
-        let near = Shape::Capsule {
-            a: ends[0].mid,
-            b: ends[0].mid,
-            r: REACH_MM,
+        // Steps go in 8 directions, so this is never more than what is left (LoHuWiKa#383).
+        let left_over = |c: usize| {
+            let at = self.grid.centre(c);
+            let (x, y) = ((at.0 - ends[1].mid.0).abs(), (at.1 - ends[1].mid.1).abs());
+            ((x.max(y) + (std::f64::consts::SQRT_2 - 1.0) * x.min(y)) / g) as f32
         };
+        let mut seen: HashMap<u64, (f32, u64), Mixed> = HashMap::default();
+        let mut heap = BinaryHeap::new();
+        let near = Shape::disc(ends[0].mid, REACH_MM);
         self.grid.cover(&near, 0.0, |c| {
             if !self.free[c] {
                 return;
@@ -239,7 +267,7 @@ impl Area<'_> {
                     let (s, d) = (code(c, dir, 0), LEAD_COST * far(c, &ends[0]));
                     seen.insert(s, (d, s));
                     heap.push(Node {
-                        f: d + far(c, &ends[1]),
+                        f: d + left_over(c),
                         d,
                         s,
                     });
@@ -311,7 +339,7 @@ impl Area<'_> {
                 } else {
                     1
                 };
-                relax(code(t, to, steps), d + length + extra, far(t, &ends[1]));
+                relax(code(t, to, steps), d + length + extra, left_over(t));
             }
         }
         None
@@ -578,21 +606,8 @@ impl Place<'_> {
 /// Tracks become copper of the board: obstacles for other nets, a start for their own.
 pub fn add_tracks(p: &mut Problem, tracks: &[TrackOut]) {
     for t in tracks {
-        let shape = Shape::Capsule {
-            a: t.a,
-            b: t.b,
-            r: t.width / 2.0,
-        };
         p.nets[t.net].items.push(p.items.len());
-        p.items.push(Item {
-            net: Some(t.net),
-            layers: 1 << t.layer,
-            core: shape.clone(),
-            shape,
-            clearance: 0.0,
-            kind: Kind::Track,
-            label: String::new(),
-        });
+        p.items.push(t.item());
     }
 }
 

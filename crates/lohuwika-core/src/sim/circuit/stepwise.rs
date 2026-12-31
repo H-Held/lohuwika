@@ -239,10 +239,10 @@ impl<'a> Transient<'a> {
         };
         check_number("advance_to", t)?;
         // After a failed step the state is later than the last target.
-        if t < self.now.max(self.failed) {
+        let reached = self.now.max(self.failed);
+        if t < reached {
             return invalid(format!(
-                "E0350: advance_to: time {t} is before current time {}",
-                self.now.max(self.failed)
+                "E0350: advance_to: time {t} is before current time {reached}"
             ));
         }
         let stop = run.settings().stop;

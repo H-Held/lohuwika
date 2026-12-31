@@ -225,11 +225,7 @@ fn nearby(board: &Problem, host: &TrackOut) -> Problem {
     let mut near = board.clone();
     (near.items).retain(|it| it.layers != 0 && it.shape.dist_to(&area) < widest(it));
     near.holes.retain(|h| {
-        let hole = Shape::Capsule {
-            a: h.c,
-            b: h.c,
-            r: h.r,
-        };
+        let hole = Shape::disc(h.c, h.r);
         hole.dist_to(&area) < board.rules.hole_clearance + board.rules.hole_to_hole
     });
     near
@@ -254,11 +250,7 @@ fn fits(near: &Problem, host: &TrackOut, points: &[Pt]) -> bool {
     });
     for it in own {
         for t in &tracks {
-            let copper = Shape::Capsule {
-                a: t.a,
-                b: t.b,
-                r: t.width / 2.0,
-            };
+            let copper = t.shape();
             if it.shape.dist_to(&copper) < clearance - TINY {
                 return false;
             }
