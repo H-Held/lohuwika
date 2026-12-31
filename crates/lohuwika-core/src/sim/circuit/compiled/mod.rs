@@ -931,3 +931,39 @@ pub(super) fn run(
     ran?;
     Ok((result, plan))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_switch_changes_only_beyond_its_hysteresis() {
+        let s = Switch {
+            p: 1,
+            m: 0,
+            siemens: [0.0, 1.0],
+            threshold: 2.0,
+            hysteresis: 0.5,
+            initial: false,
+            settles: false,
+            driven: false,
+        };
+        // On stays down to 1.5, off stays up to 2.5.
+        assert!(s.wants(true, 1.5) && !s.wants(true, 1.499));
+        assert!(!s.wants(false, 2.5) && s.wants(false, 2.501));
+        assert_eq!((s.level(true), s.level(false)), (1.5, 2.5));
+    }
+
+    #[test]
+    fn the_random_numbers_repeat_from_a_seed_and_stay_in_the_unit_range() {
+        let (mut a, mut b) = (7_u64, 7_u64);
+        for _ in 0..1000 {
+            let x = random(&mut a);
+            assert!((0.0..1.0).contains(&x), "{x}");
+            assert_eq!(x.to_bits(), random(&mut b).to_bits());
+        }
+        // xorshift never leaves 0.
+        let mut zero = 0;
+        assert_eq!((random(&mut zero), zero), (0.0, 0));
+    }
+}

@@ -488,3 +488,56 @@ pub(super) fn conductances(d: &Device, v: &[f64], on: bool) -> (Vec<f64>, bool) 
     let g = share.iter().map(|s| s * closed + (1.0 - s) * open);
     (g.collect(), first_state)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_junction_step_below_the_steep_part_or_small_is_taken_as_it_is() {
+        // critical = 1, vt = 0.1.
+        assert_eq!(step(1.0, -5.0, 0.1, 1.0), 1.0);
+        assert_eq!(step(3.1875, 3.0, 0.1, 1.0), 3.1875);
+    }
+
+    #[test]
+    fn a_large_junction_step_grows_by_the_logarithm_only() {
+        // old + vt ln(1 + (new - old) / vt) = 2 + 0.1 ln 21.
+        let want = 2.0 + 0.1 * lohuwika_math::ln(21.0);
+        assert!((step(4.0, 2.0, 0.1, 1.0) - want).abs() < 1e-15);
+        // From a reverse voltage: to the critical voltage, not beyond the wanted one.
+        assert_eq!(step(4.0, -1.0, 0.1, 1.0), 1.0);
+        // A large step down with no logarithm left: the critical voltage.
+        assert_eq!(step(2.0, 5.0, 0.1, 1.0), 1.0);
+    }
+
+    #[test]
+    fn the_breakdown_side_is_limited_as_the_forward_side() {
+        let with = Limiter::new([0, 1, 0], 1e-14, 0.025, 5.0, 0.025);
+        let without = Limiter::new([0, 1, 0], 1e-14, 0.025, 0.0, 0.025);
+        assert_eq!(without.limit(-50.0, -6.0), -50.0);
+        // Mirrored at the knee: -5 - step(45, 1).
+        let critical = 0.025 * lohuwika_math::ln(0.025 / (std::f64::consts::SQRT_2 * 1e-14));
+        let want = -5.0 - step(45.0, 1.0, 0.025, critical);
+        assert_eq!(with.limit(-50.0, -6.0), want);
+        assert!(want > -7.0);
+        // Above the knee nothing is mirrored.
+        assert_eq!(with.limit(-4.0, -6.0), -4.0);
+    }
+
+    #[test]
+    fn a_switch_keeps_its_state_while_the_control_stays_in_the_hysteresis() {
+        // Threshold 2, hysteresis 1, 1 Ohm closed, 4 Ohm open.
+        let d = Device {
+            v: 1.0,
+            p: 4.0,
+            q: 2.0,
+            r: 1.0,
+            ..Device::new(Kind::Sw, 1, 0)
+        };
+        for (on, g) in [(true, 1.0), (false, 0.25)] {
+            let (got, first) = conductances(&d, &[2.0, 3.0, 1.0, 2.0], on);
+            assert_eq!((got, first), (vec![g; 4], on));
+        }
+    }
+}

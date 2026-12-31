@@ -187,3 +187,66 @@ pub(super) fn split(code: &[Stmt], parts: usize) -> Split {
     }
     s
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `dst` = sum of the memory slots `from`.
+    fn sum(dst: Slot, from: &[Slot]) -> Stmt {
+        Stmt {
+            dst,
+            finish: Finish::Plain,
+            lin: from.iter().map(|&s| (0, s)).collect(),
+            prod: Vec::new(),
+        }
+    }
+
+    fn written(v: &[Stmt]) -> Vec<Slot> {
+        v.iter().map(|s| s.dst).collect()
+    }
+
+    #[test]
+    fn the_cost_counts_terms_and_the_finish() {
+        let mut s = sum(9, &[1, 2]);
+        // 2 + two terms with coefficient 1.
+        assert_eq!(cost(&s), 4);
+        s.lin.push((3, 4));
+        s.prod.push((5, 6));
+        assert_eq!(cost(&s), 8);
+        s.finish = Finish::Times(1);
+        assert_eq!(cost(&s), 9);
+        s.finish = Finish::Recip;
+        assert_eq!(cost(&s), 14);
+    }
+
+    #[test]
+    fn independent_chains_run_side_by_side_and_their_join_after_them() {
+        let code = [
+            sum(10, &[1]),
+            sum(20, &[2]),
+            sum(11, &[10]),
+            sum(21, &[20]),
+            sum(30, &[11, 21]),
+        ];
+        assert_eq!(blocks(&code, 2), 2);
+        let s = split(&code, 2);
+        assert_eq!(written(&s.first[0]), [10, 11]);
+        assert_eq!(written(&s.first[1]), [20, 21]);
+        let mut rest = written(&s.middle);
+        rest.extend(s.last.iter().flat_map(|p| written(p)));
+        assert_eq!(rest, [30]);
+        // Two chains of 3 + 3, then the join of 4.
+        assert_eq!(span(&s), 10);
+    }
+
+    #[test]
+    fn one_chain_is_one_block() {
+        let code = [sum(10, &[1]), sum(11, &[10]), sum(12, &[11])];
+        assert_eq!(blocks(&code, 4), 1);
+        let s = split(&code, 4);
+        let all = s.first.iter().chain(&s.last).map(Vec::len).sum::<usize>() + s.middle.len();
+        assert_eq!(all, 3);
+        assert_eq!(span(&s), 9);
+    }
+}

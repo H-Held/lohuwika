@@ -623,3 +623,17 @@ fn between(s: &State, t: f64, k: usize) -> f64 {
         b + (back + h1) * (b - a) / h2
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::whole;
+
+    #[test]
+    fn only_complete_periods_count() {
+        assert_eq!(whole(3.5, 1.0), 3.0);
+        // Just complete (within 1e-6 of a period) does not count, a bit more does.
+        assert_eq!(whole(3.0, 1.0), 2.0);
+        assert_eq!(whole(3.000_002, 1.0), 3.0);
+        assert_eq!(whole(0.0, 1.0), 0.0);
+    }
+}

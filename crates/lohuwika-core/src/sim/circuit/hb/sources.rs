@@ -331,7 +331,7 @@ pub(super) fn spectrum(
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::interference::Harmonic;
+    use super::super::super::interference::{Dip, Harmonic};
     use super::super::super::WavePoint;
     use super::*;
 
@@ -476,5 +476,139 @@ mod tests {
         assert_eq!(of(&sine(4e3, 0.0)), Problem::TooHigh(4e3, 4));
         assert_eq!(of(&sine(1e3, 1.0)), Problem::NoRepeat("it is damped"));
         assert!(spectrum(&sine(3e3 * (1.0 + 1e-7), 0.0), 1e3, 3).is_ok());
+    }
+
+    #[test]
+    fn every_waveform_that_happens_once_names_why() {
+        let dips = Interference::Mains {
+            rms: 230.0,
+            freq: 50.0,
+            phase: 0.0,
+            harmonics: Vec::new(),
+            dips: vec![Dip {
+                start: 0.0,
+                duration: 1.0,
+                residual: 0.5,
+            }],
+        };
+        let wifi = |duty, rise| Interference::Wifi {
+            amp: 1.0,
+            burst: 1e-3,
+            duty,
+            rise,
+            delay: 0.0,
+        };
+        let eft = Interference::Eft {
+            level: 1.0,
+            rep: 5e3,
+            burst: 15e-3,
+            period: 0.3,
+            delay: 0.0,
+        };
+        let surge = Interference::Surge {
+            level: 1.0,
+            scale: 1.0,
+            delay: 0.0,
+        };
+        let esd = Interference::Esd {
+            level: 1.0,
+            delay: 0.0,
+        };
+        let pulses = Interference::Pulses {
+            peak: 1.0,
+            rise: 1e-9,
+            decay: 1e-6,
+            delay: 0.0,
+            interval: 1e-3,
+            count: 3.0,
+        };
+        let edges = "its edges are longer than its pauses";
+        for (source, why) in [
+            (dips, "it has dips"),
+            // Pause of 0.11 ms, edge of 0.2 ms; and an edge longer than the burst.
+            (wifi(0.9, 0.2e-3), edges),
+            (wifi(0.1, 2e-3), edges),
+            (eft, "its pulses are far shorter than a period"),
+            (surge, "it happens once"),
+            (esd, "it happens once"),
+            (pulses, "it ends"),
+        ] {
+            let got = spectrum(&of(source.clone()), 1e3, 3).expect_err("once");
+            assert_eq!(got, Problem::NoRepeat(why), "{source:?}");
+        }
+        let square = Waveform {
+            pulse: true,
+            high: 1.0,
+            on: 0.5e-3,
+            period: 1e-3,
+            ..Waveform::default()
+        };
+        for (w, why) in [
+            (
+                Waveform {
+                    cycles: 1,
+                    ..square.clone()
+                },
+                "it ends after its last pulse",
+            ),
+            (
+                Waveform {
+                    period: 0.0,
+                    ..square
+                },
+                "the pulse has no period",
+            ),
+        ] {
+            assert_eq!(
+                spectrum(&w, 1e3, 3).expect_err("once"),
+                Problem::NoRepeat(why)
+            );
+        }
+    }
+
+    #[test]
+    fn a_waveform_without_a_swing_has_only_a_mean() {
+        let wifi = |duty| {
+            of(Interference::Wifi {
+                amp: 0.4,
+                burst: 1e-3,
+                duty,
+                rise: 0.0,
+                delay: 0.0,
+            })
+        };
+        let flat = Waveform {
+            pulse: true,
+            low: 2.0,
+            high: 2.0,
+            ..Waveform::default()
+        };
+        for (w, mean) in [(wifi(0.0), 0.0), (wifi(1.0), 0.4), (flat, 2.0)] {
+            let (c, more) = spectrum(&w, 1e3, 3).expect("constant");
+            assert!(!more);
+            assert_eq!(c[0], Complex::from(mean));
+            assert_eq!(c[1..], [Complex::ZERO; 3]);
+        }
+    }
+
+    #[test]
+    fn a_square_wave_has_the_odd_harmonics_only() {
+        // 0 to 1, half the period: 1/2 + (2 / (pi k)) sin(k w t) for odd k.
+        let square = Waveform {
+            pulse: true,
+            high: 1.0,
+            on: 0.5e-3,
+            period: 1e-3,
+            ..Waveform::default()
+        };
+        let (c, more) = spectrum(&square, 1e3, 3).expect("periodic");
+        assert!(more);
+        assert_eq!(c[0].re, 0.5);
+        // sin(x) = cos(x - 90 deg): the coefficient is -j times the size. A few roundings.
+        for k in [1, 3] {
+            let want = Complex::new(0.0, -2.0 / (PI * k as f64));
+            assert!((c[k] - want).abs() < 1e-15, "{k}: {:?}", c[k]);
+        }
+        assert!(c[2].abs() < 1e-15);
     }
 }
