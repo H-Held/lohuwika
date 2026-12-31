@@ -239,3 +239,78 @@ pub(super) fn write_new(file: impl AsRef<Path>, text: &str) -> io::Result<()> {
     }
     done
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lohuwika_math::levenberg::Unknown;
+
+    fn params() -> Vec<Parameter> {
+        ["x1.a", "x1.b", "x2.c"]
+            .map(|shown| Parameter {
+                shown: shown.to_owned(),
+                card: 0,
+                name: String::new(),
+                range: Unknown {
+                    start: 1.0,
+                    min: 0.0,
+                    max: 2.0,
+                },
+            })
+            .into()
+    }
+
+    #[test]
+    fn every_doubt_has_its_reason() {
+        for (doubt, want) in [
+            (Doubt::NoInfluence, "it does not change the targets"),
+            (
+                Doubt::Uncertain,
+                "its standard error is larger than a factor of e",
+            ),
+            (
+                Doubt::Depends(vec![1, 2]),
+                "a change of 'x1.b', 'x2.c' can make up for a change of it",
+            ),
+            (
+                Doubt::Depends(Vec::new()),
+                "the derivatives are not accurate enough",
+            ),
+        ] {
+            assert_eq!(why(&params(), &doubt), want);
+        }
+    }
+
+    #[test]
+    fn only_parameters_in_doubt_get_w0290() {
+        let mut fit = Fit {
+            values: vec![1.0; 3],
+            residuals: Vec::new(),
+            cost: 0.0,
+            iterations: 1,
+            stop: Stop::Converged,
+            std_err: vec![None; 3],
+            at_bound: vec![false; 3],
+            doubt: vec![None; 3],
+        };
+        assert!(identifiable(&fit));
+        assert!(doubts(&params(), &fit).is_empty());
+        fit.doubt[1] = Some(Doubt::NoInfluence);
+        assert!(!identifiable(&fit));
+        assert_eq!(
+            doubts(&params(), &fit),
+            [
+                "warning: W0290 parameter 'x1.b' not identifiable from the data",
+                "notice: 'x1.b': it does not change the targets"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_report_needs_a_file_name_in_a_folder_that_is_there() {
+        assert!(possible("report.json"));
+        for file in ["no-such-folder/report.json", "src", "..", ""] {
+            assert!(!possible(file), "{file}");
+        }
+    }
+}

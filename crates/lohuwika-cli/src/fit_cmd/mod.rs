@@ -309,4 +309,49 @@ mod tests {
             assert_eq!(name(file), want);
         }
     }
+
+    #[test]
+    fn a_name_that_does_not_start_with_a_letter_gets_a_prefix() {
+        for (file, want) in [("", "fit_"), ("\u{e4}.cir", "fit__"), ("9.cir", "fit_9")] {
+            assert_eq!(name(file), want, "{file}");
+        }
+    }
+
+    #[test]
+    fn a_slope_and_unused_poles_are_listed_only_when_there() {
+        let mut model = Model {
+            direct: 2.0,
+            ..Model::default()
+        };
+        assert_eq!(poles(&model, 0), "poles (rad/s):\nconstant: 2\n");
+        model.slope = 0.5;
+        assert_eq!(
+            poles(&model, 1),
+            "poles (rad/s):\n  1 without effect left out\nconstant: 2\nfactor of s: 0.5\n"
+        );
+    }
+
+    #[test]
+    fn the_deviation_is_in_db_and_degrees() {
+        let model = Model {
+            direct: 2.0,
+            ..Model::default()
+        };
+        let of = |value: f64| {
+            let sample = Sample {
+                omega: 10.0,
+                value: lohuwika_math::linalg::Complex::new(value, 0.0),
+            };
+            let d = Deviation::of(&model, &[sample]);
+            (d.rms, d.level.0, d.phase.0)
+        };
+        assert_eq!(of(2.0), (0.0, 0.0, 0.0));
+        // Twice the value: 20 log10(2) = 6.020599913279624 dB.
+        let (rms, level, phase) = of(1.0);
+        assert!((level - 6.020_599_913_279_624).abs() < 1e-12, "{level}");
+        assert!((rms - level).abs() < 1e-12);
+        assert_eq!(phase, 0.0);
+        // The opposite sign is half a turn.
+        assert_eq!(of(-2.0).2, 180.0);
+    }
 }

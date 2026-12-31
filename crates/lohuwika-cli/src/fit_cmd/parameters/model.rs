@@ -332,4 +332,35 @@ mod tests {
         let got = interpolate(&samples, &[1, 2], &[0.0, 0.25, 2.0, 3.0]);
         assert_eq!(got, [[0.0, 0.5, 6.0, 8.0], [1.0, 1.0, 3.0, 5.0]]);
     }
+
+    #[test]
+    fn times_outside_the_run_hold_the_end_values() {
+        let sample = |time: f64, v: f64| Sample {
+            time,
+            volts: vec![0.0, v],
+            amps: Vec::new(),
+        };
+        let samples = [sample(1.0, 2.0), sample(2.0, 4.0)];
+        assert_eq!(
+            interpolate(&samples, &[1], &[0.0, 9.0]),
+            [[2.0, 4.0]],
+            "no extrapolation"
+        );
+        assert_eq!(
+            interpolate(&samples[..1], &[1], &[0.0, 5.0]),
+            [[2.0, 2.0]],
+            "one sample"
+        );
+    }
+
+    #[test]
+    fn a_column_past_the_solver_row_is_no_number() {
+        let s = Sample {
+            time: 0.0,
+            volts: vec![0.0, 1.0],
+            amps: vec![3.0],
+        };
+        assert_eq!(value(&s, 2), 3.0);
+        assert!(value(&s, 3).is_nan());
+    }
 }

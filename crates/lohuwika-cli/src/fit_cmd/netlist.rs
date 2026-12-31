@@ -262,3 +262,106 @@ fn beside(k: usize, t: &Term, input: &str, gain: &dyn Fn(f64) -> f64) -> Vec<Str
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lohuwika_math::linalg::Complex;
+
+    fn term(pole: Pole, re: f64, im: f64) -> Term {
+        Term {
+            pole,
+            residue: Complex::new(re, im),
+        }
+    }
+
+    fn made(terms: Vec<Term>, direct: f64, form: Form, kind: Kind) -> (String, usize) {
+        let model = Model {
+            terms,
+            direct,
+            slope: 0.0,
+        };
+        let n = subcircuit(&model, "m", kind, form, 1.0);
+        (n.text, n.controlled)
+    }
+
+    #[test]
+    fn a_model_of_nothing_is_a_short() {
+        let got = made(Vec::new(), 0.0, Form::Rlc, Kind::Impedance);
+        assert_eq!(got, (".subckt m p n\nV0 p n 0\n.ends m\n".to_owned(), 0));
+    }
+
+    #[test]
+    fn a_constant_is_a_resistor_or_a_source_with_gain() {
+        let (z, _) = made(Vec::new(), 5.0, Form::Laplace, Kind::Impedance);
+        assert_eq!(z, ".subckt m p n\nRd p n 5e0\n.ends m\n");
+        let (h, _) = made(Vec::new(), 5.0, Form::Laplace, Kind::Transfer);
+        assert_eq!(
+            h,
+            ".subckt m outp outn inp inn\nEd outp outn inp inn 5e0\n.ends m\n"
+        );
+    }
+
+    #[test]
+    fn a_positive_real_pole_is_c_parallel_to_r() {
+        // 2000 / (s + 1000): C = 1 / 2000, R = 2000 / 1000.
+        let t = term(Pole::Real(-1000.0), 2000.0, 0.0);
+        let got = made(vec![t], 0.0, Form::Rlc, Kind::Impedance);
+        let want = ".subckt m p n\nC1 p n 5e-4\nR1 p n 2e0\n.ends m\n";
+        assert_eq!(got, (want.to_owned(), 0));
+    }
+
+    #[test]
+    fn a_falling_step_is_r_parallel_to_l_while_the_constant_gives_r() {
+        // 10 - 1000 / (s + 1000): R = 1, L = R / 1000, 9 Ohm stay.
+        let t = term(Pole::Real(-1000.0), -1000.0, 0.0);
+        let got = made(vec![t], 10.0, Form::Rlc, Kind::Impedance);
+        let want = ".subckt m p n\nRd p x1 9e0\nR1 x1 n 1e0\nL1 x1 n 1e-3\n.ends m\n";
+        assert_eq!(got, (want.to_owned(), 0));
+        // R = the whole constant: nothing stays.
+        let (text, _) = made(vec![t], 1.0, Form::Rlc, Kind::Impedance);
+        assert_eq!(text, ".subckt m p n\nR1 p n 1e0\nL1 p n 1e-3\n.ends m\n");
+        // Less than R: it needs a controlled source.
+        assert_eq!(made(vec![t], 0.5, Form::Rlc, Kind::Impedance).1, 1);
+    }
+
+    #[test]
+    fn a_negative_laplace_part_keeps_its_sign_and_senses_the_current() {
+        // -2000 / (s + 1000) = -2 / (1 + 0.001 s).
+        let t = term(Pole::Real(-1000.0), -2000.0, 0.0);
+        let got = made(vec![t], 0.0, Form::Laplace, Kind::Impedance);
+        let want = ".subckt m p n\nRs p x1 1e0\nEd x1 x2 p x1 -1e0\nE1g u1 0 p x1 2e0\n\
+                    E1 x2 n u1 0 laplace=-1/(1+1e-3*s)\n.ends m\n";
+        assert_eq!(got, (want.to_owned(), 1));
+    }
+
+    #[test]
+    fn a_pair_with_positive_elements_is_a_tank() {
+        // (s + 1) / (s^2 + 2 s + 101): C = 1, parallel 1 Ohm, L = 1/100 with 0.01 Ohm.
+        let t = term(Pole::Pair { re: -1.0, im: 10.0 }, 0.5, 0.0);
+        let got = made(vec![t], 0.0, Form::Rlc, Kind::Impedance);
+        let want = ".subckt m p n\nC1 p n 1e0\nL1 p t1 1e-2\nR1s t1 n 1e-2\nR1p p n 1e0\n\
+                    .ends m\n";
+        assert_eq!(got, (want.to_owned(), 0));
+    }
+
+    #[test]
+    fn a_pair_that_needs_negative_elements_is_no_tank() {
+        let tank = |re, im| {
+            let pole = Pole::Pair { re: -1.0, im: 10.0 };
+            Second::new(-1.0, 10.0, &term(pole, re, im)).tank(1)
+        };
+        // a < 0.
+        assert_eq!(tank(-0.5, 0.0), None);
+        // b < 0: b = -2 (-0.5 + 0.1 * 10) = -1.
+        assert_eq!(tank(0.5, 0.1), None);
+        // b / a = 3 > 2 alpha: b = -2 (-0.5 - 1) = 3.
+        assert_eq!(tank(0.5, -0.1), None);
+        let slope = Model {
+            slope: 2.0,
+            ..Model::default()
+        };
+        let n = subcircuit(&slope, "m", Kind::Impedance, Form::Rlc, 1.0);
+        assert_eq!(n.text, ".subckt m p n\nLs p n 2e0\n.ends m\n");
+    }
+}
