@@ -27,7 +27,7 @@ counts.
 | 392 | [Unit tests, positive and negative, for modules without their own](392-unit-test-pairs/rd.md) | in-progress | medium | H-Held | dev | none |
 | 398 | [`lohuwika live` once did not see the second save of a board](398-live-second-save-missed/rd.md) | ready | medium | - | dev | none |
 | 403 | [Method trap loses charge of very short pulses](403-charge-of-short-pulses/rd.md) | ready | medium | - | dev | none |
-| 404 | [`robust`: open and short of a coupled inductor](404-robust-coupled-inductors/rd.md) | ready | easy | - | dev | none |
+| 404 | [`robust`: open and short of a coupled inductor](404-robust-coupled-inductors/rd.md) | in-progress | easy | dennisclaude1 | dev | none |
 | 405 | [`layout dc` and `coil`: width of a track on a coarse grid](405-dc-track-width-on-grid/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
