@@ -159,3 +159,48 @@ pub(super) fn png(
     }
     lohuwika_layout::png::encode_rgb(SIZE.0, SIZE.1, &im.rgb)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn blank() -> Image {
+        Image {
+            rgb: vec![255; SIZE.0 * SIZE.1 * 3],
+        }
+    }
+
+    /// Pixels that are not white, as `(x, y)`.
+    fn painted(im: &Image) -> Vec<(usize, usize)> {
+        im.rgb
+            .chunks(3)
+            .enumerate()
+            .filter(|(_, c)| *c != [255; 3])
+            .map(|(k, _)| (k % SIZE.0, k / SIZE.0))
+            .collect()
+    }
+
+    #[test]
+    fn a_line_covers_both_ends() {
+        let mut im = blank();
+        im.line((10.0, 20.0), (13.0, 20.0), 1, BLACK);
+        assert_eq!(painted(&im), [(10, 20), (11, 20), (12, 20), (13, 20)]);
+    }
+
+    #[test]
+    fn a_dot_at_the_corner_is_cut_at_the_edge() {
+        let mut im = blank();
+        // 3 x 3 around (0, 0): only the four pixels inside.
+        im.dot(0.0, 0.0, 3, BLACK);
+        assert_eq!(painted(&im), [(0, 0), (1, 0), (0, 1), (1, 1)]);
+    }
+
+    #[test]
+    fn a_dot_outside_of_the_image_paints_nothing() {
+        let mut im = blank();
+        for (x, y) in [(-5.0, 10.0), (10.0, -5.0), (1205.0, 10.0), (10.0, 765.0)] {
+            im.dot(x, y, 3, BLACK);
+        }
+        assert_eq!(painted(&im), []);
+    }
+}
