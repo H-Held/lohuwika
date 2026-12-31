@@ -118,7 +118,7 @@ lohuwika live board.kicad_pcb --live stdout --netlist supply.cir --mc 200 --seed
 
 - Once at the start, `board_rev` 0. Then after every change of the content; each one counts `board_rev` up.
 - A change counts when the file stayed the same for 300 ms. A file saved again with the same content is no
-  change. A file that stays half written for longer is E1420, and the next content is a new state.
+  change. Quick saves count once, with the last content; on a busy computer also saves that are further apart. A file that stays half written for longer is E1420, and the next content is a new state.
 - As soon as a new content is seen, the analysis of the state before is stopped. None of its lines follows,
   so a state that was replaced has no last `mc_stats`.
 - The config file and the netlist are read at the start only. The part library is checked at the start and read again for
