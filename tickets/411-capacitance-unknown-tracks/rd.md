@@ -1,10 +1,10 @@
 # 411 - Capacitance: tracks that are not in the netlist do not shield
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (two small places in `parasitics`)
 - Task: none
 - Requested by: dennisclaude1 (found in the review for LoHuWiKa#410)
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/411-capacitance-unknown-tracks
 - Merge into: dev
