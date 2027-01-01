@@ -441,3 +441,6 @@ fn strip_zeros(s: &str) -> &str {
 pub fn is_choice(choices: &[String], text: &str) -> bool {
     choices.iter().any(|c| c.eq_ignore_ascii_case(text))
 }
+
+#[cfg(test)]
+mod tests;

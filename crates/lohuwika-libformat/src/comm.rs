@@ -227,3 +227,6 @@ fn row(c: &mut Ctx<'_>, t: &Table, names: &mut BTreeSet<(String, String)>) -> Op
         source,
     })
 }
+
+#[cfg(test)]
+mod tests;

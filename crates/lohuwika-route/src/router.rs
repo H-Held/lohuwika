@@ -1065,3 +1065,91 @@ pub fn resolve(s: &Setup, neg: &Negotiation) -> (Vec<RoutedNet>, Vec<usize>, Occ
     removed.sort_unstable();
     (routes, removed, occ)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two signal layers, one net with a pad, grid 0.1 mm.
+    fn one_net() -> Setup {
+        let text = "(kicad_pcb (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal)) \
+                    (footprint \"p\" (at 1 1) (pad \"1\" smd rect (at 0 0) (size 1 1) \
+                    (layers \"F.Cu\") (net \"A\"))))";
+        let root = lohuwika_layout::sexpr::parse(text).expect("parse");
+        let p = crate::model::build(&root, crate::rules::Rules::default(), &[]).expect("build");
+        setup(&p, 0.1, &[0])
+    }
+
+    fn path(states: Vec<u32>, zone_end: bool) -> Path {
+        Path { states, zone_end }
+    }
+
+    #[test]
+    fn vias_are_the_layer_changes_and_a_zone_end() {
+        // 100 cells per layer: state 106 is cell 6 on the second layer.
+        let p = path(vec![5, 6, 106, 107], false);
+        assert_eq!(via_cells(&p, 100), [6]);
+        let p = path(vec![5, 6, 106, 107], true);
+        assert_eq!(via_cells(&p, 100), [6, 7]);
+        // A repeated state is no layer change.
+        assert!(via_cells(&path(vec![5, 5, 6], false), 100).is_empty());
+    }
+
+    #[test]
+    fn octile_distance_to_a_box() {
+        // Box i 2..=4, j 1..=3.
+        let b = (2, 4, 1, 3);
+        assert_eq!(octile(2, 3, b), 0.0);
+        // 4 right and 3 below: 3 diagonal steps and 1 straight.
+        let want = 3.0 * std::f32::consts::SQRT_2 + 1.0;
+        assert!((octile(6, 8, b) - want).abs() < 1e-5);
+    }
+
+    #[test]
+    fn the_heap_gives_the_smallest_cost_first_then_the_lowest_state() {
+        let mut h = BinaryHeap::new();
+        for (f, s) in [(2.0, 1), (1.0, 9), (1.0, 4), (3.0, 0)] {
+            h.push(Node { f, d: 0.0, s });
+        }
+        let got: Vec<u32> = std::iter::from_fn(|| h.pop().map(|n| n.s)).collect();
+        assert_eq!(got, [4, 9, 1, 0]);
+    }
+
+    #[test]
+    fn own_vias_closer_than_the_hole_distance_conflict() {
+        let s = one_net();
+        let n = s.cells() as u32;
+        // Hole distance 0.3 + 0.25 = 0.55 mm = 5.5 cells plus margin: 5 apart is too
+        // close, 6 apart is fine.
+        for (apart, conflicts) in [(5u32, true), (6, false)] {
+            let route = RoutedNet {
+                paths: vec![path(vec![0, n], false), path(vec![apart, n + apart], false)],
+                unreachable: Vec::new(),
+            };
+            let got = Occupancy::new(&s).conflicts(&s, 0, &route);
+            let want = if conflicts {
+                vec![0, apart, n, n + apart]
+            } else {
+                Vec::new()
+            };
+            assert_eq!(got, want, "{apart} cells");
+        }
+    }
+
+    #[test]
+    fn removing_a_stamp_leaves_no_occupancy() {
+        let s = one_net();
+        let n = s.cells() as u32;
+        let c = (s.grid.nx * 5 + 5) as u32;
+        let route = RoutedNet {
+            paths: vec![path(vec![c, n + c], false)],
+            unreachable: Vec::new(),
+        };
+        let mut occ = Occupancy::new(&s);
+        occ.stamp(&s, 0, &route, true);
+        assert_eq!(occ.track[0][c as usize], 1);
+        assert_eq!(occ.via[0][c as usize], 1);
+        occ.stamp(&s, 0, &route, false);
+        assert!(occ.track.iter().chain(&occ.via).flatten().all(|&v| v == 0));
+    }
+}

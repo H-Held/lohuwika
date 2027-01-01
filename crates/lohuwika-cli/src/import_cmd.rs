@@ -222,3 +222,29 @@ fn kicad_command(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
     }
     EXIT_OK
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn deck(text: &str) -> Deck {
+        read_spice_text(text, ".", "t.cir", &ReadOptions::default())
+    }
+
+    #[test]
+    fn a_netlist_that_runs_has_no_problem() {
+        assert_eq!(
+            problem(&deck("t\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n")),
+            None
+        );
+    }
+
+    #[test]
+    fn a_netlist_that_is_refused_gives_one_line() {
+        // Two unknown subcircuits, the first in line 3.
+        let text = "t\nV1 a 0 1\nX1 a 0 nosuch\nX2 a 0 other\n.tran 1u 1m\n";
+        let got = problem(&deck(text)).expect("problem");
+        assert!(got.starts_with("t.cir:3:") && got.contains("x1"), "{got}");
+        assert!(!got.contains('\n'), "{got}");
+    }
+}

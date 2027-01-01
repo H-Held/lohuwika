@@ -782,3 +782,30 @@ impl<'a> Solver<'a> {
             .fold(0.0, |a, v| if v.abs() > f64::abs(a) { *v } else { a })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_samples_are_the_next_power_of_two_above_four_per_coefficient() {
+        for (h, want) in [(0, 4), (1, 16), (3, 32), (4, 64), (7, 64), (8, 128)] {
+            assert_eq!(samples(h), want, "h = {h}");
+        }
+    }
+
+    #[test]
+    fn a_wave_is_the_real_part_of_the_sum_of_its_coefficients() {
+        // 1 + 2 cos(t) + 4 sin(t) has c = (1, 2 - 4j).
+        let c = [Complex::ONE, Complex::new(2.0, -4.0)];
+        let plan = Plan::new(samples(1));
+        let got = wave(&plan, c.into_iter());
+        assert_eq!(got.len(), 16);
+        for (i, v) in got.iter().enumerate() {
+            let t = TAU * i as f64 / 16.0;
+            let want = 1.0 + 2.0 * lohuwika_math::cos(t) + 4.0 * lohuwika_math::sin(t);
+            // FFT of 16 points: a few roundings of values below 7.
+            assert!((v - want).abs() < 1e-14, "{i}: {v} {want}");
+        }
+    }
+}

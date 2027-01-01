@@ -490,4 +490,25 @@ mod tests {
             assert_eq!(e.message(), sizes);
         }
     }
+
+    #[test]
+    fn the_log_derivative_needs_factors_and_one_slope_per_entry() {
+        let mut lu = ComplexLu::new(1, &[(0, 0)]).expect("pattern");
+        let nan = |z: Complex| z.re.is_nan() && z.im.is_nan();
+        assert!(nan(lu.log_derivative(&[1.0])), "no factors");
+        lu.factor(&[Complex::new(4.0, 0.0)]).expect("factor");
+        assert!(nan(lu.log_derivative(&[1.0, 1.0])), "two slopes");
+        // d ln a / ds = a' / a = 1 / 4.
+        assert_eq!(lu.log_derivative(&[1.0]), Complex::from(0.25));
+    }
+
+    #[test]
+    fn a_right_side_of_another_length_is_left_unchanged() {
+        let mut lu = ComplexLu::new(1, &[(0, 0)]).expect("pattern");
+        lu.factor(&[Complex::new(2.0, 0.0)]).expect("factor");
+        let mut b = [Complex::ONE; 2];
+        lu.solve(&mut b);
+        lu.solve_transposed(&mut b);
+        assert_eq!(b, [Complex::ONE; 2]);
+    }
 }

@@ -247,4 +247,23 @@ mod tests {
         assert!(list(&names(10)).ends_with("q8, q9"));
         assert!(list(&names(12)).ends_with("q9 and 2 more"));
     }
+
+    #[test]
+    fn absolute_zero_itself_is_no_temperature() {
+        assert_eq!(temperature_problem(-273.14), None);
+        let text = "temperature below absolute zero: -273.15";
+        assert_eq!(temperature_problem(ABSOLUTE_ZERO).as_deref(), Some(text));
+    }
+
+    #[test]
+    fn only_a_known_key_after_the_value_counts_for_a_resistor() {
+        let has = |args: &str| {
+            let args: Vec<String> = args.split(' ').map(str::to_owned).collect();
+            has_resistor_keys(&args)
+        };
+        assert!(has("1k tc1 = 1"));
+        for args in ["tc1 = 1", "1k tc3 = 1", "1k tc1 1", "1k"] {
+            assert!(!has(args), "{args}");
+        }
+    }
 }

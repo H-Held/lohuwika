@@ -560,3 +560,95 @@ fn pad_text(out: &mut String, pad: &Pad) {
 pub fn drill_fits(pad: &Pad, drill: f64) -> bool {
     drill > 0.0 && drill < pad.w.min(pad.h)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_have_at_most_4_decimals_and_no_negative_zero() {
+        assert_eq!(mm(1.234_56), "1.2346");
+        assert_eq!(mm(-0.5), "-0.5");
+        assert_eq!(mm(-0.000_04), "0");
+    }
+
+    #[test]
+    fn quotes_escape_what_would_end_the_text() {
+        assert_eq!(quoted("a\"b\\c\nd\te"), r#""a\"b\\c\nd e""#);
+    }
+
+    #[test]
+    fn body_sizes_are_from_0_1_to_100_mm() {
+        assert_eq!(pair("0.1x100"), Some((0.1, 100.0)));
+        for bad in ["0.09x1", "1x100.1", "1", "1x", "axb"] {
+            assert_eq!(pair(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_package_name_with_more_or_less_than_its_parts_is_unknown() {
+        assert!(named("SOIC-8_3.9x4.9mm_P1.27mm").is_some());
+        for bad in [
+            "SOIC-8-2EP_3.9x4.9mm_P1.27mm",
+            "SOIC-8_3.9x4.9mm_P1.27mm_x",
+            "SOIC-8-1EP_3.9x4.9mm_P1.27mm",
+            "SOIC-8_3.9x4.9mm_P1.27mm_EP2x2mm",
+            "SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2x2mm_x",
+            "SOIC-2_3.9x4.9mm_P1.27mm",
+            "SOT-23-4",
+            "X_0603_1608Metric",
+        ] {
+            assert_eq!(named(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_chip_prefix_does_not_change_the_pads() {
+        let p = named("0603_1608Metric").map(|p| p.pads.len());
+        assert_eq!(p, Some(2));
+        assert_eq!(named("R_0603_1608Metric"), named("0603_1608Metric"));
+    }
+
+    #[test]
+    fn a_drill_leaves_copper_around() {
+        let pad = Pad {
+            number: "1".to_owned(),
+            x: 0.0,
+            y: 0.0,
+            w: 2.0,
+            h: 1.0,
+            shape: Shape::Oval,
+            drill: None,
+            windows: false,
+        };
+        assert!(drill_fits(&pad, 0.99));
+        for bad in [1.0, 0.0, -1.0] {
+            assert!(!drill_fits(&pad, bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_pad_below_the_body_gets_paste_windows() {
+        let pad = |windows, drill| Package {
+            pads: vec![Pad {
+                number: "1".to_owned(),
+                x: 0.0,
+                y: 0.0,
+                w: 3.0,
+                h: 1.6,
+                shape: Shape::Rect,
+                drill,
+                windows,
+            }],
+            body: None,
+        };
+        // 3 / 1.5 = 2 and 1.6 / 1.5 rounded up = 2 windows.
+        let text = footprint("f", "d", &pad(true, None));
+        assert_eq!(text.matches("(layers \"F.Paste\")").count(), 4, "{text}");
+        assert!(text.contains("(attr smd)"), "{text}");
+        let text = footprint("f", "d", &pad(false, Some(0.5)));
+        assert_eq!(text.matches("F.Paste").count(), 0, "{text}");
+        assert!(text.contains("(attr through_hole)"), "{text}");
+        assert!(text.contains("thru_hole rect"), "{text}");
+    }
+}

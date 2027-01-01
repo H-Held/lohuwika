@@ -558,3 +558,100 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<Table, ParseError> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(line: usize, col: usize) -> Pos {
+        Pos { line, col }
+    }
+
+    fn syntax(text: &str) -> (Pos, String) {
+        let e = parse(text).expect_err("broken document");
+        let message = e.message.strip_prefix("TOML syntax error: ");
+        (e.pos, message.expect("prefix").to_string())
+    }
+
+    // The corpus of `lohuwika-libcheck/tests/toml_errors.rs` holds the other messages.
+    #[test]
+    fn a_long_unicode_escape_without_eight_digits_is_reported_at_its_backslash() {
+        assert_eq!(
+            syntax("a = \"\\U12\""),
+            (
+                at(1, 6),
+                "invalid \\U escape: expected 8 hexadecimal digits after \\U".into()
+            )
+        );
+    }
+
+    #[test]
+    fn a_missing_comma_in_an_inline_table_names_what_was_found() {
+        // `c` is the 13th character.
+        assert_eq!(
+            syntax("a = { b = 1 c = 2 }"),
+            (
+                at(1, 13),
+                "expected `,` or `}` in the inline table, found `c`".into()
+            )
+        );
+    }
+
+    #[test]
+    fn an_error_at_the_end_of_the_file_is_placed_after_the_last_line_with_text() {
+        for text in ["a = [1, 2", "a = [1, 2\n\n", "a = [1, 2\r\n"] {
+            let (pos, message) = syntax(text);
+            assert_eq!(pos, at(1, 10), "{text:?}");
+            assert!(message.starts_with("the array is not closed"), "{message}");
+        }
+    }
+
+    #[test]
+    fn columns_count_characters_not_bytes() {
+        // "é" takes two bytes: the second value starts at character 16.
+        let t = parse("a = { b = \"é\", c = 1 }\r\n").expect("valid");
+        let inner = t.get("a").and_then(Node::as_table).expect("table");
+        let c = inner.entry("c").expect("entry");
+        assert_eq!(
+            (c.key_span.start, c.value.span.start),
+            (at(1, 16), at(1, 20))
+        );
+        assert_eq!(syntax("a = \"é\" x").0, at(1, 9));
+    }
+
+    #[test]
+    fn every_element_of_an_array_of_tables_has_the_position_of_its_header() {
+        let t = parse("[[x]]\na = 1\n\n[[x]]\n").expect("valid");
+        let elements = t.get("x").and_then(Node::as_array).expect("array");
+        let starts: Vec<Pos> = elements.iter().map(|n| n.span.start).collect();
+        assert_eq!(starts, [at(1, 1), at(4, 1)]);
+    }
+
+    #[test]
+    fn dates_and_times_are_no_strings_or_numbers() {
+        let t = parse("d = 1979-05-27\nt = 07:32:00\ndt = 1979-05-27T07:32:00\n").expect("valid");
+        for (key, name) in [("d", "a date"), ("t", "a time"), ("dt", "a date-time")] {
+            let n = t.get(key).expect("key");
+            assert_eq!(n.type_name(), name);
+            assert!(
+                !n.is_string() && !n.is_number() && n.as_f64().is_none(),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn bytes_that_are_not_utf8_are_placed_by_line_and_character() {
+        // Line 2: a, space, =, space, quote, é: the bad byte is character 7.
+        let mut bytes = b"x = 1\na = \"\xc3\xa9".to_vec();
+        bytes.extend_from_slice(b"\xfc\"\n");
+        let e = parse_bytes(&bytes).expect_err("bad byte");
+        assert_eq!(e.pos, at(2, 7));
+        assert_eq!(
+            e.message,
+            "TOML syntax error: the file is not valid UTF-8: byte 0xFC is not part of a \
+             UTF-8 character; save TOML files as UTF-8"
+        );
+        assert!(parse_bytes(&bytes[..6]).is_ok());
+    }
+}

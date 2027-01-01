@@ -140,3 +140,40 @@ pub fn cmd_points(csv: &str, o: &Options) -> i32 {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn points_are_read_past_a_mark_comments_and_blank_lines() {
+        let text = "\u{feff}# own curve\n\n multiple_in , t_blow_s\n2, 10\n# x\n10,1e-3\n";
+        assert_eq!(read_points(text), Ok(vec![(2.0, 10.0), (10.0, 1e-3)]));
+    }
+
+    #[test]
+    fn a_missing_header_names_its_line() {
+        let why = "the header must be `multiple_in,t_blow_s`".to_owned();
+        assert_eq!(read_points(""), Err((0, why.clone())));
+        assert_eq!(read_points("# c\n2,10\n"), Err((2, why)));
+    }
+
+    #[test]
+    fn a_row_needs_two_positive_numbers_below_the_limits() {
+        // Limits: multiple below 1e6, time below 1e12 s.
+        let read = |row: &str| read_points(&format!("{HEADER}\n{row}\n"));
+        assert_eq!(read("999999,9e11"), Ok(vec![(999_999.0, 9e11)]));
+        for bad in [
+            "1e6,1", "1,1e12", "0,1", "1,0", "1", "1,2,3", "a,1", "nan,1",
+        ] {
+            let why = format!("`{bad}` is not two positive numbers `multiple_in,t_blow_s`");
+            assert_eq!(read(bad), Err((2, why)), "{bad}");
+        }
+    }
+
+    #[test]
+    fn fit_results_have_5_significant_digits() {
+        assert_eq!(g5(1.234_567), "1.2346");
+        assert_eq!(g5(123_456.0), "123460");
+    }
+}

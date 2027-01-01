@@ -2003,3 +2003,6 @@ pub(crate) fn point(
         _ => Err(err(n.span.start.line)),
     }
 }
+
+#[cfg(test)]
+mod tests;

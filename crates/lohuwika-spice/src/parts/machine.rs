@@ -434,3 +434,35 @@ impl Builder<'_> {
             .map_err(|e| error(e.message()))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::expr::to_string;
+
+    fn names() -> Names {
+        Names {
+            path: "x1".to_owned(),
+            states: vec!["off".to_owned(), "on".to_owned()],
+            values: [("count".to_owned(), "#(x1.count:memory)".to_owned())].into(),
+        }
+    }
+
+    #[test]
+    fn a_state_machine_name_reads_its_memory() {
+        let show = |n: &str| names().name(n).map(|e| to_string(&e));
+        assert_eq!(show("count").as_deref(), Some("v(#(x1.count:memory))"));
+        let want = "(time - v(#(x1 since)))";
+        assert_eq!(show("time_in_state").as_deref(), Some(want));
+        assert_eq!(show("other"), None);
+    }
+
+    #[test]
+    fn in_state_compares_the_state_number() {
+        // "on" is the second state: number 1.
+        let got = names().in_state("on").map(|e| to_string(&e));
+        assert_eq!(got.as_deref(), Ok("(v(#(x1 state)) == 1)"));
+        let got = names().in_state("broken").map(|e| to_string(&e));
+        assert_eq!(got, Err("unknown state 'broken'".to_owned()));
+    }
+}

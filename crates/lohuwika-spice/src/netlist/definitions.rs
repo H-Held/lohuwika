@@ -356,3 +356,85 @@ pub fn collect_definitions(deck: &Deck, report: &mut Vec<ReportItem>) -> Definit
     }
     defs
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn model(text: &str) -> Result<ModelDef, String> {
+        parse_model(&Line {
+            text: text.to_owned(),
+            ..Line::default()
+        })
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter()
+            .map(|&(k, v)| (k.to_owned(), v.to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn skip_words_stops_behind_the_word_or_at_the_end() {
+        assert_eq!(skip_words("  ab  cd ef", 0), 0);
+        assert_eq!(skip_words("  ab  cd ef", 2), 8);
+        assert_eq!(skip_words("ab", 5), 2);
+    }
+
+    #[test]
+    fn the_first_assignment_is_at_the_top_level() {
+        for (text, at) in [
+            ("a b x=1", 4),
+            ("a x = 1", 2),
+            ("a ( b=1) c=2", 9),
+            ("a { b=1} c=2", 9),
+            ("a {b=1} params: c=2", 8),
+        ] {
+            assert_eq!(first_assignment(text), Some(at), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_comparison_or_a_name_inside_parentheses_is_no_assignment() {
+        for text in ["a == b", "( x=1)", "{ x=1}", "a 1x=2", "a b"] {
+            assert_eq!(first_assignment(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_model_takes_flags_and_values_with_or_without_parentheses() {
+        for text in [
+            ".model m1 nmos (nchan vto=2 pchan kp=1)",
+            ".model m1 nmos nchan vto=2 pchan kp=1",
+            ".model m1 nmos(nchan vto=2 pchan kp=1)",
+        ] {
+            let m = model(text).expect("parses");
+            assert_eq!((m.name.as_str(), m.model_type.as_str()), ("m1", "nmos"));
+            // A word after a number is a flag of its own.
+            assert_eq!(
+                m.params,
+                pairs(&[("nchan", "1"), ("vto", "2"), ("pchan", "1"), ("kp", "1")]),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn words_after_an_expression_stay_in_the_value() {
+        let m = model(".model d1 d is={a b} n=x y").expect("parses");
+        // Only a number lets the following words become flags.
+        assert_eq!(m.params, pairs(&[("is", "{a b}"), ("n", "x y")]));
+    }
+
+    #[test]
+    fn a_model_needs_a_name_a_type_and_a_closed_parenthesis() {
+        for (text, want) in [
+            (".model", "model name or type missing"),
+            (".model m1", "model name or type missing"),
+            (".model m1 (is=1)", "model name or type missing"),
+            (".model m1 d (is=1", "missing ')' in .model"),
+        ] {
+            assert_eq!(model(text), Err(want.to_owned()), "{text}");
+        }
+    }
+}

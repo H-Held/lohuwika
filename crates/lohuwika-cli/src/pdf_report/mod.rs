@@ -415,3 +415,24 @@ fn watch(
     }
     EXIT_OK
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_comma_list_drops_empty_entries() {
+        assert_eq!(list_arg(" a, b c ,,d,"), ["a", "b c", "d"]);
+        assert!(list_arg(" , ,").is_empty());
+    }
+
+    #[test]
+    fn a_change_while_the_report_is_made_stays_visible() {
+        let state = |len| Some((len, SystemTime::UNIX_EPOCH));
+        let file = |name: &str, len| (PathBuf::from(name), state(len));
+        let before: Stamp = vec![file("changed", 1), file("gone", 1)];
+        let now = vec![file("changed", 2), file("new", 3)];
+        // The old state of a known file, the present one of a new file.
+        assert_eq!(merge(&before, now), [file("changed", 1), file("new", 3)]);
+    }
+}

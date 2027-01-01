@@ -747,3 +747,157 @@ impl Problem {
         self.nets.iter().position(|n| n.name == name)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn built(items: &str, blocked: &[&str]) -> Problem {
+        let text = format!(
+            "(kicad_pcb (layers (0 \"F.Cu\" signal) (1 \"In1.Cu\" power) (31 \"B.Cu\" signal) \
+             (44 \"Edge.Cuts\" user)) {items})"
+        );
+        let root = sexpr::parse(&text).expect("parse");
+        let blocked: Vec<String> = blocked.iter().map(|s| (*s).to_owned()).collect();
+        build(&root, Rules::default(), &blocked).expect("build")
+    }
+
+    fn close(a: Pt, b: Pt) -> bool {
+        geom::dist(a, b) < 1e-9
+    }
+
+    #[test]
+    fn an_arc_goes_through_its_middle_point_in_both_directions() {
+        // Unit half circle from (1, 0) to (-1, 0), over the top and over the bottom.
+        for side in [1.0, -1.0] {
+            let p = arc_points((1.0, 0.0), (0.0, side), (-1.0, 0.0), 4);
+            assert_eq!(p.len(), 5, "{side}");
+            assert!(close(p[2], (0.0, side)), "{side}: {p:?}");
+            assert!(close(p[4], (-1.0, 0.0)), "{side}: {p:?}");
+        }
+    }
+
+    #[test]
+    fn three_points_on_a_line_are_no_arc() {
+        let p = arc_points((0.0, 0.0), (1.0, 0.0), (2.0, 0.0), 8);
+        assert_eq!(p, [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0)]);
+    }
+
+    #[test]
+    fn copper_layers_sort_from_front_to_back() {
+        let mut names = ["B.Cu", "In10.Cu", "F.Cu", "In2.Cu"];
+        names.sort_by_key(|n| layer_rank(n));
+        assert_eq!(names, ["F.Cu", "In2.Cu", "In10.Cu", "B.Cu"]);
+    }
+
+    #[test]
+    fn layer_wildcards_select_their_bits() {
+        let copper = ["F.Cu", "In1.Cu", "B.Cu"];
+        for (name, mask) in [
+            ("*.Cu", 0b111),
+            ("F&B.Cu", 0b101),
+            ("In1.Cu", 0b010),
+            ("F.Mask", 0),
+        ] {
+            let got = layer_mask(copper.into_iter(), &[name.to_owned()]);
+            assert_eq!(got, mask, "{name}");
+        }
+    }
+
+    #[test]
+    fn net_and_layer_names_of_an_item() {
+        let item = |t: &str| sexpr::parse(t).expect("parse");
+        let x = item("(segment (layer \"F.Cu\") (net 3 \"A\"))");
+        assert_eq!(net_name(&x).as_deref(), Some("A"));
+        assert_eq!(layer_names(&x), ["F.Cu"]);
+        for none in ["(segment)", "(segment (net 0 \"\"))", "(segment (net 0))"] {
+            assert_eq!(net_name(&item(none)), None, "{none}");
+        }
+        assert!(layer_names(&item("(segment)")).is_empty());
+    }
+
+    #[test]
+    fn a_board_without_outline_gets_the_box_of_its_items_plus_1_mm() {
+        // Via of size 0.6 at (5, 5): copper 4.7..5.3, box 3.7..6.3.
+        let p = built("(via (at 5 5) (size 0.6) (drill 0.3) (net \"A\"))", &[]);
+        assert!(close(p.bbox.0, (3.7, 3.7)) && close(p.bbox.1, (6.3, 6.3)));
+        assert_eq!(
+            p.warnings,
+            ["board has no Edge.Cuts outline; routing inside the box of all items"]
+        );
+    }
+
+    #[test]
+    fn an_empty_board_gets_a_unit_box() {
+        let p = built("", &[]);
+        assert_eq!(p.bbox, ((0.0, 0.0), (1.0, 1.0)));
+        assert!(p.nets.is_empty() && p.items.is_empty());
+    }
+
+    #[test]
+    fn a_zone_counts_only_on_a_blocked_layer() {
+        let zone = "(zone (net \"GND\") (layer \"In1.Cu\") \
+                    (polygon (pts (xy 0 0) (xy 4 0) (xy 4 4))))";
+        assert!(built(zone, &[]).zones.is_empty());
+        let p = built(zone, &["In1.Cu"]);
+        assert_eq!(p.zones.len(), 1);
+        assert_eq!((p.zones[0].net, p.zones[0].layer), (0, 1));
+        assert!(!p.layers[1].route);
+    }
+
+    #[test]
+    fn a_rule_area_that_allows_everything_is_no_keepout() {
+        let area = |tracks: &str| {
+            let text = format!(
+                "(zone (layer \"F.Cu\") (keepout (tracks {tracks}) (vias allowed)) \
+                 (polygon (pts (xy 0 0) (xy 4 0) (xy 4 4))))"
+            );
+            built(&text, &[]).keepouts
+        };
+        assert!(area("allowed").is_empty());
+        let k = area("not_allowed");
+        assert_eq!((k[0].layers, k[0].tracks, k[0].vias), (1, true, false));
+    }
+
+    #[test]
+    fn only_a_blind_or_buried_via_stops_at_its_layer_pair() {
+        let mask = |kind: &str, from: &str, to: &str| {
+            let text = format!(
+                "(kicad_pcb (layers (0 \"F.Cu\" signal) (1 \"In1.Cu\" signal) \
+                 (2 \"In2.Cu\" signal) (31 \"B.Cu\" signal)) (via {kind} (at 1 1) (size 0.6) \
+                 (drill 0.3) (layers \"{from}\" \"{to}\") (net \"A\")))"
+            );
+            let root = sexpr::parse(&text).expect("parse");
+            build(&root, Rules::default(), &[]).expect("build").items[0].layers
+        };
+        // Bit 0 is the front; the layers between the pair belong to the via.
+        assert_eq!(mask("blind", "F.Cu", "In2.Cu"), 0b0111);
+        assert_eq!(mask("buried", "In1.Cu", "In2.Cu"), 0b0110);
+        assert_eq!(mask("", "F.Cu", "In2.Cu"), 0b1111);
+    }
+
+    #[test]
+    fn a_drill_gives_a_hole_of_half_its_largest_size() {
+        let radii = |drill: &str| {
+            let text = format!(
+                "(footprint \"p\" (at 1 1) (pad \"1\" thru_hole oval (at 0 0) (size 2 2) \
+                 {drill} (layers \"*.Cu\") (net \"A\")))"
+            );
+            let holes = built(&text, &[]).holes;
+            holes.iter().map(|h| h.r).collect::<Vec<_>>()
+        };
+        assert_eq!(radii("(drill oval 1.2 0.8)"), [0.6]);
+        assert_eq!(radii("(drill oval 0.8 1.2)"), [0.6]);
+        assert!(radii("(drill 0)").is_empty());
+    }
+
+    #[test]
+    fn a_zone_outline_needs_complete_points() {
+        let pts = |t: &str| zone_outline(&sexpr::parse(t).expect("parse"));
+        assert_eq!(
+            pts("(zone (polygon (pts (xy 1 2) (xy 3) (arc (start 0 0)) (xy 4 5))))"),
+            [(1.0, 2.0), (4.0, 5.0)]
+        );
+        assert!(pts("(zone)").is_empty());
+    }
+}

@@ -653,4 +653,48 @@ mod tests {
         assert_eq!(color(1.0), [180, 4, 38]);
         assert_eq!(color(-1.0), [59, 76, 192]);
     }
+
+    fn part(pads: &[(Pt, Pt, Option<f64>)]) -> Footprint {
+        let text = format!(
+            "(kicad_pcb (version 20260206) (footprint \"MountingHole:M3\" (at 10 10) {}))",
+            pads.iter()
+                .map(|(at, size, drill)| format!(
+                    "(pad \"1\" thru_hole circle (at {} {}) (size {} {}) {})",
+                    at.0,
+                    at.1,
+                    size.0,
+                    size.1,
+                    drill.map_or(String::new(), |d| format!("(drill {d})"))
+                ))
+                .collect::<String>()
+        );
+        let board = board::parse(text.as_bytes(), Path::new("b")).expect("valid");
+        board.footprints[0].clone()
+    }
+
+    #[test]
+    fn a_hole_touches_the_plate_with_its_largest_pad_or_at_least_the_drill() {
+        let fp = part(&[
+            ((0.0, 0.0), (6.0, 5.0), Some(3.2)),
+            ((0.0, 0.0), (1.0, 1.0), Some(0.5)),
+        ]);
+        assert!(is_mounting_hole(&fp));
+        let h = hole_of(&fp, Support::Fixed);
+        assert_eq!((h.drill_r, h.contact_r), (1.6, 3.0));
+        // A hole without a land.
+        let h = hole_of(&part(&[((0.0, 0.0), (0.0, 0.0), Some(2.0))]), Support::Free);
+        assert_eq!((h.drill_r, h.contact_r), (1.0, 1.0));
+    }
+
+    #[test]
+    fn the_box_of_the_pads_reaches_half_a_pad_beyond_its_centre() {
+        let b = pads_box(&part(&[((2.0, 0.0), (1.0, 4.0), None)]));
+        // From the part origin (10, 10) to the pad at (12, 10) with half size 2 around it.
+        assert_eq!((b.min, b.max), ((10.0, 8.0), (14.0, 12.0)));
+        assert!(in_box(&b, (14.0, 12.0)));
+        // Just outside each of the four edges.
+        for p in [(14.001, 12.0), (9.999, 10.0), (12.0, 7.999), (12.0, 12.001)] {
+            assert!(!in_box(&b, p), "{p:?}");
+        }
+    }
 }

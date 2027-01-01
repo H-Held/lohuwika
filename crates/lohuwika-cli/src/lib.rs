@@ -2401,3 +2401,42 @@ fn simulate(
         limits: violations.limits,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run_args(args: &[&str]) -> (i32, String) {
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let mut err = Vec::new();
+        let code = run_command(&args, &mut Vec::new(), &mut err);
+        (code, String::from_utf8(err).expect("text"))
+    }
+
+    fn usage(what: &str) -> (i32, String) {
+        let text = format!("lohuwika: error: {what}\nRun 'lohuwika --help' for usage.\n");
+        (EXIT_USAGE, text)
+    }
+
+    #[test]
+    fn power_needs_a_file_name() {
+        let got = run_args(&["--power"]);
+        assert_eq!(got, usage("option --power needs a file name"));
+        // With a name the options pass, only the netlist is missing.
+        let got = run_args(&["--power", "p.csv"]);
+        assert_eq!(got, usage("run needs a netlist file"));
+    }
+
+    #[test]
+    fn binary_output_needs_a_file_and_no_cosim() {
+        let want = usage("option --format bin needs -o and excludes --cosim");
+        let bin = ["--format", "bin", "no-such.cir"];
+        assert_eq!(run_args(&bin), want);
+        let cosim = [&bin[..], &["-o", "o.bin", "--cosim", "c.toml"]].concat();
+        assert_eq!(run_args(&cosim), want);
+        // With -o alone the netlist is read; it is not there.
+        let (code, text) = run_args(&[&bin[..], &["-o", "o.bin"]].concat());
+        assert_eq!(code, EXIT_INPUT, "{text}");
+        assert!(text.contains("no-such.cir"), "{text}");
+    }
+}

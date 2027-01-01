@@ -715,6 +715,118 @@ impl Coils {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::netlist::{read_spice_text, ReadOptions};
+
+    fn line(text: &str) -> Line {
+        Line {
+            loc: SourceLoc::default(),
+            text: text.to_ascii_lowercase(),
+            orig: text.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_board_line_has_a_board_and_maybe_a_config() {
+        let paths = |l: &Line| written(l).map(|w| (w.board, w.config));
+        let some = |b: &str, c: Option<&str>| Ok((b.to_owned(), c.map(str::to_owned)));
+        assert_eq!(
+            paths(&line(".board a.kicad_pcb")),
+            some("a.kicad_pcb", None)
+        );
+        assert_eq!(
+            paths(&line(".board \"my b\" CONFIG = 'c d'")),
+            some("my b", Some("c d"))
+        );
+        for bad in [
+            ".board",
+            ".board a config",
+            ".board a config=",
+            ".board a conf=c",
+            ".board a configx=c",
+            ".board a config=c d",
+        ] {
+            assert_eq!(paths(&line(bad)), Err(FORM.to_owned()), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_coil_is_named_behind_the_nets_of_an_inductor() {
+        assert_eq!(coil_of(&line("l1 a b coil=tx")).as_deref(), Some("tx"));
+        assert_eq!(coil_of(&line("l1 a b 1u coil = tx")).as_deref(), Some("tx"));
+        // Not an inductor, no `=`, or `coil` in the place of a net.
+        for text in ["r1 a b coil=tx", "l1 a b coil", "l1 coil = tx"] {
+            assert_eq!(coil_of(&line(text)), None, "{text}");
+        }
+    }
+
+    /// Has the coil `tx` of 1 uH and 0.5 ohm; keeps the names it was asked for.
+    #[derive(Default)]
+    struct OneCoil(std::cell::RefCell<Vec<String>>);
+
+    impl CoilSource for OneCoil {
+        fn check(&self, _: &BoardLine) -> Result<String, BoardError> {
+            Ok("sum".to_owned())
+        }
+
+        fn coil(&self, _: &BoardLine, name: &str) -> Result<Coil, BoardError> {
+            self.0.borrow_mut().push(name.to_owned());
+            if name != "tx" {
+                return Err(BoardError::NoCoil {
+                    config: "c".to_owned(),
+                });
+            }
+            Ok(Coil {
+                henries: 1e-6,
+                ohms: 0.5,
+                warnings: vec!["w".to_owned()],
+            })
+        }
+    }
+
+    fn resolved_by(body: &str, source: &OneCoil) -> Coils {
+        let text = format!("t\n{body}\n");
+        let mut deck = read_spice_text(&text, ".", "x", &ReadOptions::default());
+        resolve(&mut deck, source);
+        deck.coils
+    }
+
+    fn resolved(body: &str) -> Coils {
+        resolved_by(body, &OneCoil::default())
+    }
+
+    fn errors(c: &Coils) -> Vec<&str> {
+        c.messages
+            .errors
+            .iter()
+            .map(|d| d.message.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn each_coil_is_asked_once_and_missing_ones_are_kept() {
+        let source = OneCoil::default();
+        let body = ".board b\nl1 a 0 coil=tx\nl2 a 0 coil=TX\nl3 a 0 coil=rx\nl4 a 0 coil=rx";
+        let c = resolved_by(body, &source);
+        // Four lines, two names.
+        assert_eq!(*source.0.borrow(), ["tx", "rx"]);
+        assert_eq!(c.values["tx"], ("1e-6".to_owned(), "5e-1".to_owned()));
+        assert_eq!(c.missing["rx"], "c");
+        assert_eq!(c.messages.warnings.len(), 1);
+        assert_eq!(c.messages.sum.as_deref(), Some("sum"));
+    }
+
+    #[test]
+    fn a_board_line_in_a_subcircuit_or_twice_is_refused_before_reading() {
+        let c = resolved(".subckt s a\n.board b\n.ends\n.board b");
+        assert_eq!(
+            errors(&c),
+            [
+                "E1489: .board: not inside a .subckt; one line for the whole netlist",
+                "E1489: .board: only one .board line is supported"
+            ]
+        );
+        assert_eq!(c.messages.sum, None);
+    }
 
     /// Matrix with the coupling factor `k` between all coils of 1 uH, 4 uH, 9 uH and so on.
     fn coils(n: usize, k: f64) -> (Vec<f64>, Vec<f64>) {

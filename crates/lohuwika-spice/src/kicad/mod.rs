@@ -623,4 +623,27 @@ mod tests {
         assert_eq!(nodes(&[net("Gnd"), net("R")], &mut w), ["0", "R"]);
         assert_eq!(w, Vec::<String>::new());
     }
+
+    #[test]
+    fn directives_are_the_dot_lines_without_control_blocks_and_end() {
+        let sheet = Sheet {
+            texts: vec![
+                " .tran 1m\n\n.control\nrun\n.endc\n.END\n.op".to_owned(),
+                "a note\n.ac dec 1 1 2".to_owned(),
+            ],
+            ..Sheet::default()
+        };
+        let mut warnings = Vec::new();
+        // A text that does not start with a dot is a note.
+        assert_eq!(directives(&[sheet], &mut warnings), [".tran 1m", ".op"]);
+        assert_eq!(warnings, ["warning: .control blocks are left out"]);
+    }
+
+    #[test]
+    fn only_a_sim_enable_of_0_or_false_excludes() {
+        let with = |v: &str| excluded(&BTreeMap::from([("Sim.Enable".to_owned(), v.to_owned())]));
+        assert!(with("0") && with(" FALSE "));
+        assert!(!with("1") && !with("no") && !with(""));
+        assert!(!excluded(&BTreeMap::new()));
+    }
 }

@@ -37,3 +37,6 @@ pub use info::{
 };
 pub use partset::check_part_set;
 pub use power::PEAK_SHAPES;
+
+#[cfg(test)]
+mod testing;

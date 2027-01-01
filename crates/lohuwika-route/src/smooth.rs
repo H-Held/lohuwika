@@ -268,4 +268,11 @@ mod tests {
         assert_eq!(corners(&cells), vec![0, 1, 2, 4]);
         assert_eq!(corners(&[(0, 0)]), vec![0]);
     }
+
+    #[test]
+    fn a_line_up_and_left_ends_at_its_target() {
+        // 1 diagonal and 2 vertical steps towards smaller j and i.
+        let l = octi((3, 1), (0, 0), true);
+        assert_eq!(l, vec![(3, 1), (2, 0), (1, 0), (0, 0)]);
+    }
 }

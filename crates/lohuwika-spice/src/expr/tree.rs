@@ -558,3 +558,105 @@ pub fn to_string(e: &ExprPtr) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::expr::parse_expression;
+
+    fn tree(text: &str) -> ExprPtr {
+        parse_expression(text).expect("parses")
+    }
+
+    fn folded(text: &str) -> String {
+        to_string(&fold(&tree(text)).expect("folds"))
+    }
+
+    #[test]
+    fn a_constant_condition_picks_its_branch() {
+        assert_eq!(folded("2 > 1 ? v(a) : v(b)"), "v(a)");
+        assert_eq!(folded("0 ? v(a) : v(b)"), "v(b)");
+        // A condition of the circuit stays.
+        assert_eq!(folded("v(c) ? 1 : 2"), "(v(c) ? 1 : 2)");
+    }
+
+    #[test]
+    fn a_unary_plus_is_dropped() {
+        assert_eq!(folded("+v(a)"), "v(a)");
+        assert_eq!(folded("-v(a)"), "(-v(a))");
+    }
+
+    #[test]
+    fn pwr_with_a_negative_constant_base_is_left_for_the_compiler() {
+        // The result depends on the psa option, which only compile() knows.
+        assert_eq!(folded("pwr(-2, 3)"), "pwr(-2, 3)");
+        assert_eq!(folded("pwr(2, 3)"), "8");
+        // pow is |x|^y (ngspice B sources).
+        assert_eq!(folded("pow(-2, 3)"), "8");
+    }
+
+    #[test]
+    fn the_derivative_of_a_constant_is_zero() {
+        assert_eq!(folded("ddt(2*3)"), "0");
+        assert_eq!(folded("ddt(v(a))"), "ddt(v(a))");
+    }
+
+    #[test]
+    fn ddt_takes_one_argument_and_only_parts_may_use_it() {
+        let e = fold(&tree("ddt(1, 2)")).expect_err("two arguments");
+        assert_eq!(e.message(), "function 'ddt' expects 1 argument(s), got 2");
+        let e = resolve(&tree("ddt(v(a))"), &Resolver::default()).expect_err("outside");
+        assert_eq!(e.message(), DDT_OUTSIDE);
+    }
+
+    #[test]
+    fn nodes_and_devices_are_renamed_by_their_own_callback() {
+        let r = Resolver {
+            node: Some(Box::new(|n: &str| format!("x1.{n}"))),
+            device: Some(Box::new(|n: &str| format!("d.{n}"))),
+            ..Default::default()
+        };
+        let e = resolve(&tree("v(a,b) + i(v1)"), &r).expect("resolves");
+        assert_eq!(to_string(&e), "(v(x1.a,x1.b) + i(d.v1))");
+    }
+
+    #[test]
+    fn the_laplace_variable_s_wins_over_a_parameter_s() {
+        let resolver = |laplace| Resolver {
+            param: Some(Box::new(|_: &str| Some(5.0))),
+            laplace,
+            ..Default::default()
+        };
+        let show =
+            |laplace| to_string(&resolve(&tree("s*k"), &resolver(laplace)).expect("resolves"));
+        assert_eq!(show(true), "(s * 5)");
+        assert_eq!(show(false), "(5 * 5)");
+    }
+
+    #[test]
+    fn a_current_or_time_is_not_constant() {
+        for (text, shown) in [("i(v1)", "i(v1)"), ("2*time", "(2 * time)")] {
+            let e = resolve(&tree(text), &Resolver::default()).expect("resolves");
+            let err = evaluate_constant(&e).expect_err(text);
+            assert_eq!(
+                err.message(),
+                format!("expression is not constant: {shown}")
+            );
+        }
+    }
+
+    #[test]
+    fn trees_are_equal_only_with_the_same_kinds_and_operands() {
+        assert!(tree("min(v(a), 2) + 1") == tree("min(v(a),2)+1"));
+        for other in [
+            "min(v(a), 3) + 1",
+            "min(v(b), 2) + 1",
+            "max(v(a), 2) + 1",
+            "v(a) + 1",
+            // Only the root differs.
+            "min(v(a), 2) - 1",
+        ] {
+            assert!(tree("min(v(a), 2) + 1") != tree(other), "{other}");
+        }
+    }
+}

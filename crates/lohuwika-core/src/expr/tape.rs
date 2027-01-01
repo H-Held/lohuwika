@@ -291,3 +291,119 @@ impl OpCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ins(op: OpCode, arg: u32) -> Instr {
+        Instr { op, arg }
+    }
+
+    #[derive(Debug)]
+    struct Line;
+    impl TapeCurve for Line {
+        fn at(&self, x: f64) -> (f64, f64) {
+            (x, 1.0)
+        }
+    }
+
+    #[test]
+    fn an_operand_index_at_the_pool_length_is_refused() {
+        let mut t = Tape {
+            constants: vec![1.0, 2.0],
+            code: vec![ins(OpCode::Const, 1)],
+            ..Tape::default()
+        };
+        assert_eq!(t.check(), Ok(()));
+        t.code = vec![ins(OpCode::Const, 2)];
+        assert_eq!(
+            t.check().expect_err("refused"),
+            "instruction 0 (Const) reads constant 2, the tape has 2"
+        );
+        t.code = vec![ins(OpCode::Const, 0), ins(OpCode::PowC, 2)];
+        assert_eq!(
+            t.check().expect_err("refused"),
+            "instruction 1 (PowC) reads constant 2, the tape has 2"
+        );
+        t.code = vec![ins(OpCode::Const, 0), ins(OpCode::Curve, 0)];
+        assert_eq!(
+            t.check().expect_err("refused"),
+            "instruction 1 (Curve) reads curve 0, the tape has 0"
+        );
+        t.curves.push(Arc::new(Line));
+        assert_eq!(t.check(), Ok(()));
+    }
+
+    #[test]
+    fn registers_end_at_the_declared_and_at_the_fixed_number() {
+        let mut t = Tape {
+            constants: vec![1.0],
+            registers: 1,
+            ..Tape::default()
+        };
+        t.code = vec![ins(OpCode::Const, 0), ins(OpCode::Store, 0)];
+        assert_eq!(t.check(), Ok(()));
+        t.code = vec![ins(OpCode::Const, 0), ins(OpCode::Store, 1)];
+        assert_eq!(
+            t.check().expect_err("refused"),
+            "instruction 1 (Store) reads register 1, the tape has 1"
+        );
+        // A declared count above TAPE_MAX_REGISTERS (64) does not widen the array.
+        t.registers = 100;
+        t.code = vec![ins(OpCode::Const, 0), ins(OpCode::Store, 64)];
+        assert_eq!(
+            t.check().expect_err("refused"),
+            "instruction 1 (Store) reads register 64, the tape has 64"
+        );
+    }
+
+    #[test]
+    fn a_stack_of_exactly_the_maximum_is_accepted() {
+        let mut code = vec![ins(OpCode::Const, 0); TAPE_MAX_STACK];
+        code.extend(vec![ins(OpCode::Add, 0); TAPE_MAX_STACK - 1]);
+        let t = Tape {
+            code,
+            constants: vec![1.0],
+            ..Tape::default()
+        };
+        assert_eq!(t.check(), Ok(()));
+    }
+
+    #[test]
+    fn a_tape_that_leaves_two_values_is_refused() {
+        let t = Tape {
+            code: vec![ins(OpCode::Const, 0), ins(OpCode::Const, 0)],
+            constants: vec![1.0],
+            ..Tape::default()
+        };
+        assert_eq!(
+            t.check().expect_err("refused"),
+            "the tape leaves 2 values, not 1"
+        );
+    }
+
+    #[test]
+    fn a_current_control_is_named_i_of_the_device() {
+        let t = Tape {
+            controls: vec![ControlRef {
+                kind: ControlKind::Current,
+                name: "V1".into(),
+            }],
+            ..Tape::default()
+        };
+        assert_eq!(t.control_names(), ["i(V1)"]);
+    }
+
+    #[test]
+    fn tapes_are_equal_only_with_the_same_curve_object() {
+        let curve: Arc<dyn TapeCurve> = Arc::new(Line);
+        let with = |c: &Arc<dyn TapeCurve>| Tape {
+            curves: vec![c.clone()],
+            ..Tape::default()
+        };
+        assert_eq!(with(&curve), with(&curve));
+        assert_ne!(with(&curve), with(&(Arc::new(Line) as Arc<dyn TapeCurve>)));
+        assert_ne!(with(&curve), Tape::default());
+    }
+}

@@ -623,3 +623,55 @@ impl Drop for Session {
         self.bye_done();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STATES: [State; 6] = [
+        State::HelloSent,
+        State::Idle,
+        State::Running,
+        State::Saving,
+        State::Restoring,
+        State::Closed,
+    ];
+
+    #[test]
+    fn each_state_allows_exactly_its_messages() {
+        // DRAFT section 8: `bye` in every open state, each reply only where it is due.
+        let all = [
+            "hello",
+            "edge",
+            "pwm",
+            "pulses",
+            "uart",
+            "power",
+            "analog",
+            "sample",
+            "stopped",
+            "checkpoint",
+            "restore",
+            "bye",
+        ];
+        for state in STATES {
+            let want: &[&str] = match state {
+                State::HelloSent => &["hello", "bye"],
+                State::Idle => &["bye"],
+                State::Running => &[
+                    "edge", "pwm", "pulses", "uart", "power", "analog", "sample", "stopped", "bye",
+                ],
+                State::Saving => &["checkpoint", "bye"],
+                State::Restoring => &["restore", "bye"],
+                State::Closed => &[],
+            };
+            let got: Vec<&str> = all.into_iter().filter(|t| state.allows(t)).collect();
+            assert_eq!(got, want, "{}", state.as_str());
+        }
+    }
+
+    #[test]
+    fn a_version_range_is_shown_with_both_ends() {
+        assert_eq!(version_range(1, 3), "1..3");
+    }
+}

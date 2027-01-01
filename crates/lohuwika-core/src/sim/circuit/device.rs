@@ -385,4 +385,171 @@ mod tests {
             assert_eq!(slope.to_bits(), want.to_bits(), "{a}");
         }
     }
+
+    #[test]
+    fn a_mosfet_follows_the_square_law_in_every_region() {
+        // k = 2, VTO = 1, no lambda: off, triode k (ov vds - vds^2 / 2), saturation k ov^2 / 2.
+        for (vd, vg, want) in [
+            (5.0, 1.0, 0.0),
+            (1.0, 3.0, 3.0),
+            (2.5, 3.0, 4.0),
+            (5.0, 3.0, 4.0),
+        ] {
+            assert_eq!(mos_id(vd, vg, 0.0, 2.0, 1.0, 0.0), want, "vd {vd} vg {vg}");
+        }
+        // lambda adds the factor 1 + 0.1 * 5.
+        assert_eq!(mos_id(5.0, 3.0, 0.0, 2.0, 1.0, 0.1), 6.0);
+        // Drain and source exchanged: the same current, reversed.
+        assert_eq!(mos_id(0.0, 3.0, 5.0, 2.0, 1.0, 0.0), -4.0);
+        // The P channel is the mirror of the N channel.
+        assert_eq!(pmos_id(-5.0, -3.0, 0.0, 2.0, -1.0, 0.0), -4.0);
+        assert_eq!(pmos_id(-5.0, -1.0, 0.0, 2.0, -1.0, 0.0), 0.0);
+    }
+
+    #[test]
+    fn the_exponential_goes_on_as_a_line_and_stops_at_the_bottom() {
+        let top = lohuwika_math::exp(EXP_TOP);
+        assert_eq!(limited_exp(EXP_TOP), top);
+        assert_eq!(limited_exp(EXP_TOP + 2.0), 3.0 * top);
+        assert_eq!(limited_exp(-80.0), lohuwika_math::exp(-50.0));
+    }
+
+    #[test]
+    fn softplus_and_logistic_stay_finite_for_large_arguments() {
+        // ln 2 and 1/2 at 0; x and 1 far right, 0 far left.
+        assert_eq!(softplus(0.0), core::f64::consts::LN_2);
+        assert_eq!(logistic(0.0), 0.5);
+        assert_eq!(softplus(1000.0), 1000.0);
+        assert_eq!(logistic(1000.0), 1.0);
+        assert_eq!(softplus(-1000.0), 0.0);
+        assert_eq!(logistic(-1000.0), 0.0);
+        // logistic(x) + logistic(-x) = 1, within one rounding.
+        assert!((logistic(3.0) + logistic(-3.0) - 1.0).abs() <= f64::EPSILON);
+    }
+
+    fn transistor(kind: Kind, early: f64) -> Device {
+        Device {
+            v: 1e-12,
+            p: 100.0,
+            q: 2.0,
+            s: 0.025,
+            r: early,
+            ..Device::new(kind, 1, 2)
+        }
+    }
+
+    #[test]
+    fn a_bipolar_transistor_has_the_ebers_moll_currents() {
+        let npn = transistor(Kind::Npn, 0.0);
+        // Forward: vbe = 0.6, vbc = -4.4. icc = IS (e^24 - 1), iec = -IS.
+        let v = [5.0, 0.6, 0.0];
+        let icc = 1e-12 * (lohuwika_math::exp(0.6 / 0.025) - 1.0);
+        let iec = -1e-12;
+        let ic = bjt_terminal(&npn, &v, false);
+        let ib = bjt_terminal(&npn, &v, true);
+        // A few roundings.
+        assert!((ic / (icc - iec * 1.5) - 1.0).abs() < 1e-12);
+        assert!((ib / (icc / 100.0 + iec / 2.0) - 1.0).abs() < 1e-12);
+        // The PNP mirrors voltages and currents.
+        let pnp = transistor(Kind::Pnp, 0.0);
+        assert_eq!(bjt_terminal(&pnp, &v.map(|x| -x), false), -ic);
+        assert_eq!(bjt_terminal(&pnp, &v.map(|x| -x), true), -ib);
+        // Without junction voltage nothing flows.
+        assert_eq!(bjt_terminal(&npn, &[0.0; 3], false), 0.0);
+    }
+
+    #[test]
+    fn the_early_effect_raises_the_collector_current_only() {
+        let v = [5.0, 0.6, 0.0];
+        let ic = |early, base| bjt_terminal(&transistor(Kind::Npn, early), &v, base);
+        // 1 - vbc / VAF with vbc = -4.4 and VAF = 100: factor 1.044 (iec is negligible).
+        assert!((ic(0.01, false) / ic(0.0, false) - 1.044).abs() < 1e-9);
+        assert_eq!(ic(0.01, true), ic(0.0, true));
+    }
+
+    fn junction(cj0: f64, tt: f64, knee: f64) -> Junction {
+        Junction {
+            a: 1,
+            b: 0,
+            cj0,
+            vj: 1.0,
+            m: 0.5,
+            fc: 0.5,
+            tt,
+            is: 1e-14,
+            vt: 0.025,
+            knee,
+            slope: 0.025,
+            part: 0,
+            role: "",
+        }
+    }
+
+    #[test]
+    fn the_depletion_charge_follows_the_spice_law_on_both_sides_of_fc() {
+        let j = junction(2e-12, 0.0, 0.0);
+        // v = -3, m = 0.5: q = 2 cj0 (1 - sqrt(4)) = -2 cj0, cap = cj0 / 2.
+        let (q, cap) = junction_charge(&j, -3.0);
+        assert!((q + 4e-12).abs() < 1e-24 && (cap - 1e-12).abs() < 1e-24);
+        // Charge and capacitance are continuous at fc * vj.
+        let below = junction_charge(&j, 0.5 - 1e-9);
+        let above = junction_charge(&j, 0.5);
+        // The step of 1 nV changes q by cap * 1e-9, cap by less than 1e-8 of itself.
+        assert!((above.0 - below.0).abs() < 4e-21);
+        assert!((above.1 / below.1 - 1.0).abs() < 1e-8);
+        assert_eq!(junction_charge(&junction(0.0, 0.0, 0.0), 0.3), (0.0, 0.0));
+    }
+
+    #[test]
+    fn breakdown_reverses_the_diffusion_charge_below_the_knee() {
+        let j = junction(0.0, 1e-9, 5.0);
+        // At the knee: the reverse saturation current. 2 slopes below: -IS e^2.
+        let (q, _) = junction_charge(&j, -5.0);
+        assert!((q / (-1e-9 * 1e-14) - 1.0).abs() < 1e-12);
+        let (q, cap) = junction_charge(&j, -5.05);
+        let e2 = lohuwika_math::exp(2.0);
+        assert!((q / (-1e-9 * 1e-14 * e2) - 1.0).abs() < 1e-12);
+        assert!((cap / (1e-9 * 1e-14 * e2 / 0.025) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_charge_is_valid_only_inside_its_ranges() {
+        assert!(valid_charge(0.0, 1.0, 0.0, 0.0, 0.0));
+        for (cj0, vj, m, fc, tt) in [
+            (-1e-12, 1.0, 0.5, 0.5, 0.0),
+            (f64::INFINITY, 1.0, 0.5, 0.5, 0.0),
+            (0.0, 0.0, 0.5, 0.5, 0.0),
+            (0.0, 1.0, 1.0, 0.5, 0.0),
+            (0.0, 1.0, 0.5, 1.0, 0.0),
+            (0.0, 1.0, 0.5, 0.5, -1e-9),
+            (0.0, 1.0, f64::NAN, 0.5, 0.0),
+        ] {
+            assert!(
+                !valid_charge(cj0, vj, m, fc, tt),
+                "{cj0} {vj} {m} {fc} {tt}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_zero_and_gnd_name_ground() {
+        for name in ["0", "GND", "gnd", "Gnd"] {
+            assert!(is_ground(name), "{name}");
+        }
+        for name in ["", "00", "AGND", "gnd1"] {
+            assert!(!is_ground(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_current_is_a_column_only_for_a_named_branch_device() {
+        let with = |kind, probe: &str| Device {
+            probe: probe.into(),
+            ..Device::new(kind, 1, 0)
+        };
+        assert!(with(Kind::V, "v1").is_probed());
+        assert!(with(Kind::L, "l1").is_probed());
+        assert!(!with(Kind::V, "").is_probed());
+        assert!(!with(Kind::R, "r1").is_probed());
+    }
 }

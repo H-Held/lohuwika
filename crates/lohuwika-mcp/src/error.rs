@@ -101,3 +101,30 @@ impl From<KicadError> for McpError {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Codes and texts of `docs/api/mcp.md`: a timeout is not the closed connection next to it.
+    #[test]
+    fn a_kicad_timeout_has_its_own_code() {
+        for (from, code, name, text) in [
+            (
+                KicadError::Closed,
+                -32004,
+                "kicad_closed",
+                "KiCad closed during the request",
+            ),
+            (
+                KicadError::Timeout(30),
+                -32005,
+                "kicad_timeout",
+                "KiCad did not answer within 30 s",
+            ),
+        ] {
+            let e = McpError::from(from);
+            assert_eq!((e.code, e.name, e.message.as_str()), (code, name, text));
+        }
+    }
+}

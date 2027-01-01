@@ -430,4 +430,26 @@ mod tests {
             Err("address 'unix:' needs a path: unix:<path>".into())
         );
     }
+
+    #[test]
+    fn the_port_ends_at_65535() {
+        assert_eq!(
+            Address::parse("tcp:localhost:65535"),
+            Ok(Address::Tcp("localhost:65535".into()))
+        );
+        for port in ["65536", "x", ""] {
+            let a = format!("tcp:localhost:{port}");
+            let want = format!("address '{a}': port must be 1 to 65535");
+            assert_eq!(Address::parse(&a), Err(want), "{port}");
+        }
+    }
+
+    #[test]
+    fn only_the_two_encodings_are_known() {
+        assert_eq!(Encoding::parse("cbor"), Some(Encoding::Cbor));
+        assert_eq!(Encoding::parse("json"), Some(Encoding::Json));
+        for other in ["CBOR", "jsonl", ""] {
+            assert_eq!(Encoding::parse(other), None, "{other}");
+        }
+    }
 }

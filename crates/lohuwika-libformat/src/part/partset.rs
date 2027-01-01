@@ -261,3 +261,6 @@ pub fn check_part_set(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

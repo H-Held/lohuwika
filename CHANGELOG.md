@@ -7,6 +7,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- 794 more tests, nearly all unit tests, for modules that had few or none: valid cases with values from a calculation or the
+  documentation, and invalid input or limits with the exact error text. An independent review broke the code about 1400 times to see that the
+  tests notice it. They found the bugs of the tickets 393 to 395 and 397. No change of the programs (LoHuWiKa#392). (Z)
 - `lohuwika layout peec <board> --reduce <q> --ports <plus>:<minus>,... [--fmax <Hz>] -o <model.cir>`: passive
   reduced model of the PEEC network of `hf` (R and partial L, no capacitance) by multipoint PRIMA with a split
   congruence (node voltages of ports and parts, Kirchhoff-consistent current states). Checks passivity on a dense grid

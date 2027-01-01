@@ -1084,3 +1084,6 @@ fn rules(
         findings.push(finding("outer_gap", l.name, &text));
     }
 }
+
+#[cfg(test)]
+mod tests;

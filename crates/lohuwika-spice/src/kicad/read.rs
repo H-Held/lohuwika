@@ -408,4 +408,61 @@ mod tests {
         assert_eq!(unit_and_style("Dual_Op_2_1"), (2, 1));
         assert_eq!(unit_and_style("bad"), (0, 0));
     }
+
+    fn parse(text: &str) -> Sx {
+        sexpr::parse(text).expect("an s-expression")
+    }
+
+    #[test]
+    fn a_missing_key_is_neither_yes_nor_no() {
+        let item = parse("(s (a yes) (b no) (c))");
+        assert_eq!(
+            ["a", "b", "c", "d"].map(|k| yes(&item, k)),
+            [Some(true), Some(false), Some(true), None]
+        );
+    }
+
+    #[test]
+    fn a_position_is_in_tenths_of_a_micrometre_and_needs_two_numbers() {
+        assert_eq!(
+            at(&parse("(s (at 1.27 -2.54 90))")),
+            Some(((12_700, -25_400), 90))
+        );
+        assert_eq!(at(&parse("(s (at 1 2))")), Some(((10_000, 20_000), 0)));
+        assert_eq!(at(&parse("(s (at 1))")), None);
+        assert_eq!(at(&parse("(s)")), None);
+    }
+
+    #[test]
+    fn pins_of_a_unit_include_the_common_ones_only() {
+        let lib = lib_symbol(&parse(
+            "(symbol X (power local) (pin passive line (at 0 0) (number 1))
+              (symbol X_1_1 (pin passive line (at 0 0) (number 2)))
+              (symbol X_2_1 (pin passive line (at 0 0) (number 3) hide))
+              (symbol X_2_2 (pin passive line (at 0 0) (number 4))))",
+        ));
+        let numbers = |unit, style| {
+            let pins = lib.pins_of(unit, style);
+            pins.map(|p| p.number.as_str()).collect::<Vec<_>>()
+        };
+        assert_eq!(numbers(1, 1), ["1", "2"]);
+        assert_eq!(numbers(2, 1), ["1", "3"]);
+        assert_eq!(numbers(2, 2), ["1", "4"]);
+        assert_eq!((lib.units, lib.power), (2, Power::Local));
+        assert!(lib.pins[2].hidden && !lib.pins[0].hidden);
+    }
+
+    #[test]
+    fn a_symbol_without_keys_is_unit_1_on_the_board_and_in_the_simulation() {
+        let s = symbol(&parse("(symbol (lib_id R) (at 0 0))")).expect("a symbol");
+        assert_eq!(
+            (s.unit, s.style, s.on_board, s.exclude_from_sim),
+            (1, 1, true, false)
+        );
+        assert!(symbol(&parse("(symbol (at 0 0))")).is_none(), "no library");
+        assert!(
+            symbol(&parse("(symbol (lib_id R))")).is_none(),
+            "no position"
+        );
+    }
 }

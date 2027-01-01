@@ -244,3 +244,127 @@ fn binary<T: Copy>(s: &mut [T], sp: &mut usize, f: impl FnOnce(T, T) -> T) {
 fn flag<T: ExprScalar>(c: bool) -> T {
     T::from(if c { 1.0 } else { 0.0 })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::expr::Instr;
+
+    /// `constants` pushed in order, then `op`.
+    fn apply(op: OpCode, constants: &[f64]) -> f64 {
+        let mut code: Vec<Instr> = (0..constants.len() as u32)
+            .map(|arg| Instr {
+                op: OpCode::Const,
+                arg,
+            })
+            .collect();
+        code.push(Instr { op, arg: 0 });
+        let t = Tape {
+            code,
+            constants: constants.to_vec(),
+            ..Tape::default()
+        };
+        evaluate::<f64>(&t, &[])
+    }
+
+    #[test]
+    fn pow_takes_the_magnitude_and_pwr_keeps_the_sign() {
+        // |-2|^3 = 8; sign(-2)·|-2|^3 = -8.
+        assert_eq!(apply(OpCode::Pow, &[-2.0, 3.0]), 8.0);
+        assert_eq!(apply(OpCode::Pwr, &[-2.0, 3.0]), -8.0);
+        assert_eq!(apply(OpCode::Pwr, &[2.0, 3.0]), 8.0);
+    }
+
+    #[test]
+    fn step_and_sign_have_their_own_value_at_zero() {
+        for (x, step, sgn) in [(-3.0, 0.0, -1.0), (0.0, 0.5, 0.0), (3.0, 1.0, 1.0)] {
+            assert_eq!(apply(OpCode::Step, &[x]), step, "step({x})");
+            assert_eq!(apply(OpCode::Sgn, &[x]), sgn, "sgn({x})");
+        }
+    }
+
+    #[test]
+    fn uramp_passes_positive_values_and_turns_nan_into_zero() {
+        assert_eq!(apply(OpCode::Uramp, &[2.5]), 2.5);
+        assert_eq!(apply(OpCode::Uramp, &[-2.5]), 0.0);
+        assert_eq!(apply(OpCode::Uramp, &[f64::NAN]), 0.0);
+    }
+
+    #[test]
+    fn min_and_max_keep_the_first_operand_when_the_second_is_nan() {
+        // Min is `b < a ? b : a`, Max is `a < b ? b : a`: a comparison with NaN is false.
+        for op in [OpCode::Min, OpCode::Max] {
+            assert_eq!(apply(op, &[1.0, f64::NAN]), 1.0, "{op:?}");
+            assert!(apply(op, &[f64::NAN, 1.0]).is_nan(), "{op:?}");
+        }
+        assert_eq!(apply(OpCode::Min, &[4.0, -1.0]), -1.0);
+        assert_eq!(apply(OpCode::Max, &[4.0, -1.0]), 4.0);
+    }
+
+    #[test]
+    fn limit_clamps_outside_the_bounds_only() {
+        for (x, want) in [
+            (-1.5, -1.0),
+            (-1.0, -1.0),
+            (0.25, 0.25),
+            (2.0, 2.0),
+            (2.5, 2.0),
+        ] {
+            assert_eq!(apply(OpCode::Limit, &[x, -1.0, 2.0]), want, "x = {x}");
+        }
+    }
+
+    #[test]
+    fn logic_gives_one_or_zero_for_any_nonzero_value() {
+        assert_eq!(apply(OpCode::And, &[-3.0, 0.5]), 1.0);
+        assert_eq!(apply(OpCode::And, &[-3.0, 0.0]), 0.0);
+        assert_eq!(apply(OpCode::Or, &[0.0, 0.5]), 1.0);
+        assert_eq!(apply(OpCode::Or, &[0.0, -0.0]), 0.0);
+        assert_eq!(apply(OpCode::Not, &[-0.0]), 1.0);
+        assert_eq!(apply(OpCode::Not, &[7.0]), 0.0);
+        assert_eq!(apply(OpCode::Select, &[-1.0, 10.0, 20.0]), 10.0);
+        assert_eq!(apply(OpCode::Select, &[0.0, 10.0, 20.0]), 20.0);
+    }
+
+    #[test]
+    fn the_dual_power_has_the_analytic_partials() {
+        // f = |x|^y at (-2, 3): 8; df/dx = 3·4·(-1); df/dy = 8·ln 2.
+        let x = Dual::<2> {
+            v: -2.0,
+            d: [1.0, 0.0],
+        };
+        let y = Dual::<2> {
+            v: 3.0,
+            d: [0.0, 1.0],
+        };
+        let r = x.powabs(y);
+        assert_eq!(r.v, 8.0);
+        assert_eq!(r.d[0], -12.0);
+        // ln and the product round once each.
+        assert!((r.d[1] - 8.0 * core::f64::consts::LN_2).abs() < 1e-14);
+    }
+
+    #[test]
+    fn the_dual_power_at_zero_stays_finite() {
+        // |x|^1 has the slope +1 at 0 (right side), every other exponent gives 0.
+        for (c, want) in [(1.0, 1.0), (2.0, 0.0), (0.5, 0.0)] {
+            let x = Dual::<1> { v: 0.0, d: [1.0] };
+            assert_eq!(x.powabsc(c).d, [want], "constant exponent {c}");
+            let r = x.powabs(Dual::constant(c));
+            assert_eq!((r.v, r.d), (0.0, [want]), "exponent {c}");
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "index out of bounds")]
+    fn fewer_control_values_than_controls_panic() {
+        let t = Tape {
+            code: vec![Instr {
+                op: OpCode::Control,
+                arg: 0,
+            }],
+            ..Tape::default()
+        };
+        evaluate::<f64>(&t, &[]);
+    }
+}

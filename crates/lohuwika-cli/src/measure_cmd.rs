@@ -246,3 +246,56 @@ pub(crate) fn failed_text(outcomes: &[Outcome]) -> String {
         .count();
     format!("{failed} of {checks} checks failed")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn outcome(value: Option<f64>, verdict: Verdict) -> Outcome {
+        Outcome {
+            name: "m".to_owned(),
+            value,
+            time: None,
+            unit: "V".to_owned(),
+            check: None,
+            verdict,
+            reason: None,
+        }
+    }
+
+    #[test]
+    fn numbers_have_six_digits_and_a_missing_one_is_marked() {
+        assert_eq!(num(Some(1.234_567_89)), "1.23457");
+        assert_eq!(num(None), "-");
+        assert_eq!(value_text(&outcome(None, Verdict::Fail)), "undefined");
+    }
+
+    #[test]
+    fn measurements_without_a_check_do_not_count_as_checks() {
+        let list = [
+            outcome(Some(1.0), Verdict::Pass),
+            outcome(Some(1.0), Verdict::Fail),
+            outcome(Some(1.0), Verdict::Unchecked),
+        ];
+        assert_eq!(failed_text(&list), "1 of 2 checks failed");
+        assert_eq!(
+            errors(EXIT_CHECK, &list),
+            [("E1001".to_owned(), "1 of 2 checks failed".to_owned())]
+        );
+        assert!(errors(EXIT_OK, &list).is_empty());
+    }
+
+    #[test]
+    fn an_error_of_a_measurement_stops_the_table() {
+        let mut bad = outcome(None, Verdict::Fail);
+        bad.reason = Some("E0530: division by zero".to_owned());
+        let mut err = Vec::new();
+        let (code, list) = report_outcomes(vec![bad], &mut err);
+        assert_eq!(code, EXIT_INPUT);
+        assert_eq!(err, b"error E0530: .meas m: division by zero\n");
+        assert_eq!(
+            errors(code, &list),
+            [("E0530".to_owned(), ".meas m: division by zero".to_owned())]
+        );
+    }
+}

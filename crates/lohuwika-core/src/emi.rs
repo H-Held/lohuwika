@@ -623,4 +623,44 @@ mod tests {
         }
         assert!(measure(&[], &Setup::default()).is_err());
     }
+
+    #[test]
+    fn run_and_period_are_accepted_exactly_at_their_limits() {
+        let run = |length: f64, period| {
+            let setup = Setup {
+                period,
+                ..Setup::default()
+            };
+            measure(&[(0.0, 0.0), (length, 1.0)], &setup).map(|levels| levels.len())
+        };
+        let text = |r: Result<usize, EmiError>| r.expect_err("past the limit").to_string();
+        assert!(run(SHORTEST, None).expect("shortest run") > 0);
+        assert_eq!(
+            text(run(0.000_449, None)),
+            "run length 0.000449 s too short for RBW 9 kHz; need at least 0.00045 s"
+        );
+        // 3.34e-8 s is just above 1 / 30 MHz, 3.33e-8 s just below.
+        assert!(run(SHORTEST, Some(3.34e-8)).is_ok());
+        assert_eq!(
+            text(run(SHORTEST, Some(3.33e-8))),
+            "period 0.0000000333 s must be between 3.34e-8 s and 0.05 s"
+        );
+        assert!(run(0.06, Some(0.05)).is_ok());
+        assert_eq!(
+            text(run(0.06, Some(0.0501))),
+            "period 0.0501 s must be between 3.34e-8 s and 0.05 s"
+        );
+    }
+
+    #[test]
+    fn a_short_run_has_no_quasi_peak_even_when_asked() {
+        let setup = Setup {
+            quasi_peak: true,
+            ..Setup::default()
+        };
+        // 1 ms is far below the 1 s that the meter needs.
+        let levels = measure(&[(0.0, 0.0), (1e-3, 1.0)], &setup).expect("levels");
+        assert!(!levels.is_empty());
+        assert!(levels.iter().all(|l| l.quasi_peak.is_none()));
+    }
 }

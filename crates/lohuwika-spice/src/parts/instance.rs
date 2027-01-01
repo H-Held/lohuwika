@@ -328,3 +328,6 @@ pub(crate) fn settings(
 pub(crate) fn is_part(kind: &ElementKind) -> bool {
     matches!(kind, ElementKind::Part { .. })
 }
+
+#[cfg(test)]
+mod tests;

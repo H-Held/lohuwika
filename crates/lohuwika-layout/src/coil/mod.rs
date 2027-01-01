@@ -822,3 +822,118 @@ impl CoilBoard {
         solve_field(&self.board, coil, &self.config.dc)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::Track;
+
+    fn coil() -> Coil {
+        Coil {
+            name: "c".to_owned(),
+            from: DcPlace::Pad("A.1".to_owned()),
+            to: DcPlace::Pad("A.2".to_owned()),
+            tracks: true,
+            zones: true,
+            line: 1,
+        }
+    }
+
+    fn track(start: Pt, end: Pt, width: f64) -> Track {
+        Track {
+            start,
+            end,
+            mid: None,
+            width,
+            layer: "F.Cu".to_owned(),
+            net: None,
+        }
+    }
+
+    /// The warning for a straight track of `straight` mm and a slanted one of `slanted` mm.
+    fn warning(straight: f64, slanted: f64, width: f64) -> Option<String> {
+        // A 3-4-5 direction: the length is exact.
+        let tracks = vec![
+            track((0.0, 0.0), (straight, 0.0), width),
+            track((0.0, 0.0), (slanted * 0.6, slanted * 0.8), width),
+        ];
+        let board = Board {
+            tracks,
+            ..Board::default()
+        };
+        steps(&board, &coil(), 0.1)
+    }
+
+    #[test]
+    fn more_than_5_percent_slanted_narrow_tracks_give_a_warning() {
+        // 6 of 100 mm.
+        let want = "coil 'c': 6 % of the tracks run at an angle with fewer than 10 grid cells in \
+                    their width; the resistance is too high; lower grid_mm";
+        assert_eq!(warning(94.0, 6.0, 0.5).as_deref(), Some(want));
+        assert_eq!(warning(96.0, 4.0, 0.5), None);
+    }
+
+    #[test]
+    fn a_slanted_track_of_ten_cells_in_width_gives_no_warning() {
+        assert_eq!(warning(0.0, 10.0, 1.0), None);
+        assert!(warning(0.0, 10.0, 0.9).is_some());
+    }
+
+    #[test]
+    fn a_netlist_gets_one_subcircuit_with_r_and_l_per_coil() {
+        let value = CoilValues {
+            name: "L1".to_owned(),
+            inductance_h: 2e-9,
+            resistance_ohm: 0.5,
+            track_length_mm: 0.0,
+            zone_area_mm2: 0.0,
+            vias: 0,
+            layers: Vec::new(),
+            pieces: 0,
+            warnings: Vec::new(),
+        };
+        let out = subcircuits(&[value], "a\nb");
+        // A line end in the board name must not start a netlist line.
+        assert!(
+            out.starts_with("* Coils in the copper of a?b, written by"),
+            "{out}"
+        );
+        assert!(
+            out.ends_with(".subckt L1 p n\nR1 p m 5e-1\nL1 m n 2e-9\n.ends L1\n"),
+            "{out}"
+        );
+    }
+
+    /// The box of a board of `w` x `w` mm with copper over all of it, cut in cells of 0.1 mm.
+    fn cropped(w: f64) -> Result<(), LayoutError> {
+        let mut board = Board {
+            outline: Some(BBox {
+                min: (0.0, 0.0),
+                max: (w, w),
+            }),
+            ..Board::default()
+        };
+        board.layers.push(crate::board::Layer {
+            name: "F.Cu".to_owned(),
+            kind: "signal".to_owned(),
+            thickness_mm: None,
+        });
+        let text = format!(
+            "(kicad_pcb (version 20260206) (segment (start 0 0) (end {w} {w}) (width 0) \
+             (layer \"F.Cu\")))"
+        );
+        let copper = board::parse(text.as_bytes(), Path::new("b"))?;
+        let shapes = shapes::shapes(&copper, &["F.Cu".to_owned()]);
+        let shapes: Vec<&Shape> = shapes.iter().map(|s| &s.1).collect();
+        crop(&mut board.clone(), &shapes, &board, 0.1)
+    }
+
+    #[test]
+    fn a_coil_grid_above_the_limit_is_refused() {
+        assert_eq!(cropped(190.0), Ok(()));
+        let e = cropped(200.0).expect_err("refused");
+        // One cell of margin on each side of 2000 cells: 2002 x 2002.
+        let want = "grid has 4008004 cells; raise grid_mm";
+        assert_eq!((e.code, e.message.as_str()), ("E0901", want));
+    }
+}

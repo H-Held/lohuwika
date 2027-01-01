@@ -216,3 +216,43 @@ pub(crate) fn add(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pad(net: &str) -> Pad {
+        Pad {
+            number: String::new(),
+            net: (!net.is_empty()).then(|| net.to_owned()),
+            kind: "smd".to_owned(),
+            shape: "rect".to_owned(),
+            size: (1.0, 1.0),
+            pos: (0.0, 0.0),
+            rotation: 0.0,
+            layers: Vec::new(),
+            drill: None,
+        }
+    }
+
+    /// Nets of the capacitor pads after sorting, supply side first.
+    fn sides(pads: [&str; 2], supply: &str, ground: &str) -> [String; 2] {
+        let (a, b) = (pad(pads[0]), pad(pads[1]));
+        cap_pads([&a, &b], &pad(supply), &pad(ground)).map(|p| p.net.clone().unwrap_or_default())
+    }
+
+    #[test]
+    fn the_capacitor_pad_on_the_supply_net_comes_first() {
+        assert_eq!(sides(["GND", "VIN"], "VIN", "GND"), ["VIN", "GND"]);
+        // Without the supply net the ground pin decides, else the name of the net.
+        assert_eq!(sides(["G2", "X"], "VIN", "G2"), ["X", "G2"]);
+        assert_eq!(sides(["GND", "X"], "VIN", "OTHER"), ["X", "GND"]);
+    }
+
+    #[test]
+    fn without_a_hint_the_order_of_the_pads_stays_and_no_net_joins_nothing() {
+        assert_eq!(sides(["A", "B"], "VIN", "C"), ["A", "B"]);
+        assert!(!joined(&pad(""), &pad("")));
+        assert!(joined(&pad("A"), &pad("A")));
+    }
+}

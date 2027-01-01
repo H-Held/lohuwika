@@ -429,3 +429,70 @@ impl Importer<'_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::{import, problem};
+    use super::*;
+
+    const RC: &str = "V1 a 0 1\nR1 a 0 1k";
+
+    fn refused(line: &str) -> String {
+        problem(&format!("{RC}\n{line}")).1
+    }
+
+    #[test]
+    fn options_need_a_positive_tolerance() {
+        for key in ["reltol", "abstol"] {
+            assert_eq!(
+                refused(&format!(".op\n.options {key}=0")),
+                format!(".options {key}: must be positive")
+            );
+        }
+        assert!(import(&format!("{RC}\n.op\n.options reltol=1e-4 abstol=1e-9")).is_ok());
+    }
+
+    #[test]
+    fn tran_takes_two_to_four_values_once() {
+        for line in [".tran 1u", ".tran 1u 1m 0 1u 5"] {
+            assert_eq!(
+                refused(line),
+                ".tran: expected tstep tstop [tstart [tmax]] [uic]",
+                "{line}"
+            );
+        }
+        assert_eq!(refused(".tran 1u 1m 0 0"), ".tran: tmax must be positive");
+        assert_eq!(
+            refused(".tran 1u 1m\n.tran 1u 2m"),
+            ".tran: only one .tran directive is supported"
+        );
+    }
+
+    #[test]
+    fn the_largest_step_is_the_print_step_or_a_fiftieth_of_the_run() {
+        let max = |line: &str| {
+            let sim = import(&format!("{RC}\n{line}")).expect(line);
+            sim.settings.max_step
+        };
+        // (1 m - 0) / 50 = 20 u, above the step of 1 u.
+        assert_eq!(max(".tran 1u 1m"), 1e-6);
+        // (1 m - 0.5 m) / 50 = 10 u, below the step of 100 u.
+        assert!((max(".tran 100u 1m 0.5m") - 10e-6).abs() < 1e-18);
+        assert_eq!(max(".tran 100u 1m 0 5u"), 5e-6);
+        assert_eq!(cpp_min(1.0, f64::NAN), 1.0);
+    }
+
+    #[test]
+    fn a_saved_signal_is_v_or_i_of_one_name() {
+        let sim = import(&format!("{RC}\n.op\n.save V(A) i(v1)")).expect("valid");
+        let names: Vec<&str> = sim.save.iter().map(|s| s.0.as_str()).collect();
+        assert_eq!(names, ["v(a)", "i(v1)"]);
+        for line in [".save", ".save w(a)", ".save v(a", ".save v a"] {
+            assert_eq!(
+                refused(&format!(".op\n{line}")),
+                ".save: expected v(net) or i(name)",
+                "{line}"
+            );
+        }
+    }
+}

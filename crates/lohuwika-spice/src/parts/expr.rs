@@ -658,4 +658,10 @@ mod tests {
         );
         assert!(start.elapsed().as_secs_f64() < 2.0, "{:?}", start.elapsed());
     }
+
+    #[test]
+    fn in_state_needs_a_state_machine() {
+        let got = parse("in_state(on)", &Scope::default()).map(|_| ());
+        assert_eq!(got, Err("in_state() needs a state machine".to_owned()));
+    }
 }

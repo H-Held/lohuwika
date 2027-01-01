@@ -150,3 +150,6 @@ impl PartChecker<'_> {
         (v.ok && !v.is_expr).then_some(v.num)
     }
 }
+
+#[cfg(test)]
+mod tests;

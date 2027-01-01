@@ -309,3 +309,6 @@ impl LibrarySet {
         check_part_set(&ptrs, diags, true, false);
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -450,3 +450,57 @@ impl Inner {
 fn write_error(path: &Path, e: &std::io::Error) -> String {
     format!("cannot write trace {}: {e}; trace off", path.display())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Empty scratch folder of one test.
+    fn scratch(name: &str) -> PathBuf {
+        let p = std::env::temp_dir().join(format!("lohuwika-trace-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&p);
+        fs::create_dir_all(&p).expect("scratch folder");
+        p
+    }
+
+    #[test]
+    fn file_names_carry_the_part_from_the_second_on() {
+        assert_eq!(file_name("2026-01-31", 7, 1), "trace-2026-01-31-7.jsonl");
+        assert_eq!(file_name("2026-01-31", 7, 2), "trace-2026-01-31-7-2.jsonl");
+    }
+
+    #[test]
+    fn a_part_is_reused_up_to_the_size_limit() {
+        let dir = scratch("part");
+        fs::write(dir.join(file_name("d", 1, 1)), "0123456789").expect("write");
+        // 10 bytes there and 5 to come: 15 fit, 14 do not.
+        for (max, part) in [(15, 1), (14, 2)] {
+            let mut s = FileState {
+                file: None,
+                path: PathBuf::new(),
+                date: "d".to_owned(),
+                part: 1,
+                size: 0,
+            };
+            open_part(&dir, 1, &mut s, 5, max).expect("open");
+            assert_eq!(s.part, part, "max {max}");
+            assert_eq!(s.size, if part == 1 { 10 } else { 0 }, "max {max}");
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_record_of_another_day_starts_a_new_file() {
+        let dir = scratch("day");
+        let trace = Trace::open(&dir, TraceOptions::new("cli")).expect("open");
+        let today = trace.file().expect("file");
+        let inner = trace.active().expect("on");
+        // Millisecond 0 is 1970-01-01.
+        inner.append("x\n", 0);
+        let old = dir.join(file_name("1970-01-01", std::process::id(), 1));
+        assert_eq!(trace.file(), Some(old.clone()));
+        assert_eq!(fs::read_to_string(&old).ok().as_deref(), Some("x\n"));
+        assert_eq!(fs::read_to_string(&today).ok().as_deref(), Some(""));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

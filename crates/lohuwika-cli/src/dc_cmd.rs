@@ -469,4 +469,11 @@ mod tests {
             (-3.0, "point 1".to_owned())
         );
     }
+
+    #[test]
+    fn a_point_lists_the_values_of_both_axes() {
+        assert_eq!(text_of(&[0.5]), "0.5");
+        assert_eq!(text_of(&[0.5, -1e-6]), "0.5, -1e-06");
+        assert_eq!(text_of(&[]), "");
+    }
 }
