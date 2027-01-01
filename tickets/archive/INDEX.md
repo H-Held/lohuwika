@@ -398,3 +398,4 @@
 | 410 | Cleanup after 361, 364, 398, 408, 409 | done | 2027-01-01 | dev | [SUMMARY](410-cleanup/SUMMARY.md) |
 | 411 | Capacitance: tracks that are not in the netlist do not shield | done | 2027-01-01 | dev | [SUMMARY](411-capacitance-unknown-tracks/SUMMARY.md) |
 | 392 | Unit tests, positive and negative, for modules without their own | done | 2027-01-01 | dev | [SUMMARY](392-unit-test-pairs/SUMMARY.md) |
+| 412 | `lohuwika live`: a slow look at the file shortens the 300 ms | done | 2027-01-01 | dev | [SUMMARY](412-live-debounce-short/SUMMARY.md) |
