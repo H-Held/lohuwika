@@ -314,6 +314,36 @@ def own_copper():
     return board(items + ends(2.5, 7.5, 33.5, 7.5), 36, 16, 0.4)
 
 
+def slot_thin_first():
+    """Slot x = 11 to 13; a leftover of 0.3 mm lies before the track of 5 mm, same end points."""
+    items = [
+        track(2.5, 7.5, 21.5, 7.5, 0.3, "SIG"),
+        track(2.5, 7.5, 21.5, 7.5, 5, "SIG"),
+        slotted(11, 13),
+    ]
+    return board(items + ends(2.5, 7.5, 21.5, 7.5), 24, 14, 0.4)
+
+
+def three_tracks():
+    """Three tracks of SIG, each 2 mm wide, side by side over a full GND plane."""
+    items = [track(2.5, y, 21.5, y, 2, "SIG") for y in (5, 7, 9)]
+    items.append(zone("GND", "B.Cu", [(0, 0, 24, 14)]))
+    return board(items + ends(2.5, 7, 21.5, 7), 24, 14, 0.4)
+
+
+def slanted_slot():
+    """GND plane with an open slot of 5 mm at 45 degrees (in steps of 1 mm) and a plated pad TP1."""
+    gnd = [(1, 1, 23, 3)]
+    for y in range(3, 13):
+        gnd += [(1, y, y + 2, y + 1), (y + 7, y, 23, y + 1)]
+    items = [
+        track(2.5, 7.5, 21.5, 7.5, 1, "SIG"),
+        zone("GND", "B.Cu", gnd),
+        pad("TP1", 11.5, 7.5, "SIG", '"*.Cu" "*.Mask"', "thru_hole", 1, " (drill 0.5)"),
+    ]
+    return board(items + ends(2.5, 7.5, 21.5, 7.5), 24, 14, 0.4)
+
+
 BOARDS = {
     "line": line(),
     "slot_cross": slot_cross(),
@@ -343,6 +373,9 @@ BOARDS = {
     "wide_clearance": wide_clearance(),
     "crossings": crossings(),
     "own_copper": own_copper(),
+    "slot_thin_first": slot_thin_first(),
+    "three_tracks": three_tracks(),
+    "slanted_slot": slanted_slot(),
 }
 
 if __name__ == "__main__":

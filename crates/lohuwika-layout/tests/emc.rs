@@ -696,6 +696,7 @@ fn slot_under_other_forms_of_one_conductor_is_found() {
         "slot_twice.kicad_pcb",
         "slot_side.kicad_pcb",
         "slot_no_net.kicad_pcb",
+        "slot_thin_first.kicad_pcb",
     ] {
         let (doc, _) = Run::new(board, PLANE, Some("1e7")).go();
         let slots = hotspots(&doc, 1e7, "slot crossing");
@@ -730,6 +731,14 @@ fn slot_after_own_copper_is_found() {
     assert!(!w.contains("no port"), "{w}");
 }
 
+/// LoHuWiKa#414: the return of a wide conductor flows under its whole width.
+#[test]
+fn tracks_side_by_side_over_a_full_plane_have_no_hotspot() {
+    let (doc, _) = Run::new("three_tracks.kicad_pcb", PLANE, Some("1e7")).go();
+    let back = hotspots(&doc, 1e7, "return path");
+    assert!(back.is_empty(), "{back:?}");
+}
+
 /// LoHuWiKa#414: short tracks that cross in the plane are no reference copper without a port.
 #[test]
 fn tracks_that_cross_below_give_no_warning() {
@@ -746,6 +755,7 @@ fn only_the_clearance_of_a_pad_hides_a_gap() {
         hotspots(&doc, 1e7, "slot crossing").len()
     };
     assert_eq!(slots("slot_pad.kicad_pcb"), 1);
+    assert_eq!(slots("slanted_slot.kicad_pcb"), 1);
     assert_eq!(slots("pad_clearance.kicad_pcb"), 0);
     assert_eq!(slots("wide_clearance.kicad_pcb"), 0);
 }

@@ -106,6 +106,9 @@ Written by `python3 make_emc.py` as text (helpers of `make_peec.py`); not opened
 | `wide_clearance` | full GND plane with a hole of 5 x 5 mm around a plated pad TP1 of SIG at (12.5, 7.5) |
 | `crossings` | full GND plane, three short tracks of nets X7.5, X11.5, X15.5 on B.Cu cross under the track |
 | `own_copper` | track SIG over a pour of SIG, then over GND with a slot x = 26 to 28; board 36 x 16 mm |
+| `slot_thin_first` | slot x = 11 to 13 under a track of 0.3 mm and one of 5 mm with the same end points |
+| `three_tracks` | three tracks of SIG, 2 mm wide, side by side over a full GND plane |
+| `slanted_slot` | GND plane with an open slot of 5 mm at 45 degrees and a plated pad TP1 of SIG in it |
 
 ## strip.kicad_pcb, fan_sym.kicad_pcb, fan_asym.kicad_pcb (LoHuWiKa#036)
 

@@ -427,13 +427,16 @@ fn um(v: f64) -> i64 {
     (v * 1e3).round() as i64
 }
 
+/// Layer, net, ends and middle of a track.
+type Twin = (String, Option<String>, Vec<(i64, i64)>);
+
 /// The same for two tracks at the same place, also in the other direction.
-fn twin(t: &crate::board::Track, layer: usize) -> (usize, Option<String>, Vec<(i64, i64)>) {
+fn twin(t: &crate::board::Track) -> Twin {
     let at = |p: Pt| (um(p.0), um(p.1));
     let mut ends = [at(t.start), at(t.end)];
     ends.sort_unstable();
     let pts = ends.into_iter().chain(t.mid.map(at)).collect();
-    (layer, t.net.clone(), pts)
+    (t.layer.clone(), t.net.clone(), pts)
 }
 
 /// Chains in the order of their first track, in the direction of that track.
@@ -442,11 +445,17 @@ fn chains(board: &Board, g: &Grid) -> Vec<Chain> {
     let node = |k: usize, l: usize, p: Pt| -> Node { (l, net(k), um(p.0), um(p.1)) };
     let mut ends: BTreeMap<Node, Vec<usize>> = BTreeMap::new();
     let mut used = vec![false; board.tracks.len()];
-    let mut seen = BTreeSet::new();
+    // The same track twice, a common leftover, counts once: the widest one.
+    let mut widest: BTreeMap<Twin, usize> = BTreeMap::new();
+    for (k, t) in board.tracks.iter().enumerate() {
+        let one = widest.entry(twin(t)).or_insert(k);
+        if t.width > board.tracks[*one].width {
+            *one = k;
+        }
+    }
     for (k, t) in board.tracks.iter().enumerate() {
         match g.layer(&t.layer) {
-            // The same track twice, a common leftover, counts once.
-            Some(l) if (t.start != t.end || t.mid.is_some()) && seen.insert(twin(t, l)) => {
+            Some(l) if (t.start != t.end || t.mid.is_some()) && widest[&twin(t)] == k => {
                 ends.entry(node(k, l, t.start)).or_default().push(k);
                 ends.entry(node(k, l, t.end)).or_default().push(k);
             }
@@ -761,23 +770,23 @@ fn neighbours(
 
 /// Where the return current of a track with the current `i` is looked for between its
 /// `neighbours`, and the share of it that a full plane at `distance` mm carries there, at most 1:
-/// each side to the middle between the two tracks. `None`: too close for the grid or for a
+/// each side `reach` mm from the centre line, or to the middle between the two tracks. `None`: too close for the grid or for a
 /// statement.
 fn window(
     i: C,
     neighbours: &[(f64, C)],
-    reach: f64,
+    reach: (f64, f64),
     distance: f64,
     step: f64,
 ) -> Option<((f64, f64), f64)> {
     if neighbours.is_empty() {
-        return Some(((reach, reach), 1.0));
+        return Some((reach, 1.0));
     }
-    let side = |sign: f64| {
+    let side = |sign: f64, reach: f64| {
         let on = neighbours.iter().map(|(x, _)| x * sign);
         on.filter(|x| *x >= 0.0).fold(reach, |r, x| r.min(x / 2.0))
     };
-    let (low, high) = (side(-1.0), side(1.0));
+    let (low, high) = (side(-1.0, reach.0), side(1.0, reach.1));
     if low < step || high < step {
         return None;
     }
@@ -908,19 +917,24 @@ fn hotspots(
                     lands.iter().any(|(p, r)| geom::dist(q.pos, *p) <= of(*r))
                 };
                 let m = (a + b) / 2;
-                // A wider one: around a land in its middle, with copper on both sides of the track.
+                // A wider one: around a land in its middle, with copper all around.
                 let half = (b - a + 1) as f64 * g.h / 2.0;
                 let closed = || {
-                    let (p, t) = (smp[m].pos, smp[m].dir);
                     let middle = (
                         (smp[a].pos.0 + smp[b].pos.0) / 2.0,
                         (smp[a].pos.1 + smp[b].pos.1) / 2.0,
                     );
-                    let on = |sign: f64| {
-                        let d = sign * (half + g.h);
-                        copper(lr, (p.0 - t.1 * d, p.1 + t.0 * d))
+                    // To the corners of a square hole it is 1.4 times as far.
+                    let steps = ((1.5 * half + g.h) / (g.h / 2.0)).ceil() as usize;
+                    let wall = |k: usize| {
+                        let a = std::f64::consts::PI * k as f64 / 8.0;
+                        let (x, y) = (lohuwika_math::cos(a), lohuwika_math::sin(a));
+                        (1..=steps).any(|n| {
+                            let d = n as f64 * g.h / 2.0;
+                            copper(lr, (middle.0 + x * d, middle.1 + y * d))
+                        })
                     };
-                    lands.iter().any(|(l, _)| geom::dist(*l, middle) <= g.h) && on(1.0) && on(-1.0)
+                    lands.iter().any(|(l, _)| geom::dist(*l, middle) <= g.h) && (0..16).all(wall)
                 };
                 let own_copper = is_own(&smp[a - 1]) && is_own(&smp[b + 1]);
                 if own_copper || smp[a..=b].iter().all(clear) || closed() {
@@ -971,7 +985,10 @@ fn hotspots(
                 let Some(near) = neighbours(&all, (own, k), plane, 2.0 * reach, g.h, least) else {
                     continue;
                 };
-                let Some((sides, full)) = window(i_t, &near, reach, distance, g.h) else {
+                // Beside a track of the same conductor the window begins at the edge of that one.
+                let (edge, half) = (r.edge[k], q.width / 2.0);
+                let from = (reach + edge.0 - half, reach + edge.1 - half);
+                let Some((sides, full)) = window(i_t, &near, from, distance, g.h) else {
                     close[k] = true;
                     continue;
                 };
@@ -1234,18 +1251,19 @@ mod tests {
     #[test]
     fn window_between_neighbours() {
         let (i, back) = (C::new(0.0, 2.0), C::new(0.0, -2.0));
-        assert_eq!(window(i, &[], 2.0, 0.4, 0.5), Some(((2.0, 2.0), 1.0)));
+        let reach = (2.0, 2.0);
+        assert_eq!(window(i, &[], reach, 0.4, 0.5), Some((reach, 1.0)));
         let both = [(-1.5, back), (1.5, back)];
-        let (sides, full) = window(i, &both, 2.0, 0.4, 0.5).expect("window");
+        let (sides, full) = window(i, &both, reach, 0.4, 0.5).expect("window");
         assert_eq!(sides, (0.75, 0.75));
         assert!((full - 0.488).abs() < 1e-3, "{full}");
         // One side only; the same direction adds, at most the whole current.
-        let (sides, full) = window(i, &[(1.5, i)], 2.0, 0.4, 0.5).expect("window");
+        let (sides, full) = window(i, &[(1.5, i)], reach, 0.4, 0.5).expect("window");
         assert_eq!(sides, (2.0, 0.75));
         assert!(full > 0.488 && full <= 1.0, "{full}");
         // Closer than two grid steps; so far away that little is left for the plane.
-        assert_eq!(window(i, &[(0.9, back)], 2.0, 0.4, 0.5), None);
-        assert_eq!(window(i, &both, 2.0, 1.6, 0.5), None);
+        assert_eq!(window(i, &[(0.9, back)], reach, 0.4, 0.5), None);
+        assert_eq!(window(i, &both, reach, 1.6, 0.5), None);
     }
 
     /// An end on the middle of another track is a branch there, no joint; beside it a free end.
