@@ -224,3 +224,50 @@ pub fn value(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn checked(values: &[(&str, &str, J)]) -> Checked {
+        let mut entries: BTreeMap<String, BTreeMap<String, J>> = BTreeMap::new();
+        for (name, key, v) in values {
+            let row = entries.entry((*name).to_owned()).or_default();
+            row.insert((*key).to_owned(), v.clone());
+        }
+        Checked {
+            summary: J::Null,
+            findings: Vec::new(),
+            entries,
+            direction: |_| Direction::Lower,
+        }
+    }
+
+    #[test]
+    fn nested_values_get_dotted_keys_counted_from_one_and_null_is_left_out() {
+        let v = J::obj([
+            ("a", J::Arr(vec![J::Int(5), J::Null])),
+            ("b", J::obj([("c", J::Bool(true))])),
+        ]);
+        let mut out = BTreeMap::new();
+        singles(&v, String::new(), &mut out);
+        let keys: Vec<&str> = out.keys().map(String::as_str).collect();
+        assert_eq!(keys, ["a.1", "b.c"]);
+    }
+
+    #[test]
+    fn a_change_names_before_and_after_and_a_trend_only_for_two_numbers() {
+        let before = checked(&[("x", "p.mm", J::Num(2.0)), ("x", "gone", J::Int(1))]);
+        let now = checked(&[("x", "p.mm", J::Num(1.0)), ("y", "s", J::str("new"))]);
+        let got = now.changed(&before);
+        let text = |k: usize, key: &str| got[k].get(key).cloned();
+        assert_eq!(got.len(), 3);
+        // Sorted by entry, then key.
+        assert_eq!(text(0, "key"), Some(J::str("gone")));
+        assert_eq!(text(0, "after"), Some(J::Null));
+        assert_eq!(text(0, "trend"), None);
+        assert_eq!(text(1, "trend"), Some(J::str("better")));
+        assert_eq!(text(2, "name"), Some(J::str("y")));
+        assert_eq!(text(2, "before"), Some(J::Null));
+    }
+}

@@ -293,4 +293,57 @@ mod tests {
             assert!(found.eq(want), "device {k}");
         }
     }
+
+    #[test]
+    fn a_probe_needs_a_new_name_and_existing_devices() {
+        let mut c = Circuit::new();
+        c.resistor("a", "0", 1.0).expect("resistor");
+        let mut add = |name: &str, k| {
+            let r = c.probe_terminals(name, &[(k, Terminal::A)]);
+            r.map_err(|e| e.message().to_owned())
+        };
+        assert_eq!(
+            add("", 0),
+            Err("current probe needs a new name, got ''".into())
+        );
+        assert_eq!(add("i(p)", 0), Ok(()));
+        assert_eq!(
+            add("i(p)", 0),
+            Err("current probe needs a new name, got 'i(p)'".into())
+        );
+        assert_eq!(
+            add("i(q)", 1),
+            Err("current probe i(q): no device 1".into())
+        );
+        assert_eq!(c.terminal_probes().collect::<Vec<_>>(), ["i(p)"]);
+    }
+
+    #[test]
+    fn junction_currents_go_to_the_terminals_of_their_role() {
+        let j = |role| Junction {
+            a: 1,
+            b: 0,
+            cj0: 0.0,
+            vj: 1.0,
+            m: 0.5,
+            fc: 0.5,
+            tt: 0.0,
+            is: 1e-14,
+            vt: 0.025,
+            knee: 0.0,
+            slope: 0.0,
+            part: 0,
+            role,
+        };
+        // Collector 0, emitter 1, base 2; anode first. A PNP has its junctions turned.
+        for (role, kind, want) in [
+            ("", Kind::D, (0, 1)),
+            ("be", Kind::Npn, (2, 1)),
+            ("be", Kind::Pnp, (1, 2)),
+            ("bc", Kind::Npn, (2, 0)),
+            ("bc", Kind::Pnp, (0, 2)),
+        ] {
+            assert_eq!(junction_terminals(&j(role), kind), want, "{role} {kind:?}");
+        }
+    }
 }

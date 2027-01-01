@@ -762,12 +762,18 @@ R2 b out 1k
     assert!((before[2] - a.values[90][2]).abs() > 1.0, "no step");
 }
 
+/// Only the general solver knows a delay.
+const DELAYED: &str = "E1 late 0 a 0 laplace=exp(-s*10u)/(1+s*1u)\nR9 late 0 1k";
+
 /// Reasons not to replay anything.
 #[test]
 fn circuits_without_the_cache() {
     let pwm = "V1 a 0 PULSE(0 1 0 1u 1u 49u 100u)\nR1 a out 1k\nC1 out 0 100n\n";
     let end = ".tran 1u 50m 0 1u UIC";
-    let general = format!("{pwm}.options method=gear\n{end}");
+    // TC-364-3: Gear runs compiled now (LoHuWiKa#364 R4), without the cache.
+    let gear = format!("{pwm}.options method=gear\n{end}");
+    assert_eq!(unchanged(&gear, "v(a)"), off("method=gear has no cache"));
+    let general = format!("{pwm}{DELAYED}\n{end}");
     let why = "the general solver runs this circuit";
     assert_eq!(unchanged(&general, "v(a)"), off(why));
     let timed = format!("{pwm}B1 b 0 V=1u*time\nR2 b out 1k\n{end}");
@@ -888,11 +894,14 @@ fn the_page_explains_the_codes() {
 /// the circuit and nothing is replayed.
 #[test]
 fn progress_lines_of_the_general_solver_know_the_option() {
-    let body = "V1 a 0 PULSE(0 1 0 1u 1u 49u 100u)\nR1 a out 1k\nC1 out 0 100n\n\
-                .options method=gear\n.tran 1u 50m 0 1u UIC";
+    // TC-364-3: a delay instead of `method=gear`, which runs on the compiled solver now.
+    let body = format!(
+        "V1 a 0 PULSE(0 1 0 1u 1u 49u 100u)\nR1 a out 1k\nC1 out 0 100n\n{DELAYED}\n\
+         .tran 1u 50m 0 1u UIC"
+    );
     let lines = |more: &[&str]| {
         let every = ["--progress=json", "--progress-interval", "1u"];
-        let r = run_text(body, &[&["--steady", "v(a)"], &every[..], more].concat());
+        let r = run_text(&body, &[&["--steady", "v(a)"], &every[..], more].concat());
         assert_eq!(r.code, 0, "{}", r.err);
         let all = r.err.lines().filter(|l| l.starts_with('{'));
         let all = all.map(|l| serde_json::from_str(l).expect("JSON"));
@@ -942,17 +951,13 @@ mod speed_medium {
     fn the_time_rises_from_row_to_row() {
         for (body, probe) in [
             (
-                "V1 a 0 PULSE(0 1 0 1u 1u 49u 100u)
-    R1 a out 1k
-    C1 out 0 100n
-    .tran 1u 20 0 1u UIC",
+                "V1 a 0 PULSE(0 1 0 1u 1u 49u 100u)\n\
+                 R1 a out 1k\nC1 out 0 100n\n.tran 1u 20 0 1u UIC",
                 "v(a)",
             ),
             (
-                "V1 a 0 SIN(0 1 1k)
-    R1 a out 1k
-    C1 out 0 100n
-    .tran 5u 50 0 5u UIC",
+                "V1 a 0 SIN(0 1 1k)\n\
+                 R1 a out 1k\nC1 out 0 100n\n.tran 5u 50 0 5u UIC",
                 "v(a)",
             ),
         ] {

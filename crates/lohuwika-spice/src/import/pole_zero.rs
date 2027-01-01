@@ -147,3 +147,23 @@ impl Importer<'_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::import;
+
+    fn deck(line: &str) -> String {
+        format!("V1 in 0 1\nR1 in out 1k\nC1 out 0 1n\n{line}")
+    }
+
+    #[test]
+    fn the_line_picks_poles_zeros_and_the_input_quantity() {
+        let read = |line: &str| {
+            let pz = import(&deck(line)).expect(line).pz.expect("a .pz");
+            (pz.setup.current, pz.poles, pz.zeros)
+        };
+        assert_eq!(read(".pz in 0 out 0 vol pol"), (false, true, false));
+        assert_eq!(read(".pz in 0 out 0 cur zer"), (true, false, true));
+        assert_eq!(read(".pz in 0 out gnd vol pz"), (false, true, true));
+    }
+}

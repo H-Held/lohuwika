@@ -5,7 +5,7 @@
 //! far too small without any sign of it.
 
 use crate::board::{Board, Pad, Zone};
-use crate::dc::raster::{self, Raster, NONE};
+use crate::dc::raster::{self, Grid, Raster, NONE};
 use crate::geom::{self, BBox, Pt};
 
 /// Longest straight piece of an arc track, mm.
@@ -17,14 +17,14 @@ const SAME: f64 = 1e-6;
 
 /// Outline of one item on one layer.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Outline {
+pub(crate) enum Outline {
     /// Line through the points with round ends and corners, and its half width.
     Line(Vec<Pt>, f64),
     Polygon(Vec<Pt>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Shape {
+pub(crate) struct Shape {
     pub layer: String,
     pub outline: Outline,
     pub bounds: (Pt, Pt),
@@ -86,7 +86,7 @@ impl Shape {
         })
     }
 
-    fn pieces(&self) -> Vec<(Pt, Pt)> {
+    pub fn pieces(&self) -> Vec<(Pt, Pt)> {
         match &self.outline {
             Outline::Line(p, _) if p.len() == 1 => vec![(p[0], p[0])],
             Outline::Line(p, _) => p.windows(2).map(|w| (w[0], w[1])).collect(),
@@ -228,7 +228,7 @@ fn pad_outline(p: &Pad) -> Outline {
 }
 
 /// Outlines of a copper zone: its fills, or its outline as long as it is not filled.
-pub(super) fn zone_shapes(z: &Zone, layers: &[String]) -> Vec<Shape> {
+pub(crate) fn zone_shapes(z: &Zone, layers: &[String]) -> Vec<Shape> {
     if z.rule_area {
         return Vec::new();
     }
@@ -254,7 +254,7 @@ fn on_layer(names: &[String], layer: &str) -> bool {
 }
 
 /// Outlines of all copper of `board` with their nets.
-pub(super) fn shapes(board: &Board, layers: &[String]) -> Vec<(Option<String>, Shape)> {
+pub(crate) fn shapes(board: &Board, layers: &[String]) -> Vec<(Option<String>, Shape)> {
     let mut out = Vec::new();
     for t in &board.tracks {
         let points = raster::track_pieces(t.start, t.mid, t.end, ARC_STEP);
@@ -315,15 +315,23 @@ pub(super) fn nets_under(
 
 /// A gap that the grid closes.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Closed {
+pub(crate) struct Closed {
     pub width: f64,
     pub layer: usize,
     pub at: Pt,
 }
 
+/// What the user can do about `gap`.
+pub(crate) fn closes(g: &Grid, gap: &Closed) -> String {
+    format!(
+        "grid_mm {} closes a gap of {:.3} mm in the copper on {} at ({:.2}, {:.2}); lower grid_mm",
+        g.h, gap.width, g.layers[gap.layer], gap.at.0, gap.at.1
+    )
+}
+
 /// The first gap between copper of `shapes` (one net) that the raster closes although nothing
 /// near joins its two sides. `counts`: whether a cell matters (carries current).
-pub(super) fn closed_gap(
+pub(crate) fn closed_gap(
     r: &Raster,
     shapes: &[&Shape],
     counts: &dyn Fn(usize) -> bool,
@@ -389,4 +397,137 @@ fn apart(shapes: &[&Shape], a: End, b: End, h: f64) -> bool {
         return way > NOTCH_CELLS * h + width;
     }
     !shapes[a.shape].touches(shapes[b.shape])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(a: Pt, b: Pt, half: f64) -> Shape {
+        Shape::new("F.Cu", Outline::Line(vec![a, b], half)).expect("valid")
+    }
+
+    fn square(x: f64, side: f64) -> Shape {
+        let pts = vec![(x, 0.0), (x + side, 0.0), (x + side, side), (x, side)];
+        Shape::new("F.Cu", Outline::Polygon(pts)).expect("valid")
+    }
+
+    #[test]
+    fn a_line_has_round_ends() {
+        let s = line((0.0, 0.0), (2.0, 0.0), 0.5);
+        // (2.3, 0.4) is 0.5 from the end; (2.4, 0.4) is 0.57, inside the box of the line only.
+        assert!(s.contains((2.3, 0.4)));
+        assert!(!s.contains((2.4, 0.4)));
+    }
+
+    #[test]
+    fn two_lines_touch_up_to_the_sum_of_their_half_widths() {
+        let a = line((0.0, 0.0), (2.0, 0.0), 0.5);
+        // Diagonal lines, so that the boxes overlap and the distance decides.
+        let d = line((0.0, 0.0), (2.0, 2.0), 0.5);
+        // The same line moved by `gap` at a right angle to it.
+        let beside = |gap: f64| {
+            let u = gap / 2.0_f64.sqrt();
+            line((-u, u), (2.0 - u, 2.0 + u), 0.3)
+        };
+        assert!(d.touches(&beside(0.8)));
+        assert!(!d.touches(&beside(0.801)));
+        // Crossing lines.
+        assert!(a.touches(&line((1.0, -1.0), (1.0, 1.0), 0.0)));
+    }
+
+    #[test]
+    fn a_shape_inside_a_polygon_touches_it() {
+        let outer = square(0.0, 4.0);
+        let inner = line((1.0, 1.0), (2.0, 1.0), 0.1);
+        assert!(outer.touches(&inner));
+        assert!(inner.touches(&outer));
+        assert!(!outer.touches(&square(4.001, 1.0)));
+    }
+
+    #[test]
+    fn an_empty_outline_is_no_shape() {
+        assert_eq!(Shape::new("F.Cu", Outline::Line(Vec::new(), 1.0)), None);
+    }
+
+    /// Places of the copper on the line `cross` = `at`.
+    fn cut(s: &Shape, at: f64, swap: bool) -> Vec<(f64, f64)> {
+        let mut out = Vec::new();
+        s.cut(at, swap, 0, &mut out);
+        out.iter().map(|(a, b)| (a.at, b.at)).collect()
+    }
+
+    #[test]
+    fn a_cut_gives_the_ends_of_the_copper_along_it() {
+        // Line along x with half width 0.5: at y = 0 from -0.5 to 2.5, at y = 0.3 the round ends
+        // reach sqrt(0.25 - 0.09) = 0.4.
+        let s = line((0.0, 0.0), (2.0, 0.0), 0.5);
+        assert_eq!(cut(&s, 0.0, false), [(-0.5, 2.5)]);
+        let c = cut(&s, 0.3, false);
+        assert!(
+            (c[0].0 + 0.4).abs() < 1e-12 && (c[0].1 - 2.4).abs() < 1e-12,
+            "{c:?}"
+        );
+        // Across at x = 1.
+        assert_eq!(cut(&s, 1.0, true), [(-0.5, 0.5)]);
+        assert!(cut(&s, 0.6, false).is_empty());
+    }
+
+    #[test]
+    fn a_u_shaped_polygon_is_cut_into_two_pieces() {
+        let pts = [(0.0, 0.0), (1.0, 0.0), (1.0, 2.0), (2.0, 2.0)];
+        let pts = pts.into_iter();
+        let rest = [(2.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)];
+        let u = Shape::new("F.Cu", Outline::Polygon(pts.chain(rest).collect())).expect("valid");
+        assert_eq!(cut(&u, 1.0, false), [(0.0, 1.0), (2.0, 3.0)]);
+        assert_eq!(cut(&u, 2.5, false), [(0.0, 3.0)]);
+    }
+
+    #[test]
+    fn the_way_around_a_polygon_takes_the_shorter_side() {
+        // Perimeter 4: from 0.5 to 3.5 is 3 one way and 1 the other.
+        assert_eq!(square(0.0, 1.0).way_between(0.5, 3.5), 1.0);
+        assert_eq!(line((0.0, 0.0), (9.0, 0.0), 0.1).way_between(0.5, 3.5), 3.0);
+    }
+
+    #[test]
+    fn an_oval_pad_is_a_line_between_its_round_ends() {
+        let pad = |shape: &str| Pad {
+            number: "1".to_owned(),
+            net: None,
+            kind: "smd".to_owned(),
+            shape: shape.to_owned(),
+            size: (3.0, 1.0),
+            pos: (10.0, 5.0),
+            rotation: 0.0,
+            layers: Vec::new(),
+            drill: None,
+        };
+        // Half width 0.5, ends 1.5 - 0.5 = 1 from the centre.
+        let oval = Outline::Line(vec![(9.0, 5.0), (11.0, 5.0)], 0.5);
+        assert_eq!(pad_outline(&pad("oval")), oval);
+        assert_eq!(
+            pad_outline(&pad("circle")),
+            Outline::Line(vec![(10.0, 5.0)], 1.5)
+        );
+        assert!(matches!(pad_outline(&pad("roundrect")), Outline::Polygon(p) if p.len() == 4));
+    }
+
+    #[test]
+    fn a_box_names_each_net_under_it_once() {
+        let at = |net: Option<&str>, x: f64| (net.map(str::to_owned), square(x, 1.0));
+        let shapes = [
+            at(Some("B"), 0.0),
+            at(Some("A"), 0.5),
+            at(Some("B"), 1.0),
+            at(None, 9.0),
+        ];
+        // The box may be given by any two opposite corners.
+        assert_eq!(
+            nets_under(&shapes, "F.Cu", (2.0, 1.0), (0.0, 0.0)),
+            ["A", "B"]
+        );
+        assert_eq!(nets_under(&shapes, "F.Cu", (9.5, 0.5), (9.6, 0.6)), [""]);
+        assert!(nets_under(&shapes, "B.Cu", (0.0, 0.0), (10.0, 1.0)).is_empty());
+    }
 }

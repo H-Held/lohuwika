@@ -836,4 +836,61 @@ mod tests {
         assert!(!inside_outline((15.0, 5.0), &sq));
         assert!(inside_outline((15.0, 5.0), &[]));
     }
+
+    #[test]
+    fn only_the_at_of_a_top_level_via_is_found() {
+        let text = b"(kicad_pcb (footprint \"f\" (at 1 2)) (footprint (via (at 1 1))) \
+                     (via (at x 2)) (via (size 1)))";
+        assert!(via_at_spans(text).is_empty());
+    }
+
+    #[test]
+    fn a_move_from_another_place_changes_nothing() {
+        let text = b"(kicad_pcb (via (at 1 2)))";
+        let v = ViaOut {
+            at: (5.0, 6.0),
+            size: 0.6,
+            drill: 0.3,
+            net: 0,
+        };
+        assert_eq!(patch_moved(text, &[((1.0, 2.5), v)]), text);
+    }
+
+    #[test]
+    fn a_via_lies_in_a_zone_up_to_its_radius() {
+        let z = CuZone {
+            net: 0,
+            layers: 1,
+            pts: vec![(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)],
+        };
+        assert!(in_zone((0.3, 5.0), 0.3, &z));
+        assert!(!in_zone((0.29, 5.0), 0.3, &z));
+        assert!(!in_zone((-5.0, 5.0), 0.3, &z));
+    }
+
+    #[test]
+    fn every_single_step_counts_as_a_post_run() {
+        assert!(!PostSteps::default().any());
+        let steps = [
+            PostSteps {
+                via_pullback: true,
+                ..PostSteps::default()
+            },
+            PostSteps {
+                zone_vias: true,
+                ..PostSteps::default()
+            },
+            PostSteps {
+                shield: Some(("a".to_owned(), "b".to_owned())),
+                ..PostSteps::default()
+            },
+            PostSteps {
+                stitch: Some("GND".to_owned()),
+                ..PostSteps::default()
+            },
+        ];
+        for s in steps {
+            assert!(s.any(), "{s:?}");
+        }
+    }
 }

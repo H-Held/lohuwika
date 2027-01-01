@@ -500,3 +500,102 @@ impl Compiler {
 fn op_code(e: &ExprNode) -> Result<OpCode, ExprError> {
     op_of(e).ok_or_else(|| ExprError::new("internal: operator without opcode"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::expr::{parse_expression, resolve, Resolver};
+
+    fn tree(text: &str) -> ExprPtr {
+        resolve(
+            &parse_expression(text).expect("parses"),
+            &Resolver::default(),
+        )
+        .expect("resolves")
+    }
+
+    fn tape(text: &str, psa: bool) -> Tape {
+        compile(&tree(text), &CompileOptions { psa }).expect("compiles")
+    }
+
+    fn ops(t: &Tape) -> Vec<OpCode> {
+        t.code.iter().map(|i| i.op).collect()
+    }
+
+    #[test]
+    fn affine_time_reads_slope_and_offset() {
+        // All values are exact in binary.
+        for (text, want) in [
+            ("time", (1.0, 0.0)),
+            ("2*time - 4", (2.0, -4.0)),
+            ("time*3 + 1", (3.0, 1.0)),
+            ("-(time + 2)", (-1.0, -2.0)),
+            ("+time/4", (0.25, 0.0)),
+            ("8 - time", (-1.0, 8.0)),
+        ] {
+            assert_eq!(affine_time(&tree(text)), Some(want), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_form_that_is_not_affine_in_time_has_none() {
+        for text in [
+            "time*time",
+            "1/time",
+            "time/(1-1)",
+            "time**2",
+            "v(a)+time",
+            "u(time)",
+        ] {
+            assert_eq!(affine_time(&tree(text)), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn breakpoints_are_sorted_unique_and_need_a_slope() {
+        assert_eq!(
+            tape("u(time-2)+u(time-1)+uramp(time-2)", false).breakpoints,
+            [1.0, 2.0]
+        );
+        // time - time has slope 0: nothing ever switches.
+        assert!(tape("u(time-time+1)", false).breakpoints.is_empty());
+    }
+
+    #[test]
+    fn only_a_square_becomes_sqr() {
+        use OpCode::{Control, PowC, Sqr};
+        assert_eq!(ops(&tape("v(a)**2", false)), [Control, Sqr]);
+        assert_eq!(ops(&tape("v(a)**3", false)), [Control, PowC]);
+        // sign(x)|x|^2 is not x^2.
+        assert_eq!(ops(&tape("pwr(v(a), 2)", false)), [Control, OpCode::PwrC]);
+        assert_eq!(ops(&tape("pwr(v(a), 2)", true)), [Control, Sqr]);
+    }
+
+    #[test]
+    fn psa_turns_pwr_into_pow() {
+        use OpCode::{Control, Pow, Pwr};
+        assert_eq!(
+            ops(&tape("pwr(v(a), v(b))", false)),
+            [Control, Control, Pwr]
+        );
+        assert_eq!(ops(&tape("pwr(v(a), v(b))", true)), [Control, Control, Pow]);
+    }
+
+    #[test]
+    fn equal_constants_and_controls_are_stored_once() {
+        let t = tape("v(a)*3 + v(a,b)*3 + i(a)", false);
+        assert_eq!(t.constants, [3.0]);
+        // v(a), v(b) and i(a): a current is not the node of the same name.
+        assert_eq!(t.controls.len(), 3);
+        assert_eq!(t.controls[2].kind, ControlKind::Current);
+        assert_eq!(tape("v(a)*3 + v(a)*4", false).constants, [3.0, 4.0]);
+    }
+
+    #[test]
+    fn a_register_is_used_only_for_a_repeated_subtree() {
+        assert_eq!(tape("(v(a)+1) * (v(a)+1)", false).registers, 1);
+        let t = tape("(v(a)+1) * (v(a)+2)", false);
+        assert_eq!(t.registers, 0);
+        assert!(!ops(&t).contains(&OpCode::Store));
+    }
+}

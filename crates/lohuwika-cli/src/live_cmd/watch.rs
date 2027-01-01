@@ -155,7 +155,22 @@ impl Changes {
         }
     }
 
-    pub(super) fn look(&mut self, now: Duration, look: Look) -> Event {
+    /// Looks at the file with `read`, which gets the time of its start.
+    pub(super) fn see(
+        &mut self,
+        clock: impl Fn() -> Duration,
+        read: impl FnOnce(Duration) -> Look,
+    ) -> Event {
+        let start = clock();
+        let event = self.look(start, read(start));
+        // New content can be as new as the end of the look.
+        if let Some((_, since)) = self.pending.as_mut().filter(|(_, since)| *since == start) {
+            *since = clock();
+        }
+        event
+    }
+
+    fn look(&mut self, now: Duration, look: Look) -> Event {
         match look {
             Look::Board(new) => {
                 self.failed = None;
@@ -219,6 +234,7 @@ impl Changes {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
 
     const fn ms(t: u64) -> Duration {
         Duration::from_millis(t)
@@ -282,6 +298,53 @@ mod tests {
     fn a_change_and_back_is_told() {
         let want = [(50, Event::Changed), (450, Event::Back(bytes("a")))];
         assert_eq!(events(&[(50, "b"), (150, "a")], 2000), want);
+    }
+
+    /// The event of each look: its start, its length in ms, the content it finds.
+    fn slow(looks: &[(u64, u64, &str)]) -> Vec<Event> {
+        let (mut changes, clock) = (Changes::new(bytes("a")), Cell::new(ms(0)));
+        let mut see = |&(start, length, text): &(u64, u64, &str)| {
+            clock.set(ms(start));
+            changes.see(
+                || clock.get(),
+                |now| {
+                    assert_eq!(now, ms(start));
+                    clock.set(ms(start + length));
+                    Look::Board(bytes(text))
+                },
+            )
+        };
+        looks.iter().map(&mut see).collect()
+    }
+
+    /// The save can be newer than the start of the look that finds it (LoHuWiKa#412).
+    #[test]
+    fn t412_the_300_ms_count_from_the_end_of_a_slow_look() {
+        let looks = [
+            (1000, 50, "b"),
+            (1300, 0, "b"),
+            (1349, 0, "b"),
+            (1350, 0, "b"),
+        ];
+        let want = [Event::Changed, Event::Nothing, Event::Nothing, settled("b")];
+        assert_eq!(slow(&looks), want);
+        // Also for a second change within them.
+        let looks = [
+            (1000, 50, "b"),
+            (1200, 90, "c"),
+            (1589, 0, "c"),
+            (1590, 0, "c"),
+        ];
+        let want = [Event::Changed, Event::Nothing, Event::Nothing, settled("c")];
+        assert_eq!(slow(&looks), want);
+    }
+
+    /// What a look finds can be as old as its start: 290 ms are too short, also when it ends after 340 ms.
+    #[test]
+    fn t412_a_slow_look_does_not_settle_early() {
+        let looks = [(1000, 0, "b"), (1290, 50, "b"), (1340, 0, "b")];
+        let want = [Event::Changed, Event::Nothing, settled("b")];
+        assert_eq!(slow(&looks), want);
     }
 
     #[test]

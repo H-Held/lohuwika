@@ -931,4 +931,15 @@ mod operation_tests {
         assert!(nan != nan);
         assert!(nan.hi.is_nan());
     }
+
+    #[test]
+    fn long_double_keeps_infinity_and_nan() {
+        let (one, zero) = (LongDouble::from(1.0), LongDouble::from(0.0));
+        // Equality with an f64 also needs a zero trailing part.
+        assert!(one / zero == f64::INFINITY);
+        assert!(-one / zero == f64::NEG_INFINITY);
+        assert!((zero / zero).to_f64().is_nan());
+        assert!(Scalar::sqrt(-one).to_f64().is_nan());
+        assert_eq!(Scalar::ln(zero).to_f64(), f64::NEG_INFINITY);
+    }
 }

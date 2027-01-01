@@ -203,4 +203,16 @@ mod tests {
         assert!(polylines(127).is_none());
         assert_eq!(width("abc", 10.0), 18.0);
     }
+
+    #[test]
+    fn a_space_and_an_unknown_code_draw_nothing() {
+        for c in [b' ', 31, 127] {
+            assert_eq!(glyph_stream(c, 60.0), "600 0 d0\n60 w 1 J 1 j\n", "{c}");
+        }
+        // '-' is one line from grid x 1 to 7 at y 7: 100 + 50 x, 37.5 y.
+        assert_eq!(
+            glyph_stream(b'-', 60.0),
+            "600 0 d0\n60 w 1 J 1 j\n150 262.5 m\n450 262.5 l\nS\n"
+        );
+    }
 }

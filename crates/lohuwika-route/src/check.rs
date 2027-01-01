@@ -310,3 +310,167 @@ pub fn check_board(
         unconnected(&p, &tracks, &vias),
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rules::Rules;
+
+    /// 20 x 10 mm board (default rules: clearance 0.2, width 0.2, edge 0.5, hole to hole
+    /// 0.25) with a 1 x 1 mm pad of net A at (2, 5) and one of net B at (10, 5).
+    fn board(more: &str) -> Problem {
+        let pad = |x: f64, net: &str| {
+            format!(
+                "(footprint \"p\" (at {x} 5) (pad \"1\" smd rect (at 0 0) (size 1 1) \
+                 (layers \"F.Cu\") (net \"{net}\")))"
+            )
+        };
+        let text = format!(
+            "(kicad_pcb (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal)) \
+             (gr_rect (start 0 0) (end 20 10) (layer \"Edge.Cuts\")) {}{}{more})",
+            pad(2.0, "A"),
+            pad(10.0, "B"),
+        );
+        let root = lohuwika_layout::sexpr::parse(&text).expect("parse");
+        crate::model::build(&root, Rules::default(), &[]).expect("build")
+    }
+
+    /// Horizontal track of net A (index 0).
+    fn track(x0: f64, x1: f64, y: f64, width: f64, layer: usize) -> TrackOut {
+        TrackOut {
+            a: (x0, y),
+            b: (x1, y),
+            width,
+            layer,
+            net: 0,
+        }
+    }
+
+    fn found(p: &Problem, t: TrackOut) -> Vec<String> {
+        violations(p, &[t], &[])
+            .into_iter()
+            .map(|v| v.what)
+            .collect()
+    }
+
+    #[test]
+    fn the_clearance_to_another_net_ends_at_the_rule() {
+        let p = board("");
+        // Pad B starts at y = 4.5; half width 0.1: gap = 4.4 - y.
+        assert_eq!(found(&p, track(9.0, 11.0, 4.2, 0.2, 0)), [""; 0]);
+        assert_eq!(
+            found(&p, track(9.0, 11.0, 4.201, 0.2, 0)),
+            ["0.1990 mm to copper of another net (need 0.2)"]
+        );
+    }
+
+    #[test]
+    fn a_track_below_the_minimum_width_is_named() {
+        let p = board("");
+        assert_eq!(found(&p, track(3.0, 6.0, 2.0, 0.2, 0)), [""; 0]);
+        assert_eq!(
+            found(&p, track(3.0, 6.0, 2.0, 0.1, 0)),
+            ["track width 0.1 below the minimum"]
+        );
+    }
+
+    #[test]
+    fn copper_near_the_board_edge_is_named() {
+        let p = board("");
+        // Edge at y = 0, clearance 0.5, half width 0.1.
+        assert_eq!(found(&p, track(3.0, 6.0, 0.6, 0.2, 0)), [""; 0]);
+        assert_eq!(
+            found(&p, track(3.0, 6.0, 0.55, 0.2, 0)),
+            ["0.4500 mm to the board edge"]
+        );
+    }
+
+    #[test]
+    fn a_keepout_counts_on_its_layers_only() {
+        let p = board(
+            "(zone (layer \"F.Cu\") (keepout (tracks not_allowed) (vias allowed)) \
+             (polygon (pts (xy 4 1) (xy 5 1) (xy 5 3) (xy 4 3))))",
+        );
+        assert_eq!(
+            found(&p, track(3.0, 6.0, 2.0, 0.2, 0)),
+            ["copper in a keepout"]
+        );
+        assert_eq!(found(&p, track(3.0, 6.0, 2.0, 0.2, 1)), [""; 0]);
+    }
+
+    #[test]
+    fn two_holes_of_one_net_keep_the_hole_distance() {
+        let p = board("");
+        let via = |x: f64| ViaOut {
+            at: (x, 2.0),
+            size: 0.6,
+            drill: 0.3,
+            net: 0,
+        };
+        // Drill radii 0.15 + 0.15 + 0.25: least centre distance 0.55.
+        assert_eq!(violations(&p, &[], &[via(5.0), via(5.55)]), []);
+        assert_eq!(
+            violations(&p, &[], &[via(5.0), via(5.54)]),
+            [Violation {
+                net: 0,
+                what: "hole to hole 0.2400 mm".to_owned()
+            }]
+        );
+    }
+
+    #[test]
+    fn new_copper_keeps_the_hole_clearance_to_a_mechanical_hole() {
+        // Hole of radius 0.5 at (6, 2), half width 0.1, hole clearance 0.25: |y - 2| >= 0.85.
+        let p = board(
+            "(footprint \"h\" (at 6 2) (pad \"\" np_thru_hole circle (at 0 0) (size 1 1) \
+             (drill 1) (layers \"*.Cu\")))",
+        );
+        assert_eq!(found(&p, track(3.0, 9.0, 2.85, 0.2, 0)), [""; 0]);
+        assert_eq!(
+            found(&p, track(3.0, 9.0, 2.84, 0.2, 0)),
+            ["hole clearance 0.2400 mm"]
+        );
+    }
+
+    #[test]
+    fn a_new_via_hole_keeps_the_hole_clearance_to_another_net() {
+        let mut p = board("");
+        // Above the copper clearance of 0.2, so only the hole rule can fail.
+        p.rules.hole_clearance = 0.5;
+        let via = |x: f64| ViaOut {
+            at: (x, 5.0),
+            size: 0.6,
+            drill: 0.3,
+            net: 0,
+        };
+        // Pad B starts at x = 9.5; drill radius 0.15: x <= 9.5 - 0.15 - 0.5 = 8.85.
+        assert_eq!(violations(&p, &[], &[via(8.85)]), []);
+        assert_eq!(
+            violations(&p, &[], &[via(8.86)]),
+            [Violation {
+                net: 0,
+                what: "hole clearance 0.4900 mm".to_owned()
+            }]
+        );
+    }
+
+    #[test]
+    fn a_net_is_unconnected_until_a_track_joins_its_pads() {
+        let p = board(
+            "(footprint \"p\" (at 2 8) (pad \"1\" smd rect (at 0 0) (size 1 1) \
+             (layers \"F.Cu\") (net \"A\")))",
+        );
+        assert_eq!(unconnected(&p, &[], &[]), ["A"]);
+        let joint = TrackOut {
+            a: (2.0, 5.0),
+            b: (2.0, 8.0),
+            width: 0.2,
+            layer: 0,
+            net: 0,
+        };
+        assert_eq!(unconnected(&p, std::slice::from_ref(&joint), &[]), [""; 0]);
+        // The same track on the back does not touch the front pads.
+        let back = TrackOut { layer: 1, ..joint };
+        assert_eq!(unconnected(&p, &[back], &[]), ["A"]);
+    }
+}

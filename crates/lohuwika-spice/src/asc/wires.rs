@@ -199,3 +199,92 @@ fn free(name: &str, taken: &mut BTreeSet<String>) -> String {
     }
     n
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_point_on_a_wire_includes_both_ends_and_slanted_wires() {
+        let wire = ((0, 0), (4, 2));
+        for p in [(0, 0), (2, 1), (4, 2)] {
+            assert!(on_wire(p, wire), "{p:?}");
+        }
+        // Beside the line, or on it behind an end.
+        for p in [(2, 2), (6, 3), (-2, -1)] {
+            assert!(!on_wire(p, wire), "{p:?}");
+        }
+    }
+
+    fn part(name: &str, pins: &[Point]) -> Vec<Part> {
+        let sheet = Sheet {
+            symbols: vec![super::super::read::Placed {
+                symbol: "res".to_owned(),
+                at: (0, 0),
+                orientation: (false, 0),
+                attributes: vec![("instname".to_owned(), name.to_owned())],
+            }],
+            ..Sheet::default()
+        };
+        let mut parts = super::super::symbol::place(&sheet, &[], "a").expect("a resistor");
+        parts[0].pins = pins.to_vec();
+        parts
+    }
+
+    fn nets(
+        wires: &[(Point, Point)],
+        flags: &[(Point, &str)],
+        pins: &[Point],
+    ) -> (Vec<String>, Vec<String>) {
+        let sheet = Sheet {
+            wires: wires.to_vec(),
+            flags: flags.iter().map(|&(p, n)| (p, n.to_owned())).collect(),
+            ..Sheet::default()
+        };
+        let mut warnings = Vec::new();
+        let nets = connect(&sheet, &part("R1", pins), &mut warnings);
+        (nets.into_iter().flatten().collect(), warnings)
+    }
+
+    #[test]
+    fn crossing_wires_do_not_touch_but_a_wire_ending_on_one_does() {
+        let cross = [((0, 1), (2, 1)), ((1, 0), (1, 2))];
+        let (names, _) = nets(&cross, &[], &[(0, 1), (1, 0)]);
+        assert_eq!(names, ["N001", "N002"]);
+        let tee = [((0, 1), (2, 1)), ((1, 1), (1, 2))];
+        let (names, warnings) = nets(&tee, &[], &[(0, 1), (1, 2)]);
+        assert_eq!(names, ["N001", "N001"]);
+        assert!(warnings.is_empty());
+    }
+
+    #[test]
+    fn an_unconnected_pin_gets_its_own_net_and_a_warning() {
+        let (names, warnings) = nets(&[], &[], &[(0, 0), (5, 5)]);
+        assert_eq!(names, ["NC001", "NC002"]);
+        assert_eq!(warnings[1], "pin R1.2 at (5, 5) unconnected");
+    }
+
+    #[test]
+    fn one_name_is_one_net_and_a_second_name_is_reported() {
+        let flags = [((0, 0), "Out"), ((5, 5), "OUT")];
+        let (names, warnings) = nets(&[], &flags, &[(0, 0), (5, 5)]);
+        assert_eq!(names, ["Out", "Out"]);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let flags = [((0, 0), "a"), ((0, 0), "b"), ((5, 5), "GND")];
+        let (names, warnings) = nets(&[], &flags, &[(0, 0), (5, 5)]);
+        assert_eq!(names, ["a", "0"]);
+        assert_eq!(
+            warnings,
+            ["net a is also named b; only a is known in the netlist"]
+        );
+    }
+
+    #[test]
+    fn a_taken_name_gets_a_number() {
+        assert_eq!(clean("a b(c)=$;"), "a_b_c____");
+        let mut taken = BTreeSet::from(["x".to_owned()]);
+        assert_eq!(free("X", &mut taken), "X_2");
+        assert_eq!(free("x", &mut taken), "x_3");
+        assert_eq!(free("y", &mut taken), "y");
+    }
+}

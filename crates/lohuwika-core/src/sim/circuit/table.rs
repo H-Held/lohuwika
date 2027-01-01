@@ -8,7 +8,7 @@ use super::pack::{Packer, ALL_BITS};
 use super::reduce;
 use super::spill::{self, free_above_reserve, RamUse, SpillFile};
 use super::transient::{self, Counts, Rows};
-use super::{Circuit, Sample, Settings, SimResult};
+use super::{Circuit, Method, Sample, Settings, SimResult};
 use crate::error::{Error, Result};
 use crate::pattern::PatternDetector;
 use crate::period_cache::{PeriodCacheCounts, PeriodCacheReport};
@@ -455,7 +455,7 @@ fn unpacked(packer: &mut Packer, raw: &[u8], rows: usize, columns: usize) -> Vec
 }
 
 /// Newton failure of the compiled solver, the cue to try the next finer fast level.
-const NEWTON_FAILED: &str = "Newton iteration failed";
+pub(super) const NEWTON_FAILED: &str = "Newton iteration failed";
 
 /// Hint after an error of a run in fast mode (LoHuWiKa#164).
 const FAST_HINT: &str = "; try without --fast or a lower level";
@@ -655,9 +655,14 @@ pub(super) fn drive(
     }
     ran.result.pattern = Some(Box::new(report));
     if cfg.period_cache.is_some() && ran.result.period_cache.is_none() {
-        // Only the compiled solver has the cache.
+        // Only the compiled solver has the cache, and not with Gear.
+        let gear = cfg.method == Method::BDF2 && ran.fallback.is_none();
         ran.result.period_cache = Some(Box::new(PeriodCacheReport {
-            off: Some("the general solver runs this circuit"),
+            off: Some(if gear {
+                "method=gear has no cache"
+            } else {
+                "the general solver runs this circuit"
+            }),
             ..PeriodCacheReport::default()
         }));
     }

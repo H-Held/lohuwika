@@ -378,11 +378,7 @@ fn rules(c: &Case, t: &Table) -> Checked {
     );
     let both = |k: usize| square(a[k]) + square(b[k]);
     let steps = c.value("steps_per_rev");
-    let detent = if c.has("detent") {
-        c.value("t_detent") / steps
-    } else {
-        0.0
-    };
+    let detent = c.value_if("detent", "t_detent") / steps;
     let flow = Flow {
         taken: &|k| electric[k],
         given: &|k| {

@@ -382,6 +382,87 @@ fn semver_ordering() {
     assert_eq!(compare_semver(&rel, &next), Ordering::Less);
 }
 
+/// LoHuWiKa#394 C3: the list of SemVer 2.0.0 section 11, and numbers that do not fit `u64`.
+#[test]
+fn t394_prereleases_have_the_order_of_semver() {
+    use std::cmp::Ordering;
+    let list = [
+        "1.0.0-alpha",
+        "1.0.0-alpha.1",
+        "1.0.0-alpha.beta",
+        "1.0.0-beta",
+        "1.0.0-beta.2",
+        "1.0.0-beta.11",
+        "1.0.0-rc.1",
+        "1.0.0-rc.2",
+        "1.0.0-rc.10",
+        "1.0.0-rc.99999999999999999999",
+        "1.0.0-rc.100000000000000000000",
+        "1.0.0",
+    ];
+    let all = list.map(|v| parse_semver(v).expect(v));
+    for (i, a) in all.iter().enumerate() {
+        for (k, b) in all.iter().enumerate() {
+            assert_eq!(compare_semver(a, b), i.cmp(&k), "{} {}", list[i], list[k]);
+        }
+    }
+    // The text decides, not its length.
+    let (long, short) = ("1.0.0-alphabet", "1.0.0-beta");
+    let order = compare_semver(
+        &parse_semver(long).expect(long),
+        &parse_semver(short).expect(short),
+    );
+    assert_eq!(order, Ordering::Less);
+}
+
+/// LoHuWiKa#402 C1, C2: the form of a prerelease (SemVer 2.0.0 section 9).
+#[test]
+fn t402_only_well_formed_prereleases_are_versions() {
+    for v in [
+        "1.0.0-rc.1",
+        "1.0.0-0",
+        "1.0.0-0a.x-y",
+        "1.0.0-a.10.0",
+        "1.0.0--",
+    ] {
+        assert!(parse_semver(v).is_some(), "{v}");
+    }
+    for v in [
+        "1.0.0-rc.01",
+        "1.0.0-rc..1",
+        "1.0.0-.",
+        "1.0.0-",
+        "1.0.0-00",
+        "1.0.0-a.",
+        "1.0.0-ä",
+    ] {
+        assert!(parse_semver(v).is_none(), "{v}");
+    }
+}
+
+/// LoHuWiKa#394 C1, C2: the rule of `^` as `library/SPEC.md` says it.
+#[test]
+fn t394_caret_keeps_the_first_number_that_is_not_0() {
+    let fits = |req: &str, v: &str| {
+        version_satisfies(
+            &parse_semver(v).expect(v),
+            &parse_version_req(req).expect(req),
+        )
+    };
+    for (req, v) in [("^0.2.0", "0.2.5"), ("^1.2.0", "1.9.0")] {
+        assert!(fits(req, v), "{req} {v}");
+    }
+    for (req, v) in [
+        ("^0.2.0", "0.3.0"),
+        ("^1.2.0", "2.0.0"),
+        ("^0.2.3", "0.2.2"),
+    ] {
+        assert!(!fits(req, v), "{req} {v}");
+    }
+    let spec = include_str!("../../../library/SPEC.md");
+    assert!(spec.contains("`^0.2.0` accepts `0.2.5`, not `0.3.0`"));
+}
+
 #[test]
 fn version_requirement_parsing() {
     assert_eq!(

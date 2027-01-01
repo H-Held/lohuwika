@@ -1,0 +1,4 @@
+code: E0014
+message: invalid version `1.0.0-rc.01`
+file: tests/invalid/E0014_prerelease.toml
+line: 7

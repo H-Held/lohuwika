@@ -784,3 +784,48 @@ fn parse_meas(d: &Directive, start: f64, stop: f64) -> Result<Measure> {
         loc: d.loc.clone(),
     })
 }
+
+#[cfg(test)]
+mod syntax_tests {
+    use super::super::testing::{import, problem};
+
+    fn deck(line: &str) -> String {
+        format!("V1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n{line}")
+    }
+
+    fn refused(line: &str, what: &str, reason: &str) {
+        let want = format!("E1002: {what}: {reason} (line 5)");
+        assert_eq!(problem(&deck(line)).1, want, "{line}");
+    }
+
+    #[test]
+    fn a_measurement_line_must_be_complete() {
+        refused(
+            ".meas op m max v(a)",
+            ".meas m",
+            "only '.meas tran' is supported, got 'op'",
+        );
+        refused(".meas tran m", ".meas m", "function missing");
+        refused(".meas tran m find v(a)", ".meas m", "find needs at=<t>");
+        refused(".meas tran m duty v(a)", ".meas m", "duty needs val=<v>");
+    }
+
+    #[test]
+    fn an_edge_number_is_a_whole_number_from_one() {
+        let line =
+            |n: &str| format!(".meas tran m trig v(a) val=0.5 rise={n} targ v(a) val=0.5 fall=1");
+        assert!(import(&deck(&line("1"))).is_ok());
+        for n in ["0", "1.5"] {
+            refused(&line(n), ".meas m", "rise= needs a whole number from 1");
+        }
+    }
+
+    #[test]
+    fn a_check_needs_a_name() {
+        refused(
+            ".check",
+            ".check ?",
+            "expected .check <name> [min=<v>] [max=<v>]",
+        );
+    }
+}

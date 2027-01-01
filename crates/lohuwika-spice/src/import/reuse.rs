@@ -28,6 +28,7 @@ fn same_but_value(a: &FlatElement, b: &FlatElement) -> bool {
         expr_text,
         expr,
         series_ohms,
+        trace,
         loc,
     } = a;
     has_value(a)
@@ -46,6 +47,7 @@ fn same_but_value(a: &FlatElement, b: &FlatElement) -> bool {
         && *expr_text == b.expr_text
         && *expr == b.expr
         && *series_ohms == b.series_ohms
+        && *trace == b.trace
         && *loc == b.loc
 }
 
@@ -223,5 +225,33 @@ impl Simulation {
             }
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::netlist::{flatten, read_spice_text, FlattenOptions, ReadOptions};
+
+    fn flat(body: &str) -> FlatNetlist {
+        let text = format!("t\n{body}\n.tran 1u 1m\n");
+        let deck = read_spice_text(&text, ".", "x", &ReadOptions::default());
+        flatten(&deck, &FlattenOptions::default())
+    }
+
+    #[test]
+    fn anything_but_a_new_r_c_or_l_value_needs_a_new_import() {
+        let old = flat("V1 a 0 1\nR1 a 0 1k");
+        assert_eq!(changed_values(&old, &old), Some(Vec::new()));
+        for body in [
+            // A source value, a node, a kind of value, an element more.
+            "V1 a 0 2\nR1 a 0 1k",
+            "V1 a 0 1\nR1 a b 1k",
+            "V1 a 0 1\nC1 a 0 1k",
+            "V1 a 0 1\nR1 a 0 1k tc1=1",
+            "V1 a 0 1\nR1 a 0 1k\nR2 a 0 1k",
+        ] {
+            assert_eq!(changed_values(&old, &flat(body)), None, "{body}");
+        }
     }
 }

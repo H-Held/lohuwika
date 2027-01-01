@@ -142,6 +142,16 @@ pub struct Zone {
     pub fills: Vec<(String, Vec<Pt>)>,
 }
 
+/// A layer of the `(stackup ...)` table, copper or not.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StackLayer {
+    pub name: String,
+    /// `copper`, `core`, `prepreg`, ...
+    pub kind: String,
+    /// Thickness in mm and relative permittivity of each sublayer, from top to bottom.
+    pub parts: Vec<(Option<f64>, Option<f64>)>,
+}
+
 /// Everything 032 reads from a board.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Board {
@@ -149,6 +159,8 @@ pub struct Board {
     pub layers: Vec<Layer>,
     /// Board thickness from `(general (thickness ..))`.
     pub thickness_mm: Option<f64>,
+    /// From top to bottom; empty without `(stackup ...)`.
+    pub stackup: Vec<StackLayer>,
     pub footprints: Vec<Footprint>,
     pub tracks: Vec<Track>,
     pub vias: Vec<Via>,
@@ -285,6 +297,31 @@ fn track(item: &Sx, start: Pt, end: Pt, mid: Option<Pt>) -> Track {
     }
 }
 
+/// A layer of the stack-up. `addsublayer` stands in front of each further sublayer.
+fn stack_layer(l: &Sx) -> StackLayer {
+    let mut parts = vec![(None, None)];
+    for item in l.items().iter().skip(1) {
+        if item.text() == Some("addsublayer") {
+            parts.push((None, None));
+        }
+        let part = parts.last_mut();
+        match (item.head(), part) {
+            (Some("thickness"), Some(p)) => p.0 = item.num(0),
+            (Some("epsilon_r"), Some(p)) => p.1 = item.num(0),
+            _ => {}
+        }
+    }
+    StackLayer {
+        name: l.str_arg(0).unwrap_or("").to_owned(),
+        kind: l
+            .child("type")
+            .and_then(|t| t.str_arg(0))
+            .unwrap_or("")
+            .to_owned(),
+        parts,
+    }
+}
+
 fn parse_board(root: &Sx, version: i64) -> Board {
     let mut b = Board {
         version,
@@ -297,6 +334,7 @@ fn parse_board(root: &Sx, version: i64) -> Board {
     let mut copper_thickness: BTreeMap<String, f64> = BTreeMap::new();
     if let Some(stack) = root.child("setup").and_then(|s| s.child("stackup")) {
         for l in stack.children("layer") {
+            b.stackup.push(stack_layer(l));
             if let (Some(name), Some(t)) =
                 (l.str_arg(0), l.child("thickness").and_then(|t| t.num(0)))
             {
@@ -528,5 +566,119 @@ fn add_edge(outline: &mut Option<BBox>, g: &Sx, map: &dyn Fn(Pt) -> Pt) {
             Some(o) => o.merge(&bb),
             None => *outline = Some(bb),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn board(body: &str) -> Board {
+        let text = format!("(kicad_pcb (version {MIN_VERSION}) {body})");
+        parse(text.as_bytes(), Path::new("b")).expect("valid")
+    }
+
+    fn pad(kind: &str, layers: &[&str]) -> Pad {
+        Pad {
+            number: "1".to_owned(),
+            net: None,
+            kind: kind.to_owned(),
+            shape: "rect".to_owned(),
+            size: (1.0, 1.0),
+            pos: (0.0, 0.0),
+            rotation: 0.0,
+            layers: layers.iter().map(|l| (*l).to_owned()).collect(),
+            drill: None,
+        }
+    }
+
+    #[test]
+    fn the_first_version_before_the_oldest_accepted_one_is_refused() {
+        assert_eq!(board("").version, MIN_VERSION);
+        let text = format!("(kicad_pcb (version {}))", MIN_VERSION - 1);
+        let e = parse(text.as_bytes(), Path::new("b")).expect_err("refused");
+        let want = "'b' is not a KiCad 10 board (version 20249999)";
+        assert_eq!((e.code, e.message.as_str()), ("E0701", want));
+    }
+
+    #[test]
+    fn a_layer_pattern_covers_its_copper_layers_only() {
+        for (pattern, layer, on) in [
+            ("*.Cu", "In1.Cu", true),
+            ("*.Cu", "F.Mask", false),
+            ("F&B.Cu", "B.Cu", true),
+            ("F&B.Cu", "In1.Cu", false),
+            ("F.Cu", "B.Cu", false),
+        ] {
+            let p = pad("smd", &[pattern]);
+            assert_eq!(p.on_layer(layer), on, "{pattern} {layer}");
+        }
+    }
+
+    #[test]
+    fn a_hole_without_plating_or_a_paste_pad_is_no_copper() {
+        assert!(pad("smd", &["F.Cu", "F.Paste"]).is_copper());
+        assert!(!pad("np_thru_hole", &["*.Cu"]).is_copper());
+        assert!(!pad("smd", &["F.Paste"]).is_copper());
+    }
+
+    #[test]
+    fn a_pad_address_splits_at_its_first_dot() {
+        let b = board(
+            "(footprint \"x\" (at 0 0) (property \"Reference\" \"U1\") \
+             (pad \"A.1\" smd rect (at 0 0) (size 1 1) (net \"\")))",
+        );
+        assert_eq!(b.pad("U1.A.1").map(|p| p.1.number.as_str()), Some("A.1"));
+        assert!(b.pad("U1.A").is_none());
+        assert!(b.pad("U1").is_none());
+        // The empty net name stands for no net.
+        assert!(b.nets().is_empty());
+    }
+
+    #[test]
+    fn a_board_thickness_of_zero_or_none_gives_the_default() {
+        for body in ["", "(general (thickness 0))", "(general (thickness -1))"] {
+            assert_eq!(board(body).height_mm(), 1.6, "{body}");
+        }
+        assert_eq!(board("(general (thickness 0.8))").height_mm(), 0.8);
+    }
+
+    #[test]
+    fn a_circle_and_a_footprint_edge_widen_the_outline() {
+        // Circle: centre (10, 10), radius 5 -> 5..15. Footprint at (20, 0) turned 90°:
+        // the local point (0, 2) is at (22, 0), (0, 0) at (20, 0).
+        let b = board(
+            "(gr_circle (center 10 10) (end 13 14) (layer \"Edge.Cuts\")) \
+             (footprint \"x\" (at 20 0 90) \
+             (fp_line (start 0 0) (end 0 2) (layer \"Edge.Cuts\")))",
+        );
+        let o = b.outline.expect("valid");
+        // 1e-12: rounding of cos 90°.
+        for (got, want) in [
+            (o.min.0, 5.0),
+            (o.min.1, 0.0),
+            (o.max.0, 22.0),
+            (o.max.1, 15.0),
+        ] {
+            assert!((got - want).abs() < 1e-12, "{got} {want}");
+        }
+    }
+
+    #[test]
+    fn a_shape_on_another_layer_gives_no_outline() {
+        let b = board("(gr_rect (start 0 0) (end 1 1) (layer \"F.SilkS\"))");
+        assert_eq!(b.outline, None);
+    }
+
+    #[test]
+    fn a_filled_polygon_of_two_points_is_dropped() {
+        let fill = |pts: &str| {
+            let b = board(&format!(
+                "(zone (layers \"F.Cu\") (filled_polygon (layer \"F.Cu\") (pts {pts})))"
+            ));
+            b.zones[0].fills.len()
+        };
+        assert_eq!(fill("(xy 0 0) (xy 1 0)"), 0);
+        assert_eq!(fill("(xy 0 0) (xy 1 0) (xy 0 1)"), 1);
     }
 }

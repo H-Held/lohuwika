@@ -174,11 +174,6 @@ path = "tests/max_ram.rs"
 name = "mech_cli"
 path = "tests/mech_cli.rs"
 
-# changed on an open branch (025)
-[[test]]
-name = "part_limits"
-path = "tests/part_limits.rs"
-
 # time measurement
 [[test]]
 name = "pdf_report"
@@ -189,7 +184,7 @@ path = "tests/pdf_report.rs"
 name = "progress"
 path = "tests/progress.rs"
 
-# changed on an open branch (025); time measurement
+# time measurement
 [[test]]
 name = "project_sidecar"
 path = "tests/project_sidecar.rs"
@@ -233,11 +228,6 @@ path = "tests/site.rs"
 [[test]]
 name = "state_machines"
 path = "tests/state_machines.rs"
-
-# changed on an open branch (025)
-[[test]]
-name = "test_cmd"
-path = "tests/test_cmd.rs"
 
 # checks the programs, so it must not depend on one of them
 [[test]]

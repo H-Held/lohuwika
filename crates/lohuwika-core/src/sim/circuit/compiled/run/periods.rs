@@ -21,7 +21,7 @@ use crate::sim::circuit::device::{Kind, Term};
 use crate::sim::circuit::transient::shooting::auto::from_source;
 use crate::sim::circuit::transient::shooting::{state_count, transition, PeriodStart};
 use crate::sim::circuit::transient::{Counts, Rows};
-use crate::sim::circuit::{SimResult, Waveform};
+use crate::sim::circuit::{Method, SimResult, Waveform};
 
 const OTHER: &str = "a source does not repeat with the period";
 
@@ -84,8 +84,12 @@ pub(super) struct Cache {
 }
 
 impl Cache {
-    /// The cache of the settings of `c`, if asked for.
+    /// The cache of the settings of `c`, if asked for. Not for Gear, whose steps also depend on
+    /// the point before the last one: never checked with it.
     pub(super) fn of(c: &Compiled<'_>) -> Option<Box<Self>> {
+        if c.cfg.method == Method::BDF2 {
+            return None;
+        }
         let set = c.cfg.period_cache.clone()?;
         let pattern = c.cfg.pattern.clone()?;
         let detector = PatternDetector::new(c.circuit, &pattern)?;
@@ -621,5 +625,19 @@ fn between(s: &State, t: f64, k: usize) -> f64 {
         c + back * (c - b) / h1
     } else {
         b + (back + h1) * (b - a) / h2
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::whole;
+
+    #[test]
+    fn only_complete_periods_count() {
+        assert_eq!(whole(3.5, 1.0), 3.0);
+        // Just complete (within 1e-6 of a period) does not count, a bit more does.
+        assert_eq!(whole(3.0, 1.0), 2.0);
+        assert_eq!(whole(3.000_002, 1.0), 3.0);
+        assert_eq!(whole(0.0, 1.0), 0.0);
     }
 }

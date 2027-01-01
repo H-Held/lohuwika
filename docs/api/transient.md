@@ -148,9 +148,21 @@ Notices of the engine follow after the run in the same form, with `notice: `: a
 [SPI clock above the maximum](power-monitor.md#spi-and-alert) or an
 [I²C time that is too short](power-monitor.md#i2c). `lohuwika robust` does not print them.
 
+## Corners of sources
+
+A step ends at every corner of a PULSE and PWL source, whatever the largest step is: no pulse is lost or cut. That holds late in
+a long run too: only corners closer together than about 2e-15 of the time (7 ps after an hour), or 1 fs (PWL) and 0.1 ps (PULSE) early
+in a run, count as one (LoHuWiKa#400). Before LoHuWiKa#393 a corner after the end of a period could be missed. Then single pulses were
+too small when the largest step was larger than a pulse. Such runs give other results now; runs with smaller steps can change in the
+last digits.
+
+The error of a step inside of a short pulse counts too. Before LoHuWiKa#403 steps below a millionth of the largest step were taken
+whatever their error was: a pulse of 2 ns with a largest step of 1 s could lose 6 % of its charge.
+
 ## Fixed steps (`--fixed-step`)
 
-Steps of the `.tran` maximum step instead of the adaptive step control.
+Steps of the `.tran` maximum step instead of the adaptive step control. Since LoHuWiKa#364 on the
+compiled solver, 3 to 8 times faster, as `.options method=gear`.
 Shorter steps only where needed:
 
 - Breakpoints of V and I sources (PULSE, PWL corners) and switch events.

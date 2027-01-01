@@ -1,0 +1,12 @@
+* PWM of an ATmega328P (about 1 kHz) switches a load through a MOSFET, RC filter at the pin, 2 s
+V1 vcc 0 5
+RG pin g 100
+RP g 0 10k
+M1 d g 0 0 nm W=1m L=1u
+R1 vcc d 50
+C1 d 0 10n
+R2 pin f 10k
+C2 f 0 1u
+.model nm nmos vto=2 kp=100u
+.tran 20u 2
+.end

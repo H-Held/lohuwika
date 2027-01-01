@@ -93,12 +93,15 @@ Rules:
   matches any number of directories. An entry without wildcards must name an
   existing file [E0002]. A pattern that matches no file is a warning [W0120].
 - The library name follows the identifier rule above [E0012]; the version is
-  a semantic version `MAJOR.MINOR.PATCH` with optional `-prerelease` [E0014].
+  a semantic version `MAJOR.MINOR.PATCH` with optional `-prerelease` [E0014]. The
+  parts of a prerelease between the dots are not empty, and numbers have no
+  leading zeros: `1.0.0-rc.1`, not `1.0.0-rc.01`.
 - A dependency `path` must lead to a manifest [E0121] whose `name` equals the
   dependency `name` [E0121]. If `version` is given, the dependency version
   must satisfy it [E0122]. Version requirements are a comma-separated list of
   comparators `=`, `>`, `>=`, `<`, `<=`, `^` (same major version, at least the
-  given version) and `~` (same major and minor version, at least the given
+  given version; with major version 0 also the same minor version:
+  `^0.2.0` accepts `0.2.5`, not `0.3.0`) and `~` (same major and minor version, at least the given
   version); all comparators must hold.
 - Dependency cycles are errors [E0126].
 - Part ids must be unique inside one library [E0011].

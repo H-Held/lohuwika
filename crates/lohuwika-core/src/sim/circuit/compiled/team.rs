@@ -402,6 +402,11 @@ impl Team {
 }
 
 impl Part {
+    /// Equations whose residuals this part checks.
+    pub(super) fn rows(&self) -> std::ops::Range<usize> {
+        self.rows.clone()
+    }
+
     fn linearise(&mut self, f: &Frame, at: &Places) {
         // SAFETY: the Newton start is only read during this phase; charges likewise.
         let x = unsafe { std::slice::from_raw_parts(f.x, f.x_len) };

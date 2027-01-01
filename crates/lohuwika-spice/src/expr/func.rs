@@ -143,3 +143,22 @@ pub(crate) fn find_func(name: &str) -> Option<&'static FuncInfo> {
 pub fn known_functions() -> Vec<&'static str> {
     FUNCS.iter().map(|f| f.name).collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn log_is_the_natural_logarithm_and_log10_is_not() {
+        assert_eq!(find_func("log").map(|f| f.op), Some(OpCode::Ln));
+        assert_eq!(find_func("log10").map(|f| f.op), Some(OpCode::Log10));
+    }
+
+    #[test]
+    fn only_exact_lower_case_names_are_found() {
+        assert_eq!(find_func("limit").map(|f| f.arity), Some(3));
+        for name in ["LIMIT", "lim", "limits", "ddt", ""] {
+            assert!(find_func(name).is_none(), "{name}");
+        }
+    }
+}

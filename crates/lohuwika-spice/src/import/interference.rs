@@ -476,3 +476,97 @@ impl Importer<'_> {
         ));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::{import, problem};
+    use super::*;
+
+    fn source(call: &str) -> String {
+        format!("V1 a 0 {call}\nR1 a 0 1k\n.tran 1u 1m")
+    }
+
+    fn refused(call: &str) -> String {
+        problem(&source(call)).1
+    }
+
+    #[test]
+    fn a_value_at_the_edge_of_its_range_is_taken() {
+        for call in [
+            "eft(level=250 burst=1m period=1m)",
+            "rfam(level=1 f=1meg depth=1)",
+            "rfam(level=1 f=1meg depth=0 fm=0)",
+            "wifi(duty=100)",
+            "wifi(duty=50 burst=1m rise=1m)",
+            "mains(dips=(0 1m 0 1m 1m 100))",
+            "telegraph(seed=0 ton=1m toff=1m)",
+        ] {
+            assert!(import(&source(call)).is_ok(), "{call}");
+        }
+    }
+
+    #[test]
+    fn a_value_outside_its_range_is_refused() {
+        for (call, func, reason) in [
+            (
+                "eft(level=250 burst=2m period=1m)",
+                "eft",
+                "period must not be shorter than burst",
+            ),
+            (
+                "rfam(level=1 f=1meg depth=1.01)",
+                "rfam",
+                "depth must lie between 0 and 1",
+            ),
+            (
+                "wifi(duty=101)",
+                "wifi",
+                "duty must lie between 0 and 100 %",
+            ),
+            // The period is 1 ms / 0.5 = 2 ms.
+            (
+                "wifi(duty=50 burst=1m rise=1.1m)",
+                "wifi",
+                "burst plus rise must fit into one period",
+            ),
+            (
+                "mains(harm=(3 -1 0))",
+                "mains",
+                "harmonic amplitude must not be negative",
+            ),
+            (
+                "mains(dips=(0 0 50))",
+                "mains",
+                "dip needs start >= 0, duration > 0 and residual 0 to 100 %",
+            ),
+            (
+                "telegraph(seed=1.5 ton=1 toff=1)",
+                "telegraph",
+                "seed must be a non-negative integer",
+            ),
+        ] {
+            let want = format!("E1341: v1: {func}: {reason}");
+            assert_eq!(refused(call), want, "{call}");
+        }
+    }
+
+    #[test]
+    fn an_argument_is_one_key_with_the_right_number_of_values() {
+        for (call, reason) in [
+            ("esd(level)", "expected key=value, found 'level'"),
+            ("esd(level=(1 2))", "level needs one number"),
+            ("esd(delay=0)", "level missing"),
+        ] {
+            assert_eq!(refused(call), format!("E1341: v1: esd: {reason}"), "{call}");
+        }
+    }
+
+    #[test]
+    fn a_telegraph_edge_holds_for_at_least_two_edges() {
+        // Mean times far below the edge: every hold is 2 edges and the edge follows it.
+        let times: Vec<f64> = telegraph_toggles(1, 1e-12, 1e-12, 1.0, 10.0).collect();
+        assert_eq!(times, [2.0, 5.0, 8.0]);
+        // A toggle exactly at the stop is none.
+        assert_eq!(telegraph_toggles(1, 1e-12, 1e-12, 1.0, 8.0).count(), 2);
+    }
+}

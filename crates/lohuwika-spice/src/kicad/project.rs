@@ -131,3 +131,41 @@ pub(crate) fn parts(file: &Path) -> Result<BTreeMap<String, PartEntry>> {
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// [`parts`] of a project file with `text`, and the path as the error shows it.
+    fn read(name: &str, text: &str) -> (Result<BTreeMap<String, PartEntry>>, String) {
+        let file = std::env::temp_dir().join(format!("lohuwika-{name}-{}", std::process::id()));
+        std::fs::write(&file, text).expect("write");
+        let found = parts(&file);
+        std::fs::remove_file(&file).expect("remove");
+        (found, file.display().to_string())
+    }
+
+    fn refused(name: &str, text: &str, line: usize, why: &str) {
+        let (found, path) = read(name, text);
+        let error = found.expect_err(why);
+        assert_eq!(
+            (error.code, error.message),
+            ("E1496", format!("{path}:{line}: {why}"))
+        );
+    }
+
+    #[test]
+    fn a_kicad_key_that_is_no_table_is_refused() {
+        refused("kicad-value", "\nkicad = 1\n", 2, "kicad must be a table");
+        let (empty, _) = read("kicad-table", "[kicad]\n");
+        assert!(empty.expect("a table").is_empty());
+    }
+
+    #[test]
+    fn a_parts_key_that_is_no_table_is_refused() {
+        let text = "[kicad]\nparts = \"x\"\n";
+        refused("parts-value", text, 2, "kicad.parts must be a table");
+        let (empty, _) = read("parts-table", "[kicad.parts]\n");
+        assert!(empty.expect("a table").is_empty());
+    }
+}

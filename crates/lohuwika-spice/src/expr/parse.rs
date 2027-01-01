@@ -581,3 +581,96 @@ fn tree_deeper_than(root: &ExprPtr, max: usize) -> bool {
     }
     false
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::expr::to_string;
+
+    fn text(src: &str) -> String {
+        to_string(&parse_expression(src).expect("parses"))
+    }
+
+    fn message(src: &str) -> String {
+        match parse_expression(src) {
+            Ok(e) => panic!("'{src}' parsed as {}", to_string(&e)),
+            Err(e) => e.message().to_owned(),
+        }
+    }
+
+    #[test]
+    fn operators_bind_as_in_the_grammar() {
+        // Lowest first: || && comparison +- */ unary **; equal levels group to the left.
+        for (src, want) in [
+            ("a||b&&c", "(a || (b && c))"),
+            ("a&&b<c", "(a && (b < c))"),
+            ("a<b+c", "(a < (b + c))"),
+            ("a-b-c", "((a - b) - c)"),
+            ("a/b*c", "((a / b) * c)"),
+            ("-a*b", "((-a) * b)"),
+            ("!a**b", "(!(a ** b))"),
+            ("a^-b^c", "((a ** (-b)) ** c)"),
+        ] {
+            assert_eq!(text(src), want, "{src}");
+        }
+    }
+
+    #[test]
+    fn a_single_equals_ampersand_or_bar_is_an_unknown_character() {
+        for c in ['=', '&', '|'] {
+            let src = format!("1 {c} 2");
+            assert_eq!(
+                message(&src),
+                format!("unknown character '{c}' at position 2 in '{src}'")
+            );
+        }
+    }
+
+    #[test]
+    fn an_exponent_takes_a_sign_but_no_not() {
+        assert_eq!(text("2**+3"), "(2 ** (+3))");
+        assert_eq!(
+            message("2**!1"),
+            "operand expected, found '!' at position 3 in '2**!1'"
+        );
+    }
+
+    #[test]
+    fn probe_names_are_trimmed_and_lower_case() {
+        assert_eq!(text("V( Out , GND )"), "v(out,gnd)");
+        assert_eq!(text("I( V1 )"), "i(v1)");
+    }
+
+    #[test]
+    fn an_empty_probe_name_is_an_error() {
+        for (src, pos) in [("v(,b)", 5), ("v(a, )", 6), ("i( )", 4)] {
+            // The position is that of the token after the probe: the end of the text.
+            let probe = src.to_ascii_lowercase();
+            assert_eq!(
+                message(src),
+                format!("empty name in {probe} at position {pos} in '{src}'")
+            );
+        }
+    }
+
+    #[test]
+    fn nesting_is_accepted_up_to_the_limit_exactly() {
+        // The whole expression is one level, each parenthesis or sign one more.
+        let parens = |n: usize| format!("{}1{}", "(".repeat(n), ")".repeat(n));
+        let signs = |n: usize| format!("{}1", "-".repeat(n));
+        assert!(parse_expression(&parens(MAX_DEPTH - 1)).is_ok());
+        assert!(parse_expression(&signs(MAX_DEPTH - 1)).is_ok());
+        for src in [parens(MAX_DEPTH), signs(MAX_DEPTH)] {
+            assert!(message(&src)
+                .starts_with("expression nested too deeply (depth > 100000) at position "));
+        }
+    }
+
+    #[test]
+    fn tree_depth_counts_the_root_as_one_level() {
+        // 1+1+1 is (1 + 1) + 1: three levels.
+        let e = parse_expression("1+1+1").expect("parses");
+        assert!(!tree_deeper_than(&e, 3));
+        assert!(tree_deeper_than(&e, 2));
+    }
+}

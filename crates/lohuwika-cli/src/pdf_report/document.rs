@@ -429,4 +429,42 @@ mod tests {
         );
         assert_eq!(fit_name("short", 20), "short");
     }
+
+    #[test]
+    fn very_short_names_are_cut_at_the_end_and_an_empty_text_has_no_line() {
+        assert_eq!(fit_name("abcdefgh", 7), "abcd...");
+        assert_eq!(fit("abcd", 2), "...");
+        assert!(wrap("", 5).is_empty());
+        assert_eq!(wrap("abc de", 3), ["abc", "de"]);
+        // One character is 0.6 of the size: 6 points at size 10.
+        assert_eq!((chars_in(30.0, 10.0), chars_in(29.9, 10.0)), (5, 4));
+    }
+
+    fn check(name: &str) -> Check {
+        Check {
+            name: name.to_owned(),
+            kind: "max".to_owned(),
+            source: 0,
+            value: None,
+            value_text: "undefined".to_owned(),
+            unit: String::new(),
+            min: None,
+            max: None,
+            result: "-",
+            message: None,
+            excerpt: None,
+            waveform: None,
+            numeric: false,
+        }
+    }
+
+    #[test]
+    fn the_summary_takes_a_new_page_after_51_checks() {
+        let one = check("c");
+        // Rows 13 pt from 842 - 50 - 20 - 24 - 15 = 733 down to above 80: 51.
+        for (count, pages) in [(0, 1), (51, 1), (52, 2)] {
+            let list: Vec<&Check> = std::iter::repeat(&one).take(count).collect();
+            assert_eq!(summary_pages(&list).len(), pages, "{count} checks");
+        }
+    }
 }

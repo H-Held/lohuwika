@@ -497,3 +497,149 @@ pub fn unknown_notice(part: &PowerPart, domain: &str, state: &str) -> String {
         format!("{name}: no power_states in part data; power message ignored")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn part(states: Vec<State>) -> PowerPart {
+        let first = Change {
+            state: 0,
+            current: LoadSegment {
+                start_ps: 0,
+                amps: 0.01,
+                peaks: Vec::new(),
+            },
+        };
+        PowerPart {
+            name: "x1".to_owned(),
+            nets: Default::default(),
+            domains: vec![Domain {
+                name: "cpu".to_owned(),
+                driver: 3,
+                states,
+                clock: None,
+                log: vec![first],
+            }],
+        }
+    }
+
+    fn state(name: &str, amps: f64, per_mhz: f64) -> State {
+        State {
+            def: PowerStateDef {
+                domain: "cpu".to_owned(),
+                state: name.to_owned(),
+                amps,
+                amps_per_mhz: per_mhz,
+                clock_hz: Some(10e6),
+                default: false,
+            },
+            peaks: Vec::new(),
+        }
+    }
+
+    fn amps(change: PowerChange) -> f64 {
+        match change {
+            PowerChange::Load(3, s) => s.amps,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_current_follows_the_last_clock_given() {
+        let mut p = part(vec![state("idle", 0.01, 0.0), state("run", 0.01, 0.001)]);
+        // Clock of the part data: 0.01 A + 0.001 A/MHz * 10 MHz.
+        assert!((amps(p.set(1, "cpu", "run", None)) - 0.02).abs() < 1e-15);
+        assert!((amps(p.set(2, "cpu", "run", Some(80e6))) - 0.09).abs() < 1e-15);
+        // Away and back: the 80 MHz stay.
+        assert_eq!(amps(p.set(3, "cpu", "idle", None)), 0.01);
+        assert!((amps(p.set(4, "cpu", "run", None)) - 0.09).abs() < 1e-15);
+    }
+
+    #[test]
+    fn a_repeated_or_unknown_pair_changes_nothing() {
+        let mut p = part(vec![state("idle", 0.01, 0.0)]);
+        let before = p.clone();
+        assert_eq!(p.set(5, "cpu", "idle", None), PowerChange::Same);
+        assert_eq!(p.set(5, "radio", "idle", None), PowerChange::Unknown);
+        assert_eq!(p.set(5, "cpu", "sleep", None), PowerChange::Unknown);
+        assert_eq!(p, before);
+    }
+
+    #[test]
+    fn a_notice_names_the_pair_or_the_missing_data_once() {
+        assert_eq!(
+            unknown_notice(&part(Vec::new()), "cpu", "run"),
+            "x1: power state 'cpu/run' not in part data; current unchanged"
+        );
+        let mut none = part(Vec::new());
+        none.domains.clear();
+        let text = unknown_notice(&none, "cpu", "run");
+        assert_eq!(
+            text,
+            "x1: no power_states in part data; power message ignored"
+        );
+        let mut notices = Vec::new();
+        assert_eq!(push_new(&mut notices, text.clone()), Some(text.clone()));
+        assert_eq!(push_new(&mut notices, text), None);
+        assert_eq!(notices.len(), 1);
+    }
+
+    #[test]
+    fn a_peak_period_is_never_shorter_than_the_peak() {
+        let def = |shape: &str, rate| PeakDef {
+            state: None,
+            shape: shape.to_owned(),
+            amps: 1.0,
+            width: 1e-3,
+            rate,
+            count: 4,
+        };
+        // 100 Hz is 10 ms; 2 kHz would be 0.5 ms, under the width of 1 ms.
+        assert_eq!(
+            peak(&def("pulse", Some(100.0))).period_ps,
+            Some(10_000_000_000)
+        );
+        assert_eq!(
+            peak(&def("pulse", Some(2000.0))).period_ps,
+            Some(1_000_000_000)
+        );
+        assert_eq!(peak(&def("pulse", None)).period_ps, None);
+        assert_eq!(peak(&def("burst", None)).shape, PeakShape::Burst(4));
+        assert_eq!(peak(&def("triangle", None)).shape, PeakShape::Triangle);
+    }
+
+    #[test]
+    fn a_stimulus_file_may_have_a_mark_comments_and_equal_times() {
+        let text =
+            "\u{feff}# c\n\n time_s , part,domain,state,clock_hz\n1,X1,a,b,8e6\n# c\n1,x2,a,b,\n";
+        let events = parse_stimulus(text).expect("valid");
+        assert_eq!((events[0].line, events[0].clock_hz), (4, Some(8e6)));
+        assert_eq!((events[1].line, events[1].t_ps), (6, 1_000_000_000_000));
+    }
+
+    #[test]
+    fn a_stimulus_file_without_the_header_or_with_no_number_is_refused() {
+        let head = "the first line must be 'time_s,part,domain,state,clock_hz'";
+        for (text, problem) in [
+            ("", format!("{head} (line 1)")),
+            ("# c\n", format!("{head} (line 1)")),
+            ("# c\ntime,part\n", format!("{head} (line 2)")),
+            (
+                "time_s,part,domain,state,clock_hz\ninf,a,b,c,\n",
+                "time_s 'inf' is no number from 0 on (line 2)".to_owned(),
+            ),
+            (
+                "time_s,part,domain,state,clock_hz\n-1,a,b,c,\n",
+                "time_s '-1' is no number from 0 on (line 2)".to_owned(),
+            ),
+        ] {
+            let e = parse_stimulus(text).expect_err(text);
+            assert_eq!(
+                (e.code, e.message),
+                ("E1401", format!("power stimulus: {problem}")),
+                "{text:?}"
+            );
+        }
+    }
+}

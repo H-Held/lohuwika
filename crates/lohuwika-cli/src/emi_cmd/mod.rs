@@ -501,3 +501,6 @@ fn result(
         })).collect::<Vec<_>>(),
     })
 }
+
+#[cfg(test)]
+mod tests;

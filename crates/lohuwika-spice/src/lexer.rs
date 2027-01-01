@@ -324,3 +324,124 @@ pub fn split_assignments(text: &str) -> (Vec<(String, String)>, bool) {
     }
     (out, ok)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn texts(content: &str) -> Vec<String> {
+        let lines = logical_lines(content, "f", false, None);
+        lines.into_iter().map(|l| l.orig).collect()
+    }
+
+    #[test]
+    fn a_comment_starts_at_a_semicolon_or_a_free_standing_dollar() {
+        for (line, kept) in [
+            ("r1 a b 1k ; x", "r1 a b 1k "),
+            ("r1 a b 1k $ x", "r1 a b 1k "),
+            ("$ all", ""),
+            ("a;b", "a"),
+        ] {
+            assert_eq!(strip_comment(line), kept, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_comment_sign_in_a_name_quote_or_brace_is_text() {
+        for line in ["a$b", "x='a;b'", "x={a ; {b} $ c}", "{'}' ; }"] {
+            assert_eq!(strip_comment(line), line, "{line}");
+        }
+        // A closing brace without an opening one does not hide what follows.
+        assert_eq!(strip_comment("a} {b ; c}"), "a} {b ; c}");
+    }
+
+    #[test]
+    fn only_c_white_space_is_trimmed() {
+        assert_eq!(trim(" \t\x0b\x0c\r\na b \n"), "a b");
+        // A no-break space is not white space for C `isspace`.
+        assert_eq!(trim("\u{a0}a\u{a0}"), "\u{a0}a\u{a0}");
+    }
+
+    #[test]
+    fn the_first_word_is_lower_case_and_empty_for_a_blank_line() {
+        assert_eq!(first_word("  .TRAN 1n 2n"), ".tran");
+        assert_eq!(first_word(".end"), ".end");
+        assert_eq!(first_word(" \t "), "");
+    }
+
+    #[test]
+    fn continuation_lines_join_the_line_before_across_comments() {
+        let lines = logical_lines(
+            "R1 a\r\n* note\r\n\r\n+ B ; c\r\n  R2",
+            "f.cir",
+            false,
+            None,
+        );
+        assert_eq!(lines.len(), 2);
+        assert_eq!(
+            (lines[0].orig.as_str(), lines[0].text.as_str()),
+            ("R1 a B", "r1 a b")
+        );
+        assert_eq!((lines[0].loc.line, lines[0].loc.col), (1, 1));
+        // Physical line 5, after two blanks.
+        assert_eq!((lines[1].loc.line, lines[1].loc.col), (5, 3));
+        assert_eq!(lines[1].loc.file, "f.cir");
+    }
+
+    #[test]
+    fn a_continuation_without_a_line_before_it_stands_alone() {
+        let lines = logical_lines("+ a b", "f", false, None);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].orig, "a b");
+        // "a" is the third character of "+ a b".
+        assert_eq!((lines[0].loc.line, lines[0].loc.col), (1, 3));
+    }
+
+    #[test]
+    fn lines_with_nothing_but_comments_give_no_logical_line() {
+        assert_eq!(texts("a\n+ ; only a comment\n; x\n$ y\n  * z\n+\n"), ["a"]);
+        assert_eq!(texts(""), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_title_is_the_first_line_even_when_it_looks_like_a_comment() {
+        let mut title = String::new();
+        let lines = logical_lines("* My deck \nr1", "f", true, Some(&mut title));
+        assert_eq!(title, "* My deck");
+        assert_eq!((lines.len(), lines[0].loc.line), (1, 2));
+        // Without a title the same first line is a comment.
+        assert_eq!(texts("My deck\n* c"), ["My deck"]);
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_dropped_only_at_the_start_of_the_file() {
+        assert_eq!(texts("\u{feff}r1"), ["r1"]);
+        assert_eq!(texts("r1\n\u{feff}r2"), ["r1", "\u{feff}r2"]);
+    }
+
+    #[test]
+    fn a_path_argument_may_be_quoted_and_leaves_the_rest() {
+        for (line, path, rest) in [
+            (".include a.lib", "a.lib", ""),
+            (".lib  \"my dir/a.lib\"  TT ", "my dir/a.lib", "TT"),
+            (".lib 'a b.lib' ss", "a b.lib", "ss"),
+            (".lib a.lib tt x", "a.lib", "tt x"),
+        ] {
+            assert_eq!(
+                path_argument(line),
+                (path.to_owned(), rest.to_owned()),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_missing_or_unclosed_path_argument_takes_what_is_there() {
+        assert_eq!(path_argument(".include"), (String::new(), String::new()));
+        // Without the closing quote the path runs to the end of the line.
+        assert_eq!(
+            path_argument(".include \"a b"),
+            ("a b".to_owned(), String::new())
+        );
+    }
+}

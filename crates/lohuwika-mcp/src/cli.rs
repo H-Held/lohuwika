@@ -571,4 +571,55 @@ mod tests {
             "refusing to bind 0.0.0.0: only 127.0.0.1 is allowed"
         );
     }
+
+    #[test]
+    fn folders_and_the_socket_are_taken_as_given() {
+        let o = p(&[
+            "--stdio",
+            "--library",
+            "lib",
+            "--state-dir=st",
+            "--kicad-socket",
+            "s",
+        ])
+        .unwrap();
+        assert_eq!(o.library, Some(PathBuf::from("lib")));
+        assert_eq!(o.state_dir, Some(PathBuf::from("st")));
+        assert_eq!(o.kicad_socket.as_deref(), Some("s"));
+        assert_eq!(
+            p(&["--stdio", "--library"]).unwrap_err(),
+            "option --library needs a value"
+        );
+    }
+
+    #[test]
+    fn owner_commands_tell_usage_errors_from_a_missing_server() {
+        let run = |a: &[&str]| main(&a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>());
+        for usage in [
+            &["confirm"][..],
+            &["confirm", "1", "2"],
+            &["pending", "1"],
+            &["pending", "--state-dir"],
+            &["pending", "--x"],
+        ] {
+            assert_eq!(run(usage), 2, "{usage:?}");
+        }
+        assert_eq!(run(&["pending", "--state-dir", "no-such-dir"]), 1);
+        assert_eq!(run(&["confirm", "1", "--state-dir=no-such-dir"]), 1);
+    }
+
+    #[test]
+    fn the_program_needs_a_known_command() {
+        let run = |a: &[&str]| main(&a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>());
+        assert_eq!(run(&["help"]), 0);
+        for bad in [
+            &[][..],
+            &["help", "x"],
+            &["--version", "x"],
+            &["--nope"],
+            &["nope"],
+        ] {
+            assert_eq!(run(bad), 2, "{bad:?}");
+        }
+    }
 }

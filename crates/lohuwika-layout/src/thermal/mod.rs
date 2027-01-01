@@ -493,3 +493,32 @@ pub fn run(
     })?;
     files.finish(&last, &totals)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rest_below_a_rounding_error_adds_no_time_step() {
+        for (end, dt, n) in [
+            (1.0, 0.1, 10.0),
+            (0.3, 0.1, 3.0),
+            (1.01, 0.1, 11.0),
+            (0.01, 0.1, 1.0),
+            (2.1, 0.7, 3.0),
+        ] {
+            assert_eq!(steps(end, dt), n, "{end} {dt}");
+        }
+    }
+
+    #[test]
+    fn a_time_is_written_without_rounding_noise() {
+        assert_eq!(time_text(0.1 + 0.2), "0.3");
+        assert_eq!(time_text(12.5), "12.5");
+    }
+
+    #[test]
+    fn the_hottest_cell_skips_cells_without_a_temperature() {
+        assert_eq!(hottest(&[f64::NAN, 3.0, 9.0, f64::NAN, 9.0]), (9.0, 2));
+    }
+}

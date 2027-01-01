@@ -725,3 +725,78 @@ pub fn run_with(
         json: report_json,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_and_state_paths_follow_the_board_name() {
+        let mut o = Options::new("dir/amp.kicad_pcb");
+        assert_eq!(o.out_path(), Path::new("dir/amp-routed.kicad_pcb"));
+        assert_eq!(
+            o.state_path(),
+            Path::new("dir/amp-routed.kicad_pcb.route-state")
+        );
+        o.out = Some("x.kicad_pcb".into());
+        assert_eq!(o.state_path(), Path::new("x.kicad_pcb.route-state"));
+    }
+
+    #[test]
+    fn the_output_must_not_be_the_input() {
+        let mut o = Options::new("no-such-dir/amp.kicad_pcb");
+        o.out = Some("no-such-dir/amp.kicad_pcb".into());
+        let e = run(&o, &mut Vec::new(), &AtomicBool::new(false)).expect_err("same file");
+        assert_eq!((e.code, e.exit), ("E1363", EXIT_USAGE));
+    }
+
+    #[test]
+    fn a_grid_of_1_mm_is_the_largest_one() {
+        let run_grid = |grid: f64| {
+            let mut o = Options::new("no-such-dir/amp.kicad_pcb");
+            o.grid = grid;
+            let e = run(&o, &mut Vec::new(), &AtomicBool::new(false)).expect_err("no board");
+            e.code
+        };
+        // 1 mm passes the check: the run then fails at the missing board.
+        assert_eq!(run_grid(1.0), "E1360");
+        for bad in [1.000_001, 0.0, -0.1, f64::NAN] {
+            assert_eq!(run_grid(bad), "E1361", "{bad}");
+        }
+    }
+
+    #[test]
+    fn project_files_are_copied_but_never_over_an_existing_one() {
+        let dir = std::env::temp_dir().join(format!("lohuwika-route-copy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let file = |name: &str| dir.join(name);
+        for (name, text) in [
+            ("a.kicad_pro", "new"),
+            ("a.kicad_dru", "rules"),
+            ("b.kicad_pro", "mine"),
+        ] {
+            std::fs::write(file(name), text).expect("write");
+        }
+        let copied = copy_project_files(&file("a.kicad_pcb"), &file("b.kicad_pcb"));
+        let read = |name: &str| std::fs::read_to_string(file(name)).expect("read");
+        let texts = (read("b.kicad_pro"), read("b.kicad_dru"));
+        std::fs::remove_dir_all(&dir).expect("remove");
+        assert_eq!(copied, [file("b.kicad_dru")]);
+        assert_eq!(texts, ("mine".to_owned(), "rules".to_owned()));
+    }
+
+    #[test]
+    fn a_peak_at_the_limit_is_too_much() {
+        assert_eq!(check_peak(99, 100), Ok(()));
+        assert_eq!(
+            check_peak(100, 100),
+            Err("peak memory 100 bytes is not below the limit of 100 bytes".to_owned())
+        );
+    }
+
+    #[test]
+    fn lengths_are_rounded_to_a_micrometre() {
+        assert_eq!(micrometres(1.234_49), 1.234);
+        assert_eq!(micrometres(1.234_51), 1.235);
+    }
+}

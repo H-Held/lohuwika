@@ -350,9 +350,9 @@ def ignore_reason(attrs):
 
 
 class Fn:
-    def __init__(self, crate, name, body, module, impl, product, line):
+    def __init__(self, crate, name, body, module, impl, product):
         self.crate, self.name, self.body, self.module = crate, name, body, module
-        self.impl, self.product, self.line = impl, product, line
+        self.impl, self.product = impl, product
         self.direct = {}  # flag -> reason
         self.sure = {}
         self.maybe = {}
@@ -511,7 +511,7 @@ class Workspace:
 
     def new_fn(self, module, item, impl, test_only):
         product = module.product and not test_only
-        fn = Fn(module.target.crate, item.name, item.body, module, impl, product, item.line)
+        fn = Fn(module.target.crate, item.name, item.body, module, impl, product)
         self.fns.append(fn)
         return fn
 
@@ -559,7 +559,7 @@ class Workspace:
         for variable, body, attrs in found:
             names = [t.text for t in arguments] if variable else [body[0]]
             for name in names:
-                fn = Fn(target.crate, name, body[1], module, None, False, item.line)
+                fn = Fn(target.crate, name, body[1], module, None, False)
                 self.fns.append(fn)
                 module.fns[name].append(fn)
                 target.tests.append(("::".join(module.path + (name,)), fn, ignore_reason(attrs)))
@@ -583,7 +583,7 @@ class Workspace:
             body = self.fixture_bodies.get(helper)
             if body is None:
                 body = self.fixture_bodies[helper] = tokenize("crate::common::%s();" % helper)[0]
-            fn = Fn(module.target.crate, name, body, module, None, False, 0)
+            fn = Fn(module.target.crate, name, body, module, None, False)
             self.fns.append(fn)
             module.fns[name].append(fn)
             module.target.tests.append((name, fn, None))
@@ -1146,7 +1146,6 @@ def read_log(path):
 
 def compare(workspace, sections, platform):
     """Differences between the log and the source, as lines."""
-    workspace.load(platform)
     rows = collect(workspace, [platform])
     static = collections.defaultdict(collections.Counter)
     for crate, source, name in rows:

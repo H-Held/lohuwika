@@ -761,3 +761,75 @@ pub fn tools(cfg: EditConfig) -> Vec<Tool> {
         ),
     ]
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn args(v: Value) -> Map<String, Value> {
+        v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn coordinates_end_at_2000_mm() {
+        for v in [2000.0, -2000.0] {
+            assert_eq!(coord(&args(json!({"x": v})), "x"), Ok(v));
+        }
+        for v in [2000.001, -2000.001] {
+            assert_eq!(
+                coord(&args(json!({"x": v})), "x").unwrap_err().message,
+                "argument 'x' is out of range (-2000 to 2000 mm)",
+                "{v}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_size_is_above_0_and_at_most_2000_mm() {
+        assert_eq!(positive(&args(json!({"w": 2000})), "w"), Ok(2000.0));
+        for bad in [json!({"w": 0}), json!({"w": 2000.001}), json!({})] {
+            assert_eq!(
+                positive(&args(bad.clone()), "w").unwrap_err().message,
+                "argument 'w' must be greater than 0 and at most 2000 mm",
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_copper_layers_are_taken() {
+        // KiCad BoardLayer: F.Cu = 3, B.Cu = 34.
+        let none = Map::new();
+        assert_eq!(
+            layer_arg(&none, "layer", "F.Cu"),
+            Ok(("F.Cu".to_owned(), 3))
+        );
+        let b = args(json!({"layer": "B.Cu"}));
+        assert_eq!(layer_arg(&b, "layer", "F.Cu"), Ok(("B.Cu".to_owned(), 34)));
+        for bad in ["In31.Cu", "F.SilkS", ""] {
+            let e = layer_arg(&args(json!({"layer": bad})), "layer", "F.Cu").unwrap_err();
+            assert_eq!(
+                e.message,
+                "argument 'layer' must be a copper layer (F.Cu, In1.Cu to In30.Cu, B.Cu)",
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_position_of_a_new_via_and_track_reads_back() {
+        let via = via_item("v", (1.5, -2.0), 0.6, 0.3, "GND");
+        assert_eq!(where_is(&via), json!({"x_mm": 1.5, "y_mm": -2.0}));
+        let track = track_item("t", (0.0, 1.0), (2.5, 3.0), 0.2, 3, "GND");
+        assert_eq!(
+            where_is(&track),
+            json!({"x_mm": 0.0, "y_mm": 1.0, "end_x_mm": 2.5, "end_y_mm": 3.0})
+        );
+        let other = Item {
+            type_name: "kiapi.board.types.Zone".to_owned(),
+            ..track
+        };
+        assert_eq!(where_is(&other), Value::Null);
+    }
+}

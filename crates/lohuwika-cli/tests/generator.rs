@@ -5,6 +5,7 @@
 //! Reference values: `data/generator/reference.py`, which does not use the simulator.
 
 use crate::balance;
+// The rules of the DC motor are next to its tests.
 use crate::motors::dc_motor_rules;
 use crate::part_file;
 use crate::support;
@@ -14,7 +15,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use balance::{
-    broken, detected, energy, inner, into, kcl, power_in, probes, square, Checked, Flow, OPEN,
+    broken, detected, energy, inner, into, kcl, largest, power_in, probes, square, Checked, Flow,
+    OPEN,
 };
 use part_file::{
     close, finite, integral, reference, refused, run, signal as col, signal_last as last, table,
@@ -252,7 +254,73 @@ fn dc_generator_backwards_and_as_a_motor() {
     all(&t, "mode", |m| m == 0.0);
 }
 
+/// Rows with more than `limit` N m at the shaft.
+fn torque_peaks(t: &Table, limit: f64) -> usize {
+    let torque = col(t, "torque_shaft");
+    torque.iter().filter(|x| x.abs() > limit).count()
+}
+
+/// LoHuWiKa#386 C1: a speed that is there at time 0 with `uic` needs a large torque in one step
+/// only. After it the torque is the friction less the torque of the winding.
+#[test]
+fn t386_c1_given_speed_at_the_start() {
+    for method in ["", ".options method=gear\n"] {
+        let t = table(&format!(
+            "V1 a 0 12\nX1 a 0 generic_motor_dc +speed_input\n\
+             .stim X1 shaft_speed constant 100\n{method}.tran 1m 20m uic"
+        ));
+        assert_eq!(torque_peaks(&t, 0.06), 1, "{method}");
+        assert!(col(&t, "torque_shaft")[1].abs() > 1e3, "{method}");
+        let (torque, winding) = (col(&t, "torque_shaft"), col(&t, "torque_el"));
+        for k in 2..torque.len() {
+            let want = 1e-6 * 100.0 - winding[k];
+            assert!((torque[k] - want).abs() <= 1e-6, "{} {want}", torque[k]);
+        }
+        close(last(&t, "torque_shaft"), -0.0549, 0.01);
+        close(last(&t, "p_shaft"), -5.49, 0.01);
+    }
+}
+
+/// LoHuWiKa#386 C3: the torque of a speed ramp has the share J * d(speed)/dt.
+#[test]
+fn t386_c3_ramp_of_the_given_speed() {
+    let inertia = 1e-3;
+    let t = table(&format!(
+        "R1 a 0 1meg\nX1 a 0 generic_motor_dc +speed_input inertia={inertia}\n\
+         .stim X1 shaft_speed ramp 0 100 0 20m\n.tran 1m 20m uic"
+    ));
+    let rows = col(&t, "torque_shaft").iter().zip(col(&t, "speed"));
+    let friction = 1e-6;
+    for (torque, speed) in rows.skip(1) {
+        // 5000 rad/s^2; the winding has no current worth mentioning.
+        close(*torque, inertia * 5000.0 + friction * speed, 1e-3);
+    }
+}
+
+/// A jump during the run: one step with the large torque, no ringing after it.
+#[test]
+fn t386_jump_of_the_given_speed_during_the_run() {
+    for start in ["", "uic"] {
+        let t = table(&format!(
+            "V1 a 0 12\nX1 a 0 generic_motor_dc +speed_input\n\
+             .stim X1 shaft_speed steps 0:0 5m:100 10m:-50\n.tran 1m 20m {start}"
+        ));
+        assert_eq!(torque_peaks(&t, 0.1), 2, "{start}");
+    }
+}
+
 // Three-phase machine
+
+/// LoHuWiKa#386: the same source of the speed as in the DC motor. 5 N m are far above the
+/// torque of the loaded machine.
+#[test]
+fn t386_three_phase_machine_at_a_given_speed_from_the_start() {
+    let t = table(
+        "Ru u 0 5\nRv v 0 5\nRw w 0 5\nX1 u v w generic_motor_bldc_3ph +speed_input\n\
+         .stim X1 shaft_speed constant 100\n.tran 10u 2m uic",
+    );
+    assert_eq!(torque_peaks(&t, 5.0), 1);
+}
 
 #[test]
 fn gen017_c08_sine_back_emf() {
@@ -749,7 +817,7 @@ fn loaded_bldc(set: &str, stim: &str) -> String {
 /// work on the load, and the energy of the windings and of the rotor. The star point is tied to
 /// ground with 10 GOhm.
 fn bldc_rules(c: &Case, t: &Table) -> Checked {
-    let star = inner(t, "star").iter().fold(0.0f64, |a, v| a.max(v.abs()));
+    let star = largest(inner(t, "star"));
     kcl(t, &["u", "v", "w"], 1e-6, OPEN + star / 9e9)?;
     let electric = power_in(t, &[("u", "u"), ("v", "v"), ("w", "w")]);
     let (w, load, shaft) = (

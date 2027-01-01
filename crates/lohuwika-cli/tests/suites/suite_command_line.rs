@@ -29,6 +29,8 @@ mod run_warnings;
 mod step;
 #[path = "../stream_output.rs"]
 mod stream_output;
+#[path = "../test_cmd.rs"]
+mod test_cmd;
 #[path = "../threads.rs"]
 mod threads;
 #[path = "../trace_cli.rs"]

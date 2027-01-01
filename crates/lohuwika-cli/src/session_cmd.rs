@@ -676,4 +676,44 @@ mod tests {
         assert!(!peer.go_on());
         assert!(LATEST_END > LAST_REQUESTS);
     }
+
+    fn params(v: Value) -> Map<String, Value> {
+        v.as_object().expect("object").clone()
+    }
+
+    #[test]
+    fn a_number_may_be_a_text_as_in_a_netlist() {
+        let p = params(json!({"a": "4.7k", "b": 2, "c": "x", "d": true, "e": "1e999"}));
+        assert_eq!(number(&p, "a"), Ok(4700.0));
+        assert_eq!(number(&p, "b"), Ok(2.0));
+        for key in ["c", "d", "e", "missing"] {
+            let text = format!("\"{key}\" must be a number, or a text such as \"4.7k\"");
+            assert_eq!(number(&p, key), Err((INVALID_PARAMS, text)), "{key}");
+        }
+    }
+
+    #[test]
+    fn get_returns_the_rows_from_and_to_both_included() {
+        use lohuwika_core::sim::circuit::Sample;
+        let sample = |time: f64| Sample {
+            time,
+            volts: vec![0.0, 2.0 * time],
+            amps: vec![-time],
+        };
+        let r = SimResult {
+            samples: vec![sample(1.0), sample(2.0), sample(3.0), sample(4.0)],
+            ..SimResult::default()
+        };
+        // Place 2 is past the two node voltages: the first current.
+        let columns = [("v(a)".to_owned(), 1), ("I(R1)".to_owned(), 2)];
+        let ask = |v: Value| get(&params(v), &columns, &r);
+        assert_eq!(
+            ask(json!({"from": 2, "to": 3, "signals": ["i(r1)"]})),
+            Ok(json!({"time": [2.0, 3.0], "signals": {"I(R1)": [-2.0, -3.0]}}))
+        );
+        assert_eq!(
+            ask(json!({"from": 5})),
+            Ok(json!({"time": [], "signals": {"v(a)": [], "I(R1)": []}}))
+        );
+    }
 }

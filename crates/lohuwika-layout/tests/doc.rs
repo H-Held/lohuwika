@@ -105,7 +105,8 @@ fn doc_covers_the_field_tool_and_its_codes() {
     // LoHuWiKa#046: every `E094n` of `src/field` has a row, and the field sections exist.
     let field_dir = format!("{SRC}/field");
     let codes = codes(&[&field_dir], "E094");
-    assert_eq!(codes, ["E0940", "E0941", "E0942"]);
+    // TC-047-3: E0943 and E0944 of `field --freq` (LoHuWiKa#047, `src/field/emc.rs`).
+    assert_eq!(codes, ["E0940", "E0941", "E0942", "E0943", "E0944"]);
     let doc = fs::read_to_string(DOC).expect("docs/api/layout.md");
     for need in codes.iter().map(|c| format!("| {c} |")).chain(
         [
@@ -209,6 +210,39 @@ fn kelvin_doc_explains_every_finding_and_code() {
             "../api/layout.md#tol-kelvin-sense-connection-of-shunts-lohuwika085"
         ]
     );
+}
+
+/// Sections and code rows of the `peec` tool that `doc` lacks (LoHuWiKa#080).
+fn missing_peec(doc: &str, codes: &[String]) -> Vec<String> {
+    codes
+        .iter()
+        .map(|c| format!("| {c} |"))
+        .chain(
+            [
+                "## Tool `peec`: reduced model of the board network (PRIMA, LoHuWiKa#080)",
+                "`--reduce <order>`",
+                "`--ports <plus>:<minus>,...`",
+                "`--fmax <Hz>`",
+                "`-o <model.cir>`",
+                "`passivity`",
+            ]
+            .map(str::to_owned),
+        )
+        .filter(|n| !doc.contains(n.as_str()))
+        .collect()
+}
+
+#[test]
+fn doc_covers_the_peec_tool_and_its_codes() {
+    let codes = codes(&[&format!("{SRC}/peec")], "E114");
+    assert_eq!(
+        codes,
+        ["E1140", "E1141", "E1142", "E1143", "E1144", "E1145"]
+    );
+    let doc = fs::read_to_string(DOC).expect("docs/api/layout.md");
+    assert_eq!(missing_peec(&doc, &codes), Vec::<String>::new());
+    let broken = doc.replace("| E1144 |", "| E1414 |");
+    assert_eq!(missing_peec(&broken, &codes), ["| E1144 |"]);
 }
 
 /// LoHuWiKa#037: the codes, columns, keys and options of `thermal`.

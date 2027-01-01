@@ -323,4 +323,26 @@ mod tests {
         // Catalog, pages, info, 2 fonts, 2 x 95 glyphs, page and content.
         assert_eq!(objects, 5 + 190 + 2);
     }
+
+    #[test]
+    fn whole_numbers_keep_their_zeros() {
+        assert_eq!(n(100.0), "100");
+        assert_eq!(n(-10.5), "-10.5");
+        assert_eq!(n(f64::INFINITY), "0");
+    }
+
+    #[test]
+    fn a_polyline_needs_two_points() {
+        let mut p = Page::default();
+        p.polyline(&[]);
+        p.polyline(&[(1.0, 2.0)]);
+        assert_eq!(p.ops, "");
+        p.polyline(&[(1.0, 2.0), (3.0, 4.0)]);
+        assert_eq!(p.ops, "1 2 m\n3 4 l\nS\n");
+    }
+
+    #[test]
+    fn control_characters_cannot_end_a_string() {
+        assert_eq!(literal("a\nb\u{7f}"), "(a?b?)");
+    }
 }

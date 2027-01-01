@@ -203,3 +203,6 @@ impl PartChecker<'_> {
             .report(p.code, loc, &p.message, "see SPEC.md section 19", 1);
     }
 }
+
+#[cfg(test)]
+mod tests;

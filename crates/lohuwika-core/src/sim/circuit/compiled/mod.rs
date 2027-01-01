@@ -16,8 +16,8 @@
 //! Environment, for tests and measurements: `LOHUWIKA_CODE=table` runs the programs as
 //! tables, `LOHUWIKA_SIMD=base` the device loops without AVX2,
 //! `LOHUWIKA_FORMULAS=interpreter` every formula through the interpreter ([`formula`]),
-//! `LOHUWIKA_STEP=code` the loops around the programs as machine code too (prototype,
-//! [`code::whole`]). None changes a bit.
+//! `LOHUWIKA_STEP=loops` the loops around the programs without the machine code of
+//! [`code::whole`]. None changes a bit.
 
 mod code;
 mod devices;
@@ -219,7 +219,7 @@ struct Compiled<'a> {
     /// Nodes that only leakage can hold, each with the terms of its conductance.
     weak: Vec<(Group, Terms)>,
     /// Statements of the program per step, for [`code::whole`] only.
-    step_code: Option<Vec<code::Stmt>>,
+    step_code: Option<Arc<[code::Stmt]>>,
 }
 
 fn random(state: &mut u64) -> f64 {
@@ -323,11 +323,13 @@ fn cores(
 
 /// Settings and circuit features only [`super::transient`] knows.
 fn unsupported(c: &Circuit, cfg: &Settings) -> Option<&'static str> {
+    // The guard of the fast mode knows only the predictor of the trapezoid rule.
+    let guarded = cfg.fast.is_some();
     let valid = cfg.stop > 0.0 && cfg.max_step > 0.0 && cfg.abs_tol > 0.0 && cfg.rel_tol > 0.0;
     let checks = [
         (!valid, "invalid settings"),
-        (!cfg.adaptive, "fixed step"),
-        (cfg.method == Method::BDF2, "integration method"),
+        (!cfg.adaptive && guarded, "fixed step"),
+        (cfg.method == Method::BDF2 && guarded, "integration method"),
         (cfg.lte_method != LteMethod::Predictor, "step doubling"),
         (!cfg.predict_guess, "no extrapolated start"),
         (cfg.reuse_jacobian || cfg.lte_chgtol > 0.0, "solver option"),
@@ -781,9 +783,10 @@ fn build<'a>(
     let saved = shared
         .as_ref()
         .and_then(|(plans, shape)| plans.fitting(shape, &orders));
-    let mut step_code = None;
+    let mut step_code: Option<Arc<[code::Stmt]>> = None;
     let (programs, mut memory, team) = if let Some(saved) = saved {
         let memory = saved.memory(&memory, &st);
+        step_code.clone_from(&saved.step);
         (Arc::clone(&saved.programs), memory, None)
     } else {
         let share = shared.is_none();
@@ -820,8 +823,8 @@ fn build<'a>(
                 nonlinear,
             )
         };
-        if native && !nonlinear && (cfg!(test) || env("LOHUWIKA_STEP", "code")) {
-            step_code = Some(plan.code[STEP].clone());
+        if native && !nonlinear {
+            step_code = Some(plan.code[STEP].as_slice().into());
         }
         let size = plan.memory.len();
         let program = |k: usize| {
@@ -842,6 +845,7 @@ fn build<'a>(
                     orders,
                     programs: Arc::clone(&programs),
                     memory: plan.memory.clone(),
+                    step: step_code.clone(),
                 }));
             }
         }
@@ -930,4 +934,47 @@ pub(super) fn run(
     }
     ran?;
     Ok((result, plan))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_switch_changes_only_beyond_its_hysteresis() {
+        let s = Switch {
+            p: 1,
+            m: 0,
+            siemens: [0.0, 1.0],
+            threshold: 2.0,
+            hysteresis: 0.5,
+            initial: false,
+            settles: false,
+            driven: false,
+        };
+        // On stays down to 1.5, off stays up to 2.5.
+        assert!(s.wants(true, 1.5) && !s.wants(true, 1.499));
+        assert!(!s.wants(false, 2.5) && s.wants(false, 2.501));
+        assert_eq!((s.level(true), s.level(false)), (1.5, 2.5));
+    }
+
+    #[test]
+    fn the_random_numbers_repeat_from_a_seed_and_stay_in_the_unit_range() {
+        // By hand from state 1: 1 ^ (1 << 13) = 8193, 8193 ^ (8193 >> 7 = 64) = 8257,
+        // 8257 ^ (8257 << 17) = 1082269761. The value is its upper 53 bits:
+        // (1082269761 >> 11 = 528452) / 2^53.
+        let mut state = 1;
+        let first = random(&mut state);
+        assert_eq!(
+            (first, state),
+            (528_452.0 / 9_007_199_254_740_992.0, 1_082_269_761)
+        );
+        for _ in 0..1000 {
+            let x = random(&mut state);
+            assert!((0.0..1.0).contains(&x), "{x}");
+        }
+        // xorshift never leaves 0.
+        let mut zero = 0;
+        assert_eq!((random(&mut zero), zero), (0.0, 0));
+    }
 }

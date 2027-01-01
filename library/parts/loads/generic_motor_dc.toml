@@ -4,7 +4,7 @@ format_version = "0.2"
 [part]
 id = "generic_motor_dc"
 name = "Brushed DC motor"
-version = "0.3.0"
+version = "0.3.2"
 category = "motor/dc"
 description = """
 Brushed DC motor with permanent magnets:
@@ -211,7 +211,7 @@ description = "The speed is that of the drive shaft_speed, whatever torque this 
 
 [model]
 kind = "subcircuit"
-internal_nodes = ["n1", "n2", "omega", "n3", "n4", "theta", "t_rise"]
+internal_nodes = ["n1", "n2", "omega", "n3", "n4", "theta", "t_rise", "brush"]
 
 [[model.elements]]
 name = "Rw"
@@ -263,15 +263,33 @@ expr = "r_winding * tc_cu * (ambient_temp + V(t_rise) - 20) * I(Lw)"
 feature = "thermal"
 when_disabled = "short"
 
-# V(n2, n3) = v_brush + i / 1 MS above v_brush; 1 pS below it.
+# V(n2, n3) = v_brush + i / 1 MS above v_brush; 1 pS below it. The net brush solves this for the
+# current of the winding, so an open rest of the solver is a voltage of the brushes and not a
+# current that enters one terminal and does not leave the other (LoHuWiKa#387).
 [[model.elements]]
 name = "Bbrush"
 type = "B"
-source = "current"
+source = "voltage"
 nodes = ["n2", "n3"]
-expr = "1e-12 * V(n2, n3) + 1e6 * (uramp(V(n2, n3) - v_brush) - uramp(0 - V(n2, n3) - v_brush))"
+expr = "V(brush)"
 feature = "brush_drop"
 when_disabled = "short"
+
+[[model.elements]]
+name = "Bamps"
+type = "B"
+source = "current"
+nodes = ["0", "brush"]
+expr = "I(Lw)"
+feature = "brush_drop"
+
+[[model.elements]]
+name = "Bcontact"
+type = "B"
+source = "current"
+nodes = ["brush", "0"]
+expr = "1e-12 * V(brush) + 1e6 * (uramp(V(brush) - v_brush) - uramp(0 - V(brush) - v_brush))"
+feature = "brush_drop"
 
 [[model.elements]]
 name = "Bcoulomb"
@@ -282,12 +300,15 @@ expr = "t_coulomb * tanh(V(omega) / 0.5)"
 feature = "coulomb_friction"
 
 # The current of this source is the torque that keeps the speed.
+# The comparison with the time makes 1 ns a breakpoint. The solver starts there again, so a speed that
+# is there at time 0 with `uic` needs its large torque in one step only and does not make the torque
+# of Cinertia ring (LoHuWiKa#386).
 [[model.elements]]
 name = "Bspeed"
 type = "B"
 source = "voltage"
 nodes = ["omega", "0"]
-expr = "shaft_speed"
+expr = "time > 1e-9 ? shaft_speed : shaft_speed"
 feature = "speed_input"
 
 # Angle: 1 V = 1e9 rad, so its error never limits the time step of the motor. At time 0

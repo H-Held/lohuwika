@@ -15,8 +15,8 @@ use balance::{
     OPEN,
 };
 use part_file::{
-    close, finite, last, reference, refused, refuses_a_vendor_id, run, signal, table, value, Case,
-    PartFile,
+    close, finite, last, reference, refused, refused_by_limit, refuses_a_vendor_id, run, signal,
+    table, value, Case, PartFile,
 };
 use support::{cli, Table, ROOT};
 
@@ -395,12 +395,7 @@ fn led_rules(c: &Case, t: &Table) -> Checked {
     every_row(t, "LED takes power", |k| v[k] * i[k] >= -v[k] * OPEN)?;
     every_row(t, "light", |k| light[k] >= 0.0)?;
     let (warm, hot) = (signal(t, "ambient_temp"), signal(t, "temp_junction"));
-    let r_th = if c.has("thermal") {
-        c.value("r_th")
-    } else {
-        0.0
-    };
-    let rise = v[0] * i[0] * r_th;
+    let rise = v[0] * i[0] * c.value_if("thermal", "r_th");
     let terms = [("junction", hot[0]), ("ambient", -warm[0]), ("rise", -rise)];
     closes("LED heat", &terms, 1e-6, 0.0)?;
     let (n, r_s) = (c.value("n_ideality") * 0.02585, c.value("r_series"));
@@ -419,6 +414,30 @@ fn led_rules(c: &Case, t: &Table) -> Checked {
         1e-6,
         OPEN,
     )
+}
+
+/// LoHuWiKa#385 C1: a strip that is dark at its nominal voltage stops before the run.
+#[test]
+fn ctl385_c01_nominal_voltage_not_above_the_knee() {
+    for set in [
+        "v_nominal=1",
+        "v_nominal=9",
+        "v_knee=12",
+        "v_knee=30",
+        "v_nominal=24 v_knee=24",
+    ] {
+        refused_by_limit(STRIP, "v_knee_below_v_nominal", &strip(set, ""));
+    }
+}
+
+/// LoHuWiKa#385 C2: a knee just below the nominal voltage is valid, and so is a supply below
+/// the knee.
+#[test]
+fn ctl385_c02_nominal_voltage_above_the_knee() {
+    let t = table(&strip("r_rail=0 v_knee=11.99", ""));
+    close(-last(&t, "i(v1)"), 1.2, 1e-3);
+    let t = table(&strip("v_nominal=24 v_knee=18", ""));
+    assert!(last(&t, "i(v1)").abs() <= 1e-9);
 }
 
 /// The strip gives its power to the rails and to the LEDs, which take no more than their
@@ -449,14 +468,10 @@ fn strip_rules(c: &Case, t: &Table) -> Checked {
         }
         let terms = [("in", v[k] * i[k]), ("rails", -rail), ("LEDs", -lamps)];
         closes("strip power", &terms, 1e-6, v[k] * 10.0 * OPEN)?;
-        // Known defect of the part: it allows `v_nominal` below `v_knee` and then gives power
-        // (-0.46 A at 12 V with v_nominal=1). This rule waits for a limit in the part file.
-        if nominal < knee {
-            continue;
-        }
         let most = 4.0 * share * (v[k] - knee).max(0.0) / (nominal - knee);
-        let ok = |_| (0.0..=most * (1.0 + 1e-9) + 1e-9).contains(&i[k]);
-        every_row(t, "strip current", ok)?;
+        if !(0.0..=most * (1.0 + 1e-9) + 1e-9).contains(&i[k]) {
+            return Err(format!("strip current at {} s", t.col("time")[k]));
+        }
     }
     Ok(())
 }
@@ -524,7 +539,8 @@ fn pot_rules(c: &Case, t: &Table) -> Checked {
     )
 }
 
-/// Each rule of the runs at the limits finds a wrong part.
+/// The rules of the runs at the limits find a wrong part. The tests of `support/balance.rs` cover
+/// the other rules.
 #[test]
 fn rules_detect_a_wrong_part() {
     let run =
@@ -574,8 +590,16 @@ mod speed_medium {
         assert_eq!(runs, 5 + 2 * 6 + 2);
         let part = PartFile::read(STRIP);
         // Drive `dim`; i_per_metre, v_nominal, v_knee and r_rail have no `max`.
-        let at_12_v =
-            |set: &str, stim: &str| strip(set, &format!("{stim}\n{}", probes(&["vplus", "gnd"])));
+        // TC-385-1: `v_nominal` not above `v_knee` is E1472 since LoHuWiKa#385.
+        let at_12_v = |set: &str, stim: &str| {
+            let knee = if set.starts_with("v_nominal=1e0") {
+                " v_knee=0.5"
+            } else {
+                ""
+            };
+            let lines = format!("{stim}\n{}", probes(&["vplus", "gnd"]));
+            strip(&format!("{set}{knee}"), &lines)
+        };
         assert_eq!(part.checked_at_every_limit(at_12_v, strip_rules), 4 + 4 + 2);
         let runs = PartFile::read(LAMP).checked_at_every_limit(switched_lamp, lamp_rules);
         assert_eq!(runs, 2 * (4 + 1));

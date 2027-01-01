@@ -35,6 +35,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `lohuwika layout coil` | `cli/pcb_coils::c21_documented_commands_run` `layout/coil::c1_straight_track_has_the_values_of_the_formula` `layout/coil::c2_a_zone_like_a_track_has_its_values` `layout/coil::c4_square_spiral_is_near_the_wheeler_formula` `layout/coil::c6_two_layers_with_a_via` `layout/coil::an_arc_has_the_inductance_of_a_neumann_sum` `layout/coil::the_tool_hf_has_the_same_values_at_low_frequency` | `layout/coil::c16_too_many_pieces` `layout/coil::c5_the_direction_of_the_current_counts` |
 | `layout coil`, copper of another net | `layout/coil::c4_square_spiral_is_near_the_wheeler_formula` | `layout/coil::c17_copper_of_another_net_is_a_warning` |
 | `[[coil]]` of the layout config | `layout/coil::c3_use_tracks_ignores_zones` | `layout/coil::config_errors` |
+| `[parasitics]` of the layout config | `layout/parasitics::c13_a_net_of_the_config_must_exist` | `cli/board_parasitics::c13_an_unknown_net_of_the_config` |
 | `lohuwika layout hf` | `layout/hf::c5_c12_high_frequency_returns_under_the_trace` `layout/hf::c1_bar_self_inductance_equals_ruehli` | `layout/hf::c10_negative_frequency_is_e0951` `layout/hf::c7_too_fine_grid_stops_before_the_matrix` |
 | `lohuwika layout thermal` | `layout/thermal::c1_fin_matches_the_formula` `layout/thermal::a_board_cools_by_radiation_with_the_fourth_power_in_kelvin` | `layout/thermal::c2_without_convection_on_one_side_the_fin_check_fails` `layout/thermal::c10_with_half_the_copper_conductivity_the_fin_check_fails` |
 | `lohuwika layout scenario` | `cli/layout_cli::scenario_writes_its_report` `layout/scenario::c8_small_board_writes_the_whole_report` `layout/scenario::c2_c5_c9_edge_cascade_starts_at_the_screw` | `cli/layout_cli::scenario_errors` `layout/scenario::wrong_scenario_files` `layout/scenario::physics_checks_find_a_wrong_log` |
@@ -227,8 +228,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `layout --strict` | `layout/dc_ipc::c3_c4_c5_narrow_track_is_a_finding_and_strict_exits_3` | `cli/layout_cli::ipc_check_options_and_exit_codes` |
 | `layout dc`, `layout coil`: board without a thickness | `layout/coil::t372_board_without_a_real_thickness` | `layout/coil::t372_board_without_a_real_thickness` `layout/thermal::setup_errors_are_e0903` |
 | `layout --delta-t` | `cli/layout_cli::ipc_check_options_and_exit_codes` | `layout/dc_ipc::c7_delta_t_out_of_range_is_e0960` |
-| `layout --freq` | `cli/layout_cli::hf_through_the_cli` `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::freq_belongs_to_hf_and_hf_needs_it` `cli/layout_cli::hf_through_the_cli` |
+| `layout --freq` | `cli/layout_cli::hf_through_the_cli` `layout/hf::c14_log_list_gives_one_result_per_point` `cli/layout_cli::field_freq_through_the_cli` `layout/emc::default_list_and_views_of_r1` | `layout/hf::freq_belongs_to_hf_and_hf_needs_it` `cli/layout_cli::hf_through_the_cli` `layout/emc::freq_belongs_to_hf_and_field` `layout/emc::c8_empty_frequency_list_is_e0944_and_writes_nothing` |
 | `[hf]` of the layout config | `layout/hf::hf_config_section` | `layout/hf::hf_config_section` |
+| `lohuwika layout peec` | `layout/prima::c1_twenty_states_of_two_ports_within_half_a_db` `cli/prima::c5_step_response_of_the_reduced_model_matches_the_network` | `cli/prima::c6_too_small_model_fails_the_step_comparison` `layout/prima::c6_two_states_report_more_than_3_db` |
+| `layout --reduce` | `cli/layout_cli::peec_through_the_cli` `layout/prima::c1_twenty_states_of_two_ports_within_half_a_db` | `layout/prima::fmax_and_usage_errors` `layout/prima::c2_order_of_the_network_size_is_e1140` |
+| `layout --ports` | `cli/layout_cli::peec_through_the_cli` `layout/prima::c1_full_network_equals_hf` | `layout/prima::c7_unknown_port_is_e1141` `layout/prima::wrong_port_lists_are_e1143` |
+| `layout --fmax` | `cli/layout_cli::peec_through_the_cli` `layout/prima::fmax_and_usage_errors` | `layout/prima::fmax_and_usage_errors` |
 | `report --pdf` | `cli/pdf_report::c1_report_of_an_example_is_a4_with_embedded_fonts_and_all_checks` | `cli/pdf_report::c2_unwritable_output_gives_e1301_and_no_file` |
 | `report --checks` | `cli/pdf_report::c3_config_checks_choose_by_pattern` | `cli/pdf_report::c4_pattern_without_match_gives_e1300` |
 | `report --exclude` | `cli/pdf_report::c5_exclude_wins_with_a_notice` | `cli/pdf_report::exclude_of_every_check_gives_e1306` |
@@ -361,6 +366,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `[[drives]]` of a library part | `cli/stimulus::lib012_c01_default_without_a_stimulus` | `cli/stimulus::names_of_drives_are_unique_in_the_part` |
 | `.board` | `cli/pcb_coils::c7_c12_step_into_the_coil` `cli/pcb_coils::path_counts_from_the_file_with_the_line` `cli/pcb_coils::every_analysis_takes_the_coil` `cli/pcb_coils::project_files_and_kicad_projects` | `cli/pcb_coils::project_files_and_kicad_projects` `cli/pcb_coils::c10_missing_board` `cli/pcb_coils::other_commands_take_or_refuse_the_board` |
 | `coil=` of an inductor | `cli/pcb_coils::c7_c12_step_into_the_coil` `cli/pcb_coils::c11_typed_inductance` | `cli/pcb_coils::c8_c9_errors_in_the_netlist` |
+| `parasitics=` of `.board` | `cli/board_parasitics::c5_c6_a_load_step_drops_the_voltage_of_its_pad` `cli/board_parasitics::c3_c4_off_changes_nothing` | `cli/board_parasitics::c2_the_words_of_parasitics` `cli/board_parasitics::c11_a_missing_part_leaves_its_net_ideal` |
 | `run --cache` with a board | `cli/pcb_coils::stored_results_know_the_board` | `cli/pcb_coils::stored_results_know_the_board` |
 | `.stim` | `cli/stimulus::lib012_c04_steps` | `cli/stimulus::malformed_lines_are_refused` |
 | `stim` of a reference test | `cli/stimulus::lib012_c29_one_reference_test_per_mode` | `cli/stimulus::stimuli_of_a_reference_test_are_checked` |
@@ -369,12 +375,12 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | `generic_motor_ac_3ph +delta` | `cli/motor_induction::mot231_c21_delta_at_a_lower_voltage` | `cli/motor_induction::without_delta_the_lower_voltage_is_too_low` |
 | `generic_motor_ac_1ph` with its signals | `cli/motor_induction::single_phase_transient_against_an_own_integration` `cli/motor_induction::mot231_c24_symmetrical_two_phase_motor` | `cli/motor_induction::mot231_c26_main_winding_alone_does_not_start` `cli/motor_induction::mot231_c27_turns_ratio_of_zero` |
 | `generic_motor_dc` with its signals | `cli/motors::mot014_c11_speed_and_time_constant` `cli/motors::mot014_c09_power_balance` | `cli/motors::mot014_c33_power_balance_detects_a_wrong_loss` `cli/motors::mot014_c04_inertia_of_zero` |
-| `generic_motor_dc +brush_drop` | `cli/motors::mot014_c14_brush_drop` | `cli/motors::mot014_c10_supply_below_the_brush_drop` |
+| `generic_motor_dc +brush_drop` | `cli/motors::mot014_c14_brush_drop` `cli/motors::t387_c1_both_pin_currents_are_equal` | `cli/motors::mot014_c10_supply_below_the_brush_drop` |
 | `generic_motor_dc +coulomb_friction` | `cli/motors::transient_with_all_features` | `cli/motors::mot014_c15_default_features_change_nothing` |
 | `generic_motor_dc +thermal` | `cli/motors::mot014_c16_winding_heats_up` | `cli/motors::mot014_c17_heat_capacity_of_zero` |
 | `generic_motor_stepper` with its signals | `cli/motor_stepper::mot232_c28_twenty_full_steps` `cli/motor_stepper::mot232_c29_static_torque` `cli/motor_stepper::power_balance_at_constant_speed` | `cli/motor_stepper::mot232_c36_overload_loses_steps` `cli/motor_stepper::mot232_c31_steps_per_rev_of_zero` |
 | `generic_motor_stepper +detent` | `cli/motor_stepper::transient_against_an_own_integration` `cli/motor_stepper::detent_holds_without_current` | `cli/motor_stepper::mot232_c30_default_changes_nothing` |
-| `generic_motor_dc` as a generator, `+speed_input` | `cli/generator::gen017_c02_c03_loaded_dc_generator` `cli/generator::gen017_c05_dc_generator_driven_by_a_torque` | `cli/generator::gen017_c04_shaft_speed_needs_its_feature` `cli/generator::gen017_c06_shaft_torque_is_clamped` |
+| `generic_motor_dc` as a generator, `+speed_input` | `cli/generator::gen017_c02_c03_loaded_dc_generator` `cli/generator::gen017_c05_dc_generator_driven_by_a_torque` `cli/generator::t386_c1_given_speed_at_the_start` `cli/generator::t386_c3_ramp_of_the_given_speed` | `cli/generator::gen017_c04_shaft_speed_needs_its_feature` `cli/generator::gen017_c06_shaft_torque_is_clamped` `cli/generator::t386_jump_of_the_given_speed_during_the_run` |
 | `generic_motor_bldc_3ph` | `cli/generator::gen017_c08_sine_back_emf` `cli/generator::gen017_c10_bridge_with_a_resistor` | `cli/generator::gen017_c33_all_phases_open` `cli/generator::gen017_c12_unknown_shape` |
 | `generic_motor_hub_bldc` | `cli/generator::gen017_c13_steady_speed_at_half_throttle` `cli/generator::braking_follows_the_reference` | `cli/generator::gen017_c32_closure_detects_a_wrong_loss` `cli/generator::gen017_c27_c28_impossible_vehicle` `cli/generator::gen017_c29_bus_open_or_too_low` |
 | `generic_motor_hub_bldc`, `regeneration` | `cli/generator::gen017_c15_regenerative_braking_charges_the_battery` | `cli/generator::gen017_c18_without_regeneration` `cli/generator::gen017_c17_full_battery_takes_nothing` |
@@ -417,7 +423,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | stepwise run, snapshot | `core/stepwise::step029_c07_restore_reproduces_the_run` | `core/stepwise::step029_c08_snapshot_of_another_circuit_fails_with_e0351` |
 | library part in a netlist | `cli/library_parts::lib010_c01_divider` | `cli/library_parts::all_card_errors_in_one_run` |
 | reference test of a part | `cli/library_parts::every_stimulus_and_expectation_kind` | `cli/library_parts::every_expectation_kind_detects_a_wrong_value` |
-| parts `generic_led`, `generic_led_strip` | `cli/led_lamp_pot::ctl234_c25_self_heating` `cli/led_lamp_pot::ctl234_c27_powers_of_the_strip` | `cli/led_lamp_pot::ctl234_c26_negative_thermal_resistance` `cli/led_lamp_pot::ctl234_c28_dimmer_above_one` |
+| parts `generic_led`, `generic_led_strip` | `cli/led_lamp_pot::ctl234_c25_self_heating` `cli/led_lamp_pot::ctl234_c27_powers_of_the_strip` `cli/led_lamp_pot::ctl385_c02_nominal_voltage_above_the_knee` | `cli/led_lamp_pot::ctl234_c26_negative_thermal_resistance` `cli/led_lamp_pot::ctl234_c28_dimmer_above_one` `cli/led_lamp_pot::ctl385_c01_nominal_voltage_not_above_the_knee` |
 | part `generic_lamp_incandescent` | `cli/led_lamp_pot::ctl234_c30_cold_start` | `cli/led_lamp_pot::ctl234_c31_cold_ratio_out_of_range` |
 | part `generic_potentiometer` | `cli/led_lamp_pot::ctl234_c38_audio_tracks` | `cli/led_lamp_pot::ctl234_c40_unknown_taper` |
 | part `generic_relay` | `cli/relay_button::ctl015_c15_pull_in_and_drop_out` `cli/relay_button::ctl015_c19_bounce_of_the_relay` | `cli/relay_button::ctl015_c16_between_the_thresholds` `cli/relay_button::ctl015_c18_drop_out_above_pull_in` |
@@ -428,7 +434,7 @@ Every public feature, command, option and diagnostic code with a positive and a 
 | part `generic_solar_panel` | `cli/solar_panel::src236_c31_standard_conditions` `cli/solar_panel::src236_c36_one_dark_substring` | `cli/solar_panel::src236_c34_values_that_do_not_fit_each_other` `cli/solar_panel::src236_c35_no_light_no_power` |
 | part `generic_servo_hobby`, pulse and motion | `cli/servo::ctl233_c07_angle_of_the_pulse` `cli/servo::ctl233_c11_travel_time` | `cli/servo::ctl233_c08_short_pulse_is_ignored` `cli/servo::ctl233_c09_supply_too_low` |
 | part `generic_servo_hobby`, `angle_start` | `cli/servo::ctl310_c02_start_at_the_end_of_the_range` | `cli/servo::ctl310_c01_start_above_the_range` |
-| part `generic_servo_hobby`, load and current | `cli/servo::ctl233_c13_supply_current` `cli/servo::power_balance_of_the_servo` | `cli/servo::ctl233_c12_load_above_the_stall_torque` `cli/servo::ctl233_c14_stalled_supply_current` |
+| part `generic_servo_hobby`, load and current | `cli/servo::ctl233_c13_supply_current` `cli/servo::power_balance_of_the_servo` `cli/servo::t388_c2_power_just_enough` | `cli/servo::ctl233_c12_load_above_the_stall_torque` `cli/servo::ctl233_c14_stalled_supply_current` `cli/servo::t388_c1_more_power_at_the_shaft_than_from_the_supply` |
 | part `generic_wind_turbine` | `cli/wind::src237_c39_c40_start_from_standstill` `cli/wind::src237_c45_energy_while_the_wind_rises` | `cli/wind::src237_c41_cp_max_above_the_betz_limit` `cli/wind::src237_c42_c57_no_wind` |
 | wind turbine `+rectifier` | `cli/wind::energy_balance_while_the_speed_rises` | `cli/wind::src237_c46_rectifier_blocks` |
 | wind turbine `+power_limit` | `cli/wind::src237_c43_power_limit` | `cli/wind::src237_c44_no_power_limit` |
@@ -527,7 +533,7 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E0011 | `library/valid/manifest_dependencies` | `library/invalid/E0011_duplicate_id` |
 | E0012 | `library/valid/pins_all_keys` | `library/invalid/E0012_invalid_name` |
 | E0013 | `library/valid/pins_all_keys` | `library/invalid/E0013_duplicate_name` |
-| E0014 | `library/valid/manifest_dependencies` | `library/invalid/E0014_version` |
+| E0014 | `library/valid/manifest_dependencies` | `library/invalid/E0014_version`, `library/invalid/E0014_prerelease` |
 | E0020 | `library/valid/source_standard` | `library/invalid/E0020_source_title` |
 | E0021 | `library/valid/source_spice_model` | `library/invalid/E0021_license` `library/invalid/E0021_spice_model_license` |
 | E0022 | `library/valid/quality_datasheet` | `library/invalid/E0022_quality_datasheet` `library/invalid/E0022_vendor_verified` |
@@ -709,6 +715,8 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E0940 | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::c10_unknown_reference_net_is_e0940` |
 | E0941 | `layout/field::ref_net_option_wins_over_the_config` | `layout/field::reference_net_sets_zero_and_unsolved_net_is_e0941` |
 | E0942 | `layout/field::png_dir_holds_one_image_per_layer` | `layout/field::png_dir_that_cannot_be_created_is_e0942` |
+| E0943 | `layout/emc::c3_near_field_above_a_straight_track_equals_biot_savart` | `layout/emc::c9_near_field_height_must_be_above_the_copper` |
+| E0944 | `layout/emc::default_list_and_views_of_r1` | `layout/emc::c8_empty_frequency_list_is_e0944_and_writes_nothing` |
 | E0950 | `layout/hf::c9_c15_same_input_same_output_without_warnings` | `layout/hf::c7_too_fine_grid_stops_before_the_matrix` |
 | E0951 | `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::c10_negative_frequency_is_e0951` |
 | E0952 | `layout/hf::c14_log_list_gives_one_result_per_point` | `layout/hf::unreadable_frequency_lists_are_e0952` |
@@ -791,6 +799,12 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1131 | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | E1132 | `cli/fit::c1_c2_poles_of_a_known_function` | `cli/fit::c8_c9_wrong_data` |
 | E1133 | `cli/fit::c4_c5_model_beside_the_circuit_in_a_transient` | `cli/fit::output_equal_to_the_input_is_refused` |
+| E1140 | `layout/prima::c1_twenty_states_of_two_ports_within_half_a_db` | `layout/prima::c2_order_of_the_network_size_is_e1140` |
+| E1141 | `layout/prima::c1_twenty_states_of_two_ports_within_half_a_db` | `layout/prima::c7_unknown_port_is_e1141` |
+| E1142 | `layout/prima::reduced_model_keeps_dc_and_converges_to_the_network` | `layout/prima::reduction_failures_are_e1142` |
+| E1143 | `layout/prima::c1_full_network_equals_hf` | `layout/prima::wrong_port_lists_are_e1143` |
+| E1144 | `layout/prima::c3_reduced_model_has_no_negative_real_part` | `layout/prima::c4_negative_resistor_is_rejected_with_its_frequency` |
+| E1145 | `layout/prima::same_input_same_model` | `layout/prima::unwritable_model_is_e1145` |
 | E1150 | `cli/harmonic_balance::c2_clipper_equals_a_long_transient` | `cli/harmonic_balance::c6_hard_switching` |
 | E1151 | `cli/harmonic_balance::c7_number_of_harmonics` | `cli/harmonic_balance::c7_number_of_harmonics` |
 | E1152 | `cli/harmonic_balance::c1_low_pass` | `cli/harmonic_balance::c8_sources_that_are_no_harmonic` |
@@ -964,3 +978,6 @@ MCP server of LoHuWiKa#021, spec [docs/api/mcp.md](api/mcp.md).
 | E1546 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
 | E1547 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_sweep_and_tolerance_do_not_run_together` |
 | E1548 | `cli/project_sidecar::c13_tolerance_is_tol_and_mc` | `cli/project_sidecar::c14_wrong_tolerance` |
+| E1550 | `layout/parasitics::c13_a_net_of_the_config_must_exist` | `cli/board_parasitics::c13_an_unknown_net_of_the_config` |
+| E1551 | `layout/capacitance::c5_c6_a_microstrip_fits_hammerstad_and_jensen` | `cli/board_capacitance::c4_errors_end_with_exit_1` |
+| E1552 | `cli/board_coupling::c7_ten_coils` | `cli/board_coupling::c8_the_same_copper_twice_is_not_physical` |

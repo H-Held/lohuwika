@@ -16,9 +16,12 @@ use balance::{
 use lohuwika_libformat::diag::Diagnostics;
 use lohuwika_libformat::part::check_part_file;
 use lohuwika_libformat::part::def::PartDef;
-use part_file::{integral, Case, FewParts, PartFile};
+use part_file::{
+    finite, integral, run, signal as col, signal_at as at, signal_last as last, table_of, Case,
+    FewParts, PartFile,
+};
 use serde_json::Value;
-use support::{cli, Run, Scratch, Table, ROOT};
+use support::{cli, Run, Table, ROOT};
 
 const IDS: [&str; 5] = ["li_nmc", "li_lfp", "lead_acid", "nimh", "primary_alkaline"];
 const SIGNALS: [&str; 15] = [
@@ -43,25 +46,13 @@ fn library() -> String {
     format!("{ROOT}/library")
 }
 
-/// `run` of `body`; the path is cut from the messages.
-fn run(body: &str) -> Run {
-    let mut s = Scratch::new();
-    let path = s.write("t.cir", &format!("test\n{body}\n.end\n"));
-    let mut r = cli(&["run", "--library", &library(), &path]);
-    r.err = r.err.replace(&path, "t.cir");
-    r
-}
-
 fn table(body: &str) -> Table {
     finite_table(&run(body))
 }
 
 fn finite_table(r: &Run) -> Table {
-    assert_eq!((r.code, r.err.as_str()), (0, ""));
-    let t = Table::parse(&r.out);
-    for n in &t.names {
-        assert!(t.col(n).iter().all(|v| v.is_finite()), "{n}");
-    }
+    let t = table_of(r, "");
+    finite(&t);
     t
 }
 
@@ -70,18 +61,6 @@ fn load(amps: f64, battery: &str, tran: &str) -> Table {
     table(&format!(
         "I1 a 0 PULSE(0 {amps} 0 1u 1u 1e7 2e7)\nX1 a 0 generic_battery_{battery}\n.tran {tran}"
     ))
-}
-
-fn col<'a>(t: &'a Table, signal: &str) -> &'a [f64] {
-    t.col(&format!("s(x1.{signal})"))
-}
-
-fn last(t: &Table, signal: &str) -> f64 {
-    *col(t, signal).last().expect("row")
-}
-
-fn at(t: &Table, signal: &str, time: f64) -> f64 {
-    t.at(&format!("s(x1.{signal})"), time)
 }
 
 /// Every row from the second on, the first is the operating point.

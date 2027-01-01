@@ -203,7 +203,7 @@ const TAIL_TAUS: f64 = 40.0;
 
 /// Tolerance for "an edge just reached is not hit again" (as [`super::Waveform::next_event`]).
 fn after(t: f64) -> f64 {
-    t + 1e-13 * 1.0_f64.max(t.abs())
+    super::waveform::reached_periodic(t)
 }
 
 /// Number of the last pulse that has started at `t` (tolerance of [`after`]), from 0.
@@ -382,7 +382,13 @@ impl Interference {
                     return if tau < *rise { amp * tau / rise } else { *amp };
                 }
                 let period = burst / duty;
-                let tau = (t - delay) % period;
+                let mut tau = (t - delay) % period;
+                if *rise == 0.0 && super::waveform::jump_reached(period - tau, t) {
+                    tau = 0.0;
+                }
+                if *rise == 0.0 && super::waveform::jump_reached(burst - tau, t) {
+                    return 0.0;
+                }
                 if tau < *rise {
                     amp * tau / rise
                 } else if tau < *burst {
@@ -944,6 +950,25 @@ mod tests {
         );
     }
 
+    /// LoHuWiKa#401 C3: without a rise time the burst is on at every start of a period.
+    #[test]
+    fn t401_c3_wifi_at_the_start_of_a_burst() {
+        for delay in [0.0, 1e-3] {
+            let w = Interference::Wifi {
+                amp: 2.0,
+                burst: 1e-6,
+                duty: 0.1,
+                rise: 0.0,
+                delay,
+            };
+            for k in 0..500 {
+                let start = delay + f64::from(k) * 1e-5;
+                assert_eq!(w.at(start), 2.0, "{delay} {k}");
+                assert_eq!(w.at(start + 5e-6), 0.0, "{delay} {k}");
+            }
+        }
+    }
+
     #[test]
     fn invalid_wifi_duty_is_rejected() {
         let w = Interference::Wifi {
@@ -957,5 +982,58 @@ mod tests {
             w.validate().expect_err("invalid").to_string(),
             "invalid wifi parameters"
         );
+    }
+
+    #[test]
+    fn parameters_are_accepted_at_their_limit_and_refused_past_it() {
+        use super::super::interference::Harmonic;
+        let eft = |period, delay| Interference::Eft {
+            level: 1.0,
+            rep: 5e3,
+            burst: 15e-3,
+            period,
+            delay,
+        };
+        let mains = |order| Interference::Mains {
+            rms: 230.0,
+            freq: 50.0,
+            phase: 0.0,
+            harmonics: vec![Harmonic {
+                order,
+                percent: 0.0,
+                phase: 0.0,
+            }],
+            dips: Vec::new(),
+        };
+        let rf = |depth| Interference::RfAm {
+            level: 1.0,
+            freq: 9e3,
+            fm: 0.0,
+            depth,
+            delay: 0.0,
+        };
+        let ripple = |frequency| Interference::Ripple {
+            amplitude: 1.0,
+            frequency,
+            offset: 0.0,
+            phase: 0.0,
+            shape: RippleShape::Sine,
+        };
+        for (limit, past, name) in [
+            (eft(15e-3, 0.0), eft(14.9e-3, 0.0), "eft"),
+            (eft(0.3, 0.0), eft(0.3, -1e-9), "eft"),
+            (mains(1.0), mains(0.999), "mains"),
+            (rf(1.0), rf(1.000_001), "rfam"),
+            (rf(0.0), rf(-1e-9), "rfam"),
+            (ripple(1e-9), ripple(0.0), "ripple"),
+        ] {
+            limit.validate().expect(name);
+            let e = past.validate().expect_err(name);
+            assert_eq!(
+                e.to_string(),
+                format!("invalid {name} parameters"),
+                "{past:?}"
+            );
+        }
     }
 }

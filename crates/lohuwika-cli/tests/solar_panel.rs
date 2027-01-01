@@ -8,7 +8,7 @@ use crate::part_file;
 use crate::support;
 
 use balance::{broken, closes, detected, every_row, into, kcl, probes, Checked, OPEN};
-use part_file::{close, finite, reference, run, signal, table, value, Case, PartFile};
+use part_file::{close, finite, reference, refused_by_limit, signal, table, value, Case, PartFile};
 use support::{cli, Table, ROOT};
 
 const FILE: &str = "sources/generic_solar_panel.toml";
@@ -120,14 +120,7 @@ fn src236_c34_values_that_do_not_fit_each_other() {
         ("imp=9.5", "imp_below_isc"),
         ("n_ideality=2", rs),
     ] {
-        let r = run(&fixed(set, "", 10.0));
-        assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
-        let text = format!(
-            "error[E1472]: generic_solar_panel: limit '{limit}': min must not be above max\n"
-        );
-        assert!(r.err.contains(&format!("/library/parts/{FILE}:")));
-        assert!(r.err.ends_with(&text), "{}", r.err);
-        assert_eq!(r.err.lines().count(), 1, "{}", r.err);
+        refused_by_limit(FILE, limit, &fixed(set, "", 10.0));
     }
 }
 
@@ -266,11 +259,7 @@ fn panel_rules(c: &Case, t: &Table) -> Checked {
     let of = |name: &str| signal(t, name)[k];
     let shade = if c.has("shading") { of("shade_1") } else { 1.0 };
     // The bypass diodes let their saturation current through.
-    let bypass = if c.has("shading") {
-        c.value("i_s_bypass")
-    } else {
-        0.0
-    };
+    let bypass = c.value_if("shading", "i_s_bypass");
     let want = single_diode(c, v[k], of("irradiance") * shade, of("cell_temp")) - bypass;
     let terms = [("simulated", -into[k]), ("single diode", -want)];
     closes("panel equation", &terms, 1e-5, 1e-8)

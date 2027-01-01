@@ -270,3 +270,53 @@ pub fn compare_page(changes: &[ToolChange], fail_above: Option<f64>) -> String {
     b.push_str(&table(&head, &rows));
     page(title, &b)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markup_characters_are_escaped_and_others_stay() {
+        assert_eq!(
+            escape("<a href=\"x\">'&'</a>"),
+            "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;"
+        );
+        assert_eq!(escape("µ 1/2"), "µ 1/2");
+    }
+
+    #[test]
+    fn the_largest_bar_takes_the_whole_width() {
+        let svg = bars("t", "ms", &[("a", 2.0), ("b", 8.0)]);
+        // Full width 380: 2/8 of it is 95.
+        assert!(svg.contains("width=\"95.0\""), "{svg}");
+        assert!(svg.contains("width=\"380.0\""), "{svg}");
+        // Two rows of 22 pixels.
+        assert!(svg.contains("height=\"44\""), "{svg}");
+    }
+
+    #[test]
+    fn bars_of_zero_have_no_width() {
+        let svg = bars("t", "ms", &[("a", 0.0)]);
+        assert!(svg.contains("width=\"0.0\""), "{svg}");
+    }
+
+    #[test]
+    fn a_long_bar_name_is_cut_after_27_characters() {
+        let name = "é".repeat(28);
+        assert!(bars("t", "u", &[(name.as_str(), 1.0)]).contains(&format!(">{name}</text>")));
+        let long = "é".repeat(29);
+        let cut = format!(">{}…</text>", "é".repeat(27));
+        assert!(bars("t", "u", &[(long.as_str(), 1.0)]).contains(&cut));
+    }
+
+    #[test]
+    fn a_table_without_rows_says_none() {
+        assert_eq!(plain_table(&["h"], std::iter::empty()), "<p>none</p>\n");
+        let one = plain_table(&["<h>"], std::iter::once(vec![text("<c>"), number(3)]));
+        assert_eq!(
+            one,
+            "<table><tr><th>&lt;h&gt;</th></tr>\n\
+             <tr><td>&lt;c&gt;</td><td class=\"n\">3</td></tr>\n</table>\n"
+        );
+    }
+}

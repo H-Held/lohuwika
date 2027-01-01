@@ -117,9 +117,11 @@ fn ten_digits(v: f64) -> Option<(u64, i32)> {
         return None;
     }
     let mantissa = u128::from((bits & ((1 << 52) - 1)) | (1 << 52));
-    // v = mantissa * 2^e; floor(log10 v) is `x` or `x + 1`.
+    // v = mantissa * 2^e; floor(log10 v) is `x`, seldom `x + 1`: the upper mantissa bits as
+    // fraction of log2 v are at most 0.09 too small. 1292913986 = log10(2) * 2^32.
     let e = biased - 1075;
-    let mut x = ((biased - 1023) * 1233) >> 12;
+    let log2 = (bits >> 32 & 0x7fff_ffff) as i64 - (1023 << 20);
+    let mut x = ((log2 * 1_292_913_986) >> 52) as i32;
     loop {
         let k = usize::try_from(9 - x).ok()?;
         let n = mantissa * *POW5.get(k)?;
@@ -146,6 +148,17 @@ fn ten_digits(v: f64) -> Option<(u64, i32)> {
     }
 }
 
+/// The numbers 0 to 99 as two digits.
+const PAIRS: [[u8; 2]; 100] = {
+    let mut p = [[b'0'; 2]; 100];
+    let mut i = 0;
+    while i < p.len() {
+        p[i] = [b'0' + (i / 10) as u8, b'0' + (i % 10) as u8];
+        i += 1;
+    }
+    p
+};
+
 /// [`push_g10`] for a byte buffer: the same text, about ten times faster for ordinary values.
 pub(crate) fn write_g10(out: &mut Vec<u8>, v: f64) {
     if v == 0.0 {
@@ -157,42 +170,61 @@ pub(crate) fn write_g10(out: &mut Vec<u8>, v: f64) {
     } else {
         None
     };
-    let Some((mut q, x)) = digits else {
+    let Some((q, x)) = digits else {
         let mut text = String::new();
         push_g10(&mut text, v);
         out.extend_from_slice(text.as_bytes());
         return;
     };
-    let mut d = [b'0'; 10];
-    for c in d.iter_mut().rev() {
-        *c = b'0' + (q % 10) as u8;
-        q /= 10;
+    // The ten digits, then zeros: copies of a fixed length need no call (LoHuWiKa#364 R6).
+    let mut d = [b'0'; 20];
+    let low = (q % 100_000_000) as u32;
+    let pairs = [
+        (q / 100_000_000) as u32,
+        low / 1_000_000,
+        low / 10_000 % 100,
+        low / 100 % 100,
+        low % 100,
+    ];
+    for (to, pair) in d.chunks_exact_mut(2).zip(pairs) {
+        to.copy_from_slice(&PAIRS[pair as usize]);
     }
-    let used = d.iter().rposition(|&c| c != b'0').map_or(1, |p| p + 1);
-    if v < 0.0 {
-        out.push(b'-');
-    }
+    let used = d[..10]
+        .iter()
+        .rposition(|&c| c != b'0')
+        .map_or(1, |p| p + 1);
+    // At most sign, `0.000` and ten digits, or sign, ten digits, point and exponent.
+    let mut text = [0_u8; 32];
+    text[0] = b'-';
+    let mut n = usize::from(v < 0.0);
     if (0..PRECISION).contains(&x) {
         let whole = x as usize + 1;
-        out.extend_from_slice(&d[..whole]);
+        text[n..n + 10].copy_from_slice(&d[..10]);
+        n += whole;
         if used > whole {
-            out.push(b'.');
-            out.extend_from_slice(&d[whole..used]);
+            text[n] = b'.';
+            text[n + 1..n + 11].copy_from_slice(&d[whole..whole + 10]);
+            n += 1 + used - whole;
         }
     } else if (-4..0).contains(&x) {
-        out.extend_from_slice(&b"0.000"[..(1 - x) as usize]);
-        out.extend_from_slice(&d[..used]);
+        text[n..n + 5].copy_from_slice(b"0.000");
+        n += (1 - x) as usize;
+        text[n..n + 10].copy_from_slice(&d[..10]);
+        n += used;
     } else {
-        out.push(d[0]);
+        text[n] = d[0];
+        n += 1;
         if used > 1 {
-            out.push(b'.');
-            out.extend_from_slice(&d[1..used]);
+            text[n] = b'.';
+            text[n + 1..n + 10].copy_from_slice(&d[1..10]);
+            n += used;
         }
         // `ten_digits` gives -23 <= x < 11: two digits.
-        out.extend_from_slice(if x < 0 { b"e-" } else { b"e+" });
-        let a = x.unsigned_abs() as u8;
-        out.extend_from_slice(&[b'0' + a / 10, b'0' + a % 10]);
+        let [tens, ones] = PAIRS[x.unsigned_abs() as usize];
+        text[n..n + 4].copy_from_slice(&[b'e', if x < 0 { b'-' } else { b'+' }, tens, ones]);
+        n += 4;
     }
+    out.extend_from_slice(&text[..n]);
 }
 
 /// C `printf("%.10g", v)` as a new string (see [`push_g10`]).
@@ -321,5 +353,96 @@ mod tests {
         ] {
             check(v);
         }
+    }
+
+    #[test]
+    fn the_precision_decides_between_fixed_and_exponent_form() {
+        for (v, want) in [
+            (0.000_123_456, "0.000123"),
+            (100.0, "100"),
+            (1000.0, "1e+03"),
+            (1_234_567.0, "1.23e+06"),
+        ] {
+            assert_eq!(text_g(v, 3), want, "{v}");
+        }
+    }
+
+    #[test]
+    fn ten_digit_text_at_the_limits_is_the_one_of_c() {
+        for (v, want) in [
+            (1e-4, "0.0001"),
+            (9.999_999_999e-5, "9.999999999e-05"),
+            (9_999_999_999.4, "9999999999"),
+            (9_999_999_999.6, "1e+10"),
+            (1e100, "1e+100"),
+            // Exact ties go to the even digit.
+            (1_234_567_890.5, "1234567890"),
+            (1_234_567_891.5, "1234567892"),
+            (-0.0, "-0"),
+            (f64::NEG_INFINITY, "-inf"),
+            (-f64::NAN, "-nan"),
+        ] {
+            assert_eq!(format_g10(v), want, "{v:e}");
+            assert_eq!(fast(v), want, "{v:e}");
+        }
+    }
+
+    #[test]
+    fn the_exact_digits_round_up_into_the_next_decade() {
+        assert_eq!(ten_digits(1.5), Some((1_500_000_000, 0)));
+        assert_eq!(ten_digits(1_234_567_890.75), Some((1_234_567_891, 9)));
+        assert_eq!(ten_digits(9_999_999_999.6), Some((1_000_000_000, 10)));
+    }
+
+    #[test]
+    fn ties_subnormals_and_far_exponents_have_no_exact_digits() {
+        for v in [1_234_567_890.5, f64::MIN_POSITIVE / 2.0, 1e11, 1e-30] {
+            assert_eq!(ten_digits(v), None, "{v:e}");
+        }
+    }
+
+    #[test]
+    fn only_zeros_behind_the_point_are_removed() {
+        for (s, want) in [("1.500", "1.5"), ("2.000", "2"), ("100", "100")] {
+            assert_eq!(strip_zeros(s), want, "{s}");
+        }
+    }
+
+    fn result() -> SimResult {
+        use lohuwika_core::sim::circuit::Sample;
+        let sample = |time, v| Sample {
+            time,
+            volts: vec![0.0, v],
+            amps: vec![-v],
+        };
+        SimResult {
+            nodes: vec!["0".to_owned(), "a".to_owned()],
+            currents: vec!["i(r1)".to_owned()],
+            samples: vec![sample(0.0, 1.0), sample(1.0, 2.0), sample(2.0, 3.0)],
+            ..SimResult::default()
+        }
+    }
+
+    #[test]
+    fn rows_start_at_the_start_time_and_leave_out_ground() {
+        let mut out = Vec::new();
+        write_csv(&result(), 1.0, &mut out).expect("written");
+        let text = String::from_utf8(out).expect("ASCII");
+        assert_eq!(text, "time,v(a),i(r1)\n1,2,-2\n2,3,-3\n");
+    }
+
+    #[test]
+    fn an_error_of_the_writer_is_returned() {
+        struct Full;
+        impl Write for Full {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::StorageFull.into())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let error = write_csv(&result(), 0.0, &mut Full).expect_err("full");
+        assert_eq!(error.kind(), io::ErrorKind::StorageFull);
     }
 }

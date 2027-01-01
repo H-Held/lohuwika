@@ -22,6 +22,10 @@ pub(crate) struct Timing {
     pub plan: Duration,
     /// Operating point and time loop.
     pub solve: Duration,
+    /// Co-simulation: messages and events between the solver and the endpoints (LoHuWiKa#364).
+    pub exchange: Duration,
+    /// Co-simulation: waiting for the endpoints.
+    pub emulator: Duration,
     /// Formatting and writing.
     pub output: Duration,
     /// Backend of the run and why it is not the compiled one.
@@ -61,6 +65,8 @@ impl Timing {
         self.parse += other.parse;
         self.plan += other.plan;
         self.solve += other.solve;
+        self.exchange += other.exchange;
+        self.emulator += other.emulator;
         self.output += other.output;
         self.samples += other.samples;
         self.accepted += other.accepted;
@@ -96,6 +102,8 @@ impl Timing {
             "parse_s": self.parse.as_secs_f64(),
             "plan_s": self.plan.as_secs_f64(),
             "solve_s": self.solve.as_secs_f64(),
+            "exchange_s": self.exchange.as_secs_f64(),
+            "emulator_s": self.emulator.as_secs_f64(),
             "output_s": self.output.as_secs_f64(),
             "compute_s": compute.as_secs_f64(),
             "total_s": total.as_secs_f64(),
@@ -171,4 +179,51 @@ fn peak_rss_bytes() -> Option<u64> {
 #[cfg(not(any(windows, target_os = "linux")))]
 fn peak_rss_bytes() -> Option<u64> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sum_adds_times_and_counts_and_keeps_the_largest_sizes() {
+        let ms = Duration::from_millis;
+        let one = |n: u64, solver: &str, threads, fallback| Timing {
+            read: ms(n),
+            parse: ms(2 * n),
+            plan: ms(3 * n),
+            solve: ms(4 * n),
+            output: ms(5 * n),
+            samples: 10,
+            accepted: 3,
+            rejected: 1,
+            newton_iterations: 7,
+            threads,
+            unknowns: 4,
+            spilled: 5,
+            solver: solver.to_owned(),
+            fallback,
+            ..Timing::default()
+        };
+        let mut sum = Timing::default();
+        sum.add(&one(1, "plan", 4, Some("first")));
+        sum.add(&one(10, "dense-LU", 2, Some("second")));
+        // 1 + 10 ms, each phase with its own factor.
+        assert_eq!(
+            (sum.read, sum.parse, sum.plan, sum.solve, sum.output),
+            (ms(11), ms(22), ms(33), ms(44), ms(55))
+        );
+        assert_eq!(
+            (
+                sum.samples,
+                sum.accepted,
+                sum.rejected,
+                sum.newton_iterations
+            ),
+            (20, 6, 2, 14)
+        );
+        assert_eq!((sum.threads, sum.unknowns, sum.spilled), (4, 4, 10));
+        // The first solver and the first reason stay.
+        assert_eq!((sum.solver.as_str(), sum.fallback), ("plan", Some("first")));
+    }
 }

@@ -27,6 +27,8 @@ pub mod kelvin;
 pub mod live;
 pub mod loops;
 pub mod mech;
+pub mod nearfield;
+pub mod parasitics;
 pub mod peec;
 pub mod png;
 mod reference;
@@ -43,7 +45,7 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 11] = [
+pub const TOOLS: [&str; 12] = [
     "info",
     "dc",
     "field",
@@ -55,6 +57,7 @@ pub const TOOLS: [&str; 11] = [
     "hf",
     "thermal",
     "coil",
+    "peec",
 ];
 /// Entries kept per list with `--detail summary`.
 pub const SUMMARY_ENTRIES: usize = 10;
@@ -181,7 +184,7 @@ pub struct Options {
     pub save_config: bool,
     /// `stray`: nets to look at instead of those of the config (`--victims`, LoHuWiKa#110).
     pub victims: Vec<String>,
-    /// `hf`: frequencies of `--freq` as given (LoHuWiKa#049).
+    /// `hf`, `field`: frequencies of `--freq` as given (LoHuWiKa#049, LoHuWiKa#047).
     pub freq: Option<String>,
     /// `thermal`: length of the run in s (`--t-end`, LoHuWiKa#037).
     pub t_end: Option<f64>,
@@ -193,6 +196,12 @@ pub struct Options {
     pub png_every: Option<f64>,
     /// `coil`: file with one subcircuit per coil (`--netlist`, LoHuWiKa#178).
     pub netlist: Option<PathBuf>,
+    /// `peec`: `--reduce <order>`, `--ports <list>`, `--fmax <hz>` as given and `-o <file>`
+    /// (LoHuWiKa#080).
+    pub reduce: Option<String>,
+    pub ports: Option<String>,
+    pub fmax: Option<String>,
+    pub out: Option<PathBuf>,
     /// `--strict`: [`Outcome::exit`] is [`EXIT_FINDINGS`] when there are findings.
     pub strict: bool,
 }
@@ -229,6 +238,10 @@ impl Options {
             csv: None,
             png_every: None,
             netlist: None,
+            reduce: None,
+            ports: None,
+            fmax: None,
+            out: None,
             strict: false,
         }
     }
@@ -404,9 +417,9 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             opts.tool
         )));
     }
-    if opts.tool != "hf" && opts.freq.is_some() {
+    if !["hf", "field"].contains(&opts.tool.as_str()) && opts.freq.is_some() {
         return Err(usage(format!(
-            "--freq is an option of the tool hf, not '{}'",
+            "--freq is an option of the tools hf and field, not '{}'",
             opts.tool
         )));
     }
@@ -418,6 +431,20 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             "--netlist is an option of the tool coil, not '{}'",
             opts.tool
         )));
+    }
+    let peec_opts = [&opts.reduce, &opts.ports, &opts.fmax];
+    let any_peec = peec_opts.iter().any(|o| o.is_some()) || opts.out.is_some();
+    if opts.tool != "peec" && any_peec {
+        return Err(usage(format!(
+            "--reduce, --ports, --fmax and -o are options of the tool peec, not '{}'",
+            opts.tool
+        )));
+    }
+    if opts.tool == "peec" && (opts.reduce.is_none() || opts.ports.is_none() || opts.out.is_none())
+    {
+        return Err(usage(
+            "peec needs --reduce <order>, --ports <plus>:<minus>,... and -o <model.cir>".to_owned(),
+        ));
     }
     let sim = opts.sim.is_some() && opts.tool != "stray";
     if opts.tool != "loops" && (sim || !opts.nets.is_empty()) {
@@ -491,6 +518,7 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 opts.ref_net.as_deref(),
                 opts.view.as_deref(),
                 opts.png_dir.as_deref(),
+                opts.freq.as_deref(),
             )?,
             field::direction,
         ),
@@ -576,6 +604,19 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             let name = file_name(&opts.board);
             let netlist = opts.netlist.as_deref().map(|p| (p, name.as_str()));
             (coil::run(&board, &list, &cfg.dc, netlist)?, coil::direction)
+        }
+        "peec" => {
+            let req = peec::prima::Request {
+                order: opts.reduce.as_deref().unwrap_or_default(),
+                ports: opts.ports.as_deref().unwrap_or_default(),
+                fmax: opts.fmax.as_deref(),
+                out: opts.out.as_deref().unwrap_or(Path::new("")),
+                board_name: &file_name(&opts.board),
+            };
+            (
+                peec::prima::run(&board, &cfg, &req)?,
+                peec::prima::direction,
+            )
         }
         _ => (info::run(&board, &entries), info::direction),
     };

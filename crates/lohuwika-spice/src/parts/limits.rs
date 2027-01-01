@@ -549,3 +549,86 @@ impl<'a> LimitCheck<'a> {
         found
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn limit(unit: &str, min: Option<f64>, max: Option<f64>) -> PartLimit {
+        PartLimit {
+            instance: String::new(),
+            part: String::new(),
+            effect: String::new(),
+            name: "v".to_owned(),
+            unit: unit.to_owned(),
+            min,
+            max,
+            min_time: 0.0,
+            message: None,
+            value: Tape::default(),
+            when: None,
+        }
+    }
+
+    #[test]
+    fn rounding_at_the_limit_is_no_violation() {
+        // Relative 1e-9 of 100 is 1e-7.
+        let l = limit("V", Some(-100.0), Some(100.0));
+        for x in [100.0, 100.000_000_05, -100.000_000_05] {
+            assert_eq!(l.beyond(x), 0.0, "{x}");
+        }
+        for x in [100.000_001, -100.000_001] {
+            assert!((l.beyond(x) - 1e-6).abs() < 1e-12, "{x}");
+        }
+    }
+
+    #[test]
+    fn a_limit_of_zero_has_an_absolute_margin_by_unit() {
+        // 1 uV for volts, 1e-9 for everything else.
+        let volts = limit("V", None, Some(0.0));
+        assert_eq!(volts.beyond(1e-6), 0.0);
+        assert_eq!(volts.beyond(2e-6), 2e-6);
+        let amps = limit("A", Some(0.0), None);
+        assert_eq!(amps.beyond(-1e-9), 0.0);
+        assert_eq!(amps.beyond(-2e-9), 2e-9);
+    }
+
+    #[test]
+    fn a_value_or_limit_that_is_no_number_is_outside() {
+        assert_eq!(limit("V", None, Some(1.0)).beyond(f64::NAN), f64::INFINITY);
+        assert_eq!(limit("V", Some(f64::NAN), None).beyond(0.0), f64::INFINITY);
+        assert_eq!(limit("V", None, None).beyond(1e30), 0.0);
+    }
+
+    #[test]
+    fn a_violation_names_the_limit_on_its_side() {
+        let both = limit("V", Some(1.0), Some(5.0));
+        assert_eq!(both.violated(0.0), (1.0, true));
+        assert_eq!(both.violated(9.0), (5.0, false));
+        // Without a number: the limit that is none, else the highest.
+        assert_eq!(both.violated(f64::NAN), (5.0, false));
+        assert_eq!(limit("V", Some(1.0), None).violated(f64::NAN), (1.0, true));
+        let (value, below) = limit("V", Some(f64::NAN), Some(5.0)).violated(0.0);
+        assert!(value.is_nan() && below);
+    }
+
+    #[test]
+    fn a_time_outside_counts_only_when_longer_than_min_time() {
+        let stretch = Stretch {
+            start: 1.0,
+            sides: [None, Some(1.0), None],
+            worst: (0.5, 5.5, 1.0),
+        };
+        let mut state = State {
+            now: Some(stretch),
+            ..State::default()
+        };
+        // Exactly min_time: not counted.
+        state.close(2.0, 3.0);
+        assert!(state.now.is_none() && state.worst.is_none() && state.outside == 0.0);
+        state.now = Some(stretch);
+        state.close(2.0, 3.5);
+        assert_eq!((state.outside, state.worst), (2.5, Some((0.5, 5.5, 1.0))));
+        assert_eq!(state.first, [None, Some(1.0), None]);
+    }
+}

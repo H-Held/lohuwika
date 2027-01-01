@@ -771,4 +771,56 @@ mod tests {
             PathBuf::from("../x.lib")
         );
     }
+
+    fn message(fields: &[(&str, &str)], pins: usize) -> std::result::Result<String, String> {
+        let all = [("1", "a"), ("2", "b"), ("3", "c"), ("4", "d")];
+        line(&comp("U1", "x", fields, &all[..pins])).map_err(|e| e.message)
+    }
+
+    #[test]
+    fn a_sine_or_pwl_source_needs_its_values() {
+        let source = |kind: &str, params: &str| {
+            let fields = [
+                ("Sim.Device", "V"),
+                ("Sim.Type", kind),
+                ("Sim.Params", params),
+            ];
+            message(&fields, 2)
+        };
+        let sine = "U1: Sim.Type SIN needs ampl and f in Sim.Params";
+        for params in ["", "ampl=1", "f=1k"] {
+            assert_eq!(source("SIN", params), Err(sine.to_owned()), "{params}");
+        }
+        assert!(source("SIN", "ampl=1 f=1k").is_ok());
+        let pwl = "U1: Sim.Type PWL needs pwl in Sim.Params";
+        assert_eq!(source("PWL", ""), Err(pwl.to_owned()));
+        assert_eq!(
+            source("PWL", "pwl=\"0 0 1 1\""),
+            Ok("VU1 a b PWL(0 0 1 1)".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_controlled_source_needs_a_gain() {
+        for device in ["E", "G"] {
+            let fields = [("Sim.Device", device)];
+            let want = format!("U1: Sim.Device {device} needs gain in Sim.Params");
+            assert_eq!(message(&fields, 4), Err(want), "{device}");
+            let fields = [("Sim.Device", device), ("Sim.Params", "gain=2")];
+            let want = format!("{device}U1 a b c d 2");
+            assert_eq!(message(&fields, 4), Ok(want), "{device}");
+        }
+    }
+
+    #[test]
+    fn a_subcircuit_needs_its_name_and_its_library() {
+        let device = ("Sim.Device", "SUBCKT");
+        let want = "U1: Sim.Device SUBCKT needs Sim.Name";
+        assert_eq!(message(&[device], 2), Err(want.to_owned()));
+        let want = "U1: Sim.Device SUBCKT needs Sim.Library";
+        assert_eq!(
+            message(&[device, ("Sim.Name", "amp")], 2),
+            Err(want.to_owned())
+        );
+    }
 }

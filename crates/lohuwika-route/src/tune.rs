@@ -290,4 +290,18 @@ mod tests {
         assert_eq!(group(0.7).shortfall(), 0.0);
         assert!((group(0.5).shortfall() - 0.6).abs() < 1e-12);
     }
+
+    #[test]
+    fn the_length_of_a_net_ignores_other_nets() {
+        let t = |net| TrackOut {
+            a: (0.0, 0.0),
+            b: (3.0, 4.0),
+            width: 0.2,
+            layer: 0,
+            net,
+        };
+        let old = [(0, 2.5), (1, 100.0)];
+        assert_eq!(length(0, &old, &[t(0), t(1)]), 7.5);
+        assert_eq!(length(2, &old, &[t(0)]), 0.0);
+    }
 }

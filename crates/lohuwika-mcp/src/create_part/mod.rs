@@ -847,3 +847,124 @@ fn store(library: &Library, new: &[(&str, &str)], symbols: &str) -> R<()> {
     }
     result
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn args(v: Value) -> Object {
+        v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn a_part_id_has_at_most_100_characters_after_the_prefix() {
+        assert_eq!(check_id(&format!("generic_{}", "a".repeat(100))), Ok(()));
+        let e = check_id(&format!("generic_{}", "a".repeat(101))).unwrap_err();
+        assert_eq!(
+            e.message,
+            "error E1431: part id must be 'generic_' and 1 to 100 of a-z, 0-9 and _"
+        );
+    }
+
+    #[test]
+    fn the_citation_limit_counts_characters_at_every_depth() {
+        // 300 characters of two bytes each are still 300 characters.
+        let v = json!({"a": [{"title": "µ".repeat(300)}]});
+        assert_eq!(check_source(Some(&v)), Ok(()));
+        let v = json!({"a": [{"title": "µ".repeat(301)}]});
+        let e = check_source(Some(&v)).unwrap_err();
+        assert_eq!(
+            e.message,
+            "error E1434: source text over 300 characters; cite, do not copy"
+        );
+    }
+
+    #[test]
+    fn a_files_key_is_no_data_file() {
+        assert_eq!(check_no_files(&json!({"a": [{"files": 1}]})), Ok(()));
+    }
+
+    #[test]
+    fn a_pad_number_is_a_short_text_or_a_whole_number() {
+        let twenty = "A".repeat(20);
+        for (v, want) in [
+            (json!(7), "7"),
+            (json!("A1"), "A1"),
+            (json!(twenty), &twenty),
+        ] {
+            assert_eq!(number(&v).as_deref(), Some(want), "{v}");
+        }
+        for v in [
+            json!("A".repeat(21)),
+            json!(""),
+            json!("a b"),
+            json!("a\"b"),
+            json!("a\\b"),
+            json!(-1),
+            json!(1.5),
+            json!(null),
+        ] {
+            assert_eq!(number(&v), None, "{v}");
+        }
+    }
+
+    #[test]
+    fn a_source_text_is_the_title_of_an_estimate() {
+        let t = source_table(&args(json!({"source": "guess"})));
+        assert_eq!(
+            Value::Object(t),
+            json!({"kind": "estimate", "title": "guess"})
+        );
+        let own = json!({"kind": "datasheet"});
+        let t = source_table(&args(json!({"source": own})));
+        assert_eq!(Value::Object(t), own);
+        assert!(source_table(&Object::new()).is_empty());
+    }
+
+    #[test]
+    fn pads_are_read_from_a_footprint_only() {
+        let text = "(footprint \"f\" (pad \"1\" smd) (pad \"\" smd) (pad \"2\" smd))";
+        assert_eq!(pads_of(text), Some(vec!["1".to_owned(), "2".to_owned()]));
+        assert_eq!(pads_of("(kicad_pcb (pad \"1\"))"), None);
+        assert_eq!(pads_of("(footprint"), None);
+    }
+
+    #[test]
+    fn a_wrong_part_table_is_named() {
+        let text = |extra: Value| {
+            let mut a = args(json!({"id": "generic_x", "model": {"kind": "primitive"}}));
+            a.extend(args(extra));
+            part_text(&a, &[]).map_err(|e| e.message)
+        };
+        let ok = text(json!({})).unwrap();
+        assert!(
+            ok.starts_with("# SPDX-License-Identifier: CC-BY-4.0\n"),
+            "{ok}"
+        );
+        for (extra, want) in [
+            (
+                json!({"license": "CC BY"}),
+                "license must be an SPDX identifier",
+            ),
+            (
+                json!({"model": 1}),
+                "'model' must be an object or a list of objects",
+            ),
+            (
+                json!({"model": null}),
+                "'model' must be an object or a list of objects",
+            ),
+            (
+                json!({"model": {"a": null}}),
+                "null is not a value of the library format",
+            ),
+            (
+                json!({"reference_layout": {"note": 1}}),
+                "unknown key 'note' in 'reference_layout'",
+            ),
+        ] {
+            assert_eq!(text(extra.clone()).unwrap_err(), want, "{extra}");
+        }
+    }
+}

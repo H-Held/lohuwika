@@ -1,0 +1,13 @@
+* Buck converter 12 V to 5 V at 50 kHz with switch and diode, 2 s
+V1 in 0 12
+Vg g 0 PULSE(0 5 0 50n 50n 8.6u 20u)
+S1 in sw g 0 sw1
+D1 0 sw d1
+L1 sw out 100u
+C1 out e 100u
+R1 e 0 20m
+R2 out 0 2.5
+.model sw1 sw vt=2.5 vh=0.5 ron=50m roff=1meg
+.model d1 d is=1n n=1.05 rs=30m cjo=100p
+.tran 2u 2
+.end

@@ -159,6 +159,9 @@ pub struct FlatElement {
     pub expr: Option<ExprPtr>,
     /// Resistance in series with an inductor, from `coil=` (LoHuWiKa#178).
     pub series_ohms: Option<f64>,
+    /// A trace of the board, from `parasitics=` (LoHuWiKa#360): no part, so without tolerance
+    /// and without faults.
+    pub trace: bool,
     /// Location of the element line.
     pub loc: SourceLoc,
 }
@@ -300,4 +303,60 @@ pub(crate) fn split_ratings(e: &FlatElement) -> Option<SplitArgs> {
         }
     }
     (!given.is_empty()).then_some((rest, given))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn element(kind: char, args: &[&str]) -> FlatElement {
+        FlatElement {
+            kind,
+            name: String::new(),
+            path: String::new(),
+            local_name: String::new(),
+            nodes: Vec::new(),
+            pins: Vec::new(),
+            model: String::new(),
+            refs: Vec::new(),
+            args: args.iter().map(|a| (*a).to_owned()).collect(),
+            expr_key: String::new(),
+            expr_text: String::new(),
+            expr: None,
+            series_ohms: None,
+            trace: false,
+            loc: SourceLoc::default(),
+        }
+    }
+
+    fn split(kind: char, args: &[&str]) -> Option<(String, String)> {
+        split_ratings(&element(kind, args)).map(|(rest, given)| {
+            let given: Vec<String> = given.iter().map(|(k, v)| format!("{k}={v}")).collect();
+            (rest.join(" "), given.join(" "))
+        })
+    }
+
+    #[test]
+    fn limits_are_taken_out_of_the_arguments() {
+        let got = split('r', &["1k", "vmax", "=", "50", "tc", "pmax", "=", "1"]);
+        let want = ("1k tc".to_owned(), "vmax=50 pmax=1".to_owned());
+        assert_eq!(got, Some(want));
+        // A diode has no value before its limits.
+        let got = split('d', &["imax", "=", "2"]);
+        assert_eq!(got, Some((String::new(), "imax=2".to_owned())));
+    }
+
+    #[test]
+    fn a_limit_needs_a_known_key_a_value_and_a_rated_element() {
+        for (kind, args) in [
+            // The first argument of a resistor is its value.
+            ('r', &["vmax", "=", "1"][..]),
+            ('r', &["1k", "vmax", "="][..]),
+            ('r', &["1k", "tc1", "=", "1"][..]),
+            ('r', &["1k"][..]),
+            ('b', &["1", "vmax", "=", "1"][..]),
+        ] {
+            assert_eq!(split(kind, args), None, "{kind} {args:?}");
+        }
+    }
 }

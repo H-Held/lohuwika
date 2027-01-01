@@ -703,4 +703,33 @@ mod tests {
         a.mul(&[1.0, 1.0], &mut y);
         assert_eq!(y, vec![1.0, 0.0]);
     }
+
+    #[test]
+    fn a_matrix_that_is_not_positive_definite_has_no_factor() {
+        let pair = |ground: [f64; 2]| Csr::from_edges(2, &[(0, 1, 1.0)], ground.to_vec());
+        // Without ground the second pivot is 1 - 1 = 0; below 0 and NaN also fail.
+        for ground in [[0.0, 0.0], [-0.5, 0.0], [f64::NAN, 0.0]] {
+            assert!(Factor::new(&pair(ground)).is_none(), "{ground:?}");
+        }
+        // 1 A into node 1, 1 S to node 0 and from there 1 S to ground: 1 V and 2 V.
+        let factor = Factor::new(&pair([1.0, 0.0])).expect("positive definite");
+        // The factor has square roots of 2: a few units of rounding.
+        for (x, want) in factor.solve(&[0.0, 1.0]).iter().zip([1.0, 2.0]) {
+            assert!((x - want).abs() < 1e-14, "{x} {want}");
+        }
+    }
+
+    #[test]
+    fn a_matrix_with_too_much_work_has_no_factor() {
+        // A star: in the order of the factor all rows but two are as long as their number, so
+        // the work is about n^3 / 3: 4.0004e9 for 2290 unknowns, above the limit of 4e9.
+        let star = |n: usize| {
+            let edges: Vec<(usize, usize, f64)> = (1..n).map(|k| (0, k, 1.0)).collect();
+            let mut ground = vec![0.0; n];
+            ground[0] = 1.0;
+            Csr::from_edges(n, &edges, ground)
+        };
+        assert!(Factor::new(&star(200)).is_some());
+        assert!(Factor::new(&star(2290)).is_none());
+    }
 }

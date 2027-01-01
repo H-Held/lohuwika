@@ -138,3 +138,68 @@ pub(super) fn keyed_args(e: &FlatElement, allowed: &[&str]) -> Result<BTreeMap<S
 pub(super) fn is_positive(x: f64) -> bool {
     x > 0.0
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// MOSFET `m1` on line 7 with two nodes and the model name `model`.
+    fn element(model: &str) -> FlatElement {
+        FlatElement {
+            kind: 'm',
+            name: "m1".to_owned(),
+            path: String::new(),
+            local_name: "m1".to_owned(),
+            nodes: vec!["d".to_owned(), "g".to_owned()],
+            pins: Vec::new(),
+            model: model.to_owned(),
+            refs: Vec::new(),
+            args: Vec::new(),
+            expr_key: String::new(),
+            expr_text: String::new(),
+            expr: None,
+            series_ohms: None,
+            trace: false,
+            loc: SourceLoc {
+                line: 7,
+                ..SourceLoc::default()
+            },
+        }
+    }
+
+    #[test]
+    fn an_element_with_one_node_too_few_is_refused() {
+        let e = element("");
+        assert_eq!(nodes(&e, 2).expect("enough"), ["d", "g"]);
+        let error = nodes(&e, 3).expect_err("too few");
+        let found = &error.diagnostics()[0];
+        assert_eq!(
+            (found.line, found.message.as_str()),
+            (7, "m1: expected 3 nodes")
+        );
+    }
+
+    #[test]
+    fn a_model_that_is_not_named_or_not_defined_is_missing() {
+        let mut net = FlatNetlist::default();
+        let mm = FlatModel {
+            name: "mm".to_owned(),
+            model_type: "nmos".to_owned(),
+            params: Vec::new(),
+            loc: SourceLoc::default(),
+        };
+        net.models.insert("mm".to_owned(), mm);
+        assert_eq!(
+            model(&net, &element("mm"), &["nmos"]).expect("found").name,
+            "mm"
+        );
+        for name in ["", "other"] {
+            let error = model(&net, &element(name), &["nmos"]).expect_err(name);
+            assert_eq!(
+                error.diagnostics()[0].message,
+                "m1: model missing",
+                "{name:?}"
+            );
+        }
+    }
+}

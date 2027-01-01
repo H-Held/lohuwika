@@ -76,7 +76,7 @@ use std::time::Instant;
 use lohuwika_core::pattern::PatternSettings;
 use lohuwika_core::period_cache::PeriodCacheSettings;
 use lohuwika_core::sim::circuit::table::OUT_OF_ROOM;
-use lohuwika_core::sim::circuit::{RowSink, ShootSettings, Table};
+use lohuwika_core::sim::circuit::{Method, RowSink, ShootSettings, Table};
 use lohuwika_spice::import::{build_simulation, temperature_problem, ImportOptions};
 use lohuwika_spice::netlist::take_file_read_time;
 use lohuwika_spice::parts::PartLimit;
@@ -134,7 +134,7 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
                                    crossings, kelvin, loops, decoupling, stray,
-                                   hf, thermal, coil)
+                                   hf, thermal, coil, peec)
   lohuwika layout scenario <file.toml> [--out <dir>]
                                    current through parallel fuses until they blow, with the
                                    heat of the board (docs/api/layout.md)
@@ -384,10 +384,16 @@ Options of layout (docs/api/layout.md):
   --save-config         with --assign: write these entries into the config file
   --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
   --freq <list>         hf: frequencies in Hz, 1e3,1e6 or log:<from>:<to>:<per_decade>
+                        field: also HF current, near field and EMC hotspots; 'default' is
+                        1e3,1e6,1e7,1e8
   --t-end <s>           thermal: calculate the temperature over this time
   --steady              thermal: calculate the final state, after --t-end if both are given
   --csv <file>          thermal: temperatures, currents and energy balance of every time step
   --png-every <s>       thermal: an image of the temperature every so many seconds
+  --reduce <order>      peec: states of the reduced model
+  --ports <list>        peec: ports <plus>:<minus>,... of pads REF.PAD or [[dc_source]]/[[dc_sink]] names
+  --fmax <hz>           peec: highest frequency of the error check (default 1e9)
+  -o <model.cir>        peec: write the reduced model as a subcircuit
 
 Options of live (docs/api/live.md):
   --live stdout|file:<path>|tcp:127.0.0.1:<port>
@@ -1856,7 +1862,16 @@ fn simulate(
     if let Some(fast) = simulation.settings.fast.filter(|_| simulation.transient) {
         mode.asked = Some(fast.level);
         mode.used = Some(fast.level);
-        if cosim.config.is_empty() && cosim.power.is_empty() {
+        let gear = simulation.settings.method == Method::BDF2;
+        if gear {
+            simulation.settings = simulation.settings.fast_level(0);
+            mode.used = None;
+            let _ = writeln!(
+                err,
+                "notice: fast mode off: method=gear has no guard against drifting oscillations, \
+                 result computed in normal mode"
+            );
+        } else if cosim.config.is_empty() && cosim.power.is_empty() {
             let rel = format!("{:e}", simulation.settings.rel_tol);
             let _ = writeln!(
                 err,
@@ -2111,6 +2126,8 @@ fn simulate(
     // Measurements and ratings of such a run.
     let mut seen = None;
     let mut table = None;
+    // Co-simulation: the parts of its time.
+    let mut parts = None;
     let result = if let Some(part) = part {
         let mut warning = String::new();
         let ran = record_cmd::run(
@@ -2243,7 +2260,10 @@ fn simulate(
         }
     } else {
         match cosim_cmd::run(netlist, &mut simulation, cosim, &power, err) {
-            cosim_cmd::Ran::Done(r) => r,
+            cosim_cmd::Ran::Done(r, times) => {
+                parts = Some(times);
+                r
+            }
             cosim_cmd::Ran::Failed(failed) => return failed,
             cosim_cmd::Ran::Stopped { result, at, failed } => {
                 comm_cmd::report(
@@ -2279,6 +2299,11 @@ fn simulate(
     };
     if !cosim.config.is_empty() || !power.is_empty() {
         timing.solve = begin.elapsed();
+        if let Some(t) = parts {
+            (timing.exchange, timing.emulator) = (t.exchange(), t.emulator);
+            timing.fallback = Some("pin drivers");
+            timing.solve = timing.solve.saturating_sub(t.exchange() + t.emulator);
+        }
         timing.samples = result.samples.len();
     }
     timing.counters(&result);
@@ -2374,5 +2399,44 @@ fn simulate(
         errors,
         power: power_cmd::usage(&simulation.power, &result),
         limits: violations.limits,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run_args(args: &[&str]) -> (i32, String) {
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let mut err = Vec::new();
+        let code = run_command(&args, &mut Vec::new(), &mut err);
+        (code, String::from_utf8(err).expect("text"))
+    }
+
+    fn usage(what: &str) -> (i32, String) {
+        let text = format!("lohuwika: error: {what}\nRun 'lohuwika --help' for usage.\n");
+        (EXIT_USAGE, text)
+    }
+
+    #[test]
+    fn power_needs_a_file_name() {
+        let got = run_args(&["--power"]);
+        assert_eq!(got, usage("option --power needs a file name"));
+        // With a name the options pass, only the netlist is missing.
+        let got = run_args(&["--power", "p.csv"]);
+        assert_eq!(got, usage("run needs a netlist file"));
+    }
+
+    #[test]
+    fn binary_output_needs_a_file_and_no_cosim() {
+        let want = usage("option --format bin needs -o and excludes --cosim");
+        let bin = ["--format", "bin", "no-such.cir"];
+        assert_eq!(run_args(&bin), want);
+        let cosim = [&bin[..], &["-o", "o.bin", "--cosim", "c.toml"]].concat();
+        assert_eq!(run_args(&cosim), want);
+        // With -o alone the netlist is read; it is not there.
+        let (code, text) = run_args(&[&bin[..], &["-o", "o.bin"]].concat());
+        assert_eq!(code, EXIT_INPUT, "{text}");
+        assert!(text.contains("no-such.cir"), "{text}");
     }
 }

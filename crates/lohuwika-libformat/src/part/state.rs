@@ -420,3 +420,6 @@ impl PartChecker<'_> {
         (edges, from_any)
     }
 }
+
+#[cfg(test)]
+mod tests;

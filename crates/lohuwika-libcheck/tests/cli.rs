@@ -824,3 +824,16 @@ fn coupling_without_two_inductors_is_e1371() {
         assert_eq!(out.matches("error[").count(), 1, "{out}");
     }
 }
+
+#[test]
+fn list_without_paths_is_usage_error() {
+    let o = run(&["list", "--format=json"]);
+    assert_eq!(code(&o), Some(2));
+    assert_eq!(
+        stderr(&o),
+        format!("lohuwika-libcheck: list needs at least one path{USAGE_HINT}")
+    );
+    assert!(stdout(&o).is_empty());
+    let o = run(&["list", "tests/valid/part_minimal.toml"]);
+    assert_eq!(code(&o), Some(0), "{}", stderr(&o));
+}

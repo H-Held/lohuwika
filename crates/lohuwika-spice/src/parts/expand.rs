@@ -1648,3 +1648,112 @@ pub(crate) fn at(def: &PartDef, pos: lohuwika_libformat::toml::Pos) -> Place {
         col: pos.col,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use lohuwika_libformat::part::def::{CurveDef, Extrapolation, Interpolation};
+
+    use super::*;
+    use crate::expr::to_string;
+
+    fn curve(extrapolation: Extrapolation, input: ExprPtr) -> ExprPtr {
+        let table = CurveTable::new(CurveDef {
+            name: "c".into(),
+            x: vec![0.0, 1.0],
+            y: vec![0.0, 1.0],
+            x_unit: "V".into(),
+            interpolation: Interpolation::Linear,
+            extrapolation,
+        });
+        node(ExprKind::Curve(Arc::new(table)), vec![input])
+    }
+
+    fn name(n: &str) -> ExprPtr {
+        node(ExprKind::Name(n.to_owned()), Vec::new())
+    }
+
+    fn ternary(c: ExprPtr, a: ExprPtr, b: ExprPtr) -> ExprPtr {
+        node(ExprKind::Ternary, vec![c, a, b])
+    }
+
+    /// Conditions of the strict curves of `e`; "" is always.
+    fn conditions(e: &ExprPtr) -> Vec<String> {
+        let found = strict_curves(e);
+        let when = |s: &StrictCurve| s.when.as_ref().map_or_else(String::new, to_string);
+        found.iter().map(when).collect()
+    }
+
+    #[test]
+    fn a_curve_in_a_branch_counts_only_while_the_branch_is_taken() {
+        let c = || curve(Extrapolation::Error, name("x"));
+        assert_eq!(conditions(&ternary(name("k"), c(), number(0.0))), ["k"]);
+        assert_eq!(
+            conditions(&ternary(name("k"), number(0.0), c())),
+            ["(k == 0)"]
+        );
+        let inner = ternary(name("j"), c(), number(0.0));
+        assert_eq!(
+            conditions(&ternary(name("k"), inner, number(0.0))),
+            ["(k && j)"]
+        );
+    }
+
+    #[test]
+    fn a_curve_read_on_two_ways_counts_for_either() {
+        let c = curve(Extrapolation::Error, name("x"));
+        // In both branches: k or not k.
+        let both = ternary(name("k"), c.clone(), c.clone());
+        assert_eq!(strict_curves(&both).len(), 1);
+        let got = conditions(&both)[0].clone();
+        assert!(got.contains("||") && got.contains("(k == 0)"), "{got}");
+        // Once without a condition: always.
+        let sum = bin("+", c.clone(), ternary(name("k"), c, number(0.0)));
+        assert_eq!(conditions(&sum), [""]);
+    }
+
+    #[test]
+    fn a_curve_that_may_be_left_is_not_strict() {
+        for e in [
+            Extrapolation::Clamp,
+            Extrapolation::Zero,
+            Extrapolation::Linear,
+        ] {
+            assert!(conditions(&curve(e, name("x"))).is_empty());
+        }
+    }
+
+    #[test]
+    fn helper_and_signal_nets_are_hidden() {
+        assert!(is_hidden("#(x1 state)"));
+        assert!(is_hidden("s(x1.a)"));
+        for net in ["s", "a#(", "x1.s(a)"] {
+            assert!(!is_hidden(net), "{net}");
+        }
+    }
+
+    #[test]
+    fn parts_are_nested_at_most_50_deep() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../library");
+        let library = PartLibrary::load(&[dir]).expect("library");
+        let file = library.find("generic_led_strip").expect("part");
+        let def = file.def.as_ref().expect("readable");
+        let errors = |depth: usize| {
+            let call = Call {
+                def,
+                path: "x1".to_owned(),
+                nets: vec!["a".to_owned(), "0".to_owned()],
+                pins: vec![None; 2],
+                given: Vec::new(),
+                switches: Vec::new(),
+                place: Place::default(),
+            };
+            let mut x = Expander::new(&library);
+            x.expand(&call, depth);
+            let errors = x.errors.into_iter();
+            errors.map(|e| (e.code, e.message)).collect::<Vec<_>>()
+        };
+        assert_eq!(errors(50), []);
+        let text = "part 'generic_led_strip': parts nested deeper than 50";
+        assert_eq!(errors(51), [("E0209".to_owned(), text.to_owned())]);
+    }
+}

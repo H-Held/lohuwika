@@ -154,3 +154,26 @@ pub(crate) fn library_test_command(
         EXIT_OK
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(args: &[&str]) -> (i32, String) {
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let mut err = Vec::new();
+        let code = library_test_command(&args, &mut Vec::new(), &mut err);
+        (code, String::from_utf8(err).expect("text"))
+    }
+
+    #[test]
+    fn the_part_of_a_library_test_is_given_once() {
+        let text =
+            |what: &str| format!("lohuwika: error: {what}\nRun 'lohuwika --help' for usage.\n");
+        let twice = run(&["--part", "a", "--part", "b"]);
+        assert_eq!(twice, (2, text("option --part given twice")));
+        // Once: the options pass, only the directory is missing.
+        let once = run(&["--part", "a"]);
+        assert_eq!(once, (2, text("library-test needs a library directory")));
+    }
+}

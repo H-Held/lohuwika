@@ -298,7 +298,7 @@ fn read(flat: &FlatNetlist, library: Option<&PartLibrary>) -> (Toleranced, Vec<S
                 && !flat
                     .elements
                     .iter()
-                    .any(|e| e.name == target && matches!(e.kind, 'r' | 'c' | 'l'))
+                    .any(|e| e.name == target && matches!(e.kind, 'r' | 'c' | 'l') && !e.trace)
             {
                 return Err(error(
                     "E1062",
@@ -331,7 +331,7 @@ fn read(flat: &FlatNetlist, library: Option<&PartLibrary>) -> (Toleranced, Vec<S
         let args = split.as_ref().map_or(&e.args, |(rest, _)| rest);
         // `tc1=`, `tc2=` and `tnom=` of an R stay as they are too (LoHuWiKa#218).
         let keyed = e.kind == 'r' && crate::import::has_resistor_keys(args);
-        if !matches!(e.kind, 'r' | 'c' | 'l') || !(args.len() == 1 || keyed) {
+        if e.trace || !matches!(e.kind, 'r' | 'c' | 'l') || !(args.len() == 1 || keyed) {
             continue;
         }
         let Some(v) = parse_spice_number(&e.args[0]).filter(|v| v.is_finite()) else {
@@ -677,5 +677,21 @@ mod tests {
             let back = parse_spice_number(&g.elements[e].args[0]).expect("number");
             assert_eq!(back.to_bits(), v[k].to_bits());
         }
+    }
+
+    #[test]
+    fn a_tol_line_of_the_wrong_form_names_the_syntax() {
+        let want = ".tol: expected <element|type> <percent> [dist=uniform|gauss]";
+        for bad in [
+            ".tol r",
+            ".tol r x",
+            ".tol r 1 dist=x",
+            ".tol r 1 dist=gauss 2",
+        ] {
+            let e = tolerances(&flat(&format!("{DIVIDER}{bad}\n"))).expect_err(bad);
+            assert_eq!((e.code, e.message.as_str()), ("E1063", want), "{bad}");
+        }
+        let longest = format!("{DIVIDER}.tol r 1 dist=uniform\n");
+        assert!(tolerances(&flat(&longest)).is_ok());
     }
 }

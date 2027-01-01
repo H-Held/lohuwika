@@ -749,4 +749,19 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn pink_noise_needs_f_min_below_f_max() {
+        let pink = |f_max| Noise::Pink {
+            density: 1e-2,
+            f_min: 100.0,
+            f_max,
+            seed: 7,
+        };
+        for f_max in [100.0, 99.0] {
+            let e = pink(f_max).waveform(0.01).expect_err("refused");
+            assert_eq!(e.to_string(), "f_min must be below f_max", "{f_max}");
+        }
+        assert!(pink(101.0).waveform(0.01).is_ok());
+    }
 }

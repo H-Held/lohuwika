@@ -1031,3 +1031,6 @@ pub(super) fn probe_unit(probe: &str) -> Option<&'static str> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests;

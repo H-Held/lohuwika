@@ -465,3 +465,49 @@ impl Server {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn handle(msg: Value) -> Option<Value> {
+        Server::new(Config::from_env()).handle_value(msg)
+    }
+
+    #[test]
+    fn notifications_and_responses_get_no_answer() {
+        for msg in [
+            json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+            json!({"jsonrpc": "2.0", "id": 1, "result": {}}),
+            json!({"jsonrpc": "2.0", "id": 1, "error": {}}),
+        ] {
+            assert_eq!(handle(msg.clone()), None, "{msg}");
+        }
+    }
+
+    #[test]
+    fn an_id_is_a_text_or_a_whole_number() {
+        let ping = |id: Value| handle(json!({"jsonrpc": "2.0", "id": id, "method": "ping"}));
+        for id in [json!("a"), json!(-3)] {
+            let want = json!({"jsonrpc": "2.0", "id": id, "result": {}});
+            assert_eq!(ping(id), Some(want));
+        }
+        let invalid = json!({"jsonrpc": "2.0", "id": null, "error": {
+            "code": -32600, "message": "invalid request", "data": {"error": "invalid_request"}}});
+        for id in [json!(1.5), json!(true), json!({}), json!(null)] {
+            assert_eq!(ping(id.clone()), Some(invalid.clone()), "{id}");
+        }
+        assert_eq!(handle(json!({"jsonrpc": "2.0", "id": 1})), Some(invalid));
+    }
+
+    /// The list of docs/api/mcp.md.
+    #[test]
+    fn every_documented_protocol_version_is_answered_as_asked() {
+        for v in ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"] {
+            let a = handle(json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {"protocolVersion": v}}));
+            let got = a.map(|a| a["result"]["protocolVersion"].clone());
+            assert_eq!(got, Some(json!(v)), "{v}");
+        }
+    }
+}

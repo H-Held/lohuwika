@@ -218,3 +218,6 @@ impl PartChecker<'_> {
         self.ctx.report(code, loc, text, hint, len);
     }
 }
+
+#[cfg(test)]
+mod tests;

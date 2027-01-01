@@ -9,6 +9,12 @@ mod part_file;
 #[path = "../support/mod.rs"]
 mod support;
 
+#[path = "../board_capacitance.rs"]
+mod board_capacitance;
+#[path = "../board_coupling.rs"]
+mod board_coupling;
+#[path = "../board_parasitics.rs"]
+mod board_parasitics;
 #[path = "../fuse.rs"]
 mod fuse;
 #[path = "../inductor_docs.rs"]
@@ -29,8 +35,12 @@ mod nested_part_values;
 mod nested_part_words;
 #[path = "../noise_sources.rs"]
 mod noise_sources;
+#[path = "../part_limits.rs"]
+mod part_limits;
 #[path = "../pcb_coils.rs"]
 mod pcb_coils;
+#[path = "../prima.rs"]
+mod prima;
 #[path = "../stimulus.rs"]
 mod stimulus;
 #[path = "../stimulus_codes.rs"]

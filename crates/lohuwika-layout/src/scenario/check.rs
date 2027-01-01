@@ -151,3 +151,101 @@ pub fn by_distance(log: &Log, order: &[usize]) -> Option<String> {
 pub(crate) fn round(v: f64) -> f64 {
     (v * 1e3).round() / 1e3
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dc::raster::Grid;
+    use crate::scenario::{Blow, Row};
+    use lohuwika_libformat::part::fuse::FuseElement;
+
+    /// Fuses a, b, c, d at 1 to 4 mm from the source of 1000 A.
+    fn log(rows: Vec<Row>) -> Log {
+        Log {
+            names: ["a", "b", "c", "d"].map(str::to_owned).to_vec(),
+            distance_mm: vec![1.0, 2.0, 3.0, 4.0],
+            source_a: 1000.0,
+            element: FuseElement {
+                rating_a: 1.0,
+                r_cold: 1.0,
+                c_th: 1.0,
+                r_th: 1.0,
+                t_melt: 400.0,
+                tempco: 0.004,
+            },
+            rows,
+            blows: Vec::<Blow>::new(),
+            maps: Vec::new(),
+            grid: Grid {
+                origin: (0.0, 0.0),
+                h: 1.0,
+                nx: 1,
+                ny: 1,
+                layers: Vec::new(),
+                thickness_mm: Vec::new(),
+            },
+            warnings: Vec::new(),
+            error: None,
+        }
+    }
+
+    fn row(current_a: [f64; 4], blown: [bool; 4], energy_error: f64) -> Row {
+        Row {
+            t_s: 0.5,
+            current_a: current_a.to_vec(),
+            element_c: vec![0.0; 4],
+            pads_c: vec![0.0; 4],
+            blown: blown.to_vec(),
+            max_c: 0.0,
+            energy_error,
+        }
+    }
+
+    fn failures(r: Row) -> [Option<String>; 3] {
+        let checks = physics(&log(vec![r]));
+        [0, 1, 2].map(|k| checks[k].failed.clone())
+    }
+
+    #[test]
+    fn a_row_at_the_limits_of_the_physics_passes() {
+        // Sum off by exactly 0.1 % and energy at 1e-6; a blown fuse just below 1e-6 A.
+        let r = row([1001.0, 0.0, 0.0, 0.0], [false; 4], 1e-6);
+        assert_eq!(failures(r), [None, None, None]);
+        let r = row([1000.0, 0.0, 0.0, 9e-7], [false, false, false, true], 0.0);
+        assert_eq!(failures(r), [None, None, None]);
+    }
+
+    #[test]
+    fn a_row_beyond_a_limit_names_the_value_and_the_time() {
+        let r = row(
+            [1001.5, 0.0, 0.0, 1e-6],
+            [false, false, false, true],
+            1.1e-6,
+        );
+        let [sum, open, energy] = failures(r);
+        assert_eq!(
+            sum.as_deref(),
+            Some("sum 1001.5000 A, source 1000 A at t = 0.5 s")
+        );
+        assert_eq!(
+            open.as_deref(),
+            Some("blown fuse d carries 1e-6 A at t = 0.5 s")
+        );
+        assert_eq!(
+            energy.as_deref(),
+            Some("1.1e-6 of the energy is missing at t = 0.5 s")
+        );
+    }
+
+    #[test]
+    fn the_spread_counts_only_rows_with_all_fuses_intact() {
+        // Mean 250: 310 is 24 % off; the later row with a blown fuse is left out.
+        let rows = vec![
+            row([310.0, 230.0, 230.0, 230.0], [false; 4], 0.0),
+            row([1000.0, 0.0, 0.0, 0.0], [false, true, true, true], 0.0),
+        ];
+        let (off, k, t) = spread(&log(rows));
+        assert!((off - 0.24).abs() < 1e-12);
+        assert_eq!((k, t), (0, 0.5));
+    }
+}

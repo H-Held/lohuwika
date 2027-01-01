@@ -26,10 +26,10 @@
 //! (LoHuWiKa#156): an answer to it then changes nothing before it.
 
 use std::io::Write;
+use std::time::{Duration, Instant};
 
 use lohuwika_core::sim::circuit::{
-    ps_to_s, AnalogSegment, Circuit, DriveSegment, PinDrive, Sample, Settings, SimResult, Snapshot,
-    Transient,
+    ps_to_s, AnalogSegment, Circuit, DriveSegment, PinDrive, Sample, Settings, SimResult, Transient,
 };
 
 use crate::config::{Config, Mode, PinConfig};
@@ -84,6 +84,26 @@ pub trait Power {
     ) -> Result<Option<String>, CosimError>;
 }
 
+/// Where the wall time of a run went (LoHuWiKa#364). The parts add up to `total`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Times {
+    /// From the check of the pins to the last `bye`.
+    pub total: Duration,
+    /// Operating point, steps, snapshots and restores of the circuit.
+    pub solver: Duration,
+    /// Waiting for the endpoints. With several endpoints one after the other.
+    pub emulator: Duration,
+}
+
+impl Times {
+    /// Messages, input events and bookkeeping between the solver and the endpoints.
+    #[must_use]
+    pub fn exchange(&self) -> Duration {
+        let parts = self.solver + self.emulator;
+        self.total.saturating_sub(parts)
+    }
+}
+
 /// Result of [`run`].
 #[derive(Debug)]
 pub struct Outcome {
@@ -100,6 +120,7 @@ pub struct Outcome {
     pub events_error: Option<std::io::Error>,
     /// Messages of every session (`>` sent, `<` received), for tests and debugging.
     pub log: Vec<String>,
+    pub times: Times,
 }
 
 /// Payload of an input event.
@@ -332,6 +353,8 @@ struct Loop<'c, 'w, 'p> {
     stop: f64,
     stop_ps: u64,
     window: f64,
+    /// Time in the solver.
+    solver: Duration,
 }
 
 /// Run the co-simulation of `circuit` (pin drivers already added by [`connect_pins`],
@@ -343,10 +366,19 @@ fn run_loop<'c>(
     events: Option<&mut dyn Write>,
     mut power: Option<&mut dyn Power>,
     parts: Vec<Option<&'c str>>,
-) -> (Transient<'c>, Vec<Ep<'c>>, Reports, Result<(), CosimError>) {
+) -> (
+    Transient<'c>,
+    Vec<Ep<'c>>,
+    Reports,
+    Duration,
+    Result<(), CosimError>,
+) {
     let mut tr = Transient::new();
-    if let Err(e) = tr.start(circuit, settings) {
-        return (tr, eps, Reports::default(), Err(sim_error(&e)));
+    let begin = Instant::now();
+    let ran = tr.start(circuit, settings);
+    let started = begin.elapsed();
+    if let Err(e) = ran {
+        return (tr, eps, Reports::default(), started, Err(sim_error(&e)));
     }
     let mut notices = Vec::new();
     if let Some(p) = power.as_mut() {
@@ -356,7 +388,7 @@ fn run_loop<'c>(
             .filter_map(|(ep, part)| Some((ep.s.name.as_str(), (*part)?)))
             .collect();
         if let Err(e) = p.start(&mut tr, &tied) {
-            return (tr, eps, Reports::default(), Err(e));
+            return (tr, eps, Reports::default(), started, Err(e));
         }
         for (ep, part) in eps.iter().zip(&parts) {
             if let (Some(part), false) = (part, ep.s.agreed("power")) {
@@ -405,12 +437,14 @@ fn run_loop<'c>(
         stop: settings.stop,
         stop_ps: ps_ceil(settings.stop),
         window: settings.max_step,
+        solver: started,
     };
     lp.start_levels();
     let r = lp.run();
     // A buffered sink often reports a full disk only here.
     lp.write_events(|w| w.flush());
-    (lp.tr, lp.eps, (lp.notices, lp.events_error), r)
+    let reports = (lp.notices, lp.events_error);
+    (lp.tr, lp.eps, reports, lp.solver, r)
 }
 
 impl Loop<'_, '_, '_> {
@@ -472,8 +506,15 @@ impl Loop<'_, '_, '_> {
             .reduce(f64::max)
     }
 
-    fn snapshot(&self) -> Result<Snapshot, CosimError> {
-        self.tr.snapshot().map_err(|e| sim_error(&e))
+    /// `f` on the run of the circuit, with its time in `solver`.
+    fn engine<T>(
+        &mut self,
+        f: impl FnOnce(&mut Transient<'_>) -> lohuwika_core::Result<T>,
+    ) -> Result<T, CosimError> {
+        let begin = Instant::now();
+        let done = f(&mut self.tr);
+        self.solver += begin.elapsed();
+        done.map_err(|e| sim_error(&e))
     }
 
     /// Volts of node `node` at `t` ps, linear between the samples.
@@ -575,7 +616,7 @@ impl Loop<'_, '_, '_> {
         let mut target = t.min(self.stop);
         let mut ahead = self.window;
         loop {
-            let reached = self.tr.advance_past(target).map_err(|e| sim_error(&e))?;
+            let reached = self.engine(|tr| tr.advance_past(target))?;
             if reached > from || target >= self.stop {
                 return Ok(reached);
             }
@@ -588,12 +629,12 @@ impl Loop<'_, '_, '_> {
     /// stop time then.
     fn land(&mut self, te: u64) -> Result<(), CosimError> {
         let t = ps_to_s(te).min(self.stop);
-        self.tr.advance_to(t).map_err(|e| sim_error(&e))
+        self.engine(|tr| tr.advance_to(t))
     }
 
     /// One window from circuit time `now`.
     fn window_step(&mut self, now: f64) -> Result<(), CosimError> {
-        let saved = self.snapshot()?;
+        let saved = self.engine(|tr| tr.snapshot())?;
         let saved_inputs = self.inputs.clone();
         let saved_next = self.next_sample;
         self.settled = self.inputs.iter().map(|i| i.events.len()).collect();
@@ -651,7 +692,7 @@ impl Loop<'_, '_, '_> {
         if let Some(mut te) = earliest {
             for tries in 1.. {
                 if ps_to_s(te).min(self.stop) < self.tr.time().unwrap_or(0.0) {
-                    self.tr.restore(&saved).map_err(|e| sim_error(&e))?;
+                    self.engine(|tr| tr.restore(&saved))?;
                     self.inputs.clone_from(&saved_inputs);
                     self.next_sample = saved_next;
                 }
@@ -1083,6 +1124,7 @@ pub fn run_with_power(
     events: Option<&mut dyn Write>,
     power: Option<&mut dyn Power>,
 ) -> Outcome {
+    let begin = Instant::now();
     let fail = |e: CosimError| Outcome {
         result: SimResult::default(),
         stopped_at: None,
@@ -1090,6 +1132,7 @@ pub fn run_with_power(
         notices: Vec::new(),
         events_error: None,
         log: Vec::new(),
+        times: Times::default(),
     };
     let resolved = match connect_pins(circuit, cfg) {
         Ok(r) => r,
@@ -1130,12 +1173,14 @@ pub fn run_with_power(
             checkpoint: false,
         })
         .collect();
-    let (tr, eps, (notices, events_error), r) =
+    let (tr, eps, (notices, events_error), solver, r) =
         run_loop(circuit, settings, eps, events, power, parts);
     let accepted = eps.iter().map(|e| e.s.t_acc).min().unwrap_or(0);
     let mut log = Vec::new();
+    let mut emulator = Duration::ZERO;
     for mut e in eps {
         e.s.bye_done();
+        emulator += e.s.waited();
         log.append(&mut e.s.log);
     }
     let mut result = tr.into_result().unwrap_or_default();
@@ -1152,6 +1197,11 @@ pub fn run_with_power(
         notices,
         events_error,
         log,
+        times: Times {
+            total: begin.elapsed(),
+            solver,
+            emulator,
+        },
     }
 }
 
@@ -1182,5 +1232,125 @@ mod tests {
         assert_eq!(lost_level(&resynced, &events[..2]), None);
         // Other start times, same payloads: the same start.
         assert_eq!(lost_level(&[level(9, true)], &events), Some(&events[1]));
+    }
+}
+
+#[cfg(test)]
+mod helper_tests {
+    use super::*;
+
+    fn byte(t: u64) -> InEvent {
+        InEvent {
+            t,
+            p: Payload::Byte(0x55),
+        }
+    }
+
+    /// 8N1 at 10 kBd: 10 bits of 100 us = 1 ms per frame, half a frame 500 us.
+    fn uart_pin() -> PinConfig {
+        PinConfig {
+            pin: "RX".into(),
+            net: "rx".into(),
+            mode: Mode::In,
+            v_low: 0.0,
+            v_high: 0.0,
+            r_out: 0.0,
+            t_edge: 0.0,
+            threshold_low: 1.0,
+            threshold_high: 2.0,
+            uart_baud: Some(10_000),
+            uart_format: crate::protocol::UartFormat::N1,
+            line: 1,
+        }
+    }
+
+    #[test]
+    fn seconds_become_picoseconds_without_going_negative() {
+        // 1.2 ps: up to 2, nearest 1.
+        assert_eq!((ps_ceil(1.2e-12), ps_round(1.2e-12)), (2, 1));
+        // 2^-20 s is exact in binary: 953674.31640625 ps.
+        let t = 1.0 / 1_048_576.0;
+        assert_eq!((ps_ceil(t), ps_round(t)), (953_675, 953_674));
+        assert_eq!((ps_ceil(-1.0), ps_round(-1.0)), (0, 0));
+    }
+
+    #[test]
+    fn two_bytes_within_half_a_frame_are_the_same_byte() {
+        const HALF: u64 = 500_000_000;
+        let cfg = uart_pin();
+        assert_eq!(half_frame(&cfg), HALF);
+        let events = [byte(2_000_000_000), byte(4_000_000_000)];
+        let a = byte(2_000_000_000 + HALF);
+        assert_eq!(same_frame(&events, &a, &cfg), Some(&events[0]));
+        let early = byte(2_000_000_000 - HALF);
+        assert_eq!(same_frame(&events, &early, &cfg), Some(&events[0]));
+        for t in [2_000_000_001 + HALF, 1_999_999_999 - HALF] {
+            assert_eq!(same_frame(&events, &byte(t), &cfg), None, "{t}");
+        }
+    }
+
+    #[test]
+    fn the_endpoint_has_a_byte_up_to_half_a_frame_after_its_last_one() {
+        let cfg = uart_pin();
+        let applied = [byte(1_000_000_000)];
+        assert!(has_byte(&applied, &byte(1_500_000_000), &cfg));
+        assert!(!has_byte(&applied, &byte(1_500_000_001), &cfg));
+        assert!(!has_byte(&[], &byte(0), &cfg));
+    }
+
+    #[test]
+    fn the_last_level_skips_bytes_and_starts_low() {
+        let level = |t, l| InEvent {
+            t,
+            p: Payload::Level(l),
+        };
+        assert!(!last_level(&[]));
+        assert!(!last_level(&[byte(1)]));
+        assert!(last_level(&[level(1, false), level(2, true), byte(3)]));
+        assert!(!last_level(&[level(1, true), level(2, false)]));
+    }
+
+    #[test]
+    fn a_notice_is_given_once_per_head() {
+        let mut n = Vec::new();
+        notice_once(&mut n, "a", "at 1 s");
+        notice_once(&mut n, "a", "at 2 s");
+        notice_once(&mut n, "b", "at 3 s");
+        assert_eq!(n, ["a at 1 s", "b at 3 s"]);
+    }
+
+    #[test]
+    fn a_net_is_found_without_regard_to_case() {
+        let mut c = Circuit::new();
+        let out = c.node("Out");
+        assert_eq!(find_net(&c, "out"), Some(out));
+        assert_eq!(find_net(&c, "ou"), None);
+    }
+
+    #[test]
+    fn two_nets_that_differ_in_case_need_the_exact_name() {
+        let mut c = Circuit::new();
+        let (mixed, upper) = (c.node("Out"), c.node("OUT"));
+        assert_eq!(find_net(&c, "Out"), Some(mixed));
+        assert_eq!(find_net(&c, "OUT"), Some(upper));
+        assert_eq!(find_net(&c, "out"), None);
+    }
+
+    #[test]
+    fn a_sampled_voltage_is_linear_between_the_samples() {
+        let s = |time, v| Sample {
+            time,
+            volts: vec![0.0, v],
+            amps: Vec::new(),
+        };
+        let run = [s(1e-6, 1.0), s(3e-6, 5.0)];
+        let at = |t| Loop::volts_at(&run, 1, t);
+        // Half way: (1 + 5) / 2; a quarter: 1 + 4 / 4.
+        assert!((at(2_000_000) - 3.0).abs() < 1e-9);
+        assert!((at(1_500_000) - 2.0).abs() < 1e-9);
+        // Outside of the samples the end values hold.
+        assert_eq!((at(0), at(9_000_000)), (1.0, 5.0));
+        assert_eq!(Loop::volts_at(&run, 7, 2_000_000), 0.0);
+        assert_eq!(Loop::volts_at(&[], 1, 0), 0.0);
     }
 }

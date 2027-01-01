@@ -7,14 +7,45 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- 794 more tests, nearly all unit tests, for modules that had few or none: valid cases with values from a calculation or the
+  documentation, and invalid input or limits with the exact error text. An independent review broke the code about 1400 times to see that the
+  tests notice it. They found the bugs of the tickets 393 to 395 and 397. No change of the programs (LoHuWiKa#392). (Z)
+- `lohuwika layout peec <board> --reduce <q> --ports <plus>:<minus>,... [--fmax <Hz>] -o <model.cir>`: passive
+  reduced model of the PEEC network of `hf` (R and partial L, no capacitance) by multipoint PRIMA with a split
+  congruence (node voltages of ports and parts, Kirchhoff-consistent current states). Checks passivity on a dense grid
+  (E1144) and reports the port impedance error in dB up to `fmax`. Writes a SPICE subcircuit of C and VCCS elements
+  that `lohuwika run` reads. New codes E1140 to E1145. New module `lohuwika_math::krylov` (`Basis`,
+  `symmetric_eigen`) ([docs/api/layout.md](docs/api/layout.md), LoHuWiKa#080). (Y)
+- `lohuwika layout field <board> --freq <list>`: high-frequency return current from the PEEC model of `hf`, the
+  magnetic near field |H| in A/m above the board (Biot-Savart over the segments, height `[field] nearfield_mm`, default
+  1 mm) and EMC hotspots per frequency: `return path`, `slot crossing`, `layer change`, `near field`. `--freq default`
+  gives 1 kHz, 1 MHz, 10 MHz, 100 MHz. The viewer gets a frequency selector, a DC toggle (DC on the PEEC grid), an |H|
+  overlay and hotspot marks. JSON key `hf` in the results. New errors E0943, E0944. The E0706 text for `--freq` with
+  another tool names `hf and field`. New in the crate: module `lohuwika_layout::nearfield`, `field::emc`,
+  `FieldConfig::nearfield_mm`; `field::run` and `field::viewer` take the HF part
+  ([docs/api/layout.md](docs/api/layout.md#high-frequency---freq-lohuwika047), LoHuWiKa#047). (Y)
+- `[parasitics] capacitance = "off"|"plane"|"full"` in `lohuwika-layout.toml`: the traces of `.board ... parasitics=` have their capacitance to
+  the planes and, with `full`, to parallel traces, from the stack-up of the board and the field in the cross-section. The table names traces
+  without a plane. Default `off`: same results and output as before. New error E1551
+  ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#capacitance-of-the-traces), LoHuWiKa#361). (Y)
+- `.board "<file>" coupling=on`: the coils of a board (`coil=`) see each other. The mutual inductance of every pair comes from the copper,
+  with the sign of `from` and `to`. Default `off`: same results and output as before. New error E1552; the text of E1489 names the
+  option ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#coupling-of-the-coils-coupling), LoHuWiKa#362). (Y)
+- `.board "<file>" parasitics=off|selected|full`: the traces between the pads of a net have their resistance and partial
+  inductance in the simulation, for the nets of the new config table `[parasitics]` or for all nets. Each part is at its own pad, a table
+  before the run lists every net. Default `off`: same results and output as before. New error E1550; the text of E1489 names the
+  new option ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#traces-parasitics), LoHuWiKa#360). (Y)
+- Tests for code that had none: a loop as the value of an element in `lohuwika live`, breaks and plated pads in `layout coil`, held pads and
+  the colour range in `layout thermal`, all reasons of E1153 and the notice of an unchecked steady state in `.hb`, a fit of a fuse that misses
+  its curve. Three old tests check more (TC-373-1 to TC-373-3). No change of the programs (LoHuWiKa#373). (Z)
 - Tests of the tool `dc` against exact solutions: squares of several sizes, rectangles, right-angle bend (0.5587
   squares), ring and width step, with the convergence on finer grids. No change of the programs (LoHuWiKa#384). (Z)
 - The runs of the motors, sources and controls at the limits of their parameters also check conservation laws: currents
   of the pins, energy balances with stored energy, Betz limit, diode and single-diode equations, charge of the cells.
-  Each rule has a test with a wrong part. No additional runs at the limits, no change of the programs
+  Tests with wrong parts and wrong tables show that the checks find errors. No additional runs at the limits, no change of the programs
   (LoHuWiKa#384). (Z)
 - The test files of `lohuwika-cli` run as modules of 8 test programs instead of one program each, for a shorter build
-  and test run; 35 stay programs of their own. Files, function names and checks are unchanged, the module name is new
+  and test run; 34 stay programs of their own. Files, function names and checks are unchanged, the module name is new
   in front of the test names. `tests/test_targets.rs` reports a test file that is in no program or in two. Which
   program to name with `--test`: [docs/TESTING.md](docs/TESTING.md#test-programs). No change of the programs
   (LoHuWiKa#384). (Z)
@@ -645,6 +676,45 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika live`: the 300 ms in which a changed board must stay the same count from the end of the look that found the change. Before, they
+  were too short by the time the program took to read the file (LoHuWiKa#412). (Z)
+- `[parasitics] capacitance = "full"`: a track whose net is not in the netlist, or is a coil, was skipped as if it were air. Now it is copper
+  at 0 V, as planes are, and shields what lies behind it. A piece of a track without an own cell on the grid belongs to the nearest cell
+  (LoHuWiKa#411). (Z)
+- `pcb_move_item` and `pcb_place_footprint` with an angle that is no multiple of 90 degrees: rectangles of the footprint (courtyard, outline on
+  `F.Fab`) were moved and turned twice and lay beside the part. Seen with a real KiCad 10.0.8 (LoHuWiKa#334). (Z)
+- `lohuwika robust`: `open` and `short` of an inductor in a `K` line are simulated; the coupling stays. Before, every such fault counted as
+  a break with E1452 ([docs/api/robust.md](docs/api/robust.md), LoHuWiKa#404). (Z)
+- The charge of a pulse that is much shorter than the largest step is right: up to 6 % too small before (2 ns with a largest step of 1 s), below 0.1 %
+  now. The 50 circuits of the speed test give the same bytes ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#403). (Z)
+- Short edges and pulses late in a long run were passed over without a warning, for example a pulse of 3 ns after an hour. With
+  `linexact=1` the wave behind such an edge was wrong. Runs without such corners give the same results as before
+  ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#400). (Z)
+- Pulses and `wifi` sources without a rise time, from the Rust interface: the value at the start of a period could be that before the jump
+  (LoHuWiKa#401). (Z)
+- Versions with a malformed prerelease (`1.0.0-rc.01`, `1.0.0-rc..1`) give E0014 now, as SemVer 2.0.0 says (LoHuWiKa#402). (Z)
+- PULSE sources: the corners after the end of a period could be skipped (rounding). With a largest step above the pulse width single
+  pulses were too small, without a warning: 190 of 500 in the example of the ticket, mean value 0.0916 V instead of 0.1 V. Changed runs:
+  periodic pulses with a largest step above the pulse width ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#393). (Z)
+- `lohuwika layout scenario`: a fuse at or above its melting point at the start is blown at t = 0; before, the run ended in E0902 or
+  E0910 (LoHuWiKa#397). (Z)
+- Versions of libraries: `1.0.0-rc.10` is higher than `1.0.0-rc.2` (SemVer 2.0.0, section 11). `library/SPEC.md` says that `^0.2.0` does
+  not accept `0.3.0`, as the program did before (LoHuWiKa#394). (Z)
+- `lohuwika calc`: 4 significant digits also from 10000 to 999999 without a prefix: `1.235e4 mm` instead of `12346 mm` (LoHuWiKa#395). (Z)
+- A run with nodes that only inductors join to ground (an LED strip at the end of a line) could go back to steps below 1 % of
+  the maximum step each time it had left them. A short at the end of such a line: 1.6 s and 49 MB instead of 31 s and 1.7 GB.
+  The 50 circuits of the speed test give the same bytes (LoHuWiKa#389). (Z)
+- `generic_led_strip`: `v_nominal` not above `v_knee` stops before the run with E1472 (limit `v_knee_below_v_nominal`); before, the
+  strip gave current back to the supply, or divided by 0. Accepted values give the same results (LoHuWiKa#385). (Z)
+- `generic_motor_dc +brush_drop`: the current out of pin `b` is the current into pin `a`; before, up to 0.9 mA of 0.2 A were missing with a
+  large `l_winding`. Voltage and current of the brushes keep their curve; without `+brush_drop` nothing changes (LoHuWiKa#387). (Z)
+- `generic_motor_dc` and `generic_motor_bldc_3ph` with `+speed_input`: a speed that is there at time 0 with `uic` gives a large
+  `torque_shaft` in one step only; before, `torque_shaft` and `p_shaft` changed their sign in every step until the end of the run (DC motor at
+  100 rad/s: 15.8 kN m instead of -0.0549 N m). Runs with `+speed_input` have about 20 more rows after time 0; without it nothing changes
+  (LoHuWiKa#386). (Z)
+- `generic_servo_hobby`: parameters with more power at the shaft than from the supply stop before the run with E1472 (limit
+  `supply_power_covers_t_stall_times_speed_max`): `v_min_operate * (i_move_max + i_stall)` must not be below `t_stall * speed_max`.
+  Before, such a servo ran with a negative `p_loss`. Accepted values give the same results (LoHuWiKa#388). (Z)
 - Coupled windings saturate: `l_vs_current` of a `coupled` part counts in `.tran`, `--shoot`, `.ac`, `.loop`, `.noise`, `.pz` and `.hb`; the
   warning "coupled inductances are constant" is gone. Each winding has a leakage flux, both have one common flux, so no
   coupling from -1 to 1 makes energy ([docs/parts/inductors.md](docs/parts/inductors.md#coupled-windings-that-saturate)). Rust:

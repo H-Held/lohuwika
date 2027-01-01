@@ -161,13 +161,13 @@ fn c8_c9_errors_in_the_netlist() {
             "coil=bar",
             ".board\n",
             5,
-            "error E1489: .board: expected \"<file.kicad_pcb>\" [config=\"<file>\"]".to_owned(),
+            "error E1489: .board: expected \"<file.kicad_pcb>\" [config=\"<file>\"] [parasitics=off|selected|full] [coupling=off|on]".to_owned(),
         ),
         (
             "coil=bar",
             ".board \"bar.kicad_pcb\" conf=\"bar.toml\"\n",
             5,
-            "error E1489: .board: expected \"<file.kicad_pcb>\" [config=\"<file>\"]".to_owned(),
+            "error E1489: .board: expected \"<file.kicad_pcb>\" [config=\"<file>\"] [parasitics=off|selected|full] [coupling=off|on]".to_owned(),
         ),
         (
             "coil=bar",

@@ -16,6 +16,7 @@
 | 044 | Golden test on Linux: strict list of the 4 known deviations until LoHuWiKa#009 | done | 2026-12-08 | dev | [SUMMARY](044-golden-linux-expected/SUMMARY.md) |
 | 005 | Own maths library, same bits and equally fast on Windows and Linux | done | 2026-12-08 | dev (with 009) | [SUMMARY](005-math-library/SUMMARY.md) |
 | 009 | Engine uses own maths library, new golden data from C++ with the same maths | done | 2026-12-08 | ticket/005-math-library, then dev | [SUMMARY](009-math-engine-switch/SUMMARY.md) |
+| 047 | EMC: high-frequency return current paths and near field in the viewer | done | 2027-01-01 | dev | [SUMMARY](047-hf-return-current-emc/SUMMARY.md) |
 | 048 | Cleanup after 001 to 007 | done | 2026-12-08 | dev | [SUMMARY](048-cleanup/SUMMARY.md) |
 | 045 | Trace log for tool calls and runs (`lohuwika-trace`) | done | 2026-12-09 | dev | [SUMMARY](045-trace-log/SUMMARY.md) |
 | 032 | Layout analysis core: read `.kicad_pcb`, config file, baseline compare | done | 2026-12-09 | dev | [SUMMARY](032-layout-analysis-core/SUMMARY.md) |
@@ -23,6 +24,7 @@
 | 046 | Current flow on the board as vector field, interactive viewer | done | 2026-12-09 | dev | [SUMMARY](046-current-field-viewer/SUMMARY.md) |
 | 054 | Measurements with limits, PASS/FAIL for CI | done | 2026-12-09 | dev | [SUMMARY](054-measurements-checks/SUMMARY.md) |
 | 074 | Live session: change values while the simulation runs | done | 2026-12-31 | dev | [SUMMARY](074-live-session-rpc/SUMMARY.md) |
+| 080 | Model order reduction (PRIMA) for PEEC board networks | done | 2027-01-01 | dev | [SUMMARY](080-prima-reduction/SUMMARY.md) |
 | 083 | Periodic steady state by harmonic balance (`.hb`) | done | 2026-12-30 | dev | [SUMMARY](083-harmonic-balance/SUMMARY.md) |
 | 084 | Cleanup after 045, 032, 036, 046, 054 | done | 2026-12-09 | dev | [SUMMARY](084-cleanup/SUMMARY.md) |
 | 055 | Run report as JSON and JUnit XML | done | 2026-12-09 | dev | [SUMMARY](055-run-report-json-junit/SUMMARY.md) |
@@ -349,6 +351,10 @@
 | 221 | Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage | done | 2026-12-30 | dev | [SUMMARY](221-power-mosfet-vdmos/SUMMARY.md) |
 | 358 | Merge resistors in series and capacitors in parallel before a transient | done | 2026-12-30 | dev | [SUMMARY](358-series-parallel-merge/SUMMARY.md) |
 | 359 | Prototype: whole time steps as machine code | done | 2026-12-30 | dev | [SUMMARY](359-whole-step-machine-code/SUMMARY.md) |
+| 360 | Resistance and inductance of every trace in the simulation, switchable | done | 2026-12-31 | dev | [SUMMARY](360-board-parasitics-r-l/SUMMARY.md) |
+| 361 | Capacitance of copper in the simulation | done | 2027-01-01 | dev | [SUMMARY](361-board-parasitic-capacitance/SUMMARY.md) |
+| 362 | Magnetic coupling between copper parts of the board | done | 2026-12-31 | dev | [SUMMARY](362-board-coil-coupling/SUMMARY.md) |
+| 364 | Machine code for the whole run: long simulations and emulators | done | 2026-12-31 | dev | [SUMMARY](364-machine-code-long-runs/SUMMARY.md) |
 | 365 | Cleanup after 323 to 038 | done | 2026-12-30 | dev | [SUMMARY](365-cleanup/SUMMARY.md) |
 | 366 | Bug: `lohuwika live --mc` refuses tolerances of library parts | done | 2026-12-31 | dev | [SUMMARY](366-live-tolerance-of-parts/SUMMARY.md) |
 | 367 | Bug: `run --mc`, `--wc` and `.step` ignore `--ac-format`, `--noise-detail` and `--strict` | done | 2026-12-31 | dev | [SUMMARY](367-many-runs-ignored-options/SUMMARY.md) |
@@ -357,6 +363,7 @@
 | 370 | Bug: `.hb` refuses circuits with a delayed `wifi` or `rfam` source | done | 2026-12-31 | dev | [SUMMARY](370-hb-delayed-sources/SUMMARY.md) |
 | 371 | Bug: fuse parts with a rating that is no number, thermal tables with a comma in a pad number | done | 2026-12-31 | dev | [SUMMARY](371-fuse-inputs/SUMMARY.md) |
 | 372 | Bug: `layout coil` and `dc` with board thickness 0, `layout thermal` with a tiny `--png-every` | done | 2026-12-31 | dev | [SUMMARY](372-layout-odd-inputs/SUMMARY.md) |
+| 373 | Missing and weak tests found by cleanup 365 | done | 2026-12-31 | dev | [SUMMARY](373-tests-after-365/SUMMARY.md) |
 | 374 | Cleanup after 355 to 026 | done | 2026-12-31 | dev | [SUMMARY](374-cleanup/SUMMARY.md) |
 | 375 | Bug: Ctrl+C ends `lohuwika-mcp`, but not the import or `kicad-cli`; the temporary folder stays | done | 2026-12-31 | dev | [SUMMARY](375-mcp-ctrl-c-leftovers/SUMMARY.md) |
 | 376 | Test `listening_sends_nothing` fails now and then | done | 2026-12-31 | dev | [SUMMARY](376-nng-listening-test/SUMMARY.md) |
@@ -367,3 +374,28 @@
 | 382 | Bug: `route` never solves two vias of one net that are too close | done | 2026-12-31 | dev | [SUMMARY](382-route-own-vias-too-close/SUMMARY.md) |
 | 383 | Cleanup after 102 to 382 | done | 2026-12-31 | dev | [SUMMARY](383-cleanup/SUMMARY.md) |
 | 384 | Test rebuild, first round: faster runs, tests per level, exact references | done | 2026-12-31 | dev | [SUMMARY](384-test-rebuild/SUMMARY.md) |
+| 385 | Bug: `generic_led_strip` feeds in power when `v_nominal` is below `v_knee` | done | 2026-12-31 | dev | [SUMMARY](385-led-strip-nominal-below-knee/SUMMARY.md) |
+| 386 | Bug: `torque_shaft` of `generic_motor_dc +speed_input` rings with `uic` | done | 2026-12-31 | dev | [SUMMARY](386-dc-motor-speed-input-ringing/SUMMARY.md) |
+| 387 | Bug: pin currents of `generic_motor_dc +brush_drop` differ by up to 0.4 % | done | 2026-12-31 | dev | [SUMMARY](387-dc-motor-brush-current/SUMMARY.md) |
+| 388 | `generic_servo_hobby`: no warning when it gives more power than it takes | done | 2026-12-31 | dev | [SUMMARY](388-servo-power-without-warning/SUMMARY.md) |
+| 389 | Speed: `short_no_trip.cir` takes 28 s instead of 1 s | done | 2026-12-31 | dev | [SUMMARY](389-short-on-line-slow/SUMMARY.md) |
+| 391 | Cleanup after 384 to 388 | done | 2026-12-31 | dev | [SUMMARY](391-cleanup/SUMMARY.md) |
+| 393 | Corners of single pulses are skipped, pulses too small without a warning | done | 2026-12-31 | dev | [SUMMARY](393-pulse-corners-skipped/SUMMARY.md) |
+| 394 | Version rules of libraries: `^0.x` and the order of prereleases | done | 2026-12-31 | dev | [SUMMARY](394-library-version-rules/SUMMARY.md) |
+| 395 | `lohuwika calc` prints five and six digits for large values | done | 2026-12-31 | dev | [SUMMARY](395-calc-four-digits/SUMMARY.md) |
+| 396 | Test `c5_budget_for_two_results_holds_two` fails sometimes under load | done | 2026-12-31 | dev | [SUMMARY](396-room-budget-test-flaky/SUMMARY.md) |
+| 397 | `layout scenario`: a fuse above its melting point at the start ends in a wrong error | done | 2026-12-31 | dev | [SUMMARY](397-fuse-hot-at-start/SUMMARY.md) |
+| 398 | `lohuwika live` once did not see the second save of a board | done | 2027-01-01 | dev | [SUMMARY](398-live-second-save-missed/SUMMARY.md) |
+| 399 | Cleanup after 373, 389, 393 to 397 | done | 2026-12-31 | dev | [SUMMARY](399-cleanup/SUMMARY.md) |
+| 400 | Corners of sources late in a long run are skipped | done | 2026-12-31 | dev | [SUMMARY](400-late-corners-skipped/SUMMARY.md) |
+| 401 | Value of a pulse without rise time at the start of a period | done | 2026-12-31 | dev | [SUMMARY](401-jump-at-period-start/SUMMARY.md) |
+| 402 | Versions of libraries: malformed prereleases are accepted | done | 2026-12-31 | dev | [SUMMARY](402-malformed-prerelease/SUMMARY.md) |
+| 403 | Method trap loses charge of very short pulses | done | 2026-12-31 | dev | [SUMMARY](403-charge-of-short-pulses/SUMMARY.md) |
+| 404 | `robust`: open and short of a coupled inductor | done | 2026-12-31 | dev | [SUMMARY](404-robust-coupled-inductors/SUMMARY.md) |
+| 406 | Cleanup after 360, 362, 400 to 404 | done | 2026-12-31 | dev | [SUMMARY](406-cleanup/SUMMARY.md) |
+| 408 | `parasitics`: touching pads of two parts stop the run | done | 2026-12-31 | dev | [SUMMARY](408-touching-pads-parasitics/SUMMARY.md) |
+| 409 | A jump at the end of a pulse has the value before it | done | 2026-12-31 | dev | [SUMMARY](409-falling-jump-of-a-pulse/SUMMARY.md) |
+| 410 | Cleanup after 361, 364, 398, 408, 409 | done | 2027-01-01 | dev | [SUMMARY](410-cleanup/SUMMARY.md) |
+| 411 | Capacitance: tracks that are not in the netlist do not shield | done | 2027-01-01 | dev | [SUMMARY](411-capacitance-unknown-tracks/SUMMARY.md) |
+| 392 | Unit tests, positive and negative, for modules without their own | done | 2027-01-01 | dev | [SUMMARY](392-unit-test-pairs/SUMMARY.md) |
+| 412 | `lohuwika live`: a slow look at the file shortens the 300 ms | done | 2027-01-01 | dev | [SUMMARY](412-live-debounce-short/SUMMARY.md) |

@@ -133,3 +133,43 @@ pub fn expm1(mut x: f64) -> f64 {
     }
     y
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{expm1, O_THRESHOLD};
+
+    #[test]
+    fn exact_identities_hold_in_every_reduction_range() {
+        use core::f64::consts::LN_2;
+        // e^(k ln 2) - 1 = 2^k - 1, for k = -4, -1, 1, 4, 30 and 60.
+        for k in [-4_i32, -1, 1, 4, 30, 60] {
+            let want = 2.0_f64.powi(k) - 1.0;
+            let got = expm1(f64::from(k) * LN_2);
+            // The argument k ln 2 is rounded: an error of |k ln 2| epsilon in the result.
+            let limit = 2.0 * f64::EPSILON * (1.0 + f64::from(k).abs() * LN_2) * want.abs();
+            assert!((got - want).abs() <= limit, "{k}: {got}");
+        }
+        // Between 0.5 ln 2 and 0.44: e^0.4 - 1 = 0.49182469764127031..., within a few ulp
+        // of 5.6e-17.
+        assert!((expm1(0.4) - 0.491_824_697_641_270_3).abs() <= 3e-16);
+        // x + x^2 / 2 for a small x keeps the digits that exp(x) - 1 loses.
+        assert_eq!(expm1(1e-10), 1.000_000_000_05e-10);
+    }
+
+    #[test]
+    fn tiny_arguments_come_back_unchanged() {
+        for x in [0.0, -0.0, 1e-300, -5e-324] {
+            assert_eq!(expm1(x).to_bits(), x.to_bits(), "{x:e}");
+        }
+    }
+
+    #[test]
+    fn the_ends_give_minus_one_infinity_and_nan() {
+        assert_eq!(expm1(-50.0), -1.0);
+        assert_eq!(expm1(f64::NEG_INFINITY), -1.0);
+        assert!(expm1(O_THRESHOLD).is_finite());
+        assert_eq!(expm1(O_THRESHOLD + 1e-9), f64::INFINITY);
+        assert_eq!(expm1(f64::INFINITY), f64::INFINITY);
+        assert!(expm1(f64::NAN).is_nan());
+    }
+}
