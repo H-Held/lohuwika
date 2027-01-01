@@ -745,12 +745,13 @@ Gaps, slots and layer changes without a return via force large loops.
 
 Hotspots per frequency (R4). "Carries current": at least 10 % of the largest port current
 (assumed). Connected tracks of one net on one layer count as one track, up to a branch or a free
-end; ends that overlap within half a width are connected. Samples every grid step along it.
+end; ends that overlap are connected. Tracks of the net that touch side by side are one conductor with
+one current. Samples every grid step along it.
 
 | `kind` | When | Fields |
 |---|---|---|
 | `return path` | The track carries current, the reference layer has copper under it, but less than 50 % of the track current (assumed) flows back under it on the other layers. "Under it": within 2 mm of the centre line, or within 3 times the distance to the reference layer if that is more (assumed; over a full plane the share within ±x is about 2/π · atan(x / distance)). Not closer than that to a free end, pad or via of the net on this layer, and not at a corner. One entry per run of samples, at the lowest share | `layer`, `net`, `plane_layer`, `return_share`, `length_mm`, `track_current_ma`, `x_mm`, `y_mm` |
-| `slot crossing` | The track carries current over a gap of the reference layer: no copper under the samples, copper before and after; not the clearance (land and 0.5 mm, assumed) of a via or pad of the net on the reference layer. At the middle of the gap | `layer`, `net`, `plane_layer`, `plane_net`, `gap_mm`, `track_current_ma`, `x_mm`, `y_mm` |
+| `slot crossing` | The track carries current over a gap of the reference layer: no copper under the samples, copper before and after; not the clearance of a via or pad of the net on the reference layer: land and 0.5 mm (assumed), or a hole around it that is closed beside the track. At the middle of the gap | `layer`, `net`, `plane_layer`, `plane_net`, `gap_mm`, `track_current_ma`, `x_mm`, `y_mm` |
 | `layer change` | A via barrel carries current, and no via or plated pad of a return net that spans the same layers is within 1 mm (centre to centre). Return nets: the nets of filled zones that are the reference of a track with current; without one, every other net. Vias of a return net give no entry | `via`, `net`, `from_layer`, `to_layer`, `current_ma`, `nearest_return_via_mm` (`null`: none), `x_mm`, `y_mm` |
 | `near field` | Local maximum of `|H|` (above its 8 neighbours, not on the border, at least 1 % of the largest), at least 1 mm and 2 cells apart; at most 10, largest first | `h_a_m`, `x_mm`, `y_mm` |
 
@@ -758,13 +759,15 @@ Reference layer of a track: the nearest other copper layer with copper under at 
 samples. A track without one gets no `return path` or `slot crossing` entry. A current at a sample
 is the sum of the segment currents over the line across the track; the return share is
 `−Re(I_back · conj(I_track)) / |I_track|²`. Reference copper without a port has no calculated
-current: one warning, no `return path` entry over it. A track over a plane of its own net gets no
-entry: it carries a part of the same current.
+current: one warning, no `return path` entry over it (not for
+a track that crosses below: not a zone, shorter than the window). Over copper of its own net a track
+gets no entry there: it carries a part of the same current.
 
 Parallel tracks with current on the layer (also the legs of a meander): each side of the window ends
 in the middle between two tracks, and the limit is 50 % of the share that a full plane carries there
-(image of line currents). Not checked: neighbours closer than two grid steps, or where this share is
-below 25 % (assumed), and samples beside a corner or an end of a neighbour.
+(image of line currents). Tracks of the
+plane net are no neighbours. Not checked, with a warning: neighbours closer than two grid steps, or
+where this share is below 25 % (assumed). Not checked: samples beside a corner or an end of a neighbour.
 
 Limits: the current inside pads, via lands and areas is not in the near field (one node each, no
 segments) and not in the return share. Copper beside the track on its own layer does not count as

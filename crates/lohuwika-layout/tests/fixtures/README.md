@@ -100,6 +100,12 @@ Written by `python3 make_emc.py` as text (helpers of `make_peec.py`); not opened
 | `ground_strap` | track SIG and a GND track 2 mm beside it, with a GND via to the full plane at each end; 1.6 mm board |
 | `via_at_1mm` | as `layer_change_gnd`, signal via at y = 2.2, GND via at y = 1.2 |
 | `island` | GND plane with an island of net VCC from x = 10 to 20 under the track |
+| `slot_long_overlap` | `slot_overlap` with an overlap from x = 11.4 to 12.6 |
+| `slot_twice`, `slot_side` | slot x = 11 to 13 under two tracks of SIG, at the same place and 1 mm beside each other |
+| `slot_no_net` | `slot_cross` without net names |
+| `wide_clearance` | full GND plane with a hole of 5 x 5 mm around a plated pad TP1 of SIG at (12.5, 7.5) |
+| `crossings` | full GND plane, three short tracks of nets X7.5, X11.5, X15.5 on B.Cu cross under the track |
+| `own_copper` | track SIG over a pour of SIG, then over GND with a slot x = 26 to 28; board 36 x 16 mm |
 
 ## strip.kicad_pcb, fan_sym.kicad_pcb, fan_asym.kicad_pcb (LoHuWiKa#036)
 

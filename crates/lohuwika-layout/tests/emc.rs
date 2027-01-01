@@ -687,6 +687,57 @@ fn slot_under_an_overlapping_joint_is_found() {
     assert!(!hotspots(&doc, 1e7, "return path").is_empty());
 }
 
+/// LoHuWiKa#414: copper of one net that touches is one conductor: an overlap longer than the track
+/// is wide, the same track twice, two tracks side by side. Copper without net names is no own net.
+#[test]
+fn slot_under_other_forms_of_one_conductor_is_found() {
+    for board in [
+        "slot_long_overlap.kicad_pcb",
+        "slot_twice.kicad_pcb",
+        "slot_side.kicad_pcb",
+        "slot_no_net.kicad_pcb",
+    ] {
+        let (doc, _) = Run::new(board, PLANE, Some("1e7")).go();
+        let slots = hotspots(&doc, 1e7, "slot crossing");
+        assert!(!slots.is_empty(), "{board}");
+        assert!((11.0..=13.0).contains(&pos(slots[0]).0), "{}", slots[0]);
+        let back = hotspots(&doc, 1e7, "return path");
+        assert!(!back.is_empty(), "{board}");
+        for b in back {
+            assert!((pos(b).0 - 12.0).abs() <= 3.0, "{board}: {b}");
+            let i = num(&b["track_current_ma"]);
+            assert!(close(i, 1000.0, 1e-6), "{board}: {i} mA");
+        }
+    }
+    // The same track twice is one entry.
+    let (doc, _) = Run::new("slot_twice.kicad_pcb", PLANE, Some("1e7")).go();
+    assert_eq!(hotspots(&doc, 1e7, "slot crossing").len(), 1);
+}
+
+/// LoHuWiKa#414: a track over own copper first is still checked over the plane after it.
+#[test]
+fn slot_after_own_copper_is_found() {
+    let (doc, _) = Run::new("own_copper.kicad_pcb", PLANE, Some("1e7")).go();
+    let x: Vec<f64> = hotspots(&doc, 1e7, "slot crossing")
+        .iter()
+        .map(|h| pos(h).0)
+        .collect();
+    assert!(x.iter().any(|x| (26.0..=28.0).contains(x)), "{x:?}");
+    for h in hotspots(&doc, 1e7, "return path") {
+        assert!(!(4.0..20.0).contains(&pos(h).0), "{h}");
+    }
+    let w = doc["warnings"].to_string();
+    assert!(!w.contains("no port"), "{w}");
+}
+
+/// LoHuWiKa#414: short tracks that cross in the plane are no reference copper without a port.
+#[test]
+fn tracks_that_cross_below_give_no_warning() {
+    let (doc, _) = Run::new("crossings.kicad_pcb", PLANE, Some("1e7")).go();
+    let w = doc["warnings"].to_string();
+    assert!(!w.contains("no port"), "{w}");
+}
+
 /// LoHuWiKa#414: a pad on the track layer makes no clearance in the plane; a plated one does.
 #[test]
 fn only_the_clearance_of_a_pad_hides_a_gap() {
@@ -696,6 +747,7 @@ fn only_the_clearance_of_a_pad_hides_a_gap() {
     };
     assert_eq!(slots("slot_pad.kicad_pcb"), 1);
     assert_eq!(slots("pad_clearance.kicad_pcb"), 0);
+    assert_eq!(slots("wide_clearance.kicad_pcb"), 0);
 }
 
 /// LoHuWiKa#414: a neighbour with current does not hide an interruption.

@@ -261,6 +261,59 @@ def island():
     return board(items + ends(2.5, 7.5, 27.5, 7.5), 30, 14, 0.4)
 
 
+def slot_long_overlap():
+    """Slot x = 11 to 13 under two tracks that overlap by more than their width, x = 11.4 to 12.6."""
+    items = [
+        track(2.5, 7.5, 12.6, 7.5, 1, "SIG"),
+        track(11.4, 7.5, 21.5, 7.5, 1, "SIG"),
+        slotted(11, 13),
+    ]
+    return board(items + ends(2.5, 7.5, 21.5, 7.5), 24, 14, 0.4)
+
+
+def slot_double(y):
+    """Slot x = 11 to 13 under two tracks of SIG that touch: along y = 7.5 and along `y`."""
+    items = [
+        track(2.5, 7.5, 21.5, 7.5, 1, "SIG"),
+        track(2.5, y, 21.5, y, 1, "SIG"),
+        slotted(11, 13),
+    ]
+    return board(items + ends(2.5, 7.5, 21.5, 7.5), 24, 14, 0.4)
+
+
+def slot_no_net():
+    """`slot_cross` without any net name."""
+    return slot_cross().replace(' (net "SIG")', "").replace('(net "GND")', '(net "")')
+
+
+def wide_clearance():
+    """Full GND plane with a hole of 5 x 5 mm around a plated pad TP1 of SIG: 2 mm of clearance."""
+    items = [
+        track(2.5, 7.5, 21.5, 7.5, 1, "SIG"),
+        zone("GND", "B.Cu", [(1, 1, 10, 13), (15, 1, 23, 13), (10, 1, 15, 5), (10, 10, 15, 13)]),
+        pad("TP1", 12.5, 7.5, "SIG", '"*.Cu" "*.Mask"', "thru_hole", 1, " (drill 0.5)"),
+    ]
+    return board(items + ends(2.5, 7.5, 21.5, 7.5), 24, 14, 0.4)
+
+
+def crossings():
+    """Full GND plane with three short tracks of other nets on B.Cu that cross under SIG."""
+    items = [track(2.5, 7.5, 21.5, 7.5, 1, "SIG"), zone("GND", "B.Cu", [(1, 1, 23, 13)])]
+    items += [track(x, 6, x, 9, 1, f"X{x:g}", "B.Cu") for x in (7.5, 11.5, 15.5)]
+    return board(items + ends(2.5, 7.5, 21.5, 7.5), 24, 14, 0.4)
+
+
+def own_copper():
+    """Track SIG over a pour of SIG (x = 4 to 20), then over GND with a slot x = 26 to 28."""
+    gnd = [(1, 1, 3, 15), (3, 1, 35, 4), (3, 11, 21, 15), (21, 4, 26, 15), (28, 4, 35, 15)]
+    items = [
+        track(2.5, 7.5, 33.5, 7.5, 1, "SIG"),
+        zone("SIG", "B.Cu", [(4, 5, 20, 10)]),
+        zone("GND", "B.Cu", gnd),
+    ]
+    return board(items + ends(2.5, 7.5, 33.5, 7.5), 36, 16, 0.4)
+
+
 BOARDS = {
     "line": line(),
     "slot_cross": slot_cross(),
@@ -283,6 +336,13 @@ BOARDS = {
     "ground_strap": ground_strap(),
     "via_at_1mm": via_at_1mm(),
     "island": island(),
+    "slot_long_overlap": slot_long_overlap(),
+    "slot_twice": slot_double(7.5),
+    "slot_side": slot_double(8.5),
+    "slot_no_net": slot_no_net(),
+    "wide_clearance": wide_clearance(),
+    "crossings": crossings(),
+    "own_copper": own_copper(),
 }
 
 if __name__ == "__main__":
