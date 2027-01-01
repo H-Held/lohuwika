@@ -73,6 +73,26 @@ R2.1 (29.175, 10), R2.2 (30.825, 10).
 15 footprints R1 to R15 (0603) at x = 5 + 3k, y = 10; 30 pads, none with a
 net; Edge.Cuts rectangle 50 x 20 mm; no tracks, vias, zones.
 
+## line, slot_cross, slot_plain, return_detour, layer_change, layer_change_gnd (LoHuWiKa#047)
+
+Written by `python3 make_emc.py` as text (helpers of `make_peec.py`); not opened in KiCad. Own pads
+`own:Pad`, 35 um copper.
+
+| File | Content |
+|---|---|
+| `line` | track LINE 0.5 mm wide on F.Cu, (5, 9.75) to (25, 9.75); board 30 x 20 mm, 1.6 mm; no other copper |
+| `slot_cross` | track SIG 1 mm on F.Cu, (2.5, 7.5) to (21.5, 7.5); GND plane on B.Cu (1, 1) to (23, 13) with a slot x = 11 to 13, y = 3 to 12; pads J1, J2 (SIG, F.Cu) and J3, J4 (GND, B.Cu) at the track ends; board 24 x 14 mm, 0.4 mm |
+| `slot_plain` | `slot_cross` without the slot |
+| `return_detour` | U-shaped track SIG 1 mm on F.Cu: (2.5, 12.5) up to (2.5, 3.5), to (19.5, 3.5), down to (19.5, 12.5); full GND plane on B.Cu (1, 1) to (21, 15); pads as `slot_cross` at the two ends; board 22 x 16 mm, 0.4 mm |
+| `layer_change` | track SIG 0.5 mm from J1 (2.25, 5.25) on F.Cu to a via (10.25, 5.25), size 0.5, drill 0.25, then on B.Cu to J2 (18.25, 5.25); board 20 x 10 mm, 1.6 mm |
+| `layer_change_gnd` | `layer_change` plus a GND via (10.25, 5.75), size 0.4, drill 0.2: 0.5 mm from the signal via, centre to centre |
+| `plane_1mm6`, `plane_3mm2` | track SIG 1.5 mm on F.Cu, (3.5, 12) to (26.5, 12); full GND plane on B.Cu; pads as `slot_cross` at the ends; board 30 x 24 mm, 1.6 and 3.2 mm |
+| `slot_pieces` | `slot_cross` with the track in ten pieces of 1.9 mm |
+| `slot_diagonal` | as `slot_cross`, track 1.6 mm wide from (2.5, 3.5) to (21.5, 10.5), pads at its ends, slot open to the lower board edge |
+| `return_vias` | `slot_plain` with the GND pads J3, J4 on F.Cu at y = 9.5, each with a GND track to a GND via at y = 11.5 |
+| `change_other_via` | `layer_change` plus a GND plane on B.Cu (1, 1) to (9, 9) and a via of net OTHER 0.5 mm from the signal via |
+| `change_gnd_pad` | the same with a plated GND pad J5 0.9 mm from the signal via instead |
+
 ## strip.kicad_pcb, fan_sym.kicad_pcb, fan_asym.kicad_pcb (LoHuWiKa#036)
 
 Built by `python3 make_fixtures.py strip fan_sym fan_asym`. One net each, own
@@ -167,6 +187,15 @@ Written by `python3 make_peec.py` as text; not opened in KiCad. Zones are filled
 - `peec_overlap`: `bar` on F.Cu and on B.Cu, board 0.000001 mm thick: two nearly identical layers.
   THT pads J1.1 (4.5, 10) and J2.1 (25.5, 10), 1 x 1 mm, drill 0.5 mm, join them at both ends.
 - `peec_large`: zone GND on F.Cu over the whole board, 100 x 100 mm.
+
+## prima_two_port (LoHuWiKa#080)
+
+Written by `python3 make_prima.py` (uses `make_peec.py`); not opened in KiCad. Board 20 x 16 mm,
+0.4 mm thick, net SIG. Track (4.5, 5.5) to (15.5, 5.5), 1 mm, F.Cu; via (15.5, 5.5), 1 mm, drill
+0.5 mm. On B.Cu a ring of zones (4, 5) to (16, 6), (4, 5) to (7, 13), (13, 5) to (16, 13), (4, 10)
+to (16, 13): return path under the track and a wide one beside it. Pads 1 x 1 mm: J1.1 (4.5, 5.5)
+F.Cu, J2.1 (4.5, 5.5) B.Cu, J3.1 (10.5, 5.5) F.Cu. With `peec_grid_mm = 1.0` and ports
+`J1.1:J2.1,J3.1:J2.1`: 126 segments, 83 node voltages.
 
 ## fin (LoHuWiKa#037)
 

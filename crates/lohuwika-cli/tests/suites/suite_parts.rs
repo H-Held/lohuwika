@@ -39,6 +39,8 @@ mod noise_sources;
 mod part_limits;
 #[path = "../pcb_coils.rs"]
 mod pcb_coils;
+#[path = "../prima.rs"]
+mod prima;
 #[path = "../stimulus.rs"]
 mod stimulus;
 #[path = "../stimulus_codes.rs"]

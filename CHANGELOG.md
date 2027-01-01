@@ -7,6 +7,20 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- `lohuwika layout peec <board> --reduce <q> --ports <plus>:<minus>,... [--fmax <Hz>] -o <model.cir>`: passive
+  reduced model of the PEEC network of `hf` (R and partial L, no capacitance) by multipoint PRIMA with a split
+  congruence (node voltages of ports and parts, Kirchhoff-consistent current states). Checks passivity on a dense grid
+  (E1144) and reports the port impedance error in dB up to `fmax`. Writes a SPICE subcircuit of C and VCCS elements
+  that `lohuwika run` reads. New codes E1140 to E1145. New module `lohuwika_math::krylov` (`Basis`,
+  `symmetric_eigen`) ([docs/api/layout.md](docs/api/layout.md), LoHuWiKa#080). (Y)
+- `lohuwika layout field <board> --freq <list>`: high-frequency return current from the PEEC model of `hf`, the
+  magnetic near field |H| in A/m above the board (Biot-Savart over the segments, height `[field] nearfield_mm`, default
+  1 mm) and EMC hotspots per frequency: `return path`, `slot crossing`, `layer change`, `near field`. `--freq default`
+  gives 1 kHz, 1 MHz, 10 MHz, 100 MHz. The viewer gets a frequency selector, a DC toggle (DC on the PEEC grid), an |H|
+  overlay and hotspot marks. JSON key `hf` in the results. New errors E0943, E0944. The E0706 text for `--freq` with
+  another tool names `hf and field`. New in the crate: module `lohuwika_layout::nearfield`, `field::emc`,
+  `FieldConfig::nearfield_mm`; `field::run` and `field::viewer` take the HF part
+  ([docs/api/layout.md](docs/api/layout.md#high-frequency---freq-lohuwika047), LoHuWiKa#047). (Y)
 - `[parasitics] capacitance = "off"|"plane"|"full"` in `lohuwika-layout.toml`: the traces of `.board ... parasitics=` have their capacitance to
   the planes and, with `full`, to parallel traces, from the stack-up of the board and the field in the cross-section. The table names traces
   without a plane. Default `off`: same results and output as before. New error E1551

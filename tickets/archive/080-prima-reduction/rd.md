@@ -1,16 +1,16 @@
 # 080 - Model order reduction (PRIMA) for PEEC board networks
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (Krylov subspace, passivity, large sparse systems)
 - Task: none
 - Requested by: Henry
-- Locked by: dennisclaude1
+- Locked by: none
 - Base: dev
 - Branch: ticket/080-prima
 - Merge into: dev
 - Needs: 049 (PEEC RLC network of a board on `dev`)
 - Related: 047 (EMC), 079, 081
-- Decision: none
+- Decision: [open](../../../decisions/open/2027-01-01-080-peec-ports-on-nets.md), does not block
 - Version impact: Y
 
 ## Goal

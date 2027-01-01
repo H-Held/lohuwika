@@ -405,9 +405,10 @@ fn kelvin_through_the_cli() {
     // TC-049-2: the list of tools gets `hf` (LoHuWiKa#049).
     // TC-037-2: and `thermal` (LoHuWiKa#037).
     // TC-178-2: the list of tools gets `coil` (LoHuWiKa#178).
+    // TC-080-2: the list of tools gets `peec` (LoHuWiKa#080).
     let (code, _, err) = cli(&["layout", "nosuch", &board]);
     let text =
-        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, hf, thermal, coil)\n";
+        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, hf, thermal, coil, peec)\n";
     assert_eq!((code, err.as_str()), (1, text));
 }
 
@@ -442,11 +443,65 @@ fn hf_through_the_cli() {
         (2, "error E0706: hf needs --freq <list>\n")
     );
     let (code, _, err) = cli(&["layout", "dc", &board, "--config", &config, "--freq", "1"]);
-    let text = "error E0706: --freq is an option of the tool hf, not 'dc'\n";
+    // TC-047-2: `field` takes `--freq` too (LoHuWiKa#047 R1); the message names both tools.
+    let text = "error E0706: --freq is an option of the tools hf and field, not 'dc'\n";
     assert_eq!((code, err.as_str()), (2, text));
     let (code, _, err) = cli(&["layout", "hf", &board, "--freq"]);
     assert_eq!(code, 2);
     assert!(err.contains("option --freq needs a value"), "{err}");
+}
+
+/// LoHuWiKa#080: `peec` with `--reduce`, `--ports`, `--fmax`, `-o`.
+#[test]
+fn peec_through_the_cli() {
+    let dir = Dir::new("peec");
+    let config = dir.0.join("c.toml");
+    fs::write(&config, "[hf]\npeec_grid_mm = 1.0\n").expect("config");
+    let config = config.to_string_lossy();
+    let model = dir.0.join("m.cir");
+    let model = model.to_string_lossy();
+    let board = fixture("prima_two_port.kicad_pcb");
+    let ports = "J1.1:J2.1,J3.1:J2.1";
+    let args = [
+        "layout", "peec", &board, "--config", &config, "--json", "--reduce", "8", "--ports", ports,
+        "--fmax", "1e8", "-o", &model,
+    ];
+    let (code, out, err) = cli(&args);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let v: Value = serde_json::from_str(&out).expect("JSON");
+    assert_eq!(v["results"]["reduced"]["order"], 8);
+    assert_eq!(v["results"]["fmax_hz"], 1e8);
+    let text = fs::read_to_string(dir.0.join("m.cir")).expect("model");
+    assert!(
+        text.contains(".subckt peec_m p_J1_1 p_J2_1 p_J3_1\n"),
+        "{text}"
+    );
+    // Errors: order of the network size (exit 2), unknown port (exit 1), missing values and
+    // options, an option of peec with another tool.
+    let base = ["layout", "peec", &board, "--config", &config, "-o", &model];
+    let with = |more: &[&str]| cli(&[&base[..], more].concat());
+    let (code, out, err) = with(&["--reduce", "126", "--ports", ports]);
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert_eq!(
+        err,
+        "error E1140: --reduce 126 not below network size 126\n"
+    );
+    let (code, _, err) = with(&["--reduce", "8", "--ports", "XYZ"]);
+    assert_eq!(
+        (code, err.as_str()),
+        (1, "error E1141: port 'XYZ' not found on board\n")
+    );
+    let (code, _, err) = with(&["--reduce", "8"]);
+    let text =
+        "error E0706: peec needs --reduce <order>, --ports <plus>:<minus>,... and -o <model.cir>\n";
+    assert_eq!((code, err.as_str()), (2, text));
+    let (code, _, err) = cli(&["layout", "peec", &board, "--reduce", "8", "-o"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("option -o needs a value"), "{err}");
+    let (code, _, err) = cli(&["layout", "dc", &board, "--ports", ports]);
+    let text =
+        "error E0706: --reduce, --ports, --fmax and -o are options of the tool peec, not 'dc'\n";
+    assert_eq!((code, err.as_str()), (2, text));
 }
 
 /// LoHuWiKa#086: `kelvin --dc`.
@@ -548,6 +603,50 @@ fn stray_through_the_cli() {
         let want = "option --victims needs a value";
         assert!(code == 2 && err.contains(want), "{err}");
     }
+}
+
+#[test]
+fn field_freq_through_the_cli() {
+    // LoHuWiKa#047 R1, R3: HF part of `field`; E0944 and E0943 with exit 1 and no view.
+    let dir = Dir::new("field-freq");
+    let config = dir.0.join("c.toml");
+    let ports = "[[dc_source]]\nname = \"in\"\npad = \"J1.1\"\ncurrent = 1.0\n\n\
+                 [[dc_sink]]\nname = \"out\"\npad = \"J2.1\"\n";
+    fs::write(&config, ports).expect("config");
+    let config = config.to_string_lossy().into_owned();
+    let board = fixture("layer_change.kicad_pcb");
+    let html = dir.0.join("v.html");
+    let html_s = html.to_string_lossy().into_owned();
+    let args = [
+        "layout", "field", &board, "--config", &config, "--json", "--freq", "1e7", "--view",
+        &html_s,
+    ];
+    let (code, out, err) = cli(&args);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let v: Value = serde_json::from_str(&out).expect("JSON");
+    let f = &v["results"]["hf"]["frequencies"][0];
+    assert_eq!(f["freq_hz"], Value::from(1e7));
+    assert_eq!(f["hotspots"][0]["kind"], "layer change");
+    assert!(html.is_file());
+    fs::remove_file(&html).expect("remove view");
+    let mut empty = args;
+    empty[7] = "";
+    let (code, out, err) = cli(&empty);
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert_eq!(err, "error E0944: no frequency given\n");
+    assert!(!html.exists());
+    let low = dir.0.join("low.toml");
+    fs::write(&low, format!("[field]\nnearfield_mm = 0\n\n{ports}")).expect("config");
+    let low = low.to_string_lossy().into_owned();
+    let mut args = args;
+    args[4] = &low;
+    let (code, out, err) = cli(&args);
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert_eq!(
+        err,
+        "error E0943: near-field height must be > 0 mm above the copper\n"
+    );
+    assert!(!html.exists());
 }
 
 /// LoHuWiKa#037: `thermal` with its options, and the CSV that stays when the board gets too hot.
