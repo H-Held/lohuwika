@@ -118,7 +118,7 @@ Errors go to standard error, one line, exact text:
 | E1140 | `error E1140: --reduce <order> not below network size <n>` (`peec`, exit 2; `<n>` = segments) |
 | E1141 | `error E1141: port '<name>' not found on board` (`peec --ports`) |
 | E1142 | `error E1142: reduction failed at order <k>: <reason>`; reasons `order below the number of ports (<p>)`, `Krylov space exhausted (all new vectors deflated)`, `reduced network matrix singular`, `network matrix singular` |
-| E1143 | `error E1143: port '<entry>' needs the form <plus>:<minus>`, `... has the same terminal at both ends`, `... is given twice`, `port '<p>:<m>': '<p>' and '<m>' are the same copper node`, `... are not connected by copper` |
+| E1143 | `error E1143: port '<entry>' needs the form <plus>:<minus>`, `... has the same terminal at both ends`, `... is given twice`, `port '<p>:<m>': '<p>' and '<m>' are the same copper node`, `... are not connected by copper`, `port '<p>:<m>' closes a loop with the ports before it: its voltage follows from them` |
 | E1144 | `error E1144: model not passive: Re(Z) has eigenvalue <λ> ohm at <f> Hz`, `error E1144: model singular at <f> Hz` (`peec`, no file written) |
 | E1145 | `error E1145: cannot write model '<path>': <reason>` |
 | E0952 | `error E0952: cannot read --freq '<text>'; use a list of frequencies in Hz or log:<from>:<to>:<per_decade>`, `error E0952: --freq gives <n> frequencies (limit 1000)` |
@@ -632,7 +632,11 @@ Network:
   the size guard E0950. No capacitance: `hf` has none (LoHuWiKa#049). The model is `R` and `L` only.
 - Each port is a pair of terminals: a pad `REF.PAD` or the name of a `[[dc_source]]`/`[[dc_sink]]`
   area. Port current flows into `plus` and out of `minus`. Both ends must be different copper nodes
-  on the same piece of copper. The `[[dc_source]]`/`[[dc_sink]]` currents are not used.
+  on the same piece of copper. A port that closes a loop with the ports before it (`A:B,B:A`) is
+  E1143. Two ports on one piece of copper without a common terminal (`A:B,C:D`): the model keeps
+  their coupling, but no connection between them; one warning. The `[[dc_source]]`/`[[dc_sink]]` currents are not used.
+- The size guard counts the factors of all shifts in use (up to 8, one per `ports` states), as
+  they stay in memory.
 - The minus terminal of the first port on each piece of copper is the reference of that piece.
 
 Reduction (multipoint PRIMA, split congruence as in SPRIM):
@@ -648,10 +652,12 @@ Reduction (multipoint PRIMA, split congruence as in SPRIM):
 - Check: smallest eigenvalue of `Re Z` (Hermitian part) on 0 Hz and 50 points per decade from
   `fmax·10⁻⁶` to `10·fmax` (352 points). Below `−10⁻⁹·max|Z|`: E1144, no file.
 - Error: max over 0 Hz and 5 points per decade from `fmax·10⁻⁶` to `fmax` of
-  `20·log10(1 + |Zr_ij − Z_ij| / sqrt(|Z_ii|·|Z_jj|))` dB, against the full network.
+  `20·log10(1 + |Zr_ij − Z_ij| / sqrt(|Z_ii|·|Z_jj|))` dB, against the full network. It is relative to the own impedances: a transfer
+  impedance much smaller than them can be wrong by more.
 
 Model file: `.subckt peec_<stem of -o> <pins>` with pins `p_<terminal>` (characters other than
-letters, digits and `_` become `_`), in the order of first use. Only `C` and linear `G` (VCCS)
+letters, digits and `_` become `_`; names that differ only in case get a number), in the order of
+first use. Only `C` and linear `G` (VCCS)
 elements, so `lohuwika run` reads it: one capacitor per state, the port current on an internal node
 `u<k>` (1 V = 1 A). Values with full precision. Comment lines name board, order, ports and error.
 Same input, same file.
@@ -726,7 +732,7 @@ Gaps, slots and layer changes without a return via force large loops.
 
 - `--freq`: syntax of `hf` (E0951, E0952), or `default` for 1 kHz, 1 MHz, 10 MHz, 100 MHz. Empty
   list (also only commas or spaces): E0944. Without `--freq` the tool is unchanged.
-- Errors of `hf` (E0950 size guard, E0902) pass through. Nothing is written before all frequencies
+- Errors of `hf` (E0950 size guard, here also for 0 Hz alone; E0902) pass through. Nothing is written before all frequencies
   are solved.
 - Near field (R3): `|H|` in A/m on a plane `nearfield_mm` above the top surface of the first copper
   layer, at every cell centre of the PEEC grid. Biot-Savart over all segments, each a filament on its
@@ -737,19 +743,25 @@ Gaps, slots and layer changes without a return via force large loops.
   compare cell by cell.
 
 Hotspots per frequency (R4). "Carries current": at least 10 % of the largest port current
-(assumed). Samples every grid step along each track, at least 2 mm from its ends.
+(assumed). Connected tracks of one net on one layer count as one track, up to a branch or a free
+end. Samples every grid step along it.
 
 | `kind` | When | Fields |
 |---|---|---|
-| `return path` | The track carries current, the reference layer has copper under it, but less than 50 % of the track current (assumed) flows back within 2 mm of the centre line on the other layers. One entry per run of samples, at the lowest share | `layer`, `net`, `plane_layer`, `return_share`, `length_mm`, `track_current_ma`, `x_mm`, `y_mm` |
-| `slot crossing` | The track carries current over a gap of the reference layer: no copper under the samples, copper before and after. At the middle of the gap | `layer`, `net`, `plane_layer`, `plane_net`, `gap_mm`, `track_current_ma`, `x_mm`, `y_mm` |
-| `layer change` | A via barrel carries current, and no via of another net that spans the same layers is within 1 mm (centre to centre) | `via`, `net`, `from_layer`, `to_layer`, `current_ma`, `nearest_return_via_mm` (`null`: none), `x_mm`, `y_mm` |
+| `return path` | The track carries current, the reference layer has copper under it, but less than 50 % of the track current (assumed) flows back under it on the other layers. "Under it": within 2 mm of the centre line, or within 3 times the distance to the reference layer if that is more (assumed; over a full plane the share within ±x is about 2/π · atan(x / distance)). Not closer than that to a free end, pad or via of the net, and not at a corner. One entry per run of samples, at the lowest share | `layer`, `net`, `plane_layer`, `return_share`, `length_mm`, `track_current_ma`, `x_mm`, `y_mm` |
+| `slot crossing` | The track carries current over a gap of the reference layer: no copper under the samples, copper before and after; not the clearance of a via or pad of the net. At the middle of the gap | `layer`, `net`, `plane_layer`, `plane_net`, `gap_mm`, `track_current_ma`, `x_mm`, `y_mm` |
+| `layer change` | A via barrel carries current, and no via or plated pad of a return net that spans the same layers is within 1 mm (centre to centre). Return nets: the nets of filled zones that are the reference of a track with current; without one, every other net. Vias of a return net give no entry | `via`, `net`, `from_layer`, `to_layer`, `current_ma`, `nearest_return_via_mm` (`null`: none), `x_mm`, `y_mm` |
 | `near field` | Local maximum of `|H|` (above its 8 neighbours, not on the border, at least 1 % of the largest), at least 1 mm and 2 cells apart; at most 10, largest first | `h_a_m`, `x_mm`, `y_mm` |
 
 Reference layer of a track: the nearest other copper layer with copper under at least half of its
-samples. A track without one gets no `return path` or `slot crossing` entry. The current through
-the slice of one grid step at a sample is the sum of `J · t · h · thickness` over its cells (`t`:
-track direction); the return share is `−Re(I_back · conj(I_track)) / |I_track|²`.
+samples. A track without one gets no `return path` or `slot crossing` entry. A current at a sample
+is the sum of the segment currents over the line across the track; the return share is
+`−Re(I_back · conj(I_track)) / |I_track|²`. Reference copper without a port has no calculated
+current: one warning, no `return path` entry.
+
+Limits: the current inside pads, via lands and areas is not in the near field (one node each, no
+segments) and not in the return share. Copper beside the track on its own layer does not count as
+return path. Maxima of |H| on the border of the grid are not listed.
 
 Results: key `hf` (units mA, A/mm², A/m, mm):
 
@@ -764,10 +776,10 @@ frequency, first frequency shown. In a frequency view, per cell: colour = phase 
 red +90°), arrows = |J| in the direction of the current at that phase. The phase `φ = arg(Jx² +
 Jy²) / 2` is the one at which the real vector `Re(J·e^(−jφ))` is longest. Checkbox `DC` (R2): the DC
 view on the PEEC grid instead of the chosen frequency, same drawing. Checkbox `|H| near field`:
-colour = |H| over the largest |H| (blue, white, red). Circles mark the hotspots. Click: view, layer,
+colour = |H| over the largest |H| (blue, white, red). The legend shows the scale of what is drawn. Circles mark the hotspots. Click: view, layer,
 position, |J|, phase, direction, |H|. Scripted checks: `#test=` also takes `view:<label>`
 (`potential` or a label like `10 MHz`), `dc:on|off`, `near:on|off`, `probe:<layer>:<x>:<y>`; the
-answers are in `hf.probes` of `<pre id="test-out">`. Data: per view `jx`, `jy`, `ph` (degrees), `hmap`
+answers are in `hf.probes` (with the `legend` texts) of `<pre id="test-out">`. Data: per view `jx`, `jy`, `ph` (degrees), `hmap`
 (f32, base64), `state` per cell (−1 no copper, 0 no path to a sink, 1 free copper, 2 pad, via land or
 area). About 16 bytes per PEEC cell and view more. Same input gives byte-identical HTML and JSON (R5).
 

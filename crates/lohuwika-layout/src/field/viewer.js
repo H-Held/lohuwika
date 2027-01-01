@@ -236,6 +236,7 @@
   }
 
   function draw() {
+    legend();
     if (hfShown() >= 0) { drawHf(); return; }
     const img = ctx.createImageData(NX, NY);
     const span = D.v_max_mv - D.v_min_mv;
@@ -465,8 +466,21 @@
     bar.appendChild(b);
   });
   document.getElementById("log").addEventListener("change", (e) => { logScale = e.target.checked; draw(); });
+  // The colour bar of what is drawn: |H|, phase, temperature or potential.
   function legend() {
     const text = (id, s) => { document.getElementById(id).textContent = s; };
+    const v = hfShown(), phase = v >= 0 && !nearOn;
+    document.getElementById("bar").style.background = phase
+      ? "linear-gradient(to right, " +
+        [-90, -45, 0, 45, 90].map((p) => "rgb(" + phaseColour(p).map(Math.round).join(",") + ")").join(", ") + ")"
+      : "";
+    if (v >= 0) {
+      text("lo", phase ? "phase -90°" : "0 A/m");
+      text("hi", phase ? "90°" : round(F.views[v].h_max, 4) + " A/m");
+      text("ref", "");
+      if (TH) text("time-text", timeText());
+      return;
+    }
     text("lo", showT ? round(TH.min_c, 2) + " °C" : round(D.v_min_mv, 4) + " mV");
     text("hi", showT ? round(TH.max_c, 2) + " °C" : round(D.v_max_mv, 4) + " mV");
     text("ref", showT ? "" : "(0 mV: " + D.ref + ")");
@@ -568,7 +582,10 @@
       if (F && a[0] === "probe") {
         const v = hfShown();
         const l = D.layers.indexOf(a[1]);
-        out.hf.probes.push(v >= 0 ? hfProbe(v, l, Number(a[2]), Number(a[3])) : { view: "potential" });
+        const q = v >= 0 ? hfProbe(v, l, Number(a[2]), Number(a[3])) : { view: "potential" };
+        legend();
+        q.legend = [document.getElementById("lo").textContent, document.getElementById("hi").textContent];
+        out.hf.probes.push(q);
         continue;
       }
       if (a[0] === "time" && TH) { time = Number(a[1]); legend(); }

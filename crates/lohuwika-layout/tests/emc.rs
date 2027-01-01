@@ -588,6 +588,107 @@ fn c1_return_paths_maximum_under_the_trace() {
     assert!((y - 5.0).abs() <= limit("under_mm"), "maximum at y = {y}");
 }
 
+/// A plane without a slot on thick boards: the return spreads with the distance to the plane
+/// (share within ±x of the centre line about 2/π · atan(x / distance)), no interruption.
+#[test]
+fn plane_under_a_thick_board_has_no_return_path_hotspot() {
+    for board in ["plane_1mm6.kicad_pcb", "plane_3mm2.kicad_pcb"] {
+        let (doc, _) = Run::new(board, PLANE, Some("1e7,1e8")).go();
+        for f in [1e7, 1e8] {
+            let back = hotspots(&doc, f, "return path");
+            assert!(back.is_empty(), "{board}: {back:?}");
+        }
+    }
+}
+
+/// The track of `slot_cross` in pieces of 1.9 mm: the same hotspots as in one piece.
+#[test]
+fn track_in_short_pieces_has_the_hotspots_of_one_piece() {
+    let (whole, _) = Run::new("slot_cross.kicad_pcb", PLANE, Some("1e7")).go();
+    let (pieces, _) = Run::new("slot_pieces.kicad_pcb", PLANE, Some("1e7")).go();
+    for kind in ["slot crossing", "return path"] {
+        let (a, b) = (hotspots(&whole, 1e7, kind), hotspots(&pieces, 1e7, kind));
+        assert!(!a.is_empty());
+        assert_eq!(a.len(), b.len(), "{kind}: {a:?} {b:?}");
+        for (a, b) in a.iter().zip(&b) {
+            assert!(dist(pos(a), pos(b)) < 1e-6, "{kind}: {a} {b}");
+        }
+    }
+}
+
+/// 1 A flows through the whole diagonal track: the hotspot names 1000 mA.
+#[test]
+fn current_of_a_diagonal_track_is_the_port_current() {
+    let (doc, _) = Run::new("slot_diagonal.kicad_pcb", PLANE, Some("1e7")).go();
+    let slots = hotspots(&doc, 1e7, "slot crossing");
+    assert_eq!(slots.len(), 1, "{slots:?}");
+    let i = num(&slots[0]["track_current_ma"]);
+    assert!(close(i, 1000.0, 1e-6), "{i} mA");
+}
+
+/// The return current changes layers through GND vias: no signal, no hotspot.
+#[test]
+fn return_vias_are_no_layer_change() {
+    let (doc, _) = Run::new("return_vias.kicad_pcb", PLANE, Some("1e7")).go();
+    let l = hotspots(&doc, 1e7, "layer change");
+    assert!(l.is_empty(), "{l:?}");
+}
+
+/// Only copper of the return net closes the return path: a via of another signal does not, a
+/// plated pad of the plane net does.
+#[test]
+fn layer_change_needs_a_via_or_plated_pad_of_the_return_net() {
+    let (doc, _) = Run::new("change_other_via.kicad_pcb", TWO_PADS, Some("1e7")).go();
+    let l = hotspots(&doc, 1e7, "layer change");
+    assert_eq!(l.len(), 1, "{l:?}");
+    assert!(l[0]["nearest_return_via_mm"].is_null(), "{}", l[0]);
+    let (doc, _) = Run::new("change_gnd_pad.kicad_pcb", TWO_PADS, Some("1e7")).go();
+    let l = hotspots(&doc, 1e7, "layer change");
+    assert!(l.is_empty(), "{l:?}");
+}
+
+/// A plane without a port has no calculated current: one warning instead of a return path
+/// interruption along every track.
+#[test]
+fn plane_without_a_port_is_a_warning_and_no_hotspot() {
+    let (doc, _) = Run::new("slot_plain.kicad_pcb", TWO_PADS, Some("1e6,1e7")).go();
+    for f in [1e6, 1e7] {
+        let back = hotspots(&doc, f, "return path");
+        assert!(back.is_empty(), "{back:?}");
+    }
+    let text = "no port on the copper of net 'GND' on B.Cu under track(s) of net 'SIG': its \
+                current is not calculated, return path not checked";
+    let n = doc["warnings"]
+        .as_array()
+        .expect("warnings")
+        .iter()
+        .filter(|w| w.to_string().contains(text))
+        .count();
+    assert_eq!(n, 1, "{}", doc["warnings"]);
+}
+
+/// The near field at 0 Hz runs over the same segments: same size guard as above 0 Hz.
+#[test]
+fn size_guard_also_at_zero_frequency() {
+    let cfg = PLANE.replace("peec_grid_mm = 1.0", "peec_grid_mm = 0.05");
+    let r = Run::new("slot_cross.kicad_pcb", &cfg, Some("0"));
+    assert_eq!(r.try_run().expect_err("error").code, "E0950");
+    assert!(!r.html_path().exists());
+}
+
+/// Board thickness 0 in the file: the default thickness, as in the other tools.
+#[test]
+fn board_thickness_zero_is_the_default() {
+    let run = |thickness: &str| {
+        let text = std::fs::read_to_string(fixture("plane_1mm6.kicad_pcb")).expect("board");
+        let changed = text.replace("(thickness 1.6)", &format!("(thickness {thickness})"));
+        let mut r = Run::new("plane_1mm6.kicad_pcb", PLANE, Some("1e7"));
+        r.opts.board = r.dir.write("b.kicad_pcb", &changed);
+        r.go().0["results"]["hf"].clone()
+    };
+    assert_eq!(run("0"), run("1.6"));
+}
+
 /// Release build, median of 3 runs: 2.03 s (three runs of the board).
 mod speed_medium {
     use super::*;

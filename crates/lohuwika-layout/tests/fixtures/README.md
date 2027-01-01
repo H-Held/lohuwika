@@ -86,6 +86,12 @@ Written by `python3 make_emc.py` as text (helpers of `make_peec.py`); not opened
 | `return_detour` | U-shaped track SIG 1 mm on F.Cu: (2.5, 12.5) up to (2.5, 3.5), to (19.5, 3.5), down to (19.5, 12.5); full GND plane on B.Cu (1, 1) to (21, 15); pads as `slot_cross` at the two ends; board 22 x 16 mm, 0.4 mm |
 | `layer_change` | track SIG 0.5 mm from J1 (2.25, 5.25) on F.Cu to a via (10.25, 5.25), size 0.5, drill 0.25, then on B.Cu to J2 (18.25, 5.25); board 20 x 10 mm, 1.6 mm |
 | `layer_change_gnd` | `layer_change` plus a GND via (10.25, 5.75), size 0.4, drill 0.2: 0.5 mm from the signal via, centre to centre |
+| `plane_1mm6`, `plane_3mm2` | track SIG 1.5 mm on F.Cu, (3.5, 12) to (26.5, 12); full GND plane on B.Cu; pads as `slot_cross` at the ends; board 30 x 24 mm, 1.6 and 3.2 mm |
+| `slot_pieces` | `slot_cross` with the track in ten pieces of 1.9 mm |
+| `slot_diagonal` | as `slot_cross`, track 1.6 mm wide from (2.5, 3.5) to (21.5, 10.5), pads at its ends, slot open to the lower board edge |
+| `return_vias` | `slot_plain` with the GND pads J3, J4 on F.Cu at y = 9.5, each with a GND track to a GND via at y = 11.5 |
+| `change_other_via` | `layer_change` plus a GND plane on B.Cu (1, 1) to (9, 9) and a via of net OTHER 0.5 mm from the signal via |
+| `change_gnd_pad` | the same with a plated GND pad J5 0.9 mm from the signal via instead |
 
 ## strip.kicad_pcb, fan_sym.kicad_pcb, fan_asym.kicad_pcb (LoHuWiKa#036)
 

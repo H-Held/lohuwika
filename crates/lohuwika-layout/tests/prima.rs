@@ -409,3 +409,71 @@ fn same_input_same_model() {
     let read = |c: &Case| std::fs::read(c.dir.path().join("model.cir")).expect("model");
     assert_eq!(read(&a), read(&b));
 }
+
+/// Ports that follow from the others make the model singular: refused.
+#[test]
+fn e1143_port_that_closes_a_loop() {
+    for (ports, last) in [
+        ("J1.1:J2.1,J2.1:J1.1", "J2.1:J1.1"),
+        ("J1.1:J2.1,J2.1:J3.1,J1.1:J3.1", "J1.1:J3.1"),
+    ] {
+        let e = Case::new(BOARD, CONFIG, "20", ports).error();
+        assert_eq!((e.code, e.exit), ("E1143", 1));
+        assert_eq!(
+            e.message,
+            format!("port '{last}' closes a loop with the ports before it: its voltage follows from them")
+        );
+    }
+}
+
+/// Two ports on one piece of copper without a common terminal: the copper between them is not in
+/// the model, one warning. With a common terminal: none.
+#[test]
+fn ports_without_a_common_terminal_warn() {
+    let cfg = "[hf]\npeec_grid_mm = 1.0\n\n[[dc_source]]\nname = \"a\"\nlayer = \"F.Cu\"\n\
+               from = [5.0, 9.5]\nto = [6.0, 10.5]\ncurrent = 1.0\n\n[[dc_source]]\nname = \"b\"\n\
+               layer = \"F.Cu\"\nfrom = [10.0, 9.5]\nto = [11.0, 10.5]\ncurrent = 1.0\n\n\
+               [[dc_sink]]\nname = \"c\"\nlayer = \"F.Cu\"\nfrom = [17.0, 9.5]\n\
+               to = [18.0, 10.5]\n\n[[dc_sink]]\nname = \"d\"\nlayer = \"F.Cu\"\n\
+               from = [24.0, 9.5]\nto = [25.0, 10.5]\n";
+    let warnings = |ports: &str| {
+        let v = Case::new("bar.kicad_pcb", cfg, "2", ports).json();
+        v["warnings"].as_array().expect("warnings").clone()
+    };
+    let w = warnings("a:b,c:d");
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert!(
+        w[0].to_string().contains(
+            "ports 'a:b' and 'c:d' are on the same copper without a common terminal: the model \
+             has no connection between them"
+        ),
+        "{w:?}"
+    );
+    assert!(warnings("a:b,c:b").is_empty());
+}
+
+/// SPICE names have no case: pins that differ only in case get a number.
+#[test]
+fn pin_names_differ_without_case() {
+    let names = ["in".to_owned(), "IN".to_owned()];
+    assert_eq!(prima::pin_names(&names), ["p_in", "p_IN_2"]);
+}
+
+/// The size guard counts the factors of all shifts that are kept: one factor of this network fits
+/// below the limit, the eight of order 40 do not.
+#[test]
+fn size_guard_counts_every_kept_factor() {
+    let f = prima::Full {
+        segments: vec![(0, usize::MAX, 1.0); 12_000],
+        inductance: Vec::new(),
+        elements: Vec::new(),
+        nodes: 1,
+        port_nodes: vec![(0, usize::MAX)],
+        ports: Vec::new(),
+        terminals: Vec::new(),
+        grid_mm: 0.1,
+        warnings: Vec::new(),
+    };
+    let e = f.reduce(40, 1e9).expect_err("error");
+    assert_eq!(e.code, "E0950");
+}

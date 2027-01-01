@@ -306,7 +306,7 @@ fn network(board: &Board, dc: &DcConfig) -> Result<Network, LayoutError> {
     }
     let nodes = ng + free;
     let nl = grid.layers.len();
-    let board_mm = board.thickness_mm.unwrap_or(dc::DEFAULT_BOARD_MM);
+    let board_mm = board.height_mm();
     let seg_m = board_mm / (nl.max(2) - 1) as f64 * 1e-3;
     let depth: Vec<f64> = (0..nl).map(|l| l as f64 * seg_m).collect();
     let thickness: Vec<f64> = grid.thickness_mm.iter().map(|t| t * 1e-3).collect();
@@ -887,6 +887,13 @@ pub(crate) struct Hf {
     pub(crate) warnings: Vec<String>,
 }
 
+/// E0950 from the copper area alone, two segments per cell: before the grid exists.
+pub(crate) fn check_size(board: &Board, cfg: &Config) -> Result<(), LayoutError> {
+    let h = cfg.hf.peec_grid_mm;
+    let cells = copper_area(board) / (h * h);
+    guard(matrix_bytes((2.0 * cells) as usize, cells as usize), h)
+}
+
 /// Solve the board at every frequency of `list` (R1 to R5): size guard, network, inductances,
 /// one solve per frequency above 0. Errors E0950, E0902 and those of `dc` pass through.
 pub(crate) fn solve(board: &Board, cfg: &Config, list: &[f64]) -> Result<Hf, LayoutError> {
@@ -895,9 +902,7 @@ pub(crate) fn solve(board: &Board, cfg: &Config, list: &[f64]) -> Result<Hf, Lay
     let h = dc_cfg.grid_mm;
     let ac = list.iter().any(|f| *f > 0.0);
     if ac {
-        // Before the grid exists: from the copper area, two segments per cell.
-        let cells = copper_area(board) / (h * h);
-        guard(matrix_bytes((2.0 * cells) as usize, cells as usize), h)?;
+        check_size(board, cfg)?;
     }
     // Checks the ports and gives the solution at 0 Hz.
     let dc_solution = dc::solve(board, &dc_cfg, None).map_err(|mut e| {

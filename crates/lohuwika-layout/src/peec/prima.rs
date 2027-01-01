@@ -31,7 +31,7 @@ use std::time::Instant;
 use lohuwika_math::krylov::{symmetric_eigen, Basis};
 
 use super::dense::{Ldlt, Lu, C};
-use super::{copper_area, guard, inductances, matrix_bytes, network};
+use super::{check_size, guard, inductances, matrix_bytes, network, packed_len};
 use crate::board::Board;
 use crate::config::{Config, DcPlace, DcPort};
 use crate::dc::raster::pad_names;
@@ -157,6 +157,8 @@ pub struct Full {
     pub terminals: Vec<String>,
     /// Segment size of the grid in mm.
     pub grid_mm: f64,
+    /// What the ports leave out of the model.
+    pub warnings: Vec<String>,
 }
 
 const NO: usize = usize::MAX;
@@ -345,11 +347,25 @@ impl Full {
         for k in 0..=SHIFT_DECADES {
             shifts.push(w * lohuwika_math::powi(10.0, -k));
         }
+        // One factor per shift in use, all kept; deflation can add one.
+        self.guard_factors(order.div_ceil(self.ports.len().max(1)).min(shifts.len()))?;
         let mut factors: Vec<Option<Shifted>> = shifts.iter().map(|_| None).collect();
         let w = self.node_basis();
         let kcl = Kcl::new(self, &w).ok_or_else(|| failed(0, "node matrix singular"))?;
         let vi = self.krylov(&shifts, &mut factors, &kcl, order)?;
         self.project(&w, vi.vectors(), order)
+    }
+
+    /// E0950 for the inductances and `count` factors (a packed complex matrix of the segments and
+    /// a full one of the nodes each).
+    fn guard_factors(&self, count: usize) -> Result<(), LayoutError> {
+        let (nb, nn) = (self.segments.len(), self.nodes);
+        let one = matrix_bytes(nb, nn);
+        let inductance = 8.0 * packed_len(nb) as f64;
+        guard(
+            inductance + count.max(1) as f64 * (one - inductance),
+            self.grid_mm,
+        )
     }
 
     /// `W`: orthonormal basis of the port columns of `B` and of the parts `[[dc_element]]`
@@ -394,6 +410,7 @@ impl Full {
                     continue;
                 }
                 if factors[k].is_none() {
+                    self.guard_factors(factors.iter().flatten().count() + 1)?;
                     let f = self
                         .factor(C::real(*s))
                         .ok_or_else(|| failed(vi.len(), "network matrix singular"))?;
@@ -858,8 +875,7 @@ pub fn full_network(board: &Board, cfg: &Config, text: &str) -> Result<Full, Lay
     let mut dc_cfg = cfg.dc.clone();
     dc_cfg.grid_mm = cfg.hf.peec_grid_mm;
     let h = dc_cfg.grid_mm;
-    let cells = copper_area(board) / (h * h);
-    guard(matrix_bytes((2.0 * cells) as usize, cells as usize), h)?;
+    check_size(board, cfg)?;
     let place = |t: &str| {
         cfg.dc
             .sources
@@ -920,6 +936,8 @@ pub fn full_network(board: &Board, cfg: &Config, text: &str) -> Result<Full, Lay
     let node_of = |t: &str| compact[term_node[t]];
     let mut reference = vec![false; kept];
     let mut has_ref: BTreeMap<usize, usize> = BTreeMap::new();
+    // Nodes joined by ports.
+    let mut tied: Vec<usize> = (0..kept).collect();
     for p in &list {
         let (a, b) = (node_of(&p.plus), node_of(&p.minus));
         if a == b {
@@ -935,6 +953,18 @@ pub fn full_network(board: &Board, cfg: &Config, text: &str) -> Result<Full, Lay
             crate::dc::root(&mut parent, a),
             crate::dc::root(&mut parent, b),
         );
+        let (ta, tb) = (crate::dc::root(&mut tied, a), crate::dc::root(&mut tied, b));
+        if ta == tb {
+            return Err(LayoutError::input(
+                "E1143",
+                format!(
+                    "port '{}' closes a loop with the ports before it: its voltage follows from \
+                     them",
+                    p.name
+                ),
+            ));
+        }
+        tied[ta.max(tb)] = ta.min(tb);
         if ra != rb {
             return Err(LayoutError::input(
                 "E1143",
@@ -947,6 +977,24 @@ pub fn full_network(board: &Board, cfg: &Config, text: &str) -> Result<Full, Lay
         if let std::collections::btree_map::Entry::Vacant(e) = has_ref.entry(rb) {
             e.insert(b);
             reference[b] = true;
+        }
+    }
+    // Per piece of copper the first port; another port that no chain of ports joins with it.
+    let mut first: BTreeMap<usize, (usize, &str)> = BTreeMap::new();
+    let mut warnings = Vec::new();
+    for p in &list {
+        let b = node_of(&p.minus);
+        let (piece, group) = (
+            crate::dc::root(&mut parent, b),
+            crate::dc::root(&mut tied, b),
+        );
+        let (group0, name0) = *first.entry(piece).or_insert((group, p.name.as_str()));
+        if group != group0 {
+            warnings.push(format!(
+                "ports '{name0}' and '{}' are on the same copper without a common terminal: the \
+                 model has no connection between them",
+                p.name
+            ));
         }
     }
     let mut unknown = vec![NO; kept];
@@ -987,6 +1035,7 @@ pub fn full_network(board: &Board, cfg: &Config, text: &str) -> Result<Full, Lay
         ports: list,
         terminals,
         grid_mm: h,
+        warnings,
     })
 }
 
@@ -1004,7 +1053,8 @@ pub fn pin_names(terminals: &[String]) -> Vec<String> {
         let base = format!("p_{}", spice_name(t));
         let mut name = base.clone();
         let mut k = 2;
-        while out.contains(&name) {
+        // SPICE names have no case.
+        while out.iter().any(|o| o.eq_ignore_ascii_case(&name)) {
             name = format!("{base}_{k}");
             k += 1;
         }
@@ -1242,7 +1292,7 @@ pub fn run(board: &Board, cfg: &Config, req: &Request) -> Result<ToolOutput, Lay
     Ok(ToolOutput {
         results,
         findings: Vec::new(),
-        warnings: Vec::new(),
+        warnings: full.warnings,
     })
 }
 

@@ -788,4 +788,11 @@ fn t047_viewer_switches_frequency_dc_and_near_field() {
         "{h} at {at:?}"
     );
     assert_eq!(p[5]["view"], "potential");
+    // The legend names what is drawn: phase, |H|, potential.
+    assert_eq!(p[0]["legend"], serde_json::json!(["phase -90°", "90°"]));
+    assert_eq!(p[2]["legend"], p[0]["legend"]);
+    let top = |k: usize| p[k]["legend"][1].as_str().expect("legend").to_owned();
+    assert_eq!(p[4]["legend"][0], "0 A/m");
+    assert!(top(4).ends_with(" A/m"), "{}", top(4));
+    assert!(top(5).ends_with(" mV"), "{}", top(5));
 }
