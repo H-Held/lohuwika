@@ -16,15 +16,15 @@ counts.
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
 | 210 | [Mutation test baseline (cargo-mutants)](210-mutation-baseline/rd.md) | in-progress | medium | dennisclaude1 | dev | none 
 | 241 | [Event stream: source is the event channel of the KiCad fork](241-fork-event-source/rd.md) | blocked | medium | - | dev | 026 (done), eda#004 (event channel in the fork merged) |
-| 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | in-progress | easy | dennisclaude1 | dev | - (needs a machine with KiCad 10.0.8) |
-| 361 | [Capacitance of copper in the simulation](361-board-parasitic-capacitance/rd.md) | in-progress | expert | dennisclaude1 | dev | none (360 done) |
+| 334 | [lohuwika-mcp against a real KiCad 10.0.8, on Linux and Windows](334-mcp-real-kicad/rd.md) | ready | easy | - | dev | - (Linux done; needs Windows with KiCad 10.0.8) |
 | 363 | [Wave propagation: 3D full-wave field solver (FDTD)](363-full-wave-fdtd/rd.md) | draft | expert | - | dev | scope and source |
 | 378 | [A program left behind by `kicad-cli` still ran once](378-left-program-still-runs/rd.md) | paused | medium | - | dev | none |
 | 390 | [Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s](390-cosim-test-hang/rd.md) | paused | medium | - | dev | none |
 | 392 | [Unit tests, positive and negative, for modules without their own](392-unit-test-pairs/rd.md) | in-progress | medium | H-Held | dev | none |
-| 398 | [`lohuwika live` once did not see the second save of a board](398-live-second-save-missed/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
 | 405 | [`layout dc` and `coil`: width of a track on a coarse grid](405-dc-track-width-on-grid/rd.md) | draft | medium | - | dev | none |
 | 407 | [Co-simulation on the compiled solver](407-compiled-co-simulation/rd.md) | draft | expert | - | dev | [question open](../decisions/open/2026-12-31-364-co-simulation-bytes.md) |
+| 410 | [Cleanup after 361, 364, 398, 408, 409](410-cleanup/rd.md) | ready | medium | - | dev | - |
+| 411 | [Capacitance: tracks that are not in the netlist do not shield](411-capacitance-unknown-tracks/rd.md) | ready | easy | - | dev | - |
 
 ## Releases
 

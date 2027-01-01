@@ -157,6 +157,7 @@ impl CoilSource for Copper360 {
             henries: 1e-9,
         };
         Ok(Copper {
+            capacitors: Vec::new(),
             nets: vec![NetCopper {
                 net: "out".to_owned(),
                 parts: vec![part("r1"), part("c1"), part("xq1")],

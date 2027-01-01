@@ -388,6 +388,65 @@ fn c1_c8_a_moved_capacitor_gives_one_line_per_check() {
     );
 }
 
+/// Place of C5 to U5 in the first line of the checks for `rev`.
+fn distance(p: &Program, rev: u64) -> f64 {
+    change(p.of("layout", rev)[0], "C5:U5", "distance_mm").1
+}
+
+/// LoHuWiKa#398: two saves of the same size. However close they are, the last state is analysed, as
+/// change 1 or 2.
+#[test]
+fn t398_the_last_of_two_saves_is_analysed() {
+    let dir = Dir::new();
+    let mut p = Program::start(&dir, &[]);
+    p.checked(0);
+    dir.save(moved(5.0));
+    p.checked(1);
+    let start = distance(&p, 1) - 5.0;
+    let mut rev = 1;
+    for (k, gap) in [0, 10, 100, 500].into_iter().enumerate() {
+        let (first, last) = (moved(1.0 + k as f64 / 10.0), moved(2.0 + k as f64 / 10.0));
+        assert_eq!(first.text().len(), last.text().len());
+        dir.save(first);
+        std::thread::sleep(Duration::from_millis(gap));
+        dir.save(last);
+        let want = start + 2.0 + k as f64 / 10.0;
+        rev += 1;
+        p.checked(rev);
+        if (distance(&p, rev) - want).abs() > 0.05 {
+            rev += 1;
+            p.checked(rev);
+        }
+        let got = distance(&p, rev);
+        assert!((got - want).abs() <= 0.05, "{gap} ms: {got} for {want}");
+    }
+    p.quiet(Duration::from_millis(500));
+}
+
+/// LoHuWiKa#398, the reason of the failure in CI: a program that gets no time between two saves 500 ms apart
+/// sees one change. Change 1 is the last state, and there is no change 2.
+#[test]
+#[cfg(target_os = "linux")]
+fn t398_a_program_without_time_sees_one_change() {
+    let dir = Dir::new();
+    let mut p = Program::start(&dir, &[]);
+    p.checked(0);
+    let signal = |name: &str| {
+        let id = p.child.id().to_string();
+        let done = Command::new("kill").args([name, &id]).status();
+        assert!(done.expect("kill").success());
+    };
+    signal("-STOP");
+    dir.save(moved(1.0));
+    std::thread::sleep(Duration::from_millis(500));
+    dir.save(moved(2.0));
+    signal("-CONT");
+    p.checked(1);
+    let (before, after) = change(p.of("layout", 1)[0], "C5:U5", "distance_mm");
+    assert!((after - before - 2.0).abs() <= 0.05, "{before} {after}");
+    p.quiet(Duration::from_secs(1));
+}
+
 #[test]
 fn chosen_checks_and_a_file_as_target() {
     let dir = Dir::new();
@@ -1046,7 +1105,8 @@ mod speed_medium {
         assert!(median(times.clone()) <= 1.0, "{times:?}");
     }
 
-    /// C6: two moves 500 ms apart; the first analysis would run for seconds.
+    /// C6: a second move 500 ms after the first one; the first analysis would run for seconds. The second save
+    /// waits for the checks of the first: a program that gets no time takes both as one change (LoHuWiKa#398).
     #[test]
     fn c6_a_second_move_cancels_the_first_analysis() {
         let dir = Dir::new();
@@ -1064,7 +1124,9 @@ mod speed_medium {
         let mut p = Program::start(&dir, &args);
         p.checked(0);
         dir.save(moved(1.0));
-        std::thread::sleep(Duration::from_millis(500));
+        let first = Instant::now();
+        p.checked(1);
+        std::thread::sleep(Duration::from_millis(500).saturating_sub(first.elapsed()));
         dir.save(moved(2.0));
         p.checked(2);
         let begin = Instant::now();

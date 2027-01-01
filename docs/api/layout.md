@@ -124,6 +124,7 @@ Errors go to standard error, one line, exact text:
 | E1486 | `error E1486: coil '<name>': grid_mm <h> closes a gap of <w> mm in the copper on <layer> at (<x>, <y>); lower grid_mm` or `error E1486: coil '<name>': <end> holds no copper cell at grid_mm <h>; lower grid_mm or make the area larger` |
 | E1487 | `error E1487: cannot write '<path>': <reason>` or `error E1487: no coil to write to '<path>': no [[coil]] in the config` (`--netlist`) |
 | E1550 | `error E1550: parasitics: net '<net>' is not on the board`: only in a simulation with `parasitics=selected` or `full` |
+| E1551 | `error E1551: capacitance needs the stack-up of the board: <what> is missing`: only in a simulation with `parasitics=` and `[parasitics] capacitance` |
 
 KiCad 10 check: `(version n)` with `n >= 20250000`. KiCad 9.0 writes
 20241229, KiCad 10.0.8 writes 20260206.
@@ -401,6 +402,7 @@ Two names that differ only in case are an error (E0705): netlists take them as t
 ```toml
 [parasitics]
 nets = ["OUT", "/SW"]           # names as on the board; their traces get resistance and inductance
+capacitance = "off"             # "plane": also the capacitance to planes; "full": and between parallel traces
 ```
 
 ## JSON (`--json`)

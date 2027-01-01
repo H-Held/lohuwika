@@ -49,7 +49,7 @@ fn fixture_responses_decode() {
     let fx = fixture();
     let r = kicad::decode_response(&fx["version_10_0_8"]).unwrap();
     assert_eq!(r.status, kicad::AS_OK);
-    assert_eq!(r.token, "6f1b6a52-6f0e-4a8e-9a3c-0d0b2a1c3e10");
+    assert_eq!(r.token, "7de8f215-340f-49b5-a0ec-ef3134a294b7");
     assert_eq!(r.type_name, "kiapi.common.commands.GetVersionResponse");
     let v = kicad::decode_version(&r.value).unwrap();
     assert_eq!(
