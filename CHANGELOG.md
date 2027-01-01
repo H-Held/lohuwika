@@ -659,6 +659,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `[parasitics] capacitance = "full"`: a track whose net is not in the netlist, or is a coil, was skipped as if it were air. Now it is copper
+  at 0 V, as planes are, and shields what lies behind it. A piece of a track without an own cell on the grid belongs to the nearest cell
+  (LoHuWiKa#411). (Z)
 - `pcb_move_item` and `pcb_place_footprint` with an angle that is no multiple of 90 degrees: rectangles of the footprint (courtyard, outline on
   `F.Fab`) were moved and turned twice and lay beside the part. Seen with a real KiCad 10.0.8 (LoHuWiKa#334). (Z)
 - `lohuwika robust`: `open` and `short` of an inductor in a `K` line are simulated; the coupling stays. Before, every such fault counted as

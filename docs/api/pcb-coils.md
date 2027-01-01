@@ -149,7 +149,8 @@ a trace begins at the edge of its pad. The resistance counts the drawn width of 
   independent field solution for two parallel traces.
 - **A plane** is a zone, or several zones of one net, that lies under or over the whole width of the trace. In the field it has no end. Parts of a trace without one have no
   capacitance to a plane; the table names them.
-- **Nets:** a plane or trace whose net is not in the netlist, or is a coil, gets no capacitor. A warning names such planes.
+- **Nets:** a plane or trace whose net is not in the netlist, or is a coil, gets no capacitor. It is copper at 0 V in the field and shields
+  what lies behind it. A warning names such planes.
 - Traces count as parallel up to 30 degrees. On the own layer the nearest one on each side counts, on a neighbouring layer the
   nearest six. The gap is up to 10 times the distance to the plane, without a plane 10 times the height of the board. Next to a trace that is
   not parallel the gap goes in steps of 5 %.

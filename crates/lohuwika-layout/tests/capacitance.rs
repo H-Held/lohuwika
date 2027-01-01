@@ -631,3 +631,43 @@ fn a_neighbour_that_is_not_selected_is_one_node() {
     assert!(all.filter(|c| of_b(&c.b)).all(|c| c.b.1 == 0));
     assert_eq!(between(&p, "b", "0"), 0.0, "only the selected net");
 }
+
+/// LoHuWiKa#411: a track that the netlist does not have is copper at 0 V, not air.
+#[test]
+fn a_track_without_a_node_shields() {
+    let pair = trace("A", "F.Cu", 20.0, 0.2, ["J1", "J2"])
+        + &trace("B", "F.Cu", 20.8, 0.2, ["J3", "J4"])
+        + &plane("B.Cu", ALL);
+    let solved = |net: &str| {
+        let between = track(net, "F.Cu", (10.0, 20.4), (30.0, 20.4), 0.2);
+        good(&two(0.2, 4.5), &(pair.clone() + &between), "full")
+    };
+    let free = good(&two(0.2, 4.5), &pair, "full");
+    let (unknown, ground) = (solved("X"), solved("GND"));
+    assert!(between(&free, "a", "b") > 0.03);
+    assert_eq!(between(&unknown, "a", "b"), 0.0);
+    assert_eq!(between(&ground, "a", "b"), 0.0);
+    let (to_plane, with_track) = (between(&unknown, "a", "0"), between(&ground, "a", "0"));
+    // The grounded track has its own share, the unknown one takes it away.
+    assert!(to_plane < 0.99 * between(&free, "a", "0"), "{to_plane}");
+    assert!(to_plane < with_track, "{to_plane} and {with_track}");
+    assert!(!unknown
+        .capacitance
+        .all
+        .iter()
+        .any(|c| c.a.0 == "x" || c.b.0 == "x"));
+}
+
+/// LoHuWiKa#411: also between a trace and the plane under it.
+#[test]
+fn a_track_without_a_node_shields_on_the_next_layer() {
+    let items = trace("A", "F.Cu", 20.0, 0.2, ["J1", "J2"]) + &plane("B.Cu", ALL);
+    let under = track("X", "In1.Cu", (10.0, 20.0), (30.0, 20.0), 1.0);
+    let free = between(&good(&three(0.2), &items, "full"), "a", "0");
+    let p = good(&three(0.2), &(items + &under), "full");
+    assert!(
+        between(&p, "a", "0") < 0.3 * free,
+        "{} of {free}",
+        between(&p, "a", "0")
+    );
+}

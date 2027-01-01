@@ -218,7 +218,9 @@ impl Owners {
                     }
                 }
             }
-            if best.is_some() {
+            // Every cell of the next ring is at least `ring + 1/2` cells away.
+            let next = (ring as f64 + 0.5) * g.h;
+            if best.is_some_and(|b| b.0 <= next * next) {
                 break;
             }
         }

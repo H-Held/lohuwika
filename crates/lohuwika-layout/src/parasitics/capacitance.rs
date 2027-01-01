@@ -568,8 +568,7 @@ impl<'a> Copper<'a> {
         let first = bar.level.saturating_sub(1).max(above.map_or(0, |z| z + 1));
         let last = (bar.level + 1).min(below.unwrap_or(levels.len()) - 1);
         for (level, l) in levels.iter().enumerate().take(last + 1).skip(first) {
-            let counts = |net: &str| self.known.contains_key(net);
-            for (x, other) in beside(around, bar, level, p, n, reach, &counts) {
+            for (x, other) in beside(around, bar, level, p, n, reach) {
                 section.strips.push(Strip {
                     x,
                     width: other.width,
@@ -724,7 +723,8 @@ const MOST: usize = 6;
 
 /// The parallel tracks of other nets on `level` at the place `p` of `own`, with their distance
 /// along `n`. On the own layer the nearest one on each side; copper of the own net ends the view.
-/// On another layer the nearest ones, as far as they do not touch each other.
+/// On another layer the nearest ones, as far as they do not touch each other. A net without a
+/// node in the netlist is copper too: it shields.
 fn beside<'a>(
     bars: &[&'a Bar<'a>],
     own: &Bar,
@@ -732,7 +732,6 @@ fn beside<'a>(
     p: Pt,
     n: Pt,
     reach: f64,
-    counts: &dyn Fn(&str) -> bool,
 ) -> Vec<(f64, &'a Bar<'a>)> {
     let same = level == own.level;
     let mut found: Vec<(f64, &Bar)> = Vec::new();
@@ -743,8 +742,7 @@ fn beside<'a>(
         if gap > reach || (same && gap <= 0.0) {
             continue;
         }
-        let ends_the_view = same && b.net == own.net;
-        if ends_the_view || (b.net != own.net && counts(b.net)) {
+        if same || b.net != own.net {
             let (w, d) = (own.way, b.way);
             let slanted = (w.0 * d.1 - w.1 * d.0).abs() > 1e-9;
             found.push((stepped(x, (own.width + b.width) / 2.0, slanted), b));
