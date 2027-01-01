@@ -4,8 +4,11 @@
 //! the merge command.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
+use super::fuse::FuseDef;
 use crate::diag::Loc;
+use crate::toml::Table;
 
 /// A name with its location, used for references in other files.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -100,10 +103,15 @@ pub struct PartInfo {
     pub data_files: Vec<String>,
     /// File text with normalised line endings.
     pub content: String,
+    /// `content` as the check parsed it, so that [`PartDef::from_info`](super::def::PartDef::from_info)
+    /// does not parse it again. Set it to `None` with another `content`.
+    pub parsed: Option<Arc<Table>>,
     /// `[inductor]` values (LoHuWiKa#109), when the table is present.
     pub inductor: Option<InductorInfo>,
     /// `[reference_layout]` (LoHuWiKa#101), when the table is present.
     pub reference_layout: Option<ReferenceLayout>,
+    /// `[fuse]` (LoHuWiKa#038), when the table is present and without errors.
+    pub fuse: Option<FuseDef>,
 }
 
 /// `[reference_layout]` (SPEC section 6.4): where the manufacturer places the capacitors of an IC.
@@ -169,4 +177,6 @@ pub struct InductorInfo {
     pub gap_position: Option<String>,
     pub gap_width_mm: Option<f64>,
     pub winding_return: Option<String>,
+    /// Radius of the return wire around the ring in m (LoHuWiKa#290).
+    pub winding_return_radius: Option<f64>,
 }

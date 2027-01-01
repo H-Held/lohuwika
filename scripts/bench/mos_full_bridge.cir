@@ -1,0 +1,32 @@
+* Full bridge of 4 level-1 NMOS with gate resistors, body diodes and RL load, 100 kHz
+Vdc src 0 24
+Rs src vdd 20m
+Cdc vdd 0 47u
+V1 d1 a PULSE(0 10 200n 20n 20n 4.6u 10u)
+V2 d2 0 PULSE(0 10 5.2u 20n 20n 4.6u 10u)
+V3 d3 b PULSE(0 10 5.2u 20n 20n 4.6u 10u)
+V4 d4 0 PULSE(0 10 200n 20n 20n 4.6u 10u)
+Rg1 d1 g1 10
+Rg2 d2 g2 10
+Rg3 d3 g3 10
+Rg4 d4 g4 10
+Cg1 g1 a 1n
+Cg2 g2 0 1n
+Cg3 g3 b 1n
+Cg4 g4 0 1n
+M1 vdd g1 a a NM
+M2 a g2 0 0 NM
+M3 vdd g3 b b NM
+M4 b g4 0 0 NM
+D1 a vdd DB
+D2 0 a DB
+D3 b vdd DB
+D4 0 b DB
+Ca a 0 500p
+Cb b 0 500p
+L1 a m 100u
+R1 m b 6
+.model NM NMOS(Level=1 Kp=5 Vto=2.5 Lambda=0.01)
+.model DB D(Is=1e-9 N=1.2 Rs=10m Cjo=200p)
+.tran 20n 10m 0 20n
+.end

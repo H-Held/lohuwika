@@ -3,7 +3,7 @@
 //! LoHuWiKa#018: `run --steady`, the checks C1 to C22 of the ticket. C16 is the first half
 //! only: the benchmark is in the summary of the ticket.
 
-mod support;
+use crate::support;
 
 use lohuwika_core::pattern::{PatternReport, PatternSettings, PatternStatus};
 use lohuwika_spice::import::{build_simulation, ImportOptions};

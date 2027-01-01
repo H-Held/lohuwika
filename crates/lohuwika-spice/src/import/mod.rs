@@ -6,7 +6,7 @@
 //! Supported elements: R, C, L, V, I (DC, PULSE, SIN, PWL; interference functions `mains`,
 //! `eft`, `surge`, `esd`, `rfam`, `wifi`, `telegraph`), D, Q (NPN/PNP), M (level-1
 //! NMOS/PMOS), S (voltage-controlled switch), B (V= or I= expression), E and G (linear gain
-//! or value expression). Supported directives: `.tran`, `.op`, `.options` (reltol, abstol,
+//! or value expression), F (current-controlled current source) and K (two coupled inductors). Supported directives: `.tran`, `.op`, `.options` (reltol, abstol,
 //! method), `.ic`, `.meas tran` and `.check` (see [`crate::measure`]). Everything else is rejected with an [`ImportError`] that names file, line and
 //! element: unsupported input is never dropped silently. Nets without any DC path to ground
 //! are reported by name before the run, instead of a singular matrix.
@@ -29,9 +29,11 @@
 
 mod ac;
 pub(crate) mod behaviour;
+mod coupled;
 mod diagnostic;
 mod directives;
 mod elements;
+mod harmonic;
 mod interference;
 mod laplace;
 mod measure;
@@ -41,13 +43,14 @@ mod pole_zero;
 mod reuse;
 mod sources;
 mod sweep;
+mod temperature;
 mod values;
 
 use std::borrow::Cow;
 
 use lohuwika_core::sim::circuit::{Circuit, Settings, SimResult};
 
-use crate::netlist::FlatNetlist;
+use crate::netlist::{flatten_at, Deck, FlatNetlist, FlattenOptions};
 use crate::parts::{self, BuildError, PartLibrary, PartView, Plan};
 
 pub use ac::{AcSweep, LoopProbe, MAX_AC_POINTS};
@@ -56,12 +59,15 @@ pub use diagnostic::{Diagnostic, ImportError};
 pub(crate) use directives::step_control;
 use directives::Tran;
 pub(crate) use elements::THERMAL_VOLTAGE;
+pub use harmonic::HarmonicBalance;
 pub(crate) use interference::{MAINS_RMS, TELEGRAPH_HIGH, TELEGRAPH_LOW, WIFI_AMP};
 pub(crate) use nets::{is_ground, NetGraph};
 pub use noise::NoiseSweep;
 pub use pole_zero::{PoleZero, MAX_PZ_NODES};
-pub use reuse::changed_values;
+pub use reuse::{changed_values, Param};
 pub use sweep::{DcAxis, DcSweep, DcTarget, MAX_DC_POINTS};
+pub(crate) use temperature::{has_resistor_keys, Celsius, EG, PHI, RESISTOR_KEYS, XTI};
+pub use temperature::{temperature_problem, ABSOLUTE_ZERO, NOMINAL_CELSIUS};
 
 /// Options of [`build_simulation`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -75,6 +81,37 @@ pub struct ImportOptions {
     /// Replaces the `.tran` tstop, in s: everything is built as if the netlist had it (defaults of
     /// sources, random sources, largest step, windows of `.meas` and `.fft`, [`Settings::stop`]).
     pub stop: Option<f64>,
+    /// The run may go on after the `.tran` tstop (`lohuwika session`, LoHuWiKa#381): a pulse without a
+    /// width or a period has no end, and a notice names every source whose values end at tstop.
+    pub open_end: bool,
+    /// Circuit temperature in degC (`--temp`, LoHuWiKa#218); wins over `.temp`. Flatten the
+    /// netlist with [`ImportOptions::flatten`]: `temper` in its expressions needs it.
+    pub temperature: Option<f64>,
+}
+
+impl ImportOptions {
+    /// Flatten `deck` for a run with these options, see [`flatten_at`].
+    ///
+    /// ```
+    /// use lohuwika_spice::import::{build_simulation, ImportOptions};
+    /// use lohuwika_spice::netlist::{read_spice_text, ReadOptions};
+    /// let text = "t\nV1 a 0 1\nR1 a 0 1k tc1=1m\n.op\n";
+    /// let deck = read_spice_text(text, ".", "t.cir", &ReadOptions::default());
+    /// let opt = ImportOptions { temperature: Some(85.0), ..ImportOptions::default() };
+    /// let sim = build_simulation(&opt.flatten(&deck, false, &[]), &opt).expect("valid netlist");
+    /// assert_eq!(sim.temperature, 85.0);
+    /// ```
+    #[must_use]
+    pub fn flatten(&self, deck: &Deck, parts: bool, values: &[(String, f64)]) -> FlatNetlist {
+        let opt = FlattenOptions::default();
+        flatten_at(deck, &opt, parts, values, self.temperature)
+    }
+}
+
+/// Notice of [`ImportOptions::open_end`] about a trace of random values.
+fn random_ends(loc: &crate::netlist::SourceLoc, name: &str) -> Diagnostic {
+    let text = format!("{name}: random values up to the .tran end time only; constant after it");
+    Diagnostic::new(loc, text)
 }
 
 impl Default for ImportOptions {
@@ -84,6 +121,8 @@ impl Default for ImportOptions {
             fast: None,
             max_step: None,
             stop: None,
+            open_end: false,
+            temperature: None,
         }
     }
 }
@@ -101,6 +140,10 @@ pub struct Simulation {
     /// Informational notices (LoHuWiKa#104): e.g. a test level outside the standard's levels,
     /// or a maximum step the solver reduces near fast pulses.
     pub notices: Vec<Diagnostic>,
+    /// Those of [`Simulation::notices`] about coils of a board (LoHuWiKa#178).
+    pub board_notices: Vec<Diagnostic>,
+    /// Checksum of the board and its config; `None` without `.board`.
+    pub board_sum: Option<String>,
     /// `.meas tran` lines with their `.check` limits, in netlist order (LoHuWiKa#054); see
     /// [`crate::measure::evaluate`].
     pub measures: Vec<crate::measure::Measure>,
@@ -116,7 +159,9 @@ pub struct Simulation {
     pub noise: Option<NoiseSweep>,
     /// The `.pz` line (LoHuWiKa#067): for [`Circuit::small_signal`] instead of a run.
     pub pz: Option<PoleZero>,
-    /// The netlist has `.tran`. Without it (only with `.op`, `.dc`, `.ac`, `.noise` or `.pz`) `settings` holds the defaults
+    /// The `.hb` line (LoHuWiKa#083): for [`Circuit::harmonic_balance`] instead of a run.
+    pub hb: Option<HarmonicBalance>,
+    /// The netlist has `.tran`. Without it (only with `.op`, `.dc`, `.ac`, `.noise`, `.pz` or `.hb`) `settings` holds the defaults
     /// plus `.options`, and only [`Circuit::operating_point`] applies.
     pub transient: bool,
     /// Result columns of a netlist with library parts (LoHuWiKa#010).
@@ -127,6 +172,8 @@ pub struct Simulation {
     pub limits: Vec<crate::parts::PartLimit>,
     /// Drives whose stimulus leaves their limits (LoHuWiKa#012).
     pub clamps: Vec<crate::parts::DriveClamp>,
+    /// Fuses (LoHuWiKa#038), for [`crate::parts::FuseCheck`].
+    pub fuses: Vec<crate::parts::FuseWatch>,
     /// Files the `.stim` lines read, in the order of the drives (LoHuWiKa#012).
     pub stimulus_files: Vec<crate::parts::StimulusFile>,
     /// `.save` signals as written (`v(out)`, `i(l1)`, lower case) with their line
@@ -136,11 +183,26 @@ pub struct Simulation {
     pub(crate) resistors: measure::Resistors,
     /// Pins of all instances, for `i(<instance>.<pin>)` (LoHuWiKa#219).
     pub(crate) pins: crate::pins::Pins,
-    /// Per element of the netlist an R, C or L: its device, and the name of an R
-    /// (LoHuWiKa#198).
-    pub(crate) valued: Vec<Option<(usize, Option<String>)>>,
+    /// Circuit temperature in degC, from [`ImportOptions::temperature`] or `.temp`
+    /// (LoHuWiKa#218).
+    pub temperature: f64,
+    /// Notices about what does not follow a temperature other than 27 degC.
+    pub temperature_notices: Vec<Diagnostic>,
+    /// The R, C and L among the elements of the netlist (LoHuWiKa#198).
+    pub(crate) valued: Vec<Option<Valued>>,
+    /// Device index and unit of the V and I sources.
+    pub(crate) sources: std::collections::HashMap<String, (usize, &'static str)>,
     /// First device of each element and part item with its name and model, ascending.
     pub(crate) owners: Vec<Owner>,
+}
+
+/// An R, C or L of the netlist.
+pub(crate) struct Valued {
+    pub device: usize,
+    /// Name of an R.
+    pub resistor: Option<String>,
+    /// Value in the circuit divided by the value in the netlist: the temperature of an R.
+    pub factor: f64,
 }
 
 /// First device, name and model of an element.
@@ -233,6 +295,8 @@ pub(crate) fn build(
             start: 0.0,
             warnings: Vec::new(),
             notices: Vec::new(),
+            board_notices: Vec::new(),
+            board_sum: None,
             measures: Vec::new(),
             ffts: Vec::new(),
             op: false,
@@ -240,16 +304,21 @@ pub(crate) fn build(
             ac: None,
             noise: None,
             pz: None,
+            hb: None,
             transient: false,
             parts: None,
             power: Vec::new(),
             limits: Vec::new(),
             clamps: Vec::new(),
+            fuses: Vec::new(),
             stimulus_files: Vec::new(),
             save: Vec::new(),
             resistors: measure::Resistors::new(),
             pins: netlist.pins.clone(),
+            temperature: NOMINAL_CELSIUS,
+            temperature_notices: Vec::new(),
             valued: Vec::new(),
+            sources: std::collections::HashMap::new(),
             owners: Vec::new(),
         },
         tran: Tran::default(),
@@ -259,6 +328,9 @@ pub(crate) fn build(
         probes: Vec::new(),
         sources: std::collections::HashMap::new(),
         driven: Vec::new(),
+        no_period: Vec::new(),
+        factor: 1.0,
+        temperature_at: None,
     }
     .run(library)
 }
@@ -280,6 +352,12 @@ pub(crate) struct Importer<'a> {
     pub(super) sources: std::collections::HashMap<String, (usize, &'static str)>,
     /// `ac` value per source that has one, with a `.ac` line.
     pub(super) driven: Vec<(String, lohuwika_math::complex::Complex)>,
+    /// Pulses whose period is the end time of the transient: location and name.
+    pub(super) no_period: Vec<(crate::netlist::SourceLoc, String)>,
+    /// [`Valued::factor`] of the element at hand.
+    pub(super) factor: f64,
+    /// The `.temp` line and its value.
+    pub(super) temperature_at: Option<(crate::netlist::SourceLoc, f64)>,
 }
 
 impl Importer<'_> {
@@ -293,6 +371,7 @@ impl Importer<'_> {
                 &net.parts,
                 stimuli,
                 library,
+                Celsius(self.sim.temperature),
                 &mut self.sim.pins,
             )?),
             _ if !stimuli.is_empty() => {
@@ -306,7 +385,18 @@ impl Importer<'_> {
             parts::join(plan, &mut self.sim.circuit, &mut self.nets)
                 .map_err(|e| BuildError::Parts(vec![e]))?;
         }
-        for e in &net.elements {
+        let mut later = Vec::new();
+        for (k, e) in net.elements.iter().enumerate() {
+            if matches!(e.kind, 'k' | 'f') {
+                // Mapped after the elements they name (LoHuWiKa#331); nets keep their order.
+                for n in &e.nodes {
+                    self.sim.circuit.node(n);
+                }
+                later.push(k);
+                self.sim.valued.push(None);
+                self.nets.connect(e);
+                continue;
+            }
             let model = if e.model.is_empty() {
                 e.kind.to_string()
             } else {
@@ -314,17 +404,22 @@ impl Importer<'_> {
             };
             let first = self.sim.circuit.devices();
             self.sim.owners.push((first, e.name.clone(), model));
+            self.factor = 1.0;
             self.element(e)?;
-            let device = matches!(e.kind, 'r' | 'c' | 'l').then(|| {
-                let name = (e.kind == 'r').then(|| e.name.clone());
-                (self.sim.circuit.devices() - 1, name)
+            let device = matches!(e.kind, 'r' | 'c' | 'l').then(|| Valued {
+                device: self.sim.circuit.devices() - 1,
+                resistor: (e.kind == 'r').then(|| e.name.clone()),
+                factor: self.factor,
             });
             self.sim.valued.push(device);
             self.nets.connect(e);
         }
+        self.named_elements(&later)?;
         if let Some(plan) = &plan {
             self.parts(plan)?;
         }
+        self.harmonic_periods()?;
+        self.temperature_notices(plan.as_ref());
         self.nets.check_floating()?;
         self.resolve_sweep()?;
         self.resolve_noise()?;
@@ -332,7 +427,9 @@ impl Importer<'_> {
         self.pin_currents()?;
         self.resolve_measurements()?;
         self.apply_initial_conditions()?;
+        self.keep_signals();
         self.sim.start = self.tran.start;
+        self.sim.sources = self.sources;
         Ok(self.sim)
     }
     /// Add the expanded part instances.
@@ -360,6 +457,13 @@ impl Importer<'_> {
         self.sim.power = builder.power;
         self.sim.limits = builder.limits;
         self.sim.clamps = builder.clamps;
+        self.sim.fuses.clone_from(&plan.fuses);
+        if self.opt.open_end {
+            let loc = self.net.parts.first().map(|c| c.loc.clone());
+            let names = plan.items.iter().filter_map(parts::random_source);
+            let notices = names.filter_map(|n| Some(random_ends(loc.as_ref()?, &n)));
+            self.sim.notices.extend(notices);
+        }
         self.sim.stimulus_files = plan.items.iter().filter_map(parts::file_of).collect();
         self.sim.parts = Some(PartView::new(plan, &self.sim.circuit));
         let small_signal = self.sim.ac.is_some() || self.sim.noise.is_some();
@@ -367,6 +471,7 @@ impl Importer<'_> {
             parts::Needs::Transient => self.sim.transient,
             parts::Needs::SmallSignal => small_signal,
             parts::Needs::PoleZero => self.sim.pz.is_some(),
+            parts::Needs::Harmonics => self.sim.hb.is_some(),
         });
         let warnings = plan.warnings.iter().chain(unused.map(|(_, w)| w));
         self.sim.warnings.extend(warnings.map(|w| Diagnostic {

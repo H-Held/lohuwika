@@ -8,15 +8,13 @@ use std::io::{BufWriter, Write};
 use lohuwika_core::sim::circuit::{Sample, SimResult, SweepPoint};
 use lohuwika_core::Error;
 use lohuwika_spice::import::{DcAxis, DcSweep, DcTarget, ImportOptions, Simulation};
-use lohuwika_spice::netlist::{
-    collect_definitions, flatten_stepped, read_spice_file, Deck, FlattenOptions, ReadOptions,
-};
+use lohuwika_spice::netlist::{collect_definitions, Deck};
 use lohuwika_spice::parts::{DriveClamp, LimitCheck, LimitViolation, PartLibrary, PartLimit};
 
 use crate::csv::{push_g10, write_g10};
 use crate::ratings_cmd::{self, Ratings};
 use crate::record_cmd::{Choice, Kept};
-use crate::{measure_cmd, parts_cmd, report, RunOutcome};
+use crate::{boards, measure_cmd, parts_cmd, report, RunOutcome};
 
 /// Code of a point that did not converge.
 const NOT_CONVERGED: &str = "E1041";
@@ -35,7 +33,7 @@ pub(crate) struct Sweep<'a> {
     pub output: &'a str,
 }
 
-/// The netlist of a parameter sweep, built again for every value.
+/// The netlist of a parameter or temperature sweep, built again for every value.
 struct Rebuild<'a> {
     run: &'a Sweep<'a>,
     deck: Deck,
@@ -44,7 +42,7 @@ struct Rebuild<'a> {
 
 impl<'a> Rebuild<'a> {
     fn new(run: &'a Sweep<'a>, dc: &DcSweep, err: &mut dyn Write) -> Result<Self, RunOutcome> {
-        let deck = read_spice_file(run.netlist, &ReadOptions::default());
+        let deck = boards::read(run.netlist);
         let defs = collect_definitions(&deck, &mut Vec::new());
         let known = &defs.scopes[0].params;
         let unknown = |a: &&DcAxis| {
@@ -76,9 +74,12 @@ impl<'a> Rebuild<'a> {
             .filter(|(a, _)| a.target == DcTarget::Param)
             .map(|(a, v)| (a.name.clone(), *v))
             .collect();
-        let opt = FlattenOptions::default();
-        let flat = flatten_stepped(&self.deck, &opt, self.library.is_some(), &values);
-        let mut simulation = crate::import(&flat, self.library.as_ref(), self.run.opt, err)?;
+        let temperature = dc.axes.iter().zip(point);
+        let temperature = temperature.filter(|(a, _)| a.target == DcTarget::Temp);
+        let mut opt = *self.run.opt;
+        opt.temperature = temperature.map(|(_, v)| *v).next().or(opt.temperature);
+        let flat = opt.flatten(&self.deck, self.library.is_some(), &values);
+        let mut simulation = crate::import(&flat, self.library.as_ref(), &opt, err)?;
         for signals in [self.run.save, self.run.shown] {
             crate::add_pin_currents(&mut simulation, signals, err)?;
         }
@@ -167,6 +168,11 @@ fn far(v: &LimitViolation) -> f64 {
     }
 }
 
+/// A new value of the axis needs a new circuit.
+fn builds(a: &DcAxis) -> bool {
+    matches!(a.target, DcTarget::Param | DcTarget::Temp)
+}
+
 /// One entry per limit: the side with the value furthest outside and the first point there
 /// (LoHuWiKa#277).
 fn one_side(outside: Vec<(LimitViolation, String)>) -> Vec<(LimitViolation, String)> {
@@ -205,7 +211,7 @@ fn solve(run: &Sweep, simulation: &mut Simulation, dc: &DcSweep, err: &mut dyn W
     };
     let mut curves = ranges(simulation);
     let mut text = Vec::new();
-    let rebuild = if dc.axes.iter().any(|a| a.target == DcTarget::Param) {
+    let rebuild = if dc.axes.iter().any(builds) {
         match Rebuild::new(run, dc, &mut text) {
             Ok(r) => Some(r),
             Err(failed) => return done.stopped(failed, text),
@@ -218,10 +224,12 @@ fn solve(run: &Sweep, simulation: &mut Simulation, dc: &DcSweep, err: &mut dyn W
     let mut before: Option<Vec<f64>> = None;
     let mut last: Option<SweepPoint> = None;
     for point in dc.points() {
-        // Only a new parameter value needs a new circuit.
-        let changed = dc.axes.iter().enumerate().any(|(k, a)| {
-            a.target == DcTarget::Param && before.as_ref().map_or(true, |b| b[k] != point[k])
-        });
+        // Only a new parameter value or temperature needs a new circuit.
+        let changed = dc
+            .axes
+            .iter()
+            .enumerate()
+            .any(|(k, a)| builds(a) && before.as_ref().map_or(true, |b| b[k] != point[k]));
         if let Some(r) = rebuild.as_ref().filter(|_| changed) {
             let built = match r.build(dc, &point, &mut text) {
                 Ok(s) => s,
@@ -395,5 +403,70 @@ pub(crate) fn run(
         outcomes,
         power: Vec::new(),
         limits: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn violation(worst: f64, limit: f64, below: bool) -> LimitViolation {
+        LimitViolation {
+            instance: "x1".into(),
+            part: "p".into(),
+            effect: "damage".into(),
+            name: "curve 'c'".into(),
+            unit: "V".into(),
+            worst,
+            worst_at: 0.0,
+            limit,
+            below,
+            first: 0.0,
+            outside: 0.0,
+            message: None,
+        }
+    }
+
+    /// The line of the sweep over `found`, one violation per point: its value and point.
+    fn told(found: &[LimitViolation]) -> (f64, String) {
+        let mut all = Solved {
+            points: Vec::new(),
+            samples: Vec::new(),
+            outside: Vec::new(),
+            clamped: Vec::new(),
+            failed: None,
+        };
+        for (k, v) in found.iter().enumerate() {
+            all.leaves(vec![v.clone()], || format!("point {k}"));
+        }
+        let mut one = one_side(all.outside);
+        assert_eq!(one.len(), 1);
+        let (v, place) = one.swap_remove(0);
+        (v.worst, place)
+    }
+
+    /// LoHuWiKa#355: a value that is not a number counts more than any number, wherever it is in
+    /// the sweep. No run gets there: the solver refuses such a point first.
+    #[test]
+    fn a_value_without_a_number_is_the_worst_of_a_sweep() {
+        let above = |v: f64| violation(v, 4.0, false);
+        let below = |v: f64| violation(v, 0.0, true);
+        let none = f64::NAN;
+        // On one side the first point there keeps its place.
+        let (v, place) = told(&[above(5.0), above(none), above(9.0)]);
+        assert!(v.is_nan() && place == "point 0", "{v} {place}");
+        let (v, place) = told(&[above(none), above(9.0)]);
+        assert!(v.is_nan() && place == "point 0", "{v} {place}");
+        // On the other side it decides the side.
+        let (v, place) = told(&[below(-90.0), above(none)]);
+        assert!(v.is_nan() && place == "point 1", "{v} {place}");
+        let (v, place) = told(&[above(none), below(-90.0)]);
+        assert!(v.is_nan() && place == "point 0", "{v} {place}");
+        // Numbers only: the one furthest outside.
+        assert_eq!(told(&[above(5.0), above(9.0)]), (9.0, "point 0".to_owned()));
+        assert_eq!(
+            told(&[above(5.0), below(-3.0)]),
+            (-3.0, "point 1".to_owned())
+        );
     }
 }

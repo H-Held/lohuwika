@@ -285,18 +285,11 @@ fn source(c: &Component, kind: &str, p: &[(String, String)]) -> Result<String> {
                     "Sim.Type SIN needs ampl and f in Sim.Params".to_owned(),
                 ));
             }
-            let mut q = p.to_vec();
-            if get("dc").is_none() {
-                q.push(("dc".to_owned(), "0".to_owned()));
-            }
-            let g = |k: &str| param(&q, k);
-            let keys = ["dc", "ampl", "f", "td", "theta", "phase"];
-            let last = keys
-                .iter()
-                .rposition(|k| g(k).is_some())
-                .map_or(0, |k| k + 1);
-            let args: Vec<&str> = keys[..last].iter().map(|k| g(k).unwrap_or("0")).collect();
-            format!("SIN({})", args.join(" "))
+            // `ampl` and `f` are given, so a missing `dc` is written as 0.
+            format!(
+                "SIN({})",
+                list(&["dc", "ampl", "f", "td", "theta", "phase"])
+            )
         }
         "PULSE" => format!(
             "PULSE({})",

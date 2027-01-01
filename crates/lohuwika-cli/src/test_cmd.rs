@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 // Copyright 2026 The LoHuWiKa Authors
-//! `lohuwika test <project> [--test <name>]... [--library <dir>]... [--ratings <mode>]
-//! [--json] [-o <csv>]`: run the `[[tests]]` of
-//! the project file, text lines or JSON test report 1.1 (LoHuWiKa#141). Docs:
+//! `lohuwika test <project> [--test <name>]... [--filter <text>] [--netlist <file>]
+//! [--library <dir>]... [--ratings <mode>] [--json] [-o <csv>]`: run the `[[tests]]` of
+//! the project file, text lines or JSON test report 1.2 (LoHuWiKa#141, #025). Docs:
 //! `docs/api/test.md`.
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use lohuwika_core::sim::circuit::SimResult;
 use lohuwika_libformat::toml::{self, Data, Node, Table};
 use lohuwika_libformat::units::{parse_quantity, QuantityError};
 use lohuwika_spice::import::{build_simulation, ImportOptions, Simulation};
-use lohuwika_spice::netlist::{
-    load_spice_file, read_spice_file, step_sweep, FlattenOptions, ReadOptions,
-};
+use lohuwika_spice::netlist::step_sweep;
 use lohuwika_spice::parts::LimitViolation;
 
 use crate::comm_cmd;
@@ -27,17 +25,21 @@ use crate::pdf_report::Failure;
 use crate::ratings_cmd::{self, Ratings};
 use crate::sidecar::{self, Sidecar, TestStimulus};
 use crate::{
-    parts_cmd, report, step_cmd, usage_error, EXIT_CHECK, EXIT_INPUT, EXIT_OK, EXIT_USAGE,
+    boards, parts_cmd, report, step_cmd, usage_error, EXIT_CHECK, EXIT_INPUT, EXIT_OK, EXIT_USAGE,
 };
 
 /// Version of the JSON test report.
-pub(crate) const TEST_REPORT_VERSION: &str = "1.1";
+pub(crate) const TEST_REPORT_VERSION: &str = "1.2";
 
 /// Options of `lohuwika test`.
 #[derive(Default)]
 struct Options {
     project: String,
     tests: Vec<String>,
+    /// `--filter`: tests whose name contains this text, not case sensitive (LoHuWiKa#025).
+    filter: Option<String>,
+    /// `--netlist`: replaces the key `netlist` of the project file (LoHuWiKa#025).
+    netlist: Option<String>,
     json: bool,
     output: Option<String>,
     /// Part libraries (LoHuWiKa#177), as `run --library`.
@@ -59,6 +61,20 @@ fn parse_args(args: &[String], err: &mut dyn Write) -> Result<Options, i32> {
                     return Err(usage_error(err, "option --test needs a test name"));
                 };
                 o.tests.push(name.clone());
+                k += 1;
+            }
+            "--filter" => {
+                let Some(text) = args.get(k + 1).filter(|t| !t.is_empty()) else {
+                    return Err(usage_error(err, "option --filter needs a text"));
+                };
+                o.filter = Some(text.clone());
+                k += 1;
+            }
+            "--netlist" => {
+                let Some(file) = args.get(k + 1).filter(|t| !t.is_empty()) else {
+                    return Err(usage_error(err, "option --netlist needs a file name"));
+                };
+                o.netlist = Some(file.clone());
                 k += 1;
             }
             "--library" => {
@@ -96,6 +112,9 @@ fn parse_args(args: &[String], err: &mut dyn Write) -> Result<Options, i32> {
     }
     if o.project.is_empty() {
         return Err(usage_error(err, "test needs a project file or folder"));
+    }
+    if o.filter.is_some() && !o.tests.is_empty() {
+        return Err(usage_error(err, "--filter and --test cannot be combined"));
     }
     if o.output.is_some() && o.tests.len() != 1 {
         return Err(coded_usage(err, "E1443", "-o needs exactly one --test"));
@@ -344,15 +363,9 @@ pub(crate) fn unknown_device(e: &Expect, devices: &[String]) -> Option<String> {
 
 /// `<device>.<signal>`: two names joined by one dot (LoHuWiKa#335).
 pub(crate) fn is_device_probe(probe: &str) -> bool {
-    let name = |s: &str| {
-        let mut c = s.chars();
-        c.next()
-            .is_some_and(|f| f.is_ascii_alphabetic() || f == '_')
-            && c.all(|x| x.is_ascii_alphanumeric() || x == '_')
-    };
     probe
         .split_once('.')
-        .is_some_and(|(d, s)| name(d) && name(s))
+        .is_some_and(|(d, s)| crate::sidecar::is_name(d) && crate::sidecar::is_name(s))
 }
 
 /// `{ limit_violations = <n> }` (LoHuWiKa#335).
@@ -632,6 +645,8 @@ struct Failed {
     value: f64,
     unit: String,
     time: f64,
+    /// The limit the check breaks, in `unit` (NaN: not a number); since report 1.2.
+    limit: f64,
 }
 
 /// Result of one test.
@@ -773,6 +788,7 @@ fn check(r: &SimResult, c: Column, e: &Expect) -> Option<Failed> {
         value,
         unit: e.kind.unit().to_owned(),
         time,
+        limit: if which == "min" { e.min } else { e.max }.unwrap_or(f64::NAN),
     };
     match e.when {
         When::At(t) => {
@@ -810,6 +826,7 @@ fn limit_failed(v: &LimitViolation) -> Failed {
         value: v.worst,
         unit: v.unit.clone(),
         time: v.first,
+        limit: v.limit,
     }
 }
 
@@ -832,6 +849,7 @@ fn violations_failed(e: &Expect, violated: &[LimitViolation]) -> Option<Failed> 
         value: n,
         unit: "1".to_owned(),
         time,
+        limit: e.max.unwrap_or(f64::NAN),
     })
 }
 
@@ -862,7 +880,7 @@ fn import(path: &str, stop: f64, o: &Options, err: &mut dyn Write) -> Result<Sim
     if !o.libraries.is_empty() {
         return parts_cmd::build(path, &o.libraries, &opt, err).map_err(|r| failed(r.errors));
     }
-    let flat = load_spice_file(path, &ReadOptions::default(), &FlattenOptions::default());
+    let flat = boards::load(path);
     build_simulation(&flat, &opt).map_err(|e| {
         let mut errors = Vec::new();
         for d in e.diagnostics() {
@@ -879,16 +897,20 @@ fn import(path: &str, stop: f64, o: &Options, err: &mut dyn Write) -> Result<Sim
 /// A netlist with `.step` is an error: the test would see only the value of its `.param`
 /// (LoHuWiKa#317).
 fn refuse_steps(path: &str, err: &mut dyn Write) -> Result<(), Status> {
-    let (code, loc, text) = match step_sweep(&read_spice_file(path, &ReadOptions::default())) {
+    let deck = boards::read(path);
+    let (code, loc, text) = match step_sweep(&deck) {
         Ok(None) => return Ok(()),
-        Ok(Some(sweep)) => {
-            let loc = sweep.locs[0].clone();
-            let text = format!(
-                ".step in line {}: lohuwika test does not run steps; use lohuwika run with .check",
-                loc.line
-            );
-            (report::INPUT, loc, text)
-        }
+        Ok(Some(sweep)) => match step_cmd::unknown_parameter(&deck, &sweep) {
+            Some((loc, text)) => ("E1051", loc, text),
+            None => {
+                let loc = sweep.locs[0].clone();
+                let text = format!(
+                    ".step in line {}: lohuwika test does not run steps; use lohuwika run with .check",
+                    loc.line
+                );
+                (report::INPUT, loc, text)
+            }
+        },
         Err(e) => (e.code, e.loc, e.message),
     };
     step_cmd::refused(err, code, &loc.file, loc.line, &text);
@@ -925,6 +947,8 @@ fn run_checks(
     for w in &simulation.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
+    boards::print_notices(&simulation.board_notices, err);
+    crate::temperature_notices(&simulation, err);
     if !simulation.transient {
         let text = format!("{path}: no .tran directive; lohuwika test needs it for the steps");
         let _ = writeln!(err, "lohuwika: error {} {text}", report::INPUT);
@@ -949,7 +973,7 @@ fn run_checks(
     };
     crate::print_notices(err, &format!("{}: ", spec.name), &result.notices);
     let found = ratings_cmd::found(o.ratings.check(&simulation), None, &result);
-    ratings_cmd::clamp_lines(&found.clamps, err);
+    found.event_lines(err);
     *limits = found.limits;
     let violated = limits.as_deref().unwrap_or_default();
     o.ratings.limit_lines(violated, err);
@@ -1039,12 +1063,13 @@ fn json_entry(name: &str, (status, limits): &Tested, ms: u128) -> String {
         Status::Pass => format!("{head}\"pass\",\"duration_ms\":{ms},\"failure\":null}}"),
         Status::Fail(f) => format!(
             "{head}\"fail\",\"duration_ms\":{ms},\"failure\":{{\"check\":{},\"probe\":{},\
-             \"value\":{},\"unit\":{},\"time\":{}}}}}",
+             \"value\":{},\"unit\":{},\"time\":{},\"limit\":{}}}}}",
             json_str(&f.check),
             json_str(&f.probe),
             json_num(f.value),
             json_str(&f.unit),
-            json_num(f.time)
+            json_num(f.time),
+            json_num(f.limit)
         ),
         Status::Error(m) => format!(
             "{head}\"error\",\"duration_ms\":{ms},\"failure\":null,\"message\":{}}}",
@@ -1139,15 +1164,7 @@ pub(crate) fn test_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
         Err(f) => return fail(err, &f),
     };
     let Some(file) = p.file.clone() else {
-        let f = Failure::code(
-            "E1303",
-            format!(
-                "cannot read project '{}': no project file (*{})",
-                o.project,
-                project::PROJECT_SUFFIX
-            ),
-        );
-        return fail(err, &f);
+        return fail(err, &project::no_project_file(&o.project));
     };
     let specs = match read_tests(&file) {
         Ok(s) => s,
@@ -1164,9 +1181,15 @@ pub(crate) fn test_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
     {
         return coded_usage(err, "E1441", &format!("unknown test '{bad}'"));
     }
+    let filter = o.filter.as_deref().map(str::to_lowercase);
     let chosen: Vec<&Spec> = specs
         .iter()
         .filter(|s| o.tests.is_empty() || o.tests.contains(&s.name))
+        .filter(|s| {
+            filter
+                .as_deref()
+                .map_or(true, |f| s.name.to_lowercase().contains(f))
+        })
         .collect();
     if chosen.is_empty() {
         if o.json {
@@ -1174,12 +1197,19 @@ pub(crate) fn test_command(args: &[String], out: &mut dyn Write, err: &mut dyn W
                 out,
                 "{{\"test_report_version\":\"{TEST_REPORT_VERSION}\",\"tests\":[]}}"
             );
+        } else if let (Some(f), false) = (&o.filter, specs.is_empty()) {
+            let _ = writeln!(out, "no test name contains '{f}' in {}", file.display());
         } else {
             let _ = writeln!(out, "no [[tests]] in {}", file.display());
         }
         return EXIT_OK;
     }
-    let Some(netlist) = p.netlist.clone() else {
+    let netlist = o
+        .netlist
+        .as_ref()
+        .map(PathBuf::from)
+        .or_else(|| p.netlist.clone());
+    let Some(netlist) = netlist else {
         let f = Failure::code(
             "E1304",
             format!(

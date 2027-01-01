@@ -23,10 +23,10 @@
 use std::collections::HashMap;
 
 use super::device::Kind;
-use super::transient::Counts;
-use super::waveform::Waveform;
+use super::transient::{check_settings, Counts, INVALID_SETTINGS};
+use super::waveform::{reached_periodic, Waveform};
 use super::{Circuit, Settings, SimResult};
-use crate::error::{Error, Result};
+use crate::error::{invalid, Error, Result};
 use crate::sim::linear_solver::{LinearBackend, LinearSolver};
 
 /// Largest number of step maps kept; one more clears the cache.
@@ -107,7 +107,7 @@ fn kind_name(d: &super::device::Device) -> &'static str {
     }
 }
 
-/// Why a source is not piecewise linear without jumps, if it is not.
+/// Why a source is not piecewise linear, if it is not.
 /// Jumps are allowed: the algebraic unknowns follow them (see [`Plan::run`]).
 fn wave_problem(w: &Waveform) -> Option<&'static str> {
     if w.special.is_some() {
@@ -440,13 +440,13 @@ impl<'a> Plan<'a> {
 
     /// Next corner of a source or breakpoint after `t`.
     fn next_event(&self, t: f64) -> f64 {
-        let tol = 1e-13 * t.abs().max(1.0);
+        let after = reached_periodic(t);
         let bp = self
             .circuit
             .breakpoints
             .iter()
             .copied()
-            .find(|&b| b > t + tol)
+            .find(|&b| b > after)
             .unwrap_or(f64::INFINITY);
         self.waves
             .iter()
@@ -455,11 +455,19 @@ impl<'a> Plan<'a> {
     }
 
     /// Run to `cfg.stop`; every row goes to `push` (time, node voltages, probed currents).
+    ///
+    /// # Errors
+    /// Invalid settings as on the other solvers, no operating point.
     pub(super) fn run(
         self,
         cfg: &Settings,
         push: &mut dyn FnMut(&[f64], Counts) -> bool,
     ) -> Result<SimResult> {
+        check_settings(cfg)?;
+        // One map per step size: the size counts relative to a finite `max_step`.
+        if !(cfg.stop.is_finite() && cfg.max_step.is_finite()) {
+            return invalid(INVALID_SETTINGS);
+        }
         let (n, r) = (self.n, self.r);
         let mut u = self.inputs_at(0.0);
         let start = if cfg.operating_point {
@@ -523,6 +531,15 @@ impl<'a> Plan<'a> {
             // Inputs are linear inside the step: the change to its end from the middle, so a
             // jump at the end does not count.
             let mid = self.inputs_at(t + 0.5 * h);
+            // Corners too close behind `t` to be events: the line of the inputs starts behind them
+            // (LoHuWiKa#400).
+            let early = self.inputs_at(t + 0.25 * h);
+            for ((u, m), e) in u.iter_mut().zip(&mid).zip(&early) {
+                let size = u.abs().max(m.abs()).max(e.abs());
+                if (2.0 * e - *u - m).abs() > 1e-6 * size {
+                    *u = 2.0 * e - m;
+                }
+            }
             let du: Vec<f64> = mid.iter().zip(&u).map(|(m, a)| 2.0 * (m - a)).collect();
             // Steps of the same size to 1e-12 share a map.
             let key = (h / span * 1e12).round() as u64;

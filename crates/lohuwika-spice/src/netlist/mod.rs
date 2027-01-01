@@ -14,7 +14,8 @@ mod step;
 mod tolerance;
 
 pub use definitions::{collect_definitions, Definitions, ModelDef, Scope, SubcktDef};
-pub use flatten::{flatten, flatten_stepped, flatten_with_parts, load_spice_file};
+pub(crate) use flatten::connections;
+pub use flatten::{flatten, flatten_at, flatten_stepped, flatten_with_parts, load_spice_file};
 pub(crate) use model::split_ratings;
 pub use model::{
     CardParam, Deck, Directive, FlatElement, FlatModel, FlatNetlist, FlattenOptions, PartCard,
@@ -26,6 +27,9 @@ pub use read::{
     ProjectLines,
 };
 pub use step::{step_sweep, StepError, StepSweep, MAX_STEP_LINES, MAX_STEP_RUNS};
-pub use tolerance::{tolerances, Tolerance, Toleranced, MAX_CORNERS, MAX_MC_RUNS};
+pub use tolerance::{
+    tolerance_errors, tolerances, tolerances_with_parts, tolerates_part_parameters, PartTarget,
+    Tolerance, Toleranced, MAX_CORNERS, MAX_MC_RUNS,
+};
 
 pub use crate::lexer::{split_assignments, tokenize_line, Line, SourceLoc};

@@ -78,39 +78,6 @@ fn duty_line(text: &str) -> Option<(usize, String)> {
     })
 }
 
-#[test]
-fn c1_every_measurement_netlist_gives_the_same_bits() {
-    let s = Scratch::new();
-    let mut files = Vec::new();
-    netlists(&Path::new(ROOT).join("examples"), &mut files);
-    netlists(
-        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data")),
-        &mut files,
-    );
-    assert!(files.len() >= 20, "{files:?}");
-    let mut compared = 0;
-    for (k, f) in files.iter().enumerate() {
-        let path = f.to_string_lossy();
-        let text = std::fs::read_to_string(f).expect("netlist");
-        if let Some((line, name)) = duty_line(&text) {
-            // C3 for every netlist with duty: refused before the run.
-            let r = cli(&["run", "--record", "none", &path]);
-            assert_eq!(r.code, 1, "{path}: {}", r.err);
-            let want = format!(
-                "{path}:{line}: error E1073: .meas {name}: needs the whole run, not with --record none\n"
-            );
-            assert!(r.err.ends_with(&want), "{path}: {}", r.err);
-            assert!(r.out.is_empty());
-            continue;
-        }
-        let (all, _) = same(&s, &path, &[], &format!("f{k}"));
-        if all.code != 1 {
-            compared += 1;
-        }
-    }
-    assert!(compared >= 12, "only {compared} netlists ran");
-}
-
 /// Every streamable function, windows inside and at the ends, on both solvers and in fast
 /// mode.
 const ALL_FUNCTIONS: &str = "* all functions
@@ -463,6 +430,39 @@ mod speed_medium {
         let _ = std::fs::remove_file(s.path("t.csv"));
         let _ = std::fs::remove_file(s.path("t4.csv"));
         assert!(all_t4 * 10 > all_t * 11, "normal run: {all_t4} vs {all_t}");
+    }
+
+    #[test]
+    fn c1_every_measurement_netlist_gives_the_same_bits() {
+        let s = Scratch::new();
+        let mut files = Vec::new();
+        netlists(&Path::new(ROOT).join("examples"), &mut files);
+        netlists(
+            Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data")),
+            &mut files,
+        );
+        assert!(files.len() >= 20, "{files:?}");
+        let mut compared = 0;
+        for (k, f) in files.iter().enumerate() {
+            let path = f.to_string_lossy();
+            let text = std::fs::read_to_string(f).expect("netlist");
+            if let Some((line, name)) = duty_line(&text) {
+                // C3 for every netlist with duty: refused before the run.
+                let r = cli(&["run", "--record", "none", &path]);
+                assert_eq!(r.code, 1, "{path}: {}", r.err);
+                let want = format!(
+                    "{path}:{line}: error E1073: .meas {name}: needs the whole run, not with --record none\n"
+                );
+                assert!(r.err.ends_with(&want), "{path}: {}", r.err);
+                assert!(r.out.is_empty());
+                continue;
+            }
+            let (all, _) = same(&s, &path, &[], &format!("f{k}"));
+            if all.code != 1 {
+                compared += 1;
+            }
+        }
+        assert!(compared >= 12, "only {compared} netlists ran");
     }
 }
 

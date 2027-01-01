@@ -1106,6 +1106,27 @@ fn fit013_c21_report_that_cannot_be_written() {
     assert!(before == inputs());
 }
 
+/// LoHuWiKa#323: refused before the fit, so without the table of the fit and without a report.
+#[test]
+fn t323_values_that_cannot_be_written_are_refused_first() {
+    let dir = Scratch::new();
+    let report = dir.path("report.json").display().to_string();
+    let missing = dir.path("nodir/x.toml").display().to_string();
+    let refused = |file: &str| {
+        let more = ["--write-params", file, "-o", &report];
+        let args = [&MOTOR_PARAMS[..], &MOTOR_TARGETS, &more].concat();
+        let m = data("measurement_clean.csv");
+        let r = fit_motor(&data("motor_fit.cir"), &m, &args);
+        assert_refused(&r, &format!("lohuwika: error: cannot write '{file}'"));
+        assert!(!std::path::Path::new(&report).exists());
+    };
+    refused(&missing);
+    assert!(!dir.path("nodir").exists());
+    // A folder that takes no file.
+    #[cfg(target_os = "linux")]
+    refused("/proc/x.toml");
+}
+
 #[test]
 fn fit013_c22_poor_fit_is_reported() {
     let measured = formula_file([50.0, 0.021, 2.2e-5]);

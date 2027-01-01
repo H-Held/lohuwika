@@ -741,40 +741,44 @@ fn a_cut_next_to_a_sharp_corner_does_not_move_the_tap() {
     }
 }
 
-/// LoHuWiKa#284: random sense tracks with one to four places on the shunt pad, each in one piece and
-/// with three cuts: the whole answer is the same.
-#[test]
-fn random_cuts_do_not_change_the_answer() {
-    let mut random = Random(284);
-    let mut taps = 0;
-    for n in 0..400 {
-        let mut tracks = loads();
-        for (side, net) in [(-1.0, "A"), (1.0, "B")] {
-            let step = |v: f64| (v * 20.0).round() / 20.0;
-            let (x, y) = (step(random.next(1.8, 4.0)), step(random.next(22.5, 25.0)));
-            let mut places = vec![(0.35, 28.0), (0.35, y), (x, y)];
-            for _ in 0..=random.below(4) {
-                let at = (random.next(2.4, 3.7), random.next(18.35, 21.65));
-                places.push((step(at.0), step(at.1)));
+mod speed_medium {
+    use super::*;
+
+    /// LoHuWiKa#284: random sense tracks with one to four places on the shunt pad, each in one piece and
+    /// with three cuts: the whole answer is the same.
+    #[test]
+    fn random_cuts_do_not_change_the_answer() {
+        let mut random = Random(284);
+        let mut taps = 0;
+        for n in 0..400 {
+            let mut tracks = loads();
+            for (side, net) in [(-1.0, "A"), (1.0, "B")] {
+                let step = |v: f64| (v * 20.0).round() / 20.0;
+                let (x, y) = (step(random.next(1.8, 4.0)), step(random.next(22.5, 25.0)));
+                let mut places = vec![(0.35, 28.0), (0.35, y), (x, y)];
+                for _ in 0..=random.below(4) {
+                    let at = (random.next(2.4, 3.7), random.next(18.35, 21.65));
+                    places.push((step(at.0), step(at.1)));
+                }
+                places.dedup();
+                let places: Vec<_> = places.iter().map(|p| (30.0 + side * p.0, p.1)).collect();
+                tracks.extend(line(&places, 0.5, net));
             }
-            places.dedup();
-            let places: Vec<_> = places.iter().map(|p| (30.0 + side * p.0, p.1)).collect();
-            tracks.extend(line(&places, 0.5, net));
+            let answer = |name: &str, tracks: &[Segment]| {
+                let text = shunt_board(29.65, 28.0, tracks);
+                let v = changed(&format!("random-{n}-{name}"), &text, &entry(MEAS));
+                [
+                    v["results"].clone(),
+                    v["findings"].clone(),
+                    v["warnings"].clone(),
+                ]
+            };
+            let whole = answer("whole", &tracks);
+            taps += usize::from(whole[0][0]["pair"].is_object());
+            let pieces = cut(&tracks, 3, &mut random);
+            assert_eq!(answer("cut", &pieces), whole, "{n}: {pieces:?}");
         }
-        let answer = |name: &str, tracks: &[Segment]| {
-            let text = shunt_board(29.65, 28.0, tracks);
-            let v = changed(&format!("random-{n}-{name}"), &text, &entry(MEAS));
-            [
-                v["results"].clone(),
-                v["findings"].clone(),
-                v["warnings"].clone(),
-            ]
-        };
-        let whole = answer("whole", &tracks);
-        taps += usize::from(whole[0][0]["pair"].is_object());
-        let pieces = cut(&tracks, 3, &mut random);
-        assert_eq!(answer("cut", &pieces), whole, "{n}: {pieces:?}");
+        // Nearly all have a tap on both sides.
+        assert!(taps > 350, "{taps}");
     }
-    // Nearly all have a tap on both sides.
-    assert!(taps > 350, "{taps}");
 }

@@ -14,7 +14,7 @@
 | 2026-12-22 | Branch currents via 0 V meters at every device terminal | currents from the solver, not from device models |
 | 2026-12-22 | Terminal potentials instead of branch voltages in Tellegen | same theorem, works for every device with more than 2 pins |
 | 2026-12-22 | R7 bound uses the decay of the RC node (R C, not the stop time) | tighter; before, backward Euler hid a 1 % source error (C14) |
-| 2026-12-22 | `kcl_diode_bridge`, `kcl_ideal_switch` ignored, limit unchanged | residual is double rounding (0.2 to 2.4 · eps · G · v); looser limit needs Henry: [decision](../../../decisions/open/2026-12-22-245-kcl-limit.md) |
+| 2026-12-22 | `kcl_diode_bridge`, `kcl_ideal_switch` ignored, limit unchanged | residual is double rounding (0.2 to 2.4 · eps · G · v); looser limit needs Henry: [decision](../../../decisions/closed/2026-12-22-245-kcl-limit.md) |
 | 2026-12-22 | R3 energy reference is the first step, start step checked against its exact factor | the engine starts every trapezoid run with one backward-Euler step |
 | 2026-12-22 | `lohuwika-spice` as dev-dependency of `lohuwika-core` | builds the library part `generic_opamp`; workspace crate, no new package |
 

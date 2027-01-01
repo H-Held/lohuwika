@@ -2,9 +2,8 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#239: loop gain `.loop <probe>`. Every reference is a formula of the loop.
 
-#[path = "support/small_signal.rs"]
-mod small_signal;
-mod support;
+use crate::small_signal;
+use crate::support;
 
 use lohuwika_math::complex::Complex;
 use small_signal::{refused, run};
@@ -307,4 +306,68 @@ fn c7_c8_links_of_the_page() {
     }
     let bad = doc.replacen("](ac-analysis.md", "](no-such-page.md", 1);
     assert_eq!(broken_links(&bad, &base), ["no-such-page.md"]);
+}
+
+/// Margins of [`three_poles`] with gain 20: 180 - 3 atan(w) at w^2 = 20^(2/3) - 1, and 8 / 20.
+fn margins_of_20(sweep: &str) {
+    let r = run(&format!("{}{sweep}\n", three_poles(20.0, "y x 0")), &[]);
+    let w = (lohuwika_math::powf(20.0, 2.0 / 3.0) - 1.0).sqrt();
+    // Two lines: no warning and one crossing each.
+    assert_eq!((r.code, r.err.lines().count()), (0, 2), "{}", r.err);
+    assert!(!r.err.contains("crossings"), "{}", r.err);
+    let (degrees, hz) = margin(&r.err, "phase", "deg");
+    near(
+        degrees,
+        180.0 - 3.0 * lohuwika_math::atan(w).to_degrees(),
+        1e-3,
+    );
+    near(hz, 1e3 * w, 0.01);
+    let (db, hz) = margin(&r.err, "gain", "dB");
+    near(db, Complex::from(8.0 / 20.0).db(), 1e-4);
+    near(hz, 1e3 * 3f64.sqrt(), 0.01);
+}
+
+/// LoHuWiKa#327 C1: the phase turns by 251 degrees between the points. The table keeps the
+/// points of `.ac`.
+#[test]
+fn t327_c1_few_points_give_the_right_margins() {
+    for sweep in [".ac lin 2 100 100k", ".ac dec 1 1 100k", ".ac lin 3 1 1Meg"] {
+        margins_of_20(sweep);
+    }
+    let text = format!("{}.ac lin 2 100 100k\n", three_poles(20.0, "y x 0"));
+    let (rows, _) = curve(&text);
+    let hz: Vec<f64> = rows.iter().map(|r| r.0).collect();
+    assert_eq!(hz, [100.0, 1e5]);
+}
+
+/// LoHuWiKa#327 C2.
+#[test]
+fn t327_c2_ten_points_per_decade() {
+    margins_of_20(".ac dec 10 1 100k");
+}
+
+/// LoHuWiKa#327: a resonance with Q = 100 between two points of `dec 10`. The phase turns by
+/// 180 degrees within 1 % of the frequency; its direction is only seen inside.
+#[test]
+fn t327_a_sharp_resonance_turns_the_phase_to_the_right_side() {
+    // T = 5 / (1 + s / (Q w0) + (s / w0)^2), then a pole at 2 w0; w0 = 1.1 kHz.
+    let w0 = 2.0 * PI * 1.1e3;
+    let (l, c) = (1.0 / w0, 1.0 / w0);
+    let text = format!(
+        "t\nE1 a 0 0 x 5\nR1 a b 0.01\nL1 b d {l}\nC1 d 0 {c}\nE2 e 0 d 0 1\nR2 e y 1k\n\
+         C2 y 0 {}\nVp y x 0\n.loop Vp\n",
+        1.0 / (2.0 * w0 * 1e3)
+    );
+    let margins = |sweep: &str| {
+        let r = run(&format!("{text}{sweep}\n"), &[]);
+        assert_eq!((r.code, r.err.lines().count()), (0, 2), "{}", r.err);
+        (margin(&r.err, "phase", "deg"), margin(&r.err, "gain", "dB"))
+    };
+    let (fine, coarse) = (
+        margins(".ac dec 2000 10 100k"),
+        margins(".ac dec 10 10 100k"),
+    );
+    assert!(fine.0 .0 < 0.0 && fine.1 .0 < 0.0, "{fine:?}");
+    near(coarse.0 .0, fine.0 .0, 1e-3);
+    near(coarse.1 .0, fine.1 .0, 1e-3);
 }

@@ -9,7 +9,7 @@ use lohuwika_core::sim::circuit::{
     OperatingPoint, RatingCheck, RowSink, SimResult, Table, Violation,
 };
 use lohuwika_spice::import::Simulation;
-use lohuwika_spice::parts::{DriveClamp, LimitCheck, LimitViolation};
+use lohuwika_spice::parts::{DriveClamp, FuseCheck, LimitCheck, LimitViolation};
 
 use crate::csv::push_g;
 use crate::measure_cmd::{num, write_table};
@@ -55,10 +55,12 @@ impl Ratings {
         let rated = on && circuit.is_rated();
         let limited = on && !limits.is_empty();
         let clamps = Clamps::new(simulation);
-        (rated || limited || !clamps.0.is_empty()).then(|| Check {
+        let fuses = FuseCheck::new(&simulation.fuses, circuit);
+        (rated || limited || !clamps.0.is_empty() || !fuses.is_empty()).then(|| Check {
             ratings: rated.then(|| RatingCheck::new(circuit)),
             limits: limited.then(|| LimitCheck::new(limits, circuit)),
             clamps,
+            fuses,
         })
     }
 
@@ -71,7 +73,7 @@ impl Ratings {
         errors: &mut Vec<(String, String)>,
         err: &mut dyn Write,
     ) -> i32 {
-        clamp_lines(&found.clamps, err);
+        found.event_lines(err);
         let count = report(found.ratings.as_deref(), err);
         let list = found.limits.as_deref().unwrap_or_default();
         self.limit_lines(list, err);
@@ -230,10 +232,14 @@ impl<'a> Clamps<'a> {
     }
 }
 
+fn clamp_line(text: &str) -> String {
+    format!("warning: {text}")
+}
+
 /// One line `warning: W0260 ...` per clamped drive.
 pub(crate) fn clamp_lines(clamps: &[String], err: &mut dyn Write) {
     for text in clamps {
-        let _ = writeln!(err, "warning: {text}");
+        let _ = writeln!(err, "{}", clamp_line(text));
     }
 }
 
@@ -242,6 +248,7 @@ pub(crate) struct Check<'a> {
     ratings: Option<RatingCheck<'a>>,
     limits: Option<LimitCheck<'a>>,
     clamps: Clamps<'a>,
+    fuses: FuseCheck<'a>,
 }
 
 /// What a run exceeded; `None`: not checked.
@@ -249,8 +256,17 @@ pub(crate) struct Check<'a> {
 pub(crate) struct Found {
     pub ratings: Option<Vec<Violation>>,
     pub limits: Option<Vec<LimitViolation>>,
-    /// Clamped drives, one text each.
-    pub clamps: Vec<String>,
+    /// One line per clamped drive and per blown fuse (LoHuWiKa#038).
+    pub events: Vec<String>,
+}
+
+impl Found {
+    /// Print the events, in every mode of `--ratings`.
+    pub(crate) fn event_lines(&self, err: &mut dyn Write) {
+        for text in &self.events {
+            let _ = writeln!(err, "{text}");
+        }
+    }
 }
 
 impl RowSink for Check<'_> {
@@ -262,6 +278,7 @@ impl RowSink for Check<'_> {
             l.row(row);
         }
         self.clamps.point(row[0]);
+        self.fuses.row(row);
     }
 
     fn restart(&mut self) {
@@ -272,6 +289,7 @@ impl RowSink for Check<'_> {
             l.restart();
         }
         self.clamps.0.iter_mut().for_each(|(_, n)| *n = 0);
+        self.fuses.restart();
     }
 }
 
@@ -285,10 +303,13 @@ impl Check<'_> {
     }
 
     pub(crate) fn finish(self) -> Found {
+        let clamps = self.clamps.finish().into_iter();
+        let mut events: Vec<String> = clamps.map(|text| clamp_line(&text)).collect();
+        events.extend(self.fuses.finish());
         Found {
             ratings: self.ratings.map(RatingCheck::finish),
             limits: self.limits.map(LimitCheck::finish),
-            clamps: self.clamps.finish(),
+            events,
         }
     }
 }

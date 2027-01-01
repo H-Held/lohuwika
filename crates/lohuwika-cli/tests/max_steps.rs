@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#118: `lohuwika run --max-steps <n>`, default step limit from `.tran`, error text.
 
-mod support;
+use crate::support;
 
 use support::{cli, fixture, Scratch, CLI_FIXTURES};
 

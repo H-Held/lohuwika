@@ -413,7 +413,7 @@ pub fn run(
         out.warnings.extend(e.hf.warnings.iter().cloned());
     }
     if let Some(p) = view {
-        let html = viewer(board, &s, &f, hf.as_ref());
+        let html = page(board, &s, &f, hf.as_ref(), None);
         out.warnings.extend(size_warning(html.len()));
         write_file(p, html.as_bytes())?;
     }
@@ -562,7 +562,7 @@ fn line(rgb: &mut [u8], w: usize, h: usize, a: (f64, f64), b: (f64, f64)) {
 }
 
 /// Little-endian f32 values as base64.
-fn b64_f32(v: impl Iterator<Item = f64>) -> String {
+pub(crate) fn b64_f32(v: impl Iterator<Item = f64>) -> String {
     let mut bytes = Vec::new();
     for x in v {
         bytes.extend_from_slice(&(x as f32).to_le_bytes());
@@ -606,7 +606,13 @@ fn num(x: f64) -> J {
 }
 
 /// Data of the viewer as one JSON object.
-fn viewer_data(board: &Board, s: &Solution, f: &Field, hf: Option<&emc::Emc>) -> J {
+fn viewer_data(
+    board: &Board,
+    s: &Solution,
+    f: &Field,
+    hf: Option<&emc::Emc>,
+    thermal: Option<J>,
+) -> J {
     let g = &s.grid;
     let rel_mv = |v: f64| {
         if v.is_nan() {
@@ -720,6 +726,7 @@ fn viewer_data(board: &Board, s: &Solution, f: &Field, hf: Option<&emc::Emc>) ->
         ("tracks", J::Arr(tracks)),
         ("zones", J::Arr(zones)),
         ("outline", outline),
+        ("thermal", thermal.unwrap_or(J::Null)),
     ]);
     if let (Some(e), J::Obj(m)) = (hf, &mut data) {
         m.insert("hf".to_owned(), emc::viewer_data(e));
@@ -728,11 +735,21 @@ fn viewer_data(board: &Board, s: &Solution, f: &Field, hf: Option<&emc::Emc>) ->
 }
 
 /// The self-contained HTML viewer (R1). No network: a content security policy forbids
-/// every request; script, style and data are inline.
-///
-/// `hf`: the HF part of `--freq` (LoHuWiKa#047): frequency selector, DC toggle, near field.
-pub fn viewer(board: &Board, s: &Solution, f: &Field, hf: Option<&emc::Emc>) -> String {
-    let data = viewer_data(board, s, f, hf).to_text();
+/// every request; script, style and data are inline. `thermal`: temperatures over time of the tool
+/// `thermal` (LoHuWiKa#037).
+pub fn viewer(board: &Board, s: &Solution, f: &Field, thermal: Option<J>) -> String {
+    page(board, s, f, None, thermal)
+}
+
+/// [`viewer`] with the HF part of `--freq` (LoHuWiKa#047): frequency selector, DC toggle, near field.
+pub fn page(
+    board: &Board,
+    s: &Solution,
+    f: &Field,
+    hf: Option<&emc::Emc>,
+    thermal: Option<J>,
+) -> String {
+    let data = viewer_data(board, s, f, hf, thermal).to_text();
     // `</` cannot end the script element early inside JSON strings.
     let data = data.replace("</", "<\\/");
     VIEWER_HTML

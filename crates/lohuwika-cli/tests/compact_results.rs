@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#165: packed binary file, `--digits`, `--save` / `.save`, `--thin`, errors.
 
-mod support;
+use crate::support;
 
 use support::{cli, meas_value, Scratch, Table};
 

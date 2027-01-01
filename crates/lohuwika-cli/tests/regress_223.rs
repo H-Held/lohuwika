@@ -2,10 +2,11 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#223: LED channel with a power MOSFET, freewheel diode, wiring inductances and
 //! large capacitors with a small ESR. The time step fell to 1e-16 s, where the voltage at the
-//! ESR is only rounding. Reference: ngspice (`repro/ERGEBNIS.md` of the ticket), limits 1 %.
+//! ESR is only rounding. Reference: ngspice (`repro/ERGEBNIS.md` of the ticket), limits 1 %,
+//! only `iled` of K1 has 2 %.
 //! `data/regress_223/lib` is a project part library under CC-BY-4.0, see its manifest.
 
-mod support;
+use crate::support;
 
 use support::{cli, meas_value, Scratch};
 
@@ -33,6 +34,14 @@ fn measured<const N: usize>(net: &str, names: [&str; N]) -> [f64; N] {
 /// `value` within 1 % of `reference`.
 fn near(value: f64, reference: f64) -> bool {
     (value - reference).abs() <= 0.01 * reference
+}
+
+/// `iled` of K1 within 2 % of `reference`, as Henry decided on 2026-12-30
+/// (`decisions/closed/2026-12-22-223-k1-led-current-limit.md`): ngspice with the same level 1
+/// model gives 1.10498 A too, so the 1.3 % come from the model. 1 % again as soon as the
+/// netlist uses the model of LoHuWiKa#221.
+fn near_k1_current(value: f64, reference: f64) -> bool {
+    (value - reference).abs() <= 0.02 * reference
 }
 
 /// The netlist `name`, changed by `edit`.
@@ -93,7 +102,11 @@ mod speed_medium {
     #[test]
     fn pwm_80_khz() {
         let net = format!("{DIR}/cir/K1_pwm80k_d50_24V.cir");
-        let [peak, gate] = measured(&net, ["vdsmax", "vgmax"]);
+        let [current, peak, gate] = measured(&net, ["iled", "vdsmax", "vgmax"]);
+        assert!(near_k1_current(current, 1.120), "iled {current}");
+        // Negative: 2 % less or 4 % more does not pass.
+        assert!(!near_k1_current(0.98 * current, 1.120));
+        assert!(!near_k1_current(1.04 * current, 1.120));
         assert!(near(peak, 24.90), "vdsmax {peak}");
         assert!(near(gate, 11.69), "vgmax {gate}");
     }

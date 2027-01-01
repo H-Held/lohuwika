@@ -3,7 +3,7 @@
 //! Ctrl+C for the whole CLI (LoHuWiKa#124): one handler per process sets one flag.
 //!
 //! `ctrlc` accepts one handler per process; a second `set_handler` is refused and the first
-//! handler stays. So `report --watch` and `route` share this handler: each command calls
+//! handler stays. So `report --watch`, `live` and `route` share this handler: each command calls
 //! [`begin`] at its start (resets the flag) and polls or passes on the flag it returns.
 
 use std::sync::atomic::{AtomicBool, Ordering};

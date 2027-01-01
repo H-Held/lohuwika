@@ -493,48 +493,6 @@ fn c18_input_at_t_acc_needs_no_restore() {
     assert_eq!(applied_edges(&rec), [(1_000_000_000, 1)]);
 }
 
-// C10 (R8) and C11: after a run the fake got `bye` and its port is closed; with nothing
-// listening: E1020 within 6 s, no CSV.
-#[test]
-fn c10_c11_bye_and_unreachable_endpoint() {
-    let fake = Fake::start(Script::default());
-    let port = fake.port;
-    let mut s = Scratch::new();
-    let r = run(
-        &mut s,
-        LED,
-        &endpoint("u1", &fake.address(), &out_pin("LED", "pin")),
-        &[],
-    );
-    let rec = fake.finish();
-    assert_eq!(r.code, 0, "{}", r.err);
-    assert_eq!(bye_of(&rec), json!({"type": "bye", "reason": "done"}));
-    assert!(rec.closed);
-    assert!(port_closed(port));
-
-    let closed = closed_port();
-    let port = closed.port;
-    let started = Instant::now();
-    let addr = format!("tcp:127.0.0.1:{port}");
-    let r = run(
-        &mut s,
-        LED,
-        &endpoint("u1", &addr, &out_pin("LED", "pin")),
-        &[],
-    );
-    assert!(started.elapsed() < Duration::from_secs(6));
-    assert_eq!(r.code, 1);
-    assert!(
-        r.err.starts_with(&format!(
-            "lohuwika: error E1020: endpoint u1: cannot connect to {addr}: "
-        )),
-        "{}",
-        r.err
-    );
-    assert_eq!(r.err.lines().count(), 1);
-    assert_eq!(r.out, "");
-}
-
 // LoHuWiKa#153 C1, C2: while the test holds the port nobody can listen on it, and a
 // connection is refused.
 #[test]
@@ -1149,12 +1107,28 @@ fn t158_c2_exchanged_pins_keep_the_dead_time() {
     }
 }
 
+/// Longest time of [`run_limited`] and [`run_parts`]. They need less than 0.1 s; a wait for an
+/// endpoint ends after 5 s with E1022.
+const LIMIT: Duration = Duration::from_secs(20);
+
 /// [`run`] as a process of its own with a time limit: a run that hangs is killed and fails
 /// the test (LoHuWiKa#144).
 fn run_limited(s: &mut Scratch, cir: &str, toml: &str, extra: &[&str]) -> Run {
+    try_limited(s, cir, toml, extra, LIMIT).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The same with the time limit `limit`; the error tells how far the killed run came.
+fn try_limited(
+    s: &mut Scratch,
+    cir: &str,
+    toml: &str,
+    extra: &[&str],
+    limit: Duration,
+) -> Result<Run, String> {
     let net = s.write("c.cir", cir);
     let cfg = s.write("c.toml", toml);
     let (out, err) = (s.write("out", ""), s.write("err", ""));
+    let start = Instant::now();
     let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_lohuwika"))
         .args(["run", net.as_str(), "--cosim", cfg.as_str()])
         .args(extra)
@@ -1162,23 +1136,52 @@ fn run_limited(s: &mut Scratch, cir: &str, toml: &str, extra: &[&str]) -> Run {
         .stderr(std::fs::File::create(&err).unwrap())
         .spawn()
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(20);
-    let code = loop {
+    let started = start.elapsed();
+    let read = |path: &str| std::fs::read_to_string(path).unwrap();
+    loop {
         if let Some(status) = child.try_wait().unwrap() {
-            break status.code().unwrap_or(-1);
+            return Ok(Run {
+                code: status.code().unwrap_or(-1),
+                out: read(&out),
+                err: read(&err),
+            });
         }
-        if Instant::now() > deadline {
+        if start.elapsed() > limit {
             child.kill().unwrap();
             child.wait().unwrap();
-            panic!("no end within 20 s: {extra:?}\n{cir}");
+            return Err(format!(
+                "no end within {limit:?}: {extra:?}\n{cir}process started after {started:.3?}, \
+                 {} bytes of CSV, standard error: {:?}",
+                read(&out).len(),
+                read(&err)
+            ));
         }
         std::thread::sleep(Duration::from_millis(5));
-    };
-    Run {
-        code,
-        out: std::fs::read_to_string(&out).unwrap(),
-        err: std::fs::read_to_string(&err).unwrap(),
     }
+}
+
+/// LoHuWiKa#390: a run that hangs tells where it stood.
+#[test]
+fn t390_a_run_that_hangs_tells_where_it_stood() {
+    let fake = Fake::start(Script {
+        silent_after: Some(2),
+        ..Script::default()
+    });
+    let mut s = Scratch::new();
+    let toml = endpoint("u1", &fake.address(), &out_pin("LED", "pin"));
+    let limit = Duration::from_secs(1);
+    let e = try_limited(&mut s, &rc_tran("1u 200u"), &toml, &[], limit);
+    let e = e.err().expect("killed");
+    assert!(e.starts_with("no end within 1s: []\n* rc\n"), "{e}");
+    assert!(e.contains(" bytes of CSV, standard error: \""), "{e}");
+    let seen = fake.finish().progress();
+    assert!(seen.starts_with("connected after "), "{seen}");
+    // `hello`, `pinmap` and the third `advance`, which got no answer.
+    assert!(seen.contains(", 5 messages, longest wait "), "{seen}");
+    let last = seen.lines().last().expect("line");
+    assert!(last.contains("\"type\":\"advance\""), "{seen}");
+    // Nobody came.
+    assert_eq!(Record::default().progress(), "no connection");
 }
 
 /// RC behind the pin with the given `.tran` values.
@@ -1497,8 +1500,20 @@ fn run_parts(cir: &str, parts: &[&Part]) -> (Run, String, BTreeMap<&'static str,
         fakes.push((*name, fake));
     }
     let ev = s.write("ev.jsonl", "");
-    let r = run_limited(&mut s, cir, &toml, &["--fixed-step", "--events", &ev]);
+    let r = try_limited(
+        &mut s,
+        cir,
+        &toml,
+        &["--fixed-step", "--events", &ev],
+        LIMIT,
+    );
     let recs: BTreeMap<_, _> = fakes.into_iter().map(|(n, f)| (n, f.finish())).collect();
+    let r = r.unwrap_or_else(|e| {
+        let seen = recs
+            .iter()
+            .map(|(n, rec)| format!("\n{n}: {}", rec.progress()));
+        panic!("{e}{}", seen.collect::<String>())
+    });
     assert_eq!(r.code, 0, "{}", r.err);
     for rec in recs.values() {
         assert_eq!(bye_of(rec), json!({"type": "bye", "reason": "done"}));
@@ -1983,32 +1998,6 @@ fn t154_c5_uart_message_is_on_time() {
     });
 }
 
-// LoHuWiKa#154 R1: frames without a pause, every format.
-#[test]
-fn t154_frames_without_a_pause() {
-    type Levels = fn(u8) -> Vec<u8>;
-    let frames: [(&str, Levels); 4] = [
-        ("8N1", |b| frame(b, None, &[1])),
-        ("8E1", |b| frame(b, Some(b.count_ones() as u8 % 2), &[1])),
-        ("8O1", |b| {
-            frame(b, Some(1 - b.count_ones() as u8 % 2), &[1])
-        }),
-        ("8N2", |b| frame(b, None, &[1, 1])),
-    ];
-    for (format, levels) in frames {
-        let bits: Vec<u8> = [65, 170].into_iter().flat_map(levels).collect();
-        every_reader(
-            BITBANG,
-            format,
-            &bit_edges(&bits, FRAME),
-            |what, _, r, _, a| {
-                assert_eq!(kept_bytes(a), [65, 170], "{format} {what}");
-                assert!(!r.err.contains("dropped"), "{format} {what}");
-            },
-        );
-    }
-}
-
 // LoHuWiKa#154 R1: the frame is complete only in the last window, and one that is still
 // open at the stop time gives nothing.
 #[test]
@@ -2097,29 +2086,6 @@ fn t156_c1_c2_answer_to_a_late_byte() {
     }
     let (low, high) = (windows.iter().min(), windows.iter().max());
     assert!(high.unwrap() - low.unwrap() <= 10, "{windows:?}");
-}
-
-// LoHuWiKa#156 R1: the same in the last window, and with a second endpoint in both orders.
-#[test]
-fn t156_answer_at_the_stop_time_and_with_a_second_endpoint() {
-    let cir = BITBANG.replace(".tran", "R2 tx 0 1k\n.tran");
-    for stop in ["132.5u", "300u"] {
-        let cir = cir.replace("300u", stop);
-        for delay in [0, 1] {
-            for other in [true, false] {
-                let a = answering(delay, true);
-                let b = part("b", other, uart_pin("8N1"));
-                for order in [vec![&a], vec![&a, &b], vec![&b, &a]] {
-                    let (r, events, recs) = run_parts(&cir, &order);
-                    let what = format!("{stop} {delay} {other} {}: {}", order.len(), r.err);
-                    assert_eq!(kept_bytes(&recs["a"]), [65], "{what}");
-                    let tx = events.lines().filter(|l| l.contains("\"TX\""));
-                    assert_eq!(tx.count(), 1, "{what}\n{events}");
-                    assert!(!r.err.contains("dropped"), "{what}");
-                }
-            }
-        }
-    }
 }
 
 /// Without `checkpoint`: the notice for the byte of the frame at [`FRAME`], once.
@@ -2406,4 +2372,153 @@ mod speed_slow {
             );
         }
     }
+}
+
+mod speed_medium {
+    use super::*;
+
+    // C10 (R8) and C11: after a run the fake got `bye` and its port is closed; with nothing
+    // listening: E1020 within 6 s, no CSV.
+    #[test]
+    fn c10_c11_bye_and_unreachable_endpoint() {
+        let fake = Fake::start(Script::default());
+        let port = fake.port;
+        let mut s = Scratch::new();
+        let r = run(
+            &mut s,
+            LED,
+            &endpoint("u1", &fake.address(), &out_pin("LED", "pin")),
+            &[],
+        );
+        let rec = fake.finish();
+        assert_eq!(r.code, 0, "{}", r.err);
+        assert_eq!(bye_of(&rec), json!({"type": "bye", "reason": "done"}));
+        assert!(rec.closed);
+        assert!(port_closed(port));
+
+        let closed = closed_port();
+        let port = closed.port;
+        let started = Instant::now();
+        let addr = format!("tcp:127.0.0.1:{port}");
+        let r = run(
+            &mut s,
+            LED,
+            &endpoint("u1", &addr, &out_pin("LED", "pin")),
+            &[],
+        );
+        assert!(started.elapsed() < Duration::from_secs(6));
+        assert_eq!(r.code, 1);
+        assert!(
+            r.err.starts_with(&format!(
+                "lohuwika: error E1020: endpoint u1: cannot connect to {addr}: "
+            )),
+            "{}",
+            r.err
+        );
+        assert_eq!(r.err.lines().count(), 1);
+        assert_eq!(r.out, "");
+    }
+
+    // LoHuWiKa#154 R1: frames without a pause, every format.
+    #[test]
+    fn t154_frames_without_a_pause() {
+        type Levels = fn(u8) -> Vec<u8>;
+        let frames: [(&str, Levels); 4] = [
+            ("8N1", |b| frame(b, None, &[1])),
+            ("8E1", |b| frame(b, Some(b.count_ones() as u8 % 2), &[1])),
+            ("8O1", |b| {
+                frame(b, Some(1 - b.count_ones() as u8 % 2), &[1])
+            }),
+            ("8N2", |b| frame(b, None, &[1, 1])),
+        ];
+        for (format, levels) in frames {
+            let bits: Vec<u8> = [65, 170].into_iter().flat_map(levels).collect();
+            every_reader(
+                BITBANG,
+                format,
+                &bit_edges(&bits, FRAME),
+                |what, _, r, _, a| {
+                    assert_eq!(kept_bytes(a), [65, 170], "{format} {what}");
+                    assert!(!r.err.contains("dropped"), "{format} {what}");
+                },
+            );
+        }
+    }
+
+    // LoHuWiKa#156 R1: the same in the last window, and with a second endpoint in both orders.
+    #[test]
+    fn t156_answer_at_the_stop_time_and_with_a_second_endpoint() {
+        let cir = BITBANG.replace(".tran", "R2 tx 0 1k\n.tran");
+        for stop in ["132.5u", "300u"] {
+            let cir = cir.replace("300u", stop);
+            for delay in [0, 1] {
+                for other in [true, false] {
+                    let a = answering(delay, true);
+                    let b = part("b", other, uart_pin("8N1"));
+                    for order in [vec![&a], vec![&a, &b], vec![&b, &a]] {
+                        let (r, events, recs) = run_parts(&cir, &order);
+                        let what = format!("{stop} {delay} {other} {}: {}", order.len(), r.err);
+                        assert_eq!(kept_bytes(&recs["a"]), [65], "{what}");
+                        let tx = events.lines().filter(|l| l.contains("\"TX\""));
+                        assert_eq!(tx.count(), 1, "{what}\n{events}");
+                        assert!(!r.err.contains("dropped"), "{what}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// LoHuWiKa#364 R1: the time of a slow endpoint is not solver time, and the parts add up.
+#[test]
+fn t364_timing_names_the_slow_side() {
+    let gate = std::sync::Arc::new(fake::Gate::default());
+    let fake = Fake::start(Script {
+        outputs: vec![edge(1_000_000_000, "LED", 1)],
+        wait_for: Some(gate.clone()),
+        ..Script::default()
+    });
+    let slow = Duration::from_millis(600);
+    let opener = std::thread::spawn(move || {
+        std::thread::sleep(slow);
+        gate.open();
+    });
+    let mut s = Scratch::new();
+    let toml = endpoint("u1", &fake.address(), &out_pin("LED", "pin"));
+    let r = run(&mut s, LED, &toml, &["--timing"]);
+    opener.join().unwrap();
+    fake.finish();
+    assert_eq!(r.code, 0, "{}", r.err);
+    let v: Value = serde_json::from_str(&r.err).expect("JSON");
+    let of = |key: &str| v[key].as_f64().unwrap_or_else(|| panic!("{key} in {v}"));
+    // The test starts its clock before the run connects.
+    assert!(of("emulator_s") > 0.4 * slow.as_secs_f64(), "{v}");
+    assert!(of("solve_s") > 0.0 && of("exchange_s") > 0.0, "{v}");
+    assert_eq!(v["fallback"], "pin drivers");
+    let keys = [
+        "read_s",
+        "parse_s",
+        "plan_s",
+        "solve_s",
+        "exchange_s",
+        "emulator_s",
+        "output_s",
+    ];
+    let parts: f64 = keys.into_iter().map(of).sum();
+    let total = of("total_s");
+    assert!(parts <= total && parts > 0.9 * total, "{parts} of {v}");
+}
+
+/// Without an endpoint the two parts are there and 0.
+#[test]
+fn t364_no_endpoint_no_exchange() {
+    let mut s = Scratch::new();
+    let net = s.write("c.cir", LED);
+    let r = cli(&["run", "--timing", net.as_str()]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let v: Value = serde_json::from_str(&r.err).expect("JSON");
+    assert_eq!(
+        (&v["exchange_s"], &v["emulator_s"]),
+        (&json!(0.0), &json!(0.0))
+    );
 }

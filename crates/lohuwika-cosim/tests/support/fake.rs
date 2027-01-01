@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 pub struct Gate(Mutex<bool>, Condvar);
 
 impl Gate {
-    fn open(&self) {
+    pub fn open(&self) {
         *self.0.lock().unwrap() = true;
         self.1.notify_all();
     }
@@ -112,11 +112,40 @@ pub struct Record {
     pub kept_values: Vec<Value>,
     /// Time from the last message received to the close of the connection.
     pub close_after: Option<Duration>,
+    /// Time of each message in `received`, from the start of the fake.
+    pub times: Vec<Duration>,
+    /// Time of the connection, from the start of the fake.
+    pub connected: Option<Duration>,
 }
 
 impl Record {
     pub fn of_type(&self, ty: &str) -> Vec<&Value> {
         self.received.iter().filter(|m| m["type"] == ty).collect()
+    }
+
+    /// Where a run that hangs stood: connection, number of messages, longest wait between two of
+    /// them, and the last ones.
+    pub fn progress(&self) -> String {
+        let Some(connected) = self.connected else {
+            return "no connection".into();
+        };
+        let mut before = connected;
+        let mut longest = (Duration::ZERO, 0);
+        for (k, t) in self.times.iter().enumerate() {
+            longest = longest.max((t.saturating_sub(before), k));
+            before = *t;
+        }
+        let mut text = format!(
+            "connected after {connected:.3?}, {} messages, longest wait {:.3?} before message {}",
+            self.received.len(),
+            longest.0,
+            longest.1
+        );
+        let from = self.received.len().saturating_sub(4);
+        for (t, m) in self.times.iter().zip(&self.received).skip(from) {
+            text += &format!("\n  {t:.3?} {m}");
+        }
+        text
     }
 }
 
@@ -170,6 +199,7 @@ fn insert(outputs: &mut Vec<Value>, v: Value) {
 
 fn serve(listener: &TcpListener, s: &Script) -> Record {
     let mut rec = Record::default();
+    let start = Instant::now();
     // Accept with a deadline: a test that never connects ends after 20 s.
     listener.set_nonblocking(true).unwrap();
     let deadline = Instant::now() + Duration::from_secs(20);
@@ -181,6 +211,7 @@ fn serve(listener: &TcpListener, s: &Script) -> Record {
         }
     };
     rec.connections = 1;
+    rec.connected = Some(start.elapsed());
     stream.set_nonblocking(false).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(20)))
@@ -210,6 +241,7 @@ fn serve(listener: &TcpListener, s: &Script) -> Record {
         last = Instant::now();
         let m: Value = serde_json::from_str(line.trim_end()).unwrap();
         rec.received.push(m.clone());
+        rec.times.push(start.elapsed());
         match m["type"].as_str().unwrap() {
             "hello" => {
                 let pins: Vec<Value> = s
@@ -337,6 +369,7 @@ fn serve(listener: &TcpListener, s: &Script) -> Record {
                     }
                     let v: Value = serde_json::from_str(answer.trim_end()).unwrap();
                     rec.received.push(v.clone());
+                    rec.times.push(start.elapsed());
                     if let Some((least, delay, pin)) = s.on_sample {
                         if v["volts"].as_f64().unwrap() >= least {
                             let e =

@@ -326,3 +326,34 @@ mod speed_medium {
         assert!(four > 30 << 20 && four <= limit, "{four}");
     }
 }
+
+/// LoHuWiKa#367 C1, C2: options that many runs do not use are refused before anything is written.
+#[test]
+fn t367_unused_options_are_refused() {
+    let mut s = Scratch::new();
+    let plain = s.write("n.cir", &rc(".tran 10u 2m\n"));
+    let step = s.write("step.cir", &rc(".tran 10u 2m\n.step param r 1 2 1\n"));
+    let out = path(&s, "out.csv");
+    for option in [
+        &["--ac-format", "ri"][..],
+        &["--noise-detail"],
+        &["--strict"],
+    ] {
+        for (net, many, what) in [
+            (&plain, &["--mc", "2", "--seed", "1"][..], "--mc"),
+            (&plain, &["--wc"], "--wc"),
+            (&step, &[], ".step"),
+        ] {
+            let r = cli(&[&["run", net, "-o", &out], many, option].concat());
+            let want = format!(
+                "lohuwika: error: {} cannot be used with {what}\nRun 'lohuwika --help' for usage.\n",
+                option[0]
+            );
+            assert_eq!((r.code, r.out.as_str(), r.err), (2, "", want));
+            assert!(!std::path::Path::new(&out).exists());
+        }
+    }
+    // A single run still takes --strict.
+    let r = cli(&["run", &plain, "-o", &out, "--strict"]);
+    assert_eq!(r.code, 0, "{}", r.err);
+}

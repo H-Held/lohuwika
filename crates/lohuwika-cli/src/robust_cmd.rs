@@ -12,12 +12,12 @@ use std::sync::Mutex;
 use lohuwika_spice::fault::{self, Fault, FaultKind};
 use lohuwika_spice::import::{build_simulation, ImportOptions};
 use lohuwika_spice::measure::{evaluate, Outcome, Verdict};
-use lohuwika_spice::netlist::{load_spice_file, FlatNetlist, FlattenOptions, ReadOptions};
+use lohuwika_spice::netlist::{flatten, step_sweep, FlatNetlist, FlattenOptions};
 use serde_json::{json, Value};
 
 use crate::outputs::Files;
 use crate::report::{self, usage_code};
-use crate::{print_warnings, usage_error, EXIT_INPUT, EXIT_OK};
+use crate::{boards, print_warnings, usage_error, EXIT_INPUT, EXIT_OK};
 
 /// Version of the JSON format.
 const ROBUST_VERSION: &str = "1.0";
@@ -324,7 +324,8 @@ pub(crate) fn robust_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         let _ = writeln!(err, "lohuwika: error: cannot read '{netlist}'");
         return EXIT_INPUT;
     }
-    let net = load_spice_file(netlist, &ReadOptions::default(), &FlattenOptions::default());
+    let deck = boards::read(netlist);
+    let net = flatten(&deck, &FlattenOptions::default());
     let parts = match &o.parts {
         None => fault::default_parts(&net),
         Some(names) => {
@@ -342,18 +343,15 @@ pub(crate) fn robust_command(args: &[String], out: &mut dyn Write, err: &mut dyn
     };
 
     // Baseline: import errors as `lohuwika run` shows them.
-    let sim = match build_simulation(&net, &ImportOptions::default()) {
+    let sim = match crate::import(&net, None, &ImportOptions::default(), err) {
         Ok(s) => s,
-        Err(e) => {
-            for d in e.diagnostics() {
-                let _ = writeln!(err, "{}", d.format());
-            }
-            return EXIT_INPUT;
-        }
+        Err(failed) => return failed.code,
     };
     for w in &sim.warnings {
         let _ = writeln!(err, "{}", w.format_with("warning"));
     }
+    boards::print_notices(&sim.board_notices, err);
+    crate::temperature_notices(&sim, err);
     if !sim.transient {
         // Every variant runs a transient; `.meas ac` and `.meas dc` have no value there.
         let _ = writeln!(
@@ -361,6 +359,15 @@ pub(crate) fn robust_command(args: &[String], out: &mut dyn Write, err: &mut dyn
             "{netlist}: error E1316: robust needs a .tran analysis in the netlist"
         );
         return EXIT_INPUT;
+    }
+    // LoHuWiKa#324: every run here would see only the value of the `.param` line.
+    match step_sweep(&deck) {
+        Ok(None) => {}
+        Ok(Some(_)) => {
+            let _ = writeln!(err, "{netlist}: error: robust cannot be used with .step");
+            return EXIT_INPUT;
+        }
+        Err(e) => return crate::step_refused(&e, err),
     }
     if !sim.measures.iter().any(|m| m.check.is_some()) {
         let _ = writeln!(

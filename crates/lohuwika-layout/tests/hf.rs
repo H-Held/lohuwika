@@ -331,6 +331,21 @@ fn c7_too_fine_grid_stops_before_the_matrix() {
     assert_eq!(e.code, "E0903");
 }
 
+/// LoHuWiKa#350: the key of `hf` is `peec_grid_mm`, also when `dc` refuses its grid. The text of
+/// `layout dc` stays (`dc.rs`, `c9_too_fine_grid_is_e0901`).
+#[test]
+fn a_grid_that_dc_refuses_names_the_key_of_hf() {
+    let fine = format!("[hf]\npeec_grid_mm = 0.0001\n\n{OVERLAP}");
+    let e = try_hf("strip.kicad_pcb", &fine, "0").expect_err("error");
+    assert_eq!(
+        (e.to_string().as_str(), e.exit),
+        (
+            "error E0901: grid has 120000000000 cells; raise peec_grid_mm",
+            1
+        )
+    );
+}
+
 #[test]
 fn c8_overlapping_segments_give_the_warning() {
     let doc = hf("peec_overlap.kicad_pcb", OVERLAP, "1e6");

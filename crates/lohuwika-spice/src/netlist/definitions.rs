@@ -8,12 +8,7 @@ use std::collections::BTreeMap;
 
 use super::model::{Deck, ReportItem, ReportKind};
 use crate::expr::parse_spice_number;
-use crate::lexer::{split_assignments, trim, Line, SourceLoc};
-
-/// True for the characters the C++ `isspace` accepts.
-pub(crate) fn is_c_space(c: char) -> bool {
-    matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0b' | '\x0c')
-}
+use crate::lexer::{is_c_space, split_assignments, trim, Line, SourceLoc};
 
 /// Whitespace-separated words of `s`.
 pub(crate) fn words(s: &str) -> Vec<&str> {

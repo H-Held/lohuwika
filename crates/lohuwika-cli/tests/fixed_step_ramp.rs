@@ -3,7 +3,7 @@
 //! LoHuWiKa#117: with `--fixed-step`, a PULSE/PWL ramp into a B source with a threshold
 //! runs; the edge lies at the threshold crossing; an unresolvable ramp still fails.
 
-mod support;
+use crate::support;
 
 use support::{cli, fixture, Scratch, Table, CLI_FIXTURES};
 

@@ -186,15 +186,12 @@ fn http_wrong_path_and_method() {
 #[test]
 fn c2_other_addresses_are_refused_before_any_socket() {
     let d = temp_dir("c2");
-    // A free port: bind and release it.
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    // Hold the port on 127.0.0.1: a real bind of 0.0.0.0 would now fail with exit 1
-    // ("cannot listen"), not with the usage error of exit 2.
-    let _hold = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    // Hold a free port on 127.0.0.1 for the whole test: a real bind of 0.0.0.0 would now
+    // fail with exit 1 ("cannot listen"), not with the usage error of exit 2. One bind
+    // only: a released port can be taken by any other socket before a second bind
+    // (LoHuWiKa#338, TC-338-1 in docs/TEST_CHANGES.md).
+    let hold = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = hold.local_addr().unwrap().port();
     for (addr, host) in [
         (format!("0.0.0.0:{port}"), "0.0.0.0"),
         ("0.0.0.0:7000".to_owned(), "0.0.0.0"),
@@ -252,4 +249,35 @@ fn c8_c11_refused_requests_reach_no_tool() {
     let (code, _, body) = post(&s.addr, &s.auth(), call);
     assert_eq!(code, 200, "{body}");
     assert!(fake.seen().len() > before, "the allowed call reaches KiCad");
+}
+
+/// LoHuWiKa#356: 32 open connections; the next one gets 503 until one is free again.
+#[test]
+fn too_many_connections() {
+    use std::io::Read;
+    let s = HttpServer::start("limit");
+    let connect = || std::net::TcpStream::connect(&s.addr).unwrap();
+    let mut idle: Vec<_> = (0..lohuwika_mcp::http::MAX_CONNECTIONS)
+        .map(|_| connect())
+        .collect();
+    // Sends nothing: a request that the server does not read could reset the connection.
+    let mut more = connect();
+    more.set_read_timeout(Some(WAIT)).unwrap();
+    let mut text = String::new();
+    more.read_to_string(&mut text).unwrap();
+    assert!(
+        text.starts_with("HTTP/1.1 503 Service Unavailable\r\n")
+            && text.ends_with("\r\n\r\ntoo many connections"),
+        "{text}"
+    );
+    // The other connections still work, and a closed one makes room.
+    let one = idle.pop().unwrap();
+    let request = format!("GET /mcp HTTP/1.1\r\n{}\r\n", s.auth());
+    std::io::Write::write_all(&mut &one, request.as_bytes()).unwrap();
+    let mut text = String::new();
+    (&one).read_to_string(&mut text).unwrap();
+    assert!(text.starts_with("HTTP/1.1 405 "), "{text}");
+    drop(idle);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert_eq!(post(&s.addr, &s.auth(), LIST).0, 200);
 }

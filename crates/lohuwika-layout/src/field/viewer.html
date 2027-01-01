@@ -21,6 +21,8 @@ header button.layer.idle { color: #888; }
 canvas { background: #c8c8c8; cursor: crosshair; }
 #tip { position: absolute; display: none; background: #fff; border: 1px solid #888;
        padding: 4px 6px; white-space: pre; pointer-events: none; }
+#thermal { margin-left: 14px; }
+#time { width: 260px; vertical-align: middle; }
 #test-out { display: none; }
 #hf { margin-left: 14px; }
 #hfnote { margin-left: 10px; color: #333; }
@@ -35,6 +37,11 @@ canvas { background: #c8c8c8; cursor: crosshair; }
     <label><input type="checkbox" id="dc"> DC</label>
     <label><input type="checkbox" id="near"> |H| near field</label>
     <span id="hfnote"></span></span>
+  <span id="thermal" hidden>
+    <label><input type="checkbox" id="show-t" checked> temperature</label>
+    <input type="range" id="time" min="0" value="0" step="1" aria-label="time">
+    <span id="time-text"></span>
+  </span>
   <span id="note"></span>
 </header>
 <div id="wrap"><canvas id="view"></canvas><div id="tip"></div></div>

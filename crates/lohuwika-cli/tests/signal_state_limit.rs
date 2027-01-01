@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#150: `min` and `max` of a signal with `tau`, limits of its low-pass state.
 
-mod support;
+use crate::support;
 
 use support::{cli, meas_value, Run, Scratch, Table, ROOT};
 

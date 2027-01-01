@@ -260,11 +260,14 @@ pub fn parse_semver(s: &str) -> Option<SemVer> {
     let (core, pre) = match s.find('-') {
         Some(dash) => {
             let pre = &s[dash + 1..];
-            if pre.is_empty()
-                || !pre
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || c == b'.' || c == b'-')
-            {
+            // SemVer 2.0.0, section 9.
+            let valid = |id: &str| {
+                let number = id.bytes().all(|c| c.is_ascii_digit());
+                let zero = number && id.len() > 1 && id.starts_with('0');
+                let letters = |c: u8| c.is_ascii_alphanumeric() || c == b'-';
+                !id.is_empty() && !zero && id.bytes().all(letters)
+            };
+            if !pre.split('.').all(valid) {
                 return None;
             }
             (&s[..dash], pre.to_string())
@@ -283,7 +286,32 @@ pub fn parse_semver(s: &str) -> Option<SemVer> {
     })
 }
 
-/// Orders two versions; a release is greater than its prereleases.
+/// Prerelease identifier in the order of SemVer 2.0.0, section 11: numbers by value and below
+/// text, text by its bytes.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Identifier<'a> {
+    /// Number of digits and digits, without leading zeros: any length.
+    Number(usize, &'a str),
+    Text(&'a str),
+}
+
+impl<'a> Identifier<'a> {
+    fn new(s: &'a str) -> Self {
+        if s.is_empty() || !s.bytes().all(|c| c.is_ascii_digit()) {
+            return Self::Text(s);
+        }
+        let digits = s.trim_start_matches('0');
+        Self::Number(digits.len(), digits)
+    }
+}
+
+/// Orders two versions as SemVer 2.0.0, section 11; a release is greater than its prereleases.
+///
+/// ```
+/// use lohuwika_libformat::util::{compare_semver, parse_semver};
+/// let version = |s| parse_semver(s).expect("version");
+/// assert!(compare_semver(&version("1.0.0-rc.2"), &version("1.0.0-rc.10")).is_lt());
+/// ```
 pub fn compare_semver(a: &SemVer, b: &SemVer) -> Ordering {
     (a.major, a.minor, a.patch)
         .cmp(&(b.major, b.minor, b.patch))
@@ -295,7 +323,9 @@ pub fn compare_semver(a: &SemVer, b: &SemVer) -> Ordering {
             } else if b.pre.is_empty() {
                 Ordering::Less
             } else {
-                a.pre.cmp(&b.pre)
+                // More identifiers are higher when all before are equal.
+                let (a, b) = (a.pre.split('.'), b.pre.split('.'));
+                a.map(Identifier::new).cmp(b.map(Identifier::new))
             }
         })
 }

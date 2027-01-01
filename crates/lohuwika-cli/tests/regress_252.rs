@@ -5,7 +5,7 @@
 //! inductor and bridge. The trapezoid rule and BDF2 sent them hundreds of volts away.
 //! References: the same circuit with `cjo=100p`, and volt-seconds by hand. Limits 1 %.
 
-mod support;
+use crate::support;
 
 use support::{cli, Scratch, Table, SOLVERS};
 

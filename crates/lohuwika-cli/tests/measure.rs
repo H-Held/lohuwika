@@ -3,7 +3,7 @@
 //! LoHuWiKa#054: `.meas tran` and `.check` through the CLI (eval C1 to C20).
 
 #![allow(clippy::disallowed_methods)] // std maths only for independent reference values
-mod support;
+use crate::support;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#003: usage errors without a test elsewhere.
 
-mod support;
+use crate::support;
 
 use support::cli;
 

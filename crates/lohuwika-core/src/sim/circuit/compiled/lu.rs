@@ -6,6 +6,8 @@
 //! A matrix entry is a sum of `coefficient * symbol`. A symbol is constant, fixed for one step
 //! size and switch state, fixed for one step, or new in every Newton iteration.
 
+use super::super::basis::Basis;
+use super::super::leakage::Group;
 use super::code::{Finish, Slot, Stmt};
 use std::collections::BTreeMap;
 
@@ -30,21 +32,52 @@ pub(super) type Terms = BTreeMap<Slot, f64>;
 pub(super) struct Stamps {
     pub a: BTreeMap<(usize, usize), Terms>,
     pub b: BTreeMap<usize, Terms>,
+    /// Other unknowns for the nodes (LoHuWiKa#325); unknowns above `nodes` are currents.
+    pub basis: Option<Basis>,
+    pub nodes: usize,
 }
 
 impl Stamps {
     /// Add to entry (`r`, `c`); 0 is ground, others are unknown + 1.
     pub(super) fn mat(&mut self, r: usize, c: usize, s: Slot, v: f64) {
+        if self.basis.is_none() {
+            return self.put(r, c, s, v);
+        }
+        for r in self.unknowns(r) {
+            for c in self.unknowns(c) {
+                self.put(r, c, s, v);
+            }
+        }
+    }
+    /// The unknowns (+ 1) whose sum is the voltage of node `k`, or the current `k`.
+    fn unknowns(&self, k: usize) -> Vec<usize> {
+        match &self.basis {
+            Some(basis) if k <= self.nodes => basis.path(k).map(|u| u + 1).collect(),
+            _ => vec![k],
+        }
+    }
+    /// The unknowns (+ 1) of the voltage from `p` to `m` with their signs, and nothing that cancels.
+    fn difference(&self, p: usize, m: usize) -> Vec<(usize, f64)> {
+        match &self.basis {
+            Some(basis) => (basis.difference(p, m).into_iter())
+                .map(|(u, sign)| (u + 1, sign))
+                .collect(),
+            None => vec![(p, 1.0), (m, -1.0)],
+        }
+    }
+    fn put(&mut self, r: usize, c: usize, s: Slot, v: f64) {
         if r > 0 && c > 0 {
             let terms = self.a.entry((r - 1, c - 1)).or_default();
             *terms.entry(s).or_insert(0.0) += v;
         }
     }
     pub(super) fn conduct(&mut self, p: usize, m: usize, s: Slot, v: f64) {
-        self.mat(p, p, s, v);
-        self.mat(m, m, s, v);
-        self.mat(p, m, s, -v);
-        self.mat(m, p, s, -v);
+        let ends = self.difference(p, m);
+        for &(r, x) in &ends {
+            for &(c, y) in &ends {
+                self.put(r, c, s, x * y * v);
+            }
+        }
     }
     pub(super) fn rhs(&mut self, r: usize, s: Slot, v: f64) {
         if r > 0 {
@@ -53,13 +86,28 @@ impl Stamps {
         }
     }
     pub(super) fn inject(&mut self, p: usize, m: usize, s: Slot, v: f64) {
-        self.rhs(p, s, v);
-        self.rhs(m, s, -v);
+        for (r, sign) in self.difference(p, m) {
+            self.rhs(r, s, sign * v);
+        }
+    }
+    /// Terms of the sum of all entries between the nodes of `g`, without the helper conductance of
+    /// the operating point.
+    pub(super) fn sum_inside(&self, g: &Group) -> Terms {
+        let mut out = Terms::new();
+        for (_, terms) in (g.nodes.iter())
+            .flat_map(|&k| self.a.range((k - 1, 0)..(k - 1, self.nodes)))
+            .filter(|(&(_, c), _)| g.inside[c + 1])
+        {
+            for (&s, &v) in terms.iter().filter(|t| *t.0 != super::GOP) {
+                *out.entry(s).or_insert(0.0) += v;
+            }
+        }
+        out
     }
     pub(super) fn branch(&mut self, a: usize, b: usize, br: usize) {
-        for (n, v) in [(a, 1.0), (b, -1.0)] {
-            self.mat(n, br, 0, v);
-            self.mat(br, n, 0, v);
+        for (n, v) in self.difference(a, b) {
+            self.put(n, br, 0, v);
+            self.put(br, n, 0, v);
         }
     }
 }

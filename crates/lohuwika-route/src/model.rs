@@ -94,6 +94,29 @@ pub struct Problem {
     pub bbox: (Pt, Pt),
     pub rules: Rules,
     pub warnings: Vec<String>,
+    /// Differential pairs: their gap counts between them, not the clearance.
+    pub pairs: Vec<crate::pairs::Pair>,
+}
+
+impl Problem {
+    /// Clearance between copper of two nets that is `need` without a pair.
+    pub fn pair_clearance(&self, a: usize, b: Option<usize>, need: f64) -> f64 {
+        let is = |x: &&crate::pairs::Pair| Some(x.n) == b && x.p == a || Some(x.p) == b && x.n == a;
+        (self.pairs.iter().find(is)).map_or(need, |x| need.min(self.gap(*x)))
+    }
+
+    /// Gap between the two tracks of a pair. KiCad allows less than the clearance only for pairs
+    /// that it knows by their names.
+    pub fn gap(&self, x: crate::pairs::Pair) -> f64 {
+        let (p, n) = (&self.nets[x.p], &self.nets[x.n]);
+        let gap = p.rule.pair_gap.max(n.rule.pair_gap);
+        let known = crate::pairs::partner(&p.name).is_some_and(|(other, _)| other == n.name);
+        if known {
+            gap
+        } else {
+            gap.max(p.rule.clearance).max(n.rule.clearance)
+        }
+    }
 }
 
 /// Board file bytes and parsed tree.
@@ -130,7 +153,8 @@ pub fn read_board(path: &Path) -> Result<BoardFile, RouteError> {
     }
 }
 
-fn net_name(item: &Sx) -> Option<String> {
+/// Net name of a board item (`(net "x")`), `None` without a net.
+pub fn net_name(item: &Sx) -> Option<String> {
     let n = item.child("net")?;
     let name = n.items().iter().skip(1).rev().find_map(|x| match x {
         Sx::Str(s) => Some(s.clone()),
@@ -139,7 +163,8 @@ fn net_name(item: &Sx) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
-fn layer_names(item: &Sx) -> Vec<String> {
+/// Layer names of a board item (`(layers ...)` or `(layer ...)`).
+pub fn layer_names(item: &Sx) -> Vec<String> {
     if let Some(l) = item.child("layers") {
         return l
             .items()
@@ -151,6 +176,30 @@ fn layer_names(item: &Sx) -> Vec<String> {
     item.child("layer")
         .and_then(|l| l.str_arg(0))
         .map(|l| vec![l.to_owned()])
+        .unwrap_or_default()
+}
+
+/// Outline points of a zone (`polygon` with `xy` and `arc` items).
+pub fn zone_outline(item: &Sx) -> Vec<Pt> {
+    item.child("polygon")
+        .and_then(|p| p.child("pts"))
+        .map(|pts| {
+            pts.items()
+                .iter()
+                .skip(1)
+                .flat_map(|x| match x.head() {
+                    Some("xy") => match (x.num(0), x.num(1)) {
+                        (Some(a), Some(c)) => vec![(a, c)],
+                        _ => vec![],
+                    },
+                    Some("arc") => match (x.point("start"), x.point("mid"), x.point("end")) {
+                        (Some(s), Some(m), Some(e)) => arc_points(s, m, e, 8),
+                        _ => vec![],
+                    },
+                    _ => vec![],
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -205,22 +254,26 @@ struct Builder<'a> {
     _root: &'a Sx,
 }
 
+/// Bit k is set when copper layer k (in `copper` order) is one of `names`; `*.Cu` and
+/// `F&B.Cu` as KiCad writes them.
+pub(crate) fn layer_mask<'a>(copper: impl Iterator<Item = &'a str>, names: &[String]) -> u64 {
+    let mut m = 0u64;
+    for (k, c) in copper.enumerate() {
+        let hit = names.iter().any(|n| match n.as_str() {
+            "*.Cu" => true,
+            "F&B.Cu" => c == "F.Cu" || c == "B.Cu",
+            other => other == c,
+        });
+        if hit {
+            m |= 1 << k;
+        }
+    }
+    m
+}
+
 impl Builder<'_> {
     fn layer_mask(&self, names: &[String]) -> u64 {
-        let mut m = 0u64;
-        for n in names {
-            for (k, c) in self.copper.iter().enumerate() {
-                let hit = match n.as_str() {
-                    "*.Cu" => true,
-                    "F&B.Cu" => c == "F.Cu" || c == "B.Cu",
-                    other => other == c,
-                };
-                if hit {
-                    m |= 1 << k;
-                }
-            }
-        }
-        m
+        layer_mask(self.copper.iter().map(String::as_str), names)
     }
 
     fn net(&mut self, name: Option<String>) -> Option<usize> {
@@ -566,11 +619,7 @@ pub fn build(root: &Sx, rules: Rules, blocked: &[String]) -> Result<Problem, Str
                     layers = (1u64 << b.copper.len()) - 1;
                 }
                 let net = b.net(net_name(item));
-                let shape = Shape::Capsule {
-                    a: c,
-                    b: c,
-                    r: size / 2.0,
-                };
+                let shape = Shape::disc(c, size / 2.0);
                 b.items.push(Item {
                     net,
                     layers,
@@ -587,29 +636,7 @@ pub fn build(root: &Sx, rules: Rules, blocked: &[String]) -> Result<Problem, Str
                 });
             }
             Some("zone") => {
-                let pts: Vec<Pt> = item
-                    .child("polygon")
-                    .and_then(|p| p.child("pts"))
-                    .map(|pts| {
-                        pts.items()
-                            .iter()
-                            .skip(1)
-                            .flat_map(|x| match x.head() {
-                                Some("xy") => match (x.num(0), x.num(1)) {
-                                    (Some(a), Some(c)) => vec![(a, c)],
-                                    _ => vec![],
-                                },
-                                Some("arc") => {
-                                    match (x.point("start"), x.point("mid"), x.point("end")) {
-                                        (Some(s), Some(m), Some(e)) => arc_points(s, m, e, 8),
-                                        _ => vec![],
-                                    }
-                                }
-                                _ => vec![],
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let pts = zone_outline(item);
                 if pts.len() < 3 {
                     continue;
                 }
@@ -701,6 +728,7 @@ pub fn build(root: &Sx, rules: Rules, blocked: &[String]) -> Result<Problem, Str
     let mut warnings = rules.warnings.clone();
     warnings.append(&mut b.warnings);
     Ok(Problem {
+        pairs: Vec::new(),
         layers,
         nets,
         items: b.items,

@@ -74,7 +74,8 @@ impl NetGraph {
         }
         let nodes = &e.nodes;
         match e.kind {
-            'i' => {}
+            // Current sources are no DC path.
+            'i' | 'f' => {}
             // drain-source; gate and bulk carry no DC current
             'm' if nodes.len() >= 3 => self.join(&nodes[0], &nodes[2]),
             'q' if nodes.len() >= 3 => {
@@ -167,6 +168,13 @@ impl Importer<'_> {
                 self.sim.warnings.push(d);
             }
         }
+        // LoHuWiKa#178: `.board` and `coil=`.
+        let board = &self.net.board;
+        errors.extend(board.errors.iter().cloned());
+        self.sim.warnings.extend(board.warnings.iter().cloned());
+        self.sim.notices.extend(board.notices.iter().cloned());
+        self.sim.board_notices.clone_from(&board.notices);
+        self.sim.board_sum.clone_from(&board.sum);
         if errors.is_empty() {
             Ok(())
         } else {

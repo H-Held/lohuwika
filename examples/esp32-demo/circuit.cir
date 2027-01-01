@@ -10,11 +10,11 @@ D1 led 0 ledmod
 * GPIO43: UART0 TX with its load
 R2 tx 0 10k
 * GPIO4: button line, step 0 to 3.3 V behind RC 10 kOhm / 1 uF (tau 10 ms).
-* The step comes 5 ms after the first GPIO2 edge: the boot takes about 43 ms.
-VBTN btn_in 0 pulse(0 3.3 48m 1u 1u 1 2)
+* The step comes 5 ms after the first GPIO2 edge: the boot takes about 53 ms.
+VBTN btn_in 0 pulse(0 3.3 58m 1u 1u 1 2)
 R3 btn_in btn 10k
 C3 btn 0 1u
-.tran 10u 70m
+.tran 10u 80m
 * LED current while on, blink period, time from the step to the high level of GPIO4
 .meas tran iled max i(R1)
 .meas tran period trig v(gpio2) val=1.65 rise=2 targ v(gpio2) val=1.65 rise=3

@@ -21,7 +21,7 @@ use crate::sim::circuit::device::{Kind, Term};
 use crate::sim::circuit::transient::shooting::auto::from_source;
 use crate::sim::circuit::transient::shooting::{state_count, transition, PeriodStart};
 use crate::sim::circuit::transient::{Counts, Rows};
-use crate::sim::circuit::{SimResult, Waveform};
+use crate::sim::circuit::{Method, SimResult, Waveform};
 
 const OTHER: &str = "a source does not repeat with the period";
 
@@ -84,8 +84,12 @@ pub(super) struct Cache {
 }
 
 impl Cache {
-    /// The cache of the settings of `c`, if asked for.
+    /// The cache of the settings of `c`, if asked for. Not for Gear, whose steps also depend on
+    /// the point before the last one: never checked with it.
     pub(super) fn of(c: &Compiled<'_>) -> Option<Box<Self>> {
+        if c.cfg.method == Method::BDF2 {
+            return None;
+        }
         let set = c.cfg.period_cache.clone()?;
         let pattern = c.cfg.pattern.clone()?;
         let detector = PatternDetector::new(c.circuit, &pattern)?;

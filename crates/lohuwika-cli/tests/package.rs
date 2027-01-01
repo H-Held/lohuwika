@@ -4,7 +4,7 @@
 //! Linux, `package.ps1` on Windows) packs a small git repository with the real scripts and
 //! the test binary (`LOHUWIKA_PACKAGE_BINARY`, no cargo build inside the test).
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -162,96 +162,6 @@ fn unpack(archive: &Path, dir: &Path) {
 }
 
 #[test]
-fn c1_c2_c3_c6_archive_contents_checksum_and_run() {
-    let r = Repo::new("c1");
-    ok(&r.package());
-    let archive = r.dist(ASSET);
-    let sums = fs::read_to_string(r.dist("SHA256SUMS")).expect("SHA256SUMS");
-    assert_eq!(sums, format!("{}  {ASSET}\n", sha256(&archive)));
-    let dir = r.0.join("unpacked");
-    unpack(&archive, &dir);
-    let top = dir.join(ASSET.trim_end_matches(".zip").trim_end_matches(".tar.gz"));
-    let exe = top.join(if cfg!(windows) {
-        "lohuwika.exe"
-    } else {
-        "lohuwika"
-    });
-    // Short alias and the binary of the old name are packed as well and run.
-    let ext = if cfg!(windows) { ".exe" } else { "" };
-    let aliases = ["lhw", "mspice"]; // alter-name-fallback
-    for alias in aliases {
-        let out = Command::new(top.join(format!("{alias}{ext}")))
-            .arg("--version")
-            .output()
-            .expect("run packed alias");
-        assert!(out.status.success(), "{alias}");
-        assert!(String::from_utf8_lossy(&out.stdout).starts_with("LoHuWiKa "));
-    }
-    for f in [
-        "LICENSE",
-        "NOTICE",
-        "THIRD_PARTY.md",
-        "README.md",
-        "CHANGELOG.md",
-    ] {
-        assert_eq!(fs::read_to_string(top.join(f)).expect(f).trim(), f);
-    }
-    assert!(top.join("examples/ci/rc.cir").is_file());
-    assert!(top.join("library/parts/r.toml").is_file());
-    assert!(!top.join("scripts").exists(), "only the listed files");
-    #[cfg(not(windows))]
-    {
-        // Fixed entry order: part of the byte-identical archive on any machine (R3).
-        let out = Command::new("tar")
-            .arg("-tzf")
-            .arg(&archive)
-            .output()
-            .expect("tar");
-        let list: Vec<String> = String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .map(str::to_owned)
-            .collect();
-        let mut sorted = list.clone();
-        sorted.sort();
-        assert_eq!(list, sorted);
-    }
-    let out = Command::new(&exe)
-        .arg("--version")
-        .output()
-        .expect("run unpacked lohuwika");
-    assert!(out.status.success());
-    assert!(String::from_utf8_lossy(&out.stdout).starts_with("LoHuWiKa "));
-}
-
-#[test]
-fn c4_changed_byte_no_longer_matches() {
-    let r = Repo::new("c4");
-    ok(&r.package());
-    let archive = r.dist(ASSET);
-    let mut bytes = fs::read(&archive).expect("archive");
-    bytes[100] ^= 0xff;
-    fs::write(&archive, bytes).expect("write");
-    let sums = fs::read_to_string(r.dist("SHA256SUMS")).expect("SHA256SUMS");
-    assert!(!sums.starts_with(&sha256(&archive)));
-}
-
-#[test]
-fn c5_same_commit_gives_same_bytes_and_one_sum_line() {
-    let r = Repo::new("c5");
-    ok(&r.package());
-    let first = fs::read(r.dist(ASSET)).expect("archive");
-    // Line of another archive stays; own line is replaced, not doubled.
-    let other = "0000  lohuwika-7.8.9-other.zip\n";
-    let sums = fs::read_to_string(r.dist("SHA256SUMS")).expect("sums");
-    fs::write(r.dist("SHA256SUMS"), format!("{sums}{other}")).expect("sums");
-    ok(&r.package());
-    assert_eq!(fs::read(r.dist(ASSET)).expect("archive"), first);
-    let sums = fs::read_to_string(r.dist("SHA256SUMS")).expect("sums");
-    assert_eq!(sums.matches(ASSET).count(), 1);
-    assert!(sums.contains(other), "{sums}");
-}
-
-#[test]
 fn c8_dirty_tree_stops_and_writes_nothing() {
     let r = Repo::new("c8");
     fs::write(r.0.join("README.md"), "changed\n").expect("edit");
@@ -259,49 +169,6 @@ fn c8_dirty_tree_stops_and_writes_nothing() {
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("package: working tree not clean"));
     assert!(!r.0.join("dist").exists());
-}
-
-#[test]
-fn c9_tag_must_match_the_version() {
-    let r = Repo::new("c9");
-    r.git(&["tag", "v9.9.9"]);
-    let out = r.package();
-    assert_eq!(out.status.code(), Some(1));
-    assert!(
-        String::from_utf8_lossy(&out.stderr)
-            .contains("package: tag v9.9.9 does not match Cargo.toml 7.8.9"),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(!r.0.join("dist").exists());
-    r.git(&["tag", "-d", "v9.9.9"]);
-    r.git(&["tag", "v7.8.9"]);
-    ok(&r.package());
-}
-
-#[test]
-fn missing_license_stops_and_missing_notice_is_allowed() {
-    let r = Repo::new("lic");
-    r.git(&["rm", "-q", "LICENSE"]);
-    r.git(&["commit", "-q", "-m", "no licence"]);
-    let out = r.package();
-    assert_eq!(out.status.code(), Some(1));
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("package: LICENSE missing"),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(!r.dist(ASSET).exists());
-
-    let r = Repo::new("notice");
-    r.git(&["rm", "-q", "NOTICE"]);
-    r.git(&["commit", "-q", "-m", "no notice"]);
-    ok(&r.package());
-    let dir = r.0.join("unpacked");
-    unpack(&r.dist(ASSET), &dir);
-    let top = dir.join(ASSET.trim_end_matches(".zip").trim_end_matches(".tar.gz"));
-    assert!(top.join("LICENSE").is_file());
-    assert!(!top.join("NOTICE").exists());
 }
 
 fn releasing() -> (String, PathBuf) {
@@ -327,4 +194,141 @@ fn c11_broken_link_is_found() {
     let (text, base) = releasing();
     let broken = format!("{text}\n[x](missing/file.md)\n");
     assert_eq!(broken_links(&broken, &base), ["missing/file.md"]);
+}
+
+mod speed_medium {
+    use super::*;
+
+    #[test]
+    fn c1_c2_c3_c6_archive_contents_checksum_and_run() {
+        let r = Repo::new("c1");
+        ok(&r.package());
+        let archive = r.dist(ASSET);
+        let sums = fs::read_to_string(r.dist("SHA256SUMS")).expect("SHA256SUMS");
+        assert_eq!(sums, format!("{}  {ASSET}\n", sha256(&archive)));
+        let dir = r.0.join("unpacked");
+        unpack(&archive, &dir);
+        let top = dir.join(ASSET.trim_end_matches(".zip").trim_end_matches(".tar.gz"));
+        let exe = top.join(if cfg!(windows) {
+            "lohuwika.exe"
+        } else {
+            "lohuwika"
+        });
+        // Short alias and the binary of the old name are packed as well and run.
+        let ext = if cfg!(windows) { ".exe" } else { "" };
+        let aliases = ["lhw", "mspice"]; // alter-name-fallback
+        for alias in aliases {
+            let out = Command::new(top.join(format!("{alias}{ext}")))
+                .arg("--version")
+                .output()
+                .expect("run packed alias");
+            assert!(out.status.success(), "{alias}");
+            assert!(String::from_utf8_lossy(&out.stdout).starts_with("LoHuWiKa "));
+        }
+        for f in [
+            "LICENSE",
+            "NOTICE",
+            "THIRD_PARTY.md",
+            "README.md",
+            "CHANGELOG.md",
+        ] {
+            assert_eq!(fs::read_to_string(top.join(f)).expect(f).trim(), f);
+        }
+        assert!(top.join("examples/ci/rc.cir").is_file());
+        assert!(top.join("library/parts/r.toml").is_file());
+        assert!(!top.join("scripts").exists(), "only the listed files");
+        #[cfg(not(windows))]
+        {
+            // Fixed entry order: part of the byte-identical archive on any machine (R3).
+            let out = Command::new("tar")
+                .arg("-tzf")
+                .arg(&archive)
+                .output()
+                .expect("tar");
+            let list: Vec<String> = String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(str::to_owned)
+                .collect();
+            let mut sorted = list.clone();
+            sorted.sort();
+            assert_eq!(list, sorted);
+        }
+        let out = Command::new(&exe)
+            .arg("--version")
+            .output()
+            .expect("run unpacked lohuwika");
+        assert!(out.status.success());
+        assert!(String::from_utf8_lossy(&out.stdout).starts_with("LoHuWiKa "));
+    }
+
+    #[test]
+    fn c4_changed_byte_no_longer_matches() {
+        let r = Repo::new("c4");
+        ok(&r.package());
+        let archive = r.dist(ASSET);
+        let mut bytes = fs::read(&archive).expect("archive");
+        bytes[100] ^= 0xff;
+        fs::write(&archive, bytes).expect("write");
+        let sums = fs::read_to_string(r.dist("SHA256SUMS")).expect("SHA256SUMS");
+        assert!(!sums.starts_with(&sha256(&archive)));
+    }
+
+    #[test]
+    fn c5_same_commit_gives_same_bytes_and_one_sum_line() {
+        let r = Repo::new("c5");
+        ok(&r.package());
+        let first = fs::read(r.dist(ASSET)).expect("archive");
+        // Line of another archive stays; own line is replaced, not doubled.
+        let other = "0000  lohuwika-7.8.9-other.zip\n";
+        let sums = fs::read_to_string(r.dist("SHA256SUMS")).expect("sums");
+        fs::write(r.dist("SHA256SUMS"), format!("{sums}{other}")).expect("sums");
+        ok(&r.package());
+        assert_eq!(fs::read(r.dist(ASSET)).expect("archive"), first);
+        let sums = fs::read_to_string(r.dist("SHA256SUMS")).expect("sums");
+        assert_eq!(sums.matches(ASSET).count(), 1);
+        assert!(sums.contains(other), "{sums}");
+    }
+
+    #[test]
+    fn c9_tag_must_match_the_version() {
+        let r = Repo::new("c9");
+        r.git(&["tag", "v9.9.9"]);
+        let out = r.package();
+        assert_eq!(out.status.code(), Some(1));
+        assert!(
+            String::from_utf8_lossy(&out.stderr)
+                .contains("package: tag v9.9.9 does not match Cargo.toml 7.8.9"),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!r.0.join("dist").exists());
+        r.git(&["tag", "-d", "v9.9.9"]);
+        r.git(&["tag", "v7.8.9"]);
+        ok(&r.package());
+    }
+
+    #[test]
+    fn missing_license_stops_and_missing_notice_is_allowed() {
+        let r = Repo::new("lic");
+        r.git(&["rm", "-q", "LICENSE"]);
+        r.git(&["commit", "-q", "-m", "no licence"]);
+        let out = r.package();
+        assert_eq!(out.status.code(), Some(1));
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("package: LICENSE missing"),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!r.dist(ASSET).exists());
+
+        let r = Repo::new("notice");
+        r.git(&["rm", "-q", "NOTICE"]);
+        r.git(&["commit", "-q", "-m", "no notice"]);
+        ok(&r.package());
+        let dir = r.0.join("unpacked");
+        unpack(&r.dist(ASSET), &dir);
+        let top = dir.join(ASSET.trim_end_matches(".zip").trim_end_matches(".tar.gz"));
+        assert!(top.join("LICENSE").is_file());
+        assert!(!top.join("NOTICE").exists());
+    }
 }

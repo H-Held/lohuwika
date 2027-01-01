@@ -6,7 +6,7 @@
 //! response (netlist comments); the fixed-step values must match within 2 %. A jump made
 //! by a switch settles the same way since LoHuWiKa#137.
 
-mod support;
+use crate::support;
 
 use support::{cli, fixture, meas_value as meas, CLI_FIXTURES};
 

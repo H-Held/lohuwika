@@ -31,7 +31,7 @@ pub const SIGMA_20: f64 = 5.96e7;
 pub const ALPHA: f64 = 0.00393;
 /// Largest grid (cells of all layers) before E0901 `(assumed)`.
 pub const MAX_CELLS: f64 = 50e6;
-/// Board thickness when the file has none, in mm.
+/// Board thickness when the file has none, in mm ([`Board::height_mm`]).
 pub const DEFAULT_BOARD_MM: f64 = 1.6;
 /// Relative residual the solver aims for.
 pub const TOLERANCE: f64 = 1e-13;
@@ -122,6 +122,9 @@ pub struct Solution {
     pub copper_loss_w: f64,
     /// Largest density, its cell (layer, x, y).
     pub max_density: (f64, String, Pt),
+    /// Power that the ports give to the copper and the parts, W: Σ V·I of the sources less that of
+    /// the sinks, from the values at the ports only (LoHuWiKa#037).
+    pub port_power_w: f64,
     /// `|Σ in − Σ out| / Σ |in|`.
     pub conservation_error: f64,
     pub iterations: usize,
@@ -141,10 +144,7 @@ pub fn grid(board: &Board, dc: &DcConfig) -> Result<Grid, LayoutError> {
     if layers.is_empty() {
         return Err(setup("board has no copper layer".to_owned()));
     }
-    let extent = match board.outline {
-        Some(b) => b,
-        None => copper_box(board).ok_or_else(|| setup("board has no copper".to_owned()))?,
-    };
+    let extent = extent(board).ok_or_else(|| setup("board has no copper".to_owned()))?;
     let h = dc.grid_mm;
     let nx = (extent.width() / h).ceil().max(1.0);
     let ny = (extent.height() / h).ceil().max(1.0);
@@ -163,6 +163,11 @@ pub fn grid(board: &Board, dc: &DcConfig) -> Result<Grid, LayoutError> {
         layers: layers.iter().map(|l| l.0.clone()).collect(),
         thickness_mm: layers.iter().map(|l| l.1).collect(),
     })
+}
+
+/// The part of the plane that the grid covers: the outline, else the box of the copper.
+pub(crate) fn extent(board: &Board) -> Option<BBox> {
+    board.outline.or_else(|| copper_box(board))
 }
 
 /// Box of all copper items (board without outline).
@@ -237,16 +242,44 @@ fn no_path(name: &str) -> LayoutError {
     LayoutError::input("E0900", format!("no path from source '{name}' to any sink"))
 }
 
-/// Painted board: raster, kind of each group, cells of each group.
-pub(crate) type Painted = (Raster, Vec<GroupKind>, Vec<Vec<usize>>);
+/// Painted board. The same for every temperature, so that LoHuWiKa#037 paints only once.
+pub(crate) struct Painted {
+    pub raster: Raster,
+    /// Kind of each group.
+    pub kinds: Vec<GroupKind>,
+    /// Cells of each group.
+    pub cells: Vec<Vec<usize>>,
+    pub warnings: Vec<String>,
+}
+
+impl Painted {
+    /// The groups with the current from each into the copper around it.
+    pub fn groups(&self, current: &[f64]) -> Vec<Group> {
+        let named = self.kinds.iter().zip(&self.cells).zip(current);
+        named
+            .map(|((k, cells), current)| {
+                let (name, via, layer) = match k {
+                    GroupKind::Pad(n) | GroupKind::Area(n) => (n.clone(), None, None),
+                    GroupKind::Via { via, layer } => {
+                        (format!("via {via}"), Some(*via), Some(*layer))
+                    }
+                };
+                Group {
+                    name,
+                    area: matches!(k, GroupKind::Area(_)),
+                    via,
+                    layer,
+                    current_a: *current,
+                    cells: cells.len(),
+                }
+            })
+            .collect()
+    }
+}
 
 /// Paint the board into a raster with groups (pads, via lands, areas).
-pub(crate) fn paint(
-    board: &Board,
-    dc: &DcConfig,
-    grid: Grid,
-    warnings: &mut Vec<String>,
-) -> Painted {
+pub(crate) fn paint(board: &Board, dc: &DcConfig, grid: Grid) -> Painted {
+    let mut warnings = Vec::new();
     let mut r = Raster::new(grid);
     let h = r.grid.h;
     let mut kinds: Vec<GroupKind> = Vec::new();
@@ -375,7 +408,12 @@ pub(crate) fn paint(
             cells[*g as usize].push(c);
         }
     }
-    (r, kinds, cells)
+    Painted {
+        raster: r,
+        kinds,
+        cells,
+        warnings,
+    }
 }
 
 /// Copper layers a via connects: all layers from its first to its last.
@@ -403,6 +441,23 @@ pub fn solve(
     dc: &DcConfig,
     temperature: Option<&[f64]>,
 ) -> Result<Solution, LayoutError> {
+    solve_until(board, dc, temperature, &|| false)
+}
+
+/// As [`solve`]. The solver ends early with E0902 as soon as `stop` says so.
+pub fn solve_until(
+    board: &Board,
+    dc: &DcConfig,
+    temperature: Option<&[f64]>,
+    stop: &dyn Fn() -> bool,
+) -> Result<Solution, LayoutError> {
+    check_ports(dc)?;
+    let painted = paint(board, dc, grid(board, dc)?);
+    solve_painted(board, dc, &painted, temperature, None, stop)
+}
+
+/// E0903 without a source, E0900 without a sink.
+pub(crate) fn check_ports(dc: &DcConfig) -> Result<(), LayoutError> {
     if dc.sources.is_empty() {
         return Err(setup(
             "dc needs at least one [[dc_source]] in the config".to_owned(),
@@ -412,7 +467,62 @@ pub fn solve(
         // Eval C8: without a sink no source has a path to one.
         return Err(no_path(&dc.sources[0].name));
     }
-    let grid = grid(board, dc)?;
+    Ok(())
+}
+
+/// A solver for the voltages: matrix, currents, wanted and still good residual, iterations.
+pub(crate) type Solver = fn(&solver::Csr, &[f64], f64, f64, usize) -> solver::CgResult;
+
+/// As [`solve`], with another solver (LoHuWiKa#178).
+pub(crate) fn solve_with(
+    board: &Board,
+    dc: &DcConfig,
+    temperature: Option<&[f64]>,
+    solver: Solver,
+) -> Result<Solution, LayoutError> {
+    check_ports(dc)?;
+    let painted = paint(board, dc, grid(board, dc)?);
+    solve_painted_with(board, dc, &painted, temperature, solver)
+}
+
+/// [`solve_with`] on a painted board, for a `dc` that passed [`check_ports`].
+pub(crate) fn solve_painted_with(
+    board: &Board,
+    dc: &DcConfig,
+    painted: &Painted,
+    temperature: Option<&[f64]>,
+    solver: Solver,
+) -> Result<Solution, LayoutError> {
+    let never = || false;
+    solve_nodes(board, dc, painted, temperature, None, &never, Some(solver))
+}
+
+/// As [`solve_until`] on a painted board, for a `dc` that passed [`check_ports`]. `start`: voltage
+/// per cell near the solution and the limits (tolerance, floor) of the residual; without it the solver
+/// starts at 0 with [`TOLERANCE`] and [`FLOOR`].
+pub(crate) fn solve_painted(
+    board: &Board,
+    dc: &DcConfig,
+    painted: &Painted,
+    temperature: Option<&[f64]>,
+    start: Option<(&[f64], (f64, f64))>,
+    stop: &dyn Fn() -> bool,
+) -> Result<Solution, LayoutError> {
+    solve_nodes(board, dc, painted, temperature, start, stop, None)
+}
+
+/// [`solve_painted`]; a `solver` of its own gets neither `start` nor `stop`.
+fn solve_nodes(
+    board: &Board,
+    dc: &DcConfig,
+    painted: &Painted,
+    temperature: Option<&[f64]>,
+    start: Option<(&[f64], (f64, f64))>,
+    stop: &dyn Fn() -> bool,
+    solver: Option<Solver>,
+) -> Result<Solution, LayoutError> {
+    let (r, kinds, group_cells) = (&painted.raster, &painted.kinds, &painted.cells);
+    let grid = r.grid.clone();
     if let Some(t) = temperature {
         if t.len() != grid.cells() {
             return Err(setup(format!(
@@ -422,9 +532,7 @@ pub fn solve(
             )));
         }
     }
-    let mut warnings = Vec::new();
-    let (r, kinds, group_cells) = paint(board, dc, grid, &mut warnings);
-    let grid = r.grid.clone();
+    let mut warnings = painted.warnings.clone();
     let temp = |c: usize| temperature.map_or(dc.temperature_c, |t| t[c]);
     let sheet = |c: usize| {
         let (l, _, _) = grid.split(c);
@@ -485,7 +593,7 @@ pub fn solve(
     }
     // Via barrels between the lands of neighbouring layers.
     let nl = grid.layers.len();
-    let seg_m = board.thickness_mm.unwrap_or(DEFAULT_BOARD_MM) / (nl.max(2) - 1) as f64 * 1e-3;
+    let seg_m = board.height_mm() / (nl.max(2) - 1) as f64 * 1e-3;
     let mut lands: BTreeMap<(usize, usize), usize> = BTreeMap::new();
     for (g, k) in kinds.iter().enumerate() {
         if let GroupKind::Via { via, layer } = k {
@@ -683,7 +791,26 @@ pub fn solve(
         }
     }
     let a = solver::Csr::from_edges(count, &links, ground);
-    let res = solver::cg(&a, &rhs, TOLERANCE, FLOOR, dc.max_iterations);
+    let first = start.map(|(v, limits)| {
+        let mut x = vec![0.0; count];
+        for (n, u) in unknown
+            .iter()
+            .enumerate()
+            .filter(|(_, u)| **u != usize::MAX)
+        {
+            let cell = match n.checked_sub(ng) {
+                Some(k) => Some(free_cells[k]),
+                None => group_cells[n].first().copied(),
+            };
+            x[*u] = cell.map(|c| v[c]).filter(|v| v.is_finite()).unwrap_or(0.0);
+        }
+        (x, limits)
+    });
+    let res = match (solver, first) {
+        (Some(solve), _) => solve(&a, &rhs, TOLERANCE, FLOOR, dc.max_iterations),
+        (None, Some((x, limits))) => solver::cg_from(&a, &rhs, x, limits, dc.max_iterations, stop),
+        (None, None) => solver::cg_until(&a, &rhs, (TOLERANCE, FLOOR), dc.max_iterations, stop),
+    };
     if !res.converged {
         return Err(LayoutError::input(
             "E0902",
@@ -777,6 +904,13 @@ pub fn solve(
 
     let mut ports = Vec::new();
     let (mut sum_in, mut sum_out, mut sum_abs) = (0.0, 0.0, 0.0);
+    // Power against the lowest port of the same copper: a large common voltage loses no digits.
+    let mut lowest: BTreeMap<usize, f64> = BTreeMap::new();
+    for (_, _, n) in &port_nodes {
+        let low = lowest.entry(root(&mut parent, *n)).or_insert(f64::INFINITY);
+        *low = low.min(v_node[*n]);
+    }
+    let mut port_power = 0.0;
     for (p, source, n) in &port_nodes {
         let v = v_node[*n];
         let current = if *source {
@@ -786,11 +920,14 @@ pub fn solve(
         } else {
             -out_flow[*n]
         };
+        let power = current * (v - lowest[&root(&mut parent, *n)]);
         if *source {
             sum_in += current;
             sum_abs += current.abs();
+            port_power += power;
         } else {
             sum_out += current;
+            port_power -= power;
         }
         ports.push(PortResult {
             name: p.name.clone(),
@@ -824,24 +961,6 @@ pub fn solve(
             _ => None,
         })
         .collect();
-    let groups = kinds
-        .iter()
-        .enumerate()
-        .map(|(g, k)| {
-            let (name, via, layer) = match k {
-                GroupKind::Pad(n) | GroupKind::Area(n) => (n.clone(), None, None),
-                GroupKind::Via { via, layer } => (format!("via {via}"), Some(*via), Some(*layer)),
-            };
-            Group {
-                name,
-                area: matches!(k, GroupKind::Area(_)),
-                via,
-                layer,
-                current_a: copper_out[g],
-                cells: group_cells[g].len(),
-            }
-        })
-        .collect();
     Ok(Solution {
         grid,
         voltage,
@@ -852,13 +971,14 @@ pub fn solve(
         cell_net: r.net.clone(),
         nets: r.nets.clone(),
         cell_group: r.group.clone(),
-        groups,
+        groups: painted.groups(&copper_out),
         ports,
         elements,
         via_current,
         pads,
         copper_loss_w: copper_loss,
         max_density: best,
+        port_power_w: port_power,
         conservation_error: if sum_abs > 0.0 {
             (sum_in - sum_out).abs() / sum_abs
         } else {

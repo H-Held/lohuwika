@@ -28,6 +28,9 @@
   }
   const V = f32(D.v), JX = f32(D.jx), JY = f32(D.jy);
   const NET = i32(D.net), GRP = i32(D.group);
+  // LoHuWiKa#037: temperature per cell and saved time; null in the tool `field`.
+  const TH = D.thermal;
+  const TEMP = TH ? TH.t.map(f32) : [];
 
   const idx = (l, ix, iy) => l * PER + iy * NX + ix;
   // Layer, column and row of cell c (inverse of idx).
@@ -62,6 +65,14 @@
     const out = { layer: D.layers[l], x_mm: round(x, 4), y_mm: round(y, 4), copper: false };
     if (!at) return out;
     const c = idx(l, at[0], at[1]);
+    if (TH) {
+      const t = TEMP[time][c];
+      out.t_s = TH.times[time];
+      out.t_c = Number.isNaN(t) ? null : round(t, 3);
+      out.parts = TH.parts
+        .filter((p) => p.layer === l && x >= p.box[0] && y >= p.box[1] && x <= p.box[2] && y <= p.box[3])
+        .map((p) => ({ name: p.name, t_c: p.t_c[time] }));
+    }
     if (NET[c] < 0) return out;
     out.copper = true;
     out.net = D.nets[NET[c]];
@@ -207,6 +218,9 @@
   const tip = document.getElementById("tip");
   let layer = Math.max(0, D.layer_current.indexOf(true));
   let logScale = true;
+  // Shown state, and whether its temperature is the colour.
+  let time = TH ? TH.times.length - 1 : 0;
+  let showT = !!TH;
   let lines = [];
   const S = Math.max(1, Math.floor(Math.min(1200 / NX, 800 / NY)));
   canvas.width = NX * S;
@@ -229,7 +243,10 @@
       for (let ix = 0; ix < NX; ix++) {
         const c = idx(layer, ix, iy), p = (iy * NX + ix) * 4;
         let rgb;
-        if (NET[c] < 0) rgb = [200, 200, 200];
+        if (showT) {
+          const t = TEMP[time][c], range = TH.max_c - TH.min_c;
+          rgb = Number.isNaN(t) ? [200, 200, 200] : colour(range > 0 ? (t - TH.min_c) / range : 0.5);
+        } else if (NET[c] < 0) rgb = [200, 200, 200];
         else if (!solved(c)) rgb = [150, 150, 150];
         else if (GRP[c] >= 0) rgb = [70, 70, 70];
         else rgb = colour(span > 0 ? (V[c] - D.v_min_mv) / span : 0.5);
@@ -448,13 +465,43 @@
     bar.appendChild(b);
   });
   document.getElementById("log").addEventListener("change", (e) => { logScale = e.target.checked; draw(); });
-  document.getElementById("lo").textContent = round(D.v_min_mv, 4) + " mV";
-  document.getElementById("hi").textContent = round(D.v_max_mv, 4) + " mV";
-  document.getElementById("ref").textContent = "(0 mV: " + D.ref + ")";
+  function legend() {
+    const text = (id, s) => { document.getElementById(id).textContent = s; };
+    text("lo", showT ? round(TH.min_c, 2) + " °C" : round(D.v_min_mv, 4) + " mV");
+    text("hi", showT ? round(TH.max_c, 2) + " °C" : round(D.v_max_mv, 4) + " mV");
+    text("ref", showT ? "" : "(0 mV: " + D.ref + ")");
+    if (TH) text("time-text", timeText());
+  }
+  const timeText = () => (TH.times[time] === null ? "steady state" : "t = " + TH.times[time] + " s");
+  let last = null;
+  if (TH) {
+    const slider = document.getElementById("time");
+    document.getElementById("thermal").hidden = false;
+    slider.max = String(TH.times.length - 1);
+    slider.value = String(time);
+    slider.addEventListener("input", () => {
+      time = Number(slider.value);
+      legend();
+      // The text of the last click follows the time.
+      if (last) tip.textContent = describe(probe(last[0], last[1], last[2]), lines.length);
+      draw();
+    });
+    document.getElementById("show-t").addEventListener("change", (e) => {
+      showT = e.target.checked;
+      legend();
+      draw();
+    });
+  }
+  legend();
 
   function describe(p, n) {
-    if (!p.copper) return p.layer + " " + p.x_mm + ", " + p.y_mm + " mm\nno copper";
-    let s = p.layer + " " + p.x_mm + ", " + p.y_mm + " mm\nnet " + p.net;
+    let s = p.layer + " " + p.x_mm + ", " + p.y_mm + " mm";
+    if (TH && p.t_c !== undefined && p.t_c !== null) {
+      s += "\nT " + p.t_c + " °C (" + timeText() + ")";
+      for (const q of p.parts) s += "\n" + q.name + ": " + round(q.t_c, 3) + " °C";
+    }
+    if (!p.copper) return s + "\nno copper";
+    s += "\nnet " + p.net;
     if (p.v_mv === null) return s + "\nnot solved (no path to a sink)";
     s += "\nV " + p.v_mv + " mV\n|J| " + p.j_a_mm2 + " A/mm²";
     if (p.dir_deg !== null) s += "\ndirection " + p.dir_deg + "°";
@@ -470,6 +517,7 @@
   function click(l, x, y) {
     const p = probe(l, x, y);
     lines = p.group ? streamlines(p.group.index) : [];
+    last = [l, x, y];
     return p;
   }
 
@@ -498,7 +546,7 @@
 
   draw();
 
-  // Scripted checks: #test=click:<layer>:<x>:<y>;... writes JSON into #test-out.
+  // Scripted checks: #test=time:<index>;click:<layer>:<x>:<y>;... writes JSON into #test-out.
   const m = /^#test=(.*)$/.exec(decodeURIComponent(location.hash || ""));
   if (m) {
     const out = { layers: D.layers, clicks: [] };
@@ -523,6 +571,7 @@
         out.hf.probes.push(v >= 0 ? hfProbe(v, l, Number(a[2]), Number(a[3])) : { view: "potential" });
         continue;
       }
+      if (a[0] === "time" && TH) { time = Number(a[1]); legend(); }
       if (a[0] !== "click") continue;
       const l = D.layers.indexOf(a[1]);
       const p = click(l, Number(a[2]), Number(a[3]));

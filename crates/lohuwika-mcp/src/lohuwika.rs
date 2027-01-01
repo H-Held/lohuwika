@@ -3,6 +3,7 @@
 //! Find the `lohuwika` binary and check its version (`lohuwika --version --json`,
 //! LoHuWiKa#020).
 
+use crate::program;
 use lohuwika_core::version::{check_against, API_VERSION};
 use std::ffi::OsString;
 use std::io::Read;
@@ -62,22 +63,11 @@ impl LohuwikaStatus {
 /// [`NOT_FOUND`], or `LoHuWiKa not found at <path> (LOHUWIKA_BIN)` for a wrong
 /// `LOHUWIKA_BIN`.
 pub fn find(lohuwika_bin: Option<&OsString>, path: Option<&OsString>) -> Result<PathBuf, String> {
-    if let Some(bin) = lohuwika_bin.filter(|b| !b.is_empty()) {
-        let p = PathBuf::from(bin);
-        if p.is_file() {
-            return Ok(p);
-        }
-        return Err(format!(
-            "LoHuWiKa not found at {} (LOHUWIKA_BIN)",
-            p.display()
-        ));
+    if let Some(named) = program::from_variable("LoHuWiKa", "LOHUWIKA_BIN", lohuwika_bin) {
+        return named;
     }
     let name = format!("lohuwika{}", std::env::consts::EXE_SUFFIX);
-    path.into_iter()
-        .flat_map(std::env::split_paths)
-        .map(|d| d.join(&name))
-        .find(|p| p.is_file())
-        .ok_or_else(|| NOT_FOUND.to_owned())
+    program::in_path(&name, path).ok_or_else(|| NOT_FOUND.to_owned())
 }
 
 /// Run `<bin> --version --json` and apply the compatibility rule of LoHuWiKa#020.
@@ -211,21 +201,21 @@ mod tests {
 #[allow(clippy::unwrap_used)]
 mod run_tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    use crate::checks::TempDir;
+    use crate::test_script::script;
 
-    fn script(name: &str, body: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("lohuwika-mcp-run-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        let p = d.join(name);
-        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        p
+    fn temp() -> TempDir {
+        TempDir::new(&std::env::temp_dir()).unwrap()
     }
 
     #[test]
     fn large_output_does_not_block() {
         // 200 KiB of output: more than a pipe holds.
-        let big = script("big", "head -c 204800 /dev/zero | tr '\\0' x; echo");
+        let d = temp();
+        let big = script(
+            &d.0.join("big"),
+            "head -c 204800 /dev/zero | tr '\\0' x; echo",
+        );
         let t = Instant::now();
         assert_eq!(
             check(&big, "0.1.0"),
@@ -243,7 +233,8 @@ mod run_tests {
         #[test]
         fn a_pipe_kept_open_by_a_grandchild_ends_at_the_limit() {
             let ok = version_ok_json();
-            let kept = script("kept", &format!("(sleep 30 &) ; echo '{ok}'"));
+            let d = temp();
+            let kept = script(&d.0.join("kept"), &format!("(sleep 30 &) ; echo '{ok}'"));
             let t = Instant::now();
             assert_eq!(
                 check(&kept, "0.1.0"),

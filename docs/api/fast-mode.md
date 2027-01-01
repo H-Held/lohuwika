@@ -82,6 +82,7 @@ Nodes with little ripple can differ more than the oscillation: a blocked base wi
 | Newton iteration fails at a level | the run starts again at the next finer level, then in normal mode; `notice: fast mode: Newton iteration failed, result computed at level <n>` |
 | circuit runs on the general solver (`--timing` shows `fallback`) | normal mode: `notice: fast mode off: the general solver (<reason>) has no guard against drifting oscillations, result computed in normal mode` |
 | `--cosim` or `--power` | normal mode, with a notice |
+| `.options method=gear` | normal mode: `notice: fast mode off: method=gear has no guard against drifting oscillations, result computed in normal mode` |
 | other simulation error at a fast level | the usual text plus `; try without --fast or a lower level` |
 
 ## Errors

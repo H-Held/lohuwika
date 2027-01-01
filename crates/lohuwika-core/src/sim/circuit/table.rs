@@ -5,12 +5,13 @@
 use super::compiled::{self, Stop};
 use super::linexact;
 use super::pack::{Packer, ALL_BITS};
+use super::reduce;
 use super::spill::{self, free_above_reserve, RamUse, SpillFile};
 use super::transient::{self, Counts, Rows};
-use super::{Circuit, Sample, Settings, SimResult};
+use super::{Circuit, Method, Sample, Settings, SimResult};
 use crate::error::{Error, Result};
 use crate::pattern::PatternDetector;
-use crate::period_cache::PeriodCacheReport;
+use crate::period_cache::{PeriodCacheCounts, PeriodCacheReport};
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -454,7 +455,7 @@ fn unpacked(packer: &mut Packer, raw: &[u8], rows: usize, columns: usize) -> Vec
 }
 
 /// Newton failure of the compiled solver, the cue to try the next finer fast level.
-const NEWTON_FAILED: &str = "Newton iteration failed";
+pub(super) const NEWTON_FAILED: &str = "Newton iteration failed";
 
 /// Hint after an error of a run in fast mode (LoHuWiKa#164).
 const FAST_HINT: &str = "; try without --fast or a lower level";
@@ -530,7 +531,7 @@ pub struct Step<'a> {
     /// The detector of [`Settings::pattern`]; it has seen the row.
     pub pattern: Option<&'a PatternDetector>,
     /// Counters of the period cache of [`Settings::period_cache`] (LoHuWiKa#031).
-    pub cache: Option<crate::period_cache::PeriodCacheCounts>,
+    pub cache: Option<PeriodCacheCounts>,
 }
 
 /// Rows for a table and for somebody who watches the run.
@@ -565,6 +566,8 @@ struct Watched<'a> {
     detector: PatternDetector,
     /// Time of the last row.
     last: f64,
+    /// Counters for a solver without the period cache; `None`: it is not asked for.
+    cache: Option<PeriodCacheCounts>,
 }
 
 impl RowSink for Watched<'_> {
@@ -582,6 +585,7 @@ impl RowSink for Watched<'_> {
     fn step(&mut self, step: &Step<'_>) {
         self.sink.step(&Step {
             pattern: Some(&self.detector),
+            cache: step.cache.or(self.cache),
             ..*step
         });
     }
@@ -638,6 +642,10 @@ pub(super) fn drive(
         sink,
         detector,
         last: 0.0,
+        cache: cfg
+            .period_cache
+            .as_ref()
+            .map(|_| PeriodCacheCounts::default()),
     };
     let mut ran = solve(c, cfg, warning, &mut watched)?;
     let mut report = watched.detector.report();
@@ -647,9 +655,14 @@ pub(super) fn drive(
     }
     ran.result.pattern = Some(Box::new(report));
     if cfg.period_cache.is_some() && ran.result.period_cache.is_none() {
-        // Only the compiled solver has the cache.
+        // Only the compiled solver has the cache, and not with Gear.
+        let gear = cfg.method == Method::BDF2 && ran.fallback.is_none();
         ran.result.period_cache = Some(Box::new(PeriodCacheReport {
-            off: Some("the general solver runs this circuit"),
+            off: Some(if gear {
+                "method=gear has no cache"
+            } else {
+                "the general solver runs this circuit"
+            }),
             ..PeriodCacheReport::default()
         }));
     }
@@ -670,9 +683,22 @@ fn hand_out(sink: &mut dyn RowSink, row: &[f64], counts: Counts) -> bool {
     sink.done()
 }
 
+/// [`solve_all`], on the smaller circuit with [`Settings::reduce`] (LoHuWiKa#358).
+fn solve(
+    c: &Circuit,
+    cfg: &Settings,
+    warning: &mut String,
+    sink: &mut dyn RowSink,
+) -> Result<Streamed> {
+    if cfg.reduce {
+        return reduce::run(c, cfg, sink, |c, sink| solve_all(c, cfg, warning, sink));
+    }
+    solve_all(c, cfg, warning, sink)
+}
+
 /// [`Settings::linexact`] (LoHuWiKa#081): exact steps if the circuit is eligible, else
 /// [`solve_normal`] with the notice why not.
-fn solve(
+fn solve_all(
     c: &Circuit,
     cfg: &Settings,
     warning: &mut String,

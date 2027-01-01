@@ -3,7 +3,7 @@
 //! LoHuWiKa#003: `docs/TEST_PAIRS.md` names a positive and a negative test that exist for every
 //! command, option, diagnostic code and listed feature.
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -207,38 +207,6 @@ fn every_feature_has_a_test_pair() {
 }
 
 #[test]
-fn missing_and_unknown_tests_are_found() {
-    let (doc, _) = repo_doc("docs/TEST_PAIRS.md");
-    let needed = needed();
-    let row = doc
-        .lines()
-        .find(|l| l.starts_with("| E1081 |"))
-        .expect("row");
-    let negative = rows(row)[0].negative[0].clone();
-    let with = |new: &str| problems(&doc.replace(row, new), &needed);
-
-    let both = ["positive", "negative"].map(|k| format!("TEST_PAIRS: E1081: missing {k} test"));
-    assert_eq!(with(""), both, "code without a row");
-    let empty = row.replace(&format!("`{negative}`"), "");
-    assert_eq!(with(&empty), ["TEST_PAIRS: E1081: missing negative test"]);
-    for unknown in [
-        "cli/calc_cli::nope",
-        "cli/nope::c5_via",
-        "nope",
-        // A helper function, an ignored test, fixtures that do not exist.
-        "cli/calc_cli::refused",
-        "cli/differential::rust_cli_matches_cpp_cli_on_all_netlists",
-        "library/invalid/E1081_nope",
-        "library/valid/nope",
-    ] {
-        assert_eq!(
-            with(&row.replace(&negative, unknown)),
-            [format!("TEST_PAIRS: E1081: unknown test {unknown}")]
-        );
-    }
-}
-
-#[test]
 fn help_and_sources_are_read() {
     let help = "Usage:\n  lohuwika [--trace <dir>] <command>\n  lohuwika run [options] <n>   text\n\
                 \x20 lohuwika calc rc --r <Ohm>\n  lohuwika cache info|clear\n  lohuwika --help   text\n\n\
@@ -253,4 +221,40 @@ fn help_and_sources_are_read() {
     assert!(commands_and_options(help).iter().eq(want), "{help}");
     let text = "// E0001\nf(\"E0002\", \"W0003: x\"); let e = E12345;\n#[cfg(test)]\nmod tests { \"E0004\" }";
     assert!(codes_in(text).iter().eq(["E0002", "W0003"]));
+}
+
+mod speed_medium {
+    use super::*;
+
+    #[test]
+    fn missing_and_unknown_tests_are_found() {
+        let (doc, _) = repo_doc("docs/TEST_PAIRS.md");
+        let needed = needed();
+        let row = doc
+            .lines()
+            .find(|l| l.starts_with("| E1081 |"))
+            .expect("row");
+        let negative = rows(row)[0].negative[0].clone();
+        let with = |new: &str| problems(&doc.replace(row, new), &needed);
+
+        let both = ["positive", "negative"].map(|k| format!("TEST_PAIRS: E1081: missing {k} test"));
+        assert_eq!(with(""), both, "code without a row");
+        let empty = row.replace(&format!("`{negative}`"), "");
+        assert_eq!(with(&empty), ["TEST_PAIRS: E1081: missing negative test"]);
+        for unknown in [
+            "cli/calc_cli::nope",
+            "cli/nope::c5_via",
+            "nope",
+            // A helper function, an ignored test, fixtures that do not exist.
+            "cli/calc_cli::refused",
+            "cli/differential::rust_cli_matches_cpp_cli_on_all_netlists",
+            "library/invalid/E1081_nope",
+            "library/valid/nope",
+        ] {
+            assert_eq!(
+                with(&row.replace(&negative, unknown)),
+                [format!("TEST_PAIRS: E1081: unknown test {unknown}")]
+            );
+        }
+    }
 }

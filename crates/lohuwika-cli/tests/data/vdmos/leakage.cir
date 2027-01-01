@@ -1,0 +1,8 @@
+VDMOS below the threshold at 48 V, rds = 1 MOhm (LoHuWiKa#221 R5)
+Vd d 0 48
+Vg g 0 0
+M1 d g 0 nfet
+.model nfet VDMOS(nchan vto=2.2 kp=60 lambda=0.01 rds=1Meg ksubthres=0.12 is=2p n=1.05 bv=60 ibv=250u)
+.options reltol=1e-9 abstol=1e-15
+.dc Vg 0 2.2 0.1
+.end

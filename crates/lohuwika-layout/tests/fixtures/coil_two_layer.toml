@@ -1,0 +1,7 @@
+[dc]
+grid_mm = 0.1
+
+[[coil]]
+name = "fold"
+from = { layer = "F.Cu", from = [4, 4], to = [5.5, 6] }
+to = { layer = "B.Cu", from = [4, 4], to = [5.5, 6] }

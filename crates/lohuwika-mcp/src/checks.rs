@@ -6,15 +6,20 @@
 //! - DRC: copy of the live board by IPC `SaveCopyOfDocument` into a private temporary
 //!   folder, with the project's `.kicad_pro` and `.kicad_dru` next to it under the copy's
 //!   base name, then `kicad-cli pcb drc --format json --units mm`.
-//! - ERC: `kicad-cli sch erc --format json --units mm` on the saved root schematic.
+//! - ERC: `kicad-cli sch erc --format json --units mm` on a copy of the saved schematic with all
+//!   its sheets.
 //!
 //! The user's files are never written: `--save-board` and `--refill-zones` are never
 //! passed, the copy never has the path of the original. Spec: `docs/api/mcp.md`.
 
+use crate::board::DOCTYPE_PCB;
+pub use crate::board::NO_DOCUMENT;
 use crate::error::McpError;
 use crate::kicad::{KicadClient, KicadError, AS_UNHANDLED};
 use crate::kicad_cli::{self, RunError};
+use crate::leftovers;
 use crate::proto::{self, Writer};
+use crate::schematic::{self, Schematic};
 use crate::server::{Context, Log};
 use crate::tools::{Component, Kind, Level, Param, Tool};
 use serde_json::{json, Map, Value};
@@ -25,8 +30,6 @@ use std::time::Duration;
 
 /// Time limit of one `kicad-cli` run.
 pub const RUN_TIMEOUT: Duration = Duration::from_secs(120);
-/// Text when no board or schematic is open.
-pub const NO_DOCUMENT: &str = "no open document";
 /// Warning of `run_erc` on KiCad without a live schematic (eda#002 missing).
 pub const UNSAVED_WARNING: &str = "schematic may have unsaved changes; ERC ran on the saved file";
 /// Most bytes of a report read.
@@ -34,7 +37,6 @@ const MAX_REPORT: u64 = 64 * 1024 * 1024;
 
 /// `kiapi.common.types.DocumentType`.
 const DOCTYPE_SCHEMATIC: u64 = 1;
-const DOCTYPE_PCB: u64 = 3;
 const DOCTYPE_PROJECT: u64 = 6;
 
 /// Settings of the check tools.
@@ -251,7 +253,10 @@ pub fn encode_expand_project(texts: &[&str]) -> Vec<u8> {
 }
 
 /// Open documents of one type; none when no editor handles the type (`AS_UNHANDLED`).
-fn open_documents(k: &KicadClient, doc_type: u64) -> Result<Vec<OpenDocument>, McpError> {
+pub(crate) fn open_documents(
+    k: &KicadClient,
+    doc_type: u64,
+) -> Result<Vec<OpenDocument>, McpError> {
     match k.request(
         "kiapi.common.commands.GetOpenDocuments",
         &encode_get_open_documents(doc_type),
@@ -276,8 +281,21 @@ fn kicad_binary_path(k: &KicadClient) -> Option<PathBuf> {
     (!p.is_empty()).then(|| PathBuf::from(p))
 }
 
+/// Folder and name of the open project: from the open board, else from `${KIPRJMOD}` and
+/// `${PROJECTNAME}`. `None`: no project open. Also used by the simulation tools (LoHuWiKa#025).
+///
+/// # Errors
+/// KiCad problems of `GetOpenDocuments`.
+pub fn open_project(k: &KicadClient) -> Result<Option<(String, String)>, McpError> {
+    let pcb = open_documents(k, DOCTYPE_PCB)?
+        .into_iter()
+        .find(|d| !d.project_dir.is_empty() && !d.project_name.is_empty())
+        .map(|d| (d.project_dir, d.project_name));
+    Ok(pcb.or_else(|| project_from_variables(k)))
+}
+
 /// Folder and name of the active project from `${KIPRJMOD}` and `${PROJECTNAME}`.
-fn project_from_variables(k: &KicadClient) -> Option<(String, String)> {
+pub(crate) fn project_from_variables(k: &KicadClient) -> Option<(String, String)> {
     let r = k
         .request(
             "kiapi.common.commands.ExpandTextVariables",
@@ -296,12 +314,19 @@ fn project_from_variables(k: &KicadClient) -> Option<(String, String)> {
 // ---------------------------------------------------------------------------------------
 
 /// Private temporary folder, removed on drop.
-struct TempDir(PathBuf);
+pub(crate) struct TempDir(pub(crate) PathBuf);
 
 impl TempDir {
-    fn new(root: &Path) -> Result<Self, McpError> {
-        let fail =
-            |e: String| McpError::check_failed(format!("cannot create a temporary folder: {e}"));
+    pub(crate) fn new(root: &Path) -> Result<Self, McpError> {
+        Self::create(root, "check").map_err(McpError::check_failed)
+    }
+
+    /// `lohuwika-mcp-<what>-<process>-<random>` in `root`.
+    ///
+    /// # Errors
+    /// The text says why there is no folder.
+    pub(crate) fn create(root: &Path, what: &str) -> Result<Self, String> {
+        let fail = |e: String| format!("cannot create a temporary folder: {e}");
         let mut r = [0u8; 8];
         getrandom::fill(&mut r).map_err(|e| fail(e.to_string()))?;
         let hex: String = r.iter().map(|x| format!("{x:02x}")).collect();
@@ -312,7 +337,7 @@ impl TempDir {
                 .map_err(|e| fail(e.to_string()))?
                 .join(root)
         };
-        let p = root.join(format!("lohuwika-mcp-check-{}-{hex}", std::process::id()));
+        let p = root.join(format!("lohuwika-mcp-{what}-{}-{hex}", std::process::id()));
         // Windows: the user's temporary folder is private already.
         #[cfg_attr(not(unix), allow(unused_mut))]
         let mut b = std::fs::DirBuilder::new();
@@ -321,7 +346,7 @@ impl TempDir {
             use std::os::unix::fs::DirBuilderExt;
             b.mode(0o700);
         }
-        b.create(&p).map_err(|e| fail(e.to_string()))?;
+        leftovers::folder(&p, || b.create(&p)).map_err(|e| fail(e.to_string()))?;
         Ok(Self(p))
     }
 }
@@ -329,10 +354,11 @@ impl TempDir {
 impl Drop for TempDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
+        leftovers::forget_folder(&self.0);
     }
 }
 
-fn find_cli(cfg: &CheckConfig, k: &KicadClient) -> Result<PathBuf, McpError> {
+pub(crate) fn find_cli(cfg: &CheckConfig, k: &KicadClient) -> Result<PathBuf, McpError> {
     let from_kicad = if cfg.kicad_cli.as_ref().is_some_and(|v| !v.is_empty()) {
         None
     } else {
@@ -346,15 +372,15 @@ fn find_cli(cfg: &CheckConfig, k: &KicadClient) -> Result<PathBuf, McpError> {
     .map_err(McpError::component_unavailable)
 }
 
-/// Run `kicad-cli` and read its JSON report.
-fn run_cli(
+/// Run `kicad-cli` for `what` (`DRC`); an exit code that is not in `good` is an error.
+pub(crate) fn run_checked(
     cfg: &CheckConfig,
-    check: Check,
+    what: &str,
     cli: &Path,
     args: &[&OsStr],
     cwd: &Path,
-    report: &Path,
-) -> Result<Value, McpError> {
+    good: &[i32],
+) -> Result<(), McpError> {
     let shown: Vec<String> = args
         .iter()
         .map(|a| a.to_string_lossy().into_owned())
@@ -365,14 +391,13 @@ fn run_cli(
         Err(RunError::Timeout) => {
             return Err(McpError::check_timeout(format!(
                 "{} did not finish within {} s",
-                check.name(),
+                what,
                 cfg.timeout.as_secs()
             )))
         }
-        Err(RunError::Start(t)) => return Err(McpError::check_failed(t)),
+        Err(RunError::Start(t) | RunError::Wait(t)) => return Err(McpError::check_failed(t)),
     };
-    // 5 = ERR_RC_VIOLATIONS (only with --exit-code-violations, never passed): findings.
-    if !matches!(o.status.code(), Some(0 | 5)) {
+    if !o.status.code().is_some_and(|c| good.contains(&c)) {
         let how = match o.status.code() {
             Some(c) => format!("exit code {c}"),
             None => signal_text(&o.status),
@@ -389,6 +414,20 @@ fn run_cli(
         };
         return Err(McpError::check_failed(msg));
     }
+    Ok(())
+}
+
+/// Run `kicad-cli` and read its JSON report.
+fn run_cli(
+    cfg: &CheckConfig,
+    check: Check,
+    cli: &Path,
+    args: &[&OsStr],
+    cwd: &Path,
+    report: &Path,
+) -> Result<Value, McpError> {
+    // 5 = ERR_RC_VIOLATIONS (only with --exit-code-violations, never passed): findings.
+    run_checked(cfg, check.name(), cli, args, cwd, &[0, 5])?;
     let unreadable =
         |r: String| McpError::check_failed(format!("cannot read {} report: {r}", check.name()));
     let f = std::fs::File::open(report).map_err(|e| unreadable(e.to_string()))?;
@@ -413,25 +452,33 @@ fn signal_text(_s: &std::process::ExitStatus) -> String {
     "no exit code".to_owned()
 }
 
-fn run_drc(cfg: &CheckConfig, ctx: &Context, args: &Map<String, Value>) -> Result<Value, McpError> {
-    let sev = Severity::parse(args)?;
-    ctx.require(Component::Kicad)?;
-    let k = &ctx.kicad;
+/// The board open in KiCad and its plain file name: KiCad's text must not steer the copy out
+/// of the temporary folder.
+pub(crate) fn open_pcb(k: &KicadClient) -> Result<(OpenDocument, OsString), McpError> {
+    let none = || McpError::no_document(NO_DOCUMENT);
     let doc = open_documents(k, DOCTYPE_PCB)?
         .into_iter()
         .next()
-        .ok_or_else(|| McpError::no_document(NO_DOCUMENT))?;
-    // Only a plain file name: KiCad's text must not steer the copy out of the folder.
+        .ok_or_else(none)?;
     let file_name = Path::new(&doc.file_name)
         .file_name()
         .filter(|n| Path::new(n).extension() == Some(OsStr::new("kicad_pcb")))
-        .ok_or_else(|| McpError::no_document(NO_DOCUMENT))?
+        .ok_or_else(none)?
         .to_owned();
-    let original = Path::new(&doc.project_dir).join(&file_name);
-    let cli = find_cli(cfg, k)?;
-    let tmp = TempDir::new(&cfg.temp_root)?;
-    let copy = tmp.0.join(&file_name);
-    if copy == original {
+    Ok((doc, file_name))
+}
+
+/// Copy of the live board `doc` as `file_name` in a private temporary folder
+/// (`SaveCopyOfDocument`). Returns the folder and the copy.
+pub(crate) fn save_board_copy(
+    k: &KicadClient,
+    doc: &OpenDocument,
+    file_name: &OsStr,
+    temp_root: &Path,
+) -> Result<(TempDir, PathBuf), McpError> {
+    let tmp = TempDir::new(temp_root)?;
+    let copy = tmp.0.join(file_name);
+    if copy == Path::new(&doc.project_dir).join(file_name) {
         // KiCad saves the original for its own path (R3): never ask for that.
         return Err(McpError::check_failed(
             "board copy would replace the original",
@@ -449,6 +496,17 @@ fn run_drc(cfg: &CheckConfig, ctx: &Context, args: &Map<String, Value>) -> Resul
             "KiCad did not write the board copy {copy_text}"
         )));
     }
+    Ok((tmp, copy))
+}
+
+fn run_drc(cfg: &CheckConfig, ctx: &Context, args: &Map<String, Value>) -> Result<Value, McpError> {
+    let sev = Severity::parse(args)?;
+    ctx.require(Component::Kicad)?;
+    let k = &ctx.kicad;
+    let (doc, file_name) = open_pcb(k)?;
+    let original = Path::new(&doc.project_dir).join(&file_name);
+    let cli = find_cli(cfg, k)?;
+    let (tmp, copy) = save_board_copy(k, &doc, &file_name, &cfg.temp_root)?;
     let mut warnings = Vec::new();
     let project_files = copy_project_files(&doc, &copy)?;
     if !project_files.iter().any(|f| f.ends_with(".kicad_pro")) {
@@ -512,10 +570,14 @@ fn run_erc(cfg: &CheckConfig, ctx: &Context, args: &Map<String, Value>) -> Resul
     let sev = Severity::parse(args)?;
     ctx.require(Component::Kicad)?;
     let k = &ctx.kicad;
-    let schematic = saved_schematic(k)?;
+    let saved = saved_schematic(k)?;
     let cli = find_cli(cfg, k)?;
     let tmp = TempDir::new(&cfg.temp_root)?;
     let report = tmp.0.join("erc.json");
+    // `kicad-cli` writes the `.kicad_prl` next to its input (LoHuWiKa#377).
+    let copy = Schematic::read(&schematic::normal(&saved))
+        .map_err(|bad| schematic::broken(cfg, &cli, &tmp.0, &bad))?
+        .copy(&tmp.0.join("project"))?;
     let cli_args: Vec<&OsStr> = vec![
         OsStr::new("sch"),
         OsStr::new("erc"),
@@ -526,7 +588,7 @@ fn run_erc(cfg: &CheckConfig, ctx: &Context, args: &Map<String, Value>) -> Resul
         OsStr::new(sev.flag()),
         OsStr::new("--output"),
         report.as_os_str(),
-        schematic.as_os_str(),
+        copy.as_os_str(),
     ];
     let r = run_cli(cfg, Check::Erc, &cli, &cli_args, &tmp.0, &report)?;
     let findings = parse_erc(&r)
@@ -536,14 +598,14 @@ fn run_erc(cfg: &CheckConfig, ctx: &Context, args: &Map<String, Value>) -> Resul
         &r,
         findings,
         sev,
-        &schematic,
+        &saved,
         None,
         vec![Value::from(UNSAVED_WARNING)],
     ))
 }
 
 /// The saved root schematic of the open project.
-fn saved_schematic(k: &KicadClient) -> Result<PathBuf, McpError> {
+pub(crate) fn saved_schematic(k: &KicadClient) -> Result<PathBuf, McpError> {
     let sch_name = open_documents(k, DOCTYPE_SCHEMATIC)?
         .into_iter()
         .next()

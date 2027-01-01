@@ -3,7 +3,7 @@
 //! LoHuWiKa#008: `lohuwika run --threads` and `threads` of the project file: the cores of one
 //! run, with the same output for every count.
 
-mod support;
+use crate::support;
 
 use serde_json::Value;
 use std::fmt::Write as _;

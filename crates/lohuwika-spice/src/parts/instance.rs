@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use lohuwika_libformat::part::def::{ElementKind, ModelKind, ParamDef, PartDef, RawValue};
+use lohuwika_libformat::part::fuse;
 use lohuwika_libformat::util::fmt_g;
 
 use super::library::{PartError, PartLibrary, Place};
@@ -98,7 +99,7 @@ fn features(
 
 /// Parameter `name` of the part. A `primitive` part also accepts the name of the element
 /// parameter that is mapped 1:1 to a part parameter (`r` for `resistance`).
-fn find_param<'a>(def: &'a PartDef, name: &str) -> Option<&'a ParamDef> {
+pub(crate) fn find_param<'a>(def: &'a PartDef, name: &str) -> Option<&'a ParamDef> {
     if let Some(p) = def.param(name) {
         return Some(p);
     }
@@ -182,7 +183,7 @@ impl PartLibrary {
 }
 
 /// `given` on a card means the parameter `name` of the part.
-fn is(def: &PartDef, given: &str, name: &str) -> bool {
+pub(crate) fn is(def: &PartDef, given: &str, name: &str) -> bool {
     find_param(def, given).is_some_and(|p| p.name == name)
 }
 
@@ -289,6 +290,18 @@ pub(crate) fn settings(
     if !errors.is_empty() {
         return Err(errors);
     }
+    let element = def.fuse.as_ref().map(|f| {
+        let default = || {
+            def.param(fuse::RATING)
+                .and_then(|p| Given::from_raw("", &p.default).number(p))
+        };
+        let rating = set.get(fuse::RATING).copied().flatten().or_else(default);
+        f.element(&def.id, rating.unwrap_or(0.0))
+    });
+    let element = match element.transpose() {
+        Ok(e) => e,
+        Err((code, text)) => return Err(vec![PartError::new(code, place, text)]),
+    };
     for p in &def.params {
         if let Some(f) = p.feature.as_ref().filter(|f| !s.features.contains(*f)) {
             s.disabled.insert(p.name.clone(), f.clone());
@@ -300,6 +313,12 @@ pub(crate) fn settings(
         };
         if let Some(v) = value {
             s.params.insert(p.name.clone(), v);
+        }
+    }
+    // The row of the rating (LoHuWiKa#038), not the defaults of the parameters.
+    if let Some(e) = element {
+        for (name, v) in [("r_cold", e.r_cold), ("c_th", e.c_th), ("r_th", e.r_th)] {
+            s.params.insert(name.to_owned(), v);
         }
     }
     Ok(s)

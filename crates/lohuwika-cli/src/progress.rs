@@ -170,7 +170,7 @@ impl<'a> Meter<'a> {
             now: [0; 3],
             stepped: false,
             auto: false,
-            patterns: patterns("off", None),
+            patterns: patterns("off", None, None),
         }
     }
 
@@ -189,7 +189,7 @@ impl<'a> Meter<'a> {
         self.stop = stop;
         if let Some(probe) = probe {
             self.auto = probe.is_none();
-            self.patterns = patterns("searching", None);
+            self.patterns = patterns("searching", None, None);
             self.patterns["probe"] = json!(probe);
         }
         self.first(
@@ -265,8 +265,8 @@ impl<'a> Meter<'a> {
                 PatternStatus::NotSettled => "not_settled",
                 PatternStatus::NoPattern => "no_pattern",
             };
-            self.patterns = patterns(status, Some(r));
-            self.patterns["cache"] = cache(result.period_cache.as_ref().map(|c| c.counts));
+            let counts = result.period_cache.as_ref().map(|c| c.counts);
+            self.patterns = patterns(status, Some(r), counts);
         }
     }
 
@@ -287,8 +287,12 @@ impl<'a> Meter<'a> {
     }
 }
 
-/// The object `patterns`.
-fn patterns(status: &str, report: Option<&PatternReport>) -> Value {
+/// The object `patterns`, with `patterns.cache` from `counts`.
+fn patterns(
+    status: &str,
+    report: Option<&PatternReport>,
+    counts: Option<PeriodCacheCounts>,
+) -> Value {
     json!({
         "enabled": status != "off",
         "probe": report.map(|r| &r.probe),
@@ -297,7 +301,7 @@ fn patterns(status: &str, report: Option<&PatternReport>) -> Value {
         "settled_at_s": report.and_then(|r| r.settled_at_s),
         "edges_seen": report.map_or(0, |r| r.edges_seen),
         "cycles_compared": report.map_or(0, |r| r.cycles_compared),
-        "cache": cache(None),
+        "cache": cache(counts),
     })
 }
 
@@ -353,8 +357,7 @@ impl RowSink for Meter<'_> {
                 PatternStatus::NotSettled => "not_settled",
                 PatternStatus::NoPattern => "searching",
             };
-            self.patterns = patterns(status, Some(&r));
-            self.patterns["cache"] = cache(step.cache);
+            self.patterns = patterns(status, Some(&r), step.cache);
             if self.auto && r.status == PatternStatus::NoPattern {
                 self.patterns["probe"] = Value::Null;
             }

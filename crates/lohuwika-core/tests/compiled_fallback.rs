@@ -50,19 +50,6 @@ fn settings(compiled: bool) -> Settings {
     }
 }
 
-fn bits(c: &Circuit, s: &Settings) -> Vec<u64> {
-    let r = c.run(s).unwrap();
-    r.samples
-        .iter()
-        .flat_map(|x| {
-            std::iter::once(x.time)
-                .chain(x.volts.iter().copied())
-                .chain(x.amps.iter().copied())
-        })
-        .map(f64::to_bits)
-        .collect()
-}
-
 // TC-163-1: this test asserted the fallback `Early effect` (LoHuWiKa#162 R6, C9). LoHuWiKa#163
 // R1 compiles the Early effect: the stage now runs compiled and stays within the limit of R3.
 // The fallback with the same bits is checked with a setting the compiled solver still
@@ -180,7 +167,9 @@ fn pnp_early_effect_runs_compiled_within_the_limit() {
 }
 
 #[test]
-fn gear_runs_on_the_general_solver_with_the_same_bits() {
+// TC-364-1: Gear alone runs compiled now (LoHuWiKa#364 R4, `compiled_parts.rs`). With the fast
+// mode, which only the Rust API still combines with it, it stays on the general solver.
+fn gear_in_fast_mode_runs_on_the_general_solver_with_the_same_bits() {
     // RC low pass (the transistor stage needs more than the step limit with Gear, also on
     // the general solver).
     let mut c = Circuit::new();
@@ -199,9 +188,24 @@ fn gear_runs_on_the_general_solver_with_the_same_bits() {
         method: Method::BDF2,
         ..settings(compiled)
     };
-    let table = c.run_table(&gear(true)).unwrap();
-    assert_eq!(table.fallback, Some("integration method"));
-    assert_eq!(bits(&c, &gear(true)), bits(&c, &gear(false)));
+    let mut fast = gear(true);
+    fast.set_fast(
+        2,
+        2e-5,
+        Some(fast.rel_tol),
+        Some(fast.abs_tol),
+        fast.max_step,
+    );
+    let table = c.run_table(&fast).unwrap();
+    assert_eq!(
+        (table.fallback, table.fast),
+        (Some("integration method"), None)
+    );
+    let got = table.into_samples();
+    let want = c.run(&gear(false)).unwrap();
+    assert!(want.samples.len() > 100);
+    assert_eq!(got.samples, want.samples);
+    assert_eq!(c.run_table(&gear(true)).unwrap().fallback, None);
 }
 
 #[test]

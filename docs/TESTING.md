@@ -14,7 +14,7 @@ repository root.
 | Fast tests | `cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow` |
 | Library data | `cargo run --release --locked -p lohuwika-libcheck -- check --deny-warnings library/` |
 
-17 tests are `#[ignore]`. The tests that compare with C++ binaries are described
+24 tests are `#[ignore]`. The tests that compare with C++ binaries are described
 in [RUST_MIGRATION.md](RUST_MIGRATION.md#using-the-c-reference-after-r4). The
 KiCad DRC tests need `kicad-cli`. The co-simulation test against a real
 endpoint needs env `LOHUWIKA_EMU` (path of a `lohuwika-emu` binary); the ESP32-S3
@@ -25,8 +25,68 @@ lohuwika-emu checkout with `downloads/` (QEMU and the built examples):
 `cargo test --release -p lohuwika-cli --test esp32_demo -- --ignored`. The cost of
 `--progress=json` (LoHuWiKa#019) needs a quiet machine:
 `cargo test --release -p lohuwika-cli --test progress -- --ignored`. The MCP check against a running KiCad 10 with the IPC API on
-(LoHuWiKa#021): `cargo test -p lohuwika-mcp --test real_kicad -- --ignored --nocapture`. 2 KCL tests of
-[Physics invariants](#physics-invariants) wait for LoHuWiKa#245.
+(LoHuWiKa#021): `cargo test -p lohuwika-mcp --test real_kicad -- --ignored --nocapture`.
+
+## Test programs
+
+Cargo builds and runs one program per test target. In `lohuwika-cli` most files of `tests/` are modules of one of 8
+programs, `tests/suites/suite_*.rs` (`autotests = false`). Test names start with the file name: `op::c1_divider` is
+`c1_divider` of `tests/op.rs`. To find the program of a file: search `tests/suites/` for it.
+
+```sh
+cargo test --release -p lohuwika-cli --test suite_analyses op::               # all tests of tests/op.rs
+cargo test --release -p lohuwika-cli --test suite_analyses op::c1_divider     # tests with this in their name
+cargo test --release -p lohuwika-cli --test timing                            # a file that is its own program
+```
+
+**New test file** in `crates/lohuwika-cli/tests/`:
+
+- Normal case: two lines in the suite of its topic, `#[path = "../name.rs"]` and `mod name;` (module name = file
+  name). In the file, `use crate::support;` instead of `mod support;`, the same for `part_file`, `balance`,
+  `small_signal` and `fake`. A helper that the suite does not declare yet needs its own `#[path]` and `mod` lines there.
+
+| Suite | Topic |
+|---|---|
+| `suite_command_line` | command line, options, output files |
+| `suite_checks` | measurements, checks, reports, repository rules |
+| `suite_analyses` | `.op`, `.dc`, `.ac` family |
+| `suite_time_domain` | transient and steady state methods |
+| `suite_circuits` | circuits, devices, regressions |
+| `suite_parts` | library parts, stimulus |
+| `suite_machines` | motors, sources, controls |
+| `suite_interfaces` | import, communication, protocol |
+
+- Own `[[test]]` entry in `Cargo.toml` with the reason as a comment, and `mod support;` in the file, when the file
+  changes state of the process (environment, current folder, stop flag, `--max-ram` budget, own allocator), measures
+  time or memory, or is named with `--test` in docs, scripts, `.github/` or a ticket.
+- Tests of one program run in parallel threads of one process: scratch paths come from `support::unique_temp_dir`.
+
+`tests/test_targets.rs` fails on a file in no program or in two.
+
+## Test levels
+
+Behaviour decides the level of a test, not its folder. The first row that fits wins.
+
+| Level | A test that |
+|---|---|
+| `e2e` | starts a program or needs an external one (KiCad, lohuwika-emu, a shell), also from `src/` |
+| `unclear` | may do so or may run the command line; the source does not show it |
+| `int-cli` | runs a whole command line in the process: `lohuwika_cli::run` or its equivalents |
+| `unit` | is in `src/`, or in `tests/` and calls no product code (own helpers, repository files) |
+| `int-lib` | every other test in `tests/`: a library API |
+| `doc` | doc test |
+
+Count, without a build:
+
+```sh
+python3 scripts/test-levels.py                        # table per crate and level
+python3 scripts/test-levels.py --csv levels.csv       # one line per test, with the reason
+python3 scripts/test-levels.py --check cargo-test.log # names against a log, exit 1 on a difference
+python3 scripts/test-levels-selftest.py               # test of the script
+```
+
+The script reads the source, so it follows calls, not run time values. A method on a value of
+unknown type counts for every type of that name in reach. Tests count for both Windows and Linux.
 
 ## Test pairs
 
@@ -61,7 +121,7 @@ covered devices: [tests/oracle](../crates/lohuwika-core/tests/oracle/README.md).
 | Req | Invariant | Line starts with | Limit |
 |---|---|---|---|
 | R1 | Tellegen: Σ v·i over all branches is 0, every time point | `TELLEGEN:` | 1e-9 · Σ \|v·i\| + 1e-15 W |
-| R2 | Kirchhoff current law: every node, every time point | `KCL:` | 1e-9 · Σ \|i\| + 1e-15 A |
+| R2 | Kirchhoff current law: every node, every time point | `KCL:` | 1e-9 · Σ \|i\| + 1e-15 A + 4 · eps · largest G · \|v\| of the circuit (rounding, LoHuWiKa#245) |
 | R3 | Lossless LC: trapezoid keeps the energy over 100 periods, backward Euler loses energy in every step | `ENERGY:` | 1e-6 relative; strictly decreasing |
 | R4 | Superposition of two sources | `SUPERPOSITION:` | 1e-9 relative |
 | R5 | Impedance scaling: R, L · k, C / k: same voltages, currents / k | `SCALING:` | 1e-9 relative |
@@ -96,6 +156,11 @@ two RC stages. Run: `cargo test --release -p lohuwika-cli --test analytic`.
   derivatives are taken in this norm too.
 - `reltol · |x| + abstol`: limit of the step control.
 - Never a chosen number: a new case brings its formula, its derivation and its derivatives.
+
+[`crates/lohuwika-layout/tests/dc_exact.rs`](../crates/lohuwika-layout/tests/dc_exact.rs) compares
+the tool `dc` with exact resistances of flat conductors: squares and rectangles, right-angle bend,
+ring, width step (conformal maps, derivations in the file). Run:
+`cargo test --release -p lohuwika-layout --test dc_exact`.
 
 ## Nightly jobs
 

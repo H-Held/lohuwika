@@ -135,7 +135,12 @@ impl Importer<'_> {
             );
         }
         let step = self.tran.step;
-        let stop = self.tran.stop;
+        // Without an end: later than any run, but a number that still adds.
+        let stop = if self.opt.open_end {
+            1e9
+        } else {
+            self.tran.stop
+        };
         w.pulse = true;
         w.low = a[0];
         w.high = a[1];
@@ -151,7 +156,12 @@ impl Importer<'_> {
         w.on = a.get(5).copied().unwrap_or(stop);
         w.period = match a.get(6) {
             Some(&v) if v > 0.0 => v,
-            _ => cpp_max(stop, w.rise + w.on + w.fall),
+            _ => {
+                if w.low != w.high {
+                    self.no_period.push((e.loc.clone(), e.name.clone()));
+                }
+                cpp_max(stop, w.rise + w.on + w.fall)
+            }
         };
         if let Some(&n) = a.get(7) {
             if n < 0.0 || n != n.floor() {
@@ -184,6 +194,14 @@ impl Importer<'_> {
                     e.name
                 ),
             );
+        }
+        if let (None, Some(hb)) = (a.get(2), &self.sim.hb) {
+            // It would get the end time of a transient, as a pulse without a period.
+            let (name, hz) = (&e.name, hb.setup.hz);
+            let text = format!(
+                "E1153: source {name} does not repeat with {hz} Hz: the sine has no frequency"
+            );
+            return fail(&e.loc, text);
         }
         w.sine = true;
         w.low = a[0];

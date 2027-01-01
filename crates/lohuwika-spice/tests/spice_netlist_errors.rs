@@ -757,14 +757,17 @@ fn form_not_supported_is_reported() {
 
 #[test]
 fn controlled_elements_not_supported_are_reported() {
+    // Test-Change TC-331-1: K is supported since LoHuWiKa#331, so it is no longer reported;
+    // its inductors and factor are stored instead. The W check is unchanged.
     let n = flat("K1 l1 l2 0.9\nL1 a 0 1\nL2 b 0 1\nW1 a 0 V1 1\nVx a 0 1\n");
-    assert_report(
-        &n,
-        ReportKind::Unsupported,
-        "k1",
-        "K",
-        "coupled inductors are not supported",
+    assert!(
+        n.report.iter().all(|r| r.element != "k1"),
+        "{:#?}",
+        n.report
     );
+    let k = n.find("k1").expect("k1");
+    assert_eq!(k.refs, ["l1", "l2"]);
+    assert_eq!(k.args, ["0.9"]);
     assert_report(
         &n,
         ReportKind::Unsupported,
@@ -1131,7 +1134,8 @@ fn directive_with_bad_expression_keeps_the_token() {
 
 #[test]
 fn element_helpers_count_missing_and_find() {
-    let n = flat("R1 a 0 1\nR2 b 0 1\nC1 a 0 1p\nK1 l1 l2 1\nL1 a 0 1\nL2 b 0 1\n");
+    // Test-Change TC-331-5: K is supported since LoHuWiKa#331; the unsupported line is J1.
+    let n = flat("R1 a 0 1\nR2 b 0 1\nC1 a 0 1p\nK1 l1 l2 1\nL1 a 0 1\nL2 b 0 1\nJ1 a b 0 jm\n");
     let counts = n.count_by_type();
     assert_eq!(counts.get(&'r'), Some(&2));
     assert_eq!(counts.get(&'c'), Some(&1));
@@ -1141,12 +1145,12 @@ fn element_helpers_count_missing_and_find() {
     // Positive: the element with the name is found; negative: an unknown name is not.
     assert!(n.find("r2").is_some());
     assert!(n.find("r3").is_none());
-    // Only the K line is unsupported.
+    // Only the J line is unsupported.
     let missing = n.missing();
     assert_eq!(missing.len(), 1);
     assert_eq!(
         (missing[0].element.as_str(), missing[0].feature.as_str()),
-        ("k1", "K")
+        ("j1", "J")
     );
     // A clean deck has nothing missing.
     assert!(flat("R1 a 0 1\n").missing().is_empty());

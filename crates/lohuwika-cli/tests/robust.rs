@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#100: `lohuwika robust` (eval C1 to C14).
 
-mod support;
+use crate::support;
 
 use std::fs;
 
@@ -629,4 +629,96 @@ fn t300_c3_tran_netlist_keeps_its_report() {
                 R2   | 2      | 2\n\
                 robust: 4 faults, 4 break at least one check\n";
     assert_eq!((r.code, r.out.as_str(), r.err.as_str()), (0, want, ""));
+}
+
+/// LoHuWiKa#324 C1, C2: `run` fails step 2 of this netlist. `robust` sees no step, so it refuses
+/// the netlist, prints no result and writes no JSON file. Without `.step` it runs as before.
+#[test]
+fn t324_c1_c2_steps_are_refused() {
+    let net = "* robust and .step\nV1 in 0 pulse(0 5 0 1u 1u 1 2)\n.param r=1k\n\
+               .step param r list 1k 100k\nR1 in out {r}\nC1 out 0 1u\n.tran 10u 10m\n\
+               .meas tran vend find v(out) at=9m\n.check vend min=4.9 max=5.1\n.end\n";
+    let step = ".step param r list 1k 100k\n";
+    let mut s = Scratch::new();
+    let file = s.write("t.cir", net);
+    assert_eq!(cli(&["run", &file]).code, 3);
+    let json = s.path("never.json");
+    let mut refused = |net: &str, want: &str| {
+        let file = s.write("t.cir", net);
+        let r = cli(&["robust", &file, "--json", &json.to_string_lossy()]);
+        let want = want.replace("<file>", &file);
+        assert_eq!((r.code, r.out.as_str(), r.err), (1, "", want));
+        assert!(!json.exists());
+    };
+    let used = "<file>: error: robust cannot be used with .step\n";
+    refused(net, used);
+    refused(&net.replace(step, ".STEP dec param r 1k 10k 2\n"), used);
+    // Lines that `lohuwika run` refuses, with its text.
+    refused(
+        &net.replace(step, ".step param r list 1k x\n"),
+        "<file>:4: error E1053: .step: 'x' is no number\n",
+    );
+    let temperature = "<file>:4: error E1053: .step: expected 'param <name> <start> <stop> <incr>', \
+                       'param <name> list <values>' or 'dec|oct param <name> <start> <stop> <points>'\n";
+    refused(&net.replace(step, ".step temp 0 50 10\n"), temperature);
+    // Another analysis keeps the message of LoHuWiKa#300.
+    refused(
+        &net.replace(".tran 10u 10m\n", ".op\n").replace(
+            ".meas tran vend find v(out) at=9m\n.check vend min=4.9 max=5.1\n",
+            "",
+        ),
+        "<file>: error E1316: robust needs a .tran analysis in the netlist\n",
+    );
+
+    let file = s.write(
+        "t.cir",
+        &net.replace(step, "* .step param r list 1k 100k\n"),
+    );
+    let r = cli(&["robust", &file]);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
+    assert!(r.out.contains("-    | baseline | pass\n"), "{}", r.out);
+}
+
+/// Transformer without load: 1 V at 1 mH, coupled with 0.9.
+const TRANSFORMER: &str = "* transformer
+V1 a 0 PULSE(0 1 0 1n 1n 1 2)
+L1 a 0 1m
+L2 b 0 1m
+K1 L1 L2 0.9
+R1 b 0 1meg
+.options method=gear
+.tran 10n 10u
+.meas tran ip min i(V1)
+.meas tran vb max v(b)
+.check ip min=LIMIT
+.check vb min=-1u
+.end
+";
+
+/// LoHuWiKa#404 C1, C2: the coupling stays, so a short of the secondary is seen by the primary.
+#[test]
+fn t404_c1_c2_faults_of_coupled_inductors() {
+    let mut s = Scratch::new();
+    let result = |s: &mut Scratch, limit: &str, part: &str, fault: &str| {
+        let net = TRANSFORMER.replace("LIMIT", limit);
+        let r = robust(s, &net, &["--parts", part, "--faults", fault]);
+        assert!(!r.out.contains("E1452"), "{}", r.out);
+        let line = r.out.lines().find(|l| l.contains(&format!("| {fault}")));
+        line.unwrap_or_else(|| panic!("{}{}", r.out, r.err))
+            .to_owned()
+    };
+    // 1 V / (1 mH (1 - 0.81)) for 10 us is 52.6 mA, without the short 10 mA.
+    assert!(result(&mut s, "-55m", "L2", "short").contains("pass"));
+    assert!(result(&mut s, "-50m", "L2", "short").contains("breaks: ip"));
+    // An open winding carries nothing and gives nothing to the other one.
+    assert!(result(&mut s, "-11m", "L1", "open").contains("pass"));
+    let net = TRANSFORMER
+        .replace("LIMIT", "-11m")
+        .replace("vb min=-1u", "vb min=0.5");
+    let r = robust(&mut s, &net, &["--parts", "L1", "--faults", "open"]);
+    assert!(
+        r.out.contains("breaks: vb") && !r.out.contains("E1452"),
+        "{}",
+        r.out
+    );
 }
