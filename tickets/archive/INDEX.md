@@ -350,6 +350,7 @@
 | 358 | Merge resistors in series and capacitors in parallel before a transient | done | 2026-12-30 | dev | [SUMMARY](358-series-parallel-merge/SUMMARY.md) |
 | 359 | Prototype: whole time steps as machine code | done | 2026-12-30 | dev | [SUMMARY](359-whole-step-machine-code/SUMMARY.md) |
 | 360 | Resistance and inductance of every trace in the simulation, switchable | done | 2026-12-31 | dev | [SUMMARY](360-board-parasitics-r-l/SUMMARY.md) |
+| 361 | Capacitance of copper in the simulation | done | 2027-01-01 | dev | [SUMMARY](361-board-parasitic-capacitance/SUMMARY.md) |
 | 362 | Magnetic coupling between copper parts of the board | done | 2026-12-31 | dev | [SUMMARY](362-board-coil-coupling/SUMMARY.md) |
 | 364 | Machine code for the whole run: long simulations and emulators | done | 2026-12-31 | dev | [SUMMARY](364-machine-code-long-runs/SUMMARY.md) |
 | 365 | Cleanup after 323 to 038 | done | 2026-12-30 | dev | [SUMMARY](365-cleanup/SUMMARY.md) |
@@ -382,6 +383,7 @@
 | 395 | `lohuwika calc` prints five and six digits for large values | done | 2026-12-31 | dev | [SUMMARY](395-calc-four-digits/SUMMARY.md) |
 | 396 | Test `c5_budget_for_two_results_holds_two` fails sometimes under load | done | 2026-12-31 | dev | [SUMMARY](396-room-budget-test-flaky/SUMMARY.md) |
 | 397 | `layout scenario`: a fuse above its melting point at the start ends in a wrong error | done | 2026-12-31 | dev | [SUMMARY](397-fuse-hot-at-start/SUMMARY.md) |
+| 398 | `lohuwika live` once did not see the second save of a board | done | 2027-01-01 | dev | [SUMMARY](398-live-second-save-missed/SUMMARY.md) |
 | 399 | Cleanup after 373, 389, 393 to 397 | done | 2026-12-31 | dev | [SUMMARY](399-cleanup/SUMMARY.md) |
 | 400 | Corners of sources late in a long run are skipped | done | 2026-12-31 | dev | [SUMMARY](400-late-corners-skipped/SUMMARY.md) |
 | 401 | Value of a pulse without rise time at the start of a period | done | 2026-12-31 | dev | [SUMMARY](401-jump-at-period-start/SUMMARY.md) |
