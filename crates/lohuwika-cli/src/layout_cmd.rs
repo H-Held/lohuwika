@@ -28,14 +28,15 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         let mut value = |name: &str| -> Result<String, i32> {
             k += 1;
             match args.get(k) {
-                Some(v) if !v.is_empty() => Ok(v.clone()),
+                // `--freq ""` reaches the tool: E0944 of `field` (LoHuWiKa#047).
+                Some(v) if !v.is_empty() || name == "--freq" => Ok(v.clone()),
                 _ => Err(usage_error(err, &format!("option {name} needs a value"))),
             }
         };
         match a {
             "--config" | "--group" | "--loss-out" | "--png" | "--png-dir" | "--view" | "--csv"
             | "--ref-net" | "--sim" | "--nets" | "--assign" | "--victims" | "--freq"
-            | "--netlist" => {
+            | "--netlist" | "--reduce" | "--ports" | "--fmax" | "-o" => {
                 let v = match value(a) {
                     Ok(v) => v,
                     Err(code) => return code,
@@ -51,6 +52,10 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
                     "--sim" => opts.sim = Some(PathBuf::from(v)),
                     "--assign" => opts.assign = Some(v),
                     "--freq" => opts.freq = Some(v),
+                    "--reduce" => opts.reduce = Some(v),
+                    "--ports" => opts.ports = Some(v),
+                    "--fmax" => opts.fmax = Some(v),
+                    "-o" => opts.out = Some(PathBuf::from(v)),
                     "--nets" | "--victims" => {
                         let names = v.split(',').map(|n| n.trim().to_owned());
                         let names: Vec<String> = names.filter(|n| !n.is_empty()).collect();
@@ -135,6 +140,7 @@ pub(crate) fn layout_command(args: &[String], out: &mut dyn Write, err: &mut dyn
         .output("--view", path(&opts.view))
         .output("--csv", path(&opts.csv))
         .output("--netlist", path(&opts.netlist))
+        .output("-o", path(&opts.out))
         .input("the board", &opts.board)
         .config(
             opts.config.as_deref(),

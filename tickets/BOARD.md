@@ -8,9 +8,7 @@ counts.
 | 027 | [AI step log with trace, undo and removal of single steps](027-step-log-undo/rd.md) | blocked | expert | - | dev | 022 (done), 026 (done), 241 |
 | 028 | [MCP tools: edit the schematic](028-mcp-sch-edit/rd.md) | blocked | hard | - | dev | 021 (done), eda#002 |
 | 040 | [PCB bending from screws and connector force (late, draft)](040-pcb-bending/rd.md) | draft | expert | - | dev | 032 |
-| 047 | [EMC: high-frequency return current paths and near field in the viewer](047-hf-return-current-emc/rd.md) | in-progress | hard | dennisclaude1 | dev | 046 (done), 049 (done) |
 | 053 | [Main installer: LoHuWiKa and Studio, emu and eda optional](053-main-installer/rd.md) | blocked | hard | - | dev | emu#018, eda#006, 020 (done), legal question "Joint installer" |
-| 080 | [Model order reduction (PRIMA) for PEEC board networks](080-prima-reduction/rd.md) | in-progress | expert | dennisclaude1 | dev | 049 (done; R and partial L, no C) |
 | 172 | [ESP32-S3 power example: light sleep and radio from real firmware](172-esp32s3-power-example-real-firmware/rd.md) | blocked | medium | - | dev | 106 (done), emu#063, emu#064 |
 | 200 | [Shooting: perturbed periods in parallel](200-shooting-parallel-periods/rd.md) | blocked | hard | dennisclaude1 | dev | 030, [decision](../decisions/open/2026-12-23-200-speed-up-8-cores.md) |
 | 201 | [GPU: many runs of one small circuit at once](201-gpu-batch-runs/rd.md) | paused | expert | - | dev | none |
@@ -42,6 +40,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
   at the start. 398: ready, needs Windows (200 runs of its test). 399: cleanup after 373, 389, 393 to 397.
 - 399 to 402 done 2026-12-31: cleanup, and its bugs: pulses late in a long run, pulses without rise time, form of prereleases.
 - 360, 362, 403, 404 done 2026-12-31: traces and coupled coils of a board in the simulation, charge of short pulses, faults of coupled inductors. 361 (capacitance) can start.
+- 047, 080 done 2027-01-01: high-frequency return current, near field and hotspots in `field`; reduced board model `peec`. Question to Henry: [nets as ports](../decisions/open/2027-01-01-080-peec-ports-on-nets.md).
 - 364, 406, 408, 409 done 2026-12-31: long runs, Gear and fixed steps on the compiled solver, cleanup, touching pads with `parasitics=`, jumps at the end of a pulse.
 - 405: draft. The width in cells is a documented limit of `coil`; Henry says whether `dc` and `coil` get the correction of 360.
 - 407: draft. R5 of 364; Henry says whether the last digits of a co-simulation may change.

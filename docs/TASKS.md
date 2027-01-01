@@ -156,11 +156,11 @@ need no task. V28c was replaced by V39.
 | INT-01 | Read-only KiCad project import (`lohuwika import kicad`, done by 242) | 4 | done | - | roadmap, ticket 242 |
 | INT-02 | Multi-board assembly | 4 | open | INT-01 | ticket 025, V37 |
 | INT-03 | Trace parasitics R and L from the PCB, switchable (R and L of a named piece of copper as an inductor done by 178) | 4 | in progress | INT-01 | V28a |
-| INT-04 | PEEC parasitics with mutual inductance and capacitance (current distribution R + jωL per frequency, `layout hf`, done by 049; `.board` with one inductor per coil done by 178; coupling of coils 362, capacitance of the traces 361; reduction 080 and export of a coupled network open) | 4 | in progress | INT-03, ENG-08 | V28b, ticket 024 |
+| INT-04 | PEEC parasitics with mutual inductance and capacitance (current distribution R + jωL per frequency, `layout hf`, done by 049; reduced SPICE model `layout peec`, done by 080; `.board` with one inductor per coil done by 178; coupling of coils 362, capacitance of the traces 361; export of a coupled network open) | 4 | in progress | INT-03, ENG-08 | V28b, ticket 024 |
 | INT-05 | Cable model from geometry | 4 | open | LIB-04 | V38 |
 | INT-06 | Mated connector model | 4 | open | INT-02, LIB-04, ENG-15 | V39 |
 | INT-07 | Automatic parasitic detection, crosstalk, windowed computation | 4 | open | INT-03, ENG-11 | V40 |
-| INT-08 | EMC near field from simulated currents | 4 | open | INT-03 | tickets 023, 024 |
+| INT-08 | EMC near field from simulated currents | 4 | in progress (board part: LoHuWiKa#047; spectrum from a transient run open) | INT-03 | tickets 023, 024 |
 | INT-09 | Project sidecar file: off-board devices, probes, tests; `lohuwika test` (`[[tests]]` and `lohuwika test` done by 141; devices, pins, stimulus, sweep, tolerance, `check-project` done by 335; tolerance of device parameters done by 336; Windows test paths: 337) | 4 | done | LIB-01, INT-01 | KiCad fork plan |
 | INT-10 | `lohuwika-mcp` process: KiCad IPC API client, JSON-RPC API, MCP server | 4 | in progress (core: LoHuWiKa#021; DRC, ERC: LoHuWiKa#024; layout tools: LoHuWiKa#042; test port race: LoHuWiKa#338; PCB edit tools: LoHuWiKa#022; ETXTBSY stress test: LoHuWiKa#340; Windows state folder: LoHuWiKa#342; simulation tools: LoHuWiKa#025; new parts: LoHuWiKa#114; images: LoHuWiKa#023; ERC on a copy: LoHuWiKa#377) | INT-01, RST-04 | KiCad fork plan |
 | INT-11 | Event channel in the fork and activity log (fallbacks: polling, file diff) (stream, `watch`, AI tools, day log and PCB polling done by 026; fork events 241, file diff open) | 4 | in progress | INT-10 | KiCad fork plan |
@@ -920,6 +920,8 @@ tool `same` and `speed`; LoHuWiKa#161).
 - **Tests.** Negative: run without the requested current probes; height
   below the board surface; time window outside the run.
 - **Depends on.** INT-03; INT-04 for the PEEC mode.
+- **State.** LoHuWiKa#047: `field --freq` with near field, return current and hotspots per
+  frequency from PEEC (LoHuWiKa#049). Open: spectrum of the currents of a transient run.
 
 ---
 

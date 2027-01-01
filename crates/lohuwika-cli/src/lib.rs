@@ -134,7 +134,7 @@ const USAGE_TEXT: &str = "Usage:
   lohuwika layout <tool> <board.kicad_pcb> [options]
                                    analyse a saved KiCad 10 board (tools: info, dc, field,
                                    crossings, kelvin, loops, decoupling, stray,
-                                   hf, thermal, coil)
+                                   hf, thermal, coil, peec)
   lohuwika layout scenario <file.toml> [--out <dir>]
                                    current through parallel fuses until they blow, with the
                                    heat of the board (docs/api/layout.md)
@@ -384,10 +384,16 @@ Options of layout (docs/api/layout.md):
   --save-config         with --assign: write these entries into the config file
   --victims <list>      stray: nets to look at, FB,/SENSE (default: [[sensitive]] and [[kelvin]])
   --freq <list>         hf: frequencies in Hz, 1e3,1e6 or log:<from>:<to>:<per_decade>
+                        field: also HF current, near field and EMC hotspots; 'default' is
+                        1e3,1e6,1e7,1e8
   --t-end <s>           thermal: calculate the temperature over this time
   --steady              thermal: calculate the final state, after --t-end if both are given
   --csv <file>          thermal: temperatures, currents and energy balance of every time step
   --png-every <s>       thermal: an image of the temperature every so many seconds
+  --reduce <order>      peec: states of the reduced model
+  --ports <list>        peec: ports <plus>:<minus>,... of pads REF.PAD or [[dc_source]]/[[dc_sink]] names
+  --fmax <hz>           peec: highest frequency of the error check (default 1e9)
+  -o <model.cir>        peec: write the reduced model as a subcircuit
 
 Options of live (docs/api/live.md):
   --live stdout|file:<path>|tcp:127.0.0.1:<port>
