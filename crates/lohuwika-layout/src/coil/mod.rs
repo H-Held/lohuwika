@@ -7,8 +7,8 @@
 //! energy of this distribution, with the partial inductances of its pieces, gives `L = 2 W / I²`.
 //! Limits of the model: `docs/api/layout.md`.
 
-mod energy;
-mod shapes;
+pub(crate) mod energy;
+pub(crate) mod shapes;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -21,6 +21,7 @@ use crate::geom::{self, BBox, Pt};
 use crate::json::J;
 use crate::{sha256, Direction, LayoutError, ToolOutput};
 use energy::Barrel;
+pub use energy::Field;
 use shapes::Shape;
 
 /// Most copper cells of a coil (E1484). The time grows with the square of their number.
@@ -84,7 +85,7 @@ fn chosen(board: &Board, coil: &Coil) -> Board {
 }
 
 /// `board` with only the copper of `net` (`""`: without a net).
-fn only_net(board: &Board, net: &str) -> Board {
+pub(crate) fn only_net(board: &Board, net: &str) -> Board {
     let on = |n: &Option<String>| n.as_deref().unwrap_or("") == net;
     let mut b = board.clone();
     b.tracks.retain(|t| on(&t.net));
@@ -136,6 +137,18 @@ fn net_of(
     }
 }
 
+/// Copper layers from the front to the back.
+pub(crate) fn layer_names(board: &Board) -> Vec<String> {
+    let layers = raster::physical_layers(board).into_iter();
+    layers.map(|l| l.0).collect()
+}
+
+/// The net of the copper of `coil`.
+pub(crate) fn net_name(board: &Board, coil: &Coil) -> Result<String, LayoutError> {
+    let used = chosen(board, coil);
+    net_of(&used, &shapes::shapes(&used, &layer_names(board)), coil)
+}
+
 fn no_path(coil: &Coil) -> LayoutError {
     let (from, to) = (place_text(&coil.from), place_text(&coil.to));
     error(
@@ -148,7 +161,12 @@ fn no_path(coil: &Coil) -> LayoutError {
 /// Give `own` an outline so that its grid is the part of the grid of the whole board around its
 /// copper `shapes`: the cells of the tool `dc`. Copper beyond the edge of the board gets more
 /// cells of the same grid.
-fn crop(own: &mut Board, shapes: &[&Shape], board: &Board, h: f64) -> Result<(), LayoutError> {
+pub(crate) fn crop(
+    own: &mut Board,
+    shapes: &[&Shape],
+    board: &Board,
+    h: f64,
+) -> Result<(), LayoutError> {
     let setup = || LayoutError::input("E0903", "board has no copper".to_owned());
     let whole = dc::extent(board).ok_or_else(setup)?;
     let mut copper = BBox::of(shapes.first().ok_or_else(setup)?.bounds.0);
@@ -183,11 +201,11 @@ fn crop(own: &mut Board, shapes: &[&Shape], board: &Board, h: f64) -> Result<(),
 }
 
 /// The currents on the grid for 1 A in the coil.
-struct Currents {
+pub(crate) struct Currents {
     /// Per cell through its right and its lower face, as parts of a whole bar.
-    x: Vec<f64>,
-    y: Vec<f64>,
-    barrels: Vec<Barrel>,
+    pub x: Vec<f64>,
+    pub y: Vec<f64>,
+    pub barrels: Vec<Barrel>,
     /// Current of every via of the board, A.
     vias: Vec<f64>,
 }
@@ -204,13 +222,13 @@ impl Currents {
 }
 
 /// Middle of layer `l`, mm below the first one: the distances of the via barrels in `dc`.
-fn depth(board: &Board, g: &Grid, l: usize) -> f64 {
+pub(crate) fn depth(board: &Board, g: &Grid, l: usize) -> f64 {
     let thickness = board.height_mm();
     thickness / (g.layers.len().max(2) - 1) as f64 * l as f64
 }
 
 /// Number of the group that `place` stands for, as `dc` chooses it.
-fn end_group(s: &Solution, port: &str, place: &DcPlace) -> Option<usize> {
+pub(crate) fn end_group(s: &Solution, port: &str, place: &DcPlace) -> Option<usize> {
     s.groups.iter().rposition(|g| {
         let same = match place {
             DcPlace::Pad(a) => !g.area && g.name == *a,
@@ -222,11 +240,13 @@ fn end_group(s: &Solution, port: &str, place: &DcPlace) -> Option<usize> {
 
 /// The currents of the solution `s`. `dc` takes pads, via lands and areas as ideal conductors;
 /// in those between the ends the current gets a way of its own, so that it has no gaps.
-fn currents(
+/// `temperature`: as `dc` got it.
+pub(crate) fn currents(
     board: &Board,
     dc: &DcConfig,
     s: &Solution,
     ends: [usize; 2],
+    temperature: Option<&[f64]>,
 ) -> Result<Currents, LayoutError> {
     let g = &s.grid;
     let n = g.cells();
@@ -270,7 +290,21 @@ fn currents(
                 continue;
             }
             let free = gc == NONE && gd == NONE;
-            let amps = (s.voltage[c] - s.voltage[d]) * if free { sheet } else { 2.0 * sheet };
+            let siemens = match temperature {
+                None if free => sheet,
+                None => 2.0 * sheet,
+                Some(t) => {
+                    // The conductance that `dc` put between the two cells.
+                    let of = |c: usize| dc::sigma(t[c]) * g.thickness_mm[l] * 1e-3;
+                    match (gc != NONE, gd != NONE) {
+                        (false, false) => 2.0 * of(c) * of(d) / (of(c) + of(d)),
+                        (true, false) => 2.0 * of(d),
+                        (false, true) => 2.0 * of(c),
+                        (true, true) => 2.0 * of(c).min(of(d)),
+                    }
+                }
+            };
+            let amps = (s.voltage[c] - s.voltage[d]) * siemens;
             for (cell, into) in [(c, -amps), (d, amps)] {
                 if number[cell] != usize::MAX {
                     gain[number[cell]] += into;
@@ -402,6 +436,28 @@ fn hole_places(board: &Board, s: &Solution) -> Vec<HolePlace> {
         .collect()
 }
 
+/// `dc` with 1 A into the first place and 0 V at the second one, each with its name. `line`: of both in the config.
+pub(crate) fn one_amp(
+    dc: &DcConfig,
+    from: (&str, &DcPlace),
+    to: (&str, &DcPlace),
+    line: usize,
+) -> DcConfig {
+    let port = |(name, place): (&str, &DcPlace), current: Option<f64>| DcPort {
+        name: name.to_owned(),
+        place: place.clone(),
+        current,
+        voltage: current.is_none().then_some(0.0),
+        resistance: None,
+        line,
+    };
+    DcConfig {
+        sources: vec![port(from, Some(1.0))],
+        sinks: vec![port(to, None)],
+        ..dc.clone()
+    }
+}
+
 /// Inductance, resistance and copper of `coil` (E1480, E1481, E1484 to E1486 and errors of `dc`).
 ///
 /// ```no_run
@@ -414,10 +470,16 @@ fn hole_places(board: &Board, s: &Solution) -> Vec<HolePlace> {
 /// println!("{} nH, {} mOhm", v.inductance_h * 1e9, v.resistance_ohm * 1e3);
 /// ```
 pub fn solve(board: &Board, coil: &Coil, dc: &DcConfig) -> Result<CoilValues, LayoutError> {
-    let layers: Vec<String> = raster::physical_layers(board)
-        .into_iter()
-        .map(|l| l.0)
-        .collect();
+    Ok(solve_field(board, coil, dc)?.0)
+}
+
+/// [`solve`] with the currents of the coil, for [`Field::mutual`].
+pub fn solve_field(
+    board: &Board,
+    coil: &Coil,
+    dc: &DcConfig,
+) -> Result<(CoilValues, Field), LayoutError> {
+    let layers = layer_names(board);
     let used = chosen(board, coil);
     let copper = shapes::shapes(&used, &layers);
     let net = net_of(&used, &copper, coil)?;
@@ -428,21 +490,12 @@ pub fn solve(board: &Board, coil: &Coil, dc: &DcConfig) -> Result<CoilValues, La
         .map(|(_, s)| s)
         .collect();
     crop(&mut own, &shapes, board, dc.grid_mm)?;
-    let port = |name: &str, place: &DcPlace, current: Option<f64>| DcPort {
-        name: name.to_owned(),
-        place: place.clone(),
-        current,
-        voltage: current.is_none().then_some(0.0),
-        resistance: None,
-        line: coil.line,
-    };
     let setup = DcConfig {
-        sources: vec![port(FROM, &coil.from, Some(1.0))],
-        sinks: vec![port(TO, &coil.to, None)],
         elements: Vec::new(),
-        ..dc.clone()
+        ..one_amp(dc, (FROM, &coil.from), (TO, &coil.to), coil.line)
     };
-    let r = dc::copper(&own, &setup)?;
+    let painted = dc::paint(&own, &setup, dc::grid(&own, &setup)?);
+    let r = &painted.raster;
     let pieces = r.net.iter().filter(|n| **n != NONE).count();
     if pieces > MAX_PIECES {
         let what = format!(
@@ -451,29 +504,32 @@ pub fn solve(board: &Board, coil: &Coil, dc: &DcConfig) -> Result<CoilValues, La
         );
         return Err(LayoutError::input("E1484", what));
     }
-    let s = dc::solve_with(&own, &setup, None, solver::solve).map_err(|e| match e.code {
-        "E0900" => no_path(coil),
-        // The copper is there, but between the centres of the cells.
-        "E0903" if e.message.contains("touches no copper") => {
-            let end = [(FROM, &coil.from), (TO, &coil.to)]
-                .into_iter()
-                .find(|(n, _)| e.message.starts_with(&format!("'{n}'")))
-                .map_or_else(String::new, |(_, p)| place_text(p));
-            let what = format!(
+    let s =
+        dc::solve_painted_with(&own, &setup, &painted, None, solver::solve).map_err(|e| match e
+            .code
+        {
+            "E0900" => no_path(coil),
+            // The copper is there, but between the centres of the cells.
+            "E0903" if e.message.contains("touches no copper") => {
+                let end = [(FROM, &coil.from), (TO, &coil.to)]
+                    .into_iter()
+                    .find(|(n, _)| e.message.starts_with(&format!("'{n}'")))
+                    .map_or_else(String::new, |(_, p)| place_text(p));
+                let what = format!(
                 "{end} holds no copper cell at grid_mm {}; lower grid_mm or make the area larger",
                 dc.grid_mm
             );
-            error("E1486", coil, &what)
-        }
-        _ => LayoutError::input(e.code, format!("coil '{}': {}", coil.name, e.message)),
-    })?;
+                error("E1486", coil, &what)
+            }
+            _ => LayoutError::input(e.code, format!("coil '{}': {}", coil.name, e.message)),
+        })?;
     let ends = [(FROM, &coil.from), (TO, &coil.to)].map(|(n, p)| end_group(&s, n, p));
     let [Some(from), Some(to)] = ends else {
         return Err(no_path(coil));
     };
-    let flow = currents(&own, &setup, &s, [from, to])?;
+    let flow = currents(&own, &setup, &s, [from, to], None)?;
     let g = &s.grid;
-    check_gaps(coil, &r, &shapes, &flow)?;
+    check_gaps(coil, r, &shapes, &flow)?;
     let depths: Vec<f64> = (0..g.layers.len()).map(|l| depth(&own, g, l)).collect();
     let inductance_h = energy::inductance(g, &depths, &flow.x, &flow.y, &flow.barrels);
     let resistance_ohm = s
@@ -488,7 +544,7 @@ pub fn solve(board: &Board, coil: &Coil, dc: &DcConfig) -> Result<CoilValues, La
     let per_layer = g.nx * g.ny;
     let carries =
         |l: &usize| (l * per_layer..(l + 1) * per_layer).any(|c| significant(g, &flow, c));
-    Ok(CoilValues {
+    let values = CoilValues {
         name: coil.name.clone(),
         inductance_h,
         resistance_ohm,
@@ -501,12 +557,14 @@ pub fn solve(board: &Board, coil: &Coil, dc: &DcConfig) -> Result<CoilValues, La
             .collect(),
         pieces,
         warnings,
-    })
+    };
+    let field = Field::new(g, depths, &flow.x, &flow.y, flow.barrels);
+    Ok((values, field))
 }
 
 /// The cell carries more than numerical noise: a copper strip as wide as the grid with this
 /// density would carry a noticeable part of the current.
-fn significant(g: &Grid, flow: &Currents, c: usize) -> bool {
+pub(crate) fn significant(g: &Grid, flow: &Currents, c: usize) -> bool {
     flow.of_cell(g, c) * g.nx.max(g.ny) as f64 >= CARRIES
 }
 
@@ -521,10 +579,7 @@ fn check_gaps(
     let Some(gap) = shapes::closed_gap(r, shapes, &|c| significant(g, flow, c)) else {
         return Ok(());
     };
-    let what = format!(
-        "grid_mm {} closes a gap of {:.3} mm in the copper on {} at ({:.2}, {:.2}); lower grid_mm",
-        g.h, gap.width, g.layers[gap.layer], gap.at.0, gap.at.1
-    );
+    let what = shapes::closes(g, &gap);
     Err(error("E1486", coil, &what))
 }
 
@@ -723,8 +778,8 @@ fn subcircuits(values: &[CoilValues], board: &str) -> String {
 /// A board with its config, for the coils of a simulation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CoilBoard {
-    board: Board,
-    config: config::Config,
+    pub(crate) board: Board,
+    pub(crate) config: config::Config,
     /// Checksum of the board and its config.
     pub sha256: String,
 }
@@ -760,6 +815,11 @@ impl CoilBoard {
 
     pub fn solve(&self, coil: &Coil) -> Result<CoilValues, LayoutError> {
         solve(&self.board, coil, &self.config.dc)
+    }
+
+    /// As [`CoilBoard::solve`], with the currents for the coupling with other coils.
+    pub fn solve_field(&self, coil: &Coil) -> Result<(CoilValues, Field), LayoutError> {
+        solve_field(&self.board, coil, &self.config.dc)
     }
 }
 

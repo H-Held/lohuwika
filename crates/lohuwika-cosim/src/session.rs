@@ -265,6 +265,12 @@ impl Session {
         self.agreed.iter().any(|a| a == cap)
     }
 
+    /// Time this side waited for the endpoint so far.
+    #[must_use]
+    pub fn waited(&self) -> Duration {
+        self.wire.waited
+    }
+
     fn send(&mut self, v: &Value) -> Result<(), CosimError> {
         self.log.push(format!("> {}", crate::value::to_json(v)));
         let Err(e) = self.wire.send(v) else {

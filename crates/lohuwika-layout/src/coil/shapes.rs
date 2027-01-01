@@ -5,7 +5,7 @@
 //! far too small without any sign of it.
 
 use crate::board::{Board, Pad, Zone};
-use crate::dc::raster::{self, Raster, NONE};
+use crate::dc::raster::{self, Grid, Raster, NONE};
 use crate::geom::{self, BBox, Pt};
 
 /// Longest straight piece of an arc track, mm.
@@ -17,14 +17,14 @@ const SAME: f64 = 1e-6;
 
 /// Outline of one item on one layer.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Outline {
+pub(crate) enum Outline {
     /// Line through the points with round ends and corners, and its half width.
     Line(Vec<Pt>, f64),
     Polygon(Vec<Pt>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Shape {
+pub(crate) struct Shape {
     pub layer: String,
     pub outline: Outline,
     pub bounds: (Pt, Pt),
@@ -86,7 +86,7 @@ impl Shape {
         })
     }
 
-    fn pieces(&self) -> Vec<(Pt, Pt)> {
+    pub fn pieces(&self) -> Vec<(Pt, Pt)> {
         match &self.outline {
             Outline::Line(p, _) if p.len() == 1 => vec![(p[0], p[0])],
             Outline::Line(p, _) => p.windows(2).map(|w| (w[0], w[1])).collect(),
@@ -228,7 +228,7 @@ fn pad_outline(p: &Pad) -> Outline {
 }
 
 /// Outlines of a copper zone: its fills, or its outline as long as it is not filled.
-pub(super) fn zone_shapes(z: &Zone, layers: &[String]) -> Vec<Shape> {
+pub(crate) fn zone_shapes(z: &Zone, layers: &[String]) -> Vec<Shape> {
     if z.rule_area {
         return Vec::new();
     }
@@ -254,7 +254,7 @@ fn on_layer(names: &[String], layer: &str) -> bool {
 }
 
 /// Outlines of all copper of `board` with their nets.
-pub(super) fn shapes(board: &Board, layers: &[String]) -> Vec<(Option<String>, Shape)> {
+pub(crate) fn shapes(board: &Board, layers: &[String]) -> Vec<(Option<String>, Shape)> {
     let mut out = Vec::new();
     for t in &board.tracks {
         let points = raster::track_pieces(t.start, t.mid, t.end, ARC_STEP);
@@ -315,15 +315,23 @@ pub(super) fn nets_under(
 
 /// A gap that the grid closes.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Closed {
+pub(crate) struct Closed {
     pub width: f64,
     pub layer: usize,
     pub at: Pt,
 }
 
+/// What the user can do about `gap`.
+pub(crate) fn closes(g: &Grid, gap: &Closed) -> String {
+    format!(
+        "grid_mm {} closes a gap of {:.3} mm in the copper on {} at ({:.2}, {:.2}); lower grid_mm",
+        g.h, gap.width, g.layers[gap.layer], gap.at.0, gap.at.1
+    )
+}
+
 /// The first gap between copper of `shapes` (one net) that the raster closes although nothing
 /// near joins its two sides. `counts`: whether a cell matters (carries current).
-pub(super) fn closed_gap(
+pub(crate) fn closed_gap(
     r: &Raster,
     shapes: &[&Shape],
     counts: &dyn Fn(usize) -> bool,

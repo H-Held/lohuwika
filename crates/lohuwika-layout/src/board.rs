@@ -142,6 +142,16 @@ pub struct Zone {
     pub fills: Vec<(String, Vec<Pt>)>,
 }
 
+/// A layer of the `(stackup ...)` table, copper or not.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StackLayer {
+    pub name: String,
+    /// `copper`, `core`, `prepreg`, ...
+    pub kind: String,
+    /// Thickness in mm and relative permittivity of each sublayer, from top to bottom.
+    pub parts: Vec<(Option<f64>, Option<f64>)>,
+}
+
 /// Everything 032 reads from a board.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Board {
@@ -149,6 +159,8 @@ pub struct Board {
     pub layers: Vec<Layer>,
     /// Board thickness from `(general (thickness ..))`.
     pub thickness_mm: Option<f64>,
+    /// From top to bottom; empty without `(stackup ...)`.
+    pub stackup: Vec<StackLayer>,
     pub footprints: Vec<Footprint>,
     pub tracks: Vec<Track>,
     pub vias: Vec<Via>,
@@ -285,6 +297,31 @@ fn track(item: &Sx, start: Pt, end: Pt, mid: Option<Pt>) -> Track {
     }
 }
 
+/// A layer of the stack-up. `addsublayer` stands in front of each further sublayer.
+fn stack_layer(l: &Sx) -> StackLayer {
+    let mut parts = vec![(None, None)];
+    for item in l.items().iter().skip(1) {
+        if item.text() == Some("addsublayer") {
+            parts.push((None, None));
+        }
+        let part = parts.last_mut();
+        match (item.head(), part) {
+            (Some("thickness"), Some(p)) => p.0 = item.num(0),
+            (Some("epsilon_r"), Some(p)) => p.1 = item.num(0),
+            _ => {}
+        }
+    }
+    StackLayer {
+        name: l.str_arg(0).unwrap_or("").to_owned(),
+        kind: l
+            .child("type")
+            .and_then(|t| t.str_arg(0))
+            .unwrap_or("")
+            .to_owned(),
+        parts,
+    }
+}
+
 fn parse_board(root: &Sx, version: i64) -> Board {
     let mut b = Board {
         version,
@@ -297,6 +334,7 @@ fn parse_board(root: &Sx, version: i64) -> Board {
     let mut copper_thickness: BTreeMap<String, f64> = BTreeMap::new();
     if let Some(stack) = root.child("setup").and_then(|s| s.child("stackup")) {
         for l in stack.children("layer") {
+            b.stackup.push(stack_layer(l));
             if let (Some(name), Some(t)) =
                 (l.str_arg(0), l.child("thickness").and_then(|t| t.num(0)))
             {

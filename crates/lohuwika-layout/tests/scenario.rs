@@ -288,6 +288,82 @@ fn a_board_above_1000_degrees_is_an_error_and_in_the_report() {
     assert!(md.contains("The run stopped with `error E0911"), "{md}");
 }
 
+/// The small scenario with air of `ambient` °C around board and elements, and `amps`.
+fn in_hot_air(dir: &Dir, ambient: f64, amps: f64) -> PathBuf {
+    let current = format!("= {amps}");
+    let edits = [
+        ("= 80.0", &current[..]),
+        ("\n[expect]", "ambient_from_board = false\n\n[expect]"),
+    ];
+    let path = small(dir, &edits);
+    let config = dir.path().join("small.toml");
+    let text = fs::read_to_string(&config).expect("config");
+    let hot = text.replace("ambient_c = 25.0", &format!("ambient_c = {ambient}"));
+    assert_ne!(text, hot);
+    fs::write(config, hot).expect("config");
+    path
+}
+
+/// LoHuWiKa#397 C1: before, E0902 with 80 A and E0910 with 0.001 A.
+#[test]
+fn t397_c1_fuses_above_the_melting_point_are_blown_at_the_start() {
+    let dir = Dir::new("scenario_hot_air");
+    for ambient in [419.5, 419.76, 450.0, 500.0] {
+        for amps in [80.0, 0.001] {
+            let path = in_hot_air(&dir, ambient, amps);
+            let (s, log) = log(&path);
+            assert_eq!(log.error, None, "{ambient} °C, {amps} A");
+            assert_eq!(blown(&log), ["F1", "F2"], "{ambient} °C, {amps} A");
+            assert!(log.blows.iter().all(|b| b.t_s == 0.0));
+            assert_eq!(log.rows.len(), 1, "the run ends at 0");
+            assert_eq!(failed(&s, &log), [""; 0]);
+        }
+    }
+    let o = run(&in_hot_air(&dir, 450.0, 80.0), None).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(o.exit, EXIT_OK, "{}", o.stdout);
+    let folder = dir.path().join("case-report");
+    for file in ["report.md", "currents.svg", "cascade.svg", "log.csv"] {
+        let text = fs::read_to_string(folder.join(file)).expect(file);
+        assert!(!text.contains("NaN") && !text.contains("inf"), "{file}");
+    }
+}
+
+/// LoHuWiKa#397 C3: just below it nothing opens, and 0.001 A do not heat.
+#[test]
+fn t397_c3_fuses_below_the_melting_point_stay() {
+    let dir = Dir::new("scenario_warm_air");
+    let (_, log) = log(&in_hot_air(&dir, 419.4, 0.001));
+    assert_eq!(log.error, None);
+    assert_eq!(blown(&log), [""; 0]);
+    assert_eq!(log.rows.last().expect("rows").t_s, 60.0);
+}
+
+/// LoHuWiKa#397 C2: the pads of F1 are held above the melting point, F2 is cold.
+#[test]
+fn t397_c2_only_the_hot_one_of_two_is_blown_at_the_start() {
+    let dir = Dir::new("scenario_one_hot");
+    let path = small(&dir, &[("= 80.0", "= 10.0"), ("= 60.0", "= 0.5")]);
+    let config = dir.path().join("small.toml");
+    let mut text = fs::read_to_string(&config).expect("config");
+    for pad in ["F1.1", "F1.2"] {
+        text += &format!(
+            "\n[[fixed_temperature]]\nname = \"{pad}\"\npad = \"{pad}\"\ntemperature_c = 450.0\n"
+        );
+    }
+    fs::write(config, text).expect("config");
+    let (_, log) = log(&path);
+    assert_eq!(log.error, None);
+    assert_eq!(blown(&log), ["F1"]);
+    assert_eq!(log.blows[0].t_s, 0.0);
+    // The same time twice: before and after the current has moved.
+    let [first, second] = &log.rows[..2] else {
+        panic!("{} rows", log.rows.len())
+    };
+    assert_eq!((first.t_s, second.t_s), (0.0, 0.0));
+    assert!(first.current_a[0] > 1.0 && second.current_a[0] < 1e-6);
+    assert!((second.current_a[1] - 10.0).abs() < 1e-3, "{second:?}");
+}
+
 #[test]
 fn c14_missing_scenario_names_the_file() {
     let dir = Dir::new("scenario_missing");

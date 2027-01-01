@@ -349,6 +349,10 @@
 | 221 | Power MOSFET model (VDMOS): gate resistance, nonlinear Cgd, body diode, leakage | done | 2026-12-30 | dev | [SUMMARY](221-power-mosfet-vdmos/SUMMARY.md) |
 | 358 | Merge resistors in series and capacitors in parallel before a transient | done | 2026-12-30 | dev | [SUMMARY](358-series-parallel-merge/SUMMARY.md) |
 | 359 | Prototype: whole time steps as machine code | done | 2026-12-30 | dev | [SUMMARY](359-whole-step-machine-code/SUMMARY.md) |
+| 360 | Resistance and inductance of every trace in the simulation, switchable | done | 2026-12-31 | dev | [SUMMARY](360-board-parasitics-r-l/SUMMARY.md) |
+| 361 | Capacitance of copper in the simulation | done | 2027-01-01 | dev | [SUMMARY](361-board-parasitic-capacitance/SUMMARY.md) |
+| 362 | Magnetic coupling between copper parts of the board | done | 2026-12-31 | dev | [SUMMARY](362-board-coil-coupling/SUMMARY.md) |
+| 364 | Machine code for the whole run: long simulations and emulators | done | 2026-12-31 | dev | [SUMMARY](364-machine-code-long-runs/SUMMARY.md) |
 | 365 | Cleanup after 323 to 038 | done | 2026-12-30 | dev | [SUMMARY](365-cleanup/SUMMARY.md) |
 | 366 | Bug: `lohuwika live --mc` refuses tolerances of library parts | done | 2026-12-31 | dev | [SUMMARY](366-live-tolerance-of-parts/SUMMARY.md) |
 | 367 | Bug: `run --mc`, `--wc` and `.step` ignore `--ac-format`, `--noise-detail` and `--strict` | done | 2026-12-31 | dev | [SUMMARY](367-many-runs-ignored-options/SUMMARY.md) |
@@ -374,3 +378,20 @@
 | 388 | `generic_servo_hobby`: no warning when it gives more power than it takes | done | 2026-12-31 | dev | [SUMMARY](388-servo-power-without-warning/SUMMARY.md) |
 | 389 | Speed: `short_no_trip.cir` takes 28 s instead of 1 s | done | 2026-12-31 | dev | [SUMMARY](389-short-on-line-slow/SUMMARY.md) |
 | 391 | Cleanup after 384 to 388 | done | 2026-12-31 | dev | [SUMMARY](391-cleanup/SUMMARY.md) |
+| 393 | Corners of single pulses are skipped, pulses too small without a warning | done | 2026-12-31 | dev | [SUMMARY](393-pulse-corners-skipped/SUMMARY.md) |
+| 394 | Version rules of libraries: `^0.x` and the order of prereleases | done | 2026-12-31 | dev | [SUMMARY](394-library-version-rules/SUMMARY.md) |
+| 395 | `lohuwika calc` prints five and six digits for large values | done | 2026-12-31 | dev | [SUMMARY](395-calc-four-digits/SUMMARY.md) |
+| 396 | Test `c5_budget_for_two_results_holds_two` fails sometimes under load | done | 2026-12-31 | dev | [SUMMARY](396-room-budget-test-flaky/SUMMARY.md) |
+| 397 | `layout scenario`: a fuse above its melting point at the start ends in a wrong error | done | 2026-12-31 | dev | [SUMMARY](397-fuse-hot-at-start/SUMMARY.md) |
+| 398 | `lohuwika live` once did not see the second save of a board | done | 2027-01-01 | dev | [SUMMARY](398-live-second-save-missed/SUMMARY.md) |
+| 399 | Cleanup after 373, 389, 393 to 397 | done | 2026-12-31 | dev | [SUMMARY](399-cleanup/SUMMARY.md) |
+| 400 | Corners of sources late in a long run are skipped | done | 2026-12-31 | dev | [SUMMARY](400-late-corners-skipped/SUMMARY.md) |
+| 401 | Value of a pulse without rise time at the start of a period | done | 2026-12-31 | dev | [SUMMARY](401-jump-at-period-start/SUMMARY.md) |
+| 402 | Versions of libraries: malformed prereleases are accepted | done | 2026-12-31 | dev | [SUMMARY](402-malformed-prerelease/SUMMARY.md) |
+| 403 | Method trap loses charge of very short pulses | done | 2026-12-31 | dev | [SUMMARY](403-charge-of-short-pulses/SUMMARY.md) |
+| 404 | `robust`: open and short of a coupled inductor | done | 2026-12-31 | dev | [SUMMARY](404-robust-coupled-inductors/SUMMARY.md) |
+| 406 | Cleanup after 360, 362, 400 to 404 | done | 2026-12-31 | dev | [SUMMARY](406-cleanup/SUMMARY.md) |
+| 408 | `parasitics`: touching pads of two parts stop the run | done | 2026-12-31 | dev | [SUMMARY](408-touching-pads-parasitics/SUMMARY.md) |
+| 409 | A jump at the end of a pulse has the value before it | done | 2026-12-31 | dev | [SUMMARY](409-falling-jump-of-a-pulse/SUMMARY.md) |
+| 410 | Cleanup after 361, 364, 398, 408, 409 | done | 2027-01-01 | dev | [SUMMARY](410-cleanup/SUMMARY.md) |
+| 411 | Capacitance: tracks that are not in the netlist do not shield | done | 2027-01-01 | dev | [SUMMARY](411-capacitance-unknown-tracks/SUMMARY.md) |

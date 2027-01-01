@@ -454,7 +454,7 @@ fn digits4(v: f64) -> String {
     // Decimal exponent after rounding to four digits.
     let sci = format!("{v:.3e}");
     let exp = exponent(&sci);
-    if (-4..6).contains(&exp) {
+    if (-4..4).contains(&exp) {
         format!("{v:.*}", usize::try_from(3 - exp).unwrap_or(0))
     } else {
         sci
@@ -664,5 +664,26 @@ mod tests {
         };
         assert_eq!(o.number("--r").ok(), Some(Some(2000.0)));
         assert_eq!(o.number("--f").ok(), Some(None));
+    }
+
+    /// LoHuWiKa#395 C1, C2: four digits, never five or six in front of the point.
+    #[test]
+    fn t395_every_value_has_four_digits() {
+        for (v, want) in [
+            (1234.5678, "1235"),
+            (9999.4, "9999"),
+            (9999.6, "1.000e4"),
+            (12345.6, "1.235e4"),
+            (999_949.0, "9.999e5"),
+            (-12345.6, "-1.235e4"),
+            (1.5e6, "1.500e6"),
+            (0.000_123_45, "0.0001234"),
+            (0.0, "0"),
+        ] {
+            assert_eq!(digits4(v), want, "{v}");
+        }
+        // With a prefix nothing changes below 1000 G.
+        assert_eq!(si_text(12345.6, "V"), "12.35 kV");
+        assert_eq!(si_text(1.23456e13, "Hz"), "1.235e4 GHz");
     }
 }

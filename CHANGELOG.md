@@ -10,6 +10,17 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - 794 more tests, nearly all unit tests, for modules that had few or none: valid cases with values from a calculation or the
   documentation, and invalid input or limits with the exact error text. An independent review broke the code about 1400 times to see that the
   tests notice it. They found the bugs of the tickets 393 to 395 and 397. No change of the programs (LoHuWiKa#392). (Z)
+- `[parasitics] capacitance = "off"|"plane"|"full"` in `lohuwika-layout.toml`: the traces of `.board ... parasitics=` have their capacitance to
+  the planes and, with `full`, to parallel traces, from the stack-up of the board and the field in the cross-section. The table names traces
+  without a plane. Default `off`: same results and output as before. New error E1551
+  ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#capacitance-of-the-traces), LoHuWiKa#361). (Y)
+- `.board "<file>" coupling=on`: the coils of a board (`coil=`) see each other. The mutual inductance of every pair comes from the copper,
+  with the sign of `from` and `to`. Default `off`: same results and output as before. New error E1552; the text of E1489 names the
+  option ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#coupling-of-the-coils-coupling), LoHuWiKa#362). (Y)
+- `.board "<file>" parasitics=off|selected|full`: the traces between the pads of a net have their resistance and partial
+  inductance in the simulation, for the nets of the new config table `[parasitics]` or for all nets. Each part is at its own pad, a table
+  before the run lists every net. Default `off`: same results and output as before. New error E1550; the text of E1489 names the
+  new option ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#traces-parasitics), LoHuWiKa#360). (Y)
 - Tests for code that had none: a loop as the value of an element in `lohuwika live`, breaks and plated pads in `layout coil`, held pads and
   the colour range in `layout thermal`, all reasons of E1153 and the notice of an unchecked steady state in `.hb`, a fit of a fuse that misses
   its curve. Three old tests check more (TC-373-1 to TC-373-3). No change of the programs (LoHuWiKa#373). (Z)
@@ -651,6 +662,29 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `[parasitics] capacitance = "full"`: a track whose net is not in the netlist, or is a coil, was skipped as if it were air. Now it is copper
+  at 0 V, as planes are, and shields what lies behind it. A piece of a track without an own cell on the grid belongs to the nearest cell
+  (LoHuWiKa#411). (Z)
+- `pcb_move_item` and `pcb_place_footprint` with an angle that is no multiple of 90 degrees: rectangles of the footprint (courtyard, outline on
+  `F.Fab`) were moved and turned twice and lay beside the part. Seen with a real KiCad 10.0.8 (LoHuWiKa#334). (Z)
+- `lohuwika robust`: `open` and `short` of an inductor in a `K` line are simulated; the coupling stays. Before, every such fault counted as
+  a break with E1452 ([docs/api/robust.md](docs/api/robust.md), LoHuWiKa#404). (Z)
+- The charge of a pulse that is much shorter than the largest step is right: up to 6 % too small before (2 ns with a largest step of 1 s), below 0.1 %
+  now. The 50 circuits of the speed test give the same bytes ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#403). (Z)
+- Short edges and pulses late in a long run were passed over without a warning, for example a pulse of 3 ns after an hour. With
+  `linexact=1` the wave behind such an edge was wrong. Runs without such corners give the same results as before
+  ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#400). (Z)
+- Pulses and `wifi` sources without a rise time, from the Rust interface: the value at the start of a period could be that before the jump
+  (LoHuWiKa#401). (Z)
+- Versions with a malformed prerelease (`1.0.0-rc.01`, `1.0.0-rc..1`) give E0014 now, as SemVer 2.0.0 says (LoHuWiKa#402). (Z)
+- PULSE sources: the corners after the end of a period could be skipped (rounding). With a largest step above the pulse width single
+  pulses were too small, without a warning: 190 of 500 in the example of the ticket, mean value 0.0916 V instead of 0.1 V. Changed runs:
+  periodic pulses with a largest step above the pulse width ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#393). (Z)
+- `lohuwika layout scenario`: a fuse at or above its melting point at the start is blown at t = 0; before, the run ended in E0902 or
+  E0910 (LoHuWiKa#397). (Z)
+- Versions of libraries: `1.0.0-rc.10` is higher than `1.0.0-rc.2` (SemVer 2.0.0, section 11). `library/SPEC.md` says that `^0.2.0` does
+  not accept `0.3.0`, as the program did before (LoHuWiKa#394). (Z)
+- `lohuwika calc`: 4 significant digits also from 10000 to 999999 without a prefix: `1.235e4 mm` instead of `12346 mm` (LoHuWiKa#395). (Z)
 - A run with nodes that only inductors join to ground (an LED strip at the end of a line) could go back to steps below 1 % of
   the maximum step each time it had left them. A short at the end of such a line: 1.6 s and 49 MB instead of 31 s and 1.7 GB.
   The 50 circuits of the speed test give the same bytes (LoHuWiKa#389). (Z)

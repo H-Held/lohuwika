@@ -191,6 +191,8 @@ pub struct Wire {
     buf: Vec<u8>,
     /// After a failed send: no read waits past this time.
     end: Option<Instant>,
+    /// Time without anything to read: the other side works (LoHuWiKa#364).
+    pub waited: Duration,
 }
 
 impl Wire {
@@ -201,6 +203,7 @@ impl Wire {
             encoding,
             buf: Vec::new(),
             end: None,
+            waited: Duration::ZERO,
         }
     }
 
@@ -272,7 +275,10 @@ impl Wire {
         self.stream
             .set_read_timeout(wait)
             .map_err(|e| ReadError::Io(io_text(&e)))?;
-        match self.stream.read(chunk) {
+        let begin = Instant::now();
+        let read = self.stream.read(chunk);
+        self.waited += begin.elapsed();
+        match read {
             Ok(0) => Err(ReadError::Closed(frame_start.is_some())),
             Ok(k) => {
                 if frame_start.is_none() {

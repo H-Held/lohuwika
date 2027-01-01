@@ -22,6 +22,10 @@ pub(crate) struct Timing {
     pub plan: Duration,
     /// Operating point and time loop.
     pub solve: Duration,
+    /// Co-simulation: messages and events between the solver and the endpoints (LoHuWiKa#364).
+    pub exchange: Duration,
+    /// Co-simulation: waiting for the endpoints.
+    pub emulator: Duration,
     /// Formatting and writing.
     pub output: Duration,
     /// Backend of the run and why it is not the compiled one.
@@ -61,6 +65,8 @@ impl Timing {
         self.parse += other.parse;
         self.plan += other.plan;
         self.solve += other.solve;
+        self.exchange += other.exchange;
+        self.emulator += other.emulator;
         self.output += other.output;
         self.samples += other.samples;
         self.accepted += other.accepted;
@@ -96,6 +102,8 @@ impl Timing {
             "parse_s": self.parse.as_secs_f64(),
             "plan_s": self.plan.as_secs_f64(),
             "solve_s": self.solve.as_secs_f64(),
+            "exchange_s": self.exchange.as_secs_f64(),
+            "emulator_s": self.emulator.as_secs_f64(),
             "output_s": self.output.as_secs_f64(),
             "compute_s": compute.as_secs_f64(),
             "total_s": total.as_secs_f64(),

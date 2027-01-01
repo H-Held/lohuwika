@@ -1248,3 +1248,41 @@ mod speed_slow {
         );
     }
 }
+
+/// LoHuWiKa#334, seen with a real KiCad: the polygon of a turned rectangle was moved and turned twice.
+#[test]
+fn t334_a_turned_rectangle_stays_on_its_footprint() {
+    use lohuwika_mcp::footprint::{from_kicad_mod, transform, Xf};
+    let text = r#"(footprint "T" (layer "F.Cu")
+        (fp_rect (start -0.8 -0.4) (end 0.8 0.4) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab")))"#;
+    let mut fp = from_kicad_mod(text, "Lib", "T").unwrap().item;
+    let place = |from, to, deg| Xf {
+        from,
+        to,
+        deg,
+        mirror: false,
+    };
+    // As the edit in KiCad: placed, then moved by 2 mm and turned by 45 degrees.
+    transform(&mut fp, &place((0, 0), (mm(50.0), mm(50.0)), 0.0)).unwrap();
+    let to = (mm(52.0), mm(50.0));
+    transform(&mut fp, &place((mm(50.0), mm(50.0)), to, 45.0)).unwrap();
+    let all = children(&fp.msg.encode());
+    let shape = all.iter().find(|c| c.0 == board::types::SHAPE);
+    let shape = &shape.expect("shape").1;
+    assert!(!sub(shape, &[1]).has(5), "a rectangle again");
+    let nodes = sub(shape, &[1, 8, 1, 1]).msgs(1).unwrap();
+    let corners: Vec<(i64, i64)> = nodes.iter().map(|n| xy(&sub(n, &[1]))).collect();
+    // KiCad turns counter-clockwise with y down: (x, y) to (x + y, y - x) / sqrt(2).
+    let turned = |x: f64, y: f64| {
+        let half = 0.5f64.sqrt();
+        (to.0 + mm((x + y) * half), to.1 + mm((y - x) * half))
+    };
+    let want = [(-0.8, -0.4), (0.8, -0.4), (0.8, 0.4), (-0.8, 0.4)].map(|(x, y)| turned(x, y));
+    for (got, want) in corners.iter().zip(want) {
+        assert!(
+            (got.0 - want.0).abs() <= 1 && (got.1 - want.1).abs() <= 1,
+            "{corners:?} for {want:?}"
+        );
+    }
+    assert_eq!(corners.len(), 4);
+}

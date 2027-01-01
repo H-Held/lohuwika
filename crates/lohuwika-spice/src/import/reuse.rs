@@ -28,6 +28,7 @@ fn same_but_value(a: &FlatElement, b: &FlatElement) -> bool {
         expr_text,
         expr,
         series_ohms,
+        trace,
         loc,
     } = a;
     has_value(a)
@@ -46,6 +47,7 @@ fn same_but_value(a: &FlatElement, b: &FlatElement) -> bool {
         && *expr_text == b.expr_text
         && *expr == b.expr
         && *series_ohms == b.series_ohms
+        && *trace == b.trace
         && *loc == b.loc
 }
 

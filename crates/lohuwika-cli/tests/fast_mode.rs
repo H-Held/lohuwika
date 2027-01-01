@@ -326,7 +326,8 @@ fn c16_newton_failure_repeats_at_the_next_finer_level() {
 }
 
 #[test]
-fn general_solver_runs_in_normal_mode_with_a_notice() {
+// TC-364-2: Gear runs compiled now (LoHuWiKa#364 R4); still in normal mode, with its own notice.
+fn gear_runs_in_normal_mode_with_a_notice() {
     let mut s = Scratch::new();
     let gear = s.write(
         "gear.cir",
@@ -335,11 +336,8 @@ fn general_solver_runs_in_normal_mode_with_a_notice() {
     let fast = run_ok(&["run", "--fast", &gear]);
     assert_eq!(
         fast.err,
-        format!(
-            "{}notice: fast mode off: the general solver (integration method) has no guard \
-             against drifting oscillations, result computed in normal mode\n",
-            notice(2, "1e-3")
-        )
+        "notice: fast mode off: method=gear has no guard against drifting oscillations, \
+         result computed in normal mode\n"
     );
     // Fully normal: tolerances and largest step.
     let normal = run_ok(&["run", &gear]);

@@ -159,6 +159,9 @@ pub struct FlatElement {
     pub expr: Option<ExprPtr>,
     /// Resistance in series with an inductor, from `coil=` (LoHuWiKa#178).
     pub series_ohms: Option<f64>,
+    /// A trace of the board, from `parasitics=` (LoHuWiKa#360): no part, so without tolerance
+    /// and without faults.
+    pub trace: bool,
     /// Location of the element line.
     pub loc: SourceLoc,
 }
@@ -321,6 +324,7 @@ mod tests {
             expr_text: String::new(),
             expr: None,
             series_ohms: None,
+            trace: false,
             loc: SourceLoc::default(),
         }
     }

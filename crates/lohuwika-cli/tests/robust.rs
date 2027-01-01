@@ -678,3 +678,47 @@ fn t324_c1_c2_steps_are_refused() {
     assert_eq!((r.code, r.err.as_str()), (0, ""));
     assert!(r.out.contains("-    | baseline | pass\n"), "{}", r.out);
 }
+
+/// Transformer without load: 1 V at 1 mH, coupled with 0.9.
+const TRANSFORMER: &str = "* transformer
+V1 a 0 PULSE(0 1 0 1n 1n 1 2)
+L1 a 0 1m
+L2 b 0 1m
+K1 L1 L2 0.9
+R1 b 0 1meg
+.options method=gear
+.tran 10n 10u
+.meas tran ip min i(V1)
+.meas tran vb max v(b)
+.check ip min=LIMIT
+.check vb min=-1u
+.end
+";
+
+/// LoHuWiKa#404 C1, C2: the coupling stays, so a short of the secondary is seen by the primary.
+#[test]
+fn t404_c1_c2_faults_of_coupled_inductors() {
+    let mut s = Scratch::new();
+    let result = |s: &mut Scratch, limit: &str, part: &str, fault: &str| {
+        let net = TRANSFORMER.replace("LIMIT", limit);
+        let r = robust(s, &net, &["--parts", part, "--faults", fault]);
+        assert!(!r.out.contains("E1452"), "{}", r.out);
+        let line = r.out.lines().find(|l| l.contains(&format!("| {fault}")));
+        line.unwrap_or_else(|| panic!("{}{}", r.out, r.err))
+            .to_owned()
+    };
+    // 1 V / (1 mH (1 - 0.81)) for 10 us is 52.6 mA, without the short 10 mA.
+    assert!(result(&mut s, "-55m", "L2", "short").contains("pass"));
+    assert!(result(&mut s, "-50m", "L2", "short").contains("breaks: ip"));
+    // An open winding carries nothing and gives nothing to the other one.
+    assert!(result(&mut s, "-11m", "L1", "open").contains("pass"));
+    let net = TRANSFORMER
+        .replace("LIMIT", "-11m")
+        .replace("vb min=-1u", "vb min=0.5");
+    let r = robust(&mut s, &net, &["--parts", "L1", "--faults", "open"]);
+    assert!(
+        r.out.contains("breaks: vb") && !r.out.contains("E1452"),
+        "{}",
+        r.out
+    );
+}

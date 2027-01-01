@@ -41,6 +41,17 @@ pub struct Group {
     pub line: usize,
 }
 
+/// `[parasitics] capacitance`: which capacitance of the traces a simulation gets (LoHuWiKa#361).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Capacitance {
+    #[default]
+    Off,
+    /// To the nearest planes.
+    Plane,
+    /// Also between parallel traces.
+    Full,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub path: PathBuf,
@@ -84,6 +95,10 @@ pub struct Config {
     pub thermal: thermal::ThermalConfig,
     /// `[[coil]]` (LoHuWiKa#178).
     pub coils: Vec<Coil>,
+    /// `[parasitics] nets` (LoHuWiKa#360): nets of `.board ... parasitics=selected`.
+    pub parasitic_nets: Vec<String>,
+    /// `[parasitics] capacitance` (LoHuWiKa#361).
+    pub capacitance: Capacitance,
 }
 
 /// `[[live.param]]`: an element of a netlist whose value comes from the layout.
@@ -498,6 +513,8 @@ impl Config {
             live: Vec::new(),
             thermal: thermal::ThermalConfig::default(),
             coils: Vec::new(),
+            parasitic_nets: Vec::new(),
+            capacitance: Capacitance::Off,
         }
     }
 
@@ -1056,6 +1073,22 @@ fn parse(path: PathBuf, bytes: &[u8]) -> Result<Config, LayoutError> {
                         return Err(invalid(&path, new.line, &what));
                     }
                     cfg.coils.push(new);
+                }
+            }
+            "parasitics" => {
+                let t = table(&path, &top.value, "parasitics")?;
+                only_keys(&path, t, &["nets", "capacitance"])?;
+                cfg.parasitic_nets = str_list(&path, t, "nets")?;
+                if let Some(n) = t.get("capacitance") {
+                    cfg.capacitance = match n.as_str() {
+                        Some("off") => Capacitance::Off,
+                        Some("plane") => Capacitance::Plane,
+                        Some("full") => Capacitance::Full,
+                        _ => {
+                            let what = "'capacitance' must be \"off\", \"plane\" or \"full\"";
+                            return Err(invalid(&path, n.span.start.line, what));
+                        }
+                    };
                 }
             }
             "stray" => cfg.stray = stray(&path, table(&path, &top.value, "stray")?)?,

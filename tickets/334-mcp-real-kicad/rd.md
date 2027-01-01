@@ -81,3 +81,5 @@ replaces the fixture by a recorded one.
 ## Decisions and assumptions
 
 - 2026-12-26: own ticket, because no agent machine has KiCad (021 SUMMARY).
+- 2027-01-01: Linux part done and merged (`PROGRESS.md`). Open: everything on Windows (R3, R4, one `run_drc`, R12, 026 C17). It
+  needs a Windows computer with KiCad 10.0.8 (Henry).

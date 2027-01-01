@@ -99,7 +99,7 @@ Errors go to standard error, one line, exact text:
 | E0902 | `error E0902: solver did not converge (residual <r>)`; no output file is written |
 | E0903 | `dc` setup: `dc needs at least one [[dc_source]] in the config`, `'<name>' touches no copper (pad <REF.PAD>)` or `(area on <layer>)`, `'<a>' and '<b>' use the same copper`, `board has no copper layer`, `board has no copper`; `thermal`: `fixed_temperature '<name>' touches no cell of the board`, `'<a>' and '<b>' hold the same place`, `heat_source '<ref>' has no area on the board`, `no steady state: no heat leaves the board (...)`, `<save_every or --png-every> must not be below dt (<s> s)`, `<n> time steps; raise dt`, `<n> images; raise --png-every`, `the view needs <n> temperatures; raise save_every or grid_mm` |
 | E0904 | `error E0904: cannot write '<path>': <reason>` (`--loss-out`, `--png`; `thermal`: `--csv`, `--png-dir`, `--view`) |
-| E0910 | `error E0910: electro-thermal coupling did not converge at t = <s> s` (or `in the steady state`): 50 rounds were not enough. The CSV holds all steps before |
+| E0910 | `error E0910: electro-thermal coupling did not converge at t = <s> s` (or `in the steady state`): 50 rounds were not enough. The CSV holds all steps before. `scenario`: `no time step fits the fuses at t = <s> s`, no step was short enough for the elements |
 | E0911 | `error E0911: temperature <T> °C at (<x>, <y>) mm; model not valid`: above 1000 °C. The CSV holds all steps before |
 | E0912 | `error E0912: dt must be > 0` |
 | E0940 | `error E0940: reference net '<net>' not found` |
@@ -119,10 +119,12 @@ Errors go to standard error, one line, exact text:
 | E1381 | `error E1381: cannot use part file '<part>' of <ref>: <code>: <problem>` (`stray`: the first error of the part file) |
 | E1480 | `error E1480: coil '<name>': no copper path from <from> to <to>`: also when an end touches no copper |
 | E1481 | `error E1481: coil '<name>': <from> is on net '<a>', <to> on net '<b>'` |
-| E1484 | `error E1484: coil '<name>' has <n> conductor pieces (limit <m>); raise grid_mm` |
+| E1484 | `error E1484: coil '<name>' has <n> conductor pieces (limit <m>); raise grid_mm`; with `parasitics=` in a netlist `net '<net>' has ...`, also `... and <p> parts (limit <m> as a product)` |
 | E1485 | `error E1485: coil '<name>': both ends touch the nets '<a>' and '<b>'; make the areas smaller` |
 | E1486 | `error E1486: coil '<name>': grid_mm <h> closes a gap of <w> mm in the copper on <layer> at (<x>, <y>); lower grid_mm` or `error E1486: coil '<name>': <end> holds no copper cell at grid_mm <h>; lower grid_mm or make the area larger` |
 | E1487 | `error E1487: cannot write '<path>': <reason>` or `error E1487: no coil to write to '<path>': no [[coil]] in the config` (`--netlist`) |
+| E1550 | `error E1550: parasitics: net '<net>' is not on the board`: only in a simulation with `parasitics=selected` or `full` |
+| E1551 | `error E1551: capacitance needs the stack-up of the board: <what> is missing`: only in a simulation with `parasitics=` and `[parasitics] capacitance` |
 
 KiCad 10 check: `(version n)` with `n >= 20250000`. KiCad 9.0 writes
 20241229, KiCad 10.0.8 writes 20260206.
@@ -393,6 +395,15 @@ use = ["tracks", "zones"]       # optional: which copper counts; default both. P
 ```
 
 Two names that differ only in case are an error (E0705): netlists take them as the same.
+
+`[parasitics]` (LoHuWiKa#360) is for simulations with `.board "<file>" parasitics=selected`
+([pcb-coils.md](pcb-coils.md#traces-parasitics)). The layout tools check the table, but do not use it:
+
+```toml
+[parasitics]
+nets = ["OUT", "/SW"]           # names as on the board; their traces get resistance and inductance
+capacitance = "off"             # "plane": also the capacitance to planes; "full": and between parallel traces
+```
 
 ## JSON (`--json`)
 
@@ -1116,7 +1127,8 @@ equal_within = 0.01             # each current against their mean, while all fus
 **Model.** Current and heat as in [`thermal`](#tool-thermal-temperature-over-time-lohuwika037), solved together with one
 temperature per fuse element: `c_th·dT/dt = I²·R(T) − (T − T_pads)/r_th`, `R(T) = r_cold·(1 + tempco·(T − 25 °C))`, the
 same equations as the [fuse part](../parts/fuses.md). `T_pads` is the mean of its two pads. The electrical loss of a fuse
-goes half into each pad. An element at `t_melt` opens for ever (10⁹ Ω); after the last blow the run ends.
+goes half into each pad. An element at `t_melt` opens for ever (10⁹ Ω), at t = 0 too when it starts at
+or above it; after the last blow the run ends.
 
 **Time steps.** At most `dt` of `[thermal]`, at most 10 K more in an element, and shorter so that a step ends when an
 element melts (0 to 0.5 K above `t_melt`). In `edge` the first blow moves by 0.8 % with steps of 0.02 s and by 1.4 %
@@ -1129,7 +1141,7 @@ with a grid of 1 mm. Fuses that melt in the same step get the same time, ordered
 | `report.md` | input, checks, blown fuses, temperatures over time, and for every fuse value whether it comes from a datasheet or is **assumed** |
 | `currents.svg`, `cascade.svg` | current of every fuse; all the time, and from the first blow on |
 | `blow_<NN>_<ref>.png`, `end.png` | temperature map at every blow and at the end, one colour scale |
-| `log.csv` | every step: `t_s`, `max_c`, `energy_error`, `I(<ref>)`, `T_element(<ref>)` (empty when blown), `T_pads(<ref>)`; after a blow a second row with the same time and the new currents |
+| `log.csv` | every step: `t_s`, `max_c`, `energy_error`, `I(<ref>)`, `T_element(<ref>)` (empty when blown), `T_pads(<ref>)`; after a blow a second row with the same time and the new currents, as long as a fuse is left |
 
 **Checks.** Always: sum of the fuse currents equals the source within 0.1 %, a blown fuse carries less than 10⁻⁶ A, energy
 balance of every step within 10⁻⁶. Then `[expect]`. Exit code 0: all passed; 3: one failed.
@@ -1313,7 +1325,8 @@ ideal conductors, `coil` gives the current in them a way. Up to 3 % for a U of 2
   little with the frequency. At 35 µm the skin depth is as large as the copper is thick at about 3.5 MHz; at the edges
   of wide tracks the effect begins earlier.
 - No capacitance between the windings, so no self-resonance.
-- No eddy currents in other copper, no ferrite cores, no coupling between coils.
+- No eddy currents in other copper, no ferrite cores, no coupling between coils in this tool; in a simulation:
+  [`coupling=on`](pcb-coils.md#coupling-of-the-coils-coupling).
 - Layers are evenly spaced over the board thickness, as in `dc`; 1.6 mm without a thickness above 0.
 - One net per coil. Net ties and coils of pad copper alone are not supported.
 - At most 150 000 copper cells (E1484) and 4 million grid cells around the coil (E0901). One coil with

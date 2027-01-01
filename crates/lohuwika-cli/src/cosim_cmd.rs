@@ -8,6 +8,7 @@ use std::io::{BufWriter, Write};
 
 use lohuwika_core::sim::circuit::SimResult;
 use lohuwika_cosim::config::Config;
+use lohuwika_cosim::run::Times;
 use lohuwika_spice::import::Simulation;
 use lohuwika_spice::parts::power::{PowerEvent, PowerRun};
 
@@ -21,8 +22,8 @@ mod fake;
 
 /// Outcome of a co-simulation run for `simulate`.
 pub(crate) enum Ran {
-    /// Run to the end.
-    Done(SimResult),
+    /// Run to the end, with the parts of its time.
+    Done(SimResult, Times),
     /// Stopped before it started (no CSV).
     Failed(RunOutcome),
     /// Stopped during the run: CSV up to `at`, then `# stopped at <at> s`.
@@ -132,7 +133,7 @@ fn run_with(
     let Some(e) = outcome.error else {
         return match lost {
             Some(text) => failed(err, netlist, "E1027", text),
-            None => Ran::Done(outcome.result),
+            None => Ran::Done(outcome.result, outcome.times),
         };
     };
     print_error(err, netlist, e.code, &e.text);
@@ -317,7 +318,7 @@ mod tests {
         let all = line(1) + &line(2) + &line(3);
         let mut disk = Disk::new(all.len());
         let (ran, err, _) = run_to(&mut BufWriter::new(&mut disk), edges());
-        assert!(matches!(ran, Ran::Done(_)), "{err}");
+        assert!(matches!(ran, Ran::Done(..)), "{err}");
         assert_eq!(err, "");
         assert_eq!(disk.data, all.as_bytes());
     }

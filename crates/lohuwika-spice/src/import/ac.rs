@@ -559,6 +559,7 @@ mod tests {
                 expr_text: String::new(),
                 expr: None,
                 series_ohms: None,
+                trace: false,
                 loc: SourceLoc::default(),
             };
             let mut i = 0;

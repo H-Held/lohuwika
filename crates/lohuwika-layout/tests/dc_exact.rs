@@ -27,6 +27,7 @@ fn board(poly: &[Pt], footprints: Vec<Footprint>) -> Board {
         outline.add(*p);
     }
     Board {
+        stackup: Vec::new(),
         version: 20_260_206,
         layers: vec![Layer {
             name: "F.Cu".into(),

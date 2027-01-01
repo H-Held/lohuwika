@@ -72,7 +72,7 @@ pub struct Log {
     pub distance_mm: Vec<f64>,
     pub source_a: f64,
     pub element: FuseElement,
-    /// t = 0, every step, and after every blow a second row with the same time.
+    /// t = 0, every step, and after a blow a second row with the same time while a fuse is left.
     pub rows: Vec<Row>,
     pub blows: Vec<Blow>,
     /// Temperature of the board at every blow and at the end, with the name of its image.
@@ -207,7 +207,9 @@ pub fn simulate(s: &Scenario, input: &Input) -> Result<Log, LayoutError> {
     };
     let mut dt = set.dt.min(input.element.r_th * input.element.c_th / 10.0);
     let mut t = 0.0;
-    while t < s.t_end && fuses.list.iter().any(|f| !f.blown) {
+    // An element can be too hot at the start already (LoHuWiKa#397).
+    log.error = blow(&thermal, &mut fuses, &mut state, &mut log, t).err();
+    while log.error.is_none() && t < s.t_end && fuses.list.iter().any(|f| !f.blown) {
         // No rest that is only rounding.
         let left = s.t_end - t;
         let step = if left < dt * 1.000_001 { left } else { dt };
@@ -226,42 +228,52 @@ pub fn simulate(s: &Scenario, input: &Input) -> Result<Log, LayoutError> {
         state = new;
         state.t_s = Some(t);
         log.rows.push(row(&fuses, &state));
-        let melted = |f: &Fuse| !f.blown && f.after >= input.element.t_melt;
-        let mut now: Vec<usize> = (0..fuses.list.len())
-            .filter(|k| melted(&fuses.list[*k]))
-            .collect();
-        now.sort_by(|a, b| log.distance_mm[*a].total_cmp(&log.distance_mm[*b]));
-        let last = log.rows.last().expect("just added").clone();
-        for k in &now {
-            let blow = Blow {
-                fuse: *k,
-                t_s: t,
-                current_a: last.current_a[*k],
-                element_c: last.element_c[*k],
-                pads_c: last.pads_c[*k],
-                board_max_c: last.max_c,
-            };
-            log.blows.push(blow);
-            fuses.list[*k].blown = true;
-            let name = format!("blow_{:02}_{}.png", log.blows.len(), log.names[*k]);
-            log.maps.push((name, state.temperature.clone()));
-        }
-        fuses.accept();
-        if !now.is_empty() && fuses.list.iter().any(|f| !f.blown) {
-            // The current moves at once, the temperatures stay.
-            match thermal.current(&fuses.dc, &state.temperature, None) {
-                Ok(current) => state.current = current,
-                Err(e) => {
-                    log.error = Some(e);
-                    break;
-                }
-            }
-            state.balance = Default::default();
-            log.rows.push(row(&fuses, &state));
-        }
+        log.error = blow(&thermal, &mut fuses, &mut state, &mut log, t).err();
     }
     log.maps.push(("end.png".to_owned(), state.temperature));
     Ok(log)
+}
+
+/// End of a step at `t`: every element at the melting temperature opens, the nearest to the source
+/// first, and the current moves to the fuses that are left.
+fn blow(
+    thermal: &Thermal<'_>,
+    fuses: &mut Fuses,
+    state: &mut State,
+    log: &mut Log,
+    t: f64,
+) -> Result<(), LayoutError> {
+    let melted = |f: &Fuse| !f.blown && f.after >= fuses.element.t_melt;
+    let mut now: Vec<usize> = (0..fuses.list.len())
+        .filter(|k| melted(&fuses.list[*k]))
+        .collect();
+    if now.is_empty() {
+        fuses.accept();
+        return Ok(());
+    }
+    now.sort_by(|a, b| log.distance_mm[*a].total_cmp(&log.distance_mm[*b]));
+    let last = log.rows.last().expect("the state at `t`").clone();
+    for k in &now {
+        log.blows.push(Blow {
+            fuse: *k,
+            t_s: t,
+            current_a: last.current_a[*k],
+            element_c: last.element_c[*k],
+            pads_c: last.pads_c[*k],
+            board_max_c: last.max_c,
+        });
+        fuses.list[*k].blown = true;
+        let name = format!("blow_{:02}_{}.png", log.blows.len(), log.names[*k]);
+        log.maps.push((name, state.temperature.clone()));
+    }
+    fuses.accept();
+    if fuses.list.iter().any(|f| !f.blown) {
+        // The current moves at once, the temperatures stay.
+        state.current = thermal.current(&fuses.dc, &state.temperature, None)?;
+        state.balance = Default::default();
+        log.rows.push(row(fuses, state));
+    }
+    Ok(())
 }
 
 /// One time step from `state` at `t`, at most `dt` long: shorter when an element warms up too much, and
@@ -295,7 +307,8 @@ fn advance(
             dt *= (0.8 * STEP_K / warmest).max(0.05);
             continue;
         }
-        let over = intact().filter(|f| f.after > melt + MELT_K);
+        // An element that starts above it leaves no time to find: `part` would not be positive.
+        let over = intact().filter(|f| f.before < melt && f.after > melt + MELT_K);
         let part = over.map(|f| (melt + MELT_K / 2.0 - f.before) / (f.after - f.before));
         let part = part.fold(1.0, f64::min);
         if part < 1.0 {
@@ -347,4 +360,56 @@ pub fn run(path: &Path, out: Option<&Path>) -> Result<Outcome, LayoutError> {
             EXIT_FINDINGS
         },
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    /// LoHuWiKa#397 C4: an element above the melting temperature gives no step of 0 or below.
+    #[test]
+    fn t397_c4_a_hot_element_gives_a_positive_step() {
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/fuse-cascade/edge.toml"
+        );
+        let s = Scenario::read(Path::new(file)).expect("scenario");
+        let mut input = Input::read(&s).expect("input");
+        input.cfg.dc.grid_mm = 4.0;
+        let thermal = Thermal::new(&input.board, &input.root, &input.cfg).expect("model");
+        let cold = thermal.model.start(25.0);
+        for (start, amps) in [(420.0, 300.0), (450.0, 300.0), (450.0, 1e-3), (25.0, 1e3)] {
+            let mut dc = input.cfg.dc.clone();
+            dc.sources[0].current = Some(amps);
+            let fuse = |name: &String| Fuse {
+                name: name.clone(),
+                cells: pad_cells(thermal.painted(), &format!("{name}.1")),
+                before: start,
+                after: start,
+                blown: false,
+            };
+            let mut fuses = Fuses {
+                dc,
+                element: input.element,
+                list: s.refs.iter().map(fuse).collect(),
+                ambient: Some(start),
+                dt: 0.0,
+            };
+            fuses.reset();
+            let state = State {
+                t_s: Some(0.0),
+                current: thermal.current(&fuses.dc, &cold, None).expect("current"),
+                temperature: cold.clone(),
+                balance: Default::default(),
+                joule: 0.0,
+                rounds: 0,
+            };
+            let step = advance(&thermal, &mut fuses, &state, 0.0, 1e-2).map(|(_, dt)| dt);
+            assert!(
+                step.as_ref().is_ok_and(|dt| *dt > 0.0 && *dt <= 1e-2),
+                "{start} °C, {amps} A: {step:?}"
+            );
+        }
+    }
 }
