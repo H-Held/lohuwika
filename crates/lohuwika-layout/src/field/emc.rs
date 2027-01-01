@@ -280,7 +280,7 @@ struct Chain {
     /// Points, and the width of the piece after each point but the last.
     pts: Vec<Pt>,
     width: Vec<f64>,
-    /// First and last point: a branch (the conductor goes on).
+    /// First and last point: a branch or a closed loop (the conductor goes on).
     branch: (bool, bool),
 }
 
@@ -320,7 +320,8 @@ fn chains(board: &Board, g: &Grid) -> Vec<Chain> {
                 let here = &ends[&node(k, l, at)];
                 let next = here.iter().copied().find(|n| !used[*n]);
                 let (2, Some(n)) = (here.len(), next) else {
-                    return (list, here.len() > 2);
+                    // One track: a free end. Two and none left: a closed loop.
+                    return (list, here.len() > 1);
                 };
                 used[n] = true;
                 let t = &board.tracks[n];
@@ -345,14 +346,12 @@ fn chains(board: &Board, g: &Grid) -> Vec<Chain> {
             if !forward {
                 piece.reverse();
             }
+            width.extend(std::iter::repeat(t.width).take(piece.len() - 1));
             if !pts.is_empty() {
                 piece.remove(0);
             }
-            width.extend(std::iter::repeat(t.width).take(piece.len()));
             pts.extend(piece);
         }
-        // One width per piece: the first track gave one per point.
-        width.truncate(pts.len() - 1);
         out.push(Chain {
             layer: l,
             net: net(k),
@@ -821,6 +820,74 @@ mod tests {
         let (v, ph) = polarised(e, C::ZERO);
         assert!((ph + 30.0).abs() < 1e-9, "{ph}");
         assert!((v.0 + 1.0).abs() < 1e-9 && v.1.abs() < 1e-12, "{v:?}");
+    }
+
+    /// Tracks out of order and against each other, other widths, an arc, a branch, a loop.
+    #[test]
+    fn chains_join_tracks_end_to_end() {
+        let track = |start: Pt, mid: Option<Pt>, end: Pt, width: f64, net: &str| {
+            let (layer, net) = ("F.Cu".to_owned(), Some(net.to_owned()));
+            crate::board::Track {
+                start,
+                end,
+                mid,
+                width,
+                layer,
+                net,
+            }
+        };
+        let g = Grid {
+            origin: (0.0, 0.0),
+            h: 1.0,
+            nx: 20,
+            ny: 20,
+            layers: vec!["F.Cu".to_owned()],
+            thickness_mm: vec![0.035],
+        };
+        let list = |tracks: Vec<crate::board::Track>| {
+            let board = Board {
+                tracks,
+                ..Board::default()
+            };
+            chains(&board, &g)
+        };
+        let c = list(vec![
+            track((4.0, 0.0), None, (8.0, 0.0), 2.0, "A"),
+            track((4.0, 0.0), None, (1.0, 0.0), 1.0, "A"),
+            track((8.0, 0.0), None, (9.0, 0.0), 3.0, "A"),
+            track((9.0, 0.0), None, (9.0, 5.0), 1.0, "B"),
+        ]);
+        assert_eq!(c.len(), 2);
+        assert_eq!(c[0].pts, [(1.0, 0.0), (4.0, 0.0), (8.0, 0.0), (9.0, 0.0)]);
+        assert_eq!(c[0].width, [1.0, 2.0, 3.0]);
+        assert_eq!((c[0].branch, c[1].net.as_str()), ((false, false), "B"));
+        // A branch at (4, 0) ends all three.
+        let c = list(vec![
+            track((0.0, 0.0), None, (4.0, 0.0), 1.0, "A"),
+            track((4.0, 0.0), None, (8.0, 0.0), 1.0, "A"),
+            track((4.0, 5.0), None, (4.0, 0.0), 1.0, "A"),
+        ]);
+        let b: Vec<(bool, bool)> = c.iter().map(|c| c.branch).collect();
+        assert_eq!(b, [(false, true), (true, false), (false, true)]);
+        // An arc from its end: its points run backwards; one width per piece.
+        let s = std::f64::consts::FRAC_1_SQRT_2 * 4.0;
+        let c = list(vec![
+            track((0.0, 4.0), None, (-3.0, 4.0), 1.0, "A"),
+            track((4.0, 0.0), Some((s, s)), (0.0, 4.0), 2.0, "A"),
+        ]);
+        assert_eq!(c.len(), 1);
+        let n = c[0].pts.len();
+        assert_eq!((c[0].pts[0], c[0].pts[n - 2]), ((4.0, 0.0), (0.0, 4.0)));
+        assert_eq!((c[0].width.len(), c[0].width[n - 2]), (n - 1, 1.0));
+        assert!(c[0].width[..n - 2].iter().all(|w| *w == 2.0));
+        // A closed loop has no free end.
+        let p = [(0.0, 0.0), (5.0, 0.0), (5.0, 5.0)];
+        let c = list(
+            (0..3)
+                .map(|k| track(p[k], None, p[(k + 1) % 3], 1.0, "A"))
+                .collect(),
+        );
+        assert_eq!((c.len(), c[0].pts.len(), c[0].branch), (1, 4, (true, true)));
     }
 
     #[test]
