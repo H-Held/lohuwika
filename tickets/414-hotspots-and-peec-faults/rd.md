@@ -1,10 +1,10 @@
 # 414 - Faults in the hotspots of `field --freq` and in `peec`
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (geometry of tracks, return current, rounding in the reduction)
 - Task: none
 - Requested by: dennisclaude1
-- Locked by: none
+- Locked by: dennisclaude1
 - Base: dev
 - Branch: ticket/414-hotspots-and-peec-faults
 - Merge into: dev

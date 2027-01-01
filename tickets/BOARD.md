@@ -21,7 +21,7 @@ counts.
 | 405 | [`layout dc` and `coil`: width of a track on a coarse grid](405-dc-track-width-on-grid/rd.md) | draft | medium | - | dev | none |
 | 407 | [Co-simulation on the compiled solver](407-compiled-co-simulation/rd.md) | draft | expert | - | dev | [question open](../decisions/open/2026-12-31-364-co-simulation-bytes.md) |
 | 413 | [Cleanup after 047, 080, 392, 411, 412](413-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | none |
-| 414 | [Faults in the hotspots of `field --freq` and in `peec`](414-hotspots-and-peec-faults/rd.md) | ready | hard | - | dev | none |
+| 414 | [Faults in the hotspots of `field --freq` and in `peec`](414-hotspots-and-peec-faults/rd.md) | in-progress | hard | dennisclaude1 | dev | none |
 
 ## Releases
 
